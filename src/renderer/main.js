@@ -4398,6 +4398,7 @@
           styleEl.textContent = cssText;
         }
       }
+      try { syncNativeBrowserPaneOpenState?.(); } catch { }
       syncNativeOverlayTheme();
     } catch { }
   }
@@ -6364,17 +6365,84 @@
         '[data-side-panel-body][data-ag-aux-meter-host="true"],[data-side-panel-focus-scope][data-ag-aux-meter-host="true"],[data-aux-pane-focus-scope][data-ag-aux-meter-host="true"],#ag-native-aux-mount[data-ag-aux-meter-host="true"]{padding-left:0 !important;padding-right:0 !important;}',
         'html:not(.ag-dynbg-active) [data-side-panel-body][data-ag-aux-meter-host="true"],html:not(.ag-dynbg-active) [data-side-panel-focus-scope][data-ag-aux-meter-host="true"],html:not(.ag-dynbg-active) [data-aux-pane-focus-scope][data-ag-aux-meter-host="true"]{background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
         'html.ag-dynbg-active [data-side-panel-body][data-ag-aux-meter-host="true"],html.ag-dynbg-active [data-side-panel-focus-scope][data-ag-aux-meter-host="true"],html.ag-dynbg-active [data-aux-pane-focus-scope][data-ag-aux-meter-host="true"],html.ag-dynbg-active #ag-native-aux-mount[data-ag-aux-meter-host="true"]{background-color:transparent !important;background-image:none !important;}',
-        /* 常规深/浅色下辅助栏打开时，主工作区顶栏与右侧面板底色严格统一，彻底消除右上角 --shell-canvas 异色补丁块 */
-        'html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) .agy-sheet,html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-testid="aux-pane-split"],html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-side-panel-strip]{background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
-        'html[data-ag-aux-panel-open="true"] [data-testid="window-controls-reserve"],html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"],html[data-ag-aux-panel-open="true"] [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-testid="window-controls-reserve"],html.ag-dynbg-active [data-testid="custom-window-controls"],html.ag-dynbg-active [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
-        'html[data-ag-aux-panel-open="true"] [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible){background:transparent !important;background-color:transparent !important;background-image:none !important;box-shadow:none !important;}',
+        /* 常规深/浅色下辅助栏或内置浏览器打开时，主工作区会话名称栏与右侧面板底色严格统一，彻底消除顶栏异色黑块与右上角 --shell-canvas 补丁块 */
+        'html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) .agy-sheet,html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-testid="aux-pane-split"],html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-side-panel-strip],html[data-ag-browser-pane-open="true"]:not(.ag-dynbg-active) .agy-sheet,html[data-ag-browser-pane-open="true"]:not(.ag-dynbg-active) [data-testid="aux-pane-split"],html[data-ag-browser-pane-open="true"]:not(.ag-dynbg-active) [data-side-panel-strip],html[data-ag-browser-pane-open="true"]:not(.ag-dynbg-active) [class*="@container/titlebar"]{background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
+        'html[data-ag-aux-panel-open="true"] [data-testid="window-controls-reserve"],html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"],html[data-ag-aux-panel-open="true"] [data-ag-top-ctrl-wrap="true"],html[data-ag-browser-pane-open="true"] [data-testid="window-controls-reserve"],html[data-ag-browser-pane-open="true"] [data-testid="custom-window-controls"],html[data-ag-browser-pane-open="true"] [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-testid="window-controls-reserve"],html.ag-dynbg-active [data-testid="custom-window-controls"],html.ag-dynbg-active [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
+        'html[data-ag-aux-panel-open="true"] [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible),html[data-ag-browser-pane-open="true"] [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html[data-ag-browser-pane-open="true"] [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html[data-ag-browser-pane-open="true"] [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html[data-ag-browser-pane-open="true"] [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible){background:transparent !important;background-color:transparent !important;background-image:none !important;box-shadow:none !important;}',
         /* 标签页模式保持宿主原生标签条按 --strip-row-height 撑满 46px，避免仅挂插件页签时高度塌陷与右上角按钮相交 */
-        'html[data-ag-aux-panel-open="true"] [data-side-panel-strip]{min-height:var(--strip-row-height,34px);}',
+        'html[data-ag-aux-panel-open="true"] [data-side-panel-strip],html[data-ag-browser-pane-open="true"] [data-side-panel-strip]{min-height:var(--strip-row-height,34px);}',
+        /* 开启内置浏览器或右分屏窄宽态下优化主会话名称栏排版：标题搜索胶囊贴合文字自然收宽不空撑死灰长尾、留出拖拽呼吸区并保证右侧工具簇零挤压 */
+        'html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"]{gap:8px !important;min-width:0 !important;}',
+        'html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] > div:first-child:not([data-testid="pane-titlebar-toolbar"]){min-width:0 !important;flex:1 1 auto !important;display:flex !important;align-items:center !important;overflow:hidden !important;}',
+        'html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] > div:first-child:not([data-testid="pane-titlebar-toolbar"]) > button:only-child,html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] > div:first-child:not([data-testid="pane-titlebar-toolbar"]) > [role="button"]:only-child,html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] [data-ag-dynbg-glass="title-pill"]{width:auto !important;max-width:min(100%,340px) !important;min-width:0 !important;flex:0 1 auto !important;padding-right:12px !important;}',
+        'html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"]{flex:0 0 auto !important;flex-shrink:0 !important;display:inline-flex !important;align-items:center !important;gap:4px !important;}',
+        'html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] button,html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] [role="button"]{flex-shrink:0 !important;white-space:nowrap !important;}',
         /* 并排单插件态折叠空置的 46px 宿主原生标签条，使插件顶栏直接上提至 0..46px 与主会话顶栏齐平 */
         '[data-ag-aux-split-single="true"] > [data-side-panel-strip]{display:none !important;height:0 !important;min-height:0 !important;border:0 !important;padding:0 !important;margin:0 !important;overflow:hidden !important;}'
       ].join('\n');
       document.head.appendChild(st);
     } catch { }
+  }
+
+  function isHostNativeBrowserPaneOpenNow() {
+    if (state.disposed || typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') {
+      return false;
+    }
+    const isVisibleWideNode = (node, minW = 60, minH = 28) => {
+      if (!node || node.hidden || node.getAttribute?.('aria-hidden') === 'true') return false;
+      if (node.closest?.('[hidden], [role="dialog"], .settings-modal-container')) return false;
+      try {
+        const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(node) : null;
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) return false;
+      } catch { }
+      if (typeof node.getBoundingClientRect === 'function') {
+        const r = node.getBoundingClientRect();
+        if (!r || r.width < minW || r.height < minH) return false;
+      }
+      return true;
+    };
+    try {
+      const holes = document.querySelectorAll('[data-browser-hole]:not([data-browser-hole="false"])');
+      for (const hole of holes || []) {
+        if (isVisibleWideNode(hole, 40, 40)) return true;
+      }
+      const auxScopes = document.querySelectorAll(
+        '[data-aux-pane-focus-scope], [data-side-panel-open="true"], [data-aux-pane-open="true"], webview'
+      );
+      for (const sc of auxScopes || []) {
+        if (sc?.id === 'ag-context-meter') continue;
+        if (isVisibleWideNode(sc, 60, 40)) return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function syncNativeBrowserPaneOpenState(forceClear = false) {
+    try {
+      const de = document?.documentElement;
+      if (!de) return false;
+      if (forceClear || state.disposed) {
+        if (de.hasAttribute?.('data-ag-browser-pane-open') || de.getAttribute?.('data-ag-browser-pane-open') === 'true') {
+          de.removeAttribute?.('data-ag-browser-pane-open');
+        }
+        return false;
+      }
+      ensureHostWorkspaceStyles();
+      const prevBrowserOpen = de.getAttribute?.('data-ag-browser-pane-open') === 'true';
+      const auxOpenAttr = de.getAttribute?.('data-ag-aux-panel-open') === 'true';
+      const nextBrowserOpen = Boolean(auxOpenAttr || isHostNativeBrowserPaneOpenNow());
+      if (nextBrowserOpen) {
+        if (!prevBrowserOpen) de.setAttribute?.('data-ag-browser-pane-open', 'true');
+      } else if (prevBrowserOpen) {
+        de.removeAttribute?.('data-ag-browser-pane-open');
+      }
+      if (prevBrowserOpen !== nextBrowserOpen) {
+        try { syncHostChatCanvasBg(); } catch { }
+      }
+      return nextBrowserOpen;
+    } catch {
+      return false;
+    }
   }
 
   function syncHostAuxTopRightFusionState({ active = false, splitSingle = false, topAligned = false, auxEl = null } = {}) {
@@ -6390,6 +6458,7 @@
           de.removeAttribute('data-ag-aux-panel-open');
         }
       }
+      syncNativeBrowserPaneOpenState(false);
       const targetSingleScope = (nextOpen && splitSingle && auxEl) ? auxEl : null;
       if (typeof document?.querySelectorAll === 'function') {
         for (const node of Array.from(document.querySelectorAll('[data-ag-aux-split-single="true"]') || [])) {
@@ -6448,6 +6517,7 @@
   }
   activeDisposers.add(() => {
     try { syncHostAuxTopRightFusionState({ active: false, splitSingle: false, auxEl: null }); } catch { }
+    try { syncNativeBrowserPaneOpenState(true); } catch { }
   });
 
   /**
