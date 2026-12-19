@@ -1746,11 +1746,21 @@
       #plan-detail-card[data-tier="free"] .ag-plan-topline { opacity: 0.26; }
       .ag-plan-account-chip { display: inline-flex; align-items: center; gap: 7px; }
       .ag-plan-avatar-ring {
+        position: relative; overflow: visible;
         width: 22px; height: 22px; border-radius: 50%; padding: 0;
         background: transparent;
         box-shadow: none;
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
       }
+      .ag-plan-avatar-ring .ag-active-avatar-hat {
+        position: absolute;
+        width: 148.5714%; height: 148.5714%;
+        left: -24.2857%; top: -24.2857%;
+        pointer-events: none; user-select: none; z-index: 3; display: block;
+        filter: drop-shadow(0 0.7px 1px rgba(0, 0, 0, 0.26));
+      }
+      .ag-plan-avatar-ring .ag-active-avatar-hat[hidden] { display: none !important; }
+      .ag-plan-avatar-ring .ag-active-avatar-hat-svg { width: 100%; height: 100%; display: block; overflow: visible; }
       .ag-plan-avatar-ring.is-paid-ring {
         padding: 1.75px;
         background: conic-gradient(
@@ -3233,6 +3243,48 @@
       }
     }
 
+    let __agActiveAvatarHatSeq = 0;
+  function buildActiveAvatarHatSvgHtml(prefix) {
+    __agActiveAvatarHatSeq += 1;
+    const uid = `${prefix || 'avh'}-${__agActiveAvatarHatSeq}`;
+    return `<svg class="ag-active-avatar-hat-svg" viewBox="-26 -26 52 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
+      + `<defs>`
+      + `<linearGradient id="${uid}-r" x1="-2" y1="-24" x2="21" y2="0" gradientUnits="userSpaceOnUse">`
+      + `<stop offset="0%" stop-color="#FF5464"/><stop offset="48%" stop-color="#E52234"/><stop offset="100%" stop-color="#B91C1C"/>`
+      + `</linearGradient>`
+      + `<linearGradient id="${uid}-b" x1="-4" y1="-20" x2="18" y2="-6" gradientUnits="userSpaceOnUse">`
+      + `<stop offset="0%" stop-color="#FFFFFF"/><stop offset="68%" stop-color="#F8FAFC"/><stop offset="100%" stop-color="#E2E8F0"/>`
+      + `</linearGradient>`
+      + `<radialGradient id="${uid}-p" cx="36%" cy="34%" r="68%">`
+      + `<stop offset="0%" stop-color="#FFFFFF"/><stop offset="65%" stop-color="#F1F5F9"/><stop offset="100%" stop-color="#CBD5E1"/>`
+      + `</radialGradient>`
+      + `</defs>`
+      + `<path class="sa-xmas-hat-body" d="M -3.14 -17.83 C 0.5 -24.6, 11.4 -26.2, 18.2 -20.8 C 22.8 -17.1, 23.4 -9.2, 21.85 -1.15 L 19.55 -1.45 C 19.85 -4.4, 18.6 -6.4, 16.54 -7.36 A 18.1 18.1 0 0 0 -3.14 -17.83 Z" fill="url(#${uid}-r)" stroke="#991B1B" stroke-width="0.38" stroke-linejoin="round"/>`
+      + `<path d="M 1.2 -21.4 C 6.8 -24.0, 13.4 -22.9, 17.2 -18.8" stroke="rgba(255,255,255,0.36)" stroke-width="1.15" stroke-linecap="round"/>`
+      + `<path d="M 14.8 -13.6 C 18.0 -11.4, 19.8 -8.2, 20.2 -4.5" stroke="rgba(127,29,29,0.34)" stroke-width="0.9" stroke-linecap="round"/>`
+      + `<path class="sa-xmas-hat-brim" d="M -4.48 -19.39 A 19.9 19.9 0 0 1 18.58 -7.13 A 1.85 1.85 0 0 1 15.12 -5.81 A 16.2 16.2 0 0 0 -3.64 -15.79 A 1.85 1.85 0 0 1 -4.48 -19.39 Z" fill="url(#${uid}-b)" stroke="rgba(148,163,184,0.44)" stroke-width="0.45" stroke-linejoin="round"/>`
+      + `<circle class="sa-xmas-hat-pom" cx="20.85" cy="-0.45" r="2.45" fill="url(#${uid}-p)" stroke="rgba(148,163,184,0.48)" stroke-width="0.45"/>`
+      + `</svg>`;
+  }
+  function syncActiveAvatarHatNode(doc, ringEl, shouldWear, prefix) {
+    if (!ringEl || !doc || typeof doc.createElement !== 'function') return null;
+    let hatEl = ringEl.querySelector ? ringEl.querySelector('[data-ag-active-avatar-hat="true"]') : null;
+    if (!shouldWear) {
+      if (hatEl) hatEl.hidden = true;
+      return null;
+    }
+    if (!hatEl) {
+      hatEl = doc.createElement('span');
+      hatEl.className = 'ag-active-avatar-hat sa-xmas-hat';
+      hatEl.setAttribute('data-ag-active-avatar-hat', 'true');
+      hatEl.setAttribute('aria-hidden', 'true');
+      hatEl.innerHTML = buildActiveAvatarHatSvgHtml(prefix);
+      ringEl.appendChild(hatEl);
+    }
+    hatEl.hidden = false;
+    return hatEl;
+  }
+
     function syncPlanRedesignUi(ps, opts = {}) {
       if (!ps) return;
       const core = getCore();
@@ -3302,6 +3354,8 @@
           const txt = doc.createElement('span');
           txt.className = 'ag-plan-account-email';
           txt.textContent = emailText;
+          const isPlanActiveAcc = Boolean(emailText && emailText !== '—' && ps.isActive !== false);
+          syncActiveAvatarHatNode(doc, ring, isPlanActiveAcc, 'plan');
           chip.appendChild(ring);
           chip.appendChild(txt);
           accDd.appendChild(chip);
@@ -3310,6 +3364,8 @@
           if (ringEl) {
             ringEl.classList?.toggle?.('is-paid-ring', isPaidPlanAvatar);
             ringEl.setAttribute?.('data-paid-ring', isPaidPlanAvatar ? 'true' : 'false');
+            const isPlanActiveAcc = Boolean(emailText && emailText !== '—' && ps.isActive !== false);
+            syncActiveAvatarHatNode(doc, ringEl, isPlanActiveAcc, 'plan');
           }
           const emailSpan = accDd.querySelector('.ag-plan-account-email');
           if (emailSpan) emailSpan.textContent = emailText;
