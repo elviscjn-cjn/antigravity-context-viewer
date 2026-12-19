@@ -688,8 +688,8 @@ test('v1.0.33 Chromium 实拍 01 & 02：模型选择器全位置品牌图标、�
     assert.equal(darkAudit.hasFooter, true, '菜单底部应挂载原生模型提供方快捷配置入口');
     assert.equal(darkAudit.hasFooterRobot, true, '菜单底部入口左侧应渲染简笔画小机器人图标');
     assert.equal(darkAudit.hasFooterChevron, true, '菜单底部入口右侧应渲染原生向右箭头');
-    assert.match(darkAudit.footerText, /模型提供方/, '菜单底部入口应展示「模型提供方」');
-    assert.match(darkAudit.footerText, /配置/, '菜单底部入口右侧应展示「配置」');
+    assert.equal(darkAudit.footerText, '模型提供方', '菜单底部入口应仅展示「模型提供方」，去掉右侧冗余「配置」文字');
+    assert.doesNotMatch(darkAudit.footerText, /配置|Configure|設定|설정/, '菜单底部入口右侧不得再含「配置 / Configure」文字');
     assert.doesNotMatch(darkAudit.footerText, /↗/, '菜单底部入口不应再含斜箭头 ↗');
     assert.equal(darkAudit.events.quickEffortCalls.length, 1, '点击内联思考强度胶囊应触发 saveQuickEffort 回调');
     assert.equal(darkAudit.events.quickEffortCalls[0].effort, 'high');

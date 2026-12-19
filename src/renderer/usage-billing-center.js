@@ -181,7 +181,15 @@ function createUsageBillingCenter(deps) {
     const raw = data.usageBilling;
     const labels = raw?.labels || [];
     const scopes = new Set([account.accountScopeKey, account.email, account.accountId].filter(Boolean).map(v => String(v).toLowerCase()));
-    const titles = new Map((data.crossSessionInsights?.sessionArchives || []).map(s => [String(s.cascadeId).toLowerCase(), s.title]));
+    const titles = new Map();
+    for (const s of data.crossSessionInsights?.sessionArchives || []) {
+      if (s?.cascadeId && s?.title) titles.set(String(s.cascadeId).toLowerCase(), String(s.title));
+    }
+    if (raw?.titles && typeof raw.titles === 'object') {
+      for (const [k, v] of Object.entries(raw.titles)) {
+        if (k && v) titles.set(String(k).toLowerCase(), String(v));
+      }
+    }
     const rows = [];
     for (const call of raw?.calls || []) {
       const [ts, scope, session, model, level, pool, source, cache, input, output, cost, cacheWrite = 0, exact, tools, tps, feature] = call;
@@ -568,7 +576,7 @@ function createUsageBillingCenter(deps) {
       const R = Math.round(40 * dpr), T = Math.round(22 * dpr), B = H - 1;
       const plotW = W - R, plotH = B - T;
       const n = m.bins.length, step = plotW / n;
-      const bw = Math.max(2, Math.floor(step) - Math.max(1, Math.round(step * .24)));
+      const bw = Math.max(2, Math.floor(step) - Math.max(Math.round(3 * dpr), Math.round(step * .3)));
       const bars = m.bins.map((b, i) => {
         const x = Math.round(i * step + (step - bw) / 2);
         const h = b.pct == null ? 0 : Math.max(1, Math.round(plotH * b.pct / 100));
@@ -617,10 +625,13 @@ function createUsageBillingCenter(deps) {
       ctx.lineWidth = Math.max(1, dpr);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
+      const drawnResetIdx = new Set();
       for (const t of m.resets) {
-        const idx = bars.findIndex(b => b.start >= t);
-        if (idx <= 0) continue;
-        const x = Math.round((bars[idx - 1].x + bars[idx - 1].w + bars[idx].x) / 2) + .5;
+        const idx = bars.findIndex(b => b.end > t);
+        if (idx <= 0 || drawnResetIdx.has(idx)) continue;
+        drawnResetIdx.add(idx);
+        const gapMid = (bars[idx - 1].x + bars[idx - 1].w + bars[idx].x) / 2;
+        const x = Math.floor(gapMid) + .5;
         c.pg.resets.push(x);
         ctx.globalAlpha = .5;
         ctx.beginPath();
@@ -755,6 +766,195 @@ function createUsageBillingCenter(deps) {
     return paint;
   }
 
+  // 套餐档位识别（Pro / Ultra / Free）与基准容量（tokens per 100%）
+  function classifyTier(planObj, accountObj) {
+    const p = planObj || {};
+    const a = accountObj || {};
+    const text = [p.tierKey, p.tierSpecKey, p.tierCode, p.tierName, p.planName, a.tierKey, a.tierSpecKey, a.tierCode, a.tierName, a.planName]
+      .filter(Boolean).join(' ').toLowerCase();
+    const rawMult = Number(p.multiplier ?? a.multiplier);
+    const textMult = Number((text.match(/(\d+(?:\.\d+)?)\s*[x×]/) || [])[1]);
+    const mult = (Number.isFinite(rawMult) && rawMult > 0) ? rawMult : (Number.isFinite(textMult) && textMult > 0 ? textMult : null);
+    if (/\bultra\b/.test(text) || (mult != null && mult >= 10)) {
+      return { tier: 'ultra', multiplier: mult && mult > 1 ? mult : 20 };
+    }
+    if (/\bfree\b|gratis|individual_free|免费/.test(text)) {
+      return { tier: 'free', multiplier: 1 };
+    }
+    return { tier: 'pro', multiplier: mult && mult > 1 ? mult : 1 };
+  }
+  function tierBaseCapacity(tierInfo, kind) {
+    const isWeek = kind === 'week';
+    if (tierInfo.tier === 'free') return isWeek ? 15000000 : 3000000;
+    const proBase = isWeek ? 75000000 : 15000000;
+    if (tierInfo.tier === 'ultra') return proBase * (tierInfo.multiplier > 1 ? tierInfo.multiplier : 20);
+    return proBase * (tierInfo.multiplier > 1 ? tierInfo.multiplier : 1);
+  }
+  // 合理范围保护：每 100% 满额池容需落在 [50,000, 50,000,000,000] tokens，拦截跨设备极少本机 Token 引发的失真斜率
+  function isPlausibleRate(rate) {
+    if (!Number.isFinite(rate) || rate <= 0) return false;
+    const cap = 100 / rate;
+    return cap >= 50000 && cap <= 5e10;
+  }
+  // 从配额历史区间中按同池同窗口汇总真实观测消耗率 sum(|deltaPp|) / sum(totalTokens)
+  function observedIntervalRate(intervalsList, scopeSet, poolKey, kind) {
+    if (!Array.isArray(intervalsList) || !intervalsList.length || !scopeSet?.size || !poolKey) return null;
+    const isWeek = kind === 'week';
+    let sumDrop = 0, sumTokens = 0;
+    for (const iv of intervalsList) {
+      if (!iv || typeof iv !== 'object') continue;
+      if (iv.isReliableContinuous === false || iv.hasSamplingGap === true || iv.splitReason) continue;
+      if (iv.poolKey !== poolKey) continue;
+      const ivScopes = [iv.accountScopeKey, iv.email, iv.accountId].filter(Boolean).map(v => String(v).trim().toLowerCase());
+      if (!ivScopes.some(sc => scopeSet.has(sc))) continue;
+      const ivTokens = Number(iv.totalTokens);
+      if (!Number.isFinite(ivTokens) || ivTokens <= 0) continue;
+      let dropPp = NaN;
+      if (iv.bucketDeltas && typeof iv.bucketDeltas === 'object') {
+        const bd = isWeek
+          ? (iv.bucketDeltas.weekly || iv.bucketDeltas['7d'] || iv.bucketDeltas['7D'])
+          : (iv.bucketDeltas['5h'] || iv.bucketDeltas['5hour'] || iv.bucketDeltas['5H']);
+        if (bd && typeof bd === 'object' && !bd.resetDetected) {
+          if (Number.isFinite(bd.startRemainingPct) && Number.isFinite(bd.endRemainingPct)) {
+            dropPp = bd.startRemainingPct - bd.endRemainingPct;
+          } else if (Number.isFinite(bd.startRemainingFraction) && Number.isFinite(bd.endRemainingFraction)) {
+            dropPp = (bd.startRemainingFraction - bd.endRemainingFraction) * 100;
+          } else if (Number.isFinite(bd.deltaPp)) {
+            dropPp = -bd.deltaPp;
+          }
+        }
+      } else if (!iv.resetDetected) {
+        const wk = String(iv.windowKey || iv.windowShort || '');
+        const matchWin = isWeek ? /^(weekly|7d)$/i.test(wk) : /^(5h|5hour)$/i.test(wk);
+        if (matchWin) {
+          if (Number.isFinite(iv.startRemainingPct) && Number.isFinite(iv.endRemainingPct)) {
+            dropPp = iv.startRemainingPct - iv.endRemainingPct;
+          } else if (Number.isFinite(iv.deltaPp)) {
+            dropPp = -iv.deltaPp;
+          }
+        }
+      }
+      if (!Number.isFinite(dropPp) || dropPp <= 0 || dropPp > 100) continue;
+      const sampleRate = dropPp / ivTokens;
+      if (!isPlausibleRate(sampleRate)) continue;
+      sumDrop += dropPp;
+      sumTokens += ivTokens;
+    }
+    if (sumDrop > 0 && sumTokens > 0) {
+      const rate = sumDrop / sumTokens;
+      if (isPlausibleRate(rate)) return rate;
+    }
+    return null;
+  }
+  /**
+   * 四级真实消耗率回退链（返回 { rate, level }，rate 单位为「百分点 / Token」）：
+   * 1. 当前窗口真实消耗率（带合理范围保护）
+   * 2. 该账号在 intervals 历史配额区间中同池同窗口的 sum(|deltaPp|) / sum(totalTokens) 真实观测速率
+   * 3. 跨账号同套餐档位（Pro / Ultra / Free）已观测校准速率（区间观测 -> 校准池容 -> 活跃窗口）
+   * 4. 套餐档位容量基准倒推速率（Pro 5H 15M / 7D 75M；Ultra 按 multiplier 放大；Free 5H 3M / 7D 15M）
+   */
+  function resolveWindowRate(ctx, w) {
+    if (!w?.valid || w.shared) return { rate: null, level: 0 };
+    const { rows: acctRows = [], now: curNow, intervals: ivs = [], active: curAcct = {}, accounts: allAccts = [],
+      price: curPrice = {}, raw: rawPayload = null, planFor } = ctx || {};
+    // Level 1: 当前窗口真实消耗率（带合理范围保护）
+    if (w.remaining < 100) {
+      let winTokens = 0;
+      for (const r of acctRows) if (r.pool === w.key && r.ts >= w.start && r.ts <= curNow) winTokens += r.tokens;
+      if (winTokens > 0) {
+        const r1 = (100 - w.remaining) / winTokens;
+        if (isPlausibleRate(r1)) return { rate: r1, level: 1 };
+      }
+    }
+    // Level 2: 该账号在 intervals 历史配额区间中同池同窗口的真实观测速率
+    const myScopes = new Set([curAcct.accountScopeKey, curAcct.email, curAcct.accountId, ctx?.scope]
+      .filter(Boolean).map(v => String(v).trim().toLowerCase()));
+    const r2 = observedIntervalRate(ivs, myScopes, w.key, w.kind);
+    if (r2 != null) return { rate: r2, level: 2 };
+    // Level 3: 跨账号同套餐档位已观测校准速率
+    const myTier = classifyTier(curPrice, curAcct);
+    const peerList = (Array.isArray(allAccts) ? allAccts : []).filter(a => {
+      if (!a) return false;
+      const aScopes = [a.accountScopeKey, a.email, a.accountId].filter(Boolean).map(v => String(v).trim().toLowerCase());
+      if (aScopes.some(sc => myScopes.has(sc))) return false;
+      const peerPlan = a.planStatus || a.quotaSnapshot?.planStatus || planFor?.(a) || a;
+      return classifyTier(peerPlan, a).tier === myTier.tier;
+    });
+    if (peerList.length) {
+      // 3a) 同档位其他账号的历史 intervals 同池同窗口观测速率（按 multiplier 归一到当前账号）
+      const peerRateSamples = [];
+      for (const peer of peerList) {
+        const peerPlan = peer.planStatus || peer.quotaSnapshot?.planStatus || planFor?.(peer) || peer;
+        const peerTier = classifyTier(peerPlan, peer);
+        const peerScopes = new Set([peer.accountScopeKey, peer.email, peer.accountId].filter(Boolean).map(v => String(v).trim().toLowerCase()));
+        const pr = observedIntervalRate(ivs, peerScopes, w.key, w.kind);
+        if (pr != null) {
+          const scaled = pr * (peerTier.multiplier / myTier.multiplier);
+          if (isPlausibleRate(scaled)) peerRateSamples.push(scaled);
+        }
+      }
+      if (peerRateSamples.length) {
+        peerRateSamples.sort((a, b) => a - b);
+        const mid = Math.floor(peerRateSamples.length / 2);
+        const med = peerRateSamples.length % 2 ? peerRateSamples[mid] : (peerRateSamples[mid - 1] + peerRateSamples[mid]) / 2;
+        return { rate: med, level: 3 };
+      }
+      // 3b) 同档位其他账号 quotaSnapshot 已校准池容 tokenEstimate（排除 tier_ref 与 unreliable_cached）
+      const estRates = [];
+      for (const peer of peerList) {
+        const peerPlan = peer.planStatus || peer.quotaSnapshot?.planStatus || planFor?.(peer) || peer;
+        const peerTier = classifyTier(peerPlan, peer);
+        const snapPools = peer.quotaSnapshot?.pools || [];
+        for (const pl of snapPools) {
+          if (pl?.poolKey !== w.key) continue;
+          for (const b of pl.buckets || []) {
+            const bkKind = /^(5h|5hour)$/i.test(b.windowKey || b.windowShort) ? 'five' : /^(weekly|7d)$/i.test(b.windowKey || b.windowShort) ? 'week' : null;
+            if (bkKind !== w.kind) continue;
+            const te = b.tokenEstimate;
+            const estTot = Number(te?.estTotalTokens);
+            if (te && te.estSource !== 'tier_ref' && te.estSource !== 'unreliable_cached' && Number.isFinite(estTot) && estTot > 0) {
+              const scaled = (100 / estTot) * (peerTier.multiplier / myTier.multiplier);
+              if (isPlausibleRate(scaled)) estRates.push(scaled);
+            }
+          }
+        }
+      }
+      if (estRates.length) {
+        estRates.sort((a, b) => a - b);
+        const mid = Math.floor(estRates.length / 2);
+        const med = estRates.length % 2 ? estRates[mid] : (estRates[mid - 1] + estRates[mid]) / 2;
+        return { rate: med, level: 3 };
+      }
+      // 3c) 同档位其他账号在当前活跃窗口的本机实时观测消耗率
+      if (rawPayload?.usageBilling?.calls?.length) {
+        const livePeerRates = [];
+        for (const peer of peerList) {
+          const peerWins = windows(peer.quotaSnapshot, curNow);
+          const pw = peerWins.find(x => x.valid && !x.shared && x.key === w.key && x.kind === w.kind && x.remaining < 100);
+          if (!pw) continue;
+          const peerPlan = peer.planStatus || peer.quotaSnapshot?.planStatus || planFor?.(peer) || peer;
+          const peerTier = classifyTier(peerPlan, peer);
+          const pRows = ledger(rawPayload, peer);
+          let pTokens = 0;
+          for (const r of pRows) if (r.pool === pw.key && r.ts >= pw.start && r.ts <= curNow) pTokens += r.tokens;
+          if (pTokens > 0) {
+            const scaled = ((100 - pw.remaining) / pTokens) * (peerTier.multiplier / myTier.multiplier);
+            if (isPlausibleRate(scaled)) livePeerRates.push(scaled);
+          }
+        }
+        if (livePeerRates.length) {
+          livePeerRates.sort((a, b) => a - b);
+          const mid = Math.floor(livePeerRates.length / 2);
+          const med = livePeerRates.length % 2 ? livePeerRates[mid] : (livePeerRates[mid - 1] + livePeerRates[mid]) / 2;
+          return { rate: med, level: 3 };
+        }
+      }
+    }
+    // Level 4: 套餐档位容量基准倒推速率
+    const baseCap = tierBaseCapacity(myTier, w.kind);
+    return { rate: 100 / baseCap, level: 4 };
+  }
+
   function mount(host, options = {}) {
     const target = host.shadowRoot || host.attachShadow({ mode: 'open' });
     target.innerHTML = `<style>${css}</style><main class="ub"></main>`;
@@ -774,7 +974,7 @@ function createUsageBillingCenter(deps) {
     const more = (key, count, n) => count > n ? button(key, tr(s[key] ? 'less' : 'more'), `class="pill more" aria-expanded="${!!s[key]}"`) : '';
     const spanSeg = key => seg(key, [7, 30], k => tr('days' + k));
     let cachedLedger, cachedScope;
-    let active, accounts, rows, limits, book, now, price, synced, intervals, seriesData, timer, clickTimer, disposed;
+    let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
     let paints = [];
     const current = () => limits.filter(w => w.valid && w.kind === s.period);
     const label = w => esc(w.label) + ' · ' + tr(w.kind);
@@ -795,12 +995,11 @@ function createUsageBillingCenter(deps) {
         ${meter(value, w.remaining <= 15)}</div>`;
     }
 
-    // 每个窗口的「每 Token 消耗百分点」速率：当前窗口已用百分比 / 当前窗口内本机 Token
+    // 每个窗口的「每 Token 消耗百分点」速率（四级回退链：当前窗口 -> 本账号历史区间 -> 同档位跨账号校准 -> 套餐容量基准）
     function rateFor(w) {
-      if (!w?.valid) return null;
-      let tokens = 0;
-      for (const r of rows) if (r.pool === w.key && r.ts >= w.start && r.ts <= now) tokens += r.tokens;
-      return tokens > 0 && w.remaining < 100 ? (100 - w.remaining) / tokens : null;
+      return resolveWindowRate({
+        rows, now, intervals, active, accounts, price, raw: rawData, scope: s.account, planFor: deps.planFor
+      }, w).rate;
     }
     // 周期网格：以当前窗口起点为锚、按窗口时长回溯；已核实的重置事件提供周期末剩余
     function cyclesOf(w, from) {
@@ -818,10 +1017,12 @@ function createUsageBillingCenter(deps) {
       const range = w.kind === 'five' ? day : 30 * day;
       const end = now, start = now - range, N = 64, binW = range / N;
       const windowKey = w.kind === 'week' ? 'weekly' : '5h';
-      const scope = String(s.account || '').toLowerCase();
+      const scopeSet = new Set([s.account, active?.accountScopeKey, active?.email, active?.accountId]
+        .filter(Boolean).map(v => String(v).trim().toLowerCase()));
       const samples = [];
       for (const iv of intervals || []) {
-        if (String(iv.accountScopeKey || '').toLowerCase() !== scope || iv.poolKey !== w.key) continue;
+        const ivScopes = [iv?.accountScopeKey, iv?.email, iv?.accountId].filter(Boolean).map(v => String(v).trim().toLowerCase());
+        if (!ivScopes.some(sc => scopeSet.has(sc)) || iv.poolKey !== w.key) continue;
         const d = iv.bucketDeltas?.[windowKey];
         if (!d || iv.endAtMs < start - range) continue;
         if (Number.isFinite(d.startRemainingPct)) samples.push({ ts: iv.startAtMs, pct: d.startRemainingPct });
@@ -835,7 +1036,8 @@ function createUsageBillingCenter(deps) {
       for (const cy of cycles) {
         let tokens = 0;
         for (const r of poolRows) if (r.ts >= cy.start && r.ts < cy.end) tokens += r.tokens;
-        cy.rate = cy.endPct != null && tokens > 0 ? (100 - cy.endPct) / tokens : fallback;
+        const cyRealRate = cy.endPct != null && cy.endPct < 100 && tokens > 0 ? (100 - cy.endPct) / tokens : null;
+        cy.rate = cyRealRate != null && isPlausibleRate(cyRealRate) ? cyRealRate : fallback;
       }
       const asOf = synced || now;
       const effectiveAsOf = Math.max(start + binW, Math.min(now, asOf));
@@ -844,10 +1046,17 @@ function createUsageBillingCenter(deps) {
         if (bs >= effectiveAsOf) return { start: bs, end: be, pct: null };
         const cy = cycles.find(c => be > c.start && be <= c.fullEnd + 1) || cycles.find(c => bs >= c.start);
         if (!cy) return { start: bs, end: be, pct: null };
-        // 优先真实采样（同周期内最近一次读数），否则按请求 Token 阶梯下降推算
+        // 优先以同周期内最近一次真实采样为锚点，并扣除该采样之后到当前 bin 末的新增 Token 消耗；无采样时从满额 100% 按 Token 阶梯下降
         let real = null;
-        for (const p of samples) { if (p.ts > be) break; if (p.ts >= cy.start) real = p.pct; }
-        if (real != null) return { start: bs, end: be, pct: Math.max(0, Math.min(100, real)) };
+        for (const p of samples) { if (p.ts > be) break; if (p.ts >= cy.start) real = p; }
+        if (real != null) {
+          let afterTokens = 0;
+          if (cy.rate != null) {
+            for (const r of poolRows) { if (r.ts > be) break; if (r.ts > real.ts && r.ts >= cy.start) afterTokens += r.tokens; }
+          }
+          const v = afterTokens > 0 && cy.rate != null ? real.pct - cy.rate * afterTokens : real.pct;
+          return { start: bs, end: be, pct: Math.max(0, Math.min(100, v)) };
+        }
         let tokens = 0;
         for (const r of poolRows) { if (r.ts > be) break; if (r.ts >= cy.start) tokens += r.tokens; }
         const v = cy.rate == null ? 100 : 100 - cy.rate * tokens;
@@ -1187,6 +1396,7 @@ function createUsageBillingCenter(deps) {
       const data = deps.read();
       now = deps.now?.() || Date.now();
       intervals = data.intervals;
+      rawData = data.raw || null;
       accounts = [...(data.accounts || [])];
       const key = a => a.accountScopeKey || a.email || a.accountId || '';
       if (!accounts.some(a => a.isActive)) accounts.unshift({ isActive: true, accountScopeKey: data.scope, email: data.plan?.email });
@@ -1388,5 +1598,6 @@ function createUsageBillingCenter(deps) {
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
   return { mount, windows, remember, ledger, series, geometry, summarize, observe, spin,
+    classifyTier, tierBaseCapacity, resolveWindowRate,
     dispose: () => [...mounts.values()].forEach(m => m.destroy()) };
 }

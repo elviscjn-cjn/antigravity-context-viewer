@@ -149,6 +149,8 @@ function buildRenderer(options = {}) {
   if (!isIdeTarget && !sidebarAccount) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'sidebar-account.js'));
   const trendPulse = readVerifiedRendererSource(effSrcDir, 'trend-pulse.js').trim();
   const contextInspector = readVerifiedRendererSource(effSrcDir, 'context-inspector.js').trim();
+  const effKernelXrayDir = fs.existsSync(path.join(effSrcDir, 'kernel-xray.js')) ? effSrcDir : srcDir;
+  const kernelXray = readVerifiedRendererSource(effKernelXrayDir, 'kernel-xray.js').trim();
   const executionTrace = readVerifiedRendererSource(effSrcDir, 'execution-trace.js').trim();
   const agentCollabHub = readVerifiedRendererSource(effSrcDir, 'agent-collab-hub.js').trim();
   const auditWidgets = readVerifiedRendererSource(effSrcDir, 'audit-widgets.js').trim();
@@ -294,7 +296,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_TREND_PULSE_MODULE */', () => trendPulse)
     .replace('  /* @INSERT_CTX_BREAKDOWN_MODULE */', () => ctxBreakdown)
     .replace('  /* @INSERT_CONTEXT_INSPECTOR_MODULE */', () => contextInspector)
-    .replace('  /* @INSERT_EXECUTION_TRACE_MODULE */', () => executionTrace)
+    .replace('  /* @INSERT_EXECUTION_TRACE_MODULE */', () => [kernelXray, executionTrace].filter(Boolean).join('\n\n'))
     .replace('  /* @INSERT_AGENT_COLLAB_MODULE */', () => agentCollabHub)
     .replace('  /* @INSERT_AUDIT_WIDGETS_MODULE */', () => auditWidgets)
     .replace('  /* @INSERT_CROSS_SESSION_INSIGHTS_MODULE */', () => crossSessionInsights)

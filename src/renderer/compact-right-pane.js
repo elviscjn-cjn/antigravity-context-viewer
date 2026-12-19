@@ -798,6 +798,19 @@
     return out;
   }
 
+  function resolveKernelXrayApi() {
+    if (typeof globalThis !== 'undefined' && globalThis.__AGKernelXray) {
+      return globalThis.__AGKernelXray;
+    }
+    if (typeof require === 'function' && typeof __dirname === 'string') {
+      try {
+        const mod = require('./kernel-xray.js');
+        if (mod) return mod;
+      } catch { }
+    }
+    return null;
+  }
+
   function toFiniteNonNeg(v) {
     if (v === null || v === undefined || typeof v === 'boolean') return null;
     if (typeof v === 'string' && !v.trim()) return null;
@@ -2453,6 +2466,33 @@
       lang
     );
 
+    const kxApi = resolveKernelXrayApi();
+    let kernelXray = null;
+    if (input.kernelXray && typeof input.kernelXray === 'object') {
+      kernelXray = input.kernelXray;
+    } else if (kxApi && typeof kxApi.buildKernelXraySnapshot === 'function') {
+      try {
+        kernelXray = kxApi.buildKernelXraySnapshot({
+          lang,
+          sessionId: rpDetail?.sessionId || input.sessionId || null,
+          modelDisplay: rpDetail?.modelDisplay || latest?.model || '',
+          usedTokens,
+          limitTokens,
+          rows,
+          calls: Array.isArray(input.calls) ? input.calls : (Array.isArray(input.sessionTimeline?.calls) ? input.sessionTimeline.calls : []),
+          sessionTimeline: input.sessionTimeline || null,
+          latest,
+          breakdown: input.breakdown || null,
+          dbContext: input.dbContext || null,
+          cacheWarmth,
+          isStreaming: Boolean(cwIsStreaming),
+          nowMs: cwNowMs
+        }, input.liveSignal || null);
+      } catch {
+        kernelXray = null;
+      }
+    }
+
     return {
       lang,
       theme,
@@ -2478,6 +2518,7 @@
       forecast,
       cacheWarmth,
       ballastSummary,
+      kernelXray,
       latestRequestMeta: latestRec ? {
         callId: latestRec.callId,
         stepIndex: latestRec.stepIndex,
@@ -5472,11 +5513,271 @@
       gap: 4px;
       flex-wrap: wrap;
     }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-wrap {
+      margin: 0 0 8px;
+      border-radius: 9px;
+      border: 1px solid var(--ag-cp-line);
+      background: rgba(255, 255, 255, 0.025);
+      overflow: hidden;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-kx-wrap {
+      background: rgba(24, 24, 27, 0.024);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-wrap[data-kx-running="true"] {
+      border-color: color-mix(in srgb, var(--ag-cp-accent) 34%, var(--ag-cp-line));
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-bar {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 11px;
+      line-height: 1.35;
+      text-align: left;
+      cursor: pointer;
+      outline: none;
+      transition: background-color 150ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      #${COMPACT_ROOT_ID} .ag-cp-kx-bar:hover {
+        background: var(--ag-cp-hover);
+      }
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-bar:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-bar:focus-visible {
+      outline: 2px solid var(--ag-cp-accent);
+      outline-offset: -2px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      background: var(--ag-cp-ok);
+      opacity: 0.86;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-dot.is-running {
+      background: var(--ag-cp-accent);
+      animation: agCpKxPulse 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    @keyframes agCpKxPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.82); }
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-badge {
+      flex-shrink: 0;
+      font-size: 9.5px;
+      font-weight: 500;
+      padding: 1px 5px;
+      border-radius: 4px;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--ag-cp-sub);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-summary {
+      flex: 1 1 auto;
+      min-width: 0;
+      color: var(--ag-cp-sub);
+      font-weight: 400;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-wrap[data-kx-running="true"] .ag-cp-kx-summary {
+      color: var(--ag-cp-text);
+      font-weight: 450;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-timer {
+      flex-shrink: 0;
+      font-size: 10.5px;
+      font-weight: 450;
+      color: var(--ag-cp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-caret {
+      flex-shrink: 0;
+      font-size: 9.5px;
+      color: var(--ag-cp-muted);
+      transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-wrap[data-kx-expanded="true"] .ag-cp-kx-caret {
+      transform: rotate(180deg);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-drawer {
+      padding: 7px 8px 8px;
+      border-top: 1px solid var(--ag-cp-line);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-bars-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+      color: var(--ag-cp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-bars {
+      display: flex;
+      align-items: stretch;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--ag-cp-track);
+      gap: 1px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-seg {
+      height: 100%;
+      min-width: 2px;
+      border-radius: 1px;
+      opacity: 0.9;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-layers {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-layer-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 4px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: var(--ag-cp-sub);
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-layer-row.is-active {
+      background: color-mix(in srgb, var(--ag-cp-accent) 13%, transparent);
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-layer-sw {
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-layer-code {
+      flex-shrink: 0;
+      width: 18px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--ag-cp-muted);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-layer-hl {
+      flex: 1 1 auto;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-layer-dur {
+      flex-shrink: 0;
+      font-size: 10px;
+      color: var(--ag-cp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-safety-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.07);
+      font-size: 10px;
+      color: var(--ag-cp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-safety-cloud {
+      color: #D97736;
+      font-weight: 450;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-kx-safety-cloud {
+      color: #B45309;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-steps-hdr {
+      font-size: 10px;
+      color: var(--ag-cp-muted);
+      font-weight: 450;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-step-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2.5px 5px;
+      border-radius: 5px;
+      background: rgba(148, 163, 184, 0.05);
+      font-size: 10px;
+      line-height: 1.35;
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-step-gate {
+      flex-shrink: 0;
+      padding: 0 4px;
+      border-radius: 3px;
+      font-size: 9.5px;
+      font-weight: 450;
+      background: rgba(22, 163, 127, 0.14);
+      color: #16A37F;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-step-gate.is-cloud {
+      background: rgba(201, 106, 43, 0.16);
+      color: #D97736;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-kx-step-gate.is-cloud {
+      color: #B45309;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-step-tool {
+      flex-shrink: 0;
+      font-weight: 450;
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-step-target {
+      flex: 1 1 auto;
+      min-width: 0;
+      color: var(--ag-cp-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-kx-step-dur {
+      flex-shrink: 0;
+      color: var(--ag-cp-muted);
+    }
     @media (prefers-reduced-motion: reduce) {
       #${COMPACT_ROOT_ID} .ag-cp-seg,
       #${COMPACT_ROOT_ID} .ag-cp-q-cell-fill,
-      #${COMPACT_ROOT_ID} .ag-cp-q-tip {
+      #${COMPACT_ROOT_ID} .ag-cp-q-tip,
+      #${COMPACT_ROOT_ID} .ag-cp-kx-bar,
+      #${COMPACT_ROOT_ID} .ag-cp-kx-dot,
+      #${COMPACT_ROOT_ID} .ag-cp-kx-caret,
+      #${COMPACT_ROOT_ID} .ag-cp-kx-drawer {
         transition: none !important;
+        animation: none !important;
       }
     }
   `;
@@ -6175,6 +6476,8 @@
     let ctxLenExpanded = false;
     let ctxLenDraft = null;
     let quotaCollapsed = false;
+    let kernelXrayExpanded = false;
+    let kernelXrayTickTimer = null;
     const expandedKeys = new Set();
     const expandedInvKeys = new Set();
     const expandedInvFullKeys = new Set();
@@ -6280,6 +6583,36 @@
       }
     }
 
+    function clearKernelXrayTickTimer() {
+      if (kernelXrayTickTimer) {
+        try { clearTimeout(kernelXrayTickTimer); } catch { }
+        kernelXrayTickTimer = null;
+      }
+    }
+
+    function syncKernelXrayTickTimer(ctxModel) {
+      clearKernelXrayTickTimer();
+      if (disposed || !activeDesired) return;
+      if (!rootEl || !rootEl.isConnected) return;
+      if (doc && doc.hidden === true) return;
+      const snap = ctxModel?.kernelXray;
+      const kxApi = resolveKernelXrayApi();
+      if (!snap || !snap.isRunning || !kxApi) return;
+      const tickMs = Number(opts.kernelXrayTickIntervalMs) > 0 ? Number(opts.kernelXrayTickIntervalMs) : 1000;
+      const baseMs = Number(snap.elapsedMs || 0);
+      const startedSnapAt = Number(snap.generatedAtMs || Date.now());
+      kernelXrayTickTimer = setTimeout(() => {
+        kernelXrayTickTimer = null;
+        if (disposed || !activeDesired || !rootEl || !rootEl.isConnected) return;
+        const timerNode = rootEl.querySelector?.('[data-testid="ag-compact-kernel-xray-timer"]');
+        if (timerNode && lastContextModel?.kernelXray?.isRunning) {
+          const nextElapsed = Math.max(baseMs, baseMs + Math.max(0, Date.now() - startedSnapAt));
+          timerNode.textContent = kxApi.formatDurCompact(nextElapsed);
+          syncKernelXrayTickTimer(lastContextModel);
+        }
+      }, tickMs);
+    }
+
     function updateCacheWarmthDomInPlace(nowMs = Date.now()) {
       if (!rootEl || !rootEl.isConnected || !lastContextModel?.cacheWarmth?._input) return null;
       const langNow = resolveLang(lastContextModel.lang || 'zh-CN');
@@ -6342,6 +6675,7 @@
     function clearRemountTimers() {
       clearCooldownTickTimer();
       clearCacheWarmthTickTimer();
+      clearKernelXrayTickTimer();
       if (remountWatchTimer) {
         try { clearInterval(remountWatchTimer); } catch { }
         remountWatchTimer = null;
@@ -6792,6 +7126,12 @@
         ctxLenExpanded ? 1 : 0,
         ctxLenDraft ? `${ctxLenDraft.mode}:${ctxLenDraft.limitTokens ?? ''}` : '',
         quotaCollapsed ? 1 : 0,
+        kernelXrayExpanded ? 1 : 0,
+        (() => {
+          const kx = ctxModel?.kernelXray;
+          if (!kx) return 'kx:0';
+          return `kx:${kx.isRunning ? 1 : 0}:${kx.activeLayerCode || ''}:${Math.round((kx.elapsedMs || 0) / 100)}:${kx.atomicSteps?.length || 0}:${kx.contextCache?.cacheHitPct ?? ''}:${kx.safetyAudit?.totalSafetyMs || 0}`;
+        })(),
         (() => {
           const vs = fileViewerCtrl.getState();
           if (!vs) return 'fv:0';
@@ -6901,6 +7241,151 @@
       partTop.setAttribute('data-testid', 'ag-compact-part-top');
       const partBottom = mk('div', 'ag-cp-part-bottom');
       partBottom.setAttribute('data-testid', 'ag-compact-part-bottom');
+
+      // 0. 实时内核透视脉冲条（位于精简面板上下文区域正上方，支持原地点击展开/收起）
+      const kxApi = resolveKernelXrayApi();
+      const kxSnap = ctxModel?.kernelXray || null;
+      if (kxApi && kxSnap && (kxSnap.hasAnyData || kxSnap.isRunning)) {
+        const buildKxDrawerEl = (snap) => {
+          const drawer = mk('div', 'ag-cp-kx-drawer');
+          drawer.setAttribute('data-testid', 'ag-compact-kernel-xray-drawer');
+
+          // L1-L7 七层微型比例横条
+          const barHdr = mk('div', 'ag-cp-kx-bars-hdr');
+          barHdr.appendChild(mk('span', '', kxApi.kxT(lang, 'kernelXray.barTitle')));
+          const totLabel = snap.bottleneckLayerCode
+            ? `${kxApi.formatDurCompact(snap.totalLayerMs)} · ${kxApi.kxT(lang, 'kernelXray.bottleneck')} ${snap.bottleneckLayerCode}`
+            : kxApi.formatDurCompact(snap.totalLayerMs);
+          barHdr.appendChild(mk('span', '', totLabel));
+          drawer.appendChild(barHdr);
+
+          const bars = mk('div', 'ag-cp-kx-bars');
+          bars.setAttribute('data-testid', 'ag-compact-kernel-xray-bars');
+          for (const ly of snap.layers || []) {
+            if (!(ly.sharePct > 0)) continue;
+            const seg = mk('span', 'ag-cp-kx-seg');
+            seg.style.width = `${Math.max(2, ly.sharePct).toFixed(1)}%`;
+            seg.style.backgroundColor = ly.color;
+            seg.setAttribute('data-kx-layer-seg', ly.code);
+            seg.title = `${ly.code} ${ly.name}: ${kxApi.formatDurCompact(ly.durationMs)} (${ly.sharePct}%)`;
+            bars.appendChild(seg);
+          }
+          drawer.appendChild(bars);
+
+          // 7 层紧凑明细行
+          const layersBox = mk('div', 'ag-cp-kx-layers');
+          for (const ly of snap.layers || []) {
+            const isAct = snap.activeLayerId === ly.id;
+            const rowEl = mk('div', `ag-cp-kx-layer-row${isAct ? ' is-active' : ''}`);
+            rowEl.setAttribute('data-kx-layer-row', ly.code);
+            const sw = mk('span', 'ag-cp-kx-layer-sw');
+            sw.style.backgroundColor = ly.color;
+            rowEl.appendChild(sw);
+            rowEl.appendChild(mk('span', 'ag-cp-kx-layer-code', ly.code));
+            const hl = mk('span', 'ag-cp-kx-layer-hl', ly.headline);
+            hl.title = `${ly.name} · ${ly.detailLine}`;
+            rowEl.appendChild(hl);
+            rowEl.appendChild(mk('span', 'ag-cp-kx-layer-dur', kxApi.formatDurCompact(ly.durationMs)));
+            layersBox.appendChild(rowEl);
+          }
+          drawer.appendChild(layersBox);
+
+          // L5 安全审查快慢对比条
+          if (snap.safetyAudit && (snap.safetyAudit.localAllowlistCount > 0 || snap.safetyAudit.cloudReviewCount > 0)) {
+            const sa = snap.safetyAudit;
+            const strip = mk('div', 'ag-cp-kx-safety-strip');
+            strip.appendChild(mk('span', '', `${kxApi.kxT(lang, 'kernelXray.safetyBadgeLocal')} ${sa.localAllowlistCount} (${kxApi.formatDurCompact(sa.localAllowlistMs)})`));
+            const cloudEl = mk('span', 'ag-cp-kx-safety-cloud', `${kxApi.kxT(lang, 'kernelXray.safetyBadgeCloud')} ${sa.cloudReviewCount} (${kxApi.formatDurCompact(sa.cloudReviewMs)})`);
+            strip.appendChild(cloudEl);
+            drawer.appendChild(strip);
+          }
+
+          // 原子微动作流水单
+          const steps = Array.isArray(snap.atomicSteps) ? snap.atomicSteps : [];
+          if (steps.length > 0) {
+            drawer.appendChild(mk('div', 'ag-cp-kx-steps-hdr', kxApi.kxT(lang, 'kernelXray.compactStepsHeader', { n: steps.length })));
+            const stepsBox = mk('div', 'ag-cp-kx-steps');
+            stepsBox.setAttribute('data-testid', 'ag-compact-kernel-xray-steps');
+            for (const st of steps.slice(-6)) {
+              const sRow = mk('div', 'ag-cp-kx-step-row');
+              sRow.setAttribute('data-kx-step-id', st.id);
+              const isCloud = st.safetyGate === 'cloud_review';
+              const gateTag = mk(
+                'span',
+                `ag-cp-kx-step-gate${isCloud ? ' is-cloud' : ''}`,
+                isCloud ? kxApi.kxT(lang, 'kernelXray.safetyBadgeCloud') : kxApi.kxT(lang, 'kernelXray.safetyBadgeLocal')
+              );
+              sRow.appendChild(gateTag);
+              sRow.appendChild(mk('span', 'ag-cp-kx-step-tool', st.toolName));
+              const tgt = mk('span', 'ag-cp-kx-step-target', st.target);
+              tgt.title = st.target;
+              sRow.appendChild(tgt);
+              sRow.appendChild(mk('span', 'ag-cp-kx-step-dur', kxApi.formatDurCompact(st.durationMs || st.safetyMs)));
+              stepsBox.appendChild(sRow);
+            }
+            drawer.appendChild(stepsBox);
+          }
+
+          return drawer;
+        };
+
+        const kxWrap = mk('div', 'ag-cp-kx-wrap');
+        kxWrap.setAttribute('data-testid', 'ag-compact-kernel-xray');
+        kxWrap.setAttribute('data-kx-running', kxSnap.isRunning ? 'true' : 'false');
+        kxWrap.setAttribute('data-kx-expanded', kernelXrayExpanded ? 'true' : 'false');
+
+        const kxBtn = mk('button', 'ag-cp-kx-bar');
+        kxBtn.type = 'button';
+        kxBtn.setAttribute('data-testid', 'ag-compact-kernel-xray-toggle');
+        kxBtn.setAttribute('aria-expanded', kernelXrayExpanded ? 'true' : 'false');
+        kxBtn.setAttribute('aria-label', kxApi.kxT(lang, 'kernelXray.expandAria'));
+
+        const dot = mk('span', `ag-cp-kx-dot${kxSnap.isRunning ? ' is-running' : ''}`);
+        const activeLy = (kxSnap.layers || []).find((l) => l.id === kxSnap.activeLayerId) || null;
+        if (kxSnap.isRunning && activeLy?.color) {
+          dot.style.backgroundColor = activeLy.color;
+        }
+        kxBtn.appendChild(dot);
+
+        const badgeText = kxSnap.isRunning ? (kxSnap.activeLayerCode || 'L2') : 'L1-L7';
+        const badgeEl = mk('span', 'ag-cp-kx-badge', badgeText);
+        if (kxSnap.isRunning && activeLy?.color) {
+          badgeEl.style.color = activeLy.color;
+        }
+        kxBtn.appendChild(badgeEl);
+
+        const sumText = kxSnap.isRunning ? kxSnap.activeActionText : kxSnap.readySummaryText;
+        const sumEl = mk('span', 'ag-cp-kx-summary', sumText);
+        sumEl.title = sumText;
+        kxBtn.appendChild(sumEl);
+
+        if (kxSnap.isRunning) {
+          const timerEl = mk('span', 'ag-cp-kx-timer', kxApi.formatDurCompact(kxSnap.elapsedMs));
+          timerEl.setAttribute('data-testid', 'ag-compact-kernel-xray-timer');
+          kxBtn.appendChild(timerEl);
+        }
+        kxBtn.appendChild(mk('span', 'ag-cp-kx-caret', '▾'));
+
+        kxBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          kernelXrayExpanded = !kernelXrayExpanded;
+          kxWrap.setAttribute('data-kx-expanded', kernelXrayExpanded ? 'true' : 'false');
+          kxBtn.setAttribute('aria-expanded', kernelXrayExpanded ? 'true' : 'false');
+          const curDrawer = kxWrap.querySelector?.('[data-testid="ag-compact-kernel-xray-drawer"]');
+          if (kernelXrayExpanded) {
+            if (!curDrawer) kxWrap.appendChild(buildKxDrawerEl(kxSnap));
+          } else if (curDrawer) {
+            curDrawer.remove();
+          }
+          lastRenderSig = buildRenderSig(lastContextModel, lastQuotaModel);
+        });
+
+        kxWrap.appendChild(kxBtn);
+        if (kernelXrayExpanded) {
+          kxWrap.appendChild(buildKxDrawerEl(kxSnap));
+        }
+        partTop.appendChild(kxWrap);
+      }
 
       // 1. 头部：上下文 ▾/▸ 折叠下拉开关 +（收起时占用百分比摘要）+ 实报/估算/未知胶囊
       const hdr = mk('div', 'ag-cp-hdr');
@@ -8020,6 +8505,13 @@
       if (effectiveHl) applyHighlightKey(effectiveHl);
       syncCooldownTickTimer(qModel);
       syncCacheWarmthTickTimer(ctxModel);
+      syncKernelXrayTickTimer(ctxModel);
+      try {
+        const kxApiSync = resolveKernelXrayApi();
+        if (kxApiSync && typeof kxApiSync.syncChatRunningBadge === 'function') {
+          kxApiSync.syncChatRunningBadge(doc, ctxModel?.kernelXray || null);
+        }
+      } catch { }
 
       return { mounted: true, rendered: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl };
     }
@@ -8060,7 +8552,7 @@
         scrollContainerConnected: Boolean(mountedScrollEl && mountedScrollEl.isConnected),
         observerActive: Boolean(observer),
         trackedListenerCount: activeListeners.size,
-        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null || cooldownTickTimer || cacheWarmthTickTimer),
+        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null || cooldownTickTimer || cacheWarmthTickTimer || kernelXrayTickTimer),
         instanceCount: doc?.querySelectorAll ? doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length : 0,
         lastContextModel,
         lastQuotaModel

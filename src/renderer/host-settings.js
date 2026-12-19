@@ -48,6 +48,9 @@ function createHostSettingsController(deps = {}) {
   const NAV_ACCOUNTS_ID = 'ag-cm-host-settings-accounts-nav';
   const NAV_MODELS_ID = 'ag-cm-host-settings-models-nav';
   const NAV_GLOW_ID = 'ag-cm-host-settings-glow-nav';
+  const NAV_GROUP_HEADER_ID = 'ag-cm-host-settings-group-header';
+  const NAV_GROUP_SECTION_ATTR = 'data-ag-hs-group-section';
+  const NAV_GROUP_LIST_ATTR = 'data-ag-hs-group-list';
   const NAV_ICON_BRAND_SVG = '<svg class="ag-hs-nav-icon ag-hs-nav-icon-brand" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.2" width="13.8" height="14.3" rx="3.4"/><path d="M8.8 6.2L9.5 4.1A2.8 2.8 0 0 1 13.0 2.3L19.0 4.2A2.8 2.8 0 0 1 20.8 7.7L19.0 13.6A2.8 2.8 0 0 1 16.3 15.5"/><path d="M6.0 11.6H12.8M6.0 15.4H9.5M11.5 15.4H12.8"/></svg>';
   const NAV_ICON_ACCOUNTS_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.2c.7-1.4 1.8-2.1 3.2-2.1s2.5.7 3.2 2.1M15 9.5h3.5M15 13.5h2.5"/></svg>';
   const NAV_ICON_MODELS_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="8" width="15" height="11.2" rx="3.2"/><path d="M12 8V5.4"/><circle cx="12" cy="3.9" r="1.4"/><path d="M2.5 13.6h2M19.5 13.6h2M9.5 12.5v2.2M14.5 12.5v2.2"/></svg>';
@@ -58,10 +61,13 @@ function createHostSettingsController(deps = {}) {
   const NAV_ACCOUNTS_WRAPPER_ATTR = 'data-ag-hs-accounts-nav-wrapper';
   const NAV_MODELS_WRAPPER_ATTR = 'data-ag-hs-models-nav-wrapper';
   const NAV_GLOW_WRAPPER_ATTR = 'data-ag-hs-glow-nav-wrapper';
+  const NAV_USAGE_BILLING_WRAPPER_ATTR = 'data-ag-hs-usage-billing-nav-wrapper';
   const PAGE_USAGE_BILLING_ID = 'ag-cm-host-usage-billing-page';
   const NAV_USAGE_BILLING_ID = 'ag-cm-host-settings-usage-billing-nav';
   const NAV_ICON_USAGE_BILLING = '<svg class="ag-hs-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19a10 10 0 1 1 16 0M13.5 10.5 19 5M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg>';
-  let billingNav = null, billingPage = null, billingMount = null;
+  let billingNav = null, billingNavItemEl = null, billingPage = null, billingMount = null;
+  let navGroupHeaderEl = null, navGroupSectionEl = null, navGroupListEl = null;
+  let activeGroupHeaderSampleEl = null, activeGroupSectionSampleEl = null, activeGroupAnchorBtnEl = null;
   const PAGE_ID = 'ag-cm-host-settings-page';
   const PAGE_COMPACT_ID = 'ag-cm-host-compact-progress-page';
   const PAGE_ACCOUNTS_ID = 'ag-cm-host-accounts-page';
@@ -1205,11 +1211,21 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] #${PAGE_GLOW_ID}:not([hidden]) {
         display: block !important;
       }
-      /* 宿主原生搜索激活时隐藏插件一级侧栏导航，防止无关词搜索时残留导航项 */
+      #${NAV_GROUP_HEADER_ID} {
+        display: block;
+        user-select: none;
+        -webkit-user-select: none;
+        pointer-events: none;
+      }
+      /* 宿主原生搜索激活时隐藏插件一级侧栏导航与专属分类小标题，防止无关词搜索时残留导航项 */
+      [data-ag-hs-search-active="true"] [${NAV_GROUP_SECTION_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_GROUP_LIST_ATTR}="true"],
+      [data-ag-hs-search-active="true"] #${NAV_GROUP_HEADER_ID},
       [data-ag-hs-search-active="true"] [${NAV_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] [${NAV_COMPACT_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] [${NAV_MODELS_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_USAGE_BILLING_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] [${NAV_GLOW_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] #${NAV_ID},
       [data-ag-hs-search-active="true"] #${NAV_COMPACT_ID},
@@ -1255,15 +1271,19 @@ function createHostSettingsController(deps = {}) {
       node.id === NAV_ACCOUNTS_ID ||
       node.id === NAV_MODELS_ID ||
       node.id === NAV_USAGE_BILLING_ID || node.id === NAV_GLOW_ID ||
+      node.id === NAV_GROUP_HEADER_ID ||
       node.id === PAGE_ID ||
       node.id === PAGE_COMPACT_ID ||
       node.id === PAGE_ACCOUNTS_ID ||
       node.id === PAGE_MODELS_ID ||
       node.id === PAGE_USAGE_BILLING_ID || node.id === PAGE_GLOW_ID ||
+      node.getAttribute?.(NAV_GROUP_SECTION_ATTR) === 'true' ||
+      node.getAttribute?.(NAV_GROUP_LIST_ATTR) === 'true' ||
       node.getAttribute?.(NAV_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) === 'true' ||
+      node.getAttribute?.(NAV_USAGE_BILLING_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.('data-ag-search-result') === 'true' ||
       node.getAttribute?.('data-ag-search-fallback-list') === 'true' ||
@@ -1271,7 +1291,7 @@ function createHostSettingsController(deps = {}) {
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
-      node.closest(`.ag-personal-instructions, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_MODELS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_USAGE_BILLING_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_MODELS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"], svg[data-ag-glisse-svg-defs="1"]`)
+      node.closest(`.ag-personal-instructions, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_MODELS_ID}, #${NAV_USAGE_BILLING_ID}, #${NAV_GLOW_ID}, #${NAV_GROUP_HEADER_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_USAGE_BILLING_ID}, #${PAGE_GLOW_ID}, [${NAV_GROUP_SECTION_ATTR}="true"], [${NAV_GROUP_LIST_ATTR}="true"], [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_MODELS_WRAPPER_ATTR}="true"], [${NAV_USAGE_BILLING_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"], svg[data-ag-glisse-svg-defs="1"]`)
     );
   }
 
@@ -1406,7 +1426,8 @@ function createHostSettingsController(deps = {}) {
     if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
     const sidebar = document.querySelector('[data-testid="settings-sidebar"]');
     if (!sidebar || isPluginOwnedNode(sidebar)) return null;
-    const listRoot = sidebar.firstElementChild || sidebar;
+    const sidebarDirectKids = Array.from(sidebar.children || []).filter((ch) => ch && !isPluginOwnedNode(ch));
+    const listRoot = sidebarDirectKids.find((ch) => getNavButtons(ch).length > 0) || sidebar.firstElementChild || sidebar;
     const groups = Array.from(listRoot?.children || []).filter((ch) => ch && !isPluginOwnedNode(ch));
     let targetGroup = null;
     let browserBtn = sidebar.querySelector?.('#settings-nav-item-Browser, [data-testid="settings-nav-item-Browser"]') || null;
@@ -1434,7 +1455,9 @@ function createHostSettingsController(deps = {}) {
         ));
       }) || groups.find((grp) => getNavButtons(grp).length > 0) || null;
     }
-    const navList = targetGroup || listRoot || sidebar;
+    const navList = (targetGroup && getNavButtons(targetGroup).length > 1)
+      ? targetGroup
+      : (getNavButtons(listRoot).length > 0 ? listRoot : (targetGroup || sidebar));
     if (!browserBtn) browserBtn = findBrowserAnchorButton(navList, null);
     const splitRow = sidebar.closest?.('.relative.flex.w-full.h-full') || sidebar.parentElement || null;
     let rightPane = null;
@@ -1565,6 +1588,496 @@ function createHostSettingsController(deps = {}) {
       }
       return false;
     });
+  }
+
+  // ── 宿主设置左侧栏分类分组探测与 1:1 克隆样式（Antigravity 分组侧栏：首选项 / 智能体 / 跟随系统 / 项目列表）──
+  const SIDEBAR_GROUP_ROLE_RULES = [
+    ['preferences', /^(?:preferences?|settings|general|首选项|首選項|偏好设置|偏好設定|常规|常規|環境設定|기본\s*설정)$/i],
+    ['agent', /^(?:agents?|智能体|智能體|代理|エージェント|에이전트)$/i],
+    ['system', /^(?:system|follow\s+system|app|application|跟随系统|跟隨系統|系统|系統|应用|應用|システム|시스템)$/i],
+    ['projects', /^(?:projects?|workspaces?|项目列表|項目列表|项目|項目|工作区|工作區|プロジェクト|프로젝트)$/i],
+    ['account', /^(?:account|accounts|profile|账户|帳戶|账号|帳號|アカウント|계정)$/i]
+  ];
+  const SIDEBAR_ENV_BTN_RE = /^(?:environment|environments|环境|環境|環境設定|환경)$/i;
+  const SIDEBAR_HEADER_TAGS = new Set(['DIV', 'P', 'SPAN', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LABEL', 'HEADER', 'LI', 'DT']);
+
+  function classifySidebarGroupHeaderRole(text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean || clean.length > 32) return null;
+    for (const [role, re] of SIDEBAR_GROUP_ROLE_RULES) {
+      if (re.test(clean)) return role;
+    }
+    return null;
+  }
+
+  function isEnvironmentNavButton(btn) {
+    if (!btn || isPluginOwnedNode(btn)) return false;
+    const id = String(btn.id || '');
+    const tid = String(btn.getAttribute?.('data-testid') || '');
+    if (/settings-nav-item-environment/i.test(id) || /settings-nav-item-environment/i.test(tid)) return true;
+    const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+    return Boolean(txt && SIDEBAR_ENV_BTN_RE.test(txt));
+  }
+
+  function containsInteractiveNavControl(node) {
+    if (!node) return false;
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'A' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'SVG') return true;
+    const role = String(node.getAttribute?.('role') || '').toLowerCase();
+    if (role === 'tab' || role === 'button' || role === 'option' || role === 'listbox' || role === 'combobox' || role === 'searchbox') return true;
+    if (typeof node.querySelector === 'function') {
+      return Boolean(node.querySelector('button, a, input, textarea, select, [role="tab"], [role="button"], [role="option"], [role="listbox"]'));
+    }
+    const queue = Array.from(node.children || []);
+    let visited = 0;
+    while (queue.length && visited < 80) {
+      const cur = queue.shift();
+      visited += 1;
+      if (!cur) continue;
+      const cTag = String(cur.tagName || '').toUpperCase();
+      if (cTag === 'BUTTON' || cTag === 'INPUT' || cTag === 'A' || cTag === 'TEXTAREA' || cTag === 'SELECT') return true;
+      const cRole = String(cur.getAttribute?.('role') || '').toLowerCase();
+      if (cRole === 'tab' || cRole === 'button' || cRole === 'option' || cRole === 'listbox') return true;
+      if (cur.children && cur.children.length) queue.push(...Array.from(cur.children));
+    }
+    return false;
+  }
+
+  function isHeaderLikeStructuralElement(el) {
+    if (!el) return false;
+    const tag = String(el.tagName || '').toUpperCase();
+    if (/^H[1-6]$/.test(tag) || tag === 'DT' || tag === 'LABEL') return true;
+    const role = String(el.getAttribute?.('role') || '').toLowerCase();
+    if (role === 'heading') return true;
+    const cls = String(el.className || '');
+    const tid = String(el.getAttribute?.('data-testid') || '');
+    const id = String(el.id || '');
+    return /(?:header|heading|title|section|group-label|category|uppercase|tracking-|text-xs|text-\[1[012]px\]|text-muted)/i.test(`${cls} ${tid} ${id}`);
+  }
+
+  function findNativeSidebarGroupHeaders(scope) {
+    if (!scope) return [];
+    const rawHits = [];
+    const walk = (node, depth) => {
+      if (!node || depth > 10 || isPluginOwnedNode(node)) return;
+      if (node.hidden === true || node.style?.display === 'none') return;
+      const tid = String(node.getAttribute?.('data-testid') || '');
+      if (tid === 'settings-search-results' || tid === 'settings-search-empty') return;
+      if (node !== scope) {
+        const tag = String(node.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SVG' || tag === 'A' || tag === 'UL') {
+          if (tag !== 'UL') return;
+        }
+        if (SIDEBAR_HEADER_TAGS.has(tag) && !containsInteractiveNavControl(node)) {
+          const text = String(node.textContent || '').replace(/\s+/g, ' ').trim();
+          if (text && text.length <= 32) {
+            const role = classifySidebarGroupHeaderRole(text);
+            const hasSiblingNav = Boolean(
+              node.parentElement &&
+              getNavButtons(node.parentElement).length > 0 &&
+              isHeaderLikeStructuralElement(node)
+            );
+            if (role || hasSiblingNav) {
+              // 排除搜索框容器内标签或纯装饰元素
+              const inSearchBox = Boolean(node.closest?.('[data-testid="settings-search-results"], [data-testid="settings-search-empty"]'));
+              if (!inSearchBox) {
+                rawHits.push({ el: node, text, role: role || 'other' });
+                // 已命中标题容器，不再把其内部纯文本 span 重复收录
+                return;
+              }
+            }
+          }
+        }
+      }
+      const kids = Array.from(node.children || []);
+      for (const ch of kids) walk(ch, depth + 1);
+    };
+    walk(scope, 0);
+    return rawHits;
+  }
+
+  function findSectionContainerForHeader(headerEl, allHeaderEls, rootBound) {
+    if (!headerEl || !rootBound) return null;
+    let cur = headerEl.parentElement;
+    let hops = 0;
+    while (cur && cur !== rootBound && hops < 6) {
+      const containsOtherHeader = allHeaderEls.some((other) => other !== headerEl && (cur === other || cur.contains?.(other)));
+      if (containsOtherHeader) return null;
+      if (getNavButtons(cur).length > 0) return cur;
+      cur = cur.parentElement;
+      hops += 1;
+    }
+    return null;
+  }
+
+  function resolveDirectChildOf(container, descendant) {
+    if (!container || !descendant) return null;
+    let cur = descendant;
+    let hops = 0;
+    while (cur && cur.parentElement && hops < 8) {
+      if (cur.parentElement === container) return cur;
+      cur = cur.parentElement;
+      hops += 1;
+    }
+    return null;
+  }
+
+  function pickNativeHeaderStyleSample(headers) {
+    if (!Array.isArray(headers) || !headers.length) return null;
+    const byRole = (r) => headers.find((h) => h.role === r)?.el || null;
+    return byRole('system') || byRole('agent') || byRole('projects') || headers[1]?.el || headers[0]?.el || null;
+  }
+
+  /**
+   * 探测宿主设置侧栏的分组结构与最优挂载方案：
+   * 1. multi-section：新版多分组容器（首选项 / 智能体 / 跟随系统 / 项目列表），创建独立 Context Viewer 分组插在 跟随系统 下方、项目列表 上方；
+   * 2. flat-headed：新版单列表分组标题，直接将 Context Viewer 分类小标题及导航项插在 项目列表 标题上方或 跟随系统（环境）下方；
+   * 3. legacy-multi-group：旧版无标题多组侧栏（如 main + account），在常规设置组末尾创建独立分组块与分类小标题；
+   * 4. legacy-vx-inline：旧版单组 VX wrapper 侧栏，在首项 wrapper 顶部渲染独立分类小标题，保持与历史单测兼容；
+   * 5. legacy-flat-sidebar：旧版单组裸按钮侧栏，在常规设置末尾插入分类小标题与导航项；
+   * 6. legacy-bare：无 settings-sidebar 的远古裸按钮弹窗，保持原位兼容。
+   */
+  function discoverHostSidebarGroupPlan(sidebar, navList, anchorBtn, useRowWrapper) {
+    const scope = sidebar || navList;
+    const nativeHeaders = scope ? findNativeSidebarGroupHeaders(scope) : [];
+    const allNativeBtns = getNavButtons(scope);
+    const envBtn = allNativeBtns.find((b) => isEnvironmentNavButton(b)) || null;
+
+    if (nativeHeaders.length > 0) {
+      const headerEls = nativeHeaders.map((h) => h.el);
+      const sampleHeader = pickNativeHeaderStyleSample(nativeHeaders);
+      const secondaryHeader = nativeHeaders.find((h) => h.el !== sampleHeader && h.role !== 'preferences')?.el
+        || nativeHeaders[1]?.el
+        || null;
+
+      // 判定是否为多分组容器布局（各分组各自拥有独立 section 容器，且挂在同一父容器下）
+      const annotated = nativeHeaders.map((h) => ({
+        ...h,
+        sectionEl: findSectionContainerForHeader(h.el, headerEls, sidebar || navList?.parentElement || navList)
+      }));
+      const distinctSections = [];
+      for (const item of annotated) {
+        if (item.sectionEl && !distinctSections.includes(item.sectionEl)) {
+          distinctSections.push(item.sectionEl);
+        }
+      }
+      if (distinctSections.length >= 2) {
+        const parentCounts = new Map();
+        for (const sec of distinctSections) {
+          const p = sec.parentElement;
+          if (!p) continue;
+          parentCounts.set(p, (parentCounts.get(p) || 0) + 1);
+        }
+        let groupsParent = null;
+        let bestCount = 0;
+        for (const [p, cnt] of parentCounts.entries()) {
+          if (cnt > bestCount) { bestCount = cnt; groupsParent = p; }
+        }
+        if (groupsParent && bestCount >= 2) {
+          const sameLevelAnnotated = annotated.filter((h) => h.sectionEl && h.sectionEl.parentElement === groupsParent);
+          const projectsHit = sameLevelAnnotated.find((h) => h.role === 'projects') || null;
+          let systemHit = sameLevelAnnotated.find((h) => h.role === 'system') || null;
+          if (!systemHit && envBtn) {
+            systemHit = sameLevelAnnotated.find((h) => h.sectionEl && h.role !== 'projects' && h.sectionEl.contains?.(envBtn)) || null;
+          }
+          const agentHit = sameLevelAnnotated.find((h) => h.role === 'agent') || null;
+          const nonProjectHits = sameLevelAnnotated.filter((h) => h.role !== 'projects');
+          const lastRegularSection = nonProjectHits.length ? nonProjectHits[nonProjectHits.length - 1].sectionEl : sameLevelAnnotated[sameLevelAnnotated.length - 1]?.sectionEl;
+          const sampleSection = systemHit?.sectionEl || agentHit?.sectionEl || nonProjectHits[nonProjectHits.length - 1]?.sectionEl || distinctSections[0];
+          const sampleHeaderInSection = (systemHit?.sectionEl === sampleSection && systemHit?.el)
+            || (agentHit?.sectionEl === sampleSection && agentHit?.el)
+            || sampleHeader;
+          // 检测原生分组内部是否存在包住导航项的二级列表容器（如 section > [header, itemsList]）
+          let sampleInnerList = null;
+          if (sampleSection && sampleHeaderInSection) {
+            const headerDirectChild = resolveDirectChildOf(sampleSection, sampleHeaderInSection);
+            const otherDirectKids = Array.from(sampleSection.children || []).filter((ch) => ch && ch !== headerDirectChild && !isPluginOwnedNode(ch));
+            if (otherDirectKids.length === 1 && getNavButtons(otherDirectKids[0]).length > 0) {
+              const onlyKid = otherDirectKids[0];
+              if (onlyKid.tagName !== 'BUTTON' && onlyKid.getAttribute?.('role') !== 'tab') {
+                // 若唯一子项本身只是一个单按钮 wrapper（其自身 className 与 anchorRow 一致），不视为二级列表容器
+                const kidBtns = getNavButtons(onlyKid);
+                const anchorRowSample = resolveNavRowInList(navList, anchorBtn);
+                const looksLikeSingleRowWrap = kidBtns.length === 1 && anchorRowSample && anchorRowSample !== anchorBtn && onlyKid.className === anchorRowSample.className;
+                if (!looksLikeSingleRowWrap) {
+                  sampleInnerList = onlyKid;
+                }
+              }
+            }
+          }
+          // 选取组内用于克隆按钮行样式的基准原生按钮（优先跟随系统或智能体组内的按钮）
+          const sectionStyleAnchorBtn = (systemHit?.sectionEl && getNavButtons(systemHit.sectionEl)[0])
+            || (agentHit?.sectionEl && getNavButtons(agentHit.sectionEl)[0])
+            || anchorBtn;
+          return {
+            mode: 'multi-section',
+            sampleHeader: sampleHeaderInSection || sampleHeader,
+            secondaryHeader,
+            sampleSection,
+            sampleInnerList,
+            styleAnchorBtn: sectionStyleAnchorBtn,
+            groupsParent,
+            insertBeforeNode: projectsHit?.sectionEl || null,
+            insertAfterNode: projectsHit?.sectionEl ? null : (systemHit?.sectionEl || lastRegularSection || null),
+            flatContainer: null
+          };
+        }
+      }
+
+      // 扁平单列表含分类小标题布局（标题与导航项同属一个列表容器）
+      const flatParentCounts = new Map();
+      for (const h of nativeHeaders) {
+        const p = h.el.parentElement;
+        if (!p) continue;
+        flatParentCounts.set(p, (flatParentCounts.get(p) || 0) + 1);
+      }
+      let flatContainer = navList;
+      let maxFlatCnt = 0;
+      for (const [p, cnt] of flatParentCounts.entries()) {
+        if (cnt > maxFlatCnt) { maxFlatCnt = cnt; flatContainer = p; }
+      }
+      if (!flatContainer) flatContainer = navList;
+      const projectsH = nativeHeaders.find((h) => h.role === 'projects') || null;
+      const systemH = nativeHeaders.find((h) => h.role === 'system') || null;
+      const projectsRow = projectsH ? resolveDirectChildOf(flatContainer, projectsH.el) : null;
+      let insertAfterNode = null;
+      if (!projectsRow) {
+        const envRow = envBtn ? resolveDirectChildOf(flatContainer, envBtn) : null;
+        if (envRow) {
+          insertAfterNode = envRow;
+        } else if (systemH) {
+          const sysRow = resolveDirectChildOf(flatContainer, systemH.el);
+          if (sysRow) {
+            let cur = sysRow.nextElementSibling;
+            let lastRow = sysRow;
+            while (cur) {
+              if (!isPluginOwnedNode(cur)) {
+                const isNextHeader = headerEls.some((he) => he === cur || cur.contains?.(he));
+                if (isNextHeader) break;
+                lastRow = cur;
+              }
+              cur = cur.nextElementSibling;
+            }
+            insertAfterNode = lastRow;
+          }
+        }
+        if (!insertAfterNode) {
+          const nonPluginKids = Array.from(flatContainer.children || []).filter((ch) => ch && !isPluginOwnedNode(ch));
+          insertAfterNode = nonPluginKids.length ? nonPluginKids[nonPluginKids.length - 1] : null;
+        }
+      }
+      return {
+        mode: 'flat-headed',
+        sampleHeader,
+        secondaryHeader,
+        sampleSection: null,
+        sampleInnerList: null,
+        styleAnchorBtn: envBtn || anchorBtn,
+        groupsParent: null,
+        insertBeforeNode: projectsRow || null,
+        insertAfterNode: projectsRow ? null : insertAfterNode,
+        flatContainer
+      };
+    }
+
+    // ── 旧版无分组标题宿主优雅降级 ──
+    if (sidebar && useRowWrapper) {
+      return {
+        mode: 'legacy-vx-inline',
+        sampleHeader: null,
+        secondaryHeader: null,
+        sampleSection: null,
+        sampleInnerList: null,
+        styleAnchorBtn: anchorBtn,
+        groupsParent: null,
+        insertBeforeNode: null,
+        insertAfterNode: null,
+        flatContainer: navList
+      };
+    }
+
+    return {
+      mode: 'legacy-bare',
+      sampleHeader: null,
+      secondaryHeader: null,
+      sampleSection: null,
+      sampleInnerList: null,
+      styleAnchorBtn: anchorBtn,
+      groupsParent: null,
+      insertBeforeNode: null,
+      insertAfterNode: null,
+      flatContainer: navList
+    };
+  }
+
+  function ensureNavGroupHeaderElement() {
+    const label = getBrandLabel();
+    if (navGroupHeaderEl && navGroupHeaderEl.__agHsCtrlToken === controllerToken) {
+      if (navGroupHeaderEl.textContent !== label) navGroupHeaderEl.textContent = label;
+      return navGroupHeaderEl;
+    }
+    const hdr = document.createElement('div');
+    hdr.id = NAV_GROUP_HEADER_ID;
+    hdr.setAttribute('data-ag-hs-group-header', 'true');
+    hdr.setAttribute('role', 'presentation');
+    hdr.__agHsCtrlToken = controllerToken;
+    hdr.textContent = label;
+    navGroupHeaderEl = hdr;
+    return hdr;
+  }
+
+  function syncNavGroupHeaderStyle(headerEl, sampleHeader, anchorBtn, opts = {}) {
+    if (!headerEl || !headerEl.style) return;
+    const { secondaryHeader = null, sampleSection = null, sectionEl = null, sampleInnerList = null, innerListEl = null, mode = '' } = opts;
+    const winObj = typeof window !== 'undefined' ? window : null;
+    const getCS = typeof winObj?.getComputedStyle === 'function'
+      ? (el) => { try { return el ? winObj.getComputedStyle(el) : null; } catch { return null; } }
+      : () => null;
+
+    if (sampleHeader) {
+      const sampleCls = String(sampleHeader.className || '').trim();
+      const nextCls = sampleCls ? `${sampleCls} ag-cm-host-group-header` : 'ag-cm-host-group-header';
+      if (headerEl.className !== nextCls) headerEl.className = nextCls;
+
+      const cs = getCS(sampleHeader);
+      const secCs = secondaryHeader && secondaryHeader !== sampleHeader ? getCS(secondaryHeader) : null;
+      const pick = (prop, fallback = '') => (cs && cs[prop]) || sampleHeader.style?.[prop] || fallback;
+      const fontFamily = pick('fontFamily');
+      const fontSize = pick('fontSize');
+      const fontWeight = pick('fontWeight');
+      const lineHeight = pick('lineHeight');
+      const letterSpacing = pick('letterSpacing');
+      const textTransform = pick('textTransform');
+      const color = pick('color');
+      const opacity = pick('opacity');
+      const paddingTop = pick('paddingTop');
+      const paddingRight = pick('paddingRight');
+      const paddingBottom = pick('paddingBottom');
+      const paddingLeft = pick('paddingLeft');
+      let marginTop = pick('marginTop');
+      const marginRight = pick('marginRight');
+      const marginBottom = pick('marginBottom');
+      const marginLeft = pick('marginLeft');
+
+      if ((marginTop === '0px' || !marginTop) && secCs && secCs.marginTop && secCs.marginTop !== '0px') {
+        marginTop = secCs.marginTop;
+      }
+
+      if (fontFamily) headerEl.style.fontFamily = fontFamily;
+      if (fontSize) headerEl.style.fontSize = fontSize;
+      if (fontWeight) headerEl.style.fontWeight = fontWeight;
+      if (lineHeight) headerEl.style.lineHeight = lineHeight;
+      if (letterSpacing) headerEl.style.letterSpacing = letterSpacing;
+      if (textTransform) headerEl.style.textTransform = textTransform;
+      if (color) headerEl.style.color = color;
+      if (opacity) headerEl.style.opacity = opacity;
+      if (paddingTop) headerEl.style.paddingTop = paddingTop;
+      if (paddingRight) headerEl.style.paddingRight = paddingRight;
+      if (paddingBottom) headerEl.style.paddingBottom = paddingBottom;
+      if (paddingLeft) headerEl.style.paddingLeft = paddingLeft;
+      if (marginTop) headerEl.style.marginTop = marginTop;
+      if (marginRight) headerEl.style.marginRight = marginRight;
+      if (marginBottom) headerEl.style.marginBottom = marginBottom;
+      if (marginLeft) headerEl.style.marginLeft = marginLeft;
+    } else {
+      const nextCls = 'ag-cm-host-group-header';
+      if (headerEl.className !== nextCls) headerEl.className = nextCls;
+      const anchorCs = getCS(anchorBtn);
+      const alignedLeft = anchorCs?.paddingLeft || anchorBtn?.style?.paddingLeft || '10px';
+      const alignedRight = anchorCs?.paddingRight || anchorBtn?.style?.paddingRight || '10px';
+      const anchorFont = anchorCs?.fontFamily || '';
+      if (anchorFont) headerEl.style.fontFamily = anchorFont;
+      headerEl.style.fontSize = '11px';
+      headerEl.style.fontWeight = '500';
+      headerEl.style.lineHeight = '1.4';
+      headerEl.style.letterSpacing = '0.02em';
+      headerEl.style.color = 'var(--muted-foreground, var(--secondary-foreground, rgba(161, 161, 170, 0.85)))';
+      headerEl.style.paddingTop = mode === 'legacy-multi-group' ? '2px' : '6px';
+      headerEl.style.paddingBottom = '4px';
+      headerEl.style.paddingLeft = alignedLeft;
+      headerEl.style.paddingRight = alignedRight;
+      headerEl.style.marginTop = mode === 'legacy-multi-group' ? '0px' : '8px';
+      headerEl.style.marginBottom = '2px';
+    }
+
+    if (sectionEl && sampleSection && sectionEl.style) {
+      const secCls = String(sampleSection.className || '').trim();
+      if (sectionEl.className !== secCls) sectionEl.className = secCls;
+      const sCs = getCS(sampleSection);
+      if (sCs) {
+        if (sCs.display && sCs.display !== 'none') sectionEl.style.display = sCs.display;
+        if (sCs.flexDirection) sectionEl.style.flexDirection = sCs.flexDirection;
+        if (sCs.rowGap && sCs.rowGap !== 'normal') sectionEl.style.rowGap = sCs.rowGap;
+        if (sCs.marginTop) sectionEl.style.marginTop = sCs.marginTop;
+        if (sCs.marginBottom) sectionEl.style.marginBottom = sCs.marginBottom;
+        if (sCs.paddingTop) sectionEl.style.paddingTop = sCs.paddingTop;
+        if (sCs.paddingBottom) sectionEl.style.paddingBottom = sCs.paddingBottom;
+      }
+    }
+    if (innerListEl && sampleInnerList && innerListEl.style) {
+      const listCls = String(sampleInnerList.className || '').trim();
+      if (innerListEl.className !== listCls) innerListEl.className = listCls;
+      const lCs = getCS(sampleInnerList);
+      if (lCs) {
+        if (lCs.display && lCs.display !== 'none') innerListEl.style.display = lCs.display;
+        if (lCs.flexDirection) innerListEl.style.flexDirection = lCs.flexDirection;
+        if (lCs.rowGap && lCs.rowGap !== 'normal') innerListEl.style.rowGap = lCs.rowGap;
+      }
+    }
+  }
+
+  function placeSequentialSiblings(parent, nodes, opts = {}) {
+    if (!parent || !Array.isArray(nodes) || !nodes.length) return;
+    const { insertBeforeNode = null, insertAfterNode = null } = opts;
+    if (insertBeforeNode && insertBeforeNode.parentElement === parent) {
+      const alreadyInPlace = nodes.every((n, i) => (
+        n.parentElement === parent &&
+        (i === nodes.length - 1 ? n.nextElementSibling === insertBeforeNode : n.nextElementSibling === nodes[i + 1])
+      ));
+      if (!alreadyInPlace) {
+        for (const n of nodes) {
+          if (typeof parent.insertBefore === 'function') {
+            parent.insertBefore(n, insertBeforeNode);
+          } else if (typeof insertBeforeNode.before === 'function') {
+            insertBeforeNode.before(n);
+          } else {
+            parent.appendChild(n);
+          }
+        }
+      }
+      return;
+    }
+    if (insertAfterNode && insertAfterNode.parentElement === parent) {
+      const alreadyInPlace = nodes.every((n, i) => (
+        n.parentElement === parent &&
+        (i === 0 ? insertAfterNode.nextElementSibling === n : nodes[i - 1].nextElementSibling === n)
+      ));
+      if (!alreadyInPlace) {
+        let prev = insertAfterNode;
+        for (const n of nodes) {
+          if (typeof prev.after === 'function') {
+            prev.after(n);
+          } else if (prev.nextElementSibling && typeof parent.insertBefore === 'function') {
+            parent.insertBefore(n, prev.nextElementSibling);
+          } else {
+            parent.appendChild(n);
+          }
+          prev = n;
+        }
+      }
+      return;
+    }
+    const alreadyAtEnd = nodes.every((n, i) => (
+      n.parentElement === parent &&
+      (i === 0 ? true : nodes[i - 1].nextElementSibling === n)
+    )) && parent.lastElementChild === nodes[nodes.length - 1];
+    if (!alreadyAtEnd) {
+      for (const n of nodes) {
+        if (n.parentElement !== parent || parent.lastElementChild !== n) {
+          parent.appendChild(n);
+        }
+      }
+    }
   }
 
   function findHostSettingsTargets() {
@@ -1804,7 +2317,7 @@ function createHostSettingsController(deps = {}) {
   function syncPluginNavTypography(preferredAnchorBtn = null) {
     try {
       const navAlign = typeof window !== 'undefined' ? window.AGHostSettingsNavAlign : null;
-      const scope = activeNavList || activeSidebar || activeModal;
+      const scope = activeSidebar || activeModal || activeNavList;
       const nativeBtns = getNavButtons(scope);
       const anchor = preferredAnchorBtn || findBrowserAnchorButton(activeNavList, null) || nativeBtns[0] || null;
       const pluginBtns = [navButtonEl, compactNavButtonEl, accountsNavButtonEl, modelsNavButtonEl, billingNav, glowNavButtonEl].filter(Boolean);
@@ -2078,6 +2591,12 @@ function createHostSettingsController(deps = {}) {
           hostContainer.style.setProperty('--ag-host-bg', sampledModalBg);
         }
       }
+    }
+    if (navGroupHeaderEl && navGroupHeaderEl.isConnected !== false) {
+      syncNavGroupHeaderStyle(navGroupHeaderEl, activeGroupHeaderSampleEl, activeGroupAnchorBtnEl, {
+        sampleSection: activeGroupSectionSampleEl,
+        sectionEl: navGroupSectionEl
+      });
     }
   }
 
@@ -2843,8 +3362,9 @@ function createHostSettingsController(deps = {}) {
         return;
       }
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
-        const navList = btn.parentElement
-          ? Array.from(btn.parentElement.querySelectorAll?.('.ag-cm-host-nav-item:not([disabled])') || []).filter((n) => !n.hidden)
+        const keyNavScope = navGroupSectionEl || activeSidebar || activeNavList || btn.parentElement;
+        const navList = keyNavScope
+          ? Array.from(keyNavScope.querySelectorAll?.('.ag-cm-host-nav-item:not([disabled])') || []).filter((n) => !n.hidden)
           : [];
         const idx = navList.indexOf(btn);
         if (idx >= 0 && navList.length > 1) {
@@ -4688,7 +5208,7 @@ function createHostSettingsController(deps = {}) {
       const hitBtn = typeof target?.closest === 'function'
         ? target.closest('button, [role="tab"]')
         : target;
-      if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || hitBtn.id === NAV_MODELS_ID || hitBtn.id === NAV_GLOW_ID || isPluginOwnedNode(hitBtn)) return;
+      if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || hitBtn.id === NAV_MODELS_ID || hitBtn.id === NAV_USAGE_BILLING_ID || hitBtn.id === NAV_GLOW_ID || isPluginOwnedNode(hitBtn)) return;
       // 忽略搜索框内的清空按钮，防止清空搜索时误触发退出插件设置页
       if (hitBtn.parentElement?.querySelector?.('input[data-settings-search="true"], [data-testid="settings-search-input"]')) return;
       const navScope = activeSidebar || activeNavList;
@@ -5410,13 +5930,14 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
-  function removeDuplicateNavNodes(keepBtn, keepItem, keepCompactBtn, keepCompactItem, keepAccountsBtn, keepAccountsItem, keepModelsBtn, keepModelsItem, keepGlowBtn, keepGlowItem, navList) {
+  function removeDuplicateNavNodes(keepBtn, keepItem, keepCompactBtn, keepCompactItem, keepAccountsBtn, keepAccountsItem, keepModelsBtn, keepModelsItem, keepGlowBtn, keepGlowItem, navList, keepBillingBtn = null, keepBillingItem = null, keepGroupHeader = null, keepGroupSection = null) {
     if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
       const cleanSet = [
         [NAV_ID, NAV_WRAPPER_ATTR, keepBtn, keepItem],
         [NAV_COMPACT_ID, NAV_COMPACT_WRAPPER_ATTR, keepCompactBtn, keepCompactItem],
         [NAV_ACCOUNTS_ID, NAV_ACCOUNTS_WRAPPER_ATTR, keepAccountsBtn, keepAccountsItem],
         [NAV_MODELS_ID, NAV_MODELS_WRAPPER_ATTR, keepModelsBtn, keepModelsItem],
+        [NAV_USAGE_BILLING_ID, NAV_USAGE_BILLING_WRAPPER_ATTR, keepBillingBtn, keepBillingItem],
         [NAV_GLOW_ID, NAV_GLOW_WRAPPER_ATTR, keepGlowBtn, keepGlowItem]
       ];
       for (const [nid, wattr, kBtn, kItem] of cleanSet) {
@@ -5434,16 +5955,37 @@ function createHostSettingsController(deps = {}) {
           }
         }
       }
+      for (const hdr of Array.from(document.querySelectorAll(`#${NAV_GROUP_HEADER_ID}`) || [])) {
+        if (hdr !== keepGroupHeader) {
+          try { hdr.remove?.(); } catch { }
+        }
+      }
+      for (const sec of Array.from(document.querySelectorAll(`[${NAV_GROUP_SECTION_ATTR}="true"]`) || [])) {
+        if (sec !== keepGroupSection) {
+          try { sec.remove?.(); } catch { }
+        }
+      }
     }
     if (navList && navList.children) {
       for (const child of Array.from(navList.children)) {
-        if (!child || child === keepItem || child === keepBtn || child === keepCompactItem || child === keepCompactBtn || child === keepAccountsItem || child === keepAccountsBtn || child === keepModelsItem || child === keepModelsBtn || child === keepGlowItem || child === keepGlowBtn) continue;
         if (
-          child.id === NAV_ID || child.id === NAV_COMPACT_ID || child.id === NAV_ACCOUNTS_ID || child.id === NAV_MODELS_ID || child.id === NAV_GLOW_ID ||
+          !child ||
+          child === keepItem || child === keepBtn ||
+          child === keepCompactItem || child === keepCompactBtn ||
+          child === keepAccountsItem || child === keepAccountsBtn ||
+          child === keepModelsItem || child === keepModelsBtn ||
+          child === keepBillingItem || child === keepBillingBtn ||
+          child === keepGlowItem || child === keepGlowBtn ||
+          child === keepGroupHeader || child === keepGroupSection
+        ) continue;
+        if (
+          child.id === NAV_ID || child.id === NAV_COMPACT_ID || child.id === NAV_ACCOUNTS_ID || child.id === NAV_MODELS_ID || child.id === NAV_USAGE_BILLING_ID || child.id === NAV_GLOW_ID || child.id === NAV_GROUP_HEADER_ID ||
+          child.getAttribute?.(NAV_GROUP_SECTION_ATTR) === 'true' ||
           child.getAttribute?.(NAV_WRAPPER_ATTR) === 'true' ||
           child.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true' ||
           child.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true' ||
           child.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) === 'true' ||
+          child.getAttribute?.(NAV_USAGE_BILLING_WRAPPER_ATTR) === 'true' ||
           child.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
         ) {
           try { child.remove?.(); } catch { }
@@ -5662,7 +6204,13 @@ function createHostSettingsController(deps = {}) {
         activeNavList = null;
         activeSplitRow = null;
         activeContentPane = null;
-        navItemEl = null;
+        navGroupHeaderEl = null;
+    navGroupSectionEl = null;
+    navGroupListEl = null;
+    activeGroupHeaderSampleEl = null;
+    activeGroupSectionSampleEl = null;
+    activeGroupAnchorBtnEl = null;
+    navItemEl = null;
         navButtonEl = null;
         compactNavItemEl = null;
         compactNavButtonEl = null;
@@ -5670,6 +6218,14 @@ function createHostSettingsController(deps = {}) {
         accountsNavButtonEl = null;
         modelsNavItemEl = null;
         modelsNavButtonEl = null;
+        billingNav = null;
+        billingNavItemEl = null;
+        navGroupHeaderEl = null;
+        navGroupSectionEl = null;
+        navGroupListEl = null;
+        activeGroupHeaderSampleEl = null;
+        activeGroupSectionSampleEl = null;
+        activeGroupAnchorBtnEl = null;
         glowNavItemEl = null;
         glowNavButtonEl = null;
       }
@@ -5714,24 +6270,38 @@ function createHostSettingsController(deps = {}) {
     setSearchActiveFlags(false, false);
     removeInjectedSearchItems(searchNodes.results);
 
-    const anchorRow = resolveNavRowInList(navList, anchorBtn);
-    const useRowWrapper = Boolean(anchorBtn && anchorRow && anchorRow !== anchorBtn);
-
-    let existingBtn = null;
-    if (typeof navList.querySelector === 'function') {
-      existingBtn = navList.querySelector(`#${NAV_ID}`) || null;
-    }
-    if (!existingBtn && navList.children) {
-      for (const ch of Array.from(navList.children)) {
-        if (!ch) continue;
-        if (ch.id === NAV_ID) { existingBtn = ch; break; }
-        const nested = typeof ch.querySelector === 'function'
-          ? ch.querySelector(`#${NAV_ID}`)
-          : Array.from(ch.children || []).find((sub) => sub && sub.id === NAV_ID);
-        if (nested) { existingBtn = nested; break; }
+    let anchorRow = resolveNavRowInList(navList, anchorBtn);
+    let useRowWrapper = Boolean(anchorBtn && anchorRow && anchorRow !== anchorBtn);
+    const groupPlan = discoverHostSidebarGroupPlan(sidebar, navList, anchorBtn, useRowWrapper);
+    if (groupPlan.mode === 'flat-headed' && groupPlan.flatContainer && groupPlan.flatContainer !== navList) {
+      const flatAnchorRow = resolveNavRowInList(groupPlan.flatContainer, anchorBtn);
+      if (flatAnchorRow && flatAnchorRow !== anchorBtn) {
+        anchorRow = flatAnchorRow;
+        useRowWrapper = true;
       }
     }
+    const styleAnchorBtn = groupPlan.styleAnchorBtn || anchorBtn;
+    const navSearchScope = sidebar || modal || navList;
 
+    const findExistingNavBtn = (id) => {
+      if (typeof navSearchScope?.querySelector === 'function') {
+        const hit = navSearchScope.querySelector(`#${id}`);
+        if (hit) return hit;
+      }
+      if (navList && navList.children) {
+        for (const ch of Array.from(navList.children)) {
+          if (!ch) continue;
+          if (ch.id === id) return ch;
+          const nested = typeof ch.querySelector === 'function'
+            ? ch.querySelector(`#${id}`)
+            : Array.from(ch.children || []).find((sub) => sub && sub.id === id);
+          if (nested) return nested;
+        }
+      }
+      return null;
+    };
+
+    const existingBtn = findExistingNavBtn(NAV_ID);
     if (existingBtn && existingBtn.__agHsCtrlToken === controllerToken) {
       navButtonEl = existingBtn;
     } else {
@@ -5742,7 +6312,7 @@ function createHostSettingsController(deps = {}) {
         try { (oldWrap || existingBtn).remove?.(); } catch { }
       }
       if (!navButtonEl || navButtonEl.__agHsCtrlToken !== controllerToken) {
-        navButtonEl = createNavButton(anchorBtn);
+        navButtonEl = createNavButton(styleAnchorBtn);
       }
     }
     bindNavButtonEvents(navButtonEl);
@@ -5771,10 +6341,10 @@ function createHostSettingsController(deps = {}) {
       navItemEl = navButtonEl;
     }
 
-    // 左侧导航栏收敛为 3 个一级入口（Context Viewer / 账号与额度 / 模型设置），移除独立的压缩进度与输入框流光侧栏项
+    // 左侧导航栏收敛为专属分类下的 4 个核心入口（Context Viewer / 账号与额度 / 模型提供方 / 使用情况和计费），移除独立的压缩进度与输入框流光侧栏项
     for (const staleSelector of [`#${NAV_COMPACT_ID}`, `[${NAV_COMPACT_WRAPPER_ATTR}="true"]`, `#${NAV_GLOW_ID}`, `[${NAV_GLOW_WRAPPER_ATTR}="true"]`]) {
       try {
-        for (const staleNode of Array.from(navList.querySelectorAll?.(staleSelector) || [])) {
+        for (const staleNode of Array.from(navSearchScope?.querySelectorAll?.(staleSelector) || [])) {
           staleNode?.remove?.();
         }
       } catch { }
@@ -5784,10 +6354,7 @@ function createHostSettingsController(deps = {}) {
     glowNavButtonEl = null;
     glowNavItemEl = null;
 
-    let existingAccountsBtn = null;
-    if (typeof navList.querySelector === 'function') {
-      existingAccountsBtn = navList.querySelector(`#${NAV_ACCOUNTS_ID}`) || null;
-    }
+    const existingAccountsBtn = findExistingNavBtn(NAV_ACCOUNTS_ID);
     if (existingAccountsBtn && existingAccountsBtn.__agHsCtrlToken === controllerToken) {
       accountsNavButtonEl = existingAccountsBtn;
     } else {
@@ -5798,7 +6365,7 @@ function createHostSettingsController(deps = {}) {
         try { (oldWrap || existingAccountsBtn).remove?.(); } catch { }
       }
       if (!accountsNavButtonEl || accountsNavButtonEl.__agHsCtrlToken !== controllerToken) {
-        accountsNavButtonEl = createAccountsNavButton(anchorBtn);
+        accountsNavButtonEl = createAccountsNavButton(styleAnchorBtn);
       }
     }
     bindNavButtonEvents(accountsNavButtonEl, 'accounts');
@@ -5827,10 +6394,7 @@ function createHostSettingsController(deps = {}) {
       accountsNavItemEl = accountsNavButtonEl;
     }
 
-    let existingModelsBtn = null;
-    if (typeof navList.querySelector === 'function') {
-      existingModelsBtn = navList.querySelector(`#${NAV_MODELS_ID}`) || null;
-    }
+    const existingModelsBtn = findExistingNavBtn(NAV_MODELS_ID);
     if (existingModelsBtn && existingModelsBtn.__agHsCtrlToken === controllerToken) {
       modelsNavButtonEl = existingModelsBtn;
     } else {
@@ -5841,7 +6405,7 @@ function createHostSettingsController(deps = {}) {
         try { (oldWrap || existingModelsBtn).remove?.(); } catch { }
       }
       if (!modelsNavButtonEl || modelsNavButtonEl.__agHsCtrlToken !== controllerToken) {
-        modelsNavButtonEl = createModelsNavButton(anchorBtn);
+        modelsNavButtonEl = createModelsNavButton(styleAnchorBtn);
       }
     }
     bindNavButtonEvents(modelsNavButtonEl, 'models');
@@ -5870,31 +6434,144 @@ function createHostSettingsController(deps = {}) {
       modelsNavItemEl = modelsNavButtonEl;
     }
 
-    removeDuplicateNavNodes(navButtonEl, navItemEl, null, null, accountsNavButtonEl, accountsNavItemEl, modelsNavButtonEl, modelsNavItemEl, null, null, navList);
-
-    if (anchorRow && typeof anchorRow.after === 'function') {
-      if (anchorRow.nextElementSibling !== navItemEl || navItemEl.parentElement !== navList) {
-        anchorRow.after(navItemEl);
+    if (deps.usageBillingCenter) {
+      const existingBillingBtn = findExistingNavBtn(NAV_USAGE_BILLING_ID);
+      if (existingBillingBtn && existingBillingBtn.__agHsCtrlToken === controllerToken) {
+        billingNav = existingBillingBtn;
+      } else {
+        if (existingBillingBtn && existingBillingBtn.__agHsCtrlToken !== controllerToken) {
+          const oldWrap = existingBillingBtn.parentElement?.getAttribute?.(NAV_USAGE_BILLING_WRAPPER_ATTR) === 'true'
+            ? existingBillingBtn.parentElement
+            : null;
+          try { (oldWrap || existingBillingBtn).remove?.(); } catch { }
+        }
+        if (!billingNav || billingNav.__agHsCtrlToken !== controllerToken) {
+          billingNav = createUsageBillingNavButton(styleAnchorBtn);
+        }
       }
-      if (navItemEl.nextElementSibling !== accountsNavItemEl || accountsNavItemEl.parentElement !== navList) {
-        navItemEl.after(accountsNavItemEl);
-      }
-      if (accountsNavItemEl.nextElementSibling !== modelsNavItemEl || modelsNavItemEl.parentElement !== navList) {
-        accountsNavItemEl.after(modelsNavItemEl);
+      bindNavButtonEvents(billingNav, 'usage-billing');
+      if (useRowWrapper) {
+        if (
+          !billingNavItemEl ||
+          billingNavItemEl === billingNav ||
+          billingNavItemEl.getAttribute?.(NAV_USAGE_BILLING_WRAPPER_ATTR) !== 'true'
+        ) {
+          const existingWrap = billingNav.parentElement?.getAttribute?.(NAV_USAGE_BILLING_WRAPPER_ATTR) === 'true'
+            ? billingNav.parentElement
+            : null;
+          billingNavItemEl = existingWrap || document.createElement('div');
+          billingNavItemEl.setAttribute?.(NAV_USAGE_BILLING_WRAPPER_ATTR, 'true');
+        }
+        const rowCls = String(anchorRow?.className || 'relative group/nav-item mx-2').trim();
+        if (billingNavItemEl.className !== rowCls) billingNavItemEl.className = rowCls;
+        if (billingNav.parentElement !== billingNavItemEl) {
+          billingNavItemEl.appendChild(billingNav);
+        }
+      } else {
+        if (billingNavItemEl && billingNavItemEl !== billingNav && billingNavItemEl.getAttribute?.(NAV_USAGE_BILLING_WRAPPER_ATTR) === 'true') {
+          try { billingNavItemEl.remove?.(); } catch { }
+        }
+        billingNavItemEl = billingNav;
       }
     } else {
-      if (navItemEl.parentElement !== navList) navList.appendChild(navItemEl);
-      if (accountsNavItemEl.parentElement !== navList) navList.appendChild(accountsNavItemEl);
-      if (modelsNavItemEl.parentElement !== navList) navList.appendChild(modelsNavItemEl);
+      try { (billingNavItemEl || billingNav)?.remove?.(); } catch { }
+      billingNav = null;
+      billingNavItemEl = null;
     }
-    if (deps.usageBillingCenter) {
-      if (!billingNav) billingNav = createUsageBillingNavButton(anchorBtn);
-      if (modelsNavItemEl.nextElementSibling !== billingNav) {
-        if (typeof modelsNavItemEl.after === 'function') modelsNavItemEl.after(billingNav);
-        else if (billingNav.parentElement !== navList) navList.appendChild(billingNav);
+
+    const pluginNavItems = [navItemEl, accountsNavItemEl, modelsNavItemEl, ...(billingNavItemEl ? [billingNavItemEl] : [])].filter(Boolean);
+    const needsGroupHeader = groupPlan.mode !== 'legacy-bare';
+    const headerEl = needsGroupHeader ? ensureNavGroupHeaderElement() : null;
+    if (!needsGroupHeader && navGroupHeaderEl) {
+      try { navGroupHeaderEl.remove?.(); } catch { }
+      navGroupHeaderEl = null;
+    }
+
+    const needsGroupSection = groupPlan.mode === 'multi-section' || groupPlan.mode === 'legacy-multi-group';
+    if (needsGroupSection) {
+      if (!navGroupSectionEl || navGroupSectionEl.__agHsCtrlToken !== controllerToken) {
+        navGroupSectionEl = document.createElement('div');
+        navGroupSectionEl.setAttribute(NAV_GROUP_SECTION_ATTR, 'true');
+        navGroupSectionEl.__agHsCtrlToken = controllerToken;
+      }
+      if (groupPlan.sampleInnerList) {
+        if (!navGroupListEl || navGroupListEl.__agHsCtrlToken !== controllerToken) {
+          navGroupListEl = document.createElement('div');
+          navGroupListEl.setAttribute(NAV_GROUP_LIST_ATTR, 'true');
+          navGroupListEl.__agHsCtrlToken = controllerToken;
+        }
+        placeSequentialSiblings(navGroupSectionEl, [headerEl, navGroupListEl].filter(Boolean));
+        placeSequentialSiblings(navGroupListEl, pluginNavItems);
+      } else {
+        if (navGroupListEl) {
+          try { navGroupListEl.remove?.(); } catch { }
+          navGroupListEl = null;
+        }
+        placeSequentialSiblings(navGroupSectionEl, [headerEl, ...pluginNavItems].filter(Boolean));
+      }
+      placeSequentialSiblings(groupPlan.groupsParent, [navGroupSectionEl], {
+        insertBeforeNode: groupPlan.insertBeforeNode,
+        insertAfterNode: groupPlan.insertAfterNode
+      });
+    } else {
+      if (navGroupListEl) {
+        try { navGroupListEl.remove?.(); } catch { }
+        navGroupListEl = null;
+      }
+      if (navGroupSectionEl) {
+        try { navGroupSectionEl.remove?.(); } catch { }
+        navGroupSectionEl = null;
+      }
+      if (groupPlan.mode === 'flat-headed') {
+        placeSequentialSiblings(groupPlan.flatContainer || navList, [headerEl, ...pluginNavItems].filter(Boolean), {
+          insertBeforeNode: groupPlan.insertBeforeNode,
+          insertAfterNode: groupPlan.insertAfterNode
+        });
+      } else if (groupPlan.mode === 'legacy-vx-inline') {
+        if (headerEl && navItemEl && navButtonEl && navItemEl !== navButtonEl) {
+          if (navItemEl.style && !navItemEl.style.display) navItemEl.style.display = 'block';
+          if (headerEl.parentElement !== navItemEl || headerEl.nextElementSibling !== navButtonEl) {
+            if (typeof navItemEl.insertBefore === 'function') {
+              navItemEl.insertBefore(headerEl, navButtonEl);
+            } else if (typeof navItemEl.prepend === 'function') {
+              navItemEl.prepend(headerEl);
+            }
+          }
+        }
+        placeSequentialSiblings(navList, pluginNavItems, { insertAfterNode: anchorRow });
+      } else if (groupPlan.mode === 'legacy-flat-sidebar') {
+        placeSequentialSiblings(navList, [headerEl, ...pluginNavItems].filter(Boolean), { insertAfterNode: anchorRow });
+      } else {
+        placeSequentialSiblings(navList, pluginNavItems, { insertAfterNode: anchorRow });
       }
     }
-    syncPluginNavTypography(anchorBtn);
+
+    activeGroupHeaderSampleEl = groupPlan.sampleHeader || null;
+    activeGroupSectionSampleEl = groupPlan.sampleSection || null;
+    activeGroupAnchorBtnEl = styleAnchorBtn || null;
+    if (headerEl) {
+      syncNavGroupHeaderStyle(headerEl, groupPlan.sampleHeader, styleAnchorBtn, {
+        secondaryHeader: groupPlan.secondaryHeader,
+        sampleSection: groupPlan.sampleSection,
+        sectionEl: navGroupSectionEl,
+        sampleInnerList: groupPlan.sampleInnerList,
+        innerListEl: navGroupListEl,
+        mode: groupPlan.mode
+      });
+    }
+
+    removeDuplicateNavNodes(
+      navButtonEl, navItemEl,
+      null, null,
+      accountsNavButtonEl, accountsNavItemEl,
+      modelsNavButtonEl, modelsNavItemEl,
+      null, null,
+      navList,
+      billingNav, billingNavItemEl,
+      headerEl, navGroupSectionEl
+    );
+
+    syncPluginNavTypography(styleAnchorBtn);
 
     if (!pageEl) createPageElement();
     if (pageEl.parentElement !== contentPane) {
@@ -6141,6 +6818,9 @@ function createHostSettingsController(deps = {}) {
     observer = null;
     deactivateHostPage();
     notifyHostModalVisibility(false);
+    try { navGroupHeaderEl?.remove?.(); } catch { }
+    try { navGroupListEl?.remove?.(); } catch { }
+    try { navGroupSectionEl?.remove?.(); } catch { }
     try { (navItemEl || navButtonEl)?.remove?.(); } catch { }
     try { navButtonEl?.remove?.(); } catch { }
     try { (compactNavItemEl || compactNavButtonEl)?.remove?.(); } catch { }
@@ -6156,9 +6836,17 @@ function createHostSettingsController(deps = {}) {
     try { accountsPageEl?.remove?.(); } catch { }
     restoreModelsPaneHome();
     billingMount?.destroy();
+    try { (billingNavItemEl || billingNav)?.remove?.(); } catch { }
     billingNav?.remove?.();
     billingPage?.remove?.();
-    billingMount = billingPage = billingNav = null;
+    billingMount = billingPage = billingNav = billingNavItemEl = null;
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      try {
+        for (const stale of Array.from(document.querySelectorAll(`#${NAV_GROUP_HEADER_ID}, [${NAV_GROUP_SECTION_ATTR}="true"], [${NAV_GROUP_LIST_ATTR}="true"], [${NAV_USAGE_BILLING_WRAPPER_ATTR}="true"]`) || [])) {
+          stale?.remove?.();
+        }
+      } catch { }
+    }
     try { modelsPageEl?.remove?.(); } catch { }
     if (glowPageEl) {
       const cgRoot = glowPageShadow || glowPageEl;
@@ -6171,6 +6859,12 @@ function createHostSettingsController(deps = {}) {
     if (typeof document !== 'undefined') {
       try { document.getElementById(STYLE_ID)?.remove?.(); } catch { }
     }
+    navGroupHeaderEl = null;
+    navGroupSectionEl = null;
+    navGroupListEl = null;
+    activeGroupHeaderSampleEl = null;
+    activeGroupSectionSampleEl = null;
+    activeGroupAnchorBtnEl = null;
     navItemEl = null;
     navButtonEl = null;
     compactNavItemEl = null;
@@ -6218,6 +6912,7 @@ function createHostSettingsController(deps = {}) {
     activateHostPage,
     deactivateHostPage,
     openHostSettingsPage,
+    openHostModalToPage: (page, opts = {}) => openHostSettingsPage({ ...opts, page }),
     openHostCompactionProgressPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'compaction' }),
     openHostAccountsPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'accounts' }),
     openHostModelsPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'models' }),
@@ -6312,50 +7007,70 @@ function createHostSettingsController(deps = {}) {
     isHostModalOpen: () => Boolean(lastReportedModalOpen),
     getActiveCustomPage: () => activeCustomPage,
     getLastMountDiagnostic: () => lastMountDiagnostic,
-    getStateForTest: () => ({
-      mounted: Boolean(activeModal && navButtonEl && (navItemEl?.parentElement === activeNavList || navButtonEl.parentElement === activeNavList)),
-      compactNavMounted: Boolean(activeModal && compactNavButtonEl && (compactNavItemEl?.parentElement === activeNavList || compactNavButtonEl.parentElement === activeNavList)),
-      accountsNavMounted: Boolean(activeModal && accountsNavButtonEl && (accountsNavItemEl?.parentElement === activeNavList || accountsNavButtonEl.parentElement === activeNavList)),
-      modelsNavMounted: Boolean(activeModal && modelsNavButtonEl && (modelsNavItemEl?.parentElement === activeNavList || modelsNavButtonEl.parentElement === activeNavList)),
-      glowNavMounted: Boolean(activeModal && glowNavButtonEl && (glowNavItemEl?.parentElement === activeNavList || glowNavButtonEl.parentElement === activeNavList)),
-      selected: hostSelected,
-      activeCustomPage,
-      navId: navButtonEl?.id || null,
-      compactNavId: compactNavButtonEl?.id || null,
-      accountsNavId: accountsNavButtonEl?.id || null,
-      modelsNavId: modelsNavButtonEl?.id || null,
-      glowNavId: glowNavButtonEl?.id || null,
-      pageHidden: pageEl ? Boolean(pageEl.hidden) : true,
-      compactPageHidden: compactPageEl ? Boolean(compactPageEl.hidden) : true,
-      accountsPageHidden: accountsPageEl ? Boolean(accountsPageEl.hidden) : true,
-      modelsPageHidden: modelsPageEl ? Boolean(modelsPageEl.hidden) : true,
-      glowPageHidden: glowPageEl ? Boolean(glowPageEl.hidden) : true,
-      hasShadowRoot: Boolean(pageShadow),
-      hasAccountsShadowRoot: Boolean(accountsPageShadow),
-      hasModelsShadowRoot: Boolean(modelsPageShadow),
-      hasGlowShadowRoot: Boolean(glowPageShadow),
-      nativeSettingsPageReady: Boolean(findElInPage('ag-ns-root')),
-      accountsPageReady: Boolean(findElInPage('ag-ac-root')),
-      modelsPageReady: Boolean(findElInPage('ag-md-root')),
-      glowPageReady: Boolean(findElInPage('ag-cg-root')),
-      scrollTop: pageEl ? Number(pageEl.scrollTop || 0) : 0,
-      contentPaneId: activeContentPane?.id || activeContentPane?.getAttribute?.('data-testid') || null,
-      hiddenNativeCount: savedHiddenNodes.length,
-      navCountInDoc: typeof document?.querySelectorAll === 'function'
-        ? Array.from(document.querySelectorAll(`#${NAV_ID}`) || []).length
-        : (navButtonEl ? 1 : 0),
-      compactNavCountInDoc: typeof document?.querySelectorAll === 'function'
-        ? Array.from(document.querySelectorAll(`#${NAV_COMPACT_ID}`) || []).length
-        : (compactNavButtonEl ? 1 : 0),
-      accountsNavCountInDoc: typeof document?.querySelectorAll === 'function'
-        ? Array.from(document.querySelectorAll(`#${NAV_ACCOUNTS_ID}`) || []).length
-        : (accountsNavButtonEl ? 1 : 0),
-      modelsNavCountInDoc: typeof document?.querySelectorAll === 'function'
-        ? Array.from(document.querySelectorAll(`#${NAV_MODELS_ID}`) || []).length
-        : (modelsNavButtonEl ? 1 : 0),
-      glowNavCountInDoc: typeof document?.querySelectorAll === 'function'
-        ? Array.from(document.querySelectorAll(`#${NAV_GLOW_ID}`) || []).length
-        : (glowNavButtonEl ? 1 : 0)
-    })
+    getStateForTest: () => {
+      const isNavMountedInModal = (item, btn) => Boolean(
+        activeModal && btn && (
+          item?.parentElement === activeNavList ||
+          btn.parentElement === activeNavList ||
+          (navGroupListEl && (item?.parentElement === navGroupListEl || btn.parentElement === navGroupListEl)) ||
+          (navGroupSectionEl && (item?.parentElement === navGroupSectionEl || btn.parentElement === navGroupSectionEl)) ||
+          activeSidebar?.contains?.(btn) ||
+          activeModal?.contains?.(btn)
+        )
+      );
+      return {
+        mounted: isNavMountedInModal(navItemEl, navButtonEl),
+        compactNavMounted: isNavMountedInModal(compactNavItemEl, compactNavButtonEl),
+        accountsNavMounted: isNavMountedInModal(accountsNavItemEl, accountsNavButtonEl),
+        modelsNavMounted: isNavMountedInModal(modelsNavItemEl, modelsNavButtonEl),
+        usageBillingNavMounted: isNavMountedInModal(billingNavItemEl, billingNav),
+        glowNavMounted: isNavMountedInModal(glowNavItemEl, glowNavButtonEl),
+        groupHeaderMounted: Boolean(activeModal && navGroupHeaderEl && (navGroupHeaderEl.isConnected !== false) && (activeSidebar?.contains?.(navGroupHeaderEl) || activeModal?.contains?.(navGroupHeaderEl) || Boolean(navGroupHeaderEl.parentElement))),
+        groupHeaderId: navGroupHeaderEl?.id || null,
+        groupHeaderText: navGroupHeaderEl?.textContent || null,
+        groupHeaderCountInDoc: typeof document?.querySelectorAll === 'function'
+          ? Array.from(document.querySelectorAll(`#${NAV_GROUP_HEADER_ID}`) || []).length
+          : (navGroupHeaderEl ? 1 : 0),
+        selected: hostSelected,
+        activeCustomPage,
+        navId: navButtonEl?.id || null,
+        compactNavId: compactNavButtonEl?.id || null,
+        accountsNavId: accountsNavButtonEl?.id || null,
+        modelsNavId: modelsNavButtonEl?.id || null,
+        usageBillingNavId: billingNav?.id || null,
+        glowNavId: glowNavButtonEl?.id || null,
+        pageHidden: pageEl ? Boolean(pageEl.hidden) : true,
+        compactPageHidden: compactPageEl ? Boolean(compactPageEl.hidden) : true,
+        accountsPageHidden: accountsPageEl ? Boolean(accountsPageEl.hidden) : true,
+        modelsPageHidden: modelsPageEl ? Boolean(modelsPageEl.hidden) : true,
+        glowPageHidden: glowPageEl ? Boolean(glowPageEl.hidden) : true,
+        hasShadowRoot: Boolean(pageShadow),
+        hasAccountsShadowRoot: Boolean(accountsPageShadow),
+        hasModelsShadowRoot: Boolean(modelsPageShadow),
+        hasGlowShadowRoot: Boolean(glowPageShadow),
+        nativeSettingsPageReady: Boolean(findElInPage('ag-ns-root')),
+        accountsPageReady: Boolean(findElInPage('ag-ac-root')),
+        modelsPageReady: Boolean(findElInPage('ag-md-root')),
+        glowPageReady: Boolean(findElInPage('ag-cg-root')),
+        scrollTop: pageEl ? Number(pageEl.scrollTop || 0) : 0,
+        contentPaneId: activeContentPane?.id || activeContentPane?.getAttribute?.('data-testid') || null,
+        hiddenNativeCount: savedHiddenNodes.length,
+        navCountInDoc: typeof document?.querySelectorAll === 'function'
+          ? Array.from(document.querySelectorAll(`#${NAV_ID}`) || []).length
+          : (navButtonEl ? 1 : 0),
+        compactNavCountInDoc: typeof document?.querySelectorAll === 'function'
+          ? Array.from(document.querySelectorAll(`#${NAV_COMPACT_ID}`) || []).length
+          : (compactNavButtonEl ? 1 : 0),
+        accountsNavCountInDoc: typeof document?.querySelectorAll === 'function'
+          ? Array.from(document.querySelectorAll(`#${NAV_ACCOUNTS_ID}`) || []).length
+          : (accountsNavButtonEl ? 1 : 0),
+        modelsNavCountInDoc: typeof document?.querySelectorAll === 'function'
+          ? Array.from(document.querySelectorAll(`#${NAV_MODELS_ID}`) || []).length
+          : (modelsNavButtonEl ? 1 : 0),
+        glowNavCountInDoc: typeof document?.querySelectorAll === 'function'
+          ? Array.from(document.querySelectorAll(`#${NAV_GLOW_ID}`) || []).length
+          : (glowNavButtonEl ? 1 : 0)
+      };
+    }
   };
 }

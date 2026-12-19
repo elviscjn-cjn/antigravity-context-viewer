@@ -607,12 +607,14 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
       const wrap = nav?.parentElement;
       const group = document.getElementById('vx-nav-group');
       const browserWrap = document.querySelector('[data-testid="settings-nav-item-Browser"]')?.parentElement;
+      const hdr = document.getElementById('ag-cm-host-settings-group-header');
       const r = nav.getBoundingClientRect();
       return {
         sameNode: nav === window.__NAV_REF_0,
         wrapAttr: wrap?.getAttribute('data-ag-hs-nav-wrapper'),
         inGroup: wrap?.parentElement === group,
         afterBrowserWrap: browserWrap?.nextElementSibling === wrap,
+        hasGroupHeader: Boolean(hdr && hdr.textContent.trim() === 'Context Viewer' && hdr.nextElementSibling === nav),
         navCount: document.querySelectorAll('#ag-cm-host-settings-nav').length,
         clickX: Math.round(r.left + r.width * 0.78),
         clickY: Math.round(r.top + r.height / 2)
@@ -622,6 +624,7 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     assert.equal(navStability.wrapAttr, 'true');
     assert.equal(navStability.inGroup, true);
     assert.equal(navStability.afterBrowserWrap, true);
+    assert.equal(navStability.hasGroupHeader, true, '旧版无分组标题 VX 侧栏也应优雅降级展示 Context Viewer 独立分类小标题');
     assert.equal(navStability.navCount, 1);
 
     // 2. 用真实鼠标点击行内空白区域（78% 宽度处），一次点击必须直接打开 Context Meter

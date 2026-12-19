@@ -258,6 +258,30 @@ function omTraceSanitizeText(text, maxLen = 1800) {
     .slice(0, maxLen);
 }
 
+function omTraceResolveKernelXray() {
+  if (typeof globalThis !== 'undefined' && globalThis.__AGKernelXray) {
+    return globalThis.__AGKernelXray;
+  }
+  if (typeof require === 'function' && typeof __dirname === 'string') {
+    try {
+      const mod = require('./kernel-xray.js');
+      if (mod) return mod;
+    } catch { }
+  }
+  return null;
+}
+
+function omTraceKxT(lang, key, vars = null) {
+  const kxApi = omTraceResolveKernelXray();
+  if (kxApi && typeof kxApi.kxT === 'function') {
+    return kxApi.kxT(lang, key, vars);
+  }
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function') {
+    return globalThis.__AG_T_FOR_LANG__(lang, key, vars);
+  }
+  return key;
+}
+
 function omTraceEnsureStyles(containerEl) {
   if (!containerEl) return;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -310,6 +334,14 @@ function omTraceEnsureStyles(containerEl) {
       align-items: center;
       gap: 4px;
       flex-wrap: wrap;
+    }
+    .om-trace-modes[hidden],
+    .om-trace-right-tools[hidden],
+    .om-trace-swimlane-wrap[hidden],
+    .om-trace-scroll[hidden],
+    .om-trace-range-chip[hidden],
+    .om-trace-pill[hidden] {
+      display: none !important;
     }
     .om-trace-pill {
       appearance: none;
@@ -592,17 +624,553 @@ function omTraceEnsureStyles(containerEl) {
       color: var(--om-text);
       margin-bottom: 4px;
     }
+    .om-trace-view-switch {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      padding: 2px;
+      border-radius: 999px;
+      border: 1px solid var(--om-border);
+      background: rgba(148, 163, 184, 0.08);
+      flex-shrink: 0;
+    }
+    .om-trace-view-slider {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      left: 2px;
+      width: calc(50% - 2px);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--om-accent) 20%, var(--om-card));
+      border: 1px solid color-mix(in srgb, var(--om-accent) 44%, transparent);
+      transform: translate3d(0, 0, 0);
+      transition: transform 170ms cubic-bezier(0.23, 1, 0.32, 1), width 170ms cubic-bezier(0.23, 1, 0.32, 1);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .om-trace-view-btn {
+      position: relative;
+      z-index: 1;
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--om-muted);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 450;
+      line-height: 1.25;
+      white-space: nowrap;
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .om-trace-view-btn:hover:not(.is-active) {
+        color: var(--om-text);
+      }
+    }
+    .om-trace-view-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    .om-trace-view-btn:focus-visible {
+      outline: 2px solid var(--om-accent);
+      outline-offset: 2px;
+    }
+    .om-trace-view-btn.is-active {
+      color: var(--om-text);
+    }
+    .om-trace-root[data-theme="light"] {
+      --om-bg: #f8f9fb;
+      --om-card: #ffffff;
+      --om-border: rgba(24, 24, 27, 0.12);
+      --om-text: #18181b;
+      --om-muted: #52525b;
+    }
+    .om-kx-stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 12px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-sizing: border-box;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-kx-stage[hidden] {
+      display: none !important;
+    }
+    .om-kx-summary-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--om-border);
+      background: var(--om-card);
+    }
+    .om-kx-summary-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .om-kx-status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #16A37F;
+      flex-shrink: 0;
+    }
+    .om-kx-status-dot.is-running {
+      background: var(--om-accent);
+      animation: omKxPulse 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    @keyframes omKxPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.38; transform: scale(0.82); }
+    }
+    .om-kx-status-pill {
+      font-size: 11px;
+      font-weight: 450;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--om-border);
+      color: var(--om-text);
+      background: rgba(148, 163, 184, 0.10);
+    }
+    .om-kx-status-pill.is-running {
+      border-color: color-mix(in srgb, var(--om-accent) 44%, transparent);
+      background: color-mix(in srgb, var(--om-accent) 16%, transparent);
+    }
+    .om-kx-summary-meta {
+      font-size: 11.5px;
+      color: var(--om-muted);
+      font-weight: 400;
+    }
+    .om-kx-summary-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+    .om-kx-bottleneck-pill {
+      font-size: 10.5px;
+      font-weight: 450;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(217, 145, 38, 0.36);
+      background: rgba(217, 145, 38, 0.12);
+      color: #D99126;
+    }
+    .om-trace-root[data-theme="light"] .om-kx-bottleneck-pill {
+      color: #A16207;
+      border-color: rgba(161, 98, 7, 0.32);
+    }
+    .om-kx-pipeline {
+      display: flex;
+      align-items: stretch;
+      gap: 5px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .om-kx-node {
+      flex: 1 1 0;
+      min-width: 112px;
+      appearance: none;
+      text-align: left;
+      padding: 8px 9px;
+      border-radius: 9px;
+      border: 1px solid var(--om-border);
+      background: var(--om-card);
+      color: var(--om-text);
+      font: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      outline: none;
+      transition: border-color 150ms ease, background-color 150ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .om-kx-node:hover {
+        background: rgba(148, 163, 184, 0.08);
+      }
+    }
+    .om-kx-node:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    .om-kx-node:focus-visible {
+      outline: 2px solid var(--om-accent);
+      outline-offset: 1px;
+    }
+    .om-kx-node.is-active {
+      border-color: color-mix(in srgb, var(--om-accent) 55%, var(--om-border));
+      background: color-mix(in srgb, var(--om-accent) 10%, var(--om-card));
+    }
+    .om-kx-node.is-selected {
+      border-color: var(--om-accent);
+      background: color-mix(in srgb, var(--om-accent) 14%, var(--om-card));
+    }
+    .om-kx-node-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .om-kx-node-code {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--om-text);
+    }
+    .om-kx-node-sw {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .om-kx-node-dur {
+      font-size: 11px;
+      font-weight: 450;
+      color: var(--om-muted);
+    }
+    .om-kx-node-name {
+      font-size: 11.5px;
+      font-weight: 450;
+      color: var(--om-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .om-kx-node-hl {
+      font-size: 10.5px;
+      font-weight: 400;
+      color: var(--om-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .om-kx-arrow {
+      flex: 0 0 auto;
+      align-self: center;
+      color: var(--om-muted);
+      opacity: 0.52;
+      font-size: 11px;
+      user-select: none;
+    }
+    .om-kx-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--om-border);
+      background: var(--om-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .om-kx-card-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .om-kx-card-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--om-text);
+    }
+    .om-kx-card-sub {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--om-muted);
+    }
+    .om-kx-ratio-bar {
+      display: flex;
+      align-items: stretch;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(148, 163, 184, 0.14);
+      gap: 1.5px;
+    }
+    .om-kx-ratio-seg {
+      height: 100%;
+      min-width: 3px;
+      border-radius: 2px;
+    }
+    .om-kx-ratio-badges {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .om-kx-ratio-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--om-border);
+      background: rgba(148, 163, 184, 0.05);
+      font-size: 11px;
+      color: var(--om-text);
+    }
+    .om-kx-ratio-badge-muted {
+      color: var(--om-muted);
+    }
+    .om-kx-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .om-kx-inj-cats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .om-kx-inj-cat {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: rgba(148, 163, 184, 0.06);
+      font-size: 11px;
+    }
+    .om-kx-inj-cat-lbl {
+      color: var(--om-muted);
+    }
+    .om-kx-inj-cat-val {
+      color: var(--om-text);
+      font-weight: 450;
+    }
+    .om-kx-inj-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .om-kx-inj-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.04);
+      font-size: 11px;
+    }
+    .om-kx-inj-tag {
+      flex-shrink: 0;
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(126, 141, 163, 0.16);
+      color: var(--om-text);
+    }
+    .om-kx-inj-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--om-text);
+    }
+    .om-kx-inj-tok {
+      flex-shrink: 0;
+      color: var(--om-muted);
+      font-size: 10.5px;
+    }
+    .om-kx-safety-split {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .om-kx-safety-box {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--om-border);
+      background: rgba(148, 163, 184, 0.045);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .om-kx-safety-box.is-local {
+      border-color: rgba(22, 163, 127, 0.34);
+      background: rgba(22, 163, 127, 0.07);
+    }
+    .om-kx-safety-box.is-cloud {
+      border-color: rgba(201, 106, 43, 0.38);
+      background: rgba(201, 106, 43, 0.08);
+    }
+    .om-kx-safety-title {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--om-text);
+    }
+    .om-kx-safety-metric {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--om-text);
+    }
+    .om-kx-safety-desc {
+      font-size: 10.5px;
+      color: var(--om-muted);
+    }
+    .om-kx-subsignals {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 4px;
+      border-top: 1px dashed var(--om-border);
+    }
+    .om-kx-subsig-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .om-kx-stream-bar {
+      display: flex;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(148, 163, 184, 0.14);
+      gap: 1px;
+    }
+    .om-kx-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+    .om-kx-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .om-kx-table th {
+      text-align: left;
+      font-weight: 450;
+      color: var(--om-muted);
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--om-border);
+      white-space: nowrap;
+    }
+    .om-kx-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid color-mix(in srgb, var(--om-border) 55%, transparent);
+      color: var(--om-text);
+      vertical-align: middle;
+    }
+    .om-kx-table tr:last-child td {
+      border-bottom: none;
+    }
+    .om-kx-gate-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1.5px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 450;
+      white-space: nowrap;
+      background: rgba(22, 163, 127, 0.14);
+      color: #16A37F;
+    }
+    .om-kx-gate-pill.is-cloud {
+      background: rgba(201, 106, 43, 0.16);
+      color: #D97736;
+    }
+    .om-trace-root[data-theme="light"] .om-kx-gate-pill.is-cloud {
+      color: #B45309;
+    }
+    .om-kx-step-tool-name {
+      font-weight: 500;
+      margin-right: 6px;
+    }
+    .om-kx-step-target-code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
+      color: var(--om-muted);
+      word-break: break-all;
+    }
+    .om-kx-state-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 450;
+      background: rgba(22, 163, 127, 0.14);
+      color: #16A37F;
+    }
+    .om-kx-state-pill.is-running {
+      background: color-mix(in srgb, var(--om-accent) 18%, transparent);
+      color: var(--om-accent);
+    }
+    .om-kx-state-pill.is-error {
+      background: rgba(197, 48, 48, 0.15);
+      color: var(--om-lane-err);
+    }
+    .om-kx-loop-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--om-border);
+      font-size: 11px;
+      color: var(--om-muted);
+    }
+    .om-kx-subagent-chips {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .om-kx-subagent-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--om-border);
+      background: rgba(107, 142, 58, 0.10);
+      color: var(--om-text);
+      font-size: 10.5px;
+    }
+    @container om-trace (max-width: 720px) {
+      .om-kx-grid { grid-template-columns: minmax(0, 1fr); }
+      .om-kx-pipeline { flex-wrap: wrap; }
+      .om-kx-arrow { display: none; }
+      .om-kx-node { flex: 1 1 calc(50% - 6px); min-width: 132px; }
+    }
     @container om-trace (max-width: 560px) {
       .om-trace-toolbar { padding: 7px 10px; gap: 6px; }
       .om-trace-right-tools { flex-wrap: wrap; width: 100%; margin-left: 0; gap: 6px; }
       .om-trace-search { flex: 1 1 130px; width: auto; max-width: none; min-width: 0; }
       .om-trace-swimlane-wrap { padding: 6px 10px 4px; }
       .om-trace-label { max-width: 112px; }
+      .om-kx-safety-split { grid-template-columns: minmax(0, 1fr); }
+      .om-kx-inj-cats { grid-template-columns: minmax(0, 1fr); }
     }
     @container om-trace (max-width: 380px) {
       .om-trace-ts { display: none; }
       .om-trace-row-hdr { gap: 5px; padding: 4px 6px; }
       .om-trace-label { max-width: 84px; }
+      .om-kx-node { flex: 1 1 100%; }
     }
     @media (prefers-reduced-motion: reduce) {
       .om-trace-root *, .om-trace-root *::before, .om-trace-root *::after {
@@ -731,6 +1299,9 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
 
   const st = {
     lang: omTraceResolveLang(opts.lang),
+    view: opts.initialView === 'xray' ? 'xray' : 'timeline',
+    selectedLayerCode: null,
+    lastXraySnapshot: null,
     mode: opts.initialMode || 'duration',
     query: '',
     expandedIds: new Set(),
@@ -753,11 +1324,67 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   const root = doc.createElement('div');
   root.className = 'om-trace-root';
   root.setAttribute('data-om-session-view-body', 'trace');
+  if (opts.theme === 'light') root.setAttribute('data-theme', 'light');
 
-  // 顶部筛选条：时长 / 轮次 / 调用 / 子调用 + 搜索框
+  // 顶部控制条：视图分段切换（时间泳道 | 内核透视）+ 泳道模式筛选 + 搜索框
   const toolbar = doc.createElement('div');
   toolbar.className = 'om-trace-toolbar';
   toolbar.setAttribute('data-om-trace-toolbar', 'true');
+
+  const viewSwitch = doc.createElement('div');
+  viewSwitch.className = 'om-trace-view-switch';
+  viewSwitch.setAttribute('role', 'tablist');
+  viewSwitch.setAttribute('data-om-trace-view-switch', 'true');
+
+  const viewSlider = doc.createElement('span');
+  viewSlider.className = 'om-trace-view-slider';
+  viewSlider.setAttribute('data-om-trace-view-slider', 'true');
+  viewSlider.setAttribute('aria-hidden', 'true');
+  viewSwitch.appendChild(viewSlider);
+
+  const viewKeys = ['timeline', 'xray'];
+  const viewButtons = new Map();
+  const syncViewSlider = () => {
+    const idx = st.view === 'xray' ? 1 : 0;
+    const activeBtn = viewButtons.get(st.view);
+    const w = Number(activeBtn?.offsetWidth || 0);
+    const l = Number(activeBtn?.offsetLeft || 0);
+    if (w > 0) {
+      viewSlider.style.width = `${w}px`;
+      viewSlider.style.transform = `translate3d(${Math.max(0, l - 2)}px, 0, 0)`;
+    } else {
+      viewSlider.style.width = 'calc(50% - 2px)';
+      viewSlider.style.transform = idx === 1 ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)';
+    }
+  };
+  for (const vk of viewKeys) {
+    const vbtn = doc.createElement('button');
+    vbtn.type = 'button';
+    vbtn.className = 'om-trace-view-btn';
+    vbtn.setAttribute('role', 'tab');
+    vbtn.setAttribute('data-om-trace-view', vk);
+    vbtn.addEventListener('click', () => {
+      if (st.view === vk) return;
+      st.view = vk;
+      renderAll();
+    });
+    vbtn.addEventListener('keydown', (ev) => {
+      const k = String(ev?.key || '');
+      if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+      ev.preventDefault?.();
+      const idx = viewKeys.indexOf(vk);
+      const nextIdx = k === 'Home' ? 0
+        : (k === 'End' ? viewKeys.length - 1
+          : (k === 'ArrowRight' ? (idx + 1) % viewKeys.length : (idx - 1 + viewKeys.length) % viewKeys.length));
+      const nextVk = viewKeys[nextIdx];
+      st.view = nextVk;
+      renderAll();
+      try { viewButtons.get(nextVk)?.focus?.({ preventScroll: true }); } catch { }
+    });
+    viewButtons.set(vk, vbtn);
+    viewSwitch.appendChild(vbtn);
+  }
+  toolbar.appendChild(viewSwitch);
 
   const modesWrap = doc.createElement('div');
   modesWrap.className = 'om-trace-modes';
@@ -943,9 +1570,16 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   scrollBox.appendChild(itemsHost);
   scrollBox.appendChild(botSpacer);
 
+  // 内核透视全链路舞台（L1 -> L7 流程节点链、7 层耗时比例横条、暗装注入清单、安全审查对比、原子流水表）
+  const xrayStage = doc.createElement('div');
+  xrayStage.className = 'om-kx-stage';
+  xrayStage.setAttribute('data-om-trace-xray-view', 'true');
+  xrayStage.hidden = st.view !== 'xray';
+
   root.appendChild(toolbar);
   root.appendChild(swimWrap);
   root.appendChild(scrollBox);
+  root.appendChild(xrayStage);
 
   containerEl.replaceChildren(root);
 
@@ -1360,9 +1994,391 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     itemsHost.replaceChildren(frag);
   }
 
+  function renderXrayView() {
+    if (st.disposed) return;
+    const kxApi = omTraceResolveKernelXray();
+    const lang = st.lang;
+    const tx = (k, vars) => omTraceKxT(lang, k, vars);
+    const fmtTok = (n) => (kxApi ? kxApi.formatTokCompact(n) : omTraceFormatTok(n));
+    const fmtDur = (ms) => (kxApi ? kxApi.formatDurCompact(ms) : omTraceFormatDur(Number(ms || 0) / 1000));
+
+    const snap = kxApi && typeof kxApi.buildKernelXraySnapshot === 'function'
+      ? kxApi.buildKernelXraySnapshot(
+        {
+          ...(st.data && typeof st.data === 'object' ? st.data : {}),
+          lang,
+          modelLabel: st.data?.modelLabel || st.opts?.modelLabel || st.data?.model || st.opts?.model || ''
+        },
+        st.opts?.liveSignal || st.data?.liveSignal || null
+      )
+      : null;
+    st.lastXraySnapshot = snap;
+
+    if (kxApi && typeof kxApi.syncChatRunningBadge === 'function' && st.active) {
+      try { kxApi.syncChatRunningBadge(doc, snap); } catch { }
+    }
+
+    const mk = (tag, cls, txt) => {
+      const node = doc.createElement(tag);
+      if (cls) node.className = cls;
+      if (txt !== undefined && txt !== null) node.textContent = String(txt);
+      return node;
+    };
+
+    if (!snap || (!snap.hasAnyData && !snap.isRunning)) {
+      const empty = mk('div', 'om-trace-empty');
+      empty.appendChild(mk('div', 'om-trace-empty-title', tx('kernelXray.emptyTitle')));
+      empty.appendChild(mk('div', '', tx('kernelXray.emptyDesc')));
+      xrayStage.replaceChildren(empty);
+      return;
+    }
+
+    const frag = doc.createDocumentFragment();
+
+    // 1. 顶部实时/就绪摘要条
+    const strip = mk('div', 'om-kx-summary-strip');
+    const sLeft = mk('div', 'om-kx-summary-left');
+    sLeft.appendChild(mk('span', `om-kx-status-dot${snap.isRunning ? ' is-running' : ''}`));
+    sLeft.appendChild(mk(
+      'span',
+      `om-kx-status-pill${snap.isRunning ? ' is-running' : ''}`,
+      snap.isRunning ? `${tx('kernelXray.running')} · ${snap.activeLayerCode}` : tx('kernelXray.ready')
+    ));
+    const metaParts = [];
+    if (snap.modelLabel) metaParts.push(snap.modelLabel);
+    metaParts.push(fmtDur(snap.elapsedMs));
+    metaParts.push(tx('kernelXray.ctxCacheHit', { pct: snap.contextCache.cacheHitPct }));
+    sLeft.appendChild(mk('span', 'om-kx-summary-meta', metaParts.join(' · ')));
+    strip.appendChild(sLeft);
+
+    const sRight = mk('div', 'om-kx-summary-right');
+    if (snap.bottleneckLayerCode) {
+      sRight.appendChild(mk('span', 'om-kx-bottleneck-pill', `${tx('kernelXray.bottleneck')} ${snap.bottleneckLayerCode}`));
+    }
+    if (st.selectedLayerCode) {
+      const resetBtn = mk('button', 'om-trace-pill', tx('kernelXray.allLayers'));
+      resetBtn.type = 'button';
+      resetBtn.setAttribute('data-om-kx-reset-filter', 'true');
+      resetBtn.addEventListener('click', () => {
+        st.selectedLayerCode = null;
+        renderXrayView();
+      });
+      sRight.appendChild(resetBtn);
+    }
+    strip.appendChild(sRight);
+    frag.appendChild(strip);
+
+    // 2. L1 -> L7 流程节点链
+    const pipe = mk('div', 'om-kx-pipeline');
+    pipe.setAttribute('data-om-kx-pipeline', 'true');
+    (snap.layers || []).forEach((ly, idx) => {
+      if (idx > 0) {
+        pipe.appendChild(mk('span', 'om-kx-arrow', '→'));
+      }
+      const isAct = snap.activeLayerId === ly.id;
+      const isSel = st.selectedLayerCode === ly.code;
+      const nodeBtn = mk('button', `om-kx-node${isAct ? ' is-active' : ''}${isSel ? ' is-selected' : ''}`);
+      nodeBtn.type = 'button';
+      nodeBtn.setAttribute('data-om-kx-node', ly.code);
+      nodeBtn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+      nodeBtn.title = `${ly.code} ${ly.name} · ${ly.detailLine}`;
+
+      const top = mk('div', 'om-kx-node-top');
+      const codeWrap = mk('span', 'om-kx-node-code');
+      const sw = mk('span', 'om-kx-node-sw');
+      sw.style.backgroundColor = ly.color;
+      codeWrap.appendChild(sw);
+      codeWrap.appendChild(mk('span', '', ly.code));
+      top.appendChild(codeWrap);
+      top.appendChild(mk('span', 'om-kx-node-dur', fmtDur(ly.durationMs)));
+      nodeBtn.appendChild(top);
+
+      nodeBtn.appendChild(mk('div', 'om-kx-node-name', ly.shortName));
+      nodeBtn.appendChild(mk('div', 'om-kx-node-hl', ly.headline));
+
+      nodeBtn.addEventListener('click', () => {
+        st.selectedLayerCode = st.selectedLayerCode === ly.code ? null : ly.code;
+        renderXrayView();
+      });
+      pipe.appendChild(nodeBtn);
+    });
+    frag.appendChild(pipe);
+
+    // 3. 7 层耗时比例横条与数值徽标
+    const ratioCard = mk('div', 'om-kx-card');
+    const ratioHdr = mk('div', 'om-kx-card-hdr');
+    ratioHdr.appendChild(mk('span', 'om-kx-card-title', tx('kernelXray.barTitle')));
+    ratioHdr.appendChild(mk('span', 'om-kx-card-sub', `${fmtDur(snap.totalLayerMs)} · ${tx('kernelXray.filterHint')}`));
+    ratioCard.appendChild(ratioHdr);
+
+    const ratioBar = mk('div', 'om-kx-ratio-bar');
+    ratioBar.setAttribute('data-om-kx-ratio-bar', 'true');
+    for (const ly of snap.layers || []) {
+      if (!(ly.sharePct > 0)) continue;
+      const seg = mk('span', 'om-kx-ratio-seg');
+      seg.style.width = `${Math.max(1.5, ly.sharePct).toFixed(1)}%`;
+      seg.style.backgroundColor = ly.color;
+      seg.setAttribute('data-om-kx-ratio-seg', ly.code);
+      seg.title = `${ly.code} ${ly.name}: ${fmtDur(ly.durationMs)} (${ly.sharePct}%)`;
+      ratioBar.appendChild(seg);
+    }
+    ratioCard.appendChild(ratioBar);
+
+    const badgesWrap = mk('div', 'om-kx-ratio-badges');
+    for (const ly of snap.layers || []) {
+      const b = mk('span', 'om-kx-ratio-badge');
+      const sw = mk('span', 'om-kx-node-sw');
+      sw.style.backgroundColor = ly.color;
+      b.appendChild(sw);
+      b.appendChild(mk('span', '', `${ly.code} ${ly.shortName}`));
+      b.appendChild(mk('span', 'om-kx-ratio-badge-muted', `${fmtDur(ly.durationMs)} (${ly.sharePct}%)`));
+      badgesWrap.appendChild(b);
+    }
+    ratioCard.appendChild(badgesWrap);
+    frag.appendChild(ratioCard);
+
+    // 4. 双栏深度解剖：L1 暗装注入清单 + L5 安全审查暗卡对比 & L2/L3/L4 指标
+    const grid = mk('div', 'om-kx-grid');
+
+    // 左卡：L1 暗装注入清单
+    const injCard = mk('div', 'om-kx-card');
+    injCard.setAttribute('data-om-kx-injections', 'true');
+    const injHdr = mk('div', 'om-kx-card-hdr');
+    injHdr.appendChild(mk('span', 'om-kx-card-title', tx('kernelXray.injTitle')));
+    injHdr.appendChild(mk('span', 'om-kx-card-sub', tx('kernelXray.injSummary', {
+      tok: fmtTok(snap.injections.totalTokens),
+      count: snap.injections.items.length
+    })));
+    injCard.appendChild(injHdr);
+
+    const injKindLabels = {
+      rules: tx('kernelXray.injRules'),
+      memory: tx('kernelXray.injMemory'),
+      skills: tx('kernelXray.injSkills'),
+      ephemeral: tx('kernelXray.injEphemeral')
+    };
+    const catGrid = mk('div', 'om-kx-inj-cats');
+    for (const kindKey of ['rules', 'memory', 'skills', 'ephemeral']) {
+      const catEl = mk('div', 'om-kx-inj-cat');
+      catEl.appendChild(mk('span', 'om-kx-inj-cat-lbl', injKindLabels[kindKey]));
+      catEl.appendChild(mk('span', 'om-kx-inj-cat-val', fmtTok(snap.injections.breakdownByKind[kindKey] || 0)));
+      catGrid.appendChild(catEl);
+    }
+    injCard.appendChild(catGrid);
+
+    const injList = mk('div', 'om-kx-inj-list');
+    if (snap.injections.items.length > 0) {
+      for (const it of snap.injections.items.slice(0, 7)) {
+        const rowEl = mk('div', 'om-kx-inj-row');
+        rowEl.appendChild(mk('span', 'om-kx-inj-tag', injKindLabels[it.kind] || it.kind));
+        const nm = mk('span', 'om-kx-inj-name', it.label);
+        nm.title = it.label;
+        rowEl.appendChild(nm);
+        rowEl.appendChild(mk('span', 'om-kx-inj-tok', `${fmtTok(it.tokens)} (${it.pct}%)`));
+        injList.appendChild(rowEl);
+      }
+    } else {
+      injList.appendChild(mk('div', 'om-kx-card-sub', tx('kernelXray.injEmpty')));
+    }
+    injCard.appendChild(injList);
+    grid.appendChild(injCard);
+
+    // 右卡：L5 本地白名单 vs 云端安全审查对比 + L2/L3/L4 核心指标
+    const safetyCard = mk('div', 'om-kx-card');
+    safetyCard.setAttribute('data-om-kx-safety', 'true');
+    const safHdr = mk('div', 'om-kx-card-hdr');
+    safHdr.appendChild(mk('span', 'om-kx-card-title', tx('kernelXray.safetyTitle')));
+    safHdr.appendChild(mk('span', 'om-kx-card-sub', `${fmtDur(snap.safetyAudit.totalSafetyMs)} (${snap.safetyAudit.ratioPct}%)`));
+    safetyCard.appendChild(safHdr);
+
+    const safSplit = mk('div', 'om-kx-safety-split');
+    const localBox = mk('div', 'om-kx-safety-box is-local');
+    localBox.setAttribute('data-om-kx-safety-local', 'true');
+    localBox.appendChild(mk('div', 'om-kx-safety-title', tx('kernelXray.safetyLocalTitle')));
+    localBox.appendChild(mk('div', 'om-kx-safety-metric', `${tx('kernelXray.safetyCountCalls', { n: snap.safetyAudit.localAllowlistCount })} · ${fmtDur(snap.safetyAudit.localAllowlistMs)}`));
+    localBox.appendChild(mk('div', 'om-kx-safety-desc', `${tx('kernelXray.safetyAvg', { dur: fmtDur(snap.safetyAudit.localAvgMs) })} · ${tx('kernelXray.safetyLocalDesc')}`));
+    safSplit.appendChild(localBox);
+
+    const cloudBox = mk('div', 'om-kx-safety-box is-cloud');
+    cloudBox.setAttribute('data-om-kx-safety-cloud', 'true');
+    cloudBox.appendChild(mk('div', 'om-kx-safety-title', tx('kernelXray.safetyCloudTitle')));
+    cloudBox.appendChild(mk('div', 'om-kx-safety-metric', `${tx('kernelXray.safetyCountCalls', { n: snap.safetyAudit.cloudReviewCount })} · ${fmtDur(snap.safetyAudit.cloudReviewMs)}`));
+    cloudBox.appendChild(mk('div', 'om-kx-safety-desc', `${tx('kernelXray.safetyAvg', { dur: fmtDur(snap.safetyAudit.cloudAvgMs) })} · ${tx('kernelXray.safetyCloudDesc')}`));
+    safSplit.appendChild(cloudBox);
+    safetyCard.appendChild(safSplit);
+
+    // L2 / L3 / L4 关键子信号条
+    const subSigs = mk('div', 'om-kx-subsignals');
+    const l2Row = mk('div', 'om-kx-subsig-row');
+    l2Row.appendChild(mk('span', 'om-kx-card-sub', `L2 · ${tx('kernelXray.ctxPacked', { tok: fmtTok(snap.contextCache.packedTokens) })}`));
+    l2Row.appendChild(mk('span', '', snap.contextCache.compactionTriggered
+      ? `${tx('kernelXray.ctxCacheHit', { pct: snap.contextCache.cacheHitPct })} · ${tx('kernelXray.ctxCompacted', { tok: fmtTok(snap.contextCache.compactionFreedTokens) })}`
+      : (snap.contextCache.cacheRebuildTokens > 0
+        ? `${tx('kernelXray.ctxCacheHit', { pct: snap.contextCache.cacheHitPct })} · ${tx('kernelXray.ctxCacheRebuild', { tok: fmtTok(snap.contextCache.cacheRebuildTokens) })}`
+        : `${tx('kernelXray.ctxCacheHit', { pct: snap.contextCache.cacheHitPct })} · ${tx('kernelXray.ctxNoCompact')}`)));
+    subSigs.appendChild(l2Row);
+
+    const l3Row = mk('div', 'om-kx-subsig-row');
+    l3Row.appendChild(mk('span', 'om-kx-card-sub', `L3 · ${tx('kernelXray.waitTtft', { dur: fmtDur(snap.waitRateLimit.ttftMs) })}`));
+    l3Row.appendChild(mk('span', '', snap.waitRateLimit.rateLimitActive
+      ? tx('kernelXray.waitRateLimit', { dur: fmtDur(snap.waitRateLimit.rateLimitBackoffMs), n: snap.waitRateLimit.retryCount })
+      : tx('kernelXray.waitClean')));
+    subSigs.appendChild(l3Row);
+
+    const l4Row = mk('div', 'om-kx-subsig-row');
+    l4Row.appendChild(mk('span', 'om-kx-card-sub', `L4 · ${tx('kernelXray.streamEffort', { level: snap.streamSplit.thinkingEffort })} · ${tx('kernelXray.streamRate', { tps: snap.streamSplit.thinkingTps || snap.streamSplit.outputTps })}`));
+    l4Row.appendChild(mk('span', '', tx('kernelXray.streamShare', { thinkPct: snap.streamSplit.thinkingSharePct, outPct: snap.streamSplit.outputSharePct })));
+    subSigs.appendChild(l4Row);
+
+    const stBar = mk('div', 'om-kx-stream-bar');
+    if (snap.streamSplit.thinkingSharePct > 0) {
+      const thSeg = mk('span', 'om-kx-ratio-seg');
+      thSeg.style.width = `${snap.streamSplit.thinkingSharePct}%`;
+      thSeg.style.backgroundColor = '#D56C9E';
+      stBar.appendChild(thSeg);
+    }
+    if (snap.streamSplit.outputSharePct > 0) {
+      const outSeg = mk('span', 'om-kx-ratio-seg');
+      outSeg.style.width = `${snap.streamSplit.outputSharePct}%`;
+      outSeg.style.backgroundColor = '#9B82E0';
+      stBar.appendChild(outSeg);
+    }
+    subSigs.appendChild(stBar);
+    safetyCard.appendChild(subSigs);
+    grid.appendChild(safetyCard);
+    frag.appendChild(grid);
+
+    // 5. L6-L7 原子工具步骤与回环流水表
+    const stepsCard = mk('div', 'om-kx-card');
+    stepsCard.setAttribute('data-om-kx-steps', 'true');
+    const stHdr = mk('div', 'om-kx-card-hdr');
+    stHdr.appendChild(mk('span', 'om-kx-card-title', tx('kernelXray.stepsTitle')));
+    const rawSteps = Array.isArray(snap.atomicSteps) ? snap.atomicSteps : [];
+    const shownSteps = st.selectedLayerCode === 'L5'
+      ? rawSteps.filter((s) => s.safetyGate === 'cloud_review')
+      : rawSteps;
+    stHdr.appendChild(mk('span', 'om-kx-card-sub', tx('kernelXray.safetyCountCalls', { n: shownSteps.length })));
+    stepsCard.appendChild(stHdr);
+
+    if (shownSteps.length > 0) {
+      const tblWrap = mk('div', 'om-kx-table-wrap');
+      const tbl = mk('table', 'om-kx-table');
+      const thead = doc.createElement('thead');
+      const htr = doc.createElement('tr');
+      for (const ck of ['kernelXray.colStep', 'kernelXray.colGate', 'kernelXray.colTool', 'kernelXray.colSafetyDur', 'kernelXray.colExecDur', 'kernelXray.colDelta', 'kernelXray.colStatus']) {
+        htr.appendChild(mk('th', '', tx(ck)));
+      }
+      thead.appendChild(htr);
+      tbl.appendChild(thead);
+
+      const tbody = doc.createElement('tbody');
+      for (const s of shownSteps) {
+        const tr = doc.createElement('tr');
+        tr.setAttribute('data-om-kx-step-row', s.id);
+        tr.appendChild(mk('td', '', `S${s.stepIndex}`));
+
+        const tdGate = doc.createElement('td');
+        const isCloud = s.safetyGate === 'cloud_review';
+        const gPill = mk('span', `om-kx-gate-pill${isCloud ? ' is-cloud' : ''}`, isCloud ? tx('kernelXray.safetyBadgeCloud') : tx('kernelXray.safetyBadgeLocal'));
+        gPill.title = s.safetySource === 'measured' ? tx('kernelXray.safetyMeasured') : tx('kernelXray.safetyAttributed');
+        tdGate.appendChild(gPill);
+        tr.appendChild(tdGate);
+
+        const tdTool = doc.createElement('td');
+        tdTool.appendChild(mk('span', 'om-kx-step-tool-name', s.toolName));
+        if (s.target && s.target !== s.toolName) {
+          tdTool.appendChild(mk('span', 'om-kx-step-target-code', s.target));
+        }
+        tr.appendChild(tdTool);
+
+        tr.appendChild(mk('td', '', fmtDur(s.safetyMs)));
+        tr.appendChild(mk('td', '', fmtDur(s.durationMs)));
+        tr.appendChild(mk('td', '', s.resultTokens > 0 ? `+${fmtTok(s.resultTokens)}` : '—'));
+
+        const tdSt = doc.createElement('td');
+        const stCls = s.status === 'running' ? ' is-running' : (s.status === 'error' ? ' is-error' : '');
+        const stKey = s.status === 'running' ? 'kernelXray.statusRunning' : (s.status === 'error' ? 'kernelXray.statusError' : 'kernelXray.statusDone');
+        tdSt.appendChild(mk('span', `om-kx-state-pill${stCls}`, tx(stKey)));
+        tr.appendChild(tdSt);
+
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      tblWrap.appendChild(tbl);
+      stepsCard.appendChild(tblWrap);
+    } else {
+      stepsCard.appendChild(mk('div', 'om-kx-card-sub', tx('kernelXray.stepsEmpty')));
+    }
+
+    // L7 子代理与回环底栏
+    const loopBar = mk('div', 'om-kx-loop-bar');
+    loopBar.setAttribute('data-om-kx-loop', 'true');
+    const lp = snap.loopSummary;
+    const loopInfo = [
+      tx('kernelXray.loopTitle'),
+      tx('kernelXray.loopRounds', { n: lp.loopCount }),
+      tx('kernelXray.loopAddedCtx', { tok: fmtTok(lp.toolReturnAddedTokens) }),
+      lp.subagentTotal > 0
+        ? tx('kernelXray.loopSubagents', { running: lp.subagentRunning, total: lp.subagentTotal })
+        : tx('kernelXray.loopNoSubagents')
+    ];
+    loopBar.appendChild(mk('span', '', loopInfo.join(' · ')));
+
+    if (lp.subagents && lp.subagents.length > 0) {
+      const chips = mk('div', 'om-kx-subagent-chips');
+      for (const ag of lp.subagents) {
+        const chip = mk('span', 'om-kx-subagent-chip');
+        const agStKey = ag.status === 'running' ? 'kernelXray.statusRunning' : (ag.status === 'error' ? 'kernelXray.statusError' : 'kernelXray.statusDone');
+        chip.textContent = `${ag.role}${ag.model ? ` · ${ag.model}` : ''} · ${tx(agStKey)}`;
+        chips.appendChild(chip);
+      }
+      loopBar.appendChild(chips);
+    }
+    stepsCard.appendChild(loopBar);
+    frag.appendChild(stepsCard);
+
+    xrayStage.replaceChildren(frag);
+  }
+
   function renderAll() {
     if (st.disposed) return;
     const copy = getCopy();
+    if (st.opts?.theme === 'light') root.setAttribute('data-theme', 'light');
+    else root.removeAttribute('data-theme');
+
+    viewSwitch.setAttribute('aria-label', omTraceKxT(st.lang, 'kernelXray.viewSwitchAria'));
+    const viewLabels = {
+      timeline: omTraceKxT(st.lang, 'kernelXray.viewTimeline'),
+      xray: omTraceKxT(st.lang, 'kernelXray.viewXray')
+    };
+    for (const [vk, btn] of viewButtons.entries()) {
+      btn.textContent = viewLabels[vk];
+      const act = st.view === vk;
+      btn.classList.toggle('is-active', act);
+      btn.setAttribute('aria-selected', act ? 'true' : 'false');
+      btn.setAttribute('tabindex', act ? '0' : '-1');
+    }
+    syncViewSlider();
+    if (win && typeof win.requestAnimationFrame === 'function') {
+      win.requestAnimationFrame(() => {
+        if (!st.disposed) syncViewSlider();
+      });
+    }
+
+    const isXray = st.view === 'xray';
+    modesWrap.hidden = isXray;
+    rightTools.hidden = isXray;
+    swimWrap.hidden = isXray;
+    scrollBox.hidden = isXray;
+    xrayStage.hidden = !isXray;
+
+    if (isXray) {
+      const normForSig = omTraceExtractNormalized(st.data);
+      st.lastDataSig = buildTraceDataSignature(normForSig, st.lang);
+      renderXrayView();
+      return;
+    }
+
     const labels = {
       duration: copy.modeDuration,
       turn: copy.modeTurn,
@@ -1433,13 +2449,18 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     if (!st.disposed) renderAll();
   }
 
+  function setView(nextView) {
+    st.view = nextView === 'xray' ? 'xray' : 'timeline';
+    if (!st.disposed) renderAll();
+  }
+
   function buildTraceDataSignature(norm, lang) {
     const nodes = Array.isArray(norm?.nodes) ? norm.nodes : [];
     const last = nodes.length ? nodes[nodes.length - 1] : null;
     const rawChangeEvents = Array.isArray(st.data?.contextChangeEvents)
       ? st.data.contextChangeEvents
       : (Array.isArray(st.data?.timeline?.contextChangeEvents) ? st.data.timeline.contextChangeEvents : []);
-    return `${lang}|${nodes.length}|${Math.round((norm?.totalSpanSec || 0) * 100)}|${last?.id || ''}|${last?.status || ''}|${last?.tokens || 0}|${Math.round((last?.durationSec || 0) * 100)}|${rawChangeEvents.length}`;
+    return `${lang}|${st.view}|${nodes.length}|${Math.round((norm?.totalSpanSec || 0) * 100)}|${last?.id || ''}|${last?.status || ''}|${last?.tokens || 0}|${Math.round((last?.durationSec || 0) * 100)}|${rawChangeEvents.length}`;
   }
 
   function update(nextData, nextOpts = {}) {
@@ -1483,10 +2504,14 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     update,
     setActive,
     setLang,
+    setView,
     cleanup,
     destroy: cleanup,
     getState: () => ({
       lang: st.lang,
+      view: st.view,
+      selectedLayerCode: st.selectedLayerCode,
+      lastXraySnapshot: st.lastXraySnapshot,
       mode: st.mode,
       query: st.query,
       active: st.active,
