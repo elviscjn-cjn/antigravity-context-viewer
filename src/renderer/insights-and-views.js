@@ -1977,9 +1977,11 @@
       align-items: center;
       text-align: center;
       gap: 8px;
-      padding-top: 2px;
+      padding-top: 10px;
+      overflow: visible;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring {
+      overflow: visible;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -2056,6 +2058,30 @@
       height: 100%;
       object-fit: cover;
       display: block;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-active-avatar-hat {
+      position: absolute;
+      width: 148.5714%;
+      height: 148.5714%;
+      left: -24.2857%;
+      top: -24.2857%;
+      pointer-events: none;
+      user-select: none;
+      z-index: 3;
+      display: block;
+      filter: drop-shadow(0 1.4px 2.2px rgba(0, 0, 0, 0.28));
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-active-avatar-hat {
+      filter: drop-shadow(0 1.2px 2px rgba(15, 23, 42, 0.16));
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-active-avatar-hat[hidden] {
+      display: none !important;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-active-avatar-hat-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-name {
       margin: 2px 0 0;
@@ -8797,6 +8823,48 @@
     /**
      * 渲染「个人 Token 用量主页」（居中极简布局，承载用量概览、左起热力图、全量缓存总览与底部洞察）
      */
+    let __agActiveAvatarHatSeq = 0;
+  function buildActiveAvatarHatSvgHtml(prefix) {
+    __agActiveAvatarHatSeq += 1;
+    const uid = `${prefix || 'avh'}-${__agActiveAvatarHatSeq}`;
+    return `<svg class="ag-active-avatar-hat-svg" viewBox="-26 -26 52 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
+      + `<defs>`
+      + `<linearGradient id="${uid}-r" x1="-2" y1="-24" x2="21" y2="0" gradientUnits="userSpaceOnUse">`
+      + `<stop offset="0%" stop-color="#FF5464"/><stop offset="48%" stop-color="#E52234"/><stop offset="100%" stop-color="#B91C1C"/>`
+      + `</linearGradient>`
+      + `<linearGradient id="${uid}-b" x1="-4" y1="-20" x2="18" y2="-6" gradientUnits="userSpaceOnUse">`
+      + `<stop offset="0%" stop-color="#FFFFFF"/><stop offset="68%" stop-color="#F8FAFC"/><stop offset="100%" stop-color="#E2E8F0"/>`
+      + `</linearGradient>`
+      + `<radialGradient id="${uid}-p" cx="36%" cy="34%" r="68%">`
+      + `<stop offset="0%" stop-color="#FFFFFF"/><stop offset="65%" stop-color="#F1F5F9"/><stop offset="100%" stop-color="#CBD5E1"/>`
+      + `</radialGradient>`
+      + `</defs>`
+      + `<path class="sa-xmas-hat-body" d="M -3.14 -17.83 C 0.5 -24.6, 11.4 -26.2, 18.2 -20.8 C 22.8 -17.1, 23.4 -9.2, 21.85 -1.15 L 19.55 -1.45 C 19.85 -4.4, 18.6 -6.4, 16.54 -7.36 A 18.1 18.1 0 0 0 -3.14 -17.83 Z" fill="url(#${uid}-r)" stroke="#991B1B" stroke-width="0.38" stroke-linejoin="round"/>`
+      + `<path d="M 1.2 -21.4 C 6.8 -24.0, 13.4 -22.9, 17.2 -18.8" stroke="rgba(255,255,255,0.36)" stroke-width="1.15" stroke-linecap="round"/>`
+      + `<path d="M 14.8 -13.6 C 18.0 -11.4, 19.8 -8.2, 20.2 -4.5" stroke="rgba(127,29,29,0.34)" stroke-width="0.9" stroke-linecap="round"/>`
+      + `<path class="sa-xmas-hat-brim" d="M -4.48 -19.39 A 19.9 19.9 0 0 1 18.58 -7.13 A 1.85 1.85 0 0 1 15.12 -5.81 A 16.2 16.2 0 0 0 -3.64 -15.79 A 1.85 1.85 0 0 1 -4.48 -19.39 Z" fill="url(#${uid}-b)" stroke="rgba(148,163,184,0.44)" stroke-width="0.45" stroke-linejoin="round"/>`
+      + `<circle class="sa-xmas-hat-pom" cx="20.85" cy="-0.45" r="2.45" fill="url(#${uid}-p)" stroke="rgba(148,163,184,0.48)" stroke-width="0.45"/>`
+      + `</svg>`;
+  }
+  function syncActiveAvatarHatNode(doc, ringEl, shouldWear, prefix) {
+    if (!ringEl || !doc || typeof doc.createElement !== 'function') return null;
+    let hatEl = ringEl.querySelector ? ringEl.querySelector('[data-ag-active-avatar-hat="true"]') : null;
+    if (!shouldWear) {
+      if (hatEl) hatEl.hidden = true;
+      return null;
+    }
+    if (!hatEl) {
+      hatEl = doc.createElement('span');
+      hatEl.className = 'ag-active-avatar-hat sa-xmas-hat';
+      hatEl.setAttribute('data-ag-active-avatar-hat', 'true');
+      hatEl.setAttribute('aria-hidden', 'true');
+      hatEl.innerHTML = buildActiveAvatarHatSvgHtml(prefix);
+      ringEl.appendChild(hatEl);
+    }
+    hatEl.hidden = false;
+    return hatEl;
+  }
+
     function renderProfileHome() {
       if (!profileEl || !doc || !profileEnabled) return;
       pendingProfileRerender = false;
@@ -9085,6 +9153,28 @@
       }
       avatarRingGap.appendChild(avatarBox);
       avatarRing.appendChild(avatarRingGap);
+      const knownAccountsList = Array.isArray(ledger.accounts)
+        ? ledger.accounts
+        : (Array.isArray(ledgerDeps?.accountState?.accounts)
+          ? ledgerDeps.accountState.accounts
+          : (typeof safeReadClosureAccounts === 'function' ? (safeReadClosureAccounts()?.accounts || []) : []));
+      const currentActiveAcc = knownAccountsList.find((a) => a && a.isActive && !a.pendingRestartTarget)
+        || knownAccountsList.find((a) => a && a.isActive)
+        || null;
+      const isViewingCurrentActiveAcc = Boolean(
+        acc && (
+          (acc.isActive === true && !acc.pendingRestartTarget)
+          || (currentActiveAcc && (
+            (acc.email && currentActiveAcc.email && String(acc.email).trim().toLowerCase() === String(currentActiveAcc.email).trim().toLowerCase())
+            || (acc.accountId && currentActiveAcc.accountId && String(acc.accountId).trim().toLowerCase() === String(currentActiveAcc.accountId).trim().toLowerCase())
+            || (acc.accountScopeKey && currentActiveAcc.accountScopeKey && String(acc.accountScopeKey).trim().toLowerCase() === String(currentActiveAcc.accountScopeKey).trim().toLowerCase())
+          ))
+          || (!currentActiveAcc && acc.isActive !== false && (acc.email || acc.name))
+        )
+      );
+      if (isViewingCurrentActiveAcc) {
+        syncActiveAvatarHatNode(doc, avatarRing, true, 'ph');
+      }
 
       const nameEl = doc.createElement('h1');
       nameEl.className = 'ag-ph-name';
