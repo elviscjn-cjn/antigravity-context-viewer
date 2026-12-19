@@ -57,6 +57,7 @@ const COMMON_FILES = [
   'meter-webhook.js',
   'meter-mcp.js',
   'meter-task-quota.js',
+  'meter-quota-ledger.js',
   'meter-next-prompt.js',
   'meter-step-translator.js',
   'meter-session-export.js',

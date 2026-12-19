@@ -1480,6 +1480,32 @@
   })();
   // 全局自动查询额度总开关与间隔设置（默认关闭，15 分钟；可选 15 / 30 / 60 分钟）
   const VALID_AUTO_QUOTA_INTERVAL_MINS = [15, 30, 60];
+  let scheduledQuotaSnapshotEnabled = false;
+  let quotaSnapshotGranularity = '6h';
+  let quotaSnapshotSaving = false;
+  async function changeQuotaSnapshotSetting(key, value) {
+    if (quotaSnapshotSaving) return;
+    const next = key === 'scheduledQuotaSnapshotEnabled' ? value === true : value === 'daily' ? 'daily' : '6h';
+    userActionSeq++;
+    quotaSnapshotSaving = true;
+    syncHostSettingsUi();
+    try {
+      const result = await saveSettingsPayloadBridge({ uiPreferences: { [key]: next } });
+      if (!result?.ok) {
+        showNativeSettingsToast(t('prefs.saveError', { reason: result?.error || t('msg.unknownErr') }));
+        return;
+      }
+      if (key === 'scheduledQuotaSnapshotEnabled') scheduledQuotaSnapshotEnabled = next;
+      else quotaSnapshotGranularity = next;
+    } catch (error) {
+      showNativeSettingsToast(t('prefs.saveError', { reason: error?.message || t('msg.unknownErr') }));
+    } finally {
+      userActionSeq++;
+      quotaSnapshotSaving = false;
+      syncHostSettingsUi();
+    }
+  }
+
   let autoQuotaRefreshEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_auto_quota_refresh_enabled') : null;
@@ -3503,6 +3529,7 @@
     if (!caps || typeof caps !== 'object') return true;
     const map = {
       '/quota': 'quota',
+      '/get-quota-ledger': 'quotaLedger',
       '/scan': 'scan',
       '/token-history': 'tokenHistory',
       '/record-calls': 'recordCalls',
@@ -40751,6 +40778,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             speedDisplayMode = savedSpeedMode === 'e2e' ? 'e2e' : 'streaming';
             try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_speed_display_mode', speedDisplayMode); } catch { }
           }
+          scheduledQuotaSnapshotEnabled = (p.scheduledQuotaSnapshotEnabled ?? settingsRes.scheduledQuotaSnapshotEnabled) === true;
+          quotaSnapshotGranularity = (p.quotaSnapshotGranularity ?? settingsRes.quotaSnapshotGranularity) === 'daily' ? 'daily' : '6h';
           const savedAutoQuotaEnabled = p.autoQuotaRefreshEnabled ?? settingsRes.autoQuotaRefreshEnabled;
           const savedAutoQuotaInterval = p.autoQuotaRefreshIntervalMin ?? settingsRes.autoQuotaRefreshIntervalMin;
           const savedPerTurnQuotaStats = p.perTurnQuotaStatsEnabled ?? settingsRes.perTurnQuotaStatsEnabled;
@@ -46069,6 +46098,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             hoverCardsEnabled: Boolean(hoverCardsEnabled),
             showTurnFooter: Boolean(showTurnFooterStats),
             speedDisplayMode: speedDisplayMode === 'e2e' ? 'e2e' : 'stream',
+            scheduledQuotaSnapshotEnabled, quotaSnapshotGranularity,
             autoQuotaRefreshEnabled: Boolean(autoQuotaRefreshEnabled),
             autoQuotaRefreshIntervalMin: String(VALID_AUTO_QUOTA_INTERVAL_MINS.includes(Number(autoQuotaRefreshIntervalMin)) ? Number(autoQuotaRefreshIntervalMin) : 15),
             perTurnQuotaStatsEnabled: Boolean(perTurnQuotaStatsEnabled),
@@ -46116,6 +46146,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           status: {
             sidebarContextMenuCompatSupported: isSidebarContextMenuCompatSupported(),
             switchFeedback: {
+              scheduledQuotaSnapshotEnabled: { busy: quotaSnapshotSaving },
               autoHideTopbarOnDock: buildSwFb('autoHideTopbarOnDockedPanel', autoHideTopbarOnDockedPanel),
               radialOrb: buildSwFb('radialOrbEnabled', !radialOrbHidden && radialOrbEnabled),
               radialTopbar: buildSwFb('radialTopbarEnabled', radialTopbarEnabled),
@@ -46395,6 +46426,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'topbarMode') { setTopbarMode(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'speedDisplayMode') {
           setSpeedDisplayModeUnified(value, { persist: true });
+          return;
+        }
+        if (key === 'scheduledQuotaSnapshotEnabled' || key === 'quotaSnapshotGranularity') {
+          void changeQuotaSnapshotSetting(key, value);
           return;
         }
         if (key === 'autoQuotaRefreshEnabled') {
@@ -52669,6 +52704,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             document,
             window,
             lang: langTag,
+            getActiveQuotaScope: () => quotaState?.accountScopeKey,
+            getQuotaLedgerRevision: () => {
+              const last = quotaState?.lastSuccessAtMs || 0;
+              if (!scheduledQuotaSnapshotEnabled) return last;
+              // The scheduler can update SQLite without a local Token event.
+              // Use the existing visible-page sync after the boundary, giving
+              // the host one minute to finish its read. No extra quota RPC.
+              const d = new Date(Date.now() - 60000);
+              const slot = quotaSnapshotGranularity === 'daily' ? 0 : Math.floor(d.getHours() / 6);
+              return [last, d.toDateString(), slot].join('/');
+            },
+            getQuotaLedger: async (query) => {
+              const api = window.contextMeterAPI;
+              const { result } = await callBackendWithPriority({
+                ipcCall: typeof api?.getQuotaLedger === 'function' ? () => api.getQuotaLedger(query) : null,
+                liveRoute: '/get-quota-ledger', liveBody: query
+              });
+              return result;
+            },
             getConversationSnapshot: () => ({ route: state.route || null, scrollTop: Number(el('panel')?.scrollTop || 0) }),
             getInsightsData: () => {
               const csi = state.tokenHistory?.crossSessionInsights || ANTIGRAVITY_TOKEN_DATA?.crossSessionInsights || {};

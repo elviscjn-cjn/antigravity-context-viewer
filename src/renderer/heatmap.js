@@ -1569,7 +1569,7 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.60-period-11-views-4';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.60-quota-activity-1';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
@@ -1773,6 +1773,8 @@ const OM_ACTIVITY_SUBVIEW_I18N = {
     daily_1_desc: '近 19 周大格热力图与每日用量柱图',
     daily_2_label: '近四月日历',
     daily_2_desc: '近 4 个月按日历排布查看每日用量',
+    daily_slots_line_label: '分时段折线',
+    daily_slots_line_desc: '对比每天 4 个时段，或查看各时段的跨日趋势',
     weekly_1_label: '每周排行',
     weekly_1_desc: '按周倒序查看最近 10 周用量进度条与七日热力格',
     weekly_2_label: '近16周对比',
@@ -1797,6 +1799,8 @@ const OM_ACTIVITY_SUBVIEW_I18N = {
     daily_1_desc: '近 19 週大格熱力圖與每日用量柱圖',
     daily_2_label: '近四月日曆',
     daily_2_desc: '近 4 個月按日曆排布檢視每日用量',
+    daily_slots_line_label: '分時段折線',
+    daily_slots_line_desc: '比較每天 4 個時段，或檢視各時段的跨日趨勢',
     weekly_1_label: '每週排行',
     weekly_1_desc: '按週倒序檢視最近 10 週用量進度條與七日熱力格',
     weekly_2_label: '近16週對比',
@@ -1821,6 +1825,8 @@ const OM_ACTIVITY_SUBVIEW_I18N = {
     daily_1_desc: 'Recent 19-week large heatmap with daily usage bars',
     daily_2_label: '4-Month Calendar',
     daily_2_desc: 'Recent 4-month calendar cards with daily numbers',
+    daily_slots_line_label: 'Time slots',
+    daily_slots_line_desc: 'Compare four 6-hour periods or track their daily trends',
     weekly_1_label: 'Weekly Ranking',
     weekly_1_desc: 'Horizontal weekly ranking with 7-day cells',
     weekly_2_label: '16-Week Breakdown',
@@ -1852,7 +1858,8 @@ const OM_ACTIVITY_SUBVIEW_CATALOG = {
   day: [
     { id: 'daily_classic', labelZh: '经典热力图', labelTw: '經典熱力圖', labelEn: 'Classic Heatmap', descZh: '原版左起年度热力图，按天记录每日消耗', descTw: '原版左起年度熱力圖，按天記錄每日消耗', descEn: 'Classic left-aligned yearly daily heatmap' },
     { id: 'daily_1', labelZh: '近19周热力+柱图', labelTw: '近19週熱力+柱圖', labelEn: '19W Heatmap + Bars', descZh: '近 19 周大格热力图与每日用量柱图', descTw: '近 19 週大格熱力圖與每日用量柱圖', descEn: 'Recent 19-week large heatmap with daily usage bars' },
-    { id: 'daily_2', labelZh: '近四月日历', labelTw: '近四月日曆', labelEn: '4-Month Calendar', descZh: '近 4 个月按日历排布查看每日用量', descTw: '近 4 個月按日曆排布檢視每日用量', descEn: 'Recent 4-month calendar cards with daily numbers' }
+    { id: 'daily_2', labelZh: '近四月日历', labelTw: '近四月日曆', labelEn: '4-Month Calendar', descZh: '近 4 个月按日历排布查看每日用量', descTw: '近 4 個月按日曆排布檢視每日用量', descEn: 'Recent 4-month calendar cards with daily numbers' },
+    { id: 'daily_slots_line', labelZh: '分时段折线', labelTw: '分時段折線', labelEn: 'Time slots', descZh: '对比每天 4 个时段，或查看各时段的跨日趋势', descTw: '比較每天 4 個時段，或檢視各時段的跨日趨勢', descEn: 'Compare four daily periods or track their daily trends' }
   ],
   week: [
     { id: 'weekly_1', labelZh: '每周排行', labelTw: '每週排行', labelEn: 'Weekly Ranking', descZh: '按周倒序查看最近 10 周用量进度条与七日热力格', descTw: '按週倒序檢視最近 10 週用量進度條與七日熱力格', descEn: 'Horizontal weekly ranking with 7-day cells' },
@@ -5876,6 +5883,7 @@ function omHmEnsureStyles(containerEl) {
       z-index: 4;
     }
   `;
+  if (typeof omQuotaActivityStyles === 'function') st.textContent += omQuotaActivityStyles();
   if (!st.parentNode) target.appendChild(st);
 }
 
@@ -6069,8 +6077,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   wrap.setAttribute('data-heatmap-direction', 'ltr');
   containerEl.replaceChildren(wrap);
 
+  const activity = typeof omCreateQuotaActivity === 'function'
+    ? omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, createSvgNode }) : null;
   function notifyNavState() {
     st.opts.onNavChange?.({
+      ...activity?.nav(),
       pageOffset: st.pageOffset,
       monthOffset: st.monthOffset,
       yearOffset: st.yearOffset,
@@ -6409,6 +6420,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   function computeWindow(norm, copy) {
     const today = omHmParseYmd(norm.todayStr) || new Date();
     const firstDate = omHmParseYmd(norm.earliestDate) || today;
+    const calendar = activity?.dayWindow(today, norm.earliestDate, firstDate);
+    if (calendar) return calendar;
     const totalDays = 52 * 7; // computeTimelineWindow 固定窗口：52 周 = 364 天
     const elapsedDays = Math.max(0, Math.floor((today.getTime() - firstDate.getTime()) / 86400000)) + 1;
 
@@ -6552,7 +6565,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const effectiveScale = applyCustomLevelVars(isLight);
 
     const copy = omHmGetCopy(st.lang);
-    const norm = omHmNormalizePayload(st.data, st.opts);
+    const tokens = omHmNormalizePayload(st.data, st.opts);
+    const norm = activity?.bounds(tokens) || tokens;
     const win = computeWindow(norm, copy);
     const core = (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore) ? globalThis.__AGContextMeterCore : {};
     const stageW = resolveStageWidth();
@@ -6685,11 +6699,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       rangeWrap.appendChild(btn);
     }
     hdr.appendChild(titleGrp);
+    activity?.header(hdr, winNav, titleEl, firstBadge);
     hdr.appendChild(rangeWrap);
     frag.appendChild(hdr);
 
     // 1.5 紧凑「视图样式」子胶囊切换栏（仅在 每天/每周/今年/累计总量 渲染；每月原样透传）
-    const activeSubviewList = OM_ACTIVITY_SUBVIEW_CATALOG[st.range] || null;
+    const subviews = OM_ACTIVITY_SUBVIEW_CATALOG[st.range];
+    const activeSubviewList = activity?.isQuota() && st.range !== 'day'
+      ? null : !activity && st.range === 'day' ? subviews.filter(s => s.id !== 'daily_slots_line') : subviews;
     const activeSubviewId = activeSubviewList
       ? (activeSubviewList.some(s => s.id === st.subviews[st.range]) ? st.subviews[st.range] : activeSubviewList[0].id)
       : null;
@@ -6736,6 +6753,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         subBar.appendChild(descEl);
       }
       frag.appendChild(subBar);
+    }
+
+    if (activity?.render(frag, activeSubviewId, win, effectiveScale, isLight)) {
+      wrap.replaceChildren(frag);
+      return;
     }
 
     // 底部提示栏与原地明细槽位
@@ -6877,6 +6899,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         noM.className = 'om-hm-meta';
         noM.textContent = copy.detailNoModels;
         detail.appendChild(noM);
+      }
+      const history = st.data?.quotaLedger;
+      if (st.range === 'day' && (history?.tokenSlots?.[selDay.date] || (history?.loadDay && history.tokenStartDayYmd))) {
+        activity?.detail(detail, selDay.date);
       }
       detailSlot.appendChild(detail);
     };
@@ -12302,6 +12328,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       heatPreset: getCurrentPresetName(),
       paletteOpen: st.paletteOpen,
       heatThresholdConfig: getHeatThresholdConfig(),
+      ...activity?.nav(),
       classicScaleSpec: st.lastClassicScaleSpec ? {
         mode: st.lastClassicScaleSpec.mode,
         effectiveMode: st.lastClassicScaleSpec.effectiveMode,
@@ -12332,6 +12359,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
   const handle = {
     update,
+    setQuotaLedger(data) {
+      if (st.disposed) return;
+      st.data = { ...st.data, quotaLedger: data };
+      if (activity?.isQuota() || activity?.isLine() || st.selectedDate) renderAll();
+    },
     setRange,
     setSubview,
     setLang,

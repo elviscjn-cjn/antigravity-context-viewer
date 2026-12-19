@@ -2935,3 +2935,44 @@ test('左侧主侧栏按钮查找与头像点击：右侧栏按钮排在前面�
     global.window = prevWin;
   }
 });
+
+test('个人主页在仅额度变化时更新账本，保持当前视图并丢弃迟到的旧响应', async t => {
+  const { doc, win } = createMockDom();
+  const main = doc.createElement('main');
+  main.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(main);
+  const scope = 'acct_1111222233334444';
+  const pending = [];
+  const displayed = [];
+  let revision = 1, mounted = 0;
+  win.renderProfileHeatmapInto = () => {
+    mounted++;
+    return { setQuotaLedger: data => displayed.push(data.revision) };
+  };
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc, window: win, lang: 'en', tokenData: buildSampleTokenData(),
+    getActiveQuotaScope: () => scope, getQuotaLedgerRevision: () => revision,
+    getQuotaLedger: () => new Promise(resolve => {
+      const data = { ok: true, accountScopeKey: scope, revision };
+      pending.push(() => resolve(data));
+    })
+  });
+  t.after(() => ctrl.destroy());
+  const tick = () => ctrl.syncMount('en');
+  tick();
+  win.__agContextMeterViews.openProfileHome();
+  tick();
+  const before = mounted;
+  assert.ok(before > 0);
+  const baseline = pending.length;
+  revision++;
+  tick();
+  tick();
+  assert.equal(pending.length, baseline + 1);
+  assert.equal(mounted, before);
+  for (const resolve of pending.reverse()) resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(displayed, [2]);
+  tick();
+  assert.equal(pending.length, baseline + 1);
+});
