@@ -283,6 +283,12 @@
     }
 
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
+    if (cleaned.length >= 10 && cleaned.length % 2 === 0) {
+      const half = cleaned.length / 2;
+      if (cleaned.slice(0, half) === cleaned.slice(half)) {
+        cleaned = cleaned.slice(0, half).trim();
+      }
+    }
     if (!cleaned || PURE_PUNCT_RE.test(cleaned)) return '';
     if (META_OR_REFUSAL_RE.test(cleaned) || ASSISTANT_PERSONA_LEAK_RE.test(cleaned)) return '';
 
@@ -998,7 +1004,69 @@
       return false;
     };
 
-    const schedulePostFrameVerification = () => {
+    // 跨引擎 / 热重载多实例 260ms 幂等防重锁：杜绝同一 Tab 按键或异步重放将相同预测文本写入两遍
+    try {
+      const guardRoot = win || (typeof globalThis !== 'undefined' ? globalThis : null);
+      const nowTs = Date.now();
+      const prevAccept = guardRoot?.__agLastTabPredictAccept;
+      if (
+        prevAccept
+        && prevAccept.editor === editorEl
+        && prevAccept.text === insertStr
+        && (nowTs - Number(prevAccept.at || 0)) < 260
+      ) {
+        return { ok: true, channel: 'dedup-guarded' };
+      }
+      if (guardRoot) {
+        guardRoot.__agLastTabPredictAccept = { editor: editorEl, text: insertStr, at: nowTs };
+      }
+    } catch { }
+
+    const deduplicateAccidentalDoubleWrite = () => {
+      try {
+        if (!editorEl || editorEl.isConnected === false || insertStr.length < 2) return false;
+        const expectedSingle = beforeDraft + insertStr;
+        const expectedDouble = beforeDraft + insertStr + insertStr;
+        const curNow = readEditorText(editorEl);
+        if (curNow !== expectedDouble) return false;
+        let removedByRange = false;
+        if (doc && typeof doc.createRange === 'function' && win && typeof win.getSelection === 'function') {
+          const tailNode = findCaretTailNode(editorEl);
+          const leaf = tailNode?.lastChild && tailNode.lastChild.nodeType === 3 ? tailNode.lastChild : (tailNode?.nodeType === 3 ? tailNode : null);
+          if (leaf && typeof leaf.nodeValue === 'string' && leaf.nodeValue.endsWith(insertStr + insertStr)) {
+            const totalLen = leaf.nodeValue.length;
+            const r = doc.createRange();
+            r.setStart(leaf, totalLen - insertStr.length);
+            r.setEnd(leaf, totalLen);
+            const sel = win.getSelection();
+            sel?.removeAllRanges?.();
+            sel?.addRange?.(r);
+            if (typeof doc.execCommand === 'function') {
+              try { doc.execCommand('delete', false); } catch { }
+            }
+            if (readEditorText(editorEl) === expectedSingle) {
+              removedByRange = true;
+            }
+          }
+        }
+        if (!removedByRange && readEditorText(editorEl) === expectedDouble) {
+          const tailNode = findCaretTailNode(editorEl);
+          if (tailNode && tailNode !== editorEl && tailNode.childNodes?.length === 1 && tailNode.firstChild?.nodeType === 3) {
+            tailNode.firstChild.nodeValue = String(tailNode.firstChild.nodeValue || '').slice(0, -insertStr.length);
+          } else {
+            editorEl.textContent = expectedSingle;
+          }
+        }
+        placeCaretAtEnd(editorEl, doc, win);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const schedulePostFrameVerification = (verifyOpts = {}) => {
+      const waitFrames = Math.max(1, Number(verifyOpts.waitFrames) || 1);
+      const allowFallbackRetry = verifyOpts.allowFallbackRetry !== false;
       let userClearedOrSent = false;
       const markUserMutated = (ev) => {
         const it = String(ev?.inputType || '');
@@ -1010,13 +1078,24 @@
         editorEl.addEventListener?.('beforeinput', markUserMutated, true);
         editorEl.addEventListener?.('keydown', markUserMutated, true);
       } catch { }
+      if (typeof queueMicrotask === 'function') {
+        queueMicrotask(() => {
+          if (!userClearedOrSent) deduplicateAccidentalDoubleWrite();
+        });
+      }
+      const timerFn = (win && typeof win.setTimeout === 'function') ? win.setTimeout.bind(win) : setTimeout;
+      timerFn(() => {
+        if (!userClearedOrSent) deduplicateAccidentalDoubleWrite();
+      }, 64);
       const verifyFn = () => {
         try {
           editorEl.removeEventListener?.('beforeinput', markUserMutated, true);
           editorEl.removeEventListener?.('keydown', markUserMutated, true);
           if (editorEl.isConnected === false || userClearedOrSent) return;
+          if (deduplicateAccidentalDoubleWrite()) return;
           const curNow = readEditorText(editorEl);
-          if (curNow === beforeDraft || (beforeDraft.trim() === '' && curNow.trim() === '')) {
+          const stillUnchanged = curNow === beforeDraft || (beforeDraft.trim() === '' && curNow.trim() === '');
+          if (allowFallbackRetry && stillUnchanged && !curNow.includes(insertStr)) {
             editorEl.focus?.({ preventScroll: true });
             placeCaretAtEnd(editorEl, doc, win);
             const pasted = dispatchSyntheticPaste();
@@ -1035,31 +1114,77 @@
           }
         } catch { }
       };
-      if (win && typeof win.requestAnimationFrame === 'function') {
-        win.requestAnimationFrame(verifyFn);
-      } else if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(verifyFn);
+      const rafFn = (win && typeof win.requestAnimationFrame === 'function')
+        ? win.requestAnimationFrame.bind(win)
+        : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (rafFn) {
+        let remaining = waitFrames;
+        const step = () => {
+          if (!userClearedOrSent) deduplicateAccidentalDoubleWrite();
+          remaining -= 1;
+          if (remaining <= 0) verifyFn();
+          else rafFn(step);
+        };
+        rafFn(step);
       }
     };
 
-    // 通道 C：单次 document.execCommand('insertText', false, insertStr)
-    // 仅当 execCommand 返回 true 且同步读回已包含新文本时才判定落地；若失焦 Lexical 忽略该调用则立即回退 ClipboardEvent('paste')
-    if (doc && typeof doc.execCommand === 'function') {
-      try {
-        const ok = Boolean(doc.execCommand('insertText', false, insertStr));
-        if (ok && didTextLand()) {
-          ensureCollapsedEndAfterWrite();
-          schedulePostFrameVerification();
-          return { ok: true, channel: 'execCommand-insertText' };
-        }
-      } catch { }
+    // 通道 C1（Lexical 受控编辑器首选）：单次 synthetic ClipboardEvent('paste')
+    // 说明：在 Chromium Blink 中，execCommand('insertText') 不触发 beforeinput 而是直接篡改受控 DOM，
+    // 会引发真实 Lexical 的异步 MutationObserver 先洗空再合并，与下一帧保底补写叠加造成预测词重复出现两遍。
+    // 优先派发 paste：真实 Lexical 的 PASTE_COMMAND 会同步 preventDefault() 并单次原子写入 EditorState（支持一次 Ctrl+Z 撤回）；
+    // 若目标为未挂载 Lexical paste 拦截器的普通 contenteditable，则 paste 不产生任何副作用并 0ms 无缝落入下方 execCommand。
+    const isLexicalHost = editorEl.getAttribute?.('data-lexical-editor') === 'true';
+    if (isLexicalHost) {
+      const pasteClaimedFirst = dispatchSyntheticPaste();
+      if (pasteClaimedFirst || didTextLand()) {
+        const landedSync = didTextLand();
+        if (landedSync) deduplicateAccidentalDoubleWrite();
+        ensureCollapsedEndAfterWrite();
+        // Lexical PASTE_COMMAND 既已同步 preventDefault() 接单，给足 3 帧窗口且不再盲目重发，彻底消灭跨帧双写
+        schedulePostFrameVerification({ waitFrames: landedSync ? 1 : 3, allowFallbackRetry: false });
+        return { ok: true, channel: 'clipboard-paste' };
+      }
     }
 
-    // 通道 D：单次 synthetic ClipboardEvent('paste') —— Lexical PASTE_COMMAND 在任意焦点态均可 100% 写入 EditorState 且单次 Ctrl+Z 撤回
-    if (dispatchSyntheticPaste() || didTextLand()) {
-      ensureCollapsedEndAfterWrite();
-      schedulePostFrameVerification();
-      return { ok: true, channel: 'clipboard-paste' };
+    // 通道 C2：单次 document.execCommand('insertText', false, insertStr)
+    if (doc && typeof doc.execCommand === 'function') {
+      let beforeInputClaimedByFramework = false;
+      const onProbeBeforeInput = (ev) => {
+        if (ev && ev.defaultPrevented) {
+          beforeInputClaimedByFramework = true;
+        }
+      };
+      try {
+        editorEl.addEventListener?.('beforeinput', onProbeBeforeInput, false);
+        const ok = Boolean(doc.execCommand('insertText', false, insertStr));
+        editorEl.removeEventListener?.('beforeinput', onProbeBeforeInput, false);
+        if (ok && didTextLand()) {
+          deduplicateAccidentalDoubleWrite();
+          ensureCollapsedEndAfterWrite();
+          schedulePostFrameVerification({ waitFrames: 1, allowFallbackRetry: false });
+          return { ok: true, channel: 'execCommand-insertText' };
+        }
+        if (beforeInputClaimedByFramework) {
+          ensureCollapsedEndAfterWrite();
+          schedulePostFrameVerification({ waitFrames: 3, allowFallbackRetry: false });
+          return { ok: true, channel: 'execCommand-insertText' };
+        }
+      } catch {
+        try { editorEl.removeEventListener?.('beforeinput', onProbeBeforeInput, false); } catch { }
+      }
+    }
+
+    // 通道 D（非 data-lexical-editor 节点回退）：单次 synthetic ClipboardEvent('paste')
+    if (!isLexicalHost) {
+      const pasteClaimed = dispatchSyntheticPaste();
+      if (pasteClaimed || didTextLand()) {
+        const landedSync = didTextLand();
+        if (landedSync) deduplicateAccidentalDoubleWrite();
+        ensureCollapsedEndAfterWrite();
+        schedulePostFrameVerification({ waitFrames: landedSync ? 1 : 3, allowFallbackRetry: false });
+        return { ok: true, channel: 'clipboard-paste' };
+      }
     }
 
     // 通道 E：单次 synthetic beforeinput (insertText)
@@ -1074,8 +1199,10 @@
         });
         editorEl.dispatchEvent(bi);
         if (bi.defaultPrevented || didTextLand()) {
+          const landedSync = didTextLand();
+          if (landedSync) deduplicateAccidentalDoubleWrite();
           ensureCollapsedEndAfterWrite();
-          schedulePostFrameVerification();
+          schedulePostFrameVerification({ waitFrames: landedSync ? 1 : 2, allowFallbackRetry: !landedSync });
           return { ok: true, channel: 'beforeinput' };
         }
       }
@@ -1091,7 +1218,7 @@
         ? new InputEv('input', { bubbles: true, data: insertStr, inputType: 'insertText' })
         : { type: 'input', target: editorEl });
     } catch { }
-    schedulePostFrameVerification();
+    schedulePostFrameVerification({ waitFrames: 1, allowFallbackRetry: false });
     return { ok: true, channel: 'dom-fallback' };
   }
 
@@ -1360,6 +1487,12 @@
 
     function showSuggestion(editorEl, { mode, baseDraft, suggestion, source, model, routeId }) {
       if (!editorEl || !suggestion) return false;
+      try {
+        const guardRoot = win || (typeof globalThis !== 'undefined' ? globalThis : null);
+        if (guardRoot && guardRoot.__agLastTabPredictAccept) {
+          guardRoot.__agLastTabPredictAccept = null;
+        }
+      } catch { }
       activeState = {
         editorEl,
         mode,
@@ -1976,6 +2109,7 @@
         }
         if (
           e.key === 'Tab'
+          && !e.repeat
           && !e.shiftKey
           && !e.ctrlKey
           && !e.altKey
@@ -2012,6 +2146,7 @@
       const isEmptyTarget = activeState.mode === 'followup' || readEditorText(ed).trim() === '';
       if (
         e.key === 'Tab'
+        && !e.repeat
         && !e.shiftKey
         && !e.ctrlKey
         && !e.altKey
