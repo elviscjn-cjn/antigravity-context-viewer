@@ -46,6 +46,8 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'compact-right-pane.js',
   'aux-quick-switch.js',
   'plan-page-redesign.js',
+  // The comparison module is mounted exclusively by the desktop profile.
+  'model-speed-compare.js',
   'insights-and-views.js',
   'plugin-gate.js',
   'session-export.js',

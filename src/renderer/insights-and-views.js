@@ -7127,8 +7127,10 @@
       refreshBtn.type = 'button';
       refreshBtn.className = 'ag-ci-btn ag-ci-btn-quiet ag-refresh-btn';
       refreshBtn.setAttribute('data-ag-ci-action', 'refresh');
-      refreshBtn.innerHTML = AG_IV_REFRESH_SVG + '<span></span>';
-      refreshBtn.lastChild.textContent = copy.refreshData;
+      refreshBtn.innerHTML = AG_IV_REFRESH_SVG;
+      const refreshLabel = doc.createElement('span');
+      refreshLabel.textContent = copy.refreshData;
+      refreshBtn.appendChild(refreshLabel);
       refreshBtn.addEventListener('click', () => {
         pageScrollMemory = pageEl?.scrollTop || 0;
         const doRefresh = () => new Promise((resolve) => {
@@ -9181,8 +9183,10 @@
       refreshBtn.type = 'button';
       refreshBtn.className = 'ag-ph-btn ag-refresh-btn';
       refreshBtn.setAttribute('data-ag-ph-action', 'refresh');
-      refreshBtn.innerHTML = AG_IV_REFRESH_SVG + '<span></span>';
-      refreshBtn.lastChild.textContent = copy.refreshData;
+      refreshBtn.innerHTML = AG_IV_REFRESH_SVG;
+      const refreshLabel = doc.createElement('span');
+      refreshLabel.textContent = copy.refreshData;
+      refreshBtn.appendChild(refreshLabel);
       refreshBtn.addEventListener('click', () => {
         const doRefresh = () => new Promise((resolve) => {
           triggerLedgerRefresh(() => {
