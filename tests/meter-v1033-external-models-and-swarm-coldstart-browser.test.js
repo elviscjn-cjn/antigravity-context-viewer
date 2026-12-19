@@ -637,7 +637,7 @@ test('v1.0.33 Chromium 实拍 01 & 02：模型选择器全位置品牌图标、�
     window.__CV_EVENTS__ = { quickEffortCalls: [], openSettingsCalls: 0 };
     const __install = ${installFnSrc};
     window.__CV_HANDLE__ = __install(${spriteJson}, () => ${JSON.stringify(brandMeta)}, {
-      getFooterCopy: () => ({ label: '外部模型', configure: '配置 ↗' }),
+      getFooterCopy: () => ({ label: '模型提供方', configure: '配置' }),
       onQuickEffort: (payload) => { window.__CV_EVENTS__.quickEffortCalls.push(payload); },
       onOpenSettings: () => { window.__CV_EVENTS__.openSettingsCalls += 1; }
     });
@@ -664,6 +664,9 @@ test('v1.0.33 Chromium 实拍 01 & 02：模型选择器全位置品牌图标、�
       const highBtn = effortBar ? effortBar.querySelector('button[data-cv-effort-level="high"]') : null;
       if (highBtn) highBtn.click();
       const footerBtn = document.querySelector('[data-cv-external-models-footer="true"] button');
+      const footerRobot = footerBtn ? footerBtn.querySelector('.cv-picker-ext-robot-icon') : null;
+      const footerChev = footerBtn ? footerBtn.querySelector('.cv-picker-ext-chevron') : null;
+      const footerText = footerBtn ? footerBtn.textContent.trim() : '';
       if (footerBtn) footerBtn.click();
       return {
         triggerBrand: triggerSvg ? triggerSvg.getAttribute('data-cv-brand') : null,
@@ -671,6 +674,9 @@ test('v1.0.33 Chromium 实拍 01 & 02：模型选择器全位置品牌图标、�
         itemBrands,
         hasInlineEffortBar: Boolean(effortBar),
         hasFooter: Boolean(footerBtn),
+        hasFooterRobot: Boolean(footerRobot),
+        hasFooterChevron: Boolean(footerChev),
+        footerText,
         events: window.__CV_EVENTS__
       };
     })()`);
@@ -679,7 +685,12 @@ test('v1.0.33 Chromium 实拍 01 & 02：模型选择器全位置品牌图标、�
     assert.deepEqual(darkAudit.groupBrands, ['deepseek', 'openai', 'claude'], 'effortGroup 行应精准渲染 DeepSeek/OpenAI/Claude 品牌图标');
     assert.deepEqual(darkAudit.itemBrands, ['deepseek', 'qwen', 'grok'], '普通菜单行应精准渲染 DeepSeek/Qwen/Grok 品牌图标');
     assert.equal(darkAudit.hasInlineEffortBar, true, '单槽多档模型行应出现内联思考强度切换胶囊');
-    assert.equal(darkAudit.hasFooter, true, '菜单底部应挂载原生外部模型快捷配置入口');
+    assert.equal(darkAudit.hasFooter, true, '菜单底部应挂载原生模型提供方快捷配置入口');
+    assert.equal(darkAudit.hasFooterRobot, true, '菜单底部入口左侧应渲染简笔画小机器人图标');
+    assert.equal(darkAudit.hasFooterChevron, true, '菜单底部入口右侧应渲染原生向右箭头');
+    assert.match(darkAudit.footerText, /模型提供方/, '菜单底部入口应展示「模型提供方」');
+    assert.match(darkAudit.footerText, /配置/, '菜单底部入口右侧应展示「配置」');
+    assert.doesNotMatch(darkAudit.footerText, /↗/, '菜单底部入口不应再含斜箭头 ↗');
     assert.equal(darkAudit.events.quickEffortCalls.length, 1, '点击内联思考强度胶囊应触发 saveQuickEffort 回调');
     assert.equal(darkAudit.events.quickEffortCalls[0].effort, 'high');
     assert.equal(darkAudit.events.openSettingsCalls, 1, '点击底部配置入口应触发 onOpenSettings 回调');

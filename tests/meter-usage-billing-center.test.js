@@ -167,20 +167,45 @@ test('billing center in host settings and profile, Chrome interactions and pixel
       const now = Date.now();
       const snapshot = ${JSON.stringify(snapshot(0))};
       for (const p of snapshot.pools) for (const b of p.buckets) b.resetAtMs += now;
-      snapshot.fetchedAtMs = now;
+      snapshot.fetchedAtMs = now - 90 * 60000;
       const titles = ['整理本周项目进展','检查桌面端配额刷新','渲染性能分析','更新多语言资源','对比模型响应时间','本地账本核对','生成测试报告','会话导出格式','模型切换测试','每日用量统计'];
-      const labels = ['alice@example.com','Gemini Neon','Claude 5.5','GPT / Astra','High','Medium','XHigh','shared_gemini_main','shared_3p_pool', ...titles];
+      const labels = ['alice@example.com','Gemini Neon','Claude 5.5','GPT / Astra','High','Medium','XHigh','shared_gemini_main','shared_3p_pool', ...titles, 'chat','subagent','memory','suggest','terminal','browser'];
       const calls = [];
       for (let d = 0; d < 30; d++) for (let j = 0; j < [36,55,82,43,64,27,49][d%7]; j++) {
         const m = j % 3, n = 1 + (j * 7 + d) % 11;
+        const featIdx = 19 + (j + d) % 6;
+        const tools = [(j + d) % 4, (j % 3 === 0) ? 2 : 0, (j % 5 === 0) ? 1 : 0, (j % 7 === 0) ? 1 : 0];
+        const tps = m === 0 ? 148 : 84;
         calls.push([now - d*86400000 - j*72000,0,9+(j*d+j)%10,1+m,4+m,m?8:7,
-          j%19===0 ? 2 : (j+d)%5<3 ? 0 : 1,n*6100,n*3800,n*1100,.04*n*(1+m)]);
+          j%19===0 ? 2 : (j+d)%5<3 ? 0 : 1,n*6100,n*3800,n*1100,.04*n*(1+m),0,1+m,tools,tps,featIdx]);
       }
       const payload = { usageBilling:{labels,calls}, summary:{grandTotalTokens:1000000}, accountScopeKey:labels[0],
         planStatus:{status:'identified',tierName:'Google AI Ultra (20x)',tierKey:'ultra',actualPricePaid:249.99,actualPricePaidUSD:249.99,currency:'USD',email:labels[0]},
         crossSessionInsights:{sessionArchives:titles.map(title=>({title,cascadeId:title}))} };
+      window.__ubRefreshCount = 0;
+      const origAccountsAction = contextMeterAPI.accountsAction?.bind(contextMeterAPI);
+      contextMeterAPI.accountsAction = async (...args) => {
+        if (args[0] === 'refresh_quota' || args[0]?.action === 'refresh_quota') {
+          window.__ubRefreshCount += 1;
+          await new Promise(r => setTimeout(r, 80));
+          return {
+            ok: true,
+            overview: {
+              accounts: [
+                { email: 'alice@example.com', isActive: true, accountScopeKey: 'alice@example.com', hasRefreshToken: true, quotaSnapshot: snapshot, lastQuotaUpdatedAtMs: snapshot.fetchedAtMs },
+                { email: 'bob@example.com', isActive: false, accountScopeKey: 'bob@example.com' }
+              ]
+            }
+          };
+        }
+        return origAccountsAction ? origAccountsAction(...args) : { ok: true };
+      };
       contextMeterAPI.getTokenHistory = async () => ({ok:true,data:payload});
-      contextMeterAPI.getQuota = async () => ({ok:true,data:{snapshot}});
+      contextMeterAPI.getQuota = async () => {
+        window.__ubRefreshCount += 1;
+        await new Promise(r => setTimeout(r, 80));
+        return {ok:true,data:{snapshot}};
+      };
       api.setTokenHistoryForTest(payload);
       api.setPlanStatusForTest(payload.planStatus);
       api.setQuotaSnapshotForTest({snapshot,accountScopeKey:labels[0]});
@@ -188,14 +213,38 @@ test('billing center in host settings and profile, Chrome interactions and pixel
       document.getElementById('ag-cm-host-settings-usage-billing-nav').click();
       window.pg = document.getElementById('ag-cm-host-usage-billing-page');
       window.q = selector => pg.shadowRoot.querySelector(selector);
+      window.qa = selector => Array.from(pg.shadowRoot.querySelectorAll(selector));
       window.press = action => q('[data-action="'+action+'"]').click();
       window.pick = (key,value) => {
-        const el=q('[data-select="'+key+'"]');el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));
+        const tg = q('[data-dd-toggle="'+key+'"]');
+        tg.click();
+        const opt = q('[data-dd-pick="'+key+'"][data-value="'+value+'"]');
+        opt.click();
       };
       window.fixtureTime = now;
     })()`);
     await waitForPageReady(cdp, 'pg && pg.clientWidth && q(".limit")');
     await new Promise(r => setTimeout(r, 350));
+
+    // 1. 0 原生 <select> + 分段药丸滑块对齐校验
+    const chromeAudit = await evaluate(`(() => {
+      const nativeSelects = qa('select').length;
+      const segs = qa('.seg').map(el => {
+        const thumb = el.querySelector('.ub-seg-thumb');
+        const on = el.querySelector('button[aria-pressed="true"]');
+        return {
+          seg: el.dataset.seg,
+          hasThumb: Boolean(thumb),
+          thumbW: thumb ? Number(thumb.dataset.w) : 0,
+          onW: on ? on.offsetWidth : 0
+        };
+      });
+      return { nativeSelects, segs };
+    })()`);
+    assert.equal(chromeAudit.nativeSelects, 0, '页面严禁存在原生 <select>');
+    assert.ok(chromeAudit.segs.length >= 3 && chromeAudit.segs.every(x => x.hasThumb && x.thumbW > 0 && x.thumbW === x.onW),
+      '概览页所有分段切换必须带平滑滑动药丸底块并精准对齐激活项: ' + JSON.stringify(chromeAudit.segs));
+
     const overview = await evaluate('q(".ub").innerText');
     assert.match(overview,/Google AI Ultra/);
     assert.match(overview,/88%/);
@@ -205,6 +254,59 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     for (const value of times) assert.ok(overview.includes(value), overview);
     assert.match(overview,/4\s*小时\s*57\s*分钟/);
     await capture(1);
+
+    // 2. 近期套餐用量：重置虚线 + 45° 斜纹区 + 悬停单柱原地更新百分比与时间
+    const bhAudit = await evaluate(`(() => {
+      const c = q('.bh-canvas');
+      const rect = c.getBoundingClientRect();
+      const idx = c.pg.bars.findIndex((b, i) => i >= 12 && b.pct != null && b.h > 0);
+      const b = c.pg.bars[idx];
+      const idleV = q('.bh-v').textContent.trim();
+      const idleC = q('.bh-c').textContent.trim();
+      c.dispatchEvent(new PointerEvent('pointermove', { clientX: rect.left + (b.x + b.w / 2) * rect.width / c.width, clientY: rect.top + 40, bubbles: true }));
+      const hoverV = q('.bh-v').textContent.trim();
+      const hoverC = q('.bh-c').textContent.trim();
+      const hoverIdx = c.pg.hover;
+      c.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+      const backV = q('.bh-v').textContent.trim();
+      return {
+        bars: c.pg.bars.length,
+        resets: c.pg.resets.length,
+        hasHatch: Boolean(c.pg.hatch && c.pg.hatch.w > 0),
+        idleV, idleC, hoverV, hoverC, hoverIdx, backV
+      };
+    })()`);
+    assert.equal(bhAudit.bars, 64, '近期套餐用量应渲染 64 根细柱');
+    assert.ok(bhAudit.resets >= 1, '近期套餐用量应绘制重置虚线');
+    assert.equal(bhAudit.hasHatch, true, '近期套餐用量应绘制右侧 45° 斜纹区');
+    assert.ok(bhAudit.hoverIdx >= 0 && /\d+\.\d%/.test(bhAudit.hoverV), '悬停单柱应原地更新左上角精确小数百分比: ' + JSON.stringify(bhAudit));
+    assert.notEqual(bhAudit.hoverC, bhAudit.idleC, '悬停单柱应原地更新月份日期时刻');
+    assert.equal(bhAudit.backV, bhAudit.idleV, '移出画布应恢复默认剩余百分比');
+
+    // 3. 右上角刷新键与全插件刷新键委托 360° 整圈旋转动画校验
+    const refreshAudit = await evaluate(`(async () => {
+      const btn = q('[data-action="refresh"]');
+      const svg = btn.querySelector('svg');
+      btn.click();
+      await new Promise(r => setTimeout(r, 40));
+      const spinningClass = btn.classList.contains('is-spin-once');
+      const animCount = svg.getAnimations ? svg.getAnimations().length : 0;
+      const extBtn = document.createElement('button');
+      extBtn.setAttribute('data-ag-refresh-spin', 'true');
+      extBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1-3"/></svg>';
+      document.body.appendChild(extBtn);
+      extBtn.click();
+      await new Promise(r => setTimeout(r, 30));
+      const delegateSpinning = extBtn.classList.contains('is-spin-once') && extBtn.querySelector('svg').getAnimations().length >= 1;
+      extBtn.remove();
+      await new Promise(r => setTimeout(r, 700));
+      return { spinningClass, animCount, delegateSpinning, refreshCount: window.__ubRefreshCount };
+    })()`);
+    assert.equal(refreshAudit.spinningClass, true, '点击刷新按钮应立即进入 is-spin-once 旋转状态');
+    assert.ok(refreshAudit.animCount >= 1, '刷新图标 SVG 应启动 WAAPI 360° 旋转动画');
+    assert.equal(refreshAudit.delegateSpinning, true, '全插件刷新委托应为任意刷新键启动 360° 旋转动画');
+    assert.ok(refreshAudit.refreshCount >= 1, '刷新按钮应真实触发数据刷新');
+
     for (const k of ['low','full']) {
       await evaluate(`q('[data-pref="${k}"]').click()`);
       await waitForPageReady(cdp, `__testSavedPayloads.some(v=>v.uiPreferences?.usageBilling_${k})`);
@@ -212,32 +314,56 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     await evaluate("press('schedule:past');press('allHistory');press('period:week')");
     assert.ok(await evaluate('q(".ub").innerText.includes("收起")'));
     await resize(870);
-    await evaluate('pg.scrollTop = q(".mini").parentElement.getBoundingClientRect().top - pg.getBoundingClientRect().top + pg.scrollTop - 26');
+    await evaluate('pg.scrollTop = q(".bh").parentElement.getBoundingClientRect().top - pg.getBoundingClientRect().top + pg.scrollTop - 26');
     await capture(4);
+
+    // 4. 切换到分析页：0 原生 <select> + 用量历史悬停原地改日期与图例百分比 + 聊天排行默认 4 条与展开跳转 + 双栏套餐用量历史 + 工具/消息折线图
     await resize(1320);
     await evaluate("press('tab:analytics');pg.scrollTop=0");
+    assert.equal(await evaluate("qa('select').length"), 0, '分析页也严禁存在原生 <select>');
     assert.equal(await evaluate("q('[data-action=forward]').disabled"),true);
-    assert.equal(await evaluate("pg.shadowRoot.querySelectorAll('.rank').length"),8);
+    assert.equal(await evaluate("qa('.chat-row').length"), 4, '聊天用量排行默认只显示 4 条');
     await capture(2);
+
+    // 悬停用量历史单柱：原地替换左上角日期范围并更新 3 列图例百分比
+    const usageHoverAudit = await evaluate(`(() => {
+      const c = q('.st-canvas');
+      const rect = c.getBoundingClientRect();
+      const labelEl = q('#ub-usage-date-label');
+      const rangeText = labelEl.textContent.trim();
+      const beforePcts = qa('.lg-pct').map(el => el.textContent.trim());
+      const b = c.pg.bars[2];
+      c.dispatchEvent(new PointerEvent('pointermove', { clientX: rect.left + (b.x + b.w / 2) * rect.width / c.width, clientY: rect.top + 40, bubbles: true }));
+      const hoverDate = labelEl.textContent.trim();
+      const hoverPcts = qa('.lg-pct').map(el => el.textContent.trim());
+      c.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+      const backRange = labelEl.textContent.trim();
+      return { rangeText, hoverDate, backRange, beforePcts, hoverPcts };
+    })()`);
+    assert.notEqual(usageHoverAudit.hoverDate, usageHoverAudit.rangeText, '悬停单柱应原地把日期范围改为该柱月份日期');
+    assert.equal(usageHoverAudit.backRange, usageHoverAudit.rangeText, '移出画布应恢复原日期范围');
+
     await evaluate("press('prev');press('forward');press('span:30')");
-    for (const group of ['model','effort','parts','source']) {
+    for (const group of ['model','effort','source','trigger','feature']) {
       await evaluate(`pick('group','${group}')`);
-      assert.equal(await evaluate('q("canvas").pg.bars.length'),30);
+      assert.equal(await evaluate('q(".st-canvas").pg.bars.length'),30);
       assert.ok(await evaluate('q(".legend").children.length >= 3'));
     }
     await evaluate("pick('metric','requests');pick('metric','cost');pick('metric','tokens');press('span:7');press('legend:0')");
+    await new Promise(r => setTimeout(r, 320));
     assert.equal(await evaluate("q('.legend button').ariaPressed"),'false');
     await evaluate("q('.legend button').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
-    assert.equal(await evaluate("pg.shadowRoot.querySelectorAll('.legend [aria-pressed=true]').length"),1);
+    assert.equal(await evaluate("qa('.legend [aria-pressed=true]').length"),1);
     await evaluate("q('.legend button').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
-    assert.equal(await evaluate("pg.shadowRoot.querySelectorAll('.legend [aria-pressed=true]').length"),3);
+    assert.ok(await evaluate("qa('.legend [aria-pressed=true]').length >= 3"));
+
     for (const [bg,fg] of [['#2e3440','#eceff4'],['#ffffff','#222222'],['#181818','#ececef']]) {
       for (const width of [340,520,760,1060]) {
         await evaluate(`document.documentElement.style.setProperty('--ag-host-bg','${bg}');document.querySelector('#host-settings-dialog').style.background='${bg}';pg.style.setProperty('--ag-host-bg','${bg}');pg.style.setProperty('--ag-host-fg','${fg}');
           pg.style.maxWidth='${width}px';pg.style.width='${width}px';pg.style.flex='none';`);
         await resize(1040, 1460);
         const metrics = await evaluate(`(() => {
-          const c=q('canvas'), rect=c.getBoundingClientRect(), b=c.pg.bars[3];
+          const c=q('.st-canvas'), rect=c.getBoundingClientRect(), b=c.pg.bars[3];
           c.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
           c.dispatchEvent(new MouseEvent('click',{clientX:rect.left+(b.x+b.w/2)*rect.width/c.width,clientY:rect.top+40}));
           const error = box=>Math.max(Math.abs(box.x-b.x),Math.abs(box.y-b.topY),Math.abs(box.w-b.w),Math.abs(box.h-b.h));
@@ -248,10 +374,84 @@ test('billing center in host settings and profile, Chrome interactions and pixel
         if (bg==='#2e3440') assert.equal(metrics[4],'rgb(46, 52, 64)');
       }
     }
-    await evaluate("press('allChats');press('allCycles');pick('sort','tokens');pick('sort','requests')");
-    assert.equal(await evaluate("pg.shadowRoot.querySelectorAll('.rank').length"),10);
-    await evaluate(`pick('account','bob@example.com')`);
-    assert.equal(await evaluate("pg.shadowRoot.querySelectorAll('.rank').length"),0);
+
+    // 5. 聊天用量排行：显示更多 -> 10 条 + 点击展开模型/强度/速度 + 套餐用量历史双栏与独立分类下拉 + 工具活动与消息折线图
+    await evaluate(`pg.style.removeProperty('max-width');pg.style.removeProperty('width');pg.style.removeProperty('flex');`);
+    await evaluate("press('moreChats')");
+    assert.equal(await evaluate("qa('.chat-row').length"), 10, '点击显示更多后应展示全部 10 条会话');
+    const chatExpandAudit = await evaluate(`(() => {
+      const firstRow = q('.chat-row');
+      firstRow.click();
+      const detail = firstRow.nextElementSibling;
+      return {
+        expanded: firstRow.getAttribute('aria-expanded'),
+        detailVisible: !detail.hidden,
+        detailText: detail.innerText,
+        hasOpenChat: Boolean(detail.querySelector('.open-chat'))
+      };
+    })()`);
+    assert.equal(chatExpandAudit.expanded, 'true');
+    assert.equal(chatExpandAudit.detailVisible, true);
+    assert.match(chatExpandAudit.detailText, /模型/);
+    assert.match(chatExpandAudit.detailText, /强度/);
+    assert.match(chatExpandAudit.detailText, /速度/);
+    assert.equal(chatExpandAudit.hasOpenChat, true);
+
+    const lhAndLinesAudit = await evaluate(`(() => {
+      const fiveRows = q('[data-col="five"]').querySelectorAll('.cy-row').length;
+      const weekRows = q('[data-col="week"]').querySelectorAll('.cy-row').length;
+      const firstFive = q('[data-col="five"] .cy-row');
+      const initOpen = firstFive.getAttribute('aria-expanded');
+      firstFive.click();
+      const afterToggle = firstFive.getAttribute('aria-expanded');
+      pick('limitGroup', 'model');
+      const limitGroupLabel = q('[data-dd-toggle="limitGroup"] .dd-text').textContent.trim();
+
+      // 工具活动与消息折线图交互
+      const toolCanvas = q('[data-lc-canvas="tools"]');
+      const tr = toolCanvas.getBoundingClientRect();
+      toolCanvas.dispatchEvent(new PointerEvent('pointermove', { clientX: tr.left + tr.width * 0.6, clientY: tr.top + 40, bubbles: true }));
+      const toolTipVisible = !toolCanvas.parentElement.querySelector('.tip').hidden;
+      press('msgSpan:30');
+      press('msgGroup:surface');
+      const msgCanvas = q('[data-lc-canvas="messages"]');
+      const mr = msgCanvas.getBoundingClientRect();
+      msgCanvas.dispatchEvent(new PointerEvent('pointermove', { clientX: mr.left + mr.width * 0.5, clientY: mr.top + 40, bubbles: true }));
+      const msgTipVisible = !msgCanvas.parentElement.querySelector('.tip').hidden;
+      const msgChips = q('[data-lc="messages"]').querySelectorAll('.chip').length;
+      return { fiveRows, weekRows, initOpen, afterToggle, limitGroupLabel, toolTipVisible, msgTipVisible, msgChips };
+    })()`);
+    assert.ok(lhAndLinesAudit.fiveRows >= 1 && lhAndLinesAudit.fiveRows <= 4, '5H 套餐用量历史默认最多显示 4 条');
+    assert.ok(lhAndLinesAudit.weekRows >= 1 && lhAndLinesAudit.weekRows <= 4, '每周套餐用量历史默认最多显示 4 条');
+    assert.equal(lhAndLinesAudit.initOpen, 'true', '套餐用量历史首项默认展开');
+    assert.equal(lhAndLinesAudit.afterToggle, 'false', '点击可收起手风琴项');
+    assert.equal(lhAndLinesAudit.limitGroupLabel, '按模型', '套餐用量历史右侧独立分类下拉应可切换');
+    assert.equal(lhAndLinesAudit.toolTipVisible, true, '工具活动折线图悬停应弹出读数卡');
+    assert.equal(lhAndLinesAudit.msgTipVisible, true, '消息折线图悬停应弹出读数卡');
+    assert.ok(lhAndLinesAudit.msgChips >= 2, '消息折线图按使用端切换后应显示系列图例胶囊');
+
+    // 点击「打开聊天 ↗」真实触发宿主跳转回调（点击匹配的侧栏 [data-session-id]）
+    const openChatAudit = await evaluate(`(() => {
+      const firstRow = q('.chat-row');
+      if (firstRow.getAttribute('aria-expanded') !== 'true') firstRow.click();
+      const btn = firstRow.nextElementSibling.querySelector('.open-chat');
+      const sid = btn.dataset.action.slice('openChat:'.length);
+      window.__ubOpenedSid = null;
+      const fakeNav = document.createElement('button');
+      fakeNav.setAttribute('data-session-id', sid);
+      fakeNav.onclick = () => { window.__ubOpenedSid = sid; };
+      document.body.appendChild(fakeNav);
+      btn.click();
+      fakeNav.remove();
+      return { sid, openedSid: window.__ubOpenedSid };
+    })()`);
+    assert.equal(openChatAudit.openedSid, openChatAudit.sid, '点击「打开聊天 ↗」必须真实触发跳转回调');
+
+    // 重新打开设置页测切换空账号
+    await evaluate(`document.getElementById('ag-cm-host-settings-usage-billing-nav').click();`);
+    await waitForPageReady(cdp, 'q(".ub")');
+    await evaluate(`press('tab:analytics');pick('account','bob@example.com')`);
+    assert.equal(await evaluate("qa('.chat-row').length"), 0);
     await resize(1100);
     await evaluate(`document.documentElement.style.removeProperty('--ag-host-bg');document.documentElement.classList.add('light-theme');document.documentElement.setAttribute('data-theme','light');
       document.querySelector('#host-close-settings-btn').click();
