@@ -46,6 +46,16 @@
 
 </details>
 
+## v1.0.65 (2026-12-20)
+
+### 简体中文
+- 第三方模型接入完整支持 `HTTP` 的 `IPv4` 与 `IPv6` 地址格式及本地中转服务一键导入, 解决 `#363`. 回环网段 `127.0.0.0/8`、`localhost`、`0.0.0.0` 与 `[::1]` 默认免开关直通. 在「模型提供方」设置页补齐「允许局域网 HTTP 明文传输」开关并在输入 `http://<IP>:<端口>` 地址时自动联动开启, 完整支持局域网、Docker / WSL 桥接、Tailscale `100.64.x` 及自建 `HTTP IP` 中转端点.
+- 优化本地与内网 `HTTP IP` 中转服务的模型探测与免密钥导入体验. 请求回环与私有内网 `IP` 端点时自动绕过上游系统代理直接本机直连, 同时支持免密码本地中转服务直接拉取 `/models` 模型目录并保存生效.
+
+### English
+- Added full **`HTTP` IPv4 / IPv6 literal endpoint** and local relay import support in **Model Providers**, resolving `#363`. Full loopback ranges `127.0.0.0/8`, `localhost`, `0.0.0.0`, and `[::1]` work out of the box, while entering or pasting any `http://<ip>:<port>` literal Base URL automatically enables the newly exposed **Allow plaintext LAN HTTP** toggle across LAN, Docker/WSL bridges, Tailscale CGNAT `100.64.x`, and self-hosted HTTP IP relays.
+- Improved local and private-network `HTTP IP` relay detection and passwordless import. Requests targeting loopback, private LAN, CGNAT, and link-local IPs automatically bypass upstream HTTP proxy tunnels for direct socket connectivity, and passwordless local relays can detect `/models` catalogs and save without requiring a manual dummy API key.
+
 ## v1.0.64 (2026-12-20)
 
 ### 简体中文
