@@ -1626,7 +1626,8 @@ function resolveNativeTitlebarOverlayColors() {
     const barStyle = barNode && typeof getComputedStyle === 'function' ? getComputedStyle(barNode) : null;
     const sidebarVarRaw = nativeStyle?.getPropertyValue?.('--sidebar') || '';
     const secFgVarRaw = nativeStyle?.getPropertyValue?.('--secondary-foreground') || '';
-    const auxPanelOpen = document?.documentElement?.getAttribute?.('data-ag-aux-panel-open') === 'true';
+    const auxPanelOpen = document?.documentElement?.getAttribute?.('data-ag-aux-panel-open') === 'true'
+      || document?.documentElement?.getAttribute?.('data-ag-browser-pane-open') === 'true';
     const hostChatBgVarRaw = auxPanelOpen
       ? (nativeStyle?.getPropertyValue?.('--ag-host-chat-bg') || '')
       : '';

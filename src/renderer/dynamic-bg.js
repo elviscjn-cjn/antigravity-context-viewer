@@ -1474,15 +1474,69 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-glass="bubb
   backdrop-filter: blur(18px) saturate(1.28) !important;
   -webkit-backdrop-filter: blur(18px) saturate(1.28) !important;
 }
-html.ag-dynbg-active.ag-dynbg-ambient-tint [data-ag-dynbg-header="true"] {
-  background-image: linear-gradient(180deg, rgba(var(--ag-aurora-rgb, 44, 107, 255), calc(var(--ag-aurora-alpha, 0) * 0.11)) 0%, rgba(20, 20, 22, 0.22) 100%) !important;
+html.ag-dynbg-active [data-ag-dynbg-header="true"] {
+  background-color: transparent !important;
+  border-bottom-color: rgba(255, 255, 255, 0.05) !important;
+}
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-header="true"] {
+  background-color: transparent !important;
+  border-bottom-color: rgba(15, 23, 42, 0.06) !important;
+}
+html.ag-dynbg-active:not(.ag-dynbg-ambient-tint) [data-ag-dynbg-header="true"],
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-header="true"] {
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.ag-dynbg-active [data-ag-dynbg-header="true"] .bg-background:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
+html.ag-dynbg-active [data-ag-dynbg-header="true"] .bg-sidebar:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
+html.ag-dynbg-active [data-ag-dynbg-header="true"] [class*="shell-canvas"]:not(button):not([role="button"]):not([data-ag-dynbg-glass]),
+html.ag-dynbg-active [data-ag-dynbg-chrome="topbar"] [class*="@container/titlebar"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+html.ag-dynbg-active.ag-dynbg-ambient-tint:not(.ag-dynbg-full-immersive) [data-ag-dynbg-header="true"] {
+  background-color: transparent !important;
+  background-image: linear-gradient(180deg, rgba(var(--ag-aurora-rgb, 44, 107, 255), calc(var(--ag-aurora-alpha, 0) * 0.11)) 0%, rgba(20, 20, 22, 0.16) 100%) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-ambient-tint [data-ag-dynbg-header="true"] {
-  background-image: linear-gradient(180deg, rgba(var(--ag-aurora-rgb, 66, 148, 255), calc(var(--ag-aurora-alpha, 0) * 0.13)) 0%, rgba(255, 255, 255, 0.36) 100%) !important;
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-ambient-tint:not(.ag-dynbg-full-immersive) [data-ag-dynbg-header="true"] {
+  background-color: transparent !important;
+  background-image: linear-gradient(180deg, rgba(var(--ag-aurora-rgb, 66, 148, 255), calc(var(--ag-aurora-alpha, 0) * 0.13)) 0%, rgba(255, 255, 255, 0.30) 100%) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+}
+/* 会话名称栏内的会话标题/快捷搜索长胶囊：动态背景激活期统一轻雾液态毛玻璃化，消除分屏顶栏死灰实心长条块 */
+html.ag-dynbg-active [data-ag-dynbg-glass="title-pill"] {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  backdrop-filter: blur(12px) saturate(1.22) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.22) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+html.ag-dynbg-active [data-ag-dynbg-glass="title-pill"]:hover,
+html.ag-dynbg-active [data-ag-dynbg-glass="title-pill"]:focus-within {
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-glass="title-pill"] {
+  background-color: rgba(255, 255, 255, 0.46) !important;
+  background-image: none !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  backdrop-filter: blur(12px) saturate(1.24) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.24) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+}
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-glass="title-pill"]:hover,
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-glass="title-pill"]:focus-within {
+  background-color: rgba(255, 255, 255, 0.60) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] [data-ag-dynbg-glass="title-pill"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html.ag-dynbg-active.ag-dynbg-ambient-tint .surface-composer,
 html.ag-dynbg-active.ag-dynbg-ambient-tint [data-testid="composer"] {
@@ -1629,6 +1683,87 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     } catch { }
     return false;
+  }
+
+  function findStageAssociatedHeaders(doc, stageEl) {
+    const headers = [];
+    const wrappers = [];
+    if (!doc) return { headers, wrappers };
+    const seenH = new Set();
+    const seenW = new Set();
+    const isExcludedForMainHeader = (el) => {
+      if (!el || el === doc.body || el === doc.documentElement) return true;
+      if (el.closest?.(
+        '#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, '
+        + '[role="dialog"], .settings-modal-container, [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, '
+        + '[data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-om-aux-stage], [data-side-panel-body], [data-browser-hole]'
+      )) {
+        return true;
+      }
+      if (containsRightPaneContainer(el)) return true;
+      return false;
+    };
+    const pushHeader = (el) => {
+      if (!el || seenH.has(el) || isExcludedForMainHeader(el)) return;
+      const r = safeRect(el);
+      if (r && (r.height < 16 || r.height > 96 || r.width < 120)) return;
+      seenH.add(el);
+      headers.push(el);
+      // 同步识别包裹会话名称栏的单行直角外包壳（高度 <= 96px 且不含主聊天区与右分屏）
+      let p = el.parentElement;
+      let hops = 0;
+      while (p && hops < 3 && p !== doc.body && p !== doc.documentElement && p !== stageEl) {
+        if (isExcludedForMainHeader(p)) break;
+        if (stageEl && typeof p.contains === 'function' && p.contains(stageEl)) break;
+        const pr = safeRect(p);
+        if (pr && (pr.height > 96 || pr.height < 16)) break;
+        if (!seenW.has(p)) {
+          seenW.add(p);
+          wrappers.push(p);
+        }
+        p = p.parentElement;
+        hops += 1;
+      }
+    };
+
+    try {
+      if (stageEl) {
+        const inner = stageEl.querySelectorAll?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header, .ws-header, header') || [];
+        for (const h of inner) pushHeader(h);
+        let prev = stageEl.previousElementSibling;
+        let guard = 0;
+        while (prev && guard < 6) {
+          const cls = String(prev.className || '');
+          const tid = String(prev.getAttribute?.('data-testid') || '').toLowerCase();
+          const tag = String(prev.tagName || '').toUpperCase();
+          const isHdr = cls.includes('@container/titlebar')
+            || cls.includes('conv-header')
+            || cls.includes('ws-header')
+            || tid === 'conversation-header'
+            || tid === 'titlebar'
+            || tag === 'HEADER'
+            || Boolean(prev.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"], [data-testid="pane-titlebar-toolbar"]'));
+          if (isHdr) {
+            const innerTitlebar = prev.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"]');
+            if (innerTitlebar) pushHeader(innerTitlebar);
+            pushHeader(prev);
+          }
+          prev = prev.previousElementSibling;
+          guard += 1;
+        }
+        const stageParent = stageEl.parentElement;
+        if (stageParent && stageParent !== doc.body && stageParent !== doc.documentElement && !containsRightPaneContainer(stageParent)) {
+          const siblingHdrs = stageParent.querySelectorAll?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header') || [];
+          for (const sh of siblingHdrs) pushHeader(sh);
+        }
+      }
+      if (typeof doc.querySelectorAll === 'function') {
+        const globalPaneHeaders = doc.querySelectorAll('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header') || [];
+        for (const gh of globalPaneHeaders) pushHeader(gh);
+      }
+    } catch { }
+
+    return { headers, wrappers };
   }
 
   function resolveChatStageElement(doc, getMainStageEl) {
@@ -2509,6 +2644,43 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         } catch { }
       }
 
+      // 主会话名称栏与同窗格顶栏全激活期透明融合（解决开启右侧内置浏览器分屏时主会话名称栏残留死黑不透明底板与死灰长搜索条）
+      try {
+        const assoc = findStageAssociatedHeaders(doc, stageEl);
+        for (const h of assoc.headers) {
+          nextHeaders.add(h);
+          // 识别会话名称栏左侧的会话标题/快捷搜索长胶囊按钮或触发框，赋予轻雾毛玻璃
+          const leftGroup = h.firstElementChild;
+          const pillCandidates = [];
+          if (leftGroup && leftGroup.getAttribute?.('data-testid') !== 'pane-titlebar-toolbar') {
+            if (leftGroup.matches?.('button, [role="button"], [role="combobox"], [role="searchbox"]')) {
+              pillCandidates.push(leftGroup);
+            }
+            const subPills = leftGroup.querySelectorAll?.('button, [role="button"], [role="combobox"], [role="searchbox"]') || [];
+            for (const sp of subPills) pillCandidates.push(sp);
+          }
+          const explicitTitlePills = h.querySelectorAll?.('[data-testid*="conversation-title" i], [data-testid*="titlebar-search" i], [data-testid*="header-search" i]') || [];
+          for (const ep of explicitTitlePills) pillCandidates.push(ep);
+
+          for (const cand of pillCandidates) {
+            if (!cand || cand.closest?.('[data-testid="pane-titlebar-toolbar"], #ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-ag-ws-owned]')) {
+              continue;
+            }
+            const cr = safeRect(cand);
+            if (cr && (cr.width < 72 || cr.width > 680 || cr.height < 18 || cr.height > 46)) continue;
+            const cCls = String(cand.className || '');
+            const hasBgToken = /\bbg-(?:muted|secondary|accent|card|surface|zinc|neutral|slate|white|black)\b|bg-\[/.test(cCls);
+            const alreadyTitlePill = cand.getAttribute?.('data-ag-dynbg-glass') === 'title-pill';
+            if (alreadyTitlePill || hasBgToken || hasOpaqueBgColor(cand)) {
+              nextGlass.set(cand, 'title-pill');
+            }
+          }
+        }
+        for (const w of assoc.wrappers) {
+          nextSurfaces.add(w);
+        }
+      } catch { }
+
       // 全窗口沉浸模式：在允许的思考/回答持续期间透明化顶栏、工具栏、输入区及已展开的左右侧栏
       if (fullImmersive && typeof doc.querySelectorAll === 'function') {
         try {
@@ -2568,8 +2740,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             nextChromes.set(rsb, 'right-sidebar');
           }
 
-          // 3) 顶栏与工具栏（兼容 Desktop 2.0 shell-canvas 顶栏条）
-          const topbars = Array.from(doc.querySelectorAll('[data-testid="titlebar"], [data-testid="title-menu-bar"], .titlebar, .ag-menubar, [class*="shell-canvas"]') || []);
+          // 3) 顶栏与工具栏（兼容 Desktop 2.0 shell-canvas 顶栏条与分屏主会话 @container/titlebar 名称栏）
+          const topbars = Array.from(doc.querySelectorAll('[data-testid="titlebar"], [data-testid="title-menu-bar"], [data-testid="conversation-header"], [class*="@container/titlebar"], .conv-header, .titlebar, .ag-menubar, [class*="shell-canvas"]') || []);
           const shellFirst = doc.querySelector?.('.agy-shell > div:first-child');
           if (shellFirst) {
             const sr = safeRect(shellFirst);
@@ -2578,9 +2750,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             }
           }
           for (const tb of topbars) {
-            if (!tb || tb.closest?.('#ag-context-meter')) continue;
+            if (!tb || tb.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container, [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-aux-pane-focus-scope], [data-side-panel-focus-scope], [data-om-aux-stage], [data-side-panel-body]')) continue;
             const tr = safeRect(tb);
-            if (tr && (tr.height < 18 || tr.height > 64 || tr.top > 12)) continue;
+            if (tr && (tr.height < 18 || tr.height > 64 || tr.top > 52)) continue;
             const hasMarkedParentTop = (() => {
               let p = tb.parentElement;
               while (p) {
@@ -3465,9 +3637,29 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         const stageEl = (liveStage && liveStage.isConnected !== false) ? liveStage : observedStageEl;
         const r = safeRect(stageEl);
         if (r && r.width >= 160 && r.height >= 120) {
+          let mergedTop = r.top;
+          try {
+            const assoc = findStageAssociatedHeaders(doc, stageEl);
+            for (const h of assoc.headers) {
+              const hr = safeRect(h);
+              if (
+                hr
+                && hr.width >= 120
+                && hr.height >= 16
+                && hr.height <= 96
+                && hr.top >= 0
+                && hr.top < mergedTop
+                && Math.abs(hr.left - r.left) <= 32
+                && Math.abs(hr.width - r.width) <= 64
+                && (r.top - (hr.top + hr.height)) <= 24
+              ) {
+                mergedTop = hr.top;
+              }
+            }
+          } catch { }
           // 使用外扩取整并在距视口边缘 <=2px 时自动吸附贴边，避免高 DPI 亚像素细缝
           const rawLeft = Math.max(0, Math.floor(r.left));
-          const rawTop = Math.max(0, Math.floor(r.top));
+          const rawTop = Math.max(0, Math.floor(mergedTop));
           const rawRight = Math.min(vw, Math.ceil(r.left + r.width));
           const rawBottom = Math.min(vh, Math.ceil(r.top + r.height));
           left = rawLeft <= 2 ? 0 : rawLeft;
