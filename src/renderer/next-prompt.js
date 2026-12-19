@@ -616,12 +616,32 @@
         if (desc && typeof desc.set === 'function') desc.set.call(editor, text);
         else editor.value = text;
       } else {
-        // 失焦 Lexical 100% 写入双保险：
-        // 1) 先试 execCommand('insertText')；仅当返回 true 且同步读回已包含新文本时才认为落地；
-        // 2) 若 execCommand 返回 false 或同步读回未含新文本（失焦 Lexical 异步 selection 未同步导致吞字），
-        //    立即顺序尝试 ClipboardEvent('paste') -> InputEvent('beforeinput') -> DOM 文本兜底。
+        // 跨引擎 / 热重载 260ms 幂等防重锁
+        try {
+          const guardRoot = typeof window !== 'undefined' ? window : globalThis;
+          const nowTs = Date.now();
+          const prevAccept = guardRoot?.__agLastTabPredictAccept;
+          if (prevAccept && prevAccept.editor === editor && prevAccept.text === text && (nowTs - Number(prevAccept.at || 0)) < 260) {
+            dismissNextPromptSuggestion(true);
+            return true;
+          }
+          if (guardRoot) {
+            guardRoot.__agLastTabPredictAccept = { editor, text, at: nowTs };
+          }
+        } catch { }
+        // Lexical 受控编辑器优先走无 DOM 污染的 ClipboardEvent('paste')，避免 execCommand 直接改 DOM 触发 MutationObserver 洗空抖动与下一帧补写双响；
+        // 普通裸 contenteditable 未拦截 paste 时 0ms 同步无缝走 execCommand('insertText') -> beforeinput -> DOM 兜底。
         let applied = false;
-        if (typeof document?.execCommand === 'function') {
+        let asyncFrameworkClaimed = false;
+        const isLexicalHost = editor.getAttribute?.('data-lexical-editor') === 'true';
+        if (isLexicalHost) {
+          const lexicalPastePrevented = dispatchSyntheticPaste(editor, text);
+          if (lexicalPastePrevented || didTextLand()) {
+            applied = true;
+            asyncFrameworkClaimed = Boolean(lexicalPastePrevented && !didTextLand());
+          }
+        }
+        if (!applied && typeof document?.execCommand === 'function') {
           try {
             const cmdOk = Boolean(document.execCommand('insertText', false, text));
             if (cmdOk && didTextLand()) {
@@ -629,10 +649,11 @@
             }
           } catch { applied = false; }
         }
-        if (!applied) {
+        if (!applied && !isLexicalHost) {
           const pastePrevented = dispatchSyntheticPaste(editor, text);
           if (pastePrevented || didTextLand()) {
             applied = true;
+            asyncFrameworkClaimed = Boolean(pastePrevented && !didTextLand());
           }
         }
         if (!applied) {
@@ -642,6 +663,7 @@
               editor.dispatchEvent(biEv);
               if (biEv.defaultPrevented || didTextLand()) {
                 applied = true;
+                asyncFrameworkClaimed = Boolean(biEv.defaultPrevented && !didTextLand());
               }
             }
           } catch { }
@@ -656,7 +678,27 @@
             }
           } catch { }
         }
-        // 下一帧保底复核：若 Lexical 异步 reconcile 把刚填的字洗空且用户尚未手动清空/发送，自动补发一次 paste + 折叠句尾光标
+        const dedupeDoubleLanding = () => {
+          try {
+            if (!editor.isConnected || text.length < 2) return false;
+            const curTxt = readEditorDraftText(editor);
+            if (curTxt !== text + text) return false;
+            const tail = findCaretTailNode(editor);
+            if (tail && tail !== editor && tail.childNodes?.length === 1 && tail.firstChild?.nodeType === 3) {
+              tail.firstChild.nodeValue = text;
+            } else {
+              editor.textContent = text;
+            }
+            placeCaretAtEnd(editor);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        if (typeof queueMicrotask === 'function') {
+          queueMicrotask(() => { dedupeDoubleLanding(); });
+        }
+        setTimeout(() => { dedupeDoubleLanding(); }, 64);
         let userMutatedOrSent = false;
         const markUserMutated = (ev) => {
           const it = String(ev?.inputType || '');
@@ -673,29 +715,16 @@
             editor.removeEventListener?.('beforeinput', markUserMutated, true);
             editor.removeEventListener?.('keydown', markUserMutated, true);
             if (!editor.isConnected || userMutatedOrSent) return;
-            if (nextPromptState.metrics.lastAcceptedText === text && readEditorDraftText(editor).trim() === '') {
-              editor.focus?.({ preventScroll: true });
-              placeCaretAtEnd(editor);
-              const pasted = dispatchSyntheticPaste(editor, text);
-              if (!pasted && readEditorDraftText(editor).trim() === '') {
-                editor.textContent = text;
-                try {
-                  editor.dispatchEvent?.(typeof InputEvent === 'function'
-                    ? new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' })
-                    : { type: 'input', target: editor });
-                } catch { }
-              }
-              placeCaretAtEnd(editor);
-              return;
-            }
+            if (dedupeDoubleLanding()) return;
             const sel = typeof window?.getSelection === 'function' ? window.getSelection() : null;
             if (sel && (!sel.isCollapsed || (sel.anchorNode && !editor.contains?.(sel.anchorNode) && sel.anchorNode !== editor))) {
               placeCaretAtEnd(editor);
             }
+            void asyncFrameworkClaimed;
           } catch { }
         };
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(verifyLater);
-        else setTimeout(verifyLater, 16);
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(verifyLater));
+        else setTimeout(verifyLater, 24);
         placeCaretAtEnd(editor);
         nextPromptState.metrics.acceptedCount += 1;
         nextPromptState.metrics.lastAcceptedText = text;
@@ -846,6 +875,12 @@
     nextPromptState.editorEl = editor;
     nextPromptState.suggestion = suggestionText;
     nextPromptState.metrics.shownCount += 1;
+    try {
+      const guardRoot = typeof window !== 'undefined' ? window : globalThis;
+      if (guardRoot && guardRoot.__agLastTabPredictAccept) {
+        guardRoot.__agLastTabPredictAccept = null;
+      }
+    } catch { }
   }
 
   function readElementSessionId(el) {
@@ -1372,7 +1407,7 @@
         return;
       }
       const inIme = Boolean(e.isComposing || e.keyCode === 229 || nextPromptState.isComposing);
-      if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !inIme) {
+      if (e.key === 'Tab' && !e.repeat && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !inIme) {
         if (readEditorDraftText(editor).trim() !== '') return;
         if (!canSafelyInterceptGlobalKeyForNextPrompt(e, editor)) return;
         e.preventDefault?.();
