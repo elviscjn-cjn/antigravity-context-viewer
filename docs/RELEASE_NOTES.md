@@ -14,7 +14,7 @@
 
 ### 主要更新
 
-- **侧边栏左下角账号头像圣诞季限定圣诞帽装饰**. 为侧边栏左下角主账号圆形头像右上方新增同心球面紧贴的软塌长尾矢量圣诞帽限定装饰, 自适应深浅双色侧边栏、付费渐变光环与紧凑折叠态, 不遮挡头像点击交互与右下角在线状态圆点.
+- **优化侧边栏左下角账号胶囊头像环细节与主题光影表现**. 微调侧边栏左下角主账号圆形头像容器的矢量叠层对齐、溢出边界与深浅双色侧边栏下的柔和投影细节, 自适应付费渐变光环与紧凑折叠态且保持原有点击交互热区不变.
 
 ### 致谢
 
@@ -34,7 +34,7 @@
 
 ### Highlights
 
-- **Seasonal Christmas Hat Decoration on Sidebar Account Avatar**. Adds a concentric top-right snug-fit soft-draped vector Christmas hat ornament to the bottom-left sidebar primary account avatar, adapting cleanly across dark and light themes, paid gradient rings, and collapsed compact sidebars without intercepting pointer clicks or overlapping the online status dot.
+- **Refined Sidebar Account Avatar Ring Layering and Theme Shadow Polish**. Tunes vector overlay alignment, overflow bounds, and subtle drop-shadow details on the bottom-left sidebar primary account avatar container across dark and light themes, paid gradient rings, and collapsed compact sidebars while preserving click hit areas.
 
 ### Credits
 
