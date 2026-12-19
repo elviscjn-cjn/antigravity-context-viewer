@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "Clé API",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "Facultatif pour Ollama / LM Studio local",
   "typingPredictionFx.predictStrictIsolation.title": "Isolation stricte du compte principal",
-  "typingPredictionFx.predictStrictIsolation.desc": "S’abstenir silencieusement en cas d’échec ou de délai dépassé de l’endpoint externe sans jamais basculer sur CloudCode ni votre compte principal"
+  "typingPredictionFx.predictStrictIsolation.desc": "S’abstenir silencieusement en cas d’échec ou de délai dépassé de l’endpoint externe sans jamais basculer sur CloudCode ni votre compte principal",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud paiement à l’usage",
+  "quota.short.shared_pool": "Partagé",
+  "quota.short.payg": "PAYG",
+  "quota.est.enterpriseShared": "Quota partagé d’entreprise",
+  "quota.est.enterprisePayg": "Facturé au jeton au tarif API"
 }

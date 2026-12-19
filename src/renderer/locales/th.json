@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "คีย์ API",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "เว้นว่างได้สำหรับ Ollama / LM Studio ในเครื่อง",
   "typingPredictionFx.predictStrictIsolation.title": "แยกบัญชีหลักอย่างเคร่งครัด",
-  "typingPredictionFx.predictStrictIsolation.desc": "งดแสดงคำแนะนำอย่างเงียบๆ หากเอนด์พอยต์ภายนอกล้มเหลวหรือหมดเวลา โดยไม่สลับกลับไปเรียก CloudCode หรือบัญชีหลักเด็ดขาด"
+  "typingPredictionFx.predictStrictIsolation.desc": "งดแสดงคำแนะนำอย่างเงียบๆ หากเอนด์พอยต์ภายนอกล้มเหลวหรือหมดเวลา โดยไม่สลับกลับไปเรียก CloudCode หรือบัญชีหลักเด็ดขาด",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud จ่ายตามการใช้งาน",
+  "quota.short.shared_pool": "พูลรวม",
+  "quota.short.payg": "ตามใช้จริง",
+  "quota.est.enterpriseShared": "พูลโควตาร่วมสำหรับองค์กร",
+  "quota.est.enterprisePayg": "คิดค่าบริการต่อโทเค็นตามราคา API"
 }

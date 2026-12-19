@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "API-ключ",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "Необов’язково для локального Ollama / LM Studio",
   "typingPredictionFx.predictStrictIsolation.title": "Сувора ізоляція основного акаунта",
-  "typingPredictionFx.predictStrictIsolation.desc": "Тихо пропускати підказку у разі помилки чи тайм-ауту зовнішнього ендпоінта, ніколи не повертаючись до CloudCode або основного акаунта"
+  "typingPredictionFx.predictStrictIsolation.desc": "Тихо пропускати підказку у разі помилки чи тайм-ауту зовнішнього ендпоінта, ніколи не повертаючись до CloudCode або основного акаунта",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud оплата за фактом",
+  "quota.short.shared_pool": "Спільний пул",
+  "quota.short.payg": "За фактом",
+  "quota.est.enterpriseShared": "Корпоративний спільний пул квот",
+  "quota.est.enterprisePayg": "Тарифікація за токени за цінами API"
 }

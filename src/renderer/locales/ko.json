@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "API 키",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "로컬 Ollama / LM Studio는 비워 두어도 됩니다",
   "typingPredictionFx.predictStrictIsolation.title": "기본 계정 엄격 격리",
-  "typingPredictionFx.predictStrictIsolation.desc": "외부 엔드포인트가 시간 초과되거나 실패하면 조용히 건너뛰며 CloudCode나 기본 계정 모델로 절대 폴백하지 않습니다"
+  "typingPredictionFx.predictStrictIsolation.desc": "외부 엔드포인트가 시간 초과되거나 실패하면 조용히 건너뛰며 CloudCode나 기본 계정 모델로 절대 폴백하지 않습니다",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud 종량제",
+  "quota.short.shared_pool": "공유 풀",
+  "quota.short.payg": "종량제",
+  "quota.est.enterpriseShared": "기업 공유 할당량 풀",
+  "quota.est.enterprisePayg": "토큰당 API 요금 청구"
 }

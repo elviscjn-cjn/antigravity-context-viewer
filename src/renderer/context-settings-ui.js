@@ -9939,6 +9939,7 @@ svg[hidden] {
 
   function resolvePlanBadgeMeta(acc, labels) {
     var code = String(acc?.tierCode || acc?.quotaSnapshot?.planStatus?.planTierKey || '').trim().toUpperCase();
+    var spec = String(acc?.tierSpecKey || '').trim().toLowerCase();
     var rawParts = [
       acc?.planLabel,
       acc?.tierName,
@@ -9949,10 +9950,22 @@ svg[hidden] {
     ].map(function (v) { return String(v || '').trim(); }).filter(Boolean);
     var raw = rawParts[0] || '';
     var low = rawParts.join(' ').toLowerCase();
+    if (spec === 'payg' || code === 'PAYG' || /pay[\s_-]*as[\s_-]*you[\s_-]*go|\bpayg\b|workspace\s+ai\s+credits/.test(low)) {
+      return { key: 'payg', badgeText: 'PAYG', pillText: 'Workspace Pay-As-You-Go', cls: 'is-pro' };
+    }
+    if (spec === 'team_premium' || code === 'TEAM_PREMIUM' || /team[\s_-]*premium|teams_tier_premium/.test(low)) {
+      return { key: 'team', badgeText: '5x TEAM', pillText: 'Team Premium', cls: 'is-ultra' };
+    }
+    if (spec === 'team_standard' || code === 'TEAM_STANDARD' || /team[\s_-]*standard|teams_tier_standard|gemini\s+teams\b|code[\s_-]*assist[\s_-]*standard|^(?:g1[\s_-]*)?standard[\s_-]*tier$/.test(low)) {
+      return { key: 'team', badgeText: 'TEAM', pillText: 'Team Standard', cls: 'is-pro' };
+    }
+    if (spec === 'enterprise' || code === 'ENTERPRISE' || /\benterprise\b|teams_tier_enterprise|code[\s_-]*assist[\s_-]*enterprise/.test(low)) {
+      return { key: 'enterprise', badgeText: 'ENTERPRISE', pillText: 'Gemini Enterprise', cls: 'is-ultra' };
+    }
     if (code.includes('ULTRA') || low.includes('ultra')) return { key: 'ultra', badgeText: 'ULTRA', pillText: 'Google AI Ultra', cls: 'is-ultra' };
     if (code.includes('PRO') || low.includes('pro')) return { key: 'pro', badgeText: 'PRO', pillText: 'Google AI Pro', cls: 'is-pro' };
     if (code.includes('PLUS') || low.includes('plus')) return { key: 'plus', badgeText: 'PLUS', pillText: 'Google AI Plus', cls: 'is-pro' };
-    if (code.includes('FREE') || low.includes('free') || low.includes('standard') || low.includes('免费') || low.includes('免費')) {
+    if (code.includes('FREE') || low.includes('free') || /\bstarter[\s_-]*quota\b/.test(low) || low.includes('免费') || low.includes('免費')) {
       return { key: 'free', badgeText: 'FREE', pillText: 'Free', cls: 'is-free' };
     }
     if (!raw || raw === '未知' || /^unknown$/i.test(raw)) {
@@ -9965,7 +9978,7 @@ svg[hidden] {
     if (!acc) return false;
     if (tierMeta && typeof tierMeta.isPaid === 'boolean') return tierMeta.isPaid;
     var k = String(planMeta?.key || '').trim().toLowerCase();
-    return k === 'ultra' || k === 'pro' || k === 'plus';
+    return k === 'ultra' || k === 'pro' || k === 'plus' || k === 'team' || k === 'enterprise' || k === 'payg';
   }
 
   function resolvePlanFilterKey(acc) {
@@ -9974,6 +9987,9 @@ svg[hidden] {
 
   function resolvePlanDisplayName(key, labels) {
     if (key === 'all') return labels.filterAll;
+    if (key === 'enterprise') return 'Enterprise';
+    if (key === 'team') return 'Team';
+    if (key === 'payg') return 'PAYG';
     if (key === 'ultra') return 'Ultra';
     if (key === 'pro') return 'Pro';
     if (key === 'plus') return 'Plus';
@@ -10249,7 +10265,77 @@ svg[hidden] {
       }
       return out;
     };
-    if (!barSpec || barSpec.isIncomplete || !barSpec.hasVal || barSpec.pct === null || barSpec.pct === undefined) {
+    if (!barSpec || barSpec.isIncomplete) {
+      return null;
+    }
+    if (barSpec.isEnterpriseShared && (!barSpec.hasVal || barSpec.pct === null || barSpec.pct === undefined)) {
+      var entPoolKey = String(pool?.poolKey || '').trim();
+      var entUsageEntry = resolveUsageEntryForAccount(acc, calIndex?.usageByScope);
+      var entWin7d = entUsageEntry?.poolWindows?.[entPoolKey + '::weekly'] || entUsageEntry?.poolWindows?.[entPoolKey + '::5h'] || null;
+      var entEst = bucket?.tokenEstimate || pool?.tokenEstimate || null;
+      var entUsedTok = Number(entWin7d?.windowLedgerTokens ?? entEst?.cycleTokensUsed ?? 0);
+      var entUsedUsd = Number(entWin7d?.windowCostUsd ?? entEst?.cycleCostUsd ?? NaN);
+      if (!Number.isFinite(entUsedTok) || entUsedTok < 0) entUsedTok = 0;
+      var entAvgPrice = Number(
+        entWin7d?.poolAvgUsdPerM
+        ?? entUsageEntry?.poolAvgUsdPerM?.[entPoolKey]
+        ?? entUsageEntry?.avgUsdPerMillionTokens
+      );
+      if ((!Number.isFinite(entUsedUsd) || entUsedUsd <= 0) && entUsedTok > 0 && Number.isFinite(entAvgPrice) && entAvgPrice > 0) {
+        entUsedUsd = (entUsedTok / 1e6) * entAvgPrice;
+      }
+      var isPaygBar = (barSpec.quotaModel || bucket?.quotaModel || pool?.quotaModel) === 'payg_usage';
+      if (entUsedTok > 0) {
+        var usedShortStr = formatCompactEstTokens(entUsedTok);
+        var hasEntUsd = Number.isFinite(entUsedUsd) && entUsedUsd > 0;
+        var entUsdStr = hasEntUsd ? formatCompactApiUsd(entUsedUsd) : '';
+        return {
+          text: isPaygBar
+            ? (hasEntUsd
+              ? trLocal('7D 计费 {tok} · ≈{usd}', '7D 計費 {tok} · ≈{usd}', '7D billed {tok} · ≈{usd}', { tok: usedShortStr, usd: entUsdStr })
+              : trLocal('7D 计费 {tok}', '7D 計費 {tok}', '7D billed {tok}', { tok: usedShortStr }))
+            : (hasEntUsd
+              ? trLocal('7D 已用 {tok} · ≈{usd}', '7D 已用 {tok} · ≈{usd}', '7D used {tok} · ≈{usd}', { tok: usedShortStr, usd: entUsdStr })
+              : trLocal('7D 已用 {tok}', '7D 已用 {tok}', '7D used {tok}', { tok: usedShortStr })),
+          tag: isPaygBar
+            ? trLocal('按量计费', '按量計費', 'PAYG')
+            : trLocal('企业共享池', '企業共享池', 'Shared pool'),
+          tooltip: isPaygBar
+            ? trLocal('企业 / Workspace 按量计费池，按本机 7D 真实账本核算已消耗 Token 与 API 价值', '企業 / Workspace 按量計費池，依本機 7D 真實帳本核算已消耗 Token 與 API 價值', 'Workspace / Cloud pay-as-you-go pool accounted from 7D local token ledger')
+            : trLocal('企业 / 团队席位共享配额池（无个人 5H/7D 重置桶），按本机 7D 真实账本核算消耗与 API 价值', '企業 / 團隊席位共享配額池（無個人 5H/7D 重置桶），依本機 7D 真實帳本核算消耗與 API 價值', 'Enterprise / Team shared quota pool (no consumer 5H/7D reset buckets), accounted from 7D local ledger'),
+          estRemainingTokens: null,
+          estTotalTokens: null,
+          estRemainingApiUsd: null,
+          estTotalApiUsd: null,
+          usedWindowTokens: Math.round(entUsedTok),
+          usedWindowApiUsd: hasEntUsd ? Number(entUsedUsd.toFixed(2)) : 0,
+          source: isPaygBar ? 'enterprise_payg' : 'enterprise_shared',
+          isMuted: false,
+          isTierRef: false
+        };
+      }
+      return {
+        text: isPaygBar
+          ? trLocal('按 Token API 费率实时计费', '按 Token API 費率即時計算', 'Billed per token at API pricing')
+          : trLocal('企业席位共享配额池', '企業席位共享配額池', 'Enterprise shared seat pool'),
+        tag: isPaygBar
+          ? 'PAYG'
+          : trLocal('无个人重置桶', '無個人重置桶', 'Shared'),
+        tooltip: isPaygBar
+          ? trLocal('Workspace / Cloud 按量计费模式无固定限额桶，产生本机请求后自动核算 7D Token 与 API 金额', 'Workspace / Cloud 按量計費模式無固定限額桶，產生本機請求後自動核算 7D Token 與 API 金額', 'No fixed baseline bucket on PAYG; 7D tokens and API cost calculate automatically once requests run')
+          : trLocal('官方企业与团队套餐采用席位共享池（不使用个人 5H/7D 百分比重置桶），产生本机请求后自动核算 7D 消耗', '官方企業與團隊方案採用席位共享池（不使用個人 5H/7D 百分比重置桶），產生本機請求後自動核算 7D 消耗', 'Team & Enterprise plans use shared quota without consumer 5H/7D reset buckets; 7D usage calculates automatically'),
+        estRemainingTokens: null,
+        estTotalTokens: null,
+        estRemainingApiUsd: null,
+        estTotalApiUsd: null,
+        usedWindowTokens: 0,
+        usedWindowApiUsd: 0,
+        source: isPaygBar ? 'enterprise_payg' : 'enterprise_shared',
+        isMuted: false,
+        isTierRef: false
+      };
+    }
+    if (!barSpec.hasVal || barSpec.pct === null || barSpec.pct === undefined) {
       return null;
     }
     if (barSpec.pct <= 0 && !barSpec.assumedReset) {
@@ -10405,6 +10491,18 @@ svg[hidden] {
     var pools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
     if (!pools.length) return [];
     var bOpts = barOpts || {};
+    var gRef = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    var normBarLang = (gRef && typeof gRef.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? gRef.__AG_NORMALIZE_PANEL_LANG__(bOpts.lang || 'zh-CN')
+      : String(bOpts.lang || 'zh-CN');
+    var trLocal = function (zhCn, zhTw, en, vars) {
+      if (gRef && typeof gRef.__AG_TR__ === 'function') return gRef.__AG_TR__(normBarLang, zhCn, zhTw, en, vars);
+      var out = ({ 'zh-CN': zhCn, 'zh-TW': zhTw, en: en })[normBarLang] || en;
+      if (vars && typeof vars === 'object') {
+        out = String(out).replace(/\{(\w+)\}/g, function (_, k) { return vars[k] !== undefined ? String(vars[k]) : ''; });
+      }
+      return out;
+    };
     var parseBarEpochMs = function (v) {
       if (v === null || v === undefined || typeof v === 'boolean' || v === '') return NaN;
       var n = Number(v);
@@ -10462,7 +10560,9 @@ svg[hidden] {
     };
     var makeBar = function (barKey, labelText, bucket, pool, extraOpts) {
       var opts = extraOpts || {};
-      var isInc = Boolean(opts.isIncomplete || isIncompleteBucket(bucket));
+      var isEntShared = Boolean(opts.isEnterpriseShared || bucket?.isEnterpriseShared || pool?.isEnterpriseShared);
+      var qModel = opts.quotaModel || bucket?.quotaModel || pool?.quotaModel || null;
+      var isInc = Boolean(!isEntShared && (opts.isIncomplete || isIncompleteBucket(bucket)));
       var frac = bucket ? bucket.remainingFraction : (opts.allowPoolFallback ? pool?.remainingFraction : null);
       var hasVal = frac !== null && frac !== undefined && typeof frac !== 'boolean' && frac !== '' && Number.isFinite(Number(frac)) && !pool?.noPermission;
       var pct = hasVal ? Math.max(0, Math.min(100, Math.round(Number(frac) * 100))) : null;
@@ -10479,13 +10579,15 @@ svg[hidden] {
       }
       var winDurMs = resolveWindowDurationMs(opts.windowKey || barKey, bucket, Boolean(opts.isDedicatedWeekly));
       var resetPassedByWindow = Boolean(
-        !Number.isFinite(resetAtMs)
+        !isEntShared
+        && !Number.isFinite(resetAtMs)
         && Number.isFinite(recordedAtMs)
         && winDurMs > 0
         && (recordedAtMs + winDurMs) <= nowMs
       );
       var resetPassed = Boolean(
         !isInc
+        && !isEntShared
         && !pool?.noPermission
         && (bucket?.isResetPassed || bucket?.resetPassed || (Number.isFinite(resetAtMs) && resetAtMs <= nowMs) || resetPassedByWindow)
       );
@@ -10494,17 +10596,22 @@ svg[hidden] {
         hasVal = true;
         pct = 100;
       }
+      var entBadgeText = isEntShared && !hasVal
+        ? (qModel === 'payg_usage' ? 'PAYG' : trLocal('共享池', '共享池', 'Shared'))
+        : null;
       var barObj = {
         barKey: barKey,
         label: labelText,
         pct: pct,
         hasVal: hasVal,
         assumedReset: assumedReset,
-        displayText: assumedReset ? (labels.backupAssumedReset || '≈ 已重置') : null,
-        tone: assumedReset ? 'ok' : (isInc ? 'muted' : resolveQuotaTone(pct, hasVal)),
+        isEnterpriseShared: isEntShared,
+        quotaModel: qModel,
+        displayText: assumedReset ? (labels.backupAssumedReset || '≈ 已重置') : entBadgeText,
+        tone: assumedReset ? 'ok' : (isEntShared && !hasVal ? 'ok' : (isInc ? 'muted' : resolveQuotaTone(pct, hasVal))),
         resetIso: resetIso,
-        countdownText: assumedReset ? '' : formatPoolCountdown(resetIso),
-        isSoon: (isInc || assumedReset) ? false : isCountdownSoon(resetIso),
+        countdownText: (assumedReset || isEntShared) ? '' : formatPoolCountdown(resetIso),
+        isSoon: (isInc || assumedReset || isEntShared) ? false : isCountdownSoon(resetIso),
         dotKind: isInc ? 'muted' : (opts.dotKind || 'gemini'),
         fullRow: Boolean(opts.fullRow),
         isArgon: Boolean(opts.isArgon),
@@ -10582,14 +10689,41 @@ svg[hidden] {
       }
     }
 
+    var accTierSig = String((acc?.tierSpecKey || '') + ' ' + (acc?.tierCode || '') + ' ' + (acc?.tierName || '')).toLowerCase();
+    var isEnterpriseAcc = /\b(?:team_standard|team_premium|enterprise|payg)\b|team\s+(?:standard|premium)|gemini\s+enterprise|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig);
+    var isPaygAcc = /\bpayg\b|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig);
+
     // 行 2：周配额并排（不要将 windowKey = "quota" 等来源不完整 bucket 误标成周配额）
     if (gem7d) {
       bars.push(makeBar('gemini:7d', labels.poolGeminiWeekly || 'Gemini 7D', gem7d, gemPool, { dotKind: 'gemini' }));
+    } else if (gemPool && !gem5h && !gemPool.noPermission && (gemPool.isEnterpriseShared || (isEnterpriseAcc && gemPool.remainingFraction == null))) {
+      var gemEntBkt = (Array.isArray(gemPool.buckets) && gemPool.buckets[0]) || null;
+      var gemIsPayg = (gemPool.quotaModel || gemEntBkt?.quotaModel) === 'payg_usage' || isPaygAcc;
+      var gemEntLabel = gemIsPayg
+        ? trLocal('Gemini 按量池', 'Gemini 按量池', 'Gemini PAYG')
+        : trLocal('Gemini 共享池', 'Gemini 共享池', 'Gemini Shared');
+      bars.push(makeBar('gemini:enterprise', gemEntLabel, gemEntBkt, gemPool, {
+        dotKind: 'gemini',
+        isEnterpriseShared: true,
+        quotaModel: gemIsPayg ? 'payg_usage' : 'enterprise_shared',
+        fullRow: Boolean(!p3Pool || p3Pool.noPermission)
+      }));
     } else if (gemInc || (gemPool && !gem5h && !gemPool.noPermission && gemPool.remainingFraction !== null && gemPool.remainingFraction !== undefined)) {
       bars.push(makeBar('gemini:incomplete', incompleteLabel, gemInc, gemPool, { dotKind: 'muted', isIncomplete: true, allowPoolFallback: true }));
     }
     if (p37d) {
       bars.push(makeBar('3p:7d', labels.poolClaudeWeekly || 'Claude / GPT 7D', p37d, p3Pool, { dotKind: '3p' }));
+    } else if (p3Pool && !p35h && !p3Pool.noPermission && (p3Pool.isEnterpriseShared || (isEnterpriseAcc && p3Pool.remainingFraction == null))) {
+      var p3EntBkt = (Array.isArray(p3Pool.buckets) && p3Pool.buckets[0]) || null;
+      var p3IsPayg = (p3Pool.quotaModel || p3EntBkt?.quotaModel) === 'payg_usage' || isPaygAcc || /team_standard|team_premium/.test(accTierSig);
+      var p3EntLabel = p3IsPayg
+        ? trLocal('Claude / GPT 按量池', 'Claude / GPT 按量池', 'Claude / GPT PAYG')
+        : trLocal('Claude / GPT 共享池', 'Claude / GPT 共享池', 'Claude / GPT Shared');
+      bars.push(makeBar('3p:enterprise', p3EntLabel, p3EntBkt, p3Pool, {
+        dotKind: '3p',
+        isEnterpriseShared: true,
+        quotaModel: p3IsPayg ? 'payg_usage' : 'enterprise_shared'
+      }));
     } else if (p3Inc || (p3Pool && !p35h && !p3Pool.noPermission && p3Pool.remainingFraction !== null && p3Pool.remainingFraction !== undefined)) {
       bars.push(makeBar('3p:incomplete', incompleteLabel, p3Inc, p3Pool, { dotKind: 'muted', isIncomplete: true, allowPoolFallback: true }));
     }
@@ -10602,22 +10736,28 @@ svg[hidden] {
       var isArgon = pl.poolKey === 'shared_gemini_argon' || String(pl.title || '').toLowerCase().includes('argon');
       var isCarbon = pl.poolKey === 'shared_gemini_carbon' || String(pl.title || '').toLowerCase().includes('carbon');
       var bkt7d = pickBucket(pl, 'weekly') || pickBucket(pl, '5h') || null;
-      var bktInc = !bkt7d ? pickIncompleteBucket(pl) : null;
+      var isPlEntShared = Boolean(!bkt7d && (pl.isEnterpriseShared || (isEnterpriseAcc && pl.remainingFraction == null)));
+      var bktInc = (!bkt7d && !isPlEntShared) ? pickIncompleteBucket(pl) : null;
       var bktPick = bkt7d || bktInc || (Array.isArray(pl.buckets) && pl.buckets[0]) || null;
-      var hasAnyVal = (bktPick && bktPick.remainingFraction !== null && bktPick.remainingFraction !== undefined)
+      var hasAnyVal = isPlEntShared
+        || (bktPick && bktPick.remainingFraction !== null && bktPick.remainingFraction !== undefined)
         || (pl.remainingFraction !== null && pl.remainingFraction !== undefined);
       if (!hasAnyVal) continue;
-      var isDedicatedIncomplete = Boolean(!bkt7d && (bktInc || isIncompleteBucket(bktPick)));
+      var isDedicatedIncomplete = Boolean(!bkt7d && !isPlEntShared && (bktInc || isIncompleteBucket(bktPick)));
       var lbl = isDedicatedIncomplete
         ? incompleteLabel
-        : (isArgon
-          ? (labels.poolArgonWeekly || 'Gemini 4 Argon 7D')
-          : (isCarbon ? (labels.poolCarbonWeekly || 'Gemini 4 Carbon 7D') : (formatHumanPoolTitle(pl.poolKey, pl.title) + ' ' + (labels.weeklyShort || '7D'))));
-      bars.push(makeBar(pl.poolKey + (isDedicatedIncomplete ? ':incomplete' : ':dedicated'), lbl, bktPick, pl, {
+        : (isPlEntShared
+          ? ((isCarbon ? 'Gemini 4 Carbon ' : formatHumanPoolTitle(pl.poolKey, pl.title) + ' ') + (isPaygAcc ? 'PAYG' : trLocal('共享池', '共享池', 'Shared')))
+          : (isArgon
+            ? (labels.poolArgonWeekly || 'Gemini 4 Argon 7D')
+            : (isCarbon ? (labels.poolCarbonWeekly || 'Gemini 4 Carbon 7D') : (formatHumanPoolTitle(pl.poolKey, pl.title) + ' ' + (labels.weeklyShort || '7D')))));
+      bars.push(makeBar(pl.poolKey + (isPlEntShared ? ':enterprise' : (isDedicatedIncomplete ? ':incomplete' : ':dedicated')), lbl, bktPick, pl, {
         dotKind: isDedicatedIncomplete ? 'muted' : (isArgon ? 'argon' : 'gemini'),
         fullRow: true,
         isArgon: isArgon && !isDedicatedIncomplete,
         isIncomplete: isDedicatedIncomplete,
+        isEnterpriseShared: isPlEntShared,
+        quotaModel: pl.quotaModel || (isPaygAcc ? 'payg_usage' : 'enterprise_shared'),
         isDedicatedWeekly: !isDedicatedIncomplete,
         allowPoolFallback: true
       }));
@@ -12055,7 +12195,7 @@ svg[hidden] {
       countsByPlan.set(pk, (countsByPlan.get(pk) || 0) + 1);
     }
     var filterOrder = ['all'];
-    ['ultra', 'pro', 'plus', 'free', 'unknown'].forEach(function (k) {
+    ['enterprise', 'team', 'payg', 'ultra', 'pro', 'plus', 'free', 'unknown'].forEach(function (k) {
       if (countsByPlan.has(k)) filterOrder.push(k);
     });
     countsByPlan.forEach(function (_cnt, k) {
@@ -12410,7 +12550,7 @@ svg[hidden] {
                 if (bSpec.isIncomplete) capEl.setAttribute('data-incomplete', 'true');
                 if (bSpec.assumedReset) capEl.setAttribute('data-assumed-reset', 'true');
                 capEl.title = bSpec.label
-                  + ' · ' + (bSpec.assumedReset ? (bSpec.displayText || labels.backupAssumedReset || '≈ 已重置') : (bSpec.hasVal ? (bSpec.pct + '%') : labels.quotaUnknown))
+                  + ' · ' + (bSpec.assumedReset ? (bSpec.displayText || labels.backupAssumedReset || '≈ 已重置') : (bSpec.hasVal ? (bSpec.pct + '%') : (bSpec.isEnterpriseShared && bSpec.displayText ? bSpec.displayText : labels.quotaUnknown)))
                   + (bSpec.countdownText ? (' · ' + bSpec.countdownText) : '')
                   + (!lockZero && bSpec.pacingWarnText ? (' · ' + bSpec.pacingWarnText) : '')
                   + (bSpec.tokenEst && bSpec.tokenEst.tooltip ? ('\n' + bSpec.tokenEst.tooltip) : '');
@@ -12441,13 +12581,14 @@ svg[hidden] {
                 }
                 topRow.appendChild(pReset);
 
-                var initPct = lockZero ? 0 : (bSpec.hasVal ? bSpec.pct : 0);
+                var isEntDisplay = Boolean(bSpec.isEnterpriseShared && !bSpec.hasVal);
+                var initPct = lockZero ? 0 : (bSpec.hasVal ? bSpec.pct : (isEntDisplay ? 100 : 0));
                 var pPct = doc.createElement('span');
                 pPct.className = 'ag-ac-pool-pct';
-                pPct.setAttribute('data-tone', bSpec.hasVal ? bSpec.tone : 'muted');
+                pPct.setAttribute('data-tone', (bSpec.hasVal || isEntDisplay) ? bSpec.tone : 'muted');
                 pPct.textContent = bSpec.assumedReset
                   ? (bSpec.displayText || labels.backupAssumedReset || '≈ 已重置')
-                  : (bSpec.hasVal ? (initPct + '%') : labels.quotaUnknown);
+                  : (bSpec.hasVal ? (initPct + '%') : (isEntDisplay ? (bSpec.displayText || 'Shared') : labels.quotaUnknown));
                 topRow.appendChild(pPct);
                 capEl.appendChild(topRow);
 
@@ -12455,8 +12596,8 @@ svg[hidden] {
                 track.className = 'ag-ac-pool-track';
                 var fill = doc.createElement('div');
                 fill.className = 'ag-ac-pool-fill';
-                fill.setAttribute('data-tone', bSpec.hasVal ? bSpec.tone : 'muted');
-                fill.style.width = bSpec.hasVal ? (initPct + '%') : '0%';
+                fill.setAttribute('data-tone', (bSpec.hasVal || isEntDisplay) ? bSpec.tone : 'muted');
+                fill.style.width = (bSpec.hasVal || isEntDisplay) ? (initPct + '%') : '0%';
                 track.appendChild(fill);
                 capEl.appendChild(track);
 

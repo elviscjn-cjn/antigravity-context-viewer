@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "API キー",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "ローカル Ollama / LM Studio は空欄可",
   "typingPredictionFx.predictStrictIsolation.title": "メインアカウントを厳格に隔離",
-  "typingPredictionFx.predictStrictIsolation.desc": "外部エンドポイントがタイムアウトまたは失敗した場合は静かに棄権し、CloudCode やメインアカウントへ一切フォールバックしません"
+  "typingPredictionFx.predictStrictIsolation.desc": "外部エンドポイントがタイムアウトまたは失敗した場合は静かに棄権し、CloudCode やメインアカウントへ一切フォールバックしません",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud 従量課金",
+  "quota.short.shared_pool": "共有プール",
+  "quota.short.payg": "従量課金",
+  "quota.est.enterpriseShared": "エンタープライズ共有クォータプール",
+  "quota.est.enterprisePayg": "トークン単位の API 料金課金"
 }

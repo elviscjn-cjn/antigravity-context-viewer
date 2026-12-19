@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "Khóa API",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "Tùy chọn cho Ollama / LM Studio cục bộ",
   "typingPredictionFx.predictStrictIsolation.title": "Cách ly nghiêm ngặt tài khoản chính",
-  "typingPredictionFx.predictStrictIsolation.desc": "Tự bỏ qua trong im lặng nếu endpoint ngoài lỗi hoặc quá thời gian, tuyệt đối không quay về CloudCode hay tài khoản chính"
+  "typingPredictionFx.predictStrictIsolation.desc": "Tự bỏ qua trong im lặng nếu endpoint ngoài lỗi hoặc quá thời gian, tuyệt đối không quay về CloudCode hay tài khoản chính",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud trả theo mức dùng",
+  "quota.short.shared_pool": "Dùng chung",
+  "quota.short.payg": "PAYG",
+  "quota.est.enterpriseShared": "Nhóm hạn mức dùng chung doanh nghiệp",
+  "quota.est.enterprisePayg": "Tính phí theo token ở mức giá API"
 }

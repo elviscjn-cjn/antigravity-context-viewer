@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "API-Schlüssel",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "Optional für lokales Ollama / LM Studio",
   "typingPredictionFx.predictStrictIsolation.title": "Strikte Isolation des Hauptkontos",
-  "typingPredictionFx.predictStrictIsolation.desc": "Bei Zeitüberschreitung oder Fehler des externen Endpunkts still verzichten und niemals auf CloudCode oder das Hauptkonto zurückfallen"
+  "typingPredictionFx.predictStrictIsolation.desc": "Bei Zeitüberschreitung oder Fehler des externen Endpunkts still verzichten und niemals auf CloudCode oder das Hauptkonto zurückfallen",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud nutzungsbasiert",
+  "quota.short.shared_pool": "Geteilt",
+  "quota.short.payg": "PAYG",
+  "quota.est.enterpriseShared": "Geteilter Unternehmens-Kontingentpool",
+  "quota.est.enterprisePayg": "Abrechnung pro Token zum API-Tarif"
 }

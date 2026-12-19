@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "مفتاح API",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "اختياري لـ Ollama / LM Studio المحلي",
   "typingPredictionFx.predictStrictIsolation.title": "عزل صارم للحساب الرئيسي",
-  "typingPredictionFx.predictStrictIsolation.desc": "الامتناع بصمت عند فشل نقطة النهاية الخارجية أو انتهاء مهلتها دون الرجوع إطلاقاً إلى CloudCode أو حسابك الرئيسي"
+  "typingPredictionFx.predictStrictIsolation.desc": "الامتناع بصمت عند فشل نقطة النهاية الخارجية أو انتهاء مهلتها دون الرجوع إطلاقاً إلى CloudCode أو حسابك الرئيسي",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud الدفع حسب الاستخدام",
+  "quota.short.shared_pool": "حصة مشتركة",
+  "quota.short.payg": "حسب الاستخدام",
+  "quota.est.enterpriseShared": "مجمع حصص المؤسسة المشترك",
+  "quota.est.enterprisePayg": "فوترة لكل رمز بسعر واجهة API"
 }

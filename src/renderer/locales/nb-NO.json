@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "API-nøkkel",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "Valgfritt for lokal Ollama / LM Studio",
   "typingPredictionFx.predictStrictIsolation.title": "Streng isolasjon av hovedkonto",
-  "typingPredictionFx.predictStrictIsolation.desc": "Avstå i stillhet hvis det eksterne endepunktet feiler eller får tidsavbrudd, uten å falle tilbake til CloudCode eller hovedkontoen din"
+  "typingPredictionFx.predictStrictIsolation.desc": "Avstå i stillhet hvis det eksterne endepunktet feiler eller får tidsavbrudd, uten å falle tilbake til CloudCode eller hovedkontoen din",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud betal etter bruk",
+  "quota.short.shared_pool": "Delt kvote",
+  "quota.short.payg": "PAYG",
+  "quota.est.enterpriseShared": "Delt bedriftskvotepool",
+  "quota.est.enterprisePayg": "Fakturert per token til API-pris"
 }

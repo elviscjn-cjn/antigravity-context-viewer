@@ -660,6 +660,50 @@
         isUnsplitUltra: false
       };
     }
+    if (specKey === 'team_standard') {
+      return {
+        specKey: 'team_standard',
+        visualTier: 'pro',
+        badgeLabel: 'TEAM',
+        badgeCls: 'ag-pt-badge-pro',
+        multLabel: '1x',
+        materialKey: 'pro',
+        isUnsplitUltra: false
+      };
+    }
+    if (specKey === 'team_premium') {
+      return {
+        specKey: 'team_premium',
+        visualTier: 'ultra5',
+        badgeLabel: '5x TEAM',
+        badgeCls: 'ag-pt-badge-ultra5',
+        multLabel: '5x',
+        materialKey: 'ultra5',
+        isUnsplitUltra: false
+      };
+    }
+    if (specKey === 'enterprise') {
+      return {
+        specKey: 'enterprise',
+        visualTier: 'ultra5',
+        badgeLabel: 'ENTERPRISE',
+        badgeCls: 'ag-pt-badge-ultra5',
+        multLabel: '5x',
+        materialKey: 'ultra5',
+        isUnsplitUltra: false
+      };
+    }
+    if (specKey === 'payg') {
+      return {
+        specKey: 'payg',
+        visualTier: 'pro',
+        badgeLabel: 'PAYG',
+        badgeCls: 'ag-pt-badge-pro',
+        multLabel: 'API',
+        materialKey: 'plus',
+        isUnsplitUltra: false
+      };
+    }
     if (specKey === 'ultra_5x' || specKey === 'ultra5') {
       return {
         specKey: 'ultra_5x',
@@ -732,12 +776,16 @@
       const s = String(rawStr || '').trim().toLowerCase();
       const mult = Number(multHint);
       if (!s && !Number.isFinite(mult)) return '';
+      if (s === 'payg' || /pay[\s_-]*as[\s_-]*you[\s_-]*go|\bpayg\b|workspace\s+ai\s+credits|gemini\s+platform\s+api/.test(s)) return 'payg';
+      if (s === 'team_premium' || /team[\s_-]*premium|teams_tier_premium|gemini\s+for\s+business\s+premium/.test(s)) return 'team_premium';
+      if (s === 'team_standard' || /team[\s_-]*standard|teams_tier_standard|gemini\s+teams\b|gemini\s+for\s+business\b|code[\s_-]*assist[\s_-]*standard|cloudaicompanion[\s_-]*standard|^(?:g1[\s_-]*)?standard[\s_-]*tier$/.test(s)) return 'team_standard';
+      if (s === 'enterprise' || /\benterprise\b|teams_tier_enterprise|cloudaicompanion[\s_-]*enterprise|code[\s_-]*assist[\s_-]*enterprise/.test(s)) return 'enterprise';
       if (s === 'ultra_20x' || s === 'ultra20' || (s.includes('ultra') && (/\b20x\b|20\s*倍/.test(s) || mult === 20))) return 'ultra_20x';
       if (s === 'ultra_5x' || s === 'ultra5' || (s.includes('ultra') && (/\b5x\b|5\s*倍/.test(s) || mult === 5))) return 'ultra_5x';
       if (s === 'ultra' || s.includes('ultra')) return 'ultra';
       if (s === 'plus' || /\bplus\b/.test(s)) return 'plus';
       if (s === 'pro' || /\bpro\b/.test(s)) return 'pro';
-      if (s === 'free' || s.includes('free') || s.includes('standard')) return 'free';
+      if (s === 'free' || s.includes('free') || /\bstarter[\s_-]*quota\b/.test(s)) return 'free';
       return '';
     };
 
@@ -837,7 +885,11 @@
       pro: 'Google AI Pro',
       ultra: 'Google AI Ultra',
       ultra_5x: 'Google AI Ultra 5x',
-      ultra_20x: 'Google AI Ultra 20x'
+      ultra_20x: 'Google AI Ultra 20x',
+      team_standard: 'Team Standard',
+      team_premium: 'Team Premium',
+      enterprise: 'Gemini Enterprise',
+      payg: 'Workspace Pay-As-You-Go'
     };
     const isPaid = base.specKey !== 'free' && base.visualTier !== 'free';
     return {
@@ -3338,8 +3390,8 @@
       const accDd = getEl('p-det-account');
       if (accDd && isRichDom() && typeof doc?.createElement === 'function' && typeof win?.getComputedStyle === 'function') {
         const emailText = ps.email || accDd.textContent || '—';
-        const tierStr = `${ps.planTierKey || ''} ${ps.tierName || ''} ${ps.tierId || ''}`.toLowerCase();
-        const isPaidPlanAvatar = /ultra|pro|plus/.test(tierStr);
+        const tierStr = `${ps.planTierKey || ''} ${ps.tierSpecKey || ''} ${ps.tierName || ''} ${ps.tierId || ''}`.toLowerCase();
+        const isPaidPlanAvatar = /ultra|pro|plus|team|enterprise|payg/.test(tierStr);
         if (!accDd.querySelector?.('.ag-plan-account-chip')) {
           accDd.innerHTML = '';
           const chip = doc.createElement('span');

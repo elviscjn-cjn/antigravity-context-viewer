@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "API-sleutel",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "Optioneel voor lokale Ollama / LM Studio",
   "typingPredictionFx.predictStrictIsolation.title": "Strikte isolatie van hoofdaccount",
-  "typingPredictionFx.predictStrictIsolation.desc": "Sla stilzwijgend over als het externe eindpunt faalt of een time-out geeft en val nooit terug op CloudCode of uw hoofdaccount"
+  "typingPredictionFx.predictStrictIsolation.desc": "Sla stilzwijgend over als het externe eindpunt faalt of een time-out geeft en val nooit terug op CloudCode of uw hoofdaccount",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud betalen naar gebruik",
+  "quota.short.shared_pool": "Gedeeld",
+  "quota.short.payg": "PAYG",
+  "quota.est.enterpriseShared": "Gedeelde zakelijke quotumpool",
+  "quota.est.enterprisePayg": "Gefactureerd per token tegen API-tarief"
 }
