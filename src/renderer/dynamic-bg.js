@@ -1500,6 +1500,11 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-header="true"] {
 }
 html.ag-dynbg-active [data-ag-dynbg-header="true"] .bg-background:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
 html.ag-dynbg-active [data-ag-dynbg-header="true"] .bg-sidebar:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
+html.ag-dynbg-active [data-ag-dynbg-header="true"] .bg-muted:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
+html.ag-dynbg-active [data-ag-dynbg-header="true"] .bg-card:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
+html.ag-dynbg-active [data-ag-dynbg-header="true"] .bg-secondary:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
+html.ag-dynbg-active [data-ag-dynbg-header="true"] [class*="bg-surface"]:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
+html.ag-dynbg-active [data-ag-dynbg-header="true"] [class*="bg-[var(--"]:not(button):not([role="button"]):not(input):not([data-ag-dynbg-glass]),
 html.ag-dynbg-active [data-ag-dynbg-header="true"] [class*="shell-canvas"]:not(button):not([role="button"]):not([data-ag-dynbg-glass]),
 html.ag-dynbg-active [data-ag-dynbg-chrome="topbar"] [class*="@container/titlebar"] {
   background-color: transparent !important;
@@ -1695,85 +1700,331 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     return false;
   }
 
+  const FORK_BANNER_TEXT_RE = /(?:分支自|Forked\s+from|Branched\s+from|派生自|來自會話|来自会话)/i;
+  const FORK_BANNER_ATTR_RE = /(?:fork|branch|sub-?header|session-?banner|thread-?banner|parent-?conv)/i;
+
+  function isVisibleBrowserHoleNode(hole, win) {
+    if (!hole || hole.hidden || hole.getAttribute?.('aria-hidden') === 'true') return null;
+    try {
+      if (typeof win?.getComputedStyle === 'function') {
+        const cs = win.getComputedStyle(hole);
+        if (cs) {
+          if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+          if (cs.opacity !== undefined && cs.opacity !== '' && Number.parseFloat(String(cs.opacity)) <= 0.01) return null;
+        }
+      }
+    } catch { }
+    const hr = safeRect(hole);
+    if (!hr || hr.width < 40 || hr.height < 40) return null;
+    return hr;
+  }
+
+  function hasRealVisibleBrowserHole(doc, win) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return false;
+    try {
+      const holes = doc.querySelectorAll('[data-browser-hole]:not([data-browser-hole="false"])') || [];
+      for (const hole of holes) {
+        if (isVisibleBrowserHoleNode(hole, win)) return true;
+      }
+      const ancestors = doc.querySelectorAll('.browser-hole-ancestor') || [];
+      for (const anc of ancestors) {
+        if (!anc || anc.hidden || anc.getAttribute?.('aria-hidden') === 'true') continue;
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function containsStageConversationContent(el) {
+    if (!el || typeof el.querySelector !== 'function') return false;
+    try {
+      return Boolean(el.querySelector(
+        '[data-turn-index], [data-bubble-side], [data-message-author-role], '
+        + '[data-testid="user-message"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], '
+        + '[data-testid="assistant-message"], [data-testid="agent-response"], '
+        + '.surface-composer, [data-testid="composer"], #antigravity\\.agentSidePanelInputBox'
+      ));
+    } catch {
+      return false;
+    }
+  }
+
+  function isForkBannerLikeElement(el, stageEl) {
+    if (!el || el === stageEl) return false;
+    if (stageEl && typeof el.contains === 'function' && el.contains(stageEl)) return false;
+    if (containsStageConversationContent(el)) return false;
+    const cls = String(el.className || '');
+    const tid = String(el.getAttribute?.('data-testid') || '').toLowerCase();
+    const aria = String(el.getAttribute?.('aria-label') || '');
+    if (FORK_BANNER_ATTR_RE.test(tid) || FORK_BANNER_ATTR_RE.test(cls) || FORK_BANNER_TEXT_RE.test(aria)) {
+      const r = safeRect(el);
+      return !r || (r.height >= 14 && r.height <= 72 && r.width >= 120);
+    }
+    const rawTxt = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (rawTxt.length > 0 && rawTxt.length <= 240 && FORK_BANNER_TEXT_RE.test(rawTxt)) {
+      const r = safeRect(el);
+      return !r || (r.height >= 14 && r.height <= 72 && r.width >= 120);
+    }
+    return false;
+  }
+
   function findStageAssociatedHeaders(doc, stageEl) {
     const headers = [];
     const wrappers = [];
     if (!doc) return { headers, wrappers };
     const seenH = new Set();
     const seenW = new Set();
+    const stageRect = safeRect(stageEl);
+
+    const isVerticalSidebarShell = (node) => {
+      if (!node || !node.classList?.contains?.('bg-sidebar')) return false;
+      if (node.matches?.('[role="navigation"], [data-testid="sidebar"], aside')) return true;
+      if (node.querySelector?.('[role="navigation"], [data-testid="sidebar"], [data-testid="conversation-row-sidebar"]')) return true;
+      const nr = safeRect(node);
+      if (!nr) return false;
+      if (nr.height > 120) return true;
+      if (stageRect && nr.left + nr.width <= stageRect.left + 8) return true;
+      return false;
+    };
+
     const isExcludedForMainHeader = (el) => {
       if (!el || el === doc.body || el === doc.documentElement) return true;
       if (el.closest?.(
         '#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, '
-        + '[role="dialog"], .settings-modal-container, [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, '
+        + '[role="dialog"], .settings-modal-container, [role="navigation"], [data-testid="sidebar"], aside, '
         + '[data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-om-aux-stage], [data-side-panel-body], [data-browser-hole]'
       )) {
         return true;
       }
+      // 仅排除真正作为左侧边栏的 .bg-sidebar 容器，避免误杀主对话区上方借用 .bg-sidebar 底色类的 Fork 分支来源横条
+      let cur = el;
+      let sbHops = 0;
+      while (cur && sbHops < 6 && cur !== doc.body && cur !== doc.documentElement) {
+        if (isVerticalSidebarShell(cur)) return true;
+        cur = cur.parentElement;
+        sbHops += 1;
+      }
       if (containsRightPaneContainer(el)) return true;
       return false;
     };
-    const pushHeader = (el) => {
-      if (!el || seenH.has(el) || isExcludedForMainHeader(el)) return;
+
+    const isHorizontallyAlignedWithStage = (r) => {
+      if (!r || !stageRect || stageRect.width < 120) return true;
+      if (r.width < Math.max(120, stageRect.width * 0.45)) return false;
+      const overlapLeft = Math.max(r.left, stageRect.left);
+      const overlapRight = Math.min(r.left + r.width, stageRect.left + stageRect.width);
+      const horizOverlap = overlapRight - overlapLeft;
+      return horizOverlap >= Math.min(r.width, stageRect.width) * 0.45
+        || Math.abs(r.left - stageRect.left) <= 48;
+    };
+
+    const isExplicitHeaderEl = (el) => {
+      if (!el) return false;
+      const cls = String(el.className || '');
+      const tid = String(el.getAttribute?.('data-testid') || '').toLowerCase();
+      const tag = String(el.tagName || '').toUpperCase();
+      return cls.includes('@container/titlebar')
+        || cls.includes('conv-header')
+        || cls.includes('ws-header')
+        || tid === 'conversation-header'
+        || tid === 'titlebar'
+        || tag === 'HEADER'
+        || Boolean(el.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"], [data-testid="pane-titlebar-toolbar"]'));
+    };
+
+    const pushWrapper = (el) => {
+      if (!el || seenW.has(el) || el === stageEl || isExcludedForMainHeader(el)) return;
+      if (stageEl && typeof el.contains === 'function' && el.contains(stageEl)) return;
+      if (containsStageConversationContent(el)) return;
+      const pr = safeRect(el);
+      if (pr && (pr.height > 160 || pr.height < 14 || pr.width < 120)) return;
+      seenW.add(el);
+      wrappers.push(el);
+    };
+
+    const pushHeader = (el, opts = {}) => {
+      if (!el || seenH.has(el) || el === stageEl || isExcludedForMainHeader(el)) return;
+      if (stageEl && typeof el.contains === 'function' && el.contains(stageEl)) return;
+      if (containsStageConversationContent(el)) return;
       const r = safeRect(el);
-      if (r && (r.height < 16 || r.height > 96 || r.width < 120)) return;
+      if (r) {
+        if (r.height < 14 || r.height > 96 || r.width < 120) return;
+        if (opts.requireStageAlign && !isHorizontallyAlignedWithStage(r)) return;
+      }
       seenH.add(el);
       headers.push(el);
-      // 同步识别包裹会话名称栏的单行直角外包壳（高度 <= 96px 且不含主聊天区与右分屏）
+      // 同步识别包裹会话名称栏与 Fork 分支横条的顶部外包壳（高度 <= 160px 且不含主聊天区与右分屏）
       let p = el.parentElement;
       let hops = 0;
       while (p && hops < 3 && p !== doc.body && p !== doc.documentElement && p !== stageEl) {
         if (isExcludedForMainHeader(p)) break;
         if (stageEl && typeof p.contains === 'function' && p.contains(stageEl)) break;
+        if (containsStageConversationContent(p)) break;
         const pr = safeRect(p);
-        if (pr && (pr.height > 96 || pr.height < 16)) break;
-        if (!seenW.has(p)) {
-          seenW.add(p);
-          wrappers.push(p);
-        }
+        if (pr && (pr.height > 160 || pr.height < 14)) break;
+        pushWrapper(p);
         p = p.parentElement;
         hops += 1;
       }
     };
 
+    const isStageTopStrip = (el, currentStackTop) => {
+      if (!el || el === stageEl || isExcludedForMainHeader(el)) return false;
+      if (stageEl && typeof el.contains === 'function' && el.contains(stageEl)) return false;
+      if (containsStageConversationContent(el)) return false;
+      const r = safeRect(el);
+      if (!r || !stageRect || stageRect.width < 120) return false;
+      if (r.height < 14 || r.height > 72) return false;
+      if (!isHorizontallyAlignedWithStage(r)) return false;
+      if (r.top < -2 || r.top > stageRect.top + 8) return false;
+      if ((stageRect.top - r.top) > 160) return false;
+      const gapToStack = currentStackTop - (r.top + r.height);
+      return gapToStack <= 36 && r.top < currentStackTop + 8;
+    };
+
     try {
-      if (stageEl) {
-        const inner = stageEl.querySelectorAll?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header, .ws-header, header') || [];
-        for (const h of inner) pushHeader(h);
-        let prev = stageEl.previousElementSibling;
+      let sharedStackTop = stageRect ? stageRect.top : Infinity;
+
+      const collectSiblingChainAbove = (anchorEl, maxSteps = 8) => {
+        if (!anchorEl) return;
+        let prev = anchorEl.previousElementSibling;
         let guard = 0;
-        while (prev && guard < 6) {
-          const cls = String(prev.className || '');
-          const tid = String(prev.getAttribute?.('data-testid') || '').toLowerCase();
-          const tag = String(prev.tagName || '').toUpperCase();
-          const isHdr = cls.includes('@container/titlebar')
-            || cls.includes('conv-header')
-            || cls.includes('ws-header')
-            || tid === 'conversation-header'
-            || tid === 'titlebar'
-            || tag === 'HEADER'
-            || Boolean(prev.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"], [data-testid="pane-titlebar-toolbar"]'));
-          if (isHdr) {
-            const innerTitlebar = prev.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"]');
-            if (innerTitlebar) pushHeader(innerTitlebar);
-            pushHeader(prev);
+        while (prev && guard < maxSteps) {
+          if (!isExcludedForMainHeader(prev) && !containsStageConversationContent(prev)) {
+            const pr = safeRect(prev);
+            const explicitHdr = isExplicitHeaderEl(prev);
+            const forkLike = isForkBannerLikeElement(prev, stageEl);
+            const topStrip = isStageTopStrip(prev, sharedStackTop);
+
+            if (explicitHdr || forkLike || topStrip) {
+              const innerTitlebar = prev.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"]');
+              if (innerTitlebar && innerTitlebar !== prev) pushHeader(innerTitlebar);
+              // 若 prev 是包裹标题栏 + Fork 状态横条的组合壳（高 14..160px），同步收敛内部子横条
+              if (pr && pr.height > 72 && pr.height <= 160 && prev.children && prev.children.length > 1) {
+                let pushedChild = false;
+                for (const ch of Array.from(prev.children)) {
+                  const cr = safeRect(ch);
+                  if (
+                    isExplicitHeaderEl(ch)
+                    || isForkBannerLikeElement(ch, stageEl)
+                    || (cr && cr.height >= 14 && cr.height <= 72 && isHorizontallyAlignedWithStage(cr))
+                  ) {
+                    pushHeader(ch);
+                    pushedChild = true;
+                  }
+                }
+                if (pushedChild) {
+                  pushWrapper(prev);
+                } else {
+                  pushHeader(prev);
+                }
+              } else {
+                pushHeader(prev);
+              }
+              if (pr && pr.top >= -2) {
+                sharedStackTop = Math.min(sharedStackTop, Math.max(0, pr.top));
+              }
+            } else if (
+              pr
+              && stageRect
+              && pr.height > 72
+              && pr.height <= 160
+              && pr.top >= -2
+              && (stageRect.top - pr.top) <= 160
+              && (sharedStackTop - (pr.top + pr.height)) <= 36
+              && isHorizontallyAlignedWithStage(pr)
+              && prev.children
+              && prev.children.length > 0
+            ) {
+              // 顶部组合包装壳（例如单容器同时包裹主标题栏与 Fork 分支来源横条）
+              let matchedAnyChild = false;
+              for (const ch of Array.from(prev.children)) {
+                const cr = safeRect(ch);
+                if (
+                  isExplicitHeaderEl(ch)
+                  || isForkBannerLikeElement(ch, stageEl)
+                  || (cr && cr.height >= 14 && cr.height <= 72 && isHorizontallyAlignedWithStage(cr))
+                ) {
+                  pushHeader(ch);
+                  matchedAnyChild = true;
+                }
+              }
+              if (matchedAnyChild) {
+                pushWrapper(prev);
+                sharedStackTop = Math.min(sharedStackTop, Math.max(0, pr.top));
+              }
+            }
           }
           prev = prev.previousElementSibling;
           guard += 1;
         }
-        const stageParent = stageEl.parentElement;
-        if (stageParent && stageParent !== doc.body && stageParent !== doc.documentElement && !containsRightPaneContainer(stageParent)) {
-          const siblingHdrs = stageParent.querySelectorAll?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header') || [];
-          for (const sh of siblingHdrs) pushHeader(sh);
+      };
+
+      if (stageEl) {
+        const inner = stageEl.querySelectorAll?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header, .ws-header, header') || [];
+        for (const h of inner) pushHeader(h);
+
+        // 检查直接嵌在 stageEl 顶部前几个子节点中的 Fork 分支来源横条
+        if (stageEl.children && stageEl.children.length > 0) {
+          const maxInnerInspect = Math.min(stageEl.children.length, 4);
+          for (let idx = 0; idx < maxInnerInspect; idx += 1) {
+            const ch = stageEl.children[idx];
+            if (!ch || isExcludedForMainHeader(ch)) continue;
+            const cr = safeRect(ch);
+            if (stageRect && cr && cr.top > stageRect.top + 88) continue;
+            if (isForkBannerLikeElement(ch, stageEl)) {
+              pushHeader(ch);
+            }
+          }
+        }
+
+        // 1) 向上扫描 stageEl.previousElementSibling 链
+        collectSiblingChainAbove(stageEl, 8);
+
+        // 2) 向上扫描 stageParent 及其上方包装壳兄弟链（兼容 stageEl 外包一层滚动/布局壳后紧邻 Fork 条与标题栏）
+        let anc = stageEl.parentElement;
+        let ancHops = 0;
+        while (anc && ancHops < 3 && anc !== doc.body && anc !== doc.documentElement) {
+          const ancCls = String(anc.className || '');
+          if (
+            ancCls.includes('agy-shell')
+            || ancCls.includes('agy-inset-shell')
+            || containsRightPaneContainer(anc)
+            || Boolean(anc.querySelector?.('[role="navigation"]'))
+          ) {
+            break;
+          }
+          if (ancHops === 0) {
+            const siblingHdrs = anc.querySelectorAll?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header') || [];
+            for (const sh of siblingHdrs) pushHeader(sh, { requireStageAlign: true });
+          }
+          collectSiblingChainAbove(anc, 6);
+          anc = anc.parentElement;
+          ancHops += 1;
         }
       }
+
       if (typeof doc.querySelectorAll === 'function') {
         const globalPaneHeaders = doc.querySelectorAll('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header') || [];
-        for (const gh of globalPaneHeaders) pushHeader(gh);
+        for (const gh of globalPaneHeaders) pushHeader(gh, { requireStageAlign: true });
       }
     } catch { }
 
     return { headers, wrappers };
+  }
+
+  function hasAssociatedForkBanner(doc, stageEl) {
+    if (!doc) return false;
+    try {
+      const assoc = findStageAssociatedHeaders(doc, stageEl);
+      for (const h of assoc.headers) {
+        if (isForkBannerLikeElement(h, stageEl)) return true;
+      }
+      for (const w of assoc.wrappers) {
+        if (isForkBannerLikeElement(w, stageEl)) return true;
+      }
+    } catch { }
+    return false;
   }
 
   function resolveChatStageElement(doc, getMainStageEl) {
@@ -1921,12 +2172,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     try {
       const msgNodes = scope.querySelectorAll(
         '[data-turn-index], [data-bubble-side], [data-message-author-role], ' +
-        '[data-testid="user-message"], [data-testid="user-message-bubble"], [data-testid="assistant-message"], ' +
+        '[data-testid="user-message"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], [data-testid="assistant-message"], ' +
         '[data-testid="agent-response"], [data-testid="worked-for-collapsible"], ' +
         '[data-testid="thinking-collapsible-trigger"], [data-testid="load-older-messages-button"]'
       );
       if (msgNodes && msgNodes.length > 0) return false;
     } catch { }
+    // Fork 分支会话顶部带有分支来源状态横条，属于已有父会话派生对话而非空欢迎页
+    if (hasAssociatedForkBanner(doc, stageEl)) return false;
     if (findWelcomeLogoElement(doc, stageEl)) return true;
     // 若已进入具体历史会话路由（非空 route 且无欢迎标志），避免切路由首帧消息尚未渲染完成时误判为空欢迎页
     const routeStr = String(hostSignal?.route || '').trim();
@@ -1945,6 +2198,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       // 1. Antigravity Desktop 2.0 真实思考中指示器：thinking-collapsible-trigger 内的 .animate-shimmer-text（思考结束后该类移除）
       const activeTriggerShimmer = scope.querySelector(
         '[data-testid="thinking-collapsible-trigger"] .animate-shimmer-text, ' +
+        '[data-testid="thinking-collapsible-trigger"] .animate-pulse, ' +
         '[data-testid="thinking-collapsible-trigger"][data-active="true"], ' +
         '[data-testid*="thinking" i][data-active="true"], ' +
         '[data-thinking-active="true"], ' +
@@ -1959,8 +2213,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           if (!el || isExcludedHostNode(el)) continue;
           if (el.closest?.('.surface-composer, [data-testid="composer"], #ag-context-meter')) continue;
           const txt = String(el.textContent || '').trim();
-          if (/^(Thought for|已思考)/i.test(txt)) continue;
-          if (/^(Thinking|思考|正在思考|Reasoning|Analyzing|Working)/i.test(txt) || el.closest?.('[data-testid="thinking-collapsible-trigger"]')) {
+          if (/^(Thought for|已思考|思考完成)/i.test(txt)) continue;
+          if (/^(Thinking|思考|正在思考|思考中|推理中|正在推理|正在分析|Reasoning|Analyzing|Working|Planning)/i.test(txt) || el.closest?.('[data-testid="thinking-collapsible-trigger"]')) {
             return true;
           }
         }
@@ -2654,11 +2908,24 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         } catch { }
       }
 
-      // 主会话名称栏与同窗格顶栏全激活期透明融合（解决开启右侧内置浏览器分屏时主会话名称栏残留死黑不透明底板与死灰长搜索条）
+      // 主会话名称栏、Fork 分支来源横条与同窗格顶栏全激活期透明融合（消除分屏及 Fork 会话顶栏断层与实心黑底）
       try {
         const assoc = findStageAssociatedHeaders(doc, stageEl);
         for (const h of assoc.headers) {
           nextHeaders.add(h);
+          // 对顶部横条内部直接包裹的非按钮不透明结构层同步透明化（兜底宿主内联 background）
+          const hRect = safeRect(h);
+          if (h.children && h.children.length > 0) {
+            for (const ch of Array.from(h.children)) {
+              if (!ch || ch.matches?.('button, a, input, [role="button"], [role="combobox"], [role="searchbox"], [data-ag-dynbg-glass]')) continue;
+              if (ch.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-ag-ws-owned]')) continue;
+              const cr = safeRect(ch);
+              const wideEnough = !hRect || !cr || cr.width >= hRect.width * 0.45;
+              if (wideEnough && (ch.getAttribute?.('data-ag-dynbg-surface') === 'true' || hasOpaqueBgColor(ch))) {
+                nextSurfaces.add(ch);
+              }
+            }
+          }
           // 识别会话名称栏左侧的会话标题/快捷搜索长胶囊按钮或触发框，赋予轻雾毛玻璃
           const leftGroup = h.firstElementChild;
           const pillCandidates = [];
@@ -3650,21 +3917,40 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           let mergedTop = r.top;
           try {
             const assoc = findStageAssociatedHeaders(doc, stageEl);
+            const headerRects = [];
             for (const h of assoc.headers) {
               const hr = safeRect(h);
-              if (
-                hr
-                && hr.width >= 120
-                && hr.height >= 16
-                && hr.height <= 96
-                && hr.top >= 0
-                && hr.top < mergedTop
-                && Math.abs(hr.left - r.left) <= 32
-                && Math.abs(hr.width - r.width) <= 64
-                && (r.top - (hr.top + hr.height)) <= 24
-              ) {
-                mergedTop = hr.top;
+              if (!hr || hr.width < 120 || hr.height < 14 || hr.height > 96) continue;
+              if (hr.top < -2 || hr.top >= r.top + 4) continue;
+              const overlapLeft = Math.max(hr.left, r.left);
+              const overlapRight = Math.min(hr.left + hr.width, r.left + r.width);
+              const horizOverlap = overlapRight - overlapLeft;
+              const widthAligned = (Math.abs(hr.left - r.left) <= 48 && Math.abs(hr.width - r.width) <= 96)
+                || (hr.width >= r.width * 0.45 && horizOverlap >= Math.min(hr.width, r.width) * 0.45);
+              if (!widthAligned) continue;
+              headerRects.push({
+                top: Math.max(0, hr.top),
+                bottom: hr.top + hr.height,
+                height: hr.height
+              });
+            }
+            // 按 bottom 从大到小（自下而上紧贴 stageEl 逐级吸附）迭代合并，穿透 Fork 分支横条直达窗口顶边 0px
+            headerRects.sort((a, b) => (b.bottom - a.bottom) || (b.top - a.top));
+            let progressed = true;
+            while (progressed) {
+              progressed = false;
+              for (const hr of headerRects) {
+                if (hr.top >= mergedTop) continue;
+                const gapToMerged = mergedTop - hr.bottom;
+                const totalStackHeight = r.top - hr.top;
+                if (gapToMerged <= 36 && totalStackHeight <= 160) {
+                  mergedTop = Math.min(mergedTop, hr.top);
+                  progressed = true;
+                }
               }
+            }
+            if (mergedTop > 0 && mergedTop <= 6 && r.top <= 160) {
+              mergedTop = 0;
             }
           } catch { }
           // 使用外扩取整并在距视口边缘 <=2px 时自动吸附贴边，避免高 DPI 亚像素细缝
@@ -3690,7 +3976,32 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         || Math.abs(dpr - lastCanvasBox.dpr) >= 0.05;
       const bufferNeedsResize = canvasEl.width !== targetW || canvasEl.height !== targetH;
 
-      if (!force && !boxChanged && !bufferNeedsResize) return false;
+      // 无论外框尺寸是否变化，始终实时同步可见内置浏览器洞的 evenodd 裁剪路径（避免全窗态下洞口显隐不刷新）
+      let clipPathChanged = false;
+      if (canvasEl.style) {
+        let nextClipPath = '';
+        try {
+          const holes = doc?.querySelectorAll?.('[data-browser-hole]:not([data-browser-hole="false"])') || [];
+          for (const hole of holes) {
+            const hr = isVisibleBrowserHoleNode(hole, win);
+            if (!hr) continue;
+            const hl = Math.max(0, Math.floor(hr.left - left));
+            const ht = Math.max(0, Math.floor(hr.top - top));
+            const hRight = Math.min(width, Math.ceil(hr.left + hr.width - left));
+            const hBottom = Math.min(height, Math.ceil(hr.top + hr.height - top));
+            if (hRight > hl && hBottom > ht) {
+              nextClipPath = `polygon(evenodd, 0px 0px, ${width}px 0px, ${width}px ${height}px, 0px ${height}px, 0px 0px, ${hl}px ${ht}px, ${hRight}px ${ht}px, ${hRight}px ${hBottom}px, ${hl}px ${hBottom}px, ${hl}px ${ht}px)`;
+              break;
+            }
+          }
+        } catch { }
+        if ((canvasEl.style.clipPath || '') !== nextClipPath) {
+          canvasEl.style.clipPath = nextClipPath;
+          clipPathChanged = true;
+        }
+      }
+
+      if (!force && !boxChanged && !bufferNeedsResize) return clipPathChanged;
       const prevWidth = lastCanvasBox.width;
       const prevHeight = lastCanvasBox.height;
       lastCanvasBox = { left, top, width, height, dpr };
@@ -3706,30 +4017,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (canvasEl.style.height !== nextHeight) canvasEl.style.height = nextHeight;
       }
 
-      // 仅在物理像素尺寸变化时修改 canvas.width / height，避免同值覆写清空缓冲区；
-      // 同时若宿主存在可见内置浏览器透明挖洞 [data-browser-hole]，使用合成器级 evenodd 多边形裁剪挖空洞口矩形，防止全窗动态背景遮挡底层 browserWcv
-      if (canvasEl.style) {
-        let nextClipPath = '';
-        try {
-          const holes = doc?.querySelectorAll?.('[data-browser-hole]:not([data-browser-hole="false"])') || [];
-          for (const hole of holes) {
-            if (!hole || hole.hidden || hole.getAttribute?.('aria-hidden') === 'true') continue;
-            const hr = safeRect(hole);
-            if (!hr || hr.width < 40 || hr.height < 40) continue;
-            const hl = Math.max(0, Math.floor(hr.left - left));
-            const ht = Math.max(0, Math.floor(hr.top - top));
-            const hRight = Math.min(width, Math.ceil(hr.left + hr.width - left));
-            const hBottom = Math.min(height, Math.ceil(hr.top + hr.height - top));
-            if (hRight > hl && hBottom > ht) {
-              nextClipPath = `polygon(evenodd, 0px 0px, ${width}px 0px, ${width}px ${height}px, 0px ${height}px, 0px 0px, ${hl}px ${ht}px, ${hRight}px ${ht}px, ${hRight}px ${hBottom}px, ${hl}px ${hBottom}px, ${hl}px ${ht}px)`;
-              break;
-            }
-          }
-        } catch { }
-        if ((canvasEl.style.clipPath || '') !== nextClipPath) {
-          canvasEl.style.clipPath = nextClipPath;
-        }
-      }
+      // 仅在物理像素尺寸变化时修改 canvas.width / height，避免同值覆写清空缓冲区
 
       if (bufferNeedsResize) {
         const now = nowMsFn();
@@ -3767,6 +4055,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         || fullImmersive
       );
       const prevActive = Boolean(rootEl.classList.contains('ag-dynbg-active'));
+      // 无真实可见内置浏览器洞时自愈清理残留 data-ag-browser-hole-active，防止思考态动态背景误退化
+      if (rootEl.getAttribute?.('data-ag-browser-hole-active') === 'true' && !hasRealVisibleBrowserHole(doc, win)) {
+        try { rootEl.removeAttribute?.('data-ag-browser-hole-active'); } catch { }
+      }
       rootEl.classList.toggle('ag-dynbg-active', active);
       rootEl.classList.toggle('ag-dynbg-thinking', thinkingNow);
       if (prevActive !== active) {
@@ -3830,7 +4122,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const scope = stageEl || doc;
       if (!scope || typeof scope.querySelectorAll !== 'function') return 0;
       try {
-        const msgs = scope.querySelectorAll('[data-testid="user-message"], [data-message-author-role="user"], [data-bubble-side="user"]');
+        const msgs = scope.querySelectorAll(
+          '[data-testid="user-message"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], '
+          + '[data-message-author-role="user"], [data-bubble-side="user"], [data-turn-index]'
+        );
         return msgs ? msgs.length : 0;
       } catch {
         return 0;
@@ -3847,13 +4142,17 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const domThinking = detectDomThinkingIndicator(doc, stageEl);
       const curRoute = String(hostSignal.route || '').trim();
       const userMsgCount = countUserMessagesInStage(stageEl);
+      const hasForkBanner = hasAssociatedForkBanner(doc, stageEl);
+      const isEmptyWelcomeNow = detectEmptyWelcomeSession(doc, stageEl, hostSignal);
 
-      // 后台会话避免染色前台空闲/空欢迎页
+      // 后台会话避免染色前台空闲/空欢迎页；Fork 分支会话或已确认非空欢迎页的思考信号始终满血放行
       const rawGenerating = phase === 'waiting' || phase === 'streaming' || Boolean(hostSignal.isGenerating) || domThinking || hostSignal.isThinking === true;
       const hasForegroundEvidence = userMsgCount > 0
         || hostSignal.isEmptyWelcome === false
         || Boolean(domThinking)
-        || Boolean(curRoute && !detectEmptyWelcomeSession(doc, stageEl, hostSignal));
+        || hasForkBanner
+        || Boolean(curRoute && !isEmptyWelcomeNow)
+        || (!isEmptyWelcomeNow && (hostSignal.isThinking === true || phase === 'waiting'));
       const isGeneratingNow = rawGenerating && hasForegroundEvidence && !hostSignal.aborted && !hostSignal.failed;
       // DOM 仍显示思考中或宿主信号为思考/等待时维持思考态，避免 thinking token 产生流式速率后过早切态
       const isPureThinking = isGeneratingNow && (
@@ -3864,7 +4163,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       );
       const isAnsweringNow = isGeneratingNow && !isPureThinking;
 
-      const isWelcome = !isGeneratingNow && detectEmptyWelcomeSession(doc, stageEl, hostSignal);
+      const isWelcome = !isGeneratingNow && isEmptyWelcomeNow;
 
       // 1. 空会话欢迎页：按 dynamicBgDotTrigger（仅冷启动 / 冷启动 + 每次新建会话）决定点阵触发；历史会话/切回/切页/重挂载不触发
       if (isWelcome) {
@@ -6240,6 +6539,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     normalizeDynamicBgConfig,
     createDefaultDynamicBgConfig,
     createDynamicBgController,
+    findStageAssociatedHeaders,
     buildDynamicBgSettingsCss,
     buildDynamicBgSettingsHtml,
     initDynamicBgSettings,

@@ -62,6 +62,20 @@ function createMockElement(tagName, ownerDoc) {
       String(v || '').split(/\s+/).filter(Boolean).forEach((c) => classSet.add(c));
     },
     get firstChild() { return children[0] || null; },
+    get firstElementChild() { return children[0] || null; },
+    get previousElementSibling() {
+      if (!this.parentElement || !Array.isArray(this.parentElement.children)) return null;
+      const idx = this.parentElement.children.indexOf(this);
+      return idx > 0 ? this.parentElement.children[idx - 1] : null;
+    },
+    contains(other) {
+      let cur = other;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    },
     classList: {
       add: (...cs) => cs.forEach((c) => classSet.add(c)),
       remove: (...cs) => cs.forEach((c) => classSet.delete(c)),
@@ -1630,9 +1644,12 @@ test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧�
   ctrl.notifyLayoutBoundsChanged();
   assert.equal(ctrl.getMetrics().frameCount, framesWhenHidden, '页面隐藏期间不应继续触发边界重绘');
 
-  // 5. 校验底层 html/body 防露黑底主题色兜底规则
+  // 5. 校验底层 html/body 防露黑底主题色兜底规则（兼容 Issue #354 浏览器挖洞祖先排除）
   const styleText = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID)?.textContent || '';
-  assert.match(styleText, /html\.ag-dynbg-active,\s*html\.ag-dynbg-active body\s*\{\s*background-color:/);
+  assert.match(
+    styleText,
+    /html\.ag-dynbg-active(?::not\(\.browser-hole-ancestor\):not\(\[data-ag-browser-hole-active="true"\]\))?,\s*html\.ag-dynbg-active(?::not\(\[data-ag-browser-hole-active="true"\]\))?\s+body(?::not\(\.browser-hole-ancestor\))?\s*\{\s*background-color:/
+  );
 
   ctrl.dispose();
   assert.equal(env.observers.every((o) => o.disconnected), true, '销毁后所有 ResizeObserver 应干净断开');
@@ -1739,4 +1756,67 @@ test('Issue #307 回归：Antigravity 2.41.1 深层嵌套超过 16 层时顶层 
   autoCtrl.dispose();
   assert.equal(agyShell.hasAttribute('data-ag-dynbg-ancestor'), false, 'dispose 后 .agy-shell 的 data-ag-dynbg-ancestor 必须被干净清理');
   assert.equal(rootWrap.hasAttribute('data-ag-dynbg-ancestor'), false, 'dispose 后 root-wrap 的 data-ag-dynbg-ancestor 必须被干净清理');
+});
+
+test('v1.0.63 Fork 分支会话回归：顶部含分支来源横条时自下而上吸附至 0px 零断层且透明融合', () => {
+  const env = createMockEnv({ innerWidth: 1280, innerHeight: 800, dpr: 1.0 });
+
+  const shell = env.doc.createElement('div');
+  shell.className = 'agy-shell';
+  shell.__rect = { left: 0, top: 0, width: 1280, height: 800 };
+
+  const paneCol = env.doc.createElement('div');
+  paneCol.className = 'main-pane-col';
+  paneCol.__rect = { left: 240, top: 0, width: 1040, height: 800 };
+  shell.appendChild(paneCol);
+
+  const titlebar = env.doc.createElement('div');
+  titlebar.className = '@container/titlebar flex items-center';
+  titlebar.__rect = { left: 240, top: 0, width: 1040, height: 44 };
+  paneCol.appendChild(titlebar);
+
+  const forkBar = env.doc.createElement('div');
+  forkBar.className = 'flex items-center px-4 border-b bg-sidebar';
+  forkBar.textContent = '⑂ 分支自 Stash的CA证书作用与安装解析';
+  forkBar.__rect = { left: 240, top: 44, width: 1040, height: 34 };
+  paneCol.appendChild(forkBar);
+
+  const stage = env.doc.createElement('div');
+  stage.setAttribute('data-testid', 'conversation-view');
+  stage.__rect = { left: 240, top: 78, width: 1040, height: 722 };
+  const userStep = env.doc.createElement('div');
+  userStep.setAttribute('data-testid', 'user-input-step');
+  stage.appendChild(userStep);
+  paneCol.appendChild(stage);
+
+  env.doc.body.appendChild(shell);
+
+  // 残留无效的 data-ag-browser-hole-active 属性（无真实可见内置浏览器洞）也必须自愈清理
+  env.doc.documentElement.setAttribute('data-ag-browser-hole-active', 'true');
+
+  const ctrl = dynamicBgMod.createDynamicBgController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: {
+      dynamicBgEnabled: true,
+      dynamicBgScope: 'canvas',
+      dynamicBgThinkingMode: 'every'
+    },
+    getIsLightTheme: () => false,
+    getMainStageEl: () => stage
+  });
+  ctrl.start();
+  ctrl.updateHostSignal({ route: 'fork-sess-1', phase: 'waiting', isGenerating: true, isThinking: true });
+
+  const canvas = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_CANVAS_ID);
+  assert.ok(canvas, 'Fork 会话思考态必须挂载动态背景 Canvas');
+  assert.equal(ctrl.getMetrics().activeState, 'thinking', 'Fork 会话应满血进入 thinking 思考态');
+  assert.equal(canvas.style.top, '0px', 'Canvas 顶边必须自下而上穿透 34px Fork 横条与 44px 标题栏直达 0px');
+  assert.equal(canvas.style.height, '800px', 'Canvas 高度必须完整覆盖顶栏 + Fork 分支条 + 主舞台');
+  assert.equal(titlebar.getAttribute('data-ag-dynbg-header'), 'true', '标题栏必须标记 data-ag-dynbg-header="true"');
+  assert.equal(forkBar.getAttribute('data-ag-dynbg-header'), 'true', 'Fork 分支来源横条必须标记 data-ag-dynbg-header="true"');
+  assert.equal(env.doc.documentElement.hasAttribute('data-ag-browser-hole-active'), false, '无真实可见浏览器洞时应自愈清理残留 data-ag-browser-hole-active');
+
+  ctrl.dispose();
+  assert.equal(forkBar.hasAttribute('data-ag-dynbg-header'), false, 'dispose 后 Fork 横条标记应干净清理');
 });

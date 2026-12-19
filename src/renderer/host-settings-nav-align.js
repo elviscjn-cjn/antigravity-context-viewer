@@ -18,7 +18,8 @@
     'ag-cm-host-settings-compact-nav',
     'ag-cm-host-settings-accounts-nav',
     'ag-cm-host-settings-models-nav',
-    'ag-cm-host-settings-glow-nav'
+    'ag-cm-host-settings-glow-nav',
+    'ag-cm-host-settings-billing-nav'
   ]);
 
   function isNativeNavBtnSelected(btn) {

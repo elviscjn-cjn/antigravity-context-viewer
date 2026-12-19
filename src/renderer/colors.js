@@ -1890,12 +1890,59 @@ function resolveCssColorToHex(cssExpr, prop = 'color') {
   }
 }
 
+function isElementVisibleForOverlay(node, computedStyle) {
+  if (!node) return false;
+  if (node.hidden === true || node.getAttribute?.('aria-hidden') === 'true') return false;
+  if (computedStyle) {
+    if (computedStyle.display === 'none' || computedStyle.visibility === 'hidden') return false;
+    if (computedStyle.opacity !== undefined && computedStyle.opacity !== '' && Number.parseFloat(String(computedStyle.opacity)) <= 0.01) {
+      return false;
+    }
+  }
+  try {
+    if (typeof node.getBoundingClientRect === 'function') {
+      const rect = node.getBoundingClientRect();
+      if (rect && (rect.width <= 0 || rect.height <= 0)) return false;
+    }
+  } catch { }
+  return true;
+}
+
+function isOpaqueTitlebarColorCandidate(raw) {
+  if (!raw || typeof raw !== 'string') return false;
+  const s = raw.trim();
+  if (!s || /^transparent$/i.test(s) || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0(?:\.0+)?\s*\)$/i.test(s)) return false;
+  if (/^#[0-9a-f]{4}$/i.test(s)) {
+    return (parseInt(s[4] + s[4], 16) / 255) >= 0.92;
+  }
+  if (/^#[0-9a-f]{8}$/i.test(s)) {
+    return (parseInt(s.slice(7, 9), 16) / 255) >= 0.92;
+  }
+  const mRgba = s.match(/rgba?\(\s*[^,\/\s)]+\s*[,\s]\s*[^,\/\s)]+\s*[,\s]\s*[^,\/\s)]+\s*[,\/]\s*([^\s)]+)\s*\)/i);
+  if (mRgba) {
+    const a = parseCssAlpha(mRgba[1]);
+    return Number.isFinite(a) && a >= 0.92;
+  }
+  const mHsla = s.match(/hsla?\(\s*[^,\/\s)]+\s*[,\s]\s*[^,\/\s)]+\s*[,\s]\s*[^,\/\s)]+\s*[,\/]\s*([^\s)]+)\s*\)/i);
+  if (mHsla) {
+    const a = parseCssAlpha(mHsla[1]);
+    return Number.isFinite(a) && a >= 0.92;
+  }
+  const mColorSrgb = s.match(/^color\(\s*srgb\s+[\d.]+\s+[\d.]+\s+[\d.]+\s*\/\s*([\d.]+%?)\s*\)$/i);
+  if (mColorSrgb) {
+    const a = parseCssAlpha(mColorSrgb[1]);
+    return Number.isFinite(a) && a >= 0.92;
+  }
+  return true;
+}
+
 function resolveNativeTitlebarOverlayColors() {
-  const pickHex = (candidates, prop = 'color') => {
+  const pickHex = (candidates, prop = 'color', requireOpaque = false) => {
     for (const raw of candidates) {
       if (!raw || typeof raw !== 'string') continue;
       const tVal = raw.trim();
       if (!tVal || tVal === 'transparent' || tVal === 'rgba(0, 0, 0, 0)') continue;
+      if (requireOpaque && !isOpaqueTitlebarColorCandidate(tVal)) continue;
       const hex = normalizeHex(tVal) || resolveCssColorToHex(tVal, prop);
       if (hex) return hex;
     }
@@ -1910,39 +1957,71 @@ function resolveNativeTitlebarOverlayColors() {
       ? document.querySelector('[data-testid="title-menu-bar"]')
       : null;
     const menuBarStyle = menuBarNode && typeof getComputedStyle === 'function' ? getComputedStyle(menuBarNode) : null;
-    const barNode = typeof document.querySelector === 'function'
-      ? (document.querySelector('[class*="@container/titlebar"]') || document.querySelector('header, nav, .titlebar'))
+    const hasVisibleMenuBar = isElementVisibleForOverlay(menuBarNode, menuBarStyle);
+    const titlebarNode = typeof document.querySelector === 'function'
+      ? document.querySelector('[class*="@container/titlebar"]')
       : null;
-    const barStyle = barNode && typeof getComputedStyle === 'function' ? getComputedStyle(barNode) : null;
+    const titlebarStyle = titlebarNode && typeof getComputedStyle === 'function' ? getComputedStyle(titlebarNode) : null;
+    const hasVisibleTitlebar = isElementVisibleForOverlay(titlebarNode, titlebarStyle);
+    const barNode = hasVisibleTitlebar
+      ? titlebarNode
+      : (typeof document.querySelector === 'function'
+        ? document.querySelector('header, nav, .titlebar')
+        : null);
+    const barStyle = barNode && typeof getComputedStyle === 'function'
+      ? (barNode === titlebarNode ? titlebarStyle : getComputedStyle(barNode))
+      : null;
     const sidebarVarRaw = nativeStyle?.getPropertyValue?.('--sidebar') || '';
     const secFgVarRaw = nativeStyle?.getPropertyValue?.('--secondary-foreground') || '';
+    const rootBgVarRaw = nativeStyle?.getPropertyValue?.('--background') || '';
+    const hostChatBgRaw = nativeStyle?.getPropertyValue?.('--ag-host-chat-bg') || '';
     const auxPanelOpen = document?.documentElement?.getAttribute?.('data-ag-aux-panel-open') === 'true'
       || document?.documentElement?.getAttribute?.('data-ag-browser-pane-open') === 'true';
-    const hostChatBgVarRaw = auxPanelOpen
-      ? (nativeStyle?.getPropertyValue?.('--ag-host-chat-bg') || '')
-      : '';
-    const bg = pickHex([
-      hostChatBgVarRaw,
-      menuBarStyle?.backgroundColor,
-      nativeStyle?.getPropertyValue?.('--vscode-titleBar-activeBackground'),
-      sidebarVarRaw,
-      sidebarVarRaw ? 'var(--sidebar)' : '',
-      barStyle?.backgroundColor,
-      nativeStyle?.getPropertyValue?.('--background'),
-      bodyStyle?.backgroundColor
-    ], 'backgroundColor') || (hostIsLight ? '#fafafa' : '#131313');
+
+    // 无独立可见菜单栏的现代一体化顶栏窗口：优先读取主聊天底色 --ag-host-chat-bg、可见 @container/titlebar 真实不透明底色与 --background，
+    // 避免更黑的 --vscode-titleBar-activeBackground / --sidebar 覆盖出右上角异色黑补丁块
+    let bg = '';
+    if (!hasVisibleMenuBar) {
+      bg = pickHex([
+        hostChatBgRaw,
+        hasVisibleTitlebar ? titlebarStyle?.backgroundColor : '',
+        rootBgVarRaw,
+        rootBgVarRaw ? 'var(--background)' : '',
+        isElementVisibleForOverlay(barNode, barStyle) ? barStyle?.backgroundColor : '',
+        bodyStyle?.backgroundColor,
+        nativeStyle?.getPropertyValue?.('--vscode-titleBar-activeBackground'),
+        sidebarVarRaw,
+        sidebarVarRaw ? 'var(--sidebar)' : ''
+      ], 'backgroundColor', true);
+    } else {
+      const hostChatBgVarRaw = auxPanelOpen ? hostChatBgRaw : '';
+      bg = pickHex([
+        hostChatBgVarRaw,
+        menuBarStyle?.backgroundColor,
+        nativeStyle?.getPropertyValue?.('--vscode-titleBar-activeBackground'),
+        sidebarVarRaw,
+        sidebarVarRaw ? 'var(--sidebar)' : '',
+        hasVisibleTitlebar ? titlebarStyle?.backgroundColor : '',
+        barStyle?.backgroundColor,
+        rootBgVarRaw,
+        bodyStyle?.backgroundColor
+      ], 'backgroundColor', true);
+    }
+    bg = bg || (hostIsLight ? '#fafafa' : '#18181a');
+
     const fg = pickHex([
       nativeStyle?.getPropertyValue?.('--vscode-titleBar-activeForeground'),
       secFgVarRaw,
       secFgVarRaw ? 'var(--secondary-foreground)' : '',
-      menuBarStyle?.color,
+      hasVisibleMenuBar ? menuBarStyle?.color : '',
+      hasVisibleTitlebar ? titlebarStyle?.color : '',
       barStyle?.color,
       nativeStyle?.getPropertyValue?.('--foreground'),
       bodyStyle?.color
     ], 'color') || (hostIsLight ? '#383a42' : '#fafafa');
-    return { bg, fg };
+    return { bg, fg, hasVisibleMenuBar };
   } catch {
-    return { bg: hostIsLight ? '#fafafa' : '#131313', fg: hostIsLight ? '#383a42' : '#fafafa' };
+    return { bg: hostIsLight ? '#fafafa' : '#18181a', fg: hostIsLight ? '#383a42' : '#fafafa', hasVisibleMenuBar: false };
   }
 }
 
@@ -1961,18 +2040,30 @@ function syncNativeOverlayTheme() {
         }
       }
     } catch { }
-    const { bg, fg } = resolveNativeTitlebarOverlayColors();
+    const { bg, fg, hasVisibleMenuBar } = resolveNativeTitlebarOverlayColors();
     if (!/^#[0-9a-f]{6}$/i.test(bg) || !/^#[0-9a-f]{6}$/i.test(fg)) return;
     const dynBgActive = Boolean(document?.documentElement?.classList?.contains?.('ag-dynbg-active'));
-    const overlayBg = dynBgActive ? '#00000000' : bg;
+    const hasModernImmersiveTitlebar = Boolean(
+      typeof window.contextMeterAPI?.syncOverlay === 'function'
+      || (typeof document !== 'undefined' && typeof document.querySelector === 'function' && Boolean(
+        document.querySelector(
+          '[class*="@container/titlebar"], [data-testid="conversation-header"], .agy-shell, .agy-inset-shell, '
+          + '[data-testid="window-controls-reserve"], [data-testid="custom-window-controls"], [data-testid="conversation-view"]'
+        )
+      ))
+    );
+    const seamlessImmersiveTitlebar = !hasVisibleMenuBar && hasModernImmersiveTitlebar;
+    const baseOverlayBg = dynBgActive ? '#00000000' : bg;
+    const overlayBg = seamlessImmersiveTitlebar ? '#00000000' : baseOverlayBg;
     if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(overlayBg)) return;
     const hostIsDark = getSystemTheme() !== 'light';
-    const overlayKey = `${overlayBg}|${bg}|${fg}|30|${hostIsDark ? 'dark' : 'light'}|${dynBgActive ? 1 : 0}`;
+    const overlayKey = `${overlayBg}|${bg}|${fg}|30|${hostIsDark ? 'dark' : 'light'}|${dynBgActive ? 1 : 0}|${seamlessImmersiveTitlebar ? 1 : 0}`;
     if (overlayKey === lastSyncedOverlayKey) return;
     lastSyncedOverlayKey = overlayKey;
+    const hasCustomControls = Boolean(window.electronNative?.customWindowControls);
     if (typeof window.contextMeterAPI?.syncOverlay === 'function') {
-      void window.contextMeterAPI.syncOverlay({ color: overlayBg, frameColor: bg, symbolColor: fg, height: 30, heightCssPx: 30, isDark: hostIsDark });
-    } else if (typeof window.electronNative?.setTitleBarOverlay === 'function') {
+      void window.contextMeterAPI.syncOverlay({ color: overlayBg, frameColor: bg, symbolColor: fg, height: 30, heightCssPx: 30, isDark: hostIsDark, customWindowControls: hasCustomControls });
+    } else if (!hasCustomControls && typeof window.electronNative?.setTitleBarOverlay === 'function') {
       void window.electronNative.setTitleBarOverlay({ color: overlayBg, symbolColor: fg, height: 30 });
     }
   } catch { }

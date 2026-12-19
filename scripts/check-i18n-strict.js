@@ -98,6 +98,16 @@ const THREE_LANG_ALLOWLIST = [
  */
 const HARDCODED_ZH_ALLOWLIST = [
   {
+    file: 'src/renderer/host-settings.js',
+    pattern: /\['(?:preferences|agent|system|projects|account)',\s*\/\^\(\?:|const\s+SIDEBAR_ENV_BTN_RE\s*=/,
+    reason: '识别宿主客户端设置侧栏分组小标题与环境按钮的多语种 DOM 探测正则'
+  },
+  {
+    file: 'src/renderer/usage-billing-center.js',
+    pattern: /\\bfree\\b\|gratis\|individual_free\|免费/,
+    reason: '识别后端套餐档位文本是否为免费档的内部匹配正则'
+  },
+  {
     file: 'src/renderer/aux-quick-switch.js',
     pattern: /if\s*\(\/\\b(?:swarm|browser|terminal|review)\\b/,
     reason: '识别宿主客户端辅助栏页签标题的中英文匹配正则'

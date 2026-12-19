@@ -4048,6 +4048,9 @@
   }
 
   function getRawWindowControlsWidth() {
+    if (typeof window !== 'undefined' && window.electronNative?.customWindowControls === true) {
+      return 0;
+    }
     const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
     // 优先 1: 标准 WCO 接口 navigator.windowControlsOverlay
     const wco = typeof navigator !== 'undefined' ? navigator.windowControlsOverlay : null;
@@ -31447,7 +31450,7 @@
 
     if (ctxClientStatusText) {
       if (unlockStatusFetchError) {
-        ctxClientStatusText.textContent = t('status.badge.unavailable');
+        ctxClientStatusText.textContent = unlockBadge ? t('status.client.unknown') : t('status.badge.unavailable');
       } else if (!currentUnlockStatus) {
         ctxClientStatusText.textContent = t('status.client.reading');
       } else if (currentUnlockStatus.status === 'patched_pending_restart' || unlockNeedsRestartAfterApply) {
@@ -56104,11 +56107,110 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     })
     : null;
 
+  let lastOpenModelProvidersAt = 0;
+
+  function closeOpenModelSelectorPopover() {
+    if (typeof document === 'undefined') return false;
+    const openMenu = document.querySelector?.('[data-testid="model-selector-list"], [data-testid="model-selector-menu"], [data-cv-external-models-footer="true"]');
+    const expandedTrigger = document.querySelector?.('[data-testid="model-selector-trigger"][aria-expanded="true"]');
+    const wasOpen = Boolean(openMenu || expandedTrigger);
+    if (wasOpen) {
+      try {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+      } catch { }
+      try {
+        if (expandedTrigger && typeof expandedTrigger.click === 'function' && document.querySelector?.('[data-testid="model-selector-trigger"][aria-expanded="true"]')) {
+          expandedTrigger.click();
+        }
+      } catch { }
+    }
+    return wasOpen;
+  }
+
+  function openModelProvidersSettingsPage(opts = {}) {
+    if (state.disposed) return { ok: false, reason: 'disposed' };
+    const now = Date.now();
+    if (!opts?.force && now - lastOpenModelProvidersAt < 120) {
+      return { ok: true, deduped: true };
+    }
+    lastOpenModelProvidersAt = now;
+
+    const hadOpenPopover = closeOpenModelSelectorPopover();
+    const invokeOpen = () => {
+      let res = null;
+      try {
+        if (typeof openPluginModelsTab === 'function') {
+          res = openPluginModelsTab({ autoOpenHost: true });
+        } else if (hostSettingsCtrl && typeof hostSettingsCtrl.openHostModalToPage === 'function') {
+          res = hostSettingsCtrl.openHostModalToPage('models', { autoOpenHost: true });
+        }
+      } catch { }
+      try { void externalModelsCtrl?.load?.(false); } catch { }
+      for (const delayMs of [80, 260, 520]) {
+        setTimeout(() => {
+          if (state.disposed) return;
+          try {
+            externalModelsCtrl?.render?.();
+            const pageRoot = hostSettingsCtrl?.findElInPage?.('ag-md-root') || el('ag-md-root');
+            const target = hostSettingsCtrl?.findElInPage?.('ext-models-center') || el('ext-models-center');
+            if (pageRoot) {
+              let sc = pageRoot.parentElement || (pageRoot.getRootNode?.()?.host?.parentElement ?? null);
+              while (sc && sc !== document.body && sc !== document.documentElement) {
+                if (sc.scrollHeight > sc.clientHeight + 2) sc.scrollTop = 0;
+                sc = sc.parentElement || (sc.getRootNode?.()?.host?.parentElement ?? null);
+              }
+              pageRoot.scrollIntoView?.({ behavior: 'auto', block: 'start' });
+            } else {
+              target?.scrollIntoView?.({ behavior: 'auto', block: 'start' });
+            }
+            const keyInput = target?.querySelector?.('input[type="password"]');
+            if (keyInput && delayMs >= 260) keyInput.focus?.({ preventScroll: true });
+          } catch { }
+        }, delayMs);
+      }
+      return res;
+    };
+
+    const firstRes = invokeOpen();
+    // 若模型下拉弹层刚在同帧关闭、原生遮罩短暂吞掉了首次打开设置点击，在下一帧复核并补开到模型提供方页
+    if (hadOpenPopover && !firstRes?.ok && !hostSettingsCtrl?.isHostModalOpen?.()) {
+      setTimeout(() => {
+        if (state.disposed) return;
+        if (hostSettingsCtrl?.isHostPageSelected?.() && hostSettingsCtrl?.getActiveCustomPage?.() === 'models') return;
+        try {
+          if (typeof openPluginModelsTab === 'function') {
+            openPluginModelsTab({ autoOpenHost: true });
+          } else if (hostSettingsCtrl && typeof hostSettingsCtrl.openHostModalToPage === 'function') {
+            hostSettingsCtrl.openHostModalToPage('models', { autoOpenHost: true });
+          }
+        } catch { }
+      }, 60);
+    }
+    return firstRes;
+  }
+
+  function buildModelPickerIconOptions() {
+    return {
+      getFooterCopy: () => ({
+        label: t('modelsPage.navLabel') || t('extModels.pickerFooterLabel')
+      }),
+      onQuickEffort: ({ slot, effort }) => {
+        void callCustomModelsBackend({ saveQuickEffort: { slot, effort } });
+      },
+      onOpenSettings: () => {
+        openModelProvidersSettingsPage();
+      }
+    };
+  }
+
   function ensureRendererModelPickerIconsInstalled() {
     if (modelPickerIconsHandle || typeof __cvInstallModelIcons !== 'function' || !__CV_MODEL_ICON_SPRITE__) return;
     if (typeof document === 'undefined' || typeof DOMParser !== 'function') return;
     if (typeof window !== 'undefined' && window.__CV_MODEL_ICONS_HANDLE__ && typeof window.__CV_MODEL_ICONS_HANDLE__.refresh === 'function') {
       modelPickerIconsHandle = window.__CV_MODEL_ICONS_HANDLE__;
+      if (typeof modelPickerIconsHandle.setOptions === 'function') {
+        try { modelPickerIconsHandle.setOptions(buildModelPickerIconOptions()); } catch { }
+      }
       if (cachedExternalModelBrandMeta.length) {
         try { modelPickerIconsHandle.refresh(cachedExternalModelBrandMeta); } catch { }
       }
@@ -56118,30 +56220,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       modelPickerIconsHandle = __cvInstallModelIcons(
         __CV_MODEL_ICON_SPRITE__,
         () => cachedExternalModelBrandMeta,
-        {
-          getFooterCopy: () => ({
-            label: t('modelsPage.navLabel') || t('extModels.pickerFooterLabel'),
-            configure: t('extModels.pickerFooterBtn')
-          }),
-          onQuickEffort: ({ slot, effort }) => {
-            void callCustomModelsBackend({ saveQuickEffort: { slot, effort } });
-          },
-          onOpenSettings: () => {
-            try { openPluginModelsTab(); } catch { }
-            void externalModelsCtrl?.load?.(false);
-            for (const delayMs of [80, 260, 520]) {
-              setTimeout(() => {
-                try {
-                  externalModelsCtrl?.render?.();
-                  const target = hostSettingsCtrl?.findElInPage?.('ext-models-center') || el('ext-models-center');
-                  target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-                  const keyInput = target?.querySelector?.('input[type="password"]');
-                  if (keyInput && delayMs >= 260) keyInput.focus?.({ preventScroll: true });
-                } catch { }
-              }, delayMs);
-            }
-          }
-        }
+        buildModelPickerIconOptions()
       );
       try { if (typeof window !== 'undefined') window.__CV_MODEL_ICONS_HANDLE__ = modelPickerIconsHandle; } catch { }
       activeDisposers.add(() => {
@@ -56153,18 +56232,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   const onOpenExtModelsEvent = () => {
-    try { openPluginModelsTab(); } catch { }
-    setTimeout(() => {
-      try {
-        const target = hostSettingsCtrl?.findElInPage?.('ext-models-center') || el('ext-models-center');
-        target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-      } catch { }
-    }, 120);
+    openModelProvidersSettingsPage();
+  };
+  const onDocCaptureOpenExtModelsClick = (ev) => {
+    const hitBtn = ev?.target?.closest?.('[data-testid="cv-open-external-models-btn"]');
+    if (!hitBtn) return;
+    openModelProvidersSettingsPage();
   };
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('cv:open-external-models-settings', onOpenExtModelsEvent);
     activeDisposers.add(() => {
       try { window.removeEventListener('cv:open-external-models-settings', onOpenExtModelsEvent); } catch { }
+    });
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('cv:open-external-models-settings', onOpenExtModelsEvent);
+    document.addEventListener('click', onDocCaptureOpenExtModelsClick, true);
+    activeDisposers.add(() => {
+      try { document.removeEventListener('cv:open-external-models-settings', onOpenExtModelsEvent); } catch { }
+      try { document.removeEventListener('click', onDocCaptureOpenExtModelsClick, true); } catch { }
     });
   }
   ensureRendererModelPickerIconsInstalled();
