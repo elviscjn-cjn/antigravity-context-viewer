@@ -479,24 +479,29 @@ function omCtxEnsureStyles(containerEl) {
       align-items: center;
       gap: 2px;
       padding: 2px;
-      border-radius: 7px;
+      border-radius: 999px;
       border: 1px solid var(--om-border);
-      background: var(--om-surface);
+      background: var(--ag-panel-inset, var(--om-surface));
     }
     .om-ctx-seg-btn {
       appearance: none;
       border: none;
       background: transparent;
       color: var(--om-muted);
-      border-radius: 5px;
-      padding: 3px 8px;
-      font-size: 11px;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11.5px;
       cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+    .om-ctx-seg-btn:hover {
+      color: var(--om-text);
     }
     .om-ctx-seg-btn.is-active {
-      background: color-mix(in srgb, var(--om-accent) 20%, transparent);
+      background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, color-mix(in srgb, var(--om-text) 14%, var(--om-bg))));
       color: var(--om-text);
-      font-weight: 450;
+      font-weight: 500;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
     }
     .om-pulse:focus-visible,
     .om-load:focus-visible,

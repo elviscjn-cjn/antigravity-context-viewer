@@ -226,6 +226,7 @@ function buildRenderer(options = {}) {
   const ctxBreakdown = readOptionalRendererModule('ctx-breakdown.js');
   const planPageRedesign = readOptionalRendererModule('plan-page-redesign.js');
   const uiFeedback = readOptionalRendererModule('ui-feedback.js');
+  const hstripNav = readOptionalRendererModule('hstrip-nav.js');
   const sidebarQuickPin = readOptionalRendererModule('sidebar-quick-pin.js');
   const typingPredictor = readOptionalRendererModule('typing-predictor.js');
   const sessionExport = readOptionalRendererModule('session-export.js');
@@ -274,9 +275,11 @@ function buildRenderer(options = {}) {
 
   const domString = `  shadow.innerHTML = \`<style>\n    ${styles.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${')}\n  </style>\n\n  ${template.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${')}\`;`;
 
+  const hasExplicitHstripSlot = mainTemplate.includes('/* @INSERT_HSTRIP_NAV_MODULE */');
   let output = mainTemplate
     .replace('  /* @INSERT_STYLES_AND_TEMPLATE */', () => domString)
-    .replace('  /* @INSERT_UI_FEEDBACK_MODULE */', () => uiFeedback)
+    .replace('  /* @INSERT_UI_FEEDBACK_MODULE */', () => (hasExplicitHstripSlot ? uiFeedback : [uiFeedback, hstripNav].filter(Boolean).join('\n\n')))
+    .replace('  /* @INSERT_HSTRIP_NAV_MODULE */', () => hstripNav)
     .replace('  /* @INSERT_PLUGIN_GATE_MODULE */', () => pluginGate)
     .replace('  /* @INSERT_HOST_TRANSPORT_MODULE */', () => hostTransport)
     .replace('  /* @INSERT_I18N_MODULE */', () => i18n)

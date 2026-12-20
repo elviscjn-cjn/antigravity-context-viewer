@@ -602,6 +602,9 @@ test('Issue #350: Full Workbench (#fsp-root) and related workbench panes have ze
 
 test('Issue #350: full-session-panel canvas palette adapts live to host theme tokens and preserves semantic viz colors', () => {
   const fspMod = require('../src/renderer/full-session-panel.js');
+  const createFullSessionPanelController = fspMod.createFullSessionPanelController
+    || globalThis.__AGFullSessionPanel?.createFullSessionPanelController;
+  assert.equal(typeof createFullSessionPanelController, 'function', 'full-session-panel must expose createFullSessionPanelController');
   const hostVars = new Map();
   const listeners = new Map();
   let isLight = false;
@@ -619,7 +622,7 @@ test('Issue #350: full-session-panel canvas palette adapts live to host theme to
     removeEventListener: (t) => listeners.delete(t)
   };
   try {
-    const ctrl = fspMod.createFullSessionPanelController({
+    const ctrl = createFullSessionPanelController({
       getShadowRoot: () => ({ querySelector: (sel) => (sel === '#fsp-root' ? fakeRoot : null), querySelectorAll: () => [] }),
       getHostEl: () => hostEl,
       isLightTheme: () => isLight
@@ -822,12 +825,26 @@ window.t = (k) => k;
       await new Promise((r) => setTimeout(r, 80));
     }
 
-    const parseRgb = (s) => {
-      const m = String(s || '').match(/rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)/i);
-      if (m) return { r: Math.round(+m[1]), g: Math.round(+m[2]), b: Math.round(+m[3]) };
-      const cs = String(s || '').match(/color\(\s*srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/i);
-      if (cs) return { r: Math.round(+cs[1] * 255), g: Math.round(+cs[2] * 255), b: Math.round(+cs[3] * 255) };
+    const parseRgba = (s) => {
+      const m = String(s || '').match(/rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?/i);
+      if (m) return { r: Math.round(+m[1]), g: Math.round(+m[2]), b: Math.round(+m[3]), a: m[4] === undefined ? 1 : +m[4] };
+      const cs = String(s || '').match(/color\(\s*srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)(?:\s*\/\s*([0-9.]+))?/i);
+      if (cs) return { r: Math.round(+cs[1] * 255), g: Math.round(+cs[2] * 255), b: Math.round(+cs[3] * 255), a: cs[4] === undefined ? 1 : +cs[4] };
       return null;
+    };
+    const parseRgb = (s) => {
+      const c = parseRgba(s);
+      return c ? { r: c.r, g: c.g, b: c.b } : null;
+    };
+    const compositeOver = (fg, bg) => {
+      if (!fg) return bg;
+      const a = fg.a === undefined ? 1 : Math.max(0, Math.min(1, fg.a));
+      if (a >= 0.999 || !bg) return { r: fg.r, g: fg.g, b: fg.b };
+      return {
+        r: Math.round(fg.r * a + bg.r * (1 - a)),
+        g: Math.round(fg.g * a + bg.g * (1 - a)),
+        b: Math.round(fg.b * a + bg.b * (1 - a))
+      };
     };
     const relLum = ({ r, g, b }) => {
       const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
@@ -887,26 +904,29 @@ window.t = (k) => k;
       const cardRgb = parseRgb(s.card.bg);
       const thRgb = parseRgb(s.th.bg);
       const inputRgb = parseRgb(s.input.bg);
-      const pillRgb = parseRgb(s.pill.bg);
+      const chromeRgb = compositeOver(parseRgba(s.chrome.bg), paneRgb);
+      const pillRgb = compositeOver(parseRgba(s.pill.bg), chromeRgb);
+      const pillFgRgb = parseRgb(s.pill.color);
       const popRgb = parseRgb(s.pop.bg);
       const fgRgb = parseRgb(s.heading.color);
 
+      // Host pane & #fsp-root canvas follow live Slate Dark host theme (#282c34) in both page & aux docks
       assert.deepEqual(paneRgb, { r: 40, g: 44, b: 52 }, `Slate ${dock} #pane-ctx-session must be #282c34`);
-      assert.deepEqual(rootRgb, { r: 40, g: 44, b: 52 }, `Slate ${dock} #fsp-root must be #282c34`);
-      assert.ok(cardRgb.r >= 45 && cardRgb.b > cardRgb.r, `Slate ${dock} card must be slate-tinted, not obsidian: ${s.card.bg}`);
-      assert.deepEqual(thRgb, cardRgb, `Slate ${dock} sticky table header must match card surface`);
-      assert.ok(inputRgb.r >= 30 && inputRgb.b > inputRgb.r, `Slate ${dock} search bar must be slate-recessed, not pitch black: ${s.input.bg}`);
-      assert.ok(pillRgb.r > cardRgb.r && pillRgb.b > pillRgb.r, `Slate ${dock} toolbar pill must lift cleanly over card: ${s.pill.bg}`);
-      assert.ok(popRgb.r > cardRgb.r && popRgb.b > popRgb.r, `Slate ${dock} popup must lift cleanly over card: ${s.pop.bg}`);
+      assert.deepEqual(rootRgb, { r: 40, g: 44, b: 52 }, `Slate ${dock} #fsp-root must follow host canvas #282c34: ${s.root.bg}`);
+      // v1.0.71 .fsp-card uses its dedicated neutral dark carbon prototype base (#151517)
+      assert.deepEqual(cardRgb, { r: 21, g: 21, b: 23 }, `Slate ${dock} .fsp-card must use dark carbon prototype surface #151517: ${s.card.bg}`);
+      assert.ok(relLum(inputRgb) < 0.08, `Slate ${dock} search bar must stay dark: ${s.input.bg}`);
+      assert.ok(relLum(popRgb) > relLum(cardRgb), `Slate ${dock} popup must lift cleanly over dark card: ${s.pop.bg}`);
       assert.ok(ratio(fgRgb, cardRgb) >= 4.5, `Slate ${dock} card text contrast >= 4.5`);
       assert.ok(ratio(fgRgb, inputRgb) >= 4.5, `Slate ${dock} input text contrast >= 4.5`);
-      assert.ok(ratio(fgRgb, pillRgb) >= 4.5, `Slate ${dock} pill text contrast >= 4.5`);
+      assert.ok(ratio(pillFgRgb, pillRgb) >= 4.5, `Slate ${dock} pill text contrast >= 4.5`);
     }
 
     // 2. Live switch to Custom Warm Sepia Light (#f5efe6)
     await evalJs(`(() => {
       document.documentElement.setAttribute('data-theme', 'light');
       window.__host.setAttribute('data-theme', 'light');
+      window.__host.setAttribute('data-dock', 'page');
       applyHostThemeConfigSnapshot({
         ok: true,
         mode: 'light',
@@ -915,14 +935,16 @@ window.t = (k) => k;
       syncHostThemeSurfaceCssVars(true);
     })()`);
     const sepia = await sampleAll();
+    const sepiaPane = parseRgb(sepia.pane.bg);
     const sepiaRoot = parseRgb(sepia.root.bg);
     const sepiaCard = parseRgb(sepia.card.bg);
     const sepiaFg = parseRgb(sepia.heading.color);
-    assert.deepEqual(sepiaRoot, { r: 245, g: 239, b: 230 }, `Warm sepia root must be #f5efe6: ${sepia.root.bg}`);
-    assert.ok(sepiaCard.r > sepiaCard.b && sepiaCard.r > 230, `Warm sepia card must stay warm-tinted, not cold white: ${sepia.card.bg}`);
-    assert.ok(ratio(sepiaFg, sepiaCard) >= 4.5, 'Warm sepia text contrast >= 4.5');
+    assert.deepEqual(sepiaPane, { r: 245, g: 239, b: 230 }, `Warm sepia #pane-ctx-session must be #f5efe6: ${sepia.pane.bg}`);
+    assert.deepEqual(sepiaRoot, { r: 245, g: 239, b: 230 }, `Warm sepia page #fsp-root must follow host canvas #f5efe6: ${sepia.root.bg}`);
+    assert.deepEqual(sepiaCard, { r: 252, g: 252, b: 253 }, `Light .fsp-card must switch to neutral light card #FCFCFD: ${sepia.card.bg}`);
+    assert.ok(ratio(sepiaFg, sepiaCard) >= 4.5, 'Light neutral card text contrast >= 4.5');
 
-    // 2b. Aux-dock dynbg-active under Warm Sepia light must tint warm (not cold #fcfcfd) and sync th with card
+    // 2b. Aux-dock dynbg-active under Warm Sepia light keeps #fsp-root transparent and topchrome light frosted
     await evalJs(`(() => {
       document.documentElement.classList.add('ag-dynbg-active');
       window.__host.setAttribute('data-dock', 'aux');
@@ -931,20 +953,22 @@ window.t = (k) => k;
     const sepiaDyn = await sampleAll();
     const sepiaDynCard = parseRgb(sepiaDyn.card.bg);
     const sepiaDynChrome = parseRgb(sepiaDyn.chrome.bg);
+    assert.equal(sepiaDyn.root.bg, 'rgba(0, 0, 0, 0)', `Light dynbg #fsp-root must be transparent: ${sepiaDyn.root.bg}`);
     assert.ok(sepiaDynCard.r > sepiaDynCard.b && sepiaDynCard.r >= 225, `Warm sepia dynbg card must stay warm-tinted, not cold white: ${sepiaDyn.card.bg}`);
     assert.ok(sepiaDynChrome.r > sepiaDynChrome.b && sepiaDynChrome.r >= 225, `Warm sepia dynbg topchrome must stay warm-tinted: ${sepiaDyn.chrome.bg}`);
-    assert.deepEqual(parseRgb(sepiaDyn.th.bg), sepiaDynCard, 'Warm sepia dynbg sticky th must match card bg');
     await evalJs(`(() => {
       document.documentElement.classList.remove('ag-dynbg-active');
       window.__host.removeAttribute('data-dynbg-active');
+      window.__host.setAttribute('data-dock', 'page');
     })()`);
 
     // 3. Cross-tone custom panelBg override (dark navy #1e293b while host is light)
     await evalJs(`setCustomColor('panelBg', '#1e293b')`);
     const crossDark = await sampleAll();
     const crossDarkCard = parseRgb(crossDark.card.bg);
-    assert.deepEqual(parseRgb(crossDark.root.bg), { r: 30, g: 41, b: 59 }, 'Cross-tone dark panelBg must override light host');
-    assert.ok(relLum(crossDarkCard) < 0.15, `Cross-tone dark card must be dark, not light: ${crossDark.card.bg}`);
+    assert.deepEqual(parseRgb(crossDark.pane.bg), { r: 30, g: 41, b: 59 }, 'Cross-tone dark panelBg must override light host pane');
+    assert.deepEqual(parseRgb(crossDark.root.bg), { r: 30, g: 41, b: 59 }, 'Cross-tone dark panelBg must override light host #fsp-root canvas');
+    assert.deepEqual(crossDarkCard, { r: 21, g: 21, b: 23 }, `Cross-tone dark card must use dark carbon #151517, not light: ${crossDark.card.bg}`);
     assert.ok(ratio(parseRgb(crossDark.heading.color), crossDarkCard) >= 4.5, 'Cross-tone dark contrast >= 4.5');
     // Soft Ink --ag-viz-* semantic statuses must use dark-surface tokens on dark panelBg (not light #2F7A40/#946014/#C53030)
     assert.ok(ratio(parseRgb(crossDark.ok.color), crossDarkCard) >= 4.5, `Cross-tone dark .fsp-ok contrast >= 4.5 (${crossDark.ok.color} on ${crossDark.card.bg})`);
@@ -954,7 +978,7 @@ window.t = (k) => k;
     assert.ok(relLum(parseRgb(crossDark.checkbox.bg)) < 0.25, `Cross-tone dark checkbox must stay dark: ${crossDark.checkbox.bg}`);
     assert.ok(relLum(parseRgb(crossDark.fiveLine.bg)) < 0.25, `Cross-tone dark .token-five-line-card must stay dark: ${crossDark.fiveLine.bg}`);
 
-    // 3b. Cross-tone dark panelBg under aux dynbg-active must stay dark glass (never white-on-white!)
+    // 3b. Cross-tone dark panelBg under aux dynbg-active must stay dark (never white-on-white!)
     await evalJs(`(() => {
       document.documentElement.classList.add('ag-dynbg-active');
       window.__host.setAttribute('data-dock', 'aux');
@@ -962,17 +986,19 @@ window.t = (k) => k;
     })()`);
     const crossDarkDyn = await sampleAll();
     const crossDarkDynCard = parseRgb(crossDarkDyn.card.bg);
-    assert.ok(relLum(crossDarkDynCard) < 0.18, `Cross-tone dark dynbg card must remain dark navy glass, not white: ${crossDarkDyn.card.bg}`);
+    assert.ok(relLum(crossDarkDynCard) < 0.18, `Cross-tone dark dynbg card must remain dark, not white: ${crossDarkDyn.card.bg}`);
     assert.ok(ratio(parseRgb(crossDarkDyn.heading.color), crossDarkDynCard) >= 4.5, `Cross-tone dark dynbg text contrast >= 4.5 (${crossDarkDyn.heading.color} on ${crossDarkDyn.card.bg})`);
     await evalJs(`(() => {
       document.documentElement.classList.remove('ag-dynbg-active');
       window.__host.removeAttribute('data-dynbg-active');
+      window.__host.setAttribute('data-dock', 'page');
     })()`);
 
-    // 4. Clearing custom panelBg restores Warm Sepia immediately
+    // 4. Clearing custom panelBg restores Warm Sepia host pane & light neutral #fsp-root immediately
     await evalJs(`setCustomColor('panelBg', '')`);
     const restored = await sampleAll();
-    assert.deepEqual(parseRgb(restored.root.bg), { r: 245, g: 239, b: 230 }, 'Clearing panelBg must restore host theme');
+    assert.deepEqual(parseRgb(restored.pane.bg), { r: 245, g: 239, b: 230 }, 'Clearing panelBg must restore host theme on pane');
+    assert.deepEqual(parseRgb(restored.card.bg), { r: 252, g: 252, b: 253 }, 'Clearing panelBg must restore light card #FCFCFD');
 
     // 5. Cross-tone custom light panelBg (#faf4e8) on a dark host
     await evalJs(`(() => {
@@ -981,8 +1007,9 @@ window.t = (k) => k;
       setCustomColor('panelBg', '#faf4e8');
     })()`);
     const crossLight = await sampleAll();
-    assert.deepEqual(parseRgb(crossLight.root.bg), { r: 250, g: 244, b: 232 }, 'Cross-tone light panelBg must override dark host');
-    assert.ok(relLum(parseRgb(crossLight.card.bg)) > 0.75, `Cross-tone light card must be light: ${crossLight.card.bg}`);
+    assert.deepEqual(parseRgb(crossLight.pane.bg), { r: 250, g: 244, b: 232 }, 'Cross-tone light panelBg must override dark host pane');
+    assert.deepEqual(parseRgb(crossLight.root.bg), { r: 250, g: 244, b: 232 }, 'Cross-tone light panelBg must override dark host #fsp-root canvas');
+    assert.deepEqual(parseRgb(crossLight.card.bg), { r: 252, g: 252, b: 253 }, `Cross-tone light card must be light #FCFCFD: ${crossLight.card.bg}`);
     assert.ok(ratio(parseRgb(crossLight.heading.color), parseRgb(crossLight.card.bg)) >= 4.5, 'Cross-tone light contrast >= 4.5');
 
     // 6. Stock dark (#181818) & stock light (#ffffff) fallbacks keep readable layered surfaces
@@ -995,7 +1022,8 @@ window.t = (k) => k;
       syncHostThemeSurfaceCssVars(false);
     })()`);
     const stockDark = await sampleAll();
-    assert.deepEqual(parseRgb(stockDark.root.bg), { r: 24, g: 24, b: 24 }, 'Stock dark canvas must be #181818');
+    assert.deepEqual(parseRgb(stockDark.pane.bg), { r: 24, g: 24, b: 24 }, 'Stock dark host pane must be #181818');
+    assert.deepEqual(parseRgb(stockDark.card.bg), { r: 21, g: 21, b: 23 }, 'Stock dark #fsp-root card must be #151517');
     assert.ok(ratio(parseRgb(stockDark.heading.color), parseRgb(stockDark.card.bg)) >= 4.5, 'Stock dark contrast >= 4.5');
 
     await evalJs(`(() => {
@@ -1005,7 +1033,8 @@ window.t = (k) => k;
       syncHostThemeSurfaceCssVars(true);
     })()`);
     const stockLight = await sampleAll();
-    assert.deepEqual(parseRgb(stockLight.root.bg), { r: 255, g: 255, b: 255 }, 'Stock light canvas must be #ffffff');
+    assert.deepEqual(parseRgb(stockLight.pane.bg), { r: 255, g: 255, b: 255 }, 'Stock light host pane must be #ffffff');
+    assert.deepEqual(parseRgb(stockLight.card.bg), { r: 252, g: 252, b: 253 }, 'Stock light #fsp-root card must be #FCFCFD');
     assert.ok(ratio(parseRgb(stockLight.heading.color), parseRgb(stockLight.card.bg)) >= 4.5, 'Stock light contrast >= 4.5');
   } finally {
     await close();
@@ -1048,4 +1077,73 @@ test('Issue #350: isLightWorkspaceThemeNow prioritizes data-panel-tone over data
     ctxInspSrc.includes('.om-ctx-scroll[data-theme=light]:not([data-panel-tone=dark]),.om-ctx-scroll[data-panel-tone=light]'),
     'context-inspector.js must guard light selector against data-panel-tone=dark'
   );
+});
+
+test('Issue #350: universal solveContrastColor guarantees WCAG AA across 6 training + 8 holdout external themes without theme hardcoding', async () => {
+  const { sb, hostStyle, rootStyle, setHostThemeResponse } = loadColorsHelpers();
+  const themes14 = [
+    // 6 training set
+    { id: 'stock-dark', light: false, bg: '#181818', card: '#1f1f24', fg: '#ececef', accent: '#60a5fa' },
+    { id: 'stock-light', light: true, bg: '#ffffff', card: '#f4f4f5', fg: '#18181b', accent: '#2563eb' },
+    { id: 'nord-slate', light: false, bg: '#2e3440', card: '#3b4252', fg: '#d8dee9', accent: '#88c0d0', border: '#4c566a88' },
+    { id: 'solarized-light', light: true, bg: '#fdf6e3', card: '#eee8d5', fg: '#586e75', accent: '#268bd2' },
+    { id: 'solarized-dark', light: false, bg: '#002b36', card: '#073642', fg: '#93a1a1', accent: '#2aa198' },
+    { id: 'custom-panel', light: false, bg: '#181818', panelBg: '#2b3648', fg: '#e2e8f0', accent: '#38bdf8' },
+    // 8 holdout validation set (external plugin themes)
+    { id: 'oled-neon', light: false, bg: '#000000', card: '#080808', fg: '#e5e7eb', accent: '#00f5d4' },
+    { id: 'haze-mid-slate', light: false, bg: '#3b4252', card: '#4c566a', fg: '#e5e9f0', accent: '#81a1c1' },
+    { id: 'dracula', light: false, bg: '#282a36', card: '#44475a', fg: '#f8f8f2', accent: '#ff79c6' },
+    { id: 'gruvbox', light: false, bg: '#282828', card: '#3c3836', fg: '#ebdbb2', accent: '#fabd2f' },
+    { id: 'catppuccin-latte', light: true, bg: '#eff1f5', card: '#dce0e8', fg: '#4c4f69', accent: '#179299' },
+    { id: 'morandi-sage', light: true, bg: '#e8efe9', card: '#d8e4da', fg: '#2b3a2e', accent: '#7fa987' },
+    { id: 'white-neon-yellow', light: true, bg: '#ffffff', card: '#f3f4f6', fg: '#111827', accent: '#facc15' },
+    { id: 'vintage-crimson', light: false, bg: '#1a0d12', card: '#2d161e', fg: '#fce7f3', accent: '#f43f5e' }
+  ];
+
+  for (const th of themes14) {
+    sb.setCustomColor('panelBg', th.panelBg || '');
+    rootStyle.set('--background', th.bg);
+    rootStyle.set('--foreground', th.fg);
+    rootStyle.set('--primary', th.accent);
+    setHostThemeResponse({
+      ok: true,
+      mode: th.light ? 'light' : 'dark',
+      accentDark: th.light ? null : th.accent,
+      accentLight: th.light ? th.accent : null,
+      seedsDark: th.light ? {} : { background: th.bg, card: th.card || null, foreground: th.fg, primary: th.accent, border: th.border || null },
+      seedsLight: th.light ? { background: th.bg, card: th.card || null, foreground: th.fg, primary: th.accent, border: th.border || null } : {}
+    });
+    await sb.refreshHostAccentFromConfigBridge();
+    sb.syncHostThemeSurfaceCssVars(th.light);
+    sb.syncHostAccentCssVar({ force: true });
+
+    const bg = hostStyle.get('--ag-custom-panel-bg') || hostStyle.get('--ag-host-bg');
+    const card = hostStyle.get('--ag-host-card');
+    const popover = hostStyle.get('--ag-panel-popover-bg');
+    const rowBg = hostStyle.get('--ag-panel-row-bg');
+    const surfaces = [bg, card, popover, rowBg].filter(Boolean);
+    assert.ok(popover && rowBg, `${th.id} must emit --ag-panel-popover-bg and --ag-panel-row-bg`);
+
+    for (const tokenKey of ['--ag-host-fg', '--ag-host-fg-secondary', '--ag-host-fg-muted', '--ag-host-placeholder']) {
+      const color = hostStyle.get(tokenKey);
+      assert.ok(color, `${th.id} missing ${tokenKey}`);
+      for (const s of surfaces) {
+        assert.ok(sb.computeContrastRatio(color, s) >= 4.5, `${th.id} ${tokenKey} (${color}) on ${s} must be >= 4.5:1`);
+      }
+    }
+    const ctrlBorder = hostStyle.get('--ag-host-control-border');
+    const accentBorder = hostStyle.get('--ag-host-accent-border');
+    const accentSoft = hostStyle.get('--ag-host-accent-soft-bg');
+    const accentOnSoft = hostStyle.get('--ag-host-accent-on-soft');
+    assert.ok(accentSoft && accentOnSoft && ctrlBorder && accentBorder, `${th.id} missing adaptive accent/control tokens`);
+    for (const s of surfaces) {
+      assert.ok(sb.computeContrastRatio(ctrlBorder, s) >= 3.0, `${th.id} control border on ${s} >= 3.0:1`);
+      assert.ok(sb.computeContrastRatio(accentBorder, s) >= 3.0, `${th.id} accent border on ${s} >= 3.0:1`);
+    }
+    assert.ok(sb.computeContrastRatio(accentOnSoft, accentSoft) >= 4.5, `${th.id} accentOnSoft on accentSoft >= 4.5:1`);
+    // Document root must mirror accent tokens for Light DOM popovers and fullpages
+    assert.equal(rootStyle.get('--ag-host-accent-soft-bg'), accentSoft, `${th.id} mirrors --ag-host-accent-soft-bg to documentElement`);
+    assert.equal(rootStyle.get('--ag-panel-popover-bg'), popover, `${th.id} mirrors --ag-panel-popover-bg to documentElement`);
+  }
+  sb.setCustomColor('panelBg', '');
 });

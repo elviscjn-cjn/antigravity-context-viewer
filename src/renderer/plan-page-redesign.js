@@ -2044,8 +2044,8 @@
         box-shadow: none;
         border-color: var(--ag-pt-border-strong);
       }
-      .ag-pw-chips { display: flex; align-items: center; gap: 5px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-      .ag-pw-chips::-webkit-scrollbar { display: none; }
+      .ag-pw-chips { display: flex; align-items: center; gap: 5px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none !important; -ms-overflow-style: none !important; }
+      .ag-pw-chips::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
       .ag-pw-chip {
         flex-shrink: 0; border: 1px solid var(--ag-pt-border); background: var(--ag-pt-bg-input);
         color: var(--ag-pt-text-2); font-size: 11px; padding: 3px 8px; border-radius: 999px; cursor: pointer;
@@ -2249,7 +2249,7 @@
               <svg class="ag-pw-search-icon" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/><path d="M10.8 10.8L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
               <input class="ag-pw-search" data-r="q" type="text" placeholder="${escapeHtmlText(c.wheelSearchPlaceholder)}" />
             </div>
-            <div class="ag-pw-chips" data-r="chips">${chipsHtml}</div>
+            <div class="ag-pw-chips scrollbar-none" data-r="chips">${chipsHtml}</div>
           </div>
           <div class="ag-pw-viewport" data-r="vp" tabindex="0" role="listbox" aria-label="${escapeHtmlText(this.title)}">
             <div class="ag-pw-arrow-wrap">
@@ -2273,6 +2273,12 @@
       this.qEl = q('[data-r="q"]');
       this.cntEl = q('[data-r="cnt"]');
       this.chipsEl = q('[data-r="chips"]');
+      try {
+        const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
+        if (this.chipsEl && hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
+          this.chipsStripHandle = hstripApi.enhanceHorizontalStrip(this.chipsEl, { showButtons: true, stepPx: 140 });
+        }
+      } catch { }
       this.vpEl = q('[data-r="vp"]');
       this.layerEl = q('[data-r="layer"]');
       this.arrowEl = q('[data-r="arrow"]');
@@ -2779,6 +2785,8 @@
     destroy() {
       this.destroyed = true;
       this.dragging = false;
+      try { this.chipsStripHandle?.dispose?.(); } catch { }
+      this.chipsStripHandle = null;
       this.detachWindowDragListeners();
       const cafFn = this.win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
       if (this.raf && cafFn) {

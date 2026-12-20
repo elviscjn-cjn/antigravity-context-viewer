@@ -849,3 +849,92 @@ test('6. 单会话唯一状态规范化去重、同时间戳 manual 优先与 re
     ctrl.dispose();
   }
 });
+
+test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids bare English strings, guards DocumentFragment, maps non-Ctrl wheel, and cleans up on dispose', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const AGHStripNav = require('../src/renderer/hstrip-nav.js');
+  const rootDir = path.join(__dirname, '..');
+
+  const { doc } = createMiniDom();
+  const hostBox = doc.createElement('div');
+  const strip = doc.createElement('div');
+  strip.ownerDocument = doc;
+  strip.className = 'ag-sb-filter-strip';
+  strip.scrollWidth = 560;
+  strip.clientWidth = 220;
+  strip.scrollLeft = 0;
+  hostBox.appendChild(strip);
+  doc.body.appendChild(hostBox);
+
+  const handle = AGHStripNav.enhanceHorizontalStrip(strip, { showButtons: true, stepPx: 120, doc });
+  assert.ok(strip.className.split(/\s+/).includes('scrollbar-none'));
+  assert.ok(strip.className.split(/\s+/).includes('ag-hstrip-scroller'));
+  assert.equal(strip.getAttribute('data-overflow-right'), 'true');
+  assert.equal(strip.getAttribute('data-overflow-left'), null);
+
+  // Light theme detection marks boxEl with data-theme="light" so buttons fall back to #ffffff / #1c1d22
+  doc.documentElement.setAttribute('data-theme', 'light');
+  handle.update();
+  assert.ok(handle.box, 'showButtons=true must create .ag-hstrip-box wrapper');
+  assert.equal(handle.box.getAttribute('data-theme'), 'light');
+  assert.match(AGHStripNav.HSTRIP_CSS, /#ffffff/);
+  assert.match(AGHStripNav.HSTRIP_CSS, /#1c1d22/);
+  // No bare English 'Scroll left' / 'Scroll right' labels
+  const leftBtn = handle.box.querySelector('[data-ag-hstrip-dir="left"]');
+  const rightBtn = handle.box.querySelector('[data-ag-hstrip-dir="right"]');
+  assert.ok(leftBtn && rightBtn);
+  assert.notEqual(leftBtn.getAttribute('aria-label'), 'Scroll left');
+  assert.notEqual(rightBtn.getAttribute('aria-label'), 'Scroll right');
+  doc.documentElement.removeAttribute('data-theme');
+
+  // Calling on a DocumentFragment-hosted strip must never inject <style> into the fragment itself
+  const frag = { nodeType: 11, children: [], appendChild(n) { this.children.push(n); }, insertBefore(n) { this.children.push(n); } };
+  const fragStrip = doc.createElement('div');
+  fragStrip.ownerDocument = doc;
+  fragStrip.parentNode = frag;
+  fragStrip.getRootNode = () => frag;
+  const fragHandle = AGHStripNav.enhanceHorizontalStrip(fragStrip, { showButtons: true, doc });
+  assert.equal(frag.children.filter((n) => n.tagName === 'STYLE').length, 0, 'must not inject <style> into DocumentFragment');
+  fragHandle.dispose();
+
+  let prevented = false;
+  strip.dispatchEvent({ type: 'wheel', deltaY: 120, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true);
+  assert.equal(strip.scrollLeft, 120);
+  assert.equal(strip.getAttribute('data-overflow-left'), 'true');
+  assert.equal(strip.getAttribute('data-overflow-right'), 'true');
+
+  // Ctrl+wheel must NOT be hijacked (preserve browser zoom)
+  let ctrlPrevented = false;
+  strip.dispatchEvent({ type: 'wheel', deltaY: 120, deltaX: 0, ctrlKey: true, metaKey: false, preventDefault() { ctrlPrevented = true; }, stopPropagation() {} });
+  assert.equal(ctrlPrevented, false);
+  assert.equal(strip.scrollLeft, 120);
+
+  // Clean dispose removes listeners and unwraps created box
+  handle.dispose();
+  assert.equal(strip.parentElement, hostBox);
+
+  // Source contracts for wired modules in this branch
+  const checks = [
+    ['src/renderer/hstrip-nav.js', /#ffffff/],
+    ['src/renderer/hstrip-nav.js', /accountsPage\.pagePrev/],
+    ['src/renderer/hstrip-nav.js', /accountsPage\.pageNext/],
+    ['scripts/build-renderer.js', /hstrip-nav\.js/],
+    ['src/renderer/sidebar-status.js', /\.ag-sb-filter-strip::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/sidebar-status.js', /ag-sb-filter-strip scrollbar-none/],
+    ['src/renderer/plan-page-redesign.js', /\.ag-pw-chips::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/plan-page-redesign.js', /ag-pw-chips scrollbar-none/],
+    ['src/renderer/execution-trace.js', /\.om-kx-pipeline::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/execution-trace.js', /om-kx-pipeline scrollbar-none/],
+    ['src/renderer/execution-trace.js', /disposeKxPipelineStrip\(\)/],
+    ['src/renderer/full-session-panel.js', /fsp-pstrip scrollbar-none/],
+    ['src/renderer/full-session-panel.js', /pstripHandle\s*=\s*hstripApi\.enhanceHorizontalStrip/]
+  ];
+  for (const [rel, rx] of checks) {
+    const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+    assert.match(src, rx, `${rel} must match ${rx}`);
+  }
+  const hstripSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/hstrip-nav.js'), 'utf8');
+  assert.doesNotMatch(hstripSrc, /'Scroll left'|'Scroll right'|"Scroll left"|"Scroll right"/);
+});
