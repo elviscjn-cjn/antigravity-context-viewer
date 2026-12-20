@@ -1,5 +1,5 @@
 // =========================================================================
-// 模块 3B: 上下文解剖台 · 分层负载与请求泳道 (renderContextInspectorInto) + 兼容旧驾驶舱组件
+// 模块 3B: 上下文解剖台 · 分层负载与请求泳道 (renderContextInspectorInto) + 兼容旧版面板组件
 // =========================================================================
 
 const INSPECTOR_SOURCE_LABEL_KEYS = {
@@ -424,9 +424,12 @@ function omCtxEnsureStyles(containerEl) {
     .om-lens pre{font:12px/1.7 Consolas,monospace;border-inline-start:2px solid var(--om-mint)}
     .om-ctx-card-title{font-size:14px;font-weight:450;letter-spacing:-.015em}
     .om-band{margin:16px 6px 6px;padding-bottom:5px;border-bottom:1px solid var(--om-border)}
-    .om-load,.om-source,.om-pulse{width:100%;display:grid;align-items:center;gap:9px;background:none;border:0;border-radius:6px;color:inherit;font-size:12px;padding:7px 6px;text-align:start;font-variant-numeric:tabular-nums}
+    .om-load,.om-source,.om-pulse{width:100%;display:grid;align-items:center;gap:9px;background:none;border:0;border-radius:6px;color:inherit;font-size:12px;padding:7px 6px;text-align:start;font-variant-numeric:tabular-nums;transition:background-color 140ms ease,transform 120ms cubic-bezier(0.22,1,0.36,1),opacity 140ms ease}
+    .om-load:active:not(:disabled),.om-source:active:not(:disabled),.om-pulse:active:not(:disabled),.om-ctx-seg-btn:active:not(:disabled){transform:scale(0.97)}
     .om-load{grid-template-columns:1.55fr 22px 1fr 66px}
-    .om-source{grid-template-columns:1fr auto;padding-inline-start:24px;color:var(--om-muted)}
+    .om-source{grid-template-columns:1fr auto;padding-inline-start:24px;color:var(--om-muted);animation:omCtxDrillIn 160ms cubic-bezier(0.22,1,0.36,1) both}
+    @keyframes omCtxDrillIn{from{opacity:0;transform:translate3d(0,-3px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+    .om-lens pre,.om-ctx-step-box{max-width:100%;word-break:break-word}
     .om-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .om-split button b{text-align:end;font-weight:450}
     .om-split button:hover{background:var(--om-surface)}
@@ -601,6 +604,12 @@ function omCtxEnsureStyles(containerEl) {
       box-shadow: none;
       border-color: var(--om-border);
     }
+    .om-ctx-scroll[data-om-motion-paused="true"] *,
+    .om-ctx-scroll[data-om-motion-paused="true"] *::before,
+    .om-ctx-scroll[data-om-motion-paused="true"] *::after {
+      animation-play-state: paused !important;
+      transition: none !important;
+    }
     @media (prefers-reduced-motion: reduce) {
       .om-ctx-scroll *, .om-ctx-scroll *::before, .om-ctx-scroll *::after {
         animation: none !important;
@@ -747,6 +756,12 @@ function omCtxBuildSnapshot(data, opts = {}) {
     const n = ciFiniteNumOrNull(raw);
     return n !== null ? Math.max(0, n) : 0;
   };
+  const ciFiniteNonNeg = (v) => {
+    const n = ciFiniteNumOrNull(v);
+    return n !== null && n >= 0 ? n : 0;
+  };
+  const usedTokensSafe = ciFiniteNonNeg(usedTokens);
+  const budgetTokensSafe = ciFiniteNonNeg(budgetTokens);
   const totals = tl?.sessionTokenTotals || src.sessionTokenTotals || {};
   const totalsCwRaw = totals.cacheWriteTokens ?? totals.cacheCreationTokens ?? totals.cacheCreationInputTokens ?? null;
   const cacheWrite = ciFiniteNumOrNull(totalsCwRaw) !== null
@@ -754,15 +769,15 @@ function omCtxBuildSnapshot(data, opts = {}) {
     : allCalls.reduce((s, c) => s + ciExtractCacheWrite(c), 0);
   const toolsPerStep = new Map();
   for (const n of traceNodes) if (n?.category === 'tool') toolsPerStep.set(n.stepIndex,(toolsPerStep.get(n.stepIndex)||0)+1);
-  const freshIn = Number(totals.freshInputTokens ?? totals.inputTokens ?? allCalls.reduce((s, c) => s + Number(c.inputTokens || 0), 0));
-  const cacheRead = Number(totals.cacheReadTokens ?? allCalls.reduce((s, c) => s + Number(c.cacheReadTokens || 0), 0));
-  const outputTok = Number(totals.outputTokens ?? allCalls.reduce((s, c) => s + Number(c.outputTokens || 0), 0));
-  const totalTok = Math.max(Number(totals.totalTokens || 0), freshIn + cacheWrite + cacheRead + outputTok, estimatedSum);
+  const freshIn = ciFiniteNonNeg(totals.freshInputTokens ?? totals.inputTokens ?? allCalls.reduce((s, c) => s + ciFiniteNonNeg(c.inputTokens), 0));
+  const cacheRead = ciFiniteNonNeg(totals.cacheReadTokens ?? allCalls.reduce((s, c) => s + ciFiniteNonNeg(c.cacheReadTokens), 0));
+  const outputTok = ciFiniteNonNeg(totals.outputTokens ?? allCalls.reduce((s, c) => s + ciFiniteNonNeg(c.outputTokens), 0));
+  const totalTok = Math.max(ciFiniteNonNeg(totals.totalTokens), freshIn + cacheWrite + cacheRead + outputTok, ciFiniteNonNeg(estimatedSum));
   const totalInputWithCache = freshIn + cacheWrite + cacheRead;
   const latestHitNum = ciFiniteNumOrNull(latest?.cacheHitPct);
   const cacheHitPct = totalInputWithCache > 0
     ? Math.round((cacheRead / totalInputWithCache) * 1000) / 10
-    : latestHitNum;
+    : (latestHitNum != null && latestHitNum >= 0 ? Math.min(100, latestHitNum) : null);
 
   let waitSec = 0;
   let genSec = 0;
@@ -770,20 +785,22 @@ function omCtxBuildSnapshot(data, opts = {}) {
   let tpsSum = 0;
   let tpsCnt = 0;
   for (const c of allCalls) {
-    const ttft = Number(c?.ttftSec ?? (c?.ttftMs || 0)/1000);
-    const dur = Number(c?.durationSec ?? (c?.durationMs || 0)/1000);
-    const stream = Number(c?.streamingSec || (dur > ttft ? dur - ttft : 0));
+    const ttft = c?.ttftSec != null ? ciFiniteNonNeg(c.ttftSec) : ciFiniteNonNeg(c?.ttftMs) / 1000;
+    const dur = c?.durationSec != null ? ciFiniteNonNeg(c.durationSec) : ciFiniteNonNeg(c?.durationMs) / 1000;
+    const stream = c?.streamingSec != null ? ciFiniteNonNeg(c.streamingSec) : (dur > ttft ? dur - ttft : 0);
     if (ttft > 0) waitSec += ttft;
     if (stream > 0) genSec += stream;
-    const tps = Number(c?.streamingTps ?? c?.tps ?? 0);
+    const tps = ciFiniteNonNeg(c?.streamingTps ?? c?.tps);
     if (tps > 0) { tpsSum += tps; tpsCnt++; }
   }
   for (const n of traceNodes) {
-    if (n?.category === 'tool' && Number(n.durationSec || 0) > 0) {
-      toolSec += Number(n.durationSec || 0);
+    const nd = ciFiniteNonNeg(n?.durationSec);
+    if (n?.category === 'tool' && nd > 0) {
+      toolSec += nd;
     }
   }
-  const avgTps = tpsCnt > 0 ? Math.round((tpsSum / tpsCnt) * 10) / 10 : (Number(latest?.streamingTps ?? latest?.tps ?? 0) || null);
+  const latestTps = ciFiniteNonNeg(latest?.streamingTps ?? latest?.tps);
+  const avgTps = tpsCnt > 0 ? Math.round((tpsSum / tpsCnt) * 10) / 10 : (latestTps > 0 ? latestTps : null);
 
   // Build timeline step points (O(1) turn preview lookup + cacheWrite-inclusive denominator)
   const turnPreviewByIndex = new Map();
@@ -796,21 +813,26 @@ function omCtxBuildSnapshot(data, opts = {}) {
     const prevCall = idx > 0 ? allCalls[idx - 1] : null;
     const prevCw = prevCall ? ciExtractCacheWrite(prevCall) : 0;
     const prevActual = prevCall
-      ? Number(prevCall.totalInputTokens ?? (Number(prevCall.inputTokens || 0) + prevCw + Number(prevCall.cacheReadTokens || 0)))
+      ? ciFiniteNonNeg(prevCall.totalInputTokens ?? (ciFiniteNonNeg(prevCall.inputTokens) + prevCw + ciFiniteNonNeg(prevCall.cacheReadTokens)))
       : 0;
     const curCw = ciExtractCacheWrite(c);
-    const curIn = Number(c.inputTokens || 0);
-    const curCr = Number(c.cacheReadTokens || 0);
-    const curActual = Number(c.totalInputTokens ?? ((curIn + curCw + curCr) || c.totalTokens || 0));
+    const curIn = ciFiniteNonNeg(c.inputTokens);
+    const curCr = ciFiniteNonNeg(c.cacheReadTokens);
+    const curActual = ciFiniteNonNeg(c.totalInputTokens ?? ((curIn + curCw + curCr) || ciFiniteNonNeg(c.totalTokens)));
     const stepCacheDenom = curIn + curCw + curCr;
+    const stepDurSec = c.durationSec != null ? ciFiniteNonNeg(c.durationSec) : ciFiniteNonNeg(c.durationMs) / 1000;
+    const stepTtftSec = c.ttftSec != null ? ciFiniteNonNeg(c.ttftSec) : ciFiniteNonNeg(c.ttftMs) / 1000;
+    const stepTps = ciFiniteNonNeg(c.streamingTps ?? c.tps);
+    const rawTurn = ciFiniteNumOrNull(c._turnNum ?? c.turnIndex);
+    const rawStep = ciFiniteNumOrNull(c.stepIndex);
     return {
-      idx, tools: toolsPerStep.get(c.stepIndex) || c.toolCount || 0,
+      idx, tools: toolsPerStep.get(c.stepIndex) || ciFiniteNonNeg(c.toolCount),
       cacheBreakReason: c.cacheBreakReason, compacted: c.compacted,
-      turnIndex: Number(c._turnNum || c.turnIndex || 1),
-      stepIndex: c.stepIndex != null ? Number(c.stepIndex) : idx + 1,
+      turnIndex: rawTurn != null && rawTurn > 0 ? Math.round(rawTurn) : 1,
+      stepIndex: rawStep != null && rawStep >= 0 ? Math.round(rawStep) : idx + 1,
       actualTokens: curActual,
       deltaTokens: curActual - prevActual,
-      outputTokens: Number(c.outputTokens || 0),
+      outputTokens: ciFiniteNonNeg(c.outputTokens),
       cacheHitPct: stepCacheDenom > 0 ? Math.round((curCr / stepCacheDenom) * 1000) / 10 : null,
       timestamp: c.timestamp || c.endedAtMs || c.startedAtMs || null,
       userSummary: String(c._turnPreview || turnPreviewByIndex.get(c._turnNum) || ''),
@@ -818,9 +840,9 @@ function omCtxBuildSnapshot(data, opts = {}) {
       inputTokens: curIn,
       cacheWriteTokens: curCw,
       cacheReadTokens: curCr,
-      durationSec: Number(c.durationSec ?? (c.durationMs || 0)/1000) || null,
-      ttftSec: Number(c.ttftSec ?? (c.ttftMs || 0)/1000) || null,
-      tps: Number(c.streamingTps ?? c.tps ?? 0) || null
+      durationSec: stepDurSec > 0 ? stepDurSec : null,
+      ttftSec: stepTtftSec > 0 ? stepTtftSec : null,
+      tps: stepTps > 0 ? stepTps : null
     };
   });
 
@@ -848,9 +870,9 @@ function omCtxBuildSnapshot(data, opts = {}) {
     subagentCount,
     version: String(opts.version || src.version || (typeof METER_DISPLAY_VERSION !== 'undefined' ? METER_DISPLAY_VERSION : '0.9.3')),
     modelLabel: String(opts.modelLabel || src.modelLabel || latest?.modelLabel || allCalls[allCalls.length - 1]?.modelLabel || '—'),
-    usedTokens,
-    budgetTokens,
-    estimatedSum,
+    usedTokens: usedTokensSafe,
+    budgetTokens: budgetTokensSafe,
+    estimatedSum: ciFiniteNonNeg(estimatedSum),
     categories,
     dbContextView,
     contextByStep: Array.isArray(src.contextByStep) ? src.contextByStep : (Array.isArray(tl?.contextByStep) ? tl.contextByStep : []),
@@ -884,6 +906,8 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   omCtxEnsureStyles(containerEl);
 
+  const win = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+
   const st = {
     lang: omCtxResolveLang(opts.lang),
     active: opts.active !== false,
@@ -902,14 +926,56 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     eventFilter: 'all',
     fileFilter: 'all',
     cmdFilter: 'all',
-    cmdQuery: ''
+    cmdQuery: '',
+    timer: null,
+    updateTimerFn: null,
+    pointerRafId: null,
+    pendingRenderOnVisible: false
   };
 
   const scrollRoot = doc.createElement('div');
   scrollRoot.className = 'om-ctx-scroll';
   scrollRoot.setAttribute('data-om-session-view-body', 'context');
   scrollRoot.setAttribute('data-om-view-scroll', 'context');
+  if (doc.visibilityState === 'hidden') scrollRoot.setAttribute('data-om-motion-paused', 'true');
   containerEl.replaceChildren(scrollRoot);
+
+  const stopCacheTimer = () => {
+    if (st.timer) {
+      clearInterval(st.timer);
+      st.timer = null;
+    }
+  };
+
+  const startCacheTimer = () => {
+    stopCacheTimer();
+    if (st.disposed || !st.active || doc.visibilityState === 'hidden') return;
+    if (doc.defaultView && typeof st.updateTimerFn === 'function') {
+      st.timer = setInterval(st.updateTimerFn, 1000);
+    }
+  };
+
+  const onVisibilityChange = () => {
+    if (st.disposed) return;
+    if (doc.visibilityState === 'hidden') {
+      scrollRoot.setAttribute('data-om-motion-paused', 'true');
+      stopCacheTimer();
+      if (st.pointerRafId != null) {
+        win?.cancelAnimationFrame?.(st.pointerRafId);
+        st.pointerRafId = null;
+      }
+    } else {
+      scrollRoot.removeAttribute('data-om-motion-paused');
+      if (st.pendingRenderOnVisible && st.active) {
+        st.pendingRenderOnVisible = false;
+        renderAll();
+      } else if (st.active) {
+        try { st.updateTimerFn?.(); } catch { }
+        startCacheTimer();
+      }
+    }
+  };
+  try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
 
   function captureFocusSnapshot() {
     if (st._pendingFocusSeg) {
@@ -1008,6 +1074,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function buildUpdateSignature(snap) {
     const lastPt = snap.stepPoints.length ? snap.stepPoints[snap.stepPoints.length - 1] : null;
+    const catSig = Array.isArray(snap.categories)
+      ? snap.categories.map((c) => `${c.key}:${c.tokens}:${c.count}`).join(',')
+      : '';
     const dbView = snap.dbContextView;
     const dbSig = dbView
       ? `${dbView.total || 0}:${dbView.used || 0}:${Array.isArray(dbView.groups) ? dbView.groups.map((g) => `${g.key}=${g.tokens}`).join(',') : ''}`
@@ -1033,6 +1102,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       snap.files.length,
       snap.commands.length,
       lastPt ? `${lastPt.stepIndex}:${lastPt.actualTokens}:${lastPt.outputTokens}:${lastPt.timestamp || ''}` : '',
+      catSig,
       dbSig
     ].join('|');
   }
@@ -1131,16 +1201,17 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     room.setAttribute('data-alert', String(limit > 0 && margin <= 0));
     const timer = node('span', 'om-window', null, dial);
     const last = snap.stepPoints.at(-1)?.timestamp ?? st.data?.latest?.timestamp;
-    const timestamp = Number(last) || Date.parse(last);
+    const parsedTs = typeof last === 'number' ? last : (last ? Date.parse(String(last)) : NaN);
+    const timestamp = Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : null;
     const updateTimer = () => {
-      const elapsed = Math.floor((Date.now() - timestamp) / 1000);
+      const elapsed = timestamp ? Math.floor((Date.now() - timestamp) / 1000) : NaN;
       const left = Number.isFinite(elapsed) && elapsed >= 0 ? Math.max(0, 300 - elapsed) : null;
       timer.textContent = 'Prompt Cache 5m  ≈ ' + (left == null ? '—' : Math.floor(left / 60) + ':' + String(left % 60).padStart(2,'0'));
       timer.setAttribute('data-warm', String(left > 0));
     };
     updateTimer();
-    if (st.timer) clearInterval(st.timer);
-    if (doc.defaultView && st.active && timestamp) st.timer = setInterval(updateTimer, 1000);
+    st.updateTimerFn = timestamp ? updateTimer : null;
+    startCacheTimer();
     const ruler = node('div', 'om-ruler', null, beam);
     const track = (rows, total, pressure) => {
       const key = node('div', 'om-scale-key', null, ruler);
@@ -1622,20 +1693,40 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       });
     });
     let keyRangeAnchor = null;
-    chart.addEventListener('pointermove',ev => {
-      if (anchor === null) return;
+    let pendingPointerCoords = null;
+    const flushPointerSelect = () => {
+      st.pointerRafId = null;
+      if (anchor === null || !pendingPointerCoords || st.disposed) return;
+      const { x, y } = pendingPointerCoords;
+      pendingPointerCoords = null;
       const rootNode = typeof chart.getRootNode === 'function' ? chart.getRootNode() : null;
       const rawHit = (typeof rootNode?.elementFromPoint === 'function'
-        ? rootNode.elementFromPoint(ev.clientX, ev.clientY)
-        : null) || doc.elementFromPoint?.(ev.clientX, ev.clientY);
+        ? rootNode.elementFromPoint(x, y)
+        : null) || doc.elementFromPoint?.(x, y);
       const hit = rawHit?.closest?.('[data-step-index]');
       const pos = barEntries.indexOf(hit);
       if (pos < 0 || series[pos].stepIndex === st.selectedStepIdx) return;
       dragged = true;
-      select(anchor,pos);
+      select(anchor, pos);
+    };
+    chart.addEventListener('pointermove',ev => {
+      if (anchor === null) return;
+      pendingPointerCoords = { x: ev.clientX, y: ev.clientY };
+      if (win && typeof win.requestAnimationFrame === 'function') {
+        if (st.pointerRafId == null) {
+          st.pointerRafId = win.requestAnimationFrame(flushPointerSelect);
+        }
+      } else {
+        flushPointerSelect();
+      }
     });
     for (const event of ['pointerup','pointercancel','lostpointercapture']) chart.addEventListener(event,() => {
       anchor = null;
+      pendingPointerCoords = null;
+      if (st.pointerRafId != null) {
+        win?.cancelAnimationFrame?.(st.pointerRafId);
+        st.pointerRafId = null;
+      }
       chart.classList.remove('is-dragging');
     });
     navigateTimelineByKey = (key, moveFocus, extendRange = false) => {
@@ -1895,7 +1986,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     // Left summary + top programs horizontal proportion bars
     const cmdLeft = doc.createElement('div');
     cmdLeft.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
-    const totalCmdDur = snap.commands.reduce((s, c) => s + Number(c?.durationSec ?? (c?.durationMs || 0)/1000), 0);
+    const totalCmdDur = snap.commands.reduce((s, c) => {
+      const d = Number(c?.durationSec ?? (c?.durationMs || 0) / 1000);
+      return s + (Number.isFinite(d) && d > 0 ? d : 0);
+    }, 0);
     const failRate = snap.commands.length > 0 ? Math.round(((snap.cmdSummary.failedCount || 0) / snap.commands.length) * 1000) / 10 : 0;
     const sumGrid = doc.createElement('div');
     sumGrid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;';
@@ -2006,7 +2100,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function setActive(active) {
     if (st.active === Boolean(active)) return;
-    if (!active && st.timer) clearInterval(st.timer);
+    if (!active) stopCacheTimer();
     st.active = Boolean(active);
     if (st.active && !st.disposed) renderAll();
   }
@@ -2035,6 +2129,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
     }
     if (!st.active) return;
+    if (doc.visibilityState === 'hidden' && nextOpts?.force !== true) {
+      st.pendingRenderOnVisible = true;
+      return;
+    }
     const nextSnap = omCtxBuildSnapshot(st.data, st.opts);
     const nextSig = buildUpdateSignature(nextSnap);
     if (prevActive && nextOpts?.force !== true && st._lastUpdateSig === nextSig) {
@@ -2045,7 +2143,12 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function cleanup() {
     if (st.disposed) return;
-    if (st.timer) clearInterval(st.timer);
+    stopCacheTimer();
+    if (st.pointerRafId != null) {
+      win?.cancelAnimationFrame?.(st.pointerRafId);
+      st.pointerRafId = null;
+    }
+    try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
     st.disposed = true;
     st.active = false;
     if (containerEl.__omCtxCtrl === handle) {
@@ -2078,7 +2181,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       timelineMetric: st.timelineMetric,
       selectedStepIdx: st.selectedStepIdx,
       expandedCats: Array.from(st.expandedCats),
-      renderCount: st._renderCount || 0
+      renderCount: st._renderCount || 0,
+      motionPaused: scrollRoot.getAttribute('data-om-motion-paused') === 'true',
+      timerActive: Boolean(st.timer)
     })
   };
 
@@ -2092,7 +2197,7 @@ if (typeof window !== 'undefined') {
 }
 
 // =========================================================================
-// 兼容旧驾驶舱 Widget 导出（保留以保障既有单测 100% 通过）
+// 兼容旧版面板 Widget 导出（保留以保障既有单测 100% 通过）
 // =========================================================================
 
 /**
