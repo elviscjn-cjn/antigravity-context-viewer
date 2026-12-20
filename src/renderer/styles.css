@@ -162,7 +162,7 @@
       color: var(--ag-text-primary);
     }
 
-    :host([data-theme="light"]),
+    :host([data-theme="light"]:not([data-panel-tone="dark"])),
     :host([data-panel-tone="light"]) {
       /* 完整上下文面板 Soft Ink 浅墨语义可视化 Token（浅色底 #FCFCFD，strong >= 4.5:1，mid >= 3.0:1） */
       --ag-viz-fresh-mid: #5B8DEF;
@@ -8726,20 +8726,20 @@
     }
 
     .ctx-tab-btn.active {
-      background: #2A2A2E;
-      color: #FAFAFA;
+      background: var(--ag-panel-surface, var(--ag-host-surface, #2A2A2E));
+      color: var(--ag-text-primary, #FAFAFA);
       font-weight: 450;
       box-shadow: none;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.14));
     }
 
-    :host([data-theme="light"]) .ctx-tab-btn.active,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) .ctx-tab-btn.active,
     :host([data-panel-tone="light"]) .ctx-tab-btn.active {
-      background: #FFFFFF;
-      color: #111111;
+      background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, #FFFFFF));
+      color: var(--ag-text-primary, #111111);
       font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-      border: 1px solid #E4E4E7;
+      border: 1px solid var(--ag-host-border, #E4E4E7);
     }
 
     .ag-panel[dir="rtl"] {
@@ -13115,8 +13115,8 @@
       margin: 0;
       padding: 0;
       border-radius: 5px;
-      background: #1C1C20;
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: var(--ag-panel-inset, var(--ag-host-surface-inset, #1C1C20));
+      border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.22));
       display: inline-grid;
       place-content: center;
       flex-shrink: 0;
@@ -13139,20 +13139,20 @@
       background-size: 11px 11px;
     }
 
-    :host([data-theme="light"]) input[type="checkbox"],
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) input[type="checkbox"],
     :host([data-panel-tone="light"]) input[type="checkbox"] {
-      background-color: #FFFFFF;
-      border-color: #D4D4D8;
+      background-color: var(--ag-panel-card, var(--ag-host-card, #FFFFFF));
+      border-color: var(--ag-host-border, #D4D4D8);
     }
 
-    :host([data-theme="light"]) input[type="checkbox"]:hover:not(:disabled),
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) input[type="checkbox"]:hover:not(:disabled),
     :host([data-panel-tone="light"]) input[type="checkbox"]:hover:not(:disabled) {
       border-color: color-mix(in srgb, var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) 65%, transparent);
     }
 
-    :host([data-theme="light"]) input[type="checkbox"]:checked,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) input[type="checkbox"]:checked,
     :host([data-panel-tone="light"]) input[type="checkbox"]:checked {
-      background-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, #ffffff);
+      background-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, var(--ag-panel-card, var(--ag-host-card, #ffffff)));
       border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6)));
       box-shadow: none;
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2318181B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.7 9.6 3.5'/%3E%3C/svg%3E");
@@ -14259,10 +14259,10 @@
       width: 260px;
       padding: 8px 12px;
       border-radius: 8px;
-      background: rgba(18, 18, 22, 0.94);
+      background: color-mix(in srgb, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #121216)) 94%, transparent);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.1));
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
       z-index: 10000;
       display: flex;
@@ -14272,10 +14272,10 @@
       animation: agFadeIn .14s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    :host([data-theme="light"]) .token-five-line-card,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) .token-five-line-card,
     :host([data-panel-tone="light"]) .token-five-line-card {
-      background: rgba(255, 255, 255, 0.96);
-      border-color: rgba(0, 0, 0, 0.12);
+      background: color-mix(in srgb, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #ffffff)) 96%, transparent);
+      border-color: var(--ag-host-border, rgba(0, 0, 0, 0.12));
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
     }
 
@@ -20741,55 +20741,55 @@
       background-color: transparent !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
-      border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+      border-bottom-color: var(--ag-host-border, rgba(255, 255, 255, 0.08)) !important;
     }
-    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]) .dock-aux-context-bar,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]:not([data-panel-tone="dark"])) .dock-aux-context-bar,
     :host([data-dock="aux"][data-dynbg-active="true"][data-panel-tone="light"]) .dock-aux-context-bar,
-    :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]) .dock-aux-context-bar,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]:not([data-panel-tone="dark"])) .dock-aux-context-bar,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-panel-tone="light"]) .dock-aux-context-bar {
       background: transparent !important;
       background-color: transparent !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
-      border-bottom-color: rgba(15, 23, 42, 0.09) !important;
+      border-bottom-color: var(--ag-host-border, rgba(15, 23, 42, 0.09)) !important;
     }
     :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .fsp-topchrome,
     :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .panel-header-bar,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-topchrome,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .panel-header-bar {
-      background: rgba(18, 22, 32, 0.14) !important;
+      background: color-mix(in srgb, var(--ag-custom-panel-bg, var(--ag-host-bg, #121620)) 18%, transparent) !important;
       backdrop-filter: blur(14px) saturate(1.18);
       -webkit-backdrop-filter: blur(14px) saturate(1.18);
-      border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+      border-bottom-color: var(--ag-host-border, rgba(255, 255, 255, 0.08)) !important;
     }
-    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]) #panel[data-panel-docked="true"] .fsp-topchrome,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .fsp-topchrome,
     :host([data-dock="aux"][data-dynbg-active="true"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .fsp-topchrome,
-    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]) #panel[data-panel-docked="true"] .panel-header-bar,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .panel-header-bar,
     :host([data-dock="aux"][data-dynbg-active="true"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .panel-header-bar,
-    :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]) #panel[data-panel-docked="true"] .fsp-topchrome,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .fsp-topchrome,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .fsp-topchrome,
-    :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]) #panel[data-panel-docked="true"] .panel-header-bar,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .panel-header-bar,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .panel-header-bar {
-      background: rgba(252, 252, 253, 0.72) !important;
+      background: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #FCFCFD)) 72%, transparent) !important;
       backdrop-filter: blur(14px) saturate(1.18);
       -webkit-backdrop-filter: blur(14px) saturate(1.18);
-      border-bottom-color: rgba(15, 23, 42, 0.09) !important;
+      border-bottom-color: var(--ag-host-border, rgba(15, 23, 42, 0.09)) !important;
     }
     :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .fsp-card,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-card {
-      --fsp-card-bg: color-mix(in srgb, var(--ag-host-card, #151517) 78%, transparent);
+      --fsp-card-bg: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #151517)) 78%, transparent);
       background: var(--fsp-card-bg);
       backdrop-filter: blur(10px) saturate(1.12);
       -webkit-backdrop-filter: blur(10px) saturate(1.12);
       border-color: var(--ag-host-border, rgba(255, 255, 255, 0.10));
     }
-    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]) #panel[data-panel-docked="true"] .fsp-card,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .fsp-card,
     :host([data-dock="aux"][data-dynbg-active="true"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .fsp-card,
-    :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]) #panel[data-panel-docked="true"] .fsp-card,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .fsp-card,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .fsp-card {
-      --fsp-card-bg: rgba(252, 252, 253, 0.92);
+      --fsp-card-bg: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #FCFCFD)) 92%, transparent);
       background: var(--fsp-card-bg);
-      border-color: rgba(15, 23, 42, 0.11);
+      border-color: var(--ag-host-border, rgba(15, 23, 42, 0.11));
     }
     #settings-models-card #pane-ctx-models {
       display: block;

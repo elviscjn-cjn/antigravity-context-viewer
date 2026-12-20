@@ -718,6 +718,7 @@ panel.innerHTML = \`
             <div class="fsp-card">
               <div class="fsp-h"><b>Token 与费用</b></div>
               <div class="fsp-bd">
+                <span class="fsp-ok">OK</span><span class="fsp-wa">WARN</span><span class="fsp-bad">ERR</span><span class="fsp-est-tag">EST</span>
                 <table class="fsp-tbl"><thead><tr><th>请求</th><th>费用</th></tr></thead><tbody><tr data-fsp-f="req:1"><td>R1</td><td>$0.05</td></tr></tbody></table>
               </div>
             </div>
@@ -726,6 +727,9 @@ panel.innerHTML = \`
         <div class="fsp-qpop fsp-on">popup</div>
       </div>
     </div>
+    <button class="ctx-tab-btn active" type="button">tab</button>
+    <input id="t-chk" type="checkbox">
+    <div class="token-five-line-card">5L</div>
   </div>
 \`;
 sr.appendChild(panel);
@@ -851,7 +855,14 @@ window.t = (k) => k;
         input: g('.fsp-qbox'),
         pill: g('.fsp-pbtn'),
         pop: g('.fsp-qpop'),
-        heading: g('.fsp-h b')
+        heading: g('.fsp-h b'),
+        ok: g('.fsp-ok'),
+        wa: g('.fsp-wa'),
+        bad: g('.fsp-bad'),
+        est: g('.fsp-est-tag'),
+        tabActive: g('.ctx-tab-btn.active'),
+        checkbox: g('#t-chk'),
+        fiveLine: g('.token-five-line-card')
       };
     })()`);
     };
@@ -910,12 +921,52 @@ window.t = (k) => k;
     assert.ok(sepiaCard.r > sepiaCard.b && sepiaCard.r > 230, `Warm sepia card must stay warm-tinted, not cold white: ${sepia.card.bg}`);
     assert.ok(ratio(sepiaFg, sepiaCard) >= 4.5, 'Warm sepia text contrast >= 4.5');
 
+    // 2b. Aux-dock dynbg-active under Warm Sepia light must tint warm (not cold #fcfcfd) and sync th with card
+    await evalJs(`(() => {
+      document.documentElement.classList.add('ag-dynbg-active');
+      window.__host.setAttribute('data-dock', 'aux');
+      window.__host.setAttribute('data-dynbg-active', 'true');
+    })()`);
+    const sepiaDyn = await sampleAll();
+    const sepiaDynCard = parseRgb(sepiaDyn.card.bg);
+    const sepiaDynChrome = parseRgb(sepiaDyn.chrome.bg);
+    assert.ok(sepiaDynCard.r > sepiaDynCard.b && sepiaDynCard.r >= 225, `Warm sepia dynbg card must stay warm-tinted, not cold white: ${sepiaDyn.card.bg}`);
+    assert.ok(sepiaDynChrome.r > sepiaDynChrome.b && sepiaDynChrome.r >= 225, `Warm sepia dynbg topchrome must stay warm-tinted: ${sepiaDyn.chrome.bg}`);
+    assert.deepEqual(parseRgb(sepiaDyn.th.bg), sepiaDynCard, 'Warm sepia dynbg sticky th must match card bg');
+    await evalJs(`(() => {
+      document.documentElement.classList.remove('ag-dynbg-active');
+      window.__host.removeAttribute('data-dynbg-active');
+    })()`);
+
     // 3. Cross-tone custom panelBg override (dark navy #1e293b while host is light)
     await evalJs(`setCustomColor('panelBg', '#1e293b')`);
     const crossDark = await sampleAll();
+    const crossDarkCard = parseRgb(crossDark.card.bg);
     assert.deepEqual(parseRgb(crossDark.root.bg), { r: 30, g: 41, b: 59 }, 'Cross-tone dark panelBg must override light host');
-    assert.ok(relLum(parseRgb(crossDark.card.bg)) < 0.15, `Cross-tone dark card must be dark, not light: ${crossDark.card.bg}`);
-    assert.ok(ratio(parseRgb(crossDark.heading.color), parseRgb(crossDark.card.bg)) >= 4.5, 'Cross-tone dark contrast >= 4.5');
+    assert.ok(relLum(crossDarkCard) < 0.15, `Cross-tone dark card must be dark, not light: ${crossDark.card.bg}`);
+    assert.ok(ratio(parseRgb(crossDark.heading.color), crossDarkCard) >= 4.5, 'Cross-tone dark contrast >= 4.5');
+    // Soft Ink --ag-viz-* semantic statuses must use dark-surface tokens on dark panelBg (not light #2F7A40/#946014/#C53030)
+    assert.ok(ratio(parseRgb(crossDark.ok.color), crossDarkCard) >= 4.5, `Cross-tone dark .fsp-ok contrast >= 4.5 (${crossDark.ok.color} on ${crossDark.card.bg})`);
+    assert.ok(ratio(parseRgb(crossDark.wa.color), crossDarkCard) >= 4.5, `Cross-tone dark .fsp-wa contrast >= 4.5 (${crossDark.wa.color} on ${crossDark.card.bg})`);
+    assert.ok(ratio(parseRgb(crossDark.bad.color), crossDarkCard) >= 4.5, `Cross-tone dark .fsp-bad contrast >= 4.5 (${crossDark.bad.color} on ${crossDark.card.bg})`);
+    assert.ok(relLum(parseRgb(crossDark.tabActive.bg)) < 0.25, `Cross-tone dark .ctx-tab-btn.active must stay dark: ${crossDark.tabActive.bg}`);
+    assert.ok(relLum(parseRgb(crossDark.checkbox.bg)) < 0.25, `Cross-tone dark checkbox must stay dark: ${crossDark.checkbox.bg}`);
+    assert.ok(relLum(parseRgb(crossDark.fiveLine.bg)) < 0.25, `Cross-tone dark .token-five-line-card must stay dark: ${crossDark.fiveLine.bg}`);
+
+    // 3b. Cross-tone dark panelBg under aux dynbg-active must stay dark glass (never white-on-white!)
+    await evalJs(`(() => {
+      document.documentElement.classList.add('ag-dynbg-active');
+      window.__host.setAttribute('data-dock', 'aux');
+      window.__host.setAttribute('data-dynbg-active', 'true');
+    })()`);
+    const crossDarkDyn = await sampleAll();
+    const crossDarkDynCard = parseRgb(crossDarkDyn.card.bg);
+    assert.ok(relLum(crossDarkDynCard) < 0.18, `Cross-tone dark dynbg card must remain dark navy glass, not white: ${crossDarkDyn.card.bg}`);
+    assert.ok(ratio(parseRgb(crossDarkDyn.heading.color), crossDarkDynCard) >= 4.5, `Cross-tone dark dynbg text contrast >= 4.5 (${crossDarkDyn.heading.color} on ${crossDarkDyn.card.bg})`);
+    await evalJs(`(() => {
+      document.documentElement.classList.remove('ag-dynbg-active');
+      window.__host.removeAttribute('data-dynbg-active');
+    })()`);
 
     // 4. Clearing custom panelBg restores Warm Sepia immediately
     await evalJs(`setCustomColor('panelBg', '')`);
@@ -978,4 +1029,22 @@ test('Issue #350: isLightWorkspaceThemeNow prioritizes data-panel-tone over data
   assert.equal(fn(), true, 'light panelBg on dark host must resolve as light workspace tone');
   attrs.delete('data-panel-tone');
   assert.equal(fn(), false);
+
+  // Verify plan-page-redesign, model-usage, and profile requests-table route through isLightWorkspaceThemeNow()
+  assert.match(mainSrc, /getTheme:\s*\(\)\s*=>\s*\(isLightWorkspaceThemeNow\(\)\s*\?\s*'light'\s*:\s*'dark'\)/);
+  assert.match(mainSrc, /const isLightTone = isLightWorkspaceThemeNow\(\);/);
+  assert.match(mainSrc, /const resolveCurrentTheme = \(\)\s*=>\s*\(isLightWorkspaceThemeNow\(\)\s*\?\s*'light'\s*:\s*'dark'\);/);
+
+  // Verify plan-page-redesign uses host surface tokens and cross-tone guards
+  const planSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'plan-page-redesign.js'), 'utf8');
+  assert.match(planSrc, /--ag-pt-bg-card:\s*var\(--ag-panel-card,\s*var\(--ag-host-card,\s*#161618\)\)/);
+  assert.match(planSrc, /--ag-pt-bg-elev:\s*var\(--ag-panel-elevated,\s*var\(--ag-host-surface-elevated,\s*#1e1e20\)\)/);
+  assert.match(planSrc, /:host\(\[data-theme="light"\]:not\(\[data-panel-tone="dark"\]\)\)/);
+
+  // Verify context-inspector cross-tone light guard
+  const ctxInspSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-inspector.js'), 'utf8');
+  assert.ok(
+    ctxInspSrc.includes('.om-ctx-scroll[data-theme=light]:not([data-panel-tone=dark]),.om-ctx-scroll[data-panel-tone=light]'),
+    'context-inspector.js must guard light selector against data-panel-tone=dark'
+  );
 });

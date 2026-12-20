@@ -21203,7 +21203,7 @@
       getEl: (id) => el(id),
       getCore: () => (typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null),
       getLang: () => currentPanelLanguage || 'zh-CN',
-      getTheme: () => (host?.getAttribute?.('data-theme') === 'light' ? 'light' : 'dark'),
+      getTheme: () => (isLightWorkspaceThemeNow() ? 'light' : 'dark'),
       getPlanStatus: () => ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
       closePlanDropdowns: () => {
         try { closeAllDropdowns(); } catch { }
@@ -22022,7 +22022,7 @@
     const bySrcModel = ANTIGRAVITY_TOKEN_DATA.dailyModelMapBySource || {};
     const dailyModelMap = bySrcModel[activeTokenSource] || bySrcModel.all || ANTIGRAVITY_TOKEN_DATA.dailyModelMap || {};
 
-    const isLightTone = host.getAttribute?.('data-theme') === 'light' || host.getAttribute?.('data-panel-tone') === 'light';
+    const isLightTone = isLightWorkspaceThemeNow();
     const themeAccent = customColors?.tokenAccent || (typeof heatPreset !== 'undefined' && heatPreset !== 'purple' && typeof getEffectiveHeatmapScale === 'function'
       ? getEffectiveHeatmapScale()[3]
       : '');
@@ -23101,10 +23101,7 @@
   function mountProfileRequestsTable(containerEl, opts = {}) {
     const mod = typeof window !== 'undefined' ? window.AGRequestsTable : null;
     if (!containerEl || !mod || typeof mod.createRequestsTable !== 'function') return null;
-    const resolveCurrentTheme = () => {
-      const tAttr = host?.getAttribute?.('data-theme');
-      return tAttr === 'light' ? 'light' : 'dark';
-    };
+    const resolveCurrentTheme = () => (isLightWorkspaceThemeNow() ? 'light' : 'dark');
     const inst = mod.createRequestsTable(containerEl, {
       document,
       window,

@@ -1123,6 +1123,16 @@ function applyCustomColors() {
   try {
     if (typeof getFullSessionPanelCtrl === 'function') getFullSessionPanelCtrl()?.refreshI18nAndTheme?.();
   } catch { }
+  try {
+    if (typeof reqTableInstances !== 'undefined' && reqTableInstances?.size) {
+      for (const h of reqTableInstances) h?.update?.({ force: false });
+    }
+  } catch { }
+  try {
+    if (typeof planPageRedesignCtrl !== 'undefined' && planPageRedesignCtrl?.syncPlanRedesignUi && typeof ANTIGRAVITY_TOKEN_DATA !== 'undefined' && ANTIGRAVITY_TOKEN_DATA?.planStatus) {
+      planPageRedesignCtrl.syncPlanRedesignUi(ANTIGRAVITY_TOKEN_DATA.planStatus, { skipPriceAnimation: true });
+    }
+  } catch { }
 }
 
 function poolRgbToHsl(r, g, b) {
