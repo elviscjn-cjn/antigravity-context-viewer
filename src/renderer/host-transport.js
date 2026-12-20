@@ -170,6 +170,261 @@ function hasHostTransportRoute(routePath) {
   return getHostCapabilities()[capKey] !== false;
 }
 
+const HOST_TRANSPORT_READONLY_ROUTES = new Set([
+  '/scan',
+  '/turn-state',
+  '/token-history',
+  '/session-timeline',
+  '/quota',
+  '/get-quota-ledger',
+  '/get-settings',
+  '/accounts-overview',
+  '/context-unlock-status',
+  '/enhance-status',
+  '/rehydrate-status',
+  '/anti-silence-nudge-status',
+  '/autoguard-status',
+  '/modules-status',
+  '/export-session-meta',
+  '/connector-names',
+  '/personal-instructions',
+  '/project-memory',
+  '/context-env-inventory',
+  '/read-context-item',
+  '/launcher-status',
+  '/cloudcode-context-status',
+  '/native-migration-status',
+  '/host-theme',
+  '/host-install-path',
+  '/host-guard-status',
+  '/plugin-state',
+  '/runtime-info',
+  '/ide-sessions',
+  '/ide-status-summary'
+]);
+
+const HOST_TRANSPORT_MUTATING_BODY_FLAGS = [
+  'force',
+  'refresh',
+  'forceRefresh',
+  'bypassCache',
+  'noCache'
+];
+
+const HOST_TRANSPORT_UUID_FALLBACK_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const hostTransportInFlightByInstance = new WeakMap();
+const hostTransportSingleFlightStats = {
+  dedupedHits: 0,
+  inFlightCreations: 0,
+  bypassedRequests: 0,
+  abortedCalls: 0,
+  timedOutCalls: 0,
+  activeTimers: 0
+};
+
+function getHostTransportInFlightMap(transport) {
+  let map = hostTransportInFlightByInstance.get(transport);
+  if (!map) {
+    map = new Map();
+    hostTransportInFlightByInstance.set(transport, map);
+  }
+  return map;
+}
+
+function stableSerializeHostPayload(value, seen = new WeakSet()) {
+  if (value === null || value === undefined) return 'null';
+  const t = typeof value;
+  if (t === 'boolean' || t === 'number') {
+    return Number.isFinite(value) || t === 'boolean' ? JSON.stringify(value) : 'null';
+  }
+  if (t === 'string') return JSON.stringify(value);
+  if (t === 'function' || t === 'symbol' || t === 'bigint') return null;
+  if (typeof value === 'object') {
+    if (seen.has(value)) return null;
+    seen.add(value);
+    try {
+      if (Array.isArray(value)) {
+        const items = [];
+        for (let i = 0; i < value.length; i++) {
+          const itemStr = stableSerializeHostPayload(value[i], seen);
+          if (itemStr === null) return null;
+          items.push(itemStr);
+        }
+        return `[${items.join(',')}]`;
+      }
+      if (value instanceof Date) {
+        return JSON.stringify(value.toISOString());
+      }
+      const keys = Object.keys(value).sort();
+      const parts = [];
+      for (const k of keys) {
+        const v = value[k];
+        if (v === undefined) continue;
+        const valStr = stableSerializeHostPayload(v, seen);
+        if (valStr === null) return null;
+        parts.push(`${JSON.stringify(k)}:${valStr}`);
+      }
+      return `{${parts.join(',')}}`;
+    } finally {
+      seen.delete(value);
+    }
+  }
+  return null;
+}
+
+function serializeHostTransportSignature(routePath, body = {}) {
+  const cleanRoute = String(routePath || '').trim();
+  if (!cleanRoute) return null;
+  const normalizedBody = body && typeof body === 'object' ? body : {};
+  const bodySig = stableSerializeHostPayload(normalizedBody);
+  if (bodySig === null) return null;
+  return `${cleanRoute}::${bodySig}`;
+}
+
+function isHostTransportReadOnlyRequest(routePath, body = {}, opts = {}) {
+  const cleanRoute = String(routePath || '').trim();
+  if (!cleanRoute) return false;
+  const o = opts && typeof opts === 'object' ? opts : {};
+  if (o.singleFlight === false || o.bypassSingleFlight === true || o.noDedup === true) {
+    return false;
+  }
+  if (typeof o.method === 'string' && o.method.trim() && o.method.trim().toUpperCase() !== 'GET' && !HOST_TRANSPORT_READONLY_ROUTES.has(cleanRoute)) {
+    return false;
+  }
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    for (const flag of HOST_TRANSPORT_MUTATING_BODY_FLAGS) {
+      if (body[flag] === true) return false;
+    }
+    if (typeof body.action === 'string' && body.action.trim()) return false;
+    if (typeof body.mutation === 'string' && body.mutation.trim()) return false;
+    if (body.write === true || body.mutate === true) return false;
+  }
+  if (HOST_TRANSPORT_READONLY_ROUTES.has(cleanRoute)) {
+    return true;
+  }
+  return o.readOnly === true && !Object.prototype.hasOwnProperty.call(HOST_TRANSPORT_ROUTE_CAPABILITY_MAP, cleanRoute);
+}
+
+function createHostTransportAbortError(message = 'HOST_TRANSPORT_ABORTED') {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  err.code = 'ABORT_ERR';
+  return err;
+}
+
+function createHostTransportTimeoutError(routePath, timeoutMs) {
+  const err = new Error(`HOST_TRANSPORT_TIMEOUT (${routePath}, ${timeoutMs}ms)`);
+  err.name = 'TimeoutError';
+  err.code = 'ETIMEDOUT';
+  err.timeoutMs = timeoutMs;
+  err.route = routePath;
+  return err;
+}
+
+function awaitHostTransportWithGuards(workPromise, cleanRoute, opts = {}, onCallerCancel = null) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const signal = o.signal || null;
+  const timeoutMs = Number.isFinite(Number(o.timeoutMs)) && Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 0;
+  const setTimer = typeof o.setTimeout === 'function' ? o.setTimeout : setTimeout;
+  const clearTimer = typeof o.clearTimeout === 'function' ? o.clearTimeout : clearTimeout;
+
+  if (signal && signal.aborted) {
+    hostTransportSingleFlightStats.abortedCalls += 1;
+    if (typeof onCallerCancel === 'function') {
+      try { onCallerCancel('abort'); } catch { }
+    }
+    return Promise.reject(createHostTransportAbortError());
+  }
+  if (!signal && timeoutMs <= 0) {
+    return workPromise;
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timerId = null;
+
+    const cleanup = () => {
+      if (timerId !== null) {
+        try { clearTimer(timerId); } catch { }
+        timerId = null;
+        hostTransportSingleFlightStats.activeTimers = Math.max(0, hostTransportSingleFlightStats.activeTimers - 1);
+      }
+      if (signal && typeof signal.removeEventListener === 'function') {
+        try { signal.removeEventListener('abort', onAbort); } catch { }
+      }
+    };
+
+    const finishResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(val);
+    };
+
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      hostTransportSingleFlightStats.abortedCalls += 1;
+      if (typeof onCallerCancel === 'function') {
+        try { onCallerCancel('abort'); } catch { }
+      }
+      finishReject(createHostTransportAbortError());
+    };
+
+    if (signal && typeof signal.addEventListener === 'function') {
+      try {
+        signal.addEventListener('abort', onAbort, { once: true });
+      } catch {
+        signal.addEventListener('abort', onAbort);
+      }
+    }
+
+    if (timeoutMs > 0) {
+      hostTransportSingleFlightStats.activeTimers += 1;
+      timerId = setTimer(() => {
+        timerId = null;
+        hostTransportSingleFlightStats.activeTimers = Math.max(0, hostTransportSingleFlightStats.activeTimers - 1);
+        if (settled) return;
+        hostTransportSingleFlightStats.timedOutCalls += 1;
+        if (typeof onCallerCancel === 'function') {
+          try { onCallerCancel('timeout'); } catch { }
+        }
+        finishReject(createHostTransportTimeoutError(cleanRoute, timeoutMs));
+      }, timeoutMs);
+    }
+
+    Promise.resolve(workPromise).then(finishResolve, finishReject);
+  });
+}
+
+function getHostTransportSingleFlightStats() {
+  const transport = getActiveHostTransport();
+  const inFlightSize = transport ? (hostTransportInFlightByInstance.get(transport)?.size || 0) : 0;
+  return {
+    ...hostTransportSingleFlightStats,
+    inFlightSize
+  };
+}
+
+function clearHostTransportInFlight(transportOverride = null) {
+  const target = transportOverride || getActiveHostTransport();
+  if (!target) return 0;
+  const map = hostTransportInFlightByInstance.get(target);
+  if (!map) return 0;
+  const count = map.size;
+  for (const entry of map.values()) {
+    try { entry.abortController?.abort?.(); } catch { }
+  }
+  map.clear();
+  return count;
+}
+
 async function invokeHostTransport(routePath, body = {}, opts = {}) {
   const transport = getActiveHostTransport();
   if (!transport) {
@@ -185,7 +440,94 @@ async function invokeHostTransport(routePath, body = {}, opts = {}) {
       error: '当前 IDE 宿主模式不支持该桌面端专属功能'
     };
   }
-  return await transport.invoke(cleanRoute, body || {}, opts || {});
+  const payload = body || {};
+  const callOpts = opts && typeof opts === 'object' ? opts : {};
+
+  if (callOpts.signal && callOpts.signal.aborted) {
+    hostTransportSingleFlightStats.abortedCalls += 1;
+    throw createHostTransportAbortError();
+  }
+
+  const readOnlyEligible = isHostTransportReadOnlyRequest(cleanRoute, payload, callOpts);
+  const sigKey = readOnlyEligible ? serializeHostTransportSignature(cleanRoute, payload) : null;
+
+  if (!sigKey) {
+    hostTransportSingleFlightStats.bypassedRequests += 1;
+    const localController = typeof AbortController === 'function' ? new AbortController() : null;
+    const downstreamOpts = { ...callOpts };
+    if (localController && !downstreamOpts.signal) {
+      downstreamOpts.signal = localController.signal;
+    }
+    let rawPromise;
+    try {
+      rawPromise = Promise.resolve(transport.invoke(cleanRoute, payload, downstreamOpts));
+    } catch (syncErr) {
+      rawPromise = Promise.reject(syncErr);
+    }
+    return await awaitHostTransportWithGuards(rawPromise, cleanRoute, callOpts, () => {
+      try { localController?.abort?.(); } catch { }
+    });
+  }
+
+  const inFlightMap = getHostTransportInFlightMap(transport);
+  let entry = inFlightMap.get(sigKey);
+  if (entry) {
+    hostTransportSingleFlightStats.dedupedHits += 1;
+  } else {
+    hostTransportSingleFlightStats.inFlightCreations += 1;
+    const sharedController = typeof AbortController === 'function' ? new AbortController() : null;
+    const baseOpts = { ...callOpts };
+    delete baseOpts.signal;
+    delete baseOpts.timeoutMs;
+    delete baseOpts.setTimeout;
+    delete baseOpts.clearTimeout;
+    if (sharedController) {
+      baseOpts.signal = sharedController.signal;
+    }
+    entry = {
+      key: sigKey,
+      abortController: sharedController,
+      activeWaiters: 0,
+      promise: null
+    };
+    let invokedPromise;
+    try {
+      invokedPromise = Promise.resolve(transport.invoke(cleanRoute, payload, baseOpts));
+    } catch (syncErr) {
+      invokedPromise = Promise.reject(syncErr);
+    }
+    const workPromise = invokedPromise.finally(() => {
+      if (inFlightMap.get(sigKey) === entry) {
+        inFlightMap.delete(sigKey);
+      }
+    });
+    // 防止全部等待者提前取消后底层 Promise 拒绝产生未捕获异常
+    workPromise.catch(() => { });
+    entry.promise = workPromise;
+    inFlightMap.set(sigKey, entry);
+  }
+
+  entry.activeWaiters += 1;
+  let waiterReleased = false;
+  const releaseWaiter = (wasCancelled) => {
+    if (waiterReleased) return;
+    waiterReleased = true;
+    entry.activeWaiters = Math.max(0, entry.activeWaiters - 1);
+    if (wasCancelled && entry.activeWaiters === 0) {
+      if (inFlightMap.get(sigKey) === entry) {
+        inFlightMap.delete(sigKey);
+      }
+      try { entry.abortController?.abort?.(); } catch { }
+    }
+  };
+
+  try {
+    return await awaitHostTransportWithGuards(entry.promise, cleanRoute, callOpts, () => {
+      releaseWaiter(true);
+    });
+  } finally {
+    releaseWaiter(false);
+  }
 }
 
 function getHostTransportRouteOverride() {
@@ -193,12 +535,13 @@ function getHostTransportRouteOverride() {
   if (!transport || typeof transport.getActiveRoute !== 'function') {
     return null;
   }
+  const uuidRe = typeof UUID_STRICT_RE !== 'undefined' ? UUID_STRICT_RE : HOST_TRANSPORT_UUID_FALLBACK_RE;
   try {
     const raw = transport.getActiveRoute();
     if (!raw) return null;
     if (typeof raw === 'string') {
       const id = raw.trim();
-      return UUID_STRICT_RE.test(id) ? { activeId: id, panes: [id] } : null;
+      return uuidRe.test(id) ? { activeId: id, panes: [id] } : null;
     }
     if (typeof raw === 'object') {
       const panes = [];
@@ -207,14 +550,14 @@ function getHostTransportRouteOverride() {
       for (const item of rawPanes) {
         const id = String(item || '').trim();
         const lower = id.toLowerCase();
-        if (UUID_STRICT_RE.test(id) && !seen.has(lower)) {
+        if (uuidRe.test(id) && !seen.has(lower)) {
           seen.add(lower);
           panes.push(id);
         }
       }
       const activeRaw = typeof raw.activeId === 'string' ? raw.activeId.trim() : '';
       let activeId = null;
-      if (UUID_STRICT_RE.test(activeRaw)) {
+      if (uuidRe.test(activeRaw)) {
         activeId = panes.find(p => p.toLowerCase() === activeRaw.toLowerCase()) || activeRaw;
         if (!seen.has(activeRaw.toLowerCase())) {
           panes.unshift(activeId);
@@ -227,4 +570,24 @@ function getHostTransportRouteOverride() {
     }
   } catch { }
   return null;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    DEFAULT_DESKTOP_HOST_CAPABILITIES,
+    HOST_TRANSPORT_ROUTE_CAPABILITY_MAP,
+    HOST_TRANSPORT_READONLY_ROUTES,
+    normalizeHostCapabilities,
+    getActiveHostTransport,
+    hasHostTransport,
+    getHostCapabilities,
+    isEmbeddedIdeHost,
+    hasHostTransportRoute,
+    isHostTransportReadOnlyRequest,
+    serializeHostTransportSignature,
+    getHostTransportSingleFlightStats,
+    clearHostTransportInFlight,
+    invokeHostTransport,
+    getHostTransportRouteOverride
+  };
 }

@@ -30,6 +30,8 @@
     return (sh - ch - st) <= thresholdPx;
   }
 
+  const PASSIVE_GESTURE_EVENTS = Object.freeze(['wheel', 'touchstart', 'touchmove', 'mousedown', 'pointerdown']);
+
   function createQuotaScrollGuard(options = {}) {
     const resolveContainers = typeof options.resolveContainers === 'function'
       ? options.resolveContainers
@@ -37,6 +39,16 @@
     const isPanelVisible = typeof options.isPanelVisible === 'function'
       ? options.isPanelVisible
       : () => true;
+    const docRef = options.document || (typeof document !== 'undefined' ? document : null);
+    const isPageHidden = typeof options.isPageHidden === 'function'
+      ? options.isPageHidden
+      : () => {
+        try {
+          return Boolean(docRef && (docRef.hidden === true || docRef.visibilityState === 'hidden'));
+        } catch {
+          return false;
+        }
+      };
     const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
     const setTimer = typeof options.setTimeout === 'function' ? options.setTimeout : setTimeout;
     const clearTimer = typeof options.clearTimeout === 'function' ? options.clearTimeout : clearTimeout;
@@ -49,11 +61,33 @@
 
     const anchorsById = new Map();
     const boundNodes = new WeakSet();
+    const boundListeners = [];
     let restoreTimers = [];
     let userIntentAtMs = 0;
     let programmatic = false;
     let disposed = false;
     let roundLogs = [];
+    let skippedHiddenCount = 0;
+    let lastWriteCount = 0;
+    let visibilityBound = false;
+
+    function addTrackedPassiveListener(target, evt, fn) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(evt, fn, { passive: true });
+      boundListeners.push({ target, evt, fn });
+    }
+
+    function ensureVisibilityListener() {
+      if (visibilityBound || disposed || !docRef || typeof docRef.addEventListener !== 'function') return;
+      visibilityBound = true;
+      const onVisibilityChange = () => {
+        if (disposed) return;
+        if (isPageHidden()) {
+          clearTimers();
+        }
+      };
+      addTrackedPassiveListener(docRef, 'visibilitychange', onVisibilityChange);
+    }
 
     function clearTimers() {
       for (const tid of restoreTimers) {
@@ -69,47 +103,76 @@
     }
 
     function recordAnchorForNode(id, node) {
-      if (!id || !node || typeof node.scrollTop !== 'number') return;
+      if (!id || !node || typeof node.scrollTop !== 'number') return false;
+      const nextTop = Math.max(0, Number(node.scrollTop) || 0);
+      const nextStickBottom = isAtBottom(node);
+      const nextScrollHeight = Number(node.scrollHeight) || 0;
+      const nextClientHeight = Number(node.clientHeight) || 0;
+      const prev = anchorsById.get(id);
+      if (
+        prev
+        && prev.scrollTop === nextTop
+        && prev.stickBottom === nextStickBottom
+        && prev.scrollHeight === nextScrollHeight
+        && prev.clientHeight === nextClientHeight
+      ) {
+        return false;
+      }
       anchorsById.set(id, {
-        scrollTop: Math.max(0, Number(node.scrollTop) || 0),
-        stickBottom: isAtBottom(node),
-        scrollHeight: Number(node.scrollHeight) || 0,
-        clientHeight: Number(node.clientHeight) || 0,
+        scrollTop: nextTop,
+        stickBottom: nextStickBottom,
+        scrollHeight: nextScrollHeight,
+        clientHeight: nextClientHeight,
         recordedAtMs: nowFn()
       });
+      return true;
     }
 
     function bindContainers() {
+      if (disposed) return 0;
+      ensureVisibilityListener();
+      if (isPageHidden()) {
+        skippedHiddenCount += 1;
+        return 0;
+      }
+      let newlyBound = 0;
       const list = resolveContainers() || [];
       for (const item of list) {
         if (!item || !item.node || !item.id || boundNodes.has(item.node)) continue;
         const { id, node } = item;
         if (typeof node.addEventListener !== 'function') continue;
         boundNodes.add(node);
+        newlyBound += 1;
 
         const onUserGesture = () => {
+          if (disposed || isPageHidden()) return;
           userIntentAtMs = nowFn();
           cancelRestore();
           recordAnchorForNode(id, node);
         };
-        for (const evt of ['wheel', 'touchstart', 'mousedown', 'pointerdown']) {
-          node.addEventListener(evt, onUserGesture, { passive: true });
+        for (const evt of PASSIVE_GESTURE_EVENTS) {
+          addTrackedPassiveListener(node, evt, onUserGesture);
         }
-        node.addEventListener('scroll', () => {
-          if (programmatic) return;
+        addTrackedPassiveListener(node, 'scroll', () => {
+          if (programmatic || disposed || isPageHidden()) return;
           userIntentAtMs = nowFn();
           cancelRestore();
           recordAnchorForNode(id, node);
-        }, { passive: true });
-        node.addEventListener('keydown', (ev) => {
+        });
+        addTrackedPassiveListener(node, 'keydown', (ev) => {
           if (ev && SCROLL_KEYS.has(ev.key)) {
             onUserGesture();
           }
         });
       }
+      return newlyBound;
     }
 
     function captureSnapshot() {
+      if (disposed || isPageHidden()) {
+        if (!disposed) skippedHiddenCount += 1;
+        return [];
+      }
       bindContainers();
       const captured = [];
       const list = resolveContainers() || [];
@@ -122,23 +185,38 @@
         const preservePrev = curTop === 0 && prev && prev.scrollTop > 0 && (nowFn() - userIntentAtMs) >= userIntentGraceMs;
         const effectiveTop = preservePrev ? prev.scrollTop : curTop;
         const stickBottom = preservePrev ? Boolean(prev.stickBottom) : isAtBottom(item.node);
-        anchorsById.set(item.id, {
-          scrollTop: effectiveTop,
-          stickBottom,
-          scrollHeight: Number(item.node.scrollHeight) || 0,
-          clientHeight: Number(item.node.clientHeight) || 0,
-          recordedAtMs: nowFn()
-        });
+        const scrollHeight = Number(item.node.scrollHeight) || 0;
+        const clientHeight = Number(item.node.clientHeight) || 0;
+        if (
+          !prev
+          || prev.scrollTop !== effectiveTop
+          || prev.stickBottom !== stickBottom
+          || prev.scrollHeight !== scrollHeight
+          || prev.clientHeight !== clientHeight
+        ) {
+          anchorsById.set(item.id, {
+            scrollTop: effectiveTop,
+            stickBottom,
+            scrollHeight,
+            clientHeight,
+            recordedAtMs: nowFn()
+          });
+        }
         captured.push({ id: item.id, node: item.node, scrollTop: effectiveTop, stickBottom });
       }
       return captured;
     }
 
     function applyRestoreOnce(entries, reason = 'redraw') {
-      if (disposed || !isPanelVisible()) return { applied: false, skippedReason: 'hidden_or_disposed' };
+      if (disposed) return { applied: false, changed: false, writeCount: 0, skippedReason: 'hidden_or_disposed' };
+      if (isPageHidden()) {
+        skippedHiddenCount += 1;
+        return { applied: false, changed: false, writeCount: 0, skippedReason: 'page_hidden' };
+      }
+      if (!isPanelVisible()) return { applied: false, changed: false, writeCount: 0, skippedReason: 'hidden_or_disposed' };
       const elapsedSinceIntent = nowFn() - userIntentAtMs;
       if (userIntentAtMs > 0 && elapsedSinceIntent < userIntentGraceMs) {
-        return { applied: false, skippedReason: 'user_intent_active' };
+        return { applied: false, changed: false, writeCount: 0, skippedReason: 'user_intent_active' };
       }
 
       const targets = Array.isArray(entries) && entries.length
@@ -148,31 +226,49 @@
             .map(item => ({ id: item.id, node: item.node, ...anchorsById.get(item.id) }));
 
       const appliedList = [];
+      let writeCount = 0;
       programmatic = true;
       try {
         for (const t of targets) {
           if (!t || !t.node || typeof t.node.scrollTop !== 'number') continue;
+          const curTop = Number(t.node.scrollTop);
           const desired = t.stickBottom && Number(t.node.scrollHeight) > Number(t.node.clientHeight)
             ? Math.max(0, Number(t.node.scrollHeight) - Number(t.node.clientHeight))
             : t.scrollTop;
           const clamped = clampScrollTop(t.node, desired);
-          if (Math.abs(Number(t.node.scrollTop) - clamped) > 1) {
+          const needsWrite = Math.abs(curTop - clamped) > 1;
+          if (needsWrite) {
             t.node.scrollTop = clamped;
+            writeCount += 1;
           }
-          appliedList.push({ id: t.id, scrollTop: Number(t.node.scrollTop), desired: clamped, stickBottom: Boolean(t.stickBottom) });
+          appliedList.push({
+            id: t.id,
+            scrollTop: needsWrite ? Number(t.node.scrollTop) : curTop,
+            desired: clamped,
+            stickBottom: Boolean(t.stickBottom),
+            written: needsWrite
+          });
         }
       } finally {
         programmatic = false;
       }
 
-      roundLogs.push({ atMs: nowFn(), reason, targets: appliedList });
-      if (roundLogs.length > 40) roundLogs.shift();
-      return { applied: true, targets: appliedList };
+      lastWriteCount = writeCount;
+      if (writeCount > 0) {
+        roundLogs.push({ atMs: nowFn(), reason, writeCount, targets: appliedList });
+        if (roundLogs.length > 40) roundLogs.shift();
+      }
+      return { applied: true, changed: writeCount > 0, writeCount, targets: appliedList };
     }
 
     function armRestoreAfterRedraw(entries = null, reason = 'redraw') {
       clearTimers();
       if (disposed || !isPanelVisible()) return;
+      if (isPageHidden()) {
+        skippedHiddenCount += 1;
+        return;
+      }
+      ensureVisibilityListener();
       const snap = Array.isArray(entries) ? entries : captureSnapshot();
       if (!snap.length) return;
       for (const delay of restoreStepsMs) {
@@ -188,6 +284,10 @@
     }
 
     function restoreOnReopen() {
+      if (disposed || isPageHidden()) {
+        if (!disposed) skippedHiddenCount += 1;
+        return;
+      }
       bindContainers();
       armRestoreAfterRedraw(null, 'reopen');
     }
@@ -199,6 +299,9 @@
         anchors,
         activeTimerCount: restoreTimers.length,
         userIntentAtMs,
+        skippedHiddenCount,
+        lastWriteCount,
+        boundListenerCount: boundListeners.length,
         roundLogs: roundLogs.slice()
       };
     }
@@ -206,6 +309,15 @@
     function destroy() {
       disposed = true;
       clearTimers();
+      for (const item of boundListeners) {
+        try {
+          if (item.target && typeof item.target.removeEventListener === 'function') {
+            item.target.removeEventListener(item.evt, item.fn);
+          }
+        } catch { }
+      }
+      boundListeners.length = 0;
+      visibilityBound = false;
     }
 
     return {
