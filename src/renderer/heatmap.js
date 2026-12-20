@@ -6340,6 +6340,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         }
       }
     }
+    const extraQuotaCells = wrap.querySelectorAll?.('[data-quota-day-cell="true"]');
+    if (extraQuotaCells) {
+      for (const qEl of extraQuotaCells) {
+        const lvl = Number(qEl.getAttribute?.('data-level') || 0);
+        if (lvl >= 0 && lvl < 5) qEl.setAttribute('data-heat-color', scale[lvl]);
+      }
+    }
     // 若当前在每周 / 每月 / 今年 / 累计视图，内联填充色或强调色需重绘以同步
     if (st.range === 'week' || st.range === 'month' || st.range === 'year' || st.range === 'all') {
       renderAll();
@@ -8105,11 +8112,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const c = doc.createElement('span');
             c.className = `om-v-w2-cell${d.isFuture ? ' is-future' : (isUnobs ? ' is-unobserved' : (d.val > 0 ? '' : ' is-unused'))}`;
             if (isQuota) {
-              c.setAttribute('data-quota-day-cell', 'true');
-              c.setAttribute('data-date', d.key);
-              c.setAttribute('data-observed', String(d.observed));
-              c.setAttribute('data-level', String(d.baseLevel));
-              if (!d.isFuture && d.observed) c.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
+              qm.decorateExtraDayCell(c, d.key, d.observed, d.baseLevel, d.isFuture, null);
             } else if (!d.isFuture && d.rec.total > 0) {
               c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
             }
@@ -8146,7 +8149,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         stageEl.appendChild(createDetailBanner({
           title: `${selWkObj.weekCode} (${selWkObj.rangeLabel})`,
           badge: shareTxt,
-          s1: `${copy.detailTotal}: ${fmtWkTotal(selWkObj)}${isQuota && selWkObj.hasReset ? ' · ' + qm.label('reset') : ''}`,
+          s1: `${isQuota ? qm.label('total') : copy.detailTotal}: ${fmtWkTotal(selWkObj)}${isQuota && selWkObj.hasReset ? ' · ' + qm.label('reset') : ''}`,
           s2: isQuota
             ? `${copy.summaryDailyAvgPrefix}: ${selWkObj.observedDays > 0 ? qm.formatCompact(selWkObj.total / selWkObj.observedDays) : '—'}`
             : `${copy.detailCost}: ${omHmFormatUsd(selWkObj.costUSD)}`,
@@ -8198,14 +8201,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const c = doc.createElement('span');
             c.className = `om-v-w1-cell${d.isFuture ? ' is-future' : (isUnobs ? ' is-unobserved' : (d.val > 0 ? '' : ' is-unused'))}`;
             if (isQuota) {
-              c.setAttribute('data-quota-day-cell', 'true');
-              c.setAttribute('data-date', d.key);
-              c.setAttribute('data-observed', String(d.observed));
-              c.setAttribute('data-level', String(d.baseLevel));
-              c.title = d.isFuture
-                ? `${d.key} · ${copy.futureTip}`
-                : (d.observed ? `${d.key} · ${qm.formatAnnotated(d.val, d.meta)}` : `${d.key} · ${qm.label('missing')}`);
-              if (!d.isFuture && d.observed) c.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
+              const cTitle = d.isFuture ? `${d.key} · ${copy.futureTip}` : (d.observed ? `${d.key} · ${qm.formatAnnotated(d.val, d.meta)}` : `${d.key} · ${qm.label('missing')}`);
+              qm.decorateExtraDayCell(c, d.key, d.observed, d.baseLevel, d.isFuture, cTitle);
             } else {
               c.title = `${d.key} · ${d.isFuture ? copy.futureTip : `${omHmShortTok(d.rec.total)} Tokens`}`;
               if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
@@ -8902,16 +8899,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               return;
             }
             if (isQuota && !d.observed) {
-              const uDot = createSvgNode('circle');
-              uDot.setAttribute('cx', cx.toFixed(1));
-              uDot.setAttribute('cy', baseY.toFixed(1));
-              uDot.setAttribute('r', '2.1');
-              uDot.setAttribute('fill', 'none');
-              uDot.setAttribute('stroke', 'var(--om-hm-m-future)');
-              uDot.setAttribute('stroke-width', '1');
-              uDot.setAttribute('stroke-dasharray', '1.5 1.5');
-              uDot.setAttribute('data-om-hm-unobserved-dot', d.date);
-              svg.appendChild(uDot);
+              qm.appendUnobservedDot(svg, createSvgNode, cx, baseY, d.date);
               return;
             }
             if (!d.tokens || d.tokens <= 0) {
@@ -9366,16 +9354,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                 fDot.setAttribute('opacity', '0.55');
                 grp.appendChild(fDot);
               } else if (isMissing) {
-                const uDot = createSvgNode('circle');
-                uDot.setAttribute('cx', cx.toFixed(1));
-                uDot.setAttribute('cy', baseY.toFixed(1));
-                uDot.setAttribute('r', '2.1');
-                uDot.setAttribute('fill', 'none');
-                uDot.setAttribute('stroke', 'var(--om-hm-m-future)');
-                uDot.setAttribute('stroke-width', '1');
-                uDot.setAttribute('stroke-dasharray', '1.5 1.5');
-                uDot.setAttribute('data-om-hm-unobserved-dot', d.date);
-                grp.appendChild(uDot);
+                qm.appendUnobservedDot(grp, createSvgNode, cx, baseY, d.date);
               } else {
                 const normV = scaleCtx.map(d.tokens || 0);
                 const r = d.tokens > 0 ? (2.3 + normV * 2.1) : 2.1;
@@ -9689,16 +9668,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               fRay.setAttribute('stroke-dasharray', '1.5 2.5');
               g.appendChild(fRay);
             } else if (isQuota && !d.observed) {
-              const uDot = createSvgNode('circle');
-              uDot.setAttribute('cx', (cx + cos * (rInner + 3)).toFixed(1));
-              uDot.setAttribute('cy', (cy + sin * (rInner + 3)).toFixed(1));
-              uDot.setAttribute('r', '2');
-              uDot.setAttribute('fill', 'none');
-              uDot.setAttribute('stroke', 'var(--om-hm-m-future)');
-              uDot.setAttribute('stroke-width', '1');
-              uDot.setAttribute('stroke-dasharray', '1.4 1.4');
-              uDot.setAttribute('data-om-hm-unobserved-dot', d.date);
-              g.appendChild(uDot);
+              qm.appendUnobservedDot(g, createSvgNode, cx + cos * (rInner + 3), cy + sin * (rInner + 3), d.date, 2, '1.4 1.4');
             } else if (!d.tokens || d.tokens <= 0) {
               const zDot = createSvgNode('circle');
               zDot.setAttribute('cx', (cx + cos * (rInner + 3)).toFixed(1));
@@ -10360,7 +10330,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const statGrid = doc.createElement('div');
         statGrid.className = 'om-hm-detail-grid';
         const detailRows = isQuota ? [
-          [copy.detailTotal, fmtYTotal(mItem.tokens, mItem.hasEstimated, mItem.observedDays > 0)],
+          [qm.label('total'), fmtYTotal(mItem.tokens, mItem.hasEstimated, mItem.observedDays > 0)],
           [copy.summaryDailyAvgPrefix, mItem.observedDays > 0 ? fmtYCompact(mItem.tokens / mItem.observedDays) : '—'],
           [copy.weekActiveDays, `${mItem.activeDays} / ${mItem.observedDays}`],
           [qm.label('reset'), mItem.hasReset ? qm.label('reset') : '—']
@@ -10591,7 +10561,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         yearContainer.appendChild(createDetailBanner({
           title: omHmFormatYearMonth(win.targetYear, selM.monthNum),
           badge: selM.tokens > 0 ? activeMonthBadge : (selM.isFuture ? copy.futureTip : (isQuota && selM.observedDays === 0 ? qm.label('missing') : idleMonthBadge)),
-          s1: `${copy.detailTotal}: ${fmtYTotal(selM.tokens, selM.hasEstimated, selM.observedDays > 0)}`,
+          s1: `${isQuota ? qm.label('total') : copy.detailTotal}: ${fmtYTotal(selM.tokens, selM.hasEstimated, selM.observedDays > 0)}`,
           s2: isQuota
             ? `${copy.summaryDailyAvgPrefix}: ${selM.observedDays > 0 ? fmtYCompact(selM.tokens / selM.observedDays) : '—'}`
             : `${copy.detailCost}: ${omHmFormatUsd(selM.costUSD, st.lang)}`,
@@ -11404,7 +11374,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               title: omHmIsolateRtl(`${dayObj.date} · ${omHmTr('hmDyn.dailyProgress', null, 'Daily Progress')}`, st.lang),
               badge: omHmIsolateRtl(`${omHmTr('hmDyn.cumulative', null, 'Cumulative')} ${pctVal}%`, st.lang),
               s1: isQuota
-                ? `${copy.cumDayDelta}: ${dayObj.observed ? '+' + qm.formatAnnotated(dayObj.tokens, dayObj) : qm.label('missing')}`
+                ? `${copy.cumDayDelta}: ${dayObj.observed ? qm.formatSignedAnnotated(dayObj.tokens, dayObj) : qm.label('missing')}`
                 : `${copy.cumDayDelta}: +${omHmShortTok(dayObj.tokens)}`,
               s2: `${copy.cumTotalLbl}: ${fmtCShort(dayObj.cumTokens)}`,
               s3: isQuota ? '' : `${copy.detailCost}: ${omHmFormatUsd(dayObj.costUSD)}`,
@@ -11423,7 +11393,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             colBtn.type = 'button';
             colBtn.className = 'om-v-c3-wcol';
             colBtn.title = isQuota
-              ? `${wd.date} · ${wd.observed ? '+' + qm.formatAnnotated(wd.tokens, wd) : qm.label('missing')} · ${copy.cumTotalLbl} ${qm.formatShort(wd.cumTokens)}`
+              ? `${wd.date} · ${wd.observed ? qm.formatSignedAnnotated(wd.tokens, wd) : qm.label('missing')} · ${copy.cumTotalLbl} ${qm.formatShort(wd.cumTokens)}`
               : `${wd.date} · +${omHmShortTok(wd.tokens)} · ${copy.cumTotalLbl} ${omHmShortTok(wd.cumTokens)}`;
             const barBox = doc.createElement('div');
             barBox.className = 'om-v-c3-wbar-box';
@@ -11435,11 +11405,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const isUnobs = isQuota && !wd.observed;
             wCell.className = `om-v-c3-wcell${isUnobs ? ' is-unobserved' : ''}`;
             if (isQuota) {
-              wCell.setAttribute('data-quota-day-cell', 'true');
-              wCell.setAttribute('data-date', wd.date);
-              wCell.setAttribute('data-observed', String(wd.observed));
-              wCell.setAttribute('data-level', String(wd.baseLevel));
-              if (!isUnobs) wCell.style.backgroundColor = `var(--om-hm-lvl-${wd.baseLevel})`;
+              qm.decorateExtraDayCell(wCell, wd.date, wd.observed, wd.baseLevel, false, null);
             } else {
               wCell.style.backgroundColor = wd.tokens > 0 ? `var(--om-v-lvl-${wd.qLevel})` : 'var(--unused-cell)';
               if (wd.tokens <= 0) wCell.style.border = '1px solid var(--unused-border)';
@@ -11587,17 +11553,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             seg.className = `om-v-spec-seg${d.date === selDay.date ? ' is-selected' : ''}${isUnobs ? ' is-unobserved' : ''}`;
             seg.style.width = `${wPct.toFixed(3)}%`;
             if (isQuota) {
-              seg.setAttribute('data-quota-day-cell', 'true');
-              seg.setAttribute('data-date', d.date);
-              seg.setAttribute('data-observed', String(d.observed));
-              seg.setAttribute('data-level', String(d.baseLevel));
-              if (isUnobs) {
-                seg.style.backgroundColor = 'transparent';
-                seg.style.border = '1px dashed var(--om-hm-border)';
-              } else {
-                seg.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
-              }
-              seg.title = `${d.date} · ${d.observed ? qm.formatAnnotated(d.tokens, d) : qm.label('missing')}`;
+              qm.decorateExtraDayCell(seg, d.date, d.observed, d.baseLevel, false, `${d.date} · ${d.observed ? qm.formatAnnotated(d.tokens, d) : qm.label('missing')}`, true);
             } else {
               seg.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
               seg.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
@@ -11630,12 +11586,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             cell.type = 'button';
             cell.className = `om-v-c4-tcell${d.date === selDay.date ? ' is-selected' : ''}${isUnobs ? ' is-unobserved' : ''}`;
             if (isQuota) {
-              cell.setAttribute('data-quota-day-cell', 'true');
-              cell.setAttribute('data-date', d.date);
-              cell.setAttribute('data-observed', String(d.observed));
-              cell.setAttribute('data-level', String(d.baseLevel));
-              if (!isUnobs) cell.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
-              cell.title = `${d.date} · ${d.observed ? qm.formatAnnotated(d.tokens, d) : qm.label('missing')}`;
+              qm.decorateExtraDayCell(cell, d.date, d.observed, d.baseLevel, false, `${d.date} · ${d.observed ? qm.formatAnnotated(d.tokens, d) : qm.label('missing')}`);
             } else {
               cell.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
               if (d.tokens <= 0) cell.style.border = '1px solid var(--unused-border)';
@@ -11665,7 +11616,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           rootEl.appendChild(createDetailBanner({
             title: omHmIsolateRtl(`${omHmTr('hmDyn.selectedDay', null, 'Selected Day')}: ${selDay.date}`, st.lang),
             badge: rankBadge,
-            s1: `${copy.detailTotal}: ${isQuota ? (selDay.observed ? qm.formatAnnotated(selDay.tokens, selDay) : '—') : omHmShortTok(selDay.tokens)}`,
+            s1: `${isQuota ? qm.label('total') : copy.detailTotal}: ${isQuota ? (selDay.observed ? qm.formatAnnotated(selDay.tokens, selDay) : '—') : omHmShortTok(selDay.tokens)}`,
             s2: `${copy.cumShareLbl}: ${selDay.observed ? ((selDay.tokens / totalRef) * 100).toFixed(2) + '%' : '—'}`,
             s3: isQuota ? '' : `${copy.detailCost}: ${omHmFormatUsd(selDay.costUSD)}`,
             isLocked: true,
@@ -11727,7 +11678,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rulerTop = doc.createElement('div');
         rulerTop.className = 'om-hm-cum-ruler-top';
         const rulerLbl = doc.createElement('span');
-        rulerLbl.textContent = copy.cumRulerLabel;
+        rulerLbl.textContent = isQuota ? qm.rulerTitle(copy.cumRulerLabel) : copy.cumRulerLabel;
         const rulerBadge = doc.createElement('span');
         rulerBadge.className = 'om-hm-cum-ruler-badge';
         if (summary.ruler.status === 'zero') {
@@ -12234,7 +12185,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     };
 
     const syncQuotaThresholdsInPlace = (nextSpec) => {
-      if (isQuota) qm.syncThresholdsInPlace(cellByDate, nextSpec, copy, quotaThresholdSyncHooks);
+      if (isQuota) qm.syncThresholdsInPlace(cellByDate, nextSpec, copy, quotaThresholdSyncHooks, resolveEffectiveScale(isLight));
     };
 
     const footRight = doc.createElement('div');

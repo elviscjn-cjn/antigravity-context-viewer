@@ -524,14 +524,16 @@ function activityPage(data, navState, hour = 23, legacy = false, extraOpts = {})
     removeEventListener(k, fn) { winListeners[k] = (winListeners[k] || []).filter(f => f !== fn); },
     dispatchEvent(ev) { for (const fn of (winListeners[ev?.type] || []).slice()) fn(ev); return true; }
   };
+  const { saveBridge, ...renderExtraOpts } = extraOpts || {};
   const context = vm.createContext({
     document: doc, window: winObj, CustomEvent: MockCustomEvent, console, setTimeout, clearTimeout,
+    userActionSeq: 0,
     Date: class extends Date {
       constructor(...args) { super(...(args.length ? args : [2026, 11, 19, hour])); }
       static now() { return new Date(2026, 11, 19, hour).getTime(); }
     },
     __AG_NORMALIZE_PANEL_LANG__: lang => lang,
-    saveSettingsPayloadBridge: async (payload) => { savedHostPayloads.push(payload); return { ok: true }; },
+    saveSettingsPayloadBridge: saveBridge || (async (payload) => { savedHostPayloads.push(payload); return { ok: true }; }),
     localStorage: { getItem: k => store.get(k) || null, setItem: (k, v) => store.set(k, v) }
   });
   for (const name of legacy ? ['heatmap.js'] : ['heatmap.js', 'quota-activity.js']) {
@@ -540,10 +542,10 @@ function activityPage(data, navState, hour = 23, legacy = false, extraOpts = {})
   }
   const ctrl = context.window.renderProfileHeatmapInto(mount, data, {
     lang: 'en', todayStr: today, navState, subviews: legacy ? { day: 'daily_slots_line' } : undefined,
-    ...extraOpts
+    ...renderExtraOpts
   });
   return {
-    ctrl, mount, store, savedHostPayloads, win: winObj, CustomEvent: MockCustomEvent,
+    ctrl, mount, store, savedHostPayloads, win: winObj, CustomEvent: MockCustomEvent, context,
     get: query => mount.querySelector(query), all: query => mount.querySelectorAll(query)
   };
 }
@@ -564,7 +566,7 @@ function activityFixture() {
   };
 }
 
-test('profile switches a single pool across all three calendars with independent percentage thresholds and four-slot inspection', () => {
+test('profile switches a single pool across all three calendars with independent percentage thresholds and four-slot inspection', async () => {
   const { get, ctrl, all, store, savedHostPayloads } = activityPage(activityFixture());
   const tokens = ctrl.getHeatThresholdConfig();
   get('[data-om-metric="quota"]').click();
@@ -594,6 +596,7 @@ test('profile switches a single pool across all three calendars with independent
   assert.equal(inputs.length, 3);
   inputs.forEach((input, i) => { input.value = [10, 20, 30][i]; });
   get('[data-quota-apply="true"]').click();
+  await new Promise(r => setImmediate(r));
   assert.equal(get('[data-om-hm-cell="true"][data-date="' + today + '"]').getAttribute('data-level'), '3');
   assert.deepEqual([...savedHostPayloads.at(-1)?.uiPreferences?.quotaHeatThresholdConfig?.thresholdsPct], [10, 20, 30]);
   const selector = get('[data-om-quota-pool]');
@@ -2291,6 +2294,7 @@ test('palette drawer quota thresholds validate, preview live across views, handl
   assert.match(get('[data-om-hm-lvl-range="1"]').textContent, /2\.5%/);
 
   inputs[2].fire('keydown', { key: 'Enter' });
+  await new Promise(r => setImmediate(r));
   assert.equal(savedHostPayloads.length, beforeSaves + 1);
   assert.deepEqual(JSON.parse(JSON.stringify(ctrl.getQuotaHeatThresholdConfig())), { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] });
 
@@ -2361,5 +2365,125 @@ test('quota mode shows sampling-off / empty guidance with settings action while 
   assert.ok(get('[data-om-hm-summary="true"]'));
   assert.ok(get('[data-om-hm-legend="true"]'));
   assert.ok(get('[data-om-hm-palette-toggle="true"]'));
+  ctrl.destroy();
+});
+
+test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh preset colors, serializes async saves, and prevents Token copy leaks', async () => {
+  const data = activityFixture();
+  const pendingWrites = [];
+  let inFlight = 0;
+  let maxConcurrent = 0;
+  const saveLog = [];
+  const saveBridge = (payload) => {
+    inFlight += 1;
+    maxConcurrent = Math.max(maxConcurrent, inFlight);
+    saveLog.push(JSON.parse(JSON.stringify(payload)));
+    return new Promise((resolve) => {
+      pendingWrites.push((res = { ok: true }) => {
+        inFlight -= 1;
+        resolve(res);
+      });
+    });
+  };
+  const { ctrl, get, all, context } = activityPage(data, null, 23, false, { saveBridge });
+  get('[data-om-metric="quota"]').click();
+
+  // 1. Async boot restore updates mounted chart before any local edit, without triggering a host write
+  assert.equal(context.omQuotaRestoreThresholdConfig({ mode: 'custom', thresholdsPct: [4, 14, 28] }), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctrl.getQuotaHeatThresholdConfig())), { mode: 'custom', thresholdsPct: [4, 14, 28] });
+  assert.equal(saveLog.length, 0);
+
+  // 2. Open drawer: verify cuts label uses (%) not (M), and invalid draft reverts live preview
+  ctrl.setSubview('day', 'daily_2');
+  get('[data-om-hm-palette-toggle="true"]').click();
+  const customRowText = get('[data-om-hm-threshold-custom="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' ');
+  assert.match(customRowText, /\(%\)/);
+  assert.doesNotMatch(customRowText, /\(M\)/);
+
+  // Switch preset in place (purple -> green) on day range, then preview valid draft -> must use fresh green scale!
+  const beforeColor = get('[data-om-hm-cell="true"][data-date="' + today + '"]').getAttribute('data-heat-color');
+  get('[data-om-hm-preset="green"]').click();
+  const greenL3 = ctrl.getState().effectiveScale[3];
+  const greenL4 = ctrl.getState().effectiveScale[4];
+  assert.notEqual(greenL3, beforeColor);
+
+  const inputs = all('[data-quota-cut]');
+  inputs[0].value = '2';
+  inputs[1].value = '10';
+  inputs[2].value = '30';
+  inputs[2].fire('input');
+  const todayCell = get('[data-om-hm-cell="true"][data-date="' + today + '"]');
+  assert.equal(todayCell.getAttribute('data-level'), '3');
+  assert.equal(todayCell.getAttribute('data-heat-color'), greenL3, 'live preview after preset switch uses fresh green color');
+  assert.match(get('[data-om-hm-lvl-range="1"]').textContent, /< 2%/);
+
+  // Typing invalid cut MUST revert live preview back to committed [4, 14, 28]
+  inputs[0].value = '20';
+  inputs[0].fire('input');
+  assert.equal(get('[data-quota-error="true"]').hidden, false);
+  assert.match(get('[data-om-hm-lvl-range="1"]').textContent, /< 4%/, 'invalid draft reverts legend/drawer preview to committed scale');
+  assert.equal(todayCell.getAttribute('data-level'), '3');
+  assert.equal(todayCell.getAttribute('data-heat-color'), greenL3);
+
+  // 3. Serialized writes + userActionSeq + late boot response cannot overwrite active local edit
+  const seq0 = context.userActionSeq;
+  ctrl.setQuotaHeatThresholdConfig({ mode: 'custom', thresholdsPct: [3, 12, 24] });
+  assert.ok(context.userActionSeq > seq0);
+  ctrl.setQuotaHeatThresholdConfig({ mode: 'custom', thresholdsPct: [2, 8, 18] });
+  assert.equal(maxConcurrent, 1, 'at most one host save in flight at a time');
+  assert.equal(saveLog.length, 1);
+  // Late boot restore arrives while write is still in flight -> ignored!
+  assert.equal(context.omQuotaRestoreThresholdConfig({ mode: 'custom', thresholdsPct: [9, 19, 29] }), false);
+  assert.deepEqual([...ctrl.getQuotaHeatThresholdConfig().thresholdsPct], [2, 8, 18]);
+  // Finish first write -> queued latest write flushes with [2, 8, 18]
+  pendingWrites.shift()({ ok: true });
+  await new Promise(r => setImmediate(r));
+  assert.equal(saveLog.length, 2);
+  assert.deepEqual(saveLog[1].uiPreferences.quotaHeatThresholdConfig.thresholdsPct, [2, 8, 18]);
+  assert.equal(maxConcurrent, 1);
+  pendingWrites.shift()({ ok: true });
+  await new Promise(r => setImmediate(r));
+  assert.equal(todayCell.getAttribute('data-heat-color') !== '', true);
+  assert.equal(greenL4 !== '', true);
+
+  // 4. Zero Token-unit copy leaks & ≈ + formatting across views
+  // daily_1 & daily_2 banners must not say "Total Tokens"
+  assert.doesNotMatch(get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' '), /Total Tokens/);
+  ctrl.setSubview('day', 'daily_1');
+  assert.doesNotMatch(get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' '), /Total Tokens/);
+  ctrl.setRange('week');
+  ctrl.setSubview('week', 'weekly_2');
+  assert.doesNotMatch(get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' '), /Total Tokens/);
+  assert.ok(all('[data-quota-day-cell="true"]').every(el => (el.getAttribute('data-heat-color') || '').startsWith('#')));
+  ctrl.setRange('year');
+  ctrl.setSubview('year', 'yearly_2');
+  assert.doesNotMatch(get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' '), /Total Tokens/);
+  ctrl.setRange('all');
+  ctrl.setSubview('all', 'cum_1');
+  const rulerAllTxt = get('[data-om-hm-cum-ruler="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' ');
+  assert.match(rulerAllTxt, /10% – 10000%/);
+  assert.doesNotMatch(rulerAllTxt, /10M|100B/);
+  ctrl.setSubview('all', 'cum_3');
+  const waterBannerTxt = get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' ');
+  assert.doesNotMatch(waterBannerTxt, /\+≈/, 'estimated delta places ≈ before +');
+  assert.match(waterBannerTxt, /≈ \+25%/);
+  ctrl.setSubview('all', 'cum_4');
+  assert.doesNotMatch(get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' '), /Total Tokens/);
+  assert.ok(all('[data-quota-day-cell="true"]').every(el => (el.getAttribute('data-heat-color') || '').startsWith('#')));
+
+  // 5. Arabic RTL math isolation on drawer rangeLabels, legend, cum_4 buckets, and cum_1 ruler
+  ctrl.setLang('ar');
+  for (let l = 1; l <= 4; l++) {
+    const lbl = get('[data-om-hm-lvl-range="' + l + '"]').textContent;
+    assert.ok(lbl.startsWith('\u2066') && lbl.endsWith('\u2069'), `RTL rangeLabel L${l} wrapped in LRI/PDI`);
+  }
+  for (const b of ['l4', 'l3', 'l2', 'l1']) {
+    const bName = get('[data-om-v-bucket="' + b + '"]').querySelector('[data-om-v-bucket-name="true"]').textContent;
+    assert.ok(bName.startsWith('\u2066') && bName.endsWith('\u2069'), `RTL cum_4 bucket ${b} wrapped in LRI/PDI`);
+  }
+  ctrl.setSubview('all', 'cum_1');
+  const arRulerTxt = get('[data-om-hm-cum-ruler="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' ');
+  assert.ok(arRulerTxt.includes('\u2066100% (1w)\u2069'));
+  assert.ok(arRulerTxt.includes('\u206610% – 10000%\u2069'));
   ctrl.destroy();
 });

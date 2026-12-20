@@ -2,9 +2,27 @@
 // Keeps percentage thresholds cleanly isolated from Token M-unit thresholds
 // while integrating natively with renderProfileHeatmapInto() and its palette drawer.
 const OM_QUOTA_THRESHOLD_STORAGE_KEY = 'ag_quota_heat_threshold_config_v1';
+let omQuotaEditedThresholds = null;
+let omQuotaPendingThresholdSave = null;
+let omQuotaSavingThresholds = false;
+let omQuotaThresholdSaveFailed = false;
+
+function omQuotaIsolateMath(text, lang) {
+  const isRtl = (typeof isRtlPanelLanguage === 'function')
+    ? isRtlPanelLanguage(lang)
+    : String(lang || '').toLowerCase().startsWith('ar');
+  return isRtl && text ? '\u2066' + text + '\u2069' : text;
+}
 
 function omQuotaDefaultThresholdsPct() {
   return [5, 15, 25];
+}
+
+function omQuotaSameThresholds(a, b) {
+  return Boolean(a && b && a.mode === b.mode
+    && Array.isArray(a.thresholdsPct) && Array.isArray(b.thresholdsPct)
+    && a.thresholdsPct.length === 3 && b.thresholdsPct.length === 3
+    && a.thresholdsPct.every((v, i) => v === b.thresholdsPct[i]));
 }
 
 function omQuotaParsePctInput(raw) {
@@ -35,9 +53,94 @@ function omQuotaScale(raw) {
   return omQuotaValidScale(raw) || { mode: 'absolute', thresholdsPct: omQuotaDefaultThresholdsPct() };
 }
 
+function omQuotaUpdateBootThresholds(snapshot) {
+  try {
+    const winRef = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
+    if (winRef) {
+      if (!winRef.__AGContextMeterSettings || typeof winRef.__AGContextMeterSettings !== 'object') {
+        winRef.__AGContextMeterSettings = { uiPreferences: {} };
+      }
+      if (!winRef.__AGContextMeterSettings.uiPreferences || typeof winRef.__AGContextMeterSettings.uiPreferences !== 'object') {
+        winRef.__AGContextMeterSettings.uiPreferences = {};
+      }
+      winRef.__AGContextMeterSettings.uiPreferences.quotaHeatThresholdConfig = {
+        mode: snapshot.mode,
+        thresholdsPct: snapshot.thresholdsPct.slice()
+      };
+    }
+  } catch { }
+}
+
+// Keep at most one host write in flight so slower responses cannot overwrite newer edits.
+async function omQuotaPersistThresholds(config) {
+  if (typeof saveSettingsPayloadBridge !== 'function') return;
+  omQuotaPendingThresholdSave = { mode: config.mode, thresholdsPct: config.thresholdsPct.slice() };
+  if (omQuotaSavingThresholds) return;
+  omQuotaSavingThresholds = true;
+  try {
+    while (omQuotaPendingThresholdSave) {
+      const quotaHeatThresholdConfig = omQuotaPendingThresholdSave;
+      omQuotaPendingThresholdSave = null;
+      omQuotaThresholdSaveFailed = false;
+      try {
+        const write = saveSettingsPayloadBridge({ uiPreferences: { quotaHeatThresholdConfig } });
+        const result = write?.then ? await write : write;
+        omQuotaThresholdSaveFailed = result?.ok === false;
+        if (result?.ok && !omQuotaPendingThresholdSave) {
+          omQuotaUpdateBootThresholds(quotaHeatThresholdConfig);
+          if (typeof userActionSeq === 'number') userActionSeq++;
+          omQuotaEditedThresholds = null;
+        }
+      } catch {
+        omQuotaThresholdSaveFailed = true;
+      }
+    }
+  } finally {
+    omQuotaSavingThresholds = false;
+  }
+}
+
+function omQuotaPublishThresholds(cfg, opts = {}) {
+  const clean = omQuotaScale(cfg);
+  const snapshot = { mode: clean.mode, thresholdsPct: clean.thresholdsPct.slice() };
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(OM_QUOTA_THRESHOLD_STORAGE_KEY, JSON.stringify(snapshot));
+    }
+  } catch { }
+  omQuotaUpdateBootThresholds(snapshot);
+  if (opts?.persistHost !== false) {
+    if (typeof userActionSeq === 'number') userActionSeq++;
+    omQuotaEditedThresholds = { mode: snapshot.mode, thresholdsPct: snapshot.thresholdsPct.slice() };
+    void omQuotaPersistThresholds(snapshot);
+  }
+  if (opts?.dispatchEvent !== false) {
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('ag-quota-heatmap-threshold-change', {
+          detail: { mode: snapshot.mode, thresholdsPct: snapshot.thresholdsPct.slice() }
+        }));
+      }
+    } catch { }
+  }
+  return snapshot;
+}
+
+// Late async boot settings may seed a fresh instance, never overwrite a local user edit.
+function omQuotaRestoreThresholdConfig(raw) {
+  if (omQuotaEditedThresholds) return false;
+  const config = omQuotaValidScale(raw);
+  if (!config) return false;
+  omQuotaPublishThresholds(config, { persistHost: false, dispatchEvent: true });
+  return true;
+}
+
 function omQuotaLoadThresholdConfig(explicitCfg = null) {
   const fromExplicit = omQuotaValidScale(explicitCfg);
   if (fromExplicit) return fromExplicit;
+  if (omQuotaEditedThresholds) {
+    return { mode: omQuotaEditedThresholds.mode, thresholdsPct: omQuotaEditedThresholds.thresholdsPct.slice() };
+  }
   try {
     const bootCfg = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences?.quotaHeatThresholdConfig)
       || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings?.uiPreferences?.quotaHeatThresholdConfig)
@@ -58,55 +161,10 @@ function omQuotaLoadThresholdConfig(explicitCfg = null) {
 }
 
 function omQuotaSaveThresholdConfig(cfg, opts = {}) {
-  const clean = omQuotaScale(cfg);
-  const snapshot = { mode: clean.mode, thresholdsPct: clean.thresholdsPct.slice() };
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(OM_QUOTA_THRESHOLD_STORAGE_KEY, JSON.stringify(snapshot));
-    }
-  } catch { }
-  try {
-    const winRef = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
-    if (winRef) {
-      if (!winRef.__AGContextMeterSettings || typeof winRef.__AGContextMeterSettings !== 'object') {
-        winRef.__AGContextMeterSettings = { uiPreferences: {} };
-      }
-      if (!winRef.__AGContextMeterSettings.uiPreferences || typeof winRef.__AGContextMeterSettings.uiPreferences !== 'object') {
-        winRef.__AGContextMeterSettings.uiPreferences = {};
-      }
-      winRef.__AGContextMeterSettings.uiPreferences.quotaHeatThresholdConfig = {
-        mode: snapshot.mode,
-        thresholdsPct: snapshot.thresholdsPct.slice()
-      };
-    }
-  } catch { }
-  if (opts?.persistHost !== false) {
-    try {
-      if (typeof saveSettingsPayloadBridge === 'function') {
-        Promise.resolve(saveSettingsPayloadBridge({
-          uiPreferences: {
-            quotaHeatThresholdConfig: {
-              mode: snapshot.mode,
-              thresholdsPct: snapshot.thresholdsPct.slice()
-            }
-          }
-        })).catch(() => { });
-      }
-    } catch { }
-  }
-  if (opts?.dispatchEvent !== false) {
-    try {
-      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-        window.dispatchEvent(new CustomEvent('ag-quota-heatmap-threshold-change', {
-          detail: { mode: snapshot.mode, thresholdsPct: snapshot.thresholdsPct.slice() }
-        }));
-      }
-    } catch { }
-  }
-  return snapshot;
+  return omQuotaPublishThresholds(cfg, opts);
 }
 
-function omQuotaScaleForDays(map, cfg) {
+function omQuotaScaleForDays(map, cfg, lang = 'en') {
   const clean = omQuotaScale(cfg);
   const positive = Object.values(map || {})
     .map(day => day?.totalPp)
@@ -121,14 +179,15 @@ function omQuotaScaleForDays(map, cfg) {
     : 0;
   const [a, b, c] = relative ? cuts.map(n => Number(n.toFixed(6))) : cuts;
   const band = (x, y) => x === y ? '∅ %' : (relative ? '(' : '[') + x + '%, ' + y + '%' + (relative ? ']' : ')');
-  const rangeLabels = [
+  const rawRangeLabels = [
     '0%',
     (relative ? '≤ ' : '< ') + a + '%',
     band(a, b),
     band(b, c),
     (relative ? '> ' : '≥ ') + c + '%'
   ];
-  const tierRangeLabels = rangeLabels.map((lbl, i) => 'L' + i + ': ' + lbl);
+  const rangeLabels = rawRangeLabels.map(lbl => omQuotaIsolateMath(lbl, lang));
+  const tierRangeLabels = rawRangeLabels.map((lbl, i) => omQuotaIsolateMath('L' + i + ': ' + lbl, lang));
   return {
     mode: clean.mode,
     effectiveMode: relative ? 'quantile' : (clean.mode === 'quantile' ? 'quantile_fallback' : clean.mode),
@@ -137,6 +196,7 @@ function omQuotaScaleForDays(map, cfg) {
     cuts: cuts.slice(),
     relative,
     sampleCount: positive.length,
+    rawRangeLabels,
     rangeLabels,
     tierRangeLabels,
     resolveLevel,
@@ -220,11 +280,11 @@ function omQuotaBuildMonthScaleContext(days, scaleMode, lang) {
 function omQuotaBuildCumRuler(totalPp, lang = 'en') {
   const v = Math.max(0, Number(totalPp) || 0);
   const stops = [
-    { value: 10, label: omHmIsolateRtl('10%', lang), pct: 0 },
-    { value: 100, label: omHmIsolateRtl('100% (1w)', lang), pct: 25 },
-    { value: 500, label: omHmIsolateRtl('500%', lang), pct: 50 },
-    { value: 2000, label: omHmIsolateRtl('2000%', lang), pct: 75 },
-    { value: 10000, label: omHmIsolateRtl('10000%', lang), pct: 100 }
+    { value: 10, label: omQuotaIsolateMath('10%', lang), pct: 0 },
+    { value: 100, label: omQuotaIsolateMath('100% (1w)', lang), pct: 25 },
+    { value: 500, label: omQuotaIsolateMath('500%', lang), pct: 50 },
+    { value: 2000, label: omQuotaIsolateMath('2000%', lang), pct: 75 },
+    { value: 10000, label: omQuotaIsolateMath('10000%', lang), pct: 100 }
   ];
   if (v <= 0) return { status: 'zero', pct: 0, value: 0, ticks: stops };
   if (v < stops[0].value) return { status: 'below_min', pct: 0, value: v, ticks: stops };
@@ -384,7 +444,14 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     return { mode: state.config.mode, thresholdsPct: state.config.thresholdsPct.slice() };
   }
   function setThresholdConfig(nextCfg, opts = {}) {
-    state.config = omQuotaScale(nextCfg);
+    const next = omQuotaScale(nextCfg);
+    if (omQuotaSameThresholds(state.config, next) && opts?.persistHost !== false) {
+      if (omQuotaThresholdSaveFailed && !omQuotaSavingThresholds && omQuotaEditedThresholds) {
+        void omQuotaPersistThresholds(next);
+      }
+      return getThresholdConfig();
+    }
+    state.config = next;
     omQuotaSaveThresholdConfig(state.config, opts);
     if (opts?.rerender !== false) {
       notifyNavState();
@@ -626,7 +693,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
   function renderPaletteThresholdBar(editor, todayKey, { copy, onPreview, onCommit }) {
     const obsMap = observedDaily(todayKey);
-    const scale = omQuotaScaleForDays(obsMap, state.config);
+    const scale = omQuotaScaleForDays(obsMap, state.config, st.lang);
     const bar = node(editor, 'div', 'om-hm-threshold-bar');
     bar.setAttribute('data-om-hm-threshold-bar', 'true');
     bar.setAttribute('data-om-hm-quota-threshold-bar', 'true');
@@ -665,7 +732,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const customRow = node(bar, 'div', 'om-hm-threshold-row');
     customRow.setAttribute('data-om-hm-threshold-custom', 'true');
     const inputsGroup = node(customRow, 'div', 'om-hm-threshold-inputs');
-    node(inputsGroup, 'span', 'om-hm-preset-lbl', copy.thresholdCutsLabel);
+    const quotaCutsLabel = String(copy.thresholdCutsLabel || '').replace(/([（(])\s*M\s*([）)])/g, (_, l, r) => l + '%' + r);
+    node(inputsGroup, 'span', 'om-hm-preset-lbl', quotaCutsLabel);
 
     const boundaryNames = ['L1/L2', 'L2/L3', 'L3/L4'];
     const inputs = [];
@@ -691,10 +759,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       if (valid) {
         message.hidden = true;
         message.textContent = '';
-        onPreview?.(omQuotaScaleForDays(obsMap, { mode: 'custom', thresholdsPct: nums }));
+        onPreview?.(omQuotaScaleForDays(obsMap, { mode: 'custom', thresholdsPct: nums }, st.lang));
       } else {
         message.hidden = false;
         message.textContent = t('invalid');
+        onPreview?.(scale);
       }
     };
     const applyDraft = () => {
@@ -1326,12 +1395,13 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     for (const d of spanEntries) groups[classify(d)].push(d);
     const safeRef = Math.max(0.0001, totalRef);
     const sumVal = arr => arr.reduce((s, x) => s + (x.observed ? x.tokens : 0), 0);
+    const rawRanges = scaleSpec.rawRangeLabels || scaleSpec.rangeLabels;
     const defs = [
-      { id: 'l4', name: `L4 · ${scaleSpec.rangeLabels[4]}`, arr: groups.l4, dot: 'var(--om-hm-lvl-4)' },
-      { id: 'l3', name: `L3 · ${scaleSpec.rangeLabels[3]}`, arr: groups.l3, dot: 'var(--om-hm-lvl-3)' },
-      { id: 'l2', name: `L2 · ${scaleSpec.rangeLabels[2]}`, arr: groups.l2, dot: 'var(--om-hm-lvl-2)' },
-      { id: 'l1', name: `L1 · ${scaleSpec.rangeLabels[1]}`, arr: groups.l1, dot: 'var(--om-hm-lvl-1)' },
-      { id: 'zero', name: `0% / ${t('unobserved')}`, arr: groups.zero, dot: 'var(--om-hm-lvl-0)' }
+      { id: 'l4', name: omQuotaIsolateMath(`L4 · ${rawRanges[4]}`, st.lang), arr: groups.l4, dot: 'var(--om-hm-lvl-4)' },
+      { id: 'l3', name: omQuotaIsolateMath(`L3 · ${rawRanges[3]}`, st.lang), arr: groups.l3, dot: 'var(--om-hm-lvl-3)' },
+      { id: 'l2', name: omQuotaIsolateMath(`L2 · ${rawRanges[2]}`, st.lang), arr: groups.l2, dot: 'var(--om-hm-lvl-2)' },
+      { id: 'l1', name: omQuotaIsolateMath(`L1 · ${rawRanges[1]}`, st.lang), arr: groups.l1, dot: 'var(--om-hm-lvl-1)' },
+      { id: 'zero', name: `${omQuotaIsolateMath('0%', st.lang)} / ${t('unobserved')}`, arr: groups.zero, dot: 'var(--om-hm-lvl-0)' }
     ].map(b => {
       const val = sumVal(b.arr);
       return { ...b, days: b.arr.length, tokens: val, pct: totalRef > 0 ? ((val / safeRef) * 100).toFixed(1) : '0.0' };
@@ -1374,7 +1444,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   function createMetricAdapter(todayKey, effectiveScale) {
     choosePool();
     const obsMap = observedDaily(todayKey);
-    const scaleSpec = omQuotaScaleForDays(obsMap, state.config);
+    const scaleSpec = omQuotaScaleForDays(obsMap, state.config, st.lang);
 
     const getDayRecord = (dk) => {
       if (!dk || (todayKey && dk > todayKey)) return null;
@@ -1402,6 +1472,43 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const est = metaOrFlags?.estimated || metaOrFlags?.hasEstimated;
       const rst = metaOrFlags?.resetCrossed || metaOrFlags?.hasReset;
       return (est ? '≈ ' : '') + pct(val) + (rst ? ' · ' + t('reset') : '');
+    };
+    const formatSignedAnnotated = (val, metaOrFlags) => {
+      if (!Number.isFinite(val)) return '—';
+      const est = metaOrFlags?.estimated || metaOrFlags?.hasEstimated;
+      const rst = metaOrFlags?.resetCrossed || metaOrFlags?.hasReset;
+      return (est ? '≈ ' : '') + isolate('+' + Number(val.toFixed(6)) + '%') + (rst ? ' · ' + t('reset') : '');
+    };
+    const rulerTitle = (rawLabel) => {
+      const rangeStr = omQuotaIsolateMath('10% – 10000%', st.lang);
+      const replaced = String(rawLabel || '').replace(/([（(])[^（）()]*[–—-][^（）()]*([）)])/, (_, l, r) => l + rangeStr + r);
+      return replaced && replaced !== rawLabel ? replaced : `${t('quota')} (${rangeStr})`;
+    };
+    const decorateExtraDayCell = (el, dk, observed, baseLevel, isFuture, titleText, dashUnobs = false) => {
+      el.setAttribute('data-quota-day-cell', 'true');
+      el.setAttribute('data-date', dk);
+      el.setAttribute('data-observed', String(observed));
+      el.setAttribute('data-level', String(baseLevel));
+      el.setAttribute('data-heat-color', effectiveScale[baseLevel] || '');
+      if (titleText != null) el.title = titleText;
+      if (!isFuture && observed) {
+        el.style.backgroundColor = `var(--om-hm-lvl-${baseLevel})`;
+      } else if (dashUnobs && !isFuture && !observed) {
+        el.style.backgroundColor = 'transparent';
+        el.style.border = '1px dashed var(--om-hm-border)';
+      }
+    };
+    const appendUnobservedDot = (parentEl, svgFactory, cxVal, cyVal, dateStr, r = 2.1, dash = '1.5 1.5') => {
+      const uDot = svgFactory('circle');
+      uDot.setAttribute('cx', Number(cxVal).toFixed(1));
+      uDot.setAttribute('cy', Number(cyVal).toFixed(1));
+      uDot.setAttribute('r', String(r));
+      uDot.setAttribute('fill', 'none');
+      uDot.setAttribute('stroke', 'var(--om-hm-m-future)');
+      uDot.setAttribute('stroke-width', '1');
+      uDot.setAttribute('stroke-dasharray', dash);
+      uDot.setAttribute('data-om-hm-unobserved-dot', dateStr);
+      parentEl.appendChild(uDot);
     };
     const formatTotal = (val, hasEstimated = false, hasObserved = true) => {
       if (!hasObserved || !Number.isFinite(val)) return '—';
@@ -1451,7 +1558,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       return {
         title: isD2 ? `${dk} (${wdText || ''})` : dk,
         badge,
-        s1: `${copy.detailTotal}: ${meta.observed ? formatAnnotated(val, meta) : '—'}`,
+        s1: `${t('total')}: ${meta.observed ? formatAnnotated(val, meta) : '—'}`,
         s2: meta.subagentTokenSharePct != null ? `${t('child')} ${pct(meta.subagentTokenSharePct)}` : '',
         s3,
         isLocked,
@@ -1517,18 +1624,19 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       addSumItem(copy.summaryDailyAvgPrefix, qObsDays > 0 ? compactPct(qTotalPp / qObsDays) : '—', 'data-om-hm-sum-daily-avg');
       addSumItem(copy.summaryActiveAvgPrefix, qActDays > 0 ? `${compactPct(qTotalPp / qActDays)} (${qActDays} ${copy.summaryDaysSuffix})` : '—', 'data-om-hm-sum-active-avg');
     };
-    const syncThresholdsInPlace = (cellByDate, nextSpec, copy, hooks = []) => {
+    const syncThresholdsInPlace = (cellByDate, nextSpec, copy, hooks = [], scaleOverride = null) => {
       if (!nextSpec) return;
+      const liveScale = Array.isArray(scaleOverride) && scaleOverride.length === 5 ? scaleOverride : effectiveScale;
       st.lastQuotaScaleSpec = nextSpec;
       for (const [dk, cellNode] of cellByDate.entries()) {
         if (!cellNode || cellNode.getAttribute('data-observed') !== 'true') continue;
         const nextLvl = nextSpec.resolveLevel(getDayValue(dk));
         cellNode.setAttribute('data-level', String(nextLvl));
-        cellNode.setAttribute('data-heat-color', effectiveScale[nextLvl] || '');
+        cellNode.setAttribute('data-heat-color', liveScale[nextLvl] || '');
         if (cellNode.classList?.contains?.('om-v-d1-cell') || cellNode.classList?.contains?.('om-v-d2-day')) {
           cellNode.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
           if (cellNode.classList?.contains?.('om-v-d2-day') && typeof omQuotaCellText === 'function') {
-            cellNode.style.color = omQuotaCellText(effectiveScale[nextLvl] || '');
+            cellNode.style.color = omQuotaCellText(liveScale[nextLvl] || '');
           }
         }
       }
@@ -1538,6 +1646,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         const dk = nodeEl.getAttribute('data-date');
         const nextLvl = nextSpec.resolveLevel(getDayValue(dk));
         nodeEl.setAttribute('data-level', String(nextLvl));
+        nodeEl.setAttribute('data-heat-color', liveScale[nextLvl] || '');
         nodeEl.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
       }
       for (let l = 0; l < 5; l++) {
@@ -1603,8 +1712,12 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       formatWithUnit: (val) => Number.isFinite(val) ? pct(val) : '—',
       formatSignedDelta: (val) => Number.isFinite(val) ? '+' + pct(val) : '—',
       formatAnnotated,
+      formatSignedAnnotated,
       formatTotal,
+      rulerTitle,
       decorateDayCell,
+      decorateExtraDayCell,
+      appendUnobservedDot,
       buildDayBannerProps,
       fillMonthTooltip,
       populateSummaryBar,
