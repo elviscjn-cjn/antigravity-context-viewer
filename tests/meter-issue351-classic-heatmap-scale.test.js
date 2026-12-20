@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const core = require('../lib/meter-core');
 
-function createHeatmapVmHarness({ settings, save } = {}) {
+function createHeatmapVmHarness({ settings, save, width = 720 } = {}) {
   const fullSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'heatmap.js'), 'utf8');
   const colors = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'colors.js'), 'utf8');
   const restore = colors.slice(colors.indexOf('function restoreAppearancePreferences('), colors.indexOf('function clampNum('));
@@ -51,7 +51,7 @@ function createHeatmapVmHarness({ settings, save } = {}) {
       getAttribute(k) { return attrs.has(String(k)) ? attrs.get(String(k)) : null; },
       hasAttribute(k) { return attrs.has(String(k)); },
       removeAttribute(k) { attrs.delete(String(k)); },
-      getBoundingClientRect() { return { width: 720, height: 120, top: 0, left: 0, right: 720, bottom: 120 }; },
+      getBoundingClientRect() { return { width, height: 120, top: 0, left: 0, right: width, bottom: 120 }; },
       appendChild(ch) {
         if (!ch) return ch;
         if (ch._isFrag) {
@@ -280,33 +280,57 @@ test('#351: quartiles, ties, zeros and small samples agree with cells and the dr
   }
 });
 
-test('#351: only the classic day view shows its scale, other day cells retain their own colors', () => {
-  const { ctrl, q, cell, legend, mount } = openChart(createHeatmapVmHarness(), [1e8, 2e8, 3e8, 4e8, 5e8, 6e8]);
+test('#351: every daily and tier view shares the unified scale and legend colors while non-daily views stay clean', () => {
+  const { ctrl, q, legend, mount } = openChart(createHeatmapVmHarness(), [1e8, 2e8, 3e8, 4e8, 5e8, 6e8]);
   q('[data-om-hm-palette-toggle]').click();
   q('[data-om-hm-threshold-mode="absolute"]').click();
-  for (const view of ['daily_1', 'daily_2', 'week', 'month', 'year', 'all']) {
-    if (view.startsWith('daily_')) ctrl.setSubview('day', view);
-    else ctrl.setRange(view);
-    assert.ok(!q('[data-om-hm-threshold-bar]'), view);
-    assert.ok(!q('[data-om-hm-lvl-range]'), view);
-    assert.ok(legend(4) && !legend(4).hasAttribute('data-range-label'), view);
-    assert.doesNotMatch(legend(4).title, /60M/);
-    if (view.startsWith('daily_')) {
-      const empty = cell(9);
-      assert.equal(empty.getAttribute('data-quantile-level'), '0');
-      assert.equal(empty.getAttribute('data-heat-color'), mount.children[0].style.getPropertyValue('--unused-cell'));
-      assert.ok(empty.getAttribute('data-heat-color'));
-      const mid = cell(3);
-      const expected = mount.children[0].style.getPropertyValue('--om-v-lvl-2');
-      assert.equal(mid.style.backgroundColor, 'var(--om-v-lvl-2)');
-      assert.ok(expected);
-      assert.equal(mid.getAttribute('data-heat-color'), expected);
+  q('[data-om-hm-threshold-preset="ultra"]').click();
+
+  const dailyAndTierViews = [
+    ['day', 'daily_classic', () => q('[data-om-hm-cell][data-date="2026-12-03"]'), () => q('[data-om-hm-cell][data-date="2026-12-09"]')],
+    ['day', 'daily_1', () => q('[data-om-hm-cell][data-date="2026-12-03"]'), () => q('[data-om-hm-cell][data-date="2026-12-09"]')],
+    ['day', 'daily_2', () => q('[data-om-hm-cell][data-date="2026-12-03"]'), () => q('[data-om-hm-cell][data-date="2026-12-09"]')],
+    ['week', 'weekly_1', () => q('[data-om-hm-week-day-cell][data-date="2026-12-03"]'), () => q('[data-om-hm-week-day-cell][data-date="2026-12-09"]')],
+    ['week', 'weekly_2', () => q('[data-om-hm-week-day-cell][data-date="2026-12-03"]'), () => q('[data-om-hm-week-day-cell][data-date="2026-12-09"]')],
+    ['all', 'cum_3', () => q('[data-om-hm-water-cell][data-date="2026-12-03"]'), () => q('[data-om-hm-water-cell][data-date="2026-12-09"]')],
+    ['all', 'cum_4', () => q('[data-om-v-time-cell][data-date="2026-12-03"]'), () => q('[data-om-v-time-cell][data-date="2026-12-09"]')]
+  ];
+  for (const [range, subview, getMid, getZero] of dailyAndTierViews) {
+    ctrl.setRange(range);
+    ctrl.setSubview(range, subview);
+    assert.ok(q('[data-om-hm-threshold-bar]'), subview);
+    assert.equal(q('[data-om-hm-lvl-range="4"]').textContent, '> 600M', subview);
+    assert.equal(legend(4).getAttribute('data-range-label'), 'L4: > 600M', subview);
+    assert.match(legend(4).title, /600M/, subview);
+    // 300M under Ultra [80, 240, 600] -> L3; 0 -> L0
+    const mid = getMid();
+    const zero = getZero();
+    assert.ok(mid && zero, subview);
+    assert.equal(mid.getAttribute('data-level'), '3', subview);
+    assert.equal(mid.getAttribute('data-heat-color'), legend(3).style.background, subview);
+    assert.equal(mid.hasAttribute('data-quantile-level'), false, subview);
+    if (subview !== 'daily_classic') {
+      assert.equal(mid.style.backgroundColor, 'var(--om-hm-lvl-3)', subview);
     }
+    assert.equal(zero.getAttribute('data-level'), '0', subview);
+    assert.equal(zero.getAttribute('data-heat-color'), legend(0).style.background, subview);
   }
-  ctrl.setRange('day');
-  ctrl.setSubview('day', 'daily_classic');
-  assert.equal(legend(4).getAttribute('data-range-label'), 'L4: > 60M');
-  assert.ok(q('[data-om-hm-threshold-bar]'));
+
+  for (const [range, subview] of [
+    ['month', null],
+    ['year', 'yearly_1'],
+    ['year', 'yearly_2'],
+    ['all', 'cum_1'],
+    ['all', 'cum_2']
+  ]) {
+    ctrl.setRange(range);
+    if (subview) ctrl.setSubview(range, subview);
+    const label = subview || range;
+    assert.ok(!q('[data-om-hm-threshold-bar]'), label);
+    assert.ok(!q('[data-om-hm-lvl-range]'), label);
+    assert.ok(legend(4) && !legend(4).hasAttribute('data-range-label'), label);
+    assert.doesNotMatch(legend(4).title, /600M/, label);
+  }
   ctrl.destroy();
 });
 
@@ -494,12 +518,14 @@ test('#351: the compact panel follows cutoffs, language and view changes, includ
   chart.ctrl.destroy();
 });
 
-test('#351: a cutoff after a palette change uses the current colors and leaves a weekly peer mounted', () => {
+test('#351: a cutoff after a palette change uses current colors, live-syncs weekly peers and leaves non-daily peers mounted', () => {
   const h = createHeatmapVmHarness();
   const a = openChart(h, [2e6, 6e6, 16e6, 60e6]);
-  const b = openChart(h);
-  b.ctrl.setRange('week');
-  const before = b.legend(4);
+  const bWeek = openChart(h, [2e6, 6e6, 16e6, 60e6]);
+  const bMonth = openChart(h, [2e6, 6e6, 16e6, 60e6]);
+  bWeek.ctrl.setRange('week');
+  bMonth.ctrl.setRange('month');
+  const beforeMonth = bMonth.legend(4);
   a.q('[data-om-hm-palette-toggle]').click();
   a.q('[data-om-hm-threshold-mode="absolute"]').click();
   const blue = a.legend(2).style.background;
@@ -510,12 +536,16 @@ test('#351: a cutoff after a palette change uses the current colors and leaves a
   a.fields()[0].dispatchEvent({ type: 'input' });
   assert.equal(a.cell(1).getAttribute('data-heat-color'), green);
   a.fields()[0].dispatchEvent({ type: 'change' });
-  assert.equal(b.ctrl.getHeatThresholdConfig().thresholdsM[0], 1.5);
-  assert.ok(b.legend(4) === before);
-  b.ctrl.setRange('day');
-  assert.equal(b.legend(1).getAttribute('data-range-label'), 'L1: >0 – 1.5M');
+  assert.equal(bWeek.ctrl.getHeatThresholdConfig().thresholdsM[0], 1.5);
+  assert.equal(bWeek.legend(1).getAttribute('data-range-label'), 'L1: >0 – 1.5M');
+  assert.equal(bWeek.q('[data-om-hm-week-day-cell][data-date="2026-12-01"]').getAttribute('data-level'), '2');
+  assert.equal(bMonth.ctrl.getHeatThresholdConfig().thresholdsM[0], 1.5);
+  assert.ok(bMonth.legend(4) === beforeMonth);
+  bMonth.ctrl.setRange('day');
+  assert.equal(bMonth.legend(1).getAttribute('data-range-label'), 'L1: >0 – 1.5M');
   a.ctrl.destroy();
-  b.ctrl.destroy();
+  bWeek.ctrl.destroy();
+  bMonth.ctrl.destroy();
 });
 
 test('#351: keyboard focus follows the selected mode, presets replace a draft without committing it, and IME Enter is ignored', () => {
@@ -715,5 +745,383 @@ test('#351: a hidden classic grid opens on recent days and retains a manual scro
   resize();
   ctrl.setHeatThresholdConfig({ mode: 'absolute' });
   assert.equal(grid().scrollLeft, 115);
+  ctrl.destroy();
+});
+
+test('#351: daily_1 (19W + 90d microbars) and daily_2 (4-month Bento) follow exact cutoffs, live draft preview and palette sync', () => {
+  const h = createHeatmapVmHarness();
+  const values = [1, 1234567, 1234568, 1234599, 9876543, 9876544];
+  const { ctrl, q, fields, legend, cell } = openChart(h, values);
+  q('[data-om-hm-palette-toggle]').click();
+  ctrl.setSubview('day', 'daily_1');
+  q('[data-om-hm-threshold-mode="absolute"]').click();
+  const exact = [1.234567, 1.234599, 9.876543];
+  const input0 = fields()[0];
+  fields().forEach((inp, i) => { inp.value = String(exact[i]); });
+  input0.dispatchEvent({ type: 'input' });
+  assert.ok(fields()[0] === input0, 'daily_1 preview keeps input DOM mounted');
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(i => cell(i).getAttribute('data-level')), ['1', '1', '2', '2', '3', '4']);
+  for (let i = 1; i <= 6; i++) {
+    const lvl = cell(i).getAttribute('data-level');
+    assert.equal(cell(i).style.backgroundColor, `var(--om-hm-lvl-${lvl})`);
+    assert.equal(cell(i).getAttribute('data-heat-color'), legend(lvl).style.background);
+    const bar = q('[data-om-hm-micro-bar][data-date="2026-12-0' + i + '"]');
+    assert.equal(bar.getAttribute('data-level'), lvl);
+    assert.equal(bar.getAttribute('data-heat-color'), legend(lvl).style.background);
+  }
+  // Peak day (day 6) microbar keeps peak highlight, non-peak day 3 uses var(--om-hm-lvl-2)
+  assert.equal(q('[data-om-hm-micro-bar][data-date="2026-12-03"]').style.backgroundColor, 'var(--om-hm-lvl-2)');
+  assert.equal(q('[data-om-hm-micro-bar][data-date="2026-12-06"]').style.backgroundColor, 'var(--om-v-peak)');
+  // Selecting non-peak day 3 shows L2 in the banner badge and live-updates to L1 when T1 rises above 1.234568M
+  cell(3).click();
+  assert.match(q('[data-om-v-banner]').textContent, /L2/);
+  input0.value = '1.23457';
+  input0.dispatchEvent({ type: 'input' });
+  assert.match(q('[data-om-v-banner]').textContent, /L1/);
+  // Invalid draft reverts daily_1 cells, microbars and banner badge to committed [3, 15, 60]
+  input0.value = '99';
+  input0.dispatchEvent({ type: 'input' });
+  assert.equal(cell(6).getAttribute('data-level'), '2', '9.876544M under [3, 15, 60] is L2');
+  assert.equal(q('[data-om-hm-micro-bar][data-date="2026-12-06"]').getAttribute('data-level'), '2');
+  assert.match(q('[data-om-v-banner]').textContent, /L1/);
+  // Commit exact cutoffs
+  input0.value = String(exact[0]);
+  fields()[2].dispatchEvent({ type: 'change' });
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(i => cell(i).getAttribute('data-level')), ['1', '1', '2', '2', '3', '4']);
+  // Palette change keeps daily_1 cell and microbar metadata synced with legend
+  q('[data-om-hm-preset="green"]').click();
+  assert.equal(cell(3).getAttribute('data-heat-color'), legend(2).style.background);
+  assert.equal(q('[data-om-hm-micro-bar][data-date="2026-12-03"]').getAttribute('data-heat-color'), legend(2).style.background);
+
+  // Switch to daily_2 and verify exact cutoffs, legend-matched colors, and live preview
+  ctrl.setSubview('day', 'daily_2');
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(i => cell(i).getAttribute('data-level')), ['1', '1', '2', '2', '3', '4']);
+  for (let i = 1; i <= 6; i++) {
+    const lvl = cell(i).getAttribute('data-level');
+    assert.equal(cell(i).style.backgroundColor, `var(--om-hm-lvl-${lvl})`);
+    assert.equal(cell(i).getAttribute('data-heat-color'), legend(lvl).style.background);
+  }
+  const d2Input = fields()[0];
+  d2Input.value = '1.23457';
+  d2Input.dispatchEvent({ type: 'input' });
+  assert.ok(fields()[0] === d2Input);
+  assert.equal(cell(3).getAttribute('data-level'), '1');
+  assert.equal(cell(3).style.backgroundColor, 'var(--om-hm-lvl-1)');
+  assert.equal(cell(3).getAttribute('data-heat-color'), legend(1).style.background);
+  // Non-increasing draft ('2' > T2 '1.234599') reverts daily_2 cell 3 back to L2
+  d2Input.value = '2';
+  d2Input.dispatchEvent({ type: 'input' });
+  assert.equal(cell(3).getAttribute('data-level'), '2');
+  assert.equal(cell(3).style.backgroundColor, 'var(--om-hm-lvl-2)');
+  ctrl.destroy();
+});
+
+test('#351: weekly_1, weekly_2 and cum_3 daily cells follow unified cutoffs, live draft edits and cross-instance sync', () => {
+  const h = createHeatmapVmHarness();
+  const values = [2e6, 10e6, 40e6, 90e6, 200e6, 500e6];
+  const a = openChart(h, values);
+  const b = openChart(h, values);
+  a.q('[data-om-hm-palette-toggle]').click();
+
+  for (const [range, subview, selPrefix] of [
+    ['week', 'weekly_1', '[data-om-hm-week-day-cell]'],
+    ['week', 'weekly_2', '[data-om-hm-week-day-cell]'],
+    ['all', 'cum_3', '[data-om-hm-water-cell]']
+  ]) {
+    a.ctrl.setRange(range);
+    a.ctrl.setSubview(range, subview);
+    b.ctrl.setRange(range);
+    b.ctrl.setSubview(range, subview);
+    a.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [3, 15, 60] });
+    // Under [3, 15, 60]: 2M->1, 10M->2, 40M->3, 90M->4, 200M->4, 500M->4
+    assert.deepEqual(
+      [1, 2, 3, 4, 5, 6].map(d => a.q(`${selPrefix}[data-date="2026-12-0${d}"]`).getAttribute('data-level')),
+      ['1', '2', '3', '4', '4', '4'],
+      subview
+    );
+    assert.deepEqual(
+      [1, 2, 3, 4, 5, 6].map(d => b.q(`${selPrefix}[data-date="2026-12-0${d}"]`).getAttribute('data-level')),
+      ['1', '2', '3', '4', '4', '4'],
+      subview + ' peer'
+    );
+    // Live draft preview inside drawer keeps input mounted and updates cells to Ultra [80, 240, 600]
+    const inp0 = a.fields()[0];
+    a.fields().forEach((el, i) => { el.value = String([80, 240, 600][i]); });
+    inp0.dispatchEvent({ type: 'input' });
+    assert.ok(a.fields()[0] === inp0, subview + ' keeps input mounted');
+    // Under [80, 240, 600]: 2M->1, 10M->1, 40M->1, 90M->2, 200M->2, 500M->3
+    assert.deepEqual(
+      [1, 2, 3, 4, 5, 6].map(d => a.q(`${selPrefix}[data-date="2026-12-0${d}"]`).getAttribute('data-level')),
+      ['1', '1', '1', '2', '2', '3'],
+      subview + ' draft'
+    );
+    const cell4 = a.q(`${selPrefix}[data-date="2026-12-04"]`);
+    assert.equal(cell4.style.backgroundColor, 'var(--om-hm-lvl-2)', subview);
+    assert.equal(cell4.getAttribute('data-heat-color'), a.legend(2).style.background, subview);
+    // Commit syncs peer b
+    a.fields()[2].dispatchEvent({ type: 'change' });
+    assert.equal(b.q(`${selPrefix}[data-date="2026-12-06"]`).getAttribute('data-level'), '3', subview + ' peer synced');
+    assert.equal(b.legend(4).getAttribute('data-range-label'), 'L4: > 600M', subview + ' peer legend');
+  }
+  a.ctrl.destroy();
+  b.ctrl.destroy();
+});
+
+test('#351: cum_4 Usage Tiers align with absolute/quantile cutoffs, exact boundaries, ties, fallback and live filter preview', () => {
+  const h = createHeatmapVmHarness();
+  const values = [1, 1234567, 1234599, 1234600, 9876543, 9876544];
+  const { ctrl, q, fields, legend, mount } = openChart(h, values);
+  ctrl.setRange('all');
+  ctrl.setSubview('all', 'cum_4');
+  q('[data-om-hm-palette-toggle]').click();
+  q('[data-om-hm-threshold-mode="absolute"]').click();
+
+  const exact = [1.234567, 1.234599, 9.876543];
+  fields().forEach((inp, i) => { inp.value = String(exact[i]); });
+  fields()[2].dispatchEvent({ type: 'change' });
+
+  const bucket = id => q(`[data-om-v-bucket="${id}"]`);
+  const allBuckets = mount.querySelectorAll('[data-om-v-bucket]');
+  assert.equal(allBuckets.length, 4);
+  // Strict token & day conservation (10 days: Dec 1..10, 6 positive + 4 zero)
+  const expectedTotal = values.reduce((a, b) => a + b, 0);
+  assert.equal(allBuckets.reduce((s, el) => s + Number(el.getAttribute('data-bucket-tokens')), 0), expectedTotal);
+  assert.equal(allBuckets.reduce((s, el) => s + Number(el.getAttribute('data-bucket-days')), 0), 10);
+
+  // Exact boundary check: <=1.234599M -> normal (3 days), (1.234599M..9.876543M] -> high (2 days), >9.876543M -> burst (1 day), 0 -> zero (4 days)
+  assert.equal(bucket('burst').getAttribute('data-bucket-days'), '1');
+  assert.equal(bucket('burst').getAttribute('data-bucket-tokens'), String(9876544));
+  assert.equal(bucket('burst').getAttribute('data-range-label'), '> 9.876543M');
+  assert.equal(bucket('high').getAttribute('data-bucket-days'), '2');
+  assert.equal(bucket('high').getAttribute('data-bucket-tokens'), String(1234600 + 9876543));
+  assert.equal(bucket('high').getAttribute('data-range-label'), '1.234599M – 9.876543M');
+  assert.equal(bucket('normal').getAttribute('data-bucket-days'), '3');
+  assert.equal(bucket('normal').getAttribute('data-bucket-tokens'), String(1 + 1234567 + 1234599));
+  assert.equal(bucket('normal').getAttribute('data-range-label'), '>0 – 1.234599M');
+  assert.equal(bucket('zero').getAttribute('data-bucket-days'), '4');
+  assert.equal(bucket('zero').getAttribute('data-range-label'), '0');
+
+  // Pareto segments & chronological time cells match L0..L4 legend colors
+  for (let i = 1; i <= 6; i++) {
+    const pSeg = q(`[data-om-v-pareto-seg][data-date="2026-12-0${i}"]`);
+    const tCell = q(`[data-om-v-time-cell][data-date="2026-12-0${i}"]`);
+    const lvl = pSeg.getAttribute('data-level');
+    assert.equal(tCell.getAttribute('data-level'), lvl);
+    assert.equal(pSeg.style.backgroundColor, `var(--om-hm-lvl-${lvl})`);
+    assert.equal(tCell.style.backgroundColor, `var(--om-hm-lvl-${lvl})`);
+    assert.equal(pSeg.getAttribute('data-heat-color'), legend(lvl).style.background);
+    assert.equal(tCell.getAttribute('data-heat-color'), legend(lvl).style.background);
+  }
+  const zeroTimeCell = q('[data-om-v-time-cell][data-date="2026-12-09"]');
+  assert.equal(zeroTimeCell.getAttribute('data-level'), '0');
+  assert.equal(zeroTimeCell.style.backgroundColor, 'var(--om-hm-lvl-0)');
+  assert.equal(zeroTimeCell.getAttribute('data-heat-color'), legend(0).style.background);
+
+  // Activate 'high' bucket filter, then live-preview a threshold edit and invalid rollback without losing input DOM
+  bucket('high').click();
+  const inp2 = fields()[2];
+  assert.equal(q('[data-om-v-time-cell][data-date="2026-12-05"]').style.opacity, '1');
+  assert.equal(q('[data-om-v-time-cell][data-date="2026-12-06"]').style.opacity, '0.15');
+  inp2.value = '10';
+  inp2.dispatchEvent({ type: 'input' });
+  assert.ok(fields()[2] === inp2, 'cum_4 live preview keeps input DOM mounted');
+  assert.equal(bucket('high').getAttribute('data-bucket-days'), '3', '9.876544M moves into high when T3=10M');
+  assert.equal(bucket('burst').getAttribute('data-bucket-days'), '0');
+  assert.equal(q('[data-om-v-time-cell][data-date="2026-12-06"]').style.opacity, '1');
+  // Invalid input reverts bucket counts & filter opacity
+  inp2.value = '0.5';
+  inp2.dispatchEvent({ type: 'input' });
+  assert.equal(bucket('high').getAttribute('data-bucket-days'), '2');
+  assert.equal(q('[data-om-v-time-cell][data-date="2026-12-06"]').style.opacity, '0.15');
+
+  // Tied quantiles -> high tier shows empty band ∅ with 0 days
+  q('[data-om-hm-threshold-mode="quantile"]').click();
+  ctrl.update({
+    firstUseDate: '2026-12-01',
+    todayStr: '2026-12-05',
+    dailyMap: Object.fromEntries([100e6, 100e6, 100e6, 100e6, 200e6].map((total, i) => [`2026-12-0${i + 1}`, { total }]))
+  }, { firstUseDate: '2026-12-01', todayStr: '2026-12-05' });
+  assert.equal(bucket('high').getAttribute('data-range-label'), '∅');
+  assert.equal(bucket('high').getAttribute('data-bucket-days'), '0');
+  assert.equal(bucket('burst').getAttribute('data-bucket-days'), '1');
+  assert.equal(bucket('normal').getAttribute('data-bucket-days'), '4');
+
+  // < 4 active days fallback in quantile mode uses [3M, 15M, 60M]
+  ctrl.update({
+    firstUseDate: '2026-12-01',
+    todayStr: '2026-12-04',
+    dailyMap: {
+      '2026-12-01': { total: 3e6 },
+      '2026-12-02': { total: 15e6 },
+      '2026-12-03': { total: 60e6 }
+    }
+  }, { firstUseDate: '2026-12-01', todayStr: '2026-12-04' });
+  assert.equal(ctrl.getState().classicScaleSpec.fallbackToAbsolute, true);
+  assert.equal(bucket('burst').getAttribute('data-range-label'), '> 60M');
+  assert.equal(bucket('burst').getAttribute('data-bucket-days'), '0');
+  assert.equal(bucket('high').getAttribute('data-range-label'), '15M – 60M');
+  assert.equal(bucket('high').getAttribute('data-bucket-days'), '1');
+  assert.equal(bucket('normal').getAttribute('data-range-label'), '>0 – 15M');
+  assert.equal(bucket('normal').getAttribute('data-bucket-days'), '2');
+  assert.equal(bucket('zero').getAttribute('data-bucket-days'), '1');
+  ctrl.destroy();
+});
+
+test('#351: compact monthly heatmap follows unified cutoffs, exact precision, legend sync, fallback and threshold events', () => {
+  const h = createHeatmapVmHarness();
+  const { doc, sb } = h;
+  const els = {};
+  for (const id of ['h-grid-cols', 'h-months', 'h-monthly-box', 'h-scroll-box', ...[0, 1, 2, 3, 4].map(i => 'heat-leg-' + i)]) {
+    els[id] = doc.createElement('div');
+  }
+  const map = {};
+  for (let i = 1; i <= 8; i++) map['2026-12-0' + i] = { total: i * 100e6 };
+  const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  const start = new Date(2026, 0, 1);
+  const end = new Date(2026, 11, 20);
+  const palette = ['#999999', '#111111', '#222222', '#333333', '#444444'];
+  Object.assign(sb, {
+    el: id => els[id],
+    ANTIGRAVITY_TOKEN_DATA: { dailyMap: map },
+    getEffectiveHeatmapScale: () => palette,
+    getLvl: () => 4,
+    getContinuousHeatColor: () => '#abcdef',
+    t: key => key === 'composer.daily.rowTokens' ? 'Tokens' : sb.currentPanelLanguage + ' ' + key,
+    currentPanelLanguage: 'en',
+    activeHeatView: 'monthly',
+    heatMonthOffset: 0,
+    addDays,
+    formatLocalYmd: sb.omHmFormatYmd,
+    computeTimelineWindow: () => ({ today: end, winStart: start, winEnd: end, totalDays: 364, firstStr: '2026-12-01' }),
+    updateSummaryBar() {}, hidePopover() {}, updateHeatTabThumb() {}, renderHeatmapWeekly() {}
+  });
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
+  const render = main.slice(main.indexOf('  function renderActiveHeatView('), main.indexOf('  function switchHeatView('));
+  vm.runInContext(render, sb);
+  const legend = i => els['heat-leg-' + i];
+  const monthCell = d => els['h-monthly-box'].querySelector('[data-date="2026-12-0' + d + '"]');
+
+  sb.renderActiveHeatView();
+  assert.equal(monthCell(1).getAttribute('data-level'), '1');
+  assert.equal(monthCell(1).style.backgroundColor, palette[1]);
+  assert.equal(monthCell(1).getAttribute('data-heat-color'), palette[1]);
+  assert.equal(monthCell(8).getAttribute('data-level'), '4');
+  assert.equal(monthCell(8).style.backgroundColor, palette[4]);
+  assert.match(legend(4).title, /^en .*625M Tokens/);
+
+  // Cache-hit re-render preserves compact legend ranges
+  sb.renderActiveHeatView();
+  assert.match(legend(4).title, /^en .*625M Tokens/);
+
+  // Live threshold update from profile chart refreshes active compact monthly view
+  const chart = openChart(h);
+  chart.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [80, 240, 600] });
+  assert.equal(monthCell(1).getAttribute('data-level'), '2');
+  assert.equal(monthCell(1).style.backgroundColor, palette[2]);
+  assert.equal(monthCell(3).getAttribute('data-level'), '3');
+  assert.equal(monthCell(7).getAttribute('data-level'), '4');
+  assert.match(legend(4).title, /^en .*600M Tokens/);
+
+  // Language switch updates monthly legend
+  sb.currentPanelLanguage = 'ja';
+  sb.renderActiveHeatView();
+  assert.match(legend(4).title, /^ja .*600M Tokens/);
+
+  // Exact integer token cutoffs classify adjacent values in monthly compact cells
+  sb.ANTIGRAVITY_TOKEN_DATA.dailyMap = {
+    '2026-12-01': { total: 1234567 },
+    '2026-12-02': { total: 1234568 },
+    '2026-12-03': { total: 1234599 },
+    '2026-12-04': { total: 9876543 },
+    '2026-12-05': { total: 9876544 }
+  };
+  chart.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [1.234567, 1.234599, 9.876543] });
+  assert.deepEqual([1, 2, 3, 4, 5].map(d => monthCell(d).getAttribute('data-level')), ['1', '2', '2', '3', '4']);
+  assert.match(legend(2).title, /1\.234567M – 1\.234599M/);
+  sb.ANTIGRAVITY_TOKEN_DATA.dailyMap = map;
+  chart.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [80, 240, 600] });
+
+  // Switching to weekly clears compact legend; returning to monthly restores it
+  sb.activeHeatView = 'weekly';
+  sb.renderActiveHeatView();
+  assert.equal(legend(4).hasAttribute('data-range-label'), false);
+  assert.equal(legend(4).title, 'ja colors.lvl4Title');
+  sb.activeHeatView = 'monthly';
+  sb.renderActiveHeatView();
+  assert.match(legend(4).title, /600M Tokens/);
+
+  // Tied quantiles show empty band ∅ and <4 active days falls back to continuous interpolation
+  chart.ctrl.setHeatThresholdConfig({ mode: 'quantile', thresholdsM: [3, 15, 60] });
+  sb.ANTIGRAVITY_TOKEN_DATA.dailyMap = Object.fromEntries([1, 1, 1, 1, 8].map((total, i) =>
+    ['2026-12-0' + (i + 1), { total: total * 1e6 }]));
+  sb.renderActiveHeatView();
+  assert.match(legend(2).title, /· ∅$/u);
+  sb.ANTIGRAVITY_TOKEN_DATA.dailyMap = { '2026-12-01': { total: 1e6 } };
+  sb.renderActiveHeatView();
+  assert.equal(monthCell(1).style.backgroundColor, '#abcdef');
+  assert.equal(legend(4).hasAttribute('data-range-label'), false);
+  chart.ctrl.destroy();
+});
+
+test('#351: narrow widths, light/dark themes and all 21 locales (including RTL ar) render unified tiers cleanly', () => {
+  const h = createHeatmapVmHarness({ width: 380 });
+  const root = path.join(__dirname, '..', 'src', 'renderer');
+  const locales = {};
+  for (const file of fs.readdirSync(path.join(root, 'locales')).filter(f => f.endsWith('.json'))) {
+    locales[file.slice(0, -5)] = JSON.parse(fs.readFileSync(path.join(root, 'locales', file), 'utf8'));
+  }
+  h.sb.globalThis.__AG_IDE_PANEL_LOCALES__ = locales;
+  vm.runInContext(fs.readFileSync(path.join(root, 'i18n.js'), 'utf8'), h.sb);
+
+  const { doc, win } = h;
+  const mount = doc.createElement('div');
+  doc.body.appendChild(mount);
+  const dailyMap = Object.fromEntries([10e6, 30e6, 80e6, 200e6, 500e6].map((total, i) => [
+    '2026-12-0' + (i + 1), { total }
+  ]));
+  const ctrl = win.renderProfileHeatmapInto(mount, { firstUseDate: '2026-12-01', todayStr: '2026-12-07', dailyMap }, {
+    firstUseDate: '2026-12-01',
+    todayStr: '2026-12-07',
+    lang: 'ar',
+    theme: 'light',
+    range: 'all',
+    subviews: { all: 'cum_4' },
+    heatThresholdConfig: { mode: 'absolute', thresholdsM: [20, 100, 300] }
+  });
+  mount.querySelector('[data-om-hm-palette-toggle]').click();
+  assert.equal(mount.children[0].getAttribute('data-theme'), 'light');
+  assert.ok(mount.querySelector('[data-om-hm-cum]').className.includes('is-narrow'));
+  assert.ok(mount.querySelector('[data-om-hm-threshold-bar]'));
+  assert.equal(mount.querySelector('[data-om-v-bucket="burst"]').getAttribute('data-range-label'), '> 300M');
+  assert.match(mount.querySelector('[data-om-v-bucket="burst"]').textContent, /ذروة/);
+  assert.equal(
+    mount.querySelector('[data-om-v-time-cell][data-date="2026-12-05"]').getAttribute('data-heat-color'),
+    mount.querySelector('[data-om-hm-legend-lvl="4"]').style.background
+  );
+
+  // Switch through all remaining daily/tier views at 380px narrow width and verify drawer & legend remain intact
+  for (const [r, sub] of [['day', 'daily_classic'], ['day', 'daily_1'], ['day', 'daily_2'], ['week', 'weekly_1'], ['week', 'weekly_2'], ['all', 'cum_3']]) {
+    ctrl.setRange(r);
+    ctrl.setSubview(r, sub);
+    assert.ok(mount.querySelector('[data-om-hm-threshold-bar]'), `narrow ${sub}`);
+    assert.equal(mount.querySelector('[data-om-hm-legend-lvl="4"]').getAttribute('data-range-label'), 'L4: > 300M', `narrow ${sub}`);
+  }
+
+  // Switch back to cum_4 and dark theme and verify 1-to-1 legend parity still holds
+  ctrl.setRange('all');
+  ctrl.setSubview('all', 'cum_4');
+  ctrl.update(undefined, { theme: 'dark' });
+  assert.equal(mount.children[0].getAttribute('data-theme'), 'dark');
+  assert.equal(
+    mount.querySelector('[data-om-v-time-cell][data-date="2026-12-05"]').getAttribute('data-heat-color'),
+    mount.querySelector('[data-om-hm-legend-lvl="4"]').style.background
+  );
+
+  // Every additional locale defines all 3 range-based tier keys with {range}
+  for (const [lang, dict] of Object.entries(locales)) {
+    for (const key of ['hmDyn.tierBurstRange', 'hmDyn.tierHighRange', 'hmDyn.tierNormalRange']) {
+      assert.ok(dict[key] && dict[key].includes('{range}'), `${lang} missing ${key}`);
+    }
+  }
   ctrl.destroy();
 });
