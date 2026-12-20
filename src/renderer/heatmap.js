@@ -6612,7 +6612,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   function computeWindow(norm, copy) {
     const today = omHmParseYmd(norm.todayStr) || new Date();
     const firstDate = omHmParseYmd(norm.earliestDate) || today;
-    const calendar = activity?.dayWindow(today, norm.earliestDate, firstDate);
+    const calendar = activity?.quotaWindow(today, norm.earliestDate, firstDate);
     if (calendar) return calendar;
     const totalDays = 52 * 7; // computeTimelineWindow 固定窗口：52 周 = 364 天
     const elapsedDays = Math.max(0, Math.floor((today.getTime() - firstDate.getTime()) / 86400000)) + 1;
@@ -7447,7 +7447,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       }
 
       // 构建活跃跨度序列（firstUseDate -> activeEnd）
-      const spanStartDt = omHmParseYmd(win.firstStr || omHmFormatYmd(win.winStart)) || win.winStart;
+      const firstDt = omHmParseYmd(win.firstStr || omHmFormatYmd(win.winStart)) || win.winStart;
+      const spanStartDt = isQuota && firstDt < win.winStart ? win.winStart : firstDt;
       const spanEndDt = win.activeEnd;
       const effSpanStart = spanStartDt.getTime() > spanEndDt.getTime() ? spanEndDt : spanStartDt;
       const spanDays = [];
@@ -7845,7 +7846,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           footRow.className = 'om-v-d2-foot';
           const fL = doc.createElement('span');
           fL.textContent = isQuota
-            ? omHmTr('hmDyn.activeRatio', { active: mObj.activeCount, total: mObj.observedCount }, `Active ${mObj.activeCount}/${mObj.observedCount}d`)
+            ? (mObj.observedCount ? omHmTr('hmDyn.activeRatio', { active: mObj.activeCount, total: mObj.observedCount }, `Active ${mObj.activeCount}/${mObj.observedCount}d`) : '—')
             : omHmTr('hmDyn.activeRatio', { active: mObj.activeCount, total: mObj.daysCount }, `Active ${mObj.activeCount}/${mObj.daysCount}d`);
           const fR = doc.createElement('span');
           fR.textContent = isQuota
@@ -7887,7 +7888,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rateBadge = doc.createElement('span');
         rateBadge.className = 'om-v-badge';
         rateBadge.setAttribute('data-om-v-active-rate', activeRatePct);
-        rateBadge.textContent = omHmIsolateRtl(`${activeRatePct}% (${omHmTr('hmDyn.activeRatio', { active: activeSpanCount, total: observedSpanDays.length }, `${activeSpanCount}/${observedSpanDays.length}d`)})`, st.lang);
+        rateBadge.textContent = isQuota && !observedSpanDays.length ? qm.label('missing')
+          : omHmIsolateRtl(`${activeRatePct}% (${omHmTr('hmDyn.activeRatio', { active: activeSpanCount, total: observedSpanDays.length }, `${activeSpanCount}/${observedSpanDays.length}d`)})`, st.lang);
         tbLeft.appendChild(rateBadge);
         const subHint = doc.createElement('span');
         if (zeroSpanDays.length > 0) {
@@ -8245,8 +8247,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       let globalPeakDayTok = 0;
       let sum16Tok = 0;
 
-      for (let w = 0; w < 16; w++) {
-        const mon = omHmAddDays(endWeekMonday, -(15 - w) * 7);
+      const weekCount = isQuota ? win.weeks : 16;
+      for (let w = 0; w < weekCount; w++) {
+        const mon = omHmAddDays(endWeekMonday, -(weekCount - 1 - w) * 7);
         const sun = omHmAddDays(mon, 6);
         const weekNum = omHmGetIsoWeekNum(mon);
         const weekCode = `W${String(weekNum).padStart(2, '0')}`;
@@ -8540,7 +8543,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             ? `${copy.summaryDailyAvgPrefix}: ${selWkObj.observedDays > 0 ? qm.formatCompact(selWkObj.total / selWkObj.observedDays) : '—'}`
             : `${copy.detailCost}: ${omHmFormatUsd(selWkObj.costUSD)}`,
           s3: isQuota
-            ? `${copy.weekActiveDays}: ${selWkObj.activeDays}/${selWkObj.observedDays}d`
+            ? (selWkObj.observedDays ? `${copy.weekActiveDays}: ${selWkObj.activeDays}/${selWkObj.observedDays}d` : qm.label('missing'))
             : `${copy.weekActiveDays}: ${selWkObj.activeDays}/7`,
           isLocked: Boolean(st.selectedWeekStart),
           onClear: st.selectedWeekStart ? () => { st.selectedWeekStart = null; notifyNavState(); renderAll(); } : null
@@ -8630,7 +8633,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const subEl = doc.createElement('div');
           subEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);';
           subEl.textContent = isQuota
-            ? omHmIsolateRtl(`${wk.activeDays}/${wk.observedDays}d${wk.hasReset ? ' · ' + qm.label('reset') : ''}`, st.lang)
+            ? (wk.observedDays ? omHmIsolateRtl(`${wk.activeDays}/${wk.observedDays}d${wk.hasReset ? ' · ' + qm.label('reset') : ''}`, st.lang) : '')
             : omHmIsolateRtl(`${omHmFormatUsd(wk.costUSD, st.lang)} · ${wk.activeDays}/7d`, st.lang);
           col4.appendChild(tokEl);
           col4.appendChild(subEl);
@@ -8641,7 +8644,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           row.appendChild(col4);
           row.addEventListener('mouseenter', () => {
             hoverBar.textContent = isQuota
-              ? `${wk.weekCode} (${wk.rangeLabel}) · ${fmtWkTotal(wk)} (${wk.activeDays}/${wk.observedDays}d)`
+              ? (wk.observedDays ? `${wk.weekCode} (${wk.rangeLabel}) · ${fmtWkTotal(wk)} (${wk.activeDays}/${wk.observedDays}d)` : `${wk.weekCode} (${wk.rangeLabel}) · ${qm.label('missing')}`)
               : `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)} tok · ${omHmFormatUsd(wk.costUSD)} (${wk.activeDays}/7)`;
           });
           row.addEventListener('mouseleave', () => { hoverBar.textContent = copy.hoverHintWeek; });
@@ -8867,18 +8870,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       toolbar.appendChild(tbRight);
       shell.appendChild(toolbar);
 
-      // 3.2 空月状态（Token：整月无任何已过日用量；Quota：整月无任何已观测快照，实测 0% 仍正常绘图）
-      const isMonthEmpty = isQuota ? (monthStats.observedCount <= 0) : (monthStats.totalTokens <= 0);
+      // Keep the quota calendar and its unobserved markers even before the first
+      // snapshot. The sampling banner explains the gap. Token keeps its empty state.
+      const isMonthEmpty = !isQuota && monthStats.totalTokens <= 0;
       if (isMonthEmpty) {
         const emptyBox = doc.createElement('div');
         emptyBox.className = 'om-hm-m-empty';
         emptyBox.setAttribute('data-om-hm-month-empty', 'true');
         const et = doc.createElement('div');
         et.className = 'om-hm-m-empty-title';
-        et.textContent = isQuota ? qm.label('missing') : omHmMonthT(st.lang, 'profile.month.emptyTitle');
+        et.textContent = omHmMonthT(st.lang, 'profile.month.emptyTitle');
         const es = doc.createElement('div');
         es.className = 'om-hm-m-empty-sub';
-        es.textContent = isQuota ? qm.label('empty') : omHmMonthT(st.lang, 'profile.month.emptySub');
+        es.textContent = omHmMonthT(st.lang, 'profile.month.emptySub');
         emptyBox.appendChild(et);
         emptyBox.appendChild(es);
         shell.appendChild(emptyBox);
@@ -10323,7 +10327,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                 : omHmShortTok(monthStats.totalTokens);
               const s1 = doc.createElement('div');
               s1.className = 'om-hm-m-dial-hud-sub';
-              s1.textContent = omHmMonthT(st.lang, 'profile.month.activeDaysFmt', {
+              s1.textContent = isQuota && !monthStats.observedCount ? qm.label('missing') : omHmMonthT(st.lang, 'profile.month.activeDaysFmt', {
                 active: monthStats.activeCount,
                 elapsed: isQuota ? monthStats.observedCount : monthStats.elapsedCount
               });
@@ -10886,7 +10890,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const meta = doc.createElement('span');
           meta.style.cssText = 'font-size:10.5px;color:var(--om-hm-muted);';
           const mShare = yearTotalTok > 0 ? ((m.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
-          meta.textContent = omHmIsolateRtl(`${omHmTr('hmDyn.activeRatio', { active: m.activeDays, total: isQuota ? m.observedDays : m.daysCount }, `Active ${m.activeDays}/${isQuota ? m.observedDays : m.daysCount}d`)} · ${mShare}%`, st.lang);
+          meta.textContent = isQuota && !m.observedDays ? qm.label('missing')
+            : omHmIsolateRtl(`${omHmTr('hmDyn.activeRatio', { active: m.activeDays, total: isQuota ? m.observedDays : m.daysCount }, `Active ${m.activeDays}/${isQuota ? m.observedDays : m.daysCount}d`)} · ${mShare}%`, st.lang);
           tl.appendChild(ml);
           tl.appendChild(meta);
           if (m.mom !== null) {
@@ -11132,7 +11137,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const bigCost = doc.createElement('span');
           bigCost.style.cssText = 'font-size:11.5px;color:var(--om-hm-muted);';
           bigCost.textContent = isQuota
-            ? `${m.activeDays}/${m.observedDays}d${m.hasReset ? ' · ' + qm.label('reset') : ''}`
+            ? (m.observedDays ? `${m.activeDays}/${m.observedDays}d${m.hasReset ? ' · ' + qm.label('reset') : ''}` : '')
             : omHmFormatUsd(m.costUSD);
           bigRow.appendChild(bigVal);
           bigRow.appendChild(bigCost);
