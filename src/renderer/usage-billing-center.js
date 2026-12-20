@@ -10,6 +10,10 @@ function createUsageBillingCenter(deps) {
   const TRIGGERS = ['user', 'continue', 'memory', 'suggest'];
   const TOOL_KEYS = ['file', 'terminal', 'browser', 'mcp'];
   const tr = key => deps.t('usageBilling.' + key);
+  const tAny = (key, fallback) => {
+    const out = deps.t?.(key);
+    return out && out !== key ? out : fallback;
+  };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[c]);
@@ -80,6 +84,7 @@ function createUsageBillingCenter(deps) {
 
   function windows(snapshot, now) {
     const result = [];
+    const core = globalThis.__AGContextMeterCore;
     for (const pool of snapshot?.pools || []) {
       if (pool.noPermission) continue;
       const key = pool.poolKey;
@@ -96,10 +101,11 @@ function createUsageBillingCenter(deps) {
         const start = end - spans[kind];
         const poolId = key + ':' + kind;
         const remaining = Math.round(Math.min(1, Math.max(0, b.remainingFraction)) * 100);
-        const row = { pool: poolId, key, label, kind, remaining, end, start, valid: end > now && start <= now };
+        const fullUnstarted = core?.isQuotaAutoStartDisplayTarget?.(pool, b, now);
+        const row = { pool: poolId, key, label, kind, remaining, end, start, valid: end > now && start <= now, fullUnstarted };
         const index = result.findIndex(w => w.pool === poolId);
         if (index < 0) result.push(row);
-        else if (remaining < result[index].remaining) result[index] = row;
+        else if (remaining < result[index].remaining || (remaining === result[index].remaining && !fullUnstarted)) result[index] = row;
       }
     }
     return result;
@@ -377,8 +383,31 @@ function createUsageBillingCenter(deps) {
     .ub .meter {margin-top:8px;height:7px;border-radius:12px;background:var(--track);overflow:hidden}
     .ub .meter i {display:block;background:var(--fill);height:100%;border-radius:12px}
     .ub .limit .bare {padding:0 6px;min-height:24px}
+    .ub .limit-meta {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+    .ub .ub-cap-hint {font-size:12px;color:var(--dim);max-width:100%;overflow-wrap:anywhere}
+    .ub .ub-as-chip {--ub-as-tone:#34D399;display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;
+      font-size:11.5px;line-height:1.45;color:var(--ink);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+      background:color-mix(in srgb,var(--ub-as-tone) 14%,transparent);
+      border:1px solid color-mix(in srgb,var(--ub-as-tone) 38%,var(--line))}
+    .ub .ub-as-chip i {display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ub-as-tone);flex:none}
+    .ub .ub-as-chip[data-ub-autostart-state=in_flight] {--ub-as-tone:#63B3FF}
+    .ub .ub-as-chip[data-ub-autostart-state=cooldown] {--ub-as-tone:#edaf65}
+    .ub .ub-as-chip[data-ub-autostart-state=paused] {--ub-as-tone:#F87171}
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip,:host([data-panel-tone=light]) .ub .ub-as-chip,
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip {--ub-as-tone:#15803D}
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip[data-ub-autostart-state=in_flight],
+    :host([data-panel-tone=light]) .ub .ub-as-chip[data-ub-autostart-state=in_flight],
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip[data-ub-autostart-state=in_flight] {--ub-as-tone:#1D4ED8}
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip[data-ub-autostart-state=cooldown],
+    :host([data-panel-tone=light]) .ub .ub-as-chip[data-ub-autostart-state=cooldown],
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip[data-ub-autostart-state=cooldown] {--ub-as-tone:#b75622}
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip[data-ub-autostart-state=paused],
+    :host([data-panel-tone=light]) .ub .ub-as-chip[data-ub-autostart-state=paused],
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip[data-ub-autostart-state=paused] {--ub-as-tone:#B91C1C}
     /* 最近的套餐用量 */
     .ub .bh-read {margin-top:2px}
+    .ub .bh-sub-row {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .ub .ub-trend-cap {font-size:12px;color:var(--dim);max-width:100%;overflow-wrap:anywhere}
     .ub .big {font-size:28px;font-weight:500;line-height:1.25;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
     .ub .bh-plot {position:relative;margin-top:10px}
     .ub .bh-canvas {display:block;width:100%;height:168px;cursor:crosshair}
@@ -797,6 +826,59 @@ function createUsageBillingCenter(deps) {
     const cap = 100 / rate;
     return cap >= 50000 && cap <= 5e10;
   }
+  function quotaScope(value) {
+    const scope = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    return /^acct_[0-9a-f]{16}$/.test(scope) ? scope : '';
+  }
+  function quotaLedgerMatchesScope(ql, scope) {
+    return Boolean(scope && ql && ql.ok !== false && ql.byPool && typeof ql.byPool === 'object'
+      && (ql.windowKey == null || ql.windowKey === 'weekly') && quotaScope(ql.accountScopeKey) === scope);
+  }
+  function ledgerWeeklyCapacity(quotaLedger, poolKey, scope) {
+    if (!poolKey || !quotaLedgerMatchesScope(quotaLedger, scope)) return null;
+    const wc = quotaLedger.byPool[poolKey]?.weeklyCapacity;
+    if (!wc || typeof wc !== 'object') return null;
+    const rawTpp = wc.tokensPerPp;
+    const rawApprox = wc.approxTotalTokens;
+    const tokensPerPp = (Number.isFinite(rawTpp) && rawTpp > 0)
+      ? rawTpp
+      : ((Number.isFinite(rawApprox) && rawApprox > 0) ? rawApprox / 100 : NaN);
+    if (!Number.isFinite(tokensPerPp) || tokensPerPp <= 0) return null;
+    const rate = 1 / tokensPerPp;
+    if (!isPlausibleRate(rate)) return null;
+    const approxTotalTokens = (Number.isFinite(rawApprox) && rawApprox > 0) ? rawApprox : Math.round(tokensPerPp * 100);
+    return { rate, tokensPerPp, approxTotalTokens, raw: wc };
+  }
+  function collectLedgerBalanceSamples(poolLedger, minTs, maxTs) {
+    if (!poolLedger || typeof poolLedger !== 'object') return [];
+    const out = [];
+    const addPoint = (ts, pct) => {
+      if (!Number.isFinite(ts) || ts < minTs || ts > maxTs) return;
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) return;
+      out.push({ ts, pct });
+    };
+    if (Array.isArray(poolLedger.recentSnapshots)) {
+      for (const snap of poolLedger.recentSnapshots) {
+        if (!snap || typeof snap !== 'object' || snap.estimated === true) continue;
+        // A blank percentage is not an observed zero. Prefer a valid fraction in that case.
+        const pctVal = Number.isFinite(snap.remainingPct)
+          ? snap.remainingPct
+          : (Number.isFinite(snap.remainingFraction) ? snap.remainingFraction * 100 : NaN);
+        addPoint(snap.ts ?? snap.sampledAtMs, pctVal);
+      }
+    }
+    if (poolLedger.dailyMap && typeof poolLedger.dailyMap === 'object') {
+      for (const dayRec of Object.values(poolLedger.dailyMap)) {
+        if (!dayRec || !Array.isArray(dayRec.slots)) continue;
+        for (const sl of dayRec.slots) {
+          if (!sl || !Number.isFinite(sl.samples) || sl.samples <= 0 || sl.estimated === true) continue;
+          if (Number.isFinite(sl.startFraction)) addPoint(sl.firstTsMs, sl.startFraction * 100);
+          if (Number.isFinite(sl.endFraction)) addPoint(sl.lastTsMs, sl.endFraction * 100);
+        }
+      }
+    }
+    return out;
+  }
   // 从配额历史区间中按同池同窗口汇总真实观测消耗率 sum(|deltaPp|) / sum(totalTokens)
   function observedIntervalRate(intervalsList, scopeSet, poolKey, kind) {
     if (!Array.isArray(intervalsList) || !intervalsList.length || !scopeSet?.size || !poolKey) return null;
@@ -857,7 +939,7 @@ function createUsageBillingCenter(deps) {
   function resolveWindowRate(ctx, w) {
     if (!w?.valid || w.shared) return { rate: null, level: 0 };
     const { rows: acctRows = [], now: curNow, intervals: ivs = [], active: curAcct = {}, accounts: allAccts = [],
-      price: curPrice = {}, raw: rawPayload = null, planFor } = ctx || {};
+      price: curPrice = {}, raw: rawPayload = null, planFor, quotaLedger = null } = ctx || {};
     // Level 1: 当前窗口真实消耗率（带合理范围保护）
     if (w.remaining < 100) {
       let winTokens = 0;
@@ -867,9 +949,14 @@ function createUsageBillingCenter(deps) {
         if (isPlausibleRate(r1)) return { rate: r1, level: 1 };
       }
     }
-    // Level 2: 该账号在 intervals 历史配额区间中同池同窗口的真实观测速率
+    // Level 2: 共享周额度账本权威观测池容（weekly 优先与个人主页保持同一容量真相）+ intervals 历史观测速率
     const myScopes = new Set([curAcct.accountScopeKey, curAcct.email, curAcct.accountId, ctx?.scope]
       .filter(Boolean).map(v => String(v).trim().toLowerCase()));
+    if (w.kind === 'week') {
+      const ql = quotaLedger || rawPayload?.quotaLedger || null;
+      const lCap = ledgerWeeklyCapacity(ql, w.key, quotaScope(curAcct.accountScopeKey || ctx?.scope));
+      if (lCap) return { rate: lCap.rate, level: 2, source: 'quota_ledger' };
+    }
     const r2 = observedIntervalRate(ivs, myScopes, w.key, w.kind);
     if (r2 != null) return { rate: r2, level: 2 };
     // Level 3: 跨账号同套餐档位已观测校准速率
@@ -975,13 +1062,102 @@ function createUsageBillingCenter(deps) {
     const more = (key, count, n) => count > n ? button(key, tr(s[key] ? 'less' : 'more'), `class="pill more" aria-expanded="${!!s[key]}"`) : '';
     const spanSeg = key => seg(key, [7, 30], k => tr('days' + k));
     let cachedLedger, cachedScope;
+    const quotaLedgerCache = new Map();
+    let quotaLedgerRev = 0, repaintPending = false;
     let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
+    let activeQuotaLedger = null, activeAutoStart = null, activeIsLive = false, activeScope = '';
     let paints = [];
     const current = () => limits.filter(w => w.valid && w.kind === s.period);
     const label = w => esc(w.label) + ' · ' + tr(w.kind);
     const preferences = () => deps.preferences?.() || {};
     const stats = a => amount(a.tokens) + ' Token · ' + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
     const groupLabel = g => tr(g === 'source' ? 'source' : g);
+    const isUnstartedFull = w => !w.shared && w.fullUnstarted === true;
+    function capHintFor(poolKey) {
+      const cap = ledgerWeeklyCapacity(activeQuotaLedger, poolKey, activeScope);
+      if (!cap || !(cap.approxTotalTokens > 0)) return null;
+      const tokUnit = tAny('composer.daily.rowTokens', 'Token');
+      // The billing center can also run without the desktop-only quota activity module.
+      const tokens = cap.approxTotalTokens;
+      const compact = typeof omQuotaFormatTokenMillions === 'function'
+        ? omQuotaFormatTokenMillions(tokens, locale())
+        : tokens < 1 ? '<0.000001M' : (tokens / 1e6).toLocaleString(locale(), {
+          useGrouping: false, maximumFractionDigits: tokens < 1e6 ? 6 : 2
+        }) + 'M';
+      const heading = tAny('quotaActivity.capacity', 'Tokens per full weekly quota (unofficial estimate)');
+      const caveat = tAny('quotaActivity.capacityCaveat', 'Unofficial estimate.');
+      return {
+        approxTotalTokens: cap.approxTotalTokens,
+        shortText: `≈ ${compact} ${tokUnit} / 100%`,
+        trendText: `${heading}: ≈ ${compact} ${tokUnit}`,
+        title: `${heading} · ≈ ${cap.approxTotalTokens.toLocaleString(locale())} ${tokUnit} · ${caveat}`
+      };
+    }
+    function autoStartChip(w) {
+      if (!isUnstartedFull(w) || !activeAutoStart || typeof activeAutoStart !== 'object') return '';
+      const sumScope = typeof activeAutoStart.accountScopeKey === 'string' ? activeAutoStart.accountScopeKey.trim().toLowerCase() : '';
+      if (!activeIsLive || !activeScope || (sumScope && sumScope !== activeScope)) return '';
+      const winKey = w.kind === 'week' ? 'weekly' : '5h';
+      const poolSummary = activeAutoStart.pools?.[w.key];
+      const st = poolSummary?.windows?.[winKey] || poolSummary?.[winKey];
+      if (!st || !st.enabled || !st.state || st.state === 'off') return '';
+      const titlePrefix = tAny(w.kind === 'week' ? 'ns.qStart.title' : 'ns.qFive.title', 'Auto-start timer');
+      let text = '', detail = '';
+      if (st.state === 'armed') {
+        text = tAny('quota.board.autoStartArmed', tAny('accounts.status.watching', 'Auto-start armed'));
+        detail = tAny('quota.board.autoStartArmedTip', 'Armed for unstarted window');
+      } else if (st.state === 'in_flight') {
+        text = tAny('quota.board.autoStartChecking', 'Checking…');
+        detail = tAny('quota.board.autoStartCheckingTip', text);
+      } else if (st.state === 'cooldown') {
+        const rem = Number.isFinite(st.untilMs) && st.untilMs > now ? countdown(st.untilMs - now) : '';
+        text = tAny('ns.qProbe.inCooldown', 'Cooling down') + (rem ? ' · ' + rem : '');
+        detail = Number.isFinite(st.untilMs) && st.untilMs > now
+          ? tAny('ns.qProbe.cooldown', 'Cooldown until') + ' ' + stamp(st.untilMs, now)
+          : tAny('ns.qProbe.inCooldown', 'Cooling down');
+      } else if (st.state === 'paused') {
+        text = tAny('quota.board.autoStartPaused', 'Paused');
+        detail = tAny('quota.board.autoStartPausedTip', text);
+      } else {
+        return '';
+      }
+      const chipTitle = detail && detail !== titlePrefix ? `${titlePrefix} · ${detail}` : titlePrefix;
+      return `<span class="ub-as-chip" data-ub-autostart-state="${esc(st.state)}" data-ub-autostart-pool="${esc(w.pool)}" title="${esc(chipTitle)}"><i aria-hidden="true"></i>${esc(text)}</span>`;
+    }
+    // Never replace an open menu or a chart under the pointer. A completed
+    // request still has to paint as soon as the interaction ends.
+    function flushQuotaUpdate() {
+      if (!repaintPending || disposed || !host.isConnected || s.loading || s.open || s.hovering) return;
+      render();
+    }
+    function refreshQuotaStatus() {
+      repaintPending = true;
+      flushQuotaUpdate();
+    }
+    function setHovering(hovering) {
+      s.hovering = hovering;
+      if (!hovering && repaintPending) queueMicrotask(flushQuotaUpdate);
+    }
+    function requestQuotaLedgerFor(scope) {
+      if (typeof deps.getQuotaLedger !== 'function' || !scope || disposed) return;
+      const rev = [quotaLedgerRev, deps.getQuotaLedgerRevision?.(), synced].join('/');
+      const hit = quotaLedgerCache.get(scope);
+      if (hit?.rev === rev && (!hit.retryAt || now < hit.retryAt)) return;
+      // Object identity supersedes only the previous request for this account.
+      const entry = { rev, data: hit?.data || null };
+      quotaLedgerCache.set(scope, entry);
+      Promise.resolve().then(() => {
+        if (!disposed && quotaLedgerCache.get(scope) === entry) return deps.getQuotaLedger(scope);
+      }).catch(() => null).then(res => {
+        if (disposed || quotaLedgerCache.get(scope) !== entry) return;
+        if (!quotaLedgerMatchesScope(res, scope)) {
+          entry.retryAt = (deps.now?.() || Date.now()) + 30000;
+          return;
+        }
+        entry.data = res;
+        if (activeScope === scope) refreshQuotaStatus();
+      });
+    }
     function limit(w) {
       if (w.shared) {
         const recent = summarize(rows.filter(r => r.ts <= now && r.ts >= now - 7 * day && r.pool === w.key));
@@ -990,16 +1166,22 @@ function createUsageBillingCenter(deps) {
       }
       const value = s.used ? 100 - w.remaining : w.remaining;
       const reset = w.valid ? fill(tr('resetsIn'), { time: countdown(w.end - now) }) + ' (' + stamp(w.end, now) + ')' : '—';
-      return `<div class="limit"><div class="row"><span>${label(w)}</span></div>
+      const capHint = w.kind === 'week' ? capHintFor(w.key) : null;
+      const chipHtml = autoStartChip(w);
+      const metaHtml = (capHint || chipHtml)
+        ? `<span class="limit-meta">${chipHtml}${capHint ? `<span class="ub-cap-hint" data-ub-weekly-cap="${esc(w.key)}" title="${esc(capHint.title)}">${esc(capHint.shortText)}</span>` : ''}</span>`
+        : '';
+      return `<div class="limit"><div class="row"><span>${label(w)}</span>${metaHtml}</div>
         <div class="row"><small>${reset} · ${tr('last')} ${w.valid ? stamp(w.start, now) : '—'}</small>
         ${button('used', tr(s.used ? 'used' : 'remaining') + ' ' + value + '%', `class="bare" title="${tr(s.used ? 'remaining' : 'used')} ${100 - value}%"`)}</div>
         ${meter(value, w.remaining <= 15)}</div>`;
     }
 
-    // 每个窗口的「每 Token 消耗百分点」速率（四级回退链：当前窗口 -> 本账号历史区间 -> 同档位跨账号校准 -> 套餐容量基准）
+    // 每个窗口的「每 Token 消耗百分点」速率（四级回退链：当前窗口 -> 共享周额度账本/本账号历史区间 -> 同档位跨账号校准 -> 套餐容量基准）
     function rateFor(w) {
       return resolveWindowRate({
-        rows, now, intervals, active, accounts, price, raw: rawData, scope: s.account, planFor: deps.planFor
+        rows, now, intervals, active, accounts, price, raw: rawData, scope: activeScope || s.account, planFor: deps.planFor,
+        quotaLedger: activeQuotaLedger
       }, w).rate;
     }
     // 周期网格：以当前窗口起点为锚、按窗口时长回溯；已核实的重置事件提供周期末剩余
@@ -1028,6 +1210,13 @@ function createUsageBillingCenter(deps) {
         if (!d || iv.endAtMs < start - range) continue;
         if (Number.isFinite(d.startRemainingPct)) samples.push({ ts: iv.startAtMs, pct: d.startRemainingPct });
         if (Number.isFinite(d.endRemainingPct)) samples.push({ ts: iv.endAtMs, pct: d.endRemainingPct });
+      }
+      if (w.kind === 'week' && quotaLedgerMatchesScope(activeQuotaLedger, activeScope)) {
+        const poolLedger = activeQuotaLedger.byPool?.[w.key];
+        const ledgerSamples = collectLedgerBalanceSamples(poolLedger, start - range, now);
+        for (const ls of ledgerSamples) {
+          if (!samples.some(ex => Math.abs(ex.ts - ls.ts) < 60000)) samples.push(ls);
+        }
       }
       if (synced) samples.push({ ts: Math.min(now, synced), pct: w.remaining });
       samples.sort((a, b) => a.ts - b.ts);
@@ -1074,8 +1263,11 @@ function createUsageBillingCenter(deps) {
       const w = pools.find(w => w.pool === s.trend) || pools[0];
       s.trend = w.pool;
       const m = balanceModel(w);
+      const capHint = w.kind === 'week' ? capHintFor(w.key) : null;
       return { w, m, html: `<div class="card bh"><div class="bh-read"><div class="big bh-v">${w.remaining}%</div>
-        <small class="bh-c">${esc(fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }))}</small></div>
+        <div class="bh-sub-row"><small class="bh-c">${esc(fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }))}</small>${
+          capHint ? `<small class="ub-trend-cap" data-ub-trend-cap="${esc(w.key)}" title="${esc(capHint.title)}">${esc(capHint.trendText)}</small>` : ''
+        }</div></div>
         <div class="bh-plot"><canvas class="bh-canvas" tabindex="0" aria-label="${tr('trend')}"></canvas></div>
         <div class="row axis bh-axis"><small>${esc(monthDay(m.start))}</small><small>${esc(monthDay((m.start + m.end) / 2))}</small><small>${tr('now')}</small></div></div>` };
     }
@@ -1125,7 +1317,7 @@ function createUsageBillingCenter(deps) {
       const idle = () => { v.textContent = w.remaining + '%'; cap.textContent = fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }); };
       return drawBalance(c, m, {
         hover: (i, bin) => {
-          s.hovering = i >= 0;
+          setHovering(i >= 0);
           if (i < 0 || !bin) return idle();
           v.textContent = bin.pct.toFixed(1) + '%';
           cap.textContent = monthDayTime(bin.end);
@@ -1160,7 +1352,7 @@ function createUsageBillingCenter(deps) {
       const labelEl = root.querySelector('#ub-usage-date-label');
       const paint = drawStacked(c, seriesData, s, {
         hover: i => {
-          s.hovering = i >= 0;
+          setHovering(i >= 0);
           labelEl.textContent = i < 0 ? labelEl.dataset.range : monthDay(days[i].ts);
           const vals = i < 0 ? null : keys.map(k => days[i].values.get(k) || 0);
           const daySum = vals?.reduce((a, b) => a + b, 0);
@@ -1322,7 +1514,7 @@ function createUsageBillingCenter(deps) {
         const tip = c.parentElement.querySelector('.tip');
         return drawLines(c, { days: d.days, keys: d.keys, values: d.values, hidden }, {
           hover: (i, x) => {
-            s.hovering = i >= 0;
+            setHovering(i >= 0);
             if (i < 0) { tip.hidden = true; return; }
             tip.hidden = false;
             tip.innerHTML = `<div style="margin-bottom:4px">${esc(monthDay(d.days[i]))}</div>` + d.keys.map((k, j) => hidden.has(k) ? '' :
@@ -1376,7 +1568,10 @@ function createUsageBillingCenter(deps) {
         el.removeAttribute('data-open');
         el.querySelector('.dd-trigger')?.setAttribute('aria-expanded', 'false');
       });
-      if (!except) s.open = null;
+      if (!except) {
+        s.open = null;
+        if (repaintPending) queueMicrotask(flushQuotaUpdate);
+      }
     }
     function setOpen(el, open, focus = false) {
       closeMenus(open ? el : null);
@@ -1388,6 +1583,7 @@ function createUsageBillingCenter(deps) {
 
     function render(opts = {}) {
       if (disposed) return;
+      repaintPending = false;
       const prevThumbs = new Map([...root.querySelectorAll('.seg')].map(el => {
         const t = el.querySelector('.ub-seg-thumb');
         return [el.dataset.seg, t?.dataset.x != null ? { x: Number(t.dataset.x), w: Number(t.dataset.w) } : null];
@@ -1404,8 +1600,16 @@ function createUsageBillingCenter(deps) {
       active = accounts.find(a => key(a) === s.account && s.account) || accounts.find(a => a.isActive);
       s.account = key(active);
       const live = active.isActive && (!active.accountScopeKey || !data.scope || active.accountScopeKey === data.scope);
+      activeIsLive = live;
+      activeScope = quotaScope(active.accountScopeKey || (live && data.scope));
+      activeAutoStart = data.quotaAutoStart || data.raw?.quotaAutoStart || null;
       const snapshot = live && data.snapshot?.pools?.length ? data.snapshot : active.quotaSnapshot;
       synced = snapshot?.fetchedAtMs || active.lastQuotaUpdatedAtMs;
+      const directLedger = data.quotaLedger || data.raw?.quotaLedger || null;
+      const cached = quotaLedgerCache.get(activeScope)?.data;
+      activeQuotaLedger = quotaLedgerMatchesScope(cached, activeScope)
+        ? cached : (quotaLedgerMatchesScope(directLedger, activeScope) ? directLedger : null);
+      requestQuotaLedgerFor(activeScope);
       price = (live && data.plan) || active.planStatus || snapshot?.planStatus || deps.planFor?.(active) || active;
       if (!rows || cachedLedger !== data.raw || cachedScope !== s.account) {
         cachedLedger = data.raw;
@@ -1526,6 +1730,7 @@ function createUsageBillingCenter(deps) {
         await spin(el, pending);
         await pending;
         s.loading = false;
+        quotaLedgerRev += 1;
         return render();
       }
       let slide = 0;
@@ -1578,6 +1783,7 @@ function createUsageBillingCenter(deps) {
     observer.observe(root);
     function destroy() {
       disposed = true;
+      quotaLedgerCache.clear();
       clearInterval(timer);
       clearTimeout(clickTimer);
       observer.disconnect();
@@ -1588,7 +1794,7 @@ function createUsageBillingCenter(deps) {
       if (!host.isConnected) return;
       if (host.clientWidth && s.tab === 'overview' && !s.open && !s.loading && !s.hovering) render();
     }, 30000);
-    mounts.set(host, { render, destroy, state: s });
+    mounts.set(host, { render, destroy, refreshQuotaStatus, state: s });
     render();
     deps.load?.()?.then?.(() => { if (!disposed && host.isConnected && !s.loading) render(); });
     return mounts.get(host);
@@ -1602,6 +1808,7 @@ function createUsageBillingCenter(deps) {
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
   return { mount, windows, remember, ledger, series, geometry, summarize, observe, spin,
-    classifyTier, tierBaseCapacity, resolveWindowRate,
+    classifyTier, tierBaseCapacity, resolveWindowRate, ledgerWeeklyCapacity, collectLedgerBalanceSamples,
+    refreshQuotaStatus: () => mounts.forEach(m => m.refreshQuotaStatus()),
     dispose: () => [...mounts.values()].forEach(m => m.destroy()) };
 }

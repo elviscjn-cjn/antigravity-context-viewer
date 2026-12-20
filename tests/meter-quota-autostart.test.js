@@ -528,6 +528,25 @@ function hostFixture(t, overrides = {}) {
   return { session, user, bucket, group, opts, timers, log, replies, host, save, action };
 }
 
+test('a persisted pending attempt falls back to cooldown after its two-minute lease', async () => {
+  const c = controllerFixture();
+  const file = path.join(c.stateDir, api.QUOTA_AUTOSTART_STATE_FILE);
+  const entry = {
+    nonce: 'persistent-attempt', reason: 'pending', attempts: 1,
+    untilMs: now + 30 * minute, leaseUntilMs: now + 2 * minute, sentAtMs: now
+  };
+  fs.writeFileSync(file, JSON.stringify({
+    schemaVersion: 1, blocks: {}, audit: [], orphans: [], windows: { [account + '/' + main + '/weekly']: entry }
+  }));
+  const state = () => c.ctrl.getStatus(account).summary?.pools[main].state;
+  assert.equal(state(), 'in_flight');
+  c.advance(3 * minute);
+  assert.equal(state(), 'cooldown');
+  c.advance(28 * minute);
+  assert.equal(state(), 'armed');
+  assert.deepEqual(c.log.send, []);
+});
+
 test('host watcher starts on consent only, previews without sending, verifies live quota and stops on opt-out', async t => {
   const { host, action, save, log, timers, opts } = hostFixture(t);
   assert.equal(timers.size, 0);
@@ -2254,7 +2273,7 @@ test('summarizeQuotaAutoStartStatus exposes PII-free per-pool armed, cooldown, i
   const rendererSrc = fs.readFileSync(path.join(__dirname, '../lib/meter-renderer.js'), 'utf8');
   assert.ok(rendererSrc.includes('function getQuotaAutoStartSummary('));
   assert.ok(rendererSrc.includes('quotaAutoStart: getQuotaAutoStartSummary()'));
-  assert.ok(rendererSrc.includes('getQuotaAutoStartSummary: (nowMs) => getQuotaAutoStartSummary(nowMs)'));
+  assert.match(rendererSrc, /\n    getQuotaAutoStartSummary,/, 'expose both the account scope and timestamp arguments');
 
   // clearCooldown(scope) returns a summary scoped to that account, not polluted by another account's block.
   const multiCtrl = controllerFixture();
@@ -2434,4 +2453,31 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
     if (prevEnv === undefined) delete process.env.AG_METER_STATE_DIR;
     else process.env.AG_METER_STATE_DIR = prevEnv;
   }
+});
+
+test('read-only status isolates identical masked suffixes before redaction and never accepts an invalid scope', async t => {
+  const { opts, save, action, log } = hostFixture(t);
+  save(config);
+  const collision = 'acct_111111111111cdef';
+  const c = controllerFixture({ stateDir: opts.stateDir });
+  await c.evaluate();
+  c.ctrl.blockAccount(collision, 'http_429');
+  const mine = c.ctrl.getStatus(account);
+  assert.equal(mine.summary.accountBlocked, false);
+  assert.equal(mine.summary.pools[main].state, 'cooldown');
+  const scoped = await action('status', { accountScopeKey: collision });
+  assert.equal(scoped.scoped, true);
+  assert.equal(scoped.summary.accountBlockedReason, 'http_429');
+  assert.equal(scoped.cooldowns.length, 1);
+  assert.equal(scoped.summary.pools[main].lastAttempt, null);
+  assert.deepEqual(scoped.audit, []);
+  assert.doesNotMatch(JSON.stringify(scoped), /acct_|@/);
+  assert.equal((await action('status', { accountScopeKey: '…cdef' })).ok, false);
+  assert.equal((await action('status')).cooldowns.length, 2);
+  assert.equal((await action('status')).audit.length, 1);
+  const cleared = c.ctrl.clearCooldown(account);
+  assert.equal(cleared.summary.pools[main].state, 'armed');
+  assert.equal(cleared.audit.length, 1, 'the settings history is still available after clearing');
+  assert.equal(c.ctrl.getStatus(collision).summary.accountBlocked, true);
+  assert.deepEqual(log, [], 'reading status never calls the host or starts a model');
 });

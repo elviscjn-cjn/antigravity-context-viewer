@@ -14,6 +14,17 @@ function omQuotaIsolateMath(text, lang) {
   return isRtl && text ? '\u2066' + text + '\u2069' : text;
 }
 
+// Keep the same unit for the observed sample, rate, and all model scenarios.
+// Use enough decimals for small samples and never turn a positive count into 0M.
+function omQuotaFormatTokenMillions(tokens, lang) {
+  if (!Number.isFinite(tokens) || tokens < 0) return '—';
+  if (tokens > 0 && tokens < 1) return omQuotaIsolateMath('<0.000001M', lang);
+  const amount = (tokens / 1e6).toLocaleString(lang, {
+    useGrouping: false, maximumFractionDigits: tokens < 1e6 ? 6 : 2
+  });
+  return omQuotaIsolateMath(amount + 'M', lang);
+}
+
 function omQuotaDefaultThresholdsPct() {
   return [5, 15, 25];
 }
@@ -482,25 +493,31 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     return { ...norm, earliestDate: first || norm.todayStr, hasFirstUse: Boolean(first) };
   }
 
-  function dayWindow(todayDt, first, firstDate) {
-    if (!isQuota() || st.range !== 'day' || isLine()) return null;
-    const calendar = st.subviews.day === 'daily_2';
-    const days = st.subviews.day === 'daily_1' ? 133 : 364;
+  // The native grids span complete calendar weeks or months. Use the same
+  // bounds for the arrows, visible cells and totals, including a partial last week.
+  function quotaWindow(todayDt, first, firstDate) {
+    if (!isQuota() || (st.range !== 'week' && (st.range !== 'day' || isLine()))) return null;
+    const weekly = st.range === 'week';
+    const calendar = !weekly && st.subviews.day === 'daily_2';
+    const weeks = weekly ? (st.subviews.week === 'weekly_2' ? 16 : 10)
+      : (st.subviews.day === 'daily_1' ? 19 : 0);
+    const days = weeks ? weeks * 7 : 364;
     const month = todayDt.getMonth();
     const year = todayDt.getFullYear();
     const dateIndex = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+    const lastDay = weeks ? omHmAddDays(omHmGetMondayOfWeek(todayDt), 6) : todayDt;
     const periods = calendar
       ? ((year - firstDate.getFullYear()) * 12 + month - firstDate.getMonth()) / 4
-      : (dateIndex(todayDt) - dateIndex(firstDate)) / days;
+      : (dateIndex(lastDay) - dateIndex(firstDate)) / days;
     // A remount may have navigation state before it has the asynchronous ledger.
     const offset = Math.min(0, Math.max(st.pageOffset, -Math.floor(periods)));
     if (st.data?.quotaLedger) st.pageOffset = offset;
-    const winEnd = calendar && offset
+    const winEnd = !offset ? todayDt : calendar
       ? new Date(year, month + offset * 4 + 1, 0)
-      : omHmAddDays(todayDt, days * offset);
+      : omHmAddDays(lastDay, days * offset);
     const winStart = calendar
       ? new Date(year, month + offset * 4 - 3, 1)
-      : omHmAddDays(winEnd, 1 - days);
+      : omHmAddDays(lastDay, days * offset + 1 - days);
     return {
       today: todayDt,
       todayKey: omHmFormatYmd(todayDt),
@@ -508,8 +525,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       firstStr: first,
       winStart,
       winEnd,
-      activeEnd: winEnd.getTime() > todayDt.getTime() ? todayDt : winEnd,
-      totalDays: days,
+      activeEnd: winEnd,
+      totalDays: dateIndex(winEnd) - dateIndex(winStart) + 1,
+      weeks,
       targetYear: winEnd.getFullYear(),
       targetMonth: winEnd.getMonth(),
       canPrev: winStart > firstDate,
@@ -1032,8 +1050,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   function capacity(parent) {
     const c = data().byPool?.[state.pool]?.weeklyCapacity;
     if (!c) return;
-    const format = (n, approximate = false) => Number.isFinite(n)
-      ? isolate(n.toLocaleString(st.lang, approximate ? { maximumSignificantDigits: 3 } : {})) : '—';
+    const format = n => Number.isFinite(n) ? isolate(n.toLocaleString(st.lang)) : '—';
+    const millions = n => omQuotaFormatTokenMillions(n, st.lang);
     const points = n => Number.isFinite(n) ? isolate(n.toLocaleString(st.lang, { maximumFractionDigits: 6 })) : '—';
     const box = node(parent, 'details', 'om-qa-capacity');
     box.setAttribute('data-qa-capacity', state.pool);
@@ -1047,7 +1065,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const title = node(box, 'summary', '', t('capacity'));
     const available = Number.isFinite(c.approxTotalTokens) && c.approxTotalTokens > 0;
     if (available) {
-      node(title, 'strong', '', ' ≈ ' + format(c.approxTotalTokens, true) + unit).setAttribute('data-qa-capacity-total', 'true');
+      const total = node(title, 'strong', '', ' ≈ ' + millions(c.approxTotalTokens) + unit);
+      total.setAttribute('data-qa-capacity-total', 'true');
+      total.title = '≈ ' + format(c.approxTotalTokens) + unit;
     } else {
       node(title, 'span', 'om-qa-note', t('insufficient')).setAttribute('data-qa-insufficient', 'true');
     }
@@ -1056,9 +1076,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     }
     const end = c.endDayYmd || c.priceDate;
     if (c.startDayYmd && end) {
-      node(title, 'span', 'om-qa-note', isolate(c.startDayYmd + ' – ' + end) + ' · ' + t('sample', {
-        count: format(c.intervals), pp: points(c.matchedPp), tokens: format(c.matchedTokens)
-      })).setAttribute('data-qa-sample', 'true');
+      const sample = node(title, 'span', 'om-qa-note', isolate(c.startDayYmd + ' – ' + end) + ' · ' + t('sample', {
+        count: format(c.intervals), pp: points(c.matchedPp), tokens: millions(c.matchedTokens)
+      }));
+      sample.setAttribute('data-qa-sample', 'true');
+      sample.title = format(c.matchedTokens) + unit;
     }
     if (c.priorIntervals > 0) {
       node(title, 'span', 'om-qa-note', t('prior', { count: format(c.priorIntervals) }))
@@ -1069,7 +1091,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       node(body, 'p', 'om-qa-note', t('capacityCaveat')).setAttribute('data-qa-caveat', 'true');
       return;
     }
-    node(body, 'div', 'om-qa-rate', t('perPoint', { tokens: format(c.tokensPerPp, true) }));
+    const rate = node(body, 'div', 'om-qa-rate', t('perPoint', { tokens: millions(c.tokensPerPp) }));
+    rate.title = t('perPoint', { tokens: format(c.tokensPerPp) });
     const names = {
       'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
       'gemini-4-neon': 'Gemini 4 Neon', 'gemini-4-argon': 'Gemini 4 Argon', 'gemini-4-carbon': 'Gemini 4 Carbon',
@@ -1086,7 +1109,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       for (const row of c.models) {
         const cell = node(grid, 'div', 'om-qa-model');
         node(cell, 'bdi', '', names[row.modelKey] || row.modelKey);
-        const valEl = node(cell, 'strong', '', '≈ ' + format(row.equivalentTokens, true) + unit);
+        const valEl = node(cell, 'strong', '', '≈ ' + millions(row.equivalentTokens) + unit);
+        valEl.title = '≈ ' + format(row.equivalentTokens) + unit;
         valEl.setAttribute('data-qa-equiv', row.modelKey);
       }
     } else {
@@ -1626,7 +1650,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       if (range !== 'all' || activeSubviewId !== 'cum_1') {
         addSumItem(copy.summaryTotalPrefix, formatTotal(qTotalPp, qHasEst, qObsDays > 0), 'data-om-hm-sum-tokens');
       }
-      addSumItem(copy.weekActiveDays, `${qActDays} / ${qObsDays} ${copy.summaryDaysSuffix}`, 'data-om-hm-sum-active-days');
+      addSumItem(copy.weekActiveDays, qObsDays ? `${qActDays} / ${qObsDays} ${copy.summaryDaysSuffix}` : '—', 'data-om-hm-sum-active-days');
       addSumItem(copy.summaryDailyAvgPrefix, qObsDays > 0 ? compactPct(qTotalPp / qObsDays) : '—', 'data-om-hm-sum-daily-avg');
       addSumItem(copy.summaryActiveAvgPrefix, qActDays > 0 ? `${compactPct(qTotalPp / qActDays)} (${qActDays} ${copy.summaryDaysSuffix})` : '—', 'data-om-hm-sum-active-avg');
     };
@@ -1766,7 +1790,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     isLine,
     detail,
     slots,
-    dayWindow,
+    quotaWindow,
     drawLines,
     renderBanners,
     renderFooterExtras,
