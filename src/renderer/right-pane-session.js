@@ -965,8 +965,80 @@
     ].join('||');
   }
 
+  const RIGHT_PANE_INTERACTION_STYLE_ID = 'ag-rp-session-interaction-style';
+  const RIGHT_PANE_INTERACTION_CSS = `
+    .ag-rp-jump-btn,
+    .ag-rp-row-jump {
+      transform: translate3d(0, 0, 0);
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ag-rp-jump-btn:active:not(:disabled):not(.is-disabled),
+    .ag-rp-row-jump:active:not(:disabled):not(.is-disabled) {
+      transform: translate3d(0, 0, 0) scale(0.97);
+    }
+    .ag-rp-turn-row {
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ag-rp-jump-btn,
+      .ag-rp-row-jump,
+      .ag-rp-turn-row {
+        transition: none !important;
+      }
+      .ag-rp-jump-btn:active:not(:disabled):not(.is-disabled),
+      .ag-rp-row-jump:active:not(:disabled):not(.is-disabled) {
+        transform: none !important;
+      }
+    }
+  `;
+
+  function ensureRightPaneInteractionStyle(doc) {
+    if (!doc || !doc.head || typeof doc.getElementById !== 'function') return;
+    const existing = doc.getElementById(RIGHT_PANE_INTERACTION_STYLE_ID);
+    if (existing) {
+      if (existing.textContent !== RIGHT_PANE_INTERACTION_CSS) {
+        existing.textContent = RIGHT_PANE_INTERACTION_CSS;
+      }
+      return;
+    }
+    const style = doc.createElement('style');
+    style.id = RIGHT_PANE_INTERACTION_STYLE_ID;
+    style.setAttribute?.('data-ag-ws-owned', 'true');
+    style.textContent = RIGHT_PANE_INTERACTION_CSS;
+    doc.head.appendChild(style);
+  }
+
+  function setTextIfDiff(node, text) {
+    if (!node) return;
+    const next = String(text ?? '');
+    if (node.textContent !== next) node.textContent = next;
+  }
+
+  function setAttrIfDiff(node, name, val) {
+    if (!node || typeof node.setAttribute !== 'function') return;
+    const next = String(val ?? '');
+    if (node.getAttribute?.(name) !== next) node.setAttribute(name, next);
+  }
+
+  function setClassIfDiff(node, cls) {
+    if (!node) return;
+    const next = String(cls || '');
+    if (node.className !== next) node.className = next;
+  }
+
+  function insertChildSafe(parent, child, ref) {
+    if (!parent || !child) return;
+    if (typeof parent.insertBefore === 'function') {
+      parent.insertBefore(child, ref || null);
+    } else if (typeof parent.appendChild === 'function') {
+      parent.appendChild(child);
+    }
+  }
+
   /**
-   * 渲染右栏首屏会话详情卡片，采用签名去重避免无变更重绘。
+   * 渲染右栏首屏会话详情卡片：
+   * 1) 采用全量签名去重，轮询数值未变时零 DOM 操作直接跳过；
+   * 2) 数值变化时对既有同构卡片与按钮执行保焦点原地增量更新，不销毁重建节点，保持悬停、焦点与滚动条位置稳定。
    */
   function renderRightPaneSessionCard(container, detail, opts = {}) {
     if (!container || !detail) return { rendered: false, skipped: true };
@@ -980,6 +1052,7 @@
       return { rendered: false, skipped: true, signature: sig };
     }
     container.setAttribute?.('data-ag-rp-sig', sig);
+    ensureRightPaneInteractionStyle(doc);
 
     const copy = getRightPaneSessionCopy(lang);
     const makeEl = (tag, className, text) => {
@@ -989,91 +1062,219 @@
       return node;
     };
 
-    const card = makeEl('div', 'ag-rp-session-card');
-    card.setAttribute('data-ag-rp-session-id', detail.sessionId || '');
-    card.setAttribute('data-ag-rp-used-source', detail.usedSource);
+    const existingCard = !opts.force
+      ? (Array.from(container.children || []).find(ch => ch?.__agRpRefs) || null)
+      : null;
 
-    // 顶部行：标题 + 会话标识 + 来源标签
-    const head = makeEl('div', 'ag-rp-head');
-    const titleWrap = makeEl('div', 'ag-rp-head-left');
-    titleWrap.appendChild(makeEl('span', 'ag-rp-section-title', copy.sectionTitle));
+    let card = existingCard;
+    let refs = existingCard ? existingCard.__agRpRefs : null;
+
+    if (!card || !refs) {
+      card = makeEl('div', 'ag-rp-session-card');
+
+      // 顶部行：标题 + 会话标识 + 来源标签
+      const head = makeEl('div', 'ag-rp-head');
+      const titleWrap = makeEl('div', 'ag-rp-head-left');
+      const sectionTitleEl = makeEl('span', 'ag-rp-section-title', copy.sectionTitle);
+      const sessChip = makeEl('span', 'ag-rp-session-chip', '');
+      sessChip.setAttribute('data-testid', 'ag-rp-session-id');
+      titleWrap.appendChild(sectionTitleEl);
+      titleWrap.appendChild(sessChip);
+      head.appendChild(titleWrap);
+
+      const headRight = makeEl('div', 'ag-rp-head-right');
+      headRight.style.display = 'inline-flex';
+      headRight.style.alignItems = 'center';
+      headRight.style.gap = '6px';
+      headRight.style.flexShrink = '0';
+
+      const srcBadge = makeEl('span', 'ag-rp-source-badge', '');
+      headRight.appendChild(srcBadge);
+      head.appendChild(headRight);
+      card.appendChild(head);
+
+      // 首屏核心数值网格：已用量 / 上限 / 剩余量 / 缓存读取独立展示
+      const grid = makeEl('div', 'ag-rp-metrics-grid');
+      const metrics = {};
+      for (const keyName of ['used', 'limit', 'remaining', 'cache-read']) {
+        const cell = makeEl('div', 'ag-rp-metric-cell');
+        cell.setAttribute('data-ag-rp-metric', keyName);
+        const labelEl = makeEl('div', 'ag-rp-metric-label', '');
+        const valEl = makeEl('div', 'ag-rp-metric-val', '');
+        const subEl = makeEl('div', 'ag-rp-metric-sub', '');
+        cell.appendChild(labelEl);
+        cell.appendChild(valEl);
+        cell.appendChild(subEl);
+        grid.appendChild(cell);
+        metrics[keyName] = { cell, labelEl, valEl, subEl };
+      }
+      card.appendChild(grid);
+
+      // 最近一轮变化摘要条 + 跳到对应消息按钮
+      const deltaBar = makeEl('div', 'ag-rp-delta-bar');
+      const deltaInfo = makeEl('div', 'ag-rp-delta-info');
+      const deltaLabelEl = makeEl('span', 'ag-rp-delta-label', copy.latestDeltaLabel);
+      const deltaStatusEl = makeEl('span', 'ag-rp-delta-val', '');
+      deltaInfo.appendChild(deltaLabelEl);
+      deltaInfo.appendChild(deltaStatusEl);
+      deltaBar.appendChild(deltaInfo);
+
+      const feedbackBox = makeEl('div', 'ag-rp-jump-feedback');
+      feedbackBox.setAttribute('role', 'status');
+      feedbackBox.setAttribute('aria-live', 'polite');
+      feedbackBox.hidden = true;
+
+      const latestJumpBtn = makeEl('button', 'ag-rp-jump-btn', '');
+      latestJumpBtn.type = 'button';
+      latestJumpBtn.setAttribute('data-testid', 'ag-rp-jump-latest');
+      latestJumpBtn.addEventListener('click', () => {
+        const st = card.__agRpState;
+        if (st && typeof st.triggerJump === 'function') {
+          void st.triggerJump(st.detail.latestRecord, st.detail.latestLinkability);
+        }
+      });
+      deltaBar.appendChild(latestJumpBtn);
+      card.appendChild(deltaBar);
+      card.appendChild(feedbackBox);
+
+      refs = {
+        sectionTitleEl,
+        sessChip,
+        headRight,
+        compactBtn: null,
+        exportBtn: null,
+        srcBadge,
+        metrics,
+        deltaBar,
+        deltaLabelEl,
+        deltaStatusEl,
+        feedbackBox,
+        latestJumpBtn,
+        turnsWrap: null,
+        turnsHdr: null,
+        turnsEmpty: null,
+        turnsList: null,
+        turnRowsMap: new Map()
+      };
+      card.__agRpRefs = refs;
+    }
+
+    const triggerJump = async (rec, linkInfo) => {
+      const fb = refs.feedbackBox;
+      const curCopy = card.__agRpState?.copy || copy;
+      const curOpts = card.__agRpState?.opts || opts;
+      const curDetail = card.__agRpState?.detail || detail;
+      if (!linkInfo?.linkable) {
+        fb.hidden = false;
+        setClassIfDiff(fb, 'ag-rp-jump-feedback is-warn');
+        setTextIfDiff(fb, getJumpReasonText(curCopy, linkInfo?.reasonCode));
+        return;
+      }
+      const jumpFn = typeof curOpts.onJumpToMessage === 'function'
+        ? curOpts.onJumpToMessage
+        : (r) => locateAndJumpToNativeMessage(r, {
+          document: curOpts.hostDocument || (typeof document !== 'undefined' ? document : doc),
+          activeSessionId: curDetail.sessionId
+        });
+      const res = await jumpFn(rec, curDetail);
+      fb.hidden = false;
+      if (res && res.ok) {
+        setClassIfDiff(fb, 'ag-rp-jump-feedback is-ok');
+        setTextIfDiff(fb, formatCopy(curCopy.jumpSuccess, { step: res.stepIndex ?? linkInfo.stepIndex }));
+      } else {
+        setClassIfDiff(fb, 'ag-rp-jump-feedback is-warn');
+        setTextIfDiff(fb, getJumpReasonText(curCopy, res?.reasonCode || 'message_not_in_dom'));
+      }
+    };
+
+    card.__agRpState = { detail, opts, copy, triggerJump };
+
+    // 原地增量更新顶部信息
+    setAttrIfDiff(card, 'data-ag-rp-session-id', detail.sessionId || '');
+    setAttrIfDiff(card, 'data-ag-rp-used-source', detail.usedSource);
+    setTextIfDiff(refs.sectionTitleEl, copy.sectionTitle);
     const sessText = detail.sessionTitle
       ? (detail.shortSessionId ? `${detail.sessionTitle} · ${detail.shortSessionId}` : detail.sessionTitle)
       : (detail.shortSessionId || copy.noActiveSession);
-    const sessChip = makeEl('span', 'ag-rp-session-chip', sessText);
-    sessChip.setAttribute('data-testid', 'ag-rp-session-id');
-    sessChip.title = detail.sessionId || sessText;
-    titleWrap.appendChild(sessChip);
-    head.appendChild(titleWrap);
+    setTextIfDiff(refs.sessChip, sessText);
+    const sessTitle = detail.sessionId || sessText;
+    if (refs.sessChip.title !== sessTitle) refs.sessChip.title = sessTitle;
 
-    const headRight = makeEl('div', 'ag-rp-head-right');
-    headRight.style.display = 'inline-flex';
-    headRight.style.alignItems = 'center';
-    headRight.style.gap = '6px';
-    headRight.style.flexShrink = '0';
-
+    // 精简模式按钮（按需挂载/原地更新，复用节点不丢焦点）
     if (typeof opts.onSwitchCompactMode === 'function') {
-      const compactBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-compact-btn', copy.compactModeBtn || '精简模式');
-      compactBtn.type = 'button';
-      compactBtn.setAttribute('data-testid', 'ag-rp-switch-compact');
-      compactBtn.title = copy.compactModeTitle || copy.compactModeBtn || '精简模式';
-      compactBtn.addEventListener('click', () => {
-        try { opts.onSwitchCompactMode(); } catch { }
-      });
-      headRight.appendChild(compactBtn);
+      if (!refs.compactBtn) {
+        const compactBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-compact-btn', copy.compactModeBtn || '精简模式');
+        compactBtn.type = 'button';
+        compactBtn.setAttribute('data-testid', 'ag-rp-switch-compact');
+        compactBtn.addEventListener('click', () => {
+          try { card.__agRpState?.opts?.onSwitchCompactMode?.(); } catch { }
+        });
+        refs.compactBtn = compactBtn;
+        insertChildSafe(refs.headRight, compactBtn, refs.exportBtn || refs.srcBadge);
+      }
+      setTextIfDiff(refs.compactBtn, copy.compactModeBtn || '精简模式');
+      const compactTitle = copy.compactModeTitle || copy.compactModeBtn || '精简模式';
+      if (refs.compactBtn.title !== compactTitle) refs.compactBtn.title = compactTitle;
+    } else if (refs.compactBtn) {
+      refs.compactBtn.remove();
+      refs.compactBtn = null;
     }
 
+    // 导出会话按钮（按需挂载/原地更新，复用节点不丢焦点）
     if (detail.sessionId) {
-      const exportBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-export-btn', copy.exportBtn || '导出会话');
-      exportBtn.type = 'button';
-      exportBtn.setAttribute('data-testid', 'ag-rp-export-session');
-      exportBtn.title = copy.exportTitle || copy.exportBtn || '导出会话';
-      exportBtn.addEventListener('click', () => {
-        if (typeof opts.onExportSession === 'function') {
-          opts.onExportSession({ sessionId: detail.sessionId, sessionTitle: detail.sessionTitle || '' });
-        } else if (typeof globalThis !== 'undefined' && typeof globalThis.AGSessionExport?.openExportModal === 'function') {
-          globalThis.AGSessionExport.openExportModal({ sessionId: detail.sessionId, sessionTitle: detail.sessionTitle || '' });
-        }
-      });
-      headRight.appendChild(exportBtn);
+      if (!refs.exportBtn) {
+        const exportBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-export-btn', copy.exportBtn || '导出会话');
+        exportBtn.type = 'button';
+        exportBtn.setAttribute('data-testid', 'ag-rp-export-session');
+        exportBtn.addEventListener('click', () => {
+          const st = card.__agRpState;
+          const d = st?.detail || detail;
+          const o = st?.opts || opts;
+          if (typeof o.onExportSession === 'function') {
+            o.onExportSession({ sessionId: d.sessionId, sessionTitle: d.sessionTitle || '' });
+          } else if (typeof globalThis !== 'undefined' && typeof globalThis.AGSessionExport?.openExportModal === 'function') {
+            globalThis.AGSessionExport.openExportModal({ sessionId: d.sessionId, sessionTitle: d.sessionTitle || '' });
+          }
+        });
+        refs.exportBtn = exportBtn;
+        insertChildSafe(refs.headRight, exportBtn, refs.srcBadge);
+      }
+      setTextIfDiff(refs.exportBtn, copy.exportBtn || '导出会话');
+      const exportTitle = copy.exportTitle || copy.exportBtn || '导出会话';
+      if (refs.exportBtn.title !== exportTitle) refs.exportBtn.title = exportTitle;
+    } else if (refs.exportBtn) {
+      refs.exportBtn.remove();
+      refs.exportBtn = null;
     }
 
-    const srcBadge = makeEl('span', `ag-rp-source-badge is-${detail.usedSource}`, getSourceBadgeText(copy, detail.usedSource));
-    srcBadge.setAttribute('data-ag-rp-source', detail.usedSource);
-    headRight.appendChild(srcBadge);
-    head.appendChild(headRight);
-    card.appendChild(head);
+    setClassIfDiff(refs.srcBadge, `ag-rp-source-badge is-${detail.usedSource}`);
+    setAttrIfDiff(refs.srcBadge, 'data-ag-rp-source', detail.usedSource);
+    setTextIfDiff(refs.srcBadge, getSourceBadgeText(copy, detail.usedSource));
 
-    // 首屏核心数值网格：已用量 / 上限 / 剩余量 / 缓存读取独立展示
-    const grid = makeEl('div', 'ag-rp-metrics-grid');
-    const addMetric = (label, value, sub, keyName) => {
-      const cell = makeEl('div', 'ag-rp-metric-cell');
-      cell.setAttribute('data-ag-rp-metric', keyName);
-      cell.appendChild(makeEl('div', 'ag-rp-metric-label', label));
-      cell.appendChild(makeEl('div', 'ag-rp-metric-val', value));
-      if (sub) cell.appendChild(makeEl('div', 'ag-rp-metric-sub', sub));
-      grid.appendChild(cell);
+    // 原地增量更新 4 格核心指标
+    const updateMetric = (keyName, label, value, sub) => {
+      const m = refs.metrics[keyName];
+      setTextIfDiff(m.labelEl, label);
+      setTextIfDiff(m.valEl, value);
+      setTextIfDiff(m.subEl, sub || '');
+      m.subEl.hidden = !sub;
     };
-
     const pctStr = detail.usedPct !== null ? `${detail.usedPct.toFixed(1)}%` : getSourceBadgeText(copy, detail.usedSource);
-    addMetric(copy.usedLabel, formatCompactTokens(detail.usedTokens), `${getSourceBadgeText(copy, detail.usedSource)} · ${pctStr}`, 'used');
+    updateMetric('used', copy.usedLabel, formatCompactTokens(detail.usedTokens), `${getSourceBadgeText(copy, detail.usedSource)} · ${pctStr}`);
     const limitSub = detail.limitSource === 'host_window'
       ? copy.limitSourceHost
       : (detail.limitSource === 'configured_cap' ? copy.limitSourcePref : copy.sourceUnavailable);
-    addMetric(copy.limitLabel, formatCompactTokens(detail.limitTokens), limitSub, 'limit');
-    addMetric(copy.remainingLabel, formatCompactTokens(detail.remainingTokens), detail.modelDisplay || '—', 'remaining');
+    updateMetric('limit', copy.limitLabel, formatCompactTokens(detail.limitTokens), limitSub);
+    updateMetric('remaining', copy.remainingLabel, formatCompactTokens(detail.remainingTokens), detail.modelDisplay || '—');
     const cacheVal = detail.cacheReadTokens !== null ? formatCompactTokens(detail.cacheReadTokens) : '—';
     const cacheSub = detail.cacheReadTokens !== null
       ? getSourceBadgeText(copy, detail.cacheReadSource)
       : copy.cacheNone;
-    addMetric(copy.cacheReadLabel, cacheVal, cacheSub, 'cache-read');
-    card.appendChild(grid);
+    updateMetric('cache-read', copy.cacheReadLabel, cacheVal, cacheSub);
 
-    // 最近一轮变化摘要条 + 跳到对应消息按钮
-    const deltaBar = makeEl('div', 'ag-rp-delta-bar');
-    deltaBar.setAttribute('data-ag-rp-comparable', detail.latestComparison.comparable ? 'true' : 'false');
-    const deltaInfo = makeEl('div', 'ag-rp-delta-info');
-    deltaInfo.appendChild(makeEl('span', 'ag-rp-delta-label', copy.latestDeltaLabel));
+    // 原地更新最近一轮变化条与跳转按钮
+    setAttrIfDiff(refs.deltaBar, 'data-ag-rp-comparable', detail.latestComparison.comparable ? 'true' : 'false');
+    setTextIfDiff(refs.deltaLabelEl, copy.latestDeltaLabel);
     if (detail.latestComparison.comparable) {
       const valCls = detail.latestComparison.isCompactionDrop
         ? 'ag-rp-delta-val is-drop'
@@ -1083,130 +1284,171 @@
         : (detail.latestComparison.isCompactionDrop
           ? `${formatSignedDeltaTokens(detail.latestComparison.delta)} · ${copy.deltaCompactionDrop}`
           : formatSignedDeltaTokens(detail.latestComparison.delta));
-      const valNode = makeEl('span', valCls, deltaTxt);
-      valNode.setAttribute('data-testid', 'ag-rp-latest-delta');
-      deltaInfo.appendChild(valNode);
+      setClassIfDiff(refs.deltaStatusEl, valCls);
+      setAttrIfDiff(refs.deltaStatusEl, 'data-testid', 'ag-rp-latest-delta');
+      refs.deltaStatusEl.removeAttribute?.('data-reason-code');
+      setTextIfDiff(refs.deltaStatusEl, deltaTxt);
     } else {
-      const reasonNode = makeEl('span', 'ag-rp-delta-reason', getDeltaReasonText(copy, detail.latestComparison));
-      reasonNode.setAttribute('data-testid', 'ag-rp-latest-delta-reason');
-      reasonNode.setAttribute('data-reason-code', detail.latestComparison.reasonCode || 'unknown');
-      deltaInfo.appendChild(reasonNode);
+      setClassIfDiff(refs.deltaStatusEl, 'ag-rp-delta-reason');
+      setAttrIfDiff(refs.deltaStatusEl, 'data-testid', 'ag-rp-latest-delta-reason');
+      setAttrIfDiff(refs.deltaStatusEl, 'data-reason-code', detail.latestComparison.reasonCode || 'unknown');
+      setTextIfDiff(refs.deltaStatusEl, getDeltaReasonText(copy, detail.latestComparison));
     }
-    deltaBar.appendChild(deltaInfo);
 
-    const feedbackBox = makeEl('div', 'ag-rp-jump-feedback');
-    feedbackBox.setAttribute('role', 'status');
-    feedbackBox.setAttribute('aria-live', 'polite');
-    feedbackBox.hidden = true;
+    const latestLinkable = Boolean(detail.latestLinkability.linkable);
+    setClassIfDiff(refs.latestJumpBtn, `ag-rp-jump-btn${latestLinkable ? '' : ' is-disabled'}`);
+    setTextIfDiff(refs.latestJumpBtn, latestLinkable ? copy.jumpBtn : copy.jumpUnavailableBtn);
+    setAttrIfDiff(refs.latestJumpBtn, 'data-linkable', latestLinkable ? 'true' : 'false');
+    const latestJumpTitle = latestLinkable ? '' : getJumpReasonText(copy, detail.latestLinkability.reasonCode);
+    if (refs.latestJumpBtn.title !== latestJumpTitle) refs.latestJumpBtn.title = latestJumpTitle;
 
-    const triggerJump = async (rec, linkInfo) => {
-      if (!linkInfo?.linkable) {
-        feedbackBox.hidden = false;
-        feedbackBox.className = 'ag-rp-jump-feedback is-warn';
-        feedbackBox.textContent = getJumpReasonText(copy, linkInfo?.reasonCode);
-        return;
-      }
-      const jumpFn = typeof opts.onJumpToMessage === 'function'
-        ? opts.onJumpToMessage
-        : (r) => locateAndJumpToNativeMessage(r, {
-          document: opts.hostDocument || (typeof document !== 'undefined' ? document : doc),
-          activeSessionId: detail.sessionId
-        });
-      const res = await jumpFn(rec, detail);
-      feedbackBox.hidden = false;
-      if (res && res.ok) {
-        feedbackBox.className = 'ag-rp-jump-feedback is-ok';
-        feedbackBox.textContent = formatCopy(copy.jumpSuccess, { step: res.stepIndex ?? linkInfo.stepIndex });
-      } else {
-        feedbackBox.className = 'ag-rp-jump-feedback is-warn';
-        feedbackBox.textContent = getJumpReasonText(copy, res?.reasonCode || 'message_not_in_dom');
-      }
-    };
-
-    const latestJumpBtn = makeEl(
-      'button',
-      `ag-rp-jump-btn${detail.latestLinkability.linkable ? '' : ' is-disabled'}`,
-      detail.latestLinkability.linkable ? copy.jumpBtn : copy.jumpUnavailableBtn
-    );
-    latestJumpBtn.type = 'button';
-    latestJumpBtn.setAttribute('data-testid', 'ag-rp-jump-latest');
-    latestJumpBtn.setAttribute('data-linkable', detail.latestLinkability.linkable ? 'true' : 'false');
-    if (!detail.latestLinkability.linkable) {
-      latestJumpBtn.title = getJumpReasonText(copy, detail.latestLinkability.reasonCode);
-    }
-    latestJumpBtn.addEventListener('click', () => {
-      void triggerJump(detail.latestRecord, detail.latestLinkability);
-    });
-    deltaBar.appendChild(latestJumpBtn);
-    card.appendChild(deltaBar);
-    card.appendChild(feedbackBox);
-
-    // 近期相邻轮次明细列表
+    // 原地增量更新近期相邻轮次明细列表（按 callId 复用已有行 DOM 节点）
     if (showRecentTurns) {
-      const listWrap = makeEl('div', 'ag-rp-turns-wrap');
-      listWrap.appendChild(makeEl('div', 'ag-rp-turns-hdr', copy.recentTurnsTitle));
-      if (!detail.recentTurns || detail.recentTurns.length === 0) {
-        listWrap.appendChild(makeEl('div', 'ag-rp-turns-empty', copy.emptyTurnsHint));
+      if (!refs.turnsWrap) {
+        refs.turnsWrap = makeEl('div', 'ag-rp-turns-wrap');
+        refs.turnsHdr = makeEl('div', 'ag-rp-turns-hdr', copy.recentTurnsTitle);
+        refs.turnsWrap.appendChild(refs.turnsHdr);
+        card.appendChild(refs.turnsWrap);
+      }
+      setTextIfDiff(refs.turnsHdr, copy.recentTurnsTitle);
+      const turns = Array.isArray(detail.recentTurns) ? detail.recentTurns : [];
+      if (turns.length === 0) {
+        if (refs.turnsList) {
+          refs.turnsList.remove();
+          refs.turnsList = null;
+          refs.turnRowsMap.clear();
+        }
+        if (!refs.turnsEmpty) {
+          refs.turnsEmpty = makeEl('div', 'ag-rp-turns-empty', copy.emptyTurnsHint);
+          refs.turnsWrap.appendChild(refs.turnsEmpty);
+        } else {
+          setTextIfDiff(refs.turnsEmpty, copy.emptyTurnsHint);
+        }
       } else {
-        const list = makeEl('div', 'ag-rp-turns-list');
-        for (const item of detail.recentTurns) {
-          const row = makeEl('div', 'ag-rp-turn-row');
-          row.setAttribute('data-call-id', item.record.callId);
-          if (item.record.stepIndex !== null) row.setAttribute('data-step-index', String(item.record.stepIndex));
+        if (refs.turnsEmpty) {
+          refs.turnsEmpty.remove();
+          refs.turnsEmpty = null;
+        }
+        if (!refs.turnsList) {
+          refs.turnsList = makeEl('div', 'ag-rp-turns-list');
+          refs.turnsWrap.appendChild(refs.turnsList);
+        }
+        const activeCallIds = new Set();
+        const orderedRowNodes = [];
+        for (const item of turns) {
+          const cid = String(item.record.callId);
+          activeCallIds.add(cid);
+          let entry = refs.turnRowsMap.get(cid);
+          if (!entry) {
+            const row = makeEl('div', 'ag-rp-turn-row');
+            const left = makeEl('div', 'ag-rp-turn-main');
+            const metaLine = makeEl('div', 'ag-rp-turn-meta');
+            const stepEl = makeEl('span', 'ag-rp-turn-step', '');
+            const srcTagEl = makeEl('span', 'ag-rp-source-tag', '');
+            metaLine.appendChild(stepEl);
+            metaLine.appendChild(srcTagEl);
+            left.appendChild(metaLine);
 
-          const left = makeEl('div', 'ag-rp-turn-main');
+            const numsLine = makeEl('div', 'ag-rp-turn-nums');
+            const usedEl = makeEl('span', 'ag-rp-turn-used', '');
+            const deltaEl = makeEl('span', 'ag-rp-turn-delta', '');
+            const cacheEl = makeEl('span', 'ag-rp-turn-cache', '');
+            numsLine.appendChild(usedEl);
+            numsLine.appendChild(deltaEl);
+            numsLine.appendChild(cacheEl);
+            left.appendChild(numsLine);
+            row.appendChild(left);
+
+            const rowJump = makeEl('button', 'ag-rp-row-jump', '');
+            rowJump.type = 'button';
+            rowJump.addEventListener('click', () => {
+              const bound = row.__agRpRowItem;
+              if (bound && card.__agRpState?.triggerJump) {
+                void card.__agRpState.triggerJump(bound.record, bound.linkability);
+              }
+            });
+            row.appendChild(rowJump);
+            entry = { row, stepEl, srcTagEl, usedEl, deltaEl, cacheEl, rowJump };
+            refs.turnRowsMap.set(cid, entry);
+          }
+
+          entry.row.__agRpRowItem = item;
+          setAttrIfDiff(entry.row, 'data-call-id', cid);
+          if (item.record.stepIndex !== null) {
+            setAttrIfDiff(entry.row, 'data-step-index', String(item.record.stepIndex));
+          } else {
+            entry.row.removeAttribute?.('data-step-index');
+          }
+
           const stepTxt = item.record.stepIndex !== null
             ? formatCopy(copy.stepPrefix, { step: item.record.stepIndex })
             : copy.stepUnknown;
           const clock = formatRecordClock(item.record.timestamp);
-          const metaLine = makeEl('div', 'ag-rp-turn-meta');
-          metaLine.appendChild(makeEl('span', 'ag-rp-turn-step', clock ? `${stepTxt} · ${clock}` : stepTxt));
-          metaLine.appendChild(makeEl('span', `ag-rp-source-tag is-${item.record.basis}`, getSourceBadgeText(copy, item.record.basis)));
-          left.appendChild(metaLine);
+          setTextIfDiff(entry.stepEl, clock ? `${stepTxt} · ${clock}` : stepTxt);
+          setClassIfDiff(entry.srcTagEl, `ag-rp-source-tag is-${item.record.basis}`);
+          setTextIfDiff(entry.srcTagEl, getSourceBadgeText(copy, item.record.basis));
+          setTextIfDiff(entry.usedEl, `${copy.usedLabel} ${formatCompactTokens(item.record.usedTokens)}`);
 
-          const numsLine = makeEl('div', 'ag-rp-turn-nums');
-          numsLine.appendChild(makeEl('span', 'ag-rp-turn-used', `${copy.usedLabel} ${formatCompactTokens(item.record.usedTokens)}`));
           if (item.comparison.comparable) {
             const dCls = item.comparison.isCompactionDrop ? 'ag-rp-turn-delta is-drop' : (item.comparison.delta > 0 ? 'ag-rp-turn-delta is-up' : 'ag-rp-turn-delta is-flat');
             const dTxt = item.comparison.delta === 0 ? copy.deltaFlat : formatSignedDeltaTokens(item.comparison.delta);
-            numsLine.appendChild(makeEl('span', dCls, dTxt));
+            setClassIfDiff(entry.deltaEl, dCls);
+            setTextIfDiff(entry.deltaEl, dTxt);
           } else {
-            numsLine.appendChild(makeEl('span', 'ag-rp-turn-reason', getDeltaReasonText(copy, item.comparison)));
+            setClassIfDiff(entry.deltaEl, 'ag-rp-turn-reason');
+            setTextIfDiff(entry.deltaEl, getDeltaReasonText(copy, item.comparison));
           }
+
           if (item.record.cacheReadTokens !== null) {
-            numsLine.appendChild(makeEl('span', 'ag-rp-turn-cache', `${copy.cacheReadLabel} ${formatCompactTokens(item.record.cacheReadTokens)}`));
+            entry.cacheEl.hidden = false;
+            setTextIfDiff(entry.cacheEl, `${copy.cacheReadLabel} ${formatCompactTokens(item.record.cacheReadTokens)}`);
+          } else {
+            entry.cacheEl.hidden = true;
+            setTextIfDiff(entry.cacheEl, '');
           }
-          left.appendChild(numsLine);
-          row.appendChild(left);
 
-          const rowJump = makeEl(
-            'button',
-            `ag-rp-row-jump${item.linkability.linkable ? '' : ' is-disabled'}`,
-            item.linkability.linkable ? copy.jumpBtn : copy.jumpUnavailableBtn
-          );
-          rowJump.type = 'button';
-          rowJump.setAttribute('data-linkable', item.linkability.linkable ? 'true' : 'false');
-          if (!item.linkability.linkable) {
-            rowJump.title = getJumpReasonText(copy, item.linkability.reasonCode);
-          }
-          rowJump.addEventListener('click', () => {
-            void triggerJump(item.record, item.linkability);
-          });
-          row.appendChild(rowJump);
-          list.appendChild(row);
+          const rowLinkable = Boolean(item.linkability.linkable);
+          setClassIfDiff(entry.rowJump, `ag-rp-row-jump${rowLinkable ? '' : ' is-disabled'}`);
+          setTextIfDiff(entry.rowJump, rowLinkable ? copy.jumpBtn : copy.jumpUnavailableBtn);
+          setAttrIfDiff(entry.rowJump, 'data-linkable', rowLinkable ? 'true' : 'false');
+          const rowJumpTitle = rowLinkable ? '' : getJumpReasonText(copy, item.linkability.reasonCode);
+          if (entry.rowJump.title !== rowJumpTitle) entry.rowJump.title = rowJumpTitle;
+
+          orderedRowNodes.push(entry.row);
         }
-        listWrap.appendChild(list);
+        // 移除不再存在的旧行，按序调整仍在列表中的行（位置已对时不移动，保焦点稳定）
+        for (const [oldCid, oldEntry] of Array.from(refs.turnRowsMap.entries())) {
+          if (!activeCallIds.has(oldCid)) {
+            oldEntry.row.remove();
+            refs.turnRowsMap.delete(oldCid);
+          }
+        }
+        for (let i = 0; i < orderedRowNodes.length; i++) {
+          const desired = orderedRowNodes[i];
+          const curChild = refs.turnsList.children[i] || null;
+          if (curChild !== desired) {
+            insertChildSafe(refs.turnsList, desired, curChild);
+          }
+        }
       }
-      card.appendChild(listWrap);
+    } else if (refs.turnsWrap) {
+      refs.turnsWrap.remove();
+      refs.turnsWrap = null;
+      refs.turnsHdr = null;
+      refs.turnsEmpty = null;
+      refs.turnsList = null;
+      refs.turnRowsMap.clear();
     }
 
-    if (typeof container.replaceChildren === 'function') {
-      container.replaceChildren(card);
-    } else {
-      container.innerHTML = '';
-      container.appendChild(card);
+    if (!existingCard) {
+      if (typeof container.replaceChildren === 'function') {
+        container.replaceChildren(card);
+      } else {
+        container.innerHTML = '';
+        container.appendChild(card);
+      }
     }
-    return { rendered: true, skipped: false, signature: sig };
+    return { rendered: true, skipped: false, patchedInPlace: Boolean(existingCard), signature: sig };
   }
 
   const NATIVE_ENTRY_STYLE_ID = 'ag-rp-native-entry-icon-style';
@@ -1227,11 +1469,15 @@
       background: transparent;
       color: var(--ag-host-fg-muted, var(--muted-foreground, rgba(255, 255, 255, 0.62)));
       cursor: pointer;
-      transition: background-color 110ms ease, color 110ms ease;
+      transform: translate3d(0, 0, 0);
+      transition: background-color 110ms ease, color 110ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .ag-rp-native-sidebar-icon-btn:hover {
       background: color-mix(in srgb, var(--ag-host-fg, #ffffff) 8%, transparent);
       color: var(--ag-host-fg, var(--foreground, #f4f4f5));
+    }
+    .ag-rp-native-sidebar-icon-btn:active:not(:disabled) {
+      transform: translate3d(0, 0, 0) scale(0.95);
     }
     .ag-rp-native-sidebar-icon-btn:focus-visible {
       outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
@@ -1243,6 +1489,14 @@
     .ag-rp-native-sidebar-icon-btn[data-theme="light"]:hover {
       background: color-mix(in srgb, var(--ag-host-fg, #18181b) 6%, transparent);
       color: var(--ag-host-fg, var(--foreground, #18181b));
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ag-rp-native-sidebar-icon-btn {
+        transition: none !important;
+      }
+      .ag-rp-native-sidebar-icon-btn:active:not(:disabled) {
+        transform: none !important;
+      }
     }
   `;
 
