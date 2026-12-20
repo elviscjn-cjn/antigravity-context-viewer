@@ -171,15 +171,36 @@ const {
     return svg;
   }
 
+  const MAX_EXT_TOKENS = 100000000;
+  const MAX_EXT_PRICE = 100000;
+
+  function sanitizeExtPositiveInt(raw, minVal = 1, maxVal = MAX_EXT_TOKENS) {
+    if (raw === '' || raw === null || raw === undefined) return undefined;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return undefined;
+    return Math.max(minVal, Math.min(maxVal, Math.round(n)));
+  }
+
+  function sanitizeExtPrice(raw, maxVal = MAX_EXT_PRICE) {
+    if (raw === '' || raw === null || raw === undefined) return undefined;
+    const str = String(raw).replace(/,/g, '').trim();
+    if (!str || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(str)) return undefined;
+    const n = Number(str);
+    if (!Number.isFinite(n) || n < 0) return undefined;
+    const clamped = Math.min(n, maxVal);
+    return clamped === 0 ? 0 : Number(clamped.toFixed(6));
+  }
+
   function fmtCompactTokens(n) {
     const num = Number(n);
     if (!Number.isFinite(num) || num <= 0) return '128K';
-    if (num >= 1000000) {
-      const m = num / 1000000;
+    const clamped = Math.min(num, MAX_EXT_TOKENS);
+    if (clamped >= 1000000) {
+      const m = clamped / 1000000;
       return `${Number.isInteger(m) ? m : m.toFixed(2).replace(/\.?0+$/, '')}M`;
     }
-    if (num >= 1000) return `${Math.round(num / 1000)}K`;
-    return String(Math.round(num));
+    if (clamped >= 1000) return `${Math.round(clamped / 1000)}K`;
+    return String(Math.round(clamped));
   }
 
   function buildExternalModelsCenterCss() {
@@ -343,11 +364,45 @@ const {
         width: 17.5px;
         transform: translate3d(12.5px, 0, 0);
       }
+      .ctx-ext-switch:focus-visible,
+      .ctx-ext-provider-pill:focus-visible,
+      .ctx-ext-btn:focus-visible,
+      .ctx-ext-model-quick-remove:focus-visible,
+      .ctx-ext-effort-pill:focus-visible,
+      .ctx-ext-subagent-mode-btn:focus-visible,
+      .ctx-ext-detect-item input[type="checkbox"]:focus-visible,
+      .ctx-ext-check input[type="checkbox"]:focus-visible,
+      .ctx-ext-pricing-details > summary:focus-visible,
+      .ctx-ext-input:focus-visible {
+        outline: 2px solid var(--ag-ns-accent, #7c5cff);
+        outline-offset: 2px;
+      }
       @media (prefers-reduced-motion: reduce) {
         .ctx-ext-switch,
         .ctx-ext-switch::after,
-        .ctx-ext-switch-sm::after {
+        .ctx-ext-switch-sm::after,
+        .ctx-ext-provider-pill,
+        .ctx-ext-btn,
+        .ctx-ext-model-card,
+        .ctx-ext-model-head,
+        .ctx-ext-model-drawer,
+        .ctx-ext-model-chevron,
+        .ctx-ext-model-quick-remove,
+        .ctx-ext-select-menu,
+        .ctx-ext-select-chevron,
+        .ctx-ext-detect-item,
+        .ctx-ext-effort-pill,
+        .ctx-ext-subagent-mode-btn {
           transition: none !important;
+          animation: none !important;
+        }
+        .ctx-ext-provider-pill:active,
+        .ctx-ext-btn:active:not(:disabled),
+        .ctx-ext-model-quick-remove:active,
+        .ctx-ext-detect-item:active,
+        .ctx-ext-effort-pill:active,
+        .ctx-ext-subagent-mode-btn:active {
+          transform: none !important;
         }
       }
       .ctx-ext-ls-banner {
@@ -429,6 +484,13 @@ const {
       .ctx-ext-provider-pill.is-active .ctx-ext-provider-count {
         background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 22%, transparent);
         color: var(--ag-ns-accent, #60a5fa);
+      }
+      .ctx-ext-provider-name {
+        min-width: 0;
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .ctx-ext-brand-svg {
         flex: none;
@@ -569,6 +631,12 @@ const {
         flex-direction: column;
         gap: 2px;
         overflow: visible !important;
+        will-change: transform, opacity;
+        animation: ctx-ext-menu-in 150ms cubic-bezier(0.23, 1, 0.32, 1) both;
+      }
+      @keyframes ctx-ext-menu-in {
+        0% { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.98); }
+        100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
       }
       [data-theme="light"] .ctx-ext-select-menu,
       .vscode-light .ctx-ext-select-menu,
@@ -626,7 +694,11 @@ const {
         font-size: 11px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         color: var(--ag-ns-muted, rgba(154, 154, 166, 0.85));
-        word-break: break-all;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .ctx-ext-lan-http-row {
         display: flex;
@@ -794,7 +866,10 @@ const {
         justify-content: center;
         cursor: pointer;
         flex: none;
-        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .ctx-ext-model-quick-remove:active {
+        transform: scale(0.92);
       }
       .ctx-ext-model-quick-remove:hover {
         color: #f87171;
@@ -805,6 +880,7 @@ const {
         display: flex;
         align-items: center;
         gap: 7px;
+        min-width: 0;
         min-height: 32px;
         padding: 6px 9px;
         margin: 0;
@@ -813,7 +889,11 @@ const {
         font-size: 12px;
         line-height: 1.25;
         cursor: pointer;
-        transition: border-color 140ms ease, background-color 140ms ease;
+        overflow: hidden;
+        transition: border-color 140ms ease, background-color 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .ctx-ext-detect-item:active {
+        transform: scale(0.98);
       }
       .ctx-ext-detect-item:hover {
         border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 42%, var(--ag-ns-border, rgba(127, 127, 127, 0.22)));
@@ -869,18 +949,30 @@ const {
         overflow: visible !important;
       }
       .ctx-ext-model-card {
+        min-width: 0;
         border-radius: 9px;
         border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.2));
         background: var(--ag-ns-card-bg, rgba(127, 127, 127, 0.04));
         overflow: visible !important;
+        transition: border-color 150ms ease, background-color 150ms ease;
+      }
+      .ctx-ext-model-card:hover {
+        border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 34%, var(--ag-ns-border, rgba(127, 127, 127, 0.24)));
       }
       .ctx-ext-model-head {
         display: flex;
         align-items: center;
         gap: 10px;
+        min-width: 0;
         padding: 9px 12px;
+        border-radius: 8px;
         cursor: pointer;
         user-select: none;
+        transition: background-color 140ms ease;
+      }
+      .ctx-ext-model-head:focus-visible {
+        outline: 2px solid var(--ag-ns-accent, #7c5cff);
+        outline-offset: -2px;
       }
       .ctx-ext-model-meta {
         display: flex;
@@ -893,17 +985,31 @@ const {
         display: flex;
         align-items: center;
         gap: 7px;
-        flex-wrap: wrap;
+        min-width: 0;
+        max-width: 100%;
+        flex-wrap: nowrap;
+        overflow: hidden;
       }
       .ctx-ext-model-name {
         font-size: 13px;
         font-weight: 450;
         color: var(--ag-ns-text, var(--text, inherit));
+        min-width: 0;
+        flex: 0 1 auto;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .ctx-ext-model-id {
         font-size: 11px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         color: var(--ag-ns-muted, rgba(154, 154, 166, 0.85));
+        min-width: 0;
+        flex: 0 1 240px;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .ctx-ext-model-tags {
         display: flex;
@@ -931,6 +1037,12 @@ const {
         flex-direction: column;
         gap: 10px;
         overflow: visible !important;
+        will-change: transform, opacity;
+        animation: ctx-ext-drawer-in 170ms cubic-bezier(0.23, 1, 0.32, 1) both;
+      }
+      @keyframes ctx-ext-drawer-in {
+        0% { opacity: 0; transform: translate3d(0, -4px, 0); }
+        100% { opacity: 1; transform: translate3d(0, 0, 0); }
       }
       .ctx-ext-model-drawer[hidden] { display: none !important; }
       .ctx-ext-effort-pills {
@@ -1079,7 +1191,10 @@ const {
         line-height: 1.3;
         cursor: pointer;
         font-family: inherit;
-        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .ctx-ext-subagent-mode-btn:active {
+        transform: scale(0.96);
       }
       .ctx-ext-subagent-mode-btn:hover {
         color: var(--ag-ns-text, var(--text, inherit));
@@ -1161,6 +1276,167 @@ const {
     let hasAppliedOnce = false;
     let userExplicitlyDisabledMaster = false;
     let outsideClickCleanup = null;
+    let lastRenderSignature = '';
+    let renderCount = 0;
+    let lastRenderSkipped = false;
+    let inPlacePatchCount = 0;
+
+    function computeRenderSignature() {
+      const langMarker = trExt('extModels.title', null, 'External Models & Independent Billing');
+      const provSig = workingProviders.map((p) => {
+        const modelsSig = (p.models || []).map((m, idx) => [
+          m.slot ?? idx,
+          m.id || '',
+          m.upstreamId || '',
+          m.label || '',
+          m.enabled !== false ? 1 : 0,
+          m.context || '',
+          m.output || '',
+          m.effort || '',
+          Array.isArray(m.levels) ? m.levels.join(',') : '',
+          m.tools !== false ? 1 : 0,
+          m.vision ? 1 : 0,
+          Array.isArray(m.roles) ? m.roles.join(',') : '',
+          m.pricing ? JSON.stringify(m.pricing) : ''
+        ].join('|')).join(';');
+        return [
+          p._key,
+          p.id,
+          p.name || '',
+          p.protocol || '',
+          p.baseUrl || '',
+          p.enabled !== false ? 1 : 0,
+          p.allowLanHttp ? 1 : 0,
+          p._unsaved ? 1 : 0,
+          modelsSig
+        ].join('~');
+      }).join('||');
+      const detectSig = [
+        detectState.providerKey || '',
+        detectState.loading ? 1 : 0,
+        detectState.error || '',
+        Array.isArray(detectState.entries) ? detectState.entries.length : -1,
+        Array.isArray(detectState.entries) && detectState.entries.length > 0
+          ? `${detectState.entries[0]?.model?.id || ''}:${detectState.entries[detectState.entries.length - 1]?.model?.id || ''}`
+          : ''
+      ].join('|');
+      return JSON.stringify([
+        langMarker,
+        Boolean(draftConfig.enabled),
+        normalizeSubagentDraft(draftConfig.subagentRouting),
+        activeProviderKey,
+        Array.from(expandedModelKeys).sort(),
+        subagentSlotsExpanded,
+        lsAttached,
+        needsLsRestart,
+        saving,
+        syncingModels,
+        loading,
+        isDirty,
+        hasAppliedOnce,
+        feedbackTone,
+        feedbackText,
+        detectSig,
+        provSig
+      ]);
+    }
+
+    function captureFocusSnapshot(container) {
+      if (!container) return null;
+      const rootNode = typeof container.getRootNode === 'function' ? container.getRootNode() : container.ownerDocument;
+      const active = rootNode?.activeElement || container.ownerDocument?.activeElement || null;
+      if (!active || !container.contains?.(active)) return null;
+      let selector = '';
+      if (active.id) {
+        selector = `#${active.id}`;
+      } else if (active.getAttribute?.('data-ext-field')) {
+        selector = `[data-ext-field="${active.getAttribute('data-ext-field')}"]`;
+      } else if (active.getAttribute?.('data-provider-tab')) {
+        selector = `[data-provider-tab="${active.getAttribute('data-provider-tab')}"]`;
+      } else if (active.getAttribute?.('data-subagent-mode')) {
+        selector = `[data-subagent-mode="${active.getAttribute('data-subagent-mode')}"]`;
+      } else if (active.classList?.contains?.('ctx-ext-detect-search')) {
+        selector = '.ctx-ext-detect-search';
+      } else if (active.getAttribute?.('data-ext-model-input')) {
+        selector = `[data-ext-model-input="${active.getAttribute('data-ext-model-input')}"]`;
+      }
+      if (!selector) return null;
+      let selStart = null;
+      let selEnd = null;
+      try {
+        if (typeof active.selectionStart === 'number') {
+          selStart = active.selectionStart;
+          selEnd = active.selectionEnd;
+        }
+      } catch { }
+      return { selector, selStart, selEnd };
+    }
+
+    function restoreFocusSnapshot(container, snap) {
+      if (!container || !snap || !snap.selector) return;
+      try {
+        const nextEl = container.querySelector?.(snap.selector);
+        if (!nextEl || typeof nextEl.focus !== 'function') return;
+        nextEl.focus({ preventScroll: true });
+        if (snap.selStart !== null && typeof nextEl.setSelectionRange === 'function') {
+          try { nextEl.setSelectionRange(snap.selStart, snap.selEnd ?? snap.selStart); } catch { }
+        }
+      } catch { }
+    }
+
+    function syncLsBannerInPlace(container) {
+      if (!container) return false;
+      const banner = container.querySelector?.('#ctx-ext-ls-banner');
+      if (!banner) return false;
+      const doc = container.ownerDocument || document;
+      const connected = Boolean(lsAttached && !needsLsRestart);
+      banner.hidden = !draftConfig.enabled;
+      banner.className = 'ctx-ext-ls-banner' + (connected ? ' is-connected' : '');
+      const statusTextEl = banner.querySelector?.('[data-ext-ls-text="true"]') || banner.querySelector?.('.ctx-ext-ls-status span:last-child');
+      if (statusTextEl) {
+        statusTextEl.textContent = connected
+          ? trExt('extModels.lsAttached', null, 'Language Server attached · external models ready in native model picker')
+          : trExt('extModels.lsRestartNeeded', null, 'Save and restart Language Server to activate external models in the native model picker');
+      }
+      const existingRestartBtn = banner.querySelector?.('#ctx-ext-btn-restart-ls');
+      if (connected) {
+        if (existingRestartBtn) existingRestartBtn.remove();
+      } else if (!existingRestartBtn) {
+        const restartBtn = doc.createElement('button');
+        restartBtn.type = 'button';
+        restartBtn.id = 'ctx-ext-btn-restart-ls';
+        restartBtn.className = 'ctx-ext-btn';
+        restartBtn.textContent = trExt('enhance.btn.restartLsNow', null, 'Restart Language Server');
+        restartBtn.addEventListener('click', async () => {
+          if (typeof onRestartLs === 'function') {
+            restartBtn.disabled = true;
+            try { await onRestartLs(); } finally { restartBtn.disabled = false; }
+          }
+        });
+        banner.appendChild(restartBtn);
+      }
+      inPlacePatchCount += 1;
+      return true;
+    }
+
+    function syncProviderCountInPlace(container, provider) {
+      if (!container || !provider) return;
+      const doc = container.ownerDocument || document;
+      const activePill = container.querySelector?.(`[data-provider-tab="${provider._key}"]`);
+      if (!activePill) return;
+      const enabledCnt = (provider.models || []).filter((item) => item.enabled !== false).length;
+      let cntEl = activePill.querySelector?.('.ctx-ext-provider-count');
+      if (enabledCnt > 0) {
+        if (!cntEl) {
+          cntEl = doc.createElement('span');
+          cntEl.className = 'ctx-ext-provider-count';
+          activePill.appendChild(cntEl);
+        }
+        cntEl.textContent = String(enabledCnt);
+      } else if (cntEl) {
+        cntEl.remove();
+      }
+    }
 
     function syncSaveButtonEl(btn) {
       if (!btn) return;
@@ -1227,6 +1503,7 @@ const {
         fb.textContent = '';
         fb.className = 'ctx-ext-feedback';
       }
+      lastRenderSignature = computeRenderSignature();
     }
 
     function markDirty() {
@@ -1403,16 +1680,29 @@ const {
       return out;
     }
 
-    function render() {
+    function render(opts = {}) {
+      const container = typeof getContainer === 'function' ? getContainer() : null;
+      if (!container) return;
+      const forceRender = Boolean(opts && opts.force);
+      const nextSignature = computeRenderSignature();
+      if (!forceRender && container.getAttribute?.('data-ext-rendered') === 'true' && nextSignature === lastRenderSignature) {
+        lastRenderSkipped = true;
+        syncLsBannerInPlace(container);
+        syncSaveButtonEl(container.querySelector?.('#ctx-ext-btn-save'));
+        return;
+      }
+      lastRenderSkipped = false;
+      const focusSnap = captureFocusSnapshot(container);
       if (typeof outsideClickCleanup === 'function') {
         try { outsideClickCleanup(); } catch { }
         outsideClickCleanup = null;
       }
-      const container = typeof getContainer === 'function' ? getContainer() : null;
-      if (!container) return;
       const doc = container.ownerDocument || document;
       container.replaceChildren();
       container.className = 'ctx-ext-center';
+      container.setAttribute?.('data-ext-rendered', 'true');
+      renderCount += 1;
+      lastRenderSignature = nextSignature;
 
       // 统一管理当前视图内所有自定义下拉浮层的打开与关闭，确保互斥且零监听器泄漏
       const managedSelects = [];
@@ -1575,7 +1865,30 @@ const {
             optBtn.addEventListener('click', (ev) => {
               ev.stopPropagation();
               entry.close();
+              trigger.focus?.({ preventScroll: true });
               if (typeof onChange === 'function') onChange(item.value, item);
+            });
+            optBtn.addEventListener('keydown', (ev) => {
+              const allOpts = Array.from(menu.querySelectorAll('.ctx-ext-select-option'));
+              const curIdx = allOpts.indexOf(optBtn);
+              if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Home' || ev.key === 'End') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (!allOpts.length) return;
+                const nextIdx = ev.key === 'Home'
+                  ? 0
+                  : ev.key === 'End'
+                    ? allOpts.length - 1
+                    : (curIdx + (ev.key === 'ArrowDown' ? 1 : -1) + allOpts.length) % allOpts.length;
+                allOpts[nextIdx]?.focus?.({ preventScroll: true });
+              } else if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                entry.close();
+                trigger.focus?.({ preventScroll: true });
+              } else if (ev.key === 'Tab') {
+                entry.close();
+              }
             });
             menu.appendChild(optBtn);
           }
@@ -1588,11 +1901,17 @@ const {
         });
         trigger.addEventListener('keydown', (ev) => {
           if (ev.key === 'Escape') {
-            entry.close();
-          } else if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
+            if (!menu.hidden) {
+              ev.preventDefault();
+              entry.close();
+              trigger.focus?.({ preventScroll: true });
+            }
+          } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Enter' || ev.key === ' ') {
             if (menu.hidden) {
               ev.preventDefault();
               entry.open();
+              const focusTarget = menu.querySelector('.ctx-ext-select-option.is-selected') || menu.querySelector('.ctx-ext-select-option');
+              focusTarget?.focus?.({ preventScroll: true });
             }
           }
         });
@@ -1682,6 +2001,7 @@ const {
       const dot = doc.createElement('span');
       dot.className = 'ctx-ext-pulse-dot';
       const lsText = doc.createElement('span');
+      lsText.setAttribute('data-ext-ls-text', 'true');
       lsText.textContent = (lsAttached && !needsLsRestart)
         ? trExt('extModels.lsAttached', null, 'Language Server attached · external models ready in native model picker')
         : trExt('extModels.lsRestartNeeded', null, 'Save and restart Language Server to activate external models in the native model picker');
@@ -1862,7 +2182,10 @@ const {
         const brand = resolveBrandClient({ preset: p.preset, baseUrl: p.baseUrl, providerName: p.name, providerId: p.id, protocol: p.protocol });
         pill.appendChild(createBrandSvgElement(doc, brand, 15));
         const nameSpan = doc.createElement('span');
-        nameSpan.textContent = p.name || p._preset?.name || p.id;
+        nameSpan.className = 'ctx-ext-provider-name';
+        const provDisplayName = p.name || p._preset?.name || p.id;
+        nameSpan.textContent = provDisplayName;
+        nameSpan.title = provDisplayName;
         pill.appendChild(nameSpan);
         const enabledCnt = (p.models || []).filter((m) => m.enabled !== false).length;
         if (enabledCnt > 0) {
@@ -1872,6 +2195,7 @@ const {
           pill.appendChild(cnt);
         }
         pill.addEventListener('click', () => {
+          if (activeProviderKey === p._key && !detectState.providerKey) return;
           activeProviderKey = p._key;
           detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
           render();
@@ -1972,7 +2296,9 @@ const {
         const updateEndpointText = () => {
           const clean = String(cur.baseUrl || '').trim().replace(/\/+$/, '');
           const suffix = cur.protocol === 'responses' ? 'responses' : (cur.protocol === 'claude' ? 'messages' : 'chat/completions');
-          endpointPreview.textContent = clean ? `${clean}/${suffix}` : '';
+          const fullUrl = clean ? `${clean}/${suffix}` : '';
+          endpointPreview.textContent = fullUrl;
+          endpointPreview.title = fullUrl;
         };
         updateEndpointText();
 
@@ -2026,6 +2352,7 @@ const {
         const keyInp = doc.createElement('input');
         keyInp.type = 'password';
         keyInp.className = 'ctx-ext-input';
+        keyInp.setAttribute('data-ext-field', 'api-key');
         keyInp.autocomplete = 'new-password';
         keyInp.value = cur.apiKey || '';
         keyInp.placeholder = cur._unsaved
@@ -2166,7 +2493,376 @@ const {
         }
         panel.appendChild(toolbar);
 
-        // 自动检测结果面板（自然撑开，无嵌套滚动条）
+        const modelsList = doc.createElement('div');
+        modelsList.className = 'ctx-ext-models-list';
+
+        const populateModelDrawer = (drawer, m, idx, cardKey, headRefs) => {
+          drawer.replaceChildren();
+          const mGrid = doc.createElement('div');
+          mGrid.className = 'ctx-ext-form-grid';
+
+          const idInp = doc.createElement('input');
+          idInp.type = 'text';
+          idInp.className = 'ctx-ext-input';
+          idInp.setAttribute('data-ext-model-input', `${cardKey}:id`);
+          idInp.value = m.upstreamId || m.id || '';
+          idInp.addEventListener('input', () => {
+            const trimmed = idInp.value.trim();
+            if (m.slot != null) m.upstreamId = trimmed;
+            else m.id = trimmed;
+            if (headRefs?.idSpan) {
+              headRefs.idSpan.textContent = m.upstreamId || m.id || '';
+              headRefs.idSpan.title = headRefs.idSpan.textContent;
+            }
+            markDirtyInPlace();
+          });
+          mGrid.appendChild(makeField(trExt('extModels.field.modelId', null, 'Model ID'), idInp));
+
+          const lblInp = doc.createElement('input');
+          lblInp.type = 'text';
+          lblInp.className = 'ctx-ext-input';
+          lblInp.setAttribute('data-ext-model-input', `${cardKey}:label`);
+          lblInp.value = m.label || '';
+          lblInp.addEventListener('input', () => {
+            m.label = lblInp.value;
+            if (headRefs?.nameSpan) {
+              const nextTitle = m.label || m.upstreamId || m.id || trExt('extModels.untitledModel', null, 'New Model');
+              headRefs.nameSpan.textContent = nextTitle;
+              headRefs.nameSpan.title = nextTitle;
+            }
+            markDirtyInPlace();
+          });
+          mGrid.appendChild(makeField(trExt('extModels.field.displayName', null, 'Display Name'), lblInp));
+
+          const ctxInp = doc.createElement('input');
+          ctxInp.type = 'number';
+          ctxInp.min = '1024';
+          ctxInp.className = 'ctx-ext-input';
+          ctxInp.setAttribute('data-ext-model-input', `${cardKey}:context`);
+          ctxInp.value = m.context || '';
+          ctxInp.placeholder = '128000';
+          ctxInp.addEventListener('input', () => {
+            m.context = sanitizeExtPositiveInt(ctxInp.value, 1024, MAX_EXT_TOKENS);
+            if (headRefs?.ctxChip) {
+              headRefs.ctxChip.textContent = fmtCompactTokens(m.context || 128000);
+            }
+            markDirtyInPlace();
+          });
+          mGrid.appendChild(makeField(trExt('extModels.field.contextWindow', null, 'Context Window'), ctxInp));
+
+          const outInp = doc.createElement('input');
+          outInp.type = 'number';
+          outInp.min = '256';
+          outInp.className = 'ctx-ext-input';
+          outInp.setAttribute('data-ext-model-input', `${cardKey}:output`);
+          outInp.value = m.output || '';
+          outInp.placeholder = '8192';
+          outInp.addEventListener('input', () => {
+            m.output = sanitizeExtPositiveInt(outInp.value, 256, MAX_EXT_TOKENS);
+            markDirtyInPlace();
+          });
+          mGrid.appendChild(makeField(trExt('extModels.field.maxOutput', null, 'Max Output'), outInp));
+
+          drawer.appendChild(mGrid);
+
+          // 多档思考强度胶囊多选（原地增量更新，零整页重绘）
+          const effWrap = doc.createElement('div');
+          effWrap.className = 'ctx-ext-field';
+          const effLbl = doc.createElement('span');
+          effLbl.className = 'ctx-ext-label';
+          effLbl.textContent = trExt('extModels.field.thinkingLevels', null, 'Native Thinking Effort Levels (select 2+ to show native submenu)');
+          effWrap.appendChild(effLbl);
+          const pillRow = doc.createElement('div');
+          pillRow.className = 'ctx-ext-effort-pills';
+          for (const lvl of ALL_EFFORT_KEYS) {
+            const selected = Array.isArray(m.levels) && m.levels.includes(lvl);
+            const pBtn = doc.createElement('button');
+            pBtn.type = 'button';
+            pBtn.className = 'ctx-ext-effort-pill' + (selected ? ' is-selected' : '');
+            pBtn.setAttribute('aria-pressed', String(selected));
+            pBtn.textContent = trExt(EFFORT_I18N_KEY[lvl], null, lvl);
+            pBtn.addEventListener('click', () => {
+              const set = new Set(Array.isArray(m.levels) ? m.levels : []);
+              if (set.has(lvl)) set.delete(lvl);
+              else set.add(lvl);
+              m.levels = ALL_EFFORT_KEYS.filter((k) => set.has(k));
+              if (m.levels.length > 0 && !m.levels.includes(m.effort)) {
+                m.effort = m.levels.includes('high') ? 'high' : m.levels[0];
+              }
+              const nextSel = set.has(lvl);
+              pBtn.classList.toggle('is-selected', nextSel);
+              pBtn.setAttribute('aria-pressed', String(nextSel));
+              if (headRefs?.syncEffortChip) headRefs.syncEffortChip();
+              inPlacePatchCount += 1;
+              markDirtyInPlace();
+            });
+            pillRow.appendChild(pBtn);
+          }
+          effWrap.appendChild(pillRow);
+          drawer.appendChild(effWrap);
+
+          // 能力与角色开关
+          const flagsRow = doc.createElement('div');
+          flagsRow.className = 'ctx-ext-flags-row';
+          const addToggle = (labelTxt, checked, onChange) => {
+            const l = doc.createElement('label');
+            l.className = 'ctx-ext-check';
+            const c = doc.createElement('input');
+            c.type = 'checkbox';
+            c.checked = Boolean(checked);
+            c.addEventListener('change', () => {
+              onChange(c.checked);
+              markDirtyInPlace();
+            });
+            l.appendChild(c);
+            const s = doc.createElement('span');
+            s.textContent = labelTxt;
+            l.appendChild(s);
+            flagsRow.appendChild(l);
+          };
+          addToggle(trExt('extModels.flag.tools', null, 'Tools'), m.tools !== false, (v) => { m.tools = v; });
+          addToggle(trExt('extModels.flag.vision', null, 'Vision'), Boolean(m.vision), (v) => { m.vision = v; });
+          addToggle(trExt('extModels.flag.orchestrator', null, 'Orchestrator'), Array.isArray(m.roles) && m.roles.includes('orchestrator'), (v) => {
+            const s = new Set(Array.isArray(m.roles) ? m.roles : []);
+            if (v) s.add('orchestrator'); else s.delete('orchestrator');
+            m.roles = [...s];
+          });
+          addToggle(trExt('extModels.flag.executor', null, 'Executor'), Array.isArray(m.roles) && m.roles.includes('executor'), (v) => {
+            const s = new Set(Array.isArray(m.roles) ? m.roles : []);
+            if (v) s.add('executor'); else s.delete('executor');
+            m.roles = [...s];
+          });
+          drawer.appendChild(flagsRow);
+
+          // 默认折叠的 API 计费单价子面板
+          const pricingDetails = doc.createElement('details');
+          pricingDetails.className = 'ctx-ext-pricing-details';
+          const pricingSum = doc.createElement('summary');
+          const baseRate = Object.prototype.hasOwnProperty.call(prices, String(m.id || '').toLowerCase()) ? prices[String(m.id || '').toLowerCase()] : null;
+          const rateSrc = m.pricing || baseRate || {};
+          pricingSum.textContent = trExt('extModels.pricing.title', null, 'API Pricing ($ / 1M tokens)') +
+            ' · ' + (m.pricing ? trExt('extModels.pricing.custom', null, 'Custom') : (baseRate ? trExt('extModels.pricing.reference', null, 'Reference') : trExt('extModels.pricing.unpriced', null, 'Unpriced')));
+          pricingDetails.appendChild(pricingSum);
+          const pGrid = doc.createElement('div');
+          pGrid.className = 'ctx-ext-form-grid';
+          pGrid.style.marginTop = '8px';
+          for (const [pk, pKey] of [['input', 'extModels.pricing.input'], ['output', 'extModels.pricing.output'], ['cache', 'extModels.pricing.cache'], ['write', 'extModels.pricing.write']]) {
+            const pInp = doc.createElement('input');
+            pInp.type = 'number';
+            pInp.min = '0';
+            pInp.step = 'any';
+            pInp.className = 'ctx-ext-input';
+            pInp.setAttribute('data-ext-model-input', `${cardKey}:price:${pk}`);
+            pInp.value = rateSrc[pk] != null ? String(rateSrc[pk]) : '';
+            pInp.addEventListener('input', () => {
+              const sanitizedPrice = sanitizeExtPrice(pInp.value);
+              m.pricing = { ...(m.pricing || baseRate || {}), [pk]: sanitizedPrice };
+              markDirtyInPlace();
+            });
+            pGrid.appendChild(makeField(trExt(pKey, null, pk), pInp));
+          }
+          pricingDetails.appendChild(pGrid);
+          drawer.appendChild(pricingDetails);
+
+          const rowActions = doc.createElement('div');
+          rowActions.className = 'ctx-ext-toolbar';
+          const rmBtn = doc.createElement('button');
+          rmBtn.type = 'button';
+          rmBtn.className = 'ctx-ext-btn ctx-ext-btn-danger';
+          rmBtn.textContent = trExt('extModels.btn.removeModel', null, 'Remove Model');
+          rmBtn.addEventListener('click', () => {
+            if (m.slot != null) removedRecords.push({ provider: cur.id, id: m.id, slot: m.slot });
+            const curIdx = (cur.models || []).indexOf(m);
+            if (curIdx >= 0) cur.models.splice(curIdx, 1);
+            expandedModelKeys.delete(cardKey);
+            markDirty();
+            render();
+          });
+          rowActions.appendChild(rmBtn);
+          drawer.appendChild(rowActions);
+        };
+
+        const renderModelsListInPlace = () => {
+          modelsList.replaceChildren();
+          const rows = cur.models || [];
+          clearAllBtn.disabled = rows.length === 0;
+          if (rows.length === 0) {
+            const empty = doc.createElement('div');
+            empty.className = 'ctx-ext-desc';
+            empty.style.padding = '8px 4px';
+            empty.textContent = trExt('extModels.emptyModels', null, 'No models added for this provider yet. Use Detect Models, Load Official Presets, or Add Model.');
+            modelsList.appendChild(empty);
+            return;
+          }
+          rows.forEach((m, idx) => {
+            const cardKey = `${cur._key}:${m.slot != null ? m.slot : idx}`;
+            const isOpen = expandedModelKeys.has(cardKey);
+            const card = doc.createElement('div');
+            card.className = 'ctx-ext-model-card';
+            card.setAttribute('data-ext-model-id', m.id || '');
+
+            const head = doc.createElement('div');
+            head.className = 'ctx-ext-model-head';
+            head.tabIndex = 0;
+            head.setAttribute('role', 'button');
+            head.setAttribute('aria-expanded', String(isOpen));
+
+            const sw = doc.createElement('button');
+            sw.type = 'button';
+            sw.className = 'ctx-ext-switch ctx-ext-switch-sm';
+            sw.setAttribute('role', 'switch');
+            sw.setAttribute('aria-checked', String(m.enabled !== false));
+            sw.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              m.enabled = !(m.enabled !== false);
+              sw.setAttribute('aria-checked', String(m.enabled !== false));
+              syncProviderCountInPlace(container, cur);
+              inPlacePatchCount += 1;
+              markDirtyInPlace();
+            });
+            head.appendChild(sw);
+
+            const brand = resolveBrandClient({
+              id: m.id,
+              upstreamId: m.upstreamId,
+              label: m.label,
+              preset: cur.preset,
+              providerId: cur.id,
+              providerName: cur.name,
+              baseUrl: cur.baseUrl,
+              protocol: cur.protocol
+            });
+            head.appendChild(createBrandSvgElement(doc, brand, 16));
+
+            const meta = doc.createElement('div');
+            meta.className = 'ctx-ext-model-meta';
+            const titleLine = doc.createElement('div');
+            titleLine.className = 'ctx-ext-model-title-line';
+            const nameSpan = doc.createElement('span');
+            nameSpan.className = 'ctx-ext-model-name';
+            const displayName = m.label || m.upstreamId || m.id || trExt('extModels.untitledModel', null, 'New Model');
+            nameSpan.textContent = displayName;
+            nameSpan.title = displayName;
+            titleLine.appendChild(nameSpan);
+            let idSpan = null;
+            if (m.id) {
+              idSpan = doc.createElement('span');
+              idSpan.className = 'ctx-ext-model-id';
+              const idText = m.upstreamId || m.id;
+              idSpan.textContent = idText;
+              idSpan.title = idText;
+              titleLine.appendChild(idSpan);
+            }
+            meta.appendChild(titleLine);
+
+            const tags = doc.createElement('div');
+            tags.className = 'ctx-ext-model-tags';
+            const ctxChip = doc.createElement('span');
+            ctxChip.className = 'ctx-ext-chip';
+            ctxChip.textContent = fmtCompactTokens(m.context || 128000);
+            tags.appendChild(ctxChip);
+
+            let effChip = null;
+            const syncEffortChip = () => {
+              const lvls = Array.isArray(m.levels) && m.levels.length > 1 ? m.levels : (m.effort ? [m.effort] : []);
+              if (lvls.length > 0) {
+                if (!effChip) {
+                  effChip = doc.createElement('span');
+                  effChip.className = 'ctx-ext-chip is-effort';
+                  tags.appendChild(effChip);
+                }
+                effChip.textContent = trExt('extModels.thinkingLabel', null, 'Thinking') + ': ' +
+                  lvls.map((l) => trExt(EFFORT_I18N_KEY[l] || l, null, l)).join(' / ');
+              } else if (effChip) {
+                effChip.remove();
+                effChip = null;
+              }
+            };
+            syncEffortChip();
+            meta.appendChild(tags);
+            head.appendChild(meta);
+
+            const quickRmBtn = doc.createElement('button');
+            quickRmBtn.type = 'button';
+            quickRmBtn.className = 'ctx-ext-model-quick-remove';
+            quickRmBtn.setAttribute('data-action', 'quick-remove-model');
+            const rmLabel = trExt('extModels.btn.removeModel', null, 'Remove Model');
+            quickRmBtn.setAttribute('aria-label', rmLabel);
+            quickRmBtn.title = rmLabel;
+            quickRmBtn.textContent = '×';
+            quickRmBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              if (m.slot != null) removedRecords.push({ provider: cur.id, id: m.id, slot: m.slot });
+              const curIdx = (cur.models || []).indexOf(m);
+              if (curIdx >= 0) cur.models.splice(curIdx, 1);
+              expandedModelKeys.delete(cardKey);
+              markDirty();
+              render();
+            });
+            head.appendChild(quickRmBtn);
+
+            const caretSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            caretSvg.setAttribute('viewBox', '0 0 16 16');
+            caretSvg.setAttribute('fill', 'none');
+            caretSvg.setAttribute('aria-hidden', 'true');
+            caretSvg.classList.add('ctx-ext-model-chevron');
+            if (isOpen) caretSvg.classList.add('is-open');
+            const caretPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+            caretPath.setAttribute('d', 'M6 4L10 8L6 12');
+            caretPath.setAttribute('stroke', 'currentColor');
+            caretPath.setAttribute('stroke-width', '1.7');
+            caretPath.setAttribute('stroke-linecap', 'round');
+            caretPath.setAttribute('stroke-linejoin', 'round');
+            caretSvg.appendChild(caretPath);
+            head.appendChild(caretSvg);
+
+            const drawer = doc.createElement('div');
+            drawer.className = 'ctx-ext-model-drawer';
+            drawer.hidden = !isOpen;
+            let drawerPopulated = false;
+            const headRefs = { nameSpan, idSpan, ctxChip, syncEffortChip };
+            if (isOpen) {
+              populateModelDrawer(drawer, m, idx, cardKey, headRefs);
+              drawerPopulated = true;
+            }
+
+            const toggleDrawerInPlace = () => {
+              const nextOpen = !expandedModelKeys.has(cardKey);
+              if (nextOpen) {
+                expandedModelKeys.add(cardKey);
+                if (!drawerPopulated) {
+                  populateModelDrawer(drawer, m, idx, cardKey, headRefs);
+                  drawerPopulated = true;
+                }
+              } else {
+                expandedModelKeys.delete(cardKey);
+              }
+              drawer.hidden = !nextOpen;
+              head.setAttribute('aria-expanded', String(nextOpen));
+              caretSvg.classList.toggle('is-open', nextOpen);
+              inPlacePatchCount += 1;
+              lastRenderSignature = computeRenderSignature();
+            };
+
+            head.addEventListener('click', toggleDrawerInPlace);
+            head.addEventListener('keydown', (ev) => {
+              if (ev.target !== head) return;
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                toggleDrawerInPlace();
+              } else if (ev.key === 'Escape' && expandedModelKeys.has(cardKey)) {
+                ev.preventDefault();
+                toggleDrawerInPlace();
+              }
+            });
+
+            card.appendChild(head);
+            card.appendChild(drawer);
+            modelsList.appendChild(card);
+          });
+        };
+
+        // 自动检测结果面板（自然撑开，无嵌套滚动条；勾选时原地增量更新模型列表，不丢失搜索框焦点）
         if (detectState.providerKey === cur._key && (detectState.error || Array.isArray(detectState.entries))) {
           const dBox = doc.createElement('div');
           dBox.className = 'ctx-ext-detect-box';
@@ -2214,8 +2910,10 @@ const {
                       cur.models.splice(idx, 1);
                     }
                   }
-                  markDirty();
-                  render();
+                  syncProviderCountInPlace(container, cur);
+                  renderModelsListInPlace();
+                  inPlacePatchCount += 1;
+                  markDirtyInPlace();
                 });
                 const b = resolveBrandClient({ id: mData.id, preset: cur.preset, baseUrl: cur.baseUrl, protocol: cur.protocol });
                 lbl.appendChild(cb);
@@ -2223,6 +2921,7 @@ const {
                 const sp = doc.createElement('span');
                 sp.className = 'ctx-ext-detect-item-label';
                 sp.textContent = mData.id;
+                sp.title = mData.id;
                 lbl.appendChild(sp);
                 dGrid.appendChild(lbl);
               }
@@ -2244,8 +2943,11 @@ const {
                   cur.models.push({ ...item.model, enabled: true });
                 }
               }
-              markDirty();
-              render();
+              syncProviderCountInPlace(container, cur);
+              renderDetectGrid();
+              renderModelsListInPlace();
+              inPlacePatchCount += 1;
+              markDirtyInPlace();
             });
             dTop.appendChild(selAllBtn);
 
@@ -2266,308 +2968,7 @@ const {
           panel.appendChild(dBox);
         }
 
-        // 已添加模型行卡片列表
-        const modelsList = doc.createElement('div');
-        modelsList.className = 'ctx-ext-models-list';
-        const rows = cur.models || [];
-        if (rows.length === 0) {
-          const empty = doc.createElement('div');
-          empty.className = 'ctx-ext-desc';
-          empty.style.padding = '8px 4px';
-          empty.textContent = trExt('extModels.emptyModels', null, 'No models added for this provider yet. Use Detect Models, Load Official Presets, or Add Model.');
-          modelsList.appendChild(empty);
-        } else {
-          rows.forEach((m, idx) => {
-            const cardKey = `${cur._key}:${m.slot != null ? m.slot : idx}`;
-            const isOpen = expandedModelKeys.has(cardKey);
-            const card = doc.createElement('div');
-            card.className = 'ctx-ext-model-card';
-            card.setAttribute('data-ext-model-id', m.id || '');
-
-            const head = doc.createElement('div');
-            head.className = 'ctx-ext-model-head';
-
-            const sw = doc.createElement('button');
-            sw.type = 'button';
-            sw.className = 'ctx-ext-switch ctx-ext-switch-sm';
-            sw.setAttribute('role', 'switch');
-            sw.setAttribute('aria-checked', String(m.enabled !== false));
-            sw.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              m.enabled = !(m.enabled !== false);
-              sw.setAttribute('aria-checked', String(m.enabled !== false));
-              const activePill = container.querySelector(`[data-provider-tab="${cur._key}"]`);
-              if (activePill) {
-                const enabledCnt = (cur.models || []).filter((item) => item.enabled !== false).length;
-                let cntEl = activePill.querySelector('.ctx-ext-provider-count');
-                if (enabledCnt > 0) {
-                  if (!cntEl) {
-                    cntEl = doc.createElement('span');
-                    cntEl.className = 'ctx-ext-provider-count';
-                    activePill.appendChild(cntEl);
-                  }
-                  cntEl.textContent = String(enabledCnt);
-                } else if (cntEl) {
-                  cntEl.remove();
-                }
-              }
-              markDirtyInPlace();
-            });
-            head.appendChild(sw);
-
-            const brand = resolveBrandClient({
-              id: m.id,
-              upstreamId: m.upstreamId,
-              label: m.label,
-              preset: cur.preset,
-              providerId: cur.id,
-              providerName: cur.name,
-              baseUrl: cur.baseUrl,
-              protocol: cur.protocol
-            });
-            head.appendChild(createBrandSvgElement(doc, brand, 16));
-
-            const meta = doc.createElement('div');
-            meta.className = 'ctx-ext-model-meta';
-            const titleLine = doc.createElement('div');
-            titleLine.className = 'ctx-ext-model-title-line';
-            const nameSpan = doc.createElement('span');
-            nameSpan.className = 'ctx-ext-model-name';
-            nameSpan.textContent = m.label || m.upstreamId || m.id || trExt('extModels.untitledModel', null, 'New Model');
-            titleLine.appendChild(nameSpan);
-            if (m.id) {
-              const idSpan = doc.createElement('span');
-              idSpan.className = 'ctx-ext-model-id';
-              idSpan.textContent = m.upstreamId || m.id;
-              titleLine.appendChild(idSpan);
-            }
-            meta.appendChild(titleLine);
-
-            const tags = doc.createElement('div');
-            tags.className = 'ctx-ext-model-tags';
-            const ctxChip = doc.createElement('span');
-            ctxChip.className = 'ctx-ext-chip';
-            ctxChip.textContent = fmtCompactTokens(m.context || 128000);
-            tags.appendChild(ctxChip);
-
-            const lvls = Array.isArray(m.levels) && m.levels.length > 1 ? m.levels : (m.effort ? [m.effort] : []);
-            if (lvls.length > 0) {
-              const effChip = doc.createElement('span');
-              effChip.className = 'ctx-ext-chip is-effort';
-              effChip.textContent = trExt('extModels.thinkingLabel', null, 'Thinking') + ': ' +
-                lvls.map((l) => trExt(EFFORT_I18N_KEY[l] || l, null, l)).join(' / ');
-              tags.appendChild(effChip);
-            }
-            meta.appendChild(tags);
-            head.appendChild(meta);
-
-            const quickRmBtn = doc.createElement('button');
-            quickRmBtn.type = 'button';
-            quickRmBtn.className = 'ctx-ext-model-quick-remove';
-            quickRmBtn.setAttribute('data-action', 'quick-remove-model');
-            const rmLabel = trExt('extModels.btn.removeModel', null, 'Remove Model');
-            quickRmBtn.setAttribute('aria-label', rmLabel);
-            quickRmBtn.title = rmLabel;
-            quickRmBtn.textContent = '×';
-            quickRmBtn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              if (m.slot != null) removedRecords.push({ provider: cur.id, id: m.id, slot: m.slot });
-              cur.models.splice(idx, 1);
-              expandedModelKeys.delete(cardKey);
-              markDirty();
-              render();
-            });
-            head.appendChild(quickRmBtn);
-
-            const caretSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            caretSvg.setAttribute('viewBox', '0 0 16 16');
-            caretSvg.setAttribute('fill', 'none');
-            caretSvg.setAttribute('aria-hidden', 'true');
-            caretSvg.classList.add('ctx-ext-model-chevron');
-            if (isOpen) caretSvg.classList.add('is-open');
-            const caretPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-            caretPath.setAttribute('d', 'M6 4L10 8L6 12');
-            caretPath.setAttribute('stroke', 'currentColor');
-            caretPath.setAttribute('stroke-width', '1.7');
-            caretPath.setAttribute('stroke-linecap', 'round');
-            caretPath.setAttribute('stroke-linejoin', 'round');
-            caretSvg.appendChild(caretPath);
-            head.appendChild(caretSvg);
-
-            head.addEventListener('click', () => {
-              if (expandedModelKeys.has(cardKey)) expandedModelKeys.delete(cardKey);
-              else expandedModelKeys.add(cardKey);
-              render();
-            });
-            card.appendChild(head);
-
-            // 展开抽屉
-            const drawer = doc.createElement('div');
-            drawer.className = 'ctx-ext-model-drawer';
-            drawer.hidden = !isOpen;
-            if (isOpen) {
-              const mGrid = doc.createElement('div');
-              mGrid.className = 'ctx-ext-form-grid';
-
-              const idInp = doc.createElement('input');
-              idInp.type = 'text';
-              idInp.className = 'ctx-ext-input';
-              idInp.value = m.upstreamId || m.id || '';
-              idInp.addEventListener('input', () => {
-                if (m.slot != null) m.upstreamId = idInp.value.trim();
-                else m.id = idInp.value.trim();
-                markDirtyInPlace();
-              });
-              mGrid.appendChild(makeField(trExt('extModels.field.modelId', null, 'Model ID'), idInp));
-
-              const lblInp = doc.createElement('input');
-              lblInp.type = 'text';
-              lblInp.className = 'ctx-ext-input';
-              lblInp.value = m.label || '';
-              lblInp.addEventListener('input', () => {
-                m.label = lblInp.value;
-                markDirtyInPlace();
-              });
-              mGrid.appendChild(makeField(trExt('extModels.field.displayName', null, 'Display Name'), lblInp));
-
-              const ctxInp = doc.createElement('input');
-              ctxInp.type = 'number';
-              ctxInp.min = '1024';
-              ctxInp.className = 'ctx-ext-input';
-              ctxInp.value = m.context || '';
-              ctxInp.placeholder = '128000';
-              ctxInp.addEventListener('input', () => {
-                m.context = ctxInp.value ? Number(ctxInp.value) : undefined;
-                markDirtyInPlace();
-              });
-              mGrid.appendChild(makeField(trExt('extModels.field.contextWindow', null, 'Context Window'), ctxInp));
-
-              const outInp = doc.createElement('input');
-              outInp.type = 'number';
-              outInp.min = '256';
-              outInp.className = 'ctx-ext-input';
-              outInp.value = m.output || '';
-              outInp.placeholder = '8192';
-              outInp.addEventListener('input', () => {
-                m.output = outInp.value ? Number(outInp.value) : undefined;
-                markDirtyInPlace();
-              });
-              mGrid.appendChild(makeField(trExt('extModels.field.maxOutput', null, 'Max Output'), outInp));
-
-              drawer.appendChild(mGrid);
-
-              // 多档思考强度胶囊多选
-              const effWrap = doc.createElement('div');
-              effWrap.className = 'ctx-ext-field';
-              const effLbl = doc.createElement('span');
-              effLbl.className = 'ctx-ext-label';
-              effLbl.textContent = trExt('extModels.field.thinkingLevels', null, 'Native Thinking Effort Levels (select 2+ to show native submenu)');
-              effWrap.appendChild(effLbl);
-              const pillRow = doc.createElement('div');
-              pillRow.className = 'ctx-ext-effort-pills';
-              for (const lvl of ALL_EFFORT_KEYS) {
-                const selected = Array.isArray(m.levels) && m.levels.includes(lvl);
-                const pBtn = doc.createElement('button');
-                pBtn.type = 'button';
-                pBtn.className = 'ctx-ext-effort-pill' + (selected ? ' is-selected' : '');
-                pBtn.textContent = trExt(EFFORT_I18N_KEY[lvl], null, lvl);
-                pBtn.addEventListener('click', () => {
-                  const set = new Set(Array.isArray(m.levels) ? m.levels : []);
-                  if (set.has(lvl)) set.delete(lvl);
-                  else set.add(lvl);
-                  m.levels = ALL_EFFORT_KEYS.filter((k) => set.has(k));
-                  if (m.levels.length > 0 && !m.levels.includes(m.effort)) {
-                    m.effort = m.levels.includes('high') ? 'high' : m.levels[0];
-                  }
-                  markDirty();
-                  render();
-                });
-                pillRow.appendChild(pBtn);
-              }
-              effWrap.appendChild(pillRow);
-              drawer.appendChild(effWrap);
-
-              // 能力与角色开关
-              const flagsRow = doc.createElement('div');
-              flagsRow.className = 'ctx-ext-flags-row';
-              const addToggle = (labelTxt, checked, onChange) => {
-                const l = doc.createElement('label');
-                l.className = 'ctx-ext-check';
-                const c = doc.createElement('input');
-                c.type = 'checkbox';
-                c.checked = Boolean(checked);
-                c.addEventListener('change', () => {
-                  onChange(c.checked);
-                  markDirtyInPlace();
-                });
-                l.appendChild(c);
-                const s = doc.createElement('span');
-                s.textContent = labelTxt;
-                l.appendChild(s);
-                flagsRow.appendChild(l);
-              };
-              addToggle(trExt('extModels.flag.tools', null, 'Tools'), m.tools !== false, (v) => { m.tools = v; });
-              addToggle(trExt('extModels.flag.vision', null, 'Vision'), Boolean(m.vision), (v) => { m.vision = v; });
-              addToggle(trExt('extModels.flag.orchestrator', null, 'Orchestrator'), Array.isArray(m.roles) && m.roles.includes('orchestrator'), (v) => {
-                const s = new Set(Array.isArray(m.roles) ? m.roles : []);
-                if (v) s.add('orchestrator'); else s.delete('orchestrator');
-                m.roles = [...s];
-              });
-              addToggle(trExt('extModels.flag.executor', null, 'Executor'), Array.isArray(m.roles) && m.roles.includes('executor'), (v) => {
-                const s = new Set(Array.isArray(m.roles) ? m.roles : []);
-                if (v) s.add('executor'); else s.delete('executor');
-                m.roles = [...s];
-              });
-              drawer.appendChild(flagsRow);
-
-              // 默认折叠的 API 计费单价子面板
-              const pricingDetails = doc.createElement('details');
-              pricingDetails.className = 'ctx-ext-pricing-details';
-              const pricingSum = doc.createElement('summary');
-              const baseRate = Object.prototype.hasOwnProperty.call(prices, String(m.id || '').toLowerCase()) ? prices[String(m.id || '').toLowerCase()] : null;
-              const rateSrc = m.pricing || baseRate || {};
-              pricingSum.textContent = trExt('extModels.pricing.title', null, 'API Pricing ($ / 1M tokens)') +
-                ' · ' + (m.pricing ? trExt('extModels.pricing.custom', null, 'Custom') : (baseRate ? trExt('extModels.pricing.reference', null, 'Reference') : trExt('extModels.pricing.unpriced', null, 'Unpriced')));
-              pricingDetails.appendChild(pricingSum);
-              const pGrid = doc.createElement('div');
-              pGrid.className = 'ctx-ext-form-grid';
-              pGrid.style.marginTop = '8px';
-              for (const [pk, pKey] of [['input', 'extModels.pricing.input'], ['output', 'extModels.pricing.output'], ['cache', 'extModels.pricing.cache'], ['write', 'extModels.pricing.write']]) {
-                const pInp = doc.createElement('input');
-                pInp.type = 'number';
-                pInp.min = '0';
-                pInp.step = 'any';
-                pInp.className = 'ctx-ext-input';
-                pInp.value = rateSrc[pk] != null ? String(rateSrc[pk]) : '';
-                pInp.addEventListener('input', () => {
-                  m.pricing = { ...(m.pricing || baseRate || {}), [pk]: pInp.value === '' ? undefined : Number(pInp.value) };
-                  markDirtyInPlace();
-                });
-                pGrid.appendChild(makeField(trExt(pKey, null, pk), pInp));
-              }
-              pricingDetails.appendChild(pGrid);
-              drawer.appendChild(pricingDetails);
-
-              const rowActions = doc.createElement('div');
-              rowActions.className = 'ctx-ext-toolbar';
-              const rmBtn = doc.createElement('button');
-              rmBtn.type = 'button';
-              rmBtn.className = 'ctx-ext-btn ctx-ext-btn-danger';
-              rmBtn.textContent = trExt('extModels.btn.removeModel', null, 'Remove Model');
-              rmBtn.addEventListener('click', () => {
-                if (m.slot != null) removedRecords.push({ provider: cur.id, id: m.id, slot: m.slot });
-                cur.models.splice(idx, 1);
-                expandedModelKeys.delete(cardKey);
-                markDirty();
-                render();
-              });
-              rowActions.appendChild(rmBtn);
-              drawer.appendChild(rowActions);
-            }
-            card.appendChild(drawer);
-            modelsList.appendChild(card);
-          });
-        }
+        renderModelsListInPlace();
         panel.appendChild(modelsList);
         container.appendChild(panel);
       }
@@ -2589,6 +2990,8 @@ const {
       saveBtn.addEventListener('click', () => { void save(); });
       footer.appendChild(saveBtn);
       container.appendChild(footer);
+
+      restoreFocusSnapshot(container, focusSnap);
     }
 
     async function load(force = false) {
@@ -2598,19 +3001,42 @@ const {
       try {
         const res = await callApi({});
         if (res && res.ok && res.config) {
-          draftConfig = structuredClone(res.config);
-          presets = Array.isArray(res.presets) ? res.presets : presets;
-          prices = res.prices || prices;
-          lsAttached = Boolean(res.lsAttached || res.connected);
-          needsLsRestart = Boolean(res.needsLsRestart);
-          removedRecords = [];
-          isDirty = false;
-          hasAppliedOnce = false;
-          userExplicitlyDisabledMaster = false;
-          loadedOnce = true;
-          loading = false;
-          syncWorkingFromConfig();
-          render();
+          const prevConfigJson = loadedOnce ? JSON.stringify(draftConfig) : '';
+          const prevPresetsJson = loadedOnce ? JSON.stringify(presets) : '';
+          const prevPricesJson = loadedOnce ? JSON.stringify(prices) : '';
+          const nextLsAttached = Boolean(res.lsAttached || res.connected);
+          const nextNeedsLsRestart = Boolean(res.needsLsRestart);
+          const nextPresets = Array.isArray(res.presets) ? res.presets : presets;
+          const nextPrices = res.prices || prices;
+          const configUnchanged = loadedOnce
+            && !isDirty
+            && prevConfigJson === JSON.stringify(res.config)
+            && prevPresetsJson === JSON.stringify(nextPresets)
+            && prevPricesJson === JSON.stringify(nextPrices);
+          const containerNow = typeof getContainer === 'function' ? getContainer() : null;
+          if (configUnchanged && containerNow?.getAttribute?.('data-ext-rendered') === 'true') {
+            lsAttached = nextLsAttached;
+            needsLsRestart = nextNeedsLsRestart;
+            loading = false;
+            lastRenderSkipped = true;
+            syncLsBannerInPlace(containerNow);
+            syncSaveButtonEl(containerNow.querySelector?.('#ctx-ext-btn-save'));
+            lastRenderSignature = computeRenderSignature();
+          } else {
+            draftConfig = structuredClone(res.config);
+            presets = nextPresets;
+            prices = nextPrices;
+            lsAttached = nextLsAttached;
+            needsLsRestart = nextNeedsLsRestart;
+            removedRecords = [];
+            isDirty = false;
+            hasAppliedOnce = false;
+            userExplicitlyDisabledMaster = false;
+            loadedOnce = true;
+            loading = false;
+            syncWorkingFromConfig();
+            render();
+          }
           try {
             window.dispatchEvent(new CustomEvent('cv:models-updated', { detail: res.brandMeta || buildBrandMetaFromDraft() }));
           } catch { }
@@ -2646,8 +3072,10 @@ const {
               if (m.slot != null) out.slot = Number(m.slot);
               if (m.label) out.label = String(m.label).trim();
               if (m.upstreamId) out.upstreamId = String(m.upstreamId).trim();
-              if (Number.isSafeInteger(Number(m.context)) && Number(m.context) > 0) out.context = Number(m.context);
-              if (Number.isSafeInteger(Number(m.output)) && Number(m.output) > 0) out.output = Number(m.output);
+              const safeContext = sanitizeExtPositiveInt(m.context, 1, MAX_EXT_TOKENS);
+              const safeOutput = sanitizeExtPositiveInt(m.output, 1, MAX_EXT_TOKENS);
+              if (safeContext !== undefined) out.context = safeContext;
+              if (safeOutput !== undefined) out.output = safeOutput;
               if (Array.isArray(m.levels) && m.levels.length > 1) {
                 out.levels = m.levels.slice();
                 out.effort = m.levels.includes(m.effort) ? m.effort : (m.levels.includes('high') ? 'high' : m.levels[0]);
@@ -2658,7 +3086,8 @@ const {
               if (m.pricing && typeof m.pricing === 'object') {
                 const cleanPrice = {};
                 for (const [k, v] of Object.entries(m.pricing)) {
-                  if (v !== undefined && v !== null && v !== '') cleanPrice[k] = v;
+                  const sp = sanitizeExtPrice(v);
+                  if (sp !== undefined) cleanPrice[k] = sp;
                 }
                 if (Object.keys(cleanPrice).length > 0) out.pricing = cleanPrice;
               }
@@ -2749,7 +3178,11 @@ const {
       load,
       render,
       save,
-      setActiveProvider: (key) => { activeProviderKey = key; render(); },
+      setActiveProvider: (key) => {
+        if (activeProviderKey === key && !detectState.providerKey) return;
+        activeProviderKey = key;
+        render();
+      },
       getState: () => ({
         enabled: draftConfig.enabled,
         subagentRouting: normalizeSubagentDraft(draftConfig.subagentRouting),
@@ -2757,7 +3190,10 @@ const {
         lsAttached,
         needsLsRestart,
         isDirty,
-        providerCount: workingProviders.length
+        providerCount: workingProviders.length,
+        renderCount,
+        lastRenderSkipped,
+        inPlacePatchCount
       })
     };
   }

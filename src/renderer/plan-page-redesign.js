@@ -1133,33 +1133,53 @@
   }
 
   // ==================== 5. 基于现有价表的独立币种换算与参考价计算 ====================
+  const MAX_SAFE_PLAN_AMOUNT = 10000000;
+
+  function sanitizeMoneyAmount(raw, opts = {}) {
+    if (raw === null || raw === undefined) return null;
+    const str = String(raw).replace(/,/g, '').trim();
+    if (!str) return null;
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(str)) return null;
+    const n = Number(str);
+    if (!Number.isFinite(n) || n < 0) return null;
+    const maxCap = Number.isFinite(Number(opts.max)) && Number(opts.max) > 0
+      ? Number(opts.max)
+      : MAX_SAFE_PLAN_AMOUNT;
+    const clamped = Math.min(n, maxCap);
+    if (clamped === 0) return 0;
+    return Number(clamped.toFixed(2));
+  }
+
   function roundCurrencyAmount(val, currencyCode) {
     const n = Number(val);
-    if (!Number.isFinite(n)) return null;
-    if (n === 0) return 0;
+    if (!Number.isFinite(n) || n < 0) return null;
+    const safe = Math.min(n, MAX_SAFE_PLAN_AMOUNT);
+    if (safe === 0) return 0;
     const zeroDecimalCurrencies = new Set(['JPY', 'KRW', 'VND', 'IDR', 'CLP', 'COP', 'HUF', 'TWD', 'INR', 'NGN', 'PKR', 'ARS', 'KES']);
     if (zeroDecimalCurrencies.has(String(currencyCode || '').toUpperCase())) {
-      if (n >= 1000) return Math.round(n / 10) * 10;
-      return Math.round(n);
+      if (safe >= 1000) return Math.round(safe / 10) * 10;
+      return Math.round(safe);
     }
-    return Number(n.toFixed(2));
+    return Number(safe.toFixed(2));
   }
 
   function formatCompactMoneyNumber(val) {
     const n = Number(val);
-    if (!Number.isFinite(n)) return '';
-    if (n === 0) return '0';
-    if (Math.abs(n - Math.round(n)) < 0.005) {
-      return Math.round(n).toLocaleString('en-US');
+    if (!Number.isFinite(n) || n < 0) return '';
+    const safe = Math.min(n, MAX_SAFE_PLAN_AMOUNT);
+    if (safe === 0) return '0';
+    if (Math.abs(safe - Math.round(safe)) < 0.005) {
+      return Math.round(safe).toLocaleString('en-US');
     }
-    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return safe.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function formatPlainMoneyNumber(val) {
     const n = Number(val);
-    if (!Number.isFinite(n)) return '';
-    if (n === 0) return '0';
-    return Math.abs(n - Math.round(n)) < 0.005 ? String(Math.round(n)) : n.toFixed(2);
+    if (!Number.isFinite(n) || n < 0) return '';
+    const safe = Math.min(n, MAX_SAFE_PLAN_AMOUNT);
+    if (safe === 0) return '0';
+    return Math.abs(safe - Math.round(safe)) < 0.005 ? String(Math.round(safe)) : safe.toFixed(2);
   }
 
   /**
@@ -1230,20 +1250,38 @@
     }
 
     const baseAmount = Number(refLookup.monthlyPrice);
+    if (!Number.isFinite(baseAmount) || baseAmount < 0) {
+      return {
+        available: false,
+        isFree: false,
+        isUnsplitUltra: false,
+        amount: null,
+        cnyAmount: null,
+        currency: curCode,
+        symbol: curSymbol,
+        baseCurrency: corePreset?.currency || curCode,
+        isIndependentCurrency: Boolean(corePreset && corePreset.currency && corePreset.currency !== curCode),
+        source: 'unknown'
+      };
+    }
     const baseCurrency = String(refLookup.currency || corePreset?.currency || 'USD').toUpperCase();
     const isIndependentCurrency = Boolean(baseCurrency && curCode && baseCurrency !== curCode);
 
-    let finalAmount = baseAmount;
+    let finalAmount = Math.min(baseAmount, MAX_SAFE_PLAN_AMOUNT);
     if (isIndependentCurrency && core && typeof core.convertCurrency === 'function') {
       const converted = core.convertCurrency(baseAmount, baseCurrency, curCode, corePreset?.id || null);
-      if (converted !== null && Number.isFinite(Number(converted))) {
-        finalAmount = roundCurrencyAmount(converted, curCode);
+      if (converted !== null && Number.isFinite(Number(converted)) && Number(converted) >= 0) {
+        const rounded = roundCurrencyAmount(converted, curCode);
+        if (rounded !== null) finalAmount = rounded;
       }
     }
 
     let cnyAmount = null;
     if (core && typeof core.convertToCNY === 'function') {
-      cnyAmount = core.convertToCNY(finalAmount, curCode, isIndependentCurrency ? null : (corePreset?.id || null));
+      const rawCny = core.convertToCNY(finalAmount, curCode, isIndependentCurrency ? null : (corePreset?.id || null));
+      if (rawCny !== null && Number.isFinite(Number(rawCny)) && Number(rawCny) >= 0) {
+        cnyAmount = Number(Math.min(Number(rawCny), MAX_SAFE_PLAN_AMOUNT * 10).toFixed(1));
+      }
     }
 
     return {
@@ -2020,6 +2058,12 @@
         flex-direction: column;
         user-select: none;
         color: var(--ag-pt-text-1);
+        will-change: transform, opacity;
+        animation: ag-pw-enter 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+      }
+      @keyframes ag-pw-enter {
+        0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.98); }
+        100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
       }
       .ag-pw-top { padding: 11px 13px 9px; border-bottom: 1px solid var(--ag-pt-border); display: flex; flex-direction: column; gap: 8px; }
       .ag-pw-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -2029,30 +2073,48 @@
         width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--ag-pt-border);
         background: var(--ag-pt-bg-input); color: var(--ag-pt-text-2);
         display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+        transition: color 140ms ease, border-color 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
       }
       .ag-pw-close-btn:hover { color: var(--ag-pt-text-1); border-color: var(--ag-pt-border-strong); }
+      .ag-pw-close-btn:active { transform: scale(0.93); }
+      .ag-pw-close-btn:focus-visible,
+      .ag-pw-chip:focus-visible,
+      .ag-pw-cancel-btn:focus-visible,
+      .ag-pw-confirm-btn:focus-visible,
+      #p-det-price.is-editable:focus-visible {
+        outline: 2px solid var(--t-accent, #60a5fa);
+        outline-offset: 2px;
+      }
       .ag-pw-search-wrap { position: relative; display: flex; align-items: center; }
       .ag-pw-search-icon { position: absolute; left: 9px; width: 13px; height: 13px; color: var(--ag-pt-text-3); pointer-events: none; }
       .ag-pw-search {
         width: 100%; height: 32px; padding: 0 10px 0 30px; border-radius: 9px;
         border: 1px solid var(--ag-pt-border-strong); background: var(--ag-pt-bg-input);
         color: var(--ag-pt-text-1); font-size: 12px; outline: none; box-sizing: border-box;
+        transition: border-color 140ms ease;
       }
-      .ag-pw-search:focus,
-      .ag-pw-search:focus-visible {
+      .ag-pw-search:focus {
         outline: none;
         box-shadow: none;
         border-color: var(--ag-pt-border-strong);
+      }
+      .ag-pw-search:focus-visible {
+        outline: 2px solid var(--t-accent, #60a5fa);
+        outline-offset: 1px;
+        border-color: var(--t-bd, var(--ag-pt-border-strong));
       }
       .ag-pw-chips { display: flex; align-items: center; gap: 5px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none !important; -ms-overflow-style: none !important; }
       .ag-pw-chips::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
       .ag-pw-chip {
         flex-shrink: 0; border: 1px solid var(--ag-pt-border); background: var(--ag-pt-bg-input);
         color: var(--ag-pt-text-2); font-size: 11px; padding: 3px 8px; border-radius: 999px; cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
       }
+      .ag-pw-chip:active { transform: scale(0.96); }
       .ag-pw-chip.is-active { background: var(--t-soft, rgba(96, 165, 250, 0.15)); border-color: var(--t-bd, rgba(167, 139, 250, 0.56)); color: var(--t-text, #c4b5fd); font-weight: 450; }
 
       .ag-pw-viewport { position: relative; height: 296px; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; perspective: 720px; }
+      .ag-pw-viewport:focus-visible { box-shadow: inset 0 0 0 2px var(--t-accent, #60a5fa); }
       .ag-pw-viewport:active,
       .ag-pw-viewport.is-dragging,
       .ag-pw-viewport.is-dragging * { cursor: grabbing !important; }
@@ -2091,12 +2153,13 @@
       .ag-pw-pill-price { font-size: 10px; color: var(--t-text, #c4b5fd); font-variant-numeric: tabular-nums; font-weight: 450; }
 
       .ag-pw-touch-dot {
-        position: absolute; width: 42px; height: 42px; border-radius: 50%;
+        position: absolute; left: 0; top: 0; width: 42px; height: 42px; border-radius: 50%;
         background: rgba(148, 163, 184, 0.16); border: 1px solid var(--ag-pt-border-strong);
-        transform: translate(-50%, -50%) scale(0.6); opacity: 0; pointer-events: none; z-index: 12;
-        transition: opacity 140ms ease, transform 140ms ease;
+        transform: translate3d(-999px, -999px, 0) translate(-50%, -50%) scale(0.6); opacity: 0; pointer-events: none; z-index: 12;
+        will-change: transform, opacity;
+        transition: opacity 140ms ease;
       }
-      .ag-pw-touch-dot.is-visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      .ag-pw-touch-dot.is-visible { opacity: 1; }
 
       .ag-pw-footer {
         padding: 9px 13px; border-top: 1px solid var(--ag-pt-border);
@@ -2108,14 +2171,18 @@
       .ag-pw-cancel-btn {
         border: 1px solid var(--ag-pt-border-strong); background: transparent;
         color: var(--ag-pt-text-2); font-size: 11.5px; padding: 4px 11px; border-radius: 999px; cursor: pointer;
+        transition: color 140ms ease, border-color 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
       }
       .ag-pw-cancel-btn:hover { color: var(--ag-pt-text-1); }
+      .ag-pw-cancel-btn:active { transform: scale(0.96); }
       .ag-pw-confirm-btn {
         border: none; background: var(--t-badge-bg); color: var(--t-badge-fg);
         font-size: 11.5px; font-weight: 500; padding: 5px 13px; border-radius: 999px; cursor: pointer;
         box-shadow: var(--t-inset), 0 2px 10px var(--t-glow); white-space: nowrap;
+        transition: filter 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
       }
       .ag-pw-confirm-btn:hover { filter: brightness(1.06); }
+      .ag-pw-confirm-btn:active { transform: scale(0.96); }
 
       /* Custom plan tier dropdown options */
       .ag-plan-tier-opt {
@@ -2139,6 +2206,7 @@
       @media (prefers-reduced-motion: reduce) {
         .ag-pt-tier-badge.is-glint::after,
         .ag-pt-tier-badge:hover::after,
+        #plan-summary-price-badge,
         #plan-summary-price-badge.is-sweeping::after,
         #plan-summary-price-badge.is-drop,
         #plan-summary-price-badge.is-rise,
@@ -2147,9 +2215,22 @@
         .ag-pt-sym-up,
         .ag-pt-sym-down,
         .ag-pt-focus-out,
-        .ag-pt-focus-in {
+        .ag-pt-focus-in,
+        .ag-pw-card,
+        .ag-pw-float-pill,
+        .ag-pw-touch-dot,
+        .ag-pw-close-btn,
+        .ag-pw-chip,
+        .ag-pw-cancel-btn,
+        .ag-pw-confirm-btn {
           animation: none !important;
           transition: none !important;
+        }
+        .ag-pw-close-btn:active,
+        .ag-pw-chip:active,
+        .ag-pw-cancel-btn:active,
+        .ag-pw-confirm-btn:active {
+          transform: none !important;
         }
       }
     `;
@@ -2212,12 +2293,15 @@
       this.lastIdx = -1;
       this.destroyed = false;
       this.raf = 0;
+      this._renderRaf = 0;
+      this._vpRect = null;
+      this._nodeStates = [];
+      this._perf = { rectReads: 0, frameRenders: 0, tickCount: 0 };
 
       this.build();
       this.refresh(opts.initialCode || 'US');
       this.bind();
       this.renderFrame();
-      this.scheduleTick();
     }
 
     getDefaultTitle() {
@@ -2324,6 +2408,7 @@
       if (!this.layerEl) return;
       this.layerEl.innerHTML = '';
       this.nodes = [];
+      this._nodeStates = [];
       if (!list.length) {
         this.layerEl.innerHTML = `<div class="ag-pw-empty">${escapeHtmlText(this.copy.wheelEmpty)}</div>`;
         if (this.pillEl) this.pillEl.style.opacity = '0';
@@ -2354,6 +2439,7 @@
         });
         this.layerEl.appendChild(el);
         this.nodes.push(el);
+        this._nodeStates.push({ visible: null, selected: null, transform: '', opacity: '', filter: '' });
       });
 
       let initIdx = (list.length > 1 && list[0]?.code === 'AUTO') ? 1 : 0;
@@ -2557,7 +2643,7 @@
       this.velSamples.push({ v: frameVel, t: now });
       if (this.velSamples.length > 5) this.velSamples.shift();
       this.moveDot(cx, cy, true);
-      this.renderFrame();
+      this.requestFrameRender();
     }
 
     handlePointerEnd(e) {
@@ -2573,6 +2659,7 @@
       this.activePointerId = null;
       this._hasPointerCapture = false;
       this._downItemIdx = null;
+      this._vpRect = null;
       this.detachWindowDragListeners();
       if (hadCapture && pid !== null && this.vpEl && typeof this.vpEl.releasePointerCapture === 'function') {
         try { this.vpEl.releasePointerCapture(pid); } catch { }
@@ -2617,9 +2704,19 @@
         this.targetPos = clampNum(Math.round(this.pos), 0, maxIdx);
       }
       this.renderFrame();
+      this.ensureTick();
     }
 
     bind() {
+      if (this.cardEl) {
+        this.cardEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            this.onClose({ reason: 'escape' });
+          }
+        });
+      }
       if (this.qEl) {
         this.qEl.addEventListener('click', (e) => e?.stopPropagation?.());
         this.qEl.addEventListener('input', (e) => {
@@ -2657,6 +2754,7 @@
           e.preventDefault?.();
           this.targetPos = null;
           this.vel = clampNum(this.vel + ((Number(e.deltaY) || 0) / Math.max(24, this.prefs.rowH)) * 0.24, -2.6, 2.6);
+          this.ensureTick();
         }, { passive: false });
 
         this.vpEl.addEventListener('pointerdown', (e) => {
@@ -2666,6 +2764,10 @@
           this.dragMoved = false;
           this._hasPointerCapture = false;
           this._confirmedInPointerSeq = false;
+          if (typeof this.vpEl.getBoundingClientRect === 'function') {
+            this._vpRect = this.vpEl.getBoundingClientRect();
+            this._perf.rectReads += 1;
+          }
           const hitItemEl = e.target?.closest?.('.ag-pw-item');
           const rawIdx = hitItemEl?.getAttribute?.('data-wheel-index');
           this._downItemIdx = (rawIdx !== null && rawIdx !== undefined && rawIdx !== '') ? Number(rawIdx) : null;
@@ -2697,14 +2799,35 @@
     }
 
     moveDot(cx, cy, show) {
-      if (!this.dotEl || !this.vpEl || typeof this.vpEl.getBoundingClientRect !== 'function') return;
-      const r = this.vpEl.getBoundingClientRect();
-      this.dotEl.style.left = `${cx - r.left}px`;
-      this.dotEl.style.top = `${cy - r.top}px`;
+      if (!this.dotEl || !this.vpEl) return;
+      let r = this._vpRect;
+      if (!r && typeof this.vpEl.getBoundingClientRect === 'function') {
+        r = this.vpEl.getBoundingClientRect();
+        this._vpRect = r;
+        this._perf.rectReads += 1;
+      }
+      if (!r) return;
+      const dx = Math.round(cx - r.left);
+      const dy = Math.round(cy - r.top);
+      this.dotEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) translate(-50%, -50%) scale(${show ? 1 : 0.6})`;
       this.dotEl.classList?.toggle?.('is-visible', Boolean(show));
     }
 
+    requestFrameRender() {
+      if (this.destroyed || this._renderRaf) return;
+      const rafFn = this.win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (!rafFn) {
+        this.renderFrame();
+        return;
+      }
+      this._renderRaf = rafFn(() => {
+        this._renderRaf = 0;
+        if (!this.destroyed) this.renderFrame();
+      });
+    }
+
     renderFrame() {
+      this._perf.frameRenders += 1;
       const maxIdx = Math.max(0, this.items.length - 1);
       const centerIdx = clampNum(Math.round(this.pos), 0, maxIdx);
       if (centerIdx !== this.lastIdx && this.items[centerIdx]) {
@@ -2722,32 +2845,67 @@
         const dist = i - this.pos;
         const absD = Math.abs(dist);
         const n = this.nodes[i];
-        n.setAttribute?.('aria-selected', i === centerIdx ? 'true' : 'false');
+        const st = this._nodeStates[i] || (this._nodeStates[i] = { visible: null, selected: null, transform: '', opacity: '', filter: '' });
+        const isSel = i === centerIdx;
+        if (st.selected !== isSel) {
+          st.selected = isSel;
+          n.setAttribute?.('aria-selected', isSel ? 'true' : 'false');
+        }
         if (absD > 4.4) {
-          n.style.display = 'none';
+          if (st.visible !== false) {
+            st.visible = false;
+            n.style.display = 'none';
+          }
           continue;
         }
-        n.style.display = 'flex';
+        if (st.visible !== true) {
+          st.visible = true;
+          n.style.display = 'flex';
+        }
         const y = dist * this.prefs.rowH;
         const scale = Math.max(0.66, 1 - absD * 0.085);
         const op = Math.max(0.06, 1 - absD * 0.27);
         const blur = absD < 0.14 ? 0 : Math.min(8, Math.pow(absD, 1.35) * this.prefs.blur);
         const rotX = clampNum(-dist * 10, -34, 34);
-        n.style.transform = `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
-        n.style.opacity = op.toFixed(3);
-        n.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none';
+        const nextTransform = `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+        const nextOpacity = op.toFixed(3);
+        const nextFilter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none';
+        if (st.transform !== nextTransform) { st.transform = nextTransform; n.style.transform = nextTransform; }
+        if (st.opacity !== nextOpacity) { st.opacity = nextOpacity; n.style.opacity = nextOpacity; }
+        if (st.filter !== nextFilter) { st.filter = nextFilter; n.style.filter = nextFilter; }
       }
     }
 
+    needsAnimation() {
+      if (this.destroyed) return false;
+      if (this.dragging) return false;
+      if (this.targetPos !== null) return true;
+      const maxIdx = Math.max(0, this.items.length - 1);
+      if (this.pos < -0.004 || this.pos > maxIdx + 0.004) return true;
+      if (Math.abs(this.vel) >= 0.006) return true;
+      if (Math.abs(Math.round(this.pos) - this.pos) >= 0.004) return true;
+      if (Math.abs(this.arrowAngle) >= 0.05) return true;
+      return false;
+    }
+
+    ensureTick() {
+      if (this.destroyed || this.raf || !this.needsAnimation()) return;
+      this.scheduleTick();
+    }
+
     scheduleTick() {
-      if (this.destroyed) return;
+      if (this.destroyed || this.raf) return;
       const rafFn = this.win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
       if (!rafFn) return;
-      this.raf = rafFn(() => this.tick());
+      this.raf = rafFn(() => {
+        this.raf = 0;
+        this.tick();
+      });
     }
 
     tick() {
       if (this.destroyed) return;
+      this._perf.tickCount += 1;
       const maxIdx = Math.max(0, this.items.length - 1);
       if (!this.dragging) {
         if (this.targetPos !== null) {
@@ -2779,12 +2937,15 @@
         }
       }
       this.renderFrame();
-      this.scheduleTick();
+      if (this.needsAnimation()) {
+        this.scheduleTick();
+      }
     }
 
     destroy() {
       this.destroyed = true;
       this.dragging = false;
+      this._vpRect = null;
       try { this.chipsStripHandle?.dispose?.(); } catch { }
       this.chipsStripHandle = null;
       this.detachWindowDragListeners();
@@ -2792,7 +2953,11 @@
       if (this.raf && cafFn) {
         try { cafFn(this.raf); } catch { }
       }
+      if (this._renderRaf && cafFn) {
+        try { cafFn(this._renderRaf); } catch { }
+      }
       this.raf = 0;
+      this._renderRaf = 0;
     }
   }
 
@@ -2801,6 +2966,11 @@
     const win = opts.win || (typeof window !== 'undefined' ? window : null);
     const doc = opts.doc || (typeof document !== 'undefined' ? document : null);
     let prev = { init: false, fullText: '', valText: '', cnyText: '', num: 0, cnyNum: 0, symbol: '$', raf: 0, popT: 0, deltaT: 0, finishT: 0 };
+    const widthCache = new Map();
+    let probeEl = null;
+    let cachedStyleSig = '';
+    let cachedStyleBadge = null;
+    let perf = { measureCalls: 0, cacheHits: 0 };
 
     function isReducedMotion() {
       try {
@@ -2810,15 +2980,37 @@
       }
     }
 
-    function measureWidth(badgeEl, fullText) {
+    function ensureProbe(badgeEl) {
       if (!badgeEl || !doc || !doc.body || typeof doc.createElement !== 'function' || typeof win?.getComputedStyle !== 'function') {
         return null;
       }
-      try {
+      let sig = cachedStyleSig;
+      if (!probeEl || cachedStyleBadge !== badgeEl || !sig) {
         const cs = win.getComputedStyle(badgeEl);
-        const probe = doc.createElement('span');
-        probe.style.cssText = [
+        sig = [
+          cs.fontFamily || 'inherit',
+          cs.fontSize || '11px',
+          cs.fontWeight || '600',
+          cs.letterSpacing || 'normal',
+          cs.paddingLeft || '9px',
+          cs.paddingRight || '9px',
+          cs.borderLeftWidth || '1.5px',
+          cs.borderRightWidth || '1.5px'
+        ].join('|');
+        if (sig !== cachedStyleSig) {
+          widthCache.clear();
+          cachedStyleSig = sig;
+        }
+        cachedStyleBadge = badgeEl;
+        if (!probeEl) {
+          probeEl = doc.createElement('span');
+          probeEl.setAttribute?.('aria-hidden', 'true');
+          doc.body.appendChild(probeEl);
+        }
+        probeEl.style.cssText = [
           'position:fixed',
+          'left:-9999px',
+          'top:-9999px',
           'visibility:hidden',
           'pointer-events:none',
           'white-space:nowrap',
@@ -2833,12 +3025,30 @@
           `border-right:${cs.borderRightWidth || '1.5px'} solid transparent`,
           'box-sizing:border-box'
         ].join(';');
-        probe.textContent = fullText;
-        doc.body.appendChild(probe);
-        const rect = probe.getBoundingClientRect ? probe.getBoundingClientRect() : { width: 0 };
-        probe.remove();
+      }
+      return { probe: probeEl, sig };
+    }
+
+    function measureWidth(badgeEl, fullText) {
+      if (!badgeEl || !doc || !doc.body || typeof doc.createElement !== 'function' || typeof win?.getComputedStyle !== 'function') {
+        return null;
+      }
+      try {
+        const info = ensureProbe(badgeEl);
+        if (!info) return null;
+        const cacheKey = `${info.sig}::${fullText}`;
+        if (widthCache.has(cacheKey)) {
+          perf.cacheHits += 1;
+          return widthCache.get(cacheKey);
+        }
+        info.probe.textContent = fullText;
+        const rect = info.probe.getBoundingClientRect ? info.probe.getBoundingClientRect() : { width: 0 };
+        perf.measureCalls += 1;
         const w = Math.ceil(Number(rect.width) || 0);
-        return w > 24 ? w + 6 : null;
+        const result = w > 24 ? w + 6 : null;
+        if (widthCache.size >= 128) widthCache.clear();
+        widthCache.set(cacheKey, result);
+        return result;
       } catch {
         return null;
       }
@@ -2926,6 +3136,7 @@
         return { mode: reduced ? 'reduced-motion' : 'direct', animated: false, fullText };
       }
 
+      const oldFullText = prev.fullText || fullText;
       const oldValText = prev.valText || formattedVal;
       const oldNum = Number.isFinite(prev.num) ? prev.num : numericVal;
       const oldCny = Number.isFinite(prev.cnyNum) ? prev.cnyNum : nextCnyNum;
@@ -2946,7 +3157,7 @@
         badgeEl.setAttribute?.('data-price-anim-mode', animMode);
         badgeEl.setAttribute?.('data-price-dir', dir);
         const targetW = measureWidth(badgeEl, fullText);
-        const oldW = measureWidth(badgeEl, oldValText + (prev.cnyText ? ` ${prev.cnyText}` : ''));
+        const oldW = animMode === 'count' ? measureWidth(badgeEl, oldFullText) : null;
         if (targetW) {
           badgeEl.style.width = `${animMode === 'count' && oldW ? Math.max(targetW, oldW) : targetW}px`;
         }
@@ -3083,16 +3294,25 @@
 
     function recalibrateWidth(badgeEl) {
       if (!badgeEl || !prev.fullText) return;
+      cachedStyleSig = '';
+      widthCache.clear();
       const w = measureWidth(badgeEl, prev.fullText);
-      if (w) badgeEl.style.width = `${w}px`;
+      if (w && badgeEl.style.width !== `${w}px`) badgeEl.style.width = `${w}px`;
     }
 
     function reset() {
       clearTimers();
+      widthCache.clear();
+      cachedStyleSig = '';
+      cachedStyleBadge = null;
+      if (probeEl) {
+        try { probeEl.remove?.(); } catch { }
+        probeEl = null;
+      }
       prev = { init: false, fullText: '', valText: '', cnyText: '', num: 0, cnyNum: 0, symbol: '$', raf: 0, popT: 0, deltaT: 0, finishT: 0 };
     }
 
-    return { apply, recalibrateWidth, reset, getState: () => ({ ...prev }) };
+    return { apply, recalibrateWidth, reset, getState: () => ({ ...prev, perf: { ...perf } }) };
   }
 
   // ==================== 9. 套餐页总控制器（统一接入渲染层与三滚轮/内联实付/四档材质） ====================
@@ -3131,6 +3351,7 @@
     let docClickHandler = null;
     let docKeydownHandler = null;
     let winResizeHandler = null;
+    let winResizeRaf = 0;
     const priceAnimator = createPriceCapsuleAnimator({ win, doc });
 
     function notifyPlanMaterialChange(meta) {
@@ -3253,10 +3474,10 @@
         if (settled || !inlineEditActive) return;
         settled = true;
         const raw = String(inp.value ?? '').trim();
-        const parsed = Number(raw);
+        const sanitized = sanitizeMoneyAmount(raw);
         cancelInlinePriceEdit();
-        if (raw !== '' && Number.isFinite(parsed) && parsed >= 0) {
-          onSaveInlineCustomAmount(parsed);
+        if (sanitized !== null) {
+          onSaveInlineCustomAmount(sanitized);
         } else {
           // 恢复展示
           syncPlanRedesignUi(getPlanStatus(), { skipPriceAnimation: true });
@@ -3504,8 +3725,15 @@
       if (priceEl && !inlineEditActive) {
         const editable = ps.priceMode === 'custom';
         priceEl.classList?.toggle?.('is-editable', editable);
-        if (editable) priceEl.title = copy.priceInlineEditTip;
-        else priceEl.removeAttribute?.('title');
+        if (editable) {
+          priceEl.title = copy.priceInlineEditTip;
+          priceEl.setAttribute?.('tabindex', '0');
+          priceEl.setAttribute?.('role', 'button');
+        } else {
+          priceEl.removeAttribute?.('title');
+          priceEl.removeAttribute?.('tabindex');
+          priceEl.removeAttribute?.('role');
+        }
       }
 
       // 5. 边界 3 闭环：若滚轮正处于打开状态，立即按最新套餐重算悬浮胶囊
@@ -3760,13 +3988,21 @@
     }
 
     function bindDomEvents() {
-      // 点击价格行内联编辑（自定义实付模式）
+      // 点击价格行内联编辑（自定义实付模式，含 Enter/Space 键盘无障碍支持）
       const priceEl = getEl('p-det-price');
       if (priceEl && !priceEl._agInlineEditBound) {
         priceEl._agInlineEditBound = true;
         priceEl.addEventListener('click', (e) => {
           const ps = getPlanStatus() || {};
           if (ps.priceMode !== 'custom') return;
+          e?.stopPropagation?.();
+          beginInlinePriceEdit();
+        });
+        priceEl.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          const ps = getPlanStatus() || {};
+          if (ps.priceMode !== 'custom') return;
+          e.preventDefault?.();
           e?.stopPropagation?.();
           beginInlinePriceEdit();
         });
@@ -3869,7 +4105,16 @@
       if (win && typeof win.addEventListener === 'function' && !win._agPlanResizeBound) {
         win._agPlanResizeBound = true;
         winResizeHandler = () => {
-          priceAnimator.recalibrateWidth(getEl('plan-summary-price-badge'));
+          if (winResizeRaf) return;
+          const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+          if (rafFn) {
+            winResizeRaf = rafFn(() => {
+              winResizeRaf = 0;
+              priceAnimator.recalibrateWidth(getEl('plan-summary-price-badge'));
+            });
+          } else {
+            priceAnimator.recalibrateWidth(getEl('plan-summary-price-badge'));
+          }
         };
         win.addEventListener('resize', winResizeHandler);
       }
@@ -3879,6 +4124,11 @@
       cancelInlinePriceEdit();
       closeWheel({ restoreFocus: false });
       priceAnimator.reset();
+      if (winResizeRaf) {
+        const cafFn = win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+        if (cafFn) { try { cafFn(winResizeRaf); } catch { } }
+        winResizeRaf = 0;
+      }
       if (doc && typeof doc.removeEventListener === 'function' && doc._agPlanWheelDocBound) {
         if (docPointerDownHandler) doc.removeEventListener('pointerdown', docPointerDownHandler, true);
         if (docPointerUpHandler) {
@@ -3939,6 +4189,8 @@
     resolveAccountVisualTierMeta,
     applyTierBadgeToElement,
     buildMetallicTierBadgeCss,
+    MAX_SAFE_PLAN_AMOUNT,
+    sanitizeMoneyAmount,
     roundCurrencyAmount,
     formatCompactMoneyNumber,
     formatPlainMoneyNumber,
