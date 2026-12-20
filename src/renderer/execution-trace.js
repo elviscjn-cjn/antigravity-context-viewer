@@ -781,8 +781,12 @@ function omTraceEnsureStyles(containerEl) {
       gap: 5px;
       flex-wrap: nowrap;
       overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
       padding-bottom: 2px;
     }
+    .om-kx-pipeline::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     .om-kx-node {
       flex: 1 1 0;
       min-width: 112px;
@@ -2027,6 +2031,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     };
 
     if (!snap || (!snap.hasAnyData && !snap.isRunning)) {
+      disposeKxPipelineStrip();
       const empty = mk('div', 'om-trace-empty');
       empty.appendChild(mk('div', 'om-trace-empty-title', tx('kernelXray.emptyTitle')));
       empty.appendChild(mk('div', '', tx('kernelXray.emptyDesc')));
@@ -2034,6 +2039,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       return;
     }
 
+    disposeKxPipelineStrip();
     const frag = doc.createDocumentFragment();
 
     // 1. 顶部实时/就绪摘要条
@@ -2070,7 +2076,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     frag.appendChild(strip);
 
     // 2. L1 -> L7 流程节点链
-    const pipe = mk('div', 'om-kx-pipeline');
+    const pipe = mk('div', 'om-kx-pipeline scrollbar-none');
     pipe.setAttribute('data-om-kx-pipeline', 'true');
     (snap.layers || []).forEach((ly, idx) => {
       if (idx > 0) {
@@ -2339,6 +2345,17 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     frag.appendChild(stepsCard);
 
     xrayStage.replaceChildren(frag);
+    try {
+      const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
+      if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function' && pipe.parentNode && pipe.parentNode.nodeType !== 11) {
+        st.kxPipelineStripHandle = hstripApi.enhanceHorizontalStrip(pipe, { showButtons: true, stepPx: 140 });
+      }
+    } catch { }
+  }
+
+  function disposeKxPipelineStrip() {
+    try { st.kxPipelineStripHandle?.dispose?.(); } catch { }
+    st.kxPipelineStripHandle = null;
   }
 
   function renderAll() {
@@ -2379,6 +2396,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       renderXrayView();
       return;
     }
+    disposeKxPipelineStrip();
 
     const labels = {
       duration: copy.modeDuration,
@@ -2485,6 +2503,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     if (st.disposed) return;
     st.disposed = true;
     st.active = false;
+    disposeKxPipelineStrip();
     if (st.rafId != null) {
       win?.cancelAnimationFrame?.(st.rafId);
       st.rafId = null;

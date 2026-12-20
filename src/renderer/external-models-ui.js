@@ -978,11 +978,34 @@ const {
         padding: 8px 10px;
       }
       .ctx-ext-pricing-details > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
         cursor: pointer;
         font-size: 12px;
         font-weight: 400;
         color: var(--ag-ns-muted, inherit);
+        user-select: none;
+        transition: color 140ms ease;
       }
+      .ctx-ext-pricing-details > summary::-webkit-details-marker { display: none; }
+      .ctx-ext-pricing-details > summary:hover { color: var(--ag-ns-text, var(--ag-ns-text-primary, inherit)); }
+      .ctx-ext-pricing-details > summary::after {
+        content: "";
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        flex: 0 0 auto;
+        border-right: 1.5px solid currentColor;
+        border-bottom: 1.5px solid currentColor;
+        opacity: 0.72;
+        transform: translateY(-1.5px) rotate(45deg);
+        transition: transform 160ms ease, opacity 140ms ease;
+      }
+      .ctx-ext-pricing-details[open] > summary::after { transform: translateY(1.5px) rotate(225deg); opacity: 0.95; }
+      @media (prefers-reduced-motion: reduce) { .ctx-ext-pricing-details > summary::after { transition: none; } }
       .ctx-ext-footer {
         display: flex;
         align-items: center;
