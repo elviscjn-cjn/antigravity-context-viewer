@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.66 (2026-12-20)
+
+### 简体中文
+- 修复官方原生插件版在 Sidecar 独立面板手动切号及后台阈值自动切号重启后凭据被误回滚回原账号的问题, 解决 `#373`. 为 `relaunchDesktopHost` 在 Windows、macOS 与 Linux 三平台成功拉起重启脚本的返回对象补齐 `supported` 标记并加固回滚契约校验.
+- 修复精简胶囊第 4 槽展开统计子按钮、关闭按钮及 CLI 按钮在鼠标按住期间出现位移回弹的问题, 合入 `#374`. 将全局开关排除子句包裹进 `:where()` 零权重伪类并提权工具栏 `:active` 变换规则.
+- 完善设置页与「使用情况和计费」中心在保持打开状态下跨主题换肤的实时跟随同步, 并修复浅色宿主搭配自定义深色面板底色时的反色高对比度正文可读性, 合入 `#368`.
+- 保留经典热力图与各活跃度日历固定阈值的整数 Token 精度, 消除编辑回显时的两位小数舍入偏差并防止草稿与迟到异步读取覆盖新值, 合入 `#369`.
+
+### English
+- Fixed account credentials rolling back to the previous account after switching accounts from the native-plugin **Sidecar panel** or automatic quota-threshold switching, resolving `#373`. `relaunchDesktopHost()` now returns `supported: true` across Windows, macOS, and Linux so successful host relaunches never trigger false rollback recovery.
+- Fixed press-state offset bounce on expanded slot-4 capsule sub-buttons, the close button, and the CLI button by wrapping global switch-exclusion selectors inside zero-specificity `:where()` and elevating toolbar `#ag-v2-mtb-root` `:active` transforms, merging `#374`.
+- Improved live theme re-skinning across open **Settings** and **Usage & Billing** views and restored high foreground contrast (`16.14:1`) when pairing a light host theme with a custom dark panel background, merging `#368`.
+- Preserved exact integer-token precision for fixed thresholds in the Classic Heatmap so editing and re-opening cutoffs no longer rounds boundaries to two decimals or overwrites newer edits with stale async reads, merging `#369`.
+
 ## v1.0.65 (2026-12-20)
 
 ### 简体中文
