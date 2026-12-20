@@ -290,7 +290,7 @@ function createUsageBillingCenter(deps) {
   }
 
   const css = `
-    .ub { --ink:var(--ag-host-fg,var(--foreground,#ececef)); --surface:var(--ag-host-bg,var(--ag-hs-surface,var(--background,#191919)));
+    .ub { --ink:var(--ag-host-fg,var(--foreground,#ececef)); --surface:var(--ag-custom-panel-bg,var(--ag-host-bg,var(--ag-hs-surface,var(--background,#191919))));
       --dim:color-mix(in srgb,var(--ink) 62%,var(--surface)); --line:color-mix(in srgb,var(--ink) 11%,transparent);
       --fill:#ececef; --track:rgba(255,255,255,.10); --warn:#edaf65; --ease:cubic-bezier(.23,1,.32,1);
       --pill-bg:rgba(255,255,255,.06); --pill-bd:rgba(255,255,255,.10); --seg-bg:rgba(255,255,255,.05);
@@ -299,8 +299,9 @@ function createUsageBillingCenter(deps) {
       color:var(--ink); background:var(--surface); font:400 14px/1.5 var(--ag-host-font-family,system-ui,sans-serif);
       font-variant-numeric:tabular-nums; max-width:960px; margin:auto; padding:30px 6% 56px; container-type:inline-size;
       overflow-wrap:anywhere; color-scheme:dark; }
-    :host([data-theme=light]) .ub,:host([data-panel-tone=light]) .ub,.ub.light {
-      --ink:var(--ag-host-fg,var(--foreground,#232329)); --surface:var(--ag-host-bg,var(--ag-hs-surface,var(--background,#fff)));
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub,:host([data-panel-tone=light]) .ub,
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light {
+      --ink:var(--ag-host-fg,var(--foreground,#232329)); --surface:var(--ag-custom-panel-bg,var(--ag-host-bg,var(--ag-hs-surface,var(--background,#fff))));
       --fill:#292930; --track:rgba(0,0,0,.09); --warn:#b75622; --pill-bg:rgba(0,0,0,.04); --pill-bd:rgba(0,0,0,.10);
       --seg-bg:rgba(0,0,0,.05); --thumb:#fff; --thumb-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.06);
       --menu:#FFFFFF; --menu-bd:rgba(0,0,0,.09); --menu-shadow:0 14px 36px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.06);
@@ -1415,7 +1416,10 @@ function createUsageBillingCenter(deps) {
       const recent = rows.filter(r => r.ts >= cutoff && r.ts <= now);
       limits = windows({ pools: snapshot?.pools?.map(p => deps.normalize?.(p, price, now) || p) }, now);
       book = remember(s.account, limits, now, recent, intervals);
-      const light = host.closest('[data-theme=light],[data-panel-tone=light]') || options.light?.();
+      const surface = host.closest('[data-panel-tone],[data-theme],[data-ag-page-theme]');
+      const tone = surface?.getAttribute('data-panel-tone') || surface?.getAttribute('data-ag-page-theme')
+        || surface?.getAttribute('data-theme');
+      const light = tone ? tone === 'light' : options.light?.();
       root.classList.toggle('light', !!light);
       const name = k => {
         const a = accounts.find(a => key(a) === k);

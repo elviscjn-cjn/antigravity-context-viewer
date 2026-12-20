@@ -9528,9 +9528,9 @@ test('v0.9.0-beta.1: 当前会话双栏驾驶舱(>=860/窄屏) + 零删除既有
   const tplSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'template.html'), 'utf8');
   const stylesSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
 
-  // 1. 浅/深色作用域无黑色槽位 & 零蓝调炭黑与珍珠白 CSS 校验
-  assert.match(stylesSrc, /#pane-ctx-session[\s\S]*--ctx-ck-canvas:\s*#0C0C0D[\s\S]*--ctx-ck-card:\s*#151517/);
-  assert.match(stylesSrc, /:host\(\[data-theme="light"\]\)\s*#pane-ctx-session[\s\S]*--ctx-ck-canvas:\s*#F2F2F4[\s\S]*--ctx-ck-card:\s*#FCFCFD[\s\S]*--ctx-ck-track:\s*#EAEAEF/);
+  // 1. 浅/深色作用域跟随宿主主题表面 Token（含自定义背景与默认兜底）CSS 校验
+  assert.match(stylesSrc, /#pane-ctx-session[\s\S]*--ctx-ck-canvas:\s*var\(--ag-custom-panel-bg,[\s\S]*#0C0C0D[\s\S]*--ctx-ck-card:\s*var\(--ag-panel-card,/);
+  assert.match(stylesSrc, /:host\(\[data-theme="light"\]:not\(\[data-panel-tone="dark"\]\)\)\s*#pane-ctx-session,[\s\S]*:host\(\[data-panel-tone="light"\]\)\s*#pane-ctx-session[\s\S]*--ctx-ck-canvas:\s*var\(--ag-custom-panel-bg,[\s\S]*#F2F2F4[\s\S]*--ctx-ck-card:\s*var\(--ag-panel-card,[\s\S]*--ctx-ck-track:/);
   assert.match(stylesSrc, /#pane-ctx-session\s+\.ctx-main-track\s*\{[^}]*height:\s*14px/);
   assert.match(stylesSrc, /#pane-ctx-session\s+\.ctx-cockpit-grid\s*\{[^}]*repeat\(12,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(stylesSrc, /#pane-ctx-session\s+\.ctx-ov-kpi-row\.ctx-ov-kpi-row-bottom\s*\{[^}]*repeat\(3,/);
@@ -9813,8 +9813,8 @@ test('v0.9.0 三项 UI 精修: 独立顶层挂载至 body 末尾 + 快捷隐藏�
     assert.match(labelSrc, /#badge\.ag-unit-ring\[data-radial-open="true"\]\s+#badge-pct-val[\s\S]*max-width:\s*0\s*!important;[\s\S]*opacity:\s*0\s*!important/);
     assert.match(labelSrc, /#csb-group-context\[data-radial-open="true"\]\s*\{[\s\S]*width:\s*22px\s*!important;[\s\S]*height:\s*22px\s*!important;[\s\S]*border-radius:\s*50%\s*!important;[\s\S]*padding:\s*0\s*!important/);
     assert.match(labelSrc, /#csb-group-context\[data-radial-open="true"\]\s+#csb-context-text[\s\S]*max-width:\s*0\s*!important;[\s\S]*opacity:\s*0\s*!important/);
-    assert.match(labelSrc, /#ctx-tabs-bar\s+\.ctx-tab-btn\.active\s*\{[\s\S]*background:\s*#2A2A2E;[\s\S]*color:\s*#FAFAFA;[\s\S]*rgba\(255,\s*255,\s*255,\s*0\.14\)/);
-    assert.match(labelSrc, /:host\(\[data-theme="light"\]\)\s+#ctx-tabs-bar\s+\.ctx-tab-btn\.active[\s\S]*background:\s*#FFFFFF;[\s\S]*color:\s*#111111;[\s\S]*1px\s+solid\s+#E4E4E7;[\s\S]*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.06\)/);
+    assert.match(labelSrc, /#ctx-tabs-bar\s+\.ctx-tab-btn\.active\s*\{[\s\S]*background:\s*var\(--ag-panel-surface,\s*var\(--ag-host-surface,\s*#2A2A2E\)\);[\s\S]*color:\s*var\(--ag-text-primary,\s*#FAFAFA\);[\s\S]*rgba\(255,\s*255,\s*255,\s*0\.14\)/);
+    assert.match(labelSrc, /:host\(\[data-theme="light"\](?::not\(\[data-panel-tone="dark"\]\))?\)\s+#ctx-tabs-bar\s+\.ctx-tab-btn\.active[\s\S]*background:\s*var\(--ag-panel-elevated,\s*var\(--ag-host-surface-elevated,\s*#FFFFFF\)\);[\s\S]*color:\s*var\(--ag-text-primary,\s*#111111\);[\s\S]*1px\s+solid\s+var\(--ag-host-border,\s*#E4E4E7\);[\s\S]*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.06\)/);
   }
   const tabBlockMatch = stylesSrc.match(/#ctx-tabs-bar\s*\{[\s\S]*?#pane-ctx-session\s+\.ctx-cockpit-grid/);
   assert.ok(tabBlockMatch, '应定位到 #ctx-tabs-bar 样式块');

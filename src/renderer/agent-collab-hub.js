@@ -239,12 +239,12 @@ function omCollabEnsureStyles(containerEl) {
   st.textContent = `
     .om-collab-scroll {
       --om-accent: var(--ag-host-accent, var(--primary, #3274f6));
-      --om-bg: var(--background, #141416);
-      --om-card: var(--card, rgba(255, 255, 255, 0.035));
-      --om-surface: rgba(148, 163, 184, 0.06);
-      --om-border: var(--border, rgba(148, 163, 184, 0.18));
-      --om-text: var(--foreground, #ececef);
-      --om-muted: var(--muted-foreground, #94a3b8);
+      --om-bg: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--background, #141416)))));
+      --om-card: var(--ag-panel-card, var(--ag-host-card, var(--card, rgba(255, 255, 255, 0.035))));
+      --om-surface: var(--ag-panel-surface, rgba(148, 163, 184, 0.06));
+      --om-border: var(--ag-host-border, var(--border, rgba(148, 163, 184, 0.18)));
+      --om-text: var(--ag-host-fg, var(--foreground, #ececef));
+      --om-muted: var(--ag-host-fg-muted, var(--muted-foreground, #94a3b8));
       height: 100%;
       width: 100%;
       overflow-y: auto;

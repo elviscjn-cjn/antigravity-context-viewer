@@ -320,7 +320,7 @@ function createLightweightDom() {
     }
   };
 
-  return { doc, win, computedOverrides };
+  return { doc, win, computedOverrides, listenerCount: name => winListeners.get(name)?.size || 0 };
 }
 
 test('1. 精简模式右栏卡片移除内部多余切换键，仅保留右上角概览切换键与顶栏未挂载兜底', () => {
@@ -634,11 +634,12 @@ test('4. Issue #350: host-settings 与 insights-and-views 跟随非纯黑/非纯
   const hostSettingsSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/host-settings.js'), 'utf8');
   assert.doesNotMatch(hostSettingsSrc, /--ag-hs-surface:\s*#181818;/);
   assert.doesNotMatch(hostSettingsSrc, /--ag-hs-surface:\s*#fff;/);
-  assert.match(hostSettingsSrc, /--ag-hs-surface:\s*var\(--ag-custom-panel-bg,\s*var\(--ag-host-bg,\s*var\(--background,\s*#181818\)\)\)/);
-  assert.match(hostSettingsSrc, /--ag-hs-surface:\s*var\(--ag-custom-panel-bg,\s*var\(--ag-host-bg,\s*var\(--background,\s*#ffffff\)\)\)/);
+  assert.match(hostSettingsSrc, /--ag-hs-surface:\s*var\(--ag-custom-panel-bg,\s*var\(--ag-host-bg,\s*#181818\)\)/);
+  assert.match(hostSettingsSrc, /--ag-hs-surface:\s*var\(--ag-custom-panel-bg,\s*var\(--ag-host-bg,\s*#ffffff\)\)/);
+  assert.doesNotMatch(hostSettingsSrc, /--ag-hs-surface:[^;]*var\(--background\b/);
 
   // 验证 insights-and-views 全屏页在 rect.hostEl 自身透明时向上追溯祖先链与 --ag-host-bg，且优先尊重 customColors.panelBg
-  const { doc, win, computedOverrides } = createLightweightDom();
+  const { doc, win, computedOverrides, listenerCount } = createLightweightDom();
   doc.documentElement.setAttribute('data-theme', 'dark');
   doc.documentElement.style.setProperty('--ag-host-bg', '#2e3440');
 
@@ -695,8 +696,19 @@ test('4. Issue #350: host-settings 与 insights-and-views 跟随非纯黑/非纯
   ctrl.close?.();
   win.__agContextMeterViews.openContextDetails();
   assert.equal(fullPageEl.style.getPropertyValue('--ag-si-page-bg').toLowerCase(), '#1e293b');
+  const paletteEvent = 'ag-host-theme-palette-change';
+  assert.equal(listenerCount(paletteEvent), 1);
+  for (const [bg, tone] of [['#aaaaaa', 'light'], ['#171717', 'dark']]) {
+    meterHost.style.setProperty('--ag-custom-panel-bg', bg);
+    meterHost.setAttribute('data-panel-tone', tone);
+    doc.documentElement.style.setProperty('--ag-custom-panel-bg', bg);
+    win.dispatchEvent({ type: paletteEvent });
+    assert.equal(fullPageEl.getAttribute('data-ag-page-theme'), tone);
+    assert.equal(fullPageEl.style.getPropertyValue('--ag-si-page-bg').toLowerCase(), bg);
+  }
 
   ctrl.destroy?.();
+  assert.equal(listenerCount(paletteEvent), 0);
 });
 
 test('5. Issue #351: daily_classic 高用量自适应分位 L1..L4、低样本平滑回退、固定阈值切换/快捷预设/自定义输入及图例精确区间', () => {

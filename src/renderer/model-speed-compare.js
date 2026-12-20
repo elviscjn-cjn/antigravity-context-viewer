@@ -2253,28 +2253,28 @@
   const SPEED_COMPARE_CSS = `
     .ag-spd-root {
       --spd-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-      --spd-canvas: #0D0E12;
-      --spd-surface: rgba(255, 255, 255, 0.022);
-      --spd-card: rgba(255, 255, 255, 0.03);
-      --spd-inset: rgba(255, 255, 255, 0.038);
-      --spd-plot: rgba(255, 255, 255, 0.018);
-      --spd-border: rgba(255, 255, 255, 0.07);
-      --spd-border-hover: rgba(255, 255, 255, 0.13);
-      --spd-border-strong: rgba(255, 255, 255, 0.22);
-      --spd-text: #F2F3F7;
-      --spd-text-sec: #A1A4B0;
-      --spd-text-muted: #767A87;
-      --spd-tab-bg: rgba(255, 255, 255, 0.095);
-      --spd-tab-border: rgba(255, 255, 255, 0.13);
-      --spd-tab-text: #FAFAFC;
+      --spd-canvas: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--background, #0D0E12)))));
+      --spd-surface: var(--ag-panel-card, color-mix(in srgb, var(--spd-text) 2.5%, transparent));
+      --spd-card: var(--ag-panel-card, color-mix(in srgb, var(--spd-text) 3.5%, transparent));
+      --spd-inset: var(--ag-panel-inset, color-mix(in srgb, var(--spd-text) 4.5%, transparent));
+      --spd-plot: var(--ag-panel-inset, color-mix(in srgb, var(--spd-text) 2%, transparent));
+      --spd-border: var(--ag-host-border, rgba(255, 255, 255, 0.07));
+      --spd-border-hover: color-mix(in srgb, var(--spd-text) 16%, transparent);
+      --spd-border-strong: color-mix(in srgb, var(--spd-text) 24%, transparent);
+      --spd-text: var(--ag-host-fg, #F2F3F7);
+      --spd-text-sec: var(--ag-host-fg-secondary, #A1A4B0);
+      --spd-text-muted: var(--ag-host-fg-muted, #767A87);
+      --spd-tab-bg: var(--ag-panel-surface, color-mix(in srgb, var(--spd-text) 9.5%, transparent));
+      --spd-tab-border: var(--ag-host-border, rgba(255, 255, 255, 0.13));
+      --spd-tab-text: var(--ag-host-fg, #FAFAFC);
       --spd-tab-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
       --spd-card-shadow: none;
-      --spd-grid: rgba(255, 255, 255, 0.048);
+      --spd-grid: color-mix(in srgb, var(--spd-text) 5.5%, transparent);
       --spd-float-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
-      --spd-row-hover: rgba(255, 255, 255, 0.036);
-      --spd-stripe-a: rgba(255, 255, 255, 0.14);
-      --spd-stripe-b: rgba(255, 255, 255, 0.04);
-      --spd-bar-track-bg: rgba(255, 255, 255, 0.055);
+      --spd-row-hover: color-mix(in srgb, var(--spd-text) 4%, transparent);
+      --spd-stripe-a: color-mix(in srgb, var(--spd-text) 14%, transparent);
+      --spd-stripe-b: color-mix(in srgb, var(--spd-text) 4%, transparent);
+      --spd-bar-track-bg: color-mix(in srgb, var(--spd-text) 6%, transparent);
       --spd-bar-track-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
       position: relative;
       display: flex;
@@ -2330,28 +2330,28 @@
     }
     .ag-spd-root[data-theme="light"],
     [data-ag-page-theme="light"] .ag-spd-root {
-      --spd-canvas: #F2F4F8;
-      --spd-surface: #F6F7F9;
-      --spd-card: #FFFFFF;
-      --spd-inset: rgba(15, 23, 42, 0.036);
-      --spd-plot: #FAFBFC;
-      --spd-border: rgba(15, 23, 42, 0.075);
-      --spd-border-hover: rgba(15, 23, 42, 0.15);
-      --spd-border-strong: rgba(15, 23, 42, 0.28);
-      --spd-text: #111318;
-      --spd-text-sec: #575D6B;
-      --spd-text-muted: #7B8190;
-      --spd-tab-bg: #FFFFFF;
-      --spd-tab-border: rgba(15, 23, 42, 0.1);
-      --spd-tab-text: #111318;
+      --spd-canvas: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--background, #F2F4F8)))));
+      --spd-surface: var(--ag-panel-card, #F6F7F9);
+      --spd-card: var(--ag-panel-card, #FFFFFF);
+      --spd-inset: var(--ag-panel-inset, rgba(15, 23, 42, 0.036));
+      --spd-plot: var(--ag-panel-inset, #FAFBFC);
+      --spd-border: var(--ag-host-border, rgba(15, 23, 42, 0.075));
+      --spd-border-hover: color-mix(in srgb, var(--spd-text) 16%, transparent);
+      --spd-border-strong: color-mix(in srgb, var(--spd-text) 28%, transparent);
+      --spd-text: var(--ag-host-fg, #111318);
+      --spd-text-sec: var(--ag-host-fg-secondary, #575D6B);
+      --spd-text-muted: var(--ag-host-fg-muted, #7B8190);
+      --spd-tab-bg: var(--ag-panel-elevated, #FFFFFF);
+      --spd-tab-border: var(--ag-host-border, rgba(15, 23, 42, 0.1));
+      --spd-tab-text: var(--ag-host-fg, #111318);
       --spd-tab-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
       --spd-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
-      --spd-grid: rgba(15, 23, 42, 0.055);
+      --spd-grid: color-mix(in srgb, var(--spd-text) 6%, transparent);
       --spd-float-shadow: 0 14px 36px rgba(15, 23, 42, 0.13);
-      --spd-row-hover: rgba(15, 23, 42, 0.025);
-      --spd-stripe-a: rgba(15, 23, 42, 0.12);
-      --spd-stripe-b: rgba(15, 23, 42, 0.035);
-      --spd-bar-track-bg: rgba(15, 23, 42, 0.06);
+      --spd-row-hover: color-mix(in srgb, var(--spd-text) 3%, transparent);
+      --spd-stripe-a: color-mix(in srgb, var(--spd-text) 12%, transparent);
+      --spd-stripe-b: color-mix(in srgb, var(--spd-text) 4%, transparent);
+      --spd-bar-track-bg: color-mix(in srgb, var(--spd-text) 6.5%, transparent);
       --spd-bar-track-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.05);
     }
     .ag-spd-mono {
@@ -2745,20 +2745,20 @@
       padding: 4px;
       box-sizing: border-box;
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(24, 24, 28, 0.92);
+      border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.12));
+      background: color-mix(in srgb, var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #18181c))) 94%, transparent);
       -webkit-backdrop-filter: blur(18px) saturate(1.25);
       backdrop-filter: blur(18px) saturate(1.25);
-      color: #f4f4f6;
+      color: var(--ag-host-fg, #f4f4f6);
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
       animation: agSpdMenuPopIn 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
     }
     .ag-spd-floating-menu[data-theme="light"] {
-      border-color: rgba(15, 23, 42, 0.11);
-      background: rgba(255, 255, 255, 0.96);
-      color: #111318;
+      border-color: var(--ag-host-border, rgba(15, 23, 42, 0.11));
+      background: color-mix(in srgb, var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #ffffff))) 96%, transparent);
+      color: var(--ag-host-fg, #111318);
       box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
     @keyframes agSpdMenuPopIn {
