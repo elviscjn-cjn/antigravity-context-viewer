@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.70 - 2026-12-21
+
+### 简体中文
+- 完整会话总览面板 12 张监控卡片与交互动效全面升级, 合入 `#386`. 全局引入中性微透墨色框选与 160ms 阻尼吸附、单维指标点击纯色柱切换与自适应坐标轴、整数行高滚动收边与三列底边对齐. 会话概览补齐 4 阶段临界转折色折线与连续进度条. 耗时与速度锁定清透钴蓝生成段. 上下文解剖提供 5 种平实工程视图与 WizTree 风格多层嵌套空间格点击下钻. 文件雷达支持 4 种视图切换. 命令审计锁定钴蓝翡翠配色与脉冲柱单维切换. 子代理协作升级呆萌小机器人 SVG 四态微动画、明亮活力与硬核暗灰双配色切换及多行零截断工位编队. 技术信息与附件新增 5 种表现手法及采集延迟波形框选与底部诊断条、右侧详情抽屉实时采样联动, 完整覆盖 21 国界面语言.
+- 重塑原生插件独立面板紧凑无紫界面并对齐模型提供方体验. 消除大面积留白、旧版紫色按钮与未汉化控件, 模型提供方升级为胶囊总开关与带彩色品牌图标的横向分段切换, 支持窄屏单列自适应与多账号滚动列表整数行收边.
+- 修复对话结束与空框聚焦时下一句追问预测触发受阻问题, 进一步响应 `#161` 社区反馈. 解除对话完成自动追问预测对输入框焦点与光标末尾的前置限制, 并在前端虚拟滚动未抽全最近轮次时自动衔接后端真实会话轨迹提取上下文.
+- 完成全站零回归体检加固. 补齐设置搜索 3 项预测后端索引、消除连续快速打字防抖期的逐键 DOM 观察开销、修复账号页列表与卡片视图分段切换回调、补齐速度对比中文无衬线回退字体并按需挂载设置弹窗透传监听.
+
+### English
+- Overhauled all 12 monitoring cards and micro-animations in the Full Session Overview panel, merging `#386`. Introduces neutral translucent ink brush selection with 160ms damped snapping, single-metric solid-color bar toggling with adaptive axis scaling, whole-row table scroll snapping, and pixel-aligned three-column bottom edges. Adds 4-stage threshold sparklines and continuous task progress bars to Session Overview, clear cobalt generation segments to Latency & Speed, 5 plain-named views with WizTree-style nested treemap drill-down to Context Breakdown, 4 views to File Radar, Cobalt-Emerald palette and single-metric pulse bars to Command Audit, playful robot SVG micro-animations with Vibrant/Slate dual palettes and multi-row zero-truncation pods to Subagent Collaboration, and 5 visual modes plus brush-linked diagnostics and drawer inspection to Technical Info & Attachments across all 21 UI languages.
+- Redesigned the Native Plugin Sidecar panel with a compact zero-purple layout and unified Model Providers controls featuring pill toggles, brand-icon segmented provider tabs, narrow-width single-column adaptation, and whole-row account list snapping.
+- Restored reliable next-prompt follow-up predictions upon turn completion and empty-editor focus, addressing `#161` feedback by lifting strict focus and caret-end preconditions for empty-composer follow-ups and falling back to backend session timeline turns when virtualized DOM turns are incomplete.
+- Hardened cross-module regression stability across settings search indexing, zero-observer rapid typing debounce, account list/card view switching, Chinese sans-serif font fallbacks, and on-demand host settings listeners.
+
 ## v1.0.69 - 2026-12-20
 
 ### 简体中文
