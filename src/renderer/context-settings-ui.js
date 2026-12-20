@@ -26,6 +26,7 @@ const {
   buildAccountQuotaBarsSpec,
   buildAccountsTokenCalibrationIndex,
   resolveAccountBarTokenEstimate,
+  resolveAccountVerifiedModelsMeta,
   formatHumanPoolTitle,
   SETTINGS_SUBPAGES,
   resolveSubpageForSection,
@@ -484,6 +485,8 @@ b, strong { font-weight: 450; }
   --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, rgba(255, 255, 255, 0.04)));
   --ag-ns-switch-off: rgba(255, 255, 255, 0.16);
   --ag-ns-switch-off-border: rgba(255, 255, 255, 0.14);
+  --ag-ns-switch-on: #2f6feb;
+  --ag-ns-switch-on-border: rgba(96, 165, 250, 0.34);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--ag-host-border, #262626);
   --ag-ns-border-divider: var(--ag-host-border, rgba(255, 255, 255, 0.08));
@@ -562,6 +565,8 @@ b, strong { font-weight: 450; }
   --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, #FFFFFF));
   --ag-ns-switch-off: rgba(15, 23, 42, 0.16);
   --ag-ns-switch-off-border: rgba(15, 23, 42, 0.14);
+  --ag-ns-switch-on: #1d4ed8;
+  --ag-ns-switch-on-border: rgba(29, 78, 216, 0.28);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--ag-host-border, #E5E5E8);
   --ag-ns-border-divider: var(--ag-host-border, #ECECF0);
@@ -1381,8 +1386,8 @@ svg[hidden] {
 
 .ag-ns-switch.is-on,
 .ag-ns-switch[aria-checked="true"] {
-  background: var(--ag-ns-accent, #7c5cff);
-  box-shadow: none;
+  background: var(--ag-ns-switch-on, #2f6feb);
+  box-shadow: inset 0 0 0 1px var(--ag-ns-switch-on-border, transparent);
 }
 
 .ag-ns-switch.is-on::after,
@@ -2118,15 +2123,13 @@ svg[hidden] {
   padding: 2px;
   background: conic-gradient(
     from 0deg,
-    #6995ff 0deg,
-    #a4a6ff 16deg,
-    #a9a8ff 34deg,
-    #a9a8ff 48deg,
-    #9aa4ff 62deg,
-    #5f92ff 76deg,
-    #3186ff 90deg,
-    #3186ff 344deg,
-    #6995ff 360deg
+    #4b7bec 0deg,
+    #8fb8f8 26deg,
+    #cbd5e1 52deg,
+    #60a5fa 78deg,
+    #2563eb 112deg,
+    #3b82f6 330deg,
+    #4b7bec 360deg
   );
   box-shadow: none;
 }
@@ -2174,30 +2177,36 @@ svg[hidden] {
 .ag-ac-avatar-ring {
   overflow: visible;
 }
-.ag-ac-avatar-ring .ag-active-avatar-hat {
-  position: absolute;
-  width: 148.5714%;
-  height: 148.5714%;
-  left: -24.2857%;
-  top: -24.2857%;
-  pointer-events: none;
-  user-select: none;
-  z-index: 3;
-  display: block;
-  filter: drop-shadow(0 0.8px 1.2px rgba(0, 0, 0, 0.28));
+#ag-ac-root {
+  --ag-ns-accent: #2f6feb;
+  --ag-ns-accent-fg: #ffffff;
+  --ag-ns-accent-border: #3b82f6;
+  --ag-ns-accent-text: #93c5fd;
+  --ag-ns-accent-soft: #93c5fd;
+  --ag-ns-switch-on: #2f6feb;
+  --ag-ns-switch-on-border: rgba(96, 165, 250, 0.34);
+  --ag-ac-pro-bg: linear-gradient(135deg, #222d3d 0%, #304259 52%, #1d2634 100%);
+  --ag-ac-pro-fg: #dbeafe;
+  --ag-ac-pro-bd: rgba(147, 197, 253, 0.32);
+  --ag-ac-pro-glow: rgba(37, 99, 235, 0.16);
+  --ag-ac-pro-inset: inset 0 1px 0 rgba(219, 234, 254, 0.22);
 }
-:host([data-theme="light"]) .ag-ac-avatar-ring .ag-active-avatar-hat,
-[data-theme="light"] .ag-ac-avatar-ring .ag-active-avatar-hat {
-  filter: drop-shadow(0 0.8px 1.1px rgba(15, 23, 42, 0.16));
-}
-.ag-ac-avatar-ring .ag-active-avatar-hat[hidden] {
-  display: none !important;
-}
-.ag-ac-avatar-ring .ag-active-avatar-hat-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: visible;
+:host([data-theme="light"]:not([data-panel-tone="dark"])) #ag-ac-root,
+:host([data-panel-tone="light"]) #ag-ac-root,
+#ag-ac-root[data-theme="light"],
+#ag-ac-root[data-panel-tone="light"] {
+  --ag-ns-accent: #1d4ed8;
+  --ag-ns-accent-fg: #ffffff;
+  --ag-ns-accent-border: #2563eb;
+  --ag-ns-accent-text: #1e40af;
+  --ag-ns-accent-soft: #1e40af;
+  --ag-ns-switch-on: #1d4ed8;
+  --ag-ns-switch-on-border: rgba(29, 78, 216, 0.26);
+  --ag-ac-pro-bg: linear-gradient(135deg, #eaf0f8 0%, #d6e2f2 52%, #c5d6ec 100%);
+  --ag-ac-pro-fg: #1e293b;
+  --ag-ac-pro-bd: rgba(51, 85, 132, 0.30);
+  --ag-ac-pro-glow: rgba(30, 64, 175, 0.10);
+  --ag-ac-pro-inset: inset 0 1px 0 rgba(255, 255, 255, 0.90);
 }
 .ag-ac-hero-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ag-ac-hero-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -2224,9 +2233,10 @@ svg[hidden] {
   color: var(--ag-ns-ultra-text);
 }
 .ag-ac-plan-pill.is-pro:not(.ag-plan-tier-badge) {
-  background: color-mix(in srgb, var(--ag-ns-accent) 14%, transparent);
-  border-color: color-mix(in srgb, var(--ag-ns-accent-border) 48%, transparent);
-  color: var(--ag-ns-accent-text);
+  background: var(--ag-ac-pro-bg);
+  border-color: var(--ag-ac-pro-bd);
+  color: var(--ag-ac-pro-fg);
+  box-shadow: var(--ag-ac-pro-inset), 0 1px 6px var(--ag-ac-pro-glow);
 }
 .ag-ac-plan-pill.ag-plan-tier-badge {
   height: 28px;
@@ -2251,6 +2261,19 @@ svg[hidden] {
   color: var(--t-badge-fg);
   text-shadow: var(--t-badge-shadow, none);
   box-shadow: var(--t-inset), 0 1px 6px var(--t-glow);
+}
+#ag-ac-root .ag-ac-plan-pill.ag-plan-tier-badge[data-tier="pro"],
+#ag-ac-root .ag-ac-mini-tag.ag-plan-tier-badge[data-tier="pro"] {
+  --t-badge-bg: var(--ag-ac-pro-bg);
+  --t-badge-fg: var(--ag-ac-pro-fg);
+  --t-badge-bd: var(--ag-ac-pro-bd);
+  --t-glow: var(--ag-ac-pro-glow);
+  --t-inset: var(--ag-ac-pro-inset);
+  --t-badge-shadow: none;
+  background: var(--ag-ac-pro-bg);
+  border-color: var(--ag-ac-pro-bd);
+  color: var(--ag-ac-pro-fg);
+  box-shadow: var(--ag-ac-pro-inset), 0 1px 6px var(--ag-ac-pro-glow);
 }
 
 .ag-ac-count-badge {
@@ -2485,11 +2508,13 @@ svg[hidden] {
   white-space: nowrap;
 }
 .ag-ac-mini-tag.is-ultra:not(.ag-plan-tier-badge) { background: var(--ag-ns-ultra-bg); color: var(--ag-ns-ultra-text); border-color: transparent; }
-.ag-ac-mini-tag.is-pro:not(.ag-plan-tier-badge) { background: color-mix(in srgb, var(--ag-ns-accent) 16%, transparent); color: var(--ag-ns-accent-text); border-color: color-mix(in srgb, var(--ag-ns-accent-border) 42%, transparent); }
+.ag-ac-mini-tag.is-pro:not(.ag-plan-tier-badge) { background: var(--ag-ac-pro-bg); color: var(--ag-ac-pro-fg); border-color: var(--ag-ac-pro-bd); box-shadow: var(--ag-ac-pro-inset); }
 .ag-ac-mini-tag.is-free:not(.ag-plan-tier-badge) { background: var(--ag-ns-bg-inset); color: var(--ag-ns-text-muted); }
 .ag-ac-mini-tag.is-active { background: color-mix(in srgb, var(--ag-ns-ok) 15%, transparent); color: var(--ag-ns-ok); border-color: color-mix(in srgb, var(--ag-ns-ok) 38%, transparent); }
 .ag-ac-mini-tag.is-danger { background: rgba(239, 68, 68, 0.14); color: var(--ag-ns-danger); border-color: rgba(239, 68, 68, 0.36); }
 .ag-ac-mini-tag.is-warn { background: rgba(245, 158, 11, 0.14); color: var(--ag-ns-warn); border-color: rgba(245, 158, 11, 0.36); }
+.ag-ac-mini-tag.is-model-unverified { border-style: dashed; color: var(--ag-ns-text-muted); background: transparent; }
+.ag-ac-mini-tag.is-cap-helium { border-color: rgba(147, 197, 253, 0.34); background: rgba(37, 99, 235, 0.10); color: var(--ag-ns-text-primary); }
 .ag-ac-mini-tag.is-cap-argon { background: color-mix(in srgb, var(--ag-ns-accent) 14%, transparent); color: var(--ag-ns-accent-text); border-color: color-mix(in srgb, var(--ag-ns-accent-border) 36%, transparent); }
 .ag-ac-mini-tag:is(.is-cap-claude, .is-cap-gpt) {
   color: var(--ag-ns-text-secondary);
@@ -7897,6 +7922,17 @@ svg[hidden] {
       return false;
     }
 
+    var nsSwitchOptimistic = container._agNsSwitchOptimistic || (container._agNsSwitchOptimistic = new Map());
+    var nsSwitchSeq = 0;
+    var applyNsSwitchOptimistic = function (swBtn, swKey, val, ttlMs) {
+      if (!swBtn || !swKey) return;
+      var nextBool = Boolean(val);
+      swBtn.classList?.toggle?.('is-on', nextBool);
+      swBtn.setAttribute?.('aria-checked', nextBool ? 'true' : 'false');
+      nsSwitchSeq += 1;
+      nsSwitchOptimistic.set(swKey, { value: nextBool, seq: nsSwitchSeq, untilMs: Date.now() + (ttlMs || 1200) });
+    };
+
     var switches = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-switch]') : [];
     for (var j = 0; j < switches.length; j++) {
       (function (sw) {
@@ -7955,6 +7991,7 @@ svg[hidden] {
               }
             }
           }
+          applyNsSwitchOptimistic(sw, key, nextVal, 1200);
           if (typeof cbs.onChange === 'function') {
             cbs.onChange(key, nextVal, { sourceEl: sw });
           }
@@ -8649,6 +8686,7 @@ svg[hidden] {
     }
 
     var switches = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-switch]') : [];
+    var nsOptMap = container._agNsSwitchOptimistic || null;
     for (var j = 0; j < switches.length; j++) {
       var sw = switches[j];
       var swKey = sw.getAttribute('data-ag-ns-switch');
@@ -8667,8 +8705,23 @@ svg[hidden] {
         || (swKey === 'sidebarStatusFilterBarEnabled' && sidebarIconOff)
         || (swKey === 'sidebarStatusRememberFilter' && sidebarFilterBarOff)
         || ((swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') && isFullDisplayMode);
-      sw.classList?.toggle?.('is-on', isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff));
-      sw.setAttribute?.('aria-checked', (isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff)) ? 'true' : 'false');
+      var effSwOn = isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff);
+      if (nsOptMap && swKey && nsOptMap.has(swKey)) {
+        var optEntry = nsOptMap.get(swKey);
+        if (fb && fb.tone === 'error') {
+          nsOptMap.delete(swKey);
+        } else if (optEntry && Date.now() < optEntry.untilMs && !derivedDisabled) {
+          if (effSwOn === optEntry.value) {
+            nsOptMap.delete(swKey);
+          } else {
+            effSwOn = optEntry.value;
+          }
+        } else {
+          nsOptMap.delete(swKey);
+        }
+      }
+      sw.classList?.toggle?.('is-on', effSwOn);
+      sw.setAttribute?.('aria-checked', effSwOn ? 'true' : 'false');
       sw.disabled = Boolean(isBusy || (fb && fb.disabled) || derivedDisabled);
       if (isBusy) sw.setAttribute?.('aria-busy', 'true');
       else sw.removeAttribute?.('aria-busy');
@@ -9629,46 +9682,13 @@ svg[hidden] {
   // =========================================================================
   // 同级独立「账号与额度」页（高密度三区排版 + 全真实链路 + 退零再充能微动效）
   // =========================================================================
-  let __agActiveAvatarHatSeq = 0;
-  function buildActiveAvatarHatSvgHtml(prefix) {
-    __agActiveAvatarHatSeq += 1;
-    const uid = `${prefix || 'avh'}-${__agActiveAvatarHatSeq}`;
-    return `<svg class="ag-active-avatar-hat-svg" viewBox="-26 -26 52 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
-      + `<defs>`
-      + `<linearGradient id="${uid}-r" x1="-2" y1="-24" x2="21" y2="0" gradientUnits="userSpaceOnUse">`
-      + `<stop offset="0%" stop-color="#FF5464"/><stop offset="48%" stop-color="#E52234"/><stop offset="100%" stop-color="#B91C1C"/>`
-      + `</linearGradient>`
-      + `<linearGradient id="${uid}-b" x1="-4" y1="-20" x2="18" y2="-6" gradientUnits="userSpaceOnUse">`
-      + `<stop offset="0%" stop-color="#FFFFFF"/><stop offset="68%" stop-color="#F8FAFC"/><stop offset="100%" stop-color="#E2E8F0"/>`
-      + `</linearGradient>`
-      + `<radialGradient id="${uid}-p" cx="36%" cy="34%" r="68%">`
-      + `<stop offset="0%" stop-color="#FFFFFF"/><stop offset="65%" stop-color="#F1F5F9"/><stop offset="100%" stop-color="#CBD5E1"/>`
-      + `</radialGradient>`
-      + `</defs>`
-      + `<path class="sa-xmas-hat-body" d="M -3.14 -17.83 C 0.5 -24.6, 11.4 -26.2, 18.2 -20.8 C 22.8 -17.1, 23.4 -9.2, 21.85 -1.15 L 19.55 -1.45 C 19.85 -4.4, 18.6 -6.4, 16.54 -7.36 A 18.1 18.1 0 0 0 -3.14 -17.83 Z" fill="url(#${uid}-r)" stroke="#991B1B" stroke-width="0.38" stroke-linejoin="round"/>`
-      + `<path d="M 1.2 -21.4 C 6.8 -24.0, 13.4 -22.9, 17.2 -18.8" stroke="rgba(255,255,255,0.36)" stroke-width="1.15" stroke-linecap="round"/>`
-      + `<path d="M 14.8 -13.6 C 18.0 -11.4, 19.8 -8.2, 20.2 -4.5" stroke="rgba(127,29,29,0.34)" stroke-width="0.9" stroke-linecap="round"/>`
-      + `<path class="sa-xmas-hat-brim" d="M -4.48 -19.39 A 19.9 19.9 0 0 1 18.58 -7.13 A 1.85 1.85 0 0 1 15.12 -5.81 A 16.2 16.2 0 0 0 -3.64 -15.79 A 1.85 1.85 0 0 1 -4.48 -19.39 Z" fill="url(#${uid}-b)" stroke="rgba(148,163,184,0.44)" stroke-width="0.45" stroke-linejoin="round"/>`
-      + `<circle class="sa-xmas-hat-pom" cx="20.85" cy="-0.45" r="2.45" fill="url(#${uid}-p)" stroke="rgba(148,163,184,0.48)" stroke-width="0.45"/>`
-      + `</svg>`;
-  }
-  function syncActiveAvatarHatNode(doc, ringEl, shouldWear, prefix) {
-    if (!ringEl || !doc || typeof doc.createElement !== 'function') return null;
-    let hatEl = ringEl.querySelector ? ringEl.querySelector('[data-ag-active-avatar-hat="true"]') : null;
-    if (!shouldWear) {
-      if (hatEl) hatEl.hidden = true;
-      return null;
-    }
-    if (!hatEl) {
-      hatEl = doc.createElement('span');
-      hatEl.className = 'ag-active-avatar-hat sa-xmas-hat';
-      hatEl.setAttribute('data-ag-active-avatar-hat', 'true');
-      hatEl.setAttribute('aria-hidden', 'true');
-      hatEl.innerHTML = buildActiveAvatarHatSvgHtml(prefix);
-      ringEl.appendChild(hatEl);
-    }
-    hatEl.hidden = false;
-    return hatEl;
+  function syncActiveAvatarHatNode(_doc, ringEl) {
+    if (!ringEl || typeof ringEl.querySelectorAll !== 'function') return null;
+    try {
+      var staleHats = ringEl.querySelectorAll('[data-ag-active-avatar-hat]');
+      for (var i = 0; i < staleHats.length; i++) staleHats[i].remove?.();
+    } catch { }
+    return null;
   }
 
   function buildHostAccountsPageHtml() {
@@ -10016,7 +10036,160 @@ svg[hidden] {
       pointerLockUntil: 0,
       deferredRenderTimer: null,
       deferredData: null,
-      itemMap: new Map() // stableId -> acc
+      itemMap: new Map(), // stableId -> acc
+      switchOptimistic: new Map(), // key -> { value, seq, untilMs }
+      switchSeq: 0,
+      inlineRowHints: new Map() // normEmail -> { tone, text }
+    };
+  }
+
+  function resolveAccountVerifiedModelsMeta(acc, labels, lang, nowMs) {
+    var gRef = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    var normLang = (gRef && typeof gRef.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? gRef.__AG_NORMALIZE_PANEL_LANG__(lang || 'zh-CN')
+      : String(lang || 'zh-CN');
+    var trLocal = function (zhCn, zhTw, en, vars) {
+      if (gRef && typeof gRef.__AG_TR__ === 'function') return gRef.__AG_TR__(normLang, zhCn, zhTw, en, vars);
+      var out = ({ 'zh-CN': zhCn, 'zh-TW': zhTw, en: en })[normLang] || en;
+      if (vars && typeof vars === 'object') {
+        out = String(out).replace(/\{(\w+)\}/g, function (_, k) { return vars[k] !== undefined ? String(vars[k]) : ''; });
+      }
+      return out;
+    };
+
+    var vm = acc && acc.verifiedModels && typeof acc.verifiedModels === 'object' ? acc.verifiedModels : null;
+    var families = [];
+    var models = [];
+    var verifiedAtMs = Number(vm?.verifiedAtMs || acc?.quotaSnapshot?.verifiedAtMs || acc?.quotaSnapshot?.fetchedAtMs || acc?.lastQuotaUpdatedAtMs || 0) || null;
+    var isVerified = false;
+
+    var familyRank = { neon: 0, helium: 1, carbon: 2, hydrogen: 3, orchestrator: 4, claude: 5, gpt: 6, pro: 7, flash: 8 };
+    var familyMap = new Map();
+    var seenModels = new Set();
+    var noteModel = function (rawName, extraHay) {
+      var clean = String(rawName == null ? '' : rawName).trim();
+      var hay = (clean + ' ' + String(extraHay || '')).toLowerCase();
+      if (!clean || /\bargon\b/i.test(hay)) return;
+      if (/^(?:chat_\d+|tab_|gemini-flash-worker-agy)$/i.test(clean)) return;
+      var lowKey = clean.toLowerCase();
+      if (!seenModels.has(lowKey)) {
+        seenModels.add(lowKey);
+        models.push(clean);
+      }
+      if (/\borchestrator\b/i.test(hay)) {
+        if (!familyMap.has('Orchestrator')) familyMap.set('Orchestrator', familyRank.orchestrator);
+        return;
+      }
+      var gemM = hay.match(/\b(neon|helium|carbon|hydrogen)\b/i);
+      if (gemM) {
+        var gk = gemM[1].toLowerCase();
+        var gLbl = gk.charAt(0).toUpperCase() + gk.slice(1);
+        if (!familyMap.has(gLbl)) familyMap.set(gLbl, familyRank[gk] != null ? familyRank[gk] : 9);
+        return;
+      }
+      if (hay.indexOf('claude') >= 0) {
+        var cLbl = (hay.indexOf('5.5') >= 0 || hay.indexOf('5-5') >= 0 || hay.indexOf('5_5') >= 0)
+          ? 'Claude 5.5'
+          : ((hay.indexOf('4.6') >= 0 || hay.indexOf('4-6') >= 0 || hay.indexOf('4_6') >= 0) ? 'Claude 4.6' : 'Claude');
+        if (cLbl !== 'Claude' && familyMap.has('Claude')) familyMap.delete('Claude');
+        if (cLbl === 'Claude' && (familyMap.has('Claude 5.5') || familyMap.has('Claude 4.6'))) return;
+        if (!familyMap.has(cLbl)) familyMap.set(cLbl, familyRank.claude);
+        return;
+      }
+      if (hay.indexOf('gpt-oss') >= 0 || hay.indexOf('gpt-120b') >= 0 || hay.indexOf('120b') >= 0 || /\bgpt\b/.test(hay)) {
+        var gptLbl = hay.indexOf('oss') >= 0 ? 'GPT-OSS' : 'GPT-120B';
+        if (!familyMap.has(gptLbl)) familyMap.set(gptLbl, familyRank.gpt);
+        return;
+      }
+      if (/\bgemini\b/.test(hay) && /\bflash\b/.test(hay)) {
+        if (!familyMap.has('Flash')) familyMap.set('Flash', familyRank.flash);
+      }
+    };
+
+    if (vm && vm.status === 'verified' && Array.isArray(vm.families) && vm.families.length > 0) {
+      isVerified = true;
+      families = vm.families
+        .map(function (v) { return String(v == null ? '' : v).trim(); })
+        .filter(function (v) { return v && !/\bargon\b/i.test(v); });
+      models = (Array.isArray(vm.models) ? vm.models : [])
+        .map(function (v) { return String(v == null ? '' : v).trim(); })
+        .filter(function (v) { return v && !/\bargon\b/i.test(v); });
+    } else {
+      var snapPools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools : [];
+      for (var pi = 0; pi < snapPools.length; pi++) {
+        var pl = snapPools[pi];
+        if (!pl || pl.noPermission) continue;
+        var pModels = Array.isArray(pl.models) ? pl.models : [];
+        for (var mi = 0; mi < pModels.length; mi++) {
+          var mm = pModels[mi];
+          if (!mm || mm.noPermission) continue;
+          var mName = mm.productLabel || mm.label || mm.displayName || mm.productKey || mm.modelId || '';
+          var mExtra = [mm.productKey, mm.modelId].concat(Array.isArray(mm.modelIds) ? mm.modelIds : [], Array.isArray(mm.aliases) ? mm.aliases : []).filter(Boolean).join(' ');
+          noteModel(mName, mExtra);
+        }
+      }
+      var availArr = Array.isArray(acc?.quotaSnapshot?.availableModels) ? acc.quotaSnapshot.availableModels : [];
+      for (var ai = 0; ai < availArr.length; ai++) {
+        var av = availArr[ai];
+        if (typeof av === 'string') noteModel(av, av);
+        else if (av && typeof av === 'object' && !av.noPermission && !av.disabled) noteModel(av.label || av.displayName || av.name || av.modelId || '', (av.modelId || '') + ' ' + (av.model || ''));
+      }
+      var cfgArr = Array.isArray(acc?.quotaSnapshot?.clientModelConfigs) ? acc.quotaSnapshot.clientModelConfigs : [];
+      for (var ci = 0; ci < cfgArr.length; ci++) {
+        var cf = cfgArr[ci];
+        if (!cf || typeof cf !== 'object' || cf.noPermission || cf.disabled) continue;
+        noteModel(cf.label || cf.displayName || cf.modelId || '', (cf.modelId || '') + ' ' + (cf.modelOrAlias?.model || ''));
+      }
+      if (models.length > 0 || familyMap.size > 0) {
+        isVerified = true;
+        families = Array.from(familyMap.entries())
+          .sort(function (a, b) { return (a[1] - b[1]) || a[0].localeCompare(b[0]); })
+          .map(function (entry) { return entry[0]; })
+          .filter(function (v) { return v && !/\bargon\b/i.test(v); });
+      }
+    }
+
+    var fallbackCaps = !isVerified
+      ? (Array.isArray(acc?.capabilities) ? acc.capabilities : [])
+        .map(function (v) { return String(v == null ? '' : v).trim(); })
+        .filter(function (v) { return v && !/\bargon\b/i.test(v); })
+      : [];
+
+    var verifyTimeText = '';
+    if (verifiedAtMs > 0) {
+      try {
+        var vd = new Date(verifiedAtMs);
+        var absT = vd.getFullYear() + '/' + String(vd.getMonth() + 1).padStart(2, '0') + '/' + String(vd.getDate()).padStart(2, '0')
+          + ' ' + String(vd.getHours()).padStart(2, '0') + ':' + String(vd.getMinutes()).padStart(2, '0');
+        var relT = formatRelativeQuotaAge(verifiedAtMs, nowMs, lang);
+        verifyTimeText = relT ? (absT + ' · ' + relT) : absT;
+      } catch { }
+    }
+
+    var tooltip = '';
+    if (isVerified) {
+      var headLine = verifyTimeText
+        ? trLocal('实时核实可用模型 · {time}', '即時核實可用模型 · {time}', 'Live verified models · {time}', { time: verifyTimeText })
+        : trLocal('实时核实可用模型', '即時核實可用模型', 'Live verified models');
+      var listLine = (models.length ? models : families).join('、');
+      tooltip = headLine + (listLine ? ('\n' + trLocal('可用清单：', '可用清單：', 'Available: ') + listLine) : '');
+    } else {
+      var tierRef = vm?.inferredTierHint || acc?.tierName || acc?.tierCode || (labels && labels.planUnknown) || '';
+      tooltip = trLocal(
+        '尚未拉取实时模型列表快照，点击刷新或切换账号后自动核实{tier}',
+        '尚未取得即時模型清單快照，點擊重新整理或切換帳號後自動核實{tier}',
+        'Live model list not verified yet; refresh or switch account to verify{tier}',
+        { tier: tierRef ? (' · ' + trLocal('套餐参考：', '方案參考：', 'Tier ref: ') + tierRef) : '' }
+      );
+    }
+
+    return {
+      verified: isVerified,
+      families: isVerified ? families : fallbackCaps,
+      models: models,
+      verifiedAtMs: verifiedAtMs,
+      tooltip: tooltip,
+      unverifiedLabel: trLocal('模型待核实', '模型待核實', 'Models unverified')
     };
   }
 
@@ -11201,12 +11374,19 @@ svg[hidden] {
     var prevMotion = localState.refreshMotions.get(norm);
     if (prevMotion) cancelMotionTimers(prevMotion);
 
+    var prevAccRecord = Array.isArray(localState.lastData?.accounts)
+      ? localState.lastData.accounts.find(function (a) { return a && String(a.email || '').trim().toLowerCase() === norm; })
+      : null;
+    var prevQuotaUpdatedAtMs = Number(prevAccRecord?.lastQuotaUpdatedAtMs || prevAccRecord?.quotaSnapshot?.fetchedAtMs || 0);
+    if (localState.inlineRowHints) localState.inlineRowHints.delete(norm);
+
     localState.refreshingEmails.add(norm);
     var reduced = prefersReducedMotionSafe(container);
     var rowEl = findRowElementByEmail(root, norm);
     var rfBtn = rowEl ? rowEl.querySelector('[data-ac-op="refresh"]') : null;
     if (rfBtn) {
       rfBtn.classList.add('is-spinning');
+      rfBtn.setAttribute('aria-busy', 'true');
       rfBtn.disabled = true;
     }
     var topBtn = byId(root, 'ag-ac-btn-refresh');
@@ -11235,6 +11415,7 @@ svg[hidden] {
       phase: noAnimatedBars ? 'waiting' : 'draining',
       reduced: reduced,
       startedAtMs: Date.now(),
+      prevQuotaUpdatedAtMs: prevQuotaUpdatedAtMs,
       drainDurationMs: noAnimatedBars ? 0 : 180,
       pauseDurationMs: noAnimatedBars ? 0 : 50,
       chargeDurationMs: noAnimatedBars ? 0 : 420,
@@ -11409,11 +11590,46 @@ svg[hidden] {
     var rfBtn = curRow ? curRow.querySelector('[data-ac-op="refresh"]') : null;
     if (rfBtn) {
       rfBtn.classList.remove('is-spinning');
+      rfBtn.removeAttribute('aria-busy');
       rfBtn.disabled = false;
     }
     if (localState.lastData) {
       renderHostAccountsPage(root, localState.lastData);
     }
+  }
+
+  function mergeFreshOverviewIntoAccountsData(baseData, overviewOrAccount, normEmail) {
+    if (!baseData || typeof baseData !== 'object') return baseData;
+    var freshAccounts = Array.isArray(overviewOrAccount?.accounts)
+      ? overviewOrAccount.accounts
+      : (overviewOrAccount && overviewOrAccount.email ? [overviewOrAccount] : []);
+    if (!freshAccounts.length) return baseData;
+    var freshByEmail = new Map();
+    for (var fi = 0; fi < freshAccounts.length; fi++) {
+      var fa = freshAccounts[fi];
+      if (!fa || !fa.email) continue;
+      freshByEmail.set(String(fa.email).trim().toLowerCase(), fa);
+    }
+    var targetFresh = freshByEmail.get(normEmail);
+    var nextAccounts = Array.isArray(baseData.accounts)
+      ? baseData.accounts.map(function (oldAcc) {
+        if (!oldAcc || !oldAcc.email) return oldAcc;
+        var k = String(oldAcc.email).trim().toLowerCase();
+        var hit = freshByEmail.get(k);
+        if (!hit) return oldAcc;
+        return Object.assign({}, oldAcc, hit);
+      })
+      : freshAccounts.slice();
+    var nextActive = baseData.activeAccount;
+    if (nextActive && nextActive.email) {
+      var actFresh = freshByEmail.get(String(nextActive.email).trim().toLowerCase());
+      if (actFresh) nextActive = Object.assign({}, nextActive, actFresh);
+    }
+    return Object.assign({}, baseData, {
+      accounts: nextAccounts,
+      activeAccount: nextActive,
+      nowMs: Math.max(Date.now(), Number(targetFresh?.lastQuotaUpdatedAtMs || 0))
+    });
   }
 
   function completeAccountQuotaRefreshMotion(root, email, resultPayload) {
@@ -11423,19 +11639,65 @@ svg[hidden] {
     if (!localState) return false;
     var norm = String(email).trim().toLowerCase();
     var motion = localState.refreshMotions.get(norm);
-    if (!motion) {
-      localState.refreshingEmails.delete(norm);
-      if (resultPayload && resultPayload.data) {
-        renderHostAccountsPage(root, resultPayload.data);
-      }
-      return false;
+    var payload = resultPayload ? Object.assign({}, resultPayload) : { ok: true };
+    if (payload.overview || payload.account) {
+      payload.data = mergeFreshOverviewIntoAccountsData(payload.data || localState.lastData, payload.overview || payload.account, norm);
     }
-    if (motion.phase === 'draining') {
-      motion.pendingResult = resultPayload || { ok: true };
+    if (payload.ok === false && payload.error && localState.inlineRowHints) {
+      localState.inlineRowHints.set(norm, { tone: 'error', text: String(payload.error) });
+    } else if (payload.ok === true && localState.inlineRowHints) {
+      localState.inlineRowHints.delete(norm);
+    }
+
+    var dispatchComplete = function (finalPayload) {
+      var curMotion = localState.refreshMotions.get(norm);
+      if (!curMotion) {
+        localState.refreshingEmails.delete(norm);
+        if (finalPayload && finalPayload.data) {
+          renderHostAccountsPage(root, finalPayload.data, { forceRowEmail: norm });
+        }
+        return false;
+      }
+      if (curMotion.phase === 'draining') {
+        curMotion.pendingResult = finalPayload || { ok: true };
+        return true;
+      }
+      runChargeFromZero(root, localState, curMotion, finalPayload || { ok: true });
+      return true;
+    };
+
+    // 若外层刷新批量脚本（例如 host-settings.js refreshAllAccounts）调用 IPC 刷新后未同步最新 overview 回快照，
+    // 自动补拉一次后端最新 getAccountsOverview() 合并最新 5H/7D 百分比、倒计时、实时模型列表与时间戳
+    var snapBase = payload.data || localState.lastData;
+    var snapAcc = Array.isArray(snapBase?.accounts)
+      ? snapBase.accounts.find(function (a) { return a && String(a.email || '').trim().toLowerCase() === norm; })
+      : null;
+    var snapUpdatedAt = Number(snapAcc?.lastQuotaUpdatedAtMs || snapAcc?.quotaSnapshot?.fetchedAtMs || 0);
+    var prevUpdatedAt = Number(motion?.prevQuotaUpdatedAtMs || 0);
+    var looksStale = Boolean(
+      !payload.overview
+      && !payload.account
+      && snapAcc
+      && (snapUpdatedAt <= prevUpdatedAt)
+    );
+    var winObj = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+    var getOverviewFn = winObj?.contextMeterAPI?.getAccountsOverview;
+    if (looksStale && typeof getOverviewFn === 'function') {
+      Promise.resolve()
+        .then(function () { return getOverviewFn(); })
+        .then(function (freshOv) {
+          if (freshOv && Array.isArray(freshOv.accounts)) {
+            payload.data = mergeFreshOverviewIntoAccountsData(payload.data || localState.lastData, freshOv, norm);
+          }
+          dispatchComplete(payload);
+        })
+        .catch(function () {
+          dispatchComplete(payload);
+        });
       return true;
     }
-    runChargeFromZero(root, localState, motion, resultPayload || { ok: true });
-    return true;
+
+    return dispatchComplete(payload);
   }
 
   function initHostAccountsPage(root, callbacks) {
@@ -11668,22 +11930,39 @@ svg[hidden] {
           return;
         }
         if (op === 'refresh') {
-          var directQueryOn = Boolean(localState.lastData && localState.lastData.directBackupAccountQuotaQueryEnabled);
+          var directSwEl = byId(root, 'ag-ac-sw-directBackupAccountQuotaQueryEnabled');
+          var directQueryOn = Boolean(
+            (localState.lastData && localState.lastData.directBackupAccountQuotaQueryEnabled)
+            || (directSwEl && directSwEl.getAttribute('aria-checked') === 'true')
+          );
           if (!acc.isActive && !directQueryOn) {
             showToast(root, labels.backupRefreshNeedDirect || '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号');
             return;
           }
-          var canRefresh = Boolean(acc.isActive || acc.hasRefreshToken);
+          var canRefresh = Boolean(acc.isActive || acc.hasRefreshToken || acc.hasAccessToken);
+          var normClickEmail = String(acc.email || '').trim().toLowerCase();
           if (!canRefresh) {
-            showToast(root, labels.noRefreshCredHint || '缺少可刷新凭据，请先重新授权或导入');
+            var missingCredMsg = labels.noRefreshCredHint || '缺少 refresh_token 凭据，请重新导入凭据或重新授权';
+            if (localState.inlineRowHints) localState.inlineRowHints.set(normClickEmail, { tone: 'warn', text: missingCredMsg });
+            showToast(root, missingCredMsg);
+            if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRowEmail: normClickEmail });
             return;
           }
-          if (busy && !localState.refreshingEmails.has(String(acc.email || '').toLowerCase())) {
+          if (busy && !localState.refreshingEmails.has(normClickEmail)) {
             showToast(root, labels.busyBlocked || '已有账号操作进行中，请稍候');
             return;
           }
+          if (localState.inlineRowHints) localState.inlineRowHints.delete(normClickEmail);
+          opBtn.classList.add('is-spinning');
+          opBtn.setAttribute('aria-busy', 'true');
           if (typeof cbs.onAction === 'function') {
-            cbs.onAction('refreshAccount', { email: acc.email, isActive: Boolean(acc.isActive), hasRefreshToken: Boolean(acc.hasRefreshToken) });
+            cbs.onAction('refreshAccount', {
+              email: acc.email,
+              isActive: Boolean(acc.isActive),
+              hasRefreshToken: Boolean(acc.hasRefreshToken),
+              hasAccessToken: Boolean(acc.hasAccessToken),
+              directBackupAccountQuotaQueryEnabled: directQueryOn
+            });
           }
           return;
         }
@@ -11760,6 +12039,16 @@ svg[hidden] {
       }
     }
 
+    var setAcSwitchOptimistic = function (swEl, key, val, ttlMs) {
+      var nextBool = Boolean(val);
+      if (swEl) {
+        swEl.classList?.toggle?.('is-on', nextBool);
+        swEl.setAttribute?.('aria-checked', nextBool ? 'true' : 'false');
+      }
+      localState.switchSeq += 1;
+      localState.switchOptimistic.set(key, { value: nextBool, seq: localState.switchSeq, untilMs: Date.now() + (ttlMs || 1200) });
+    };
+
     var asMasterSw = byId(root, 'ag-ns-sw-autoSwitchEnabled');
     if (asMasterSw) {
       asMasterSw.addEventListener('click', function () {
@@ -11769,6 +12058,7 @@ svg[hidden] {
           return;
         }
         var nextVal = asMasterSw.getAttribute('aria-checked') !== 'true';
+        setAcSwitchOptimistic(asMasterSw, 'autoSwitchEnabled', nextVal, 1200);
         if (typeof cbs.onChange === 'function') {
           cbs.onChange('autoSwitchEnabled', nextVal, { sourceEl: asMasterSw });
         }
@@ -11784,6 +12074,8 @@ svg[hidden] {
           return;
         }
         var nextVal = perTurnSw.getAttribute('aria-checked') !== 'true';
+        setAcSwitchOptimistic(perTurnSw, 'perTurnQuotaStatsEnabled', nextVal, 1200);
+        if (localState.lastData) localState.lastData.perTurnQuotaStatsEnabled = nextVal;
         if (typeof cbs.onChange === 'function') {
           cbs.onChange('perTurnQuotaStatsEnabled', nextVal, { sourceEl: perTurnSw });
         }
@@ -11832,6 +12124,10 @@ svg[hidden] {
           openDirectQueryConfirm('', directQuerySw);
           return;
         }
+        setAcSwitchOptimistic(directQuerySw, 'directBackupAccountQuotaQueryEnabled', false, 1200);
+        if (localState.lastData) localState.lastData.directBackupAccountQuotaQueryEnabled = false;
+        var acBackupNoteOff = byId(root, 'ag-ns-autoswitch-backup-note');
+        if (acBackupNoteOff) acBackupNoteOff.hidden = false;
         if (typeof cbs.onChange === 'function') {
           cbs.onChange('directBackupAccountQuotaQueryEnabled', false, { sourceEl: directQuerySw });
         }
@@ -11846,6 +12142,10 @@ svg[hidden] {
       dqOkBtn.addEventListener('click', function () {
         var afterAct = pendingDirectConfirmAction;
         closeDirectQueryConfirm();
+        setAcSwitchOptimistic(directQuerySw, 'directBackupAccountQuotaQueryEnabled', true, 1200);
+        if (localState.lastData) localState.lastData.directBackupAccountQuotaQueryEnabled = true;
+        var acBackupNoteOn = byId(root, 'ag-ns-autoswitch-backup-note');
+        if (acBackupNoteOn) acBackupNoteOn.hidden = true;
         if (typeof cbs.onChange === 'function') {
           cbs.onChange('directBackupAccountQuotaQueryEnabled', true, {
             confirmed: true,
@@ -11975,8 +12275,7 @@ svg[hidden] {
     if (autoRestartSw) {
       autoRestartSw.addEventListener('click', function () {
         var nextVal = autoRestartSw.getAttribute('aria-checked') !== 'true';
-        autoRestartSw.classList.toggle('is-on', nextVal);
-        autoRestartSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+        setAcSwitchOptimistic(autoRestartSw, 'autoSwitchAutoRestart', nextVal, 1200);
         if (typeof cbs.onChange === 'function') {
           cbs.onChange('autoSwitchAutoRestart', nextVal, { sourceEl: autoRestartSw });
         }
@@ -12221,8 +12520,22 @@ svg[hidden] {
     var hideEmail = Boolean(data.hideEmail);
     var busy = Boolean(data.busy);
     var autoQuotaOn = data.autoQuotaRefreshEnabled !== false;
-    var perTurnOn = data.perTurnQuotaStatsEnabled !== false;
-    var directQueryOn = data.directBackupAccountQuotaQueryEnabled === true;
+    var resolveAcOptSwitch = function (swKey, incomingVal) {
+      var optMap = localState.switchOptimistic;
+      if (!optMap || !optMap.has(swKey)) return incomingVal;
+      var entry = optMap.get(swKey);
+      if (entry && Date.now() < entry.untilMs) {
+        if (incomingVal === entry.value) {
+          optMap.delete(swKey);
+          return incomingVal;
+        }
+        return entry.value;
+      }
+      optMap.delete(swKey);
+      return incomingVal;
+    };
+    var perTurnOn = resolveAcOptSwitch('perTurnQuotaStatsEnabled', data.perTurnQuotaStatsEnabled !== false);
+    var directQueryOn = resolveAcOptSwitch('directBackupAccountQuotaQueryEnabled', data.directBackupAccountQuotaQueryEnabled === true);
     if (!busy && localState.switchingEmail) {
       localState.switchingEmail = '';
     }
@@ -12602,17 +12915,18 @@ svg[hidden] {
       planFilter: localState.planFilter,
       searchQuery: localState.searchQuery,
       sortByHighQuota: localState.sortByHighQuota,
-      directQueryOn: directQueryOn,
       switchingEmail: localState.switchingEmail,
       lockZeroForEmail: opts.lockZeroForEmail || '',
       pendingConfirm: localState.pendingConfirm ? [localState.pendingConfirm.type, localState.pendingConfirm.stableId] : null,
       expanded: Array.from(localState.expandedIds).sort(),
       revealed: Array.from(localState.revealedEmailIds).sort(),
       refreshing: Array.from(localState.refreshingEmails).sort(),
+      inlineHints: localState.inlineRowHints ? Array.from(localState.inlineRowHints.entries()).sort() : [],
       lang: labels.colActions + '|' + labels.activeUse,
       items: pageItems.map(function (acc) {
         var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs, calIndex: tokenCalIndex, lang: data.lang || 'zh-CN' });
         var uItem = resolveUsageEntryForAccount(acc, tokenCalIndex?.usageByScope || data.accountUsageByScope);
+        var vmMeta = resolveAccountVerifiedModelsMeta(acc, labels, data.lang || 'zh-CN', data.nowMs);
         return [
           acc.accountId || acc.accountScopeKey || acc.email,
           acc.email,
@@ -12621,6 +12935,7 @@ svg[hidden] {
           Boolean(acc.pendingRestartTarget),
           Boolean(acc.pendingManualRestart),
           acc.hasRefreshToken,
+          Boolean(acc.hasAccessToken),
           acc.authInvalid,
           acc.suspended,
           acc.suspendedReason || '',
@@ -12629,7 +12944,7 @@ svg[hidden] {
           acc.lastUsedAtMs || 0,
           acc.lastQuotaUpdatedAtMs || 0,
           acc.lastQuotaError || '',
-          (acc.capabilities || []).join(','),
+          (vmMeta.verified ? 'v:' : 'u:') + vmMeta.families.join(','),
           uItem ? (uItem.rolling7dApiCostUsd + ':' + uItem.totalApiCostUsd) : '',
           bars.map(function (b) { return b.barKey + ':' + (b.assumedReset ? 'reset' : (b.hasVal ? b.pct : 'u')) + ':' + b.countdownText + ':' + (b.tokenEst ? (b.tokenEst.text + '|' + b.tokenEst.tag) : '') + ':' + (b.pacingWarnText || ''); }).join('|')
         ];
@@ -12649,7 +12964,35 @@ svg[hidden] {
     }
 
     var rowsBox = byId(root, 'ag-ac-rows');
+    if (rowsBox && skipRowsRebuild && localState.lastDirectQueryOn !== directQueryOn) {
+      // 仅直连开关翻转时原地增量更新既有行节点（零 DOM 销毁重建、零页面抽动跳动）
+      localState.lastDirectQueryOn = directQueryOn;
+      var existingItems = rowsBox.querySelectorAll ? rowsBox.querySelectorAll('.ag-ac-item[data-account-id]') : [];
+      for (var ei = 0; ei < existingItems.length; ei++) {
+        var eNode = existingItems[ei];
+        var eId = eNode.getAttribute('data-account-id');
+        var eAcc = eId ? localState.itemMap.get(eId) : null;
+        if (!eAcc) continue;
+        var eLast = eNode.querySelector('.ag-ac-last-cell');
+        if (eLast) {
+          var nextLastTxt = formatAccountLastUsed(eAcc, labels, data.lang || 'zh-CN', data.nowMs, { directQueryEnabled: directQueryOn });
+          if (eLast.textContent !== nextLastTxt) eLast.textContent = nextLastTxt;
+        }
+        var eRfBtn = eNode.querySelector('[data-ac-op="refresh"]');
+        if (eRfBtn) {
+          var eBlocked = Boolean(!eAcc.isActive && !directQueryOn);
+          var eCanRefresh = !eBlocked && Boolean(eAcc.isActive || eAcc.hasRefreshToken || eAcc.hasAccessToken);
+          eRfBtn.setAttribute('data-can-refresh', eCanRefresh ? 'true' : 'false');
+          var eTitle = eBlocked
+            ? (labels.backupRefreshNeedDirect || '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号')
+            : (eCanRefresh ? labels.refreshBtn : (labels.noRefreshCredHint || '缺少 refresh_token 凭据，请重新导入凭据或重新授权'));
+          eRfBtn.title = eTitle;
+          eRfBtn.setAttribute('aria-label', eTitle);
+        }
+      }
+    }
     if (rowsBox && !skipRowsRebuild) {
+      localState.lastDirectQueryOn = directQueryOn;
       localState.lastRowsSig = rowsSig;
       rowsBox.className = 'ag-ac-rows' + (localState.viewMode === 'cards' ? ' is-cards' : '');
       if (typeof rowsBox.replaceChildren === 'function') rowsBox.replaceChildren();
@@ -12764,21 +13107,44 @@ svg[hidden] {
               tagRow.appendChild(reTag);
             }
 
-            // 能力标签：只展示当前账号实际解锁模型；已下线模型（如 Argon）即使残留在旧缓存里也不渲染
-            var caps = (Array.isArray(acc.capabilities) ? acc.capabilities : [])
+            // 实时套餐可用模型核实徽标：优先读取实测刷回的模型清单，过滤已下线模型（Argon）；无实时快照时标注待核实
+            var verifiedMeta = resolveAccountVerifiedModelsMeta(acc, labels, data.lang || 'zh-CN', data.nowMs);
+            var caps = (verifiedMeta.families.length ? verifiedMeta.families : (Array.isArray(acc.capabilities) ? acc.capabilities : []))
               .map(function (v) { return String(v == null ? '' : v).trim(); })
-              .filter(function (v) { return v && !/\bargon\b/i.test(v); })
-              .slice(0, 3);
-            for (var capIdx = 0; capIdx < caps.length; capIdx++) {
-              var capName = caps[capIdx];
-              if (!capName) continue;
-              var capTag = doc.createElement('span');
-              var capCls = capName.toLowerCase().includes('argon')
-                ? ' is-cap-argon'
-                : (capName.toLowerCase().includes('claude') ? ' is-cap-claude' : (capName.toLowerCase().includes('gpt') ? ' is-cap-gpt' : ''));
-              capTag.className = 'ag-ac-mini-tag' + capCls;
-              capTag.textContent = capName;
-              tagRow.appendChild(capTag);
+              .filter(function (v) { return v && !/\bargon\b/i.test(v); });
+            if (caps.length > 0) {
+              var visibleCaps = caps.slice(0, 5);
+              for (var capIdx = 0; capIdx < visibleCaps.length; capIdx++) {
+                var capName = visibleCaps[capIdx];
+                if (!capName) continue;
+                var capLow = capName.toLowerCase();
+                var capTag = doc.createElement('span');
+                var capCls = capLow.includes('argon')
+                  ? ' is-cap-argon'
+                  : (capLow.includes('helium')
+                    ? ' is-cap-helium'
+                    : (capLow.includes('claude') ? ' is-cap-claude' : (capLow.includes('gpt') ? ' is-cap-gpt' : '')));
+                capTag.className = 'ag-ac-mini-tag' + capCls + (verifiedMeta.verified ? ' is-model-verified' : ' is-model-unverified');
+                capTag.setAttribute('data-ac-model-badge', verifiedMeta.verified ? 'verified' : 'fallback');
+                capTag.textContent = capName;
+                if (verifiedMeta.tooltip) capTag.title = verifiedMeta.tooltip;
+                tagRow.appendChild(capTag);
+              }
+              if (caps.length > 5) {
+                var moreCapTag = doc.createElement('span');
+                moreCapTag.className = 'ag-ac-mini-tag is-model-verified';
+                moreCapTag.setAttribute('data-ac-model-badge', 'more');
+                moreCapTag.textContent = '+' + String(caps.length - 5);
+                if (verifiedMeta.tooltip) moreCapTag.title = verifiedMeta.tooltip;
+                tagRow.appendChild(moreCapTag);
+              }
+            } else {
+              var unvTag = doc.createElement('span');
+              unvTag.className = 'ag-ac-mini-tag is-model-unverified';
+              unvTag.setAttribute('data-ac-model-badge', 'unverified');
+              unvTag.textContent = verifiedMeta.unverifiedLabel;
+              if (verifiedMeta.tooltip) unvTag.title = verifiedMeta.tooltip;
+              tagRow.appendChild(unvTag);
             }
 
             idInfo.appendChild(tagRow);
@@ -12959,6 +13325,21 @@ svg[hidden] {
                 var staleUpdStr = acc.lastQuotaUpdatedAtMs ? new Date(acc.lastQuotaUpdatedAtMs).toLocaleTimeString() : '';
                 staleErrBanner.textContent = labels.quotaFailed + ' · ' + acc.lastQuotaError + (staleUpdStr ? (' · ' + labels.updatedAt + ' ' + staleUpdStr) : '');
                 poolsCell.appendChild(staleErrBanner);
+              } else {
+                var rowHint = localState.inlineRowHints ? localState.inlineRowHints.get(normEmail) : null;
+                if (rowHint && rowHint.text) {
+                  var rowHintBanner = doc.createElement('div');
+                  rowHintBanner.className = 'ag-ac-pool-empty-banner' + (rowHint.tone === 'error' ? ' is-danger' : '');
+                  rowHintBanner.setAttribute('data-ac-cred-hint', 'true');
+                  rowHintBanner.textContent = rowHint.text;
+                  poolsCell.appendChild(rowHintBanner);
+                } else if (!acc.isActive && directQueryOn && !acc.hasRefreshToken && !acc.hasAccessToken) {
+                  var missingCredBanner = doc.createElement('div');
+                  missingCredBanner.className = 'ag-ac-pool-empty-banner';
+                  missingCredBanner.setAttribute('data-ac-cred-hint', 'true');
+                  missingCredBanner.textContent = labels.noRefreshCredHint || '缺少 refresh_token 凭据，请重新导入凭据或重新授权';
+                  poolsCell.appendChild(missingCredBanner);
+                }
               }
             }
 
@@ -12995,7 +13376,7 @@ svg[hidden] {
             } else {
               // 1. 刷新图标按钮（备用账号在直查关闭时点击弹出明确提示，不做无反馈死按钮）
               var backupRefreshBlocked = Boolean(!acc.isActive && !directQueryOn);
-              var canRefresh = !backupRefreshBlocked && Boolean(acc.isActive || acc.hasRefreshToken);
+              var canRefresh = !backupRefreshBlocked && Boolean(acc.isActive || acc.hasRefreshToken || acc.hasAccessToken);
               var rfBtn = doc.createElement('button');
               rfBtn.type = 'button';
               rfBtn.className = 'ag-ac-icon-btn' + (isRowRefreshing ? ' is-spinning' : '');
@@ -13003,9 +13384,12 @@ svg[hidden] {
               rfBtn.setAttribute('data-can-refresh', canRefresh ? 'true' : 'false');
               rfBtn.title = backupRefreshBlocked
                 ? (labels.backupRefreshNeedDirect || '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号')
-                : (canRefresh ? labels.refreshBtn : labels.noRefreshCredHint);
+                : (canRefresh ? labels.refreshBtn : (labels.noRefreshCredHint || '缺少 refresh_token 凭据，请重新导入凭据或重新授权'));
               rfBtn.setAttribute('aria-label', rfBtn.title);
-              if (isRowRefreshing) rfBtn.disabled = true;
+              if (isRowRefreshing) {
+                rfBtn.disabled = true;
+                rfBtn.setAttribute('aria-busy', 'true');
+              }
               rfBtn.appendChild(createIconSvg(doc, 'refresh'));
               opsCell.appendChild(rfBtn);
 
@@ -13157,7 +13541,7 @@ svg[hidden] {
     var asMasterHint = !autoQuotaEnabled
       ? (rules.needAutoQuotaText || labels.needAutoQuotaEnabled || '需开启自动查询额度')
       : String(rules.masterStatusText || '');
-    var asMasterOn = Boolean(rules.autoSwitchEnabled);
+    var asMasterOn = resolveAcOptSwitch('autoSwitchEnabled', Boolean(rules.autoSwitchEnabled));
     if (asMasterRow) {
       asMasterRow.setAttribute('data-switch-disabled', asMasterDisabled ? 'true' : 'false');
       asMasterRow.style.opacity = asMasterDisabled ? '0.56' : '';
@@ -13208,7 +13592,7 @@ svg[hidden] {
       }
     }
     if (autoRestartSw) {
-      var autoRestartOn = rules.autoSwitchAutoRestart !== false;
+      var autoRestartOn = resolveAcOptSwitch('autoSwitchAutoRestart', rules.autoSwitchAutoRestart !== false);
       autoRestartSw.classList.toggle('is-on', autoRestartOn);
       autoRestartSw.setAttribute('aria-checked', autoRestartOn ? 'true' : 'false');
     }
@@ -13869,6 +14253,8 @@ svg[hidden] {
     var toggleSwitch = function (btn, key) {
       if (!btn || btn.disabled) return;
       var nextVal = btn.getAttribute('aria-checked') !== 'true';
+      btn.classList?.toggle?.('is-on', nextVal);
+      btn.setAttribute?.('aria-checked', nextVal ? 'true' : 'false');
       var patch = {};
       patch[key] = nextVal;
       onPatch(patch);
@@ -15806,6 +16192,7 @@ svg[hidden] {
     buildAccountQuotaBarsSpec,
     buildAccountsTokenCalibrationIndex,
     resolveAccountBarTokenEstimate,
+    resolveAccountVerifiedModelsMeta,
     formatHumanPoolTitle,
     SETTINGS_SUBPAGES,
     resolveSubpageForSection,
@@ -15836,6 +16223,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildAccountQuotaBarsSpec,
     buildAccountsTokenCalibrationIndex,
     resolveAccountBarTokenEstimate,
+    resolveAccountVerifiedModelsMeta,
     formatHumanPoolTitle,
     SETTINGS_SUBPAGES,
     resolveSubpageForSection,
