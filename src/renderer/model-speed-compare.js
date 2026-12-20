@@ -2426,7 +2426,7 @@
       overflow: hidden;
       background: var(--spd-inset);
       border: 1px solid var(--spd-border);
-      border-radius: 8px;
+      border-radius: 999px;
       flex-wrap: nowrap;
     }
     .ag-spd-seg-indicator {
@@ -2436,9 +2436,9 @@
       width: 0;
       height: 0;
       box-sizing: border-box;
-      border-radius: 6px;
-      background: var(--spd-tab-bg);
-      border: 1px solid var(--spd-tab-border);
+      border-radius: 999px;
+      background: var(--ag-host-accent-soft-bg, var(--spd-tab-bg));
+      border: 1px solid var(--ag-host-accent-border, var(--spd-tab-border));
       box-shadow: var(--spd-tab-shadow);
       pointer-events: none;
       z-index: 0;
@@ -2454,7 +2454,7 @@
       background: transparent;
       color: var(--spd-text-sec);
       padding: 4px 10px;
-      border-radius: 6px;
+      border-radius: 999px;
       font-size: 11.5px;
       font-weight: 400;
       cursor: pointer;
@@ -2463,15 +2463,15 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      transition: color 150ms ease, opacity 150ms ease;
+      transition: color 150ms ease, background-color 150ms ease;
     }
     .ag-spd-seg-btn:hover { color: var(--spd-text); }
     .ag-spd-seg-btn.is-active {
-      background: var(--spd-tab-bg);
-      border-color: var(--spd-tab-border);
-      color: var(--spd-tab-text);
+      background: var(--ag-host-accent-soft-bg, var(--spd-tab-bg));
+      border-color: var(--ag-host-accent-border, var(--spd-tab-border));
+      color: var(--ag-host-accent-on-soft, var(--spd-tab-text));
       box-shadow: var(--spd-tab-shadow);
-      font-weight: 450;
+      font-weight: 500;
     }
     .ag-spd-seg.has-indicator .ag-spd-seg-btn.is-active {
       background: transparent;
@@ -2884,10 +2884,9 @@
       outline: none;
       box-sizing: border-box;
     }
-    .ag-spd-picker-search:focus,
     .ag-spd-picker-search:focus-visible {
-      outline: none;
-      box-shadow: none;
+      outline: 2px solid var(--ag-host-accent-border, var(--ag-host-fg, #60a5fa));
+      outline-offset: 1px;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-search {
       border-color: rgba(15, 23, 42, 0.14);

@@ -1705,6 +1705,12 @@
       border-color: rgba(9, 9, 11, 0.32);
       box-shadow: 0 0 0 2px rgba(9, 9, 11, 0.08);
     }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-select-trigger:disabled,
+    #${INSIGHTS_FULLPAGE_ID} .ag-ph-select-trigger:disabled {
+      opacity: 0.55;
+      cursor: default;
+      pointer-events: none;
+    }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-select-label,
     #${INSIGHTS_FULLPAGE_ID} .ag-ph-select-label {
       min-width: 0;
@@ -3086,20 +3092,24 @@
       -webkit-app-region: no-drag;
       app-region: no-drag;
       min-width: 168px;
-      padding: 5px;
-      border-radius: 8px;
+      padding: 4px;
+      box-sizing: border-box;
+      border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: #202024;
+      -webkit-backdrop-filter: blur(18px) saturate(1.25);
+      backdrop-filter: blur(18px) saturate(1.25);
       color: #f2f2f4;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
-      font-size: 11px;
+      font-size: 12px;
+      animation: agTsPopIn 140ms cubic-bezier(0.2, 0, 0, 1) both;
     }
     #ag-ci-archive-menu[data-theme="light"] {
       border-color: rgba(15, 23, 42, 0.15);
       background: #ffffff;
       color: #16181d;
-      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
     #ag-ci-archive-menu .ag-ci-menu-option {
       width: 100%;
@@ -3107,15 +3117,18 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-      padding: 7px 8px;
+      gap: 12px;
+      min-height: 30px;
+      padding: 6px 9px;
       border: 0;
-      border-radius: 5px;
+      border-radius: 7px;
       background: transparent;
       color: inherit;
       font: inherit;
+      font-weight: 450;
       text-align: left;
       cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
     }
     #ag-ci-archive-menu .ag-ci-menu-option:hover { background: rgba(255, 255, 255, 0.07); }
     #ag-ci-archive-menu[data-theme="light"] .ag-ci-menu-option:hover { background: rgba(15, 23, 42, 0.055); }
@@ -6289,7 +6302,7 @@
     /**
      * 创建对齐插件深浅色主题与 select_ui 动效的自定义下拉组件（替代原生 <select>）
      */
-    function createThemedSelect({ items = [], value = 'all', ariaLabel = '', dataAttr = '', extraClass = '', surfaceEl = null, onChange = null } = {}) {
+    function createThemedSelect({ items = [], value = 'all', ariaLabel = '', dataAttr = '', extraClass = '', surfaceEl = null, disabled = false, onChange = null } = {}) {
       const normalized = (Array.isArray(items) ? items : []).map((it) => ({
         value: String(it?.value ?? ''),
         label: String(it?.label ?? it?.value ?? '')
@@ -6310,6 +6323,10 @@
       trigger.setAttribute('aria-haspopup', 'listbox');
       trigger.setAttribute('aria-expanded', 'false');
       if (ariaLabel) trigger.setAttribute('aria-label', ariaLabel);
+      if (disabled) {
+        trigger.disabled = true;
+        trigger.setAttribute('aria-disabled', 'true');
+      }
 
       const labelEl = doc.createElement('span');
       labelEl.className = 'ag-ph-select-label';
@@ -6358,6 +6375,7 @@
       };
 
       const openMenu = () => {
+        if (trigger.disabled) return;
         if (themedSelectTrigger === trigger && themedSelectMenuEl) {
           closeThemedSelectMenu({ restoreFocus: true });
           return;
@@ -9836,6 +9854,8 @@
               firstUseDate: ledger.firstUseDate,
               todayStr: ledger.todayStr,
               showPaletteEditor: true,
+              createSelect: (selectOpts) => createThemedSelect({ ...selectOpts, surfaceEl: profileEl }),
+              onCloseSelect: () => closeThemedSelectMenu({ skipPendingRerender: true }),
               scheduledQuotaSnapshotEnabled: typeof deps.isScheduledQuotaSnapshotEnabled === 'function'
                 ? deps.isScheduledQuotaSnapshotEnabled()
                 : undefined,

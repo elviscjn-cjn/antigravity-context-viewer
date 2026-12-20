@@ -479,7 +479,7 @@ function omCtxEnsureStyles(containerEl) {
       align-items: center;
       gap: 2px;
       padding: 2px;
-      border-radius: 7px;
+      border-radius: 999px;
       border: 1px solid var(--om-border);
       background: var(--om-surface);
     }
@@ -488,15 +488,19 @@ function omCtxEnsureStyles(containerEl) {
       border: none;
       background: transparent;
       color: var(--om-muted);
-      border-radius: 5px;
-      padding: 3px 8px;
-      font-size: 11px;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11.5px;
       cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .om-ctx-seg-btn:hover {
+      color: var(--om-text);
     }
     .om-ctx-seg-btn.is-active {
-      background: color-mix(in srgb, var(--om-accent) 20%, transparent);
-      color: var(--om-text);
-      font-weight: 450;
+      background: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--om-accent) 22%, transparent));
+      color: var(--ag-host-accent-on-soft, var(--om-text));
+      font-weight: 500;
     }
     .om-pulse:focus-visible,
     .om-load:focus-visible,

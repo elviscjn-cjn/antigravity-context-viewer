@@ -543,8 +543,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     }
     wrap.setAttribute('data-activity-metric', state.metric);
     const controls = node(hdr, 'div', 'om-qa-tools');
+    const metricSeg = node(controls, 'div', 'om-qa-seg');
+    metricSeg.setAttribute('role', 'group');
     for (const id of ['tokens', 'quota']) {
-      button(controls, t(id), 'data-om-metric', id, state.metric === id, () => {
+      button(metricSeg, t(id), 'data-om-metric', id, state.metric === id, () => {
         if (state.metric === id) return;
         state.metric = id;
         st.pageOffset = st.monthOffset = st.yearOffset = 0;
@@ -552,20 +554,37 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
     }
     if (isQuota()) {
-      const select = node(controls, 'select', 'om-qa-pool');
-      select.setAttribute('data-om-quota-pool', 'true');
-      select.setAttribute('aria-label', t('pool'));
-      for (const k of availablePools()) node(select, 'option', '', poolDisplayName(k)).value = k;
-      select.value = choosePool();
-      if (!select.value) {
-        node(select, 'option', '', t('empty'));
-        select.disabled = true;
-      }
-      select.addEventListener('change', () => {
-        state.pool = select.value;
+      const pools = availablePools();
+      const chosen = choosePool();
+      const empty = !chosen;
+      const items = empty
+        ? [{ value: '', label: t('empty') }]
+        : pools.map(k => ({ value: k, label: poolDisplayName(k) }));
+      const onPoolChange = (nextVal) => {
+        state.pool = nextVal;
         st.pageOffset = st.monthOffset = st.yearOffset = 0;
         repaint('[data-om-quota-pool]');
-      });
+      };
+      if (typeof st.opts?.createSelect === 'function') {
+        const trigger = st.opts.createSelect({
+          items,
+          value: chosen,
+          disabled: empty,
+          ariaLabel: t('pool'),
+          dataAttr: 'data-om-quota-pool',
+          extraClass: 'om-qa-pool-trigger',
+          onChange: onPoolChange
+        });
+        if (trigger) controls.appendChild(trigger);
+      } else {
+        const select = node(controls, 'select', 'om-qa-pool');
+        select.setAttribute('data-om-quota-pool', 'true');
+        select.setAttribute('aria-label', t('pool'));
+        for (const item of items) node(select, 'option', '', item.label).value = item.value;
+        select.value = chosen;
+        if (empty) select.disabled = true;
+        select.addEventListener('change', () => onPoolChange(select.value));
+      }
     }
     if (isLine()) winNav.hidden = true;
   }
@@ -879,7 +898,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const shell = node(parent, 'div', 'om-qa');
     const trend = state.lineMode === 'trend';
     const controls = node(shell, 'div', 'om-qa-toolbar');
-    const modes = node(controls, 'div', 'om-qa-tools');
+    const modes = node(controls, 'div', 'om-qa-seg');
+    modes.setAttribute('role', 'group');
     const changeMode = mode => {
       state.lineMode = mode;
       state.hidden = new Set(mode === 'compare' ? state.comparisons.slice(1) : []);
@@ -892,7 +912,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const active = lines.filter(line => !state.hidden.has(line.id)).slice(0, 4);
     const actions = node(controls, 'div', 'om-qa-tools');
     if (trend) {
-      for (const n of [7, 14, 30]) button(actions, String(n) + 'D', 'data-qa-span', n, n === state.dayCount, () => {
+      const spanSeg = node(actions, 'div', 'om-qa-seg');
+      spanSeg.setAttribute('role', 'group');
+      for (const n of [7, 14, 30]) button(spanSeg, String(n) + 'D', 'data-qa-span', n, n === state.dayCount, () => {
         state.dayCount = n;
         repaint('[data-qa-span="' + n + '"]');
       });
@@ -1839,13 +1861,27 @@ function omQuotaActivityStyles() {
       display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0
     }
     .om-qa-toolbar { justify-content:space-between; gap:8px }
+    .om-qa-seg {
+      display:inline-flex; align-items:center; flex-wrap:wrap; gap:2px; padding:2px;
+      border-radius:999px; border:1px solid var(--om-hm-border); background:var(--om-hm-surface)
+    }
     .om-qa-btn, .om-qa-date, .om-qa-pool {
       appearance:auto; box-sizing:border-box; font:inherit; font-size:12px; font-weight:400; color:var(--om-hm-text); line-height:1.35;
       font-variant-numeric:tabular-nums;
       border:1px solid var(--om-hm-border); border-radius:7px; background:var(--om-hm-surface); min-height:28px;
       max-width:100%; padding:4px 8px; cursor:pointer;
-      transition:border-color .15s ease, background-color .15s ease, transform .12s ease
+      transition:border-color .15s ease, background-color .15s ease, color .14s ease, transform .12s ease
     }
+    .om-qa-seg > .om-qa-btn {
+      border-color:transparent; border-radius:999px; background:transparent; color:var(--om-hm-muted);
+      min-height:24px; padding:3px 10px; font-size:11.5px; line-height:1.25
+    }
+    .om-qa-seg > .om-qa-btn:not(:disabled):hover { color:var(--om-hm-text); border-color:transparent }
+    .om-qa-seg > .om-qa-btn[aria-pressed=true] {
+      border-color:transparent; font-weight:450; color:var(--om-hm-text);
+      background:color-mix(in srgb,var(--om-hm-accent) 22%,transparent)
+    }
+    .om-qa-pool-trigger { min-width:112px; height:28px }
     .om-qa-date { cursor:text }
     .om-qa-pool option { background:var(--card,#1c1c21) }
     .om-hm-wrap[data-theme=light] .om-qa-pool option { background:var(--card,#fff) }
@@ -1916,8 +1952,17 @@ function omQuotaActivityStyles() {
     .om-qa-chart text { font:inherit; font-size:11px; fill:var(--om-hm-text); font-variant-numeric:tabular-nums }
     .om-qa-chart rect { cursor:pointer; touch-action:pan-y }
     .om-qa-capacity { padding:10px 0 2px; border-top:1px solid var(--om-hm-border); overflow-wrap:anywhere; line-height:1.5; font-size:12px; color:var(--om-hm-text); font-variant-numeric:tabular-nums }
-    .om-qa-capacity > summary { cursor:pointer; font-weight:500; color:var(--om-hm-text); width:fit-content; max-width:100% }
-    .om-qa-capacity > summary:focus-visible { outline:2px solid var(--om-hm-accent); outline-offset:2px }
+    .om-qa-capacity > summary { list-style:none; cursor:pointer; font-weight:500; color:var(--om-hm-text); width:fit-content; max-width:100%; user-select:none }
+    .om-qa-capacity > summary::-webkit-details-marker { display:none }
+    .om-qa-capacity > summary::before {
+      content:''; display:inline-block; width:6px; height:6px; margin-inline-end:8px; vertical-align:middle;
+      border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; opacity:.72;
+      transform:translateY(-2px) rotate(45deg); transition:transform 160ms ease, opacity 140ms ease
+    }
+    .om-qa-capacity[open] > summary::before { transform:translateY(1px) rotate(225deg); opacity:.95 }
+    .om-qa-capacity > summary:hover::before { opacity:1 }
+    .om-qa-capacity > summary:focus-visible { outline:2px solid var(--om-hm-accent); outline-offset:2px; border-radius:4px }
+    @media (prefers-reduced-motion:reduce) { .om-qa-capacity > summary::before { transition:none } }
     .om-qa-capacity > summary strong { margin-inline-start:6px; font-weight:500 }
     .om-qa-capacity > summary .om-qa-note { display:block; margin-top:3px; font-weight:400 }
     .om-qa-capacity:not([open]) > summary .om-qa-note:not([data-qa-insufficient]) { display:none }

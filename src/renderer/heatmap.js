@@ -3612,10 +3612,15 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-range-btn:hover {
       color: var(--om-hm-text);
     }
+    .om-hm-range-btn:focus-visible,
+    .om-v-subbar-btn:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, var(--om-hm-accent));
+      outline-offset: 1px;
+    }
     .om-hm-range-btn.is-active {
-      background: color-mix(in srgb, var(--om-hm-accent) 22%, transparent);
-      color: var(--om-hm-text);
-      font-weight: 450;
+      background: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--om-hm-accent) 22%, transparent));
+      color: var(--ag-host-accent-on-soft, var(--om-hm-text));
+      font-weight: 500;
     }
     .om-hm-stage {
       width: 100%;
@@ -5153,9 +5158,9 @@ function omHmEnsureStyles(containerEl) {
       align-items: center;
       gap: 2px;
       padding: 2px;
-      border-radius: 8px;
+      border-radius: 999px;
       border: 1px solid var(--om-hm-border);
-      background: var(--om-hm-m-elev);
+      background: var(--om-hm-surface);
       max-width: 100%;
       flex-wrap: wrap;
     }
@@ -5167,30 +5172,25 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-subbar-btn {
       appearance: none;
-      border: 1px solid transparent;
+      border: none;
       background: transparent;
-      color: var(--om-hm-text);
-      opacity: 0.78;
-      border-radius: 6px;
-      padding: 3px 9px;
+      color: var(--om-hm-muted);
+      border-radius: 999px;
+      padding: 4px 10px;
       font-size: 11.5px;
       font-weight: 400;
       line-height: 1.35;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      transition: background-color 140ms ease, color 140ms ease;
     }
     .om-v-subbar-btn:hover {
-      opacity: 1;
       color: var(--om-hm-text);
     }
     .om-v-subbar-btn.is-active {
-      opacity: 1;
-      background: var(--om-hm-m-btn-active-bg);
-      border-color: var(--om-hm-accent);
-      color: var(--om-hm-text);
-      font-weight: 450;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+      background: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--om-hm-accent) 22%, transparent));
+      color: var(--ag-host-accent-on-soft, var(--om-hm-text));
+      font-weight: 500;
     }
     .om-v-subbar-desc {
       font-size: 11px;
@@ -13401,6 +13401,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   function destroy() {
     if (st.disposed) return;
     st.disposed = true;
+    try { st.opts?.onCloseSelect?.(); } catch { }
     try { st.resizeObserver?.disconnect?.(); } catch { }
     st.resizeObserver = null;
     try { st.paletteEventCleanup?.(); } catch { }

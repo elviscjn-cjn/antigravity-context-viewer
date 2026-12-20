@@ -615,24 +615,35 @@ function omCollabEnsureStyles(containerEl) {
     .om-collab-seg {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      border: 1px solid var(--om-border);
+      background: var(--om-surface);
       flex-wrap: wrap;
     }
     .om-collab-pill {
       appearance: none;
-      border: 1px solid var(--om-border);
+      border: none;
       background: transparent;
       color: var(--om-muted);
       border-radius: 999px;
-      padding: 3px 9px;
-      font-size: 11px;
+      padding: 4px 10px;
+      font-size: 11.5px;
       cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .om-collab-pill:hover {
+      color: var(--om-text);
+    }
+    .om-collab-pill:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, var(--om-accent));
+      outline-offset: 1px;
     }
     .om-collab-pill.is-active {
-      background: color-mix(in srgb, var(--om-accent) 18%, transparent);
-      border-color: color-mix(in srgb, var(--om-accent) 48%, transparent);
-      color: var(--om-text);
-      font-weight: 450;
+      background: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--om-accent) 22%, transparent));
+      color: var(--ag-host-accent-on-soft, var(--om-text));
+      font-weight: 500;
     }
     .om-collab-input {
       height: 25px;

@@ -2604,3 +2604,97 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
   assert.ok(arRulerTxt.includes('\u206610% – 10000%\u2069'));
   ctrl.destroy();
 });
+
+test('quota activity aligns pool selector with custom themed dropdown, segmented pills, and disclosure chevrons', () => {
+  const selectCalls = [];
+  let closedCount = 0;
+  const fixture = activityFixture();
+  const { ctrl, get, all, context } = activityPage(fixture, undefined, 23, false, {
+    createSelect(cfg) {
+      selectCalls.push(cfg);
+      const btn = context.document.createElement('button');
+      btn.type = 'button';
+      btn.className = ['ag-ph-select-trigger', cfg.extraClass].filter(Boolean).join(' ');
+      if (cfg.dataAttr) btn.setAttribute(cfg.dataAttr, 'true');
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+      if (cfg.disabled) btn.disabled = true;
+      let val = cfg.value;
+      Object.defineProperty(btn, 'value', {
+        configurable: true,
+        get: () => val,
+        set: (next) => { val = String(next ?? ''); }
+      });
+      btn.addEventListener('change', () => cfg.onChange?.(val));
+      btn._pick = (next) => { val = next; cfg.onChange?.(next); };
+      return btn;
+    },
+    onCloseSelect() { closedCount++; }
+  });
+
+  // Metric toggle sits inside rounded segmented pill track
+  const metricSeg = get('.om-qa-seg');
+  assert.ok(metricSeg, 'metric switcher uses .om-qa-seg segmented pill container');
+  assert.equal(metricSeg.getAttribute('role'), 'group');
+  assert.equal(metricSeg.querySelectorAll('[data-om-metric]').length, 2);
+
+  // Switch to quota metric -> renders custom themed dropdown trigger instead of raw <select>
+  get('[data-om-metric="quota"]').click();
+  const poolTrigger = get('[data-om-quota-pool]');
+  assert.equal(poolTrigger.tagName, 'button');
+  assert.ok(poolTrigger.classList.contains('ag-ph-select-trigger'));
+  assert.ok(poolTrigger.classList.contains('om-qa-pool-trigger'));
+  assert.equal(poolTrigger.getAttribute('aria-haspopup'), 'listbox');
+  assert.equal(poolTrigger.value, pool);
+  assert.equal(selectCalls.at(-1).items.length, 2);
+  assert.equal(selectCalls.at(-1).disabled, false);
+
+  // Selecting another pool via callback switches active pool cleanly
+  poolTrigger._pick(thirdParty);
+  assert.equal(get('[data-om-quota-pool]').value, thirdParty);
+
+  // Slot line toolbar wraps compare/trend and 7D/14D/30D inside .om-qa-seg tracks
+  ctrl.setSubview('day', 'daily_slots_line');
+  assert.ok(all('.om-qa-seg').length >= 2, 'slot line compare/trend uses .om-qa-seg');
+  get('[data-qa-mode="trend"]').click();
+  assert.ok(all('.om-qa-seg').length >= 3, 'slot line 7D/14D/30D span selector uses .om-qa-seg');
+
+  // Empty pools pass disabled=true into createSelect
+  ctrl.update({ quotaLedger: { pools: [], byPool: {} } });
+  assert.equal(get('[data-om-quota-pool]').disabled, true);
+  assert.equal(selectCalls.at(-1).disabled, true);
+
+  // Destroying heatmap closes any open themed select menu
+  ctrl.destroy();
+  assert.ok(closedCount >= 1);
+
+  // Source contracts for unified disclosure chevrons and Insights wiring
+  const rootDir = path.join(__dirname, '..');
+  const insightsSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'insights-and-views.js'), 'utf8');
+  assert.match(insightsSrc, /createSelect:\s*\(selectOpts\)\s*=>\s*createThemedSelect\(/);
+  assert.match(insightsSrc, /onCloseSelect:\s*\(\)\s*=>\s*closeThemedSelectMenu\(/);
+  const qaSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'quota-activity.js'), 'utf8');
+  assert.match(qaSrc, /\.om-qa-capacity > summary::-webkit-details-marker\s*\{\s*display:none\s*\}/);
+  const settingsSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.match(settingsSrc, /#ag-ns-probe-audit summary::-webkit-details-marker\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(settingsSrc, /\.ag-ac-subdetails > summary::-webkit-details-marker\s*\{\s*display:\s*none;\s*\}/);
+  const extSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'external-models-ui.js'), 'utf8');
+  assert.match(extSrc, /\.ctx-ext-pricing-details > summary::-webkit-details-marker\s*\{\s*display:\s*none;\s*\}/);
+
+  // Unified 999px pill segmented controls across heatmap subbar, context-inspector, agent-collab, and speed-compare
+  const hmSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'heatmap.js'), 'utf8');
+  assert.match(hmSrc, /\.om-v-subbar-pills\s*\{[^}]*border-radius:\s*999px;/);
+  assert.match(hmSrc, /\.om-v-subbar-btn\s*\{[^}]*border-radius:\s*999px;/);
+  assert.doesNotMatch(hmSrc, /\.om-v-subbar-btn\s*\{[^}]*opacity:\s*0\.78/);
+
+  const ciSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'context-inspector.js'), 'utf8');
+  assert.match(ciSrc, /\.om-ctx-seg-group\s*\{[^}]*border-radius:\s*999px;/);
+  assert.match(ciSrc, /\.om-ctx-seg-btn\s*\{[^}]*border-radius:\s*999px;/);
+
+  const acSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'agent-collab-hub.js'), 'utf8');
+  assert.match(acSrc, /\.om-collab-seg\s*\{[^}]*border-radius:\s*999px;[^}]*border:\s*1px solid var\(--om-border\)/);
+
+  const spdSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'model-speed-compare.js'), 'utf8');
+  assert.match(spdSrc, /\.ag-spd-seg\s*\{[^}]*border-radius:\s*999px;/);
+  assert.match(spdSrc, /\.ag-spd-picker-search:focus-visible\s*\{[^}]*outline:\s*2px solid/);
+});
