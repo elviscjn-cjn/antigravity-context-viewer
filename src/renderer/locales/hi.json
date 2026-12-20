@@ -6422,5 +6422,22 @@
   "composer.daily.legendToday": "आज",
   "composer.daily.legendYesterday": "कल",
   "composer.daily.barTodayShort": "आज",
-  "composer.daily.barYesterdayShort": "कल"
+  "composer.daily.barYesterdayShort": "कल",
+  "extModels.subagent.title": "सब-एजेंट मॉडल रूटिंग",
+  "extModels.subagent.desc": "सब-एजेंट कॉल के लिए बाहरी मॉडल चुनें; हल्की आंतरिक होस्ट जाँच सीधे ही चलेंगी।",
+  "extModels.subagent.modeDefault": "होस्ट डिफ़ॉल्ट",
+  "extModels.subagent.modeFollowActive": "सक्रिय बाहरी मॉडल का अनुसरण करें",
+  "extModels.subagent.modeCustom": "कस्टम चयन",
+  "extModels.subagent.followHint": "मुख्य चैट में बाहरी मॉडल उपयोग होने पर सब-एजेंट वही मॉडल अपनाते हैं; मूल सत्र और आंतरिक अनुरोध सीधे जाते हैं।",
+  "extModels.subagent.targetLabel": "डिफ़ॉल्ट सब-एजेंट मॉडल",
+  "extModels.subagent.selectPlaceholder": "सक्रिय बाहरी मॉडल चुनें",
+  "extModels.subagent.noModelsHint": "कृपया पहले नीचे कम से कम एक बाहरी मॉडल सक्षम करें",
+  "extModels.subagent.slotOverridesToggle": "मॉडल स्तर के अनुसार अलग चयन (वैकल्पिक)",
+  "extModels.subagent.slotFlashLite": "Flash Lite स्लॉट",
+  "extModels.subagent.slotFlash": "Flash स्लॉट",
+  "extModels.subagent.slotPro": "Pro स्लॉट",
+  "extModels.subagent.inheritDefault": "ऊपर दिए डिफ़ॉल्ट सब-एजेंट मॉडल का उपयोग करें",
+  "compactRightPane.quotaSharedPool": "साझा पूल",
+  "compactRightPane.quotaEnterpriseSharedHint": "एंटरप्राइज़ साझा कोटा पूल",
+  "compactRightPane.quotaEnterprisePaygHint": "API दर पर प्रति टोकन बिलिंग"
 }

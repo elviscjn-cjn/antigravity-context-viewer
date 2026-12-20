@@ -6422,5 +6422,22 @@
   "composer.daily.legendToday": "Bugün",
   "composer.daily.legendYesterday": "Dün",
   "composer.daily.barTodayShort": "Bugün",
-  "composer.daily.barYesterdayShort": "Dün"
+  "composer.daily.barYesterdayShort": "Dün",
+  "extModels.subagent.title": "Alt Ajan Model Yönlendirme",
+  "extModels.subagent.desc": "Alt ajan çağrılarının hangi harici modeli kullanacağını özelleştirin; hafif dahili sistem kontrolleri doğrudan kalır.",
+  "extModels.subagent.modeDefault": "Ana Sistem Varsayılanı",
+  "extModels.subagent.modeFollowActive": "Etkin Harici Modeli İzle",
+  "extModels.subagent.modeCustom": "Özel Seçim",
+  "extModels.subagent.followHint": "Alt ajanlar ana sohbetteki etkin harici modeli devralır; yerleşik oturumlar ve dahili istekler doğrudan gider.",
+  "extModels.subagent.targetLabel": "Varsayılan Alt Ajan Modeli",
+  "extModels.subagent.selectPlaceholder": "Etkin bir harici model seçin",
+  "extModels.subagent.noModelsHint": "Önce aşağıdan en az bir harici modeli etkinleştirin",
+  "extModels.subagent.slotOverridesToggle": "Model Seviyesine Göre Geçersiz Kılma (İsteğe Bağlı)",
+  "extModels.subagent.slotFlashLite": "Flash Lite Yuvası",
+  "extModels.subagent.slotFlash": "Flash Yuvası",
+  "extModels.subagent.slotPro": "Pro Yuvası",
+  "extModels.subagent.inheritDefault": "Varsayılan Alt Ajan Modelini İzle",
+  "compactRightPane.quotaSharedPool": "Paylaşımlı",
+  "compactRightPane.quotaEnterpriseSharedHint": "Kurumsal paylaşımlı kota havuzu",
+  "compactRightPane.quotaEnterprisePaygHint": "API fiyatlandırmasıyla jeton başına ücret"
 }

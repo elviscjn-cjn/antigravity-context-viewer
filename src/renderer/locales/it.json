@@ -6422,5 +6422,22 @@
   "composer.daily.legendToday": "Oggi",
   "composer.daily.legendYesterday": "Ieri",
   "composer.daily.barTodayShort": "Oggi",
-  "composer.daily.barYesterdayShort": "Ieri"
+  "composer.daily.barYesterdayShort": "Ieri",
+  "extModels.subagent.title": "Instradamento modelli subagente",
+  "extModels.subagent.desc": "Personalizza quale modello esterno usano le chiamate subagente; i controlli interni leggeri restano diretti.",
+  "extModels.subagent.modeDefault": "Predefinito host",
+  "extModels.subagent.modeFollowActive": "Segui modello esterno attivo",
+  "extModels.subagent.modeCustom": "Personalizzato",
+  "extModels.subagent.followHint": "I subagenti ereditano il modello esterno attivo dalla chat principale; sessioni native e richieste interne restano dirette.",
+  "extModels.subagent.targetLabel": "Modello subagente predefinito",
+  "extModels.subagent.selectPlaceholder": "Seleziona un modello esterno abilitato",
+  "extModels.subagent.noModelsHint": "Abilita prima almeno un modello esterno qui sotto",
+  "extModels.subagent.slotOverridesToggle": "Override per fascia di modello (Opzionale)",
+  "extModels.subagent.slotFlashLite": "Slot Flash Lite",
+  "extModels.subagent.slotFlash": "Slot Flash",
+  "extModels.subagent.slotPro": "Slot Pro",
+  "extModels.subagent.inheritDefault": "Segui modello subagente predefinito",
+  "compactRightPane.quotaSharedPool": "Condiviso",
+  "compactRightPane.quotaEnterpriseSharedHint": "Pool di quote aziendale condiviso",
+  "compactRightPane.quotaEnterprisePaygHint": "Fatturato per token a tariffa API"
 }

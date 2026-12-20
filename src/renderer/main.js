@@ -26973,7 +26973,11 @@
         if (idx > 0) nodes.push(mk('csb-quota-sep', '', { 'aria-hidden': 'true' }));
         nodes.push(mk('csb-quota-pool', poolDisplayName(p), { role: 'rowheader', 'data-pool-key': String(p.poolKey || '') }));
         const pair = (!p.noPermission && pairFn) ? pairFn(p.buckets || []) : { bucket5h: null, bucket7d: null };
-        if (!p.noPermission && p.isEnterpriseShared && !pair.bucket7d && !pair.bucket5h) {
+        const hasRealPairValues = Boolean(
+          (pair.bucket7d && pair.bucket7d.remainingFraction != null)
+          || (pair.bucket5h && pair.bucket5h.remainingFraction != null)
+        );
+        if (!p.noPermission && p.isEnterpriseShared && !hasRealPairValues) {
           const isPaygMode = p.quotaModel === 'payg_usage';
           nodes.push(mk('csb-quota-win', isPaygMode ? 'PAYG' : 'TEAM'));
           nodes.push(mk('csb-quota-pct', isPaygMode ? 'PAYG' : t('quota.short.shared_pool'), { 'data-tone': 'ok' }));
@@ -63543,9 +63547,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       : null) || view.pools[0] || null;
     if (targetPool?.isEnterpriseShared && !targetPool.noPermission) {
       const est = targetPool.tokenEstimate || targetPool.primaryBucket?.tokenEstimate;
-      const used = est?.cycleTokensUsed;
-      const text = used != null ? core.formatApproxTokensShort(used) + (est.cycleCostUsd != null ? ' · $' + est.cycleCostUsd.toFixed(2) : '') : t('quota.short.shared_pool');
-      return { ...view, badge: { ...view.badge, fraction: null, tag: '7D', text, dualBuckets: null, pace: null } };
+      const used = Number(est?.cycleTokensUsed);
+      const hasUsage = Number.isFinite(used) && used > 0;
+      const isPaygMode = (targetPool.quotaModel || targetPool.primaryBucket?.quotaModel) === 'payg_usage';
+      const fallbackLabel = isPaygMode ? 'PAYG' : t('quota.short.shared_pool');
+      const text = hasUsage
+        ? core.formatApproxTokensShort(used) + (est.cycleCostUsd != null ? ' · $' + Number(est.cycleCostUsd).toFixed(2) : '')
+        : fallbackLabel;
+      return {
+        ...view,
+        badge: {
+          ...view.badge,
+          fraction: null,
+          tag: hasUsage ? '7D' : '',
+          text,
+          dualBuckets: null,
+          pace: null
+        }
+      };
     }
     if (!targetPool || !Array.isArray(targetPool.buckets) || !targetPool.buckets.length) {
       return { ...view, badge: { ...(view.badge || {}), windowMode: mode, dualBuckets: null } };
@@ -63661,9 +63680,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       };
     }
 
-    const teamPlan = core?.classifyEnterpriseOrTeamPlan?.({ tierName: base.planTierName, ...ANTIGRAVITY_TOKEN_DATA.planStatus });
+    const livePlan = ANTIGRAVITY_TOKEN_DATA.planStatus && typeof ANTIGRAVITY_TOKEN_DATA.planStatus === 'object'
+      ? ANTIGRAVITY_TOKEN_DATA.planStatus
+      : null;
+    const teamPlan = core?.classifyEnterpriseOrTeamPlan?.({
+      ...(livePlan || {}),
+      planTierName: base.planTierName || livePlan?.tierName || null,
+      planTierKey: base.planTierKey || livePlan?.tierKey || null,
+      planTierId: base.planTierId || livePlan?.tierId || null,
+      planTeamsTier: base.planTeamsTier || livePlan?.teamsTier || null
+    });
+    const hasEnterpriseSignalInPools = (base.pools || []).some(p => Boolean(p && p.isEnterpriseShared && !p.noPermission));
+    const isEnterpriseView = Boolean(teamPlan?.isEnterpriseOrTeam || hasEnterpriseSignalInPools);
     const updatedPools = (base.pools || []).map(p => {
-      p = core?.normalizeEnterprisePool?.(p, teamPlan?.isEnterpriseOrTeam, nowMs) || p;
+      p = core?.normalizeEnterprisePool?.(p, isEnterpriseView, nowMs) || p;
+      if (p?.isEnterpriseShared && (teamPlan?.isPayg || (p.poolKey === 'shared_3p_pool' && (teamPlan?.kind === 'team_standard' || teamPlan?.kind === 'team_premium')))) {
+        if (p.quotaModel !== 'payg_usage') {
+          p = {
+            ...p,
+            quotaModel: 'payg_usage',
+            statusLabel: t('quota.short.payg'),
+            percentText: 'PAYG',
+            primaryBucket: p.primaryBucket ? { ...p.primaryBucket, quotaModel: 'payg_usage', windowKey: 'payg', windowShort: 'PAYG', percentText: 'PAYG' } : p.primaryBucket
+          };
+        }
+      }
       const nextBuckets = (p.buckets || []).map(b => {
         if (!b.resetTimeIso || !core?.formatQuotaResetMeta) return { ...b };
         const rm = core.formatQuotaResetMeta(b.resetTimeIso, nowMs);
@@ -64867,9 +64908,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
       const frac = bucket?.remainingFraction ?? null;
       const validFrac = statusOverride !== 'no_permission' && frac != null && Number.isFinite(Number(frac));
-      const bStatus = statusOverride || (!validFrac
-        ? 'unknown'
-        : (bucket.isExhausted || frac === 0 ? 'exhausted' : (frac <= 0.2 ? 'low' : 'available')));
+      const isEntSharedBucket = Boolean(bucket?.isEnterpriseShared && !validFrac && statusOverride !== 'no_permission');
+      const bStatus = statusOverride || (isEntSharedBucket
+        ? (view.syncState === 'stale' ? 'stale' : 'available')
+        : (!validFrac
+          ? 'unknown'
+          : (bucket.isExhausted || frac === 0 ? 'exhausted' : (frac <= 0.2 ? 'low' : 'available'))));
       const pace = !paceSuppressed && bucket?.pace && bucket.pace.available ? bucket.pace : null;
 
       setQuotaAttrIfChanged(winEl, 'data-quota-state', bStatus);
@@ -64880,7 +64924,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
 
       if (ringEl) {
-        const dashOffset = validFrac ? (CSB_RING_C * (1 - Math.max(0, Math.min(1, Number(frac))))).toFixed(2) : CSB_RING_C.toFixed(2);
+        const dashOffset = validFrac
+          ? (CSB_RING_C * (1 - Math.max(0, Math.min(1, Number(frac))))).toFixed(2)
+          : (isEntSharedBucket ? '0.00' : CSB_RING_C.toFixed(2));
         setQuotaAttrIfChanged(ringEl, 'stroke-dashoffset', dashOffset);
       }
       if (dotEl) {
@@ -64915,8 +64961,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (altWarnEl) setQuotaHiddenIfChanged(altWarnEl, true);
     } else if (pool.isEnterpriseShared) {
       for (const id of ['5h', '7d']) setQuotaHiddenIfChanged(el('csb-quota-' + id), true);
-      applyWin('csb-quota-single', 'csb-quota-ring-single', 'csb-quota-dot-single', 'csb-quota-text-single', '', pool.primaryBucket, null, false);
-      setQuotaTextIfChanged(el('csb-quota-text-single'), '7D ' + view.badge.text);
+      applyWin('csb-quota-single', 'csb-quota-ring-single', 'csb-quota-dot-single', 'csb-quota-text-single', '', pool.primaryBucket || { isEnterpriseShared: true, quotaModel: pool.quotaModel }, null, false);
+      const entSingleText = view.badge?.tag ? `${view.badge.tag} ${view.badge.text}` : (view.badge?.text || (pool.quotaModel === 'payg_usage' ? 'PAYG' : t('quota.short.shared_pool')));
+      setQuotaTextIfChanged(el('csb-quota-text-single'), entSingleText);
       if (altWarnEl) setQuotaHiddenIfChanged(altWarnEl, true);
     } else {
       const pairFn = typeof resolveQuotaWindowBucketPair === 'function' ? resolveQuotaWindowBucketPair : core?.resolveQuotaWindowBucketPair;

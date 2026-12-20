@@ -6422,5 +6422,22 @@
   "composer.daily.legendToday": "Dzisiaj",
   "composer.daily.legendYesterday": "Wczoraj",
   "composer.daily.barTodayShort": "Dziś",
-  "composer.daily.barYesterdayShort": "Wcz."
+  "composer.daily.barYesterdayShort": "Wcz.",
+  "extModels.subagent.title": "Routing modeli podagentów",
+  "extModels.subagent.desc": "Określ, z jakiego modelu zewnętrznego korzystają podagenty; lekkie wewnętrzne sprawdzenia hosta pozostają bezpośrednie.",
+  "extModels.subagent.modeDefault": "Domyślny hosta",
+  "extModels.subagent.modeFollowActive": "Zgodnie z aktywnym modelem",
+  "extModels.subagent.modeCustom": "Własny wybór",
+  "extModels.subagent.followHint": "Podagenty dziedziczą aktywny model zewnętrzny z głównego czatu; sesje natywne i żądania wewnętrzne pozostają bezpośrednie.",
+  "extModels.subagent.targetLabel": "Domyślny model podagenta",
+  "extModels.subagent.selectPlaceholder": "Wybierz włączony model zewnętrzny",
+  "extModels.subagent.noModelsHint": "Najpierw włącz poniżej co najmniej jeden model zewnętrzny",
+  "extModels.subagent.slotOverridesToggle": "Nadpisania dla poziomów modeli (Opcjonalnie)",
+  "extModels.subagent.slotFlashLite": "Slot Flash Lite",
+  "extModels.subagent.slotFlash": "Slot Flash",
+  "extModels.subagent.slotPro": "Slot Pro",
+  "extModels.subagent.inheritDefault": "Użyj domyślnego modelu podagenta",
+  "compactRightPane.quotaSharedPool": "Wspólna pula",
+  "compactRightPane.quotaEnterpriseSharedHint": "Współdzielona firmowa pula limitów",
+  "compactRightPane.quotaEnterprisePaygHint": "Rozliczane za token według stawek API"
 }
