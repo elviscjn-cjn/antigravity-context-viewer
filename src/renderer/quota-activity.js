@@ -434,7 +434,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     if (typeof getPanelDateLocale === 'function') {
       try { return getPanelDateLocale(st.lang); } catch { }
     }
-    return st.lang === 'zh-TW' ? 'zh-TW' : (st.lang === 'zh-CN' ? 'zh-CN' : (st.lang || 'en-US'));
+    const raw = String(st.lang || '').trim();
+    return raw || 'en-US';
   };
   const formatCalendarMonthTitle = (year, monthIndex) => {
     const loc = resolveDateLocale();
