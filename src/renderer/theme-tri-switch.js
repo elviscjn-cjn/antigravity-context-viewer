@@ -575,10 +575,10 @@
       .track:focus-visible { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
       .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 10px; pointer-events: none; z-index: 0; }
       .stop-hint { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--stop-hint-color, rgba(148,163,184,0.72)); opacity: 0.72;
-        transition: opacity 180ms ease, color 180ms ease; }
-      .stop-hint[data-active="true"] { opacity: 0; }
+        transition: opacity 180ms cubic-bezier(.22,1,.36,1), transform 180ms cubic-bezier(.22,1,.36,1), color 180ms ease; }
+      .stop-hint[data-active="true"] { opacity: 0; transform: scale(0.88); }
       .stop-hint svg { width: 44px; height: 44px; display: block; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-      .track:hover .stop-hint:not([data-active="true"]) { opacity: 0.92; }
+      .track:hover .stop-hint:not([data-active="true"]) { opacity: 0.92; transform: scale(1.04); }
       .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; will-change: transform; pointer-events: none; background: transparent; }
       /* 使用多段柔化锥形渐变 + 径向羽化遮罩替代逐帧离屏 filter:blur，保持流光观感同时消除 500Hz GPU 重度模糊重算 */
       .bloom { position: absolute; inset: -10px; border-radius: 36px; pointer-events: none; z-index: 1; opacity: .48; overflow: hidden;
@@ -600,6 +600,7 @@
         box-shadow: var(--thumb-shadow), inset 0 1.5px 1px var(--thumb-inner-hl), inset 0 -1.5px 4px rgba(0,0,0,.12);
         transition: transform .18s cubic-bezier(.22,1,.36,1); }
       .wrap.is-dragging .body { transform: scale(.97); }
+      .wrap:not(.is-dragging) .track:active .body { transform: scale(.955); }
       .reflect { position: absolute; inset: 0; border-radius: 28px; opacity: .2; pointer-events: none; overflow: hidden; }
       .reflect::before { content: ""; position: absolute; inset: -48%;
         background: conic-gradient(from 132deg, transparent 0deg, transparent 195deg, var(--glow-c1) 310deg, transparent 360deg); }
@@ -622,7 +623,12 @@
         to { transform: rotate(360deg); }
       }
       @media (prefers-reduced-motion: reduce) {
-        .bloom::before, .halo::before, .crisp::before, .reflect::before { animation: none !important; }
+        .bloom::before, .halo::before, .crisp::before, .reflect::before { animation: none !important; will-change: auto; }
+        .track, .body, .stop-hint { transition: none !important; }
+        .wrap.is-dragging .body,
+        .wrap:not(.is-dragging) .track:active .body,
+        .track:hover .stop-hint:not([data-active="true"]),
+        .stop-hint[data-active="true"] { transform: none !important; }
       }
       canvas { position: relative; z-index: 4; width: ${CANVAS_CSS}px; height: ${CANVAS_CSS}px; display: block; }
     `;
@@ -687,7 +693,7 @@
 
       const s = { progress: 0.5, mode: 'auto', animating: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
         glowAngle: 132, glowVelocity: 0.22, rafId: 0, pending: null, suspended: false, suspendedAt: 0, applied: false, lastFrameTs: 0, lastCanvasTs: 0, lastAngleWrite: 0,
-        stops: null, paletteTimer: 0, schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
+        stops: null, paletteTimer: 0, paletteRafId: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
         paletteBucket: -1, thumbAnim: null, animElapsedAtSuspend: 0, lastEffective: null };
       const now = () => (win.performance || Date).now();
       const reducedMotion = () => { try { return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; } };
@@ -705,18 +711,23 @@
       const computeCurrentStops = (overrideEffective = null) => {
         const eff = effectiveOf(s.mode, overrideEffective);
         const tokens = readHostTokens(hostEl, { document: doc, window: win, mode: s.mode, effective: eff });
-        return { stops: buildStops(tokens), eff };
+        const tokenSig = `${eff}|${tokens.isLight ? '1' : '0'}|${tokens.surface.join(',')}|${tokens.bg.join(',')}|${tokens.accent.join(',')}`;
+        return { stops: buildStops(tokens), eff, tokenSig };
       };
-      s.stops = buildStops(readHostTokens(hostEl, { document: doc, window: win, mode: s.mode, effective: effectiveOf(s.mode) }));
+      const bootStops = computeCurrentStops();
+      s.stops = bootStops.stops;
+      s.lastTokenSig = bootStops.tokenSig;
 
-      // 宿主配色刷新：主题变化后重算三档调色板（低频、去抖，不在换肤动画中途做布局读取）
+      // 宿主配色刷新：主题变化后重算三档调色板（低频、rAF 微批去抖 + 令牌签名 O(1) 跳过）
       const refreshHostPalette = (force = false, overrideEffective = null) => {
         if ((s.suspended || s.animating || s.dragging) && !force) return;
         try {
-          const { stops, eff } = computeCurrentStops(overrideEffective);
+          const { stops, eff, tokenSig } = computeCurrentStops(overrideEffective);
+          if (!force && tokenSig === s.lastTokenSig && eff === s.lastEffective) return;
           s.stops = stops;
+          s.lastTokenSig = tokenSig;
           s.lastEffective = eff;
-          hostEl.setAttribute('data-effective', eff);
+          if (hostEl.getAttribute('data-effective') !== eff) hostEl.setAttribute('data-effective', eff);
           s.paletteBucket = -1;
           const pal = applySwitchAtProgress(s.progress, { force: true });
           if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
@@ -732,6 +743,17 @@
           }
           refreshHostPalette(false, overrideEffective);
         }, Math.max(0, Number(delayMs) || 0));
+      };
+      const scheduleObserverPaletteRefresh = () => {
+        if (s.paletteRafId || s.paletteTimer || s.suspended || s.animating || s.dragging) return;
+        if (typeof win.requestAnimationFrame === 'function') {
+          s.paletteRafId = win.requestAnimationFrame(() => {
+            s.paletteRafId = 0;
+            schedulePaletteRefresh(60);
+          });
+        } else {
+          schedulePaletteRefresh(60);
+        }
       };
       const clearSchemeSyncTimers = () => {
         for (const tid of s.schemeSyncTimers) {
@@ -1003,6 +1025,15 @@
       track.addEventListener('pointerup', endDrag);
       track.addEventListener('pointercancel', endDrag);
       track.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && s.dragging) {
+          e.preventDefault();
+          s.dragging = false;
+          s.hasDragged = false;
+          wrap.classList.remove('is-dragging');
+          try { opts.onDragCancel?.(); } catch { }
+          choose(s.mode);
+          return;
+        }
         const idx = ORDER.indexOf(s.mode);
         if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); choose(ORDER[Math.max(0, idx - 1)]); }
         else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); choose(ORDER[Math.min(ORDER.length - 1, idx + 1)]); }
@@ -1022,7 +1053,7 @@
           s.ancestorObserver?.disconnect?.();
           s.ancestorObserver = null;
           if (!hostEl.parentElement || typeof win.MutationObserver !== 'function') return;
-          const ancObs = new win.MutationObserver(() => schedulePaletteRefresh(60));
+          const ancObs = new win.MutationObserver(() => scheduleObserverPaletteRefresh());
           let cur = hostEl.parentElement;
           let depth = 0;
           while (cur && cur !== doc.body && cur !== doc.documentElement && depth < 4) {
@@ -1036,7 +1067,7 @@
 
       // 宿主主题变化（原生设置页 / 系统深浅色）后重新贴合配色；首次挂载后再读一次（此时已插入菜单行）
       try {
-        s.hostObserver = new win.MutationObserver(() => schedulePaletteRefresh(60));
+        s.hostObserver = new win.MutationObserver(() => scheduleObserverPaletteRefresh());
         if (doc.body) s.hostObserver.observe(doc.body, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
         if (doc.documentElement) s.hostObserver.observe(doc.documentElement, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
         if (typeof win.matchMedia === 'function') {
@@ -1126,6 +1157,7 @@
         getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim) }),
         destroy() {
           try { win.cancelAnimationFrame?.(s.rafId); } catch { }
+          try { s.paletteRafId && win.cancelAnimationFrame?.(s.paletteRafId); } catch { }
           try { stopThumbAnimation(); } catch { }
           try { s.paletteTimer && win.clearTimeout(s.paletteTimer); } catch { }
           try { clearSchemeSyncTimers(); } catch { }

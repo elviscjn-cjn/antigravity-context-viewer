@@ -237,7 +237,8 @@ strong, b {
   width: 12.5px;
   height: 12.5px;
   flex-shrink: 0;
-  transition: transform 0.18s ease;
+  will-change: transform;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes agScSpin360 {
@@ -247,6 +248,10 @@ strong, b {
 
 .ag-sc-refresh-btn.is-spinning .ag-sc-refresh-icon {
   animation: agScSpin360 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ag-sc-refresh-btn[aria-busy="true"] .ag-sc-refresh-icon {
+  animation: agScSpin360 0.72s linear infinite;
 }
 
 /* 紧凑内联状态横幅 */
@@ -712,6 +717,12 @@ strong, b {
   border-color: var(--sc-accent);
 }
 
+.ag-sc-input:focus-visible {
+  border-color: var(--sc-accent);
+  outline: 2px solid var(--sc-accent-border);
+  outline-offset: 1px;
+}
+
 select.ag-sc-input {
   appearance: none;
   -webkit-appearance: none;
@@ -739,7 +750,7 @@ select.ag-sc-input {
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 0.1s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
 }
 
 .ag-sc-btn:hover:not(:disabled) {
@@ -747,8 +758,19 @@ select.ag-sc-input {
   background: var(--sc-card-hover);
 }
 
-.ag-sc-btn:active:not(:disabled) {
-  transform: scale(0.97);
+.ag-sc-btn:active:not(:disabled),
+.ag-sc-status-btn:active:not(:disabled),
+.ag-sc-refresh-btn:active:not(:disabled),
+.ag-sc-acc-switch-btn:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.ag-sc-btn:focus-visible,
+.ag-sc-status-btn:focus-visible,
+.ag-sc-refresh-btn:focus-visible,
+.ag-sc-acc-switch-btn:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: 2px;
 }
 
 .ag-sc-btn:disabled {
@@ -1029,7 +1051,15 @@ input.cv-toggle-switch:focus-visible {
 }
 
 .cv-tab-pill:active {
-  transform: scale(0.97);
+  transform: scale(0.965);
+}
+
+.cv-tab-pill:focus-visible,
+#cv-model-panel summary:focus-visible,
+.cv-usage-summary:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 .cv-tab-pill.is-active {
@@ -1448,4 +1478,37 @@ input.cv-toggle-switch:focus-visible {
   overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-sc-refresh-btn.is-spinning .ag-sc-refresh-icon,
+  .ag-sc-refresh-btn[aria-busy="true"] .ag-sc-refresh-icon {
+    animation: none !important;
+    will-change: auto;
+  }
+
+  .ag-sc-bar-seg,
+  .ag-sc-btn,
+  .ag-sc-status-btn,
+  .ag-sc-refresh-btn,
+  .ag-sc-refresh-icon,
+  .ag-sc-acc-item,
+  .ag-sc-input,
+  .cv-chevron,
+  .cv-tab-pill,
+  .cv-save-btn,
+  input.cv-toggle-switch,
+  input.cv-toggle-switch::after,
+  .cv-check input[type="checkbox"],
+  #cv-model-panel details.cv-model-card {
+    transition: none !important;
+  }
+
+  .ag-sc-btn:active:not(:disabled),
+  .ag-sc-status-btn:active:not(:disabled),
+  .ag-sc-refresh-btn:active:not(:disabled),
+  .ag-sc-acc-switch-btn:active:not(:disabled),
+  .cv-tab-pill:active {
+    transform: none !important;
+  }
 }
