@@ -4,7 +4,7 @@
  * 模块 B 专项单测：
  * 1. 开启「允许插件直接请求 Google 接口」（含别名字段）后，未登录备用账号走代理/直连 OAuth 刷新并提取真实 5H/7D 配额与实时可用模型家族标签
  * 2. 实时套餐可用模型核实（Ultra vs Pro 差异化真实可用模型、无快照待核实与完整模型清单 tooltip）
- * 3. 视觉净化：零节日帽饰 SVG/DOM、零刺眼亮紫色硬编码，PRO 深碳银蓝金属徽标与中性钴蓝开关令牌
+ * 3. 视觉对齐：零节日帽饰 SVG/DOM，PRO 徽标严格复用原版电光蓝紫渐变胶囊（与侧栏账号条 1:1 一致），布尔开关使用中性钴蓝令牌
  * 4. usage-billing-center.js 与 context-settings-ui.js 布尔开关原地零重建切换（根子节点/Canvas/账号行引用不变 + 短时乐观锁防竞态回弹）
  * 5. 批量/单行刷新完成后自动同步后端最新 overview，杜绝停留在旧快照或缺少 refresh_token 静默无反馈
  */
@@ -581,17 +581,147 @@ test('2. 实时套餐可用模型核实：区分 Ultra 与 Pro 真实可用模�
   assert.match(uiMetaEmpty.tooltip, /Google AI Pro/);
 });
 
-test('3. 视觉净化：账号页源码与样式不含节日帽饰 SVG/圣诞字样及刺眼亮紫色硬编码，PRO 徽标为深碳银蓝金属质感', () => {
+test('3. 视觉对齐与模型过滤：零节日帽饰 SVG/DOM，PRO 徽标严格保持原版蓝紫渐变胶囊，agentModelSorts 准确提取 Helium/Orchestrator 并剔除下架 Flash/Argon 与外接 DeepSeek', async () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   const css = ctxUi.buildNativeSettingsPageCss();
-  const html = ctxUi.buildHostAccountsPageHtml();
 
   assert.doesNotMatch(uiSrc, /sa-xmas-hat|ag-active-avatar-hat-svg|圣诞|santa/i, '源码严禁残留节日帽饰 SVG 或圣诞字样');
-  assert.doesNotMatch(css, /#(?:7c5cff|6366f1|7c3aed|8b5cf6|a855f7)\b/i, '设置与账号页 CSS 严禁残留刺眼亮紫色硬编码');
-  assert.doesNotMatch(html, /#(?:7c5cff|6366f1|7c3aed|8b5cf6|a855f7)\b/i, '账号页 HTML 严禁残留刺眼亮紫色硬编码');
-  assert.match(css, /#ag-ac-root\s+\.ag-ac-mini-tag\.ag-plan-tier-badge\[data-tier="pro"\]/, 'PRO 徽标必须有深碳/银蓝金属覆写样式');
-  assert.match(css, /--ag-ac-pro-bg:\s*linear-gradient\(135deg,\s*#222d3d/i, 'PRO 徽标必须使用克制深碳银蓝渐变');
-  assert.match(css, /--ag-ns-switch-on:\s*#2f6feb/i, '布尔开关必须使用中性钴蓝令牌而非刺眼亮紫');
+  assert.doesNotMatch(css, /#ag-ac-root\s+\.ag-ac-mini-tag\.ag-plan-tier-badge\[data-tier="pro"\]/, '严禁将原版 PRO 蓝紫渐变徽标覆写为暗灰深碳银蓝');
+  assert.match(css, /--ag-ac-pro-bg:\s*linear-gradient\(135deg,\s*#2563eb\s+0%,\s*#4f46e5\s+48%,\s*#7c3aed\s+100%\)/i, 'PRO 兜底徽标必须与侧栏原版蓝紫渐变胶囊一致');
+  assert.match(css, /\.ag-ac-mini-tag\.ag-plan-tier-badge\s*\{[^}]*border-radius:\s*999px/i, 'PRO 套餐徽标必须保持原版圆角胶囊形态');
+  assert.match(css, /--ag-ns-switch-on:\s*#2f6feb/i, '布尔开关保持中性钴蓝令牌');
+
+  // 1) 验证真实 CloudCode v1internal:fetchAvailableModels 载荷：
+  // agentModelSorts 含 Neon/Carbon/Helium/Hydrogen/Claude 5.5，同时 imageGenerationModelIds / tieredModelIds 含已下架的 3.1 Flash Image / 3.5 Flash Lite / 3.8 Flash
+  const nowMs = Date.now();
+  const realLikeFetch = async (url) => {
+    const u = String(url);
+    if (u.includes(':loadCodeAssist')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          cloudaicompanionProject: 'aicode-consumers',
+          paidTier: { id: 'g1-pro-tier', name: 'Google AI Pro' }
+        })
+      };
+    }
+    if (u.includes(':fetchAvailableModels')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          agentModelSorts: [{
+            displayName: 'Recommended',
+            groups: [{
+              modelIds: [
+                'gemini-4-neon-high', 'gemini-4-neon-medium',
+                'gemini-4-carbon-medium', 'gemini-4-carbon-high',
+                'gemini-helium-high', 'gemini-helium-xhigh', 'gemini-helium-medium',
+                'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high',
+                'claude-opus-5-5-medium', 'claude-sonnet-5-5-medium'
+              ]
+            }]
+          }],
+          imageGenerationModelIds: ['gemini-nano-banana-3', 'gemini-3.1-flash-image'],
+          tieredModelIds: {
+            flashLite: ['gemini-3.5-flash-lite'],
+            flash: ['gemini-3.8-flash-tiered'],
+            pro: ['gemini-3.8-flash-tiered']
+          },
+          models: {
+            'gemini-4-neon-high': { displayName: 'Gemini Neon (High)', model: 'MODEL_PLACEHOLDER_M532', quotaInfo: { remainingFraction: 1 } },
+            'gemini-4-neon-medium': { displayName: 'Gemini Neon (Medium)', model: 'MODEL_PLACEHOLDER_M533', quotaInfo: { remainingFraction: 1 } },
+            'gemini-4-carbon-medium': { displayName: 'Gemini Carbon (Medium)', model: 'MODEL_PLACEHOLDER_M437', quotaInfo: { remainingFraction: 1 } },
+            'gemini-4-carbon-high': { displayName: 'Gemini Carbon (High)', model: 'MODEL_PLACEHOLDER_M427', quotaInfo: { remainingFraction: 1 } },
+            'gemini-helium-high': { displayName: 'Gemini Helium (High)', model: 'MODEL_PLACEHOLDER_M556', quotaInfo: { remainingFraction: 1 } },
+            'gemini-helium-xhigh': { displayName: 'Gemini Helium (XHigh)', model: 'MODEL_PLACEHOLDER_M559', quotaInfo: { remainingFraction: 1 } },
+            'gemini-helium-medium': { displayName: 'Gemini Helium (Medium)', model: 'MODEL_PLACEHOLDER_M557', quotaInfo: { remainingFraction: 1 } },
+            'gemini-4-hydrogen-medium': { displayName: 'Gemini Hydrogen (Medium)', model: 'MODEL_PLACEHOLDER_M526', quotaInfo: { remainingFraction: 1 } },
+            'gemini-4-hydrogen-high': { displayName: 'Gemini Hydrogen (High)', model: 'MODEL_PLACEHOLDER_M525', quotaInfo: { remainingFraction: 1 } },
+            'claude-opus-5-5-medium': { displayName: 'Claude Opus 5.5 (Medium)', model: 'MODEL_PLACEHOLDER_M401', quotaInfo: { remainingFraction: 0.97 } },
+            'claude-sonnet-5-5-medium': { displayName: 'Claude Sonnet 5.5 (Medium)', model: 'MODEL_PLACEHOLDER_M404', quotaInfo: { remainingFraction: 0.97 } },
+            'gemini-3.1-flash-image': { displayName: 'Gemini 3.1 Flash Image', model: 'MODEL_PLACEHOLDER_M21' },
+            'gemini-3.5-flash-lite': { displayName: 'Gemini 3.5 Flash Lite', model: 'MODEL_PLACEHOLDER_M198' },
+            'gemini-3.8-flash-tiered': { model: 'MODEL_PLACEHOLDER_M322' },
+            'gemini-nano-banana-3': { displayName: 'Nano Banana 3', model: 'MODEL_PLACEHOLDER_M470' },
+            'gemini-4-argon-high': { displayName: 'Gemini 4 Argon (High)', model: 'MODEL_PLACEHOLDER_M417' }
+          }
+        })
+      };
+    }
+    if (u.includes(':retrieveUserQuotaSummary')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          groups: [
+            { groupId: 'gemini', displayName: 'Gemini', buckets: [{ bucketId: '5h', window: '5h', remainingFraction: 1 }] },
+            { groupId: '3p', displayName: 'Claude', buckets: [{ bucketId: '5h', window: '5h', remainingFraction: 0.97 }] }
+          ]
+        })
+      };
+    }
+    return { ok: false, status: 404, text: async () => 'not found' };
+  };
+
+  const ccRes = await accountsMod.fetchAccountQuotaViaCloudCode('tok-real-shape', {
+    email: 'pro-real@example.com',
+    fetch: realLikeFetch,
+    nowMs
+  });
+  assert.deepEqual(
+    ccRes.verifiedModels.families,
+    ['Neon', 'Carbon', 'Helium', 'Hydrogen', 'Orchestrator', 'Claude 5.5'],
+    `直连必须完整识别客户端模型选择器上架的 6 大家族并剔除 Flash/Argon: ${JSON.stringify(ccRes.verifiedModels)}`
+  );
+  assert.ok(!ccRes.verifiedModels.models.some((m) => /flash|argon|banana/i.test(m)), `可用模型清单严禁混入下架 Flash/Argon/画图模型: ${JSON.stringify(ccRes.verifiedModels.models)}`);
+
+  // 2) 验证宿主混入用户外接自定义模型（cv-* / DeepSeek-V4.1-Flash）时被 100% 隔离剔除，不计入 Google 账号套餐自带模型
+  const hostMixedSnap = {
+    fetchedAtMs: nowMs,
+    groupedModels: {
+      baseModels: [
+        { key: 'product:google:gemini-neon', label: 'Gemini Neon', defaultModelId: 'gemini-4-neon-high' },
+        { key: 'product:google:gemini-carbon', label: 'Gemini Carbon', defaultModelId: 'gemini-4-carbon-medium' },
+        { key: 'product:google:gemini-helium', label: 'Gemini Helium', defaultModelId: 'gemini-helium-medium' },
+        { key: 'product:google:gemini-hydrogen', label: 'Gemini Hydrogen', defaultModelId: 'gemini-4-hydrogen-medium' },
+        { key: 'product:anthropic:claude-opus-5.5', label: 'Claude Opus 5.5', defaultModelId: 'claude-opus-5-5-medium' },
+        { key: 'product:anthropic:claude-sonnet-5.5', label: 'Claude Sonnet 5.5', defaultModelId: 'claude-sonnet-5-5-medium' },
+        { key: 'product:deepseek:deepseek-v4.1-flash', label: 'DeepSeek-V4.1-Flash', defaultModelId: 'cv-f0636ce024011f5a9165-high', vendor: 'DeepSeek' },
+        { key: 'product:google:gemini-3.8-flash-tiered', label: 'gemini-3.8-flash-tiered', defaultModelId: 'gemini-3.8-flash-tiered' }
+      ],
+      orchestrator: {
+        hasOrchestrator: true,
+        allUnavailable: false,
+        presets: [
+          { modelId: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)', alias: 'MODEL_PLACEHOLDER_M537' },
+          { modelId: 'gemini-pro-orchestrator', label: 'Orchestrator (Carbon)', alias: 'MODEL_PLACEHOLDER_M667' }
+        ]
+      }
+    },
+    pools: [
+      {
+        poolKey: 'shared_gemini_main',
+        noPermission: false,
+        models: [
+          { productLabel: 'Gemini Neon', productKey: 'product:google:gemini-neon', modelIds: ['gemini-4-neon-high'] },
+          { productLabel: 'Gemini Helium', productKey: 'product:google:gemini-helium', modelIds: ['gemini-helium-high'] },
+          { productLabel: 'DeepSeek-V4.1-Flash', productKey: 'product:deepseek:deepseek-v4.1-flash', vendor: 'DeepSeek', modelIds: ['cv-f0636ce024011f5a9165-high'], aliases: ['MODEL_PLACEHOLDER_M1500'] }
+        ]
+      }
+    ]
+  };
+  const hostVerified = accountsMod.deriveVerifiedAccountModels(hostMixedSnap, { tierCode: 'ULTRA', quotaSource: 'host_local_snapshot' });
+  assert.deepEqual(hostVerified.families, ['Neon', 'Carbon', 'Helium', 'Hydrogen', 'Orchestrator', 'Claude 5.5']);
+  assert.ok(!hostVerified.models.some((m) => /deepseek|cv-|3\.8-flash/i.test(m)), `必须彻底剔除外接 DeepSeek 与下架 3.8 Flash: ${JSON.stringify(hostVerified.models)}`);
+
+  const uiHostMeta = ctxUi.resolveAccountVerifiedModelsMeta({
+    verifiedModels: { status: 'verified', families: ['Neon', 'Flash', 'Argon', 'DeepSeek'], models: ['Gemini Neon', 'Gemini 3.8 Flash', 'DeepSeek-V4.1-Flash'], verifiedAtMs: nowMs },
+    quotaSnapshot: hostMixedSnap
+  }, {}, 'zh-CN', nowMs);
+  assert.deepEqual(uiHostMeta.families, ['Neon', 'Carbon', 'Helium', 'Hydrogen', 'Orchestrator', 'Claude 5.5']);
+  assert.ok(!/DeepSeek|3\.8 Flash|Argon/i.test(uiHostMeta.tooltip), `前端 tooltip 同样严禁残留外接或下架模型: ${uiHostMeta.tooltip}`);
 });
 
 test('4. usage-billing-center.js 布尔开关点击零抽动：Canvas 与容器子节点引用保持不变，支持失败原地回滚', async () => {

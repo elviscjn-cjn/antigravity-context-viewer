@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.73 - 2026-12-21
+
+### 简体中文
+- 恢复账号管理页原版蓝紫渐变 PRO 胶囊徽标. 移除账号管理与切换页对 PRO 套餐徽标的暗碳银蓝覆写样式, 与侧栏底部账号栏及套餐页保持像素级一致的官方电光蓝紫渐变圆角胶囊视觉.
+- 修复账号可用模型底层核实链路, 精准识别新上架的 Gemini Helium 与 Orchestrator 并剔除已下架模型. 直连 CloudCode 查询严格以客户端聊天模型选择器专属白名单 `agentModelSorts` 为准, 移除混入后台画图列表 `imageGenerationModelIds` 与内部路由表 `tieredModelIds` 的旧逻辑, 补齐 `Gemini Helium` 主池归属与客户端 `Orchestrator` 编排入口识别, 同时彻底拦截已在 Antigravity 下架的 `3.8 Flash`、`3.1 Flash Image`、`3.5 Flash Lite` 及 `Argon` 系列.
+- 严格隔离用户外接自定义模型与 Google 账号自带模型. 在宿主快照同步、套餐模型核实与前端标签解析全链路剥离 `cv-*` 前缀、动态扩展槽位及第三方外接厂商模型如 `DeepSeek`, 确保每个 Google 账号下方仅展示该套餐在 Antigravity 原生客户端真实可用的模型清单.
+
+### English
+- Restored the original electric blue-to-violet gradient `PRO` pill badge on the Accounts & Quota page, removing the dark slate-blue override so `PRO` tier badges match the sidebar account bar and plan page pixel for pixel.
+- Aligned live account model verification with the Antigravity client model picker chain. Restricts direct CloudCode `fetchAvailableModels` filtering strictly to `agentModelSorts` instead of merging internal `imageGenerationModelIds` or `tieredModelIds`, adds full `Gemini Helium` main-pool mapping and `Orchestrator` preset detection, and filters out retired or internal models including `3.8 Flash`, `3.1 Flash Image`, `3.5 Flash Lite`, and `Argon`.
+- Isolated external user-configured custom models from Google account native model verification. Strips `cv-*` custom provider entries, `M1500+` dynamic placeholders, and third-party external vendors such as `DeepSeek` during host snapshot sync and capability derivation so account badges strictly reflect native Antigravity client entitlements.
+
 ## v1.0.72 - 2026-12-21
 
 ### 简体中文
