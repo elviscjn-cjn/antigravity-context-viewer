@@ -9440,6 +9440,7 @@ svg[hidden] {
         t: resolvedT,
         isLightTheme: resolvedLightTheme,
         enhanceSelect: function (sel) { return enhanceNativeSelect(container, sel); },
+        predictorDiagnostics: status.typingPredictorDiagnostics || null,
         ...(Array.isArray(data.externalModelsList) ? { externalModelsList: data.externalModelsList } : {})
       });
       syncAllNativeSelectDropdowns(container);

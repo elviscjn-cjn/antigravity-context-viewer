@@ -4867,6 +4867,42 @@
   min-height: 0;
   border-radius: 6px;
 }
+.ag-tfx-diag-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--ag-ns-danger, #f87171);
+  font-size: 11.5px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.ag-tfx-diag-error[hidden] {
+  display: none !important;
+}
+.ag-tfx-diag-error-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.ag-tfx-diag-error-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+[data-theme="light"] .ag-tfx-diag-error,
+.ag-ns-page[data-theme="light"] .ag-tfx-diag-error {
+  border-color: rgba(220, 38, 38, 0.24);
+  background: rgba(220, 38, 38, 0.06);
+  color: #b91c1c;
+}
 `;
   }
 
@@ -4973,6 +5009,11 @@
           <div class="ag-ns-control">
             <button type="button" id="ag-tfx-sw-predictStrictIsolation" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-tfx-switch="predictStrictIsolation" aria-labelledby="ag-tfx-title-predictStrictIsolation" aria-describedby="ag-tfx-desc-predictStrictIsolation"></button>
           </div>
+        </div>
+
+        <div id="ag-tfx-predict-diag-error" class="ag-tfx-diag-error" role="status" aria-live="polite" hidden>
+          <span class="ag-tfx-diag-error-dot" aria-hidden="true"></span>
+          <span id="ag-tfx-predict-diag-error-text" class="ag-tfx-diag-error-text"></span>
         </div>
       </div>
 
@@ -5521,6 +5562,49 @@
     syncTextInput('ag-tfx-inp-predictCustomBaseUrl', cfg.predictCustomBaseUrl, '');
     syncTextInput('ag-tfx-inp-predictCustomModel', cfg.predictCustomModel, '');
     syncTextInput('ag-tfx-inp-predictCustomApiKey', cfg.predictCustomApiKey, 'typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder');
+
+    // 设置卡底部低调回显最近一次预测请求失败原因，后续成功或关闭/切本地模式时立即清除
+    const diagErrBox = findInRoot(root, 'ag-tfx-predict-diag-error');
+    const diagErrText = findInRoot(root, 'ag-tfx-predict-diag-error-text');
+    if (diagErrBox && diagErrText) {
+      let diag = (opts && opts.predictorDiagnostics && typeof opts.predictorDiagnostics === 'object')
+        ? opts.predictorDiagnostics
+        : null;
+      if (!diag) {
+        try {
+          if (typeof globalThis !== 'undefined' && typeof globalThis.__AGContextMeter?.typingPredictor?.getDiagnostics === 'function') {
+            diag = globalThis.__AGContextMeter.typingPredictor.getDiagnostics();
+          }
+        } catch { }
+      }
+      let failureReason = '';
+      if (cfg.predictEnabled && cfg.predictBackend !== 'local_only' && diag && typeof diag === 'object') {
+        const directReason = typeof diag.lastFailureReason === 'string' ? diag.lastFailureReason.trim() : '';
+        if (directReason) {
+          failureReason = directReason;
+        } else {
+          const errCnt = Number(diag.metrics?.aiErrorCount) || 0;
+          const okCnt = Number(diag.metrics?.aiSuccessCount) || 0;
+          if (errCnt > 0 && okCnt === 0 && Array.isArray(diag.recentLogs)) {
+            for (let i = diag.recentLogs.length - 1; i >= 0; i--) {
+              const entry = diag.recentLogs[i];
+              if (entry && entry.stage === 'failed' && entry.reason) {
+                failureReason = String(entry.reason).trim();
+                break;
+              }
+            }
+            if (!failureReason) failureReason = 'request_failed';
+          }
+        }
+      }
+      if (failureReason) {
+        diagErrText.textContent = `AI Error: ${failureReason}`;
+        diagErrBox.hidden = false;
+      } else {
+        diagErrText.textContent = '';
+        diagErrBox.hidden = true;
+      }
+    }
 
     const subRows = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-tfx-subcontrol-row]')) : [];
     for (const row of subRows) {

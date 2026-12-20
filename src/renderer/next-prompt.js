@@ -1578,15 +1578,72 @@
       };
 
       let res = null;
-      if (typeof window?.contextMeterAPI?.predictNextPrompt === 'function') {
-        res = await window.contextMeterAPI.predictNextPrompt(payload);
-      } else if (hasLiveHttpBridge()) {
-        const httpRes = await fetch(resolveLiveHttpUrl('/predict-next-prompt'), {
+      const ipcPredictFn = typeof window?.contextMeterAPI?.predictNextPrompt === 'function'
+        ? () => window.contextMeterAPI.predictNextPrompt(payload)
+        : null;
+      const canUseLivePredict = Boolean(
+        (typeof hasHostTransport === 'function' && hasHostTransport())
+        || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
+      );
+      const preferLivePredict = canUseLivePredict && (
+        !ipcPredictFn
+        || (typeof shouldPreferLiveHost === 'function' && shouldPreferLiveHost(Boolean(ipcPredictFn), '/predict-next-prompt'))
+      );
+      const invokeLivePredict = async () => {
+        if (typeof postLiveHttpEndpoint === 'function') {
+          const out = await postLiveHttpEndpoint('/predict-next-prompt', payload);
+          return (out && typeof out === 'object') ? out : { ok: false, error: 'empty_prediction_response' };
+        }
+        const live = typeof window !== 'undefined' ? window.__AGContextMeterLive : null;
+        const url = typeof resolveLiveHttpUrl === 'function'
+          ? resolveLiveHttpUrl('/predict-next-prompt')
+          : (live?.port ? `http://127.0.0.1:${live.port}/predict-next-prompt` : '');
+        if (!url) return { ok: false, error: 'LIVE_BRIDGE_UNAVAILABLE' };
+        const headers = { 'Content-Type': 'application/json' };
+        if (live?.token) headers['X-AG-Context-Token'] = live.token;
+        const httpRes = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify(payload)
         });
-        res = httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+        return httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+      };
+      if (preferLivePredict) {
+        try {
+          res = await invokeLivePredict();
+        } catch (liveErr) {
+          if (ipcPredictFn) {
+            try {
+              res = await ipcPredictFn();
+            } catch (ipcErr) {
+              res = { ok: false, error: ipcErr?.message || liveErr?.message || 'prediction_request_failed' };
+            }
+          } else {
+            res = { ok: false, error: liveErr?.message || 'prediction_request_failed' };
+          }
+        }
+      } else if (ipcPredictFn) {
+        try {
+          res = await ipcPredictFn();
+        } catch (ipcErr) {
+          if (canUseLivePredict) {
+            try {
+              res = await invokeLivePredict();
+            } catch (liveErr) {
+              res = { ok: false, error: liveErr?.message || ipcErr?.message || 'prediction_request_failed' };
+            }
+          } else {
+            res = { ok: false, error: ipcErr?.message || 'prediction_request_failed' };
+          }
+        }
+      } else if (canUseLivePredict) {
+        try {
+          res = await invokeLivePredict();
+        } catch (liveErr) {
+          res = { ok: false, error: liveErr?.message || 'prediction_request_failed' };
+        }
+      } else {
+        res = { ok: false, error: 'no_prediction_transport' };
       }
 
       // 异步到达严格核对：会话切换 / 新轮开始 / 后端返回会话号不一致 / 输入框已填草稿 / 开关关闭，必须丢弃旧建议
