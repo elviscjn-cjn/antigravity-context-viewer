@@ -1,0 +1,436 @@
+/**
+ * 共享轻量横向溢出滚动增强器 (hstrip-nav.js)
+ *
+ * 职责：
+ * 1. 强制隐藏宿主/Chromium 浮压滚动条（!important 双重隔离 + scrollbar-none 标记），保护紧凑胶囊下半区点击热区；
+ * 2. 由 ResizeObserver / MutationObserver / scroll 动态维护 data-overflow-left 与 data-overflow-right，
+ *    自动呈现边缘渐隐遮罩与不侵占热区的紧凑 < / > 滚动微调按钮；
+ * 3. 将非 Ctrl/Cmd 的普通鼠标纵向 wheel(deltaY) 映射为横向滚动（到头自动交还页面纵滚），
+ *    保留 5px 防误触左键拖拽平移与键盘聚焦 scrollIntoView；
+ * 4. 完整支持 Light DOM 与 Shadow DOM，并在 dispose() 中零残留清理。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  }
+  if (root && typeof root === 'object') {
+    root.AGHStripNav = factory();
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const STYLE_ID = 'ag-hstrip-nav-styles';
+  const BOUND_KEY = '__agHStripNavHandle';
+
+  const HSTRIP_CSS = `
+    .ag-hstrip-scroller {
+      display: flex;
+      flex-wrap: nowrap !important;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
+      scroll-padding-inline: 28px;
+    }
+    .ag-hstrip-scroller::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    .ag-hstrip-scroller[data-overflow-left="true"]:not([data-overflow-right="true"]) {
+      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 100%);
+      mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 100%);
+    }
+    .ag-hstrip-scroller[data-overflow-right="true"]:not([data-overflow-left="true"]) {
+      -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+      mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+    }
+    .ag-hstrip-scroller[data-overflow-left="true"][data-overflow-right="true"] {
+      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+      mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+    }
+    .ag-hstrip-scroller.is-panning {
+      cursor: grabbing !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      scroll-behavior: auto !important;
+    }
+    .ag-hstrip-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .ag-hstrip-box > .ag-hstrip-scroller {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .ag-hstrip-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 6;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 22px;
+      padding: 0;
+      border-radius: 999px;
+      border: 1px solid var(--ag-host-control-border, var(--ag-host-border, rgba(255, 255, 255, 0.28)));
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #22252d));
+      color: var(--ag-host-fg, #f4f4f6);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+      transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms ease, background-color 140ms ease;
+    }
+    .ag-hstrip-btn[data-ag-hstrip-dir="left"] { left: 2px; }
+    .ag-hstrip-btn[data-ag-hstrip-dir="right"] { right: 2px; }
+    .ag-hstrip-box[data-overflow-left="true"] > .ag-hstrip-btn[data-ag-hstrip-dir="left"],
+    .ag-hstrip-box[data-overflow-right="true"] > .ag-hstrip-btn[data-ag-hstrip-dir="right"] {
+      display: inline-flex;
+    }
+    .ag-hstrip-btn:hover {
+      border-color: var(--ag-host-accent-border, var(--ag-host-fg, #ffffff));
+      background: var(--ag-host-accent-soft-bg, var(--ag-panel-popover-bg, #2b303b));
+      color: var(--ag-host-accent-on-soft, var(--ag-host-fg, #ffffff));
+    }
+    .ag-hstrip-btn:active {
+      transform: translateY(-50%) scale(0.94);
+    }
+    .ag-hstrip-btn:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, var(--ag-host-fg, #60a5fa));
+      outline-offset: 1px;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ag-hstrip-btn { transition: none; }
+    }
+  `;
+
+  function ensureStylesForNode(node) {
+    try {
+      const doc = node?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      if (!doc || typeof doc.createElement !== 'function') return;
+      const rootNode = typeof node?.getRootNode === 'function' ? node.getRootNode() : doc;
+      const isShadow = rootNode && rootNode !== doc && typeof rootNode.querySelector === 'function';
+      if (isShadow) {
+        if (rootNode.querySelector(`#${STYLE_ID}`)) return;
+        const st = doc.createElement('style');
+        st.id = STYLE_ID;
+        st.textContent = HSTRIP_CSS;
+        rootNode.appendChild(st);
+      } else {
+        if (doc.getElementById?.(STYLE_ID)) return;
+        const st = doc.createElement('style');
+        st.id = STYLE_ID;
+        st.textContent = HSTRIP_CSS;
+        (doc.head || doc.documentElement || doc.body)?.appendChild?.(st);
+      }
+    } catch { }
+  }
+
+  function addClassSafe(el, cls) {
+    if (!el) return;
+    if (el.classList && typeof el.classList.add === 'function') {
+      el.classList.add(cls);
+      return;
+    }
+    const cur = String(el.className || '').split(/\s+/).filter(Boolean);
+    if (!cur.includes(cls)) {
+      cur.push(cls);
+      el.className = cur.join(' ');
+    }
+  }
+
+  function removeClassSafe(el, cls) {
+    if (!el) return;
+    if (el.classList && typeof el.classList.remove === 'function') {
+      el.classList.remove(cls);
+      return;
+    }
+    const cur = String(el.className || '').split(/\s+/).filter((x) => x && x !== cls);
+    el.className = cur.join(' ');
+  }
+
+  function makeArrowBtn(doc, dir, label) {
+    const btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ag-hstrip-btn';
+    btn.setAttribute('data-ag-hstrip-dir', dir);
+    btn.setAttribute('data-ag-plugin-i18n', 'true');
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('tabindex', '-1');
+    btn.innerHTML = dir === 'left'
+      ? '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      : '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return btn;
+  }
+
+  function enhanceHorizontalStrip(stripEl, options = {}) {
+    if (!stripEl || typeof stripEl.addEventListener !== 'function') {
+      return { update() {}, dispose() {}, box: null };
+    }
+    if (stripEl[BOUND_KEY] && !stripEl[BOUND_KEY].disposed) {
+      stripEl[BOUND_KEY].update();
+      return stripEl[BOUND_KEY];
+    }
+
+    const doc = stripEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const win = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    ensureStylesForNode(stripEl);
+    addClassSafe(stripEl, 'scrollbar-none');
+    addClassSafe(stripEl, 'ag-hstrip-scroller');
+
+    const showButtons = options.showButtons !== false;
+    const enableDrag = options.enableDrag !== false;
+    const stepPxOpt = Number(options.stepPx) || 0;
+
+    let boxEl = options.boxEl || null;
+    let createdBox = false;
+    let leftBtn = null;
+    let rightBtn = null;
+
+    if (showButtons && doc && typeof doc.createElement === 'function') {
+      const parent = stripEl.parentElement || stripEl.parentNode;
+      if (!boxEl && parent && typeof parent.insertBefore === 'function' && !String(parent.className || '').includes('ag-hstrip-box')) {
+        boxEl = doc.createElement('div');
+        boxEl.className = 'ag-hstrip-box';
+        boxEl.setAttribute('data-ag-plugin-i18n', 'true');
+        parent.insertBefore(boxEl, stripEl);
+        boxEl.appendChild(stripEl);
+        createdBox = true;
+      } else if (!boxEl && parent && String(parent.className || '').includes('ag-hstrip-box')) {
+        boxEl = parent;
+      }
+      if (boxEl) {
+        leftBtn = boxEl.querySelector?.('[data-ag-hstrip-dir="left"]') || makeArrowBtn(doc, 'left', 'Scroll left');
+        rightBtn = boxEl.querySelector?.('[data-ag-hstrip-dir="right"]') || makeArrowBtn(doc, 'right', 'Scroll right');
+        if (!leftBtn.parentElement) boxEl.appendChild(leftBtn);
+        if (!rightBtn.parentElement) boxEl.appendChild(rightBtn);
+      }
+    }
+
+    const computeOverflow = () => {
+      const sw = Number(stripEl.scrollWidth || 0);
+      const cw = Number(stripEl.clientWidth || 0);
+      const maxScroll = Math.max(0, sw - cw);
+      if (maxScroll <= 1) return { left: false, right: false, maxScroll: 0 };
+      const sl = Math.abs(Number(stripEl.scrollLeft || 0));
+      return {
+        left: sl > 1,
+        right: sl < maxScroll - 1,
+        maxScroll
+      };
+    };
+
+    const update = () => {
+      const { left, right } = computeOverflow();
+      const applyAttr = (node) => {
+        if (!node || typeof node.setAttribute !== 'function') return;
+        if (left) node.setAttribute('data-overflow-left', 'true');
+        else node.removeAttribute?.('data-overflow-left');
+        if (right) node.setAttribute('data-overflow-right', 'true');
+        else node.removeAttribute?.('data-overflow-right');
+      };
+      applyAttr(stripEl);
+      if (boxEl) applyAttr(boxEl);
+    };
+
+    const scrollByStep = (dir) => {
+      const step = stepPxOpt > 0 ? stepPxOpt : Math.max(110, Math.round((stripEl.clientWidth || 200) * 0.65));
+      const delta = dir === 'left' ? -step : step;
+      if (typeof stripEl.scrollBy === 'function') {
+        try {
+          stripEl.scrollBy({ left: delta, behavior: 'smooth' });
+        } catch {
+          stripEl.scrollLeft = Number(stripEl.scrollLeft || 0) + delta;
+        }
+      } else {
+        stripEl.scrollLeft = Number(stripEl.scrollLeft || 0) + delta;
+      }
+      update();
+    };
+
+    const onLeftClick = (e) => {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      scrollByStep('left');
+    };
+    const onRightClick = (e) => {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      scrollByStep('right');
+    };
+    leftBtn?.addEventListener('click', onLeftClick);
+    rightBtn?.addEventListener('click', onRightClick);
+
+    const onScroll = () => update();
+    stripEl.addEventListener('scroll', onScroll, { passive: true });
+
+    // Non-Ctrl/Cmd vertical mouse wheel -> horizontal scroll (hands back to page at edges)
+    const onWheel = (e) => {
+      if (!e || e.ctrlKey || e.metaKey) return;
+      const { left, right, maxScroll } = computeOverflow();
+      if (maxScroll <= 1) return;
+      const dx = Number(e.deltaX || 0);
+      const dy = Number(e.deltaY || 0);
+      if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+      const wantsRight = dy > 0;
+      if ((wantsRight && !right) || (!wantsRight && !left)) return;
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      const next = Math.max(0, Math.min(maxScroll, Number(stripEl.scrollLeft || 0) + dy));
+      if (typeof stripEl.scrollTo === 'function') {
+        try {
+          stripEl.scrollTo({ left: next, behavior: 'instant' });
+        } catch {
+          stripEl.scrollLeft = next;
+        }
+      } else {
+        stripEl.scrollLeft = next;
+      }
+      update();
+    };
+    stripEl.addEventListener('wheel', onWheel, { passive: false });
+
+    // Keyboard focus stays visible inside scroll-padding-inline
+    const onFocusIn = (e) => {
+      const target = e?.target;
+      if (target && target !== stripEl && typeof target.scrollIntoView === 'function') {
+        try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch { }
+      }
+      update();
+    };
+    stripEl.addEventListener('focusin', onFocusIn);
+
+    // Drag-to-pan with 5px click-guard threshold
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+    let suppressClick = false;
+    let suppressTimer = null;
+    let winBound = false;
+
+    const unbindWin = () => {
+      if (!winBound) return;
+      winBound = false;
+      win?.removeEventListener?.('pointermove', onPointerMove);
+      win?.removeEventListener?.('pointerup', onPointerUp);
+      win?.removeEventListener?.('pointercancel', onPointerUp);
+    };
+    const onPointerMove = (e) => {
+      if (!dragging) return;
+      const dx = Number(e.clientX || 0) - startX;
+      if (!moved && Math.abs(dx) >= 5) {
+        moved = true;
+        addClassSafe(stripEl, 'is-panning');
+      }
+      if (moved) {
+        stripEl.scrollLeft = Math.max(0, startScrollLeft - dx);
+        update();
+      }
+    };
+    const onPointerUp = () => {
+      unbindWin();
+      if (!dragging) return;
+      dragging = false;
+      removeClassSafe(stripEl, 'is-panning');
+      if (moved) {
+        suppressClick = true;
+        if (suppressTimer) clearTimeout(suppressTimer);
+        suppressTimer = setTimeout(() => { suppressClick = false; }, 120);
+      }
+    };
+    const onPointerDown = (e) => {
+      if (!enableDrag) return;
+      if (e.pointerType === 'touch') return;
+      if (e.button !== undefined && e.button !== 0) return;
+      if (computeOverflow().maxScroll <= 1) return;
+      dragging = true;
+      moved = false;
+      startX = Number(e.clientX || 0);
+      startScrollLeft = Number(stripEl.scrollLeft || 0);
+      if (!winBound && win?.addEventListener) {
+        winBound = true;
+        win.addEventListener('pointermove', onPointerMove, { passive: true });
+        win.addEventListener('pointerup', onPointerUp, { passive: true });
+        win.addEventListener('pointercancel', onPointerUp, { passive: true });
+      }
+    };
+    const onClickCapture = (e) => {
+      if (!suppressClick) return;
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      suppressClick = false;
+    };
+    if (enableDrag) {
+      stripEl.addEventListener('pointerdown', onPointerDown);
+      stripEl.addEventListener('click', onClickCapture, true);
+    }
+
+    let resizeObs = null;
+    if (typeof ResizeObserver === 'function') {
+      try {
+        resizeObs = new ResizeObserver(() => update());
+        resizeObs.observe(stripEl);
+      } catch { resizeObs = null; }
+    }
+    let mutObs = null;
+    if (typeof MutationObserver === 'function') {
+      try {
+        mutObs = new MutationObserver(() => update());
+        mutObs.observe(stripEl, { childList: true, subtree: false });
+      } catch { mutObs = null; }
+    }
+
+    update();
+    if (typeof requestAnimationFrame === 'function') {
+      try { requestAnimationFrame(() => { if (!handle.disposed) update(); }); } catch { }
+    }
+
+    const handle = {
+      disposed: false,
+      box: boxEl,
+      update,
+      dispose() {
+        if (handle.disposed) return;
+        handle.disposed = true;
+        unbindWin();
+        if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; }
+        stripEl.removeEventListener('scroll', onScroll);
+        stripEl.removeEventListener('wheel', onWheel);
+        stripEl.removeEventListener('focusin', onFocusIn);
+        if (enableDrag) {
+          stripEl.removeEventListener('pointerdown', onPointerDown);
+          stripEl.removeEventListener('click', onClickCapture, true);
+        }
+        leftBtn?.removeEventListener('click', onLeftClick);
+        rightBtn?.removeEventListener('click', onRightClick);
+        try { resizeObs?.disconnect?.(); } catch { }
+        try { mutObs?.disconnect?.(); } catch { }
+        if (createdBox && boxEl && boxEl.parentNode) {
+          try {
+            boxEl.parentNode.insertBefore(stripEl, boxEl);
+            boxEl.remove();
+          } catch { }
+        }
+        try { delete stripEl[BOUND_KEY]; } catch { stripEl[BOUND_KEY] = null; }
+      }
+    };
+
+    stripEl[BOUND_KEY] = handle;
+    return handle;
+  }
+
+  return {
+    STYLE_ID,
+    HSTRIP_CSS,
+    enhanceHorizontalStrip
+  };
+});

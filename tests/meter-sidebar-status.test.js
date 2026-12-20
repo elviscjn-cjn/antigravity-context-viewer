@@ -849,3 +849,62 @@ test('6. 单会话唯一状态规范化去重、同时间戳 manual 优先与 re
     ctrl.dispose();
   }
 });
+
+test('7. PR0: shared enhanceHorizontalStrip covers all 8 strips, hides scrollbars with !important, maps non-Ctrl wheel, and cleans up on dispose', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const AGHStripNav = require('../src/renderer/hstrip-nav.js');
+  const rootDir = path.join(__dirname, '..');
+
+  const { doc } = createMiniDom();
+  const hostBox = doc.createElement('div');
+  const strip = doc.createElement('div');
+  strip.className = 'ag-sb-filter-strip';
+  strip.scrollWidth = 560;
+  strip.clientWidth = 220;
+  strip.scrollLeft = 0;
+  hostBox.appendChild(strip);
+  doc.body.appendChild(hostBox);
+
+  const handle = AGHStripNav.enhanceHorizontalStrip(strip, { showButtons: true, stepPx: 120 });
+  assert.ok(strip.className.split(/\s+/).includes('scrollbar-none'));
+  assert.ok(strip.className.split(/\s+/).includes('ag-hstrip-scroller'));
+  assert.equal(strip.getAttribute('data-overflow-right'), 'true');
+  assert.equal(strip.getAttribute('data-overflow-left'), null);
+
+  let prevented = false;
+  strip.dispatchEvent({ type: 'wheel', deltaY: 120, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true);
+  assert.equal(strip.scrollLeft, 120);
+  assert.equal(strip.getAttribute('data-overflow-left'), 'true');
+  assert.equal(strip.getAttribute('data-overflow-right'), 'true');
+
+  // Ctrl+wheel must NOT be hijacked (preserve browser zoom)
+  let ctrlPrevented = false;
+  strip.dispatchEvent({ type: 'wheel', deltaY: 120, deltaX: 0, ctrlKey: true, metaKey: false, preventDefault() { ctrlPrevented = true; }, stopPropagation() {} });
+  assert.equal(ctrlPrevented, false);
+  assert.equal(strip.scrollLeft, 120);
+
+  // Clean dispose removes listeners and unwraps created box
+  handle.dispose();
+  assert.equal(strip.parentElement, hostBox);
+
+  const checks = [
+    ['src/renderer/sidebar-status.js', /\.ag-sb-filter-strip::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/sidebar-status.js', /ag-sb-filter-strip scrollbar-none/],
+    ['src/renderer/model-speed-compare.js', /\.ag-spd-hstrip::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/model-speed-compare.js', /ag-spd-chips ag-spd-hstrip scrollbar-none/],
+    ['src/renderer/plan-page-redesign.js', /\.ag-pw-chips::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/plan-page-redesign.js', /ag-pw-chips scrollbar-none/],
+    ['src/renderer/execution-trace.js', /\.om-kx-pipeline::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/execution-trace.js', /om-kx-pipeline scrollbar-none/],
+    ['src/renderer/styles.css', /\.fsp-fsbar::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/styles.css', /\.fsp-pstrip::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/full-session-panel.js', /fsp-pstrip scrollbar-none/],
+    ['src/renderer/main.js', /\.om-st-tablist::-webkit-scrollbar\s*\{[^}]*!important/]
+  ];
+  for (const [rel, rx] of checks) {
+    const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+    assert.match(src, rx, `${rel} must match ${rx}`);
+  }
+});

@@ -2269,7 +2269,7 @@
 
       if (tier === 'XL' && ld.prompts.length) {
         const curP = getScopeVal('prompt');
-        html += `<div class="fsp-pstrip"><span class="fsp-mu">${escHtml(tr('fsp.ov.recentPrompts'))}</span>${ld.prompts.slice(0, 6).map((p) => {
+        html += `<div class="fsp-pstrip scrollbar-none"><span class="fsp-mu">${escHtml(tr('fsp.ov.recentPrompts'))}</span>${ld.prompts.slice(0, 6).map((p) => {
           const rng = p.reqStart != null ? `R${p.reqStart}-${p.reqEnd}` : '';
           return `<span class="fsp-ppill${curP === p.id ? ' fsp-on' : ''}" role="button" tabindex="0" aria-pressed="${curP === p.id ? 'true' : 'false'}" data-fsp-f="prompt:${escHtml(p.id)}"><b>${escHtml(p.id)}</b> ${escHtml(p.title.slice(0, 16))} <span class="fsp-mu">${escHtml(rng)}</span></span>`;
         }).join('')}</div>`;
@@ -9556,10 +9556,23 @@
         fb.innerHTML = '';
         return;
       }
+      fb.classList?.add?.('scrollbar-none');
       fb.innerHTML = `<button id="fsp-fsback" type="button" data-fsp-act="exitfs">${escHtml(tr('fsp.fs.backFull'))}</button>`
         + `<span class="fsp-mu">${escHtml(tr('fsp.fs.switchLabel'))}</span>`
         + FULL_PANEL_CARD_META.map((m) => `<button type="button" class="fsp-fspill${st.fsId === m.id ? ' fsp-on' : ''}" data-fsp-fsgo="${escHtml(m.id)}" aria-pressed="${st.fsId === m.id ? 'true' : 'false'}">${escHtml(tr(m.titleKey))}</button>`).join('')
         + `<span class="fsp-fstag">${escHtml(tr('fsp.fs.specTag'))}</span>`;
+      try {
+        const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
+        if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
+          const h = hstripApi.enhanceHorizontalStrip(fb, { showButtons: false, stepPx: 140 });
+          if (h && !st.fsBarStripBound) {
+            st.fsBarStripBound = true;
+            st.boundCleanups.push(() => { st.fsBarStripBound = false; h.dispose(); });
+          } else {
+            h?.update?.();
+          }
+        }
+      } catch { }
     }
 
     function renderFilterBar() {

@@ -2519,6 +2519,8 @@
 
   /* @INSERT_UI_FEEDBACK_MODULE */
 
+  /* @INSERT_HSTRIP_NAV_MODULE */
+
   /* @INSERT_PLUGIN_GATE_MODULE */
 
   try {
@@ -53706,10 +53708,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       .om-st-tablist {
         border-radius: 999px;
         overflow-x: auto;
-        scrollbar-width: none;
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
         overscroll-behavior-x: contain;
         background: color-mix(in srgb,var(--om-st-text) 5%,var(--om-st-bg));
       }
+      .om-st-tablist::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
       .om-st-tablist .om-st-tab {
         flex: none;
         border-radius: 999px;

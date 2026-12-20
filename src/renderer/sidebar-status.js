@@ -598,12 +598,12 @@
         flex-wrap: nowrap;
         overflow-x: auto;
         overflow-y: hidden;
-        scrollbar-width: none;
-        -ms-overflow-style: none;
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
         scroll-behavior: smooth;
         padding: 1px 0;
       }
-      .ag-sb-filter-strip::-webkit-scrollbar { display: none; }
+      .ag-sb-filter-strip::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
       .ag-sb-filter-chip {
         display: inline-flex;
         align-items: center;
@@ -1351,6 +1351,7 @@
 
     function removeFilterBar() {
       if (filterWrapEl) {
+        try { filterWrapEl.querySelector?.('.ag-sb-filter-strip')?.__agHStripNavHandle?.dispose?.(); } catch { }
         try { filterWrapEl.remove(); } catch { }
         filterWrapEl = null;
       }
@@ -1431,8 +1432,11 @@
       lastFilterRenderSig = sig;
 
       const copy = getSidebarStatusCopy(currentLang);
+      const prevStrip = filterWrapEl?.querySelector?.('.ag-sb-filter-strip') || null;
+      const prevScrollLeft = Number(prevStrip?.scrollLeft || 0);
+      try { prevStrip?.__agHStripNavHandle?.dispose?.(); } catch { }
       const strip = doc.createElement('div');
-      strip.className = 'ag-sb-filter-strip';
+      strip.className = 'ag-sb-filter-strip scrollbar-none';
       strip.setAttribute('role', 'toolbar');
       strip.setAttribute('aria-label', copy.filterBarAria);
 
@@ -1538,6 +1542,15 @@
         filterWrapEl.appendChild(strip);
         filterWrapEl.appendChild(banner);
       }
+      if (prevScrollLeft > 0) {
+        try { strip.scrollLeft = prevScrollLeft; } catch { }
+      }
+      try {
+        const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
+        if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
+          hstripApi.enhanceHorizontalStrip(strip, { showButtons: true, stepPx: 120 });
+        }
+      } catch { }
     }
 
     function syncAll(rowsOverride = null) {

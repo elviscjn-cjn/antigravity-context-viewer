@@ -2640,14 +2640,14 @@
       overflow-x: auto;
       overflow-y: hidden;
       flex-wrap: nowrap;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
       touch-action: pan-x pan-y;
       cursor: grab;
       min-width: 0;
       max-width: 100%;
     }
-    .ag-spd-hstrip::-webkit-scrollbar { display: none; }
+    .ag-spd-hstrip::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     .ag-spd-hstrip.is-panning { cursor: grabbing; user-select: none; }
     /* 对齐插件标准下拉触发器（共享控件保持标准 12px 字号与 28px 高度，不随横评内容缩小） */
     .ag-spd-root .ag-ph-select-trigger,
@@ -3508,6 +3508,12 @@
      */
     function bindDragScrollStrip(stripEl) {
       if (!stripEl || typeof stripEl.addEventListener !== 'function') return;
+      const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
+      if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
+        const h = hstripApi.enhanceHorizontalStrip(stripEl, { showButtons: true, stepPx: 150 });
+        stripCleanups.push(() => h.dispose());
+        return;
+      }
       let dragging = false;
       let moved = false;
       let startX = 0;
@@ -4425,7 +4431,7 @@
 
       dateBarEl.innerHTML = `
         <div class="ag-spd-date-top">
-          <div class="ag-spd-seg ag-spd-hstrip" role="group" data-spd-date-presets="true" data-spd-hstrip="true" aria-label="${escHtml(copy.dateRangeLabel)}">
+          <div class="ag-spd-seg ag-spd-hstrip scrollbar-none" role="group" data-spd-date-presets="true" data-spd-hstrip="true" aria-label="${escHtml(copy.dateRangeLabel)}">
             ${DATE_PRESETS.map((pk) => `
               <button type="button" class="ag-spd-seg-btn ${state.filters.dateRange === pk ? 'is-active' : ''}"
                 data-spd-act="date-preset" data-val="${pk}" aria-pressed="${state.filters.dateRange === pk ? 'true' : 'false'}">
@@ -4696,7 +4702,7 @@
             <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="clear" style="color:var(--spd-text-sec);">${escHtml(copy.presetClear)}</button>
           </div>
         </div>
-        <div class="ag-spd-chips ag-spd-hstrip" data-spd-chips="true" data-spd-hstrip="true">${chipsHtml}</div>
+        <div class="ag-spd-chips ag-spd-hstrip scrollbar-none" data-spd-chips="true" data-spd-hstrip="true">${chipsHtml}</div>
       `;
       if (activePopoverType === 'picker' && activePopoverEl) {
         const nextTrig = dockEl.querySelector('[data-spd-picker-trigger]');
@@ -5125,7 +5131,7 @@
       }).join('');
       const cols=field?[anchor]:pool;
       wsEl.innerHTML=`<div class="ag-spd-stack" data-spd-view="dumbbell">${controls}
-        <div class="ag-spd-split ag-spd-half"><div style="min-width:0"><div class="ag-spd-hstrip" data-spd-hstrip="true">
+        <div class="ag-spd-split ag-spd-half"><div style="min-width:0"><div class="ag-spd-hstrip scrollbar-none" data-spd-hstrip="true">
         <div class="ag-spd-stack" style="width:100%;gap:5px;min-width:${164+48*cols.length}px"><div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${cols.length},minmax(44px,1fr))">
         <b>${rules[rule]}</b>${cols.map(q=>`<center title="${name(q.m)}">#${pool.indexOf(q)+1}</center>`).join('')}</div>${grid}</div></div></div>
         <div data-duel-panel="true"></div></div></div>`;
