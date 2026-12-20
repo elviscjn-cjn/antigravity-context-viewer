@@ -21,7 +21,8 @@ const {
   const AG_UI_FEEDBACK_STYLE_ID = 'ag-ui-feedback-common-style';
   const GLOBAL_TOAST_ID = 'ag-global-feedback-toast';
 
-  const SWITCH_NOT_CLAUSE = ':not([role="switch"]):not(.ag-ns-switch):not(.ctx-ext-switch):not(.ctx-switch):not(.toggle-switch):not(.ag-action-switch)';
+  // 用 :where() 将开关排除子句降为零权重，避免抬高全局 button:active 优先级覆盖组件自身的 transform 位移
+  const SWITCH_NOT_CLAUSE = ':where(:not([role="switch"], .ag-ns-switch, .ctx-ext-switch, .ctx-switch, .toggle-switch, .ag-action-switch))';
 
   const SWITCH_EXPLICIT_SELS = [
     '[role="switch"]',
