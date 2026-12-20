@@ -36,6 +36,16 @@
     var lastTransitionAt = null;
     var lastReason = 'init';
     var transitionCount = 0;
+    var skippedHiddenPolls = 0;
+
+    function addPassiveEvent(target, type, fn) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      try {
+        target.addEventListener(type, fn, { passive: true });
+      } catch {
+        target.addEventListener(type, fn);
+      }
+    }
 
     function getOrderedEntries() {
       var list = Array.from(registry.values());
@@ -101,7 +111,7 @@
       var entries = getOrderedEntries().reverse();
       for (var i = 0; i < entries.length; i++) {
         var entry = entries[i];
-        if (typeof entry.dispose === 'function') {
+        if (entry.mounted !== false && typeof entry.dispose === 'function') {
           try {
             entry.dispose(lastReason);
             disposedModules.push(entry.id);
@@ -130,7 +140,7 @@
       var entries = getOrderedEntries();
       for (var i = 0; i < entries.length; i++) {
         var entry = entries[i];
-        if (typeof entry.mount === 'function') {
+        if (entry.mounted !== true && typeof entry.mount === 'function') {
           try {
             entry.mount(lastReason);
             mountedModules.push(entry.id);
@@ -147,6 +157,16 @@
     function setEnabled(nextEnabled, meta) {
       if (destroyed) return { ok: false, reason: 'destroyed' };
       var normalized = nextEnabled !== false;
+      if (normalized === enabled) {
+        return {
+          ok: true,
+          changed: false,
+          suspended: suspended,
+          enabled: enabled,
+          disposedModules: [],
+          mountedModules: []
+        };
+      }
       var reason = (meta && typeof meta.reason === 'string' && meta.reason) ? meta.reason : (normalized ? 'official_plugin_enabled' : 'official_plugin_disabled');
       if (!normalized) {
         return suspendAll(reason);
@@ -154,9 +174,14 @@
       return resumeAll(reason);
     }
 
-    async function pollOnce() {
+    async function pollOnce(callOpts) {
       if (destroyed || !activeFetchState || pollInFlight) {
         return { ok: false, skipped: true, enabled: enabled, suspended: suspended };
+      }
+      var forcePoll = Boolean(callOpts && typeof callOpts === 'object' && callOpts.force === true);
+      if (!forcePoll && isPageHiddenFn()) {
+        skippedHiddenPolls += 1;
+        return { ok: true, skipped: true, reason: 'page_hidden', enabled: enabled, suspended: suspended, changed: false };
       }
       pollInFlight = true;
       try {
@@ -210,7 +235,10 @@
       if (!activeFetchState) return false;
       stopPolling();
       pollTimer = setInterval(function () {
-        if (isPageHiddenFn()) return;
+        if (isPageHiddenFn()) {
+          skippedHiddenPolls += 1;
+          return;
+        }
         void pollOnce();
       }, pollIntervalMs);
       if (pollTimer && typeof pollTimer.unref === 'function') {
@@ -222,7 +250,7 @@
             void pollOnce();
           }
         };
-        try { document.addEventListener('visibilitychange', visibilityListener); } catch { }
+        try { addPassiveEvent(document, 'visibilitychange', visibilityListener); } catch { }
       }
       if (po.immediate !== false && !isPageHiddenFn()) {
         void pollOnce();
@@ -236,7 +264,7 @@
       if (!suspended) {
         var entries = getOrderedEntries().reverse();
         for (var i = 0; i < entries.length; i++) {
-          if (typeof entries[i].dispose === 'function') {
+          if (entries[i].mounted !== false && typeof entries[i].dispose === 'function') {
             try { entries[i].dispose('gate_destroyed'); } catch { }
           }
           entries[i].mounted = false;
@@ -275,6 +303,8 @@
           lastTransitionAt: lastTransitionAt,
           lastReason: lastReason,
           transitionCount: transitionCount,
+          skippedHiddenPolls: skippedHiddenPolls,
+          isPageHidden: Boolean(isPageHiddenFn()),
           moduleCount: registry.size,
           modules: getOrderedEntries().map(function (e) { return e.id; })
         };

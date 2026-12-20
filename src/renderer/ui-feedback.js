@@ -13,6 +13,7 @@ const {
   AG_UI_FEEDBACK_STYLE_ID,
   AG_UI_FEEDBACK_CSS,
   ensureUiFeedbackStyles,
+  syncUiFeedbackVisibilityState,
   showFeedbackToast,
   runWithFeedback
 } = (function () {
@@ -183,15 +184,34 @@ const {
     const disabledTargets = prefixSelectors([...INTERACTIVE_BASE_SEL, ...SWITCH_EXPLICIT_SELS, 'input[type="checkbox"]'], ':disabled', scopePrefix)
       + ',\n' + prefixSelectors([...INTERACTIVE_BASE_SEL, ...SWITCH_EXPLICIT_SELS, 'input[type="checkbox"]'], '[aria-disabled="true"]', scopePrefix);
 
+    const hiddenPauseSelectors = scopePrefix
+      ? [
+          `html[data-ag-page-hidden="true"] ${scopePrefix}.ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before`,
+          `html[data-ag-page-hidden="true"] ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before`,
+          `html[data-ag-page-hidden="true"] #${GLOBAL_TOAST_ID}`,
+          `html[data-ag-page-hidden="true"] .ag-fb-toast`,
+          `.ag-page-hidden ${scopePrefix}.ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before`,
+          `.ag-page-hidden ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before`
+        ].join(',\n')
+      : [
+          ':host([data-ag-page-hidden="true"]) .ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before',
+          ':host([data-ag-page-hidden="true"]) [data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before',
+          ':host([data-ag-page-hidden="true"]) .ag-fb-toast',
+          '.ag-page-hidden .ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before',
+          '.ag-page-hidden [data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before',
+          `#${GLOBAL_TOAST_ID}[data-ag-page-hidden="true"]`,
+          '.ag-fb-toast[data-ag-page-hidden="true"]'
+        ].join(',\n');
+
     return `
 /* UI Feedback Common Rules */
 @keyframes agFbSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(0, 0, 0) rotate(360deg); }
 }
 @keyframes agFbToastIn {
-  from { opacity: 0; transform: translate3d(-50%, 6px, 0); }
-  to { opacity: 1; transform: translate3d(-50%, 0, 0); }
+  from { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
 }
 ${hoverTargets} {
   cursor: pointer;
@@ -225,13 +245,13 @@ ${scopePrefix}.ag-widget-drag-handle:active {
   cursor: grabbing;
 }
 ${activeTargets} {
-  transform: scale(0.97);
+  transform: translate3d(0, 0, 0) scale(0.97);
   filter: brightness(0.92);
-  transition: transform 65ms ease, filter 65ms ease;
+  transition: transform 65ms cubic-bezier(0.2, 0, 0, 1), filter 65ms ease, opacity 65ms ease;
 }
 ${activeSubtleTargets} {
   filter: brightness(0.92);
-  transition: filter 65ms ease;
+  transition: filter 65ms ease, opacity 65ms ease;
 }
 ${scopePrefix}#quota-basis-help {
   cursor: pointer !important;
@@ -267,6 +287,7 @@ ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::
   border: 1.6px solid currentColor;
   border-right-color: transparent;
   vertical-align: -1.5px;
+  will-change: transform;
   animation: agFbSpin 0.65s linear infinite;
   box-sizing: border-box;
   flex-shrink: 0;
@@ -283,7 +304,7 @@ ${scopePrefix}[data-resize-active="true"] {
   position: fixed;
   left: 50%;
   bottom: 24px;
-  transform: translate3d(-50%, 0, 0);
+  transform: translate3d(-50%, 0, 0) scale(1);
   z-index: 2147483645;
   max-width: min(440px, calc(100vw - 32px));
   padding: 8px 14px;
@@ -298,8 +319,9 @@ ${scopePrefix}[data-resize-active="true"] {
   pointer-events: none;
   -webkit-app-region: no-drag;
   app-region: no-drag;
-  animation: agFbToastIn 140ms ease both;
-  transition: opacity 180ms ease;
+  will-change: transform, opacity;
+  animation: agFbToastIn 140ms cubic-bezier(0.2, 0, 0, 1) both;
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease;
 }
 #${GLOBAL_TOAST_ID}[data-tone="ok"],
 .ag-fb-toast[data-tone="ok"] {
@@ -313,13 +335,40 @@ ${scopePrefix}[data-resize-active="true"] {
 #${GLOBAL_TOAST_ID}.is-leaving,
 .ag-fb-toast.is-leaving {
   opacity: 0;
+  transform: translate3d(-50%, 4px, 0) scale(0.985);
 }
 #${GLOBAL_TOAST_ID}[hidden],
 .ag-fb-toast[hidden] {
   display: none !important;
 }
+${hiddenPauseSelectors} {
+  animation-play-state: paused !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  ${activeTargets} { transform: none; }
+  ${hoverTargets},
+  ${activeTargets},
+  ${activeSubtleTargets},
+  ${switchRowHoverTargets},
+  ${switchRowActiveTargets} {
+    transition: none !important;
+  }
+  ${activeTargets} {
+    transform: none !important;
+  }
+  ${scopePrefix}.ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before,
+  ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before {
+    animation: none !important;
+  }
+  #${GLOBAL_TOAST_ID},
+  .ag-fb-toast {
+    animation: none !important;
+    transition: none !important;
+    transform: translate3d(-50%, 0, 0) !important;
+  }
+  #${GLOBAL_TOAST_ID}.is-leaving,
+  .ag-fb-toast.is-leaving {
+    transform: translate3d(-50%, 0, 0) !important;
+  }
 }
 `.trim();
   }
@@ -353,11 +402,76 @@ ${scopePrefix}[data-resize-active="true"] {
     }
     // 宿主设置左侧栏我们插入的 3 个导航项
     parts.push(`
-.ag-cm-host-nav-item:hover:not(:disabled) { cursor: pointer; filter: brightness(1.06); }
-.ag-cm-host-nav-item:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.92); transition: transform 65ms ease, filter 65ms ease; }
+.ag-cm-host-nav-item:hover:not(:disabled) { cursor: pointer; filter: brightness(1.06); transition: transform 80ms cubic-bezier(0.2, 0, 0, 1), filter 110ms ease, opacity 110ms ease; }
+.ag-cm-host-nav-item:active:not(:disabled) { transform: translate3d(0, 0, 0) scale(0.97); filter: brightness(0.92); transition: transform 65ms cubic-bezier(0.2, 0, 0, 1), filter 65ms ease, opacity 65ms ease; }
 .ag-cm-host-nav-item:focus-visible { outline: 2px solid var(--ag-host-accent, var(--primary, #4f8cff)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .ag-cm-host-nav-item:hover:not(:disabled),
+  .ag-cm-host-nav-item:active:not(:disabled) {
+    transition: none !important;
+    transform: none !important;
+  }
+}
     `.trim());
     return parts.join('\n');
+  }
+
+  const trackedShadowHostsByDoc = new WeakMap();
+
+  function syncUiFeedbackVisibilityState(docObj) {
+    try {
+      const d = docObj || (typeof document !== 'undefined' ? document : null);
+      if (!d) return false;
+      const hidden = Boolean(d.hidden === true || d.visibilityState === 'hidden');
+      const attrVal = hidden ? 'true' : 'false';
+      const rootEl = d.documentElement;
+      if (rootEl && typeof rootEl.getAttribute === 'function' && rootEl.getAttribute('data-ag-page-hidden') !== attrVal) {
+        rootEl.setAttribute('data-ag-page-hidden', attrVal);
+        rootEl.classList?.toggle?.('ag-page-hidden', hidden);
+      }
+      const hosts = trackedShadowHostsByDoc.get(d);
+      if (hosts) {
+        for (const h of Array.from(hosts)) {
+          if (!h || h.isConnected === false) {
+            hosts.delete(h);
+            continue;
+          }
+          if (typeof h.getAttribute === 'function' && h.getAttribute('data-ag-page-hidden') !== attrVal) {
+            h.setAttribute('data-ag-page-hidden', attrVal);
+          }
+        }
+      }
+      if (!d.__agUiFeedbackVisibilityBound && typeof d.addEventListener === 'function') {
+        d.__agUiFeedbackVisibilityBound = true;
+        const onVis = () => { syncUiFeedbackVisibilityState(d); };
+        try {
+          d.addEventListener('visibilitychange', onVis, { passive: true });
+        } catch {
+          d.addEventListener('visibilitychange', onVis);
+        }
+      }
+      return hidden;
+    } catch {
+      return false;
+    }
+  }
+
+  function registerShadowHostForVisibility(rootOrDoc) {
+    try {
+      if (!rootOrDoc || rootOrDoc.nodeType === 9) return;
+      const hostEl = rootOrDoc.host || null;
+      const docObj = rootOrDoc.ownerDocument || hostEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      if (!docObj) return;
+      if (hostEl) {
+        let set = trackedShadowHostsByDoc.get(docObj);
+        if (!set) {
+          set = new Set();
+          trackedShadowHostsByDoc.set(docObj, set);
+        }
+        set.add(hostEl);
+      }
+      syncUiFeedbackVisibilityState(docObj);
+    } catch { }
   }
 
   function ensureUiFeedbackStyles(rootOrDoc) {
@@ -365,6 +479,8 @@ ${scopePrefix}[data-resize-active="true"] {
       const target = rootOrDoc || (typeof document !== 'undefined' ? document : null);
       if (!target) return null;
       const isDoc = target.nodeType === 9;
+      if (isDoc) syncUiFeedbackVisibilityState(target);
+      else registerShadowHostForVisibility(target);
       const parent = isDoc ? (target.head || target.documentElement) : target;
       if (!parent || typeof parent.appendChild !== 'function') return null;
       const existing = isDoc
@@ -537,6 +653,7 @@ ${scopePrefix}[data-resize-active="true"] {
     AG_UI_FEEDBACK_STYLE_ID,
     AG_UI_FEEDBACK_CSS,
     ensureUiFeedbackStyles,
+    syncUiFeedbackVisibilityState,
     showFeedbackToast,
     runWithFeedback
   };
@@ -590,10 +707,24 @@ function agSpinRefreshIcon(button, pending) {
   const promise = new Promise((resolve) => {
     let finished = false;
     let guard = null;
+    let currentAnim = null;
+    const ownerDoc = button.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const isDocHidden = () => Boolean(ownerDoc && (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden'));
+    const onVisibilityChange = () => {
+      if (finished || !currentAnim) return;
+      try {
+        if (isDocHidden()) currentAnim.pause?.();
+        else currentAnim.play?.();
+      } catch { }
+    };
     const finish = () => {
       if (finished) return;
       finished = true;
       if (guard) clearInterval(guard);
+      if (ownerDoc && typeof ownerDoc.removeEventListener === 'function') {
+        try { ownerDoc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
+      }
+      currentAnim = null;
       try { button.classList?.remove?.('is-spin-once'); } catch { }
       button.__agSpinActive = null;
       resolve();
@@ -603,14 +734,28 @@ function agSpinRefreshIcon(button, pending) {
       setTimeout(wait, reduce ? 0 : 520);
       return;
     }
+    if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
+      try {
+        ownerDoc.addEventListener('visibilitychange', onVisibilityChange, { passive: true });
+      } catch {
+        ownerDoc.addEventListener('visibilitychange', onVisibilityChange);
+      }
+    }
     guard = setInterval(cancelCssSpins, 90);
     let turns = 0;
     const turn = () => {
       cancelCssSpins();
-      const anim = svg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
-        duration: turns ? 720 : 560,
-        easing: turns ? 'linear' : 'cubic-bezier(0.23, 1, 0.32, 1)'
-      });
+      const anim = svg.animate(
+        [{ transform: 'translate3d(0, 0, 0) rotate(0deg)' }, { transform: 'translate3d(0, 0, 0) rotate(360deg)' }],
+        {
+          duration: turns ? 720 : 560,
+          easing: turns ? 'linear' : 'cubic-bezier(0.23, 1, 0.32, 1)'
+        }
+      );
+      currentAnim = anim;
+      if (isDocHidden()) {
+        try { anim.pause?.(); } catch { }
+      }
       turns += 1;
       anim.onfinish = () => (isBusy() && turns < 40 && svg.isConnected ? turn() : finish());
       anim.oncancel = finish;
@@ -657,6 +802,7 @@ if (typeof module !== 'undefined' && module.exports) {
     AG_UI_FEEDBACK_STYLE_ID,
     AG_UI_FEEDBACK_CSS,
     ensureUiFeedbackStyles,
+    syncUiFeedbackVisibilityState,
     showFeedbackToast,
     runWithFeedback,
     AG_REFRESH_SPIN_SELECTOR,
