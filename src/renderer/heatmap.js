@@ -75,8 +75,8 @@
     return `${keys.length}:${h.toString(36)}`;
   }
 
-  function buildHeatRenderSig(viewName, win, extra = '') {
-    const scaleStr = (typeof getEffectiveHeatmapScale === 'function' ? getEffectiveHeatmapScale() : []).join(',');
+  function buildHeatRenderSig(viewName, win, extra = '', scale = null) {
+    const scaleStr = (scale || (typeof getEffectiveHeatmapScale === 'function' ? getEffectiveHeatmapScale() : [])).join(',');
     const themeStr = typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : '';
     const accentStr = (typeof customColors !== 'undefined' && customColors && customColors.tokenAccent) ? customColors.tokenAccent : '';
     const planKey = `${ANTIGRAVITY_TOKEN_DATA?.planStatus?.planName || ''}:${ANTIGRAVITY_TOKEN_DATA?.customPlanSettings?.actualPricePaid ?? ''}:${ANTIGRAVITY_TOKEN_DATA?.customPlanSettings?.currency || ''}`;
@@ -105,14 +105,33 @@
     ].join('|');
   }
 
-  function renderHeatmapGrid(forceRebuild = false) {
+  function syncCompactHeatLegend(ranges) {
+    for (let i = 0; i < 5; i++) {
+      const swatch = el(`heat-leg-${i}`);
+      if (!swatch) continue;
+      const title = t(`colors.lvl${i}Title`);
+      if (ranges) {
+        swatch.setAttribute('data-range-label', ranges[i]);
+        const unit = ranges[i] === '∅' ? '' : ` ${t('composer.daily.rowTokens')}`;
+        swatch.title = `${title} · ${ranges[i]}${unit}`;
+      } else {
+        swatch.removeAttribute('data-range-label');
+        swatch.title = title;
+      }
+    }
+  }
+
+  function renderHeatmapGrid(forceRebuild = false, explicitCfg = null) {
     const colsBox = el('h-grid-cols');
     const monthsBox = el('h-months');
     if (!colsBox || !monthsBox) return;
     const win = computeTimelineWindow();
     const csiSelDate = (typeof state !== 'undefined' && state?.csiSelectedDate) ? state.csiSelectedDate : '';
-    const sig = buildHeatRenderSig('daily', win);
+    const config = omHmLoadHeatThresholdConfig(explicitCfg);
+    const palette = typeof getEffectiveHeatmapScale === 'function' ? getEffectiveHeatmapScale() : [];
+    const sig = buildHeatRenderSig('daily', win, [config.mode, ...config.thresholdsM].join(','), palette);
     if (!forceRebuild && colsBox.children.length === 52 && colsBox.getAttribute('data-sig') === sig) {
+      syncCompactHeatLegend(colsBox._classicRanges);
       updateSummaryBar('daily', colsBox._cachedSummaryDates || []);
       return;
     }
@@ -121,6 +140,16 @@
     colsBox.setAttribute('data-sig', sig);
 
     const todayKey = formatLocalYmd(win.today);
+    // Match the profile's whole-ledger distribution (excluding clock-skewed future dates).
+    // Small automatic samples keep the original continuous interpolation and no fixed legend.
+    const dailyValues = Object.entries(ANTIGRAVITY_TOKEN_DATA.dailyMap || {})
+      .filter(([k]) => !todayKey || k <= todayKey)
+      .map(([, rec]) => rec?.total);
+    const spec = omHmBuildClassicScaleSpec(dailyValues, config);
+    const useLevels = !spec.fallbackToAbsolute && palette.length === 5;
+    colsBox._classicRanges = useLevels ? spec.exactLabels : null;
+    syncCompactHeatLegend(colsBox._classicRanges);
+
     const firstKey = win.firstStr && win.firstStr !== '--' ? win.firstStr : '';
     const list = [];
     for (let i = 0; i < win.totalDays; i++) {
@@ -218,12 +247,13 @@
         const item = slice[rIdx];
         const cell = colCells[rIdx];
         cell._meta = { ...item, firstStr: win.firstStr };
-        const lvl = getLvl(item.tokens);
+        const lvl = (!item.isFuture && item.tokens > 0) ? (useLevels ? spec.resolveLevel(item.tokens) : getLvl(item.tokens)) : 0;
+        cell.setAttribute('data-level', String(lvl));
         const isLinked = Boolean(cumLinkedDailyDate && item.key === cumLinkedDailyDate);
         const isDayFiltered = Boolean(csiSelDate && item.key === csiSelDate);
         cell.className = `heat-cell lvl-${lvl}${item.isFuture ? ' is-future' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}${isDayFiltered ? ' is-day-filtered' : ''}`;
-        if (item.tokens > 0 && typeof getContinuousHeatColor === 'function') {
-          const contCol = getContinuousHeatColor(item.tokens, 'heat');
+        if (!item.isFuture && item.tokens > 0 && (useLevels || typeof getContinuousHeatColor === 'function')) {
+          const contCol = useLevels ? palette[lvl] : getContinuousHeatColor(item.tokens, 'heat');
           if (contCol) {
             cell.style.backgroundColor = contCol;
             cell.setAttribute('data-heat-color', contCol);
@@ -965,7 +995,7 @@
     }
   }
 
-  function renderHeatmapMonthly(forceRebuild = false) {
+  function renderHeatmapMonthly(forceRebuild = false, explicitCfg = null) {
     const box = el('h-monthly-box');
     if (!box) return;
 
@@ -974,17 +1004,27 @@
     const W = (rect && rect.width > 200) ? Math.floor(rect.width - 16) : 670;
     const H = 95;
 
-    const scale = getEffectiveHeatmapScale();
+    const config = omHmLoadHeatThresholdConfig(explicitCfg);
+    const palette = typeof getEffectiveHeatmapScale === 'function' ? getEffectiveHeatmapScale() : [];
     const win = computeTimelineWindow();
-    const sig = buildHeatRenderSig('monthly', win, `${heatMonthOffset}:${W}`);
+    const sig = buildHeatRenderSig('monthly', win, `${heatMonthOffset}:${W}:${config.mode},${config.thresholdsM.join(',')}`, palette);
     if (!forceRebuild && box.children.length > 0 && box.getAttribute('data-sig') === sig) {
+      syncCompactHeatLegend(box._classicRanges);
       updateSummaryBar('monthly', box._cachedSummaryDates || []);
       return;
     }
     box.replaceChildren();
     box.setAttribute('data-sig', sig);
+
     const today = win.today;
     const todayKey = formatLocalYmd(today);
+    const dailyValues = Object.entries(ANTIGRAVITY_TOKEN_DATA.dailyMap || {})
+      .filter(([k]) => !todayKey || k <= todayKey)
+      .map(([, rec]) => rec?.total);
+    const spec = omHmBuildClassicScaleSpec(dailyValues, config);
+    const useLevels = !spec.fallbackToAbsolute && palette.length === 5;
+    box._classicRanges = useLevels ? spec.exactLabels : null;
+    syncCompactHeatLegend(box._classicRanges);
 
     // 计算当前所选月 (按 heatMonthOffset 自然月偏移)
     const targetDate = new Date(today.getFullYear(), today.getMonth() + heatMonthOffset, 1);
@@ -1027,17 +1067,18 @@
       const rec = ANTIGRAVITY_TOKEN_DATA.dailyMap[k];
       const tokens = rec ? rec.total : 0;
       const isUnactivated = !isFuture && tokens === 0 && Boolean(firstKey && k < firstKey);
-      const lvl = getLvl(tokens);
-      const contCol = (!isFuture && tokens > 0 && typeof getContinuousHeatColor === 'function')
-        ? getContinuousHeatColor(tokens, 'heat')
+      const lvl = (!isFuture && tokens > 0) ? (useLevels ? spec.resolveLevel(tokens) : getLvl(tokens)) : 0;
+      const contCol = (!isFuture && tokens > 0 && (useLevels || typeof getContinuousHeatColor === 'function'))
+        ? (useLevels ? palette[lvl] : getContinuousHeatColor(tokens, 'heat'))
         : null;
 
       const isDayFiltered = Boolean(typeof state !== 'undefined' && state?.csiSelectedDate && k === state.csiSelectedDate);
       const cell = document.createElement('div');
       cell.className = `heat-month-cell heat-cell lvl-${lvl}${isFuture ? ' is-future' : ''}${isUnactivated ? ' is-unactivated' : ''}${isToday ? ' is-today' : ''}${isDayFiltered ? ' is-day-filtered' : ''}`;
+      cell.setAttribute('data-level', String(lvl));
       cell.style.width = `${bestS}px`;
       cell.style.height = `${bestS}px`;
-      cell.style.backgroundColor = contCol || scale[lvl];
+      cell.style.backgroundColor = contCol || (palette[lvl] || '');
       if (contCol) cell.setAttribute('data-heat-color', contCol);
       cell.setAttribute('data-date', k);
       cell.setAttribute('data-tokens', String(tokens));
@@ -1569,120 +1610,180 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.60-period-11-views-4';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.60-period-11-views-6';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
-const OM_HEAT_THRESHOLD_STORAGE_KEY = 'ag_heat_threshold_config_v1';
-const OM_HEAT_DEFAULT_THRESHOLDS_M = Object.freeze([3, 15, 60]);
+// The compact view paints before the profile module's const initializers.
+function omHmDefaultThresholdsM() {
+  return [3, 15, 60];
+}
+
+function omHmThresholdCache(config) {
+  const key = 'ag_heat_threshold_config_v1';
+  try {
+    if (!config) return omHmValidThresholdConfig(JSON.parse(localStorage.getItem(key)));
+    localStorage.setItem(key, JSON.stringify(config));
+  } catch { /* Storage may be unavailable in an embedded view. */ }
+  return null;
+}
+
 const OM_HEAT_THRESHOLD_PRESETS = Object.freeze({
   light: Object.freeze([1, 5, 20]),
-  standard: Object.freeze([3, 15, 60]),
+  standard: Object.freeze(omHmDefaultThresholdsM()),
   ultra: Object.freeze([80, 240, 600])
 });
 
-function omHmSanitizeThresholdsM(rawArr) {
-  const src = Array.isArray(rawArr) ? rawArr : OM_HEAT_DEFAULT_THRESHOLDS_M;
-  let t1 = Number(src[0]);
-  let t2 = Number(src[1]);
-  let t3 = Number(src[2]);
-  if (!Number.isFinite(t1) || t1 <= 0) t1 = OM_HEAT_DEFAULT_THRESHOLDS_M[0];
-  if (!Number.isFinite(t2) || t2 <= 0) t2 = Math.max(OM_HEAT_DEFAULT_THRESHOLDS_M[1], t1 * 2);
-  if (!Number.isFinite(t3) || t3 <= 0) t3 = Math.max(OM_HEAT_DEFAULT_THRESHOLDS_M[2], t2 * 2);
-  const roundClean = (n) => Number(Math.max(0.01, n).toFixed(2));
-  t1 = roundClean(t1);
-  if (t2 <= t1) t2 = roundClean(t1 < 1 ? t1 + 0.1 : t1 + 1);
-  else t2 = roundClean(t2);
-  if (t3 <= t2) t3 = roundClean(t2 < 1 ? t2 + 0.1 : t2 + 1);
-  else t3 = roundClean(t3);
-  return [t1, t2, t3];
+// Plain numbers in the editor use M. Accept explicit units and pasted
+// token counts with full thousands grouping, never guess a decimal comma.
+function omHmParseThresholdInputM(value) {
+  const raw = String(value).trim();
+  const grouped = /^\d{1,3}(?:,\d{3}){2,}$/.test(raw);
+  const parts = grouped ? null : /^(\d*\.?\d+|\d+\.)\s*([KMB]?)$/i.exec(raw);
+  if (!grouped && !parts) return NaN;
+  const [whole, fraction = ''] = grouped ? [raw.replace(/,/g, '')] : parts[1].split('.');
+  const decimals = grouped ? 0 : { K: 3, M: 6, B: 9 }[(parts[2] || 'M').toUpperCase()];
+  if (fraction.length > decimals) return NaN;
+  const tokens = Number(whole + fraction.padEnd(decimals, '0'));
+  const m = tokens / 1e6;
+  return Number.isSafeInteger(tokens) && Math.round(m * 1e6) === tokens ? m : NaN;
 }
 
-function omHmSanitizeHeatThresholdConfig(raw) {
-  const obj = raw && typeof raw === 'object' ? raw : {};
-  const mode = obj.mode === 'absolute' ? 'absolute' : 'quantile';
-  const thresholdsM = omHmSanitizeThresholdsM(obj.thresholdsM);
-  return { mode, thresholdsM };
+// Settings use millions of tokens. Reject ambiguous or sub-token values
+// before conversion, so even adjacent integer cutoffs round-trip exactly.
+function omHmReadThresholdsM(values) {
+  if (!Array.isArray(values) || values.length !== 3) return null;
+  const parsed = values.map(value => {
+    if (typeof value === 'number') return value;
+    if (typeof value !== 'string' || !/^(?:\d+\.?\d*|\.\d+)$/.test(value.trim())) return NaN;
+    return Number(value);
+  });
+  if (!parsed.every(m => {
+    const tokens = Math.round(m * 1e6);
+    return Number.isSafeInteger(tokens) && tokens > 0 && tokens / 1e6 === m;
+  })) return null;
+  return parsed[0] < parsed[1] && parsed[1] < parsed[2] ? parsed : null;
 }
+
+function omHmValidThresholdConfig(raw) {
+  if (!raw || (raw.mode !== 'absolute' && raw.mode !== 'quantile')) return null;
+  const thresholdsM = omHmReadThresholdsM(raw.thresholdsM);
+  return thresholdsM ? { mode: raw.mode, thresholdsM } : null;
+}
+
+function omHmSameThresholds(a, b) {
+  return a?.mode === b?.mode && a.thresholdsM.every((m, i) => m === b.thresholdsM[i]);
+}
+
+// Read by the compact view before the profile module is initialized.
+var omHmEditedThresholds;
+let omHmPendingThresholdSave = null;
+let omHmSavingThresholds = false;
+let omHmThresholdSaveFailed = false;
 
 function omHmLoadHeatThresholdConfig(explicitCfg = null) {
-  if (explicitCfg && typeof explicitCfg === 'object') {
-    return omHmSanitizeHeatThresholdConfig(explicitCfg);
-  }
-  try {
-    const bootCfg = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences?.heatThresholdConfig)
-      || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings?.uiPreferences?.heatThresholdConfig)
-      || null;
-    if (bootCfg && typeof bootCfg === 'object') {
-      return omHmSanitizeHeatThresholdConfig(bootCfg);
-    }
-  } catch { }
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const raw = localStorage.getItem(OM_HEAT_THRESHOLD_STORAGE_KEY);
-      if (raw) {
-        return omHmSanitizeHeatThresholdConfig(JSON.parse(raw));
-      }
-    }
-  } catch { }
-  return { mode: 'quantile', thresholdsM: OM_HEAT_DEFAULT_THRESHOLDS_M.slice() };
+  const boot = (typeof window !== 'undefined' && window.__AGContextMeterSettings) || globalThis.__AGContextMeterSettings;
+  const config = omHmValidThresholdConfig(explicitCfg)
+    || omHmValidThresholdConfig(omHmEditedThresholds)
+    || omHmValidThresholdConfig(boot?.uiPreferences?.heatThresholdConfig);
+  return config || omHmThresholdCache() || { mode: 'quantile', thresholdsM: omHmDefaultThresholdsM() };
 }
 
-function omHmSaveHeatThresholdConfig(cfg, opts = {}) {
-  const clean = omHmSanitizeHeatThresholdConfig(cfg);
+function omHmUpdateBootThresholds(config) {
+  if (typeof window === 'undefined') return;
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(OM_HEAT_THRESHOLD_STORAGE_KEY, JSON.stringify(clean));
-    }
-  } catch { }
+    const settings = window.__AGContextMeterSettings ||= {};
+    const prefs = settings.uiPreferences ||= {};
+    prefs.heatThresholdConfig = { mode: config.mode, thresholdsM: config.thresholdsM.slice() };
+  } catch { /* Read-only boot data in standalone hosts. */ }
+}
+
+// Keep at most one host write in flight. An older, slower response must
+// never leave the file with cutoffs from an intermediate edit.
+async function omHmPersistThresholds(config) {
+  if (typeof saveSettingsPayloadBridge !== 'function') return;
+  omHmPendingThresholdSave = config;
+  if (omHmSavingThresholds) return;
+  omHmSavingThresholds = true;
   try {
-    const winRef = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
-    if (winRef) {
-      if (!winRef.__AGContextMeterSettings || typeof winRef.__AGContextMeterSettings !== 'object') {
-        winRef.__AGContextMeterSettings = { uiPreferences: {} };
+    while (omHmPendingThresholdSave) {
+      const heatThresholdConfig = omHmPendingThresholdSave;
+      omHmPendingThresholdSave = null;
+      omHmThresholdSaveFailed = false;
+      try {
+        const write = saveSettingsPayloadBridge({ uiPreferences: { heatThresholdConfig } });
+        const result = write?.then ? await write : write;
+        omHmThresholdSaveFailed = result?.ok === false;
+        if (result?.ok && !omHmPendingThresholdSave) {
+          // A settings read started during this write may already have
+          // replaced the boot object. Repair just our key before dropping
+          // the local edit, then invalidate any outstanding stale reads.
+          omHmUpdateBootThresholds(heatThresholdConfig);
+          if (typeof userActionSeq === 'number') userActionSeq++;
+          omHmEditedThresholds = null;
+        }
+      } catch {
+        omHmThresholdSaveFailed = true; // The local copy remains available offline.
       }
-      if (!winRef.__AGContextMeterSettings.uiPreferences || typeof winRef.__AGContextMeterSettings.uiPreferences !== 'object') {
-        winRef.__AGContextMeterSettings.uiPreferences = {};
-      }
-      winRef.__AGContextMeterSettings.uiPreferences.heatThresholdConfig = {
-        mode: clean.mode,
-        thresholdsM: clean.thresholdsM.slice()
-      };
     }
-  } catch { }
-  if (opts?.persistHost !== false) {
-    try {
-      if (typeof saveSettingsPayloadBridge === 'function') {
-        void saveSettingsPayloadBridge({
-          uiPreferences: {
-            heatThresholdConfig: {
-              mode: clean.mode,
-              thresholdsM: clean.thresholdsM.slice()
-            }
-          }
-        });
-      }
-    } catch { }
+  } finally {
+    omHmSavingThresholds = false;
   }
-  return clean;
+}
+
+function omHmSyncCompactHeatThresholds(explicitCfg = null) {
+  const valid = omHmValidThresholdConfig(explicitCfg);
+  if (valid && !omHmSameThresholds(omHmLoadHeatThresholdConfig(), valid)) {
+    omHmThresholdCache(valid);
+    omHmUpdateBootThresholds(valid);
+    if (omHmEditedThresholds) omHmEditedThresholds = valid;
+  }
+  if (typeof activeHeatView === 'undefined'
+      || typeof ANTIGRAVITY_TOKEN_DATA === 'undefined' || !ANTIGRAVITY_TOKEN_DATA?.dailyMap) return;
+  if (activeHeatView === 'daily' && typeof renderHeatmapGrid === 'function') renderHeatmapGrid(false, valid);
+  else if (activeHeatView === 'monthly' && typeof renderHeatmapMonthly === 'function') renderHeatmapMonthly(false, valid);
+}
+
+function omHmPublishThresholds(config, persist) {
+  omHmThresholdCache(config);
+  omHmUpdateBootThresholds(config);
+  if (persist) {
+    if (typeof userActionSeq === 'number') userActionSeq++;
+    omHmEditedThresholds = omHmValidThresholdConfig(config);
+    void omHmPersistThresholds(config);
+  }
+  if (typeof window === 'undefined') return;
+  let compactSynced = false;
+  if (typeof CustomEvent === 'function') {
+    const ev = new CustomEvent('ag-heatmap-threshold-change', { detail: config });
+    window.dispatchEvent?.(ev);
+    compactSynced = Boolean(ev.__agCompactSynced);
+  }
+  if (!compactSynced) omHmSyncCompactHeatThresholds(config);
+}
+
+// A late boot response may seed a fresh port, never overwrite a user edit.
+function omHmRestoreHeatThresholdConfig(raw) {
+  if (omHmEditedThresholds) return;
+  const config = omHmValidThresholdConfig(raw);
+  if (config) omHmPublishThresholds(config, false);
+}
+
+// String(millions) can change the last token near the safe integer limit.
+// Place the decimal point in the integer instead, for both fields and labels.
+function omHmScaledTokens(tokens, decimals) {
+  if (!Number.isSafeInteger(tokens)) return String(tokens / 10 ** decimals);
+  const digits = String(tokens).padStart(decimals + 1, '0');
+  const fraction = digits.slice(-decimals).replace(/0+$/, '');
+  return digits.slice(0, -decimals) + (fraction ? '.' + fraction : '');
 }
 
 function omHmFormatRangeBoundTokens(tokens) {
-  const v = Number(tokens || 0);
-  if (!(v > 0)) return '0';
-  if (v >= 1e9) {
-    const b = v / 1e9;
-    return `${Math.abs(b - Math.round(b)) < 0.005 ? Math.round(b) : parseFloat(b.toFixed(2))}B`;
-  }
-  if (v >= 1e6) {
-    const m = v / 1e6;
-    return `${Math.abs(m - Math.round(m)) < 0.005 ? Math.round(m) : parseFloat(m.toFixed(1))}M`;
-  }
-  if (v >= 1e3) {
-    const k = v / 1e3;
-    return `${Math.abs(k - Math.round(k)) < 0.005 ? Math.round(k) : parseFloat(k.toFixed(1))}K`;
-  }
-  return String(Math.round(v));
+  if (!(tokens > 0)) return '0';
+  if (tokens >= 1e9) return omHmScaledTokens(tokens, 9) + 'B';
+  if (tokens >= 1e6) return omHmScaledTokens(tokens, 6) + 'M';
+  if (tokens >= 1e3) return omHmScaledTokens(tokens, 3) + 'K';
+  return String(tokens);
 }
 
 /**
@@ -1691,7 +1792,7 @@ function omHmFormatRangeBoundTokens(tokens) {
  * - absolute 模式：按用户设置的 3 个分界阈值 (单位 M Tokens) 划分为 L1..L4。
  */
 function omHmBuildClassicScaleSpec(positiveValues, thresholdCfg) {
-  const cfg = omHmSanitizeHeatThresholdConfig(thresholdCfg);
+  const cfg = omHmValidThresholdConfig(thresholdCfg) || { mode: 'quantile', thresholdsM: omHmDefaultThresholdsM() };
   const vals = (Array.isArray(positiveValues) ? positiveValues : [])
     .map(Number)
     .filter((v) => Number.isFinite(v) && v > 0)
@@ -1704,7 +1805,7 @@ function omHmBuildClassicScaleSpec(positiveValues, thresholdCfg) {
   } else if (vals.length < 4) {
     effectiveMode = 'quantile_fallback';
     fallbackToAbsolute = true;
-    cuts = OM_HEAT_DEFAULT_THRESHOLDS_M.map((m) => Math.round(m * 1e6));
+    cuts = omHmDefaultThresholdsM().map((m) => Math.round(m * 1e6));
   } else {
     const interpQ = (p) => {
       const pos = p * (vals.length - 1);
@@ -1727,23 +1828,30 @@ function omHmBuildClassicScaleSpec(positiveValues, thresholdCfg) {
     }
     cuts = [c1, c2, c3];
   }
-  const b1 = omHmFormatRangeBoundTokens(cuts[0]);
-  const b2 = omHmFormatRangeBoundTokens(cuts[1]);
-  const b3 = omHmFormatRangeBoundTokens(cuts[2]);
-  const rangeLabels = [
+  // Only shorten computed ranks in the drawer. Keep exact boundaries
+  // on hover, for fixed budgets and whenever rounding would merge ranks.
+  const labels = ([b1, b2, b3]) => [
     '0',
     `>0 – ${b1}`,
-    `${b1} – ${b2}`,
-    `${b2} – ${b3}`,
+    cuts[0] === cuts[1] ? '∅' : `${b1} – ${b2}`,
+    cuts[1] === cuts[2] ? '∅' : `${b2} – ${b3}`,
     `> ${b3}`
   ];
-  const tierRangeLabels = [
-    'L0: 0',
-    `L1: >0 – ${b1}`,
-    `L2: ${b1} – ${b2}`,
-    `L3: ${b2} – ${b3}`,
-    `L4: > ${b3}`
-  ];
+  const exactBounds = cuts.map(omHmFormatRangeBoundTokens);
+  const exactLabels = labels(exactBounds);
+  const rounded = cuts.map(v => {
+    const step = v >= 1e9 ? 1e7 : v >= 1e6 ? 1e4 : v >= 1e3 ? 10 : 1;
+    return Math.round(v / step) * step;
+  });
+  const shorten = effectiveMode === 'quantile' && new Set(rounded).size === new Set(cuts).size;
+  const displayBounds = shorten ? rounded.map(omHmFormatRangeBoundTokens) : exactBounds;
+  const rangeLabels = shorten ? labels(displayBounds)
+    .map((label, i) => label === exactLabels[i] ? label : '≈ ' + label) : exactLabels;
+  const tierRangeLabels = exactLabels.map((range, level) => `L${level}: ${range}`);
+  const normalExactRange = `>0 – ${exactBounds[1]}`;
+  const normalRangeLabel = (shorten && displayBounds[1] !== exactBounds[1])
+    ? `≈ >0 – ${displayBounds[1]}`
+    : normalExactRange;
   const resolveLevel = (tokens) => {
     const v = Number(tokens || 0);
     if (!(v > 0)) return 0;
@@ -1760,11 +1868,28 @@ function omHmBuildClassicScaleSpec(positiveValues, thresholdCfg) {
     cuts,
     sampleCount: vals.length,
     rangeLabels,
+    exactLabels,
     tierRangeLabels,
+    normalRangeLabel,
+    normalExactRange,
     resolveLevel
   };
 }
 
+function omHmViewUsesDailyThresholdScale(rangeKey, subviewId) {
+  if (rangeKey === 'day') {
+    return subviewId === 'daily_classic' || subviewId === 'daily_1' || subviewId === 'daily_2';
+  }
+  if (rangeKey === 'week') {
+    return subviewId === 'weekly_1' || subviewId === 'weekly_2';
+  }
+  if (rangeKey === 'all') {
+    return subviewId === 'cum_3' || subviewId === 'cum_4';
+  }
+  return false;
+}
+
+// @ag-ide-exclude-start: profile-heatmap
 const OM_ACTIVITY_SUBVIEW_I18N = {
   'zh-CN': {
     daily_classic_label: '经典热力图',
@@ -2616,6 +2741,7 @@ const OM_PROFILE_HM_I18N = {
     thresholdPresetLight: '轻量 (1M / 5M / 20M)',
     thresholdPresetStandard: '标准 (3M / 15M / 60M)',
     thresholdPresetUltra: '重度 Ultra (80M / 240M / 600M)',
+    thresholdInvalid: '请按递增顺序输入 3 个正数（单位 M），使用小数点，最多保留 6 位小数。',
     detailTotal: '总用量',
     detailInput: '新输入未缓存',
     detailCache: '缓存读取',
@@ -2722,6 +2848,7 @@ const OM_PROFILE_HM_I18N = {
     thresholdPresetLight: '輕量 (1M / 5M / 20M)',
     thresholdPresetStandard: '標準 (3M / 15M / 60M)',
     thresholdPresetUltra: '重度 Ultra (80M / 240M / 600M)',
+    thresholdInvalid: '請依遞增順序輸入 3 個正數（單位 M），使用小數點，最多保留 6 位小數。',
     detailTotal: '總用量',
     detailInput: '新輸入未快取',
     detailCache: '快取讀取',
@@ -2828,6 +2955,7 @@ const OM_PROFILE_HM_I18N = {
     thresholdPresetLight: 'Light (1M / 5M / 20M)',
     thresholdPresetStandard: 'Standard (3M / 15M / 60M)',
     thresholdPresetUltra: 'Heavy Ultra (80M / 240M / 600M)',
+    thresholdInvalid: 'Enter 3 increasing positive values in M. Use a decimal point and up to 6 decimal places.',
     detailTotal: 'Total Tokens',
     detailInput: 'Uncached Input',
     detailCache: 'Cache Read',
@@ -3485,6 +3613,11 @@ function omHmEnsureStyles(containerEl) {
       padding: 2px 0 2px;
     }
     /* 1. 每天：52x7 经典点阵热力图 */
+    .om-hm-stage.is-v10-active[data-om-v-classic-scroll] {
+      overflow-x: auto;
+      overflow-y: hidden;
+      direction: ltr;
+    }
     .om-hm-daily-shell {
       display: inline-flex;
       flex-direction: column;
@@ -4788,13 +4921,22 @@ function omHmEnsureStyles(containerEl) {
       text-overflow: ellipsis;
     }
     .om-hm-lvl-range {
-      font-size: 9.5px;
+      font-size: 10.5px;
       color: var(--om-hm-text);
-      opacity: 0.78;
       font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      overflow-wrap: break-word;
+      white-space: normal;
+    }
+    .om-hm-threshold-bar .om-hm-preset-lbl,
+    .om-hm-threshold-bar .om-hm-preset-btn,
+    .om-hm-threshold-error {
+      color: var(--om-hm-text);
+    }
+    .om-hm-threshold-error {
+      font-size: 11px;
+    }
+    .om-hm-threshold-error:empty {
+      display: none;
     }
     .om-hm-threshold-bar {
       padding: 7px 9px;
@@ -4827,10 +4969,16 @@ function omHmEnsureStyles(containerEl) {
       border: 1px solid var(--om-hm-border);
       background: var(--om-hm-surface);
       font-size: 10.5px;
-      color: var(--om-hm-muted);
+      color: var(--om-hm-text);
+    }
+    .om-hm-threshold-inp-wrap:focus-within {
+      border-color: currentColor;
+    }
+    .om-hm-threshold-inp[aria-invalid="true"] {
+      text-decoration: underline wavy;
     }
     .om-hm-threshold-inp {
-      width: 46px;
+      width: 11ch;
       border: none;
       outline: none;
       background: transparent;
@@ -5247,7 +5395,7 @@ function omHmEnsureStyles(containerEl) {
       border: 1px dashed var(--om-v-future-border) !important;
     }
     .om-v-d1-cell.is-unused {
-      background: var(--unused-cell);
+      background: var(--om-hm-lvl-0);
       border: 1px solid var(--unused-border);
     }
     .om-v-peak-inset {
@@ -5310,7 +5458,7 @@ function omHmEnsureStyles(containerEl) {
     .om-v-micro-bar.is-zero {
       height: 5px !important;
       border-radius: 2px;
-      background: var(--unused-cell);
+      background: var(--om-hm-lvl-0);
       border: 1px solid var(--unused-border);
     }
 
@@ -5390,7 +5538,7 @@ function omHmEnsureStyles(containerEl) {
       opacity: 0.65;
     }
     .om-v-d2-day.is-unused {
-      background: var(--unused-cell);
+      background: var(--om-hm-lvl-0);
       border: 1px solid var(--unused-border);
     }
     .om-v-d2-peak-dot {
@@ -5463,7 +5611,7 @@ function omHmEnsureStyles(containerEl) {
       border: 1px dashed var(--om-v-future-border) !important;
     }
     .om-v-w1-cell.is-unused {
-      background: var(--unused-cell);
+      background: var(--om-hm-lvl-0);
       border: 1px solid var(--unused-border);
     }
     .om-v-w1-track-wrap {
@@ -5609,7 +5757,7 @@ function omHmEnsureStyles(containerEl) {
       border: 1px dashed var(--om-v-future-border) !important;
     }
     .om-v-w2-cell.is-unused {
-      background: var(--unused-cell);
+      background: var(--om-hm-lvl-0);
       border: 1px solid var(--unused-border);
     }
     .om-v-w2-vol-slot {
@@ -6305,13 +6453,22 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         legBtn.setAttribute('data-custom', String(Boolean(getSlotCustomValue(`heatLvl${l}`))));
       }
     }
-    // 同步日/月热力格 data-heat-color 标注（视觉色直接吃 --om-hm-lvl-0..4）
+    // Keep cell and microbar metadata in sync with the 5-stop heatmap scale.
     const allCells = wrap.querySelectorAll?.('[data-om-hm-cell="true"]');
     if (allCells) {
       for (const cEl of allCells) {
         const lvl = Number(cEl.getAttribute?.('data-level') || 0);
         if (lvl >= 0 && lvl < 5) {
           cEl.setAttribute('data-heat-color', scale[lvl]);
+        }
+      }
+    }
+    const allMicroBars = wrap.querySelectorAll?.('[data-om-hm-micro-bar="true"]');
+    if (allMicroBars) {
+      for (const bEl of allMicroBars) {
+        const lvl = Number(bEl.getAttribute?.('data-level') || 0);
+        if (lvl >= 0 && lvl < 5) {
+          bEl.setAttribute('data-heat-color', scale[lvl]);
         }
       }
     }
@@ -6357,8 +6514,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const onExternalPaletteChange = () => {
       if (!st.disposed) syncPaletteUiInPlace();
     };
+    const onThresholdChange = (event) => {
+      if (st.disposed || !acceptThresholdConfig(event.detail, false)) return;
+      const activeSub = st.subviews[st.range] || OM_ACTIVITY_SUBVIEW_CATALOG[st.range]?.[0]?.id || null;
+      if (omHmViewUsesDailyThresholdScale(st.range, activeSub)) renderAll();
+    };
+    window.addEventListener('ag-heatmap-threshold-change', onThresholdChange);
     window.addEventListener('ag-heatmap-palette-change', onExternalPaletteChange);
     st.paletteEventCleanup = () => {
+      window.removeEventListener('ag-heatmap-threshold-change', onThresholdChange);
       try { window.removeEventListener('ag-heatmap-palette-change', onExternalPaletteChange); } catch { }
     };
   }
@@ -6543,6 +6707,158 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     st.opts.onSelectDate?.(ymd, st.dayByDate.get(ymd) || norm.merged[ymd] || null);
     notifyNavState();
     renderAll();
+  }
+
+  function appendClassicThresholdEditor(editor, copy, onPreview) {
+    const threshBar = doc.createElement('div');
+    threshBar.className = 'om-hm-threshold-bar';
+    threshBar.setAttribute('data-om-hm-threshold-bar', 'true');
+    threshBar.setAttribute('data-threshold-mode', st.heatThresholdConfig.mode);
+
+    const threshTopRow = doc.createElement('div');
+    threshTopRow.className = 'om-hm-threshold-row';
+    const threshLbl = doc.createElement('span');
+    threshLbl.className = 'om-hm-preset-lbl';
+    threshLbl.textContent = copy.thresholdBaseLabel;
+    const threshModeGroup = doc.createElement('div');
+    threshModeGroup.className = 'om-hm-preset-group';
+    threshModeGroup.setAttribute('data-om-hm-threshold-mode-group', 'true');
+
+    const threshInputEls = [];
+    const readDraft = () => omHmReadThresholdsM(threshInputEls.map(el => omHmParseThresholdInputM(el.value)));
+    for (const mSpec of [
+      { mode: 'quantile', label: copy.thresholdModeQuantile },
+      { mode: 'absolute', label: copy.thresholdModeAbsolute }
+    ]) {
+      const mBtn = doc.createElement('button');
+      mBtn.type = 'button';
+      mBtn.className = 'om-hm-preset-btn';
+      mBtn.setAttribute('data-om-hm-threshold-mode', mSpec.mode);
+      mBtn.setAttribute('data-active', String(st.heatThresholdConfig.mode === mSpec.mode));
+      mBtn.setAttribute('aria-pressed', String(st.heatThresholdConfig.mode === mSpec.mode));
+      mBtn.textContent = mSpec.label;
+      // Avoid committing the draft twice (input.change then mode click).
+      mBtn.addEventListener('mousedown', ev => {
+        if (ev.button === 0 && st.heatThresholdConfig.mode !== mSpec.mode) ev.preventDefault();
+      });
+      mBtn.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (st.heatThresholdConfig.mode === mSpec.mode) {
+          acceptThresholdConfig(st.heatThresholdConfig, true);
+          return;
+        }
+        setHeatThresholdConfig({ mode: mSpec.mode, thresholdsM: readDraft() || st.heatThresholdConfig.thresholdsM });
+        wrap.querySelector(`[data-om-hm-threshold-mode="${mSpec.mode}"]`)?.focus?.({ preventScroll: true });
+      });
+      threshModeGroup.appendChild(mBtn);
+    }
+    threshTopRow.appendChild(threshLbl);
+    threshTopRow.appendChild(threshModeGroup);
+    threshBar.appendChild(threshTopRow);
+
+    if (st.heatThresholdConfig.mode === 'absolute') {
+      const threshCustomRow = doc.createElement('div');
+      threshCustomRow.className = 'om-hm-threshold-row';
+      threshCustomRow.setAttribute('data-om-hm-threshold-custom', 'true');
+
+      const inputsGroup = doc.createElement('div');
+      inputsGroup.className = 'om-hm-threshold-inputs';
+      const cutsLbl = doc.createElement('span');
+      cutsLbl.className = 'om-hm-preset-lbl';
+      cutsLbl.textContent = copy.thresholdCutsLabel;
+      inputsGroup.appendChild(cutsLbl);
+
+      const boundaryNames = ['L1/L2', 'L2/L3', 'L3/L4'];
+      const error = doc.createElement('div');
+      error.className = 'om-hm-threshold-error';
+      error.setAttribute('role', 'alert');
+      const updateDraft = (commit) => {
+        const thresholdsM = readDraft();
+        const message = thresholdsM ? '' : copy.thresholdInvalid;
+        if (error.textContent !== message) error.textContent = message;
+        for (const el of threshInputEls) el.setAttribute('aria-invalid', String(!thresholdsM));
+        const next = thresholdsM ? { mode: 'absolute', thresholdsM } : st.heatThresholdConfig;
+        if (thresholdsM && commit) {
+          threshInputEls.forEach((el, i) => {
+            const value = omHmScaledTokens(Math.round(thresholdsM[i] * 1e6), 6);
+            if (el.value !== value) el.value = value;
+          });
+          acceptThresholdConfig(next, true);
+        }
+        if (next.thresholdsM.some((m, i) => m !== st.lastClassicScaleSpec.thresholdsM[i])) {
+          onPreview(next);
+        }
+      };
+      for (let ti = 0; ti < 3; ti++) {
+        const inpWrap = doc.createElement('label');
+        inpWrap.className = 'om-hm-threshold-inp-wrap';
+        const bTag = doc.createElement('span');
+        bTag.textContent = boundaryNames[ti];
+        const numInp = doc.createElement('input');
+        numInp.type = 'text';
+        numInp.inputMode = 'decimal';
+        numInp.autocomplete = 'off';
+        numInp.className = 'om-hm-threshold-inp';
+        numInp.setAttribute('data-om-hm-threshold-input', String(ti));
+        numInp.setAttribute('aria-label', `${boundaryNames[ti]} (M Tokens)`);
+        numInp.value = omHmScaledTokens(Math.round(st.heatThresholdConfig.thresholdsM[ti] * 1e6), 6);
+        const unitSpan = doc.createElement('span');
+        unitSpan.textContent = 'M';
+        numInp.addEventListener('input', () => updateDraft(false));
+        numInp.addEventListener('change', () => updateDraft(true));
+        numInp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' && !ev.isComposing) {
+            ev.preventDefault();
+            updateDraft(true);
+          }
+        });
+        threshInputEls.push(numInp);
+        inpWrap.appendChild(bTag);
+        inpWrap.appendChild(numInp);
+        inpWrap.appendChild(unitSpan);
+        inputsGroup.appendChild(inpWrap);
+      }
+
+      const quickGroup = doc.createElement('div');
+      quickGroup.className = 'om-hm-preset-group';
+      quickGroup.setAttribute('data-om-hm-threshold-presets', 'true');
+      const quickDefs = [
+        { key: 'light', vals: OM_HEAT_THRESHOLD_PRESETS.light, label: copy.thresholdPresetLight },
+        { key: 'standard', vals: OM_HEAT_THRESHOLD_PRESETS.standard, label: copy.thresholdPresetStandard },
+        { key: 'ultra', vals: OM_HEAT_THRESHOLD_PRESETS.ultra, label: copy.thresholdPresetUltra }
+      ];
+      for (const qd of quickDefs) {
+        const qBtn = doc.createElement('button');
+        qBtn.type = 'button';
+        qBtn.className = 'om-hm-preset-btn';
+        qBtn.setAttribute('data-om-hm-threshold-preset', qd.key);
+        const isMatched = st.heatThresholdConfig.thresholdsM[0] === qd.vals[0]
+          && st.heatThresholdConfig.thresholdsM[1] === qd.vals[1]
+          && st.heatThresholdConfig.thresholdsM[2] === qd.vals[2];
+        qBtn.setAttribute('data-active', String(isMatched));
+        qBtn.setAttribute('aria-pressed', String(isMatched));
+        qBtn.textContent = qd.label;
+        // The default mouse focus change fires input.change before click,
+        // saving the draft that this preset is about to replace.
+        qBtn.addEventListener('mousedown', ev => {
+          if (ev.button === 0) ev.preventDefault();
+        });
+        qBtn.addEventListener('click', ev => {
+          ev.stopPropagation();
+          threshInputEls.forEach((el, i) => { el.value = String(qd.vals[i]); });
+          updateDraft(true);
+          qBtn.focus?.({ preventScroll: true });
+        });
+        quickGroup.appendChild(qBtn);
+      }
+
+      threshCustomRow.appendChild(inputsGroup);
+      threshCustomRow.appendChild(quickGroup);
+      threshBar.appendChild(threshCustomRow);
+      threshBar.appendChild(error);
+    }
+
+    editor.appendChild(threshBar);
   }
 
   function renderAll() {
@@ -7013,11 +7329,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       return bar;
     };
 
-    // 预计算当前窗口的活跃跨度逐日数据与分位数映射器
+    // 预计算当前窗口的活跃跨度逐日数据与色阶分档器
     const allPositiveInLedger = Object.values(norm.merged).map(r => Number(r?.total || 0)).filter(v => v > 0);
-    const resolveQLevel = omHmCreateQuantileLevelFn(allPositiveInLedger);
+    const isClassicDay = st.range === 'day' && activeSubviewId === 'daily_classic';
+    const usesDailyThresholdScale = omHmViewUsesDailyThresholdScale(st.range, activeSubviewId);
     const classicScaleSpec = omHmBuildClassicScaleSpec(allPositiveInLedger, st.heatThresholdConfig);
     st.lastClassicScaleSpec = classicScaleSpec;
+    const thresholdSyncHooks = [];
     const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     let summaryDateKeys = [];
@@ -7056,8 +7374,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           day: dt.getDate(),
           isoWeekday: omHmGetIsoWeekday(dt),
           rec,
-          qLevel: resolveQLevel(rec.total),
-          baseLevel: classicScaleSpec.resolveLevel(rec.total),
+          baseLevel: (dk > win.todayKey) ? 0 : classicScaleSpec.resolveLevel(rec.total),
           cumTokens: spanRunningCum,
           isFuture: dk > win.todayKey,
           isToday: dk === win.todayKey,
@@ -7121,7 +7438,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           for (let rIdx = 0; rIdx < 7; rIdx++) {
             const item = slice[rIdx];
-            const lvl = classicScaleSpec.resolveLevel(item.rec.total);
+            const lvl = item.isFuture ? 0 : classicScaleSpec.resolveLevel(item.rec.total);
             const isSel = st.selectedDate === item.key;
             const isLinked = Boolean(st.cumLinkedDailyDate && item.key === st.cumLinkedDailyDate);
             const cell = doc.createElement('button');
@@ -7183,7 +7500,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         dailyShell.appendChild(colsBox);
         dailyShell.appendChild(monthsBox);
+        stageEl.setAttribute('data-om-v-classic-scroll', 'true');
         stageEl.appendChild(dailyShell);
+        thresholdSyncHooks.push((nextSpec, currentScale) => {
+          for (const [dk, cellNode] of cellByDate.entries()) {
+            if (!cellNode) continue;
+            const rec = ensureDayRecord(dk);
+            const isFut = dk > win.todayKey;
+            const nextLvl = isFut ? 0 : nextSpec.resolveLevel(rec.total);
+            cellNode.setAttribute('data-level', String(nextLvl));
+            cellNode.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+          }
+        });
         renderDayDetailInPlace();
       } else if (activeSubviewId === 'daily_2') {
         // ---- 子样式 B：近四月日历 ----
@@ -7216,8 +7544,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               day: d,
               isoWeekday: omHmGetIsoWeekday(dt),
               rec,
-              qLevel: resolveQLevel(rec.total),
-              baseLevel: classicScaleSpec.resolveLevel(rec.total),
+              baseLevel: isFut ? 0 : classicScaleSpec.resolveLevel(rec.total),
               isFuture: isFut,
               isToday: dk === win.todayKey,
               isPeak: Boolean(peakKey && dk === peakKey)
@@ -7311,7 +7638,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             btn.setAttribute('data-heat-color', effectiveScale[cellItem.baseLevel] || '');
             btn.title = `${cellItem.key} · ${cellItem.isFuture ? copy.futureTip : `${omHmShortTok(cellItem.rec.total)} Tokens · ${omHmFormatUsd(cellItem.rec.costUSD)}`}`;
             if (!cellItem.isFuture && cellItem.rec.total > 0) {
-              btn.style.backgroundColor = `var(--om-v-lvl-${cellItem.qLevel})`;
+              btn.style.backgroundColor = `var(--om-hm-lvl-${cellItem.baseLevel})`;
             }
             const numSpan = doc.createElement('span');
             numSpan.textContent = String(cellItem.day);
@@ -7357,6 +7684,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         stageEl.appendChild(gridEl);
         renderD2Banner(focusKeyInit);
         stageEl.appendChild(bannerSlot);
+        thresholdSyncHooks.push((nextSpec, currentScale) => {
+          for (const [dk, btnEl] of cellByDate.entries()) {
+            if (!btnEl) continue;
+            const rec = ensureDayRecord(dk);
+            const isFut = dk > win.todayKey;
+            const nextLvl = isFut ? 0 : nextSpec.resolveLevel(rec.total);
+            btnEl.setAttribute('data-level', String(nextLvl));
+            btnEl.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+            if (!isFut && rec.total > 0) {
+              btnEl.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
+            }
+          }
+        });
         renderDayDetailInPlace();
       } else {
         // ---- 子样式 A：热力矩阵 + 微柱（默认） ----
@@ -7409,8 +7749,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               isToday: dk === win.todayKey,
               isInActiveSpan: isInSpan,
               isPeak: Boolean(peakKey && dk === peakKey),
-              qLevel: resolveQLevel(rec.total),
-              baseLevel: classicScaleSpec.resolveLevel(rec.total)
+              baseLevel: isFut ? 0 : classicScaleSpec.resolveLevel(rec.total)
             });
           }
           cols.push({ w, mTag, cells });
@@ -7453,12 +7792,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const bannerSlot = doc.createElement('div');
         const microBarMap = new Map();
         const spanLookup = new Map(spanDays.map(x => [x.key, x]));
+        let activeMicroFocusDate = st.selectedDate || peakKey || win.todayKey;
 
         const syncMicroHighlight = (focusDate) => {
+          activeMicroFocusDate = focusDate;
+          const activeSpec = st.lastClassicScaleSpec || classicScaleSpec;
           for (const [dk, barEl] of microBarMap.entries()) {
             const spItem = spanLookup.get(dk);
             if (!spItem || spItem.rec.total <= 0) continue;
-            barEl.style.backgroundColor = dk === focusDate ? 'var(--om-v-peak)' : `var(--om-v-lvl-${spItem.qLevel})`;
+            const curLvl = activeSpec.resolveLevel(spItem.rec.total);
+            barEl.style.backgroundColor = dk === focusDate ? 'var(--om-v-peak)' : `var(--om-hm-lvl-${curLvl})`;
           }
         };
 
@@ -7468,10 +7811,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const rec = ensureDayRecord(dk);
           const spItem = spanLookup.get(dk);
           const isFut = dk > win.todayKey;
-          const qLv = resolveQLevel(rec.total);
+          const curLvl = isFut ? 0 : (st.lastClassicScaleSpec || classicScaleSpec).resolveLevel(rec.total);
           const badge = (peakKey && dk === peakKey)
             ? omHmTr('hmDyn.peakDay', null, 'Peak Day')
-            : (isFut ? copy.futureTip : (rec.total === 0 ? omHmTr('hmDyn.zeroUsage', null, 'Zero Usage') : `${omHmTr('hmDyn.activeShort', null, 'Active')} · L${qLv}`));
+            : (isFut ? copy.futureTip : (rec.total === 0 ? omHmTr('hmDyn.zeroUsage', null, 'Zero Usage') : `${omHmTr('hmDyn.activeShort', null, 'Active')} · L${curLvl}`));
           const s3Text = spItem && spanTotalTok > 0
             ? omHmIsolateRtl(`${((rec.total / spanTotalTok) * 100).toFixed(1)}% · ${copy.cumTotalLbl} ${omHmShortTok(spItem.cumTokens)}`, st.lang)
             : omHmTr('hmDyn.noRecords', null, 'No records in active span');
@@ -7510,7 +7853,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               ? `${cellItem.key} · ${omHmShortTok(cellItem.rec.total)} Tokens · ${omHmFormatUsd(cellItem.rec.costUSD)}`
               : `${cellItem.key} · ${cellItem.isFuture ? copy.futureTip : '0 Tokens'}`;
             if (!cellItem.isFuture && cellItem.rec.total > 0) {
-              cell.style.backgroundColor = `var(--om-v-lvl-${cellItem.qLevel})`;
+              cell.style.backgroundColor = `var(--om-hm-lvl-${cellItem.baseLevel})`;
             }
             if (cellItem.isPeak) {
               const inset = doc.createElement('span');
@@ -7597,13 +7940,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           btn.setAttribute('data-micro-date', md.key);
           btn.title = `${md.key} · ${omHmShortTok(md.rec.total)} Tokens`;
           const bar = doc.createElement('div');
+          bar.setAttribute('data-om-hm-micro-bar', 'true');
+          bar.setAttribute('data-date', md.key);
+          bar.setAttribute('data-level', String(md.baseLevel));
+          bar.setAttribute('data-tokens', String(md.rec.total));
+          bar.setAttribute('data-heat-color', effectiveScale[md.baseLevel] || '');
           if (md.rec.total <= 0) {
             bar.className = 'om-v-micro-bar is-zero';
           } else {
             const hPct = Math.max(10, Math.round((md.rec.total / Math.max(1, peakTokens)) * 100));
             bar.className = 'om-v-micro-bar';
             bar.style.height = `${hPct}%`;
-            bar.style.backgroundColor = md.key === initFocusKey ? 'var(--om-v-peak)' : `var(--om-v-lvl-${md.qLevel})`;
+            bar.style.backgroundColor = md.key === initFocusKey ? 'var(--om-v-peak)' : `var(--om-hm-lvl-${md.baseLevel})`;
           }
           microBarMap.set(md.key, bar);
           btn.appendChild(bar);
@@ -7631,6 +7979,30 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         stageEl.appendChild(panel);
         renderD1Banner(null, false);
         stageEl.appendChild(bannerSlot);
+        thresholdSyncHooks.push((nextSpec, currentScale) => {
+          for (const [dk, cellEl] of cellByDate.entries()) {
+            if (!cellEl) continue;
+            const rec = ensureDayRecord(dk);
+            const isFut = dk > win.todayKey;
+            const nextLvl = isFut ? 0 : nextSpec.resolveLevel(rec.total);
+            cellEl.setAttribute('data-level', String(nextLvl));
+            cellEl.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+            if (!isFut && rec.total > 0) {
+              cellEl.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
+            }
+          }
+          for (const [dk, barEl] of microBarMap.entries()) {
+            const spItem = spanLookup.get(dk);
+            if (!spItem) continue;
+            const nextLvl = spItem.isFuture ? 0 : nextSpec.resolveLevel(spItem.rec.total);
+            barEl.setAttribute('data-level', String(nextLvl));
+            barEl.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+            if (spItem.rec.total > 0) {
+              barEl.style.backgroundColor = dk === activeMicroFocusDate ? 'var(--om-v-peak)' : `var(--om-hm-lvl-${nextLvl})`;
+            }
+          }
+          renderD1Banner(activeMicroFocusDate, false);
+        });
         renderDayDetailInPlace();
       }
     } else if (st.range === 'week') {
@@ -7672,7 +8044,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             key: dk,
             shortStr: omHmFormatShortDot(dk),
             rec,
-            qLevel: resolveQLevel(rec.total),
+            level: isFut ? 0 : classicScaleSpec.resolveLevel(rec.total),
             isFuture: isFut
           });
         }
@@ -7825,6 +8197,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         const colsGrid = doc.createElement('div');
         colsGrid.className = 'om-v-w2-cols';
+        const week2DayCells = [];
         for (const wk of weeks16) {
           const isSel = wk.startKey === activeWkStart;
           const colBtn = doc.createElement('button');
@@ -7835,7 +8208,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           for (const d of wk.days) {
             const c = doc.createElement('span');
             c.className = `om-v-w2-cell${d.isFuture ? ' is-future' : (d.rec.total > 0 ? '' : ' is-unused')}`;
-            if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
+            c.setAttribute('data-om-hm-week-day-cell', 'true');
+            c.setAttribute('data-date', d.key);
+            c.setAttribute('data-level', String(d.level));
+            c.setAttribute('data-tokens', String(d.rec.total));
+            c.setAttribute('data-heat-color', effectiveScale[d.level] || '');
+            if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-hm-lvl-${d.level})`;
+            week2DayCells.push({ el: c, day: d });
             colBtn.appendChild(c);
           }
           const vSlot = doc.createElement('div');
@@ -7861,6 +8240,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         runway.appendChild(colsGrid);
         panel.appendChild(runway);
         stageEl.appendChild(panel);
+        thresholdSyncHooks.push((nextSpec, currentScale) => {
+          for (const entry of week2DayCells) {
+            const nextLvl = entry.day.isFuture ? 0 : nextSpec.resolveLevel(entry.day.rec.total);
+            entry.el.setAttribute('data-level', String(nextLvl));
+            entry.el.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+            if (!entry.day.isFuture && entry.day.rec.total > 0) {
+              entry.el.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
+            }
+          }
+        });
 
         const selWkObj = weeks16.find(w => w.startKey === activeWkStart) || defaultSelWeek;
         const shareTxt = sum16Tok > 0 && selWkObj.total > 0
@@ -7884,6 +8273,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         listEl.className = 'om-v-w1-list';
         listEl.setAttribute('data-om-hm-weekly', 'true');
         listEl.setAttribute('data-om-v-weekly-list', 'true');
+        const week1DayCells = [];
 
         for (const wk of rows10) {
           const isSel = wk.startKey === activeWkStart;
@@ -7914,9 +8304,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           for (const d of wk.days) {
             const c = doc.createElement('span');
             c.className = `om-v-w1-cell${d.isFuture ? ' is-future' : (d.rec.total > 0 ? '' : ' is-unused')}`;
+            c.setAttribute('data-om-hm-week-day-cell', 'true');
+            c.setAttribute('data-date', d.key);
+            c.setAttribute('data-level', String(d.level));
+            c.setAttribute('data-tokens', String(d.rec.total));
+            c.setAttribute('data-heat-color', effectiveScale[d.level] || '');
             c.title = `${d.key} · ${d.isFuture ? copy.futureTip : `${omHmShortTok(d.rec.total)} Tokens`}`;
-            if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
+            if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-hm-lvl-${d.level})`;
             if (globalPeakDayKey && d.key === globalPeakDayKey && d.rec.total > 0) c.textContent = '★';
+            week1DayCells.push({ el: c, day: d });
             col2.appendChild(c);
           }
 
@@ -7966,6 +8362,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         }
 
         stageEl.appendChild(listEl);
+        thresholdSyncHooks.push((nextSpec, currentScale) => {
+          for (const entry of week1DayCells) {
+            const nextLvl = entry.day.isFuture ? 0 : nextSpec.resolveLevel(entry.day.rec.total);
+            entry.el.setAttribute('data-level', String(nextLvl));
+            entry.el.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+            if (!entry.day.isFuture && entry.day.rec.total > 0) {
+              entry.el.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
+            }
+          }
+        });
         const selWkObj = weeks16.find(w => w.startKey === st.selectedWeekStart) || null;
         renderWeekDetailCard(selWkObj);
       }
@@ -10324,7 +10730,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           output: fullRec.output || 0,
           costUSD: fullRec.costUSD || 0,
           cumTokens: runCum,
-          qLevel: resolveQLevel(tok)
+          level: classicScaleSpec.resolveLevel(tok)
         };
       });
 
@@ -10855,11 +11261,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             barBox.appendChild(wBar);
             const wCell = doc.createElement('div');
             wCell.className = 'om-v-c3-wcell';
-            wCell.style.backgroundColor = wd.tokens > 0 ? `var(--om-v-lvl-${wd.qLevel})` : 'var(--unused-cell)';
+            wCell.setAttribute('data-om-hm-water-cell', 'true');
+            wCell.setAttribute('data-date', wd.date);
+            wCell.setAttribute('data-level', String(wd.level));
+            wCell.setAttribute('data-tokens', String(wd.tokens));
+            wCell.setAttribute('data-heat-color', effectiveScale[wd.level] || '');
+            wCell.style.backgroundColor = `var(--om-hm-lvl-${wd.level})`;
             if (wd.tokens <= 0) wCell.style.border = '1px solid var(--unused-border)';
             colBtn.appendChild(barBox);
             colBtn.appendChild(wCell);
-            waterBarRefs.set(wd.date, { wBar, wCell });
+            waterBarRefs.set(wd.date, { wBar, wCell, day: wd });
             colBtn.addEventListener('mouseenter', () => renderWaterFocus(wd, true));
             colBtn.addEventListener('mouseleave', () => renderWaterFocus(lockedDay, false));
             colBtn.addEventListener('click', () => {
@@ -10872,40 +11283,82 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           waterWrap.appendChild(waterTrack);
           panel.appendChild(waterWrap);
           rootEl.appendChild(panel);
+          thresholdSyncHooks.push((nextSpec, currentScale) => {
+            for (const refs of waterBarRefs.values()) {
+              const nextLvl = nextSpec.resolveLevel(refs.day.tokens);
+              refs.wCell.setAttribute('data-level', String(nextLvl));
+              refs.wCell.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+              refs.wCell.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
+            }
+          });
           renderWaterFocus(lockedDay, false);
           rootEl.appendChild(bannerSlot);
         }
       } else if (activeSubviewId === 'cum_4') {
-        // ---- 子样式 D：四档强度分仓 ----
+        // ---- 子样式 D：四档强度分仓（与统一热力色阶阈值配置实时对齐） ----
         rootEl.setAttribute('data-om-v-cum-buckets', 'true');
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
         } else {
-          const posVals = spanEntries.map(d => d.tokens).filter(v => v > 0).sort((a, b) => a - b);
-          const pickQ = (q) => posVals.length ? posVals[Math.min(posVals.length - 1, Math.floor(q * (posVals.length - 1)))] : 0;
-          const burstThresh = Math.max(1, pickQ(0.85));
-          const highThresh = Math.max(1, Math.min(burstThresh, pickQ(0.5)));
-
-          const classifyBucket = (tok) => {
-            if (!(tok > 0)) return 'zero';
-            if (tok >= burstThresh) return 'burst';
-            if (tok >= highThresh && highThresh < burstThresh) return 'high';
-            return 'normal';
-          };
-
-          const bGroups = { burst: [], high: [], normal: [], zero: [] };
-          for (const d of spanEntries) bGroups[classifyBucket(d.tokens)].push(d);
           const totalRef = Math.max(1, summary.intervalTotal);
           const sumTok = (arr) => arr.reduce((s, x) => s + x.tokens, 0);
-          const bucketDefs = [
-            { id: 'burst', name: omHmTr('hmDyn.tierBurst', { val: omHmShortTok(burstThresh) }, `Peak (≥${omHmShortTok(burstThresh)})`), arr: bGroups.burst, dot: 'var(--om-v-lvl-5)' },
-            { id: 'high', name: omHmTr('hmDyn.tierHigh', { low: omHmShortTok(highThresh), high: omHmShortTok(burstThresh) }, `High (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})`), arr: bGroups.high, dot: 'var(--om-v-lvl-4)' },
-            { id: 'normal', name: omHmTr('hmDyn.tierNormal', { val: omHmShortTok(highThresh) }, `Regular (<${omHmShortTok(highThresh)})`), arr: bGroups.normal, dot: 'var(--om-v-lvl-2)' },
-            { id: 'zero', name: omHmTr('hmDyn.tierZero', null, 'Zero Usage Days (0)'), arr: bGroups.zero, dot: 'var(--unused-cell)' }
-          ].map(b => {
-            const tok = sumTok(b.arr);
-            return { ...b, days: b.arr.length, tokens: tok, pct: ((tok / totalRef) * 100).toFixed(1) };
-          });
+          const classifyBucket = (tok, spec) => {
+            const lvl = spec.resolveLevel(tok);
+            if (lvl === 4) return 'burst';
+            if (lvl === 3) return 'high';
+            if (lvl >= 1) return 'normal';
+            return 'zero';
+          };
+          const buildBucketDefs = (spec) => {
+            const bGroups = { burst: [], high: [], normal: [], zero: [] };
+            for (const d of spanEntries) bGroups[classifyBucket(d.tokens, spec)].push(d);
+            const burstDisp = spec.rangeLabels[4];
+            const highDisp = spec.rangeLabels[3];
+            const normalDisp = spec.normalRangeLabel;
+            const burstExact = spec.exactLabels[4];
+            const highExact = spec.exactLabels[3];
+            const normalExact = spec.normalExactRange;
+            return [
+              {
+                id: 'burst',
+                name: omHmIsolateRtl(omHmTr('hmDyn.tierBurstRange', { range: burstDisp }, `Peak (${burstDisp})`), st.lang),
+                title: omHmIsolateRtl(omHmTr('hmDyn.tierBurstRange', { range: burstExact }, `Peak (${burstExact})`), st.lang),
+                exactRange: burstExact,
+                arr: bGroups.burst,
+                dot: 'var(--om-hm-lvl-4)'
+              },
+              {
+                id: 'high',
+                name: omHmIsolateRtl(omHmTr('hmDyn.tierHighRange', { range: highDisp }, `High (${highDisp})`), st.lang),
+                title: omHmIsolateRtl(omHmTr('hmDyn.tierHighRange', { range: highExact }, `High (${highExact})`), st.lang),
+                exactRange: highExact,
+                arr: bGroups.high,
+                dot: 'var(--om-hm-lvl-3)'
+              },
+              {
+                id: 'normal',
+                name: omHmIsolateRtl(omHmTr('hmDyn.tierNormalRange', { range: normalDisp }, `Regular (${normalDisp})`), st.lang),
+                title: omHmIsolateRtl(omHmTr('hmDyn.tierNormalRange', { range: normalExact }, `Regular (${normalExact})`), st.lang),
+                exactRange: normalExact,
+                arr: bGroups.normal,
+                dot: 'var(--om-hm-lvl-2)'
+              },
+              {
+                id: 'zero',
+                name: omHmIsolateRtl(omHmTr('hmDyn.tierZero', null, 'Zero Usage Days (0)'), st.lang),
+                title: omHmIsolateRtl(omHmTr('hmDyn.tierZero', null, 'Zero Usage Days (0)'), st.lang),
+                exactRange: '0',
+                arr: bGroups.zero,
+                dot: 'var(--om-hm-lvl-0)'
+              }
+            ].map(b => {
+              const tok = sumTok(b.arr);
+              return { ...b, days: b.arr.length, tokens: tok, pct: ((tok / totalRef) * 100).toFixed(1) };
+            });
+          };
+
+          const bucketDefs = buildBucketDefs(classicScaleSpec);
+          const bucketCardRefs = new Map();
 
           const bGrid = doc.createElement('div');
           bGrid.className = 'om-v-c4-buckets';
@@ -10917,6 +11370,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             btn.setAttribute('data-om-v-bucket', b.id);
             btn.setAttribute('data-bucket-tokens', String(b.tokens));
             btn.setAttribute('data-bucket-days', String(b.days));
+            btn.setAttribute('data-range-label', b.exactRange);
+            btn.title = b.title;
             const hRow = doc.createElement('div');
             hRow.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:11px;color:var(--om-hm-muted);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
             const dot = doc.createElement('span');
@@ -10945,6 +11400,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               notifyNavState();
               renderAll();
             });
+            bucketCardRefs.set(b.id, { btn, nm, vT, vS });
             bGrid.appendChild(btn);
           }
           rootEl.appendChild(bGrid);
@@ -10955,7 +11411,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const selDay = (st.cumBucketSelectedDate && spanEntries.find(d => d.date === st.cumBucketSelectedDate))
             || sortedDesc[0]
             || spanEntries[spanEntries.length - 1];
-          const matchFilter = (d) => st.cumBucketFilter === 'all' || classifyBucket(d.tokens) === st.cumBucketFilter;
+          const matchFilter = (d, spec) => st.cumBucketFilter === 'all' || classifyBucket(d.tokens, spec) === st.cumBucketFilter;
 
           const tracksPanel = doc.createElement('div');
           tracksPanel.className = 'om-v-panel';
@@ -10972,20 +11428,27 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const wTotal = sortedDesc.reduce((s, d) => s + Math.max(d.tokens, baseW), 0) || 1;
           const paretoBar = doc.createElement('div');
           paretoBar.className = 'om-v-spectrum';
+          const paretoRefs = [];
           for (const d of sortedDesc) {
             const wPct = (Math.max(d.tokens, baseW) / wTotal) * 100;
             const seg = doc.createElement('button');
             seg.type = 'button';
             seg.className = `om-v-spec-seg${d.date === selDay.date ? ' is-selected' : ''}`;
+            seg.setAttribute('data-om-v-pareto-seg', 'true');
+            seg.setAttribute('data-date', d.date);
+            seg.setAttribute('data-level', String(d.level));
+            seg.setAttribute('data-tokens', String(d.tokens));
+            seg.setAttribute('data-heat-color', effectiveScale[d.level] || '');
             seg.style.width = `${wPct.toFixed(3)}%`;
-            seg.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
-            seg.style.opacity = matchFilter(d) ? '1' : '0.15';
+            seg.style.backgroundColor = `var(--om-hm-lvl-${d.level})`;
+            seg.style.opacity = matchFilter(d, classicScaleSpec) ? '1' : '0.15';
             seg.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
             seg.addEventListener('click', () => {
               st.cumBucketSelectedDate = d.date;
               notifyNavState();
               renderAll();
             });
+            paretoRefs.push({ el: seg, day: d });
             paretoBar.appendChild(seg);
           }
           t1Box.appendChild(paretoBar);
@@ -11002,24 +11465,60 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const t2Grid = doc.createElement('div');
           t2Grid.className = 'om-v-c4-timegrid';
           t2Grid.style.gridTemplateColumns = `repeat(${Math.max(1, t2Days.length)}, minmax(0, 1fr))`;
+          const timeCellRefs = [];
           for (const d of t2Days) {
             const cell = doc.createElement('button');
             cell.type = 'button';
             cell.className = `om-v-c4-tcell${d.date === selDay.date ? ' is-selected' : ''}`;
-            cell.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
+            cell.setAttribute('data-om-v-time-cell', 'true');
+            cell.setAttribute('data-date', d.date);
+            cell.setAttribute('data-level', String(d.level));
+            cell.setAttribute('data-tokens', String(d.tokens));
+            cell.setAttribute('data-heat-color', effectiveScale[d.level] || '');
+            cell.style.backgroundColor = `var(--om-hm-lvl-${d.level})`;
             if (d.tokens <= 0) cell.style.border = '1px solid var(--unused-border)';
-            cell.style.opacity = matchFilter(d) ? '1' : '0.15';
+            cell.style.opacity = matchFilter(d, classicScaleSpec) ? '1' : '0.15';
             cell.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
             cell.addEventListener('click', () => {
               st.cumBucketSelectedDate = d.date;
               notifyNavState();
               renderAll();
             });
+            timeCellRefs.push({ el: cell, day: d });
             t2Grid.appendChild(cell);
           }
           t2Box.appendChild(t2Grid);
           tracksPanel.appendChild(t2Box);
           rootEl.appendChild(tracksPanel);
+
+          thresholdSyncHooks.push((nextSpec, currentScale) => {
+            const nextDefs = buildBucketDefs(nextSpec);
+            for (const b of nextDefs) {
+              const refs = bucketCardRefs.get(b.id);
+              if (!refs) continue;
+              refs.btn.setAttribute('data-bucket-tokens', String(b.tokens));
+              refs.btn.setAttribute('data-bucket-days', String(b.days));
+              refs.btn.setAttribute('data-range-label', b.exactRange);
+              refs.btn.title = b.title;
+              refs.nm.textContent = b.name;
+              refs.vT.textContent = omHmShortTok(b.tokens);
+              refs.vS.textContent = omHmIsolateRtl(`${b.days}d · ${b.pct}%`, st.lang);
+            }
+            for (const entry of paretoRefs) {
+              const nextLvl = nextSpec.resolveLevel(entry.day.tokens);
+              entry.el.setAttribute('data-level', String(nextLvl));
+              entry.el.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+              entry.el.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
+              entry.el.style.opacity = matchFilter(entry.day, nextSpec) ? '1' : '0.15';
+            }
+            for (const entry of timeCellRefs) {
+              const nextLvl = nextSpec.resolveLevel(entry.day.tokens);
+              entry.el.setAttribute('data-level', String(nextLvl));
+              entry.el.setAttribute('data-heat-color', currentScale[nextLvl] || '');
+              entry.el.style.backgroundColor = `var(--om-hm-lvl-${nextLvl})`;
+              entry.el.style.opacity = matchFilter(entry.day, nextSpec) ? '1' : '0.15';
+            }
+          });
 
           const rankNum = sortedDesc.findIndex(x => x.date === selDay.date) + 1;
           rootEl.appendChild(createDetailBanner({
@@ -11527,12 +12026,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     const syncClassicThresholdsInPlace = (nextSpec) => {
       st.lastClassicScaleSpec = nextSpec;
-      for (const [dk, cellNode] of cellByDate.entries()) {
-        if (!cellNode) continue;
-        const rec = ensureDayRecord(dk);
-        const nextLvl = nextSpec.resolveLevel(rec.total);
-        cellNode.setAttribute('data-level', String(nextLvl));
-        cellNode.setAttribute('data-heat-color', effectiveScale[nextLvl] || '');
+      const currentScale = resolveEffectiveScale(isLight);
+      for (const hook of thresholdSyncHooks) {
+        hook(nextSpec, currentScale);
       }
       for (let l = 0; l < 5; l++) {
         const swNode = wrap.querySelector?.(`[data-om-hm-legend-lvl="${l}"]`);
@@ -11545,6 +12041,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rangeNode = wrap.querySelector?.(`[data-om-hm-lvl-range="${l}"]`);
         if (rangeNode) {
           rangeNode.textContent = nextSpec.rangeLabels[l] || '';
+          rangeNode.title = nextSpec.exactLabels[l];
         }
       }
       for (const [pKey, pVals] of Object.entries(OM_HEAT_THRESHOLD_PRESETS)) {
@@ -11554,6 +12051,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             && nextSpec.thresholdsM[1] === pVals[1]
             && nextSpec.thresholdsM[2] === pVals[2];
           pBtnNode.setAttribute('data-active', String(matched));
+          pBtnNode.setAttribute('aria-pressed', String(matched));
         }
       }
     };
@@ -11576,10 +12074,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       sw.setAttribute('data-color-slot', slotKey);
       sw.setAttribute('data-custom', String(Boolean(getSlotCustomValue(slotKey))));
       const lvlLabel = (copy.paletteLvlSwatchLabels && copy.paletteLvlSwatchLabels[l]) || `${copy.paletteLevelPrefix} ${l + 1}`;
-      const tierRangeLabel = classicScaleSpec.tierRangeLabels[l] || '';
       sw.setAttribute('data-color-label', lvlLabel);
-      sw.setAttribute('data-range-label', tierRangeLabel);
-      sw.title = `${lvlLabel} · ${tierRangeLabel} · ${copy.paletteLegendTitle}`;
+      if (usesDailyThresholdScale) {
+        const tierRangeLabel = classicScaleSpec.tierRangeLabels[l];
+        sw.setAttribute('data-range-label', tierRangeLabel);
+        sw.title = `${lvlLabel} · ${tierRangeLabel} · ${copy.paletteLegendTitle}`;
+      } else {
+        sw.title = `${lvlLabel} · ${copy.paletteLegendTitle}`;
+      }
       sw.style.background = effectiveScale[l];
       sw.style.setProperty('--swatch-color', effectiveScale[l]);
       sw.addEventListener('click', (ev) => {
@@ -11816,141 +12318,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       presetBar.appendChild(presetGroup);
       editor.appendChild(presetBar);
 
-      // 5.1b 分档基准控制条（默认自动相对分位 quantile / 固定绝对阈值 absolute + 3 个可编辑阈值输入框 + 3 套快捷预设）
-      const threshBar = doc.createElement('div');
-      threshBar.className = 'om-hm-threshold-bar';
-      threshBar.setAttribute('data-om-hm-threshold-bar', 'true');
-      threshBar.setAttribute('data-threshold-mode', st.heatThresholdConfig.mode);
-
-      const threshTopRow = doc.createElement('div');
-      threshTopRow.className = 'om-hm-threshold-row';
-      const threshLbl = doc.createElement('span');
-      threshLbl.className = 'om-hm-preset-lbl';
-      threshLbl.textContent = copy.thresholdBaseLabel;
-      const threshModeGroup = doc.createElement('div');
-      threshModeGroup.className = 'om-hm-preset-group';
-      threshModeGroup.setAttribute('data-om-hm-threshold-mode-group', 'true');
-
-      for (const mSpec of [
-        { mode: 'quantile', label: copy.thresholdModeQuantile },
-        { mode: 'absolute', label: copy.thresholdModeAbsolute }
-      ]) {
-        const mBtn = doc.createElement('button');
-        mBtn.type = 'button';
-        mBtn.className = 'om-hm-preset-btn';
-        mBtn.setAttribute('data-om-hm-threshold-mode', mSpec.mode);
-        mBtn.setAttribute('data-active', String(st.heatThresholdConfig.mode === mSpec.mode));
-        mBtn.setAttribute('aria-pressed', String(st.heatThresholdConfig.mode === mSpec.mode));
-        mBtn.textContent = mSpec.label;
-        mBtn.addEventListener('click', (ev) => {
-          ev?.stopPropagation?.();
-          if (st.heatThresholdConfig.mode === mSpec.mode) return;
-          st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
-            ...st.heatThresholdConfig,
-            mode: mSpec.mode
-          });
-          renderAll();
+      if (usesDailyThresholdScale) {
+        appendClassicThresholdEditor(editor, copy, next => {
+          syncClassicThresholdsInPlace(omHmBuildClassicScaleSpec(allPositiveInLedger, next));
         });
-        threshModeGroup.appendChild(mBtn);
       }
-      threshTopRow.appendChild(threshLbl);
-      threshTopRow.appendChild(threshModeGroup);
-      threshBar.appendChild(threshTopRow);
-
-      if (st.heatThresholdConfig.mode === 'absolute') {
-        const threshCustomRow = doc.createElement('div');
-        threshCustomRow.className = 'om-hm-threshold-row';
-        threshCustomRow.setAttribute('data-om-hm-threshold-custom', 'true');
-
-        const inputsGroup = doc.createElement('div');
-        inputsGroup.className = 'om-hm-threshold-inputs';
-        const cutsLbl = doc.createElement('span');
-        cutsLbl.className = 'om-hm-preset-lbl';
-        cutsLbl.textContent = copy.thresholdCutsLabel;
-        inputsGroup.appendChild(cutsLbl);
-
-        const boundaryNames = ['L1/L2', 'L2/L3', 'L3/L4'];
-        const threshInputEls = [];
-        for (let ti = 0; ti < 3; ti++) {
-          const inpWrap = doc.createElement('label');
-          inpWrap.className = 'om-hm-threshold-inp-wrap';
-          const bTag = doc.createElement('span');
-          bTag.textContent = boundaryNames[ti];
-          const numInp = doc.createElement('input');
-          numInp.type = 'number';
-          numInp.min = '0.01';
-          numInp.step = 'any';
-          numInp.className = 'om-hm-threshold-inp';
-          numInp.setAttribute('data-om-hm-threshold-input', String(ti));
-          numInp.setAttribute('aria-label', `${boundaryNames[ti]} (M Tokens)`);
-          numInp.value = String(st.heatThresholdConfig.thresholdsM[ti]);
-          const unitSpan = doc.createElement('span');
-          unitSpan.textContent = 'M';
-          numInp.addEventListener('input', () => {
-            const draft = st.heatThresholdConfig.thresholdsM.slice();
-            const parsedVal = Number(numInp.value);
-            if (!Number.isFinite(parsedVal) || parsedVal <= 0) return;
-            draft[ti] = parsedVal;
-            st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
-              mode: 'absolute',
-              thresholdsM: draft
-            });
-            const nextSpec = omHmBuildClassicScaleSpec(allPositiveInLedger, st.heatThresholdConfig);
-            syncClassicThresholdsInPlace(nextSpec);
-          });
-          numInp.addEventListener('change', () => {
-            const draft = threshInputEls.map((elInp, idx) => {
-              const v = Number(elInp.value);
-              return Number.isFinite(v) && v > 0 ? v : st.heatThresholdConfig.thresholdsM[idx];
-            });
-            st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
-              mode: 'absolute',
-              thresholdsM: draft
-            });
-            renderAll();
-          });
-          threshInputEls.push(numInp);
-          inpWrap.appendChild(bTag);
-          inpWrap.appendChild(numInp);
-          inpWrap.appendChild(unitSpan);
-          inputsGroup.appendChild(inpWrap);
-        }
-
-        const quickGroup = doc.createElement('div');
-        quickGroup.className = 'om-hm-preset-group';
-        quickGroup.setAttribute('data-om-hm-threshold-presets', 'true');
-        const quickDefs = [
-          { key: 'light', vals: OM_HEAT_THRESHOLD_PRESETS.light, label: copy.thresholdPresetLight },
-          { key: 'standard', vals: OM_HEAT_THRESHOLD_PRESETS.standard, label: copy.thresholdPresetStandard },
-          { key: 'ultra', vals: OM_HEAT_THRESHOLD_PRESETS.ultra, label: copy.thresholdPresetUltra }
-        ];
-        for (const qd of quickDefs) {
-          const qBtn = doc.createElement('button');
-          qBtn.type = 'button';
-          qBtn.className = 'om-hm-preset-btn';
-          qBtn.setAttribute('data-om-hm-threshold-preset', qd.key);
-          const isMatched = st.heatThresholdConfig.thresholdsM[0] === qd.vals[0]
-            && st.heatThresholdConfig.thresholdsM[1] === qd.vals[1]
-            && st.heatThresholdConfig.thresholdsM[2] === qd.vals[2];
-          qBtn.setAttribute('data-active', String(isMatched));
-          qBtn.textContent = qd.label;
-          qBtn.addEventListener('click', (ev) => {
-            ev?.stopPropagation?.();
-            st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
-              mode: 'absolute',
-              thresholdsM: qd.vals.slice()
-            });
-            renderAll();
-          });
-          quickGroup.appendChild(qBtn);
-        }
-
-        threshCustomRow.appendChild(inputsGroup);
-        threshCustomRow.appendChild(quickGroup);
-        threshBar.appendChild(threshCustomRow);
-      }
-
-      editor.appendChild(threshBar);
 
       // 5.2 五档逐格独立自定义网格 + 整组恢复按钮
       const lvlBar = doc.createElement('div');
@@ -11995,12 +12367,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const lbl = doc.createElement('span');
         lbl.className = 'om-hm-lvl-lbl';
         lbl.textContent = lvlLabel;
-        const rangeSub = doc.createElement('span');
-        rangeSub.className = 'om-hm-lvl-range';
-        rangeSub.setAttribute('data-om-hm-lvl-range', String(i));
-        rangeSub.textContent = classicScaleSpec.rangeLabels[i] || '';
         metaWrap.appendChild(lbl);
-        metaWrap.appendChild(rangeSub);
+        if (usesDailyThresholdScale) {
+          const rangeSub = doc.createElement('span');
+          rangeSub.className = 'om-hm-lvl-range';
+          rangeSub.setAttribute('data-om-hm-lvl-range', String(i));
+          rangeSub.textContent = classicScaleSpec.rangeLabels[i];
+          rangeSub.title = classicScaleSpec.exactLabels[i];
+          metaWrap.appendChild(rangeSub);
+        }
 
         const ctrls = doc.createElement('div');
         ctrls.className = 'om-hm-color-ctrls';
@@ -12116,7 +12491,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     // 6. 明细槽位（每天/每月：当日明细；每周：周 7 日明细；今年：月度明细）
     frag.appendChild(detailSlot);
 
+    const previousGrid = isClassicDay && wrap.querySelector?.('[data-om-v-classic-scroll]');
+    const previousScroll = previousGrid?.hasAttribute?.('data-om-scroll-pending') ? null : previousGrid?.scrollLeft;
     wrap.replaceChildren(frag);
+    if (isClassicDay) {
+      // Keep the user's position through mode changes. On first paint,
+      // narrow panels show recent days without pushing the editor off-screen.
+      if (previousScroll != null) stageEl.scrollLeft = previousScroll;
+      else if (stageEl.scrollWidth) stageEl.scrollLeft = stageEl.scrollWidth;
+      else stageEl.setAttribute('data-om-scroll-pending', 'true');
+    }
   }
 
   // 容器宽度变化时响应式重绘（适配窄窗 <560px 与 <460px、每月三视图、今年 SVG 气泡宽度）
@@ -12124,6 +12508,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     try {
       st.resizeObserver = new ResizeObserver(() => {
         if (st.disposed) return;
+        const pending = wrap.querySelector?.('[data-om-scroll-pending]');
+        if (pending?.scrollWidth) {
+          pending.scrollLeft = pending.scrollWidth;
+          pending.removeAttribute('data-om-scroll-pending');
+        }
         const nextW = resolveStageWidth();
         const crossed460 = (nextW < 460) !== (st.lastContainerWidth < 460);
         const crossed560 = (nextW < 560) !== (st.lastContainerWidth < 560);
@@ -12173,20 +12562,37 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         st.customLevels = nextOpts.customLevels.slice();
       }
       if (nextOpts.heatThresholdConfig && typeof nextOpts.heatThresholdConfig === 'object') {
-        st.heatThresholdConfig = omHmSaveHeatThresholdConfig(nextOpts.heatThresholdConfig);
+        acceptThresholdConfig(nextOpts.heatThresholdConfig, true);
       }
     }
     renderAll();
   }
 
+  function acceptThresholdConfig(raw, persist) {
+    const next = omHmValidThresholdConfig(raw);
+    if (!next) return false;
+    if (omHmSameThresholds(st.heatThresholdConfig, next)) {
+      // A previous offline write can be retried without another edit or
+      // broadcast. Peers and in-flight acknowledgements never trigger a retry.
+      if (persist && omHmThresholdSaveFailed && !omHmSavingThresholds
+          && omHmEditedThresholds && omHmSameThresholds(omHmEditedThresholds, next)) {
+        void omHmPersistThresholds(next);
+      }
+      return false;
+    }
+    // Commit before broadcasting so the source ignores its own event.
+    st.heatThresholdConfig = next;
+    if (persist) omHmPublishThresholds(getHeatThresholdConfig(), true);
+    return true;
+  }
+
   function setHeatThresholdConfig(nextCfg) {
     if (st.disposed) return null;
-    st.heatThresholdConfig = omHmSaveHeatThresholdConfig(nextCfg);
-    renderAll();
-    return {
-      mode: st.heatThresholdConfig.mode,
-      thresholdsM: st.heatThresholdConfig.thresholdsM.slice()
-    };
+    // The public controller also accepts a mode-only update.
+    const config = nextCfg && !Object.prototype.hasOwnProperty.call(nextCfg, 'thresholdsM')
+      ? { mode: nextCfg.mode, thresholdsM: st.heatThresholdConfig.thresholdsM } : nextCfg;
+    if (acceptThresholdConfig(config, true)) renderAll();
+    return getHeatThresholdConfig();
   }
 
   function getHeatThresholdConfig() {
@@ -12310,7 +12716,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         cuts: st.lastClassicScaleSpec.cuts.slice(),
         sampleCount: st.lastClassicScaleSpec.sampleCount,
         rangeLabels: st.lastClassicScaleSpec.rangeLabels.slice(),
-        tierRangeLabels: st.lastClassicScaleSpec.tierRangeLabels.slice()
+        tierRangeLabels: st.lastClassicScaleSpec.tierRangeLabels.slice(),
+        normalRangeLabel: st.lastClassicScaleSpec.normalRangeLabel,
+        normalExactRange: st.lastClassicScaleSpec.normalExactRange
       } : null,
       effectiveScale: effScale
     };
@@ -12353,3 +12761,4 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 if (typeof window !== 'undefined') {
   window.renderProfileHeatmapInto = renderProfileHeatmapInto;
 }
+// @ag-ide-exclude-end: profile-heatmap

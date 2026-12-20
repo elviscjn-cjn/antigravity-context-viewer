@@ -280,8 +280,19 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
         api.setDisplayMode('compact', { persist: false });
       }
       await new Promise(r => setTimeout(r, 220));
+      const compactShell = () => {
+        const rect = hostNode.getBoundingClientRect();
+        return {
+          hidden: hostNode.hidden,
+          carrier: hostNode.getAttribute('data-compact-hover-carrier'),
+          onBody: hostNode.parentElement === document.body,
+          width: rect.width,
+          height: rect.height,
+          pointerEvents: getComputedStyle(hostNode).pointerEvents
+        };
+      };
       const afterCompact1 = {
-        hostHidden: Boolean(hostNode && hostNode.hidden),
+        shell: compactShell(),
         qsBars: qsCheck(),
         occluded: occludedCheck(),
         shadowQsBars: hostNode?.shadowRoot ? hostNode.shadowRoot.querySelectorAll('#ag-aux-quick-switch-bar, .ag-aux-qs-bar').length : 0,
@@ -297,6 +308,7 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
         const fspRoot = hostNode?.shadowRoot?.getElementById('fsp-root') || null;
         const panelEl = hostNode?.shadowRoot?.getElementById('panel') || null;
         afterFull = {
+          carrier: hostNode.hasAttribute('data-compact-hover-carrier'),
           hostHidden: Boolean(hostNode && hostNode.hidden),
           fspRootExists: Boolean(fspRoot),
           fspRootHidden: Boolean(fspRoot && fspRoot.hidden),
@@ -306,14 +318,17 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
       }
       await new Promise(r => setTimeout(r, 220));
       const afterCompact2 = {
-        hostHidden: Boolean(hostNode && hostNode.hidden),
+        shell: compactShell(),
         qsBars: qsCheck(),
         occluded: occludedCheck(),
         shadowQsBars: hostNode?.shadowRoot ? hostNode.shadowRoot.querySelectorAll('#ag-aux-quick-switch-bar, .ag-aux-qs-bar').length : 0
       };
       return { afterCompact1, afterFull, afterCompact2 };
     `);
-    assert.equal(check.afterCompact1.hostHidden, true);
+    // v1.0.64 keeps the host mounted for hover cards. It must not take
+    // space or intercept clicks when switching back from either full layout.
+    const compact = { hidden: false, carrier: 'true', onBody: true, width: 0, height: 0, pointerEvents: 'none' };
+    assert.deepEqual(check.afterCompact1.shell, compact);
     assert.equal(check.afterCompact1.qsBars, 0);
     assert.equal(check.afterCompact1.shadowQsBars, 0);
     assert.equal(check.afterCompact1.occluded, 0);
@@ -321,7 +336,8 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
     assert.equal(check.afterFull.hostHidden, false, '切回完整模式后宿主容器应可见');
     assert.equal(check.afterFull.fspRootExists, true, '切回完整模式后 #fsp-root 应存在');
     assert.equal(check.afterFull.fspRootHidden, false, '切回完整模式后 #fsp-root 必须恢复可见（不能残留 hidden=true）');
-    assert.equal(check.afterCompact2.hostHidden, true);
+    assert.equal(check.afterFull.carrier, false);
+    assert.deepEqual(check.afterCompact2.shell, compact);
     assert.equal(check.afterCompact2.qsBars, 0);
     assert.equal(check.afterCompact2.shadowQsBars, 0);
     assert.equal(check.afterCompact2.occluded, 0);
@@ -356,8 +372,8 @@ test('断言 3: 全新默认配置开启高频生产力功能并默认关闭渲�
   }
 });
 
-test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚动条、零裁切且模型页无冗余下拉与病句标点', { timeout: 45000 }, async (t) => {
-  const html = `<!doctype html><html><head><style>
+function settingsFixture(bootstrap = '') {
+  return `<!doctype html><html><head><style>
     html, body { margin: 0; padding: 0; width: 1280px; height: 820px; background: #141417; color: #ececef; font-family: system-ui, sans-serif; }
     #settings-modal { position: fixed; inset: 40px 80px; display: flex; flex-direction: column; border-radius: 14px; background: #18181b; border: 1px solid #303038; overflow: hidden; }
     #settings-split { display: flex; flex: 1; min-height: 0; }
@@ -383,7 +399,7 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
     </div>
     <script>
       window.contextMeterAPI = {
-        getSettings: async () => ({ ok: true, panelLanguage: 'zh-CN' }),
+        getSettings: async () => ({ ok: true, panelLanguage: 'zh-CN', ...window.__AGContextMeterSettings }),
         saveSettings: async () => ({ ok: true }),
         getRuntimeInfo: async () => ({ ok: true, backendVersion: '1.0.18' }),
         scan: async () => ({ ok: true, session: { id: 's-set' }, latest: null }),
@@ -414,14 +430,18 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
           }
         })
       };
+      ${bootstrap}
     </script>
     <script src="/meter-core.js"></script>
     <script src="/meter-renderer.js"></script>
   </body></html>`;
-  const harness = await launchBrowserHarness(t, html);
+}
+
+test('断言 4 (真 Chromium): Settings 含账单的 4 个插件导航、唯一外层单滚动条、零裁切且模型页无冗余下拉与病句标点', { timeout: 45000 }, async (t) => {
+  const harness = await launchBrowserHarness(t, settingsFixture());
   if (!harness) return;
   try {
-    await new Promise((r) => setTimeout(r, 800));
+    await waitForSettingsPage(harness.client);
     const report = await harness.client.evalJson(`
       const navBtns = Array.from(document.querySelectorAll('#settings-nav-list button[id^="ag-cm-host-settings"]'));
       const navIds = navBtns.map(b => b.id);
@@ -528,8 +548,9 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
     assert.deepEqual(report.navIds, [
       'ag-cm-host-settings-nav',
       'ag-cm-host-settings-accounts-nav',
-      'ag-cm-host-settings-models-nav'
-    ], '宿主左侧栏应严格收敛为 3 个清晰一级插件导航项');
+      'ag-cm-host-settings-models-nav',
+      'ag-cm-host-settings-usage-billing-nav'
+    ], '宿主左侧栏应包含设置、账号、模型和用量账单四个一级入口');
     assert.ok(report.stickyTop >= 12 && report.stickyTop <= 20, '长页滚动后分类栏应停靠在安全区');
     assert.equal(report.keyboardTab, 'sidebar');
     assert.equal(report.movedFocus, true);
@@ -559,6 +580,157 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
     await harness.cleanup();
   }
 });
+
+function contrastRatio(fg, bg) {
+  const luminance = rgb => rgb.match(/[\d.]+/g).slice(0, 3)
+    .map(x => Number(x) / 255)
+    .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const [dark, light] = [luminance(fg), luminance(bg)].sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+async function waitForSettingsPage(client) {
+  for (let i = 0; i < 150; ++i) {
+    try {
+      if (await client.evalJson('return Boolean(document.getElementById("ag-cm-host-settings-nav") && (window.__AGContextMeterDebug || window.__AGContextMeter))')) return;
+    } catch (err) {
+      if (!/context was destroyed|Cannot find context/i.test(err.message)) throw err;
+    }
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.fail('Renderer did not mount its settings page');
+}
+
+test('#350: open settings follow same-mode presets and CSS without a focus change', { timeout: 30000 }, async (t) => {
+  const html = settingsFixture(`
+    window.themeReply = { ok: true, seedsDark: { background: '#2e3440', foreground: '#d8dee9' } };
+    window.__AGHostThemeConfig = window.themeReply;
+    window.contextMeterAPI.hostTheme = async () => window.themeReply;
+  `);
+  const harness = await launchBrowserHarness(t, html);
+  if (!harness) return;
+  try {
+    await waitForSettingsPage(harness.client);
+    const samples = await harness.client.evalJson(`
+      const waitFor = async condition => {
+        for (let i = 0; i < 100 && !condition(); ++i) await new Promise(r => setTimeout(r, 30));
+      };
+      document.getElementById('ag-cm-host-settings-nav').click();
+      const page = document.getElementById('ag-cm-host-settings-page');
+      const inner = page.shadowRoot.querySelector('.ag-ns-page');
+      const sample = () => [getComputedStyle(page).backgroundColor, getComputedStyle(inner).color];
+      const initial = sample();
+      document.getElementById('ag-cm-host-settings-usage-billing-nav').click();
+      const billing = () => {
+        const content = document.getElementById('ag-cm-host-usage-billing-page')?.shadowRoot?.querySelector('.ub');
+        return content && [getComputedStyle(content).backgroundColor, getComputedStyle(content).color];
+      };
+      await waitFor(() => billing()?.[0] === initial[0]);
+      const billingInitial = billing();
+      window.themeReply = { ok: true, seedsDark: { background: '#002b36', foreground: '#eee8d5' } };
+      const style = document.createElement('style');
+      style.textContent = ':root { --background:#002b36; }';
+      document.head.appendChild(style);
+      await waitFor(() => sample()[0] === 'rgb(0, 43, 54)');
+      await waitFor(() => billing()?.[0] === 'rgb(0, 43, 54)');
+      const billingChanged = billing();
+      document.getElementById('ag-cm-host-settings-nav').click();
+      const changed = sample();
+      window.themeReply = { ok: true, seedsDark: { background: '#181818', backgroundSource: 'app_storage' } };
+      window.dispatchEvent(new CustomEvent('ag-host-theme-config-updated', { detail: window.themeReply }));
+      document.documentElement.style.setProperty('--background', '#202e44');
+      await waitFor(() => sample()[0] === 'rgb(32, 46, 68)');
+      return { initial, changed, billingInitial, billingChanged, css: sample() };
+    `);
+    assert.deepEqual(samples.initial, ['rgb(46, 52, 64)', 'rgb(216, 222, 233)']);
+    assert.deepEqual(samples.changed, ['rgb(0, 43, 54)', 'rgb(238, 232, 213)']);
+    assert.deepEqual(samples.billingInitial, samples.initial);
+    assert.deepEqual(samples.billingChanged, samples.changed);
+    assert.equal(samples.css[0], 'rgb(32, 46, 68)');
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+for (const [theme, panelBg, expected, restored] of [
+  ['dark', '#ffffff', ['rgb(255, 255, 255)', 'rgb(24, 24, 27)'], ['rgb(46, 52, 64)', 'rgb(216, 222, 233)']],
+  ['light', '#101010', ['rgb(16, 16, 16)', 'rgb(236, 236, 239)'], ['rgb(245, 245, 245)', 'rgb(56, 58, 66)']]
+]) {
+  test('#350: settings contrast and clearing a manual surface in ' + theme, { timeout: 30000 }, async (t) => {
+    const html = settingsFixture(`
+      document.documentElement.dataset.theme = document.body.dataset.theme = '${theme}';
+      for (const key of ['--background', '--card', '--secondary', '--muted']) {
+        document.documentElement.style.setProperty(key, '${theme}' === 'light' ? '#f5f5f5' : '#2e3440');
+      }
+      window.__AGHostThemeConfig = {
+        ok: true,
+        seedsDark: { background: '#2e3440', foreground: '#d8dee9', card: '#3b4252' },
+        seedsLight: { background: '#f5f5f5', foreground: '#383a42', card: '#f1f1f1' }
+      };
+      window.__AGContextMeterSettings = { ok: true, uiPreferences: { customColors: { panelBg: '${panelBg}' } } };
+      window.contextMeterAPI.hostTheme = async () => window.__AGHostThemeConfig;
+    `);
+    const harness = await launchBrowserHarness(t, html);
+    if (!harness) return;
+    try {
+      await waitForSettingsPage(harness.client);
+      const samples = await harness.client.evalJson(`
+        const api = () => window.__AGContextMeterDebug || window.__AGContextMeter;
+        const nav = () => document.getElementById('ag-cm-host-settings-nav');
+        const waitFor = async condition => {
+          for (let i = 0; i < 150 && !condition(); i++) await new Promise(r => setTimeout(r, 30));
+        };
+        nav().click();
+        const page = document.getElementById('ag-cm-host-settings-page');
+        const sample = () => [
+          getComputedStyle(page).backgroundColor,
+          getComputedStyle(page.shadowRoot.querySelector('.ag-ns-page')).color
+        ];
+        await waitFor(() => sample()[0] === '${expected[0]}');
+        const manual = sample();
+        const meter = document.getElementById('ag-context-meter');
+        const tip = meter.shadowRoot.getElementById('context-tooltip');
+        const tooltip = [getComputedStyle(tip.querySelector('.ctx-tip-pct')).color, getComputedStyle(tip).backgroundColor];
+        const controls = ['.ag-ns-btn:not(.is-primary)', '.ag-ns-dd-trigger'].map(selector => {
+          const css = getComputedStyle(page.shadowRoot.querySelector(selector));
+          return [css.color, css.backgroundColor];
+        });
+        document.getElementById('ag-cm-host-settings-usage-billing-nav').click();
+        const billing = () => {
+          const el = document.getElementById('ag-cm-host-usage-billing-page')?.shadowRoot?.querySelector('.ub');
+          const cs = el && getComputedStyle(el);
+          return cs && [cs.backgroundColor, cs.color, cs.colorScheme];
+        };
+        await waitFor(() => !!billing());
+        const beforeClear = billing();
+        api().setCustomColor('panelBg', '#777777');
+        await waitFor(() => billing()?.[0] === 'rgb(119, 119, 119)');
+        const middle = billing();
+        const menu = document.getElementById('ag-cm-host-usage-billing-page').shadowRoot.querySelector('.ub');
+        const menuColor = getComputedStyle(menu).getPropertyValue('--menu').trim();
+        api().setCustomColor('panelBg', '');
+        await waitFor(() => billing()?.[0] === '${restored[0]}');
+        const afterClear = billing();
+        nav().click();
+        await waitFor(() => sample()[0] === '${restored[0]}');
+        return { manual, controls, tooltip, cleared: sample(), beforeClear, middle, menuColor, afterClear };
+      `);
+      assert.deepEqual(samples.manual, expected);
+      assert.ok(contrastRatio(...samples.tooltip) >= 4.5, samples.tooltip.join(' on '));
+      for (const [fg, bg] of samples.controls) {
+        assert.ok(contrastRatio(fg, bg) >= 4.5, fg + ' on ' + bg);
+      }
+      assert.deepEqual(samples.beforeClear, [...expected, theme === 'dark' ? 'light' : 'dark']);
+      assert.deepEqual(samples.middle, ['rgb(119, 119, 119)', 'rgb(0, 0, 0)', 'light']);
+      assert.match(samples.menuColor, /^#fff(?:fff)?$/i);
+      assert.deepEqual(samples.afterClear, [...restored, theme]);
+      assert.deepEqual(samples.cleared, restored);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+}
 
 test('断言 5: 多账号配额严禁跨号/手选档位篡改、支持本周期账本与API价值倒推、PRO徽章无1x前缀', () => {
   const nowMs = Date.now();
@@ -749,3 +921,50 @@ test('断言 6: Windows 归一化小写 targetKey 与旧版大小写敏感原版
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+for (const [hostTheme, other, expected] of [
+  ['dark', 'light', 'rgb(255, 255, 255)'], ['light', 'dark', 'rgb(24, 24, 24)']
+]) {
+  test('#350: neutral ' + other + ' settings stay readable over a ' + hostTheme + ' host', { timeout: 30000 }, async t => {
+    const html = settingsFixture(`
+      document.documentElement.dataset.theme = document.body.dataset.theme = '${hostTheme}';
+      for (const key of ['--background', '--card', '--secondary', '--input', '--muted']) {
+        document.documentElement.style.setProperty(key, '${hostTheme}' === 'dark' ? '#181818' : '#ffffff');
+      }
+      document.documentElement.style.setProperty('--border', '${hostTheme}' === 'dark' ? '#ffffff24' : '#0000001f');
+      window.__AGHostThemeConfig = { ok: true, seedsDark: {}, seedsLight: {} };
+      window.contextMeterAPI.hostTheme = async () => window.__AGHostThemeConfig;
+    `);
+    const harness = await launchBrowserHarness(t, html);
+    if (!harness) return;
+    try {
+      await waitForSettingsPage(harness.client);
+      const sample = await harness.client.evalJson(`
+        const api = window.__AGContextMeterDebug || window.__AGContextMeter;
+        document.getElementById('ag-cm-host-settings-nav').click();
+        api.setThemeModeForTest('${other}');
+        const page = document.getElementById('ag-cm-host-settings-page');
+        for (let i = 0; i < 80 && page.getAttribute('data-theme') !== '${other}'; i++) {
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const css = selector => getComputedStyle(page.shadowRoot.querySelector(selector));
+        return {
+          mode: page.getAttribute('data-theme'), surface: getComputedStyle(page).backgroundColor,
+          text: css('.ag-ns-page').color, button: css('.ag-ns-btn:not(.is-primary)').backgroundColor,
+          border: getComputedStyle(page).getPropertyValue('--ag-host-border').trim(),
+          input: css('.ag-ns-dd-trigger').backgroundColor
+        };
+      `);
+      assert.match(sample.border, /^#[a-f0-9]{6}$/i);
+      assert.notEqual(sample.border, other === 'light' ? '#ffffff' : '#181818');
+      assert.equal(sample.mode, other);
+      assert.equal(sample.surface, expected);
+      for (const [fg, bg] of [[sample.text, sample.surface], [sample.text, sample.button], [sample.text, sample.input]]) {
+        assert.ok(contrastRatio(fg, bg) >= 4.5, fg + ' on ' + bg);
+      }
+    } finally {
+      await harness.cleanup();
+    }
+  });
+}

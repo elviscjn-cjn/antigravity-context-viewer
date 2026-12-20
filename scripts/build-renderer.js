@@ -46,6 +46,8 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'compact-right-pane.js',
   'aux-quick-switch.js',
   'plan-page-redesign.js',
+  // The comparison module is mounted exclusively by the desktop profile.
+  'model-speed-compare.js',
   'insights-and-views.js',
   'plugin-gate.js',
   'session-export.js',
@@ -80,6 +82,10 @@ function readVerifiedRendererSource(dir, fileName) {
   const raw = fs.readFileSync(fullPath, 'utf8');
   assertNoTruncationMarker(fullPath, raw);
   return raw.replace(/\r\n/g, '\n');
+}
+
+function stripIdeExcludedBlocks(src) {
+  return String(src || '').replace(/\/\/\s*@ag-ide-exclude-start:[^\n]*\n[\s\S]*?\/\/\s*@ag-ide-exclude-end:[^\n]*(?:\n|$)/g, '');
 }
 
 function buildRenderer(options = {}) {
@@ -126,7 +132,8 @@ function buildRenderer(options = {}) {
   i18n = i18n.replace('/* @INSERT_PANEL_LOCALES */ {}', () => localeBundlesJson);
   const budgetEngine = readVerifiedRendererSource(effSrcDir, 'context-budget-engine.js').trim();
   const dropdown = readVerifiedRendererSource(effSrcDir, 'dropdown.js').trim();
-  const heatmap = readVerifiedRendererSource(effSrcDir, 'heatmap.js').trim();
+  const rawHeatmap = readVerifiedRendererSource(effSrcDir, 'heatmap.js');
+  const heatmap = (isIdeTarget ? stripIdeExcludedBlocks(rawHeatmap) : rawHeatmap).trim();
   const dashboardGrid = readVerifiedRendererSource(effSrcDir, 'dashboard-grid.js').trim();
   const nextPrompt = shouldIncludeModule('next-prompt.js')
     ? readVerifiedRendererSource(effSrcDir, 'next-prompt.js').trim()

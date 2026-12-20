@@ -137,8 +137,8 @@ test('3. 切换宿主强调色 (--ag-host-accent) 时，chart-palette 与 CSS �
 test('4. 浅色 dynbg-active 规则完整补齐 :host-context(...) 且无水泥灰/白条撕裂，dynamic-bg.js 同步 data-dynbg-active', () => {
   const styles = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
   assert.ok(
-    styles.includes(':host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]) #panel[data-panel-docked="true"] .fsp-card'),
-    'styles.css 必须包含 :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]) ... .fsp-card'
+    styles.includes(':host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .fsp-card'),
+    'styles.css 必须包含带 cross-tone 守卫的 :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]:not([data-panel-tone="dark"])) ... .fsp-card'
   );
   assert.ok(
     styles.includes(':host-context(html.ag-dynbg-active):host([data-dock="aux"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .fsp-card'),
@@ -148,10 +148,10 @@ test('4. 浅色 dynbg-active 规则完整补齐 :host-context(...) 且无水泥�
     styles.includes(':host([data-panel-tone="light"]) #pane-ctx-session'),
     'styles.css 必须补齐 :host([data-panel-tone="light"]) #pane-ctx-session'
   );
-  // 确认 dynbg-active 下浅色卡片背景同步了 --fsp-card-bg，让 sticky th 与卡片同色
+  // 确认 dynbg-active 下浅色卡片背景同步了 --fsp-card-bg，让 sticky th 与卡片同色并跟随宿主浅色色板
   assert.ok(
-    /--fsp-card-bg:\s*rgba\(252,\s*252,\s*253,\s*0\.92\)/.test(styles),
-    '浅色 dynbg-active 卡片应同步 --fsp-card-bg: rgba(252, 252, 253, 0.92)'
+    /--fsp-card-bg:\s*color-mix\(in srgb,\s*var\(--ag-panel-card,\s*var\(--ag-host-card,\s*#FCFCFD\)\)\s*92%,\s*transparent\)/.test(styles),
+    '浅色 dynbg-active 卡片应同步 --fsp-card-bg: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #FCFCFD)) 92%, transparent)'
   );
   // 确认 dynamic-bg.js 同步更新宿主元素的 data-dynbg-active
   const dynBgSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'dynamic-bg.js'), 'utf8');

@@ -14,6 +14,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
 let helperPromise = null;
@@ -2385,6 +2386,126 @@ test('悬浮球在详细上下文 / 个人主页 / 设置页打开时自动隐�
         Math.abs(onChatRestored.rect.top - onChatBefore.rect.top) <= 4,
         `恢复后悬浮球坐标必须保持原记忆位置: before=${JSON.stringify(onChatBefore.rect)}, after=${JSON.stringify(onChatRestored.rect)}`
       );
+    }
+  } finally {
+    await session.close();
+  }
+});
+
+test('静态契约：ui-feedback 开关排除子句使用 :where() 降为零权重且胶囊 :active 规则使用 #ag-v2-mtb-root ID 提权', () => {
+  const uiFbSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'ui-feedback.js'), 'utf8');
+  const mtbSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'morph-indicator-toolbar.js'), 'utf8');
+  assert.match(
+    uiFbSrc,
+    /const SWITCH_NOT_CLAUSE\s*=\s*':where\(:not\(/,
+    'SWITCH_NOT_CLAUSE 必须包裹在 :where() 内，避免抬高全局 button:active 选择器权重覆盖组件位移'
+  );
+  for (const expected of [
+    '#ag-v2-mtb-root .ag-v2-mtb-slot[data-slot="cli"]:active:not(:disabled):not([aria-disabled="true"])',
+    '#ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-close-btn:active:not(:disabled):not([aria-disabled="true"])',
+    '#ag-v2-mtb-root .ag-v2-mtb-group[data-open="false"] button.ag-v2-mtb-sub-btn[data-active="true"]:active:not(:disabled):not([aria-disabled="true"])',
+    '#ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"])',
+    '#ag-v2-mtb-root[data-layout="flat"] .ag-v2-mtb-group--flat-able button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"])'
+  ]) {
+    assert.ok(mtbSrc.includes(expected), `morph-indicator-toolbar.js 必须保留高权重 :active 规则: ${expected}`);
+  }
+});
+
+test('胶囊第 4 槽展开后长按 120ms 仍保持 translateX/translateY 位移不瞬移回 left:0，CLI 保持 scale(0.92)', async () => {
+  const helpers = await loadVerifyHelpers();
+  const session = await helpers.launchReworkBrowserSession({
+    auxCoexistMode: 'tab',
+    auxViewTab: 'browser',
+    width: 1560,
+    height: 940,
+    auxWidthPx: 320
+  });
+  const { cdp } = session;
+  const clickWithHold = async (pt, holdMs = 120) => {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+    if (holdMs > 0) await new Promise((r) => setTimeout(r, holdMs));
+    const midHit = await cdp.evaluate(`(() => {
+      const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+      const raw = sr?.elementFromPoint(${pt.x}, ${pt.y});
+      const btn = raw?.closest?.('button') || raw;
+      const r = btn?.getBoundingClientRect?.();
+      return {
+        hitId: btn?.id || null,
+        left: r ? Math.round(r.left) : null,
+        top: r ? Math.round(r.top) : null,
+        transform: btn ? getComputedStyle(btn).transform : null
+      };
+    })()`);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+    return midHit;
+  };
+  try {
+    await new Promise((r) => setTimeout(r, 350));
+    const triggerPt = await cdp.evaluate(`(() => {
+      const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+      const r = sr?.querySelector('#ag-v2-mtb-group-stats .ag-v2-mtb-sub-btn[data-active="true"]')?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    })()`);
+    assert.ok(triggerPt, '必须找到主胶囊第 4 槽入口按钮');
+    await clickWithHold(triggerPt, 80);
+    await new Promise((r) => setTimeout(r, 300));
+
+    for (const targetId of ['ag-v2-mtb-tool-stats-bars', 'ag-v2-mtb-tool-stats-trend', 'ag-v2-mtb-tool-stats-donut']) {
+      const isOpenNow = await cdp.evaluate(`document.querySelector('[data-om-main-capsule-host]')?.shadowRoot?.getElementById('ag-v2-mtb-group-stats')?.getAttribute('data-open')`);
+      if (isOpenNow !== 'true') {
+        const reopenPt = await cdp.evaluate(`(() => {
+          const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+          const r = sr?.querySelector('#ag-v2-mtb-group-stats .ag-v2-mtb-sub-btn[data-active="true"]')?.getBoundingClientRect();
+          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+        })()`);
+        await clickWithHold(reopenPt, 80);
+        await new Promise((r) => setTimeout(r, 280));
+      }
+
+      const pt = await cdp.evaluate(`(() => {
+        const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+        const r = sr?.getElementById('${targetId}')?.getBoundingClientRect();
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, left: Math.round(r.left) } : null;
+      })()`);
+      assert.ok(pt, `展开后必须找到 ${targetId}`);
+
+      const midHit = await clickWithHold(pt, 120);
+      assert.equal(midHit.hitId, targetId, `按住 120ms 期间指针下必须仍是 ${targetId}，不得回弹瞬移到 left:0，实得: ${JSON.stringify(midHit)}`);
+      assert.ok(Math.abs(midHit.left - pt.left) <= 2, `按住 120ms 期间 ${targetId} 横坐标不得偏移: before=${pt.left}, during=${midHit.left}`);
+      await new Promise((r) => setTimeout(r, 200));
+      await cdp.evaluate(`window.__AGContextMeter?.closePersonalProfileHome?.()`);
+      await new Promise((r) => setTimeout(r, 140));
+    }
+
+    const isOpenForClose = await cdp.evaluate(`document.querySelector('[data-om-main-capsule-host]')?.shadowRoot?.getElementById('ag-v2-mtb-group-stats')?.getAttribute('data-open')`);
+    if (isOpenForClose !== 'true') {
+      const reopenPt = await cdp.evaluate(`(() => {
+        const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+        const r = sr?.querySelector('#ag-v2-mtb-group-stats .ag-v2-mtb-sub-btn[data-active="true"]')?.getBoundingClientRect();
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+      })()`);
+      await clickWithHold(reopenPt, 80);
+      await new Promise((r) => setTimeout(r, 280));
+    }
+
+    const closePt = await cdp.evaluate(`(() => {
+      const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+      const r = sr?.querySelector('#ag-v2-mtb-group-stats .ag-v2-mtb-close-btn')?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, top: Math.round(r.top) } : null;
+    })()`);
+    assert.ok(closePt, '展开后必须找到关闭按钮 ×');
+    const closeMid = await clickWithHold(closePt, 120);
+    assert.ok(Math.abs(closeMid.top - closePt.top) <= 2, `关闭按钮 × 按住 120ms 垂直坐标不得偏移: before=${closePt.top}, during=${closeMid.top}`);
+
+    const cliPt = await cdp.evaluate(`(() => {
+      const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+      const r = sr?.querySelector('.ag-v2-mtb-slot[data-slot="cli"]')?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    })()`);
+    if (cliPt) {
+      const cliMid = await clickWithHold(cliPt, 120);
+      assert.match(String(cliMid.transform), /0\.92/, `CLI 按钮按住 120ms 应保持 scale(0.92)，实得: ${cliMid.transform}`);
     }
   } finally {
     await session.close();

@@ -616,7 +616,7 @@
     .ag-v2-mtb-slot[data-slot="cli"] {
       transition: background-color 140ms ease, color 150ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .ag-v2-mtb-root .ag-v2-mtb-slot[data-slot="cli"]:active:not(:disabled):not([aria-disabled="true"]) {
+    #ag-v2-mtb-root .ag-v2-mtb-slot[data-slot="cli"]:active:not(:disabled):not([aria-disabled="true"]) {
       transform: scale(0.92);
     }
     .ag-v2-mtb-slot[data-slot="cli"][data-cli-color-mode="accent"] {
@@ -802,7 +802,7 @@
       background: var(--ag-mtb-btn-active);
     }
     /* 保留定位位移，避免 ui-feedback 的 button:active { transform: scale(0.97) } 覆盖 translateY(-50%) */
-    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-close-btn:active:not(:disabled):not([aria-disabled="true"]) {
+    #ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-close-btn:active:not(:disabled):not([aria-disabled="true"]) {
       transform: translateY(-50%) scale(0.97);
     }
     .ag-v2-mtb-close-svg {
@@ -880,7 +880,7 @@
     .ag-v2-mtb-group[data-open="false"] .ag-v2-mtb-sub-btn[data-active="true"]:active {
       background: var(--ag-mtb-btn-active);
     }
-    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="false"] button.ag-v2-mtb-sub-btn[data-active="true"]:active:not(:disabled):not([aria-disabled="true"]) {
+    #ag-v2-mtb-root .ag-v2-mtb-group[data-open="false"] button.ag-v2-mtb-sub-btn[data-active="true"]:active:not(:disabled):not([aria-disabled="true"]) {
       transform: translateX(0px) scale(0.97);
     }
     .ag-v2-mtb-group[data-open="true"] .ag-v2-mtb-sub-btn {
@@ -896,7 +896,7 @@
         color 160ms ease;
     }
     /* 高于 ui-feedback button:active 的优先级，按住期间保持 translateX 槽位不回弹到 left:0 */
-    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
+    #ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
       transform: translateX(
         calc(var(--ag-mtb-close-offset) + var(--ag-mtb-idx, 0) * var(--ag-mtb-step))
       ) scale(0.97);
@@ -967,7 +967,7 @@
         calc(var(--ag-mtb-idx, 0) * (var(--ag-mtb-slot) + var(--ag-mtb-gap)))
       ) scale(1);
     }
-    .ag-v2-mtb-root[data-layout="flat"] .ag-v2-mtb-group--flat-able button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
+    #ag-v2-mtb-root[data-layout="flat"] .ag-v2-mtb-group--flat-able button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
       transform: translateX(
         calc(var(--ag-mtb-idx, 0) * (var(--ag-mtb-slot) + var(--ag-mtb-gap)))
       ) scale(0.97);

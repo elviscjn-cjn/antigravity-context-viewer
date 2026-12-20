@@ -465,11 +465,11 @@ b, strong { font-weight: 450; }
 :host,
 :host([data-theme="dark"]),
 :host([data-panel-tone="dark"]) {
-  --ag-ns-bg-content: var(--background, #181818);
-  --ag-ns-surface: var(--background, #181818);
-  --ag-ns-surface-subtle: var(--secondary, rgba(255, 255, 255, 0.06));
+  --ag-ns-bg-content: var(--ag-hs-surface, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #181818))));
+  --ag-ns-surface: var(--ag-hs-surface, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #181818))));
+  --ag-ns-surface-subtle: color-mix(in srgb, var(--ag-ns-text-primary) 5%, var(--ag-ns-surface));
   --ag-ns-bg-card: transparent;
-  --ag-ns-bg-modal: #1e1e24;
+  --ag-ns-bg-modal: var(--ag-panel-card, #1e1e24);
   --ag-ns-border-modal: rgba(255, 255, 255, 0.14);
   --ag-ns-shadow-modal: 0 24px 56px rgba(0, 0, 0, 0.58);
   --ag-ns-modal-risk-fg: #f87171;
@@ -477,20 +477,20 @@ b, strong { font-weight: 450; }
   --ag-ns-modal-risk-border: rgba(239, 68, 68, 0.34);
   --ag-ns-bg-card-subtle: rgba(255, 255, 255, 0.02);
   --ag-ns-bg-inset: rgba(255, 255, 255, 0.035);
-  --ag-ns-bg-seg-track: var(--secondary, rgba(255, 255, 255, 0.06));
-  --ag-ns-bg-seg-active: var(--card, rgba(255, 255, 255, 0.14));
-  --ag-ns-bg-btn: var(--secondary, rgba(255, 255, 255, 0.07));
-  --ag-ns-bg-btn-hover: rgba(255, 255, 255, 0.12);
-  --ag-ns-bg-input: var(--input, rgba(255, 255, 255, 0.04));
+  --ag-ns-bg-seg-track: color-mix(in srgb, var(--ag-ns-text-primary) 6%, var(--ag-ns-surface));
+  --ag-ns-bg-seg-active: var(--ag-panel-card, var(--ag-host-card, rgba(255, 255, 255, 0.14)));
+  --ag-ns-bg-btn: var(--ag-panel-card, var(--ag-host-card, rgba(255, 255, 255, 0.07)));
+  --ag-ns-bg-btn-hover: color-mix(in srgb, var(--ag-ns-text-primary) 10%, var(--ag-ns-bg-btn));
+  --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, rgba(255, 255, 255, 0.04)));
   --ag-ns-switch-off: rgba(255, 255, 255, 0.16);
   --ag-ns-switch-off-border: rgba(255, 255, 255, 0.14);
   --ag-ns-switch-knob: #FFFFFF;
-  --ag-ns-border-card: var(--border, #262626);
-  --ag-ns-border-divider: var(--border, rgba(255, 255, 255, 0.08));
-  --ag-ns-border-control: var(--border, rgba(255, 255, 255, 0.14));
-  --ag-ns-text-primary: var(--foreground, #F4F4F4);
-  --ag-ns-text-secondary: var(--secondary-foreground, #D4D4D4);
-  --ag-ns-text-muted: var(--muted-foreground, #8E8E8E);
+  --ag-ns-border-card: var(--ag-host-border, #262626);
+  --ag-ns-border-divider: var(--ag-host-border, rgba(255, 255, 255, 0.08));
+  --ag-ns-border-control: var(--ag-host-border, rgba(255, 255, 255, 0.14));
+  --ag-ns-text-primary: var(--ag-host-fg, var(--foreground, #F4F4F4));
+  --ag-ns-text-secondary: var(--ag-host-fg-secondary, var(--secondary-foreground, #D4D4D4));
+  --ag-ns-text-muted: var(--ag-host-fg-muted, var(--muted-foreground, #8E8E8E));
   --ag-ns-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   /* 底槽：完全透明，只留克制的内凹描边 */
   --ag-ns-glass-track-bg: rgba(255, 255, 255, 0);
@@ -526,7 +526,7 @@ b, strong { font-weight: 450; }
   --ag-ns-accent-soft: var(--ag-ns-accent-text);
   --ag-ns-accent-ring: color-mix(in srgb, var(--ag-ns-accent-border) 28%, transparent);
   --ag-ns-accent-selected-bg: color-mix(in srgb, var(--ag-ns-accent) 16%, transparent);
-  --ag-ns-dd-menu-bg: #1e1e22;
+  --ag-ns-dd-menu-bg: var(--ag-panel-card, #1e1e22);
   --ag-ns-dd-menu-border: rgba(255, 255, 255, 0.14);
   --ag-ns-dd-menu-shadow: 0 16px 40px rgba(0, 0, 0, 0.62), 0 4px 12px rgba(0, 0, 0, 0.38);
   --ag-ns-dd-item-hover: rgba(255, 255, 255, 0.08);
@@ -539,15 +539,15 @@ b, strong { font-weight: 450; }
   --ag-ns-warn: #F59E0B;
 }
 
-:host([data-theme="light"]),
+:host([data-theme="light"]:not([data-panel-tone="dark"])),
 :host([data-panel-tone="light"]),
-.ag-ns-page[data-theme="light"],
+:host(:not([data-panel-tone="dark"])) .ag-ns-page[data-theme="light"],
 .ag-ns-page[data-panel-tone="light"] {
-  --ag-ns-bg-content: var(--background, #FFFFFF);
-  --ag-ns-surface: var(--background, #FFFFFF);
-  --ag-ns-surface-subtle: var(--secondary, #EFEFEF);
+  --ag-ns-bg-content: var(--ag-hs-surface, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #FFFFFF))));
+  --ag-ns-surface: var(--ag-hs-surface, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #FFFFFF))));
+  --ag-ns-surface-subtle: color-mix(in srgb, var(--ag-ns-text-primary) 5%, var(--ag-ns-surface));
   --ag-ns-bg-card: transparent;
-  --ag-ns-bg-modal: #FFFFFF;
+  --ag-ns-bg-modal: var(--ag-panel-card, #FFFFFF);
   --ag-ns-border-modal: rgba(15, 23, 42, 0.12);
   --ag-ns-shadow-modal: 0 24px 56px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
   --ag-ns-modal-risk-fg: #dc2626;
@@ -555,20 +555,20 @@ b, strong { font-weight: 450; }
   --ag-ns-modal-risk-border: rgba(220, 38, 38, 0.28);
   --ag-ns-bg-card-subtle: rgba(0, 0, 0, 0.015);
   --ag-ns-bg-inset: rgba(0, 0, 0, 0.03);
-  --ag-ns-bg-seg-track: var(--secondary, #EFEFEF);
-  --ag-ns-bg-seg-active: var(--background, #FFFFFF);
-  --ag-ns-bg-btn: var(--background, #FFFFFF);
-  --ag-ns-bg-btn-hover: var(--muted, #F3F3F5);
-  --ag-ns-bg-input: var(--background, #FFFFFF);
+  --ag-ns-bg-seg-track: color-mix(in srgb, var(--ag-ns-text-primary) 6%, var(--ag-ns-surface));
+  --ag-ns-bg-seg-active: var(--ag-panel-card, var(--ag-host-card, #FFFFFF));
+  --ag-ns-bg-btn: var(--ag-panel-card, var(--ag-host-card, #FFFFFF));
+  --ag-ns-bg-btn-hover: color-mix(in srgb, var(--ag-ns-text-primary) 10%, var(--ag-ns-bg-btn));
+  --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, #FFFFFF));
   --ag-ns-switch-off: rgba(15, 23, 42, 0.16);
   --ag-ns-switch-off-border: rgba(15, 23, 42, 0.14);
   --ag-ns-switch-knob: #FFFFFF;
-  --ag-ns-border-card: var(--border, #E5E5E8);
-  --ag-ns-border-divider: var(--border, #ECECF0);
-  --ag-ns-border-control: var(--border, #D4D4DA);
-  --ag-ns-text-primary: var(--foreground, #141416);
-  --ag-ns-text-secondary: var(--secondary-foreground, #303036);
-  --ag-ns-text-muted: var(--muted-foreground, #6A6A72);
+  --ag-ns-border-card: var(--ag-host-border, #E5E5E8);
+  --ag-ns-border-divider: var(--ag-host-border, #ECECF0);
+  --ag-ns-border-control: var(--ag-host-border, #D4D4DA);
+  --ag-ns-text-primary: var(--ag-host-fg, var(--foreground, #141416));
+  --ag-ns-text-secondary: var(--ag-host-fg-secondary, var(--secondary-foreground, #303036));
+  --ag-ns-text-muted: var(--ag-host-fg-muted, var(--muted-foreground, #6A6A72));
   --ag-ns-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
   /* 浅色底槽与按钮：完全透明透出纯白底色 #FFFFFF，零灰白底、零竖条纹 */
   --ag-ns-glass-track-bg: rgba(255, 255, 255, 0);
@@ -599,7 +599,7 @@ b, strong { font-weight: 450; }
   --ag-ns-accent-soft: var(--ag-ns-accent-text);
   --ag-ns-accent-ring: color-mix(in srgb, var(--ag-ns-accent-border) 24%, transparent);
   --ag-ns-accent-selected-bg: color-mix(in srgb, var(--ag-ns-accent) 12%, transparent);
-  --ag-ns-dd-menu-bg: #FFFFFF;
+  --ag-ns-dd-menu-bg: var(--ag-panel-card, #FFFFFF);
   --ag-ns-dd-menu-border: rgba(0, 0, 0, 0.12);
   --ag-ns-dd-menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.08);
   --ag-ns-dd-item-hover: rgba(0, 0, 0, 0.05);
@@ -6318,7 +6318,7 @@ svg[hidden] {
       var hostEl = rootNode && rootNode.host ? rootNode.host : null;
       var checkAttr = function (el) {
         if (!el || typeof el.getAttribute !== 'function') return null;
-        var dt = el.getAttribute('data-theme') || el.getAttribute('data-panel-tone');
+        var dt = el.getAttribute('data-panel-tone') || el.getAttribute('data-theme');
         if (dt === 'light') return true;
         if (dt === 'dark') return false;
         return null;

@@ -971,6 +971,10 @@ test('IDE 精简渲染包瘦身与安全语言加载: 体积大幅缩减、沙�
 
   // 1. 验证 meter-renderer-ide.js 在 IDE Webview 沙箱中可正常初始化与切换面板
   const ideSource = fs.readFileSync(ideOut, 'utf8');
+  // Keep the desktop comparison page, but skip its unused module in the IDE.
+  const desktopSource = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
+  assert.equal(desktopSource.includes('rootScope.AGModelSpeedCompare = exported'), true);
+  assert.equal(ideSource.includes('AGModelSpeedCompare'), false);
   const docElements = new Map();
   const elements = new Map();
   const makeEl = () => {

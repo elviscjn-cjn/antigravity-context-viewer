@@ -878,6 +878,7 @@
           m: systemStrong,
           trendDrop,
           cardBg: '#FCFCFD',
+          badgeBg: 'rgba(252,252,253,0.88)',
           text: '#111827',
           sub: '#4B5563',
           grid: 'rgba(15,23,42,0.10)',
@@ -956,6 +957,7 @@
         m: systemStrong,
         trendDrop,
         cardBg: '#151517',
+        badgeBg: 'rgba(21,21,23,0.84)',
         text: '#ececef',
         sub: '#a3a3ad',
         grid: 'rgba(255,255,255,0.07)',
@@ -995,7 +997,87 @@
     };
     const PALETTE_LIGHT = buildFspPalette(true);
     const PALETTE_DARK = buildFspPalette(false);
-    const getPalette = () => (isLightTheme() ? PALETTE_LIGHT : PALETTE_DARK);
+    const parseCssColorToRgbTriplet = (raw) => {
+      const s = String(raw || '').trim();
+      if (!s || /var\(|color-mix\(/i.test(s)) return null;
+      const hm = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i);
+      if (hm) {
+        const h = hm[1].length === 3
+          ? (hm[1][0] + hm[1][0] + hm[1][1] + hm[1][1] + hm[1][2] + hm[1][2])
+          : hm[1];
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        return { hex: `#${h.toLowerCase()}`, rgb: `${r},${g},${b}` };
+      }
+      const rm = s.match(/^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/i);
+      if (rm) {
+        const aRaw = rm[4];
+        if (aRaw !== undefined) {
+          const a = aRaw.endsWith('%') ? parseFloat(aRaw) / 100 : parseFloat(aRaw);
+          if (!(a > 0.05)) return null;
+        }
+        const clamp = (v) => Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
+        const r = clamp(rm[1]);
+        const g = clamp(rm[2]);
+        const b = clamp(rm[3]);
+        const hex = '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+        return { hex, rgb: `${r},${g},${b}` };
+      }
+      return null;
+    };
+    let livePaletteCacheKey = '';
+    let livePaletteCacheObj = null;
+    const readHostSurfaceVar = (varNames, nodes) => {
+      for (const name of varNames) {
+        for (const node of nodes) {
+          try {
+            const direct = node.style?.getPropertyValue?.(name);
+            const parsedDirect = parseCssColorToRgbTriplet(direct);
+            if (parsedDirect) return parsedDirect;
+          } catch { }
+        }
+      }
+      return null;
+    };
+    const getPalette = () => {
+      const light = Boolean(isLightTheme());
+      const base = light ? PALETTE_LIGHT : PALETTE_DARK;
+      const hostEl = typeof deps.getHostEl === 'function' ? deps.getHostEl() : null;
+      const rootEl = qs('#fsp-root');
+      const docEl = typeof document !== 'undefined' ? document.documentElement : null;
+      const nodes = [rootEl, hostEl, docEl].filter(Boolean);
+      const card = readHostSurfaceVar(['--fsp-card-bg', '--ag-panel-card', '--ag-host-card', '--ag-custom-panel-bg', '--ag-host-bg'], nodes);
+      const pop = readHostSurfaceVar(['--fsp-pop-bg', '--ag-panel-elevated', '--ag-host-surface-elevated'], nodes) || card;
+      const fg = readHostSurfaceVar(['--fsp-fg', '--ag-host-fg', '--ag-text-primary'], nodes);
+      const sub = readHostSurfaceVar(['--fsp-m', '--ag-host-fg-muted', '--fsp-fg-sub', '--ag-host-fg-secondary'], nodes);
+      const sig = `${light ? 'L' : 'D'}|${st.themePaletteRev}|${card ? card.hex : ''}|${pop ? pop.hex : ''}|${fg ? fg.hex : ''}|${sub ? sub.hex : ''}`;
+      if (sig === livePaletteCacheKey && livePaletteCacheObj) return livePaletteCacheObj;
+      livePaletteCacheKey = sig;
+      if (!card && !pop && !fg && !sub) {
+        livePaletteCacheObj = base;
+        return base;
+      }
+      const fgRgb = fg ? fg.rgb : (light ? '15,23,42' : '255,255,255');
+      const cardRgb = card ? card.rgb : (light ? '252,252,253' : '21,21,23');
+      const popRgb = pop ? pop.rgb : cardRgb;
+      livePaletteCacheObj = Object.freeze({
+        ...base,
+        cardBg: card ? card.hex : base.cardBg,
+        badgeBg: `rgba(${cardRgb},${light ? 0.88 : 0.84})`,
+        tipBg: `rgba(${popRgb},${light ? 0.97 : 0.96})`,
+        text: fg ? fg.hex : base.text,
+        sub: sub ? sub.hex : base.sub,
+        tipText: fg ? fg.hex : base.tipText,
+        tipSub: sub ? sub.hex : base.tipSub,
+        grid: `rgba(${fgRgb},${light ? 0.10 : 0.08})`,
+        gridStrong: `rgba(${fgRgb},0.22)`,
+        emptyCell: `rgba(${fgRgb},0.075)`,
+        emptyStroke: `rgba(${fgRgb},${light ? 0.07 : 0.06})`,
+        laneBg: `rgba(${fgRgb},${light ? 0.04 : 0.045})`
+      });
+      return livePaletteCacheObj;
+    };
 
     const resolveCatColor = (catKey, pal, fallbackIdx = 0) => {
       const k = String(catKey || '').trim();
@@ -1056,6 +1138,7 @@
       guideHidden: false,
       guideOpen: false,
       custOpen: false,
+      themePaletteRev: 0,
       cardsCfg: [],
       customPresets: [],
       deletedBuiltinPresets: [],
@@ -3705,7 +3788,7 @@
       const tier = computeCardTier(id, w, h, cardMode);
 
       if (id === 'overview-kpi' && cardMode !== 'sum') {
-        const ky = ['ov', tier, cardMode, Math.round(w / 20), Math.round(h / 16), st.fv, st.sv, st.spotlight, st.fsId, st.ledgerSig, getLang(), isLightTheme()].join('|');
+        const ky = ['ov', tier, cardMode, Math.round(w / 20), Math.round(h / 16), st.fv, st.sv, st.spotlight, st.fsId, st.ledgerSig, getLang(), isLightTheme(), st.themePaletteRev].join('|');
         if (e._fspKey !== ky) {
           e._fspKey = ky;
           paintOverviewCard(e, w, h, cardMode);
@@ -3725,7 +3808,7 @@
         const lv = ((tier === 'FS' && iw >= 900) || iw >= 940) ? 4 : (iw >= 700 ? 3 : (iw >= 550 ? 2 : (iw >= 420 ? 1 : 0)));
         const pulseH = hasReqs ? (tier === 'FS' ? 124 : (tier === 'XL' ? 72 : (tier === 'L' ? 56 : ((tier === 'M' && h >= 168) ? (h <= 255 ? 40 : 46) : 0)))) : 0;
         const showFoot = tier === 'XL' || tier === 'FS';
-        const reqSig = [lv, pulseH, showFoot, iw < 440, st.fv, st.sv, st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang(), isLightTheme(), box.colIdx, box.rowLen, box.sp24].join('|');
+        const reqSig = [lv, pulseH, showFoot, iw < 440, st.fv, st.sv, st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang(), isLightTheme(), st.themePaletteRev, box.colIdx, box.rowLen, box.sp24].join('|');
         if (e._fspKey === reqSig) return;
         const tops = Array.from(e.querySelectorAll('.fsp-bd')).map((b) => b.scrollTop);
         e._fspKey = reqSig;
@@ -3743,7 +3826,7 @@
         return;
       }
 
-      const ky = [id, cardMode, tier, Math.round(w / 24), Math.round(h / 20), st.fv, st.sv, st.spotlight, st.selReqNum, st.tabs[id] || 0, st.openSummaryId, st.traceWinSec, st.fsId, st.ledgerSig, getLang(), isLightTheme(), box.colIdx, box.rowLen, box.sp24].join('|');
+      const ky = [id, cardMode, tier, Math.round(w / 24), Math.round(h / 20), st.fv, st.sv, st.spotlight, st.selReqNum, st.tabs[id] || 0, st.openSummaryId, st.traceWinSec, st.fsId, st.ledgerSig, getLang(), isLightTheme(), st.themePaletteRev, box.colIdx, box.rowLen, box.sp24].join('|');
       if (e._fspKey === ky) return;
       const tops = Array.from(e.querySelectorAll('.fsp-bd')).map((b) => b.scrollTop);
       e._fspKey = ky;
@@ -5420,7 +5503,7 @@
         }
         const drawRightBadge = (txt, baselineY, color) => {
           const tw = Math.ceil(ctx.measureText(txt).width) + 6;
-          ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.84)' : 'rgba(20,21,25,0.78)';
+          ctx.fillStyle = pal.badgeBg || pal.tipBg;
           ctx.fillRect(w - tw - 1, baselineY - 8, tw, 10);
           drawText(ctx, txt, w - 3, baselineY, 'right', color);
         };
@@ -5474,7 +5557,7 @@
                 ctx.save();
                 ctx.beginPath();
                 ctx.arc(sx, sy, 3.6, 0, Math.PI * 2);
-                ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.92)' : 'rgba(14,15,18,0.88)';
+                ctx.fillStyle = pal.tipBg;
                 ctx.fill();
                 ctx.strokeStyle = pal.light ? col : '#ffffff';
                 ctx.lineWidth = 1.4;
@@ -5714,7 +5797,7 @@
               ctx.save();
               ctx.beginPath();
               ctx.arc(pt.x, pt.y, isSelPt ? 4 : 3.2, 0, Math.PI * 2);
-              ctx.fillStyle = pal.light ? 'rgba(252,252,253,0.94)' : 'rgba(21,21,23,0.90)';
+              ctx.fillStyle = pal.tipBg;
               ctx.fill();
               ctx.strokeStyle = pal.outStrong;
               ctx.lineWidth = 1.5;
@@ -5747,7 +5830,7 @@
               ctx.save();
               ctx.beginPath();
               ctx.arc(hitPt.x, hitPt.y, 4.2, 0, Math.PI * 2);
-              ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.94)' : 'rgba(14,15,18,0.90)';
+              ctx.fillStyle = pal.tipBg;
               ctx.fill();
               ctx.strokeStyle = pal.light ? pal.b : '#ffffff';
               ctx.lineWidth = 1.5;
@@ -10704,6 +10787,16 @@
       st.trendGrowStartAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       st.animSec = st.trendGrowStartAt / 1000;
       bindEvents();
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        const onHostPaletteChange = () => {
+          if (st.disposed || !st.mounted) return;
+          refreshI18nAndTheme();
+        };
+        window.addEventListener('ag-host-theme-palette-change', onHostPaletteChange);
+        st.boundCleanups.push(() => {
+          try { window.removeEventListener('ag-host-theme-palette-change', onHostPaletteChange); } catch { }
+        });
+      }
       setupSelfResizeObserver();
       renderPresetBar();
       renderGuideBar();
@@ -11019,6 +11112,9 @@
     }
 
     function refreshI18nAndTheme() {
+      st.themePaletteRev += 1;
+      livePaletteCacheKey = '';
+      livePaletteCacheObj = null;
       st.lastFastPollSig = '';
       if (!st.mounted) return;
       st.lastDrawerHeadHtml = '';
@@ -11099,6 +11195,7 @@
       layout,
       scheduleLightLayout,
       refreshI18nAndTheme,
+      getPalette,
       loadPreset,
       setFullscreen,
       applyAction,
