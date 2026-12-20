@@ -25,16 +25,48 @@ function createUsageBillingCenter(deps) {
   const clock = ms => pad(new Date(ms).getHours()) + ':' + pad(new Date(ms).getMinutes());
   const stamp = (ms, now) => (date(ms, true) === date(now, true) ? tr('today') : date(ms)) + ' ' + clock(ms);
   const locale = () => deps.locale?.() || 'en';
-  const amount = n => Number(n).toLocaleString(locale(), { maximumFractionDigits: 2 });
-  const usd = n => n == null ? '—' : '$' + n.toFixed(n > 0 && n < .01 ? 5 : 2);
-  const pct = (a, b) => b ? (a * 100 / b).toFixed(1) + '%' : '—';
+  const amount = n => {
+    const num = Number(n);
+    if (!Number.isFinite(num)) return '0';
+    return num.toLocaleString(locale(), { maximumFractionDigits: 2 });
+  };
+  const usd = n => {
+    if (n == null || n === '') return '—';
+    const num = Number(n);
+    if (!Number.isFinite(num)) return '—';
+    const abs = Math.abs(num);
+    const sign = num < 0 ? '-' : '';
+    return sign + '$' + abs.toFixed(abs > 0 && abs < .01 ? 5 : 2);
+  };
+  const pct = (a, b) => {
+    const na = Number(a), nb = Number(b);
+    return Number.isFinite(na) && Number.isFinite(nb) && nb > 0 ? (na * 100 / nb).toFixed(1) + '%' : '—';
+  };
   // 占比文本：微小非零值显示 <0.1%
   const share = (a, b) => {
-    if (!b) return '—';
-    const v = a * 100 / b;
-    return a > 0 && v < .1 ? '<0.1%' : v.toFixed(1) + '%';
+    const na = Number(a), nb = Number(b);
+    if (!Number.isFinite(na) || !Number.isFinite(nb) || nb <= 0) return '—';
+    const v = na * 100 / nb;
+    if (!Number.isFinite(v)) return '—';
+    return na > 0 && v < .1 ? '<0.1%' : v.toFixed(1) + '%';
   };
-  const pctText = v => v == null || !Number.isFinite(v) ? '—' : v > 0 && v < .1 ? '<0.1%' : v.toFixed(1) + '%';
+  const pctText = v => {
+    if (v == null || v === '') return '—';
+    const num = Number(v);
+    if (!Number.isFinite(num)) return '—';
+    return num > 0 && num < .1 ? '<0.1%' : num.toFixed(1) + '%';
+  };
+  const MAX_SAFE_FEE = 10000000;
+  const sanitizeFee = v => {
+    if (v == null || v === '') return null;
+    const num = Number(v);
+    if (!Number.isFinite(num) || num < 0) return null;
+    return Math.min(num, MAX_SAFE_FEE);
+  };
+  const sanitizeNonNeg = v => {
+    const num = Number(v);
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  };
   const dtf = (opts) => { try { return new Intl.DateTimeFormat(locale(), opts); } catch { return new Intl.DateTimeFormat('en', opts); } };
   const monthDay = ms => dtf({ month: 'short', day: 'numeric' }).format(ms);
   const monthDayTime = ms => dtf({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
@@ -44,8 +76,11 @@ function createUsageBillingCenter(deps) {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
   };
   const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rafSchedule = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : (fn(), 0));
+  const rafCancel = (id) => { if (id && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id); };
   function countdown(ms) {
-    const minutes = Math.ceil(ms / 60000);
+    if (!Number.isFinite(ms) || ms <= 0) return new Intl.NumberFormat(locale(), { style: 'unit', unit: 'minute', unitDisplay: 'short' }).format(0);
+    const minutes = Math.max(1, Math.ceil(ms / 60000));
     const units = [[Math.floor(minutes / 1440), 'day'], [Math.floor(minutes / 60) % 24, 'hour'], [minutes % 60, 'minute']];
     return units.filter(([n]) => n).slice(0, 2).map(([n, unit]) =>
       new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: 'short' }).format(n)
@@ -210,10 +245,14 @@ function createUsageBillingCenter(deps) {
       const feat = FEATURES.includes(tagged) ? tagged : src === 'agent' ? 'subagent' : toolCounts?.[2] ? 'browser' :
         toolCounts?.[1] ? 'terminal' : /memory|compact|rehydrat|summar/i.test(name || '') ? 'memory' :
           /suggest|predict/i.test(name || '') ? 'suggest' : 'chat';
-      rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite, pool: labels[pool],
+      const safeCache = sanitizeNonNeg(cache);
+      const safeInput = sanitizeNonNeg(input);
+      const safeOutput = sanitizeNonNeg(output);
+      const safeCost = cost == null ? null : (Number.isFinite(Number(cost)) && Number(cost) >= 0 ? Number(cost) : null);
+      rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite: sanitizeNonNeg(cacheWrite), pool: labels[pool],
         effort: effort?.startsWith('extra') ? 'xhigh' : effort === 'low' ? 'light' : effort || 'standard',
-        source: src, cache, input, output, cost, tokens: cache + input + output, requests: 1,
-        tools: toolCounts, tps: Number(tps) > 0 ? Number(tps) : null, feature: feat });
+        source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput, requests: 1,
+        tools: toolCounts, tps: Number(tps) > 0 && Number.isFinite(Number(tps)) ? Number(tps) : null, feature: feat });
     }
     // 轮次发起方式：同一会话相隔 2 分钟以上的首个请求视为用户消息，其余为继续执行的任务
     const last = new Map();
@@ -444,26 +483,37 @@ function createUsageBillingCenter(deps) {
     .ub .chat-grid {display:grid;grid-template-columns:minmax(0,1fr) 112px 112px 104px;align-items:center;gap:8px}
     .ub .chat-head {font-size:12px;color:var(--dim);padding:8px 10px 6px 36px;margin-top:14px}
     .ub .chat-head span:not(:first-child),.ub .chat-row .num {text-align:end}
-    .ub .chat-row {width:100%;min-height:44px;padding:8px 10px;border-radius:0;border-top:1px solid var(--line);text-align:start}
-    .ub .chat-row:active:not(:disabled) {transform:none;background:var(--hover)}
+    .ub .chat-row {width:100%;min-height:44px;padding:8px 10px;border-radius:0;border-top:1px solid var(--line);text-align:start;
+      transition:background-color 140ms var(--ease),transform 120ms var(--ease)}
+    .ub .chat-row:active:not(:disabled) {transform:scale(.995);background:var(--hover)}
     .ub .chat-row[aria-expanded=true] {background:color-mix(in srgb,var(--ink) 3%,transparent)}
     .ub .chat-name {display:flex;align-items:center;gap:8px;min-width:0}
     .ub .chat-name span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .ub .chev-r {color:var(--dim);transition:transform 200ms var(--ease)}
+    .ub .chev-r {color:var(--dim);will-change:transform;transition:transform 200ms var(--ease)}
     .ub [aria-expanded=true] .chev-r {transform:rotate(90deg)}
-    .ub .chat-detail,.ub .cy-detail {margin:2px 10px 10px 36px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--ink) 4%,transparent)}
+    .ub .chat-detail,.ub .cy-detail {margin:2px 10px 10px 36px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--ink) 4%,transparent);
+      will-change:transform,opacity}
     .ub .kv {display:grid;grid-template-columns:72px minmax(0,1fr);gap:6px 12px;font-size:13px}
     .ub .kv dt {color:var(--dim)}
     .ub .kv dd {margin:0;display:flex;flex-wrap:wrap;gap:4px 16px}
     .ub .kv dd b {font-weight:400;color:var(--dim);margin-inline-start:6px}
-    .ub .open-chat {margin-top:12px;height:28px;min-height:28px;padding:0 12px}
+    .ub .open-chat {margin-top:12px;height:28px;min-height:28px;padding:0 12px;will-change:transform;
+      transition:transform 140ms var(--ease),background-color 150ms ease,border-color 150ms ease}
+    .ub .open-chat svg {transition:transform 160ms var(--ease)}
+    @media (hover:hover) and (pointer:fine) {
+      .ub .open-chat:hover svg {transform:translate3d(2px,-2px,0)}
+    }
+    .ub .open-chat:active:not(:disabled) {transform:scale(.96)}
+    .ub .more {margin-top:14px;will-change:transform;transition:transform 140ms var(--ease),background-color 150ms ease,border-color 150ms ease}
+    .ub .more:active:not(:disabled) {transform:scale(.96)}
     /* 套餐用量历史 */
     .ub .info {width:22px;height:22px;min-height:22px;padding:0;border-radius:999px;color:var(--dim);display:inline-flex;align-items:center;justify-content:center}
     .ub .lh-cols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:14px}
     .ub .lh-head {display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:12px;color:var(--dim);padding:8px 10px 6px 32px}
     .ub .cy-row {display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;min-height:44px;
-      padding:8px 10px;border-radius:0;border-top:1px solid var(--line);text-align:start}
-    .ub .cy-row:active:not(:disabled) {transform:none;background:var(--hover)}
+      padding:8px 10px;border-radius:0;border-top:1px solid var(--line);text-align:start;
+      transition:background-color 140ms var(--ease),transform 120ms var(--ease)}
+    .ub .cy-row:active:not(:disabled) {transform:scale(.995);background:var(--hover)}
     .ub .cy-row small {display:block;font-size:12px}
     .ub .cy-detail {margin:2px 0 10px 32px}
     .ub .cy-item {display:flex;justify-content:space-between;gap:12px;font-size:13px;padding-block:3px}
@@ -472,8 +522,10 @@ function createUsageBillingCenter(deps) {
     .ub .lc {position:relative;margin-top:12px}
     .ub .lc-canvas {display:block;width:100%;height:176px;cursor:pointer}
     .ub .lc-axis {padding-inline-start:30px}
-    .ub .tip {position:absolute;pointer-events:none;z-index:5;background:var(--menu);border:1px solid var(--menu-bd);
-      border-radius:12px;padding:10px 12px;font-size:12px;min-width:150px;max-width:min(260px,100%);box-shadow:var(--menu-shadow)}
+    .ub .tip {position:absolute;left:0;top:0;pointer-events:none;z-index:5;background:var(--menu);border:1px solid var(--menu-bd);
+      border-radius:12px;padding:10px 12px;font-size:12px;min-width:150px;max-width:min(260px,100%);box-shadow:var(--menu-shadow);
+      will-change:transform,opacity;opacity:1;transition:transform 120ms var(--ease),opacity 130ms var(--ease)}
+    .ub .tip[hidden] {display:none !important;opacity:0}
     .ub .tip .row {flex-wrap:nowrap;gap:14px}
     .ub .tip i,.ub .chip i {display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px}
     .ub .chips {display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:12px}
@@ -488,9 +540,12 @@ function createUsageBillingCenter(deps) {
       .ub .lg .lg-pct {font-size:15px} .ub .notice svg.gauge {display:none}
     }
     @media (prefers-reduced-motion:reduce) {
-      .ub button,.ub .ub-seg-thumb,.ub .dd-menu,.ub .dd-chev,.ub .chev-r,.ub input,.ub input:before {transition:none}
-      .ub button:active:not(:disabled),.ub .seg button:active:not(:disabled),.ub .dd-trigger:active {transform:none}
-      .ub .dd-menu {transform:none}
+      .ub button,.ub .ub-seg-thumb,.ub .dd-menu,.ub .dd-chev,.ub .chev-r,.ub input,.ub input:before,
+      .ub .tip,.ub .open-chat,.ub .open-chat svg,.ub .more,.ub .chat-row,.ub .cy-row {transition:none !important}
+      .ub button:active:not(:disabled),.ub .seg button:active:not(:disabled),.ub .dd-trigger:active,
+      .ub .open-chat:active:not(:disabled),.ub .open-chat:hover svg,.ub .more:active:not(:disabled),
+      .ub .chat-row:active:not(:disabled),.ub .cy-row:active:not(:disabled) {transform:none !important}
+      .ub .dd-menu {transform:none !important}
     }
   `;
   const icon = (path, size = 22, extra = '') => `<svg aria-hidden="true" ${extra} width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
@@ -514,22 +569,42 @@ function createUsageBillingCenter(deps) {
   const meter = (n, warn = false) => `<div class="meter"><i style="width:${Math.max(0, Math.min(n, 100))}%;${warn ? 'background:var(--warn)' : ''}"></i></div>`;
   const empty = () => `<p class="rule">${tr('empty')}</p>`;
 
-  /** 堆叠柱状图：悬停单柱全亮其余降暗，图例悬停突显单一类别，几何单一真相源 c.pg.bars。 */
+  /** 堆叠柱状图：悬停单柱全亮其余降暗，图例悬停突显单一类别，几何单一真相源 c.pg.bars；高频 pointermove 走 rAF 单帧合并并缓存容器尺寸与样式。 */
   function drawStacked(c, sd, state, hooks = {}) {
     const { days, keys } = sd;
     const data = days.map(d => keys.map(k => state.hidden.has(k) ? 0 : d.values.get(k) || 0));
     const sums = data.map(v => v.reduce((a, b) => a + b, 0));
     const ctx = c.getContext('2d');
     let hover = -1, selected = -1;
-    c.pg = { bars: [], hoverBox: null, selBox: null, hover: -1 };
-    function paint() {
+    let paintRaf = 0, cachedRect = null, cachedRectTs = 0, cachedInk = null, cachedW = 0, cachedH = 0;
+    const perf = { paintCount: 0, rectReads: 0 };
+    c.pg = { bars: [], hoverBox: null, selBox: null, hover: -1, perf };
+    const getRect = (force = false) => {
+      const tNow = Date.now();
+      if (!force && cachedRect && cachedRect.width > 0 && (tNow - cachedRectTs) < 250) return cachedRect;
+      cachedRect = c.getBoundingClientRect();
+      cachedRectTs = tNow;
+      perf.rectReads += 1;
+      return cachedRect;
+    };
+    const invalidateCache = () => { cachedRect = null; cachedInk = null; };
+    function paint(forceStyle = false) {
       if (!c.isConnected) return;
+      rafCancel(paintRaf);
+      paintRaf = 0;
       const dpr = window.devicePixelRatio || 1;
-      const W = c.width = Math.max(1, Math.round(c.clientWidth * dpr));
-      const H = c.height = Math.max(1, Math.round(c.clientHeight * dpr));
+      const W = Math.max(1, Math.round(c.clientWidth * dpr));
+      const H = Math.max(1, Math.round(c.clientHeight * dpr));
+      if (W !== cachedW || H !== cachedH) {
+        c.width = cachedW = W;
+        c.height = cachedH = H;
+        cachedRect = null;
+      }
       const bars = geometry(W, H - 2, sums);
       Object.assign(c.pg, { bars, hoverBox: null, selBox: null, hover });
-      const ink = getComputedStyle(c).color;
+      if (forceStyle || !cachedInk) cachedInk = getComputedStyle(c).color;
+      const ink = cachedInk;
+      perf.paintCount += 1;
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = ink;
       ctx.globalAlpha = .085;
@@ -567,45 +642,73 @@ function createUsageBillingCenter(deps) {
         ctx.stroke();
       });
     }
-    function setHover(i) {
+    function schedulePaint() {
+      if (paintRaf) return;
+      paintRaf = rafSchedule(() => { paintRaf = 0; paint(false); });
+    }
+    function setHover(i, immediate = false) {
       if (hover === i) return;
       hover = i;
-      paint();
+      c.pg.hover = i;
+      if (immediate) paint(false);
+      else schedulePaint();
       hooks.hover?.(i);
     }
-    const pick = e => {
-      const rect = c.getBoundingClientRect();
+    const pick = (e, forceRect = false) => {
+      const rect = getRect(forceRect);
+      if (!rect || !rect.width) return -1;
       const x = (e.clientX - rect.left) * c.width / rect.width;
       const bars = c.pg.bars;
       return bars.findIndex((b, j) => !bars[j + 1] || x < (b.x + b.w / 2 + bars[j + 1].x + bars[j + 1].w / 2) / 2);
     };
-    c.onpointermove = e => setHover(pick(e));
-    c.onpointerleave = c.onblur = () => setHover(-1);
-    c.onclick = e => { setHover(pick(e)); selected = selected === hover ? -1 : hover; paint(); };
+    c.onpointerenter = () => { cachedRect = null; };
+    c.onpointermove = e => setHover(pick(e), false);
+    c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, false); };
+    c.onclick = e => { setHover(pick(e, true), true); selected = selected === hover ? -1 : hover; paint(false); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') { selected = -1; setHover(-1); paint(); }
+      if (e.key === 'Escape') { selected = -1; setHover(-1, true); paint(false); }
       else if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) {
         e.preventDefault();
         const i = Math.max(0, Math.min(days.length - 1, hover + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0)));
         if (e.key === 'Enter' || e.key === ' ') selected = selected === i ? -1 : i;
-        setHover(i);
-        paint();
+        setHover(i, true);
+        paint(false);
       }
     };
-    paint();
-    return paint;
+    paint(true);
+    const repaint = (force = true) => { if (force) invalidateCache(); paint(force); };
+    repaint.cancel = () => { rafCancel(paintRaf); paintRaf = 0; };
+    return repaint;
   }
 
-  /** 最近的套餐用量剩余额度柱：64 根、右侧 0/50/100 轴、重置虚线、右侧斜纹区与悬停单柱高亮。 */
+  /** 最近的套餐用量剩余额度柱：64 根、右侧 0/50/100 轴、重置虚线、右侧斜纹区与悬停单柱高亮；rAF 合并重绘并缓存容器测量与样式。 */
   function drawBalance(c, m, hooks = {}) {
     const ctx = c.getContext('2d');
     let hover = -1;
-    c.pg = { bars: [], hover: -1, resets: [], hatch: null };
-    function paint() {
+    let paintRaf = 0, cachedRect = null, cachedRectTs = 0, cachedInk = null, cachedFont = null, cachedW = 0, cachedH = 0;
+    const perf = { paintCount: 0, rectReads: 0 };
+    c.pg = { bars: [], hover: -1, resets: [], hatch: null, perf };
+    const getRect = (force = false) => {
+      const tNow = Date.now();
+      if (!force && cachedRect && cachedRect.width > 0 && (tNow - cachedRectTs) < 250) return cachedRect;
+      cachedRect = c.getBoundingClientRect();
+      cachedRectTs = tNow;
+      perf.rectReads += 1;
+      return cachedRect;
+    };
+    const invalidateCache = () => { cachedRect = null; cachedInk = null; cachedFont = null; };
+    function paint(forceStyle = false) {
       if (!c.isConnected) return;
+      rafCancel(paintRaf);
+      paintRaf = 0;
       const dpr = window.devicePixelRatio || 1;
-      const W = c.width = Math.max(1, Math.round(c.clientWidth * dpr));
-      const H = c.height = Math.max(1, Math.round(c.clientHeight * dpr));
+      const W = Math.max(1, Math.round(c.clientWidth * dpr));
+      const H = Math.max(1, Math.round(c.clientHeight * dpr));
+      if (W !== cachedW || H !== cachedH) {
+        c.width = cachedW = W;
+        c.height = cachedH = H;
+        cachedRect = null;
+      }
       const R = Math.round(40 * dpr), T = Math.round(22 * dpr), B = H - 1;
       const plotW = W - R, plotH = B - T;
       const n = m.bins.length, step = plotW / n;
@@ -616,8 +719,14 @@ function createUsageBillingCenter(deps) {
         return { x, w: bw, topY: B - h, botY: B, h, pct: b.pct, start: b.start, end: b.end };
       });
       Object.assign(c.pg, { bars, hover, resets: [], hatch: null, plotW, top: T, base: B });
-      const ink = getComputedStyle(c).color;
-      const font = getComputedStyle(c).fontFamily || 'system-ui';
+      if (forceStyle || !cachedInk || !cachedFont) {
+        const cs = getComputedStyle(c);
+        cachedInk = cs.color;
+        cachedFont = cs.fontFamily || 'system-ui';
+      }
+      const ink = cachedInk;
+      const font = cachedFont;
+      perf.paintCount += 1;
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = ink;
       ctx.globalAlpha = .09;
@@ -683,44 +792,72 @@ function createUsageBillingCenter(deps) {
       }
       ctx.globalAlpha = 1;
     }
-    function setHover(i) {
+    function schedulePaint() {
+      if (paintRaf) return;
+      paintRaf = rafSchedule(() => { paintRaf = 0; paint(false); });
+    }
+    function setHover(i, immediate = false) {
       if (hover === i) return;
       hover = i;
-      paint();
+      c.pg.hover = i;
+      if (immediate) paint(false);
+      else schedulePaint();
       hooks.hover?.(i, i >= 0 ? m.bins[i] : null);
     }
     const pick = e => {
-      const rect = c.getBoundingClientRect();
+      const rect = getRect(false);
+      if (!rect || !rect.width) return -1;
       const x = (e.clientX - rect.left) * c.width / rect.width;
       const bars = c.pg.bars;
       if (!bars.length || x > (c.pg.plotW || c.width)) return -1;
       const i = bars.findIndex((b, j) => !bars[j + 1] || x < (b.x + b.w / 2 + bars[j + 1].x + bars[j + 1].w / 2) / 2);
       return bars[i]?.pct == null ? -1 : i;
     };
-    c.onpointermove = e => setHover(pick(e));
-    c.onpointerleave = c.onblur = () => setHover(-1);
+    c.onpointerenter = () => { cachedRect = null; };
+    c.onpointermove = e => setHover(pick(e), false);
+    c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, false); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') return setHover(-1);
+      if (e.key === 'Escape') return setHover(-1, true);
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       e.preventDefault();
       let i = hover < 0 ? m.bins.length : hover;
       do i += e.key === 'ArrowLeft' ? -1 : 1; while (i >= 0 && i < m.bins.length && m.bins[i].pct == null);
-      if (i >= 0 && i < m.bins.length) setHover(i);
+      if (i >= 0 && i < m.bins.length) setHover(i, true);
     };
-    paint();
-    return paint;
+    paint(true);
+    const repaint = (force = true) => { if (force) invalidateCache(); paint(force); };
+    repaint.cancel = () => { rafCancel(paintRaf); paintRaf = 0; };
+    return repaint;
   }
 
-  /** 多折线趋势图：左侧 4 档整数刻度、悬停垂直准星 + 圆点 + 读数。 */
+  /** 多折线趋势图：左侧 4 档整数刻度、悬停垂直准星 + 圆点 + 读数；rAF 单帧合并重绘并缓存尺寸与样式。 */
   function drawLines(c, cfg, hooks = {}) {
     const ctx = c.getContext('2d');
     let hover = -1;
-    c.pg = { xs: [], ticks: [], hover: -1 };
-    function paint() {
+    let paintRaf = 0, cachedRect = null, cachedRectTs = 0, cachedInk = null, cachedFont = null, cachedSurface = null, cachedW = 0, cachedH = 0;
+    const perf = { paintCount: 0, rectReads: 0 };
+    c.pg = { xs: [], ticks: [], hover: -1, perf };
+    const getRect = (force = false) => {
+      const tNow = Date.now();
+      if (!force && cachedRect && cachedRect.width > 0 && (tNow - cachedRectTs) < 250) return cachedRect;
+      cachedRect = c.getBoundingClientRect();
+      cachedRectTs = tNow;
+      perf.rectReads += 1;
+      return cachedRect;
+    };
+    const invalidateCache = () => { cachedRect = null; cachedInk = null; cachedFont = null; cachedSurface = null; };
+    function paint(forceStyle = false) {
       if (!c.isConnected) return;
+      rafCancel(paintRaf);
+      paintRaf = 0;
       const dpr = window.devicePixelRatio || 1;
-      const W = c.width = Math.max(1, Math.round(c.clientWidth * dpr));
-      const H = c.height = Math.max(1, Math.round(c.clientHeight * dpr));
+      const W = Math.max(1, Math.round(c.clientWidth * dpr));
+      const H = Math.max(1, Math.round(c.clientHeight * dpr));
+      if (W !== cachedW || H !== cachedH) {
+        c.width = cachedW = W;
+        c.height = cachedH = H;
+        cachedRect = null;
+      }
       const L = Math.round(30 * dpr), T = Math.round(10 * dpr), B = H - Math.round(4 * dpr), Rm = Math.round(6 * dpr);
       const plotW = W - L - Rm, plotH = B - T;
       const visible = cfg.keys.filter(k => !cfg.hidden.has(k));
@@ -731,8 +868,15 @@ function createUsageBillingCenter(deps) {
       const xs = cfg.days.map((_, i) => Math.round(L + (n === 1 ? plotW / 2 : i * plotW / (n - 1))));
       const y = v => Math.round(B - plotH * v / ticks[3]);
       Object.assign(c.pg, { xs, ticks, hover });
-      const ink = getComputedStyle(c).color;
-      const font = getComputedStyle(c).fontFamily || 'system-ui';
+      if (forceStyle || !cachedInk || !cachedFont) {
+        const cs = getComputedStyle(c);
+        cachedInk = cs.color;
+        cachedFont = cs.fontFamily || 'system-ui';
+        cachedSurface = cs.backgroundColor;
+      }
+      const ink = cachedInk;
+      const font = cachedFont;
+      perf.paintCount += 1;
       ctx.clearRect(0, 0, W, H);
       ctx.font = `${Math.round(11 * dpr)}px ${font}`;
       ctx.textAlign = 'right';
@@ -760,7 +904,7 @@ function createUsageBillingCenter(deps) {
         ctx.fillStyle = ink;
         ctx.fillRect(xs[hover], T, Math.max(1, Math.round(dpr)), plotH);
         ctx.globalAlpha = 1;
-        const surface = getComputedStyle(c).backgroundColor;
+        const surface = cachedSurface;
         cfg.keys.forEach((k, j) => {
           if (cfg.hidden.has(k)) return;
           ctx.beginPath();
@@ -773,30 +917,41 @@ function createUsageBillingCenter(deps) {
         });
       }
     }
-    function setHover(i, clientX) {
+    function schedulePaint() {
+      if (paintRaf) return;
+      paintRaf = rafSchedule(() => { paintRaf = 0; paint(false); });
+    }
+    function setHover(i, clientX, hostWidth, immediate = false) {
       if (hover === i) return;
       hover = i;
-      paint();
-      hooks.hover?.(i, clientX);
+      c.pg.hover = i;
+      if (immediate) paint(false);
+      else schedulePaint();
+      hooks.hover?.(i, clientX, hostWidth);
     }
+    c.onpointerenter = () => { cachedRect = null; };
     c.onpointermove = e => {
-      const rect = c.getBoundingClientRect();
+      const rect = getRect(false);
+      if (!rect || !rect.width) return;
       const x = (e.clientX - rect.left) * c.width / rect.width;
       const xs = c.pg.xs;
       let best = 0;
       xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[best] - x)) best = i; });
-      setHover(xs.length ? best : -1, xs[best] * rect.width / c.width);
+      setHover(xs.length ? best : -1, xs[best] * rect.width / c.width, rect.width, false);
     };
-    c.onpointerleave = c.onblur = () => setHover(-1);
+    c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, 0, 0, false); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') return setHover(-1);
+      if (e.key === 'Escape') return setHover(-1, 0, 0, true);
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       e.preventDefault();
       const i = Math.max(0, Math.min(cfg.days.length - 1, (hover < 0 ? cfg.days.length : hover) + (e.key === 'ArrowLeft' ? -1 : 1)));
-      setHover(i, c.pg.xs[i] * c.clientWidth / c.width);
+      const w = cachedRect?.width || c.clientWidth;
+      setHover(i, c.pg.xs[i] * w / c.width, w, true);
     };
-    paint();
-    return paint;
+    paint(true);
+    const repaint = (force = true) => { if (force) invalidateCache(); paint(force); };
+    repaint.cancel = () => { rafCancel(paintRaf); paintRaf = 0; };
+    return repaint;
   }
 
   // 套餐档位识别（Pro / Ultra / Free）与基准容量（tokens per 100%）
@@ -1310,12 +1465,30 @@ function createUsageBillingCenter(deps) {
     function overview(recent) {
       const p = price || {};
       const annual = /year|annual|yr|\u5e74/i.test(p.billingCycle);
-      const paid = p.actualPricePaid ?? p.officialPriceMonthly;
-      const currency = p.actualPricePaid == null ? 'USD' : p.currency || p.subscriptionCurrency || 'USD';
-      const fee = paid == null ? '—' : new Intl.NumberFormat(locale(), { style: 'currency', currency: /^[a-z]{3}$/i.test(currency) ? currency : 'USD' })
-        .format(paid / (annual && p.actualPricePaid != null ? 12 : 1));
-      const dollars = p.actualPricePaid == null ? p.officialPriceMonthly : (p.actualPricePaidUSD ?? (currency === 'USD' ? paid : null)) / (annual ? 12 : 1);
+      const rawPaid = sanitizeFee(p.actualPricePaid);
+      const rawOfficial = sanitizeFee(p.officialPriceMonthly);
+      const paid = rawPaid != null ? rawPaid : rawOfficial;
+      const rawCurrency = rawPaid == null ? 'USD' : (p.currency || p.subscriptionCurrency || 'USD');
+      const currency = /^[a-z]{3}$/i.test(String(rawCurrency || '')) ? String(rawCurrency).toUpperCase() : 'USD';
+      const monthlyPaid = paid == null ? null : paid / (annual && rawPaid != null ? 12 : 1);
+      let fee = '—';
+      if (monthlyPaid != null && Number.isFinite(monthlyPaid)) {
+        try {
+          fee = new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(monthlyPaid);
+        } catch {
+          fee = '$' + monthlyPaid.toFixed(2);
+        }
+      }
+      const rawPaidUsd = sanitizeFee(p.actualPricePaidUSD);
+      const dollars = rawPaid == null
+        ? rawOfficial
+        : (rawPaidUsd != null ? rawPaidUsd : (currency === 'USD' ? rawPaid : null)) != null
+          ? (rawPaidUsd != null ? rawPaidUsd : rawPaid) / (annual ? 12 : 1)
+          : null;
       const sum = summarize(recent);
+      const safeRatio = (dollars != null && Number.isFinite(dollars) && dollars > 0 && sum.cost != null && Number.isFinite(sum.cost) && !sum.missing)
+        ? Math.min(9999, sum.cost / dollars)
+        : null;
       const title = p.tierName || p.planName || active.tierName || active.tierCode || '—';
       const pools = current();
       const t = trend();
@@ -1327,7 +1500,7 @@ function createUsageBillingCenter(deps) {
         <section><h2>${tr('plan')}</h2><div class="row rule"><div>${esc(title)}${p.multiplier && !/\d+x/i.test(title) ? ' (' + esc(p.multiplier) + '×)' : ''}
           <p>${tr('month')} ${esc(fee)}</p></div>${button('plan', tr('view'), 'class="pill"')}</div>
           <p>${tr('value')} · Est. ${sum.missing && sum.cost != null ? '≥ ' : ''}${usd(sum.cost)}
-          ${dollars > 0 && sum.cost != null && !sum.missing ? ' · ' + tr('ratio') + ' ' + (sum.cost / dollars).toFixed(2) + '×' : ''}</p></section>
+          ${safeRatio != null && Number.isFinite(safeRatio) ? ' · ' + tr('ratio') + ' ' + safeRatio.toFixed(2) + '×' : ''}</p></section>
         <section><h2>${tr('limits')}</h2><div class="card limits">${limits.map(limit).join('') || empty()}</div></section>
         <section><div class="row"><div><h2>${tr('trend')}</h2><p>${tr('trendSub')}</p></div><div class="set">
           ${pools.length > 1 ? dd('trend', pools.map(p => p.pool), k => pools.find(p => p.pool === k)?.label || k, tr('poolPick')) : ''}
@@ -1535,16 +1708,18 @@ function createUsageBillingCenter(deps) {
         const c = root.querySelector(`[data-lc-canvas="${kind}"]`);
         if (!c) return null;
         const tip = c.parentElement.querySelector('.tip');
+        let cachedTipW = 0;
         return drawLines(c, { days: d.days, keys: d.keys, values: d.values, hidden }, {
-          hover: (i, x) => {
+          hover: (i, x, hostW) => {
             setHovering(i >= 0);
             if (i < 0) { tip.hidden = true; return; }
             tip.hidden = false;
             tip.innerHTML = `<div style="margin-bottom:4px">${esc(monthDay(d.days[i]))}</div>` + d.keys.map((k, j) => hidden.has(k) ? '' :
               `<div class="row"><span><i style="background:${colors[j % colors.length]}"></i>${esc(labelOf(k))}</span><span>${amount(d.values.get(k)[i])}</span></div>`).join('');
-            const left = x + 14 + tip.offsetWidth > c.clientWidth ? x - 14 - tip.offsetWidth : x + 14;
-            tip.style.left = Math.max(0, left) + 'px';
-            tip.style.top = '4px';
+            if (!cachedTipW) cachedTipW = tip.offsetWidth || 168;
+            const cw = hostW || c.clientWidth || 320;
+            const left = Math.max(0, x + 14 + cachedTipW > cw ? x - 14 - cachedTipW : x + 14);
+            tip.style.transform = `translate3d(${Math.round(left)}px,4px,0)`;
           }
         });
       };
@@ -1655,6 +1830,7 @@ function createUsageBillingCenter(deps) {
       const body = s.tab === 'overview' ? overview(recent) : analytics(recent);
       s.open = null;
       s.hovering = false;
+      paints.forEach(p => p?.cancel?.());
       root.innerHTML = `<div class="row"><div><h1>${tr('title')}</h1><p>${tr('subtitle')}</p></div>
         ${dd('account', accounts.map(key), name, tr('account'))}</div><div class="tabs">${seg('tab', ['overview', 'analytics'], k => tr(k))}</div>
         <p class="ub-err" role="alert"${s.error ? '' : ' hidden'}>${s.error ? tr('error') : ''}</p>${body.html}`;
@@ -1805,12 +1981,29 @@ function createUsageBillingCenter(deps) {
     root.addEventListener('keydown', e => {
       const opt = e.target.closest?.('.dd-opt');
       const menuDd = e.target.closest?.('.dd');
-      if (e.key === 'Escape' && s.open) {
-        const el = root.querySelector('.dd[data-open]');
-        closeMenus();
-        el?.querySelector('.dd-trigger')?.focus({ preventScroll: true });
-        e.preventDefault();
-        return;
+      if (e.key === 'Escape') {
+        if (s.open) {
+          const el = root.querySelector('.dd[data-open]');
+          closeMenus();
+          el?.querySelector('.dd-trigger')?.focus({ preventScroll: true });
+          e.preventDefault();
+          return;
+        }
+        const detailEl = e.target.closest?.('.chat-detail,.cy-detail');
+        if (detailEl) {
+          const rowBtn = detailEl.previousElementSibling;
+          if (rowBtn?.matches?.('.chat-row,.cy-row')) {
+            if (rowBtn.dataset.action?.startsWith('chat:')) s.expandedChat = null;
+            else if (rowBtn.dataset.action?.startsWith('cycle:')) {
+              const cid = rowBtn.dataset.action.slice(6);
+              if (!s.cycleToggled.delete(cid)) s.cycleToggled.add(cid);
+            }
+            toggleDetail(rowBtn, false);
+            rowBtn.focus({ preventScroll: true });
+            e.preventDefault();
+            return;
+          }
+        }
       }
       if (opt && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
@@ -1836,10 +2029,22 @@ function createUsageBillingCenter(deps) {
       if (!path.some(n => n?.classList?.contains?.('dd') && root.contains(n))) closeMenus();
     };
     doc.addEventListener('pointerdown', outside, true);
-    const observer = new ResizeObserver(() => { if (host.clientWidth) { placeThumbs(); paints.forEach(p => p()); } });
+    let resizeRaf = 0;
+    const observer = new ResizeObserver(() => {
+      if (disposed || !host.clientWidth || resizeRaf) return;
+      resizeRaf = rafSchedule(() => {
+        resizeRaf = 0;
+        if (disposed || !host.clientWidth) return;
+        placeThumbs();
+        paints.forEach(p => p(true));
+      });
+    });
     observer.observe(root);
     function destroy() {
       disposed = true;
+      rafCancel(resizeRaf);
+      resizeRaf = 0;
+      paints.forEach(p => p?.cancel?.());
       quotaLedgerCache.clear();
       clearInterval(timer);
       clearTimeout(clickTimer);

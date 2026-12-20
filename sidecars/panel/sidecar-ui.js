@@ -40,11 +40,55 @@
   let toastTimer = null;
   let activeI18n = {};
   let activeLang = 'zh-CN';
+  let lastI18nSig = '';
+  let lastContextSig = '';
+  let lastContextStructSig = '';
+  let lastQuotaSig = '';
+  let lastQuotaStructSig = '';
+  let lastAccountsSig = '';
+  let lastAccountsStructSig = '';
+  let lastModelStatusText = null;
+  const renderStats = {
+    i18nSkips: 0,
+    contextSkips: 0,
+    contextPatches: 0,
+    contextRebuilds: 0,
+    quotaSkips: 0,
+    quotaPatches: 0,
+    quotaRebuilds: 0,
+    accountsSkips: 0,
+    accountsPatches: 0,
+    accountsRebuilds: 0
+  };
   let resolveInitialI18n = null;
   const initialI18nReady = new Promise((resolve) => {
     resolveInitialI18n = resolve;
     setTimeout(resolve, 450);
   });
+
+  function setTextIfChanged(el, nextText) {
+    if (!el) return false;
+    const str = String(nextText ?? '');
+    if (el.textContent === str) return false;
+    el.textContent = str;
+    return true;
+  }
+
+  function setAttrIfChanged(el, attr, nextVal) {
+    if (!el || typeof el.setAttribute !== 'function') return false;
+    const str = String(nextVal ?? '');
+    if (el.getAttribute?.(attr) === str) return false;
+    el.setAttribute(attr, str);
+    return true;
+  }
+
+  function setStyleIfChanged(el, prop, nextVal) {
+    if (!el || !el.style) return false;
+    const str = String(nextVal ?? '');
+    if (el.style[prop] === str) return false;
+    el.style[prop] = str;
+    return true;
+  }
 
   function st(key, vars = null, fallback = '') {
     let text = Object.prototype.hasOwnProperty.call(activeI18n, key) ? activeI18n[key] : (fallback || key);
@@ -60,27 +104,34 @@
       const k = node.getAttribute('data-i18n');
       if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) {
         const prefix = node.getAttribute('data-i18n-prefix') || '';
-        node.textContent = prefix + st(k);
+        setTextIfChanged(node, prefix + st(k));
       }
     }
     for (const node of rootNode.querySelectorAll('[data-i18n-title]')) {
       const k = node.getAttribute('data-i18n-title');
-      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('title', st(k));
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) setAttrIfChanged(node, 'title', st(k));
     }
     for (const node of rootNode.querySelectorAll('[data-i18n-placeholder]')) {
       const k = node.getAttribute('data-i18n-placeholder');
-      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('placeholder', st(k));
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) setAttrIfChanged(node, 'placeholder', st(k));
     }
     for (const node of rootNode.querySelectorAll('[data-i18n-aria]')) {
       const k = node.getAttribute('data-i18n-aria');
-      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('aria-label', st(k));
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) setAttrIfChanged(node, 'aria-label', st(k));
     }
   }
 
   let syncCustomModelsDynamicText = null;
 
   function applyStaticSidecarI18n(snap) {
-    if (snap && snap.i18n && typeof snap.i18n === 'object') {
+    const nextLang = snap && snap.panelLanguage ? String(snap.panelLanguage) : activeLang;
+    const nextDir = snap && snap.isRtl ? 'rtl' : 'ltr';
+    const hasDict = Boolean(snap && snap.i18n && typeof snap.i18n === 'object');
+    let nextSig = `${nextLang}|${nextDir}|0`;
+    if (hasDict) {
+      try { nextSig = `${nextLang}|${nextDir}|${JSON.stringify(snap.i18n)}`; } catch { nextSig = `${nextLang}|${nextDir}|${Object.keys(snap.i18n).length}`; }
+    }
+    if (hasDict) {
       activeI18n = snap.i18n;
       if (resolveInitialI18n) {
         const fn = resolveInitialI18n;
@@ -88,10 +139,15 @@
         fn();
       }
     }
+    if (nextSig === lastI18nSig) {
+      renderStats.i18nSkips += 1;
+      return;
+    }
+    lastI18nSig = nextSig;
     if (snap && snap.panelLanguage) {
-      activeLang = String(snap.panelLanguage);
-      document.documentElement.lang = activeLang;
-      document.documentElement.dir = snap.isRtl ? 'rtl' : 'ltr';
+      activeLang = nextLang;
+      if (document.documentElement.lang !== activeLang) document.documentElement.lang = activeLang;
+      if (document.documentElement.dir !== nextDir) document.documentElement.dir = nextDir;
     }
     applyI18nToSubtree(document);
     if (typeof syncCustomModelsDynamicText === 'function') {
@@ -370,8 +426,10 @@
         const badge = btn.querySelector('.cv-tab-count');
         if (!badge) continue;
         const cnt = countPaneItems(key);
-        badge.textContent = String(cnt);
-        badge.hidden = cnt <= 0;
+        const cntStr = String(cnt);
+        if (badge.textContent !== cntStr) badge.textContent = cntStr;
+        const nextHidden = cnt <= 0;
+        if (badge.hidden !== nextHidden) badge.hidden = nextHidden;
       }
     }
 
@@ -882,12 +940,22 @@
     }
 
     let customEmptyHint = null;
+    let lastModelsConfigSig = '';
     function syncCustomEmptyState() {
       if (!custom || !customEmptyHint) return;
-      customEmptyHint.hidden = custom.querySelectorAll('[data-destination]').length > 0;
+      const nextHidden = custom.querySelectorAll('[data-destination]').length > 0;
+      if (customEmptyHint.hidden !== nextHidden) customEmptyHint.hidden = nextHidden;
     }
 
-    function render(config) {
+    function render(config, { force = false } = {}) {
+      let nextCfgSig = '';
+      try { nextCfgSig = JSON.stringify({ config, presets }); } catch { nextCfgSig = String(Date.now()); }
+      if (!force && nextCfgSig && nextCfgSig === lastModelsConfigSig && list.children.length > 0) {
+        updateProviderTabCounts();
+        controls.disabled = false;
+        return;
+      }
+      lastModelsConfigSig = nextCfgSig;
       removed.clear();
       refreshHooks.length = 0;
       field('model-enabled').checked = Boolean(config.enabled);
@@ -939,7 +1007,7 @@
         if (!result.config) throw Error();
         prices = result.prices || prices;
         presets = result.presets || presets;
-        render(result.config);
+        render(result.config, { force: true });
         message.textContent = '';
       } catch {
         loaded = false;
@@ -1017,7 +1085,7 @@
         if (!result.ok) throw Error(result.error);
         prices = result.prices || prices;
         presets = result.presets || presets;
-        render(result.config);
+        render(result.config, { force: true });
         message.textContent = !result.modelsEnabled
           ? st('sidecar.cm.savedDisabled', null, 'Saved · custom models disabled')
           : (result.connected
@@ -1078,6 +1146,16 @@
 
   function renderBannerContent(bannerEl, text, actionLabel, onAction) {
     if (!bannerEl) return;
+    const hasAction = Boolean(actionLabel && typeof onAction === 'function');
+    const sig = `${text || ''}|${hasAction ? actionLabel : ''}`;
+    bannerEl.__agBannerAction = hasAction ? onAction : null;
+    const prevSig = bannerEl.dataset ? bannerEl.dataset.agBannerSig : bannerEl.getAttribute?.('data-ag-banner-sig');
+    if (prevSig === sig && bannerEl.children && bannerEl.children.length > 0) {
+      return;
+    }
+    if (bannerEl.dataset) bannerEl.dataset.agBannerSig = sig;
+    else bannerEl.setAttribute?.('data-ag-banner-sig', sig);
+
     clearChildren(bannerEl);
     const lead = document.createElement('div');
     lead.className = 'ag-sc-banner-lead';
@@ -1088,14 +1166,27 @@
     lead.appendChild(dot);
     lead.appendChild(txt);
     bannerEl.appendChild(lead);
-    if (actionLabel && typeof onAction === 'function') {
+    if (hasAction) {
       const btn = document.createElement('button');
       btn.className = 'ag-sc-btn ag-sc-btn-primary';
       btn.type = 'button';
       btn.textContent = actionLabel;
-      bindActionButton(btn, onAction);
+      bindActionButton(btn, async () => {
+        if (typeof bannerEl.__agBannerAction === 'function') {
+          await bannerEl.__agBannerAction();
+        }
+      });
       bannerEl.appendChild(btn);
     }
+  }
+
+  function clearBanner(bannerEl) {
+    if (!bannerEl) return;
+    bannerEl.hidden = true;
+    bannerEl.__agBannerAction = null;
+    if (bannerEl.dataset) bannerEl.dataset.agBannerSig = '';
+    else bannerEl.removeAttribute?.('data-ag-banner-sig');
+    clearChildren(bannerEl);
   }
 
   function renderContext(scan) {
@@ -1112,12 +1203,9 @@
     const pct = limit > 0
       ? Math.min(100, Math.max(0, Number.isFinite(pctRaw) ? pctRaw : (used / limit) * 100))
       : 0;
-    els.ctxModel.textContent = latest?.modelLabel || latest?.model || st('sidecar.waitingSession', null, 'Waiting for active session');
-    els.ctxPct.textContent = limit > 0 ? `${pct.toFixed(1)}%` : '--%';
-    els.ctxRatio.textContent = limit > 0 ? `${fmtNum(used)} / ${fmtNum(limit)}` : '-- / --';
-
-    clearChildren(els.ctxBar);
-    clearChildren(els.ctxLegend);
+    const modelText = latest?.modelLabel || latest?.model || st('sidecar.waitingSession', null, 'Waiting for active session');
+    const pctText = limit > 0 ? `${pct.toFixed(1)}%` : '--%';
+    const ratioText = limit > 0 ? `${fmtNum(used)} / ${fmtNum(limit)}` : '-- / --';
 
     const sessionTotal = scan?.session?.total || null;
     const sessionGroups = scan?.session?.groups || null;
@@ -1136,61 +1224,98 @@
       const sysToolVal = Number(sessionTotal.tools || sessionTotal.toolOutput || 0);
       const mcpVal = Number(sessionTotal.mcp || 0);
       const sysPromptVal = Number(sessionTotal.system || sessionTotal.systemPrompt || 0);
-      if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#338CED' });
-      if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#F97316' });
-      if (mcpVal > 0) rawSegs.push({ label: 'MCP', val: mcpVal, color: '#14B8A6' });
-      if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#EAB308' });
+      if (msgVal > 0) rawSegs.push({ key: 'msg', label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#338CED' });
+      if (sysToolVal > 0) rawSegs.push({ key: 'tools', label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#F97316' });
+      if (mcpVal > 0) rawSegs.push({ key: 'mcp', label: 'MCP', val: mcpVal, color: '#14B8A6' });
+      if (sysPromptVal > 0) rawSegs.push({ key: 'sys', label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#EAB308' });
     }
     if (rawSegs.length === 0 && sessionGroups && typeof sessionGroups === 'object') {
       const msgVal = groupEst(sessionGroups.user) + groupEst(sessionGroups.assistant) + groupEst(sessionGroups.thinking);
       const sysToolVal = groupEst(sessionGroups.tools);
       const defVal = groupEst(sessionGroups.definitions);
       const sysPromptVal = groupEst(sessionGroups.system);
-      if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#338CED' });
-      if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#F97316' });
-      if (defVal > 0) rawSegs.push({ label: 'MCP', val: defVal, color: '#14B8A6' });
-      if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#EAB308' });
+      if (msgVal > 0) rawSegs.push({ key: 'msg', label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#338CED' });
+      if (sysToolVal > 0) rawSegs.push({ key: 'tools', label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#F97316' });
+      if (defVal > 0) rawSegs.push({ key: 'mcp', label: 'MCP', val: defVal, color: '#14B8A6' });
+      if (sysPromptVal > 0) rawSegs.push({ key: 'sys', label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#EAB308' });
     }
     const segments = rawSegs.length > 0
       ? rawSegs
-      : (used > 0 ? [{ label: st('sidecar.segUsed', null, 'Used'), val: used, color: '#338CED' }] : []);
+      : (used > 0 ? [{ key: 'used', label: st('sidecar.segUsed', null, 'Used'), val: used, color: '#338CED' }] : []);
     const segSum = segments.reduce((acc, s) => acc + s.val, 0);
     const denom = limit > 0 ? Math.max(limit, segSum) : Math.max(1, segSum);
-    for (const seg of segments) {
-      const div = document.createElement('div');
-      div.className = 'ag-sc-bar-seg';
-      div.style.width = `${Math.min(100, (seg.val / denom) * 100)}%`;
-      div.style.background = seg.color;
-      els.ctxBar.appendChild(div);
+    const remText = limit > 0 ? fmtNum(Math.max(0, limit - used)) : '--';
+    const headroomText = limit > 0 ? `${Math.max(0, 100 - pct).toFixed(1)}%` : '--%';
+    const segsCountText = segments.length > 0
+      ? st('sidecar.ctxSegUnit', { n: segments.length }, `${segments.length}`)
+      : '--';
 
-      const item = document.createElement('span');
-      item.className = 'ag-sc-legend-item';
-      const dot = document.createElement('span');
-      dot.className = 'ag-sc-dot';
-      dot.style.background = seg.color;
-      item.appendChild(dot);
-      item.appendChild(document.createTextNode(`${seg.label} ${fmtNum(seg.val)}`));
-      els.ctxLegend.appendChild(item);
+    const structSig = segments.map((s) => s.key).join('|');
+    const dataSig = `${modelText}|${pctText}|${ratioText}|${remText}|${headroomText}|${segsCountText}|${segments.map((s) => `${s.key}:${s.label}:${s.val}:${s.color}`).join(',')}`;
+    if (dataSig === lastContextSig) {
+      renderStats.contextSkips += 1;
+      return;
+    }
+    lastContextSig = dataSig;
+
+    setTextIfChanged(els.ctxModel, modelText);
+    setTextIfChanged(els.ctxPct, pctText);
+    setTextIfChanged(els.ctxRatio, ratioText);
+
+    const canPatchInPlace = structSig === lastContextStructSig
+      && els.ctxBar.children.length === segments.length
+      && els.ctxLegend.children.length === segments.length;
+
+    if (canPatchInPlace) {
+      renderStats.contextPatches += 1;
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        const widthPct = `${Math.min(100, (seg.val / denom) * 100)}%`;
+        const barEl = els.ctxBar.children[i];
+        setStyleIfChanged(barEl, 'width', widthPct);
+        setStyleIfChanged(barEl, 'background', seg.color);
+        const legendItem = els.ctxLegend.children[i];
+        const refs = legendItem?.__agLegendRefs;
+        if (refs) {
+          setStyleIfChanged(refs.dot, 'background', seg.color);
+          setTextIfChanged(refs.label, `${seg.label} ${fmtNum(seg.val)}`);
+        }
+      }
+    } else {
+      renderStats.contextRebuilds += 1;
+      lastContextStructSig = structSig;
+      clearChildren(els.ctxBar);
+      clearChildren(els.ctxLegend);
+      for (const seg of segments) {
+        const div = document.createElement('div');
+        div.className = 'ag-sc-bar-seg';
+        div.setAttribute('data-seg-key', seg.key);
+        div.style.width = `${Math.min(100, (seg.val / denom) * 100)}%`;
+        div.style.background = seg.color;
+        els.ctxBar.appendChild(div);
+
+        const item = document.createElement('span');
+        item.className = 'ag-sc-legend-item';
+        const dot = document.createElement('span');
+        dot.className = 'ag-sc-dot';
+        dot.style.background = seg.color;
+        const lbl = document.createElement('span');
+        lbl.textContent = `${seg.label} ${fmtNum(seg.val)}`;
+        item.appendChild(dot);
+        item.appendChild(lbl);
+        item.__agLegendRefs = { dot, label: lbl };
+        els.ctxLegend.appendChild(item);
+      }
     }
 
-    if (els.ctxRem) {
-      els.ctxRem.textContent = limit > 0 ? fmtNum(Math.max(0, limit - used)) : '--';
-    }
-    if (els.ctxHeadroom) {
-      els.ctxHeadroom.textContent = limit > 0 ? `${Math.max(0, 100 - pct).toFixed(1)}%` : '--%';
-    }
-    if (els.ctxSegs) {
-      els.ctxSegs.textContent = segments.length > 0
-        ? st('sidecar.ctxSegUnit', { n: segments.length }, `${segments.length}`)
-        : '--';
-    }
+    setTextIfChanged(els.ctxRem, remText);
+    setTextIfChanged(els.ctxHeadroom, headroomText);
+    setTextIfChanged(els.ctxSegs, segsCountText);
   }
 
   function renderQuota(quota) {
-    clearChildren(els.quotaRows);
     const view = quota?.snapshot || quota || {};
-    const planLabel = view?.planTierName || quota?.planTierSummary?.label || quota?.planName || quota?.planStatus?.tier || st('sidecar.unknownPlan', null, 'Unknown plan');
-    els.planTag.textContent = String(planLabel);
+    const planLabel = String(view?.planTierName || quota?.planTierSummary?.label || quota?.planName || quota?.planStatus?.tier || st('sidecar.unknownPlan', null, 'Unknown plan'));
     const pools = Array.isArray(view?.pools) && view.pools.length
       ? view.pools
       : (Array.isArray(quota?.pools) ? quota.pools : []);
@@ -1205,6 +1330,7 @@
           const winTag = b.windowShort || (b.windowKey === '5h' ? '5H' : (b.windowKey === 'weekly' ? '7D' : (b.windowKey || '')));
           const pctRaw = b.remainingPercent ?? (Number.isFinite(Number(b.remainingFraction)) ? Number(b.remainingFraction) * 100 : null);
           flatRows.push({
+            key: `${pool.key || poolTitle}:${b.windowKey || winTag}`,
             label: winTag ? `${poolTitle} · ${winTag}` : poolTitle,
             pct: pctRaw !== null && Number.isFinite(Number(pctRaw)) ? Math.max(0, Math.min(100, Number(pctRaw))) : null,
             resetText: b.resetText || ''
@@ -1213,6 +1339,7 @@
       } else {
         const pctRaw = pool.remainingPercent ?? pool.remainingPct ?? (Number.isFinite(Number(pool.remainingFraction)) ? Number(pool.remainingFraction) * 100 : null);
         flatRows.push({
+          key: String(pool.key || poolTitle),
           label: poolTitle,
           pct: pctRaw !== null && Number.isFinite(Number(pctRaw)) ? Math.max(0, Math.min(100, Number(pctRaw))) : null,
           resetText: pool.resetText || ''
@@ -1220,16 +1347,64 @@
       }
     }
 
-    if (flatRows.length === 0) {
+    const visibleRows = flatRows.slice(0, 6);
+    const emptyMsg = visibleRows.length === 0
+      ? (quota?.error ? String(quota.error) : st('sidecar.waitingQuota', null, 'Waiting for quota snapshot'))
+      : '';
+    const structSig = visibleRows.length === 0
+      ? '__empty__'
+      : visibleRows.map((r) => r.key).join('|');
+    const dataSig = `${planLabel}|${emptyMsg}|${visibleRows.map((r) => `${r.key}:${r.label}:${r.pct === null ? 'n' : r.pct.toFixed(1)}:${r.resetText}`).join(',')}`;
+
+    if (dataSig === lastQuotaSig) {
+      renderStats.quotaSkips += 1;
+      return;
+    }
+    lastQuotaSig = dataSig;
+    setTextIfChanged(els.planTag, planLabel);
+
+    if (visibleRows.length === 0) {
+      if (lastQuotaStructSig === '__empty__' && els.quotaRows.children.length === 1) {
+        renderStats.quotaPatches += 1;
+        setTextIfChanged(els.quotaRows.children[0], emptyMsg);
+        return;
+      }
+      renderStats.quotaRebuilds += 1;
+      lastQuotaStructSig = '__empty__';
+      clearChildren(els.quotaRows);
       const empty = document.createElement('div');
       empty.className = 'ag-sc-muted';
-      empty.textContent = quota?.error ? String(quota.error) : st('sidecar.waitingQuota', null, 'Waiting for quota snapshot');
+      empty.textContent = emptyMsg;
       els.quotaRows.appendChild(empty);
       return;
     }
-    for (const item of flatRows.slice(0, 6)) {
+
+    const canPatchInPlace = structSig === lastQuotaStructSig
+      && els.quotaRows.children.length === visibleRows.length
+      && Boolean(els.quotaRows.children[0]?.__agQuotaRefs);
+
+    if (canPatchInPlace) {
+      renderStats.quotaPatches += 1;
+      for (let i = 0; i < visibleRows.length; i++) {
+        const item = visibleRows[i];
+        const refs = els.quotaRows.children[i].__agQuotaRefs;
+        const rightText = `${item.pct !== null ? `${item.pct.toFixed(0)}%` : '--'}${item.resetText ? ` · ${item.resetText}` : ''}`;
+        const color = item.pct === null ? '#64748B' : (item.pct <= 10 ? '#EF4444' : (item.pct <= 30 ? '#F59E0B' : '#10B981'));
+        setTextIfChanged(refs.left, item.label);
+        setTextIfChanged(refs.right, rightText);
+        setStyleIfChanged(refs.seg, 'width', `${item.pct ?? 0}%`);
+        setStyleIfChanged(refs.seg, 'background', color);
+      }
+      return;
+    }
+
+    renderStats.quotaRebuilds += 1;
+    lastQuotaStructSig = structSig;
+    clearChildren(els.quotaRows);
+    for (const item of visibleRows) {
       const row = document.createElement('div');
       row.className = 'ag-sc-quota-item';
+      row.setAttribute('data-quota-key', item.key);
       const head = document.createElement('div');
       head.className = 'ag-sc-quota-head';
       const left = document.createElement('span');
@@ -1249,6 +1424,7 @@
       bar.appendChild(seg);
       row.appendChild(head);
       row.appendChild(bar);
+      row.__agQuotaRefs = { left, right, seg };
       els.quotaRows.appendChild(row);
     }
   }
@@ -1271,24 +1447,76 @@
   }
 
   function renderAccounts(accountsRes) {
-    clearChildren(els.accList);
     const list = Array.isArray(accountsRes?.accounts)
       ? accountsRes.accounts
       : (Array.isArray(accountsRes?.data?.accounts) ? accountsRes.data.accounts : []);
     const activeEmail = accountsRes?.activeAccountEmail || accountsRes?.data?.activeAccountEmail || '';
-    els.accCount.textContent = st('sidecar.accCount', { n: list.length }, `${list.length}`);
-    if (list.length === 0) {
+    const countText = st('sidecar.accCount', { n: list.length }, `${list.length}`);
+    const visibleList = list.slice(0, 12).map((acc) => {
+      const email = acc.email || '';
+      const isActive = Boolean(activeEmail && email.toLowerCase() === activeEmail.toLowerCase());
+      return {
+        email,
+        masked: maskEmail(email),
+        isActive,
+        tier: String(acc.planLabel || acc.tier || st('sidecar.authorized', null, 'Authorized')),
+        actionLabel: isActive ? st('sidecar.current', null, 'Current') : st('sidecar.switch', null, 'Switch')
+      };
+    });
+    const emptyText = visibleList.length === 0 ? st('sidecar.noAccounts', null, 'No registered accounts detected') : '';
+    const structSig = visibleList.length === 0
+      ? '__empty__'
+      : visibleList.map((a) => `${a.email.toLowerCase()}:${a.isActive ? '1' : '0'}`).join('|');
+    const dataSig = `${countText}|${emptyText}|${visibleList.map((a) => `${a.email.toLowerCase()}:${a.isActive ? '1' : '0'}:${a.masked}:${a.tier}:${a.actionLabel}`).join(',')}`;
+
+    if (dataSig === lastAccountsSig) {
+      renderStats.accountsSkips += 1;
+      return;
+    }
+    lastAccountsSig = dataSig;
+    setTextIfChanged(els.accCount, countText);
+
+    if (visibleList.length === 0) {
+      if (lastAccountsStructSig === '__empty__' && els.accList.children.length === 1) {
+        renderStats.accountsPatches += 1;
+        setTextIfChanged(els.accList.children[0], emptyText);
+        return;
+      }
+      renderStats.accountsRebuilds += 1;
+      lastAccountsStructSig = '__empty__';
+      clearChildren(els.accList);
       const empty = document.createElement('div');
       empty.className = 'ag-sc-muted';
-      empty.textContent = st('sidecar.noAccounts', null, 'No registered accounts detected');
+      empty.textContent = emptyText;
       els.accList.appendChild(empty);
       return;
     }
-    for (const acc of list.slice(0, 12)) {
-      const email = acc.email || '';
-      const isActive = Boolean(activeEmail && email.toLowerCase() === activeEmail.toLowerCase());
+
+    const canPatchInPlace = structSig === lastAccountsStructSig
+      && els.accList.children.length === visibleList.length
+      && Boolean(els.accList.children[0]?.__agAccRefs);
+
+    if (canPatchInPlace) {
+      renderStats.accountsPatches += 1;
+      for (let i = 0; i < visibleList.length; i++) {
+        const acc = visibleList[i];
+        const refs = els.accList.children[i].__agAccRefs;
+        setTextIfChanged(refs.emailEl, acc.masked);
+        setTextIfChanged(refs.tierEl, acc.tier);
+        setTextIfChanged(refs.tailEl, acc.actionLabel);
+      }
+      return;
+    }
+
+    renderStats.accountsRebuilds += 1;
+    lastAccountsStructSig = structSig;
+    const savedScrollTop = Number(els.accList?.scrollTop || 0);
+    clearChildren(els.accList);
+    for (const acc of visibleList) {
+      const email = acc.email;
       const item = document.createElement('div');
-      item.className = `ag-sc-acc-item${isActive ? ' active' : ''}`;
+      item.className = `ag-sc-acc-item${acc.isActive ? ' active' : ''}`;
+      item.setAttribute('data-account-email', email.toLowerCase());
 
       const mainRow = document.createElement('div');
       mainRow.className = 'ag-sc-acc-main';
@@ -1296,33 +1524,40 @@
       dot.className = 'ag-sc-acc-dot';
       const emailEl = document.createElement('span');
       emailEl.className = 'ag-sc-acc-email';
-      emailEl.textContent = maskEmail(email);
+      emailEl.textContent = acc.masked;
       const tierEl = document.createElement('span');
       tierEl.className = 'ag-sc-acc-tier';
-      tierEl.textContent = String(acc.planLabel || acc.tier || st('sidecar.authorized', null, 'Authorized'));
+      tierEl.textContent = acc.tier;
       mainRow.appendChild(dot);
       mainRow.appendChild(emailEl);
       mainRow.appendChild(tierEl);
       item.appendChild(mainRow);
 
-      if (isActive) {
+      let tailEl = null;
+      if (acc.isActive) {
         const curTag = document.createElement('span');
         curTag.className = 'ag-sc-acc-badge-current';
-        curTag.textContent = st('sidecar.current', null, 'Current');
+        curTag.textContent = acc.actionLabel;
         item.appendChild(curTag);
+        tailEl = curTag;
       } else {
         const btn = document.createElement('button');
         btn.className = 'ag-sc-btn ag-sc-btn-ghost ag-sc-acc-switch-btn';
         btn.type = 'button';
-        btn.textContent = st('sidecar.switch', null, 'Switch');
+        btn.textContent = acc.actionLabel;
         bindActionButton(btn, async () => {
           const out = await apiPost('/api/invoke', { route: '/accounts-action', body: { action: 'switch', email } });
           showToast(out?.ok ? st('sidecar.switchingTo', { email: maskEmail(email) }, maskEmail(email)) : st('sidecar.opFailed', { err: out?.error || '' }));
           await refreshSnapshot(true);
         });
         item.appendChild(btn);
+        tailEl = btn;
       }
+      item.__agAccRefs = { emailEl, tierEl, tailEl };
       els.accList.appendChild(item);
+    }
+    if (savedScrollTop > 0 && els.accList) {
+      try { els.accList.scrollTop = savedScrollTop; } catch { }
     }
     snapAccountListRowHeight();
     if (typeof requestAnimationFrame === 'function') {
@@ -1336,20 +1571,21 @@
     const cdpOk = Boolean(bridge.cdpConnected);
     const winCnt = Number(bridge.injectedWindowCount || 0);
 
-    els.versionTag.textContent = `v${snap?.version || '--'}`;
-    els.modePill.className = `ag-sc-pill ${isDual ? (cdpOk ? 'ok' : 'warn') : 'ok'}`;
-    els.modePill.textContent = isDual
+    setTextIfChanged(els.versionTag, `v${snap?.version || '--'}`);
+    const nextModeCls = `ag-sc-pill ${isDual ? (cdpOk ? 'ok' : 'warn') : 'ok'}`;
+    if (els.modePill.className !== nextModeCls) els.modePill.className = nextModeCls;
+    setTextIfChanged(els.modePill, isDual
       ? (cdpOk ? st('sidecar.hostMounted', { n: winCnt }, `Mounted · ${winCnt}`) : st('sidecar.pendingRestart', null, 'Restart required'))
-      : st('sidecar.sidebarOnly', null, 'Sidebar only');
-    els.subtitle.textContent = st('sidecar.subtitle', null, 'Context & quota monitor');
+      : st('sidecar.sidebarOnly', null, 'Sidebar only'));
+    setTextIfChanged(els.subtitle, st('sidecar.subtitle', null, 'Context & quota monitor'));
 
-    els.toggleDualBtn.textContent = isDual ? st('sidecar.switchSidebarOnly', null, 'Sidebar only') : st('sidecar.enableHostUi', null, 'Enable main window UI');
-    els.toggleDualBtn.setAttribute('data-state', isDual ? (cdpOk ? 'on' : 'warn') : 'off');
-    els.dualDesc.textContent = isDual
+    setTextIfChanged(els.toggleDualBtn, isDual ? st('sidecar.switchSidebarOnly', null, 'Sidebar only') : st('sidecar.enableHostUi', null, 'Enable main window UI'));
+    setAttrIfChanged(els.toggleDualBtn, 'data-state', isDual ? (cdpOk ? 'on' : 'warn') : 'off');
+    setTextIfChanged(els.dualDesc, isDual
       ? (cdpOk
         ? st('sidecar.hostMountedDesc', { n: winCnt })
         : st('sidecar.shortcutReadyDesc'))
-      : st('sidecar.sidebarOnlyDesc');
+      : st('sidecar.sidebarOnlyDesc'));
 
     if (isDual && !cdpOk) {
       els.banner.hidden = false;
@@ -1364,8 +1600,7 @@
         }
       );
     } else {
-      els.banner.hidden = true;
-      clearChildren(els.banner);
+      clearBanner(els.banner);
     }
 
     const mig = snap?.migration || {};
@@ -1402,28 +1637,27 @@
         }
       );
     } else {
-      els.migrationBanner.hidden = true;
-      clearChildren(els.migrationBanner);
+      clearBanner(els.migrationBanner);
     }
 
     const proxyMod = snap?.modules?.data?.modules?.proxy || {};
-    els.toggleProxyBtn.textContent = proxyMod.enabled ? st('sidecar.on') : st('sidecar.off');
-    els.toggleProxyBtn.setAttribute('data-state', proxyMod.enabled ? 'on' : 'off');
-    if (document.activeElement !== els.proxyUrlInput && proxyMod.proxyUrl) {
+    setTextIfChanged(els.toggleProxyBtn, proxyMod.enabled ? st('sidecar.on') : st('sidecar.off'));
+    setAttrIfChanged(els.toggleProxyBtn, 'data-state', proxyMod.enabled ? 'on' : 'off');
+    if (document.activeElement !== els.proxyUrlInput && proxyMod.proxyUrl && els.proxyUrlInput.value !== proxyMod.proxyUrl) {
       els.proxyUrlInput.value = proxyMod.proxyUrl;
     }
     const launchProxyStatus = snap?.modules?.launchProxyStatus || null;
     if (launchProxyStatus && launchProxyStatus.bypassed) {
       const safeProxyAddr = launchProxyStatus.proxyUrlRedacted || '';
-      els.proxyDesc.textContent = st('sidecar.proxyBypassedNotice', { url: safeProxyAddr });
+      setTextIfChanged(els.proxyDesc, st('sidecar.proxyBypassedNotice', { url: safeProxyAddr }));
       if (els.banner && els.banner.hidden) {
         renderBannerContent(els.banner, st('sidecar.proxyBypassedNotice', { url: safeProxyAddr }), '', null);
         els.banner.hidden = false;
       }
     } else {
-      els.proxyDesc.textContent = proxyMod.enabled
+      setTextIfChanged(els.proxyDesc, proxyMod.enabled
         ? st('sidecar.localProxyOn', { url: proxyMod.proxyUrl || '127.0.0.1' })
-        : st('sidecar.localProxyDesc');
+        : st('sidecar.localProxyDesc'));
     }
 
     const cc = snap?.cloudCodeContext || {};
@@ -1447,22 +1681,26 @@
           ? (100 * u.cachedContentTokenCount / u.promptTokenCount).toFixed(1) + '%' : '—';
         return m.name + ' · ' + st('sidecar.cm.statusUsageLine', { inp: u.promptTokenCount, out: u.candidatesTokenCount, cache: rate }, `In ${u.promptTokenCount} · Out ${u.candidatesTokenCount} · Cache ${rate}`);
       });
-      stats.textContent = lines.length > 0
+      const nextStatusText = lines.length > 0
         ? lines.join('\n')
         : st('sidecar.cm.emptyUsageHint', null, 'No external model calls recorded yet');
+      if (nextStatusText !== lastModelStatusText) {
+        lastModelStatusText = nextStatusText;
+        setTextIfChanged(stats, nextStatusText);
+      }
     }
 
     const ccRunning = Boolean(cc.enabled && cc.running && cc.savedEnabled !== false);
     const ccTempPaused = Boolean(cc.savedEnabled && !cc.enabled);
-    els.toggleCcBtn.textContent = ccRunning
+    setTextIfChanged(els.toggleCcBtn, ccRunning
       ? st('sidecar.on')
-      : (ccTempPaused ? st('sidecar.ctxProxyPaused', null, 'Paused') : st('sidecar.off'));
-    els.toggleCcBtn.setAttribute('data-state', ccRunning ? 'on' : (ccTempPaused ? 'warn' : 'off'));
+      : (ccTempPaused ? st('sidecar.ctxProxyPaused', null, 'Paused') : st('sidecar.off')));
+    setAttrIfChanged(els.toggleCcBtn, 'data-state', ccRunning ? 'on' : (ccTempPaused ? 'warn' : 'off'));
     const savedStar = cc.savedOverrides?.['*'] ?? cc.overrides?.['*'] ?? '';
     if (document.activeElement !== els.ccLimitInput) {
-      if (savedStar !== '') {
+      if (savedStar !== '' && els.ccLimitInput.value !== String(savedStar)) {
         els.ccLimitInput.value = String(savedStar);
-      } else if (!els.ccLimitInput.value.trim()) {
+      } else if (savedStar === '' && !els.ccLimitInput.value.trim()) {
         els.ccLimitInput.value = DEFAULT_CC_OVERRIDE_SPEC;
       }
     }
@@ -1474,22 +1712,35 @@
       return fallbackErr || '';
     };
     const ccReason = formatCcErrorReason(cc.lastErrorCode, cc.lastErrorHttpStatus, cc.lastError);
+    let nextCcDesc = '';
     if (ccRunning) {
-      els.ccDesc.textContent = ccReason
+      nextCcDesc = ccReason
         ? `${st('sidecar.ctxProxyRunning', { port: cc.port ? ` (127.0.0.1:${cc.port})` : '', n: cc.rewriteCount || 0 })} · ${ccReason}`
         : st('sidecar.ctxProxyRunning', { port: cc.port ? ` (127.0.0.1:${cc.port})` : '', n: cc.rewriteCount || 0 });
     } else if (cc.restoreFailed) {
       const detail = ccReason || cc.lastRestoreError || '';
-      els.ccDesc.textContent = st('sidecar.ctxProxyRestoreFailed', { reason: detail }, detail);
+      nextCcDesc = st('sidecar.ctxProxyRestoreFailed', { reason: detail }, detail);
     } else if (ccTempPaused && cc.bootRetryPending) {
-      els.ccDesc.textContent = st('sidecar.ctxProxyBootRetrying', { reason: ccReason }, ccReason);
+      nextCcDesc = st('sidecar.ctxProxyBootRetrying', { reason: ccReason }, ccReason);
     } else if (ccTempPaused) {
-      els.ccDesc.textContent = st('sidecar.ctxProxyTempPaused', { reason: ccReason }, ccReason || st('sidecar.ctxProxyPaused'));
+      nextCcDesc = st('sidecar.ctxProxyTempPaused', { reason: ccReason }, ccReason || st('sidecar.ctxProxyPaused'));
     } else if (ccReason) {
-      els.ccDesc.textContent = `${st('sidecar.ctxProxyUserOff', null, st('sidecar.off'))} · ${ccReason}`;
+      nextCcDesc = `${st('sidecar.ctxProxyUserOff', null, st('sidecar.off'))} · ${ccReason}`;
     } else {
-      els.ccDesc.textContent = `${st('sidecar.ctxProxyUserOff', null, st('sidecar.off'))} · ${st('sidecar.ctxProxyDesc')}`;
+      nextCcDesc = `${st('sidecar.ctxProxyUserOff', null, st('sidecar.off'))} · ${st('sidecar.ctxProxyDesc')}`;
     }
+    setTextIfChanged(els.ccDesc, nextCcDesc);
+  }
+
+  function applySnapshot(snap) {
+    if (!snap || snap.ok === false) return false;
+    latestSnapshot = snap;
+    applyStaticSidecarI18n(snap);
+    renderContext(snap.scan);
+    renderQuota(snap.quota);
+    renderAccounts(snap.accounts);
+    renderControls(snap);
+    return true;
   }
 
   async function refreshSnapshot(force = false) {
@@ -1502,25 +1753,36 @@
         if (force) showToast(st('sidecar.opFailed', { err: snap?.error || '' }));
         return;
       }
-      latestSnapshot = snap;
-      applyStaticSidecarI18n(snap);
-      renderContext(snap.scan);
-      renderQuota(snap.quota);
-      renderAccounts(snap.accounts);
-      renderControls(snap);
+      applySnapshot(snap);
     } catch (err) {
       showToast(st('sidecar.opFailed', { err: err?.message || err }));
     }
   }
 
+  let refreshSpinTimer = null;
   bindActionButton(els.refreshBtn, async () => {
-    if (els.refreshBtn && els.refreshBtn.classList) {
-      els.refreshBtn.classList.remove('is-spinning');
-      void els.refreshBtn.offsetWidth;
-      els.refreshBtn.classList.add('is-spinning');
-      setTimeout(() => { els.refreshBtn?.classList?.remove('is-spinning'); }, 540);
+    const startedAt = Date.now();
+    if (els.refreshBtn) {
+      if (refreshSpinTimer) { clearTimeout(refreshSpinTimer); refreshSpinTimer = null; }
+      els.refreshBtn.setAttribute('aria-busy', 'true');
+      if (els.refreshBtn.classList) {
+        els.refreshBtn.classList.remove('is-spinning');
+        void els.refreshBtn.offsetWidth;
+        els.refreshBtn.classList.add('is-spinning');
+      }
     }
-    await refreshSnapshot(true);
+    try {
+      await refreshSnapshot(true);
+    } finally {
+      if (els.refreshBtn) {
+        els.refreshBtn.removeAttribute('aria-busy');
+        const remain = Math.max(0, 520 - (Date.now() - startedAt));
+        refreshSpinTimer = setTimeout(() => {
+          refreshSpinTimer = null;
+          els.refreshBtn?.classList?.remove('is-spinning');
+        }, remain);
+      }
+    }
   });
 
   bindActionButton(els.toggleDualBtn, async () => {
@@ -1686,6 +1948,14 @@
       const ro = new ResizeObserver(syncSnapshotPollingVisibility);
       ro.observe(document.documentElement);
     } catch { }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.__AG_SIDECAR_UI_TEST__ = {
+      applySnapshot,
+      refreshSnapshot,
+      getRenderStats: () => ({ ...renderStats })
+    };
   }
 
   syncSnapshotPollingVisibility();

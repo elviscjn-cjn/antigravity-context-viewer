@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.75 - 2026-12-21
+
+### 简体中文
+- 优化打字预测光标几何读写分离与后端长会话 64KB 流式增量扫描. 为打字预测引擎引入基于 `WeakMap` 与单帧纪元的 `DOMRect` 几何缓存及纯读取后批量写样式管线以消除输入回流, 保持 IME 与语音输入 0ms 瞬时清除零残影, 同时将后端配置存储升级为基于文件元数据的有界克隆快照缓存并将长会话 `transcript.jsonl` 升级为 64KB 定长块流式增量解析与未闭合半行无损续读.
+- 优化使用情况计费中心、AI 订阅 3D 滚轮与模型提供方面板渲染及微动效. 合并计费柱图悬停与 3D 景深国家币种滚轮测宽至单帧 `requestAnimationFrame`, 为模型提供方列表引入细粒度原地脏检查防止焦点跳失, 并补齐各弹层 GPU 合成层开合过渡与键盘 `Escape` 焦点归还.
+- 加速多模型胜率擂台核密度计算、超长代码块折叠、右键菜单边界翻转与千轮会话导出. 为胜率擂台 KDE 曲线点建立样本签名记忆化缓存避免缩放悬停重复浮点重算, 优化流式与万行大代码块高度判定及折叠视口锚定, 强化右键菜单四边防溢出与全键盘导航, 并为长会话 Markdown 导出增加动态反引号升阶转义防破版.
+- 实现思考流光与动态背景后台零占用, 并打磨侧栏状态置顶、消息分支及原生插件独立面板零闪烁增量刷新. 在窗口后台不可见态挂起流光与动态背景全部帧循环实现零空闲耗电, 为长会话侧栏与消息分支 `MutationObserver` 引入 O1 幂等短路, 并重构原生插件独立面板轮询为原地增量更新消除悬停与滚动复位闪烁.
+
+### English
+- Eliminated typing-prediction layout reflows via per-frame `WeakMap` `DOMRect` caching and strict read-then-write batching with `0ms` instant clearing on IME or voice input, while upgrading backend JSON stores to stat-keyed cloned caches and `transcript.jsonl` parsing to `64KB` chunked incremental streaming with partial-tail recovery.
+- Optimized Usage & Billing charts, the 3D blur country/currency wheel, and Model Providers rendering with `requestAnimationFrame` geometry coalescing, focus-preserving fine-grained DOM diffing, GPU compositor transitions, and `Escape` focus restoration.
+- Memoized N-model KDE density curves in Model Speed Compare, optimized `10,000+` line code-block collapse measurement with scroll anchoring, hardened context-menu viewport flip and keyboard navigation, and added dynamic backtick fence escalation for long-session Markdown exports.
+- Suspended Composer Glow and Dynamic Background animation loops while backgrounded for zero idle CPU/GPU usage, added `O(1)` dataset short-circuiting to sidebar status/pin and turn-branch observers, and refactored the Native Plugin Sidecar panel to update metrics in place without `innerHTML` flicker.
+
 ## v1.0.74 - 2026-12-21
 
 ### 简体中文

@@ -16,10 +16,47 @@
   const QUICK_PIN_ATTR = 'data-ag-quick-pin';
   const QUICK_PIN_ROW_ATTR = 'data-ag-has-quick-pin';
   const QUICK_PIN_WRAP_ATTR = 'data-ag-quick-pin-actions-wrap';
+  const QUICK_PIN_SIG_ATTR = 'data-ag-quick-pin-sig';
+  const QUICK_PIN_SIG_DATA_KEY = 'agQuickPinSig';
   const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
   const ARCHIVE_BTN_SELECTOR = 'button[data-testid="conversation-archive-button"]';
   const KEBAB_BTN_SELECTOR = 'button[data-testid="conversation-kebab"]';
   const PIN_MENU_ITEM_TESTID = 'conversation-pin-menu-item';
+
+  function readNodeData(el, dataKey, attrName) {
+    if (!el) return '';
+    try {
+      if (el.dataset && typeof el.dataset === 'object' && Object.prototype.hasOwnProperty.call(el.dataset, dataKey)) {
+        return String(el.dataset[dataKey] || '');
+      }
+    } catch { }
+    return String(el.getAttribute?.(attrName) || '');
+  }
+
+  function writeNodeData(el, dataKey, attrName, value) {
+    if (!el) return;
+    const strVal = String(value ?? '');
+    try {
+      if (el.dataset && typeof el.dataset === 'object') {
+        el.dataset[dataKey] = strVal;
+        if (typeof el.getAttribute === 'function' && el.getAttribute(attrName) !== strVal) {
+          el.setAttribute?.(attrName, strVal);
+        }
+        return;
+      }
+    } catch { }
+    try { el.setAttribute?.(attrName, strVal); } catch { }
+  }
+
+  function clearNodeData(el, dataKey, attrName) {
+    if (!el) return;
+    try {
+      if (el.dataset && typeof el.dataset === 'object') {
+        delete el.dataset[dataKey];
+      }
+    } catch { }
+    try { el.removeAttribute?.(attrName); } catch { }
+  }
 
   const QUICK_PIN_COPY = Object.freeze({
     'zh-CN': Object.freeze({ pin: '置顶会话', unpin: '取消置顶' }),
@@ -97,7 +134,14 @@
         text-overflow: ellipsis;
       }
       @media (prefers-reduced-motion: reduce) {
-        ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"] { transition: none; }
+        ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"],
+        button[${QUICK_PIN_ATTR}="true"],
+        button[${QUICK_PIN_ATTR}="true"] svg {
+          transition: none !important;
+        }
+        button[${QUICK_PIN_ATTR}="true"]:active {
+          transform: none !important;
+        }
       }
       button[${QUICK_PIN_ATTR}="true"] {
         display: inline-flex;
@@ -112,16 +156,32 @@
         color: #83868a !important;
         cursor: pointer;
         flex-shrink: 0;
-        transition: color 120ms ease, background-color 120ms ease, opacity 120ms ease;
+        transform: scale(1);
+        transition:
+          transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+          color 140ms ease,
+          background-color 140ms ease,
+          opacity 140ms ease,
+          box-shadow 140ms ease;
+      }
+      button[${QUICK_PIN_ATTR}="true"] svg {
+        transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       button[${QUICK_PIN_ATTR}="true"]:hover,
       button[${QUICK_PIN_ATTR}="true"]:focus-visible {
         color: var(--foreground, #52525b) !important;
         background-color: rgba(128, 128, 128, 0.14);
       }
+      button[${QUICK_PIN_ATTR}="true"]:active {
+        transform: scale(0.88);
+      }
+      button[${QUICK_PIN_ATTR}="true"][data-pinned-state="true"] svg {
+        transform: scale(1.04);
+      }
       button[${QUICK_PIN_ATTR}="true"]:focus-visible {
-        outline: 1.5px solid var(--ring, currentColor);
-        outline-offset: -1.5px;
+        outline: 2px solid var(--ring, #60a5fa);
+        outline-offset: 1px;
+        box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.22);
       }
       /* 已置顶会话样式：非悬停且无键盘焦点时不常显图钉，悬停或聚焦时展示填充图钉以便取消置顶 */
       ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
@@ -272,15 +332,44 @@
     let disposed = false;
     let observer = null;
     let scanTimer = null;
+    let syncRafId = null;
+    let needsFullSync = false;
     let lastToggleAt = 0;
     let lastToggleKey = '';
     const debounceMs = Number.isFinite(Number(options.debounceMs)) ? Math.max(0, Number(options.debounceMs)) : 120;
     const mutationListeners = new Set();
+    const pendingRows = new Set();
+    const rowCache = new WeakMap();
+    const perfStats = {
+      fastSkipCount: 0,
+      ensureWorkCount: 0,
+      batchFlushCount: 0,
+      fullSyncCount: 0
+    };
 
-    function notifyMutationListeners(rows) {
+    function isPageHidden() {
+      try {
+        return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+      } catch {
+        return false;
+      }
+    }
+
+    function cancelScheduledSync() {
+      if (syncRafId !== null) {
+        try { (win?.cancelAnimationFrame || cancelAnimationFrame)(syncRafId); } catch { }
+        syncRafId = null;
+      }
+      if (scanTimer !== null) {
+        try { clearTimeout(scanTimer); } catch { }
+        scanTimer = null;
+      }
+    }
+
+    function notifyMutationListeners(rows, meta = null) {
       if (mutationListeners.size === 0) return;
       for (const fn of Array.from(mutationListeners)) {
-        try { fn(rows); } catch { }
+        try { fn(rows, meta); } catch { }
       }
     }
 
@@ -355,6 +444,22 @@
 
     function ensurePinButtonForRow(row) {
       if (!row || !doc) return null;
+      const pinned = isRowPinned(row);
+      const cascadeId = row.getAttribute?.('data-cascade-id') || '';
+      const quickSig = `${pinned ? '1' : '0'}|${cascadeId}|${currentLang}`;
+      const cached = rowCache.get(row);
+      if (cached && readNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR) === quickSig) {
+        const btnValid = cached.btn
+          && cached.btn.isConnected !== false
+          && cached.btn.parentElement === cached.actionsEl
+          && cached.actionsEl?.isConnected !== false;
+        if (btnValid) {
+          perfStats.fastSkipCount += 1;
+          return cached.btn;
+        }
+      }
+
+      perfStats.ensureWorkCount += 1;
       const actionsEl = resolveRowActionsContainer(row);
       if (!actionsEl) return null;
 
@@ -365,6 +470,8 @@
         if (stalePluginBtn) {
           try { stalePluginBtn.remove(); } catch { }
         }
+        rowCache.set(row, { btn: nativePinBtn, actionsEl, native: true });
+        writeNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR, quickSig);
         return nativePinBtn;
       }
 
@@ -422,6 +529,8 @@
       }
       syncPinButtonState(btn, row);
       markRowTrailingTimeBadge(row, actionsEl);
+      rowCache.set(row, { btn, actionsEl, native: false });
+      writeNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR, quickSig);
       return btn;
     }
 
@@ -448,21 +557,65 @@
 
     function syncAllRows() {
       if (disposed || !doc || typeof doc.querySelectorAll !== 'function') return 0;
+      perfStats.fullSyncCount += 1;
       const rows = Array.from(doc.querySelectorAll(ROW_SELECTOR) || []);
       let mounted = 0;
       for (const row of rows) {
         if (ensurePinButtonForRow(row)) mounted += 1;
       }
-      notifyMutationListeners(rows);
+      notifyMutationListeners(rows, { incremental: false, changedRows: rows });
       return mounted;
     }
 
+    function flushPendingSync() {
+      syncRafId = null;
+      scanTimer = null;
+      if (disposed || !started) return;
+      if (isPageHidden()) return;
+      perfStats.batchFlushCount += 1;
+      const doFull = needsFullSync;
+      needsFullSync = false;
+      const batchRows = Array.from(pendingRows);
+      pendingRows.clear();
+
+      if (doFull) {
+        syncAllRows();
+        return;
+      }
+      if (batchRows.length === 0) return;
+
+      const processed = [];
+      for (const row of batchRows) {
+        if (!row || row.isConnected === false) continue;
+        ensurePinButtonForRow(row);
+        processed.push(row);
+      }
+      if (processed.length > 0) {
+        notifyMutationListeners(null, { incremental: true, changedRows: processed });
+      }
+    }
+
     function scheduleSync() {
-      if (disposed || scanTimer) return;
+      if (disposed || isPageHidden() || syncRafId !== null || scanTimer !== null) return;
+      const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (typeof rafFn === 'function') {
+        syncRafId = rafFn(() => {
+          flushPendingSync();
+        });
+        return;
+      }
       scanTimer = setTimeout(() => {
-        scanTimer = null;
-        if (!disposed) syncAllRows();
-      }, 40);
+        flushPendingSync();
+      }, 16);
+    }
+
+    function onVisibilityChange() {
+      if (disposed || !started) return;
+      if (isPageHidden()) {
+        cancelScheduledSync();
+      } else if (needsFullSync || pendingRows.size > 0) {
+        scheduleSync();
+      }
     }
 
     function isSelfOwnedMutationNode(node) {
@@ -472,7 +625,7 @@
         || Boolean(node.getAttribute('data-ag-sidebar-filter'));
     }
 
-    function isRelevantSidebarMutation(m) {
+    function collectMutationRows(m) {
       if (!m || m.type !== 'childList') return false;
       const target = m.target;
       if (target && typeof target.closest === 'function') {
@@ -484,22 +637,38 @@
       const removed = Array.from(m.removedNodes || []);
       const onlySelf = added.every(isSelfOwnedMutationNode) && removed.every(isSelfOwnedMutationNode);
       if (onlySelf) return false;
+
+      let touched = false;
       for (const n of added) {
-        if (!n || n.nodeType !== 1) continue;
-        if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
-          return true;
+        if (!n || n.nodeType !== 1 || isSelfOwnedMutationNode(n)) continue;
+        if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
+          pendingRows.add(n);
+          touched = true;
+        } else if (typeof n.querySelectorAll === 'function') {
+          const nestedRows = n.querySelectorAll(ROW_SELECTOR);
+          if (nestedRows && nestedRows.length > 0) {
+            for (const r of nestedRows) pendingRows.add(r);
+            touched = true;
+          }
         }
       }
       for (const n of removed) {
-        if (!n || n.nodeType !== 1) continue;
+        if (!n || n.nodeType !== 1 || isSelfOwnedMutationNode(n)) continue;
         if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
-          return true;
+          needsFullSync = true;
+          touched = true;
         }
       }
-      if (target?.getAttribute?.('data-testid') === 'conversation-row-sidebar' || target?.closest?.(ROW_SELECTOR)) {
-        return true;
+      const targetRow = target?.getAttribute?.('data-testid') === 'conversation-row-sidebar'
+        ? target
+        : (typeof target?.closest === 'function' ? target.closest(ROW_SELECTOR) : null);
+      if (targetRow) {
+        // 行内部 DOM 子树被宿主改写时，清除签名以便批处理重新校准
+        clearNodeData(targetRow, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+        pendingRows.add(targetRow);
+        touched = true;
       }
-      return false;
+      return touched;
     }
 
     function start() {
@@ -508,25 +677,27 @@
       started = true;
       ensureQuickPinStyles(doc);
       syncAllRows();
+      try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
 
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc.body) {
         observer = new MO((mutations) => {
           if (disposed) return;
-          let needsScan = false;
+          let needsSchedule = false;
           for (const m of mutations) {
             if (m.type === 'attributes' && m.attributeName === 'data-pinned') {
               const row = m.target;
               if (row && row.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
+                clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
                 ensurePinButtonForRow(row);
               }
               continue;
             }
-            if (isRelevantSidebarMutation(m)) {
-              needsScan = true;
+            if (collectMutationRows(m)) {
+              needsSchedule = true;
             }
           }
-          if (needsScan) scheduleSync();
+          if (needsSchedule) scheduleSync();
         });
         try {
           observer.observe(doc.body, {
@@ -549,10 +720,11 @@
       if (disposed) return;
       disposed = true;
       started = false;
-      if (scanTimer) {
-        clearTimeout(scanTimer);
-        scanTimer = null;
-      }
+      needsFullSync = false;
+      pendingRows.clear();
+      mutationListeners.clear();
+      cancelScheduledSync();
+      try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { observer?.disconnect?.(); } catch { }
       observer = null;
       if (doc && typeof doc.querySelectorAll === 'function') {
@@ -560,8 +732,9 @@
         for (const b of btns) {
           try { b.remove?.(); } catch { }
         }
-        for (const n of Array.from(doc.querySelectorAll(`[${QUICK_PIN_ROW_ATTR}="true"]`) || [])) {
+        for (const n of Array.from(doc.querySelectorAll(`[${QUICK_PIN_ROW_ATTR}="true"], [${QUICK_PIN_SIG_ATTR}]`) || [])) {
           try { n.removeAttribute?.(QUICK_PIN_ROW_ATTR); } catch { }
+          clearNodeData(n, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
         }
         for (const n of Array.from(doc.querySelectorAll(`[${QUICK_PIN_WRAP_ATTR}="true"]`) || [])) {
           try { n.removeAttribute?.(QUICK_PIN_WRAP_ATTR); } catch { }
@@ -576,6 +749,7 @@
       setLang,
       addMutationListener,
       removeMutationListener,
+      getPerfStats: () => ({ ...perfStats, pendingCount: pendingRows.size, rafScheduled: syncRafId !== null }),
       dispose
     };
   }

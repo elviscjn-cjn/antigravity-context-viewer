@@ -249,6 +249,8 @@
       .ag-cm-menu, .ag-cm-submenu {
         position: fixed;
         min-width: 196px;
+        max-height: calc(100vh - 16px);
+        overflow-y: auto;
         padding: 5px;
         border-radius: 11px;
         -webkit-app-region: no-drag;
@@ -259,6 +261,7 @@
         color: var(--ag-host-fg, #f4f4f6);
         pointer-events: auto;
         user-select: none;
+        will-change: transform, opacity;
         animation: agCmIn 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
       }
       .ag-cm-menu[data-theme="light"], .ag-cm-submenu[data-theme="light"] {
@@ -299,18 +302,124 @@
       .ag-cm-item.is-danger { color: #f87171; }
       .ag-cm-submenu[data-theme="light"] .ag-cm-item.is-danger { color: #dc2626; }
       @keyframes agCmIn {
-        from { opacity: 0; transform: translateY(-3px) scale(0.98); }
-        to { opacity: 1; transform: translateY(0) scale(1); }
+        from { opacity: 0; transform: scale(0.96); }
+        to { opacity: 1; transform: scale(1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ag-cm-menu, .ag-cm-submenu {
+          animation: none !important;
+          transition: none !important;
+          will-change: auto;
+        }
+        .ag-cm-item {
+          transition: none !important;
+        }
       }
     `;
   }
 
+  function setElementClassFlag(el, className, active) {
+    if (!el) return;
+    if (el.classList && typeof el.classList.toggle === 'function') {
+      el.classList.toggle(className, Boolean(active));
+      return;
+    }
+    const parts = String(el.className || '').split(/\s+/).filter(Boolean);
+    const idx = parts.indexOf(className);
+    if (active && idx < 0) parts.push(className);
+    else if (!active && idx >= 0) parts.splice(idx, 1);
+    el.className = parts.join(' ');
+  }
+
+  function measureMenuDimensions(el, fallbackW, fallbackH) {
+    let w = Number(fallbackW) || 200;
+    let h = Number(fallbackH) || 100;
+    if (el && typeof el.getBoundingClientRect === 'function') {
+      try {
+        const rect = el.getBoundingClientRect();
+        if (rect && Number(rect.width) > 0) w = Math.ceil(Number(rect.width));
+        if (rect && Number(rect.height) > 0) h = Math.ceil(Number(rect.height));
+      } catch { }
+    } else if (el) {
+      if (Number(el.offsetWidth) > 0) w = Math.ceil(Number(el.offsetWidth));
+      if (Number(el.offsetHeight) > 0) h = Math.ceil(Number(el.offsetHeight));
+    }
+    return { width: w, height: h };
+  }
+
+  /**
+   * 视口四边防裁切定位：
+   * 当贴近屏幕右边或底边弹出时自动向左/向上翻转，并严格夹紧在安全边距内，
+   * 同时返回匹配的 transformOrigin 以便 scale(0.96)->scale(1) 从锚点自然展开。
+   */
+  function computeMenuPlacement(x, y, width, height, win, margin = 8) {
+    const vw = Math.max(120, Number(win?.innerWidth) || 1280);
+    const vh = Math.max(120, Number(win?.innerHeight) || 800);
+    const m = Math.max(4, Number(margin) || 8);
+    const safeW = Math.max(1, Math.min(Math.round(Number(width) || 200), vw - m * 2));
+    const safeH = Math.max(1, Math.min(Math.round(Number(height) || 100), vh - m * 2));
+    const px = Number(x) || 0;
+    const py = Number(y) || 0;
+
+    const overflowRight = px + safeW + m > vw;
+    const flippedX = overflowRight && (px - safeW >= m || px > vw - px);
+    const rawLeft = flippedX ? (px - safeW) : px;
+    const left = Math.max(m, Math.min(Math.round(rawLeft), Math.max(m, vw - safeW - m)));
+
+    const overflowBottom = py + safeH + m > vh;
+    const flippedY = overflowBottom && (py - safeH >= m || py > vh - py);
+    const rawTop = flippedY ? (py - safeH) : py;
+    const top = Math.max(m, Math.min(Math.round(rawTop), Math.max(m, vh - safeH - m)));
+
+    return {
+      left,
+      top,
+      flippedX,
+      flippedY,
+      transformOrigin: `${flippedX ? 'right' : 'left'} ${flippedY ? 'bottom' : 'top'}`
+    };
+  }
+
+  function computeSubmenuPlacement(anchorRect, width, height, win, margin = 8) {
+    const vw = Math.max(120, Number(win?.innerWidth) || 1280);
+    const vh = Math.max(120, Number(win?.innerHeight) || 800);
+    const m = Math.max(4, Number(margin) || 8);
+    const safeW = Math.max(1, Math.min(Math.round(Number(width) || 196), vw - m * 2));
+    const safeH = Math.max(1, Math.min(Math.round(Number(height) || 280), vh - m * 2));
+    const aRight = Number(anchorRect?.right ?? 200);
+    const aLeft = Number(anchorRect?.left ?? 0);
+    const aTop = Number(anchorRect?.top ?? 0);
+    const aBottom = Number(anchorRect?.bottom ?? (aTop + 36));
+
+    const flippedX = aRight + safeW + 4 + m > vw;
+    const rawLeft = flippedX ? (aLeft - safeW - 4) : (aRight + 4);
+    const left = Math.max(m, Math.min(Math.round(rawLeft), Math.max(m, vw - safeW - m)));
+
+    const flippedY = aTop + safeH + m > vh;
+    const rawTop = flippedY ? (aBottom - safeH) : aTop;
+    const top = Math.max(m, Math.min(Math.round(rawTop), Math.max(m, vh - safeH - m)));
+
+    return {
+      left,
+      top,
+      flippedX,
+      flippedY,
+      transformOrigin: `${flippedX ? 'right' : 'left'} ${flippedY ? 'bottom' : 'top'}`
+    };
+  }
+
+  function applyMenuPlacement(menuEl, pos) {
+    if (!menuEl || !pos) return;
+    menuEl.style.left = `${pos.left}px`;
+    menuEl.style.top = `${pos.top}px`;
+    menuEl.style.transformOrigin = pos.transformOrigin;
+    menuEl.setAttribute?.('data-flip-x', pos.flippedX ? 'true' : 'false');
+    menuEl.setAttribute?.('data-flip-y', pos.flippedY ? 'true' : 'false');
+  }
+
   function clampPosition(x, y, width, height, win) {
-    const vw = win?.innerWidth || 1280;
-    const vh = win?.innerHeight || 800;
-    const left = Math.max(8, Math.min(Math.round(x), vw - width - 8));
-    const top = Math.max(8, Math.min(Math.round(y), vh - height - 8));
-    return { left, top };
+    const pos = computeMenuPlacement(x, y, width, height, win, 8);
+    return { left: pos.left, top: pos.top };
   }
 
   function createContextMenuHub(options = {}) {
@@ -327,6 +436,14 @@
     let currentTheme = options.theme === 'light' ? 'light' : 'dark';
     let started = false;
     let menuHost = null;
+    let activeMenuEl = null;
+    let activeSubmenuEl = null;
+    let activeMenuIndex = -1;
+    let activeSubmenuIndex = -1;
+    let activeSubmenuOpenFn = null;
+    let activeSubmenuCloseFn = null;
+    let activeSubmenuTriggerEl = null;
+    let previousFocusEl = null;
     let closeListenersBound = false;
     let unsubNativeMenuAction = null;
 
@@ -361,6 +478,46 @@
       }
     }
 
+    function getMenuItems(containerEl) {
+      if (!containerEl || typeof containerEl.querySelectorAll !== 'function') return [];
+      const raw = containerEl.querySelectorAll('.ag-cm-item');
+      const items = [];
+      for (let i = 0; i < raw.length; i += 1) {
+        const it = raw[i];
+        if (!it || it.disabled || it.getAttribute?.('aria-disabled') === 'true') continue;
+        items.push(it);
+      }
+      return items;
+    }
+
+    function setFocusedMenuItem(containerEl, nextIndex, isSubmenu) {
+      const items = getMenuItems(containerEl);
+      if (!items.length) return -1;
+      const wrapped = ((nextIndex % items.length) + items.length) % items.length;
+      for (let i = 0; i < items.length; i += 1) {
+        const active = i === wrapped;
+        setElementClassFlag(items[i], 'is-active', active);
+        items[i].setAttribute?.('tabindex', active ? '0' : '-1');
+      }
+      if (isSubmenu) activeSubmenuIndex = wrapped;
+      else activeMenuIndex = wrapped;
+      try { items[wrapped].focus?.(); } catch { }
+      return wrapped;
+    }
+
+    function syncMenuHoverIndex(containerEl, itemEl, isSubmenu) {
+      const items = getMenuItems(containerEl);
+      const idx = items.indexOf(itemEl);
+      if (idx >= 0) {
+        for (let i = 0; i < items.length; i += 1) {
+          setElementClassFlag(items[i], 'is-active', i === idx);
+          items[i].setAttribute?.('tabindex', i === idx ? '0' : '-1');
+        }
+        if (isSubmenu) activeSubmenuIndex = idx;
+        else activeMenuIndex = idx;
+      }
+    }
+
     function onGlobalPointerDown(ev) {
       if (!menuHost) return;
       const pathArr = typeof ev.composedPath === 'function' ? ev.composedPath() : [ev.target];
@@ -369,10 +526,64 @@
     }
 
     function onGlobalKeyDown(ev) {
-      if (ev.key === 'Escape' && menuHost) {
+      if (!menuHost || !ev) return;
+      const key = ev.key;
+      if (key === 'Escape') {
         ev.preventDefault?.();
         ev.stopPropagation?.();
-        closeMenu();
+        closeMenu({ restoreFocus: true });
+        return;
+      }
+      const inSubmenu = Boolean(activeSubmenuEl);
+      const targetMenu = inSubmenu ? activeSubmenuEl : activeMenuEl;
+      if (!targetMenu) return;
+      const items = getMenuItems(targetMenu);
+      if (!items.length) return;
+      const curIdx = inSubmenu ? activeSubmenuIndex : activeMenuIndex;
+
+      if (key === 'ArrowDown') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        setFocusedMenuItem(targetMenu, curIdx < 0 ? 0 : curIdx + 1, inSubmenu);
+      } else if (key === 'ArrowUp') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        setFocusedMenuItem(targetMenu, curIdx < 0 ? items.length - 1 : curIdx - 1, inSubmenu);
+      } else if (key === 'Home') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        setFocusedMenuItem(targetMenu, 0, inSubmenu);
+      } else if (key === 'End') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        setFocusedMenuItem(targetMenu, items.length - 1, inSubmenu);
+      } else if (key === 'ArrowRight' && !inSubmenu) {
+        const curItem = curIdx >= 0 ? items[curIdx] : null;
+        if (curItem && curItem.getAttribute?.('aria-haspopup') === 'menu' && typeof activeSubmenuOpenFn === 'function') {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          activeSubmenuOpenFn({ focusFirst: true });
+        }
+      } else if (key === 'ArrowLeft' && inSubmenu && typeof activeSubmenuCloseFn === 'function') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        activeSubmenuCloseFn();
+        if (activeMenuEl && activeSubmenuTriggerEl) {
+          const mainItems = getMenuItems(activeMenuEl);
+          const triggerIdx = mainItems.indexOf(activeSubmenuTriggerEl);
+          if (triggerIdx >= 0) setFocusedMenuItem(activeMenuEl, triggerIdx, false);
+        }
+      } else if (key === 'Enter' || key === ' ') {
+        const curItem = curIdx >= 0 ? items[curIdx] : null;
+        if (curItem) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          if (curItem.getAttribute?.('aria-haspopup') === 'menu' && !inSubmenu && typeof activeSubmenuOpenFn === 'function') {
+            activeSubmenuOpenFn({ focusFirst: true });
+          } else {
+            curItem.click?.();
+          }
+        }
       }
     }
 
@@ -400,16 +611,32 @@
       try { win?.addEventListener?.('blur', onGlobalWindowChange); } catch { }
     }
 
-    function closeMenu() {
+    function closeMenu(opts = {}) {
+      const prevFocus = previousFocusEl;
       unbindCloseListeners();
+      if (typeof activeSubmenuCloseFn === 'function') {
+        try { activeSubmenuCloseFn(); } catch { }
+      }
+      activeMenuEl = null;
+      activeSubmenuEl = null;
+      activeMenuIndex = -1;
+      activeSubmenuIndex = -1;
+      activeSubmenuOpenFn = null;
+      activeSubmenuCloseFn = null;
+      activeSubmenuTriggerEl = null;
+      previousFocusEl = null;
       if (menuHost) {
         try { menuHost.remove(); } catch { }
         menuHost = null;
+      }
+      if (opts && opts.restoreFocus && prevFocus && prevFocus.isConnected !== false) {
+        try { prevFocus.focus?.(); } catch { }
       }
     }
 
     function createHostShadow() {
       closeMenu();
+      previousFocusEl = doc?.activeElement || null;
       menuHost = doc.createElement('div');
       menuHost.id = 'ag-context-menu-hub-host';
       menuHost.setAttribute('data-ag-ws-owned', 'true');
@@ -477,13 +704,18 @@
         if (ok) emitToast(`${copy.copiedPath}: ${cleanPath}`, 'ok');
       });
 
+      revealBtn.addEventListener('mouseenter', () => syncMenuHoverIndex(menu, revealBtn, false));
+      copyBtn.addEventListener('mouseenter', () => syncMenuHoverIndex(menu, copyBtn, false));
+
       menu.appendChild(revealBtn);
       menu.appendChild(copyBtn);
       sr.appendChild(menu);
 
-      const pos = clampPosition(x, y, 224, 86, win);
-      menu.style.left = `${pos.left}px`;
-      menu.style.top = `${pos.top}px`;
+      activeMenuEl = menu;
+      activeMenuIndex = -1;
+      const dims = measureMenuDimensions(menu, 224, 86);
+      const pos = computeMenuPlacement(x, y, dims.width, dims.height, win, 8);
+      applyMenuPlacement(menu, pos);
     }
 
     function buildNativeCompatMenuItems(sessionId) {
@@ -594,6 +826,7 @@
         stBtn.appendChild(ico);
         stBtn.appendChild(lbl);
         stBtn.appendChild(chk);
+        stBtn.addEventListener('mouseenter', () => syncMenuHoverIndex(submenu, stBtn, true));
         stBtn.addEventListener('click', () => {
           closeMenu();
           if (typeof onAfterAction === 'function') onAfterAction();
@@ -615,6 +848,7 @@
       clearBtn.setAttribute('data-testid', 'ag-cm-clear-status');
       clearBtn.innerHTML = `<span class="ag-cm-item-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="ag-cm-item-label"></span>`;
       clearBtn.querySelector('.ag-cm-item-label').textContent = copy.clearStatus;
+      clearBtn.addEventListener('mouseenter', () => syncMenuHoverIndex(submenu, clearBtn, true));
       clearBtn.addEventListener('click', () => {
         closeMenu();
         if (typeof onAfterAction === 'function') onAfterAction();
@@ -624,13 +858,8 @@
       });
       submenu.appendChild(clearBtn);
 
-      const vw = win?.innerWidth || 1280;
-      const subW = 196;
-      const subH = 340;
-      const subX = (anchorRect.right + subW + 10 <= vw) ? anchorRect.right + 4 : Math.max(8, anchorRect.left - subW - 4);
-      const subPos = clampPosition(subX, anchorRect.top, subW, subH, win);
-      submenu.style.left = `${subPos.left}px`;
-      submenu.style.top = `${subPos.top}px`;
+      const subPos = computeSubmenuPlacement(anchorRect, 196, 340, win, 8);
+      applyMenuPlacement(submenu, subPos);
       return submenu;
     }
 
@@ -659,6 +888,8 @@
           try { submenu.remove(); } catch { }
           submenu = null;
         }
+        activeSubmenuEl = null;
+        activeSubmenuIndex = -1;
       };
       const scheduleSubmenuClose = () => {
         cancelSubmenuClose();
@@ -667,14 +898,25 @@
           closeSubmenu();
         }, 140);
       };
-      const openSubmenu = () => {
+      const openSubmenu = (openOpts = {}) => {
         cancelSubmenuClose();
-        if (submenu) return;
-        const mRect = menu.getBoundingClientRect ? menu.getBoundingClientRect() : { right: pos.left + 200, left: pos.left, top: pos.top };
-        submenu = buildStatusSubmenu({ sessionId, lang, theme, copy, anchorRect: mRect });
-        submenu.addEventListener('mouseenter', cancelSubmenuClose);
-        submenu.addEventListener('mouseleave', scheduleSubmenuClose);
-        sr.appendChild(submenu);
+        if (!submenu) {
+          const mRect = menu.getBoundingClientRect
+            ? menu.getBoundingClientRect()
+            : { right: pos.left + 200, left: pos.left, top: pos.top, bottom: pos.top + 36 };
+          submenu = buildStatusSubmenu({ sessionId, lang, theme, copy, anchorRect: mRect });
+          submenu.addEventListener('mouseenter', cancelSubmenuClose);
+          submenu.addEventListener('mouseleave', scheduleSubmenuClose);
+          sr.appendChild(submenu);
+          const subDims = measureMenuDimensions(submenu, 196, 340);
+          applyMenuPlacement(submenu, computeSubmenuPlacement(mRect, subDims.width, subDims.height, win, 8));
+        }
+        activeSubmenuEl = submenu;
+        if (openOpts && openOpts.focusFirst) {
+          const subItems = getMenuItems(submenu);
+          const selectedIdx = subItems.findIndex((it) => it.getAttribute?.('aria-selected') === 'true');
+          setFocusedMenuItem(submenu, selectedIdx >= 0 ? selectedIdx : 0, true);
+        }
       };
 
       const statusTrigger = doc.createElement('button');
@@ -685,11 +927,14 @@
       statusTrigger.setAttribute('data-testid', 'ag-cm-set-status-trigger');
       statusTrigger.innerHTML = `<span class="ag-cm-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 14c.8 1 2 1.5 3 1.5s2.2-.5 3-1.5" stroke-linecap="round"/><circle cx="9.2" cy="10" r="1" fill="currentColor"/><circle cx="14.8" cy="10" r="1" fill="currentColor"/></svg></span><span class="ag-cm-item-label"></span><span class="ag-cm-item-arrow">›</span>`;
       statusTrigger.querySelector('.ag-cm-item-label').textContent = copy.setStatus;
-      statusTrigger.addEventListener('mouseenter', openSubmenu);
+      statusTrigger.addEventListener('mouseenter', () => {
+        syncMenuHoverIndex(menu, statusTrigger, false);
+        openSubmenu();
+      });
       statusTrigger.addEventListener('mouseleave', scheduleSubmenuClose);
       statusTrigger.addEventListener('click', (ev) => {
         ev.stopPropagation?.();
-        openSubmenu();
+        openSubmenu({ focusFirst: false });
       });
 
       const exportBtn = doc.createElement('button');
@@ -699,7 +944,10 @@
       exportBtn.setAttribute('data-testid', 'ag-cm-export-session');
       exportBtn.innerHTML = `<span class="ag-cm-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="ag-cm-item-label"></span>`;
       exportBtn.querySelector('.ag-cm-item-label').textContent = copy.exportSession;
-      exportBtn.addEventListener('mouseenter', closeSubmenu);
+      exportBtn.addEventListener('mouseenter', () => {
+        syncMenuHoverIndex(menu, exportBtn, false);
+        closeSubmenu();
+      });
       exportBtn.addEventListener('click', () => {
         closeMenu();
         if (typeof options.onExportSession === 'function') {
@@ -723,7 +971,10 @@
         moreBtn.setAttribute('data-testid', 'ag-cm-native-more');
         moreBtn.innerHTML = `<span class="ag-cm-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></span><span class="ag-cm-item-label"></span>`;
         moreBtn.querySelector('.ag-cm-item-label').textContent = copy.nativeMoreOptions;
-        moreBtn.addEventListener('mouseenter', closeSubmenu);
+        moreBtn.addEventListener('mouseenter', () => {
+          syncMenuHoverIndex(menu, moreBtn, false);
+          closeSubmenu();
+        });
         moreBtn.addEventListener('click', () => {
           closeMenu();
           try { kebabBtn.click(); } catch { }
@@ -732,9 +983,14 @@
       }
 
       sr.appendChild(menu);
-      const pos = clampPosition(x, y, 210, 128, win);
-      menu.style.left = `${pos.left}px`;
-      menu.style.top = `${pos.top}px`;
+      activeMenuEl = menu;
+      activeMenuIndex = -1;
+      activeSubmenuOpenFn = openSubmenu;
+      activeSubmenuCloseFn = closeSubmenu;
+      activeSubmenuTriggerEl = statusTrigger;
+      const dims = measureMenuDimensions(menu, 210, 128);
+      const pos = computeMenuPlacement(x, y, dims.width, dims.height, win, 8);
+      applyMenuPlacement(menu, pos);
     }
 
     function handleContextMenu(ev) {
@@ -849,6 +1105,9 @@
     looksLikeLocalPathString,
     extractLocalFileTargetFromEvent,
     extractSidebarRowFromEvent,
+    computeMenuPlacement,
+    computeSubmenuPlacement,
+    buildMenuCss,
     createContextMenuHub
   };
 
