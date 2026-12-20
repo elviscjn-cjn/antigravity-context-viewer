@@ -12,6 +12,72 @@
   })();
 
   const NEXT_PROMPT_STYLE_ID = 'ag-next-prompt-style';
+  const NEXT_PROMPT_LRU_MAX = 32;
+  const NEXT_PROMPT_LRU_TTL_MS = 3 * 60 * 1000;
+  const nextPromptLruCache = new Map();
+  const nextPromptInFlightBySig = new Map();
+
+  function hashNextPromptContextString(str) {
+    const s = String(str || '');
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s.charCodeAt(i);
+      h1 ^= ch;
+      h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 ^= (ch + ((i & 0xff) << 1));
+      h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    }
+    return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+  }
+
+  function buildRendererNextPromptSignature({ turns, model, lang, taskMarkdown }) {
+    const recent = Array.isArray(turns)
+      ? turns.slice(-6).map(tr => `${tr?.role || ''}:${tr?.sourceType || ''}:${String(tr?.text || '').slice(-420)}`).join('\n')
+      : '';
+    const taskPart = typeof taskMarkdown === 'string' ? taskMarkdown.slice(-400) : '';
+    const contextHash = hashNextPromptContextString(`${recent}\n#task#\n${taskPart}`);
+    const modelDim = String(model || 'default').trim().toLowerCase();
+    const langDim = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN')).trim().toLowerCase();
+    return `${contextHash}|${modelDim}|${langDim}`;
+  }
+
+  function readRendererNextPromptLru(sig, nowMs = Date.now()) {
+    if (!sig) return null;
+    const hit = nextPromptLruCache.get(sig);
+    if (!hit) return null;
+    if (hit.expiresAt <= nowMs) {
+      nextPromptLruCache.delete(sig);
+      return null;
+    }
+    nextPromptLruCache.delete(sig);
+    nextPromptLruCache.set(sig, hit);
+    return hit.entry;
+  }
+
+  function writeRendererNextPromptLru(sig, entry, nowMs = Date.now()) {
+    if (!sig || !entry || !entry.suggestion) return;
+    if (nextPromptLruCache.has(sig)) nextPromptLruCache.delete(sig);
+    nextPromptLruCache.set(sig, {
+      entry: { ...entry },
+      expiresAt: nowMs + NEXT_PROMPT_LRU_TTL_MS
+    });
+    while (nextPromptLruCache.size > NEXT_PROMPT_LRU_MAX) {
+      const oldest = nextPromptLruCache.keys().next().value;
+      if (oldest === undefined) break;
+      nextPromptLruCache.delete(oldest);
+    }
+  }
+
+  function isNextPromptReducedMotion() {
+    try {
+      return Boolean(typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+    } catch {
+      return false;
+    }
+  }
+
   // The bundle initializes the typing predictor after this module.
   let nextPromptVoice;
   function getNextPromptVoice() {
@@ -31,6 +97,7 @@
     ghostEl: null,
     ghostTextEl: null,
     anchorHostEl: null,
+    enterRafId: null,
     isComposing: false,
     attemptedTurnKeys: new Set(),
     lastDiagnostics: null,
@@ -43,6 +110,8 @@
       shownCount: 0,
       acceptedCount: 0,
       sentCount: 0,
+      cacheHits: 0,
+      singleFlightHits: 0,
       lastAcceptedText: ''
     }
   };
@@ -111,7 +180,7 @@
       const st = document.createElement('style');
       st.id = NEXT_PROMPT_STYLE_ID;
       const alignMod = typeof window !== 'undefined' ? window.AGNextPromptAlignment : null;
-      st.textContent = (alignMod && typeof alignMod.ALIGNED_GHOST_CSS === 'string' && alignMod.ALIGNED_GHOST_CSS.trim())
+      const baseCss = (alignMod && typeof alignMod.ALIGNED_GHOST_CSS === 'string' && alignMod.ALIGNED_GHOST_CSS.trim())
         ? alignMod.ALIGNED_GHOST_CSS
         : `
         .ag-np-inline-host.ag-np-inline-host-relative {
@@ -181,6 +250,37 @@
           font-weight: 450;
         }
       `;
+      const gpuMotionCss = `
+        .ag-np-ghost.ag-np-inline-ghost.ag-np-entering {
+          opacity: 0 !important;
+          transform: translate3d(0, 3px, 0) !important;
+          will-change: transform, opacity;
+        }
+        .ag-np-ghost.ag-np-inline-ghost.ag-np-visible {
+          opacity: 1 !important;
+          transform: translate3d(0, 0, 0) !important;
+          transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+          will-change: transform, opacity;
+        }
+        .ag-np-ghost.ag-np-inline-ghost.ag-np-dismissed,
+        .ag-np-ghost.ag-np-inline-ghost[hidden] {
+          opacity: 0 !important;
+          transform: none !important;
+          transition: none !important;
+          will-change: auto !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .ag-np-ghost.ag-np-inline-ghost,
+          .ag-np-ghost.ag-np-inline-ghost.ag-np-entering,
+          .ag-np-ghost.ag-np-inline-ghost.ag-np-visible {
+            transition: none !important;
+            animation: none !important;
+            transform: none !important;
+            will-change: auto !important;
+          }
+        }
+      `;
+      st.textContent = `${baseCss}\n${gpuMotionCss}`;
       document.head.appendChild(st);
     } catch { }
   }
@@ -440,6 +540,10 @@
   function dismissNextPromptSuggestion(invalidateInFlight = false) {
     nextPromptObserver?.disconnect();
     nextPromptObserver = null;
+    if (nextPromptState.enterRafId !== null && nextPromptState.enterRafId !== undefined) {
+      try { cancelAnimationFrame(nextPromptState.enterRafId); } catch { }
+      nextPromptState.enterRafId = null;
+    }
     cancelNextPromptAccepting();
     if (invalidateInFlight) {
       nextPromptState.seq++;
@@ -456,6 +560,10 @@
       nextPromptState.ghostTextEl.classList?.remove?.('ag-np-particle-pending');
     }
     if (nextPromptState.ghostEl) {
+      // 0ms 瞬时消隐：立即剥离入场态并标记 dismissed，避免 transition 拖尾导致与用户输入首字重叠
+      nextPromptState.ghostEl.classList?.remove?.('ag-np-entering');
+      nextPromptState.ghostEl.classList?.remove?.('ag-np-visible');
+      nextPromptState.ghostEl.classList?.add?.('ag-np-dismissed');
       nextPromptState.ghostEl.hidden = true;
     }
     try {
@@ -884,9 +992,31 @@
     textSpan.textContent = suggestionText;
     if (nextPromptState.tabHintEl) nextPromptState.tabHintEl.hidden = false;
     ghost.removeAttribute?.('data-ag-np-accepting');
+    if (nextPromptState.enterRafId !== null && nextPromptState.enterRafId !== undefined) {
+      try { cancelAnimationFrame(nextPromptState.enterRafId); } catch { }
+      nextPromptState.enterRafId = null;
+    }
+    ghost.classList?.remove?.('ag-np-dismissed');
+    const reduceMotion = isNextPromptReducedMotion();
+    if (reduceMotion || typeof requestAnimationFrame !== 'function') {
+      ghost.classList?.remove?.('ag-np-entering');
+      ghost.classList?.add?.('ag-np-visible');
+    } else {
+      ghost.classList?.remove?.('ag-np-visible');
+      ghost.classList?.add?.('ag-np-entering');
+    }
     // 先取消 hidden 再同步几何，确保多行折行后的 scrollHeight 可精确测量并自动撑高编辑器
     ghost.hidden = false;
     syncInlineGhostGeometry(ghost, editor, anchorParent);
+    if (!reduceMotion && typeof requestAnimationFrame === 'function') {
+      const targetGhost = ghost;
+      nextPromptState.enterRafId = requestAnimationFrame(() => {
+        nextPromptState.enterRafId = null;
+        if (!targetGhost || targetGhost.hidden || nextPromptState.ghostEl !== targetGhost || !nextPromptState.suggestion) return;
+        targetGhost.classList?.remove?.('ag-np-entering');
+        targetGhost.classList?.add?.('ag-np-visible');
+      });
+    }
     if (nextPromptState.anchorHostEl && nextPromptState.anchorHostEl !== anchorParent) {
       nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
       toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false);
@@ -1409,6 +1539,19 @@
       }
     };
     const onKeyResume = (e) => getNextPromptVoice()?.resume(e.target);
+    const onBeforeInput = (e) => {
+      onKeyResume(e);
+      if (!nextPromptState.suggestion) return;
+      const comp = e.target?.closest?.('.surface-composer');
+      if (!comp || comp.closest?.('#ag-context-meter')) return;
+      if (nextPromptState.composerEl && comp !== nextPromptState.composerEl) return;
+      const inputType = String(e.inputType || '');
+      const hasInsertedPayload = (typeof e.data === 'string' && e.data.length > 0)
+        || inputType.startsWith('insert');
+      if (hasInsertedPayload) {
+        dismissNextPromptSuggestion(true);
+      }
+    };
     const onKeyDown = (e) => {
       onKeyResume(e);
       if (!nextPromptState.suggestion) return;
@@ -1434,6 +1577,22 @@
         return;
       }
       const inIme = Boolean(e.isComposing || e.keyCode === 229 || nextPromptState.isComposing);
+      // 用户开始手动打字或触发 IME 首键时，0ms 瞬时消隐幽灵字零重叠
+      const isDirectTypingKey = !e.ctrlKey && !e.metaKey && !e.altKey
+        && ((typeof e.key === 'string' && e.key.length === 1) || e.key === 'Process' || inIme);
+      if (isDirectTypingKey) {
+        const evTarget = e.target;
+        const targetInActiveComposer = Boolean(
+          evTarget === editor
+          || editor.contains?.(evTarget)
+          || comp.contains?.(evTarget)
+          || evTarget?.closest?.('.surface-composer') === comp
+        );
+        if (targetInActiveComposer) {
+          dismissNextPromptSuggestion(true);
+          return;
+        }
+      }
       if (e.key === 'Tab' && !e.repeat && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !inIme) {
         if (readEditorDraftText(editor).trim() !== '') return;
         if (!canSafelyInterceptGlobalKeyForNextPrompt(e, editor)) return;
@@ -1470,7 +1629,7 @@
     keyTarget.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onClickSend, true);
     document.addEventListener('pointerdown', onVoicePress, true);
-    document.addEventListener('beforeinput', onKeyResume, true);
+    document.addEventListener('beforeinput', onBeforeInput, true);
     unbindNextPromptListeners = () => {
       activeDisposers.delete(unbindNextPromptListeners);
       unbindNextPromptListeners = null;
@@ -1483,7 +1642,7 @@
         keyTarget.removeEventListener('keydown', onKeyDown, true);
         document.removeEventListener('click', onClickSend, true);
         document.removeEventListener('pointerdown', onVoicePress, true);
-        document.removeEventListener('beforeinput', onKeyResume, true);
+        document.removeEventListener('beforeinput', onBeforeInput, true);
       } catch { }
     };
     activeDisposers.add(unbindNextPromptListeners);
@@ -1573,6 +1732,57 @@
     if (nextPromptState.attemptedTurnKeys.has(turnKey) && opts.force !== true) {
       return { skipped: true, reason: 'already_predicted_for_turn' };
     }
+
+    const resolvedModel = opts.model || resolveNextPromptModelAlias();
+    const resolvedLang = opts.language || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN');
+    const contextSig = turns.length > 0
+      ? buildRendererNextPromptSignature({
+          turns,
+          model: resolvedModel,
+          lang: resolvedLang,
+          taskMarkdown: opts.taskMarkdown
+        })
+      : '';
+    const canUseLru = Boolean(contextSig && opts.bypassCache !== true);
+
+    if (canUseLru) {
+      const cached = readRendererNextPromptLru(contextSig);
+      if (cached && cached.suggestion) {
+        nextPromptState.attemptedTurnKeys.add(turnKey);
+        nextPromptState.routeId = routeId;
+        nextPromptState.turnKey = turnKey;
+        nextPromptState.model = cached.model || resolvedModel || null;
+        nextPromptState.metrics.cacheHits += 1;
+        nextPromptState.lastDiagnostics = {
+          at: Date.now(),
+          routeId,
+          turnKey,
+          stage: 'shown',
+          model: nextPromptState.model,
+          cacheHit: true,
+          latencyMs: 0
+        };
+        renderNextPromptGhost(composer, cached.suggestion);
+        recordNextPromptDiag({
+          source: opts.source,
+          routeId,
+          stage: 'cache_hit',
+          model: nextPromptState.model || '',
+          latencyMs: 0,
+          shown: Boolean(nextPromptState.ghostEl && !nextPromptState.ghostEl.hidden),
+          suggestionChars: cached.suggestion.length
+        });
+        return {
+          ok: true,
+          abstained: false,
+          suggestion: cached.suggestion,
+          model: nextPromptState.model,
+          cacheHit: true,
+          requestCount: 0
+        };
+      }
+    }
+
     recordNextPromptDiag({ source: opts.source, routeId, stage: 'requested' });
     nextPromptState.attemptedTurnKeys.add(turnKey);
 
@@ -1589,77 +1799,97 @@
         turnId: turnKey,
         turns,
         ...(opts.taskMarkdown !== undefined ? { taskMarkdown: opts.taskMarkdown } : {}),
-        ...((opts.model || resolveNextPromptModelAlias()) ? { model: opts.model || resolveNextPromptModelAlias() } : {}),
+        ...(resolvedModel ? { model: opts.model || resolveNextPromptModelAlias() } : {}),
         allowWhenDisabled: opts.force === true
       };
 
-      let res = null;
-      const ipcPredictFn = typeof window?.contextMeterAPI?.predictNextPrompt === 'function'
-        ? () => window.contextMeterAPI.predictNextPrompt(payload)
-        : null;
-      const canUseLivePredict = Boolean(
-        (typeof hasHostTransport === 'function' && hasHostTransport())
-        || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
-      );
-      const preferLivePredict = canUseLivePredict && (
-        !ipcPredictFn
-        || (typeof shouldPreferLiveHost === 'function' && shouldPreferLiveHost(Boolean(ipcPredictFn), '/predict-next-prompt'))
-      );
-      const invokeLivePredict = async () => {
-        if (typeof postLiveHttpEndpoint === 'function') {
-          const out = await postLiveHttpEndpoint('/predict-next-prompt', payload);
-          return (out && typeof out === 'object') ? out : { ok: false, error: 'empty_prediction_response' };
+      const dispatchTransportRequest = async () => {
+        const ipcPredictFn = typeof window?.contextMeterAPI?.predictNextPrompt === 'function'
+          ? () => window.contextMeterAPI.predictNextPrompt(payload)
+          : null;
+        const canUseLivePredict = Boolean(
+          (typeof hasHostTransport === 'function' && hasHostTransport())
+          || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
+        );
+        const preferLivePredict = canUseLivePredict && (
+          !ipcPredictFn
+          || (typeof shouldPreferLiveHost === 'function' && shouldPreferLiveHost(Boolean(ipcPredictFn), '/predict-next-prompt'))
+        );
+        const invokeLivePredict = async () => {
+          if (typeof postLiveHttpEndpoint === 'function') {
+            const out = await postLiveHttpEndpoint('/predict-next-prompt', payload);
+            return (out && typeof out === 'object') ? out : { ok: false, error: 'empty_prediction_response' };
+          }
+          const live = typeof window !== 'undefined' ? window.__AGContextMeterLive : null;
+          const url = typeof resolveLiveHttpUrl === 'function'
+            ? resolveLiveHttpUrl('/predict-next-prompt')
+            : (live?.port ? `http://127.0.0.1:${live.port}/predict-next-prompt` : '');
+          if (!url) return { ok: false, error: 'LIVE_BRIDGE_UNAVAILABLE' };
+          const headers = { 'Content-Type': 'application/json' };
+          if (live?.token) headers['X-AG-Context-Token'] = live.token;
+          const httpRes = await fetch(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload)
+          });
+          return httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+        };
+        if (preferLivePredict) {
+          try {
+            return await invokeLivePredict();
+          } catch (liveErr) {
+            if (ipcPredictFn) {
+              try {
+                return await ipcPredictFn();
+              } catch (ipcErr) {
+                return { ok: false, error: ipcErr?.message || liveErr?.message || 'prediction_request_failed' };
+              }
+            }
+            return { ok: false, error: liveErr?.message || 'prediction_request_failed' };
+          }
         }
-        const live = typeof window !== 'undefined' ? window.__AGContextMeterLive : null;
-        const url = typeof resolveLiveHttpUrl === 'function'
-          ? resolveLiveHttpUrl('/predict-next-prompt')
-          : (live?.port ? `http://127.0.0.1:${live.port}/predict-next-prompt` : '');
-        if (!url) return { ok: false, error: 'LIVE_BRIDGE_UNAVAILABLE' };
-        const headers = { 'Content-Type': 'application/json' };
-        if (live?.token) headers['X-AG-Context-Token'] = live.token;
-        const httpRes = await fetch(url, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload)
-        });
-        return httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+        if (ipcPredictFn) {
+          try {
+            return await ipcPredictFn();
+          } catch (ipcErr) {
+            if (canUseLivePredict) {
+              try {
+                return await invokeLivePredict();
+              } catch (liveErr) {
+                return { ok: false, error: liveErr?.message || ipcErr?.message || 'prediction_request_failed' };
+              }
+            }
+            return { ok: false, error: ipcErr?.message || 'prediction_request_failed' };
+          }
+        }
+        if (canUseLivePredict) {
+          try {
+            return await invokeLivePredict();
+          } catch (liveErr) {
+            return { ok: false, error: liveErr?.message || 'prediction_request_failed' };
+          }
+        }
+        return { ok: false, error: 'no_prediction_transport' };
       };
-      if (preferLivePredict) {
-        try {
-          res = await invokeLivePredict();
-        } catch (liveErr) {
-          if (ipcPredictFn) {
-            try {
-              res = await ipcPredictFn();
-            } catch (ipcErr) {
-              res = { ok: false, error: ipcErr?.message || liveErr?.message || 'prediction_request_failed' };
-            }
-          } else {
-            res = { ok: false, error: liveErr?.message || 'prediction_request_failed' };
-          }
-        }
-      } else if (ipcPredictFn) {
-        try {
-          res = await ipcPredictFn();
-        } catch (ipcErr) {
-          if (canUseLivePredict) {
-            try {
-              res = await invokeLivePredict();
-            } catch (liveErr) {
-              res = { ok: false, error: liveErr?.message || ipcErr?.message || 'prediction_request_failed' };
-            }
-          } else {
-            res = { ok: false, error: ipcErr?.message || 'prediction_request_failed' };
-          }
-        }
-      } else if (canUseLivePredict) {
-        try {
-          res = await invokeLivePredict();
-        } catch (liveErr) {
-          res = { ok: false, error: liveErr?.message || 'prediction_request_failed' };
-        }
+
+      let res = null;
+      let singleFlightHit = false;
+      if (contextSig && opts.bypassSingleFlight !== true && nextPromptInFlightBySig.has(contextSig)) {
+        singleFlightHit = true;
+        nextPromptState.metrics.singleFlightHits += 1;
+        res = await nextPromptInFlightBySig.get(contextSig);
       } else {
-        res = { ok: false, error: 'no_prediction_transport' };
+        const reqPromise = dispatchTransportRequest();
+        if (contextSig && opts.bypassSingleFlight !== true) {
+          nextPromptInFlightBySig.set(contextSig, reqPromise);
+        }
+        try {
+          res = await reqPromise;
+        } finally {
+          if (contextSig && nextPromptInFlightBySig.get(contextSig) === reqPromise) {
+            nextPromptInFlightBySig.delete(contextSig);
+          }
+        }
       }
 
       // 异步到达严格核对：会话切换 / 新轮开始 / 后端返回会话号不一致 / 输入框已填草稿 / 开关关闭，必须丢弃旧建议
@@ -1724,17 +1954,21 @@
       }
 
       nextPromptState.model = res.model || null;
+      if (canUseLru && sug) {
+        writeRendererNextPromptLru(contextSig, { suggestion: sug, model: nextPromptState.model });
+      }
       nextPromptState.lastDiagnostics = {
         at: Date.now(),
         routeId,
         turnKey,
         stage: 'shown',
         model: nextPromptState.model,
+        singleFlightHit,
         latencyMs: Date.now() - reqStartedAt
       };
       renderNextPromptGhost(currentComp, sug);
       recordNextPromptDiag({ source: opts.source, routeId, stage: 'shown', model: nextPromptState.model || payload.model || '', latencyMs: Date.now() - reqStartedAt, shown: Boolean(nextPromptState.ghostEl && !nextPromptState.ghostEl.hidden), suggestionChars: sug.length });
-      return { ok: true, abstained: false, suggestion: sug, model: nextPromptState.model };
+      return { ok: true, abstained: false, suggestion: sug, model: nextPromptState.model, ...(singleFlightHit ? { singleFlightHit: true, deduped: true } : {}) };
     } catch (e) {
       nextPromptState.inFlight = false;
       recordNextPromptDiag({ source: opts.source, routeId, stage: 'failed', reason: e?.message || 'predict_failed', latencyMs: Date.now() - reqStartedAt });
@@ -1750,6 +1984,8 @@
       toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false, { forceRestore: true });
     }
     nextPromptState.attemptedTurnKeys.clear();
+    nextPromptLruCache.clear();
+    nextPromptInFlightBySig.clear();
     try { nextPromptState.ghostEl?.remove?.(); } catch { }
     nextPromptState.ghostEl = null;
     nextPromptState.ghostTextEl = null;
