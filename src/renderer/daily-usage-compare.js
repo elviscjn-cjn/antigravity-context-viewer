@@ -421,8 +421,255 @@
     return sum;
   }
 
-  const ratio = (tokens, pp) => (Number.isFinite(tokens) && tokens > 0 && Number.isFinite(pp) && pp > 0.05 ? tokens / pp : null);
-  const diff = (a, b) => (Number.isFinite(a) && Number.isFinite(b) ? a - b : null);
+  const ratio = (tokens, pp) => (isFiniteNum(tokens) && Number(tokens) > 0 && isFiniteNum(pp) && Number(pp) > 0.05 ? Number(tokens) / Number(pp) : null);
+  const diff = (a, b) => (isFiniteNum(a) && isFiniteNum(b) ? Number(a) - Number(b) : null);
+
+  function safeDivide(numerator, denominator, minDenom = 1e-9) {
+    if (!isFiniteNum(numerator) || !isFiniteNum(denominator)) return null;
+    const denom = Number(denominator);
+    if (Math.abs(denom) <= minDenom) return null;
+    const res = Number(numerator) / denom;
+    return Number.isFinite(res) ? res : null;
+  }
+
+  const VERTICAL_BAR_DEFAULTS = Object.freeze({
+    maxPx: 54,
+    minNonZeroPx: 6,
+    zeroPx: 3,
+    missingPx: 14,
+    minScaleY: 0.06,
+    initialRiseScaleY: 0.72,
+    extremeRatioThreshold: 20,
+    durationMs: 180,
+    easing: 'cubic-bezier(0.23, 1, 0.32, 1)'
+  });
+
+  function clampFinite(val, min, max, fallback) {
+    if (!isFiniteNum(val)) return fallback;
+    const n = Number(val);
+    return Math.max(min, Math.min(max, n));
+  }
+
+  /**
+   * 检测系统/环境是否偏好减弱动态效果 (prefers-reduced-motion: reduce)
+   */
+  function isReducedMotionPreferred(winObj) {
+    try {
+      const w = winObj || (typeof window !== 'undefined' ? window : null);
+      if (w && typeof w.matchMedia === 'function') {
+        return Boolean(w.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 纵向对比柱状图自适应几何计算（带极值比例保护与 0 除保护）：
+   * - 较高有效柱顶格撑满 maxPx，较低有效柱按比例缩放；
+   * - 差距悬殊（例如今日 50M vs 昨日 0，或 100 vs 50M）时：
+   *   - 真 0 保持最小可见基准高度 zeroPx（绝不塌缩为 0px 或触发 0 除 NaN）；
+   *   - 极小非零值保持 minNonZeroPx（明显高于真 0 基准线），并标记 extremeClipped；
+   * - 缺失样本（null / undefined / NaN / Infinity）标记 missing=true 并返回虚线空槽高度 missingPx，绝不伪造 0。
+   */
+  function computeVerticalBarMetrics(todayRaw, yesterdayRaw, opts = {}) {
+    const maxPx = clampFinite(opts.maxPx, 12, 400, VERTICAL_BAR_DEFAULTS.maxPx);
+    const zeroPx = clampFinite(opts.zeroPx, 1, Math.floor(maxPx / 2), VERTICAL_BAR_DEFAULTS.zeroPx);
+    const minNonZeroPx = clampFinite(opts.minNonZeroPx, zeroPx + 1, maxPx, VERTICAL_BAR_DEFAULTS.minNonZeroPx);
+    const missingPx = clampFinite(opts.missingPx, 4, maxPx, VERTICAL_BAR_DEFAULTS.missingPx);
+    const minScaleY = clampFinite(opts.minScaleY, 0.01, 0.5, VERTICAL_BAR_DEFAULTS.minScaleY);
+    const extremeThreshold = clampFinite(opts.extremeRatioThreshold, 2, 1e9, VERTICAL_BAR_DEFAULTS.extremeRatioThreshold);
+
+    const tValid = isFiniteNum(todayRaw);
+    const yValid = isFiniteNum(yesterdayRaw);
+    const tVal = tValid ? Math.max(0, Number(todayRaw)) : null;
+    const yVal = yValid ? Math.max(0, Number(yesterdayRaw)) : null;
+    const maxVal = Math.max(tVal || 0, yVal || 0);
+
+    const buildBar = (valid, val) => {
+      if (!valid || val === null) {
+        const sc = clampFinite(missingPx / maxPx, minScaleY, 1, minScaleY);
+        return {
+          missing: true,
+          isZero: false,
+          isMax: false,
+          extremeClipped: false,
+          value: null,
+          px: missingPx,
+          ratio: 0,
+          scaleY: Number(sc.toFixed(4))
+        };
+      }
+      if (maxVal <= 0 || val <= 0) {
+        const sc = clampFinite(zeroPx / maxPx, minScaleY, 1, minScaleY);
+        return {
+          missing: false,
+          isZero: true,
+          isMax: false,
+          extremeClipped: false,
+          value: 0,
+          px: zeroPx,
+          ratio: 0,
+          scaleY: Number(sc.toFixed(4))
+        };
+      }
+      const rawRatio = safeDivide(val, maxVal, 0);
+      const boundedRatio = clampFinite(rawRatio, 0, 1, 0);
+      const linearPx = Math.round(boundedRatio * maxPx);
+      const extremeClipped = linearPx < minNonZeroPx;
+      const px = extremeClipped ? minNonZeroPx : Math.min(maxPx, Math.max(minNonZeroPx, linearPx));
+      const sc = clampFinite(px / maxPx, minScaleY, 1, 1);
+      return {
+        missing: false,
+        isZero: false,
+        isMax: val >= maxVal,
+        extremeClipped,
+        value: val,
+        px,
+        ratio: Number(boundedRatio.toFixed(6)),
+        scaleY: Number(sc.toFixed(4))
+      };
+    };
+
+    const today = buildBar(tValid, tVal);
+    const yesterday = buildBar(yValid, yVal);
+
+    let isExtremeGap = false;
+    if (tValid && yValid) {
+      if ((tVal > 0 && yVal === 0) || (yVal > 0 && tVal === 0)) {
+        isExtremeGap = true;
+      } else if (tVal > 0 && yVal > 0) {
+        const hi = Math.max(tVal, yVal);
+        const lo = Math.min(tVal, yVal);
+        const gapRatio = safeDivide(hi, lo, 0);
+        isExtremeGap = gapRatio !== null && gapRatio >= extremeThreshold;
+      }
+    }
+
+    const safeRatio = (tValid && yValid) ? safeDivide(tVal, yVal, 0) : null;
+    const safeDeltaPct = (tValid && yValid && yVal > 0)
+      ? safeDivide((tVal - yVal) * 100, yVal, 0)
+      : null;
+
+    return {
+      today,
+      yesterday,
+      maxVal,
+      isExtremeGap,
+      safeRatio: safeRatio !== null ? Number(safeRatio.toFixed(4)) : null,
+      safeDeltaPct: safeDeltaPct !== null ? Number(safeDeltaPct.toFixed(2)) : null
+    };
+  }
+
+  /**
+   * 计算柱体 GPU transform: scaleY(...) 过渡样式配置（自动响应 prefers-reduced-motion 直切）
+   */
+  function buildVerticalBarStyleProps(barMetric, opts = {}) {
+    const reducedMotion = typeof opts.reducedMotion === 'boolean'
+      ? opts.reducedMotion
+      : isReducedMotionPreferred(opts.window);
+    const durationMs = clampFinite(opts.durationMs, 0, 2000, VERTICAL_BAR_DEFAULTS.durationMs);
+    const easing = typeof opts.easing === 'string' && opts.easing.trim()
+      ? opts.easing.trim()
+      : VERTICAL_BAR_DEFAULTS.easing;
+    const px = clampFinite(barMetric?.px, 1, 400, VERTICAL_BAR_DEFAULTS.zeroPx);
+    const staticBar = Boolean(reducedMotion || !barMetric || barMetric.missing || barMetric.isZero || durationMs <= 0);
+    const fromScale = staticBar
+      ? 1
+      : clampFinite(opts.fromScaleY, 0.05, 0.99, VERTICAL_BAR_DEFAULTS.initialRiseScaleY);
+
+    return {
+      height: `${px}px`,
+      transformOrigin: 'bottom center',
+      fromTransform: `scaleY(${fromScale})`,
+      toTransform: 'scaleY(1)',
+      transition: staticBar ? 'none' : `transform ${durationMs}ms ${easing}`,
+      willChange: staticBar ? 'auto' : 'transform',
+      reducedMotion: Boolean(reducedMotion),
+      animate: !staticBar
+    };
+  }
+
+  /**
+   * 将 GPU transform: scaleY(...) 顺滑生长微动效应用到纵向柱体 DOM 节点（支持 prefers-reduced-motion 直切与卸载清理）
+   */
+  function applyVerticalBarTransition(barEl, barMetric, opts = {}) {
+    if (!barEl || !barEl.style) return () => {};
+    const props = buildVerticalBarStyleProps(barMetric, opts);
+    barEl.style.height = props.height;
+    barEl.style.transformOrigin = props.transformOrigin;
+    barEl.setAttribute?.('data-bar-px', String(clampFinite(barMetric?.px, 1, 400, VERTICAL_BAR_DEFAULTS.zeroPx)));
+    barEl.setAttribute?.('data-bar-scale-y', String(barMetric?.scaleY ?? 1));
+    if (barMetric?.extremeClipped) barEl.setAttribute?.('data-extreme-clipped', 'true');
+    else barEl.removeAttribute?.('data-extreme-clipped');
+
+    if (!props.animate) {
+      barEl.style.transition = 'none';
+      barEl.style.willChange = 'auto';
+      barEl.style.transform = props.toTransform;
+      return () => {};
+    }
+
+    const winObj = opts.window || (typeof window !== 'undefined' ? window : null);
+    const rafFn = typeof winObj?.requestAnimationFrame === 'function'
+      ? winObj.requestAnimationFrame.bind(winObj)
+      : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+    const cancelRafFn = typeof winObj?.cancelAnimationFrame === 'function'
+      ? winObj.cancelAnimationFrame.bind(winObj)
+      : (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+
+    let rafId = null;
+    let cleanupTimer = null;
+    let cancelled = false;
+
+    barEl.style.willChange = props.willChange;
+    barEl.style.transition = 'none';
+    barEl.style.transform = props.fromTransform;
+
+    const commitFinal = () => {
+      if (cancelled) return;
+      barEl.style.transition = props.transition;
+      barEl.style.transform = props.toTransform;
+      const durMs = clampFinite(opts.durationMs, 0, 2000, VERTICAL_BAR_DEFAULTS.durationMs);
+      cleanupTimer = setTimeout(() => {
+        cleanupTimer = null;
+        if (!cancelled && barEl.style) {
+          barEl.style.willChange = 'auto';
+        }
+      }, durMs + 40);
+    };
+
+    if (rafFn) {
+      rafId = rafFn(() => {
+        rafId = null;
+        commitFinal();
+      });
+    } else {
+      commitFinal();
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null && cancelRafFn) {
+        try { cancelRafFn(rafId); } catch { }
+        rafId = null;
+      }
+      if (cleanupTimer !== null) {
+        clearTimeout(cleanupTimer);
+        cleanupTimer = null;
+      }
+    };
+  }
+
+  /**
+   * 基于 buildDailyComparison 结果一次性构建三组纵向对比柱图模型（tokens / 5h / 7d）
+   */
+  function buildComparisonChartModel(cmp, opts = {}) {
+    return {
+      tokens: computeVerticalBarMetrics(cmp?.today?.tokens, cmp?.yesterdaySameTime?.tokens, opts),
+      q5: computeVerticalBarMetrics(cmp?.today?.q5, cmp?.yesterdaySameTime?.q5, opts),
+      q7: computeVerticalBarMetrics(cmp?.today?.q7, cmp?.yesterdaySameTime?.q7, opts)
+    };
+  }
 
   /**
    * 生成今日 / 昨日同时刻 / 昨日全天对比。
@@ -533,7 +780,7 @@
         yFull7: sumQuota(yRec, 'weekly', pk).pp
       };
     }
-    return {
+    const comparison = {
       accountKey,
       todayKey,
       yesterdayKey: yKey,
@@ -576,6 +823,8 @@
       },
       pools
     };
+    comparison.chartMetrics = buildComparisonChartModel(comparison, options?.chartOptions || {});
+    return comparison;
   }
 
   function loadState(storage) {
@@ -594,6 +843,7 @@
     STORE_KEY,
     KEEP_DAYS,
     CHECKPOINT_MIN_GAP_MS,
+    VERTICAL_BAR_DEFAULTS,
     localDayKey,
     localDayStartMs,
     previousDayKey,
@@ -607,6 +857,12 @@
     pruneOldDays,
     mergeStates,
     sumSparseBucketsUpTo,
+    safeDivide,
+    isReducedMotionPreferred,
+    computeVerticalBarMetrics,
+    buildVerticalBarStyleProps,
+    applyVerticalBarTransition,
+    buildComparisonChartModel,
     buildDailyComparison,
     loadState,
     saveState
