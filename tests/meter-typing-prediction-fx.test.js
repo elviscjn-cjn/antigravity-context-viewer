@@ -1019,7 +1019,7 @@ test('7. 设置页控件 HTML/CSS 规范、三语零括号与零原型路径泄�
 
   // 搜索索引条目结构完整性
   const entries = fxMod.buildTypingPredictionSearchEntries();
-  assert.equal(entries.length, 13, '应为全部设置行生成搜索索引条目（含启用智能续写预测与预测推理后端）');
+  assert.equal(entries.length, 16, '应为全部设置行生成搜索索引条目（含智能续写预测、推理后端及外部模型/自定义端点/严格隔离 3 项）');
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length, '搜索条目 ID 必须唯一');
 });
 

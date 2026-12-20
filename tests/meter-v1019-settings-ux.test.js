@@ -162,7 +162,7 @@ test('5.6 设置单滚动条根治、右上角全主题零色差融合、并排 
   assert.match(HOST_SETTINGS_SRC, /data-ag-cm-pane-ancestor/, '必须对 activeSplitRow 与 activeContentPane 之间的中间滚动层做精确标记并在还原时无损移除');
 
   // 2. 全主题右上角零色差融合、2.40.0 并排三栏完整宿主保留与 46px 顶栏齐平
-  assert.match(MAIN_SRC, /html\[data-ag-aux-panel-open="true"\]:not\(\.ag-dynbg-active\)\s+\.agy-sheet/, '常规深浅色辅助栏开启态必须统一 .agy-sheet 顶栏背景色');
+  assert.match(MAIN_SRC, /html\[data-ag-aux-panel-open="true"\]:not\(\.ag-dynbg-active\)(?::not\(\[data-ag-browser-hole-active="true"\]\))?\s+\.agy-sheet/, '常规深浅色辅助栏开启态必须统一 .agy-sheet 顶栏背景色（并在浏览器挖洞态自动排除防黑屏）');
   assert.match(MAIN_SRC, /\[data-testid="window-controls-reserve"\]/, '必须消融宿主右上角 window-controls-reserve 实心矩形背景');
   assert.match(MAIN_SRC, /\[data-testid="custom-window-controls"\]/, '必须透明化 custom-window-controls 常态底色');
   assert.match(MAIN_SRC, /\[data-ag-aux-split-single="true"\]\s*>\s*\[data-side-panel-strip\]/, '无宿主内容的单插件并排态必须折叠空置的 46px 宿主原生标签条');

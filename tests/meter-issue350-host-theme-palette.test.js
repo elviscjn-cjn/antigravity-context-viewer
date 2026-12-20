@@ -639,7 +639,7 @@ test('Issue #350: full-session-panel canvas palette adapts live to host theme to
     // Semantic data-vis colors stay intact
     assert.equal(slatePal.b, '#5F8DE8');
     assert.equal(slatePal.t, '#3E9E8F');
-    assert.equal(slatePal.out, '#8C72D8');
+    assert.equal(slatePal.out, '#3B87E8');
 
     // 2. Live switch to Warm Sepia light theme
     isLight = true;
@@ -654,6 +654,7 @@ test('Issue #350: full-session-panel canvas palette adapts live to host theme to
     assert.equal(sepiaPal.tipBg, 'rgba(249,246,241,0.97)');
     assert.equal(sepiaPal.text, '#3d3228');
     assert.equal(sepiaPal.sub, '#6a5b4d');
+    assert.equal(sepiaPal.out, '#2E74D6');
     ctrl.dispose();
   } finally {
     if (prevWin === undefined) delete global.window;

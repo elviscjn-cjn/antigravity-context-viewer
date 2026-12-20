@@ -688,12 +688,12 @@ test('个人用量页「缓存记录」子页：使用独立 createRequestsTable
   assert.match(src, /mountCacheRecords: \(containerEl, opts = \{\}\) => mountProfileRequestsTable\(containerEl,/);
   // 原面板数据刷新时通知已挂载独立实例增量更新
   assert.match(src, /for \(const holder of reqTableInstances\) \{\s*try \{ holder\.update\(\{ force: false \}\); \} catch \{ \}/);
-  // 个人页：6 子页签（含第 6 子页「套餐设置」）、顶栏 section=cache 直达、缓存页原地刷新不销毁表格、切走/关闭时卸载
-  assert.match(views, /for \(const sk of \['tokens', 'models', 'cost', 'requests', 'cache', 'plan'\]\)/);
+  // 个人页：子页签（含「套餐设置」与动态「使用情况和计费」）、顶栏 section=cache 直达、缓存页原地刷新不销毁表格、切走/关闭时卸载
+  assert.match(views, /for \(const sk of \['tokens', 'models', 'cost', 'requests', 'cache', 'plan'(?:,\s*\.\.\.\(billingCenter \? \['usage-billing'\] : \[\]\))?\]\)/);
   assert.match(views, /if \(section === 'cache'\) profileSubtab = 'cache';/);
   assert.match(views, /profileCacheRecordsCtrl = typeof deps\.mountCacheRecords === 'function'\s*\? deps\.mountCacheRecords\(mountEl,/);
   assert.match(views, /if \(existingCacheMount\)/);
-  assert.match(views, /function closeProfileHome\(opts = \{\}\) \{\s*destroyProfileCacheRecords\(\);/);
+  assert.match(views, /function closeProfileHome\(opts = \{\}\) \{\s*(?:billingMount\?\.destroy\(\);\s*billingMount = null;\s*)?destroyProfileCacheRecords\(\);/);
   assert.match(views, /cache: '缓存记录'/);
   assert.match(tableMod, /function createRequestsTable\(container, options = \{\}\)/);
 });

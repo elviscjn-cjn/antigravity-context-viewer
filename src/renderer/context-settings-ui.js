@@ -11486,15 +11486,21 @@ svg[hidden] {
 
     var viewToggle = byId(root, 'ag-ac-view-toggle');
     if (viewToggle) {
-      ensureLiquidGlassSegControl(viewToggle);
-      viewToggle.addEventListener('click', function (e) {
-        var evEl = resolveEventEl(e);
-        var btn = evEl && evEl.closest ? evEl.closest('[data-ac-view]') : null;
+      var applyAccountsViewBtn = function (btn) {
         if (!btn) return;
         var nextView = btn.getAttribute('data-ac-view') === 'cards' ? 'cards' : 'list';
         if (nextView === localState.viewMode) return;
         localState.viewMode = nextView;
         if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+      };
+      viewToggle.addEventListener('click', function (e) {
+        if (e && e.isTrusted && e.detail > 0) return;
+        var evEl = resolveEventEl(e);
+        var btn = evEl && evEl.closest ? evEl.closest('[data-ac-view]') : null;
+        applyAccountsViewBtn(btn);
+      });
+      ensureLiquidGlassSegControl(viewToggle, {
+        onSelect: applyAccountsViewBtn
       });
       viewToggle.addEventListener('keydown', function (e) {
         if (e.altKey || e.ctrlKey || e.metaKey) return;

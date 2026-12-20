@@ -21374,7 +21374,11 @@
       --fsp-a: var(--ag-viz-status-warn, #E2B266);
       --fsp-g: var(--ag-viz-status-ok, #86C994);
       --fsp-x: var(--ag-viz-status-error, #F08A8A);
-      --fsp-p: var(--ag-viz-output-mid, #8C72D8);
+      --fsp-p: #38A3C7;
+      --ag-viz-output-mid: #3B87E8;
+      --ag-viz-output-strong: #6899D6;
+      --ag-viz-thinking-mid: #38A3C7;
+      --ag-viz-thinking-strong: #5CC0DE;
       --fsp-m: var(--ag-host-fg-muted, var(--ag-viz-system-strong, #A3AFC2));
       --fsp-ui-accent: var(--ag-host-accent, var(--primary, var(--ag-viz-fresh-strong, #8DB0F5)));
       --fsp-bg: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--ag-bg-panel, #0C0C0D)))));
@@ -21421,7 +21425,11 @@
       --fsp-a: var(--ag-viz-status-warn, #946014);
       --fsp-g: var(--ag-viz-status-ok, #2F7A40);
       --fsp-x: var(--ag-viz-status-error, #C53030);
-      --fsp-p: var(--ag-viz-output-mid, #9B82E0);
+      --fsp-p: #2389AD;
+      --ag-viz-output-mid: #2E74D6;
+      --ag-viz-output-strong: #4E7FBF;
+      --ag-viz-thinking-mid: #2389AD;
+      --ag-viz-thinking-strong: #2E9EC2;
       --fsp-m: var(--ag-host-fg-muted, var(--ag-viz-system-strong, #64748B));
       --fsp-ui-accent: var(--ag-host-accent, var(--primary, var(--ag-viz-fresh-strong, #3B6FD8)));
       --fsp-bg: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--ag-bg-panel, #F2F2F4)))));
@@ -21706,16 +21714,17 @@
     .fsp-magy { height: 1.5px; }
     .fsp-rzhud { position: absolute; pointer-events: none; z-index: 46; display: none; padding: 4px 8px; border-radius: 6px; background: var(--fsp-pop-bg); border: 1px solid var(--fsp-b); color: var(--fsp-fg-strong); font: 11px/15px "Cascadia Mono", Consolas, monospace; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35); white-space: nowrap; }
 
-    .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 12px; scroll-padding-bottom: 12px; }
+    .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 0; scroll-padding-bottom: 4px; }
     .fsp-bd.fsp-bd-scrollfade {
-      -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 14px), transparent 100%);
-      mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 14px), transparent 100%);
+      mask-image: none;
+      -webkit-mask-image: none;
     }
     .fsp-card.fsp-compact-tbl .fsp-tbl th,
     .fsp-card.fsp-compact-tbl .fsp-tbl td { height: 17px; line-height: 15px; }
     .fsp-card.fsp-compact-tbl .fsp-tb { margin: 2px 0 4px; }
     .fsp-card.fsp-ov-compact .fsp-k { grid-auto-rows: minmax(0, 1fr); margin-top: 4px; }
-    .fsp-card.fsp-ov-compact .fsp-k > div { padding: 3px 5px 10px 7px; }
+    .fsp-card.fsp-ov-compact .fsp-k > div { padding: 3px 5px 16px 7px; }
+    .fsp-card.fsp-ov-compact .fsp-kbg { height: 16px; }
     .fsp-card.fsp-ov-compact .fsp-k b { font-size: 16px; line-height: 18px; }
     .fsp-card.fsp-ov-compact .fsp-k span { font-size: 10px; line-height: 14px; }
     .fsp-split2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 12px; overflow: hidden; }
@@ -21748,8 +21757,8 @@
     .fsp-seg { display: flex; gap: 3px; }
     .fsp-seg i { width: 12px; height: 6px; border-radius: 2px; background: rgba(128, 128, 128, 0.22); display: block; }
     .fsp-k { display: grid; margin-top: 6px; border-top: 1px solid var(--fsp-ln); flex: 1; min-height: 0; }
-    .fsp-k > div { position: relative; padding: 4px 4px 13px 6px; border-inline-start: 1px solid var(--fsp-ln); min-width: 0; white-space: nowrap; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: background-color 160ms ease, box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
-    .fsp-card.fsp-fs .fsp-k > div { padding-bottom: 26px; }
+    .fsp-k > div { position: relative; padding: 4px 5px 19px 6px; border-inline-start: 1px solid var(--fsp-ln); min-width: 0; white-space: nowrap; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: background-color 160ms ease, box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .fsp-card.fsp-fs .fsp-k > div { padding-bottom: 29px; }
     .fsp-k > div.fsp-f { border-inline-start: 0; padding-inline-start: 2px; }
     .fsp-k > div:hover { background: rgba(91, 147, 248, 0.09); transform: translateY(-0.5px); }
     .fsp-k > div.fsp-on { background: rgba(91, 147, 248, 0.15); box-shadow: inset 0 -2px 0 var(--fsp-b); }
@@ -21763,8 +21772,8 @@
     .fsp-k > div.fsp-scoped b.fsp-wa, .fsp-k > div.fsp-on b.fsp-wa { color: var(--fsp-a); }
     .fsp-k > div.fsp-scoped b.fsp-bad, .fsp-k > div.fsp-on b.fsp-bad { color: var(--fsp-x); }
     .fsp-k > div.fsp-scoped b.fsp-ok, .fsp-k > div.fsp-on b.fsp-ok { color: var(--fsp-g); }
-    .fsp-kbg { position: absolute; left: 0; right: 0; bottom: 1px; width: 100%; height: 13px; opacity: 0.48; pointer-events: none; }
-    .fsp-card.fsp-fs .fsp-kbg { height: 24px; bottom: 1px; }
+    .fsp-kbg { position: absolute; left: 0; right: 0; bottom: 1px; width: 100%; height: 20px; opacity: 0.96; pointer-events: none; }
+    .fsp-card.fsp-fs .fsp-kbg { height: 28px; bottom: 1px; }
     .fsp-k > div[data-fsp-brush="1"] .fsp-kbg { pointer-events: auto; cursor: grab; }
     .fsp-k > div[data-fsp-brush="1"] .fsp-kbg:active { cursor: grabbing; }
     .fsp-root.fsp-brushing, .fsp-root.fsp-brushing * { cursor: grabbing !important; user-select: none !important; }
@@ -22327,3 +22336,718 @@
     #fsp-pbar:has([data-fsp-act="resetpreset"]) { column-gap:2px; }
     #fsp-pbar:has([data-fsp-act="resetpreset"]) .fsp-pbtn { gap:1px; padding-inline:3px; }
     #fsp-pbar:has([data-fsp-act="resetpreset"]) .fsp-pbtn:not(.fsp-on) .fsp-cntbadge { display:none; }
+
+    /* =========================================================================
+       12 卡重塑多视图滑动胶囊、360° 刷新旋钮、单维切换条与 WizTree 层级导航
+       ========================================================================= */
+    @keyframes fspSpin360 {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .fsp-rfbtn {
+      appearance: none;
+      flex: none;
+      width: 18px;
+      height: 17px;
+      padding: 0;
+      border-radius: 5px;
+      border: 1px solid var(--fsp-ln);
+      background: rgba(128, 128, 128, 0.08);
+      color: var(--fsp-m);
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+      transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .fsp-rfbtn:hover { color: var(--fsp-fg-strong); border-color: color-mix(in srgb, var(--fsp-fg) 28%, transparent); background: var(--fsp-hover-row); }
+    .fsp-rfbtn:active { transform: scale(0.93); }
+    .fsp-rfbtn svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+    .fsp-rfbtn.fsp-spinning svg,
+    [data-fsp-act="rescan"].fsp-spinning svg,
+    [data-fsp-act="rescan"].fsp-spinning .fsp-rf-ico {
+      animation: fspSpin360 540ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    [data-fsp-act="rescan"] .fsp-rf-ico { display: inline-block; line-height: 1; }
+
+    .fsp-vseg {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 1.5px;
+      gap: 1px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--fsp-fg) 5.5%, transparent);
+      border: 1px solid var(--fsp-ln);
+      isolation: isolate;
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .fsp-vseg::-webkit-scrollbar { display: none; }
+    .fsp-vseg-ind {
+      position: absolute;
+      left: 0;
+      top: 1.5px;
+      bottom: 1.5px;
+      z-index: -1;
+      border-radius: 4.5px;
+      background: var(--fsp-card-bg);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), inset 0 0 0 1px color-mix(in srgb, var(--fsp-fg) 15%, transparent);
+      pointer-events: none;
+      transition: transform 170ms cubic-bezier(0.23, 1, 0.32, 1), width 170ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-vseg-ind,
+    :host([data-panel-tone="light"]) .fsp-vseg-ind {
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), inset 0 0 0 1px color-mix(in srgb, var(--fsp-fg) 13%, transparent);
+    }
+    .fsp-vseg button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--fsp-m);
+      font-size: 10px;
+      line-height: 14px;
+      font-weight: 400;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+      padding: 0 6px;
+      height: 15px;
+      border-radius: 4.5px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      transition: color 140ms ease, background-color 140ms ease, transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .fsp-vseg button:hover { color: var(--fsp-fg-strong); }
+    .fsp-vseg button:active { transform: scale(0.96) !important; }
+    .fsp-vseg button.fsp-on { color: var(--fsp-fg-strong); font-weight: 450; }
+    .fsp-vseg:not([data-sliding="1"]) button.fsp-on {
+      background: var(--fsp-card-bg);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px color-mix(in srgb, var(--fsp-fg) 15%, transparent);
+    }
+    .fsp-subbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 6px;
+      margin: 0 0 4px;
+      min-width: 0;
+    }
+
+    /* 01 卡顶栏连续平滑进度条（与 .fsp-seg 步进格协同展示） */
+    .fsp-task-pbar {
+      display: inline-flex;
+      align-items: center;
+      width: 42px;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(128, 128, 128, 0.22);
+      overflow: hidden;
+      flex: none;
+    }
+    .fsp-task-pbar > i {
+      display: block;
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #338CED 0%, #00A888 100%);
+      transition: width 260ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-task-pbar > i,
+    :host([data-panel-tone="light"]) .fsp-task-pbar > i {
+      background: linear-gradient(90deg, #2563EB 0%, #008A70 100%);
+    }
+
+    /* 柱状图公用「单维指标点击切换胶囊条」 */
+    .fsp-dimbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 3px 5px;
+      margin: 2px 0 5px;
+      min-width: 0;
+    }
+    .fsp-dimpill {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 5px;
+      border: 1px solid var(--fsp-ln);
+      background: color-mix(in srgb, var(--fsp-fg) 3.5%, transparent);
+      color: var(--fsp-fg-sub);
+      font-size: 10px;
+      line-height: 16px;
+      font-weight: 400;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, sans-serif);
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .fsp-dimpill:hover {
+      color: var(--fsp-fg-strong);
+      border-color: color-mix(in srgb, var(--dim-c, var(--fsp-fg)) 48%, var(--fsp-ln));
+      background: color-mix(in srgb, var(--dim-c, var(--fsp-fg)) 9%, transparent);
+    }
+    .fsp-dimpill:active { transform: scale(0.96) !important; }
+    .fsp-dimpill i.fsp-sw {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      background: var(--dim-c, var(--fsp-b));
+      flex: none;
+    }
+    .fsp-dimpill b { font-weight: 450; color: var(--fsp-fg-strong); font-family: "Cascadia Mono", Consolas, monospace; }
+    .fsp-dimpill.fsp-solo {
+      color: var(--fsp-fg-strong);
+      font-weight: 450;
+      background: color-mix(in srgb, var(--dim-c, var(--fsp-b)) 16%, transparent);
+      border-color: color-mix(in srgb, var(--dim-c, var(--fsp-b)) 68%, transparent);
+    }
+    .fsp-dimbar.has-solo .fsp-dimpill:not(.fsp-solo):not(.fsp-dim-reset) {
+      opacity: 0.46;
+    }
+
+    /* 07 卡 WizTree 空间格面包屑导航与多高度画布 */
+    .fsp-wz-bar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      min-height: 21px;
+      padding: 2px 5px;
+      margin: 2px 0 4px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--fsp-fg) 4%, transparent);
+      border: 1px solid var(--fsp-ln);
+      font-size: 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .fsp-wz-bar::-webkit-scrollbar { display: none; }
+    .fsp-wz-up {
+      appearance: none;
+      border: 1px solid var(--fsp-ln);
+      background: var(--fsp-card-bg);
+      color: var(--fsp-fg-sub);
+      border-radius: 4px;
+      height: 16px;
+      padding: 0 5px;
+      font-size: 10px;
+      line-height: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      flex: none;
+      transition: color 140ms ease, border-color 140ms ease, transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .fsp-wz-up:hover:not(:disabled) { color: var(--fsp-fg-strong); border-color: color-mix(in srgb, var(--fsp-fg) 30%, transparent); }
+    .fsp-wz-up:active:not(:disabled) { transform: scale(0.95) !important; }
+    .fsp-wz-up:disabled { opacity: 0.35; cursor: default; }
+    .fsp-wz-node {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--fsp-fg-sub);
+      padding: 0 5px;
+      height: 16px;
+      border-radius: 4px;
+      font-size: 10px;
+      line-height: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex: none;
+      transition: color 140ms ease, background-color 140ms ease;
+    }
+    .fsp-wz-node:hover { color: var(--fsp-fg-strong); background: var(--fsp-hover-row); }
+    .fsp-wz-node.fsp-cur {
+      color: var(--fsp-fg-strong);
+      font-weight: 450;
+      background: color-mix(in srgb, var(--fsp-fg) 8%, transparent);
+    }
+    .fsp-wz-sep { color: var(--fsp-m); opacity: 0.65; flex: none; font-size: 10px; }
+    .fsp-wz-hint { margin-inline-start: auto; color: var(--fsp-m); font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; padding-inline-start: 6px; }
+    canvas.fsp-memcv { height: 112px; margin-top: 2px; border-radius: 5px; }
+    canvas.fsp-memcv.fsp-tall { height: 164px; margin-top: 2px; }
+    canvas.fsp-memcv.fsp-fsmem { height: 206px; margin-top: 3px; }
+    canvas.fsp-tokbars { height: 74px; margin: 2px 0 4px; }
+    canvas.fsp-tokbars.fsp-fstokbars { height: 108px; margin: 3px 0 6px; }
+
+    /* =========================================================================
+       11 卡子代理协作：索尼 Astro Bot 呆萌微动画 + 明亮活力/硬核暗灰双配色 + 4 视图
+       ========================================================================= */
+    .fsp-ag-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      --ag-c0: #389BFF;
+      --ag-c1: #16C79A;
+      --ag-c2: #22B8CF;
+      --ag-c3: #FF922B;
+      --ag-c4: #FF6B6B;
+      --ag-pod-tint: 12%;
+      --ag-pod-bd: 34%;
+    }
+    .fsp-ag-wrap[data-ag-pal="muted"] {
+      --ag-c0: #5E7FB5;
+      --ag-c1: #4B857B;
+      --ag-c2: #528296;
+      --ag-c3: #9E7F47;
+      --ag-c4: #A36262;
+      --ag-pod-tint: 6%;
+      --ag-pod-bd: 22%;
+    }
+    @keyframes fspAstroFloat {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      50% { transform: translate3d(0, -1.8px, 0); }
+    }
+    @keyframes fspAstroLook {
+      0%, 18%, 100% { transform: translate3d(0, 0, 0) scaleY(1); }
+      26%, 42% { transform: translate3d(-1.4px, 0, 0) scaleY(1); }
+      46% { transform: translate3d(-1.4px, 0, 0) scaleY(0.14); }
+      50% { transform: translate3d(0, 0, 0) scaleY(1); }
+      62%, 78% { transform: translate3d(1.5px, -0.3px, 0) scaleY(1); }
+      84% { transform: translate3d(1.2px, 0, 0) scaleY(0.16); }
+      88% { transform: translate3d(0, 0, 0) scaleY(1); }
+    }
+    @keyframes fspAstroAnt {
+      0%, 100% { transform: rotate(-7deg); }
+      50% { transform: rotate(8deg); }
+    }
+    @keyframes fspAstroBreath {
+      0%, 100% { opacity: 0.66; }
+      50% { opacity: 1; }
+    }
+    @keyframes fspTopoDash {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    .fsp-astro-svg {
+      display: block;
+      flex: none;
+      overflow: visible;
+    }
+    .fsp-astro-svg.st-working .astro-body {
+      animation: fspAstroFloat 2.1s ease-in-out infinite;
+    }
+    .fsp-astro-svg.st-working .astro-eyes {
+      transform-origin: 18px 18.5px;
+      animation: fspAstroLook 3.8s ease-in-out infinite;
+    }
+    .fsp-astro-svg.st-working .astro-ant {
+      transform-origin: 18px 7px;
+      animation: fspAstroAnt 1.7s ease-in-out infinite;
+    }
+    .fsp-astro-svg.st-waiting .astro-eyes {
+      animation: fspAstroBreath 2.6s ease-in-out infinite;
+    }
+    .fsp-astro-deck {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(292px, 1fr));
+      gap: 8px;
+      margin-bottom: 6px;
+      min-width: 0;
+      flex: none;
+    }
+    .fsp-root[data-fsp-w="md"] .fsp-astro-deck {
+      grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+    }
+    .fsp-root[data-fsp-w="xs"] .fsp-astro-deck,
+    .fsp-root[data-fsp-w="sm"] .fsp-astro-deck {
+      grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    }
+    canvas[data-fsp-v="agmulti"] {
+      height: 84px !important;
+      min-height: 84px !important;
+      flex: 0 0 84px !important;
+    }
+    .fsp-card.fsp-fs canvas[data-fsp-v="agmulti"] {
+      height: 96px !important;
+      min-height: 96px !important;
+      flex: 0 0 96px !important;
+    }
+    canvas[data-fsp-v="ipclat"] {
+      min-height: 52px;
+      flex-shrink: 0;
+    }
+    .fsp-card.fsp-fs canvas[data-fsp-v="ipclat"] {
+      height: 124px !important;
+      min-height: 124px !important;
+      flex: 0 0 124px !important;
+    }
+    .fsp-dr-spikes-box {
+      max-height: 114px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      border: 1px solid var(--fsp-ln);
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+    .fsp-astro-pod {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: linear-gradient(155deg, color-mix(in srgb, var(--pod-c, var(--ag-c0)) var(--ag-pod-tint), var(--fsp-card-bg)), var(--fsp-card-bg) 76%);
+      border: 1px solid color-mix(in srgb, var(--pod-c, var(--ag-c0)) var(--ag-pod-bd), var(--fsp-ln));
+      min-width: 0;
+      cursor: pointer;
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms ease, background-color 150ms ease;
+    }
+    .fsp-astro-pod:hover {
+      border-color: color-mix(in srgb, var(--pod-c, var(--ag-c0)) 65%, var(--fsp-ln));
+      transform: translateY(-1px);
+    }
+    .fsp-astro-pod:active { transform: scale(0.98) !important; }
+    .fsp-astro-pod.fsp-on {
+      border-color: var(--pod-c, var(--ag-c0));
+      box-shadow: inset 2.5px 0 0 var(--pod-c, var(--ag-c0));
+    }
+    .fsp-astro-top {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .fsp-astro-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .fsp-astro-name {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      min-width: 0;
+    }
+    .fsp-astro-name b {
+      font-weight: 450;
+      font-size: 11px;
+      color: var(--fsp-fg-strong);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .fsp-astro-st {
+      flex: none;
+      font-size: 9.5px;
+      line-height: 14px;
+      padding: 0 5px;
+      border-radius: 99px;
+      background: color-mix(in srgb, var(--pod-c, var(--ag-c0)) 16%, transparent);
+      color: var(--fsp-fg-strong);
+      white-space: nowrap;
+    }
+    .fsp-astro-kpis {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 6px;
+      font-size: 10px;
+      line-height: 14.5px;
+      color: var(--fsp-fg-sub);
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }
+    .fsp-astro-kpis > span {
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+    .fsp-astro-kpis > span + span::before {
+      content: "·";
+      margin-inline-end: 6px;
+      color: var(--fsp-m);
+      opacity: 0.65;
+    }
+    .fsp-astro-desc {
+      margin: 0;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--fsp-fg) 3.5%, transparent);
+      font-size: 10px;
+      line-height: 14px;
+      color: var(--fsp-fg-sub);
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      white-space: normal;
+      word-break: break-word;
+      min-height: 36px;
+    }
+    /* 11 卡拓扑网络、领航泳道与状态看板 */
+    .fsp-ag-topo {
+      position: relative;
+      width: 100%;
+      min-height: 132px;
+      border: 1px solid var(--fsp-ln);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--fsp-fg) 2.5%, var(--fsp-card-bg));
+      overflow: hidden;
+      flex: none;
+    }
+    .fsp-ag-topo svg.fsp-topo-svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .fsp-topo-flow {
+      stroke-dasharray: 4 8;
+      animation: fspTopoDash 1.35s linear infinite;
+    }
+    .fsp-ag-lanes {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 6px 8px;
+      border: 1px solid var(--fsp-ln);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--fsp-fg) 2.2%, var(--fsp-card-bg));
+      min-width: 0;
+      flex: none;
+    }
+    .fsp-lane-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 6px;
+      transition: background-color 140ms ease;
+    }
+    .fsp-lane-row:hover { background: var(--fsp-hover-row); }
+    .fsp-lane-lbl {
+      flex: 0 0 96px;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow: hidden;
+    }
+    .fsp-lane-lbl b {
+      font-weight: 450;
+      font-size: 10.5px;
+      color: var(--fsp-fg-strong);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fsp-lane-track {
+      position: relative;
+      flex: 1;
+      height: 14px;
+      border-radius: 99px;
+      background: rgba(128, 128, 128, 0.13);
+      overflow: visible;
+      min-width: 40px;
+    }
+    .fsp-lane-bar {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      border-radius: 99px;
+      background: var(--pod-c, var(--ag-c0));
+      opacity: 0.85;
+      min-width: 6px;
+    }
+    .fsp-lane-bot {
+      position: absolute;
+      top: -4px;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    .fsp-lane-val {
+      flex: none;
+      font-size: 10px;
+      color: var(--fsp-fg-sub);
+      min-width: 58px;
+      text-align: end;
+      white-space: nowrap;
+    }
+    .fsp-ag-board {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+      gap: 6px;
+      min-width: 0;
+      flex: none;
+    }
+    .fsp-ag-bcol {
+      border: 1px solid var(--fsp-ln);
+      border-radius: 8px;
+      padding: 5px 6px;
+      background: color-mix(in srgb, var(--fsp-fg) 2.5%, var(--fsp-card-bg));
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .fsp-ag-bhd {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--fsp-m);
+      padding-bottom: 3px;
+      border-bottom: 1px solid var(--fsp-ln);
+    }
+    .fsp-ag-bitem {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 5px;
+      border-radius: 6px;
+      background: var(--fsp-card-bg);
+      border: 1px solid var(--fsp-ln);
+      cursor: pointer;
+      min-width: 0;
+    }
+    .fsp-ag-bitem b {
+      font-weight: 450;
+      font-size: 10.5px;
+      color: var(--fsp-fg-strong);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* =========================================================================
+       12 卡技术信息与全局浓缩：5 种表现手法 + 波形框选区间实时诊断明细条
+       ========================================================================= */
+    .fsp-ipc-diagbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      padding: 5px 8px;
+      margin: 2px 0 6px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--fsp-fg) 5.5%, var(--fsp-card-bg));
+      border: 1px solid color-mix(in srgb, var(--fsp-fg) 18%, var(--fsp-ln));
+      font-size: 10.5px;
+      color: var(--fsp-fg-sub);
+      min-width: 0;
+      animation: fspPopIn 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .fsp-ipc-diagbar b { font-weight: 450; color: var(--fsp-fg-strong); }
+    .fsp-ipc-reqs {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 3px;
+      min-width: 0;
+    }
+    .fsp-ipc-reqchip {
+      appearance: none;
+      border: 1px solid var(--fsp-ln);
+      background: var(--fsp-card-bg);
+      color: var(--fsp-fg-strong);
+      border-radius: 4px;
+      padding: 0 5px;
+      height: 17px;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .fsp-ipc-reqchip:hover { border-color: var(--fsp-fg-sub); }
+    .fsp-ipc-clr {
+      appearance: none;
+      margin-inline-start: auto;
+      border: 1px solid var(--fsp-ln);
+      background: transparent;
+      color: var(--fsp-m);
+      border-radius: 4px;
+      padding: 0 6px;
+      height: 18px;
+      font-size: 10px;
+      cursor: pointer;
+      flex: none;
+    }
+    .fsp-ipc-clr:hover { color: var(--fsp-fg-strong); background: var(--fsp-hover-row); }
+
+    .fsp-tech-digest {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+      gap: 6px;
+      margin: 4px 0 6px;
+      min-width: 0;
+      flex: none;
+    }
+    .fsp-dig-tile {
+      border: 1px solid var(--fsp-ln);
+      border-radius: 7px;
+      padding: 5px 8px;
+      background: color-mix(in srgb, var(--fsp-fg) 2.5%, var(--fsp-card-bg));
+      min-width: 0;
+    }
+    .fsp-dig-tile span { display: block; font-size: 10px; color: var(--fsp-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fsp-dig-tile b { display: block; font-size: 13px; font-weight: 450; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fsp-dig-tile small { display: block; font-size: 9.5px; color: var(--fsp-fg-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .fsp-tech-pipe {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+      gap: 6px;
+      margin: 4px 0 6px;
+      min-width: 0;
+      flex: none;
+    }
+    .fsp-pipe-node {
+      position: relative;
+      border: 1px solid var(--fsp-ln);
+      border-radius: 7px;
+      padding: 5px 8px;
+      background: color-mix(in srgb, var(--fsp-fg) 2.8%, var(--fsp-card-bg));
+      min-width: 0;
+    }
+    .fsp-pipe-node b { display: block; font-size: 11px; font-weight: 450; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fsp-pipe-node span { display: block; font-size: 10px; color: var(--fsp-fg-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .fsp-tech-triage {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin: 4px 0 6px;
+      padding: 6px 8px;
+      border: 1px solid var(--fsp-ln);
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--fsp-fg) 2.2%, var(--fsp-card-bg));
+      min-width: 0;
+      flex: none;
+    }
+    .fsp-tri-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: 10.5px;
+    }
+    .fsp-tri-lbl { flex: 0 0 112px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fsp-fg-strong); }
+    .fsp-tri-track { flex: 1; height: 6px; border-radius: 3px; background: rgba(128, 128, 128, 0.14); overflow: hidden; min-width: 30px; }
+    .fsp-tri-track > i { display: block; height: 100%; border-radius: 3px; }
+    .fsp-tri-val { flex: none; min-width: 58px; text-align: end; color: var(--fsp-fg-sub); font-size: 10px; white-space: nowrap; }

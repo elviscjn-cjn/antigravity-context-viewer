@@ -6236,11 +6236,13 @@ function createHostSettingsController(deps = {}) {
         glowNavItemEl = null;
         glowNavButtonEl = null;
       }
+      unbindTriSwitchPassThrough();
       notifyHostModalVisibility(false);
       return false;
     }
 
     modalMissSinceTs = 0;
+    bindTriSwitchPassThrough();
     notifyHostModalVisibility(true);
 
     const { modal, sidebar, navList, splitRow, anchorBtn, contentPane } = targets;
@@ -6782,8 +6784,7 @@ function createHostSettingsController(deps = {}) {
         if (document.body) themeAttrObserver.observe(document.body, { attributes: true, attributeFilter: filter });
       } catch { }
     }
-    // B：注册左上角三态开关遮罩穿透转发
-    bindTriSwitchPassThrough();
+    // B：左上角三态开关遮罩穿透仅在设置弹窗实际打开时按需挂载（见 syncModalMount），保持常规空闲窗口零多余监听
   }
 
   function dispose() {

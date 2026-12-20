@@ -2355,7 +2355,7 @@
       --spd-bar-track-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.05);
     }
     .ag-spd-mono {
-      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif);
       font-variant-numeric: tabular-nums;
     }
     .ag-spd-num {

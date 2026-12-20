@@ -1026,6 +1026,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: scale(0.96); }
     #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn svg { flex: none; transform-origin: 50% 50%; }
     @media (prefers-reduced-motion: reduce) { #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: none; } }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-filters {
       display: flex;
       align-items: center;
       justify-content: space-between;

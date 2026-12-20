@@ -912,15 +912,23 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
   assert.equal(st1.glowNavMounted, false);
   assert.equal(st1.glowNavCountInDoc, 0);
 
-  // 核对顺序：浏览器 -> Context Viewer -> 账号与额度 -> 模型提供方，且整组在「项目列表」之前
-  const navOrder = settingsGroup.children.map((row) => row.firstElementChild?.id || row.id);
-  assert.deepEqual(navOrder, [
-    'settings-nav-item-Browser',
-    'ag-cm-host-settings-nav',
-    'ag-cm-host-settings-accounts-nav',
-    'ag-cm-host-settings-models-nav'
-  ]);
-  assert.equal(settingsGroup.nextElementSibling, projectsGroup);
+  // 核对顺序：浏览器 -> 独立 Context Viewer 分类小标题 -> Context Viewer -> 账号与额度 -> 模型提供方 -> 项目列表
+  assert.deepEqual(
+    settingsGroup.children.map((row) => row.firstElementChild?.id || row.id),
+    ['settings-nav-item-Browser'],
+    '插件导航不得混入宿主原生分组内部'
+  );
+  assert.deepEqual(
+    listRoot.children.map((node) => node.querySelector?.('button')?.id || node.firstElementChild?.id || node.id),
+    [
+      'settings-nav-item-Browser',
+      'ag-cm-host-settings-group-header',
+      'ag-cm-host-settings-nav',
+      'ag-cm-host-settings-accounts-nav',
+      'ag-cm-host-settings-models-nav',
+      'native-projects-section'
+    ]
+  );
   const modelsNavBtn = env.doc.getElementById('ag-cm-host-settings-models-nav');
   assert.equal(modelsNavBtn.textContent.trim(), '模型提供方');
   assert.ok(modelsNavBtn.innerHTML.includes('class="ag-hs-nav-icon"'), '模型提供方导航项应包含小机器人 SVG 图标');

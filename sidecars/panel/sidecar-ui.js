@@ -12,6 +12,9 @@
     ctxRatio: document.getElementById('ag-sc-ctx-ratio'),
     ctxBar: document.getElementById('ag-sc-ctx-bar'),
     ctxLegend: document.getElementById('ag-sc-ctx-legend'),
+    ctxRem: document.getElementById('ag-sc-ctx-rem'),
+    ctxHeadroom: document.getElementById('ag-sc-ctx-headroom'),
+    ctxSegs: document.getElementById('ag-sc-ctx-segs'),
     planTag: document.getElementById('ag-sc-plan-tag'),
     quotaRows: document.getElementById('ag-sc-quota-rows'),
     accCount: document.getElementById('ag-sc-acc-count'),
@@ -37,6 +40,11 @@
   let toastTimer = null;
   let activeI18n = {};
   let activeLang = 'zh-CN';
+  let resolveInitialI18n = null;
+  const initialI18nReady = new Promise((resolve) => {
+    resolveInitialI18n = resolve;
+    setTimeout(resolve, 450);
+  });
 
   function st(key, vars = null, fallback = '') {
     let text = Object.prototype.hasOwnProperty.call(activeI18n, key) ? activeI18n[key] : (fallback || key);
@@ -46,26 +54,48 @@
     return String(text);
   }
 
+  function applyI18nToSubtree(rootNode) {
+    if (!rootNode || typeof rootNode.querySelectorAll !== 'function') return;
+    for (const node of rootNode.querySelectorAll('[data-i18n]')) {
+      const k = node.getAttribute('data-i18n');
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) {
+        const prefix = node.getAttribute('data-i18n-prefix') || '';
+        node.textContent = prefix + st(k);
+      }
+    }
+    for (const node of rootNode.querySelectorAll('[data-i18n-title]')) {
+      const k = node.getAttribute('data-i18n-title');
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('title', st(k));
+    }
+    for (const node of rootNode.querySelectorAll('[data-i18n-placeholder]')) {
+      const k = node.getAttribute('data-i18n-placeholder');
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('placeholder', st(k));
+    }
+    for (const node of rootNode.querySelectorAll('[data-i18n-aria]')) {
+      const k = node.getAttribute('data-i18n-aria');
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('aria-label', st(k));
+    }
+  }
+
+  let syncCustomModelsDynamicText = null;
+
   function applyStaticSidecarI18n(snap) {
     if (snap && snap.i18n && typeof snap.i18n === 'object') {
       activeI18n = snap.i18n;
+      if (resolveInitialI18n) {
+        const fn = resolveInitialI18n;
+        resolveInitialI18n = null;
+        fn();
+      }
     }
     if (snap && snap.panelLanguage) {
       activeLang = String(snap.panelLanguage);
       document.documentElement.lang = activeLang;
       document.documentElement.dir = snap.isRtl ? 'rtl' : 'ltr';
     }
-    for (const node of document.querySelectorAll('[data-i18n]')) {
-      const k = node.getAttribute('data-i18n');
-      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.textContent = st(k);
-    }
-    for (const node of document.querySelectorAll('[data-i18n-title]')) {
-      const k = node.getAttribute('data-i18n-title');
-      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('title', st(k));
-    }
-    for (const node of document.querySelectorAll('[data-i18n-placeholder]')) {
-      const k = node.getAttribute('data-i18n-placeholder');
-      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('placeholder', st(k));
+    applyI18nToSubtree(document);
+    if (typeof syncCustomModelsDynamicText === 'function') {
+      syncCustomModelsDynamicText();
     }
   }
 
@@ -139,428 +169,881 @@
     };
   }
 
+  /* ========================================================================
+     模型提供方控制器（分段胶囊切换栏 + 紧凑双列表单 + 100% 底层契约兼容）
+     ======================================================================== */
   const modelPanel = document.getElementById('cv-model-panel');
   if (modelPanel) {
-    const field = name => document.getElementById('cv-' + name);
+    const field = (name) => document.getElementById('cv-' + name);
     const list = field('providers');
+    const tabsBar = field('provider-tabs');
     const controls = field('controls');
+    const footerBar = field('footer-bar');
     const message = field('feedback');
-    const protocols = {responses:'OpenAI Responses',chat:'OpenAI Chat Completions',claude:'Anthropic Messages'};
+    const protocols = {
+      responses: 'OpenAI Responses',
+      chat: 'OpenAI Chat Completions',
+      claude: 'Anthropic Messages'
+    };
     let loaded = false;
+    let activeProviderTab = '';
+    let saveFlashTimer = null;
+    const refreshHooks = [];
+
     function node(parent, tag, text = '', cls = '') {
       const el = document.createElement(tag);
-      el.textContent = text;
-      el.className = cls;
+      if (text) el.textContent = text;
+      if (cls) el.className = cls;
       parent.append(el);
       return el;
     }
-    function action(parent, label, run) {
-      const btn = node(parent,'button',label,'ag-sc-btn');
+
+    function i18nNode(parent, tag, i18nKey, fallback = '', cls = '', prefix = '') {
+      const el = node(parent, tag, prefix + st(i18nKey, null, fallback), cls);
+      if (i18nKey) {
+        el.setAttribute('data-i18n', i18nKey);
+        if (prefix) el.setAttribute('data-i18n-prefix', prefix);
+      }
+      return el;
+    }
+
+    function action(parent, labelOrKey, run, opts = {}) {
+      const isKey = typeof labelOrKey === 'string' && labelOrKey.startsWith('sidecar.');
+      const prefix = opts.prefix || '';
+      const txt = isKey ? (prefix + st(labelOrKey, null, opts.fallback || '')) : String(labelOrKey || '');
+      const btn = node(parent, 'button', txt, opts.cls || 'ag-sc-btn');
       btn.type = 'button';
+      if (isKey) {
+        btn.setAttribute('data-i18n', labelOrKey);
+        if (prefix) btn.setAttribute('data-i18n-prefix', prefix);
+      }
       btn.onclick = run;
       return btn;
     }
-    function input(parent, key, label, value, kind='text', choices) {
-      const group = node(parent,'label',label,kind==='checkbox'?'cv-check':'cv-field');
-      const el = node(group, choices?'select':'input','','ag-sc-input');
+
+    function input(parent, key, labelSpec, value, kind = 'text', choices = null, extraCls = '') {
+      const isCheck = kind === 'checkbox';
+      const groupCls = (isCheck ? 'cv-check' : 'cv-field') + (extraCls ? ' ' + extraCls : '');
+      const group = node(parent, 'label', '', groupCls);
+      const isKey = labelSpec && typeof labelSpec === 'object' && labelSpec.key;
+      const lblText = isKey ? st(labelSpec.key, null, labelSpec.fallback || '') : String(labelSpec || '');
+      const el = document.createElement(choices ? 'select' : 'input');
+      if (!isCheck) el.className = 'ag-sc-input';
       el.name = key;
       if (choices) {
-        for (const [id,title] of Object.entries(choices)) node(el,'option',title).value = id;
-      } else el.type = kind;
-      if (kind==='checkbox') el.checked = Boolean(value);
+        for (const [id, titleSpec] of Object.entries(choices)) {
+          const optIsKey = titleSpec && typeof titleSpec === 'object' && titleSpec.key;
+          const optTxt = optIsKey ? st(titleSpec.key, null, titleSpec.fallback || '') : String(titleSpec || '');
+          const opt = node(el, 'option', optTxt);
+          opt.value = id;
+          if (optIsKey) opt.setAttribute('data-i18n', titleSpec.key);
+        }
+      } else {
+        el.type = kind;
+      }
+      if (isCheck) el.checked = Boolean(value);
       else el.value = value ?? '';
-      if (kind==='number') el.min = '1';
-      if (kind==='password') el.autocomplete = 'new-password';
+      if (kind === 'number') el.min = '1';
+      if (kind === 'password') el.autocomplete = 'new-password';
+
+      const lblSpan = document.createElement('span');
+      lblSpan.className = isCheck ? 'cv-check-text' : 'cv-field-label';
+      lblSpan.textContent = lblText;
+      if (isKey) lblSpan.setAttribute('data-i18n', labelSpec.key);
+
+      if (isCheck) {
+        group.append(el, lblSpan);
+      } else {
+        group.append(lblSpan, el);
+      }
       return el;
     }
+
     const brands = [
       ['openai', /^(?:chatgpt|gpt|o[134]|codex|openai)(?:[-_.:\d]|$)/],
-      ['claude', /^claude/], ['deepseek', /^deepseek/], ['gemini', /^gemini/],
-      ['qwen', /^qwen/], ['grok', /^grok/], ['kimi', /^(kimi|moonshot)/],
-      ['minimax', /^minimax/], ['zhipu', /^(glm|chatglm)/],
-      ['mistral', /^(mistral|mixtral|codestral|devstral)/], ['meta', /^(meta-)?llama/]
+      ['claude', /^claude/],
+      ['deepseek', /^deepseek/],
+      ['gemini', /^gemini/],
+      ['qwen', /^(?:qwen|qwq)/],
+      ['grok', /^grok/],
+      ['kimi', /^(kimi|moonshot)/],
+      ['minimax', /^minimax/],
+      ['zhipu', /^(glm|chatglm)/],
+      ['mistral', /^(mistral|mixtral|codestral|devstral)/],
+      ['meta', /^(meta-)?llama/]
     ];
-    function modelLogo(parent,id) {
-      const name=(id||'').trim().toLowerCase().split('/').pop();
-      const brand=brands.find(([,pattern])=>pattern.test(name))?.[0];
-      const old=parent.querySelector('.cv-logo');
-      if(old?.dataset.brand===brand)return;
+
+    function attachBrandSvg(parent, brandKey) {
+      const key = brandKey || 'custom';
+      const old = parent.querySelector('.cv-logo');
+      if (old?.dataset.brand === key) return;
       old?.remove();
-      if(!brand)return;
-      const ns='http://www.w3.org/2000/svg';
-      const svg=document.createElementNS(ns,'svg');
-      svg.setAttribute('class','cv-logo');
-      svg.setAttribute('aria-hidden','true');
-      svg.dataset.brand=brand;
-      const use=document.createElementNS(ns,'use');
-      use.setAttribute('href','#cv-logo-'+brand);
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('class', 'cv-logo');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.dataset.brand = key;
+      const use = document.createElementNS(ns, 'use');
+      use.setAttribute('href', '#cv-logo-' + key);
       svg.append(use);
       parent.append(svg);
     }
-    let presets=[], custom, prices={};
-    const removed=new Map();
-    const deepBases=()=>presets.find(p=>p.preset==='deepseek')?.bases||{};
-    const officialDeep=url=>Object.values(deepBases()).includes(url);
-    const longGPT=id=>/^(?:openai\/)?gpt-(?:5\.[6-9]|6)(?:[.-]|$)/i.test(id) && !/image/i.test(id);
-    const effortKeys = ['none','minimal','low','medium','high','xhigh','max'];
-    const effortFallbacks = {none:'Off',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra High',max:'Max'};
-    const getEffortLabels = () => Object.fromEntries(effortKeys.map(k => [k, st('sidecar.cm.effort.'+k, null, effortFallbacks[k])]));
-    function addProvider(p = {}, preset) {
-      const labels = getEffortLabels();
-      const card = node(preset?list:custom,'details','','cv-provider');
-      const title = node(card,'summary',p.name||preset?.name||p.id||st('sidecar.cm.newProvider',null,'New provider'));
-      card.open = !preset && !p.id;
-      card.dataset.destination = JSON.stringify([p.protocol,p.baseUrl]);
-      if(preset) card.dataset.preset=preset.preset;
-      if(p.deepseek)card.dataset.deepseek='1';
-      if(p.id) card.dataset.saved='1';
-      const fields = node(card,'div','','cv-fields');
-      const id = input(fields,'id',st('sidecar.cm.providerId',null,'Provider ID'),p.id|| (preset?'official_'+preset.preset:'custom_'+crypto.randomUUID().slice(0,8)));
-      id.readOnly=!!p.id;
 
-      const name = input(fields,'name',st('sidecar.cm.providerName',null,'Provider Name'),p.name||preset?.name||p.id);
-      name.oninput=()=>{title.textContent=name.value.trim()||id.value;};
-      const choices = preset?.preset==='openai'?{responses:'Responses',chat:'Chat Completions'}:
-        preset?.preset==='deepseek'?protocols:preset?{[preset.protocol]:protocols[preset.protocol]}:protocols;
-      const protocol = input(fields,'protocol',st('sidecar.cm.protocol',null,'Protocol'),p.protocol||preset?.protocol||'responses','text',choices);
-      const base = input(fields,'baseUrl',st('sidecar.cm.baseUrl',null,'API Base URL'),p.baseUrl||preset?.baseUrl,'url');
+    function modelLogo(parent, id) {
+      const name = (id || '').trim().toLowerCase().split('/').pop();
+      const brand = brands.find(([, pattern]) => pattern.test(name))?.[0] || 'custom';
+      attachBrandSvg(parent, brand);
+    }
+
+    function createChevronSvg() {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('class', 'cv-chevron');
+      svg.setAttribute('viewBox', '0 0 16 16');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '1.6');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', 'M6 4l4 4-4 4');
+      svg.append(p);
+      return svg;
+    }
+
+    function fmtCompactCtx(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n) || n <= 0) return '';
+      if (n >= 1000000) return `${Number((n / 1000000).toFixed(2))}M`;
+      if (n >= 1000) return `${Math.round(n / 1000)}K`;
+      return String(n);
+    }
+
+    let presets = [];
+    let custom = null;
+    let prices = {};
+    const removed = new Map();
+    const deepBases = () => presets.find((p) => p.preset === 'deepseek')?.bases || {};
+    const officialDeep = (url) => Object.values(deepBases()).includes(url);
+    const longGPT = (id) => /^(?:openai\/)?gpt-(?:5\.[6-9]|6)(?:[.-]|$)/i.test(id) && !/image/i.test(id);
+    const effortKeys = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+    const effortFallbacks = { none: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max' };
+    const getEffortSpecs = () => Object.fromEntries(effortKeys.map((k) => [k, { key: 'sidecar.cm.effort.' + k, fallback: effortFallbacks[k] }]));
+
+    function countPaneItems(tabKey) {
+      if (!list) return 0;
+      const pane = list.querySelector(`.cv-tab-pane[data-tab-key="${tabKey}"]`);
+      if (!pane) return 0;
+      if (tabKey === 'custom') {
+        return pane.querySelectorAll('[data-destination]').length;
+      }
+      return pane.querySelectorAll('.cv-models > details [name="enabled"]:checked').length;
+    }
+
+    function switchProviderTab(nextKey) {
+      if (!list) return;
+      const panes = Array.from(list.querySelectorAll(':scope > .cv-tab-pane'));
+      if (!panes.length) return;
+      const targetKey = panes.some((p) => p.dataset.tabKey === nextKey)
+        ? nextKey
+        : panes[0].dataset.tabKey;
+      activeProviderTab = targetKey;
+      for (const pane of panes) {
+        const active = pane.dataset.tabKey === targetKey;
+        pane.classList.toggle('is-tab-active', active);
+        if (active && pane.tagName === 'DETAILS') pane.open = true;
+      }
+      if (tabsBar) {
+        for (const btn of tabsBar.querySelectorAll('.cv-tab-pill')) {
+          const active = btn.dataset.tabTarget === targetKey;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+      }
+    }
+
+    function updateProviderTabCounts() {
+      if (!tabsBar) return;
+      for (const btn of tabsBar.querySelectorAll('.cv-tab-pill')) {
+        const key = btn.dataset.tabTarget;
+        const badge = btn.querySelector('.cv-tab-count');
+        if (!badge) continue;
+        const cnt = countPaneItems(key);
+        badge.textContent = String(cnt);
+        badge.hidden = cnt <= 0;
+      }
+    }
+
+    function rebuildProviderTabs() {
+      if (!tabsBar || !list) return;
+      tabsBar.replaceChildren();
+      const panes = Array.from(list.querySelectorAll(':scope > .cv-tab-pane'));
+      for (const pane of panes) {
+        const key = pane.dataset.tabKey;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cv-tab-pill';
+        btn.setAttribute('role', 'tab');
+        btn.dataset.tabTarget = key;
+        const iconHolder = node(btn, 'span');
+        const brandKey = ['openai', 'deepseek', 'claude'].includes(key) ? key : 'custom';
+        attachBrandSvg(iconHolder, brandKey);
+        if (key === 'custom') {
+          i18nNode(btn, 'span', 'sidecar.cm.customProviders', 'Custom Providers');
+        } else {
+          const presetObj = presets.find((x) => x.preset === key);
+          node(btn, 'span', presetObj?.name || key);
+        }
+        const countBadge = node(btn, 'span', '0', 'cv-tab-count');
+        countBadge.hidden = true;
+        btn.onclick = () => switchProviderTab(key);
+        tabsBar.append(btn);
+      }
+      updateProviderTabCounts();
+      if (!activeProviderTab || !panes.some((p) => p.dataset.tabKey === activeProviderTab)) {
+        const withActiveModels = panes.find((p) => p.dataset.tabKey !== 'custom' && countPaneItems(p.dataset.tabKey) > 0)
+          || panes.find((p) => p.dataset.tabKey === 'custom' && countPaneItems('custom') > 0)
+          || panes[0];
+        activeProviderTab = withActiveModels ? withActiveModels.dataset.tabKey : '';
+      }
+      if (activeProviderTab) switchProviderTab(activeProviderTab);
+    }
+
+    function addProvider(p = {}, preset = null) {
+      const effortSpecs = getEffortSpecs();
+      const parentContainer = preset ? list : custom;
+      const card = node(parentContainer, 'details', '', preset ? 'cv-provider cv-tab-pane' : 'cv-provider');
+      const summary = node(card, 'summary', '', preset ? 'cv-pane-summary' : '');
+      if (!preset) summary.append(createChevronSvg());
+      const title = node(summary, 'span', p.name || preset?.name || p.id || st('sidecar.cm.newProvider', null, 'New provider'));
+      if (!preset && !p.name && !p.id) title.setAttribute('data-i18n', 'sidecar.cm.newProvider');
+
+      card.open = Boolean(preset) || !p.id;
+      card.dataset.destination = JSON.stringify([p.protocol, p.baseUrl]);
+      if (preset) {
+        card.dataset.preset = preset.preset;
+        card.dataset.tabKey = preset.preset;
+      }
+      if (p.deepseek) card.dataset.deepseek = '1';
+      if (p.id) card.dataset.saved = '1';
+
+      const fields = node(card, 'div', '', 'cv-fields');
+      const id = input(
+        fields,
+        'id',
+        { key: 'sidecar.cm.providerId', fallback: 'Provider ID' },
+        p.id || (preset ? 'official_' + preset.preset : 'custom_' + crypto.randomUUID().slice(0, 8)),
+        'text',
+        null,
+        preset ? 'cv-field-preset-id' : ''
+      );
+      id.readOnly = Boolean(p.id || preset);
+
+      const name = input(
+        fields,
+        'name',
+        { key: 'sidecar.cm.providerName', fallback: 'Provider Name' },
+        p.name || preset?.name || p.id
+      );
+      name.oninput = () => {
+        title.removeAttribute('data-i18n');
+        title.textContent = name.value.trim() || id.value;
+      };
+
+      const choices = preset?.preset === 'openai'
+        ? { responses: 'Responses', chat: 'Chat Completions' }
+        : (preset?.preset === 'deepseek'
+          ? protocols
+          : (preset ? { [preset.protocol]: protocols[preset.protocol] } : protocols));
+      const protocol = input(
+        fields,
+        'protocol',
+        { key: 'sidecar.cm.protocol', fallback: 'Protocol' },
+        p.protocol || preset?.protocol || 'responses',
+        'text',
+        choices
+      );
+
+      const base = input(
+        fields,
+        'baseUrl',
+        { key: 'sidecar.cm.baseUrl', fallback: 'API Base URL' },
+        p.baseUrl || preset?.baseUrl,
+        'url'
+      );
       base.placeholder = 'https://example.com/v1';
-      const key = input(fields,'apiKey','API Key','', 'password');
-      key.placeholder = p.id?st('sidecar.cm.keyKeep',null,'Leave blank to keep existing key'):st('sidecar.cm.keyEnter',null,'Enter API key');
-      input(fields,'enabled',st('sidecar.cm.enableProvider',null,'Enable provider'),p.enabled!==false,'checkbox');
-      const lan = input(fields,'allowLanHttp',st('sidecar.cm.allowLanHttp',null,'Allow plaintext LAN HTTP'),p.allowLanHttp,'checkbox');
-      const endpoint=node(fields,'div','','ag-sc-row-desc cv-endpoint');
-      if(preset?.preset==='openai')node(fields,'div',st('sidecar.cm.openaiToolsNote',null,'Some models only support tool calls over Responses API.'),'ag-sc-row-desc');
-      const actions=node(card,'div','','cv-actions');
-      const hint=node(card,'div','','ag-sc-row-desc');
-      const choicesList=document.createElement('div');
-      choicesList.className='cv-choice';
-      choicesList.setAttribute('aria-label',st('sidecar.cm.detectedModels',null,'Detected models'));
-      const models = node(card,'div','','cv-models');
-      let detection=0;
-      function closeChoices(){
+
+      const key = input(
+        fields,
+        'apiKey',
+        { key: 'sidecar.cm.apiKeyLabel', fallback: 'API Key' },
+        '',
+        'password'
+      );
+      const initialKeyKey = p.id ? 'sidecar.cm.keyKeep' : 'sidecar.cm.keyEnter';
+      key.placeholder = st(initialKeyKey, null, p.id ? 'Leave blank to keep key' : 'Enter API key');
+      key.setAttribute('data-i18n-placeholder', initialKeyKey);
+
+      const metaBar = node(fields, 'div', '', 'cv-provider-meta-bar');
+      const endpointWrap = node(metaBar, 'div', '', 'cv-endpoint-wrap');
+      i18nNode(endpointWrap, 'span', 'sidecar.cm.endpointPreview', 'Endpoint', 'cv-endpoint-tag');
+      const endpoint = node(endpointWrap, 'div', '', 'cv-endpoint');
+
+      const togglesWrap = node(metaBar, 'div', '', 'cv-provider-toggles');
+      input(togglesWrap, 'enabled', { key: 'sidecar.cm.enableProvider', fallback: 'Enable provider' }, p.enabled !== false, 'checkbox');
+      const lan = input(togglesWrap, 'allowLanHttp', { key: 'sidecar.cm.allowLanHttp', fallback: 'Allow plaintext LAN HTTP' }, p.allowLanHttp, 'checkbox');
+
+      if (preset?.preset === 'openai') {
+        i18nNode(fields, 'div', 'sidecar.cm.openaiToolsNote', 'Some models only support tool calls over Responses API.', 'ag-sc-row-desc cv-note-line');
+      }
+
+      const actions = node(card, 'div', '', 'cv-actions');
+      const hint = node(card, 'div', '', 'ag-sc-row-desc');
+      const choicesList = document.createElement('div');
+      choicesList.className = 'cv-choice';
+      choicesList.setAttribute('aria-label', st('sidecar.cm.detectedModels', null, 'Detected models'));
+      choicesList.setAttribute('data-i18n-aria', 'sidecar.cm.detectedModels');
+      const models = node(card, 'div', '', 'cv-models');
+      const emptyHint = i18nNode(card, 'div', 'sidecar.cm.emptyModelsHint', 'No models configured yet. Use Auto-Detect Models or Add Model.', 'cv-empty-hint');
+
+      function syncEmptyHintAndCounts() {
+        emptyHint.hidden = models.children.length > 0;
+        updateProviderTabCounts();
+      }
+
+      let detection = 0;
+      function closeChoices() {
         detection++;
         choicesList.remove();
         choicesList.replaceChildren();
-        hint.textContent='';
+        hint.textContent = '';
       }
-      card.addEventListener('toggle',()=>{if(!card.open)closeChoices();});
+      card.addEventListener('toggle', () => { if (!card.open) closeChoices(); });
+
       function showChoices(entries) {
         choicesList.replaceChildren();
-        const toolbar=node(choicesList,'div','','cv-actions');
-        const results=node(choicesList,'div','','cv-results');
-        const count=node(choicesList,'div','','ag-sc-row-desc');
-        const rowsFor=id=>[...models.children].filter(row=>row.querySelector('[name=id]').value.trim()===id);
-        const items=entries.map(({model})=>{
-          const id=model.id;
-          const label=node(results,'label','','cv-check');
-          const box=node(label,'input');
-          box.type='checkbox';
-          box.checked=rowsFor(id).length>0;
-          modelLogo(label,id);
-          node(label,'span',id);
-          return {box,model};
+        const toolbar = node(choicesList, 'div', '', 'cv-actions');
+        const results = node(choicesList, 'div', '', 'cv-results');
+        const count = node(choicesList, 'div', '', 'ag-sc-row-desc');
+        const rowsFor = (mid) => [...models.children].filter((row) => row.querySelector('[name=id]').value.trim() === mid);
+        const items = entries.map(({ model }) => {
+          const mid = model.id;
+          const label = node(results, 'label', '', 'cv-check');
+          const box = node(label, 'input');
+          box.type = 'checkbox';
+          box.checked = rowsFor(mid).length > 0;
+          modelLogo(label, mid);
+          node(label, 'span', mid);
+          return { box, model };
         });
-        function update(){
-          for(const {box,model} of items){
-            const rows=rowsFor(model.id);
-            if(!box.checked)rows.forEach(removeModel);
-            else if(!rows.length){
-              const restore=[...removed.values()].filter(x=>x.owner===models&&x.id===model.id);
-              if(restore.length)for(const x of restore)x.undo();
-              else addModel({...model,enabled:true});
+        function update() {
+          for (const { box, model } of items) {
+            const rows = rowsFor(model.id);
+            if (!box.checked) rows.forEach(removeModel);
+            else if (!rows.length) {
+              const restore = [...removed.values()].filter((x) => x.owner === models && x.id === model.id);
+              if (restore.length) for (const x of restore) x.undo();
+              else addModel({ ...model, enabled: true });
             }
           }
-          count.textContent=st('sidecar.cm.detectCount',{total:items.length,selected:items.filter(x=>x.box.checked).length},`${items.length} total, ${items.filter(x=>x.box.checked).length} selected`);
+          count.textContent = st(
+            'sidecar.cm.detectCount',
+            { total: items.length, selected: items.filter((x) => x.box.checked).length },
+            `${items.length} total, ${items.filter((x) => x.box.checked).length} selected`
+          );
+          syncEmptyHintAndCounts();
         }
-        for(const [titleTxt,value] of [[st('sidecar.cm.selectAll',null,'Select All'),true],[st('sidecar.cm.deselectAll',null,'Deselect All'),false]])action(toolbar,titleTxt,()=>{
-          for(const {box} of items)box.checked=value;
+        action(toolbar, 'sidecar.cm.selectAll', () => {
+          for (const { box } of items) box.checked = true;
           update();
-        });
-        action(toolbar,st('sidecar.cm.done',null,'Done'),closeChoices);
-        results.onchange=update;
+        }, { fallback: 'Select All', cls: 'ag-sc-btn ag-sc-btn-ghost' });
+        action(toolbar, 'sidecar.cm.deselectAll', () => {
+          for (const { box } of items) box.checked = false;
+          update();
+        }, { fallback: 'Deselect All', cls: 'ag-sc-btn ag-sc-btn-ghost' });
+        action(toolbar, 'sidecar.cm.done', closeChoices, { fallback: 'Done', cls: 'ag-sc-btn ag-sc-btn-primary' });
+        results.onchange = update;
         update();
-        card.insertBefore(choicesList,models);
+        card.insertBefore(choicesList, models);
         update();
       }
-      action(actions,st('sidecar.cm.autoDetect',null,'Auto Detect'),async e=>{
-        const btn=e.currentTarget;
-        btn.disabled=true;
+
+      action(actions, 'sidecar.cm.autoDetect', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
         closeChoices();
-        const request=detection;
-        hint.textContent=st('sidecar.cm.detectingCatalog',null,'Loading model catalog…');
+        const request = detection;
+        hint.textContent = st('sidecar.cm.detectingCatalog', null, 'Loading model catalog…');
         try {
-          const provider={...read(fields),preset:preset?.preset};
-          const result=await apiPost('/api/custom-models',{detect:provider});
-          if(request!==detection)return;
-          if(!result.ok)throw Error(result.error);
-          if(JSON.stringify(provider)!==JSON.stringify({...read(fields),preset:preset?.preset}))throw Error(st('sidecar.cm.configChangedRedetect',null,'Settings changed, please detect again'));
-          const entries=result.entries;
-          showChoices(entries);
-          hint.textContent=st('sidecar.cm.detectHint',null,'Check to add, uncheck to remove. Save settings to apply.');
-        }catch(err){if(request===detection)hint.textContent=err.message||st('sidecar.cm.detectFailed',null,'Detection failed');}
-        finally{btn.disabled=false;}
-      });
-      if(preset)action(actions,st('sidecar.cm.restorePreset',null,'Restore Presets'),()=>{
-        base.value=preset.baseUrl;
-        protocol.value=preset.protocol;
-        resetDestination();
-        for(const m of preset.models){
-          const row=[...models.children].find(el=>el.dataset.originalId===m.id);
-          const current=row||[...models.children].find(el=>el.querySelector('[name=id]').value.trim()===m.id);
-          if(!current)continue;
-          const prior=current?read(current):{};
-          current?.remove();
-          addModel({...m,pricing:customRates(current,prior),
-            slot:current.dataset.slot!=null?Number(current.dataset.slot):undefined,
-            enabled:prior.enabled??false,roles:['orchestrator','executor'].filter(k=>prior[k])});
+          const provider = { ...read(fields), preset: preset?.preset };
+          const result = await apiPost('/api/custom-models', { detect: provider });
+          if (request !== detection) return;
+          if (!result.ok) throw Error(result.error);
+          if (JSON.stringify(provider) !== JSON.stringify({ ...read(fields), preset: preset?.preset })) {
+            throw Error(st('sidecar.cm.configChangedRedetect', null, 'Settings changed, please detect again'));
+          }
+          showChoices(result.entries);
+          hint.textContent = st('sidecar.cm.detectHint', null, 'Check to add, uncheck to remove. Click Save to apply.');
+        } catch (err) {
+          if (request === detection) hint.textContent = err.message || st('sidecar.cm.detectFailed', null, 'Detection failed');
+        } finally {
+          btn.disabled = false;
         }
-        hint.textContent=st('sidecar.cm.presetRestored',null,'Restored official URL and model specs while preserving enabled state and extra models.');
-      });
+      }, { fallback: 'Auto-Detect Models', cls: 'ag-sc-btn ag-sc-btn-ghost' });
+
+      if (preset) {
+        action(actions, 'sidecar.cm.restorePreset', () => {
+          base.value = preset.baseUrl;
+          protocol.value = preset.protocol;
+          resetDestination();
+          for (const m of preset.models) {
+            const row = [...models.children].find((el) => el.dataset.originalId === m.id);
+            const current = row || [...models.children].find((el) => el.querySelector('[name=id]').value.trim() === m.id);
+            if (!current) continue;
+            const prior = current ? read(current) : {};
+            current?.remove();
+            addModel({
+              ...m,
+              pricing: customRates(current, prior),
+              slot: current.dataset.slot != null ? Number(current.dataset.slot) : undefined,
+              enabled: prior.enabled ?? false,
+              roles: ['orchestrator', 'executor'].filter((k) => prior[k])
+            });
+          }
+          syncEmptyHintAndCounts();
+          hint.textContent = st('sidecar.cm.presetRestored', null, 'Restored official URL and model specs while keeping enabled state and extra models.');
+        }, { fallback: 'Restore Official Presets', cls: 'ag-sc-btn ag-sc-btn-ghost' });
+      }
+
+      action(actions, 'sidecar.cm.manualAddModel', () => {
+        closeChoices();
+        addModel({}, true);
+        syncEmptyHintAndCounts();
+      }, { fallback: 'Add Model', prefix: '+ ', cls: 'ag-sc-btn ag-sc-btn-ghost' });
+
+      if (!p.id && !preset) {
+        action(actions, 'sidecar.cm.removeDraft', () => {
+          card.remove();
+          updateProviderTabCounts();
+          syncCustomEmptyState();
+        }, { fallback: 'Remove Draft', cls: 'ag-sc-btn cv-btn-danger' });
+      }
+
       function refresh() {
         if (!/^http:\/\//i.test(base.value)) lan.checked = false;
-        const url=base.value.trim().replace(/\/+$/,'');
-        const path={responses:'responses',chat:'chat/completions',claude:url===deepBases().claude?'v1/messages':'messages'};
-        endpoint.textContent=url+'/'+path[protocol.value];
-        const changed = !(officialDeep(p.baseUrl)&&officialDeep(base.value)) && (p.baseUrl!==base.value.trim() || (p.protocol!==protocol.value && !(preset?.preset==='openai' && base.value===preset.baseUrl)));
-        key.placeholder = changed?st('sidecar.cm.keyRequiredNew',null,'API key required for new URL or protocol'):st('sidecar.cm.keyKeep',null,'Leave blank to keep existing key');
+        const url = base.value.trim().replace(/\/+$/, '');
+        const routeSuffix = {
+          responses: 'responses',
+          chat: 'chat/completions',
+          claude: url === deepBases().claude ? 'v1/messages' : 'messages'
+        };
+        endpoint.textContent = url ? `${url}/${routeSuffix[protocol.value] || ''}` : '--';
+        const changed = !(officialDeep(p.baseUrl) && officialDeep(base.value))
+          && (p.baseUrl !== base.value.trim() || (p.protocol !== protocol.value && !(preset?.preset === 'openai' && base.value === preset.baseUrl)));
+        const phKey = changed ? 'sidecar.cm.keyRequiredNew' : (p.id ? 'sidecar.cm.keyKeep' : 'sidecar.cm.keyEnter');
+        key.placeholder = st(phKey, null, changed ? 'API key required for new URL or protocol' : 'Leave blank to keep key');
+        key.setAttribute('data-i18n-placeholder', phKey);
         lan.parentElement.hidden = !base.value.startsWith('http://');
         for (const el of models.querySelectorAll('[data-protocol]')) {
           el.hidden = !el.dataset.protocol.split(' ').includes(protocol.value);
         }
+        syncEmptyHintAndCounts();
       }
-      function resetDestination(keepKey=false) {
+      refreshHooks.push(refresh);
+
+      function resetDestination(keepKey = false) {
         closeChoices();
-        if (key.value && !keepKey && !(preset?.preset==='openai' && base.value===preset.baseUrl && document.activeElement===protocol)) {
+        if (key.value && !keepKey && !(preset?.preset === 'openai' && base.value === preset.baseUrl && document.activeElement === protocol)) {
           key.value = '';
-          message.textContent = st('sidecar.cm.destChangedReenterKey',null,'Destination changed, please re-enter API key');
+          message.textContent = st('sidecar.cm.destChangedReenterKey', null, 'Destination changed, please re-enter API key');
         }
         lan.checked = false;
         refresh();
       }
-      protocol.onchange = ()=>{
-        const deep=officialDeep(base.value);
-        if(deep)base.value=deepBases()[protocol.value];
+
+      protocol.onchange = () => {
+        const deep = officialDeep(base.value);
+        if (deep) base.value = deepBases()[protocol.value];
         resetDestination(deep);
       };
-      base.oninput = ()=>resetDestination();
-      key.oninput=closeChoices;
-      function removeModel(row){
-        const modelId=row.querySelector('[name=id]').value.trim();
-        const undo=action(card,st('sidecar.cm.undoRemove',{name:modelId||st('sidecar.cm.draft',null,'draft')},`Undo remove ${modelId||'draft'}`),()=>{
-          removed.delete(row);
-          models.append(row);
-          undo.remove();
-          refresh();
-        });
-        removed.set(row,{owner:models,id:modelId,undo:()=>undo.click(),
-          record:row.dataset.slot==null?null:{provider:p.id,id:row.dataset.originalId,slot:Number(row.dataset.slot)}});
-        undo.addEventListener('click',e=>{if(e.isTrusted)closeChoices();});
-        row.remove();
-      }
-      function customRates(row,data){
-        const entries=Object.entries(data).filter(([k])=>k.startsWith('price_'));
-        for(const [k] of entries)delete data[k];
-        if(row.querySelector('.cv-pricing').dataset.custom)
-          return Object.fromEntries(entries.map(([k,v])=>[k.slice(6),v]));
-      }
-      function addModel(m={},open=false) {
-        const curLabels = getEffortLabels();
-        const row = node(models,'details','','cv-fields');
-        row.open=open||!m.id;
-        const summary=node(row,'summary');
-        const logo=node(summary,'span');
-        const caption=node(summary,'span',m.label||m.upstreamId||m.id||st('sidecar.cm.addModelTitle',null,'New model'));
-        modelLogo(logo,m.upstreamId||m.id);
-        row.oninput=e=>{
-          caption.textContent=row.querySelector('[name=label]').value||modelId.value||st('sidecar.cm.addModelTitle',null,'New model');
-          if(e.target===modelId){
-            modelLogo(logo,modelId.value);
-            closeChoices();
-          }
-        };
-        if(m.slot!=null) row.dataset.slot = m.slot;
-        if(m.slot!=null)row.dataset.originalId=m.id;
-        const modelId=input(row,'id',st('sidecar.cm.modelId',null,'Model ID'),m.upstreamId||m.id);
-        input(row,'label',st('sidecar.cm.displayName',null,'Display Name'),m.label);
-        const context=input(row,'context',st('sidecar.cm.contextLength',null,'Context Length'),m.context,'number');
-        context.placeholder='128000';
-        const mode=input(row,'',st('sidecar.cm.gptCtxMode',null,'GPT Context Mode'),'','text',{'272000':st('sidecar.cm.gptCtx272',null,'272K (default)'),'1050000':st('sidecar.cm.gptCtx1m',null,'1.05M (long context)'),custom:st('sidecar.cm.custom',null,'Custom')});
-        const warning=node(row,'div',st('sidecar.cm.gptCtxWarn',null,'Above 272K may incur 2x pricing. Verify endpoint supports long context.'),'ag-sc-row-desc');
-        function syncContext(){
-          const gpt=longGPT(modelId.value.trim());
-          mode.parentElement.hidden=warning.hidden=!gpt;
-          if(gpt&&!context.value)context.value='272000';
-          mode.value=['272000','1050000'].includes(context.value)?context.value:'custom';
-        }
-        mode.onchange=()=>{
-          if(mode.value==='custom')context.focus();
-          else context.value=mode.value;
-        };
-        context.onchange=syncContext;
-        modelId.oninput=syncContext;
-        syncContext();
-        input(row,'output',st('sidecar.cm.maxOutput',null,'Max Output'),m.output,'number').placeholder = '8192';
+      base.oninput = () => resetDestination();
+      key.oninput = closeChoices;
 
-        const options={'':st('sidecar.cm.providerDefault',null,'Provider default'),...curLabels};
-        if(m.effort && !Object.hasOwn(options,m.effort))options[m.effort]=m.effort;
-        input(row,'effort',st('sidecar.cm.defaultEffort',null,'Default Thinking Effort'),m.effort,'text',options);
-        node(row,'div',st('sidecar.cm.levelsHint',null,'Native picker effort levels (select at least 2 including default)'));
-        const levels=node(row,'div','','cv-flags');
-        for(const [id,label] of Object.entries(curLabels))
-          input(levels,'level_'+id,label,m.levels?.includes(id),'checkbox');
-        const pricing=node(row,'details','','cv-pricing');
-        const priceTitle=node(pricing,'summary');
-        function priceFields(override){
-          const id=modelId.value.trim().toLowerCase().split('/').pop();
-          const defaults=Object.hasOwn(prices,id)?prices[id]:null;
-          const values=override||defaults||{};
+      function removeModel(row) {
+        const mid = row.querySelector('[name=id]').value.trim();
+        const undo = action(
+          card,
+          st('sidecar.cm.undoRemove', { name: mid || st('sidecar.cm.draft', null, 'draft') }, `Undo remove ${mid || 'draft'}`),
+          () => {
+            removed.delete(row);
+            models.append(row);
+            undo.remove();
+            refresh();
+          },
+          { cls: 'ag-sc-btn ag-sc-btn-ghost' }
+        );
+        removed.set(row, {
+          owner: models,
+          id: mid,
+          undo: () => undo.click(),
+          record: row.dataset.slot == null ? null : { provider: p.id, id: row.dataset.originalId, slot: Number(row.dataset.slot) }
+        });
+        undo.addEventListener('click', (e) => { if (e.isTrusted) closeChoices(); });
+        row.remove();
+        syncEmptyHintAndCounts();
+      }
+
+      function customRates(row, data) {
+        const entries = Object.entries(data).filter(([k]) => k.startsWith('price_'));
+        for (const [k] of entries) delete data[k];
+        if (row.querySelector('.cv-pricing')?.dataset.custom) {
+          return Object.fromEntries(entries.map(([k, v]) => [k.slice(6), v]));
+        }
+      }
+
+      function addModel(m = {}, open = false) {
+        const row = node(models, 'details', '', 'cv-fields cv-model-card');
+        row.open = open || !m.id;
+        const summary = node(row, 'summary', '', 'cv-model-summary');
+        const sumLeft = node(summary, 'span', '', 'cv-model-summary-left');
+        sumLeft.append(createChevronSvg());
+        const logo = node(sumLeft, 'span');
+        const caption = node(sumLeft, 'span', m.label || m.upstreamId || m.id || st('sidecar.cm.addModelTitle', null, 'New model'));
+        if (!m.label && !m.upstreamId && !m.id) caption.setAttribute('data-i18n', 'sidecar.cm.addModelTitle');
+        const sumMeta = node(summary, 'span', '', 'cv-model-summary-meta');
+        const ctxChip = node(sumMeta, 'span', '', 'cv-model-chip');
+
+        modelLogo(logo, m.upstreamId || m.id);
+        if (m.slot != null) {
+          row.dataset.slot = m.slot;
+          row.dataset.originalId = m.id;
+        }
+
+        const bodyGrid = node(row, 'div', '', 'cv-model-body');
+        const modelId = input(bodyGrid, 'id', { key: 'sidecar.cm.modelId', fallback: 'Model ID' }, m.upstreamId || m.id);
+        const labelInp = input(bodyGrid, 'label', { key: 'sidecar.cm.displayName', fallback: 'Display Name' }, m.label);
+        const context = input(bodyGrid, 'context', { key: 'sidecar.cm.contextLength', fallback: 'Context Length' }, m.context, 'number');
+        context.placeholder = '128000';
+
+        const mode = input(bodyGrid, '', { key: 'sidecar.cm.gptCtxMode', fallback: 'GPT Context Mode' }, '', 'text', {
+          '272000': { key: 'sidecar.cm.gptCtx272', fallback: '272K (default)' },
+          '1050000': { key: 'sidecar.cm.gptCtx1m', fallback: '1.05M (long context)' },
+          custom: { key: 'sidecar.cm.custom', fallback: 'Custom' }
+        });
+        const warning = i18nNode(bodyGrid, 'div', 'sidecar.cm.gptCtxWarn', 'Above 272K may incur 2x pricing. Verify endpoint supports long context.', 'ag-sc-row-desc cv-field-wide');
+
+        function syncChip() {
+          const cTxt = fmtCompactCtx(context.value);
+          ctxChip.textContent = cTxt;
+          ctxChip.hidden = !cTxt;
+        }
+
+        function syncContext() {
+          const gpt = longGPT(modelId.value.trim());
+          mode.parentElement.hidden = warning.hidden = !gpt;
+          if (gpt && !context.value) context.value = '272000';
+          mode.value = ['272000', '1050000'].includes(context.value) ? context.value : 'custom';
+          syncChip();
+        }
+        mode.onchange = () => {
+          if (mode.value === 'custom') context.focus();
+          else { context.value = mode.value; syncChip(); }
+        };
+        context.onchange = syncContext;
+        modelId.oninput = syncContext;
+        syncContext();
+
+        input(bodyGrid, 'output', { key: 'sidecar.cm.maxOutput', fallback: 'Max Output' }, m.output, 'number').placeholder = '8192';
+
+        const effortOptions = { '': { key: 'sidecar.cm.providerDefault', fallback: 'Provider default' }, ...effortSpecs };
+        if (m.effort && !Object.hasOwn(effortOptions, m.effort)) effortOptions[m.effort] = m.effort;
+        input(bodyGrid, 'effort', { key: 'sidecar.cm.defaultEffort', fallback: 'Default Thinking Effort' }, m.effort, 'text', effortOptions);
+
+        const budget = input(bodyGrid, 'budget', { key: 'sidecar.cm.thinkingBudget', fallback: 'Thinking Budget' }, m.budget, 'number');
+        budget.parentElement.dataset.protocol = 'claude';
+        if (modelId.value === 'claude-opus-4-5-20251101') {
+          const dl = node(bodyGrid, 'datalist');
+          dl.id = 'budget-' + crypto.randomUUID();
+          for (const n of [5000, 13000, 18000]) node(dl, 'option').value = n;
+          budget.setAttribute('list', dl.id);
+        }
+
+        const thinking = input(bodyGrid, 'thinking', { key: 'sidecar.cm.deepseekThinking', fallback: 'DeepSeek Thinking' }, m.thinking == null ? '' : String(m.thinking), 'text', {
+          '': { key: 'sidecar.cm.default', fallback: 'Default' },
+          true: { key: 'sidecar.cm.on', fallback: 'On' },
+          false: { key: 'sidecar.cm.off', fallback: 'Off' }
+        });
+        function updateThinking() {
+          thinking.parentElement.hidden = !(p.deepseek || preset?.preset === 'deepseek' || /deepseek/i.test(modelId.value));
+        }
+        modelId.addEventListener('input', updateThinking);
+        updateThinking();
+
+        i18nNode(bodyGrid, 'div', 'sidecar.cm.levelsHint', 'Native picker effort levels (select at least 2 including default)', 'ag-sc-row-desc cv-field-wide');
+        const levels = node(bodyGrid, 'div', '', 'cv-flags');
+        for (const [eid, spec] of Object.entries(effortSpecs)) {
+          input(levels, 'level_' + eid, spec, m.levels?.includes(eid), 'checkbox');
+        }
+
+        const flags = node(bodyGrid, 'div', '', 'cv-flags');
+        const enabledBox = input(flags, 'enabled', { key: 'sidecar.cm.flagEnabled', fallback: 'Enabled' }, m.enabled !== false, 'checkbox');
+        enabledBox.addEventListener('change', updateProviderTabCounts);
+        input(flags, 'tools', { key: 'sidecar.cm.allowTools', fallback: 'Allow tool calls' }, m.tools !== false, 'checkbox');
+        input(flags, 'vision', { key: 'sidecar.cm.flagVision', fallback: 'Vision' }, m.vision, 'checkbox');
+        input(flags, 'orchestrator', { key: 'sidecar.cm.flagOrchestrator', fallback: 'Orchestrator' }, m.roles?.includes('orchestrator'), 'checkbox');
+        input(flags, 'executor', { key: 'sidecar.cm.flagExecutor', fallback: 'Executor' }, m.roles?.includes('executor'), 'checkbox');
+        input(flags, 'codex', { key: 'sidecar.cm.codexCompat', fallback: 'Codex compatibility mode' }, m.codex, 'checkbox').parentElement.dataset.protocol = 'responses';
+
+        const pricing = node(bodyGrid, 'details', '', 'cv-pricing');
+        const priceTitle = node(pricing, 'summary');
+        let currentPriceCustom = Boolean(m.pricing);
+        function syncPriceSummaryText() {
+          const mid = modelId.value.trim().toLowerCase().split('/').pop();
+          const hasDefaults = Object.hasOwn(prices, mid);
+          const tag = currentPriceCustom
+            ? st('sidecar.cm.custom', null, 'Custom')
+            : (hasDefaults ? st('sidecar.cm.priceRef', null, 'Reference') : st('sidecar.cm.priceUnset', null, 'Unpriced'));
+          priceTitle.replaceChildren(createChevronSvg());
+          node(priceTitle, 'span', `${st('sidecar.cm.apiPricing', null, 'API Pricing')} · ${tag}`);
+        }
+        refreshHooks.push(syncPriceSummaryText);
+
+        function priceFields(override) {
+          const mid = modelId.value.trim().toLowerCase().split('/').pop();
+          const defaults = Object.hasOwn(prices, mid) ? prices[mid] : null;
+          const values = override || defaults || {};
           pricing.replaceChildren(priceTitle);
-          function mark(custom){
-            pricing.dataset.custom=custom?'1':'';
-            const tag = custom ? st('sidecar.cm.custom',null,'Custom') : (defaults ? st('sidecar.cm.priceRef',null,'Reference') : st('sidecar.cm.priceUnset',null,'Unpriced'));
-            priceTitle.textContent=st('sidecar.cm.apiPricing',null,'API Pricing')+' · '+tag;
+          function mark(isCustom) {
+            currentPriceCustom = Boolean(isCustom);
+            pricing.dataset.custom = isCustom ? '1' : '';
+            syncPriceSummaryText();
           }
-          mark(!!override);
-          node(pricing,'div',st('sidecar.cm.pricingNote',null,'USD / 1M tokens · Re-estimates history using current rates. Leave cache blank to use input rate.'),'ag-sc-row-desc');
-          const fields=node(pricing,'div','','cv-fields');
-          const priceFieldLabels = {
-            input: st('sidecar.cm.priceInput',null,'Input'),
-            output: st('sidecar.cm.priceOutput',null,'Output'),
-            cache: st('sidecar.cm.priceCache',null,'Cache Read'),
-            write: st('sidecar.cm.priceWrite',null,'Cache Write'),
-            threshold: st('sidecar.cm.priceThreshold',null,'Input threshold (incl. cache, blank to disable)'),
-            inputFactor: st('sidecar.cm.priceInputFactor',null,'Over-threshold input multiplier'),
-            outputFactor: st('sidecar.cm.priceOutputFactor',null,'Over-threshold output multiplier'),
-            peakFactor: st('sidecar.cm.pricePeakFactor',null,'Scheduled window multiplier')
+          mark(Boolean(override));
+          i18nNode(pricing, 'div', 'sidecar.cm.pricingNote', 'USD / 1M tokens · Re-estimates history with current rates. Blank cache rate uses input rate.', 'ag-sc-row-desc');
+          const pFields = node(pricing, 'div', '', 'cv-fields');
+          const priceSpecs = {
+            input: { key: 'sidecar.cm.priceInput', fallback: 'Input' },
+            output: { key: 'sidecar.cm.priceOutput', fallback: 'Output' },
+            cache: { key: 'sidecar.cm.priceCache', fallback: 'Cache Read' },
+            write: { key: 'sidecar.cm.priceWrite', fallback: 'Cache Write' },
+            threshold: { key: 'sidecar.cm.priceThreshold', fallback: 'Input threshold (incl. cache, blank to disable)' },
+            inputFactor: { key: 'sidecar.cm.priceInputFactor', fallback: 'Over-threshold input multiplier' },
+            outputFactor: { key: 'sidecar.cm.priceOutputFactor', fallback: 'Over-threshold output multiplier' },
+            peakFactor: { key: 'sidecar.cm.pricePeakFactor', fallback: 'Scheduled window multiplier' }
           };
-          for(const [k,titleTxt] of Object.entries(priceFieldLabels)){
-            const el=input(fields,'price_'+k,titleTxt,values[k],'number');
-            el.min='0';el.step=k==='threshold'?'1':'any';
-            if(k.endsWith('Factor'))el.placeholder='1';
+          for (const [pk, spec] of Object.entries(priceSpecs)) {
+            const el = input(pFields, 'price_' + pk, spec, values[pk], 'number');
+            el.min = '0';
+            el.step = pk === 'threshold' ? '1' : 'any';
+            if (pk.endsWith('Factor')) el.placeholder = '1';
           }
-          input(fields,'price_scope',st('sidecar.cm.priceScope',null,'Long-context billing scope'),values.scope||'whole','text',{whole:st('sidecar.cm.scopeWhole',null,'Whole request'),excess:st('sidecar.cm.scopeExcess',null,'Excess input only (pro-rated)')});
-          input(fields,'price_windows',st('sidecar.cm.priceWindows',null,'UTC billing windows (comma-separated)'),values.windows).placeholder='01:00-04:00,06:00-10:00';
-          input(fields,'price_workdays',st('sidecar.cm.priceWorkdays',null,'Mon–Fri only, excluding CN holidays (2026–2027)'),values.workdays,'checkbox');
-          if(defaults?.windows)node(pricing,'div',st('sidecar.cm.deepseekPeakNote',null,'DeepSeek default peak hours: Beijing time 09:00–12:00, 14:00–18:00.'),'ag-sc-row-desc');
-          fields.oninput=()=>mark(true);
-          action(pricing,st('sidecar.cm.restoreRefPrice',null,'Restore Reference Price'),()=>priceFields());
+          input(pFields, 'price_scope', { key: 'sidecar.cm.priceScope', fallback: 'Long-context billing scope' }, values.scope || 'whole', 'text', {
+            whole: { key: 'sidecar.cm.scopeWhole', fallback: 'Whole request' },
+            excess: { key: 'sidecar.cm.scopeExcess', fallback: 'Excess input only (pro-rated)' }
+          });
+          input(pFields, 'price_windows', { key: 'sidecar.cm.priceWindows', fallback: 'UTC billing windows (comma-separated)' }, values.windows).placeholder = '01:00-04:00,06:00-10:00';
+          input(pFields, 'price_workdays', { key: 'sidecar.cm.priceWorkdays', fallback: 'Mon–Fri only, excluding CN holidays (2026–2027)' }, values.workdays, 'checkbox', null, 'cv-field-wide');
+          if (defaults?.windows) {
+            i18nNode(pricing, 'div', 'sidecar.cm.deepseekPeakNote', 'DeepSeek default peak hours: Beijing time 09:00–12:00, 14:00–18:00.', 'ag-sc-row-desc');
+          }
+          pFields.oninput = () => mark(true);
+          action(pricing, 'sidecar.cm.restoreRefPrice', () => priceFields(), { fallback: 'Restore Reference Price', cls: 'ag-sc-btn ag-sc-btn-ghost' });
         }
         priceFields(m.pricing);
-        modelId.addEventListener('change',()=>{if(!pricing.dataset.custom)priceFields();});
-        input(row,'tools',st('sidecar.cm.allowTools',null,'Allow tool calls'),m.tools!==false,'checkbox');
-        const budget=input(row,'budget',st('sidecar.cm.thinkingBudget',null,'Thinking Budget'),m.budget,'number');
-        budget.parentElement.dataset.protocol='claude';
-        if(modelId.value==='claude-opus-4-5-20251101'){
-          const choices=node(row,'datalist');
-          choices.id='budget-'+crypto.randomUUID();
-          for(const n of [5000,13000,18000])node(choices,'option').value=n;
-          budget.setAttribute('list',choices.id);
-        }
-        const thinking=input(row,'thinking',st('sidecar.cm.deepseekThinking',null,'DeepSeek Thinking'),m.thinking==null?'':String(m.thinking),'text',{'':st('sidecar.cm.default',null,'Default'),true:st('sidecar.cm.on',null,'On'),false:st('sidecar.cm.off',null,'Off')});
-        function updateThinking(){
-          thinking.parentElement.hidden=!(p.deepseek||preset?.preset==='deepseek'||/deepseek/i.test(modelId.value));
-        }
-        modelId.addEventListener('input',updateThinking);
-        updateThinking();
-        input(row,'codex',st('sidecar.cm.codexCompat',null,'Codex compatibility mode'),m.codex,'checkbox').parentElement.dataset.protocol='responses';
-        const flags = node(row,'div','','cv-flags');
-        input(flags,'enabled',st('sidecar.cm.flagEnabled',null,'Enabled'),m.enabled!==false,'checkbox');
-        input(flags,'vision',st('sidecar.cm.flagVision',null,'Vision'),m.vision,'checkbox');
-        input(flags,'orchestrator',st('sidecar.cm.flagOrchestrator',null,'Orchestrator'),m.roles?.includes('orchestrator'),'checkbox');
-        input(flags,'executor',st('sidecar.cm.flagExecutor',null,'Executor'),m.roles?.includes('executor'),'checkbox');
-        action(row,st('sidecar.cm.removeModel',null,'Remove Model'),()=>{closeChoices();removeModel(row);});
+        modelId.addEventListener('change', () => { if (!pricing.dataset.custom) priceFields(); });
+
+        const modelActions = node(bodyGrid, 'div', '', 'cv-actions cv-field-wide');
+        action(modelActions, 'sidecar.cm.removeModel', () => {
+          closeChoices();
+          removeModel(row);
+        }, { fallback: 'Remove Model', cls: 'ag-sc-btn cv-btn-danger' });
+
+        row.oninput = (e) => {
+          const nextTitle = labelInp.value || modelId.value;
+          if (nextTitle) {
+            caption.removeAttribute('data-i18n');
+            caption.textContent = nextTitle;
+          } else {
+            caption.setAttribute('data-i18n', 'sidecar.cm.addModelTitle');
+            caption.textContent = st('sidecar.cm.addModelTitle', null, 'New model');
+          }
+          if (e.target === modelId) {
+            modelLogo(logo, modelId.value);
+            closeChoices();
+          }
+          syncChip();
+        };
         refresh();
       }
-      for(const m of p.models||[])addModel(m);
-      refresh();
-      action(card,'+ '+st('sidecar.cm.manualAddModel',null,'Add Model'),()=>{closeChoices();addModel();});
-      if(!p.id&&!preset)action(card,st('sidecar.cm.removeDraft',null,'Remove Draft'),()=>card.remove());
+
+      for (const m of p.models || []) addModel(m);
       refresh();
     }
-    function render(config){
+
+    let customEmptyHint = null;
+    function syncCustomEmptyState() {
+      if (!custom || !customEmptyHint) return;
+      customEmptyHint.hidden = custom.querySelectorAll('[data-destination]').length > 0;
+    }
+
+    function render(config) {
       removed.clear();
-      field('model-enabled').checked = config.enabled;
+      refreshHooks.length = 0;
+      field('model-enabled').checked = Boolean(config.enabled);
       list.replaceChildren();
-      for(const preset of presets)addProvider(config.providers.find(x=>x.preset===preset.preset)||{},preset);
-      custom=node(list,'details','','cv-provider');
-      node(custom,'summary',st('sidecar.cm.customProviders',null,'Custom Providers'));
-      for(const p of config.providers.filter(x=>!x.preset))addProvider(p);
-      action(custom,'+ '+st('sidecar.cm.addCustomProvider',null,'Add Custom Provider'),()=>addProvider());
+      for (const preset of presets) {
+        addProvider(config.providers.find((x) => x.preset === preset.preset) || {}, preset);
+      }
+      custom = node(list, 'div', '', 'cv-provider cv-custom-group cv-tab-pane');
+      custom.dataset.tabKey = 'custom';
+      customEmptyHint = i18nNode(custom, 'div', 'sidecar.cm.emptyCustomHint', 'No custom providers yet. Add a compatible endpoint below.', 'cv-empty-hint');
+      for (const p of config.providers.filter((x) => !x.preset)) {
+        addProvider(p);
+      }
+      const addCustomBar = node(custom, 'div', '', 'cv-actions');
+      action(addCustomBar, 'sidecar.cm.addCustomProvider', () => {
+        addProvider();
+        syncCustomEmptyState();
+        updateProviderTabCounts();
+      }, { fallback: 'Add Custom Provider', prefix: '+ ', cls: 'ag-sc-btn ag-sc-btn-ghost' });
+      syncCustomEmptyState();
+      rebuildProviderTabs();
       controls.disabled = false;
     }
-    function read(container){
-      const out={};
-      for(const el of container.querySelectorAll('input,select')){
-        if(!el.name||el.parentElement.hidden)continue;
-        if(el.type==='checkbox')out[el.name]=el.checked;
-        else if(el.value.trim())out[el.name]=el.type==='number'?Number(el.value):el.value.trim();
-        if(!el.validity.valid)throw Error(st('sidecar.cm.errInvalidUrlOrNum',null,'Please check URL and number ranges'));
+
+    syncCustomModelsDynamicText = () => {
+      for (const fn of refreshHooks) {
+        try { fn(); } catch { }
+      }
+      updateProviderTabCounts();
+    };
+
+    function read(container) {
+      const out = {};
+      for (const el of container.querySelectorAll('input,select')) {
+        if (!el.name || el.parentElement.hidden) continue;
+        if (el.type === 'checkbox') out[el.name] = el.checked;
+        else if (el.value.trim()) out[el.name] = el.type === 'number' ? Number(el.value) : el.value.trim();
+        if (!el.validity.valid) throw Error(st('sidecar.cm.errInvalidUrlOrNum', null, 'Please check URL and number ranges'));
       }
       return out;
     }
-    modelPanel.ontoggle=async()=>{
-      if(!modelPanel.open || loaded)return;
-      loaded=true;
-      try{
-        const result=await apiPost('/api/custom-models',{});
-        if(!result.config)throw Error();
-        prices=result.prices||prices;
-        presets=result.presets||presets;
+
+    async function loadCustomModelsOnce() {
+      if (!modelPanel.open || loaded) return;
+      loaded = true;
+      try {
+        await initialI18nReady;
+        const result = await apiPost('/api/custom-models', {});
+        if (!result.config) throw Error();
+        prices = result.prices || prices;
+        presets = result.presets || presets;
         render(result.config);
-        message.textContent='';
-      }catch{loaded=false;message.textContent=st('sidecar.cm.errLoadFailed',null,'Failed to load settings. Check config and expand again.');}
+        message.textContent = '';
+      } catch {
+        loaded = false;
+        message.textContent = st('sidecar.cm.errLoadFailed', null, 'Failed to load settings. Check config and expand again.');
+      }
+    }
+
+    modelPanel.ontoggle = () => {
+      if (modelPanel.open) void loadCustomModelsOnce();
     };
 
-    modelPanel.open=true;
-    action(controls,st('sidecar.cm.saveConfig',null,'Save Settings'),async()=>{
-      if(controls.disabled)return;
+    const saveBtn = action(footerBar || controls, 'sidecar.cm.saveConfig', async () => {
+      if (controls.disabled) return;
       try {
-        const providers=Array.from(list.querySelectorAll('[data-destination]'),card=>{
-          const p=read(card.querySelector('.cv-fields'));
-          if(card.dataset.deepseek)p.deepseek=true;
-          if(card.dataset.preset)p.preset=card.dataset.preset;
-          if(card.dataset.preset&&!card.dataset.saved&&!p.apiKey&&!card.querySelector('.cv-models [name=enabled]:checked'))return null;
-          if (!p.id || !p.baseUrl) throw Error(st('sidecar.cm.errNeedIdAndUrl',null,'Provider ID and Base URL are required'));
-          if (!/^[a-zA-Z0-9_-]{1,64}$/.test(p.id)) throw Error(st('sidecar.cm.errInvalidId',null,'Provider ID allows 1–64 letters, digits, underscores or hyphens'));
-          const sameOfficial = (officialDeep(p.baseUrl)&&officialDeep(JSON.parse(card.dataset.destination)[1])) || p.preset==='openai' && p.baseUrl==='https://api.openai.com/v1' && JSON.parse(card.dataset.destination)[1]===p.baseUrl;
-          if (!sameOfficial && card.dataset.destination !== JSON.stringify([p.protocol,p.baseUrl]) && !p.apiKey)
-            throw Error(st('sidecar.cm.errNeedKey',{id:p.id},`${p.id} requires an API key`));
-          p.models=Array.from(card.querySelector('.cv-models').children,row=>{
-            const m=read(row);
-            const pricing=customRates(row,m);
-            if(pricing)m.pricing=pricing;
-            if(row.dataset.slot==null&&!m.enabled&&card.dataset.preset)return null;
-            if(!m.id)throw Error(st('sidecar.cm.errNeedModelId',{id:p.id},`${p.id} is missing a Model ID`));
-            if(row.dataset.originalId && row.dataset.originalId!==m.id){
-              m.upstreamId=m.id;
-              m.id=row.dataset.originalId;
+        const providers = Array.from(list.querySelectorAll('[data-destination]'), (card) => {
+          try {
+            const p = read(card.querySelector('.cv-fields'));
+            if (card.dataset.deepseek) p.deepseek = true;
+            if (card.dataset.preset) p.preset = card.dataset.preset;
+            if (card.dataset.preset && !card.dataset.saved && !p.apiKey && !card.querySelector('.cv-models [name=enabled]:checked')) return null;
+            if (!p.id || !p.baseUrl) throw Error(st('sidecar.cm.errNeedIdAndUrl', null, 'Provider ID and Base URL are required'));
+            if (!/^[a-zA-Z0-9_-]{1,64}$/.test(p.id)) throw Error(st('sidecar.cm.errInvalidId', null, 'Provider ID allows 1–64 letters, digits, underscores or hyphens'));
+            const sameOfficial = (officialDeep(p.baseUrl) && officialDeep(JSON.parse(card.dataset.destination)[1]))
+              || (p.preset === 'openai' && p.baseUrl === 'https://api.openai.com/v1' && JSON.parse(card.dataset.destination)[1] === p.baseUrl);
+            if (!sameOfficial && card.dataset.destination !== JSON.stringify([p.protocol, p.baseUrl]) && !p.apiKey) {
+              throw Error(st('sidecar.cm.errNeedKey', { id: p.id }, `${p.id} requires an API key`));
             }
-            if(row.dataset.slot!=null)m.slot=Number(row.dataset.slot);
-            m.levels=effortKeys.filter(k=>m['level_'+k]);
-            for(const k of Object.keys(m))if(k.startsWith('level_'))delete m[k];
-            if(m.levels.length===1)throw Error(st('sidecar.cm.errMinTwoLevels',null,'Select at least 2 effort levels, or deselect all for fixed effort'));
-            m.roles=['orchestrator','executor'].filter(role=>m[role]);
-            delete m.orchestrator;
-            delete m.executor;
-            if(m.thinking!=null)m.thinking=m.thinking==='true';
-            return m;
-          }).filter(Boolean);
-          if(!p.models.length&&!p.preset&&!card.dataset.saved)throw Error(st('sidecar.cm.errNeedOneModel',null,'Please enable at least one model'));
-          return p;
+            p.models = Array.from(card.querySelector('.cv-models').children, (row) => {
+              const m = read(row);
+              const pricing = customRates(row, m);
+              if (pricing) m.pricing = pricing;
+              if (row.dataset.slot == null && !m.enabled && card.dataset.preset) return null;
+              if (!m.id) throw Error(st('sidecar.cm.errNeedModelId', { id: p.id }, `${p.id} is missing a Model ID`));
+              if (row.dataset.originalId && row.dataset.originalId !== m.id) {
+                m.upstreamId = m.id;
+                m.id = row.dataset.originalId;
+              }
+              if (row.dataset.slot != null) m.slot = Number(row.dataset.slot);
+              m.levels = effortKeys.filter((k) => m['level_' + k]);
+              for (const k of Object.keys(m)) if (k.startsWith('level_')) delete m[k];
+              if (m.levels.length === 1) throw Error(st('sidecar.cm.errMinTwoLevels', null, 'Select at least 2 effort levels, or deselect all for fixed effort'));
+              m.roles = ['orchestrator', 'executor'].filter((role) => m[role]);
+              delete m.orchestrator;
+              delete m.executor;
+              if (m.thinking != null) m.thinking = m.thinking === 'true';
+              return m;
+            }).filter(Boolean);
+            if (!p.models.length && !p.preset && !card.dataset.saved) {
+              throw Error(st('sidecar.cm.errNeedOneModel', null, 'Please enable at least one model'));
+            }
+            return p;
+          } catch (cardErr) {
+            const ownerTab = card.closest('.cv-tab-pane')?.dataset.tabKey;
+            if (ownerTab) switchProviderTab(ownerTab);
+            throw cardErr;
+          }
         }).filter(Boolean);
-        controls.disabled=true;
-        const result=await apiPost('/api/custom-models',{save:{removed:[...removed.values()].map(x=>x.record).filter(Boolean),enabled:field('model-enabled').checked,providers}});
-        if(!result.ok)throw Error(result.error);
-        prices=result.prices||prices;
-        presets=result.presets||presets;
+
+        function customRates(row, data) {
+          const entries = Object.entries(data).filter(([k]) => k.startsWith('price_'));
+          for (const [k] of entries) delete data[k];
+          if (row.querySelector('.cv-pricing')?.dataset.custom) {
+            return Object.fromEntries(entries.map(([k, v]) => [k.slice(6), v]));
+          }
+        }
+
+        controls.disabled = true;
+        const result = await apiPost('/api/custom-models', {
+          save: {
+            removed: [...removed.values()].map((x) => x.record).filter(Boolean),
+            enabled: field('model-enabled').checked,
+            providers
+          }
+        });
+        if (!result.ok) throw Error(result.error);
+        prices = result.prices || prices;
+        presets = result.presets || presets;
         render(result.config);
-        message.textContent = !result.modelsEnabled ? st('sidecar.cm.savedDisabled',null,'Saved · custom models disabled')
-          : result.connected ? st('sidecar.cm.savedConnected',null,'Saved · catalog connected')
-          : st('sidecar.cm.savedPendingLs',null,'Saved · Language Server not connected yet');
-      }catch(err){message.textContent=err.message || st('sidecar.cm.saveFailed',null,'Save failed');}
-      finally{controls.disabled=false;}
-    });
+        message.textContent = !result.modelsEnabled
+          ? st('sidecar.cm.savedDisabled', null, 'Saved · custom models disabled')
+          : (result.connected
+            ? st('sidecar.cm.savedConnected', null, 'Saved · catalog connected')
+            : st('sidecar.cm.savedPendingLs', null, 'Saved · Language Server not connected yet'));
+        saveBtn.classList.add('is-saved');
+        saveBtn.setAttribute('data-i18n', 'sidecar.cm.savedShort');
+        saveBtn.setAttribute('data-i18n-prefix', '✓ ');
+        saveBtn.textContent = '✓ ' + st('sidecar.cm.savedShort', null, 'Saved');
+        if (saveFlashTimer) clearTimeout(saveFlashTimer);
+        saveFlashTimer = setTimeout(() => {
+          saveBtn.classList.remove('is-saved');
+          saveBtn.setAttribute('data-i18n', 'sidecar.cm.saveConfig');
+          saveBtn.removeAttribute('data-i18n-prefix');
+          saveBtn.textContent = st('sidecar.cm.saveConfig', null, 'Save Settings');
+        }, 1800);
+      } catch (err) {
+        message.textContent = err.message || st('sidecar.cm.saveFailed', null, 'Save failed');
+      } finally {
+        controls.disabled = false;
+      }
+    }, { fallback: 'Save Settings', cls: 'ag-sc-btn cv-save-btn' });
+    saveBtn.id = 'cv-save-btn';
+
+    modelPanel.open = true;
+    void loadCustomModelsOnce();
   }
 
   function showToast(msg) {
@@ -591,6 +1074,28 @@
   function clearChildren(node) {
     if (!node) return;
     while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function renderBannerContent(bannerEl, text, actionLabel, onAction) {
+    if (!bannerEl) return;
+    clearChildren(bannerEl);
+    const lead = document.createElement('div');
+    lead.className = 'ag-sc-banner-lead';
+    const dot = document.createElement('span');
+    dot.className = 'ag-sc-banner-dot';
+    const txt = document.createElement('span');
+    txt.textContent = text;
+    lead.appendChild(dot);
+    lead.appendChild(txt);
+    bannerEl.appendChild(lead);
+    if (actionLabel && typeof onAction === 'function') {
+      const btn = document.createElement('button');
+      btn.className = 'ag-sc-btn ag-sc-btn-primary';
+      btn.type = 'button';
+      btn.textContent = actionLabel;
+      bindActionButton(btn, onAction);
+      bannerEl.appendChild(btn);
+    }
   }
 
   function renderContext(scan) {
@@ -631,24 +1136,24 @@
       const sysToolVal = Number(sessionTotal.tools || sessionTotal.toolOutput || 0);
       const mcpVal = Number(sessionTotal.mcp || 0);
       const sysPromptVal = Number(sessionTotal.system || sessionTotal.systemPrompt || 0);
-      if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#3b82f6' });
-      if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#f97316' });
-      if (mcpVal > 0) rawSegs.push({ label: 'MCP', val: mcpVal, color: '#14b8a6' });
-      if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#eab308' });
+      if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#338CED' });
+      if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#F97316' });
+      if (mcpVal > 0) rawSegs.push({ label: 'MCP', val: mcpVal, color: '#14B8A6' });
+      if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#EAB308' });
     }
     if (rawSegs.length === 0 && sessionGroups && typeof sessionGroups === 'object') {
       const msgVal = groupEst(sessionGroups.user) + groupEst(sessionGroups.assistant) + groupEst(sessionGroups.thinking);
       const sysToolVal = groupEst(sessionGroups.tools);
       const defVal = groupEst(sessionGroups.definitions);
       const sysPromptVal = groupEst(sessionGroups.system);
-      if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#3b82f6' });
-      if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#f97316' });
-      if (defVal > 0) rawSegs.push({ label: 'MCP', val: defVal, color: '#14b8a6' });
-      if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#eab308' });
+      if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#338CED' });
+      if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#F97316' });
+      if (defVal > 0) rawSegs.push({ label: 'MCP', val: defVal, color: '#14B8A6' });
+      if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#EAB308' });
     }
     const segments = rawSegs.length > 0
       ? rawSegs
-      : (used > 0 ? [{ label: st('sidecar.segUsed', null, 'Used'), val: used, color: '#3b82f6' }] : []);
+      : (used > 0 ? [{ label: st('sidecar.segUsed', null, 'Used'), val: used, color: '#338CED' }] : []);
     const segSum = segments.reduce((acc, s) => acc + s.val, 0);
     const denom = limit > 0 ? Math.max(limit, segSum) : Math.max(1, segSum);
     for (const seg of segments) {
@@ -666,6 +1171,18 @@
       item.appendChild(dot);
       item.appendChild(document.createTextNode(`${seg.label} ${fmtNum(seg.val)}`));
       els.ctxLegend.appendChild(item);
+    }
+
+    if (els.ctxRem) {
+      els.ctxRem.textContent = limit > 0 ? fmtNum(Math.max(0, limit - used)) : '--';
+    }
+    if (els.ctxHeadroom) {
+      els.ctxHeadroom.textContent = limit > 0 ? `${Math.max(0, 100 - pct).toFixed(1)}%` : '--%';
+    }
+    if (els.ctxSegs) {
+      els.ctxSegs.textContent = segments.length > 0
+        ? st('sidecar.ctxSegUnit', { n: segments.length }, `${segments.length}`)
+        : '--';
     }
   }
 
@@ -726,13 +1243,30 @@
       bar.className = 'ag-sc-bar';
       const seg = document.createElement('div');
       seg.className = 'ag-sc-bar-seg';
-      const color = item.pct === null ? '#64748b' : (item.pct <= 10 ? '#ef4444' : (item.pct <= 30 ? '#f59e0b' : '#10b981'));
+      const color = item.pct === null ? '#64748B' : (item.pct <= 10 ? '#EF4444' : (item.pct <= 30 ? '#F59E0B' : '#10B981'));
       seg.style.width = `${item.pct ?? 0}%`;
       seg.style.background = color;
       bar.appendChild(seg);
       row.appendChild(head);
       row.appendChild(bar);
       els.quotaRows.appendChild(row);
+    }
+  }
+
+  function snapAccountListRowHeight() {
+    const box = els.accList;
+    if (!box || !box.style || !box.children || box.children.length <= 5) {
+      if (box && box.style) box.style.maxHeight = '';
+      return;
+    }
+    box.style.maxHeight = '';
+    const first = box.children[0];
+    const fifth = box.children[4];
+    if (!first || !fifth) return;
+    const hFirst = Number(first.offsetHeight || 0);
+    const fifthBottom = Number(fifth.offsetTop || 0) - Number(first.offsetTop || 0) + Number(fifth.offsetHeight || 0);
+    if (hFirst > 0 && fifthBottom > 0) {
+      box.style.maxHeight = `${Math.ceil(fifthBottom)}px`;
     }
   }
 
@@ -750,24 +1284,36 @@
       els.accList.appendChild(empty);
       return;
     }
-    for (const acc of list.slice(0, 8)) {
+    for (const acc of list.slice(0, 12)) {
       const email = acc.email || '';
       const isActive = Boolean(activeEmail && email.toLowerCase() === activeEmail.toLowerCase());
       const item = document.createElement('div');
       item.className = `ag-sc-acc-item${isActive ? ' active' : ''}`;
-      const info = document.createElement('div');
-      const titleEl = document.createElement('div');
-      titleEl.className = 'ag-sc-row-title';
-      titleEl.textContent = `${maskEmail(email)}${isActive ? ` · ${st('sidecar.current', null, 'Current')}` : ''}`;
-      const descEl = document.createElement('div');
-      descEl.className = 'ag-sc-row-desc';
-      descEl.textContent = String(acc.planLabel || acc.tier || st('sidecar.authorized', null, 'Authorized'));
-      info.appendChild(titleEl);
-      info.appendChild(descEl);
-      item.appendChild(info);
-      if (!isActive) {
+
+      const mainRow = document.createElement('div');
+      mainRow.className = 'ag-sc-acc-main';
+      const dot = document.createElement('span');
+      dot.className = 'ag-sc-acc-dot';
+      const emailEl = document.createElement('span');
+      emailEl.className = 'ag-sc-acc-email';
+      emailEl.textContent = maskEmail(email);
+      const tierEl = document.createElement('span');
+      tierEl.className = 'ag-sc-acc-tier';
+      tierEl.textContent = String(acc.planLabel || acc.tier || st('sidecar.authorized', null, 'Authorized'));
+      mainRow.appendChild(dot);
+      mainRow.appendChild(emailEl);
+      mainRow.appendChild(tierEl);
+      item.appendChild(mainRow);
+
+      if (isActive) {
+        const curTag = document.createElement('span');
+        curTag.className = 'ag-sc-acc-badge-current';
+        curTag.textContent = st('sidecar.current', null, 'Current');
+        item.appendChild(curTag);
+      } else {
         const btn = document.createElement('button');
-        btn.className = 'ag-sc-btn ag-sc-btn-ghost';
+        btn.className = 'ag-sc-btn ag-sc-btn-ghost ag-sc-acc-switch-btn';
+        btn.type = 'button';
         btn.textContent = st('sidecar.switch', null, 'Switch');
         bindActionButton(btn, async () => {
           const out = await apiPost('/api/invoke', { route: '/accounts-action', body: { action: 'switch', email } });
@@ -777,6 +1323,10 @@
         item.appendChild(btn);
       }
       els.accList.appendChild(item);
+    }
+    snapAccountListRowHeight();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(snapAccountListRowHeight);
     }
   }
 
@@ -794,6 +1344,7 @@
     els.subtitle.textContent = st('sidecar.subtitle', null, 'Context & quota monitor');
 
     els.toggleDualBtn.textContent = isDual ? st('sidecar.switchSidebarOnly', null, 'Sidebar only') : st('sidecar.enableHostUi', null, 'Enable main window UI');
+    els.toggleDualBtn.setAttribute('data-state', isDual ? (cdpOk ? 'on' : 'warn') : 'off');
     els.dualDesc.textContent = isDual
       ? (cdpOk
         ? st('sidecar.hostMountedDesc', { n: winCnt })
@@ -802,19 +1353,16 @@
 
     if (isDual && !cdpOk) {
       els.banner.hidden = false;
-      clearChildren(els.banner);
-      const bannerTxt = document.createElement('span');
-      bannerTxt.textContent = st('sidecar.noDebugBanner');
-      els.banner.appendChild(bannerTxt);
-      const quickBtn = document.createElement('button');
-      quickBtn.className = 'ag-sc-btn ag-sc-btn-primary';
-      quickBtn.textContent = st('sidecar.relaunch');
-      bindActionButton(quickBtn, async () => {
-        showToast(st('sidecar.relaunching'));
-        const res = await apiPost('/api/relaunch', { cdpEnabled: true });
-        showToast(res?.ok ? st('sidecar.relaunchTriggered') : st('sidecar.opFailed', { err: res?.error || '' }));
-      });
-      els.banner.appendChild(quickBtn);
+      renderBannerContent(
+        els.banner,
+        st('sidecar.noDebugBanner'),
+        st('sidecar.relaunch'),
+        async () => {
+          showToast(st('sidecar.relaunching'));
+          const res = await apiPost('/api/relaunch', { cdpEnabled: true });
+          showToast(res?.ok ? st('sidecar.relaunchTriggered') : st('sidecar.opFailed', { err: res?.error || '' }));
+        }
+      );
     } else {
       els.banner.hidden = true;
       clearChildren(els.banner);
@@ -823,17 +1371,14 @@
     const mig = snap?.migration || {};
     if (mig.legacyAsarPatched) {
       els.migrationBanner.hidden = false;
-      clearChildren(els.migrationBanner);
-      const migTxt = document.createElement('span');
-      migTxt.textContent = mig.restoreScheduled
+      const migText = mig.restoreScheduled
         ? st('sidecar.restoreAsarScheduledBanner')
         : st('sidecar.legacyAsarBanner');
-      els.migrationBanner.appendChild(migTxt);
-      if (!mig.restoreScheduled) {
-        const cleanBtn = document.createElement('button');
-        cleanBtn.className = 'ag-sc-btn';
-        cleanBtn.textContent = st('sidecar.restoreAsar');
-        bindActionButton(cleanBtn, async () => {
+      renderBannerContent(
+        els.migrationBanner,
+        migText,
+        mig.restoreScheduled ? '' : st('sidecar.restoreAsar'),
+        mig.restoreScheduled ? null : async () => {
           const res = await apiPost('/api/invoke', { route: '/native-migration-restore-asar', body: {} });
           if (res?.restored) {
             showToast(st('sidecar.restoreAsarSuccess'));
@@ -854,9 +1399,8 @@
             showToast(st('sidecar.opFailed', { err: res?.error || '' }));
           }
           await refreshSnapshot(true);
-        });
-        els.migrationBanner.appendChild(cleanBtn);
-      }
+        }
+      );
     } else {
       els.migrationBanner.hidden = true;
       clearChildren(els.migrationBanner);
@@ -864,6 +1408,7 @@
 
     const proxyMod = snap?.modules?.data?.modules?.proxy || {};
     els.toggleProxyBtn.textContent = proxyMod.enabled ? st('sidecar.on') : st('sidecar.off');
+    els.toggleProxyBtn.setAttribute('data-state', proxyMod.enabled ? 'on' : 'off');
     if (document.activeElement !== els.proxyUrlInput && proxyMod.proxyUrl) {
       els.proxyUrlInput.value = proxyMod.proxyUrl;
     }
@@ -872,7 +1417,7 @@
       const safeProxyAddr = launchProxyStatus.proxyUrlRedacted || '';
       els.proxyDesc.textContent = st('sidecar.proxyBypassedNotice', { url: safeProxyAddr });
       if (els.banner && els.banner.hidden) {
-        els.banner.textContent = st('sidecar.proxyBypassedNotice', { url: safeProxyAddr });
+        renderBannerContent(els.banner, st('sidecar.proxyBypassedNotice', { url: safeProxyAddr }), '', null);
         els.banner.hidden = false;
       }
     } else {
@@ -883,29 +1428,36 @@
 
     const cc = snap?.cloudCodeContext || {};
     const stats = document.getElementById('cv-model-status');
-    if (stats) stats.textContent = (cc.customModels || []).map(m => {
-      const u = m.usage;
-      if (m.conflict) return m.name + ' · ' + st('sidecar.cm.statusConflict', null, 'Slot conflict');
-      if (!m.enabled) return m.name + ' · ' + st('sidecar.cm.statusDisabled', null, 'Disabled');
-      if (!cc.languageServerConnected) return m.name + ' · ' + st('sidecar.cm.statusNoLs', null, 'LS disconnected') + (cc.lastErrorCode ? ' ' + cc.lastErrorCode : '');
-      const attempt = m.lastAttempt;
-      if (attempt?.state === 'pending') return m.name + ' · ' + st('sidecar.cm.statusPending', null, 'Generation request pending');
-      if (attempt?.state === 'failed') return m.name + ' · ' + (attempt.providerStatus
-        ? st('sidecar.cm.statusHttpErr', { status: attempt.providerStatus }, `Provider HTTP ${attempt.providerStatus}`)
-        : st('sidecar.cm.statusGenFailed', null, 'Generation failed, check connection or request format'));
-      if (attempt?.state === 'cancelled') return m.name + ' · ' + st('sidecar.cm.statusCancelled', null, 'Request cancelled');
-      if (!u && attempt?.state === 'completed') return m.name + ' · ' + st('sidecar.cm.statusDoneNoUsage', null, 'Completed, provider returned no usage');
-      if (!u) return m.name + ' · ' + (m.catalogReady ? st('sidecar.cm.statusCatalogReady', null, 'In model catalog') : st('sidecar.cm.statusWaitCatalog', null, 'Connected, waiting for catalog refresh'))
-        + (m.rolesReady ? ' · ' + st('sidecar.cm.statusRolesReady', null, 'In role list') : '') + ' · ' + st('sidecar.cm.statusNoGenYet', null, 'No generation requests yet');
-      const rate = u.promptTokenCount && u.cachedContentTokenCount != null
-        ? (100 * u.cachedContentTokenCount / u.promptTokenCount).toFixed(1) + '%' : '—';
-      return m.name + ' · ' + st('sidecar.cm.statusUsageLine', { inp: u.promptTokenCount, out: u.candidatesTokenCount, cache: rate }, `In ${u.promptTokenCount} · Out ${u.candidatesTokenCount} · Cache ${rate}`);
-    }).join('\n');
+    if (stats) {
+      const lines = (cc.customModels || []).map((m) => {
+        const u = m.usage;
+        if (m.conflict) return m.name + ' · ' + st('sidecar.cm.statusConflict', null, 'Slot conflict');
+        if (!m.enabled) return m.name + ' · ' + st('sidecar.cm.statusDisabled', null, 'Disabled');
+        if (!cc.languageServerConnected) return m.name + ' · ' + st('sidecar.cm.statusNoLs', null, 'LS disconnected') + (cc.lastErrorCode ? ' ' + cc.lastErrorCode : '');
+        const attempt = m.lastAttempt;
+        if (attempt?.state === 'pending') return m.name + ' · ' + st('sidecar.cm.statusPending', null, 'Generation request pending');
+        if (attempt?.state === 'failed') return m.name + ' · ' + (attempt.providerStatus
+          ? st('sidecar.cm.statusHttpErr', { status: attempt.providerStatus }, `Provider HTTP ${attempt.providerStatus}`)
+          : st('sidecar.cm.statusGenFailed', null, 'Generation failed, check connection or request format'));
+        if (attempt?.state === 'cancelled') return m.name + ' · ' + st('sidecar.cm.statusCancelled', null, 'Request cancelled');
+        if (!u && attempt?.state === 'completed') return m.name + ' · ' + st('sidecar.cm.statusDoneNoUsage', null, 'Completed, provider returned no usage');
+        if (!u) return m.name + ' · ' + (m.catalogReady ? st('sidecar.cm.statusCatalogReady', null, 'In model catalog') : st('sidecar.cm.statusWaitCatalog', null, 'Connected, waiting for catalog refresh'))
+          + (m.rolesReady ? ' · ' + st('sidecar.cm.statusRolesReady', null, 'In role list') : '') + ' · ' + st('sidecar.cm.statusNoGenYet', null, 'No generation requests yet');
+        const rate = u.promptTokenCount && u.cachedContentTokenCount != null
+          ? (100 * u.cachedContentTokenCount / u.promptTokenCount).toFixed(1) + '%' : '—';
+        return m.name + ' · ' + st('sidecar.cm.statusUsageLine', { inp: u.promptTokenCount, out: u.candidatesTokenCount, cache: rate }, `In ${u.promptTokenCount} · Out ${u.candidatesTokenCount} · Cache ${rate}`);
+      });
+      stats.textContent = lines.length > 0
+        ? lines.join('\n')
+        : st('sidecar.cm.emptyUsageHint', null, 'No external model calls recorded yet');
+    }
+
     const ccRunning = Boolean(cc.enabled && cc.running && cc.savedEnabled !== false);
     const ccTempPaused = Boolean(cc.savedEnabled && !cc.enabled);
     els.toggleCcBtn.textContent = ccRunning
       ? st('sidecar.on')
       : (ccTempPaused ? st('sidecar.ctxProxyPaused', null, 'Paused') : st('sidecar.off'));
+    els.toggleCcBtn.setAttribute('data-state', ccRunning ? 'on' : (ccTempPaused ? 'warn' : 'off'));
     const savedStar = cc.savedOverrides?.['*'] ?? cc.overrides?.['*'] ?? '';
     if (document.activeElement !== els.ccLimitInput) {
       if (savedStar !== '') {
@@ -961,7 +1513,15 @@
     }
   }
 
-  bindActionButton(els.refreshBtn, () => refreshSnapshot(true));
+  bindActionButton(els.refreshBtn, async () => {
+    if (els.refreshBtn && els.refreshBtn.classList) {
+      els.refreshBtn.classList.remove('is-spinning');
+      void els.refreshBtn.offsetWidth;
+      els.refreshBtn.classList.add('is-spinning');
+      setTimeout(() => { els.refreshBtn?.classList?.remove('is-spinning'); }, 540);
+    }
+    await refreshSnapshot(true);
+  });
 
   bindActionButton(els.toggleDualBtn, async () => {
     const curMode = latestSnapshot?.nativeBridgeState?.mountMode === 'sidecar-only' ? 'sidecar-only' : 'dual';
@@ -1117,7 +1677,10 @@
   }
 
   document.addEventListener('visibilitychange', syncSnapshotPollingVisibility);
-  window.addEventListener('resize', syncSnapshotPollingVisibility, { passive: true });
+  window.addEventListener('resize', () => {
+    syncSnapshotPollingVisibility();
+    snapAccountListRowHeight();
+  }, { passive: true });
   if (typeof ResizeObserver === 'function' && document.documentElement) {
     try {
       const ro = new ResizeObserver(syncSnapshotPollingVisibility);

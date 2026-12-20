@@ -502,11 +502,11 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     })()`);
     assert.deepEqual(compact,[1,'导出当前会话 Markdown / HTML / PDF',false]);
   } finally {
-    if (cdp) cdp.close();
-    chromeProc.kill();
-    server.close();
-    await new Promise(r=>setTimeout(r,200));
-    fs.rmSync(userDataDir,{recursive:true,force:true,maxRetries:6,retryDelay:200});
+    try { if (cdp) cdp.close(); } catch { }
+    try { chromeProc.kill(); } catch { }
+    try { server.close(); } catch { }
+    await new Promise(r => setTimeout(r, 300));
+    try { fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 }); } catch { }
   }
 });
 

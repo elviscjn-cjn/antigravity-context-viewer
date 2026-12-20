@@ -793,6 +793,22 @@ export function createAntigravityHostFixtureHtml(opts = {}) {
           if (patch.uiPreferences) {
             Object.assign(window.__persistedSettings.uiPreferences, patch.uiPreferences);
           }
+          if (patch.quotaAutoStartPatch && typeof patch.quotaAutoStartPatch === 'object') {
+            const curQa = Object.assign(
+              { weeklyEnabled: false, fiveHourEnabled: false, enabledPools: ['shared_gemini_main', 'shared_3p_pool', 'shared_gemini_carbon'] },
+              window.__persistedSettings.uiPreferences.quotaAutoStart || {}
+            );
+            const qp = patch.quotaAutoStartPatch;
+            if (typeof qp.weeklyEnabled === 'boolean') curQa.weeklyEnabled = qp.weeklyEnabled;
+            if (typeof qp.fiveHourEnabled === 'boolean') curQa.fiveHourEnabled = qp.fiveHourEnabled;
+            if (typeof qp.poolKey === 'string') {
+              const set = new Set(Array.isArray(curQa.enabledPools) ? curQa.enabledPools : []);
+              if (qp.selected) set.add(qp.poolKey);
+              else set.delete(qp.poolKey);
+              curQa.enabledPools = Array.from(set);
+            }
+            window.__persistedSettings.uiPreferences.quotaAutoStart = curQa;
+          }
         }
         return { ok: true, uiPreferences: window.__persistedSettings.uiPreferences };
       },
