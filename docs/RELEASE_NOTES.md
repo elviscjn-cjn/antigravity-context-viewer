@@ -46,6 +46,16 @@
 
 </details>
 
+## v1.0.69 - 2026-12-20
+
+### 简体中文
+- 彻底消除客户端右上角窗口控制三键与侧栏切换键在常规非思考态、右侧栏收起态、浅色与第三方自定义主题下的矩形灰底色差补丁块, 同时完整保留原生悬停微亮胶囊与关闭键红色高亮反馈, 并加固窄窗口下顶栏按钮单行防挤压排布.
+- 修复原生插件模式下开启预测输入、对话结束下一句预测及实时工作步骤翻译时因调用未定义函数 `resolveLiveHttpUrl` 导致的请求失败问题, 统一接入带本地令牌鉴权与宿主传输优先级的标准桥接通道, 并在设置页预测输入卡片底部新增最近一次请求异常低调状态回显, 感谢 `@TimeseekerKK` 在 `#161` 提供的详尽复现诊断数据.
+
+### English
+- Eliminated rectangular gray background patches around the top-right window control buttons and auxiliary sidebar toggle across normal non-thinking states, collapsed sidebar states, light mode, and custom third-party themes while preserving native hover highlights and single-line narrow-titlebar button alignment.
+- Fixed `resolveLiveHttpUrl is not defined` failures affecting inline typing prediction, next-prompt follow-up prediction, and live work-step translation in Native Plugin mode by routing through the authenticated `postLiveHttpEndpoint` transport bridge and surfacing non-intrusive last-error diagnostics inside the Typing Prediction settings card. Thanks to `@TimeseekerKK` in `#161`.
+
 ## v1.0.68 (2026-12-20)
 
 ### 简体中文
