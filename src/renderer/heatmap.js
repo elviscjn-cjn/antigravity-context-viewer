@@ -1889,6 +1889,7 @@ function omHmViewUsesDailyThresholdScale(rangeKey, subviewId) {
   return false;
 }
 
+// @ag-ide-exclude-start: profile-heatmap
 const OM_ACTIVITY_SUBVIEW_I18N = {
   'zh-CN': {
     daily_classic_label: '经典热力图',
@@ -12760,3 +12761,4 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 if (typeof window !== 'undefined') {
   window.renderProfileHeatmapInto = renderProfileHeatmapInto;
 }
+// @ag-ide-exclude-end: profile-heatmap

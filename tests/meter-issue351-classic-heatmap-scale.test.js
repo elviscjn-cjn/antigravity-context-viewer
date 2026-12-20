@@ -1242,3 +1242,30 @@ test('#351: main.js ag-heatmap-threshold-change listener applies event.detail on
   fc.destroy();
   chart.ctrl.destroy();
 });
+
+test('#351: IDE slim bundle strips desktop-only profile-heatmap block while preserving compact threshold helpers and desktop bundle', t => {
+  const os = require('node:os');
+  const crypto = require('node:crypto');
+  const { buildRenderer } = require('../scripts/build-renderer');
+  const desktopBundle = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
+  assert.ok(desktopBundle.includes('window.renderProfileHeatmapInto = renderProfileHeatmapInto;'), 'desktop bundle must retain renderProfileHeatmapInto');
+
+  const tmpOut = path.join(os.tmpdir(), 'pr369-ide-slim-' + crypto.randomUUID() + '.js');
+  t.after(() => { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); });
+  const built = buildRenderer({ target: 'ide', targetFile: tmpOut });
+  const ideSrc = fs.readFileSync(tmpOut, 'utf8');
+  assert.ok(built.bytes < 8 * 1024 * 1024, `IDE bundle must stay < 8 MiB, got ${built.bytes}`);
+  assert.equal(ideSrc.includes('function renderProfileHeatmapInto('), false, 'IDE bundle must exclude desktop-only renderProfileHeatmapInto');
+  assert.equal(ideSrc.includes('@ag-ide-exclude-start: profile-heatmap'), false, 'IDE bundle must strip exclude block markers');
+  for (const sym of [
+    'OM_PROFILE_MONTH_PREFS_KEY',
+    'omHmDefaultThresholdsM',
+    'omHmLoadHeatThresholdConfig',
+    'omHmSyncCompactHeatThresholds',
+    'omHmRestoreHeatThresholdConfig',
+    'omHmBuildClassicScaleSpec'
+  ]) {
+    assert.ok(ideSrc.includes(sym), `IDE bundle must retain ${sym}`);
+  }
+  assert.doesNotThrow(() => new vm.Script(ideSrc), 'IDE slim bundle must parse cleanly');
+});
