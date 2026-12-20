@@ -297,21 +297,22 @@ function createUsageBillingCenter(deps) {
 
   const css = `
     .ub { --ink:var(--ag-host-fg,var(--foreground,#ececef)); --surface:var(--ag-custom-panel-bg,var(--ag-host-bg,var(--ag-hs-surface,var(--background,#191919))));
-      --dim:color-mix(in srgb,var(--ink) 62%,var(--surface)); --line:color-mix(in srgb,var(--ink) 11%,transparent);
-      --fill:#ececef; --track:rgba(255,255,255,.10); --warn:#edaf65; --ease:cubic-bezier(.23,1,.32,1);
-      --pill-bg:rgba(255,255,255,.06); --pill-bd:rgba(255,255,255,.10); --seg-bg:rgba(255,255,255,.05);
-      --thumb:rgba(255,255,255,.13); --thumb-shadow:0 1px 2px rgba(0,0,0,.28); --menu:#252528; --menu-bd:rgba(255,255,255,.10);
-      --menu-shadow:0 14px 36px rgba(0,0,0,.42),0 2px 8px rgba(0,0,0,.28); --hover:rgba(255,255,255,.06); --card:rgba(255,255,255,.025);
+      --dim:var(--ag-host-fg-secondary,color-mix(in srgb,var(--ink) 72%,var(--surface))); --line:var(--ag-host-border,color-mix(in srgb,var(--ink) 14%,transparent));
+      --fill:var(--ag-host-fg,#ececef); --track:rgba(255,255,255,.10); --warn:#edaf65; --ease:cubic-bezier(.23,1,.32,1);
+      --pill-bg:var(--ag-panel-surface,rgba(255,255,255,.06)); --pill-bd:var(--ag-host-control-border,var(--ag-host-border,rgba(255,255,255,.18))); --seg-bg:var(--ag-panel-inset,rgba(255,255,255,.05));
+      --thumb:var(--ag-host-accent-soft-bg,var(--ag-panel-elevated,rgba(255,255,255,.13))); --thumb-shadow:0 1px 2px rgba(0,0,0,.28); --menu:var(--ag-panel-popover-bg,var(--ag-panel-elevated,#252528)); --menu-bd:var(--ag-host-control-border,var(--ag-host-border,rgba(255,255,255,.16)));
+      --menu-shadow:0 14px 36px rgba(0,0,0,.42),0 2px 8px rgba(0,0,0,.28); --hover:var(--ag-panel-row-bg,rgba(255,255,255,.06)); --card:var(--ag-panel-card,rgba(255,255,255,.025));
       color:var(--ink); background:var(--surface); font:400 14px/1.5 var(--ag-host-font-family,system-ui,sans-serif);
       font-variant-numeric:tabular-nums; max-width:960px; margin:auto; padding:30px 6% 56px; container-type:inline-size;
       overflow-wrap:anywhere; color-scheme:dark; }
     :host([data-theme=light]:not([data-panel-tone=dark])) .ub,:host([data-panel-tone=light]) .ub,
     :host(:not([data-panel-tone]):not([data-theme])) .ub.light {
       --ink:var(--ag-host-fg,var(--foreground,#232329)); --surface:var(--ag-custom-panel-bg,var(--ag-host-bg,var(--ag-hs-surface,var(--background,#fff))));
-      --fill:#292930; --track:rgba(0,0,0,.09); --warn:#b75622; --pill-bg:rgba(0,0,0,.04); --pill-bd:rgba(0,0,0,.10);
-      --seg-bg:rgba(0,0,0,.05); --thumb:#fff; --thumb-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.06);
-      --menu:#FFFFFF; --menu-bd:rgba(0,0,0,.09); --menu-shadow:0 14px 36px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.06);
-      --hover:rgba(0,0,0,.05); --card:rgba(0,0,0,.018); color-scheme:light; }
+      --dim:var(--ag-host-fg-secondary,color-mix(in srgb,var(--ink) 74%,var(--surface)));
+      --fill:var(--ag-host-fg,#292930); --track:rgba(0,0,0,.09); --warn:#b75622; --pill-bg:var(--ag-panel-surface,rgba(0,0,0,.04)); --pill-bd:var(--ag-host-control-border,var(--ag-host-border,rgba(0,0,0,.18)));
+      --seg-bg:var(--ag-panel-inset,rgba(0,0,0,.05)); --thumb:var(--ag-host-accent-soft-bg,var(--ag-panel-elevated,#fff)); --thumb-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.06);
+      --menu:var(--ag-panel-popover-bg,var(--ag-panel-elevated,#FFFFFF)); --menu-bd:var(--ag-host-control-border,var(--ag-host-border,rgba(0,0,0,.16))); --menu-shadow:0 14px 36px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.06);
+      --hover:var(--ag-panel-row-bg,rgba(0,0,0,.05)); --card:var(--ag-panel-card,rgba(0,0,0,.018)); color-scheme:light; }
     .ub,.ub * {box-sizing:border-box;min-width:0}
     .ub h1,.ub h2,.ub p {margin:0;line-height:1.5;font-weight:450}
     .ub h1 {font-size:26px;letter-spacing:-.02em;text-wrap:balance}

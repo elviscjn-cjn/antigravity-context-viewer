@@ -1049,3 +1049,72 @@ test('Issue #350: isLightWorkspaceThemeNow prioritizes data-panel-tone over data
     'context-inspector.js must guard light selector against data-panel-tone=dark'
   );
 });
+
+test('PR6: universal solveContrastColor guarantees WCAG AA across 6 training + 8 holdout external themes without theme hardcoding', async () => {
+  const { sb, hostStyle, rootStyle, setHostThemeResponse } = loadColorsHelpers();
+  const themes14 = [
+    // 6 training set
+    { id: 'stock-dark', light: false, bg: '#181818', card: '#1f1f24', fg: '#ececef', accent: '#60a5fa' },
+    { id: 'stock-light', light: true, bg: '#ffffff', card: '#f4f4f5', fg: '#18181b', accent: '#2563eb' },
+    { id: 'nord-slate', light: false, bg: '#2e3440', card: '#3b4252', fg: '#d8dee9', accent: '#88c0d0', border: '#4c566a88' },
+    { id: 'solarized-light', light: true, bg: '#fdf6e3', card: '#eee8d5', fg: '#586e75', accent: '#268bd2' },
+    { id: 'solarized-dark', light: false, bg: '#002b36', card: '#073642', fg: '#93a1a1', accent: '#2aa198' },
+    { id: 'custom-panel', light: false, bg: '#181818', panelBg: '#2b3648', fg: '#e2e8f0', accent: '#38bdf8' },
+    // 8 holdout validation set (external plugin themes)
+    { id: 'oled-neon', light: false, bg: '#000000', card: '#080808', fg: '#e5e7eb', accent: '#00f5d4' },
+    { id: 'haze-mid-slate', light: false, bg: '#3b4252', card: '#4c566a', fg: '#e5e9f0', accent: '#81a1c1' },
+    { id: 'dracula', light: false, bg: '#282a36', card: '#44475a', fg: '#f8f8f2', accent: '#ff79c6' },
+    { id: 'gruvbox', light: false, bg: '#282828', card: '#3c3836', fg: '#ebdbb2', accent: '#fabd2f' },
+    { id: 'catppuccin-latte', light: true, bg: '#eff1f5', card: '#dce0e8', fg: '#4c4f69', accent: '#179299' },
+    { id: 'morandi-sage', light: true, bg: '#e8efe9', card: '#d8e4da', fg: '#2b3a2e', accent: '#7fa987' },
+    { id: 'white-neon-yellow', light: true, bg: '#ffffff', card: '#f3f4f6', fg: '#111827', accent: '#facc15' },
+    { id: 'vintage-crimson', light: false, bg: '#1a0d12', card: '#2d161e', fg: '#fce7f3', accent: '#f43f5e' }
+  ];
+
+  for (const th of themes14) {
+    sb.setCustomColor('panelBg', th.panelBg || '');
+    rootStyle.set('--background', th.bg);
+    rootStyle.set('--foreground', th.fg);
+    rootStyle.set('--primary', th.accent);
+    setHostThemeResponse({
+      ok: true,
+      mode: th.light ? 'light' : 'dark',
+      accentDark: th.light ? null : th.accent,
+      accentLight: th.light ? th.accent : null,
+      seedsDark: th.light ? {} : { background: th.bg, card: th.card || null, foreground: th.fg, primary: th.accent, border: th.border || null },
+      seedsLight: th.light ? { background: th.bg, card: th.card || null, foreground: th.fg, primary: th.accent, border: th.border || null } : {}
+    });
+    await sb.refreshHostAccentFromConfigBridge();
+    sb.syncHostThemeSurfaceCssVars(th.light);
+    sb.syncHostAccentCssVar({ force: true });
+
+    const bg = hostStyle.get('--ag-custom-panel-bg') || hostStyle.get('--ag-host-bg');
+    const card = hostStyle.get('--ag-host-card');
+    const popover = hostStyle.get('--ag-panel-popover-bg');
+    const rowBg = hostStyle.get('--ag-panel-row-bg');
+    const surfaces = [bg, card, popover, rowBg].filter(Boolean);
+    assert.ok(popover && rowBg, `${th.id} must emit --ag-panel-popover-bg and --ag-panel-row-bg`);
+
+    for (const tokenKey of ['--ag-host-fg', '--ag-host-fg-secondary', '--ag-host-fg-muted', '--ag-host-placeholder']) {
+      const color = hostStyle.get(tokenKey);
+      assert.ok(color, `${th.id} missing ${tokenKey}`);
+      for (const s of surfaces) {
+        assert.ok(sb.computeContrastRatio(color, s) >= 4.5, `${th.id} ${tokenKey} (${color}) on ${s} must be >= 4.5:1`);
+      }
+    }
+    const ctrlBorder = hostStyle.get('--ag-host-control-border');
+    const accentBorder = hostStyle.get('--ag-host-accent-border');
+    const accentSoft = hostStyle.get('--ag-host-accent-soft-bg');
+    const accentOnSoft = hostStyle.get('--ag-host-accent-on-soft');
+    assert.ok(accentSoft && accentOnSoft && ctrlBorder && accentBorder, `${th.id} missing adaptive accent/control tokens`);
+    for (const s of surfaces) {
+      assert.ok(sb.computeContrastRatio(ctrlBorder, s) >= 3.0, `${th.id} control border on ${s} >= 3.0:1`);
+      assert.ok(sb.computeContrastRatio(accentBorder, s) >= 3.0, `${th.id} accent border on ${s} >= 3.0:1`);
+    }
+    assert.ok(sb.computeContrastRatio(accentOnSoft, accentSoft) >= 4.5, `${th.id} accentOnSoft on accentSoft >= 4.5:1`);
+    // Document root must mirror accent tokens for Light DOM popovers and fullpages
+    assert.equal(rootStyle.get('--ag-host-accent-soft-bg'), accentSoft, `${th.id} mirrors --ag-host-accent-soft-bg to documentElement`);
+    assert.equal(rootStyle.get('--ag-panel-popover-bg'), popover, `${th.id} mirrors --ag-panel-popover-bg to documentElement`);
+  }
+  sb.setCustomColor('panelBg', '');
+});

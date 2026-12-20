@@ -676,6 +676,51 @@ function prefersDarkPanelInk(bg) {
   return computeContrastRatio(bg, '#000000') >= computeContrastRatio(bg, '#ffffff');
 }
 
+function solveContrastColor(preferredHex, targetAnchorHex, surfaces, minRatio = 4.5) {
+  const safePref = normalizeHex(preferredHex);
+  const surfaceList = Array.from(new Set((Array.isArray(surfaces) ? surfaces : [surfaces])
+    .map((s) => normalizeHex(s))
+    .filter(Boolean)));
+  if (!safePref) return normalizeHex(targetAnchorHex) || '#ffffff';
+  if (surfaceList.length === 0) return safePref;
+  const worstRatio = (hex) => {
+    let min = Infinity;
+    for (const surf of surfaceList) {
+      const r = computeContrastRatio(hex, surf);
+      if (r < min) min = r;
+    }
+    return min;
+  };
+  if (worstRatio(safePref) >= minRatio) return safePref;
+  const trySolveToward = (anchorHex) => {
+    const anchor = normalizeHex(anchorHex);
+    if (!anchor) return null;
+    if (worstRatio(anchor) < minRatio) return null;
+    let lo = 0;
+    let hi = 1;
+    let best = anchor;
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2;
+      const cand = interpolateHex(safePref, anchor, mid);
+      if (worstRatio(cand) >= minRatio) {
+        best = cand;
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    return best;
+  };
+  const primaryAnchor = normalizeHex(targetAnchorHex) || '#ffffff';
+  const primarySolved = trySolveToward(primaryAnchor);
+  if (primarySolved) return primarySolved;
+  const altAnchor = primaryAnchor === '#ffffff' ? '#000000' : '#ffffff';
+  const altSolved = trySolveToward(altAnchor);
+  if (altSolved) return altSolved;
+  // Choose whichever pole yields the maximum worst-case contrast across all surfaces.
+  return worstRatio('#ffffff') >= worstRatio('#000000') ? '#ffffff' : '#000000';
+}
+
 function resolveHostThemeSurfaceTokens(isLight) {
   const light = Boolean(isLight);
   const rawHostBg = getHostZeroLevelBg(light, { ignoreCustom: true });
@@ -748,7 +793,16 @@ function resolveHostThemeSurfaceTokens(isLight) {
   }
   const pickReadableSurface = (candidate, fallback) =>
     candidate && computeContrastRatio(candidate, fg) >= 4.5 ? candidate : fallback;
-  const surface = pickReadableSurface(interpolateHex(card, fg, paper ? 0.04 : 0.06), card);
+  // Three-zone luminance surface stratification (zero theme-name hardcoding):
+  // - deep dark (L < 0.05): lift surfaces gently above dark canvas
+  // - mid-dark / haze-slate trap (0.05 <= L <= 0.45): cap white lift to avoid washed-out gray popovers
+  // - light paper (paper === true): clean paper elevation with subtle cool/warm inset
+  const bgRelLum = computeSrgbRelativeLuminance(effectiveBg);
+  const isMidDarkTrap = !paper && bgRelLum >= 0.045;
+  const surface = pickReadableSurface(
+    interpolateHex(card, fg, paper ? 0.04 : (isMidDarkTrap ? 0.035 : 0.06)),
+    card
+  );
   const bgLum = parseRgbLuminance(effectiveBg);
   const insetRaw = paper
     ? (bgLum != null && bgLum > 0.96
@@ -758,13 +812,53 @@ function resolveHostThemeSurfaceTokens(isLight) {
       ? interpolateHex(effectiveBg, '#ffffff', 0.04)
       : interpolateHex(effectiveBg, '#000000', 0.18));
   const inset = pickReadableSurface(insetRaw, effectiveBg);
-  const elevated = pickReadableSurface(interpolateHex(card, '#ffffff', paper ? 0.65 : 0.045), card);
+  const elevatedRaw = paper
+    ? interpolateHex(card, '#ffffff', 0.65)
+    : (isMidDarkTrap ? interpolateHex(card, '#000000', 0.06) : interpolateHex(card, '#ffffff', 0.045));
+  const elevated = pickReadableSurface(elevatedRaw, card);
+  // Dedicated opaque popover and inner row surfaces for floating menus/pickers
+  const popoverRaw = paper
+    ? (bgLum != null && bgLum > 0.94 ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.55))
+    : (isMidDarkTrap
+      ? interpolateHex(effectiveBg, '#000000', 0.14)
+      : interpolateHex(card, '#ffffff', bgRelLum < 0.01 ? 0.07 : 0.045));
+  const popoverBg = pickReadableSurface(popoverRaw, card);
+  const rowRaw = paper
+    ? interpolateHex(popoverBg, '#000000', 0.045)
+    : (isMidDarkTrap
+      ? interpolateHex(popoverBg, '#ffffff', 0.055)
+      : interpolateHex(popoverBg, '#ffffff', 0.055));
+  const rowBg = pickReadableSurface(rowRaw, popoverBg);
+
+  const allSurfaces = [effectiveBg, card, surface, inset, elevated, popoverBg, rowBg];
+  fg = solveContrastColor(fg, ink, allSurfaces, 4.65);
+
   if (overridden || !border) border = interpolateHex(effectiveBg, fg, paper ? 0.14 : 0.16);
-  const secondary = (amount) => {
-    const candidate = interpolateHex(fg, effectiveBg, amount);
-    return Math.min(computeContrastRatio(candidate, effectiveBg), computeContrastRatio(candidate, card)) >= 4.5
-      ? candidate : fg;
-  };
+  const controlBorder = solveContrastColor(
+    interpolateHex(effectiveBg, fg, paper ? 0.36 : 0.38),
+    ink,
+    [effectiveBg, card, surface, elevated, popoverBg, rowBg],
+    3.15
+  );
+  const secondaryColor = solveContrastColor(
+    interpolateHex(fg, effectiveBg, 0.16),
+    ink,
+    allSurfaces,
+    4.7
+  );
+  const mutedColor = solveContrastColor(
+    interpolateHex(fg, effectiveBg, 0.28),
+    ink,
+    allSurfaces,
+    4.6
+  );
+  const placeholderColor = solveContrastColor(
+    interpolateHex(fg, effectiveBg, 0.34),
+    ink,
+    [effectiveBg, card, surface, inset, elevated, popoverBg, rowBg],
+    4.6
+  );
+
   // Neutral root colors are ordinary fallbacks. They must not mask an opaque
   // conversation canvas or replace the default settings surface.
   const themedBg = (seeds?.background === rawHostBg && seeds.backgroundSource !== 'app_storage')
@@ -787,9 +881,13 @@ function resolveHostThemeSurfaceTokens(isLight) {
     panelInset,
     elevated,
     panelElevated,
+    popoverBg,
+    rowBg,
     border,
-    secondary: secondary(0.16),
-    muted: secondary(0.32)
+    controlBorder,
+    secondary: secondaryColor,
+    muted: mutedColor,
+    placeholder: placeholderColor
   };
 }
 
@@ -802,6 +900,7 @@ function syncHostThemeSurfaceCssVars(isLightOverride) {
     '--ag-host-fg': tokens.fg,
     '--ag-host-fg-secondary': tokens.secondary,
     '--ag-host-fg-muted': tokens.muted,
+    '--ag-host-placeholder': tokens.placeholder,
     '--ag-host-card': tokens.card,
     '--ag-panel-card': tokens.panelCard,
     '--ag-host-surface': tokens.surface,
@@ -810,7 +909,10 @@ function syncHostThemeSurfaceCssVars(isLightOverride) {
     '--ag-panel-inset': tokens.panelInset,
     '--ag-host-surface-elevated': tokens.elevated,
     '--ag-panel-elevated': tokens.panelElevated,
-    '--ag-host-border': tokens.border
+    '--ag-panel-popover-bg': tokens.popoverBg,
+    '--ag-panel-row-bg': tokens.rowBg,
+    '--ag-host-border': tokens.border,
+    '--ag-host-control-border': tokens.controlBorder
   };
   let changed = false;
   for (const node of [host, typeof document !== 'undefined' ? document.documentElement : null]) {
@@ -1346,28 +1448,32 @@ function computeAccentContrastTokens(accentHex, activeTheme = 'dark', panel = {}
     ? panel.onAccent : whiteContrast >= 4.5 ? '#ffffff' : darkContrast >= 4.5 ? '#111114' : '#000000';
   const knob = lum > 0.68 ? '#18181b' : '#ffffff';
 
-  // 极浅强调色在浅底或极暗强调色在深底时，自动补足描边可见度
-  let border = safeAccent;
-  if (isLight && lum > 0.76) {
-    border = interpolateHex(safeAccent, '#18181b', 0.24);
-  } else if (!isLight && lum < 0.14) {
-    border = interpolateHex(safeAccent, '#ffffff', 0.28);
-  }
+  const surfaceBg = normalizeHex(panel.bg) || (isLight ? '#ffffff' : '#181818');
+  const paper = prefersDarkPanelInk(surfaceBg);
+  const anchor = normalizeHex(panel.fg) || (paper ? '#111114' : '#ffffff');
+  const pole = paper ? '#000000' : '#ffffff';
+  const surfaceList = [surfaceBg, panel.card, panel.surface, panel.elevated, panel.popoverBg, panel.rowBg]
+    .map((s) => normalizeHex(s))
+    .filter(Boolean);
 
-  // 文字与徽标前景色严格满足 >= 4.5:1 对比度保护（避免白底浅字或黑底深字）
-  let textColor = safeAccent;
-  const surfaceBg = panel.bg || (isLight ? '#ffffff' : '#181818');
-  const legible = color => computeContrastRatio(color, surfaceBg) >= 4.5
-    && (!panel.card || computeContrastRatio(color, panel.card) >= 4.5);
-  if (!legible(textColor)) {
-    const target = panel.fg || (isLight ? '#111114' : '#ffffff');
-    for (let step = 1; step <= 10; step++) {
-      textColor = interpolateHex(safeAccent, target, step * 0.1);
-      if (legible(textColor)) break;
-    }
-  }
+  // 选中胶囊/药丸专用实色软底：与承载面（popover/card/bg）混合，绝不靠低透明叠加导致串色
+  const softBase = normalizeHex(panel.popoverBg) || normalizeHex(panel.card) || surfaceBg;
+  const softBg = interpolateHex(softBase, safeAccent, paper ? 0.14 : 0.22);
 
-  return { accent: safeAccent, fg, border, knob, text: textColor, lum };
+  // 强调描边：在全部宿主表面与软底周围数学保证 >= 3.2:1 非文本对比度（解决白底荧光黄/暗底深蓝隐身）
+  const border = solveContrastColor(safeAccent, pole, surfaceList, 3.2);
+
+  // 软底前景色：保证在 softBg、popoverBg、card 与 bg 上均 >= 4.8:1
+  const onSoftPreferred = computeContrastRatio(safeAccent, softBg) >= 4.8
+    ? safeAccent
+    : interpolateHex(safeAccent, anchor, 0.35);
+  const onSoft = solveContrastColor(onSoftPreferred, pole, [softBg, ...surfaceList], 4.8);
+
+  // 文字与徽标前景色：优先保留原强调色（若已在 bg 与 card 上满足 WCAG AA >= 4.5:1），否则沿高对比方向二分收敛
+  const textSurfaces = [surfaceBg, panel.card].map((s) => normalizeHex(s)).filter(Boolean);
+  const textColor = solveContrastColor(safeAccent, anchor, textSurfaces, 4.5);
+
+  return { accent: safeAccent, fg, border, knob, text: textColor, softBg, onSoft, lum };
 }
 
 const HOST_PRIMARY_ACCENT_VARS = ['--ag-accent-override', '--primary', '--color-primary'];
@@ -1463,25 +1569,43 @@ function syncHostAccentCssVar(opts = {}) {
   const surfaceBg = surface('--ag-custom-panel-bg') || surface('--ag-host-bg');
   const surfaceFg = surface('--ag-host-fg');
   const surfaceCard = surface('--ag-host-card');
+  const surfacePopover = surface('--ag-panel-popover-bg');
+  const surfaceRow = surface('--ag-panel-row-bg');
+  const surfaceElevated = surface('--ag-host-surface-elevated');
+  const surfaceLayer = surface('--ag-host-surface');
   const tokens = computeAccentContrastTokens(accent, host?.getAttribute?.('data-panel-tone') || activeTheme, {
     bg: surfaceBg,
     fg: surfaceFg,
     card: surfaceCard,
+    surface: surfaceLayer,
+    elevated: surfaceElevated,
+    popoverBg: surfacePopover,
+    rowBg: surfaceRow,
     onAccent: getActiveHostThemeSeeds(activeTheme === 'light')?.primaryForegroundOverride
   });
   const sig = [
-    activeTheme, customColors.panelBg, surfaceBg, surfaceFg, surfaceCard,
-    tokens.accent, tokens.fg, tokens.border, tokens.knob, tokens.text
+    activeTheme, customColors.panelBg, surfaceBg, surfaceFg, surfaceCard, surfacePopover, surfaceRow,
+    tokens.accent, tokens.fg, tokens.border, tokens.knob, tokens.text, tokens.softBg, tokens.onSoft
   ].join('|');
   if (!opts.force && sig === lastAppliedHostAccentSig) return tokens.accent;
   lastAppliedHostAccentSig = sig;
+  const accentVars = {
+    '--ag-host-accent': tokens.accent,
+    '--ag-accent': tokens.accent,
+    '--ag-host-accent-fg': tokens.fg,
+    '--ag-host-accent-border': tokens.border,
+    '--ag-host-accent-knob': tokens.knob,
+    '--ag-host-accent-text': tokens.text,
+    '--ag-host-accent-soft-bg': tokens.softBg,
+    '--ag-host-accent-on-soft': tokens.onSoft
+  };
   try {
-    host?.style?.setProperty?.('--ag-host-accent', tokens.accent);
-    host?.style?.setProperty?.('--ag-accent', tokens.accent);
-    host?.style?.setProperty?.('--ag-host-accent-fg', tokens.fg);
-    host?.style?.setProperty?.('--ag-host-accent-border', tokens.border);
-    host?.style?.setProperty?.('--ag-host-accent-knob', tokens.knob);
-    host?.style?.setProperty?.('--ag-host-accent-text', tokens.text);
+    for (const node of [host, typeof document !== 'undefined' ? document.documentElement : null]) {
+      if (!node?.style?.setProperty) continue;
+      for (const [k, v] of Object.entries(accentVars)) {
+        node.style.setProperty(k, v);
+      }
+    }
     if (typeof syncHostSettingsThemeAttrs === 'function') {
       syncHostSettingsThemeAttrs();
     }

@@ -3432,11 +3432,14 @@ function omHmEnsureStyles(containerEl) {
   st.textContent = `
     .om-hm-wrap {
       --om-hm-accent: var(--ag-host-accent, var(--primary, #3274f6));
-      --om-hm-bg: var(--card, rgba(255, 255, 255, 0.035));
-      --om-hm-surface: rgba(148, 163, 184, 0.09);
-      --om-hm-border: var(--border, rgba(148, 163, 184, 0.22));
-      --om-hm-text: var(--foreground, #ececef);
-      --om-hm-muted: var(--muted-foreground, #94a3b8);
+      --om-hm-accent-soft: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--om-hm-accent) 20%, transparent));
+      --om-hm-accent-border: var(--ag-host-accent-border, var(--om-hm-accent));
+      --om-hm-accent-on-soft: var(--ag-host-accent-on-soft, var(--ag-host-fg, #ececef));
+      --om-hm-bg: var(--ag-panel-card, var(--card, rgba(255, 255, 255, 0.035)));
+      --om-hm-surface: var(--ag-panel-inset, var(--ag-panel-surface, rgba(148, 163, 184, 0.09)));
+      --om-hm-border: var(--ag-host-border, var(--border, rgba(148, 163, 184, 0.22)));
+      --om-hm-text: var(--ag-host-fg, var(--foreground, #ececef));
+      --om-hm-muted: var(--ag-host-fg-secondary, var(--ag-host-fg-muted, var(--muted-foreground, #94a3b8)));
       --om-hm-lvl-0: #27272a;
       --unused-cell: #1f1f24;
       --unused-border: rgba(255, 255, 255, 0.038);
@@ -3465,9 +3468,9 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-outline: #ffffff;
       --om-hm-cell-num: rgba(255, 255, 255, 0.92);
       --om-hm-cell-num-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-      --om-hm-m-card: var(--card, #141418);
-      --om-hm-m-inset: rgba(255, 255, 255, 0.03);
-      --om-hm-m-elev: rgba(255, 255, 255, 0.065);
+      --om-hm-m-card: var(--ag-panel-card, var(--card, #141418));
+      --om-hm-m-inset: var(--ag-panel-inset, rgba(255, 255, 255, 0.03));
+      --om-hm-m-elev: var(--ag-panel-row-bg, var(--ag-panel-surface, rgba(255, 255, 255, 0.065)));
       --om-hm-m-hover: rgba(255, 255, 255, 0.11);
       --om-hm-m-grid: rgba(255, 255, 255, 0.075);
       --om-hm-m-future: rgba(255, 255, 255, 0.18);
@@ -3489,10 +3492,10 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-wrap[data-theme="light"],
     [data-ag-page-theme="light"] .om-hm-wrap {
-      --om-hm-surface: rgba(15, 23, 42, 0.045);
-      --om-hm-border: var(--border, rgba(15, 23, 42, 0.14));
-      --om-hm-text: var(--foreground, #18181b);
-      --om-hm-muted: var(--muted-foreground, #64748b);
+      --om-hm-surface: var(--ag-panel-inset, var(--ag-panel-surface, rgba(15, 23, 42, 0.045)));
+      --om-hm-border: var(--ag-host-border, var(--border, rgba(15, 23, 42, 0.14)));
+      --om-hm-text: var(--ag-host-fg, var(--foreground, #18181b));
+      --om-hm-muted: var(--ag-host-fg-secondary, var(--ag-host-fg-muted, var(--muted-foreground, #64748b)));
       --om-hm-lvl-0: #e4e4e7;
       --unused-cell: #e4e4e7;
       --unused-border: rgba(15, 23, 42, 0.08);
@@ -3513,9 +3516,9 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-outline: #18181b;
       --om-hm-cell-num: #18181b;
       --om-hm-cell-num-shadow: none;
-      --om-hm-m-card: var(--card, #ffffff);
-      --om-hm-m-inset: rgba(15, 23, 42, 0.032);
-      --om-hm-m-elev: rgba(15, 23, 42, 0.055);
+      --om-hm-m-card: var(--ag-panel-card, var(--card, #ffffff));
+      --om-hm-m-inset: var(--ag-panel-inset, rgba(15, 23, 42, 0.032));
+      --om-hm-m-elev: var(--ag-panel-row-bg, var(--ag-panel-surface, rgba(15, 23, 42, 0.055)));
       --om-hm-m-hover: rgba(15, 23, 42, 0.085);
       --om-hm-m-grid: rgba(15, 23, 42, 0.08);
       --om-hm-m-future: rgba(15, 23, 42, 0.2);
@@ -3613,9 +3616,9 @@ function omHmEnsureStyles(containerEl) {
       color: var(--om-hm-text);
     }
     .om-hm-range-btn.is-active {
-      background: color-mix(in srgb, var(--om-hm-accent) 22%, transparent);
-      color: var(--om-hm-text);
-      font-weight: 450;
+      background: var(--om-hm-accent-soft, color-mix(in srgb, var(--om-hm-accent) 22%, transparent));
+      color: var(--om-hm-accent-on-soft, var(--om-hm-text));
+      font-weight: 500;
     }
     .om-hm-stage {
       width: 100%;
@@ -5169,8 +5172,7 @@ function omHmEnsureStyles(containerEl) {
       appearance: none;
       border: 1px solid transparent;
       background: transparent;
-      color: var(--om-hm-text);
-      opacity: 0.78;
+      color: var(--om-hm-muted);
       border-radius: 6px;
       padding: 3px 9px;
       font-size: 11.5px;
@@ -5178,18 +5180,16 @@ function omHmEnsureStyles(containerEl) {
       line-height: 1.35;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
     }
     .om-v-subbar-btn:hover {
-      opacity: 1;
       color: var(--om-hm-text);
     }
     .om-v-subbar-btn.is-active {
-      opacity: 1;
-      background: var(--om-hm-m-btn-active-bg);
-      border-color: var(--om-hm-accent);
-      color: var(--om-hm-text);
-      font-weight: 450;
+      background: var(--om-hm-accent-soft, var(--om-hm-m-btn-active-bg));
+      border-color: var(--om-hm-accent-border, var(--om-hm-accent));
+      color: var(--om-hm-accent-on-soft, var(--om-hm-text));
+      font-weight: 500;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
     }
     .om-v-subbar-desc {
