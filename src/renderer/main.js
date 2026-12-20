@@ -40577,6 +40577,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function reportRendererTaskQuotaOnce(obs, meta = {}) {
     try {
       if (!obs || !obs.taskId || !obs.windows) return;
+      if (state.scan?.isQuotaAutoStartProbe === true || meta?.isQuotaAutoStartProbe === true || obs?.isQuotaAutoStartProbe === true) return;
+      if (typeof __AGContextMeterCore?.isQuotaAutoStartProbeConversation === 'function'
+          && (__AGContextMeterCore.isQuotaAutoStartProbeConversation(state.scan?.session)
+            || __AGContextMeterCore.isQuotaAutoStartProbeConversation(meta)
+            || __AGContextMeterCore.isQuotaAutoStartProbeConversation(obs))) return;
       const key = `${meta.sessionId || ''}::${meta.turnStepIndex ?? obs.taskId}`;
       if (reportedRendererTaskQuota.has(key)) return;
       const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.recordTaskQuota === 'function')
@@ -40611,9 +40616,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   async function recordModelCallsRemote(calls) {
     if (!calls || !calls.length) return { ok: false, changed: false };
+    const filteredCalls = typeof __AGContextMeterCore?.isQuotaAutoStartProbeCall === 'function'
+      ? calls.filter(c => !__AGContextMeterCore.isQuotaAutoStartProbeCall(c))
+      : calls;
+    if (!filteredCalls.length) return { ok: true, changed: false };
     try {
       const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.recordCalls === 'function')
-        ? () => window.contextMeterAPI.recordCalls(calls)
+        ? () => window.contextMeterAPI.recordCalls(filteredCalls)
         : null;
       if (!ipcFn && !hasLiveHttpBridge()) {
         return { ok: false, changed: false };
@@ -40621,7 +40630,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const out = await callBackendWithPriority({
         ipcCall: ipcFn,
         liveRoute: '/record-calls',
-        liveBody: { calls }
+        liveBody: { calls: filteredCalls }
       });
       const res = out.result;
       if (res && res.ok === true) {
@@ -42189,6 +42198,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_DASHBOARD_GRID_MODULE */
   /* @INSERT_NEXT_PROMPT_MODULE */
   /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */
+  function getQuotaAutoStartSummary(nowMs = Date.now()) {
+    const scopeKey = quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey || null;
+    if (typeof __AGContextMeterCore?.summarizeQuotaAutoStartStatus === 'function') {
+      return __AGContextMeterCore.summarizeQuotaAutoStartStatus(
+        { config: quotaAutoStart, cooldowns: quotaProbeUi.cooldowns, audit: quotaProbeUi.audit, pendingCleanup: quotaProbeUi.pendingCleanup },
+        { nowMs, ...(scopeKey ? { accountScopeKey: scopeKey } : {}) }
+      );
+    }
+    return { enabled: false, weeklyEnabled: false, fiveHourEnabled: false, channel: 'conversation_ls', blockReason: 'weekly_disabled', accountBlocked: false, accountBlockedReason: '', accountBlockedUntilMs: null, pendingCleanup: 0, enabledPools: [], pools: {} };
+  }
+
   /* @INSERT_USAGE_BILLING_MODULE */
   const usageBillingCenter = typeof createUsageBillingCenter === 'function' ? createUsageBillingCenter({
     t, locale: () => getPanelDateLocale(),
@@ -42197,7 +42217,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       intervals: accountsUiState.overview?.quotaIntervals,
       accounts: accountsUiState.overview?.accounts, scope: quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey,
       plan: ANTIGRAVITY_TOKEN_DATA.planStatus, raw: ANTIGRAVITY_TOKEN_DATA.rawPayload,
-      snapshot: lastComputedQuotaView || quotaState.snapshot
+      snapshot: lastComputedQuotaView || quotaState.snapshot,
+      quotaAutoStart: getQuotaAutoStartSummary()
     }),
     normalize: (pool, plan, now) => __AGContextMeterCore.normalizeEnterprisePool?.(pool,
       __AGContextMeterCore.classifyEnterpriseOrTeamPlan?.(plan)?.isEnterpriseOrTeam, now) || pool,
@@ -61810,10 +61831,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         && a.stepIndex === b.stepIndex && a.generatorIndex === b.generatorIndex
       );
       const modelConfigsList = state.cascadeModelConfigs || state.scan?.cascadeModelConfigs || [];
+      const currentSessionIsProbe = Boolean(
+        state.scan?.isQuotaAutoStartProbe === true
+        || (typeof __AGContextMeterCore?.isQuotaAutoStartProbeConversation === 'function'
+          && __AGContextMeterCore.isQuotaAutoStartProbeConversation(state.scan?.session))
+      );
       for (let i = 0; i < rows.length; i++) {
         state.observedGeneratorIndices.add(offset + i);
         if (rows[i]?.cascadeId && !sameRouteId(rows[i].cascadeId, id)) continue;
-        const call = parseGeneratorCall ? parseGeneratorCall(rows[i], id, 'desktop', { cascadeModelConfigs: modelConfigsList }) : null;
+        const call = parseGeneratorCall ? parseGeneratorCall(rows[i], id, 'desktop', { cascadeModelConfigs: modelConfigsList, isQuotaAutoStartProbe: currentSessionIsProbe }) : null;
         if (call && call.callId) {
           call.generatorIndex = offset + i;
           const prevSessionCall = state.sessionCallsMap.get(call.callId);
@@ -61935,7 +61961,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 (!prevPendingWm.modelKey || Boolean(wm.modelKey)) &&
                 (!prevPendingWm.isPriced || Boolean(wm.isPriced))
               );
-              if (progressedVsPending || notRegressedVsPending) {
+              if ((progressedVsPending || notRegressedVsPending) && !effectiveCall.isQuotaAutoStartProbe) {
                 const nextPendingCall = prevPending ? mergePendingCallData(prevPending, effectiveCall) : effectiveCall;
                 state.pendingFinalCalls.set(call.callId, nextPendingCall);
               }
@@ -69207,6 +69233,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     resetHeatmapLevels,
     getHeatPreset: () => heatPreset,
     setHeatPreset,
+    getQuotaAutoStartSummary: (nowMs) => getQuotaAutoStartSummary(nowMs),
     getHeatPalette: () => getEffectiveHeatmapScale(),
     getActivePickerSlot: () => activePickerSlot,
     openColorPicker,

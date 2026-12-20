@@ -8474,7 +8474,8 @@ svg[hidden] {
     for (var c of (Array.isArray(ui.cooldowns) ? ui.cooldowns : [])) {
       if (!c) continue;
       var until = stamp(c.untilMs);
-      var paused = c.reason === 'account_blocked' || /^http_/.test(c.reason);
+      var paused = c.reason === 'account_blocked' || c.reason === 'circuit_open'
+        || c.reason === 'reset_time_not_advanced_after_retries' || /^http_/.test(c.reason);
       lines.push([c.account, target(c), msg(paused ? 'blocked' : until ? 'cooldown' : 'inCooldown'), until].filter(Boolean).join(' · '));
     }
     if (ui.pendingCleanup) lines.push(msg('pending') + ' · ' + ui.pendingCleanup);

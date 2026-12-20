@@ -1910,3 +1910,346 @@ test('an audit refresh cannot hide a failed opt-out, whether opened before or du
     assert.equal(client.read().weeklyEnabled, false);
   }
 });
+
+const core = require('../lib/meter-core');
+const dailyCompare = require('../src/renderer/daily-usage-compare');
+
+test('probe conversation IDs persist past deletion for accounting isolation, release only on user adoption, and fail closed when malformed', async () => {
+  const c = controllerFixture({
+    invokeTrigger: async ({ onCreated, onDeleted }) => {
+      onCreated('probe-del-1');
+      onDeleted('probe-del-1');
+      return { ok: true };
+    }
+  });
+  const res = await c.evaluate();
+  assert.equal(res.results[0].verified, true);
+  assert.equal(c.ctrl.getStatus().pendingCleanup, 0);
+  assert.equal(api.readKnownProbeConversationIds(c.stateDir).has('probe-del-1'), true);
+
+  // User renaming/adopting a probe conversation releases both orphan ownership and probe isolation.
+  let adoptReleaseReason = '';
+  const channel = api.createConversationChannel({
+    call: async (method) => {
+      if (method === 'CreateConversation') return { conversation: asConversation('probe-adopted-1', 2) };
+      if (method === 'GetConversation') return asConversation('probe-adopted-1', 1, { annotations: { title: 'My Real Task', tags: [tag] } });
+      throw Error('unexpected_' + method);
+    },
+    nowFn: () => now,
+    delay: async () => {}
+  });
+  await assert.rejects(channel.invokeTrigger({
+    modelId: lite.modelId,
+    onRelease: (_id, reason) => { adoptReleaseReason = reason; }
+  }), /probe_ownership_changed/);
+  assert.equal(adoptReleaseReason, 'ownership_changed');
+
+  const adopted = controllerFixture({
+    invokeTrigger: async ({ onCreated, onRelease }) => {
+      onCreated('probe-adopted-2');
+      onRelease('probe-adopted-2', 'ownership_changed');
+      throw Error('probe_ownership_changed');
+    }
+  });
+  await adopted.evaluate();
+  assert.equal(adopted.ctrl.getStatus().pendingCleanup, 0);
+  assert.equal(api.readKnownProbeConversationIds(adopted.stateDir).has('probe-adopted-2'), false);
+
+  // Missing conversations released during orphan cleanup stay in probeIds for accounting isolation.
+  const orphanRun = controllerFixture({
+    invokeTrigger: async ({ onCreated }) => { onCreated('probe-missing-1'); throw Error('lost'); }
+  });
+  await orphanRun.evaluate();
+  assert.equal(api.readKnownProbeConversationIds(orphanRun.stateDir).has('probe-missing-1'), true);
+  const cleanupCh = api.createConversationChannel({
+    call: async (method) => {
+      if (method === 'ListConversations') return { conversations: [] };
+      throw Error('unexpected_' + method);
+    }
+  });
+  await orphanRun.ctrl.cleanupOrphanProbeConversations(account, cleanupCh.cleanupOrphans);
+  assert.equal(orphanRun.ctrl.getStatus().pendingCleanup, 0);
+  assert.equal(api.readKnownProbeConversationIds(orphanRun.stateDir).has('probe-missing-1'), true);
+
+  // Legacy v1 state without probeIds remains valid; malformed probeIds fails closed.
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-legacy-state-'));
+  fs.writeFileSync(path.join(legacyDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
+    schemaVersion: 1, windows: {}, blocks: {}, orphans: [], audit: []
+  }));
+  const legacyCtrl = api.createQuotaAutoStartController({ ...c.deps, stateDir: legacyDir });
+  assert.equal(legacyCtrl.getStatus().ok, true);
+
+  for (const badProbeIds of [
+    'not-an-array',
+    [{ id: 'bad@email.com', atMs: now }],
+    [{ id: 'valid-1', atMs: 'nan' }],
+    [{ id: 'valid-1', atMs: now, extra: 1 }],
+    Array.from({ length: 201 }, (_, i) => ({ id: 'probe-' + i, atMs: now + i }))
+  ]) {
+    const badDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-bad-probes-'));
+    fs.writeFileSync(path.join(badDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
+      schemaVersion: 1, windows: {}, blocks: {}, orphans: [], audit: [], probeIds: badProbeIds
+    }));
+    const badCtrl = api.createQuotaAutoStartController({ ...c.deps, stateDir: badDir });
+    assert.equal(badCtrl.getStatus().ok, false);
+  }
+});
+
+test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLogs, usageBilling, quota ratios, and dailyCompare without false positives on real "?" chats', async () => {
+  const agDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-probe-guard-'));
+  const agCliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-probe-guard-cli-'));
+  const deletedProbeCid = '11111111-2222-3333-4444-555555555555';
+  const transcriptProbeCid = '22222222-3333-4444-5555-666666666666';
+  const realQuestionCid = '33333333-4444-5555-6666-777777777777';
+  const adoptedCid = '44444444-5555-6666-7777-888888888888';
+
+  // Record a deleted probe ID in quota_autostart_state_v1.json (orphans empty, probeIds populated).
+  fs.writeFileSync(path.join(agDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
+    schemaVersion: 1,
+    windows: {},
+    blocks: {},
+    orphans: [],
+    audit: [],
+    probeIds: [{ id: deletedProbeCid, atMs: now }]
+  }));
+
+  // 1. recordModelCalls rejects probe calls (by known probeId, title, tag, or flag) while keeping real calls.
+  const recRes = collector.recordModelCalls([
+    {
+      callId: 'resp_probe_known_id',
+      cascadeId: deletedProbeCid,
+      model: 'gemini-3.8-flash-lite',
+      inputTokens: 1200,
+      outputTokens: 15,
+      totalTokens: 1215,
+      date: '2026-12-19',
+      created_at: '2026-12-19T08:00:00.000Z',
+      timestamp: Date.parse('2026-12-19T08:00:00.000Z'),
+      accountScopeKey: account,
+      accountAttributionConfidence: 'session_window_verified',
+      status: 'final'
+    },
+    {
+      callId: 'resp_probe_tagged',
+      cascadeId: '55555555-6666-7777-8888-999999999999',
+      tags: [tag],
+      sessionTitle: title,
+      model: 'gemini-3.8-flash-lite',
+      inputTokens: 900,
+      outputTokens: 10,
+      totalTokens: 910,
+      date: '2026-12-19',
+      created_at: '2026-12-19T08:05:00.000Z',
+      timestamp: Date.parse('2026-12-19T08:05:00.000Z'),
+      accountScopeKey: account,
+      accountAttributionConfidence: 'session_window_verified',
+      status: 'final'
+    },
+    {
+      callId: 'resp_real_user_1',
+      cascadeId: realQuestionCid,
+      model: 'gemini-3.8-flash',
+      inputTokens: 10000,
+      cacheReadTokens: 20000,
+      outputTokens: 1500,
+      totalTokens: 31500,
+      date: '2026-12-18',
+      created_at: '2026-12-18T10:00:00.000Z',
+      timestamp: Date.parse('2026-12-18T10:00:00.000Z'),
+      accountScopeKey: account,
+      accountAttributionConfidence: 'session_window_verified',
+      status: 'final'
+    }
+  ], { agDir, stateDir: agDir, disableSqlite: true });
+  assert.equal(recRes.ok, true);
+  assert.equal(recRes.changed, true);
+
+  const ledgerRaw = JSON.parse(fs.readFileSync(path.join(agDir, 'pricing_ledger_v1.json'), 'utf8'));
+  assert.ok(ledgerRaw.calls.resp_real_user_1, 'real user call must be persisted');
+  assert.equal(ledgerRaw.calls.resp_probe_known_id, undefined, 'known probe cascadeId must not enter ledger');
+  assert.equal(ledgerRaw.calls.resp_probe_tagged, undefined, 'tagged probe call must not enter ledger');
+
+  // 2. Even if a legacy probe call already sits in pricing_ledger_v1.json on an otherwise zero-usage day (2026-12-19),
+  // AND a probe transcript/pb sits on disk on 2026-12-19, collectTokenHistory must never create a fake active day.
+  ledgerRaw.calls.resp_legacy_probe = {
+    callId: 'resp_legacy_probe',
+    cascadeId: deletedProbeCid,
+    model: 'gemini-3.8-flash-lite',
+    inputTokens: 4500,
+    outputTokens: 20,
+    totalTokens: 4520,
+    date: '2026-12-19',
+    created_at: '2026-12-19T08:01:00.000Z',
+    timestamp: Date.parse('2026-12-19T08:01:00.000Z'),
+    accountScopeKey: account,
+    accountAttributionConfidence: 'session_window_verified',
+    status: 'final'
+  };
+  fs.writeFileSync(path.join(agDir, 'pricing_ledger_v1.json'), JSON.stringify(ledgerRaw));
+
+  fs.mkdirSync(path.join(agDir, 'conversations'), { recursive: true });
+  fs.writeFileSync(path.join(agDir, 'conversations', deletedProbeCid + '.pb'), 'probe');
+  fs.writeFileSync(path.join(agDir, 'conversations', transcriptProbeCid + '.pb'), 'probe');
+  fs.writeFileSync(path.join(agDir, 'conversations', realQuestionCid + '.pb'), 'real');
+  fs.writeFileSync(path.join(agDir, 'conversations', adoptedCid + '.pb'), 'adopted');
+
+  const writeTranscript = (cid, lines) => {
+    const dir = path.join(agDir, 'brain', cid, '.system_generated', 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'transcript.jsonl'), lines.map(l => JSON.stringify(l)).join('\n') + '\n');
+  };
+  // Probe transcript on zero-usage day 2026-12-19 (identified only by title/tag).
+  writeTranscript(transcriptProbeCid, [
+    { type: 'USER_INPUT', role: 'user', content: '?', title, tags: [tag], created_at: '2026-12-19T09:00:00.000Z' },
+    { id: 'resp_probe_tx', cascadeId: transcriptProbeCid, title, tags: [tag], model: 'gemini-3.8-flash-lite', input_tokens: 3000, output_tokens: 12, created_at: '2026-12-19T09:00:02.000Z' }
+  ]);
+  // Real user conversation where the user actually typed "?" on 2026-12-18 (no probe title/tag/id).
+  writeTranscript(realQuestionCid, [
+    { type: 'USER_INPUT', role: 'user', content: '?', created_at: '2026-12-18T10:00:00.000Z' },
+    { id: 'resp_real_user_1', cascadeId: realQuestionCid, model: 'gemini-3.8-flash', input_tokens: 10000, cache_read_tokens: 20000, output_tokens: 1500, created_at: '2026-12-18T10:00:05.000Z' }
+  ]);
+  // User-adopted conversation (removed from probeIds, later renamed to a normal title) on 2026-12-17.
+  writeTranscript(adoptedCid, [
+    { type: 'USER_INPUT', role: 'user', content: '?', metadata: { title }, created_at: '2026-12-17T11:00:00.000Z' },
+    { id: 'resp_adopted_user', cascadeId: adoptedCid, metadata: { title: 'Debugging parser' }, model: 'gemini-3.8-flash', input_tokens: 5000, output_tokens: 500, created_at: '2026-12-17T11:05:00.000Z' }
+  ]);
+
+  const history = await collector.collectTokenHistoryAsync({
+    agDir, agCliDir, stateDir: agDir, disableSqlite: true, force: true, skipHostFetch: true,
+    livePlanStatus: { status: 'identified', tierKey: 'pro', tierName: 'Pro', email: 'user@example.invalid', cascadeModelConfigs: [] }
+  });
+
+  assert.equal(history.dailyMap['2026-12-19'], undefined, 'probe-only day must NOT become an active day in dailyMap');
+  assert.equal(history.dailyMap['2026-12-18']?.total, 31500, 'real "?" user chat must remain intact');
+  assert.equal(history.dailyMap['2026-12-17']?.total, 5500, 'user-adopted renamed conversation must remain counted');
+  assert.equal(history.summary.activeDaysCount, 2);
+  assert.equal(history.sources.desktop.conversationsCount, 2);
+  assert.equal(history.sources.desktop.transcriptsCount, 2);
+  assert.equal(history.recentRequestLogs.some(r => r.cascadeId === deletedProbeCid || r.cascadeId === transcriptProbeCid), false);
+  assert.equal(Object.values(history.usageBilling.titles || {}).includes(title), false);
+  assert.equal(history.usageBilling.titles[adoptedCid], 'Debugging parser');
+  assert.equal(history.usageBilling.calls.some(row => {
+    const sess = history.usageBilling.labels[row[2]];
+    return sess === deletedProbeCid || sess === transcriptProbeCid;
+  }), false);
+  assert.equal(history.usageByAccount[account]?.dailyMap?.['2026-12-19'], undefined);
+
+  // 3. Quota window usage & quota-to-token ratio ignore probe calls.
+  const probeOnlyWin = collector.summarizeAccountWindowUsage({
+    agDir, accountScopeKey: account, poolKey: main,
+    startMs: Date.parse('2026-12-19T00:00:00.000Z'),
+    endMs: Date.parse('2026-12-19T23:59:59.000Z'),
+    disableSqlite: true
+  });
+  assert.equal(probeOnlyWin.requestCount, 0);
+  assert.equal(probeOnlyWin.totalTokens, 0);
+
+  const capacity = core.estimateQuotaCapacityFromLedgerSamples({
+    accountScopeKey: account, poolKey: main, windowKey: 'weekly', remainingFraction: 0.98,
+    quotaIntervals: [{
+      accountScopeKey: account, poolKey: main, windowKey: 'weekly',
+      deltaPp: -2, totalTokens: probeOnlyWin.totalTokens, isReliableContinuous: true
+    }]
+  });
+  assert.equal(capacity.estTotalTokens, null, 'probe-only 0-token window must never fabricate a quota capacity slope');
+
+  // 4. Task quota & daily usage compare exclude probes and avoid 0 tokens/pp efficiency distortion.
+  const tqReject = collector.mergeRendererTaskQuotaObservation({
+    sessionId: deletedProbeCid,
+    observation: { taskId: deletedProbeCid + '::user_0', sessionId: deletedProbeCid, windows: { weekly: { status: 'observed', realDeltaPp: 1 } } }
+  }, { stateDir: agDir });
+  assert.equal(tqReject.merged, false);
+  assert.equal(tqReject.reason, 'quota_autostart_probe');
+
+  const cmpState = dailyCompare.createEmptyState();
+  const dayStart = new Date(2026, 11, 19, 8, 0).getTime();
+  dailyCompare.applyQuotaSnapshot(cmpState, {
+    accountScopeKey: account, fetchedAtMs: dayStart, isFresh: true,
+    pools: { [main]: { buckets: { '5h': { remainingFraction: 1.0, resetAtMs: null }, weekly: { remainingFraction: 1.0, resetAtMs: null } } } }
+  });
+  dailyCompare.applyQuotaSnapshot(cmpState, {
+    accountScopeKey: account, fetchedAtMs: dayStart + 60000, isFresh: true,
+    pools: { [main]: { buckets: { '5h': { remainingFraction: 0.99, resetAtMs: dayStart + 5 * 3600000 }, weekly: { remainingFraction: 0.99, resetAtMs: dayStart + 7 * 86400000 } } } }
+  });
+  const cmp = dailyCompare.buildDailyComparison(cmpState, account, dayStart + 120000, {});
+  assert.equal(cmp.today.tokens, 0);
+  assert.equal(cmp.efficiency.today5, null, 'zero real user tokens must yield null efficiency instead of 0 tokens/pp');
+  assert.equal(cmp.efficiency.today7, null);
+
+  // 5. buildUsageOverviewReconciliation excludes tagged probe calls by default.
+  const recon = core.buildUsageOverviewReconciliation([
+    { callId: 'c_probe', cascadeId: deletedProbeCid, isQuotaAutoStartProbe: true, inputTokens: 1000, outputTokens: 20, status: 'final', date: '2026-12-19' },
+    { callId: 'c_real', cascadeId: realQuestionCid, inputTokens: 2000, outputTokens: 100, status: 'final', date: '2026-12-19' }
+  ]);
+  assert.equal(recon.requests.total, 1);
+  assert.equal(recon.tokens.grandTotal, 2100);
+});
+
+test('summarizeQuotaAutoStartStatus exposes PII-free per-pool armed, cooldown, in-flight, paused and account-scoped states for Phase 2 badges', async () => {
+  // Default off.
+  const off = core.summarizeQuotaAutoStartStatus({});
+  assert.equal(off.enabled, false);
+  assert.equal(off.blockReason, 'weekly_disabled');
+  assert.equal(off.pools[main].state, 'off');
+  assert.equal(off.pools[main].armed, false);
+  assert.deepEqual(off.pools[main].watchWindows, []);
+
+  // Armed with 7D only vs 7D+5H, active cooldown mirroring, lease expiry, circuit breaker and per-account isolation.
+  const maskA = '…' + account.slice(-4);
+  const maskB = '…' + other.slice(-4);
+  const statusInput = {
+    config: { weeklyEnabled: true, fiveHourEnabled: true, enabledPools: [main, third] },
+    pendingCleanup: 1,
+    cooldowns: [
+      { account: maskA, poolKey: main, windowKey: 'weekly', untilMs: now + 30 * minute, reason: 'verified' },
+      { account: maskA, poolKey: third, windowKey: 'weekly', untilMs: now + 30 * minute, leaseUntilMs: now + 2 * minute, reason: 'pending' },
+      { account: maskB, untilMs: now + 6 * 60 * minute, reason: 'http_429' }
+    ],
+    audit: [
+      { atMs: now - 1000, account: maskA, poolKey: main, windowKey: 'weekly', modelId: lite.modelId, durationMs: 15000, result: 'verified', verified: true }
+    ]
+  };
+
+  const sumA = core.summarizeQuotaAutoStartStatus(statusInput, { nowMs: now, accountScopeKey: account });
+  assert.equal(sumA.enabled, true);
+  assert.equal(sumA.accountBlocked, false);
+  assert.equal(sumA.pendingCleanup, 1);
+  assert.equal(sumA.pools[main].state, 'cooldown');
+  assert.equal(sumA.pools[main].windows.weekly.state, 'cooldown');
+  assert.equal(sumA.pools[main].windows['5h'].state, 'cooldown');
+  assert.equal(sumA.pools[main].lastAttempt?.verified, true);
+  assert.equal(sumA.pools[third].state, 'in_flight');
+  assert.equal(sumA.pools[carbon].state, 'off');
+  assert.equal(JSON.stringify(sumA).includes(account), false);
+  assert.equal(JSON.stringify(sumA).includes('@'), false);
+
+  // After lease expires (3m) but before cooldown expires (30m), pending degrades cleanly from in_flight to cooldown.
+  const afterLease = core.summarizeQuotaAutoStartStatus(statusInput, { nowMs: now + 3 * minute, accountScopeKey: account });
+  assert.equal(afterLease.pools[third].state, 'cooldown');
+
+  // After cooldown expires (31m), both selected pools return to armed.
+  const afterCooldown = core.summarizeQuotaAutoStartStatus(statusInput, { nowMs: now + 31 * minute, accountScopeKey: account });
+  assert.equal(afterCooldown.pools[main].state, 'armed');
+  assert.equal(afterCooldown.pools[main].armed, true);
+  assert.equal(afterCooldown.pools[third].state, 'armed');
+
+  // Account B has an active HTTP 429 block; Account A was unaffected.
+  const sumB = core.summarizeQuotaAutoStartStatus(statusInput, { nowMs: now, accountScopeKey: other });
+  assert.equal(sumB.accountBlocked, true);
+  assert.equal(sumB.accountBlockedReason, 'http_429');
+  assert.equal(sumB.pools[main].state, 'paused');
+  assert.equal(sumB.pools[third].state, 'paused');
+
+  // Controller getStatus() embeds summary and renderer exposes read-only surface.
+  const c = controllerFixture();
+  await c.evaluate();
+  const ctrlStatus = c.ctrl.getStatus(account);
+  assert.equal(ctrlStatus.ok, true);
+  assert.equal(ctrlStatus.summary?.pools?.[main]?.state, 'cooldown');
+  assert.equal(JSON.stringify(ctrlStatus).includes(account), false);
+
+  const rendererSrc = fs.readFileSync(path.join(__dirname, '../lib/meter-renderer.js'), 'utf8');
+  assert.ok(rendererSrc.includes('function getQuotaAutoStartSummary('));
+  assert.ok(rendererSrc.includes('quotaAutoStart: getQuotaAutoStartSummary()'));
+  assert.ok(rendererSrc.includes('getQuotaAutoStartSummary: (nowMs) => getQuotaAutoStartSummary(nowMs)'));
+});
