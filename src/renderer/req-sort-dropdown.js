@@ -179,20 +179,31 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    @keyframes agReqSortMenuIn {
+      from { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.98); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    @keyframes agReqSortMenuInUp {
+      from { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.98); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
     .ag-req-sort-caret {
       width: 11px;
       height: 11px;
       flex: 0 0 11px;
       opacity: 0.72;
-      transition: transform 140ms ease;
+      transform: translate3d(0, 0, 0) rotate(0deg);
+      transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), opacity 140ms ease;
     }
     .ag-req-sort-trigger[aria-expanded="true"] .ag-req-sort-caret {
-      transform: rotate(180deg);
+      transform: translate3d(0, 0, 0) rotate(180deg);
     }
     .ag-req-sort-menu {
       position: absolute;
       top: calc(100% + 5px);
+      bottom: auto;
       right: 0;
+      left: auto;
       min-width: 176px;
       padding: 4px;
       border-radius: 10px;
@@ -203,9 +214,36 @@
       display: flex;
       flex-direction: column;
       gap: 2px;
+      transform-origin: top right;
+      will-change: transform, opacity;
+      animation: agReqSortMenuIn 120ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+    .ag-req-sort-menu.is-align-left,
+    .ag-req-sort-menu[data-placement-x="left"] {
+      left: 0;
+      right: auto;
+      transform-origin: top left;
+    }
+    .ag-req-sort-menu.is-align-right,
+    .ag-req-sort-menu[data-placement-x="right"] {
+      right: 0;
+      left: auto;
+      transform-origin: top right;
+    }
+    .ag-req-sort-menu.is-flip-up,
+    .ag-req-sort-menu[data-placement-y="top"] {
+      top: auto;
+      bottom: calc(100% + 5px);
+      transform-origin: bottom right;
+      animation: agReqSortMenuInUp 120ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+    .ag-req-sort-menu.is-flip-up.is-align-left,
+    .ag-req-sort-menu[data-placement-y="top"][data-placement-x="left"] {
+      transform-origin: bottom left;
     }
     .ag-req-sort-menu[hidden] {
       display: none !important;
+      animation: none;
     }
     .ag-req-sort-option {
       display: flex;
@@ -275,11 +313,17 @@
       background: color-mix(in srgb, var(--ag-host-fg, #18181b) 6%, transparent);
       color: var(--ag-host-fg, #18181b);
     }
+    :host([data-ag-page-hidden="true"]) .ag-req-sort-menu,
+    .ag-page-hidden .ag-req-sort-menu {
+      animation-play-state: paused !important;
+    }
     @media (prefers-reduced-motion: reduce) {
       .ag-req-sort-trigger,
       .ag-req-sort-caret,
+      .ag-req-sort-menu,
       .ag-req-sort-option {
         transition: none !important;
+        animation: none !important;
       }
     }
   `;
@@ -408,8 +452,73 @@
     return list;
   }
 
+  /**
+   * 计算排序下拉弹层在当前视口内的防溢出定位：
+   * - 垂直方向：默认向下展开；底部空间不足且上方空间更宽裕时自动向上翻转 (placementY = 'top')
+   * - 水平方向：默认与触发器左对齐向右展开；右侧空间不足时自动向左翻转右对齐 (placementX = 'right')，
+   *   超窄视口或极端边缘时附加水平安全偏移量 shiftX
+   */
+  function computeReqSortMenuPlacement(triggerRect, menuSize, viewport, opts = {}) {
+    const margin = Number.isFinite(Number(opts.margin)) ? Math.max(0, Number(opts.margin)) : 8;
+    const gap = Number.isFinite(Number(opts.gap)) ? Math.max(0, Number(opts.gap)) : 5;
+    const vw = Number.isFinite(Number(viewport?.width)) && Number(viewport.width) > 0 ? Number(viewport.width) : 1280;
+    const vh = Number.isFinite(Number(viewport?.height)) && Number(viewport.height) > 0 ? Number(viewport.height) : 800;
+
+    const tLeft = Number(triggerRect?.left) || 0;
+    const tTop = Number(triggerRect?.top) || 0;
+    const tWidth = Number(triggerRect?.width) || 0;
+    const tHeight = Number(triggerRect?.height) || 0;
+    const tRight = Number.isFinite(Number(triggerRect?.right)) ? Number(triggerRect.right) : (tLeft + tWidth);
+    const tBottom = Number.isFinite(Number(triggerRect?.bottom)) ? Number(triggerRect.bottom) : (tTop + tHeight);
+
+    const mWidth = Number.isFinite(Number(menuSize?.width)) && Number(menuSize.width) > 0 ? Number(menuSize.width) : 184;
+    const mHeight = Number.isFinite(Number(menuSize?.height)) && Number(menuSize.height) > 0 ? Number(menuSize.height) : 176;
+
+    const spaceBelow = vh - tBottom - margin;
+    const spaceAbove = tTop - margin;
+    const flipY = spaceBelow < (mHeight + gap) && spaceAbove > spaceBelow;
+    const placementY = flipY ? 'top' : 'bottom';
+
+    const leftAlignOverflowRight = (tLeft + mWidth) - (vw - margin);
+    const rightAlignOverflowLeft = margin - (tRight - mWidth);
+    let placementX = 'left';
+    let flipX = false;
+    if (leftAlignOverflowRight > 0 && rightAlignOverflowLeft <= leftAlignOverflowRight) {
+      placementX = 'right';
+      flipX = true;
+    }
+
+    let shiftX = 0;
+    if (placementX === 'right') {
+      const actualRight = tRight;
+      const actualLeft = tRight - mWidth;
+      if (actualRight > vw - margin) {
+        shiftX = (vw - margin) - actualRight;
+      } else if (actualLeft < margin) {
+        shiftX = Math.min(margin - actualLeft, Math.max(0, (vw - margin) - actualRight));
+      }
+    } else {
+      const actualLeft = tLeft;
+      const actualRight = tLeft + mWidth;
+      if (actualLeft < margin) {
+        shiftX = margin - actualLeft;
+      } else if (actualRight > vw - margin) {
+        shiftX = Math.max((vw - margin) - actualRight, margin - actualLeft);
+      }
+    }
+
+    return {
+      placementY,
+      placementX,
+      flipY,
+      flipX,
+      shiftX: Math.round(shiftX)
+    };
+  }
+
   function createReqSortDropdownController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
+    const win = deps.window || (typeof window !== 'undefined' ? window : null);
     const activeOptions = Array.isArray(deps.options) && deps.options.length
       ? deps.options.filter(k => REQ_SORT_EXTENDED_OPTIONS.includes(k))
       : REQ_SORT_OPTIONS;
@@ -418,12 +527,22 @@
     let lang = resolveLang(deps.lang);
     let open = false;
     let highlightedIndex = Math.max(0, effectiveOptions.indexOf(value));
+    let placement = { placementY: 'bottom', placementX: 'right', flipY: false, flipX: false, shiftX: 0 };
     let wrapEl = null;
     let triggerEl = null;
     let labelEl = null;
     let menuEl = null;
     let optionEls = [];
+    let repositionListenersBound = false;
     let disposed = false;
+
+    function isPageHidden() {
+      try {
+        return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+      } catch {
+        return false;
+      }
+    }
 
     function ensureStyle(styleRoot) {
       if (!doc) return;
@@ -437,14 +556,84 @@
       target.appendChild(st);
     }
 
+    function updateMenuPosition() {
+      if (!open || !triggerEl || !menuEl || disposed || isPageHidden()) return placement;
+      const tRect = typeof triggerEl.getBoundingClientRect === 'function'
+        ? triggerEl.getBoundingClientRect()
+        : { top: 0, bottom: 26, left: 0, right: 140, width: 140, height: 26 };
+      const mRect = typeof menuEl.getBoundingClientRect === 'function' ? menuEl.getBoundingClientRect() : null;
+      const estHeight = effectiveOptions.length * 30 + 10;
+      const menuSize = {
+        width: (mRect && Number(mRect.width) > 0) ? Number(mRect.width) : (Number(menuEl.offsetWidth) || 184),
+        height: (mRect && Number(mRect.height) > 0) ? Number(mRect.height) : (Number(menuEl.offsetHeight) || estHeight)
+      };
+      const viewport = {
+        width: Number(win?.innerWidth) || Number(doc?.documentElement?.clientWidth) || 1280,
+        height: Number(win?.innerHeight) || Number(doc?.documentElement?.clientHeight) || 800
+      };
+      const next = computeReqSortMenuPlacement(tRect, menuSize, viewport);
+      const changed = (
+        next.placementY !== placement.placementY
+        || next.placementX !== placement.placementX
+        || next.flipY !== placement.flipY
+        || next.flipX !== placement.flipX
+        || next.shiftX !== placement.shiftX
+      );
+      placement = next;
+      if (changed || !menuEl.getAttribute('data-placement-y')) {
+        menuEl.setAttribute('data-placement-y', placement.placementY);
+        menuEl.setAttribute('data-placement-x', placement.placementX);
+        menuEl.classList?.toggle?.('is-flip-up', placement.flipY);
+        menuEl.classList?.toggle?.('is-flip-x', placement.flipX);
+        menuEl.classList?.toggle?.('is-align-left', placement.placementX === 'left');
+        menuEl.classList?.toggle?.('is-align-right', placement.placementX === 'right');
+        if (menuEl.style) {
+          const marginVal = placement.shiftX ? `${placement.shiftX}px` : '';
+          if (menuEl.style.marginLeft !== marginVal) menuEl.style.marginLeft = marginVal;
+        }
+      }
+      return placement;
+    }
+
+    function bindOpenRepositionListeners() {
+      if (repositionListenersBound) return;
+      repositionListenersBound = true;
+      if (win && typeof win.addEventListener === 'function') {
+        try {
+          win.addEventListener('resize', updateMenuPosition, { passive: true });
+          win.addEventListener('scroll', updateMenuPosition, { passive: true, capture: true });
+        } catch {
+          win.addEventListener('resize', updateMenuPosition);
+          win.addEventListener('scroll', updateMenuPosition, true);
+        }
+      }
+      doc?.addEventListener?.('keydown', onDocumentKeyDown, true);
+    }
+
+    function unbindOpenRepositionListeners() {
+      if (!repositionListenersBound) return;
+      repositionListenersBound = false;
+      if (win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('resize', updateMenuPosition); } catch { }
+        try { win.removeEventListener('scroll', updateMenuPosition, true); } catch { }
+      }
+      doc?.removeEventListener?.('keydown', onDocumentKeyDown, true);
+    }
+
     function syncDom() {
       if (!wrapEl || disposed) return;
       const copy = getReqSortCopy(lang);
+      const activeOptEl = optionEls[highlightedIndex] || null;
       if (triggerEl) {
         triggerEl.setAttribute('aria-expanded', open ? 'true' : 'false');
         triggerEl.setAttribute('aria-label', `${copy.triggerAria} ${copy.options[value] || value}`);
         triggerEl.title = copy.options[value] || value;
         triggerEl.setAttribute('data-req-sort-value', value);
+        if (open && activeOptEl && activeOptEl.id) {
+          triggerEl.setAttribute('aria-activedescendant', activeOptEl.id);
+        } else {
+          triggerEl.removeAttribute('aria-activedescendant');
+        }
       }
       if (labelEl) {
         labelEl.textContent = copy.shortLabels[value] || copy.options[value] || value;
@@ -471,8 +660,14 @@
         highlightedIndex = Math.max(0, effectiveOptions.indexOf(value));
       }
       syncDom();
-      if (!open && restoreFocus) {
-        triggerEl?.focus?.();
+      if (open) {
+        updateMenuPosition();
+        bindOpenRepositionListeners();
+      } else {
+        unbindOpenRepositionListeners();
+        if (restoreFocus) {
+          triggerEl?.focus?.();
+        }
       }
     }
 
@@ -481,7 +676,10 @@
       const changed = normalized !== value;
       value = normalized;
       highlightedIndex = Math.max(0, effectiveOptions.indexOf(value));
-      if (closeAfter) open = false;
+      if (closeAfter && open) {
+        open = false;
+        unbindOpenRepositionListeners();
+      }
       syncDom();
       if (emit && changed && typeof deps.onChange === 'function') {
         deps.onChange(value);
@@ -489,10 +687,20 @@
       return value;
     }
 
+    function onDocumentKeyDown(ev) {
+      if (disposed || !open) return;
+      if (ev && ev.key === 'Escape') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        setOpen(false, true);
+      }
+    }
+
     function onTriggerKeyDown(ev) {
-      if (disposed) return;
+      if (disposed || !ev) return;
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
         ev.preventDefault?.();
+        ev.stopPropagation?.();
         if (!open) {
           setOpen(true);
         } else {
@@ -500,16 +708,31 @@
           highlightedIndex = (highlightedIndex + dir + effectiveOptions.length) % effectiveOptions.length;
           syncDom();
         }
-      } else if (ev.key === 'Home' && open) {
-        ev.preventDefault?.();
+      } else if (ev.key === 'Home') {
+        if (!open) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          setOpen(true);
+        } else {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+        }
         highlightedIndex = 0;
         syncDom();
-      } else if (ev.key === 'End' && open) {
-        ev.preventDefault?.();
+      } else if (ev.key === 'End') {
+        if (!open) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          setOpen(true);
+        } else {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+        }
         highlightedIndex = effectiveOptions.length - 1;
         syncDom();
       } else if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault?.();
+        ev.stopPropagation?.();
         if (!open) {
           setOpen(true);
         } else {
@@ -518,7 +741,10 @@
         }
       } else if (ev.key === 'Escape' && open) {
         ev.preventDefault?.();
+        ev.stopPropagation?.();
         setOpen(false, true);
+      } else if (ev.key === 'Tab' && open) {
+        setOpen(false, false);
       }
     }
 
@@ -587,9 +813,11 @@
 
       optionEls = effectiveOptions.map((optKey, idx) => {
         const btn = doc.createElement('button');
+        btn.id = `${menuId}-opt-${idx}`;
         btn.type = 'button';
         btn.className = 'ag-req-sort-option';
         btn.setAttribute('role', 'option');
+        btn.setAttribute('tabindex', '-1');
         btn.setAttribute('data-req-sort', optKey);
         const txt = doc.createElement('span');
         txt.className = 'ag-req-sort-opt-text';
@@ -630,6 +858,7 @@
     }
 
     function unmount() {
+      unbindOpenRepositionListeners();
       doc?.removeEventListener?.('pointerdown', onDocumentPointerDown, true);
       if (wrapEl) try { wrapEl.remove?.(); } catch { }
       wrapEl = null;
@@ -650,7 +879,8 @@
       selectValue,
       setOpen,
       setLang,
-      getState: () => ({ value, open, highlightedIndex, lang, options: effectiveOptions.slice() }),
+      updateMenuPosition,
+      getState: () => ({ value, open, highlightedIndex, lang, placement: { ...placement }, options: effectiveOptions.slice() }),
       unmount,
       destroy
     };
@@ -668,6 +898,7 @@
     resolveCacheHitRatio,
     resolveEndToEndSpeedSortValue,
     sortRequestRecords,
+    computeReqSortMenuPlacement,
     createReqSortDropdownController
   };
 

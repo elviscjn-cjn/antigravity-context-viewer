@@ -190,27 +190,67 @@
     return false;
   }
 
-  /**
-   * 读取编辑器真实编辑行起点与排版样式，将内联预览准确贴合至 <= 1 CSS px；
-   * 若预测文字折到第 2 行/多行，自动安全撑高编辑器 minHeight（上限 6 行 / 180px）防截断
-   */
-  function syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null)) {
-    if (!ghost || !editor) return null;
-    if (ghost.hidden) {
-      restoreNextPromptEditorHeight(editor);
-      return null;
-    }
-    const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(editor) : null;
-    const anchorCs = (anchorParent && typeof win?.getComputedStyle === 'function')
-      ? win.getComputedStyle(anchorParent)
-      : null;
+  const lastAppliedGhostState = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const pendingRafByGhost = typeof WeakMap === 'function' ? new WeakMap() : null;
 
+  function setStylePropIfChanged(styleObj, prop, nextValue) {
+    if (!styleObj) return false;
+    const str = String(nextValue ?? '');
+    if (styleObj[prop] === str) return false;
+    styleObj[prop] = str;
+    return true;
+  }
+
+  function clearGhostGeometryCache(ghost) {
+    if (ghost && lastAppliedGhostState) {
+      lastAppliedGhostState.delete(ghost);
+    }
+  }
+
+  function cancelScheduledInlineGhostGeometry(ghost, win = (typeof window !== 'undefined' ? window : null)) {
+    if (!ghost || !pendingRafByGhost) return false;
+    const entry = pendingRafByGhost.get(ghost);
+    if (!entry) return false;
+    pendingRafByGhost.delete(ghost);
+    try {
+      const caf = (entry.win && typeof entry.win.cancelAnimationFrame === 'function')
+        ? entry.win.cancelAnimationFrame.bind(entry.win)
+        : (win && typeof win.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame.bind(win) : clearTimeout);
+      caf(entry.id);
+    } catch { }
+    return true;
+  }
+
+  /**
+   * 纯读取阶段：在同一帧内一次性完成所有 getComputedStyle / getBoundingClientRect / scrollHeight 几何读取，
+   * 不触发任何 style 写入，避免写后读造成的强制同步布局回流。
+   */
+  function measureInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null)) {
+    const getCS = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle.bind(win) : null;
+    const cs = getCS ? getCS(editor) : null;
+    const anchorCs = (anchorParent && getCS) ? getCS(anchorParent) : null;
     const firstParagraph = typeof editor.querySelector === 'function'
       ? editor.querySelector('p, [data-lexical-text="true"]')
       : null;
-    const pCs = (firstParagraph && typeof win?.getComputedStyle === 'function')
-      ? win.getComputedStyle(firstParagraph)
+    const pCs = (firstParagraph && getCS) ? getCS(firstParagraph) : null;
+
+    const hasRectReaders = Boolean(
+      anchorParent
+      && typeof anchorParent.getBoundingClientRect === 'function'
+      && typeof editor.getBoundingClientRect === 'function'
+    );
+    const pr = hasRectReaders ? anchorParent.getBoundingClientRect() : null;
+    const er = hasRectReaders ? editor.getBoundingClientRect() : null;
+    const refRect = (hasRectReaders && firstParagraph && typeof firstParagraph.getBoundingClientRect === 'function')
+      ? firstParagraph.getBoundingClientRect()
       : null;
+
+    const alreadyExpanded = editor.getAttribute?.('data-ag-np-expanded') === 'true';
+    const baseHeightAttr = alreadyExpanded
+      ? (parseFloat(editor.getAttribute?.('data-ag-np-base-height') || '0') || 0)
+      : 0;
+    const prevAppliedMinH = parseFloat(editor.getAttribute?.('data-ag-np-applied-min-height') || '0') || 0;
+    const measuredContentH = Math.ceil(Number(ghost.scrollHeight) || 0);
 
     const fontSize = (pCs?.fontSize || cs?.fontSize || '');
     const lineHeight = (pCs?.lineHeight || cs?.lineHeight || '');
@@ -228,112 +268,221 @@
     const anchorBorderTop = parseFloat(anchorCs?.borderTopWidth || '0') || 0;
     const anchorBorderLeft = parseFloat(anchorCs?.borderLeftWidth || '0') || 0;
 
-    if (ghost.style) {
-      if (fontSize) ghost.style.fontSize = fontSize;
-      if (lineHeight) ghost.style.lineHeight = lineHeight;
-      if (fontFamily) ghost.style.fontFamily = fontFamily;
-      if (fontWeight) ghost.style.fontWeight = fontWeight;
-      if (letterSpacing) ghost.style.letterSpacing = letterSpacing;
-      ghost.style.textIndent = textIndent;
-      ghost.style.paddingTop = `${padTop}px`;
-      ghost.style.paddingRight = `${padRight}px`;
-      ghost.style.paddingBottom = `${padBottom}px`;
-      ghost.style.paddingLeft = `${padLeft}px`;
+    return {
+      fontSize,
+      lineHeight,
+      fontFamily,
+      fontWeight,
+      letterSpacing,
+      textIndent,
+      padTop,
+      padRight,
+      padBottom,
+      padLeft,
+      borderTop,
+      borderLeft,
+      anchorBorderTop,
+      anchorBorderLeft,
+      pr,
+      er,
+      refRect,
+      alreadyExpanded,
+      baseHeightAttr,
+      prevAppliedMinH,
+      measuredContentH
+    };
+  }
+
+  /**
+   * 读取编辑器真实编辑行起点与排版样式，将内联预览准确贴合至 <= 1 CSS px；
+   * 严格执行「先合并读取，再签名比对，最后差异写入」的读写分离流程：
+   * 坐标与尺寸整数签名未变时跳过全部 style 写入；若预测文字折行则安全撑高编辑器 minHeight（上限 6 行 / 180px）。
+   */
+  function syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null)) {
+    if (!ghost || !editor) return null;
+    if (ghost.hidden) {
+      clearGhostGeometryCache(ghost);
+      restoreNextPromptEditorHeight(editor);
+      return null;
     }
 
-    let geometry = {
-      top: 0,
-      left: 0,
-      width: 0,
-      height: 0,
-      contentOriginX: padLeft,
-      contentOriginY: padTop
-    };
+    // 阶段 1：集中读取全部样式与盒模型几何（读阶段零 style 写入）
+    const m = measureInlineGhostGeometry(ghost, editor, anchorParent, win);
 
-    if (
-      anchorParent
-      && typeof anchorParent.getBoundingClientRect === 'function'
-      && typeof editor.getBoundingClientRect === 'function'
-    ) {
-      const pr = anchorParent.getBoundingClientRect();
-      const er = editor.getBoundingClientRect();
-      const refRect = (firstParagraph && typeof firstParagraph.getBoundingClientRect === 'function')
-        ? firstParagraph.getBoundingClientRect()
-        : null;
+    const typoSig = [
+      m.fontSize,
+      m.lineHeight,
+      m.fontFamily,
+      m.fontWeight,
+      m.letterSpacing,
+      m.textIndent,
+      Math.round(m.padTop),
+      Math.round(m.padRight),
+      Math.round(m.padBottom),
+      Math.round(m.padLeft)
+    ].join('|');
 
-      if (pr.width > 0 && er.width > 0) {
-        const relTop = Math.max(0, (er.top - pr.top) - anchorBorderTop + borderTop);
-        const relLeft = Math.max(0, (er.left - pr.left) - anchorBorderLeft + borderLeft);
-        let extraTop = 0;
-        let extraLeft = 0;
-        if (refRect && refRect.width > 0) {
-          extraTop = Math.max(0, refRect.top - (er.top + borderTop + padTop));
-          extraLeft = Math.max(0, refRect.left - (er.left + borderLeft + padLeft));
-        }
-        const finalTop = Number((relTop + extraTop).toFixed(2));
-        const finalLeft = Number((relLeft + extraLeft).toFixed(2));
-        const finalWidth = Number(Math.max(0, er.width - borderLeft * 2 - extraLeft).toFixed(2));
-        let finalHeight = Number(Math.max(0, er.height - borderTop * 2).toFixed(2));
+    let finalTop = 0;
+    let finalLeft = 0;
+    let finalWidth = 0;
+    let finalHeight = 0;
+    let maxExpandH = 0;
+    let hasBox = false;
+    let shouldExpand = false;
+    let shouldRestore = false;
+    let neededMinH = 0;
 
-        const parsedFs = parseFloat(fontSize) || 14;
-        const parsedLh = parseFloat(lineHeight) || Math.round(parsedFs * 1.5);
-        const maxExpandH = Math.min(180, Math.round(parsedLh * 6 + padTop + padBottom + 4));
+    if (m.pr && m.er && m.pr.width > 0 && m.er.width > 0) {
+      hasBox = true;
+      const relTop = Math.max(0, (m.er.top - m.pr.top) - m.anchorBorderTop + m.borderTop);
+      const relLeft = Math.max(0, (m.er.left - m.pr.left) - m.anchorBorderLeft + m.borderLeft);
+      let extraTop = 0;
+      let extraLeft = 0;
+      if (m.refRect && m.refRect.width > 0) {
+        extraTop = Math.max(0, m.refRect.top - (m.er.top + m.borderTop + m.padTop));
+        extraLeft = Math.max(0, m.refRect.left - (m.er.left + m.borderLeft + m.padLeft));
+      }
+      finalTop = Number((relTop + extraTop).toFixed(2));
+      finalLeft = Number((relLeft + extraLeft).toFixed(2));
+      finalWidth = Number(Math.max(0, m.er.width - m.borderLeft * 2 - extraLeft).toFixed(2));
+      finalHeight = Number(Math.max(0, m.er.height - m.borderTop * 2).toFixed(2));
 
-        if (ghost.style) {
-          ghost.style.top = `${finalTop}px`;
-          ghost.style.left = `${finalLeft}px`;
-          ghost.style.width = `${finalWidth}px`;
-          ghost.style.height = 'auto';
-          ghost.style.maxHeight = `${maxExpandH}px`;
-        }
+      const parsedFs = parseFloat(m.fontSize) || 14;
+      const parsedLh = parseFloat(m.lineHeight) || Math.round(parsedFs * 1.5);
+      maxExpandH = Math.min(180, Math.round(parsedLh * 6 + m.padTop + m.padBottom + 4));
 
-        const measuredContentH = Math.ceil(Number(ghost.scrollHeight) || 0);
-        const alreadyExpanded = editor.getAttribute?.('data-ag-np-expanded') === 'true';
-        const baseEditorH = alreadyExpanded
-          ? (parseFloat(editor.getAttribute?.('data-ag-np-base-height') || '0') || er.height)
-          : er.height;
-        const baseContentH = Math.max(0, baseEditorH - borderTop * 2);
+      const baseEditorH = m.alreadyExpanded ? (m.baseHeightAttr || m.er.height) : m.er.height;
+      const baseContentH = Math.max(0, baseEditorH - m.borderTop * 2);
 
-        if (measuredContentH > baseContentH + 2) {
-          const targetGhostH = Math.min(maxExpandH, Math.max(finalHeight, measuredContentH + 2));
-          const neededMinH = Math.min(maxExpandH + borderTop * 2 + 2, Math.ceil(targetGhostH + borderTop * 2 + extraTop));
-          if (!alreadyExpanded) {
-            const origInlineMinH = typeof editor.style?.getPropertyValue === 'function'
-              ? String(editor.style.getPropertyValue('min-height') || '').trim()
-              : String(editor.style?.minHeight || '').trim();
-            if (!editor.hasAttribute?.('data-ag-orig-inline-min-height')) {
-              editor.setAttribute?.('data-ag-orig-inline-min-height', origInlineMinH);
-            }
-            editor.setAttribute?.('data-ag-np-orig-min-height', origInlineMinH);
-            editor.setAttribute?.('data-ag-np-base-height', String(Math.ceil(er.height)));
-            editor.setAttribute?.('data-ag-np-expanded', 'true');
-          }
-          const prevApplied = parseFloat(editor.getAttribute?.('data-ag-np-applied-min-height') || '0') || 0;
-          if (Math.abs(neededMinH - prevApplied) > 1 && editor.style) {
-            editor.style.minHeight = `${neededMinH}px`;
-            editor.setAttribute?.('data-ag-np-applied-min-height', String(neededMinH));
-          }
-          finalHeight = Number(targetGhostH.toFixed(2));
-        } else if (alreadyExpanded) {
-          restoreNextPromptEditorHeight(editor);
-          const restoredRect = editor.getBoundingClientRect();
-          finalHeight = Number(Math.max(0, restoredRect.height - borderTop * 2).toFixed(2));
-        }
-
-        if (ghost.style) {
-          ghost.style.height = `${finalHeight}px`;
-        }
-        geometry = {
-          top: finalTop,
-          left: finalLeft,
-          width: finalWidth,
-          height: finalHeight,
-          contentOriginX: Number((finalLeft + padLeft).toFixed(2)),
-          contentOriginY: Number((finalTop + padTop).toFixed(2))
-        };
+      if (m.measuredContentH > baseContentH + 2) {
+        shouldExpand = true;
+        const targetGhostH = Math.min(maxExpandH, Math.max(finalHeight, m.measuredContentH + 2));
+        neededMinH = Math.min(maxExpandH + m.borderTop * 2 + 2, Math.ceil(targetGhostH + m.borderTop * 2 + extraTop));
+        finalHeight = Number(targetGhostH.toFixed(2));
+      } else if (m.alreadyExpanded) {
+        shouldRestore = true;
+        finalHeight = Number(Math.max(0, baseEditorH - m.borderTop * 2).toFixed(2));
       }
     }
+
+    const intGeoSig = hasBox
+      ? `${typoSig}||${Math.round(finalTop)}|${Math.round(finalLeft)}|${Math.round(finalWidth)}|${Math.round(finalHeight)}|${Math.round(maxExpandH)}|${shouldExpand ? neededMinH : 0}`
+      : `${typoSig}||nobox`;
+
+    const prevState = lastAppliedGhostState ? lastAppliedGhostState.get(ghost) : null;
+    if (prevState && prevState.signature === intGeoSig && !shouldRestore) {
+      return prevState.geometry;
+    }
+
+    // 阶段 2：仅当整数坐标/尺寸或排版签名变化时，执行一次性差异 style 写入
+    if (ghost.style) {
+      if (!prevState || prevState.typoSig !== typoSig) {
+        if (m.fontSize) setStylePropIfChanged(ghost.style, 'fontSize', m.fontSize);
+        if (m.lineHeight) setStylePropIfChanged(ghost.style, 'lineHeight', m.lineHeight);
+        if (m.fontFamily) setStylePropIfChanged(ghost.style, 'fontFamily', m.fontFamily);
+        if (m.fontWeight) setStylePropIfChanged(ghost.style, 'fontWeight', m.fontWeight);
+        if (m.letterSpacing) setStylePropIfChanged(ghost.style, 'letterSpacing', m.letterSpacing);
+        setStylePropIfChanged(ghost.style, 'textIndent', m.textIndent);
+        setStylePropIfChanged(ghost.style, 'paddingTop', `${m.padTop}px`);
+        setStylePropIfChanged(ghost.style, 'paddingRight', `${m.padRight}px`);
+        setStylePropIfChanged(ghost.style, 'paddingBottom', `${m.padBottom}px`);
+        setStylePropIfChanged(ghost.style, 'paddingLeft', `${m.padLeft}px`);
+      }
+
+      if (hasBox) {
+        setStylePropIfChanged(ghost.style, 'top', `${finalTop}px`);
+        setStylePropIfChanged(ghost.style, 'left', `${finalLeft}px`);
+        setStylePropIfChanged(ghost.style, 'width', `${finalWidth}px`);
+        setStylePropIfChanged(ghost.style, 'maxHeight', `${maxExpandH}px`);
+        setStylePropIfChanged(ghost.style, 'height', `${finalHeight}px`);
+      }
+    }
+
+    if (hasBox && shouldExpand) {
+      if (!m.alreadyExpanded) {
+        const origInlineMinH = typeof editor.style?.getPropertyValue === 'function'
+          ? String(editor.style.getPropertyValue('min-height') || '').trim()
+          : String(editor.style?.minHeight || '').trim();
+        if (!editor.hasAttribute?.('data-ag-orig-inline-min-height')) {
+          editor.setAttribute?.('data-ag-orig-inline-min-height', origInlineMinH);
+        }
+        editor.setAttribute?.('data-ag-np-orig-min-height', origInlineMinH);
+        editor.setAttribute?.('data-ag-np-base-height', String(Math.ceil(m.er.height)));
+        editor.setAttribute?.('data-ag-np-expanded', 'true');
+      }
+      if (Math.abs(neededMinH - m.prevAppliedMinH) > 1 && editor.style) {
+        setStylePropIfChanged(editor.style, 'minHeight', `${neededMinH}px`);
+        editor.setAttribute?.('data-ag-np-applied-min-height', String(neededMinH));
+      }
+    } else if (hasBox && shouldRestore) {
+      restoreNextPromptEditorHeight(editor);
+    }
+
+    const geometry = hasBox
+      ? {
+        top: finalTop,
+        left: finalLeft,
+        width: finalWidth,
+        height: finalHeight,
+        contentOriginX: Number((finalLeft + m.padLeft).toFixed(2)),
+        contentOriginY: Number((finalTop + m.padTop).toFixed(2))
+      }
+      : {
+        top: 0,
+        left: 0,
+        width: 0,
+        height: 0,
+        contentOriginX: m.padLeft,
+        contentOriginY: m.padTop
+      };
+
+    if (lastAppliedGhostState) {
+      lastAppliedGhostState.set(ghost, {
+        signature: intGeoSig,
+        typoSig,
+        geometry
+      });
+    }
     return geometry;
+  }
+
+  /**
+   * 帧级合并几何同步：同一动画帧内多次触发（光标跳动 / 连续按键 / 视口变更）合并为单次 rAF 读写分离任务。
+   */
+  function scheduleAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null), onSynced = null) {
+    if (!ghost || !editor) return false;
+    if (!pendingRafByGhost) {
+      const geo = syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win);
+      if (typeof onSynced === 'function') { try { onSynced(geo); } catch { } }
+      return true;
+    }
+    const existing = pendingRafByGhost.get(ghost);
+    if (existing) {
+      existing.editor = editor;
+      existing.anchorParent = anchorParent;
+      existing.win = win;
+      if (typeof onSynced === 'function') existing.callbacks.push(onSynced);
+      return true;
+    }
+    const rafFn = (win && typeof win.requestAnimationFrame === 'function')
+      ? win.requestAnimationFrame.bind(win)
+      : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(cb, 16));
+    const entry = {
+      id: 0,
+      editor,
+      anchorParent,
+      win,
+      callbacks: typeof onSynced === 'function' ? [onSynced] : []
+    };
+    entry.id = rafFn(() => {
+      pendingRafByGhost.delete(ghost);
+      const geo = syncAlignedInlineGhostGeometry(ghost, entry.editor, entry.anchorParent, entry.win);
+      for (const cb of entry.callbacks) {
+        try { cb(geo); } catch { }
+      }
+    });
+    pendingRafByGhost.set(ghost, entry);
+    return true;
   }
 
   /**
@@ -412,7 +561,11 @@
     ALIGNED_GHOST_CSS,
     computeContrastRatio,
     restoreNextPromptEditorHeight,
+    measureInlineGhostGeometry,
     syncAlignedInlineGhostGeometry,
+    scheduleAlignedInlineGhostGeometry,
+    cancelScheduledInlineGhostGeometry,
+    clearGhostGeometryCache,
     createNextPromptColorDebugController,
     hasConflictingGhostGeometryCss
   };

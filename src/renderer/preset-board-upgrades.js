@@ -232,7 +232,12 @@
       line-height: 1;
       box-sizing: border-box;
       white-space: nowrap;
-      transform: none;
+      transform: translate3d(0, 0, 0);
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ag-preset-add-btn {
+      transform: translate3d(0, 0, 0);
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .ag-preset-pill .ag-preset-handle {
       width: 14px;
@@ -296,8 +301,12 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .ctx-action-pill,
+      .ag-preset-pill,
+      .ag-preset-add-btn,
+      #ag-pbar-ghost-portal .ag-preset-drag-ghost,
       #ag-pbar-ghost-portal .ag-preset-drag-ghost::before {
         transition: none !important;
+        animation: none !important;
       }
     }
   `;
@@ -656,27 +665,109 @@
 
   /**
    * 渲染预设操作胶囊组（替代旧 ctx-mini-link-btn，支持所有内置与自建预设的删除入口）
+   * 引入签名比对与原地属性/文案脏检查，状态未变时跳过 DOM 写入以保持悬停与焦点稳定。
    */
-  function syncPresetActionPillsDom(container, catalog, lang = 'zh-CN') {
-    if (!container) return;
-    container.hidden = !catalog.activeId;
+  function syncPresetActionPillsDom(container, catalog, lang = 'zh-CN', opts = {}) {
+    if (!container || !catalog) return { updated: false, skipped: true, signature: '' };
+    const normLang = resolveLang(lang);
+    const sig = [
+      normLang,
+      catalog.activeId ? '1' : '0',
+      catalog.canDeleteActive ? '1' : '0',
+      catalog.canRenameActive ? '1' : '0',
+      catalog.canOverwriteActive ? '1' : '0'
+    ].join('|');
+    if (!opts?.force && container.getAttribute?.('data-ag-preset-actions-sig') === sig) {
+      return { updated: false, skipped: true, signature: sig };
+    }
+    container.setAttribute?.('data-ag-preset-actions-sig', sig);
+
+    const nextContainerHidden = !catalog.activeId;
+    if (container.hidden !== nextContainerHidden) {
+      container.hidden = nextContainerHidden;
+    }
     const btns = Array.from(container.querySelectorAll?.('button') || []);
     for (const btn of btns) {
       const action = btn.getAttribute?.('data-custom-preset-action') || '';
-      btn.classList?.remove?.('ctx-mini-link-btn');
-      btn.classList?.add?.('ctx-action-pill');
+      if (btn.classList?.contains?.('ctx-mini-link-btn')) {
+        btn.classList.remove('ctx-mini-link-btn');
+      }
+      if (btn.classList && !btn.classList.contains?.('ctx-action-pill')) {
+        btn.classList.add('ctx-action-pill');
+      }
       if (action === 'delete') {
-        btn.classList?.add?.('ctx-action-pill--danger-hover');
-        btn.hidden = !catalog.canDeleteActive;
-        btn.textContent = formatCopy(lang, 'deletePreset');
+        if (btn.classList && !btn.classList.contains?.('ctx-action-pill--danger-hover')) {
+          btn.classList.add('ctx-action-pill--danger-hover');
+        }
+        const nextHidden = !catalog.canDeleteActive;
+        if (btn.hidden !== nextHidden) btn.hidden = nextHidden;
+        const nextText = formatCopy(normLang, 'deletePreset');
+        if (btn.textContent !== nextText) btn.textContent = nextText;
       } else if (action === 'rename') {
-        btn.hidden = !catalog.canRenameActive;
-        btn.textContent = formatCopy(lang, 'rename');
+        const nextHidden = !catalog.canRenameActive;
+        if (btn.hidden !== nextHidden) btn.hidden = nextHidden;
+        const nextText = formatCopy(normLang, 'rename');
+        if (btn.textContent !== nextText) btn.textContent = nextText;
       } else if (action === 'overwrite') {
-        btn.hidden = !catalog.canOverwriteActive;
-        btn.textContent = formatCopy(lang, 'overwrite');
+        const nextHidden = !catalog.canOverwriteActive;
+        if (btn.hidden !== nextHidden) btn.hidden = nextHidden;
+        const nextText = formatCopy(normLang, 'overwrite');
+        if (btn.textContent !== nextText) btn.textContent = nextText;
       }
     }
+    return { updated: true, skipped: false, signature: sig };
+  }
+
+  /**
+   * 预设看板开关状态原地脏检查同步：按签名跳过无变化轮询，仅对变更项原地更新属性与文本，保焦点与悬停稳定。
+   */
+  function syncPresetToggleStatesDom(container, states = [], opts = {}) {
+    if (!container || !Array.isArray(states)) return { updated: false, skipped: true, signature: '' };
+    const sig = states.map(item => [
+      String(item?.id || ''),
+      item?.checked ? '1' : '0',
+      item?.disabled ? '1' : '0',
+      item?.label != null ? String(item.label) : ''
+    ].join(':')).join('|');
+    if (!opts?.force && container.getAttribute?.('data-ag-preset-toggles-sig') === sig) {
+      return { updated: false, skipped: true, signature: sig };
+    }
+    container.setAttribute?.('data-ag-preset-toggles-sig', sig);
+    const byId = new Map();
+    for (const item of states) {
+      if (item && item.id) byId.set(String(item.id), item);
+    }
+    const nodes = Array.from(container.querySelectorAll?.('[data-preset-toggle-id], [data-module-id], input[type="checkbox"]') || []);
+    let mutatedCount = 0;
+    for (const node of nodes) {
+      const id = String(node.getAttribute?.('data-preset-toggle-id') || node.getAttribute?.('data-module-id') || node.value || '').trim();
+      if (!id || !byId.has(id)) continue;
+      const st = byId.get(id);
+      const nextChecked = Boolean(st.checked);
+      const nextDisabled = Boolean(st.disabled);
+      if ('checked' in node && Boolean(node.checked) !== nextChecked) {
+        node.checked = nextChecked;
+        mutatedCount += 1;
+      }
+      if ('disabled' in node && Boolean(node.disabled) !== nextDisabled) {
+        node.disabled = nextDisabled;
+        mutatedCount += 1;
+      }
+      const nextAria = nextChecked ? 'true' : 'false';
+      if (node.getAttribute?.('aria-checked') !== nextAria) {
+        node.setAttribute?.('aria-checked', nextAria);
+        mutatedCount += 1;
+      }
+      if (st.label != null) {
+        const labelEl = node.querySelector?.('[data-preset-toggle-label]') || (String(node.tagName || '').toUpperCase() !== 'INPUT' ? node : null);
+        const nextLabel = String(st.label);
+        if (labelEl && labelEl.textContent !== nextLabel) {
+          labelEl.textContent = nextLabel;
+          mutatedCount += 1;
+        }
+      }
+    }
+    return { updated: true, skipped: false, mutatedCount, signature: sig };
   }
 
   const exported = {
@@ -693,7 +784,8 @@
     classifyCardLayoutState,
     resolveFreeResizeGeometry,
     computeFourCardRowBudget,
-    syncPresetActionPillsDom
+    syncPresetActionPillsDom,
+    syncPresetToggleStatesDom
   };
 
   if (typeof module !== 'undefined' && module.exports) {
