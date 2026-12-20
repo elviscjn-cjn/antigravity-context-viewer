@@ -528,6 +528,25 @@ function hostFixture(t, overrides = {}) {
   return { session, user, bucket, group, opts, timers, log, replies, host, save, action };
 }
 
+test('a persisted pending attempt falls back to cooldown after its two-minute lease', async () => {
+  const c = controllerFixture();
+  const file = path.join(c.stateDir, api.QUOTA_AUTOSTART_STATE_FILE);
+  const entry = {
+    nonce: 'persistent-attempt', reason: 'pending', attempts: 1,
+    untilMs: now + 30 * minute, leaseUntilMs: now + 2 * minute, sentAtMs: now
+  };
+  fs.writeFileSync(file, JSON.stringify({
+    schemaVersion: 1, blocks: {}, audit: [], orphans: [], windows: { [account + '/' + main + '/weekly']: entry }
+  }));
+  const state = () => c.ctrl.getStatus(account).summary?.pools[main].state;
+  assert.equal(state(), 'in_flight');
+  c.advance(3 * minute);
+  assert.equal(state(), 'cooldown');
+  c.advance(28 * minute);
+  assert.equal(state(), 'armed');
+  assert.deepEqual(c.log.send, []);
+});
+
 test('host watcher starts on consent only, previews without sending, verifies live quota and stops on opt-out', async t => {
   const { host, action, save, log, timers, opts } = hostFixture(t);
   assert.equal(timers.size, 0);

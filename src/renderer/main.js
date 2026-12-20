@@ -40648,7 +40648,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       if (!obs || !obs.taskId || !obs.windows) return;
       if (state.scan?.isQuotaAutoStartProbe === true || meta?.isQuotaAutoStartProbe === true || obs?.isQuotaAutoStartProbe === true) return;
-      if (typeof __AGContextMeterCore?.isQuotaAutoStartProbeConversation === 'function'
+      if (typeof __AGContextMeterCore !== 'undefined'
+          && typeof __AGContextMeterCore?.isQuotaAutoStartProbeConversation === 'function'
           && (__AGContextMeterCore.isQuotaAutoStartProbeConversation(state.scan?.session)
             || __AGContextMeterCore.isQuotaAutoStartProbeConversation(meta)
             || __AGContextMeterCore.isQuotaAutoStartProbeConversation(obs))) return;
@@ -40686,7 +40687,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   async function recordModelCallsRemote(calls) {
     if (!calls || !calls.length) return { ok: false, changed: false };
-    const filteredCalls = typeof __AGContextMeterCore?.isQuotaAutoStartProbeCall === 'function'
+    const filteredCalls = typeof __AGContextMeterCore !== 'undefined'
+      && typeof __AGContextMeterCore?.isQuotaAutoStartProbeCall === 'function'
       ? calls.filter(c => !__AGContextMeterCore.isQuotaAutoStartProbeCall(c))
       : calls;
     if (!filteredCalls.length) return { ok: true, changed: false };
@@ -61940,7 +61942,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const modelConfigsList = state.cascadeModelConfigs || state.scan?.cascadeModelConfigs || [];
       const currentSessionIsProbe = Boolean(
         state.scan?.isQuotaAutoStartProbe === true
-        || (typeof __AGContextMeterCore?.isQuotaAutoStartProbeConversation === 'function'
+        || (typeof __AGContextMeterCore !== 'undefined'
+          && typeof __AGContextMeterCore?.isQuotaAutoStartProbeConversation === 'function'
           && __AGContextMeterCore.isQuotaAutoStartProbeConversation(state.scan?.session))
       );
       for (let i = 0; i < rows.length; i++) {
