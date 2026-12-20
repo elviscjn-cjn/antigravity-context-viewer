@@ -236,16 +236,39 @@ function createProjectMemory(deps) {
     });
 
     let selected = '', busy = false, boundWorkspacePath = '', lastData = null;
+    let lastModalRenderSig = '', lastEnabledListSig = '', lastEnabledDetailSig = '', detailInteractiveOverride = false;
+    let enabledShell = null;
+    const noteButtonMap = new Map();
     body.append(el('p', 'ag-ws-muted', tr('projMem.loading')));
 
     const isStaleScope = () => modal !== dialog || currentScopeSignature() !== openedScopeKey;
 
+    const hashNoteText = (str) => {
+      const s = String(str || '');
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return `${s.length}:${(h >>> 0).toString(36)}`;
+    };
+
+    const setTextIfDiff = (node, val) => {
+      const next = String(val ?? '');
+      if (node && node.textContent !== next) node.textContent = next;
+    };
+
+    const setAttrIfDiff = (node, name, val) => {
+      const next = String(val ?? '');
+      if (node && node.getAttribute?.(name) !== next) node.setAttribute(name, next);
+    };
+
     refreshModalLang = () => {
       if (modal !== dialog || !dialog.isConnected) return;
-      dialog.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
-      dialog.setAttribute('aria-label', memoryTitle());
-      titleHeading.textContent = memoryTitle();
-      closeBtn.setAttribute('aria-label', tr('projMem.close'));
+      setAttrIfDiff(dialog, 'dir', isRtlLang() ? 'rtl' : 'ltr');
+      setAttrIfDiff(dialog, 'aria-label', memoryTitle());
+      setTextIfDiff(titleHeading, memoryTitle());
+      setAttrIfDiff(closeBtn, 'aria-label', tr('projMem.close'));
       if (lastData) {
         render(lastData);
       } else {
@@ -275,20 +298,33 @@ function createProjectMemory(deps) {
       schedule();
       if (next.ok) {
         if (next.workspacePath) boundWorkspacePath = next.workspacePath;
-        render(next);
+        render(next, { forceDetail: true });
       } else {
         let msg = $('.ag-ws-error', body);
         if (!msg) { msg = el('p', 'ag-ws-error'); msg.setAttribute('role', 'alert'); body.append(msg); }
-        msg.textContent = fail(next.code);
+        setTextIfDiff(msg, fail(next.code));
       }
     }
 
-    function render(data) {
+    function render(data, renderOpts = {}) {
       lastData = data;
-      body.replaceChildren();
+      const langTag = String(deps?.language?.() || '');
+      const pluginFlag = isPluginMode() ? '1' : '0';
+      const dateLocale = getDateLocale();
       const noticeText = tr('projMem.gitPrivacyNotice');
       const editionNoteText = tr(isPluginMode() ? 'projMem.editionPluginNote' : 'projMem.editionStandardNote');
+
       if (!data.ok) {
+        const errSig = `err|${data.code || ''}|${langTag}|${pluginFlag}`;
+        if (!renderOpts.force && lastModalRenderSig === errSig) return;
+        lastModalRenderSig = errSig;
+        lastEnabledListSig = '';
+        lastEnabledDetailSig = '';
+        enabledShell = null;
+        noteButtonMap.clear();
+        detailInteractiveOverride = false;
+        dialog.setAttribute('data-ag-pm-sig', errSig);
+        body.replaceChildren();
         const empty = el('div', 'ag-ws-memory-empty');
         empty.append(
           el('p', 'ag-ws-muted', fail(data.code)),
@@ -299,12 +335,23 @@ function createProjectMemory(deps) {
         return;
       }
       if (data.workspacePath) boundWorkspacePath = data.workspacePath;
-      const list = el('aside', 'ag-ws-notes');
-      const detail = el('article', 'ag-ws-detail');
-      body.append(list, detail);
-      list.append(el('small', 'ag-ws-muted', memoryLabel(data)));
-      const settings = button(tr('projMem.changeInSettings'), () => goSettings('General', true));
+
       if (!data.enabled) {
+        const offSig = `off|${data.scopeKind || ''}|${data.project || ''}|${langTag}|${pluginFlag}`;
+        if (!renderOpts.force && lastModalRenderSig === offSig) return;
+        lastModalRenderSig = offSig;
+        lastEnabledListSig = '';
+        lastEnabledDetailSig = '';
+        enabledShell = null;
+        noteButtonMap.clear();
+        detailInteractiveOverride = false;
+        dialog.setAttribute('data-ag-pm-sig', offSig);
+        body.replaceChildren();
+        const list = el('aside', 'ag-ws-notes');
+        const detail = el('article', 'ag-ws-detail');
+        body.append(list, detail);
+        list.append(el('small', 'ag-ws-muted', memoryLabel(data)));
+        const settings = button(tr('projMem.changeInSettings'), () => goSettings('General', true));
         list.append(
           el('p', 'ag-ws-muted', disabledCopy()),
           button(tr('projMem.enable'), () => change('toggle', { enabled: true })),
@@ -317,38 +364,105 @@ function createProjectMemory(deps) {
         return;
       }
 
-      const dateLocale = getDateLocale();
       const dayOf = note => new Date(note.day ? note.day + 'T12:00:00' : note.at);
       const notes = [...(data.notes || [])].sort((a, b) => {
         const byDay = dayOf(b).setHours(0, 0, 0, 0) - dayOf(a).setHours(0, 0, 0, 0);
         return byDay || b.at - a.at || a.id.localeCompare(b.id);
       });
-      const current = notes.find(n => n.id === selected) || notes[0];
-      let groupDay = '';
-      for (const note of notes) {
-        const label = dayOf(note).toLocaleDateString(dateLocale, { year: 'numeric', month: 'long', day: 'numeric' });
-        if (groupDay !== label) {
-          list.append(el('h4', 'ag-ws-note-day', label));
-          groupDay = label;
+      const current = notes.find(n => n.id === selected) || notes[0] || null;
+      const currentId = current ? current.id : '';
+      const showConsolidate = Boolean(scope && scope === conversation);
+      const notesDigest = notes.map(n => `${n.id}|${n.day || ''}|${n.at || 0}|${n.title || ''}|${n.source || ''}|${n.path || ''}|${hashNoteText(n.text)}`).join(';;');
+      const fullSig = `on|${data.scopeKind || ''}|${data.project || ''}|${langTag}|${dateLocale}|${pluginFlag}|${showConsolidate ? '1' : '0'}|${currentId}|${notesDigest}`;
+      if (!renderOpts.force && !renderOpts.forceDetail && !detailInteractiveOverride && lastModalRenderSig === fullSig) {
+        return;
+      }
+      lastModalRenderSig = fullSig;
+      dialog.setAttribute('data-ag-pm-sig', fullSig);
+
+      // 复用已有列表与详情容器，保滚动条位置、焦点与悬停稳定
+      if (!enabledShell || enabledShell.list.parentElement !== body || enabledShell.detail.parentElement !== body) {
+        body.replaceChildren();
+        const list = el('aside', 'ag-ws-notes');
+        const detail = el('article', 'ag-ws-detail');
+        body.append(list, detail);
+        enabledShell = { list, detail };
+        lastEnabledListSig = '';
+        lastEnabledDetailSig = '';
+        noteButtonMap.clear();
+      }
+      const { list, detail } = enabledShell;
+
+      // 1. 左侧笔记列表签名比对与原地增量更新
+      const listDigest = notes.map(n => `${n.id}|${n.day || ''}|${n.at || 0}|${n.title || ''}|${String(n.text || '').split('\n')[0]}`).join(';;');
+      const listSig = `${memoryLabel(data)}|${langTag}|${dateLocale}|${pluginFlag}|${showConsolidate ? '1' : '0'}|${listDigest}`;
+      if (lastEnabledListSig !== listSig) {
+        lastEnabledListSig = listSig;
+        const prevScrollTop = list.scrollTop;
+        const activeIdSet = new Set(notes.map(n => n.id));
+        for (const oldId of Array.from(noteButtonMap.keys())) {
+          if (!activeIdSet.has(oldId)) noteButtonMap.delete(oldId);
         }
-        const link = button(note.title || String(note.text || '').split('\n')[0], () => { selected = note.id; render(data); }, 'ag-ws-note');
-        link.title = link.textContent;
-        link.setAttribute('aria-pressed', String(note === current));
-        list.append(link);
+        const frag = document.createDocumentFragment();
+        frag.append(el('small', 'ag-ws-muted', memoryLabel(data)));
+        let groupDay = '';
+        for (const note of notes) {
+          const label = dayOf(note).toLocaleDateString(dateLocale, { year: 'numeric', month: 'long', day: 'numeric' });
+          if (groupDay !== label) {
+            frag.append(el('h4', 'ag-ws-note-day', label));
+            groupDay = label;
+          }
+          const noteTitle = note.title || String(note.text || '').split('\n')[0];
+          let link = noteButtonMap.get(note.id);
+          if (!link) {
+            const noteId = note.id;
+            link = button(noteTitle, () => {
+              selected = noteId;
+              if (lastData) render(lastData, { forceDetail: true });
+            }, 'ag-ws-note');
+            link.setAttribute('data-note-id', noteId);
+            noteButtonMap.set(noteId, link);
+          } else {
+            setTextIfDiff(link, noteTitle);
+          }
+          if (link.title !== noteTitle) link.title = noteTitle;
+          setAttrIfDiff(link, 'aria-pressed', String(note === current));
+          frag.append(link);
+        }
+        const settings = button(tr('projMem.changeInSettings'), () => goSettings('General', true));
+        frag.append(
+          el('div', 'ag-ws-spacer'),
+          el('small', 'ag-ws-muted ag-ws-memory-notice', noticeText),
+          el('small', 'ag-ws-muted', tr('projMem.autoOn')),
+          settings,
+          button(tr('projMem.turnOff'), () => change('toggle', { enabled: false }))
+        );
+        if (showConsolidate) {
+          const consolidateBtn = button(tr('projMem.consolidate'), () => change('consolidate'));
+          consolidateBtn.title = tr('projMem.consolidateHint');
+          frag.append(consolidateBtn, el('small', 'ag-ws-muted ag-ws-memory-notice', tr('projMem.consolidateHint')));
+        }
+        list.replaceChildren(frag);
+        list.scrollTop = prevScrollTop;
+      } else {
+        // 列表项未变，仅原地同步 aria-pressed，零节点重建，100% 保持焦点与悬停态
+        for (const [nid, link] of noteButtonMap.entries()) {
+          setAttrIfDiff(link, 'aria-pressed', String(nid === currentId));
+        }
       }
 
-      list.append(
-        el('div', 'ag-ws-spacer'),
-        el('small', 'ag-ws-muted ag-ws-memory-notice', noticeText),
-        el('small', 'ag-ws-muted', tr('projMem.autoOn')),
-        settings,
-        button(tr('projMem.turnOff'), () => change('toggle', { enabled: false }))
-      );
-      if (scope && scope === conversation) {
-        const consolidateBtn = button(tr('projMem.consolidate'), () => change('consolidate'));
-        consolidateBtn.title = tr('projMem.consolidateHint');
-        list.append(consolidateBtn, el('small', 'ag-ws-muted ag-ws-memory-notice', tr('projMem.consolidateHint')));
+      // 2. 右侧详情区签名比对，未变且非编辑态时跳过重建以保持滚动位置与选中文本
+      const detailSig = current
+        ? `${current.id}|${current.title || ''}|${current.path || ''}|${current.source || ''}|${current.day || ''}|${current.at || 0}|${hashNoteText(current.text)}|${langTag}|${dateLocale}`
+        : `empty|${langTag}|${pluginFlag}`;
+      if (!renderOpts.force && !renderOpts.forceDetail && !detailInteractiveOverride && lastEnabledDetailSig === detailSig) {
+        return;
       }
+      lastEnabledDetailSig = detailSig;
+      detailInteractiveOverride = false;
+      const prevDetailScrollTop = detail.scrollTop;
+      detail.replaceChildren();
+
       if (!current) {
         detail.append(
           el('p', 'ag-ws-muted', tr('projMem.emptyNotes')),
@@ -365,6 +479,7 @@ function createProjectMemory(deps) {
       detail.append(actions);
       actions.append(
         button(tr('projMem.edit'), () => {
+          detailInteractiveOverride = true;
           const edit = el('textarea', 'ag-ws-edit');
           edit.value = current.text;
           edit.maxLength = current.source === 'agent' ? 32768 : 600;
@@ -372,20 +487,22 @@ function createProjectMemory(deps) {
           detail.replaceChildren(edit);
           detail.append(
             button(tr('projMem.save'), () => change('edit', { id: current.id, previous: current.text, text: edit.value })),
-            button(tr('projMem.cancel'), () => render(data))
+            button(tr('projMem.cancel'), () => render(lastData || data, { forceDetail: true }))
           );
           edit.focus();
         }),
         button(tr('projMem.delete'), () => {
+          detailInteractiveOverride = true;
           actions.replaceChildren(
             button(tr('projMem.confirmDelete'), () => change('delete', { id: current.id, previous: current.text })),
-            button(tr('projMem.cancel'), () => render(data))
+            button(tr('projMem.cancel'), () => render(lastData || data, { forceDetail: true }))
           );
         })
       );
       const content = el('div', 'ag-ws-note-body');
       showNoteBody(content, current);
       detail.append(content);
+      detail.scrollTop = prevDetailScrollTop;
     }
 
     const data = await request('read', scope, { draft });
@@ -405,58 +522,104 @@ function createProjectMemory(deps) {
     const scopeKey = JSON.stringify([id || '', draft]);
     const key = JSON.stringify([id || '', draft, deps.language?.() || '']);
     if (row?.parentElement === card && rowKey === key) return;
-    row?.remove();
-    const current = markOwned(el('section', 'ag-ws-memory-setting'));
-    current.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
+
+    const patchInPlace = Boolean(row && row.parentElement === card && row.__agPmRefs);
+    let current = row;
+    let refs = patchInPlace ? row.__agPmRefs : null;
+
+    if (!patchInPlace) {
+      row?.remove();
+      current = markOwned(el('section', 'ag-ws-memory-setting'));
+      current.id = 'ag-ws-memory-setting';
+      current.tabIndex = -1;
+
+      const copy = el('div');
+      const headingEl = heading(memoryTitle());
+      const descEl = el('p', 'ag-ws-muted', tr('projMem.settingDesc'));
+      const privacyEl = el('small', 'ag-ws-muted ag-ws-memory-notice', tr('projMem.gitPrivacyNotice'));
+      const editionEl = el('small', 'ag-ws-muted ag-ws-memory-notice', tr(isPluginMode() ? 'projMem.editionPluginNote' : 'projMem.editionStandardNote'));
+      const msg = el('small', 'ag-ws-muted');
+      copy.append(headingEl, descEl, privacyEl, editionEl, msg);
+
+      const toggle = el('input', 'ag-ws-check');
+      toggle.type = 'checkbox';
+      toggle.setAttribute('role', 'switch');
+      toggle.setAttribute('aria-label', memoryTitle());
+      toggle.disabled = true;
+
+      const controls = el('div', 'ag-ws-tabs');
+      const manage = button(tr('projMem.manage'), () => showMemory(current.__agPmRefs.id));
+      manage.disabled = true;
+      controls.append(manage, toggle);
+      current.append(copy, controls);
+      const custom = $('.ag-personal-instructions', card);
+      if (custom) custom.after(current); else card.prepend(current);
+
+      refs = {
+        id,
+        draft,
+        scopeKey,
+        boundWorkspacePath: '',
+        headingEl,
+        descEl,
+        privacyEl,
+        editionEl,
+        msg,
+        toggle,
+        manage
+      };
+      current.__agPmRefs = refs;
+      toggle.addEventListener('change', async () => {
+        const st = current.__agPmRefs;
+        if (row !== current || currentScopeSignature() !== st.scopeKey) {
+          rowKey = '';
+          schedule();
+          return;
+        }
+        toggle.disabled = true;
+        const params = { enabled: toggle.checked, draft: st.draft };
+        if (st.boundWorkspacePath) params.expectedWorkspacePath = st.boundWorkspacePath;
+        const res = await request('toggle', st.id, params);
+        apply(res, st.scopeKey);
+      });
+    } else {
+      // 原地更新属性与文案，保留开关与管理按钮 DOM 节点及当前焦点
+      refs.id = id;
+      refs.draft = draft;
+      if (refs.scopeKey !== scopeKey) {
+        refs.scopeKey = scopeKey;
+        refs.boundWorkspacePath = '';
+      }
+      const nextTitle = memoryTitle();
+      if (refs.headingEl.textContent !== nextTitle) refs.headingEl.textContent = nextTitle;
+      const nextDesc = tr('projMem.settingDesc');
+      if (refs.descEl.textContent !== nextDesc) refs.descEl.textContent = nextDesc;
+      const nextPrivacy = tr('projMem.gitPrivacyNotice');
+      if (refs.privacyEl.textContent !== nextPrivacy) refs.privacyEl.textContent = nextPrivacy;
+      const nextEdition = tr(isPluginMode() ? 'projMem.editionPluginNote' : 'projMem.editionStandardNote');
+      if (refs.editionEl.textContent !== nextEdition) refs.editionEl.textContent = nextEdition;
+      const nextManage = tr('projMem.manage');
+      if (refs.manage.textContent !== nextManage) refs.manage.textContent = nextManage;
+      if (refs.toggle.getAttribute('aria-label') !== nextTitle) refs.toggle.setAttribute('aria-label', nextTitle);
+    }
+
+    const nextDir = isRtlLang() ? 'rtl' : 'ltr';
+    if (current.getAttribute('dir') !== nextDir) current.setAttribute('dir', nextDir);
     row = current;
     rowKey = key;
-    current.id = 'ag-ws-memory-setting';
-    current.tabIndex = -1;
 
-    const copy = el('div');
-    copy.append(
-      heading(memoryTitle()),
-      el('p', 'ag-ws-muted', tr('projMem.settingDesc')),
-      el('small', 'ag-ws-muted ag-ws-memory-notice', tr('projMem.gitPrivacyNotice')),
-      el('small', 'ag-ws-muted ag-ws-memory-notice', tr(isPluginMode() ? 'projMem.editionPluginNote' : 'projMem.editionStandardNote'))
-    );
-    const toggle = el('input', 'ag-ws-check');
-    toggle.type = 'checkbox';
-    toggle.setAttribute('role', 'switch');
-    toggle.setAttribute('aria-label', memoryTitle());
-    toggle.disabled = true;
-    const msg = el('small', 'ag-ws-muted');
-    copy.append(msg);
-    const controls = el('div', 'ag-ws-tabs');
-    const manage = button(tr('projMem.manage'), () => showMemory(id));
-    manage.disabled = true;
-    controls.append(manage, toggle);
-    current.append(copy, controls);
-    const custom = $('.ag-personal-instructions', card);
-    if (custom) custom.after(current); else card.prepend(current);
-
-    let boundWorkspacePath = '';
-    function apply(res) {
-      if (row !== current || currentScopeSignature() !== scopeKey) return;
-      if (res.ok && res.workspacePath) boundWorkspacePath = res.workspacePath;
-      msg.textContent = res.ok ? memoryLabel(res) : fail(res.code);
-      toggle.disabled = !res.ok;
-      manage.disabled = !res.ok;
-      toggle.checked = !!res.enabled;
+    function apply(res, expectedScopeKey = scopeKey) {
+      if (row !== current || currentScopeSignature() !== expectedScopeKey) return;
+      if (res.ok && res.workspacePath) refs.boundWorkspacePath = res.workspacePath;
+      const nextMsg = res.ok ? memoryLabel(res) : fail(res.code);
+      if (refs.msg.textContent !== nextMsg) refs.msg.textContent = nextMsg;
+      const nextDisabled = !res.ok;
+      if (refs.toggle.disabled !== nextDisabled) refs.toggle.disabled = nextDisabled;
+      if (refs.manage.disabled !== nextDisabled) refs.manage.disabled = nextDisabled;
+      const nextChecked = !!res.enabled;
+      if (refs.toggle.checked !== nextChecked) refs.toggle.checked = nextChecked;
     }
-    request('read', id, { draft }).then(apply);
-    toggle.addEventListener('change', async () => {
-      if (row !== current || currentScopeSignature() !== scopeKey) {
-        rowKey = '';
-        schedule();
-        return;
-      }
-      toggle.disabled = true;
-      const params = { enabled: toggle.checked, draft };
-      if (boundWorkspacePath) params.expectedWorkspacePath = boundWorkspacePath;
-      const res = await request('toggle', id, params);
-      apply(res);
-    });
+    request('read', id, { draft }).then(res => apply(res, scopeKey));
   }
 
   function schedule() {
@@ -576,12 +739,13 @@ const projectMemoryCss = `
 .ag-ws-memory .ag-ws-line,.ag-ws-memory .ag-ws-tabs,.ag-ws-memory-setting .ag-ws-tabs{display:flex;align-items:center;gap:6px}
 .ag-ws-memory .ag-ws-line{justify-content:space-between}
 .ag-ws-memory .ag-ws-heading,.ag-ws-memory-setting .ag-ws-heading{font-size:inherit;font-weight:450;line-height:1.45;margin:0}
-.ag-ws-memory .ag-ws-button,.ag-ws-memory .ag-ws-note,.ag-ws-memory-setting .ag-ws-button{font:inherit;cursor:pointer;text-align:start;padding:4px 8px;border-radius:7px}
-.ag-ws-check{appearance:none;display:inline-block;flex:none;width:36px;height:22px;border-radius:20px;cursor:pointer;background:var(--muted-foreground,#888);position:relative}
-.ag-ws-check::after{content:'';position:absolute;inset-block-start:3px;inset-inline-start:3px;width:16px;height:16px;border-radius:50%;background:white;transition:transform 150ms}
+.ag-ws-memory .ag-ws-button,.ag-ws-memory .ag-ws-note,.ag-ws-memory-setting .ag-ws-button{font:inherit;cursor:pointer;text-align:start;padding:4px 8px;border-radius:7px;transform:translate3d(0,0,0);transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease,transform 110ms cubic-bezier(.22,1,.36,1)}
+.ag-ws-memory .ag-ws-button:active:not(:disabled),.ag-ws-memory .ag-ws-note:active:not(:disabled),.ag-ws-memory-setting .ag-ws-button:active:not(:disabled){transform:translate3d(0,0,0) scale(.97)}
+.ag-ws-check{appearance:none;display:inline-block;flex:none;width:36px;height:22px;border-radius:20px;cursor:pointer;background:var(--muted-foreground,#888);position:relative;transition:background-color 140ms ease}
+.ag-ws-check::after{content:'';position:absolute;inset-block-start:3px;inset-inline-start:3px;width:16px;height:16px;border-radius:50%;background:white;transform:translate3d(0,0,0);transition:transform 150ms cubic-bezier(.22,1,.36,1)}
 .ag-ws-check:checked{background:#3278de}
-.ag-ws-check:checked::after{transform:translateX(14px)}
-[dir="rtl"] .ag-ws-check:checked::after{transform:translateX(-14px)}
+.ag-ws-check:checked::after{transform:translate3d(14px,0,0)}
+[dir="rtl"] .ag-ws-check:checked::after{transform:translate3d(-14px,0,0)}
 .ag-ws-check:disabled{opacity:.45;cursor:default}
 .ag-ws-memory-body{display:grid;min-height:0;box-sizing:border-box;grid-template-columns:minmax(145px,32%) minmax(0,1fr);gap:18px;height:calc(100% - 38px);padding-top:16px}
 .ag-ws-memory-empty{grid-column:1 / -1;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
@@ -607,4 +771,4 @@ const projectMemoryCss = `
 .ag-ws-memory-setting small{display:block}
 @container ag-ws-memory (max-width:560px){.ag-ws-memory-body{grid-template-columns:1fr;grid-template-rows:minmax(110px,35%) 1fr}.ag-ws-notes{border-inline-end:0;padding-inline-end:0;border-bottom:1px solid var(--border,#8884);padding-bottom:10px}}
 @media(max-width:600px){.ag-ws-memory-body{grid-template-columns:1fr;grid-template-rows:minmax(110px,35%) 1fr}.ag-ws-notes{border-inline-end:0;padding-inline-end:0;border-bottom:1px solid var(--border,#8884);padding-bottom:10px}}
-@media(prefers-reduced-motion:reduce){.ag-ws-check::after{transition:none}}`;
+@media(prefers-reduced-motion:reduce){.ag-ws-check,.ag-ws-check::after,.ag-ws-memory .ag-ws-button,.ag-ws-memory .ag-ws-note,.ag-ws-memory-setting .ag-ws-button{transition:none}.ag-ws-memory .ag-ws-button:active:not(:disabled),.ag-ws-memory .ag-ws-note:active:not(:disabled),.ag-ws-memory-setting .ag-ws-button:active:not(:disabled){transform:none}}`;

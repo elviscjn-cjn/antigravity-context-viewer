@@ -25,6 +25,34 @@
   const DEFAULT_MAX_CONTEXT_CHARS = 1800;
   const DEFAULT_DIAG_LIMIT = 40;
   const IME_GRACE_MS = 80;
+  const LOCAL_PREDICT_TAIL_WINDOW_CHARS = 768;
+  const LOCAL_PREFIX_CACHE_LIMIT = 128;
+  const SESSION_TOKEN_TURN_SCAN_CHARS = 4096;
+
+  function sliceBoundedTailWindow(raw, maxChars = LOCAL_PREDICT_TAIL_WINDOW_CHARS) {
+    const s = String(raw || '');
+    const limit = Math.max(64, Math.floor(Number(maxChars) || LOCAL_PREDICT_TAIL_WINDOW_CHARS));
+    return s.length > limit ? s.slice(-limit) : s;
+  }
+
+  function extractBoundedActiveTailLine(raw, maxChars = LOCAL_PREDICT_TAIL_WINDOW_CHARS) {
+    const s = String(raw || '');
+    if (!s) return '';
+    const tail = sliceBoundedTailWindow(s, maxChars);
+    const nlIdx = tail.lastIndexOf('\n');
+    return nlIdx >= 0 ? tail.slice(nlIdx + 1) : tail;
+  }
+
+  function isBlankTextFast(raw) {
+    const s = String(raw || '');
+    const len = s.length;
+    if (len === 0) return true;
+    const first = s.charCodeAt(0);
+    if (first > 32 && first !== 160 && first !== 8203) return false;
+    const last = s.charCodeAt(len - 1);
+    if (last > 32 && last !== 160 && last !== 8203) return false;
+    return s.trim().length === 0;
+  }
 
   const FENCED_BLOCK_RE = /(^|\n)[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g;
   const TOOL_XML_BLOCK_RE = /<(?:tool_call|tool_use|tool_result|tool_output|function_call|function_response|antml:invoke|antml:function_calls)[^>]*>[\s\S]*?<\/(?:tool_call|tool_use|tool_result|tool_output|function_call|function_response|antml:invoke|antml:function_calls)>/gi;
@@ -301,11 +329,14 @@
    * 剔除模型重复输出的草稿前缀或尾部重叠片段，确保续写后缀能无重叠直接拼接。
    */
   function stripPrefixOverlap(draftPrefix, rawContinuation) {
-    const prefix = String(draftPrefix || '');
+    const fullPrefix = String(draftPrefix || '');
     let suffix = String(rawContinuation || '');
     if (!suffix) return '';
-    if (!prefix) return suffix;
+    if (!fullPrefix) return suffix;
 
+    // 仅在光标前有界尾部窗口执行重叠剥离，避免数万字符草稿触发全串 toLowerCase
+    const windowCap = Math.max(suffix.length + 64, 512);
+    const prefix = fullPrefix.length > windowCap ? fullPrefix.slice(-windowCap) : fullPrefix;
     const pLower = prefix.toLowerCase();
     const sLower = suffix.toLowerCase();
 
@@ -337,9 +368,16 @@
   }
 
   function isPredominantlyCjk(text) {
-    const s = String(text || '');
-    const cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length;
-    const latin = (s.match(/[A-Za-z]/g) || []).length;
+    const raw = String(text || '');
+    if (!raw) return false;
+    const s = raw.length > 512 ? raw.slice(-512) : raw;
+    let cjk = 0;
+    let latin = 0;
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      if (code >= 0x4e00 && code <= 0x9fff) cjk += 1;
+      else if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) latin += 1;
+    }
     return cjk > 0 && cjk >= latin * 0.35;
   }
 
@@ -419,10 +457,34 @@
   }
 
   /* ------------------------------------------------------------------------
-     3. 第 1 层（<5ms）本地瞬时前缀补全兜底
+     3. 第 1 层（<5ms）本地瞬时前缀补全兜底（有界尾部窗口 + 轻量有界 LRU 记忆化）
      ------------------------------------------------------------------------ */
   let lastSessionTokensKey = '';
   let lastSessionTokensList = null;
+  let localPrefixCache = null;
+  const localPrefixCacheStats = { hits: 0, misses: 0 };
+
+  function ensureLocalPrefixCache() {
+    if (!localPrefixCache) {
+      localPrefixCache = createLruCache(LOCAL_PREFIX_CACHE_LIMIT);
+    }
+    return localPrefixCache;
+  }
+
+  function getLocalPrefixCacheStats() {
+    return {
+      hits: localPrefixCacheStats.hits,
+      misses: localPrefixCacheStats.misses,
+      size: localPrefixCache ? localPrefixCache.size() : 0,
+      limit: LOCAL_PREFIX_CACHE_LIMIT
+    };
+  }
+
+  function clearLocalPrefixCache() {
+    if (localPrefixCache) localPrefixCache.clear();
+    localPrefixCacheStats.hits = 0;
+    localPrefixCacheStats.misses = 0;
+  }
 
   function buildTurnsFingerprint(recent) {
     if (!recent.length) return '0';
@@ -453,8 +515,12 @@
     };
 
     for (let i = recent.length - 1; i >= 0; i--) {
-      const txt = String(recent[i]?.text || recent[i]?.content || recent[i]?.assistant || recent[i]?.user || '');
-      if (!txt) continue;
+      const fullTxt = String(recent[i]?.text || recent[i]?.content || recent[i]?.assistant || recent[i]?.user || '');
+      if (!fullTxt) continue;
+      // 限制单轮扫描窗口，避免粘贴超大日志拖慢本地分词
+      const txt = fullTxt.length > SESSION_TOKEN_TURN_SCAN_CHARS
+        ? `${fullTxt.slice(0, 1024)}\n${fullTxt.slice(-(SESSION_TOKEN_TURN_SCAN_CHARS - 1024))}`
+        : fullTxt;
 
       // 提取常见文件路径 / 脚本名 / 命令片段
       const pathMatches = txt.match(/(?:src|scripts|lib|test|tests|locales)\/[A-Za-z0-9_./-]{2,60}|[A-Za-z0-9_-]{3,40}\.(?:js|mjs|ts|tsx|jsx|json|css|html|md|py)/g) || [];
@@ -477,65 +543,88 @@
   }
 
   /**
-   * <5ms 本地瞬时前缀补全：
+   * <5ms 本地瞬时前缀补全（严格限制在光标前有界尾部窗口 + 轻量有界 LRU 记忆化）：
    * 1) 优先匹配当前会话中出现的文件名、命令、符号（尾词匹配）；
    * 2) 其次匹配内置中英文高频开发短语前缀。
    */
   function predictLocalPrefixCompletion(draftPrefix, turns = []) {
-    const raw = String(draftPrefix || '');
-    if (!raw || raw.includes('\n')) return null;
-    const trimmedStart = raw.trimStart();
+    const activeTail = extractBoundedActiveTailLine(draftPrefix, LOCAL_PREDICT_TAIL_WINDOW_CHARS);
+    if (!activeTail) return null;
+    const trimmedStart = activeTail.trimStart();
     if (!trimmedStart) return null;
 
-    // 1. 会话尾词技术实体补全（命令 / 文件路径 / 标识符）
-    const tailMatch = raw.match(/([A-Za-z0-9_./-]{3,56})$/);
+    const recent = Array.isArray(turns) ? turns.slice(-6) : [];
+    const turnsFp = buildTurnsFingerprint(recent);
+    const lruKey = `${turnsFp}|${activeTail}`;
+    const lru = ensureLocalPrefixCache();
+    if (lru.has(lruKey)) {
+      localPrefixCacheStats.hits += 1;
+      const hit = lru.get(lruKey);
+      return hit ? { suggestion: hit.suggestion, layer: hit.layer } : null;
+    }
+    localPrefixCacheStats.misses += 1;
+
+    let result = null;
+
+    // 1. 会话尾词技术实体补全（仅扫描末尾 64 字符窗口，常数时间）
+    const tokenSlice = activeTail.length > 64 ? activeTail.slice(-64) : activeTail;
+    const tailMatch = tokenSlice.match(/([A-Za-z0-9_./-]{3,56})$/);
     if (tailMatch) {
       const tail = tailMatch[1];
       const tailLower = tail.toLowerCase();
-      const sessionTokens = extractSessionTokensFromTurns(turns);
+      const sessionTokens = extractSessionTokensFromTurns(recent);
       for (const tok of sessionTokens) {
         if (tok.length > tail.length && tok.toLowerCase().startsWith(tailLower)) {
           const suffix = tok.slice(tail.length);
           if (suffix.length >= 2) {
-            return { suggestion: suffix, layer: 'local-session-token' };
+            result = { suggestion: suffix, layer: 'local-session-token' };
+            break;
           }
         }
       }
     }
 
     // 2. 命令级前缀匹配（如 "npm te" -> "st", "node scripts/bu" -> "ild-renderer.js"）
-    const cmdTailMatch = raw.match(/((?:npm|node|git)\s+[A-Za-z0-9_./ :-]{2,48})$/i);
-    if (cmdTailMatch) {
-      const tail = cmdTailMatch[1];
-      const tailLower = tail.toLowerCase();
-      const sessionTokens = extractSessionTokensFromTurns(turns);
-      for (const tok of sessionTokens) {
-        if (tok.length > tail.length && tok.toLowerCase().startsWith(tailLower)) {
-          const suffix = tok.slice(tail.length);
-          if (suffix.length >= 2) {
-            return { suggestion: suffix, layer: 'local-session-cmd' };
+    if (!result) {
+      const cmdSlice = activeTail.length > 72 ? activeTail.slice(-72) : activeTail;
+      const cmdTailMatch = cmdSlice.match(/((?:npm|node|git)\s+[A-Za-z0-9_./ :-]{2,48})$/i);
+      if (cmdTailMatch) {
+        const tail = cmdTailMatch[1];
+        const tailLower = tail.toLowerCase();
+        const sessionTokens = extractSessionTokensFromTurns(recent);
+        for (const tok of sessionTokens) {
+          if (tok.length > tail.length && tok.toLowerCase().startsWith(tailLower)) {
+            const suffix = tok.slice(tail.length);
+            if (suffix.length >= 2) {
+              result = { suggestion: suffix, layer: 'local-session-cmd' };
+              break;
+            }
           }
         }
       }
     }
 
-    // 3. 常用开发短语前缀兜底（中文 >=2 字，英文 >=4 字符）
-    const isZh = isPredominantlyCjk(trimmedStart);
-    const minLen = isZh ? 2 : 4;
-    if (trimmedStart.length >= minLen) {
-      const lower = trimmedStart.toLowerCase();
-      const pool = isZh ? BUILTIN_DEV_PHRASES_ZH : BUILTIN_DEV_PHRASES_EN;
-      for (const phrase of pool) {
-        if (phrase.length > trimmedStart.length + 1 && phrase.toLowerCase().startsWith(lower)) {
-          const suffix = phrase.slice(trimmedStart.length);
-          if (suffix.trim().length >= 2) {
-            return { suggestion: suffix, layer: 'local-phrase' };
+    // 3. 常用开发短语前缀兜底（中文 >=2 字，英文 >=4 字符；超长文本仅在合理短语长度内匹配）
+    if (!result && trimmedStart.length <= 96) {
+      const isZh = isPredominantlyCjk(trimmedStart);
+      const minLen = isZh ? 2 : 4;
+      if (trimmedStart.length >= minLen) {
+        const lower = trimmedStart.toLowerCase();
+        const pool = isZh ? BUILTIN_DEV_PHRASES_ZH : BUILTIN_DEV_PHRASES_EN;
+        for (const phrase of pool) {
+          if (phrase.length > trimmedStart.length + 1 && phrase.toLowerCase().startsWith(lower)) {
+            const suffix = phrase.slice(trimmedStart.length);
+            if (suffix.trim().length >= 2) {
+              result = { suggestion: suffix, layer: 'local-phrase' };
+              break;
+            }
           }
         }
       }
     }
 
-    return null;
+    lru.set(lruKey, result ? { suggestion: result.suggestion, layer: result.layer } : null);
+    return result;
   }
 
   /* ------------------------------------------------------------------------
@@ -546,7 +635,29 @@
     const base = String(baseDraft || '');
     const sug = String(currentSuggestion || '');
     if (!sug) return { matched: false, remaining: '', completed: false };
-    if (!cur.startsWith(base)) return { matched: false, remaining: '', completed: false };
+    const deltaLen = cur.length - base.length;
+    if (deltaLen < 0 || deltaLen > sug.length) {
+      return { matched: false, remaining: '', completed: false };
+    }
+    if (base.length > 0) {
+      // 超长文本先检查末尾锚点 O(1) 快速拒绝，再验证前缀一致
+      const checkTailLen = Math.min(base.length, 64);
+      if (cur.slice(base.length - checkTailLen, base.length) !== base.slice(base.length - checkTailLen)) {
+        return { matched: false, remaining: '', completed: false };
+      }
+      if (base.length <= 2048) {
+        if (!cur.startsWith(base)) return { matched: false, remaining: '', completed: false };
+      } else {
+        // 超长文本核对首部 + 中点 + 尾部锚点，避免 50KB 逐字节扫描
+        const mid = base.length >> 1;
+        if (
+          cur.slice(0, 64) !== base.slice(0, 64)
+          || cur.slice(mid, mid + 32) !== base.slice(mid, mid + 32)
+        ) {
+          return { matched: false, remaining: '', completed: false };
+        }
+      }
+    }
     const typed = cur.slice(base.length);
     if (!typed) {
       return { matched: true, remaining: sug, completed: false, consumedLen: 0 };
@@ -1254,9 +1365,9 @@
       if (!editorEl) return false;
       const fullDraft = readEditorText(editorEl);
       // 空框追问场景 100% 无视任何补全菜单判断
-      if (!fullDraft || fullDraft.trim() === '') return false;
-      // 仅当光标前紧邻 @ 或 / 触发词，且存在真实可见的 typeahead-item 浮层选项时才让位给宿主补全菜单
-      const beforeCaret = readTextBeforeCaret(editorEl, doc, win);
+      if (isBlankTextFast(fullDraft)) return false;
+      // 仅当光标前有界尾部窗口紧邻 @ 或 / 触发词，且存在真实可见的 typeahead-item 浮层选项时才让位给宿主补全菜单
+      const beforeCaret = sliceBoundedTailWindow(readTextBeforeCaret(editorEl, doc, win), 256);
       if (!/(?:^|\s)[@/][^\s]*$/.test(beforeCaret)) return false;
       const items = typeof doc?.querySelectorAll === 'function'
         ? Array.from(doc.querySelectorAll('[role="option"][id^="typeahead-item-"]') || [])
@@ -1756,6 +1867,7 @@
       }
 
       const normPrefix = String(draftPrefix || '');
+      const boundedPrefix = sliceBoundedTailWindow(normPrefix, LOCAL_PREDICT_TAIL_WINDOW_CHARS);
       // A DOM reset may still be queued for delivery when a new request starts.
       // Only changes after this request's snapshot can invalidate its result.
       ensureEditorObserver(editorEl);
@@ -1768,7 +1880,10 @@
         ? contextSummary.slice(-420)
         : `timeline:${String(routeId || '').toLowerCase()}:${effectiveTurnHint}`;
       const ctxSig = hashStringFast(ctxSigInput);
-      const cacheKey = `${mode}|${scopeKey}|${ctxSig}|${normPrefix}`;
+      const prefixCacheToken = normPrefix.length > LOCAL_PREDICT_TAIL_WINDOW_CHARS
+        ? `len:${normPrefix.length}:${hashStringFast(boundedPrefix)}:${boundedPrefix.slice(-96)}`
+        : normPrefix;
+      const cacheKey = `${mode}|${scopeKey}|${ctxSig}|${prefixCacheToken}`;
       // 同键已在途或当前已展示相同建议时直接复用，不被轮询重复触发互相顶掉
       if (inFlightController && inFlightKey === cacheKey) {
         return { ok: true, skipped: true, reason: 'already_in_flight' };
@@ -1828,7 +1943,7 @@
           source: 'typing-predictor',
           ...(routeId ? { cascadeId: routeId } : {}),
           ...(scope.projectKey ? { projectKey: scope.projectKey } : {}),
-          draftPrefix: normPrefix,
+          draftPrefix: boundedPrefix,
           contextSummary,
           turns,
           model
@@ -1908,7 +2023,7 @@
         const rawSuggestion = res?.abstained === true ? '' : String(res.suggestion || res.rawText || '');
         const cleaned = rawSuggestion
           ? (mode === 'inline'
-            ? parseInlineContinuation(rawSuggestion, normPrefix)
+            ? parseInlineContinuation(rawSuggestion, boundedPrefix)
             : parsePredictedIntent(rawSuggestion, 84))
           : '';
 
@@ -1996,7 +2111,7 @@
       const draft = readEditorText(editorEl);
 
       // 场景 B：空框聚焦/清空时优先走空框追问预测（带防抖；不前置调用 isCaretAtEnd 以免把刚 focusin 尚未落位 Selection 的空 Lexical 编辑器误杀为 caret_or_menu）
-      if (draft.trim() === '') {
+      if (isBlankTextFast(draft)) {
         if (isNativeCompletionMenuOpen(editorEl, doc, win)) {
           clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_or_menu' });
           return;
@@ -2007,7 +2122,7 @@
         }
         debounceTimer = setTimeoutFn(() => {
           debounceTimer = null;
-          if (readEditorText(editorEl).trim() !== '') return;
+          if (!isBlankTextFast(readEditorText(editorEl))) return;
           void runPredictionRequest(editorEl, 'followup', '', triggerSource, { allowUnfocusedEmptyFollowup: true });
         }, debounceMs);
         return;
@@ -2045,8 +2160,8 @@
       // 敲入不匹配字符：立即取消在途请求并隐藏旧幽灵字
       clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'draft_changed' });
 
-      // 含多行换行尾时不干扰多行编辑（仅单行或最后一行有内容时预测）
-      const lastLine = draft.split('\n').pop() || '';
+      // 含多行换行尾时不干扰多行编辑（仅扫描光标前有界尾部窗口的当前行，杜绝超长草稿 split('\n') 分配）
+      const lastLine = extractBoundedActiveTailLine(draft, LOCAL_PREDICT_TAIL_WINDOW_CHARS);
       if (lastLine.trim().length < 2) return;
 
       // 第 1 层（<5ms）：本地瞬时前缀补全兜底，秒出幽灵字（仅使用当前输入框对应会话的 turns）
@@ -2580,6 +2695,7 @@
       },
       clearCache() {
         cache.clear();
+        clearLocalPrefixCache();
         lastTurnHintByRoute.clear();
       }
     };
@@ -2589,9 +2705,13 @@
     DEFAULT_DEBOUNCE_MS,
     DEFAULT_COOLDOWN_MS,
     DEFAULT_CACHE_LIMIT,
+    LOCAL_PREDICT_TAIL_WINDOW_CHARS,
+    LOCAL_PREFIX_CACHE_LIMIT,
     ASSISTANT_PERSONA_LEAK_RE,
     BUILTIN_DEV_PHRASES_ZH,
     BUILTIN_DEV_PHRASES_EN,
+    sliceBoundedTailWindow,
+    extractBoundedActiveTailLine,
     stripCodeAndToolNoise,
     buildMinimalContextSummary,
     parsePredictedIntent,
@@ -2599,6 +2719,8 @@
     parseInlineContinuation,
     extractSessionTokensFromTurns,
     predictLocalPrefixCompletion,
+    getLocalPrefixCacheStats,
+    clearLocalPrefixCache,
     consumeMatchingPrefix,
     createLruCache,
     readEditorText,

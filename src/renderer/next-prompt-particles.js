@@ -165,6 +165,12 @@
     } catch { return false; }
   }
 
+  function isDocumentHidden(doc) {
+    try {
+      return Boolean(doc && (doc.visibilityState === 'hidden' || doc.hidden === true));
+    } catch { return false; }
+  }
+
   function parseRgb(raw) {
     const m = String(raw || '').match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -237,7 +243,7 @@
     const { ghostEl, textEl, text } = opts;
     const reveal = () => { try { textEl && textEl.classList && textEl.classList.remove('ag-np-particle-pending'); } catch { } };
     if (!doc || !ghostEl || !textEl || !text) { reveal(); return null; }
-    if (prefersReducedMotion(win)) { reveal(); return null; }
+    if (prefersReducedMotion(win) || isDocumentHidden(doc)) { reveal(); return null; }
     ensureParticleStyles(doc);
 
     // 舞台：整个输入框（山峰从输入框底边升起），没有就退回幽灵层
@@ -429,9 +435,112 @@
 
     let raf = 0;
     let stopped = false;
+    let paused = false;
     let lastTs = null;
     const raf_ = (cb) => (win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(cb) : setTimeout(() => cb(Date.now()), 16));
     const caf_ = (id) => (win && typeof win.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame(id) : clearTimeout(id));
+    let reducedMotionMql = null;
+    let listenersCleaned = false;
+
+    const releaseTransientParticles = () => {
+      particles.length = 0;
+      sparks.length = 0;
+      try { ctx.clearRect(0, 0, W, H); } catch { }
+    };
+
+    const pauseForBackground = () => {
+      if (stopped || paused) return;
+      paused = true;
+      if (raf) {
+        caf_(raf);
+        raf = 0;
+      }
+      lastTs = null;
+      releaseTransientParticles();
+    };
+
+    const resumeFromBackground = () => {
+      if (stopped || !paused) return;
+      if (isDocumentHidden(doc)) return;
+      if (prefersReducedMotion(win)) {
+        finish(true);
+        return;
+      }
+      if (textEl.isConnected === false || ghostEl.isConnected === false) {
+        finish(false);
+        return;
+      }
+      paused = false;
+      lastTs = null;
+      // 已触发过且因后台休眠释放粒子的词直接平滑凝结，避免重回前台出现缺失
+      for (const idx of triggered) {
+        const sp = spans[idx];
+        if (sp && sp.classList) {
+          sp.classList.remove('is-crystallizing');
+          sp.classList.add('is-crystallized');
+        }
+      }
+      for (let i = reveals.length - 1; i >= 0; i--) {
+        if (reveals[i]?.span?.classList?.contains?.('is-crystallized')) {
+          reveals.splice(i, 1);
+        }
+      }
+      const allTriggered = triggered.size >= spans.length;
+      if (sim.t >= schedule.totalSec || (allTriggered && !reveals.length)) {
+        finish(true);
+        return;
+      }
+      if (!raf) raf = raf_(frame);
+    };
+
+    const onVisibilityChange = () => {
+      if (stopped) return;
+      if (isDocumentHidden(doc)) {
+        pauseForBackground();
+      } else {
+        resumeFromBackground();
+      }
+    };
+
+    const onReducedMotionChange = (ev) => {
+      if (stopped) return;
+      const reduced = Boolean(ev && typeof ev.matches === 'boolean' ? ev.matches : prefersReducedMotion(win));
+      if (reduced) {
+        if (raf) { caf_(raf); raf = 0; }
+        releaseTransientParticles();
+        finish(true);
+      }
+    };
+
+    const cleanupListeners = () => {
+      if (listenersCleaned) return;
+      listenersCleaned = true;
+      try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+      if (reducedMotionMql) {
+        try {
+          if (typeof reducedMotionMql.removeEventListener === 'function') {
+            reducedMotionMql.removeEventListener('change', onReducedMotionChange);
+          } else if (typeof reducedMotionMql.removeListener === 'function') {
+            reducedMotionMql.removeListener(onReducedMotionChange);
+          }
+        } catch { }
+        reducedMotionMql = null;
+      }
+    };
+
+    try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+    try {
+      if (win && typeof win.matchMedia === 'function') {
+        reducedMotionMql = win.matchMedia('(prefers-reduced-motion: reduce)');
+        if (reducedMotionMql) {
+          if (typeof reducedMotionMql.addEventListener === 'function') {
+            reducedMotionMql.addEventListener('change', onReducedMotionChange);
+          } else if (typeof reducedMotionMql.addListener === 'function') {
+            reducedMotionMql.addListener(onReducedMotionChange);
+          }
+        }
+      }
+    } catch { reducedMotionMql = null; }
 
     /**
      * 交接对齐：把幽灵层的排版 / 颜色 / 透明度对齐到真实可编辑草稿，
@@ -481,7 +590,12 @@
     const finish = (completed) => {
       if (stopped) return;
       stopped = true;
-      if (raf) caf_(raf);
+      paused = false;
+      if (raf) { caf_(raf); raf = 0; }
+      cleanupListeners();
+      releaseTransientParticles();
+      reveals.length = 0;
+      triggered.clear();
       // 文字一次性全部凝结清晰（未显形的词补齐），画布淡出
       for (const sp of spans) {
         sp.classList.remove('is-crystallizing');
@@ -504,7 +618,16 @@
     };
 
     const frame = (ts) => {
-      if (stopped) return;
+      raf = 0;
+      if (stopped || paused) return;
+      if (isDocumentHidden(doc)) {
+        pauseForBackground();
+        return;
+      }
+      if (prefersReducedMotion(win)) {
+        finish(true);
+        return;
+      }
       if (lastTs === null) lastTs = ts;
       const dt = clamp((ts - lastTs) / 1000, 0, 0.05);
       lastTs = ts;
@@ -605,6 +728,9 @@
       cancel() { finish(false); },
       finishNow() { finish(true); },
       isRunning() { return !stopped; },
+      isPaused() { return paused; },
+      hasActiveFrame() { return Boolean(raf); },
+      getParticleCount() { return particles.length + sparks.length; },
       tokenCount: spans.length,
       totalSec: schedule.totalSec
     };
