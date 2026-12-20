@@ -7574,9 +7574,12 @@
           explicitConfig: latestHeatThresholdConfig || deps?.heatThresholdConfig || null
         })
         : null;
+      // The session list can be partial. The daily ledger and the list overlap,
+      // so take the larger count for the grid, tooltip and selected day.
+      const sessionsForDay = (date, count) => Math.max(Number(count) || 0, daySessionCount.get(date) || 0);
       const heatValueOf = (cell) => {
         if (!cell || cell.future) return 0;
-        if (heatMode === 'sessions') return Math.max(Number(cell.sessions || 0), daySessionCount.get(cell.date) || 0);
+        if (heatMode === 'sessions') return sessionsForDay(cell.date, cell.sessions);
         return Number(cell.tokens || 0);
       };
       const heatMax = calendar.columns.reduce((max, col) => {
@@ -7836,7 +7839,7 @@
             btn.setAttribute('aria-pressed', selectedHeatmapDate === cell.date ? 'true' : 'false');
           }
           if (cell.date === ledger.todayStr) btn.setAttribute('data-today', 'true');
-          const cellSessions = Math.max(Number(cell.sessions || 0), daySessionCount.get(cell.date) || 0);
+          const cellSessions = sessionsForDay(cell.date, cell.sessions);
           const tierTipTag = (!cell.future && heatMode === 'tokens' && tokenScaleSpec)
             ? (tokenScaleSpec.tierRangeLabels?.[cellLevel] || `L${cellLevel}`)
             : '';
@@ -7886,7 +7889,7 @@
 
       if (selectedHeatmapDate) {
         const selRec = ledger.allDailyMap?.[selectedHeatmapDate] || null;
-        const selSessions = daySessionCount.get(selectedHeatmapDate) || 0;
+        const selSessions = sessionsForDay(selectedHeatmapDate, selRec?.sessions);
         const detailBar = doc.createElement('div');
         detailBar.className = 'ag-ci-heat-detail-bar';
         detailBar.setAttribute('data-om-selected-day', selectedHeatmapDate);

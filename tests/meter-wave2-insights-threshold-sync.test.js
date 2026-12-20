@@ -584,6 +584,23 @@ test('Wave 2 Slice A: buildLeftToRightHeatmapModel supports optional heatThresho
   assert.equal(sessModel.scaleSpec, null);
 });
 
+test('a selected heatmap day shows the same session count as the cell when the session list is incomplete', () => {
+  const h = createInsightsHeatmapHarness();
+  const date = '2026-12-03';
+  const data = buildTokenDataFromDaily({ [date]: 40e6 }, '2026-12-10', { [date]: 3 });
+  const { ctrl, pageEl, cell } = mountInsightsPage(h, data);
+  try {
+    cell(date).click();
+    const details = () => pageEl.querySelector('.ag-ci-heat-detail-bar').textContent;
+    assert.match(details(), /3 Sessions/);
+    pageEl.querySelector('.ag-ci-seg-btn[data-metric="sessions"]').click();
+    assert.match(cell(date).getAttribute('aria-label'), /3 Sessions/);
+    assert.match(details(), /3 Sessions/);
+  } finally {
+    ctrl.destroy();
+  }
+});
+
 test('future-only Token data cannot move the start of the grid beyond today or change its scale', () => {
   const { insightsMod } = createInsightsHeatmapHarness();
   const opts = { metric: 'tokens', todayStr: '2026-12-10', firstUseDate: '2027-02-01',
