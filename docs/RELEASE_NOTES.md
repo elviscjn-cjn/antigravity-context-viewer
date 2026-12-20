@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.68 (2026-12-20)
+
+### 简体中文
+- 打通上下文洞察 8 周热力图、「使用情况和计费」中心与模型额度看板的全站数据联动, 合入 `#375`. 上下文洞察 8 周热力图实时同步个人用量主页的色阶分档阈值与 5 档区间提示. 「使用情况和计费」复用真实周额度观测账本还原跨周消耗下降与重置曲线并展示整周等效 Token 容量参考. 模型额度看板在显式开启自动起计且窗口满额未走表时显示轻量状态角标, 默认关闭时保持零打扰, 完整覆盖 21 国界面语言.
+- 优化个人用量周额度图表的当前可见日期窗口汇总统计、保留空月坐标并将整周等效容量统一简化为清爽的 `M` 单位展示, 合入 `#380`.
+- 修复自动起计探测在 2 分钟执行租约到期至 30 分钟窗口内准确显示为「冷却中」状态, 并加固核心辅助对象尚未加载时普通调用记录的保存与退避重试兼容性, 合入 `#381`.
+
+### English
+- Linked **Context Insights 8-Week Heatmap**, **Usage & Billing Center**, and **Quota Board** onto a unified quota and threshold foundation, merging `#375`. The 8-week insights heatmap now stays in live sync with Personal Usage fixed/quantile threshold cutoffs and 5-tier range hints; Usage & Billing reuses recorded weekly quota ledger snapshots to reconstruct multi-week drawdown/reset curves alongside approximate weekly `M`-token capacity hints; and Quota Board displays lightweight `armed / cooldown / paused` chips on untimed full pools strictly when auto-start is enabled (zero extra DOM nodes when off) across all 21 UI locales.
+- Refined Personal Usage weekly quota chart aggregation to match visible date ranges, preserve empty-month axes, and format weekly equivalent token capacities concisely in `M` units, merging `#380`.
+- Fixed auto-start probe status transitioning cleanly from in-progress to cooldown after the 2-minute execution lease expires, and guarded optional core probe filtering so normal call persistence and write retries continue smoothly before core helpers initialize, merging `#381`.
+
 ## v1.0.67 (2026-12-20)
 
 ### 简体中文
