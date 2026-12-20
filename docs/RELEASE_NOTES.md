@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.78 - 2026-12-21
+
+### 简体中文
+- 提速 ASAR 头部索引缓存、宿主升级自愈守卫与跨平台自启探测. 为 ASAR 引擎引入有界 LRU 头部索引缓存与畸形包偏移越界拦截, 在宿主守卫与恢复流程中复用未变更归档的已验证摘要并安全清理过期临时文件, 同时强化 Windows 后台子进程隐藏与自启状态短时缓存.
+- 优化前端宿主传输单飞合并、全界面按键按压反馈与文本输入框聚焦一致性. 为只读前端传输通道增加在途请求合并与超时清理, 将门禁及配额滚动监听升级为被动模式, 补齐完整面板容量轨与请求行按压反馈, 并统一移除各页面文本输入框聚焦时的外圈强调色选定框.
+- 升级预测粒子后台休眠、超长输入预测尾部截断与右栏会话及项目记忆原地更新. 在窗口隐藏态与减少动态效果模式下停用粒子帧循环, 将预测几何对齐合并至单帧先读后写, 对数万字符超长输入框启用有界尾部窗口截断与 LRU 加速, 并为预设看板、项目记忆与右栏会话引入签名脏检查以保持焦点稳定.
+- 加速万轮账本计价、品牌矢量图标缓存以及代理、Webhook、Swarm 与 WSL 桥接吞吐. 为模型计价与品牌 SVG Data URI 解析建立有界 LRU 缓存, 加固本地代理探测套接字回收与 Webhook 错误日志密钥脱敏, 并实现百节点 Swarm 拓扑线性索引构建、CLI 大日志尾部定长块读取及 WSL 路径映射缓存.
+
+### English
+- Accelerated ASAR header indexing, host-upgrade recovery guards, and cross-platform autostart checks via bounded LRU ASAR header caching with offset/traversal validation, verified digest reuse for unchanged archives, stale temp-file cleanup, and `windowsHide` subprocess enforcement.
+- Upgraded frontend transport read-path Single-Flight coalescing, passive scroll/gate listeners, request-sort dropdown viewport flipping, subtle `:active` press feedback across Full Session Overview bars and rows, and clean border-only text-input focus states without outer accent rings.
+- Suspended Next-Prompt particle loops while hidden or under `prefers-reduced-motion`, batched alignment geometry into single-frame read-then-write passes, bounded `typing-predictor` scanning to a constant-time trailing window on large drafts, and preserved focus via in-place DOM diffing across Preset Board, Project Memory, and Right-Pane Session cards.
+- Added bounded LRU memoization for `10,000+` turn model pricing and brand SVG Data URIs, deterministic socket teardown in local proxy probes, URL secret redaction in Webhook logs, linear `O(N)` Swarm topology indexing, bounded tail-chunk CLI log reading, and WSL UNC path caching.
+
 ## v1.0.77 - 2026-12-21
 
 ### 简体中文

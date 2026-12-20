@@ -2099,8 +2099,8 @@
         border-color: var(--ag-pt-border-strong);
       }
       .ag-pw-search:focus-visible {
-        outline: 2px solid var(--t-accent, #60a5fa);
-        outline-offset: 1px;
+        outline: none;
+        box-shadow: none;
         border-color: var(--t-bd, var(--ag-pt-border-strong));
       }
       .ag-pw-chips { display: flex; align-items: center; gap: 5px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none !important; -ms-overflow-style: none !important; }

@@ -24935,8 +24935,8 @@ body.agp-b-dragging * {
 #fsp-card-execution-trace .srch svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; flex: none; }
 #fsp-card-execution-trace .srch input { flex: 1 1 0; min-width: 0; height: 18px; font-size: 10.5px; color: var(--t1); outline: none; }
 #fsp-card-execution-trace .srch input::placeholder { color: var(--t3); }
-#fsp-card-execution-trace .srch input:focus-visible { outline: none; }
-#fsp-card-execution-trace .srch:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+#fsp-card-execution-trace .srch input:focus-visible { outline: none; box-shadow: none; }
+#fsp-card-execution-trace .srch:has(input:focus-visible) { outline: none; }
 #fsp-card-execution-trace .sx { width: 16px; height: 16px; border-radius: 99px; display: grid; place-items: center; color: var(--t3); flex: none; transition: transform 140ms var(--ease), color 150ms ease, background-color 150ms ease; }
 #fsp-card-execution-trace .sx svg { width: 9px; height: 9px; stroke-width: 1.7; }
 @media (hover: hover) and (pointer: fine) { #fsp-card-execution-trace .sx:hover { color: var(--t1); background: var(--track); } }

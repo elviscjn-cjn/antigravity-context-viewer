@@ -372,10 +372,13 @@ const {
       .ctx-ext-subagent-mode-btn:focus-visible,
       .ctx-ext-detect-item input[type="checkbox"]:focus-visible,
       .ctx-ext-check input[type="checkbox"]:focus-visible,
-      .ctx-ext-pricing-details > summary:focus-visible,
-      .ctx-ext-input:focus-visible {
-        outline: 2px solid var(--ag-ns-accent, #7c5cff);
+      .ctx-ext-pricing-details > summary:focus-visible {
+        outline: 2px solid var(--ag-host-accent, #4f8cff);
         outline-offset: 2px;
+      }
+      .ctx-ext-input:focus-visible {
+        outline: none;
+        box-shadow: none;
       }
       @media (prefers-reduced-motion: reduce) {
         .ctx-ext-switch,

@@ -69,6 +69,10 @@ const {
     '.rt-pill',
     '.rt-sort-th',
     '.rt-row',
+    'tr.r',
+    '.wb-t',
+    '.sgd.fsp-seg',
+    'canvas.overlay',
     '.rsd-trigger',
     '.rsd-option',
     '.om-st-tab',
@@ -135,7 +139,7 @@ const {
       scopePrefix
     );
     const activeTargets = prefixSelectors(
-      INTERACTIVE_BASE_SEL.filter((s) => !s.includes('resize') && !s.includes('ag-ns-row.is-switch-row') && !s.startsWith('svg ') && s !== '.rt-row'),
+      INTERACTIVE_BASE_SEL.filter((s) => !s.includes('resize') && !s.includes('ag-ns-row.is-switch-row') && !s.startsWith('svg ') && s !== '.rt-row' && s !== 'tr.r' && s !== '.wb-t' && s !== '.sgd.fsp-seg' && s !== 'canvas.overlay'),
       ':active:not(:disabled):not([aria-disabled="true"])',
       scopePrefix
     );
@@ -145,6 +149,10 @@ const {
       `${scopePrefix}.ctx-widget-resize-handle:active`,
       `${scopePrefix}.ag-widget-resize-handle:active`,
       `${scopePrefix}.rt-row:active`,
+      `${scopePrefix}tr.r:active`,
+      `${scopePrefix}.wb-t:active`,
+      `${scopePrefix}.sgd.fsp-seg:active`,
+      `${scopePrefix}canvas.overlay:active`,
       `${scopePrefix}svg rect:active`,
       `${scopePrefix}svg circle:active`
     ].join(',\n');
@@ -241,7 +249,8 @@ ${scopePrefix}.ag-widget-drag-handle:hover {
   cursor: grab;
 }
 ${scopePrefix}.ctx-widget-drag-handle:active,
-${scopePrefix}.ag-widget-drag-handle:active {
+${scopePrefix}.ag-widget-drag-handle:active,
+${scopePrefix}.sgd.fsp-seg:active {
   cursor: grabbing;
 }
 ${activeTargets} {
