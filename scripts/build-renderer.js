@@ -49,6 +49,7 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   // The comparison module is mounted exclusively by the desktop profile.
   'model-speed-compare.js',
   'insights-and-views.js',
+  'quota-activity.js',
   'plugin-gate.js',
   'session-export.js',
   'project-memory.js',
@@ -331,7 +332,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_COMPACT_RIGHT_PANE_MODULE */', () => compactRightPane)
     .replace('  /* @INSERT_EXTERNAL_MODELS_UI_MODULE */', () => externalModelsUi)
     .replace('  /* @INSERT_MODEL_ICONS_RUNTIME */', () => modelIconsRuntimeBlock)
-    .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
+    .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap + '\n' + readOptionalRendererModule('quota-activity.js'))
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);
 
   if (!isIdeTarget && (!output.includes('buildNativeSettingsPageHtml') || !output.includes('createHostSettingsController'))) {

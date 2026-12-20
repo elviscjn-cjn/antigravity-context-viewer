@@ -1446,6 +1446,21 @@ svg[hidden] {
 }
 .ag-ns-btn.is-primary:hover { filter: brightness(0.96); }
 .ag-ns-btn:active:not(:disabled) { transform: scale(0.97); }
+.ag-ns-probe-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.ag-ns-probe-controls .ag-ns-btn { max-width: 100%; white-space: normal; height: auto; min-height: 29px; font-weight: 400; }
+.ag-ns-probe-controls [aria-pressed="true"]::before { content: '✓'; margin-inline-end: 4px; }
+#ag-ns-quota-probe { font-variant-numeric: tabular-nums; }
+#ag-ns-quota-probe .ag-ns-row-text { width: 100%; min-width: 0; }
+#ag-ns-probe-audit summary { cursor: pointer; font-size: 12.5px; font-weight: 400; color: var(--ag-ns-text-sub); user-select: none; }
+#ag-ns-probe-result, #ag-ns-probe-history { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; font-weight: 400; font-variant-numeric: tabular-nums; }
+#ag-ns-probe-history { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--ag-ns-border-divider); }
+
 .ag-ns-btn.is-toggle-on {
   border-color: var(--ag-ns-accent-border);
   background: color-mix(in srgb, var(--ag-ns-accent) 14%, var(--ag-ns-bg-btn));
@@ -4513,6 +4528,32 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-scheduledQuotaSnapshotEnabled" class="ag-ns-row is-switch-row" data-switch-row="scheduledQuotaSnapshotEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-scheduledQuotaSnapshotEnabled" class="ag-ns-row-title" data-i18n="ns.quotaSnapshot.title"></div>
+          <div id="ag-ns-desc-scheduledQuotaSnapshotEnabled" class="ag-ns-row-desc" data-i18n="ns.quotaSnapshot.desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-scheduledQuotaSnapshotEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="scheduledQuotaSnapshotEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-scheduledQuotaSnapshotEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="scheduledQuotaSnapshotEnabled" aria-labelledby="ag-ns-title-scheduledQuotaSnapshotEnabled" aria-describedby="ag-ns-desc-scheduledQuotaSnapshotEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-quotaSnapshotGranularity" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-quotaSnapshotGranularity" class="ag-ns-row-title" data-i18n="ns.quotaGranularity.title"></div>
+          <div id="ag-ns-desc-quotaSnapshotGranularity" class="ag-ns-row-desc" data-i18n="ns.quotaGranularity.desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-quotaSnapshotGranularity" aria-describedby="ag-ns-desc-quotaSnapshotGranularity" data-ag-ns-seg="quotaSnapshotGranularity">
+            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="6h" data-i18n="ns.quotaGranularity.six"></button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="daily" data-i18n="ns.quotaGranularity.daily"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-perTurnQuotaStatsEnabled" class="ag-ns-row is-switch-row" data-switch-row="perTurnQuotaStatsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-perTurnQuotaStatsEnabled" class="ag-ns-row-title" data-i18n="ns.perTurnQuota.title">每轮额度统计</div>
@@ -4523,6 +4564,52 @@ svg[hidden] {
             <span id="ag-ns-status-perTurnQuotaStatsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="perTurnQuotaStatsEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-perTurnQuotaStatsEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="perTurnQuotaStatsEnabled" aria-labelledby="ag-ns-title-perTurnQuotaStatsEnabled" aria-describedby="ag-ns-desc-perTurnQuotaStatsEnabled"></button>
           </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-quotaAutoStartWeekly" class="ag-ns-row is-switch-row" data-switch-row="quotaAutoStartWeekly">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-quotaAutoStartWeekly" class="ag-ns-row-title" data-i18n="ns.qStart.title"></div>
+          <div id="ag-ns-desc-quotaAutoStartWeekly" class="ag-ns-row-desc" data-i18n="ns.qStart.desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-quotaAutoStartWeekly" class="ag-ns-switch-state" data-ag-ns-sw-status="quotaAutoStartWeekly" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-quotaAutoStartWeekly" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="quotaAutoStartWeekly" aria-labelledby="ag-ns-title-quotaAutoStartWeekly" aria-describedby="ag-ns-desc-quotaAutoStartWeekly"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-quotaAutoStartFive" class="ag-ns-row is-switch-row" data-switch-row="quotaAutoStartFive">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-quotaAutoStartFive" class="ag-ns-row-title" data-i18n="ns.qFive.title"></div>
+          <div id="ag-ns-desc-quotaAutoStartFive" class="ag-ns-row-desc" data-i18n="ns.qFive.desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-quotaAutoStartFive" class="ag-ns-switch-state" data-ag-ns-sw-status="quotaAutoStartFive" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-quotaAutoStartFive" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="quotaAutoStartFive" aria-labelledby="ag-ns-title-quotaAutoStartFive" aria-describedby="ag-ns-desc-quotaAutoStartFive"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-quota-probe" class="ag-ns-row ag-ns-row-stack">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-probe-pools" class="ag-ns-row-title" data-i18n="ns.qProbe.pools"></div>
+          <div class="ag-ns-probe-controls" role="group" aria-labelledby="ag-ns-probe-pools">
+            <button type="button" class="ag-ns-btn" data-quota-pool="shared_gemini_main" aria-pressed="false" data-i18n="ns.qProbe.main"></button>
+            <button type="button" class="ag-ns-btn" data-quota-pool="shared_3p_pool" aria-pressed="false" data-i18n="ns.qProbe.third"></button>
+            <button type="button" class="ag-ns-btn" data-quota-pool="shared_gemini_carbon" aria-pressed="false" data-i18n="ns.qProbe.carbon"></button>
+          </div>
+          <div id="ag-ns-probe-result" class="ag-ns-row-desc" role="status" aria-live="polite"></div>
+          <div class="ag-ns-probe-controls">
+            <button type="button" class="ag-ns-btn ag-ns-refresh-btn" data-quota-check="dry_run"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg><span data-i18n="ns.qProbe.preview"></span></button>
+            <button type="button" class="ag-ns-btn" data-quota-check="clear_cooldown" data-i18n="ns.qProbe.clear"></button>
+          </div>
+          <details id="ag-ns-probe-audit">
+            <summary data-i18n="ns.qProbe.audit"></summary>
+            <div id="ag-ns-probe-history" class="ag-ns-row-desc"></div>
+          </details>
         </div>
       </div>
 
@@ -7627,6 +7714,31 @@ svg[hidden] {
         });
       })(catBtns[ci]);
     }
+    var probeBox = byId(root, 'ag-ns-quota-probe');
+    if (probeBox) {
+      probeBox.addEventListener('click', function (event) {
+        var btn = event.target?.closest?.('[data-quota-pool], [data-quota-check]');
+        if (!btn || btn.disabled) return;
+        var pool = btn.getAttribute('data-quota-pool');
+        var checkAction = btn.getAttribute('data-quota-check');
+        if (checkAction === 'dry_run') {
+          try {
+            var svg = btn.querySelector?.('svg');
+            var reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+            if (svg && !reduced && typeof svg.animate === 'function') {
+              svg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+            }
+          } catch { }
+        }
+        cbs.onChange?.(pool ? 'quotaAutoStartPool' : 'quotaAutoStartCheck',
+          pool || checkAction, { sourceEl: btn });
+      });
+      var audit = byId(root, 'ag-ns-probe-audit');
+      audit?.addEventListener('toggle', function () {
+        if (audit.open) cbs.onChange?.('quotaAutoStartCheck', 'status', { sourceEl: audit });
+      });
+    }
+
     var backHubBtn = byId(root, 'ag-ns-btn-back-hub');
     if (backHubBtn) {
       backHubBtn.addEventListener('click', function () {
@@ -8347,6 +8459,76 @@ svg[hidden] {
     } catch (e) { return 0; }
   }
 
+  function renderQuotaProbe(root, settings, status) {
+    var box = byId(root, 'ag-ns-quota-probe');
+    if (!box) return;
+    var ui = status.quotaProbe || {};
+    var pools = settings.quotaAutoStartPools || [];
+    var on = settings.quotaAutoStartWeekly === true;
+    var msg = key => nsT('ns.qProbe.' + key);
+    var names = { shared_gemini_main: 'main', shared_3p_pool: 'third', shared_gemini_carbon: 'carbon' };
+    var stamp = at => Number.isFinite(at) && at > 0 && at <= 8640000000000000 ? new Date(at).toLocaleString() : '';
+    var target = entry => [
+      Object.hasOwn(names, entry.poolKey) ? msg(names[entry.poolKey]) : entry.poolKey,
+      entry.windowKey === 'weekly' ? '7D' : entry.windowKey === '5h' ? '5H' : '',
+      entry.modelId
+    ].filter(Boolean).join(' · ');
+    var resultText = (reason, attempted = false) => {
+      if (reason === 'verified') return msg('verified');
+      if (reason === 'no_pools_selected') return msg('select');
+      if (reason === 'channel_unverified') return msg('blocked');
+      if (reason === 'no_eligible_model_in_pool') return msg('noModel');
+      if (reason === 'in_flight' || reason === 'user_busy') return msg('activeSession');
+      if (reason === 'cooldown') return msg('inCooldown');
+      if (reason === 'circuit_open' || reason === 'account_blocked' || reason === 'reset_time_not_advanced_after_retries'
+          || /^http_(401|403|429)$/.test(reason)) return msg('blocked');
+      return msg(attempted ? 'failed' : 'skipped');
+    };
+    for (var btn of box.querySelectorAll('[data-quota-pool]')) {
+      var checked = pools.includes(btn.getAttribute('data-quota-pool'));
+      btn.setAttribute('aria-pressed', String(checked));
+      btn.classList.toggle('is-toggle-on', checked);
+      btn.disabled = !on || !!ui.saving;
+    }
+    for (var action of box.querySelectorAll('[data-quota-check]')) {
+      var kind = action.getAttribute('data-quota-check');
+      action.disabled = ui.busy || (kind === 'dry_run' && (!on || !pools.length));
+      if (kind === 'dry_run') {
+        action.classList?.toggle?.('is-spinning', Boolean(ui.busy && !ui.saving && !ui.readingAudit));
+      }
+    }
+    var text = msg(!on ? 'disabled' : !pools.length ? 'select' : 'ready');
+    if (ui.busy && !ui.readingAudit) text = msg('busy');
+    else if (ui.error) text = msg('error');
+    else if (ui.cleared) text = msg('cleared');
+    else if (!on || !pools.length) text = msg(!on ? 'disabled' : 'select');
+    else if (ui.skipped) text = ui.skipped === 'weekly_disabled' ? msg('disabled') : resultText(ui.skipped);
+    else if (Array.isArray(ui.targets)) {
+      text = ui.targets.filter(Boolean).map(v => [target(v), v.skipped && resultText(v.skipped)]
+        .filter(Boolean).join(' · ')).join('\n') || msg('noTargets');
+    }
+    var result = byId(root, 'ag-ns-probe-result');
+    if (result && result.textContent !== text) result.textContent = text;
+    var history = byId(root, 'ag-ns-probe-history');
+    if (!history || !byId(root, 'ag-ns-probe-audit')?.open) return;
+    var lines = [];
+    for (var c of (Array.isArray(ui.cooldowns) ? ui.cooldowns : [])) {
+      if (!c) continue;
+      var until = stamp(c.untilMs);
+      var paused = c.reason === 'account_blocked' || c.reason === 'circuit_open'
+        || c.reason === 'reset_time_not_advanced_after_retries' || /^http_/.test(c.reason);
+      lines.push([c.account, target(c), msg(paused ? 'blocked' : until ? 'cooldown' : 'inCooldown'), until].filter(Boolean).join(' · '));
+    }
+    if (ui.pendingCleanup) lines.push(msg('pending') + ' · ' + ui.pendingCleanup);
+    for (var a of (Array.isArray(ui.audit) ? ui.audit : [])) {
+      if (!a) continue;
+      const duration = Number.isFinite(a.durationMs) ? a.durationMs + ' ms' : '';
+      lines.push([stamp(a.atMs), a.account, target(a), duration, resultText(a.result, true)].filter(Boolean).join(' · '));
+    }
+    var body = lines.join('\n') || msg(ui.readingAudit ? 'busy' : ui.error ? 'error' : 'none');
+    if (history.textContent !== body) history.textContent = body;
+  }
+
   function renderContextSettingsUI(root, data) {
     var container = byId(root, 'ag-ns-root');
     if (!container || !data) return;
@@ -8431,6 +8613,9 @@ svg[hidden] {
     var composerOff = settings.showComposerBar === false;
     var turnFooterOff = settings.showTurnFooter === false;
     var autoQuotaOff = settings.autoQuotaRefreshEnabled === false;
+    applySubRowDisabled('ag-ns-row-quotaSnapshotGranularity',
+      settings.scheduledQuotaSnapshotEnabled !== true || Boolean(swFbMap.scheduledQuotaSnapshotEnabled?.busy),
+      nsT('ns.quotaSnapshot.title'));
     var shareBtnOff = !settings.shareButtonPosition || settings.shareButtonPosition === 'off';
 
     applySubRowDisabled('ag-ns-row-capsule-metric-font-size', capsuleFontDisabled, nsT('ns.subDisabled.needCapsule', null, 'Applies to 5-slot capsule mode only'));
@@ -8447,6 +8632,9 @@ svg[hidden] {
     applySubRowDisabled('ag-ns-row-bar-font-scale', composerOff && turnFooterOff, nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off'));
     applySubRowDisabled('ag-ns-row-footer-contrast', turnFooterOff, nsT('ns.subDisabled.needTurnFooter', null, 'Enable per-turn footer stats first'));
     applySubRowDisabled('ag-ns-row-autoQuotaRefreshIntervalMin', autoQuotaOff, nsT('ns.subDisabled.needAutoQuota', null, 'Enable auto quota refresh first'));
+    var quotaWeeklyOff = settings.quotaAutoStartWeekly !== true;
+    applySubRowDisabled('ag-ns-row-quotaAutoStartFive', quotaWeeklyOff, nsT('ns.qProbe.need'));
+    renderQuotaProbe(root, settings, status);
     applySubRowDisabled('ag-ns-row-share-button-show-label', shareBtnOff, nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden'));
 
     // 自动压缩阈值输入框随 autoCompactEnabled 开关同步启用/置灰（保留行内开关可正常点击）
@@ -8466,11 +8654,13 @@ svg[hidden] {
       var swKey = sw.getAttribute('data-ag-ns-switch');
       var fb = swFbMap[swKey] || null;
       var isOn = Boolean(settings[swKey]);
+      if (swKey === 'quotaAutoStartFive' && quotaWeeklyOff) isOn = false;
       if (swKey === 'nextPromptEnabled' && doesPredictionTouchGoogleDirectApi(settings) && settings.directBackupAccountQuotaQueryEnabled === false) {
         isOn = false;
       }
       var isBusy = Boolean(fb && fb.busy);
       var derivedDisabled = (swKey === 'radialTopbar' && topbarHidden) || (swKey === 'radialBottombar' && composerOff)
+        || (swKey === 'quotaAutoStartFive' && quotaWeeklyOff)
         || (swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff)
         || (swKey === 'shareButtonShowLabel' && shareBtnOff)
         || (swKey === 'sidebarStatusReserveSpace' && sidebarIconOff)
@@ -8496,6 +8686,7 @@ svg[hidden] {
       if (derivedDisabled) {
         if (swKey === 'radialTopbar') derivedHint = status.radialTopbarDisabledHint || nsT('ns.radialTopbar.disabledHint', null, 'Topbar entry is hidden');
         else if (swKey === 'radialBottombar') derivedHint = status.radialBottombarDisabledHint || nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off');
+        else if (swKey === 'quotaAutoStartFive') derivedHint = nsT('ns.qProbe.need');
         else if (swKey === 'perTurnQuotaStatsEnabled') derivedHint = nsT('ns.subDisabled.needAutoQuota', null, 'Enable auto quota refresh first');
         else if (swKey === 'shareButtonShowLabel') derivedHint = nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden');
         else if (swKey === 'sidebarStatusReserveSpace' || swKey === 'sidebarStatusFilterBarEnabled') derivedHint = nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first');
@@ -8524,6 +8715,7 @@ svg[hidden] {
         var inlineDerivedHint = '';
         if (!showDynamicText && derivedDisabled) {
           if (swKey === 'radialTopbar') inlineDerivedHint = derivedHint;
+          else if (swKey === 'quotaAutoStartFive') inlineDerivedHint = derivedHint;
           else if (swKey === 'radialBottombar') inlineDerivedHint = derivedHint;
           else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') inlineDerivedHint = compactOnlyHint;
         }
@@ -10043,11 +10235,12 @@ svg[hidden] {
     return 'Model Pool';
   }
 
-  function formatPoolCountdown(resetTimeIso) {
+  function formatPoolCountdown(resetTimeIso, nowMs) {
     if (!resetTimeIso) return '';
     var ms = Date.parse(resetTimeIso);
     if (!Number.isFinite(ms)) return '';
-    var diff = ms - Date.now();
+    var baseNow = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    var diff = ms - baseNow;
     if (diff <= 0) return '';
     var totalMin = Math.floor(diff / 60000);
     var days = Math.floor(totalMin / 1440);
@@ -10058,11 +10251,12 @@ svg[hidden] {
     return Math.max(1, mins) + 'm';
   }
 
-  function isCountdownSoon(resetTimeIso) {
+  function isCountdownSoon(resetTimeIso, nowMs) {
     if (!resetTimeIso) return false;
     var ms = Date.parse(resetTimeIso);
     if (!Number.isFinite(ms)) return false;
-    var diff = ms - Date.now();
+    var baseNow = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    var diff = ms - baseNow;
     return diff > 0 && diff <= 2 * 3600 * 1000;
   }
 
@@ -10640,8 +10834,8 @@ svg[hidden] {
         displayText: assumedReset ? (labels.backupAssumedReset || '≈ 已重置') : entBadgeText,
         tone: assumedReset ? 'ok' : (isEntShared && !hasVal ? 'ok' : (isInc ? 'muted' : resolveQuotaTone(pct, hasVal))),
         resetIso: resetIso,
-        countdownText: (assumedReset || isEntShared) ? '' : formatPoolCountdown(resetIso),
-        isSoon: (isInc || assumedReset || isEntShared) ? false : isCountdownSoon(resetIso),
+        countdownText: (assumedReset || isEntShared) ? '' : formatPoolCountdown(resetIso, nowMs),
+        isSoon: (isInc || assumedReset || isEntShared) ? false : isCountdownSoon(resetIso, nowMs),
         dotKind: isInc ? 'muted' : (opts.dotKind || 'gemini'),
         fullRow: Boolean(opts.fullRow),
         isArgon: Boolean(opts.isArgon),
@@ -10698,8 +10892,84 @@ svg[hidden] {
     };
 
     const quotaCore = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : gRef?.__AGContextMeterCore;
-    if (quotaCore?.classifyEnterpriseOrTeamPlan?.({ ...acc, tierKey: acc.tierKey || acc.tierCode }).isEnterpriseOrTeam && quotaCore.normalizeEnterprisePool) {
-      pools = pools.map(p => quotaCore.normalizeEnterprisePool(p, true, Date.now()));
+    var snapMeta = acc?.quotaSnapshot || null;
+    var accTierSig = String(
+      (acc?.tierSpecKey || '') + ' '
+      + (acc?.tierCode || '') + ' '
+      + (acc?.tierKey || '') + ' '
+      + (acc?.tierId || '') + ' '
+      + (acc?.tierName || '') + ' '
+      + (snapMeta?.planTierName || '') + ' '
+      + (snapMeta?.planTierKey || '') + ' '
+      + (snapMeta?.planTierId || '') + ' '
+      + (snapMeta?.planTeamsTier || '')
+    ).toLowerCase();
+    var hasAnySharedPoolInSnap = pools.some(function (p) { return Boolean(p && p.isEnterpriseShared && !p.noPermission); });
+    var entPlanSignal = quotaCore?.classifyEnterpriseOrTeamPlan?.({
+      tierSpecKey: acc?.tierSpecKey || null,
+      tierCode: acc?.tierCode || null,
+      tierKey: acc?.tierKey || acc?.tierCode || snapMeta?.planTierKey || null,
+      tierId: acc?.tierId || snapMeta?.planTierId || null,
+      teamsTier: acc?.teamsTier || snapMeta?.planTeamsTier || null,
+      tierName: acc?.tierName || snapMeta?.planTierName || null,
+      planTierName: snapMeta?.planTierName || null,
+      planTierKey: snapMeta?.planTierKey || null,
+      planTierId: snapMeta?.planTierId || null,
+      planTeamsTier: snapMeta?.planTeamsTier || null,
+      multiplier: acc?.multiplier ?? null
+    }) || null;
+    var isEnterpriseAcc = Boolean(
+      entPlanSignal?.isEnterpriseOrTeam
+      || hasAnySharedPoolInSnap
+      || /\b(?:team_standard|team_premium|enterprise|payg)\b|team\s+(?:standard|premium)|gemini\s+enterprise|code[\s_-]*assist[\s_-]*(?:standard|enterprise)|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig)
+    );
+    var isPaygAcc = Boolean(
+      entPlanSignal?.isPayg
+      || /\bpayg\b|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig)
+    );
+    if (isEnterpriseAcc) {
+      if (quotaCore?.normalizeEnterprisePool) {
+        pools = pools.map(function (p) {
+          var norm = quotaCore.normalizeEnterprisePool(p, true, nowMs);
+          if (norm && norm.isEnterpriseShared) {
+            var shouldBePayg = Boolean(
+              isPaygAcc
+              || norm.quotaModel === 'payg_usage'
+              || (norm.poolKey === 'shared_3p_pool' && (entPlanSignal?.kind === 'team_standard' || entPlanSignal?.kind === 'team_premium' || /team_standard|team_premium/.test(accTierSig)))
+            );
+            if (shouldBePayg && norm.quotaModel !== 'payg_usage') {
+              return { ...norm, quotaModel: 'payg_usage' };
+            }
+          }
+          return norm;
+        });
+      } else {
+        // 兜底：无 core 注入时本地剔除企业共享池合成 1% / 无未来重置时间的哨兵桶
+        pools = pools.map(function (p) {
+          if (!p || p.noPermission || p.isEnterpriseCredits || !Array.isArray(p.buckets) || !p.buckets.length) return p;
+          var personal = p.buckets.filter(function (b) {
+            if (!b) return false;
+            if (b.isEnterpriseCredits) return true;
+            var rf = b.remainingFraction;
+            if (rf === null || rf === undefined || rf === '' || typeof rf === 'boolean') return false;
+            var frac = Number(rf);
+            if (!Number.isFinite(frac)) return false;
+            var rst = Number(b.resetAtMs) || Date.parse(b.resetTimeIso || b.resetTime || '');
+            if (!(Number.isFinite(rst) && rst > nowMs)) return false;
+            var wk = String(b.windowKey || '').toLowerCase();
+            var ws = String(b.windowShort || '').toLowerCase();
+            var is5h = wk === '5h' || ws === '5h';
+            var hasUsage = Boolean(b.hasPersonalUsage || Number(b.usedAmount) > 0 || Number(b.consumedTokens) > 0 || (Number(b.limit) > 0 && b.remaining != null));
+            if (!is5h && !hasUsage && frac > 0 && frac < 0.015) return false;
+            return is5h || frac === 0 || frac >= 0.015 || hasUsage;
+          });
+          if (personal.length === p.buckets.length) return p;
+          if (personal.length) return { ...p, buckets: personal, primaryBucket: personal[0], remainingFraction: personal[0].remainingFraction };
+          var qm = isPaygAcc ? 'payg_usage' : (p.quotaModel || 'enterprise_shared');
+          var entBkt = { bucketId: qm === 'payg_usage' ? 'enterprise-payg' : 'enterprise-shared', windowKey: qm === 'payg_usage' ? 'payg' : 'shared', windowShort: qm === 'payg_usage' ? 'PAYG' : 'TEAM', isEnterpriseShared: true, quotaModel: qm, remainingFraction: null, hasResetTime: false, resetAtMs: null, isExhausted: false };
+          return { ...p, buckets: [entBkt], primaryBucket: entBkt, status: 'available', isEnterpriseShared: true, quotaModel: qm, remainingFraction: null, isExhausted: false, resetTime: null, resetTimeIso: null, resetAtMs: null, hasResetTime: false, countdownText: null };
+        });
+      }
     }
     var gemPool = findPool('shared_gemini_main');
     var p3Pool = findPool('shared_3p_pool');
@@ -10722,10 +10992,6 @@ svg[hidden] {
         bars.push(makeBar('3p:5h', labels.poolClaude5h || 'Claude / GPT 5H', p35h, p3Pool, { dotKind: '3p' }));
       }
     }
-
-    var accTierSig = String((acc?.tierSpecKey || '') + ' ' + (acc?.tierCode || '') + ' ' + (acc?.tierName || '')).toLowerCase();
-    var isEnterpriseAcc = /\b(?:team_standard|team_premium|enterprise|payg)\b|team\s+(?:standard|premium)|gemini\s+enterprise|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig);
-    var isPaygAcc = /\bpayg\b|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig);
 
     // 行 2：周配额并排（不要将 windowKey = "quota" 等来源不完整 bucket 误标成周配额）
     if (gem7d) {
@@ -14724,12 +14990,53 @@ svg[hidden] {
       keywords: ['interval', '15', '30', '60', '查询间隔', '限速', '分钟']
     });
     add({
+      id: 'accounts.scheduledQuotaSnapshotEnabled',
+      label: tx('ns.quotaSnapshot.title', ''),
+      description: tx('ns.quotaSnapshot.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-scheduledQuotaSnapshotEnabled',
+      keywords: ['7D', 'quota', 'snapshot']
+    });
+    add({
+      id: 'accounts.quotaSnapshotGranularity',
+      label: tx('ns.quotaGranularity.title', ''),
+      description: tx('ns.quotaGranularity.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-quotaSnapshotGranularity',
+      keywords: ['7D', '6h', 'midnight']
+    });
+    add({
       id: 'accounts.perTurnQuotaStatsEnabled',
       label: tx('ns.perTurnQuota.title', '每轮额度统计'),
       description: tx('ns.perTurnQuota.desc', ''),
       subpage: 'accounts',
       targetId: 'ag-ns-row-perTurnQuotaStatsEnabled',
       keywords: ['per turn quota', '额度统计', '每日用量', 'Token']
+    });
+    add({
+      id: 'accounts.quotaAutoStartWeekly',
+      label: tx('ns.qStart.title', ''),
+      description: tx('ns.qStart.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-quotaAutoStartWeekly',
+      keywords: ['7D', 'quota', 'auto-start', 'Gemini', 'Claude', 'GPT']
+    });
+    add({
+      id: 'accounts.quotaAutoStartFive',
+      label: tx('ns.qFive.title', ''),
+      description: tx('ns.qFive.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-quotaAutoStartFive',
+      keywords: ['5H', 'quota', 'auto-start']
+    });
+    add({
+      id: 'accounts.quotaProbe',
+      label: tx('ns.qProbe.pools', ''),
+      description: tx('ns.qProbe.preview', '') + ' · ' + tx('ns.qProbe.audit', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-quota-probe',
+      keywords: [tx('ns.qProbe.clear', ''), tx('ns.qProbe.main', ''), tx('ns.qProbe.third', ''),
+        tx('ns.qProbe.carbon', ''), 'dry run', 'audit', 'cooldown', 'quota pool']
     });
     add({
       id: 'accounts.shortcuts',
