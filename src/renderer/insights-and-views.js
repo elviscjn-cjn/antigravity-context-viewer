@@ -5504,7 +5504,66 @@
    *    - 完整承载「个人 Token 用量主页」，挂载 window.__agContextMeterViews 并监听自定义事件
    *    - z-index 严格设为 20，仅覆盖右侧主内容区，严格低于左下角账号上拉菜单（2147483646）与顶层弹窗
    */
+  // Server percentages cannot be summed across accounts. For the "all"
+  // page, show a labelled single-account view or no data at all.
+  function profileQuotaKey({ scope, active }) {
+    const key = String((scope === 'all' ? active : scope) || '').trim().toLowerCase();
+    return /^acct_[0-9a-f]{16}$/.test(key) ? key : '';
+  }
+
+  async function loadProfileQuotaLedger({ scope, active, source, get }) {
+    const activeOnly = scope === 'all';
+    const key = profileQuotaKey({ scope, active });
+    if (!key || typeof get !== 'function') return null;
+    try {
+      const query = {
+        accountScopeKey: key, windowKey: 'weekly',
+        tokenSource: source === 'cli' || source === 'desktop' ? source : 'all'
+      };
+      const valid = result => result?.ok && result.accountScopeKey === key;
+      const result = await get({ ...query, startDayYmd: '2000-01-01', profileOverview: true });
+      if (!valid(result)) return null;
+      return { ...result, activeOnly, async loadDay(day) {
+        const row = await get({ ...query, startDayYmd: day, endDayYmd: day });
+        return valid(row) ? row : null;
+      } };
+    } catch { return null; }
+  }
+
+  // Reuse the visible profile's sync ticks. A failed local read is not a
+  // cache hit, even when the scheduled snapshot clock is disabled.
+  function createProfileQuotaSync({ query, activeScope, getRevision, current, apply, now = Date.now }) {
+    let latest;
+    return () => {
+      if (!current()) return;
+      const active = query.scope === 'all' ? activeScope() : query.active;
+      if (active !== query.active) {
+        query.active = active;
+        latest = null;
+        apply(null);
+      }
+      if (!profileQuotaKey(query) || typeof query.get !== 'function') return;
+      const revision = getRevision?.() ?? 0;
+      if (latest?.revision === revision && now() < latest.retryAt) return;
+      const request = { revision, retryAt: Infinity };
+      latest = request;
+      return loadProfileQuotaLedger(query).then(result => {
+        if (latest !== request || !current()) return;
+        if (query.scope === 'all' && active !== activeScope()) {
+          latest = null;
+          return;
+        }
+        if (result) apply(result);
+        else request.retryAt = now() + 15000;
+      }).catch(() => { request.retryAt = now() + 15000; });
+    };
+  }
+
   function createSidebarInsightsHostController(deps = {}) {
+    // An empty live identity means signed out. Never substitute the account
+    // attached to an older Token history response in that case.
+    const activeQuotaScope = ledger => typeof deps.getActiveQuotaScope === 'function'
+      ? deps.getActiveQuotaScope() : ledger?.account?.accountScopeKey;
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     const win = deps.window || (typeof window !== 'undefined' ? window : null);
     let disposed = false;
@@ -5540,6 +5599,7 @@
     let profileHeatmapNavState = { pageOffset: 0, monthOffset: 0, yearOffset: 0 };
     let lastProfileRenderSig = '';
     let profileHeatmapCtrl = null;
+    let syncProfileQuota = null;
     let profileCacheRecordsCtrl = null;
     let profilePlanEditorCtrl = null;
     let modelSpeedCompareCtrl = null;
@@ -9177,6 +9237,7 @@
       profileEl.setAttribute('data-om-profile-subtab', profileSubtab);
       profileEl.setAttribute('data-om-profile-lang', lang);
       ensureOverlayHostPosition(profileEl);
+      syncProfileQuota = null;
       if (profileHeatmapCtrl) {
         try {
           const curSel = profileHeatmapCtrl.getSelectedDate?.();
@@ -9192,6 +9253,7 @@
         profileAccountScope,
         profileHeatmapRange,
         profileHeatmapMode,
+        profileAccountScope === 'all' ? activeQuotaScope(ledger) : '',
         ledger.billingRevision,
         ledger.summary.totalTokens || 0,
         ledger.summary.sessionCount || 0,
@@ -9652,6 +9714,11 @@
           hmMount.id = 'ag-ph-hm-mount';
           heatCard.appendChild(hmMount);
           try {
+            const activeScope = () => activeQuotaScope(ledger);
+            const query = {
+              scope: profileAccountScope, active: activeScope(), source: profileSourceFilter,
+              get: deps.getQuotaLedger || win?.contextMeterAPI?.getQuotaLedger?.bind(win.contextMeterAPI)
+            };
             profileHeatmapCtrl = renderHeatmapFn(hmMount, {
               dailyMap: ledger.allDailyMap,
               dailyInsights: ledger.allDailyMap,
@@ -9670,6 +9737,20 @@
               firstUseDate: ledger.firstUseDate,
               todayStr: ledger.todayStr,
               showPaletteEditor: true,
+              scheduledQuotaSnapshotEnabled: typeof deps.isScheduledQuotaSnapshotEnabled === 'function'
+                ? deps.isScheduledQuotaSnapshotEnabled()
+                : undefined,
+              onOpenQuotaSettings: typeof deps.onOpenQuotaSettings === 'function'
+                ? () => {
+                  try { closeProfileHome({ viaNativeNav: false }); } catch { }
+                  deps.onOpenQuotaSettings();
+                }
+                : (typeof deps.onOpenSettings === 'function'
+                  ? () => {
+                    try { closeProfileHome({ viaNativeNav: false }); } catch { }
+                    deps.onOpenSettings();
+                  }
+                  : undefined),
               onSelectDate: (nextDate) => { profileHeatmapSelectedDate = nextDate || null; },
               onNavChange: (nextNav) => {
                 if (nextNav && typeof nextNav === 'object') {
@@ -9681,6 +9762,14 @@
                 profileHeatmapSelectedDate = null;
               }
             });
+            const target = profileHeatmapCtrl;
+            syncProfileQuota = createProfileQuotaSync({
+              query, activeScope, getRevision: () => deps.getQuotaLedgerRevision?.(),
+              current: () => !disposed && target && target === profileHeatmapCtrl
+                && query.scope === profileAccountScope && query.source === profileSourceFilter,
+              apply: result => target.setQuotaLedger?.(result)
+            });
+            syncProfileQuota();
           } catch { }
         } else {
           // 离线纯单测兜底（未加载 heatmap.js 时保留旧三档交互兼容）
@@ -10125,6 +10214,7 @@
       destroyProfilePlanEditor();
       pendingProfileRerender = false;
       profileHeatmapSelectedDate = null;
+      syncProfileQuota = null;
       lastProfileRenderSig = '';
       closeThemedSelectMenu({ skipPendingRerender: true });
       if (profileHeatmapCtrl) {
@@ -10495,7 +10585,7 @@
           if (hasOpenFloatingSelect()) closeThemedSelectMenu({ skipPendingRerender: true });
           if (pageCtrl.getState().active) renderFullPage();
           if (profileActive) renderProfileHome();
-        }
+        } else if (profileActive && !hasOpenFloatingSelect()) syncProfileQuota?.();
         return false;
       }
       const existingGlobalBtns = collectAllSidebarInsightsButtons();
@@ -10536,7 +10626,7 @@
           if (hasOpenFloatingSelect()) closeThemedSelectMenu({ skipPendingRerender: true });
           if (pageCtrl.getState().active) renderFullPage();
           if (profileActive) renderProfileHome();
-        }
+        } else if (profileActive && !hasOpenFloatingSelect()) syncProfileQuota?.();
         return false;
       }
       lastAnchor = anchor;
@@ -10664,6 +10754,7 @@
             profileAccountScope,
             profileHeatmapRange,
             profileHeatmapMode,
+            profileAccountScope === 'all' ? activeQuotaScope(quickLedger) : '',
             quickLedger.billingRevision,
             quickLedger.summary.totalTokens || 0,
             quickLedger.summary.sessionCount || 0,
@@ -10675,6 +10766,7 @@
             renderProfileHome();
           } else {
             ensureOverlayHostPosition(profileEl);
+            syncProfileQuota?.();
             if (profileSubtab === 'cache' && profileCacheRecordsCtrl) {
               try {
                 profileCacheRecordsCtrl.update?.({ source: profileSourceFilter, accountScope: profileAccountScope, lang });
@@ -11343,6 +11435,8 @@
     syncSidebarInsightsButtonStyle,
     buildLeftToRightHeatmapModel,
     resolveUnifiedLedgerSnapshot,
+    loadProfileQuotaLedger,
+    createProfileQuotaSync,
     computeCacheOverviewMetrics,
     computeProfileHomeMetrics,
     createContextInsightsPageController,

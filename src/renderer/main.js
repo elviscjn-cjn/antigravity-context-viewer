@@ -1478,8 +1478,124 @@
       return saved === 'e2e' ? 'e2e' : 'streaming';
     } catch { return 'streaming'; }
   })();
+  const quotaProbePools = ['shared_gemini_main', 'shared_3p_pool', 'shared_gemini_carbon'];
+  let quotaAutoStart = readQuotaStartOptions();
+  let quotaProbeUi = {};
+  function readQuotaStartOptions(raw) {
+    const weeklyEnabled = raw?.weeklyEnabled === true;
+    return {
+      weeklyEnabled, fiveHourEnabled: weeklyEnabled && raw?.fiveHourEnabled === true,
+      enabledPools: quotaProbePools.filter(k => Array.isArray(raw?.enabledPools) && raw.enabledPools.includes(k)),
+      channel: raw?.channel, cooldownMinutes: raw?.cooldownMinutes, maxAttemptsPerCycle: raw?.maxAttemptsPerCycle
+    };
+  }
+
+  let quotaProbeRequest = 0;
+  let quotaAuditPending = false;
+  async function changeQuotaAutoStart(key, value) {
+    const action = key === 'quotaAutoStartCheck';
+    // Reading the history or checking a target must never lock the opt-out
+    // switches. A preference write supersedes an outstanding read.
+    if (quotaProbeUi.busy && (action || quotaProbeUi.saving)) {
+      if (action && value === 'status' && !quotaProbeUi.readingAudit) quotaAuditPending = true;
+      return;
+    }
+    if (quotaProbeUi.readingAudit) quotaAuditPending = true;
+    const request = ++quotaProbeRequest;
+    const previous = quotaProbeUi;
+    quotaProbeUi = { ...previous, busy: true, saving: !action, readingAudit: action && value === 'status' };
+    syncHostSettingsUi();
+    try {
+      if (action) {
+        if (!['status', 'clear_cooldown', 'dry_run'].includes(value)) throw Error();
+        const api = window.contextMeterAPI;
+        const body = { action: value };
+        const { result } = await callBackendWithPriority({
+          ipcCall: typeof api?.quotaAutoStartAction === 'function' ? () => api.quotaAutoStartAction(body) : null,
+          liveRoute: '/quota-autostart-action', liveBody: body
+        });
+        if (request !== quotaProbeRequest) return;
+        if (!result?.ok) throw Error();
+        const before = quotaAutoStart;
+        if (result.config && typeof result.config === 'object') {
+          // Another client can change consent between opening settings and
+          // checking the audit. Ignore older, still-pending settings reads.
+          quotaAutoStart = readQuotaStartOptions(result.config);
+          userActionSeq++;
+        }
+        const preserve = value === 'status' && JSON.stringify(before) === JSON.stringify(quotaAutoStart);
+        // A queued audit read succeeded, but the last opt-out may still
+        // have failed. Keep that warning visible beside the effective state.
+        const writeError = value === 'status' && previous.writeError === true;
+        quotaProbeUi = value === 'dry_run'
+          ? { ...previous, error: false, writeError: false, cleared: false, skipped: result.skipped, targets: result.targets || [] }
+          : { ...(preserve ? previous : {}), error: writeError, writeError, audit: result.audit, cooldowns: result.cooldowns,
+              pendingCleanup: result.pendingCleanup, cleared: value === 'clear_cooldown' || (preserve && previous.cleared) };
+        return;
+      }
+      userActionSeq++;
+      let quotaAutoStartPatch;
+      if (key === 'quotaAutoStartWeekly') {
+        quotaAutoStartPatch = { weeklyEnabled: value === true };
+      } else if (key === 'quotaAutoStartFive' && quotaAutoStart.weeklyEnabled) {
+        quotaAutoStartPatch = { fiveHourEnabled: value === true };
+      } else if (key === 'quotaAutoStartPool' && quotaAutoStart.weeklyEnabled && quotaProbePools.includes(value)) {
+        quotaAutoStartPatch = { poolKey: value, selected: !quotaAutoStart.enabledPools.includes(value) };
+      } else throw Error();
+      const saved = await saveSettingsPayloadBridge({ quotaAutoStartPatch });
+      if (!saved?.ok || !saved.uiPreferences?.quotaAutoStart) throw Error();
+      quotaAutoStart = readQuotaStartOptions(saved.uiPreferences.quotaAutoStart);
+      quotaProbeUi = { audit: previous.audit, cooldowns: previous.cooldowns, pendingCleanup: previous.pendingCleanup };
+    } catch {
+      if (request === quotaProbeRequest) {
+        quotaProbeUi = { ...previous, error: true, writeError: !action || previous.writeError === true };
+      }
+    } finally {
+      if (!action) userActionSeq++;
+      if (request === quotaProbeRequest) {
+        quotaProbeUi.busy = quotaProbeUi.saving = quotaProbeUi.readingAudit = false;
+        syncHostSettingsUi();
+        if (quotaAuditPending) {
+          quotaAuditPending = false;
+          void changeQuotaAutoStart('quotaAutoStartCheck', 'status');
+        }
+      } else if (action && value === 'clear_cooldown') {
+        // The write may finish after a newer preference change. Refresh just
+        // the audit after both writes settle, ignoring the stale config.
+        if (quotaProbeUi.busy) quotaAuditPending = true;
+        else void changeQuotaAutoStart('quotaAutoStartCheck', 'status');
+      }
+    }
+  }
+
   // 全局自动查询额度总开关与间隔设置（默认关闭，15 分钟；可选 15 / 30 / 60 分钟）
   const VALID_AUTO_QUOTA_INTERVAL_MINS = [15, 30, 60];
+  let scheduledQuotaSnapshotEnabled = false;
+  let quotaSnapshotGranularity = '6h';
+  let quotaSnapshotSaving = false;
+  async function changeQuotaSnapshotSetting(key, value) {
+    if (quotaSnapshotSaving) return;
+    const next = key === 'scheduledQuotaSnapshotEnabled' ? value === true : value === 'daily' ? 'daily' : '6h';
+    userActionSeq++;
+    quotaSnapshotSaving = true;
+    syncHostSettingsUi();
+    try {
+      const result = await saveSettingsPayloadBridge({ uiPreferences: { [key]: next } });
+      if (!result?.ok) {
+        showNativeSettingsToast(t('prefs.saveError', { reason: result?.error || t('msg.unknownErr') }));
+        return;
+      }
+      if (key === 'scheduledQuotaSnapshotEnabled') scheduledQuotaSnapshotEnabled = next;
+      else quotaSnapshotGranularity = next;
+    } catch (error) {
+      showNativeSettingsToast(t('prefs.saveError', { reason: error?.message || t('msg.unknownErr') }));
+    } finally {
+      userActionSeq++;
+      quotaSnapshotSaving = false;
+      syncHostSettingsUi();
+    }
+  }
+
   let autoQuotaRefreshEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_auto_quota_refresh_enabled') : null;
@@ -3526,9 +3642,11 @@
     if (!caps || typeof caps !== 'object') return true;
     const map = {
       '/quota': 'quota',
+      '/get-quota-ledger': 'quotaLedger',
       '/scan': 'scan',
       '/token-history': 'tokenHistory',
       '/record-calls': 'recordCalls',
+      '/quota-autostart-action': 'quotaAutoStart',
       '/record-task-quota': 'recordCalls',
       '/sync-daily-usage-compare': 'settings',
       '/get-settings': 'settings',
@@ -40525,6 +40643,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function reportRendererTaskQuotaOnce(obs, meta = {}) {
     try {
       if (!obs || !obs.taskId || !obs.windows) return;
+      if (state.scan?.isQuotaAutoStartProbe === true || meta?.isQuotaAutoStartProbe === true || obs?.isQuotaAutoStartProbe === true) return;
+      if (typeof __AGContextMeterCore?.isQuotaAutoStartProbeConversation === 'function'
+          && (__AGContextMeterCore.isQuotaAutoStartProbeConversation(state.scan?.session)
+            || __AGContextMeterCore.isQuotaAutoStartProbeConversation(meta)
+            || __AGContextMeterCore.isQuotaAutoStartProbeConversation(obs))) return;
       const key = `${meta.sessionId || ''}::${meta.turnStepIndex ?? obs.taskId}`;
       if (reportedRendererTaskQuota.has(key)) return;
       const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.recordTaskQuota === 'function')
@@ -40559,9 +40682,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   async function recordModelCallsRemote(calls) {
     if (!calls || !calls.length) return { ok: false, changed: false };
+    const filteredCalls = typeof __AGContextMeterCore?.isQuotaAutoStartProbeCall === 'function'
+      ? calls.filter(c => !__AGContextMeterCore.isQuotaAutoStartProbeCall(c))
+      : calls;
+    if (!filteredCalls.length) return { ok: true, changed: false };
     try {
       const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.recordCalls === 'function')
-        ? () => window.contextMeterAPI.recordCalls(calls)
+        ? () => window.contextMeterAPI.recordCalls(filteredCalls)
         : null;
       if (!ipcFn && !hasLiveHttpBridge()) {
         return { ok: false, changed: false };
@@ -40569,7 +40696,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const out = await callBackendWithPriority({
         ipcCall: ipcFn,
         liveRoute: '/record-calls',
-        liveBody: { calls }
+        liveBody: { calls: filteredCalls }
       });
       const res = out.result;
       if (res && res.ok === true) {
@@ -40790,8 +40917,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             speedDisplayMode = savedSpeedMode === 'e2e' ? 'e2e' : 'streaming';
             try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_speed_display_mode', speedDisplayMode); } catch { }
           }
+          scheduledQuotaSnapshotEnabled = (p.scheduledQuotaSnapshotEnabled ?? settingsRes.scheduledQuotaSnapshotEnabled) === true;
+          quotaSnapshotGranularity = (p.quotaSnapshotGranularity ?? settingsRes.quotaSnapshotGranularity) === 'daily' ? 'daily' : '6h';
           const savedAutoQuotaEnabled = p.autoQuotaRefreshEnabled ?? settingsRes.autoQuotaRefreshEnabled;
           const savedAutoQuotaInterval = p.autoQuotaRefreshIntervalMin ?? settingsRes.autoQuotaRefreshIntervalMin;
+          if (!quotaProbeUi.busy) {
+            const next = readQuotaStartOptions(p.quotaAutoStart ?? settingsRes.quotaAutoStart);
+            if (JSON.stringify(next) !== JSON.stringify(quotaAutoStart)) {
+              quotaProbeUi = { audit: quotaProbeUi.audit, cooldowns: quotaProbeUi.cooldowns, pendingCleanup: quotaProbeUi.pendingCleanup };
+            }
+            quotaAutoStart = next;
+          }
           const savedPerTurnQuotaStats = p.perTurnQuotaStatsEnabled ?? settingsRes.perTurnQuotaStatsEnabled;
           const savedDirectBackupQuery = p.directBackupAccountQuotaQueryEnabled ?? settingsRes.directBackupAccountQuotaQueryEnabled;
           if (
@@ -42130,6 +42266,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_DASHBOARD_GRID_MODULE */
   /* @INSERT_NEXT_PROMPT_MODULE */
   /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */
+  function getQuotaAutoStartSummary(nowMs = Date.now()) {
+    const scopeKey = quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey || null;
+    if (typeof __AGContextMeterCore?.summarizeQuotaAutoStartStatus === 'function') {
+      return __AGContextMeterCore.summarizeQuotaAutoStartStatus(
+        { config: quotaAutoStart, cooldowns: quotaProbeUi.cooldowns, audit: quotaProbeUi.audit, pendingCleanup: quotaProbeUi.pendingCleanup },
+        { nowMs, ...(scopeKey ? { accountScopeKey: scopeKey } : {}) }
+      );
+    }
+    return { enabled: false, weeklyEnabled: false, fiveHourEnabled: false, channel: 'conversation_ls', blockReason: 'weekly_disabled', accountBlocked: false, accountBlockedReason: '', accountBlockedUntilMs: null, pendingCleanup: 0, enabledPools: [], pools: {} };
+  }
+
   /* @INSERT_USAGE_BILLING_MODULE */
   const usageBillingCenter = typeof createUsageBillingCenter === 'function' ? createUsageBillingCenter({
     t, locale: () => getPanelDateLocale(),
@@ -42138,7 +42285,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       intervals: accountsUiState.overview?.quotaIntervals,
       accounts: accountsUiState.overview?.accounts, scope: quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey,
       plan: ANTIGRAVITY_TOKEN_DATA.planStatus, raw: ANTIGRAVITY_TOKEN_DATA.rawPayload,
-      snapshot: lastComputedQuotaView || quotaState.snapshot
+      snapshot: lastComputedQuotaView || quotaState.snapshot,
+      quotaAutoStart: getQuotaAutoStartSummary()
     }),
     normalize: (pool, plan, now) => __AGContextMeterCore.normalizeEnterprisePool?.(pool,
       __AGContextMeterCore.classifyEnterpriseOrTeamPlan?.(plan)?.isEnterpriseOrTeam, now) || pool,
@@ -46108,8 +46256,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             hoverCardsEnabled: Boolean(hoverCardsEnabled),
             showTurnFooter: Boolean(showTurnFooterStats),
             speedDisplayMode: speedDisplayMode === 'e2e' ? 'e2e' : 'stream',
+            scheduledQuotaSnapshotEnabled, quotaSnapshotGranularity,
             autoQuotaRefreshEnabled: Boolean(autoQuotaRefreshEnabled),
             autoQuotaRefreshIntervalMin: String(VALID_AUTO_QUOTA_INTERVAL_MINS.includes(Number(autoQuotaRefreshIntervalMin)) ? Number(autoQuotaRefreshIntervalMin) : 15),
+            quotaAutoStartWeekly: quotaAutoStart.weeklyEnabled,
+            quotaAutoStartFive: quotaAutoStart.fiveHourEnabled,
+            quotaAutoStartPools: quotaAutoStart.enabledPools,
             perTurnQuotaStatsEnabled: Boolean(perTurnQuotaStatsEnabled),
             directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
             barFontScale,
@@ -46153,9 +46305,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             cliIcon: (typeof customColors === 'object' && customColors?.cliIcon) || cliIconCustomColor || '#3274f6'
           },
           status: {
+            quotaProbe: quotaProbeUi,
             sidebarContextMenuCompatSupported: isSidebarContextMenuCompatSupported(),
             switchFeedback: {
+              scheduledQuotaSnapshotEnabled: { busy: quotaSnapshotSaving },
               autoHideTopbarOnDock: buildSwFb('autoHideTopbarOnDockedPanel', autoHideTopbarOnDockedPanel),
+              quotaAutoStartWeekly: { busy: quotaProbeUi.saving },
+              quotaAutoStartFive: { busy: quotaProbeUi.saving },
               radialOrb: buildSwFb('radialOrbEnabled', !radialOrbHidden && radialOrbEnabled),
               radialTopbar: buildSwFb('radialTopbarEnabled', radialTopbarEnabled),
               radialBottombar: buildSwFb('radialBottombarEnabled', radialBottombarEnabled),
@@ -46436,8 +46592,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           setSpeedDisplayModeUnified(value, { persist: true });
           return;
         }
+        if (key === 'scheduledQuotaSnapshotEnabled' || key === 'quotaSnapshotGranularity') {
+          void changeQuotaSnapshotSetting(key, value);
+          return;
+        }
         if (key === 'autoQuotaRefreshEnabled') {
           setAutoQuotaSettingsUnified({ autoQuotaRefreshEnabled: Boolean(value) }, { persist: true });
+          return;
+        }
+        if (['quotaAutoStartWeekly', 'quotaAutoStartFive', 'quotaAutoStartPool', 'quotaAutoStartCheck'].includes(key)) {
+          void changeQuotaAutoStart(key, value);
           return;
         }
         if (key === 'autoQuotaRefreshIntervalMin') {
@@ -52712,6 +52876,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             document,
             window,
             lang: langTag,
+            getActiveQuotaScope: () => quotaState?.accountScopeKey,
+            getQuotaLedgerRevision: () => {
+              const last = quotaState?.lastSuccessAtMs || 0;
+              if (!scheduledQuotaSnapshotEnabled) return last;
+              // The scheduler can update SQLite without a local Token event.
+              // Use the existing visible-page sync after the boundary, giving
+              // the host one minute to finish its read. No extra quota RPC.
+              const d = new Date(Date.now() - 60000);
+              const slot = quotaSnapshotGranularity === 'daily' ? 0 : Math.floor(d.getHours() / 6);
+              return [last, d.toDateString(), slot].join('/');
+            },
+            getQuotaLedger: async (query) => {
+              const api = window.contextMeterAPI;
+              const { result } = await callBackendWithPriority({
+                ipcCall: typeof api?.getQuotaLedger === 'function' ? () => api.getQuotaLedger(query) : null,
+                liveRoute: '/get-quota-ledger', liveBody: query
+              });
+              return result;
+            },
             getConversationSnapshot: () => ({ route: state.route || null, scrollTop: Number(el('panel')?.scrollTop || 0) }),
             getInsightsData: () => {
               const csi = state.tokenHistory?.crossSessionInsights || ANTIGRAVITY_TOKEN_DATA?.crossSessionInsights || {};
@@ -52736,6 +52919,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
               try { syncSessionFourViewsHost(); } catch { }
             },
+            isScheduledQuotaSnapshotEnabled: () => scheduledQuotaSnapshotEnabled,
+            onOpenQuotaSettings: () => { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings', section: 'accounts', highlightTarget: true }); },
             onOpenSettings: () => { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings' }); },
             onOpenChat: (info) => openChatFromUsageBilling(info, {}),
             mountCacheRecords: (containerEl, opts = {}) => mountProfileRequestsTable(containerEl, {
@@ -61749,10 +61934,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         && a.stepIndex === b.stepIndex && a.generatorIndex === b.generatorIndex
       );
       const modelConfigsList = state.cascadeModelConfigs || state.scan?.cascadeModelConfigs || [];
+      const currentSessionIsProbe = Boolean(
+        state.scan?.isQuotaAutoStartProbe === true
+        || (typeof __AGContextMeterCore?.isQuotaAutoStartProbeConversation === 'function'
+          && __AGContextMeterCore.isQuotaAutoStartProbeConversation(state.scan?.session))
+      );
       for (let i = 0; i < rows.length; i++) {
         state.observedGeneratorIndices.add(offset + i);
         if (rows[i]?.cascadeId && !sameRouteId(rows[i].cascadeId, id)) continue;
-        const call = parseGeneratorCall ? parseGeneratorCall(rows[i], id, 'desktop', { cascadeModelConfigs: modelConfigsList }) : null;
+        const call = parseGeneratorCall ? parseGeneratorCall(rows[i], id, 'desktop', { cascadeModelConfigs: modelConfigsList, isQuotaAutoStartProbe: currentSessionIsProbe }) : null;
         if (call && call.callId) {
           call.generatorIndex = offset + i;
           const prevSessionCall = state.sessionCallsMap.get(call.callId);
@@ -61874,7 +62064,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 (!prevPendingWm.modelKey || Boolean(wm.modelKey)) &&
                 (!prevPendingWm.isPriced || Boolean(wm.isPriced))
               );
-              if (progressedVsPending || notRegressedVsPending) {
+              if ((progressedVsPending || notRegressedVsPending) && !effectiveCall.isQuotaAutoStartProbe) {
                 const nextPendingCall = prevPending ? mergePendingCallData(prevPending, effectiveCall) : effectiveCall;
                 state.pendingFinalCalls.set(call.callId, nextPendingCall);
               }
@@ -69146,6 +69336,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     resetHeatmapLevels,
     getHeatPreset: () => heatPreset,
     setHeatPreset,
+    getQuotaAutoStartSummary: (nowMs) => getQuotaAutoStartSummary(nowMs),
     getHeatPalette: () => getEffectiveHeatmapScale(),
     getActivePickerSlot: () => activePickerSlot,
     openColorPicker,
