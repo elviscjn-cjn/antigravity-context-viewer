@@ -486,6 +486,25 @@ const {
         box-sizing: border-box;
         transition: border-color 140ms ease, background-color 140ms ease;
       }
+      [data-theme="light"] .ctx-ext-input,
+      [data-theme="light"] .ctx-ext-select-trigger,
+      .vscode-light .ctx-ext-input,
+      .vscode-light .ctx-ext-select-trigger,
+      .th-light .ctx-ext-input,
+      .th-light .ctx-ext-select-trigger {
+        background: var(--ag-ns-input-bg, #ffffff);
+        border-color: var(--ag-ns-border, rgba(15, 23, 42, 0.14));
+        color: var(--ag-ns-text, #18181b);
+      }
+      [data-theme="light"] .ctx-ext-detect-item input[type="checkbox"],
+      [data-theme="light"] .ctx-ext-check input[type="checkbox"],
+      .vscode-light .ctx-ext-detect-item input[type="checkbox"],
+      .vscode-light .ctx-ext-check input[type="checkbox"],
+      .th-light .ctx-ext-detect-item input[type="checkbox"],
+      .th-light .ctx-ext-check input[type="checkbox"] {
+        background: var(--ag-ns-input-bg, #ffffff);
+        border-color: var(--ag-ns-border-strong, rgba(15, 23, 42, 0.28));
+      }
       .ctx-ext-input:focus {
         outline: none;
         box-shadow: none;
@@ -542,14 +561,22 @@ const {
         z-index: 80;
         padding: 5px;
         border-radius: 10px;
-        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.16));
         background: var(--ag-ns-popover-bg, var(--ag-surface-elevated, #1f2028));
         color: var(--ag-ns-text, var(--ag-text-primary, #f3f4f6));
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+        box-shadow: 0 16px 38px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.06);
         display: flex;
         flex-direction: column;
         gap: 2px;
         overflow: visible !important;
+      }
+      [data-theme="light"] .ctx-ext-select-menu,
+      .vscode-light .ctx-ext-select-menu,
+      .th-light .ctx-ext-select-menu {
+        background: var(--ag-ns-popover-bg, #ffffff);
+        border-color: var(--ag-ns-border, rgba(15, 23, 42, 0.14));
+        color: var(--ag-ns-text, #18181b);
+        box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.05);
       }
       .ctx-ext-select-menu[hidden] {
         display: none !important;
@@ -1005,8 +1032,11 @@ const {
       .ctx-ext-subagent-modes {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        justify-content: center;
+        gap: 3px;
         padding: 3px;
+        margin: 0;
+        box-sizing: border-box;
         border-radius: 999px;
         border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.2));
         background: var(--ag-ns-card-bg, rgba(127, 127, 127, 0.06));
@@ -1014,11 +1044,13 @@ const {
       }
       .ctx-ext-subagent-mode-btn {
         appearance: none;
+        margin: 0;
+        box-sizing: border-box;
         border: 1px solid transparent;
         border-radius: 999px;
         background: transparent;
         color: var(--ag-ns-muted, rgba(154, 154, 166, 0.92));
-        padding: 4px 10px;
+        padding: 4px 11px;
         font-size: 11.5px;
         font-weight: 400;
         line-height: 1.3;
@@ -1271,8 +1303,23 @@ const {
             baseUrl: p.baseUrl,
             protocol: p.protocol
           });
+          const bareId = mid.startsWith('cv-') ? mid.slice(3) : mid;
+          const cvId = mid.startsWith('cv-') ? mid : `cv-${mid}`;
+          const upBare = m?.upstreamId ? String(m.upstreamId).trim() : '';
+          const aliases = [
+            `${p.id}::${mid}`,
+            `${p.id}::${bareId}`,
+            `${p.id}::${cvId}`,
+            mid,
+            bareId,
+            cvId
+          ];
+          if (upBare) {
+            aliases.push(upBare, `cv-${upBare}`, `${p.id}::${upBare}`);
+          }
           list.push({
             value: `${p.id}::${mid}`,
+            aliases,
             label,
             subLabel: provLabel,
             brand
@@ -1390,7 +1437,13 @@ const {
         wrap.className = 'ctx-ext-select-wrap';
         if (dataAttrName) wrap.setAttribute(dataAttrName, 'true');
 
-        const selectedItem = choices.find((c) => c.value === value) || null;
+        const matchesChoiceValue = (c, v) => {
+          if (!c) return false;
+          if (c.value === v) return true;
+          if (!v) return false;
+          return Array.isArray(c.aliases) && c.aliases.includes(v);
+        };
+        const selectedItem = choices.find((c) => matchesChoiceValue(c, value)) || null;
         const trigger = doc.createElement('button');
         trigger.type = 'button';
         if (id) trigger.id = id;
@@ -1461,7 +1514,7 @@ const {
           for (const item of choices) {
             const optBtn = doc.createElement('button');
             optBtn.type = 'button';
-            const isSel = item.value === value;
+            const isSel = selectedItem ? (item.value === selectedItem.value) : (item.value === value);
             optBtn.className = 'ctx-ext-select-option' + (isSel ? ' is-selected' : '');
             optBtn.setAttribute('role', 'option');
             optBtn.setAttribute('aria-selected', String(isSel));
