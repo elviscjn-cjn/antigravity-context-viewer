@@ -486,6 +486,25 @@ const {
         box-sizing: border-box;
         transition: border-color 140ms ease, background-color 140ms ease;
       }
+      [data-theme="light"] .ctx-ext-input,
+      [data-theme="light"] .ctx-ext-select-trigger,
+      .vscode-light .ctx-ext-input,
+      .vscode-light .ctx-ext-select-trigger,
+      .th-light .ctx-ext-input,
+      .th-light .ctx-ext-select-trigger {
+        background: var(--ag-ns-input-bg, #ffffff);
+        border-color: var(--ag-ns-border, rgba(15, 23, 42, 0.14));
+        color: var(--ag-ns-text, #18181b);
+      }
+      [data-theme="light"] .ctx-ext-detect-item input[type="checkbox"],
+      [data-theme="light"] .ctx-ext-check input[type="checkbox"],
+      .vscode-light .ctx-ext-detect-item input[type="checkbox"],
+      .vscode-light .ctx-ext-check input[type="checkbox"],
+      .th-light .ctx-ext-detect-item input[type="checkbox"],
+      .th-light .ctx-ext-check input[type="checkbox"] {
+        background: var(--ag-ns-input-bg, #ffffff);
+        border-color: var(--ag-ns-border-strong, rgba(15, 23, 42, 0.28));
+      }
       .ctx-ext-input:focus {
         outline: none;
         box-shadow: none;
@@ -542,14 +561,22 @@ const {
         z-index: 80;
         padding: 5px;
         border-radius: 10px;
-        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.16));
         background: var(--ag-ns-popover-bg, var(--ag-surface-elevated, #1f2028));
         color: var(--ag-ns-text, var(--ag-text-primary, #f3f4f6));
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+        box-shadow: 0 16px 38px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.06);
         display: flex;
         flex-direction: column;
         gap: 2px;
         overflow: visible !important;
+      }
+      [data-theme="light"] .ctx-ext-select-menu,
+      .vscode-light .ctx-ext-select-menu,
+      .th-light .ctx-ext-select-menu {
+        background: var(--ag-ns-popover-bg, #ffffff);
+        border-color: var(--ag-ns-border, rgba(15, 23, 42, 0.14));
+        color: var(--ag-ns-text, #18181b);
+        box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.05);
       }
       .ctx-ext-select-menu[hidden] {
         display: none !important;
@@ -972,6 +999,117 @@ const {
       }
       .ctx-ext-feedback.is-error { color: #f87171; }
       .ctx-ext-feedback.is-ok { color: #10b981; }
+      .ctx-ext-subagent-card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.18));
+        background: color-mix(in srgb, var(--ag-ns-inset-bg, rgba(127, 127, 127, 0.06)) 55%, transparent);
+        overflow: visible !important;
+      }
+      .ctx-ext-subagent-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .ctx-ext-subagent-head {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        flex: 1 1 240px;
+      }
+      .ctx-ext-subagent-title {
+        font-size: 13px;
+        font-weight: 450;
+        color: var(--ag-ns-text, var(--text, inherit));
+        margin: 0;
+      }
+      .ctx-ext-subagent-modes {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 3px;
+        margin: 0;
+        box-sizing: border-box;
+        border-radius: 999px;
+        border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.2));
+        background: var(--ag-ns-card-bg, rgba(127, 127, 127, 0.06));
+        flex-wrap: wrap;
+      }
+      .ctx-ext-subagent-mode-btn {
+        appearance: none;
+        margin: 0;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--ag-ns-muted, rgba(154, 154, 166, 0.92));
+        padding: 4px 11px;
+        font-size: 11.5px;
+        font-weight: 400;
+        line-height: 1.3;
+        cursor: pointer;
+        font-family: inherit;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+      .ctx-ext-subagent-mode-btn:hover {
+        color: var(--ag-ns-text, var(--text, inherit));
+      }
+      .ctx-ext-subagent-mode-btn.is-active {
+        border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 45%, transparent);
+        background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 16%, transparent);
+        color: var(--ag-ns-text, var(--text, inherit));
+        font-weight: 450;
+      }
+      .ctx-ext-subagent-body {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        overflow: visible !important;
+      }
+      .ctx-ext-subagent-slots-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px 10px;
+        margin-top: 8px;
+      }
+      @media (max-width: 680px) {
+        .ctx-ext-subagent-slots-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .ctx-ext-select-opt-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .ctx-ext-select-opt-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ctx-ext-select-opt-sub {
+        font-size: 10.5px;
+        color: var(--ag-ns-muted, rgba(154, 154, 166, 0.85));
+        flex: none;
+        max-width: 110px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ctx-ext-select-menu.is-scrollable {
+        max-height: 240px;
+        overflow-y: auto !important;
+      }
     `;
   }
 
@@ -980,13 +1118,14 @@ const {
     const onRestartLs = options.onRestartLanguageServer;
     const getContainer = options.getContainer;
 
-    let draftConfig = { enabled: false, providers: [] };
+    let draftConfig = { enabled: false, providers: [], subagentRouting: { mode: 'default', targetModelId: '', slotOverrides: {} } };
     let presets = [];
     let prices = {};
     let lsAttached = false;
     let needsLsRestart = false;
     let activeProviderKey = 'deepseek';
     let expandedModelKeys = new Set();
+    let subagentSlotsExpanded = false;
     let detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
     let removedRecords = [];
     let feedbackText = '';
@@ -1111,8 +1250,9 @@ const {
           });
         }
       }
+      const matchedPresetIds = new Set(result.map((item) => item.id));
       for (const p of (draftConfig.providers || [])) {
-        if (!p.preset) {
+        if (!p.preset || !matchedPresetIds.has(p.id)) {
           result.push({
             ...p,
             allowLanHttp: p.allowLanHttp === true,
@@ -1128,7 +1268,72 @@ const {
 
     let workingProviders = [];
 
+    function normalizeSubagentDraft(raw) {
+      const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+      const mode = ['default', 'follow_active', 'custom'].includes(src.mode) ? src.mode : 'default';
+      const targetModelId = typeof src.targetModelId === 'string' ? src.targetModelId.trim() : '';
+      const rawSlots = (src.slotOverrides && typeof src.slotOverrides === 'object' && !Array.isArray(src.slotOverrides))
+        ? src.slotOverrides
+        : {};
+      const slotOverrides = {};
+      for (const slotKey of ['flash_lite', 'flash', 'pro']) {
+        if (typeof rawSlots[slotKey] === 'string' && rawSlots[slotKey].trim()) {
+          slotOverrides[slotKey] = rawSlots[slotKey].trim();
+        }
+      }
+      return { mode, targetModelId, slotOverrides };
+    }
+
+    function collectEnabledExternalModelChoices() {
+      const list = [];
+      for (const p of workingProviders) {
+        if (!p || p.enabled === false) continue;
+        const provLabel = String(p.name || p._preset?.name || p.id || '').trim();
+        for (const m of (p.models || [])) {
+          const mid = String(m?.id || '').trim();
+          if (!mid || m.enabled === false) continue;
+          const label = String(m.label || m.upstreamId || mid).trim();
+          const brand = resolveBrandClient({
+            id: mid,
+            upstreamId: m.upstreamId,
+            label,
+            preset: p.preset,
+            providerId: p.id,
+            providerName: provLabel,
+            baseUrl: p.baseUrl,
+            protocol: p.protocol
+          });
+          const bareId = mid.startsWith('cv-') ? mid.slice(3) : mid;
+          const cvId = mid.startsWith('cv-') ? mid : `cv-${mid}`;
+          const upBare = m?.upstreamId ? String(m.upstreamId).trim() : '';
+          const aliases = [
+            `${p.id}::${mid}`,
+            `${p.id}::${bareId}`,
+            `${p.id}::${cvId}`,
+            mid,
+            bareId,
+            cvId
+          ];
+          if (upBare) {
+            aliases.push(upBare, `cv-${upBare}`, `${p.id}::${upBare}`);
+          }
+          list.push({
+            value: `${p.id}::${mid}`,
+            aliases,
+            label,
+            subLabel: provLabel,
+            brand
+          });
+        }
+      }
+      return list;
+    }
+
     function syncWorkingFromConfig() {
+      draftConfig.subagentRouting = normalizeSubagentDraft(draftConfig.subagentRouting);
+      if (Object.keys(draftConfig.subagentRouting.slotOverrides).length > 0) {
+        subagentSlotsExpanded = true;
+      }
       workingProviders = ensureProviderDrafts();
       if (!workingProviders.some((p) => p._key === activeProviderKey)) {
         activeProviderKey = workingProviders[0]?._key || 'deepseek';
@@ -1185,6 +1390,194 @@ const {
       const doc = container.ownerDocument || document;
       container.replaceChildren();
       container.className = 'ctx-ext-center';
+
+      // 统一管理当前视图内所有自定义下拉浮层的打开与关闭，确保互斥且零监听器泄漏
+      const managedSelects = [];
+      const closeAllSelectMenus = (exceptEntry = null) => {
+        for (const entry of managedSelects) {
+          if (entry !== exceptEntry) entry.close();
+        }
+      };
+      const onGlobalSelectPointerDown = (ev) => {
+        const pathList = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+        for (const entry of managedSelects) {
+          if (entry.isOpen() && !entry.wrap.contains(ev.target) && !pathList.includes(entry.wrap)) {
+            entry.close();
+          }
+        }
+      };
+      const onGlobalSelectKeyDown = (ev) => {
+        if (ev.key !== 'Escape') return;
+        for (const entry of managedSelects) {
+          if (entry.isOpen()) {
+            entry.close();
+            entry.trigger.focus?.();
+          }
+        }
+      };
+      doc.addEventListener('pointerdown', onGlobalSelectPointerDown, true);
+      doc.addEventListener('keydown', onGlobalSelectKeyDown, true);
+      outsideClickCleanup = () => {
+        doc.removeEventListener('pointerdown', onGlobalSelectPointerDown, true);
+        doc.removeEventListener('keydown', onGlobalSelectKeyDown, true);
+      };
+
+      const createFlatSelect = ({
+        id,
+        menuId,
+        dataAttrName,
+        value,
+        choices,
+        placeholder,
+        emptyText,
+        scrollable = false,
+        onChange
+      }) => {
+        const wrap = doc.createElement('div');
+        wrap.className = 'ctx-ext-select-wrap';
+        if (dataAttrName) wrap.setAttribute(dataAttrName, 'true');
+
+        const matchesChoiceValue = (c, v) => {
+          if (!c) return false;
+          if (c.value === v) return true;
+          if (!v) return false;
+          return Array.isArray(c.aliases) && c.aliases.includes(v);
+        };
+        const selectedItem = choices.find((c) => matchesChoiceValue(c, value)) || null;
+        const trigger = doc.createElement('button');
+        trigger.type = 'button';
+        if (id) trigger.id = id;
+        trigger.className = 'ctx-ext-select-trigger';
+        trigger.setAttribute('role', 'combobox');
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.setAttribute('data-value', selectedItem ? selectedItem.value : (value || ''));
+
+        const valMain = doc.createElement('span');
+        valMain.className = 'ctx-ext-select-opt-main';
+        if (selectedItem?.brand) {
+          valMain.appendChild(createBrandSvgElement(doc, selectedItem.brand, 14));
+        }
+        const valText = doc.createElement('span');
+        valText.className = 'ctx-ext-select-value';
+        valText.textContent = selectedItem
+          ? selectedItem.label
+          : (value ? value : (placeholder || ''));
+        valMain.appendChild(valText);
+        trigger.appendChild(valMain);
+
+        const chevronSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        chevronSvg.setAttribute('viewBox', '0 0 16 16');
+        chevronSvg.setAttribute('fill', 'none');
+        chevronSvg.setAttribute('aria-hidden', 'true');
+        chevronSvg.classList.add('ctx-ext-select-chevron');
+        const chevronPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        chevronPath.setAttribute('d', 'M4.2 6.2L8 10L11.8 6.2');
+        chevronPath.setAttribute('stroke', 'currentColor');
+        chevronPath.setAttribute('stroke-width', '1.6');
+        chevronPath.setAttribute('stroke-linecap', 'round');
+        chevronPath.setAttribute('stroke-linejoin', 'round');
+        chevronSvg.appendChild(chevronPath);
+        trigger.appendChild(chevronSvg);
+
+        const menu = doc.createElement('div');
+        if (menuId) menu.id = menuId;
+        menu.className = 'ctx-ext-select-menu' + (scrollable ? ' is-scrollable' : '');
+        menu.setAttribute('role', 'listbox');
+        menu.hidden = true;
+
+        const entry = {
+          wrap,
+          trigger,
+          isOpen: () => !menu.hidden,
+          close: () => {
+            wrap.classList.remove('is-open');
+            trigger.setAttribute('aria-expanded', 'false');
+            menu.hidden = true;
+          },
+          open: () => {
+            closeAllSelectMenus(entry);
+            wrap.classList.add('is-open');
+            trigger.setAttribute('aria-expanded', 'true');
+            menu.hidden = false;
+          }
+        };
+        managedSelects.push(entry);
+
+        if (!choices.length && emptyText) {
+          const emptyHint = doc.createElement('div');
+          emptyHint.className = 'ctx-ext-desc';
+          emptyHint.style.padding = '6px 8px';
+          emptyHint.textContent = emptyText;
+          menu.appendChild(emptyHint);
+        } else {
+          for (const item of choices) {
+            const optBtn = doc.createElement('button');
+            optBtn.type = 'button';
+            const isSel = selectedItem ? (item.value === selectedItem.value) : (item.value === value);
+            optBtn.className = 'ctx-ext-select-option' + (isSel ? ' is-selected' : '');
+            optBtn.setAttribute('role', 'option');
+            optBtn.setAttribute('aria-selected', String(isSel));
+            optBtn.setAttribute('data-value', item.value);
+
+            const left = doc.createElement('span');
+            left.className = 'ctx-ext-select-opt-main';
+            if (item.brand) left.appendChild(createBrandSvgElement(doc, item.brand, 14));
+            const optLabel = doc.createElement('span');
+            optLabel.className = 'ctx-ext-select-opt-label';
+            optLabel.textContent = item.label;
+            left.appendChild(optLabel);
+            if (item.subLabel) {
+              const subEl = doc.createElement('span');
+              subEl.className = 'ctx-ext-select-opt-sub';
+              subEl.textContent = item.subLabel;
+              left.appendChild(subEl);
+            }
+            optBtn.appendChild(left);
+
+            const checkSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            checkSvg.setAttribute('viewBox', '0 0 16 16');
+            checkSvg.setAttribute('fill', 'none');
+            checkSvg.setAttribute('aria-hidden', 'true');
+            checkSvg.classList.add('ctx-ext-select-check');
+            const checkPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+            checkPath.setAttribute('d', 'M3.5 8.2L6.6 11.3L12.6 5');
+            checkPath.setAttribute('stroke', 'currentColor');
+            checkPath.setAttribute('stroke-width', '1.8');
+            checkPath.setAttribute('stroke-linecap', 'round');
+            checkPath.setAttribute('stroke-linejoin', 'round');
+            checkSvg.appendChild(checkPath);
+            optBtn.appendChild(checkSvg);
+
+            optBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              entry.close();
+              if (typeof onChange === 'function') onChange(item.value, item);
+            });
+            menu.appendChild(optBtn);
+          }
+        }
+
+        trigger.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (menu.hidden) entry.open();
+          else entry.close();
+        });
+        trigger.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape') {
+            entry.close();
+          } else if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
+            if (menu.hidden) {
+              ev.preventDefault();
+              entry.open();
+            }
+          }
+        });
+
+        wrap.appendChild(trigger);
+        wrap.appendChild(menu);
+        return wrap;
+      };
 
       // 1. 顶部主卡片 Header
       const header = doc.createElement('div');
@@ -1288,6 +1681,150 @@ const {
       }
       container.appendChild(lsBanner);
 
+      // 2.5 子代理模型 DIY 路由设置区（跨服务商全局策略，扁平原生胶囊 + 自定义下拉）
+      draftConfig.subagentRouting = normalizeSubagentDraft(draftConfig.subagentRouting);
+      const subCfg = draftConfig.subagentRouting;
+      const enabledChoices = collectEnabledExternalModelChoices();
+      const subCard = doc.createElement('div');
+      subCard.className = 'ctx-ext-subagent-card';
+      subCard.id = 'ctx-ext-subagent-card';
+      subCard.setAttribute('data-subagent-mode-current', subCfg.mode);
+
+      const subTop = doc.createElement('div');
+      subTop.className = 'ctx-ext-subagent-top';
+
+      const subHead = doc.createElement('div');
+      subHead.className = 'ctx-ext-subagent-head';
+      const subTitle = doc.createElement('div');
+      subTitle.className = 'ctx-ext-subagent-title';
+      subTitle.textContent = trExt('extModels.subagent.title', null, 'Subagent Model Routing');
+      const subDesc = doc.createElement('p');
+      subDesc.className = 'ctx-ext-desc';
+      subDesc.textContent = trExt('extModels.subagent.desc', null, 'Customize which external model subagent calls use; lightweight internal host checks stay direct.');
+      subHead.appendChild(subTitle);
+      subHead.appendChild(subDesc);
+
+      const subModes = doc.createElement('div');
+      subModes.className = 'ctx-ext-subagent-modes';
+      subModes.setAttribute('role', 'radiogroup');
+      subModes.setAttribute('aria-label', subTitle.textContent);
+      const modeSpecs = [
+        ['default', trExt('extModels.subagent.modeDefault', null, 'Host Default')],
+        ['follow_active', trExt('extModels.subagent.modeFollowActive', null, 'Follow Active External')],
+        ['custom', trExt('extModels.subagent.modeCustom', null, 'Custom DIY')]
+      ];
+      for (const [mVal, mLabel] of modeSpecs) {
+        const mBtn = doc.createElement('button');
+        mBtn.type = 'button';
+        const isAct = subCfg.mode === mVal;
+        mBtn.className = 'ctx-ext-subagent-mode-btn' + (isAct ? ' is-active' : '');
+        mBtn.setAttribute('role', 'radio');
+        mBtn.setAttribute('aria-checked', String(isAct));
+        mBtn.setAttribute('data-subagent-mode', mVal);
+        mBtn.textContent = mLabel;
+        mBtn.addEventListener('click', () => {
+          if (subCfg.mode === mVal) return;
+          subCfg.mode = mVal;
+          if (mVal === 'custom' && !subCfg.targetModelId && enabledChoices.length > 0) {
+            subCfg.targetModelId = enabledChoices[0].value;
+          }
+          markDirty();
+          render();
+        });
+        subModes.appendChild(mBtn);
+      }
+
+      subTop.appendChild(subHead);
+      subTop.appendChild(subModes);
+      subCard.appendChild(subTop);
+
+      if (subCfg.mode === 'follow_active') {
+        const followHint = doc.createElement('div');
+        followHint.className = 'ctx-ext-desc';
+        followHint.setAttribute('data-subagent-follow-hint', 'true');
+        followHint.textContent = trExt('extModels.subagent.followHint', null, 'Subagents inherit the active external model from the main chat; native sessions and internal host requests stay direct.');
+        subCard.appendChild(followHint);
+      } else if (subCfg.mode === 'custom') {
+        const subBody = doc.createElement('div');
+        subBody.className = 'ctx-ext-subagent-body';
+
+        const targetField = doc.createElement('div');
+        targetField.className = 'ctx-ext-field';
+        const targetLbl = doc.createElement('span');
+        targetLbl.className = 'ctx-ext-label';
+        targetLbl.textContent = trExt('extModels.subagent.targetLabel', null, 'Default Subagent Model');
+        targetField.appendChild(targetLbl);
+        targetField.appendChild(createFlatSelect({
+          id: 'ctx-ext-subagent-target-trigger',
+          menuId: 'ctx-ext-subagent-target-menu',
+          dataAttrName: 'data-ext-subagent-target-select',
+          value: subCfg.targetModelId,
+          choices: enabledChoices,
+          placeholder: enabledChoices.length
+            ? trExt('extModels.subagent.selectPlaceholder', null, 'Select an enabled external model')
+            : trExt('extModels.subagent.noModelsHint', null, 'Enable at least one external model below first'),
+          emptyText: trExt('extModels.subagent.noModelsHint', null, 'Enable at least one external model below first'),
+          scrollable: true,
+          onChange: (nextVal) => {
+            if (subCfg.targetModelId === nextVal) return;
+            subCfg.targetModelId = nextVal;
+            markDirty();
+            render();
+          }
+        }));
+        subBody.appendChild(targetField);
+
+        const slotsDetails = doc.createElement('details');
+        slotsDetails.className = 'ctx-ext-pricing-details ctx-ext-subagent-slots';
+        slotsDetails.open = subagentSlotsExpanded;
+        slotsDetails.addEventListener('toggle', () => {
+          subagentSlotsExpanded = slotsDetails.open;
+        });
+        const slotsSum = doc.createElement('summary');
+        slotsSum.textContent = trExt('extModels.subagent.slotOverridesToggle', null, 'Per-Tier Slot Overrides (Optional)');
+        slotsDetails.appendChild(slotsSum);
+
+        const slotsGrid = doc.createElement('div');
+        slotsGrid.className = 'ctx-ext-subagent-slots-grid';
+        const inheritLabel = trExt('extModels.subagent.inheritDefault', null, 'Follow Default Subagent Model');
+        const slotChoices = [{ value: '', label: inheritLabel }, ...enabledChoices];
+        const slotDefs = [
+          ['flash_lite', trExt('extModels.subagent.slotFlashLite', null, 'Flash Lite Slot')],
+          ['flash', trExt('extModels.subagent.slotFlash', null, 'Flash Slot')],
+          ['pro', trExt('extModels.subagent.slotPro', null, 'Pro Slot')]
+        ];
+        for (const [slotKey, slotLabel] of slotDefs) {
+          const sField = doc.createElement('div');
+          sField.className = 'ctx-ext-field';
+          const sLbl = doc.createElement('span');
+          sLbl.className = 'ctx-ext-label';
+          sLbl.textContent = slotLabel;
+          sField.appendChild(sLbl);
+          sField.appendChild(createFlatSelect({
+            id: `ctx-ext-subagent-slot-${slotKey}-trigger`,
+            menuId: `ctx-ext-subagent-slot-${slotKey}-menu`,
+            dataAttrName: `data-ext-subagent-slot-${slotKey}`,
+            value: subCfg.slotOverrides[slotKey] || '',
+            choices: slotChoices,
+            placeholder: inheritLabel,
+            scrollable: true,
+            onChange: (nextVal) => {
+              const prevVal = subCfg.slotOverrides[slotKey] || '';
+              if (prevVal === nextVal) return;
+              if (nextVal) subCfg.slotOverrides[slotKey] = nextVal;
+              else delete subCfg.slotOverrides[slotKey];
+              markDirty();
+              render();
+            }
+          }));
+          slotsGrid.appendChild(sField);
+        }
+        slotsDetails.appendChild(slotsGrid);
+        subBody.appendChild(slotsDetails);
+        subCard.appendChild(subBody);
+      }
+      container.appendChild(subCard);
+
       // 3. 服务商分段胶囊栏
       const tabsBar = doc.createElement('div');
       tabsBar.className = 'ctx-ext-provider-tabs';
@@ -1383,128 +1920,22 @@ const {
             ? [['claude', 'Anthropic Messages']]
             : [['chat', 'OpenAI Chat Completions'], ['responses', 'OpenAI Responses'], ['claude', 'Anthropic Messages']]);
         const curProtoChoice = protoChoices.find(([val]) => val === cur.protocol) || protoChoices[0];
-        const protoWrap = doc.createElement('div');
-        protoWrap.className = 'ctx-ext-select-wrap';
-        protoWrap.setAttribute('data-ext-protocol-select', 'true');
-
-        const protoTrigger = doc.createElement('button');
-        protoTrigger.type = 'button';
-        protoTrigger.id = 'ctx-ext-protocol-trigger';
-        protoTrigger.className = 'ctx-ext-select-trigger';
-        protoTrigger.setAttribute('role', 'combobox');
-        protoTrigger.setAttribute('aria-haspopup', 'listbox');
-        protoTrigger.setAttribute('aria-expanded', 'false');
-        protoTrigger.setAttribute('data-value', curProtoChoice[0]);
-
-        const protoValueEl = doc.createElement('span');
-        protoValueEl.className = 'ctx-ext-select-value';
-        protoValueEl.textContent = curProtoChoice[1];
-        protoTrigger.appendChild(protoValueEl);
-
-        const chevronSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        chevronSvg.setAttribute('viewBox', '0 0 16 16');
-        chevronSvg.setAttribute('fill', 'none');
-        chevronSvg.setAttribute('aria-hidden', 'true');
-        chevronSvg.classList.add('ctx-ext-select-chevron');
-        const chevronPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-        chevronPath.setAttribute('d', 'M4.2 6.2L8 10L11.8 6.2');
-        chevronPath.setAttribute('stroke', 'currentColor');
-        chevronPath.setAttribute('stroke-width', '1.6');
-        chevronPath.setAttribute('stroke-linecap', 'round');
-        chevronPath.setAttribute('stroke-linejoin', 'round');
-        chevronSvg.appendChild(chevronPath);
-        protoTrigger.appendChild(chevronSvg);
-
-        const protoMenu = doc.createElement('div');
-        protoMenu.id = 'ctx-ext-protocol-menu';
-        protoMenu.className = 'ctx-ext-select-menu';
-        protoMenu.setAttribute('role', 'listbox');
-        protoMenu.hidden = true;
-
-        const closeProtoMenu = () => {
-          protoWrap.classList.remove('is-open');
-          protoTrigger.setAttribute('aria-expanded', 'false');
-          protoMenu.hidden = true;
-        };
-        const openProtoMenu = () => {
-          protoWrap.classList.add('is-open');
-          protoTrigger.setAttribute('aria-expanded', 'true');
-          protoMenu.hidden = false;
-        };
-
-        for (const [val, text] of protoChoices) {
-          const optBtn = doc.createElement('button');
-          optBtn.type = 'button';
-          optBtn.className = 'ctx-ext-select-option' + (cur.protocol === val ? ' is-selected' : '');
-          optBtn.setAttribute('role', 'option');
-          optBtn.setAttribute('aria-selected', String(cur.protocol === val));
-          optBtn.setAttribute('data-value', val);
-          const optLabel = doc.createElement('span');
-          optLabel.textContent = text;
-          optBtn.appendChild(optLabel);
-          const checkSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          checkSvg.setAttribute('viewBox', '0 0 16 16');
-          checkSvg.setAttribute('fill', 'none');
-          checkSvg.setAttribute('aria-hidden', 'true');
-          checkSvg.classList.add('ctx-ext-select-check');
-          const checkPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-          checkPath.setAttribute('d', 'M3.5 8.2L6.6 11.3L12.6 5');
-          checkPath.setAttribute('stroke', 'currentColor');
-          checkPath.setAttribute('stroke-width', '1.8');
-          checkPath.setAttribute('stroke-linecap', 'round');
-          checkPath.setAttribute('stroke-linejoin', 'round');
-          checkSvg.appendChild(checkPath);
-          optBtn.appendChild(checkSvg);
-          optBtn.addEventListener('click', (ev) => {
-            ev.stopPropagation();
+        const protoWrap = createFlatSelect({
+          id: 'ctx-ext-protocol-trigger',
+          menuId: 'ctx-ext-protocol-menu',
+          dataAttrName: 'data-ext-protocol-select',
+          value: curProtoChoice[0],
+          choices: protoChoices.map(([val, text]) => ({ value: val, label: text })),
+          onChange: (val) => {
             const changed = cur.protocol !== val;
             cur.protocol = val;
             if (cur._preset?.bases && cur._preset.bases[cur.protocol]) {
               cur.baseUrl = cur._preset.bases[cur.protocol];
             }
-            closeProtoMenu();
             if (changed) markDirty();
             render();
-          });
-          protoMenu.appendChild(optBtn);
-        }
-
-        protoTrigger.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          if (protoMenu.hidden) openProtoMenu();
-          else closeProtoMenu();
-        });
-        protoTrigger.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Escape') {
-            closeProtoMenu();
-          } else if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
-            if (protoMenu.hidden) {
-              ev.preventDefault();
-              openProtoMenu();
-            }
           }
         });
-        const onDocOutside = (ev) => {
-          if (protoMenu.hidden) return;
-          const pathList = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
-          if (protoWrap.contains(ev.target) || pathList.includes(protoWrap)) return;
-          closeProtoMenu();
-        };
-        const onDocEsc = (ev) => {
-          if (ev.key === 'Escape' && !protoMenu.hidden) {
-            closeProtoMenu();
-            protoTrigger.focus?.();
-          }
-        };
-        doc.addEventListener('pointerdown', onDocOutside, true);
-        doc.addEventListener('keydown', onDocEsc, true);
-        outsideClickCleanup = () => {
-          doc.removeEventListener('pointerdown', onDocOutside, true);
-          doc.removeEventListener('keydown', onDocEsc, true);
-        };
-
-        protoWrap.appendChild(protoTrigger);
-        protoWrap.appendChild(protoMenu);
         grid.appendChild(makeField(trExt('extModels.field.protocol', null, 'Protocol'), protoWrap, false, true));
 
         const baseInp = doc.createElement('input');
@@ -2243,6 +2674,7 @@ const {
         const res = await callApi({
           save: {
             enabled: Boolean(draftConfig.enabled),
+            subagentRouting: normalizeSubagentDraft(draftConfig.subagentRouting),
             providers: providersToSave,
             removed: removedRecords
           }
@@ -2295,7 +2727,15 @@ const {
       render,
       save,
       setActiveProvider: (key) => { activeProviderKey = key; render(); },
-      getState: () => ({ enabled: draftConfig.enabled, activeProviderKey, lsAttached, needsLsRestart, isDirty, providerCount: workingProviders.length })
+      getState: () => ({
+        enabled: draftConfig.enabled,
+        subagentRouting: normalizeSubagentDraft(draftConfig.subagentRouting),
+        activeProviderKey,
+        lsAttached,
+        needsLsRestart,
+        isDirty,
+        providerCount: workingProviders.length
+      })
     };
   }
 

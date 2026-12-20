@@ -6431,5 +6431,22 @@
   "composer.daily.legendToday": "오늘",
   "composer.daily.legendYesterday": "어제 동시각",
   "composer.daily.barTodayShort": "오늘",
-  "composer.daily.barYesterdayShort": "어제"
+  "composer.daily.barYesterdayShort": "어제",
+  "extModels.subagent.title": "서브에이전트 모델 라우팅",
+  "extModels.subagent.desc": "서브에이전트 호출에 사용할 외부 모델을 직접 지정합니다. 호스트 내부 경량 검사는 그대로 직결됩니다.",
+  "extModels.subagent.modeDefault": "호스트 기본값",
+  "extModels.subagent.modeFollowActive": "현재 외부 모델 따라가기",
+  "extModels.subagent.modeCustom": "사용자 지정",
+  "extModels.subagent.followHint": "메인 대화에서 외부 모델을 쓰면 서브에이전트도 같은 모델을 사용합니다. 기본 모델 대화나 내부 요청은 공식 경로로 유지됩니다.",
+  "extModels.subagent.targetLabel": "기본 서브에이전트 모델",
+  "extModels.subagent.selectPlaceholder": "활성화된 외부 모델 선택",
+  "extModels.subagent.noModelsHint": "먼저 아래에서 외부 모델을 하나 이상 활성화하세요",
+  "extModels.subagent.slotOverridesToggle": "모델 등급별 개별 지정 (선택)",
+  "extModels.subagent.slotFlashLite": "Flash Lite 슬롯",
+  "extModels.subagent.slotFlash": "Flash 슬롯",
+  "extModels.subagent.slotPro": "Pro 슬롯",
+  "extModels.subagent.inheritDefault": "위의 기본 서브에이전트 모델 따르기",
+  "compactRightPane.quotaSharedPool": "공유 풀",
+  "compactRightPane.quotaEnterpriseSharedHint": "기업 공유 할당량 풀",
+  "compactRightPane.quotaEnterprisePaygHint": "토큰당 API 요금 청구"
 }

@@ -584,6 +584,21 @@ test('Wave 2 Slice A: buildLeftToRightHeatmapModel supports optional heatThresho
   assert.equal(sessModel.scaleSpec, null);
 });
 
+test('future-only Token data cannot move the start of the grid beyond today or change its scale', () => {
+  const { insightsMod } = createInsightsHeatmapHarness();
+  const opts = { metric: 'tokens', todayStr: '2026-12-10', firstUseDate: '2027-02-01',
+    heatThresholdConfig: { mode: 'absolute', thresholdsM: [3, 15, 60] } };
+  const future = { '2027-02-01': { total: 900e6 } };
+  const empty = insightsMod.buildLeftToRightHeatmapModel(future, opts);
+  assert.equal(empty.earliestDate, opts.todayStr);
+  assert.equal(empty.maxValue, 0);
+  assert.ok(empty.columns.flatMap(c => c.days).some(d => d.isToday));
+  const real = insightsMod.buildLeftToRightHeatmapModel({ ...future, '2026-12-08': { total: 40e6, tokens: 1 } }, opts);
+  const day = real.columns.flatMap(c => c.days).find(d => d.date === '2026-12-08');
+  assert.equal(real.maxValue, 40e6);
+  assert.equal(day.level, 3, 'use the same total as the eight-week chart and the threshold sample');
+});
+
 test('Wave 2 Slice A: light and dark host themes preserve theme attributes and future/level cell contracts', () => {
   for (const theme of ['dark', 'light']) {
     const h = createInsightsHeatmapHarness({

@@ -327,6 +327,26 @@ test('default-off zero noise: renders 0 auto-start chips and keeps row DOM ident
   }
 });
 
+test('shared and PAYG placeholders retain the enterprise row without personal auto-start controls', () => {
+  const nowMs = Date.UTC(2026, 11, 20, 10);
+  const view = makeView();
+  const pool = view.pools[0];
+  const summary = core.summarizeQuotaAutoStartStatus({
+    config: { weeklyEnabled: true, fiveHourEnabled: true, enabledPools: [pool.poolKey] },
+    cooldowns: [{ account: '…cdef', poolKey: pool.poolKey, windowKey: 'weekly', reason: 'cooldown', untilMs: nowMs + 900000 }]
+  }, { nowMs });
+  const env = createQuotaBoardSandbox({ getQuotaAutoStartSummary: () => summary });
+  for (const [quotaModel, key] of [['enterprise_shared', 'shared'], ['payg_usage', 'payg']]) {
+    const flags = { quotaModel, isEnterpriseShared: true, remainingFraction: null };
+    Object.assign(pool, flags, { buckets: [{ ...flags, bucketId: 'enterprise-shared', windowKey: key, windowShort: 'TEAM' }] });
+    const rows = env.buildQuotaBoardItemsFromView(view, nowMs).items.filter(i => i.groupId === 'gemini');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].windowKey, key);
+    assert.equal(rows[0].isEnterpriseShared, true);
+    assert.equal(rows[0].autoStartBadge, null);
+  }
+});
+
 test('armed visibility: shown only on full unstarted windows (pct >= 99.99 && !started), hidden on started windows and 5h when fiveHourEnabled=false', () => {
   const nowMs = Date.UTC(2026, 11, 20, 10, 0);
   const summary7dOnly = core.summarizeQuotaAutoStartStatus({
@@ -444,6 +464,37 @@ test('started windows still surface cooldown, in_flight, and paused states; live
   assert.equal(ctrl.getDebugState().rows.find(r => r.id === 'gemini-7d').autoStartState, 'armed');
 });
 
+test('board ignores invalid balances and timers, and ticks never expire undated pauses or in-flight work', () => {
+  const now = Date.UTC(2026, 11, 20, 10);
+  const pool = 'shared_gemini_main';
+  const summary = core.summarizeQuotaAutoStartStatus({
+    config: { weeklyEnabled: true, enabledPools: [pool] }
+  }, { nowMs: now });
+  const env = createQuotaBoardSandbox({ getQuotaAutoStartSummary: () => summary });
+  const ctrl = env.createQuotaBoardController(env.boardEl, {});
+  const update = gem7d => {
+    const spec = env.buildQuotaBoardItemsFromView(makeView({ gem7d }), now);
+    ctrl.syncStatic(spec.items, { forceStatic: true });
+  };
+  const state = () => ctrl.getDebugState().rows.find(r => r.id === 'gemini-7d').autoStartState;
+  for (const bad of [
+    { remainingFraction: 1.01 },
+    { remainingFraction: 1, disabled: true },
+    { remainingFraction: 1, hasResetTime: true, resetAtMs: null },
+    { remainingFraction: 1, hasResetTime: false, resetAtMs: now + 60000 }
+  ]) {
+    update(bad);
+    assert.equal(state(), null, JSON.stringify(bad));
+  }
+  for (const status of ['paused', 'in_flight']) {
+    summary.pools[pool].windows.weekly = { enabled: true, state: status, untilMs: null };
+    update({ remainingFraction: 1, hasResetTime: false });
+    assert.equal(state(), status);
+    ctrl.tickLiveCountdowns(now + 1000);
+    assert.equal(state(), status);
+  }
+});
+
 test('multi-account scope isolation: Account A block/cooldown never bleeds into Account B', () => {
   const nowMs = Date.UTC(2026, 11, 20, 10, 0);
   const acctA = 'acct_aaaaaaaaaaaaaaaa';
@@ -473,6 +524,27 @@ test('multi-account scope isolation: Account A block/cooldown never bleeds into 
   const dump = [chip.textContent, chip.title, chip.getAttribute('aria-label')].join(' ');
   assert.equal(dump.includes(acctA), false);
   assert.equal(dump.includes(acctB), false);
+});
+
+test('the 7D window takes priority and a 5H badge opens its own setting only after the weekly timer starts', () => {
+  const nowMs = Date.UTC(2026, 11, 20, 10);
+  const summary = core.summarizeQuotaAutoStartStatus({
+    config: { weeklyEnabled: true, fiveHourEnabled: true, enabledPools: ['shared_gemini_main'] }
+  }, { nowMs });
+  const env = createQuotaBoardSandbox({ getQuotaAutoStartSummary: () => summary });
+  const clicks = [];
+  const ctrl = env.createQuotaBoardController(env.boardEl, { onOpenAutoStartSettings: info => clicks.push(info.targetId) });
+  const render = opts => {
+    const spec = env.buildQuotaBoardItemsFromView(makeView(opts), nowMs);
+    ctrl.syncStatic(spec.items, { forceStatic: true });
+    return ctrl.getDebugState().rows.filter(r => r.autoStartState === 'armed').map(r => r.id);
+  };
+  assert.deepEqual([...render({})], ['gemini-7d']);
+  assert.deepEqual([...render({ gem5h: { remainingFraction: 0 } })], []);
+  assert.deepEqual([...render({ gem5h: { remainingFraction: 1, disabled: true } })], []);
+  assert.deepEqual([...render({ gem7d: { remainingFraction: 0.9, hasResetTime: true, resetAtMs: nowMs + 3600000 } })], ['gemini-5h']);
+  env.boardEl.querySelector('.qb-autostart-chip').click();
+  assert.deepEqual(clicks, ['ag-ns-row-quotaAutoStartFive']);
 });
 
 test('click-to-settings callback fires with targetId and stops event propagation; non-clickable mode renders span', () => {
@@ -611,10 +683,97 @@ test('RTL Arabic (ar) rendering and 21/21 locale parity with zero parentheses', 
   }
 });
 
-test('main.js surgical wiring: scoped getQuotaAutoStartSummary, settings jump, board refresh, and usageBillingCenter getQuotaLedger', () => {
-  assert.match(MAIN_SRC, /function getQuotaAutoStartSummary\(scopeOrNow,\s*maybeNow\)/);
-  assert.match(MAIN_SRC, /getQuotaAutoStartSummary:\s*\(nowMs\)\s*=>\s*getQuotaAutoStartSummary\(nowMs\)/);
-  assert.match(MAIN_SRC, /onOpenAutoStartSettings:\s*\(info\)\s*=>\s*\{[\s\S]{0,300}targetId:\s*info\?\.targetId\s*\|\|\s*'ag-ns-row-quotaAutoStartWeekly'/);
-  assert.match(MAIN_SRC, /createUsageBillingCenter\(\{[\s\S]{0,500}getQuotaLedger:\s*async\s*\(scopeOrQuery\)\s*=>[\s\S]{0,300}profileOverview:\s*true[\s\S]{0,300}liveRoute:\s*'\/get-quota-ledger'/);
+test('billing and board share scoped status, ignore late results and reflect opt-out without opening settings', async () => {
+  const slice = (from, to) => {
+    const start = MAIN_SRC.indexOf(from);
+    const end = MAIN_SRC.indexOf(to, start + from.length);
+    assert.ok(start >= 0 && end > start);
+    return MAIN_SRC.slice(start, end);
+  };
+  const a = 'acct_aaaa11112222cdef', b = 'acct_bbbb44445555cdef';
+  const pool = 'shared_gemini_main';
+  const opts = { weeklyEnabled: true, enabledPools: [pool] };
+  const requests = [], paints = [];
+  const quotaState = { accountScopeKey: a };
+  const state = { disposed: false };
+  let clock = Date.UTC(2026, 11, 20);
+  const context = {
+    __AGContextMeterCore: core, quotaState, state, opts, accountsUiState: {}, lastComputedQuotaView: null,
+    ANTIGRAVITY_TOKEN_DATA: {}, quotaBoardCtrl: {}, hasLiveHttpBridge: () => false,
+    Date: class extends Date { static now() { return clock; } },
+    window: { contextMeterAPI: { quotaAutoStartAction: body => new Promise(resolve => requests.push({ body, resolve })) } },
+    callBackendWithPriority: async ({ ipcCall }) => ({ result: await ipcCall() }),
+    renderQuotaBoard: () => paints.push('board'), syncHostSettingsUi: () => {},
+    usageBillingCenter: { refreshQuotaStatus: () => paints.push('billing') }
+  };
+  const readStart = MAIN_SRC.indexOf('read: () =>', MAIN_SRC.indexOf('const usageBillingCenter ='));
+  const readEnd = MAIN_SRC.indexOf('normalize:', readStart);
+  assert.ok(readStart > 0 && readEnd > readStart);
+  const env = vm.runInNewContext([
+    'let userActionSeq = 0;',
+    slice('const quotaProbePools = [', '// 全局自动查询额度总开关'),
+    slice('function getQuotaAutoStartSummary(', '/* @INSERT_USAGE_BILLING_MODULE */'),
+    '({ readStatus: getQuotaAutoStartSummary, hydrate: hydrateQuotaAutoStartStatusIfNeeded,',
+    'enable: () => { quotaAutoStart = readQuotaStartOptions(opts); },',
+    MAIN_SRC.slice(readStart, readEnd), '})'
+  ].join('\n'), context);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const reply = (config, cooldowns = []) => ({ ok: true, scoped: true, config, cooldowns });
+  env.read();
+  assert.equal(requests.length, 0, 'default off');
+  env.enable();
+  env.read();
+  env.read();
+  void env.hydrate(clock);
+  assert.equal(requests.length, 1, 'billing alone starts a read and board coalesces');
+  assert.equal(requests[0].body.accountScopeKey, a);
+  assert.equal(env.readStatus(a, clock)?.pools[pool]?.state ?? null, null, 'unverified status stays hidden');
+  quotaState.accountScopeKey = b;
+  env.read();
+  assert.equal(requests[1].body.accountScopeKey, b);
+  requests[1].resolve(reply(opts, [{ account: '…cdef', untilMs: clock + 90000, reason: 'http_429' }]));
+  await flush();
+  assert.equal(env.read().quotaAutoStart.pools[pool].state, 'paused');
+  assert.equal(env.readStatus({ accountScopeKey: b, nowMs: clock + 100000 }).pools[pool].state, 'armed');
+  assert.equal(env.readStatus(a, clock), null);
+  assert.ok(paints.includes('billing') && paints.includes('board'));
+  requests[0].resolve(reply({ weeklyEnabled: false }));
+  await flush();
+  assert.equal(env.readStatus(clock).pools[pool].state, 'paused');
+  clock += 31000;
+  env.read();
+  requests[2].resolve(reply({ weeklyEnabled: false }));
+  await flush();
+  assert.equal(env.readStatus(clock).weeklyEnabled, false, 'another client disabled auto-start');
+  env.read();
+  assert.equal(requests.length, 3);
+  env.enable();
+  quotaState.accountScopeKey = a;
+  env.read();
+  state.disposed = true;
+  const before = paints.length;
+  requests[3].resolve(reply(opts));
+  await flush();
+  assert.equal(paints.length, before);
+});
+
+test('the board opens the common settings route and billing uses a bounded weekly query', async () => {
+  const sections = [], queries = [];
+  const snippet = MAIN_SRC.match(/onOpenAutoStartSettings:\s*(\(info\)\s*=>\s*\{[^\n]*\n[\s\S]*?\n      \})/);
+  assert.ok(snippet);
+  const open = vm.runInNewContext('(' + snippet[1] + ')', { openContextSettings: o => sections.push(o.section) });
+  open({ targetId: 'ag-ns-row-quotaAutoStartFive' });
+  open();
+  assert.deepEqual(sections, ['ag-ns-row-quotaAutoStartFive', 'ag-ns-row-quotaAutoStartWeekly']);
+  const start = MAIN_SRC.indexOf('getQuotaLedger: (accountScopeKey)', MAIN_SRC.indexOf('const usageBillingCenter ='));
+  const method = MAIN_SRC.slice(start, MAIN_SRC.indexOf('read: () =>', start));
+  const deps = vm.runInNewContext('({' + method + '})', { getQuotaLedger: query => queries.push(query) });
+  const scope = 'acct_1111222233334444';
+  await deps.getQuotaLedger(scope);
+  assert.equal(queries[0].accountScopeKey, scope);
+  assert.equal(queries[0].windowKey, 'weekly');
+  assert.equal(queries[0].profileOverview, true);
+  assert.equal(queries[0].includeSubagentSplit, false);
+  assert.ok(Math.abs((Date.now() - Date.parse(queries[0].startDayYmd)) / 86400000 - 60) < 2);
   assert.equal(/innerHTML/.test(QUOTA_BOARD_SRC.slice(QUOTA_BOARD_SRC.indexOf('QB_AUTOSTART_PALETTES'), QUOTA_BOARD_SRC.indexOf('function qbParseCssColorLuminance'))), false);
 });

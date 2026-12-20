@@ -390,6 +390,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   };
   const isLine = () => st.range === 'day' && st.subviews.day === 'daily_slots_line';
   const value = n => isQuota() ? pct(n) : Number.isFinite(n) ? n.toLocaleString(st.lang) : '—';
+  const readoutValue = n => isQuota()
+    ? compactPct(n)
+    : (Number.isFinite(n) ? isolate(n.toLocaleString(st.lang, { maximumFractionDigits: 1 })) : '—');
 
   const isSamplingExplicitlyOff = () => {
     if (typeof st.opts.scheduledQuotaSnapshotEnabled === 'boolean') {
@@ -615,12 +618,13 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const vals = slots(date);
     const ranges = times();
     if (!week && data().activeOnly) node(card, 'div', 'om-qa-note', t('activeOnly'));
-    const head = node(card, 'div', 'om-qa-tools');
+    const head = node(card, 'div', 'om-qa-tools om-qa-detail-head');
     node(head, 'strong', '', date);
     const amount = week
       ? (Number.isFinite(day?.totalPp) ? day.totalPp : null)
       : (vals.some(Number.isFinite) ? vals.reduce((sum, v) => sum + (v || 0), 0) : null);
     node(head, 'strong', '', value(amount));
+    if (day?.estimated || day?.resetCrossed) head.setAttribute('data-qa-has-badges', 'true');
     if (day?.estimated) node(head, 'span', 'om-qa-note', t('estimated')).setAttribute('data-quota-estimated', 'true');
     if (day?.resetCrossed) node(head, 'span', 'om-qa-note', t('reset')).setAttribute('data-quota-reset', 'true');
     const peak = Math.max(0, ...vals.filter(Number.isFinite));
@@ -941,7 +945,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     for (let i = 0; i <= 4; i++) {
       const v = i * top / 4;
       svgNode(svg, 'line', { x1: left, x2: right, y1: y(v), y2: y(v), stroke: 'var(--om-hm-border)' });
-      svgNode(svg, 'text', { x: left - 10, y: y(v) + 4, 'text-anchor': 'end' }, isQuota() ? pct(v) : omHmShortTok(v));
+      svgNode(svg, 'text', { x: left - 10, y: y(v) + 4, 'text-anchor': 'end' }, isQuota() ? compactPct(v) : omHmShortTok(v));
     }
     const every = Math.max(1, Math.ceil(49 / step));
     labels.forEach((k, i) => {
@@ -993,11 +997,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       for (const line of trend ? lines : active) {
         const n = line.points[i];
         if (Number.isFinite(n)) total = (total || 0) + n;
-        const text = line.label + ' · ' + value(n);
+        const text = line.label + ' · ' + readoutValue(n);
         node(readout, 'span', '', text).setAttribute('data-qa-reading', line.id);
       }
       if (trend) {
-        node(readout, 'strong', '', t('total') + ' · ' + value(total)).setAttribute('data-qa-total', i);
+        node(readout, 'strong', '', t('total') + ' · ' + readoutValue(total)).setAttribute('data-qa-total', i);
         const day = isQuota() ? daily()[labels[i]] : null;
         if (day?.estimated) node(readout, 'span', 'om-qa-note', t('estimated'));
         if (day?.resetCrossed) node(readout, 'span', 'om-qa-note', t('reset'));
@@ -1060,11 +1064,12 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       node(title, 'span', 'om-qa-note', t('prior', { count: format(c.priorIntervals) }))
         .setAttribute('data-qa-prior', c.priorIntervals);
     }
+    const body = node(box, 'div', 'om-qa-capacity-body');
     if (!available) {
-      node(box, 'p', 'om-qa-note', t('capacityCaveat'));
+      node(body, 'p', 'om-qa-note', t('capacityCaveat')).setAttribute('data-qa-caveat', 'true');
       return;
     }
-    node(box, 'div', 'om-qa-rate', t('perPoint', { tokens: format(c.tokensPerPp, true) }));
+    node(body, 'div', 'om-qa-rate', t('perPoint', { tokens: format(c.tokensPerPp, true) }));
     const names = {
       'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
       'gemini-4-neon': 'Gemini 4 Neon', 'gemini-4-argon': 'Gemini 4 Argon', 'gemini-4-carbon': 'Gemini 4 Carbon',
@@ -1075,9 +1080,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const observed = c.matchedPp + (c.unmatchedPp || 0);
       const coverage = Number.isFinite(observed) && observed > 0 && Number.isFinite(c.pricedPp)
         && c.pricedPp >= 0 && c.pricedPp <= observed + 1e-9 ? Math.round(1000 * c.pricedPp / observed) / 10 : null;
-      node(box, 'div', 'om-qa-note', t('equivalent', { pp: pct(coverage), date: isolate(c.priceDate) }))
+      node(body, 'div', 'om-qa-note', t('equivalent', { pp: pct(coverage), date: isolate(c.priceDate) }))
         .setAttribute('data-qa-coverage', coverage ?? '');
-      const grid = node(box, 'div', 'om-qa-models');
+      const grid = node(body, 'div', 'om-qa-models');
       for (const row of c.models) {
         const cell = node(grid, 'div', 'om-qa-model');
         node(cell, 'bdi', '', names[row.modelKey] || row.modelKey);
@@ -1085,9 +1090,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         valEl.setAttribute('data-qa-equiv', row.modelKey);
       }
     } else {
-      node(box, 'div', 'om-qa-note', t('unpriced'));
+      node(body, 'div', 'om-qa-note', t('unpriced'));
     }
-    node(parent, 'p', 'om-qa-note', t('capacityCaveat')).setAttribute('data-qa-caveat', 'true');
+    node(body, 'p', 'om-qa-note', t('capacityCaveat')).setAttribute('data-qa-caveat', 'true');
   }
 
   function buildCumSummary(startYmd, endYmd, todayKey) {
@@ -1787,6 +1792,16 @@ function omQuotaCellText(color) {
 function omQuotaActivityStyles() {
   return `
     .om-hm-wrap [hidden].om-hm-win-nav, .om-hm-wrap [hidden].om-hm-first-badge { display:none !important }
+    .om-hm-wrap[data-activity-metric] .om-hm-header {
+      display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px 12px
+    }
+    .om-hm-wrap[data-activity-metric] .om-hm-header > .om-hm-title-group { min-width:0 }
+    .om-hm-wrap[data-activity-metric] .om-hm-header > .om-qa-tools { justify-self:end }
+    .om-hm-wrap[data-activity-metric] .om-hm-header > .om-hm-ranges { grid-column:1 / -1; justify-self:start }
+    @container om-hm-wrap (max-width: 560px) {
+      .om-hm-wrap[data-activity-metric] .om-hm-header { grid-template-columns:minmax(0,1fr) }
+      .om-hm-wrap[data-activity-metric] .om-hm-header > .om-qa-tools { justify-self:start }
+    }
     .om-qa { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; color:var(--om-hm-text); font-size:12px; font-variant-numeric:tabular-nums }
     .om-qa-banners, .om-qa-extras { display:flex; flex-direction:column; gap:6px }
     .om-qa-banners { margin-bottom:2px }
@@ -1801,25 +1816,30 @@ function omQuotaActivityStyles() {
     }
     .om-qa-toolbar { justify-content:space-between; gap:8px }
     .om-qa-btn, .om-qa-date, .om-qa-pool {
-      appearance:auto; box-sizing:border-box; font:inherit; font-size:12px; color:var(--om-hm-text); line-height:1.35;
+      appearance:auto; box-sizing:border-box; font:inherit; font-size:12px; font-weight:400; color:var(--om-hm-text); line-height:1.35;
+      font-variant-numeric:tabular-nums;
       border:1px solid var(--om-hm-border); border-radius:7px; background:var(--om-hm-surface); min-height:28px;
-      max-width:100%; padding:4px 8px; cursor:pointer
+      max-width:100%; padding:4px 8px; cursor:pointer;
+      transition:border-color .15s ease, background-color .15s ease, transform .12s ease
     }
     .om-qa-date { cursor:text }
     .om-qa-pool option { background:var(--card,#1c1c21) }
     .om-hm-wrap[data-theme=light] .om-qa-pool option { background:var(--card,#fff) }
     .om-qa-btn[aria-pressed=true] {
-      font-weight:550; border-color:var(--om-hm-accent);
-      background:color-mix(in srgb,var(--om-hm-accent) 13%,var(--om-hm-surface))
+      font-weight:500; border-color:color-mix(in srgb,var(--om-hm-accent) 48%,var(--om-hm-border));
+      background:color-mix(in srgb,var(--om-hm-accent) 11%,var(--om-hm-surface))
     }
     .om-qa-btn:not(:disabled):hover, .om-qa-pool:hover { border-color:var(--om-hm-text) }
+    .om-qa-btn:active:not(:disabled) { transform:scale(0.97) }
     .om-qa-btn:disabled, .om-qa-pool:disabled { opacity:.62; cursor:default }
     .om-qa-btn[data-qa-toggle]::before {
       display:inline-block; content:''; width:10px; height:10px; border-radius:50%; margin-inline-end:6px;
       background:var(--qa-key); box-shadow:0 0 0 1px var(--om-hm-border)
     }
     .om-qa-btn[data-qa-toggle][aria-pressed=false]::before { background:transparent; box-shadow:0 0 0 1px currentColor }
-    .om-qa strong { font-weight:550 }
+    .om-qa strong, .om-qa-detail strong, .om-qa-capacity strong, .om-qa-readout strong, .om-qa-extras strong, .om-hm-day-detail strong {
+      font-weight:500; font-variant-numeric:tabular-nums
+    }
     .om-qa :focus-visible, .om-qa-tools :focus-visible {
       outline:2px solid var(--om-hm-text); outline-offset:2px; position:relative; z-index:1
     }
@@ -1852,32 +1872,41 @@ function omQuotaActivityStyles() {
       .om-v-c4-buckets.is-cols-5 { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
     .om-qa-detail, .om-qa-readout {
-      border:1px solid var(--om-hm-border); border-radius:10px; padding:12px; background:var(--om-hm-surface)
+      border:1px solid var(--om-hm-border); border-radius:10px; padding:12px; background:var(--om-hm-surface);
+      font-variant-numeric:tabular-nums
     }
     .om-hm-day-detail > .om-qa-detail {
       border:0; border-radius:0; padding:0; background:transparent; margin-top:6px
     }
+    .om-hm-day-detail > .om-qa-detail > .om-qa-detail-head > strong { display:none }
+    .om-hm-day-detail > .om-qa-detail > .om-qa-detail-head:not([data-qa-has-badges="true"]) { display:none }
     .om-qa-detail, .om-qa-slot { display:grid; gap:10px }
     .om-qa-slots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr)); gap:12px }
     .om-qa-slot { gap:5px; overflow-wrap:anywhere }
+    .om-qa-slot > span { font-size:11.5px; color:var(--om-hm-muted); line-height:1.35 }
+    .om-qa-slot > strong { font-size:13px; color:var(--om-hm-text); line-height:1.35 }
     .om-qa-readout { gap:8px 16px }
     .om-qa-track { width:100%; height:5px; border-radius:4px; background:var(--om-hm-border); overflow:hidden }
     .om-qa-track i { display:block; height:100%; border-radius:inherit; background:var(--om-hm-accent) }
     .om-qa-chart { display:block; width:100%; height:auto; max-height:360px; overflow:visible; direction:ltr }
-    .om-qa-chart text { font:inherit; font-size:11px; fill:var(--om-hm-text) }
-    .om-qa-chart rect { cursor:crosshair; touch-action:pan-y }
+    .om-qa-chart text { font:inherit; font-size:11px; fill:var(--om-hm-text); font-variant-numeric:tabular-nums }
+    .om-qa-chart rect { cursor:pointer; touch-action:pan-y }
     .om-qa-capacity { padding:10px 0 2px; border-top:1px solid var(--om-hm-border); overflow-wrap:anywhere; line-height:1.5; font-size:12px; color:var(--om-hm-text); font-variant-numeric:tabular-nums }
-    .om-qa-capacity > summary { cursor:pointer; color:var(--om-hm-text); width:fit-content; max-width:100% }
+    .om-qa-capacity > summary { cursor:pointer; font-weight:500; color:var(--om-hm-text); width:fit-content; max-width:100% }
     .om-qa-capacity > summary:focus-visible { outline:2px solid var(--om-hm-accent); outline-offset:2px }
-    .om-qa-capacity > summary strong { margin-inline-start:6px }
-    .om-qa-capacity > summary .om-qa-note { display:block; margin-top:3px }
+    .om-qa-capacity > summary strong { margin-inline-start:6px; font-weight:500 }
+    .om-qa-capacity > summary .om-qa-note { display:block; margin-top:3px; font-weight:400 }
+    .om-qa-capacity:not([open]) > summary .om-qa-note:not([data-qa-insufficient]) { display:none }
+    .om-qa-capacity:not([open]) > summary [data-qa-insufficient] { display:inline; margin-inline-start:6px; margin-top:0 }
     .om-qa-capacity[open] > summary, .om-qa-rate { margin-bottom:5px }
+    .om-qa-capacity-body { display:grid; gap:4px; margin-top:4px }
     .om-qa-rate { margin-top:4px }
     .om-qa-models { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); gap:8px; margin:8px 0 }
-    .om-qa-model { display:grid; gap:2px; padding:8px 12px; border-radius:7px; background:var(--om-hm-surface); border:1px solid var(--om-hm-border) }
-    .om-qa-model strong { font-size:14px; direction:ltr; unicode-bidi:isolate; text-align:match-parent }
-    .om-qa-note { font-size:12px; color:var(--om-hm-muted); line-height:1.5; margin:0 }
-    .om-qa-error { font-size:11px; color:var(--om-hm-text); font-weight:550; margin-top:4px }
+    .om-qa-model { display:grid; gap:3px; padding:8px 12px; border-radius:7px; background:var(--om-hm-surface); border:1px solid var(--om-hm-border) }
+    .om-qa-model bdi { font-size:11.5px; color:var(--om-hm-muted); font-weight:400 }
+    .om-qa-model strong { font-size:13.5px; font-weight:500; font-variant-numeric:tabular-nums; direction:ltr; unicode-bidi:isolate; text-align:match-parent }
+    .om-qa-note { font-size:12px; color:var(--om-hm-muted); line-height:1.5; margin:0; font-weight:400 }
+    .om-qa-error { font-size:11px; color:var(--om-hm-text); font-weight:500; margin-top:4px }
     .om-qa-threshold-inp[aria-invalid=true] { outline:1.5px solid var(--om-hm-accent); border-radius:3px }
     @media (forced-colors:active) {
       .om-hm-cell[data-observed=true], .om-v-d1-cell[data-observed=true], .om-v-d2-day[data-observed=true], .om-qa-btn[aria-pressed=true] { border:2px solid Highlight }

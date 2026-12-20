@@ -6431,5 +6431,22 @@
   "composer.daily.legendToday": "Heute",
   "composer.daily.legendYesterday": "Gestern",
   "composer.daily.barTodayShort": "Heute",
-  "composer.daily.barYesterdayShort": "Gest."
+  "composer.daily.barYesterdayShort": "Gest.",
+  "extModels.subagent.title": "Subagent-Modellrouting",
+  "extModels.subagent.desc": "Lege fest, welches externe Modell Subagent-Aufrufe nutzen; interne Host-Prüfungen bleiben direkt.",
+  "extModels.subagent.modeDefault": "Host-Standard",
+  "extModels.subagent.modeFollowActive": "Aktivem externem Modell folgen",
+  "extModels.subagent.modeCustom": "Benutzerdefiniert",
+  "extModels.subagent.followHint": "Subagents übernehmen das aktive externe Modell des Hauptchats; native Sitzungen und interne Anfragen bleiben direkt.",
+  "extModels.subagent.targetLabel": "Standard-Subagent-Modell",
+  "extModels.subagent.selectPlaceholder": "Aktiviertes externes Modell wählen",
+  "extModels.subagent.noModelsHint": "Bitte aktiviere unten zuerst mindestens ein externes Modell",
+  "extModels.subagent.slotOverridesToggle": "Pro-Stufe überschreiben (Optional)",
+  "extModels.subagent.slotFlashLite": "Flash-Lite-Slot",
+  "extModels.subagent.slotFlash": "Flash-Slot",
+  "extModels.subagent.slotPro": "Pro-Slot",
+  "extModels.subagent.inheritDefault": "Standard-Subagent-Modell übernehmen",
+  "compactRightPane.quotaSharedPool": "Geteilt",
+  "compactRightPane.quotaEnterpriseSharedHint": "Geteilter Unternehmens-Kontingentpool",
+  "compactRightPane.quotaEnterprisePaygHint": "Abrechnung pro Token zum API-Tarif"
 }

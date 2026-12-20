@@ -46,6 +46,34 @@
 
 </details>
 
+## v1.0.67 (2026-12-20)
+
+### 简体中文
+- 在「模型提供方」新增子代理第三方模型自定义路由, 解决 `#372`. 默认保持宿主预设零副作用, 支持切换为「跟随当前外部模型」或「自定义指定」并可按 `Flash Lite`、`Flash`、`Pro` 三个子代理槽位分别指定已启用的第三方模型, 自动豁免内部轻量标题与安全检查请求并完整覆盖 21 国界面语言.
+- 个人用量活跃度日历新增周额度消耗账本、本地时间 6 小时四段对比与整周各模型等效 Token 容量估算, 合入 `#370` 并解决 `#364`. 定时快照采样默认关闭, 支持在 Token 与周额度指标之间一键切换并查看 7、14、30 天时段趋势与同池单模型等效容量参考.
+- 在 `Context Viewer` 设置页新增默认全部关闭的满额未计时 `7D` 与 `5H` 额度窗口自动起计实验选项, 合入 `#371` 并解决 `#365`. 提供不发模型消息的只读预检、单次最小请求触发、冷却与异常熔断保护、空闲归属核验清理及最近 30 条脱敏审计记录.
+- 加固企业与团队共享池在多入口的 `7D` 占位哨兵过滤与历史快照归一化, 解决 `#161` 最新反馈. 消除 `< 1.5%` 四舍五入 `1%` 低值占位哨兵与无重置时间空桶在账号列表、底栏、悬停详情卡与精简侧栏引发的误告警显示.
+
+### English
+- Added customizable **Subagent Model Routing** in **Model Providers**, resolving `#372`. Keeps **Host Default** by default with zero side effects, and lets users switch subagents to **Follow Active External** or **Custom DIY** with optional per-tier overrides across `Flash Lite`, `Flash`, and `Pro` slots while exempting lightweight internal host checks across all 21 UI locales.
+- Added a **Weekly Quota Ledger, 6-Hour Period Comparison & Weekly Equivalent Token Capacity Estimator** to the Personal Usage calendar, merging `#370` and resolving `#364`. Scheduled snapshot sampling defaults to off while supporting seamless switching between Tokens and Weekly Quota percentage points, 7/14/30-day period trends, and per-model equivalent weekly token estimates.
+- Added an opt-in experimental **Auto-Start Untimed 7D / 5H Quota Windows** setting disabled by default across all switches and pools, merging `#371` and resolving `#365`. Includes read-only dry-run previews without sending model messages, minimal single-question-mark triggers, cooldown and circuit-breaker guards, verified idle session cleanup, and a 30-entry redacted audit log.
+- Hardened enterprise and team shared-pool `7D` sentinel filtering and historical snapshot normalization across account cards, bottom status bars, hover detail cards, and compact sidebars, addressing the latest `#161` feedback by eliminating `< 1.5%` rounded `1%` placeholder warnings.
+
+## v1.0.66 (2026-12-20)
+
+### 简体中文
+- 修复官方原生插件版在 Sidecar 独立面板手动切号及后台阈值自动切号重启后凭据被误回滚回原账号的问题, 解决 `#373`. 为 `relaunchDesktopHost` 在 Windows、macOS 与 Linux 三平台成功拉起重启脚本的返回对象补齐 `supported` 标记并加固回滚契约校验.
+- 修复精简胶囊第 4 槽展开统计子按钮、关闭按钮及 CLI 按钮在鼠标按住期间出现位移回弹的问题, 合入 `#374`. 将全局开关排除子句包裹进 `:where()` 零权重伪类并提权工具栏 `:active` 变换规则.
+- 完善设置页与「使用情况和计费」中心在保持打开状态下跨主题换肤的实时跟随同步, 并修复浅色宿主搭配自定义深色面板底色时的反色高对比度正文可读性, 合入 `#368`.
+- 保留经典热力图与各活跃度日历固定阈值的整数 Token 精度, 消除编辑回显时的两位小数舍入偏差并防止草稿与迟到异步读取覆盖新值, 合入 `#369`.
+
+### English
+- Fixed account credentials rolling back to the previous account after switching accounts from the native-plugin **Sidecar panel** or automatic quota-threshold switching, resolving `#373`. `relaunchDesktopHost()` now returns `supported: true` across Windows, macOS, and Linux so successful host relaunches never trigger false rollback recovery.
+- Fixed press-state offset bounce on expanded slot-4 capsule sub-buttons, the close button, and the CLI button by wrapping global switch-exclusion selectors inside zero-specificity `:where()` and elevating toolbar `#ag-v2-mtb-root` `:active` transforms, merging `#374`.
+- Improved live theme re-skinning across open **Settings** and **Usage & Billing** views and restored high foreground contrast (`16.14:1`) when pairing a light host theme with a custom dark panel background, merging `#368`.
+- Preserved exact integer-token precision for fixed thresholds in the Classic Heatmap so editing and re-opening cutoffs no longer rounds boundaries to two decimals or overwrites newer edits with stale async reads, merging `#369`.
+
 ## v1.0.65 (2026-12-20)
 
 ### 简体中文

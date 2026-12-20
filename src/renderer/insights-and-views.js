@@ -4241,12 +4241,13 @@
       if (metric === 'sessions') return Number(rec.sessions || 0);
       if (metric === 'requests') return Number(rec.calls ?? rec.steps ?? 0);
       if (metric === 'cost') return Number(rec.costUSD || 0);
-      return Number(rec.tokens ?? rec.total ?? 0);
+      return Number(rec.total ?? rec.tokens ?? 0);
     };
 
     const validEntries = [];
     for (const [dk, rec] of Object.entries(dailyMap || {})) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !rec) continue;
+      if (metric === 'tokens' && dk > todayKey) continue;
       const val = extractVal(rec);
       validEntries.push({ date: dk, value: val, rec });
     }
@@ -4254,7 +4255,9 @@
 
     const positiveEntries = validEntries.filter((e) => e.value > 0);
     const firstActiveKey = positiveEntries.length ? positiveEntries[0].date : '';
-    const firstUseClean = /^\d{4}-\d{2}-\d{2}$/.test(String(opts.firstUseDate || '')) ? String(opts.firstUseDate) : '';
+    const firstUse = String(opts.firstUseDate || '');
+    const firstUseClean = /^\d{4}-\d{2}-\d{2}$/.test(firstUse)
+      && (metric !== 'tokens' || firstUse <= todayKey) ? firstUse : '';
     let earliestKey = firstActiveKey || firstUseClean || todayKey;
     if (firstUseClean && firstActiveKey && firstUseClean < firstActiveKey) {
       const diffDays = Math.round((parseYmdLocal(firstActiveKey) - parseYmdLocal(firstUseClean)) / 86400000);

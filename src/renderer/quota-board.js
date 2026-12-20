@@ -554,10 +554,7 @@
     }
     if (state === 'off') return null;
 
-    const pctVal = qbFiniteNumOrNull(rowInfo.pct);
-    const resetMs = qbNormalizeEpochMsOrNull(rowInfo.resetAtMs);
-    const isWindowStarted = Boolean(rowInfo.hasResetTime && resetMs !== null && resetMs > nowMs);
-    const isFullUnstarted = Boolean(!rowInfo.noPermission && !rowInfo.unknown && pctVal !== null && pctVal >= 99.99 && !isWindowStarted);
+    const isFullUnstarted = rowInfo.isFullUnstarted === true;
 
     if ((state === 'cooldown' || state === 'paused') && untilMs !== null && untilMs <= nowMs) {
       state = 'armed';
@@ -1078,11 +1075,14 @@
    * 不要按数组顺序或模型名称猜测归属
    */
   function buildQuotaBoardItemsFromView(view, nowMs, opts = {}) {
-    const pools = Array.isArray(view?.pools) ? view.pools.filter(Boolean) : [];
     const safeNowMs = qbNormalizeEpochMsOrNull(nowMs) ?? Date.now();
     const paceSuppressed = Boolean(opts.paceSuppressed);
     const coreRef = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : (globalThis.__AGContextMeterCore || null);
-    const accountScopeKey = opts.accountScopeKey || view?.accountScopeKey || (typeof quotaState !== 'undefined' ? quotaState?.accountScopeKey : null) || null;
+    const normalizedView = (coreRef?.normalizeEnterpriseQuotaSnapshot && view)
+      ? coreRef.normalizeEnterpriseQuotaSnapshot(view, null, safeNowMs)
+      : view;
+    const pools = Array.isArray(normalizedView?.pools) ? normalizedView.pools.filter(Boolean) : [];
+    const accountScopeKey = opts.accountScopeKey || normalizedView?.accountScopeKey || (typeof quotaState !== 'undefined' ? quotaState?.accountScopeKey : null) || null;
     const autoStartSummary = qbReadAutoStartSummary(accountScopeKey, safeNowMs, opts);
 
     // 独立池（Carbon / Argon）不得抢占 Gemini 主池位置，固定进入 extraPools 独立展示
@@ -1152,11 +1152,22 @@
       const noPermission = Boolean(pool?.noPermission || String(pool?.status || '').trim().toLowerCase() === 'no_permission');
       const rawFracNum = !noPermission ? qbFiniteNumOrNull(bucket?.remainingFraction) : null;
       const rawFrac = rawFracNum !== null ? qbClamp(rawFracNum, 0, 1) : null;
-      const unknown = !noPermission && rawFrac === null;
-      const pct = rawFrac === null ? null : rawFrac * 100;
+      const isEnterpriseSharedRow = Boolean(
+        !noPermission
+        && rawFrac === null
+        && (bucket?.isEnterpriseShared || pool?.isEnterpriseShared)
+      );
+      const isPaygRow = Boolean(
+        isEnterpriseSharedRow
+        && ((bucket?.quotaModel || pool?.quotaModel) === 'payg_usage')
+      );
+      const unknown = !noPermission && !isEnterpriseSharedRow && rawFrac === null;
+      const pct = isEnterpriseSharedRow ? 100 : (rawFrac === null ? null : rawFrac * 100);
       const percentText = noPermission
         ? t('quota.short.no_permission')
-        : (unknown ? t('quota.time.unknown') : qbFormatBoundaryAwarePercent(pct, bucket?.percentText));
+        : (isEnterpriseSharedRow
+          ? (isPaygRow ? 'PAYG' : t('quota.short.shared_pool'))
+          : (unknown ? t('quota.time.unknown') : qbFormatBoundaryAwarePercent(pct, bucket?.percentText)));
 
       const inferredDurationMs = bucket
         ? (coreRef?.inferQuotaWindowDurationMs
@@ -1198,6 +1209,9 @@
       if (noPermission) {
         timeSummary = t('quota.state.no_permission');
         resetSubtext = qbStripParensForDisplay(pool?.unavailabilityReason || t('quota.board.noPermSubtext'));
+      } else if (isEnterpriseSharedRow) {
+        timeSummary = isPaygRow ? t('quota.est.enterprisePayg') : t('quota.est.enterpriseShared');
+        resetSubtext = isPaygRow ? 'PAYG' : t('quota.short.shared_pool');
       } else if (hasResetTime) {
         // 顶行压缩重复的总小时摘要；缺少绝对时间文案时省略缺失项与分隔符，避免拼出「未知 · 倒计时」
         const summaryParts = [];
@@ -1233,7 +1247,9 @@
       const tokenCaption = qbStripParensForDisplay(rawTokenCaption);
 
       // 清理所有行级「同池共用」徽标，仅保留大写 5H/7D 周期标签与当前使用标记，内部 windowKey 沿用原协议
-      const displayWindowTag = qbFormatWindowDisplayTag(normWindowTag || windowTag);
+      const displayWindowTag = isEnterpriseSharedRow
+        ? (isPaygRow ? 'PAYG' : 'TEAM')
+        : qbFormatWindowDisplayTag(normWindowTag || windowTag);
       const badges = [{ label: displayWindowTag, shared: false }];
       if (isCurrentPool) {
         badges.push({ label: t('quota.current.tag'), shared: false, isCurrent: true });
@@ -1253,15 +1269,14 @@
         }
       }
 
-      const normalizedWindowKey = normWindowTag === '7d' ? 'weekly' : (normWindowTag === '5h' ? '5h' : (normWindowTag === '24h' ? 'daily' : (bucket?.windowKey || '5h')));
-      const autoStartBadge = qbResolveRowAutoStartBadge({
+      const normalizedWindowKey = isEnterpriseSharedRow
+        ? (isPaygRow ? 'payg' : 'shared')
+        : (normWindowTag === '7d' ? 'weekly' : (normWindowTag === '5h' ? '5h' : (normWindowTag === '24h' ? 'daily' : (bucket?.windowKey || '5h'))));
+      const autoStartBadge = isEnterpriseSharedRow ? null : qbResolveRowAutoStartBadge({
         poolKey: pool?.poolKey || null,
         windowKey: normalizedWindowKey,
-        pct,
-        unknown,
         noPermission,
-        hasResetTime,
-        resetAtMs
+        isFullUnstarted: autoStartSummary?.weeklyEnabled && coreRef?.isQuotaAutoStartDisplayTarget?.(pool, bucket, safeNowMs)
       }, autoStartSummary, safeNowMs);
 
       return {
@@ -1280,12 +1295,13 @@
         percentText,
         unknown,
         noPermission,
-        hasResetTime,
-        resetAtMs,
-        remainSec,
+        isEnterpriseShared: isEnterpriseSharedRow,
+        hasResetTime: isEnterpriseSharedRow ? false : hasResetTime,
+        resetAtMs: isEnterpriseSharedRow ? null : resetAtMs,
+        remainSec: isEnterpriseSharedRow ? null : remainSec,
         totalSec,
-        resetAt,
-        benchmarkPct,
+        resetAt: isEnterpriseSharedRow ? null : resetAt,
+        benchmarkPct: isEnterpriseSharedRow ? null : benchmarkPct,
         timeSummary,
         resetSubtext,
         tokenCaption,
@@ -1294,68 +1310,114 @@
       };
     };
 
-    const currentPoolKey = view?.currentModel?.poolKey || null;
+    const currentPoolKey = normalizedView?.currentModel?.poolKey || null;
     const geminiIsShared = Boolean((geminiPool?.models || []).length > 1);
     const sharedIsShared = sharedPool ? Boolean((sharedPool.models || []).length !== 1) : true;
+    const isPoolEnterpriseSharedOnly = (p) => {
+      if (!p || p.noPermission || !p.isEnterpriseShared) return false;
+      const b7 = findBucketByWindow(p, 'weekly');
+      const b5 = findBucketByWindow(p, '5h');
+      return !(b7 && b7.remainingFraction != null) && !(b5 && b5.remainingFraction != null);
+    };
 
-    const items = [
-      buildRowItem({
-        rowId: 'gemini-7d',
+    const items = [];
+    if (isPoolEnterpriseSharedOnly(geminiPool)) {
+      const isGemPayg = geminiPool.quotaModel === 'payg_usage';
+      items.push(buildRowItem({
+        rowId: 'gemini-shared',
         paletteId: 'gemini-7d',
         groupId: 'gemini',
         groupTitle: 'GEMINI',
         groupSubtitle: t('quota.board.geminiSub'),
-        title: t('quota.board.gemini7dTitle'),
-        windowTag: '7d',
+        title: `Gemini · ${isGemPayg ? 'PAYG' : t('quota.short.shared_pool')}`,
+        windowTag: isGemPayg ? 'PAYG' : 'TEAM',
         isShared: geminiIsShared,
         pool: geminiPool,
-        bucket: findBucketByWindow(geminiPool, 'weekly'),
+        bucket: geminiPool.primaryBucket || geminiPool.buckets?.[0] || null,
         defaultTotalSec: 7 * 86400,
         isCurrentPool: Boolean(geminiPool && currentPoolKey && geminiPool.poolKey === currentPoolKey)
-      }),
-      buildRowItem({
-        rowId: 'gemini-5h',
-        paletteId: 'gemini-5h',
-        groupId: 'gemini',
-        groupTitle: 'GEMINI',
-        groupSubtitle: t('quota.board.geminiSub'),
-        title: t('quota.board.gemini5hTitle'),
-        windowTag: '5h',
-        isShared: geminiIsShared,
-        pool: geminiPool,
-        bucket: findBucketByWindow(geminiPool, '5h'),
-        defaultTotalSec: 5 * 3600,
-        isCurrentPool: Boolean(geminiPool && currentPoolKey && geminiPool.poolKey === currentPoolKey)
-      }),
-      buildRowItem({
-        rowId: 'shared-7d',
+      }));
+    } else {
+      items.push(
+        buildRowItem({
+          rowId: 'gemini-7d',
+          paletteId: 'gemini-7d',
+          groupId: 'gemini',
+          groupTitle: 'GEMINI',
+          groupSubtitle: t('quota.board.geminiSub'),
+          title: t('quota.board.gemini7dTitle'),
+          windowTag: '7d',
+          isShared: geminiIsShared,
+          pool: geminiPool,
+          bucket: findBucketByWindow(geminiPool, 'weekly'),
+          defaultTotalSec: 7 * 86400,
+          isCurrentPool: Boolean(geminiPool && currentPoolKey && geminiPool.poolKey === currentPoolKey)
+        }),
+        buildRowItem({
+          rowId: 'gemini-5h',
+          paletteId: 'gemini-5h',
+          groupId: 'gemini',
+          groupTitle: 'GEMINI',
+          groupSubtitle: t('quota.board.geminiSub'),
+          title: t('quota.board.gemini5hTitle'),
+          windowTag: '5h',
+          isShared: geminiIsShared,
+          pool: geminiPool,
+          bucket: findBucketByWindow(geminiPool, '5h'),
+          defaultTotalSec: 5 * 3600,
+          isCurrentPool: Boolean(geminiPool && currentPoolKey && geminiPool.poolKey === currentPoolKey)
+        })
+      );
+    }
+
+    if (isPoolEnterpriseSharedOnly(sharedPool)) {
+      const is3pPayg = sharedPool.quotaModel === 'payg_usage';
+      items.push(buildRowItem({
+        rowId: 'shared-enterprise',
         paletteId: 'shared-7d',
         groupId: 'shared',
         groupTitle: t('quota.board.sharedGroupTitle'),
         groupSubtitle: t('quota.board.sharedSub'),
-        title: t('quota.board.shared7dTitle'),
-        windowTag: '7d',
+        title: `${t('quota.board.sharedGroupTitle')} · ${is3pPayg ? 'PAYG' : t('quota.short.shared_pool')}`,
+        windowTag: is3pPayg ? 'PAYG' : 'TEAM',
         isShared: sharedIsShared,
         pool: sharedPool,
-        bucket: findBucketByWindow(sharedPool, 'weekly'),
+        bucket: sharedPool.primaryBucket || sharedPool.buckets?.[0] || null,
         defaultTotalSec: 7 * 86400,
         isCurrentPool: Boolean(sharedPool && currentPoolKey && sharedPool.poolKey === currentPoolKey)
-      }),
-      buildRowItem({
-        rowId: 'shared-5h',
-        paletteId: 'shared-5h',
-        groupId: 'shared',
-        groupTitle: t('quota.board.sharedGroupTitle'),
-        groupSubtitle: t('quota.board.sharedSub'),
-        title: t('quota.board.shared5hTitle'),
-        windowTag: '5h',
-        isShared: sharedIsShared,
-        pool: sharedPool,
-        bucket: findBucketByWindow(sharedPool, '5h'),
-        defaultTotalSec: 5 * 3600,
-        isCurrentPool: Boolean(sharedPool && currentPoolKey && sharedPool.poolKey === currentPoolKey)
-      })
-    ];
+      }));
+    } else {
+      items.push(
+        buildRowItem({
+          rowId: 'shared-7d',
+          paletteId: 'shared-7d',
+          groupId: 'shared',
+          groupTitle: t('quota.board.sharedGroupTitle'),
+          groupSubtitle: t('quota.board.sharedSub'),
+          title: t('quota.board.shared7dTitle'),
+          windowTag: '7d',
+          isShared: sharedIsShared,
+          pool: sharedPool,
+          bucket: findBucketByWindow(sharedPool, 'weekly'),
+          defaultTotalSec: 7 * 86400,
+          isCurrentPool: Boolean(sharedPool && currentPoolKey && sharedPool.poolKey === currentPoolKey)
+        }),
+        buildRowItem({
+          rowId: 'shared-5h',
+          paletteId: 'shared-5h',
+          groupId: 'shared',
+          groupTitle: t('quota.board.sharedGroupTitle'),
+          groupSubtitle: t('quota.board.sharedSub'),
+          title: t('quota.board.shared5hTitle'),
+          windowTag: '5h',
+          isShared: sharedIsShared,
+          pool: sharedPool,
+          bucket: findBucketByWindow(sharedPool, '5h'),
+          defaultTotalSec: 5 * 3600,
+          isCurrentPool: Boolean(sharedPool && currentPoolKey && sharedPool.poolKey === currentPoolKey)
+        })
+      );
+    }
 
     // 其他真实独立池继续保留可查看，按真实池键与窗口挂载
     for (let epIdx = 0; epIdx < extraPools.length; epIdx++) {
@@ -1735,7 +1797,7 @@
                 poolKey: cur.poolKey || row.committed?.poolKey || null,
                 windowKey: cur.windowKey || row.committed?.windowKey || null,
                 state: cur.state,
-                targetId: 'ag-ns-row-quotaAutoStartWeekly'
+                targetId: cur.windowKey === '5h' ? 'ag-ns-row-quotaAutoStartFive' : 'ag-ns-row-quotaAutoStartWeekly'
               });
             } catch { }
           });
@@ -2438,8 +2500,8 @@
         const c = row.committed;
         if (!c) continue;
         const autoBadge = c.autoStartBadge;
-        if (autoBadge && Number.isFinite(Number(autoBadge.untilMs))) {
-          if (nowMs >= Number(autoBadge.untilMs)) {
+        if (Number.isFinite(autoBadge?.untilMs)) {
+          if (nowMs >= autoBadge.untilMs) {
             if (autoBadge.isFullUnstarted) {
               const nextBadge = { ...autoBadge, state: 'armed', reason: '', untilMs: null, accountBlocked: false, resolvedAtMs: nowMs };
               c.autoStartBadge = nextBadge;

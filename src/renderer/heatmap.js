@@ -1610,7 +1610,7 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.60-quota-activity-3';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.67-quota-activity-and-period-scale';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
@@ -6549,7 +6549,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const onThresholdChange = (event) => {
       if (st.disposed || !acceptThresholdConfig(event.detail, false)) return;
       const activeSub = st.subviews[st.range] || OM_ACTIVITY_SUBVIEW_CATALOG[st.range]?.[0]?.id || null;
-      if (!activity?.isQuota?.() && omHmViewUsesDailyThresholdScale(st.range, activeSub)) renderAll();
+      if (omHmViewUsesDailyThresholdScale(st.range, activeSub)) renderAll();
     };
     const onExternalQuotaThresholdChange = (ev) => {
       if (!st.disposed && activity?.syncExternalThresholdConfig) {
@@ -7135,7 +7135,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       : (st.range === 'month'
         ? monthHoverHint
         : (st.range === 'year' ? copy.hoverHintYear : (st.range === 'all' ? copy.hoverHintAll : copy.hoverHint)));
-    hoverBar.textContent = defaultHoverText;
+    hoverBar.textContent = isSlotsLine ? '' : defaultHoverText;
+    if (isSlotsLine) hoverBar.hidden = true;
 
     const detailSlot = doc.createElement('div');
     detailSlot.setAttribute('data-om-hm-detail-slot', 'true');
@@ -8288,8 +8289,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             val,
             observed,
             meta,
-            baseLevel: baseLv,
             level: baseLv,
+            baseLevel: baseLv,
             isFuture: isFut
           });
         }
@@ -8480,17 +8481,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const isUnobs = isQuota && !d.isFuture && !d.observed;
             const c = doc.createElement('span');
             c.className = `om-v-w2-cell${d.isFuture ? ' is-future' : (isUnobs ? ' is-unobserved' : (d.val > 0 ? '' : ' is-unused'))}`;
+            c.setAttribute('data-om-hm-week-day-cell', 'true');
+            c.setAttribute('data-date', d.key);
+            c.setAttribute('data-level', String(d.level));
+            c.setAttribute('data-tokens', String(isQuota ? d.val : d.rec.total));
+            c.setAttribute('data-heat-color', effectiveScale[d.level] || '');
             if (isQuota) {
               qm.decorateExtraDayCell(c, d.key, d.observed, d.baseLevel, d.isFuture, null);
-            } else {
-              c.setAttribute('data-om-hm-week-day-cell', 'true');
-              c.setAttribute('data-date', d.key);
-              c.setAttribute('data-level', String(d.baseLevel));
-              c.setAttribute('data-tokens', String(d.rec.total));
-              c.setAttribute('data-heat-color', effectiveScale[d.baseLevel] || '');
-              if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
-              week2DayCells.push({ el: c, day: d });
+            } else if (!d.isFuture && d.rec.total > 0) {
+              c.style.backgroundColor = `var(--om-hm-lvl-${d.level})`;
             }
+            week2DayCells.push({ el: c, day: d });
             colBtn.appendChild(c);
           }
           const vSlot = doc.createElement('div');
@@ -8586,20 +8587,20 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const isUnobs = isQuota && !d.isFuture && !d.observed;
             const c = doc.createElement('span');
             c.className = `om-v-w1-cell${d.isFuture ? ' is-future' : (isUnobs ? ' is-unobserved' : (d.val > 0 ? '' : ' is-unused'))}`;
+            c.setAttribute('data-om-hm-week-day-cell', 'true');
+            c.setAttribute('data-date', d.key);
+            c.setAttribute('data-level', String(d.level));
+            c.setAttribute('data-tokens', String(isQuota ? d.val : d.rec.total));
+            c.setAttribute('data-heat-color', effectiveScale[d.level] || '');
             if (isQuota) {
               const cTitle = d.isFuture ? `${d.key} · ${copy.futureTip}` : (d.observed ? `${d.key} · ${qm.formatAnnotated(d.val, d.meta)}` : `${d.key} · ${qm.label('missing')}`);
               qm.decorateExtraDayCell(c, d.key, d.observed, d.baseLevel, d.isFuture, cTitle);
             } else {
-              c.setAttribute('data-om-hm-week-day-cell', 'true');
-              c.setAttribute('data-date', d.key);
-              c.setAttribute('data-level', String(d.baseLevel));
-              c.setAttribute('data-tokens', String(d.rec.total));
-              c.setAttribute('data-heat-color', effectiveScale[d.baseLevel] || '');
               c.title = `${d.key} · ${d.isFuture ? copy.futureTip : `${omHmShortTok(d.rec.total)} Tokens`}`;
-              if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
-              week1DayCells.push({ el: c, day: d });
+              if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-hm-lvl-${d.level})`;
             }
             if (globalPeakDayKey && d.key === globalPeakDayKey && d.observed && d.val > 0) c.textContent = '★';
+            week1DayCells.push({ el: c, day: d });
             col2.appendChild(c);
           }
 
@@ -11245,8 +11246,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           output: fullRec.output || 0,
           costUSD: fullRec.costUSD || 0,
           cumTokens: runCum,
-          baseLevel: baseLv,
-          level: baseLv
+          level: baseLv,
+          baseLevel: baseLv
         };
       });
 
@@ -11806,15 +11807,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const wCell = doc.createElement('div');
             const isUnobs = isQuota && !wd.observed;
             wCell.className = `om-v-c3-wcell${isUnobs ? ' is-unobserved' : ''}`;
+            wCell.setAttribute('data-om-hm-water-cell', 'true');
+            wCell.setAttribute('data-date', wd.date);
+            wCell.setAttribute('data-level', String(wd.level));
+            wCell.setAttribute('data-tokens', String(wd.tokens));
+            wCell.setAttribute('data-heat-color', effectiveScale[wd.level] || '');
             if (isQuota) {
               qm.decorateExtraDayCell(wCell, wd.date, wd.observed, wd.baseLevel, false, null);
             } else {
-              wCell.setAttribute('data-om-hm-water-cell', 'true');
-              wCell.setAttribute('data-date', wd.date);
-              wCell.setAttribute('data-level', String(wd.baseLevel));
-              wCell.setAttribute('data-tokens', String(wd.tokens));
-              wCell.setAttribute('data-heat-color', effectiveScale[wd.baseLevel] || '');
-              wCell.style.backgroundColor = `var(--om-hm-lvl-${wd.baseLevel})`;
+              wCell.style.backgroundColor = `var(--om-hm-lvl-${wd.level})`;
               if (wd.tokens <= 0) wCell.style.border = '1px solid var(--unused-border)';
             }
             colBtn.appendChild(barBox);
@@ -11844,7 +11845,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           rootEl.appendChild(bannerSlot);
         }
       } else if (activeSubviewId === 'cum_4') {
-        // ---- 子样式 D：强度分仓（与统一热力色阶阈值配置实时对齐） ----
+        // ---- 子样式 D：四档强度分仓（与统一热力色阶阈值配置实时对齐） ----
         rootEl.setAttribute('data-om-v-cum-buckets', 'true');
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
@@ -11931,7 +11932,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             btn.setAttribute('data-om-v-bucket', b.id);
             btn.setAttribute('data-bucket-tokens', String(b.tokens));
             btn.setAttribute('data-bucket-days', String(b.days));
-            if (b.exactRange != null) btn.setAttribute('data-range-label', b.exactRange);
+            if (b.exactRange) btn.setAttribute('data-range-label', b.exactRange);
             if (b.title) btn.title = b.title;
             const hRow = doc.createElement('div');
             hRow.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:11px;color:var(--om-hm-muted);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
@@ -11981,8 +11982,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const selDay = (st.cumBucketSelectedDate && spanEntries.find(d => d.date === st.cumBucketSelectedDate))
             || sortedObservedDesc[0]
             || spanEntries[spanEntries.length - 1];
-          const matchFilter = (d, spec) => activeBucketFilter === 'all'
-            || (isQuota ? classifyEntry(d) : classifyBucket(d.tokens, spec || classicScaleSpec)) === activeBucketFilter;
+          const matchFilter = (d, spec) => activeBucketFilter === 'all' || (isQuota ? classifyEntry(d) : classifyBucket(d.tokens, spec || classicScaleSpec)) === activeBucketFilter;
 
           const tracksPanel = doc.createElement('div');
           tracksPanel.className = 'om-v-panel';
@@ -12006,16 +12006,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const seg = doc.createElement('button');
             seg.type = 'button';
             seg.className = `om-v-spec-seg${d.date === selDay.date ? ' is-selected' : ''}${isUnobs ? ' is-unobserved' : ''}`;
+            seg.setAttribute('data-om-v-pareto-seg', 'true');
+            seg.setAttribute('data-date', d.date);
+            seg.setAttribute('data-level', String(d.level));
+            seg.setAttribute('data-tokens', String(d.tokens));
+            seg.setAttribute('data-heat-color', effectiveScale[d.level] || '');
             seg.style.width = `${wPct.toFixed(3)}%`;
             if (isQuota) {
               qm.decorateExtraDayCell(seg, d.date, d.observed, d.baseLevel, false, `${d.date} · ${d.observed ? qm.formatAnnotated(d.tokens, d) : qm.label('missing')}`, true);
             } else {
-              seg.setAttribute('data-om-v-pareto-seg', 'true');
-              seg.setAttribute('data-date', d.date);
-              seg.setAttribute('data-level', String(d.baseLevel));
-              seg.setAttribute('data-tokens', String(d.tokens));
-              seg.setAttribute('data-heat-color', effectiveScale[d.baseLevel] || '');
-              seg.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
+              seg.style.backgroundColor = `var(--om-hm-lvl-${d.level})`;
               seg.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
             }
             seg.style.opacity = matchFilter(d, classicScaleSpec) ? '1' : '0.15';
@@ -12047,15 +12047,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const cell = doc.createElement('button');
             cell.type = 'button';
             cell.className = `om-v-c4-tcell${d.date === selDay.date ? ' is-selected' : ''}${isUnobs ? ' is-unobserved' : ''}`;
+            cell.setAttribute('data-om-v-time-cell', 'true');
+            cell.setAttribute('data-date', d.date);
+            cell.setAttribute('data-level', String(d.level));
+            cell.setAttribute('data-tokens', String(d.tokens));
+            cell.setAttribute('data-heat-color', effectiveScale[d.level] || '');
             if (isQuota) {
               qm.decorateExtraDayCell(cell, d.date, d.observed, d.baseLevel, false, `${d.date} · ${d.observed ? qm.formatAnnotated(d.tokens, d) : qm.label('missing')}`);
             } else {
-              cell.setAttribute('data-om-v-time-cell', 'true');
-              cell.setAttribute('data-date', d.date);
-              cell.setAttribute('data-level', String(d.baseLevel));
-              cell.setAttribute('data-tokens', String(d.tokens));
-              cell.setAttribute('data-heat-color', effectiveScale[d.baseLevel] || '');
-              cell.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
+              cell.style.backgroundColor = `var(--om-hm-lvl-${d.level})`;
               if (d.tokens <= 0) cell.style.border = '1px solid var(--unused-border)';
               cell.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
             }
@@ -12075,7 +12075,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             quotaThresholdSyncHooks.push((nextSpec) => {
               qm.syncCum4Preview(bGrid, tracksPanel, spanEntries, totalRef, activeBucketFilter, nextSpec);
             });
-          } else {
+          }
+
+          if (!isQuota) {
             thresholdSyncHooks.push((nextSpec, currentScale) => {
               const nextDefs = buildBucketDefs(nextSpec);
               for (const b of nextDefs) {
@@ -12636,7 +12638,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     foot.className = 'om-hm-footer';
     const footLeft = doc.createElement('div');
     footLeft.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;';
-    footLeft.appendChild(hoverBar);
+    if (!isSlotsLine) footLeft.appendChild(hoverBar);
 
     const openSlotPickerFromProfile = (slotKey, anchorNode, labelText, fallbackInputEl = null) => {
       if (typeof openColorPicker === 'function') {
@@ -12650,6 +12652,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     const syncClassicThresholdsInPlace = (nextSpec) => {
       st.lastClassicScaleSpec = nextSpec;
+      if (isQuota) return;
       const currentScale = resolveEffectiveScale(isLight);
       for (const hook of thresholdSyncHooks) {
         hook(nextSpec, currentScale);
@@ -12813,9 +12816,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       footRight.appendChild(palBtn);
     }
 
-    foot.appendChild(footLeft);
-    foot.appendChild(footRight);
-    frag.appendChild(foot);
+    if ((footLeft.children?.length || footLeft.childNodes?.length || 0) > 0 || (footRight.children?.length || footRight.childNodes?.length || 0) > 0) {
+      foot.appendChild(footLeft);
+      foot.appendChild(footRight);
+      frag.appendChild(foot);
+    }
 
     // 5. 热力图调色抽屉（5 档预设 + 5 档逐格独立选色 + 单档/整组恢复 + 「少/多」两端自动插值）
     if (st.paletteOpen) {

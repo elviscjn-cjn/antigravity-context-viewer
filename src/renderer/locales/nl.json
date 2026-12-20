@@ -6431,5 +6431,22 @@
   "composer.daily.legendToday": "Vandaag",
   "composer.daily.legendYesterday": "Gisteren",
   "composer.daily.barTodayShort": "Nu",
-  "composer.daily.barYesterdayShort": "Gist."
+  "composer.daily.barYesterdayShort": "Gist.",
+  "extModels.subagent.title": "Subagent-modelroutering",
+  "extModels.subagent.desc": "Kies welk extern model subagent-aanroepen gebruiken; lichte interne hostcontroles blijven rechtstreeks.",
+  "extModels.subagent.modeDefault": "Hoststandaard",
+  "extModels.subagent.modeFollowActive": "Actief extern model volgen",
+  "extModels.subagent.modeCustom": "Aangepast",
+  "extModels.subagent.followHint": "Subagents nemen het actieve externe model uit de hoofdchat over; native sessies en interne aanvragen blijven direct.",
+  "extModels.subagent.targetLabel": "Standaard subagent-model",
+  "extModels.subagent.selectPlaceholder": "Selecteer een ingeschakeld extern model",
+  "extModels.subagent.noModelsHint": "Schakel hieronder eerst minstens één extern model in",
+  "extModels.subagent.slotOverridesToggle": "Overschrijven per modelniveau (Optioneel)",
+  "extModels.subagent.slotFlashLite": "Flash Lite-slot",
+  "extModels.subagent.slotFlash": "Flash-slot",
+  "extModels.subagent.slotPro": "Pro-slot",
+  "extModels.subagent.inheritDefault": "Standaard subagent-model volgen",
+  "compactRightPane.quotaSharedPool": "Gedeeld",
+  "compactRightPane.quotaEnterpriseSharedHint": "Gedeelde zakelijke quotumpool",
+  "compactRightPane.quotaEnterprisePaygHint": "Gefactureerd per token tegen API-tarief"
 }

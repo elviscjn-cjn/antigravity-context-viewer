@@ -157,12 +157,42 @@ test('resolveWindowRate aligns weekly windows with authoritative quotaLedger.wee
   assert.equal(rForeign.level, 4);
   assert.equal(rForeign.source, undefined);
 
+  for (const patch of [{ accountScopeKey: null }, { accountScopeKey: 'alice@example.invalid' }, { windowKey: '5h' }]) {
+    const rate = api.resolveWindowRate({
+      rows: [], now: NOW, intervals: [], active: { ...active, email: 'alice@example.invalid' },
+      accounts: [active], price: { tierCode: 'PRO' }, quotaLedger: { ...validLedger, ...patch }
+    }, weekWin);
+    assert.equal(rate.source, undefined, 'only the scoped weekly ledger can calibrate the current pool');
+  }
+
   // 6. Missing/failed ledger falls back gracefully to Level 4
   const rAbsent = api.resolveWindowRate({
     rows: [], now: NOW, intervals: [], active, accounts: [active],
     price: { tierCode: 'PRO' }, quotaLedger: { ok: false }
   }, weekWin);
   assert.equal(rAbsent.level, 4);
+});
+
+test('billing preserves observed zeros, falls back to fractions and skips missing or malformed balances', () => {
+  const api = createUsageBillingCenter({ t: mockT, locale: () => 'en-US' });
+  const samples = api.collectLedgerBalanceSamples({
+    recentSnapshots: [
+      { ts: NOW - 9, remainingPct: null, remainingFraction: 0.93 },
+      { ts: NOW - 8, remainingPct: '' },
+      { ts: NOW - 7, remainingPct: false },
+      { ts: NOW - 6, remainingPct: 0 },
+      { ts: NOW - 5, remainingFraction: null },
+      { ts: NOW - 4, remainingFraction: 0 }
+    ],
+    dailyMap: { today: { slots: [
+      { samples: 1, firstTsMs: NOW - 3, startFraction: null, lastTsMs: NOW - 2, endFraction: '' },
+      { samples: 1, firstTsMs: NOW - 1, startFraction: 0 }
+    ] } }
+  }, NOW - 10, NOW);
+  assert.deepEqual(samples, [
+    { ts: NOW - 9, pct: 93 }, { ts: NOW - 6, pct: 0 },
+    { ts: NOW - 4, pct: 0 }, { ts: NOW - 1, pct: 0 }
+  ]);
 });
 
 test('meter-quota-ledger exposes authoritative recentSnapshots and collectLedgerBalanceSamples filters estimated and future points', () => {
@@ -234,7 +264,7 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     html, body { margin: 0; padding: 0; background: var(--ag-host-bg, #191919); color: var(--ag-host-fg, #ececef); font-family: system-ui, sans-serif; }
     #host { width: 760px; max-width: 100%; }
-  </style></head><body><div id="host"></div><script src="/billing.js"></script></body></html>`;
+  </style></head><body><div id="host"></div><script src="/core.js"></script><script src="/activity.js"></script><script src="/billing.js"></script></body></html>`;
 
   const autoStartFixtures = {
     off: core.summarizeQuotaAutoStartStatus({
@@ -263,6 +293,16 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
   };
 
   const server = http.createServer((req, res) => {
+    if (req.url === '/core.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(fs.readFileSync(require.resolve('../lib/meter-core')));
+      return;
+    }
+    if (req.url === '/activity.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(fs.readFileSync(path.join(__dirname, '../src/renderer/quota-activity.js')));
+      return;
+    }
     if (req.url === '/billing.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
       res.end(billingSrc + '\nwindow.createUsageBillingCenter = createUsageBillingCenter;');
@@ -277,23 +317,25 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
   const proc = spawn(probe.path, [
     '--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=0',
     `--user-data-dir=${userDataDir}`, '--window-size=1100,900', `http://127.0.0.1:${port}/`
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { stdio: 'ignore', windowsHide: true });
 
   let cdp = null;
   try {
-    const wsUrl = await new Promise((resolve, reject) => {
-      let buf = '';
-      const tm = setTimeout(() => reject(new Error('CDP timeout: ' + buf)), 10000);
-      const onData = c => {
-        buf += c.toString('utf8');
-        const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
-        if (m) { clearTimeout(tm); resolve(m[1]); }
-      };
-      proc.stderr.on('data', onData);
-      proc.stdout.on('data', onData);
-    });
-    const pages = await (await fetch(wsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*$/, '/json/list'))).json();
-    cdp = new CdpClient(pages.find(p => p.type === 'page').webSocketDebuggerUrl);
+    // Edge on Windows can relaunch without inheriting stderr. Resolve the
+    // ephemeral port from this test's profile and wait for our specific page.
+    const portFile = path.join(userDataDir, 'DevToolsActivePort');
+    let target;
+    for (let i = 0; i < 120 && !target; i++) {
+      await new Promise(r => setTimeout(r, 100));
+      try {
+        const debugPort = Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]);
+        if (!(debugPort > 0)) continue;
+        const pages = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json();
+        target = pages.find(p => p.type === 'page' && p.url === 'http://127.0.0.1:' + port + '/');
+      } catch { /* The browser is still starting. */ }
+    }
+    assert.ok(target?.webSocketDebuggerUrl, 'billing test page must be available via CDP');
+    cdp = new CdpClient(target.webSocketDebuggerUrl);
     await cdp.connect();
     for (let i = 0; i < 40; i++) {
       const ready = await cdp.evaluate('typeof window.createUsageBillingCenter === "function"');
@@ -397,12 +439,14 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
       };
 
       const resolvers = {};
-      let ledgerCalls = [];
+      const ledgerCalls = [];
+      let revision = 0, clock = now;
       let currentAutoStart = autoStartFixtures.off;
 
       const host = document.getElementById('host');
       const api = window.createUsageBillingCenter({
-        t, locale: () => 'en-US', now: () => now,
+        t, locale: () => 'en-US', now: () => clock,
+        getQuotaLedgerRevision: () => revision,
         preferences: () => ({}),
         read: () => ({
           accounts: [acctA, acctB],
@@ -481,6 +525,27 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
         };
       }
 
+      // The displayed percentage is rounded. A rendered 100% is not proof that the timer can start.
+      const bucket = acctA.quotaSnapshot.pools[1].buckets[0];
+      currentAutoStart = autoStartFixtures.armed;
+      const eligible = [
+        { remainingFraction: 0.996 },
+        { remainingFraction: 0.99989 },
+        { remainingFraction: 0.9999 },
+        { remainingFraction: 1, resetAtMs: now + 8 * DAY },
+        { remainingFraction: 1, resetAtMs: now - 1, hasResetTime: true },
+        { remainingFraction: 1, hasResetTime: true },
+        { remainingFraction: 1, disabled: true },
+        { remainingFraction: 1.01 }
+      ].map(fields => {
+        acctA.quotaSnapshot.pools[1].buckets[0] = { ...bucket, ...fields };
+        mounted.render();
+        return Boolean(q('[data-ub-autostart-pool="shared_3p_pool:week"]'));
+      });
+      acctA.quotaSnapshot.pools[1].buckets[0] = bucket;
+      currentAutoStart = autoStartFixtures.paused;
+      mounted.render();
+
       // Multi-account guard: switching to non-active Account B must NOT display Account A's active auto-start chip
       q('[data-dd-toggle="account"]').click();
       q('[data-dd-pick="account"][data-value="acct_bbbb444455556666"]').click();
@@ -515,6 +580,53 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
           themeChecks.push({ name, w, overflow: Math.round(ub.scrollWidth - ub.clientWidth), contrast: Number(cr.toFixed(2)) });
         }
       }
+
+      // A revision can arrive while the account chooser is open. Do not tear the
+      // menu down, but flush the result as soon as it closes.
+      const flush = () => new Promise(r => setTimeout(r, 20));
+      const scope = acctA.accountScopeKey;
+      const capText = () => q('[data-ub-weekly-cap="shared_gemini_main"]')?.textContent || '';
+      const changed = { ok: true, windowKey: 'weekly', accountScopeKey: scope,
+        byPool: { shared_gemini_main: { weeklyCapacity: { tokensPerPp: 31000000, approxTotalTokens: 3100000000 } } } };
+      const before = ledgerCalls.length;
+      revision++;
+      mounted.render();
+      mounted.render();
+      await flush();
+      const revisionReads = ledgerCalls.length - before;
+      q('[data-dd-toggle="account"]').click();
+      resolvers[scope].shift()?.(changed);
+      await flush();
+      const held = capText();
+      const menuPreserved = !!q('.dd[data-open]');
+      q('[data-dd-toggle="account"]').click();
+      await flush();
+      const afterMenu = capText();
+      acctA.quotaSnapshot.fetchedAtMs += 500;
+      mounted.render();
+      await flush();
+      const sampleReads = ledgerCalls.length - before;
+      resolvers[scope].shift()?.({ ok: false });
+      await flush();
+      mounted.render();
+      await flush();
+      const earlyReads = ledgerCalls.length - before;
+      clock += 31000;
+      mounted.render();
+      await flush();
+      const retryReads = ledgerCalls.length - before;
+      resolvers[scope].shift()?.(changed);
+      await flush();
+      const oldScope = acctA.accountScopeKey;
+      acctA.accountScopeKey = '';
+      mounted.render();
+      await flush();
+      const emailedAccount = ledgerCalls.some(s => s.includes('@'));
+      acctA.accountScopeKey = oldScope;
+      revision++;
+      mounted.render();
+      await flush();
+      const cacheChecks = { revisionReads, menuPreserved, held, afterMenu, sampleReads, earlyReads, retryReads, emailedAccount };
 
       // 4. Dispose safety: destroy while a fresh refresh ledger promise is pending must not throw or re-render
       const callsBeforeDispose = ledgerCalls.length;
@@ -554,12 +666,13 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
       syncHost.remove();
 
       return {
-        offChips, bobCapBeforeStaleA, bobCapAfterStaleA, aliceCap, aliceCapTitle, trendCap,
-        weekBinsWithLedger, chipStates, bobChipsCount, themeChecks, postDisposeErr, callsBeforeDispose, syncInlineCap
+        offChips, eligible, bobCapBeforeStaleA, bobCapAfterStaleA, aliceCap, aliceCapTitle, trendCap,
+        weekBinsWithLedger, chipStates, bobChipsCount, themeChecks, postDisposeErr, callsBeforeDispose, syncInlineCap, cacheChecks
       };
     })()`);
 
     assert.equal(result.offChips, 0, 'off state must render zero auto-start chips');
+    assert.deepEqual(result.eligible, [false, false, true, false, true, false, false, false]);
     assert.match(result.bobCapBeforeStaleA, /250M.*Token.*100%/);
     assert.equal(result.bobCapAfterStaleA, result.bobCapBeforeStaleA, 'stale Account A ledger must not overwrite Account B');
     assert.match(result.aliceCap, /120M.*Token.*100%/);
@@ -581,12 +694,23 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
       assert.ok(tc.contrast >= 4.5, `${tc.name} @ ${tc.w}px chip text contrast ${tc.contrast} must be >= 4.5`);
     }
     assert.equal(result.postDisposeErr, null);
+    const cache = result.cacheChecks;
+    assert.deepEqual([cache.revisionReads, cache.sampleReads, cache.earlyReads, cache.retryReads], [1, 2, 2, 3]);
+    assert.ok(cache.menuPreserved);
+    assert.equal(cache.held, result.aliceCap);
+    assert.match(cache.afterMenu, /3100M.*Token/);
+    assert.equal(cache.emailedAccount, false);
   } finally {
-    if (cdp) try { cdp.close(); } catch {}
-    const exited = new Promise(resolve => proc.once('exit', resolve));
-    try { proc.kill(); } catch {}
+    if (cdp) {
+      try { await Promise.race([cdp.send('Browser.close'), new Promise(r => setTimeout(r, 750))]); } catch {}
+      cdp.close();
+    }
+    if (proc.exitCode === null) {
+      const exited = new Promise(resolve => proc.once('exit', resolve));
+      await Promise.race([exited, new Promise(r => setTimeout(r, 1000))]);
+      if (proc.exitCode === null) proc.kill();
+    }
     server.close();
-    await Promise.race([exited, new Promise(r => setTimeout(r, 2000))]);
     await new Promise(r => setTimeout(r, 250));
     try { fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch {}
   }
