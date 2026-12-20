@@ -4,6 +4,114 @@
   var cumLinkedDailyDate = null;
   var _lastCumSummary = null;
 
+  // 紧凑面板热力图指针交互会话级几何缓存（scroll / resize 自动失效，消除高频悬停强制同步回流）
+  var _compactGeomCache = {
+    scrollBoxW: new WeakMap(),
+    colsGeom: new WeakMap(),
+    nodeRects: new WeakMap(),
+    tipSize: null,
+    viewportDirty: true,
+    vw: 0,
+    vh: 0,
+    bound: false
+  };
+
+  function invalidateCompactHeatGeom() {
+    _compactGeomCache.scrollBoxW = new WeakMap();
+    _compactGeomCache.colsGeom = new WeakMap();
+    _compactGeomCache.nodeRects = new WeakMap();
+    _compactGeomCache.tipSize = null;
+    _compactGeomCache.viewportDirty = true;
+  }
+
+  function ensureCompactHeatGeomListeners() {
+    if (_compactGeomCache.bound) return;
+    _compactGeomCache.bound = true;
+    try {
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', invalidateCompactHeatGeom, { passive: true });
+        window.addEventListener('scroll', invalidateCompactHeatGeom, { passive: true });
+      }
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('scroll', invalidateCompactHeatGeom, { passive: true, capture: true });
+      }
+    } catch { }
+  }
+
+  function readCompactScrollBoxWidth(scrollBox, fallback) {
+    ensureCompactHeatGeomListeners();
+    if (!scrollBox) return fallback;
+    const cached = _compactGeomCache.scrollBoxW.get(scrollBox);
+    if (Number.isFinite(cached) && cached > 0) return cached;
+    const rect = typeof scrollBox.getBoundingClientRect === 'function' ? scrollBox.getBoundingClientRect() : null;
+    const w = (rect && Number.isFinite(rect.width) && rect.width > 0) ? rect.width : fallback;
+    _compactGeomCache.scrollBoxW.set(scrollBox, w);
+    return w;
+  }
+
+  function readCompactNodeRect(node, fallbackRect) {
+    ensureCompactHeatGeomListeners();
+    if (!node) return fallbackRect;
+    const cached = _compactGeomCache.nodeRects.get(node);
+    if (cached) return cached;
+    const raw = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+    const rect = (raw && Number.isFinite(raw.left) && Number.isFinite(raw.top))
+      ? { left: raw.left, top: raw.top, width: Number(raw.width) || 0, height: Number(raw.height) || 0 }
+      : fallbackRect;
+    _compactGeomCache.nodeRects.set(node, rect);
+    return rect;
+  }
+
+  function positionCompactHeatPop(anchorRect) {
+    if (typeof heatPop === 'undefined' || !heatPop) return;
+    ensureCompactHeatGeomListeners();
+    if (_compactGeomCache.viewportDirty) {
+      const winRef = typeof window !== 'undefined' ? window : null;
+      _compactGeomCache.vw = Number(winRef?.innerWidth || 0);
+      _compactGeomCache.vh = Number(winRef?.innerHeight || 0);
+      _compactGeomCache.viewportDirty = false;
+    }
+    const vw = _compactGeomCache.vw;
+    const vh = _compactGeomCache.vh;
+    const r = anchorRect || { left: 0, top: 0, width: 10, height: 10 };
+    const rawX = (Number(r.left) || 0) + (Number(r.width) || 0) / 2;
+    const rawTop = (Number(r.top) || 0);
+    const rawBottom = rawTop + (Number(r.height) || 10);
+    const pad = 8;
+    const halfW = _compactGeomCache.tipSize ? _compactGeomCache.tipSize.width / 2 : 96;
+    const tipH = _compactGeomCache.tipSize ? _compactGeomCache.tipSize.height : 62;
+    let cx = Number.isFinite(rawX) ? rawX : pad;
+    if (vw > 0) {
+      const minX = Math.min(pad + halfW, Math.max(pad, vw / 2));
+      const maxX = Math.max(minX, vw - pad - halfW);
+      cx = Math.max(minX, Math.min(maxX, cx));
+    } else {
+      cx = Math.max(0, cx);
+    }
+    const flipBelow = rawTop < (tipH + pad + 8) && (vh <= 0 || rawBottom + tipH + pad < vh);
+    let cy = flipBelow ? rawBottom : rawTop;
+    if (!Number.isFinite(cy)) cy = pad;
+    if (vh > 0) {
+      cy = flipBelow
+        ? Math.max(pad, Math.min(Math.max(pad, vh - tipH - pad), cy))
+        : Math.max(pad, Math.min(vh - pad, cy));
+    } else {
+      cy = Math.max(0, cy);
+    }
+    heatPop.style.left = '0px';
+    heatPop.style.top = '0px';
+    heatPop.style.transform = flipBelow
+      ? `translate3d(${Math.round(cx)}px, ${Math.round(cy)}px, 0) translate(-50%, 0%) translateY(8px)`
+      : `translate3d(${Math.round(cx)}px, ${Math.round(cy)}px, 0) translate(-50%, -100%) translateY(-6px)`;
+    heatPop.style.opacity = '1';
+    if (!_compactGeomCache.tipSize && typeof heatPop.getBoundingClientRect === 'function') {
+      const tr = heatPop.getBoundingClientRect();
+      if (tr && tr.width > 20 && tr.height > 16) {
+        _compactGeomCache.tipSize = { width: tr.width, height: tr.height };
+      }
+    }
+  }
+
   function resetCumSelectionState() {
     cumLockedKey = null;
     cumHoveredKey = null;
@@ -166,6 +274,41 @@
     if (!pool || colsBox.children.length !== 52) {
       colsBox.replaceChildren();
       pool = [];
+      const measureColsGridGeom = () => {
+        ensureCompactHeatGeomListeners();
+        let g = _compactGeomCache.colsGeom.get(colsBox);
+        if (g) return g;
+        const firstCol = colsBox.children?.[0];
+        const secondCol = colsBox.children?.[1];
+        const firstCell = firstCol?.children?.[0];
+        const secondCell = firstCol?.children?.[1];
+        const boxRect = typeof colsBox.getBoundingClientRect === 'function' ? colsBox.getBoundingClientRect() : null;
+        const c0Rect = typeof firstCell?.getBoundingClientRect === 'function' ? firstCell.getBoundingClientRect() : null;
+        if (!c0Rect || !Number.isFinite(c0Rect.left) || !Number.isFinite(c0Rect.top)) return null;
+        const c1Rect = typeof secondCol?.children?.[0]?.getBoundingClientRect === 'function' ? secondCol.children[0].getBoundingClientRect() : null;
+        const r1Rect = typeof secondCell?.getBoundingClientRect === 'function' ? secondCell.getBoundingClientRect() : null;
+        const colPitch = (c1Rect && Number.isFinite(c1Rect.left) && c1Rect.left > c0Rect.left)
+          ? (c1Rect.left - c0Rect.left)
+          : ((Number(c0Rect.width) || 10) + 3);
+        const rowPitch = (r1Rect && Number.isFinite(r1Rect.top) && r1Rect.top > c0Rect.top)
+          ? (r1Rect.top - c0Rect.top)
+          : ((Number(c0Rect.height) || 10) + 3);
+        g = {
+          originLeft: c0Rect.left,
+          originTop: c0Rect.top,
+          cellW: Number(c0Rect.width) || 10,
+          cellH: Number(c0Rect.height) || 10,
+          colPitch,
+          rowPitch,
+          boxRect
+        };
+        _compactGeomCache.colsGeom.set(colsBox, g);
+        return g;
+      };
+      if (!colsBox._compactGeomBound) {
+        colsBox._compactGeomBound = true;
+        colsBox.addEventListener('pointerenter', () => { measureColsGridGeom(); });
+      }
       for (let c = 0; c < 52; c++) {
         const col = document.createElement('div');
         col.className = 'heat-week-col';
@@ -174,6 +317,8 @@
           const cell = document.createElement('div');
           cell.className = 'heat-cell lvl-0';
           cell._meta = null;
+          const colIndex = c;
+          const rowIndex = rIdx;
           const showPop = () => {
             const meta = cell._meta;
             if (!meta) return;
@@ -203,10 +348,16 @@
             } else {
               heatPopDet.style.display = 'none';
             }
-            const r = cell.getBoundingClientRect ? cell.getBoundingClientRect() : { left: 0, top: 0, width: 10 };
-            heatPop.style.left = `${r.left + r.width / 2}px`;
-            heatPop.style.top = `${r.top - 6}px`;
-            heatPop.style.opacity = '1';
+            const g = measureColsGridGeom();
+            const r = g
+              ? {
+                left: g.originLeft + colIndex * g.colPitch,
+                top: g.originTop + rowIndex * g.rowPitch,
+                width: g.cellW,
+                height: g.cellH
+              }
+              : readCompactNodeRect(cell, { left: 0, top: 0, width: 10, height: 10 });
+            positionCompactHeatPop(r);
           };
           cell.addEventListener('mouseenter', showPop);
           cell.addEventListener('mouseleave', hidePopover);
@@ -381,10 +532,8 @@
         heatPopVal.textContent = w.sum > 0 ? `${fmtYi(w.sum)} Tokens${costStr}` : (w.isFutureWeek ? t('tokens.heat.futureTip') : '0 Tokens');
         heatPopDet.innerHTML = `<span>${t('heat.weeklyTotal', { avg: costAgg.dailyAverageUSD.toFixed(2) })}</span>`;
         heatPopDet.style.display = 'block';
-        const r = col.getBoundingClientRect();
-        heatPop.style.left = `${r.left + r.width / 2}px`;
-        heatPop.style.top = `${r.top - 6}px`;
-        heatPop.style.opacity = '1';
+        const r = readCompactNodeRect(col, { left: 0, top: 0, width: 10, height: 96 });
+        positionCompactHeatPop(r);
       };
 
       col.addEventListener('mouseenter', showPop);
@@ -446,8 +595,8 @@
     const costText = formatUsdMetricDisplay(costAgg.totalCostUSD);
 
     const scrollBox = el('h-scroll-box') || box.parentElement;
-    const rect = scrollBox && typeof scrollBox.getBoundingClientRect === 'function' ? scrollBox.getBoundingClientRect() : null;
-    const W = (rect && rect.width > 120) ? rect.width : 670;
+    const rawW = readCompactScrollBoxWidth(scrollBox, 670);
+    const W = rawW > 120 ? rawW : 670;
     const isNarrow = W < 460;
 
     const rootEl = document.createElement('div');
@@ -657,10 +806,8 @@
         : `0 Tokens (0.0%)`;
       heatPopDet.innerHTML = `<span>${t('tokens.heat.cumTotalLbl')}: ${fmtYi(seg.cumulativeTokens)} Tokens (${summary.intervalTotal > 0 ? ((seg.cumulativeTokens / summary.intervalTotal) * 100).toFixed(1) : '0.0'}%)</span>`;
       heatPopDet.style.display = 'block';
-      const r = anchorNode && anchorNode.getBoundingClientRect ? anchorNode.getBoundingClientRect() : { left: 100, top: 100, width: 20 };
-      heatPop.style.left = `${r.left + (r.width || 0) / 2}px`;
-      heatPop.style.top = `${r.top - 6}px`;
-      heatPop.style.opacity = '1';
+      const r = readCompactNodeRect(anchorNode, { left: 100, top: 100, width: 20, height: 24 });
+      positionCompactHeatPop(r);
     };
 
     const segNodeMap = new Map();
@@ -1000,8 +1147,8 @@
     if (!box) return;
 
     const scrollBox = el('h-scroll-box') || box.parentElement;
-    const rect = scrollBox && typeof scrollBox.getBoundingClientRect === 'function' ? scrollBox.getBoundingClientRect() : null;
-    const W = (rect && rect.width > 200) ? Math.floor(rect.width - 16) : 670;
+    const rawW = readCompactScrollBoxWidth(scrollBox, 0);
+    const W = rawW > 200 ? Math.floor(rawW - 16) : 670;
     const H = 95;
 
     const config = omHmLoadHeatThresholdConfig(explicitCfg);
@@ -1116,10 +1263,8 @@
         } else {
           heatPopDet.style.display = 'none';
         }
-        const r = cell.getBoundingClientRect();
-        heatPop.style.left = `${r.left + r.width / 2}px`;
-        heatPop.style.top = `${r.top - 6}px`;
-        heatPop.style.opacity = '1';
+        const r = readCompactNodeRect(cell, { left: 0, top: 0, width: bestS, height: bestS });
+        positionCompactHeatPop(r);
       };
 
       cell.addEventListener('mouseenter', showPop);
@@ -1144,8 +1289,8 @@
     if (!box) return;
 
     const scrollBox = el('h-scroll-box') || box.parentElement;
-    const rect = scrollBox && typeof scrollBox.getBoundingClientRect === 'function' ? scrollBox.getBoundingClientRect() : null;
-    const W = (rect && rect.width > 200) ? Math.floor(rect.width - 16) : 670;
+    const rawW = readCompactScrollBoxWidth(scrollBox, 0);
+    const W = rawW > 200 ? Math.floor(rawW - 16) : 670;
     const H = 98;
 
     const scale = getEffectiveHeatmapScale();
@@ -1403,10 +1548,8 @@
         heatPopDet.innerHTML = `<span>${t('heatmap.pop.monthlyDet', { avg: costAgg.dailyAverageUSD.toFixed(2), days: costAgg.activeDays })}</span>`;
         heatPopDet.style.display = 'block';
 
-        const r = g.getBoundingClientRect ? g.getBoundingClientRect() : { left: cx, top: cy, width: radius * 2 };
-        heatPop.style.left = `${r.left + (r.width || 0) / 2}px`;
-        heatPop.style.top = `${r.top - 6}px`;
-        heatPop.style.opacity = '1';
+        const r = readCompactNodeRect(g, { left: cx, top: cy, width: radius * 2, height: radius * 2 });
+        positionCompactHeatPop(r);
       };
 
       g.addEventListener('mouseenter', showPop);
@@ -2362,6 +2505,7 @@ function omHmMonthFormatTokens(v, compactInt = false) {
   if (v === null || v === undefined) return '—';
   const num = Number(v);
   if (!Number.isFinite(num) || num <= 0) return '0';
+  if (num >= 1e12) return (num / 1e12).toFixed(2).replace(/\.?0+$/, '') + 'T';
   if (num >= 1e9) return (num / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
   if (num >= 1e6) {
     const n = num / 1e6;
@@ -2381,7 +2525,10 @@ function omHmGetScaleContext(days, scaleMode, lang, isQuota = false) {
     return omQuotaBuildMonthScaleContext(days, scaleMode, lang);
   }
   const elapsed = (days || []).filter(d => !d.isFuture);
-  const maxVal = Math.max(0, ...elapsed.map(d => d.tokens || 0));
+  const maxVal = Math.max(0, ...elapsed.map(d => {
+    const n = Number(d.tokens || 0);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }));
 
   if (scaleMode === 'linear') {
     const ceiling = maxVal > 0 ? maxVal : 1;
@@ -2396,8 +2543,8 @@ function omHmGetScaleContext(days, scaleMode, lang, isQuota = false) {
         { value: mid, label: omHmMonthFormatTokens(mid, true), norm: 0.5 }
       ] : [],
       map: (v) => {
-        const val = Number(v) || 0;
-        if (val <= 0) return 0;
+        const val = Number(v);
+        if (!Number.isFinite(val) || val <= 0) return 0;
         return Math.min(1, val / ceiling);
       }
     };
@@ -2407,11 +2554,11 @@ function omHmGetScaleContext(days, scaleMode, lang, isQuota = false) {
   const isLightEnvelope = maxVal <= 10000000;
   const Vref = isLightEnvelope ? 10000000 : Math.max(450000000, maxVal * 1.06);
   const logMin = 1;
-  const logMax = Math.log10(Vref);
+  const logMax = Math.max(logMin + 0.001, Math.log10(Math.max(100, Vref)));
 
   const mapHybrid = (v) => {
-    const val = Number(v) || 0;
-    if (val <= 0) return 0;
+    const val = Number(v);
+    if (!Number.isFinite(val) || val <= 0) return 0;
     const logComp = Math.max(0, Math.min(1, (Math.log10(Math.max(val, 10)) - logMin) / (logMax - logMin)));
     const powComp = Math.max(0, Math.min(1, Math.pow(val / Vref, 0.42)));
     return Math.min(1, 0.35 * logComp + 0.65 * powComp);
@@ -2446,18 +2593,20 @@ function omHmGetScaleContext(days, scaleMode, lang, isQuota = false) {
  */
 function omHmMonotoneSplinePath(points) {
   if (!Array.isArray(points) || !points.length) return '';
-  if (points.length === 1) return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
-  if (points.length === 2) {
-    return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)} L ${points[1].x.toFixed(2)} ${points[1].y.toFixed(2)}`;
+  const validPts = points.filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+  if (!validPts.length) return '';
+  if (validPts.length === 1) return `M ${validPts[0].x.toFixed(2)} ${validPts[0].y.toFixed(2)}`;
+  if (validPts.length === 2) {
+    return `M ${validPts[0].x.toFixed(2)} ${validPts[0].y.toFixed(2)} L ${validPts[1].x.toFixed(2)} ${validPts[1].y.toFixed(2)}`;
   }
 
-  const n = points.length;
+  const n = validPts.length;
   const d = [];
   const m = new Array(n).fill(0);
 
   for (let i = 0; i < n - 1; i++) {
-    const dx = points[i + 1].x - points[i].x;
-    const dy = points[i + 1].y - points[i].y;
+    const dx = validPts[i + 1].x - validPts[i].x;
+    const dy = validPts[i + 1].y - validPts[i].y;
     d.push(dx === 0 ? 0 : dy / dx);
   }
 
@@ -2484,10 +2633,10 @@ function omHmMonotoneSplinePath(points) {
     }
   }
 
-  let pathStr = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  let pathStr = `M ${validPts[0].x.toFixed(2)} ${validPts[0].y.toFixed(2)}`;
   for (let i = 0; i < n - 1; i++) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
+    const p0 = validPts[i];
+    const p1 = validPts[i + 1];
     const dx = (p1.x - p0.x) / 3;
     const cp1x = p0.x + dx;
     const cp1y = p0.y + m[i] * dx;
@@ -3086,6 +3235,7 @@ function omHmShortTok(n) {
   if (typeof short === 'function') return short(n);
   const v = Number(n || 0);
   if (!Number.isFinite(v) || v <= 0) return '0';
+  if (v >= 1e12) return `${(v / 1e12).toFixed(2)}T`;
   if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
   if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
   if (v >= 1e3) return `${(v / 1e3).toFixed(1)}k`;
@@ -3094,6 +3244,8 @@ function omHmShortTok(n) {
 
 function omHmCompactTick(n) {
   const v = Number(n || 0);
+  if (!Number.isFinite(v) || v <= 0) return '0';
+  if (v >= 1e12) return `${parseFloat((v / 1e12).toFixed(2))}T`;
   if (v >= 1e9) return `${parseFloat((v / 1e9).toFixed(2))}B`;
   if (v >= 1e6) return `${parseFloat((v / 1e6).toFixed(1))}M`;
   if (v >= 1e3) return `${parseFloat((v / 1e3).toFixed(0))}K`;
@@ -3595,10 +3747,14 @@ function omHmEnsureStyles(containerEl) {
       font-size: 11px;
       line-height: 1.3;
       cursor: pointer;
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
     }
     .om-hm-nav-btn:hover:not(:disabled) {
       border-color: var(--om-hm-ctrl-hover-border);
       background: var(--om-hm-ctrl-hover-bg);
+    }
+    .om-hm-nav-btn:active:not(:disabled) {
+      transform: scale(0.95);
     }
     .om-hm-nav-btn:disabled {
       opacity: 0.35;
@@ -3630,10 +3786,13 @@ function omHmEnsureStyles(containerEl) {
       font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
     .om-hm-range-btn:hover {
       color: var(--om-hm-text);
+    }
+    .om-hm-range-btn:active:not(:disabled) {
+      transform: scale(0.97);
     }
     .om-hm-range-btn.is-active {
       background: var(--om-hm-ctrl-active-bg);
@@ -3984,6 +4143,8 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-m-tooltip {
       position: absolute;
+      top: 0;
+      left: 0;
       z-index: 20;
       pointer-events: none;
       min-width: 184px;
@@ -3997,13 +4158,14 @@ function omHmEnsureStyles(containerEl) {
       font-size: 11px;
       line-height: 1.4;
       opacity: 0;
-      transform: translateY(3px);
-      transition: opacity 110ms ease, transform 110ms ease;
+      will-change: transform, opacity;
+      transform: translate3d(var(--om-tip-x, 6px), calc(var(--om-tip-y, 6px) + 4px), 0);
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 110ms ease;
       box-sizing: border-box;
     }
     .om-hm-m-tooltip.is-visible {
       opacity: 1;
-      transform: translateY(0);
+      transform: translate3d(var(--om-tip-x, 6px), var(--om-tip-y, 6px), 0);
     }
     .om-hm-m-tip-hdr {
       display: flex;
@@ -4800,14 +4962,19 @@ function omHmEnsureStyles(containerEl) {
       padding: 3px 9px;
       font-size: 11px;
       cursor: pointer;
-      transition: border-color 120ms ease, background-color 120ms ease;
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 120ms ease, background-color 120ms ease, opacity 120ms ease;
     }
     .om-hm-btn:hover { border-color: var(--om-hm-ctrl-hover-border); }
+    .om-hm-btn:active:not(:disabled) { transform: scale(0.97); }
     .om-hm-btn[aria-expanded="true"] {
       border-color: var(--om-hm-ctrl-active-border);
       background: var(--om-hm-ctrl-active-bg);
     }
     /* 热力图色阶自定义抽屉 */
+    @keyframes omHmDrawerIn {
+      from { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.99); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
     .om-hm-palette-editor {
       display: flex;
       flex-direction: column;
@@ -4816,6 +4983,9 @@ function omHmEnsureStyles(containerEl) {
       border-radius: 8px;
       border: 1px solid var(--om-hm-border);
       background: var(--om-hm-surface);
+      transform-origin: top center;
+      will-change: transform, opacity;
+      animation: omHmDrawerIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
     .om-hm-month-color-btn {
       display: inline-flex;
@@ -5202,11 +5372,14 @@ function omHmEnsureStyles(containerEl) {
       line-height: 1.35;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
     .om-v-subbar-btn:hover {
       opacity: 1;
       color: var(--om-hm-text);
+    }
+    .om-v-subbar-btn:active:not(:disabled) {
+      transform: scale(0.97);
     }
     .om-v-subbar-btn.is-active {
       opacity: 1;
@@ -6065,6 +6238,28 @@ function omHmEnsureStyles(containerEl) {
       box-shadow: 0 0 0 2px var(--om-hm-outline);
       z-index: 4;
     }
+    @media (prefers-reduced-motion: reduce) {
+      .om-hm-palette-editor,
+      .om-hm-m-tooltip,
+      .om-hm-m-today-ring,
+      .om-hm-nav-btn,
+      .om-hm-range-btn,
+      .om-hm-btn,
+      .om-hm-preset-btn,
+      .om-hm-legend-swatch,
+      .om-hm-swatch-btn,
+      .om-v-subbar-btn {
+        animation: none !important;
+        transition: none !important;
+      }
+      .om-hm-nav-btn:active:not(:disabled),
+      .om-hm-range-btn:active:not(:disabled),
+      .om-hm-btn:active:not(:disabled),
+      .om-hm-preset-btn:active:not(:disabled),
+      .om-v-subbar-btn:active:not(:disabled) {
+        transform: none !important;
+      }
+    }
   `;
   if (typeof omQuotaActivityStyles === 'function') st.textContent += omQuotaActivityStyles();
   if (!st.parentNode) target.appendChild(st);
@@ -6211,7 +6406,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     disposed: false,
     dayByDate: new Map(),
     lastContainerWidth: 0,
+    stageWidthDirty: true,
     resizeObserver: null,
+    monthGeomCleanup: null,
     paletteEventCleanup: null,
     keydownCleanup: null
   };
@@ -6720,11 +6917,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     };
   }
 
-  function resolveStageWidth() {
+  function resolveStageWidth(forceMeasure = false) {
+    if (!forceMeasure && !st.stageWidthDirty && st.lastContainerWidth > 160) {
+      return st.lastContainerWidth;
+    }
     try {
       const r = wrap.getBoundingClientRect?.() || containerEl.getBoundingClientRect?.();
       if (r && Number.isFinite(r.width) && r.width > 160) {
         st.lastContainerWidth = Math.floor(r.width);
+        st.stageWidthDirty = false;
         return st.lastContainerWidth;
       }
     } catch { }
@@ -7167,6 +7368,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     const cellByDate = new Map();
     st.onMonthSelectionChange = null;
+    if (typeof st.monthGeomCleanup === 'function') {
+      try { st.monthGeomCleanup(); } catch { }
+      st.monthGeomCleanup = null;
+    }
 
     const renderDayDetailInPlace = () => {
       detailSlot.replaceChildren();
@@ -7640,14 +7845,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           if (ev) ev.__omHmCellHandled = true;
           syncSelectionInPlace(st.selectedDate === dk ? null : dk);
         });
+        let lastClassicHoverKey = null;
         const updateHovered = (ev) => {
           const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
           if (!targetCell) return;
           const dk = targetCell.getAttribute('data-date');
-          if (!dk) return;
+          if (!dk || dk === lastClassicHoverKey) return;
+          lastClassicHoverKey = dk;
           hoverBar.textContent = formatDayHover(dk);
         };
-        const resetHovered = () => { hoverBar.textContent = copy.hoverHint; };
+        const resetHovered = () => {
+          lastClassicHoverKey = null;
+          hoverBar.textContent = copy.hoverHint;
+        };
         colsBox.addEventListener('mouseover', updateHovered);
         colsBox.addEventListener('focusin', updateHovered);
         colsBox.addEventListener('mouseleave', resetHovered);
@@ -8008,14 +8218,26 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const spanLookup = new Map(spanDays.map(x => [x.key, x]));
         let activeMicroFocusDate = st.selectedDate || peakKey || win.todayKey;
 
-        const syncMicroHighlight = (focusDate) => {
+        const applySingleMicroBarColor = (dk, isFocused, activeSpec) => {
+          const barEl = microBarMap.get(dk);
+          const spItem = spanLookup.get(dk);
+          if (!barEl || !spItem || !spItem.observed || spItem.val <= 0) return;
+          const curLvl = isQuota ? spItem.baseLevel : activeSpec.resolveLevel(spItem.rec.total);
+          barEl.style.backgroundColor = isFocused ? 'var(--om-v-peak)' : `var(--om-hm-lvl-${curLvl})`;
+        };
+
+        const syncMicroHighlight = (focusDate, forceAll = false) => {
+          const prevDate = activeMicroFocusDate;
+          if (!forceAll && focusDate === prevDate) return;
           activeMicroFocusDate = focusDate;
           const activeSpec = st.lastClassicScaleSpec || classicScaleSpec;
-          for (const [dk, barEl] of microBarMap.entries()) {
-            const spItem = spanLookup.get(dk);
-            if (!spItem || !spItem.observed || spItem.val <= 0) continue;
-            const curLvl = isQuota ? spItem.baseLevel : activeSpec.resolveLevel(spItem.rec.total);
-            barEl.style.backgroundColor = dk === focusDate ? 'var(--om-v-peak)' : `var(--om-hm-lvl-${curLvl})`;
+          if (!forceAll) {
+            if (prevDate) applySingleMicroBarColor(prevDate, false, activeSpec);
+            if (focusDate) applySingleMicroBarColor(focusDate, true, activeSpec);
+            return;
+          }
+          for (const dk of microBarMap.keys()) {
+            applySingleMicroBarColor(dk, dk === focusDate, activeSpec);
           }
         };
 
@@ -8115,26 +8337,22 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_1');
 
-        // 委托事件（兼容直接 fire(grid, 'mouseover', { target: cell }) 的测试契约）
-        colsBox.addEventListener('mouseover', (ev) => {
+        // 委托事件（兼容直接 fire(grid, 'mouseover', { target: cell }) 的测试契约，且按日去重避免同格重复重建横幅）
+        let lastD1HoverKey = null;
+        const onD1CellHover = (ev) => {
           const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
           if (!targetCell) return;
           const dk = targetCell.getAttribute('data-date');
-          if (!dk) return;
+          if (!dk || dk === lastD1HoverKey) return;
+          lastD1HoverKey = dk;
           hoverBar.textContent = formatDayHover(dk);
           syncMicroHighlight(dk);
           renderD1Banner(dk, true);
-        });
-        colsBox.addEventListener('focusin', (ev) => {
-          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-          if (!targetCell) return;
-          const dk = targetCell.getAttribute('data-date');
-          if (!dk) return;
-          hoverBar.textContent = formatDayHover(dk);
-          syncMicroHighlight(dk);
-          renderD1Banner(dk, true);
-        });
+        };
+        colsBox.addEventListener('mouseover', onD1CellHover);
+        colsBox.addEventListener('focusin', onD1CellHover);
         colsBox.addEventListener('mouseleave', () => {
+          lastD1HoverKey = null;
           hoverBar.textContent = copy.hoverHint;
           syncMicroHighlight(st.selectedDate || peakKey || win.todayKey);
           renderD1Banner(null, false);
@@ -8164,7 +8382,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const microHdr = doc.createElement('div');
         microHdr.className = 'om-v-micro-hdr';
         const mHdrL = doc.createElement('span');
-        mHdrL.textContent = omHmIsolateRtl(`${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · ${microDays.length}d`, st.lang);
+        mHdrL.textContent = microDays.length
+          ? omHmIsolateRtl(`${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · ${microDays.length}d`, st.lang)
+          : omHmIsolateRtl('0d', st.lang);
         const mHdrR = doc.createElement('span');
         mHdrR.style.color = 'var(--om-v-accent)';
         mHdrR.textContent = peakDayObj
@@ -8229,7 +8449,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         if (isQuota) {
           quotaThresholdSyncHooks.push((nextSpec) => {
             for (const sp of spanDays) sp.baseLevel = sp.observed ? nextSpec.resolveLevel(sp.val) : 0;
-            syncMicroHighlight(st.selectedDate || peakKey || win.todayKey);
+            syncMicroHighlight(st.selectedDate || peakKey || win.todayKey, true);
             renderD1Banner(null, false);
           });
         }
@@ -8939,23 +9159,126 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           syncSelectionInPlace(null);
         });
 
+        // 指针交互会话级几何缓存：mStage / svg / tooltip 尺寸仅首次进入测量，scroll / resize 时失效，零逐帧回流
+        const winRef = typeof window !== 'undefined' ? window : null;
+        const mGeom = {
+          dirty: true,
+          stageRect: null,
+          svgRect: null,
+          svgEl: null,
+          tipW: 0,
+          tipH: 0,
+          rafId: 0,
+          lastX: 6,
+          lastY: 6
+        };
+        const invalidateMonthGeom = () => {
+          mGeom.dirty = true;
+          mGeom.stageRect = null;
+          mGeom.svgRect = null;
+          mGeom.tipW = 0;
+          mGeom.tipH = 0;
+        };
+        const readMonthStageRect = () => {
+          if (!mGeom.dirty && mGeom.stageRect) return mGeom.stageRect;
+          const raw = mStage.getBoundingClientRect ? mStage.getBoundingClientRect() : null;
+          const sW = (raw && Number.isFinite(raw.width) && raw.width > 80) ? raw.width : 640;
+          const sH = (raw && Number.isFinite(raw.height) && raw.height > 80) ? raw.height : 240;
+          const sL = (raw && Number.isFinite(raw.left)) ? raw.left : 0;
+          const sT = (raw && Number.isFinite(raw.top)) ? raw.top : 0;
+          mGeom.stageRect = { width: sW, height: sH, left: sL, top: sT };
+          if (mGeom.svgEl) {
+            const sr = mGeom.svgEl.getBoundingClientRect ? mGeom.svgEl.getBoundingClientRect() : null;
+            if (sr && Number.isFinite(sr.width) && sr.width > 0) {
+              mGeom.svgRect = {
+                width: sr.width,
+                height: Number.isFinite(sr.height) && sr.height > 0 ? sr.height : sH,
+                left: Number.isFinite(sr.left) ? sr.left : sL,
+                top: Number.isFinite(sr.top) ? sr.top : sT
+              };
+            }
+          }
+          mGeom.dirty = false;
+          return mGeom.stageRect;
+        };
+        const readMonthSvgRect = (svgNode, fallbackW, fallbackH) => {
+          mGeom.svgEl = svgNode;
+          if (!mGeom.dirty && mGeom.svgRect) return mGeom.svgRect;
+          readMonthStageRect();
+          if (!mGeom.svgRect) {
+            const raw = svgNode && svgNode.getBoundingClientRect ? svgNode.getBoundingClientRect() : null;
+            mGeom.svgRect = {
+              width: (raw && Number.isFinite(raw.width) && raw.width > 0) ? raw.width : fallbackW,
+              height: (raw && Number.isFinite(raw.height) && raw.height > 0) ? raw.height : fallbackH,
+              left: (raw && Number.isFinite(raw.left)) ? raw.left : 0,
+              top: (raw && Number.isFinite(raw.top)) ? raw.top : 0
+            };
+          }
+          return mGeom.svgRect;
+        };
+        const onMonthStageEnter = () => { readMonthStageRect(); };
+        mStage.addEventListener('pointerenter', onMonthStageEnter);
+        const rootNodeForMonth = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
+        const monthScrollTargets = new Set();
+        if (rootNodeForMonth && typeof rootNodeForMonth.addEventListener === 'function') monthScrollTargets.add(rootNodeForMonth);
+        if (doc && typeof doc.addEventListener === 'function') monthScrollTargets.add(doc);
+        for (const mt of monthScrollTargets) {
+          mt.addEventListener('scroll', invalidateMonthGeom, { passive: true, capture: true });
+        }
+        if (winRef && typeof winRef.addEventListener === 'function') {
+          winRef.addEventListener('resize', invalidateMonthGeom, { passive: true });
+          winRef.addEventListener('scroll', invalidateMonthGeom, { passive: true });
+        }
+        st.monthGeomCleanup = () => {
+          if (mGeom.rafId) {
+            const caf = (winRef && typeof winRef.cancelAnimationFrame === 'function')
+              ? winRef.cancelAnimationFrame.bind(winRef)
+              : (typeof globalThis.cancelAnimationFrame === 'function' ? globalThis.cancelAnimationFrame.bind(globalThis) : null);
+            try { caf?.(mGeom.rafId); } catch { }
+            mGeom.rafId = 0;
+          }
+          try { mStage.removeEventListener('pointerenter', onMonthStageEnter); } catch { }
+          for (const mt of monthScrollTargets) {
+            try { mt.removeEventListener('scroll', invalidateMonthGeom, true); } catch { }
+          }
+          if (winRef && typeof winRef.removeEventListener === 'function') {
+            try { winRef.removeEventListener('resize', invalidateMonthGeom); } catch { }
+            try { winRef.removeEventListener('scroll', invalidateMonthGeom); } catch { }
+          }
+        };
+
         const hideMonthTooltip = () => {
           tipEl.classList.remove('is-visible');
+          tipEl.style.transform = `translate3d(${mGeom.lastX.toFixed(1)}px, ${(mGeom.lastY + 4).toFixed(1)}px, 0)`;
         };
 
         const positionMonthTooltip = (pxX, pxY) => {
-          const stageRect = mStage.getBoundingClientRect ? mStage.getBoundingClientRect() : { width: 640, height: 240 };
+          const stageRect = readMonthStageRect();
           const sW = stageRect.width > 80 ? stageRect.width : 640;
           const sH = stageRect.height > 80 ? stageRect.height : 240;
-          const tipW = tipEl.offsetWidth || 212;
-          const tipH = tipEl.offsetHeight || 116;
-          let left = pxX + 12;
-          if (left + tipW > sW - 6) left = pxX - tipW - 12;
-          left = Math.max(6, Math.min(sW - tipW - 6, left));
-          let top = pxY - tipH * 0.45;
-          top = Math.max(6, Math.min(sH - tipH - 6, top));
-          tipEl.style.left = `${left.toFixed(1)}px`;
-          tipEl.style.top = `${top.toFixed(1)}px`;
+          if (!(mGeom.tipW > 40) || !(mGeom.tipH > 40)) {
+            mGeom.tipW = (Number(tipEl.offsetWidth) > 40 ? Number(tipEl.offsetWidth) : 212);
+            mGeom.tipH = (Number(tipEl.offsetHeight) > 40 ? Number(tipEl.offsetHeight) : 116);
+          }
+          const pad = 6;
+          const tipW = Math.min(mGeom.tipW, Math.max(80, sW - pad * 2));
+          const tipH = Math.min(mGeom.tipH, Math.max(60, sH - pad * 2));
+          const safePxX = Number.isFinite(pxX) ? pxX : pad;
+          const safePxY = Number.isFinite(pxY) ? pxY : pad;
+          const maxLeft = Math.max(0, sW - tipW - pad);
+          const minLeft = Math.min(pad, maxLeft);
+          let left = safePxX + 12;
+          if (left + tipW > sW - pad) left = safePxX - tipW - 12;
+          left = Math.max(minLeft, Math.min(maxLeft, left));
+          const maxTop = Math.max(0, sH - tipH - pad);
+          const minTop = Math.min(pad, maxTop);
+          let top = safePxY - tipH * 0.45;
+          top = Math.max(minTop, Math.min(maxTop, top));
+          mGeom.lastX = left;
+          mGeom.lastY = top;
+          tipEl.style.setProperty('--om-tip-x', `${left.toFixed(1)}px`);
+          tipEl.style.setProperty('--om-tip-y', `${top.toFixed(1)}px`);
+          tipEl.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
         };
 
         const fillDayTooltip = (dayObj, extraLeft = '', extraRight = '') => {
@@ -9505,13 +9828,41 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               }
               fillDayTooltip(dayObj, exL, exR);
               tipEl.classList.add('is-visible');
-              const svgRect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : { width: W, height: H, left: 0, top: 0 };
-              const stageRect = mStage.getBoundingClientRect ? mStage.getBoundingClientRect() : { left: 0, top: 0 };
+              const svgRect = readMonthSvgRect(svg, W, H);
+              const stageRect = readMonthStageRect();
               const pxX = (cx / W) * (svgRect.width || W) + ((svgRect.left || 0) - (stageRect.left || 0));
               const pxY = (cy / H) * (svgRect.height || H) + ((svgRect.top || 0) - (stageRect.top || 0));
               positionMonthTooltip(pxX, pxY);
             }
           };
+
+          let pulsePendingIdx = null;
+          let pulseLastHoverIdx = -1;
+          svg.addEventListener('pointermove', (ev) => {
+            const clientX = Number(ev?.clientX);
+            if (!Number.isFinite(clientX)) return;
+            const svgRect = readMonthSvgRect(svg, W, H);
+            if (!svgRect || !(svgRect.width > 0)) return;
+            const svgX = ((clientX - (svgRect.left || 0)) / svgRect.width) * W;
+            const rawIdx = stepX > 0 ? Math.round((svgX - pad.left) / stepX) : 0;
+            const idx = Math.max(0, Math.min(monthDays.length - 1, rawIdx));
+            if (idx === pulseLastHoverIdx && tipEl.classList.contains('is-visible')) return;
+            pulsePendingIdx = idx;
+            const raf = (winRef && typeof winRef.requestAnimationFrame === 'function')
+              ? winRef.requestAnimationFrame.bind(winRef)
+              : (typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame.bind(globalThis) : null);
+            const flush = () => {
+              mGeom.rafId = 0;
+              const targetIdx = pulsePendingIdx;
+              pulsePendingIdx = null;
+              if (targetIdx === null || !monthDays[targetIdx]) return;
+              pulseLastHoverIdx = targetIdx;
+              highlightPulseDay(monthDays[targetIdx], true);
+              syncHoverBarForDay(monthDays[targetIdx]);
+            };
+            if (!raf) { flush(); return; }
+            if (!mGeom.rafId) mGeom.rafId = raf(flush);
+          });
 
           // 逐日交互命中列
           monthDays.forEach((d, idx) => {
@@ -9948,12 +10299,51 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             }
             fillDayTooltip(dayObj, exL, exR);
             tipEl.classList.add('is-visible');
-            const svgRect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : { width: W, height: H, left: 0, top: 0 };
-            const stageRect = mStage.getBoundingClientRect ? mStage.getBoundingClientRect() : { left: 0, top: 0 };
+            const svgRect = readMonthSvgRect(svg, W, H);
+            const stageRect = readMonthStageRect();
             const pxX = (cx / W) * (svgRect.width || W) + ((svgRect.left || 0) - (stageRect.left || 0));
             const pxY = (cy / H) * (svgRect.height || H) + ((svgRect.top || 0) - (stageRect.top || 0));
             positionMonthTooltip(pxX, pxY);
           };
+
+          let ridgePendingEntry = null;
+          let ridgeLastHoverDate = '';
+          const ridgeEntries = Array.from(hitByDate.values());
+          svg.addEventListener('pointermove', (ev) => {
+            const clientX = Number(ev?.clientX);
+            const clientY = Number(ev?.clientY);
+            if (!Number.isFinite(clientX) || !Number.isFinite(clientY) || !ridgeEntries.length) return;
+            const svgRect = readMonthSvgRect(svg, W, H);
+            if (!svgRect || !(svgRect.width > 0) || !(svgRect.height > 0)) return;
+            const svgX = ((clientX - (svgRect.left || 0)) / svgRect.width) * W;
+            const svgY = ((clientY - (svgRect.top || 0)) / svgRect.height) * H;
+            let best = null;
+            let bestDist = Infinity;
+            for (const entry of ridgeEntries) {
+              const dx = entry.cx - svgX;
+              const dy = entry.cy - svgY;
+              const dist = dx * dx + dy * dy;
+              if (dist < bestDist) {
+                bestDist = dist;
+                best = entry;
+              }
+            }
+            if (!best || (best.dayObj.date === ridgeLastHoverDate && tipEl.classList.contains('is-visible'))) return;
+            ridgePendingEntry = best;
+            const raf = (winRef && typeof winRef.requestAnimationFrame === 'function')
+              ? winRef.requestAnimationFrame.bind(winRef)
+              : (typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame.bind(globalThis) : null);
+            const flush = () => {
+              mGeom.rafId = 0;
+              const target = ridgePendingEntry;
+              ridgePendingEntry = null;
+              if (!target) return;
+              ridgeLastHoverDate = target.dayObj.date;
+              focusRidge(target.wIdx, target.dayObj, target.cx, target.cy, true);
+            };
+            if (!raf) { flush(); return; }
+            if (!mGeom.rafId) mGeom.rafId = raf(flush);
+          });
 
           const clearRidgeFocus = () => {
             ridgeGroups.forEach(g => g.classList.remove('is-dimmed'));
@@ -13188,10 +13578,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           pending.scrollLeft = pending.scrollWidth;
           pending.removeAttribute('data-om-scroll-pending');
         }
-        const nextW = resolveStageWidth();
-        const crossed460 = (nextW < 460) !== (st.lastContainerWidth < 460);
-        const crossed560 = (nextW < 560) !== (st.lastContainerWidth < 560);
-        if (Math.abs(nextW - st.lastContainerWidth) >= 24 || crossed460 || crossed560) {
+        const prevW = st.lastContainerWidth;
+        st.stageWidthDirty = true;
+        const nextW = resolveStageWidth(true);
+        const crossed460 = (nextW < 460) !== (prevW < 460);
+        const crossed560 = (nextW < 560) !== (prevW < 560);
+        if (Math.abs(nextW - prevW) >= 24 || crossed460 || crossed560) {
           st.lastContainerWidth = nextW;
           if (st.range === 'month' || st.range === 'year' || st.range === 'all' || st.range === 'week') {
             renderAll();
@@ -13428,6 +13820,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     try { activity?.destroy?.(); } catch { }
     try { st.resizeObserver?.disconnect?.(); } catch { }
     st.resizeObserver = null;
+    try { st.monthGeomCleanup?.(); } catch { }
+    st.monthGeomCleanup = null;
     try { st.paletteEventCleanup?.(); } catch { }
     st.paletteEventCleanup = null;
     try { st.keydownCleanup?.(); } catch { }

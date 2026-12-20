@@ -172,14 +172,19 @@ function createSidebarAccountController(deps = {}) {
   let origSettingsBtn = null;
   let origHiddenByUs = false;
   let observer = null;
+  let observerRaf = null;
   let resizeObserver = null;
+  let resizeRaf = null;
   let observedParentEl = null;
   let sidebarStateObserver = null;
+  let sidebarStateRaf = null;
   let observedSidebarToggleEl = null;
   let observedSidebarSheetEl = null;
   let observedPeekSurfaceEl = null;
   let syncTimer = null;
   let closeAnimTimer = null;
+  let quotaCardCloseTimer = null;
+  const switchAutoCloseTimers = new Set();
   let menuOpen = false;
   let menuOpener = null;
   let isClosing = false;
@@ -203,9 +208,70 @@ function createSidebarAccountController(deps = {}) {
   let outsideClickHandler = null;
   let keydownHandler = null;
   let planMaterialChangeHandler = null;
+  let visibilityChangeHandler = null;
+  let pendingVisibilitySync = false;
+  let pendingCompactSync = false;
   let lastFocusBeforeDispose = false;
   let pillReady = false;
   let activeHoverEl = null;
+
+  function isDocHidden() {
+    if (typeof document === 'undefined') return false;
+    return document.hidden === true || document.visibilityState === 'hidden';
+  }
+
+  function setAttrIfChanged(el, name, val) {
+    if (!el || typeof el.setAttribute !== 'function') return false;
+    const next = String(val);
+    if (typeof el.getAttribute === 'function' && el.getAttribute(name) === next) return false;
+    el.setAttribute(name, next);
+    return true;
+  }
+
+  function removeAttrIfPresent(el, name) {
+    if (!el || typeof el.removeAttribute !== 'function') return false;
+    if (typeof el.hasAttribute === 'function' && !el.hasAttribute(name)) return false;
+    if (typeof el.getAttribute === 'function' && el.getAttribute(name) === null) return false;
+    el.removeAttribute(name);
+    return true;
+  }
+
+  function setTextIfChanged(el, val) {
+    if (!el) return false;
+    const next = String(val ?? '');
+    if (el.textContent === next) return false;
+    el.textContent = next;
+    return true;
+  }
+
+  function setTitleIfChanged(el, val) {
+    if (!el) return false;
+    const next = String(val ?? '');
+    if (el.title === next) return false;
+    el.title = next;
+    return true;
+  }
+
+  function setStyleIfChanged(el, prop, val) {
+    if (!el || !el.style) return false;
+    const next = String(val ?? '');
+    if (el.style[prop] === next) return false;
+    el.style[prop] = next;
+    return true;
+  }
+
+  function isMountAnchorHealthy() {
+    return Boolean(
+      mountedOk
+      && hostEl
+      && hostEl.isConnected
+      && origSettingsBtn
+      && origSettingsBtn.isConnected
+      && hostEl.parentElement === origSettingsBtn.parentElement
+      && hostEl.nextElementSibling === origSettingsBtn
+      && origSettingsBtn.hidden === true
+    );
+  }
 
   let __agActiveAvatarHatSeq = 0;
   function buildActiveAvatarHatSvgHtml(prefix) {
@@ -376,23 +442,25 @@ function createSidebarAccountController(deps = {}) {
 
   function applySidebarPlanBadge(node, planInfo, matPrefs) {
     if (!node) return;
-    node.textContent = planInfo.text || '';
-    node.title = planInfo.fullText || planInfo.text || '';
+    setTextIfChanged(node, planInfo.text || '');
+    setTitleIfChanged(node, planInfo.fullText || planInfo.text || '');
     const hasTier = Boolean(planInfo && !planInfo.unknown && planInfo.visualTier && planInfo.visualTier !== 'unknown');
     if (hasTier) {
-      node.className = `sa-plan ag-pt-tier-badge ag-plan-tier-badge${planInfo.isUltra ? ' is-ultra' : ''}`;
-      node.setAttribute?.('data-tier', planInfo.visualTier);
-      node.setAttribute?.('data-tier-badge', planInfo.visualTier);
-      node.setAttribute?.('data-plan-spec', planInfo.specKey || planInfo.visualTier);
-      node.setAttribute?.('data-platinum-preset', matPrefs.platinumPreset || 'warm18k');
-      node.setAttribute?.('data-gold-preset', matPrefs.goldPreset || 'rose');
+      const nextCls = `sa-plan ag-pt-tier-badge ag-plan-tier-badge${planInfo.isUltra ? ' is-ultra' : ''}`;
+      if (node.className !== nextCls) node.className = nextCls;
+      setAttrIfChanged(node, 'data-tier', planInfo.visualTier);
+      setAttrIfChanged(node, 'data-tier-badge', planInfo.visualTier);
+      setAttrIfChanged(node, 'data-plan-spec', planInfo.specKey || planInfo.visualTier);
+      setAttrIfChanged(node, 'data-platinum-preset', matPrefs.platinumPreset || 'warm18k');
+      setAttrIfChanged(node, 'data-gold-preset', matPrefs.goldPreset || 'rose');
     } else {
-      node.className = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
-      node.removeAttribute?.('data-tier');
-      node.removeAttribute?.('data-tier-badge');
-      node.removeAttribute?.('data-plan-spec');
-      node.removeAttribute?.('data-platinum-preset');
-      node.removeAttribute?.('data-gold-preset');
+      const nextCls = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
+      if (node.className !== nextCls) node.className = nextCls;
+      removeAttrIfPresent(node, 'data-tier');
+      removeAttrIfPresent(node, 'data-tier-badge');
+      removeAttrIfPresent(node, 'data-plan-spec');
+      removeAttrIfPresent(node, 'data-platinum-preset');
+      removeAttrIfPresent(node, 'data-gold-preset');
     }
   }
 
@@ -1384,10 +1452,23 @@ ${sharedTierBadgeCss}
 }
 
 /* 自绘单行分弧短提示（顶层 Portal 渲染，脱离侧栏 overflow 裁切） */
+@keyframes sa-quota-tip-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-4px, 0, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
 .sa-quota-tip {
   position: fixed;
   z-index: ${POPOVER_Z_INDEX};
   padding: 5px 10px;
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 8px;
   background: var(--sa-quota-tip-bg);
   border: 1px solid var(--sa-quota-card-border);
@@ -1402,10 +1483,12 @@ ${sharedTierBadgeCss}
   user-select: none;
   backdrop-filter: blur(16px) saturate(1.3);
   -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  will-change: transform, opacity;
+  animation: sa-quota-tip-in 160ms var(--sa-ease-spring) both;
 }
 .sa-quota-tip[hidden] { display: none !important; }
 
-/* 双弧额度详情卡（顶层 Portal 渲染，靠近圆环、整行悬停反馈、管理用量入口） */
+/* 双弧额度详情卡（顶层 Portal 渲染，靠近圆环、整行悬停反馈、GPU 合成层弹性展开与收起） */
 .sa-quota-card {
   position: fixed;
   z-index: ${POPOVER_Z_INDEX};
@@ -1419,13 +1502,32 @@ ${sharedTierBadgeCss}
   border: 1px solid var(--sa-quota-card-border);
   box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.45), 0 4px 12px -2px rgba(0, 0, 0, 0.22);
   color: var(--sa-text);
-  pointer-events: auto;
+  pointer-events: none;
   user-select: none;
   backdrop-filter: blur(22px) saturate(1.4);
   -webkit-backdrop-filter: blur(22px) saturate(1.4);
   transform-origin: bottom left;
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.94);
+  will-change: transform, opacity;
 }
 .sa-quota-card[hidden] { display: none !important; }
+.sa-quota-card.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    transform var(--sa-motion-open) var(--sa-ease-spring),
+    opacity calc(var(--sa-motion-open) * 0.68) ease-out;
+}
+.sa-quota-card.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 8px, 0) scale(0.94);
+  transition:
+    transform var(--sa-motion-close) var(--sa-ease-close),
+    opacity var(--sa-motion-close) ease-in;
+}
 .sa-quota-card-head {
   padding: 6px 10px 7px;
   display: flex;
@@ -1485,12 +1587,18 @@ ${sharedTierBadgeCss}
   font-weight: 400;
   color: var(--sa-text);
   line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sa-quota-card-reset {
   font-size: 10.5px;
   color: var(--sa-text-muted);
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sa-quota-card-reset[hidden] { display: none !important; }
 .sa-quota-card-val {
@@ -1774,6 +1882,9 @@ ${sharedTierBadgeCss}
   font-size: 10.5px;
   color: var(--sa-text-sec);
   font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sa-opt-qtext[data-tone="danger"] { color: var(--sa-danger); }
@@ -1992,6 +2103,7 @@ ${sharedTierBadgeCss}
 }
 .sa-action-left svg { color: var(--sa-text-sec); flex-shrink: 0; }
 .sa-action.is-spinning svg { animation: sa-spin 760ms linear infinite; }
+.sa-action.is-spin-once svg { animation: sa-spin 520ms cubic-bezier(0.22, 0.8, 0.32, 1) 1; }
 
 /* 核心微动效 @keyframes */
 @keyframes sa-spin {
@@ -2064,10 +2176,13 @@ ${sharedTierBadgeCss}
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sa-trigger, .sa-chevron, .sa-unfold-path, .sa-popover, .sa-hover-pill,
-  .sa-opt, .sa-action, .sa-anim-item-reveal, .sa-anim-dock-up,
+  .sa-trigger, .sa-avatar-btn, .sa-chevron, .sa-unfold-path, .sa-popover, .sa-hover-pill,
+  .sa-opt, .sa-opt.is-switching, .sa-opt.is-switching .sa-opt-check svg,
+  .sa-action, .sa-anim-item-reveal, .sa-anim-dock-up,
   .sa-anim-trigger-settle, .sa-anim-check-draw, .sa-anim-check-glow,
-  .sa-action.is-spinning svg, .sa-quota-ring-btn, .sa-quota-arc-fill, .sa-quota-arc-track {
+  .sa-action.is-spinning svg, .sa-action.is-spin-once svg,
+  .sa-quota-ring-btn, .sa-quota-arc-fill, .sa-quota-arc-track,
+  .sa-quota-card, .sa-quota-tip {
     transition: none !important;
     animation: none !important;
     filter: none !important;
@@ -2736,71 +2851,89 @@ ${sharedTierBadgeCss}
 
     const planTitle = lastPlanInfo?.fullText || lastPlanInfo?.text || s.unknown;
     if (titleEl) {
-      titleEl.textContent = `${s.sourcePrefix}${planTitle}`;
-      titleEl.title = titleEl.textContent;
+      const nextTitle = `${s.sourcePrefix}${planTitle}`;
+      setTextIfChanged(titleEl, nextTitle);
+      setTitleIfChanged(titleEl, nextTitle);
     }
     if (subEl) {
       if (dq.isFallbackPool && dq.poolTitle) {
-        subEl.textContent = `${s.fallbackPoolPrefix}${dq.poolTitle}`;
-        subEl.hidden = false;
+        const nextSub = `${s.fallbackPoolPrefix}${dq.poolTitle}`;
+        setTextIfChanged(subEl, nextSub);
+        setTitleIfChanged(subEl, nextSub);
+        if (subEl.hidden) subEl.hidden = false;
       } else if (dq.poolTitle) {
-        subEl.textContent = dq.currentModelLabel && dq.currentModelLabel !== dq.poolTitle
+        const nextSub = dq.currentModelLabel && dq.currentModelLabel !== dq.poolTitle
           ? `${dq.currentModelLabel} · ${dq.poolTitle}`
           : dq.poolTitle;
-        subEl.hidden = false;
+        setTextIfChanged(subEl, nextSub);
+        setTitleIfChanged(subEl, nextSub);
+        if (subEl.hidden) subEl.hidden = false;
       } else {
-        subEl.textContent = '';
-        subEl.hidden = true;
+        setTextIfChanged(subEl, '');
+        setTitleIfChanged(subEl, '');
+        if (!subEl.hidden) subEl.hidden = true;
       }
     }
-    if (lbl5h) lbl5h.textContent = s.row5hTitle;
+    if (lbl5h) {
+      setTextIfChanged(lbl5h, s.row5hTitle);
+      setTitleIfChanged(lbl5h, s.row5hTitle);
+    }
     if (reset5h) {
       const raw5h = dq.reset5h || dq.reset5hTime || '';
       const rTxt = raw5h && typeof translateBackendText === 'function' ? translateBackendText(raw5h) : raw5h;
-      reset5h.textContent = rTxt ? `${s.resetPrefix}${rTxt}` : '';
-      reset5h.hidden = !rTxt;
+      const nextReset5h = rTxt ? `${s.resetPrefix}${rTxt}` : '';
+      setTextIfChanged(reset5h, nextReset5h);
+      setTitleIfChanged(reset5h, nextReset5h);
+      const nextHidden = !rTxt;
+      if (reset5h.hidden !== nextHidden) reset5h.hidden = nextHidden;
     }
     if (val5h) {
       if (dq.pct5h === null) {
-        val5h.textContent = s.unknown;
-        val5h.removeAttribute('data-tone');
+        setTextIfChanged(val5h, s.unknown);
+        removeAttrIfPresent(val5h, 'data-tone');
       } else {
         const n = Math.round(dq.pct5h);
-        val5h.textContent = s.leftFmt(n);
-        if (n <= 15) val5h.setAttribute('data-tone', 'danger');
-        else if (n <= 30) val5h.setAttribute('data-tone', 'warn');
-        else val5h.removeAttribute('data-tone');
+        setTextIfChanged(val5h, s.leftFmt(n));
+        if (n <= 15) setAttrIfChanged(val5h, 'data-tone', 'danger');
+        else if (n <= 30) setAttrIfChanged(val5h, 'data-tone', 'warn');
+        else removeAttrIfPresent(val5h, 'data-tone');
       }
     }
-    if (lblWk) lblWk.textContent = s.rowWeeklyTitle;
+    if (lblWk) {
+      setTextIfChanged(lblWk, s.rowWeeklyTitle);
+      setTitleIfChanged(lblWk, s.rowWeeklyTitle);
+    }
     if (resetWk) {
       const rawWk = dq.resetWeekly || dq.resetWeeklyTime || '';
       const rTxt = rawWk && typeof translateBackendText === 'function' ? translateBackendText(rawWk) : rawWk;
-      resetWk.textContent = rTxt ? `${s.resetPrefix}${rTxt}` : '';
-      resetWk.hidden = !rTxt;
+      const nextResetWk = rTxt ? `${s.resetPrefix}${rTxt}` : '';
+      setTextIfChanged(resetWk, nextResetWk);
+      setTitleIfChanged(resetWk, nextResetWk);
+      const nextHidden = !rTxt;
+      if (resetWk.hidden !== nextHidden) resetWk.hidden = nextHidden;
     }
     if (valWk) {
       if (dq.pctWeekly === null) {
-        valWk.textContent = s.unknown;
-        valWk.removeAttribute('data-tone');
+        setTextIfChanged(valWk, s.unknown);
+        removeAttrIfPresent(valWk, 'data-tone');
       } else {
         const n = Math.round(dq.pctWeekly);
-        valWk.textContent = s.leftFmt(n);
-        if (n <= 15) valWk.setAttribute('data-tone', 'danger');
-        else if (n <= 30) valWk.setAttribute('data-tone', 'warn');
-        else valWk.removeAttribute('data-tone');
+        setTextIfChanged(valWk, s.leftFmt(n));
+        if (n <= 15) setAttrIfChanged(valWk, 'data-tone', 'danger');
+        else if (n <= 30) setAttrIfChanged(valWk, 'data-tone', 'warn');
+        else removeAttrIfPresent(valWk, 'data-tone');
       }
     }
     if (rowCredits) {
       if (dq.credits && Number.isFinite(Number(dq.credits.remaining))) {
-        rowCredits.hidden = false;
-        if (lblCredits) lblCredits.textContent = s.creditsTitle;
-        if (valCredits) valCredits.textContent = `${dq.credits.remaining} ${dq.credits.unit || 'credits'}`;
+        if (rowCredits.hidden) rowCredits.hidden = false;
+        if (lblCredits) setTextIfChanged(lblCredits, s.creditsTitle);
+        if (valCredits) setTextIfChanged(valCredits, `${dq.credits.remaining} ${dq.credits.unit || 'credits'}`);
       } else {
-        rowCredits.hidden = true;
+        if (!rowCredits.hidden) rowCredits.hidden = true;
       }
     }
-    if (manageLbl) manageLbl.textContent = s.manageUsage;
+    if (manageLbl) setTextIfChanged(manageLbl, s.manageUsage);
   }
 
   function positionQuotaCard() {
@@ -2845,10 +2978,14 @@ ${sharedTierBadgeCss}
     if (!ringBtn || ringBtn.hidden) return false;
     const card = getQuotaEl('ag-sa-quota-card');
     if (!card) return false;
+    if (quotaCardCloseTimer) {
+      clearTimeout(quotaCardCloseTimer);
+      quotaCardCloseTimer = null;
+    }
     if (menuOpen) closeMenu(false, true);
     hideQuotaTooltip();
     quotaCardOpen = true;
-    ringBtn.setAttribute('aria-expanded', 'true');
+    setAttrIfChanged(ringBtn, 'aria-expanded', 'true');
     if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
       try { document.body.appendChild(quotaPortalHostEl); } catch { }
     }
@@ -2859,24 +2996,46 @@ ${sharedTierBadgeCss}
     }
     syncTheme();
     syncQuotaCardContent();
+    card.classList.remove('is-closing');
     card.hidden = false;
     positionQuotaCard();
+    void card.offsetWidth;
+    card.classList.add('is-open');
     return true;
   }
 
-  function closeQuotaCard(restoreFocus = false) {
+  function closeQuotaCard(restoreFocus = false, immediate = false) {
+    if (quotaCardCloseTimer) {
+      clearTimeout(quotaCardCloseTimer);
+      quotaCardCloseTimer = null;
+    }
     quotaCardOpen = false;
     const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
-    ringBtn?.setAttribute?.('aria-expanded', 'false');
-    const card = getQuotaEl('ag-sa-quota-card');
-    if (card) card.hidden = true;
-    if (!hoveredQuotaArc && quotaPortalHostEl) {
-      quotaPortalHostEl.hidden = true;
-      quotaPortalHostEl.style.webkitAppRegion = '';
-      quotaPortalHostEl.style.appRegion = '';
-    }
+    if (ringBtn) setAttrIfChanged(ringBtn, 'aria-expanded', 'false');
     if (restoreFocus && ringBtn && typeof ringBtn.focus === 'function') {
       try { ringBtn.focus({ preventScroll: true }); } catch { ringBtn.focus(); }
+    }
+    const card = getQuotaEl('ag-sa-quota-card');
+    const finishQuotaHide = () => {
+      if (!quotaCardOpen && card) {
+        card.classList.remove('is-open', 'is-closing');
+        card.hidden = true;
+      }
+      if (!quotaCardOpen && !hoveredQuotaArc && quotaPortalHostEl) {
+        quotaPortalHostEl.hidden = true;
+        quotaPortalHostEl.style.webkitAppRegion = '';
+        quotaPortalHostEl.style.appRegion = '';
+      }
+    };
+    if (immediate || prefersReducedMotion() || !card || card.hidden) {
+      finishQuotaHide();
+    } else {
+      card.classList.remove('is-open');
+      card.classList.add('is-closing');
+      quotaCardCloseTimer = setTimeout(() => {
+        quotaCardCloseTimer = null;
+        finishQuotaHide();
+      }, 195);
     }
   }
 
@@ -2993,12 +3152,20 @@ ${sharedTierBadgeCss}
         );
       } else if (res?.pendingRestart || res?.restartPending) {
         setFeedback(res.message || res.error || t('accountsPage.switchOverlayManual'), 'idle');
-        setTimeout(() => { if (!disposed && menuOpen) closeMenu(false); }, 650);
+        const tid = setTimeout(() => {
+          switchAutoCloseTimers.delete(tid);
+          if (!disposed && menuOpen) closeMenu(false);
+        }, 650);
+        switchAutoCloseTimers.add(tid);
       } else if (res?.officialManualSwitchRequired || res?.overlayMode === 'native_host_guide') {
         setFeedback(t('accountsPage.switchOverlayManual'), 'idle');
       } else if (res?.ok && res?.verifiedEffective !== false) {
         setFeedback(res.message || t('accounts.actionDone'), 'ok');
-        setTimeout(() => { if (!disposed && menuOpen) closeMenu(false); }, 420);
+        const tid = setTimeout(() => {
+          switchAutoCloseTimers.delete(tid);
+          if (!disposed && menuOpen) closeMenu(false);
+        }, 420);
+        switchAutoCloseTimers.add(tid);
       } else {
         const needsReauth = Boolean(
           res?.needsReauth
@@ -3104,77 +3271,84 @@ ${sharedTierBadgeCss}
     renderAvatarNode(avatarEl, avatarTxt, activeAcc);
     const showPaidAvatarRing = Boolean(activeAcc && planInfo && planInfo.isPaid);
     if (avatarRingEl) {
-      avatarRingEl.classList?.toggle?.('is-paid-ring', showPaidAvatarRing);
-      avatarRingEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
+      if (avatarRingEl.classList?.contains?.('is-paid-ring') !== showPaidAvatarRing) {
+        avatarRingEl.classList?.toggle?.('is-paid-ring', showPaidAvatarRing);
+      }
+      setAttrIfChanged(avatarRingEl, 'data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
     }
     const mainHatEl = shadowRoot.getElementById('ag-sa-xmas-hat');
-    if (mainHatEl) {
+    if (mainHatEl && mainHatEl.hidden !== !activeAcc) {
       mainHatEl.hidden = !activeAcc;
     }
     const avatarBtnEl = shadowRoot.getElementById('ag-sa-avatar-btn');
     if (avatarBtnEl) {
-      avatarBtnEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
+      setAttrIfChanged(avatarBtnEl, 'data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
     }
-    if (nameEl) nameEl.textContent = dispName;
+    if (nameEl) {
+      setTextIfChanged(nameEl, dispName);
+      setTitleIfChanged(nameEl, dispName);
+    }
     syncAvatarButtonSemantics(avatarBtnEl, avatarEl);
     if (statusDot) {
       const dotTone = !activeAcc ? 'muted' : (activeAcc.suspended ? 'danger' : (activeAcc.authInvalid ? 'warn' : 'ok'));
-      statusDot.setAttribute('data-tone', dotTone);
+      setAttrIfChanged(statusDot, 'data-tone', dotTone);
     }
     if (planEl) {
-      planEl.hidden = !planInfo.text;
+      const nextPlanHidden = !planInfo.text;
+      if (planEl.hidden !== nextPlanHidden) planEl.hidden = nextPlanHidden;
       applySidebarPlanBadge(planEl, planInfo, matPrefs);
     }
     if (quotaRingEl) {
       const qStrings = getQuotaUiStrings(lastLang);
       // 已退出账号时隐藏双弧额度环，并同步收起短提示与详情卡
-      quotaRingEl.hidden = !activeAcc;
+      const nextRingHidden = !activeAcc;
+      if (quotaRingEl.hidden !== nextRingHidden) quotaRingEl.hidden = nextRingHidden;
       if (!activeAcc) {
-        if (quotaCardOpen) closeQuotaCard(false);
+        if (quotaCardOpen) closeQuotaCard(false, true);
         if (hoveredQuotaArc) hideQuotaTooltip();
       }
-      quotaRingEl.setAttribute('data-state', dualQuota.hasAny ? 'ready' : 'unknown');
-      quotaRingEl.setAttribute('data-5h-pct', dualQuota.pct5h === null ? '' : String(Math.round(dualQuota.pct5h)));
-      quotaRingEl.setAttribute('data-week-pct', dualQuota.pctWeekly === null ? '' : String(Math.round(dualQuota.pctWeekly)));
-      quotaRingEl.setAttribute('data-pool-key', dualQuota.poolKey || '');
-      quotaRingEl.setAttribute('data-pool-title', dualQuota.poolTitle || '');
-      quotaRingEl.setAttribute('aria-label', qStrings.ringAria);
+      setAttrIfChanged(quotaRingEl, 'data-state', dualQuota.hasAny ? 'ready' : 'unknown');
+      setAttrIfChanged(quotaRingEl, 'data-5h-pct', dualQuota.pct5h === null ? '' : String(Math.round(dualQuota.pct5h)));
+      setAttrIfChanged(quotaRingEl, 'data-week-pct', dualQuota.pctWeekly === null ? '' : String(Math.round(dualQuota.pctWeekly)));
+      setAttrIfChanged(quotaRingEl, 'data-pool-key', dualQuota.poolKey || '');
+      setAttrIfChanged(quotaRingEl, 'data-pool-title', dualQuota.poolTitle || '');
+      setAttrIfChanged(quotaRingEl, 'aria-label', qStrings.ringAria);
       // 移除原生 title，确保分弧悬停只呈现自绘短提示，不与浏览器原生 title 重叠
-      quotaRingEl.removeAttribute?.('title');
+      removeAttrIfPresent(quotaRingEl, 'title');
       const applyArc = (fillNode, trackNode, pctVal) => {
         if (pctVal === null) {
           if (trackNode) {
-            trackNode.setAttribute?.('stroke-dasharray', '100 100');
-            trackNode.setAttribute?.('stroke-dashoffset', '0');
-            if (trackNode.style) trackNode.style.opacity = '0.45';
+            setAttrIfChanged(trackNode, 'stroke-dasharray', '100 100');
+            setAttrIfChanged(trackNode, 'stroke-dashoffset', '0');
+            setStyleIfChanged(trackNode, 'opacity', '0.45');
           }
           if (fillNode) {
-            fillNode.setAttribute?.('stroke-dasharray', '0 100');
-            if (fillNode.style) fillNode.style.opacity = '0';
+            setAttrIfChanged(fillNode, 'stroke-dasharray', '0 100');
+            setStyleIfChanged(fillNode, 'opacity', '0');
           }
           return;
         }
         const remain = Math.max(0, Math.min(100, pctVal));
         const used = Math.max(0, 100 - remain);
-        // 分段绘制算法：轨道仅绘 [remain, 100]，避免低 DPI 边缘抗锯齿透底
+        // 分段绘制算法：轨道仅绘 [remain, 100]，避免低 DPI 边缘抗锯齿透底，且相同值零重复 DOM 写入
         if (trackNode) {
           if (used <= 0.1) {
-            trackNode.setAttribute?.('stroke-dasharray', '0 100');
-            trackNode.setAttribute?.('stroke-dashoffset', '0');
-            if (trackNode.style) trackNode.style.opacity = '0';
+            setAttrIfChanged(trackNode, 'stroke-dasharray', '0 100');
+            setAttrIfChanged(trackNode, 'stroke-dashoffset', '0');
+            setStyleIfChanged(trackNode, 'opacity', '0');
           } else {
-            trackNode.setAttribute?.('stroke-dasharray', `${used.toFixed(1)} 100`);
-            trackNode.setAttribute?.('stroke-dashoffset', `${(-remain).toFixed(1)}`);
-            if (trackNode.style) trackNode.style.opacity = '1';
+            setAttrIfChanged(trackNode, 'stroke-dasharray', `${used.toFixed(1)} 100`);
+            setAttrIfChanged(trackNode, 'stroke-dashoffset', `${(-remain).toFixed(1)}`);
+            setStyleIfChanged(trackNode, 'opacity', '1');
           }
         }
         if (fillNode) {
           if (remain <= 0.1) {
-            fillNode.setAttribute?.('stroke-dasharray', '0 100');
-            if (fillNode.style) fillNode.style.opacity = '0';
+            setAttrIfChanged(fillNode, 'stroke-dasharray', '0 100');
+            setStyleIfChanged(fillNode, 'opacity', '0');
           } else {
-            fillNode.setAttribute?.('stroke-dasharray', `${remain.toFixed(1)} 100`);
-            if (fillNode.style) fillNode.style.opacity = '1';
+            setAttrIfChanged(fillNode, 'stroke-dasharray', `${remain.toFixed(1)} 100`);
+            setStyleIfChanged(fillNode, 'opacity', '1');
           }
         }
       };
@@ -3183,8 +3357,9 @@ ${sharedTierBadgeCss}
       if (hoveredQuotaArc && !quotaCardOpen && activeAcc) {
         const tip = getQuotaEl('ag-sa-quota-tooltip');
         if (tip && !tip.hidden) {
-          tip.textContent = formatQuotaTipText(hoveredQuotaArc);
-          positionQuotaTooltip();
+          if (setTextIfChanged(tip, formatQuotaTipText(hoveredQuotaArc))) {
+            positionQuotaTooltip();
+          }
         }
       }
       if (quotaCardOpen && activeAcc) {
@@ -3192,11 +3367,14 @@ ${sharedTierBadgeCss}
         positionQuotaCard();
       }
     }
-    if (subEl) subEl.textContent = dispSub;
+    if (subEl) {
+      setTextIfChanged(subEl, dispSub);
+      setTitleIfChanged(subEl, dispSub);
+    }
     if (trig) {
       // 不在触发器上挂会压住自绘短提示的原生 title，仅保留完整无障碍名称
-      trig.removeAttribute?.('title');
-      trig.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`);
+      removeAttrIfPresent(trig, 'title');
+      setAttrIfChanged(trig, 'aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`);
     }
     if (switchedAccount) {
       playSwitchDockAnimation();
@@ -3204,45 +3382,49 @@ ${sharedTierBadgeCss}
 
     const popTitle = getPopEl('ag-sa-pop-title');
     const popCount = getPopEl('ag-sa-pop-count');
-    if (popTitle) popTitle.textContent = t('sidebarAccount.quickSwitch');
-    if (popCount) popCount.textContent = String(accounts.length);
+    if (popTitle) setTextIfChanged(popTitle, t('sidebarAccount.quickSwitch'));
+    if (popCount) setTextIfChanged(popCount, String(accounts.length));
 
     const lblProfile = getPopEl('ag-sa-lbl-profile');
     const lblRefresh = getPopEl('ag-sa-lbl-refresh');
     const lblAdd = getPopEl('ag-sa-lbl-add');
     const lblAccounts = getPopEl('ag-sa-lbl-accounts');
     const lblSettings = getPopEl('ag-sa-lbl-settings');
-    if (lblProfile) lblProfile.textContent = t('sidebarAccount.profileHomeMenu') || '个人用量主页';
+    if (lblProfile) setTextIfChanged(lblProfile, t('sidebarAccount.profileHomeMenu') || '个人用量主页');
     const phEnabled = typeof window !== 'undefined' && typeof window.__AGContextMeter?.getProfileHomeEnabled === 'function'
       ? Boolean(window.__AGContextMeter.getProfileHomeEnabled())
       : true;
     const topActWrap = getPopEl('ag-sa-top-actions');
     const topDivEl = getPopEl('ag-sa-top-divider');
     const actProfileBtn = getPopEl('ag-sa-act-profile');
-    if (topActWrap) topActWrap.hidden = !phEnabled;
-    if (topDivEl) topDivEl.hidden = !phEnabled;
-    if (actProfileBtn) actProfileBtn.hidden = !phEnabled;
-    if (lblRefresh) lblRefresh.textContent = refreshingActive ? t('sidebarAccount.refreshing') : t('sidebarAccount.refreshActive');
-    if (lblAdd) lblAdd.textContent = busy ? t('accounts.actionBusy') : t('sidebarAccount.addAccount');
-    if (lblAccounts) lblAccounts.textContent = t('accountsPage.navLabel');
+    if (topActWrap && topActWrap.hidden !== !phEnabled) topActWrap.hidden = !phEnabled;
+    if (topDivEl && topDivEl.hidden !== !phEnabled) topDivEl.hidden = !phEnabled;
+    if (actProfileBtn && actProfileBtn.hidden !== !phEnabled) actProfileBtn.hidden = !phEnabled;
+    if (lblRefresh) setTextIfChanged(lblRefresh, refreshingActive ? t('sidebarAccount.refreshing') : t('sidebarAccount.refreshActive'));
+    if (lblAdd) setTextIfChanged(lblAdd, busy ? t('accounts.actionBusy') : t('sidebarAccount.addAccount'));
+    if (lblAccounts) setTextIfChanged(lblAccounts, t('accountsPage.navLabel'));
     const languageLabel = getPopEl('ag-sa-lbl-language');
-    if (languageLabel) languageLabel.textContent = t('sidebarAccount.language');
-    if (lblSettings) lblSettings.textContent = t('sidebarAccount.settings');
+    if (languageLabel) setTextIfChanged(languageLabel, t('sidebarAccount.language'));
+    if (lblSettings) setTextIfChanged(lblSettings, t('sidebarAccount.settings'));
     const popNode = getPopEl('ag-sa-popover');
     if (popNode) {
       const isRtlMenu = typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
         ? globalThis.__AG_IS_RTL_PANEL_LANG__(lastLang)
         : lastLang === 'ar';
-      popNode.dir = isRtlMenu ? 'rtl' : 'ltr';
+      const nextDir = isRtlMenu ? 'rtl' : 'ltr';
+      if (popNode.dir !== nextDir) popNode.dir = nextDir;
     }
 
     const actRefresh = getPopEl('ag-sa-act-refresh');
     if (actRefresh) {
-      actRefresh.disabled = busy || refreshingActive || !activeAcc;
-      actRefresh.classList.toggle('is-spinning', refreshingActive);
+      const nextDisabled = busy || refreshingActive || !activeAcc;
+      if (actRefresh.disabled !== nextDisabled) actRefresh.disabled = nextDisabled;
+      if (actRefresh.classList.contains('is-spinning') !== refreshingActive) {
+        actRefresh.classList.toggle('is-spinning', refreshingActive);
+      }
     }
     const actAdd = getPopEl('ag-sa-act-add');
-    if (actAdd) actAdd.disabled = busy;
+    if (actAdd && actAdd.disabled !== busy) actAdd.disabled = busy;
     const popApiValEl = getPopEl('ag-sa-pop-api-val');
     if (popApiValEl) {
       const d7 = Number(activeUsage?.rolling7dApiCostUsd || 0);
@@ -3342,7 +3524,9 @@ ${sharedTierBadgeCss}
             const nm = doc.createElement('span');
             nm.className = 'sa-opt-name';
             const accDispEmail = formatAccountEmailForDisplay(acc, hideEmail);
-            nm.textContent = acc.name || accDispEmail || '--';
+            const accDispName = acc.name || accDispEmail || '--';
+            nm.textContent = accDispName;
+            nm.title = accDispName;
             top.appendChild(nm);
             const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
             const itemShowPaidRing = Boolean(pInfo && pInfo.isPaid);
@@ -3378,6 +3562,7 @@ ${sharedTierBadgeCss}
             const em = doc.createElement('span');
             em.className = 'sa-opt-email';
             em.textContent = accDispEmail;
+            if (accDispEmail) em.title = accDispEmail;
 
             const qInfo = resolveCompactQuotaHint(acc);
             const qRow = doc.createElement('span');
@@ -3396,6 +3581,7 @@ ${sharedTierBadgeCss}
             qTxt.className = 'sa-opt-qtext';
             qTxt.setAttribute('data-tone', qInfo.tone);
             qTxt.textContent = qInfo.text;
+            if (qInfo.text) qTxt.title = qInfo.text;
             qRow.appendChild(qTxt);
             if (needsReauthBadge && !acc.isActive && typeof onAddAccount === 'function') {
               const reauthInline = doc.createElement('span');
@@ -3797,15 +3983,17 @@ ${sharedTierBadgeCss}
         closeMenu(true);
         return;
       }
-      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Home' || ev.key === 'End') {
         ev.preventDefault?.();
         const items = Array.from(pop.querySelectorAll('button:not([disabled]):not([hidden])') || []).filter((b) => !b.closest('[hidden]'));
         if (!items.length) return;
         const activeRoot = popoverShadowRoot || shadowRoot;
         const curIdx = items.indexOf(activeRoot?.activeElement);
-        const nextIdx = ev.key === 'ArrowDown'
-          ? (curIdx < 0 ? 0 : (curIdx + 1) % items.length)
-          : (curIdx <= 0 ? items.length - 1 : curIdx - 1);
+        let nextIdx;
+        if (ev.key === 'Home') nextIdx = 0;
+        else if (ev.key === 'End') nextIdx = items.length - 1;
+        else if (ev.key === 'ArrowDown') nextIdx = curIdx < 0 ? 0 : (curIdx + 1) % items.length;
+        else nextIdx = curIdx <= 0 ? items.length - 1 : curIdx - 1;
         const nextBtn = items[nextIdx];
         nextBtn?.focus?.();
         if (nextBtn && nextBtn.classList?.contains?.('sa-opt')) {
@@ -3824,6 +4012,12 @@ ${sharedTierBadgeCss}
     getPopEl('ag-sa-act-refresh')?.addEventListener('click', async (ev) => {
       ev?.stopPropagation?.();
       if (refreshingActive || typeof onRefreshActive !== 'function') return;
+      const btn = getPopEl('ag-sa-act-refresh');
+      if (btn && !prefersReducedMotion()) {
+        btn.classList.remove('is-spin-once');
+        void btn.offsetWidth;
+        btn.classList.add('is-spin-once');
+      }
       refreshingActive = true;
       setFeedback(t('sidebarAccount.refreshing'), 'idle');
       try {
@@ -4012,10 +4206,12 @@ ${sharedTierBadgeCss}
     return true;
   }
 
-  function syncMount() {
+  function syncMount(syncOpts = {}) {
     if (disposed) return false;
     const wasHostConnected = Boolean(hostEl && hostEl.isConnected);
-    const nativeBtn = findNativeSettingsButton();
+    // 挂载存活快速短路：锚点已连接、相对位置稳定且原生设置按钮仍隐藏时跳过全页 querySelectorAll 扫描
+    const fastPathHealthy = !syncOpts.forceScan && isMountAnchorHealthy();
+    const nativeBtn = fastPathHealthy ? origSettingsBtn : findNativeSettingsButton();
     if (!nativeBtn || !nativeBtn.parentElement) {
       if (origSettingsBtn && origSettingsBtn.isConnected === false) {
         origSettingsBtn = null;
@@ -4064,10 +4260,24 @@ ${sharedTierBadgeCss}
         try {
           resizeObserver = new ResizeObserver(() => {
             if (disposed) return;
-            updateCompactAttr();
-            if (menuOpen) positionPopover();
-            if (quotaCardOpen) positionQuotaCard();
-            if (hoveredQuotaArc) positionQuotaTooltip();
+            if (isDocHidden()) {
+              pendingCompactSync = true;
+              return;
+            }
+            const flushResize = () => {
+              resizeRaf = null;
+              if (disposed || isDocHidden()) return;
+              updateCompactAttr();
+              if (menuOpen) positionPopover();
+              if (quotaCardOpen) positionQuotaCard();
+              if (hoveredQuotaArc) positionQuotaTooltip();
+            };
+            if (typeof requestAnimationFrame === 'function') {
+              if (resizeRaf !== null) return;
+              resizeRaf = requestAnimationFrame(flushResize);
+            } else {
+              flushResize();
+            }
           });
         } catch { }
       }
@@ -4080,44 +4290,79 @@ ${sharedTierBadgeCss}
       }
     }
     if (mountedOk && typeof MutationObserver === 'function' && typeof document !== 'undefined') {
-      const nextToggle = findPrimaryLeftSidebarToggle(document) || null;
-      const nextSheet = document.querySelector?.('.agy-sheet') || null;
-      const nextPeek = hostEl.closest?.('[data-peek-surface]') || document.querySelector?.('[data-peek-surface]') || null;
-      const targetsChanged = nextToggle !== observedSidebarToggleEl
-        || nextSheet !== observedSidebarSheetEl
-        || nextPeek !== observedPeekSurfaceEl;
-      if (targetsChanged) {
-        try { sidebarStateObserver?.disconnect?.(); } catch { }
-        observedSidebarToggleEl = nextToggle;
-        observedSidebarSheetEl = nextSheet;
-        observedPeekSurfaceEl = nextPeek;
-        if (nextToggle || nextSheet || nextPeek) {
-          if (!sidebarStateObserver) {
-            sidebarStateObserver = new MutationObserver(() => {
-              if (disposed) return;
-              updateCompactAttr();
-            });
+      const existingTargetsConnected = Boolean(
+        (!observedSidebarToggleEl || observedSidebarToggleEl.isConnected)
+        && (!observedSidebarSheetEl || observedSidebarSheetEl.isConnected)
+        && (!observedPeekSurfaceEl || observedPeekSurfaceEl.isConnected)
+        && (observedSidebarToggleEl || observedSidebarSheetEl || observedPeekSurfaceEl)
+      );
+      if (!fastPathHealthy || !existingTargetsConnected) {
+        const nextToggle = findPrimaryLeftSidebarToggle(document) || null;
+        const nextSheet = document.querySelector?.('.agy-sheet') || null;
+        const nextPeek = hostEl.closest?.('[data-peek-surface]') || document.querySelector?.('[data-peek-surface]') || null;
+        const targetsChanged = nextToggle !== observedSidebarToggleEl
+          || nextSheet !== observedSidebarSheetEl
+          || nextPeek !== observedPeekSurfaceEl;
+        if (targetsChanged) {
+          try { sidebarStateObserver?.disconnect?.(); } catch { }
+          observedSidebarToggleEl = nextToggle;
+          observedSidebarSheetEl = nextSheet;
+          observedPeekSurfaceEl = nextPeek;
+          if (nextToggle || nextSheet || nextPeek) {
+            if (!sidebarStateObserver) {
+              sidebarStateObserver = new MutationObserver(() => {
+                if (disposed) return;
+                if (isDocHidden()) {
+                  pendingCompactSync = true;
+                  return;
+                }
+                const flushSidebarState = () => {
+                  sidebarStateRaf = null;
+                  if (disposed || isDocHidden()) return;
+                  updateCompactAttr();
+                };
+                if (typeof requestAnimationFrame === 'function') {
+                  if (sidebarStateRaf !== null) return;
+                  sidebarStateRaf = requestAnimationFrame(flushSidebarState);
+                } else {
+                  flushSidebarState();
+                }
+              });
+            }
+            try {
+              if (nextToggle) sidebarStateObserver.observe(nextToggle, { attributes: true, attributeFilter: ['aria-expanded'] });
+              if (nextSheet) sidebarStateObserver.observe(nextSheet, { attributes: true, attributeFilter: ['data-sidebar-closed'] });
+              if (nextPeek) sidebarStateObserver.observe(nextPeek, { attributes: true, attributeFilter: ['data-peek-surface'] });
+            } catch { }
           }
-          try {
-            if (nextToggle) sidebarStateObserver.observe(nextToggle, { attributes: true, attributeFilter: ['aria-expanded'] });
-            if (nextSheet) sidebarStateObserver.observe(nextSheet, { attributes: true, attributeFilter: ['data-sidebar-closed'] });
-            if (nextPeek) sidebarStateObserver.observe(nextPeek, { attributes: true, attributeFilter: ['data-peek-surface'] });
-          } catch { }
         }
       }
     }
     return mountedOk;
   }
 
-  function scheduleSync() {
+  function scheduleSync(syncOpts = {}) {
     if (disposed || syncTimer) return;
+    if (isDocHidden()) {
+      pendingVisibilitySync = true;
+      return;
+    }
     syncTimer = setTimeout(() => {
       syncTimer = null;
-      syncMount();
+      if (disposed) return;
+      if (isDocHidden()) {
+        pendingVisibilitySync = true;
+        return;
+      }
+      syncMount(syncOpts);
     }, 80);
   }
 
   function onWindowResize() {
+    if (isDocHidden()) {
+      pendingCompactSync = true;
+      return;
+    }
     if (menuOpen) positionPopover();
     if (quotaCardOpen) positionQuotaCard();
     if (hoveredQuotaArc) positionQuotaTooltip();
@@ -4125,7 +4370,7 @@ ${sharedTierBadgeCss}
 
   function start(opts = {}) {
     if (disposed) return false;
-    const ok = syncMount();
+    const ok = syncMount({ forceScan: true });
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !outsideClickHandler) {
       outsideClickHandler = (ev) => {
         if (disposed) return;
@@ -4149,6 +4394,25 @@ ${sharedTierBadgeCss}
         closeMenu(false);
       };
       document.addEventListener('click', outsideClickHandler, true);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !visibilityChangeHandler) {
+      visibilityChangeHandler = () => {
+        if (disposed) return;
+        if (isDocHidden()) return;
+        const needSync = pendingVisibilitySync || !mountedOk || !isMountAnchorHealthy();
+        const needCompact = pendingCompactSync;
+        pendingVisibilitySync = false;
+        pendingCompactSync = false;
+        if (needSync) {
+          syncMount({ forceScan: !isMountAnchorHealthy() });
+        } else if (needCompact) {
+          updateCompactAttr();
+          if (menuOpen) positionPopover();
+          if (quotaCardOpen) positionQuotaCard();
+          if (hoveredQuotaArc) positionQuotaTooltip();
+        }
+      };
+      document.addEventListener('visibilitychange', visibilityChangeHandler);
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !keydownHandler) {
       keydownHandler = (ev) => {
@@ -4174,21 +4438,68 @@ ${sharedTierBadgeCss}
     if (opts.watchDom !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined' && !observer) {
       const target = document.body || document.documentElement;
       if (target) {
+        const nodeCouldContainSettingsBtn = (n) => {
+          if (!n || n.nodeType !== 1 || isPluginOwned(n)) return false;
+          if (n.getAttribute?.('data-testid') === 'settings-button') return true;
+          if (!n.childElementCount) return false;
+          if (n.closest?.('[data-testid="conversation-view"]')) return false;
+          return Boolean(typeof n.querySelector === 'function' && n.querySelector('[data-testid="settings-button"]'));
+        };
+        const queueObserverSync = (forceScan) => {
+          const runCheck = () => {
+            observerRaf = null;
+            if (disposed) return;
+            if (isDocHidden()) {
+              pendingVisibilitySync = true;
+              return;
+            }
+            if (!forceScan && isMountAnchorHealthy()) return;
+            scheduleSync({ forceScan });
+          };
+          if (typeof requestAnimationFrame === 'function') {
+            if (observerRaf !== null) return;
+            observerRaf = requestAnimationFrame(runCheck);
+          } else {
+            runCheck();
+          }
+        };
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
+          if (isDocHidden()) {
+            pendingVisibilitySync = true;
+            return;
+          }
+          const healthyNow = isMountAnchorHealthy();
           const activeEl = document.activeElement;
           const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
+          let shouldSchedule = false;
+          let needForceScan = !healthyNow;
           for (const m of mutations || []) {
             const tgt = m?.target;
             if (activeEditable && tgt && (tgt === activeEditable || activeEditable.contains?.(tgt))) continue;
             if (isPluginOwned(tgt)) continue;
-            // 会话正文内流式追加与滚动节点变动不影响左侧栏账号胶囊：已健康挂载时直接跳过
-            if (mountedOk && hostEl && hostEl.isConnected) {
+            if (healthyNow) {
               const elNode = tgt && tgt.nodeType === 1 ? tgt : tgt?.parentElement;
               if (elNode?.closest?.('[data-testid="conversation-view"]')) continue;
+              // 挂载存活快速短路：锚点已连接且隐藏有效时，仅当新增节点含原生设置按钮才重新扫描
+              const added = m?.addedNodes;
+              if (added && added.length > 0) {
+                for (let i = 0; i < added.length; i++) {
+                  if (nodeCouldContainSettingsBtn(added[i])) {
+                    shouldSchedule = true;
+                    needForceScan = true;
+                    break;
+                  }
+                }
+              }
+              if (shouldSchedule) break;
+              continue;
             }
-            scheduleSync();
+            shouldSchedule = true;
             break;
+          }
+          if (shouldSchedule) {
+            queueObserverSync(needForceScan);
           }
         });
         try { observer.observe(target, { childList: true, subtree: true }); } catch { }
@@ -4205,10 +4516,29 @@ ${sharedTierBadgeCss}
       lastFocusBeforeDispose = Boolean(hostEl && (ae === hostEl || hostEl.contains?.(ae)));
     } catch { lastFocusBeforeDispose = false; }
     closeMenu(false, true);
-    closeQuotaCard(false);
+    closeQuotaCard(false, true);
     hideQuotaTooltip();
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (closeAnimTimer) { clearTimeout(closeAnimTimer); closeAnimTimer = null; }
+    if (quotaCardCloseTimer) { clearTimeout(quotaCardCloseTimer); quotaCardCloseTimer = null; }
+    for (const tid of Array.from(switchAutoCloseTimers)) {
+      try { clearTimeout(tid); } catch { }
+    }
+    switchAutoCloseTimers.clear();
+    if (observerRaf !== null && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(observerRaf); } catch { }
+    }
+    observerRaf = null;
+    if (sidebarStateRaf !== null && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(sidebarStateRaf); } catch { }
+    }
+    sidebarStateRaf = null;
+    if (resizeRaf !== null && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(resizeRaf); } catch { }
+    }
+    resizeRaf = null;
+    pendingVisibilitySync = false;
+    pendingCompactSync = false;
     try { observer?.disconnect?.(); } catch { }
     observer = null;
     try { resizeObserver?.disconnect?.(); } catch { }
@@ -4222,6 +4552,10 @@ ${sharedTierBadgeCss}
     if (outsideClickHandler && typeof document !== 'undefined') {
       try { document.removeEventListener('click', outsideClickHandler, true); } catch { }
       outsideClickHandler = null;
+    }
+    if (visibilityChangeHandler && typeof document !== 'undefined') {
+      try { document.removeEventListener('visibilitychange', visibilityChangeHandler); } catch { }
+      visibilityChangeHandler = null;
     }
     if (keydownHandler && typeof window !== 'undefined') {
       try { window.removeEventListener('keydown', keydownHandler, true); } catch { }
@@ -4287,7 +4621,19 @@ ${sharedTierBadgeCss}
       hasOrigSettingsBtn: Boolean(origSettingsBtn),
       switchingEmail,
       refreshingActive,
-      feedback: lastActionFeedback
+      feedback: lastActionFeedback,
+      observerActive: Boolean(observer),
+      sidebarStateObserverActive: Boolean(sidebarStateObserver),
+      resizeObserverActive: Boolean(resizeObserver),
+      hasVisibilityListener: Boolean(visibilityChangeHandler),
+      hasSyncTimer: Boolean(syncTimer),
+      pendingTimerCount: (syncTimer ? 1 : 0)
+        + (closeAnimTimer ? 1 : 0)
+        + (quotaCardCloseTimer ? 1 : 0)
+        + switchAutoCloseTimers.size
+        + (observerRaf !== null ? 1 : 0)
+        + (sidebarStateRaf !== null ? 1 : 0)
+        + (resizeRaf !== null ? 1 : 0)
     })
   };
 }
