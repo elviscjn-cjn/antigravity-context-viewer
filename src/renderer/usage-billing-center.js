@@ -10,6 +10,19 @@ function createUsageBillingCenter(deps) {
   const TRIGGERS = ['user', 'continue', 'memory', 'suggest'];
   const TOOL_KEYS = ['file', 'terminal', 'browser', 'mcp'];
   const tr = key => deps.t('usageBilling.' + key);
+  const tAny = (key, fallback) => {
+    const out = deps.t?.(key);
+    return out && out !== key ? out : fallback;
+  };
+  const compactTokens = n => {
+    const num = Number(n);
+    if (!Number.isFinite(num) || num <= 0) return '—';
+    try {
+      return new Intl.NumberFormat(locale(), { notation: 'compact', maximumSignificantDigits: 3 }).format(num);
+    } catch {
+      return num.toLocaleString(locale(), { maximumSignificantDigits: 3 });
+    }
+  };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[c]);
@@ -377,8 +390,31 @@ function createUsageBillingCenter(deps) {
     .ub .meter {margin-top:8px;height:7px;border-radius:12px;background:var(--track);overflow:hidden}
     .ub .meter i {display:block;background:var(--fill);height:100%;border-radius:12px}
     .ub .limit .bare {padding:0 6px;min-height:24px}
+    .ub .limit-meta {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+    .ub .ub-cap-hint {font-size:12px;color:var(--dim);max-width:100%;overflow-wrap:anywhere}
+    .ub .ub-as-chip {--ub-as-tone:#34D399;display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;
+      font-size:11.5px;line-height:1.45;color:var(--ink);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+      background:color-mix(in srgb,var(--ub-as-tone) 14%,transparent);
+      border:1px solid color-mix(in srgb,var(--ub-as-tone) 38%,var(--line))}
+    .ub .ub-as-chip i {display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ub-as-tone);flex:none}
+    .ub .ub-as-chip[data-ub-autostart-state=in_flight] {--ub-as-tone:#63B3FF}
+    .ub .ub-as-chip[data-ub-autostart-state=cooldown] {--ub-as-tone:#edaf65}
+    .ub .ub-as-chip[data-ub-autostart-state=paused] {--ub-as-tone:#F87171}
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip,:host([data-panel-tone=light]) .ub .ub-as-chip,
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip {--ub-as-tone:#15803D}
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip[data-ub-autostart-state=in_flight],
+    :host([data-panel-tone=light]) .ub .ub-as-chip[data-ub-autostart-state=in_flight],
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip[data-ub-autostart-state=in_flight] {--ub-as-tone:#1D4ED8}
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip[data-ub-autostart-state=cooldown],
+    :host([data-panel-tone=light]) .ub .ub-as-chip[data-ub-autostart-state=cooldown],
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip[data-ub-autostart-state=cooldown] {--ub-as-tone:#b75622}
+    :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip[data-ub-autostart-state=paused],
+    :host([data-panel-tone=light]) .ub .ub-as-chip[data-ub-autostart-state=paused],
+    :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip[data-ub-autostart-state=paused] {--ub-as-tone:#B91C1C}
     /* 最近的套餐用量 */
     .ub .bh-read {margin-top:2px}
+    .ub .bh-sub-row {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .ub .ub-trend-cap {font-size:12px;color:var(--dim);max-width:100%;overflow-wrap:anywhere}
     .ub .big {font-size:28px;font-weight:500;line-height:1.25;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
     .ub .bh-plot {position:relative;margin-top:10px}
     .ub .bh-canvas {display:block;width:100%;height:168px;cursor:crosshair}
@@ -797,6 +833,61 @@ function createUsageBillingCenter(deps) {
     const cap = 100 / rate;
     return cap >= 50000 && cap <= 5e10;
   }
+  function quotaLedgerMatchesScope(ql, scopeSet, isLiveActive = false) {
+    if (!ql || typeof ql !== 'object' || ql.ok === false || !ql.byPool || typeof ql.byPool !== 'object') return false;
+    const qScope = typeof ql.accountScopeKey === 'string' ? ql.accountScopeKey.trim().toLowerCase() : '';
+    if (!qScope) return Boolean(isLiveActive || !scopeSet?.size);
+    return Boolean(scopeSet?.size && scopeSet.has(qScope));
+  }
+  function ledgerWeeklyCapacity(quotaLedger, poolKey, scopeSet, isLiveActive = false) {
+    if (!poolKey || !quotaLedgerMatchesScope(quotaLedger, scopeSet, isLiveActive)) return null;
+    const wc = quotaLedger.byPool[poolKey]?.weeklyCapacity;
+    if (!wc || typeof wc !== 'object') return null;
+    const rawTpp = Number(wc.tokensPerPp);
+    const rawApprox = Number(wc.approxTotalTokens);
+    const tokensPerPp = (Number.isFinite(rawTpp) && rawTpp > 0)
+      ? rawTpp
+      : ((Number.isFinite(rawApprox) && rawApprox > 0) ? rawApprox / 100 : NaN);
+    if (!Number.isFinite(tokensPerPp) || tokensPerPp <= 0) return null;
+    const rate = 1 / tokensPerPp;
+    if (!isPlausibleRate(rate)) return null;
+    const approxTotalTokens = (Number.isFinite(rawApprox) && rawApprox > 0) ? rawApprox : Math.round(tokensPerPp * 100);
+    return { rate, tokensPerPp, approxTotalTokens, raw: wc };
+  }
+  function collectLedgerBalanceSamples(poolLedger, minTs, maxTs) {
+    if (!poolLedger || typeof poolLedger !== 'object') return [];
+    const out = [];
+    const addPoint = (ts, pctVal) => {
+      const t = Number(ts), p = Number(pctVal);
+      if (!Number.isFinite(t) || t < minTs || t > maxTs) return;
+      if (!Number.isFinite(p) || p < 0 || p > 100) return;
+      out.push({ ts: t, pct: p });
+    };
+    if (Array.isArray(poolLedger.recentSnapshots)) {
+      for (const snap of poolLedger.recentSnapshots) {
+        if (!snap || typeof snap !== 'object' || snap.estimated === true) continue;
+        const pctVal = Number.isFinite(Number(snap.remainingPct))
+          ? Number(snap.remainingPct)
+          : (Number.isFinite(Number(snap.remainingFraction)) ? Number(snap.remainingFraction) * 100 : NaN);
+        addPoint(snap.ts ?? snap.sampledAtMs, pctVal);
+      }
+    }
+    if (poolLedger.dailyMap && typeof poolLedger.dailyMap === 'object') {
+      for (const dayRec of Object.values(poolLedger.dailyMap)) {
+        if (!dayRec || !Array.isArray(dayRec.slots)) continue;
+        for (const sl of dayRec.slots) {
+          if (!sl || !(Number(sl.samples) > 0) || sl.estimated === true) continue;
+          if (Number.isFinite(Number(sl.firstTsMs)) && Number.isFinite(Number(sl.startFraction))) {
+            addPoint(sl.firstTsMs, Number(sl.startFraction) * 100);
+          }
+          if (Number.isFinite(Number(sl.lastTsMs)) && Number.isFinite(Number(sl.endFraction))) {
+            addPoint(sl.lastTsMs, Number(sl.endFraction) * 100);
+          }
+        }
+      }
+    }
+    return out;
+  }
   // 从配额历史区间中按同池同窗口汇总真实观测消耗率 sum(|deltaPp|) / sum(totalTokens)
   function observedIntervalRate(intervalsList, scopeSet, poolKey, kind) {
     if (!Array.isArray(intervalsList) || !intervalsList.length || !scopeSet?.size || !poolKey) return null;
@@ -857,7 +948,7 @@ function createUsageBillingCenter(deps) {
   function resolveWindowRate(ctx, w) {
     if (!w?.valid || w.shared) return { rate: null, level: 0 };
     const { rows: acctRows = [], now: curNow, intervals: ivs = [], active: curAcct = {}, accounts: allAccts = [],
-      price: curPrice = {}, raw: rawPayload = null, planFor } = ctx || {};
+      price: curPrice = {}, raw: rawPayload = null, planFor, quotaLedger = null } = ctx || {};
     // Level 1: 当前窗口真实消耗率（带合理范围保护）
     if (w.remaining < 100) {
       let winTokens = 0;
@@ -867,9 +958,14 @@ function createUsageBillingCenter(deps) {
         if (isPlausibleRate(r1)) return { rate: r1, level: 1 };
       }
     }
-    // Level 2: 该账号在 intervals 历史配额区间中同池同窗口的真实观测速率
+    // Level 2: 共享周额度账本权威观测池容（weekly 优先与个人主页保持同一容量真相）+ intervals 历史观测速率
     const myScopes = new Set([curAcct.accountScopeKey, curAcct.email, curAcct.accountId, ctx?.scope]
       .filter(Boolean).map(v => String(v).trim().toLowerCase()));
+    if (w.kind === 'week') {
+      const ql = quotaLedger || rawPayload?.quotaLedger || null;
+      const lCap = ledgerWeeklyCapacity(ql, w.key, myScopes, Boolean(curAcct?.isActive));
+      if (lCap) return { rate: lCap.rate, level: 2, source: 'quota_ledger' };
+    }
     const r2 = observedIntervalRate(ivs, myScopes, w.key, w.kind);
     if (r2 != null) return { rate: r2, level: 2 };
     // Level 3: 跨账号同套餐档位已观测校准速率
@@ -975,13 +1071,100 @@ function createUsageBillingCenter(deps) {
     const more = (key, count, n) => count > n ? button(key, tr(s[key] ? 'less' : 'more'), `class="pill more" aria-expanded="${!!s[key]}"`) : '';
     const spanSeg = key => seg(key, [7, 30], k => tr('days' + k));
     let cachedLedger, cachedScope;
+    const quotaLedgerCache = new Map();
+    let quotaLedgerRev = 0, quotaLedgerSeq = 0;
     let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
+    let activeQuotaLedger = null, activeAutoStart = null, activeIsLive = false, activeScopes = new Set();
     let paints = [];
     const current = () => limits.filter(w => w.valid && w.kind === s.period);
     const label = w => esc(w.label) + ' · ' + tr(w.kind);
     const preferences = () => deps.preferences?.() || {};
     const stats = a => amount(a.tokens) + ' Token · ' + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
     const groupLabel = g => tr(g === 'source' ? 'source' : g);
+    const isUnstartedFull = w => !w.shared && w.remaining >= 100 && !w.valid;
+    function capHintFor(poolKey) {
+      const cap = ledgerWeeklyCapacity(activeQuotaLedger, poolKey, activeScopes, activeIsLive);
+      if (!cap || !(cap.approxTotalTokens > 0)) return null;
+      const tokUnit = tAny('composer.daily.rowTokens', 'Token');
+      const compact = compactTokens(cap.approxTotalTokens);
+      const heading = tAny('quotaActivity.capacity', 'Tokens per full weekly quota (unofficial estimate)');
+      const caveat = tAny('quotaActivity.capacityCaveat', 'Unofficial estimate.');
+      return {
+        approxTotalTokens: cap.approxTotalTokens,
+        shortText: `≈ ${compact} ${tokUnit} / 100%`,
+        trendText: `${heading}: ≈ ${compact} ${tokUnit}`,
+        title: `${heading} · ${caveat}`
+      };
+    }
+    function autoStartChip(w) {
+      if (!isUnstartedFull(w) || !activeAutoStart || typeof activeAutoStart !== 'object') return '';
+      const sumScope = typeof activeAutoStart.accountScopeKey === 'string' ? activeAutoStart.accountScopeKey.trim().toLowerCase() : '';
+      if (sumScope ? !activeScopes.has(sumScope) : !activeIsLive) return '';
+      const winKey = w.kind === 'week' ? 'weekly' : '5h';
+      const poolSummary = activeAutoStart.pools?.[w.key];
+      const st = poolSummary?.windows?.[winKey] || poolSummary?.[winKey];
+      if (!st || !st.enabled || !st.state || st.state === 'off') return '';
+      const titlePrefix = tAny('ns.qStart.title', 'Auto-start timer');
+      let text = '', detail = '';
+      if (st.state === 'armed') {
+        text = tAny('accounts.status.watching', 'Auto-start armed');
+        detail = tAny('ns.qProbe.ready', 'Armed for unstarted window');
+      } else if (st.state === 'in_flight') {
+        text = tAny('ns.qProbe.busy', 'Checking…');
+        detail = text;
+      } else if (st.state === 'cooldown') {
+        const rem = Number.isFinite(st.untilMs) && st.untilMs > now ? countdown(st.untilMs - now) : '';
+        text = tAny('ns.qProbe.inCooldown', 'Cooling down') + (rem ? ' · ' + rem : '');
+        detail = Number.isFinite(st.untilMs) && st.untilMs > now
+          ? tAny('ns.qProbe.cooldown', 'Cooldown until') + ' ' + stamp(st.untilMs, now)
+          : tAny('ns.qProbe.inCooldown', 'Cooling down');
+      } else if (st.state === 'paused') {
+        text = tAny('ns.qProbe.blocked', 'Paused');
+        detail = st.reason ? text + ' · ' + st.reason : text;
+      } else {
+        return '';
+      }
+      const chipTitle = detail && detail !== titlePrefix ? `${titlePrefix} · ${detail}` : titlePrefix;
+      return `<span class="ub-as-chip" data-ub-autostart-state="${esc(st.state)}" data-ub-autostart-pool="${esc(w.pool)}" title="${esc(chipTitle)}"><i aria-hidden="true"></i>${esc(text)}</span>`;
+    }
+    function requestQuotaLedgerFor(scopeKey, acctObj) {
+      if (typeof deps.getQuotaLedger !== 'function' || !scopeKey) return;
+      const cacheKey = String(scopeKey).trim().toLowerCase();
+      const hit = quotaLedgerCache.get(cacheKey);
+      if (hit && hit.rev === quotaLedgerRev && (!hit.pending || hit.seq === quotaLedgerSeq)) return;
+      const seq = ++quotaLedgerSeq;
+      const targetRev = quotaLedgerRev;
+      quotaLedgerCache.set(cacheKey, { rev: targetRev, seq, data: hit?.data || null, pending: true });
+      Promise.resolve().then(() => deps.getQuotaLedger(scopeKey, acctObj)).then(res => {
+        if (disposed) return;
+        const cur = quotaLedgerCache.get(cacheKey);
+        if (targetRev !== quotaLedgerRev) {
+          if (cur && cur.seq === seq) quotaLedgerCache.delete(cacheKey);
+          return;
+        }
+        if (cur && cur.seq > seq) return;
+        const valid = res && res.ok !== false && res.byPool
+          && (!res.accountScopeKey || String(res.accountScopeKey).trim().toLowerCase() === cacheKey)
+          ? res : null;
+        if (valid) {
+          quotaLedgerCache.set(cacheKey, { rev: targetRev, seq, data: valid, pending: false });
+        } else if (cur && cur.seq === seq) {
+          quotaLedgerCache.set(cacheKey, { rev: targetRev, seq, data: cur.data || null, pending: false });
+        }
+        if (seq === quotaLedgerSeq && host.isConnected
+            && String(s.account || '').trim().toLowerCase() === cacheKey
+            && !s.loading && !s.open && !s.hovering) {
+          render();
+        }
+      }, () => {
+        if (disposed) return;
+        const cur = quotaLedgerCache.get(cacheKey);
+        if (cur && cur.seq === seq) {
+          if (cur.data) cur.pending = false;
+          else quotaLedgerCache.delete(cacheKey);
+        }
+      });
+    }
     function limit(w) {
       if (w.shared) {
         const recent = summarize(rows.filter(r => r.ts <= now && r.ts >= now - 7 * day && r.pool === w.key));
@@ -990,16 +1173,22 @@ function createUsageBillingCenter(deps) {
       }
       const value = s.used ? 100 - w.remaining : w.remaining;
       const reset = w.valid ? fill(tr('resetsIn'), { time: countdown(w.end - now) }) + ' (' + stamp(w.end, now) + ')' : '—';
-      return `<div class="limit"><div class="row"><span>${label(w)}</span></div>
+      const capHint = w.kind === 'week' ? capHintFor(w.key) : null;
+      const chipHtml = autoStartChip(w);
+      const metaHtml = (capHint || chipHtml)
+        ? `<span class="limit-meta">${chipHtml}${capHint ? `<span class="ub-cap-hint" data-ub-weekly-cap="${esc(w.key)}" title="${esc(capHint.title)}">${esc(capHint.shortText)}</span>` : ''}</span>`
+        : '';
+      return `<div class="limit"><div class="row"><span>${label(w)}</span>${metaHtml}</div>
         <div class="row"><small>${reset} · ${tr('last')} ${w.valid ? stamp(w.start, now) : '—'}</small>
         ${button('used', tr(s.used ? 'used' : 'remaining') + ' ' + value + '%', `class="bare" title="${tr(s.used ? 'remaining' : 'used')} ${100 - value}%"`)}</div>
         ${meter(value, w.remaining <= 15)}</div>`;
     }
 
-    // 每个窗口的「每 Token 消耗百分点」速率（四级回退链：当前窗口 -> 本账号历史区间 -> 同档位跨账号校准 -> 套餐容量基准）
+    // 每个窗口的「每 Token 消耗百分点」速率（四级回退链：当前窗口 -> 共享周额度账本/本账号历史区间 -> 同档位跨账号校准 -> 套餐容量基准）
     function rateFor(w) {
       return resolveWindowRate({
-        rows, now, intervals, active, accounts, price, raw: rawData, scope: s.account, planFor: deps.planFor
+        rows, now, intervals, active, accounts, price, raw: rawData, scope: s.account, planFor: deps.planFor,
+        quotaLedger: activeQuotaLedger
       }, w).rate;
     }
     // 周期网格：以当前窗口起点为锚、按窗口时长回溯；已核实的重置事件提供周期末剩余
@@ -1028,6 +1217,13 @@ function createUsageBillingCenter(deps) {
         if (!d || iv.endAtMs < start - range) continue;
         if (Number.isFinite(d.startRemainingPct)) samples.push({ ts: iv.startAtMs, pct: d.startRemainingPct });
         if (Number.isFinite(d.endRemainingPct)) samples.push({ ts: iv.endAtMs, pct: d.endRemainingPct });
+      }
+      if (w.kind === 'week' && quotaLedgerMatchesScope(activeQuotaLedger, scopeSet, activeIsLive)) {
+        const poolLedger = activeQuotaLedger.byPool?.[w.key];
+        const ledgerSamples = collectLedgerBalanceSamples(poolLedger, start - range, now);
+        for (const ls of ledgerSamples) {
+          if (!samples.some(ex => Math.abs(ex.ts - ls.ts) < 60000)) samples.push(ls);
+        }
       }
       if (synced) samples.push({ ts: Math.min(now, synced), pct: w.remaining });
       samples.sort((a, b) => a.ts - b.ts);
@@ -1074,8 +1270,11 @@ function createUsageBillingCenter(deps) {
       const w = pools.find(w => w.pool === s.trend) || pools[0];
       s.trend = w.pool;
       const m = balanceModel(w);
+      const capHint = w.kind === 'week' ? capHintFor(w.key) : null;
       return { w, m, html: `<div class="card bh"><div class="bh-read"><div class="big bh-v">${w.remaining}%</div>
-        <small class="bh-c">${esc(fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }))}</small></div>
+        <div class="bh-sub-row"><small class="bh-c">${esc(fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }))}</small>${
+          capHint ? `<small class="ub-trend-cap" data-ub-trend-cap="${esc(w.key)}" title="${esc(capHint.title)}">${esc(capHint.trendText)}</small>` : ''
+        }</div></div>
         <div class="bh-plot"><canvas class="bh-canvas" tabindex="0" aria-label="${tr('trend')}"></canvas></div>
         <div class="row axis bh-axis"><small>${esc(monthDay(m.start))}</small><small>${esc(monthDay((m.start + m.end) / 2))}</small><small>${tr('now')}</small></div></div>` };
     }
@@ -1404,6 +1603,18 @@ function createUsageBillingCenter(deps) {
       active = accounts.find(a => key(a) === s.account && s.account) || accounts.find(a => a.isActive);
       s.account = key(active);
       const live = active.isActive && (!active.accountScopeKey || !data.scope || active.accountScopeKey === data.scope);
+      activeIsLive = live;
+      activeScopes = new Set([s.account, active.accountScopeKey, active.email, active.accountId]
+        .filter(Boolean).map(v => String(v).trim().toLowerCase()));
+      activeAutoStart = data.quotaAutoStart || data.raw?.quotaAutoStart || null;
+      const directLedger = data.quotaLedger || data.raw?.quotaLedger || null;
+      const cacheHit = quotaLedgerCache.get(String(s.account || '').trim().toLowerCase());
+      activeQuotaLedger = quotaLedgerMatchesScope(cacheHit?.data, activeScopes, live)
+        ? cacheHit.data
+        : (quotaLedgerMatchesScope(directLedger, activeScopes, live) ? directLedger : null);
+      if (typeof deps.getQuotaLedger === 'function' && s.account) {
+        requestQuotaLedgerFor(s.account, active);
+      }
       const snapshot = live && data.snapshot?.pools?.length ? data.snapshot : active.quotaSnapshot;
       synced = snapshot?.fetchedAtMs || active.lastQuotaUpdatedAtMs;
       price = (live && data.plan) || active.planStatus || snapshot?.planStatus || deps.planFor?.(active) || active;
@@ -1526,6 +1737,7 @@ function createUsageBillingCenter(deps) {
         await spin(el, pending);
         await pending;
         s.loading = false;
+        quotaLedgerRev += 1;
         return render();
       }
       let slide = 0;
@@ -1578,6 +1790,8 @@ function createUsageBillingCenter(deps) {
     observer.observe(root);
     function destroy() {
       disposed = true;
+      quotaLedgerSeq += 1;
+      quotaLedgerCache.clear();
       clearInterval(timer);
       clearTimeout(clickTimer);
       observer.disconnect();
@@ -1602,6 +1816,6 @@ function createUsageBillingCenter(deps) {
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
   return { mount, windows, remember, ledger, series, geometry, summarize, observe, spin,
-    classifyTier, tierBaseCapacity, resolveWindowRate,
+    classifyTier, tierBaseCapacity, resolveWindowRate, ledgerWeeklyCapacity, collectLedgerBalanceSamples,
     dispose: () => [...mounts.values()].forEach(m => m.destroy()) };
 }
