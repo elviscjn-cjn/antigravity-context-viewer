@@ -1359,6 +1359,7 @@
     };
     const requestPrediction = typeof options.requestPrediction === 'function' ? options.requestPrediction : null;
     const onPredictionChange = typeof options.onPredictionChange === 'function' ? options.onPredictionChange : null;
+    const onDiagnosticsChange = typeof options.onDiagnosticsChange === 'function' ? options.onDiagnosticsChange : null;
 
     let editorUidSeq = 1;
     const editorInstanceIds = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -1452,6 +1453,8 @@
     };
 
     const diagLog = [];
+    let lastFailureReason = '';
+    let lastFailureAt = 0;
     const metrics = {
       aiRequestCount: 0,
       aiSuccessCount: 0,
@@ -1465,6 +1468,25 @@
       inlineShownCount: 0,
       cooldownSkipCount: 0
     };
+
+    function buildDiagnosticsSnapshot() {
+      return {
+        metrics: { ...metrics },
+        cacheSize: cache.size(),
+        inCooldown: nowFn() < cooldownUntil,
+        cooldownRemainingMs: Math.max(0, cooldownUntil - nowFn()),
+        lastFailureReason,
+        lastFailureAt,
+        recentLogs: diagLog.slice()
+      };
+    }
+
+    function emitDiagnosticsChange() {
+      if (!onDiagnosticsChange) return;
+      try {
+        onDiagnosticsChange(buildDiagnosticsSnapshot());
+      } catch { }
+    }
 
     function pushDiag(entry) {
       diagLog.push({
@@ -1804,20 +1826,29 @@
         }
 
         if (!res || !res.ok) {
+          const errReason = String(res?.error || res?.reason || 'request_failed').slice(0, 160);
           metrics.aiErrorCount += 1;
           cooldownUntil = nowFn() + cooldownMs;
+          lastFailureReason = errReason;
+          lastFailureAt = nowFn();
           pushDiag({
             mode,
             source: 'ai',
             stage: 'failed',
-            reason: res?.error || res?.reason || 'request_failed',
+            reason: errReason,
             latencyMs,
             model: res?.model || model || ''
           });
-          return { ok: false, error: res?.error || res?.reason || 'request_failed' };
+          emitDiagnosticsChange();
+          return { ok: false, error: errReason };
         }
 
         metrics.aiSuccessCount += 1;
+        if (lastFailureReason || lastFailureAt) {
+          lastFailureReason = '';
+          lastFailureAt = 0;
+          emitDiagnosticsChange();
+        }
         const rawSuggestion = String(res.suggestion || res.rawText || '');
         const cleaned = mode === 'inline'
           ? parseInlineContinuation(rawSuggestion, normPrefix)
@@ -1886,10 +1917,14 @@
           pushDiag({ mode, source: 'ai', stage: 'aborted', reason: 'abort_error', latencyMs });
           return { ok: false, aborted: true, reason: 'aborted' };
         }
+        const errReason = String(err?.message || 'exception').slice(0, 160);
         metrics.aiErrorCount += 1;
         cooldownUntil = nowFn() + cooldownMs;
-        pushDiag({ mode, source: 'ai', stage: 'failed', reason: err?.message || 'exception', latencyMs });
-        return { ok: false, error: err?.message || 'exception' };
+        lastFailureReason = errReason;
+        lastFailureAt = nowFn();
+        pushDiag({ mode, source: 'ai', stage: 'failed', reason: errReason, latencyMs });
+        emitDiagnosticsChange();
+        return { ok: false, error: errReason };
       }
     }
 
@@ -2359,6 +2394,11 @@
       if (!enabled) {
         detachEditorObserver();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'toggled_off' });
+        if (lastFailureReason || lastFailureAt) {
+          lastFailureReason = '';
+          lastFailureAt = 0;
+          emitDiagnosticsChange();
+        }
       }
       return enabled;
     }
@@ -2370,6 +2410,12 @@
       const cur = resolvePredictBackend();
       if (cur !== prev) {
         cache.clear();
+        cooldownUntil = 0;
+        if (lastFailureReason || lastFailureAt) {
+          lastFailureReason = '';
+          lastFailureAt = 0;
+          emitDiagnosticsChange();
+        }
         if (cur === 'local_only') {
           cancelDebounce();
           abortInFlight('local_only_mode');
@@ -2454,15 +2500,14 @@
           routeId: activeState.routeId
         }
       }),
-      getDiagnostics: () => ({
-        metrics: { ...metrics },
-        cacheSize: cache.size(),
-        inCooldown: nowFn() < cooldownUntil,
-        cooldownRemainingMs: Math.max(0, cooldownUntil - nowFn()),
-        recentLogs: diagLog.slice()
-      }),
+      getDiagnostics: () => buildDiagnosticsSnapshot(),
       resetCooldownForTest() {
         cooldownUntil = 0;
+        if (lastFailureReason || lastFailureAt) {
+          lastFailureReason = '';
+          lastFailureAt = 0;
+          emitDiagnosticsChange();
+        }
       },
       clearCache() {
         cache.clear();

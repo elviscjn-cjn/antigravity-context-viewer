@@ -727,6 +727,16 @@ test('3. 真实无头 Chromium (2x DPR): 浅色常规态 / Nord 自定义主题 
         const px = await sampleScenePixels(cdp);
         assert.equal(rgbMaxDiff(px.baseRgb, px.auxWrapRgb), 0, `${c.name}: [◫] 外壳像素差值必须为 0 (base=${px.baseRgb}, aux=${px.auxWrapRgb})`);
         assert.equal(rgbMaxDiff(px.baseRgb, px.wcoWrapRgb), 0, `${c.name}: — ❐ × 外壳像素差值必须为 0 (base=${px.baseRgb}, wco=${px.wcoWrapRgb})`);
+        const ideBtnLayout = await cdp.eval(`(() => {
+          const btn = document.getElementById('btn-open-ide');
+          if (!btn) return null;
+          const cs = getComputedStyle(btn);
+          const r = btn.getBoundingClientRect();
+          return { whiteSpace: cs.whiteSpace, flexShrink: cs.flexShrink, height: Math.round(r.height) };
+        })()`);
+        assert.equal(ideBtnLayout?.whiteSpace, 'nowrap', `${c.name}: 常规态窄顶栏「打开 IDE ⌄」必须具备 white-space: nowrap 防折行保护`);
+        assert.equal(ideBtnLayout?.flexShrink, '0', `${c.name}: 常规态窄顶栏「打开 IDE ⌄」必须具备 flex-shrink: 0 防挤压`);
+        assert.ok(ideBtnLayout && ideBtnLayout.height <= 34, `${c.name}: 「打开 IDE ⌄」按钮必须保持单行高度 (height=${ideBtnLayout?.height})`);
       }
     });
   } finally {

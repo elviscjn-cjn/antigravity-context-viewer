@@ -3800,12 +3800,21 @@
     return false;
   }
 
+  function resolveLiveHttpUrl(routePath = '') {
+    const live = typeof window !== 'undefined' ? window.__AGContextMeterLive : null;
+    if (!live || !live.port) return '';
+    const rawPath = String(routePath || '').trim();
+    const normalizedPath = rawPath ? (rawPath.startsWith('/') ? rawPath : `/${rawPath}`) : '';
+    return `http://127.0.0.1:${live.port}${normalizedPath}`;
+  }
+
   async function postLiveHttpEndpoint(routePath, body = {}, opts = {}) {
     if (typeof hasHostTransport === 'function' && hasHostTransport()) {
       return await invokeHostTransport(routePath, body, opts);
     }
     const live = typeof window !== 'undefined' ? window.__AGContextMeterLive : null;
-    if (!live?.port || !live?.token) {
+    const url = resolveLiveHttpUrl(routePath);
+    if (!url || !live?.token) {
       throw new Error('LIVE_BRIDGE_UNAVAILABLE');
     }
     const headers = { 'Content-Type': 'application/json', 'X-AG-Context-Token': live.token };
@@ -3815,7 +3824,7 @@
       body: JSON.stringify(body || {})
     };
     if (opts.signal) fetchOpts.signal = opts.signal;
-    const r = await fetch(`http://127.0.0.1:${live.port}${routePath}`, fetchOpts);
+    const r = await fetch(url, fetchOpts);
     if (!r.ok) {
       const errBody = typeof r.json === 'function' ? await r.json().catch(() => null) : null;
       const err = new Error(errBody?.error || `HTTP ${r.status}`);
@@ -4378,7 +4387,7 @@
   };
 
   function syncWindowControlsOverlay() {
-    if (state.disposed) return;
+    if (state.disposed || state.pluginSuspended) return;
     try {
       ensureHostWorkspaceStyles();
       markHostTopRightControlWrappers();
@@ -4973,7 +4982,7 @@
    * 同时保持 host.hidden = false 以放行 Shadow DOM 内的 5 张底栏悬浮详情卡片。
    */
   function applyCompactSilentHostShell() {
-    if (!host) return;
+    if (!host || state.disposed || state.pluginSuspended) return;
     try {
       if (typeof document !== 'undefined' && document.body && host.parentElement !== document.body) {
         document.body.appendChild(host);
@@ -6560,7 +6569,10 @@
     }
   }
 
+  let topRightCtrlWrapDebounceTimer = null;
+
   function ensureHostWorkspaceStyles() {
+    if (state.disposed || state.pluginSuspended) return;
     try {
       if (typeof document === 'undefined' || !document.head) return;
       if (document.getElementById(HOST_WS_STYLE_ID)) return;
@@ -6648,6 +6660,9 @@
         'html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] > div:first-child:not([data-testid="pane-titlebar-toolbar"]) > button:only-child,html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] > div:first-child:not([data-testid="pane-titlebar-toolbar"]) > [role="button"]:only-child,html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] [data-ag-dynbg-glass="title-pill"]{width:auto !important;max-width:min(100%,340px) !important;min-width:0 !important;flex:0 1 auto !important;padding-right:12px !important;}',
         'html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"]{flex:0 0 auto !important;flex-shrink:0 !important;display:inline-flex !important;align-items:center !important;gap:4px !important;}',
         'html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] button,html[data-ag-browser-pane-open="true"] [class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] [role="button"]{flex-shrink:0 !important;white-space:nowrap !important;}',
+        /* 常规态下窄顶栏防挤压折行保护：保证「打开 IDE ⌄」与工具按钮永不因窄宽折行压线 */
+        '[class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"]{flex:0 0 auto !important;flex-shrink:0 !important;display:inline-flex !important;align-items:center !important;gap:4px !important;}',
+        '[class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] button,[class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] [role="button"]{flex-shrink:0 !important;white-space:nowrap !important;}',
         /* 并排单插件态折叠空置的 46px 宿主原生标签条，使插件顶栏直接上提至 0..46px 与主会话顶栏齐平 */
         '[data-ag-aux-split-single="true"] > [data-side-panel-strip]{display:none !important;height:0 !important;min-height:0 !important;border:0 !important;padding:0 !important;margin:0 !important;overflow:hidden !important;}'
       ].join('\n');
@@ -6656,7 +6671,195 @@
     } catch { }
   }
 
-  let topRightCtrlWrapDebounceTimer = null;
+  function isHostNativeBrowserPaneOpenNow() {
+    if (state.disposed || typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') {
+      return false;
+    }
+    const isVisibleWideNode = (node, minW = 60, minH = 28) => {
+      if (!node || node.hidden || node.getAttribute?.('aria-hidden') === 'true') return false;
+      if (node.closest?.('[hidden], [role="dialog"], .settings-modal-container')) return false;
+      try {
+        const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(node) : null;
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) return false;
+      } catch { }
+      if (typeof node.getBoundingClientRect === 'function') {
+        const r = node.getBoundingClientRect();
+        if (!r || r.width < minW || r.height < minH) return false;
+      }
+      return true;
+    };
+    try {
+      if (getVisibleActiveBrowserHoles().length > 0) return true;
+      const auxScopes = document.querySelectorAll(
+        '[data-aux-pane-focus-scope], [data-side-panel-open="true"], [data-aux-pane-open="true"], webview'
+      );
+      for (const sc of auxScopes || []) {
+        if (sc?.id === 'ag-context-meter') continue;
+        if (isVisibleWideNode(sc, 60, 40)) return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function getVisibleActiveBrowserHoles() {
+    if (state.disposed || typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') {
+      return [];
+    }
+    const res = [];
+    try {
+      const holes = document.querySelectorAll('[data-browser-hole]:not([data-browser-hole="false"])');
+      for (const hole of holes || []) {
+        if (!hole || hole.hidden || hole.getAttribute?.('aria-hidden') === 'true') continue;
+        if (hole.closest?.('[hidden], [role="dialog"], .settings-modal-container')) continue;
+        try {
+          const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(hole) : null;
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) continue;
+        } catch { }
+        if (typeof hole.getBoundingClientRect === 'function') {
+          const r = hole.getBoundingClientRect();
+          if (!r || r.width < 40 || r.height < 40) continue;
+        }
+        res.push(hole);
+      }
+    } catch { }
+    return res;
+  }
+
+  function syncNativeBrowserPaneOpenState(forceClear = false) {
+    try {
+      const de = document?.documentElement;
+      if (!de) return false;
+      const clearHoleMarks = () => {
+        if (de.hasAttribute?.('data-ag-browser-hole-active')) {
+          de.removeAttribute?.('data-ag-browser-hole-active');
+        }
+        try {
+          if (typeof document.querySelectorAll === 'function') {
+            for (const old of document.querySelectorAll('[data-ag-browser-hole-anc="true"]') || []) {
+              old.removeAttribute?.('data-ag-browser-hole-anc');
+            }
+          }
+        } catch { }
+      };
+      if (forceClear || state.disposed) {
+        if (de.hasAttribute?.('data-ag-browser-pane-open') || de.getAttribute?.('data-ag-browser-pane-open') === 'true') {
+          de.removeAttribute?.('data-ag-browser-pane-open');
+        }
+        clearHoleMarks();
+        return false;
+      }
+      ensureHostWorkspaceStyles();
+      const activeHoles = getVisibleActiveBrowserHoles();
+      const hasHoleTakeover = activeHoles.length > 0 || Boolean(document.querySelector?.('.browser-hole-ancestor'));
+      const prevHoleActive = de.getAttribute?.('data-ag-browser-hole-active') === 'true';
+      if (hasHoleTakeover) {
+        if (!prevHoleActive) de.setAttribute?.('data-ag-browser-hole-active', 'true');
+        const nextHoleAncs = new Set();
+        for (const hole of activeHoles) {
+          let anc = hole?.parentElement;
+          let guard = 0;
+          while (anc && anc !== document.body && anc !== de && guard < 24) {
+            nextHoleAncs.add(anc);
+            anc = anc.parentElement;
+            guard += 1;
+          }
+        }
+        try {
+          for (const old of document.querySelectorAll?.('[data-ag-browser-hole-anc="true"]') || []) {
+            if (!nextHoleAncs.has(old)) old.removeAttribute?.('data-ag-browser-hole-anc');
+          }
+          for (const anc of nextHoleAncs) {
+            if (anc.getAttribute?.('data-ag-browser-hole-anc') !== 'true') {
+              anc.setAttribute?.('data-ag-browser-hole-anc', 'true');
+            }
+          }
+        } catch { }
+      } else if (prevHoleActive) {
+        clearHoleMarks();
+      }
+      const prevBrowserOpen = de.getAttribute?.('data-ag-browser-pane-open') === 'true';
+      const auxOpenAttr = de.getAttribute?.('data-ag-aux-panel-open') === 'true';
+      const nextBrowserOpen = Boolean(auxOpenAttr || activeHoles.length > 0 || isHostNativeBrowserPaneOpenNow());
+      if (nextBrowserOpen) {
+        if (!prevBrowserOpen) de.setAttribute?.('data-ag-browser-pane-open', 'true');
+      } else if (prevBrowserOpen) {
+        de.removeAttribute?.('data-ag-browser-pane-open');
+      }
+      if (prevBrowserOpen !== nextBrowserOpen || prevHoleActive !== hasHoleTakeover) {
+        try { syncHostChatCanvasBg(); } catch { }
+        try { dynamicBgController?.notifyLayoutBoundsChanged?.(); } catch { }
+      }
+      return nextBrowserOpen;
+    } catch {
+      return false;
+    }
+  }
+
+  function syncHostAuxTopRightFusionState({ active = false, splitSingle = false, topAligned = false, auxEl = null } = {}) {
+    try {
+      ensureHostWorkspaceStyles();
+      const de = document?.documentElement;
+      const prevOpen = de?.getAttribute?.('data-ag-aux-panel-open') === 'true';
+      const nextOpen = Boolean(active);
+      if (de) {
+        if (nextOpen) {
+          if (!prevOpen) de.setAttribute('data-ag-aux-panel-open', 'true');
+        } else if (prevOpen) {
+          de.removeAttribute('data-ag-aux-panel-open');
+        }
+      }
+      syncNativeBrowserPaneOpenState(false);
+      const targetSingleScope = (nextOpen && splitSingle && auxEl) ? auxEl : null;
+      if (typeof document?.querySelectorAll === 'function') {
+        for (const node of Array.from(document.querySelectorAll('[data-ag-aux-split-single="true"]') || [])) {
+          if (node !== targetSingleScope) node.removeAttribute('data-ag-aux-split-single');
+        }
+        const nextAuxAncestors = new Set();
+        if (nextOpen && host && host.isConnected && host.getAttribute?.('data-dock') === 'aux' && !host.hidden) {
+          let anc = host.parentElement;
+          let guard = 0;
+          while (anc && anc !== document.body && anc !== document.documentElement && guard < 12) {
+            if (
+              anc.id === 'ag-native-aux-mount'
+              || anc.hasAttribute?.('data-side-panel-body')
+              || anc.hasAttribute?.('data-side-panel-focus-scope')
+              || anc.hasAttribute?.('data-aux-pane-focus-scope')
+              || anc.hasAttribute?.('data-split-sized')
+            ) {
+              nextAuxAncestors.add(anc);
+            }
+            anc = anc.parentElement;
+            guard += 1;
+          }
+        }
+        for (const oldAnc of Array.from(document.querySelectorAll('[data-ag-aux-meter-host="true"]') || [])) {
+          if (!nextAuxAncestors.has(oldAnc)) oldAnc.removeAttribute('data-ag-aux-meter-host');
+        }
+        for (const anc of nextAuxAncestors) {
+          if (anc.getAttribute?.('data-ag-aux-meter-host') !== 'true') {
+            anc.setAttribute('data-ag-aux-meter-host', 'true');
+          }
+        }
+        markHostTopRightControlWrappers({ skipEnsureStyles: true });
+      }
+      if (targetSingleScope && targetSingleScope.getAttribute?.('data-ag-aux-split-single') !== 'true') {
+        targetSingleScope.setAttribute('data-ag-aux-split-single', 'true');
+      }
+      const bar = el('dock-aux-context-bar');
+      const isTopAligned = Boolean(nextOpen && (topAligned || targetSingleScope));
+      if (isTopAligned) {
+        setAttrIfChanged(host, 'data-aux-top-aligned', 'true');
+        if (bar) setAttrIfChanged(bar, 'data-aux-top-aligned', 'true');
+      } else {
+        removeAttrIfPresent(host, 'data-aux-top-aligned');
+        if (bar) removeAttrIfPresent(bar, 'data-aux-top-aligned');
+      }
+      if (prevOpen !== nextOpen) {
+        try { syncHostChatCanvasBg(); } catch { }
+        try { syncNativeOverlayTheme?.(); } catch { }
+      }
+    } catch { }
+  }
 
   /**
    * 卸载或挂起时清理全部右上角外层壳标记，还原纯净宿主 DOM。
@@ -6915,195 +7118,6 @@
     } catch { }
   }
 
-  function getVisibleActiveBrowserHoles() {
-    if (state.disposed || typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') {
-      return [];
-    }
-    const res = [];
-    try {
-      const holes = document.querySelectorAll('[data-browser-hole]:not([data-browser-hole="false"])');
-      for (const hole of holes || []) {
-        if (!hole || hole.hidden || hole.getAttribute?.('aria-hidden') === 'true') continue;
-        if (hole.closest?.('[hidden], [role="dialog"], .settings-modal-container')) continue;
-        try {
-          const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(hole) : null;
-          if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) continue;
-        } catch { }
-        if (typeof hole.getBoundingClientRect === 'function') {
-          const r = hole.getBoundingClientRect();
-          if (!r || r.width < 40 || r.height < 40) continue;
-        }
-        res.push(hole);
-      }
-    } catch { }
-    return res;
-  }
-
-  function isHostNativeBrowserPaneOpenNow() {
-    if (state.disposed || typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') {
-      return false;
-    }
-    const isVisibleWideNode = (node, minW = 60, minH = 28) => {
-      if (!node || node.hidden || node.getAttribute?.('aria-hidden') === 'true') return false;
-      if (node.closest?.('[hidden], [role="dialog"], .settings-modal-container')) return false;
-      try {
-        const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(node) : null;
-        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) return false;
-      } catch { }
-      if (typeof node.getBoundingClientRect === 'function') {
-        const r = node.getBoundingClientRect();
-        if (!r || r.width < minW || r.height < minH) return false;
-      }
-      return true;
-    };
-    try {
-      if (getVisibleActiveBrowserHoles().length > 0) return true;
-      const auxScopes = document.querySelectorAll(
-        '[data-aux-pane-focus-scope], [data-side-panel-open="true"], [data-aux-pane-open="true"], webview'
-      );
-      for (const sc of auxScopes || []) {
-        if (sc?.id === 'ag-context-meter') continue;
-        if (isVisibleWideNode(sc, 60, 40)) return true;
-      }
-    } catch { }
-    return false;
-  }
-
-  function syncNativeBrowserPaneOpenState(forceClear = false) {
-    try {
-      const de = document?.documentElement;
-      if (!de) return false;
-      const clearHoleMarks = () => {
-        if (de.hasAttribute?.('data-ag-browser-hole-active')) {
-          de.removeAttribute?.('data-ag-browser-hole-active');
-        }
-        try {
-          if (typeof document.querySelectorAll === 'function') {
-            for (const old of document.querySelectorAll('[data-ag-browser-hole-anc="true"]') || []) {
-              old.removeAttribute?.('data-ag-browser-hole-anc');
-            }
-          }
-        } catch { }
-      };
-      if (forceClear || state.disposed) {
-        if (de.hasAttribute?.('data-ag-browser-pane-open') || de.getAttribute?.('data-ag-browser-pane-open') === 'true') {
-          de.removeAttribute?.('data-ag-browser-pane-open');
-        }
-        clearHoleMarks();
-        return false;
-      }
-      ensureHostWorkspaceStyles();
-      const activeHoles = getVisibleActiveBrowserHoles();
-      const hasHoleTakeover = activeHoles.length > 0 || Boolean(document.querySelector?.('.browser-hole-ancestor'));
-      const prevHoleActive = de.getAttribute?.('data-ag-browser-hole-active') === 'true';
-      if (hasHoleTakeover) {
-        if (!prevHoleActive) de.setAttribute?.('data-ag-browser-hole-active', 'true');
-        const nextHoleAncs = new Set();
-        for (const hole of activeHoles) {
-          let anc = hole?.parentElement;
-          let guard = 0;
-          while (anc && anc !== document.body && anc !== de && guard < 24) {
-            nextHoleAncs.add(anc);
-            anc = anc.parentElement;
-            guard += 1;
-          }
-        }
-        try {
-          for (const old of document.querySelectorAll?.('[data-ag-browser-hole-anc="true"]') || []) {
-            if (!nextHoleAncs.has(old)) old.removeAttribute?.('data-ag-browser-hole-anc');
-          }
-          for (const anc of nextHoleAncs) {
-            if (anc.getAttribute?.('data-ag-browser-hole-anc') !== 'true') {
-              anc.setAttribute?.('data-ag-browser-hole-anc', 'true');
-            }
-          }
-        } catch { }
-      } else if (prevHoleActive) {
-        clearHoleMarks();
-      }
-      const prevBrowserOpen = de.getAttribute?.('data-ag-browser-pane-open') === 'true';
-      const auxOpenAttr = de.getAttribute?.('data-ag-aux-panel-open') === 'true';
-      const nextBrowserOpen = Boolean(auxOpenAttr || activeHoles.length > 0 || isHostNativeBrowserPaneOpenNow());
-      if (nextBrowserOpen) {
-        if (!prevBrowserOpen) de.setAttribute?.('data-ag-browser-pane-open', 'true');
-      } else if (prevBrowserOpen) {
-        de.removeAttribute?.('data-ag-browser-pane-open');
-      }
-      if (prevBrowserOpen !== nextBrowserOpen || prevHoleActive !== hasHoleTakeover) {
-        try { syncHostChatCanvasBg(); } catch { }
-        try { dynamicBgController?.notifyLayoutBoundsChanged?.(); } catch { }
-      }
-      return nextBrowserOpen;
-    } catch {
-      return false;
-    }
-  }
-
-  function syncHostAuxTopRightFusionState({ active = false, splitSingle = false, topAligned = false, auxEl = null } = {}) {
-    try {
-      ensureHostWorkspaceStyles();
-      const de = document?.documentElement;
-      const prevOpen = de?.getAttribute?.('data-ag-aux-panel-open') === 'true';
-      const nextOpen = Boolean(active);
-      if (de) {
-        if (nextOpen) {
-          if (!prevOpen) de.setAttribute('data-ag-aux-panel-open', 'true');
-        } else if (prevOpen) {
-          de.removeAttribute('data-ag-aux-panel-open');
-        }
-      }
-      syncNativeBrowserPaneOpenState(false);
-      const targetSingleScope = (nextOpen && splitSingle && auxEl) ? auxEl : null;
-      if (typeof document?.querySelectorAll === 'function') {
-        for (const node of Array.from(document.querySelectorAll('[data-ag-aux-split-single="true"]') || [])) {
-          if (node !== targetSingleScope) node.removeAttribute('data-ag-aux-split-single');
-        }
-        const nextAuxAncestors = new Set();
-        if (nextOpen && host && host.isConnected && host.getAttribute?.('data-dock') === 'aux' && !host.hidden) {
-          let anc = host.parentElement;
-          let guard = 0;
-          while (anc && anc !== document.body && anc !== document.documentElement && guard < 12) {
-            if (
-              anc.id === 'ag-native-aux-mount'
-              || anc.hasAttribute?.('data-side-panel-body')
-              || anc.hasAttribute?.('data-side-panel-focus-scope')
-              || anc.hasAttribute?.('data-aux-pane-focus-scope')
-              || anc.hasAttribute?.('data-split-sized')
-            ) {
-              nextAuxAncestors.add(anc);
-            }
-            anc = anc.parentElement;
-            guard += 1;
-          }
-        }
-        for (const oldAnc of Array.from(document.querySelectorAll('[data-ag-aux-meter-host="true"]') || [])) {
-          if (!nextAuxAncestors.has(oldAnc)) oldAnc.removeAttribute('data-ag-aux-meter-host');
-        }
-        for (const anc of nextAuxAncestors) {
-          if (anc.getAttribute?.('data-ag-aux-meter-host') !== 'true') {
-            anc.setAttribute('data-ag-aux-meter-host', 'true');
-          }
-        }
-        markHostTopRightControlWrappers({ skipEnsureStyles: true });
-      }
-      if (targetSingleScope && targetSingleScope.getAttribute?.('data-ag-aux-split-single') !== 'true') {
-        targetSingleScope.setAttribute('data-ag-aux-split-single', 'true');
-      }
-      const bar = el('dock-aux-context-bar');
-      const isTopAligned = Boolean(nextOpen && (topAligned || targetSingleScope));
-      if (isTopAligned) {
-        setAttrIfChanged(host, 'data-aux-top-aligned', 'true');
-        if (bar) setAttrIfChanged(bar, 'data-aux-top-aligned', 'true');
-      } else {
-        removeAttrIfPresent(host, 'data-aux-top-aligned');
-        if (bar) removeAttrIfPresent(bar, 'data-aux-top-aligned');
-      }
-      if (prevOpen !== nextOpen) {
-        try { syncHostChatCanvasBg(); } catch { }
-        try { syncNativeOverlayTheme?.(); } catch { }
-      }
-    } catch { }
-  }
   activeDisposers.add(() => {
     try { syncHostAuxTopRightFusionState({ active: false, splitSingle: false, auxEl: null }); } catch { }
     try { syncNativeBrowserPaneOpenState(true); } catch { }
@@ -43103,35 +43117,58 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return true;
   })();
   async function invokeWorkStepsBridge(routePath, ipcMethodName, payload) {
+    const reqPayload = payload || {};
     const ipcFn = typeof window?.contextMeterAPI?.[ipcMethodName] === 'function'
-      ? () => window.contextMeterAPI[ipcMethodName](payload)
+      ? () => window.contextMeterAPI[ipcMethodName](reqPayload)
       : null;
-    if (ipcFn) {
+    const canUseLive = Boolean(
+      (typeof hasHostTransport === 'function' && hasHostTransport())
+      || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
+    );
+    const preferLive = canUseLive && (
+      !ipcFn
+      || (typeof shouldPreferLiveHost === 'function' && shouldPreferLiveHost(Boolean(ipcFn), routePath))
+    );
+    const invokeLive = async () => {
+      const res = await postLiveHttpEndpoint(routePath, reqPayload);
+      return (res && typeof res === 'object') ? res : { ok: false, error: 'live_http_empty' };
+    };
+    if (preferLive) {
       try {
-        const res = await ipcFn();
-        if (res && typeof res === 'object') return res;
-      } catch { }
-    }
-    if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
-      try {
-        const httpRes = await fetch(resolveLiveHttpUrl(routePath), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload || {})
-        });
-        if (httpRes.status === 404 && ipcFn) {
-          return await ipcFn();
-        }
-        return httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+        return await invokeLive();
       } catch (e) {
         if (ipcFn) {
-          try { return await ipcFn(); } catch { }
+          try {
+            const fallbackRes = await ipcFn();
+            if (fallbackRes && typeof fallbackRes === 'object') return fallbackRes;
+          } catch (ipcErr) {
+            return { ok: false, error: ipcErr?.message || e?.message || 'live_http_failed' };
+          }
         }
         return { ok: false, error: e?.message || 'live_http_failed' };
       }
     }
-    if (typeof hasHostTransport === 'function' && hasHostTransport()) {
-      try { return await invokeHostTransport(routePath, payload || {}); } catch { }
+    if (ipcFn) {
+      try {
+        const res = await ipcFn();
+        if (res && typeof res === 'object') return res;
+      } catch (ipcErr) {
+        if (canUseLive) {
+          try {
+            return await invokeLive();
+          } catch (e) {
+            return { ok: false, error: e?.message || ipcErr?.message || 'live_http_failed' };
+          }
+        }
+        return { ok: false, error: ipcErr?.message || 'ipc_failed' };
+      }
+    }
+    if (canUseLive) {
+      try {
+        return await invokeLive();
+      } catch (e) {
+        return { ok: false, error: e?.message || 'live_http_failed' };
+      }
     }
     return { ok: false, translations: {}, source: 'unavailable' };
   }
@@ -43715,22 +43752,76 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             dismissNextPromptSuggestion(false);
           }
         },
+        onDiagnosticsChange: () => {
+          try {
+            if (hostSettingsCtrl?.isHostPageSelected?.()) {
+              hostSettingsCtrl.renderPage?.();
+            }
+          } catch { }
+        },
         requestPrediction: async (payload, reqOpts = {}) => {
           const reqBody = {
             ...payload,
             source: 'typing-predictor'
           };
-          if (typeof window?.contextMeterAPI?.predictNextPrompt === 'function') {
-            return window.contextMeterAPI.predictNextPrompt(reqBody);
+          const ipcFn = typeof window?.contextMeterAPI?.predictNextPrompt === 'function'
+            ? () => window.contextMeterAPI.predictNextPrompt(reqBody)
+            : null;
+          const canUseLive = Boolean(
+            (typeof hasHostTransport === 'function' && hasHostTransport())
+            || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
+          );
+          const preferLive = canUseLive && (
+            !ipcFn
+            || (typeof shouldPreferLiveHost === 'function' && shouldPreferLiveHost(Boolean(ipcFn), '/predict-next-prompt'))
+          );
+          const invokeLive = async () => {
+            const res = await postLiveHttpEndpoint(
+              '/predict-next-prompt',
+              reqBody,
+              reqOpts?.signal ? { signal: reqOpts.signal } : {}
+            );
+            return (res && typeof res === 'object') ? res : { ok: false, error: 'empty_prediction_response' };
+          };
+          if (preferLive) {
+            try {
+              return await invokeLive();
+            } catch (err) {
+              if (err?.name === 'AbortError' || reqOpts?.signal?.aborted) throw err;
+              if (ipcFn) {
+                try {
+                  const fallbackRes = await ipcFn();
+                  if (fallbackRes && typeof fallbackRes === 'object') return fallbackRes;
+                } catch (ipcErr) {
+                  return { ok: false, error: ipcErr?.message || err?.message || 'prediction_request_failed' };
+                }
+              }
+              return { ok: false, error: err?.message || 'prediction_request_failed' };
+            }
           }
-          if (hasLiveHttpBridge()) {
-            const httpRes = await fetch(resolveLiveHttpUrl('/predict-next-prompt'), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(reqBody),
-              ...(reqOpts.signal ? { signal: reqOpts.signal } : {})
-            });
-            return httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+          if (ipcFn) {
+            try {
+              const res = await ipcFn();
+              if (res && typeof res === 'object') return res;
+            } catch (ipcErr) {
+              if (canUseLive) {
+                try {
+                  return await invokeLive();
+                } catch (liveErr) {
+                  if (liveErr?.name === 'AbortError' || reqOpts?.signal?.aborted) throw liveErr;
+                  return { ok: false, error: liveErr?.message || ipcErr?.message || 'prediction_request_failed' };
+                }
+              }
+              return { ok: false, error: ipcErr?.message || 'prediction_request_failed' };
+            }
+          }
+          if (canUseLive) {
+            try {
+              return await invokeLive();
+            } catch (err) {
+              if (err?.name === 'AbortError' || reqOpts?.signal?.aborted) throw err;
+              return { ok: false, error: err?.message || 'prediction_request_failed' };
+            }
           }
           return { ok: false, error: 'no_prediction_transport' };
         }
@@ -46680,6 +46771,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           },
           status: {
             quotaProbe: quotaProbeUi,
+            typingPredictorDiagnostics: (typingPredictorCtrl && typeof typingPredictorCtrl.getDiagnostics === 'function')
+              ? typingPredictorCtrl.getDiagnostics()
+              : null,
             sidebarContextMenuCompatSupported: isSidebarContextMenuCompatSupported(),
             switchFeedback: {
               scheduledQuotaSnapshotEnabled: { busy: quotaSnapshotSaving },
@@ -49999,7 +50093,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
     try { compactFullOverlayCloseBar?.remove?.(); } catch { }
     compactFullOverlayCloseBar = null;
-    if (displayMode === 'compact') {
+    if (displayMode === 'compact' && !state.disposed && !state.pluginSuspended) {
       try { applyCompactSilentHostShell(); } catch { }
     }
     try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
