@@ -4513,6 +4513,32 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-scheduledQuotaSnapshotEnabled" class="ag-ns-row is-switch-row" data-switch-row="scheduledQuotaSnapshotEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-scheduledQuotaSnapshotEnabled" class="ag-ns-row-title" data-i18n="ns.quotaSnapshot.title"></div>
+          <div id="ag-ns-desc-scheduledQuotaSnapshotEnabled" class="ag-ns-row-desc" data-i18n="ns.quotaSnapshot.desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-scheduledQuotaSnapshotEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="scheduledQuotaSnapshotEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-scheduledQuotaSnapshotEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="scheduledQuotaSnapshotEnabled" aria-labelledby="ag-ns-title-scheduledQuotaSnapshotEnabled" aria-describedby="ag-ns-desc-scheduledQuotaSnapshotEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-quotaSnapshotGranularity" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-quotaSnapshotGranularity" class="ag-ns-row-title" data-i18n="ns.quotaGranularity.title"></div>
+          <div id="ag-ns-desc-quotaSnapshotGranularity" class="ag-ns-row-desc" data-i18n="ns.quotaGranularity.desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-quotaSnapshotGranularity" aria-describedby="ag-ns-desc-quotaSnapshotGranularity" data-ag-ns-seg="quotaSnapshotGranularity">
+            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="6h" data-i18n="ns.quotaGranularity.six"></button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="daily" data-i18n="ns.quotaGranularity.daily"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-perTurnQuotaStatsEnabled" class="ag-ns-row is-switch-row" data-switch-row="perTurnQuotaStatsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-perTurnQuotaStatsEnabled" class="ag-ns-row-title" data-i18n="ns.perTurnQuota.title">每轮额度统计</div>
@@ -8431,6 +8457,9 @@ svg[hidden] {
     var composerOff = settings.showComposerBar === false;
     var turnFooterOff = settings.showTurnFooter === false;
     var autoQuotaOff = settings.autoQuotaRefreshEnabled === false;
+    applySubRowDisabled('ag-ns-row-quotaSnapshotGranularity',
+      settings.scheduledQuotaSnapshotEnabled !== true || Boolean(swFbMap.scheduledQuotaSnapshotEnabled?.busy),
+      nsT('ns.quotaSnapshot.title'));
     var shareBtnOff = !settings.shareButtonPosition || settings.shareButtonPosition === 'off';
 
     applySubRowDisabled('ag-ns-row-capsule-metric-font-size', capsuleFontDisabled, nsT('ns.subDisabled.needCapsule', null, 'Applies to 5-slot capsule mode only'));
@@ -14722,6 +14751,22 @@ svg[hidden] {
       subpage: 'accounts',
       targetId: 'ag-ns-row-autoQuotaRefreshIntervalMin',
       keywords: ['interval', '15', '30', '60', '查询间隔', '限速', '分钟']
+    });
+    add({
+      id: 'accounts.scheduledQuotaSnapshotEnabled',
+      label: tx('ns.quotaSnapshot.title', ''),
+      description: tx('ns.quotaSnapshot.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-scheduledQuotaSnapshotEnabled',
+      keywords: ['7D', 'quota', 'snapshot']
+    });
+    add({
+      id: 'accounts.quotaSnapshotGranularity',
+      label: tx('ns.quotaGranularity.title', ''),
+      description: tx('ns.quotaGranularity.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-quotaSnapshotGranularity',
+      keywords: ['7D', '6h', 'midnight']
     });
     add({
       id: 'accounts.perTurnQuotaStatsEnabled',

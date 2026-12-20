@@ -46,7 +46,10 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'compact-right-pane.js',
   'aux-quick-switch.js',
   'plan-page-redesign.js',
+  // The comparison module is mounted exclusively by the desktop profile.
+  'model-speed-compare.js',
   'insights-and-views.js',
+  'quota-activity.js',
   'plugin-gate.js',
   'session-export.js',
   'project-memory.js',
@@ -80,6 +83,10 @@ function readVerifiedRendererSource(dir, fileName) {
   const raw = fs.readFileSync(fullPath, 'utf8');
   assertNoTruncationMarker(fullPath, raw);
   return raw.replace(/\r\n/g, '\n');
+}
+
+function stripIdeExcludedBlocks(src) {
+  return String(src || '').replace(/\/\/\s*@ag-ide-exclude-start:[^\n]*\n[\s\S]*?\/\/\s*@ag-ide-exclude-end:[^\n]*(?:\n|$)/g, '');
 }
 
 function buildRenderer(options = {}) {
@@ -126,7 +133,8 @@ function buildRenderer(options = {}) {
   i18n = i18n.replace('/* @INSERT_PANEL_LOCALES */ {}', () => localeBundlesJson);
   const budgetEngine = readVerifiedRendererSource(effSrcDir, 'context-budget-engine.js').trim();
   const dropdown = readVerifiedRendererSource(effSrcDir, 'dropdown.js').trim();
-  const heatmap = readVerifiedRendererSource(effSrcDir, 'heatmap.js').trim();
+  const rawHeatmap = readVerifiedRendererSource(effSrcDir, 'heatmap.js').trim();
+  const heatmap = isIdeTarget ? stripIdeExcludedBlocks(rawHeatmap).trim() : rawHeatmap;
   const dashboardGrid = readVerifiedRendererSource(effSrcDir, 'dashboard-grid.js').trim();
   const nextPrompt = shouldIncludeModule('next-prompt.js')
     ? readVerifiedRendererSource(effSrcDir, 'next-prompt.js').trim()
@@ -324,7 +332,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_COMPACT_RIGHT_PANE_MODULE */', () => compactRightPane)
     .replace('  /* @INSERT_EXTERNAL_MODELS_UI_MODULE */', () => externalModelsUi)
     .replace('  /* @INSERT_MODEL_ICONS_RUNTIME */', () => modelIconsRuntimeBlock)
-    .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
+    .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap + '\n' + readOptionalRendererModule('quota-activity.js'))
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);
 
   if (!isIdeTarget && (!output.includes('buildNativeSettingsPageHtml') || !output.includes('createHostSettingsController'))) {

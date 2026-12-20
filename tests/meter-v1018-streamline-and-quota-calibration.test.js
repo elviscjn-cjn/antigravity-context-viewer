@@ -280,8 +280,19 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
         api.setDisplayMode('compact', { persist: false });
       }
       await new Promise(r => setTimeout(r, 220));
+      const compactShell = () => {
+        const rect = hostNode.getBoundingClientRect();
+        return {
+          hidden: hostNode.hidden,
+          carrier: hostNode.getAttribute('data-compact-hover-carrier'),
+          onBody: hostNode.parentElement === document.body,
+          width: rect.width,
+          height: rect.height,
+          pointerEvents: getComputedStyle(hostNode).pointerEvents
+        };
+      };
       const afterCompact1 = {
-        hostHidden: Boolean(hostNode && hostNode.hidden),
+        shell: compactShell(),
         qsBars: qsCheck(),
         occluded: occludedCheck(),
         shadowQsBars: hostNode?.shadowRoot ? hostNode.shadowRoot.querySelectorAll('#ag-aux-quick-switch-bar, .ag-aux-qs-bar').length : 0,
@@ -297,6 +308,7 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
         const fspRoot = hostNode?.shadowRoot?.getElementById('fsp-root') || null;
         const panelEl = hostNode?.shadowRoot?.getElementById('panel') || null;
         afterFull = {
+          carrier: hostNode.hasAttribute('data-compact-hover-carrier'),
           hostHidden: Boolean(hostNode && hostNode.hidden),
           fspRootExists: Boolean(fspRoot),
           fspRootHidden: Boolean(fspRoot && fspRoot.hidden),
@@ -306,14 +318,17 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
       }
       await new Promise(r => setTimeout(r, 220));
       const afterCompact2 = {
-        hostHidden: Boolean(hostNode && hostNode.hidden),
+        shell: compactShell(),
         qsBars: qsCheck(),
         occluded: occludedCheck(),
         shadowQsBars: hostNode?.shadowRoot ? hostNode.shadowRoot.querySelectorAll('#ag-aux-quick-switch-bar, .ag-aux-qs-bar').length : 0
       };
       return { afterCompact1, afterFull, afterCompact2 };
     `);
-    assert.equal(check.afterCompact1.hostHidden, true);
+    // v1.0.64 keeps the host mounted for hover cards. It must not take
+    // space or intercept clicks when switching back from either full layout.
+    const compact = { hidden: false, carrier: 'true', onBody: true, width: 0, height: 0, pointerEvents: 'none' };
+    assert.deepEqual(check.afterCompact1.shell, compact);
     assert.equal(check.afterCompact1.qsBars, 0);
     assert.equal(check.afterCompact1.shadowQsBars, 0);
     assert.equal(check.afterCompact1.occluded, 0);
@@ -321,7 +336,8 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
     assert.equal(check.afterFull.hostHidden, false, '切回完整模式后宿主容器应可见');
     assert.equal(check.afterFull.fspRootExists, true, '切回完整模式后 #fsp-root 应存在');
     assert.equal(check.afterFull.fspRootHidden, false, '切回完整模式后 #fsp-root 必须恢复可见（不能残留 hidden=true）');
-    assert.equal(check.afterCompact2.hostHidden, true);
+    assert.equal(check.afterFull.carrier, false);
+    assert.deepEqual(check.afterCompact2.shell, compact);
     assert.equal(check.afterCompact2.qsBars, 0);
     assert.equal(check.afterCompact2.shadowQsBars, 0);
     assert.equal(check.afterCompact2.occluded, 0);

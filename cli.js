@@ -4622,7 +4622,7 @@ const CLI_VALUE_FLAGS = new Set([
 
 const CLI_BOOLEAN_FLAGS = new Set([
   '--force', '--all', '--cli', '--no-cli-sync', '--no-sync', '--previous', '--in-place', '--no-shortcut',
-  '--today', '--week', '--month', '--json', '--compact', '--once', '--dry-run',
+  '--export', '--today', '--week', '--month', '--json', '--compact', '--once', '--dry-run',
   '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--force-relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
   '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese', '--keep-alive', '--force',
   '--add-to-dock', '--keep-dock', '--no-relaunch', '--no-tun',
@@ -4642,7 +4642,7 @@ const CLI_KNOWN_COMMANDS = new Set([
   'autoguard-status', 'autoguard:enable', 'autoguard:disable', 'autoguard:remove',
   'modules', 'chinese:enable', 'chinese:disable',
   'proxy:enable', 'proxy:disable', 'proxy:set', 'proxy:test', 'proxy:launch', 'proxy:launcher',
-  'usage', 'monitor', 'launch-cli', 'context-set', 'context-status',
+  'quota-snapshot', 'usage', 'monitor', 'launch-cli', 'context-set', 'context-status',
   'ui', 'dashboard', 'statusline',
   'status', 'check'
 ]);
@@ -4664,6 +4664,7 @@ function printUsage() {
   node cli.js install-cli                     适配终端直接敲 agy 即常驻显示本会话上下文 (保留代理、参数与退出码)
   node cli.js restore-cli                     无损还原 agy 启动脚本与 settings.json 状态行
   node cli.js status-cli                      查看 agy 启动链路与终端常驻监控状态
+  node cli.js quota-snapshot [--account <email>] [--export]  查询一次额度并记账（需已开启直查）。--export 仅读取本地账本
   node cli.js usage [--today|--week|--month|--all] [--account <q>] [--model <q>] [--json]
                                             在终端只读查询累计 Token 消耗 (口径与面板一致)
   node cli.js monitor [--session <id>] [--cwd <dir>] [--compact] [--interval <ms>] [--once] [--json]
@@ -4805,6 +4806,23 @@ async function main() {
   const resolvedStateDir = customStateDir ? path.resolve(customStateDir) : null;
   if (resolvedStateDir && !process.env.AG_METER_STATE_DIR) {
     process.env.AG_METER_STATE_DIR = resolvedStateDir;
+  }
+  if (cmd === 'quota-snapshot') {
+    const isAccount = arg => arg === '--account' || arg === '-a';
+    const i = args.findIndex(isAccount);
+    if (i >= 0 && (!args[i + 1]?.trim() || args[i + 1].startsWith('-') || args.slice(i + 1).some(isAccount))) {
+      console.log(JSON.stringify({ ok: false, reason: 'invalid_account' }));
+      process.exitCode = 1;
+      return;
+    }
+    const result = await require(resolveLibModule('meter-collector')).runQuotaSnapshot({
+      account: i >= 0 ? args[i + 1] : undefined,
+      exportOnly: args.includes('--export'), dryRun: args.includes('--dry-run'),
+      ...(resolvedStateDir ? { stateDir: resolvedStateDir } : {})
+    });
+    console.log(JSON.stringify(result));
+    if (result.ok === false) process.exitCode = 1;
+    return;
   }
   const cdpOptions = {
     ...(explicitPort ? { port: explicitPort, strictPort: true } : {}),
