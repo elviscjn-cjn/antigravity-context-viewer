@@ -1106,6 +1106,15 @@
     let latestRenderedMetaSig = '';
     let latestPricingSig = '';
     let latestRowCount = 0;
+    let latestRenderSig = '';
+    let filterSortCache = { sig: '', result: null };
+    const perfStats = {
+      sortCount: 0,
+      sortCacheHits: 0,
+      domRebuildCount: 0,
+      renderSkipCount: 0,
+      incrementalPrependCount: 0
+    };
 
     // 独立 Shadow Root（不克隆任何既有 DOM）
     const hostEl = doc.createElement('div');
@@ -1162,7 +1171,7 @@
         if (state.statusFilter === fk) return;
         state.statusFilter = fk;
         state.loadedCount = PAGE_STEP;
-        render({ force: true });
+        render({ force: true, reuseSortCache: true });
       });
       filterBtns[fk] = btn;
       filterSeg.appendChild(btn);
@@ -1182,7 +1191,7 @@
         options: EXTENDED_SORT_OPTIONS,
         onChange: (nextSort) => {
           state.sortBy = nextSort;
-          render({ force: true });
+          render({ force: true, reuseSortCache: true });
         }
       });
       sortCtrl.mount(sortSlot, shadow);
@@ -1422,7 +1431,28 @@
       return Array.isArray(latestRecords) ? latestRecords : [];
     }
 
-    function filterAndSort(records) {
+    function computeRecordsSignature(records) {
+      if (!Array.isArray(records) || records.length === 0) return '0';
+      const parts = new Array(records.length + 1);
+      parts[0] = String(records.length);
+      for (let i = 0; i < records.length; i++) {
+        const r = records[i];
+        if (!r || typeof r !== 'object') {
+          parts[i + 1] = '-';
+          continue;
+        }
+        const cw = r.cacheCreationInputTokens ?? r.cache_creation_input_tokens ?? r.cacheWriteTokens ?? r.cacheWrite ?? '';
+        parts[i + 1] = `${getRecordKey(r, i)}|${r.timestamp ?? r.tsMs ?? r.timestampMs ?? ''}|${r.status || ''}|${r.outcomeStatus || ''}|${r.inputTokens ?? r.input_tokens ?? ''}|${r.cacheReadTokens ?? r.cache_read_tokens ?? r.cacheTokens ?? ''}|${cw}|${r.outputTokens ?? r.output_tokens ?? ''}|${r.durationSec ?? ''}|${r.ttftSec ?? ''}|${r.costUSD ?? ''}|${r.isPriced ? 1 : 0}|${r.error || ''}|${r.modelKey || r.model || ''}|${r.sessionTitle || ''}|${r.accountScopeKey || ''}`;
+      }
+      return parts.join('\x1e');
+    }
+
+    function filterAndSort(records, cacheSig = '', allowCache = true) {
+      if (allowCache && cacheSig && filterSortCache.sig === cacheSig && filterSortCache.result) {
+        perfStats.sortCacheHits += 1;
+        return filterSortCache.result;
+      }
+      perfStats.sortCount += 1;
       const srcFilter = state.sourceFilter || 'all';
       const acctScope = state.accountScope || 'all';
       const stFilter = state.statusFilter || 'all';
@@ -1468,10 +1498,14 @@
         ? sortMod.sortRequestRecords(statusFiltered, state.sortBy, sortOpts)
         : statusFiltered.slice();
 
-      return {
+      const out = {
         rows: sorted.slice(0, state.maxRows),
         costCache
       };
+      if (cacheSig) {
+        filterSortCache = { sig: cacheSig, result: out };
+      }
+      return out;
     }
 
     function renderSummary(rows, costCache) {
@@ -1871,7 +1905,7 @@
         } else {
           state.expandedCallId = rowKey;
         }
-        render({ force: true, preserveScroll: true });
+        render({ force: true, preserveScroll: true, reuseSortCache: true });
       });
 
       const detailTr = isExpanded
@@ -1904,11 +1938,23 @@
       syncFilterButtons();
 
       const raw = getRawRecords();
-      const { rows, costCache } = filterAndSort(raw);
+      const pricingMeta = getPricingCatalogMeta();
+      const recordsSig = computeRecordsSignature(raw);
+      const filterSortSig = `${recordsSig}\x1f${state.sourceFilter}\x1f${state.accountScope}\x1f${state.statusFilter}\x1f${state.sortBy}\x1f${state.maxRows}\x1f${pricingMeta.sig}\x1f${state.lang}`;
+      const metaSig = `${state.lang}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
+      const renderSig = `${filterSortSig}\x1f${state.loadedCount}\x1f${state.expandedCallId || ''}\x1f${state.hiddenCols.join(',')}`;
+
+      // 零闪烁全模式短路：轮询快照、过滤/排序条件、展开态与分页未变化时直接跳过重排与 DOM 重建
+      if (!opts.force && latestRenderSig && renderSig === latestRenderSig) {
+        perfStats.renderSkipCount += 1;
+        return;
+      }
+
+      const allowSortCache = !opts.force || Boolean(opts.reuseSortCache);
+      const { rows, costCache } = filterAndSort(raw, filterSortSig, allowSortCache);
       latestRenderedRows = rows;
       latestRowCount = rows.length;
 
-      const pricingMeta = getPricingCatalogMeta();
       renderSummary(rows, costCache);
 
       const shownCount = Math.min(rows.length, Math.min(state.maxRows, state.loadedCount));
@@ -1921,12 +1967,14 @@
         tbodyEl.replaceChildren();
         emptyEl.style.display = 'block';
         latestVisibleKeys = [];
+        latestRenderedMetaSig = metaSig;
         latestPricingSig = pricingMeta.sig;
+        latestRenderSig = renderSig;
+        perfStats.domRebuildCount += 1;
         return;
       }
       emptyEl.style.display = 'none';
 
-      const metaSig = `${state.lang}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
       const canPrependOnly = !opts.force
         && state.sortBy === 'time_desc'
         && metaSig === latestRenderedMetaSig
@@ -1939,6 +1987,8 @@
         const oldFirstKey = latestVisibleKeys[0];
         const shiftIdx = visibleKeys.indexOf(oldFirstKey);
         if (shiftIdx === 0 && visibleKeys.length === latestVisibleKeys.length && visibleKeys.every((k, i) => k === latestVisibleKeys[i])) {
+          latestRenderSig = renderSig;
+          perfStats.renderSkipCount += 1;
           return;
         }
         if (shiftIdx > 0) {
@@ -1962,6 +2012,8 @@
               last.remove();
             }
             latestVisibleKeys = visibleKeys;
+            latestRenderSig = renderSig;
+            perfStats.incrementalPrependCount += 1;
             scrollWrap.scrollTop = savedScrollTop;
             return;
           }
@@ -1988,6 +2040,8 @@
       latestVisibleKeys = visibleKeys;
       latestRenderedMetaSig = metaSig;
       latestPricingSig = pricingMeta.sig;
+      latestRenderSig = renderSig;
+      perfStats.domRebuildCount += 1;
       scrollWrap.scrollTop = savedScrollTop;
       state.scrollTop = savedScrollTop;
     }
@@ -1999,7 +2053,7 @@
       const nearBottom = (scrollWrap.scrollTop + scrollWrap.clientHeight) >= (scrollWrap.scrollHeight - 40);
       if (nearBottom && state.loadedCount < Math.min(state.maxRows, latestRowCount)) {
         state.loadedCount = Math.min(state.maxRows, state.loadedCount + PAGE_STEP);
-        render({ force: true, preserveScroll: true });
+        render({ force: true, preserveScroll: true, reuseSortCache: true });
       }
     }
     scrollWrap.addEventListener('scroll', onTableScroll);
@@ -2072,6 +2126,8 @@
           const updatedCount = Number(res?.modelCount ?? res?.updatedModels ?? res?.updatedCount ?? 0);
           // 强制重新计算全部行的费用列与汇总条
           latestPricingSig = '';
+          latestRenderSig = '';
+          filterSortCache = { sig: '', result: null };
           render({ force: true, preserveScroll: true });
           const syncDoneMsg = updatedCount > 0
             ? rtT('reqTable.syncUpdatedCount', { n: updatedCount })
@@ -2103,7 +2159,7 @@
         ev.stopPropagation?.();
         ev.stopImmediatePropagation?.();
         state.expandedCallId = null;
-        render({ force: true, preserveScroll: true });
+        render({ force: true, preserveScroll: true, reuseSortCache: true });
       }
     }
     doc.addEventListener?.('keydown', onKeyDown, true);
@@ -2187,7 +2243,7 @@
       loadNextPage() {
         if (state.loadedCount < Math.min(state.maxRows, latestRowCount)) {
           state.loadedCount = Math.min(state.maxRows, state.loadedCount + PAGE_STEP);
-          render({ force: true, preserveScroll: true });
+          render({ force: true, preserveScroll: true, reuseSortCache: true });
         }
       },
       refresh: () => render({ force: true, preserveScroll: true }),
@@ -2197,7 +2253,8 @@
         renderedCount: latestVisibleKeys.length,
         totalFilteredCount: latestRowCount,
         sortDropdownState: sortCtrl?.getState?.() || null,
-        toast: toastState ? { ...toastState } : null
+        toast: toastState ? { ...toastState } : null,
+        perfStats: { ...perfStats }
       }),
       destroy() {
         if (state.disposed) return;

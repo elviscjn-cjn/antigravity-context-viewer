@@ -288,39 +288,171 @@
       }
     }
 
-    const computeOverflow = () => {
-      const sw = Number(stripEl.scrollWidth || 0);
-      const cw = Number(stripEl.clientWidth || 0);
-      const maxScroll = Math.max(0, sw - cw);
-      if (maxScroll <= 1) return { left: false, right: false, maxScroll: 0 };
-      const sl = Math.abs(Number(stripEl.scrollLeft || 0));
-      return {
-        left: sl > 1,
-        right: sl < maxScroll - 1,
-        maxScroll
-      };
+    // 整数几何与属性脏检查缓存，避免每次滚动/滚轮微事件重复读写 DOM 属性引发回流
+    let lastScrollLeftInt = -1;
+    let lastScrollWidthInt = -1;
+    let lastClientWidthInt = -1;
+    let lastOverflowLeft = null;
+    let lastOverflowRight = null;
+    let lastLightTheme = null;
+    let lastLeftLabel = '';
+    let lastRightLabel = '';
+    let cachedOverflow = { left: false, right: false, maxScroll: 0 };
+
+    // requestAnimationFrame 合并调度状态（同时合帧处理 wheel 增量与溢出遮罩更新）
+    let pendingUpdateRaf = null;
+    let initRafId = null;
+    let pendingWheelDelta = 0;
+    let pendingThemeSync = false;
+    const perfStats = {
+      rafScheduled: 0,
+      rafExecuted: 0,
+      attrWrites: 0,
+      dirtySkips: 0
     };
 
-    const syncThemeAttr = () => {
+    const getRaf = () => {
+      if (win && typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame.bind(win);
+      if (typeof requestAnimationFrame === 'function') return requestAnimationFrame;
+      return null;
+    };
+    const getCancelRaf = () => {
+      if (win && typeof win.cancelAnimationFrame === 'function') return win.cancelAnimationFrame.bind(win);
+      if (typeof cancelAnimationFrame === 'function') return cancelAnimationFrame;
+      return null;
+    };
+
+    const computeOverflow = (forceRead = false) => {
+      const swInt = Math.round(Number(stripEl.scrollWidth || 0));
+      const cwInt = Math.round(Number(stripEl.clientWidth || 0));
+      const slInt = Math.round(Math.abs(Number(stripEl.scrollLeft || 0)));
+      if (!forceRead && slInt === lastScrollLeftInt && swInt === lastScrollWidthInt && cwInt === lastClientWidthInt) {
+        return { ...cachedOverflow, unchanged: true };
+      }
+      lastScrollLeftInt = slInt;
+      lastScrollWidthInt = swInt;
+      lastClientWidthInt = cwInt;
+      const maxScroll = Math.max(0, swInt - cwInt);
+      if (maxScroll <= 1) {
+        cachedOverflow = { left: false, right: false, maxScroll: 0 };
+      } else {
+        cachedOverflow = {
+          left: slInt > 1,
+          right: slInt < maxScroll - 1,
+          maxScroll
+        };
+      }
+      return { ...cachedOverflow, unchanged: false };
+    };
+
+    const syncThemeAttr = (force = false) => {
       if (!boxEl || typeof boxEl.setAttribute !== 'function') return;
-      if (detectLightContext(stripEl, doc)) boxEl.setAttribute('data-theme', 'light');
+      const isLight = detectLightContext(stripEl, doc);
+      if (!force && isLight === lastLightTheme) return;
+      lastLightTheme = isLight;
+      if (isLight) boxEl.setAttribute('data-theme', 'light');
       else boxEl.removeAttribute?.('data-theme');
+      perfStats.attrWrites += 1;
+    };
+
+    const applyOverflowAttrs = (left, right, force = false) => {
+      const leftChanged = force || left !== lastOverflowLeft;
+      const rightChanged = force || right !== lastOverflowRight;
+      if (!leftChanged && !rightChanged) return false;
+      lastOverflowLeft = left;
+      lastOverflowRight = right;
+      const applyTo = (node) => {
+        if (!node || typeof node.setAttribute !== 'function') return;
+        if (leftChanged) {
+          if (left) node.setAttribute('data-overflow-left', 'true');
+          else node.removeAttribute?.('data-overflow-left');
+          perfStats.attrWrites += 1;
+        }
+        if (rightChanged) {
+          if (right) node.setAttribute('data-overflow-right', 'true');
+          else node.removeAttribute?.('data-overflow-right');
+          perfStats.attrWrites += 1;
+        }
+      };
+      applyTo(stripEl);
+      if (boxEl) applyTo(boxEl);
+      return true;
+    };
+
+    const flushUpdate = (opts = {}) => {
+      if (handle.disposed) return;
+      const force = Boolean(opts.force);
+      const needTheme = force || opts.syncTheme !== false || pendingThemeSync;
+      pendingThemeSync = false;
+      if (needTheme) syncThemeAttr(force);
+      if (leftBtn) {
+        const lbl = resolveArrowLabel('left', options);
+        if (force || lbl !== lastLeftLabel) {
+          lastLeftLabel = lbl;
+          leftBtn.setAttribute('aria-label', lbl);
+          perfStats.attrWrites += 1;
+        }
+      }
+      if (rightBtn) {
+        const lbl = resolveArrowLabel('right', options);
+        if (force || lbl !== lastRightLabel) {
+          lastRightLabel = lbl;
+          rightBtn.setAttribute('aria-label', lbl);
+          perfStats.attrWrites += 1;
+        }
+      }
+      const { left, right, unchanged } = computeOverflow(force);
+      if (!force && unchanged && lastOverflowLeft !== null && lastOverflowRight !== null) {
+        perfStats.dirtySkips += 1;
+        return;
+      }
+      applyOverflowAttrs(left, right, force);
+    };
+
+    const applyScrollTarget = (next) => {
+      if (typeof stripEl.scrollTo === 'function') {
+        try {
+          stripEl.scrollTo({ left: next, behavior: 'instant' });
+          return;
+        } catch { }
+      }
+      stripEl.scrollLeft = next;
+    };
+
+    const flushPendingFrame = () => {
+      pendingUpdateRaf = null;
+      if (handle.disposed) {
+        pendingWheelDelta = 0;
+        return;
+      }
+      perfStats.rafExecuted += 1;
+      if (pendingWheelDelta !== 0) {
+        const delta = pendingWheelDelta;
+        pendingWheelDelta = 0;
+        const { maxScroll } = computeOverflow(true);
+        if (maxScroll > 1) {
+          const next = Math.max(0, Math.min(maxScroll, Number(stripEl.scrollLeft || 0) + delta));
+          applyScrollTarget(next);
+        }
+      }
+      flushUpdate({ syncTheme: pendingThemeSync });
+    };
+
+    const scheduleUpdate = (opts = {}) => {
+      if (handle.disposed) return;
+      if (opts.syncTheme) pendingThemeSync = true;
+      const raf = getRaf();
+      if (!raf) {
+        flushPendingFrame();
+        return;
+      }
+      if (pendingUpdateRaf !== null) return;
+      perfStats.rafScheduled += 1;
+      pendingUpdateRaf = raf(flushPendingFrame);
     };
 
     const update = () => {
-      syncThemeAttr();
-      if (leftBtn) leftBtn.setAttribute('aria-label', resolveArrowLabel('left', options));
-      if (rightBtn) rightBtn.setAttribute('aria-label', resolveArrowLabel('right', options));
-      const { left, right } = computeOverflow();
-      const applyAttr = (node) => {
-        if (!node || typeof node.setAttribute !== 'function') return;
-        if (left) node.setAttribute('data-overflow-left', 'true');
-        else node.removeAttribute?.('data-overflow-left');
-        if (right) node.setAttribute('data-overflow-right', 'true');
-        else node.removeAttribute?.('data-overflow-right');
-      };
-      applyAttr(stripEl);
-      if (boxEl) applyAttr(boxEl);
+      flushUpdate({ syncTheme: true });
     };
 
     const scrollByStep = (dir) => {
@@ -335,7 +467,7 @@
       } else {
         stripEl.scrollLeft = Number(stripEl.scrollLeft || 0) + delta;
       }
-      update();
+      scheduleUpdate();
     };
 
     const onLeftClick = (e) => {
@@ -351,32 +483,33 @@
     leftBtn?.addEventListener('click', onLeftClick);
     rightBtn?.addEventListener('click', onRightClick);
 
-    const onScroll = () => update();
+    const onScroll = () => scheduleUpdate();
     stripEl.addEventListener('scroll', onScroll, { passive: true });
 
-    // Non-Ctrl/Cmd vertical mouse wheel -> horizontal scroll (hands back to page at edges)
+    // Non-Ctrl/Cmd vertical mouse wheel -> horizontal scroll (hands back to page at edges), coalesced per rAF
     const onWheel = (e) => {
       if (!e || e.ctrlKey || e.metaKey) return;
-      const { left, right, maxScroll } = computeOverflow();
+      const { maxScroll } = computeOverflow(pendingWheelDelta === 0);
       if (maxScroll <= 1) return;
       const dx = Number(e.deltaX || 0);
       const dy = Number(e.deltaY || 0);
       if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+      const effectiveSl = Math.max(0, Math.min(maxScroll, Number(stripEl.scrollLeft || 0) + pendingWheelDelta));
+      const canLeft = effectiveSl > 1;
+      const canRight = effectiveSl < maxScroll - 1;
       const wantsRight = dy > 0;
-      if ((wantsRight && !right) || (!wantsRight && !left)) return;
+      if ((wantsRight && !canRight) || (!wantsRight && !canLeft)) return;
       e.preventDefault?.();
       e.stopPropagation?.();
-      const next = Math.max(0, Math.min(maxScroll, Number(stripEl.scrollLeft || 0) + dy));
-      if (typeof stripEl.scrollTo === 'function') {
-        try {
-          stripEl.scrollTo({ left: next, behavior: 'instant' });
-        } catch {
-          stripEl.scrollLeft = next;
-        }
+      const raf = getRaf();
+      if (raf) {
+        pendingWheelDelta += dy;
+        scheduleUpdate();
       } else {
-        stripEl.scrollLeft = next;
+        const next = Math.max(0, Math.min(maxScroll, Number(stripEl.scrollLeft || 0) + dy));
+        applyScrollTarget(next);
+        flushUpdate({ syncTheme: false });
       }
-      update();
     };
     stripEl.addEventListener('wheel', onWheel, { passive: false });
 
@@ -386,7 +519,7 @@
       if (target && target !== stripEl && typeof target.scrollIntoView === 'function') {
         try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch { }
       }
-      update();
+      scheduleUpdate();
     };
     stripEl.addEventListener('focusin', onFocusIn);
 
@@ -415,7 +548,7 @@
       }
       if (moved) {
         stripEl.scrollLeft = Math.max(0, startScrollLeft - dx);
-        update();
+        scheduleUpdate();
       }
     };
     const onPointerUp = () => {
@@ -457,21 +590,21 @@
     }
 
     const onThemeChange = () => {
-      if (!handle.disposed) syncThemeAttr();
+      if (!handle.disposed) scheduleUpdate({ syncTheme: true });
     };
     win?.addEventListener?.('ag-host-theme-palette-change', onThemeChange);
 
     let resizeObs = null;
     if (typeof ResizeObserver === 'function') {
       try {
-        resizeObs = new ResizeObserver(() => update());
+        resizeObs = new ResizeObserver(() => scheduleUpdate());
         resizeObs.observe(stripEl);
       } catch { resizeObs = null; }
     }
     let mutObs = null;
     if (typeof MutationObserver === 'function') {
       try {
-        mutObs = new MutationObserver(() => update());
+        mutObs = new MutationObserver(() => scheduleUpdate());
         mutObs.observe(stripEl, { childList: true, subtree: false });
       } catch { mutObs = null; }
     }
@@ -480,9 +613,21 @@
       disposed: false,
       box: boxEl,
       update,
+      scheduleUpdate,
+      getPerfStats: () => ({ ...perfStats }),
       dispose() {
         if (handle.disposed) return;
         handle.disposed = true;
+        pendingWheelDelta = 0;
+        const cancelRaf = getCancelRaf();
+        if (pendingUpdateRaf !== null) {
+          try { cancelRaf?.(pendingUpdateRaf); } catch { }
+          pendingUpdateRaf = null;
+        }
+        if (initRafId !== null) {
+          try { cancelRaf?.(initRafId); } catch { }
+          initRafId = null;
+        }
         unbindWin();
         if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; }
         win?.removeEventListener?.('ag-host-theme-palette-change', onThemeChange);
@@ -509,9 +654,15 @@
     };
 
     stripEl[BOUND_KEY] = handle;
-    update();
-    if (typeof requestAnimationFrame === 'function') {
-      try { requestAnimationFrame(() => { if (!handle.disposed) update(); }); } catch { }
+    flushUpdate({ force: true });
+    const rafInit = getRaf();
+    if (rafInit) {
+      try {
+        initRafId = rafInit(() => {
+          initRafId = null;
+          if (!handle.disposed) flushUpdate({ syncTheme: false });
+        });
+      } catch { initRafId = null; }
     }
     return handle;
   }

@@ -1,5 +1,5 @@
 // =========================================================================
-// 模块 3D: 多代理协作中枢 · 独立全视角「编队」视图 (renderAgentCollabInto) + 兼容旧驾驶舱组件
+// 模块 3D: 多代理协作中枢 · 独立全视角「编队」视图 (renderAgentCollabInto) + 兼容旧版面板组件
 // =========================================================================
 
 const COLLAB_STATUS_COLORS = {
@@ -496,6 +496,34 @@ function omCollabEnsureStyles(containerEl) {
       border: 1px solid var(--om-border);
       border-radius: 8px;
       background: var(--om-surface);
+      animation: omCollabPanelIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes omCollabPanelIn {
+      from { opacity: 0; transform: translate3d(0, -4px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    .om-collab-status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      background: var(--ag-viz-status-ok, #2F7A40);
+      transform: translate3d(0, 0, 0);
+    }
+    .om-collab-status-dot.is-running {
+      background: var(--ag-viz-fresh-strong, #3B6FD8);
+      animation: omCollabPulse 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    .om-collab-status-dot.is-pending {
+      background: var(--ag-viz-status-warn, #946014);
+    }
+    .om-collab-status-dot.is-failed {
+      background: var(--ag-viz-status-error, #C53030);
+    }
+    @keyframes omCollabPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.38; transform: scale(0.8); }
     }
     .om-collab-insp-grid {
       display: grid;
@@ -685,6 +713,9 @@ function omCollabEnsureStyles(containerEl) {
       display: flex;
       flex-direction: column;
       gap: 2px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .om-collab-row[data-om-collab-event-row] {
       cursor: pointer;
@@ -738,6 +769,12 @@ function omCollabEnsureStyles(containerEl) {
       .om-collab-card { padding: 10px; }
       .om-collab-stat-card { padding: 6px 8px; }
     }
+    .om-collab-scroll[data-om-motion-paused="true"] *,
+    .om-collab-scroll[data-om-motion-paused="true"] *::before,
+    .om-collab-scroll[data-om-motion-paused="true"] *::after {
+      animation-play-state: paused !important;
+      transition: none !important;
+    }
     @media (prefers-reduced-motion: reduce) {
       .om-collab-scroll *, .om-collab-scroll *::before, .om-collab-scroll *::after {
         animation: none !important;
@@ -750,22 +787,46 @@ function omCollabEnsureStyles(containerEl) {
       background: rgba(148, 163, 184, 0.03);
       padding: 12px;
       min-height: 130px;
+      min-width: 0;
+      max-width: 100%;
       display: flex;
       flex-direction: column;
       gap: 6px;
+      overflow-wrap: anywhere;
     }
     .om-collab-pre {
       margin: 0;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       font-size: 11px;
       white-space: pre-wrap;
+      overflow-wrap: anywhere;
       word-break: break-word;
+      max-width: 100%;
       color: var(--om-text);
       max-height: 220px;
       overflow-y: auto;
     }
   `;
   target.appendChild(st);
+}
+
+function omCollabNonNeg(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function omCollabFiniteNonNegOrNull(v) {
+  if (v === null || v === undefined || typeof v === 'boolean' || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function omCollabStatusDotClass(status) {
+  const s = String(status || '').toLowerCase();
+  if (s === 'running' || s === 'in_progress' || s === 'working' || s === 'active') return 'om-collab-status-dot is-running';
+  if (s === 'pending' || s === 'queued') return 'om-collab-status-dot is-pending';
+  if (s === 'failed' || s === 'error') return 'om-collab-status-dot is-failed';
+  return 'om-collab-status-dot';
 }
 
 function omCollabNormalizeData(data, copy) {
@@ -780,8 +841,8 @@ function omCollabNormalizeData(data, copy) {
   const rawTimeline = Array.isArray(hub?.collaborationTimeline) ? hub.collaborationTimeline.filter(Boolean) : [];
   const crossEvents = rawTimeline.filter(e => e.kind !== 'main_call' || subagents.length > 0);
 
-  const used = Number(latest?.actual ?? latest?.postCompactEstimate ?? src.contextUsed ?? 0);
-  const budget = Number(latest?.budget ?? latest?.serviceLimit ?? src.contextBudget ?? 0);
+  const used = omCollabNonNeg(latest?.actual ?? latest?.postCompactEstimate ?? src.contextUsed, 0);
+  const budget = omCollabNonNeg(latest?.budget ?? latest?.serviceLimit ?? src.contextBudget, 0);
   const mainCtxPct = budget > 0 ? Math.min(100, Math.round((used / budget) * 1000) / 10) : null;
 
   const mainRaw = hub?.mainAgent || null;
@@ -792,15 +853,15 @@ function omCollabNormalizeData(data, copy) {
     modelLabel: String(mainRaw?.modelLabel || latest?.modelLabel || 'Main'),
     models: Array.isArray(mainRaw?.models) ? mainRaw.models.filter(Boolean).map(String).slice(0, 8) : [],
     modelBreakdown: Array.isArray(mainRaw?.modelBreakdown) ? mainRaw.modelBreakdown.filter(Boolean).slice(0, 8) : [],
-    avgTps: mainRaw?.avgStreamTps != null ? Number(mainRaw.avgStreamTps) : null,
+    avgTps: omCollabFiniteNonNegOrNull(mainRaw?.avgStreamTps),
     status: String(mainRaw?.status || 'completed'),
-    totalTokens: Number(mainRaw?.totalTokens ?? tl?.sessionTokenTotals?.totalTokens ?? 0),
-    inputTokens: Number(mainRaw?.inputTokens ?? tl?.sessionTokenTotals?.inputTokens ?? 0),
-    cacheReadTokens: Number(mainRaw?.cacheReadTokens ?? tl?.sessionTokenTotals?.cacheReadTokens ?? 0),
-    outputTokens: Number(mainRaw?.outputTokens ?? tl?.sessionTokenTotals?.outputTokens ?? 0),
-    turnCount: Number(mainRaw?.turnCount ?? turns.length ?? 0),
-    stepCount: Number(mainRaw?.callCount ?? mainRaw?.stepCount ?? 0),
-    durationSec: mainRaw?.durationSec ?? null,
+    totalTokens: omCollabNonNeg(mainRaw?.totalTokens ?? tl?.sessionTokenTotals?.totalTokens, 0),
+    inputTokens: omCollabNonNeg(mainRaw?.inputTokens ?? tl?.sessionTokenTotals?.inputTokens, 0),
+    cacheReadTokens: omCollabNonNeg(mainRaw?.cacheReadTokens ?? tl?.sessionTokenTotals?.cacheReadTokens, 0),
+    outputTokens: omCollabNonNeg(mainRaw?.outputTokens ?? tl?.sessionTokenTotals?.outputTokens, 0),
+    turnCount: Math.round(omCollabNonNeg(mainRaw?.turnCount ?? turns.length, 0)),
+    stepCount: Math.round(omCollabNonNeg(mainRaw?.callCount ?? mainRaw?.stepCount, 0)),
+    durationSec: omCollabFiniteNonNegOrNull(mainRaw?.durationSec),
     ctxPct: mainCtxPct,
     isMain: true
   };
@@ -813,19 +874,22 @@ function omCollabNormalizeData(data, copy) {
     modelLabel: String(s.modelLabel || s.type || 'Subagent'),
     models: Array.isArray(s.models) ? s.models.filter(Boolean).map(String).slice(0, 8) : [],
     modelBreakdown: Array.isArray(s.modelBreakdown) ? s.modelBreakdown.filter(Boolean).slice(0, 8) : [],
-    avgTps: s.avgStreamTps != null ? Number(s.avgStreamTps) : (s.avgOverallTps != null ? Number(s.avgOverallTps) : null),
+    avgTps: omCollabFiniteNonNegOrNull(s.avgStreamTps != null ? s.avgStreamTps : s.avgOverallTps),
     compositionRatios: s.compositionRatios && typeof s.compositionRatios === 'object' ? s.compositionRatios : null,
-    parentStepIndex: s.parentStepIndex != null ? Number(s.parentStepIndex) : null,
+    parentStepIndex: omCollabFiniteNonNegOrNull(s.parentStepIndex),
     confidence: String(s.confidence || s.attributionConfidence || ''),
     status: String(s.status || 'completed'),
-    totalTokens: Number(s.totalTokens || 0),
-    inputTokens: Number(s.inputTokens || 0),
-    cacheReadTokens: Number(s.cacheReadTokens || 0),
-    outputTokens: Number(s.outputTokens || 0),
-    turnCount: Number(s.turnCount || 0),
-    stepCount: Number(s.callCount || s.stepCount || 0),
-    durationSec: s.durationSec ?? null,
-    ctxPct: s.contextPct != null ? Number(s.contextPct) : null,
+    totalTokens: omCollabNonNeg(s.totalTokens, 0),
+    inputTokens: omCollabNonNeg(s.inputTokens, 0),
+    cacheReadTokens: omCollabNonNeg(s.cacheReadTokens, 0),
+    outputTokens: omCollabNonNeg(s.outputTokens, 0),
+    turnCount: Math.round(omCollabNonNeg(s.turnCount, 0)),
+    stepCount: Math.round(omCollabNonNeg(s.callCount || s.stepCount, 0)),
+    durationSec: omCollabFiniteNonNegOrNull(s.durationSec),
+    ctxPct: (() => {
+      const p = omCollabFiniteNonNegOrNull(s.contextPct);
+      return p == null ? null : Math.min(100, p);
+    })(),
     isMain: false
   }));
 
@@ -875,7 +939,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     subTab: 'overview',  // 'overview' | 'board' | 'members' | 'graph'
     crossComposing: false,
     eventComposing: false,
-    lastDataSig: ''
+    lastDataSig: '',
+    renderCount: 0,
+    pendingRenderOnVisible: false
   };
 
   function captureFocusSnapshot() {
@@ -925,15 +991,34 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     const cross = Array.isArray(snap?.crossEvents) ? snap.crossEvents : [];
     const tasks = Array.isArray(snap?.delegatedTasks) ? snap.delegatedTasks : [];
     const receipts = Array.isArray(snap?.receipts) ? snap.receipts : [];
-    const tokSum = nodes.reduce((a, n) => a + (Number(n?.totalTokens) || 0), 0);
-    return `${lang}|${nodes.length}|${tokSum}|${cross.length}|${tasks.length}|${receipts.length}|${receipts[receipts.length - 1]?.id || ''}`;
+    const nodeSig = nodes.map((n) => `${n.id}:${n.status}:${n.totalTokens}:${n.stepCount}:${n.durationSec ?? ''}`).join(',');
+    const taskSig = tasks.map((tk) => `${tk.role || ''}:${tk.status || ''}`).join(',');
+    const lastCross = cross.length ? cross[cross.length - 1] : null;
+    const lastRc = receipts.length ? receipts[receipts.length - 1] : null;
+    const theme = st.opts?.theme || 'dark';
+    return `${lang}|${theme}|${nodes.length}|${snap?.runningCount || 0}|${nodeSig}|${cross.length}:${lastCross?.stepIndex ?? ''}:${lastCross?.status || ''}|${tasks.length}:${taskSig}|${receipts.length}:${lastRc?.id || ''}`;
   }
 
   const scrollRoot = doc.createElement('div');
   scrollRoot.className = 'om-collab-scroll';
   scrollRoot.setAttribute('data-om-session-view-body', 'collab');
   scrollRoot.setAttribute('data-om-view-scroll', 'collab');
+  if (doc.visibilityState === 'hidden') scrollRoot.setAttribute('data-om-motion-paused', 'true');
   containerEl.replaceChildren(scrollRoot);
+
+  const onVisibilityChange = () => {
+    if (st.disposed) return;
+    if (doc.visibilityState === 'hidden') {
+      scrollRoot.setAttribute('data-om-motion-paused', 'true');
+    } else {
+      scrollRoot.removeAttribute('data-om-motion-paused');
+      if (st.pendingRenderOnVisible && st.active) {
+        st.pendingRenderOnVisible = false;
+        renderAll();
+      }
+    }
+  };
+  try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
 
   function classifyEventKind(ev) {
     const k = String(ev?.kind || ev?.type || '').toLowerCase();
@@ -955,6 +1040,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     const copy = omCollabGetCopy(st.lang);
     const snap = prebuiltSnap || omCollabNormalizeData(st.data, copy);
     st.lastDataSig = buildCollabDataSignature(snap, st.lang);
+    st.renderCount += 1;
     const prevTop = scrollRoot.scrollTop;
 
     const frag = doc.createDocumentFragment();
@@ -1038,12 +1124,19 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       row.className = 'om-collab-row';
       const top = doc.createElement('div');
       top.className = 'om-collab-node-top';
+      const nameWrap = doc.createElement('span');
+      nameWrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;min-width:0;';
+      const dot = doc.createElement('span');
+      dot.className = omCollabStatusDotClass(n.status);
+      dot.setAttribute('data-om-collab-status-dot', n.status || 'completed');
       const nm = doc.createElement('strong');
       nm.textContent = n.title || n.id;
+      nameWrap.appendChild(dot);
+      nameWrap.appendChild(nm);
       const stx = doc.createElement('span');
       stx.className = 'om-collab-subtle';
       stx.textContent = String(n.status || 'completed');
-      top.appendChild(nm);
+      top.appendChild(nameWrap);
       top.appendChild(stx);
       const sub = doc.createElement('div');
       sub.className = 'om-collab-subtle';
@@ -1231,11 +1324,18 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
       const top = doc.createElement('div');
       top.className = 'om-collab-node-top';
+      const titleWrap = doc.createElement('span');
+      titleWrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;min-width:0;';
+      const dot = doc.createElement('span');
+      dot.className = omCollabStatusDotClass(ag.status);
+      dot.setAttribute('data-om-collab-status-dot', ag.status || 'completed');
       const ttl = doc.createElement('span');
       ttl.className = 'om-collab-node-title';
       ttl.textContent = ag.title;
       ttl.title = ag.title;
-      top.appendChild(ttl);
+      titleWrap.appendChild(dot);
+      titleWrap.appendChild(ttl);
+      top.appendChild(titleWrap);
       if (ag.isMain) {
         const badge = doc.createElement('span');
         badge.className = 'om-collab-badge';
@@ -1668,7 +1768,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       label.setAttribute('text-anchor', 'middle');
       label.setAttribute('fill', 'currentColor');
       label.setAttribute('font-size', '10.5');
-      label.setAttribute('font-weight', n.isMain ? '700' : '500');
+      label.setAttribute('font-weight', n.isMain ? '500' : '450');
       const short = String(n.title || '');
       label.textContent = short.length > 14 ? short.slice(0, 13) + '…' : short;
       const tn = doc.createElementNS(svgNS, 'title');
@@ -1879,6 +1979,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
     }
     if (!st.active) return;
+    if (doc.visibilityState === 'hidden' && nextOpts?.force !== true) {
+      st.pendingRenderOnVisible = true;
+      return;
+    }
     const copy = omCollabGetCopy(st.lang);
     const nextSnap = omCollabNormalizeData(st.data, copy);
     if (nextOpts?.force !== true && st.lang === prevLang && st.lastDataSig) {
@@ -1891,6 +1995,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     if (st.disposed) return;
     st.disposed = true;
     st.active = false;
+    try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
     if (containerEl.__omCollabCtrl === handle) {
       delete containerEl.__omCollabCtrl;
     }
@@ -1907,7 +2012,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       active: st.active,
       selectedAgentId: st.selectedAgentId,
       taskFilter: st.taskFilter,
-      eventFilter: st.eventFilter
+      eventFilter: st.eventFilter,
+      renderCount: st.renderCount,
+      motionPaused: scrollRoot.getAttribute('data-om-motion-paused') === 'true'
     })
   };
 
@@ -1921,7 +2028,7 @@ if (typeof window !== 'undefined') {
 }
 
 // =========================================================================
-// 兼容旧驾驶舱 Widget 导出（保留以保障既有单测 100% 通过）
+// 兼容旧版面板 Widget 导出（保留以保障既有单测 100% 通过）
 // =========================================================================
 
 /**

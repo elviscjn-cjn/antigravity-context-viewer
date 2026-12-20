@@ -270,28 +270,31 @@
     if (!rawTool || typeof rawTool !== 'object') return '';
     const args = rawTool.args && typeof rawTool.args === 'object' ? rawTool.args : null;
     const rawFile = rawTool.filePath || rawTool.path || rawTool.targetFile || args?.Path || args?.path || args?.TargetFile || args?.AbsolutePath || '';
-    const startLine = rawTool.startLine ?? args?.StartLine ?? args?.startLine ?? null;
-    const endLine = rawTool.endLine ?? args?.EndLine ?? args?.endLine ?? null;
-    if (rawFile) {
-      const normalized = String(rawFile).replace(/\\/g, '/');
+    const startLineRaw = rawTool.startLine ?? args?.StartLine ?? args?.startLine ?? null;
+    const endLineRaw = rawTool.endLine ?? args?.EndLine ?? args?.endLine ?? null;
+    const startLine = startLineRaw != null && Number.isFinite(Number(startLineRaw)) && Number(startLineRaw) >= 0 ? Math.round(Number(startLineRaw)) : null;
+    const endLine = endLineRaw != null && Number.isFinite(Number(endLineRaw)) && Number(endLineRaw) >= 0 ? Math.round(Number(endLineRaw)) : null;
+    if (typeof rawFile === 'string' && rawFile.trim()) {
+      const normalized = rawFile.trim().replace(/\\/g, '/');
       const parts = normalized.split('/');
       const shortName = parts.length > 2 ? `${parts[parts.length - 2]}/${parts[parts.length - 1]}` : normalized;
+      const clipped = shortName.length > 88 ? `…${shortName.slice(-87)}` : shortName;
       if (startLine != null && endLine != null) {
-        return `${shortName}:L${startLine}-L${endLine}`;
+        return `${clipped}:L${startLine}-L${Math.max(startLine, endLine)}`;
       }
       if (startLine != null) {
-        return `${shortName}:L${startLine}`;
+        return `${clipped}:L${startLine}`;
       }
-      return shortName;
+      return clipped;
     }
     const cmd = rawTool.command || args?.CommandLine || args?.command || '';
-    if (cmd) return String(cmd).trim().slice(0, 88);
+    if (typeof cmd === 'string' && cmd.trim()) return cmd.trim().slice(0, 88);
     const query = rawTool.query || args?.Query || args?.pattern || args?.Pattern || '';
-    if (query) return String(query).trim().slice(0, 72);
+    if (typeof query === 'string' && query.trim()) return query.trim().slice(0, 72);
     const url = rawTool.url || args?.Url || '';
-    if (url) return String(url).trim().slice(0, 72);
+    if (typeof url === 'string' && url.trim()) return url.trim().slice(0, 72);
     const fallback = rawTool.target || rawTool.summary || rawTool.argsSummary || (typeof rawTool.args === 'string' ? rawTool.args : '');
-    return String(fallback || '').trim().slice(0, 88);
+    return (typeof fallback === 'string' ? fallback : '').trim().slice(0, 88);
   }
 
   function detectThinkingEffort(modelName, callObj, liveSignal) {
@@ -482,17 +485,18 @@
 
       const safetyGate = classifySafetyGate(toolName, raw.safetyGate || raw.gateType);
       const startMs = toPos(raw.startMs ?? raw.startedAtMs);
-      const endMs = toPos(raw.endMs ?? raw.endedAtMs);
+      const rawEndMs = toPos(raw.endMs ?? raw.endedAtMs);
+      const endMs = rawEndMs > 0 && startMs > 0 ? Math.max(startMs, rawEndMs) : rawEndMs;
       const explicitExecMs = raw.durationMs != null
-        ? toNum(raw.durationMs, 0)
-        : (raw.durationSec != null ? Math.round(toNum(raw.durationSec, 0) * 1000) : (startMs && endMs >= startMs ? endMs - startMs : 0));
+        ? Math.max(0, toNum(raw.durationMs, 0))
+        : (raw.durationSec != null ? Math.max(0, Math.round(toNum(raw.durationSec, 0) * 1000)) : (startMs && endMs >= startMs ? endMs - startMs : 0));
       const statusRaw = String(raw.status || '').toLowerCase();
       const status = statusRaw === 'running' || statusRaw === 'active' || statusRaw === 'pending'
         ? 'running'
-        : ((statusRaw === 'error' || statusRaw === 'failed' || (raw.exitCode != null && Number(raw.exitCode) !== 0)) ? 'error' : 'ok');
+        : ((statusRaw === 'error' || statusRaw === 'failed' || (raw.exitCode != null && Number.isFinite(Number(raw.exitCode)) && Number(raw.exitCode) !== 0)) ? 'error' : 'ok');
 
       const execMs = status === 'running' && startMs > 0 && explicitExecMs <= 0
-        ? Math.max(0, nowMs - startMs)
+        ? Math.max(0, Math.round(nowMs - startMs))
         : Math.max(0, Math.round(explicitExecMs));
 
       // 安全审查耗时归因：优先显式 safetyReviewMs；其次前后步实测间隙 (600ms..3500ms)；最后按通道规则归因
@@ -964,11 +968,12 @@
       subagents
     };
 
-    const totalLayerMs = l1DurationMs + l2DurationMs + l3DurationMs + l4DurationMs + l5DurationMs + l6DurationMs + l7DurationMs;
-    const elapsedMs = Math.round(
+    const totalLayerMs = Math.max(0, l1DurationMs + l2DurationMs + l3DurationMs + l4DurationMs + l5DurationMs + l6DurationMs + l7DurationMs);
+    const startedAtMsSafe = toPos(sig.startedAtMs);
+    const elapsedMs = Math.max(0, Math.round(
       toPos(sig.elapsedMs)
-      || (isRunning && toPos(sig.startedAtMs) ? Math.max(totalLayerMs, nowMs - toPos(sig.startedAtMs)) : totalLayerMs)
-    );
+      || (isRunning && startedAtMsSafe > 0 && nowMs >= startedAtMsSafe ? Math.max(totalLayerMs, nowMs - startedAtMsSafe) : totalLayerMs)
+    ));
 
     const safetyAudit = {
       localAllowlistCount,
@@ -1144,9 +1149,60 @@
     };
   }
 
+  /**
+   * 为内核透视快照生成轻量确定性脏检查签名（排除非结构时间戳 generatedAtMs），
+   * 供完整面板、精简脉冲条及聊天区微状态副标比对数据是否真正变化，避免零变更重绘。
+   */
+  function computeKernelXraySignature(snap) {
+    if (!snap || typeof snap !== 'object') return 'empty';
+    const layerSig = Array.isArray(snap.layers)
+      ? snap.layers.map((l) => `${l.code}:${l.status}:${l.durationMs}:${l.sharePct}`).join(',')
+      : '';
+    const steps = Array.isArray(snap.atomicSteps) ? snap.atomicSteps : [];
+    const stepsSig = steps.length
+      ? `${steps.length}:${steps.map((s) => `${s.id}@${s.status}@${s.durationMs}@${s.safetyMs}@${s.resultTokens}`).join(';')}`
+      : '0';
+    const subs = Array.isArray(snap.loopSummary?.subagents) ? snap.loopSummary.subagents : [];
+    const subSig = subs.map((a) => `${a.id}:${a.status}:${a.elapsedMs}`).join(',');
+    const inj = snap.injections || {};
+    const injSig = `${inj.totalTokens || 0}:${Array.isArray(inj.items) ? inj.items.map((i) => `${i.kind}:${i.label}:${i.tokens}`).join(',') : ''}`;
+    const ctx = snap.contextCache || {};
+    const wait = snap.waitRateLimit || {};
+    const stream = snap.streamSplit || {};
+    return [
+      snap.lang || '',
+      snap.sessionId || '',
+      snap.modelLabel || '',
+      snap.hasAnyData ? '1' : '0',
+      snap.isRunning ? '1' : '0',
+      snap.activeLayerId || '',
+      snap.bottleneckLayerCode || '',
+      snap.elapsedMs || 0,
+      snap.totalLayerMs || 0,
+      ctx.packedTokens || 0,
+      ctx.cacheHitPct || 0,
+      ctx.compactionTriggered ? '1' : '0',
+      ctx.compactionFreedTokens || 0,
+      wait.ttftMs || 0,
+      wait.rateLimitBackoffMs || 0,
+      wait.retryCount || 0,
+      stream.thinkingTokens || 0,
+      stream.outputTokens || 0,
+      stream.thinkingTps || 0,
+      stream.outputTps || 0,
+      stream.thinkingEffort || '',
+      layerSig,
+      injSig,
+      stepsSig,
+      `${snap.loopSummary?.loopCount || 0}:${snap.loopSummary?.toolReturnAddedTokens || 0}:${subSig}`
+    ].join('|');
+  }
+
   // =========================================================================
   // 主聊天区原生「正在运行 / Running」微状态副标挂载器（轻量幂等、运行结束自动清除）
   // =========================================================================
+
+  const chatBadgeSyncCache = new WeakMap();
 
   function ensureChatBadgeStyle(doc) {
     if (!doc || typeof doc.createElement !== 'function') return;
@@ -1173,10 +1229,16 @@
         vertical-align: baseline;
         pointer-events: none;
         user-select: none;
-        transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+        transform: translate3d(0, 0, 0);
+        transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .${CHAT_BADGE_CLASS}[data-kx-motion-paused="true"] {
+        animation-play-state: paused !important;
+        transition: none !important;
       }
       @media (prefers-reduced-motion: reduce) {
         .${CHAT_BADGE_CLASS} {
+          animation: none !important;
           transition: none !important;
         }
       }
@@ -1235,25 +1297,52 @@
         removed += 1;
       } catch { }
     }
+    try { chatBadgeSyncCache.delete(doc); } catch { }
     return removed;
   }
 
   /**
    * 幂等同步主聊天区「正在运行 / Running」微状态副标：
-   * - 运行中：在匹配的原生运行态叶节点后挂载/原地更新柔和同字体副标；
+   * - 脏检查短路：状态/文案/层级未变化且已挂载节点仍连接 DOM 时跳过全树扫描；
+   * - 后台 hidden 态：仅同步挂起标记不触发高耗扫描；
    * - 运行结束或无快照：自动清除全部挂载节点，零残留。
    */
   function syncChatRunningBadge(doc, snap) {
     if (!doc || typeof doc.querySelectorAll !== 'function') {
-      return { mounted: 0, cleared: 0, text: '' };
+      return { mounted: 0, cleared: 0, text: '', skipped: false };
     }
+    const isHidden = doc.visibilityState === 'hidden';
+    const cached = chatBadgeSyncCache.get(doc) || null;
+
     if (!snap || !snap.isRunning || !snap.chatMicroBadgeText) {
+      if (cached && cached.idleCleared && (!cached.badges || cached.badges.length === 0)) {
+        return { mounted: 0, cleared: 0, text: '', skipped: true };
+      }
       const cleared = clearChatRunningBadges(doc);
-      return { mounted: 0, cleared, text: '' };
+      chatBadgeSyncCache.set(doc, { idleCleared: true, sig: '', badges: [] });
+      return { mounted: 0, cleared, text: '', skipped: false };
+    }
+
+    const text = String(snap.chatMicroBadgeText).trim();
+    const layerCode = snap.activeLayerCode || 'L2';
+    const sig = `${layerCode}|${text}|${isHidden ? 'hidden' : 'visible'}`;
+
+    if (cached && !cached.idleCleared && cached.sig === sig && Array.isArray(cached.badges) && cached.badges.length > 0) {
+      const allConnected = cached.badges.every((b) => b && (b.isConnected === undefined || b.isConnected === true));
+      if (allConnected) {
+        return { mounted: cached.badges.length, cleared: 0, text, skipped: true };
+      }
+    }
+
+    if (isHidden && cached && Array.isArray(cached.badges) && cached.badges.length > 0) {
+      for (const b of cached.badges) {
+        try { b?.setAttribute?.('data-kx-motion-paused', 'true'); } catch { }
+      }
+      cached.sig = sig;
+      return { mounted: cached.badges.length, cleared: 0, text, skipped: true };
     }
 
     ensureChatBadgeStyle(doc);
-    const text = String(snap.chatMicroBadgeText).trim();
     const candidates = Array.from(doc.querySelectorAll('span, div, p, status, small') || []);
     const matchedTargets = [];
     for (const el of candidates) {
@@ -1295,7 +1384,9 @@
       }
       if (badge) {
         if (badge.textContent !== text) badge.textContent = text;
-        badge.setAttribute('data-kx-layer', snap.activeLayerCode || 'L2');
+        badge.setAttribute('data-kx-layer', layerCode);
+        if (isHidden) badge.setAttribute('data-kx-motion-paused', 'true');
+        else badge.removeAttribute?.('data-kx-motion-paused');
         activeBadgeSet.add(badge);
         mounted += 1;
       }
@@ -1312,11 +1403,12 @@
         } catch { }
       }
     }
-    return { mounted, cleared, text };
+    chatBadgeSyncCache.set(doc, { idleCleared: false, sig, badges: Array.from(activeBadgeSet) });
+    return { mounted, cleared, text, skipped: false };
   }
 
   /**
-   * 幂等安装主聊天区轻量 DOM 观察器（节流防抖 + 完整 dispose 回收）
+   * 幂等安装主聊天区轻量 DOM 观察器（节流防抖 + 后台 hidden 态静默挂起 + 完整 dispose 回收）
    */
   function installChatRunningBadgeObserver(doc, getSnapshotFn, opts = {}) {
     if (!doc || !doc.body || typeof getSnapshotFn !== 'function') {
@@ -1337,17 +1429,39 @@
     };
 
     const scheduleSync = () => {
-      if (disposed || timer != null) return;
+      if (disposed || timer != null || doc.visibilityState === 'hidden') return;
       timer = setTimeout(() => {
         timer = null;
-        syncNow();
+        if (!disposed && doc.visibilityState !== 'hidden') syncNow();
       }, Number(opts.debounceMs) > 0 ? Number(opts.debounceMs) : 120);
     };
+
+    const onVisibilityChange = () => {
+      if (disposed) return;
+      if (doc.visibilityState === 'hidden') {
+        if (timer != null) {
+          try { clearTimeout(timer); } catch { }
+          timer = null;
+        }
+        const badges = Array.from(doc.querySelectorAll?.(`[${CHAT_BADGE_ATTR}="true"]`) || []);
+        for (const b of badges) {
+          try { b?.setAttribute?.('data-kx-motion-paused', 'true'); } catch { }
+        }
+      } else {
+        const badges = Array.from(doc.querySelectorAll?.(`[${CHAT_BADGE_ATTR}="true"]`) || []);
+        for (const b of badges) {
+          try { b?.removeAttribute?.('data-kx-motion-paused'); } catch { }
+        }
+        syncNow();
+      }
+    };
+
+    try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
 
     if (ObserverCtor) {
       try {
         observer = new ObserverCtor((mutations) => {
-          if (disposed) return;
+          if (disposed || doc.visibilityState === 'hidden') return;
           for (const m of mutations || []) {
             const tgt = m?.target;
             if (tgt && isInsidePluginOwnedTree(tgt)) continue;
@@ -1372,6 +1486,7 @@
           try { clearTimeout(timer); } catch { }
           timer = null;
         }
+        try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
         if (observer) {
           try { observer.disconnect(); } catch { }
           observer = null;
@@ -1393,6 +1508,7 @@
     classifySafetyGate,
     detectToolKind,
     formatToolTarget,
+    computeKernelXraySignature,
     buildKernelXraySnapshot,
     syncChatRunningBadge,
     clearChatRunningBadges,

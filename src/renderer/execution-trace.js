@@ -1,5 +1,5 @@
 // =========================================================================
-// 模块 3C: 会话执行轨迹 · 独立全视角视图 (renderExecutionTraceInto) + 兼容旧驾驶舱组件
+// 模块 3C: 会话执行轨迹 · 独立全视角视图 (renderExecutionTraceInto) + 兼容旧版面板组件
 // =========================================================================
 
 const TRACE_TRACK_DEFS = [
@@ -192,16 +192,21 @@ function omTraceFormatDur(sec) {
 function omTraceNodeRatioSpan(node, idx, count, maxTurn, totalSpanSec, mode) {
   if (mode === 'turn') {
     const slot = 1 / Math.max(1, maxTurn);
-    const t = Math.max(0, Number(node.turnIndex || 1) - 1);
+    const turnVal = Number(node?.turnIndex);
+    const t = Math.max(0, (Number.isFinite(turnVal) && turnVal > 0 ? turnVal : 1) - 1);
     return [t * slot, (t + 1) * slot];
   }
   if (mode === 'call' || mode === 'subcall') {
     const slot = 1 / Math.max(1, count);
     return [idx * slot, (idx + 1) * slot];
   }
-  const span = Math.max(1e-6, Number(totalSpanSec) || 1);
-  const start = Math.min(0.985, Math.max(0, Number(node.startOffsetSec || 0) / span));
-  const dur = Math.max(0.008, Math.min(1 - start, Math.max(0.12, Number(node.durationSec || 0.2)) / span));
+  const span = Math.max(1e-6, Number.isFinite(Number(totalSpanSec)) && Number(totalSpanSec) > 0 ? Number(totalSpanSec) : 1);
+  const rawStart = Number(node?.startOffsetSec);
+  const rawDur = Number(node?.durationSec);
+  const safeStart = Number.isFinite(rawStart) && rawStart > 0 ? rawStart : 0;
+  const safeDur = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 0.2;
+  const start = Math.min(0.985, Math.max(0, safeStart / span));
+  const dur = Math.max(0.008, Math.min(1 - start, Math.max(0.12, safeDur) / span));
   return [start, start + dur];
 }
 
@@ -575,6 +580,11 @@ function omTraceEnsureStyles(containerEl) {
       display: flex;
       flex-direction: column;
       gap: 8px;
+      animation: omTraceDetailIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes omTraceDetailIn {
+      from { opacity: 0; transform: translate3d(0, -4px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
     .om-trace-detail-sec-title {
       font-size: 10.5px;
@@ -593,7 +603,9 @@ function omTraceEnsureStyles(containerEl) {
       font-size: 11px;
       line-height: 1.5;
       white-space: pre-wrap;
+      overflow-wrap: anywhere;
       word-break: break-word;
+      max-width: 100%;
       max-height: 240px;
       overflow-y: auto;
     }
@@ -1078,6 +1090,9 @@ function omTraceEnsureStyles(containerEl) {
       border-bottom: 1px solid color-mix(in srgb, var(--om-border) 55%, transparent);
       color: var(--om-text);
       vertical-align: middle;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      max-width: 360px;
     }
     .om-kx-table tr:last-child td {
       border-bottom: none;
@@ -1108,7 +1123,9 @@ function omTraceEnsureStyles(containerEl) {
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       font-size: 10.5px;
       color: var(--om-muted);
-      word-break: break-all;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      max-width: 100%;
     }
     .om-kx-state-pill {
       display: inline-flex;
@@ -1176,6 +1193,12 @@ function omTraceEnsureStyles(containerEl) {
       .om-trace-row-hdr { gap: 5px; padding: 4px 6px; }
       .om-trace-label { max-width: 84px; }
       .om-kx-node { flex: 1 1 100%; }
+    }
+    .om-trace-root[data-om-motion-paused="true"] *,
+    .om-trace-root[data-om-motion-paused="true"] *::before,
+    .om-trace-root[data-om-motion-paused="true"] *::after {
+      animation-play-state: paused !important;
+      transition: none !important;
     }
     @media (prefers-reduced-motion: reduce) {
       .om-trace-root *, .om-trace-root *::before, .om-trace-root *::after {
@@ -1252,16 +1275,26 @@ function omTraceExtractNormalized(data) {
   }
   const derivedSpanSec = (Number.isFinite(minMs) && Number.isFinite(maxMs) && maxMs > minMs)
     ? (maxMs - minMs) / 1000
-    : nodes.reduce((acc, n) => acc + Math.max(0.15, Number(n.durationSec || 0)), 0);
-  const totalSpanSec = Math.max(0.5, Number(trace?.totalSpanSec || derivedSpanSec || 1));
+    : nodes.reduce((acc, n) => {
+      const d = Number(n.durationSec);
+      return acc + Math.max(0.15, Number.isFinite(d) && d > 0 ? d : 0);
+    }, 0);
+  const rawTraceSpan = Number(trace?.totalSpanSec);
+  const totalSpanSec = Math.max(0.5, (Number.isFinite(rawTraceSpan) && rawTraceSpan > 0 ? rawTraceSpan : 0) || derivedSpanSec || 1);
 
   let runningOffset = 0;
   const enriched = nodes.map((n, idx) => {
-    const dur = Math.max(0, Number(n.durationSec || 0));
-    const hasStart = Number.isFinite(Number(n.startMs)) && Number(n.startMs) > 0;
-    const startOffsetSec = Number.isFinite(Number(n.startOffsetSec))
-      ? Number(n.startOffsetSec)
-      : (hasStart && Number.isFinite(minMs) ? Math.max(0, (Number(n.startMs) - minMs) / 1000) : runningOffset);
+    const rawDur = Number(n.durationSec);
+    const rawStartMs = Number(n.startMs);
+    const rawEndMs = Number(n.endMs);
+    const hasStart = Number.isFinite(rawStartMs) && rawStartMs > 0;
+    const hasEnd = Number.isFinite(rawEndMs) && rawEndMs > 0;
+    const derivedDur = (hasStart && hasEnd && rawEndMs >= rawStartMs) ? (rawEndMs - rawStartMs) / 1000 : 0;
+    const dur = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : Math.max(0, derivedDur);
+    const rawOffset = Number(n.startOffsetSec);
+    const startOffsetSec = (Number.isFinite(rawOffset) && rawOffset >= 0)
+      ? rawOffset
+      : (hasStart && Number.isFinite(minMs) ? Math.max(0, (rawStartMs - minMs) / 1000) : runningOffset);
     runningOffset = Math.max(runningOffset + Math.max(0.15, dur), startOffsetSec + dur);
     return {
       ...n,
@@ -1269,6 +1302,9 @@ function omTraceExtractNormalized(data) {
       lane: omTraceMapLane(n),
       durationSec: dur,
       startOffsetSec,
+      startMs: hasStart ? rawStartMs : null,
+      endMs: hasEnd ? Math.max(hasStart ? rawStartMs : 0, rawEndMs) : null,
+      tokens: Number.isFinite(Number(n.tokens)) && Number(n.tokens) > 0 ? Number(n.tokens) : 0,
       isSubcall: Boolean(
         n.agentRole === 'subagent'
         || n.category === 'subagent'
@@ -1307,6 +1343,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     view: opts.initialView === 'xray' ? 'xray' : 'timeline',
     selectedLayerCode: null,
     lastXraySnapshot: null,
+    lastXrayRenderSig: '',
     mode: opts.initialMode || 'duration',
     query: '',
     expandedIds: new Set(),
@@ -1315,8 +1352,14 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     disposed: false,
     rafId: null,
     brushRafId: null,
+    resizeRafId: null,
+    cachedSwimRect: null,
+    resizeObserver: null,
     searchComposing: false,
     lastDataSig: '',
+    renderCount: 0,
+    xrayRenderCount: 0,
+    pendingRenderOnVisible: false,
     data: data || null,
     opts: { ...opts },
     filteredNodes: [],
@@ -1330,6 +1373,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   root.className = 'om-trace-root';
   root.setAttribute('data-om-session-view-body', 'trace');
   if (opts.theme === 'light') root.setAttribute('data-theme', 'light');
+  if (doc.visibilityState === 'hidden') root.setAttribute('data-om-motion-paused', 'true');
 
   // 顶部控制条：视图分段切换（时间泳道 | 内核透视）+ 泳道模式筛选 + 搜索框
   const toolbar = doc.createElement('div');
@@ -1497,11 +1541,23 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     }
   });
   // 拖选时间区间：位移 >= 4px 才算拖选（否则仍是点击选中节点）；拖选结束后吞掉紧随其后的 click
+  // 缓存泳道 rect 并在 ResizeObserver/rAF 中更新，避免 pointermove 期间触发强制同步回流
   const SWIM_VIEW_W = 920;
   const SWIM_PAD_L = 44;
   const SWIM_PAD_R = 8;
-  const clientXToRatio = (clientX) => {
-    const rect = swimSvg.getBoundingClientRect();
+  const readSwimRect = (refresh = false) => {
+    if (refresh || !st.cachedSwimRect) {
+      const r = typeof swimSvg.getBoundingClientRect === 'function' ? swimSvg.getBoundingClientRect() : null;
+      if (r && Number.isFinite(Number(r.width)) && Number(r.width) > 0) {
+        st.cachedSwimRect = { left: Number(r.left || 0), width: Number(r.width) };
+      } else {
+        st.cachedSwimRect = { left: Number(r?.left || 0), width: SWIM_VIEW_W };
+      }
+    }
+    return st.cachedSwimRect;
+  };
+  const clientXToRatio = (clientX, refreshRect = false) => {
+    const rect = readSwimRect(refreshRect);
     const w = rect.width || SWIM_VIEW_W;
     const xv = ((clientX - rect.left) / w) * SWIM_VIEW_W;
     const plotW = SWIM_VIEW_W - SWIM_PAD_L - SWIM_PAD_R;
@@ -1527,7 +1583,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   };
   swimSvg.addEventListener('pointerdown', (e) => {
     if (e.button !== undefined && e.button !== 0) return;
-    st.brush = { startX: e.clientX, r0: clientXToRatio(e.clientX), dragging: false, pointerId: e.pointerId };
+    st.brush = { startX: e.clientX, r0: clientXToRatio(e.clientX, true), dragging: false, pointerId: e.pointerId };
   });
   swimSvg.addEventListener('pointermove', (e) => {
     const b = st.brush;
@@ -1538,7 +1594,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       try { swimSvg.setPointerCapture?.(b.pointerId); } catch { }
     }
     if (b.dragging) {
-      st.range = { r0: b.r0, r1: clientXToRatio(e.clientX) };
+      st.range = { r0: b.r0, r1: clientXToRatio(e.clientX, false) };
       scheduleBrushRender();
     }
   });
@@ -1548,7 +1604,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     swimWrap.classList.remove('is-dragging');
     if (!b || !b.dragging) return;
     try { swimSvg.releasePointerCapture?.(b.pointerId); } catch { }
-    const r1 = clientXToRatio(e.clientX);
+    const r1 = clientXToRatio(e.clientX, false);
     if (Math.abs(r1 - b.r0) < 0.01) st.range = null;
     else st.range = { r0: b.r0, r1 };
     st.suppressClickUntil = Date.now() + 250;
@@ -1558,6 +1614,50 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   swimSvg.addEventListener('pointercancel', cancelBrush);
   swimSvg.addEventListener('lostpointercapture', cancelBrush);
   win?.addEventListener?.('blur', cancelBrush);
+
+  const scheduleResizeSync = () => {
+    if (st.disposed || st.resizeRafId != null || doc.visibilityState === 'hidden') return;
+    const run = () => {
+      st.resizeRafId = null;
+      if (st.disposed) return;
+      st.cachedSwimRect = null;
+      syncViewSlider();
+    };
+    if (win && typeof win.requestAnimationFrame === 'function') {
+      st.resizeRafId = win.requestAnimationFrame(run);
+    } else {
+      run();
+    }
+  };
+  const ResizeObsCtor = win?.ResizeObserver || (typeof ResizeObserver !== 'undefined' ? ResizeObserver : null);
+  if (ResizeObsCtor) {
+    try {
+      st.resizeObserver = new ResizeObsCtor(() => {
+        scheduleResizeSync();
+      });
+      st.resizeObserver.observe(root);
+    } catch {
+      st.resizeObserver = null;
+    }
+  }
+
+  const onVisibilityChange = () => {
+    if (st.disposed) return;
+    const hidden = doc.visibilityState === 'hidden';
+    if (hidden) {
+      root.setAttribute('data-om-motion-paused', 'true');
+      if (st.rafId != null) { win?.cancelAnimationFrame?.(st.rafId); st.rafId = null; }
+      if (st.brushRafId != null) { win?.cancelAnimationFrame?.(st.brushRafId); st.brushRafId = null; }
+      if (st.resizeRafId != null) { win?.cancelAnimationFrame?.(st.resizeRafId); st.resizeRafId = null; }
+    } else {
+      root.removeAttribute('data-om-motion-paused');
+      if (st.pendingRenderOnVisible && st.active) {
+        st.pendingRenderOnVisible = false;
+        renderAll();
+      }
+    }
+  };
+  try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
 
   // 独立滚动流水列表区（支持长会话虚拟滚动）
   const scrollBox = doc.createElement('div');
@@ -1634,7 +1734,18 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     swimSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
     const frag = [];
-    const maxTurn = Math.max(1, ...nodes.map(n => Number(n.turnIndex || 1)));
+    let maxTurn = 1;
+    let minMs = Infinity;
+    let maxEndMs = -Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      const nd = nodes[i];
+      const ti = Number(nd.turnIndex || 1);
+      if (Number.isFinite(ti) && ti > maxTurn) maxTurn = ti;
+      const sm = Number(nd.startMs);
+      const em = Number(nd.endMs);
+      if (Number.isFinite(sm) && sm > 0 && sm < minMs) minMs = sm;
+      if (Number.isFinite(em) && em > 0 && em > maxEndMs) maxEndMs = em;
+    }
     const totalCount = Math.max(1, nodes.length);
 
     lanes.forEach((ln, idx) => {
@@ -1713,11 +1824,11 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       rect.appendChild(titleEl);
 
       rect.addEventListener('mouseenter', () => {
-        hoverTip.textContent = tipText;
-        hoverTip.hidden = false;
+        if (hoverTip.textContent !== tipText) hoverTip.textContent = tipText;
+        if (hoverTip.hidden) hoverTip.hidden = false;
       });
       rect.addEventListener('mouseleave', () => {
-        hoverTip.hidden = true;
+        if (!hoverTip.hidden) hoverTip.hidden = true;
       });
       rect.addEventListener('click', () => {
         if (Date.now() < st.suppressClickUntil) return;
@@ -1739,39 +1850,33 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       ? st.data.contextChangeEvents
       : (Array.isArray(st.data?.timeline?.contextChangeEvents) ? st.data.timeline.contextChangeEvents : []);
     const compactEvents = rawChangeEvents.filter((ev) => String(ev?.type || ev?.kind || '').toLowerCase().includes('compact'));
-    if (compactEvents.length) {
-      const startList = nodes.map(n => Number(n.startMs)).filter(v => Number.isFinite(v) && v > 0);
-      const endList = nodes.map(n => Number(n.endMs)).filter(v => Number.isFinite(v) && v > 0);
-      if (startList.length && endList.length) {
-        const minMs = Math.min(...startList);
-        const maxEndMs = Math.max(...endList);
-        const spanMs = Math.max(1, maxEndMs - minMs);
-        for (const ev of compactEvents) {
-          const ts = Number(ev?.timestamp ?? ev?.at ?? 0);
-          if (!(ts > 0)) continue;
-          const ratio = Math.min(1, Math.max(0, (ts - minMs) / spanMs));
-          const x = (padL + ratio * plotW).toFixed(1);
-          const line = doc.createElementNS(SVG_NS, 'line');
-          line.setAttribute('x1', x);
-          line.setAttribute('x2', x);
-          line.setAttribute('y1', String(padT));
-          line.setAttribute('y2', String(height - 4));
-          line.setAttribute('stroke', 'var(--ag-viz-tool-mid, #BF8128)');
-          line.setAttribute('stroke-width', '1');
-          line.setAttribute('stroke-dasharray', '3 2');
-          line.setAttribute('data-om-trace-milestone', 'compact');
-          const lineTitle = doc.createElementNS(SVG_NS, 'title');
-          lineTitle.textContent = `${copy.milestoneCompact} · ${omTraceFormatClock(ts)}`;
-          line.appendChild(lineTitle);
-          frag.push(line);
-          const flag = doc.createElementNS(SVG_NS, 'circle');
-          flag.setAttribute('cx', x);
-          flag.setAttribute('cy', String(padT + 1));
-          flag.setAttribute('r', '2.6');
-          flag.setAttribute('fill', 'var(--ag-viz-tool-mid, #BF8128)');
-          flag.setAttribute('data-om-trace-milestone', 'compact');
-          frag.push(flag);
-        }
+    if (compactEvents.length && Number.isFinite(minMs) && Number.isFinite(maxEndMs)) {
+      const spanMs = Math.max(1, maxEndMs - minMs);
+      for (const ev of compactEvents) {
+        const ts = Number(ev?.timestamp ?? ev?.at ?? 0);
+        if (!(ts > 0)) continue;
+        const ratio = Math.min(1, Math.max(0, (ts - minMs) / spanMs));
+        const x = (padL + ratio * plotW).toFixed(1);
+        const line = doc.createElementNS(SVG_NS, 'line');
+        line.setAttribute('x1', x);
+        line.setAttribute('x2', x);
+        line.setAttribute('y1', String(padT));
+        line.setAttribute('y2', String(height - 4));
+        line.setAttribute('stroke', 'var(--ag-viz-tool-mid, #BF8128)');
+        line.setAttribute('stroke-width', '1');
+        line.setAttribute('stroke-dasharray', '3 2');
+        line.setAttribute('data-om-trace-milestone', 'compact');
+        const lineTitle = doc.createElementNS(SVG_NS, 'title');
+        lineTitle.textContent = `${copy.milestoneCompact} · ${omTraceFormatClock(ts)}`;
+        line.appendChild(lineTitle);
+        frag.push(line);
+        const flag = doc.createElementNS(SVG_NS, 'circle');
+        flag.setAttribute('cx', x);
+        flag.setAttribute('cy', String(padT + 1));
+        flag.setAttribute('r', '2.6');
+        flag.setAttribute('fill', 'var(--ag-viz-tool-mid, #BF8128)');
+        flag.setAttribute('data-om-trace-milestone', 'compact');
+        frag.push(flag);
       }
     }
 
@@ -1850,50 +1955,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     hdr.appendChild(sumEl);
     hdr.appendChild(metaEl);
 
-    const toggleExpand = (preserveFocus = false) => {
-      if (st.expandedIds.has(node.id)) {
-        st.expandedIds.delete(node.id);
-      } else {
-        st.expandedIds.add(node.id);
-        st.selectedId = node.id;
-      }
-      renderVisibleRows();
-      if (preserveFocus) {
-        const safeId = CSS?.escape ? CSS.escape(node.id) : String(node.id).replace(/"/g, '\\"');
-        const nextHdr = itemsHost.querySelector?.(`[data-om-trace-row="${safeId}"] .om-trace-row-hdr`);
-        try { nextHdr?.focus?.({ preventScroll: true }); } catch { }
-      }
-    };
-    const handleToggleClick = (ev) => {
-      if (ev && ev.__omTraceRowHandled) return;
-      if (ev?.target?.closest?.('[data-om-trace-detail]')) return;
-      if (ev) ev.__omTraceRowHandled = true;
-      toggleExpand(false);
-    };
-    row.addEventListener('click', handleToggleClick);
-    hdr.addEventListener('click', handleToggleClick);
-    hdr.addEventListener('keydown', (ev) => {
-      const k = String(ev?.key || '');
-      if (k === 'Enter' || k === ' ') {
-        ev.preventDefault?.();
-        toggleExpand(true);
-      } else if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Home' || k === 'End') {
-        const hdrs = Array.from(itemsHost.querySelectorAll?.('.om-trace-row-hdr') || []);
-        const curPos = hdrs.indexOf(hdr);
-        if (curPos < 0 || !hdrs.length) return;
-        const nextPos = k === 'Home' ? 0
-          : (k === 'End' ? hdrs.length - 1
-            : (k === 'ArrowDown' ? Math.min(hdrs.length - 1, curPos + 1) : Math.max(0, curPos - 1)));
-        if (nextPos !== curPos && hdrs[nextPos]) {
-          ev.preventDefault?.();
-          try { hdrs[nextPos].scrollIntoView?.({ block: 'nearest' }); } catch { }
-          try { hdrs[nextPos].focus?.({ preventScroll: true }); } catch { }
-        }
-      }
-    });
-    row.appendChild(hdr);
-
-    if (isExp) {
+    const buildDetailElement = () => {
       const detail = doc.createElement('div');
       detail.className = 'om-trace-detail';
       detail.setAttribute('data-om-trace-detail', node.id);
@@ -1950,8 +2012,71 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
         });
         detail.appendChild(jumpBtn);
       }
+      return detail;
+    };
 
-      row.appendChild(detail);
+    let detailNode = null;
+    const toggleExpand = (preserveFocus = false) => {
+      const nextExpanded = !st.expandedIds.has(node.id);
+      if (nextExpanded) {
+        st.expandedIds.add(node.id);
+        st.selectedId = node.id;
+      } else {
+        st.expandedIds.delete(node.id);
+      }
+      row.classList.toggle('is-expanded', nextExpanded);
+      row.setAttribute('data-expanded', nextExpanded ? 'true' : 'false');
+      row.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+      hdr.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+      if (nextExpanded) {
+        if (!detailNode) {
+          detailNode = buildDetailElement();
+          row.appendChild(detailNode);
+        }
+      } else if (detailNode) {
+        try { detailNode.remove?.(); } catch { }
+        if (Array.isArray(row.children)) {
+          const dIdx = row.children.indexOf(detailNode);
+          if (dIdx >= 0) row.children.splice(dIdx, 1);
+        }
+        detailNode = null;
+      }
+      if (preserveFocus) {
+        try { hdr.focus?.({ preventScroll: true }); } catch { }
+      }
+    };
+    const handleToggleClick = (ev) => {
+      if (ev && ev.__omTraceRowHandled) return;
+      if (ev?.target?.closest?.('[data-om-trace-detail]')) return;
+      if (ev) ev.__omTraceRowHandled = true;
+      toggleExpand(false);
+    };
+    row.addEventListener('click', handleToggleClick);
+    hdr.addEventListener('click', handleToggleClick);
+    hdr.addEventListener('keydown', (ev) => {
+      const k = String(ev?.key || '');
+      if (k === 'Enter' || k === ' ') {
+        ev.preventDefault?.();
+        toggleExpand(true);
+      } else if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Home' || k === 'End') {
+        const hdrs = Array.from(itemsHost.querySelectorAll?.('.om-trace-row-hdr') || []);
+        const curPos = hdrs.indexOf(hdr);
+        if (curPos < 0 || !hdrs.length) return;
+        const nextPos = k === 'Home' ? 0
+          : (k === 'End' ? hdrs.length - 1
+            : (k === 'ArrowDown' ? Math.min(hdrs.length - 1, curPos + 1) : Math.max(0, curPos - 1)));
+        if (nextPos !== curPos && hdrs[nextPos]) {
+          ev.preventDefault?.();
+          try { hdrs[nextPos].scrollIntoView?.({ block: 'nearest' }); } catch { }
+          try { hdrs[nextPos].focus?.({ preventScroll: true }); } catch { }
+        }
+      }
+    });
+    row.appendChild(hdr);
+
+    if (isExp) {
+      detailNode = buildDetailElement();
+      row.appendChild(detailNode);
     }
 
     return row;
@@ -1999,7 +2124,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     itemsHost.replaceChildren(frag);
   }
 
-  function renderXrayView() {
+  function renderXrayView(forceRender = false) {
     if (st.disposed) return;
     const kxApi = omTraceResolveKernelXray();
     const lang = st.lang;
@@ -2022,6 +2147,13 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     if (kxApi && typeof kxApi.syncChatRunningBadge === 'function' && st.active) {
       try { kxApi.syncChatRunningBadge(doc, snap); } catch { }
     }
+
+    const xrayRenderSig = `${kxApi && typeof kxApi.computeKernelXraySignature === 'function' ? kxApi.computeKernelXraySignature(snap) : ''}|sel:${st.selectedLayerCode || ''}|theme:${st.opts?.theme || 'dark'}`;
+    if (!forceRender && st.lastXrayRenderSig && st.lastXrayRenderSig === xrayRenderSig && xrayStage.children && xrayStage.children.length > 0) {
+      return;
+    }
+    st.lastXrayRenderSig = xrayRenderSig;
+    st.xrayRenderCount += 1;
 
     const mk = (tag, cls, txt) => {
       const node = doc.createElement(tag);
@@ -2396,6 +2528,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       renderXrayView();
       return;
     }
+    st.renderCount += 1;
     disposeKxPipelineStrip();
 
     const labels = {
@@ -2429,7 +2562,11 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     const baseNodes = st.filteredNodes;
     let inRangeIds = null;
     if (st.range) {
-      const maxTurn = Math.max(1, ...baseNodes.map((n) => Number(n.turnIndex || 1)));
+      let maxTurn = 1;
+      for (let i = 0; i < baseNodes.length; i++) {
+        const ti = Number(baseNodes[i].turnIndex || 1);
+        if (Number.isFinite(ti) && ti > maxTurn) maxTurn = ti;
+      }
       inRangeIds = new Set();
       baseNodes.forEach((n, i) => {
         const span = omTraceNodeRatioSpan(n, i, baseNodes.length, maxTurn, st.totalSpanSec, st.mode);
@@ -2475,11 +2612,29 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
 
   function buildTraceDataSignature(norm, lang) {
     const nodes = Array.isArray(norm?.nodes) ? norm.nodes : [];
+    const first = nodes.length ? nodes[0] : null;
+    const mid = nodes.length > 2 ? nodes[nodes.length >> 1] : null;
     const last = nodes.length ? nodes[nodes.length - 1] : null;
     const rawChangeEvents = Array.isArray(st.data?.contextChangeEvents)
       ? st.data.contextChangeEvents
       : (Array.isArray(st.data?.timeline?.contextChangeEvents) ? st.data.timeline.contextChangeEvents : []);
-    return `${lang}|${st.view}|${nodes.length}|${Math.round((norm?.totalSpanSec || 0) * 100)}|${last?.id || ''}|${last?.status || ''}|${last?.tokens || 0}|${Math.round((last?.durationSec || 0) * 100)}|${rawChangeEvents.length}`;
+    const theme = st.opts?.theme || 'dark';
+    const baseSig = `${lang}|${theme}|${st.view}|${nodes.length}|${Math.round((norm?.totalSpanSec || 0) * 100)}|${first?.id || ''}|${mid?.id || ''}:${mid?.status || ''}|${last?.id || ''}|${last?.status || ''}|${last?.tokens || 0}|${Math.round((last?.durationSec || 0) * 100)}|${rawChangeEvents.length}`;
+    if (st.view === 'xray') {
+      const kxApi = omTraceResolveKernelXray();
+      if (kxApi && typeof kxApi.buildKernelXraySnapshot === 'function' && typeof kxApi.computeKernelXraySignature === 'function') {
+        const snap = kxApi.buildKernelXraySnapshot(
+          {
+            ...(st.data && typeof st.data === 'object' ? st.data : {}),
+            lang,
+            modelLabel: st.data?.modelLabel || st.opts?.modelLabel || st.data?.model || st.opts?.model || ''
+          },
+          st.opts?.liveSignal || st.data?.liveSignal || null
+        );
+        return `${baseSig}|kx:${kxApi.computeKernelXraySignature(snap)}`;
+      }
+    }
+    return baseSig;
   }
 
   function update(nextData, nextOpts = {}) {
@@ -2492,6 +2647,10 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
     }
     if (!st.active) return;
+    if (doc.visibilityState === 'hidden' && nextOpts?.force !== true) {
+      st.pendingRenderOnVisible = true;
+      return;
+    }
     if (nextOpts?.force !== true && st.lang === prevLang && st.lastDataSig) {
       const nextSig = buildTraceDataSignature(omTraceExtractNormalized(st.data), st.lang);
       if (nextSig === st.lastDataSig) return;
@@ -2512,8 +2671,18 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       win?.cancelAnimationFrame?.(st.brushRafId);
       st.brushRafId = null;
     }
+    if (st.resizeRafId != null) {
+      win?.cancelAnimationFrame?.(st.resizeRafId);
+      st.resizeRafId = null;
+    }
+    if (st.resizeObserver) {
+      try { st.resizeObserver.disconnect(); } catch { }
+      st.resizeObserver = null;
+    }
+    st.cachedSwimRect = null;
     cancelBrush();
     win?.removeEventListener?.('blur', cancelBrush);
+    try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
     scrollBox.removeEventListener('scroll', onScroll);
     if (containerEl.__omTraceCtrl === handle) {
       delete containerEl.__omTraceCtrl;
@@ -2536,7 +2705,10 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       query: st.query,
       active: st.active,
       totalCount: st.filteredNodes.length,
-      expandedCount: st.expandedIds.size
+      expandedCount: st.expandedIds.size,
+      renderCount: st.renderCount,
+      xrayRenderCount: st.xrayRenderCount,
+      motionPaused: root.getAttribute('data-om-motion-paused') === 'true'
     })
   };
 
@@ -2550,7 +2722,7 @@ if (typeof window !== 'undefined') {
 }
 
 // =========================================================================
-// 兼容旧驾驶舱 Widget 导出（保留以保障既有单测 100% 通过）
+// 兼容旧版面板 Widget 导出（保留以保障既有单测 100% 通过）
 // =========================================================================
 
 /**
