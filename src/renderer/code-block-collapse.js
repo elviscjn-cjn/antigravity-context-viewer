@@ -159,6 +159,37 @@
     } catch { }
   }
 
+  const lineCountCache = new WeakMap();
+
+  function hasCodeLineClass(node) {
+    if (!node) return false;
+    if (node.classList && typeof node.classList.contains === 'function') {
+      return node.classList.contains('code-line');
+    }
+    return /(?:^|\s)code-line(?:\s|$)/.test(String(node.className || ''));
+  }
+
+  /**
+   * 零数组分配统计文本有效行数（忽略末尾单个 \n 或 \r\n），专为上万行大代码块设计。
+   */
+  function countNewlinesFast(text) {
+    const str = String(text || '');
+    let end = str.length;
+    if (end === 0) return 0;
+    if (str.charCodeAt(end - 1) === 10) {
+      end -= 1;
+      if (end > 0 && str.charCodeAt(end - 1) === 13) end -= 1;
+    }
+    if (end === 0) return 0;
+    let lines = 1;
+    let idx = str.indexOf('\n', 0);
+    while (idx !== -1 && idx < end) {
+      lines += 1;
+      idx = str.indexOf('\n', idx + 1);
+    }
+    return lines;
+  }
+
   function getCodeLineNodes(preEl) {
     if (!preEl || typeof preEl.querySelectorAll !== 'function') return [];
     const lines = preEl.querySelectorAll('.code-line');
@@ -166,20 +197,41 @@
   }
 
   /**
-   * 统计 <pre> 代码块的有效行数：
-   * 1. 优先统计 Antigravity 原生 .code-line 节点数；
-   * 2. 回退至标准 <pre><code> 的换行符统计（忽略末尾单个换行符）。
+   * 统计 <pre> 代码块的有效行数（热路径绝不触发布局测量）：
+   * 1. 优先 O(1) 读取 Antigravity 原生 .code-block 直接子节点数或 .code-line 数量；
+   * 2. 回退至标准 <pre><code> 的零分配换行计数与 WeakMap 文本引用缓存。
    */
   function countCodeLines(preEl) {
     if (!preEl) return 0;
-    const lineNodes = getCodeLineNodes(preEl);
-    if (lineNodes.length > 0) return lineNodes.length;
+    if (typeof preEl.querySelector === 'function') {
+      const codeBlock = preEl.querySelector('.code-block');
+      if (codeBlock && codeBlock.children && codeBlock.children.length > 0) {
+        const ch = codeBlock.children;
+        const len = ch.length;
+        if (hasCodeLineClass(ch[0]) && hasCodeLineClass(ch[len - 1])) {
+          lineCountCache.set(preEl, { kind: 'nodes', ref: codeBlock, len, lines: len });
+          return len;
+        }
+      }
+      if (typeof preEl.querySelectorAll === 'function') {
+        const lineNodes = preEl.querySelectorAll('.code-line');
+        if (lineNodes && lineNodes.length > 0) {
+          const len = lineNodes.length;
+          lineCountCache.set(preEl, { kind: 'qsa', len, lines: len });
+          return len;
+        }
+      }
+    }
     const codeEl = typeof preEl.querySelector === 'function' ? preEl.querySelector('code') : null;
     const text = String((codeEl ? codeEl.textContent : preEl.textContent) || '');
     if (!text) return 0;
-    const normalized = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
-    if (!normalized) return 0;
-    return normalized.split('\n').length;
+    const cached = lineCountCache.get(preEl);
+    if (cached && cached.kind === 'text' && cached.textRef === text) {
+      return cached.lines;
+    }
+    const lines = countNewlinesFast(text);
+    lineCountCache.set(preEl, { kind: 'text', textRef: text, len: text.length, lines });
+    return lines;
   }
 
   function extractLineNodeText(lineEl) {
@@ -374,12 +426,27 @@
         font-size: 11.5px;
         font-weight: 400;
         cursor: pointer;
-        transition: background-color 120ms ease, border-color 120ms ease;
+        transform: translateZ(0) scale(1);
+        will-change: transform;
+        transition: background-color 120ms ease, border-color 120ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1), opacity 110ms ease;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn:hover,
       [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn:focus-visible {
         background: rgba(128, 128, 128, 0.22);
         border-color: rgba(128, 128, 128, 0.45);
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn:active {
+        transform: translateZ(0) scale(0.96);
+        opacity: 0.9;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn {
+          transition: none !important;
+          will-change: auto;
+        }
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn:active {
+          transform: none !important;
+        }
       }
     `;
     if (existing) {
@@ -390,6 +457,112 @@
     style.id = CODE_COLLAPSE_STYLE_ID;
     style.textContent = cssText;
     doc.head.appendChild(style);
+  }
+
+  function findScrollContainer(el, win, doc) {
+    let cur = el && el.parentNode;
+    let guard = 0;
+    while (cur && guard < 32) {
+      if (isElementLike(cur)) {
+        const cls = String(cur.className || '');
+        const styleOv = String((cur.style && (cur.style.overflowY || cur.style.overflow)) || '');
+        let computedOv = '';
+        if (!styleOv && win && typeof win.getComputedStyle === 'function') {
+          try {
+            const cs = win.getComputedStyle(cur);
+            computedOv = String((cs && (cs.overflowY || cs.overflow)) || '');
+          } catch { }
+        }
+        const ov = styleOv || computedOv;
+        const scrollableStyle = /(?:auto|scroll|overlay)/i.test(ov) || /\boverflow-y-(?:auto|scroll)\b/.test(cls);
+        const hasOverflow = Number(cur.scrollHeight) > Number(cur.clientHeight) + 2;
+        if (scrollableStyle && (hasOverflow || typeof cur.scrollTop === 'number')) {
+          return cur;
+        }
+      }
+      cur = cur.parentNode;
+      guard += 1;
+    }
+    if (doc && doc.scrollingElement && typeof doc.scrollingElement.scrollTop === 'number') {
+      return doc.scrollingElement;
+    }
+    return null;
+  }
+
+  /**
+   * 收起超长代码块时的视口锚定保护：
+   * 在收起前记录代码块与操作栏在滚动视口中的位置，收起后按高度收缩量精确补偿滚动偏移，
+   * 避免阅读位置向上猛跳或脱离当前代码块视野。
+   */
+  function anchorViewportOnCollapse(preEl, barEl, applyCollapseFn, win, doc) {
+    const canMeasure = Boolean(
+      preEl && typeof preEl.getBoundingClientRect === 'function'
+      && barEl && typeof barEl.getBoundingClientRect === 'function'
+    );
+    if (!canMeasure) {
+      applyCollapseFn();
+      return { adjusted: false, delta: 0 };
+    }
+    const scroller = findScrollContainer(preEl, win, doc);
+    let containerTop = 0;
+    let beforeScrollTop = 0;
+    if (scroller) {
+      beforeScrollTop = Number(scroller.scrollTop || 0);
+      if (typeof scroller.getBoundingClientRect === 'function') {
+        try { containerTop = Number(scroller.getBoundingClientRect().top || 0); } catch { }
+      }
+    } else if (win && typeof win.scrollY === 'number') {
+      beforeScrollTop = Number(win.scrollY || 0);
+    }
+
+    let beforePreRect = null;
+    let beforeBarRect = null;
+    try {
+      beforePreRect = preEl.getBoundingClientRect();
+      beforeBarRect = barEl.getBoundingClientRect();
+    } catch {
+      applyCollapseFn();
+      return { adjusted: false, delta: 0 };
+    }
+
+    applyCollapseFn();
+
+    let afterPreRect = null;
+    let afterBarRect = null;
+    try {
+      afterPreRect = preEl.getBoundingClientRect();
+      afterBarRect = barEl.getBoundingClientRect();
+    } catch {
+      return { adjusted: false, delta: 0 };
+    }
+
+    const deltaBar = Number(afterBarRect.top) - Number(beforeBarRect.top);
+    const preWasAboveFold = Number(beforePreRect.top) < containerTop - 4;
+    if (!preWasAboveFold && deltaBar >= -24) {
+      return { adjusted: false, delta: 0 };
+    }
+
+    let targetDelta = deltaBar;
+    if (preWasAboveFold && Number(afterPreRect.top) - targetDelta < containerTop) {
+      // 确保收起后代码块顶部落在视口顶部舒适位置（留 16px 上边距）
+      targetDelta = Number(afterPreRect.top) - (containerTop + 16);
+    }
+    if (!Number.isFinite(targetDelta) || Math.abs(targetDelta) < 1) {
+      return { adjusted: false, delta: 0 };
+    }
+
+    if (scroller && typeof scroller.scrollTop === 'number') {
+      const nextTop = Math.max(0, Math.round(beforeScrollTop + targetDelta));
+      const applied = nextTop - beforeScrollTop;
+      scroller.scrollTop = nextTop;
+      return { adjusted: applied !== 0, delta: applied };
+    }
+    if (win && typeof win.scrollBy === 'function') {
+      const applied = Math.round(targetDelta);
+      try { win.scrollBy(0, applied); } catch { }
+      return { adjusted: applied !== 0, delta: applied };
+    }
+    return { adjusted: false, delta: 0 };
   }
 
   function copyTextToClipboard(text, win, doc) {
@@ -537,9 +710,16 @@
           if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
           const curCollapsed = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'true';
           const nextCollapsed = !curCollapsed;
-          preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, nextCollapsed ? 'true' : 'false');
-          preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, nextCollapsed ? 'collapsed' : 'expanded');
-          updateBarView(preEl, bar, countCodeLines(preEl));
+          const applyToggle = () => {
+            preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, nextCollapsed ? 'true' : 'false');
+            preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, nextCollapsed ? 'collapsed' : 'expanded');
+            updateBarView(preEl, bar, countCodeLines(preEl));
+          };
+          if (nextCollapsed) {
+            anchorViewportOnCollapse(preEl, bar, applyToggle, win, doc);
+          } else {
+            applyToggle();
+          }
         });
 
         const copyBtn = doc.createElement('button');
@@ -972,9 +1152,12 @@
     normalizePrefs,
     readStoredPrefs,
     writeStoredPrefs,
+    countNewlinesFast,
     countCodeLines,
     extractCodeText,
     shouldSkipPre,
+    findScrollContainer,
+    anchorViewportOnCollapse,
     createCodeBlockCollapseController
   };
 
