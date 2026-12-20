@@ -221,6 +221,9 @@ function restoreAppearancePreferences(prefs) {
       }
     } catch { }
   }
+  if (typeof omQuotaRestoreThresholdConfig === 'function') {
+    omQuotaRestoreThresholdConfig(prefs.quotaHeatThresholdConfig);
+  }
   if (colorsChanged) {
     syncColorsToLocalStorageCache();
     applyCustomColors();
