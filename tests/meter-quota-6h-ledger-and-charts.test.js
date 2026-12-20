@@ -958,6 +958,118 @@ test('weekly capacity uses a common price date and source-specific cache writes'
   });
 });
 
+test('quota totals and paging follow the visible weeks and four-month calendar including sparse history', () => {
+  const data = activityFixture();
+  const days = data.quotaLedger.byPool[pool].dailyMap = {};
+  // Saturday 19 Dec. One sample in the latest week, one only visible on the 16-week runway.
+  for (const [day, value] of [['2026-12-19', 8], ['2026-10-11', 4], ['2026-08-30', 2], ['2026-06-01', 1]]) {
+    days[day] = { totalPp: value, slots: [] };
+  }
+  const { ctrl, get } = activityPage(data);
+  const total = () => Number(get('[data-summary-quota-pp]').getAttribute('data-summary-quota-pp'));
+  const range = () => get('[data-om-hm-win-range]').textContent;
+  get('[data-om-metric="quota"]').click();
+  ctrl.setRange('week');
+  ctrl.setSubview('week', 'weekly_1');
+  assert.equal(total(), 8, 'do not include the six hidden weeks in the 10-week ranking');
+  assert.equal(range(), '2026.10.12 – 2026.12.19');
+  get('[data-om-hm-nav="prev"]').click();
+  assert.equal(range(), '2026.08.03 – 2026.10.11');
+  assert.equal(total(), 6);
+  get('[data-om-hm-nav="next"]').click();
+  ctrl.setSubview('week', 'weekly_2');
+  assert.equal(range(), '2026.08.31 – 2026.12.19');
+  assert.equal(total(), 12);
+  ctrl.setRange('day');
+  ctrl.setSubview('day', 'daily_2');
+  assert.equal(total(), 12);
+  get('[data-om-hm-nav="prev"]').click();
+  assert.equal(total(), 3, 'an earlier calendar page cannot count later dates');
+  get('[data-om-hm-nav="next"]').click();
+  ctrl.setSubview('day', 'daily_1');
+  assert.equal(range(), '2026.08.10 – 2026.12.19');
+  assert.equal(total(), 14);
+  ctrl.destroy();
+});
+
+test('empty quota charts label missing measurements and keep month axes without inventing zero readings', () => {
+  const data = activityFixture();
+  data.quotaLedger.byPool[pool].dailyMap = {};
+  const { ctrl, get, all } = activityPage(data);
+  get('[data-om-metric="quota"]').click();
+  ctrl.setRange('month');
+  for (const id of ['pulse', 'ridgeline', 'dial']) {
+    get('[data-om-hm-month-view-btn="' + id + '"]').click();
+    assert.ok(get('[data-om-hm-month-stage="' + id + '"]'), id);
+    assert.ok(get('[data-om-hm-unobserved-dot="2026-12-14"]'));
+    assert.equal(all('[data-om-hm-observed-zero]').length, 0);
+    assert.equal(get('[data-summary-observed-days]').getAttribute('data-summary-observed-days'), '0');
+    assert.ok(get('[data-qa-sampling-hint]'));
+  }
+  for (const [range, views] of [['day', ['daily_1', 'daily_2']], ['week', ['weekly_1', 'weekly_2']], ['year', ['yearly_1', 'yearly_2']]]) {
+    ctrl.setRange(range);
+    for (const id of views) {
+      ctrl.setSubview(range, id);
+      const words = get('[data-om-hm-stage]').querySelectorAll('*').map(n => n.textContent || '').join(' ');
+      assert.doesNotMatch(words, /\b0\s*\/\s*0\b|0\/0d|NaN|Infinity/, id);
+    }
+  }
+  ctrl.destroy();
+});
+
+test('weekly capacity always uses millions without changing the quota percentage or losing small samples', () => {
+  const data = activityFixture();
+  const cap = data.quotaLedger.byPool[pool].weeklyCapacity = {
+    startDayYmd: '2026-11-23', priceDate: today, matchedPp: 10.491722, pricedPp: 10.491722, intervals: 93,
+    matchedTokens: 328220415, approxTotalTokens: 3130000000, tokensPerPp: 31300000,
+    models: [{ modelKey: 'gemini-4-neon', equivalentTokens: 3000000000 }]
+  };
+  const { ctrl, get, context } = activityPage(data);
+  context.__AG_T_FOR_LANG__ = (lang, key, vars) => {
+    if (key === 'quotaActivity.sample') return [vars.count, vars.pp, vars.tokens].join(' / ');
+    if (key === 'quotaActivity.perPoint') return vars.tokens;
+    return null;
+  };
+  get('[data-om-metric="quota"]').click();
+  assert.equal(get('[data-qa-capacity-total]').textContent.trim(), '≈ 3130M Token');
+  assert.equal(get('[data-qa-sample]').textContent.split(' · ').at(-1), '93 / 10.491722 / 328.22M');
+  assert.equal(get('.om-qa-rate').textContent, '31.3M');
+  assert.equal(get('[data-qa-equiv="gemini-4-neon"]').textContent, '≈ 3000M Token');
+  assert.match(get('[data-qa-sample]').title, /328,220,415/);
+  cap.tokensPerPp = 1;
+  ctrl.setQuotaLedger(data.quotaLedger);
+  assert.equal(get('.om-qa-rate').textContent, '0.000001M');
+  ctrl.destroy();
+});
+
+test('a single quota day keeps every native range and subview when switching quota and Token back and forth', () => {
+  const data = activityFixture();
+  const reading = { totalPp: 51.227588, estimated: false, resetCrossed: true, slots: [] };
+  data.quotaLedger.byPool[pool].dailyMap = { '2026-12-14': reading };
+  const { ctrl, get } = activityPage(data);
+  const views = {
+    day: { daily_classic: 'data-om-v-daily-classic', daily_1: 'data-om-v-microbars', daily_2: 'data-om-v-daily-bento', daily_slots_line: 'data-qa-mode' },
+    week: { weekly_1: 'data-om-v-weekly-list', weekly_2: 'data-om-v-weekly-runway' },
+    month: { pulse: 'data-om-hm-month-envelope', ridgeline: 'data-om-hm-ridge-svg', dial: 'data-om-hm-dial-svg' },
+    year: { yearly_1: 'data-om-v-yearly-trio', yearly_2: 'data-om-v-yearly-bento' },
+    all: { cum_1: 'data-om-hm-cum-ruler', cum_2: 'data-om-v-cum-milestones', cum_3: 'data-om-v-cum-slicer', cum_4: 'data-om-v-cum-buckets' }
+  };
+  for (const [range, entries] of Object.entries(views)) {
+    get('[data-om-hm-range="' + range + '"]').click();
+    for (const [id, marker] of Object.entries(entries)) {
+      const selector = range === 'month' ? 'data-om-hm-month-view-btn' : 'data-om-v-subview';
+      get('[' + selector + '="' + id + '"]').click();
+      for (const metric of ['tokens', 'quota', 'tokens']) {
+        get('[data-om-metric="' + metric + '"]').click();
+        assert.equal(get('[data-om-hm-range="' + range + '"]').getAttribute('aria-selected'), 'true');
+        assert.ok(get('[' + marker + ']'), metric + ' / ' + id);
+        assert.equal(get('[data-om-quota-pool]')?.value === pool, metric === 'quota');
+      }
+    }
+  }
+  ctrl.destroy();
+});
+
 test('weekly capacity shows only this pool under quota, clears old totals on pool switch or sign-out, and tolerates older bridges', () => {
   const fixture = activityFixture();
   fixture.quotaLedger.byPool[pool].weeklyCapacity = {
@@ -968,7 +1080,7 @@ test('weekly capacity shows only this pool under quota, clears old totals on poo
   const { get, ctrl } = activityPage(fixture);
   assert.equal(get('[data-qa-capacity]'), null);
   get('[data-om-metric="quota"]').click();
-  assert.match(get('[data-qa-capacity-total]').textContent, /10,000,000/);
+  assert.match(get('[data-qa-capacity-total]').textContent, /10M Token/);
   assert.equal(get('[data-qa-coverage]').getAttribute('data-qa-coverage'), '45.5');
   assert.equal(get('[data-qa-sample]').parentNode.tagName, 'summary');
   assert.notEqual(get('[data-qa-caveat]').parentNode.tagName, 'details');
@@ -979,7 +1091,7 @@ test('weekly capacity shows only this pool under quota, clears old totals on poo
   Object.assign(fixture.quotaLedger.byPool[pool].weeklyCapacity, { matchedPp: 180, pricedPp: 180, unmatchedPp: 0 });
   ctrl.setQuotaLedger(fixture.quotaLedger);
   assert.equal(get('[data-qa-coverage]').getAttribute('data-qa-coverage'), '100');
-  assert.match(get('[data-qa-equiv="gemini-4-neon"]').textContent, /5,000,000/);
+  assert.match(get('[data-qa-equiv="gemini-4-neon"]').textContent, /5M Token/);
   const select = get('[data-om-quota-pool]');
   select.value = thirdParty;
   select.fire('change');
