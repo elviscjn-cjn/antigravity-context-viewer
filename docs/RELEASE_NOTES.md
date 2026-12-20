@@ -46,6 +46,16 @@
 
 </details>
 
+## v1.0.71 - 2026-12-21
+
+### 简体中文
+- 完整会话总览面板全部 12 张定稿监控卡片原装架构升级并消除宿主紫色穿透, 合入 `#388`. 将全部 12 张定稿交互卡片的深碳与浅白中性墨色样式、单行顶栏、Canvas 可视化引擎与整数行高台账整体装入客户端. 顶栏预设栏新增快捷 `+` 新建自定义预设胶囊, 面板卡片配置弹窗补齐成对的全选与全不选按钮及空态引导, 顶部会话视角标签栏与配置复选框统一改为中性墨色令牌. 上下文解剖搭载基于最小像素面积阈值的动态聚合与多层点击下钻以消除密集碎格, 子代理协作回归官方 Swarm 简笔画小机器人四态动效与四视图融合方案, 完整覆盖 21 国界面语言.
+- 修复 AI 订阅与额度详情中选择美区与美元后跳回欧洲与欧元的优先级与滚轮点击问题. 解除 3D 国家滚轮视口在按下阶段提前捕获指针导致非中心行单击被吞没的问题, 支持单击任意可见国家或币种行一步直接确认并切换分类时自动保持已选国家, 同时确保持久化与轮询合并时用户显式选定的账号地区与订阅国家优先于宿主探测值.
+
+### English
+- Upgraded all 12 approved monitoring cards in the Full Session Overview panel with modular prototype engines and neutral carbon ink tokens, merging `#388`. Brings the full approved single-row headers, Canvas visualizers, and whole-row snapped tables into the client without host purple accent bleed, adds a quick `+` custom preset creator in the top preset bar, pairs Select All and Deselect All actions with an empty-state guide in the card configurator, eliminates tiny treemap fragments in Context Breakdown via minimum pixel-area aggregation and multi-level drill-down, and restores the Swarm line-art robot 4-view Subagent Collaboration module across all 21 UI languages.
+- Fixed billing country selection reverting from US and USD back to EU and EUR in AI Subscription & Quota Details. Defers 3D blur wheel pointer capture until actual drag movement so single-clicking any visible row confirms immediately, preserves active selections across continent tabs, and prioritizes user-selected account and billing countries over host live fallback values.
+
 ## v1.0.70 - 2026-12-21
 
 ### 简体中文
