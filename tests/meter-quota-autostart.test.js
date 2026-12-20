@@ -2108,14 +2108,17 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
     { type: 'USER_INPUT', role: 'user', content: '?', created_at: '2026-12-18T10:00:00.000Z' },
     { id: 'resp_real_user_1', cascadeId: realQuestionCid, model: 'gemini-3.8-flash', input_tokens: 10000, cache_read_tokens: 20000, output_tokens: 1500, created_at: '2026-12-18T10:00:05.000Z' }
   ]);
-  // User-adopted conversation (removed from probeIds, later renamed to a normal title) on 2026-12-17.
+  // User-adopted conversation (removed from probeIds, later renamed to a normal title while retaining the probe tag) on 2026-12-17.
   writeTranscript(adoptedCid, [
-    { type: 'USER_INPUT', role: 'user', content: '?', metadata: { title }, created_at: '2026-12-17T11:00:00.000Z' },
-    { id: 'resp_adopted_user', cascadeId: adoptedCid, metadata: { title: 'Debugging parser' }, model: 'gemini-3.8-flash', input_tokens: 5000, output_tokens: 500, created_at: '2026-12-17T11:05:00.000Z' }
+    { type: 'USER_INPUT', role: 'user', content: '?', metadata: { title, tags: [tag] }, created_at: '2026-12-17T11:00:00.000Z' },
+    { id: 'resp_adopted_user', cascadeId: adoptedCid, metadata: { title: 'Debugging parser', tags: [tag] }, tags: [tag], model: 'gemini-3.8-flash', input_tokens: 5000, output_tokens: 500, created_at: '2026-12-17T11:05:00.000Z' }
   ]);
 
   const history = await collector.collectTokenHistoryAsync({
     agDir, agCliDir, stateDir: agDir, disableSqlite: true, force: true, skipHostFetch: true,
+    trajectorySummaries: {
+      [adoptedCid]: { summary: 'Debugging parser', tags: [tag] }
+    },
     livePlanStatus: { status: 'identified', tierKey: 'pro', tierName: 'Pro', email: 'user@example.invalid', cascadeModelConfigs: [] }
   });
 
@@ -2252,4 +2255,181 @@ test('summarizeQuotaAutoStartStatus exposes PII-free per-pool armed, cooldown, i
   assert.ok(rendererSrc.includes('function getQuotaAutoStartSummary('));
   assert.ok(rendererSrc.includes('quotaAutoStart: getQuotaAutoStartSummary()'));
   assert.ok(rendererSrc.includes('getQuotaAutoStartSummary: (nowMs) => getQuotaAutoStartSummary(nowMs)'));
+
+  // clearCooldown(scope) returns a summary scoped to that account, not polluted by another account's block.
+  const multiCtrl = controllerFixture();
+  await multiCtrl.evaluate({ accountScopeKey: account });
+  multiCtrl.ctrl.blockAccount(other, 'http_429');
+  const clearedA = multiCtrl.ctrl.clearCooldown(account);
+  assert.equal(clearedA.ok, true);
+  assert.equal(clearedA.summary.accountBlocked, false);
+  assert.equal(clearedA.summary.pools[main].state, 'armed');
+  const statusB = multiCtrl.ctrl.getStatus(other);
+  assert.equal(statusB.summary.accountBlocked, true);
+  assert.equal(statusB.summary.accountBlockedReason, 'http_429');
+});
+
+test('distinct stateDir !== agDir resolves probe registry across collector APIs, and adopted chats retaining probe tag stay intact in summary DB and live collect()', async () => {
+  const agDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-split-ag-'));
+  const agCliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-split-cli-'));
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-split-state-'));
+  const splitProbeCid = 'aaaa1111-2222-3333-4444-555555555555';
+  const summaryProbeCid = 'bbbb1111-2222-3333-4444-555555555555';
+  const adoptedTaggedCid = 'cccc1111-2222-3333-4444-555555555555';
+  const untitledTaggedCid = 'dddd1111-2222-3333-4444-555555555555';
+
+  // Write quota_autostart_state_v1.json ONLY in stateDir (distinct from agDir).
+  fs.writeFileSync(path.join(stateDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
+    schemaVersion: 1, windows: {}, blocks: {}, orphans: [], audit: [],
+    probeIds: [{ id: splitProbeCid, atMs: now }]
+  }));
+
+  // Direct classifier semantics for leftover tag + renamed title.
+  assert.equal(core.isQuotaAutoStartProbeConversation({ annotations: { title: 'My Real Task', tags: [tag] } }), false);
+  assert.equal(core.isQuotaAutoStartProbeConversation({ title: 'My Real Task', tags: [tag] }), false);
+  assert.equal(core.isQuotaAutoStartProbeConversation({ tags: [tag] }), true);
+  assert.equal(core.isQuotaAutoStartProbeConversation({ annotations: { title, tags: [tag] } }), true);
+  assert.equal(core.isQuotaAutoStartProbeConversation({ isQuotaAutoStartProbe: true, title: 'My Real Task' }), true);
+
+  // Populate conversation_summaries.db with a probe row and an adopted renamed row.
+  const { DatabaseSync } = require('node:sqlite');
+  const sumDb = new DatabaseSync(path.join(agDir, 'conversation_summaries.db'));
+  try {
+    sumDb.exec('CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, preview TEXT, workspace_uris TEXT, project_id TEXT, step_count INTEGER, status TEXT, killed INTEGER)');
+    const ins = sumDb.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    ins.run(summaryProbeCid, title, '?', '', '', 2, 'IDLE', 0);
+    ins.run(adoptedTaggedCid, 'Renamed User Chat', '?', '', '', 4, 'IDLE', 0);
+  } finally {
+    sumDb.close();
+  }
+
+  const prevEnv = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = stateDir;
+  try {
+    // 1. recordModelCalls with { agDir } ONLY (no stateDir) still reads stateDir and blocks splitProbeCid.
+    const r = collector.recordModelCalls([
+      {
+        callId: 'resp_split_probe', cascadeId: splitProbeCid, model: 'gemini-3.8-flash-lite',
+        inputTokens: 1500, outputTokens: 12, totalTokens: 1512, date: '2026-12-19',
+        created_at: '2026-12-19T08:00:00.000Z', timestamp: Date.parse('2026-12-19T08:00:00.000Z'),
+        accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+      },
+      {
+        callId: 'resp_adopted_tagged', cascadeId: adoptedTaggedCid, model: 'gemini-3.8-flash',
+        sessionTitle: 'Renamed User Chat', tags: [tag],
+        inputTokens: 8000, outputTokens: 400, totalTokens: 8400, date: '2026-12-18',
+        created_at: '2026-12-18T12:00:00.000Z', timestamp: Date.parse('2026-12-18T12:00:00.000Z'),
+        accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+      }
+    ], { agDir, disableSqlite: true });
+    assert.equal(r.ok, true);
+    const ledger = JSON.parse(fs.readFileSync(path.join(agDir, 'pricing_ledger_v1.json'), 'utf8'));
+    assert.equal(ledger.calls.resp_split_probe, undefined, 'probe in separate stateDir must be blocked without explicit stateDir');
+    assert.ok(ledger.calls.resp_adopted_tagged, 'adopted chat with renamed title + leftover tag must be recorded');
+
+    // Seed legacy probe calls directly on disk for both splitProbeCid and summaryProbeCid on 2026-12-19.
+    ledger.calls.resp_split_legacy = {
+      callId: 'resp_split_legacy', cascadeId: splitProbeCid, model: 'gemini-3.8-flash-lite',
+      inputTokens: 3000, outputTokens: 20, totalTokens: 3020, date: '2026-12-19',
+      created_at: '2026-12-19T09:00:00.000Z', timestamp: Date.parse('2026-12-19T09:00:00.000Z'),
+      accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+    };
+    ledger.calls.resp_summary_probe = {
+      callId: 'resp_summary_probe', cascadeId: summaryProbeCid, model: 'gemini-3.8-flash-lite',
+      inputTokens: 2500, outputTokens: 15, totalTokens: 2515, date: '2026-12-19',
+      created_at: '2026-12-19T09:05:00.000Z', timestamp: Date.parse('2026-12-19T09:05:00.000Z'),
+      accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+    };
+    fs.writeFileSync(path.join(agDir, 'pricing_ledger_v1.json'), JSON.stringify(ledger));
+
+    // 2. summarizeAccountWindowUsage with { agDir } ONLY excludes splitProbeCid from separate stateDir.
+    const win = collector.summarizeAccountWindowUsage({
+      agDir, accountScopeKey: account, poolKey: main,
+      startMs: Date.parse('2026-12-19T00:00:00.000Z'), endMs: Date.parse('2026-12-19T23:59:59.000Z'),
+      disableSqlite: true
+    });
+    assert.equal(win.requestCount, 1);
+    assert.equal(win.totalTokens, 2515);
+
+    // 3. collectTokenHistoryAsync with { agDir, agCliDir } ONLY excludes both splitProbeCid and summaryProbeCid while preserving adoptedTaggedCid.
+    const hist = await collector.collectTokenHistoryAsync({
+      agDir, agCliDir, disableSqlite: true, force: true, skipHostFetch: true,
+      livePlanStatus: { status: 'identified', tierKey: 'pro', tierName: 'Pro', email: 'user@example.invalid', cascadeModelConfigs: [] }
+    });
+    assert.equal(hist.dailyMap['2026-12-19'], undefined);
+    assert.equal(hist.dailyMap['2026-12-18']?.total, 8400);
+    assert.equal(hist.usageBilling.titles[adoptedTaggedCid], 'Renamed User Chat');
+
+    // 4. mergeRendererTaskQuotaObservation & collectTaskQuotaIntradayBuckets resolve stateDir without explicit option.
+    const tqRes = collector.mergeRendererTaskQuotaObservation({
+      sessionId: splitProbeCid,
+      observation: { taskId: splitProbeCid + '::user_0', sessionId: splitProbeCid, windows: { weekly: { status: 'observed', realDeltaPp: 1 } } }
+    });
+    assert.equal(tqRes.merged, false);
+    assert.equal(tqRes.reason, 'quota_autostart_probe');
+
+    const todayStartMs = new Date(2026, 11, 19).getTime();
+    const yesterdayStartMs = new Date(2026, 11, 18).getTime();
+    const tqIntraday = collector.collectTaskQuotaIntradayBuckets({
+      todayKey: '2026-12-19', yesterdayKey: '2026-12-18', todayStartMs, yesterdayStartMs,
+      options: {
+        taskQuotaHistory: {
+          schemaVersion: 1,
+          sessions: [{
+            sessionId: splitProbeCid,
+            entries: [{ taskId: splitProbeCid + '::user_0', sessionId: splitProbeCid, accountScopeKey: account, endedAtMs: todayStartMs + 60000, windows: { weekly: { status: 'observed', realDeltaPp: 2 } } }]
+          }]
+        }
+      }
+    });
+    assert.equal(tqIntraday[account], undefined);
+
+    // 5. live collect(): untitled tagged probe with "?" prompt IS flagged as probe; adopted chat with renamed title + leftover tag is NOT.
+    const runCollectFixture = (cid, traj) => collector.collect('http://127.0.0.1:41999', cid, {
+      force: true,
+      csrfToken: 'test-token',
+      sessionFetch: async (url) => {
+        const method = String(url).split('/').pop();
+        if (method === 'GetAllCascadeTrajectories') return { ok: true, status: 200, text: async () => JSON.stringify({ trajectorySummaries: {} }) };
+        if (method === 'GetCascadeTrajectory') return { ok: true, status: 200, text: async () => JSON.stringify(traj) };
+        if (method === 'GetCascadeTrajectoryGeneratorMetadata') {
+          return {
+            ok: true, status: 200,
+            text: async () => JSON.stringify({
+              generatorMetadata: [{
+                responseId: 'gm_' + cid,
+                stepIndices: [1],
+                chatModel: { model: 'gemini-3.8-flash-lite', usage: { inputTokens: 800, outputTokens: 20 } }
+              }]
+            })
+          };
+        }
+        if (method === 'GetUserStatus') return { ok: true, status: 200, text: async () => JSON.stringify({ userStatus: { cascadeModelConfigData: { clientModelConfigs: [] } } }) };
+        return { ok: true, status: 200, text: async () => '{}' };
+      }
+    });
+
+    const taggedProbeScan = await runCollectFixture(untitledTaggedCid, {
+      status: 'IDLE',
+      numTotalSteps: 1,
+      numTotalGeneratorMetadata: 1,
+      annotations: { tags: [tag] },
+      trajectory: { cascadeId: untitledTaggedCid, steps: [{ userInput: { userResponse: '?' } }], generatorMetadata: [{}] }
+    });
+    assert.equal(taggedProbeScan.isQuotaAutoStartProbe, true, 'untitled tagged probe with "?" fallback title must stay flagged as probe');
+    assert.equal(taggedProbeScan.recentGeneratorCalls[0]?.isQuotaAutoStartProbe, true);
+
+    const adoptedScan = await runCollectFixture(adoptedTaggedCid, {
+      status: 'IDLE',
+      numTotalSteps: 1,
+      numTotalGeneratorMetadata: 1,
+      annotations: { title: 'My Real Task', tags: [tag] },
+      trajectory: { cascadeId: adoptedTaggedCid, steps: [{ userInput: { userResponse: '?' } }], generatorMetadata: [{}] }
+    });
+    assert.equal(Boolean(adoptedScan.isQuotaAutoStartProbe), false, 'renamed adopted chat with leftover tag must NOT be classified as probe');
+    assert.equal(Boolean(adoptedScan.recentGeneratorCalls[0]?.isQuotaAutoStartProbe), false);
+  } finally {
+    if (prevEnv === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevEnv;
+  }
 });
