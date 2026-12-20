@@ -1485,22 +1485,32 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         }).setAttribute('aria-label', t('remove') + ' ' + line.id);
       }
     });
-    const all = active.flatMap(line => line.points).filter(Number.isFinite);
+    const all = active.flatMap(line => line.points).filter(v => Number.isFinite(v) && v >= 0);
     if (!all.length) {
       const message = node(shell, 'p', 'om-qa-note', !active.length ? t('select') : isQuota() ? t('empty') : t('missing'));
       message.setAttribute('data-qa-empty', 'true');
       return;
     }
-    const max = Math.max(...all, isQuota() ? 1 : 10);
+    const rawMax = Math.max(...all, isQuota() ? 1 : 10);
+    const max = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : (isQuota() ? 1 : 10);
     const unit = 10 ** Math.floor(Math.log10(max));
-    const tick = Math.ceil(2.5 * max / unit) * unit / 10;
-    const top = 4 * tick;
+    const tick = Math.max(1e-6, Math.ceil(2.5 * max / unit) * unit / 10);
+    const top = Math.max(4 * tick, max);
     const width = Math.max(360, Math.min(1320, Math.round(wrap.getBoundingClientRect?.().width || 800)));
     const left = 68;
     const right = width - 32;
     const step = (right - left) / Math.max(1, labels.length - 1);
-    const x = idx => left + idx * step;
-    const y = v => 199 - 178 * v / top;
+    const x = idx => {
+      const safeIdx = Math.max(0, Math.min(Math.max(0, labels.length - 1), Number(idx) || 0));
+      const pos = left + safeIdx * step;
+      return Number.isFinite(pos) ? pos : left;
+    };
+    const y = v => {
+      const safeV = Number.isFinite(v) ? Math.max(0, v) : 0;
+      const ratio = top > 0 ? Math.min(1, safeV / top) : 0;
+      const py = 199 - 178 * ratio;
+      return Number.isFinite(py) ? Math.max(12, Math.min(199, py)) : 199;
+    };
     const svgNode = (p, tag, attrs, text) => {
       const n = createSvgNode(tag);
       for (const [name, val] of Object.entries(attrs)) n.setAttribute(name, val);
@@ -1591,6 +1601,46 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     let activeIdx = trend ? last : 0;
     let pinnedIdx = null;
 
+    // 指针交互会话级几何矩形缓存：首次进入/测量后复用，仅在 scroll / resize 时失效，避免悬停扫描逐帧回流
+    const winRef = typeof window !== 'undefined' ? window : null;
+    let cachedStageRect = null;
+    let cachedTipSize = null;
+    let geomDirty = true;
+    let rafMoveId = 0;
+    let pendingMoveIdx = null;
+    let lastTipX = 12;
+    let lastTipY = 12;
+
+    const invalidateGeomCache = () => {
+      geomDirty = true;
+      cachedStageRect = null;
+      cachedTipSize = null;
+    };
+
+    const readStageRect = () => {
+      if (!geomDirty && cachedStageRect) return cachedStageRect;
+      const raw = chartStage.getBoundingClientRect?.();
+      const stageW = (raw && Number.isFinite(raw.width) && raw.width > 0) ? raw.width : width;
+      const stageH = (raw && Number.isFinite(raw.height) && raw.height > 0) ? raw.height : 235;
+      const stageL = (raw && Number.isFinite(raw.left)) ? raw.left : 0;
+      const stageT = (raw && Number.isFinite(raw.top)) ? raw.top : 0;
+      cachedStageRect = { width: stageW, height: stageH, left: stageL, top: stageT };
+      geomDirty = false;
+      return cachedStageRect;
+    };
+
+    const readTipSize = (rowCount) => {
+      if (!geomDirty && cachedTipSize && cachedTipSize.rowCount === rowCount) {
+        return cachedTipSize;
+      }
+      const raw = tooltip.getBoundingClientRect?.();
+      const fallbackH = 50 + Math.max(1, rowCount) * 22;
+      const tipW = (raw && Number.isFinite(raw.width) && raw.width > 40) ? Math.min(280, Math.round(raw.width)) : 226;
+      const tipH = (raw && Number.isFinite(raw.height) && raw.height > 40) ? Math.round(raw.height) : fallbackH;
+      cachedTipSize = { width: tipW, height: tipH, rowCount };
+      return cachedTipSize;
+    };
+
     const formatRelDelta = (val, refVal) => {
       if (!Number.isFinite(val) || !Number.isFinite(refVal) || refVal <= 0) return null;
       const diffPct = ((val - refVal) / refVal) * 100;
@@ -1617,26 +1667,36 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const positionTooltip = (i, rowCount) => {
-      const stageRect = chartStage.getBoundingClientRect?.();
-      const stageW = (stageRect && stageRect.width > 0) ? stageRect.width : width;
-      const stageH = (stageRect && stageRect.height > 0) ? stageRect.height : 235;
-      const pxX = (x(i) / width) * stageW;
-      const tipRect = tooltip.getBoundingClientRect?.();
-      const tipW = (tipRect && tipRect.width > 40) ? Math.min(280, Math.round(tipRect.width)) : 226;
-      const tipH = (tipRect && tipRect.height > 40) ? Math.round(tipRect.height) : (50 + rowCount * 22);
+      const stageRect = readStageRect();
+      const stageW = stageRect.width > 0 ? stageRect.width : width;
+      const stageH = stageRect.height > 0 ? stageRect.height : 235;
+      const safeIdx = Math.max(0, Math.min(last, Number(i) || 0));
+      const rawPxX = (x(safeIdx) / Math.max(1, width)) * stageW;
+      const pxX = Number.isFinite(rawPxX) ? rawPxX : 8;
+      const tipSize = readTipSize(rowCount);
+      const pad = 8;
+      const tipW = Math.min(Math.max(40, tipSize.width), Math.max(40, stageW - pad * 2));
+      const tipH = Math.max(40, tipSize.height);
       const gap = 14;
-      const fitsRight = (pxX + gap + tipW) <= (stageW - 8);
-      const leftPx = fitsRight
-        ? Math.min(Math.max(8, pxX + gap), Math.max(8, stageW - tipW - 8))
-        : Math.max(8, pxX - gap - tipW);
-      const slotPts = pointsBySlot[i] || [];
+      const fitsRight = (pxX + gap + tipW) <= (stageW - pad);
+      const maxLeft = Math.max(0, stageW - tipW - pad);
+      const minLeft = Math.min(pad, maxLeft);
+      const rawLeft = fitsRight ? (pxX + gap) : (pxX - gap - tipW);
+      const leftPx = Math.round(Math.max(minLeft, Math.min(maxLeft, Number.isFinite(rawLeft) ? rawLeft : minLeft)));
+      const slotPts = pointsBySlot[safeIdx] || [];
       const avgY = slotPts.length
-        ? (slotPts.reduce((sum, p) => sum + p.y, 0) / slotPts.length)
+        ? (slotPts.reduce((sum, p) => sum + (Number.isFinite(p.y) ? p.y : 98), 0) / slotPts.length)
         : 98;
       const avgPy = (avgY / 235) * stageH;
-      const topPx = Math.max(8, Math.min(Math.max(8, stageH - tipH - 8), Math.round(avgPy - tipH / 2)));
-      tooltip.style.left = Math.round(leftPx) + 'px';
-      tooltip.style.top = Math.round(topPx) + 'px';
+      const maxTop = Math.max(0, stageH - tipH - pad);
+      const minTop = Math.min(pad, maxTop);
+      const rawTop = Number.isFinite(avgPy) ? (avgPy - tipH / 2) : minTop;
+      const topPx = Math.round(Math.max(minTop, Math.min(maxTop, rawTop)));
+      lastTipX = leftPx;
+      lastTipY = topPx;
+      tooltip.style.setProperty('--qa-tip-x', leftPx + 'px');
+      tooltip.style.setProperty('--qa-tip-y', topPx + 'px');
+      tooltip.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
       tooltip.setAttribute('data-placement', fitsRight ? 'right' : 'left');
     };
 
@@ -1809,6 +1869,51 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
     });
 
+    const scheduleHoverInspect = (idx) => {
+      if (pinnedIdx !== null) return;
+      const clamped = Math.max(0, Math.min(last, Number(idx) || 0));
+      pendingMoveIdx = clamped;
+      const raf = (winRef && typeof winRef.requestAnimationFrame === 'function')
+        ? winRef.requestAnimationFrame.bind(winRef)
+        : (typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame.bind(globalThis) : null);
+      if (!raf) {
+        const targetIdx = pendingMoveIdx;
+        pendingMoveIdx = null;
+        if (targetIdx !== null && (targetIdx !== activeIdx || !tooltip.classList.contains('is-visible'))) {
+          inspect(targetIdx);
+        }
+        return;
+      }
+      if (rafMoveId) return;
+      rafMoveId = raf(() => {
+        rafMoveId = 0;
+        const targetIdx = pendingMoveIdx;
+        pendingMoveIdx = null;
+        if (targetIdx === null || pinnedIdx !== null) return;
+        if (targetIdx !== activeIdx || !tooltip.classList.contains('is-visible')) {
+          inspect(targetIdx);
+        }
+      });
+    };
+
+    const onStagePointerEnter = () => {
+      readStageRect();
+    };
+
+    const onStagePointerMove = (ev) => {
+      if (pinnedIdx !== null) return;
+      const stageRect = readStageRect();
+      if (!stageRect || !(stageRect.width > 0)) return;
+      const clientX = Number(ev?.clientX);
+      if (!Number.isFinite(clientX)) return;
+      const svgX = ((clientX - stageRect.left) / stageRect.width) * width;
+      const rawIdx = step > 0 ? Math.round((svgX - left) / step) : 0;
+      scheduleHoverInspect(Math.max(0, Math.min(last, rawIdx)));
+    };
+
+    chartStage.addEventListener('pointerenter', onStagePointerEnter);
+    chartStage.addEventListener('pointermove', onStagePointerMove);
+
     const onChartOutsideDown = (ev) => {
       if (pinnedIdx === null) return;
       const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
@@ -1823,16 +1928,37 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     if (doc && typeof doc.addEventListener === 'function') dismissTargets.add(doc);
     for (const dt of dismissTargets) {
       dt.addEventListener('pointerdown', onChartOutsideDown, true);
+      dt.addEventListener('scroll', invalidateGeomCache, { passive: true, capture: true });
+    }
+    if (winRef && typeof winRef.addEventListener === 'function') {
+      winRef.addEventListener('resize', invalidateGeomCache, { passive: true });
+      winRef.addEventListener('scroll', invalidateGeomCache, { passive: true });
     }
     activeChartCleanup = () => {
+      if (rafMoveId) {
+        const caf = (winRef && typeof winRef.cancelAnimationFrame === 'function')
+          ? winRef.cancelAnimationFrame.bind(winRef)
+          : (typeof globalThis.cancelAnimationFrame === 'function' ? globalThis.cancelAnimationFrame.bind(globalThis) : null);
+        try { caf?.(rafMoveId); } catch { }
+        rafMoveId = 0;
+      }
+      pendingMoveIdx = null;
+      try { chartStage.removeEventListener('pointerenter', onStagePointerEnter); } catch { }
+      try { chartStage.removeEventListener('pointermove', onStagePointerMove); } catch { }
       for (const dt of dismissTargets) {
         try { dt.removeEventListener('pointerdown', onChartOutsideDown, true); } catch { }
+        try { dt.removeEventListener('scroll', invalidateGeomCache, true); } catch { }
+      }
+      if (winRef && typeof winRef.removeEventListener === 'function') {
+        try { winRef.removeEventListener('resize', invalidateGeomCache); } catch { }
+        try { winRef.removeEventListener('scroll', invalidateGeomCache); } catch { }
       }
     };
 
     svg.addEventListener('mouseleave', () => {
       if (pinnedIdx === null) {
         tooltip.classList.remove('is-visible');
+        tooltip.style.transform = `translate3d(${lastTipX}px, ${lastTipY + 3}px, 0)`;
         cross.classList.remove('is-active');
         highlightPoints(-1);
       }
@@ -2645,7 +2771,7 @@ function omQuotaActivityStyles() {
       display:inline-flex; align-items:center; gap:6px;
       border:1px solid var(--om-hm-border); border-radius:8px; background:var(--om-hm-surface); min-height:28px;
       max-width:100%; padding:4px 9px; cursor:pointer;
-      transition:border-color .15s ease, background-color .15s ease, transform .12s ease, color .15s ease
+      transition:border-color 140ms ease, background-color 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, opacity 140ms ease
     }
     .om-qa-btn[aria-pressed=true] {
       font-weight:500;
@@ -2656,7 +2782,7 @@ function omQuotaActivityStyles() {
       border-color:var(--om-hm-ctrl-hover-border);
       background:var(--om-hm-ctrl-hover-bg)
     }
-    .om-qa-btn:active:not(:disabled) { transform:scale(0.98) }
+    .om-qa-btn:active:not(:disabled) { transform:scale(0.97) }
     .om-qa-btn:disabled { opacity:.55; cursor:default }
     .om-qa-btn[data-qa-toggle]::before {
       display:inline-block; content:''; width:9px; height:9px; border-radius:50%;
@@ -2699,13 +2825,19 @@ function omQuotaActivityStyles() {
       background:var(--om-hm-popover-bg); border:1px solid var(--om-hm-popover-border);
       box-shadow:var(--om-hm-popover-shadow);
       display:flex; flex-direction:column; gap:2px; z-index:100; box-sizing:border-box;
-      animation:omQaPopIn 140ms cubic-bezier(0.16,1,0.3,1)
+      transform-origin:top right; will-change:transform, opacity;
+      animation:omQaPopIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both
     }
     .om-qa-pool-menu[hidden], .om-qa-cal-popover[hidden] { display:none !important }
     .om-qa-dropdown.open-up .om-qa-pool-menu,
-    .om-qa-date-wrap.open-up .om-qa-cal-popover { top:auto; bottom:calc(100% + 6px) }
+    .om-qa-date-wrap.open-up .om-qa-cal-popover {
+      top:auto; bottom:calc(100% + 6px); transform-origin:bottom right;
+      animation:omQaPopInUp 150ms cubic-bezier(0.22, 1, 0.36, 1) both
+    }
     .om-qa-dropdown.align-left .om-qa-pool-menu,
-    .om-qa-date-wrap.align-left .om-qa-cal-popover { right:auto; left:0 }
+    .om-qa-date-wrap.align-left .om-qa-cal-popover { right:auto; left:0; transform-origin:top left }
+    .om-qa-dropdown.open-up.align-left .om-qa-pool-menu,
+    .om-qa-date-wrap.open-up.align-left .om-qa-cal-popover { transform-origin:bottom left }
     .om-qa-pool-option {
       appearance:none; width:100%; border:1px solid transparent; border-radius:7px;
       background:transparent; color:var(--om-hm-text); font:inherit; font-size:12px;
@@ -2733,7 +2865,8 @@ function omQuotaActivityStyles() {
       border:1px solid var(--om-hm-popover-border); box-shadow:var(--om-hm-popover-shadow);
       color:var(--om-hm-text); box-sizing:border-box; z-index:100;
       display:flex; flex-direction:column; gap:8px;
-      animation:omQaPopIn 140ms cubic-bezier(0.16,1,0.3,1)
+      transform-origin:top right; will-change:transform, opacity;
+      animation:omQaPopIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both
     }
     .om-qa-cal-header {
       display:flex; align-items:center; justify-content:space-between; gap:6px
@@ -2779,7 +2912,7 @@ function omQuotaActivityStyles() {
       border-color:var(--om-hm-ctrl-active-border); font-weight:500
     }
     .om-qa-cal-day.is-selected {
-      background:#f4f4f5; color:#141519; border-color:transparent; font-weight:600; opacity:1
+      background:#f4f4f5; color:#141519; border-color:transparent; font-weight:500; opacity:1
     }
     .om-hm-wrap[data-theme="light"] .om-qa-cal-day.is-selected,
     [data-ag-page-theme="light"] .om-hm-wrap .om-qa-cal-day.is-selected {
@@ -2811,8 +2944,12 @@ function omQuotaActivityStyles() {
       background:var(--om-hm-ctrl-active-bg); border-color:var(--om-hm-ctrl-active-border); font-weight:500
     }
     @keyframes omQaPopIn {
-      from { opacity:0; transform:translateY(-4px) scale(0.98) }
-      to { opacity:1; transform:translateY(0) scale(1) }
+      from { opacity:0; transform:translate3d(0, -4px, 0) scale(0.98) }
+      to { opacity:1; transform:translate3d(0, 0, 0) scale(1) }
+    }
+    @keyframes omQaPopInUp {
+      from { opacity:0; transform:translate3d(0, 4px, 0) scale(0.98) }
+      to { opacity:1; transform:translate3d(0, 0, 0) scale(1) }
     }
 
     /* 分时段折线：干净竖线准星 + 节点高亮 + 悬浮详情小卡 */
@@ -2851,13 +2988,14 @@ function omQuotaActivityStyles() {
     .om-qa-point-halo { opacity:.22; transition:opacity 140ms ease }
 
     .om-qa-tooltip {
-      position:absolute; top:12px; left:12px; z-index:20; pointer-events:none;
+      position:absolute; top:0; left:0; z-index:20; pointer-events:none;
       min-width:196px; max-width:276px; padding:9px 11px; border-radius:10px;
       background:rgba(24, 25, 29, 0.96); border:1px solid rgba(255, 255, 255, 0.14);
       box-shadow:0 12px 30px -6px rgba(0, 0, 0, 0.62), 0 4px 10px rgba(0, 0, 0, 0.32);
       color:var(--om-hm-text); font-size:11.5px; line-height:1.4; font-variant-numeric:tabular-nums;
-      opacity:0; transform:translateY(3px);
-      transition:left 120ms cubic-bezier(0.2, 0.8, 0.2, 1), top 120ms ease, opacity 120ms ease, transform 120ms ease;
+      opacity:0; will-change:transform, opacity;
+      transform:translate3d(var(--qa-tip-x, 12px), calc(var(--qa-tip-y, 12px) + 3px), 0);
+      transition:transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease, border-color 140ms ease;
       box-sizing:border-box
     }
     .om-hm-wrap[data-theme="light"] .om-qa-tooltip,
@@ -2865,7 +3003,9 @@ function omQuotaActivityStyles() {
       background:rgba(255, 255, 255, 0.97); border-color:rgba(17, 19, 28, 0.14);
       box-shadow:0 10px 26px -6px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.08)
     }
-    .om-qa-tooltip.is-visible { opacity:1; transform:translateY(0) }
+    .om-qa-tooltip.is-visible {
+      opacity:1; transform:translate3d(var(--qa-tip-x, 12px), var(--qa-tip-y, 12px), 0)
+    }
     .om-qa-tooltip.is-pinned { border-color:var(--om-hm-ctrl-active-border) }
     .om-qa-tip-head {
       display:flex; align-items:center; justify-content:space-between; gap:8px;
@@ -2959,6 +3099,30 @@ function omQuotaActivityStyles() {
     .om-qa-note { font-size:12px; color:var(--om-hm-muted); line-height:1.5; margin:0; font-weight:400 }
     .om-qa-error { font-size:11px; color:var(--om-hm-text); font-weight:500; margin-top:4px }
     .om-qa-threshold-inp[aria-invalid=true] { outline:1.5px solid #ef4444; border-radius:3px }
+    @media (prefers-reduced-motion: reduce) {
+      .om-qa-pool-menu,
+      .om-qa-cal-popover,
+      .om-qa-pool-arrow,
+      .om-qa-tooltip,
+      .om-qa-crosshair,
+      .om-qa-point,
+      .om-qa-point-halo,
+      .om-qa-btn,
+      .om-qa-pool-option,
+      .om-qa-cal-nav,
+      .om-qa-cal-day,
+      .om-qa-cal-action {
+        animation:none !important;
+        transition:none !important
+      }
+      .om-qa-btn:active:not(:disabled),
+      .om-qa-pool-option:active,
+      .om-qa-cal-nav:active:not(:disabled),
+      .om-qa-cal-day:active:not(:disabled),
+      .om-qa-cal-action:active {
+        transform:none !important
+      }
+    }
     @media (forced-colors:active) {
       .om-hm-cell[data-observed=true], .om-v-d1-cell[data-observed=true], .om-v-d2-day[data-observed=true], .om-qa-btn[aria-pressed=true] { border:2px solid Highlight }
       .om-qa-chart path, .om-qa-chart circle { stroke:CanvasText }

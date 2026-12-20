@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.74 - 2026-12-21
+
+### 简体中文
+- 优化完整会话总览面板 12 张监控卡片渲染性能、后台休眠与 GPU 合成层交互微动效. 将面板与网格布局内全部 `ResizeObserver` 回调统一收敛至 `requestAnimationFrame` 单帧合并与整数像素尺寸短路跳过, 在面板隐藏或窗口转入后台不可见态时自动挂起动态帧循环实现零空闲开销, 并为 12 张卡片视图切换胶囊、单维纯色柱切换、抽屉及弹窗补齐 GPU 合成层平滑过渡、按压微缩放回弹、极端零值或超大峰值防溢出保护与 `prefers-reduced-motion` 无障碍降级.
+- 消除精简右栏、顶栏五槽位胶囊及侧栏账号快捷卡空闲轮询噪声并统一官方会员头像圆环. 为高频指标刷新引入细粒度签名脏检查杜绝相同数值重复改写 DOM, 在页面不可见态自动降频挂起周期巡检并在恢复可见时即时补检, 升级各浮层与刷新按键的 GPU 合成层开合旋转动效与键盘 `Escape` 焦点归位, 同时恢复账号管理页与全站一致的官方蓝加淡薰衣草会员头像渐变圆环.
+- 消除个人主页 7x52 热力图、分时段折线及会话四视图指针悬停扫描期间的强制同步回流, 并大幅缩减 VS Code 扩展精简渲染包体积. 引入指针交互会话级容器矩形缓存与单帧 `translate3d` 准星悬浮卡定位实现悬停移动零回流, 加固空账本与超 1B 峰值四边防裁切夹紧并对齐全站细字重上限, 同时从 IDE 精简构建目标中剥离桌面专属巨型模块使 VS Code Webview 渲染包体积立减 1.77 MB.
+
+### English
+- Optimized rendering performance, background hibernation, and GPU compositor micro-animations across all 12 monitoring cards in the Full Session Overview panel. Coalesces all `ResizeObserver` callbacks into single `requestAnimationFrame` ticks with integer-pixel short-circuiting, suspends animation loops while hidden or backgrounded for zero idle overhead, and upgrades view toggles, single-metric bar switches, drawers, tactile `:active` feedback, extreme-value guards, and `prefers-reduced-motion` fallbacks.
+- Eliminated idle polling and redundant DOM writes across the Compact Right Pane, 5-slot Morph Toolbar, and Sidebar Account Card while restoring the unified official blue-lavender paid avatar ring on the Accounts page. Adds fine-grained dirty checks, background visibility throttling, smooth GPU popover and refresh spin transitions, and `Escape` focus restoration.
+- Removed forced synchronous layout reflows during pointer hover across the 7x52 Activity Heatmap, time-slot trend crosshairs, and session inspection views via session-scoped container rect caching and `requestAnimationFrame`-batched `translate3d` positioning, hardened empty-ledger and `>1B` peak boundary clamping, unified `font-weight <= 500`, and trimmed 1.77 MB from the VS Code IDE slim Webview bundle by excluding desktop-only modules.
+
 ## v1.0.73 - 2026-12-21
 
 ### 简体中文

@@ -186,6 +186,45 @@
     return typeof root.querySelector === 'function' ? root.querySelector('#' + id) : null;
   }
 
+  function setAttrIfChanged(el, name, val) {
+    if (!el || typeof el.setAttribute !== 'function') return false;
+    const next = String(val);
+    if (typeof el.getAttribute === 'function' && el.getAttribute(name) === next) return false;
+    el.setAttribute(name, next);
+    return true;
+  }
+
+  function removeAttrIfPresent(el, name) {
+    if (!el || typeof el.removeAttribute !== 'function') return false;
+    if (typeof el.hasAttribute === 'function' && !el.hasAttribute(name)) return false;
+    if (typeof el.getAttribute === 'function' && el.getAttribute(name) === null) return false;
+    el.removeAttribute(name);
+    return true;
+  }
+
+  function setTextIfChanged(el, val) {
+    if (!el) return false;
+    const next = String(val ?? '');
+    if (el.textContent === next) return false;
+    el.textContent = next;
+    return true;
+  }
+
+  function setStylePropIfChanged(el, prop, val) {
+    if (!el || !el.style || typeof el.style.setProperty !== 'function') return false;
+    const next = String(val);
+    if (typeof el.style.getPropertyValue === 'function' && el.style.getPropertyValue(prop) === next) return false;
+    el.style.setProperty(prop, next);
+    return true;
+  }
+
+  function removeStylePropIfPresent(el, prop) {
+    if (!el || !el.style || typeof el.style.removeProperty !== 'function') return false;
+    if (typeof el.style.getPropertyValue === 'function' && !el.style.getPropertyValue(prop)) return false;
+    el.style.removeProperty(prop);
+    return true;
+  }
+
   /**
    * 规范化周期缩写为全插件统一大写 5H / 7D（不动内部 windowKey）
    */
@@ -534,9 +573,10 @@
       width: 24px; height: 28px; padding: 0; margin: 0; border-radius: 999px;
       border: 1px solid var(--ag-mtb-border); background: var(--ag-mtb-surface); color: var(--ag-mtb-text-secondary);
       cursor: pointer; outline: none; flex: 0 0 auto;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms cubic-bezier(0.22, 1.12, 0.36, 1);
     }
     .ag-v2-mtb-retract-handle:hover { background: var(--ag-mtb-btn-hover); color: var(--ag-mtb-text-primary); border-color: var(--ag-mtb-accent); }
+    .ag-v2-mtb-retract-handle:active:not(:disabled) { transform: scale(0.93); }
     .ag-v2-mtb-retract-handle:focus-visible { box-shadow: 0 0 0 2px var(--ag-mtb-accent); }
     .ag-v2-mtb-retract-handle[hidden] { display: none !important; }
     .ag-v2-mtb-retract-handle svg { width: 13px; height: 13px; display: block; transition: transform var(--ag-mtb-dur-open) var(--ag-mtb-ease-morph); }
@@ -548,13 +588,26 @@
     #ag-v2-mtb-slot-merged { order: 3; }
     #ag-v2-mtb-group-stats { order: 4; }
     #ag-v2-mtb-slot-cli { order: 5; }
+    @keyframes ag-v2-mtb-popover-in {
+      from {
+        opacity: 0;
+        transform: translate3d(0, -4px, 0) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+    }
     .ag-v2-mtb-quota-preview {
       display: none; position: absolute; top: calc(100% + 5px); inset-inline-start: 0;
-      z-index: 1; min-width: 86px; padding: 6px 9px; border-radius: 8px;
+      z-index: 1; min-width: 86px; max-width: min(260px, calc(100vw - 16px)); padding: 6px 9px; border-radius: 8px;
       border: 1px solid var(--ag-mtb-border); background: var(--ag-mtb-surface);
       color: var(--ag-mtb-text-primary); font-size: 11px; line-height: 1.5;
       text-align: start; white-space: pre-line; pointer-events: none;
       box-shadow: 0 4px 12px rgba(0,0,0,.14);
+      transform-origin: top left;
+      will-change: transform, opacity;
+      animation: ag-v2-mtb-popover-in 180ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
     }
     .ag-v2-mtb-root:not([data-retracted="true"]) #ag-v2-mtb-slot-ring-primary:is(:hover, :focus-visible) .ag-v2-mtb-quota-preview:not([popover]):not(:empty) { display: block; }
     .ag-v2-mtb-quota-preview:popover-open { display: block; }
@@ -563,6 +616,7 @@
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       font-size: 5.5px; font-weight: 500; line-height: 1; letter-spacing: -0.04em;
       font-variant-numeric: tabular-nums; color: var(--ag-mtb-text-primary); pointer-events: none;
+      transition: color 160ms ease, opacity 150ms ease;
     }
     /* 上下文百分比：从圆环正中心移到圆环右下角，与额度环 5H / 7D 角标同风格同基线。
        用半透明底色 + 细描边 + 投影保证压在橙 / 黄 / 红 / 蓝进度弧上仍然清晰；
@@ -597,13 +651,14 @@
       cursor: pointer;
       outline: none;
       flex: 0 0 auto;
-      transition: background-color 140ms ease, color 150ms ease;
+      transition: background-color 140ms ease, color 150ms ease, transform 120ms cubic-bezier(0.22, 1.12, 0.36, 1);
     }
     .ag-v2-mtb-slot:hover {
       background: var(--ag-mtb-btn-hover);
     }
-    .ag-v2-mtb-slot:active {
+    .ag-v2-mtb-slot:active:not(:disabled):not([aria-disabled="true"]) {
       background: var(--ag-mtb-btn-active);
+      transform: scale(0.94);
     }
     .ag-v2-mtb-slot:focus-visible,
     .ag-v2-mtb-sub-btn:focus-visible,
@@ -1229,10 +1284,10 @@
 
     @media (prefers-reduced-motion: reduce) {
       .ag-v2-mtb-root { --ag-mtb-dur-open: 0ms; --ag-mtb-dur-close: 0ms; --ag-mtb-dur-pill: 0ms; --ag-mtb-dur-flip: 0ms; }
-      .ag-v2-mtb-root *, .ag-v2-mtb-shell, .ag-v2-mtb-group, .ag-v2-mtb-pill, .ag-v2-mtb-sub-btn, .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation: none !important; }
+      .ag-v2-mtb-root *, .ag-v2-mtb-shell, .ag-v2-mtb-group, .ag-v2-mtb-pill, .ag-v2-mtb-sub-btn, .ag-v2-mtb-close-btn, .ag-v2-mtb-quota-preview, .ag-v2-mtb-svg--ring, .ag-v2-mtb-retract-handle { transition-duration: 0ms !important; animation: none !important; }
     }
     .ag-v2-mtb-root[data-reduced-motion="true"] { --ag-mtb-dur-open: 0ms; --ag-mtb-dur-close: 0ms; --ag-mtb-dur-pill: 0ms; --ag-mtb-dur-flip: 0ms; }
-    .ag-v2-mtb-root[data-reduced-motion="true"] *, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-shell, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-group, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-pill, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-sub-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation: none !important; }
+    .ag-v2-mtb-root[data-reduced-motion="true"] *, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-shell, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-group, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-pill, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-sub-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-close-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-quota-preview, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-svg--ring, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-retract-handle { transition-duration: 0ms !important; animation: none !important; }
   `;
 
   function svgEl(doc, tag, attrs = {}, children = []) {
@@ -1755,7 +1810,9 @@
         lastTtftSec: -1,
         needleAngle: NEEDLE_MIN_DEG,
         tokUnit: 'tok/s',
-        tokMax: 145
+        tokMax: 145,
+        geomSig: '',
+        isPageHidden: false
       };
       INSTANCE_MAP.set(root, st);
     }
@@ -1810,14 +1867,22 @@
     });
     if (matchedIdx < 0) return -1;
 
+    if (
+      groupEl.getAttribute('data-active-tool') === toolId
+      && items[matchedIdx]?.getAttribute('data-active') === 'true'
+      && (!groupId || st.activeTools[groupId] === toolId)
+    ) {
+      return matchedIdx;
+    }
+
     items.forEach((btn, idx) => {
       const active = idx === matchedIdx;
-      btn.setAttribute('data-active', active ? 'true' : 'false');
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      setAttrIfChanged(btn, 'data-active', active ? 'true' : 'false');
+      setAttrIfChanged(btn, 'aria-pressed', active ? 'true' : 'false');
     });
 
-    groupEl.setAttribute('data-active-tool', toolId);
-    groupEl.style?.setProperty?.('--ag-mtb-active-idx', String(matchedIdx));
+    setAttrIfChanged(groupEl, 'data-active-tool', toolId);
+    setStylePropIfChanged(groupEl, '--ag-mtb-active-idx', String(matchedIdx));
     if (groupId) st.activeTools[groupId] = toolId;
     return matchedIdx;
   }
@@ -1979,9 +2044,18 @@
     if (quotaSlot && typeof quotaPreview?.showPopover === 'function') {
       const positionQuotaPreview = () => {
         const rect = quotaSlot.getBoundingClientRect();
-        const viewportWidth = ownerDoc.documentElement.clientWidth;
-        quotaPreview.style.top = `${rect.bottom + 5}px`;
-        quotaPreview.style.left = `${Math.max(8, Math.min(rect.left, viewportWidth - quotaPreview.offsetWidth - 8))}px`;
+        const viewportWidth = ownerDoc?.documentElement?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280) || 1280;
+        const viewportHeight = ownerDoc?.documentElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800) || 800;
+        const previewW = quotaPreview.offsetWidth || 96;
+        const previewH = quotaPreview.offsetHeight || 44;
+        const clampedLeft = Math.max(8, Math.min(rect.left, viewportWidth - previewW - 8));
+        let nextTop = rect.bottom + 5;
+        if (nextTop + previewH > viewportHeight - 8 && rect.top - previewH - 5 >= 8) {
+          nextTop = rect.top - previewH - 5;
+        }
+        nextTop = Math.max(8, Math.min(nextTop, viewportHeight - previewH - 8));
+        quotaPreview.style.top = `${Math.round(nextTop)}px`;
+        quotaPreview.style.left = `${Math.round(clampedLeft)}px`;
       };
       const showQuotaPreview = () => {
         if (!quotaPreview.textContent || st.root.getAttribute('data-retracted') === 'true') return;
@@ -2025,18 +2099,37 @@
         clearPendingCollapseTimer(st);
         if (st.openGroupId) setGroupOpenState(st, st.openGroupId, false, true);
         if (mergedExpanded) {
-          st.root.setAttribute('data-merged-expanded', 'false');
-          byId(st.root, 'ag-v2-mtb-slot-merged')?.setAttribute('aria-expanded', 'false');
+          setAttrIfChanged(st.root, 'data-merged-expanded', 'false');
+          setAttrIfChanged(byId(st.root, 'ag-v2-mtb-slot-merged'), 'aria-expanded', 'false');
         }
       }
+    };
+    const focusSafely = (el) => {
+      if (!el || typeof el.focus !== 'function') return;
+      try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch { } }
     };
     const handleKeyDown = (evt) => {
       if (evt?.key === 'Escape') {
         st.hideQuotaPreview?.();
-        if (st.openGroupId) { clearPendingCollapseTimer(st); setGroupOpenState(st, st.openGroupId, false, true); }
+        const rootNode = typeof st.root.getRootNode === 'function' ? st.root.getRootNode() : null;
+        const activeEl = rootNode?.activeElement || ownerDoc?.activeElement || null;
+        if (st.openGroupId) {
+          const closingGroupId = st.openGroupId;
+          clearPendingCollapseTimer(st);
+          setGroupOpenState(st, closingGroupId, false, true);
+          const grpEl = st.root.querySelector?.(`.ag-v2-mtb-group[data-group="${closingGroupId}"]`);
+          if (grpEl && (!activeEl || grpEl.contains?.(activeEl))) {
+            const repBtn = grpEl.querySelector?.('.ag-v2-mtb-sub-btn[data-active="true"]');
+            focusSafely(repBtn);
+          }
+        }
         if (st.root.getAttribute('data-merged-expanded') === 'true') {
-          st.root.setAttribute('data-merged-expanded', 'false');
-          byId(st.root, 'ag-v2-mtb-slot-merged')?.setAttribute('aria-expanded', 'false');
+          setAttrIfChanged(st.root, 'data-merged-expanded', 'false');
+          const mergedBtn = byId(st.root, 'ag-v2-mtb-slot-merged');
+          setAttrIfChanged(mergedBtn, 'aria-expanded', 'false');
+          if (!activeEl || shell.contains?.(activeEl)) {
+            focusSafely(mergedBtn);
+          }
         }
       }
     };
@@ -2052,24 +2145,40 @@
     });
     const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
+      let blurSyncTimer = null;
       const isMtbPageHidden = () => {
         try {
-          if (ownerDoc.hidden) return true;
+          if (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden') return true;
           if (ownerWin && (Number(ownerWin.screenX) <= -10000 || Number(ownerWin.screenY) <= -10000)) return true;
         } catch { }
         return false;
       };
       const syncPageHidden = () => {
         try {
-          const nextVal = isMtbPageHidden() ? 'true' : 'false';
-          if (st.root && st.root.getAttribute?.('data-page-hidden') !== nextVal) {
-            st.root.setAttribute?.('data-page-hidden', nextVal);
+          const hiddenNow = isMtbPageHidden();
+          const wasHidden = st.isPageHidden;
+          st.isPageHidden = hiddenNow;
+          const nextVal = hiddenNow ? 'true' : 'false';
+          if (st.root) {
+            setAttrIfChanged(st.root, 'data-page-hidden', nextVal);
+          }
+          if (wasHidden && !hiddenNow) {
+            st.updateQuotaPreviewPosition?.();
           }
         } catch { }
       };
       const onBlurSyncHidden = () => {
         syncPageHidden();
-        try { setTimeout(syncPageHidden, 80); } catch { }
+        if (blurSyncTimer) {
+          try { clearTimeout(blurSyncTimer); } catch { }
+          blurSyncTimer = null;
+        }
+        try {
+          blurSyncTimer = setTimeout(() => {
+            blurSyncTimer = null;
+            syncPageHidden();
+          }, 80);
+        } catch { }
       };
       syncPageHidden();
       ownerDoc.addEventListener('visibilitychange', syncPageHidden);
@@ -2081,6 +2190,10 @@
       ownerDoc.addEventListener('click', handleOutsidePointerDown, true);
       ownerDoc.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => {
+        if (blurSyncTimer) {
+          try { clearTimeout(blurSyncTimer); } catch { }
+          blurSyncTimer = null;
+        }
         ownerDoc.removeEventListener('visibilitychange', syncPageHidden);
         ownerWin?.removeEventListener?.('resize', syncPageHidden);
         ownerWin?.removeEventListener?.('focus', syncPageHidden);
@@ -2163,7 +2276,7 @@
     if (data.layoutMode === 'submenu' || data.layoutMode === 'flat') {
       if (st.layoutMode !== data.layoutMode) {
         st.layoutMode = data.layoutMode;
-        rootEl.setAttribute('data-layout', data.layoutMode);
+        setAttrIfChanged(rootEl, 'data-layout', data.layoutMode);
         if (data.layoutMode === 'flat' && st.openGroupId === 'ttft-group') {
           clearPendingCollapseTimer(st);
           setGroupOpenState(st, 'ttft-group', false, false);
@@ -2173,7 +2286,7 @@
 
     if (data.labelSize === 'xs' || data.labelSize === 'sm' || data.labelSize === 'md') {
       st.labelSize = data.labelSize;
-      rootEl.setAttribute('data-label-size', data.labelSize);
+      setAttrIfChanged(rootEl, 'data-label-size', data.labelSize);
     }
 
     // 按用户选定的实际像素字号渲染五槽位胶囊读数（tok/s 与 TTFT），避免非整数倍 scale 缩放发虚，
@@ -2182,75 +2295,84 @@
     const effectiveMetricPx = hasCustomMetricPx
       ? clamp(Math.round(Number(data.metricFontSizePx)), 8, 14)
       : (st.metricFontSizePx || (st.labelSize === 'xs' ? 9 : (st.labelSize === 'md' ? 11 : 10)));
-    st.metricFontSizePx = effectiveMetricPx;
-    rootEl.setAttribute('data-metric-font-size', String(effectiveMetricPx));
-    rootEl.style?.setProperty?.('--ag-mtb-micro-scale', '1');
-    rootEl.style?.setProperty?.('--ag-mtb-micro-font-size', `${effectiveMetricPx}px`);
-    const iconPx = effectiveMetricPx <= 10 ? 17 : (effectiveMetricPx <= 12 ? 15 : 14);
-    const microWrapH = effectiveMetricPx + 2;
-    rootEl.style?.setProperty?.('--ag-mtb-metric-icon-size', `${iconPx}px`);
-    rootEl.style?.setProperty?.('--ag-mtb-micro-wrap-h', `${microWrapH}px`);
     const tierForGeom = (typeof data.widthTier === 'string' && ['full', 'compact-labels', 'merged', 'minimal'].includes(data.widthTier))
       ? data.widthTier
       : (rootEl.getAttribute('data-width-tier') || 'full');
     const isNarrowTier = tierForGeom !== 'full' || data.compact === true || rootEl.getAttribute('data-compact') === 'true';
-    const baseHeightPx = isNarrowTier ? 34 : 36;
-    const minHeightForStack = iconPx + microWrapH + 10;
-    const computedHeightPx = Math.max(baseHeightPx, minHeightForStack);
-    const baseSlotPx = isNarrowTier ? 34 : 42;
-    const extraSlotPx = effectiveMetricPx > 10 ? (effectiveMetricPx - 10) * 5 : 0;
-    const computedSlotPx = baseSlotPx + extraSlotPx;
-    if (effectiveMetricPx > 10 || computedHeightPx > baseHeightPx) {
-      rootEl.style?.setProperty?.('--ag-mtb-height', `${computedHeightPx}px`);
-      rootEl.style?.setProperty?.('--ag-mtb-slot', `${computedSlotPx}px`);
-    } else {
-      rootEl.style?.removeProperty?.('--ag-mtb-height');
-      rootEl.style?.removeProperty?.('--ag-mtb-slot');
+    const nextGeomSig = `${effectiveMetricPx}|${isNarrowTier ? 1 : 0}`;
+    if (st.geomSig !== nextGeomSig) {
+      st.geomSig = nextGeomSig;
+      st.metricFontSizePx = effectiveMetricPx;
+      setAttrIfChanged(rootEl, 'data-metric-font-size', String(effectiveMetricPx));
+      setStylePropIfChanged(rootEl, '--ag-mtb-micro-scale', '1');
+      setStylePropIfChanged(rootEl, '--ag-mtb-micro-font-size', `${effectiveMetricPx}px`);
+      const iconPx = effectiveMetricPx <= 10 ? 17 : (effectiveMetricPx <= 12 ? 15 : 14);
+      const microWrapH = effectiveMetricPx + 2;
+      setStylePropIfChanged(rootEl, '--ag-mtb-metric-icon-size', `${iconPx}px`);
+      setStylePropIfChanged(rootEl, '--ag-mtb-micro-wrap-h', `${microWrapH}px`);
+      const baseHeightPx = isNarrowTier ? 34 : 36;
+      const minHeightForStack = iconPx + microWrapH + 10;
+      const computedHeightPx = Math.max(baseHeightPx, minHeightForStack);
+      const baseSlotPx = isNarrowTier ? 34 : 42;
+      const extraSlotPx = effectiveMetricPx > 10 ? (effectiveMetricPx - 10) * 5 : 0;
+      const computedSlotPx = baseSlotPx + extraSlotPx;
+      if (effectiveMetricPx > 10 || computedHeightPx > baseHeightPx) {
+        setStylePropIfChanged(rootEl, '--ag-mtb-height', `${computedHeightPx}px`);
+        setStylePropIfChanged(rootEl, '--ag-mtb-slot', `${computedSlotPx}px`);
+      } else {
+        removeStylePropIfPresent(rootEl, '--ag-mtb-height');
+        removeStylePropIfPresent(rootEl, '--ag-mtb-slot');
+      }
     }
 
     if (typeof data.speedMultiplier === 'number' && Number.isFinite(data.speedMultiplier)) {
       const nextMult = clamp(data.speedMultiplier, 0.25, 5);
-      st.speedMult = nextMult;
-      rootEl.style?.setProperty?.('--ag-mtb-speed-mult', String(nextMult));
-      rootEl.setAttribute('data-speed-multiplier', String(nextMult));
+      if (st.speedMult !== nextMult || rootEl.getAttribute('data-speed-multiplier') !== String(nextMult)) {
+        st.speedMult = nextMult;
+        setStylePropIfChanged(rootEl, '--ag-mtb-speed-mult', String(nextMult));
+        setAttrIfChanged(rootEl, 'data-speed-multiplier', String(nextMult));
+      }
     }
 
     if (typeof data.reducedMotion === 'boolean') {
       st.reducedMotion = data.reducedMotion;
-      rootEl.setAttribute('data-reduced-motion', data.reducedMotion ? 'true' : 'false');
+      setAttrIfChanged(rootEl, 'data-reduced-motion', data.reducedMotion ? 'true' : 'false');
     }
 
     if (typeof data.compact === 'boolean') {
-      rootEl.setAttribute('data-compact', data.compact ? 'true' : 'false');
+      setAttrIfChanged(rootEl, 'data-compact', data.compact ? 'true' : 'false');
     }
     if (typeof data.widthTier === 'string' && ['full', 'compact-labels', 'merged', 'minimal'].includes(data.widthTier)) {
       const prevTier = rootEl.getAttribute('data-width-tier');
-      rootEl.setAttribute('data-width-tier', data.widthTier);
+      setAttrIfChanged(rootEl, 'data-width-tier', data.widthTier);
       if (prevTier !== data.widthTier) {
-        rootEl.setAttribute('data-merged-expanded', 'false');
-        byId(root, 'ag-v2-mtb-slot-merged')?.setAttribute('aria-expanded', 'false');
+        setAttrIfChanged(rootEl, 'data-merged-expanded', 'false');
+        setAttrIfChanged(byId(root, 'ag-v2-mtb-slot-merged'), 'aria-expanded', 'false');
         if ((data.widthTier === 'merged' || data.widthTier === 'minimal') && st.openGroupId) {
           setGroupOpenState(st, st.openGroupId, false, false);
         }
       }
     }
     if (typeof data.retracted === 'boolean') {
-      rootEl.setAttribute('data-retracted', data.retracted ? 'true' : 'false');
+      setAttrIfChanged(rootEl, 'data-retracted', data.retracted ? 'true' : 'false');
       if (data.retracted) st.hideQuotaPreview?.();
       if (data.retracted && st.openGroupId) { clearPendingCollapseTimer(st); setGroupOpenState(st, st.openGroupId, false, false); }
     }
     const retractHandleEl = byId(root, 'ag-v2-mtb-retract-handle');
     if (retractHandleEl) {
-      if (typeof data.showRetractHandle === 'boolean') retractHandleEl.hidden = !data.showRetractHandle;
+      if (typeof data.showRetractHandle === 'boolean') {
+        const nextHidden = !data.showRetractHandle;
+        if (retractHandleEl.hidden !== nextHidden) retractHandleEl.hidden = nextHidden;
+      }
       const isRet = rootEl.getAttribute('data-retracted') === 'true';
-      retractHandleEl.setAttribute('aria-expanded', isRet ? 'false' : 'true');
+      setAttrIfChanged(retractHandleEl, 'aria-expanded', isRet ? 'false' : 'true');
       if (typeof data.retractHandleLabel === 'string' && data.retractHandleLabel) {
-        retractHandleEl.setAttribute('aria-label', data.retractHandleLabel);
-        retractHandleEl.title = data.retractHandleLabel;
+        setAttrIfChanged(retractHandleEl, 'aria-label', data.retractHandleLabel);
+        if (retractHandleEl.title !== data.retractHandleLabel) retractHandleEl.title = data.retractHandleLabel;
       }
     }
 
-    // Slot 1: 额度圆环
+    // Slot 1: 额度圆环（细粒度脏检查：相同 dashoffset / status / preview 不重复写 DOM）
     if (data.primaryRing && typeof data.primaryRing === 'object') {
       const pct = clamp(Number(data.primaryRing.percent) || 0, 0, 100);
       const arc = byId(root, 'ag-v2-mtb-ring-primary-arc');
@@ -2258,29 +2380,30 @@
       const b5El = byId(root, 'ag-v2-mtb-quota-badge-5h');
       const b7El = byId(root, 'ag-v2-mtb-quota-badge-7d');
       if (arc) {
-        arc.setAttribute('stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(4));
+        setAttrIfChanged(arc, 'stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(4));
       }
       if (slot) {
-        if (data.primaryRing.status) slot.setAttribute('data-status', String(data.primaryRing.status));
+        if (data.primaryRing.status) setAttrIfChanged(slot, 'data-status', String(data.primaryRing.status));
         if (typeof data.primaryRing.activeWindow === 'string') {
           const aw = data.primaryRing.activeWindow;
-          slot.setAttribute('data-quota-window', aw);
-          if (b5El) b5El.setAttribute('data-active', aw === '5h' || aw === 'both' ? 'true' : 'false');
-          if (b7El) b7El.setAttribute('data-active', aw === '7d' || aw === 'weekly' || aw === 'both' ? 'true' : 'false');
+          setAttrIfChanged(slot, 'data-quota-window', aw);
+          if (b5El) setAttrIfChanged(b5El, 'data-active', aw === '5h' || aw === 'both' ? 'true' : 'false');
+          if (b7El) setAttrIfChanged(b7El, 'data-active', aw === '7d' || aw === 'weekly' || aw === 'both' ? 'true' : 'false');
         }
         if (typeof data.primaryRing.refreshing === 'boolean') {
-          slot.setAttribute('data-refreshing', data.primaryRing.refreshing ? 'true' : 'false');
+          setAttrIfChanged(slot, 'data-refreshing', data.primaryRing.refreshing ? 'true' : 'false');
         }
         if (typeof data.primaryRing.tooltip === 'string') {
           const preview = byId(root, 'ag-v2-mtb-quota-preview');
           if (preview && typeof data.primaryRing.preview === 'string') {
-            if (preview.textContent !== data.primaryRing.preview) preview.textContent = data.primaryRing.preview;
-            st.updateQuotaPreviewPosition?.();
-            slot.removeAttribute('title');
+            if (setTextIfChanged(preview, data.primaryRing.preview)) {
+              st.updateQuotaPreviewPosition?.();
+            }
+            removeAttrIfPresent(slot, 'title');
           } else {
-            slot.setAttribute('title', data.primaryRing.tooltip);
+            setAttrIfChanged(slot, 'title', data.primaryRing.tooltip);
           }
-          slot.setAttribute('aria-label', data.primaryRing.tooltip);
+          setAttrIfChanged(slot, 'aria-label', data.primaryRing.tooltip);
         }
       }
     }
@@ -2292,18 +2415,19 @@
       const slot = byId(root, 'ag-v2-mtb-slot-ring-secondary');
       const pctEl = byId(root, 'ag-v2-mtb-context-pct');
       if (arc) {
-        arc.setAttribute('stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(4));
+        setAttrIfChanged(arc, 'stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(4));
       }
       if (pctEl) {
-        pctEl.textContent = typeof data.secondaryRing.pctText === 'string'
+        const nextPctTxt = typeof data.secondaryRing.pctText === 'string'
           ? data.secondaryRing.pctText
           : (data.secondaryRing.hasValue === false ? '--%' : `${Math.round(pct)}%`);
+        setTextIfChanged(pctEl, nextPctTxt);
       }
       if (slot) {
-        if (data.secondaryRing.status) slot.setAttribute('data-status', String(data.secondaryRing.status));
+        if (data.secondaryRing.status) setAttrIfChanged(slot, 'data-status', String(data.secondaryRing.status));
         if (typeof data.secondaryRing.tooltip === 'string') {
-          slot.setAttribute('title', data.secondaryRing.tooltip);
-          slot.setAttribute('aria-label', data.secondaryRing.tooltip);
+          setAttrIfChanged(slot, 'title', data.secondaryRing.tooltip);
+          setAttrIfChanged(slot, 'aria-label', data.secondaryRing.tooltip);
         }
       }
     }
@@ -2314,10 +2438,10 @@
       const ttftLabel = byId(root, 'ag-v2-mtb-ttft-label');
       const running = Boolean(data.ttft.running);
       st.ttftRunning = running;
-      rootEl.setAttribute('data-ttft-running', running ? 'true' : 'false');
+      setAttrIfChanged(rootEl, 'data-ttft-running', running ? 'true' : 'false');
 
       if (typeof data.ttft.displayText === 'string') {
-        if (ttftLabel) ttftLabel.textContent = data.ttft.displayText;
+        if (ttftLabel) setTextIfChanged(ttftLabel, data.ttft.displayText);
       } else {
         const rawSec = data.ttft.elapsedSeconds;
         const hasSec = rawSec != null && Number.isFinite(Number(rawSec)) && Number(rawSec) >= 0;
@@ -2328,13 +2452,13 @@
           }
           st.lastTtftSec = floored;
           st.ttftElapsed = floored;
-          hgSvg?.style?.setProperty?.('--ag-mtb-hg-turns', String(st.ttftTurns));
+          setStylePropIfChanged(hgSvg, '--ag-mtb-hg-turns', String(st.ttftTurns));
         } else {
           if (!running) st.lastTtftSec = -1;
           st.ttftElapsed = hasSec ? Math.floor(Number(rawSec)) : null;
         }
         if (ttftLabel) {
-          ttftLabel.textContent = hasSec ? formatTtftElapsedSeconds(rawSec) : '--';
+          setTextIfChanged(ttftLabel, hasSec ? formatTtftElapsedSeconds(rawSec) : '--');
         }
       }
     }
@@ -2344,9 +2468,7 @@
       const nextPhase = typeof data.tokSpeed.phase === 'string'
         ? data.tokSpeed.phase
         : (typeof data.phase === 'string' ? data.phase : 'idle');
-      if (rootEl.getAttribute('data-speed-phase') !== nextPhase) {
-        rootEl.setAttribute('data-speed-phase', nextPhase);
-      }
+      setAttrIfChanged(rootEl, 'data-speed-phase', nextPhase);
       if (typeof data.tokSpeed.max === 'number' && data.tokSpeed.max > 0) {
         st.tokMax = data.tokSpeed.max;
       }
@@ -2359,30 +2481,30 @@
       const hasVal = val != null && Number.isFinite(Number(val)) && Number(val) >= 0;
       st.needleAngle = hasVal ? tokRateToNeedleAngle(val, st.tokMax) : NEEDLE_MIN_DEG;
       if (needleEl) {
-        needleEl.setAttribute('transform', `rotate(${st.needleAngle} 12 15.2)`);
+        setAttrIfChanged(needleEl, 'transform', `rotate(${st.needleAngle} 12 15.2)`);
       }
       if (tokLabel) {
         const numSpan = byId(root, 'ag-v2-mtb-tok-num');
         const unitSpan = byId(root, 'ag-v2-mtb-tok-unit');
         if (numSpan && unitSpan) {
           if (typeof data.tokSpeed.displayText === 'string') {
-            numSpan.textContent = data.tokSpeed.displayText;
-            unitSpan.textContent = '';
+            setTextIfChanged(numSpan, data.tokSpeed.displayText);
+            setTextIfChanged(unitSpan, '');
           } else if (hasVal) {
             const n = Number(val);
-            numSpan.textContent = n === 0 ? '0' : String(Math.round(n));
-            unitSpan.textContent = ` ${st.tokUnit}`;
+            setTextIfChanged(numSpan, n === 0 ? '0' : String(Math.round(n)));
+            setTextIfChanged(unitSpan, ` ${st.tokUnit}`);
           } else {
-            numSpan.textContent = '--';
-            unitSpan.textContent = ` ${st.tokUnit}`;
+            setTextIfChanged(numSpan, '--');
+            setTextIfChanged(unitSpan, ` ${st.tokUnit}`);
           }
         } else if (typeof data.tokSpeed.displayText === 'string') {
-          tokLabel.textContent = data.tokSpeed.displayText;
+          setTextIfChanged(tokLabel, data.tokSpeed.displayText);
         } else if (hasVal) {
           const n = Number(val);
-          tokLabel.textContent = `${n === 0 ? '0' : Math.round(n)} ${st.tokUnit}`;
+          setTextIfChanged(tokLabel, `${n === 0 ? '0' : Math.round(n)} ${st.tokUnit}`);
         } else {
-          tokLabel.textContent = `-- ${st.tokUnit}`;
+          setTextIfChanged(tokLabel, `-- ${st.tokUnit}`);
         }
       }
     }
@@ -2401,18 +2523,18 @@
     if (data.cli && typeof data.cli === 'object') {
       const cliBtn = byId(root, 'ag-v2-mtb-slot-cli');
       if (cliBtn) {
-        cliBtn.setAttribute('data-selected', data.cli.active ? 'true' : 'false');
+        setAttrIfChanged(cliBtn, 'data-selected', data.cli.active ? 'true' : 'false');
         if (typeof data.cli.colorMode === 'string' && VALID_CLI_COLOR_MODES.includes(data.cli.colorMode)) {
-          cliBtn.setAttribute('data-cli-color-mode', data.cli.colorMode);
+          setAttrIfChanged(cliBtn, 'data-cli-color-mode', data.cli.colorMode);
         }
         if (typeof data.cli.customColor === 'string' && data.cli.customColor.trim()) {
-          cliBtn.style?.setProperty?.('--ag-mtb-cli-custom-color', data.cli.customColor.trim());
+          setStylePropIfChanged(cliBtn, '--ag-mtb-cli-custom-color', data.cli.customColor.trim());
         } else if (data.cli.customColor === '') {
-          cliBtn.style?.removeProperty?.('--ag-mtb-cli-custom-color');
+          removeStylePropIfPresent(cliBtn, '--ag-mtb-cli-custom-color');
         }
         if (typeof data.cli.tooltip === 'string') {
-          cliBtn.setAttribute('title', data.cli.tooltip);
-          cliBtn.setAttribute('aria-label', data.cli.tooltip);
+          setAttrIfChanged(cliBtn, 'title', data.cli.tooltip);
+          setAttrIfChanged(cliBtn, 'aria-label', data.cli.tooltip);
         }
       }
     }
@@ -2447,16 +2569,17 @@
     let uiHandle = null;
     let currentWidthTier = 'full';
     let currentRetracted = false;
+    let lastAppliedCopyLang = '';
     let disposed = false;
 
     function syncStatusPinDom() {
       if (!rootEl) return;
       const grp = byId(rootEl, 'ag-v2-mtb-group-ttft');
-      if (grp) grp.setAttribute('data-status-pin-mode', statusPinMode);
+      if (grp) setAttrIfChanged(grp, 'data-status-pin-mode', statusPinMode);
       const bTtft = byId(rootEl, 'ag-v2-mtb-tool-ttft');
       const bSpeed = byId(rootEl, 'ag-v2-mtb-tool-tok-speed');
-      if (bTtft) bTtft.setAttribute('data-pinned', statusPinMode === 'ttft' ? 'true' : 'false');
-      if (bSpeed) bSpeed.setAttribute('data-pinned', statusPinMode === 'tok-speed' ? 'true' : 'false');
+      if (bTtft) setAttrIfChanged(bTtft, 'data-pinned', statusPinMode === 'ttft' ? 'true' : 'false');
+      if (bSpeed) setAttrIfChanged(bSpeed, 'data-pinned', statusPinMode === 'tok-speed' ? 'true' : 'false');
     }
 
     function setStatusPinMode(nextMode, opts = {}) {
@@ -2647,7 +2770,7 @@
       if (snapshot.lang) lang = resolveLang(snapshot.lang);
       const copy = getMtbCopy(lang);
       const visible = snapshot.auxViewerVisible !== false;
-      rootEl.hidden = !visible;
+      if (rootEl.hidden !== !visible) rootEl.hidden = !visible;
       if (!visible) {
         uiHandle?.closeAll?.();
         return { applied: true, visible: false };
@@ -2712,16 +2835,20 @@
       if (typeof snapshot.retracted === 'boolean') currentRetracted = snapshot.retracted;
       const showRetractHandle = typeof snapshot.showRetractHandle === 'boolean' ? snapshot.showRetractHandle : currentRetracted;
       const retractHandleLabel = currentRetracted ? copy.retractHandleExpandAria : copy.retractHandleCollapseAria;
-      byId(rootEl, 'ag-v2-mtb-tool-stats-bars')?.setAttribute('aria-label', copy.statsBarsAria);
-      byId(rootEl, 'ag-v2-mtb-tool-stats-bars')?.setAttribute('title', copy.statsBarsAria);
-      byId(rootEl, 'ag-v2-mtb-tool-stats-trend')?.setAttribute('aria-label', copy.statsTrendAria);
-      byId(rootEl, 'ag-v2-mtb-tool-stats-trend')?.setAttribute('title', copy.statsTrendAria);
-      byId(rootEl, 'ag-v2-mtb-tool-stats-donut')?.setAttribute('aria-label', copy.statsDonutAria);
-      byId(rootEl, 'ag-v2-mtb-tool-stats-donut')?.setAttribute('title', copy.statsDonutAria);
-      byId(rootEl, 'ag-v2-mtb-tool-account-switch')?.setAttribute('aria-label', copy.accountAria);
-      byId(rootEl, 'ag-v2-mtb-tool-account-switch')?.setAttribute('title', copy.accountAria);
-      byId(rootEl, 'ag-v2-mtb-slot-merged')?.setAttribute('aria-label', copy.mergedToolsAria);
-      byId(rootEl, 'ag-v2-mtb-slot-merged')?.setAttribute('title', copy.mergedToolsAria);
+      if (lastAppliedCopyLang !== lang) {
+        lastAppliedCopyLang = lang;
+        const syncStaticBtnCopy = (id, text) => {
+          const btn = byId(rootEl, id);
+          if (!btn) return;
+          setAttrIfChanged(btn, 'aria-label', text);
+          setAttrIfChanged(btn, 'title', text);
+        };
+        syncStaticBtnCopy('ag-v2-mtb-tool-stats-bars', copy.statsBarsAria);
+        syncStaticBtnCopy('ag-v2-mtb-tool-stats-trend', copy.statsTrendAria);
+        syncStaticBtnCopy('ag-v2-mtb-tool-stats-donut', copy.statsDonutAria);
+        syncStaticBtnCopy('ag-v2-mtb-tool-account-switch', copy.accountAria);
+        syncStaticBtnCopy('ag-v2-mtb-slot-merged', copy.mergedToolsAria);
+      }
 
       // 6) 槽位 3 智能自动切换（等待首字 -> 沙漏；流式输出 -> tok/s）与手动锁定协调
       let resolvedActiveTools = snapshot.activeTools ? { ...snapshot.activeTools } : undefined;
@@ -2797,6 +2924,7 @@
     }
 
     function unmount() {
+      lastAppliedCopyLang = '';
       if (quotaPulseTimer) {
         try { clearTimeout(quotaPulseTimer); } catch { }
         quotaPulseTimer = null;

@@ -43,7 +43,9 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'theme-tri-switch.js',
   'turn-branch.js',
   'right-pane-session.js',
+  'full-session-panel.js',
   'compact-right-pane.js',
+  'external-models-ui.js',
   'aux-quick-switch.js',
   'plan-page-redesign.js',
   // The comparison module is mounted exclusively by the desktop profile.

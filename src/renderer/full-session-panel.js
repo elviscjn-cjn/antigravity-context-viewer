@@ -281,17 +281,167 @@
   }
 
   function formatTokK(tokens) {
-    const n = Number(tokens) || 0;
-    if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
-    if (Math.abs(n) >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+    const n = Number(tokens);
+    if (!Number.isFinite(n)) return '0';
+    const a = Math.abs(n);
+    if (a >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+    if (a >= 1e8) return `${(n / 1e6).toFixed(0)}M`;
+    if (a >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+    if (a >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
     return String(Math.round(n));
   }
 
   function formatTokM(tokens) {
-    const n = Number(tokens) || 0;
-    if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
-    if (Math.abs(n) >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+    const n = Number(tokens);
+    if (!Number.isFinite(n)) return '0';
+    const a = Math.abs(n);
+    if (a >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+    if (a >= 1e8) return `${(n / 1e6).toFixed(0)}M`;
+    if (a >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+    if (a >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
     return String(Math.round(n));
+  }
+
+  const FSP_WAVE1A_MOTION_EDGE_CSS = `
+/* Wave1A GPU 合成层微动效、按压手感、键盘焦点与窄宽边缘态保护 */
+#fsp-root .fsp-pbtn,
+#fsp-root .fsp-cbtn,
+#fsp-root .fsp-gbtn,
+#fsp-root .fsp-fbtn,
+#fsp-root .fsp-spotbtn,
+#fsp-root .fsp-fspill,
+#fsp-root .fsp-fsbtn,
+#fsp-root .fsp-catpill,
+#fsp-root .fsp-ppill,
+#fsp-root .fsp-tabs button,
+#fsp-root .fsp-vseg button,
+#fsp-root .fsp-spb,
+#fsp-root .fsp-cacts button,
+#fsp-root .fsp-csave button,
+#fsp-root .fsp-drawer button,
+#fsp-root .fsp-card button[data-fsp-dim],
+#fsp-root .fsp-card button[data-tok],
+#fsp-root .fsp-card button[data-phase],
+#fsp-root .fsp-card button[data-vw],
+#fsp-root .fsp-card .ib,
+.fsp-pbar .fsp-pbtn,
+.fsp-pbar .fsp-cbtn,
+.fsp-pbar .fsp-gbtn {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#fsp-root .fsp-vseg-ind,
+#fsp-root .fsp-tabs .ind,
+#fsp-root .vw-ind {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#fsp-root .fsp-custpop.fsp-on,
+#fsp-root .fsp-qpop.fsp-on {
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+#fsp-root .fsp-drawer.fsp-on,
+#fsp-root .fsp-drawer-backdrop {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#fsp-root .fsp-pbtn:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-cbtn:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-gbtn:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-fbtn:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-spotbtn:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-fspill:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-fsbtn:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-catpill:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-ppill:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-tabs button:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-vseg button:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-spb:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-cacts button:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-csave button:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-drawer button:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-card button[data-fsp-dim]:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-card button[data-tok]:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-card button[data-phase]:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-card button[data-vw]:active:not(:disabled):not([aria-disabled="true"]),
+#fsp-root .fsp-card .ib:active:not(:disabled):not([aria-disabled="true"]),
+.fsp-pbar button:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+#fsp-root button:focus-visible,
+#fsp-root [role="button"]:focus-visible,
+#fsp-root [tabindex]:focus-visible,
+.fsp-pbar button:focus-visible {
+  outline: 2px solid var(--fsp-ui-accent, #338CED);
+  outline-offset: 1px;
+}
+/* 超长文件路径与终端命令弹性省略，避免窄卡横向溢出 */
+#fsp-root .fsp-card .path,
+#fsp-root .fsp-card .fp,
+#fsp-root .fsp-card .cmd,
+#fsp-root .fsp-card .fn,
+#fsp-root .fsp-card .fsp-fpath,
+#fsp-root .fsp-card .fsp-cmdtxt,
+#fsp-root .fsp-card td.path,
+#fsp-root .fsp-card td.cmd,
+#fsp-root .fsp-card .row-name,
+#fsp-root .fsp-drawer .fsp-dpath {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#fsp-root .fsp-drawer pre,
+#fsp-root .fsp-drawer code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+@media (prefers-reduced-motion: reduce) {
+  #fsp-root .fsp-pbtn,
+  #fsp-root .fsp-cbtn,
+  #fsp-root .fsp-gbtn,
+  #fsp-root .fsp-fbtn,
+  #fsp-root .fsp-spotbtn,
+  #fsp-root .fsp-fspill,
+  #fsp-root .fsp-fsbtn,
+  #fsp-root .fsp-catpill,
+  #fsp-root .fsp-ppill,
+  #fsp-root .fsp-tabs button,
+  #fsp-root .fsp-vseg button,
+  #fsp-root .fsp-vseg-ind,
+  #fsp-root .fsp-tabs .ind,
+  #fsp-root .vw-ind,
+  #fsp-root .fsp-spb,
+  #fsp-root .fsp-cacts button,
+  #fsp-root .fsp-csave button,
+  #fsp-root .fsp-drawer,
+  #fsp-root .fsp-drawer button,
+  #fsp-root .fsp-drawer-backdrop,
+  #fsp-root .fsp-custpop,
+  #fsp-root .fsp-qpop,
+  #fsp-root .fsp-card button,
+  .fsp-pbar button {
+    animation: none !important;
+    transition: none !important;
+  }
+  #fsp-root button:active:not(:disabled),
+  .fsp-pbar button:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+`;
+
+  function ensureFspWave1aStyleInjected(rootEl) {
+    try {
+      if (typeof document === 'undefined') return;
+      const rootNode = (rootEl && typeof rootEl.getRootNode === 'function') ? rootEl.getRootNode() : null;
+      const targetParent = (rootNode && rootNode !== document && typeof rootNode.appendChild === 'function')
+        ? rootNode
+        : document.head;
+      if (!targetParent || typeof targetParent.querySelector !== 'function') return;
+      if (targetParent.querySelector('#fsp-wave1a-motion-edge-style')) return;
+      const stEl = document.createElement('style');
+      stEl.id = 'fsp-wave1a-motion-edge-style';
+      stEl.textContent = FSP_WAVE1A_MOTION_EDGE_CSS;
+      targetParent.appendChild(stEl);
+    } catch { }
   }
 
   function fspFiniteNum(v) {
@@ -1239,9 +1389,13 @@
       rafId: 0,
       resizeObserver: null,
       resizeRafId: 0,
+      roHeightRafId: 0,
+      needsRedrawOnVisible: false,
       resizeAnimClearTimer: null,
       lastObservedStageW: 0,
       lastObservedStageH: 0,
+      lastObservedIntW: 0,
+      lastObservedIntH: 0,
       lastPanelH: 720,
       lastOverheadH: 96,
       lastStagePadX: 0,
@@ -1825,7 +1979,7 @@
           const raw = row.sv?.[ci];
           const num = typeof raw === 'number' && Number.isFinite(raw) ? Math.abs(raw) : null;
           absVals[ri] = num;
-          if (num != null && num < 1e9 && num > peakVal) {
+          if (num != null && num < 1e12 && num > peakVal) {
             peakVal = num;
             peakIdx = ri;
           }
@@ -5386,6 +5540,15 @@
       const anchorX = localCvLeft + X;
       const anchorY = localCvTop + Y;
 
+      const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : rootW;
+      const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : rootH;
+      const visLeftLocal = Math.max(6, Math.round(-rootRect.left + 8));
+      const visRightLocal = Math.min(rootW - 6, Math.round(vw - rootRect.left - 8));
+      const visTopLocal = Math.max(4, Math.round(-rootRect.top + 6));
+      const visBottomLocal = Math.min(rootH - 4, Math.round(vh - rootRect.top - 8));
+      const maxLeftLocal = Math.max(visLeftLocal, visRightLocal - tipW);
+      const maxTopLocal = Math.max(visTopLocal, visBottomLocal - tipH);
+
       let left = anchorX + 12;
       let top = anchorY - tipH / 2;
       if (cvRect.height < 68) {
@@ -5393,14 +5556,17 @@
         left = anchorX - tipW * 0.35;
         top = localCvTop - tipH - 6;
         const panelTopLocal = (getPanelEl()?.getBoundingClientRect?.().top ?? rootRect.top) - rootRect.top;
-        if (top < Math.max(4, panelTopLocal + 4)) {
+        if (top < Math.max(visTopLocal, panelTopLocal + 4)) {
           top = localCvTop + cvRect.height + 6;
         }
       } else {
-        if (left + tipW > rootW - 8) left = anchorX - tipW - 12;
+        if (left + tipW > visRightLocal) left = anchorX - tipW - 12;
       }
-      left = clampNum(Math.round(left), 6, Math.max(6, rootW - tipW - 6));
-      top = clampNum(Math.round(top), 4, Math.max(4, rootH - tipH - 4));
+      if (top + tipH > visBottomLocal && localCvTop - tipH - 6 >= visTopLocal) {
+        top = localCvTop - tipH - 6;
+      }
+      left = clampNum(Math.round(left), visLeftLocal, maxLeftLocal);
+      top = clampNum(Math.round(top), visTopLocal, maxTopLocal);
       if (tip._lastLeft !== left) {
         tip._lastLeft = left;
         tip.style.left = `${left}px`;
@@ -9076,7 +9242,7 @@
         const bandBot = h - 2;
         const bandH = Math.max(5, bandBot - bandTop);
         const rawKpPts = vals.map((v, i) => {
-          const x = (i / (vals.length - 1)) * (w - 3) + 1;
+          const x = (vals.length > 1 ? (i / (vals.length - 1)) : 0.5) * (w - 3) + 1;
           const y = bandBot - ((v - lo) / (hi - lo)) * bandH;
           const sg = resolveKpiStage4(ki, v, lo, hi);
           return [x, y, sg, v];
@@ -9220,7 +9386,11 @@
     }
 
     function scheduleSingleCanvasDraw(cv, cachedRect = null) {
-      if (!cv || st.disposed) return;
+      if (!cv || st.disposed || !st.mounted) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        st.needsRedrawOnVisible = true;
+        return;
+      }
       if (typeof requestAnimationFrame !== 'function') {
         drawSingleCanvas(cv, cachedRect);
         return;
@@ -9231,6 +9401,11 @@
         st.hoverRafId = 0;
         if (st.disposed || !st.mounted) {
           st.hoverPendingMap.clear();
+          return;
+        }
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          st.hoverPendingMap.clear();
+          st.needsRedrawOnVisible = true;
           return;
         }
         const batch = Array.from(st.hoverPendingMap.entries());
@@ -9362,6 +9537,10 @@
 
     function scheduleDraw(opts = null) {
       if (st.disposed || st.rafId) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        st.needsRedrawOnVisible = true;
+        return;
+      }
       const isLight = Boolean(opts && opts.lightResize);
       if (isLight) {
         const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
@@ -9371,6 +9550,11 @@
       if (typeof requestAnimationFrame === 'function') {
         st.rafId = requestAnimationFrame(() => {
           st.rafId = 0;
+          if (st.disposed || !st.mounted) return;
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            st.needsRedrawOnVisible = true;
+            return;
+          }
           drawAllCanvases();
         });
       } else {
@@ -13418,6 +13602,15 @@
         cancelAnimationFrame(st.motionRafId);
         st.motionRafId = 0;
       }
+      if (st.rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(st.rafId);
+        st.rafId = 0;
+      }
+      if (st.hoverRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(st.hoverRafId);
+        st.hoverRafId = 0;
+        st.hoverPendingMap.clear();
+      }
       st.motionMode = 'stopped';
     }
 
@@ -13500,12 +13693,28 @@
     }
 
     function syncMotionLifecycle() {
+      const isDocVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+      const panelEl = getPanelEl();
+      const paneEl = qs('#pane-ctx-session');
+      const isPanelVisible = Boolean(
+        !st.disposed && st.mounted && isDocVisible
+        && panelEl && !panelEl.hidden && panelEl.style?.display !== 'none'
+        && (!paneEl || (!paneEl.hidden && paneEl.style?.display !== 'none'))
+      );
+      if (isPanelVisible && st.needsRedrawOnVisible) {
+        st.needsRedrawOnVisible = false;
+        scheduleDraw();
+      }
       if (shouldRunLiveMotion()) startLiveMotionLoop();
       else stopLiveMotionLoop();
     }
 
     function scheduleLightLayout(knownWidth = null, opts = null) {
       if (st.disposed || !st.mounted) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        st.needsRedrawOnVisible = true;
+        return;
+      }
       const liveRoot = qs('#fsp-root');
       const panelEl = getPanelEl();
       if (!liveRoot || liveRoot.hidden || (panelEl && panelEl.hidden)) return;
@@ -13522,6 +13731,10 @@
         st.pendingLightW = null;
         st.lastLightDrawAt = 0;
         if (st.disposed || !st.mounted) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          st.needsRedrawOnVisible = true;
+          return;
+        }
         const rNow = qs('#fsp-root');
         const pNow = getPanelEl();
         if (!isPointerInteracting()) rNow?.classList?.remove?.('fsp-no-card-anim');
@@ -13532,6 +13745,10 @@
       const applyFrame = () => {
         st.resizeRafId = 0;
         if (st.disposed || !st.mounted) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          st.needsRedrawOnVisible = true;
+          return;
+        }
         const rEl = qs('#fsp-root');
         const pEl = getPanelEl();
         if (!rEl || rEl.hidden || (pEl && pEl.hidden)) return;
@@ -13571,26 +13788,51 @@
       const stage = qs('#fsp-stage');
       if (!root) return;
       try {
+        const obsTarget = stage || root;
+        st.lastObservedIntW = -1;
+        st.lastObservedIntH = -1;
         st.resizeObserver = new ResizeObserver((entries) => {
           if (st.disposed || !st.mounted) return;
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            st.needsRedrawOnVisible = true;
+            return;
+          }
           const liveRoot = qs('#fsp-root');
           const panelEl = getPanelEl();
-          if (!liveRoot || liveRoot.hidden || (panelEl && panelEl.hidden)) return;
+          if (!liveRoot || liveRoot.isConnected === false || liveRoot.hidden || (panelEl && panelEl.hidden)) return;
           // 插件分隔线主动拖拽期间由 scheduleDragLightLayoutSync 单通道喂入宽度，跳过 RO 避免双源 ping-pong
           if (panelEl?.getAttribute?.('data-pane-resizing') === 'true') return;
           const liveStage = qs('#fsp-stage') || liveRoot;
-          let measuredW = Math.round(liveStage?.clientWidth || 0);
-          let measuredH = 0;
+          let rectW = 0;
+          let rectH = 0;
           if (Array.isArray(entries)) {
             for (const entry of entries) {
-              const eh = Math.round(entry?.contentRect?.height || 0);
-              if (eh > measuredH) measuredH = eh;
-              if (measuredW <= 0) {
-                const ew = Math.round(entry?.borderBoxSize?.[0]?.inlineSize || entry?.contentRect?.width || 0);
-                if (ew > measuredW) measuredW = ew;
-              }
+              const ew = Math.round(entry?.contentRect?.width ?? 0);
+              const eh = Math.round(entry?.contentRect?.height ?? 0);
+              if (ew > rectW) rectW = ew;
+              if (eh > rectH) rectH = eh;
             }
           }
+          const hasEntries = Array.isArray(entries) && entries.length > 0;
+          const checkW = hasEntries ? rectW : Math.round(liveStage?.clientWidth || 0);
+          const checkH = hasEntries ? rectH : Math.round(liveStage?.clientHeight || 0);
+          if (checkW <= 0 || checkH <= 0) {
+            st.lastObservedIntW = 0;
+            st.lastObservedIntH = 0;
+            return;
+          }
+          if (checkW === st.lastObservedIntW && checkH === st.lastObservedIntH) {
+            return;
+          }
+          st.lastObservedIntW = checkW;
+          st.lastObservedIntH = checkH;
+
+          // 与 layout() 保持统一 clientWidth 宽度口径，避免 stage padding 导致 contentRect 与 clientWidth 差 16px 误触发
+          let measuredW = Math.round(liveStage?.clientWidth || 0);
+          if (measuredW <= 0) {
+            measuredW = checkW;
+          }
+          const measuredH = checkH;
           if (measuredW <= 0) return;
           const nowTs = Date.now();
           // 乒乓振荡阻尼熔断：若 250ms 内出现 A -> B -> A 往复且 |A - B| <= 18px，锁定 Math.min(A, B) 彻底停止抽搐
@@ -13631,12 +13873,25 @@
             return;
           }
           if (hDiff >= 2 && (st.fsId || st.drawerOpen)) {
-            if (st.drawerOpen) syncDrawerGeometry();
-            if (st.fsId) layout(false);
-            else scheduleDraw();
+            const applyHeightSync = () => {
+              st.roHeightRafId = 0;
+              if (st.disposed || !st.mounted) return;
+              if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+                st.needsRedrawOnVisible = true;
+                return;
+              }
+              if (st.drawerOpen) syncDrawerGeometry();
+              if (st.fsId) layout(false);
+              else scheduleDraw();
+            };
+            if (typeof requestAnimationFrame === 'function') {
+              if (!st.roHeightRafId) st.roHeightRafId = requestAnimationFrame(applyHeightSync);
+            } else {
+              applyHeightSync();
+            }
           }
         });
-        st.resizeObserver.observe(stage || root);
+        st.resizeObserver.observe(obsTarget);
       } catch {
         st.resizeObserver = null;
       }
@@ -13646,6 +13901,7 @@
       if (st.mounted) return true;
       const root = qs('#fsp-root');
       if (!root) return false;
+      ensureFspWave1aStyleInjected(root);
       st.mounted = true;
       st.trendGrowStartAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       st.animSec = st.trendGrowStartAt / 1000;
@@ -14034,6 +14290,10 @@
         cancelAnimationFrame(st.resizeRafId);
         st.resizeRafId = 0;
       }
+      if (st.roHeightRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(st.roHeightRafId);
+        st.roHeightRafId = 0;
+      }
       if (st.resizeObserver) {
         try { st.resizeObserver.disconnect(); } catch { }
         st.resizeObserver = null;
@@ -14385,29 +14645,74 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const escHtml = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const pctF = (x, d = 1) => (x * 100).toFixed(d);
-  const fT = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n) + '');
-  const fK = (k) => Number(k || 0).toFixed(1) + 'K';
+  const pctF = (x, d = 1) => {
+    const n = Number(x);
+    return Number.isFinite(n) ? (n * 100).toFixed(d) : '0';
+  };
+  const fT = (n) => {
+    const v = Number(n);
+    if (!Number.isFinite(v)) return '0';
+    const a = Math.abs(v);
+    if (a >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+    if (a >= 1e8) return Math.round(v / 1e6) + 'M';
+    if (a >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+    if (a >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+    return Math.round(v) + '';
+  };
+  const fK = (k) => {
+    const v = Number(k);
+    if (!Number.isFinite(v)) return '0.0K';
+    if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(2) + 'B';
+    if (Math.abs(v) >= 1e3) return (v / 1e3).toFixed(Math.abs(v) >= 1e5 ? 0 : 1) + 'M';
+    return v.toFixed(1) + 'K';
+  };
   const fS = (s) => {
-    s = Math.round(Math.max(0, Number(s) || 0));
+    const raw = Number(s);
+    s = Math.round(Math.max(0, Number.isFinite(raw) ? raw : 0));
     const h = (s / 3600) | 0;
     const m = ((s % 3600) / 60) | 0;
     const x = s % 60;
     return h ? `${h}h ${String(m).padStart(2, '0')}m` : m ? `${m}m ${String(x).padStart(2, '0')}s` : `${x}s`;
   };
   const fS2 = (s) => fS(s).replace(' ', '');
-  const fmtValSmall = (s) => String(s).replace(/ ?(tok\/s|[hmsKM%])(?= |$)/g, '<small>$1</small>').replace(/^≈/, '<small>≈</small>');
+  const fmtValSmall = (s) => String(s).replace(/ ?(tok\/s|[hmsKMB%])(?= |$)/g, '<small>$1</small>').replace(/^≈/, '<small>≈</small>');
   const tk = (v) => {
-    const a = Math.abs(Number(v) || 0);
-    return a >= 1e6 ? (v / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/, '') + 'M'
-      : a >= 1e3 ? (v / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K' : String(Math.round(v || 0));
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '0';
+    const a = Math.abs(n);
+    if (a >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+    if (a >= 1e8) return Math.round(n / 1e6) + 'M';
+    return a >= 1e6 ? (n / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/, '') + 'M'
+      : a >= 1e3 ? (n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K' : String(Math.round(n));
   };
-  const tkM = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : tk(v));
-  const tkAx = (v) => tk(v).replace(/\.0(?=[KM]$)/, '');
-  const sgn = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + tk(Math.abs(v));
-  const sec = (v) => (v == null ? '—' : (v >= 100 ? Math.round(v) : Number(v).toFixed(1)) + 's');
-  const usd = (v, d = 2) => '$' + Number(v || 0).toFixed(d);
-  const pctS = (v) => (v * 100).toFixed(v >= 0.995 ? 0 : 1).replace(/\.0$/, '') + '%';
+  const tkM = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '0';
+    if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+    if (Math.abs(n) >= 1e8) return Math.round(n / 1e6) + 'M';
+    return Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : tk(n);
+  };
+  const tkAx = (v) => tk(v).replace(/\.0(?=[KMB]$)/, '');
+  const sgn = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '0';
+    return (n > 0 ? '+' : n < 0 ? '−' : '') + tk(Math.abs(n));
+  };
+  const sec = (v) => {
+    if (v == null) return '—';
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '—';
+    return (n >= 100 ? Math.round(n) : n.toFixed(1)) + 's';
+  };
+  const usd = (v, d = 2) => {
+    const n = Number(v);
+    return '$' + (Number.isFinite(n) ? n : 0).toFixed(d);
+  };
+  const pctS = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '0%';
+    return (n * 100).toFixed(n >= 0.995 ? 0 : 1).replace(/\.0$/, '') + '%';
+  };
   const clockUTC = (ms) => {
     const d = new Date(Number(ms) || Date.now());
     return [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((x) => String(x).padStart(2, '0')).join(':');
@@ -14485,10 +14790,68 @@
     const w = tip.offsetWidth || (compact ? 214 : 244);
     const h = tip.offsetHeight || 120;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     const X = clamp(clientX - w / 2, 8, Math.max(8, vw - w - 8));
     let Y = rect.top - h - 10;
     if (Y < 16) Y = rect.bottom + 10;
+    Y = clamp(Y, 8, Math.max(8, vh - h - 8));
     tip.style.transform = `translate3d(${Math.round(X)}px,${Math.round(Y)}px,0)`;
+  }
+
+  /** ProtoPack A 统一 ResizeObserver（单帧 rAF 合并 + 整数像素短路 + 隐藏/0宽高休眠 + 零句柄泄漏） */
+  function observeCardResizeA(targetEl, onResize) {
+    if (typeof ResizeObserver === 'undefined' || !targetEl) return null;
+    const initClientW = Math.round(targetEl.clientWidth || 0);
+    const initClientH = Math.round(targetEl.clientHeight || 0);
+    let lastW = -1;
+    let lastH = -1;
+    let rafId = 0;
+    let disposed = false;
+    const ro = new ResizeObserver((entries) => {
+      if (disposed || !targetEl.isConnected) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const e = entries && entries[0];
+      const w = Math.round(e?.contentRect?.width ?? targetEl.clientWidth ?? 0);
+      const h = Math.round(e?.contentRect?.height ?? targetEl.clientHeight ?? 0);
+      if (w <= 0 || h <= 0) {
+        lastW = 0;
+        lastH = 0;
+        return;
+      }
+      if (lastW < 0 && initClientW > 0 && initClientH > 0
+        && Math.round(targetEl.clientWidth || 0) === initClientW
+        && Math.round(targetEl.clientHeight || 0) === initClientH) {
+        lastW = w;
+        lastH = h;
+        return;
+      }
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      const run = () => {
+        rafId = 0;
+        if (disposed || !targetEl.isConnected) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        onResize(w, h);
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    });
+    ro.observe(targetEl);
+    return {
+      disconnect() {
+        disposed = true;
+        if (rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafId);
+        }
+        rafId = 0;
+        ro.disconnect();
+      }
+    };
   }
 
   function showSharedTip(tip, clientX, rect, theme, compact) {
@@ -16186,8 +16549,16 @@
       const rRoot = root.getElementById('fsp-root');
       if (rRoot && rect) {
         const rr = rRoot.getBoundingClientRect();
-        const lx = clamp(clientX - rr.left - 80, 6, Math.max(6, rr.width - 200));
-        const ty = Math.max(6, rect.bottom - rr.top + 6);
+        const tipW = Math.max(60, ftip.offsetWidth || 180);
+        const tipH = Math.max(24, ftip.offsetHeight || 34);
+        const vw = typeof window !== 'undefined' ? window.innerWidth : rr.width;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : rr.height;
+        const maxX = Math.max(6, Math.min(rr.width, vw - rr.left) - tipW - 8);
+        const maxY = Math.max(6, Math.min(rr.height || vh, vh - rr.top) - tipH - 8);
+        const lx = clamp(clientX - rr.left - tipW * 0.45, 6, maxX);
+        let ty = rect.bottom - rr.top + 6;
+        if (ty > maxY && rect.top - rr.top - tipH - 6 >= 6) ty = rect.top - rr.top - tipH - 6;
+        ty = clamp(ty, 6, maxY);
         ftip.style.left = `${Math.round(lx)}px`;
         ftip.style.top = `${Math.round(ty)}px`;
       }
@@ -16226,8 +16597,7 @@
 
     let ro = null;
     if (!opts.disableResizeObserver && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => render());
-      ro.observe(container);
+      ro = observeCardResizeA(container, () => render());
     }
     render();
 
@@ -17007,8 +17377,7 @@
 
     let ro = null;
     if (!opts.disableResizeObserver && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => render());
-      ro.observe(container);
+      ro = observeCardResizeA(container, () => render());
     }
     render();
 
@@ -17948,8 +18317,7 @@
 
     let ro = null;
     if (!opts.disableResizeObserver && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => render());
-      ro.observe(container);
+      ro = observeCardResizeA(container, () => render());
     }
     render();
 
@@ -18481,23 +18849,56 @@
     return { data: liveData || {}, raw: liveData || {}, opts };
   }
 
-  /** 绑定轻量 ResizeObserver（尺寸变化自动刷新档位与画布，无闪烁） */
-  function attachResizeObserver(el, onResize) {
+  /** 绑定轻量 ResizeObserver（单帧 rAF 合并 + 整数像素短路 + 隐藏/0宽高跳过 + 零句柄泄漏） */
+  function attachResizeObserver(el, onResize, initW, initH) {
     if (typeof ResizeObserver === 'undefined' || !el) return null;
-    let lastW = 0, lastH = 0, raf = 0;
+    const initClientW = Math.round(el.clientWidth || initW || 0);
+    const initClientH = Math.round(el.clientHeight || initH || 0);
+    let lastW = -1;
+    let lastH = -1;
+    let raf = 0;
+    let disposed = false;
     const ro = new ResizeObserver((entries) => {
+      if (disposed || !el.isConnected) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const e = entries && entries[0];
       if (!e) return;
-      const w = Math.round(e.contentRect.width), h = Math.round(e.contentRect.height);
-      if (!w || !h || (Math.abs(w - lastW) <= 1 && Math.abs(h - lastH) <= 1)) return;
+      const w = Math.round(e.contentRect?.width ?? el.clientWidth ?? 0);
+      const h = Math.round(e.contentRect?.height ?? el.clientHeight ?? 0);
+      if (w <= 0 || h <= 0) {
+        lastW = 0;
+        lastH = 0;
+        return;
+      }
+      if (lastW < 0 && initClientW > 0 && initClientH > 0
+        && Math.round(el.clientWidth || 0) === initClientW
+        && Math.round(el.clientHeight || 0) === initClientH) {
+        lastW = w;
+        lastH = h;
+        return;
+      }
+      if (w === lastW && h === lastH) return;
+      if (lastW > 0 && lastH > 0 && Math.abs(w - lastW) <= 1 && Math.abs(h - lastH) <= 1) return;
       lastW = w; lastH = h;
-      if (raf) cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => { raf = 0; onResize(w, h); });
+      const run = () => {
+        raf = 0;
+        if (disposed || !el.isConnected) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        onResize(w, h);
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        if (raf) cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(run);
+      } else {
+        run();
+      }
     });
     ro.observe(el);
     return {
       disconnect() {
-        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        disposed = true;
+        if (raf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(raf); }
+        raf = 0;
         ro.disconnect();
       }
     };
@@ -18774,16 +19175,39 @@
 
   /* Card 04 格式化与工具函数 */
   function c04Tk(v) {
-    const a = Math.abs(Number(v) || 0);
-    return a >= 1e6 ? (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M'
-      : a >= 1e3 ? (v / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K'
-      : String(Math.round(v || 0));
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '0';
+    const a = Math.abs(n);
+    if (a >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+    if (a >= 1e8) return Math.round(n / 1e6) + 'M';
+    return a >= 1e6 ? (n / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M'
+      : a >= 1e3 ? (n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K'
+      : String(Math.round(n));
   }
-  function c04Fd(ms) { return ms < 1000 ? Math.round(ms) + 'ms' : ms < 10000 ? (ms / 1000).toFixed(2) + 's' : (ms / 1000).toFixed(1) + 's'; }
-  function c04FdS(ms) { return ms < 1000 ? Math.round(ms) + 'ms' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + 's'; }
-  function c04Fo(ms) { return '+' + (ms / 1000).toFixed(2) + 's'; }
-  function c04Fb(b) { return b >= 1024 ? (b / 1024).toFixed(1) + 'KB' : Math.round(b) + 'B'; }
-  function c04PctS(v) { return (v * 100).toFixed(v >= 0.1 ? 0 : 1).replace(/\.0$/, '') + '%'; }
+  function c04Fd(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n)) return '0ms';
+    return n < 1000 ? Math.round(n) + 'ms' : n < 10000 ? (n / 1000).toFixed(2) + 's' : (n / 1000).toFixed(1) + 's';
+  }
+  function c04FdS(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n)) return '0ms';
+    return n < 1000 ? Math.round(n) + 'ms' : (n / 1000).toFixed(n < 10000 ? 1 : 0) + 's';
+  }
+  function c04Fo(ms) {
+    const n = Number(ms);
+    return '+' + ((Number.isFinite(n) ? n : 0) / 1000).toFixed(2) + 's';
+  }
+  function c04Fb(b) {
+    const n = Number(b);
+    if (!Number.isFinite(n)) return '0B';
+    return n >= 1024 ? (n / 1024).toFixed(1) + 'KB' : Math.round(n) + 'B';
+  }
+  function c04PctS(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '0%';
+    return (n * 100).toFixed(n >= 0.1 ? 0 : 1).replace(/\.0$/, '') + '%';
+  }
   function c04Tag(l, c) { return c ? `<span class="tg" style="--c:var(${c})">${l}</span>` : `<span class="tg q">${l}</span>`; }
   function c04SlowSeg(s) {
     return (s.kind === 'safeC' && s.d > 2000) || (s.kind === 'ttft' && s.d > 3000) || s.kind === 'backoff' || (s.kind === 'exec' && s.d > 3000);
@@ -19231,9 +19655,12 @@
 
     function kick04() {
       if (inst.raf || inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
+      if (!inst.el.isConnected || (inst.el.clientWidth === 0 && inst.el.clientHeight === 0)) return;
       inst.raf = requestAnimationFrame((now) => {
         inst.raf = 0;
         if (inst.destroyed) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
         if (inst.zoomAnim) {
           drawLanes(now);
           if (inst.zoomAnim) kick04();
@@ -19536,8 +19963,11 @@
         rows.map(([k, v, cl]) => `<div class="tp-r">${esc(k)}<b class="${cl || ''}">${esc(v)}</b></div>`).join('') +
         `<div class="tp-d">${__AG_TR__(null,"点击锁定该段，按住任意方向拖出矩形框选步骤，已锁定区间可拖边缘微调或按住框内平移.","点击锁定该段，按住任意方向拖出矩形框选步骤，已锁定区间可拖边缘微调或按住框内平移.","segs， ， .")}</div>`;
       const w = inst.tipEl.offsetWidth || 252, h = inst.tipEl.offsetHeight || 160;
-      const X = clamp(px - w / 2, 8, (typeof window !== 'undefined' ? window.innerWidth : 1200) - w - 8);
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const X = clamp(px - w / 2, 8, Math.max(8, vw - w - 8));
       let Y = r.top - h - 10; if (Y < 8) Y = r.bottom + 10;
+      Y = clamp(Y, 8, Math.max(8, vh - h - 8));
       inst.tipEl.style.transform = `translate3d(${round(X)}px,${round(Y)}px,0)`;
       inst.tipEl.classList.add('show');
       inst.tipEl.setAttribute('aria-hidden', 'false');
@@ -19793,11 +20223,22 @@
     window.addEventListener('pointerup', endBrush04);
     window.addEventListener('pointercancel', endBrush04);
 
+    const onVis04 = () => {
+      if (inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (inst.raf) { cancelAnimationFrame(inst.raf); inst.raf = 0; inst.pausedByHidden = true; }
+      } else if (inst.pausedByHidden) {
+        inst.pausedByHidden = false;
+        kick04();
+      }
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis04);
+
     if (!opts.disableResizeObserver) {
       inst.ro = attachResizeObserver(inst.el, (nw, nh) => {
         if (opts.width || opts.w) return;
         inst.w = nw; inst.h = nh; render();
-      });
+      }, inst.w, inst.h);
     }
 
     render();
@@ -19840,6 +20281,7 @@
         inst.destroyed = true;
         if (inst.raf) { cancelAnimationFrame(inst.raf); inst.raf = 0; }
         if (inst.ro) { inst.ro.disconnect(); inst.ro = null; }
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis04);
         inst.el.removeEventListener('pointermove', onElPointerMove);
         inst.el.removeEventListener('mousemove', onElMouseMove04);
         inst.el.removeEventListener('pointerleave', onElPointerLeave);
@@ -19970,23 +20412,28 @@
 
   function c05FK(v) {
     if (v == null) return '—';
-    if (v < 1000) return String(round(v));
-    if (v < 99950) return (v / 1e3).toFixed(1) + 'K';
-    if (v < 999500) return round(v / 1e3) + 'K';
-    if (v < 9.995e6) return (v / 1e6).toFixed(2) + 'M';
-    if (v < 9.995e8) return (v / 1e6).toFixed(1) + 'M';
-    return (v / 1e9).toFixed(2) + 'B';
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '—';
+    const a = Math.abs(n);
+    if (a < 1000) return String(round(n));
+    if (a < 99950) return (n / 1e3).toFixed(1) + 'K';
+    if (a < 999500) return round(n / 1e3) + 'K';
+    if (a < 9.995e6) return (n / 1e6).toFixed(2) + 'M';
+    if (a < 9.995e7) return (n / 1e6).toFixed(1) + 'M';
+    if (a < 9.995e8) return round(n / 1e6) + 'M';
+    return (n / 1e9).toFixed(2) + 'B';
   }
   function c05FUSD(v, unpricedTxt) {
-    if (v == null) return unpricedTxt || __AG_TR__(null,"未定价","未定价","Unpriced");
-    if (v >= 100) return '$' + v.toFixed(0);
-    if (v >= 1) return '$' + v.toFixed(2);
-    if (v >= 0.001) return '$' + v.toFixed(3);
-    return v > 0 ? '<$0.001' : '$0';
+    if (v == null || !Number.isFinite(Number(v))) return unpricedTxt || __AG_TR__(null,"未定价","未定价","Unpriced");
+    const n = Number(v);
+    if (n >= 100) return '$' + n.toFixed(0);
+    if (n >= 1) return '$' + n.toFixed(2);
+    if (n >= 0.001) return '$' + n.toFixed(3);
+    return n > 0 ? '<$0.001' : '$0';
   }
-  const c05FRate = (v) => (v == null ? '—' : '$' + (v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3)));
-  const c05FPct = (v) => (v == null ? '—' : v >= 99.95 ? '100%' : v.toFixed(1) + '%');
-  const c05FPct0 = (v) => (v == null ? '—' : round(v) + '%');
+  const c05FRate = (v) => (v == null || !Number.isFinite(Number(v)) ? '—' : '$' + (v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3)));
+  const c05FPct = (v) => (v == null || !Number.isFinite(Number(v)) ? '—' : v >= 99.95 ? '100%' : v.toFixed(1) + '%');
+  const c05FPct0 = (v) => (v == null || !Number.isFinite(Number(v)) ? '—' : round(v) + '%');
   const c05LvOf = (h) => (h == null ? 3 : h >= 80 ? 1 : h >= 60 ? 2 : h >= 40 ? 3 : 4);
 
   /** 挂载 05 / 12 Token 与费用卡片 */
@@ -20427,9 +20874,13 @@
 
     function kick05() {
       if (inst.raf || inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
+      if (!inst.el.isConnected || (inst.el.clientWidth === 0 && inst.el.clientHeight === 0)) return;
       inst.raf = requestAnimationFrame((now) => {
         inst.raf = 0;
-        if (!inst.destroyed && inst.pg && paintChart05(now)) kick05();
+        if (inst.destroyed) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
+        if (inst.pg && paintChart05(now)) kick05();
       });
     }
 
@@ -20973,11 +21424,13 @@
       const r = inst.tipEl.getBoundingClientRect();
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-      const lx = clamp(cx + 12, 8, vw - r.width - 8);
+      const lx = clamp(cx + 12, 8, Math.max(8, vw - r.width - 8));
       let baseTopY = cy - 10;
       const cmpEl = anchorEl && anchorEl.closest ? anchorEl.closest('.cmp') : null;
       if (cmpEl) baseTopY = Math.min(baseTopY, cmpEl.getBoundingClientRect().top - 24);
-      const ly = baseTopY - r.height >= 8 ? baseTopY - r.height : clamp(cy + 14, 8, vh - r.height - 8);
+      const ly = baseTopY - r.height >= 8
+        ? clamp(baseTopY - r.height, 8, Math.max(8, vh - r.height - 8))
+        : clamp(cy + 14, 8, Math.max(8, vh - r.height - 8));
       inst.tipEl.style.transform = `translate3d(${round(lx)}px,${round(ly)}px,0)`;
     }
     function hideTip05() {
@@ -21237,11 +21690,22 @@
     inst.el.addEventListener('pointermove', onElPointerMove);
     inst.el.addEventListener('pointerout', onElPointerOut);
 
+    const onVis05 = () => {
+      if (inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (inst.raf) { cancelAnimationFrame(inst.raf); inst.raf = 0; inst.pausedByHidden = true; }
+      } else if (inst.pausedByHidden) {
+        inst.pausedByHidden = false;
+        kick05();
+      }
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis05);
+
     if (!opts.disableResizeObserver) {
       inst.ro = attachResizeObserver(inst.el, (nw, nh) => {
         if (opts.width || opts.w) return;
         inst.w = nw; inst.h = nh; render(true);
-      });
+      }, inst.w, inst.h);
     }
 
     render(true);
@@ -21293,6 +21757,7 @@
         inst.destroyed = true;
         if (inst.raf) { cancelAnimationFrame(inst.raf); inst.raf = 0; }
         if (inst.ro) { inst.ro.disconnect(); inst.ro = null; }
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis05);
         inst.el.removeEventListener('click', onElClick);
         inst.el.removeEventListener('keydown', onElKeyDown);
         inst.el.removeEventListener('pointerover', onElPointerOver);
@@ -21666,9 +22131,12 @@
     }
     function kick06() {
       if (inst.raf || inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
+      if (!inst.el.isConnected || (inst.el.clientWidth === 0 && inst.el.clientHeight === 0)) return;
       inst.raf = requestAnimationFrame((now) => {
         inst.raf = 0;
         if (inst.destroyed) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
         let more = false;
         if (inst.wfG && paintWfall(now)) more = true;
         if (inst.spG && paintSpdist(now)) more = true;
@@ -22116,8 +22584,10 @@
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
       let xx = ev.clientX + 12, yy = ev.clientY + 12;
-      if (xx + r.width > vw - 8) xx = Math.max(8, ev.clientX - r.width - 12);
-      if (yy + r.height > vh - 8) yy = Math.max(8, ev.clientY - r.height - 12);
+      if (xx + r.width > vw - 8) xx = ev.clientX - r.width - 12;
+      if (yy + r.height > vh - 8) yy = ev.clientY - r.height - 12;
+      xx = clamp(xx, 8, Math.max(8, vw - r.width - 8));
+      yy = clamp(yy, 8, Math.max(8, vh - r.height - 8));
       inst.tipEl.style.transform = `translate3d(${round(xx)}px,${round(yy)}px,0)`;
     }
     function hideTip06() { if (inst.tipEl && !inst.tipEl.hidden) { inst.tipEl.hidden = true; inst.tipEl.setAttribute('aria-hidden', 'true'); } }
@@ -22134,10 +22604,11 @@
       const wrap = inst.el.querySelector('.fsp-tabs'); if (!wrap) return;
       const ind = wrap.querySelector('.ind'), on = wrap.querySelector('button[aria-selected="true"]');
       if (!ind || !on) return;
-      if (instant) ind.style.transition = 'none';
+      const noAnim = Boolean(instant || isReducedMotion());
+      if (noAnim) ind.style.transition = 'none';
       ind.style.width = on.offsetWidth + 'px';
       ind.style.transform = `translate3d(${on.offsetLeft}px,0,0)`;
-      if (instant) { void ind.offsetWidth; ind.style.transition = ''; }
+      if (noAnim) { void ind.offsetWidth; ind.style.transition = ''; }
     }
     function fitHead06() {
       const hd = inst.el.querySelector('.hd'); if (!hd) return;
@@ -22442,11 +22913,22 @@
     inst.el.addEventListener('pointerout', onElOut);
     inst.el.addEventListener('keydown', onElKeyDown);
 
+    const onVis06 = () => {
+      if (inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (inst.raf) { cancelAnimationFrame(inst.raf); inst.raf = 0; inst.pausedByHidden = true; }
+      } else if (inst.pausedByHidden) {
+        inst.pausedByHidden = false;
+        kick06();
+      }
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis06);
+
     if (!opts.disableResizeObserver) {
       inst.ro = attachResizeObserver(inst.el, (nw, nh) => {
         if (opts.width || opts.w) return;
         inst.w = nw; inst.h = nh; render();
-      });
+      }, inst.w, inst.h);
     }
 
     render();
@@ -22506,6 +22988,7 @@
         inst.destroyed = true;
         if (inst.raf) { cancelAnimationFrame(inst.raf); inst.raf = 0; }
         if (inst.ro) { inst.ro.disconnect(); inst.ro = null; }
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis06);
         inst.el.removeEventListener('click', onElClick);
         inst.el.removeEventListener('pointerover', onElOver);
         inst.el.removeEventListener('pointerout', onElOut);
@@ -23255,7 +23738,7 @@
       inst.ro = attachResizeObserver(inst.el, (nw, nh) => {
         if (opts.width || opts.w) return;
         inst.w = nw; inst.h = nh; render();
-      });
+      }, inst.w, inst.h);
     }
 
     render();
@@ -23501,21 +23984,37 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
-  function fmtInt(v) { return Math.round(Number(v) || 0).toLocaleString('en-US'); }
+  function fmtInt(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '0';
+  }
   function kTok(t) {
-    const n = Number(t) || 0;
-    if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
-    if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+    const n = Number(t);
+    if (!Number.isFinite(n)) return '0';
+    const a = Math.abs(n);
+    if (a >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+    if (a >= 1e8) return Math.round(n / 1e6) + 'M';
+    if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+    if (a >= 1e3) return (n / 1e3).toFixed(1) + 'K';
     return String(Math.round(n));
   }
   function kNum(k) {
-    const n = Number(k) || 0;
+    const n = Number(k);
+    if (!Number.isFinite(n)) return '0K';
+    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + 'B';
+    if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(Math.abs(n) >= 1e5 ? 0 : 1) + 'M';
     return (Math.abs(n - Math.round(n)) < 1e-6 ? String(Math.round(n)) : n.toFixed(1)) + 'K';
   }
-  function kInt(k) { return Math.round(Number(k) || 0) + 'K'; }
+  function kInt(k) {
+    const n = Number(k);
+    if (!Number.isFinite(n)) return '0K';
+    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + 'B';
+    if (Math.abs(n) >= 1e3) return Math.round(n / 1e3) + 'M';
+    return Math.round(n) + 'K';
+  }
   function fmtDur(sec) {
     if (sec === null || sec === undefined || !Number.isFinite(Number(sec))) return '—';
-    const v = Number(sec);
+    const v = Math.max(0, Number(sec));
     if (v >= 60) {
       const m = Math.floor(v / 60);
       const r = v - m * 60;
@@ -23531,16 +24030,80 @@
     return `${v.toFixed(2)}s`;
   }
   function fmtTickSec(sec) {
-    if (sec >= 60) {
-      const m = sec / 60;
+    const v = Number(sec);
+    if (!Number.isFinite(v)) return '0s';
+    if (v >= 60) {
+      const m = v / 60;
       return Number.isInteger(m) ? `${m}m` : `${m.toFixed(1)}m`;
     }
-    if (sec < 1) return sec < 0.1 ? `${Math.round(sec * 1000)}ms` : `${sec.toFixed(1)}s`;
-    if (sec < 10 && Math.abs(sec - Math.round(sec)) >= 0.05) return `${sec.toFixed(1)}s`;
-    return `${Math.round(sec)}s`;
+    if (v < 1) return v < 0.1 ? `${Math.round(v * 1000)}ms` : `${v.toFixed(1)}s`;
+    if (v < 10 && Math.abs(v - Math.round(v)) >= 0.05) return `${v.toFixed(1)}s`;
+    return `${Math.round(v)}s`;
   }
-  function msStr(v) { return (Number(v) || 0).toFixed(1) + 'ms'; }
-  function pctStr(v) { return (Number(v) || 0).toFixed(1) + '%'; }
+  function msStr(v) {
+    const n = Number(v);
+    return (Number.isFinite(n) ? n : 0).toFixed(1) + 'ms';
+  }
+  function pctStr(v) {
+    const n = Number(v);
+    return (Number.isFinite(n) ? n : 0).toFixed(1) + '%';
+  }
+
+  /** ProtoPack C 统一 ResizeObserver（单帧 rAF 合并 + 整数像素短路 + 隐藏/0宽高跳过 + 零句柄泄漏） */
+  function observeCardResizeC(targetEl, onResize) {
+    if (typeof ResizeObserver === 'undefined' || !targetEl) return null;
+    const initClientW = Math.round(targetEl.clientWidth || 0);
+    const initClientH = Math.round(targetEl.clientHeight || 0);
+    let lastW = -1;
+    let lastH = -1;
+    let rafId = 0;
+    let disposed = false;
+    const ro = new ResizeObserver((entries) => {
+      if (disposed || !targetEl.isConnected) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const e = entries && entries[0];
+      const w = Math.round(e?.contentRect?.width ?? targetEl.clientWidth ?? 0);
+      const h = Math.round(e?.contentRect?.height ?? targetEl.clientHeight ?? 0);
+      if (w <= 0 || h <= 0) {
+        lastW = 0;
+        lastH = 0;
+        return;
+      }
+      if (lastW < 0 && initClientW > 0 && initClientH > 0
+        && Math.round(targetEl.clientWidth || 0) === initClientW
+        && Math.round(targetEl.clientHeight || 0) === initClientH) {
+        lastW = w;
+        lastH = h;
+        return;
+      }
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      const run = () => {
+        rafId = 0;
+        if (disposed || !targetEl.isConnected) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        onResize(w, h);
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    });
+    ro.observe(targetEl);
+    return {
+      disconnect() {
+        disposed = true;
+        if (rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafId);
+        }
+        rafId = 0;
+        ro.disconnect();
+      }
+    };
+  }
 
   function tierOf(w, h) {
     if (h < 64) return 'XS';
@@ -23850,8 +24413,10 @@
     tip.setAttribute('aria-hidden', 'false');
     const tw = tip.offsetWidth || 264;
     const th = tip.offsetHeight || 110;
-    const lx = clamp(x + 14 + tw > window.innerWidth - 8 ? x - tw - 14 : x + 14, 8, window.innerWidth - tw - 8);
-    const ly = clamp(y + 14 + th > window.innerHeight - 8 ? y - th - 14 : y + 14, 8, window.innerHeight - th - 8);
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const lx = clamp(x + 14 + tw > vw - 8 ? x - tw - 14 : x + 14, 8, Math.max(8, vw - tw - 8));
+    const ly = clamp(y + 14 + th > vh - 8 ? y - th - 14 : y + 14, 8, Math.max(8, vh - th - 8));
     tip.style.transform = `translate3d(${Math.round(lx)}px,${Math.round(ly)}px,0)`;
   }
   function hidePcTip(ownerEl) {
@@ -25495,8 +26060,7 @@
 
     el.addEventListener('click', onClick);
     el.addEventListener('contextmenu', onContextMenu);
-    const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => render()) : null;
-    if (ro) ro.observe(el);
+    const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? observeCardResizeC(el, () => render()) : null;
     render();
 
     return {
@@ -26230,8 +26794,7 @@
     };
 
     el.addEventListener('click', onClick);
-    const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => render()) : null;
-    if (ro) ro.observe(el);
+    const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? observeCardResizeC(el, () => render()) : null;
     render();
 
     return {
@@ -26785,8 +27348,7 @@
     };
 
     el.addEventListener('click', onClick);
-    const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => render()) : null;
-    if (ro) ro.observe(el);
+    const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? observeCardResizeC(el, () => render()) : null;
     render();
 
     return {
@@ -27407,8 +27969,7 @@
     };
 
     el.addEventListener('click', onClick);
-    const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => render()) : null;
-    if (ro) ro.observe(el);
+    const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? observeCardResizeC(el, () => render()) : null;
     render();
 
     return {
@@ -27679,25 +28240,32 @@
   }
 
   function fmtTok(n) {
-    if (n == null || !Number.isFinite(n)) return '—';
-    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + 'M';
-    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + 'K';
-    return String(Math.round(n));
+    if (n == null || !Number.isFinite(Number(n))) return '—';
+    const v = Number(n);
+    const a = Math.abs(v);
+    if (a >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+    if (a >= 1e8) return Math.round(v / 1e6) + 'M';
+    if (a >= 1e6) return (v / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M';
+    if (a >= 1e3) return (v / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K';
+    return String(Math.round(v));
   }
 
   function fmtDur(sec) {
-    if (sec == null || !Number.isFinite(sec)) return '—';
-    if (sec >= 60) {
-      const m = Math.floor(sec / 60);
-      const s = Math.round(sec % 60);
+    if (sec == null || !Number.isFinite(Number(sec))) return '—';
+    const v = Math.max(0, Number(sec));
+    if (v >= 60) {
+      const m = Math.floor(v / 60);
+      const s = Math.round(v % 60);
       return `${m}m${String(s).padStart(2, '0')}s`;
     }
-    return sec >= 10 ? sec.toFixed(1) + 's' : sec.toFixed(2) + 's';
+    return v >= 10 ? v.toFixed(1) + 's' : v.toFixed(2) + 's';
   }
 
   function fmtRelSec(sec) {
-    const neg = sec < 0;
-    const a = Math.abs(Math.round(sec));
+    const v = Number(sec);
+    if (!Number.isFinite(v)) return '0s';
+    const neg = v < 0;
+    const a = Math.abs(Math.round(v));
     const m = Math.floor(a / 60);
     const s = a % 60;
     if (m === 0) return `${neg ? '-' : ''}${s}s`;
@@ -27706,8 +28274,8 @@
 
   function fmtCost(usd, pricedCount, reqCount, t) {
     if (reqCount === 0) return '—';
-    if (pricedCount === 0 || usd == null) return t('c11.unpriced');
-    return '$' + usd.toFixed(2);
+    if (pricedCount === 0 || usd == null || !Number.isFinite(Number(usd))) return t('c11.unpriced');
+    return '$' + Number(usd).toFixed(2);
   }
 
   /** 7 档窗口宽高响应式断点（与 11 卡原件 100% 对齐） */
@@ -28965,10 +29533,12 @@
 
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-      const tw = 248;
+      const tw = tipEl.offsetWidth || 248;
       const th = tipEl.offsetHeight || 156;
-      const lx = clientX + 14 + tw > vw - 8 ? Math.max(8, clientX - tw - 14) : clientX + 14;
-      const ly = clientY + 12 + th > vh - 8 ? Math.max(8, clientY - th - 12) : clientY + 12;
+      const rawLx = clientX + 14 + tw > vw - 8 ? clientX - tw - 14 : clientX + 14;
+      const rawLy = clientY + 12 + th > vh - 8 ? clientY - th - 12 : clientY + 12;
+      const lx = clamp(rawLx, 8, Math.max(8, vw - tw - 8));
+      const ly = clamp(rawLy, 8, Math.max(8, vh - th - 8));
       tipEl.style.transform = `translate3d(${Math.round(lx)}px,${Math.round(ly)}px,0)`;
     }
 
@@ -29692,8 +30262,18 @@
 
       anim.lastPaintMs = performance.now() - tStart;
       if (needNextFrame && typeof requestAnimationFrame === 'function') {
+        if (st.destroyed) return;
+        if ((typeof document !== 'undefined' && document.visibilityState === 'hidden') || !cv.isConnected || (cv.clientWidth === 0 && cv.clientHeight === 0)) {
+          st.pausedByHidden = true;
+          return;
+        }
         cancelAnimationFrame(anim.rafId);
-        anim.rafId = requestAnimationFrame(() => paintAgMulti(cv));
+        anim.rafId = requestAnimationFrame(() => {
+          anim.rafId = 0;
+          if (st.destroyed) return;
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { st.pausedByHidden = true; return; }
+          paintAgMulti(cv);
+        });
       }
     }
 
@@ -30144,15 +30724,64 @@
     cardEl.addEventListener('click', onCardClick);
     cardEl.addEventListener('keydown', onCardKeyDown);
 
+    const onVis11 = () => {
+      if (st.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (st.agAnim.rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(st.agAnim.rafId);
+          st.agAnim.rafId = 0;
+          st.pausedByHidden = true;
+        }
+      } else if (st.pausedByHidden) {
+        st.pausedByHidden = false;
+        if (st.agCanvas && st.agCanvas._geo && st.agCanvas.isConnected) {
+          paintAgMulti(st.agCanvas);
+        }
+      }
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis11);
+
     let ro = null;
+    let roRafId = 0;
     if (!st.opts.disableResizeObserver && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => {
-        if (st.opts.width || st.opts.w) return;
-        const r = cardEl.getBoundingClientRect();
-        const nw = Math.round(r.width);
-        const nh = Math.round(r.height);
+      const initClientW = Math.round(cardEl.clientWidth || 0);
+      const initClientH = Math.round(cardEl.clientHeight || 0);
+      let lastRoW = -1;
+      let lastRoH = -1;
+      ro = new ResizeObserver((entries) => {
+        if (st.destroyed || st.opts.width || st.opts.w || !cardEl.isConnected) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        const e = entries && entries[0];
+        const nw = Math.round(e?.contentRect?.width ?? cardEl.clientWidth ?? 0);
+        const nh = Math.round(e?.contentRect?.height ?? cardEl.clientHeight ?? 0);
+        if (nw <= 0 || nh <= 0) {
+          lastRoW = 0;
+          lastRoH = 0;
+          return;
+        }
+        if (lastRoW < 0 && initClientW > 0 && initClientH > 0
+          && Math.round(cardEl.clientWidth || 0) === initClientW
+          && Math.round(cardEl.clientHeight || 0) === initClientH) {
+          lastRoW = nw;
+          lastRoH = nh;
+          return;
+        }
+        if (nw === lastRoW && nh === lastRoH) return;
+        lastRoW = nw;
+        lastRoH = nh;
         if (nw >= 200 && nh >= 40 && (Math.abs(nw - st.w) >= 2 || Math.abs(nh - st.h) >= 2)) {
-          render();
+          const run = () => {
+            roRafId = 0;
+            if (st.destroyed || !cardEl.isConnected) return;
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            render();
+          };
+          if (typeof requestAnimationFrame === 'function') {
+            if (roRafId) cancelAnimationFrame(roRafId);
+            roRafId = requestAnimationFrame(run);
+          } else {
+            run();
+          }
         }
       });
       ro.observe(cardEl);
@@ -30289,8 +30918,14 @@
         st.destroyed = true;
         if (st.agAnim.rafId && typeof cancelAnimationFrame === 'function') {
           cancelAnimationFrame(st.agAnim.rafId);
+          st.agAnim.rafId = 0;
+        }
+        if (roRafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(roRafId);
+          roRafId = 0;
         }
         if (ro) { ro.disconnect(); ro = null; }
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis11);
         cardEl.removeEventListener('click', onCardClick);
         cardEl.removeEventListener('keydown', onCardKeyDown);
         hideTip();

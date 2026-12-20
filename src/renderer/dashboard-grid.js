@@ -571,17 +571,56 @@ function createPresetAddButtonElement() {
 let presetDragInProgress = false;
 let lastCommittedPresetOrderAt = 0;
 
+const GRID_WAVE1A_MOTION_CSS = `
+.ag-preset-pill,
+.ag-preset-add-btn,
+#ctx-widget-mgr-popover button {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ag-preset-pill:active:not(:disabled):not([aria-disabled="true"]),
+.ag-preset-add-btn:active:not(:disabled):not([aria-disabled="true"]),
+#ctx-widget-mgr-popover button:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+.ag-preset-pill:focus-visible,
+.ag-preset-add-btn:focus-visible,
+#ctx-widget-mgr-popover button:focus-visible {
+  outline: 2px solid var(--fsp-ui-accent, #338CED);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-preset-pill,
+  .ag-preset-add-btn,
+  #ctx-widget-mgr-popover,
+  #ctx-widget-mgr-popover button {
+    animation: none !important;
+    transition: none !important;
+  }
+  .ag-preset-pill:active:not(:disabled),
+  .ag-preset-add-btn:active:not(:disabled),
+  #ctx-widget-mgr-popover button:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+`;
+
 function ensurePresetUpgradeStyleInjected() {
   try {
-    const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
-    if (!upg || typeof upg.PRESET_UPGRADE_CSS !== 'string') return;
     const rootNode = (typeof shadow !== 'undefined' && shadow) || (typeof document !== 'undefined' ? document.head : null);
     if (!rootNode || typeof rootNode.querySelector !== 'function' || typeof document === 'undefined') return;
-    if (rootNode.querySelector('#ag-preset-board-upgrades-style')) return;
-    const st = document.createElement('style');
-    st.id = 'ag-preset-board-upgrades-style';
-    st.textContent = upg.PRESET_UPGRADE_CSS;
-    rootNode.appendChild?.(st);
+    const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+    if (upg && typeof upg.PRESET_UPGRADE_CSS === 'string' && !rootNode.querySelector('#ag-preset-board-upgrades-style')) {
+      const st = document.createElement('style');
+      st.id = 'ag-preset-board-upgrades-style';
+      st.textContent = upg.PRESET_UPGRADE_CSS;
+      rootNode.appendChild?.(st);
+    }
+    if (!rootNode.querySelector('#ag-grid-wave1a-motion-style')) {
+      const mSt = document.createElement('style');
+      mSt.id = 'ag-grid-wave1a-motion-style';
+      mSt.textContent = GRID_WAVE1A_MOTION_CSS;
+      rootNode.appendChild?.(mSt);
+    }
   } catch { }
 }
 
@@ -1810,6 +1849,7 @@ function applyCockpitLayoutToDom({ renderManager = true, lightResize = false } =
 }
 
 let cockpitAwaitingSizeObserver = null;
+let cockpitAwaitingSizeRaf = 0;
 
 function ensureCockpitAwaitingSizeObserver(grid) {
   if (!grid || typeof ResizeObserver !== 'function') return;
@@ -1818,28 +1858,62 @@ function ensureCockpitAwaitingSizeObserver(grid) {
     return;
   }
   try {
+    let lastW = 0;
+    let lastH = 0;
+    const cancelPendingFrame = () => {
+      if (cockpitAwaitingSizeRaf && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(cockpitAwaitingSizeRaf); } catch { }
+      }
+      cockpitAwaitingSizeRaf = 0;
+    };
     cockpitAwaitingSizeObserver = new ResizeObserver((entries) => {
       if (typeof state !== 'undefined' && state?.disposed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (grid.isConnected === false) return;
       let becameNonZero = false;
       for (const entry of entries) {
-        const w = Math.round(entry?.contentRect?.width || entry?.target?.clientWidth || 0);
-        const h = Math.round(entry?.contentRect?.height || entry?.target?.clientHeight || 0);
-        if (w > 0 && h > 0 && entry?.target?.getAttribute?.('data-om-awaiting-size') === 'true') {
+        const rect = entry?.contentRect;
+        const w = Math.round(rect?.width ?? entry?.target?.clientWidth ?? 0);
+        const h = Math.round(rect?.height ?? entry?.target?.clientHeight ?? 0);
+        if (w <= 0 || h <= 0) {
+          lastW = 0;
+          lastH = 0;
+          continue;
+        }
+        if (w === lastW && h === lastH && entry?.target?.getAttribute?.('data-om-awaiting-size') !== 'true') {
+          continue;
+        }
+        lastW = w;
+        lastH = h;
+        if (entry?.target?.getAttribute?.('data-om-awaiting-size') === 'true') {
           becameNonZero = true;
           break;
         }
       }
       if (!becameNonZero) return;
-      grid.removeAttribute?.('data-om-awaiting-size');
-      if (typeof applyCockpitLayoutToDom === 'function') {
-        applyCockpitLayoutToDom({ renderManager: false, lightResize: false });
+      const runApply = () => {
+        cockpitAwaitingSizeRaf = 0;
+        if (typeof state !== 'undefined' && state?.disposed) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (grid.isConnected === false) return;
+        grid.removeAttribute?.('data-om-awaiting-size');
+        if (typeof applyCockpitLayoutToDom === 'function') {
+          applyCockpitLayoutToDom({ renderManager: false, lightResize: false });
+        }
+        if (typeof renderContextTrendCard === 'function') renderContextTrendCard({ force: true });
+        if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        if (cockpitAwaitingSizeRaf) return;
+        cockpitAwaitingSizeRaf = requestAnimationFrame(runApply);
+      } else {
+        runApply();
       }
-      if (typeof renderContextTrendCard === 'function') renderContextTrendCard({ force: true });
-      if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
     });
     cockpitAwaitingSizeObserver.observe(grid);
     if (typeof activeDisposers !== 'undefined') {
       activeDisposers.add(() => {
+        cancelPendingFrame();
         try { cockpitAwaitingSizeObserver?.disconnect?.(); } catch { }
         cockpitAwaitingSizeObserver = null;
       });
@@ -1875,15 +1949,30 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
     }
     const retryKey = '__agSkylineRetry';
     const attempt = Number(grid[retryKey] || 0);
-    if (containerW <= 0 && items.length && attempt < 20 && typeof requestAnimationFrame === 'function') {
-      grid[retryKey] = attempt + 1;
-      requestAnimationFrame(() => { try { applyCockpitLayoutToDom({ renderManager: false }); } catch { } });
+    const isHiddenNow = (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+      || grid.isConnected === false
+      || (typeof state !== 'undefined' && state?.disposed);
+    if (!isHiddenNow && containerW <= 0 && items.length && attempt < 20 && typeof requestAnimationFrame === 'function') {
+      if (!grid.__agSkylineRetryRaf) {
+        grid[retryKey] = attempt + 1;
+        grid.__agSkylineRetryRaf = requestAnimationFrame(() => {
+          grid.__agSkylineRetryRaf = 0;
+          if (typeof state !== 'undefined' && state?.disposed) return;
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          if (grid.isConnected === false) return;
+          try { applyCockpitLayoutToDom({ renderManager: false }); } catch { }
+        });
+      }
     } else if (containerW > 0) {
       grid[retryKey] = 0;
     }
     return [];
   }
 
+  if (grid.__agSkylineRetryRaf && typeof cancelAnimationFrame === 'function') {
+    try { cancelAnimationFrame(grid.__agSkylineRetryRaf); } catch { }
+    grid.__agSkylineRetryRaf = 0;
+  }
   grid.removeAttribute?.('data-om-awaiting-size');
   grid.__agSkylineRetry = 0;
   grid.__agLayoutApplying = true;
@@ -2627,28 +2716,77 @@ function positionCockpitWidgetManagerPopover() {
 function trackCockpitManagerPosition() {
   if (stopCockpitManagerPositioning) return;
   let frame = null;
+  let stopped = false;
+  const observedSizes = new WeakMap();
   const update = () => {
+    if (stopped) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     if (typeof window.requestAnimationFrame !== 'function') {
       positionCockpitWidgetManagerPopover();
     } else if (frame == null) {
       frame = window.requestAnimationFrame(() => {
         frame = null;
+        if (stopped) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         positionCockpitWidgetManagerPopover();
       });
     }
   };
-  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+    if (stopped) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    let changed = false;
+    for (const entry of entries || []) {
+      const target = entry?.target;
+      if (!target) continue;
+      const w = Math.round(entry?.contentRect?.width ?? target.clientWidth ?? 0);
+      const h = Math.round(entry?.contentRect?.height ?? target.clientHeight ?? 0);
+      if (w <= 0 || h <= 0) {
+        observedSizes.set(target, { w: 0, h: 0 });
+        continue;
+      }
+      const prev = observedSizes.get(target);
+      if (prev && prev.w === w && prev.h === h) continue;
+      observedSizes.set(target, { w, h });
+      changed = true;
+    }
+    if (changed) update();
+  }) : null;
   for (const id of ['panel', 'ctx-cockpit-toolbar', 'btn-ctx-widget-mgr']) {
     const node = el(id);
-    if (node) observer?.observe(node);
+    if (node && observer) {
+      const initW = Math.round(node.clientWidth || 0);
+      const initH = Math.round(node.clientHeight || 0);
+      if (initW > 0 && initH > 0) observedSizes.set(node, { w: initW, h: initH });
+      observer.observe(node);
+    }
   }
+  const onVisibilityChange = () => {
+    if (stopped) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'hidden') {
+      update();
+    } else if (frame != null) {
+      window.cancelAnimationFrame?.(frame);
+      frame = null;
+    }
+  };
   const viewport = window.visualViewport;
   const listeners = [[window, 'resize'], [window, 'scroll'], [shadow, 'scroll'], [viewport, 'resize'], [viewport, 'scroll']];
   for (const [target, event] of listeners) target?.addEventListener?.(event, update, { capture: true, passive: true });
+  if (typeof document !== 'undefined') {
+    document.addEventListener?.('visibilitychange', onVisibilityChange);
+  }
   stopCockpitManagerPositioning = () => {
+    stopped = true;
     observer?.disconnect();
-    if (frame != null) window.cancelAnimationFrame?.(frame);
+    if (frame != null) {
+      window.cancelAnimationFrame?.(frame);
+      frame = null;
+    }
     for (const [target, event] of listeners) target?.removeEventListener?.(event, update, true);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener?.('visibilitychange', onVisibilityChange);
+    }
     stopCockpitManagerPositioning = null;
   };
 }
@@ -3946,9 +4084,30 @@ function initSessionCockpitGrid() {
     };
     if (typeof ResizeObserver === 'function') {
       const sizes = new WeakMap();
-      let gridWidth = null;
+      let gridWidth = Math.round(grid.clientWidth || 0) || null;
+      let gridHeight = Math.round(grid.clientHeight || 0) || null;
       let repackFrame = null;
       let chartRedrawTimer = null;
+      let pendingWhenHidden = false;
+      const scheduleRepackFrame = () => {
+        if (repackFrame != null || activeDrag != null) return;
+        repackFrame = requestFrame(() => {
+          repackFrame = null;
+          if (state.disposed || activeDrag) return;
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            pendingWhenHidden = true;
+            return;
+          }
+          if (grid.isConnected === false || !gridIsVisible()) return;
+          if (grid.__agLayoutApplying) return;
+          if (isWorkspacePaneResizingNow(grid)) return;
+          const reflow = () => { applyCockpitLayoutToDom({ renderManager: false, lightResize: false }); };
+          try {
+            if (isSkyline()) reflow();
+            else flipLayout(visibleCards(), reflow);
+          } catch { reflow(); }
+        });
+      };
       const observer = new ResizeObserver(entries => {
         // 切断反馈环：布局提交自身或拖拽分隔线期间完全由统一拖拽通道接管，但不可永久丢弃 grid 宽度变更
         if (grid.__agLayoutApplying) {
@@ -3956,6 +4115,11 @@ function initSessionCockpitGrid() {
           return;
         }
         if (activeDrag != null) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          pendingWhenHidden = true;
+          return;
+        }
+        if (grid.isConnected === false) return;
         const paneResizing = isWorkspacePaneResizingNow(grid);
         if (paneResizing) return;
         let widthChanged = false;
@@ -3964,20 +4128,35 @@ function initSessionCockpitGrid() {
           const width = Math.round(contentRect.width);
           const height = Math.round(contentRect.height);
           if (target === grid) {
+            if (width <= 0 || height <= 0) {
+              gridWidth = 0;
+              gridHeight = 0;
+              continue;
+            }
             const engineEngaged = grid.getAttribute?.('data-layout-engine') === 'skyline';
             const wasAwaitingSize = grid.getAttribute?.('data-om-awaiting-size') === 'true' || !grid.__agLastAppliedWidth;
-            if (width > 0 && (gridWidth === null || gridWidth === 0 || wasAwaitingSize || Math.abs(width - gridWidth) >= 2 || !engineEngaged)) {
+            if (gridWidth === width && gridHeight === height && engineEngaged && !wasAwaitingSize) {
+              continue;
+            }
+            if (gridWidth === null || gridWidth === 0 || wasAwaitingSize || Math.abs(width - gridWidth) >= 2 || !engineEngaged) {
               gridWidth = width;
+              gridHeight = height;
               widthChanged = true;
               needsRepack = true;
               if (wasAwaitingSize) grid.removeAttribute?.('data-om-awaiting-size');
-            } else if (width === 0) {
-              gridWidth = 0;
+            } else {
+              gridHeight = height;
             }
             continue;
           }
-          if (!width || !height || target.classList?.contains?.('is-resizing')) continue;
+          if (width <= 0 || height <= 0 || target.classList?.contains?.('is-resizing')) {
+            if (width <= 0 || height <= 0) sizes.set(target, { w: 0, h: 0 });
+            continue;
+          }
           const prev = sizes.get(target);
+          if (prev && prev.w === width && prev.h === height && grid.getAttribute?.('data-layout-engine') === 'skyline') {
+            continue;
+          }
           if (!prev || Math.abs(prev.w - width) >= 2 || Math.abs(prev.h - height) >= 2) {
             if (!prev || Math.abs(prev.w - width) >= 2) widthChanged = true;
             sizes.set(target, { w: width, h: height });
@@ -3985,18 +4164,8 @@ function initSessionCockpitGrid() {
           }
           if (grid.getAttribute?.('data-layout-engine') !== 'skyline') needsRepack = true;
         }
-        if (needsRepack && activeDrag == null && repackFrame == null) {
-          repackFrame = requestFrame(() => {
-            repackFrame = null;
-            if (state.disposed || activeDrag) return;
-            if (grid.__agLayoutApplying) return;
-            if (isWorkspacePaneResizingNow(grid)) return;
-            const reflow = () => { applyCockpitLayoutToDom({ renderManager: false, lightResize: false }); };
-            try {
-              if (isSkyline()) reflow();
-              else flipLayout(visibleCards(), reflow);
-            } catch { reflow(); }
-          });
+        if (needsRepack && activeDrag == null) {
+          scheduleRepackFrame();
         }
         // 非插件自控拖拽（例如拖宿主原生侧栏分隔条或调整主窗口宽）时对图表重建做 180ms 尾缘防抖，避免跨断点拖动反复重建 SVG
         if (!widthChanged) return;
@@ -4006,21 +4175,45 @@ function initSessionCockpitGrid() {
         chartRedrawTimer = setTimeout(() => {
           chartRedrawTimer = null;
           if (state.disposed || grid.__agLayoutApplying || isWorkspacePaneResizingNow(grid)) return;
-          if (!el('panel')?.hidden) {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          if (!el('panel')?.hidden && gridIsVisible()) {
             grid.__agLastChartWidth = Number(grid.clientWidth || gridWidth || 0);
             redrawCardCharts();
           }
         }, 180);
       });
+      const onGridVisibilityWake = () => {
+        if (state.disposed) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          if (repackFrame != null) { cancelFrame(repackFrame); repackFrame = null; }
+          if (chartRedrawTimer != null) { clearTimeout(chartRedrawTimer); chartRedrawTimer = null; }
+          return;
+        }
+        if (pendingWhenHidden && gridIsVisible()) {
+          pendingWhenHidden = false;
+          scheduleRepackFrame();
+        }
+      };
       for (const card of Array.from(grid.children || [])) {
-        if (card.getAttribute?.('data-widget-id')) observer.observe(card);
+        if (card.getAttribute?.('data-widget-id')) {
+          const cw = Math.round(card.clientWidth || 0);
+          const ch = Math.round(card.clientHeight || 0);
+          if (cw > 0 && ch > 0) sizes.set(card, { w: cw, h: ch });
+          observer.observe(card);
+        }
       }
       observer.observe(grid);
+      if (typeof document !== 'undefined') {
+        document.addEventListener?.('visibilitychange', onGridVisibilityWake);
+      }
       if (typeof activeDisposers !== 'undefined') {
         activeDisposers.add(() => {
           observer.disconnect();
-          if (repackFrame != null) cancelFrame(repackFrame);
-          if (chartRedrawTimer != null) clearTimeout(chartRedrawTimer);
+          if (typeof document !== 'undefined') {
+            document.removeEventListener?.('visibilitychange', onGridVisibilityWake);
+          }
+          if (repackFrame != null) { cancelFrame(repackFrame); repackFrame = null; }
+          if (chartRedrawTimer != null) { clearTimeout(chartRedrawTimer); chartRedrawTimer = null; }
         });
       }
     }
