@@ -121,13 +121,13 @@
     }
   }
 
-  function renderHeatmapGrid(forceRebuild = false) {
+  function renderHeatmapGrid(forceRebuild = false, explicitCfg = null) {
     const colsBox = el('h-grid-cols');
     const monthsBox = el('h-months');
     if (!colsBox || !monthsBox) return;
     const win = computeTimelineWindow();
     const csiSelDate = (typeof state !== 'undefined' && state?.csiSelectedDate) ? state.csiSelectedDate : '';
-    const config = omHmLoadHeatThresholdConfig();
+    const config = omHmLoadHeatThresholdConfig(explicitCfg);
     const palette = typeof getEffectiveHeatmapScale === 'function' ? getEffectiveHeatmapScale() : [];
     const sig = buildHeatRenderSig('daily', win, [config.mode, ...config.thresholdsM].join(','), palette);
     if (!forceRebuild && colsBox.children.length === 52 && colsBox.getAttribute('data-sig') === sig) {
@@ -139,15 +139,17 @@
     monthsBox.replaceChildren();
     colsBox.setAttribute('data-sig', sig);
 
-    // Match the profile's whole-ledger distribution. Small automatic
-    // samples keep the original continuous interpolation and no fixed legend.
-    const dailyValues = Object.values(ANTIGRAVITY_TOKEN_DATA.dailyMap || {}).map(rec => rec?.total);
+    const todayKey = formatLocalYmd(win.today);
+    // Match the profile's whole-ledger distribution (excluding clock-skewed future dates).
+    // Small automatic samples keep the original continuous interpolation and no fixed legend.
+    const dailyValues = Object.entries(ANTIGRAVITY_TOKEN_DATA.dailyMap || {})
+      .filter(([k]) => !todayKey || k <= todayKey)
+      .map(([, rec]) => rec?.total);
     const spec = omHmBuildClassicScaleSpec(dailyValues, config);
     const useLevels = !spec.fallbackToAbsolute && palette.length === 5;
     colsBox._classicRanges = useLevels ? spec.exactLabels : null;
     syncCompactHeatLegend(colsBox._classicRanges);
 
-    const todayKey = formatLocalYmd(win.today);
     const firstKey = win.firstStr && win.firstStr !== '--' ? win.firstStr : '';
     const list = [];
     for (let i = 0; i < win.totalDays; i++) {
@@ -245,12 +247,12 @@
         const item = slice[rIdx];
         const cell = colCells[rIdx];
         cell._meta = { ...item, firstStr: win.firstStr };
-        const lvl = useLevels ? spec.resolveLevel(item.tokens) : getLvl(item.tokens);
+        const lvl = (!item.isFuture && item.tokens > 0) ? (useLevels ? spec.resolveLevel(item.tokens) : getLvl(item.tokens)) : 0;
         cell.setAttribute('data-level', String(lvl));
         const isLinked = Boolean(cumLinkedDailyDate && item.key === cumLinkedDailyDate);
         const isDayFiltered = Boolean(csiSelDate && item.key === csiSelDate);
         cell.className = `heat-cell lvl-${lvl}${item.isFuture ? ' is-future' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}${isDayFiltered ? ' is-day-filtered' : ''}`;
-        if (item.tokens > 0 && (useLevels || typeof getContinuousHeatColor === 'function')) {
+        if (!item.isFuture && item.tokens > 0 && (useLevels || typeof getContinuousHeatColor === 'function')) {
           const contCol = useLevels ? palette[lvl] : getContinuousHeatColor(item.tokens, 'heat');
           if (contCol) {
             cell.style.backgroundColor = contCol;
@@ -993,7 +995,7 @@
     }
   }
 
-  function renderHeatmapMonthly(forceRebuild = false) {
+  function renderHeatmapMonthly(forceRebuild = false, explicitCfg = null) {
     const box = el('h-monthly-box');
     if (!box) return;
 
@@ -1002,7 +1004,7 @@
     const W = (rect && rect.width > 200) ? Math.floor(rect.width - 16) : 670;
     const H = 95;
 
-    const config = omHmLoadHeatThresholdConfig();
+    const config = omHmLoadHeatThresholdConfig(explicitCfg);
     const palette = typeof getEffectiveHeatmapScale === 'function' ? getEffectiveHeatmapScale() : [];
     const win = computeTimelineWindow();
     const sig = buildHeatRenderSig('monthly', win, `${heatMonthOffset}:${W}:${config.mode},${config.thresholdsM.join(',')}`, palette);
@@ -1014,14 +1016,15 @@
     box.replaceChildren();
     box.setAttribute('data-sig', sig);
 
-    const dailyValues = Object.values(ANTIGRAVITY_TOKEN_DATA.dailyMap || {}).map(rec => rec?.total);
+    const today = win.today;
+    const todayKey = formatLocalYmd(today);
+    const dailyValues = Object.entries(ANTIGRAVITY_TOKEN_DATA.dailyMap || {})
+      .filter(([k]) => !todayKey || k <= todayKey)
+      .map(([, rec]) => rec?.total);
     const spec = omHmBuildClassicScaleSpec(dailyValues, config);
     const useLevels = !spec.fallbackToAbsolute && palette.length === 5;
     box._classicRanges = useLevels ? spec.exactLabels : null;
     syncCompactHeatLegend(box._classicRanges);
-
-    const today = win.today;
-    const todayKey = formatLocalYmd(today);
 
     // 计算当前所选月 (按 heatMonthOffset 自然月偏移)
     const targetDate = new Date(today.getFullYear(), today.getMonth() + heatMonthOffset, 1);
@@ -1728,6 +1731,19 @@ async function omHmPersistThresholds(config) {
   }
 }
 
+function omHmSyncCompactHeatThresholds(explicitCfg = null) {
+  const valid = omHmValidThresholdConfig(explicitCfg);
+  if (valid && !omHmSameThresholds(omHmLoadHeatThresholdConfig(), valid)) {
+    omHmThresholdCache(valid);
+    omHmUpdateBootThresholds(valid);
+    if (omHmEditedThresholds) omHmEditedThresholds = valid;
+  }
+  if (typeof activeHeatView === 'undefined'
+      || typeof ANTIGRAVITY_TOKEN_DATA === 'undefined' || !ANTIGRAVITY_TOKEN_DATA?.dailyMap) return;
+  if (activeHeatView === 'daily' && typeof renderHeatmapGrid === 'function') renderHeatmapGrid(false, valid);
+  else if (activeHeatView === 'monthly' && typeof renderHeatmapMonthly === 'function') renderHeatmapMonthly(false, valid);
+}
+
 function omHmPublishThresholds(config, persist) {
   omHmThresholdCache(config);
   omHmUpdateBootThresholds(config);
@@ -1737,14 +1753,13 @@ function omHmPublishThresholds(config, persist) {
     void omHmPersistThresholds(config);
   }
   if (typeof window === 'undefined') return;
+  let compactSynced = false;
   if (typeof CustomEvent === 'function') {
-    window.dispatchEvent?.(new CustomEvent('ag-heatmap-threshold-change', { detail: config }));
+    const ev = new CustomEvent('ag-heatmap-threshold-change', { detail: config });
+    window.dispatchEvent?.(ev);
+    compactSynced = Boolean(ev.__agCompactSynced);
   }
-  if (typeof activeHeatView !== 'undefined'
-      && typeof ANTIGRAVITY_TOKEN_DATA !== 'undefined' && ANTIGRAVITY_TOKEN_DATA?.dailyMap) {
-    if (activeHeatView === 'daily' && typeof renderHeatmapGrid === 'function') renderHeatmapGrid();
-    else if (activeHeatView === 'monthly' && typeof renderHeatmapMonthly === 'function') renderHeatmapMonthly();
-  }
+  if (!compactSynced) omHmSyncCompactHeatThresholds(config);
 }
 
 // A late boot response may seed a fresh port, never overwrite a user edit.
@@ -7358,7 +7373,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           day: dt.getDate(),
           isoWeekday: omHmGetIsoWeekday(dt),
           rec,
-          baseLevel: classicScaleSpec.resolveLevel(rec.total),
+          baseLevel: (dk > win.todayKey) ? 0 : classicScaleSpec.resolveLevel(rec.total),
           cumTokens: spanRunningCum,
           isFuture: dk > win.todayKey,
           isToday: dk === win.todayKey,
@@ -7422,7 +7437,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           for (let rIdx = 0; rIdx < 7; rIdx++) {
             const item = slice[rIdx];
-            const lvl = classicScaleSpec.resolveLevel(item.rec.total);
+            const lvl = item.isFuture ? 0 : classicScaleSpec.resolveLevel(item.rec.total);
             const isSel = st.selectedDate === item.key;
             const isLinked = Boolean(st.cumLinkedDailyDate && item.key === st.cumLinkedDailyDate);
             const cell = doc.createElement('button');

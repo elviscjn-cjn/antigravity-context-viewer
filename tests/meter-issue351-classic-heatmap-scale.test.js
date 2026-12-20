@@ -1125,3 +1125,120 @@ test('#351: narrow widths, light/dark themes and all 21 locales (including RTL a
   }
   ctrl.destroy();
 });
+
+test('#351: main.js ag-heatmap-threshold-change listener applies event.detail once without duplicate renders and clamps future clock-skew dates', () => {
+  const h = createHeatmapVmHarness();
+  const { doc, win, sb } = h;
+  const els = {};
+  for (const id of ['h-grid-cols', 'h-months', 'h-monthly-box', 'h-scroll-box', ...[0, 1, 2, 3, 4].map(i => 'heat-leg-' + i)]) {
+    els[id] = doc.createElement('div');
+  }
+  const map = {};
+  for (let i = 1; i <= 8; i++) map['2026-12-0' + i] = { total: i * 100e6 };
+  // Clock-skewed future date beyond today (2026-12-20) with huge token count
+  map['2026-12-25'] = { total: 999e6 };
+  const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  const start = new Date(2026, 0, 1);
+  const today = new Date(2026, 11, 20);
+  const end = addDays(start, 363);
+  const palette = ['#999999', '#111111', '#222222', '#333333', '#444444'];
+  Object.assign(sb, {
+    el: id => els[id],
+    ANTIGRAVITY_TOKEN_DATA: { dailyMap: map },
+    getEffectiveHeatmapScale: () => palette,
+    getLvl: () => 4,
+    getContinuousHeatColor: () => '#abcdef',
+    t: key => key === 'composer.daily.rowTokens' ? 'Tokens' : sb.currentPanelLanguage + ' ' + key,
+    currentPanelLanguage: 'en',
+    activeHeatView: 'monthly',
+    heatMonthOffset: 0,
+    addDays,
+    formatLocalYmd: sb.omHmFormatYmd,
+    computeTimelineWindow: () => ({ today, winStart: start, winEnd: end, totalDays: 364, firstStr: '2026-12-01' }),
+    updateSummaryBar() {}, hidePopover() {}, updateHeatTabThumb() {}, renderHeatmapWeekly() {}
+  });
+
+  // Load BOTH renderActiveHeatView AND the real ag-heatmap-threshold-change listener from main.js
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
+  const renderBlock = main.slice(main.indexOf('  function renderActiveHeatView('), main.indexOf('  function switchHeatView('));
+  const listenerStart = main.indexOf("  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {\n    window.addEventListener('ag-heatmap-threshold-change'");
+  const listenerEnd = main.indexOf("  const tabsBarEl = el('heat-tabs-bar');", listenerStart);
+  assert.ok(listenerStart > 0 && listenerEnd > listenerStart, 'must locate real main.js ag-heatmap-threshold-change listener');
+  vm.runInContext(renderBlock + '\n' + main.slice(listenerStart, listenerEnd), sb);
+
+  let gridCalls = 0;
+  let monthlyCalls = 0;
+  const origGrid = sb.renderHeatmapGrid;
+  const origMonthly = sb.renderHeatmapMonthly;
+  sb.renderHeatmapGrid = (...args) => { gridCalls++; return origGrid(...args); };
+  sb.renderHeatmapMonthly = (...args) => { monthlyCalls++; return origMonthly(...args); };
+
+  const legend = i => els['heat-leg-' + i];
+  const monthCell = dk => els['h-monthly-box'].querySelector('[data-date="' + dk + '"]');
+  const dailyCell = dk => els['h-grid-cols'].querySelector('[data-date="' + dk + '"]');
+
+  // Initial monthly render: future date 2026-12-25 clamped to level 0 and excluded from quantile cuts (same 625M upper quartile)
+  sb.renderActiveHeatView();
+  assert.equal(monthlyCalls, 1);
+  assert.match(legend(4).title, /625M Tokens/);
+  assert.equal(monthCell('2026-12-25').getAttribute('data-level'), '0');
+  assert.equal(monthCell('2026-12-25').hasAttribute('data-heat-color'), false);
+
+  // Direct CustomEvent with event.detail updates active monthly view immediately and sticks on next renderActiveHeatView
+  win.dispatchEvent(new sb.CustomEvent('ag-heatmap-threshold-change', {
+    detail: { mode: 'absolute', thresholdsM: [150, 350, 700] }
+  }));
+  assert.equal(monthlyCalls, 2);
+  assert.equal(monthCell('2026-12-01').getAttribute('data-level'), '1'); // 100M <= 150M
+  assert.equal(monthCell('2026-12-02').getAttribute('data-level'), '2'); // 200M <= 350M
+  assert.equal(monthCell('2026-12-08').getAttribute('data-level'), '4'); // 800M > 700M
+  assert.match(legend(4).title, /700M Tokens/);
+  // Invalid event.detail is ignored without reverting the synced thresholds
+  win.dispatchEvent(new sb.CustomEvent('ag-heatmap-threshold-change', {
+    detail: { mode: 'absolute', thresholdsM: [500, 100, 50] }
+  }));
+  assert.match(legend(4).title, /700M Tokens/);
+  sb.renderActiveHeatView(true);
+  assert.match(legend(4).title, /700M Tokens/);
+
+  // Profile chart edit via omHmPublishThresholds invokes compact monthly render ONCE (no double trigger)
+  const chart = openChart(h, [100e6, 200e6, 300e6, 400e6, 500e6, 600e6, 700e6, 800e6]);
+  const callsBeforePublish = monthlyCalls;
+  chart.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [80, 240, 600] });
+  assert.equal(monthlyCalls, callsBeforePublish + 1, 'omHmPublishThresholds must not double-render compact monthly when main.js listener is attached');
+  assert.match(legend(4).title, /600M Tokens/);
+
+  // Compact daily view: direct event.detail updates daily grid + future clock-skewed date 2026-12-25 stays clamped to level 0
+  sb.activeHeatView = 'daily';
+  sb.renderActiveHeatView();
+  const gridBeforeEvent = gridCalls;
+  win.dispatchEvent(new sb.CustomEvent('ag-heatmap-threshold-change', {
+    detail: { mode: 'absolute', thresholdsM: [250, 450, 750] }
+  }));
+  assert.equal(gridCalls, gridBeforeEvent + 1);
+  assert.equal(dailyCell('2026-12-02').getAttribute('data-level'), '1'); // 200M <= 250M
+  assert.equal(dailyCell('2026-12-08').getAttribute('data-level'), '4'); // 800M > 750M
+  assert.equal(dailyCell('2026-12-25').getAttribute('data-level'), '0', 'clock-skewed future date stays level 0 in compact daily grid');
+  assert.equal(dailyCell('2026-12-25').hasAttribute('data-heat-color'), false);
+
+  // Profile daily_classic: future date stays clamped to level 0 and L0 swatch color on initial render and live edit
+  const futureMount = doc.createElement('div');
+  doc.body.appendChild(futureMount);
+  const fc = win.renderProfileHeatmapInto(futureMount, {
+    firstUseDate: '2026-12-01',
+    todayStr: '2026-12-10',
+    dailyMap: {
+      '2026-12-01': { total: 10e6 },
+      '2026-12-02': { total: 20e6 },
+      '2026-12-03': { total: 40e6 },
+      '2026-12-04': { total: 80e6 },
+      '2026-12-15': { total: 999e6 }
+    }
+  }, { firstUseDate: '2026-12-01', todayStr: '2026-12-10', lang: 'en' });
+  const futCell = futureMount.querySelector('[data-om-hm-cell][data-date="2026-12-15"]');
+  assert.ok(futCell);
+  assert.equal(futCell.getAttribute('data-level'), '0');
+  assert.equal(futCell.getAttribute('data-heat-color'), futureMount.querySelector('[data-om-hm-legend-lvl="0"]').style.background);
+  fc.destroy();
+  chart.ctrl.destroy();
+});

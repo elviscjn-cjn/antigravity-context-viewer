@@ -39427,12 +39427,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   });
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('ag-heatmap-threshold-change', () => {
+    window.addEventListener('ag-heatmap-threshold-change', (ev) => {
+      if (ev && typeof ev === 'object') ev.__agCompactSynced = true;
+      if (typeof omHmSyncCompactHeatThresholds === 'function') {
+        omHmSyncCompactHeatThresholds(ev?.detail);
+        return;
+      }
       if (typeof ANTIGRAVITY_TOKEN_DATA === 'undefined' || !ANTIGRAVITY_TOKEN_DATA?.dailyMap) return;
       if (activeHeatView === 'daily' && typeof renderHeatmapGrid === 'function') {
-        renderHeatmapGrid();
+        renderHeatmapGrid(false, ev?.detail);
       } else if (activeHeatView === 'monthly' && typeof renderHeatmapMonthly === 'function') {
-        renderHeatmapMonthly();
+        renderHeatmapMonthly(false, ev?.detail);
       }
     });
   }
