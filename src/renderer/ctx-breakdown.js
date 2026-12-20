@@ -92,6 +92,393 @@
     return out;
   }
 
+  const BREAKDOWN_MEMO_CAPACITY = 16;
+  const dbContextViewMemo = new Map();
+  const dbContextCatMemo = new Map();
+  const breakdownPatchState = typeof WeakMap === 'function' ? new WeakMap() : null;
+  let breakdownMemoHits = 0;
+  let breakdownMemoMisses = 0;
+
+  const BREAKDOWN_MOTION_CSS = [
+    '.ctx-breakdown-seg {',
+    '  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);',
+    '  will-change: transform, opacity;',
+    '}',
+    '.ctx-breakdown-seg:hover {',
+    '  opacity: 0.92;',
+    '}',
+    '.ctx-breakdown-legend-item {',
+    '  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;',
+    '}',
+    '.ctx-breakdown-legend-item:active {',
+    '  transform: scale(0.97);',
+    '}',
+    '@media (prefers-reduced-motion: reduce) {',
+    '  .ctx-breakdown-seg,',
+    '  .ctx-breakdown-legend-item {',
+    '    transition: none !important;',
+    '    animation: none !important;',
+    '    transform: none !important;',
+    '  }',
+    '}'
+  ].join('\n');
+
+  function memoGet(map, key) {
+    if (!key || !map.has(key)) {
+      breakdownMemoMisses += 1;
+      return undefined;
+    }
+    const val = map.get(key);
+    map.delete(key);
+    map.set(key, val);
+    breakdownMemoHits += 1;
+    return val;
+  }
+
+  function memoSet(map, key, val) {
+    if (!key) return val;
+    if (map.has(key)) map.delete(key);
+    map.set(key, val);
+    while (map.size > BREAKDOWN_MEMO_CAPACITY) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      map.delete(oldest);
+    }
+    return val;
+  }
+
+  function clearBreakdownCache() {
+    dbContextViewMemo.clear();
+    dbContextCatMemo.clear();
+    breakdownMemoHits = 0;
+    breakdownMemoMisses = 0;
+  }
+
+  function getBreakdownCacheStats() {
+    return {
+      viewSize: dbContextViewMemo.size,
+      categorySize: dbContextCatMemo.size,
+      maxSize: BREAKDOWN_MEMO_CAPACITY,
+      hits: breakdownMemoHits,
+      misses: breakdownMemoMisses
+    };
+  }
+
+  function buildDbContextSignature(dbContext, langKey) {
+    const rawGroups = Array.isArray(dbContext?.groups) ? dbContext.groups : [];
+    let sig = `${langKey || ''}|u:${toTokens(dbContext?.usedTokens)}|m:${toTokens(dbContext?.maxTokens)}|g:`;
+    for (let i = 0; i < rawGroups.length; i += 1) {
+      const g = rawGroups[i];
+      if (i > 0) sig += ';';
+      sig += `${String(g?.label || '').trim()}=${toTokens(g?.tokens)}`;
+      const ch = Array.isArray(g?.children) ? g.children : [];
+      if (ch.length) {
+        sig += '[';
+        for (let j = 0; j < ch.length; j += 1) {
+          if (j > 0) sig += ',';
+          sig += `${String(ch[j]?.label || '').trim()}:${toTokens(ch[j]?.tokens)}`;
+        }
+        sig += ']';
+      }
+    }
+    return sig;
+  }
+
+  function ensureBreakdownMotionStyle(containerEl) {
+    if (!containerEl) return false;
+    const rootNode = typeof containerEl.getRootNode === 'function' ? containerEl.getRootNode() : null;
+    const ownerDoc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const targetParent = (rootNode && rootNode !== ownerDoc && typeof rootNode.appendChild === 'function')
+      ? rootNode
+      : (ownerDoc?.head || null);
+    if (!targetParent || typeof ownerDoc?.createElement !== 'function') return false;
+    if (typeof targetParent.querySelector === 'function' && targetParent.querySelector('#ag-ctx-breakdown-motion-style')) {
+      return true;
+    }
+    if (targetParent.__agCtxBreakdownStyleInjected) return true;
+    const styleEl = ownerDoc.createElement('style');
+    styleEl.id = 'ag-ctx-breakdown-motion-style';
+    styleEl.setAttribute?.('data-ag-breakdown-motion', 'true');
+    styleEl.textContent = BREAKDOWN_MOTION_CSS;
+    targetParent.appendChild(styleEl);
+    targetParent.__agCtxBreakdownStyleInjected = true;
+    return true;
+  }
+
+  function normalizePatchSegments(segments, options = {}) {
+    const list = Array.isArray(segments) ? segments : [];
+    const budget = toTokens(options.budget ?? options.maxTokens ?? 0);
+    let totalTokens = 0;
+    const raw = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const item = list[i];
+      if (!item || typeof item !== 'object') continue;
+      const key = String(item.key ?? item.id ?? item.label ?? `seg_${i}`).trim();
+      if (!key) continue;
+      const tokens = toTokens(item.tokens ?? item.value ?? 0);
+      totalTokens += tokens;
+      raw.push({ item, key, tokens });
+    }
+    const usedTotal = toTokens(options.used ?? options.usedTokens ?? 0) || totalTokens;
+    const widthDenom = Math.max(1, budget > 0 ? Math.max(budget, usedTotal) : usedTotal);
+    const pctDenom = Math.max(1, usedTotal);
+    const out = [];
+    for (let i = 0; i < raw.length; i += 1) {
+      const { item, key, tokens } = raw[i];
+      const explicitWidth = Number(item.widthPct);
+      const widthPct = Number.isFinite(explicitWidth) && explicitWidth >= 0
+        ? Math.min(100, explicitWidth)
+        : (tokens > 0 ? Math.min(100, (tokens / widthDenom) * 100) : 0);
+      const explicitPct = Number(item.pct);
+      const pct = Number.isFinite(explicitPct) && explicitPct >= 0
+        ? Math.min(100, explicitPct)
+        : (tokens > 0 ? (tokens / pctDenom) * 100 : 0);
+      const widthStr = `${Number(widthPct.toFixed(2))}%`;
+      const pctStr = typeof item.pctText === 'string' && item.pctText.trim()
+        ? item.pctText.trim()
+        : `${(Math.round(pct * 10) / 10).toFixed(1)}%`;
+      const meta = groupMetaOf(item.label || key);
+      const color = String(item.color || meta.color || 'var(--ag-viz-system-mid, #8693A8)');
+      const label = String(item.displayLabel || item.label || key);
+      const title = typeof item.title === 'string' && item.title
+        ? item.title
+        : `${label} · ${pctStr}`;
+      out.push({ key, tokens, widthPct, widthStr, pct, pctStr, color, label, title });
+    }
+    return out;
+  }
+
+  function buildBreakdownVisualSignature(segments, options = {}) {
+    const normalized = normalizePatchSegments(segments, options);
+    let sig = '';
+    for (let i = 0; i < normalized.length; i += 1) {
+      const s = normalized[i];
+      if (i > 0) sig += '|';
+      sig += `${s.key}:${s.widthStr}:${s.pctStr}:${s.color}:${s.label}`;
+    }
+    return sig;
+  }
+
+  function getContainerPatchPool(container) {
+    if (!container) return null;
+    if (breakdownPatchState) {
+      let pool = breakdownPatchState.get(container);
+      if (!pool) {
+        pool = { nodesByKey: new Map(), statesByKey: new Map(), orderSig: '' };
+        breakdownPatchState.set(container, pool);
+      }
+      return pool;
+    }
+    if (!container.__agBreakdownPool) {
+      container.__agBreakdownPool = { nodesByKey: new Map(), statesByKey: new Map(), orderSig: '' };
+    }
+    return container.__agBreakdownPool;
+  }
+
+  function removeChildSafely(parent, child) {
+    if (!child) return;
+    if (typeof child.remove === 'function') {
+      child.remove();
+      if (parent && Array.isArray(parent.children)) {
+        const idx = parent.children.indexOf(child);
+        if (idx >= 0) parent.children.splice(idx, 1);
+      }
+      return;
+    }
+    if (parent && typeof parent.removeChild === 'function') {
+      parent.removeChild(child);
+    }
+  }
+
+  /**
+   * 原地无闪烁更新分段条宽度与图例百分比：
+   * - 按 key 复用既有分段 DOM 节点，绝不销毁重建，保留悬停元素引用与 Tooltip；
+   * - 细粒度脏检查：宽度、颜色、标题、百分比文本未变化时零 DOM 写入。
+   */
+  function patchBreakdownBarAndLegend(barEl, legendEl, segments, options = {}) {
+    const normalized = normalizePatchSegments(segments, options);
+    const ownerDoc = barEl?.ownerDocument || legendEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (barEl) ensureBreakdownMotionStyle(barEl);
+    else if (legendEl) ensureBreakdownMotionStyle(legendEl);
+
+    const report = {
+      signature: buildBreakdownVisualSignature(normalized, options),
+      reusedSegments: 0,
+      createdSegments: 0,
+      removedSegments: 0,
+      updatedWidths: 0,
+      skippedWidths: 0,
+      reusedLegend: 0,
+      createdLegend: 0,
+      removedLegend: 0,
+      updatedLegendPct: 0,
+      skippedLegendPct: 0,
+      segments: normalized
+    };
+
+    const nextKeys = new Set(normalized.map(s => s.key));
+    const nextOrderSig = normalized.map(s => s.key).join('|');
+
+    if (barEl && ownerDoc && typeof ownerDoc.createElement === 'function') {
+      const pool = getContainerPatchPool(barEl);
+      for (const [oldKey, oldNode] of Array.from(pool.nodesByKey.entries())) {
+        if (!nextKeys.has(oldKey)) {
+          removeChildSafely(barEl, oldNode);
+          pool.nodesByKey.delete(oldKey);
+          pool.statesByKey.delete(oldKey);
+          report.removedSegments += 1;
+        }
+      }
+
+      const segClass = String(options.segmentClass || 'ctx-breakdown-seg');
+      const orderChanged = pool.orderSig !== nextOrderSig;
+
+      for (let i = 0; i < normalized.length; i += 1) {
+        const seg = normalized[i];
+        let node = pool.nodesByKey.get(seg.key);
+        const prev = pool.statesByKey.get(seg.key) || null;
+        if (!node) {
+          node = ownerDoc.createElement('div');
+          node.className = segClass;
+          node.setAttribute?.('data-seg-key', seg.key);
+          pool.nodesByKey.set(seg.key, node);
+          barEl.appendChild(node);
+          report.createdSegments += 1;
+        } else {
+          report.reusedSegments += 1;
+        }
+
+        if (!prev || prev.widthStr !== seg.widthStr) {
+          if (node.style) node.style.width = seg.widthStr;
+          node.setAttribute?.('data-seg-width', seg.widthStr);
+          report.updatedWidths += 1;
+        } else {
+          report.skippedWidths += 1;
+        }
+
+        if (!prev || prev.color !== seg.color) {
+          if (node.style) node.style.background = seg.color;
+        }
+        if (!prev || prev.title !== seg.title) {
+          node.title = seg.title;
+          node.setAttribute?.('aria-label', seg.title);
+        }
+
+        pool.statesByKey.set(seg.key, {
+          widthStr: seg.widthStr,
+          color: seg.color,
+          title: seg.title
+        });
+      }
+
+      if (orderChanged && normalized.length > 1) {
+        for (let i = 0; i < normalized.length; i += 1) {
+          const node = pool.nodesByKey.get(normalized[i].key);
+          if (!node) continue;
+          const currentAtPos = barEl.children ? barEl.children[i] : null;
+          if (currentAtPos !== node) {
+            if (typeof barEl.insertBefore === 'function' && currentAtPos) {
+              barEl.insertBefore(node, currentAtPos);
+            } else {
+              if (Array.isArray(barEl.children)) {
+                const oldIdx = barEl.children.indexOf(node);
+                if (oldIdx >= 0) barEl.children.splice(oldIdx, 1);
+                barEl.children.splice(i, 0, node);
+              }
+            }
+          }
+        }
+      }
+      pool.orderSig = nextOrderSig;
+    }
+
+    if (legendEl && ownerDoc && typeof ownerDoc.createElement === 'function') {
+      const pool = getContainerPatchPool(legendEl);
+      for (const [oldKey, entry] of Array.from(pool.nodesByKey.entries())) {
+        if (!nextKeys.has(oldKey)) {
+          removeChildSafely(legendEl, entry.root);
+          pool.nodesByKey.delete(oldKey);
+          pool.statesByKey.delete(oldKey);
+          report.removedLegend += 1;
+        }
+      }
+
+      const itemClass = String(options.legendItemClass || 'ctx-breakdown-legend-item');
+      const orderChanged = pool.orderSig !== nextOrderSig;
+
+      for (let i = 0; i < normalized.length; i += 1) {
+        const seg = normalized[i];
+        let entry = pool.nodesByKey.get(seg.key);
+        const prev = pool.statesByKey.get(seg.key) || null;
+        if (!entry) {
+          const root = ownerDoc.createElement('span');
+          root.className = itemClass;
+          root.setAttribute?.('data-legend-key', seg.key);
+          const dot = ownerDoc.createElement('span');
+          dot.className = 'ctx-breakdown-legend-dot';
+          const labelEl = ownerDoc.createElement('span');
+          labelEl.className = 'ctx-breakdown-legend-label';
+          const pctEl = ownerDoc.createElement('span');
+          pctEl.className = 'ctx-breakdown-legend-pct';
+          if (pctEl.style) pctEl.style.fontVariantNumeric = 'tabular-nums';
+          root.appendChild(dot);
+          root.appendChild(labelEl);
+          root.appendChild(pctEl);
+          entry = { root, dot, labelEl, pctEl };
+          pool.nodesByKey.set(seg.key, entry);
+          legendEl.appendChild(root);
+          report.createdLegend += 1;
+        } else {
+          report.reusedLegend += 1;
+        }
+
+        if (!prev || prev.color !== seg.color) {
+          if (entry.dot.style) entry.dot.style.background = seg.color;
+        }
+        if (!prev || prev.label !== seg.label) {
+          entry.labelEl.textContent = seg.label;
+        }
+        if (!prev || prev.pctStr !== seg.pctStr) {
+          entry.pctEl.textContent = seg.pctStr;
+          entry.root.setAttribute?.('data-legend-pct', seg.pctStr);
+          report.updatedLegendPct += 1;
+        } else {
+          report.skippedLegendPct += 1;
+        }
+        if (!prev || prev.title !== seg.title) {
+          entry.root.title = seg.title;
+        }
+
+        pool.statesByKey.set(seg.key, {
+          color: seg.color,
+          label: seg.label,
+          pctStr: seg.pctStr,
+          title: seg.title
+        });
+      }
+
+      if (orderChanged && normalized.length > 1) {
+        for (let i = 0; i < normalized.length; i += 1) {
+          const entry = pool.nodesByKey.get(normalized[i].key);
+          if (!entry) continue;
+          const currentAtPos = legendEl.children ? legendEl.children[i] : null;
+          if (currentAtPos !== entry.root) {
+            if (typeof legendEl.insertBefore === 'function' && currentAtPos) {
+              legendEl.insertBefore(entry.root, currentAtPos);
+            } else if (Array.isArray(legendEl.children)) {
+              const oldIdx = legendEl.children.indexOf(entry.root);
+              if (oldIdx >= 0) legendEl.children.splice(oldIdx, 1);
+              legendEl.children.splice(i, 0, entry.root);
+            }
+          }
+        }
+      }
+      pool.orderSig = nextOrderSig;
+    }
+
+    return report;
+  }
+
   /**
    * @param {{usedTokens?:number,maxTokens?:number,groups?:Array}} dbContext
    * @param {string} lang
@@ -100,6 +487,10 @@
     const rawGroups = Array.isArray(dbContext?.groups) ? dbContext.groups : [];
     if (!rawGroups.length) return null;
     const langKey = resolveLang(lang);
+    const sig = buildDbContextSignature(dbContext, langKey);
+    const cached = memoGet(dbContextViewMemo, sig);
+    if (cached) return cached;
+
     const sumTokens = rawGroups.reduce((sum, g) => sum + toTokens(g?.tokens), 0);
     const used = toTokens(dbContext?.usedTokens) || sumTokens;
     const max = toTokens(dbContext?.maxTokens) || null;
@@ -118,13 +509,13 @@
       };
     });
     groups.sort((a, b) => b.tokens - a.tokens);
-    return {
+    return memoSet(dbContextViewMemo, sig, {
       used,
       max,
       pct: max ? Math.round((used / max) * 1000) / 10 : null,
       total: sumTokens,
       groups
-    };
+    });
   }
 
   /**
@@ -132,6 +523,12 @@
    * Chat Messages 按子项类型拆分到 user/assistant/toolResults/injection。
    */
   function mapDbContextToCategories(dbContext) {
+    const rawGroups = Array.isArray(dbContext?.groups) ? dbContext.groups : [];
+    if (!rawGroups.length) return null;
+    const sig = buildDbContextSignature(dbContext, 'zh-CN');
+    const cached = memoGet(dbContextCatMemo, sig);
+    if (cached) return cached;
+
     const view = normalizeDbContext(dbContext, 'zh-CN');
     if (!view) return null;
     const bucket = new Map();
@@ -141,7 +538,7 @@
       prev.count += Math.max(0, Number(count) || 0);
       bucket.set(key, prev);
     };
-    for (const raw of Array.isArray(dbContext.groups) ? dbContext.groups : []) {
+    for (const raw of rawGroups) {
       const meta = groupMetaOf(raw?.label);
       const tokens = toTokens(raw?.tokens);
       const children = Array.isArray(raw?.children) ? raw.children : [];
@@ -166,14 +563,14 @@
       estimated: false
     }));
     const totalTokens = items.reduce((sum, it) => sum + it.tokens, 0);
-    return {
+    return memoSet(dbContextCatMemo, sig, {
       items,
       totalTokens,
       estimatedSum: totalTokens,
       actualTotal: view.used || null,
       groups: view.groups,
       source: 'host_db'
-    };
+    });
   }
 
   /**
@@ -257,11 +654,17 @@
 
   const exported = {
     GROUP_META,
+    BREAKDOWN_MOTION_CSS,
     resolveLang,
     normalizeDbContext,
     mapDbContextToCategories,
     childCategoryKey,
-    layoutTreemap
+    layoutTreemap,
+    buildDbContextSignature,
+    buildBreakdownVisualSignature,
+    patchBreakdownBarAndLegend,
+    getBreakdownCacheStats,
+    clearBreakdownCache
   };
 
   if (typeof module !== 'undefined' && module.exports) {

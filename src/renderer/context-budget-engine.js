@@ -8,6 +8,233 @@
   const PROXY_MIN_CONTEXT_LIMIT = 32000;
   const PROXY_MAX_CONTEXT_LIMIT = 2000000;
   const PROXY_MIN_OUTPUT_RESERVE = 40000;
+  const BUDGET_MEMO_CAPACITY = 16;
+
+  function createLruMemoCache(maxEntries = BUDGET_MEMO_CAPACITY) {
+    const cap = Math.max(1, Number(maxEntries) || BUDGET_MEMO_CAPACITY);
+    const store = new Map();
+    let hits = 0;
+    let misses = 0;
+    return {
+      get(key) {
+        if (!key || !store.has(key)) {
+          misses += 1;
+          return undefined;
+        }
+        const value = store.get(key);
+        store.delete(key);
+        store.set(key, value);
+        hits += 1;
+        return value;
+      },
+      set(key, value) {
+        if (!key) return value;
+        if (store.has(key)) store.delete(key);
+        store.set(key, value);
+        while (store.size > cap) {
+          const oldest = store.keys().next().value;
+          if (oldest === undefined) break;
+          store.delete(oldest);
+        }
+        return value;
+      },
+      clear() {
+        store.clear();
+        hits = 0;
+        misses = 0;
+      },
+      stats() {
+        return { size: store.size, maxSize: cap, hits, misses };
+      }
+    };
+  }
+
+  const budgetBucketMemo = createLruMemoCache(BUDGET_MEMO_CAPACITY);
+  const capabilitySummaryMemo = createLruMemoCache(BUDGET_MEMO_CAPACITY);
+  const unifiedProjectionMemo = createLruMemoCache(BUDGET_MEMO_CAPACITY);
+
+  function sanitizeNonNegToken(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  }
+
+  function normalizeCategoryInputList(rawCategories) {
+    if (Array.isArray(rawCategories)) {
+      const out = [];
+      for (let i = 0; i < rawCategories.length; i += 1) {
+        const item = rawCategories[i];
+        if (!item || typeof item !== 'object') continue;
+        const key = String(item.key ?? item.id ?? item.label ?? `cat_${i}`).trim();
+        if (!key) continue;
+        const tokens = sanitizeNonNegToken(item.tokens ?? item.value ?? item.count ?? 0);
+        out.push({
+          key,
+          label: String(item.displayLabel || item.label || key),
+          color: typeof item.color === 'string' ? item.color : '',
+          tokens
+        });
+      }
+      return out;
+    }
+    if (rawCategories && typeof rawCategories === 'object') {
+      const out = [];
+      for (const [k, v] of Object.entries(rawCategories)) {
+        const key = String(k || '').trim();
+        if (!key) continue;
+        if (v && typeof v === 'object') {
+          out.push({
+            key,
+            label: String(v.displayLabel || v.label || key),
+            color: typeof v.color === 'string' ? v.color : '',
+            tokens: sanitizeNonNegToken(v.tokens ?? v.value ?? 0)
+          });
+        } else {
+          out.push({
+            key,
+            label: key,
+            color: '',
+            tokens: sanitizeNonNegToken(v)
+          });
+        }
+      }
+      return out;
+    }
+    return [];
+  }
+
+  function buildBudgetBucketSignature(input) {
+    if (!input || typeof input !== 'object') return 'u:0|b:0|c:';
+    const used = sanitizeNonNegToken(input.used ?? input.usedTokens ?? input.actual ?? 0);
+    const budget = sanitizeNonNegToken(input.budget ?? input.budgetTokens ?? input.maxTokens ?? input.limit ?? 0);
+    const rawList = input.categories ?? input.items ?? input.groups ?? null;
+    const cats = normalizeCategoryInputList(rawList);
+    let catSig = '';
+    for (let i = 0; i < cats.length; i += 1) {
+      const c = cats[i];
+      if (i > 0) catSig += ',';
+      catSig += `${c.key}=${c.tokens}`;
+      if (c.color) catSig += `:${c.color}`;
+    }
+    return `u:${used}|b:${budget}|c:${catSig}`;
+  }
+
+  function computeBudgetBuckets(input, options = {}) {
+    const signature = buildBudgetBucketSignature(input);
+    if (!options?.bypassCache) {
+      const cached = budgetBucketMemo.get(signature);
+      if (cached) return cached;
+    }
+
+    const cats = normalizeCategoryInputList(input?.categories ?? input?.items ?? input?.groups ?? null);
+    let categoryTotal = 0;
+    for (let i = 0; i < cats.length; i += 1) categoryTotal += cats[i].tokens;
+
+    const rawUsed = sanitizeNonNegToken(input?.used ?? input?.usedTokens ?? input?.actual ?? 0);
+    const used = rawUsed > 0 ? rawUsed : categoryTotal;
+    const budget = sanitizeNonNegToken(input?.budget ?? input?.budgetTokens ?? input?.maxTokens ?? input?.limit ?? 0);
+    const remaining = budget > 0 ? Math.max(0, budget - used) : 0;
+    const rawUsedPct = budget > 0 ? (used / budget) * 100 : 0;
+    const usedPct = Number.isFinite(rawUsedPct) ? Number(Math.min(999.99, Math.max(0, rawUsedPct)).toFixed(2)) : 0;
+    const remainingPct = budget > 0 ? Number(Math.max(0, 100 - rawUsedPct).toFixed(2)) : 0;
+
+    let level = 'unknown';
+    if (budget > 0) {
+      if (used > budget) level = 'overflow';
+      else if (usedPct >= 90) level = 'critical';
+      else if (usedPct >= 75) level = 'warn';
+      else level = 'normal';
+    }
+
+    const sorted = cats.slice().sort((a, b) => b.tokens - a.tokens || a.key.localeCompare(b.key));
+    const widthDenominator = Math.max(1, budget > 0 ? Math.max(budget, used) : Math.max(used, categoryTotal));
+    const usedDenominator = Math.max(1, used > 0 ? used : categoryTotal);
+    const buckets = [];
+    for (let i = 0; i < sorted.length; i += 1) {
+      const c = sorted[i];
+      const shareOfUsedPct = c.tokens > 0 ? Number(((c.tokens / usedDenominator) * 100).toFixed(1)) : 0;
+      const shareOfBudgetPct = c.tokens > 0 && budget > 0
+        ? Number(Math.min(100, (c.tokens / budget) * 100).toFixed(2))
+        : shareOfUsedPct;
+      const widthPct = c.tokens > 0
+        ? Number(Math.min(100, (c.tokens / widthDenominator) * 100).toFixed(2))
+        : 0;
+      buckets.push(Object.freeze({
+        key: c.key,
+        label: c.label,
+        color: c.color,
+        tokens: c.tokens,
+        shareOfUsedPct,
+        shareOfBudgetPct,
+        widthPct
+      }));
+    }
+
+    const result = Object.freeze({
+      signature,
+      used,
+      budget,
+      categoryTotal,
+      remaining,
+      usedPct,
+      remainingPct,
+      level,
+      buckets: Object.freeze(buckets)
+    });
+    if (!options?.bypassCache) {
+      budgetBucketMemo.set(signature, result);
+    }
+    return result;
+  }
+
+  function getBudgetBucketCacheStats() {
+    return budgetBucketMemo.stats();
+  }
+
+  function clearBudgetBucketCache() {
+    budgetBucketMemo.clear();
+    capabilitySummaryMemo.clear();
+    unifiedProjectionMemo.clear();
+  }
+
+  function buildUnlockAndProxySignature(unlockStatus, cloudCodeStatus) {
+    const u = unlockStatus && typeof unlockStatus === 'object'
+      ? `${unlockStatus.status || ''}|${unlockStatus.configuredMode || ''}|${unlockStatus.configuredLimitTokens ?? ''}|${unlockStatus.gate3a?.clampState || ''}|${unlockStatus.gate3a?.limit ?? ''}|${unlockStatus.runtimeEvidence?.restartDetected ?? ''}`
+      : '';
+    let cc = '';
+    if (cloudCodeStatus && typeof cloudCodeStatus === 'object') {
+      const ov = cloudCodeStatus.overrides && typeof cloudCodeStatus.overrides === 'object'
+        ? Object.keys(cloudCodeStatus.overrides).sort().map(k => `${k}=${cloudCodeStatus.overrides[k]}`).join(',')
+        : '';
+      cc = `${cloudCodeStatus.enabled === true ? 1 : 0}|${cloudCodeStatus.running === true ? 1 : 0}|${ov}`;
+    }
+    return `${u}#${cc}`;
+  }
+
+  function buildProductMembersSignature(product, capById) {
+    if (!product || typeof product !== 'object') return 'null';
+    const members = Array.isArray(product.members) ? product.members : [];
+    let memSig = '';
+    for (let i = 0; i < members.length; i += 1) {
+      const m = members[i];
+      if (!m || typeof m !== 'object') continue;
+      let extSig = '';
+      if (capById && typeof capById === 'object') {
+        const candidates = [m.modelId, m.modelOrAlias?.model, m.label]
+          .filter(Boolean)
+          .map(v => stripModelEnumPrefix(v).toLowerCase());
+        for (const k of candidates) {
+          if (k && capById[k]) {
+            const e = capById[k];
+            extSig = `${e.maxTokens ?? ''}:${e.maxOutputTokens ?? ''}:${e.thinkingBudget ?? ''}:${e.thinkingLevel || ''}:${e.capabilitySource || ''}`;
+            break;
+          }
+        }
+      }
+      if (i > 0) memSig += ';';
+      memSig += `${m.modelId || ''}|${m.model || ''}|${m.modelOrAlias?.model || ''}|${m.label || ''}|${m.effort || ''}|${m.maxTokens ?? ''}|${m.maxOutputTokens ?? ''}|${m.thinkingBudget ?? ''}|${m.thinkingLevel || ''}|${m.capabilitySource || ''}|${extSig}`;
+    }
+    return `${product.productKey || ''}|${product.productLabel || ''}|${product.vendor || ''}|[${memSig}]`;
+  }
 
   // 来自宿主 bundle E.Model 的已知静态枚举值（动态 PLACEHOLDER_M* 由 cascadeModelConfigs 解析）
   const STATIC_MODEL_ENUM_MAP = {
@@ -757,8 +984,12 @@
    * 仅采信结构化字段（maxTokens / maxOutputTokens）；不做型号名字猜测或硬编码
    */
   function deriveModelCapabilitySummary(product, unlockStatus = null, modelCapabilitiesById = null, cloudCodeStatus = null) {
-    const members = Array.isArray(product?.members) ? product.members : [];
     const capById = modelCapabilitiesById && typeof modelCapabilitiesById === 'object' ? modelCapabilitiesById : null;
+    const memoKey = `${buildProductMembersSignature(product, capById)}@@${buildUnlockAndProxySignature(unlockStatus, cloudCodeStatus)}`;
+    const cachedSummary = capabilitySummaryMemo.get(memoKey);
+    if (cachedSummary) return cachedSummary;
+
+    const members = Array.isArray(product?.members) ? product.members : [];
 
     const findCapForMember = (m) => {
       if (!capById || !m) return null;
@@ -906,7 +1137,7 @@
       : DEFAULT_MIN_TOKENS;
     const rangeMax = maxAdjustableTokens;
 
-    return {
+    const summaryResult = {
       productKey: product?.productKey || null,
       productLabel: product?.productLabel || null,
       maxTokens,
@@ -929,6 +1160,7 @@
       formulaNote,
       policyNote
     };
+    return capabilitySummaryMemo.set(memoKey, summaryResult);
   }
 
   /**
@@ -1053,9 +1285,15 @@
     const rawLimit = mode === 'fixed' && Number.isSafeInteger(Number(unifiedPref?.limitTokens))
       ? Number(unifiedPref.limitTokens)
       : null;
+    const prodList = Array.isArray(products) ? products : [];
+    const capById = modelCapabilitiesById && typeof modelCapabilitiesById === 'object' ? modelCapabilitiesById : null;
+    const projMemoKey = `${mode}:${rawLimit ?? ''}|${buildUnlockAndProxySignature(unlockStatus, cloudCodeStatus)}|${prodList.map(p => buildProductMembersSignature(p, capById)).join('||')}`;
+    const cachedProj = unifiedProjectionMemo.get(projMemoKey);
+    if (cachedProj) return cachedProj;
+
     const basePolicy = resolveRuntimeUnlockPolicy(unlockStatus, cloudCodeStatus);
 
-    return (Array.isArray(products) ? products : []).map(prod => {
+    const projectedList = prodList.map(prod => {
       const cap = deriveModelCapabilitySummary(prod, unlockStatus, modelCapabilitiesById, cloudCodeStatus);
       const policy = cap.runtimePolicy || basePolicy;
       const unresolvedOutcome = policy.runtimeState === 'pending_restart'
@@ -1264,6 +1502,7 @@
         projectedTokens: rawLimit
       };
     });
+    return unifiedProjectionMemo.set(projMemoKey, projectedList);
   }
 
   // =========================================================================
@@ -2247,6 +2486,10 @@
     parseCloudCodeOverrideSpec,
     resolveCloudCodeOverrideForProduct,
     resolveRuntimeUnlockPolicy,
+    buildBudgetBucketSignature,
+    computeBudgetBuckets,
+    getBudgetBucketCacheStats,
+    clearBudgetBucketCache,
     deriveModelCapabilitySummary,
     evaluateLimitInput,
     projectUnifiedBudgetForProducts,

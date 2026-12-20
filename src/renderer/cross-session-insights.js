@@ -2,8 +2,81 @@
 // 模块 3F: 跨会话全局洞察大盘 · 热力图日期联动 / 近 7 天双指标 / 高频榜 / 会话档案流
 // =========================================================================
 
+const CSI_MOTION_CSS = [
+  '.csi-archive-card {',
+  '  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;',
+  '  will-change: transform, opacity;',
+  '}',
+  '.csi-archive-card:active {',
+  '  transform: translate3d(0, 0, 0) scale(0.985);',
+  '}',
+  '.csi-archive-detail {',
+  '  opacity: 0;',
+  '  transform: translate3d(0, -4px, 0);',
+  '  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;',
+  '  will-change: transform, opacity;',
+  '}',
+  '.csi-archive-card.is-expanded .csi-archive-detail {',
+  '  opacity: 1;',
+  '  transform: translate3d(0, 0, 0);',
+  '}',
+  '#cross-session-insights-section .tl-filter-chip,',
+  '#cross-session-insights-section [data-csi-sort],',
+  '#cross-session-insights-section #btn-csi-clear-date,',
+  '#cross-session-insights-section .csi-pool-switch-btn,',
+  '#cross-session-insights-section .csi-refresh-btn {',
+  '  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;',
+  '  will-change: transform, opacity;',
+  '}',
+  '#cross-session-insights-section .tl-filter-chip:active,',
+  '#cross-session-insights-section [data-csi-sort]:active,',
+  '#cross-session-insights-section #btn-csi-clear-date:active,',
+  '#cross-session-insights-section .csi-pool-switch-btn:active,',
+  '#cross-session-insights-section .csi-refresh-btn:active {',
+  '  transform: translate3d(0, 0, 0) scale(0.96);',
+  '}',
+  '@media (prefers-reduced-motion: reduce) {',
+  '  .csi-archive-card,',
+  '  .csi-archive-detail,',
+  '  #cross-session-insights-section .tl-filter-chip,',
+  '  #cross-session-insights-section [data-csi-sort],',
+  '  #cross-session-insights-section #btn-csi-clear-date,',
+  '  #cross-session-insights-section .csi-pool-switch-btn,',
+  '  #cross-session-insights-section .csi-refresh-btn {',
+  '    transition: none !important;',
+  '    animation: none !important;',
+  '    transform: none !important;',
+  '  }',
+  '}'
+].join('\n');
+
+function csiSafeNonNeg(val) {
+  const n = Number(val);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function ensureCsiMotionStyles(containerEl) {
+  const doc = containerEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  const rootNode = typeof containerEl?.getRootNode === 'function' ? containerEl.getRootNode() : null;
+  const target = (rootNode && rootNode !== doc && typeof rootNode.appendChild === 'function')
+    ? rootNode
+    : (doc?.head || null);
+  if (!target || typeof doc?.createElement !== 'function') return false;
+  if (typeof target.querySelector === 'function' && target.querySelector('#ag-csi-motion-styles')) {
+    return true;
+  }
+  if (target.__agCsiMotionStyleInjected) return true;
+  const styleEl = doc.createElement('style');
+  styleEl.id = 'ag-csi-motion-styles';
+  styleEl.setAttribute?.('data-ag-csi-motion', 'true');
+  styleEl.textContent = CSI_MOTION_CSS;
+  target.appendChild(styleEl);
+  target.__agCsiMotionStyleInjected = true;
+  return true;
+}
+
 /**
- * 热力图格点击回调：切换选中日期过滤状态，刷新热力图紫色外环并重绘跨会话洞察大盘。
+ * 热力图格点击回调：切换选中日期过滤状态，刷新热力图外环并重绘跨会话洞察大盘。
  */
 function handleHeatmapDaySelected(dateStr) {
   const clean = typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())
@@ -60,12 +133,11 @@ function buildEffectiveCrossSessionInsights() {
  */
 function renderCsiRankBoard(containerEl, list, selectedDate, kind) {
   if (!containerEl) return;
-  containerEl.replaceChildren();
   const rows = (Array.isArray(list) ? list : [])
     .map(item => {
       const count = selectedDate
-        ? Number(item?.byDate?.[selectedDate] || 0)
-        : Number(item?.count || 0);
+        ? csiSafeNonNeg(item?.byDate?.[selectedDate] || 0)
+        : csiSafeNonNeg(item?.count || 0);
       const name = kind === 'cmd' ? (item?.program || item?.command || item?.name || 'cmd') : (item?.name || 'item');
       return { name, count, raw: item };
     })
@@ -73,10 +145,18 @@ function renderCsiRankBoard(containerEl, list, selectedDate, kind) {
     .sort((a, b) => b.count - a.count)
     .slice(0, 8);
 
+  const emptyTxt = t('tokens.insights.empty');
+  const boardSig = rows.length
+    ? rows.map(r => `${r.name}:${r.count}`).join('|')
+    : `__empty__:${emptyTxt}`;
+  if (containerEl.__agCsiRankSig === boardSig) return;
+  containerEl.__agCsiRankSig = boardSig;
+
+  containerEl.replaceChildren();
   if (!rows.length) {
     const em = document.createElement('div');
     em.className = 'timeline-turn-meta';
-    em.textContent = t('tokens.insights.empty');
+    em.textContent = emptyTxt;
     containerEl.appendChild(em);
     return;
   }
@@ -151,12 +231,16 @@ function renderCsi7dChart(svg, dailyInsights, selectedDate) {
 
   const items = windowDates.map(dk => ({
     date: dk,
-    tokens: Number(dailyInsights[dk]?.tokens || 0),
-    costUSD: Number(dailyInsights[dk]?.costUSD || 0)
+    tokens: csiSafeNonNeg(dailyInsights[dk]?.tokens || 0),
+    costUSD: csiSafeNonNeg(dailyInsights[dk]?.costUSD || 0)
   }));
+  const chartSig = `${selectedDate || ''}|${items.map(i => `${i.date}:${i.tokens}:${i.costUSD.toFixed(4)}`).join('|')}`;
+  if (svg.__agCsi7dSig === chartSig) return;
+  svg.__agCsi7dSig = chartSig;
+
   const maxTok = Math.max(1000, ...items.map(i => i.tokens));
   const maxCost = Math.max(0.01, ...items.map(i => i.costUSD));
-  const slotW = plotW / items.length;
+  const slotW = plotW / Math.max(1, items.length);
   const subBarW = Math.max(6, Math.min(18, slotW * 0.28));
 
   [0, 1].forEach(r => {
@@ -243,7 +327,7 @@ function renderCsi7dChart(svg, dailyInsights, selectedDate) {
       'text-anchor': 'middle',
       fill: isSel ? 'var(--ag-host-accent-text, var(--ag-host-accent, var(--primary, #3274f6)))' : 'var(--ag-text-muted, #8a8a94)',
       'font-size': '9',
-      'font-weight': isSel ? '700' : '400'
+      'font-weight': isSel ? '500' : '400'
     });
     if (dLbl) {
       dLbl.textContent = it.date.slice(5);
@@ -264,6 +348,7 @@ function renderCsi7dChart(svg, dailyInsights, selectedDate) {
 function renderCrossSessionInsightsSection() {
   const sec = el('cross-session-insights-section');
   if (!sec) return;
+  ensureCsiMotionStyles(sec);
   const datePill = el('csi-date-filter-pill');
   const clearBtn = el('btn-csi-clear-date');
   const summaryPills = el('csi-summary-pills');
@@ -362,7 +447,9 @@ function renderCrossSessionInsightsSection() {
 
   // 会话档案流渲染
   if (archiveListEl) {
-    archiveListEl.replaceChildren();
+    if (!state.csiExpandedArchiveIds || !(state.csiExpandedArchiveIds instanceof Set)) {
+      state.csiExpandedArchiveIds = new Set();
+    }
     let archives = data.sessionArchives.filter(sa => {
       if (!sa) return false;
       if (selDate && sa.date !== selDate) return false;
@@ -375,25 +462,40 @@ function renderCrossSessionInsightsSection() {
     else if (sortBy === 'cost') archives = archives.slice().sort((a, b) => (b.costUSD || 0) - (a.costUSD || 0));
     else archives = archives.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
-    if (!archives.length) {
+    const visibleArchives = archives.slice(0, 36);
+    const cacheLbl = typeof t === 'function' ? t('common.cacheShort') : 'Cache';
+    const callsLbl = typeof t === 'function' ? t('common.callsUnit') : 'calls';
+    const emptyArchiveTxt = t('tokens.insights.empty');
+    const archiveSig = visibleArchives.length
+      ? `${cacheLbl}|${callsLbl}|${visibleArchives.map(sa => `${sa.cascadeId || ''}:${sa.date || ''}:${sa.totalTokens || 0}:${sa.costUSD || 0}:${sa.callCount || 0}:${sa.cacheReadPct ?? 0}:${state.csiExpandedArchiveIds.has(sa.cascadeId || '') ? 1 : 0}`).join('|')}`
+      : `__empty__:${emptyArchiveTxt}`;
+    if (archiveListEl.__agCsiArchiveSig === archiveSig) return;
+    archiveListEl.__agCsiArchiveSig = archiveSig;
+
+    archiveListEl.replaceChildren();
+    if (!visibleArchives.length) {
       const em = document.createElement('div');
       em.className = 'timeline-turn-meta';
-      em.textContent = t('tokens.insights.empty');
+      em.textContent = emptyArchiveTxt;
       archiveListEl.appendChild(em);
       return;
     }
 
-    for (const sa of archives.slice(0, 36)) {
+    for (const sa of visibleArchives) {
+      const cid = sa.cascadeId || '';
+      const isExpanded = Boolean(cid && state.csiExpandedArchiveIds.has(cid));
       const card = document.createElement('div');
-      card.className = 'csi-archive-card';
-      card.setAttribute('data-archive-cid', sa.cascadeId || '');
+      card.className = isExpanded ? 'csi-archive-card is-expanded' : 'csi-archive-card';
+      card.setAttribute('data-archive-cid', cid);
+      card.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+      card.setAttribute('data-csi-expanded', isExpanded ? 'true' : 'false');
 
       const top = document.createElement('div');
       top.className = 'csi-archive-top ctx-radar-top';
-      const fullTitle = sa.title || (sa.cascadeId ? sa.cascadeId.slice(0, 12) : 'session');
-      const titleEl = document.createElement('strong');
+      const fullTitle = sa.title || (cid ? cid.slice(0, 12) : 'session');
+      const titleEl = document.createElement('span');
       titleEl.className = 'csi-archive-title';
-      titleEl.style.cssText = 'display:block;flex:1 1 0;font-size:11.5px;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      titleEl.style.cssText = 'display:block;flex:1 1 0;font-size:11.5px;font-weight:500;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
       titleEl.textContent = fullTitle;
       titleEl.title = fullTitle;
       const dateSp = document.createElement('span');
@@ -421,18 +523,16 @@ function renderCrossSessionInsightsSection() {
       const bar = document.createElement('div');
       bar.className = 'csi-archive-bar';
       const ratios = sa.compositionRatios || { inputPct: 0, cacheWritePct: 0, cachePct: 0, outputPct: 0 };
-      for (const [col, pct] of [['#10B981', ratios.inputPct], ['#A855F7', ratios.cacheWritePct], ['#FB923C', ratios.cachePct], ['var(--ag-host-accent, var(--primary, #3274f6))', ratios.outputPct]]) {
+      for (const [col, pct] of [['var(--ag-viz-cache-mid, #389A8B)', ratios.inputPct], ['var(--ag-viz-cache-write-mid, #5B8DEF)', ratios.cacheWritePct], ['var(--ag-viz-tool-mid, #BF8128)', ratios.cachePct], ['var(--ag-host-accent, var(--primary, #3274f6))', ratios.outputPct]]) {
         if (!(pct > 0)) continue;
         const seg = document.createElement('div');
-        seg.style.cssText = `width:${Math.max(2, pct)}%;background:${col};height:100%;`;
+        seg.style.cssText = `width:${Math.max(2, Math.min(100, csiSafeNonNeg(pct)))}%;background:${col};height:100%;`;
         bar.appendChild(seg);
       }
 
       const foot = document.createElement('div');
       foot.className = 'csi-archive-foot';
       foot.style.cssText = 'display:flex;justify-content:space-between;gap:6px;font-size:10.5px;color:var(--ag-text-secondary);font-variant-numeric:tabular-nums;min-width:0;max-width:100%;overflow:hidden;';
-      const cacheLbl = typeof t === 'function' ? t('common.cacheShort') : 'Cache';
-      const callsLbl = typeof t === 'function' ? t('common.callsUnit') : 'calls';
       const leftF = document.createElement('span');
       leftF.textContent = `${short(sa.totalTokens || 0)} · ${cacheLbl} ${sa.cacheReadPct ?? 0}%`;
       const rightF = document.createElement('span');
@@ -440,10 +540,28 @@ function renderCrossSessionInsightsSection() {
       foot.appendChild(leftF);
       foot.appendChild(rightF);
 
+      const detail = document.createElement('div');
+      detail.className = 'csi-archive-detail';
+      detail.hidden = !isExpanded;
+      detail.style.cssText = 'font-size:10px;color:var(--ag-text-muted);font-variant-numeric:tabular-nums;margin-top:4px;';
+      detail.textContent = `${sa.callCount || 0} ${callsLbl} · ${short(sa.totalTokens || 0)} tok`;
+
+      card.addEventListener?.('click', () => {
+        if (!cid) return;
+        const nextOpen = !state.csiExpandedArchiveIds.has(cid);
+        if (nextOpen) state.csiExpandedArchiveIds.add(cid);
+        else state.csiExpandedArchiveIds.delete(cid);
+        card.classList?.toggle?.('is-expanded', nextOpen);
+        card.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        card.setAttribute('data-csi-expanded', nextOpen ? 'true' : 'false');
+        detail.hidden = !nextOpen;
+      });
+
       card.appendChild(top);
       card.appendChild(meta);
       card.appendChild(bar);
       card.appendChild(foot);
+      card.appendChild(detail);
       archiveListEl.appendChild(card);
     }
   }
@@ -482,4 +600,17 @@ function initCrossSessionInsightsControls() {
       renderCrossSessionInsightsSection();
     });
   }
+}
+
+if (typeof globalThis !== 'undefined' && globalThis && typeof globalThis === 'object') {
+  globalThis.__AGCrossSessionInsights = {
+    CSI_MOTION_CSS,
+    ensureCsiMotionStyles,
+    handleHeatmapDaySelected,
+    buildEffectiveCrossSessionInsights,
+    renderCsiRankBoard,
+    renderCsi7dChart,
+    renderCrossSessionInsightsSection,
+    initCrossSessionInsightsControls
+  };
 }
