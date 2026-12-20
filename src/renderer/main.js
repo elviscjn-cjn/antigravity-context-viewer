@@ -1492,6 +1492,59 @@
 
   let quotaProbeRequest = 0;
   let quotaAuditPending = false;
+  let quotaStatusRead = null;
+
+  function activeQuotaStatusScope() {
+    const raw = quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey;
+    return typeof raw === 'string' && /^acct_[0-9a-f]{16}$/i.test(raw) ? raw.toLowerCase() : '';
+  }
+
+  function refreshQuotaDisplays() {
+    if (typeof state !== 'undefined' && state.disposed) return;
+    if (typeof quotaBoardCtrl !== 'undefined' && quotaBoardCtrl) renderQuotaBoard(Date.now(), { animate: false });
+    if (typeof usageBillingCenter !== 'undefined') usageBillingCenter?.refreshQuotaStatus?.();
+  }
+
+  async function hydrateQuotaAutoStartStatusIfNeeded(nowMs = Date.now()) {
+    if (!quotaAutoStart.weeklyEnabled || quotaProbeUi.busy || state.disposed) return;
+    const scope = activeQuotaStatusScope();
+    if (!scope) { quotaStatusRead = null; return; }
+    const previous = quotaStatusRead?.scope === scope ? quotaStatusRead : null;
+    if (previous && (previous.pending || nowMs - previous.at < 30000)) return;
+    const api = window.contextMeterAPI;
+    if (typeof api?.quotaAutoStartAction !== 'function' && !hasLiveHttpBridge()) return;
+    const request = quotaProbeRequest;
+    const entry = { scope, at: nowMs, pending: true, data: previous?.data || null };
+    quotaStatusRead = entry;
+    const body = { action: 'status', accountScopeKey: scope };
+    let result;
+    try {
+      ({ result } = await callBackendWithPriority({
+        ipcCall: typeof api?.quotaAutoStartAction === 'function' ? () => api.quotaAutoStartAction(body) : null,
+        liveRoute: '/quota-autostart-action', liveBody: body
+      }));
+    } catch { /* A disconnected bridge is retried on the next visible refresh. */ }
+    entry.pending = false;
+    if (quotaStatusRead !== entry || request !== quotaProbeRequest || quotaProbeUi.busy
+        || state.disposed || activeQuotaStatusScope() !== scope) return;
+    // Older bridges only expose a global, masked history. Never treat that as
+    // proof of a specific account's state, especially when two suffixes match.
+    if (!result?.ok || !result.scoped || !result.config || !Array.isArray(result.cooldowns)) {
+      entry.data = null;
+      if (previous?.data) refreshQuotaDisplays();
+      return;
+    }
+    const next = readQuotaStartOptions(result.config);
+    const changed = JSON.stringify(next) !== JSON.stringify(quotaAutoStart);
+    entry.data = { cooldowns: result.cooldowns, pendingCleanup: result.pendingCleanup };
+    if (changed) {
+      quotaAutoStart = next;
+      if (!next.weeklyEnabled) quotaStatusRead = null;
+      userActionSeq++;
+      syncHostSettingsUi();
+    }
+    if (changed || JSON.stringify(entry.data) !== JSON.stringify(previous?.data)) refreshQuotaDisplays();
+  }
   async function changeQuotaAutoStart(key, value) {
     const action = key === 'quotaAutoStartCheck';
     // Reading the history or checking a target must never lock the opt-out
@@ -1555,6 +1608,8 @@
       if (request === quotaProbeRequest) {
         quotaProbeUi.busy = quotaProbeUi.saving = quotaProbeUi.readingAudit = false;
         syncHostSettingsUi();
+        quotaStatusRead = null;
+        refreshQuotaDisplays();
         if (quotaAuditPending) {
           quotaAuditPending = false;
           void changeQuotaAutoStart('quotaAutoStartCheck', 'status');
@@ -40929,10 +40984,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const savedAutoQuotaInterval = p.autoQuotaRefreshIntervalMin ?? settingsRes.autoQuotaRefreshIntervalMin;
           if (!quotaProbeUi.busy) {
             const next = readQuotaStartOptions(p.quotaAutoStart ?? settingsRes.quotaAutoStart);
-            if (JSON.stringify(next) !== JSON.stringify(quotaAutoStart)) {
+            const autoStartChanged = JSON.stringify(next) !== JSON.stringify(quotaAutoStart);
+            if (autoStartChanged) {
               quotaProbeUi = { audit: quotaProbeUi.audit, cooldowns: quotaProbeUi.cooldowns, pendingCleanup: quotaProbeUi.pendingCleanup };
+              quotaStatusRead = null;
             }
             quotaAutoStart = next;
+            if (autoStartChanged) refreshQuotaDisplays();
           }
           const savedPerTurnQuotaStats = p.perTurnQuotaStatsEnabled ?? settingsRes.perTurnQuotaStatsEnabled;
           const savedDirectBackupQuery = p.directBackupAccountQuotaQueryEnabled ?? settingsRes.directBackupAccountQuotaQueryEnabled;
@@ -42272,28 +42330,68 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_DASHBOARD_GRID_MODULE */
   /* @INSERT_NEXT_PROMPT_MODULE */
   /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */
-  function getQuotaAutoStartSummary(nowMs = Date.now()) {
-    const scopeKey = quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey || null;
-    if (typeof __AGContextMeterCore?.summarizeQuotaAutoStartStatus === 'function') {
-      return __AGContextMeterCore.summarizeQuotaAutoStartStatus(
-        { config: quotaAutoStart, cooldowns: quotaProbeUi.cooldowns, audit: quotaProbeUi.audit, pendingCleanup: quotaProbeUi.pendingCleanup },
-        { nowMs, ...(scopeKey ? { accountScopeKey: scopeKey } : {}) }
-      );
+  function getQuotaAutoStartSummary(scopeOrNow, maybeNow) {
+    const isOptObj = scopeOrNow && typeof scopeOrNow === 'object';
+    const rawScope = isOptObj
+      ? (typeof scopeOrNow.accountScopeKey === 'string' ? scopeOrNow.accountScopeKey.trim() : '')
+      : (typeof scopeOrNow === 'string' ? scopeOrNow.trim() : '');
+    const nowCandidate = isOptObj
+      ? (scopeOrNow.nowMs ?? maybeNow)
+      : (rawScope ? maybeNow : (scopeOrNow ?? maybeNow));
+    const nowMs = Number.isFinite(nowCandidate) ? nowCandidate : Date.now();
+    const scope = activeQuotaStatusScope();
+    const current = quotaStatusRead?.scope === scope ? quotaStatusRead.data : null;
+    if (quotaAutoStart.weeklyEnabled && (!current || (rawScope && rawScope.toLowerCase() !== scope))) return null;
+    if (typeof __AGContextMeterCore !== 'undefined'
+        && typeof __AGContextMeterCore?.summarizeQuotaAutoStartStatus === 'function') {
+      return __AGContextMeterCore.summarizeQuotaAutoStartStatus({ ...current, config: quotaAutoStart }, { nowMs });
     }
     return { enabled: false, weeklyEnabled: false, fiveHourEnabled: false, channel: 'conversation_ls', blockReason: 'weekly_disabled', accountBlocked: false, accountBlockedReason: '', accountBlockedUntilMs: null, pendingCleanup: 0, enabledPools: [], pools: {} };
+  }
+
+  function getQuotaLedgerRevision() {
+    const last = quotaState.lastSuccessAtMs || 0;
+    if (!scheduledQuotaSnapshotEnabled) return last;
+    // Use the visible-page refresh one minute after the scheduled local
+    // boundary so both charts notice a new SQLite sample without a quota RPC.
+    const d = new Date(Date.now() - 60000);
+    const slot = quotaSnapshotGranularity === 'daily' ? 0 : Math.floor(d.getHours() / 6);
+    return [last, d.toDateString(), slot].join('/');
+  }
+
+  async function getQuotaLedger(query) {
+    const api = window.contextMeterAPI;
+    const { result } = await callBackendWithPriority({
+      ipcCall: typeof api?.getQuotaLedger === 'function' ? () => api.getQuotaLedger(query) : null,
+      liveRoute: '/get-quota-ledger', liveBody: query
+    });
+    return result;
   }
 
   /* @INSERT_USAGE_BILLING_MODULE */
   const usageBillingCenter = typeof createUsageBillingCenter === 'function' ? createUsageBillingCenter({
     t, locale: () => getPanelDateLocale(),
     get storage() { return window.localStorage; },
-    read: () => ({
-      intervals: accountsUiState.overview?.quotaIntervals,
-      accounts: accountsUiState.overview?.accounts, scope: quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey,
-      plan: ANTIGRAVITY_TOKEN_DATA.planStatus, raw: ANTIGRAVITY_TOKEN_DATA.rawPayload,
-      snapshot: lastComputedQuotaView || quotaState.snapshot,
-      quotaAutoStart: getQuotaAutoStartSummary()
-    }),
+    getQuotaLedgerRevision,
+    getQuotaLedger: (accountScopeKey) => {
+      // The balance chart spans 30 days and looks back one more period for
+      // its opening balance. It does not need the lifetime subagent split.
+      const start = new Date();
+      start.setDate(start.getDate() - 60);
+      const startDayYmd = [start.getFullYear(), start.getMonth() + 1, start.getDate()]
+        .map(n => String(n).padStart(2, '0')).join('-');
+      return getQuotaLedger({ accountScopeKey, startDayYmd, windowKey: 'weekly', profileOverview: true, includeSubagentSplit: false });
+    },
+    read: () => {
+      void hydrateQuotaAutoStartStatusIfNeeded();
+      return {
+        intervals: accountsUiState.overview?.quotaIntervals,
+        accounts: accountsUiState.overview?.accounts, scope: quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey,
+        plan: ANTIGRAVITY_TOKEN_DATA.planStatus, raw: ANTIGRAVITY_TOKEN_DATA.rawPayload,
+        snapshot: lastComputedQuotaView || quotaState.snapshot,
+        quotaAutoStart: getQuotaAutoStartSummary()
+      };
+    },
     normalize: (pool, plan, now) => __AGContextMeterCore.normalizeEnterprisePool?.(pool,
       __AGContextMeterCore.classifyEnterpriseOrTeamPlan?.(plan)?.isEnterpriseOrTeam, now) || pool,
     price: r => __AGContextMeterCore.calculateRequestApiCost?.({
@@ -52883,24 +52981,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             window,
             lang: langTag,
             getActiveQuotaScope: () => quotaState?.accountScopeKey,
-            getQuotaLedgerRevision: () => {
-              const last = quotaState?.lastSuccessAtMs || 0;
-              if (!scheduledQuotaSnapshotEnabled) return last;
-              // The scheduler can update SQLite without a local Token event.
-              // Use the existing visible-page sync after the boundary, giving
-              // the host one minute to finish its read. No extra quota RPC.
-              const d = new Date(Date.now() - 60000);
-              const slot = quotaSnapshotGranularity === 'daily' ? 0 : Math.floor(d.getHours() / 6);
-              return [last, d.toDateString(), slot].join('/');
-            },
-            getQuotaLedger: async (query) => {
-              const api = window.contextMeterAPI;
-              const { result } = await callBackendWithPriority({
-                ipcCall: typeof api?.getQuotaLedger === 'function' ? () => api.getQuotaLedger(query) : null,
-                liveRoute: '/get-quota-ledger', liveBody: query
-              });
-              return result;
-            },
+            getQuotaLedgerRevision,
+            getQuotaLedger,
             getConversationSnapshot: () => ({ route: state.route || null, scrollTop: Number(el('panel')?.scrollTop || 0) }),
             getInsightsData: () => {
               const csi = state.tokenHistory?.crossSessionInsights || ANTIGRAVITY_TOKEN_DATA?.crossSessionInsights || {};
@@ -62585,6 +62667,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (softened) metaEl.classList.add('is-softened');
           else metaEl.classList.remove('is-softened');
         }
+      },
+      onOpenAutoStartSettings: (info) => {
+        openContextSettings({ section: info?.targetId || 'ag-ns-row-quotaAutoStartWeekly' });
       }
     });
     quotaBoardCtrl.setColorMode(quotaBoardColorMode);
@@ -65664,8 +65749,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     // 主配额看板渲染 (20 格纯平电池条双池四行主界面)
     const boardCtrl = ensureQuotaBoardController();
     if (boardCtrl && typeof buildQuotaBoardItemsFromView === 'function') {
+      void hydrateQuotaAutoStartStatusIfNeeded(nowMs);
       const boardSpec = buildQuotaBoardItemsFromView(view, nowMs, {
-        paceSuppressed: paceSuppressedGlobal
+        paceSuppressed: paceSuppressedGlobal,
+        accountScopeKey: quotaState.accountScopeKey || ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey || null
       });
       boardCtrl.syncStatic(boardSpec.items, { forceStatic: Boolean(renderOpts.forceStatic) });
       syncQuotaColorModeButtonsUi();
@@ -69386,7 +69473,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     resetHeatmapLevels,
     getHeatPreset: () => heatPreset,
     setHeatPreset,
-    getQuotaAutoStartSummary: (nowMs) => getQuotaAutoStartSummary(nowMs),
+    getQuotaAutoStartSummary,
     getHeatPalette: () => getEffectiveHeatmapScale(),
     getActivePickerSlot: () => activePickerSlot,
     openColorPicker,
