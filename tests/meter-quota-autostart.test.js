@@ -426,9 +426,15 @@ test('collector saves a strictly sanitized opt-in section, round trips either se
 });
 
 test('the three action bridges agree on status, reject remote frames and arbitrary trigger or storage requests', async t => {
-  const previous = process.env.AG_DIR;
-  process.env.AG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-autostart-bridge-'));
-  t.after(() => { if (previous === undefined) delete process.env.AG_DIR; else process.env.AG_DIR = previous; });
+  const previousAgDir = process.env.AG_DIR;
+  const previousStateDir = process.env.AG_METER_STATE_DIR;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-autostart-bridge-'));
+  process.env.AG_DIR = tmpDir;
+  process.env.AG_METER_STATE_DIR = tmpDir;
+  t.after(() => {
+    if (previousAgDir === undefined) delete process.env.AG_DIR; else process.env.AG_DIR = previousAgDir;
+    if (previousStateDir === undefined) delete process.env.AG_METER_STATE_DIR; else process.env.AG_METER_STATE_DIR = previousStateDir;
+  });
   const { registerMeterIpcHandlers } = require('../lib/meter-main');
   const { generateMeterPreloadCode } = require('../lib/modular-installer');
   const { createLiveRequestHandler } = require('../lib/live-host');
@@ -449,7 +455,12 @@ test('the three action bridges agree on status, reject remote frames and arbitra
   assert.equal(status.config.weeklyEnabled, false);
   assert.equal((await handler(event, { action: 'dry_run' })).skipped, 'weekly_disabled');
   assert.equal((await handler(event, { action: 'trigger' })).ok, false);
-  const ide = createIdeBridge();
+  const ide = createIdeBridge({
+    daemonDir: tmpDir,
+    homeDir: tmpDir,
+    discoverLiveDaemonHubs: () => [],
+    inspectProcessCommandLines: () => []
+  });
   t.after(() => ide.dispose());
   const key = 'test-bridge';
   const server = createServer(createLiveRequestHandler({
