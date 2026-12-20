@@ -1157,8 +1157,16 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           }
           record('设置页全部普通开关100ms内切换生效', swFailed.length === 0 && swPass > 0, JSON.stringify({ passed: swPass, failed: swFailed }));
 
-          // 测试设置页自定义下拉菜单弹出可见与 Esc 关闭（如在分类目录页则先进入包含下拉菜单的子页）
-          const ddTrig = nsRoot.querySelector('.ag-ns-dd-trigger');
+          // 测试设置页自定义下拉菜单弹出可见与 Esc 关闭（如在分类目录页则先进入包含下拉菜单的子页；跳过内层条件折叠面板 hidden 内的触发器）
+          const ddTrig = Array.from(nsRoot.querySelectorAll('.ag-ns-dd-trigger')).find(el => {
+            if (el.disabled) return false;
+            let p = el.parentElement;
+            while (p && p !== nsRoot) {
+              if (p.hidden && !p.hasAttribute('data-ag-ns-flat-tab') && !p.hasAttribute('data-ag-ns-subpage')) return false;
+              p = p.parentElement;
+            }
+            return true;
+          }) || nsRoot.querySelector('.ag-ns-dd-trigger');
           if (ddTrig) {
             const subpageEl = ddTrig.closest('[data-ag-ns-flat-tab], [data-ag-ns-subpage]');
             const flatTabKey = subpageEl?.getAttribute?.('data-ag-ns-flat-tab') || '';

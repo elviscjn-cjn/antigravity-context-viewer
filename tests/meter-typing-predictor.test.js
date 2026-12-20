@@ -1218,3 +1218,239 @@ test('discussion 161: split panes, fast switch, new session across projects, sub
     }
   }
 });
+
+test('8. 空框下一句预测连环修复：未聚焦对话结束自动预测、空框聚焦不被 isCaretAtEnd 误杀、前端空 turns 透传后端轨迹及弃权缓存', async () => {
+  const vm = require('node:vm');
+
+  // A. 验证 next-prompt.js 的 maybeRequestNextPromptPrediction(poll-final / scan-done) 完整显式传参给 typingPredictorCtrl.notifyTurnCompleted
+  {
+    const npSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'next-prompt.js'), 'utf8');
+    const env = createMiniDomEnv();
+    const forwardedCalls = [];
+    const sandbox = {
+      window: env.win,
+      document: env.doc,
+      state: {
+        disposed: false,
+        route: 'conv-forward-001',
+        count: 3,
+        latest: { completedAtMs: 1766238000123, turnId: 'turn-xyz' },
+        sessionCalls: [{ callId: 'call-1', status: 'final' }]
+      },
+      typingPredictorCtrl: {
+        isEnabled: () => true,
+        notifyTurnCompleted: async (payload) => {
+          forwardedCalls.push(payload);
+          return { ok: true, suggestion: 'mocked' };
+        }
+      },
+      localStorage: { getItem: () => null, setItem: () => {} },
+      activeDisposers: new Set(),
+      sameRouteId: (a, b) => a === b,
+      hasLiveHttpBridge: () => false,
+      console,
+      Set, Map, Array, Object, String, Number, Boolean, Date, Math, RegExp, Promise,
+      setTimeout: (fn, ms) => env.win.setTimeout(fn, ms),
+      clearTimeout: (id) => env.win.clearTimeout(id)
+    };
+    vm.runInNewContext(`${npSrc}\n;globalThis.__maybeReq = maybeRequestNextPromptPrediction;`, sandbox);
+
+    await sandbox.__maybeReq({ source: 'poll-final' });
+    await sandbox.__maybeReq({ source: 'scan-done', routeId: 'conv-forward-002' });
+    assert.equal(forwardedCalls.length, 2);
+    assert.deepEqual({ ...forwardedCalls[0] }, {
+      source: 'poll-final',
+      requireFocus: false,
+      forceShowWhenUnfocused: true,
+      routeId: 'conv-forward-001',
+      hasCompletedSessionActivity: true,
+      turnHint: '1766238000123'
+    });
+    assert.equal(forwardedCalls[1].source, 'scan-done');
+    assert.equal(forwardedCalls[1].requireFocus, false);
+    assert.equal(forwardedCalls[1].forceShowWhenUnfocused, true);
+    assert.equal(forwardedCalls[1].routeId, 'conv-forward-002');
+    assert.equal(forwardedCalls[1].hasCompletedSessionActivity, true);
+  }
+
+  // B. 对话结束时输入框未聚焦（且 Selection 停在聊天消息气泡上）自动触发并展示，按全局 Tab 采纳；同时兼容默认无参拦截与其他输入框/弹窗保护
+  {
+    const env = createMiniDomEnv({
+      execCommandImpl: (cmd, _ui, val) => {
+        if (cmd === 'insertText' && env.doc.activeElement) {
+          env.doc.activeElement.textContent += String(val || '');
+          return true;
+        }
+        return false;
+      }
+    });
+    const dom = buildComposerDom(env, '');
+    const fxCtrl = fxMod.createTypingPredictionFxController({
+      document: env.doc,
+      window: env.win,
+      initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: false, predictEnabled: true })
+    });
+    fxCtrl.start();
+
+    // 模拟用户焦点在聊天消息区普通节点，且浏览器 Selection 落在消息文本上（不在输入框内）
+    const msgBubble = env.doc.createElement('div');
+    const msgText = env.doc.createTextNode('已完成全部改动');
+    msgBubble.appendChild(msgText);
+    env.doc.body.appendChild(msgBubble);
+    env.doc.activeElement = msgBubble;
+    const msgRange = env.doc.createRange();
+    msgRange.setStart(msgText, 2);
+    msgRange.setEnd(msgText, 5); // 非折叠外部选区！
+    env.setSelectionRange(msgRange);
+
+    let aiReqCount = 0;
+    const predictor = predMod.createTypingPredictorController({
+      document: env.doc,
+      window: env.win,
+      now: () => env.getNow(),
+      setTimeout: (fn, ms) => env.win.setTimeout(fn, ms),
+      clearTimeout: (id) => env.win.clearTimeout(id),
+      debounceMs: 120,
+      getRouteId: () => 'conv-unfocused-1',
+      getRecentTurns: () => [
+        { role: 'user', text: '修复侧栏样式' },
+        { role: 'assistant', text: '已完成侧栏样式重塑，等待下一步验证。' }
+      ],
+      getFxController: () => fxCtrl,
+      requestPrediction: async () => {
+        aiReqCount += 1;
+        return { ok: true, suggestion: '导出深浅主题对比截图并跑通回归单测', model: 'MODEL_PLACEHOLDER_FLASH' };
+      }
+    });
+    predictor.start();
+
+    // 1) 默认无参调用 notifyTurnCompleted() 仍兼容返回 editor_not_focused
+    const defaultCompatRes = await predictor.notifyTurnCompleted();
+    assert.equal(defaultCompatRes.skipped, true);
+    assert.equal(defaultCompatRes.reason, 'editor_not_focused');
+    assert.equal(aiReqCount, 0);
+
+    // 2) 焦点在页面其他可编辑输入框时，即使 requireFocus:false 也必须安全拦截
+    const otherSearchInput = env.doc.createElement('input');
+    env.doc.body.appendChild(otherSearchInput);
+    env.doc.activeElement = otherSearchInput;
+    const blockedByOtherInput = await predictor.notifyTurnCompleted({
+      source: 'poll-final',
+      requireFocus: false,
+      forceShowWhenUnfocused: true
+    });
+    assert.equal(blockedByOtherInput.skipped, true);
+    assert.equal(blockedByOtherInput.reason, 'editor_not_focused');
+    assert.equal(aiReqCount, 0);
+
+    // 3) 存在可见模态弹窗时安全拦截
+    env.doc.activeElement = msgBubble;
+    const modal = env.doc.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal._rect = { left: 50, top: 50, width: 400, height: 300, right: 450, bottom: 350 };
+    env.doc.body.appendChild(modal);
+    const blockedByModal = await predictor.notifyTurnCompleted({
+      source: 'poll-final',
+      requireFocus: false,
+      forceShowWhenUnfocused: true
+    });
+    assert.equal(blockedByModal.skipped, true);
+    assert.equal(blockedByModal.reason, 'blocking_overlay');
+    assert.equal(aiReqCount, 0);
+    modal.remove();
+
+    // 4) 正常未聚焦对话结束（焦点在消息区且 Selection 在外部非折叠）：绝不被 editor_not_focused 或 caret_not_at_end 拦截！
+    const autoRes = await predictor.notifyTurnCompleted({
+      source: 'poll-final',
+      requireFocus: false,
+      forceShowWhenUnfocused: true,
+      routeId: 'conv-unfocused-1',
+      hasCompletedSessionActivity: true,
+      turnHint: 'turn-101'
+    });
+    assert.equal(autoRes.ok, true);
+    assert.equal(aiReqCount, 1);
+    assert.equal(predictor.getActiveSuggestion(dom.editor), '导出深浅主题对比截图并跑通回归单测');
+    const ghostEl = dom.hostParent.querySelector('[data-ag-typing-fx="ghost-overlay"]');
+    assert.equal(ghostEl.hidden, false, '未聚焦状态下空框追问幽灵字必须立即可见');
+
+    // 未聚焦直接按全局 Tab 键：自动拉回焦点并单次原子填入输入框
+    const globalTab = { type: 'keydown', key: 'Tab', target: msgBubble, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    env.doc.dispatchEvent(globalTab);
+    assert.equal(globalTab.defaultPrevented, true);
+    assert.equal(dom.editor.textContent, '导出深浅主题对比截图并跑通回归单测');
+
+    predictor.dispose();
+    fxCtrl.dispose();
+  }
+
+  // C. 空框点击聚焦（focus-empty）且 Selection 尚未落入 Lexical 编辑器内部时，不被前置 isCaretAtEnd 误杀为 caret_or_menu
+  //    并且前端 DOM turns 为空但 routeId 合法时正常请求后端，后端返回 abstained:true 时缓存防重复请求
+  {
+    const env = createMiniDomEnv();
+    const dom = buildComposerDom(env, '');
+    const outsideDiv = env.doc.createElement('div');
+    const outsideTxt = env.doc.createTextNode('外部消息文本');
+    outsideDiv.appendChild(outsideTxt);
+    env.doc.body.appendChild(outsideDiv);
+
+    // Selection 留在外部节点，模拟刚点击空 Lexical 编辑器 focusin 瞬间尚未迁移 Selection
+    const staleOutsideRange = env.doc.createRange();
+    staleOutsideRange.setStart(outsideTxt, 0);
+    staleOutsideRange.setEnd(outsideTxt, 4);
+    env.setSelectionRange(staleOutsideRange);
+    env.doc.activeElement = dom.editor;
+
+    const payloads = [];
+    let backendReply = { ok: true, abstained: true, reason: 'missing_real_user_turn', suggestion: '' };
+    const predictor = predMod.createTypingPredictorController({
+      document: env.doc,
+      window: env.win,
+      now: () => env.getNow(),
+      setTimeout: (fn, ms) => env.win.setTimeout(fn, ms),
+      clearTimeout: (id) => env.win.clearTimeout(id),
+      debounceMs: 100,
+      getRouteId: () => 'conv-backend-timeline-88',
+      getRecentTurns: () => [], // 前端 DOM 未能抽出轮次（contextSummary 为空）
+      requestPrediction: async (payload) => {
+        payloads.push(payload);
+        return backendReply;
+      }
+    });
+    predictor.start();
+
+    // 1) 空会话首次点击空框聚焦（focus-empty）：不被 isCaretAtEnd 误杀，且透传 cascadeId 请求后端；后端返回 abstained:true 后写入缓存
+    dom.editor.dispatchEvent({ type: 'focusin', target: dom.editor });
+    env.advanceTime(120);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(payloads.length, 1, 'focus-empty 不应被前置 isCaretAtEnd 或空 contextSummary 误杀');
+    assert.equal(payloads[0].cascadeId, 'conv-backend-timeline-88');
+    assert.equal(payloads[0].mode, 'followup');
+    assert.equal(predictor.getActiveSuggestion(dom.editor), '');
+
+    // 2) 空会话再次失焦后重新聚焦：命中刚才缓存的空弃权结果，0 重复请求！
+    dom.editor.dispatchEvent({ type: 'focusin', target: dom.editor });
+    env.advanceTime(120);
+    await Promise.resolve();
+    assert.equal(payloads.length, 1, '空会话 abstained 结果缓存后，重复 focus-empty 不得重复发请求');
+
+    // 3) 会话完成新一轮回复（携带新 turnHint），即使前端 DOM turns 仍为空，也会因新 turnHint 穿透缓存向后端拉取真实轨迹预测！
+    backendReply = { ok: true, suggestion: '检查后端 rawSteps 提取出的下一句建议是否准确', model: 'MODEL_PLACEHOLDER_FLASH' };
+    env.doc.activeElement = outsideDiv;
+    const turnDoneRes = await predictor.notifyTurnCompleted({
+      source: 'scan-done',
+      requireFocus: false,
+      forceShowWhenUnfocused: true,
+      routeId: 'conv-backend-timeline-88',
+      hasCompletedSessionActivity: true,
+      turnHint: 'completed-turn-2'
+    });
+    assert.equal(turnDoneRes.ok, true);
+    assert.equal(payloads.length, 2, '新轮次 turnHint 更新后必须发起新预测请求');
+    assert.equal(predictor.getActiveSuggestion(dom.editor), '检查后端 rawSteps 提取出的下一句建议是否准确');
+
+    predictor.dispose();
+  }
+});

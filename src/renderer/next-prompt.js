@@ -1500,7 +1500,23 @@
       && typeof typingPredictorCtrl.isEnabled === 'function'
       && typingPredictorCtrl.isEnabled()
     ) {
-      return typingPredictorCtrl.notifyTurnCompleted({ source: opts.source });
+      return typingPredictorCtrl.notifyTurnCompleted({
+        source: opts.source,
+        requireFocus: false,
+        forceShowWhenUnfocused: true,
+        routeId: opts.routeId || state.route || null,
+        hasCompletedSessionActivity: Boolean(
+          state.count > 0
+          || (Array.isArray(state.sessionCalls) && state.sessionCalls.some(c => c && c.status === 'final'))
+        ),
+        turnHint: String(
+          state.latest?.completedAtMs
+          || state.latest?.turnId
+          || state.sessionCalls?.at?.(-1)?.callId
+          || state.count
+          || ''
+        )
+      });
     }
     if (!nextPromptEnabled && opts.force !== true) return { skipped: true, reason: 'disabled' };
     const activePredictBackend = (typeof typingPredictionFxConfig !== 'undefined' && typingPredictionFxConfig && typeof typingPredictionFxConfig.predictBackend === 'string')

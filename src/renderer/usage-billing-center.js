@@ -323,7 +323,7 @@ function createUsageBillingCenter(deps) {
       transition:transform 150ms var(--ease),background-color 150ms ease,color 150ms ease,opacity 150ms ease}
     .ub button:active:not(:disabled){transform:scale(.97)}
     .ub button:disabled {opacity:.38;cursor:default}
-    .ub :focus-visible {outline:2px solid var(--ink);outline-offset:2px}
+    .ub :focus-visible,.ub button:focus-visible,.ub input[type="checkbox"]:focus-visible,.ub label:focus-visible,.ub canvas:focus-visible {outline:2px solid var(--ink);outline-offset:2px}
     .ub .row,.ub .set {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .ub .row {justify-content:space-between}
     .ub .set {gap:8px}
@@ -338,12 +338,14 @@ function createUsageBillingCenter(deps) {
     .ub .icon-btn:active:not(:disabled){transform:scale(.93)}
     @media (hover:hover) and (pointer:fine) {
       .ub .pill:hover:not(:disabled),.ub .dd-trigger:hover {background:color-mix(in srgb,var(--ink) 10%,transparent)}
-      .ub .bare:hover:not(:disabled),.ub .icon-btn:hover:not(:disabled) {background:var(--hover);color:var(--ink)}
-      .ub .seg button:hover:not([aria-pressed=true]) {color:var(--ink)}
+      .ub .bare:hover:not(:disabled),.ub .icon-btn:hover:not(:disabled),.ub .info:hover:not(:disabled) {background:var(--hover);color:var(--ink)}
+      .ub .seg button:hover {color:var(--ink)}
       .ub .dd-opt:hover {background:var(--hover)}
       .ub .lg:hover {background:var(--hover)}
       .ub .chat-row:hover,.ub .cy-row:hover {background:var(--hover)}
       .ub .chip:hover {background:var(--hover)}
+      .ub label:hover,.ub input[type="checkbox"]:hover:not(:disabled) {opacity:.92}
+      .ub canvas:hover {opacity:.99}
     }
     /* 分段胶囊 + 滑动药丸底块 */
     .ub .seg {position:relative;display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--seg-bg);isolation:isolate}
@@ -410,11 +412,12 @@ function createUsageBillingCenter(deps) {
     .ub .ub-trend-cap {font-size:12px;color:var(--dim);max-width:100%;overflow-wrap:anywhere}
     .ub .big {font-size:28px;font-weight:500;line-height:1.25;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
     .ub .bh-plot {position:relative;margin-top:10px}
-    .ub .bh-canvas {display:block;width:100%;height:168px;cursor:crosshair}
+    .ub .bh-canvas {display:block;width:100%;height:168px;cursor:pointer}
     .ub .axis {margin-top:6px;flex-wrap:nowrap}
     .ub .axis small {font-size:12px;white-space:nowrap}
     .ub .bh-axis {padding-inline-end:40px}
     .ub label {cursor:pointer;padding-block:7px}
+    .ub label:active,.ub input[type="checkbox"]:active:not(:disabled),.ub canvas:active {opacity:.95}
     .ub input {appearance:none;width:34px;height:20px;border-radius:12px;background:var(--dim);padding:3px;margin:0;cursor:pointer;
       transition:background-color 150ms ease}
     .ub input:checked {background:var(--ink)}
@@ -428,7 +431,7 @@ function createUsageBillingCenter(deps) {
     .ub .date-label {font-size:14px;font-variant-numeric:tabular-nums}
     .ub .plot-wrap {overflow:hidden;direction:ltr}
     .ub .ub-usage-plot {margin-top:12px}
-    .ub .st-canvas {display:block;width:100%;height:160px;cursor:crosshair}
+    .ub .st-canvas {display:block;width:100%;height:160px;cursor:pointer}
     .ub .legend {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:16px}
     .ub .lg {display:flex;gap:10px;align-items:stretch;padding:8px 10px;border-radius:12px;text-align:start;min-height:52px}
     .ub .lg.is-focus {background:var(--hover)}
@@ -467,7 +470,7 @@ function createUsageBillingCenter(deps) {
     .ub .cy-item span:last-child {color:var(--dim)}
     /* 工具活动 / 消息 折线 */
     .ub .lc {position:relative;margin-top:12px}
-    .ub .lc-canvas {display:block;width:100%;height:176px;cursor:crosshair}
+    .ub .lc-canvas {display:block;width:100%;height:176px;cursor:pointer}
     .ub .lc-axis {padding-inline-start:30px}
     .ub .tip {position:absolute;pointer-events:none;z-index:5;background:var(--menu);border:1px solid var(--menu-bd);
       border-radius:12px;padding:10px 12px;font-size:12px;min-width:150px;max-width:min(260px,100%);box-shadow:var(--menu-shadow)}
@@ -1647,14 +1650,14 @@ function createUsageBillingCenter(deps) {
         ], { duration: 180, easing: EASE });
       }
     }
-    root.onchange = async event => {
+    root.addEventListener('change', async event => {
       const { pref } = event.target.dataset;
       if (!pref) return;
       event.target.disabled = true;
       const result = await deps.persist('usageBilling_' + pref, event.target.checked);
       s.error = result?.ok === false;
       render();
-    };
+    });
     function legend(index, isolate) {
       const k = seriesData.keys[index];
       if (isolate) {
@@ -1670,13 +1673,13 @@ function createUsageBillingCenter(deps) {
       panel.hidden = !open;
       if (open && !reduced()) panel.animate([{ opacity: 0, transform: 'translate3d(0,-4px,0)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE });
     }
-    root.ondblclick = e => {
+    root.addEventListener('dblclick', e => {
       const action = e.target.closest('button')?.dataset.action || '';
       if (!action.startsWith('legend:')) return;
       clearTimeout(clickTimer);
       legend(Number(action.split(':')[1]), true);
-    };
-    root.onclick = async e => {
+    });
+    root.addEventListener('click', async e => {
       const toggle = e.target.closest('[data-dd-toggle]');
       if (toggle) {
         const el = toggle.closest('.dd');
@@ -1744,8 +1747,8 @@ function createUsageBillingCenter(deps) {
       } else if (v) s[k] = v;
       else s[k] = !s[k];
       render({ slide });
-    };
-    root.onkeydown = e => {
+    });
+    root.addEventListener('keydown', e => {
       const opt = e.target.closest?.('.dd-opt');
       const menuDd = e.target.closest?.('.dd');
       if (e.key === 'Escape' && s.open) {
@@ -1772,7 +1775,7 @@ function createUsageBillingCenter(deps) {
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || !e.target.matches?.('.seg button[aria-pressed]')) return;
       const next = e.key === 'ArrowLeft' ? e.target.previousElementSibling : e.target.nextElementSibling;
       if (next?.matches('button')) { e.preventDefault(); next.focus(); next.click(); }
-    };
+    });
     const outside = e => {
       if (!s.open) return;
       const path = e.composedPath?.() || [];

@@ -3638,7 +3638,6 @@
           }, 48);
         });
         mutationObserver.observe(hostParent, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-        mutationObserver.observe(editorEl, { characterData: true, subtree: true });
       } catch {
         mutationObserver = null;
       }
@@ -4845,7 +4844,7 @@
 .ag-tfx-input:focus-visible {
   outline: none;
   box-shadow: none;
-  border-color: var(--ag-ns-border-focus, var(--ag-ns-accent, rgba(127, 134, 148, 0.45)));
+  border-color: var(--ag-ns-border-focus, rgba(127, 134, 148, 0.38));
 }
 .ag-tfx-ext-empty-hint {
   display: flex;
@@ -5730,6 +5729,36 @@
         subpage: 'appearance',
         targetId: 'ag-tfx-row-predict-backend',
         keywords: ['ollama', 'lm studio', 'deepseek', 'openai', 'predict backend', 'strict isolation', 'local only', '预测后端', '推理后端', '本地补全', '主账号隔离', '自定义端点']
+      },
+      {
+        id: 'typingPredictionFx.predictExternalModel',
+        label: tx('typingPredictionFx.predictExternalModel.title', 'External model'),
+        description: tx('typingPredictionFx.predictExternalModel.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-predict-ext-model',
+        keywords: ['external model', 'model providers', 'typeahead model', tx('typingPredictionFx.predictBackend.externalModels', '')]
+      },
+      {
+        id: 'typingPredictionFx.predictCustomEndpoint',
+        label: tx('typingPredictionFx.predictCustomEndpoint.title', 'Custom OpenAI-compatible endpoint'),
+        description: tx('typingPredictionFx.predictCustomEndpoint.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-predict-custom-endpoint',
+        keywords: ['custom endpoint', 'openai compatible', 'ollama', 'lm studio', 'vllm', 'base url', tx('typingPredictionFx.predictBackend.customEndpoint', '')]
+      },
+      {
+        id: 'typingPredictionFx.predictStrictIsolation',
+        label: tx('typingPredictionFx.predictStrictIsolation.title', 'Strict primary account isolation'),
+        description: tx('typingPredictionFx.predictStrictIsolation.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-predict-strict-isolation',
+        keywords: ['strict isolation', 'account isolation', 'no fallback', 'privacy', tx('typingPredictionFx.predictStrictIsolation.desc', '')]
       },
       {
         id: 'typingPredictionFx.triggerMode',

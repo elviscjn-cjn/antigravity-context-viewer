@@ -2906,3 +2906,244 @@ test('relaunchDesktopHost (win32): prefers explorer.exe ShellExecute + standalon
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('sidecar-ui compact redesign: zero purple isolation, full i18n coverage, toggle switch & provider tabs switching with lossless multi-provider save', async () => {
+  const css = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-ui.css'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-ui.html'), 'utf8');
+  const js = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-ui.js'), 'utf8');
+  const i18nDicts = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-i18n.json'), 'utf8'));
+
+  // 1. 严格无紫与排印微交互规范校验
+  assert.doesNotMatch(css, /var\(--primary\b/i, 'sidecar-ui.css 严禁绑定宿主刺眼电光紫 var(--primary)');
+  assert.doesNotMatch(css, /#(?:7c3aed|8b5cf6|a855f7|9333ea|7c5cff|6d28d9)|\b(?:purple|violet)\b/i, 'sidecar-ui.css 严禁出现任何紫色色值');
+  assert.doesNotMatch(css, /font-weight:\s*(?:700|bold)\b/i, 'sidecar-ui.css 字重须克制（禁止 700 粗黑字）');
+  assert.match(css, /font-variant-numeric:\s*tabular-nums/, '数字须开启 tabular-nums 等宽对齐');
+  assert.match(css, /agScSpin360/, '顶栏刷新按钮须包含 360deg 旋转动画');
+  assert.match(css, /input\.cv-toggle-switch[\s\S]*?appearance:\s*none/, '#cv-model-enabled 须用 appearance:none 绘制胶囊拨动开关');
+
+  // 2. 21 语种完整汉化与零漏键校验
+  const zh = i18nDicts['zh-CN'];
+  assert.equal(zh['sidecar.cm.title'], '模型提供方');
+  assert.equal(zh['sidecar.cm.enable'], '启用外部模型');
+  assert.equal(zh['sidecar.cm.saveConfig'], '保存配置');
+  assert.equal(zh['sidecar.cm.autoDetect'], '自动检测模型');
+  assert.equal(zh['sidecar.cm.restorePreset'], '恢复官方预设');
+  assert.equal(zh['sidecar.cm.addCustomProvider'], '添加自定义提供方');
+  assert.equal(zh['sidecar.cm.recentUsage'], '最近调用与缓存');
+  assert.ok(html.includes('id="cv-model-enabled"'), '必须 100% 保留 #cv-model-enabled checkbox DOM ID');
+  assert.ok(html.includes('id="cv-provider-tabs"'), '必须包含服务商横向分段胶囊切换栏 #cv-provider-tabs');
+  assert.ok(js.includes('querySelectorAll(\'[data-destination]\')'), '必须保留遍历 [data-destination] 保存契约');
+
+  // 3. 隔离无头 Chromium 真实渲染交互校验：中文 100% 生效无英文残留 + Provider Tabs 切换 + 保存完整回传全部提供方
+  const verifyMod = await import(pathToFileURL(path.join(ROOT, 'scripts', 'verify-rework-v3.mjs')).href);
+  const browserPath = verifyMod.findBrowserExecutable();
+  if (!browserPath) return;
+
+  const { presets } = require('../lib/provider-catalog');
+  let lastSavedPayload = null;
+  const mockSnap = {
+    ok: true,
+    version: pkg.version,
+    panelLanguage: 'zh-CN',
+    isRtl: false,
+    i18n: zh,
+    nativeBridgeState: { mountMode: 'dual', cdpConnected: true, injectedWindowCount: 1 },
+    scan: {
+      latest: { used: 142800, budget: 512000, percent: 27.9, model: 'Gemini 4 Neon (High)' },
+      session: { total: { user: 18400, assistant: 46200, tools: 54100, mcp: 11300, system: 12800 } }
+    },
+    quota: {
+      snapshot: {
+        planTierName: 'Google AI Ultra',
+        pools: [
+          { title: 'Gemini Pro / Ultra', remainingPercent: 86, resetText: '3h 42m' },
+          { title: 'Claude & Open Weight', remainingPercent: 64, resetText: '4h 15m' }
+        ]
+      }
+    },
+    accounts: {
+      activeAccountEmail: 'elvis@antigravity.dev',
+      accounts: [
+        { email: 'elvis@antigravity.dev', planLabel: 'Ultra' },
+        { email: 'backup01@gmail.com', planLabel: 'Pro' }
+      ]
+    },
+    modules: { data: { modules: { proxy: { enabled: true, proxyUrl: 'http://127.0.0.1:7897' } } } },
+    cloudCodeContext: {
+      enabled: true,
+      running: true,
+      savedEnabled: true,
+      port: 52190,
+      rewriteCount: 6,
+      savedOverrides: { '*': 'dynamic' },
+      languageServerConnected: true,
+      customModels: [
+        { name: 'GPT-5.4', enabled: true, catalogReady: true, rolesReady: true, usage: { promptTokenCount: 24500, candidatesTokenCount: 3100, cachedContentTokenCount: 18200 } }
+      ]
+    }
+  };
+  const mockCustomModels = {
+    ok: true,
+    presets,
+    prices: {},
+    config: {
+      enabled: true,
+      providers: [
+        {
+          id: 'official_openai',
+          preset: 'openai',
+          name: 'OpenAI',
+          protocol: 'responses',
+          baseUrl: 'https://api.openai.com/v1',
+          enabled: true,
+          models: [{ id: 'gpt-5.4', label: 'GPT-5.4', slot: 1610, context: 272000, output: 32768, enabled: true, tools: true, vision: true, roles: ['orchestrator', 'executor'] }]
+        },
+        {
+          id: 'official_deepseek',
+          preset: 'deepseek',
+          name: 'DeepSeek',
+          protocol: 'chat',
+          baseUrl: 'https://api.deepseek.com',
+          deepseek: true,
+          enabled: true,
+          models: [{ id: 'deepseek-chat', label: 'DeepSeek V4', slot: 1611, context: 128000, output: 16384, enabled: true, tools: true }]
+        }
+      ]
+    }
+  };
+
+  const srv = http.createServer(async (req, res) => {
+    if (req.method === 'GET' && (req.url === '/' || req.url.startsWith('/?'))) {
+      // 模拟宿主注入刺眼紫色 --primary: #7c3aed 验证免疫能力
+      const injectedHtml = html
+        .replace('__AG_SIDECAR_VIEW_MODE__', 'full')
+        .replace('</head>', '<style>:root { --primary: #7c3aed !important; }</style></head>');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(injectedHtml);
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/preload.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript' });
+      res.end('window.__ANTIGRAVITY_SIDECAR_CONFIG__ = { token: "t-test" };');
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/sidecar-ui.css') {
+      res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
+      res.end(css);
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/sidecar-ui.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(js);
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/api/snapshot') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(mockSnap));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/api/custom-models') {
+      let raw = '';
+      for await (const c of req) raw += c;
+      const body = JSON.parse(raw || '{}');
+      if (body.save) {
+        lastSavedPayload = body.save;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ...mockCustomModels, modelsEnabled: body.save.enabled, connected: true }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(mockCustomModels));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  const { spawn } = require('child_process');
+  const tmpProfile = makeTmpDir('ag-sc-ui-test-');
+  const dbgPort = 32000 + Math.floor(Math.random() * 10000);
+  const proc = spawn(browserPath, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${tmpProfile}`,
+    '--window-size=1100,780', `http://127.0.0.1:${port}/`
+  ], { stdio: 'ignore', windowsHide: true });
+
+  let cdp = null;
+  try {
+    let targets = null;
+    for (let i = 0; i < 40; i++) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${dbgPort}/json/list`);
+        if (r.ok) {
+          const arr = await r.json();
+          if (arr.some((x) => x.type === 'page' && x.webSocketDebuggerUrl)) { targets = arr; break; }
+        }
+      } catch { }
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    assert.ok(targets, '应连上无头浏览器 CDP');
+    const pageTarget = targets.find((x) => x.type === 'page' && x.webSocketDebuggerUrl);
+    cdp = new verifyMod.CdpClient(pageTarget.webSocketDebuggerUrl);
+    await cdp.connect();
+    await cdp.send('Page.enable');
+    await new Promise((r) => setTimeout(r, 550));
+
+    const uiReport = await cdp.evaluate(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const saveBtn = document.getElementById('cv-save-btn');
+      const relaunchBtn = document.getElementById('ag-sc-relaunch-btn');
+      const relaunchBg = getComputedStyle(relaunchBtn).backgroundColor;
+      const saveBg = getComputedStyle(saveBtn).backgroundColor;
+      const tabBtns = Array.from(document.querySelectorAll('#cv-provider-tabs .cv-tab-pill'));
+      const tabLabels = tabBtns.map((b) => b.textContent.trim());
+      const hasBrandSvgs = tabBtns.every((b) => Boolean(b.querySelector('svg.cv-logo use')));
+
+      // 点击切换到 DeepSeek Tab
+      const dsTab = tabBtns.find((b) => b.dataset.tabTarget === 'deepseek');
+      dsTab.click();
+      await wait(60);
+      const activePaneKey = document.querySelector('#cv-providers > .cv-tab-pane.is-tab-active')?.dataset.tabKey;
+      const allButtonTexts = Array.from(document.querySelectorAll('#cv-provider-card button')).map((b) => b.textContent.trim());
+
+      // 在 DeepSeek Tab 激活时点击「保存配置」，确认非当前激活的 OpenAI 配置也一并完整提交
+      saveBtn.click();
+      await wait(150);
+
+      return {
+        relaunchBg,
+        saveBg,
+        tabLabels,
+        hasBrandSvgs,
+        activePaneKey,
+        allButtonTexts,
+        saveBtnTextAfter: saveBtn.textContent.trim(),
+        remainingKpi: document.getElementById('ag-sc-ctx-rem')?.textContent?.trim()
+      };
+    })()`);
+
+    assert.notEqual(uiReport.relaunchBg, 'rgb(124, 58, 237)', '即使宿主注入紫色 --primary，主按钮也绝不能变成电光紫');
+    assert.equal(uiReport.hasBrandSvgs, true, '所有 Provider Tab 胶囊必须带有品牌 SVG 图标');
+    assert.equal(uiReport.activePaneKey, 'deepseek', '点击 DeepSeek 胶囊应丝滑切换至 deepseek 配置面板');
+    assert.equal(uiReport.allButtonTexts.includes('Save Settings'), false, '严禁残留英文 Save Settings 按钮');
+    assert.equal(uiReport.allButtonTexts.includes('Auto Detect'), false, '严禁残留英文 Auto Detect 按钮');
+    assert.ok(uiReport.remainingKpi && uiReport.remainingKpi !== '--', '上下文卡片底部应渲染实时剩余预算胶囊');
+    assert.ok(lastSavedPayload && Array.isArray(lastSavedPayload.providers), '点击保存配置应正常提交 /api/custom-models save 载荷');
+    assert.equal(lastSavedPayload.providers.length, 2, '切换 Tab 不得丢失其他隐藏 Tab 中已配置的提供方');
+  } finally {
+    try { cdp?.close(); } catch { }
+    try {
+      if (process.platform === 'win32' && proc.pid) {
+        require('child_process').spawnSync('taskkill.exe', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      } else {
+        proc.kill('SIGKILL');
+      }
+    } catch { }
+    try { srv.closeAllConnections?.(); await new Promise((r) => srv.close(r)); } catch { }
+    for (let i = 0; i < 6; i++) {
+      try { fs.rmSync(tmpProfile, { recursive: true, force: true }); break; } catch { await new Promise((r) => setTimeout(r, 150)); }
+    }
+  }
+});

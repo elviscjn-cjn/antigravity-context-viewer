@@ -1436,6 +1436,14 @@
     let observedEditorEl = null;
     const voiceGuard = createVoiceGuard();
     const keyboardEdits = new WeakMap();
+    const lastTurnHintByRoute = new Map();
+
+    function isValidSessionRouteId(id) {
+      const s = String(id || '').trim();
+      if (!s) return false;
+      const lower = s.toLowerCase();
+      return lower !== 'default' && !lower.startsWith('new:');
+    }
 
     function isVoiceDictationActive(editorEl) {
       return voiceGuard.active(editorEl);
@@ -1560,6 +1568,9 @@
       if (hadSug || prevEditor) {
         syncToFxOverlay(prevEditor, '', '', '');
       }
+      if (!inFlightController) {
+        detachEditorObserver();
+      }
     }
 
     function showSuggestion(editorEl, { mode, baseDraft, suggestion, source, model, routeId }) {
@@ -1587,17 +1598,27 @@
       return true;
     }
 
-    function canRunAiRequest(editorEl) {
+    function canRunAiRequest(editorEl, gateOpts = {}) {
       if (disposed || !started || !enabled) return { ok: false, reason: 'disabled' };
       if (doc?.hidden) return { ok: false, reason: 'document_hidden' };
       if (isComposing) return { ok: false, reason: 'ime_composing' };
       if (isHostBusy()) return { ok: false, reason: 'host_busy' };
       if (!editorEl || !editorEl.isConnected) return { ok: false, reason: 'no_editor' };
       if (isVoiceDictationActive(editorEl)) return { ok: false, reason: 'voice_active' };
-      if (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) {
-        return { ok: false, reason: 'editor_not_focused' };
+      if (gateOpts && gateOpts.allowUnfocusedEmptyFollowup === true) {
+        const activeEl = doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null;
+        if (isOtherEditableInputEl(activeEl, editorEl)) {
+          return { ok: false, reason: 'editor_not_focused' };
+        }
+        if (isInsideBlockingOverlayEl(activeEl) || hasVisibleBlockingModalOverlay(doc, win)) {
+          return { ok: false, reason: 'blocking_overlay' };
+        }
+      } else {
+        if (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) {
+          return { ok: false, reason: 'editor_not_focused' };
+        }
+        if (!isCaretAtEnd(editorEl, doc, win)) return { ok: false, reason: 'caret_not_at_end' };
       }
-      if (!isCaretAtEnd(editorEl, doc, win)) return { ok: false, reason: 'caret_not_at_end' };
       if (isNativeCompletionMenuOpen(editorEl, doc, win)) return { ok: false, reason: 'native_completion_open' };
       if (!requestPrediction) return { ok: false, reason: 'no_transport' };
       return { ok: true, reason: '' };
@@ -1653,7 +1674,7 @@
           pauseForVoice();
         }
       });
-      editorObserver.observe(ed, { characterData: true, childList: true, subtree: true });
+      editorObserver.observe(ed, { childList: true, subtree: true });
       voiceGuard.observe(editorObserver, ed);
     }
 
@@ -1665,7 +1686,7 @@
       clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'voice_or_external_dom_write' });
     }
 
-    function findFocusedOrVisibleChatEditor() {
+    function findFocusedOrVisibleChatEditor(preferredRouteId = null) {
       if (!doc) return null;
       const act = doc.activeElement;
       if (act && isManagedChatEditor(act)) return act;
@@ -1673,24 +1694,29 @@
         .filter((el) => isManagedChatEditor(el));
       if (allEditors.length === 1) return allEditors[0];
       if (allEditors.length > 1) {
-        const curRoute = String(getRouteId(null) || '').trim().toLowerCase();
-        if (curRoute) {
+        const curRoute = String(preferredRouteId || getRouteId(null) || '').trim().toLowerCase();
+        if (curRoute && curRoute !== 'default') {
           const matched = allEditors.find((ed) => {
             const sc = resolveEditorScope(ed);
             return sc.routeId && sc.routeId.toLowerCase() === curRoute;
           });
           if (matched) return matched;
         }
+        const visibleEditors = allEditors.filter((ed) => isElementVisiblyShown(ed, win));
+        if (visibleEditors.length === 1) return visibleEditors[0];
       }
       return null;
     }
 
-    async function runPredictionRequest(editorEl, mode, draftPrefix, triggerSource = 'typing') {
+    async function runPredictionRequest(editorEl, mode, draftPrefix, triggerSource = 'typing', reqMeta = {}) {
       if (resolvePredictBackend() === 'local_only') {
         pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: 'local_only_mode' });
         return { ok: true, skipped: true, reason: 'local_only_mode' };
       }
-      const gate = canRunAiRequest(editorEl);
+      const allowUnfocusedEmptyFollowup = Boolean(
+        mode === 'followup' && reqMeta && reqMeta.allowUnfocusedEmptyFollowup === true
+      );
+      const gate = canRunAiRequest(editorEl, { allowUnfocusedEmptyFollowup });
       if (!gate.ok) {
         pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: gate.reason });
         return { ok: false, skipped: true, reason: gate.reason };
@@ -1700,11 +1726,31 @@
       }
 
       const scope = resolveEditorScope(editorEl);
-      const routeId = scope.routeId;
-      const scopeKey = scope.scopeKey;
+      const fallbackRoute = (!scope.routeId && !scope.isSubagent && isValidSessionRouteId(reqMeta?.routeId))
+        ? String(reqMeta.routeId).trim()
+        : '';
+      const routeId = scope.routeId || fallbackRoute || null;
+      const scopeKey = (!scope.routeId && fallbackRoute)
+        ? `session|${scope.projectKey}|${fallbackRoute.toLowerCase()}`
+        : scope.scopeKey;
+      if (isValidSessionRouteId(routeId) && reqMeta?.turnHint) {
+        lastTurnHintByRoute.set(String(routeId).toLowerCase(), String(reqMeta.turnHint));
+      }
       const turns = getRecentTurns(editorEl) || [];
       const contextSummary = buildMinimalContextSummary({ turns, maxChars: DEFAULT_MAX_CONTEXT_CHARS });
-      if (mode === 'followup' && !contextSummary) {
+      const validBackendRoute = isValidSessionRouteId(routeId);
+      const canUseBackendTimelineForFollowup = Boolean(
+        mode === 'followup'
+        && !contextSummary
+        && validBackendRoute
+        && (
+          reqMeta?.hasCompletedSessionActivity === true
+          || triggerSource === 'poll-final'
+          || triggerSource === 'scan-done'
+          || triggerSource === 'focus-empty'
+        )
+      );
+      if (mode === 'followup' && !contextSummary && !canUseBackendTimelineForFollowup) {
         pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: 'no_context_for_followup' });
         return { ok: false, skipped: true, reason: 'no_context_for_followup' };
       }
@@ -1714,7 +1760,14 @@
       // Only changes after this request's snapshot can invalidate its result.
       ensureEditorObserver(editorEl);
       lastObservedDrafts.set(editorEl, readEditorText(editorEl));
-      const ctxSig = hashStringFast(contextSummary.slice(-420));
+      const effectiveTurnHint = String(
+        reqMeta?.turnHint
+        || (validBackendRoute ? (lastTurnHintByRoute.get(String(routeId).toLowerCase()) || '') : '')
+      ).trim();
+      const ctxSigInput = contextSummary
+        ? contextSummary.slice(-420)
+        : `timeline:${String(routeId || '').toLowerCase()}:${effectiveTurnHint}`;
+      const ctxSig = hashStringFast(ctxSigInput);
       const cacheKey = `${mode}|${scopeKey}|${ctxSig}|${normPrefix}`;
       // 同键已在途或当前已展示相同建议时直接复用，不被轮询重复触发互相顶掉
       if (inFlightController && inFlightKey === cacheKey) {
@@ -1807,12 +1860,15 @@
             || (doc.activeElement !== doc.body && (isOtherEditableInputEl(doc.activeElement, editorEl) || isInsideBlockingOverlayEl(doc.activeElement)))
           )
         );
-        if (!editorEl.isConnected || focusElsewhereBlocked) {
+        if (!editorEl.isConnected || focusElsewhereBlocked || (isFollowupEmptyCheck && hasVisibleBlockingModalOverlay(doc, win))) {
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'editor_changed', latencyMs });
           return { ok: false, stale: true, reason: 'editor_changed' };
         }
         const postScope = resolveEditorScope(editorEl);
-        if (postScope.scopeKey !== scopeKey || (!isFollowupEmptyCheck && !isCaretAtEnd(editorEl, doc, win))) {
+        const postScopeKey = (!postScope.routeId && !postScope.isSubagent && fallbackRoute)
+          ? `session|${postScope.projectKey}|${fallbackRoute.toLowerCase()}`
+          : postScope.scopeKey;
+        if (postScopeKey !== scopeKey || (!isFollowupEmptyCheck && !isCaretAtEnd(editorEl, doc, win))) {
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'route_or_caret_changed', latencyMs });
           return { ok: false, stale: true, reason: 'route_or_caret_changed' };
         }
@@ -1849,10 +1905,12 @@
           lastFailureAt = 0;
           emitDiagnosticsChange();
         }
-        const rawSuggestion = String(res.suggestion || res.rawText || '');
-        const cleaned = mode === 'inline'
-          ? parseInlineContinuation(rawSuggestion, normPrefix)
-          : parsePredictedIntent(rawSuggestion, 84);
+        const rawSuggestion = res?.abstained === true ? '' : String(res.suggestion || res.rawText || '');
+        const cleaned = rawSuggestion
+          ? (mode === 'inline'
+            ? parseInlineContinuation(rawSuggestion, normPrefix)
+            : parsePredictedIntent(rawSuggestion, 84))
+          : '';
 
         cache.set(cacheKey, cleaned);
 
@@ -1931,27 +1989,32 @@
     function scheduleInlinePrediction(editorEl, triggerSource = 'typing') {
       cancelDebounce();
       if (disposed || !started || !enabled) return;
-      ensureEditorObserver(editorEl);
       if (doc?.hidden || isComposing || isHostBusy() || isVoiceDictationActive(editorEl)) {
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocked_state' });
         return;
       }
       const draft = readEditorText(editorEl);
-      if (!isCaretAtEnd(editorEl, doc, win) || isNativeCompletionMenuOpen(editorEl, doc, win)) {
-        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_or_menu' });
-        return;
-      }
 
-      // 场景 B：空框聚焦/清空时走空框追问预测（带防抖；仅本地补全模式直接返回 0 请求）
+      // 场景 B：空框聚焦/清空时优先走空框追问预测（带防抖；不前置调用 isCaretAtEnd 以免把刚 focusin 尚未落位 Selection 的空 Lexical 编辑器误杀为 caret_or_menu）
       if (draft.trim() === '') {
+        if (isNativeCompletionMenuOpen(editorEl, doc, win)) {
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_or_menu' });
+          return;
+        }
         clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'empty_draft' });
         if (resolvePredictBackend() === 'local_only') {
           return;
         }
         debounceTimer = setTimeoutFn(() => {
           debounceTimer = null;
-          void runPredictionRequest(editorEl, 'followup', '', triggerSource);
+          if (readEditorText(editorEl).trim() !== '') return;
+          void runPredictionRequest(editorEl, 'followup', '', triggerSource, { allowUnfocusedEmptyFollowup: true });
         }, debounceMs);
+        return;
+      }
+
+      if (!isCaretAtEnd(editorEl, doc, win) || isNativeCompletionMenuOpen(editorEl, doc, win)) {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_or_menu' });
         return;
       }
 
@@ -2172,7 +2235,6 @@
         return;
       }
       activeEditorEl = ed;
-      ensureEditorObserver(ed);
       if (!enabled || disposed || !started) return;
       if (readEditorText(ed).trim() === '' && !activeState.suggestion) {
         scheduleInlinePrediction(ed, 'focus-empty');
@@ -2431,9 +2493,10 @@
       if (disposed || !started || !enabled) return Promise.resolve({ skipped: true, reason: 'disabled' });
       if (resolvePredictBackend() === 'local_only') return Promise.resolve({ ok: true, skipped: true, reason: 'local_only_mode' });
       if (doc?.hidden || isComposing || isHostBusy()) return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
-      const ed = opts.editorEl || findFocusedOrVisibleChatEditor();
+      const ed = opts.editorEl || findFocusedOrVisibleChatEditor(opts.routeId || null);
       if (!ed) return Promise.resolve({ skipped: true, reason: 'no_editor' });
       if (readEditorText(ed).trim() !== '') return Promise.resolve({ skipped: true, reason: 'draft_non_empty' });
+      const allowUnfocused = opts.requireFocus === false || opts.forceShowWhenUnfocused === true;
       if (opts.requireFocus !== false && doc?.activeElement && doc.activeElement !== ed && !ed.contains?.(doc.activeElement)) {
         // 允许在助手刚完成回复时聚焦到当前空框或等待聚焦触发，若强制要求展示则跳过焦点限制
         if (opts.forceShowWhenUnfocused !== true) {
@@ -2441,7 +2504,13 @@
         }
       }
       ensureEditorObserver(ed);
-      return runPredictionRequest(ed, 'followup', '', opts.source || 'turn-completed');
+      const isFocusedNow = !doc?.activeElement || doc.activeElement === ed || Boolean(ed.contains?.(doc.activeElement));
+      return runPredictionRequest(ed, 'followup', '', opts.source || 'turn-completed', {
+        allowUnfocusedEmptyFollowup: allowUnfocused || isFocusedNow || opts.source === 'focus-empty',
+        routeId: opts.routeId || null,
+        hasCompletedSessionActivity: Boolean(opts.hasCompletedSessionActivity),
+        turnHint: opts.turnHint != null ? String(opts.turnHint) : ''
+      });
     }
 
     function notifyHostStreamingStart() {
@@ -2511,6 +2580,7 @@
       },
       clearCache() {
         cache.clear();
+        lastTurnHintByRoute.clear();
       }
     };
   }
