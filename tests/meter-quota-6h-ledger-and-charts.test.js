@@ -443,17 +443,39 @@ test('headless single snapshot respects suspension and direct-query settings, re
   assert.equal(refreshes, 1);
 });
 
-function activityPage(data, navState, hour = 23, legacy = false) {
+function activityPage(data, navState, hour = 23, legacy = false, extraOpts = {}) {
   const vm = require('node:vm');
   const directory = path.join(__dirname, '..', 'src', 'renderer');
   const store = new Map();
+  const savedHostPayloads = [];
+  const winListeners = {};
   class Element {
     constructor(tag) {
       this.tagName = tag;
       this.children = [];
       this.attrs = {};
+      this.className = '';
       this.style = { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; }, getPropertyValue(k) { return this[k] || ''; } };
-      this.classList = { toggle() {}, add() {}, remove() {}, contains() { return false; } };
+      this.classList = {
+        toggle: (c, force) => {
+          const set = new Set(String(this.className || '').split(/\s+/).filter(Boolean));
+          if (force === undefined) { if (set.has(c)) set.delete(c); else set.add(c); }
+          else if (force) set.add(c);
+          else set.delete(c);
+          this.className = [...set].join(' ');
+        },
+        add: (...cs) => {
+          const set = new Set(String(this.className || '').split(/\s+/).filter(Boolean));
+          cs.forEach(c => set.add(c));
+          this.className = [...set].join(' ');
+        },
+        remove: (...cs) => {
+          const set = new Set(String(this.className || '').split(/\s+/).filter(Boolean));
+          cs.forEach(c => set.delete(c));
+          this.className = [...set].join(' ');
+        },
+        contains: (c) => String(this.className || '').split(/\s+/).includes(c)
+      };
       this.listeners = {};
       this.ownerDocument = doc;
     }
@@ -477,7 +499,13 @@ function activityPage(data, navState, hour = 23, legacy = false) {
       const nodes = this.children.flatMap(c => [c, ...c.querySelectorAll('*')]);
       if (selector === '*') return nodes;
       const attrs = Array.from(selector.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g));
-      return nodes.filter(c => attrs.length > 0 && attrs.every(([, k, v]) => k in c.attrs && (v === undefined || c.attrs[k] === v)));
+      const classes = Array.from(selector.matchAll(/\.([\w-]+)/g)).map(m => m[1]);
+      return nodes.filter(c => {
+        if (!attrs.length && !classes.length) return false;
+        const okAttr = attrs.every(([, k, v]) => k in c.attrs && (v === undefined || c.attrs[k] === v));
+        const okCls = classes.every(cls => c.classList.contains(cls));
+        return okAttr && okCls;
+      });
     }
     querySelector(k) { return this.querySelectorAll(k)[0] || null; }
   }
@@ -488,13 +516,22 @@ function activityPage(data, navState, hour = 23, legacy = false) {
   };
   doc.head = new Element('head');
   const mount = new Element('main');
+  class MockCustomEvent {
+    constructor(type, init = {}) { this.type = type; this.detail = init.detail; }
+  }
+  const winObj = {
+    addEventListener(k, fn) { (winListeners[k] ||= []).push(fn); },
+    removeEventListener(k, fn) { winListeners[k] = (winListeners[k] || []).filter(f => f !== fn); },
+    dispatchEvent(ev) { for (const fn of (winListeners[ev?.type] || []).slice()) fn(ev); return true; }
+  };
   const context = vm.createContext({
-    document: doc, window: {}, console, setTimeout, clearTimeout,
+    document: doc, window: winObj, CustomEvent: MockCustomEvent, console, setTimeout, clearTimeout,
     Date: class extends Date {
       constructor(...args) { super(...(args.length ? args : [2026, 11, 19, hour])); }
       static now() { return new Date(2026, 11, 19, hour).getTime(); }
     },
     __AG_NORMALIZE_PANEL_LANG__: lang => lang,
+    saveSettingsPayloadBridge: async (payload) => { savedHostPayloads.push(payload); return { ok: true }; },
     localStorage: { getItem: k => store.get(k) || null, setItem: (k, v) => store.set(k, v) }
   });
   for (const name of legacy ? ['heatmap.js'] : ['heatmap.js', 'quota-activity.js']) {
@@ -502,9 +539,13 @@ function activityPage(data, navState, hour = 23, legacy = false) {
     vm.runInContext(name === 'heatmap.js' ? src.slice(src.indexOf('const OM_PROFILE_HM_STYLE_ID')) : src, context, { filename: name });
   }
   const ctrl = context.window.renderProfileHeatmapInto(mount, data, {
-    lang: 'en', todayStr: today, navState, subviews: legacy ? { day: 'daily_slots_line' } : undefined
+    lang: 'en', todayStr: today, navState, subviews: legacy ? { day: 'daily_slots_line' } : undefined,
+    ...extraOpts
   });
-  return { ctrl, mount, store, get: query => mount.querySelector(query), all: query => mount.querySelectorAll(query) };
+  return {
+    ctrl, mount, store, savedHostPayloads, win: winObj, CustomEvent: MockCustomEvent,
+    get: query => mount.querySelector(query), all: query => mount.querySelectorAll(query)
+  };
 }
 
 function activityFixture() {
@@ -524,7 +565,7 @@ function activityFixture() {
 }
 
 test('profile switches a single pool across all three calendars with independent percentage thresholds and four-slot inspection', () => {
-  const { get, ctrl, all, store } = activityPage(activityFixture());
+  const { get, ctrl, all, store, savedHostPayloads } = activityPage(activityFixture());
   const tokens = ctrl.getHeatThresholdConfig();
   get('[data-om-metric="quota"]').click();
   assert.equal(get('[data-om-quota-pool]').value, pool);
@@ -534,24 +575,27 @@ test('profile switches a single pool across all three calendars with independent
       assert.equal(get('[data-om-hm-cell="true"][data-date="2026-12-' + date + '"]').getAttribute('data-level'), String(level));
     }
     assert.equal(all('[data-quota-range]').length, 5);
-    assert.ok(all('[data-quota-range]').every(n => n.textContent.includes('%')));
+    assert.ok(all('[data-quota-range]').every(n => (n.getAttribute('data-range-label') || '').includes('%')));
     const cell = get('[data-om-hm-cell="true"][data-date="' + today + '"]');
-    cell.fire('mouseenter');
-    assert.equal(all('[data-quota-slot]').length, 4);
     cell.click();
+    assert.equal(all('[data-quota-slot]').length, 4);
     assert.ok(get('[data-quota-detail="' + today + '"]'));
     assert.ok(get('[data-quota-share]').textContent.includes('32%'));
     assert.ok(get('[data-quota-estimated]') && get('[data-quota-reset]'));
     cell.click();
   }
+  get('[data-om-hm-palette-toggle="true"]').click();
+  assert.ok(get('[data-om-hm-quota-threshold-bar="true"]'));
   get('[data-quota-scale="quantile"]').click();
   assert.equal(JSON.parse(store.get('ag_quota_heat_threshold_config_v1')).mode, 'quantile');
+  assert.equal(savedHostPayloads.at(-1)?.uiPreferences?.quotaHeatThresholdConfig?.mode, 'quantile');
   get('[data-quota-scale="custom"]').click();
   const inputs = all('[data-quota-cut]');
   assert.equal(inputs.length, 3);
   inputs.forEach((input, i) => { input.value = [10, 20, 30][i]; });
-  get('[data-quota-apply]').click();
+  get('[data-quota-apply="true"]').click();
   assert.equal(get('[data-om-hm-cell="true"][data-date="' + today + '"]').getAttribute('data-level'), '3');
+  assert.deepEqual([...savedHostPayloads.at(-1)?.uiPreferences?.quotaHeatThresholdConfig?.thresholdsPct], [10, 20, 30]);
   const selector = get('[data-om-quota-pool]');
   selector.value = thirdParty;
   selector.fire('change');
@@ -593,8 +637,9 @@ test('slot lines show observed points, trends, keyboard inspection, toggles and 
   assert.ok(get('[data-qa-total]').textContent.includes('15%'));
   for (const range of ['week', 'month', 'year', 'all']) {
     ctrl.setRange(range);
-    assert.ok(get('[data-qa-period="' + range + '"]'));
+    assert.equal(get('[data-om-hm-stage]').getAttribute('data-om-hm-stage'), range);
     assert.equal(get('[data-om-quota-pool]').value, pool);
+    if (range !== 'month') assert.ok(get('[data-om-v-subbar="true"]'), `${range} keeps original subview bar in quota mode`);
   }
   ctrl.destroy();
 });
@@ -1505,10 +1550,12 @@ test('relative labels suppress floating point tails and Arabic time ranges use d
   for (const day of Object.values(days)) day.totalPp = 0.1 + 0.2;
   const { ctrl, get } = activityPage(data);
   get('[data-om-metric="quota"]').click();
+  get('[data-om-hm-palette-toggle="true"]').click();
   get('[data-quota-scale="quantile"]').click();
-  assert.match(get('[data-quota-range="1"]').textContent, /0\.3%/);
+  assert.match(get('[data-om-hm-lvl-range="1"]').textContent, /0\.3%/);
+  assert.match(get('[data-quota-range="1"]').getAttribute('data-range-label'), /0\.3%/);
   ctrl.setLang('ar');
-  get('[data-om-hm-cell="true"][data-date="' + today + '"]').focus();
+  get('[data-om-hm-cell="true"][data-date="' + today + '"]').click();
   assert.match(get('[data-quota-slot="0"]').children[0].textContent, /\u206600–06\u2069/);
   ctrl.destroy();
 });
@@ -2025,13 +2072,15 @@ test('future observations remain blank and cannot skew relative calendar levels'
   const { get, ctrl } = activityPage(data);
   get('[data-om-metric="quota"]').click();
   ctrl.setSubview('day', 'daily_2');
+  get('[data-om-hm-palette-toggle="true"]').click();
   get('[data-quota-scale="quantile"]').click();
   const future = get('[data-om-hm-cell][data-date="' + tomorrow + '"]');
   assert.equal(future.disabled, true);
   assert.equal(future.getAttribute('data-observed'), 'false');
   assert.equal(future.getAttribute('data-level'), '0');
   assert.equal(get('[data-date="' + today + '"]').getAttribute('data-level'), '4');
-  assert.match(get('[data-quota-range="1"]').textContent, /1%/);
+  assert.match(get('[data-om-hm-lvl-range="1"]').textContent, /1%/);
+  assert.match(get('[data-quota-range="1"]').getAttribute('data-range-label'), /1%/);
   assert.equal(get('[data-qa-month-total="2026-12"]').textContent, '10%');
   ctrl.destroy();
 });
@@ -2094,4 +2143,223 @@ test('a damaged call row cannot expose partial token slots or an empty history-o
   assert.deepEqual(out.pools, []);
   assert.equal(out.byPool[pool], undefined);
   assert.equal(out.tokenStartDayYmd, undefined);
+});
+
+test('all 5 ranges x 15 original author views render natively in quota mode with real data and controls', () => {
+  const data = activityFixture();
+  const dm = data.quotaLedger.byPool[pool].dailyMap;
+  delete dm['2026-12-14'];
+  dm['2026-12-12'] = {
+    totalPp: 135.5, estimated: false, resetCrossed: true, subagentTokenSharePct: 18,
+    slots: [
+      { slotIdx: 0, samples: 2, pp: 30 },
+      { slotIdx: 1, samples: 2, pp: 45.5, resetCrossed: true },
+      { slotIdx: 2, samples: 2, pp: 60 },
+      { slotIdx: 3, samples: 1, pp: 0 }
+    ]
+  };
+  const { ctrl, get, all } = activityPage(data);
+  get('[data-om-metric="quota"]').click();
+
+  // 1. Day: all 4 subviews
+  for (const sub of ['daily_classic', 'daily_1', 'daily_2', 'daily_slots_line']) {
+    ctrl.setSubview('day', sub);
+    assert.equal(get('[data-om-hm-stage]').getAttribute('data-om-v-active-subview'), sub);
+  }
+  ctrl.setSubview('day', 'daily_1');
+  assert.ok(get('[data-om-v-microbars="true"]'));
+  assert.ok(get('[data-om-hm-cell="true"][data-date="2026-12-14"]').classList.contains('is-unobserved'));
+  assert.equal(get('[data-om-hm-cell="true"][data-date="2026-12-15"]').classList.contains('is-unobserved'), false);
+  assert.equal(get('[data-om-hm-cell="true"][data-date="2026-12-15"]').getAttribute('data-observed'), 'true');
+
+  // 2. Week: weekly_1 + weekly_2 + week detail expansion
+  ctrl.setRange('week');
+  ctrl.setSubview('week', 'weekly_1');
+  assert.ok(get('[data-om-v-weekly-list="true"]'));
+  assert.ok(all('[data-om-hm-week-bar="true"]').length >= 1);
+  assert.ok(all('[data-quota-day-cell="true"].is-unobserved').length >= 1);
+  get('[data-om-hm-week-bar="true"]').click();
+  assert.ok(get('[data-om-hm-week-detail="true"]'));
+  ctrl.setSubview('week', 'weekly_2');
+  assert.ok(get('[data-om-v-weekly-runway="true"]'));
+  assert.ok(all('[data-quota-day-cell="true"]').length >= 7);
+
+  // 3. Month: pulse + ridgeline + dial + hybrid/linear/cumulative/alignment + adaptive >100% ceiling + spline breaks
+  ctrl.setRange('month');
+  assert.ok(get('[data-om-hm-month-shell="true"]'));
+  for (const mv of ['pulse', 'ridgeline', 'dial']) {
+    get('[data-om-hm-month-view-btn="' + mv + '"]').click();
+    assert.equal(get('[data-om-hm-month-shell="true"]').getAttribute('data-om-hm-month-view'), mv);
+    if (mv === 'pulse') {
+      const envLbl = get('[data-om-hm-month-envelope="true"]').textContent;
+      assert.match(envLbl, /%/, 'hybrid envelope uses % ticks');
+      assert.doesNotMatch(envLbl, /[KM]\b/, 'never renders Token K/M ticks in quota mode');
+      assert.ok(get('[data-om-hm-unobserved-dot="2026-12-14"]'));
+      assert.ok(get('[data-om-hm-observed-zero="2026-12-15"]'));
+      const splineD = get('[data-om-hm-pulse-line="true"]')?.getAttribute('d') || '';
+      assert.ok((splineD.match(/M\s/g) || []).length >= 2, 'pulse spline breaks across unobserved date');
+      get('[data-om-hm-month-scale-btn="linear"]').click();
+      assert.match(get('[data-om-hm-month-envelope="true"]').textContent, /136%|135/);
+      get('[data-om-hm-month-scale-btn="hybrid"]').click();
+      get('[data-om-hm-month-toggle="cumulative"]').click();
+      assert.ok(get('[data-om-hm-cum-line="true"]'));
+      get('[data-om-hm-month-toggle="cumulative"]').click();
+    } else if (mv === 'ridgeline') {
+      assert.ok(get('[data-om-hm-ridge-svg="true"]'));
+      assert.ok(all('[data-om-hm-ridge-line]').length >= 1);
+      assert.ok(get('[data-om-hm-unobserved-dot="2026-12-14"]'));
+      get('[data-om-hm-month-align-btn="rolling"]').click();
+      assert.equal(ctrl.getState().monthAlignMonSun, false);
+      get('[data-om-hm-month-align-btn="natural"]').click();
+    } else if (mv === 'dial') {
+      assert.ok(get('[data-om-hm-dial-svg="true"]'));
+      const peaksEl = get('[data-om-hm-dial-peaks="true"]');
+      assert.ok(peaksEl);
+      const peaksTxt = peaksEl.querySelectorAll('*').map(n => n.textContent || '').join(' ');
+      assert.match(peaksTxt, /135\.5%|136%/);
+      assert.ok(get('[data-om-hm-unobserved-dot="2026-12-14"]'));
+    }
+  }
+  assert.equal(get('[data-om-hm-summary="true"]').getAttribute('data-summary-observed-days'), '18');
+
+  // 4. Year: yearly_1 + yearly_2 + month-end estimate + month detail
+  ctrl.setRange('year');
+  ctrl.setSubview('year', 'yearly_1');
+  assert.ok(get('[data-om-v-yearly-trio="true"]'));
+  assert.match(get('[data-qa-period-total="true"]').textContent, /%/);
+  assert.ok(get('[data-qa-year-projected="true"]'));
+  get('[data-om-hm-year-month="2026-12"]').click();
+  assert.ok(get('[data-om-hm-month-detail="true"]'));
+  ctrl.setSubview('year', 'yearly_2');
+  assert.ok(get('[data-om-v-yearly-bento="true"]'));
+  assert.ok(get('.om-v-hatch'), 'yearly_2 renders observed-pace month-end projection hatch');
+
+  // 5. All: cum_1 + cum_2 + cum_3 (slot/pool/month/week) + cum_4 (5 quota tiers)
+  ctrl.setRange('all');
+  ctrl.setSubview('all', 'cum_1');
+  assert.ok(get('[data-om-hm-cum="true"]'));
+  assert.ok(get('[data-om-hm-cum-ruler="true"]'));
+  const rulerText = get('[data-om-hm-cum-ruler="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' ');
+  assert.match(rulerText, /100% \(1w\)/);
+
+  ctrl.setSubview('all', 'cum_2');
+  assert.ok(get('[data-om-v-cum-milestones="true"]'));
+
+  ctrl.setSubview('all', 'cum_3');
+  assert.ok(get('[data-om-v-cum-slicer="true"]'));
+  for (const dim of ['slot', 'pool', 'month', 'week']) {
+    get('[data-om-v-slice-dim="' + dim + '"]').click();
+    assert.equal(get('[data-om-v-slice-dim="' + dim + '"]').getAttribute('aria-pressed'), 'true');
+  }
+  assert.ok(all('[data-quota-day-cell="true"]').length >= 1);
+
+  ctrl.setSubview('all', 'cum_4');
+  assert.ok(get('[data-om-v-cum-buckets="true"]'));
+  for (const b of ['l4', 'l3', 'l2', 'l1', 'zero']) {
+    assert.ok(get('[data-om-v-bucket="' + b + '"]'), `cum_4 quota bucket ${b} exists`);
+  }
+  ctrl.destroy();
+});
+
+test('palette drawer quota thresholds validate, preview live across views, handle IME/Escape/Enter, sync events, and persist via collector', async () => {
+  const data = activityFixture();
+  const { ctrl, get, all, savedHostPayloads, win, CustomEvent } = activityPage(data);
+  get('[data-om-metric="quota"]').click();
+  get('[data-om-hm-palette-toggle="true"]').click();
+  get('[data-quota-scale="custom"]').click();
+
+  const inputs = all('[data-quota-cut]');
+  inputs[0].fire('compositionstart');
+  inputs[0].value = '99';
+  inputs[0].fire('input');
+  assert.equal(get('[data-quota-error="true"]').hidden, true);
+  inputs[0].fire('compositionend');
+  assert.equal(get('[data-quota-error="true"]').hidden, false);
+  assert.equal(inputs[0].getAttribute('aria-invalid'), 'true');
+
+  inputs[0].fire('keydown', { key: 'Escape' });
+  assert.equal(get('[data-quota-error="true"]').hidden, true);
+  assert.equal(inputs[0].value, '5');
+
+  const beforeSaves = savedHostPayloads.length;
+  inputs[0].value = '2.5';
+  inputs[1].value = '10.25';
+  inputs[2].value = '30.5';
+  inputs[2].fire('input');
+  assert.equal(savedHostPayloads.length, beforeSaves, 'live preview does not persist until apply/Enter');
+  assert.equal(get('[data-om-hm-cell="true"][data-date="' + today + '"]').getAttribute('data-level'), '3');
+  assert.match(get('[data-om-hm-lvl-range="1"]').textContent, /2\.5%/);
+
+  inputs[2].fire('keydown', { key: 'Enter' });
+  assert.equal(savedHostPayloads.length, beforeSaves + 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctrl.getQuotaHeatThresholdConfig())), { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] });
+
+  win.dispatchEvent(new CustomEvent('ag-quota-heatmap-threshold-change', {
+    detail: { mode: 'custom', thresholdsPct: [10, 5, 20] }
+  }));
+  assert.deepEqual([...ctrl.getQuotaHeatThresholdConfig().thresholdsPct], [2.5, 10.25, 30.5]);
+  win.dispatchEvent(new CustomEvent('ag-quota-heatmap-threshold-change', {
+    detail: { mode: 'custom', thresholdsPct: [3, 12, 24] }
+  }));
+  assert.deepEqual([...ctrl.getQuotaHeatThresholdConfig().thresholdsPct], [3, 12, 24]);
+
+  get('[data-om-hm-preset="green"]').click();
+  assert.equal(ctrl.getState().heatPreset, 'green');
+  assert.equal(all('[data-om-hm-legend-lvl]').length, 5);
+
+  ctrl.setRange('all');
+  ctrl.setSubview('all', 'cum_4');
+  const cInputs = all('[data-quota-cut]');
+  cInputs[0].value = '1';
+  cInputs[1].value = '2';
+  cInputs[2].value = '3';
+  cInputs[2].fire('input');
+  assert.match(get('[data-om-v-bucket="l4"]').querySelector('[data-om-v-bucket-name="true"]').textContent, /≥ 3%/);
+  ctrl.destroy();
+
+  const collector = require('../lib/meter-collector');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-quota-thresh-'));
+  try {
+    // Reject invalid non-increasing thresholds on a fresh store
+    const freshBad = collector.savePluginSettings({
+      uiPreferences: { quotaHeatThresholdConfig: { mode: 'custom', thresholdsPct: [20, 10, 30] } }
+    }, { stateDir: tmpDir });
+    assert.equal(freshBad.uiPreferences.quotaHeatThresholdConfig, undefined);
+    // Persist valid custom decimal thresholds
+    const saved = collector.savePluginSettings({
+      uiPreferences: { quotaHeatThresholdConfig: { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] } }
+    }, { stateDir: tmpDir });
+    assert.deepEqual(saved.uiPreferences.quotaHeatThresholdConfig, { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] });
+    const loaded = collector.getPluginSettings({ stateDir: tmpDir });
+    assert.deepEqual(loaded.uiPreferences.quotaHeatThresholdConfig, { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] });
+    // Invalid update preserves previously saved valid config
+    const preserved = collector.savePluginSettings({
+      uiPreferences: { quotaHeatThresholdConfig: { mode: 'custom', thresholdsPct: [20, 10, 30] } }
+    }, { stateDir: tmpDir });
+    assert.deepEqual(preserved.uiPreferences.quotaHeatThresholdConfig, { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('quota mode shows sampling-off / empty guidance with settings action while keeping footer and weekly capacity intact', () => {
+  let openedSettings = 0;
+  const emptyData = {
+    dailyMap: {}, todayStr: today,
+    quotaLedger: { accountScopeKey: account, pools: [], byPool: {} }
+  };
+  const { ctrl, get } = activityPage(emptyData, null, 23, false, {
+    scheduledQuotaSnapshotEnabled: false,
+    onOpenQuotaSettings: () => { openedSettings += 1; }
+  });
+  get('[data-om-metric="quota"]').click();
+  assert.ok(get('[data-qa-sampling-hint="true"]'));
+  const btn = get('[data-qa-open-settings="true"]');
+  assert.ok(btn);
+  btn.click();
+  assert.equal(openedSettings, 1);
+  assert.ok(get('[data-om-hm-summary="true"]'));
+  assert.ok(get('[data-om-hm-legend="true"]'));
+  assert.ok(get('[data-om-hm-palette-toggle="true"]'));
+  ctrl.destroy();
 });

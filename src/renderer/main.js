@@ -52747,6 +52747,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
               try { syncSessionFourViewsHost(); } catch { }
             },
+            isScheduledQuotaSnapshotEnabled: () => scheduledQuotaSnapshotEnabled,
+            onOpenQuotaSettings: () => { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings', section: 'accounts', highlightTarget: true }); },
             onOpenSettings: () => { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings' }); },
             onOpenChat: (info) => openChatFromUsageBilling(info, {}),
             mountCacheRecords: (containerEl, opts = {}) => mountProfileRequestsTable(containerEl, {

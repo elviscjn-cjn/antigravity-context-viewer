@@ -9706,6 +9706,20 @@
               firstUseDate: ledger.firstUseDate,
               todayStr: ledger.todayStr,
               showPaletteEditor: true,
+              scheduledQuotaSnapshotEnabled: typeof deps.isScheduledQuotaSnapshotEnabled === 'function'
+                ? deps.isScheduledQuotaSnapshotEnabled()
+                : undefined,
+              onOpenQuotaSettings: typeof deps.onOpenQuotaSettings === 'function'
+                ? () => {
+                  try { closeProfileHome({ viaNativeNav: false }); } catch { }
+                  deps.onOpenQuotaSettings();
+                }
+                : (typeof deps.onOpenSettings === 'function'
+                  ? () => {
+                    try { closeProfileHome({ viaNativeNav: false }); } catch { }
+                    deps.onOpenSettings();
+                  }
+                  : undefined),
               onSelectDate: (nextDate) => { profileHeatmapSelectedDate = nextDate || null; },
               onNavChange: (nextNav) => {
                 if (nextNav && typeof nextNav === 'object') {

@@ -1569,7 +1569,7 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.60-quota-activity-1';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.60-quota-activity-2';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
@@ -2251,7 +2251,10 @@ function omHmMonthFormatTokens(v, compactInt = false) {
   return Math.round(num).toLocaleString('en-US');
 }
 
-function omHmGetScaleContext(days, scaleMode, lang) {
+function omHmGetScaleContext(days, scaleMode, lang, isQuota = false) {
+  if (isQuota && typeof omQuotaBuildMonthScaleContext === 'function') {
+    return omQuotaBuildMonthScaleContext(days, scaleMode, lang);
+  }
   const elapsed = (days || []).filter(d => !d.isFuture);
   const maxVal = Math.max(0, ...elapsed.map(d => d.tokens || 0));
 
@@ -2370,7 +2373,7 @@ function omHmMonotoneSplinePath(points) {
   return pathStr;
 }
 
-function omHmGroupDaysIntoWeeks(days, alignMonSun) {
+function omHmGroupDaysIntoWeeks(days, alignMonSun, isQuota = false) {
   const weeks = [];
   if (alignMonSun) {
     let currentSlots = new Array(7).fill(null);
@@ -2395,7 +2398,8 @@ function omHmGroupDaysIntoWeeks(days, alignMonSun) {
     const first = validDays[0];
     const last = validDays[validDays.length - 1];
     const elapsed = validDays.filter(d => !d.isFuture);
-    const total = elapsed.reduce((acc, d) => acc + (d.tokens || 0), 0);
+    const observed = isQuota ? elapsed.filter(d => d.observed && Number.isFinite(d.tokens)) : elapsed;
+    const total = observed.reduce((acc, d) => acc + (d.tokens || 0), 0);
     const isAllFuture = elapsed.length === 0;
     const hasToday = validDays.some(d => d.isToday);
     const rangeLabel = first && last
@@ -2408,23 +2412,27 @@ function omHmGroupDaysIntoWeeks(days, alignMonSun) {
       total,
       isAllFuture,
       hasToday,
-      elapsedCount: elapsed.length
+      elapsedCount: elapsed.length,
+      observedCount: observed.length,
+      hasEstimated: observed.some(d => d.estimated),
+      hasReset: observed.some(d => d.resetCrossed)
     };
   });
 }
 
-function omHmComputeMonthStats(days) {
+function omHmComputeMonthStats(days, isQuota = false) {
   const elapsed = (days || []).filter(d => !d.isFuture);
-  const active = elapsed.filter(d => (d.tokens || 0) > 0);
-  const totalTokens = elapsed.reduce((acc, d) => acc + (d.tokens || 0), 0);
+  const observed = isQuota ? elapsed.filter(d => d.observed && Number.isFinite(d.tokens)) : elapsed;
+  const active = observed.filter(d => (d.tokens || 0) > 0);
+  const totalTokens = observed.reduce((acc, d) => acc + (d.tokens || 0), 0);
   const totalCost = elapsed.reduce((acc, d) => acc + (d.costUSD || 0), 0);
   const totalInput = elapsed.reduce((acc, d) => acc + (d.input || 0), 0);
   const totalCache = elapsed.reduce((acc, d) => acc + (d.cache || 0), 0);
   const totalOutput = elapsed.reduce((acc, d) => acc + (d.output || 0), 0);
-  const dailyAvg = elapsed.length > 0 ? totalTokens / elapsed.length : 0;
+  const dailyAvg = observed.length > 0 ? totalTokens / observed.length : 0;
 
   let peakDay = null;
-  for (const d of elapsed) {
+  for (const d of observed) {
     if ((d.tokens || 0) > 0 && (!peakDay || d.tokens > peakDay.tokens)) peakDay = d;
   }
 
@@ -2436,7 +2444,7 @@ function omHmComputeMonthStats(days) {
   let weekendTokens = 0;
   let weekdayCount = 0;
   let weekendCount = 0;
-  for (const d of elapsed) {
+  for (const d of observed) {
     if (d.isWeekend) {
       weekendTokens += d.tokens || 0;
       weekendCount += 1;
@@ -2448,7 +2456,10 @@ function omHmComputeMonthStats(days) {
 
   return {
     elapsedCount: elapsed.length,
+    observedCount: observed.length,
     activeCount: active.length,
+    hasEstimated: observed.some(d => d.estimated),
+    hasReset: observed.some(d => d.resetCrossed),
     totalTokens,
     totalCost,
     totalInput,
@@ -6323,6 +6334,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const lvl = Number(cEl.getAttribute?.('data-level') || 0);
         if (lvl >= 0 && lvl < 5) {
           cEl.setAttribute('data-heat-color', scale[lvl]);
+          if (cEl.classList?.contains?.('om-v-d2-day') && cEl.getAttribute?.('data-observed') === 'true' && typeof omQuotaCellText === 'function') {
+            cEl.style.color = omQuotaCellText(scale[lvl]);
+          }
         }
       }
     }
@@ -6368,9 +6382,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const onExternalPaletteChange = () => {
       if (!st.disposed) syncPaletteUiInPlace();
     };
+    const onExternalQuotaThresholdChange = (ev) => {
+      if (!st.disposed && activity?.syncExternalThresholdConfig) {
+        activity.syncExternalThresholdConfig(ev?.detail || null);
+      }
+    };
     window.addEventListener('ag-heatmap-palette-change', onExternalPaletteChange);
+    window.addEventListener('ag-quota-heatmap-threshold-change', onExternalQuotaThresholdChange);
     st.paletteEventCleanup = () => {
       try { window.removeEventListener('ag-heatmap-palette-change', onExternalPaletteChange); } catch { }
+      try { window.removeEventListener('ag-quota-heatmap-threshold-change', onExternalQuotaThresholdChange); } catch { }
     };
   }
 
@@ -6533,20 +6554,36 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
   function locateDayInDaily(ymd) {
     if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return;
-    const norm = omHmNormalizePayload(st.data, st.opts);
+    const tokens = omHmNormalizePayload(st.data, st.opts);
+    const norm = activity?.bounds(tokens) || tokens;
     const targetDt = omHmParseYmd(ymd);
     const todayDt = omHmParseYmd(norm.todayStr) || new Date();
     const firstDt = omHmParseYmd(norm.earliestDate) || todayDt;
-    // 若历史超过一年且目标日不在当前页，自动算出包含该日的半年度分页偏移
-    const elapsedDays = Math.max(0, Math.floor((todayDt.getTime() - firstDt.getTime()) / 86400000)) + 1;
-    if (elapsedDays > 364 && targetDt) {
-      const latestStart = omHmAddDays(todayDt, -363);
-      if (targetDt.getTime() < latestStart.getTime()) {
-        const stepDays = 26 * 7;
-        const diffDays = Math.ceil((latestStart.getTime() - targetDt.getTime()) / 86400000);
-        st.pageOffset = -Math.ceil(diffDays / stepDays);
+    if (st.subviews.day === 'daily_slots_line') {
+      st.subviews.day = 'daily_classic';
+      omHmSaveActivitySubviews(st.subviews);
+    }
+    if (activity?.isQuota() && targetDt) {
+      if (st.subviews.day === 'daily_2') {
+        const diffMonths = (todayDt.getFullYear() - targetDt.getFullYear()) * 12 + (todayDt.getMonth() - targetDt.getMonth());
+        st.pageOffset = diffMonths >= 4 ? -Math.floor(diffMonths / 4) : 0;
       } else {
-        st.pageOffset = 0;
+        const spanDays = st.subviews.day === 'daily_1' ? 133 : 364;
+        const diffDays = Math.floor((todayDt.getTime() - targetDt.getTime()) / 86400000);
+        st.pageOffset = diffDays >= spanDays ? -Math.floor(diffDays / spanDays) : 0;
+      }
+    } else {
+      // 若历史超过一年且目标日不在当前页，自动算出包含该日的半年度分页偏移
+      const elapsedDays = Math.max(0, Math.floor((todayDt.getTime() - firstDt.getTime()) / 86400000)) + 1;
+      if (elapsedDays > 364 && targetDt) {
+        const latestStart = omHmAddDays(todayDt, -363);
+        if (targetDt.getTime() < latestStart.getTime()) {
+          const stepDays = 26 * 7;
+          const diffDays = Math.ceil((latestStart.getTime() - targetDt.getTime()) / 86400000);
+          st.pageOffset = -Math.ceil(diffDays / stepDays);
+        } else {
+          st.pageOffset = 0;
+        }
       }
     }
     st.cumLinkedDailyDate = ymd;
@@ -6705,8 +6742,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     // 1.5 紧凑「视图样式」子胶囊切换栏（仅在 每天/每周/今年/累计总量 渲染；每月原样透传）
     const subviews = OM_ACTIVITY_SUBVIEW_CATALOG[st.range];
-    const activeSubviewList = activity?.isQuota() && st.range !== 'day'
-      ? null : !activity && st.range === 'day' ? subviews.filter(s => s.id !== 'daily_slots_line') : subviews;
+    const activeSubviewList = !activity && st.range === 'day'
+      ? subviews.filter(s => s.id !== 'daily_slots_line')
+      : (subviews || null);
     const activeSubviewId = activeSubviewList
       ? (activeSubviewList.some(s => s.id === st.subviews[st.range]) ? st.subviews[st.range] : activeSubviewList[0].id)
       : null;
@@ -6755,10 +6793,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       frag.appendChild(subBar);
     }
 
-    if (activity?.render(frag, activeSubviewId, win, effectiveScale, isLight)) {
-      wrap.replaceChildren(frag);
-      return;
-    }
+    const qm = activity?.isQuota() ? activity.createMetricAdapter(win.todayKey, effectiveScale) : null;
+    const isQuota = Boolean(qm);
+    const isSlotsLine = Boolean(activity && st.range === 'day' && activeSubviewId === 'daily_slots_line');
+    activity?.renderBanners?.(frag, win.todayKey);
 
     // 底部提示栏与原地明细槽位
     const hoverBar = doc.createElement('span');
@@ -6785,9 +6823,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const renderDayDetailInPlace = () => {
       detailSlot.replaceChildren();
       if (!st.selectedDate || (st.range !== 'day' && st.range !== 'month')) return;
+      if (isSlotsLine) return;
       const selDay = ensureDayRecord(st.selectedDate);
       const isFutureSel = selDay.date > win.todayKey;
-      const hasRawRecord = Boolean(norm.merged[selDay.date]);
+      const hasRawRecord = isQuota ? qm.isObserved(selDay.date) : Boolean(norm.merged[selDay.date]);
       const detail = doc.createElement('section');
       detail.className = 'om-hm-day-detail';
       detail.setAttribute('data-om-hm-day-detail', 'true');
@@ -6798,6 +6837,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const dTitle = doc.createElement('strong');
       if (isFutureSel) {
         dTitle.textContent = `${selDay.date} · ${omHmMonthT(st.lang, 'profile.month.futureDate')}`;
+      } else if (isQuota) {
+        const qVal = qm.getDayValue(selDay.date);
+        const qMeta = qm.getDayMeta(selDay.date);
+        dTitle.textContent = qMeta.observed
+          ? `${selDay.date} · ${qm.formatAnnotated(qVal, qMeta)}`
+          : `${selDay.date} · ${qm.label('missing')}`;
       } else if (selDay.total > 0) {
         dTitle.textContent = selDay.date;
       } else {
@@ -6813,6 +6858,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       dHdr.appendChild(dTitle);
       dHdr.appendChild(closeBtn);
       detail.appendChild(dHdr);
+
+      if (isQuota) {
+        qm.renderDayDetailBody(detail, selDay.date, isFutureSel);
+        detailSlot.appendChild(detail);
+        return;
+      }
 
       const inpDenom = selDay.input + selDay.cache;
       const cachePct = inpDenom > 0 ? `${((selDay.cache / inpDenom) * 100).toFixed(1)}%` : '0%';
@@ -6919,7 +6970,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         try { st.onMonthSelectionChange(st.selectedDate); } catch { }
       }
       renderDayDetailInPlace();
-      const detailRec = st.selectedDate ? ensureDayRecord(st.selectedDate) : null;
+      const detailRec = st.selectedDate
+        ? (isQuota ? (qm.getDayRecord(st.selectedDate) || null) : ensureDayRecord(st.selectedDate))
+        : null;
       st.opts.onSelectDate?.(st.selectedDate, detailRec);
     };
     st.syncSelectionInPlace = syncSelectionInPlace;
@@ -7044,12 +7097,21 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const resolveQLevel = omHmCreateQuantileLevelFn(allPositiveInLedger);
     const classicScaleSpec = omHmBuildClassicScaleSpec(allPositiveInLedger, st.heatThresholdConfig);
     st.lastClassicScaleSpec = classicScaleSpec;
+    const activeScaleSpec = isQuota ? qm.scaleSpec : classicScaleSpec;
+    st.lastQuotaScaleSpec = isQuota ? qm.scaleSpec : null;
+    const quotaThresholdSyncHooks = [];
     const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     let summaryDateKeys = [];
 
-    if (st.range === 'day') {
-      // ===== 档位 1：每天（2 套子样式：热力矩阵+微柱 / 四月日历 Bento） =====
+    if (st.range === 'day' && isSlotsLine) {
+      const lineSpan = activity.nav().activityChart?.lineMode === 'trend'
+        ? (activity.nav().activityChart?.dayCount || 7)
+        : 7;
+      summaryDateKeys = Array.from({ length: lineSpan }, (_, i) => omHmFormatYmd(omHmAddDays(win.today, i + 1 - lineSpan)));
+      activity.drawLines(stageEl, win, isLight);
+    } else if (st.range === 'day') {
+      // ===== 档位 1：每天（4 套子样式：经典热力图 / 近19周热力+微柱 / 近四月日历 Bento / 分时段折线） =====
       const winDatesAll = [];
       for (let i = 0; i < win.totalDays; i++) {
         const d = omHmAddDays(win.winStart, i);
@@ -7072,8 +7134,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const dt = omHmAddDays(actualSpanStart, i);
         const dk = omHmFormatYmd(dt);
         const rec = ensureDayRecord(dk);
-        spanRunningCum += rec.total;
-        spanTotalTok += rec.total;
+        const isFuture = dk > win.todayKey;
+        const observed = isQuota ? (!isFuture && qm.isObserved(dk)) : !isFuture;
+        const val = isQuota ? (observed ? qm.getDayValue(dk) : 0) : rec.total;
+        const meta = isQuota ? qm.getDayMeta(dk) : null;
+        if (observed) {
+          spanRunningCum += val;
+          spanTotalTok += val;
+        }
+        const baseLv = observed ? activeScaleSpec.resolveLevel(val) : 0;
         const item = {
           date: dt,
           key: dk,
@@ -7082,23 +7151,38 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           day: dt.getDate(),
           isoWeekday: omHmGetIsoWeekday(dt),
           rec,
-          qLevel: resolveQLevel(rec.total),
-          baseLevel: classicScaleSpec.resolveLevel(rec.total),
+          val,
+          observed,
+          meta,
+          qLevel: isQuota ? baseLv : resolveQLevel(rec.total),
+          baseLevel: baseLv,
           cumTokens: spanRunningCum,
-          isFuture: dk > win.todayKey,
+          isFuture,
           isToday: dk === win.todayKey,
           isInActiveSpan: true
         };
         spanDays.push(item);
-        if (rec.total > 0 && (!peakDayObj || rec.total > peakDayObj.rec.total)) {
+        if (observed && val > 0 && (!peakDayObj || val > peakDayObj.val)) {
           peakDayObj = item;
         }
       }
       const peakKey = peakDayObj ? peakDayObj.key : '';
-      const peakTokens = peakDayObj ? peakDayObj.rec.total : 1;
-      const activeSpanCount = spanDays.filter(d => d.rec.total > 0).length;
-      const zeroSpanDays = spanDays.filter(d => !d.isFuture && d.rec.total === 0);
-      const activeRatePct = spanDays.length > 0 ? ((activeSpanCount / spanDays.length) * 100).toFixed(1) : '0.0';
+      const peakTokens = peakDayObj ? peakDayObj.val : 1;
+      const observedSpanDays = isQuota ? spanDays.filter(d => d.observed) : spanDays;
+      const activeSpanCount = observedSpanDays.filter(d => d.val > 0).length;
+      const zeroSpanDays = observedSpanDays.filter(d => !d.isFuture && d.val === 0);
+      const activeRatePct = observedSpanDays.length > 0 ? ((activeSpanCount / observedSpanDays.length) * 100).toFixed(1) : '0.0';
+
+      const formatDayHover = (dk) => {
+        if (isQuota) {
+          if (dk > win.todayKey) return `${dk} · ${copy.futureTip}`;
+          const meta = qm.getDayMeta(dk);
+          if (!meta.observed) return `${dk} · ${qm.label('missing')}`;
+          return `${dk} · ${qm.formatAnnotated(qm.getDayValue(dk), meta)}`;
+        }
+        const d = ensureDayRecord(dk);
+        return `${d.date} · ${omHmShortTok(d.total)} tok · ${omHmFormatUsd(d.costUSD)}`;
+      };
 
       if (activeSubviewId === 'daily_classic') {
         // ---- 子样式 0：经典热力图（左起 52 周 × 7 行年度网格） ----
@@ -7116,10 +7200,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         for (let i = 0; i < win.totalDays; i++) {
           const d = omHmAddDays(win.winStart, i);
           const key = omHmFormatYmd(d);
-          const isFuture = d.getTime() > win.today.getTime();
+          const isFuture = key > win.todayKey;
           const rec = ensureDayRecord(key);
-          const isUnactivated = !isFuture && rec.total === 0 && Boolean(win.firstStr && key < win.firstStr);
-          list.push({ date: d, key, rec, isFuture, isToday: key === win.todayKey, isUnactivated });
+          const observed = isQuota ? (!isFuture && qm.isObserved(key)) : !isFuture;
+          const val = isQuota ? (observed ? qm.getDayValue(key) : 0) : rec.total;
+          const meta = isQuota ? qm.getDayMeta(key) : null;
+          const isUnactivated = !isQuota && !isFuture && rec.total === 0 && Boolean(win.firstStr && key < win.firstStr);
+          list.push({ date: d, key, rec, val, observed, meta, isFuture, isToday: key === win.todayKey, isUnactivated });
         }
 
         if (st.selectedDate && !list.some(x => x.key === st.selectedDate)) {
@@ -7130,6 +7217,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const monthMarkers = [];
         let lastM = -1;
         let lastCol = -10;
+        const rovingEntries = [];
 
         for (let c = 0; c < 52; c++) {
           const col = doc.createElement('div');
@@ -7147,34 +7235,43 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           for (let rIdx = 0; rIdx < 7; rIdx++) {
             const item = slice[rIdx];
-            const lvl = classicScaleSpec.resolveLevel(item.rec.total);
+            const lvl = item.observed ? activeScaleSpec.resolveLevel(item.val) : 0;
             const isSel = st.selectedDate === item.key;
             const isLinked = Boolean(st.cumLinkedDailyDate && item.key === st.cumLinkedDailyDate);
+            const isUnobs = isQuota && !item.isFuture && !item.observed;
             const cell = doc.createElement('button');
             cell.type = 'button';
-            cell.className = `om-hm-cell${item.isFuture ? ' is-future' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}`;
+            cell.className = `om-hm-cell${item.isFuture ? ' is-future' : ''}${isUnobs ? ' is-unobserved' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}`;
             cell.setAttribute('data-om-hm-cell', 'true');
             cell.setAttribute('data-date', item.key);
             cell.setAttribute('data-level', String(lvl));
-            cell.setAttribute('data-tokens', String(item.rec.total));
+            cell.setAttribute('data-tokens', String(isQuota ? item.val : item.rec.total));
             cell.setAttribute('data-selected', isSel ? 'true' : 'false');
-            cell.setAttribute('data-has-data', item.rec.total > 0 ? 'true' : 'false');
+            cell.setAttribute('data-has-data', item.observed && item.val > 0 ? 'true' : 'false');
             cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
             const statusSuffix = item.isToday ? copy.todayBadge : (item.key === win.firstStr ? copy.firstUseBadge : '');
-            cell.title = item.rec.total > 0
-              ? `${item.key}${statusSuffix} · ${omHmShortTok(item.rec.total)} Tokens · ${omHmFormatUsd(item.rec.costUSD)}`
-              : `${item.key}${statusSuffix} · ${item.isFuture ? copy.futureTip : (item.isUnactivated ? copy.unactivatedTip : '0 Tokens')}`;
+            if (isQuota) {
+              qm.decorateDayCell(cell, item, copy, statusSuffix, 'classic');
+            } else {
+              cell.title = item.rec.total > 0
+                ? `${item.key}${statusSuffix} · ${omHmShortTok(item.rec.total)} Tokens · ${omHmFormatUsd(item.rec.costUSD)}`
+                : `${item.key}${statusSuffix} · ${item.isFuture ? copy.futureTip : (item.isUnactivated ? copy.unactivatedTip : '0 Tokens')}`;
+            }
             cell.setAttribute('data-heat-color', effectiveScale[lvl] || '');
             cell.addEventListener('click', (ev) => {
+              if (cell.disabled) return;
               if (ev && ev.__omHmCellHandled) return;
               if (ev) ev.__omHmCellHandled = true;
               syncSelectionInPlace(st.selectedDate === item.key ? null : item.key);
             });
             cellByDate.set(item.key, cell);
+            rovingEntries.push({ key: item.key, cell });
             col.appendChild(cell);
           }
           colsBox.appendChild(col);
         }
+
+        if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_classic');
 
         monthMarkers.forEach(mm => {
           const lbl = doc.createElement('span');
@@ -7187,7 +7284,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         colsBox.addEventListener('click', (ev) => {
           if (ev && ev.__omHmCellHandled) return;
           const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-          if (!targetCell) return;
+          if (!targetCell || targetCell.disabled) return;
           const dk = targetCell.getAttribute('data-date');
           if (!dk) return;
           if (ev) ev.__omHmCellHandled = true;
@@ -7198,8 +7295,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           if (!targetCell) return;
           const dk = targetCell.getAttribute('data-date');
           if (!dk) return;
-          const d = ensureDayRecord(dk);
-          hoverBar.textContent = `${d.date} · ${omHmShortTok(d.total)} tok · ${omHmFormatUsd(d.costUSD)}`;
+          hoverBar.textContent = formatDayHover(dk);
         };
         const resetHovered = () => { hoverBar.textContent = copy.hoverHint; };
         colsBox.addEventListener('mouseover', updateHovered);
@@ -7217,33 +7313,50 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const months4 = [];
         let max4Tok = 0;
         let peakMonthIdx = -1;
+        const rovingEntries = [];
         for (let offset = -3; offset <= 0; offset++) {
           const mStart = new Date(endMonthAnchor.getFullYear(), endMonthAnchor.getMonth() + offset, 1);
           const y = mStart.getFullYear();
           const m = mStart.getMonth();
+          const ymStr = `${y}-${String(m + 1).padStart(2, '0')}`;
           const daysInM = new Date(y, m + 1, 0).getDate();
           const mDays = [];
           let mTok = 0;
           let mCost = 0;
           let mAct = 0;
+          let mObs = 0;
+          let mHasEst = false;
+          let mHasReset = false;
           for (let d = 1; d <= daysInM; d++) {
             const dt = new Date(y, m, d);
             const dk = omHmFormatYmd(dt);
             const rec = ensureDayRecord(dk);
             const isFut = dk > win.todayKey;
-            if (!isFut && rec.total > 0) {
-              mTok += rec.total;
+            const observed = isQuota ? (!isFut && qm.isObserved(dk)) : !isFut;
+            const val = isQuota ? (observed ? qm.getDayValue(dk) : 0) : rec.total;
+            const meta = isQuota ? qm.getDayMeta(dk) : null;
+            if (observed) {
+              mObs += 1;
+              if (meta?.estimated) mHasEst = true;
+              if (meta?.resetCrossed) mHasReset = true;
+            }
+            if (!isFut && observed && val > 0) {
+              mTok += val;
               mCost += rec.costUSD;
               mAct += 1;
             }
+            const baseLv = observed ? activeScaleSpec.resolveLevel(val) : 0;
             mDays.push({
               date: dt,
               key: dk,
               day: d,
               isoWeekday: omHmGetIsoWeekday(dt),
               rec,
-              qLevel: resolveQLevel(rec.total),
-              baseLevel: classicScaleSpec.resolveLevel(rec.total),
+              val,
+              observed,
+              meta,
+              qLevel: isQuota ? baseLv : resolveQLevel(rec.total),
+              baseLevel: baseLv,
               isFuture: isFut,
               isToday: dk === win.todayKey,
               isPeak: Boolean(peakKey && dk === peakKey)
@@ -7253,7 +7366,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             max4Tok = mTok;
             peakMonthIdx = months4.length;
           }
-          months4.push({ y, m: m + 1, daysCount: daysInM, days: mDays, total: mTok, costUSD: mCost, activeCount: mAct });
+          months4.push({ y, m: m + 1, ymStr, daysCount: daysInM, days: mDays, total: mTok, costUSD: mCost, activeCount: mAct, observedCount: mObs, hasEstimated: mHasEst, hasReset: mHasReset });
         }
 
         const gridEl = doc.createElement('div');
@@ -7265,10 +7378,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const focusKeyInit = st.selectedDate || peakKey || win.todayKey;
         const renderD2Banner = (dk) => {
           bannerSlot.replaceChildren();
-          const rec = ensureDayRecord(dk);
           const dt = omHmParseYmd(dk) || win.today;
           const wdText = weekdayShortArr[omHmGetIsoWeekday(dt) - 1] || '';
           const isFut = dk > win.todayKey;
+          if (isQuota) {
+            bannerSlot.appendChild(createDetailBanner(qm.buildDayBannerProps(dk, {
+              copy, tr: omHmTr, peakKey, spanTotalTok, isFut, isD2: true, wdText,
+              isLocked: Boolean(st.selectedDate),
+              onClear: st.selectedDate ? () => syncSelectionInPlace(null) : null
+            })));
+            return;
+          }
+          const rec = ensureDayRecord(dk);
           const badge = (peakKey && dk === peakKey)
             ? omHmTr('hmDyn.peakSummary', { date: dk, val: omHmShortTok(rec.total) }, `Peak ${omHmShortTok(rec.total)}`)
             : (isFut ? copy.futureTip : (rec.total === 0 ? omHmTr('hmDyn.zeroCellShort', null, 'Zero usage') : (copy.activeDaysLabel || omHmTr('hmDyn.activeShort', null, 'Active'))));
@@ -7303,7 +7424,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
           const mVal = doc.createElement('span');
           mVal.style.cssText = `font-size:11.5px;font-weight:450;font-variant-numeric:tabular-nums;color:${mObj.total > 0 ? 'var(--om-v-accent)' : 'var(--om-hm-muted)'};`;
-          mVal.textContent = mObj.total > 0 ? omHmShortTok(mObj.total) : omHmTr('hmDyn.unused', null, 'Unused');
+          if (isQuota) {
+            mVal.setAttribute('data-qa-month-total', mObj.ymStr);
+            mVal.textContent = mObj.observedCount > 0
+              ? qm.formatTotal(mObj.total, mObj.hasEstimated, true)
+              : '—';
+          } else {
+            mVal.textContent = mObj.total > 0 ? omHmShortTok(mObj.total) : omHmTr('hmDyn.unused', null, 'Unused');
+          }
           cHdr.appendChild(titleL);
           cHdr.appendChild(mVal);
           top.appendChild(cHdr);
@@ -7326,18 +7454,24 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
           for (const cellItem of mObj.days) {
             const isSel = st.selectedDate === cellItem.key;
+            const isUnobs = isQuota && !cellItem.isFuture && !cellItem.observed;
             const btn = doc.createElement('button');
             btn.type = 'button';
-            btn.className = `om-v-d2-day${cellItem.isFuture ? ' is-future' : (cellItem.rec.total > 0 ? ' is-active-day' : ' is-unused')}${isSel ? ' is-selected' : ''}`;
+            btn.className = `om-v-d2-day${cellItem.isFuture ? ' is-future' : (isUnobs ? ' is-unobserved' : (cellItem.val > 0 ? ' is-active-day' : ' is-unused'))}${isSel ? ' is-selected' : ''}`;
             btn.setAttribute('data-om-hm-cell', 'true');
             btn.setAttribute('data-date', cellItem.key);
             btn.setAttribute('data-level', String(cellItem.baseLevel));
-            btn.setAttribute('data-tokens', String(cellItem.rec.total));
+            btn.setAttribute('data-tokens', String(isQuota ? cellItem.val : cellItem.rec.total));
             btn.setAttribute('data-selected', isSel ? 'true' : 'false');
+            btn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
             btn.setAttribute('data-heat-color', effectiveScale[cellItem.baseLevel] || '');
-            btn.title = `${cellItem.key} · ${cellItem.isFuture ? copy.futureTip : `${omHmShortTok(cellItem.rec.total)} Tokens · ${omHmFormatUsd(cellItem.rec.costUSD)}`}`;
-            if (!cellItem.isFuture && cellItem.rec.total > 0) {
-              btn.style.backgroundColor = `var(--om-v-lvl-${cellItem.qLevel})`;
+            if (isQuota) {
+              qm.decorateDayCell(btn, cellItem, copy, '', 'd2');
+            } else {
+              btn.title = `${cellItem.key} · ${cellItem.isFuture ? copy.futureTip : `${omHmShortTok(cellItem.rec.total)} Tokens · ${omHmFormatUsd(cellItem.rec.costUSD)}`}`;
+              if (!cellItem.isFuture && cellItem.rec.total > 0) {
+                btn.style.backgroundColor = `var(--om-v-lvl-${cellItem.qLevel})`;
+              }
             }
             const numSpan = doc.createElement('span');
             numSpan.textContent = String(cellItem.day);
@@ -7348,7 +7482,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               btn.appendChild(pd);
             }
             btn.addEventListener('mouseenter', () => {
-              hoverBar.textContent = `${cellItem.key} · ${omHmShortTok(cellItem.rec.total)} tok · ${omHmFormatUsd(cellItem.rec.costUSD)}`;
+              hoverBar.textContent = formatDayHover(cellItem.key);
+              renderD2Banner(cellItem.key);
+            });
+            btn.addEventListener('focus', () => {
+              hoverBar.textContent = formatDayHover(cellItem.key);
               renderD2Banner(cellItem.key);
             });
             btn.addEventListener('mouseleave', () => {
@@ -7356,12 +7494,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               renderD2Banner(st.selectedDate || peakKey || win.todayKey);
             });
             btn.addEventListener('click', (ev) => {
+              if (btn.disabled) return;
               if (ev) ev.__omHmCellHandled = true;
               const next = st.selectedDate === cellItem.key ? null : cellItem.key;
               syncSelectionInPlace(next);
               renderD2Banner(next || peakKey || win.todayKey);
             });
             cellByDate.set(cellItem.key, btn);
+            rovingEntries.push({ key: cellItem.key, cell: btn });
             daysGrid.appendChild(btn);
           }
           top.appendChild(daysGrid);
@@ -7369,9 +7509,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const footRow = doc.createElement('div');
           footRow.className = 'om-v-d2-foot';
           const fL = doc.createElement('span');
-          fL.textContent = omHmTr('hmDyn.activeRatio', { active: mObj.activeCount, total: mObj.daysCount }, `Active ${mObj.activeCount}/${mObj.daysCount}d`);
+          fL.textContent = isQuota
+            ? omHmTr('hmDyn.activeRatio', { active: mObj.activeCount, total: mObj.observedCount }, `Active ${mObj.activeCount}/${mObj.observedCount}d`)
+            : omHmTr('hmDyn.activeRatio', { active: mObj.activeCount, total: mObj.daysCount }, `Active ${mObj.activeCount}/${mObj.daysCount}d`);
           const fR = doc.createElement('span');
-          fR.textContent = omHmFormatUsd(mObj.costUSD);
+          fR.textContent = isQuota
+            ? (mObj.observedCount > 0 ? `${qm.formatCompact(mObj.total / mObj.observedCount)}/d${mObj.hasReset ? ' · ' + qm.label('reset') : ''}` : '—')
+            : omHmFormatUsd(mObj.costUSD);
           footRow.appendChild(fL);
           footRow.appendChild(fR);
 
@@ -7379,6 +7523,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           card.appendChild(footRow);
           gridEl.appendChild(card);
         });
+
+        if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_2');
 
         stageEl.appendChild(gridEl);
         renderD2Banner(focusKeyInit);
@@ -7393,14 +7539,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rateBadge = doc.createElement('span');
         rateBadge.className = 'om-v-badge';
         rateBadge.setAttribute('data-om-v-active-rate', activeRatePct);
-        rateBadge.textContent = omHmIsolateRtl(`${activeRatePct}% (${omHmTr('hmDyn.activeRatio', { active: activeSpanCount, total: spanDays.length }, `${activeSpanCount}/${spanDays.length}d`)})`, st.lang);
+        rateBadge.textContent = omHmIsolateRtl(`${activeRatePct}% (${omHmTr('hmDyn.activeRatio', { active: activeSpanCount, total: observedSpanDays.length }, `${activeSpanCount}/${observedSpanDays.length}d`)})`, st.lang);
         tbLeft.appendChild(rateBadge);
         const subHint = doc.createElement('span');
         if (zeroSpanDays.length > 0) {
           const sampleZero = zeroSpanDays[0].shortStr;
           subHint.textContent = omHmIsolateRtl(`${omHmTr('hmDyn.zeroPastDays', { n: zeroSpanDays.length }, `Zero past days: ${zeroSpanDays.length}`)} (${sampleZero})`, st.lang);
         } else if (peakDayObj) {
-          subHint.textContent = omHmTr('hmDyn.peakSummary', { date: peakDayObj.shortStr, val: omHmShortTok(peakDayObj.rec.total) }, `Peak ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`);
+          const pkDisp = isQuota ? qm.formatShort(peakDayObj.val) : omHmShortTok(peakDayObj.rec.total);
+          subHint.textContent = omHmTr('hmDyn.peakSummary', { date: peakDayObj.shortStr, val: pkDisp }, `Peak ${peakDayObj.shortStr} · ${pkDisp}`);
         }
         tbLeft.appendChild(subHint);
         topBar.appendChild(tbLeft);
@@ -7420,6 +7567,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const dk = omHmFormatYmd(dt);
             const rec = ensureDayRecord(dk);
             const isFut = dk > win.todayKey;
+            const observed = isQuota ? (!isFut && qm.isObserved(dk)) : !isFut;
+            const val = isQuota ? (observed ? qm.getDayValue(dk) : 0) : rec.total;
+            const meta = isQuota ? qm.getDayMeta(dk) : null;
             const isInSpan = Boolean(win.firstStr && dk >= win.firstStr && dk <= win.todayKey);
             const mNum = dt.getMonth() + 1;
             const dayNum = dt.getDate();
@@ -7427,16 +7577,20 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               mTag = omHmFormatMonthShort(mNum);
               lastM = mNum;
             }
+            const baseLv = observed ? activeScaleSpec.resolveLevel(val) : 0;
             cells.push({
               date: dt,
               key: dk,
               rec,
+              val,
+              observed,
+              meta,
               isFuture: isFut,
               isToday: dk === win.todayKey,
               isInActiveSpan: isInSpan,
               isPeak: Boolean(peakKey && dk === peakKey),
-              qLevel: resolveQLevel(rec.total),
-              baseLevel: classicScaleSpec.resolveLevel(rec.total)
+              qLevel: isQuota ? baseLv : resolveQLevel(rec.total),
+              baseLevel: baseLv
             });
           }
           cols.push({ w, mTag, cells });
@@ -7483,17 +7637,31 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const syncMicroHighlight = (focusDate) => {
           for (const [dk, barEl] of microBarMap.entries()) {
             const spItem = spanLookup.get(dk);
-            if (!spItem || spItem.rec.total <= 0) continue;
-            barEl.style.backgroundColor = dk === focusDate ? 'var(--om-v-peak)' : `var(--om-v-lvl-${spItem.qLevel})`;
+            if (!spItem || !spItem.observed || spItem.val <= 0) continue;
+            barEl.style.backgroundColor = dk === focusDate
+              ? 'var(--om-v-peak)'
+              : (isQuota ? `var(--om-hm-lvl-${spItem.baseLevel})` : `var(--om-v-lvl-${spItem.qLevel})`);
           }
         };
 
         const renderD1Banner = (focusDate, isHoverPreview) => {
           bannerSlot.replaceChildren();
           const dk = focusDate || st.selectedDate || peakKey || win.todayKey;
-          const rec = ensureDayRecord(dk);
           const spItem = spanLookup.get(dk);
           const isFut = dk > win.todayKey;
+          if (isQuota) {
+            bannerSlot.appendChild(createDetailBanner(qm.buildDayBannerProps(dk, {
+              copy, tr: omHmTr, peakKey, spanTotalTok, isFut, isD2: false, spItem,
+              isLocked: Boolean(st.selectedDate && !isHoverPreview),
+              onClear: (st.selectedDate && !isHoverPreview) ? () => {
+                syncSelectionInPlace(null);
+                syncMicroHighlight(peakKey || win.todayKey);
+                renderD1Banner(null, false);
+              } : null
+            })));
+            return;
+          }
+          const rec = ensureDayRecord(dk);
           const qLv = resolveQLevel(rec.total);
           const badge = (peakKey && dk === peakKey)
             ? omHmTr('hmDyn.peakDay', null, 'Peak Day')
@@ -7516,39 +7684,46 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }));
         };
 
+        const rovingEntries = [];
         for (const c of cols) {
           const colEl = doc.createElement('div');
           colEl.className = 'om-v-d1-col';
           for (const cellItem of c.cells) {
             const isSel = st.selectedDate === cellItem.key;
+            const isUnobs = isQuota && !cellItem.isFuture && !cellItem.observed;
             const cell = doc.createElement('button');
             cell.type = 'button';
-            cell.className = `om-v-d1-cell${cellItem.isFuture ? ' is-future' : (cellItem.rec.total > 0 ? '' : ' is-unused')}${isSel ? ' is-selected' : ''}`;
+            cell.className = `om-v-d1-cell${cellItem.isFuture ? ' is-future' : (isUnobs ? ' is-unobserved' : (cellItem.val > 0 ? '' : ' is-unused'))}${isSel ? ' is-selected' : ''}`;
             cell.setAttribute('data-om-hm-cell', 'true');
             cell.setAttribute('data-date', cellItem.key);
             cell.setAttribute('data-level', String(cellItem.baseLevel));
-            cell.setAttribute('data-tokens', String(cellItem.rec.total));
+            cell.setAttribute('data-tokens', String(isQuota ? cellItem.val : cellItem.rec.total));
             cell.setAttribute('data-selected', isSel ? 'true' : 'false');
-            cell.setAttribute('data-has-data', cellItem.rec.total > 0 ? 'true' : 'false');
+            cell.setAttribute('data-has-data', cellItem.observed && cellItem.val > 0 ? 'true' : 'false');
             cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
             cell.setAttribute('data-heat-color', effectiveScale[cellItem.baseLevel] || '');
-            cell.title = cellItem.rec.total > 0
-              ? `${cellItem.key} · ${omHmShortTok(cellItem.rec.total)} Tokens · ${omHmFormatUsd(cellItem.rec.costUSD)}`
-              : `${cellItem.key} · ${cellItem.isFuture ? copy.futureTip : '0 Tokens'}`;
-            if (!cellItem.isFuture && cellItem.rec.total > 0) {
-              cell.style.backgroundColor = `var(--om-v-lvl-${cellItem.qLevel})`;
+            if (isQuota) {
+              qm.decorateDayCell(cell, cellItem, copy, '', 'd1');
+            } else {
+              cell.title = cellItem.rec.total > 0
+                ? `${cellItem.key} · ${omHmShortTok(cellItem.rec.total)} Tokens · ${omHmFormatUsd(cellItem.rec.costUSD)}`
+                : `${cellItem.key} · ${cellItem.isFuture ? copy.futureTip : '0 Tokens'}`;
+              if (!cellItem.isFuture && cellItem.rec.total > 0) {
+                cell.style.backgroundColor = `var(--om-v-lvl-${cellItem.qLevel})`;
+              }
             }
             if (cellItem.isPeak) {
               const inset = doc.createElement('span');
               inset.className = 'om-v-peak-inset';
               cell.appendChild(inset);
-            } else if (cellItem.isInActiveSpan && !cellItem.isFuture && cellItem.rec.total === 0) {
+            } else if (cellItem.isInActiveSpan && !cellItem.isFuture && cellItem.observed && cellItem.val === 0) {
               const dot = doc.createElement('span');
               dot.className = 'om-v-zero-dot';
               dot.textContent = '·';
               cell.appendChild(dot);
             }
             cell.addEventListener('click', (ev) => {
+              if (cell.disabled) return;
               if (ev && ev.__omHmCellHandled) return;
               if (ev) ev.__omHmCellHandled = true;
               const next = st.selectedDate === cellItem.key ? null : cellItem.key;
@@ -7557,10 +7732,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               renderD1Banner(next, false);
             });
             cellByDate.set(cellItem.key, cell);
+            rovingEntries.push({ key: cellItem.key, cell });
             colEl.appendChild(cell);
           }
           colsBox.appendChild(colEl);
         }
+
+        if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_1');
 
         // 委托事件（兼容直接 fire(grid, 'mouseover', { target: cell }) 的测试契约）
         colsBox.addEventListener('mouseover', (ev) => {
@@ -7568,8 +7746,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           if (!targetCell) return;
           const dk = targetCell.getAttribute('data-date');
           if (!dk) return;
-          const rec = ensureDayRecord(dk);
-          hoverBar.textContent = `${dk} · ${omHmShortTok(rec.total)} tok · ${omHmFormatUsd(rec.costUSD)}`;
+          hoverBar.textContent = formatDayHover(dk);
+          syncMicroHighlight(dk);
+          renderD1Banner(dk, true);
+        });
+        colsBox.addEventListener('focusin', (ev) => {
+          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+          if (!targetCell) return;
+          const dk = targetCell.getAttribute('data-date');
+          if (!dk) return;
+          hoverBar.textContent = formatDayHover(dk);
           syncMicroHighlight(dk);
           renderD1Banner(dk, true);
         });
@@ -7581,7 +7767,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         colsBox.addEventListener('click', (ev) => {
           if (ev && ev.__omHmCellHandled) return;
           const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-          if (!targetCell) return;
+          if (!targetCell || targetCell.disabled) return;
           const dk = targetCell.getAttribute('data-date');
           if (!dk) return;
           if (ev) ev.__omHmCellHandled = true;
@@ -7607,7 +7793,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const mHdrR = doc.createElement('span');
         mHdrR.style.color = 'var(--om-v-accent)';
         mHdrR.textContent = peakDayObj
-          ? omHmTr('hmDyn.peakSummary', { date: peakDayObj.shortStr, val: omHmShortTok(peakDayObj.rec.total) }, `Peak ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`)
+          ? omHmTr('hmDyn.peakSummary', { date: peakDayObj.shortStr, val: isQuota ? qm.formatShort(peakDayObj.val) : omHmShortTok(peakDayObj.rec.total) }, `Peak ${peakDayObj.shortStr} · ${isQuota ? qm.formatShort(peakDayObj.val) : omHmShortTok(peakDayObj.rec.total)}`)
           : '';
         microHdr.appendChild(mHdrL);
         microHdr.appendChild(mHdrR);
@@ -7621,20 +7807,27 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           btn.type = 'button';
           btn.className = 'om-v-micro-btn';
           btn.setAttribute('data-micro-date', md.key);
-          btn.title = `${md.key} · ${omHmShortTok(md.rec.total)} Tokens`;
+          if (isQuota) btn.setAttribute('data-observed', String(md.observed));
+          btn.title = isQuota
+            ? `${md.key} · ${md.observed ? qm.formatAnnotated(md.val, md.meta) : qm.label('missing')}`
+            : `${md.key} · ${omHmShortTok(md.rec.total)} Tokens`;
           const bar = doc.createElement('div');
-          if (md.rec.total <= 0) {
+          if (isQuota && !md.observed) {
+            bar.className = 'om-v-micro-bar is-unobserved';
+          } else if (md.val <= 0) {
             bar.className = 'om-v-micro-bar is-zero';
           } else {
-            const hPct = Math.max(10, Math.round((md.rec.total / Math.max(1, peakTokens)) * 100));
+            const hPct = Math.max(10, Math.round((md.val / Math.max(0.01, peakTokens)) * 100));
             bar.className = 'om-v-micro-bar';
             bar.style.height = `${hPct}%`;
-            bar.style.backgroundColor = md.key === initFocusKey ? 'var(--om-v-peak)' : `var(--om-v-lvl-${md.qLevel})`;
+            bar.style.backgroundColor = md.key === initFocusKey
+              ? 'var(--om-v-peak)'
+              : (isQuota ? `var(--om-hm-lvl-${md.baseLevel})` : `var(--om-v-lvl-${md.qLevel})`);
           }
           microBarMap.set(md.key, bar);
           btn.appendChild(bar);
           btn.addEventListener('mouseenter', () => {
-            hoverBar.textContent = `${md.key} · ${omHmShortTok(md.rec.total)} tok · ${omHmFormatUsd(md.rec.costUSD)}`;
+            hoverBar.textContent = formatDayHover(md.key);
             syncMicroHighlight(md.key);
             renderD1Banner(md.key, true);
           });
@@ -7655,6 +7848,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         panel.appendChild(microWrap);
 
         stageEl.appendChild(panel);
+        if (isQuota) {
+          quotaThresholdSyncHooks.push((nextSpec) => {
+            for (const sp of spanDays) sp.baseLevel = sp.observed ? nextSpec.resolveLevel(sp.val) : 0;
+            syncMicroHighlight(st.selectedDate || peakKey || win.todayKey);
+            renderD1Banner(null, false);
+          });
+        }
         renderD1Banner(null, false);
         stageEl.appendChild(bannerSlot);
         renderDayDetailInPlace();
@@ -7678,27 +7878,43 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         let wTok = 0;
         let wCost = 0;
         let actCnt = 0;
+        let obsCnt = 0;
+        let hasEst = false;
+        let hasReset = false;
         for (let r = 0; r < 7; r++) {
           const dt = omHmAddDays(mon, r);
           const dk = omHmFormatYmd(dt);
           summaryDateKeys.push(dk);
           const rec = ensureDayRecord(dk);
           const isFut = dk > win.todayKey;
-          if (!isFut && rec.total > 0) {
-            wTok += rec.total;
+          const observed = isQuota ? (!isFut && qm.isObserved(dk)) : !isFut;
+          const val = isQuota ? (observed ? qm.getDayValue(dk) : 0) : rec.total;
+          const meta = isQuota ? qm.getDayMeta(dk) : null;
+          if (observed) {
+            obsCnt += 1;
+            if (meta?.estimated) hasEst = true;
+            if (meta?.resetCrossed) hasReset = true;
+          }
+          if (!isFut && observed && val > 0) {
+            wTok += val;
             wCost += rec.costUSD;
             actCnt += 1;
-            if (rec.total > globalPeakDayTok) {
-              globalPeakDayTok = rec.total;
+            if (val > globalPeakDayTok) {
+              globalPeakDayTok = val;
               globalPeakDayKey = dk;
             }
           }
+          const baseLv = observed ? activeScaleSpec.resolveLevel(val) : 0;
           days.push({
             date: dt,
             key: dk,
             shortStr: omHmFormatShortDot(dk),
             rec,
-            qLevel: resolveQLevel(rec.total),
+            val,
+            observed,
+            meta,
+            qLevel: isQuota ? baseLv : resolveQLevel(rec.total),
+            baseLevel: baseLv,
             isFuture: isFut
           });
         }
@@ -7716,6 +7932,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           total: wTok,
           costUSD: wCost,
           activeDays: actCnt,
+          observedDays: obsCnt,
+          hasEstimated: hasEst,
+          hasReset,
           days,
           wow: null,
           isPeakWeek: false
@@ -7724,10 +7943,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       weeks16.forEach((wk, idx) => {
         wk.isPeakWeek = Boolean(peakWeekCode && wk.weekCode === peakWeekCode && wk.total > 0);
         const prev = weeks16[idx - 1];
-        if (prev && prev.total > 0 && wk.total > 0) {
+        const prevValid = prev && prev.total > 0 && (!isQuota || prev.observedDays > 0);
+        const curValid = wk.total > 0 && (!isQuota || wk.observedDays > 0);
+        if (prevValid && curValid) {
           wk.wow = Math.round(((wk.total - prev.total) / prev.total) * 100);
         }
       });
+
+      const fmtWkTotal = (wk) => isQuota
+        ? qm.formatTotal(wk.total, wk.hasEstimated, wk.observedDays > 0)
+        : omHmShortTok(wk.total);
+      const fmtWkVal = (v) => isQuota ? qm.formatShort(v) : omHmShortTok(v);
 
       const defaultSelWeek = weeks16.find(w => w.startKey === st.selectedWeekStart)
         || weeks16.find(w => w.isPeakWeek)
@@ -7770,8 +7996,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const lSpan = doc.createElement('span');
           lSpan.textContent = dItem.key;
           const rSpan = doc.createElement('span');
-          const pct = wk.total > 0 && dItem.rec.total > 0 ? ` (${((dItem.rec.total / wk.total) * 100).toFixed(0)}%)` : '';
-          rSpan.textContent = dItem.isFuture ? copy.futureTip : (dItem.rec.total > 0 ? `${omHmShortTok(dItem.rec.total)}${pct}` : '0');
+          if (isQuota) {
+            if (dItem.isFuture) {
+              rSpan.textContent = copy.futureTip;
+            } else if (!dItem.observed) {
+              rSpan.textContent = qm.label('missing');
+            } else {
+              const share = wk.total > 0 && dItem.val > 0 ? ` (${((dItem.val / wk.total) * 100).toFixed(0)}%)` : '';
+              rSpan.textContent = `${qm.formatAnnotated(dItem.val, dItem.meta)}${share}`;
+            }
+          } else {
+            const pct = wk.total > 0 && dItem.rec.total > 0 ? ` (${((dItem.rec.total / wk.total) * 100).toFixed(0)}%)` : '';
+            rSpan.textContent = dItem.isFuture ? copy.futureTip : (dItem.rec.total > 0 ? `${omHmShortTok(dItem.rec.total)}${pct}` : '0');
+          }
           btn.appendChild(lSpan);
           btn.appendChild(rSpan);
           btn.addEventListener('click', () => locateDayInDaily(dItem.key));
@@ -7800,7 +8037,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         topInfo.appendChild(tR);
         panel.appendChild(topInfo);
 
-        const baseAnchor = Math.max(maxWeekTok * 0.045, 1);
+        const baseAnchor = Math.max(maxWeekTok * 0.045, isQuota ? 0.5 : 1);
         const weights = weeks16.map(w => (w.total > 0 ? Math.max(w.total, baseAnchor) : baseAnchor));
         const wSum = weights.reduce((a, b) => a + b, 0) || 1;
         const wkQLevel = omHmCreateQuantileLevelFn(weeks16.map(w => w.total).filter(v => v > 0));
@@ -7809,7 +8046,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         specBar.className = 'om-v-spectrum';
         weeks16.forEach((wk, idx) => {
           const wPct = (weights[idx] / wSum) * 100;
-          const lv = wk.total > 0 ? wkQLevel(wk.total) : 0;
+          const lv = wk.total > 0 ? (isQuota ? Math.max(1, Math.min(4, activeScaleSpec.resolveLevel(wk.total / 4) || wkQLevel(wk.total) - 1)) : wkQLevel(wk.total)) : 0;
           const isSel = wk.startKey === activeWkStart;
           const seg = doc.createElement('button');
           seg.type = 'button';
@@ -7817,10 +8054,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           seg.setAttribute('data-om-hm-week-bar', 'true');
           seg.setAttribute('data-week-start', wk.startKey);
           seg.setAttribute('data-tokens', String(wk.total));
+          if (isQuota) seg.setAttribute('data-quota-pp', wk.observedDays > 0 ? String(wk.total) : '');
           seg.style.width = `${wPct.toFixed(3)}%`;
-          seg.style.backgroundColor = lv === 0 ? 'var(--unused-cell)' : `var(--om-v-lvl-${lv})`;
+          seg.style.backgroundColor = lv === 0
+            ? 'var(--unused-cell)'
+            : (isQuota ? `var(--om-hm-lvl-${Math.min(4, lv)})` : `var(--om-v-lvl-${lv})`);
           if (lv === 0) seg.style.border = '1px solid var(--unused-border)';
-          seg.title = `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)} Tokens`;
+          seg.title = isQuota
+            ? `${wk.weekCode} (${wk.rangeLabel}) · ${fmtWkTotal(wk)}${wk.hasReset ? ' · ' + qm.label('reset') : ''}`
+            : `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)} Tokens`;
           if (wPct >= 7.5 && wk.total > 0) seg.textContent = wk.weekCode;
           seg.addEventListener('click', () => {
             st.selectedWeekStart = st.selectedWeekStart === wk.startKey ? null : wk.startKey;
@@ -7857,11 +8099,20 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           colBtn.type = 'button';
           colBtn.className = `om-v-w2-col${isSel ? ' is-selected' : ''}`;
           colBtn.setAttribute('data-week-col', wk.weekCode);
-          colBtn.title = `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)}`;
+          colBtn.title = `${wk.weekCode} (${wk.rangeLabel}) · ${fmtWkTotal(wk)}`;
           for (const d of wk.days) {
+            const isUnobs = isQuota && !d.isFuture && !d.observed;
             const c = doc.createElement('span');
-            c.className = `om-v-w2-cell${d.isFuture ? ' is-future' : (d.rec.total > 0 ? '' : ' is-unused')}`;
-            if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
+            c.className = `om-v-w2-cell${d.isFuture ? ' is-future' : (isUnobs ? ' is-unobserved' : (d.val > 0 ? '' : ' is-unused'))}`;
+            if (isQuota) {
+              c.setAttribute('data-quota-day-cell', 'true');
+              c.setAttribute('data-date', d.key);
+              c.setAttribute('data-observed', String(d.observed));
+              c.setAttribute('data-level', String(d.baseLevel));
+              if (!d.isFuture && d.observed) c.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
+            } else if (!d.isFuture && d.rec.total > 0) {
+              c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
+            }
             colBtn.appendChild(c);
           }
           const vSlot = doc.createElement('div');
@@ -7891,13 +8142,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const selWkObj = weeks16.find(w => w.startKey === activeWkStart) || defaultSelWeek;
         const shareTxt = sum16Tok > 0 && selWkObj.total > 0
           ? omHmTr('hmDyn.pctOf16w', { pct: ((selWkObj.total / sum16Tok) * 100).toFixed(1) }, `${((selWkObj.total / sum16Tok) * 100).toFixed(1)}% of 16W`)
-          : omHmTr('hmDyn.zeroWeek', null, 'Zero Week');
+          : (isQuota && selWkObj.observedDays === 0 ? qm.label('missing') : omHmTr('hmDyn.zeroWeek', null, 'Zero Week'));
         stageEl.appendChild(createDetailBanner({
           title: `${selWkObj.weekCode} (${selWkObj.rangeLabel})`,
           badge: shareTxt,
-          s1: `${copy.detailTotal}: ${omHmShortTok(selWkObj.total)}`,
-          s2: `${copy.detailCost}: ${omHmFormatUsd(selWkObj.costUSD)}`,
-          s3: `${copy.weekActiveDays}: ${selWkObj.activeDays}/7`,
+          s1: `${copy.detailTotal}: ${fmtWkTotal(selWkObj)}${isQuota && selWkObj.hasReset ? ' · ' + qm.label('reset') : ''}`,
+          s2: isQuota
+            ? `${copy.summaryDailyAvgPrefix}: ${selWkObj.observedDays > 0 ? qm.formatCompact(selWkObj.total / selWkObj.observedDays) : '—'}`
+            : `${copy.detailCost}: ${omHmFormatUsd(selWkObj.costUSD)}`,
+          s3: isQuota
+            ? `${copy.weekActiveDays}: ${selWkObj.activeDays}/${selWkObj.observedDays}d`
+            : `${copy.weekActiveDays}: ${selWkObj.activeDays}/7`,
           isLocked: Boolean(st.selectedWeekStart),
           onClear: st.selectedWeekStart ? () => { st.selectedWeekStart = null; notifyNavState(); renderAll(); } : null
         }));
@@ -7905,7 +8160,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       } else {
         // ---- 子样式 A：周横向进度榜（默认，倒序展示最近 10 周） ----
         const rows10 = weeks16.slice(-10).reverse();
-        const maxRowTok = Math.max(1, ...rows10.map(r => r.total));
+        const maxRowTok = Math.max(isQuota ? 0.01 : 1, ...rows10.map(r => r.total));
         const listEl = doc.createElement('div');
         listEl.className = 'om-v-w1-list';
         listEl.setAttribute('data-om-hm-weekly', 'true');
@@ -7919,6 +8174,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           row.setAttribute('data-week-start', wk.startKey);
           row.setAttribute('data-week-end', wk.endKey);
           row.setAttribute('data-tokens', String(wk.total));
+          if (isQuota) row.setAttribute('data-quota-pp', wk.observedDays > 0 ? String(wk.total) : '');
           row.setAttribute('data-active-days', String(wk.activeDays));
           row.setAttribute('data-selected', st.selectedWeekStart === wk.startKey ? 'true' : 'false');
 
@@ -7938,11 +8194,23 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const col2 = doc.createElement('div');
           col2.className = 'om-v-w1-days';
           for (const d of wk.days) {
+            const isUnobs = isQuota && !d.isFuture && !d.observed;
             const c = doc.createElement('span');
-            c.className = `om-v-w1-cell${d.isFuture ? ' is-future' : (d.rec.total > 0 ? '' : ' is-unused')}`;
-            c.title = `${d.key} · ${d.isFuture ? copy.futureTip : `${omHmShortTok(d.rec.total)} Tokens`}`;
-            if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
-            if (globalPeakDayKey && d.key === globalPeakDayKey && d.rec.total > 0) c.textContent = '★';
+            c.className = `om-v-w1-cell${d.isFuture ? ' is-future' : (isUnobs ? ' is-unobserved' : (d.val > 0 ? '' : ' is-unused'))}`;
+            if (isQuota) {
+              c.setAttribute('data-quota-day-cell', 'true');
+              c.setAttribute('data-date', d.key);
+              c.setAttribute('data-observed', String(d.observed));
+              c.setAttribute('data-level', String(d.baseLevel));
+              c.title = d.isFuture
+                ? `${d.key} · ${copy.futureTip}`
+                : (d.observed ? `${d.key} · ${qm.formatAnnotated(d.val, d.meta)}` : `${d.key} · ${qm.label('missing')}`);
+              if (!d.isFuture && d.observed) c.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
+            } else {
+              c.title = `${d.key} · ${d.isFuture ? copy.futureTip : `${omHmShortTok(d.rec.total)} Tokens`}`;
+              if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
+            }
+            if (globalPeakDayKey && d.key === globalPeakDayKey && d.observed && d.val > 0) c.textContent = '★';
             col2.appendChild(c);
           }
 
@@ -7963,15 +8231,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           col3.appendChild(track);
           col3.appendChild(wowEl);
 
-          // 区域 4：右对齐周累计 Token、美元费用及活跃天数/7天
+          // 区域 4：右对齐周累计值及活跃天数
           const col4 = doc.createElement('div');
           col4.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
           const tokEl = doc.createElement('div');
           tokEl.style.cssText = `font-size:12px;font-weight:500;color:${wk.total > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
-          tokEl.textContent = omHmShortTok(wk.total);
+          tokEl.textContent = fmtWkTotal(wk);
           const subEl = doc.createElement('div');
           subEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);';
-          subEl.textContent = omHmIsolateRtl(`${omHmFormatUsd(wk.costUSD, st.lang)} · ${wk.activeDays}/7d`, st.lang);
+          subEl.textContent = isQuota
+            ? omHmIsolateRtl(`${wk.activeDays}/${wk.observedDays}d${wk.hasReset ? ' · ' + qm.label('reset') : ''}`, st.lang)
+            : omHmIsolateRtl(`${omHmFormatUsd(wk.costUSD, st.lang)} · ${wk.activeDays}/7d`, st.lang);
           col4.appendChild(tokEl);
           col4.appendChild(subEl);
 
@@ -7980,7 +8250,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           row.appendChild(col3);
           row.appendChild(col4);
           row.addEventListener('mouseenter', () => {
-            hoverBar.textContent = `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)} tok · ${omHmFormatUsd(wk.costUSD)} (${wk.activeDays}/7)`;
+            hoverBar.textContent = isQuota
+              ? `${wk.weekCode} (${wk.rangeLabel}) · ${fmtWkTotal(wk)} (${wk.activeDays}/${wk.observedDays}d)`
+              : `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)} tok · ${omHmFormatUsd(wk.costUSD)} (${wk.activeDays}/7)`;
           });
           row.addEventListener('mouseleave', () => { hoverBar.textContent = copy.hoverHintWeek; });
           row.addEventListener('click', () => {
@@ -8015,6 +8287,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         weekdayLabels[0] || 'Sun'
       ];
       const rollingDayLabels = omHmMonthT(st.lang, 'profile.month.rollingDays').split(',');
+      const fmtMShort = (v) => isQuota ? qm.formatShort(v) : omHmShortTok(v);
+      const fmtMCompact = (v) => isQuota ? qm.formatCompact(v) : omHmMonthFormatTokens(v, true);
 
       const daysInMonth = new Date(win.targetYear, win.targetMonth + 1, 0).getDate();
       const monthDays = [];
@@ -8024,8 +8298,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         summaryDateKeys.push(k);
         const isFuture = k > win.todayKey;
         const isToday = k === win.todayKey;
-        const hasRecord = Boolean(norm.merged[k]);
         const rec = ensureDayRecord(k);
+        const qMeta = isQuota ? qm.getDayMeta(k) : null;
+        const observed = isQuota ? (!isFuture && qMeta.observed) : !isFuture;
+        const hasRecord = isQuota ? observed : Boolean(norm.merged[k]);
         const jsDay = dt.getDay();
         const monIndex = (jsDay + 6) % 7;
         const cacheDenom = rec.input + rec.cache;
@@ -8043,8 +8319,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           isWeekend: jsDay === 0 || jsDay === 6,
           isFuture,
           isToday,
+          observed,
           hasRecord,
-          tokens: isFuture ? null : rec.total,
+          estimated: Boolean(qMeta?.estimated),
+          resetCrossed: Boolean(qMeta?.resetCrossed),
+          subagentTokenSharePct: qMeta?.subagentTokenSharePct ?? null,
+          tokens: isFuture ? null : (isQuota ? (observed ? qm.getDayValue(k) : null) : rec.total),
           input: isFuture ? null : rec.input,
           cache: isFuture ? null : rec.cache,
           output: isFuture ? null : rec.output,
@@ -8058,8 +8338,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         st.opts.onSelectDate?.(null, null);
       }
 
-      const monthStats = omHmComputeMonthStats(monthDays);
-      const scaleCtx = omHmGetScaleContext(monthDays, st.monthScaleMode, st.lang);
+      const monthStats = omHmComputeMonthStats(monthDays, isQuota);
+      const scaleCtx = omHmGetScaleContext(monthDays, st.monthScaleMode, st.lang, isQuota);
 
       const shell = doc.createElement('div');
       shell.className = `om-hm-month-shell${isMonthNarrow ? ' is-narrow' : ''}`;
@@ -8072,6 +8352,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       shell.setAttribute('data-om-hm-month-color-mode', monthColorMode);
       shell.setAttribute('data-narrow', isMonthNarrow ? 'true' : 'false');
       shell.setAttribute('data-month-total', String(monthStats.totalTokens));
+      if (isQuota) shell.setAttribute('data-month-observed', String(monthStats.observedCount));
 
       // 3.1 紧凑月度专属控制栏（仅在「每月」显示）
       const toolbar = doc.createElement('div');
@@ -8186,17 +8467,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       toolbar.appendChild(tbRight);
       shell.appendChild(toolbar);
 
-      // 3.2 空月状态（整月无任何已过日用量）
-      if (monthStats.totalTokens <= 0) {
+      // 3.2 空月状态（Token：整月无任何已过日用量；Quota：整月无任何已观测快照，实测 0% 仍正常绘图）
+      const isMonthEmpty = isQuota ? (monthStats.observedCount <= 0) : (monthStats.totalTokens <= 0);
+      if (isMonthEmpty) {
         const emptyBox = doc.createElement('div');
         emptyBox.className = 'om-hm-m-empty';
         emptyBox.setAttribute('data-om-hm-month-empty', 'true');
         const et = doc.createElement('div');
         et.className = 'om-hm-m-empty-title';
-        et.textContent = omHmMonthT(st.lang, 'profile.month.emptyTitle');
+        et.textContent = isQuota ? qm.label('missing') : omHmMonthT(st.lang, 'profile.month.emptyTitle');
         const es = doc.createElement('div');
         es.className = 'om-hm-m-empty-sub';
-        es.textContent = omHmMonthT(st.lang, 'profile.month.emptySub');
+        es.textContent = isQuota ? qm.label('empty') : omHmMonthT(st.lang, 'profile.month.emptySub');
         emptyBox.appendChild(et);
         emptyBox.appendChild(es);
         shell.appendChild(emptyBox);
@@ -8274,6 +8556,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             fBody.className = 'om-hm-m-tip-sub';
             fBody.textContent = omHmMonthT(st.lang, 'profile.month.futureHint');
             tipEl.appendChild(fBody);
+            return;
+          }
+
+          if (isQuota) {
+            qm.fillMonthTooltip(tipEl, dayObj, monthStats, extraLeft, extraRight);
             return;
           }
 
@@ -8358,6 +8645,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             hoverBar.textContent = `${dayObj.date} · ${omHmMonthT(st.lang, 'profile.month.futureDate')}`;
             return;
           }
+          if (isQuota) {
+            hoverBar.textContent = dayObj.observed
+              ? `${dayObj.date} · ${qm.formatAnnotated(dayObj.tokens, dayObj)}`
+              : `${dayObj.date} · ${qm.label('missing')}`;
+            return;
+          }
           const cacheDisp = dayObj.cacheRate !== null ? `${dayObj.cacheRate.toFixed(1)}%` : '0%';
           hoverBar.textContent = `${dayObj.date} · ${omHmShortTok(dayObj.tokens)} Tokens · ${omHmMonthT(st.lang, 'profile.month.cachePrefix')} ${cacheDisp} · ${omHmFormatUsd(dayObj.costUSD)}`;
         };
@@ -8382,25 +8675,61 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             y: yOfVal(d.tokens || 0)
           }));
 
-          const linePath = omHmMonotoneSplinePath(elapsedPts);
+          // In quota mode, break spline subpaths across unobserved days (never plot missing as 0).
+          const lineRuns = [];
+          if (isQuota) {
+            let run = [];
+            for (const pt of elapsedPts) {
+              if (!pt.day.observed) {
+                if (run.length) { lineRuns.push(run); run = []; }
+                continue;
+              }
+              run.push(pt);
+            }
+            if (run.length) lineRuns.push(run);
+          } else if (elapsedPts.length) {
+            lineRuns.push(elapsedPts);
+          }
+
+          const linePathParts = [];
+          const areaPathParts = [];
+          for (const run of lineRuns) {
+            if (run.length < 2 && isQuota) continue;
+            const subLine = omHmMonotoneSplinePath(run);
+            if (!subLine) continue;
+            linePathParts.push(subLine);
+            const firstP = run[0];
+            const lastP = run[run.length - 1];
+            areaPathParts.push(`${subLine} L ${lastP.x.toFixed(2)} ${baseY.toFixed(2)} L ${firstP.x.toFixed(2)} ${baseY.toFixed(2)} Z`);
+          }
+          const linePath = linePathParts.join(' ');
+          const areaPath = areaPathParts.join(' ');
           const lastPt = elapsedPts[elapsedPts.length - 1] || null;
-          const areaPath = elapsedPts.length
-            ? `${linePath} L ${lastPt.x.toFixed(2)} ${baseY.toFixed(2)} L ${elapsedPts[0].x.toFixed(2)} ${baseY.toFixed(2)} Z`
-            : '';
 
           let cumPts = [];
+          const cumByIdx = new Map();
           let cumPath = '';
           if (st.monthShowCumulative && monthStats.totalTokens > 0) {
             let running = 0;
-            cumPts = elapsedDays.map((d, idx) => {
+            const cumRuns = [];
+            let curCumRun = [];
+            elapsedDays.forEach((d, idx) => {
+              if (isQuota && !d.observed) {
+                if (curCumRun.length) { cumRuns.push(curCumRun); curCumRun = []; }
+                return;
+              }
               running += d.tokens || 0;
-              return {
+              const cPt = {
                 x: xOf(idx),
                 y: baseY - (running / monthStats.totalTokens) * (plotH - 12),
                 cum: running
               };
+              cumPts.push(cPt);
+              cumByIdx.set(idx, cPt);
+              curCumRun.push(cPt);
             });
-            cumPath = omHmMonotoneSplinePath(cumPts);
+            if (curCumRun.length) cumRuns.push(curCumRun);
+            cumPath = cumRuns.filter(r => r.length >= (isQuota ? 2 : 1)).map(omHmMonotoneSplinePath).join(' ');
           }
 
           const svg = createSvgNode('svg');
@@ -8509,13 +8838,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             avgTxt.setAttribute('text-anchor', 'middle');
             avgTxt.setAttribute('fill', 'var(--om-hm-text)');
             avgTxt.setAttribute('font-size', '8.5');
-            avgTxt.textContent = omHmMonthT(st.lang, 'profile.month.avgShortFmt', { val: omHmMonthFormatTokens(monthStats.dailyAvg, true) });
+            avgTxt.textContent = omHmMonthT(st.lang, 'profile.month.avgShortFmt', { val: fmtMCompact(monthStats.dailyAvg) });
             avgBadgeG.appendChild(avgRect);
             avgBadgeG.appendChild(avgTxt);
             svg.appendChild(avgBadgeG);
           }
 
-          // 面积填充与主描边（仅覆盖已过日）
+          // 面积填充与主描边（仅覆盖已观测/已过日）
           if (areaPath) {
             const areaEl = createSvgNode('path');
             areaEl.setAttribute('d', areaPath);
@@ -8535,7 +8864,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             svg.appendChild(strokeEl);
           }
 
-          // 叠加累计线（仅覆盖已过日）
+          // 叠加累计线
           if (st.monthShowCumulative && cumPath && cumPts.length) {
             const cumLineEl = createSvgNode('path');
             cumLineEl.setAttribute('d', cumPath);
@@ -8572,12 +8901,26 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               svg.appendChild(fDot);
               return;
             }
+            if (isQuota && !d.observed) {
+              const uDot = createSvgNode('circle');
+              uDot.setAttribute('cx', cx.toFixed(1));
+              uDot.setAttribute('cy', baseY.toFixed(1));
+              uDot.setAttribute('r', '2.1');
+              uDot.setAttribute('fill', 'none');
+              uDot.setAttribute('stroke', 'var(--om-hm-m-future)');
+              uDot.setAttribute('stroke-width', '1');
+              uDot.setAttribute('stroke-dasharray', '1.5 1.5');
+              uDot.setAttribute('data-om-hm-unobserved-dot', d.date);
+              svg.appendChild(uDot);
+              return;
+            }
             if (!d.tokens || d.tokens <= 0) {
               const zDot = createSvgNode('circle');
               zDot.setAttribute('cx', cx.toFixed(1));
               zDot.setAttribute('cy', baseY.toFixed(1));
               zDot.setAttribute('r', '2.2');
               zDot.setAttribute('fill', 'var(--om-hm-m-zero)');
+              if (isQuota) zDot.setAttribute('data-om-hm-observed-zero', d.date);
               svg.appendChild(zDot);
               return;
             }
@@ -8610,9 +8953,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const todayIdx = monthDays.findIndex(d => d.isToday);
           if (todayIdx >= 0) {
             const tx = xOf(todayIdx);
-            const ty = yOfVal(monthDays[todayIdx].tokens || 0);
+            const todayItem = monthDays[todayIdx];
+            const ty = (isQuota && !todayItem.observed) ? baseY : yOfVal(todayItem.tokens || 0);
             const todayG = createSvgNode('g');
-            todayG.setAttribute('data-om-hm-today-beacon', monthDays[todayIdx].date);
+            todayG.setAttribute('data-om-hm-today-beacon', todayItem.date);
 
             const tLine = createSvgNode('line');
             tLine.setAttribute('x1', tx.toFixed(1));
@@ -8639,8 +8983,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             coreDot.setAttribute('cx', tx.toFixed(1));
             coreDot.setAttribute('cy', ty.toFixed(1));
             coreDot.setAttribute('r', '4');
-            coreDot.setAttribute('fill', accentColor);
-            coreDot.setAttribute('stroke', 'var(--om-hm-m-card)');
+            coreDot.setAttribute('fill', (isQuota && !todayItem.observed) ? 'var(--om-hm-m-card)' : accentColor);
+            coreDot.setAttribute('stroke', (isQuota && !todayItem.observed) ? accentColor : 'var(--om-hm-m-card)');
             coreDot.setAttribute('stroke-width', '1.5');
             todayG.appendChild(coreDot);
 
@@ -8720,23 +9064,25 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             }
             const idx = dayObj.day - 1;
             const cx = xOf(idx);
-            const cy = dayObj.isFuture ? baseY : yOfVal(dayObj.tokens || 0);
+            const isMissing = isQuota && !dayObj.observed;
+            const cy = (dayObj.isFuture || isMissing) ? baseY : yOfVal(dayObj.tokens || 0);
             chLine.setAttribute('x1', cx.toFixed(1));
             chLine.setAttribute('x2', cx.toFixed(1));
             chHalo.setAttribute('cx', cx.toFixed(1));
             chHalo.setAttribute('cy', cy.toFixed(1));
-            chHalo.setAttribute('opacity', dayObj.isFuture ? '0' : '1');
+            chHalo.setAttribute('opacity', (dayObj.isFuture || isMissing) ? '0' : '1');
             chDot.setAttribute('cx', cx.toFixed(1));
             chDot.setAttribute('cy', cy.toFixed(1));
-            chDot.setAttribute('fill', (dayObj.isFuture || !dayObj.tokens) ? 'var(--om-hm-muted)' : accentColor);
+            chDot.setAttribute('fill', (dayObj.isFuture || isMissing || !dayObj.tokens) ? 'var(--om-hm-muted)' : accentColor);
             chG.style.opacity = '1';
 
             if (showTip) {
               let exL = '';
               let exR = '';
-              if (st.monthShowCumulative && !dayObj.isFuture && cumPts[idx]) {
+              const cumEntry = cumByIdx.get(idx);
+              if (st.monthShowCumulative && !dayObj.isFuture && cumEntry) {
                 exL = omHmMonthT(st.lang, 'profile.month.cumToDay');
-                exR = omHmShortTok(cumPts[idx].cum);
+                exR = fmtMShort(cumEntry.cum);
               }
               fillDayTooltip(dayObj, exL, exR);
               tipEl.classList.add('is-visible');
@@ -8761,6 +9107,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             hit.setAttribute('data-om-hm-month-day', d.date);
             hit.setAttribute('data-date', d.date);
             hit.setAttribute('data-tokens', String(d.tokens ?? 0));
+            if (isQuota) hit.setAttribute('data-observed', String(d.observed));
             hit.setAttribute('data-cost-usd', String(d.costUSD ?? 0));
             hit.setAttribute('data-future', d.isFuture ? 'true' : 'false');
             hit.addEventListener('mouseenter', () => {
@@ -8807,8 +9154,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
         } else if (st.monthView === 'ridgeline') {
           // ----- 子视图 2：周际山脊 -----
-          const weeks = omHmGroupDaysIntoWeeks(monthDays, st.monthAlignMonSun);
-          const maxWeekTotal = Math.max(1, ...weeks.map(w => w.total));
+          const weeks = omHmGroupDaysIntoWeeks(monthDays, st.monthAlignMonSun, isQuota);
+          const maxWeekTotal = Math.max(isQuota ? 0.01 : 1, ...weeks.map(w => w.total));
           let latestElapsedIdx = weeks.length - 1;
           for (let i = weeks.length - 1; i >= 0; i--) {
             if (!weeks[i].isAllFuture) { latestElapsedIdx = i; break; }
@@ -8832,7 +9179,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           const weekdayPeers = {};
           for (const d of monthDays) {
-            if (!d.isFuture) {
+            if (!d.isFuture && (!isQuota || d.observed)) {
               if (!weekdayPeers[d.weekday]) weekdayPeers[d.weekday] = [];
               weekdayPeers[d.weekday].push(d);
             }
@@ -8912,55 +9259,69 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             bLine.setAttribute('stroke-width', '1');
             grp.appendChild(bLine);
 
-            const elapsedPts = [];
+            // Split into contiguous observed runs so unobserved gaps break splines.
+            const ridgeRuns = [];
+            let curRun = [];
             let lastElapsedSlotIdx = -1;
             let firstFutureSlotIdx = -1;
             let lastValidSlotIdx = -1;
 
             w.slots.forEach((d, cIdx) => {
-              if (!d) return;
+              if (!d) {
+                if (curRun.length) { ridgeRuns.push(curRun); curRun = []; }
+                return;
+              }
               lastValidSlotIdx = cIdx;
               if (!d.isFuture) {
-                const normV = scaleCtx.map(d.tokens || 0);
-                elapsedPts.push({ cIdx, day: d, x: colX(cIdx), y: baseY - normV * ridgeHeight });
                 lastElapsedSlotIdx = cIdx;
-              } else if (firstFutureSlotIdx === -1) {
-                firstFutureSlotIdx = cIdx;
+                if (isQuota && !d.observed) {
+                  if (curRun.length) { ridgeRuns.push(curRun); curRun = []; }
+                  return;
+                }
+                const normV = scaleCtx.map(d.tokens || 0);
+                curRun.push({ cIdx, day: d, x: colX(cIdx), y: baseY - normV * ridgeHeight });
+              } else {
+                if (curRun.length) { ridgeRuns.push(curRun); curRun = []; }
+                if (firstFutureSlotIdx === -1) firstFutureSlotIdx = cIdx;
               }
             });
+            if (curRun.length) ridgeRuns.push(curRun);
 
-            if (elapsedPts.length === 1) {
-              const p = elapsedPts[0];
-              const spread = isMonthNarrow ? 16 : 22;
-              const lx = Math.max(plotLeft - 6, p.x - spread);
-              const rx = Math.min(plotRight + 6, p.x + spread);
-              const bellPath = `M ${lx.toFixed(1)} ${baseY.toFixed(1)} C ${(lx + spread * 0.45).toFixed(1)} ${baseY.toFixed(1)}, ${(p.x - spread * 0.35).toFixed(1)} ${p.y.toFixed(1)}, ${p.x.toFixed(1)} ${p.y.toFixed(1)} C ${(p.x + spread * 0.35).toFixed(1)} ${p.y.toFixed(1)}, ${(rx - spread * 0.45).toFixed(1)} ${baseY.toFixed(1)}, ${rx.toFixed(1)} ${baseY.toFixed(1)}`;
+            const ridgeLineParts = [];
+            const ridgeAreaParts = [];
+            for (const run of ridgeRuns) {
+              if (run.length === 1) {
+                const p = run[0];
+                if (isQuota && !(p.day.tokens > 0)) continue;
+                const spread = isMonthNarrow ? 16 : 22;
+                const lx = Math.max(plotLeft - 6, p.x - spread);
+                const rx = Math.min(plotRight + 6, p.x + spread);
+                const bellPath = `M ${lx.toFixed(1)} ${baseY.toFixed(1)} C ${(lx + spread * 0.45).toFixed(1)} ${baseY.toFixed(1)}, ${(p.x - spread * 0.35).toFixed(1)} ${p.y.toFixed(1)}, ${p.x.toFixed(1)} ${p.y.toFixed(1)} C ${(p.x + spread * 0.35).toFixed(1)} ${p.y.toFixed(1)}, ${(rx - spread * 0.45).toFixed(1)} ${baseY.toFixed(1)}, ${rx.toFixed(1)} ${baseY.toFixed(1)}`;
+                ridgeLineParts.push(bellPath);
+                ridgeAreaParts.push(`${bellPath} Z`);
+              } else if (run.length > 1) {
+                const pathStr = omHmMonotoneSplinePath(run);
+                const firstP = run[0];
+                const lastP = run[run.length - 1];
+                ridgeLineParts.push(pathStr);
+                ridgeAreaParts.push(`${pathStr} L ${lastP.x.toFixed(1)} ${baseY.toFixed(1)} L ${firstP.x.toFixed(1)} ${baseY.toFixed(1)} Z`);
+              }
+            }
+            if (ridgeAreaParts.length) {
               const aEl = createSvgNode('path');
-              aEl.setAttribute('d', `${bellPath} Z`);
+              aEl.setAttribute('d', ridgeAreaParts.join(' '));
               aEl.setAttribute('fill', `url(#${gradId})`);
-              const lEl = createSvgNode('path');
-              lEl.setAttribute('d', bellPath);
-              lEl.setAttribute('fill', 'none');
-              lEl.setAttribute('stroke', accentColor);
-              lEl.setAttribute('stroke-width', isLatest ? '2' : '1.45');
-              lEl.setAttribute('stroke-opacity', isLatest ? '1' : '0.64');
               grp.appendChild(aEl);
-              grp.appendChild(lEl);
-            } else if (elapsedPts.length > 1) {
-              const pathStr = omHmMonotoneSplinePath(elapsedPts);
-              const firstP = elapsedPts[0];
-              const lastP = elapsedPts[elapsedPts.length - 1];
-              const aEl = createSvgNode('path');
-              aEl.setAttribute('d', `${pathStr} L ${lastP.x.toFixed(1)} ${baseY.toFixed(1)} L ${firstP.x.toFixed(1)} ${baseY.toFixed(1)} Z`);
-              aEl.setAttribute('fill', `url(#${gradId})`);
+            }
+            if (ridgeLineParts.length) {
               const lEl = createSvgNode('path');
-              lEl.setAttribute('d', pathStr);
+              lEl.setAttribute('d', ridgeLineParts.join(' '));
               lEl.setAttribute('fill', 'none');
               lEl.setAttribute('stroke', accentColor);
               lEl.setAttribute('stroke-width', isLatest ? '2' : '1.45');
               lEl.setAttribute('stroke-opacity', isLatest ? '1' : '0.62');
               lEl.setAttribute('stroke-linecap', 'round');
-              grp.appendChild(aEl);
+              lEl.setAttribute('data-om-hm-ridge-line', String(wIdx));
               grp.appendChild(lEl);
             }
 
@@ -8993,7 +9354,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             w.slots.forEach((d, cIdx) => {
               if (!d) return;
               const cx = colX(cIdx);
-              const cy = d.isFuture ? baseY : (baseY - scaleCtx.map(d.tokens || 0) * ridgeHeight);
+              const isMissing = isQuota && !d.isFuture && !d.observed;
+              const cy = (d.isFuture || isMissing) ? baseY : (baseY - scaleCtx.map(d.tokens || 0) * ridgeHeight);
 
               if (d.isFuture) {
                 const fDot = createSvgNode('circle');
@@ -9003,6 +9365,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                 fDot.setAttribute('fill', 'var(--om-hm-m-faint)');
                 fDot.setAttribute('opacity', '0.55');
                 grp.appendChild(fDot);
+              } else if (isMissing) {
+                const uDot = createSvgNode('circle');
+                uDot.setAttribute('cx', cx.toFixed(1));
+                uDot.setAttribute('cy', baseY.toFixed(1));
+                uDot.setAttribute('r', '2.1');
+                uDot.setAttribute('fill', 'none');
+                uDot.setAttribute('stroke', 'var(--om-hm-m-future)');
+                uDot.setAttribute('stroke-width', '1');
+                uDot.setAttribute('stroke-dasharray', '1.5 1.5');
+                uDot.setAttribute('data-om-hm-unobserved-dot', d.date);
+                grp.appendChild(uDot);
               } else {
                 const normV = scaleCtx.map(d.tokens || 0);
                 const r = d.tokens > 0 ? (2.3 + normV * 2.1) : 2.1;
@@ -9048,6 +9421,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               hit.setAttribute('data-date', d.date);
               hit.setAttribute('data-week-idx', String(wIdx));
               hit.setAttribute('data-tokens', String(d.tokens ?? 0));
+              if (isQuota) hit.setAttribute('data-observed', String(d.observed));
               hit.setAttribute('data-cost-usd', String(d.costUSD ?? 0));
               hit.setAttribute('data-future', d.isFuture ? 'true' : 'false');
               hitByDate.set(d.date, { hit, wIdx, dayObj: d, cx, cy });
@@ -9096,14 +9470,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               rightG.appendChild(futTxt);
             } else {
               const totTxt = createSvgNode('text');
-              totTxt.setAttribute('x', isMonthNarrow ? '46' : '46');
+              totTxt.setAttribute('x', '46');
               totTxt.setAttribute('y', '0');
               totTxt.setAttribute('text-anchor', 'end');
               totTxt.setAttribute('fill', isLatest ? 'var(--om-hm-text)' : 'var(--om-hm-muted)');
               totTxt.setAttribute('font-size', isMonthNarrow ? '10' : '10.5');
               totTxt.setAttribute('font-weight', isLatest ? '600' : '500');
               totTxt.setAttribute('data-om-hm-ridge-total', 'true');
-              totTxt.textContent = omHmMonthFormatTokens(w.total);
+              totTxt.textContent = isQuota
+                ? qm.formatTotal(w.total, w.hasEstimated, w.observedCount > 0)
+                : omHmMonthFormatTokens(w.total);
               rightG.appendChild(totTxt);
 
               if (!isMonthNarrow) {
@@ -9146,14 +9522,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
             let exL = '';
             let exR = '';
-            if (!dayObj.isFuture) {
+            if (!dayObj.isFuture && (!isQuota || dayObj.observed)) {
               const peers = (weekdayPeers[dayObj.weekday] || []).filter(p => p.date !== dayObj.date);
               if (peers.length > 0) {
                 const peerAvg = peers.reduce((a, b) => a + (b.tokens || 0), 0) / peers.length;
                 const diffPct = peerAvg > 0 ? Math.round(((dayObj.tokens - peerAvg) / peerAvg) * 100) : null;
                 exL = omHmMonthT(st.lang, 'profile.month.sameWeekdayFmt', {
                   count: peers.length,
-                  val: omHmMonthFormatTokens(peerAvg, true)
+                  val: fmtMCompact(peerAvg)
                 });
                 exR = diffPct !== null
                   ? `${diffPct >= 0 ? '+' : ''}${diffPct}%`
@@ -9297,6 +9673,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             g.setAttribute('data-om-hm-month-day', d.date);
             g.setAttribute('data-date', d.date);
             g.setAttribute('data-tokens', String(d.tokens ?? 0));
+            if (isQuota) g.setAttribute('data-observed', String(d.observed));
             g.setAttribute('data-cost-usd', String(d.costUSD ?? 0));
             g.setAttribute('data-future', d.isFuture ? 'true' : 'false');
 
@@ -9311,6 +9688,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               fRay.setAttribute('stroke-linecap', 'round');
               fRay.setAttribute('stroke-dasharray', '1.5 2.5');
               g.appendChild(fRay);
+            } else if (isQuota && !d.observed) {
+              const uDot = createSvgNode('circle');
+              uDot.setAttribute('cx', (cx + cos * (rInner + 3)).toFixed(1));
+              uDot.setAttribute('cy', (cy + sin * (rInner + 3)).toFixed(1));
+              uDot.setAttribute('r', '2');
+              uDot.setAttribute('fill', 'none');
+              uDot.setAttribute('stroke', 'var(--om-hm-m-future)');
+              uDot.setAttribute('stroke-width', '1');
+              uDot.setAttribute('stroke-dasharray', '1.4 1.4');
+              uDot.setAttribute('data-om-hm-unobserved-dot', d.date);
+              g.appendChild(uDot);
             } else if (!d.tokens || d.tokens <= 0) {
               const zDot = createSvgNode('circle');
               zDot.setAttribute('cx', (cx + cos * (rInner + 3)).toFixed(1));
@@ -9439,7 +9827,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           const distRows = doc.createElement('div');
           distRows.className = 'om-hm-m-dist-rows';
-          for (const [label, pct, tok, bgCol] of [
+          for (const [label, pctVal, tok, bgCol] of [
             [omHmMonthT(st.lang, 'profile.month.weekdayLabel'), wkdayPct, monthStats.weekdayTokens, accentColor],
             [omHmMonthT(st.lang, 'profile.month.weekendLabel'), wkndPct, monthStats.weekendTokens, `rgba(${accentRgbStr}, 0.38)`]
           ]) {
@@ -9449,7 +9837,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             dot.className = 'om-hm-m-dist-dot';
             dot.style.background = bgCol;
             const txt = doc.createElement('span');
-            txt.textContent = `${label} ${pct}% · ${omHmMonthFormatTokens(tok, true)}`;
+            txt.textContent = `${label} ${pctVal}% · ${fmtMCompact(tok)}`;
             item.appendChild(dot);
             item.appendChild(txt);
             distRows.appendChild(item);
@@ -9474,7 +9862,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const peaksList = doc.createElement('div');
           peaksList.className = 'om-hm-m-peaks-list';
           const peakRowRefs = [];
-          const peakMax = monthStats.top3.length ? monthStats.top3[0].tokens : 1;
+          const peakMax = monthStats.top3.length ? Math.max(0.01, monthStats.top3[0].tokens) : 1;
 
           if (monthStats.top3.length) {
             monthStats.top3.forEach((pd, rankIdx) => {
@@ -9518,11 +9906,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               right.className = 'om-hm-m-peak-right';
               const valEl = doc.createElement('div');
               valEl.className = 'om-hm-m-peak-val';
-              valEl.textContent = omHmShortTok(pd.tokens);
+              valEl.textContent = isQuota ? qm.formatAnnotated(pd.tokens, pd) : omHmShortTok(pd.tokens);
               const shareEl = doc.createElement('div');
               shareEl.className = 'om-hm-m-peak-share';
               const sharePct = monthStats.totalTokens > 0 ? ((pd.tokens / monthStats.totalTokens) * 100).toFixed(1) : '0.0';
-              shareEl.textContent = `${sharePct}% · ${omHmFormatUsd(pd.costUSD)}`;
+              shareEl.textContent = isQuota
+                ? `${sharePct}%`
+                : `${sharePct}% · ${omHmFormatUsd(pd.costUSD)}`;
               right.appendChild(valEl);
               right.appendChild(shareEl);
 
@@ -9555,12 +9945,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               l1.textContent = omHmMonthT(st.lang, 'profile.month.monthTotal');
               const v1 = doc.createElement('div');
               v1.className = 'om-hm-m-dial-hud-val';
-              v1.textContent = omHmShortTok(monthStats.totalTokens);
+              v1.textContent = isQuota
+                ? qm.formatTotal(monthStats.totalTokens, monthStats.hasEstimated, monthStats.observedCount > 0)
+                : omHmShortTok(monthStats.totalTokens);
               const s1 = doc.createElement('div');
               s1.className = 'om-hm-m-dial-hud-sub';
               s1.textContent = omHmMonthT(st.lang, 'profile.month.activeDaysFmt', {
                 active: monthStats.activeCount,
-                elapsed: monthStats.elapsedCount
+                elapsed: isQuota ? monthStats.observedCount : monthStats.elapsedCount
               });
               hudEl.appendChild(l1);
               hudEl.appendChild(v1);
@@ -9571,7 +9963,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const d = monthDays.find(x => x.date === dateStr);
             if (!d) return;
             hudEl.setAttribute('data-hud-date', d.date);
-            innerGlow.setAttribute('stroke-opacity', d.isFuture ? '0.18' : '0.68');
+            innerGlow.setAttribute('stroke-opacity', d.isFuture || (isQuota && !d.observed) ? '0.18' : '0.68');
             rayGroups.forEach(item => {
               item.g.style.opacity = item.dayObj.date === d.date ? '1' : '0.28';
             });
@@ -9598,20 +9990,45 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               return;
             }
 
+            if (isQuota && !d.observed) {
+              const v1 = doc.createElement('div');
+              v1.className = 'om-hm-m-dial-hud-val';
+              v1.style.fontSize = '13px';
+              v1.textContent = '—';
+              const s1 = doc.createElement('div');
+              s1.className = 'om-hm-m-dial-hud-sub';
+              s1.textContent = qm.label('missing');
+              hudEl.appendChild(v1);
+              hudEl.appendChild(s1);
+              return;
+            }
+
             const sharePct = monthStats.totalTokens > 0 ? ((d.tokens / monthStats.totalTokens) * 100).toFixed(1) : '0.0';
-            const cacheDisp = d.cacheRate !== null ? `${d.cacheRate.toFixed(0)}%` : '0%';
             const v1 = doc.createElement('div');
             v1.className = 'om-hm-m-dial-hud-val';
-            v1.textContent = omHmShortTok(d.tokens);
+            v1.textContent = isQuota ? qm.formatAnnotated(d.tokens, d) : omHmShortTok(d.tokens);
             const s1 = doc.createElement('div');
             s1.className = 'om-hm-m-dial-hud-sub';
-            s1.textContent = `${omHmMonthT(st.lang, 'profile.month.sharePrefix')} ${sharePct}% · ${omHmFormatUsd(d.costUSD)}`;
-            const s2 = doc.createElement('div');
-            s2.className = 'om-hm-m-dial-hud-sub';
-            s2.textContent = `${omHmMonthT(st.lang, 'profile.month.cachePrefix')} ${cacheDisp}`;
-            hudEl.appendChild(v1);
-            hudEl.appendChild(s1);
-            hudEl.appendChild(s2);
+            if (isQuota) {
+              s1.textContent = `${omHmMonthT(st.lang, 'profile.month.sharePrefix')} ${sharePct}%`;
+              hudEl.appendChild(v1);
+              hudEl.appendChild(s1);
+              if (Number.isFinite(d.subagentTokenSharePct)) {
+                const s2 = doc.createElement('div');
+                s2.className = 'om-hm-m-dial-hud-sub';
+                s2.textContent = `${qm.label('child')} ${qm.pct(d.subagentTokenSharePct)}`;
+                hudEl.appendChild(s2);
+              }
+            } else {
+              const cacheDisp = d.cacheRate !== null ? `${d.cacheRate.toFixed(0)}%` : '0%';
+              s1.textContent = `${omHmMonthT(st.lang, 'profile.month.sharePrefix')} ${sharePct}% · ${omHmFormatUsd(d.costUSD)}`;
+              const s2 = doc.createElement('div');
+              s2.className = 'om-hm-m-dial-hud-sub';
+              s2.textContent = `${omHmMonthT(st.lang, 'profile.month.cachePrefix')} ${cacheDisp}`;
+              hudEl.appendChild(v1);
+              hudEl.appendChild(s1);
+              hudEl.appendChild(s2);
+            }
           };
 
           rayGroups.forEach(({ g, dayObj }) => {
@@ -9676,15 +10093,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         if (st.monthView === 'pulse') {
           addLeg(`display:inline-block;width:10px;height:2.5px;border-radius:99px;background:${accentColor};`, omHmMonthT(st.lang, 'profile.month.legendPulse'));
           addLeg('display:inline-block;width:7px;height:7px;border-radius:99px;background:var(--om-hm-m-zero);', omHmMonthT(st.lang, 'profile.month.legendZero'));
+          if (isQuota) addLeg('display:inline-block;width:7px;height:7px;border-radius:99px;border:1px dashed var(--om-hm-m-future);', qm.label('unobserved'));
           addLeg('display:inline-block;width:12px;height:0;border-top:1.5px dashed var(--om-hm-m-future);', omHmMonthT(st.lang, 'profile.month.legendFuture'));
           addLeg(`display:inline-block;width:12px;height:0;border-top:1.5px dashed ${accentColor};`, omHmMonthT(st.lang, 'profile.month.legendAvg'));
         } else if (st.monthView === 'ridgeline') {
           addLeg(`display:inline-block;width:10px;height:7px;border-radius:2px;background:${accentColor};`, omHmMonthT(st.lang, 'profile.month.legendLatestWeek'));
           addLeg(`display:inline-block;width:10px;height:7px;border-radius:2px;background:${accentColor};opacity:0.35;`, omHmMonthT(st.lang, 'profile.month.legendPastWeeks'));
+          if (isQuota) addLeg('display:inline-block;width:7px;height:7px;border-radius:99px;border:1px dashed var(--om-hm-m-future);', qm.label('unobserved'));
           addLeg('display:inline-block;width:12px;height:0;border-top:1.5px dashed var(--om-hm-m-future);', omHmMonthT(st.lang, 'profile.month.legendFuture'));
         } else {
           addLeg(`display:inline-block;width:7px;height:7px;border-radius:99px;background:${accentColor};`, omHmMonthT(st.lang, 'profile.month.legendDialStart'));
           addLeg('display:inline-block;width:7px;height:7px;border-radius:99px;background:var(--om-hm-m-zero);', omHmMonthT(st.lang, 'profile.month.legendZero'));
+          if (isQuota) addLeg('display:inline-block;width:7px;height:7px;border-radius:99px;border:1px dashed var(--om-hm-m-future);', qm.label('unobserved'));
           addLeg('display:inline-block;width:12px;height:0;border-top:1.5px dashed var(--om-hm-m-future);', omHmMonthT(st.lang, 'profile.month.legendFuture'));
         }
 
@@ -9707,6 +10127,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const monthsData = [];
       let yearTotalTok = 0;
       let yearTotalCost = 0;
+      let yearObservedDays = 0;
+      let yearHasEstimated = false;
+      let yearHasReset = false;
       let maxMonthTok = 0;
       let peakMonthIdx = -1;
 
@@ -9715,8 +10138,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         let mTokens = 0;
         let mCost = 0;
         let mActiveDays = 0;
+        let mObservedDays = 0;
         let mZeroPastDays = 0;
         let mElapsedDays = 0;
+        let mHasEst = false;
+        let mHasReset = false;
         let mPeakDay = null;
         const mDays = [];
         for (let d = 1; d <= daysCount; d++) {
@@ -9725,26 +10151,36 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           summaryDateKeys.push(k);
           const rec = ensureDayRecord(k);
           const isFut = k > win.todayKey;
+          const qMeta = isQuota ? qm.getDayMeta(k) : null;
+          const observed = isQuota ? (!isFut && qMeta.observed) : !isFut;
+          const val = isQuota ? (observed ? qm.getDayValue(k) : 0) : rec.total;
           if (!isFut) mElapsedDays += 1;
-          if (!isFut && rec.total > 0) {
-            mTokens += rec.total;
+          if (observed) {
+            mObservedDays += 1;
+            if (qMeta?.estimated) mHasEst = true;
+            if (qMeta?.resetCrossed) mHasReset = true;
+          }
+          if (!isFut && observed && val > 0) {
+            mTokens += val;
             mCost += rec.costUSD;
             mActiveDays += 1;
-            if (!mPeakDay || rec.total > mPeakDay.tokens) {
-              mPeakDay = { date: k, shortStr: omHmFormatShortDot(k), tokens: rec.total };
+            if (!mPeakDay || val > mPeakDay.tokens) {
+              mPeakDay = { date: k, shortStr: omHmFormatShortDot(k), tokens: val };
             }
-          } else if (!isFut && rec.total === 0 && (!win.firstStr || k >= win.firstStr)) {
+          } else if (!isFut && observed && val === 0 && (!win.firstStr || k >= win.firstStr)) {
             mZeroPastDays += 1;
           }
-          mDays.push({ date: k, day: d, tokens: isFut ? 0 : rec.total, isFuture: isFut });
+          mDays.push({ date: k, day: d, tokens: isFut || !observed ? 0 : val, observed, isFuture: isFut });
         }
         const fiveWeeks = [0, 1, 2, 3, 4]
           .map((wi) => {
             const sub = mDays.slice(wi * 7, (wi + 1) * 7);
-            const sumW = sub.reduce((s, x) => s + x.tokens, 0);
+            const sumW = sub.reduce((s, x) => s + (x.observed ? x.tokens : 0), 0);
+            const obsW = sub.filter(x => x.observed).length;
             return {
               label: `W${wi + 1}`,
               tokens: sumW,
+              observedCount: obsW,
               allFuture: sub.length > 0 && sub.every(x => x.isFuture)
             };
           })
@@ -9755,6 +10191,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const ym = `${win.targetYear}-${String(m + 1).padStart(2, '0')}`;
         yearTotalTok += mTokens;
         yearTotalCost += mCost;
+        yearObservedDays += mObservedDays;
+        if (mHasEst) yearHasEstimated = true;
+        if (mHasReset) yearHasReset = true;
         if (!isFuture && mTokens > maxMonthTok) {
           maxMonthTok = mTokens;
           peakMonthIdx = m;
@@ -9767,11 +10206,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           tokens: mTokens,
           costUSD: mCost,
           activeDays: mActiveDays,
+          observedDays: mObservedDays,
           zeroPastDays: mZeroPastDays,
           elapsedDays: mElapsedDays,
           daysCount,
           fiveWeeks,
           peakDay: mPeakDay,
+          hasEstimated: mHasEst,
+          hasReset: mHasReset,
           isCurrent,
           isFuture,
           isPeak: false,
@@ -9782,37 +10224,56 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       monthsData.forEach((m, idx) => {
         m.isPeak = Boolean(idx === peakMonthIdx && m.tokens > 0);
         const prev = monthsData[idx - 1];
-        if (prev && prev.tokens > 0 && m.tokens > 0) {
+        const prevOk = prev && prev.tokens > 0 && (!isQuota || prev.observedDays > 0);
+        const curOk = m.tokens > 0 && (!isQuota || m.observedDays > 0);
+        if (prevOk && curOk) {
           m.mom = Math.round(((m.tokens - prev.tokens) / prev.tokens) * 100);
         }
       });
 
-      // 计算当前进行中月份的斜纹月底预测（按近 30 日活跃均速，无则近 7 日或当月活跃均速）
+      const fmtYVal = (v) => isQuota ? qm.formatShort(v) : omHmShortTok(v);
+      const fmtYCompact = (v) => isQuota ? qm.formatCompact(v) : omHmShortTok(v);
+      const fmtYTotal = (v, est, hasObs = true) => isQuota
+        ? qm.formatTotal(v, est, hasObs)
+        : omHmShortTok(v);
+
+      // 计算当前进行中月份的斜纹月底预测（Token 按近30日活跃均速；Quota 按近30日已观测日均速，不含未观测日）
       const curMonthObj = monthsData.find(m => m.isCurrent) || null;
       let curMonthRemDays = 0;
       let projectedRemainTok = 0;
       let paceMethodLabel = '';
       if (curMonthObj && curMonthObj.daysCount > curMonthObj.elapsedDays) {
         curMonthRemDays = curMonthObj.daysCount - curMonthObj.elapsedDays;
-        const collectRecentActiveAvg = (lookbackDays) => {
+        const collectRecentPace = (lookbackDays) => {
           let sumT = 0;
           let cnt = 0;
           for (let i = 0; i < lookbackDays; i++) {
             const dk = omHmFormatYmd(omHmAddDays(win.today, -i));
-            const r = ensureDayRecord(dk);
-            if (r.total > 0) { sumT += r.total; cnt += 1; }
+            if (isQuota) {
+              if (qm.isObserved(dk)) {
+                sumT += qm.getDayValue(dk) || 0;
+                cnt += 1;
+              }
+            } else {
+              const r = ensureDayRecord(dk);
+              if (r.total > 0) { sumT += r.total; cnt += 1; }
+            }
           }
           return cnt > 0 ? (sumT / cnt) : 0;
         };
-        const avg30 = collectRecentActiveAvg(30);
-        const avg7 = collectRecentActiveAvg(7);
-        const avgMonth = curMonthObj.activeDays > 0 ? (curMonthObj.tokens / curMonthObj.activeDays) : 0;
+        const avg30 = collectRecentPace(30);
+        const avg7 = collectRecentPace(7);
+        const avgMonth = isQuota
+          ? (curMonthObj.observedDays > 0 ? (curMonthObj.tokens / curMonthObj.observedDays) : 0)
+          : (curMonthObj.activeDays > 0 ? (curMonthObj.tokens / curMonthObj.activeDays) : 0);
         const dailyPace = avg30 > 0 ? avg30 : (avg7 > 0 ? avg7 : avgMonth);
         paceMethodLabel = avg30 > 0
           ? omHmTr('hmDyn.pace30d', null, '30d active pace')
           : (avg7 > 0 ? omHmTr('hmDyn.pace7d', null, '7d active pace') : omHmTr('hmDyn.paceMonth', null, 'Month pace'));
         if (dailyPace > 0) {
-          projectedRemainTok = Math.round(dailyPace * curMonthRemDays);
+          projectedRemainTok = isQuota
+            ? Number((dailyPace * curMonthRemDays).toFixed(2))
+            : Math.round(dailyPace * curMonthRemDays);
         }
       }
       const projectedYearTok = yearTotalTok + projectedRemainTok;
@@ -9822,6 +10283,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const qMonths = monthsData.slice(qi * 3, qi * 3 + 3);
         const qTok = qMonths.reduce((s, x) => s + x.tokens, 0);
         const qCost = qMonths.reduce((s, x) => s + x.costUSD, 0);
+        const qObs = qMonths.reduce((s, x) => s + x.observedDays, 0);
+        const qEst = qMonths.some(x => x.hasEstimated);
         const qRange = `${qMonths[0]?.monthName || ''}–${qMonths[qMonths.length - 1]?.monthName || ''}`;
         return {
           qIdx: qi,
@@ -9829,7 +10292,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           title: omHmIsolateRtl(`Q${qi + 1} · ${qRange}`, st.lang),
           months: qMonths,
           tokens: qTok,
-          costUSD: qCost
+          costUSD: qCost,
+          observedDays: qObs,
+          hasEstimated: qEst
         };
       });
       let activeQIdx = Math.floor(thisMonth / 3);
@@ -9894,12 +10359,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         const statGrid = doc.createElement('div');
         statGrid.className = 'om-hm-detail-grid';
-        for (const [k, v] of [
+        const detailRows = isQuota ? [
+          [copy.detailTotal, fmtYTotal(mItem.tokens, mItem.hasEstimated, mItem.observedDays > 0)],
+          [copy.summaryDailyAvgPrefix, mItem.observedDays > 0 ? fmtYCompact(mItem.tokens / mItem.observedDays) : '—'],
+          [copy.weekActiveDays, `${mItem.activeDays} / ${mItem.observedDays}`],
+          [qm.label('reset'), mItem.hasReset ? qm.label('reset') : '—']
+        ] : [
           [copy.detailTotal, omHmShortTok(mItem.tokens)],
           [copy.detailCost, omHmFormatUsd(mItem.costUSD)],
           [copy.weekDailyAvg, omHmFormatUsd(mItem.costUSD / Math.max(1, mItem.elapsedDays || mItem.daysCount))],
           [copy.weekActiveDays, `${mItem.activeDays} / ${mItem.daysCount}`]
-        ]) {
+        ];
+        for (const [k, v] of detailRows) {
           const sb = doc.createElement('div');
           sb.className = 'om-hm-detail-stat';
           const ke = doc.createElement('div');
@@ -9918,6 +10389,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
       const yearContainer = doc.createElement('div');
       yearContainer.setAttribute('data-om-hm-yearly', 'true');
+      yearContainer.setAttribute('data-year-total', String(yearTotalTok));
 
       if (activeSubviewId === 'yearly_2') {
         // ---- 子样式 B：四季度 Bento 预测 ----
@@ -9937,9 +10409,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           qt.textContent = qItem.title;
           const qs = doc.createElement('div');
           qs.style.cssText = 'font-size:11px;color:var(--om-hm-muted);margin-top:2px;font-variant-numeric:tabular-nums;';
-          qs.textContent = qItem.tokens > 0
-            ? omHmIsolateRtl(`${omHmShortTok(qItem.tokens)} · ${omHmFormatUsd(qItem.costUSD, st.lang)}`, st.lang)
-            : omHmTr('hmDyn.inactive0', null, '0 tok · Inactive');
+          qs.textContent = isQuota
+            ? (qItem.observedDays > 0
+              ? omHmIsolateRtl(`${fmtYTotal(qItem.tokens, qItem.hasEstimated, true)} · ${qm.label('observedDays', { observed: qItem.observedDays })}`, st.lang)
+              : qm.label('missing'))
+            : (qItem.tokens > 0
+              ? omHmIsolateRtl(`${omHmShortTok(qItem.tokens)} · ${omHmFormatUsd(qItem.costUSD, st.lang)}`, st.lang)
+              : omHmTr('hmDyn.inactive0', null, '0 tok · Inactive'));
           info.appendChild(qt);
           info.appendChild(qs);
 
@@ -9961,7 +10437,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               mb.style.border = 'none';
             }
             mb.textContent = m.monthName;
-            mb.title = `${m.ym} · ${omHmShortTok(m.tokens)} Tokens`;
+            mb.title = isQuota
+              ? `${m.ym} · ${fmtYTotal(m.tokens, m.hasEstimated, m.observedDays > 0)}`
+              : `${m.ym} · ${omHmShortTok(m.tokens)} Tokens`;
             mb.addEventListener('click', () => {
               st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
               notifyNavState();
@@ -10002,17 +10480,20 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         rHdrR.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
         const rTot = doc.createElement('div');
         rTot.style.cssText = 'font-size:15px;font-weight:500;color:var(--om-hm-text);';
-        rTot.textContent = omHmShortTok(activeQuarter.tokens);
+        if (isQuota) rTot.setAttribute('data-qa-period-total', 'true');
+        rTot.textContent = fmtYTotal(activeQuarter.tokens, activeQuarter.hasEstimated, activeQuarter.observedDays > 0);
         const rCost = doc.createElement('div');
         rCost.style.cssText = 'font-size:11px;color:var(--om-v-accent);';
-        rCost.textContent = omHmFormatUsd(activeQuarter.costUSD);
+        rCost.textContent = isQuota
+          ? qm.label('observedDays', { observed: activeQuarter.observedDays })
+          : omHmFormatUsd(activeQuarter.costUSD);
         rHdrR.appendChild(rTot);
         rHdrR.appendChild(rCost);
         rHdr.appendChild(rHdrL);
         rHdr.appendChild(rHdrR);
         rightCol.appendChild(rHdr);
 
-        const maxQuarterBarScale = Math.max(1, ...activeQuarter.months.map(m => m.tokens + (m.isCurrent ? projectedRemainTok : 0)));
+        const maxQuarterBarScale = Math.max(isQuota ? 0.01 : 1, ...activeQuarter.months.map(m => m.tokens + (m.isCurrent ? projectedRemainTok : 0)));
         const mList = doc.createElement('div');
         mList.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
         for (const m of activeQuarter.months) {
@@ -10032,7 +10513,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const meta = doc.createElement('span');
           meta.style.cssText = 'font-size:10.5px;color:var(--om-hm-muted);';
           const mShare = yearTotalTok > 0 ? ((m.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
-          meta.textContent = omHmIsolateRtl(`${omHmTr('hmDyn.activeRatio', { active: m.activeDays, total: m.daysCount }, `Active ${m.activeDays}/${m.daysCount}d`)} · ${mShare}%`, st.lang);
+          meta.textContent = omHmIsolateRtl(`${omHmTr('hmDyn.activeRatio', { active: m.activeDays, total: isQuota ? m.observedDays : m.daysCount }, `Active ${m.activeDays}/${isQuota ? m.observedDays : m.daysCount}d`)} · ${mShare}%`, st.lang);
           tl.appendChild(ml);
           tl.appendChild(meta);
           if (m.mom !== null) {
@@ -10043,7 +10524,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
           const tr = doc.createElement('span');
           tr.style.cssText = 'font-weight:500;color:var(--om-hm-text);';
-          tr.textContent = `${omHmShortTok(m.tokens)} (${omHmFormatUsd(m.costUSD)})`;
+          tr.textContent = isQuota
+            ? `${fmtYTotal(m.tokens, m.hasEstimated, m.observedDays > 0)}${m.hasReset ? ' · ' + qm.label('reset') : ''}`
+            : `${omHmShortTok(m.tokens)} (${omHmFormatUsd(m.costUSD)})`;
           topLine.appendChild(tl);
           topLine.appendChild(tr);
           mRow.appendChild(topLine);
@@ -10083,7 +10566,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const pL = doc.createElement('span');
             pL.textContent = vsPrevTxt;
             const pR = doc.createElement('span');
-            pR.textContent = omHmIsolateRtl(`${paceMethodLabel} · ~${omHmShortTok(m.tokens + projectedRemainTok)}`, st.lang);
+            pR.textContent = omHmIsolateRtl(`${paceMethodLabel} · ~${fmtYCompact(m.tokens + projectedRemainTok)}`, st.lang);
             projLine.appendChild(pL);
             projLine.appendChild(pR);
             mRow.appendChild(projLine);
@@ -10107,10 +10590,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const idleMonthBadge = omHmTr('hmDyn.idleMonth', null, 'No usage');
         yearContainer.appendChild(createDetailBanner({
           title: omHmFormatYearMonth(win.targetYear, selM.monthNum),
-          badge: selM.tokens > 0 ? activeMonthBadge : (selM.isFuture ? copy.futureTip : idleMonthBadge),
-          s1: `${copy.detailTotal}: ${omHmShortTok(selM.tokens)}`,
-          s2: `${copy.detailCost}: ${omHmFormatUsd(selM.costUSD, st.lang)}`,
-          s3: omHmTr('hmDyn.zeroPastDays', { n: selM.zeroPastDays }, `Zero past days: ${selM.zeroPastDays}`),
+          badge: selM.tokens > 0 ? activeMonthBadge : (selM.isFuture ? copy.futureTip : (isQuota && selM.observedDays === 0 ? qm.label('missing') : idleMonthBadge)),
+          s1: `${copy.detailTotal}: ${fmtYTotal(selM.tokens, selM.hasEstimated, selM.observedDays > 0)}`,
+          s2: isQuota
+            ? `${copy.summaryDailyAvgPrefix}: ${selM.observedDays > 0 ? fmtYCompact(selM.tokens / selM.observedDays) : '—'}`
+            : `${copy.detailCost}: ${omHmFormatUsd(selM.costUSD, st.lang)}`,
+          s3: isQuota
+            ? qm.label('observedDays', { observed: selM.observedDays })
+            : omHmTr('hmDyn.zeroPastDays', { n: selM.zeroPastDays }, `Zero past days: ${selM.zeroPastDays}`),
           isLocked: Boolean(st.selectedMonthKey),
           onClear: st.selectedMonthKey ? () => { st.selectedMonthKey = null; notifyNavState(); renderAll(); } : null
         }));
@@ -10122,7 +10609,24 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const topHdr = doc.createElement('div');
         topHdr.className = 'om-v-micro-hdr';
         const thL = doc.createElement('span');
-        thL.textContent = omHmIsolateRtl(`${win.targetYear} · ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · ~${omHmShortTok(projectedYearTok)}` : ''}`, st.lang);
+        const yTotalText = fmtYTotal(yearTotalTok, yearHasEstimated, yearObservedDays > 0);
+        if (isQuota) {
+          const yrLead = doc.createElement('span');
+          yrLead.textContent = `${win.targetYear} · `;
+          const yrTotSpan = doc.createElement('span');
+          yrTotSpan.setAttribute('data-qa-period-total', 'true');
+          yrTotSpan.textContent = yTotalText;
+          thL.appendChild(yrLead);
+          thL.appendChild(yrTotSpan);
+          if (projectedRemainTok > 0) {
+            const yrProjSpan = doc.createElement('span');
+            yrProjSpan.setAttribute('data-qa-year-projected', 'true');
+            yrProjSpan.textContent = omHmIsolateRtl(` · ~${fmtYCompact(projectedYearTok)}`, st.lang);
+            thL.appendChild(yrProjSpan);
+          }
+        } else {
+          thL.textContent = omHmIsolateRtl(`${win.targetYear} · ${yTotalText}${projectedRemainTok > 0 ? ` · ~${fmtYCompact(projectedYearTok)}` : ''}`, st.lang);
+        }
         const thR = doc.createElement('span');
         thR.style.color = 'var(--om-hm-text)';
         const qSummaryParts = quarters.filter(q => q.tokens > 0).map(q => `${q.code} ${yearTotalTok > 0 ? ((q.tokens / yearTotalTok) * 100).toFixed(0) : 0}%`);
@@ -10141,7 +10645,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const hasLeadZero = firstActiveMIdx > 0;
         const leadWidthPct = hasLeadZero ? (firstActiveMIdx === 12 ? 100 : 12) : 0;
         const activeWidthBudget = 100 - leadWidthPct;
-        const denomTok = Math.max(1, projectedYearTok);
+        const denomTok = Math.max(isQuota ? 0.01 : 1, projectedYearTok);
 
         if (hasLeadZero) {
           const leadBtn = doc.createElement('button');
@@ -10173,10 +10677,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           mBtn.className = `om-v-spec-seg${defaultSelYm === m.ym ? ' is-selected' : ''}`;
           mBtn.style.width = `${wPct.toFixed(2)}%`;
           mBtn.style.backgroundColor = lv === 0 ? 'var(--unused-cell)' : `var(--om-v-lvl-${lv})`;
-          mBtn.title = `${m.ym} · ${omHmShortTok(m.tokens)} Tokens (${omHmFormatUsd(m.costUSD)})`;
+          mBtn.title = isQuota
+            ? `${m.ym} · ${fmtYTotal(m.tokens, m.hasEstimated, m.observedDays > 0)}`
+            : `${m.ym} · ${omHmShortTok(m.tokens)} Tokens (${omHmFormatUsd(m.costUSD)})`;
           const mShare = yearTotalTok > 0 ? ((m.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
-          if (wPct >= 18) mBtn.textContent = `${m.monthName} ${omHmShortTok(m.tokens)} (${mShare}%)`;
-          else if (wPct >= 9) mBtn.textContent = `${m.monthName} ${omHmShortTok(m.tokens)}`;
+          const mDisp = fmtYCompact(m.tokens);
+          if (wPct >= 18) mBtn.textContent = `${m.monthName} ${mDisp} (${mShare}%)`;
+          else if (wPct >= 9) mBtn.textContent = `${m.monthName} ${mDisp}`;
           else mBtn.textContent = m.monthName;
           mBtn.addEventListener('click', () => {
             st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
@@ -10192,8 +10699,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             pBtn.className = 'om-v-spec-seg om-v-hatch';
             pBtn.style.width = `${pWidth.toFixed(2)}%`;
             pBtn.style.color = 'var(--om-v-accent)';
-            pBtn.title = `${paceMethodLabel} +${omHmShortTok(projectedRemainTok)}`;
-            pBtn.textContent = omHmIsolateRtl(`+${omHmShortTok(projectedRemainTok)} (${curMonthRemDays}d) ↗`, st.lang);
+            pBtn.title = `${paceMethodLabel} +${fmtYCompact(projectedRemainTok)}`;
+            pBtn.textContent = omHmIsolateRtl(`+${fmtYCompact(projectedRemainTok)} (${curMonthRemDays}d) ↗`, st.lang);
             pBtn.addEventListener('click', () => {
               st.selectedMonthKey = m.ym;
               notifyNavState();
@@ -10208,10 +10715,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         // 下方三联深度对比舱（展示当前活跃季度 3 个月）
         const trio = doc.createElement('div');
         trio.className = 'om-v-y1-trio';
-        const maxWeekInTrio = Math.max(1, ...activeQuarter.months.flatMap(m => m.fiveWeeks.map(fw => fw.tokens)));
+        const maxWeekInTrio = Math.max(isQuota ? 0.01 : 1, ...activeQuarter.months.flatMap(m => m.fiveWeeks.map(fw => fw.tokens)));
         const activeMonthIndicesInQ = activeQuarter.months.map((m, i) => (m.tokens > 0 ? i : -1)).filter(i => i >= 0);
 
-        // 保留其余 9 个月的隐藏数据锚点或仅对活跃季度加 data-om-hm-year-month；为了统计完整性，给 12 个月都在顶部或卡片上保留可查属性
         activeQuarter.months.forEach((m, idx) => {
           const isSel = defaultSelYm === m.ym;
           let stageTag;
@@ -10220,9 +10726,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           else if (m.isPeak) stageTag = omHmTr('hmDyn.peakMonth', null, 'Peak Month');
           else if (idx === activeMonthIndicesInQ[0]) stageTag = omHmTr('hmDyn.firstMonth', null, 'First Month');
           else if (m.tokens > 0) stageTag = omHmTr('hmDyn.activeShort', null, 'Active');
-          else stageTag = omHmTr('hmDyn.noUsageShort', null, 'No Usage');
+          else stageTag = isQuota && m.observedDays === 0 ? qm.label('missing') : omHmTr('hmDyn.noUsageShort', null, 'No Usage');
 
-          const avgActive = m.activeDays > 0 ? (m.tokens / m.activeDays) : 0;
+          const avgBase = isQuota
+            ? (m.observedDays > 0 ? (m.tokens / m.observedDays) : 0)
+            : (m.activeDays > 0 ? (m.tokens / m.activeDays) : 0);
           const card = doc.createElement('div');
           card.className = `om-v-y1-card${isSel ? ' is-selected' : ''}`;
           card.setAttribute('data-om-hm-year-month', m.ym);
@@ -10237,7 +10745,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           cTitle.textContent = `${m.monthName} · ${stageTag}`;
           const cBadge = doc.createElement('span');
           cBadge.className = 'om-v-badge';
-          cBadge.textContent = omHmTr('hmDyn.avgActive', { val: omHmShortTok(avgActive) }, `Avg ${omHmShortTok(avgActive)}`);
+          const avgDisp = isQuota ? (m.observedDays > 0 ? fmtYCompact(avgBase) : '—') : omHmShortTok(avgBase);
+          cBadge.textContent = omHmTr('hmDyn.avgActive', { val: avgDisp }, `Avg ${avgDisp}`);
           cHdr.appendChild(cTitle);
           cHdr.appendChild(cBadge);
           top.appendChild(cHdr);
@@ -10246,10 +10755,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           bigRow.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px;font-variant-numeric:tabular-nums;';
           const bigVal = doc.createElement('span');
           bigVal.style.cssText = 'font-size:17px;font-weight:500;color:var(--om-hm-text);';
-          bigVal.textContent = omHmShortTok(m.tokens);
+          bigVal.textContent = fmtYTotal(m.tokens, m.hasEstimated, m.observedDays > 0);
           const bigCost = doc.createElement('span');
           bigCost.style.cssText = 'font-size:11.5px;color:var(--om-hm-muted);';
-          bigCost.textContent = omHmFormatUsd(m.costUSD);
+          bigCost.textContent = isQuota
+            ? `${m.activeDays}/${m.observedDays}d${m.hasReset ? ' · ' + qm.label('reset') : ''}`
+            : omHmFormatUsd(m.costUSD);
           bigRow.appendChild(bigVal);
           bigRow.appendChild(bigCost);
           top.appendChild(bigRow);
@@ -10276,7 +10787,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             }
             const wVal = doc.createElement('span');
             wVal.style.cssText = `text-align:right;color:${fw.tokens > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
-            wVal.textContent = fw.allFuture ? omHmTr('hmDyn.soon', null, 'Soon') : omHmShortTok(fw.tokens);
+            wVal.textContent = fw.allFuture
+              ? omHmTr('hmDyn.soon', null, 'Soon')
+              : (isQuota ? (fw.observedCount > 0 ? fmtYCompact(fw.tokens) : '—') : omHmShortTok(fw.tokens));
             wRow.appendChild(wLbl);
             wRow.appendChild(wTrack);
             wRow.appendChild(wVal);
@@ -10290,7 +10803,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           fL.textContent = omHmTr('hmDyn.peakDayColon', null, 'Peak day:');
           const fR = doc.createElement('span');
           fR.style.cssText = 'color:var(--om-hm-text);font-weight:450;';
-          fR.textContent = m.peakDay ? `${m.peakDay.shortStr} · ${omHmShortTok(m.peakDay.tokens)}` : '--';
+          fR.textContent = m.peakDay ? `${m.peakDay.shortStr} · ${fmtYVal(m.peakDay.tokens)}` : '--';
           foot.appendChild(fL);
           foot.appendChild(fR);
 
@@ -10309,15 +10822,20 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       stageEl.appendChild(yearContainer);
       renderYearMonthDetail();
     } else if (st.range === 'all') {
-      // ===== 档位 5：累计总量（4 套子样式：对数贡献光谱 / 十亿里程碑阶梯 / 多维切片光谱仪 / 四档强度分仓） =====
+      // ===== 档位 5：累计总量（4 套子样式：对数贡献光谱 / 里程碑阶梯 / 多维切片光谱仪 / 强度分仓） =====
       const startKey = omHmFormatYmd(win.winStart);
       const endKey = omHmFormatYmd(win.activeEnd);
-      const summary = typeof core.computeCumulativeStripSummary === 'function'
-        ? core.computeCumulativeStripSummary(norm.merged, startKey, endKey)
-        : omHmFallbackCumSummary(norm.merged, startKey, endKey);
+      const summary = isQuota
+        ? qm.buildCumSummary(startKey, endKey)
+        : (typeof core.computeCumulativeStripSummary === 'function'
+          ? core.computeCumulativeStripSummary(norm.merged, startKey, endKey)
+          : omHmFallbackCumSummary(norm.merged, startKey, endKey));
 
       summaryDateKeys = summary.dailyEntries.map(d => d.date);
       const rangeStats = computeRangeStats(summaryDateKeys, norm);
+      const fmtCShort = (v) => isQuota ? qm.formatShort(v) : omHmShortTok(v);
+      const fmtCCompact = (v) => isQuota ? qm.formatCompact(v) : omHmShortTok(v);
+      const fmtCMilestone = (v) => isQuota ? qm.formatCompact(v) : omHmNiceMilestoneLabel(v);
 
       if (st.cumLockedKey && !summary.segments.some(s => s.key === st.cumLockedKey)) {
         st.cumLockedKey = null;
@@ -10334,23 +10852,29 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       rootEl.setAttribute('data-total-days', String(summary.totalDays));
       rootEl.setAttribute('data-interval-total', String(summary.intervalTotal));
 
-      // 构建带真实费用与分位数色阶的逐日活跃跨度序列
+      // 构建带真实费用与色阶的逐日活跃跨度序列
       let runCum = 0;
       const spanEntries = summary.dailyEntries.map((de, idx) => {
         const fullRec = ensureDayRecord(de.date);
-        const tok = Number(de.tokens || fullRec.total || 0);
-        runCum += tok;
+        const observed = isQuota ? Boolean(de.observed) : true;
+        const tok = isQuota ? (observed ? Number(de.tokens || 0) : 0) : Number(de.tokens || fullRec.total || 0);
+        if (observed) runCum += tok;
+        const baseLv = observed ? activeScaleSpec.resolveLevel(tok) : 0;
         return {
           idx,
           date: de.date,
           shortStr: omHmFormatShortDot(de.date),
           tokens: tok,
+          observed,
+          estimated: Boolean(de.estimated),
+          resetCrossed: Boolean(de.resetCrossed),
           input: fullRec.input || 0,
           cache: fullRec.cache || 0,
           output: fullRec.output || 0,
           costUSD: fullRec.costUSD || 0,
           cumTokens: runCum,
-          qLevel: resolveQLevel(tok)
+          baseLevel: baseLv,
+          qLevel: isQuota ? baseLv : resolveQLevel(tok)
         };
       });
 
@@ -10360,22 +10884,24 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         emptyBox.setAttribute('data-om-hm-cum-empty', 'true');
         const et = doc.createElement('div');
         et.className = 'om-hm-cum-empty-title';
-        et.textContent = copy.cumEmptyTitle;
+        et.textContent = isQuota ? qm.label('missing') : copy.cumEmptyTitle;
         const es = doc.createElement('div');
         es.className = 'om-hm-cum-empty-sub';
-        es.textContent = omHmFmtTpl(copy.cumEmptySub, { days: summary.totalDays });
+        es.textContent = isQuota ? qm.label('empty') : omHmFmtTpl(copy.cumEmptySub, { days: summary.totalDays });
         emptyBox.appendChild(et);
         emptyBox.appendChild(es);
         rootEl.appendChild(emptyBox);
       };
 
       if (activeSubviewId === 'cum_2') {
-        // ---- 子样式 B：十亿里程碑阶梯 ----
+        // ---- 子样式 B：里程碑阶梯 ----
         rootEl.setAttribute('data-om-v-cum-milestones', 'true');
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
         } else {
-          const { cuts, nextTarget } = omHmComputeAdaptiveMilestones(summary.intervalTotal);
+          const { cuts, nextTarget } = isQuota
+            ? qm.buildAdaptiveMilestones(summary.intervalTotal)
+            : omHmComputeAdaptiveMilestones(summary.intervalTotal);
           const stages = [];
           let prevCut = 0;
           let prevIdx = 0;
@@ -10387,20 +10913,22 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               endIdx = found >= 0 ? found : Math.min(spanEntries.length - 1, prevIdx);
             }
             const slice = spanEntries.slice(prevIdx, Math.max(prevIdx + 1, endIdx + 1));
-            const sDays = Math.max(1, slice.length);
-            const addedTok = slice.reduce((s, x) => s + x.tokens, 0);
+            const obsInSlice = isQuota ? slice.filter(x => x.observed).length : slice.length;
+            const sDays = Math.max(1, isQuota ? (obsInSlice || slice.length) : slice.length);
+            const addedTok = slice.reduce((s, x) => s + (x.observed ? x.tokens : 0), 0);
             const addedCost = slice.reduce((s, x) => s + x.costUSD, 0);
             const avgTok = addedTok / sDays;
             const spanLbl = slice.length > 0
               ? omHmIsolateRtl(`${slice[0].shortStr} – ${slice[slice.length - 1].shortStr}`, st.lang)
               : '--';
-            const rangeLbl = omHmIsolateRtl(`${omHmNiceMilestoneLabel(prevCut)} → ${si === cuts.length - 1 ? omHmShortTok(summary.intervalTotal) : omHmNiceMilestoneLabel(targetCut)}`, st.lang);
+            const rangeLbl = omHmIsolateRtl(`${fmtCMilestone(prevCut)} → ${si === cuts.length - 1 ? fmtCCompact(summary.intervalTotal) : fmtCMilestone(targetCut)}`, st.lang);
             stages.push({
               id: si,
               range: rangeLbl,
               tag: `#${si + 1}`,
               span: spanLbl,
-              days: sDays,
+              days: slice.length,
+              observedDays: obsInSlice,
               addedTokens: addedTok,
               costUSD: addedCost,
               avgTokens: avgTok,
@@ -10411,7 +10939,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
 
           const selIdx = Math.max(0, Math.min(stages.length - 1, st.cumStageIdx));
-          const maxAvgTok = Math.max(1, ...stages.map(s => s.avgTokens));
+          const maxAvgTok = Math.max(isQuota ? 0.01 : 1, ...stages.map(s => s.avgTokens));
 
           const grid = doc.createElement('div');
           grid.className = 'om-v-c2-grid';
@@ -10452,7 +10980,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             rLbl.textContent = omHmTr('hmDyn.dailyRate', null, 'Daily rate');
             const rVal = doc.createElement('span');
             rVal.style.cssText = `font-weight:500;color:${stg.id === stages.length - 1 ? 'var(--om-v-accent)' : 'var(--om-hm-text)'};`;
-            rVal.textContent = `${omHmShortTok(stg.avgTokens)}/d`;
+            rVal.textContent = `${fmtCCompact(stg.avgTokens)}/d`;
             rLine.appendChild(rLbl);
             rLine.appendChild(rVal);
             const pTrack = doc.createElement('div');
@@ -10479,10 +11007,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const remainToNext = Math.max(0, nextTarget - summary.intervalTotal);
           const donePct = nextTarget > 0 ? ((summary.intervalTotal / nextTarget) * 100).toFixed(1) : '100.0';
           const recent7 = spanEntries.slice(-7);
-          const recent7Active = recent7.filter(x => x.tokens > 0);
-          const pace7 = recent7Active.length > 0
-            ? (recent7Active.reduce((s, x) => s + x.tokens, 0) / recent7Active.length)
-            : (summary.activeDays > 0 ? summary.intervalTotal / summary.activeDays : 0);
+          const recent7Sample = isQuota
+            ? recent7.filter(x => x.observed)
+            : recent7.filter(x => x.tokens > 0);
+          const recent7Sum = recent7Sample.reduce((s, x) => s + x.tokens, 0);
+          const pace7 = recent7Sample.length > 0 && recent7Sum > 0
+            ? (recent7Sum / recent7Sample.length)
+            : (isQuota
+              ? (summary.observedDays > 0 ? summary.intervalTotal / summary.observedDays : 0)
+              : (summary.activeDays > 0 ? summary.intervalTotal / summary.activeDays : 0));
           const estDaysLeft = pace7 > 0 ? Math.max(1, Math.ceil(remainToNext / pace7)) : null;
           const estEtaStr = estDaysLeft !== null ? omHmFormatShortDot(omHmFormatYmd(omHmAddDays(win.today, estDaysLeft))) : '--';
 
@@ -10491,10 +11024,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const midHdr = doc.createElement('div');
           midHdr.className = 'om-v-micro-hdr';
           const mL = doc.createElement('span');
-          mL.textContent = omHmIsolateRtl(`${omHmNiceMilestoneLabel(nextTarget)} (${donePct}% · ${omHmShortTok(remainToNext)}${estDaysLeft ? ` · ~${estEtaStr}` : ''})`, st.lang);
+          mL.textContent = omHmIsolateRtl(`${fmtCMilestone(nextTarget)} (${donePct}% · ${fmtCCompact(remainToNext)}${estDaysLeft ? ` · ~${estEtaStr}` : ''})`, st.lang);
           const mR = doc.createElement('span');
           mR.style.cssText = 'font-weight:500;color:var(--om-hm-text);';
-          mR.textContent = `${omHmShortTok(summary.intervalTotal)} / ${omHmNiceMilestoneLabel(nextTarget)}`;
+          mR.textContent = `${fmtCCompact(summary.intervalTotal)} / ${fmtCMilestone(nextTarget)}`;
           midHdr.appendChild(mL);
           midHdr.appendChild(mR);
           midPanel.appendChild(midHdr);
@@ -10502,13 +11035,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const progSpec = doc.createElement('div');
           progSpec.className = 'om-v-spectrum';
           for (const stg of stages) {
-            const wPct = Math.max(3, (stg.addedTokens / Math.max(1, nextTarget)) * 100);
+            const wPct = Math.max(3, (stg.addedTokens / Math.max(0.01, nextTarget)) * 100);
             const seg = doc.createElement('button');
             seg.type = 'button';
             seg.className = `om-v-spec-seg${stg.id === selIdx ? ' is-selected' : ''}`;
             seg.style.width = `${wPct.toFixed(2)}%`;
             seg.style.backgroundColor = `var(--om-v-lvl-${stg.level})`;
-            seg.title = `${stg.range}: +${omHmShortTok(stg.addedTokens)}`;
+            seg.title = `${stg.range}: +${fmtCShort(stg.addedTokens)}`;
             if (wPct >= 10) seg.textContent = stg.range;
             seg.addEventListener('click', () => {
               st.cumStageIdx = stg.id;
@@ -10518,13 +11051,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             progSpec.appendChild(seg);
           }
           if (remainToNext > 0) {
-            const rPct = Math.max(8, (remainToNext / Math.max(1, nextTarget)) * 100);
+            const rPct = Math.max(8, (remainToNext / Math.max(0.01, nextTarget)) * 100);
             const hatch = doc.createElement('div');
             hatch.className = 'om-v-spec-seg om-v-hatch';
             hatch.style.width = `${rPct.toFixed(2)}%`;
             hatch.style.color = 'var(--om-v-accent)';
             hatch.style.cursor = 'default';
-            hatch.textContent = omHmIsolateRtl(`${omHmShortTok(remainToNext)} → ${omHmNiceMilestoneLabel(nextTarget)} ↗`, st.lang);
+            hatch.textContent = omHmIsolateRtl(`${fmtCCompact(remainToNext)} → ${fmtCMilestone(nextTarget)} ↗`, st.lang);
             progSpec.appendChild(hatch);
           }
           midPanel.appendChild(progSpec);
@@ -10536,9 +11069,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const noteTxt = omHmIsolateRtl(`${omHmTr('hmDyn.dailyAvg', null, 'Daily Avg')} ${speedRatio.toFixed(2)}×`, st.lang);
           rootEl.appendChild(createDetailBanner({
             title: omHmIsolateRtl(`${omHmTr('hmDyn.selectedStage', null, 'Selected Stage')}: ${curSt.range} (${curSt.span})`, st.lang),
-            badge: omHmIsolateRtl(`${omHmTr('hmDyn.dailyAvg', null, 'Daily Avg')} ${omHmShortTok(curSt.avgTokens)}/d`, st.lang),
-            s1: omHmIsolateRtl(`${omHmTr('hmDyn.added', null, 'Added')}: +${omHmShortTok(curSt.addedTokens)}`, st.lang),
-            s2: `${omHmTr('hmDyn.cost', null, 'Cost')}: ${omHmFormatUsd(curSt.costUSD, st.lang)}`,
+            badge: omHmIsolateRtl(`${omHmTr('hmDyn.dailyAvg', null, 'Daily Avg')} ${fmtCCompact(curSt.avgTokens)}/d`, st.lang),
+            s1: omHmIsolateRtl(`${omHmTr('hmDyn.added', null, 'Added')}: +${fmtCShort(curSt.addedTokens)}`, st.lang),
+            s2: isQuota
+              ? qm.label('observedDays', { observed: curSt.observedDays })
+              : `${omHmTr('hmDyn.cost', null, 'Cost')}: ${omHmFormatUsd(curSt.costUSD, st.lang)}`,
             s3: noteTxt,
             isLocked: true
           }));
@@ -10549,29 +11084,36 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
         } else {
+          const dimDefs = isQuota
+            ? qm.getCumSliceDims(omHmTr)
+            : [
+              ['model', omHmTr('hmDyn.byModel', null, 'By Model')],
+              ['cache', omHmTr('hmDyn.byCache', null, 'Cache / I/O')],
+              ['month', omHmTr('hmDyn.byMonth', null, 'By Month')],
+              ['week', omHmTr('hmDyn.byWeek', null, 'By Week')]
+            ];
+          const activeDim = isQuota
+            ? (dimDefs.some(([k]) => k === qm.getCumSliceDim()) ? qm.getCumSliceDim() : dimDefs[0][0])
+            : st.cumSliceDim;
+
           const topBar = doc.createElement('div');
           topBar.className = 'om-v-topbar';
           const titleSpan = doc.createElement('span');
           titleSpan.style.cssText = 'font-size:12px;font-weight:500;color:var(--om-hm-text);font-variant-numeric:tabular-nums;';
-          titleSpan.textContent = omHmIsolateRtl(`${omHmShortTok(summary.intervalTotal)} · ${copy.cumShareLbl}`, st.lang);
+          titleSpan.textContent = omHmIsolateRtl(`${fmtCShort(summary.intervalTotal)} · ${copy.cumShareLbl}`, st.lang);
           const dimSeg = doc.createElement('div');
           dimSeg.className = 'om-v-seg';
-          const dimDefs = [
-            ['model', omHmTr('hmDyn.byModel', null, 'By Model')],
-            ['cache', omHmTr('hmDyn.byCache', null, 'Cache / I/O')],
-            ['month', omHmTr('hmDyn.byMonth', null, 'By Month')],
-            ['week', omHmTr('hmDyn.byWeek', null, 'By Week')]
-          ];
           for (const [dk, dl] of dimDefs) {
             const db = doc.createElement('button');
             db.type = 'button';
-            db.className = `om-v-seg-btn${st.cumSliceDim === dk ? ' is-active' : ''}`;
+            db.className = `om-v-seg-btn${activeDim === dk ? ' is-active' : ''}`;
             db.setAttribute('data-om-v-slice-dim', dk);
-            db.setAttribute('aria-pressed', st.cumSliceDim === dk ? 'true' : 'false');
+            db.setAttribute('aria-pressed', activeDim === dk ? 'true' : 'false');
             db.textContent = dl;
             db.addEventListener('click', () => {
-              if (st.cumSliceDim === dk) return;
-              st.cumSliceDim = dk;
+              if (activeDim === dk) return;
+              if (isQuota) qm.setCumSliceDim(dk);
+              else st.cumSliceDim = dk;
               notifyNavState();
               renderAll();
             });
@@ -10582,181 +11124,187 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           rootEl.appendChild(topBar);
 
           // 按所选维度基于真实账本计算切片
-          const slices = [];
-          const totalRef = Math.max(1, summary.intervalTotal);
-          const pctStr = (v) => `${((v / totalRef) * 100).toFixed(1)}%`;
-
-          if (st.cumSliceDim === 'model') {
-            const byModel = new Map();
-            const unattrModelLabel = omHmTr('modelsUsage.unattributed', null, 'Unattributed');
-            const normHmSliceModel = (mk, metaObj) => {
-              const raw = String(mk || '').trim();
-              const cand = String(metaObj?.displayName || metaObj?.label || raw).trim();
-              const isUnattr = raw.toLowerCase() === '__unattributed__' || raw.toLowerCase() === 'unattributed' || cand.toLowerCase() === '__unattributed__';
-              return { label: isUnattr ? unattrModelLabel : (cand || raw), isUnattributed: isUnattr };
-            };
-            const dateSet = new Set(summaryDateKeys);
-            for (const [dk, dayModels] of Object.entries(norm.dailyModelMap || {})) {
-              if (!dateSet.has(dk) || !dayModels || typeof dayModels !== 'object') continue;
-              for (const [mk, rec] of Object.entries(dayModels)) {
-                const meta = norm.modelMetaByKey?.[mk];
-                const resolved = normHmSliceModel(mk, meta);
-                const label = resolved.label;
-                const inp = Number(rec?.input || 0);
-                const cap = Number(rec?.cache || 0);
-                const out = Number(rec?.output || 0);
-                const tot = Math.max(Number(rec?.total || 0), inp + cap + out);
-                if (tot <= 0) continue;
-                const cur = byModel.get(label) || { name: label, isUnattributed: resolved.isUnattributed, tokens: 0, input: 0, cache: 0 };
-                if (resolved.isUnattributed) cur.isUnattributed = true;
-                cur.tokens += tot;
-                cur.input += inp;
-                cur.cache += cap;
-                byModel.set(label, cur);
-              }
-            }
-            if (byModel.size === 0 && Array.isArray(norm.cacheOverview?.byModel)) {
-              for (const m of norm.cacheOverview.byModel) {
-                const tot = Number(m.total || (Number(m.input || 0) + Number(m.cache || 0) + Number(m.output || 0)));
-                const resolved = normHmSliceModel(m.model, null);
-                if (tot > 0) byModel.set(resolved.label, { name: resolved.label, isUnattributed: Boolean(m.isUnattributed || resolved.isUnattributed), tokens: tot, input: Number(m.input || 0), cache: Number(m.cache || 0) });
-              }
-            }
-            const sortedM = Array.from(byModel.values()).sort((a, b) => b.tokens - a.tokens);
-            const mSum = sortedM.reduce((s, x) => s + x.tokens, 0) || totalRef;
-            const lvMap = [5, 4, 3, 2];
-            if (sortedM.length === 0) {
-              slices.push({ name: omHmTr('hmDyn.allModels', null, 'All Models'), tokens: summary.intervalTotal, pct: '100.0%', lv: 4, sub: copy.detailNoModels });
-            } else {
-              const top3 = sortedM.slice(0, 3);
-              top3.forEach((m, idx) => {
-                const den = m.input + m.cache;
-                const hit = den > 0 ? `${((m.cache / den) * 100).toFixed(1)}%` : '--';
-                slices.push({
-                  name: m.name,
-                  tokens: m.tokens,
-                  pct: `${((m.tokens / mSum) * 100).toFixed(1)}%`,
-                  lv: lvMap[idx] || 2,
-                  sub: m.isUnattributed
-                    ? omHmTr('modelsUsage.unattributedNote', null, '"Unattributed" means local records contain no model metadata and does not prove requests were routed to another model.')
-                    : omHmTr('hmDyn.cacheHitSub', { hit }, `Cache ${hit}`)
-                });
-              });
-              if (sortedM.length > 3) {
-                const rest = sortedM.slice(3);
-                const rTok = rest.reduce((s, x) => s + x.tokens, 0);
-                const rInp = rest.reduce((s, x) => s + x.input, 0);
-                const rCap = rest.reduce((s, x) => s + x.cache, 0);
-                const hit = (rInp + rCap) > 0 ? `${((rCap / (rInp + rCap)) * 100).toFixed(1)}%` : '--';
-                slices.push({
-                  name: omHmTr('hmDyn.othersModels', { n: rest.length }, `Others (${rest.length})`),
-                  tokens: rTok,
-                  pct: `${((rTok / mSum) * 100).toFixed(1)}%`,
-                  lv: 2,
-                  sub: omHmTr('hmDyn.cacheHitSub', { hit }, `Cache ${hit}`)
-                });
-              }
-            }
-          } else if (st.cumSliceDim === 'cache') {
-            const sumCache = spanEntries.reduce((s, x) => s + x.cache, 0);
-            const sumInput = spanEntries.reduce((s, x) => s + x.input, 0);
-            const sumOutput = spanEntries.reduce((s, x) => s + x.output, 0);
-            const ioTotal = Math.max(1, sumCache + sumInput + sumOutput);
-            const savedUsd = norm.cacheOverview?.savedUsd != null && norm.cacheOverview.savedUsd > 0
-              ? norm.cacheOverview.savedUsd
-              : (sumCache / 1e6) * (1.25 * 0.9);
-            slices.push({
-              name: omHmTr('hmDyn.cacheReadTotal', null, 'Cache Read'),
-              tokens: sumCache,
-              pct: `${((sumCache / ioTotal) * 100).toFixed(1)}%`,
-              lv: 5,
-              sub: omHmTr('hmDyn.savedCost', { val: omHmFormatUsd(savedUsd, st.lang) }, `Saved ~${omHmFormatUsd(savedUsd, st.lang)}`)
+          const totalRef = Math.max(isQuota ? 0.0001 : 1, summary.intervalTotal);
+          let slices = [];
+          if (isQuota) {
+            slices = qm.buildCumSlices(activeDim, spanEntries, totalRef, {
+              tr: omHmTr,
+              formatYearMonth: omHmFormatYearMonth
             });
-            slices.push({
-              name: omHmTr('hmDyn.uncachedInput', null, 'Uncached Input'),
-              tokens: sumInput,
-              pct: `${((sumInput / ioTotal) * 100).toFixed(1)}%`,
-              lv: 3,
-              sub: omHmTr('hmDyn.promptInputSub', null, 'Prompt input')
-            });
-            slices.push({
-              name: omHmTr('hmDyn.modelOutput', null, 'Model Output'),
-              tokens: sumOutput,
-              pct: `${((sumOutput / ioTotal) * 100).toFixed(1)}%`,
-              lv: 2,
-              sub: omHmTr('hmDyn.completionSub', null, 'Completion & reasoning')
-            });
-          } else if (st.cumSliceDim === 'month') {
-            const byMonth = new Map();
-            for (const e of spanEntries) {
-              if (e.tokens <= 0) continue;
-              const ym = e.date.slice(0, 7);
-              const cur = byMonth.get(ym) || { ym, tokens: 0, costUSD: 0 };
-              cur.tokens += e.tokens;
-              cur.costUSD += e.costUSD;
-              byMonth.set(ym, cur);
-            }
-            const sortedMo = Array.from(byMonth.values()).sort((a, b) => b.tokens - a.tokens);
-            const top3 = sortedMo.slice(0, 3);
-            top3.forEach((m, idx) => {
-              const [yy, mm] = m.ym.split('-');
-              slices.push({
-                name: omHmFormatYearMonth(Number(yy), Number(mm)),
-                tokens: m.tokens,
-                pct: pctStr(m.tokens),
-                lv: [5, 4, 3][idx] || 2,
-                sub: omHmFormatUsd(m.costUSD, st.lang)
-              });
-            });
-            if (sortedMo.length > 3) {
-              const rest = sortedMo.slice(3);
-              const rTok = rest.reduce((s, x) => s + x.tokens, 0);
-              const rCost = rest.reduce((s, x) => s + x.costUSD, 0);
-              slices.push({
-                name: omHmTr('hmDyn.otherMonths', { n: rest.length }, `Other ${rest.length} months`),
-                tokens: rTok,
-                pct: pctStr(rTok),
-                lv: 2,
-                sub: omHmFormatUsd(rCost, st.lang)
-              });
-            }
           } else {
-            const byWeek = new Map();
-            for (const e of spanEntries) {
-              if (e.tokens <= 0) continue;
-              const dt = omHmParseYmd(e.date);
-              if (!dt) continue;
-              const mon = omHmGetMondayOfWeek(dt);
-              const wkKey = omHmFormatYmd(mon);
-              const wn = omHmGetIsoWeekNum(mon);
-              const cur = byWeek.get(wkKey) || { wkKey, wn, sun: omHmFormatYmd(omHmAddDays(mon, 6)), tokens: 0, activeDays: 0 };
-              cur.tokens += e.tokens;
-              cur.activeDays += 1;
-              byWeek.set(wkKey, cur);
-            }
-            const sortedWk = Array.from(byWeek.values()).sort((a, b) => b.tokens - a.tokens);
-            const top3 = sortedWk.slice(0, 3);
-            top3.forEach((w, idx) => {
-              const tag = idx === 0 ? omHmTr('hmDyn.peakWeek', null, 'Peak') : (idx === 1 ? omHmTr('hmDyn.runnerUpWeek', null, '2nd') : omHmTr('hmDyn.activeShort', null, 'High'));
+            const pctStr = (v) => `${((v / totalRef) * 100).toFixed(1)}%`;
+            if (activeDim === 'model') {
+              const byModel = new Map();
+              const unattrModelLabel = omHmTr('modelsUsage.unattributed', null, 'Unattributed');
+              const normHmSliceModel = (mk, metaObj) => {
+                const raw = String(mk || '').trim();
+                const cand = String(metaObj?.displayName || metaObj?.label || raw).trim();
+                const isUnattr = raw.toLowerCase() === '__unattributed__' || raw.toLowerCase() === 'unattributed' || cand.toLowerCase() === '__unattributed__';
+                return { label: isUnattr ? unattrModelLabel : (cand || raw), isUnattributed: isUnattr };
+              };
+              const dateSet = new Set(summaryDateKeys);
+              for (const [dk, dayModels] of Object.entries(norm.dailyModelMap || {})) {
+                if (!dateSet.has(dk) || !dayModels || typeof dayModels !== 'object') continue;
+                for (const [mk, rec] of Object.entries(dayModels)) {
+                  const meta = norm.modelMetaByKey?.[mk];
+                  const resolved = normHmSliceModel(mk, meta);
+                  const label = resolved.label;
+                  const inp = Number(rec?.input || 0);
+                  const cap = Number(rec?.cache || 0);
+                  const out = Number(rec?.output || 0);
+                  const tot = Math.max(Number(rec?.total || 0), inp + cap + out);
+                  if (tot <= 0) continue;
+                  const cur = byModel.get(label) || { name: label, isUnattributed: resolved.isUnattributed, tokens: 0, input: 0, cache: 0 };
+                  if (resolved.isUnattributed) cur.isUnattributed = true;
+                  cur.tokens += tot;
+                  cur.input += inp;
+                  cur.cache += cap;
+                  byModel.set(label, cur);
+                }
+              }
+              if (byModel.size === 0 && Array.isArray(norm.cacheOverview?.byModel)) {
+                for (const m of norm.cacheOverview.byModel) {
+                  const tot = Number(m.total || (Number(m.input || 0) + Number(m.cache || 0) + Number(m.output || 0)));
+                  const resolved = normHmSliceModel(m.model, null);
+                  if (tot > 0) byModel.set(resolved.label, { name: resolved.label, isUnattributed: Boolean(m.isUnattributed || resolved.isUnattributed), tokens: tot, input: Number(m.input || 0), cache: Number(m.cache || 0) });
+                }
+              }
+              const sortedM = Array.from(byModel.values()).sort((a, b) => b.tokens - a.tokens);
+              const mSum = sortedM.reduce((s, x) => s + x.tokens, 0) || totalRef;
+              const lvMap = [5, 4, 3, 2];
+              if (sortedM.length === 0) {
+                slices.push({ name: omHmTr('hmDyn.allModels', null, 'All Models'), tokens: summary.intervalTotal, pct: '100.0%', lv: 4, sub: copy.detailNoModels });
+              } else {
+                const top3 = sortedM.slice(0, 3);
+                top3.forEach((m, idx) => {
+                  const den = m.input + m.cache;
+                  const hit = den > 0 ? `${((m.cache / den) * 100).toFixed(1)}%` : '--';
+                  slices.push({
+                    name: m.name,
+                    tokens: m.tokens,
+                    pct: `${((m.tokens / mSum) * 100).toFixed(1)}%`,
+                    lv: lvMap[idx] || 2,
+                    sub: m.isUnattributed
+                      ? omHmTr('modelsUsage.unattributedNote', null, '"Unattributed" means local records contain no model metadata and does not prove requests were routed to another model.')
+                      : omHmTr('hmDyn.cacheHitSub', { hit }, `Cache ${hit}`)
+                  });
+                });
+                if (sortedM.length > 3) {
+                  const rest = sortedM.slice(3);
+                  const rTok = rest.reduce((s, x) => s + x.tokens, 0);
+                  const rInp = rest.reduce((s, x) => s + x.input, 0);
+                  const rCap = rest.reduce((s, x) => s + x.cache, 0);
+                  const hit = (rInp + rCap) > 0 ? `${((rCap / (rInp + rCap)) * 100).toFixed(1)}%` : '--';
+                  slices.push({
+                    name: omHmTr('hmDyn.othersModels', { n: rest.length }, `Others (${rest.length})`),
+                    tokens: rTok,
+                    pct: `${((rTok / mSum) * 100).toFixed(1)}%`,
+                    lv: 2,
+                    sub: omHmTr('hmDyn.cacheHitSub', { hit }, `Cache ${hit}`)
+                  });
+                }
+              }
+            } else if (activeDim === 'cache') {
+              const sumCache = spanEntries.reduce((s, x) => s + x.cache, 0);
+              const sumInput = spanEntries.reduce((s, x) => s + x.input, 0);
+              const sumOutput = spanEntries.reduce((s, x) => s + x.output, 0);
+              const ioTotal = Math.max(1, sumCache + sumInput + sumOutput);
+              const savedUsd = norm.cacheOverview?.savedUsd != null && norm.cacheOverview.savedUsd > 0
+                ? norm.cacheOverview.savedUsd
+                : (sumCache / 1e6) * (1.25 * 0.9);
               slices.push({
-                name: `W${String(w.wn).padStart(2, '0')} ${tag}`,
-                tokens: w.tokens,
-                pct: pctStr(w.tokens),
-                lv: [5, 4, 3][idx] || 2,
-                sub: omHmIsolateRtl(`${omHmFormatShortDot(w.wkKey)}–${omHmFormatShortDot(w.sun)}`, st.lang)
+                name: omHmTr('hmDyn.cacheReadTotal', null, 'Cache Read'),
+                tokens: sumCache,
+                pct: `${((sumCache / ioTotal) * 100).toFixed(1)}%`,
+                lv: 5,
+                sub: omHmTr('hmDyn.savedCost', { val: omHmFormatUsd(savedUsd, st.lang) }, `Saved ~${omHmFormatUsd(savedUsd, st.lang)}`)
               });
-            });
-            if (sortedWk.length > 3) {
-              const rest = sortedWk.slice(3);
-              const rTok = rest.reduce((s, x) => s + x.tokens, 0);
-              const rDays = rest.reduce((s, x) => s + x.activeDays, 0);
               slices.push({
-                name: omHmTr('hmDyn.otherWeeks', { n: rest.length }, `Other ${rest.length} weeks`),
-                tokens: rTok,
-                pct: pctStr(rTok),
+                name: omHmTr('hmDyn.uncachedInput', null, 'Uncached Input'),
+                tokens: sumInput,
+                pct: `${((sumInput / ioTotal) * 100).toFixed(1)}%`,
+                lv: 3,
+                sub: omHmTr('hmDyn.promptInputSub', null, 'Prompt input')
+              });
+              slices.push({
+                name: omHmTr('hmDyn.modelOutput', null, 'Model Output'),
+                tokens: sumOutput,
+                pct: `${((sumOutput / ioTotal) * 100).toFixed(1)}%`,
                 lv: 2,
-                sub: omHmTr('hmDyn.activeDaysCount', { n: rDays }, `${rDays} active days`)
+                sub: omHmTr('hmDyn.completionSub', null, 'Completion & reasoning')
               });
+            } else if (activeDim === 'month') {
+              const byMonth = new Map();
+              for (const e of spanEntries) {
+                if (e.tokens <= 0) continue;
+                const ym = e.date.slice(0, 7);
+                const cur = byMonth.get(ym) || { ym, tokens: 0, costUSD: 0 };
+                cur.tokens += e.tokens;
+                cur.costUSD += e.costUSD;
+                byMonth.set(ym, cur);
+              }
+              const sortedMo = Array.from(byMonth.values()).sort((a, b) => b.tokens - a.tokens);
+              const top3 = sortedMo.slice(0, 3);
+              top3.forEach((m, idx) => {
+                const [yy, mm] = m.ym.split('-');
+                slices.push({
+                  name: omHmFormatYearMonth(Number(yy), Number(mm)),
+                  tokens: m.tokens,
+                  pct: pctStr(m.tokens),
+                  lv: [5, 4, 3][idx] || 2,
+                  sub: omHmFormatUsd(m.costUSD, st.lang)
+                });
+              });
+              if (sortedMo.length > 3) {
+                const rest = sortedMo.slice(3);
+                const rTok = rest.reduce((s, x) => s + x.tokens, 0);
+                const rCost = rest.reduce((s, x) => s + x.costUSD, 0);
+                slices.push({
+                  name: omHmTr('hmDyn.otherMonths', { n: rest.length }, `Other ${rest.length} months`),
+                  tokens: rTok,
+                  pct: pctStr(rTok),
+                  lv: 2,
+                  sub: omHmFormatUsd(rCost, st.lang)
+                });
+              }
+            } else {
+              const byWeek = new Map();
+              for (const e of spanEntries) {
+                if (e.tokens <= 0) continue;
+                const dt = omHmParseYmd(e.date);
+                if (!dt) continue;
+                const mon = omHmGetMondayOfWeek(dt);
+                const wkKey = omHmFormatYmd(mon);
+                const wn = omHmGetIsoWeekNum(mon);
+                const cur = byWeek.get(wkKey) || { wkKey, wn, sun: omHmFormatYmd(omHmAddDays(mon, 6)), tokens: 0, activeDays: 0 };
+                cur.tokens += e.tokens;
+                cur.activeDays += 1;
+                byWeek.set(wkKey, cur);
+              }
+              const sortedWk = Array.from(byWeek.values()).sort((a, b) => b.tokens - a.tokens);
+              const top3 = sortedWk.slice(0, 3);
+              top3.forEach((w, idx) => {
+                const tag = idx === 0 ? omHmTr('hmDyn.peakWeek', null, 'Peak') : (idx === 1 ? omHmTr('hmDyn.runnerUpWeek', null, '2nd') : omHmTr('hmDyn.activeShort', null, 'High'));
+                slices.push({
+                  name: `W${String(w.wn).padStart(2, '0')} ${tag}`,
+                  tokens: w.tokens,
+                  pct: pctStr(w.tokens),
+                  lv: [5, 4, 3][idx] || 2,
+                  sub: omHmIsolateRtl(`${omHmFormatShortDot(w.wkKey)}–${omHmFormatShortDot(w.sun)}`, st.lang)
+                });
+              });
+              if (sortedWk.length > 3) {
+                const rest = sortedWk.slice(3);
+                const rTok = rest.reduce((s, x) => s + x.tokens, 0);
+                const rDays = rest.reduce((s, x) => s + x.activeDays, 0);
+                slices.push({
+                  name: omHmTr('hmDyn.otherWeeks', { n: rest.length }, `Other ${rest.length} weeks`),
+                  tokens: rTok,
+                  pct: pctStr(rTok),
+                  lv: 2,
+                  sub: omHmTr('hmDyn.activeDaysCount', { n: rDays }, `${rDays} active days`)
+                });
+              }
             }
           }
 
@@ -10764,7 +11312,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           panel.className = 'om-v-panel';
           panel.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
 
-          const sliceTotal = Math.max(1, slices.reduce((s, x) => s + x.tokens, 0));
+          const sliceTotal = Math.max(isQuota ? 0.0001 : 1, slices.reduce((s, x) => s + x.tokens, 0));
           const spec = doc.createElement('div');
           spec.className = 'om-v-spectrum';
           for (const sl of slices) {
@@ -10774,7 +11322,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             seg.style.width = `${w.toFixed(2)}%`;
             seg.style.backgroundColor = `var(--om-v-lvl-${sl.lv})`;
             seg.style.cursor = 'default';
-            seg.title = `${sl.name}: ${omHmShortTok(sl.tokens)} (${sl.pct})`;
+            seg.title = `${sl.name}: ${fmtCShort(sl.tokens)} (${sl.pct})`;
             const baseLabel = sl.name.split(':')[0];
             const fullText = `${baseLabel} · ${sl.pct}`;
             // 按实际文案视觉字符宽估算（中文算 1.8，英文算 1），防止 15% 左右窄段硬塞长模型名被左右裁切
@@ -10812,7 +11360,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             vRow.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:5px;font-variant-numeric:tabular-nums;';
             const vTok = doc.createElement('span');
             vTok.style.cssText = 'font-size:13px;font-weight:500;color:var(--om-hm-text);';
-            vTok.textContent = omHmShortTok(sl.tokens);
+            vTok.textContent = fmtCShort(sl.tokens);
             const vSub = doc.createElement('span');
             vSub.style.cssText = 'font-size:10px;color:var(--om-hm-muted);white-space:nowrap;';
             vSub.textContent = `${sl.pct} · ${sl.sub}`;
@@ -10843,8 +11391,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           const waterBarRefs = new Map();
           const renderWaterFocus = (dayObj, isHover) => {
-            const pct = ((dayObj.cumTokens / totalRef) * 100).toFixed(1);
-            whR.textContent = omHmIsolateRtl(`${dayObj.date} · ${omHmTr('hmDyn.cumulative', null, 'Cumulative')} ${pct}%`, st.lang);
+            const pctVal = ((dayObj.cumTokens / totalRef) * 100).toFixed(1);
+            whR.textContent = omHmIsolateRtl(`${dayObj.date} · ${omHmTr('hmDyn.cumulative', null, 'Cumulative')} ${pctVal}%`, st.lang);
             for (const [dk, refs] of waterBarRefs.entries()) {
               const sel = dk === dayObj.date;
               refs.wBar.style.backgroundColor = sel ? '#ffffff' : 'var(--om-v-lvl-3)';
@@ -10854,10 +11402,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             bannerSlot.replaceChildren();
             bannerSlot.appendChild(createDetailBanner({
               title: omHmIsolateRtl(`${dayObj.date} · ${omHmTr('hmDyn.dailyProgress', null, 'Daily Progress')}`, st.lang),
-              badge: omHmIsolateRtl(`${omHmTr('hmDyn.cumulative', null, 'Cumulative')} ${pct}%`, st.lang),
-              s1: `${copy.cumDayDelta}: +${omHmShortTok(dayObj.tokens)}`,
-              s2: `${copy.cumTotalLbl}: ${omHmShortTok(dayObj.cumTokens)}`,
-              s3: `${copy.detailCost}: ${omHmFormatUsd(dayObj.costUSD)}`,
+              badge: omHmIsolateRtl(`${omHmTr('hmDyn.cumulative', null, 'Cumulative')} ${pctVal}%`, st.lang),
+              s1: isQuota
+                ? `${copy.cumDayDelta}: ${dayObj.observed ? '+' + qm.formatAnnotated(dayObj.tokens, dayObj) : qm.label('missing')}`
+                : `${copy.cumDayDelta}: +${omHmShortTok(dayObj.tokens)}`,
+              s2: `${copy.cumTotalLbl}: ${fmtCShort(dayObj.cumTokens)}`,
+              s3: isQuota ? '' : `${copy.detailCost}: ${omHmFormatUsd(dayObj.costUSD)}`,
               isLocked: !isHover
             }));
           };
@@ -10872,7 +11422,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const colBtn = doc.createElement('button');
             colBtn.type = 'button';
             colBtn.className = 'om-v-c3-wcol';
-            colBtn.title = `${wd.date} · +${omHmShortTok(wd.tokens)} · ${copy.cumTotalLbl} ${omHmShortTok(wd.cumTokens)}`;
+            colBtn.title = isQuota
+              ? `${wd.date} · ${wd.observed ? '+' + qm.formatAnnotated(wd.tokens, wd) : qm.label('missing')} · ${copy.cumTotalLbl} ${qm.formatShort(wd.cumTokens)}`
+              : `${wd.date} · +${omHmShortTok(wd.tokens)} · ${copy.cumTotalLbl} ${omHmShortTok(wd.cumTokens)}`;
             const barBox = doc.createElement('div');
             barBox.className = 'om-v-c3-wbar-box';
             const wBar = doc.createElement('div');
@@ -10880,9 +11432,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             wBar.style.height = `${Math.max(8, Math.round((wd.cumTokens / totalRef) * 100))}%`;
             barBox.appendChild(wBar);
             const wCell = doc.createElement('div');
-            wCell.className = 'om-v-c3-wcell';
-            wCell.style.backgroundColor = wd.tokens > 0 ? `var(--om-v-lvl-${wd.qLevel})` : 'var(--unused-cell)';
-            if (wd.tokens <= 0) wCell.style.border = '1px solid var(--unused-border)';
+            const isUnobs = isQuota && !wd.observed;
+            wCell.className = `om-v-c3-wcell${isUnobs ? ' is-unobserved' : ''}`;
+            if (isQuota) {
+              wCell.setAttribute('data-quota-day-cell', 'true');
+              wCell.setAttribute('data-date', wd.date);
+              wCell.setAttribute('data-observed', String(wd.observed));
+              wCell.setAttribute('data-level', String(wd.baseLevel));
+              if (!isUnobs) wCell.style.backgroundColor = `var(--om-hm-lvl-${wd.baseLevel})`;
+            } else {
+              wCell.style.backgroundColor = wd.tokens > 0 ? `var(--om-v-lvl-${wd.qLevel})` : 'var(--unused-cell)';
+              if (wd.tokens <= 0) wCell.style.border = '1px solid var(--unused-border)';
+            }
             colBtn.appendChild(barBox);
             colBtn.appendChild(wCell);
             waterBarRefs.set(wd.date, { wBar, wCell });
@@ -10902,41 +11463,52 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           rootEl.appendChild(bannerSlot);
         }
       } else if (activeSubviewId === 'cum_4') {
-        // ---- 子样式 D：四档强度分仓 ----
+        // ---- 子样式 D：强度分仓 ----
         rootEl.setAttribute('data-om-v-cum-buckets', 'true');
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
         } else {
-          const posVals = spanEntries.map(d => d.tokens).filter(v => v > 0).sort((a, b) => a - b);
-          const pickQ = (q) => posVals.length ? posVals[Math.min(posVals.length - 1, Math.floor(q * (posVals.length - 1)))] : 0;
-          const burstThresh = Math.max(1, pickQ(0.85));
-          const highThresh = Math.max(1, Math.min(burstThresh, pickQ(0.5)));
+          const totalRef = Math.max(isQuota ? 0.0001 : 1, summary.intervalTotal);
+          const sumTok = (arr) => arr.reduce((s, x) => s + (x.observed ? x.tokens : 0), 0);
+          let bucketDefs;
+          let classifyEntry;
+          let activeBucketFilter;
 
-          const classifyBucket = (tok) => {
-            if (!(tok > 0)) return 'zero';
-            if (tok >= burstThresh) return 'burst';
-            if (tok >= highThresh && highThresh < burstThresh) return 'high';
-            return 'normal';
-          };
-
-          const bGroups = { burst: [], high: [], normal: [], zero: [] };
-          for (const d of spanEntries) bGroups[classifyBucket(d.tokens)].push(d);
-          const totalRef = Math.max(1, summary.intervalTotal);
-          const sumTok = (arr) => arr.reduce((s, x) => s + x.tokens, 0);
-          const bucketDefs = [
-            { id: 'burst', name: omHmTr('hmDyn.tierBurst', { val: omHmShortTok(burstThresh) }, `Peak (≥${omHmShortTok(burstThresh)})`), arr: bGroups.burst, dot: 'var(--om-v-lvl-5)' },
-            { id: 'high', name: omHmTr('hmDyn.tierHigh', { low: omHmShortTok(highThresh), high: omHmShortTok(burstThresh) }, `High (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})`), arr: bGroups.high, dot: 'var(--om-v-lvl-4)' },
-            { id: 'normal', name: omHmTr('hmDyn.tierNormal', { val: omHmShortTok(highThresh) }, `Regular (<${omHmShortTok(highThresh)})`), arr: bGroups.normal, dot: 'var(--om-v-lvl-2)' },
-            { id: 'zero', name: omHmTr('hmDyn.tierZero', null, 'Zero Usage Days (0)'), arr: bGroups.zero, dot: 'var(--unused-cell)' }
-          ].map(b => {
-            const tok = sumTok(b.arr);
-            return { ...b, days: b.arr.length, tokens: tok, pct: ((tok / totalRef) * 100).toFixed(1) };
-          });
+          if (isQuota) {
+            const qBuckets = qm.buildCumBuckets(spanEntries, totalRef);
+            bucketDefs = qBuckets.bucketDefs;
+            classifyEntry = qBuckets.classify;
+            activeBucketFilter = qm.getCumBucketFilter();
+          } else {
+            const posVals = spanEntries.map(d => d.tokens).filter(v => v > 0).sort((a, b) => a - b);
+            const pickQ = (q) => posVals.length ? posVals[Math.min(posVals.length - 1, Math.floor(q * (posVals.length - 1)))] : 0;
+            const burstThresh = Math.max(1, pickQ(0.85));
+            const highThresh = Math.max(1, Math.min(burstThresh, pickQ(0.5)));
+            classifyEntry = (entry) => {
+              const tok = entry.tokens;
+              if (!(tok > 0)) return 'zero';
+              if (tok >= burstThresh) return 'burst';
+              if (tok >= highThresh && highThresh < burstThresh) return 'high';
+              return 'normal';
+            };
+            const bGroups = { burst: [], high: [], normal: [], zero: [] };
+            for (const d of spanEntries) bGroups[classifyEntry(d)].push(d);
+            bucketDefs = [
+              { id: 'burst', name: omHmTr('hmDyn.tierBurst', { val: omHmShortTok(burstThresh) }, `Peak (≥${omHmShortTok(burstThresh)})`), arr: bGroups.burst, dot: 'var(--om-v-lvl-5)' },
+              { id: 'high', name: omHmTr('hmDyn.tierHigh', { low: omHmShortTok(highThresh), high: omHmShortTok(burstThresh) }, `High (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})`), arr: bGroups.high, dot: 'var(--om-v-lvl-4)' },
+              { id: 'normal', name: omHmTr('hmDyn.tierNormal', { val: omHmShortTok(highThresh) }, `Regular (<${omHmShortTok(highThresh)})`), arr: bGroups.normal, dot: 'var(--om-v-lvl-2)' },
+              { id: 'zero', name: omHmTr('hmDyn.tierZero', null, 'Zero Usage Days (0)'), arr: bGroups.zero, dot: 'var(--unused-cell)' }
+            ].map(b => {
+              const tok = sumTok(b.arr);
+              return { ...b, days: b.arr.length, tokens: tok, pct: ((tok / totalRef) * 100).toFixed(1) };
+            });
+            activeBucketFilter = st.cumBucketFilter;
+          }
 
           const bGrid = doc.createElement('div');
-          bGrid.className = 'om-v-c4-buckets';
+          bGrid.className = `om-v-c4-buckets${isQuota ? ' is-cols-5' : ''}`;
           for (const b of bucketDefs) {
-            const isAct = st.cumBucketFilter === b.id;
+            const isAct = activeBucketFilter === b.id;
             const btn = doc.createElement('button');
             btn.type = 'button';
             btn.className = `om-v-c4-bcard${isAct ? ' is-active' : ''}`;
@@ -10949,6 +11521,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             dot.style.cssText = `width:9px;height:9px;border-radius:2.5px;flex-shrink:0;background:${b.dot};${b.id === 'zero' ? 'border:1px solid var(--unused-border);' : ''}`;
             const nm = doc.createElement('span');
             nm.style.cssText = 'overflow:hidden;text-overflow:ellipsis;';
+            nm.setAttribute('data-om-v-bucket-name', 'true');
             nm.textContent = b.name;
             hRow.appendChild(dot);
             hRow.appendChild(nm);
@@ -10957,9 +11530,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             vRow.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums;';
             const vT = doc.createElement('span');
             vT.style.cssText = 'font-size:13.5px;font-weight:500;color:var(--om-hm-text);';
-            vT.textContent = omHmShortTok(b.tokens);
+            vT.setAttribute('data-om-v-bucket-val', 'true');
+            vT.textContent = fmtCCompact(b.tokens);
             const vS = doc.createElement('span');
             vS.style.cssText = 'font-size:10.5px;color:var(--om-v-accent);';
+            vS.setAttribute('data-om-v-bucket-sub', 'true');
             vS.textContent = omHmIsolateRtl(`${b.days}d · ${b.pct}%`, st.lang);
             vRow.appendChild(vT);
             vRow.appendChild(vS);
@@ -10967,7 +11542,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             btn.appendChild(hRow);
             btn.appendChild(vRow);
             btn.addEventListener('click', () => {
-              st.cumBucketFilter = st.cumBucketFilter === b.id ? 'all' : b.id;
+              const nextF = activeBucketFilter === b.id ? 'all' : b.id;
+              if (isQuota) qm.setCumBucketFilter(nextF);
+              else st.cumBucketFilter = nextF;
               notifyNavState();
               renderAll();
             });
@@ -10975,13 +11552,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
           rootEl.appendChild(bGrid);
 
-          const sortedDesc = spanEntries.slice().sort((a, b) => b.tokens - a.tokens);
-          const top5N = Math.min(5, sortedDesc.length);
-          const top5Share = ((sumTok(sortedDesc.slice(0, top5N)) / totalRef) * 100).toFixed(1);
+          const rankPool = isQuota ? spanEntries.filter(d => d.observed) : spanEntries;
+          const sortedObservedDesc = rankPool.slice().sort((a, b) => b.tokens - a.tokens);
+          const sortedDesc = isQuota
+            ? [...sortedObservedDesc, ...spanEntries.filter(d => !d.observed)]
+            : sortedObservedDesc;
+          const top5N = Math.min(5, sortedObservedDesc.length);
+          const top5Share = ((sumTok(sortedObservedDesc.slice(0, top5N)) / totalRef) * 100).toFixed(1);
           const selDay = (st.cumBucketSelectedDate && spanEntries.find(d => d.date === st.cumBucketSelectedDate))
-            || sortedDesc[0]
+            || sortedObservedDesc[0]
             || spanEntries[spanEntries.length - 1];
-          const matchFilter = (d) => st.cumBucketFilter === 'all' || classifyBucket(d.tokens) === st.cumBucketFilter;
+          const matchFilter = (d) => activeBucketFilter === 'all' || classifyEntry(d) === activeBucketFilter;
 
           const tracksPanel = doc.createElement('div');
           tracksPanel.className = 'om-v-panel';
@@ -10994,19 +11575,34 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           t1Lbl.textContent = omHmIsolateRtl(`${omHmTr('hmDyn.rank', null, 'Rank')} (Top ${top5N} = ${top5Share}%)`, st.lang);
           t1Box.appendChild(t1Lbl);
 
-          const baseW = Math.max((sortedDesc[0]?.tokens || 1) * 0.04, 1);
-          const wTotal = sortedDesc.reduce((s, d) => s + Math.max(d.tokens, baseW), 0) || 1;
+          const baseW = Math.max((sortedDesc[0]?.tokens || 1) * 0.04, isQuota ? 0.2 : 1);
+          const wTotal = sortedDesc.reduce((s, d) => s + Math.max(d.observed ? d.tokens : 0, baseW), 0) || 1;
           const paretoBar = doc.createElement('div');
           paretoBar.className = 'om-v-spectrum';
           for (const d of sortedDesc) {
-            const wPct = (Math.max(d.tokens, baseW) / wTotal) * 100;
+            const isUnobs = isQuota && !d.observed;
+            const wPct = (Math.max(d.observed ? d.tokens : 0, baseW) / wTotal) * 100;
             const seg = doc.createElement('button');
             seg.type = 'button';
-            seg.className = `om-v-spec-seg${d.date === selDay.date ? ' is-selected' : ''}`;
+            seg.className = `om-v-spec-seg${d.date === selDay.date ? ' is-selected' : ''}${isUnobs ? ' is-unobserved' : ''}`;
             seg.style.width = `${wPct.toFixed(3)}%`;
-            seg.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
+            if (isQuota) {
+              seg.setAttribute('data-quota-day-cell', 'true');
+              seg.setAttribute('data-date', d.date);
+              seg.setAttribute('data-observed', String(d.observed));
+              seg.setAttribute('data-level', String(d.baseLevel));
+              if (isUnobs) {
+                seg.style.backgroundColor = 'transparent';
+                seg.style.border = '1px dashed var(--om-hm-border)';
+              } else {
+                seg.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
+              }
+              seg.title = `${d.date} · ${d.observed ? qm.formatAnnotated(d.tokens, d) : qm.label('missing')}`;
+            } else {
+              seg.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
+              seg.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
+            }
             seg.style.opacity = matchFilter(d) ? '1' : '0.15';
-            seg.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
             seg.addEventListener('click', () => {
               st.cumBucketSelectedDate = d.date;
               notifyNavState();
@@ -11029,13 +11625,23 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           t2Grid.className = 'om-v-c4-timegrid';
           t2Grid.style.gridTemplateColumns = `repeat(${Math.max(1, t2Days.length)}, minmax(0, 1fr))`;
           for (const d of t2Days) {
+            const isUnobs = isQuota && !d.observed;
             const cell = doc.createElement('button');
             cell.type = 'button';
-            cell.className = `om-v-c4-tcell${d.date === selDay.date ? ' is-selected' : ''}`;
-            cell.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
-            if (d.tokens <= 0) cell.style.border = '1px solid var(--unused-border)';
+            cell.className = `om-v-c4-tcell${d.date === selDay.date ? ' is-selected' : ''}${isUnobs ? ' is-unobserved' : ''}`;
+            if (isQuota) {
+              cell.setAttribute('data-quota-day-cell', 'true');
+              cell.setAttribute('data-date', d.date);
+              cell.setAttribute('data-observed', String(d.observed));
+              cell.setAttribute('data-level', String(d.baseLevel));
+              if (!isUnobs) cell.style.backgroundColor = `var(--om-hm-lvl-${d.baseLevel})`;
+              cell.title = `${d.date} · ${d.observed ? qm.formatAnnotated(d.tokens, d) : qm.label('missing')}`;
+            } else {
+              cell.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
+              if (d.tokens <= 0) cell.style.border = '1px solid var(--unused-border)';
+              cell.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
+            }
             cell.style.opacity = matchFilter(d) ? '1' : '0.15';
-            cell.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
             cell.addEventListener('click', () => {
               st.cumBucketSelectedDate = d.date;
               notifyNavState();
@@ -11046,14 +11652,22 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           t2Box.appendChild(t2Grid);
           tracksPanel.appendChild(t2Box);
           rootEl.appendChild(tracksPanel);
+          if (isQuota) {
+            quotaThresholdSyncHooks.push((nextSpec) => {
+              qm.syncCum4Preview(bGrid, tracksPanel, spanEntries, totalRef, activeBucketFilter, nextSpec);
+            });
+          }
 
-          const rankNum = sortedDesc.findIndex(x => x.date === selDay.date) + 1;
+          const obsRankIdx = sortedObservedDesc.findIndex(x => x.date === selDay.date);
+          const rankBadge = obsRankIdx >= 0
+            ? omHmIsolateRtl(`${omHmTr('hmDyn.rank', null, 'Rank')} #${obsRankIdx + 1} / ${sortedObservedDesc.length}`, st.lang)
+            : (isQuota ? qm.label('missing') : '');
           rootEl.appendChild(createDetailBanner({
             title: omHmIsolateRtl(`${omHmTr('hmDyn.selectedDay', null, 'Selected Day')}: ${selDay.date}`, st.lang),
-            badge: omHmIsolateRtl(`${omHmTr('hmDyn.rank', null, 'Rank')} #${rankNum} / ${sortedDesc.length}`, st.lang),
-            s1: `${copy.detailTotal}: ${omHmShortTok(selDay.tokens)}`,
-            s2: `${copy.cumShareLbl}: ${((selDay.tokens / totalRef) * 100).toFixed(2)}%`,
-            s3: `${copy.detailCost}: ${omHmFormatUsd(selDay.costUSD)}`,
+            badge: rankBadge,
+            s1: `${copy.detailTotal}: ${isQuota ? (selDay.observed ? qm.formatAnnotated(selDay.tokens, selDay) : '—') : omHmShortTok(selDay.tokens)}`,
+            s2: `${copy.cumShareLbl}: ${selDay.observed ? ((selDay.tokens / totalRef) * 100).toFixed(2) + '%' : '—'}`,
+            s3: isQuota ? '' : `${copy.detailCost}: ${omHmFormatUsd(selDay.costUSD)}`,
             isLocked: true,
             extraButtons: [{
               label: copy.cumLocateDaily,
@@ -11071,8 +11685,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const totalBig = doc.createElement('span');
         totalBig.className = 'om-hm-cum-total-big';
         totalBig.setAttribute('data-om-hm-cum-total', String(summary.intervalTotal));
-        totalBig.textContent = `${omHmShortTok(summary.intervalTotal)} Tokens`;
-        totalBig.title = `${summary.intervalTotal.toLocaleString()} Tokens`;
+        if (isQuota) {
+          totalBig.setAttribute('data-qa-period-total', 'true');
+          totalBig.textContent = qm.formatTotal(summary.intervalTotal, summary.hasEstimated, summary.observedDays > 0);
+          totalBig.title = totalBig.textContent;
+        } else {
+          totalBig.textContent = `${omHmShortTok(summary.intervalTotal)} Tokens`;
+          totalBig.title = `${summary.intervalTotal.toLocaleString()} Tokens`;
+        }
 
         const metaText = doc.createElement('span');
         metaText.className = 'om-hm-meta';
@@ -11090,16 +11710,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         const headCost = doc.createElement('span');
         headCost.className = 'om-hm-cum-head-cost';
-        headCost.textContent = omHmFormatUsd(rangeStats.totalCostUSD);
+        headCost.textContent = isQuota
+          ? qm.label('weekEquiv', { n: (summary.intervalTotal / 100).toFixed(2) })
+          : omHmFormatUsd(rangeStats.totalCostUSD);
         headRow.appendChild(headLeft);
         headRow.appendChild(headCost);
         rootEl.appendChild(headRow);
 
-        // 5.2 跨账号对数量级尺 (10M / 100M / 1B / 10B / 100B)
+        // 5.2 量级尺（Token: 10M..100B；Quota: 10% – 100% (1w) – 500% – 2000% – 10000%）
         const rulerCard = doc.createElement('div');
         rulerCard.className = 'om-hm-cum-ruler-card';
         rulerCard.setAttribute('data-om-hm-cum-ruler', 'true');
         rulerCard.setAttribute('data-ruler-status', summary.ruler.status);
+        if (isQuota) rulerCard.setAttribute('data-ruler-metric', 'quota');
 
         const rulerTop = doc.createElement('div');
         rulerTop.className = 'om-hm-cum-ruler-top';
@@ -11109,15 +11732,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         rulerBadge.className = 'om-hm-cum-ruler-badge';
         if (summary.ruler.status === 'zero') {
           rulerBadge.classList.add('is-zero');
-          rulerBadge.textContent = copy.cumZeroVal;
+          rulerBadge.textContent = isQuota ? '0%' : copy.cumZeroVal;
         } else if (summary.ruler.status === 'below_min') {
           rulerBadge.classList.add('is-below-min');
-          rulerBadge.textContent = omHmFmtTpl(copy.cumBelowMin, { val: omHmShortTok(summary.intervalTotal) });
+          rulerBadge.textContent = omHmFmtTpl(copy.cumBelowMin, { val: fmtCShort(summary.intervalTotal) });
         } else if (summary.ruler.status === 'above_max') {
           rulerBadge.classList.add('is-above-max');
-          rulerBadge.textContent = omHmFmtTpl(copy.cumAboveMax, { val: omHmShortTok(summary.intervalTotal) });
+          rulerBadge.textContent = omHmFmtTpl(copy.cumAboveMax, { val: fmtCShort(summary.intervalTotal) });
         } else {
-          rulerBadge.textContent = omHmShortTok(summary.intervalTotal);
+          rulerBadge.textContent = fmtCShort(summary.intervalTotal);
         }
         rulerTop.appendChild(rulerLbl);
         rulerTop.appendChild(rulerBadge);
@@ -11189,7 +11812,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             });
             peakChipsRow.appendChild(chip);
           });
-          const firstZeroSeg = summary.segments.find(s => s.isZero);
+          const firstZeroSeg = summary.segments.find(s => s.isZero && (!isQuota || !s.isUnobserved));
           if (firstZeroSeg) {
             const zChip = doc.createElement('button');
             zChip.type = 'button';
@@ -11272,7 +11895,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               segBtn.setAttribute('data-cum-key', seg.key);
               segBtn.setAttribute('data-tokens', String(seg.tokens));
               segBtn.setAttribute('data-width-pct', seg.stripWidthPct.toFixed(4));
-              segBtn.title = `${dateTitle} · ${deltaLbl}: +${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl}: ${omHmShortTok(seg.cumulativeTokens)}`;
+              segBtn.title = `${dateTitle} · ${deltaLbl}: +${fmtCShort(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl}: ${fmtCShort(seg.cumulativeTokens)}`;
 
               if (!isNarrow && seg.stripWidthPct >= 10) {
                 const lbl = doc.createElement('span');
@@ -11286,7 +11909,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               const onEnter = () => {
                 st.cumHoveredKey = seg.key;
                 syncCumActive();
-                hoverBar.textContent = `${dateTitle} · +${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl} ${omHmShortTok(seg.cumulativeTokens)}`;
+                hoverBar.textContent = `${dateTitle} · +${fmtCShort(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl} ${fmtCShort(seg.cumulativeTokens)}`;
               };
               const onLeave = () => {
                 if (st.cumHoveredKey === seg.key) st.cumHoveredKey = null;
@@ -11323,9 +11946,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             slotBtn.style.left = `${seg.equidistantPct.toFixed(4)}%`;
             slotBtn.setAttribute('data-cum-key', seg.key);
             if (seg.isZero) slotBtn.setAttribute('data-zero', 'true');
-            slotBtn.title = `${seg.startDate}: ${seg.isZero ? '0 Tokens' : omHmShortTok(seg.tokens)}`;
+            if (isQuota && seg.isUnobserved) slotBtn.setAttribute('data-unobserved', 'true');
+            slotBtn.title = isQuota
+              ? `${seg.startDate}: ${seg.isUnobserved ? qm.label('missing') : fmtCShort(seg.tokens)}`
+              : `${seg.startDate}: ${seg.isZero ? '0 Tokens' : omHmShortTok(seg.tokens)}`;
 
-            if (seg.isZero) {
+            if (isQuota && seg.isUnobserved) {
+              const um = doc.createElement('span');
+              um.className = 'om-hm-cum-axis-zero';
+              um.textContent = '○';
+              slotBtn.appendChild(um);
+            } else if (seg.isZero) {
               const zm = doc.createElement('span');
               zm.className = 'om-hm-cum-axis-zero';
               zm.textContent = '✕';
@@ -11342,7 +11973,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             if (isFirst || isLast || (canPlaceMid && (seg.isZero || seg.isPeak))) {
               const lbl = doc.createElement('span');
               lbl.className = 'om-hm-cum-axis-lbl';
-              lbl.textContent = seg.isZero ? `${omHmFormatShortDot(seg.startDate)}(0)` : omHmFormatShortDot(seg.startDate);
+              lbl.textContent = seg.isZero && !(isQuota && seg.isUnobserved)
+                ? `${omHmFormatShortDot(seg.startDate)}(0)`
+                : omHmFormatShortDot(seg.startDate);
               slotBtn.appendChild(lbl);
               lastShownLblPct = seg.equidistantPct;
             }
@@ -11350,7 +11983,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const onAxisEnter = () => {
               st.cumHoveredKey = seg.key;
               syncCumActive();
-              hoverBar.textContent = `${dateTitle} · ${seg.isZero ? '0 Tokens' : `+${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%)`}`;
+              hoverBar.textContent = isQuota
+                ? `${dateTitle} · ${seg.isUnobserved ? qm.label('missing') : `+${fmtCShort(seg.tokens)} (${seg.sharePct.toFixed(1)}%)`}`
+                : `${dateTitle} · ${seg.isZero ? '0 Tokens' : `+${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%)`}`;
             };
             const onAxisLeave = () => {
               if (st.cumHoveredKey === seg.key) st.cumHoveredKey = null;
@@ -11396,9 +12031,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const deltaLbl = summary.grouping === 'weekly' ? copy.cumWeekSum : copy.cumDayDelta;
             for (const piece of [
               { strong: titleDate },
-              { lbl: `${deltaLbl}: `, strong: `+${omHmShortTok(displaySeg.tokens)}` },
+              { lbl: `${deltaLbl}: `, strong: (isQuota && displaySeg.isUnobserved) ? qm.label('missing') : `+${fmtCShort(displaySeg.tokens)}` },
               { lbl: `${copy.cumShareLbl}: `, strong: `${displaySeg.sharePct.toFixed(1)}%` },
-              { lbl: `${copy.cumTotalLbl}: `, strong: omHmShortTok(displaySeg.cumulativeTokens) }
+              { lbl: `${copy.cumTotalLbl}: `, strong: fmtCShort(displaySeg.cumulativeTokens) }
             ]) {
               const sp = doc.createElement('span');
               if (piece.lbl) {
@@ -11484,9 +12119,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                 const lD = doc.createElement('span');
                 lD.textContent = omHmFormatShortDot(dayObj.date);
                 const rD = doc.createElement('span');
-                rD.textContent = dayObj.tokens > 0
-                  ? `${omHmShortTok(dayObj.tokens)} (${dayObj.sharePct.toFixed(1)}%)`
-                  : copy.cumZeroDayBadge;
+                if (isQuota) {
+                  rD.textContent = !dayObj.observed
+                    ? qm.label('missing')
+                    : (dayObj.tokens > 0 ? `${qm.formatShort(dayObj.tokens)} (${dayObj.sharePct.toFixed(1)}%)` : '0%');
+                } else {
+                  rD.textContent = dayObj.tokens > 0
+                    ? `${omHmShortTok(dayObj.tokens)} (${dayObj.sharePct.toFixed(1)}%)`
+                    : copy.cumZeroDayBadge;
+                }
                 dayBtn.appendChild(lD);
                 dayBtn.appendChild(rD);
                 dayBtn.addEventListener('click', () => locateDayInDaily(dayObj.date));
@@ -11504,13 +12145,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     frag.appendChild(stageEl);
 
-    // 3. 区间汇总栏（保持原有区间合计 / 预估费用 / 折合每天 / 活跃日均；cum_1 顶部已有总量/费用时避免重复）
-    const sumStats = computeRangeStats(summaryDateKeys, norm);
+    // 2.5 周额度说明与整周等效 Token 估算折叠卡（位于主舞台与区间汇总之间，不遮挡底部汇总与色阶抽屉）
+    activity?.renderFooterExtras?.(frag, st.range, activeSubviewId, win.todayKey);
+
+    // 3. 区间汇总栏（Token：区间合计 / 预估费用 / 折合每天 / 活跃日均；Quota：累计周额度 / 活跃已观测 / 观测日均 / 活跃日均）
     const sumBar = doc.createElement('div');
     sumBar.className = 'om-hm-summary-bar';
     sumBar.setAttribute('data-om-hm-summary', 'true');
-    sumBar.setAttribute('data-summary-tokens', String(sumStats.totalTokens));
-    sumBar.setAttribute('data-summary-active-days', String(sumStats.activeDays));
 
     const addSumItem = (lbl, val, attrName) => {
       const it = doc.createElement('span');
@@ -11526,12 +12167,20 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       it.appendChild(vEl);
       sumBar.appendChild(it);
     };
-    if (st.range !== 'all' || activeSubviewId !== 'cum_1') {
-      addSumItem(copy.summaryTotalPrefix, `${omHmShortTok(sumStats.totalTokens)} Tokens`, 'data-om-hm-sum-tokens');
-      addSumItem(copy.summaryCostPrefix, omHmFormatUsd(sumStats.totalCostUSD, st.lang), 'data-om-hm-sum-cost');
+
+    if (isQuota) {
+      qm.populateSummaryBar(sumBar, summaryDateKeys, st.range, activeSubviewId, copy, addSumItem);
+    } else {
+      const sumStats = computeRangeStats(summaryDateKeys, norm);
+      sumBar.setAttribute('data-summary-tokens', String(sumStats.totalTokens));
+      sumBar.setAttribute('data-summary-active-days', String(sumStats.activeDays));
+      if (st.range !== 'all' || activeSubviewId !== 'cum_1') {
+        addSumItem(copy.summaryTotalPrefix, `${omHmShortTok(sumStats.totalTokens)} Tokens`, 'data-om-hm-sum-tokens');
+        addSumItem(copy.summaryCostPrefix, omHmFormatUsd(sumStats.totalCostUSD, st.lang), 'data-om-hm-sum-cost');
+      }
+      addSumItem(copy.summaryDailyAvgPrefix, omHmFormatUsd(sumStats.dailyAverageUSD, st.lang), 'data-om-hm-sum-daily-avg');
+      addSumItem(copy.summaryActiveAvgPrefix, `${omHmFormatUsd(sumStats.activeDailyAverageUSD, st.lang)} (${sumStats.activeDays} ${copy.summaryDaysSuffix})`, 'data-om-hm-sum-active-avg');
     }
-    addSumItem(copy.summaryDailyAvgPrefix, omHmFormatUsd(sumStats.dailyAverageUSD, st.lang), 'data-om-hm-sum-daily-avg');
-    addSumItem(copy.summaryActiveAvgPrefix, `${omHmFormatUsd(sumStats.activeDailyAverageUSD, st.lang)} (${sumStats.activeDays} ${copy.summaryDaysSuffix})`, 'data-om-hm-sum-active-avg');
     frag.appendChild(sumBar);
 
     // 4. 底部交互提示 + 5 档图例 + 色阶自定义入口
@@ -11584,51 +12233,58 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       }
     };
 
+    const syncQuotaThresholdsInPlace = (nextSpec) => {
+      if (isQuota) qm.syncThresholdsInPlace(cellByDate, nextSpec, copy, quotaThresholdSyncHooks);
+    };
+
     const footRight = doc.createElement('div');
     footRight.style.cssText = 'display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;';
-    const legend = doc.createElement('span');
-    legend.className = 'om-hm-legend';
-    legend.setAttribute('data-om-hm-legend', 'true');
-    legend.title = copy.paletteLegendTitle;
-    const lessTxt = doc.createElement('span');
-    lessTxt.textContent = copy.less;
-    legend.appendChild(lessTxt);
-    for (let l = 0; l < 5; l++) {
-      const slotKey = `heatLvl${l}`;
-      const sw = doc.createElement('button');
-      sw.type = 'button';
-      sw.className = 'om-hm-legend-swatch heat-leg-swatch';
-      sw.setAttribute('data-om-hm-legend-lvl', String(l));
-      sw.setAttribute('data-color-slot', slotKey);
-      sw.setAttribute('data-custom', String(Boolean(getSlotCustomValue(slotKey))));
-      const lvlLabel = (copy.paletteLvlSwatchLabels && copy.paletteLvlSwatchLabels[l]) || `${copy.paletteLevelPrefix} ${l + 1}`;
-      const tierRangeLabel = classicScaleSpec.tierRangeLabels[l] || '';
-      sw.setAttribute('data-color-label', lvlLabel);
-      sw.setAttribute('data-range-label', tierRangeLabel);
-      sw.title = `${lvlLabel} · ${tierRangeLabel} · ${copy.paletteLegendTitle}`;
-      sw.style.background = effectiveScale[l];
-      sw.style.setProperty('--swatch-color', effectiveScale[l]);
-      sw.addEventListener('click', (ev) => {
-        ev?.stopPropagation?.();
-        if (!st.paletteOpen) {
-          st.paletteOpen = true;
-          notifyNavState();
-          renderAll();
-          const swInEditor = wrap.querySelector?.(`[data-om-hm-swatch="${slotKey}"]`) || wrap.querySelector?.(`[data-om-hm-legend-lvl="${l}"]`) || sw;
+    if (!isSlotsLine) {
+      const legend = doc.createElement('span');
+      legend.className = 'om-hm-legend';
+      legend.setAttribute('data-om-hm-legend', 'true');
+      legend.title = copy.paletteLegendTitle;
+      const lessTxt = doc.createElement('span');
+      lessTxt.textContent = copy.less;
+      legend.appendChild(lessTxt);
+      for (let l = 0; l < 5; l++) {
+        const slotKey = `heatLvl${l}`;
+        const sw = doc.createElement('button');
+        sw.type = 'button';
+        sw.className = 'om-hm-legend-swatch heat-leg-swatch';
+        sw.setAttribute('data-om-hm-legend-lvl', String(l));
+        sw.setAttribute('data-color-slot', slotKey);
+        sw.setAttribute('data-custom', String(Boolean(getSlotCustomValue(slotKey))));
+        if (isQuota) sw.setAttribute('data-quota-range', String(l));
+        const lvlLabel = (copy.paletteLvlSwatchLabels && copy.paletteLvlSwatchLabels[l]) || `${copy.paletteLevelPrefix} ${l + 1}`;
+        const tierRangeLabel = activeScaleSpec.tierRangeLabels[l] || '';
+        sw.setAttribute('data-color-label', lvlLabel);
+        sw.setAttribute('data-range-label', tierRangeLabel);
+        sw.title = `${lvlLabel} · ${tierRangeLabel} · ${copy.paletteLegendTitle}`;
+        sw.style.background = effectiveScale[l];
+        sw.style.setProperty('--swatch-color', effectiveScale[l]);
+        sw.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          if (!st.paletteOpen) {
+            st.paletteOpen = true;
+            notifyNavState();
+            renderAll();
+            const swInEditor = wrap.querySelector?.(`[data-om-hm-swatch="${slotKey}"]`) || wrap.querySelector?.(`[data-om-hm-legend-lvl="${l}"]`) || sw;
+            const inpInEditor = wrap.querySelector?.(`[data-om-hm-input="${slotKey}"]`) || null;
+            openSlotPickerFromProfile(slotKey, swInEditor, lvlLabel, inpInEditor);
+            return;
+          }
+          const swInEditor = wrap.querySelector?.(`[data-om-hm-swatch="${slotKey}"]`) || sw;
           const inpInEditor = wrap.querySelector?.(`[data-om-hm-input="${slotKey}"]`) || null;
           openSlotPickerFromProfile(slotKey, swInEditor, lvlLabel, inpInEditor);
-          return;
-        }
-        const swInEditor = wrap.querySelector?.(`[data-om-hm-swatch="${slotKey}"]`) || sw;
-        const inpInEditor = wrap.querySelector?.(`[data-om-hm-input="${slotKey}"]`) || null;
-        openSlotPickerFromProfile(slotKey, swInEditor, lvlLabel, inpInEditor);
-      });
-      legend.appendChild(sw);
+        });
+        legend.appendChild(sw);
+      }
+      const moreTxt = doc.createElement('span');
+      moreTxt.textContent = copy.more;
+      legend.appendChild(moreTxt);
+      footRight.appendChild(legend);
     }
-    const moreTxt = doc.createElement('span');
-    moreTxt.textContent = copy.more;
-    legend.appendChild(moreTxt);
-    footRight.appendChild(legend);
 
     if (st.opts.showPaletteEditor !== false) {
       if (st.range === 'month') {
@@ -11842,141 +12498,152 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       presetBar.appendChild(presetGroup);
       editor.appendChild(presetBar);
 
-      // 5.1b 分档基准控制条（默认自动相对分位 quantile / 固定绝对阈值 absolute + 3 个可编辑阈值输入框 + 3 套快捷预设）
-      const threshBar = doc.createElement('div');
-      threshBar.className = 'om-hm-threshold-bar';
-      threshBar.setAttribute('data-om-hm-threshold-bar', 'true');
-      threshBar.setAttribute('data-threshold-mode', st.heatThresholdConfig.mode);
-
-      const threshTopRow = doc.createElement('div');
-      threshTopRow.className = 'om-hm-threshold-row';
-      const threshLbl = doc.createElement('span');
-      threshLbl.className = 'om-hm-preset-lbl';
-      threshLbl.textContent = copy.thresholdBaseLabel;
-      const threshModeGroup = doc.createElement('div');
-      threshModeGroup.className = 'om-hm-preset-group';
-      threshModeGroup.setAttribute('data-om-hm-threshold-mode-group', 'true');
-
-      for (const mSpec of [
-        { mode: 'quantile', label: copy.thresholdModeQuantile },
-        { mode: 'absolute', label: copy.thresholdModeAbsolute }
-      ]) {
-        const mBtn = doc.createElement('button');
-        mBtn.type = 'button';
-        mBtn.className = 'om-hm-preset-btn';
-        mBtn.setAttribute('data-om-hm-threshold-mode', mSpec.mode);
-        mBtn.setAttribute('data-active', String(st.heatThresholdConfig.mode === mSpec.mode));
-        mBtn.setAttribute('aria-pressed', String(st.heatThresholdConfig.mode === mSpec.mode));
-        mBtn.textContent = mSpec.label;
-        mBtn.addEventListener('click', (ev) => {
-          ev?.stopPropagation?.();
-          if (st.heatThresholdConfig.mode === mSpec.mode) return;
-          st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
-            ...st.heatThresholdConfig,
-            mode: mSpec.mode
-          });
-          renderAll();
+      // 5.1b 分档基准控制条（Token：分位/绝对 M-unit；Quota：固定 5/15/25% / 相对分位 / 自定义百分比）
+      if (isQuota) {
+        activity.renderPaletteThresholdBar(editor, win.todayKey, {
+          copy,
+          onPreview: syncQuotaThresholdsInPlace,
+          onCommit: (focusSel) => {
+            renderAll();
+            if (focusSel) wrap.querySelector?.(focusSel)?.focus?.({ preventScroll: true });
+          }
         });
-        threshModeGroup.appendChild(mBtn);
-      }
-      threshTopRow.appendChild(threshLbl);
-      threshTopRow.appendChild(threshModeGroup);
-      threshBar.appendChild(threshTopRow);
+      } else {
+        const threshBar = doc.createElement('div');
+        threshBar.className = 'om-hm-threshold-bar';
+        threshBar.setAttribute('data-om-hm-threshold-bar', 'true');
+        threshBar.setAttribute('data-threshold-mode', st.heatThresholdConfig.mode);
 
-      if (st.heatThresholdConfig.mode === 'absolute') {
-        const threshCustomRow = doc.createElement('div');
-        threshCustomRow.className = 'om-hm-threshold-row';
-        threshCustomRow.setAttribute('data-om-hm-threshold-custom', 'true');
+        const threshTopRow = doc.createElement('div');
+        threshTopRow.className = 'om-hm-threshold-row';
+        const threshLbl = doc.createElement('span');
+        threshLbl.className = 'om-hm-preset-lbl';
+        threshLbl.textContent = copy.thresholdBaseLabel;
+        const threshModeGroup = doc.createElement('div');
+        threshModeGroup.className = 'om-hm-preset-group';
+        threshModeGroup.setAttribute('data-om-hm-threshold-mode-group', 'true');
 
-        const inputsGroup = doc.createElement('div');
-        inputsGroup.className = 'om-hm-threshold-inputs';
-        const cutsLbl = doc.createElement('span');
-        cutsLbl.className = 'om-hm-preset-lbl';
-        cutsLbl.textContent = copy.thresholdCutsLabel;
-        inputsGroup.appendChild(cutsLbl);
-
-        const boundaryNames = ['L1/L2', 'L2/L3', 'L3/L4'];
-        const threshInputEls = [];
-        for (let ti = 0; ti < 3; ti++) {
-          const inpWrap = doc.createElement('label');
-          inpWrap.className = 'om-hm-threshold-inp-wrap';
-          const bTag = doc.createElement('span');
-          bTag.textContent = boundaryNames[ti];
-          const numInp = doc.createElement('input');
-          numInp.type = 'number';
-          numInp.min = '0.01';
-          numInp.step = 'any';
-          numInp.className = 'om-hm-threshold-inp';
-          numInp.setAttribute('data-om-hm-threshold-input', String(ti));
-          numInp.setAttribute('aria-label', `${boundaryNames[ti]} (M Tokens)`);
-          numInp.value = String(st.heatThresholdConfig.thresholdsM[ti]);
-          const unitSpan = doc.createElement('span');
-          unitSpan.textContent = 'M';
-          numInp.addEventListener('input', () => {
-            const draft = st.heatThresholdConfig.thresholdsM.slice();
-            const parsedVal = Number(numInp.value);
-            if (!Number.isFinite(parsedVal) || parsedVal <= 0) return;
-            draft[ti] = parsedVal;
-            st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
-              mode: 'absolute',
-              thresholdsM: draft
-            });
-            const nextSpec = omHmBuildClassicScaleSpec(allPositiveInLedger, st.heatThresholdConfig);
-            syncClassicThresholdsInPlace(nextSpec);
-          });
-          numInp.addEventListener('change', () => {
-            const draft = threshInputEls.map((elInp, idx) => {
-              const v = Number(elInp.value);
-              return Number.isFinite(v) && v > 0 ? v : st.heatThresholdConfig.thresholdsM[idx];
-            });
-            st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
-              mode: 'absolute',
-              thresholdsM: draft
-            });
-            renderAll();
-          });
-          threshInputEls.push(numInp);
-          inpWrap.appendChild(bTag);
-          inpWrap.appendChild(numInp);
-          inpWrap.appendChild(unitSpan);
-          inputsGroup.appendChild(inpWrap);
-        }
-
-        const quickGroup = doc.createElement('div');
-        quickGroup.className = 'om-hm-preset-group';
-        quickGroup.setAttribute('data-om-hm-threshold-presets', 'true');
-        const quickDefs = [
-          { key: 'light', vals: OM_HEAT_THRESHOLD_PRESETS.light, label: copy.thresholdPresetLight },
-          { key: 'standard', vals: OM_HEAT_THRESHOLD_PRESETS.standard, label: copy.thresholdPresetStandard },
-          { key: 'ultra', vals: OM_HEAT_THRESHOLD_PRESETS.ultra, label: copy.thresholdPresetUltra }
-        ];
-        for (const qd of quickDefs) {
-          const qBtn = doc.createElement('button');
-          qBtn.type = 'button';
-          qBtn.className = 'om-hm-preset-btn';
-          qBtn.setAttribute('data-om-hm-threshold-preset', qd.key);
-          const isMatched = st.heatThresholdConfig.thresholdsM[0] === qd.vals[0]
-            && st.heatThresholdConfig.thresholdsM[1] === qd.vals[1]
-            && st.heatThresholdConfig.thresholdsM[2] === qd.vals[2];
-          qBtn.setAttribute('data-active', String(isMatched));
-          qBtn.textContent = qd.label;
-          qBtn.addEventListener('click', (ev) => {
+        for (const mSpec of [
+          { mode: 'quantile', label: copy.thresholdModeQuantile },
+          { mode: 'absolute', label: copy.thresholdModeAbsolute }
+        ]) {
+          const mBtn = doc.createElement('button');
+          mBtn.type = 'button';
+          mBtn.className = 'om-hm-preset-btn';
+          mBtn.setAttribute('data-om-hm-threshold-mode', mSpec.mode);
+          mBtn.setAttribute('data-active', String(st.heatThresholdConfig.mode === mSpec.mode));
+          mBtn.setAttribute('aria-pressed', String(st.heatThresholdConfig.mode === mSpec.mode));
+          mBtn.textContent = mSpec.label;
+          mBtn.addEventListener('click', (ev) => {
             ev?.stopPropagation?.();
+            if (st.heatThresholdConfig.mode === mSpec.mode) return;
             st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
-              mode: 'absolute',
-              thresholdsM: qd.vals.slice()
+              ...st.heatThresholdConfig,
+              mode: mSpec.mode
             });
             renderAll();
           });
-          quickGroup.appendChild(qBtn);
+          threshModeGroup.appendChild(mBtn);
+        }
+        threshTopRow.appendChild(threshLbl);
+        threshTopRow.appendChild(threshModeGroup);
+        threshBar.appendChild(threshTopRow);
+
+        if (st.heatThresholdConfig.mode === 'absolute') {
+          const threshCustomRow = doc.createElement('div');
+          threshCustomRow.className = 'om-hm-threshold-row';
+          threshCustomRow.setAttribute('data-om-hm-threshold-custom', 'true');
+
+          const inputsGroup = doc.createElement('div');
+          inputsGroup.className = 'om-hm-threshold-inputs';
+          const cutsLbl = doc.createElement('span');
+          cutsLbl.className = 'om-hm-preset-lbl';
+          cutsLbl.textContent = copy.thresholdCutsLabel;
+          inputsGroup.appendChild(cutsLbl);
+
+          const boundaryNames = ['L1/L2', 'L2/L3', 'L3/L4'];
+          const threshInputEls = [];
+          for (let ti = 0; ti < 3; ti++) {
+            const inpWrap = doc.createElement('label');
+            inpWrap.className = 'om-hm-threshold-inp-wrap';
+            const bTag = doc.createElement('span');
+            bTag.textContent = boundaryNames[ti];
+            const numInp = doc.createElement('input');
+            numInp.type = 'number';
+            numInp.min = '0.01';
+            numInp.step = 'any';
+            numInp.className = 'om-hm-threshold-inp';
+            numInp.setAttribute('data-om-hm-threshold-input', String(ti));
+            numInp.setAttribute('aria-label', `${boundaryNames[ti]} (M Tokens)`);
+            numInp.value = String(st.heatThresholdConfig.thresholdsM[ti]);
+            const unitSpan = doc.createElement('span');
+            unitSpan.textContent = 'M';
+            numInp.addEventListener('input', () => {
+              const draft = st.heatThresholdConfig.thresholdsM.slice();
+              const parsedVal = Number(numInp.value);
+              if (!Number.isFinite(parsedVal) || parsedVal <= 0) return;
+              draft[ti] = parsedVal;
+              st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
+                mode: 'absolute',
+                thresholdsM: draft
+              });
+              const nextSpec = omHmBuildClassicScaleSpec(allPositiveInLedger, st.heatThresholdConfig);
+              syncClassicThresholdsInPlace(nextSpec);
+            });
+            numInp.addEventListener('change', () => {
+              const draft = threshInputEls.map((elInp, idx) => {
+                const v = Number(elInp.value);
+                return Number.isFinite(v) && v > 0 ? v : st.heatThresholdConfig.thresholdsM[idx];
+              });
+              st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
+                mode: 'absolute',
+                thresholdsM: draft
+              });
+              renderAll();
+            });
+            threshInputEls.push(numInp);
+            inpWrap.appendChild(bTag);
+            inpWrap.appendChild(numInp);
+            inpWrap.appendChild(unitSpan);
+            inputsGroup.appendChild(inpWrap);
+          }
+
+          const quickGroup = doc.createElement('div');
+          quickGroup.className = 'om-hm-preset-group';
+          quickGroup.setAttribute('data-om-hm-threshold-presets', 'true');
+          const quickDefs = [
+            { key: 'light', vals: OM_HEAT_THRESHOLD_PRESETS.light, label: copy.thresholdPresetLight },
+            { key: 'standard', vals: OM_HEAT_THRESHOLD_PRESETS.standard, label: copy.thresholdPresetStandard },
+            { key: 'ultra', vals: OM_HEAT_THRESHOLD_PRESETS.ultra, label: copy.thresholdPresetUltra }
+          ];
+          for (const qd of quickDefs) {
+            const qBtn = doc.createElement('button');
+            qBtn.type = 'button';
+            qBtn.className = 'om-hm-preset-btn';
+            qBtn.setAttribute('data-om-hm-threshold-preset', qd.key);
+            const isMatched = st.heatThresholdConfig.thresholdsM[0] === qd.vals[0]
+              && st.heatThresholdConfig.thresholdsM[1] === qd.vals[1]
+              && st.heatThresholdConfig.thresholdsM[2] === qd.vals[2];
+            qBtn.setAttribute('data-active', String(isMatched));
+            qBtn.textContent = qd.label;
+            qBtn.addEventListener('click', (ev) => {
+              ev?.stopPropagation?.();
+              st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
+                mode: 'absolute',
+                thresholdsM: qd.vals.slice()
+              });
+              renderAll();
+            });
+            quickGroup.appendChild(qBtn);
+          }
+
+          threshCustomRow.appendChild(inputsGroup);
+          threshCustomRow.appendChild(quickGroup);
+          threshBar.appendChild(threshCustomRow);
         }
 
-        threshCustomRow.appendChild(inputsGroup);
-        threshCustomRow.appendChild(quickGroup);
-        threshBar.appendChild(threshCustomRow);
+        editor.appendChild(threshBar);
       }
-
-      editor.appendChild(threshBar);
 
       // 5.2 五档逐格独立自定义网格 + 整组恢复按钮
       const lvlBar = doc.createElement('div');
@@ -12024,7 +12691,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rangeSub = doc.createElement('span');
         rangeSub.className = 'om-hm-lvl-range';
         rangeSub.setAttribute('data-om-hm-lvl-range', String(i));
-        rangeSub.textContent = classicScaleSpec.rangeLabels[i] || '';
+        rangeSub.textContent = activeScaleSpec.rangeLabels[i] || '';
         metaWrap.appendChild(lbl);
         metaWrap.appendChild(rangeSub);
 
@@ -12201,8 +12868,20 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       if (nextOpts.heatThresholdConfig && typeof nextOpts.heatThresholdConfig === 'object') {
         st.heatThresholdConfig = omHmSaveHeatThresholdConfig(nextOpts.heatThresholdConfig);
       }
+      if (nextOpts.quotaHeatThresholdConfig && typeof nextOpts.quotaHeatThresholdConfig === 'object' && activity?.setThresholdConfig) {
+        activity.setThresholdConfig(nextOpts.quotaHeatThresholdConfig, { rerender: false });
+      }
     }
     renderAll();
+  }
+
+  function setQuotaHeatThresholdConfig(nextCfg) {
+    if (st.disposed || !activity?.setThresholdConfig) return null;
+    return activity.setThresholdConfig(nextCfg);
+  }
+
+  function getQuotaHeatThresholdConfig() {
+    return activity?.getThresholdConfig ? activity.getThresholdConfig() : null;
   }
 
   function setHeatThresholdConfig(nextCfg) {
@@ -12339,6 +13018,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         rangeLabels: st.lastClassicScaleSpec.rangeLabels.slice(),
         tierRangeLabels: st.lastClassicScaleSpec.tierRangeLabels.slice()
       } : null,
+      quotaScaleSpec: st.lastQuotaScaleSpec ? {
+        mode: st.lastQuotaScaleSpec.mode,
+        effectiveMode: st.lastQuotaScaleSpec.effectiveMode,
+        fallbackToAbsolute: st.lastQuotaScaleSpec.fallbackToAbsolute,
+        thresholdsPct: st.lastQuotaScaleSpec.thresholdsPct.slice(),
+        cuts: st.lastQuotaScaleSpec.cuts.slice(),
+        sampleCount: st.lastQuotaScaleSpec.sampleCount,
+        rangeLabels: st.lastQuotaScaleSpec.rangeLabels.slice(),
+        tierRangeLabels: st.lastQuotaScaleSpec.tierRangeLabels.slice()
+      } : null,
       effectiveScale: effScale
     };
   }
@@ -12373,6 +13062,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     getCustomLevels,
     setHeatThresholdConfig,
     getHeatThresholdConfig,
+    setQuotaHeatThresholdConfig,
+    getQuotaHeatThresholdConfig,
     getState,
     destroy
   };
