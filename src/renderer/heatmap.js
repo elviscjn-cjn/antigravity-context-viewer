@@ -7135,7 +7135,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       : (st.range === 'month'
         ? monthHoverHint
         : (st.range === 'year' ? copy.hoverHintYear : (st.range === 'all' ? copy.hoverHintAll : copy.hoverHint)));
-    hoverBar.textContent = defaultHoverText;
+    hoverBar.textContent = isSlotsLine ? '' : defaultHoverText;
+    if (isSlotsLine) hoverBar.hidden = true;
 
     const detailSlot = doc.createElement('div');
     detailSlot.setAttribute('data-om-hm-detail-slot', 'true');
@@ -7479,7 +7480,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           val,
           observed,
           meta,
-          qLevel: isQuota ? baseLv : resolveQLevel(rec.total),
           baseLevel: baseLv,
           cumTokens: spanRunningCum,
           isFuture,
@@ -7691,7 +7691,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               val,
               observed,
               meta,
-              qLevel: isQuota ? baseLv : resolveQLevel(rec.total),
               baseLevel: baseLv,
               isFuture: isFut,
               isToday: dk === win.todayKey,
@@ -7938,7 +7937,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               isToday: dk === win.todayKey,
               isInActiveSpan: isInSpan,
               isPeak: Boolean(peakKey && dk === peakKey),
-              qLevel: isQuota ? baseLv : resolveQLevel(rec.total),
               baseLevel: baseLv
             });
           }
@@ -8292,7 +8290,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             observed,
             meta,
             level: baseLv,
-            qLevel: isQuota ? baseLv : resolveQLevel(rec.total),
             baseLevel: baseLv,
             isFuture: isFut
           });
@@ -11250,8 +11247,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           costUSD: fullRec.costUSD || 0,
           cumTokens: runCum,
           level: baseLv,
-          baseLevel: baseLv,
-          qLevel: isQuota ? baseLv : resolveQLevel(tok)
+          baseLevel: baseLv
         };
       });
 
@@ -12642,7 +12638,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     foot.className = 'om-hm-footer';
     const footLeft = doc.createElement('div');
     footLeft.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;';
-    footLeft.appendChild(hoverBar);
+    if (!isSlotsLine) footLeft.appendChild(hoverBar);
 
     const openSlotPickerFromProfile = (slotKey, anchorNode, labelText, fallbackInputEl = null) => {
       if (typeof openColorPicker === 'function') {
@@ -12820,9 +12816,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       footRight.appendChild(palBtn);
     }
 
-    foot.appendChild(footLeft);
-    foot.appendChild(footRight);
-    frag.appendChild(foot);
+    if ((footLeft.children?.length || footLeft.childNodes?.length || 0) > 0 || (footRight.children?.length || footRight.childNodes?.length || 0) > 0) {
+      foot.appendChild(footLeft);
+      foot.appendChild(footRight);
+      frag.appendChild(foot);
+    }
 
     // 5. 热力图调色抽屉（5 档预设 + 5 档逐格独立选色 + 单档/整组恢复 + 「少/多」两端自动插值）
     if (st.paletteOpen) {
