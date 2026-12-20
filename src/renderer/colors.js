@@ -196,6 +196,9 @@ function saveCustomColors(opts = {}) {
 
 function restoreAppearancePreferences(prefs) {
   if (!prefs || typeof prefs !== 'object') return;
+  if (typeof omHmRestoreHeatThresholdConfig === 'function') {
+    omHmRestoreHeatThresholdConfig(prefs.heatThresholdConfig);
+  }
   const allowOverwriteColors = customColorsUserEditSeq === 0;
   let colorsChanged = false;
   if (allowOverwriteColors) {
@@ -1069,7 +1072,7 @@ function refreshActiveChartViews() {
   if (!__chartsReady) return;
   if (activeHeatView === 'daily' && typeof renderHeatmapGrid === 'function') renderHeatmapGrid(true);
   else if (activeHeatView === 'weekly' && typeof renderHeatmapWeekly === 'function') renderHeatmapWeekly();
-  else if (activeHeatView === 'monthly' && typeof renderHeatmapMonthly === 'function') renderHeatmapMonthly();
+  else if (activeHeatView === 'monthly' && typeof renderHeatmapMonthly === 'function') renderHeatmapMonthly(true);
   else if (activeHeatView === 'yearly' && typeof renderHeatmapYearly === 'function') renderHeatmapYearly();
   else if (activeHeatView === 'cum' && typeof renderHeatmapCum === 'function') renderHeatmapCum();
   const modelViewEl = el('model-usage-view');

@@ -39387,10 +39387,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function renderActiveHeatView(forceRebuild = false) {
+    if (activeHeatView !== 'daily' && activeHeatView !== 'monthly') syncCompactHeatLegend(null);
     if (activeHeatView === 'weekly') {
       renderHeatmapWeekly();
     } else if (activeHeatView === 'monthly') {
-      renderHeatmapMonthly();
+      renderHeatmapMonthly(forceRebuild);
     } else if (activeHeatView === 'yearly') {
       renderHeatmapYearly();
     } else if (activeHeatView === 'cum') {
@@ -39446,6 +39447,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   ['daily', 'weekly', 'monthly', 'yearly', 'cum'].forEach(v => {
     el(`h-tab-${v}`)?.addEventListener('click', () => switchHeatView(v));
   });
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('ag-heatmap-threshold-change', (ev) => {
+      if (ev && typeof ev === 'object') ev.__agCompactSynced = true;
+      if (typeof omHmSyncCompactHeatThresholds === 'function') {
+        omHmSyncCompactHeatThresholds(ev?.detail);
+        return;
+      }
+      if (typeof ANTIGRAVITY_TOKEN_DATA === 'undefined' || !ANTIGRAVITY_TOKEN_DATA?.dailyMap) return;
+      if (activeHeatView === 'daily' && typeof renderHeatmapGrid === 'function') {
+        renderHeatmapGrid(false, ev?.detail);
+      } else if (activeHeatView === 'monthly' && typeof renderHeatmapMonthly === 'function') {
+        renderHeatmapMonthly(false, ev?.detail);
+      }
+    });
+  }
 
   const tabsBarEl = el('heat-tabs-bar');
   tabsBarEl?.addEventListener('keydown', e => {
