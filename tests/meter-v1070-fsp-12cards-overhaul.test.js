@@ -272,7 +272,7 @@ test('1. 静态代码与词典红线审计：中性墨色框选色值、清透�
   }
 });
 
-test('2. 真实 Chromium 端到端验收：12 卡多视图切换、WizTree 下钻、单维柱切换、Astro Bot 双配色与 12 卡波形框选抽屉联动', async (t) => {
+test('2. 真实 Chromium 端到端验收：12 卡多视图切换、WizTree 下钻、单维柱切换、初版 Swarm 简笔画小机器人与 12 卡波形框选抽屉联动', async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath) {
     t.skip('未检测到本机 Chrome/Edge 可执行文件');
@@ -554,29 +554,22 @@ test('2. 真实 Chromium 端到端验收：12 卡多视图切换、WizTree 下�
         cmdModes.push({ mode: c._cmdViewMode, brushKind: c._brush?.kind });
       }
 
-      // 7. 卡片 11 agent-collab：Astro Bot 7 代理完整展示 + 双配色 + 4 视图 + children[3] 请求列保护
+      // 7. 卡片 11 agent-collab：回归最初版官方 Swarm 简笔画小机器人 × 硬核详细数据 · 4 视图融合 + 7 代理零截断 + children[3] 请求列保护
       ctrl.setFullscreen('agent-collab');
       await waitFrame();
-      const agWrap1 = sh.querySelector('[data-fsp-id="agent-collab"] .fsp-ag-wrap');
-      const defaultAgPal = agWrap1.getAttribute('data-ag-pal');
-      const squadPodCount = sh.querySelectorAll('[data-testid="fsp-astro-squad-deck"] .fsp-astro-pod').length;
-      const astroEyeFillCount = sh.querySelectorAll('[data-testid="fsp-astro-squad-deck"] svg.fsp-astro-svg [fill="#3CE6FF"], [data-testid="fsp-astro-squad-deck"] svg.fsp-astro-svg [stroke="#3CE6FF"]').length;
+      const squadPodCount = sh.querySelectorAll('[data-fsp-id="agent-collab"] .sq-deck .sq-pod').length;
+      const swarmBotCount = sh.querySelectorAll('[data-fsp-id="agent-collab"] .sq-deck svg.bot-svg').length;
       const agReqColSum = [...sh.querySelectorAll('[data-fsp-id="agent-collab"] table.fsp-ag tbody tr')]
         .reduce((s, tr) => s + Number(tr.children[3]?.textContent || 0), 0);
-      sh.querySelector('[data-fsp-agpal="agent-pal:muted"]').click();
-      await waitFrame();
-      const switchedAgPal = sh.querySelector('[data-fsp-id="agent-collab"] .fsp-ag-wrap').getAttribute('data-ag-pal');
-      sh.querySelector('[data-fsp-agpal="agent-pal:vibrant"]').click();
-      await waitFrame();
       sh.querySelector('[data-fsp-vsw="agent-collab:topology"]').click();
       await waitFrame();
-      const hasTopoFlow = Boolean(sh.querySelector('[data-fsp-id="agent-collab"] .fsp-topo-flow'));
+      const hasTopoFlow = Boolean(sh.querySelector('[data-fsp-id="agent-collab"] [data-viz-stage="topology"] svg'));
       sh.querySelector('[data-fsp-vsw="agent-collab:lanes"]').click();
       await waitFrame();
-      const laneBotCount = sh.querySelectorAll('[data-fsp-id="agent-collab"] .fsp-lane-bot svg.fsp-astro-svg').length;
+      const laneBotCount = sh.querySelectorAll('[data-fsp-id="agent-collab"] [data-viz-stage="lanes"] svg.bot-svg').length;
       sh.querySelector('[data-fsp-vsw="agent-collab:board"]').click();
       await waitFrame();
-      const boardColCount = sh.querySelectorAll('[data-fsp-id="agent-collab"] .fsp-ag-board .fsp-ag-bcol').length;
+      const boardColCount = sh.querySelectorAll('[data-fsp-id="agent-collab"] [data-viz-stage="board"] .b-col').length;
       sh.querySelector('[data-fsp-vsw="agent-collab:squad"]').click();
       await waitFrame();
 
@@ -667,7 +660,7 @@ test('2. 真实 Chromium 端到端验收：12 卡多视图切换、WizTree 下�
         evBarsMode,
         fileModes,
         cmd: { cmdSoloReview, cmdModes },
-        ag: { defaultAgPal, switchedAgPal, squadPodCount, astroEyeFillCount, agReqColSum, hasTopoFlow, laneBotCount, boardColCount },
+        ag: { squadPodCount, swarmBotCount, agReqColSum, hasTopoFlow, laneBotCount, boardColCount },
         tech: { hasDigestGrid, hasPipeline, hasTriage, hasDiagBar: Boolean(diagBar), diagBarText, drawerOpenAfterBrush, hasSpikeTable, hasSpikeScrollBox, visibleDrawerSteps, diagBarAfterClear },
         colBottomDiff,
         halfCutRows,
@@ -707,14 +700,12 @@ test('2. 真实 Chromium 端到端验收：12 卡多视图切换、WizTree 下�
     assert.ok(res.cmd.cmdSoloReview.yMax > 0 && res.cmd.cmdSoloReview.yMax < 5, '10 卡审查单维模式纵轴应按审查耗时峰值自适应重拉');
     assert.equal(res.cmd.cmdModes.every((x) => x.brushKind === 'ticks'), true, '10 卡全部 5 视图均须保留 ticks 拖选兼容');
 
-    assert.equal(res.ag.defaultAgPal, 'vibrant', '11 卡默认配色必须为明亮活力 vibrant');
-    assert.equal(res.ag.switchedAgPal, 'muted', '11 卡必须支持切换至硬核暗灰 muted');
     assert.equal(res.ag.squadPodCount, 7, '11 卡工位编队必须 100% 完整展示全部 7 个代理，绝不截断为 5 个');
-    assert.ok(res.ag.astroEyeFillCount >= 7, '11 卡每个 Astro Bot 必须渲染 #3CE6FF 发光冰蓝萌眼');
+    assert.equal(res.ag.swarmBotCount, 7, '11 卡每个工位必须渲染最初版官方 Swarm 简笔画小机器人 svg.bot-svg');
     assert.equal(res.ag.agReqColSum, 18, '11 卡 table.fsp-ag 的 children[3] 必须保持为请求数列且总和为 18');
-    assert.equal(res.ag.hasTopoFlow, true, '11 卡拓扑网络必须包含双向流动连线 .fsp-topo-flow');
-    assert.equal(res.ag.laneBotCount, 7, '11 卡领航泳道必须为全部 7 个代理渲染前端 Astro Bot 游标');
-    assert.equal(res.ag.boardColCount, 4, '11 卡状态看板必须渲染 4 状态分组列');
+    assert.equal(res.ag.hasTopoFlow, true, '11 卡拓扑网络必须包含主脑→子代理动态拓扑连线 SVG');
+    assert.ok(res.ag.laneBotCount >= 7, '11 卡领航泳道必须为全部 7 个代理渲染简笔画小机器人游标');
+    assert.equal(res.ag.boardColCount, 3, '11 卡 Swarm 状态看板必须渲染主脑调度 / 运转中 / 已交付三态分组列');
 
     assert.equal(res.tech.hasDigestGrid && res.tech.hasPipeline && res.tech.hasTriage, true, '12 卡 5 种表现手法切换必须全部生效');
     assert.equal(res.tech.hasDiagBar, true, '12 卡 ipclat 波形框选松手后必须在波形下方实时显示框选区间诊断明细条');

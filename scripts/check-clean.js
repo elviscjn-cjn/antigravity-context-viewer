@@ -183,6 +183,33 @@ function stripInlineJsComment(line) {
   return line;
 }
 
+function extractJsStringLiteralsOnLine(codeOnly) {
+  const out = [];
+  const len = codeOnly.length;
+  let i = 0;
+  while (i < len) {
+    const ch = codeOnly[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      let j = i + 1;
+      while (j < len) {
+        const c2 = codeOnly[j];
+        if (c2 === '\\') { j += 2; continue; }
+        if (c2 === quote) {
+          out.push(codeOnly.slice(i, j + 1));
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      i = j;
+    } else {
+      i += 1;
+    }
+  }
+  return out;
+}
+
 function scanTextContent(relPath, content, whitelist) {
   const normRelRaw = relPath.replace(/\\/g, '/');
   const normRel = normRelRaw.startsWith('context-viewer/')
@@ -232,8 +259,8 @@ function scanTextContent(relPath, content, whitelist) {
         if (lineIsComment) continue;
         // Skip internal JS files unless inside string literals or docs/CLI/i18n
         if (isJsLike) {
-          const strs = codeOnly.match(/(['"`])(?:\\.|(?!\1).)*\1/g);
-          if (!strs || !strs.length) continue;
+          const strs = extractJsStringLiteralsOnLine(codeOnly);
+          if (!strs.length) continue;
           const joinedStrs = strs.join(' ');
           // Skip embedded CSS comment lines inside template literals
           if (/^\s*\/\*[\s\S]*\*\/\s*$/.test(trimmed)) continue;

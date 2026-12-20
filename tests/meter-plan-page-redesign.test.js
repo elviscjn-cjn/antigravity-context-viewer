@@ -1290,3 +1290,102 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
   assert.match(settingsUiSrc, /\.ag-ac-mini-tag\.is-pro:not\(\.ag-plan-tier-badge\)/);
   assert.match(settingsUiSrc, /\.ag-ac-mini-tag\.is-free:not\(\.ag-plan-tier-badge\)/);
 });
+
+test('13. 订阅美区不跳回欧洲回归：滚轮非中心行单击一步确认 US 美国，且显式订阅国家优先于宿主探测 EU 欧洲', () => {
+  const dom = createRichTestDom();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-us-not-eu-'));
+  try {
+    const email = 'echenge0209@example.invalid';
+    // 模拟宿主 rawLive 带有探测地区 EU 欧洲，且用户当前处于 EU 欧洲 + 独立币种 USD ($246.18)
+    const rawLiveWithEu = {
+      status: 'identified',
+      tierKey: 'ultra',
+      multiplier: 20,
+      tierName: 'Google AI Ultra 20x',
+      email,
+      country: 'EU 欧洲',
+      region: 'EU 欧洲',
+      currency: 'EUR'
+    };
+    let currentPs = core.resolveEffectivePlanStatus(rawLiveWithEu, {
+      accountRegion: 'US 美国',
+      country: 'US 美国',
+      subscriptionCountry: 'EU 欧洲',
+      subscriptionRegion: 'EU 欧洲',
+      region: 'EU 欧洲',
+      subscriptionCurrency: 'USD',
+      currency: 'USD',
+      currencySource: 'custom',
+      priceMode: 'preset'
+    }, { currentEmail: email });
+
+    assert.equal(currentPs.country, 'US 美国', '显式选择的账号地区 US 美国不得被 rawLive 的 EU 欧洲覆盖');
+    assert.equal(currentPs.subscriptionCountry, 'EU 欧洲');
+    assert.equal(currentPs.currency, 'USD');
+
+    let capturedSlots = 0;
+    const confirmedCodes = [];
+    const ctrl = redesign.createPlanPageRedesignController({
+      win: dom.win,
+      doc: dom.doc,
+      getShadowRoots: () => [dom.rootShadow],
+      getEl: (id) => dom.elementsById.get(id) || null,
+      getCore: () => core,
+      getLang: () => 'zh-CN',
+      getTheme: () => 'dark',
+      getPlanStatus: () => currentPs,
+      onSelectBillingCountry: (item) => {
+        confirmedCodes.push(item.code);
+        const preset = core.findRegionPreset(item.code);
+        const refLookup = core.getRegionPlanReferencePrice(preset, 'ultra_20x');
+        const nextCustom = {
+          accountRegion: 'US 美国',
+          country: 'US 美国',
+          subscriptionCountry: `${preset.id} ${preset.name}`,
+          subscriptionRegion: `${preset.id} ${preset.name}`,
+          region: `${preset.id} ${preset.name}`,
+          subscriptionCurrency: refLookup.currency,
+          currency: refLookup.currency,
+          currencySource: 'preset_region',
+          actualPricePaid: refLookup.monthlyPrice,
+          priceMode: 'preset',
+          priceSource: refLookup.source,
+          planTierOverride: 'ultra_20x'
+        };
+        savePluginSettings({ email, customPlan: nextCustom }, { agDir: tmpDir });
+        const saved = getPluginSettings({ agDir: tmpDir, email });
+        currentPs = core.resolveEffectivePlanStatus(rawLiveWithEu, saved.customPlan, { currentEmail: email });
+      }
+    });
+    ctrl.bindDomEvents();
+
+    const wheel = ctrl.openWheel('country', dom.elementsById.get('direct-region-trigger'));
+    assert.ok(wheel, '应打开订阅国家滚轮弹窗');
+    wheel.vpEl.setPointerCapture = () => { capturedSlots += 1; };
+
+    // 切换到「美洲」分组（当前 EU 不在美洲分组，默认应跳过 AUTO 停在首个真实国家，切回常用亦可直接单击任意非中心行）
+    const hotChip = wheel.chipsEl.querySelectorAll('.ag-pw-chip').find((c) => c.getAttribute('data-grp') === 'hot');
+    wheel.chipsEl.dispatch('click', { target: hotChip, composedPath: () => [hotChip, wheel.chipsEl, wheel.cardEl] });
+    assert.equal(wheel.items[Math.round(wheel.pos)].code, 'EU', '切换至包含当前国家的常用分组时应保持指向当前已选国家 EU');
+
+    // 用户直接用鼠标单击非中心行 US 美国（无需双击，且 pointerdown 不得提前 setPointerCapture 吞点击）
+    const usIdx = wheel.items.findIndex((x) => x.code === 'US');
+    assert.ok(usIdx >= 0 && usIdx !== Math.round(wheel.pos), 'US 美国此时处于非中心行');
+    const usNode = wheel.nodes[usIdx];
+    wheel.vpEl.dispatch('pointerdown', { button: 0, clientX: 160, clientY: 120, pointerId: 9, target: usNode });
+    assert.equal(capturedSlots, 0, 'pointerdown 阶段绝不可提前 setPointerCapture 吞没子项点击');
+    // 模拟真实 Chromium：pointerdown preventDefault 后即便子项未收到原生 click，松手 pointerup 也必须一步选中确认 US
+    wheel.vpEl.dispatch('pointerup', { button: 0, clientX: 160, clientY: 121, pointerId: 9, target: usNode });
+
+    assert.deepEqual(confirmedCodes, ['US'], '单击非中心行 US 美国应一步直接确认 US 并关闭弹窗');
+    assert.equal(ctrl.getActiveWheel(), null, '确认后弹窗应立即关闭');
+    assert.equal(currentPs.subscriptionCountry, 'US 美国', '保存后订阅国家必须稳定为 US 美国，绝不跳回 EU 欧洲');
+    assert.equal(currentPs.regionSource, 'custom');
+    assert.equal(currentPs.currency, 'USD', '订阅币种必须稳定为 USD，绝不被洗成 EUR');
+    assert.equal(currentPs.actualPricePaid, 199.99, 'Ultra 20x 美区官方参考价应为 $199.99');
+
+    ctrl.dispose();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

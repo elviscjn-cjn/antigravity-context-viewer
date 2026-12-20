@@ -53610,7 +53610,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         contain: layout style;
       }
       [data-om-session-tabs="true"] {
-        --om-st-accent: var(--ag-host-accent, var(--primary, #3274f6));
+        --om-st-accent: var(--om-st-text);
         --om-st-bg: color-mix(in srgb, var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--background, #18181b))))) 92%, transparent);
         --om-st-border: var(--ag-host-border, var(--border, rgba(255, 255, 255, 0.1)));
         --om-st-text: var(--ag-host-fg, var(--foreground, #ececef));
