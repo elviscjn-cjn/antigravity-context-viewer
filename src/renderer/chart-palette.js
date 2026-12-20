@@ -225,31 +225,76 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     return entry.mid;
   }
 
+  const _PALETTE_LRU_MISS = Symbol('palette_lru_miss');
+  function createPaletteLru(maxSize = 512) {
+    const limit = Math.max(16, Number(maxSize) || 512);
+    const store = new Map();
+    return {
+      get(key) {
+        if (!store.has(key)) return _PALETTE_LRU_MISS;
+        const val = store.get(key);
+        store.delete(key);
+        store.set(key, val);
+        return val;
+      },
+      set(key, val) {
+        if (store.has(key)) {
+          store.delete(key);
+        } else if (store.size >= limit) {
+          store.delete(store.keys().next().value);
+        }
+        store.set(key, val);
+        return val;
+      }
+    };
+  }
+
+  const _lruVizCssVarName = createPaletteLru(512);
+  const _lruVizCssVar = createPaletteLru(512);
+  const _lruCatColor = createPaletteLru(512);
+  const _lruEventColor = createPaletteLru(256);
+  const _lruHexRgb = createPaletteLru(512);
+  const _lruLuminance = createPaletteLru(512);
+  const _lruContrast = createPaletteLru(1024);
+  const _vizCssVarsMapCache = { light: null, dark: null };
+  const _vizCssVarsBlockCache = { light: null, dark: null };
+
   function getVizCssVarName(semantic, tier = 'mid') {
-    if (semantic === 'trendDrop' || semantic === 'trend-drop') return '--ag-viz-trend-drop';
-    if (semantic === 'ok') return '--ag-viz-status-ok';
-    if (semantic === 'warn') return '--ag-viz-status-warn';
-    if (semantic === 'errorTint' || semantic === 'error-tint') return '--ag-viz-status-error-tint';
-    if (semantic === 'status') {
-      if (tier === 'warn') return '--ag-viz-status-warn';
-      if (tier === 'error') return '--ag-viz-status-error';
-      if (tier === 'errorTint' || tier === 'error-tint') return '--ag-viz-status-error-tint';
-      return '--ag-viz-status-ok';
+    const cacheKey = `${String(semantic)}|${String(tier)}`;
+    const hit = _lruVizCssVarName.get(cacheKey);
+    if (hit !== _PALETTE_LRU_MISS) return hit;
+    let res;
+    if (semantic === 'trendDrop' || semantic === 'trend-drop') res = '--ag-viz-trend-drop';
+    else if (semantic === 'ok') res = '--ag-viz-status-ok';
+    else if (semantic === 'warn') res = '--ag-viz-status-warn';
+    else if (semantic === 'errorTint' || semantic === 'error-tint') res = '--ag-viz-status-error-tint';
+    else if (semantic === 'status') {
+      if (tier === 'warn') res = '--ag-viz-status-warn';
+      else if (tier === 'error') res = '--ag-viz-status-error';
+      else if (tier === 'errorTint' || tier === 'error-tint') res = '--ag-viz-status-error-tint';
+      else res = '--ag-viz-status-ok';
+    } else {
+      const key = normalizeVizSemantic(semantic);
+      const slug = VIZ_CSS_SLUG[key] || 'system';
+      const t = (tier === 'strong' || tier === 'tint') ? tier : 'mid';
+      res = `--ag-viz-${slug}-${t}`;
     }
-    const key = normalizeVizSemantic(semantic);
-    const slug = VIZ_CSS_SLUG[key] || 'system';
-    const t = (tier === 'strong' || tier === 'tint') ? tier : 'mid';
-    return `--ag-viz-${slug}-${t}`;
+    return _lruVizCssVarName.set(cacheKey, res);
   }
 
   function getVizCssVar(semantic, tier = 'mid') {
+    const cacheKey = `${String(semantic)}|${String(tier)}`;
+    const hit = _lruVizCssVar.get(cacheKey);
+    if (hit !== _PALETTE_LRU_MISS) return hit;
     const varName = getVizCssVarName(semantic, tier);
     const fallback = getVizToken(semantic, tier, false);
-    return `var(${varName}, ${fallback})`;
+    return _lruVizCssVar.set(cacheKey, `var(${varName}, ${fallback})`);
   }
 
-  function buildVizCssVarsMap(themeOrIsLight) {
-    const pal = getVizPalette(themeOrIsLight);
+  function getFrozenVizCssVarsMap(isLight) {
+    const bucket = isLight ? 'light' : 'dark';
+    if (_vizCssVarsMapCache[bucket]) return _vizCssVarsMapCache[bucket];
+    const pal = isLight ? VIZ_PALETTES.light : VIZ_PALETTES.dark;
     const out = {};
     for (const key of VIZ_SEMANTIC_KEYS) {
       const slug = VIZ_CSS_SLUG[key];
@@ -263,12 +308,21 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     out['--ag-viz-status-error'] = pal.status.error;
     out['--ag-viz-status-error-tint'] = pal.status.errorTint;
     out['--ag-viz-trend-drop'] = pal.trendDrop;
-    return out;
+    _vizCssVarsMapCache[bucket] = Object.freeze(out);
+    return _vizCssVarsMapCache[bucket];
+  }
+
+  function buildVizCssVarsMap(themeOrIsLight) {
+    return { ...getFrozenVizCssVarsMap(resolveIsLight(themeOrIsLight)) };
   }
 
   function buildVizCssVarsBlock(themeOrIsLight) {
-    const vars = buildVizCssVarsMap(themeOrIsLight);
-    return Object.entries(vars).map(([k, v]) => `${k}: ${v};`).join('\n');
+    const isLight = resolveIsLight(themeOrIsLight);
+    const bucket = isLight ? 'light' : 'dark';
+    if (_vizCssVarsBlockCache[bucket] !== null) return _vizCssVarsBlockCache[bucket];
+    const vars = getFrozenVizCssVarsMap(isLight);
+    _vizCssVarsBlockCache[bucket] = Object.entries(vars).map(([k, v]) => `${k}: ${v};`).join('\n');
+    return _vizCssVarsBlockCache[bucket];
   }
 
   /**
@@ -304,7 +358,12 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
   }
 
   function resolveContextCategoryColor(catKey, themeOrIsLight, tier = 'mid') {
-    return getVizToken(resolveContextCategorySemantic(catKey), tier, themeOrIsLight);
+    const isLight = resolveIsLight(themeOrIsLight);
+    const cacheKey = `${isLight ? 1 : 0}|${String(catKey)}|${String(tier)}`;
+    const hit = _lruCatColor.get(cacheKey);
+    if (hit !== _PALETTE_LRU_MISS) return hit;
+    const val = getVizToken(resolveContextCategorySemantic(catKey), tier, isLight);
+    return _lruCatColor.set(cacheKey, val);
   }
 
   /**
@@ -330,39 +389,71 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
 
   function resolveEventVizColor(eventType, themeOrIsLight) {
     const isLight = resolveIsLight(themeOrIsLight);
+    const cacheKey = `${isLight ? 1 : 0}|${String(eventType)}`;
+    const hit = _lruEventColor.get(cacheKey);
+    if (hit !== _PALETTE_LRU_MISS) return hit;
     const tp = String(eventType || '').trim().toLowerCase();
-    if (tp === 'error' || tp === 'retry') return getVizToken('error', isLight ? 'strong' : 'strong', isLight);
-    if (tp === 'cache_break') return getVizToken('warn', 'strong', isLight);
-    const sem = EVENT_TYPE_TO_SEMANTIC[tp] || 'system';
-    // 视觉真源 preview.html：浅色事件点用 mid，深色事件点用 strong 以在深底高可读
-    return getVizToken(sem, isLight ? 'mid' : 'strong', isLight);
+    let val;
+    if (tp === 'error' || tp === 'retry') val = getVizToken('error', 'strong', isLight);
+    else if (tp === 'cache_break') val = getVizToken('warn', 'strong', isLight);
+    else {
+      const sem = EVENT_TYPE_TO_SEMANTIC[tp] || 'system';
+      // 视觉真源 preview.html：浅色事件点用 mid，深色事件点用 strong 以在深底高可读
+      val = getVizToken(sem, isLight ? 'mid' : 'strong', isLight);
+    }
+    return _lruEventColor.set(cacheKey, val);
   }
 
   function parseHexRgb(hex) {
-    const clean = String(hex || '').trim().replace(/^#/, '');
-    if (!/^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(clean)) return null;
-    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+    const raw = typeof hex === 'string' ? hex : String(hex || '');
+    const useCache = raw.length <= 32;
+    if (useCache) {
+      const hit = _lruHexRgb.get(raw);
+      if (hit !== _PALETTE_LRU_MISS) return hit;
+    }
+    const clean = raw.trim().replace(/^#/, '');
+    if (!/^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(clean)) {
+      return useCache ? _lruHexRgb.set(raw, null) : null;
+    }
+    const full = clean.length === 3 ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2] : clean;
     const n = parseInt(full, 16);
-    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    const frozen = Object.freeze({ r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 });
+    return useCache ? _lruHexRgb.set(raw, frozen) : frozen;
   }
 
   function getRelativeLuminance(hex) {
-    const rgb = parseHexRgb(hex);
-    if (!rgb) return null;
+    const raw = typeof hex === 'string' ? hex : String(hex || '');
+    const useCache = raw.length <= 32;
+    if (useCache) {
+      const hit = _lruLuminance.get(raw);
+      if (hit !== _PALETTE_LRU_MISS) return hit;
+    }
+    const rgb = parseHexRgb(raw);
+    if (!rgb) return useCache ? _lruLuminance.set(raw, null) : null;
     const toLin = (c) => {
       const s = c / 255;
       return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
     };
-    return 0.2126 * toLin(rgb.r) + 0.7152 * toLin(rgb.g) + 0.0722 * toLin(rgb.b);
+    const lum = 0.2126 * toLin(rgb.r) + 0.7152 * toLin(rgb.g) + 0.0722 * toLin(rgb.b);
+    return useCache ? _lruLuminance.set(raw, lum) : lum;
   }
 
   function getContrastRatio(fgHex, bgHex) {
-    const l1 = getRelativeLuminance(fgHex);
-    const l2 = getRelativeLuminance(bgHex);
-    if (l1 == null || l2 == null) return null;
+    const a = typeof fgHex === 'string' ? fgHex : String(fgHex || '');
+    const b = typeof bgHex === 'string' ? bgHex : String(bgHex || '');
+    const useCache = a.length <= 32 && b.length <= 32;
+    const cacheKey = useCache ? (a <= b ? `${a}\0${b}` : `${b}\0${a}`) : '';
+    if (useCache) {
+      const hit = _lruContrast.get(cacheKey);
+      if (hit !== _PALETTE_LRU_MISS) return hit;
+    }
+    const l1 = getRelativeLuminance(a);
+    const l2 = getRelativeLuminance(b);
+    if (l1 == null || l2 == null) return useCache ? _lruContrast.set(cacheKey, null) : null;
     const lighter = Math.max(l1, l2);
     const darker = Math.min(l1, l2);
-    return (lighter + 0.05) / (darker + 0.05);
+    const ratio = (lighter + 0.05) / (darker + 0.05);
+    return useCache ? _lruContrast.set(cacheKey, ratio) : ratio;
   }
 
   const api = Object.freeze({
