@@ -6,7 +6,7 @@
  */
 (function (rootScope) {
   const STYLE_ID = 'ag-model-speed-compare-styles';
-  const STYLE_VERSION = '3.0.0';
+  const STYLE_VERSION = '3.1.0';
   const COMPACT_BREAKPOINT_PX = 760;
 
   // 高辨识度柔和现代数据可视化色系，严格避开紫色字面量
@@ -135,7 +135,7 @@
       viewCrossover: '任务耗时竞速',
       viewAgent: 'Agent 多步会话',
       viewReasoning: '思考与缓存',
-      viewMatrix: '1v1 胜率擂台',
+      viewMatrix: '多模型胜率擂台',
       viewCtxscale: '长上下文与 SLA',
       hintLeaderboard: '按列比较 · 成本为已计价请求总费用折算每百万输出 Token',
       hintQuadrant: '越靠左上越好 · 虚线连接帕累托前沿 · 气泡大小代表样本量',
@@ -143,7 +143,7 @@
       hintCrossover: '估算 · 同批请求的首字中位数 + 目标长度 / 流式速度中位数',
       hintAgent: '仅统计筛选内可识别会话的本模型步骤 · 缺少步骤编号时按调用计 · 费用仅含计价完整的会话',
       hintReasoning: '按实际 Token 用量加权 · 延迟差异为样本对比，未控制任务难度',
-      hintMatrix: '行对列 · 逐条交叉比较，平局各计半分 · 点击胜率查看两组样本分布',
+      hintMatrix: '多模型自由同场对比 · 勾选参战模型，点击矩阵格可聚焦两款，再次点击恢复全部同场',
       hintCtxscale: '按请求输入及读写缓存分组 · 曲线显示中位数 · SLA 按首字延迟计算',
       costUnpriced: '未计价',
       costFree: '免费',
@@ -298,7 +298,7 @@
       viewCrossover: '任務耗時競速',
       viewAgent: 'Agent 多步會話',
       viewReasoning: '思考與快取',
-      viewMatrix: '1v1 勝率擂台',
+      viewMatrix: '多模型勝率擂台',
       viewCtxscale: '長上下文與 SLA',
       hintLeaderboard: '按欄比較 · 每百萬輸出 Token 成本',
       hintQuadrant: '越靠左上越好 · 虛線連接帕累托前沿',
@@ -306,7 +306,7 @@
       hintCrossover: '估算 · 首字中位數 + 目標長度 / 流式速度中位數',
       hintAgent: '依會話統計本模型步數 · 僅計完整費用',
       hintReasoning: '依 Token 數加權 · 延遲差異僅供參考',
-      hintMatrix: '行對列 · 平局各計半分 · 點選勝率檢視分布',
+      hintMatrix: '多模型自由同場對比 · 勾選參戰模型，點擊矩陣格可聚焦兩款，再次點擊恢復全部同場',
       hintCtxscale: '依輸入與快取分組 · 中位數曲線 · 首字 SLA',
       costUnpriced: '未計價',
       costFree: '免費',
@@ -461,7 +461,7 @@
       viewCrossover: 'Finish time',
       viewAgent: 'Agent sessions',
       viewReasoning: 'Reasoning & cache',
-      viewMatrix: 'Win rates',
+      viewMatrix: 'Win-rate arena',
       viewCtxscale: 'Context & SLA',
       hintLeaderboard: 'Compare by column · total priced spend per million output tokens',
       hintQuadrant: 'Upper left is better · dashed Pareto frontier · size shows sample count',
@@ -469,7 +469,7 @@
       hintCrossover: 'Estimate · paired median TTFT + target / median streaming speed',
       hintAgent: 'Filtered steps per model and session · missing step IDs count as calls · fully priced sessions only for cost',
       hintReasoning: 'Token weighted · latency differences are observational',
-      hintMatrix: 'Row vs column · all sample pairs · ties split evenly · select a cell to inspect distributions',
+      hintMatrix: 'Compare any N models together · toggle contenders, click a matrix cell to focus a pair, click again to restore all',
       hintCtxscale: 'Input and cache buckets · median curves · SLA based on TTFT',
       costUnpriced: 'Unpriced',
       costFree: 'Free',
@@ -2840,7 +2840,7 @@
       height: 14px;
       flex: 0 0 14px;
       opacity: 0;
-      color: var(--primary, #4f8cff);
+      color: #10B981;
     }
     .ag-spd-floating-menu .ag-ts-opt[aria-selected="true"] .ag-ts-check {
       opacity: 1;
@@ -3220,7 +3220,318 @@
     .ag-spd-mini.is-waiting .ag-spd-name i { animation:agSpdPulse .8s ease infinite alternate }
     .ag-spd-matrix { display:grid; gap:4px; align-items:center; min-width:0 }
     .ag-spd-matrix .ag-spd-btn { justify-content:center; width:100%; padding:0; min-width:0; height:36px; font-size:11.5px; border:1px solid transparent }
-    .ag-spd-matrix .is-picked { outline:2px solid var(--accent); outline-offset:-2px }
+    .ag-spd-matrix .is-picked { outline:2px solid var(--spd-text); outline-offset:-2px; box-shadow:0 0 0 1px var(--spd-border-strong) }
+    .ag-msc-arena-bar {
+      display:flex;
+      flex-wrap:wrap;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px 12px;
+      padding:9px 11px;
+      border-radius:10px;
+      background:var(--spd-inset);
+      border:1px solid var(--spd-border);
+    }
+    .ag-msc-arena-pills {
+      display:flex;
+      flex-wrap:wrap;
+      align-items:center;
+      gap:6px;
+      flex:1 1 320px;
+      min-width:0;
+    }
+    .ag-msc-pill {
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      min-height:28px;
+      padding:4px 10px;
+      border-radius:999px;
+      border:1px solid var(--spd-border);
+      background:transparent;
+      color:var(--spd-text-sec);
+      font-size:11.5px;
+      font-weight:400;
+      cursor:pointer;
+      white-space:nowrap;
+      transition:background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .ag-msc-pill:hover {
+      border-color:var(--spd-border-hover);
+      color:var(--spd-text);
+      background:var(--spd-row-hover);
+    }
+    .ag-msc-pill.is-selected {
+      background:rgba(255, 255, 255, 0.11);
+      border-color:rgba(255, 255, 255, 0.34);
+      color:#F5F6F8;
+      font-weight:500;
+    }
+    .ag-spd-root[data-theme="light"] .ag-msc-pill.is-selected,
+    [data-ag-page-theme="light"] .ag-spd-root .ag-msc-pill.is-selected {
+      background:#17191E;
+      border-color:#17191E;
+      color:#FAFAFC;
+    }
+    .ag-msc-pill-dot {
+      width:7px;
+      height:7px;
+      border-radius:50%;
+      flex:none;
+      background:var(--c);
+      box-shadow:0 0 0 2px color-mix(in srgb, var(--c) 24%, transparent);
+    }
+    .ag-msc-pill-check {
+      font-size:10.5px;
+      opacity:0.85;
+      line-height:1;
+    }
+    .ag-msc-quick-group {
+      display:inline-flex;
+      align-items:center;
+      gap:5px;
+      flex-wrap:wrap;
+      flex-shrink:0;
+    }
+    .ag-msc-quick-btn {
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+      height:26px;
+      padding:0 9px;
+      border-radius:999px;
+      border:1px solid var(--spd-border);
+      background:var(--spd-card);
+      color:var(--spd-text-sec);
+      font-size:11px;
+      font-weight:450;
+      cursor:pointer;
+      white-space:nowrap;
+      transition:background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+    }
+    .ag-msc-quick-btn:hover {
+      border-color:var(--spd-border-strong);
+      color:var(--spd-text);
+      background:var(--spd-row-hover);
+    }
+    .ag-msc-quick-btn.is-active {
+      background:rgba(255, 255, 255, 0.12);
+      border-color:rgba(255, 255, 255, 0.32);
+      color:#F5F6F8;
+    }
+    .ag-spd-root[data-theme="light"] .ag-msc-quick-btn.is-active,
+    [data-ag-page-theme="light"] .ag-spd-root .ag-msc-quick-btn.is-active {
+      background:#17191E;
+      border-color:#17191E;
+      color:#FAFAFC;
+    }
+    .ag-msc-count-badge {
+      font-size:11px;
+      color:var(--spd-text-sec);
+      padding:2px 8px;
+      border-radius:999px;
+      border:1px solid var(--spd-border);
+      background:var(--spd-card);
+      white-space:nowrap;
+    }
+    .ag-msc-focus-banner {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      flex-wrap:wrap;
+      padding:7px 11px;
+      border-radius:8px;
+      border:1px solid var(--spd-border-strong);
+      background:var(--spd-inset);
+      font-size:11.5px;
+      color:var(--spd-text);
+    }
+    .ag-msc-standings {
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      margin-bottom:10px;
+    }
+    .ag-msc-standing-head {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      font-size:12px;
+      font-weight:500;
+      color:var(--spd-text);
+    }
+    .ag-msc-standing-row {
+      display:flex;
+      flex-direction:column;
+      gap:5px;
+      padding:8px 10px;
+      border-radius:9px;
+      border:1px solid var(--spd-border);
+      background:var(--spd-card);
+      cursor:pointer;
+      transition:border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+    }
+    .ag-msc-standing-row:hover {
+      border-color:var(--spd-border-hover);
+      background:var(--spd-row-hover);
+    }
+    .ag-msc-standing-row.is-lit {
+      border-color:var(--c);
+    }
+    .ag-msc-standing-top {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+    }
+    .ag-msc-standing-pct {
+      font-size:13px;
+      font-weight:550;
+      color:var(--spd-text);
+      white-space:nowrap;
+    }
+    .ag-msc-standing-meta {
+      display:flex;
+      flex-wrap:wrap;
+      align-items:center;
+      gap:6px 10px;
+      font-size:11px;
+      color:var(--spd-text-sec);
+    }
+    .ag-msc-ratio-tag {
+      display:inline-flex;
+      align-items:center;
+      padding:1px 7px;
+      border-radius:999px;
+      font-size:10.5px;
+      font-weight:500;
+      border:1px solid var(--spd-border-hover);
+      background:var(--spd-inset);
+      color:var(--spd-text);
+      margin-left:auto;
+    }
+    .ag-msc-ratio-tag.is-leader {
+      border-color:rgba(16, 185, 129, 0.42);
+      background:rgba(16, 185, 129, 0.14);
+      color:var(--accent);
+    }
+    .ag-msc-h2h-card {
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      padding:11px 12px;
+      border-radius:10px;
+      border:1px solid var(--spd-border);
+      background:var(--spd-card);
+      margin-bottom:10px;
+    }
+    .ag-msc-h2h-sides {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .ag-msc-h2h-bar {
+      display:flex;
+      width:100%;
+      height:10px;
+      border-radius:999px;
+      overflow:hidden;
+      background:var(--spd-bar-track-bg);
+      gap:2px;
+    }
+    .ag-msc-h2h-seg {
+      height:100%;
+      border-radius:999px;
+      transition:width 180ms var(--spd-ease-out);
+    }
+    .ag-msc-kde-wrap {
+      position:relative;
+      min-width:0;
+    }
+    .ag-msc-kde-svg {
+      cursor:crosshair;
+    }
+    .ag-msc-crosshair-line {
+      pointer-events:none;
+      opacity:0;
+      transition:opacity 100ms ease;
+    }
+    .ag-msc-crosshair-line.is-visible {
+      opacity:0.85;
+    }
+    .ag-msc-crosshair-dot {
+      pointer-events:none;
+      opacity:0;
+    }
+    .ag-msc-crosshair-dot.is-visible {
+      opacity:1;
+    }
+    .ag-msc-p50-line {
+      pointer-events:none;
+    }
+    .ag-msc-race-range {
+      transition:none !important;
+    }
+    .ag-msc-race-cross {
+      transition:r 150ms ease, opacity 150ms ease, stroke-width 150ms ease;
+    }
+    .ag-msc-race-cross.is-crossed {
+      opacity:1 !important;
+      stroke-width:2.4px;
+    }
+    .ag-msc-race-cross.is-near-cross {
+      stroke:#F59E0B;
+      fill:#F59E0B;
+      opacity:1 !important;
+    }
+    .ag-msc-race-bar-wrap {
+      position:relative;
+      height:9px;
+      border-radius:999px;
+      background:var(--spd-bar-track-bg);
+      box-shadow:var(--spd-bar-track-shadow);
+      overflow:hidden;
+      margin-top:8px;
+    }
+    .ag-msc-race-ttft-seg {
+      position:absolute;
+      left:0;
+      top:0;
+      bottom:0;
+      background:color-mix(in srgb, var(--c) 32%, transparent);
+      border-radius:999px 0 0 999px;
+      pointer-events:none;
+      z-index:1;
+    }
+    .ag-msc-agent-slider-wrap {
+      display:flex;
+      flex-wrap:wrap;
+      align-items:center;
+      gap:10px;
+      padding:8px 11px;
+      border-radius:10px;
+      border:1px solid var(--spd-border);
+      background:var(--spd-inset);
+    }
+    .ag-msc-agent-summary {
+      font-size:11.5px;
+      color:var(--spd-text-sec);
+      padding:2px 8px;
+      border-radius:999px;
+      border:1px solid var(--spd-border);
+      background:var(--spd-card);
+      white-space:nowrap;
+    }
+    .ag-msc-agent-sessions .ag-spd-bar-fill {
+      transition:none !important;
+    }
+    .ag-spd-range {
+      transition:none;
+    }
     .ag-spd-empty { padding:38px 14px; text-align:center; color:var(--spd-text-sec) }
     .ag-spd-enter { animation:agSpdIn 180ms cubic-bezier(0.23, 1, 0.32, 1) }
     @keyframes agSpdIn { from { opacity:0; transform:translateY(4px) } to { opacity:1; transform:none } }
@@ -3339,6 +3650,8 @@
       pickerSearch: '',
       crossTokens: 750, matrixRule: 'tps', duelPair: [], tailSla: 4.5,
       ctxMetric: 'tps', agentMin: 3, mode: 'thinking', dumbMode: 'pair',
+      arenaSelectedIds: [],
+      arenaFocusPair: null,
       wfRaceRunning: false,
       lastExportedMarkdown: ''
     };
@@ -3346,6 +3659,8 @@
     let disposed = false;
     let crossDragging = false;
     let crossDragCleanup = null;
+    let rangeDragging = false;
+    let rangeDragCleanups = [];
     let dateDragging = false;
     let dateDragCleanup = null;
     let activePopoverEl = null;
@@ -3356,6 +3671,9 @@
     let stripCleanups = [];
     let readoutCleanups = [];
     let wfRafId = null;
+    let wfWatchdogId = null;
+    let agentRafId = null;
+    let kdeHoverCleanup = null;
     let toastTimer = null;
     let resizeObs = null;
     let activeGlobalListeners = 0;
@@ -3393,6 +3711,25 @@
 
     function getCopy() {
       return getSpeedCompareCopy(state.lang);
+    }
+
+    function __AG_TR__(lang, zhCn, zhTw, en, vars) {
+      const g = typeof globalThis !== 'undefined' ? globalThis : null;
+      if (g && typeof g.__AG_TR__ === 'function') {
+        return g.__AG_TR__(lang, zhCn, zhTw, en, vars);
+      }
+      const norm = resolveSpeedLang(lang);
+      const raw = ({ 'zh-CN': zhCn, 'zh-TW': zhTw, en })[norm] || en || zhCn || '';
+      return vars ? formatTemplate(raw, vars) : String(raw);
+    }
+
+    function t(key, fallback, vars) {
+      const g = typeof globalThis !== 'undefined' ? globalThis : null;
+      if (g && typeof g.__AG_T_FOR_LANG__ === 'function') {
+        const hit = g.__AG_T_FOR_LANG__(state.lang, key, vars);
+        if (hit && hit !== key) return hit;
+      }
+      return vars ? formatTemplate(fallback, vars) : String(fallback == null ? key : fallback);
     }
 
     function getModel(id) {
@@ -3494,12 +3831,45 @@
         } catch { }
         wfRafId = null;
       }
+      if (wfWatchdogId !== null) {
+        try {
+          (win?.clearInterval || clearInterval)(wfWatchdogId);
+        } catch { }
+        wfWatchdogId = null;
+      }
       state.wfRaceRunning = false;
+    }
+
+    function stopAgentRaf() {
+      if (agentRafId !== null) {
+        try {
+          win.cancelAnimationFrame(agentRafId);
+        } catch { }
+        agentRafId = null;
+      }
+    }
+
+    function clearRangeDrags() {
+      rangeDragging = false;
+      while (rangeDragCleanups.length) {
+        const fn = rangeDragCleanups.pop();
+        try { fn(); } catch { }
+      }
+    }
+
+    function clearKdeHover() {
+      if (typeof kdeHoverCleanup === 'function') {
+        try { kdeHoverCleanup(); } catch { }
+        kdeHoverCleanup = null;
+      }
     }
 
     function clearViewResources() {
       hideTooltip();
       clearCrossDrag();
+      clearRangeDrags();
+      clearKdeHover();
+      stopAgentRaf();
       stopWaterfallRace();
     }
 
@@ -4950,136 +5320,476 @@
         <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 5"/>${points}`);
     }
 
-    function slider(key,title,min,max,step,unit) {
-      return `<div class="ag-spd-inline"><b>${title}</b><span>${min}</span><input type="range" class="ag-spd-range" aria-label="${title}" data-range-key="${key}" min="${min}" max="${max}" step="${step}" value="${state[key]}"><span>${max}</span><output></output>${unit}</div>`;
+    function slider(key,title,min,max,step,unit,extraClass='') {
+      return `<div class="ag-spd-inline ${extraClass}" data-range-wrap="${key}"><b>${title}</b><span>${min}</span><input type="range" class="ag-spd-range ag-msc-race-range" aria-label="${title}" data-range-key="${key}" min="${min}" max="${max}" step="${step}" value="${state[key]}"><span>${max}</span><output data-range-out="${key}"></output>${unit}</div>`;
     }
-    function connectSlider(key,render) {
+    function connectSlider(key,render,opts={}) {
       const input = $(`[data-range-key="${key}"]`);
-      const update = value=>{
-        state[key]=value;
-        input.value=String(value);
-        input.style.setProperty('--pct',`${100*(value-Number(input.getAttribute('min')))/(Number(input.getAttribute('max'))-Number(input.getAttribute('min')))}%`);
-        $('output').textContent = key==='agentMin' ? value===1?getCopy().sliderAll:`≥ ${value}` : value;
-        render(value);
+      const outEl = $(`[data-range-out="${key}"]`) || $('output');
+      const minVal = Number(input.getAttribute('min'));
+      const maxVal = Number(input.getAttribute('max'));
+      const span = Math.max(1e-6, maxVal - minVal);
+      const formatOut = typeof opts.formatOutput === 'function'
+        ? opts.formatOutput
+        : (v => key === 'agentMin' ? (v <= 1 ? getCopy().sliderAll : `≥ ${v}`) : String(v));
+      const snapVal = typeof opts.transformValue === 'function' ? opts.transformValue : (v => v);
+
+      const syncVisual = (rawValue, displayValue) => {
+        const clampedRaw = Math.max(minVal, Math.min(maxVal, Number(rawValue)));
+        const pct = Math.max(0, Math.min(100, ((clampedRaw - minVal) / span) * 100));
+        input.style.setProperty('--pct', `${pct.toFixed(3)}%`);
+        if (outEl) outEl.textContent = formatOut(displayValue);
       };
-      input.addEventListener('input',()=>update(Number(input.value)));
-      update(state[key]);
+
+      let dragActive = false;
+      let winUpBound = false;
+      const onEndDrag = () => {
+        if (winUpBound) {
+          winUpBound = false;
+          win?.removeEventListener?.('pointerup', onEndDrag, true);
+          win?.removeEventListener?.('pointercancel', onEndDrag, true);
+          activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+        }
+        if (!dragActive) return;
+        dragActive = false;
+        rangeDragging = false;
+        const finalVal = snapVal(Number(input.value));
+        input.value = String(finalVal);
+        state[key] = finalVal;
+        syncVisual(finalVal, finalVal);
+        if (typeof opts.onCommit === 'function') opts.onCommit(finalVal);
+      };
+      const onPointerDown = () => {
+        dragActive = true;
+        rangeDragging = true;
+        if (!winUpBound) {
+          winUpBound = true;
+          win?.addEventListener?.('pointerup', onEndDrag, true);
+          win?.addEventListener?.('pointercancel', onEndDrag, true);
+          activeGlobalListeners += 2;
+        }
+      };
+
+      const update = (value, meta = {}) => {
+        const clamped = Math.max(minVal, Math.min(maxVal, Number(value)));
+        const nextVal = snapVal(clamped);
+        state[key] = nextVal;
+        if (meta.fromInput !== true) {
+          input.value = String(nextVal);
+        }
+        syncVisual(meta.fromInput ? clamped : nextVal, nextVal);
+        render(nextVal, { fromInput: Boolean(meta.fromInput), dragging: dragActive, rawValue: clamped });
+      };
+
+      const onInput = () => update(Number(input.value), { fromInput: true });
+      const onChange = () => {
+        const finalVal = snapVal(Number(input.value));
+        state[key] = finalVal;
+        input.value = String(finalVal);
+        syncVisual(finalVal, finalVal);
+        if (typeof opts.onCommit === 'function') opts.onCommit(finalVal);
+        else render(finalVal, { fromInput: false, dragging: false, rawValue: finalVal });
+      };
+
+      input.addEventListener('pointerdown', onPointerDown);
+      input.addEventListener('input', onInput);
+      input.addEventListener('change', onChange);
+      rangeDragCleanups.push(() => {
+        input.removeEventListener('pointerdown', onPointerDown);
+        input.removeEventListener('input', onInput);
+        input.removeEventListener('change', onChange);
+        if (winUpBound) {
+          winUpBound = false;
+          win?.removeEventListener?.('pointerup', onEndDrag, true);
+          win?.removeEventListener?.('pointercancel', onEndDrag, true);
+          activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+        }
+        dragActive = false;
+      });
+
+      const initVal = Math.max(minVal, Math.min(maxVal, snapVal(state[key])));
+      update(initVal, { fromInput: false });
       return update;
     }
+
     let startRace = null;
     function toggleWaterfallRace() { startRace?.(); }
     function renderRace(rows) {
       const copy = getCopy();
-      const racers = rows.map(r=>{
-        const both = r.samples.filter(s=>s.streamingTps>0 && s.ttftSec!=null);
-        return {...r,tps:median(both.map(s=>s.streamingTps)),ttft:median(both.map(pickTtft))};
-      }).filter(r=>r.tps);
-      if (!racers.length) { wsEl.innerHTML=empty(); return; }
-      const crosses=solveCrossovers(racers);
-      const finish=(r,n)=>r.ttft+n/r.tps;
-      const startText=copy.raceStartBtn;
-      wsEl.innerHTML=`<div class="ag-spd-stack">${slider('crossTokens',copy.raceTargetOutput,50,4000,1,'tok')}
-        <div class="ag-spd-inline">${btn('race','',startText)}<span data-cross-info="true" class="ag-spd-note"></span></div>
+      const MIN_TOK = 50;
+      const MAX_TOK = 4000;
+      const SPAN_TOK = MAX_TOK - MIN_TOK;
+      const FULL_RACE_MS = 5600;
+      const MIN_PARTIAL_RACE_MS = 2400;
+
+      const racers = rows.map(r => {
+        const both = r.samples.filter(s => s.streamingTps > 0 && s.ttftSec != null);
+        return { ...r, tps: median(both.map(s => s.streamingTps)), ttft: median(both.map(pickTtft)) };
+      }).filter(r => r.tps);
+      if (!racers.length) { wsEl.innerHTML = empty(); return; }
+
+      const crosses = solveCrossovers(racers, MIN_TOK, MAX_TOK);
+      const finish = (r, n) => r.ttft + n / r.tps;
+      const startText = copy.raceStartBtn;
+      const replayText = t('msc.race.replayBtn', __AG_TR__(state.lang, '↻ 重新竞速', '↻ 重新競速', '↻ Replay race'));
+      const passedTag = t('msc.race.passedTag', __AG_TR__(state.lang, '已反超', '已反超', 'Passed'));
+
+      wsEl.innerHTML = `<div class="ag-spd-stack">${slider('crossTokens', copy.raceTargetOutput, MIN_TOK, MAX_TOK, 1, 'tok')}
+        <div class="ag-spd-inline">${btn('race', '', startText)}<span data-cross-info="true" class="ag-spd-note"></span></div>
         <div class="ag-spd-split"><div><div data-plot="true" style="touch-action:pan-y;cursor:ew-resize;user-select:none"></div>
-        ${legend(racers,r=>`TTFT ${seconds(r.ttft)} · ${fmt(r.tps)} tok/s`)}</div><div data-places="true"></div></div></div>`;
-      const host=$('[data-plot]'), places=$('[data-places]'), button=$('[data-spd-act="race"]');
-      const {x,y,l,r,t,b,ticks,draw}=plot(host,400);
-      const max=maxOf(racers.map(r=>finish(r,4000)))*1.06;
-      const X=n=>x((n-50)/3950), Y=n=>y(n/max);
-      draw(ticks.map(f=>Math.round(50+3950*f)),f=>fmt(max*f),copy.raceEstFinish+' · s','Output · tok',
-        racers.map(q=>`<g ${series(q.m)}><path d="M${l} ${Y(finish(q,50))} L${r} ${Y(finish(q,4000))}" fill="none" stroke="${q.m.color}" stroke-width="2.4"/>
-        <circle data-intersection="true" r="5" fill="${q.m.color}" stroke="var(--spd-canvas)" stroke-width="2"/></g>`).join('')+
-        crosses.map(c=>`<circle cx="${X(c.L)}" cy="${Y(c.tAbs)}" r="3" stroke="var(--accent)" fill="var(--spd-canvas)" opacity=".68"/>`).join('')+
-        `<g data-scan="true"><line y1="${t}" y2="${b}" stroke="var(--accent)" stroke-width="2"/><line y1="${t}" y2="${b}" stroke="transparent" stroke-width="18"/><text y="18" text-anchor="middle"></text></g>`);
-      const scan=$('[data-scan]'), marks=all('[data-intersection]');
-      let order=[];
-      const seek=connectSlider('crossTokens',length=>{
-        stopWaterfallRace();
-        button.textContent=startText;
-        scan.setAttribute('transform',`translate(${X(length)} 0)`);
-        scan.querySelector('text').textContent=length+' tok';
-        racers.forEach((q,i)=>{
-          marks[i].setAttribute('cx',X(length));
-          marks[i].setAttribute('cy',Y(finish(q,length)));
+        ${legend(racers, r => `TTFT ${seconds(r.ttft)} · ${fmt(r.tps)} tok/s`)}</div><div data-places="true"></div></div></div>`;
+
+      const host = $('[data-plot]');
+      const places = $('[data-places]');
+      const button = $('[data-spd-act="race"]');
+      const crossInfoEl = $('[data-cross-info]');
+      const rangeInput = $(`[data-range-key="crossTokens"]`);
+      const rangeOut = $(`[data-range-out="crossTokens"]`);
+
+      const { x, y, l, r, t: topY, b, ticks, draw } = plot(host, 400);
+      const maxFinish4000 = Math.max(0.1, maxOf(racers.map(q => finish(q, MAX_TOK))));
+      const maxY = maxFinish4000 * 1.06;
+      const X = n => x((n - MIN_TOK) / SPAN_TOK);
+      const Y = n => y(n / maxY);
+
+      draw(
+        ticks.map(f => Math.round(MIN_TOK + SPAN_TOK * f)),
+        f => fmt(maxY * f),
+        copy.raceEstFinish + ' · s',
+        'Output · tok',
+        racers.map(q => `<g ${series(q.m)}><path d="M${l} ${Y(finish(q, MIN_TOK))} L${r} ${Y(finish(q, MAX_TOK))}" fill="none" stroke="${q.m.color}" stroke-width="2.4"/>
+          <circle data-intersection="true" r="5" fill="${q.m.color}" stroke="var(--spd-canvas)" stroke-width="2"/></g>`).join('') +
+        crosses.map((c, idx) => `<circle data-cross-dot="${idx}" class="ag-msc-race-cross" cx="${X(c.L)}" cy="${Y(c.tAbs)}" r="3.5" stroke="var(--accent)" fill="var(--spd-canvas)" opacity=".68"/>`).join('') +
+        `<g data-scan="true"><line y1="${topY}" y2="${b}" stroke="var(--accent)" stroke-width="2"/><line y1="${topY}" y2="${b}" stroke="transparent" stroke-width="18"/><text y="${topY + 14}" text-anchor="middle"></text></g>`
+      );
+
+      const scan = $('[data-scan]');
+      const scanText = scan.querySelector('text');
+      const marks = all('[data-intersection]');
+      const crossDots = all('[data-cross-dot]');
+
+      // 一次性构建右侧各模型实时竞速行并缓存 DOM 引用，播放期间原地更新，不重写 innerHTML
+      const initOrder = racers.slice().sort((a, b2) => finish(a, state.crossTokens) - finish(b2, state.crossTokens));
+      places.innerHTML = initOrder.map((q, i) => `<div class="ag-spd-mini" data-row="${escHtml(q.m.id)}" ${series(q.m)}>
+        <div class="ag-spd-inline">${dot(q.m, i + 1)}<b data-race-time="true">${seconds(finish(q, state.crossTokens))}</b></div>
+        <span class="ag-spd-note" data-status="true">TTFT ${seconds(q.ttft)} · ${fmt(q.tps)} tok/s</span>
+        <div class="ag-msc-race-bar-wrap"><div data-ttft-seg="true" class="ag-msc-race-ttft-seg" style="width:0%"></div><div data-progress="true" class="ag-spd-bar-fill" style="--right:100%"></div></div></div>`).join('');
+
+      const laneById = new Map();
+      for (const el of all('[data-row]')) {
+        const id = el.getAttribute('data-row');
+        laneById.set(id, {
+          el,
+          rankEl: el.querySelector('.ag-spd-name em'),
+          timeEl: el.querySelector('[data-race-time]'),
+          statusEl: el.querySelector('[data-status]'),
+          barEl: el.querySelector('[data-progress]'),
+          ttftSegEl: el.querySelector('[data-ttft-seg]')
         });
-        const nearest=crosses.reduce((a,c)=>!a || Math.abs(c.L-length)<Math.abs(a.L-length)?c:a,null);
-        $('[data-cross-info]').innerHTML=`${copy.raceCrossovers} ${crosses.length}`+
-          (nearest?` · ${nearest.L} tok · ${name(nearest.fasterAfter.m)} ${copy.racePasses} ${name(nearest.slowerAfter.m)}`:'');
-        const next=racers.slice().sort((a,b)=>finish(a,length)-finish(b,length));
-        if (order.length && next.every((q,i)=>q===order[i]) && !places.querySelector('.is-waiting') && !places.querySelector('[data-running]')) {
-          places.querySelectorAll('b').forEach((el,i)=>{el.textContent=seconds(finish(order[i],length));});
-          return;
+      }
+      let currentOrderIds = initOrder.map(q => q.m.id);
+
+      function applyRaceState(rawLength, opts = {}) {
+        const playing = Boolean(opts.playing);
+        const elapsedSec = Number(opts.elapsedSec || 0);
+        const length = Math.max(MIN_TOK, Math.min(MAX_TOK, Math.round(rawLength)));
+        state.crossTokens = length;
+
+        if (!opts.skipInputSync && rangeInput) {
+          rangeInput.value = String(length);
+          const pct = ((length - MIN_TOK) / SPAN_TOK) * 100;
+          rangeInput.style.setProperty('--pct', `${pct.toFixed(3)}%`);
+          if (rangeOut) rangeOut.textContent = String(length);
         }
-        const before=positionMap();
-        order=next;
-        places.innerHTML=order.map((q,i)=>`<div class="ag-spd-mini" data-row="${escHtml(q.m.id)}" ${series(q.m)}>
-          <div class="ag-spd-inline">${dot(q.m,i+1)}<b>${seconds(finish(q,length))}</b></div>
-          <span class="ag-spd-note" data-status="true">TTFT ${seconds(q.ttft)} · ${fmt(q.tps)} tok/s</span>
-          <div class="ag-spd-bar-track"><div data-progress="true" class="ag-spd-bar-fill" style="--right:100%"></div></div></div>`).join('');
-        reorder(before);
-      });
-      host.addEventListener('pointerdown',e=>{
-        if (e.button!==0 || crossDragging) return;
+
+        const scanX = X(length);
+        scan.setAttribute('transform', `translate(${scanX.toFixed(2)} 0)`);
+        if (scanText) {
+          scanText.textContent = `${length} tok`;
+          if (scanX < l + 76) {
+            scanText.setAttribute('text-anchor', 'start');
+            scanText.setAttribute('x', '6');
+          } else if (scanX > r - 56) {
+            scanText.setAttribute('text-anchor', 'end');
+            scanText.setAttribute('x', '-6');
+          } else {
+            scanText.setAttribute('text-anchor', 'middle');
+            scanText.setAttribute('x', '0');
+          }
+        }
+
+        for (let i = 0; i < racers.length; i++) {
+          const q = racers[i];
+          marks[i].setAttribute('cx', scanX.toFixed(2));
+          marks[i].setAttribute('cy', Y(finish(q, length)).toFixed(2));
+        }
+
+        let activeCross = null;
+        for (let idx = 0; idx < crosses.length; idx++) {
+          const c = crosses[idx];
+          const passed = length >= c.L;
+          const near = Math.abs(c.L - length) <= 130;
+          if (crossDots[idx]) {
+            crossDots[idx].classList.toggle('is-crossed', passed);
+            crossDots[idx].classList.toggle('is-near-cross', near);
+            crossDots[idx].setAttribute('r', near ? '5.5' : (passed ? '4.2' : '3.5'));
+          }
+          if (near || (!activeCross && passed)) activeCross = c;
+        }
+        const nearest = activeCross || crosses.reduce((acc, c) => (!acc || Math.abs(c.L - length) < Math.abs(acc.L - length) ? c : acc), null);
+        const crossSuffix = nearest
+          ? ` · ${length >= nearest.L ? passedTag + ' ' : ''}${nearest.L} tok · ${formatModelFullLabel(nearest.fasterAfter.m, copy)} ${copy.racePasses} ${formatModelFullLabel(nearest.slowerAfter.m, copy)}`
+          : '';
+        crossInfoEl.textContent = `${copy.raceCrossovers} ${crosses.length}${crossSuffix}`;
+
+        const nextOrder = racers.slice().sort((a, b2) => finish(a, length) - finish(b2, length));
+        const nextIds = nextOrder.map(q => q.m.id);
+        const orderChanged = nextIds.length !== currentOrderIds.length || nextIds.some((id, idx) => id !== currentOrderIds[idx]);
+
+        let beforePos = null;
+        if (orderChanged && !playing) {
+          beforePos = positionMap();
+        }
+        if (orderChanged) {
+          currentOrderIds = nextIds;
+          for (const q of nextOrder) {
+            const lane = laneById.get(q.m.id);
+            if (lane) places.appendChild(lane.el);
+          }
+        }
+
+        for (let i = 0; i < nextOrder.length; i++) {
+          const q = nextOrder[i];
+          const lane = laneById.get(q.m.id);
+          if (!lane) continue;
+          const totalSec = finish(q, length);
+          const genSec = length / q.tps;
+          const barPct = Math.max(2, Math.min(100, (totalSec / maxFinish4000) * 100));
+          const ttftPct = Math.max(0, Math.min(barPct, (q.ttft / maxFinish4000) * 100));
+
+          if (lane.rankEl) lane.rankEl.textContent = String(i + 1);
+          if (lane.timeEl) lane.timeEl.textContent = seconds(totalSec);
+          if (lane.barEl) lane.barEl.style.setProperty('--right', `${(100 - barPct).toFixed(2)}%`);
+          if (lane.ttftSegEl) lane.ttftSegEl.style.width = `${ttftPct.toFixed(2)}%`;
+
+          const waitingNow = playing && elapsedSec < q.ttft;
+          lane.el.classList.toggle('is-waiting', waitingNow);
+          if (lane.statusEl) {
+            lane.statusEl.textContent = waitingNow
+              ? `${copy.raceWaiting} · ${seconds(q.ttft)} · ${length} tok`
+              : t('msc.race.breakdown', __AG_TR__(state.lang, '首字 {ttft} · 生成 {gen} · {tok} tok', '首字 {ttft} · 生成 {gen} · {tok} tok', 'TTFT {ttft} · Gen {gen} · {tok} tok', { ttft: seconds(q.ttft), gen: seconds(genSec), tok: length }), { ttft: seconds(q.ttft), gen: seconds(genSec), tok: length });
+          }
+        }
+
+        if (beforePos) reorder(beforePos);
+      }
+
+      const seek = connectSlider('crossTokens', (length, meta) => {
+        if (state.wfRaceRunning) {
+          stopWaterfallRace();
+          button.textContent = length >= MAX_TOK ? replayText : startText;
+        } else {
+          button.textContent = length >= MAX_TOK ? replayText : startText;
+        }
+        applyRaceState(length, { playing: false, skipInputSync: Boolean(meta?.fromInput) });
+      }, { transformValue: v => Math.round(v) });
+
+      host.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || crossDragging) return;
         e.preventDefault?.();
-        const left=host.getBoundingClientRect().left;
-        const move=p=>{if (p.pointerId===e.pointerId) seek(50+Math.round(3950*clamp((p.clientX-left-l)/(r-l))));};
-        const up=p=>{if(p.pointerId===e.pointerId) clearCrossDrag();};
-        crossDragging=true;
+        const left = host.getBoundingClientRect().left;
+        const move = p => { if (p.pointerId === e.pointerId) seek(MIN_TOK + Math.round(SPAN_TOK * clamp((p.clientX - left - l) / (r - l)))); };
+        const up = p => { if (p.pointerId === e.pointerId) clearCrossDrag(); };
+        crossDragging = true;
         host.setPointerCapture?.(e.pointerId);
-        host.addEventListener('pointermove',move);
-        host.addEventListener('pointerup',up);
-        host.addEventListener('pointercancel',up);
-        crossDragCleanup=()=>{
-          host.removeEventListener('pointermove',move);
-          host.removeEventListener('pointerup',up);
-          host.removeEventListener('pointercancel',up);
+        host.addEventListener('pointermove', move);
+        host.addEventListener('pointerup', up);
+        host.addEventListener('pointercancel', up);
+        crossDragCleanup = () => {
+          host.removeEventListener('pointermove', move);
+          host.removeEventListener('pointerup', up);
+          host.removeEventListener('pointercancel', up);
         };
         move(e);
       });
-      startRace=()=>{
-        if (state.wfRaceRunning) { seek(state.crossTokens); return; }
-        const lanes=all('[data-row]').map(el=>({el,status:el.querySelector('[data-status]'),bar:el.querySelector('[data-progress]')}));
-        lanes[0].el.setAttribute('data-running','true');
-        let start;
-        state.wfRaceRunning=true;
-        button.textContent=copy.raceStopBtn;
-        function frame(now) {
-          start ??= now;
-          const elapsed=(now-start)/1000;
-          let done=true;
-          lanes.forEach(({el,status,bar},i)=>{
-            const q=order[i], pct=clamp((elapsed-q.ttft)*q.tps/state.crossTokens);
-            el.classList.toggle('is-waiting',elapsed<q.ttft);
-            bar.style.setProperty('--right',`${100-100*pct}%`);
-            status.textContent=elapsed<q.ttft?copy.raceWaiting+' · '+seconds(elapsed):pct===1?copy.raceFinished+' · '+seconds(finish(q,state.crossTokens)):`${Math.floor(pct*state.crossTokens)} / ${state.crossTokens} tok`;
-            if (pct<1) done=false;
-          });
-          if (!done) wfRafId=win.requestAnimationFrame(frame);
-          else { stopWaterfallRace(); button.textContent=startText; }
+
+      startRace = () => {
+        if (state.wfRaceRunning) {
+          stopWaterfallRace();
+          button.textContent = state.crossTokens >= MAX_TOK ? replayText : startText;
+          applyRaceState(state.crossTokens, { playing: false });
+          return;
         }
-        wfRafId=win.requestAnimationFrame(frame);
+        const fromTokens = state.crossTokens >= MAX_TOK - 5 ? MIN_TOK : Math.max(MIN_TOK, state.crossTokens);
+        const ratioRemaining = Math.max(0.05, (MAX_TOK - fromTokens) / SPAN_TOK);
+        const durationMs = fromTokens <= MIN_TOK
+          ? FULL_RACE_MS
+          : Math.max(MIN_PARTIAL_RACE_MS, Math.round(FULL_RACE_MS * ratioRemaining));
+        const nowMs = () => (typeof win?.performance?.now === 'function' ? win.performance.now() : Date.now());
+        const startTs = nowMs();
+        let lastStepTs = startTs;
+        state.wfRaceRunning = true;
+        button.textContent = copy.raceStopBtn;
+        applyRaceState(fromTokens, { playing: true, elapsedSec: 0 });
+
+        function advanceTo(ts) {
+          if (!state.wfRaceRunning || disposed) return true;
+          const curTs = Number.isFinite(ts) ? ts : nowMs();
+          lastStepTs = curTs;
+          const elapsedMs = Math.max(0, curTs - startTs);
+          const progress = Math.min(1, elapsedMs / durationMs);
+          const curTokens = fromTokens + (MAX_TOK - fromTokens) * progress;
+          applyRaceState(curTokens, { playing: progress < 1, elapsedSec: elapsedMs / 1000 });
+          if (progress >= 1) {
+            stopWaterfallRace();
+            button.textContent = replayText;
+            return true;
+          }
+          return false;
+        }
+
+        function frame(now) {
+          if (!state.wfRaceRunning || disposed) return;
+          const done = advanceTo(Number.isFinite(now) ? now : nowMs());
+          if (!done && state.wfRaceRunning) {
+            wfRafId = win.requestAnimationFrame(frame);
+          }
+        }
+        wfRafId = win.requestAnimationFrame(frame);
+        if (typeof win?.setInterval === 'function') {
+          wfWatchdogId = win.setInterval(() => {
+            if (!state.wfRaceRunning || disposed) {
+              stopWaterfallRace();
+              return;
+            }
+            const cur = nowMs();
+            if (cur - lastStepTs >= 36) {
+              advanceTo(cur);
+            }
+          }, 24);
+        }
       };
     }
 
 
     function renderAgent(rows) {
       const copy = getCopy();
-      wsEl.innerHTML=`<div class="ag-spd-stack">${slider('agentMin',copy.agentMinSteps,1,8,1,copy.agentStepUnit)}<div data-sessions="true"></div></div>`;
-      const sessions=rows.map(r=>groupAgentSessions(r.samples));
-      connectSlider('agentMin',n=>{
-        const stats=rows.map((r,i)=>({...agentStats(sessions[i],n),m:r.m})).filter(r=>r.n);
-        const max=maxOf(stats.map(r=>r.p90));
-        const host=$('[data-sessions]');
-        host.innerHTML=stats.map(r=>row(r.m,[
-          metric(copy.agentSessionsAvgSteps,r.n+' · '+fmt(r.steps)),
-          metric(copy.agentMeanPerCall,seconds(r.duration)),
-          metric(copy.agentCostPerSession,money(r.cost)),
-          metric('Token / '+copy.agentSessionUnit,fmt(r.tokens,0)),
-          metric(copy.agentCallP50P90,seconds(r.p50)+' → '+seconds(r.p90),r.p90==null?'':bar(100*r.p90/max,r.m.color,100*r.p50/max))
-        ])).join('') || empty();
-        animate(host,[{opacity:.55},{opacity:1}]);
+      const sessionsByRow = rows.map(r => groupAgentSessions(r.samples));
+      const maxObservedSteps = Math.max(
+        15,
+        Math.min(50, sessionsByRow.reduce((m, list) => list.reduce((a, s) => Math.max(a, s.steps || 0), m), 15))
+      );
+      state.agentMin = Math.max(1, Math.min(maxObservedSteps, Math.round(state.agentMin || 3)));
+
+      wsEl.innerHTML = `<div class="ag-spd-stack">
+        <div class="ag-msc-agent-slider-wrap">
+          ${slider('agentMin', copy.agentMinSteps, 1, maxObservedSteps, 0.05, copy.agentStepUnit)}
+          <span class="ag-msc-agent-summary" data-agent-summary="true"></span>
+        </div>
+        <div class="ag-msc-agent-sessions" data-sessions="true"></div>
+      </div>`;
+
+      const host = $('[data-sessions]');
+      const summaryEl = $('[data-agent-summary]');
+
+      // 预先建立全部模型行 DOM 与空态节点，滑块拖动期间原地更新文本与进度条宽度，不重建节点
+      host.innerHTML = rows.map(r => `<div class="ag-spd-line" data-agent-row="${escHtml(r.m.id)}" style="--cols:5">
+        ${dot(r.m)}
+        <div><small>${escHtml(copy.agentSessionsAvgSteps)}</small><b data-ag-cell="sessions">—</b></div>
+        <div><small>${escHtml(copy.agentMeanPerCall)}</small><b data-ag-cell="duration">—</b></div>
+        <div><small>${escHtml(copy.agentCostPerSession)}</small><b data-ag-cell="cost">—</b></div>
+        <div><small>Token / ${escHtml(copy.agentSessionUnit)}</small><b data-ag-cell="tokens">—</b></div>
+        <div><small>${escHtml(copy.agentCallP50P90)}</small><b data-ag-cell="p50p90">—</b>
+          <div class="ag-spd-bar-track" data-ag-bar-track="true" style="cursor:default"><div class="ag-spd-bar-fill" data-ag-bar-fill="true" style="--c:${r.m.color};--left:0%;--right:100%"></div></div>
+        </div>
+      </div>`).join('') + `<div data-agent-empty="true" style="display:none">${empty()}</div>`;
+
+      const rowNodes = rows.map(r => {
+        const el = host.querySelector(`[data-agent-row="${r.m.id}"]`);
+        return {
+          m: r.m,
+          el,
+          sessionsEl: el?.querySelector('[data-ag-cell="sessions"]'),
+          durationEl: el?.querySelector('[data-ag-cell="duration"]'),
+          costEl: el?.querySelector('[data-ag-cell="cost"]'),
+          tokensEl: el?.querySelector('[data-ag-cell="tokens"]'),
+          p50p90El: el?.querySelector('[data-ag-cell="p50p90"]'),
+          barTrackEl: el?.querySelector('[data-ag-bar-track]'),
+          barFillEl: el?.querySelector('[data-ag-bar-fill]')
+        };
+      });
+      const emptyEl = host.querySelector('[data-agent-empty]');
+
+      let lastRenderedThreshold = null;
+      let pendingThreshold = state.agentMin;
+
+      function flushAgentRows(threshold) {
+        const n = Math.max(1, Math.min(maxObservedSteps, Math.round(threshold)));
+        if (n === lastRenderedThreshold) return;
+        lastRenderedThreshold = n;
+
+        const computed = rows.map((r, i) => ({ ...agentStats(sessionsByRow[i], n), m: r.m }));
+        const active = computed.filter(c => c.n > 0);
+        const maxP90 = maxOf(active.map(c => c.p90));
+        let totalMatchedSessions = 0;
+
+        for (let i = 0; i < computed.length; i++) {
+          const st = computed[i];
+          const node = rowNodes[i];
+          if (!node || !node.el) continue;
+          if (!st.n) {
+            node.el.style.display = 'none';
+            continue;
+          }
+          totalMatchedSessions += st.n;
+          node.el.style.display = '';
+          if (node.sessionsEl) node.sessionsEl.textContent = `${st.n} · ${fmt(st.steps)}`;
+          if (node.durationEl) node.durationEl.textContent = seconds(st.duration);
+          if (node.costEl) node.costEl.textContent = money(st.cost);
+          if (node.tokensEl) node.tokensEl.textContent = fmt(st.tokens, 0);
+          if (node.p50p90El) node.p50p90El.textContent = `${seconds(st.p50)} → ${seconds(st.p90)}`;
+          if (node.barTrackEl && node.barFillEl) {
+            if (st.p90 == null) {
+              node.barTrackEl.style.display = 'none';
+            } else {
+              node.barTrackEl.style.display = '';
+              const leftPct = Math.max(0, Math.min(100, (100 * (st.p50 || 0)) / maxP90));
+              const rightPct = Math.max(0, Math.min(100, 100 - (100 * st.p90) / maxP90));
+              node.barFillEl.style.setProperty('--left', `${leftPct.toFixed(2)}%`);
+              node.barFillEl.style.setProperty('--right', `${rightPct.toFixed(2)}%`);
+            }
+          }
+        }
+        if (emptyEl) emptyEl.style.display = active.length ? 'none' : '';
+        if (summaryEl) {
+          const thresholdTxt = n <= 1 ? copy.sliderAll : `≥ ${n} ${copy.agentStepUnit}`;
+          summaryEl.textContent = t('msc.agent.matchedSummary', __AG_TR__(state.lang, '命中 {sessions} 个会话 · {models} 款模型 · 阈值 {threshold}', '命中 {sessions} 個會話 · {models} 款模型 · 閾值 {threshold}', '{sessions} sessions · {models} models · threshold {threshold}', { sessions: totalMatchedSessions, models: active.length, threshold: thresholdTxt }), { sessions: totalMatchedSessions, models: active.length, threshold: thresholdTxt });
+        }
+      }
+
+      function scheduleAgentFlush(threshold, useRaf) {
+        pendingThreshold = Math.max(1, Math.min(maxObservedSteps, Math.round(threshold)));
+        if (pendingThreshold === lastRenderedThreshold) return;
+        if (!useRaf || typeof win?.requestAnimationFrame !== 'function') {
+          stopAgentRaf();
+          flushAgentRows(pendingThreshold);
+          return;
+        }
+        if (agentRafId !== null) return;
+        agentRafId = win.requestAnimationFrame(() => {
+          agentRafId = null;
+          flushAgentRows(pendingThreshold);
+        });
+      }
+
+      connectSlider('agentMin', (n, meta) => {
+        scheduleAgentFlush(n, Boolean(meta?.dragging));
+      }, {
+        transformValue: v => Math.max(1, Math.min(maxObservedSteps, Math.round(v))),
+        onCommit: n => scheduleAgentFlush(n, false)
       });
     }
+
     function renderReasoning(rows) {
       const copy = getCopy();
       const cache=state.mode==='cache';
@@ -5103,61 +5813,435 @@
           ]);
         }).join('')}</div></div>`;
     }
+
     function renderArena(rows) {
       const copy = getCopy();
-      const rules={tps:copy.arenaRuleStream,ttft:copy.arenaRuleTtft,short200:'200 tok',long1500:'1500 tok',cost:copy.arenaRuleUnitCost};
-      const modes={pair:copy.arenaModePair,field:copy.arenaModeField};
-      const rule=state.matrixRule;
-      rows.forEach(q=>q.vals=duelValues(q.m,rule));
-      const pool=rows.filter(q=>q.vals.length);
-      const anchor=pool.find(q=>q.m.id===state.baselineId)||pool[0]||rows[0];
-      const pick=renderStandardSelectTriggerHtml({act:'anchor',label:formatModelFullLabel(anchor.m,copy),value:anchor.m.id,extraAttr:'data-spd-dumb-base="true"'});
-      const field=state.dumbMode==='field';
-      const controls=`<div class="ag-spd-toolbar-left">${segment(modes,'dumbMode')}<div style="max-width:100%">${pick}</div>${segment(rules,'matrixRule')}</div>`;
-      const grid=pool.map((a,i)=>{
-        const cells=(field?[anchor]:pool).map((b,j)=>{
-          if (a===b || !b.vals.length) return '<span style="text-align:center">—</span>';
-          const p=winRate(a.vals,b.vals,rule==='tps');
-          const color=p>=.5?'16,185,129':'244,63,94';
-          return btn('duel',i+':'+pool.indexOf(b),fmt(100*p,0,'%'),`title="${name(a.m)} vs ${name(b.m)}" style="background:rgba(${color},${.06+.78*Math.abs(.5-p)})"`);
-        });
-        return `<div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${cells.length}, minmax(44px,1fr))">${dot(a.m,i+1)}${cells.join('')}</div>`;
-      }).join('');
-      const cols=field?[anchor]:pool;
-      wsEl.innerHTML=`<div class="ag-spd-stack" data-spd-view="dumbbell">${controls}
-        <div class="ag-spd-split ag-spd-half"><div style="min-width:0"><div class="ag-spd-hstrip" data-spd-hstrip="true">
-        <div class="ag-spd-stack" style="width:100%;gap:5px;min-width:${164+48*cols.length}px"><div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${cols.length},minmax(44px,1fr))">
-        <b>${rules[rule]}</b>${cols.map(q=>`<center title="${name(q.m)}">#${pool.indexOf(q)+1}</center>`).join('')}</div>${grid}</div></div></div>
-        <div data-duel-panel="true"></div></div></div>`;
-      registerSelectTrigger($('[data-spd-dumb-base]'),pool.map(q=>({label:formatModelFullLabel(q.m,copy),value:q.m.id})),anchor.m.id,id=>{state.duelPair=[];setBaseline(id);});
-      const panel=$('[data-duel-panel]');
-      if (pool.length<2 || (field && !anchor.vals.length)) {panel.innerHTML=empty();return;}
-      function duel(i,j) {
-        const a=pool[i],b=pool[j];
-        state.duelPair=[a.m.id,b.m.id];
-        for (const cell of all('[data-spd-act="duel"]')) cell.classList.toggle('is-picked',cell.getAttribute('data-val')===i+':'+j);
-        const pair=[a,b];
-        const unit=rule==='cost'?'USD / 1M out':rule==='tps'?'tok/s':'s';
-        panel.innerHTML=`<b>${name(a.m)} · ${fmt(100*winRate(a.vals,b.vals,rule==='tps'),1,'%')} vs ${name(b.m)}</b>
-          <div data-plot="true"></div>${legend(pair,q=>`P50 ${fmt(median(q.vals),2)} ${unit} · n = ${q.vals.length}`)}
-          ${note(pair.map(q=>`P50 ${fmt(median(q.vals),2)} ${unit} · n = ${q.vals.length}`).join('　/　'))}`;
-        const {x,y,b:base,ticks,draw}=plot($('[data-plot]'),265);
-        const max = maxOf(pair.map(q => computeRobustUpperBound(q.vals,quantile(q.vals,.9))));
-        const clipped = pair.some(q=>q.vals.at(-1)>max);
-        const curves=pair.map(q=>computeKDE(q.vals,0,max,80));
-        const peak=maxOf(curves.map(c=>c.maxY))*1.08;
-        const curvesHtml=curves.map((c,k)=>{
-          const path=buildSmoothSplinePath(c.xs.map((v,j)=>({x:x(v/max),y:y(c.ys[j]/peak)})),base);
-          return `<g ${series(pair[k].m)}><path d="${path} L${x(1)} ${base} L${x(0)} ${base} Z" fill="var(--c)" opacity=".15"/>
-            <path d="${path}" stroke="var(--c)" fill="none" stroke-width="2.5"/></g>`;
-        }).join('');
-        draw(ticks.map(f=>Number((max*f).toPrecision(3))),f=>Number((peak*f).toPrecision(2)),copy.arenaDensity,unit+(clipped?copy.arenaAxisClipped:''),curvesHtml);
-        animate(panel,[{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'none'}]);
+      const rules = { tps: copy.arenaRuleStream, ttft: copy.arenaRuleTtft, short200: '200 tok', long1500: '1500 tok', cost: copy.arenaRuleUnitCost };
+      const multiModeLabel = t('msc.arena.modeMulti', __AG_TR__(state.lang, '多模型同场', '多模型同場', 'Multi-model'));
+      const modes = { pair: multiModeLabel, field: copy.arenaModeField };
+      const rule = state.matrixRule;
+      const higherBetter = rule === 'tps';
+      const unit = rule === 'cost' ? 'USD / 1M out' : (rule === 'tps' ? 'tok/s' : 's');
+
+      rows.forEach(q => { q.vals = duelValues(q.m, rule); });
+      const pool = rows.filter(q => q.vals.length);
+      const anchor = pool.find(q => q.m.id === state.baselineId) || pool[0] || rows[0];
+      const field = state.dumbMode === 'field';
+      const pick = renderStandardSelectTriggerHtml({ act: 'anchor', label: formatModelFullLabel(anchor.m, copy), value: anchor.m.id, extraAttr: 'data-spd-dumb-base="true"' });
+      const controls = `<div class="ag-spd-toolbar-left">${segment(modes, 'dumbMode')}<div style="max-width:100%">${pick}</div>${segment(rules, 'matrixRule')}</div>`;
+
+      // 规范化多模型擂台参战模型集合（至少保留 2 款，默认全选同场）
+      const poolIds = pool.map(q => q.m.id);
+      const poolIdSet = new Set(poolIds);
+      let arenaSel = (Array.isArray(state.arenaSelectedIds) ? state.arenaSelectedIds : []).filter(id => poolIdSet.has(id));
+      if (arenaSel.length < Math.min(2, poolIds.length)) {
+        arenaSel = poolIds.slice();
       }
-      const a=field?pool.find(q=>q!==anchor):pool.find(q=>q.m.id===state.duelPair[0]) || (anchor.vals.length?anchor:pool[0]);
-      const b=field?anchor:pool.find(q=>q!==a && q.m.id===state.duelPair[1]) || pool.find(q=>q!==a);
-      duel(pool.indexOf(a),pool.indexOf(b));
-      all('[data-spd-act="duel"]').forEach(el=>el.addEventListener('click',()=>duel(...el.getAttribute('data-val').split(':').map(Number))));
+      state.arenaSelectedIds = arenaSel;
+      if (state.arenaFocusPair && (!poolIdSet.has(state.arenaFocusPair[0]) || !poolIdSet.has(state.arenaFocusPair[1]) || !arenaSel.includes(state.arenaFocusPair[0]) || !arenaSel.includes(state.arenaFocusPair[1]))) {
+        state.arenaFocusPair = null;
+      }
+
+      wsEl.innerHTML = `<div class="ag-spd-stack" data-spd-view="dumbbell">${controls}<div data-msc-arena-body="true" class="ag-spd-stack"></div></div>`;
+      registerSelectTrigger($('[data-spd-dumb-base]'), pool.map(q => ({ label: formatModelFullLabel(q.m, copy), value: q.m.id })), anchor.m.id, id => {
+        state.duelPair = [];
+        state.arenaFocusPair = null;
+        setBaseline(id);
+      });
+
+      const bodyEl = $('[data-msc-arena-body]');
+      if (pool.length < 2 || (field && !anchor.vals.length)) {
+        bodyEl.innerHTML = empty();
+        return;
+      }
+
+      const formatVal = v => (v == null || !Number.isFinite(v)) ? '—' : (rule === 'cost' ? money(v) : (rule === 'tps' ? fmt(v, 1, ' tok/s') : seconds(v)));
+      const formatCompact = v => (v == null || !Number.isFinite(v)) ? '—' : (rule === 'cost' ? money(v) : (rule === 'tps' ? fmt(v, 1) : fmt(v, 2)));
+
+      function computePoolStandings(list) {
+        return list.map(a => {
+          const others = list.filter(b => b !== a);
+          const rates = others.map(b => winRate(a.vals, b.vals, higherBetter)).filter(Number.isFinite);
+          const avgWin = rates.length ? average(rates) : 0.5;
+          const p50 = median(a.vals);
+          const p90 = quantile(a.vals, 0.9);
+          const ttftVal = a.st.ttftN > 0 ? a.st.ttft.p50 : null;
+          return { q: a, avgWin, p50, p90, ttftVal, n: a.vals.length };
+        }).sort((x, y2) => (y2.avgWin - x.avgWin) || (higherBetter ? (y2.p50 - x.p50) : (x.p50 - y2.p50)));
+      }
+
+      function percentileRank(sortedArr, val) {
+        if (!sortedArr.length) return 0;
+        let lo = 0, hi = sortedArr.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (sortedArr[mid] <= val) lo = mid + 1;
+          else hi = mid;
+        }
+        return (lo / sortedArr.length) * 100;
+      }
+
+      function renderArenaBody() {
+        clearKdeHover();
+        pinned = null;
+        tips.clear();
+
+        const selectedList = field
+          ? pool.slice()
+          : state.arenaSelectedIds.map(id => pool.find(q => q.m.id === id)).filter(Boolean);
+        const contenders = selectedList.length >= 2 ? selectedList : pool.slice();
+        const standings = computePoolStandings(contenders);
+        const leaderEntry = standings[0];
+        const fastestP50 = leaderEntry ? leaderEntry.p50 : null;
+
+        const focusPair = (!field && state.arenaFocusPair && state.arenaFocusPair.length === 2)
+          ? state.arenaFocusPair.map(id => contenders.find(q => q.m.id === id)).filter(Boolean)
+          : [];
+        const isFocused = focusPair.length === 2;
+        const displayModels = field
+          ? contenders.slice()
+          : (isFocused ? focusPair : contenders);
+
+        const contendersLabel = t('msc.arena.contenders', __AG_TR__(state.lang, '参战模型', '參戰模型', 'Contenders'));
+        const quickAllLabel = t('msc.arena.quickAll', __AG_TR__(state.lang, '全选', '全選', 'All'));
+        const quickTop3Label = t('msc.arena.quickTop3', __AG_TR__(state.lang, 'Top 3', 'Top 3', 'Top 3'));
+        const quickReset2Label = t('msc.arena.quickReset2', __AG_TR__(state.lang, '重置 2 款', '重設 2 款', 'Reset 2'));
+        const countBadgeTxt = t('msc.arena.multiCount', __AG_TR__(state.lang, '同场对比 · {n} / {total} 款', '同場對比 · {n} / {total} 款', 'Comparing {n} / {total} models', { n: contenders.length, total: pool.length }), { n: contenders.length, total: pool.length });
+
+        const allSelected = contenders.length === pool.length;
+        const pickerHtml = field ? '' : `<div class="ag-msc-arena-bar" data-msc-arena-picker="true">
+          <div class="ag-msc-arena-pills">
+            <span class="ag-spd-note" style="font-weight:500;color:var(--spd-text);">${escHtml(contendersLabel)}</span>
+            ${pool.map(q => {
+              const sel = state.arenaSelectedIds.includes(q.m.id);
+              return `<button type="button" class="ag-msc-pill ${sel ? 'is-selected' : ''}" data-msc-arena-toggle="${escHtml(q.m.id)}" aria-pressed="${sel}" style="--c:${q.m.color}">
+                <span class="ag-msc-pill-dot"></span>
+                <span>${name(q.m)}</span>
+                ${sel ? '<span class="ag-msc-pill-check" aria-hidden="true">✓</span>' : ''}
+              </button>`;
+            }).join('')}
+          </div>
+          <div class="ag-msc-quick-group">
+            <span class="ag-msc-count-badge" data-msc-arena-count="true">${escHtml(countBadgeTxt)}</span>
+            <button type="button" class="ag-msc-quick-btn ${allSelected ? 'is-active' : ''}" data-msc-arena-quick="all">${escHtml(quickAllLabel)}</button>
+            <button type="button" class="ag-msc-quick-btn ${contenders.length === Math.min(3, pool.length) && !allSelected ? 'is-active' : ''}" data-msc-arena-quick="top3">${escHtml(quickTop3Label)}</button>
+            <button type="button" class="ag-msc-quick-btn ${contenders.length === 2 && pool.length > 2 ? 'is-active' : ''}" data-msc-arena-quick="reset2">${escHtml(quickReset2Label)}</button>
+          </div>
+        </div>`;
+
+        // 左侧/上方战绩区：2 款展示 1v1 头对头胜率条 + 倍率优势；>=3 款展示 N 款综合胜率领跑榜
+        let summaryHtml = '';
+        if (!field && contenders.length === 2) {
+          const [mA, mB] = contenders;
+          const pA = winRate(mA.vals, mB.vals, higherBetter);
+          const pB = 1 - pA;
+          const p50A = median(mA.vals);
+          const p50B = median(mB.vals);
+          const p90A = quantile(mA.vals, 0.9);
+          const p90B = quantile(mB.vals, 0.9);
+          const aBetter = higherBetter ? p50A >= p50B : p50A <= p50B;
+          const ratioNum = aBetter
+            ? (higherBetter ? (p50B > 0 ? p50A / p50B : null) : (p50A > 0 ? p50B / p50A : null))
+            : (higherBetter ? (p50A > 0 ? p50B / p50A : null) : (p50B > 0 ? p50A / p50B : null));
+          const ratioBadge = ratioNum != null && Number.isFinite(ratioNum)
+            ? `<span class="ag-msc-ratio-tag is-leader">${name(aBetter ? mA.m : mB.m)} · ${fmt(ratioNum, 2, '×')}</span>`
+            : '';
+          const h2hTitle = t('msc.arena.h2hTitle', __AG_TR__(state.lang, '1v1 头对头对决', '1v1 頭對頭對決', 'Head-to-head duel'));
+          summaryHtml = `<div class="ag-msc-h2h-card" data-msc-h2h="true">
+            <div class="ag-msc-standing-head"><span>${escHtml(h2hTitle)}</span>${ratioBadge}</div>
+            <div class="ag-msc-h2h-sides">
+              <div class="ag-spd-inline" ${series(mA.m)}>${dot(mA.m)}<b class="ag-msc-standing-pct">${fmt(pA * 100, 1, '%')}</b></div>
+              <div class="ag-spd-inline" ${series(mB.m)}><b class="ag-msc-standing-pct">${fmt(pB * 100, 1, '%')}</b>${dot(mB.m)}</div>
+            </div>
+            <div class="ag-msc-h2h-bar">
+              <div class="ag-msc-h2h-seg" style="width:${(pA * 100).toFixed(1)}%;background:${mA.m.color}"></div>
+              <div class="ag-msc-h2h-seg" style="width:${(pB * 100).toFixed(1)}%;background:${mB.m.color}"></div>
+            </div>
+            <div class="ag-msc-standing-meta">
+              <span>${name(mA.m)} · P50 ${formatVal(p50A)} · P90 ${formatCompact(p90A)} · TTFT ${seconds(mA.st.ttftN ? mA.st.ttft.p50 : null)} · n=${mA.vals.length}</span>
+            </div>
+            <div class="ag-msc-standing-meta">
+              <span>${name(mB.m)} · P50 ${formatVal(p50B)} · P90 ${formatCompact(p90B)} · TTFT ${seconds(mB.st.ttftN ? mB.st.ttft.p50 : null)} · n=${mB.vals.length}</span>
+            </div>
+          </div>`;
+        } else {
+          const standingsTitle = t('msc.arena.standingsTitle', __AG_TR__(state.lang, '综合胜率领跑榜', '綜合勝率領跑榜', 'Overall win-rate standings'));
+          const avgWinLabel = t('msc.arena.avgWinRate', __AG_TR__(state.lang, '综合胜率', '綜合勝率', 'Avg win rate'));
+          const leaderTagTxt = t('msc.arena.fastestRef', __AG_TR__(state.lang, '领跑基准', '領跑基準', 'Leader'));
+          const samplesLbl = t('msc.arena.samplesShort', __AG_TR__(state.lang, '样本', '樣本', 'Samples'));
+
+          // 相对最快模型倍率：按该规则最优 P50 计算
+          const bestMetricP50 = higherBetter
+            ? Math.max(...standings.map(s => s.p50).filter(Number.isFinite))
+            : Math.min(...standings.map(s => s.p50).filter(v => Number.isFinite(v) && v > 0));
+
+          summaryHtml = `<div class="ag-msc-standings" data-msc-standings="true">
+            <div class="ag-msc-standing-head"><span>${escHtml(standingsTitle)}</span><span class="ag-spd-note">${escHtml(avgWinLabel)} · ${contenders.length}</span></div>
+            ${standings.map((item, idx) => {
+              const pct = Math.max(0, Math.min(100, item.avgWin * 100));
+              let ratioHtml = '';
+              if (Number.isFinite(bestMetricP50) && bestMetricP50 > 0 && Number.isFinite(item.p50) && item.p50 > 0) {
+                const rel = item.p50 / bestMetricP50;
+                const isBest = Math.abs(item.p50 - bestMetricP50) < 1e-6;
+                ratioHtml = `<span class="ag-msc-ratio-tag ${isBest ? 'is-leader' : ''}">${isBest ? '1.00× ' + escHtml(leaderTagTxt) : fmt(rel, 2, '×')}</span>`;
+              }
+              return `<div class="ag-msc-standing-row" data-msc-standing-id="${escHtml(item.q.m.id)}" ${series(item.q.m)}>
+                <div class="ag-msc-standing-top">
+                  ${dot(item.q.m, '#' + (idx + 1))}
+                  <span class="ag-msc-standing-pct">${fmt(pct, 1, '%')}</span>
+                </div>
+                ${bar(pct, item.q.m.color)}
+                <div class="ag-msc-standing-meta">
+                  <span>P50 <strong>${formatVal(item.p50)}</strong></span>
+                  <span>P90 ${formatCompact(item.p90)}</span>
+                  <span>TTFT ${seconds(item.ttftVal)}</span>
+                  <span>${escHtml(samplesLbl)} ${item.n}</span>
+                  ${ratioHtml}
+                </div>
+              </div>`;
+            }).join('')}
+          </div>`;
+        }
+
+        // N×N 两两胜率热力矩阵
+        const matrixRows = field ? pool : contenders;
+        const matrixCols = field ? [anchor] : contenders;
+        const focusKeyA = isFocused ? `${focusPair[0].m.id}::${focusPair[1].m.id}` : '';
+        const focusKeyB = isFocused ? `${focusPair[1].m.id}::${focusPair[0].m.id}` : '';
+        const gridHtml = matrixRows.map((a, i) => {
+          const cells = matrixCols.map(b => {
+            if (a === b || !b.vals.length) return '<span style="text-align:center">—</span>';
+            const p = winRate(a.vals, b.vals, higherBetter);
+            const rgb = p >= 0.5 ? '16,185,129' : '244,63,94';
+            const pairKey = `${a.m.id}::${b.m.id}`;
+            const picked = isFocused && (pairKey === focusKeyA || pairKey === focusKeyB);
+            return `<button type="button" class="ag-spd-btn${picked ? ' is-picked' : ''}" data-spd-act="duel" data-val="${i}:${matrixRows.indexOf(b)}" data-pair-a="${escHtml(a.m.id)}" data-pair-b="${escHtml(b.m.id)}" title="${name(a.m)} vs ${name(b.m)}" style="background:rgba(${rgb},${(0.06 + 0.78 * Math.abs(0.5 - p)).toFixed(3)})">${fmt(100 * p, 0, '%')}</button>`;
+          });
+          return `<div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${cells.length}, minmax(44px,1fr))">${dot(a.m, i + 1)}${cells.join('')}</div>`;
+        }).join('');
+
+        const matrixHint = t('msc.arena.matrixHint', __AG_TR__(state.lang, '点击任意格聚焦两款 · 再点恢复全选', '點擊任意格聚焦兩款 · 再點恢復全選', 'Click any cell to focus pair · click again to restore all'));
+        const focusBannerHtml = isFocused
+          ? `<div class="ag-msc-focus-banner" data-msc-focus-banner="true">
+              <span>${escHtml(t('msc.arena.focusBanner', __AG_TR__(state.lang, '已聚焦两款对决 · 点击恢复全部 {n} 款同场', '已聚焦兩款對決 · 點擊恢復全部 {n} 款同場', 'Focused 2-model duel · click to restore all {n}', { n: contenders.length }), { n: contenders.length }))}</span>
+              <button type="button" class="ag-msc-quick-btn is-active" data-msc-arena-restore="true">${escHtml(t('msc.arena.restoreAll', __AG_TR__(state.lang, '恢复全部 {n} 款', '恢復全部 {n} 款', 'Restore all {n}', { n: contenders.length }), { n: contenders.length }))}</button>
+            </div>`
+          : '';
+
+        bodyEl.innerHTML = `${pickerHtml}
+          <div class="ag-spd-split ag-spd-half">
+            <div style="min-width:0">
+              ${summaryHtml}
+              <div class="ag-spd-note" style="margin-bottom:4px">${escHtml(matrixHint)}</div>
+              <div class="ag-spd-hstrip" data-spd-hstrip="true">
+                <div class="ag-spd-stack" style="width:100%;gap:5px;min-width:${164 + 48 * matrixCols.length}px">
+                  <div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${matrixCols.length},minmax(44px,1fr))">
+                    <b>${escHtml(rules[rule])}</b>
+                    ${matrixCols.map(q => `<center title="${name(q.m)}">#${matrixRows.indexOf(q) + 1}</center>`).join('')}
+                  </div>
+                  ${gridHtml}
+                </div>
+              </div>
+            </div>
+            <div data-duel-panel="true" class="ag-spd-stack" style="gap:8px">
+              ${focusBannerHtml}
+              <div data-msc-kde-host="true"></div>
+            </div>
+          </div>`;
+
+        // 绘制右侧多模型同场 KDE 平滑分布曲线 + 渐变填充 + P50 竖虚线 + 交互准星
+        const kdeHost = bodyEl.querySelector('[data-msc-kde-host]');
+        const kdeTitle = displayModels.length === 2
+          ? `${name(displayModels[0].m)} · ${fmt(100 * winRate(displayModels[0].vals, displayModels[1].vals, higherBetter), 1, '%')} vs ${name(displayModels[1].m)}`
+          : escHtml(t('msc.arena.kdeTitleMulti', __AG_TR__(state.lang, '{n} 款模型分布同场叠绘', '{n} 款模型分布同場疊繪', '{n}-model distribution overlay', { n: displayModels.length }), { n: displayModels.length }));
+
+        kdeHost.innerHTML = `<b>${kdeTitle}</b>
+          <div class="ag-msc-kde-wrap" data-plot="true"></div>
+          ${legend(displayModels, q => `P50 ${formatVal(median(q.vals))} · P90 ${formatCompact(quantile(q.vals, 0.9))} · n = ${q.vals.length}`)}
+          ${note(displayModels.map(q => `${formatModelShortLabel(q.m, copy)} P50 ${formatCompact(median(q.vals))} ${unit}`).join(' · '))}`;
+
+        const plotHost = kdeHost.querySelector('[data-plot]');
+        const { x, y, l, r: rightX, t: topY, b: base, ticks, draw } = plot(plotHost, 310);
+        const max = Math.max(1e-4, maxOf(displayModels.map(q => computeRobustUpperBound(q.vals, quantile(q.vals, 0.9)))));
+        const clipped = displayModels.some(q => q.vals[q.vals.length - 1] > max);
+        const kdeSteps = 84;
+        const curves = displayModels.map(q => computeKDE(q.vals, 0, max, kdeSteps));
+        const peak = Math.max(1e-6, maxOf(curves.map(c => c.maxY)) * 1.1);
+        const uidPrefix = `agMscGrad${Date.now().toString(36)}`;
+
+        const defsHtml = `<defs>${displayModels.map((q, k) => `<linearGradient id="${uidPrefix}-${k}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${q.m.color}" stop-opacity="0.24"/>
+          <stop offset="100%" stop-color="${q.m.color}" stop-opacity="0.02"/>
+        </linearGradient>`).join('')}</defs>`;
+
+        const curvesHtml = curves.map((c, k) => {
+          const m = displayModels[k].m;
+          const pts = c.xs.map((v, j) => ({ x: x(v / max), y: y(c.ys[j] / peak) }));
+          const path = buildSmoothSplinePath(pts, base);
+          const p50Val = median(displayModels[k].vals);
+          const p50Clamped = Math.max(0, Math.min(max, Number.isFinite(p50Val) ? p50Val : 0));
+          const p50X = x(p50Clamped / max);
+          return `<g data-kde-series="${escHtml(m.id)}" ${series(m)}>
+            <path d="${path} L${x(1).toFixed(1)} ${base} L${x(0).toFixed(1)} ${base} Z" fill="url(#${uidPrefix}-${k})"/>
+            <path class="ag-msc-kde-line" data-kde-model="${escHtml(m.id)}" d="${path}" stroke="${m.color}" fill="none" stroke-width="2.4"/>
+            <line class="ag-msc-p50-line" data-p50-model="${escHtml(m.id)}" x1="${p50X.toFixed(1)}" y1="${topY}" x2="${p50X.toFixed(1)}" y2="${base}" stroke="${m.color}" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.82"/>
+            <circle cx="${p50X.toFixed(1)}" cy="${topY + 4}" r="3" fill="${m.color}"/>
+          </g>`;
+        }).join('');
+
+        const crosshairHtml = `<g data-msc-crosshair-group="true">
+          <line data-msc-crosshair="true" class="ag-msc-crosshair-line" x1="${l}" y1="${topY}" x2="${l}" y2="${base}" stroke="var(--spd-text)" stroke-width="1.3" stroke-dasharray="3 3"/>
+          ${displayModels.map((q, k) => `<circle data-msc-crosshair-dot="${k}" class="ag-msc-crosshair-dot" cx="${l}" cy="${base}" r="4.5" fill="${q.m.color}" stroke="var(--spd-canvas)" stroke-width="2"/>`).join('')}
+        </g>`;
+
+        draw(
+          ticks.map(f => Number((max * f).toPrecision(3))),
+          f => Number((peak * f).toPrecision(2)),
+          copy.arenaDensity,
+          unit + (clipped ? copy.arenaAxisClipped : ''),
+          defsHtml + curvesHtml + crosshairHtml
+        );
+
+        const svgEl = plotHost.querySelector('svg');
+        if (svgEl) {
+          svgEl.classList.add('ag-msc-kde-svg');
+          svgEl.setAttribute('data-msc-kde-svg', 'true');
+          const crossLine = svgEl.querySelector('[data-msc-crosshair]');
+          const crossDots = displayModels.map((_, k) => svgEl.querySelector(`[data-msc-crosshair-dot="${k}"]`));
+          const pctLabel = t('msc.arena.hoverPercentile', __AG_TR__(state.lang, '分位', '分位', 'Pct'));
+
+          const onKdeMove = ev => {
+            const rect = svgEl.getBoundingClientRect ? svgEl.getBoundingClientRect() : { left: 0, width: rightX + 32 };
+            const svgW = svgEl.viewBox?.baseVal?.width || (rightX + 32);
+            const scaleX = rect.width > 0 ? svgW / rect.width : 1;
+            const localX = (Number(ev.clientX || 0) - rect.left) * scaleX;
+            const frac = clamp((localX - l) / Math.max(1, rightX - l));
+            const pxX = x(frac);
+            const valAtX = frac * max;
+
+            if (crossLine) {
+              crossLine.setAttribute('x1', pxX.toFixed(1));
+              crossLine.setAttribute('x2', pxX.toFixed(1));
+              crossLine.classList.add('is-visible');
+            }
+            const rowsTip = displayModels.map((q, k) => {
+              const c = curves[k];
+              const idxFloat = frac * (c.ys.length - 1);
+              const lo = Math.floor(idxFloat);
+              const hi = Math.min(c.ys.length - 1, lo + 1);
+              const dens = c.ys[lo] + (c.ys[hi] - c.ys[lo]) * (idxFloat - lo);
+              const pyY = y(dens / peak);
+              if (crossDots[k]) {
+                crossDots[k].setAttribute('cx', pxX.toFixed(1));
+                crossDots[k].setAttribute('cy', pyY.toFixed(1));
+                crossDots[k].classList.add('is-visible');
+              }
+              const pct = percentileRank(q.vals, valAtX);
+              const p50v = median(q.vals);
+              const p90v = quantile(q.vals, 0.9);
+              return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;font-size:11px;">
+                <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                  <span style="width:7px;height:7px;border-radius:50%;background:${q.m.color};flex:none;"></span>${name(q.m)}
+                </span>
+                <span class="ag-spd-mono" style="white-space:nowrap;color:var(--spd-text-sec);">${escHtml(pctLabel)} ${Math.round(pct)}% · P50 ${formatCompact(p50v)} · P90 ${formatCompact(p90v)}</span>
+              </div>`;
+            }).join('');
+
+            showTooltip(ev, `<div style="font-weight:500;margin-bottom:2px;">@ ${formatCompact(valAtX)} ${escHtml(unit)}</div>${rowsTip}`);
+          };
+
+          const onKdeLeave = () => {
+            if (crossLine) crossLine.classList.remove('is-visible');
+            for (const d of crossDots) d?.classList?.remove('is-visible');
+            hideTooltip();
+          };
+
+          svgEl.addEventListener('pointermove', onKdeMove);
+          svgEl.addEventListener('pointerleave', onKdeLeave);
+          kdeHoverCleanup = () => {
+            svgEl.removeEventListener('pointermove', onKdeMove);
+            svgEl.removeEventListener('pointerleave', onKdeLeave);
+          };
+        }
+
+        // 绑定参战胶囊、快捷操作、矩阵单元格聚焦与恢复交互
+        bodyEl.querySelectorAll('[data-msc-arena-toggle]').forEach(btnEl => {
+          btnEl.addEventListener('click', () => {
+            const id = btnEl.getAttribute('data-msc-arena-toggle');
+            const cur = state.arenaSelectedIds.slice();
+            const idx = cur.indexOf(id);
+            if (idx >= 0) {
+              if (cur.length <= 2) {
+                showToast(t('msc.arena.minTwoHint', __AG_TR__(state.lang, '至少保留 2 款模型参与对比', '至少保留 2 款模型參與對比', 'Keep at least 2 models selected')));
+                return;
+              }
+              cur.splice(idx, 1);
+            } else {
+              cur.push(id);
+            }
+            state.arenaSelectedIds = cur;
+            state.arenaFocusPair = null;
+            renderArenaBody();
+            attachInteractiveBars();
+          });
+        });
+
+        bodyEl.querySelectorAll('[data-msc-arena-quick]').forEach(qBtn => {
+          qBtn.addEventListener('click', () => {
+            const kind = qBtn.getAttribute('data-msc-arena-quick');
+            const rankedPool = computePoolStandings(pool).map(s => s.q.m.id);
+            if (kind === 'all') {
+              state.arenaSelectedIds = poolIds.slice();
+            } else if (kind === 'top3') {
+              state.arenaSelectedIds = rankedPool.slice(0, Math.min(3, rankedPool.length));
+            } else if (kind === 'reset2') {
+              state.arenaSelectedIds = rankedPool.slice(0, Math.min(2, rankedPool.length));
+            }
+            state.arenaFocusPair = null;
+            renderArenaBody();
+            attachInteractiveBars();
+          });
+        });
+
+        bodyEl.querySelectorAll('[data-spd-act="duel"]').forEach(cellEl => {
+          cellEl.addEventListener('click', () => {
+            const idA = cellEl.getAttribute('data-pair-a');
+            const idB = cellEl.getAttribute('data-pair-b');
+            if (!idA || !idB) return;
+            state.duelPair = [idA, idB];
+            if (field) {
+              state.arenaFocusPair = null;
+              return;
+            }
+            const samePair = state.arenaFocusPair
+              && ((state.arenaFocusPair[0] === idA && state.arenaFocusPair[1] === idB)
+                || (state.arenaFocusPair[0] === idB && state.arenaFocusPair[1] === idA));
+            state.arenaFocusPair = samePair ? null : [idA, idB];
+            renderArenaBody();
+            attachInteractiveBars();
+          });
+        });
+
+        const restoreBtn = bodyEl.querySelector('[data-msc-arena-restore]');
+        if (restoreBtn) {
+          restoreBtn.addEventListener('click', () => {
+            state.arenaFocusPair = null;
+            renderArenaBody();
+            attachInteractiveBars();
+          });
+        }
+
+        bodyEl.querySelectorAll('[data-msc-standing-id]').forEach(rowEl => {
+          rowEl.addEventListener('click', ev => {
+            const id = rowEl.getAttribute('data-msc-standing-id');
+            if (!id) return;
+            pinned = pinned === id ? null : id;
+            spotlight(pinned, ev);
+          });
+        });
+      }
+
+      renderArenaBody();
     }
     function renderContext(rows) {
       const copy = getCopy();
@@ -5359,11 +6443,11 @@
       const width=wsEl.getBoundingClientRect().width;
       const chart = $('.ag-spd-chart');
       const mismatch = chart?.viewBox && Math.abs(chart.getBoundingClientRect().width-chart.viewBox.baseVal.width)>.05;
-      if (!width || (width===lastWidth && !mismatch)) return;
+      if (!width || (width===lastWidth && (!mismatch || rangeDragging || state.wfRaceRunning))) return;
       lastWidth=width;
       syncDates();
       syncAllSegmentedIndicators(true);
-      if (mismatch) renderWorkspace(false);
+      if (mismatch && !rangeDragging && !state.wfRaceRunning) renderWorkspace(false);
     }
     rootEl.addEventListener('click',onRootClick);
     rootEl.addEventListener('keydown',onRootKeyDown);
@@ -5388,7 +6472,7 @@
     lastWidth=wsEl.getBoundingClientRect().width;
     function update(nextOptions={}) {
       if (disposed) return;
-      const prev=currentDates(), oldLang=state.lang;
+      const prev=currentDates(), oldLang=state.lang, oldTheme=state.theme, oldLayout=state.layoutMode;
       const keepPicker = activePopoverType === 'picker' && Boolean(activePopoverEl);
       if (nextOptions.lang) state.lang = resolveSpeedLang(nextOptions.lang);
       if (nextOptions.theme) state.theme = nextOptions.theme === 'light' ? 'light' : 'dark';
@@ -5401,7 +6485,12 @@
         );
       }
 
-      if (nextOptions.force || prev.effectiveStartDate!==state.meta.effectiveStartDate || prev.effectiveEndDate!==state.meta.effectiveEndDate) visualRange=null;
+      const dateChanged = prev.effectiveStartDate !== state.meta.effectiveStartDate || prev.effectiveEndDate !== state.meta.effectiveEndDate;
+      const majorChange = Boolean(nextOptions.force || oldLang !== state.lang || oldTheme !== state.theme || oldLayout !== state.layoutMode || dateChanged);
+      if (nextOptions.force || dateChanged) visualRange = null;
+      if (!majorChange && (state.wfRaceRunning || rangeDragging || crossDragging)) {
+        return;
+      }
       renderAll({preservePicker:keepPicker,force:nextOptions.force || oldLang!==state.lang});
     }
     function destroy() {
@@ -5437,7 +6526,7 @@
       openModelPicker,
       closeActivePopover,
       hasOpenPopover: () => Boolean(activePopoverEl),
-      isInteracting: () => Boolean(dateDragging || crossDragging || activePopoverEl),
+      isInteracting: () => Boolean(dateDragging || crossDragging || rangeDragging || state.wfRaceRunning || activePopoverEl),
       exportMarkdown,
       toggleWaterfallRace,
       getState: () => ({
@@ -5449,6 +6538,10 @@
         rateMode: state.rateMode,
         statMode: state.statMode,
         heroSort: state.heroSort,
+        crossTokens: state.crossTokens,
+        agentMin: state.agentMin,
+        arenaSelectedIds: state.arenaSelectedIds.slice(),
+        arenaFocusPair: state.arenaFocusPair ? state.arenaFocusPair.slice() : null,
         filters: { ...state.filters },
         selectedIds: state.selectedIds.slice(),
         activeSelectedIds: getSelected().map((m) => m.id),

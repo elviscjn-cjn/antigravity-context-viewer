@@ -1318,9 +1318,9 @@
         glowRing.setAttribute('cy', String(cy));
         glowRing.setAttribute('r', (radius + 2.5).toFixed(2));
         glowRing.setAttribute('fill', 'none');
-        glowRing.setAttribute('stroke', '#E879F9');
+        glowRing.setAttribute('stroke', 'var(--om-hm-outline, #ffffff)');
         glowRing.setAttribute('stroke-width', '2');
-        glowRing.setAttribute('opacity', '0.88');
+        glowRing.setAttribute('opacity', '0.78');
         g.appendChild(glowRing);
       }
 
@@ -1610,7 +1610,7 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.67-quota-activity-and-period-scale';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.72-custom-pickers-neutral-crosshair';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
@@ -3432,6 +3432,17 @@ function omHmEnsureStyles(containerEl) {
   st.textContent = `
     .om-hm-wrap {
       --om-hm-accent: var(--ag-host-accent, var(--primary, #3274f6));
+      --om-hm-ctrl-active-border: rgba(255, 255, 255, 0.22);
+      --om-hm-ctrl-active-bg: rgba(255, 255, 255, 0.08);
+      --om-hm-ctrl-hover-border: rgba(255, 255, 255, 0.28);
+      --om-hm-ctrl-hover-bg: rgba(255, 255, 255, 0.06);
+      --om-hm-ctrl-focus-ring: rgba(255, 255, 255, 0.34);
+      --om-hm-popover-bg: #18191D;
+      --om-hm-popover-border: rgba(255, 255, 255, 0.14);
+      --om-hm-popover-shadow: 0 14px 36px -6px rgba(0, 0, 0, 0.64), 0 4px 12px rgba(0, 0, 0, 0.36);
+      --om-hm-popover-item-hover: rgba(255, 255, 255, 0.07);
+      --om-hm-popover-item-active-bg: rgba(255, 255, 255, 0.12);
+      --om-hm-popover-item-active-border: rgba(255, 255, 255, 0.24);
       --om-hm-bg: var(--card, rgba(255, 255, 255, 0.035));
       --om-hm-surface: rgba(148, 163, 184, 0.09);
       --om-hm-border: var(--border, rgba(148, 163, 184, 0.22));
@@ -3442,11 +3453,11 @@ function omHmEnsureStyles(containerEl) {
       --unused-border: rgba(255, 255, 255, 0.038);
       --om-v-panel-bg: var(--om-hm-m-inset);
       --om-v-subbar-bg: transparent;
-      --om-v-subbar-active: var(--om-hm-m-btn-active-bg);
-      --om-v-subbar-active-border: var(--om-hm-accent);
+      --om-v-subbar-active: var(--om-hm-ctrl-active-bg);
+      --om-v-subbar-active-border: var(--om-hm-ctrl-active-border);
       --om-v-subbar-active-text: var(--om-hm-text);
       --om-v-card-elev: var(--om-hm-m-elev);
-      --om-v-card-sel: color-mix(in srgb, var(--om-hm-accent) 11%, var(--om-hm-m-elev));
+      --om-v-card-sel: var(--om-hm-ctrl-active-bg);
       --om-v-future-border: rgba(255, 255, 255, 0.12);
       --om-v-hairline: var(--om-hm-border);
       --om-v-lvl-1: var(--om-hm-lvl-1);
@@ -3455,7 +3466,7 @@ function omHmEnsureStyles(containerEl) {
       --om-v-lvl-4: var(--om-hm-lvl-3);
       --om-v-lvl-5: var(--om-hm-lvl-4);
       --om-v-accent: var(--om-hm-lvl-1);
-      --om-v-peak: #e9d5ff;
+      --om-v-peak: #f4f4f5;
       --om-v-bar-grad: linear-gradient(90deg, var(--om-v-lvl-2), var(--om-v-lvl-4));
       --om-v-peak-grad: linear-gradient(90deg, var(--om-v-lvl-4), var(--om-v-lvl-1));
       --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 42%, #ffffff);
@@ -3489,6 +3500,17 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-wrap[data-theme="light"],
     [data-ag-page-theme="light"] .om-hm-wrap {
+      --om-hm-ctrl-active-border: rgba(17, 19, 28, 0.22);
+      --om-hm-ctrl-active-bg: rgba(17, 19, 28, 0.06);
+      --om-hm-ctrl-hover-border: rgba(17, 19, 28, 0.28);
+      --om-hm-ctrl-hover-bg: rgba(17, 19, 28, 0.045);
+      --om-hm-ctrl-focus-ring: rgba(17, 19, 28, 0.3);
+      --om-hm-popover-bg: #ffffff;
+      --om-hm-popover-border: rgba(17, 19, 28, 0.14);
+      --om-hm-popover-shadow: 0 12px 30px -6px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.08);
+      --om-hm-popover-item-hover: rgba(17, 19, 28, 0.055);
+      --om-hm-popover-item-active-bg: rgba(17, 19, 28, 0.09);
+      --om-hm-popover-item-active-border: rgba(17, 19, 28, 0.24);
       --om-hm-surface: rgba(15, 23, 42, 0.045);
       --om-hm-border: var(--border, rgba(15, 23, 42, 0.14));
       --om-hm-text: var(--foreground, #18181b);
@@ -3498,11 +3520,11 @@ function omHmEnsureStyles(containerEl) {
       --unused-border: rgba(15, 23, 42, 0.08);
       --om-v-panel-bg: var(--om-hm-m-inset);
       --om-v-subbar-bg: transparent;
-      --om-v-subbar-active: var(--om-hm-m-btn-active-bg);
-      --om-v-subbar-active-border: var(--om-hm-accent);
+      --om-v-subbar-active: var(--om-hm-ctrl-active-bg);
+      --om-v-subbar-active-border: var(--om-hm-ctrl-active-border);
       --om-v-subbar-active-text: var(--om-hm-text);
       --om-v-card-elev: var(--om-hm-m-elev);
-      --om-v-card-sel: color-mix(in srgb, var(--om-hm-accent) 10%, var(--om-hm-m-elev));
+      --om-v-card-sel: var(--om-hm-ctrl-active-bg);
       --om-v-future-border: rgba(15, 23, 42, 0.16);
       --om-v-hairline: var(--om-hm-border);
       --om-v-peak: #18181b;
@@ -3575,7 +3597,8 @@ function omHmEnsureStyles(containerEl) {
       cursor: pointer;
     }
     .om-hm-nav-btn:hover:not(:disabled) {
-      border-color: var(--om-hm-accent);
+      border-color: var(--om-hm-ctrl-hover-border);
+      background: var(--om-hm-ctrl-hover-bg);
     }
     .om-hm-nav-btn:disabled {
       opacity: 0.35;
@@ -3598,22 +3621,23 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-range-btn {
       appearance: none;
-      border: none;
+      border: 1px solid transparent;
       background: transparent;
       color: var(--om-hm-muted);
       border-radius: 999px;
-      padding: 4px 10px;
+      padding: 3px 10px;
       font-size: 11.5px;
       font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
     }
     .om-hm-range-btn:hover {
       color: var(--om-hm-text);
     }
     .om-hm-range-btn.is-active {
-      background: color-mix(in srgb, var(--om-hm-accent) 22%, transparent);
+      background: var(--om-hm-ctrl-active-bg);
+      border-color: var(--om-hm-ctrl-active-border);
       color: var(--om-hm-text);
       font-weight: 450;
     }
@@ -3677,15 +3701,15 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-cell.is-future { opacity: 0.36; }
     .om-hm-cell.is-unactivated { opacity: 0.34; }
     .om-hm-cell.is-today {
-      outline: 1.5px solid var(--om-hm-accent);
+      outline: 1.5px solid var(--om-hm-outline);
       outline-offset: 0.5px;
     }
     .om-hm-cell.is-cum-linked {
-      outline: 2px solid #e879f9;
+      outline: 2px solid var(--om-hm-outline);
       outline-offset: 1px;
       transform: scale(1.24);
       z-index: 6;
-      box-shadow: 0 0 8px rgba(232, 121, 249, 0.7);
+      box-shadow: 0 0 0 3px var(--om-hm-ctrl-active-border);
     }
     .om-hm-cell:is(:hover, :focus-visible) {
       transform: scale(1.25);
@@ -3694,7 +3718,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-cell[data-selected="true"] {
       outline: 2px solid var(--om-hm-outline);
-      box-shadow: 0 0 0 2px var(--om-hm-accent);
+      box-shadow: 0 0 0 2px var(--om-hm-ctrl-focus-ring);
       transform: scale(1.2);
       z-index: 6;
     }
@@ -3763,15 +3787,15 @@ function omHmEnsureStyles(containerEl) {
       right: 0;
       top: 0;
       height: 2px;
-      background: #e879f9;
-      box-shadow: 0 -1px 6px rgba(232, 121, 249, 0.65);
+      background: var(--om-hm-outline);
+      box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.35);
     }
     .om-hm-w-col:is(:hover, :focus-visible) .om-hm-w-fill:not(.is-empty) {
       filter: brightness(1.16);
     }
     .om-hm-w-col[data-selected="true"] .om-hm-w-fill {
       outline: 1.5px solid var(--om-hm-outline);
-      box-shadow: 0 0 0 1.5px var(--om-hm-accent);
+      box-shadow: 0 0 0 1.5px var(--om-hm-ctrl-focus-ring);
     }
     .om-hm-w-ref-line {
       position: absolute;
@@ -3864,9 +3888,9 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-m-seg-btn.is-active {
       opacity: 1;
-      background: var(--om-hm-m-btn-active-bg);
+      background: var(--om-hm-ctrl-active-bg);
       color: var(--om-hm-text);
-      border-color: var(--om-hm-accent);
+      border-color: var(--om-hm-ctrl-active-border);
       font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
     }
@@ -3888,11 +3912,11 @@ function omHmEnsureStyles(containerEl) {
       transition: border-color 140ms ease, background-color 140ms ease;
     }
     .om-hm-m-toggle:hover {
-      border-color: var(--om-hm-accent);
+      border-color: var(--om-hm-ctrl-hover-border);
     }
     .om-hm-m-toggle.is-active {
-      border-color: var(--om-hm-accent);
-      background: color-mix(in srgb, var(--om-hm-accent) 16%, var(--om-hm-m-btn-active-bg));
+      border-color: var(--om-hm-ctrl-active-border);
+      background: var(--om-hm-ctrl-active-bg);
       color: var(--om-hm-text);
       font-weight: 450;
     }
@@ -3905,7 +3929,7 @@ function omHmEnsureStyles(containerEl) {
       transition: background-color 140ms ease;
     }
     .om-hm-m-toggle.is-active .om-hm-m-toggle-dot {
-      background: var(--om-hm-accent);
+      background: var(--om-hm-text);
     }
     .om-hm-m-dial-hint {
       font-size: 11px;
@@ -3941,7 +3965,7 @@ function omHmEnsureStyles(containerEl) {
       gap: 6px;
       padding: 3px 9px;
       border-radius: 999px;
-      border: 1px solid var(--om-hm-accent);
+      border: 1px solid var(--om-hm-ctrl-active-border);
       background: var(--om-hm-m-btn-active-bg);
       color: var(--om-hm-text);
       font-size: 11px;
@@ -3956,7 +3980,7 @@ function omHmEnsureStyles(containerEl) {
       width: 6px;
       height: 6px;
       border-radius: 999px;
-      background: var(--om-hm-accent);
+      background: var(--om-hm-text);
     }
     .om-hm-m-tooltip {
       position: absolute;
@@ -4210,7 +4234,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-m-peak-row:hover,
     .om-hm-m-peak-row.is-active {
       background: var(--om-hm-m-hover);
-      border-color: var(--om-hm-accent);
+      border-color: var(--om-hm-ctrl-active-border);
     }
     .om-hm-m-peak-left {
       display: flex;
@@ -4410,7 +4434,7 @@ function omHmEnsureStyles(containerEl) {
       font-variant-numeric: tabular-nums;
     }
     .om-hm-cum-ruler-badge.is-below-min { color: #eab308; }
-    .om-hm-cum-ruler-badge.is-above-max { color: #e879f9; }
+    .om-hm-cum-ruler-badge.is-above-max { color: var(--om-hm-text); }
     .om-hm-cum-ruler-badge.is-zero { color: var(--om-hm-muted); }
     .om-hm-cum-ruler-track-wrap {
       position: relative;
@@ -4464,7 +4488,7 @@ function omHmEnsureStyles(containerEl) {
       filter: drop-shadow(0 0 4px color-mix(in srgb, var(--om-hm-accent) 65%, transparent));
     }
     .om-hm-cum-ruler-marker.is-below-min .om-hm-cum-ruler-tri { border-top-color: #eab308; filter: none; }
-    .om-hm-cum-ruler-marker.is-above-max .om-hm-cum-ruler-tri { border-top-color: #e879f9; filter: drop-shadow(0 0 6px rgba(232, 121, 249, 0.85)); }
+    .om-hm-cum-ruler-marker.is-above-max .om-hm-cum-ruler-tri { border-top-color: var(--om-hm-text); filter: none; }
     .om-hm-cum-ruler-marker.is-zero { opacity: 0.45; }
     .om-hm-cum-strip-section {
       display: flex;
@@ -4485,16 +4509,16 @@ function omHmEnsureStyles(containerEl) {
       font-size: 10.5px;
       padding: 2px 7px;
       border-radius: 999px;
-      background: color-mix(in srgb, var(--om-hm-accent) 14%, transparent);
-      border: 1px solid color-mix(in srgb, var(--om-hm-accent) 34%, transparent);
+      background: var(--om-hm-surface);
+      border: 1px solid var(--om-hm-border);
       color: var(--om-hm-text);
       cursor: pointer;
       font-variant-numeric: tabular-nums;
     }
     .om-hm-cum-peak-chip:hover,
     .om-hm-cum-peak-chip.is-active {
-      background: color-mix(in srgb, var(--om-hm-accent) 26%, transparent);
-      border-color: var(--om-hm-accent);
+      background: var(--om-hm-ctrl-active-bg);
+      border-color: var(--om-hm-ctrl-active-border);
     }
     .om-hm-cum-group-hint {
       margin-left: auto;
@@ -4547,7 +4571,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-cum-seg.is-peak { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45); }
     .om-hm-cum-seg:hover,
     .om-hm-cum-seg:focus-visible { filter: brightness(1.14); z-index: 2; box-shadow: inset 0 0 0 1.5px #ffffff; }
-    .om-hm-cum-seg.is-active { filter: brightness(1.2); z-index: 3; box-shadow: inset 0 0 0 1.5px #e879f9; }
+    .om-hm-cum-seg.is-active { filter: brightness(1.2); z-index: 3; box-shadow: inset 0 0 0 1.5px var(--om-hm-outline); }
     .om-hm-cum-seg.is-dimmed { opacity: 0.42; }
     .om-hm-cum-connectors-svg {
       width: 100%;
@@ -4562,7 +4586,7 @@ function omHmEnsureStyles(containerEl) {
       transition: stroke 120ms ease, stroke-width 120ms ease;
     }
     .om-hm-cum-conn-line.is-active {
-      stroke: #e879f9;
+      stroke: var(--om-hm-outline);
       stroke-width: 1.8;
     }
     .om-hm-cum-axis-row {
@@ -4592,10 +4616,10 @@ function omHmEnsureStyles(containerEl) {
       margin-top: 2px;
       transition: transform 120ms ease, background-color 120ms ease;
     }
-    .om-hm-cum-axis-dot.is-peak { width: 5px; height: 5px; background: var(--om-hm-accent); }
+    .om-hm-cum-axis-dot.is-peak { width: 5px; height: 5px; background: var(--om-hm-text); }
     .om-hm-cum-axis-slot:is(:hover, :focus-visible, .is-active) .om-hm-cum-axis-dot {
       transform: scale(1.6);
-      background: #e879f9;
+      background: var(--om-hm-outline);
     }
     .om-hm-cum-axis-zero {
       font-size: 9px;
@@ -4604,7 +4628,7 @@ function omHmEnsureStyles(containerEl) {
       color: var(--om-hm-muted);
       margin-top: -1px;
     }
-    .om-hm-cum-axis-slot:is(:hover, :focus-visible, .is-active) .om-hm-cum-axis-zero { color: #e879f9; }
+    .om-hm-cum-axis-slot:is(:hover, :focus-visible, .is-active) .om-hm-cum-axis-zero { color: var(--om-hm-text); }
     .om-hm-cum-axis-lbl {
       font-size: 9px;
       color: var(--om-hm-muted);
@@ -4621,8 +4645,8 @@ function omHmEnsureStyles(containerEl) {
       color: var(--om-hm-text);
       padding: 6px 9px;
       border-radius: 7px;
-      background: color-mix(in srgb, var(--om-hm-accent) 8%, transparent);
-      border: 1px solid color-mix(in srgb, var(--om-hm-accent) 22%, transparent);
+      background: var(--om-hm-surface);
+      border: 1px solid var(--om-hm-ctrl-active-border);
     }
     .om-hm-cum-conclusion.is-insufficient {
       color: var(--om-hm-muted);
@@ -4636,7 +4660,7 @@ function omHmEnsureStyles(containerEl) {
       padding: 8px 10px;
       border-radius: 8px;
       background: var(--om-hm-surface);
-      border: 1px solid color-mix(in srgb, var(--om-hm-accent) 42%, var(--om-hm-border));
+      border: 1px solid var(--om-hm-ctrl-active-border);
       font-size: 11.5px;
     }
     .om-hm-cum-insp-top {
@@ -4684,9 +4708,9 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-cum-day-btn:hover,
     .om-hm-cum-day-btn.is-active {
-      border-color: var(--om-hm-accent);
+      border-color: var(--om-hm-ctrl-active-border);
       color: var(--om-hm-text);
-      background: color-mix(in srgb, var(--om-hm-accent) 12%, transparent);
+      background: var(--om-hm-ctrl-active-bg);
     }
     .om-hm-cum-empty {
       display: flex;
@@ -4778,10 +4802,10 @@ function omHmEnsureStyles(containerEl) {
       cursor: pointer;
       transition: border-color 120ms ease, background-color 120ms ease;
     }
-    .om-hm-btn:hover { border-color: var(--om-hm-accent); }
+    .om-hm-btn:hover { border-color: var(--om-hm-ctrl-hover-border); }
     .om-hm-btn[aria-expanded="true"] {
-      border-color: var(--om-hm-accent);
-      background: color-mix(in srgb, var(--om-hm-accent) 14%, var(--om-hm-surface));
+      border-color: var(--om-hm-ctrl-active-border);
+      background: var(--om-hm-ctrl-active-bg);
     }
     /* 热力图色阶自定义抽屉 */
     .om-hm-palette-editor {
@@ -4878,9 +4902,9 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-preset-btn[data-active="true"] {
       color: var(--om-hm-text);
-      border-color: var(--om-hm-accent);
+      border-color: var(--om-hm-ctrl-active-border);
       font-weight: 450;
-      background: color-mix(in srgb, var(--om-hm-accent) 12%, var(--om-hm-bg));
+      background: var(--om-hm-ctrl-active-bg);
     }
     .om-hm-preset-dots {
       display: inline-flex;
@@ -5046,11 +5070,11 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-reset-btn:hover {
       color: var(--om-hm-text);
-      border-color: var(--om-hm-accent);
+      border-color: var(--om-hm-ctrl-hover-border);
     }
     .om-hm-reset-btn[data-mode="custom"] {
       color: var(--om-hm-text);
-      border-color: var(--om-hm-accent);
+      border-color: var(--om-hm-ctrl-active-border);
     }
     .om-hm-endpoint-grid {
       display: grid;
@@ -5076,8 +5100,8 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-day-detail {
       border-radius: 10px;
-      border: 1px solid color-mix(in srgb, var(--om-hm-accent) 42%, var(--om-hm-border));
-      background: color-mix(in srgb, var(--om-hm-accent) 7%, var(--om-hm-bg));
+      border: 1px solid var(--om-hm-ctrl-active-border);
+      background: var(--om-hm-surface);
       padding: 12px 14px;
       display: flex;
       flex-direction: column;
@@ -5186,8 +5210,8 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-subbar-btn.is-active {
       opacity: 1;
-      background: var(--om-hm-m-btn-active-bg);
-      border-color: var(--om-hm-accent);
+      background: var(--om-hm-ctrl-active-bg);
+      border-color: var(--om-hm-ctrl-active-border);
       color: var(--om-hm-text);
       font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
@@ -5201,8 +5225,8 @@ function omHmEnsureStyles(containerEl) {
       max-width: 320px;
     }
     .om-v-hatch {
-      background-image: repeating-linear-gradient(135deg, rgba(192,132,252,0.28) 0px, rgba(192,132,252,0.28) 4px, rgba(255,255,255,0.03) 4px, rgba(255,255,255,0.03) 8px);
-      border: 1px dashed rgba(192, 132, 252, 0.45);
+      background-image: repeating-linear-gradient(135deg, rgba(148,163,184,0.22) 0px, rgba(148,163,184,0.22) 4px, rgba(255,255,255,0.03) 4px, rgba(255,255,255,0.03) 8px);
+      border: 1px dashed var(--om-hm-ctrl-active-border);
     }
     .om-v-panel {
       padding: 12px 14px;
@@ -5267,8 +5291,8 @@ function omHmEnsureStyles(containerEl) {
     .om-v-seg-btn:hover { opacity: 1; color: var(--om-hm-text); }
     .om-v-seg-btn.is-active {
       opacity: 1;
-      background: var(--om-hm-m-btn-active-bg);
-      border-color: var(--om-hm-accent);
+      background: var(--om-hm-ctrl-active-bg);
+      border-color: var(--om-hm-ctrl-active-border);
       color: var(--om-hm-text);
       font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
@@ -5278,7 +5302,7 @@ function omHmEnsureStyles(containerEl) {
       padding: 8px 12px;
       border-radius: 9px;
       background: var(--om-v-card-sel);
-      border: 1px solid color-mix(in srgb, var(--om-v-accent) 26%, var(--om-v-hairline));
+      border: 1px solid var(--om-hm-ctrl-active-border);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -5322,7 +5346,7 @@ function omHmEnsureStyles(containerEl) {
       background: rgba(15, 23, 42, 0.06);
     }
     .om-v-mini-btn:hover {
-      border-color: var(--om-v-accent);
+      border-color: var(--om-hm-ctrl-hover-border);
     }
 
     /* 每天 · 方案 A：热力矩阵 + 微柱 */
@@ -5601,7 +5625,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-w1-row.is-selected {
       background: var(--om-v-card-sel);
-      border-color: color-mix(in srgb, var(--om-v-accent) 45%, transparent);
+      border-color: var(--om-hm-ctrl-active-border);
     }
     @container om-hm-wrap (max-width: 640px) {
       .om-v-w1-row {
@@ -5762,7 +5786,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-w2-col.is-selected {
       background: var(--om-v-card-sel);
-      border-color: color-mix(in srgb, var(--om-v-accent) 52%, transparent);
+      border-color: var(--om-hm-ctrl-active-border);
     }
     .om-v-w2-cell {
       width: 100%;
@@ -5833,10 +5857,10 @@ function omHmEnsureStyles(containerEl) {
       cursor: pointer;
       transition: border-color 120ms ease, background-color 120ms ease;
     }
-    .om-v-y1-card:hover { border-color: color-mix(in srgb, var(--om-v-accent) 35%, var(--om-v-hairline)); }
+    .om-v-y1-card:hover { border-color: var(--om-hm-ctrl-hover-border); }
     .om-v-y1-card.is-selected {
       background: var(--om-v-card-sel);
-      border-color: color-mix(in srgb, var(--om-v-accent) 52%, transparent);
+      border-color: var(--om-hm-ctrl-active-border);
     }
     .om-v-y1-wk-row {
       display: grid;
@@ -5895,7 +5919,7 @@ function omHmEnsureStyles(containerEl) {
       padding: 13px 14px;
       border-radius: 12px;
       background: var(--om-v-panel-bg);
-      border: 1px solid color-mix(in srgb, var(--om-v-accent) 34%, var(--om-v-hairline));
+      border: 1px solid var(--om-hm-ctrl-active-border);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -5910,7 +5934,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-y2-mrow.is-selected {
       background: var(--om-v-card-sel);
-      border-color: color-mix(in srgb, var(--om-v-accent) 50%, transparent);
+      border-color: var(--om-hm-ctrl-active-border);
     }
 
     /* 累计总量 · 方案 B/C/D */
@@ -5938,7 +5962,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-c2-card.is-selected {
       background: var(--om-v-card-sel);
-      border-color: color-mix(in srgb, var(--om-v-accent) 55%, transparent);
+      border-color: var(--om-hm-ctrl-active-border);
     }
     .om-v-c3-cards {
       display: grid;
@@ -6022,7 +6046,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-c4-bcard.is-active {
       background: var(--om-v-card-sel);
-      border-color: color-mix(in srgb, var(--om-v-accent) 52%, transparent);
+      border-color: var(--om-hm-ctrl-active-border);
     }
     .om-v-c4-timegrid {
       display: grid;
@@ -13401,6 +13425,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   function destroy() {
     if (st.disposed) return;
     st.disposed = true;
+    try { activity?.destroy?.(); } catch { }
     try { st.resizeObserver?.disconnect?.(); } catch { }
     st.resizeObserver = null;
     try { st.paletteEventCleanup?.(); } catch { }

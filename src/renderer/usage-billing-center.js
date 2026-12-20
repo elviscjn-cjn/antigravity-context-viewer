@@ -421,7 +421,7 @@ function createUsageBillingCenter(deps) {
     .ub input {appearance:none;width:34px;height:20px;border-radius:12px;background:var(--dim);padding:3px;margin:0;cursor:pointer;
       transition:background-color 150ms ease}
     .ub input:checked {background:var(--ink)}
-    .ub input:before {content:"";display:block;width:14px;height:14px;border-radius:50%;background:var(--surface);transition:transform 200ms var(--ease)}
+    .ub input:before {content:"";display:block;width:14px;height:14px;border-radius:50%;background:var(--surface);will-change:transform;transition:transform 200ms var(--ease)}
     .ub input:checked:before {transform:translateX(14px)}
     .ub .more {margin-top:14px}
     .ub .hist-row {padding-block:10px}
@@ -1070,9 +1070,25 @@ function createUsageBillingCenter(deps) {
     let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
     let activeQuotaLedger = null, activeAutoStart = null, activeIsLive = false, activeScope = '';
     let paints = [];
+    const prefOptimistic = new Map();
+    const inFlightPrefs = new Set();
+    let prefSeq = 0;
+    let lastPrefToggleAtMs = 0;
     const current = () => limits.filter(w => w.valid && w.kind === s.period);
     const label = w => esc(w.label) + ' · ' + tr(w.kind);
     const preferences = () => deps.preferences?.() || {};
+    const resolvePrefChecked = k => {
+      const opt = prefOptimistic.get(k);
+      if (opt && Date.now() < opt.untilMs) return Boolean(opt.value);
+      if (opt) prefOptimistic.delete(k);
+      return Boolean(preferences()['usageBilling_' + k]);
+    };
+    const syncErrorBanner = () => {
+      const errEl = root.querySelector('.ub-err');
+      if (!errEl) return;
+      errEl.hidden = !s.error;
+      errEl.textContent = s.error ? tr('error') : '';
+    };
     const stats = a => amount(a.tokens) + ' Token · ' + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
     const groupLabel = g => tr(g === 'source' ? 'source' : g);
     const isUnstartedFull = w => !w.shared && w.fullUnstarted === true;
@@ -1131,6 +1147,7 @@ function createUsageBillingCenter(deps) {
     // request still has to paint as soon as the interaction ends.
     function flushQuotaUpdate() {
       if (!repaintPending || disposed || !host.isConnected || s.loading || s.open || s.hovering) return;
+      if (inFlightPrefs.size > 0 || (Date.now() - lastPrefToggleAtMs) < 350) return;
       render();
     }
     function refreshQuotaStatus() {
@@ -1284,8 +1301,11 @@ function createUsageBillingCenter(deps) {
           const weekday = new Date(at).toLocaleDateString(locale(), { weekday: 'short' });
           return `<div class="row rule hist-row"><span>${w ? label(w) : esc(e.pool)}</span><small>${e.estimated ? tr('estimate') + ' · ' : ''}${date(at)} ${weekday} ${clock(at)}</small></div>`;
         }).join('') || empty()) + more('allHistory', list.length, 4) +
-        `<div class="rule">${['low', 'full'].map(k => `<label class="row"><span class="grow">${tr(k)}</span>
-          <input type="checkbox" role="switch" data-pref="${k}" ${preferences()['usageBilling_' + k] ? 'checked' : ''}></label>`).join('')}</div></section>`;
+        `<div class="rule">${['low', 'full'].map(k => {
+          const checked = resolvePrefChecked(k);
+          return `<label class="row"><span class="grow">${tr(k)}</span>
+          <input type="checkbox" role="switch" data-pref="${k}" aria-checked="${checked}" ${checked ? 'checked' : ''}></label>`;
+        }).join('')}</div></section>`;
     }
     function overview(recent) {
       const p = price || {};
@@ -1637,7 +1657,7 @@ function createUsageBillingCenter(deps) {
       s.hovering = false;
       root.innerHTML = `<div class="row"><div><h1>${tr('title')}</h1><p>${tr('subtitle')}</p></div>
         ${dd('account', accounts.map(key), name, tr('account'))}</div><div class="tabs">${seg('tab', ['overview', 'analytics'], k => tr(k))}</div>
-        ${s.error ? '<p role="alert">' + tr('error') + '</p>' : ''}${body.html}`;
+        <p class="ub-err" role="alert"${s.error ? '' : ' hidden'}>${s.error ? tr('error') : ''}</p>${body.html}`;
       placeThumbs(prevThumbs);
       paints = body.charts.map(fn => fn()).filter(Boolean);
       if (focusKey) {
@@ -1651,12 +1671,46 @@ function createUsageBillingCenter(deps) {
       }
     }
     root.addEventListener('change', async event => {
-      const { pref } = event.target.dataset;
+      const input = event.target;
+      const pref = input?.dataset?.pref;
       if (!pref) return;
-      event.target.disabled = true;
-      const result = await deps.persist('usageBilling_' + pref, event.target.checked);
-      s.error = result?.ok === false;
-      render();
+      const nextVal = Boolean(input.checked);
+      const prevVal = !nextVal;
+      const seq = ++prefSeq;
+      lastPrefToggleAtMs = Date.now();
+      input.setAttribute('aria-checked', String(nextVal));
+      prefOptimistic.set(pref, { value: nextVal, seq, untilMs: Date.now() + 1800 });
+      inFlightPrefs.add(pref);
+      try {
+        const result = await deps.persist('usageBilling_' + pref, nextVal);
+        const latest = prefOptimistic.get(pref);
+        if (latest && latest.seq !== seq) return;
+        if (result?.ok === false) {
+          s.error = true;
+          prefOptimistic.delete(pref);
+          if (input.isConnected) {
+            input.checked = prevVal;
+            input.setAttribute('aria-checked', String(prevVal));
+          }
+        } else {
+          s.error = false;
+          prefOptimistic.set(pref, { value: nextVal, seq, untilMs: Date.now() + 600 });
+        }
+        syncErrorBanner();
+      } catch {
+        const latest = prefOptimistic.get(pref);
+        if (latest && latest.seq !== seq) return;
+        s.error = true;
+        prefOptimistic.delete(pref);
+        if (input.isConnected) {
+          input.checked = prevVal;
+          input.setAttribute('aria-checked', String(prevVal));
+        }
+        syncErrorBanner();
+      } finally {
+        const latest = prefOptimistic.get(pref);
+        if (!latest || latest.seq === seq) inFlightPrefs.delete(pref);
+      }
     });
     function legend(index, isolate) {
       const k = seriesData.keys[index];
@@ -1774,7 +1828,7 @@ function createUsageBillingCenter(deps) {
       }
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || !e.target.matches?.('.seg button[aria-pressed]')) return;
       const next = e.key === 'ArrowLeft' ? e.target.previousElementSibling : e.target.nextElementSibling;
-      if (next?.matches('button')) { e.preventDefault(); next.focus(); next.click(); }
+      if (next?.matches('button')) { e.preventDefault(); next.focus({ preventScroll: true }); next.click(); }
     });
     const outside = e => {
       if (!s.open) return;
@@ -1795,6 +1849,7 @@ function createUsageBillingCenter(deps) {
     }
     timer = setInterval(() => {
       if (!host.isConnected) return;
+      if (inFlightPrefs.size > 0 || (Date.now() - lastPrefToggleAtMs) < 1200) return;
       if (host.clientWidth && s.tab === 'overview' && !s.open && !s.loading && !s.hovering) render();
     }, 30000);
     mounts.set(host, { render, destroy, refreshQuotaStatus, state: s });
