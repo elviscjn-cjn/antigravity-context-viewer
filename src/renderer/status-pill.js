@@ -524,10 +524,10 @@ const AGStatusPill = (function () {
       user-select: none;
       outline: none;
       flex-shrink: 0;
-      transition: background-color 140ms ease;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease;
     }
     .ag-status-pill-caret-btn:hover { background: var(--ag-status-pill-hover-overlay); }
-    .ag-status-pill-caret-btn:active { background: var(--ag-status-pill-hover-overlay); }
+    .ag-status-pill-caret-btn:active { background: var(--ag-status-pill-hover-overlay); transform: scale(0.92); }
     .ag-status-pill-icon-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .ag-status-pill-label-wrap { display: inline-flex; align-items: center; overflow: hidden; }
     .ag-status-pill-label { display: inline-block; line-height: 1.15; }
@@ -569,7 +569,8 @@ const AGStatusPill = (function () {
       animation-play-state: paused !important;
     }
     @media (prefers-reduced-motion: reduce) {
-      .ag-status-pill-btn, .ag-status-pill-ring, .ag-status-pill-ring-arc, .ag-status-pill-face { transition: none !important; }
+      .ag-status-pill-shell, .ag-status-pill-btn, .ag-status-pill-caret-btn, .ag-status-pill-caret, .ag-status-pill-ring, .ag-status-pill-ring-arc, .ag-status-pill-face { transition: none !important; }
+      .ag-status-pill-btn:active, .ag-status-pill-caret-btn:active { transform: none !important; }
       .ag-status-pill-host *, .ag-status-pill-host *::before, .ag-status-pill-host *::after { animation: none !important; }
     }
   `;
@@ -599,7 +600,12 @@ const AGStatusPill = (function () {
       color: #f4f4f6;
       pointer-events: auto;
       transform-origin: top left;
-      animation: agSpMenuIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      will-change: transform, opacity;
+      animation: agSpMenuIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .ag-sp-menu[data-placement="top"] {
+      transform-origin: bottom left;
+      animation-name: agSpMenuInTop;
     }
     .ag-sp-menu[data-theme="light"] {
       background: #ffffff;
@@ -621,9 +627,11 @@ const AGStatusPill = (function () {
       padding: 6px 8px; border: 0; border-radius: 8px;
       background: transparent; color: inherit; cursor: pointer;
       font-family: inherit; font-size: 12.5px; font-weight: 400; text-align: left;
-      transition: background-color 120ms ease;
+      transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease;
     }
     .ag-sp-item:hover { background: rgba(255, 255, 255, 0.08); }
+    .ag-sp-item:active { transform: scale(0.975); }
+    .ag-sp-item:focus-visible { outline: 2px solid var(--ag-status-pill-focus-ring); outline-offset: -2px; }
     .ag-sp-menu[data-theme="light"] .ag-sp-item:hover { background: rgba(15, 23, 42, 0.05); }
     .ag-sp-item[aria-selected="true"] { background: rgba(255, 255, 255, 0.11); font-weight: 450; }
     .ag-sp-menu[data-theme="light"] .ag-sp-item[aria-selected="true"] { background: rgba(15, 23, 42, 0.07); }
@@ -639,8 +647,13 @@ const AGStatusPill = (function () {
       padding: 6.5px 8px; border: 0; border-radius: 8px;
       background: transparent; color: #d4d4d8; cursor: pointer;
       font-family: inherit; font-size: 12.5px; font-weight: 400; text-align: left;
-      transition: background-color 120ms ease, opacity 120ms ease, color 120ms ease;
+      transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease, opacity 120ms ease, color 120ms ease;
     }
+    .ag-sp-auto-btn:active,
+    .ag-sp-clear-btn:active:not(:disabled) { transform: scale(0.975); }
+    .ag-sp-auto-btn:focus-visible,
+    .ag-sp-clear-btn:focus-visible,
+    .ag-sp-archive-btn:focus-visible { outline: 2px solid var(--ag-status-pill-focus-ring); outline-offset: -2px; }
     .ag-sp-menu[data-theme="light"] .ag-sp-auto-btn,
     .ag-sp-menu[data-theme="light"] .ag-sp-clear-btn { color: #3f3f46; }
     .ag-sp-auto-btn[data-enabled="true"] { color: #93c5fd; }
@@ -655,10 +668,11 @@ const AGStatusPill = (function () {
       padding: 7px 8px; border: 0; border-radius: 8px;
       background: transparent; color: #f59e0b; cursor: pointer;
       font-family: inherit; font-size: 12.5px; font-weight: 400; text-align: left;
-      transition: background-color 120ms ease, opacity 120ms ease;
+      transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease, opacity 120ms ease;
     }
     .ag-sp-menu[data-theme="light"] .ag-sp-archive-btn { color: #b45309; }
     .ag-sp-archive-btn:hover:not(:disabled) { background: rgba(245, 158, 11, 0.12); }
+    .ag-sp-archive-btn:active:not(:disabled) { transform: scale(0.975); }
     .ag-sp-archive-btn:disabled { opacity: 0.55; cursor: wait; }
     .ag-sp-feedback {
       margin: 4px 6px 2px;
@@ -678,11 +692,17 @@ const AGStatusPill = (function () {
     .ag-sp-feedback[data-tone="err"] { color: #f87171; }
     .ag-sp-menu[data-theme="light"] .ag-sp-feedback[data-tone="err"] { color: #dc2626; }
     @keyframes agSpMenuIn {
-      from { opacity: 0; transform: translateY(-4px) scale(0.97); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      from { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.97); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    @keyframes agSpMenuInTop {
+      from { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.97); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     }
     @media (prefers-reduced-motion: reduce) {
-      .ag-sp-menu { animation: none !important; }
+      .ag-sp-menu { animation: none !important; will-change: auto; }
+      .ag-sp-item, .ag-sp-auto-btn, .ag-sp-clear-btn, .ag-sp-archive-btn { transition: none !important; }
+      .ag-sp-item:active, .ag-sp-auto-btn:active, .ag-sp-clear-btn:active, .ag-sp-archive-btn:active { transform: none !important; }
     }
   `;
 
@@ -790,9 +810,31 @@ const AGStatusPill = (function () {
     let menuRenderedLang = '';
     let lastVisualSig = '';
     let menuOptionEls = [];
+    let menuReturnFocusEl = null;
+    let menuOpenedAtMs = 0;
+    let pendingSyncPatch = null;
+    let syncRafId = 0;
+    let mountObserver = null;
+    let mountObsRafId = 0;
+    const VIEWPORT_EDGE_PAD = 8;
 
     function isReducedMotion() {
       try { return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; }
+    }
+
+    function scheduleFrame(fn) {
+      if (typeof win?.requestAnimationFrame === 'function') {
+        return { kind: 'raf', id: win.requestAnimationFrame(fn) };
+      }
+      return { kind: 'timer', id: setTimeout(fn, 16) };
+    }
+
+    function cancelFrame(handle) {
+      if (!handle) return;
+      try {
+        if (handle.kind === 'raf') win?.cancelAnimationFrame?.(handle.id);
+        else clearTimeout(handle.id);
+      } catch { }
     }
 
     function patchMenuSelectionAndTheme() {
@@ -840,6 +882,8 @@ const AGStatusPill = (function () {
 
       currentStatus = clean;
       lastVisualSig = visualSig;
+      if (hostEl.dataset) hostEl.dataset.agStatusPillSig = visualSig;
+      else hostEl.setAttribute('data-ag-status-pill-sig', visualSig);
       if (rootBox.getAttribute('data-status') !== clean) rootBox.setAttribute('data-status', clean);
       if (rootBox.getAttribute('data-theme') !== currentTheme) rootBox.setAttribute('data-theme', currentTheme);
       // 日常循环微动效由系统减少动态效果偏好控制；animate:false 仅抑制单次状态切换形变
@@ -885,19 +929,24 @@ const AGStatusPill = (function () {
 
     function positionMenu() {
       if (!menuCard || !menuOpen) return;
-      const rect = shellEl.getBoundingClientRect ? shellEl.getBoundingClientRect() : { left: 200, bottom: 64, width: 80, height: 24 };
-      const vw = win.innerWidth || 1280;
-      const vh = win.innerHeight || 800;
+      const rect = shellEl.getBoundingClientRect ? shellEl.getBoundingClientRect() : { left: 200, top: 40, bottom: 64, width: 80, height: 24 };
+      const vw = Math.max(220, Number(win.innerWidth || 1280));
+      const vh = Math.max(180, Number(win.innerHeight || 800));
+      const maxH = Math.max(160, vh - VIEWPORT_EDGE_PAD * 2);
+      menuCard.style.maxHeight = `${maxH}px`;
+      menuCard.style.overflowY = 'auto';
       const cardRect = menuCard.getBoundingClientRect ? menuCard.getBoundingClientRect() : { width: 200, height: 340 };
-      const menuW = Math.max(196, Math.round(cardRect.width || 200));
-      const menuH = Math.round(cardRect.height || 340);
-      let left = Math.round(rect.left);
-      if (left + menuW > vw - 10) left = Math.max(10, vw - menuW - 10);
-      left = Math.max(10, left);
-      let top = Math.round(rect.bottom + 6);
-      if (top + menuH > vh - 12 && rect.top - menuH - 6 > 8) {
-        top = Math.round(rect.top - menuH - 6);
-      }
+      const menuW = Math.min(vw - VIEWPORT_EDGE_PAD * 2, Math.max(196, Math.round(cardRect.width || 200)));
+      const menuH = Math.min(maxH, Math.round(cardRect.height || 340));
+      const maxLeft = Math.max(VIEWPORT_EDGE_PAD, vw - menuW - VIEWPORT_EDGE_PAD);
+      const left = Math.max(VIEWPORT_EDGE_PAD, Math.min(Math.round(rect.left || 0), maxLeft));
+      const spaceBelow = vh - (Number(rect.bottom) || 0) - VIEWPORT_EDGE_PAD;
+      const spaceAbove = (Number(rect.top) || 0) - VIEWPORT_EDGE_PAD;
+      const openAbove = spaceBelow < menuH + 6 && spaceAbove > spaceBelow;
+      const rawTop = openAbove ? Math.round((Number(rect.top) || 0) - menuH - 6) : Math.round((Number(rect.bottom) || 0) + 6);
+      const maxTop = Math.max(VIEWPORT_EDGE_PAD, vh - menuH - VIEWPORT_EDGE_PAD);
+      const top = Math.max(VIEWPORT_EDGE_PAD, Math.min(rawTop, maxTop));
+      menuCard.setAttribute('data-placement', openAbove ? 'top' : 'bottom');
       menuCard.style.left = `${left}px`;
       menuCard.style.top = `${top}px`;
     }
@@ -1053,9 +1102,11 @@ const AGStatusPill = (function () {
       menuCard.appendChild(menuFeedbackEl);
     }
 
-    function openMenu() {
+    function openMenu(openOpts = {}) {
       if (disposed || menuOpen) return;
       menuOpen = true;
+      menuOpenedAtMs = Date.now();
+      menuReturnFocusEl = openOpts?.triggerEl || caretBtn;
       rootBox.setAttribute('data-menu-open', 'true');
       caretBtn.setAttribute('aria-expanded', 'true');
       if (!menuHost || !menuHost.isConnected) {
@@ -1083,32 +1134,51 @@ const AGStatusPill = (function () {
       positionMenu();
       try { doc.addEventListener('pointerdown', onOutsidePointerDown, true); } catch { }
       try { doc.addEventListener('keydown', onMenuKeyDown, true); } catch { }
+      try { win.addEventListener('resize', onViewportChange); } catch { }
+      try { doc.addEventListener('scroll', onViewportChange, true); } catch { }
     }
 
-    function closeMenu() {
+    function closeMenu(closeOpts = {}) {
       if (!menuOpen && !menuHost) return;
+      const shouldRestore = Boolean(closeOpts && closeOpts.restoreFocus);
+      const returnTarget = menuReturnFocusEl || caretBtn;
       menuOpen = false;
+      menuReturnFocusEl = null;
       rootBox.setAttribute('data-menu-open', 'false');
       caretBtn.setAttribute('aria-expanded', 'false');
       if (menuHost) menuHost.hidden = true;
       if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = null; }
       try { doc.removeEventListener('pointerdown', onOutsidePointerDown, true); } catch { }
       try { doc.removeEventListener('keydown', onMenuKeyDown, true); } catch { }
+      try { win.removeEventListener('resize', onViewportChange); } catch { }
+      try { doc.removeEventListener('scroll', onViewportChange, true); } catch { }
+      if (shouldRestore && returnTarget && returnTarget.isConnected !== false) {
+        try { returnTarget.focus?.(); } catch { }
+      }
+    }
+
+    function onViewportChange(ev) {
+      if (!menuOpen) return;
+      if (ev && ev.type === 'scroll') {
+        if (Date.now() - menuOpenedAtMs < 240) return;
+        const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [ev.target];
+        if (menuHost && path.includes(menuHost)) return;
+      }
+      positionMenu();
     }
 
     function onOutsidePointerDown(ev) {
       if (!menuOpen) return;
       const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [ev.target];
       if (path.includes(hostEl) || (menuHost && path.includes(menuHost))) return;
-      closeMenu();
+      closeMenu({ restoreFocus: false });
     }
 
     function onMenuKeyDown(ev) {
       if (ev.key === 'Escape' && menuOpen) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
-        closeMenu();
-        caretBtn.focus?.();
+        closeMenu({ restoreFocus: true });
       }
     }
 
@@ -1150,8 +1220,8 @@ const AGStatusPill = (function () {
     btn.addEventListener('contextmenu', (ev) => {
       ev.preventDefault?.();
       ev.stopPropagation?.();
-      if (menuOpen) closeMenu();
-      else openMenu();
+      if (menuOpen) closeMenu({ restoreFocus: false });
+      else openMenu({ triggerEl: btn });
     });
     btn.addEventListener('keydown', (ev) => {
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
@@ -1159,26 +1229,26 @@ const AGStatusPill = (function () {
         cycleNextStatus('keyboard', ev.key === 'ArrowRight' ? 1 : -1);
       } else if (ev.key === 'ArrowDown') {
         ev.preventDefault?.();
-        openMenu();
+        openMenu({ triggerEl: btn });
       } else if (ev.key === 'Escape' && menuOpen) {
         ev.preventDefault?.();
-        closeMenu();
+        closeMenu({ restoreFocus: true });
       }
     });
     // 单击右侧下拉箭头展开/收起全部 9 态与归档菜单
     caretBtn.addEventListener('click', (ev) => {
       ev.stopPropagation?.();
-      if (menuOpen) closeMenu();
-      else openMenu();
+      if (menuOpen) closeMenu({ restoreFocus: false });
+      else openMenu({ triggerEl: caretBtn });
     });
     caretBtn.addEventListener('keydown', (ev) => {
       if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault?.();
-        if (menuOpen) closeMenu();
-        else openMenu();
+        if (menuOpen) closeMenu({ restoreFocus: false });
+        else openMenu({ triggerEl: caretBtn });
       } else if (ev.key === 'Escape' && menuOpen) {
         ev.preventDefault?.();
-        closeMenu();
+        closeMenu({ restoreFocus: true });
       }
     });
     shellEl.addEventListener('transitionend', (ev) => {
@@ -1232,13 +1302,90 @@ const AGStatusPill = (function () {
     win.addEventListener?.('focus', syncPillPageHidden);
     win.addEventListener?.('blur', onPillBlurCheck);
 
+    function scheduleSync(patch = {}) {
+      if (disposed) return;
+      pendingSyncPatch = pendingSyncPatch ? { ...pendingSyncPatch, ...patch } : { ...patch };
+      if (syncRafId) return;
+      syncRafId = scheduleFrame(() => {
+        syncRafId = 0;
+        const nextPatch = pendingSyncPatch;
+        pendingSyncPatch = null;
+        if (nextPatch && !disposed) sync(nextPatch);
+      });
+    }
+
+    function observeMountContainer(container, onReconcile) {
+      if (mountObserver) {
+        try { mountObserver.disconnect(); } catch { }
+        mountObserver = null;
+      }
+      if (!container || typeof onReconcile !== 'function' || typeof win?.MutationObserver !== 'function') return null;
+      const isOwnedNode = (node) => Boolean(
+        node && node.nodeType === 1 && (
+          node === hostEl
+          || node === menuHost
+          || node.getAttribute?.('data-ag-ws-owned') === 'true'
+          || node.dataset?.agStatusPill === 'true'
+        )
+      );
+      mountObserver = new win.MutationObserver((records) => {
+        if (disposed || !Array.isArray(records) || records.length === 0) return;
+        // O(1) 快速短路：只要胶囊宿主仍在容器内且无结构性移除/新增非文本节点，跳过流式 token 噪声
+        let needsCheck = !hostEl.isConnected;
+        if (!needsCheck) {
+          for (let i = 0; i < records.length; i++) {
+            const rec = records[i];
+            if (rec.type !== 'childList') continue;
+            const removed = rec.removedNodes || [];
+            for (let j = 0; j < removed.length; j++) {
+              const rn = removed[j];
+              if (rn === hostEl || (rn && rn.nodeType === 1 && rn.contains?.(hostEl))) {
+                needsCheck = true;
+                break;
+              }
+            }
+            if (needsCheck) break;
+            const added = rec.addedNodes || [];
+            for (let j = 0; j < added.length; j++) {
+              const an = added[j];
+              if (an && an.nodeType === 1 && !isOwnedNode(an) && an.dataset?.agStatusPillReady !== '1') {
+                needsCheck = true;
+                break;
+              }
+            }
+            if (needsCheck) break;
+          }
+        }
+        if (!needsCheck || mountObsRafId) return;
+        mountObsRafId = scheduleFrame(() => {
+          mountObsRafId = 0;
+          if (!disposed) {
+            try { onReconcile(hostEl); } catch { }
+          }
+        });
+      });
+      try {
+        mountObserver.observe(container, { childList: true, subtree: true });
+      } catch {
+        mountObserver = null;
+      }
+      return mountObserver;
+    }
+
     function destroy() {
       disposed = true;
+      cancelFrame(syncRafId);
+      syncRafId = 0;
+      pendingSyncPatch = null;
+      cancelFrame(mountObsRafId);
+      mountObsRafId = 0;
+      try { mountObserver?.disconnect?.(); } catch { }
+      mountObserver = null;
       try { doc.removeEventListener?.('visibilitychange', syncPillPageHidden); } catch { }
       try { win.removeEventListener?.('resize', syncPillPageHidden); } catch { }
       try { win.removeEventListener?.('focus', syncPillPageHidden); } catch { }
       try { win.removeEventListener?.('blur', onPillBlurCheck); } catch { }
-      closeMenu();
+      closeMenu({ restoreFocus: false });
       if (morphTimer) clearTimeout(morphTimer);
       if (widthTimer) clearTimeout(widthTimer);
       try { menuHost?.remove?.(); } catch { }
@@ -1253,6 +1400,8 @@ const AGStatusPill = (function () {
     return {
       host: hostEl,
       sync,
+      scheduleSync,
+      observeMountContainer,
       openMenu,
       closeMenu,
       selectStatus,

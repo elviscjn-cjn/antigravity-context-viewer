@@ -49,7 +49,44 @@
   const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
   const ICON_ATTR = 'data-ag-sidebar-status';
   const FILTER_ATTR = 'data-ag-sidebar-filter';
+  const ROW_SIG_ATTR = 'data-ag-sb-st-sig';
+  const ROW_SIG_DATA_KEY = 'agSbStSig';
   const STORAGE_KEY_DEFAULT = 'ag_session_status_map_v1';
+
+  function readNodeData(el, dataKey, attrName) {
+    if (!el) return '';
+    try {
+      if (el.dataset && typeof el.dataset === 'object' && Object.prototype.hasOwnProperty.call(el.dataset, dataKey)) {
+        return String(el.dataset[dataKey] || '');
+      }
+    } catch { }
+    return String(el.getAttribute?.(attrName) || '');
+  }
+
+  function writeNodeData(el, dataKey, attrName, value) {
+    if (!el) return;
+    const strVal = String(value ?? '');
+    try {
+      if (el.dataset && typeof el.dataset === 'object') {
+        el.dataset[dataKey] = strVal;
+        if (typeof el.getAttribute === 'function' && el.getAttribute(attrName) !== strVal) {
+          el.setAttribute?.(attrName, strVal);
+        }
+        return;
+      }
+    } catch { }
+    try { el.setAttribute?.(attrName, strVal); } catch { }
+  }
+
+  function clearNodeData(el, dataKey, attrName) {
+    if (!el) return;
+    try {
+      if (el.dataset && typeof el.dataset === 'object') {
+        delete el.dataset[dataKey];
+      }
+    } catch { }
+    try { el.removeAttribute?.(attrName); } catch { }
+  }
   const FILTER_STORAGE_KEY = 'ag_sidebar_status_filter_v1';
   const NEEDS_ATTENTION_STATUSES = Object.freeze(['in_review', 'blocked']);
   const DEFAULT_STATUS_ORDER = Object.freeze([
@@ -533,10 +570,23 @@
         cursor: pointer;
         user-select: none;
         outline: none;
-        transition: background-color 120ms ease, color 120ms ease;
+        transform: scale(1);
+        transition:
+          transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+          background-color 140ms ease,
+          color 140ms ease,
+          box-shadow 140ms ease;
       }
       .ag-sb-result-row:hover {
         background: var(--sidebar-muted, rgba(255, 255, 255, 0.07));
+      }
+      .ag-sb-result-row:active {
+        transform: scale(0.985);
+      }
+      .ag-sb-result-row:focus-visible {
+        outline: 2px solid var(--ring, #60a5fa);
+        outline-offset: -2px;
+        box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.18);
       }
       .ag-sb-result-row[data-selected="true"] {
         background: var(--sidebar-secondary, rgba(255, 255, 255, 0.11));
@@ -620,13 +670,25 @@
         white-space: nowrap;
         flex-shrink: 0;
         cursor: pointer;
-        transition: transform 110ms ease, border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+        transform: scale(1);
+        transition:
+          transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 150ms ease,
+          box-shadow 150ms ease,
+          background-color 150ms ease,
+          color 150ms ease,
+          opacity 150ms ease;
       }
       .ag-sb-filter-chip:hover {
         filter: brightness(1.08);
       }
       .ag-sb-filter-chip:active {
-        transform: scale(0.96);
+        transform: scale(0.94);
+      }
+      .ag-sb-filter-chip:focus-visible {
+        outline: 2px solid var(--ag-status-pill-accent, #60a5fa);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.24);
       }
       .ag-sb-filter-chip[aria-pressed="true"] {
         border-color: var(--ag-status-pill-accent, #60a5fa);
@@ -706,12 +768,37 @@
         font-weight: 450;
         cursor: pointer;
         flex-shrink: 0;
+        transform: scale(1);
+        transition:
+          transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+          background-color 140ms ease,
+          box-shadow 140ms ease;
       }
       .ag-sb-filter-wrap[data-theme="light"] .ag-sb-filter-clear {
         background: rgba(37, 99, 235, 0.12);
       }
       .ag-sb-filter-clear:hover {
         filter: brightness(1.12);
+      }
+      .ag-sb-filter-clear:active {
+        transform: scale(0.94);
+      }
+      .ag-sb-filter-clear:focus-visible {
+        outline: 2px solid var(--ag-status-pill-accent, #60a5fa);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.24);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ag-sb-filter-chip,
+        .ag-sb-filter-clear,
+        .ag-sb-result-row {
+          transition: none !important;
+        }
+        .ag-sb-filter-chip:active,
+        .ag-sb-filter-clear:active,
+        .ag-sb-result-row:active {
+          transform: none !important;
+        }
       }
     `;
   }
@@ -851,7 +938,28 @@
     let unsubscribeQuickPin = null;
     let fallbackObserver = null;
     let fallbackScanTimer = null;
+    let syncRafId = null;
+    let pendingFullSync = false;
+    const pendingRows = new Set();
+    const rowIconCache = new WeakMap();
     const filterExpandTimers = new Set();
+    const perfStats = {
+      fastSkipCount: 0,
+      iconWriteCount: 0,
+      batchFlushCount: 0,
+      fullSyncCount: 0
+    };
+
+    function cancelScheduledBatchSync() {
+      if (syncRafId !== null) {
+        try { (win?.cancelAnimationFrame || cancelAnimationFrame)(syncRafId); } catch { }
+        syncRafId = null;
+      }
+      if (fallbackScanTimer !== null) {
+        try { clearTimeout(fallbackScanTimer); } catch { }
+        fallbackScanTimer = null;
+      }
+    }
 
     function clearFilterExpandTimers() {
       for (const tid of Array.from(filterExpandTimers)) {
@@ -1205,7 +1313,7 @@
     }
 
     function isPageHiddenNow() {
-      try { return Boolean(doc?.hidden); } catch { return false; }
+      try { return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden')); } catch { return false; }
     }
 
     function isReducedMotionNow() {
@@ -1214,11 +1322,22 @@
 
     function syncRowIcon(row, statusMap, pageHidden, motionAllowed) {
       if (!row || !doc) return;
-      const existingIcon = row.querySelector?.(`[${ICON_ATTR}]`) || null;
 
       if (!iconEnabled) {
-        if (existingIcon) existingIcon.remove();
-        row.removeAttribute?.('data-ag-sb-st-sig');
+        const cachedOff = rowIconCache.get(row);
+        const hadSig = Boolean(readNodeData(row, ROW_SIG_DATA_KEY, ROW_SIG_ATTR));
+        if (!cachedOff && !hadSig) {
+          perfStats.fastSkipCount += 1;
+          return;
+        }
+        if (cachedOff?.el) {
+          try { cachedOff.el.remove(); } catch { }
+        } else {
+          const existingOff = row.querySelector?.(`[${ICON_ATTR}]`) || null;
+          if (existingOff) existingOff.remove();
+        }
+        rowIconCache.delete(row);
+        clearNodeData(row, ROW_SIG_DATA_KEY, ROW_SIG_ATTR);
         return;
       }
 
@@ -1227,13 +1346,42 @@
       const mode = status ? `icon:${status}` : (reserveEmptySpace ? 'spacer' : 'none');
       const sig = `${mode}|${currentTheme}|${currentLang}|${pageHidden ? '1' : '0'}|${motionAllowed ? '1' : '0'}`;
 
-      if (row.getAttribute?.('data-ag-sb-st-sig') === sig && ((mode === 'none' && !existingIcon) || (mode !== 'none' && existingIcon))) {
+      const prevSig = readNodeData(row, ROW_SIG_DATA_KEY, ROW_SIG_ATTR);
+      const cached = rowIconCache.get(row);
+      if (prevSig === sig) {
+        if (mode === 'none' && !cached) {
+          perfStats.fastSkipCount += 1;
+          return;
+        }
+        if (
+          mode !== 'none'
+          && cached
+          && cached.el
+          && cached.el.isConnected !== false
+          && cached.el.parentElement
+          && (typeof row.contains !== 'function' || row.contains(cached.el))
+        ) {
+          perfStats.fastSkipCount += 1;
+          return;
+        }
+      }
+
+      const existingIcon = (cached?.el && cached.el.isConnected !== false && (typeof row.contains !== 'function' || row.contains(cached.el)))
+        ? cached.el
+        : (row.querySelector?.(`[${ICON_ATTR}]`) || null);
+
+      if (prevSig === sig && ((mode === 'none' && !existingIcon) || (mode !== 'none' && existingIcon))) {
+        if (existingIcon) rowIconCache.set(row, { el: existingIcon, kind: existingIcon.getAttribute?.(ICON_ATTR) || '' });
+        perfStats.fastSkipCount += 1;
         return;
       }
-      row.setAttribute?.('data-ag-sb-st-sig', sig);
+
+      perfStats.iconWriteCount += 1;
+      writeNodeData(row, ROW_SIG_DATA_KEY, ROW_SIG_ATTR, sig);
 
       if (mode === 'none') {
         if (existingIcon) existingIcon.remove();
+        rowIconCache.delete(row);
         return;
       }
 
@@ -1241,13 +1389,17 @@
       if (!insertion || !insertion.parent) return;
 
       if (mode === 'spacer') {
-        if (existingIcon && existingIcon.getAttribute(ICON_ATTR) === 'spacer') return;
+        if (existingIcon && existingIcon.getAttribute(ICON_ATTR) === 'spacer') {
+          rowIconCache.set(row, { el: existingIcon, kind: 'spacer' });
+          return;
+        }
         if (existingIcon) existingIcon.remove();
         const spacer = doc.createElement('span');
         spacer.className = 'ag-sb-status-spacer';
         spacer.setAttribute(ICON_ATTR, 'spacer');
         spacer.setAttribute('aria-hidden', 'true');
         insertion.parent.insertBefore(spacer, insertion.beforeNode);
+        rowIconCache.set(row, { el: spacer, kind: 'spacer' });
         return;
       }
 
@@ -1282,6 +1434,7 @@
       badge.setAttribute('data-page-hidden', pageHidden ? 'true' : 'false');
       badge.setAttribute('title', formatStr(copy.statusBadgeTitle, { label }));
       badge.setAttribute('aria-label', formatStr(copy.statusBadgeTitle, { label }));
+      rowIconCache.set(row, { el: badge, kind: 'icon' });
     }
 
     function applyFilterToRows(rows, statusMap) {
@@ -1555,6 +1708,7 @@
 
     function syncAll(rowsOverride = null) {
       if (disposed || !started || !doc) return { rowCount: 0 };
+      perfStats.fullSyncCount += 1;
       const rows = Array.isArray(rowsOverride)
         ? rowsOverride
         : Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || []);
@@ -1646,8 +1800,71 @@
       };
     }
 
+    function flushIncrementalBatch() {
+      syncRafId = null;
+      fallbackScanTimer = null;
+      if (disposed || !started || !doc) return;
+      if (isPageHiddenNow()) return;
+      perfStats.batchFlushCount += 1;
+
+      const doFull = pendingFullSync || activeStatuses.size > 0;
+      pendingFullSync = false;
+      const batchRows = Array.from(pendingRows);
+      pendingRows.clear();
+
+      if (doFull) {
+        syncAll();
+        return;
+      }
+      if (batchRows.length === 0) return;
+
+      const statusMap = getStatusMap();
+      const hasAnyMapEntry = statusMap && typeof statusMap === 'object' && Object.keys(statusMap).length > 0;
+      if (!hasAnyMapEntry && !reserveEmptySpace) {
+        return;
+      }
+      if (iconEnabled || filterBarEnabled) {
+        ensureStyles(doc);
+        hasRenderedAnyNode = true;
+      }
+      const pageHidden = isPageHiddenNow();
+      const motionAllowed = !isReducedMotionNow();
+      let anyTaggedRow = false;
+      for (const row of batchRows) {
+        if (!row || row.isConnected === false) continue;
+        syncRowIcon(row, statusMap, pageHidden, motionAllowed);
+        if (!anyTaggedRow && filterBarEnabled) {
+          const sid = extractRowSessionId(row);
+          if (sid && getExplicitStatusFromMap(statusMap, sid)) anyTaggedRow = true;
+        }
+      }
+      if (filterBarEnabled && (anyTaggedRow || (!filterWrapEl && hasAnyMapEntry))) {
+        const allRows = Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || []);
+        const hostCtx = extractHostSidebarContext(doc);
+        syncFilterBar(allRows, statusMap, { visibleCount: allRows.length, totalCount: allRows.length }, pageHidden, motionAllowed, hostCtx, null);
+      }
+    }
+
+    function scheduleBatchSync() {
+      if (disposed || !started || isPageHiddenNow() || syncRafId !== null || fallbackScanTimer !== null) return;
+      const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (typeof rafFn === 'function') {
+        syncRafId = rafFn(() => {
+          flushIncrementalBatch();
+        });
+        return;
+      }
+      fallbackScanTimer = setTimeout(() => {
+        flushIncrementalBatch();
+      }, 16);
+    }
+
     function onVisibilityChange() {
-      if (!disposed && started) syncAll();
+      if (disposed || !started) return;
+      if (isPageHiddenNow()) {
+        cancelScheduledBatchSync();
+      }
+      syncAll();
     }
 
     function onStorageEvent(ev) {
@@ -1686,33 +1903,64 @@
         ? options.getQuickPinController()
         : options.quickPinController;
       if (quickPinCtrl && typeof quickPinCtrl.addMutationListener === 'function') {
-        unsubscribeQuickPin = quickPinCtrl.addMutationListener((rows) => {
-          if (!disposed && started) syncAll(rows);
+        unsubscribeQuickPin = quickPinCtrl.addMutationListener((rows, meta) => {
+          if (disposed || !started) return;
+          if (meta && meta.incremental && Array.isArray(meta.changedRows) && activeStatuses.size === 0) {
+            for (const r of meta.changedRows) {
+              if (r && r.isConnected !== false) pendingRows.add(r);
+            }
+            scheduleBatchSync();
+            return;
+          }
+          syncAll(rows);
         });
         return;
       }
-      // 独立运行兜底（例如单测环境未传 quickPinController）
+      // 独立运行兜底（例如单测环境未传 quickPinController）：收集增量行 + 单帧 rAF 批处理，避免全量重扫
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc?.body) {
         fallbackObserver = new MO((mutations) => {
           if (disposed || !started) return;
-          let needs = false;
+          let needsSchedule = false;
           for (const m of mutations) {
             if (m.type !== 'childList') continue;
             if (m.target?.closest?.('[data-ag-ws-owned="true"]')) continue;
-            const nodes = [...Array.from(m.addedNodes || []), ...Array.from(m.removedNodes || [])];
-            const onlySelf = nodes.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR) || n?.getAttribute?.('data-ag-ws-owned') === 'true');
-            if (!onlySelf) {
-              needs = true;
-              break;
+            const added = Array.from(m.addedNodes || []);
+            const removed = Array.from(m.removedNodes || []);
+            const onlySelf = added.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR) || n?.getAttribute?.('data-ag-ws-owned') === 'true')
+              && removed.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR) || n?.getAttribute?.('data-ag-ws-owned') === 'true');
+            if (onlySelf) continue;
+
+            for (const n of added) {
+              if (!n || n.nodeType !== 1) continue;
+              if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
+                pendingRows.add(n);
+                needsSchedule = true;
+              } else if (typeof n.querySelectorAll === 'function') {
+                const nested = n.querySelectorAll(ROW_SELECTOR);
+                if (nested && nested.length > 0) {
+                  for (const r of nested) pendingRows.add(r);
+                  needsSchedule = true;
+                }
+              }
+            }
+            for (const n of removed) {
+              if (!n || n.nodeType !== 1) continue;
+              if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
+                pendingFullSync = true;
+                needsSchedule = true;
+              }
+            }
+            const targetRow = m.target?.getAttribute?.('data-testid') === 'conversation-row-sidebar'
+              ? m.target
+              : (typeof m.target?.closest === 'function' ? m.target.closest(ROW_SELECTOR) : null);
+            if (targetRow) {
+              clearNodeData(targetRow, ROW_SIG_DATA_KEY, ROW_SIG_ATTR);
+              pendingRows.add(targetRow);
+              needsSchedule = true;
             }
           }
-          if (needs && !fallbackScanTimer) {
-            fallbackScanTimer = setTimeout(() => {
-              fallbackScanTimer = null;
-              if (!disposed && started) syncAll();
-            }, 40);
-          }
+          if (needsSchedule) scheduleBatchSync();
         });
         try { fallbackObserver.observe(doc.body, { childList: true, subtree: true }); } catch { }
       }
@@ -1786,7 +2034,8 @@
         try { el.remove(); } catch { }
       }
       for (const row of Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || [])) {
-        row.removeAttribute?.('data-ag-sb-st-sig');
+        clearNodeData(row, ROW_SIG_DATA_KEY, ROW_SIG_ATTR);
+        rowIconCache.delete(row);
         row.removeAttribute?.('data-ag-sb-filtered-out');
       }
       for (const grp of Array.from(doc.querySelectorAll?.('[data-ag-sb-group-empty="true"]') || [])) {
@@ -1806,8 +2055,10 @@
       disposed = true;
       started = false;
       activeStatuses.clear();
+      pendingFullSync = false;
+      pendingRows.clear();
       clearFilterExpandTimers();
-      if (fallbackScanTimer) { clearTimeout(fallbackScanTimer); fallbackScanTimer = null; }
+      cancelScheduledBatchSync();
       if (typeof unsubscribeQuickPin === 'function') {
         try { unsubscribeQuickPin(); } catch { }
         unsubscribeQuickPin = null;
@@ -1838,6 +2089,7 @@
       getActiveFilterStatuses: () => Array.from(activeStatuses),
       getFilterBarEl: () => filterWrapEl,
       getFilterResultsEl: () => resultsPanelEl,
+      getPerfStats: () => ({ ...perfStats, pendingCount: pendingRows.size, rafScheduled: syncRafId !== null }),
       dispose
     };
   }

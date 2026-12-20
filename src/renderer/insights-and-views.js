@@ -1016,16 +1016,49 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn:hover {
       background: var(--muted, rgba(128, 128, 128, 0.2));
     }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn:active:not(:disabled) { transform: scale(0.97); }
+    @keyframes agRefreshSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
     #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn {
-      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease;
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, opacity 140ms ease;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: scale(0.96); }
-    #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn svg { flex: none; transform-origin: 50% 50%; }
-    @media (prefers-reduced-motion: reduce) { #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: none; } }
+    #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn svg {
+      flex: none;
+      transform-origin: 50% 50%;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:hover:not(:disabled) svg { transform: rotate(35deg); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn.is-spinning svg,
+    #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn[data-spinning="true"] svg {
+      animation: agRefreshSpin 760ms linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn,
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn,
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip,
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-filter-chip,
+      #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn,
+      #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn svg {
+        transition: none !important;
+        animation: none !important;
+      }
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn:active:not(:disabled),
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn:active:not(:disabled),
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip:active:not(:disabled),
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-filter-chip:active:not(:disabled),
+      #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:active:not(:disabled),
+      #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:hover:not(:disabled) svg {
+        transform: none !important;
+      }
+    }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-filters {
       display: flex;
       align-items: center;
@@ -1760,6 +1793,7 @@
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
+      will-change: transform, opacity;
       animation: agTsPopIn 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
     }
     #ag-themed-select-menu[data-theme="light"] {
@@ -1992,17 +2026,41 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: background-color 140ms ease;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-btn:hover {
       background: var(--secondary, rgba(128, 128, 128, 0.14));
     }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-btn:active:not(:disabled) { transform: scale(0.97); }
     #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn {
-      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease;
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease, opacity 140ms ease;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: scale(0.96); }
-    #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn svg { flex: none; transform-origin: 50% 50%; }
-    @media (prefers-reduced-motion: reduce) { #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: none; } }
+    #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn svg {
+      flex: none;
+      transform-origin: 50% 50%;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:hover:not(:disabled) svg { transform: rotate(35deg); }
+    #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn.is-spinning svg,
+    #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn[data-spinning="true"] svg {
+      animation: agRefreshSpin 760ms linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${PROFILE_HOME_PAGE_ID} .ag-ph-btn,
+      #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn,
+      #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn,
+      #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn svg {
+        transition: none !important;
+        animation: none !important;
+      }
+      #${PROFILE_HOME_PAGE_ID} .ag-ph-btn:active:not(:disabled),
+      #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn:active:not(:disabled),
+      #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:active:not(:disabled),
+      #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:hover:not(:disabled) svg {
+        transform: none !important;
+      }
+    }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-hero {
       display: flex;
       flex-direction: column;
@@ -2698,8 +2756,10 @@
       font-weight: 400;
       padding: 4px 9px;
       color: var(--ag-ci-muted, #9b9ba6);
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, opacity 130ms ease;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn:hover { color: var(--ag-ci-text, #f2f2f4); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn:active:not(:disabled) { transform: scale(0.97); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn[aria-pressed="true"] {
       background: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 20%, transparent);
       color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 78%, #ffffff);
@@ -2976,6 +3036,8 @@
     circle[data-ag-chart-hover]:is(:hover, :focus-visible) { stroke-width: 12; }
     #ag-ci-hover-tip {
       position: fixed;
+      top: 0;
+      left: 0;
       z-index: 2147483600;
       display: none;
       max-width: min(280px, calc(100vw - 20px));
@@ -2990,6 +3052,19 @@
       line-height: 1.55;
       white-space: pre-line;
       pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+      transition: opacity 110ms ease;
+    }
+    #ag-ci-hover-tip.is-visible {
+      opacity: 1;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #ag-ci-hover-tip,
+      #ag-ci-archive-menu {
+        animation: none !important;
+        transition: none !important;
+      }
     }
     #ag-ci-hover-tip[data-theme="light"] {
       border-color: rgba(15, 23, 42, 0.15);
@@ -3101,6 +3176,7 @@
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
+      will-change: transform, opacity;
       animation: agTsPopIn 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
     }
     #ag-ci-archive-menu[data-theme="light"] {
@@ -3134,8 +3210,9 @@
     #ag-ci-archive-menu[data-theme="light"] .ag-ci-menu-option[aria-selected="true"] { color: var(--ag-host-accent-on-soft, var(--ag-host-accent-text, #2563eb)); background: var(--ag-host-accent-soft-bg, rgba(37, 99, 235, 0.08)); font-weight: 500; }
     #ag-ci-archive-menu .ag-ci-menu-check { font-size: 11px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-groups { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 1px 0 2px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.14))); background: transparent; color: var(--ag-host-fg-secondary, var(--ag-ci-muted, #9b9ba6)); border-radius: 999px; font: inherit; font-size: 9.5px; line-height: 1.5; padding: 2px 9px; cursor: pointer; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.14))); background: transparent; color: var(--ag-host-fg-secondary, var(--ag-ci-muted, #9b9ba6)); border-radius: 999px; font: inherit; font-size: 9.5px; line-height: 1.5; padding: 2px 9px; cursor: pointer; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip:hover { border-color: var(--ag-host-accent-border, var(--ag-ci-line-strong, rgba(255,255,255,.22))); color: var(--ag-host-fg, var(--ag-ci-text, #f2f2f4)); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip:active:not(:disabled) { transform: scale(0.97); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip[aria-pressed="true"] { background: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 16%, transparent)); border-color: var(--ag-host-accent-border, transparent); color: var(--ag-host-accent-on-soft, var(--ag-host-fg, #ffffff)); }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-group-chip[aria-pressed="true"] { color: var(--ag-host-accent-on-soft, var(--ag-host-fg, #18181b)); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-count { font-size: 9.5px; color: var(--ag-host-fg-muted, currentColor); font-variant-numeric: tabular-nums; }
@@ -3295,7 +3372,9 @@
       font-weight: 400;
       padding: 4px 10px;
       cursor: pointer;
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, opacity 130ms ease;
     }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn:active:not(:disabled) { transform: scale(0.97); }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn[aria-pressed="true"] {
       background: var(--background, rgba(255, 255, 255, 0.14));
       color: var(--foreground, #ffffff);
@@ -3488,21 +3567,28 @@
       font-weight: 400;
       cursor: pointer;
       outline: none;
-      transform: none !important;
-      transition: background-color 120ms ease, color 120ms ease;
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 130ms ease;
     }
     .ag-session-view-tab:hover {
       background: var(--ag-btn-hover, rgba(255, 255, 255, 0.08));
       color: var(--ag-text-primary, #ffffff);
     }
-    .ag-session-view-tab:active {
+    .ag-session-view-tab:active:not(:disabled) {
       background: var(--ag-btn-active, rgba(255, 255, 255, 0.14));
-      transform: none !important;
+      transform: scale(0.97);
     }
     .ag-session-view-tab[aria-selected="true"] {
       background: var(--ag-aux-qs-active-bg, rgba(255, 255, 255, 0.14));
       border-color: var(--ag-border-card, rgba(255, 255, 255, 0.16));
       color: var(--ag-text-primary, #ffffff);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ag-session-view-tab {
+        transition: none !important;
+      }
+      .ag-session-view-tab:active:not(:disabled) {
+        transform: none !important;
+      }
     }
 
     /* Orchestrator 两位小机器人编排可视化 */
@@ -6146,26 +6232,104 @@
     let hoverTipScrollSurface = null;
     let hoverTipScrollTop = 0;
     let hoverTipScrollLeft = 0;
+    let hoverTipGeomDirty = true;
+    let hoverTipSizeCache = { width: 0, height: 0, text: '' };
+    let hoverTipAnchorCache = { target: null, rect: null };
+    let hoverTipViewportCache = { width: 0, height: 0 };
+    let hoverTipRafId = 0;
+    let hoverTipPendingCoords = null;
+    let sashRafId = 0;
 
-    function hideHoverTip() {
-      hoverTipTarget = null;
-      hoverTipScrollSurface = null;
-      if (hoverTipEl) hoverTipEl.style.display = 'none';
+    function invalidateHoverTipGeomCache() {
+      hoverTipGeomDirty = true;
+      hoverTipAnchorCache = { target: null, rect: null };
     }
 
-    function positionHoverTip(ev) {
+    function cancelHoverTipRaf() {
+      if (hoverTipRafId) {
+        try { win?.cancelAnimationFrame?.(hoverTipRafId); } catch { }
+        hoverTipRafId = 0;
+      }
+      hoverTipPendingCoords = null;
+    }
+
+    function hideHoverTip() {
+      cancelHoverTipRaf();
+      hoverTipTarget = null;
+      hoverTipScrollSurface = null;
+      hoverTipAnchorCache = { target: null, rect: null };
+      if (hoverTipEl) {
+        hoverTipEl.classList?.remove?.('is-visible');
+        hoverTipEl.style.display = 'none';
+      }
+    }
+
+    function applyHoverTipTransform(clientX, clientY) {
       if (!hoverTipEl || hoverTipEl.style.display === 'none') return;
       const pad = 8;
-      const rect = hoverTipEl.getBoundingClientRect();
-      const anchor = hoverTipTarget?.getBoundingClientRect?.();
-      const x = ev?.clientX ?? anchor?.left ?? pad;
-      const y = ev?.clientY ?? anchor?.bottom ?? pad;
-      let left = x + 14;
-      let top = y + 14;
-      if (left + rect.width > (win?.innerWidth || 0) - pad) left = x - rect.width - 12;
-      if (top + rect.height > (win?.innerHeight || 0) - pad) top = (ev?.clientY ?? anchor?.top ?? y) - rect.height - 12;
-      hoverTipEl.style.left = `${Math.max(pad, left)}px`;
-      hoverTipEl.style.top = `${Math.max(pad, top)}px`;
+      if (hoverTipGeomDirty || !(hoverTipViewportCache.width > 0)) {
+        hoverTipViewportCache.width = Number(win?.innerWidth || 0);
+        hoverTipViewportCache.height = Number(win?.innerHeight || 0);
+      }
+      const vw = hoverTipViewportCache.width;
+      const vh = hoverTipViewportCache.height;
+      const tipW = hoverTipSizeCache.width > 0 ? hoverTipSizeCache.width : 180;
+      const tipH = hoverTipSizeCache.height > 0 ? hoverTipSizeCache.height : 48;
+      const anchor = hoverTipAnchorCache.rect;
+      const rawX = Number.isFinite(clientX) ? clientX : (Number.isFinite(anchor?.left) ? anchor.left : pad);
+      const rawY = Number.isFinite(clientY) ? clientY : (Number.isFinite(anchor?.bottom) ? anchor.bottom : pad);
+      let left = rawX + 14;
+      let top = rawY + 14;
+      if (vw > 0 && left + tipW > vw - pad) left = rawX - tipW - 12;
+      if (vh > 0 && top + tipH > vh - pad) {
+        const flipAnchorY = Number.isFinite(clientY) ? clientY : (Number.isFinite(anchor?.top) ? anchor.top : rawY);
+        top = flipAnchorY - tipH - 12;
+      }
+      const maxLeft = vw > 0 ? Math.max(0, vw - tipW - pad) : Number.POSITIVE_INFINITY;
+      const maxTop = vh > 0 ? Math.max(0, vh - tipH - pad) : Number.POSITIVE_INFINITY;
+      const minLeft = Math.min(pad, maxLeft);
+      const minTop = Math.min(pad, maxTop);
+      const clampedLeft = Math.round(Math.max(minLeft, Math.min(maxLeft, Number.isFinite(left) ? left : minLeft)));
+      const clampedTop = Math.round(Math.max(minTop, Math.min(maxTop, Number.isFinite(top) ? top : minTop)));
+      hoverTipEl.style.transform = `translate3d(${clampedLeft}px, ${clampedTop}px, 0)`;
+    }
+
+    function positionHoverTip(ev, opts = {}) {
+      if (!hoverTipEl || hoverTipEl.style.display === 'none') return;
+      const text = hoverTipEl.textContent || '';
+      if (opts.measure || hoverTipGeomDirty || hoverTipSizeCache.text !== text || !(hoverTipSizeCache.width > 0)) {
+        const rect = typeof hoverTipEl.getBoundingClientRect === 'function' ? hoverTipEl.getBoundingClientRect() : null;
+        hoverTipSizeCache = {
+          width: (rect && Number.isFinite(rect.width) && rect.width > 0) ? rect.width : 180,
+          height: (rect && Number.isFinite(rect.height) && rect.height > 0) ? rect.height : 48,
+          text
+        };
+        hoverTipViewportCache.width = Number(win?.innerWidth || 0);
+        hoverTipViewportCache.height = Number(win?.innerHeight || 0);
+        hoverTipGeomDirty = false;
+      }
+      if (hoverTipTarget && (opts.measure || hoverTipAnchorCache.target !== hoverTipTarget)) {
+        const aRect = hoverTipTarget?.getBoundingClientRect?.() || null;
+        hoverTipAnchorCache = {
+          target: hoverTipTarget,
+          rect: aRect ? { left: aRect.left, top: aRect.top, right: aRect.right, bottom: aRect.bottom, width: aRect.width, height: aRect.height } : null
+        };
+      }
+      const cx = Number.isFinite(ev?.clientX) ? ev.clientX : undefined;
+      const cy = Number.isFinite(ev?.clientY) ? ev.clientY : undefined;
+      if (opts.immediate || typeof win?.requestAnimationFrame !== 'function') {
+        applyHoverTipTransform(cx, cy);
+        return;
+      }
+      hoverTipPendingCoords = { cx, cy };
+      if (hoverTipRafId) return;
+      hoverTipRafId = win.requestAnimationFrame(() => {
+        hoverTipRafId = 0;
+        const coords = hoverTipPendingCoords;
+        hoverTipPendingCoords = null;
+        if (!coords || !hoverTipTarget) return;
+        applyHoverTipTransform(coords.cx, coords.cy);
+      });
     }
 
     function showHoverTip(target, ev) {
@@ -6182,15 +6346,19 @@
         hoverTipEl.classList?.add?.('ag-i18n-skip-editor-instance');
         (doc.body || pageEl).appendChild(hoverTipEl);
       }
+      const sameTarget = hoverTipTarget === target && hoverTipEl.style.display === 'block' && hoverTipSizeCache.text === text;
       hoverTipTarget = target;
-      hoverTipEl.textContent = text;
-      hoverTipEl.style.display = 'block';
+      if (!sameTarget) {
+        hoverTipEl.textContent = text;
+        hoverTipEl.style.display = 'block';
+        hoverTipEl.classList?.add?.('is-visible');
+      }
       const surface = target.closest?.('[data-ag-page-theme]');
       hoverTipScrollSurface = surface || null;
       hoverTipScrollTop = surface ? (surface.scrollTop || 0) : 0;
       hoverTipScrollLeft = surface ? (surface.scrollLeft || 0) : 0;
       hoverTipEl.setAttribute('data-theme', surface?.getAttribute('data-ag-page-theme') === 'light' ? 'light' : 'dark');
-      positionHoverTip(ev);
+      positionHoverTip(ev, { measure: !sameTarget, immediate: true });
     }
 
     function onPagePointerOver(ev) {
@@ -6215,7 +6383,7 @@
         }
         return;
       }
-      positionHoverTip(ev);
+      positionHoverTip(ev, { measure: false, immediate: false });
     }
 
     function onPagePointerOut(ev) {
@@ -6533,20 +6701,41 @@
             if (chosen) commitValue(chosen.value);
           }
         };
+        let menuPosRafId = 0;
+        const schedulePositionMenu = (checkVisible = false) => {
+          const run = () => {
+            if (!themedSelectTrigger || themedSelectTrigger.isConnected === false) {
+              closeThemedSelectMenu();
+              return;
+            }
+            if (checkVisible) {
+              const rect = themedSelectTrigger.getBoundingClientRect();
+              const vh = win?.innerHeight || 0;
+              if (rect.bottom < 0 || (vh > 0 && rect.top > vh)) {
+                closeThemedSelectMenu();
+                return;
+              }
+            }
+            positionMenu();
+          };
+          if (typeof win?.requestAnimationFrame !== 'function') {
+            run();
+            return;
+          }
+          if (menuPosRafId) return;
+          menuPosRafId = win.requestAnimationFrame(() => {
+            menuPosRafId = 0;
+            run();
+          });
+        };
         const onScroll = () => {
           if (!themedSelectTrigger || themedSelectTrigger.isConnected === false) {
             closeThemedSelectMenu();
             return;
           }
-          const rect = themedSelectTrigger.getBoundingClientRect();
-          const vh = win?.innerHeight || 0;
-          if (rect.bottom < 0 || (vh > 0 && rect.top > vh)) {
-            closeThemedSelectMenu();
-            return;
-          }
-          positionMenu();
+          schedulePositionMenu(true);
         };
-        const onResize = () => positionMenu();
+        const onResize = () => schedulePositionMenu(false);
 
         doc.addEventListener('pointerdown', onDocPointerDown, true);
         doc.addEventListener('keydown', onKeyDown, true);
@@ -6554,6 +6743,10 @@
         win?.addEventListener?.('resize', onResize, { passive: true });
 
         themedSelectCleanup = () => {
+          if (menuPosRafId) {
+            try { win?.cancelAnimationFrame?.(menuPosRafId); } catch { }
+            menuPosRafId = 0;
+          }
           doc.removeEventListener('pointerdown', onDocPointerDown, true);
           doc.removeEventListener('keydown', onKeyDown, true);
           scrollHost?.removeEventListener?.('scroll', onScroll);
@@ -6597,11 +6790,19 @@
       const rect = archiveMenuTrigger.getBoundingClientRect();
       const menuRect = archiveMenuEl.getBoundingClientRect();
       const pad = 8;
-      let left = rect.right - menuRect.width;
-      let top = rect.bottom + 6;
-      if (top + menuRect.height > (win?.innerHeight || 0) - pad) top = rect.top - menuRect.height - 6;
-      archiveMenuEl.style.left = `${Math.max(pad, Math.min(left, (win?.innerWidth || 0) - menuRect.width - pad))}px`;
-      archiveMenuEl.style.top = `${Math.max(pad, top)}px`;
+      const vw = Number(win?.innerWidth || 0);
+      const vh = Number(win?.innerHeight || 0);
+      const mW = Number.isFinite(menuRect?.width) && menuRect.width > 0 ? menuRect.width : 168;
+      const mH = Number.isFinite(menuRect?.height) && menuRect.height > 0 ? menuRect.height : 108;
+      let left = (Number(rect?.right) || pad) - mW;
+      let top = (Number(rect?.bottom) || pad) + 6;
+      if (vh > 0 && top + mH > vh - pad && (Number(rect?.top) || 0) - mH - 6 >= pad) {
+        top = (Number(rect?.top) || pad) - mH - 6;
+      }
+      const maxLeft = vw > 0 ? Math.max(pad, vw - mW - pad) : Number.POSITIVE_INFINITY;
+      const maxTop = vh > 0 ? Math.max(pad, vh - mH - pad) : Number.POSITIVE_INFINITY;
+      archiveMenuEl.style.left = `${Math.round(Math.max(pad, Math.min(maxLeft, Number.isFinite(left) ? left : pad)))}px`;
+      archiveMenuEl.style.top = `${Math.round(Math.max(pad, Math.min(maxTop, Number.isFinite(top) ? top : pad)))}px`;
     }
 
     function openArchiveMenu(trigger, copy, current) {
@@ -10540,12 +10741,25 @@
 
     const onSashPointerMove = () => {
       if (disposed || !sashDragging) return;
-      repositionActiveFullPages();
+      if (typeof win?.requestAnimationFrame !== 'function') {
+        repositionActiveFullPages();
+        return;
+      }
+      if (sashRafId) return;
+      sashRafId = win.requestAnimationFrame(() => {
+        sashRafId = 0;
+        if (disposed || !sashDragging) return;
+        repositionActiveFullPages();
+      });
     };
 
     const onSashPointerEnd = () => {
       if (!sashDragging) return;
       sashDragging = false;
+      if (sashRafId) {
+        try { win?.cancelAnimationFrame?.(sashRafId); } catch { }
+        sashRafId = 0;
+      }
       repositionActiveFullPages();
     };
 
@@ -10570,6 +10784,7 @@
 
     const onWindowResize = () => {
       if (disposed) return;
+      invalidateHoverTipGeomCache();
       if (pageCtrl.getState().active && pageEl) {
         try { ensureOverlayHostPosition(pageEl); } catch { }
       }
@@ -10956,6 +11171,11 @@
       try { pageEl?.remove?.(); } catch { }
       try { profileEl?.remove?.(); } catch { }
       try { hoverTipEl?.remove?.(); } catch { }
+      cancelHoverTipRaf();
+      if (sashRafId) {
+        try { win?.cancelAnimationFrame?.(sashRafId); } catch { }
+        sashRafId = 0;
+      }
       try { sidebarResizeObserver?.disconnect?.(); } catch { }
       try { pageThemeObserver?.disconnect?.(); } catch { }
       pageThemeObserver = null;

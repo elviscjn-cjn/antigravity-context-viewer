@@ -1915,44 +1915,130 @@
     return segs.join(' ');
   }
 
-  function computeKDE(values, minX, maxX, steps = 56) {
-    const clean = (Array.isArray(values) ? values : []).filter((v) => Number.isFinite(v));
+  const KDE_CACHE_MAX_ENTRIES = 64;
+  const kdeMemoCache = new Map();
+  const kdeMemoStats = { hits: 0, misses: 0 };
+
+  function buildKdeSampleSignature(clean) {
+    const n = clean.length;
+    if (n === 0) return '0';
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    let sum = 0;
+    let sumSq = 0;
+    let hashAdd = 0;
+    let hashXor = 0;
+    for (let i = 0; i < n; i++) {
+      const v = clean[i];
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
+      sum += v;
+      sumSq += v * v;
+      const q = Math.round(v * 1e6);
+      const lo = q | 0;
+      const hi = Math.floor(q / 4294967296) | 0;
+      const mix = Math.imul(lo ^ 0x9e3779b1, 0x85ebca6b) ^ Math.imul(hi ^ 0xc2b2ae35, 0x27d4eb2f);
+      hashAdd = (hashAdd + mix) | 0;
+      hashXor = (hashXor ^ mix) | 0;
+    }
+    return `${n}|${minVal}|${maxVal}|${sum.toPrecision(12)}|${sumSq.toPrecision(12)}|${hashAdd}|${hashXor}`;
+  }
+
+  function getKdeCacheStats() {
+    return {
+      hits: kdeMemoStats.hits,
+      misses: kdeMemoStats.misses,
+      size: kdeMemoCache.size,
+      maxEntries: KDE_CACHE_MAX_ENTRIES
+    };
+  }
+
+  function clearKdeCache() {
+    kdeMemoCache.clear();
+    kdeMemoStats.hits = 0;
+    kdeMemoStats.misses = 0;
+  }
+
+  function computeKDE(values, minX, maxX, steps = 56, bandwidthOverride = null) {
+    const rawArr = Array.isArray(values) ? values : [];
+    const clean = [];
+    for (let i = 0; i < rawArr.length; i++) {
+      const v = rawArr[i];
+      if (Number.isFinite(v)) clean.push(v);
+    }
     const safeMin = Number.isFinite(minX) ? minX : 0;
     const safeMax = Number.isFinite(maxX) && maxX > safeMin ? maxX : safeMin + 1;
     const count = Math.max(2, Number(steps) || 56);
+    const customBw = (bandwidthOverride != null && Number.isFinite(Number(bandwidthOverride)) && Number(bandwidthOverride) > 0)
+      ? Number(bandwidthOverride)
+      : null;
+
+    const cacheKey = `${safeMin}|${safeMax}|${count}|${customBw == null ? 'auto' : customBw}|${buildKdeSampleSignature(clean)}`;
+    const cached = kdeMemoCache.get(cacheKey);
+    if (cached) {
+      kdeMemoStats.hits += 1;
+      kdeMemoCache.delete(cacheKey);
+      kdeMemoCache.set(cacheKey, cached);
+      return cached;
+    }
+    kdeMemoStats.misses += 1;
+
     if (!clean.length) {
       const xs = Array.from({ length: count }, (_, i) => safeMin + (i / (count - 1)) * (safeMax - safeMin));
-      return { xs, ys: xs.map(() => 0), maxY: 1 };
+      const ys = xs.map(() => 0);
+      const emptyRes = Object.freeze({ xs: Object.freeze(xs), ys: Object.freeze(ys), maxY: 1, bw: customBw || 0 });
+      if (kdeMemoCache.size >= KDE_CACHE_MAX_ENTRIES) {
+        const oldestKey = kdeMemoCache.keys().next().value;
+        if (oldestKey !== undefined) kdeMemoCache.delete(oldestKey);
+      }
+      kdeMemoCache.set(cacheKey, emptyRes);
+      return emptyRes;
     }
     const sorted = [...clean].sort((a, b) => a - b);
     const n = sorted.length;
-    const mean = sorted.reduce((a, b) => a + b, 0) / n;
-    const sd = n > 1
-      ? Math.sqrt(sorted.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1))
-      : 0;
-    const iqr = Math.max(0, quantile(sorted, 0.75) - quantile(sorted, 0.25));
-    // Silverman 稳健带宽：当存在极端离群点时用 IQR/1.34 避免带宽爆炸导致密度山峰被摊平
-    const robustScale = (iqr > 0 && sd > 0) ? Math.min(sd, iqr / 1.34) : (iqr > 0 ? iqr / 1.34 : sd);
     const span = Math.max(1e-3, safeMax - safeMin);
-    const rawBw = robustScale > 0 ? 0.9 * robustScale * Math.pow(n, -0.2) : span * 0.08;
-    const bw = Math.min(span * 0.2, Math.max(span * 0.045, rawBw));
-    const xs = [];
-    const ys = [];
+    let bw = customBw;
+    if (bw == null) {
+      const mean = sorted.reduce((a, b) => a + b, 0) / n;
+      const sd = n > 1
+        ? Math.sqrt(sorted.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1))
+        : 0;
+      const iqr = Math.max(0, quantile(sorted, 0.75) - quantile(sorted, 0.25));
+      // Silverman 稳健带宽：当存在极端离群点时用 IQR/1.34 避免带宽爆炸导致密度山峰被摊平
+      const robustScale = (iqr > 0 && sd > 0) ? Math.min(sd, iqr / 1.34) : (iqr > 0 ? iqr / 1.34 : sd);
+      const rawBw = robustScale > 0 ? 0.9 * robustScale * Math.pow(n, -0.2) : span * 0.08;
+      bw = Math.min(span * 0.2, Math.max(span * 0.045, rawBw));
+    }
+    const invBw = 1 / bw;
+    const normFactor = 1 / (n * bw * Math.sqrt(2 * Math.PI));
+    const xs = new Array(count);
+    const ys = new Array(count);
     let maxY = 1e-9;
 
     for (let i = 0; i < count; i++) {
       const x = safeMin + (i / (count - 1)) * span;
       let sum = 0;
       for (let j = 0; j < n; j++) {
-        const z = (x - sorted[j]) / bw;
+        const z = (x - sorted[j]) * invBw;
         sum += Math.exp(-0.5 * z * z);
       }
-      const y = sum / (n * bw * Math.sqrt(2 * Math.PI));
-      xs.push(x);
-      ys.push(y);
+      const y = sum * normFactor;
+      xs[i] = x;
+      ys[i] = y;
       if (y > maxY) maxY = y;
     }
-    return { xs, ys, maxY: Math.max(1e-9, maxY) };
+    const result = Object.freeze({
+      xs: Object.freeze(xs),
+      ys: Object.freeze(ys),
+      maxY: Math.max(1e-9, maxY),
+      bw
+    });
+    if (kdeMemoCache.size >= KDE_CACHE_MAX_ENTRIES) {
+      const oldestKey = kdeMemoCache.keys().next().value;
+      if (oldestKey !== undefined) kdeMemoCache.delete(oldestKey);
+    }
+    kdeMemoCache.set(cacheKey, result);
+    return result;
   }
 
   function countKdePeaks(ys) {
@@ -3674,6 +3760,12 @@
     let wfWatchdogId = null;
     let agentRafId = null;
     let kdeHoverCleanup = null;
+    let invalidateKdeRectFn = null;
+    let activeRaceButton = null;
+    let activeRacePauseLabel = '';
+    let pausedByVisibility = false;
+    let hasMeasuredPositiveWidth = false;
+    let visibilityBound = false;
     let toastTimer = null;
     let resizeObs = null;
     let activeGlobalListeners = 0;
@@ -3824,6 +3916,43 @@
       activePopoverTrigger = null;
     }
 
+    function isElementHiddenStyle(el) {
+      if (!el || typeof el !== 'object') return false;
+      if (el.hidden === true) return true;
+      if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return true;
+      if (typeof el.getAttribute === 'function') {
+        if (el.getAttribute('aria-hidden') === 'true' || el.getAttribute('data-collapsed') === 'true') return true;
+      }
+      if (typeof win?.getComputedStyle === 'function') {
+        try {
+          const cs = win.getComputedStyle(el);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+        } catch { }
+      }
+      return false;
+    }
+
+    function isViewportOrPanelHidden() {
+      if (disposed) return true;
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      if (rootEl && rootEl.isConnected === false) return true;
+      if (isElementHiddenStyle(rootEl) || isElementHiddenStyle(containerEl)) return true;
+      let cur = containerEl?.parentElement || null;
+      let depth = 0;
+      while (cur && depth < 6) {
+        if (isElementHiddenStyle(cur)) return true;
+        cur = cur.parentElement || null;
+        depth += 1;
+      }
+      if (hasMeasuredPositiveWidth && typeof wsEl?.getBoundingClientRect === 'function') {
+        try {
+          const rect = wsEl.getBoundingClientRect();
+          if (rect && rect.width === 0 && rect.height === 0) return true;
+        } catch { }
+      }
+      return false;
+    }
+
     function stopWaterfallRace() {
       if (wfRafId !== null) {
         try {
@@ -3838,6 +3967,26 @@
         wfWatchdogId = null;
       }
       state.wfRaceRunning = false;
+    }
+
+    function pauseWaterfallRaceForHidden() {
+      const wasRunning = Boolean(state.wfRaceRunning || wfRafId !== null || wfWatchdogId !== null);
+      if (wasRunning) {
+        stopWaterfallRace();
+        pausedByVisibility = true;
+        if (activeRaceButton && activeRacePauseLabel) {
+          try { activeRaceButton.textContent = activeRacePauseLabel; } catch { }
+        }
+      }
+      stopAgentRaf();
+      return wasRunning;
+    }
+
+    function onVisibilityChange() {
+      if (disposed) return;
+      if (isViewportOrPanelHidden()) {
+        pauseWaterfallRaceForHidden();
+      }
     }
 
     function stopAgentRaf() {
@@ -3858,6 +4007,7 @@
     }
 
     function clearKdeHover() {
+      invalidateKdeRectFn = null;
       if (typeof kdeHoverCleanup === 'function') {
         try { kdeHoverCleanup(); } catch { }
         kdeHoverCleanup = null;
@@ -3871,6 +4021,8 @@
       clearKdeHover();
       stopAgentRaf();
       stopWaterfallRace();
+      activeRaceButton = null;
+      activeRacePauseLabel = '';
     }
 
     /**
@@ -5613,13 +5765,23 @@
         move(e);
       });
 
+      activeRaceButton = button;
+      activeRacePauseLabel = startText;
+
       startRace = () => {
         if (state.wfRaceRunning) {
           stopWaterfallRace();
+          pausedByVisibility = false;
           button.textContent = state.crossTokens >= MAX_TOK ? replayText : startText;
           applyRaceState(state.crossTokens, { playing: false });
           return;
         }
+        if (isViewportOrPanelHidden()) {
+          pausedByVisibility = true;
+          button.textContent = state.crossTokens >= MAX_TOK ? replayText : startText;
+          return;
+        }
+        pausedByVisibility = false;
         const fromTokens = state.crossTokens >= MAX_TOK - 5 ? MIN_TOK : Math.max(MIN_TOK, state.crossTokens);
         const ratioRemaining = Math.max(0.05, (MAX_TOK - fromTokens) / SPAN_TOK);
         const durationMs = fromTokens <= MIN_TOK
@@ -5629,11 +5791,17 @@
         const startTs = nowMs();
         let lastStepTs = startTs;
         state.wfRaceRunning = true;
+        activeRaceButton = button;
+        activeRacePauseLabel = startText;
         button.textContent = copy.raceStopBtn;
         applyRaceState(fromTokens, { playing: true, elapsedSec: 0 });
 
         function advanceTo(ts) {
           if (!state.wfRaceRunning || disposed) return true;
+          if (isViewportOrPanelHidden()) {
+            pauseWaterfallRaceForHidden();
+            return true;
+          }
           const curTs = Number.isFinite(ts) ? ts : nowMs();
           lastStepTs = curTs;
           const elapsedMs = Math.max(0, curTs - startTs);
@@ -5650,6 +5818,10 @@
 
         function frame(now) {
           if (!state.wfRaceRunning || disposed) return;
+          if (isViewportOrPanelHidden()) {
+            pauseWaterfallRaceForHidden();
+            return;
+          }
           const done = advanceTo(Number.isFinite(now) ? now : nowMs());
           if (!done && state.wfRaceRunning) {
             wfRafId = win.requestAnimationFrame(frame);
@@ -5660,6 +5832,10 @@
           wfWatchdogId = win.setInterval(() => {
             if (!state.wfRaceRunning || disposed) {
               stopWaterfallRace();
+              return;
+            }
+            if (isViewportOrPanelHidden()) {
+              pauseWaterfallRaceForHidden();
               return;
             }
             const cur = nowMs();
@@ -6109,10 +6285,23 @@
           const crossLine = svgEl.querySelector('[data-msc-crosshair]');
           const crossDots = displayModels.map((_, k) => svgEl.querySelector(`[data-msc-crosshair-dot="${k}"]`));
           const pctLabel = t('msc.arena.hoverPercentile', __AG_TR__(state.lang, '分位', '分位', 'Pct'));
+          // 预计算各模型悬停统计量，避免高频 pointermove 重复排序与分位计算
+          const hoverStats = displayModels.map((q) => ({
+            p50Text: formatCompact(median(q.vals)),
+            p90Text: formatCompact(quantile(q.vals, 0.9)),
+            labelHtml: name(q.m),
+            color: q.m.color
+          }));
+          const svgW = svgEl.viewBox?.baseVal?.width || (rightX + 32);
+          let cachedSvgRect = null;
+          const invalidateSvgRect = () => { cachedSvgRect = null; };
+          invalidateKdeRectFn = invalidateSvgRect;
 
           const onKdeMove = ev => {
-            const rect = svgEl.getBoundingClientRect ? svgEl.getBoundingClientRect() : { left: 0, width: rightX + 32 };
-            const svgW = svgEl.viewBox?.baseVal?.width || (rightX + 32);
+            if (!cachedSvgRect) {
+              cachedSvgRect = svgEl.getBoundingClientRect ? svgEl.getBoundingClientRect() : { left: 0, width: rightX + 32 };
+            }
+            const rect = cachedSvgRect;
             const scaleX = rect.width > 0 ? svgW / rect.width : 1;
             const localX = (Number(ev.clientX || 0) - rect.left) * scaleX;
             const frac = clamp((localX - l) / Math.max(1, rightX - l));
@@ -6137,13 +6326,12 @@
                 crossDots[k].classList.add('is-visible');
               }
               const pct = percentileRank(q.vals, valAtX);
-              const p50v = median(q.vals);
-              const p90v = quantile(q.vals, 0.9);
+              const hs = hoverStats[k];
               return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;font-size:11px;">
                 <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                  <span style="width:7px;height:7px;border-radius:50%;background:${q.m.color};flex:none;"></span>${name(q.m)}
+                  <span style="width:7px;height:7px;border-radius:50%;background:${hs.color};flex:none;"></span>${hs.labelHtml}
                 </span>
-                <span class="ag-spd-mono" style="white-space:nowrap;color:var(--spd-text-sec);">${escHtml(pctLabel)} ${Math.round(pct)}% · P50 ${formatCompact(p50v)} · P90 ${formatCompact(p90v)}</span>
+                <span class="ag-spd-mono" style="white-space:nowrap;color:var(--spd-text-sec);">${escHtml(pctLabel)} ${Math.round(pct)}% · P50 ${hs.p50Text} · P90 ${hs.p90Text}</span>
               </div>`;
             }).join('');
 
@@ -6151,6 +6339,7 @@
           };
 
           const onKdeLeave = () => {
+            cachedSvgRect = null;
             if (crossLine) crossLine.classList.remove('is-visible');
             for (const d of crossDots) d?.classList?.remove('is-visible');
             hideTooltip();
@@ -6159,6 +6348,8 @@
           svgEl.addEventListener('pointermove', onKdeMove);
           svgEl.addEventListener('pointerleave', onKdeLeave);
           kdeHoverCleanup = () => {
+            if (invalidateKdeRectFn === invalidateSvgRect) invalidateKdeRectFn = null;
+            cachedSvgRect = null;
             svgEl.removeEventListener('pointermove', onKdeMove);
             svgEl.removeEventListener('pointerleave', onKdeLeave);
           };
@@ -6439,8 +6630,16 @@
     let lastWidth=0;
     function onWindowResize() {
       if (disposed) return;
+      if (typeof invalidateKdeRectFn === 'function') {
+        try { invalidateKdeRectFn(); } catch { }
+      }
+      if (isViewportOrPanelHidden()) {
+        pauseWaterfallRaceForHidden();
+        return;
+      }
       resolveEffectiveLayout();
       const width=wsEl.getBoundingClientRect().width;
+      if (width > 0) hasMeasuredPositiveWidth = true;
       const chart = $('.ag-spd-chart');
       const mismatch = chart?.viewBox && Math.abs(chart.getBoundingClientRect().width-chart.viewBox.baseVal.width)>.05;
       if (!width || (width===lastWidth && (!mismatch || rangeDragging || state.wfRaceRunning))) return;
@@ -6454,8 +6653,12 @@
     for (const event of ['mouseover','mouseout','click']) wsEl.addEventListener(event,handleSeries);
     win?.addEventListener?.('resize', onWindowResize);
     win?.addEventListener?.('keydown', onKeyDown);
-
     activeGlobalListeners += 2;
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('visibilitychange', onVisibilityChange);
+      visibilityBound = true;
+      activeGlobalListeners += 1;
+    }
 
     const RO = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
     if (typeof RO === 'function') {
@@ -6470,6 +6673,7 @@
 
 
     lastWidth=wsEl.getBoundingClientRect().width;
+    if (lastWidth > 0) hasMeasuredPositiveWidth = true;
     function update(nextOptions={}) {
       if (disposed) return;
       const prev=currentDates(), oldLang=state.lang, oldTheme=state.theme, oldLayout=state.layoutMode;
@@ -6509,6 +6713,11 @@
       win?.removeEventListener?.('resize', onWindowResize);
       win?.removeEventListener?.('keydown', onKeyDown);
       activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+      if (visibilityBound && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
+        visibilityBound = false;
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 1);
+      }
       try { resizeObs?.disconnect?.(); } catch { }
       resizeObs = null;
       try { rootEl.remove?.(); } catch { }
@@ -6566,7 +6775,11 @@
         hasWfRaf: wfRafId !== null,
         hasToastTimer: toastTimer !== null,
         hasResizeObserver: Boolean(resizeObs),
-        rootConnected: Boolean(rootEl.parentElement)
+        rootConnected: Boolean(rootEl.parentElement),
+        pausedByVisibility,
+        kdeCacheHits: kdeMemoStats.hits,
+        kdeCacheMisses: kdeMemoStats.misses,
+        kdeCacheSize: kdeMemoCache.size
       }),
       destroy,
       dispose: destroy
@@ -6604,6 +6817,8 @@
     computeRobustUpperBound,
     buildSmoothSplinePath,
     computeKDE,
+    getKdeCacheStats,
+    clearKdeCache,
     countKdePeaks,
     computeModelStats,
     calcWinProb,

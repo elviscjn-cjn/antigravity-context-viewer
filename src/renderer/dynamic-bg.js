@@ -2313,6 +2313,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     let observedStageEl = null;
     let resizeObserver = null;
+    let resizeBatchRafId = null;
+    let resizeBatchPending = false;
     let boundsThrottleTimer = null;
     let boundsChaseRafId = null;
     let boundsChaseDeadlineMs = 0;
@@ -2419,7 +2421,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function syncDurationExpiryTimerForForeground() {
       clearDurationExpiryTimer();
-      if (disposed || !isVisuallyActive() || cfg.dynamicBgThinkingDurationMode !== 'fixed_seconds') return;
+      if (disposed || !isVisuallyActive() || isDocumentHiddenNow() || cfg.dynamicBgThinkingDurationMode !== 'fixed_seconds') return;
       const curSessKey = String(hostSignal.route || '').trim() || PENDING_NEW_ROUTE;
       const sess = sessionStates.get(curSessKey);
       if (!sess || !sess.activeRoundAnimating) return;
@@ -2433,7 +2435,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
       durationExpiryTimer = setTimeout(() => {
         durationExpiryTimer = null;
-        if (disposed || !isVisuallyActive()) return;
+        if (disposed || !isVisuallyActive() || isDocumentHiddenNow()) return;
         const k = String(hostSignal.route || '').trim() || PENDING_NEW_ROUTE;
         const s = sessionStates.get(k);
         if (s && expireActiveFixedDurationIfNeeded(k, s, nowMsFn())) {
@@ -2461,7 +2463,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function isDocumentHiddenNow() {
       try {
-        return Boolean(doc && doc.hidden === true);
+        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+        if (win) {
+          const sx = Number(win.screenX);
+          const sy = Number(win.screenY);
+          if ((Number.isFinite(sx) && sx <= -10000) || (Number.isFinite(sy) && sy <= -10000)) return true;
+        }
+        return false;
       } catch {
         return false;
       }
@@ -3751,6 +3759,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
+    function cancelResizeBatchRaf() {
+      resizeBatchPending = false;
+      if (resizeBatchRafId !== null) {
+        try {
+          if (typeof win?.cancelAnimationFrame === 'function') win.cancelAnimationFrame(resizeBatchRafId);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(resizeBatchRafId);
+          else clearTimeout(resizeBatchRafId);
+        } catch { }
+        resizeBatchRafId = null;
+      }
+    }
+
     function stopBoundsChase() {
       if (boundsChaseRafId !== null) {
         try {
@@ -3764,6 +3784,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function disconnectResizeObserver() {
+      cancelResizeBatchRaf();
       if (boundsThrottleTimer) {
         clearTimeout(boundsThrottleTimer);
         boundsThrottleTimer = null;
@@ -3777,8 +3798,29 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       observedLayoutEls = [];
     }
 
+    function onStageResizeObserved() {
+      if (disposed || isDocumentHiddenNow() || !isCanvasRenderActive()) return;
+      if (resizeBatchRafId !== null) {
+        resizeBatchPending = true;
+        return;
+      }
+      handleLiveLayoutBoundsChange(true);
+      const reqFn = typeof win?.requestAnimationFrame === 'function'
+        ? win.requestAnimationFrame.bind(win)
+        : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (reqFn) {
+        resizeBatchRafId = reqFn(() => {
+          resizeBatchRafId = null;
+          if (!resizeBatchPending) return;
+          resizeBatchPending = false;
+          if (disposed || isDocumentHiddenNow() || !isCanvasRenderActive()) return;
+          handleLiveLayoutBoundsChange(true);
+        });
+      }
+    }
+
     function ensureStageResizeObserver(stageEl) {
-      if (!isCanvasRenderActive()) {
+      if (!isCanvasRenderActive() || isDocumentHiddenNow()) {
         disconnectResizeObserver();
         return;
       }
@@ -3809,7 +3851,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!RO || !observedStageEl) return;
       try {
         resizeObserver = new RO(() => {
-          handleLiveLayoutBoundsChange(true);
+          onStageResizeObserved();
         });
         for (const el of layoutEls) {
           try { resizeObserver.observe(el); } catch { }
@@ -3898,6 +3940,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function syncCanvasBoundsNow(force = false, opts = {}) {
       if (!canvasEl || !isCanvasRenderActive()) return false;
+      if (isDocumentHiddenNow()) {
+        canvasNeedsPaint = true;
+        return false;
+      }
       const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
       const vw = Number(win?.innerWidth) || 1280;
       const vh = Number(win?.innerHeight) || 800;
@@ -4497,7 +4543,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function renderSingleFrame(nowMs) {
-      if (!canvasEl || !surfaceEngine) return;
+      if (!canvasEl || !surfaceEngine || isDocumentHiddenNow()) {
+        if (canvasEl) canvasNeedsPaint = true;
+        return;
+      }
       const nowSec = nowMs * 0.001;
       updateAmbientTintVars(nowMs, nowSec);
       const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
@@ -4617,13 +4666,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (disposed) return;
       if (isDocumentHiddenNow()) {
         stopRaf('document_hidden');
+        cancelResizeBatchRaf();
         stopBoundsChase();
+        clearDurationExpiryTimer();
         if (boundsThrottleTimer) {
           clearTimeout(boundsThrottleTimer);
           boundsThrottleTimer = null;
         }
         stopLivePollTimer();
       } else if (isVisuallyActive()) {
+        lastFrameMs = nowMsFn();
         if (getLiveHostSignal) {
           refreshFromLiveHostSignal('visibility_restore');
         } else {
@@ -5031,7 +5083,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         disposed,
         rafActive: rafId !== null,
         boundsChaseActive: boundsChaseRafId !== null,
+        resizeBatchActive: resizeBatchRafId !== null,
+        boundsThrottleActive: boundsThrottleTimer !== null,
+        durationExpiryTimerActive: durationExpiryTimer !== null,
         livePollActive: livePollTimer !== null,
+        documentHidden: isDocumentHiddenNow(),
         frameCount,
         lastFps,
         rendererMode,

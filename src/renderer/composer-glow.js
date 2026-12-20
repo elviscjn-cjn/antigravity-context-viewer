@@ -688,6 +688,8 @@
         background: transparent !important;
         z-index: var(--ag-cg-z-index, 15) !important;
         mix-blend-mode: normal;
+        transform: translate3d(0, 0, 0);
+        backface-visibility: hidden;
       }
       .ag-composer-glow-canvas[data-theme="light"] {
         mix-blend-mode: normal;
@@ -699,6 +701,11 @@
         box-sizing: border-box !important;
         z-index: var(--ag-cg-z-index, 15) !important;
         overflow: visible !important;
+        transform: translate3d(0, 0, 0);
+        backface-visibility: hidden;
+      }
+      .ag-composer-glow-fallback[data-anim-state="running"] {
+        will-change: opacity;
       }
       .ag-composer-glow-fallback-ring,
       .ag-composer-glow-fallback-halo {
@@ -1288,6 +1295,8 @@
     let fallbackHaloEl = null;
 
     let resizeObserver = null;
+    let resizeSyncRafId = null;
+    let resizeSyncPending = false;
     const observedLayoutNodes = new Set();
     let editorMutationObserver = null;
     let observedEditor = null;
@@ -1305,6 +1314,7 @@
       imeComposing: false,
       imeEndedAt: 0,
       rect: { left: 0, top: 0, width: 0, height: 0, radius: 16 },
+      lastIntRect: { left: NaN, top: NaN, width: NaN, height: NaN, radius: NaN, dpr: NaN },
       dpr: 1,
       dirtyStaticFrame: true,
       geometryDirty: true,
@@ -1316,9 +1326,17 @@
       lastStyleTop: '',
       lastStyleW: '',
       lastStyleH: '',
+      lastFallbackLeft: '',
+      lastFallbackTop: '',
+      lastFallbackW: '',
+      lastFallbackH: '',
+      lastFallbackRadius: '',
+      lastFallbackDisplay: '',
+      lastFallbackOpacity: '',
       contextLost: false,
       hasClearedWhileIdle: true,
-      drawCount: 0
+      drawCount: 0,
+      styleWriteCount: 0
     };
 
     function ensureMountedInRoot() {
@@ -1471,6 +1489,7 @@
     }
 
     function switchToFallback() {
+      cancelResizeSyncRaf();
       engine = 'css-fallback';
       if (canvas) canvas.style.display = 'none';
       instState.dirtyStaticFrame = true;
@@ -1478,6 +1497,7 @@
     }
 
     function switchToWebGL() {
+      cancelResizeSyncRaf();
       engine = 'webgl';
       if (fallbackEl) {
         fallbackEl.style.display = 'none';
@@ -1533,9 +1553,17 @@
       fallbackEl.setAttribute('data-reduced-motion', reduced ? 'true' : 'false');
 
       if (!visible) {
-        fallbackEl.style.display = 'none';
-        fallbackEl.style.opacity = '0';
-        fallbackEl.setAttribute('data-anim-state', 'paused');
+        if (instState.lastFallbackDisplay !== 'none') {
+          fallbackEl.style.display = 'none';
+          instState.lastFallbackDisplay = 'none';
+        }
+        if (instState.lastFallbackOpacity !== '0') {
+          fallbackEl.style.opacity = '0';
+          instState.lastFallbackOpacity = '0';
+        }
+        if (fallbackEl.getAttribute?.('data-anim-state') !== 'paused') {
+          fallbackEl.setAttribute('data-anim-state', 'paused');
+        }
         return;
       }
 
@@ -1544,24 +1572,36 @@
       const opt = computeComposerGlowOpticalProfile(cfg, isLight);
       const effHalo = opt.effHalo;
 
-      fallbackEl.style.display = 'block';
-      fallbackEl.style.left = `${Math.round(r.left * 10) / 10}px`;
-      fallbackEl.style.top = `${Math.round(r.top * 10) / 10}px`;
-      fallbackEl.style.width = `${Math.round(r.width * 10) / 10}px`;
-      fallbackEl.style.height = `${Math.round(r.height * 10) / 10}px`;
-      fallbackEl.style.borderRadius = `${r.radius}px`;
-      fallbackEl.style.opacity = String(Math.max(0, Math.min(1, instState.visibility)));
+      const nextDisplay = 'block';
+      const nextLeft = `${Math.round(r.left)}px`;
+      const nextTop = `${Math.round(r.top)}px`;
+      const nextW = `${Math.round(r.width)}px`;
+      const nextH = `${Math.round(r.height)}px`;
+      const nextRadius = `${Math.round(r.radius)}px`;
+      const nextOpacity = String(Math.round(Math.max(0, Math.min(1, instState.visibility)) * 1000) / 1000);
+
+      if (instState.lastFallbackDisplay !== nextDisplay) { fallbackEl.style.display = nextDisplay; instState.lastFallbackDisplay = nextDisplay; }
+      if (instState.lastFallbackLeft !== nextLeft) { fallbackEl.style.left = nextLeft; instState.lastFallbackLeft = nextLeft; instState.styleWriteCount += 1; }
+      if (instState.lastFallbackTop !== nextTop) { fallbackEl.style.top = nextTop; instState.lastFallbackTop = nextTop; instState.styleWriteCount += 1; }
+      if (instState.lastFallbackW !== nextW) { fallbackEl.style.width = nextW; instState.lastFallbackW = nextW; instState.styleWriteCount += 1; }
+      if (instState.lastFallbackH !== nextH) { fallbackEl.style.height = nextH; instState.lastFallbackH = nextH; instState.styleWriteCount += 1; }
+      if (instState.lastFallbackRadius !== nextRadius) { fallbackEl.style.borderRadius = nextRadius; instState.lastFallbackRadius = nextRadius; instState.styleWriteCount += 1; }
+      if (instState.lastFallbackOpacity !== nextOpacity) { fallbackEl.style.opacity = nextOpacity; instState.lastFallbackOpacity = nextOpacity; }
       fallbackEl.style.setProperty('--ag-cg-conic', conic);
-      fallbackEl.style.setProperty('--ag-cg-radius', `${r.radius}px`);
+      fallbackEl.style.setProperty('--ag-cg-radius', nextRadius);
       fallbackEl.style.setProperty('--ag-cg-line-width', `${opt.cssLineWidthPx}px`);
       fallbackEl.style.setProperty('--ag-cg-ring-brightness', opt.cssRingBrightness.toFixed(2));
       fallbackEl.style.setProperty('--ag-cg-ring-saturate', opt.cssRingSaturate.toFixed(2));
       fallbackEl.style.setProperty('--ag-cg-period', `${effectivePeriod.toFixed(2)}s`);
       setFallbackHaloStyle(fallbackEl, opt, isLight);
       if (fallbackHaloEl) {
-        fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
+        const nextHaloDisp = effHalo <= 0.001 ? 'none' : '';
+        if (fallbackHaloEl.style.display !== nextHaloDisp) fallbackHaloEl.style.display = nextHaloDisp;
       }
-      fallbackEl.setAttribute('data-anim-state', reduced ? 'paused' : 'running');
+      const nextAnimState = reduced ? 'paused' : 'running';
+      if (fallbackEl.getAttribute?.('data-anim-state') !== nextAnimState) {
+        fallbackEl.setAttribute('data-anim-state', nextAnimState);
+      }
     }
 
     function syncStackingZIndex(forceStack = false, nowMsHint = null) {
@@ -1608,39 +1648,62 @@
         return false;
       }
       const bcr = shell.getBoundingClientRect();
-      const needRadius = wasDirty || instState.rect.width <= 0 || Math.abs(bcr.width - instState.rect.width) > 0.25 || Math.abs(bcr.height - instState.rect.height) > 0.25;
+      const intLeft = Math.round(bcr.left);
+      const intTop = Math.round(bcr.top);
+      const intWidth = Math.round(bcr.width);
+      const intHeight = Math.round(bcr.height);
+      const needRadius = wasDirty || instState.rect.width <= 0 || intWidth !== instState.lastIntRect.width || intHeight !== instState.lastIntRect.height;
       const radius = needRadius ? parseBorderRadiusPx(shell, win) : instState.rect.radius;
+      const intRadius = Math.round(radius);
       const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
-      const changed = (
-        Math.abs(bcr.left - instState.rect.left) > 0.25 ||
-        Math.abs(bcr.top - instState.rect.top) > 0.25 ||
-        Math.abs(bcr.width - instState.rect.width) > 0.25 ||
-        Math.abs(bcr.height - instState.rect.height) > 0.25 ||
-        Math.abs(radius - instState.rect.radius) > 0.25 ||
-        Math.abs(dpr - instState.dpr) > 0.01
+      const sameIntGeometry = (
+        intLeft === instState.lastIntRect.left
+        && intTop === instState.lastIntRect.top
+        && intWidth === instState.lastIntRect.width
+        && intHeight === instState.lastIntRect.height
+        && intRadius === instState.lastIntRect.radius
+        && Math.abs(dpr - instState.lastIntRect.dpr) <= 0.01
       );
       instState.rect = {
-        left: bcr.left,
-        top: bcr.top,
-        width: bcr.width,
-        height: bcr.height,
-        radius
+        left: intLeft,
+        top: intTop,
+        width: intWidth,
+        height: intHeight,
+        radius: intRadius
       };
       instState.dpr = dpr;
       instState.geometryDirty = false;
       instState.lastGeoSyncAt = now;
 
-      if (canvas && bcr.width > 0 && bcr.height > 0) {
-        const cssW = bcr.width + COMPOSER_GLOW_PAD_CSS * 2;
-        const cssH = bcr.height + COMPOSER_GLOW_PAD_CSS * 2;
-        const nextLeft = `${bcr.left - COMPOSER_GLOW_PAD_CSS}px`;
-        const nextTop = `${bcr.top - COMPOSER_GLOW_PAD_CSS}px`;
+      if (sameIntGeometry && intWidth > 0 && intHeight > 0) {
+        const expectedPw = Math.max(1, Math.round((intWidth + COMPOSER_GLOW_PAD_CSS * 2) * dpr));
+        const expectedPh = Math.max(1, Math.round((intHeight + COMPOSER_GLOW_PAD_CSS * 2) * dpr));
+        const canvasReady = !canvas || (canvas.width === expectedPw && canvas.height === expectedPh);
+        if (canvasReady) {
+          return true;
+        }
+      }
+
+      instState.lastIntRect = {
+        left: intLeft,
+        top: intTop,
+        width: intWidth,
+        height: intHeight,
+        radius: intRadius,
+        dpr
+      };
+
+      if (canvas && intWidth > 0 && intHeight > 0) {
+        const cssW = intWidth + COMPOSER_GLOW_PAD_CSS * 2;
+        const cssH = intHeight + COMPOSER_GLOW_PAD_CSS * 2;
+        const nextLeft = `${intLeft - COMPOSER_GLOW_PAD_CSS}px`;
+        const nextTop = `${intTop - COMPOSER_GLOW_PAD_CSS}px`;
         const nextW = `${cssW}px`;
         const nextH = `${cssH}px`;
-        if (instState.lastStyleLeft !== nextLeft) { canvas.style.left = nextLeft; instState.lastStyleLeft = nextLeft; }
-        if (instState.lastStyleTop !== nextTop) { canvas.style.top = nextTop; instState.lastStyleTop = nextTop; }
-        if (instState.lastStyleW !== nextW) { canvas.style.width = nextW; instState.lastStyleW = nextW; }
-        if (instState.lastStyleH !== nextH) { canvas.style.height = nextH; instState.lastStyleH = nextH; }
+        if (instState.lastStyleLeft !== nextLeft) { canvas.style.left = nextLeft; instState.lastStyleLeft = nextLeft; instState.styleWriteCount += 1; }
+        if (instState.lastStyleTop !== nextTop) { canvas.style.top = nextTop; instState.lastStyleTop = nextTop; instState.styleWriteCount += 1; }
+        if (instState.lastStyleW !== nextW) { canvas.style.width = nextW; instState.lastStyleW = nextW; instState.styleWriteCount += 1; }
+        if (instState.lastStyleH !== nextH) { canvas.style.height = nextH; instState.lastStyleH = nextH; instState.styleWriteCount += 1; }
 
         const pw = Math.max(1, Math.round(cssW * dpr));
         const ph = Math.max(1, Math.round(cssH * dpr));
@@ -1658,7 +1721,7 @@
         }
       }
 
-      if (changed) {
+      if (!sameIntGeometry) {
         instState.dirtyStaticFrame = true;
       }
       if (engine === 'css-fallback') {
@@ -1728,8 +1791,14 @@
         canvas.style.display = 'none';
       }
       if (fallbackEl) {
-        fallbackEl.style.display = 'none';
-        fallbackEl.style.opacity = '0';
+        if (instState.lastFallbackDisplay !== 'none') {
+          fallbackEl.style.display = 'none';
+          instState.lastFallbackDisplay = 'none';
+        }
+        if (instState.lastFallbackOpacity !== '0') {
+          fallbackEl.style.opacity = '0';
+          instState.lastFallbackOpacity = '0';
+        }
         fallbackEl.setAttribute('data-anim-state', 'paused');
       }
     }
@@ -1959,14 +2028,16 @@
         return false;
       }
 
-      const visSpeed = targetVis > instState.visibility ? 5.5 : 3.8;
+      const visSpeed = targetVis > instState.visibility ? 6.2 : 4.2;
       if (reduced) {
-        instState.visibility += (targetVis - instState.visibility) * Math.min(1, dtSec * 8.0);
+        const reducedStep = 1 - Math.exp(-10.0 * dtSec);
+        instState.visibility += (targetVis - instState.visibility) * reducedStep;
         if (Math.abs(instState.visibility - targetVis) <= COMPOSER_GLOW_IDLE_EPSILON) {
           instState.visibility = targetVis;
         }
       } else {
-        instState.visibility += (targetVis - instState.visibility) * Math.min(1, dtSec * visSpeed);
+        const smoothStep = 1 - Math.exp(-visSpeed * dtSec);
+        instState.visibility += (targetVis - instState.visibility) * smoothStep;
       }
 
       instState.typingPulse = Math.max(0, instState.typingPulse - dtSec * 2.0);
@@ -2074,7 +2145,26 @@
       if (engine === 'css-fallback') syncFallbackStyles();
     }
 
+    function cancelResizeSyncRaf() {
+      resizeSyncPending = false;
+      if (resizeSyncRafId !== null) {
+        try {
+          (win?.cancelAnimationFrame || cancelAnimationFrame)(resizeSyncRafId);
+        } catch { }
+        resizeSyncRafId = null;
+      }
+    }
+
+    function cancelInputRecheckTimer() {
+      if (inputRecheckTimer) {
+        clearTimeout(inputRecheckTimer);
+        inputRecheckTimer = null;
+      }
+    }
+
     function forceStopAndHide() {
+      cancelInputRecheckTimer();
+      cancelResizeSyncRaf();
       instState.sendActive = false;
       instState.visibility = 0;
       hideLayersImmediate();
@@ -2083,10 +2173,8 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (inputRecheckTimer) {
-        clearTimeout(inputRecheckTimer);
-        inputRecheckTimer = null;
-      }
+      cancelInputRecheckTimer();
+      cancelResizeSyncRaf();
       try { resizeObserver?.disconnect?.(); } catch { }
       try { editorMutationObserver?.disconnect?.(); } catch { }
       observedLayoutNodes.clear();
@@ -2171,28 +2259,48 @@
       }
       try {
         const landmarks = doc.querySelectorAll
-          ? doc.querySelectorAll('[data-testid="sidebar"], [data-testid*="panel"], aside, [role="navigation"], [role="complementary"], .monaco-workbench, .monaco-workbench .part, .split-view-view')
+          ? doc.querySelectorAll('[data-testid="sidebar"], [data-testid*="panel"], [data-testid*="fork" i], [data-testid="conversation-header"], [class*="@container/titlebar"], aside, [role="navigation"], [role="complementary"], .monaco-workbench, .monaco-workbench .part, .split-view-view')
           : (doc.querySelector ? [doc.querySelector('[data-testid="sidebar"], aside, [role="navigation"]')].filter(Boolean) : []);
-        for (let i = 0; i < landmarks.length && i < 20; i += 1) {
+        for (let i = 0; i < landmarks.length && i < 24; i += 1) {
           observeLayoutNode(landmarks[i]);
         }
       } catch { }
+    }
+
+    function runCoalescedResizeSync() {
+      if (disposed) return;
+      if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
+      instState.geometryDirty = true;
+      rebindEditorObserver();
+      rebindLayoutResizeObservers();
+      if (isVisibleOrActivating()) {
+        syncLayoutPositionFast();
+        if (typeof onLayoutPulse === 'function') {
+          onLayoutPulse('resize_observer');
+        } else {
+          onWake('resize_observer');
+        }
+      }
     }
 
     const ResizeObserverCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
     if (typeof ResizeObserverCtor === 'function') {
       resizeObserver = new ResizeObserverCtor(() => {
         if (disposed) return;
-        instState.geometryDirty = true;
-        rebindEditorObserver();
-        rebindLayoutResizeObservers();
-        if (isVisibleOrActivating()) {
-          syncLayoutPositionFast();
-          if (typeof onLayoutPulse === 'function') {
-            onLayoutPulse('resize_observer');
-          } else {
-            onWake('resize_observer');
-          }
+        if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
+        if (resizeSyncRafId !== null) {
+          resizeSyncPending = true;
+          return;
+        }
+        runCoalescedResizeSync();
+        const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+        if (rafFn) {
+          resizeSyncRafId = rafFn(() => {
+            resizeSyncRafId = null;
+            if (!resizeSyncPending) return;
+            resizeSyncPending = false;
+            runCoalescedResizeSync();
+          });
         }
       });
       rebindLayoutResizeObservers();
@@ -2232,6 +2340,8 @@
         sendActive: instState.sendActive,
         imeComposing: instState.imeComposing,
         drawCount: instState.drawCount,
+        styleWriteCount: instState.styleWriteCount,
+        resizeSyncPending: resizeSyncRafId !== null,
         rect: { ...instState.rect },
         dpr: instState.dpr,
         canvasDisplay: canvas?.style?.display || 'none',
@@ -2268,8 +2378,10 @@
     let rafId = null;
     let layoutPulseRafId = null;
     let layoutPulseUntilMs = 0;
+    let rootResizeRafId = null;
     let throttleTimerId = null;
     let idleSleepTimerId = null;
+    let blurCheckTimerId = null;
     let idleSleeping = false;
     let lastFrameMs = 0;
     let lastDrawMs = 0;
@@ -2297,6 +2409,14 @@
         }
       } catch { }
     };
+    const clearBlurCheckTimer = () => {
+      if (blurCheckTimerId !== null) {
+        try {
+          (win?.clearTimeout || clearTimeout)(blurCheckTimerId);
+        } catch { }
+        blurCheckTimerId = null;
+      }
+    };
     const clearIdleSleepTimer = () => {
       if (idleSleepTimerId !== null) {
         try {
@@ -2307,13 +2427,14 @@
     };
     const enterIdleSleep = () => {
       clearIdleSleepTimer();
+      clearBlurCheckTimer();
       idleSleeping = true;
       syncIdleSleepAttr(true);
       cancelLoop();
     };
     const scheduleIdleSleepTimer = (delayMs = COMPOSER_GLOW_DEEP_SLEEP_MS) => {
       clearIdleSleepTimer();
-      if (disposed || isDocumentHidden()) return;
+      if (disposed || !config.enabled || isDocumentHidden()) return;
       const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
       if (typeof setTimeoutFn !== 'function') return;
       const scheduledAt = getNowMs();
@@ -2405,6 +2526,12 @@
 
     function cancelLoop() {
       cancelLayoutPulse();
+      if (rootResizeRafId !== null) {
+        try {
+          (win?.cancelAnimationFrame || cancelAnimationFrame)(rootResizeRafId);
+        } catch { }
+        rootResizeRafId = null;
+      }
       if (throttleTimerId !== null) {
         try {
           (win?.clearTimeout || clearTimeout)(throttleTimerId);
@@ -2632,9 +2759,9 @@
     }
 
     function onUserActivityWake(e) {
-      if (disposed || isDocumentHidden()) return;
+      if (disposed || !config.enabled || isDocumentHidden()) return;
       touchUserInteraction();
-      if (!config.enabled || isHostOverlayBlocking()) return;
+      if (isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
@@ -2650,12 +2777,12 @@
     }
 
     function onPointerActivityWake() {
-      if (disposed || isDocumentHidden()) return;
+      if (disposed || !config.enabled || isDocumentHidden()) return;
       const now = getNowMs();
       if (!idleSleeping && (now - lastPointerWakeMs) < 500) return;
       lastPointerWakeMs = now;
       touchUserInteraction(now);
-      if (!config.enabled || isHostOverlayBlocking()) return;
+      if (isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
@@ -2744,6 +2871,12 @@
         enterIdleSleep();
         for (const inst of instances.values()) inst.forceStopAndHide();
       } else {
+        if (!config.enabled) {
+          clearIdleSleepTimer();
+          clearBlurCheckTimer();
+          cancelLoop();
+          return;
+        }
         touchUserInteraction();
         syncTargets();
         for (const inst of instances.values()) inst.markDirtyAndSync();
@@ -2774,12 +2907,20 @@
     function setConfig(nextRaw) {
       config = normalizeComposerGlowConfig(nextRaw);
       if (!config.enabled || isHostOverlayBlocking()) {
+        clearIdleSleepTimer();
+        clearBlurCheckTimer();
         cancelLoop();
-        for (const inst of instances.values()) inst.forceStopAndHide();
+        for (const inst of instances.values()) {
+          inst.forceStopAndHide();
+          inst.rebindEditorObserver();
+        }
       } else {
         ensureGlobalGlowStyles(doc);
         if (instances.size === 0) {
           syncTargets();
+        }
+        if (!isDocumentHidden()) {
+          touchUserInteraction();
         }
         for (const inst of instances.values()) inst.markDirtyAndSync();
         wake('config_update');
@@ -2842,7 +2983,15 @@
 
       const onWinBlurHiddenCheck = () => {
         onVisibilityChange();
-        try { win?.setTimeout?.(onVisibilityChange, 80); } catch { }
+        clearBlurCheckTimer();
+        if (disposed || !config.enabled || isDocumentHidden()) return;
+        const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+        if (typeof setTimeoutFn === 'function') {
+          blurCheckTimerId = setTimeoutFn(() => {
+            blurCheckTimerId = null;
+            onVisibilityChange();
+          }, 80);
+        }
       };
       win.__agCgBlurCheck = onWinBlurHiddenCheck;
       win.addEventListener?.('resize', onWindowResizeOrScroll, { passive: true });
@@ -2863,14 +3012,24 @@
       const RootResizeObserverCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
       if (typeof RootResizeObserverCtor === 'function' && doc.documentElement) {
         rootResizeObserver = new RootResizeObserverCtor(() => {
-          if (!disposed) onWindowResizeOrScroll();
+          if (disposed || !config.enabled || isDocumentHidden() || isHostOverlayBlocking()) return;
+          if (rootResizeRafId !== null) return;
+          const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+          if (rafFn) {
+            rootResizeRafId = rafFn(() => {
+              rootResizeRafId = null;
+              if (!disposed) onWindowResizeOrScroll();
+            });
+          } else {
+            onWindowResizeOrScroll();
+          }
         });
         try { rootResizeObserver.observe(doc.documentElement); } catch { }
       }
 
       if (watchDocumentMutations && typeof MutationObserver === 'function' && (doc.body || doc.documentElement)) {
         docObserver = new MutationObserver((mutations) => {
-          if (disposed) return;
+          if (disposed || !config.enabled || isDocumentHidden()) return;
           let externalLayoutMutated = false;
           for (const m of mutations || []) {
             const target = m?.target;
@@ -2894,8 +3053,10 @@
 
       if (isDocumentHidden()) {
         enterIdleSleep();
-      } else {
+      } else if (config.enabled) {
         touchUserInteraction();
+      } else {
+        clearIdleSleepTimer();
       }
 
       syncTargets();
@@ -2906,6 +3067,7 @@
       disposed = true;
       started = false;
       clearIdleSleepTimer();
+      clearBlurCheckTimer();
       idleSleeping = false;
       try { doc?.documentElement?.removeAttribute?.(IDLE_SLEEP_ATTR); } catch { }
       cancelLoop();
@@ -2958,8 +3120,11 @@
       const p50Ms = sorted.length ? sorted[Math.floor(sorted.length * 0.5)] : 0;
       const p95Ms = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
       return {
-        rafRunning: rafId !== null || throttleTimerId !== null || layoutPulseRafId !== null,
+        rafRunning: rafId !== null || throttleTimerId !== null || layoutPulseRafId !== null || rootResizeRafId !== null,
         layoutPulseActive: layoutPulseRafId !== null,
+        rootResizeRafActive: rootResizeRafId !== null,
+        idleTimerActive: idleSleepTimerId !== null,
+        blurTimerActive: blurCheckTimerId !== null,
         idleSleeping: Boolean(idleSleeping),
         rafCallbackCount: metrics.rafCallbackCount,
         drawCount: metrics.drawCount,
@@ -3051,6 +3216,7 @@
     let fallbackRingEl = null;
     let fallbackHaloEl = null;
     let rafId = null;
+    let resizeRafId = null;
     let lastFrameMs = 0;
     let resizeObserver = null;
     let reducedMotionMql = null;
@@ -3068,6 +3234,12 @@
       top: 0,
       radius: 18,
       dpr: 1,
+      lastIntWidth: NaN,
+      lastIntHeight: NaN,
+      lastIntLeft: NaN,
+      lastIntTop: NaN,
+      lastIntRadius: NaN,
+      lastDpr: NaN,
       dirtyStaticFrame: true,
       rafCallbackCount: 0,
       drawCount: 0
@@ -3169,6 +3341,10 @@
     }
 
     function cancelLoop() {
+      if (resizeRafId !== null) {
+        try { (win?.cancelAnimationFrame || cancelAnimationFrame)(resizeRafId); } catch { }
+        resizeRafId = null;
+      }
       if (rafId !== null) {
         try { (win?.cancelAnimationFrame || cancelAnimationFrame)(rafId); } catch { }
         rafId = null;
@@ -3226,13 +3402,21 @@
       if (disposed || !stageEl || !shellEl) return false;
       const stageRect = typeof stageEl.getBoundingClientRect === 'function' ? stageEl.getBoundingClientRect() : null;
       const shellRect = typeof shellEl.getBoundingClientRect === 'function' ? shellEl.getBoundingClientRect() : null;
-      const w = (shellRect && shellRect.width > 20) ? shellRect.width : (shellEl.offsetWidth || 0);
-      const h = (shellRect && shellRect.height > 20) ? shellRect.height : (shellEl.offsetHeight || 0);
+      const w = Math.round((shellRect && shellRect.width > 20) ? shellRect.width : (shellEl.offsetWidth || 0));
+      const h = Math.round((shellRect && shellRect.height > 20) ? shellRect.height : (shellEl.offsetHeight || 0));
       if (w < 20 || h < 20) return false;
-      const left = (stageRect && shellRect && stageRect.width > 0) ? (shellRect.left - stageRect.left) : (shellEl.offsetLeft || 0);
-      const top = (stageRect && shellRect && stageRect.height > 0) ? (shellRect.top - stageRect.top) : (shellEl.offsetTop || 0);
-      const radius = parseBorderRadiusPx(shellEl, win);
+      const left = Math.round((stageRect && shellRect && stageRect.width > 0) ? (shellRect.left - stageRect.left) : (shellEl.offsetLeft || 0));
+      const top = Math.round((stageRect && shellRect && stageRect.height > 0) ? (shellRect.top - stageRect.top) : (shellEl.offsetTop || 0));
+      const radius = Math.round(parseBorderRadiusPx(shellEl, win));
       const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
+      const sameInt = (
+        w === pState.lastIntWidth
+        && h === pState.lastIntHeight
+        && left === pState.lastIntLeft
+        && top === pState.lastIntTop
+        && radius === pState.lastIntRadius
+        && Math.abs(dpr - pState.lastDpr) <= 0.01
+      );
       pState.width = w;
       pState.height = h;
       pState.left = left;
@@ -3240,13 +3424,32 @@
       pState.radius = radius;
       pState.dpr = dpr;
 
+      if (sameInt) {
+        const expectedPw = Math.max(1, Math.round((w + padCss * 2) * dpr));
+        const expectedPh = Math.max(1, Math.round((h + padCss * 2) * dpr));
+        if (!canvas || (canvas.width === expectedPw && canvas.height === expectedPh)) {
+          return true;
+        }
+      }
+
+      pState.lastIntWidth = w;
+      pState.lastIntHeight = h;
+      pState.lastIntLeft = left;
+      pState.lastIntTop = top;
+      pState.lastIntRadius = radius;
+      pState.lastDpr = dpr;
+
       if (canvas) {
         const cssW = w + padCss * 2;
         const cssH = h + padCss * 2;
-        canvas.style.left = `${left - padCss}px`;
-        canvas.style.top = `${top - padCss}px`;
-        canvas.style.width = `${cssW}px`;
-        canvas.style.height = `${cssH}px`;
+        const nextLeft = `${left - padCss}px`;
+        const nextTop = `${top - padCss}px`;
+        const nextW = `${cssW}px`;
+        const nextH = `${cssH}px`;
+        if (canvas.style.left !== nextLeft) canvas.style.left = nextLeft;
+        if (canvas.style.top !== nextTop) canvas.style.top = nextTop;
+        if (canvas.style.width !== nextW) canvas.style.width = nextW;
+        if (canvas.style.height !== nextH) canvas.style.height = nextH;
         const pw = Math.max(1, Math.round(cssW * dpr));
         const ph = Math.max(1, Math.round(cssH * dpr));
         if (canvas.width !== pw || canvas.height !== ph) {
@@ -3450,9 +3653,21 @@
         } catch { }
       }
       doc.addEventListener?.('visibilitychange', onVisibilityChange);
-      if (typeof ResizeObserver === 'function') {
-        resizeObserver = new ResizeObserver(() => {
-          if (!disposed && active) {
+      const PreviewROCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (typeof PreviewROCtor === 'function') {
+        resizeObserver = new PreviewROCtor(() => {
+          if (disposed || !active || !config.enabled || isDocHidden()) return;
+          if (resizeRafId !== null) return;
+          const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+          if (rafFn) {
+            resizeRafId = rafFn(() => {
+              resizeRafId = null;
+              if (!disposed && active && config.enabled && !isDocHidden()) {
+                syncGeometry();
+                wake();
+              }
+            });
+          } else {
             syncGeometry();
             wake();
           }
