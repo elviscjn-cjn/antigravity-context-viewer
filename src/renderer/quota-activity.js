@@ -357,7 +357,112 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     hidden: new Set(ids.filter(id => Array.isArray(prior.hidden) && prior.hidden.includes(id))),
     capacityOpen: prior.capacityOpen === true,
     cumSliceDim: ['slot', 'pool', 'month', 'week'].includes(prior.cumSliceDim) ? prior.cumSliceDim : 'slot',
-    cumBucketFilter: ['all', 'l4', 'l3', 'l2', 'l1', 'zero'].includes(prior.cumBucketFilter) ? prior.cumBucketFilter : 'all'
+    cumBucketFilter: ['all', 'l4', 'l3', 'l2', 'l1', 'zero'].includes(prior.cumBucketFilter) ? prior.cumBucketFilter : 'all',
+    draftCompareDate: '',
+    draftCompareCleared: false
+  };
+
+  let activePopoverCleanup = null;
+  let activeChartCleanup = null;
+  function closeActivePopover() {
+    if (typeof activePopoverCleanup === 'function') {
+      const fn = activePopoverCleanup;
+      activePopoverCleanup = null;
+      try { fn(); } catch { }
+    }
+  }
+  function clearChartDismiss() {
+    if (typeof activeChartCleanup === 'function') {
+      const fn = activeChartCleanup;
+      activeChartCleanup = null;
+      try { fn(); } catch { }
+    }
+  }
+  function isNodeInside(container, target) {
+    if (!container || !target) return false;
+    if (container === target) return true;
+    if (typeof container.contains === 'function') {
+      try { if (container.contains(target)) return true; } catch { }
+    }
+    let cur = target;
+    while (cur) {
+      if (cur === container) return true;
+      cur = cur.parentNode || cur.host || null;
+    }
+    return false;
+  }
+  function registerPopoverDismiss(container, onClose, triggerEl) {
+    closeActivePopover();
+    const root = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
+    const targets = new Set();
+    if (root && typeof root.addEventListener === 'function') targets.add(root);
+    if (doc && typeof doc.addEventListener === 'function') targets.add(doc);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') targets.add(window);
+    const onPointerDown = (ev) => {
+      const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
+      if (Array.isArray(path) && path.includes(container)) return;
+      if (isNodeInside(container, ev?.target)) return;
+      closeActivePopover();
+    };
+    const onKeyDown = (ev) => {
+      if (ev?.key === 'Escape') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeActivePopover();
+        triggerEl?.focus?.({ preventScroll: true });
+      }
+    };
+    for (const tgt of targets) {
+      tgt.addEventListener('pointerdown', onPointerDown, true);
+      tgt.addEventListener('mousedown', onPointerDown, true);
+      tgt.addEventListener('keydown', onKeyDown, true);
+    }
+    activePopoverCleanup = () => {
+      for (const tgt of targets) {
+        try { tgt.removeEventListener('pointerdown', onPointerDown, true); } catch { }
+        try { tgt.removeEventListener('mousedown', onPointerDown, true); } catch { }
+        try { tgt.removeEventListener('keydown', onKeyDown, true); } catch { }
+      }
+      onClose();
+    };
+  }
+  const tAny = (fullKey, fallback, vars) => {
+    const res = globalThis.__AG_T_FOR_LANG__?.(st.lang, fullKey, vars);
+    return (res && res !== fullKey) ? res : fallback;
+  };
+  const resolveDateLocale = () => {
+    if (typeof getPanelDateLocale === 'function') {
+      try { return getPanelDateLocale(st.lang); } catch { }
+    }
+    return st.lang === 'zh-TW' ? 'zh-TW' : (st.lang === 'zh-CN' ? 'zh-CN' : (st.lang || 'en-US'));
+  };
+  const formatCalendarMonthTitle = (year, monthIndex) => {
+    const loc = resolveDateLocale();
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
+        const formatted = new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'long' }).format(new Date(year, monthIndex, 1));
+        if (formatted) return formatted;
+      }
+    } catch { }
+    return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+  };
+  const getCalendarWeekdayLabels = () => {
+    const raw = tAny('datePicker.weekdays', '');
+    if (raw) {
+      const parts = String(raw).split(',').map(s => s.trim()).filter(Boolean);
+      if (parts.length === 7) return parts;
+    }
+    const loc = resolveDateLocale();
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
+        const fmt = new Intl.DateTimeFormat(loc, { weekday: /^zh|^ja|^ko/i.test(loc) ? 'narrow' : 'short' });
+        return Array.from({ length: 7 }, (_, i) => {
+          const text = fmt.format(new Date(2026, 0, 4 + i)).replace(/\.$/, '');
+          return /^zh|^ja|^ko/i.test(loc) ? text : text.slice(0, 2);
+        });
+      }
+    } catch { }
+    return ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
   };
 
   const t = (key, vars) => {
@@ -537,6 +642,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   }
 
   function header(hdr, winNav, title, firstBadge) {
+    closeActivePopover();
+    clearChartDismiss();
     if (isQuota()) {
       title.textContent = t('quota');
       firstBadge.hidden = true;
@@ -552,17 +659,162 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
     }
     if (isQuota()) {
-      const select = node(controls, 'select', 'om-qa-pool');
-      select.setAttribute('data-om-quota-pool', 'true');
-      select.setAttribute('aria-label', t('pool'));
-      for (const k of availablePools()) node(select, 'option', '', poolDisplayName(k)).value = k;
-      select.value = choosePool();
-      if (!select.value) {
-        node(select, 'option', '', t('empty'));
-        select.disabled = true;
+      const pools = availablePools();
+      let currentPoolVal = choosePool();
+      const ddWrap = node(controls, 'div', 'om-qa-dropdown');
+      ddWrap.setAttribute('data-om-quota-pool-wrap', 'true');
+
+      const trigger = node(ddWrap, 'button', 'om-qa-btn om-qa-pool-trigger');
+      trigger.type = 'button';
+      trigger.setAttribute('data-om-quota-pool', 'true');
+      trigger.setAttribute('role', 'combobox');
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.setAttribute('aria-label', t('pool'));
+      trigger.setAttribute('data-value', currentPoolVal);
+
+      const labelEl = node(trigger, 'span', 'om-qa-pool-label', currentPoolVal ? poolDisplayName(currentPoolVal) : t('empty'));
+      const arrowWrap = node(trigger, 'span', 'om-qa-pool-arrow');
+      arrowWrap.setAttribute('aria-hidden', 'true');
+      const arrowSvg = createSvgNode('svg');
+      arrowSvg.setAttribute('viewBox', '0 0 12 12');
+      arrowSvg.setAttribute('width', '12');
+      arrowSvg.setAttribute('height', '12');
+      arrowSvg.setAttribute('fill', 'none');
+      const arrowPath = createSvgNode('path');
+      arrowPath.setAttribute('d', 'M3 4.5L6 7.5L9 4.5');
+      arrowPath.setAttribute('stroke', 'currentColor');
+      arrowPath.setAttribute('stroke-width', '1.4');
+      arrowPath.setAttribute('stroke-linecap', 'round');
+      arrowPath.setAttribute('stroke-linejoin', 'round');
+      arrowSvg.appendChild(arrowPath);
+      arrowWrap.appendChild(arrowSvg);
+
+      if (!currentPoolVal) {
+        trigger.disabled = true;
       }
-      select.addEventListener('change', () => {
-        state.pool = select.value;
+
+      const menu = node(ddWrap, 'div', 'om-qa-pool-menu');
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('data-om-quota-pool-menu', 'true');
+      menu.setAttribute('aria-label', t('pool'));
+      menu.hidden = true;
+
+      const optionEls = [];
+      let isOpen = false;
+      let focusIdx = Math.max(0, pools.indexOf(currentPoolVal));
+
+      const syncPoolTrigger = (val) => {
+        currentPoolVal = String(val ?? '');
+        trigger.setAttribute('data-value', currentPoolVal);
+        labelEl.textContent = currentPoolVal ? poolDisplayName(currentPoolVal) : t('empty');
+        optionEls.forEach((optBtn) => {
+          const isSel = optBtn.getAttribute('data-om-quota-pool-option') === currentPoolVal;
+          optBtn.setAttribute('aria-selected', String(isSel));
+          if (isSel) optBtn.classList.add('is-selected');
+          else optBtn.classList.remove('is-selected');
+        });
+      };
+
+      Object.defineProperty(trigger, 'value', {
+        configurable: true,
+        enumerable: true,
+        get() { return currentPoolVal; },
+        set(next) { syncPoolTrigger(next); }
+      });
+
+      const closeMenu = () => {
+        if (!isOpen) return;
+        isOpen = false;
+        ddWrap.classList.remove('is-open', 'open-up', 'align-left');
+        menu.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+      };
+
+      const commitPool = (nextPool) => {
+        if (!nextPool || !pools.includes(nextPool)) return;
+        syncPoolTrigger(nextPool);
+        closeActivePopover();
+        if (state.pool === nextPool) return;
+        state.pool = nextPool;
+        st.pageOffset = st.monthOffset = st.yearOffset = 0;
+        repaint('[data-om-quota-pool]');
+      };
+
+      const highlightOption = (nextIdx) => {
+        if (!optionEls.length) return;
+        focusIdx = (nextIdx + optionEls.length) % optionEls.length;
+        optionEls.forEach((elItem, i) => {
+          if (i === focusIdx) elItem.classList.add('is-kb-focus');
+          else elItem.classList.remove('is-kb-focus');
+        });
+      };
+
+      pools.forEach((k, idx) => {
+        const isSel = k === currentPoolVal;
+        const optBtn = node(menu, 'button', 'om-qa-pool-option' + (isSel ? ' is-selected' : ''));
+        optBtn.type = 'button';
+        optBtn.setAttribute('role', 'option');
+        optBtn.setAttribute('data-om-quota-pool-option', k);
+        optBtn.setAttribute('aria-selected', String(isSel));
+        node(optBtn, 'span', 'om-qa-pool-opt-text', poolDisplayName(k));
+        const check = node(optBtn, 'span', 'om-qa-pool-check', '✓');
+        check.setAttribute('aria-hidden', 'true');
+        optBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          commitPool(k);
+        });
+        optBtn.addEventListener('mouseenter', () => highlightOption(idx));
+        optionEls.push(optBtn);
+      });
+
+      const openMenu = () => {
+        if (trigger.disabled || !pools.length) return;
+        registerPopoverDismiss(ddWrap, closeMenu, trigger);
+        isOpen = true;
+        ddWrap.classList.add('is-open');
+        try {
+          const rect = trigger.getBoundingClientRect?.();
+          const winH = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 800;
+          if (rect && rect.bottom + 180 > winH && rect.top > 180) {
+            ddWrap.classList.add('open-up');
+          }
+          if (rect && rect.right < 180) {
+            ddWrap.classList.add('align-left');
+          }
+        } catch { }
+        menu.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+        highlightOption(Math.max(0, pools.indexOf(currentPoolVal)));
+      };
+
+      trigger.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (isOpen) closeActivePopover();
+        else openMenu();
+      });
+
+      trigger.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          if (isOpen && optionEls[focusIdx]) {
+            commitPool(optionEls[focusIdx].getAttribute('data-om-quota-pool-option'));
+          } else {
+            openMenu();
+          }
+        } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          if (!isOpen) openMenu();
+          else highlightOption(focusIdx + (ev.key === 'ArrowDown' ? 1 : -1));
+        } else if (ev.key === 'Escape' && isOpen) {
+          ev.preventDefault();
+          closeActivePopover();
+        }
+      });
+
+      trigger.addEventListener('change', () => {
+        if (!currentPoolVal || !pools.includes(currentPoolVal)) return;
+        state.pool = currentPoolVal;
         st.pageOffset = st.monthOffset = st.yearOffset = 0;
         repaint('[data-om-quota-pool]');
       });
@@ -876,6 +1128,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   }
 
   function drawLines(parent, win, isLight) {
+    closeActivePopover();
+    clearChartDismiss();
     const shell = node(parent, 'div', 'om-qa');
     const trend = state.lineMode === 'trend';
     const controls = node(shell, 'div', 'om-qa-toolbar');
@@ -890,6 +1144,26 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     }
     const { labels, lines } = seriesFor(win.today);
     const active = lines.filter(line => !state.hidden.has(line.id)).slice(0, 4);
+    const ink = ['fresh', 'cacheWrite', 'cache', 'thinking'].map(k =>
+      globalThis.__AGChartPalette?.getVizToken(k, 'strong', isLight) || 'currentColor');
+    const lineColorMap = new Map();
+    lines.forEach((line, i) => {
+      const activeIdx = active.indexOf(line);
+      lineColorMap.set(line.id, ink[trend ? i : (activeIdx >= 0 ? activeIdx : i % ink.length)] || 'currentColor');
+    });
+
+    const todayKey = win.todayKey || omHmFormatYmd(win.today);
+    const yesterdayKey = dayKey(win.today, -1);
+    const maxCompareDate = dayKey(win.today, -2);
+    const explicitFirst = st.data?.firstUseDate || st.opts?.firstUseDate || '';
+    const hasReliableFirst = Boolean(
+      win.firstStr
+      && /^\d{4}-\d{2}-\d{2}$/.test(win.firstStr)
+      && win.firstStr <= todayKey
+      && (explicitFirst || win.firstStr < todayKey)
+    );
+    const minDate = hasReliableFirst ? win.firstStr : '';
+
     const actions = node(controls, 'div', 'om-qa-tools');
     if (trend) {
       for (const n of [7, 14, 30]) button(actions, String(n) + 'D', 'data-qa-span', n, n === state.dayCount, () => {
@@ -897,24 +1171,301 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         repaint('[data-qa-span="' + n + '"]');
       });
     } else {
-      const date = node(actions, 'input', 'om-qa-date');
-      date.type = 'date';
-      date.max = dayKey(win.today, -2);
-      date.value = date.max;
-      date.setAttribute('data-qa-compare-date', 'true');
-      date.setAttribute('aria-label', t('addDate'));
-      const add = button(actions, t('addDate'), 'data-qa-add-date', 'true', null, () => {
-        if (!/^\d{4}-\d\d-\d\d$/.test(date.value) || date.value > date.max) return;
-        if (state.comparisons.includes(date.value)) return;
-        state.comparisons.push(date.value);
+      let currentDateVal = state.draftCompareCleared
+        ? ''
+        : ((/^\d{4}-\d{2}-\d{2}$/.test(state.draftCompareDate) && state.draftCompareDate <= todayKey)
+          ? state.draftCompareDate
+          : maxCompareDate);
+      const placeholderText = tAny('datePicker.placeholder', 'YYYY-MM-DD');
+
+      const dpWrap = node(actions, 'div', 'om-qa-date-wrap');
+      dpWrap.setAttribute('data-qa-date-wrap', 'true');
+
+      const dateTrigger = node(dpWrap, 'button', 'om-qa-btn om-qa-date-trigger');
+      dateTrigger.type = 'button';
+      dateTrigger.setAttribute('data-qa-compare-date', 'true');
+      dateTrigger.setAttribute('aria-haspopup', 'dialog');
+      dateTrigger.setAttribute('aria-expanded', 'false');
+      dateTrigger.setAttribute('aria-label', t('addDate'));
+      dateTrigger.setAttribute('data-value', currentDateVal);
+
+      const dateTextEl = node(dateTrigger, 'span', 'om-qa-date-text' + (currentDateVal ? '' : ' is-placeholder'), currentDateVal || placeholderText);
+      const calIconWrap = node(dateTrigger, 'span', 'om-qa-date-icon');
+      calIconWrap.setAttribute('aria-hidden', 'true');
+      const calSvg = createSvgNode('svg');
+      calSvg.setAttribute('viewBox', '0 0 16 16');
+      calSvg.setAttribute('width', '13');
+      calSvg.setAttribute('height', '13');
+      calSvg.setAttribute('fill', 'none');
+      const calRect = createSvgNode('rect');
+      calRect.setAttribute('x', '2');
+      calRect.setAttribute('y', '3');
+      calRect.setAttribute('width', '12');
+      calRect.setAttribute('height', '11');
+      calRect.setAttribute('rx', '2');
+      calRect.setAttribute('stroke', 'currentColor');
+      calRect.setAttribute('stroke-width', '1.3');
+      const calLine = createSvgNode('path');
+      calLine.setAttribute('d', 'M5 1.8V4.2M11 1.8V4.2M2.4 6.5H13.6');
+      calLine.setAttribute('stroke', 'currentColor');
+      calLine.setAttribute('stroke-width', '1.3');
+      calLine.setAttribute('stroke-linecap', 'round');
+      calSvg.appendChild(calRect);
+      calSvg.appendChild(calLine);
+      calIconWrap.appendChild(calSvg);
+
+      const popover = node(dpWrap, 'div', 'om-qa-cal-popover');
+      popover.setAttribute('role', 'dialog');
+      popover.setAttribute('data-qa-date-popover', 'true');
+      popover.setAttribute('aria-label', t('addDate'));
+      popover.hidden = true;
+
+      const atLimit = active.length >= 4 || state.comparisons.length >= 4;
+      let addBtn = null;
+      const syncAddButton = () => {
+        if (!addBtn) return;
+        const canAddCurrent = Boolean(
+          currentDateVal
+          && /^\d{4}-\d{2}-\d{2}$/.test(currentDateVal)
+          && !atLimit
+          && (
+            (currentDateVal <= maxCompareDate && !state.comparisons.includes(currentDateVal))
+            || (currentDateVal === todayKey && state.hidden.has('today'))
+            || (currentDateVal === yesterdayKey && state.hidden.has('yesterday'))
+          )
+        );
+        addBtn.disabled = atLimit || !currentDateVal || !canAddCurrent;
+      };
+
+      const syncDateDisplay = (nextVal, opts = {}) => {
+        const clean = String(nextVal ?? '').trim();
+        currentDateVal = clean;
+        if (opts.persistDraft !== false) {
+          state.draftCompareDate = clean;
+          state.draftCompareCleared = clean === '';
+        }
+        dateTrigger.setAttribute('data-value', currentDateVal);
+        if (currentDateVal) {
+          dateTextEl.textContent = currentDateVal;
+          dateTextEl.classList.remove('is-placeholder');
+        } else {
+          dateTextEl.textContent = placeholderText;
+          dateTextEl.classList.add('is-placeholder');
+        }
+        syncAddButton();
+      };
+
+      Object.defineProperty(dateTrigger, 'value', {
+        configurable: true,
+        enumerable: true,
+        get() { return currentDateVal; },
+        set(next) { syncDateDisplay(next); }
+      });
+      dateTrigger.max = maxCompareDate;
+      dateTrigger.min = minDate;
+
+      const comparedDateColors = new Map();
+      if (!state.hidden.has('today')) comparedDateColors.set(todayKey, lineColorMap.get('today'));
+      if (!state.hidden.has('yesterday')) comparedDateColors.set(yesterdayKey, lineColorMap.get('yesterday'));
+      for (const dk of state.comparisons) {
+        comparedDateColors.set(dk, lineColorMap.get(dk));
+      }
+
+      let calOpen = false;
+      const seedDt = omHmParseYmd(currentDateVal || maxCompareDate) || win.today;
+      let viewYear = seedDt.getFullYear();
+      let viewMonth = seedDt.getMonth();
+
+      const closeCal = () => {
+        if (!calOpen) return;
+        calOpen = false;
+        dpWrap.classList.remove('is-open', 'open-up', 'align-left');
+        popover.hidden = true;
+        dateTrigger.setAttribute('aria-expanded', 'false');
+      };
+
+      const renderCalendarGrid = () => {
+        popover.replaceChildren();
+        const calHdr = node(popover, 'div', 'om-qa-cal-header');
+        const prevBtn = node(calHdr, 'button', 'om-qa-cal-nav', '‹');
+        prevBtn.type = 'button';
+        prevBtn.setAttribute('data-qa-cal-nav', 'prev');
+        prevBtn.setAttribute('aria-label', tAny('datePicker.prevMonth', 'Previous month'));
+        const minDt = minDate ? omHmParseYmd(minDate) : null;
+        const canGoPrev = !minDt || (viewYear * 12 + viewMonth > minDt.getFullYear() * 12 + minDt.getMonth());
+        prevBtn.disabled = !canGoPrev;
+        prevBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          if (!canGoPrev) return;
+          if (viewMonth === 0) { viewMonth = 11; viewYear -= 1; }
+          else { viewMonth -= 1; }
+          renderCalendarGrid();
+        });
+
+        const titleSpan = node(calHdr, 'span', 'om-qa-cal-title', formatCalendarMonthTitle(viewYear, viewMonth));
+        titleSpan.setAttribute('data-qa-cal-title', 'true');
+
+        const nextBtn = node(calHdr, 'button', 'om-qa-cal-nav', '›');
+        nextBtn.type = 'button';
+        nextBtn.setAttribute('data-qa-cal-nav', 'next');
+        nextBtn.setAttribute('aria-label', tAny('datePicker.nextMonth', 'Next month'));
+        const canGoNext = (viewYear * 12 + viewMonth) < (win.today.getFullYear() * 12 + win.today.getMonth());
+        nextBtn.disabled = !canGoNext;
+        nextBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          if (!canGoNext) return;
+          if (viewMonth === 11) { viewMonth = 0; viewYear += 1; }
+          else { viewMonth += 1; }
+          renderCalendarGrid();
+        });
+
+        const wkRow = node(popover, 'div', 'om-qa-cal-weekdays');
+        for (const wk of getCalendarWeekdayLabels()) {
+          node(wkRow, 'div', 'om-qa-cal-weekday', wk);
+        }
+
+        const grid = node(popover, 'div', 'om-qa-cal-grid');
+        grid.setAttribute('data-qa-cal-grid', 'true');
+        const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+        for (let i = 0; i < 42; i++) {
+          const cellDt = new Date(viewYear, viewMonth, 1 - firstDow + i);
+          const ymd = omHmFormatYmd(cellDt);
+          const inCurMonth = cellDt.getMonth() === viewMonth && cellDt.getFullYear() === viewYear;
+          const isBeforeFirst = Boolean(minDate && ymd < minDate);
+          const isFuture = ymd > todayKey;
+          const isDisabled = isBeforeFirst || isFuture;
+          const isTodayCell = ymd === todayKey;
+          const isSelected = ymd === currentDateVal;
+          const comparedColor = comparedDateColors.get(ymd);
+
+          let cls = 'om-qa-cal-day';
+          if (!inCurMonth) cls += ' is-outside';
+          if (isDisabled) cls += ' is-disabled';
+          if (isTodayCell) cls += ' is-today';
+          if (isSelected) cls += ' is-selected';
+          if (comparedColor) cls += ' is-compared';
+
+          const dayBtn = node(grid, 'button', cls);
+          dayBtn.type = 'button';
+          dayBtn.disabled = isDisabled;
+          dayBtn.setAttribute('data-qa-cal-day', ymd);
+          dayBtn.setAttribute('aria-label', ymd);
+          dayBtn.setAttribute('aria-selected', String(isSelected));
+          if (isSelected) dayBtn.setAttribute('data-selected', 'true');
+          if (isTodayCell) dayBtn.setAttribute('data-today', 'true');
+          if (isDisabled) {
+            dayBtn.setAttribute('aria-disabled', 'true');
+            dayBtn.setAttribute('data-disabled-reason', isFuture ? 'future' : 'before-first');
+          }
+          if (comparedColor) dayBtn.setAttribute('data-compared', 'true');
+
+          node(dayBtn, 'span', 'om-qa-cal-day-num', String(cellDt.getDate()));
+          if (comparedColor) {
+            const dot = node(dayBtn, 'span', 'om-qa-cal-dot');
+            dot.setAttribute('aria-hidden', 'true');
+            dot.style.background = comparedColor;
+          }
+
+          dayBtn.addEventListener('click', (ev) => {
+            ev?.stopPropagation?.();
+            if (isDisabled) return;
+            syncDateDisplay(ymd);
+            closeActivePopover();
+            dateTrigger.focus?.({ preventScroll: true });
+          });
+        }
+
+        const footer = node(popover, 'div', 'om-qa-cal-footer');
+        const clearBtn = node(footer, 'button', 'om-qa-cal-action', tAny('datePicker.clear', 'Clear'));
+        clearBtn.type = 'button';
+        clearBtn.setAttribute('data-qa-cal-action', 'clear');
+        clearBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          syncDateDisplay('');
+          closeActivePopover();
+          dateTrigger.focus?.({ preventScroll: true });
+        });
+
+        const todayBtn = node(footer, 'button', 'om-qa-cal-action is-today-action', tAny('datePicker.today', 'Today'));
+        todayBtn.type = 'button';
+        todayBtn.setAttribute('data-qa-cal-action', 'today');
+        todayBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          viewYear = win.today.getFullYear();
+          viewMonth = win.today.getMonth();
+          syncDateDisplay(todayKey);
+          closeActivePopover();
+          dateTrigger.focus?.({ preventScroll: true });
+        });
+      };
+
+      const openCal = () => {
+        const focusDt = omHmParseYmd(currentDateVal || maxCompareDate) || win.today;
+        viewYear = focusDt.getFullYear();
+        viewMonth = focusDt.getMonth();
+        renderCalendarGrid();
+        registerPopoverDismiss(dpWrap, closeCal, dateTrigger);
+        calOpen = true;
+        dpWrap.classList.add('is-open');
+        try {
+          const rect = dateTrigger.getBoundingClientRect?.();
+          const winH = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 800;
+          if (rect && rect.bottom + 290 > winH && rect.top > 290) {
+            dpWrap.classList.add('open-up');
+          }
+          if (rect && rect.right < 260) {
+            dpWrap.classList.add('align-left');
+          }
+        } catch { }
+        popover.hidden = false;
+        dateTrigger.setAttribute('aria-expanded', 'true');
+      };
+
+      dateTrigger.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (calOpen) closeActivePopover();
+        else openCal();
+      });
+
+      dateTrigger.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          if (calOpen) closeActivePopover();
+          else openCal();
+        } else if (ev.key === 'Escape' && calOpen) {
+          ev.preventDefault();
+          closeActivePopover();
+        }
+      });
+
+      popover.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+      });
+
+      addBtn = button(actions, t('addDate'), 'data-qa-add-date', 'true', null, () => {
+        const picked = dateTrigger.value;
+        if (!/^\d{4}-\d\d-\d\d$/.test(picked)) return;
+        if (picked === todayKey && state.hidden.has('today') && active.length < 4) {
+          state.hidden.delete('today');
+          repaint('[data-qa-compare-date]');
+          return;
+        }
+        if (picked === yesterdayKey && state.hidden.has('yesterday') && active.length < 4) {
+          state.hidden.delete('yesterday');
+          repaint('[data-qa-compare-date]');
+          return;
+        }
+        if (picked > maxCompareDate) return;
+        if (state.comparisons.includes(picked)) return;
+        state.comparisons.push(picked);
+        state.draftCompareDate = picked;
+        state.draftCompareCleared = false;
         repaint('[data-qa-compare-date]');
       });
-      add.disabled = active.length >= 4 || state.comparisons.length >= 4;
-      if (add.disabled) node(actions, 'span', 'om-qa-note', t('limit'));
+      syncAddButton();
+      if (atLimit) node(actions, 'span', 'om-qa-note', t('limit'));
     }
 
-    const ink = ['fresh', 'cacheWrite', 'cache', 'thinking'].map(k =>
-      globalThis.__AGChartPalette?.getVizToken(k, 'strong', isLight) || 'currentColor');
     const legend = node(shell, 'div', 'om-qa-tools');
     lines.forEach((line, i) => {
       const enabled = active.includes(line);
@@ -956,7 +1507,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       p.appendChild(n);
       return n;
     };
-    const svg = svgNode(shell, 'svg', {
+
+    const chartStage = node(shell, 'div', 'om-qa-chart-stage');
+    chartStage.setAttribute('data-qa-chart-stage', 'true');
+    const svg = svgNode(chartStage, 'svg', {
       viewBox: '0 0 ' + width + ' 235', class: 'om-qa-chart', role: 'group',
       'aria-label': t(state.lineMode) + ' · ' + t(state.metric), 'data-qa-chart': state.lineMode
     });
@@ -971,9 +1525,28 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       svgNode(svg, 'text', { x: x(i), y: 223, 'text-anchor': 'middle' }, trend ? k.slice(5) : k);
     });
 
+    const cross = svgNode(svg, 'line', {
+      class: 'om-qa-crosshair',
+      'data-qa-crosshair': 'true',
+      y1: 12,
+      y2: 207,
+      'stroke-width': '1.25',
+      'stroke-dasharray': '3 3',
+      'pointer-events': 'none'
+    });
+
+    const haloLayer = svgNode(svg, 'g', {
+      class: 'om-qa-halo-layer',
+      'data-qa-halo-layer': 'true',
+      'pointer-events': 'none'
+    });
+
     // Separate subpaths preserve gaps. A measured zero still has a point.
+    const pointsBySlot = Array.from({ length: labels.length }, () => []);
+    const strokeById = new Map();
     active.forEach((line, idx) => {
       const stroke = ink[trend ? Number(line.id) : idx];
+      strokeById.set(line.id, stroke);
       const parts = [];
       let run = [];
       const flush = () => {
@@ -985,9 +1558,17 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         if (!Number.isFinite(n)) { flush(); continue; }
         const point = { x: x(i), y: y(n) };
         run.push(point);
-        svgNode(svg, 'circle', {
-          cx: point.x, cy: point.y, r: line.id === 'today' ? 4 : 3, fill: stroke, 'data-qa-point': line.id
+        const baseR = line.id === 'today' ? 4 : 3;
+        const ptEl = svgNode(svg, 'circle', {
+          class: 'om-qa-point',
+          cx: point.x,
+          cy: point.y,
+          r: baseR,
+          fill: stroke,
+          'data-qa-point': line.id,
+          'data-qa-slot-idx': i
         });
+        pointsBySlot[i].push({ el: ptEl, x: point.x, y: point.y, baseR, stroke, lineId: line.id });
       }
       flush();
       if (parts.length) svgNode(svg, 'path', {
@@ -998,45 +1579,227 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
     });
 
-    const cross = svgNode(svg, 'line', {
-      y1: 12, y2: 207, stroke: 'currentColor', 'stroke-dasharray': '3 3', 'pointer-events': 'none'
-    });
-    const readout = node(shell, 'div', 'om-qa-readout');
-    readout.setAttribute('role', 'status');
-    readout.setAttribute('aria-atomic', 'true');
+    const tooltip = node(chartStage, 'div', 'om-qa-tooltip');
+    tooltip.setAttribute('data-qa-tooltip', 'true');
+    tooltip.setAttribute('role', 'status');
+    tooltip.setAttribute('aria-atomic', 'true');
+    tooltip.setAttribute('data-pinned', 'false');
+
     const last = labels.length - 1;
     const targets = [];
-    const inspect = i => {
+    let activeIdx = trend ? last : 0;
+    let pinnedIdx = null;
+
+    const formatRelDelta = (val, refVal) => {
+      if (!Number.isFinite(val) || !Number.isFinite(refVal) || refVal <= 0) return null;
+      const diffPct = ((val - refVal) / refVal) * 100;
+      const rounded = Math.abs(diffPct) >= 100 ? Math.round(diffPct) : Number(diffPct.toFixed(1));
+      if (Object.is(rounded, -0) || rounded === 0) return { text: '0%', dir: 'flat' };
+      return {
+        text: isolate((rounded > 0 ? '+' : '') + rounded + '%'),
+        dir: rounded > 0 ? 'up' : 'down'
+      };
+    };
+
+    const syncPinVisual = () => {
+      const pinned = pinnedIdx !== null;
+      tooltip.setAttribute('data-pinned', String(pinned));
+      if (pinned) {
+        cross.classList.add('is-pinned');
+        tooltip.classList.add('is-pinned');
+      } else {
+        cross.classList.remove('is-pinned');
+        tooltip.classList.remove('is-pinned');
+      }
+      const badge = tooltip.querySelector?.('[data-qa-pinned-badge="true"]');
+      if (badge) badge.hidden = !pinned;
+    };
+
+    const positionTooltip = (i, rowCount) => {
+      const stageRect = chartStage.getBoundingClientRect?.();
+      const stageW = (stageRect && stageRect.width > 0) ? stageRect.width : width;
+      const stageH = (stageRect && stageRect.height > 0) ? stageRect.height : 235;
+      const pxX = (x(i) / width) * stageW;
+      const tipRect = tooltip.getBoundingClientRect?.();
+      const tipW = (tipRect && tipRect.width > 40) ? Math.min(280, Math.round(tipRect.width)) : 226;
+      const tipH = (tipRect && tipRect.height > 40) ? Math.round(tipRect.height) : (50 + rowCount * 22);
+      const gap = 14;
+      const fitsRight = (pxX + gap + tipW) <= (stageW - 8);
+      const leftPx = fitsRight
+        ? Math.min(Math.max(8, pxX + gap), Math.max(8, stageW - tipW - 8))
+        : Math.max(8, pxX - gap - tipW);
+      const slotPts = pointsBySlot[i] || [];
+      const avgY = slotPts.length
+        ? (slotPts.reduce((sum, p) => sum + p.y, 0) / slotPts.length)
+        : 98;
+      const avgPy = (avgY / 235) * stageH;
+      const topPx = Math.max(8, Math.min(Math.max(8, stageH - tipH - 8), Math.round(avgPy - tipH / 2)));
+      tooltip.style.left = Math.round(leftPx) + 'px';
+      tooltip.style.top = Math.round(topPx) + 'px';
+      tooltip.setAttribute('data-placement', fitsRight ? 'right' : 'left');
+    };
+
+    const highlightPoints = (activeSlotIdx) => {
+      haloLayer.replaceChildren();
+      pointsBySlot.forEach((pts, slotIdx) => {
+        const isCur = slotIdx === activeSlotIdx;
+        for (const p of pts) {
+          p.el.setAttribute('r', String(isCur ? p.baseR + 2 : p.baseR));
+          if (isCur) {
+            p.el.classList.add('is-active');
+            svgNode(haloLayer, 'circle', {
+              class: 'om-qa-point-halo',
+              'data-qa-halo': p.lineId,
+              cx: p.x,
+              cy: p.y,
+              r: p.baseR + 5.5,
+              fill: p.stroke
+            });
+          } else {
+            p.el.classList.remove('is-active');
+          }
+        }
+      });
+    };
+
+    const inspect = (i, opts = {}) => {
+      activeIdx = i;
       cross.setAttribute('x1', x(i));
       cross.setAttribute('x2', x(i));
-      readout.replaceChildren();
-      node(readout, 'strong', '', labels[i]);
+      cross.classList.add('is-active');
+      highlightPoints(i);
+
+      tooltip.replaceChildren();
+      tooltip.setAttribute('data-active-idx', String(i));
+      const tipHead = node(tooltip, 'div', 'om-qa-tip-head');
+      const titleEl = node(tipHead, 'strong', 'om-qa-tip-title', labels[i]);
+      titleEl.setAttribute('data-qa-tip-title', 'true');
+
+      const pinBadge = node(tipHead, 'span', 'om-qa-tip-pin');
+      pinBadge.setAttribute('data-qa-pinned-badge', 'true');
+      pinBadge.setAttribute('aria-hidden', 'true');
+      const pinSvg = createSvgNode('svg');
+      pinSvg.setAttribute('viewBox', '0 0 12 12');
+      pinSvg.setAttribute('width', '10');
+      pinSvg.setAttribute('height', '10');
+      pinSvg.setAttribute('fill', 'none');
+      const pinCircle = createSvgNode('circle');
+      pinCircle.setAttribute('cx', '6');
+      pinCircle.setAttribute('cy', '6');
+      pinCircle.setAttribute('r', '3');
+      pinCircle.setAttribute('fill', 'currentColor');
+      pinSvg.appendChild(pinCircle);
+      pinBadge.appendChild(pinSvg);
+      pinBadge.hidden = pinnedIdx === null;
+
+      const tipList = node(tooltip, 'div', 'om-qa-tip-list');
+      const displayLines = trend ? lines : active;
+
       let total = null;
-      for (const line of trend ? lines : active) {
+      for (const line of displayLines) {
         const n = line.points[i];
         if (Number.isFinite(n)) total = (total || 0) + n;
-        const text = line.label + ' · ' + readoutValue(n);
-        node(readout, 'span', '', text).setAttribute('data-qa-reading', line.id);
       }
+
+      let refLineId = null;
+      let refVal = null;
+      if (!trend) {
+        const todayLine = displayLines.find(l => l.id === 'today' && Number.isFinite(l.points[i]) && l.points[i] > 0);
+        const firstPositive = todayLine || displayLines.find(l => Number.isFinite(l.points[i]) && l.points[i] > 0);
+        if (firstPositive) {
+          refLineId = firstPositive.id;
+          refVal = firstPositive.points[i];
+        }
+      }
+
+      for (let li = 0; li < displayLines.length; li++) {
+        const line = displayLines[li];
+        const n = line.points[i];
+        const row = node(tipList, 'div', 'om-qa-tip-row');
+        const dot = node(row, 'span', 'om-qa-tip-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        const dotColor = strokeById.get(line.id) || ink[trend ? Number(line.id) : li] || 'currentColor';
+        dot.style.background = dotColor;
+
+        const main = node(row, 'span', 'om-qa-tip-main', line.label + ' · ' + readoutValue(n));
+        main.setAttribute('data-qa-reading', line.id);
+
+        if (!trend && refLineId && line.id !== refLineId && Number.isFinite(n)) {
+          const delta = formatRelDelta(n, refVal);
+          if (delta) {
+            const dEl = node(row, 'span', 'om-qa-tip-delta is-' + delta.dir, delta.text);
+            dEl.setAttribute('data-qa-delta', line.id);
+          }
+        } else if (trend && Number.isFinite(n) && Number.isFinite(total) && total > 0) {
+          const share = Math.round((n / total) * 100);
+          const dEl = node(row, 'span', 'om-qa-tip-delta is-flat', isolate(share + '%'));
+          dEl.setAttribute('data-qa-delta', line.id);
+        }
+      }
+
       if (trend) {
-        node(readout, 'strong', '', t('total') + ' · ' + readoutValue(total)).setAttribute('data-qa-total', i);
+        const tipFoot = node(tooltip, 'div', 'om-qa-tip-foot');
+        node(tipFoot, 'strong', '', t('total') + ' · ' + readoutValue(total)).setAttribute('data-qa-total', i);
         const day = isQuota() ? daily()[labels[i]] : null;
-        if (day?.estimated) node(readout, 'span', 'om-qa-note', t('estimated'));
-        if (day?.resetCrossed) node(readout, 'span', 'om-qa-note', t('reset'));
+        if (day?.estimated) node(tipFoot, 'span', 'om-qa-note', t('estimated'));
+        if (day?.resetCrossed) node(tipFoot, 'span', 'om-qa-note', t('reset'));
       }
+
+      if (opts.visible !== false) {
+        tooltip.classList.add('is-visible');
+      }
+      syncPinVisual();
+      positionTooltip(i, displayLines.length + (trend ? 1 : 0));
     };
+
     const start = trend ? last : 0;
     labels.forEach((label, i) => {
       const half = Math.min(step / 2, 18);
       const target = svgNode(svg, 'rect', {
-        x: x(i) - (i ? step / 2 : half), y: 10, height: 197,
+        class: 'om-qa-hit-rect',
+        x: x(i) - (i ? step / 2 : half),
+        y: 10,
+        height: 197,
         width: i === 0 || i === last ? half + step / 2 : step,
-        fill: 'transparent', tabindex: i === start ? 0 : -1,
-        'aria-label': label, 'data-qa-inspect': i
+        fill: 'transparent',
+        stroke: 'none',
+        tabindex: i === start ? 0 : -1,
+        'aria-label': label,
+        'data-qa-inspect': i
       });
       targets.push(target);
-      for (const event of ['mouseenter', 'click', 'focus']) target.addEventListener(event, () => inspect(i));
+      target.addEventListener('mouseenter', () => {
+        if (pinnedIdx === null) inspect(i);
+      });
+      target.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (pinnedIdx === i) {
+          pinnedIdx = null;
+          syncPinVisual();
+        } else {
+          pinnedIdx = i;
+          inspect(i);
+        }
+      });
+      target.addEventListener('focus', () => {
+        if (pinnedIdx !== null) pinnedIdx = i;
+        inspect(i);
+      });
       target.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          if (pinnedIdx !== null) {
+            event.preventDefault();
+            pinnedIdx = null;
+            syncPinVisual();
+          }
+          return;
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          pinnedIdx = pinnedIdx === i ? null : i;
+          inspect(i);
+          return;
+        }
         const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: last }[event.key];
         if (!targets[next]) return;
         event.preventDefault();
@@ -1044,7 +1807,37 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         targets[next].focus();
       });
     });
-    inspect(start);
+
+    const onChartOutsideDown = (ev) => {
+      if (pinnedIdx === null) return;
+      const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
+      if (Array.isArray(path) && path.includes(chartStage)) return;
+      if (isNodeInside(chartStage, ev?.target)) return;
+      pinnedIdx = null;
+      syncPinVisual();
+    };
+    const rootNode = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
+    const dismissTargets = new Set();
+    if (rootNode && typeof rootNode.addEventListener === 'function') dismissTargets.add(rootNode);
+    if (doc && typeof doc.addEventListener === 'function') dismissTargets.add(doc);
+    for (const dt of dismissTargets) {
+      dt.addEventListener('pointerdown', onChartOutsideDown, true);
+    }
+    activeChartCleanup = () => {
+      for (const dt of dismissTargets) {
+        try { dt.removeEventListener('pointerdown', onChartOutsideDown, true); } catch { }
+      }
+    };
+
+    svg.addEventListener('mouseleave', () => {
+      if (pinnedIdx === null) {
+        tooltip.classList.remove('is-visible');
+        cross.classList.remove('is-active');
+        highlightPoints(-1);
+      }
+    });
+
+    inspect(start, { visible: true });
   }
 
   function capacity(parent) {
@@ -1782,6 +2575,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
   }
 
+  function destroy() {
+    closeActivePopover();
+    clearChartDismiss();
+  }
+
   return {
     header,
     bounds,
@@ -1799,6 +2597,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     getThresholdConfig,
     setThresholdConfig,
     syncExternalThresholdConfig,
+    destroy,
     t
   };
 }
@@ -1817,16 +2616,16 @@ function omQuotaActivityStyles() {
   return `
     .om-hm-wrap [hidden].om-hm-win-nav, .om-hm-wrap [hidden].om-hm-first-badge { display:none !important }
     .om-hm-wrap[data-activity-metric] .om-hm-header {
-      display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px 12px
+      display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px 12px; overflow:visible
     }
     .om-hm-wrap[data-activity-metric] .om-hm-header > .om-hm-title-group { min-width:0 }
-    .om-hm-wrap[data-activity-metric] .om-hm-header > .om-qa-tools { justify-self:end }
+    .om-hm-wrap[data-activity-metric] .om-hm-header > .om-qa-tools { justify-self:end; overflow:visible }
     .om-hm-wrap[data-activity-metric] .om-hm-header > .om-hm-ranges { grid-column:1 / -1; justify-self:start }
     @container om-hm-wrap (max-width: 560px) {
       .om-hm-wrap[data-activity-metric] .om-hm-header { grid-template-columns:minmax(0,1fr) }
       .om-hm-wrap[data-activity-metric] .om-hm-header > .om-qa-tools { justify-self:start }
     }
-    .om-qa { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; color:var(--om-hm-text); font-size:12px; font-variant-numeric:tabular-nums }
+    .om-qa { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; color:var(--om-hm-text); font-size:12px; font-variant-numeric:tabular-nums; overflow:visible }
     .om-qa-banners, .om-qa-extras { display:flex; flex-direction:column; gap:6px }
     .om-qa-banners { margin-bottom:2px }
     .om-qa-extras { margin-top:2px }
@@ -1835,38 +2634,269 @@ function omQuotaActivityStyles() {
       padding:7px 10px; border-radius:8px; background:var(--om-hm-surface); border:1px dashed var(--om-hm-border)
     }
     .om-qa-settings-link { font-size:11px; min-height:24px; padding:2px 8px }
-    .om-qa-tools, .om-qa-toolbar, .om-qa-readout {
-      display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0
+    .om-qa-tools, .om-qa-toolbar {
+      display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0; overflow:visible
     }
     .om-qa-toolbar { justify-content:space-between; gap:8px }
-    .om-qa-btn, .om-qa-date, .om-qa-pool {
-      appearance:auto; box-sizing:border-box; font:inherit; font-size:12px; font-weight:400; color:var(--om-hm-text); line-height:1.35;
+    .om-qa-btn {
+      appearance:none; box-sizing:border-box; font:inherit; font-size:12px; font-weight:400; color:var(--om-hm-text); line-height:1.35;
       font-variant-numeric:tabular-nums;
-      border:1px solid var(--om-hm-border); border-radius:7px; background:var(--om-hm-surface); min-height:28px;
-      max-width:100%; padding:4px 8px; cursor:pointer;
-      transition:border-color .15s ease, background-color .15s ease, transform .12s ease
+      display:inline-flex; align-items:center; gap:6px;
+      border:1px solid var(--om-hm-border); border-radius:8px; background:var(--om-hm-surface); min-height:28px;
+      max-width:100%; padding:4px 9px; cursor:pointer;
+      transition:border-color .15s ease, background-color .15s ease, transform .12s ease, color .15s ease
     }
-    .om-qa-date { cursor:text }
-    .om-qa-pool option { background:var(--card,#1c1c21) }
-    .om-hm-wrap[data-theme=light] .om-qa-pool option { background:var(--card,#fff) }
     .om-qa-btn[aria-pressed=true] {
-      font-weight:500; border-color:color-mix(in srgb,var(--om-hm-accent) 48%,var(--om-hm-border));
-      background:color-mix(in srgb,var(--om-hm-accent) 11%,var(--om-hm-surface))
+      font-weight:500;
+      border-color:var(--om-hm-ctrl-active-border);
+      background:var(--om-hm-ctrl-active-bg)
     }
-    .om-qa-btn:not(:disabled):hover, .om-qa-pool:hover { border-color:var(--om-hm-text) }
-    .om-qa-btn:active:not(:disabled) { transform:scale(0.97) }
-    .om-qa-btn:disabled, .om-qa-pool:disabled { opacity:.62; cursor:default }
+    .om-qa-btn:not(:disabled):hover {
+      border-color:var(--om-hm-ctrl-hover-border);
+      background:var(--om-hm-ctrl-hover-bg)
+    }
+    .om-qa-btn:active:not(:disabled) { transform:scale(0.98) }
+    .om-qa-btn:disabled { opacity:.55; cursor:default }
     .om-qa-btn[data-qa-toggle]::before {
-      display:inline-block; content:''; width:10px; height:10px; border-radius:50%; margin-inline-end:6px;
-      background:var(--qa-key); box-shadow:0 0 0 1px var(--om-hm-border)
+      display:inline-block; content:''; width:9px; height:9px; border-radius:50%;
+      background:var(--qa-key); box-shadow:0 0 0 1px var(--om-hm-border); flex-shrink:0
     }
     .om-qa-btn[data-qa-toggle][aria-pressed=false]::before { background:transparent; box-shadow:0 0 0 1px currentColor }
-    .om-qa strong, .om-qa-detail strong, .om-qa-capacity strong, .om-qa-readout strong, .om-qa-extras strong, .om-hm-day-detail strong {
+    .om-qa strong, .om-qa-detail strong, .om-qa-capacity strong, .om-qa-tooltip strong, .om-qa-extras strong, .om-hm-day-detail strong {
       font-weight:500; font-variant-numeric:tabular-nums
     }
-    .om-qa :focus-visible, .om-qa-tools :focus-visible {
-      outline:2px solid var(--om-hm-text); outline-offset:2px; position:relative; z-index:1
+    .om-qa button:focus-visible, .om-qa-tools button:focus-visible {
+      outline:1.5px solid var(--om-hm-ctrl-focus-ring); outline-offset:2px; position:relative; z-index:1
     }
+
+    /* 定制周额度池下拉触发器与主题浮层菜单 */
+    .om-qa-dropdown, .om-qa-date-wrap {
+      position:relative; display:inline-flex; align-items:center; max-width:100%
+    }
+    .om-qa-dropdown.is-open, .om-qa-date-wrap.is-open { z-index:80 }
+    .om-qa-pool-trigger, .om-qa-date-trigger {
+      justify-content:space-between; gap:8px; padding:4px 10px; border-radius:8px; min-height:28px
+    }
+    .om-qa-dropdown.is-open .om-qa-pool-trigger,
+    .om-qa-date-wrap.is-open .om-qa-date-trigger {
+      border-color:var(--om-hm-ctrl-active-border);
+      background:var(--om-hm-ctrl-active-bg)
+    }
+    .om-qa-pool-label, .om-qa-date-text {
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums
+    }
+    .om-qa-date-text.is-placeholder { color:var(--om-hm-muted) }
+    .om-qa-pool-arrow, .om-qa-date-icon {
+      display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+      color:var(--om-hm-muted); transition:transform 180ms cubic-bezier(0.16,1,0.3,1), color 150ms ease
+    }
+    .om-qa-dropdown.is-open .om-qa-pool-arrow { transform:rotate(180deg); color:var(--om-hm-text) }
+    .om-qa-date-wrap.is-open .om-qa-date-icon { color:var(--om-hm-text) }
+    .om-qa-pool-menu {
+      position:absolute; top:calc(100% + 6px); right:0; min-width:max(100%, 160px); max-width:240px;
+      padding:4px; border-radius:10px;
+      background:var(--om-hm-popover-bg); border:1px solid var(--om-hm-popover-border);
+      box-shadow:var(--om-hm-popover-shadow);
+      display:flex; flex-direction:column; gap:2px; z-index:100; box-sizing:border-box;
+      animation:omQaPopIn 140ms cubic-bezier(0.16,1,0.3,1)
+    }
+    .om-qa-pool-menu[hidden], .om-qa-cal-popover[hidden] { display:none !important }
+    .om-qa-dropdown.open-up .om-qa-pool-menu,
+    .om-qa-date-wrap.open-up .om-qa-cal-popover { top:auto; bottom:calc(100% + 6px) }
+    .om-qa-dropdown.align-left .om-qa-pool-menu,
+    .om-qa-date-wrap.align-left .om-qa-cal-popover { right:auto; left:0 }
+    .om-qa-pool-option {
+      appearance:none; width:100%; border:1px solid transparent; border-radius:7px;
+      background:transparent; color:var(--om-hm-text); font:inherit; font-size:12px;
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      padding:6px 8px; text-align:left; cursor:pointer; box-sizing:border-box;
+      transition:background-color 120ms ease, border-color 120ms ease, transform 100ms ease
+    }
+    .om-qa-pool-option:hover, .om-qa-pool-option.is-kb-focus {
+      background:var(--om-hm-popover-item-hover)
+    }
+    .om-qa-pool-option:active { transform:scale(0.98) }
+    .om-qa-pool-option.is-selected {
+      background:var(--om-hm-popover-item-active-bg);
+      border-color:var(--om-hm-popover-item-active-border);
+      font-weight:500
+    }
+    .om-qa-pool-opt-text { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0 }
+    .om-qa-pool-check { font-size:11px; opacity:0; color:var(--om-hm-text); flex-shrink:0 }
+    .om-qa-pool-option.is-selected .om-qa-pool-check { opacity:1 }
+
+    /* 定制分时段折线日历浮层 Popover (248px) */
+    .om-qa-cal-popover {
+      position:absolute; top:calc(100% + 6px); right:0; width:248px; padding:10px;
+      border-radius:10px; background:var(--om-hm-popover-bg);
+      border:1px solid var(--om-hm-popover-border); box-shadow:var(--om-hm-popover-shadow);
+      color:var(--om-hm-text); box-sizing:border-box; z-index:100;
+      display:flex; flex-direction:column; gap:8px;
+      animation:omQaPopIn 140ms cubic-bezier(0.16,1,0.3,1)
+    }
+    .om-qa-cal-header {
+      display:flex; align-items:center; justify-content:space-between; gap:6px
+    }
+    .om-qa-cal-title {
+      font-size:12px; font-weight:500; color:var(--om-hm-text); text-align:center;
+      font-variant-numeric:tabular-nums; flex:1; min-width:0
+    }
+    .om-qa-cal-nav {
+      appearance:none; width:24px; height:24px; padding:0; border-radius:6px;
+      border:1px solid var(--om-hm-border); background:var(--om-hm-surface);
+      color:var(--om-hm-text); font-size:14px; line-height:1; cursor:pointer;
+      display:inline-flex; align-items:center; justify-content:center;
+      transition:border-color 120ms ease, background-color 120ms ease, transform 100ms ease
+    }
+    .om-qa-cal-nav:hover:not(:disabled) {
+      border-color:var(--om-hm-ctrl-hover-border); background:var(--om-hm-popover-item-hover)
+    }
+    .om-qa-cal-nav:active:not(:disabled) { transform:scale(0.95) }
+    .om-qa-cal-nav:disabled { opacity:.35; cursor:default }
+    .om-qa-cal-weekdays {
+      display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:2px; text-align:center
+    }
+    .om-qa-cal-weekday {
+      font-size:10.5px; color:var(--om-hm-muted); font-weight:450; line-height:1.6
+    }
+    .om-qa-cal-grid {
+      display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:2px
+    }
+    .om-qa-cal-day {
+      appearance:none; position:relative; height:30px; padding:0; border-radius:7px;
+      border:1px solid transparent; background:transparent; color:var(--om-hm-text);
+      font:inherit; font-size:11.5px; font-variant-numeric:tabular-nums; cursor:pointer;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      transition:background-color 110ms ease, border-color 110ms ease, transform 100ms ease, color 110ms ease
+    }
+    .om-qa-cal-day.is-outside { color:var(--om-hm-muted); opacity:.52 }
+    .om-qa-cal-day:not(:disabled):hover {
+      background:var(--om-hm-popover-item-hover); border-color:var(--om-hm-popover-border)
+    }
+    .om-qa-cal-day:active:not(:disabled) { transform:scale(0.95) }
+    .om-qa-cal-day.is-today:not(.is-selected) {
+      border-color:var(--om-hm-ctrl-active-border); font-weight:500
+    }
+    .om-qa-cal-day.is-selected {
+      background:#f4f4f5; color:#141519; border-color:transparent; font-weight:600; opacity:1
+    }
+    .om-hm-wrap[data-theme="light"] .om-qa-cal-day.is-selected,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-qa-cal-day.is-selected {
+      background:#18191D; color:#ffffff
+    }
+    .om-qa-cal-day.is-disabled, .om-qa-cal-day:disabled {
+      color:var(--om-hm-muted); opacity:.28; cursor:default; pointer-events:none
+    }
+    .om-qa-cal-day-num { line-height:1 }
+    .om-qa-cal-day.is-compared .om-qa-cal-day-num { transform:translateY(-2px) }
+    .om-qa-cal-dot {
+      width:3.5px; height:3.5px; border-radius:999px; position:absolute; bottom:3px; left:50%; transform:translateX(-50%)
+    }
+    .om-qa-cal-footer {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      padding-top:6px; border-top:1px solid var(--om-hm-border)
+    }
+    .om-qa-cal-action {
+      appearance:none; border:1px solid var(--om-hm-border); border-radius:6px;
+      background:var(--om-hm-surface); color:var(--om-hm-text); font:inherit; font-size:11px;
+      padding:3px 9px; cursor:pointer;
+      transition:border-color 120ms ease, background-color 120ms ease, transform 100ms ease
+    }
+    .om-qa-cal-action:hover {
+      border-color:var(--om-hm-ctrl-hover-border); background:var(--om-hm-popover-item-hover)
+    }
+    .om-qa-cal-action:active { transform:scale(0.97) }
+    .om-qa-cal-action.is-today-action {
+      background:var(--om-hm-ctrl-active-bg); border-color:var(--om-hm-ctrl-active-border); font-weight:500
+    }
+    @keyframes omQaPopIn {
+      from { opacity:0; transform:translateY(-4px) scale(0.98) }
+      to { opacity:1; transform:translateY(0) scale(1) }
+    }
+
+    /* 分时段折线：干净竖线准星 + 节点高亮 + 悬浮详情小卡 */
+    .om-qa-chart-stage {
+      position:relative; width:100%; min-width:0; overflow:visible
+    }
+    .om-qa-chart { display:block; width:100%; height:auto; max-height:360px; overflow:visible; direction:ltr }
+    .om-qa-chart text { font:inherit; font-size:11px; fill:var(--om-hm-text); font-variant-numeric:tabular-nums }
+    .om-qa-chart,
+    .om-qa-chart:focus,
+    .om-qa-chart:focus-visible,
+    .om-qa-chart rect,
+    .om-qa-chart rect:focus,
+    .om-qa-chart rect:focus-visible,
+    .om-qa-chart [data-qa-inspect],
+    .om-qa-chart [data-qa-inspect]:focus,
+    .om-qa-chart [data-qa-inspect]:focus-visible {
+      outline:0 none !important; outline-style:none !important; outline-width:0 !important; box-shadow:none !important
+    }
+    .om-qa-hit-rect { cursor:pointer; touch-action:pan-y; fill:transparent; stroke:none }
+    .om-qa-crosshair {
+      stroke:rgba(255,255,255,0.34); opacity:0; transition:opacity 120ms ease, stroke 120ms ease
+    }
+    .om-qa-crosshair.is-active { opacity:1 }
+    .om-qa-crosshair.is-pinned { stroke:rgba(255,255,255,0.58) }
+    .om-hm-wrap[data-theme="light"] .om-qa-crosshair,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-qa-crosshair {
+      stroke:rgba(17,19,28,0.28)
+    }
+    .om-hm-wrap[data-theme="light"] .om-qa-crosshair.is-pinned,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-qa-crosshair.is-pinned {
+      stroke:rgba(17,19,28,0.52)
+    }
+    .om-qa-point { transition:r 140ms ease, stroke-width 140ms ease }
+    .om-qa-point.is-active { stroke:var(--om-hm-m-card, #141418); stroke-width:1.6 }
+    .om-qa-point-halo { opacity:.22; transition:opacity 140ms ease }
+
+    .om-qa-tooltip {
+      position:absolute; top:12px; left:12px; z-index:20; pointer-events:none;
+      min-width:196px; max-width:276px; padding:9px 11px; border-radius:10px;
+      background:rgba(24, 25, 29, 0.96); border:1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:0 12px 30px -6px rgba(0, 0, 0, 0.62), 0 4px 10px rgba(0, 0, 0, 0.32);
+      color:var(--om-hm-text); font-size:11.5px; line-height:1.4; font-variant-numeric:tabular-nums;
+      opacity:0; transform:translateY(3px);
+      transition:left 120ms cubic-bezier(0.2, 0.8, 0.2, 1), top 120ms ease, opacity 120ms ease, transform 120ms ease;
+      box-sizing:border-box
+    }
+    .om-hm-wrap[data-theme="light"] .om-qa-tooltip,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-qa-tooltip {
+      background:rgba(255, 255, 255, 0.97); border-color:rgba(17, 19, 28, 0.14);
+      box-shadow:0 10px 26px -6px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.08)
+    }
+    .om-qa-tooltip.is-visible { opacity:1; transform:translateY(0) }
+    .om-qa-tooltip.is-pinned { border-color:var(--om-hm-ctrl-active-border) }
+    .om-qa-tip-head {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      padding-bottom:6px; margin-bottom:6px; border-bottom:1px solid var(--om-hm-border)
+    }
+    .om-qa-tip-title { font-size:12px; font-weight:500; color:var(--om-hm-text) }
+    .om-qa-tip-pin {
+      display:inline-flex; align-items:center; justify-content:center; color:var(--om-hm-text); opacity:.78
+    }
+    .om-qa-tip-pin[hidden] { display:none !important }
+    .om-qa-tip-list { display:flex; flex-direction:column; gap:5px }
+    .om-qa-tip-row {
+      display:flex; align-items:center; gap:7px; min-width:0; justify-content:space-between
+    }
+    .om-qa-tip-dot {
+      width:8px; height:8px; border-radius:999px; flex-shrink:0;
+      box-shadow:0 0 0 1px rgba(255,255,255,0.14)
+    }
+    .om-qa-tip-main {
+      flex:1; min-width:0; color:var(--om-hm-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis
+    }
+    .om-qa-tip-delta {
+      font-size:10.5px; color:var(--om-hm-muted); white-space:nowrap; flex-shrink:0;
+      padding:1px 5px; border-radius:5px; background:var(--om-hm-surface)
+    }
+    .om-qa-tip-delta.is-up { color:#f59e0b }
+    .om-qa-tip-delta.is-down { color:#10b981 }
+    .om-qa-tip-foot {
+      display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px;
+      margin-top:6px; padding-top:6px; border-top:1px solid var(--om-hm-border)
+    }
+
     .om-hm-cell.is-unobserved,
     .om-v-d1-cell.is-unobserved,
     .om-v-d2-day.is-unobserved,
@@ -1895,7 +2925,7 @@ function omQuotaActivityStyles() {
     @container om-hm-wrap (max-width: 480px) {
       .om-v-c4-buckets.is-cols-5 { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
-    .om-qa-detail, .om-qa-readout {
+    .om-qa-detail {
       border:1px solid var(--om-hm-border); border-radius:10px; padding:12px; background:var(--om-hm-surface);
       font-variant-numeric:tabular-nums
     }
@@ -1909,15 +2939,11 @@ function omQuotaActivityStyles() {
     .om-qa-slot { gap:5px; overflow-wrap:anywhere }
     .om-qa-slot > span { font-size:11.5px; color:var(--om-hm-muted); line-height:1.35 }
     .om-qa-slot > strong { font-size:13px; color:var(--om-hm-text); line-height:1.35 }
-    .om-qa-readout { gap:8px 16px }
     .om-qa-track { width:100%; height:5px; border-radius:4px; background:var(--om-hm-border); overflow:hidden }
-    .om-qa-track i { display:block; height:100%; border-radius:inherit; background:var(--om-hm-accent) }
-    .om-qa-chart { display:block; width:100%; height:auto; max-height:360px; overflow:visible; direction:ltr }
-    .om-qa-chart text { font:inherit; font-size:11px; fill:var(--om-hm-text); font-variant-numeric:tabular-nums }
-    .om-qa-chart rect { cursor:pointer; touch-action:pan-y }
+    .om-qa-track i { display:block; height:100%; border-radius:inherit; background:var(--om-hm-text); opacity:.72 }
     .om-qa-capacity { padding:10px 0 2px; border-top:1px solid var(--om-hm-border); overflow-wrap:anywhere; line-height:1.5; font-size:12px; color:var(--om-hm-text); font-variant-numeric:tabular-nums }
     .om-qa-capacity > summary { cursor:pointer; font-weight:500; color:var(--om-hm-text); width:fit-content; max-width:100% }
-    .om-qa-capacity > summary:focus-visible { outline:2px solid var(--om-hm-accent); outline-offset:2px }
+    .om-qa-capacity > summary:focus-visible { outline:1.5px solid var(--om-hm-ctrl-focus-ring); outline-offset:2px }
     .om-qa-capacity > summary strong { margin-inline-start:6px; font-weight:500 }
     .om-qa-capacity > summary .om-qa-note { display:block; margin-top:3px; font-weight:400 }
     .om-qa-capacity:not([open]) > summary .om-qa-note:not([data-qa-insufficient]) { display:none }
@@ -1931,7 +2957,7 @@ function omQuotaActivityStyles() {
     .om-qa-model strong { font-size:13.5px; font-weight:500; font-variant-numeric:tabular-nums; direction:ltr; unicode-bidi:isolate; text-align:match-parent }
     .om-qa-note { font-size:12px; color:var(--om-hm-muted); line-height:1.5; margin:0; font-weight:400 }
     .om-qa-error { font-size:11px; color:var(--om-hm-text); font-weight:500; margin-top:4px }
-    .om-qa-threshold-inp[aria-invalid=true] { outline:1.5px solid var(--om-hm-accent); border-radius:3px }
+    .om-qa-threshold-inp[aria-invalid=true] { outline:1.5px solid #ef4444; border-radius:3px }
     @media (forced-colors:active) {
       .om-hm-cell[data-observed=true], .om-v-d1-cell[data-observed=true], .om-v-d2-day[data-observed=true], .om-qa-btn[aria-pressed=true] { border:2px solid Highlight }
       .om-qa-chart path, .om-qa-chart circle { stroke:CanvasText }
