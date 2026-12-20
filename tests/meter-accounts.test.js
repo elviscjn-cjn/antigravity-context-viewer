@@ -3275,11 +3275,13 @@ test('账号能力标签：按实际解锁模型动态生成，无权限/未解�
   assert.deepEqual(accountsMod.deriveAccountCapabilities(null, 'ULTRA'), []);
   assert.deepEqual(accountsMod.deriveAccountCapabilities({ pools: [] }, 'ULTRA'), []);
 
-  // 版本族标签归一化：去掉档位后缀、统一显示名
+  // 版本族标签归一化：去掉档位后缀、统一显示名；已下线的 Argon 与 3.8 Flash 均返回 null
   assert.equal(accountsMod.resolveGeminiCapabilityTag('Gemini 4 Hydrogen (High)'), 'Gemini 4 Hydrogen');
-  assert.equal(accountsMod.resolveGeminiCapabilityTag('Gemini 3.8 Flash'), 'Gemini 3.8 Flash');
+  assert.equal(accountsMod.resolveGeminiCapabilityTag('Gemini Helium (XHigh)'), 'Gemini Helium');
+  assert.equal(accountsMod.resolveGeminiCapabilityTag('Gemini 3.8 Flash'), null, '已在 Antigravity 下架的 3.8 Flash 不得解析出标签');
   assert.equal(accountsMod.resolveGeminiCapabilityTag('Gemini 4 Argon'), null, '已下线系列不得解析出任何标签');
   assert.ok(accountsMod.RETIRED_CAPABILITY_MODEL_RE.test('Gemini 4 Argon'));
+  assert.ok(accountsMod.RETIRED_CAPABILITY_MODEL_RE.test('Gemini 3.8 Flash'));
 });
 
 test('旧缓存清理：历史 capabilities 里的 Argon 在加载时被剔除，保留其它真实标签', () => {
