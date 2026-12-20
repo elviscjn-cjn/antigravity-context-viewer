@@ -302,10 +302,10 @@ test('任务1+2+3 Chromium 实测：开关原地零重建切换、一键移除�
       masterAfter.click();
 
       // 2. 验证模型行子开关原地切换（DOM 节点引用严格同一实例 + 服务商角标原地更新）
-      const subBefore = document.querySelector('.ctx-ext-switch-sm');
+      const subBefore = document.querySelector('.ctx-ext-model-card .ctx-ext-switch-sm');
       const pillCountBefore = document.querySelector('[data-provider-tab="deepseek"] .ctx-ext-provider-count')?.textContent || '0';
       subBefore.click();
-      const subAfter = document.querySelector('.ctx-ext-switch-sm');
+      const subAfter = document.querySelector('.ctx-ext-model-card .ctx-ext-switch-sm');
       const subSameNode = (subBefore === subAfter);
       const pillCountAfter = document.querySelector('[data-provider-tab="deepseek"] .ctx-ext-provider-count')?.textContent || '0';
       subAfter.click();
