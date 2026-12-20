@@ -4380,6 +4380,8 @@
   function syncWindowControlsOverlay() {
     if (state.disposed) return;
     try {
+      ensureHostWorkspaceStyles();
+      markHostTopRightControlWrappers();
       const topRight = findTopRightCluster();
       const topRightExisting = topRight ? getExistingRightClearance(topRight) : { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
       const wcoWidth = computeWindowControlsWidth(topRight);
@@ -6634,8 +6636,10 @@
         /* 常规深/浅色下辅助栏或内置浏览器打开时，主工作区会话名称栏与右侧标签栏底色严格统一；当内置浏览器存在激活挖洞 [data-browser-hole] 或宿主进入 .browser-hole-ancestor 三层合成接管态时，严禁对 .agy-sheet / aux-pane-split 及挖洞祖先链强刷不透明底色，确保底层 browserWcv 网页画面 100% 透出零黑屏 */
         'html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active):not([data-ag-browser-hole-active="true"]) .agy-sheet:not(.browser-hole-ancestor):not([data-browser-hole]):not([data-ag-browser-hole-anc="true"]),html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active):not([data-ag-browser-hole-active="true"]) [data-testid="aux-pane-split"]:not(.browser-hole-ancestor):not([data-browser-hole]):not([data-ag-browser-hole-anc="true"]),html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-side-panel-strip]:not(.browser-hole-ancestor):not([data-browser-hole]):not([data-ag-browser-hole-anc="true"]),html[data-ag-browser-pane-open="true"]:not(.ag-dynbg-active):not([data-ag-browser-hole-active="true"]) .agy-sheet:not(.browser-hole-ancestor):not([data-browser-hole]):not([data-ag-browser-hole-anc="true"]),html[data-ag-browser-pane-open="true"]:not(.ag-dynbg-active):not([data-ag-browser-hole-active="true"]) [data-testid="aux-pane-split"]:not(.browser-hole-ancestor):not([data-browser-hole]):not([data-ag-browser-hole-anc="true"]),html[data-ag-browser-pane-open="true"]:not(.ag-dynbg-active) [data-side-panel-strip]:not(.browser-hole-ancestor):not([data-browser-hole]):not([data-ag-browser-hole-anc="true"]),html[data-ag-browser-pane-open="true"]:not(.ag-dynbg-active) [class*="@container/titlebar"]:not(.browser-hole-ancestor):not([data-browser-hole]):not([data-ag-browser-hole-anc="true"]){background-color:var(--ag-host-chat-bg,var(--ag-host-theme-bg,var(--ag-host-bg,var(--background)))) !important;}',
         '.browser-hole-ancestor,[data-browser-hole]:not([data-browser-hole="false"]){background-color:transparent !important;background-image:none !important;}',
-        'html[data-ag-aux-panel-open="true"] [data-testid="window-controls-reserve"],html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"],html[data-ag-aux-panel-open="true"] [data-ag-top-ctrl-wrap="true"],html[data-ag-browser-pane-open="true"] [data-testid="window-controls-reserve"],html[data-ag-browser-pane-open="true"] [data-testid="custom-window-controls"],html[data-ag-browser-pane-open="true"] [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-testid="window-controls-reserve"],html.ag-dynbg-active [data-testid="custom-window-controls"],html.ag-dynbg-active [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
-        'html[data-ag-aux-panel-open="true"] [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible),html[data-ag-browser-pane-open="true"] [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html[data-ag-browser-pane-open="true"] [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html[data-ag-browser-pane-open="true"] [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html[data-ag-browser-pane-open="true"] [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible){background:transparent !important;background-color:transparent !important;background-image:none !important;box-shadow:none !important;}',
+        /* 全状态（含常规非思考态、侧栏开关态、浏览器分屏态、思考流光态、深浅与第三方主题）根除右上角窗口控制三键与侧栏切换键外层直角灰底色差 */
+        '[data-testid="window-controls-reserve"],[data-testid="custom-window-controls"],.window-controls,.window-controls-container,[data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
+        /* 仅常态去底块，100% 保留悬停/按下/键盘聚焦/激活展开的客户端原生圆角悬停胶囊及关闭键 #e81123 原生红底白字反馈 */
+        '[data-testid="toggle-maximize-pane"]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid="toggle-aux-sidebar"]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid*="toggle-side-panel" i]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid*="toggle-aux-pane" i]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid="custom-window-controls"] button:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid="custom-window-controls"] a:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid="window-controls-reserve"] button:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid="window-controls-reserve"] [role="button"]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-testid="window-controls-reserve"] a:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),.window-controls button:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),.window-controls [role="button"]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),.window-controls a:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),.window-controls-container button:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),.window-controls-container [role="button"]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),.window-controls-container a:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-ag-top-ctrl-wrap="true"] > button:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-ag-top-ctrl-wrap="true"] > [role="button"]:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]),[data-ag-top-ctrl-wrap="true"] > a:not(:hover):not(:active):not(:focus-visible):not([aria-pressed="true"]):not([data-state="open"]){background:transparent !important;background-color:transparent !important;background-image:none !important;box-shadow:none !important;}',
         /* 标签页模式保持宿主原生标签条按 --strip-row-height 撑满 46px，避免仅挂插件页签时高度塌陷与右上角按钮相交 */
         'html[data-ag-aux-panel-open="true"] [data-side-panel-strip],html[data-ag-browser-pane-open="true"] [data-side-panel-strip]{min-height:var(--strip-row-height,34px);}',
         /* 开启内置浏览器或右分屏窄宽态下优化主会话名称栏排版：标题搜索胶囊贴合文字自然收宽不空撑死灰长尾、留出拖拽呼吸区并保证右侧工具簇零挤压 */
@@ -6648,6 +6652,266 @@
         '[data-ag-aux-split-single="true"] > [data-side-panel-strip]{display:none !important;height:0 !important;min-height:0 !important;border:0 !important;padding:0 !important;margin:0 !important;overflow:hidden !important;}'
       ].join('\n');
       document.head.appendChild(st);
+      try { markHostTopRightControlWrappers({ skipEnsureStyles: true }); } catch { }
+    } catch { }
+  }
+
+  let topRightCtrlWrapDebounceTimer = null;
+
+  /**
+   * 卸载或挂起时清理全部右上角外层壳标记，还原纯净宿主 DOM。
+   */
+  function clearHostTopRightControlWrappers() {
+    try {
+      if (topRightCtrlWrapDebounceTimer != null) {
+        clearTimeout(topRightCtrlWrapDebounceTimer);
+        topRightCtrlWrapDebounceTimer = null;
+      }
+      if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+      for (const old of Array.from(document.querySelectorAll('[data-ag-top-ctrl-wrap="true"]') || [])) {
+        try { old?.removeAttribute?.('data-ag-top-ctrl-wrap'); } catch { }
+      }
+    } catch { }
+  }
+
+  /**
+   * 扫描并幂等标记右上角窗口控制三键（— ❐ ×）与侧栏切换键（[◫]）外层 1~3 层非按钮直角结构外壳。
+   * 严格排除按钮自身、插件节点、弹窗、左侧栏与主标题栏功能簇（如“打开 IDE”胶囊），
+   * 仅对位于窗口右上角区域（top <= 56, width <= 360, height <= 64, 圆角 < 10px）的外壳打标。
+   */
+  function markHostTopRightControlWrappers({ skipEnsureStyles = false } = {}) {
+    if (state.disposed || state.pluginSuspended) return 0;
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return 0;
+    try {
+      if (!skipEnsureStyles) ensureHostWorkspaceStyles();
+      const doc = document;
+      const win = typeof window !== 'undefined' ? window : null;
+      const vpW = Number(win?.innerWidth || doc.documentElement?.clientWidth || 0);
+      const isRealDom = isRealBrowserDomRuntime();
+
+      const isButtonLikeEl = (node) => {
+        if (!node || node.nodeType !== 1) return false;
+        const tag = String(node.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'A') return true;
+        return node.getAttribute?.('role') === 'button';
+      };
+
+      const isHiddenNode = (node) => {
+        if (!node || node.hidden || node.getAttribute?.('aria-hidden') === 'true') return true;
+        if (typeof win?.getComputedStyle === 'function') {
+          try {
+            const cs = win.getComputedStyle(node);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+          } catch { }
+        }
+        return false;
+      };
+
+      const safeRect = (node) => {
+        if (!node || typeof node.getBoundingClientRect !== 'function') return null;
+        try {
+          const r = node.getBoundingClientRect();
+          if (!r || !Number.isFinite(r.left) || !Number.isFinite(r.top)) return null;
+          const width = Number.isFinite(r.width) ? r.width : Math.max(0, (r.right || 0) - r.left);
+          const height = Number.isFinite(r.height) ? r.height : Math.max(0, (r.bottom || 0) - r.top);
+          const right = Number.isFinite(r.right) ? r.right : r.left + width;
+          const bottom = Number.isFinite(r.bottom) ? r.bottom : r.top + height;
+          return { left: r.left, top: r.top, right, bottom, width, height };
+        } catch {
+          return null;
+        }
+      };
+
+      const getWrapRadiusPx = (node) => {
+        if (!node || typeof win?.getComputedStyle !== 'function') return 0;
+        try {
+          const cs = win.getComputedStyle(node);
+          if (!cs) return 0;
+          const vals = [
+            cs.borderTopLeftRadius,
+            cs.borderTopRightRadius,
+            cs.borderBottomLeftRadius,
+            cs.borderBottomRightRadius,
+            cs.borderRadius
+          ]
+            .map((raw) => parseFloat(String(raw || '0')))
+            .filter((n) => Number.isFinite(n) && n >= 0);
+          return vals.length ? Math.max(...vals) : 0;
+        } catch {
+          return 0;
+        }
+      };
+
+      const TARGET_EXCLUDE_CLOSEST = '#ag-context-meter, [role="dialog"], .settings-modal-container, [data-testid="conversation-row-sidebar"], [role="navigation"], aside, .bg-sidebar';
+      const WRAP_EXCLUDE_SELF = '#ag-context-meter, [role="dialog"], .settings-modal-container, [data-testid="conversation-row-sidebar"], [role="navigation"], aside, .bg-sidebar, [data-testid="pane-titlebar-toolbar"], [data-testid="titlebar"], [data-testid="title-menu-bar"], [class*="@container/titlebar"], [data-side-panel-strip], [data-testid="aux-pane-split"], .agy-sheet, .agy-shell';
+      const WRAP_FORBIDDEN_DESCENDANT = '#ag-context-meter, #ag-topbar-ws-controls, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-testid="pane-titlebar-toolbar"], [data-testid="title-menu-bar"], [class*="@container/titlebar"]';
+      const WCO_ARIA_RE = /minimize|maximize|restore|close|最小化|最大化|还原|關閉|关闭/i;
+      const TARGET_TESTID_RE = /^(toggle-aux-sidebar|toggle-maximize-pane|window-controls-reserve|custom-window-controls)$|window-control|toggle-side-panel|toggle-aux-pane/i;
+
+      const isKnownTopRightControlBtn = (btn) => {
+        if (!btn) return false;
+        const tid = String(btn.getAttribute?.('data-testid') || '');
+        if (TARGET_TESTID_RE.test(tid)) return true;
+        const aria = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''}`.trim();
+        if (WCO_ARIA_RE.test(aria)) return true;
+        if (btn.closest?.('[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], .window-controls, .window-controls-container')) {
+          return true;
+        }
+        return false;
+      };
+
+      const hasUnrelatedActionButton = (wrapNode) => {
+        if (!wrapNode || typeof wrapNode.querySelectorAll !== 'function') return false;
+        try {
+          const btns = wrapNode.querySelectorAll('button, [role="button"], a');
+          for (const b of btns || []) {
+            if (!b || isKnownTopRightControlBtn(b)) continue;
+            // 带多字业务文案（如“打开 IDE”）或较宽的独立胶囊按钮不可混入右上角透明外壳
+            const txt = String(b.textContent || '').replace(/\s+/g, ' ').trim();
+            const br = safeRect(b);
+            if (txt.length >= 2 || (br && br.width > 56)) return true;
+          }
+        } catch { }
+        return false;
+      };
+
+      const isEligibleWrapNode = (node, { allowZeroRectFallback = false } = {}) => {
+        if (!node || node.nodeType !== 1 || node === doc.body || node === doc.documentElement) return false;
+        const tag = String(node.tagName || '').toUpperCase();
+        if (tag === 'HEADER' || tag === 'NAV' || tag === 'ASIDE' || tag === 'MAIN' || tag === 'SECTION' || tag === 'FOOTER') return false;
+        if (isButtonLikeEl(node) || isHiddenNode(node)) return false;
+        try {
+          if (node.closest?.(TARGET_EXCLUDE_CLOSEST)) return false;
+          if (node.matches?.(WRAP_EXCLUDE_SELF)) return false;
+          if (node.querySelector?.(WRAP_FORBIDDEN_DESCENDANT)) return false;
+        } catch { }
+        if (hasUnrelatedActionButton(node)) return false;
+
+        const r = safeRect(node);
+        if (r && r.width > 0 && r.height > 0) {
+          if (r.top > 56 || r.bottom <= 0) return false;
+          if (r.width > 360 || r.height > 64) return false;
+          if (vpW > 0 && r.right < vpW - 420) return false;
+        } else if (isRealDom || !allowZeroRectFallback) {
+          return false;
+        }
+        const rad = getWrapRadiusPx(node);
+        if (rad >= 10) return false;
+        return true;
+      };
+
+      const nextWraps = new Set();
+      const collectAncestorWraps = (startNode, maxHops = 3, allowZeroRectFallback = false) => {
+        let cur = startNode;
+        let hops = 0;
+        while (cur && hops < maxHops && cur !== doc.body && cur !== doc.documentElement) {
+          if (!isEligibleWrapNode(cur, { allowZeroRectFallback: allowZeroRectFallback && hops === 0 })) {
+            break;
+          }
+          nextWraps.add(cur);
+          cur = cur.parentElement;
+          hops += 1;
+        }
+      };
+
+      // 1) 显式侧栏切换键与窗口控制区容器及外层 1~3 层非按钮直角外壳
+      const explicitSelector = [
+        '[data-testid="toggle-aux-sidebar"]',
+        '[data-testid="toggle-maximize-pane"]',
+        '[data-testid="window-controls-reserve"]',
+        '[data-testid="custom-window-controls"]',
+        '[data-testid*="window-control" i]',
+        '.window-controls',
+        '.window-controls-container',
+        '[data-testid*="toggle-side-panel" i]',
+        '[data-testid*="toggle-aux-pane" i]'
+      ].join(', ');
+      let explicitNodes = [];
+      try { explicitNodes = Array.from(doc.querySelectorAll(explicitSelector) || []); } catch { }
+      for (const node of explicitNodes) {
+        if (!node || isHiddenNode(node)) continue;
+        try { if (node.closest?.(TARGET_EXCLUDE_CLOSEST)) continue; } catch { }
+        if (!isButtonLikeEl(node) && isEligibleWrapNode(node, { allowZeroRectFallback: true })) {
+          nextWraps.add(node);
+        }
+        collectAncestorWraps(node.parentElement, 3, true);
+      }
+
+      // 2) 通过中英文 Minimize / Maximize / Restore / Close aria-label 定位无 data-testid 的自绘窗口三键外壳
+      const wcoAriaSelector = [
+        '[aria-label="Minimize" i]', '[aria-label="Maximize" i]', '[aria-label="Restore" i]', '[aria-label="Close" i]',
+        '[aria-label*="Minimize" i]', '[aria-label*="Maximize" i]', '[aria-label*="Restore" i]', '[aria-label*="Close" i]',
+        '[aria-label="最小化"]', '[aria-label="最大化"]', '[aria-label="还原"]', '[aria-label="关闭"]', '[aria-label="關閉"]',
+        '[aria-label*="最小化"]', '[aria-label*="最大化"]', '[aria-label*="还原"]', '[aria-label*="关闭"]', '[aria-label*="關閉"]'
+      ].join(', ');
+      let wcoAriaNodes = [];
+      try { wcoAriaNodes = Array.from(doc.querySelectorAll(wcoAriaSelector) || []); } catch { }
+      for (const node of wcoAriaNodes) {
+        if (!node || isHiddenNode(node)) continue;
+        try {
+          if (node.closest?.(`${TARGET_EXCLUDE_CLOSEST}, [data-side-panel-strip], [data-testid="pane-titlebar-toolbar"]`)) continue;
+        } catch { }
+        const nr = safeRect(node);
+        if (!nr || nr.width <= 0 || nr.height <= 0) continue;
+        if (nr.top > 56 || nr.height > 56 || nr.width > 120) continue;
+        if (vpW > 0 && nr.right < vpW - 260) continue;
+        // 避免单颗页内关闭按钮误触发：若仅匹配 Close/关闭，需处于窗口最右端或同父级存在 >= 2 颗窗口控制按钮
+        const ariaStr = String(node.getAttribute?.('aria-label') || '');
+        const isOnlyClose = /close|关闭|關閉/i.test(ariaStr) && !/minimize|maximize|restore|最小化|最大化|还原/i.test(ariaStr);
+        if (isOnlyClose) {
+          const parentBtns = Array.from(node.parentElement?.querySelectorAll?.('button, [role="button"], a') || []);
+          const wcoSiblingCount = parentBtns.filter((b) => isKnownTopRightControlBtn(b)).length;
+          const nearRightEdge = vpW <= 0 || nr.right >= vpW - 80;
+          if (wcoSiblingCount < 2 && !nearRightEdge) continue;
+        }
+        collectAncestorWraps(node.parentElement, 3, false);
+      }
+
+      // 3) 兜底识别紧贴窗口最右上角（top <= 8, right >= vpW - 4, 72 <= w <= 220, 24 <= h <= 56, 圆角 < 10px）的 2~4 键控制壳
+      if (vpW > 0) {
+        let topDivs = [];
+        try {
+          topDivs = Array.from(doc.querySelectorAll('header div, [data-testid="titlebar"] div, [data-testid="title-menu-bar"] div, .agy-shell > div:first-child div, .agy-sheet > div div, body > div div') || []);
+        } catch { }
+        for (const d of topDivs) {
+          if (!d || nextWraps.has(d)) continue;
+          const dr = safeRect(d);
+          if (!dr || dr.top > 8 || dr.right < vpW - 4 || dr.width < 72 || dr.width > 220 || dr.height < 24 || dr.height > 56) continue;
+          const btnCnt = d.querySelectorAll?.('button, [role="button"], a')?.length || 0;
+          if (btnCnt < 2 || btnCnt > 4) continue;
+          if (!isEligibleWrapNode(d, { allowZeroRectFallback: false })) continue;
+          nextWraps.add(d);
+          collectAncestorWraps(d.parentElement, 2, false);
+        }
+      }
+
+      // 4) 幂等差分写入并移除已过期的旧标记，避免触发 MutationObserver 循环
+      for (const old of Array.from(doc.querySelectorAll('[data-ag-top-ctrl-wrap="true"]') || [])) {
+        if (!nextWraps.has(old)) {
+          try { old.removeAttribute?.('data-ag-top-ctrl-wrap'); } catch { }
+        }
+      }
+      for (const w of nextWraps) {
+        if (w.getAttribute?.('data-ag-top-ctrl-wrap') !== 'true') {
+          try { w.setAttribute?.('data-ag-top-ctrl-wrap', 'true'); } catch { }
+        }
+      }
+      return nextWraps.size;
+    } catch {
+      return 0;
+    }
+  }
+
+  function scheduleMarkHostTopRightControlWrappers(delayMs = 80) {
+    if (state.disposed || state.pluginSuspended) return;
+    try {
+      if (topRightCtrlWrapDebounceTimer != null) return;
+      topRightCtrlWrapDebounceTimer = setTimeout(() => {
+        topRightCtrlWrapDebounceTimer = null;
+        if (!state.disposed && !state.pluginSuspended) {
+          markHostTopRightControlWrappers();
+        }
+      }, Math.max(0, Number(delayMs) || 0));
     } catch { }
   }
 
@@ -6820,12 +7084,7 @@
             anc.setAttribute('data-ag-aux-meter-host', 'true');
           }
         }
-        for (const ctrl of Array.from(document.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid="toggle-maximize-pane"], [data-testid="window-controls-reserve"]') || [])) {
-          const p = ctrl?.parentElement;
-          if (p && p.tagName === 'DIV' && p.getAttribute?.('data-ag-top-ctrl-wrap') !== 'true') {
-            p.setAttribute('data-ag-top-ctrl-wrap', 'true');
-          }
-        }
+        markHostTopRightControlWrappers({ skipEnsureStyles: true });
       }
       if (targetSingleScope && targetSingleScope.getAttribute?.('data-ag-aux-split-single') !== 'true') {
         targetSingleScope.setAttribute('data-ag-aux-split-single', 'true');
@@ -6848,6 +7107,10 @@
   activeDisposers.add(() => {
     try { syncHostAuxTopRightFusionState({ active: false, splitSingle: false, auxEl: null }); } catch { }
     try { syncNativeBrowserPaneOpenState(true); } catch { }
+    try { clearHostTopRightControlWrappers(); } catch { }
+  });
+  earlyDisposeHooks.push(() => {
+    try { clearHostTopRightControlWrappers(); } catch { }
   });
 
   /**
@@ -7370,6 +7633,7 @@
     removeHostAuxOwnedNodes();
     cleanupMultiSessionPaneArtifacts({ forceClearSizing: true });
     if (removeStyles) {
+      clearHostTopRightControlWrappers();
       try { document.getElementById(HOST_WS_STYLE_ID)?.remove?.(); } catch { }
     }
   }
@@ -15607,6 +15871,8 @@
       return;
     }
     if (isCompactModeWithoutFullOverlay()) {
+      ensureHostWorkspaceStyles();
+      markHostTopRightControlWrappers({ skipEnsureStyles: true });
       applyCompactSilentHostShell();
       const auxBar = el('dock-aux-context-bar');
       if (auxBar) auxBar.hidden = true;
@@ -15614,6 +15880,8 @@
       try { syncDockPositionUi(); } catch { }
       return;
     }
+    ensureHostWorkspaceStyles();
+    markHostTopRightControlWrappers({ skipEnsureStyles: true });
     clearCompactSilentHostShellInlineStyles();
     dockFallbackReason = '';
 
@@ -16960,6 +17228,7 @@
 
     if (needTargetedResync || layoutSigChanged) {
       syncTargetedClassStyleObservers();
+      scheduleMarkHostTopRightControlWrappers(60);
     }
 
     if (!layoutSigChanged) {
@@ -17458,6 +17727,7 @@
     try { if (dockPosition === 'aux' && !dockFallbackReason) syncAuxHostCoexistence(); } catch { }
     try { syncMultiSessionWorkspacePanes(); } catch { }
     try { applyOrbPositionToDom(); } catch { }
+    try { scheduleMarkHostTopRightControlWrappers(80); } catch { }
   };
 
   function isNodeOnWorkspaceSplitter(targetNode) {
@@ -49339,6 +49609,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return { active: false };
     }
     try { syncOverviewModeToggle(); } catch { }
+    try { ensureHostWorkspaceStyles(); markHostTopRightControlWrappers({ skipEnsureStyles: true }); } catch { }
     if (displayMode !== 'compact') {
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
       try { compactTopbarCtrl?.unmount?.(); } catch { }
@@ -68963,8 +69234,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (id !== prevRoute || layoutChanged || paneCountChanged) {
       invalidateHostLayoutSignature();
       marketplaceRecheckForced = true;
+      scheduleMarkHostTopRightControlWrappers(60);
     }
     const tickViewportLocSig = `${typeof window !== 'undefined' ? Math.round(Number(window.innerWidth || 0)) : 0}x${typeof window !== 'undefined' ? Math.round(Number(window.innerHeight || 0)) : 0}|${typeof location !== 'undefined' ? String(location.pathname || '') : ''}|${typeof location !== 'undefined' ? String(location.hash || '') : ''}`;
+    if (tickViewportLocSig !== lastTickViewportLocSig) {
+      scheduleMarkHostTopRightControlWrappers(60);
+    }
     const needTickLayoutCheck = !host.isConnected
       || layoutMeasurementDirty
       || hostLayoutDomDirty
@@ -69443,6 +69718,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     runWithFeedback,
     showFeedbackToast,
     ensureUiFeedbackStyles,
+    markHostTopRightControlWrappers,
+    clearHostTopRightControlWrappers,
     showPanel: target => showPanel(target),
     isPluginSuspended: () => Boolean(state.pluginSuspended || pluginToggleGate?.isSuspended?.()),
     ensureAlive: () => {
@@ -71708,6 +71985,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         state.pluginSuspended = false;
         try { if (host && host.style) host.style.display = ''; } catch { }
         try { if (host && !host.isConnected && (document.body || document.documentElement)) (document.body || document.documentElement).appendChild(host); } catch { }
+        try { ensureHostWorkspaceStyles(); markHostTopRightControlWrappers({ skipEnsureStyles: true }); } catch { }
         try { ensureHostDocked(); } catch { }
         try { if (showComposerQuotaSummary || radialBottombarEnabled) ensureComposerStatusBarMounted(); } catch { }
         try { render(); } catch { }
