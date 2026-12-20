@@ -1801,25 +1801,30 @@ function omQuotaActivityStyles() {
     }
     .om-qa-toolbar { justify-content:space-between; gap:8px }
     .om-qa-btn, .om-qa-date, .om-qa-pool {
-      appearance:auto; box-sizing:border-box; font:inherit; font-size:12px; color:var(--om-hm-text); line-height:1.35;
+      appearance:auto; box-sizing:border-box; font:inherit; font-size:12px; font-weight:400; color:var(--om-hm-text); line-height:1.35;
+      font-variant-numeric:tabular-nums;
       border:1px solid var(--om-hm-border); border-radius:7px; background:var(--om-hm-surface); min-height:28px;
-      max-width:100%; padding:4px 8px; cursor:pointer
+      max-width:100%; padding:4px 8px; cursor:pointer;
+      transition:border-color .15s ease, background-color .15s ease, transform .12s ease
     }
     .om-qa-date { cursor:text }
     .om-qa-pool option { background:var(--card,#1c1c21) }
     .om-hm-wrap[data-theme=light] .om-qa-pool option { background:var(--card,#fff) }
     .om-qa-btn[aria-pressed=true] {
-      font-weight:550; border-color:var(--om-hm-accent);
-      background:color-mix(in srgb,var(--om-hm-accent) 13%,var(--om-hm-surface))
+      font-weight:500; border-color:color-mix(in srgb,var(--om-hm-accent) 48%,var(--om-hm-border));
+      background:color-mix(in srgb,var(--om-hm-accent) 11%,var(--om-hm-surface))
     }
     .om-qa-btn:not(:disabled):hover, .om-qa-pool:hover { border-color:var(--om-hm-text) }
+    .om-qa-btn:active:not(:disabled) { transform:scale(0.97) }
     .om-qa-btn:disabled, .om-qa-pool:disabled { opacity:.62; cursor:default }
     .om-qa-btn[data-qa-toggle]::before {
       display:inline-block; content:''; width:10px; height:10px; border-radius:50%; margin-inline-end:6px;
       background:var(--qa-key); box-shadow:0 0 0 1px var(--om-hm-border)
     }
     .om-qa-btn[data-qa-toggle][aria-pressed=false]::before { background:transparent; box-shadow:0 0 0 1px currentColor }
-    .om-qa strong { font-weight:550 }
+    .om-qa strong, .om-qa-detail strong, .om-qa-capacity strong, .om-qa-readout strong, .om-qa-extras strong, .om-hm-day-detail strong {
+      font-weight:500; font-variant-numeric:tabular-nums
+    }
     .om-qa :focus-visible, .om-qa-tools :focus-visible {
       outline:2px solid var(--om-hm-text); outline-offset:2px; position:relative; z-index:1
     }
@@ -1852,7 +1857,8 @@ function omQuotaActivityStyles() {
       .om-v-c4-buckets.is-cols-5 { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
     .om-qa-detail, .om-qa-readout {
-      border:1px solid var(--om-hm-border); border-radius:10px; padding:12px; background:var(--om-hm-surface)
+      border:1px solid var(--om-hm-border); border-radius:10px; padding:12px; background:var(--om-hm-surface);
+      font-variant-numeric:tabular-nums
     }
     .om-hm-day-detail > .om-qa-detail {
       border:0; border-radius:0; padding:0; background:transparent; margin-top:6px
@@ -1860,24 +1866,27 @@ function omQuotaActivityStyles() {
     .om-qa-detail, .om-qa-slot { display:grid; gap:10px }
     .om-qa-slots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr)); gap:12px }
     .om-qa-slot { gap:5px; overflow-wrap:anywhere }
+    .om-qa-slot > span { font-size:11.5px; color:var(--om-hm-muted); line-height:1.35 }
+    .om-qa-slot > strong { font-size:13px; color:var(--om-hm-text); line-height:1.35 }
     .om-qa-readout { gap:8px 16px }
     .om-qa-track { width:100%; height:5px; border-radius:4px; background:var(--om-hm-border); overflow:hidden }
     .om-qa-track i { display:block; height:100%; border-radius:inherit; background:var(--om-hm-accent) }
     .om-qa-chart { display:block; width:100%; height:auto; max-height:360px; overflow:visible; direction:ltr }
-    .om-qa-chart text { font:inherit; font-size:11px; fill:var(--om-hm-text) }
+    .om-qa-chart text { font:inherit; font-size:11px; fill:var(--om-hm-text); font-variant-numeric:tabular-nums }
     .om-qa-chart rect { cursor:crosshair; touch-action:pan-y }
     .om-qa-capacity { padding:10px 0 2px; border-top:1px solid var(--om-hm-border); overflow-wrap:anywhere; line-height:1.5; font-size:12px; color:var(--om-hm-text); font-variant-numeric:tabular-nums }
-    .om-qa-capacity > summary { cursor:pointer; color:var(--om-hm-text); width:fit-content; max-width:100% }
+    .om-qa-capacity > summary { cursor:pointer; font-weight:500; color:var(--om-hm-text); width:fit-content; max-width:100% }
     .om-qa-capacity > summary:focus-visible { outline:2px solid var(--om-hm-accent); outline-offset:2px }
-    .om-qa-capacity > summary strong { margin-inline-start:6px }
-    .om-qa-capacity > summary .om-qa-note { display:block; margin-top:3px }
+    .om-qa-capacity > summary strong { margin-inline-start:6px; font-weight:500 }
+    .om-qa-capacity > summary .om-qa-note { display:block; margin-top:3px; font-weight:400 }
     .om-qa-capacity[open] > summary, .om-qa-rate { margin-bottom:5px }
     .om-qa-rate { margin-top:4px }
     .om-qa-models { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); gap:8px; margin:8px 0 }
-    .om-qa-model { display:grid; gap:2px; padding:8px 12px; border-radius:7px; background:var(--om-hm-surface); border:1px solid var(--om-hm-border) }
-    .om-qa-model strong { font-size:14px; direction:ltr; unicode-bidi:isolate; text-align:match-parent }
-    .om-qa-note { font-size:12px; color:var(--om-hm-muted); line-height:1.5; margin:0 }
-    .om-qa-error { font-size:11px; color:var(--om-hm-text); font-weight:550; margin-top:4px }
+    .om-qa-model { display:grid; gap:3px; padding:8px 12px; border-radius:7px; background:var(--om-hm-surface); border:1px solid var(--om-hm-border) }
+    .om-qa-model bdi { font-size:11.5px; color:var(--om-hm-muted); font-weight:400 }
+    .om-qa-model strong { font-size:13.5px; font-weight:500; font-variant-numeric:tabular-nums; direction:ltr; unicode-bidi:isolate; text-align:match-parent }
+    .om-qa-note { font-size:12px; color:var(--om-hm-muted); line-height:1.5; margin:0; font-weight:400 }
+    .om-qa-error { font-size:11px; color:var(--om-hm-text); font-weight:500; margin-top:4px }
     .om-qa-threshold-inp[aria-invalid=true] { outline:1.5px solid var(--om-hm-accent); border-radius:3px }
     @media (forced-colors:active) {
       .om-hm-cell[data-observed=true], .om-v-d1-cell[data-observed=true], .om-v-d2-day[data-observed=true], .om-qa-btn[aria-pressed=true] { border:2px solid Highlight }

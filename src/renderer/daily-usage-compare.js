@@ -421,7 +421,7 @@
     return sum;
   }
 
-  const ratio = (tokens, pp) => (Number.isFinite(tokens) && Number.isFinite(pp) && pp > 0.05 ? tokens / pp : null);
+  const ratio = (tokens, pp) => (Number.isFinite(tokens) && tokens > 0 && Number.isFinite(pp) && pp > 0.05 ? tokens / pp : null);
   const diff = (a, b) => (Number.isFinite(a) && Number.isFinite(b) ? a - b : null);
 
   /**
