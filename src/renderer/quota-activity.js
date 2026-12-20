@@ -1396,12 +1396,13 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const safeRef = Math.max(0.0001, totalRef);
     const sumVal = arr => arr.reduce((s, x) => s + (x.observed ? x.tokens : 0), 0);
     const rawRanges = scaleSpec.rawRangeLabels || scaleSpec.rangeLabels;
+    const zeroTitle = `${omQuotaIsolateMath('0%', st.lang)} / ${t('unobserved')}`;
     const defs = [
-      { id: 'l4', name: omQuotaIsolateMath(`L4 · ${rawRanges[4]}`, st.lang), arr: groups.l4, dot: 'var(--om-hm-lvl-4)' },
-      { id: 'l3', name: omQuotaIsolateMath(`L3 · ${rawRanges[3]}`, st.lang), arr: groups.l3, dot: 'var(--om-hm-lvl-3)' },
-      { id: 'l2', name: omQuotaIsolateMath(`L2 · ${rawRanges[2]}`, st.lang), arr: groups.l2, dot: 'var(--om-hm-lvl-2)' },
-      { id: 'l1', name: omQuotaIsolateMath(`L1 · ${rawRanges[1]}`, st.lang), arr: groups.l1, dot: 'var(--om-hm-lvl-1)' },
-      { id: 'zero', name: `${omQuotaIsolateMath('0%', st.lang)} / ${t('unobserved')}`, arr: groups.zero, dot: 'var(--om-hm-lvl-0)' }
+      { id: 'l4', name: omQuotaIsolateMath(`L4 · ${rawRanges[4]}`, st.lang), title: omQuotaIsolateMath(`L4 · ${rawRanges[4]}`, st.lang), exactRange: rawRanges[4], arr: groups.l4, dot: 'var(--om-hm-lvl-4)' },
+      { id: 'l3', name: omQuotaIsolateMath(`L3 · ${rawRanges[3]}`, st.lang), title: omQuotaIsolateMath(`L3 · ${rawRanges[3]}`, st.lang), exactRange: rawRanges[3], arr: groups.l3, dot: 'var(--om-hm-lvl-3)' },
+      { id: 'l2', name: omQuotaIsolateMath(`L2 · ${rawRanges[2]}`, st.lang), title: omQuotaIsolateMath(`L2 · ${rawRanges[2]}`, st.lang), exactRange: rawRanges[2], arr: groups.l2, dot: 'var(--om-hm-lvl-2)' },
+      { id: 'l1', name: omQuotaIsolateMath(`L1 · ${rawRanges[1]}`, st.lang), title: omQuotaIsolateMath(`L1 · ${rawRanges[1]}`, st.lang), exactRange: rawRanges[1], arr: groups.l1, dot: 'var(--om-hm-lvl-1)' },
+      { id: 'zero', name: zeroTitle, title: zeroTitle, exactRange: rawRanges[0] || '0%', arr: groups.zero, dot: 'var(--om-hm-lvl-0)' }
     ].map(b => {
       const val = sumVal(b.arr);
       return { ...b, days: b.arr.length, tokens: val, pct: totalRef > 0 ? ((val / safeRef) * 100).toFixed(1) : '0.0' };
@@ -1672,6 +1673,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         if (!card) continue;
         card.setAttribute('data-bucket-tokens', String(b.tokens));
         card.setAttribute('data-bucket-days', String(b.days));
+        if (b.exactRange) card.setAttribute('data-range-label', b.exactRange);
+        if (b.title) card.title = b.title;
         const nameEl = card.querySelector?.('[data-om-v-bucket-name="true"]');
         const valEl = card.querySelector?.('[data-om-v-bucket-val="true"]');
         const subEl = card.querySelector?.('[data-om-v-bucket-sub="true"]');

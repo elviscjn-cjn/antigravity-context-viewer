@@ -85,6 +85,10 @@ function readVerifiedRendererSource(dir, fileName) {
   return raw.replace(/\r\n/g, '\n');
 }
 
+function stripIdeExcludedBlocks(src) {
+  return String(src || '').replace(/\/\/\s*@ag-ide-exclude-start:[^\n]*\n[\s\S]*?\/\/\s*@ag-ide-exclude-end:[^\n]*(?:\n|$)/g, '');
+}
+
 function buildRenderer(options = {}) {
   const isIdeTarget = options.target === 'ide';
   const effRootDir = options.rootDir ? path.resolve(options.rootDir) : rootDir;
@@ -129,7 +133,8 @@ function buildRenderer(options = {}) {
   i18n = i18n.replace('/* @INSERT_PANEL_LOCALES */ {}', () => localeBundlesJson);
   const budgetEngine = readVerifiedRendererSource(effSrcDir, 'context-budget-engine.js').trim();
   const dropdown = readVerifiedRendererSource(effSrcDir, 'dropdown.js').trim();
-  const heatmap = readVerifiedRendererSource(effSrcDir, 'heatmap.js').trim();
+  const rawHeatmap = readVerifiedRendererSource(effSrcDir, 'heatmap.js').trim();
+  const heatmap = isIdeTarget ? stripIdeExcludedBlocks(rawHeatmap).trim() : rawHeatmap;
   const dashboardGrid = readVerifiedRendererSource(effSrcDir, 'dashboard-grid.js').trim();
   const nextPrompt = shouldIncludeModule('next-prompt.js')
     ? readVerifiedRendererSource(effSrcDir, 'next-prompt.js').trim()

@@ -1765,6 +1765,7 @@ function omHmBuildClassicScaleSpec(positiveValues, thresholdCfg) {
   };
 }
 
+// @ag-ide-exclude-start: profile-heatmap
 const OM_ACTIVITY_SUBVIEW_I18N = {
   'zh-CN': {
     daily_classic_label: '经典热力图',
@@ -11481,6 +11482,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             btn.setAttribute('data-om-v-bucket', b.id);
             btn.setAttribute('data-bucket-tokens', String(b.tokens));
             btn.setAttribute('data-bucket-days', String(b.days));
+            if (b.exactRange) btn.setAttribute('data-range-label', b.exactRange);
+            if (b.title) btn.title = b.title;
             const hRow = doc.createElement('div');
             hRow.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:11px;color:var(--om-hm-muted);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
             const dot = doc.createElement('span');
@@ -13027,3 +13030,4 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 if (typeof window !== 'undefined') {
   window.renderProfileHeatmapInto = renderProfileHeatmapInto;
 }
+// @ag-ide-exclude-end: profile-heatmap

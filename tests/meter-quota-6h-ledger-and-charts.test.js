@@ -2470,6 +2470,11 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
   ctrl.setSubview('all', 'cum_4');
   assert.doesNotMatch(get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' '), /Total Tokens/);
   assert.ok(all('[data-quota-day-cell="true"]').every(el => (el.getAttribute('data-heat-color') || '').startsWith('#')));
+  for (const b of ['l4', 'l3', 'l2', 'l1', 'zero']) {
+    const card = get('[data-om-v-bucket="' + b + '"]');
+    assert.ok(card.getAttribute('data-range-label') && card.getAttribute('data-range-label') !== 'undefined');
+    assert.ok(card.title && card.title !== 'undefined');
+  }
 
   // 5. Arabic RTL math isolation on drawer rangeLabels, legend, cum_4 buckets, and cum_1 ruler
   ctrl.setLang('ar');
