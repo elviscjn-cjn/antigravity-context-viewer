@@ -434,6 +434,160 @@
     }
   }
 
+  function qbRemoveNode(node) {
+    if (!node) return;
+    if (typeof node.remove === 'function') {
+      node.remove();
+      return;
+    }
+    const parent = node.parentNode || node.parentElement;
+    if (parent && typeof parent.removeChild === 'function') {
+      parent.removeChild(node);
+    }
+  }
+
+  const QB_AUTOSTART_PALETTES = Object.freeze({
+    dark: Object.freeze({
+      armed: Object.freeze({ bg: 'rgba(52, 211, 153, 0.14)', border: 'rgba(52, 211, 153, 0.42)', text: '#6EE7B7' }),
+      in_flight: Object.freeze({ bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.45)', text: '#7DD3FC' }),
+      cooldown: Object.freeze({ bg: 'rgba(245, 158, 11, 0.16)', border: 'rgba(245, 158, 11, 0.46)', text: '#FCD34D' }),
+      paused: Object.freeze({ bg: 'rgba(239, 68, 68, 0.16)', border: 'rgba(239, 68, 68, 0.48)', text: '#FCA5A5' })
+    }),
+    light: Object.freeze({
+      armed: Object.freeze({ bg: '#ECFDF5', border: '#6EE7B7', text: '#065F46' }),
+      in_flight: Object.freeze({ bg: '#E0F2FE', border: '#7DD3FC', text: '#075985' }),
+      cooldown: Object.freeze({ bg: '#FEF3C7', border: '#FCD34D', text: '#92400E' }),
+      paused: Object.freeze({ bg: '#FEE2E2', border: '#FCA5A5', text: '#991B1B' })
+    })
+  });
+
+  function qbFormatAutoStartDuration(ms) {
+    const safeMs = Number(ms);
+    if (!Number.isFinite(safeMs) || safeMs <= 0) return '';
+    if (typeof formatCountdownMsCompact === 'function') {
+      return formatCountdownMsCompact(safeMs);
+    }
+    if (safeMs >= 60000) {
+      const totalMins = Math.floor(safeMs / 60000);
+      const d = Math.floor(totalMins / 1440);
+      const h = Math.floor((totalMins % 1440) / 60);
+      const m = totalMins % 60;
+      if (d > 0) return t('duration.dayHr', { d, h });
+      if (h > 0) return t('duration.hrMin', { h, m });
+      return t('duration.min', { m });
+    }
+    return t('duration.sec', { s: Math.max(1, Math.ceil(safeMs / 1000)) });
+  }
+
+  function qbReadAutoStartSummary(accountScopeKey, nowMs, opts = {}) {
+    if (opts && Object.prototype.hasOwnProperty.call(opts, 'quotaAutoStartSummary')) {
+      const explicit = opts.quotaAutoStartSummary;
+      return (explicit && typeof explicit === 'object') ? explicit : null;
+    }
+    const getter = typeof opts?.getQuotaAutoStartSummary === 'function'
+      ? opts.getQuotaAutoStartSummary
+      : (typeof getQuotaAutoStartSummary === 'function'
+        ? getQuotaAutoStartSummary
+        : (typeof globalThis !== 'undefined' && typeof globalThis.__AGContextMeter?.getQuotaAutoStartSummary === 'function'
+          ? globalThis.__AGContextMeter.getQuotaAutoStartSummary
+          : null));
+    if (!getter) return null;
+    try {
+      const res = getter(accountScopeKey || null, nowMs);
+      return (res && typeof res === 'object') ? res : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function qbFormatAutoStartBadgeCopy(badge, nowMs, clickable) {
+    if (!badge || !badge.state) return null;
+    const remMs = Number.isFinite(Number(badge.untilMs)) ? Math.max(0, Number(badge.untilMs) - nowMs) : 0;
+    const timeStr = remMs > 0 ? qbFormatAutoStartDuration(remMs) : '';
+    let label = '';
+    let baseTip = '';
+    if (badge.state === 'armed') {
+      label = t('quota.board.autoStartArmed');
+      baseTip = t('quota.board.autoStartArmedTip');
+    } else if (badge.state === 'in_flight') {
+      label = t('quota.board.autoStartChecking');
+      baseTip = t('quota.board.autoStartCheckingTip');
+    } else if (badge.state === 'cooldown') {
+      label = timeStr ? t('quota.board.autoStartCooldown', { time: timeStr }) : t('ns.qProbe.inCooldown');
+      baseTip = timeStr ? t('quota.board.autoStartCooldownTip', { time: timeStr }) : t('ns.qProbe.inCooldown');
+    } else if (badge.state === 'paused') {
+      label = t('quota.board.autoStartPaused');
+      const tipCore = t('quota.board.autoStartPausedTip');
+      baseTip = timeStr ? `${tipCore} · ${timeStr}` : tipCore;
+    } else {
+      return null;
+    }
+    const cleanLabel = qbStripParensForDisplay(label);
+    const cleanBase = qbStripParensForDisplay(baseTip);
+    const actionHint = clickable ? qbStripParensForDisplay(t('quota.board.autoStartOpenSettings')) : '';
+    const title = actionHint ? `${cleanBase} · ${actionHint}` : cleanBase;
+    const ariaLabel = title && title !== cleanLabel ? `${cleanLabel} · ${title}` : cleanLabel;
+    return { label: cleanLabel, title, ariaLabel };
+  }
+
+  function qbResolveRowAutoStartBadge(rowInfo, summary, nowMs) {
+    if (!summary || typeof summary !== 'object' || summary.weeklyEnabled !== true) return null;
+    if (!rowInfo || rowInfo.noPermission) return null;
+    const poolKey = rowInfo.poolKey || null;
+    const windowKey = rowInfo.windowKey || null;
+    if (!poolKey || (windowKey !== 'weekly' && windowKey !== '5h')) return null;
+    if (windowKey === '5h' && summary.fiveHourEnabled !== true) return null;
+
+    const poolSummary = summary.pools && typeof summary.pools === 'object' ? summary.pools[poolKey] : null;
+    if (!poolSummary || poolSummary.selected !== true) return null;
+    const winSummary = poolSummary.windows && typeof poolSummary.windows === 'object' ? poolSummary.windows[windowKey] : null;
+    if (!winSummary || winSummary.enabled !== true) return null;
+
+    let state = String(winSummary.state || 'off');
+    let reason = String(winSummary.reason || '');
+    let untilMs = qbNormalizeEpochMsOrNull(winSummary.untilMs);
+    const accountBlocked = summary.accountBlocked === true;
+    if (accountBlocked && state !== 'off') {
+      state = 'paused';
+      reason = String(summary.accountBlockedReason || reason || 'account_blocked');
+      untilMs = qbNormalizeEpochMsOrNull(summary.accountBlockedUntilMs) ?? untilMs;
+    }
+    if (state === 'off') return null;
+
+    const pctVal = qbFiniteNumOrNull(rowInfo.pct);
+    const resetMs = qbNormalizeEpochMsOrNull(rowInfo.resetAtMs);
+    const isWindowStarted = Boolean(rowInfo.hasResetTime && resetMs !== null && resetMs > nowMs);
+    const isFullUnstarted = Boolean(!rowInfo.noPermission && !rowInfo.unknown && pctVal !== null && pctVal >= 99.99 && !isWindowStarted);
+
+    if ((state === 'cooldown' || state === 'paused') && untilMs !== null && untilMs <= nowMs) {
+      state = 'armed';
+      reason = '';
+      untilMs = null;
+    }
+
+    if (state === 'armed') {
+      if (!isFullUnstarted) return null;
+    } else if (state !== 'in_flight' && state !== 'cooldown' && state !== 'paused') {
+      return null;
+    }
+
+    const badge = {
+      state,
+      reason,
+      untilMs,
+      poolKey,
+      windowKey,
+      isFullUnstarted,
+      accountBlocked,
+      resolvedAtMs: nowMs
+    };
+    const copy = qbFormatAutoStartBadgeCopy(badge, nowMs, false);
+    if (!copy) return null;
+    badge.label = copy.label;
+    badge.title = copy.title;
+    return badge;
+  }
+
   function qbParseCssColorLuminance(raw) {
     if (!raw || typeof raw !== 'string') return null;
     const s = raw.trim();
@@ -928,6 +1082,8 @@
     const safeNowMs = qbNormalizeEpochMsOrNull(nowMs) ?? Date.now();
     const paceSuppressed = Boolean(opts.paceSuppressed);
     const coreRef = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : (globalThis.__AGContextMeterCore || null);
+    const accountScopeKey = opts.accountScopeKey || view?.accountScopeKey || (typeof quotaState !== 'undefined' ? quotaState?.accountScopeKey : null) || null;
+    const autoStartSummary = qbReadAutoStartSummary(accountScopeKey, safeNowMs, opts);
 
     // 独立池（Carbon / Argon）不得抢占 Gemini 主池位置，固定进入 extraPools 独立展示
     const isStandaloneGeminiVariant = (p) => {
@@ -1097,6 +1253,17 @@
         }
       }
 
+      const normalizedWindowKey = normWindowTag === '7d' ? 'weekly' : (normWindowTag === '5h' ? '5h' : (normWindowTag === '24h' ? 'daily' : (bucket?.windowKey || '5h')));
+      const autoStartBadge = qbResolveRowAutoStartBadge({
+        poolKey: pool?.poolKey || null,
+        windowKey: normalizedWindowKey,
+        pct,
+        unknown,
+        noPermission,
+        hasResetTime,
+        resetAtMs
+      }, autoStartSummary, safeNowMs);
+
       return {
         id: rowId,
         paletteId,
@@ -1105,9 +1272,10 @@
         groupSubtitle,
         poolKey: pool?.poolKey || null,
         bucketId: bucket?.bucketId || null,
-        windowKey: normWindowTag === '7d' ? 'weekly' : (normWindowTag === '5h' ? '5h' : (normWindowTag === '24h' ? 'daily' : (bucket?.windowKey || '5h'))),
+        windowKey: normalizedWindowKey,
         title,
         badges,
+        autoStartBadge,
         pct,
         percentText,
         unknown,
@@ -1242,6 +1410,7 @@
     const onRefreshIconSpin = typeof options.onRefreshIconSpin === 'function' ? options.onRefreshIconSpin : () => {};
     const onHeaderSoftened = typeof options.onHeaderSoftened === 'function' ? options.onHeaderSoftened : () => {};
     const isReducedMotionFn = typeof options.isReducedMotion === 'function' ? options.isReducedMotion : () => false;
+    const onOpenAutoStartSettings = typeof options.onOpenAutoStartSettings === 'function' ? options.onOpenAutoStartSettings : null;
 
     const ctrlState = {
       colorMode: 'uniform', // 默认首开为整条随档位变色
@@ -1525,6 +1694,87 @@
       row.dialVisualPct = clamped;
     }
 
+    function syncRowAutoStartChip(row, badge, colorSpec, nowMs) {
+      row.autoStartBadgeCurrent = badge || null;
+      if (!badge || !badge.state) {
+        if (row.autoStartChip) {
+          qbRemoveNode(row.autoStartChip);
+          row.autoStartChip = null;
+          row.lastAutoStartSig = '';
+        }
+        return;
+      }
+      const clickable = Boolean(onOpenAutoStartSettings);
+      const tag = clickable ? 'button' : 'span';
+      const refNowMs = Number.isFinite(Number(nowMs)) ? Number(nowMs) : (Number.isFinite(Number(badge.resolvedAtMs)) ? Number(badge.resolvedAtMs) : Date.now());
+      const copy = qbFormatAutoStartBadgeCopy(badge, refNowMs, clickable);
+      if (!copy) {
+        if (row.autoStartChip) {
+          qbRemoveNode(row.autoStartChip);
+          row.autoStartChip = null;
+          row.lastAutoStartSig = '';
+        }
+        row.autoStartBadgeCurrent = null;
+        return;
+      }
+      if (!row.autoStartChip || String(row.autoStartChip.tagName || '').toLowerCase() !== tag) {
+        if (row.autoStartChip) qbRemoveNode(row.autoStartChip);
+        const chip = qbCreateEl(tag, 'micro-badge qb-autostart-chip');
+        if (clickable) {
+          chip.type = 'button';
+          chip.addEventListener('pointerdown', (ev) => {
+            ev?.stopPropagation?.();
+          });
+          chip.addEventListener('click', (ev) => {
+            ev?.stopPropagation?.();
+            ev?.preventDefault?.();
+            const cur = row.autoStartBadgeCurrent || row.committed?.autoStartBadge;
+            if (!cur || !onOpenAutoStartSettings) return;
+            try {
+              onOpenAutoStartSettings({
+                poolKey: cur.poolKey || row.committed?.poolKey || null,
+                windowKey: cur.windowKey || row.committed?.windowKey || null,
+                state: cur.state,
+                targetId: 'ag-ns-row-quotaAutoStartWeekly'
+              });
+            } catch { }
+          });
+        }
+        row.titleWrap.appendChild(chip);
+        row.autoStartChip = chip;
+        row.lastAutoStartSig = '';
+      }
+      const tone = colorSpec?.surfaceTone === 'light' ? 'light' : 'dark';
+      const tonePal = QB_AUTOSTART_PALETTES[tone] || QB_AUTOSTART_PALETTES.dark;
+      const pal = tonePal[badge.state] || tonePal.armed;
+      const sig = [badge.state, tone, clickable ? 1 : 0, copy.label, copy.title].join('|');
+      if (row.lastAutoStartSig === sig) return;
+      row.lastAutoStartSig = sig;
+      const chip = row.autoStartChip;
+      chip.textContent = copy.label;
+      chip.title = copy.title;
+      chip.setAttribute('aria-label', copy.ariaLabel);
+      chip.setAttribute('data-autostart-state', badge.state);
+      chip.setAttribute('data-surface-tone', tone);
+      if (badge.poolKey) chip.setAttribute('data-pool-key', badge.poolKey);
+      if (badge.windowKey) chip.setAttribute('data-window-key', badge.windowKey);
+      if (chip.style) {
+        chip.style.fontFamily = 'var(--ag-host-font-family, inherit)';
+        chip.style.fontWeight = '450';
+        chip.style.fontVariantNumeric = 'tabular-nums';
+        chip.style.whiteSpace = 'nowrap';
+        chip.style.flexShrink = '0';
+        chip.style.margin = '0';
+        chip.style.backgroundImage = 'none';
+        chip.style.appearance = 'none';
+        chip.style.backgroundColor = pal.bg;
+        chip.style.borderColor = pal.border;
+        chip.style.color = pal.text;
+        chip.style.outlineColor = 'var(--ag-host-accent, currentColor)';
+        chip.style.cursor = clickable ? 'pointer' : 'default';
+      }
+    }
+
     function applyRowMetaAndBadges(row, data, colorSpec) {
       const spec = colorSpec || resolveDecileSpec(row.paletteId, data.pct, { unknown: data.unknown, noPermission: data.noPermission, ...getSurfaceOpts() });
 
@@ -1538,6 +1788,7 @@
           row.badgeList.appendChild(qbCreateEl('span', cls, b.label));
         }
       }
+      syncRowAutoStartChip(row, data.autoStartBadge || null, spec);
 
       row.timeSummaryEl.textContent = data.timeSummary || '';
       row.subtextEl.textContent = data.resetSubtext || '';
@@ -1742,8 +1993,12 @@
         id: item.id,
         paletteId: item.paletteId,
         el: rowEl,
+        titleWrap,
         titleEl,
         badgeList,
+        autoStartChip: null,
+        autoStartBadgeCurrent: null,
+        lastAutoStartSig: '',
         colorDot,
         ringArc: miniRing.arc,
         pctEl,
@@ -2181,7 +2436,23 @@
       if (!ctrlState.rows.length) return;
       for (const row of ctrlState.rows) {
         const c = row.committed;
-        if (!c || !c.hasResetTime || !Number.isFinite(Number(c.resetAtMs)) || c.noPermission) continue;
+        if (!c) continue;
+        const autoBadge = c.autoStartBadge;
+        if (autoBadge && Number.isFinite(Number(autoBadge.untilMs))) {
+          if (nowMs >= Number(autoBadge.untilMs)) {
+            if (autoBadge.isFullUnstarted) {
+              const nextBadge = { ...autoBadge, state: 'armed', reason: '', untilMs: null, accountBlocked: false, resolvedAtMs: nowMs };
+              c.autoStartBadge = nextBadge;
+              syncRowAutoStartChip(row, nextBadge, row.visualSpec, nowMs);
+            } else {
+              c.autoStartBadge = null;
+              syncRowAutoStartChip(row, null, row.visualSpec, nowMs);
+            }
+          } else {
+            syncRowAutoStartChip(row, autoBadge, row.visualSpec, nowMs);
+          }
+        }
+        if (!c.hasResetTime || !Number.isFinite(Number(c.resetAtMs)) || c.noPermission) continue;
         const remainSec = Math.max(0, Math.floor((Number(c.resetAtMs) - nowMs) / 1000));
         row.liveRemainSec = remainSec;
         const dialPct = qbClamp((remainSec / Math.max(1, c.totalSec)) * 100, 0, 100);
@@ -2385,6 +2656,8 @@
           subtext: r.subtextEl.textContent,
           tokenCaption: r.tokenCaptionEl.textContent,
           badges: Array.from(r.badgeList?.children || []).map(b => b.textContent),
+          autoStartState: r.autoStartBadgeCurrent?.state || null,
+          autoStartText: r.autoStartChip?.textContent || '',
           pacePillText: r.pacePillEl.textContent
         }))
       };
