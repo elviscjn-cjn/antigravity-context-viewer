@@ -15561,19 +15561,25 @@
       });
       if (role !== 'daily') {
         const hoverCardType = role === 'status' ? 'tokens' : role;
-        const onHoverEnter = () => {
+        const onHoverEnter = (ev) => {
           if (hoverCardType === 'context' && (state.radialMenuOpen || state.radialClosing)) return;
-          if (typeof updateAndShowCsbMiniCard === 'function') {
+          if (typeof requestCsbMiniCardHoverOpen === 'function') {
+            requestCsbMiniCardHoverOpen(hoverCardType, btn, ev);
+          } else if (typeof updateAndShowCsbMiniCard === 'function') {
             updateAndShowCsbMiniCard(hoverCardType, btn);
           }
         };
-        const onHoverLeave = () => {
-          if (typeof closeAllCsbMiniCards === 'function') closeAllCsbMiniCards();
+        const onHoverLeave = (ev) => {
+          if (typeof handleCsbMiniCardHoverLeave === 'function') {
+            handleCsbMiniCardHoverLeave(btn, ev);
+          } else if (typeof closeAllCsbMiniCards === 'function') {
+            closeAllCsbMiniCards();
+          }
         };
         btn.addEventListener('mouseenter', onHoverEnter);
         btn.addEventListener('mouseleave', onHoverLeave);
-        btn.addEventListener('focus', onHoverEnter);
-        btn.addEventListener('blur', onHoverLeave);
+        btn.addEventListener('focus', () => onHoverEnter(null));
+        btn.addEventListener('blur', () => onHoverLeave(null));
       }
       return btn;
     };
@@ -15640,17 +15646,17 @@
     dailyTxt.textContent = '—';
     dailyBtn.appendChild(calSvg);
     dailyBtn.appendChild(dailyTxt);
-    dailyBtn.addEventListener('mouseenter', () => {
-      if (typeof previewCsbDailyCardForAnchor === 'function') previewCsbDailyCardForAnchor(dailyBtn);
+    dailyBtn.addEventListener('mouseenter', (ev) => {
+      if (typeof previewCsbDailyCardForAnchor === 'function') previewCsbDailyCardForAnchor(dailyBtn, ev);
     });
-    dailyBtn.addEventListener('mouseleave', () => {
-      if (typeof leaveCsbDailyCardPreview === 'function') leaveCsbDailyCardPreview();
+    dailyBtn.addEventListener('mouseleave', (ev) => {
+      if (typeof leaveCsbDailyCardPreview === 'function') leaveCsbDailyCardPreview(dailyBtn, ev);
     });
     dailyBtn.addEventListener('focus', () => {
-      if (typeof previewCsbDailyCardForAnchor === 'function') previewCsbDailyCardForAnchor(dailyBtn);
+      if (typeof previewCsbDailyCardForAnchor === 'function') previewCsbDailyCardForAnchor(dailyBtn, null);
     });
     dailyBtn.addEventListener('blur', () => {
-      if (typeof leaveCsbDailyCardPreview === 'function') leaveCsbDailyCardPreview();
+      if (typeof leaveCsbDailyCardPreview === 'function') leaveCsbDailyCardPreview(dailyBtn, null);
     });
 
     bar.appendChild(statusBtn);
@@ -16479,8 +16485,15 @@
     } catch { }
   }
 
-  function showContextTooltip() {
+  function showContextTooltip(ev = null) {
     if (enforceMarketplaceAvoidance()) return;
+    if (!hoverCardsEnabled) {
+      hideContextTooltip();
+      return;
+    }
+    if (typeof isHoverCorridorProtectingOtherCard === 'function' && isHoverCorridorProtectingOtherCard(el('badge'), ev)) {
+      return;
+    }
     const tip = el('context-tooltip');
     if (!tip || isAnyPanelOpen()) return;
     if (topbarUsageStyle === 'classic') {
@@ -21397,6 +21410,7 @@
         if (!val) {
           try { closeAllCsbMiniCards(); } catch { }
           try { hideTurnFooterHoverCardImmediate(); } catch { }
+          try { hideContextTooltip(); } catch { }
         }
       },
       onUiSync: () => {
@@ -24467,6 +24481,836 @@
     return `${raw.slice(0, 4)}…${raw.slice(-4)}`;
   }
 
+  // =========================================================================
+  // 统一悬停详情卡片防误关走廊与防抢占中枢控制器
+  // 几何安全三角走廊 (Safe Hover Triangle, 外扩 16px 安全垫) + 290ms 意图锁定桥 + 260ms 停驻切换
+  // =========================================================================
+  const HOVER_CORRIDOR_PAD_PX = 16;
+  const HOVER_CORRIDOR_APEX_BACKOFF_PX = 14;
+  const HOVER_INTENT_LOCK_BRIDGE_MS = 285;
+  const HOVER_SWITCH_DWELL_MS = 260;
+  const HOVER_CORRIDOR_DWELL_OVERRIDE_MS = 480;
+  const HOVER_LEAVE_CLOSE_DELAY_MS = 220;
+  const HOVER_MOVING_FRESH_MS = 220;
+  const HOVER_CORRIDOR_STALL_MS = 650;
+
+  function normalizeHoverRect(r) {
+    if (!r) return null;
+    const left = Number(r.left);
+    const top = Number(r.top);
+    const right = Number.isFinite(Number(r.right)) ? Number(r.right) : (left + Number(r.width || 0));
+    const bottom = Number.isFinite(Number(r.bottom)) ? Number(r.bottom) : (top + Number(r.height || 0));
+    const width = Math.max(0, right - left);
+    const height = Math.max(0, bottom - top);
+    if (!Number.isFinite(left) || !Number.isFinite(top) || (width <= 0 && height <= 0)) return null;
+    return { left, top, right, bottom, width, height };
+  }
+
+  function expandHoverRect(r, pad) {
+    return {
+      left: r.left - pad,
+      top: r.top - pad,
+      right: r.right + pad,
+      bottom: r.bottom + pad,
+      width: r.width + pad * 2,
+      height: r.height + pad * 2
+    };
+  }
+
+  function isPointInHoverRect(p, r) {
+    if (!p || !r) return false;
+    return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+  }
+
+  function distanceHoverPointToRect(p, r) {
+    if (!p || !r) return Infinity;
+    const dx = p.x < r.left ? (r.left - p.x) : (p.x > r.right ? (p.x - r.right) : 0);
+    const dy = p.y < r.top ? (r.top - p.y) : (p.y > r.bottom ? (p.y - r.bottom) : 0);
+    return Math.hypot(dx, dy);
+  }
+
+  function distanceHoverPointToRectCenter(p, r) {
+    if (!p || !r) return Infinity;
+    const cx = (r.left + r.right) / 2;
+    const cy = (r.top + r.bottom) / 2;
+    return Math.hypot(p.x - cx, p.y - cy);
+  }
+
+  function hoverCross2d(ax, ay, bx, by, px, py) {
+    return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+  }
+
+  function isPointInHoverTriangle(p, a, b, c) {
+    if (!p || !a || !b || !c) return false;
+    const d1 = hoverCross2d(a.x, a.y, b.x, b.y, p.x, p.y);
+    const d2 = hoverCross2d(b.x, b.y, c.x, c.y, p.x, p.y);
+    const d3 = hoverCross2d(c.x, c.y, a.x, a.y, p.x, p.y);
+    const hasNeg = (d1 < -1e-6) || (d2 < -1e-6) || (d3 < -1e-6);
+    const hasPos = (d1 > 1e-6) || (d2 > 1e-6) || (d3 > 1e-6);
+    return !(hasNeg && hasPos);
+  }
+
+  function clampPointToHoverRect(p, r) {
+    if (!p || !r) return p;
+    return {
+      x: Math.max(r.left, Math.min(r.right, p.x)),
+      y: Math.max(r.top, Math.min(r.bottom, p.y))
+    };
+  }
+
+  function buildHoverCorridorGeometry(p0, rawCardRect, pad = HOVER_CORRIDOR_PAD_PX) {
+    const cardRect = normalizeHoverRect(rawCardRect);
+    if (!cardRect) return null;
+    const paddedRect = expandHoverRect(cardRect, pad);
+    if (!p0 || !Number.isFinite(p0.x) || !Number.isFinite(p0.y)) {
+      return { cardRect, paddedRect, triangle: null, p0InPaddedRect: false };
+    }
+    if (isPointInHoverRect(p0, paddedRect)) {
+      return { cardRect, paddedRect, triangle: null, p0InPaddedRect: true };
+    }
+    const closestX = Math.max(paddedRect.left, Math.min(paddedRect.right, p0.x));
+    const closestY = Math.max(paddedRect.top, Math.min(paddedRect.bottom, p0.y));
+    const awayDx = p0.x - closestX;
+    const awayDy = p0.y - closestY;
+    const awayLen = Math.hypot(awayDx, awayDy) || 1;
+    const apex = {
+      x: p0.x + (awayDx / awayLen) * HOVER_CORRIDOR_APEX_BACKOFF_PX,
+      y: p0.y + (awayDy / awayLen) * HOVER_CORRIDOR_APEX_BACKOFF_PX
+    };
+    const center = {
+      x: (paddedRect.left + paddedRect.right) / 2,
+      y: (paddedRect.top + paddedRect.bottom) / 2
+    };
+    const dirX = center.x - apex.x;
+    const dirY = center.y - apex.y;
+    const corners = [
+      { x: paddedRect.left, y: paddedRect.top },
+      { x: paddedRect.right, y: paddedRect.top },
+      { x: paddedRect.right, y: paddedRect.bottom },
+      { x: paddedRect.left, y: paddedRect.bottom }
+    ];
+    let minAngle = Infinity;
+    let maxAngle = -Infinity;
+    let vMin = corners[0];
+    let vMax = corners[1];
+    for (const v of corners) {
+      const vx = v.x - apex.x;
+      const vy = v.y - apex.y;
+      const angle = Math.atan2(dirX * vy - dirY * vx, dirX * vx + dirY * vy);
+      if (angle < minAngle) { minAngle = angle; vMin = v; }
+      if (angle > maxAngle) { maxAngle = angle; vMax = v; }
+    }
+    return {
+      cardRect,
+      paddedRect,
+      p0InPaddedRect: false,
+      triangle: { apex, v1: vMin, v2: vMax }
+    };
+  }
+
+  function evaluateHoverCorridorGeometry(pointer, p0, rawCardRect, prevPointer = null, now = Date.now()) {
+    const geom = buildHoverCorridorGeometry(p0, rawCardRect, HOVER_CORRIDOR_PAD_PX);
+    if (!geom || !pointer || !Number.isFinite(pointer.x) || !Number.isFinite(pointer.y)) {
+      return {
+        geom,
+        inCardRaw: false,
+        inPaddedRect: false,
+        inTriangle: false,
+        inCorridor: false,
+        movingToward: false
+      };
+    }
+    const inCardRaw = isPointInHoverRect(pointer, geom.cardRect);
+    const inPaddedRect = isPointInHoverRect(pointer, geom.paddedRect);
+    const inTriangle = Boolean(geom.triangle && isPointInHoverTriangle(pointer, geom.triangle.apex, geom.triangle.v1, geom.triangle.v2));
+    const inCorridor = inCardRaw || inPaddedRect || inTriangle;
+    let movingToward = false;
+    if (prevPointer && Number.isFinite(prevPointer.x) && Number.isFinite(prevPointer.y)) {
+      const pointerTs = Number.isFinite(pointer.ts) ? pointer.ts : now;
+      const stepDist = Math.hypot(pointer.x - prevPointer.x, pointer.y - prevPointer.y);
+      const freshMove = (now - pointerTs) <= HOVER_MOVING_FRESH_MS;
+      if (freshMove && stepDist >= 1) {
+        const prevEdgeDist = distanceHoverPointToRect(prevPointer, geom.cardRect);
+        const curEdgeDist = distanceHoverPointToRect(pointer, geom.cardRect);
+        const prevCenterDist = distanceHoverPointToRectCenter(prevPointer, geom.cardRect);
+        const curCenterDist = distanceHoverPointToRectCenter(pointer, geom.cardRect);
+        if ((prevEdgeDist - curEdgeDist) >= 0.5) {
+          movingToward = true;
+        } else if (curEdgeDist <= HOVER_CORRIDOR_PAD_PX && (prevCenterDist - curCenterDist) >= 0.5) {
+          movingToward = true;
+        }
+      }
+    }
+    return {
+      geom,
+      inCardRaw,
+      inPaddedRect,
+      inTriangle,
+      inCorridor,
+      movingToward
+    };
+  }
+
+  function extractHoverEventPointer(ev) {
+    if (!ev) return null;
+    const x = Number(ev.clientX);
+    const y = Number(ev.clientY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (!ev.isTrusted && x === 0 && y === 0) return null;
+    return { x, y, ts: Date.now() };
+  }
+
+  function safeHoverRect(node) {
+    try {
+      if (!node || node.isConnected === false || typeof node.getBoundingClientRect !== 'function') return null;
+      return normalizeHoverRect(node.getBoundingClientRect());
+    } catch {
+      return null;
+    }
+  }
+
+  const hoverCardCorridor = (() => {
+    let activeSession = null;
+    let pendingSwitch = null;
+    let reevalTimer = null;
+    let globalListenersBound = false;
+    let isClosingInternal = false;
+    let lastGlobalPointer = null;
+    let prevGlobalPointer = null;
+
+    const clearReevalTimer = () => {
+      if (reevalTimer) {
+        try { clearTimeout(reevalTimer); } catch { }
+        reevalTimer = null;
+      }
+    };
+
+    const clearPendingSwitch = () => {
+      if (!pendingSwitch) return;
+      if (pendingSwitch.timer) {
+        try { clearTimeout(pendingSwitch.timer); } catch { }
+        pendingSwitch.timer = null;
+      }
+      pendingSwitch = null;
+    };
+
+    const recordPointerSample = (pt) => {
+      if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return;
+      const now = Number.isFinite(pt.ts) ? pt.ts : Date.now();
+      const sample = { x: pt.x, y: pt.y, ts: now };
+      if (lastGlobalPointer) {
+        const dist = Math.hypot(sample.x - lastGlobalPointer.x, sample.y - lastGlobalPointer.y);
+        if (dist >= 1.5) {
+          prevGlobalPointer = lastGlobalPointer;
+          lastGlobalPointer = sample;
+        } else {
+          lastGlobalPointer = { x: lastGlobalPointer.x, y: lastGlobalPointer.y, ts: lastGlobalPointer.ts };
+        }
+      } else {
+        lastGlobalPointer = sample;
+      }
+      if (activeSession) {
+        activeSession.hasPointerCoords = true;
+        activeSession.lastPointer = lastGlobalPointer;
+        activeSession.prevPointer = prevGlobalPointer;
+      }
+    };
+
+    const isSessionCardVisible = (sess) => {
+      if (!sess || !sess.card) return false;
+      if (sess.card.isConnected === false) return false;
+      if (sess.card.hidden) return false;
+      if (sess.card.style && sess.card.style.display === 'none') return false;
+      return true;
+    };
+
+    const resolveSessionAnchorCenter = (anchor) => {
+      const ar = safeHoverRect(anchor);
+      if (!ar) return null;
+      return { x: (ar.left + ar.right) / 2, y: (ar.top + ar.bottom) / 2 };
+    };
+
+    const evaluateProtection = (sess, now = Date.now()) => {
+      if (!sess || !isSessionCardVisible(sess)) {
+        return {
+          visible: false,
+          inAnchor: false,
+          inCard: false,
+          inCorridor: false,
+          movingToward: false,
+          withinIntentBridge: false,
+          corridorActive: false,
+          protected: false,
+          geom: null
+        };
+      }
+      const curPt = sess.lastPointer || lastGlobalPointer;
+      const prevPt = sess.prevPointer || prevGlobalPointer;
+      const anchorRect = safeHoverRect(sess.anchor);
+      const cardRect = safeHoverRect(sess.card);
+      const p0 = sess.lastAnchorPointer || resolveSessionAnchorCenter(sess.anchor);
+      const geomEval = evaluateHoverCorridorGeometry(curPt, p0, cardRect, prevPt, now);
+      const inAnchorGeom = Boolean(curPt && anchorRect && isPointInHoverRect(curPt, anchorRect));
+      const inCardGeom = Boolean(geomEval.inCardRaw);
+      const inAnchor = (curPt && anchorRect) ? inAnchorGeom : Boolean(sess.pointerInAnchor);
+      const inCard = (curPt && cardRect) ? inCardGeom : Boolean(sess.pointerInCard);
+      const sinceLeave = sess.leftAnchorAt > 0 ? Math.max(0, now - sess.leftAnchorAt) : 0;
+      const withinIntentBridge = Boolean(!inAnchor && !inCard && sess.leftAnchorAt > 0 && sinceLeave < HOVER_INTENT_LOCK_BRIDGE_MS);
+      const lastMoveTs = Number.isFinite(curPt?.ts) ? curPt.ts : sess.leftAnchorAt;
+      const stallElapsed = sess.leftAnchorAt > 0 ? Math.max(0, now - Math.max(lastMoveTs || 0, sess.leftAnchorAt)) : 0;
+      const corridorActive = Boolean(geomEval.inCorridor && (geomEval.movingToward || stallElapsed < HOVER_CORRIDOR_STALL_MS));
+      const isProtected = Boolean(
+        inAnchor
+        || inCard
+        || corridorActive
+        || geomEval.movingToward
+        || withinIntentBridge
+      );
+      return {
+        visible: true,
+        inAnchor,
+        inCard,
+        inCorridor: geomEval.inCorridor,
+        corridorActive,
+        movingToward: geomEval.movingToward,
+        withinIntentBridge,
+        sinceLeave,
+        stallElapsed,
+        protected: isProtected,
+        geom: geomEval.geom
+      };
+    };
+
+    const unbindGlobalListeners = () => {
+      if (!globalListenersBound || typeof window === 'undefined') return;
+      globalListenersBound = false;
+      try {
+        window.removeEventListener('pointermove', onGlobalPointerMove, true);
+        window.removeEventListener('mousemove', onGlobalPointerMove, true);
+        window.removeEventListener('blur', onWindowBlur);
+        document?.removeEventListener?.('mouseleave', onDocumentMouseLeave);
+      } catch { }
+    };
+
+    const bindGlobalListeners = () => {
+      if (globalListenersBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+      globalListenersBound = true;
+      try {
+        window.addEventListener('pointermove', onGlobalPointerMove, { capture: true, passive: true });
+        window.addEventListener('mousemove', onGlobalPointerMove, { capture: true, passive: true });
+        window.addEventListener('blur', onWindowBlur);
+        document?.addEventListener?.('mouseleave', onDocumentMouseLeave);
+      } catch { }
+    };
+
+    const closeActiveSession = (reason = 'leave', opts = {}) => {
+      const sess = activeSession;
+      clearReevalTimer();
+      if (!opts.keepPending) clearPendingSwitch();
+      activeSession = null;
+      unbindGlobalListeners();
+      if (!sess || isClosingInternal) return;
+      isClosingInternal = true;
+      try {
+        sess.closeFn?.(reason);
+      } catch { }
+      finally {
+        isClosingInternal = false;
+      }
+    };
+
+    const commitOpen = (spec, pt) => {
+      clearReevalTimer();
+      clearPendingSwitch();
+      if (activeSession && (activeSession.kind !== spec.kind || activeSession.anchor !== spec.anchor || activeSession.cardType !== spec.cardType)) {
+        closeActiveSession('switch', { keepPending: false });
+      }
+      isClosingInternal = true;
+      try {
+        spec.openFn();
+      } finally {
+        isClosingInternal = false;
+      }
+      const card = spec.getCard?.() || null;
+      if (!card || card.hidden || card.isConnected === false || (card.style && card.style.display === 'none')) {
+        activeSession = null;
+        unbindGlobalListeners();
+        return false;
+      }
+      const now = Date.now();
+      const anchorRect = safeHoverRect(spec.anchor);
+      const initialP0 = pt
+        ? (anchorRect ? clampPointToHoverRect(pt, anchorRect) : { x: pt.x, y: pt.y })
+        : resolveSessionAnchorCenter(spec.anchor);
+      if (pt) recordPointerSample(pt);
+      activeSession = {
+        id: `${spec.kind}:${spec.cardType || 'default'}`,
+        kind: spec.kind,
+        cardType: spec.cardType || 'default',
+        anchor: spec.anchor,
+        card,
+        closeFn: spec.closeFn,
+        isPinnedFn: spec.isPinnedFn || null,
+        openedAt: now,
+        lastAnchorPointer: initialP0,
+        lastPointer: pt || lastGlobalPointer,
+        prevPointer: prevGlobalPointer,
+        leftAnchorAt: 0,
+        pointerInAnchor: true,
+        pointerInCard: false,
+        hasPointerCoords: Boolean(pt)
+      };
+      if (activeSession.hasPointerCoords) {
+        bindGlobalListeners();
+      }
+      return true;
+    };
+
+    const schedulePendingSwitchCheck = () => {
+      if (!pendingSwitch) return;
+      if (pendingSwitch.timer) {
+        try { clearTimeout(pendingSwitch.timer); } catch { }
+        pendingSwitch.timer = null;
+      }
+      const now = Date.now();
+      const sess = activeSession;
+      if (!sess || !isSessionCardVisible(sess)) {
+        const nextSpec = pendingSwitch.spec;
+        const pt = lastGlobalPointer;
+        const candRect = safeHoverRect(nextSpec.anchor);
+        clearPendingSwitch();
+        if (!candRect || !pt || isPointInHoverRect(pt, expandHoverRect(candRect, 4))) {
+          commitOpen(nextSpec, pt);
+        }
+        return;
+      }
+      const guard = evaluateProtection(sess, now);
+      if (guard.inCard || guard.inAnchor) {
+        clearPendingSwitch();
+        return;
+      }
+      // 确认指针仍在候选触发器内（若已划走则立即放弃候选，绝不延迟反扑）
+      const candRect = safeHoverRect(pendingSwitch.spec.anchor);
+      if (candRect && lastGlobalPointer && !isPointInHoverRect(lastGlobalPointer, expandHoverRect(candRect, 4))) {
+        clearPendingSwitch();
+        scheduleReeval();
+        return;
+      }
+      const dwellElapsed = Math.max(0, now - pendingSwitch.enteredAt);
+      const sinceLeave = sess.leftAnchorAt > 0 ? Math.max(0, now - sess.leftAnchorAt) : 0;
+      const bridgeWait = sess.leftAnchorAt > 0 ? Math.max(0, HOVER_INTENT_LOCK_BRIDGE_MS - sinceLeave) : HOVER_INTENT_LOCK_BRIDGE_MS;
+      const dwellWait = Math.max(0, HOVER_SWITCH_DWELL_MS - dwellElapsed);
+
+      // 在安全三角走廊内或正朝已打开浮窗移动时禁止切换；若已完全停止移动且驻留极久，允许兜底释放
+      if (guard.movingToward || guard.corridorActive) {
+        let waitMs = Math.max(bridgeWait, dwellWait, 36);
+        if (guard.corridorActive && !guard.movingToward) {
+          const overrideWait = Math.max(0, HOVER_CORRIDOR_DWELL_OVERRIDE_MS - dwellElapsed);
+          if (overrideWait === 0 && bridgeWait === 0) {
+            const nextSpec = pendingSwitch.spec;
+            const pt = lastGlobalPointer;
+            clearPendingSwitch();
+            commitOpen(nextSpec, pt);
+            return;
+          }
+          waitMs = Math.max(bridgeWait, overrideWait, 20);
+        }
+        pendingSwitch.timer = setTimeout(() => {
+          if (pendingSwitch) pendingSwitch.timer = null;
+          schedulePendingSwitchCheck();
+        }, Math.min(waitMs, 120));
+        return;
+      }
+
+      if (guard.withinIntentBridge || dwellWait > 0 || bridgeWait > 0) {
+        const exactWait = Math.max(12, Math.max(dwellWait, bridgeWait));
+        pendingSwitch.timer = setTimeout(() => {
+          if (pendingSwitch) pendingSwitch.timer = null;
+          schedulePendingSwitchCheck();
+        }, exactWait);
+        return;
+      }
+
+      const nextSpec = pendingSwitch.spec;
+      const pt = lastGlobalPointer;
+      clearPendingSwitch();
+      commitOpen(nextSpec, pt);
+    };
+
+    const scheduleReeval = () => {
+      clearReevalTimer();
+      const sess = activeSession;
+      if (!sess) return;
+      if (!isSessionCardVisible(sess)) {
+        closeActiveSession('hidden');
+        return;
+      }
+      if (sess.isPinnedFn?.()) return;
+      if (sess.pointerInAnchor || sess.pointerInCard) return;
+      const now = Date.now();
+      const guard = evaluateProtection(sess, now);
+      if (guard.inAnchor || guard.inCard) {
+        sess.leftAnchorAt = 0;
+        return;
+      }
+      if (guard.protected) {
+        const bridgeRem = guard.withinIntentBridge ? Math.max(16, HOVER_INTENT_LOCK_BRIDGE_MS - guard.sinceLeave) : 80;
+        const stallRem = guard.corridorActive ? Math.max(36, HOVER_CORRIDOR_STALL_MS - guard.stallElapsed) : 80;
+        const nextDelay = Math.max(16, Math.min(120, Math.min(bridgeRem, stallRem)));
+        reevalTimer = setTimeout(() => {
+          reevalTimer = null;
+          scheduleReeval();
+        }, nextDelay);
+        return;
+      }
+      const sinceLeave = sess.leftAnchorAt > 0 ? Math.max(0, now - sess.leftAnchorAt) : 0;
+      const closeThreshold = Math.max(HOVER_LEAVE_CLOSE_DELAY_MS, HOVER_INTENT_LOCK_BRIDGE_MS);
+      if (sinceLeave >= closeThreshold) {
+        // 若此刻存在有效的待切换候选触发器，先保留候选再关闭旧浮卡并交棒给停驻切换调度器，杜绝双定时器竞态吞掉切换
+        if (pendingSwitch) {
+          closeActiveSession('leave-timeout', { keepPending: true });
+          schedulePendingSwitchCheck();
+          return;
+        }
+        closeActiveSession('leave-timeout');
+        return;
+      }
+      reevalTimer = setTimeout(() => {
+        reevalTimer = null;
+        scheduleReeval();
+      }, Math.max(12, closeThreshold - sinceLeave));
+    };
+
+    function onGlobalPointerMove(ev) {
+      if (!activeSession) {
+        unbindGlobalListeners();
+        return;
+      }
+      const pt = extractHoverEventPointer(ev);
+      if (!pt) return;
+      recordPointerSample(pt);
+      const sess = activeSession;
+      if (!isSessionCardVisible(sess)) {
+        closeActiveSession('detached');
+        return;
+      }
+      const now = pt.ts;
+      const anchorRect = safeHoverRect(sess.anchor);
+      const cardRect = safeHoverRect(sess.card);
+      const inCardNow = Boolean(cardRect && isPointInHoverRect(pt, cardRect));
+      const inAnchorNow = Boolean(anchorRect && isPointInHoverRect(pt, anchorRect));
+      if (inCardNow) {
+        sess.pointerInCard = true;
+        sess.pointerInAnchor = inAnchorNow;
+        sess.leftAnchorAt = 0;
+        sess.lastAnchorPointer = { x: pt.x, y: pt.y };
+        clearReevalTimer();
+        clearPendingSwitch();
+        return;
+      }
+      if (inAnchorNow) {
+        sess.pointerInAnchor = true;
+        sess.pointerInCard = false;
+        sess.leftAnchorAt = 0;
+        sess.lastAnchorPointer = { x: pt.x, y: pt.y };
+        clearReevalTimer();
+        clearPendingSwitch();
+        return;
+      }
+      // 刚离开触发器或浮窗时开始计时并冻结 P0 起点
+      if (sess.pointerInAnchor || sess.pointerInCard) {
+        sess.pointerInAnchor = false;
+        sess.pointerInCard = false;
+        if (!sess.leftAnchorAt) sess.leftAnchorAt = now;
+      } else if (!sess.leftAnchorAt) {
+        sess.leftAnchorAt = now;
+      }
+      if (pendingSwitch) {
+        schedulePendingSwitchCheck();
+      }
+      scheduleReeval();
+    }
+
+    function onDocumentMouseLeave() {
+      if (!activeSession || activeSession.isPinnedFn?.()) return;
+      activeSession.pointerInAnchor = false;
+      activeSession.pointerInCard = false;
+      if (!activeSession.leftAnchorAt) activeSession.leftAnchorAt = Date.now();
+      clearPendingSwitch();
+      clearReevalTimer();
+      reevalTimer = setTimeout(() => {
+        reevalTimer = null;
+        if (activeSession && !activeSession.pointerInAnchor && !activeSession.pointerInCard && !activeSession.isPinnedFn?.()) {
+          closeActiveSession('doc-leave');
+        }
+      }, HOVER_INTENT_LOCK_BRIDGE_MS);
+    }
+
+    function onWindowBlur() {
+      if (!activeSession || activeSession.isPinnedFn?.()) return;
+      closeActiveSession('window-blur');
+    }
+
+    const requestOpen = (spec, ev = null) => {
+      if (!spec || !spec.anchor || typeof spec.openFn !== 'function') return false;
+      if (!hoverCardsEnabled && !spec.fromClick) {
+        closeActiveSession('disabled');
+        return false;
+      }
+      const pt = extractHoverEventPointer(ev);
+      if (pt) recordPointerSample(pt);
+      if (spec.force) {
+        return commitOpen(spec, pt);
+      }
+      const sess = activeSession;
+      if (sess && isSessionCardVisible(sess)) {
+        const sameTarget = sess.anchor === spec.anchor && sess.kind === spec.kind && sess.cardType === spec.cardType;
+        if (sameTarget) {
+          sess.pointerInAnchor = true;
+          sess.leftAnchorAt = 0;
+          if (pt) {
+            const ar = safeHoverRect(sess.anchor);
+            sess.lastAnchorPointer = ar ? clampPointToHoverRect(pt, ar) : { x: pt.x, y: pt.y };
+          }
+          clearReevalTimer();
+          clearPendingSwitch();
+          return true;
+        }
+        // 兼容无坐标合成事件单测：原会话与当前事件均无真实指针坐标时立即切换
+        if (!sess.hasPointerCoords && !pt) {
+          return commitOpen(spec, null);
+        }
+        const now = Date.now();
+        if (pt) {
+          const prevAr = safeHoverRect(sess.anchor);
+          const prevCr = safeHoverRect(sess.card);
+          if (prevAr && !isPointInHoverRect(pt, prevAr)) sess.pointerInAnchor = false;
+          if (prevCr && !isPointInHoverRect(pt, prevCr)) sess.pointerInCard = false;
+        }
+        if (!sess.leftAnchorAt && !sess.pointerInAnchor && !sess.pointerInCard) {
+          sess.leftAnchorAt = now;
+        }
+        // 只要旧浮窗已打开且具备真实指针轨迹：在走廊内/趋近浮窗/锁定桥内严禁抢占，
+        // 即使偏离走廊也必须在新触发器上驻留满 260ms（明确停驻意图）才切换
+        if (pendingSwitch && pendingSwitch.spec.anchor === spec.anchor && pendingSwitch.spec.kind === spec.kind && pendingSwitch.spec.cardType === spec.cardType) {
+          pendingSwitch.spec = spec;
+        } else {
+          clearPendingSwitch();
+          pendingSwitch = {
+            spec,
+            enteredAt: now,
+            timer: null
+          };
+        }
+        schedulePendingSwitchCheck();
+        return false;
+      }
+      return commitOpen(spec, pt);
+    };
+
+    const handleAnchorLeave = (anchor, ev = null) => {
+      if (pendingSwitch && pendingSwitch.spec.anchor === anchor) {
+        clearPendingSwitch();
+      }
+      const sess = activeSession;
+      if (!sess || sess.anchor !== anchor) return;
+      if (sess.isPinnedFn?.()) return;
+      const pt = extractHoverEventPointer(ev);
+      if (!sess.hasPointerCoords && !pt) {
+        closeActiveSession('synthetic-leave');
+        return;
+      }
+      const related = ev?.relatedTarget || null;
+      if (related && sess.card && domNodeContainsSafe(sess.card, related)) {
+        sess.pointerInAnchor = false;
+        sess.pointerInCard = true;
+        sess.leftAnchorAt = 0;
+        if (pt) {
+          sess.lastAnchorPointer = { x: pt.x, y: pt.y };
+          recordPointerSample(pt);
+        }
+        clearReevalTimer();
+        clearPendingSwitch();
+        return;
+      }
+      if (!sess.lastAnchorPointer) {
+        const ar = safeHoverRect(sess.anchor);
+        sess.lastAnchorPointer = (pt && ar) ? clampPointToHoverRect(pt, ar) : resolveSessionAnchorCenter(sess.anchor);
+      }
+      if (pt) recordPointerSample(pt);
+      const cardRect = safeHoverRect(sess.card);
+      if (pt && cardRect && isPointInHoverRect(pt, cardRect)) {
+        sess.pointerInAnchor = false;
+        sess.pointerInCard = true;
+        sess.leftAnchorAt = 0;
+        sess.lastAnchorPointer = { x: pt.x, y: pt.y };
+        clearReevalTimer();
+        clearPendingSwitch();
+        return;
+      }
+      sess.pointerInAnchor = false;
+      if (!sess.pointerInCard) {
+        sess.leftAnchorAt = Date.now();
+      }
+      bindGlobalListeners();
+      scheduleReeval();
+    };
+
+    const handleCardEnter = (card, ev = null) => {
+      const sess = activeSession;
+      if (!sess || sess.card !== card) return;
+      const pt = extractHoverEventPointer(ev);
+      if (pt) {
+        sess.lastAnchorPointer = { x: pt.x, y: pt.y };
+        recordPointerSample(pt);
+      }
+      sess.pointerInCard = true;
+      sess.leftAnchorAt = 0;
+      clearReevalTimer();
+      clearPendingSwitch();
+    };
+
+    const handleCardLeave = (card, ev = null) => {
+      const sess = activeSession;
+      if (!sess || sess.card !== card) return;
+      if (sess.isPinnedFn?.()) return;
+      const pt = extractHoverEventPointer(ev);
+      if (!sess.hasPointerCoords && !pt) {
+        closeActiveSession('synthetic-card-leave');
+        return;
+      }
+      const related = ev?.relatedTarget || null;
+      if (related && sess.anchor && domNodeContainsSafe(sess.anchor, related)) {
+        sess.pointerInCard = false;
+        sess.pointerInAnchor = true;
+        sess.leftAnchorAt = 0;
+        if (pt) {
+          sess.lastAnchorPointer = { x: pt.x, y: pt.y };
+          recordPointerSample(pt);
+        }
+        clearReevalTimer();
+        clearPendingSwitch();
+        return;
+      }
+      if (pt) {
+        const cr = safeHoverRect(sess.card);
+        if (!sess.lastAnchorPointer) {
+          sess.lastAnchorPointer = cr ? clampPointToHoverRect(pt, cr) : { x: pt.x, y: pt.y };
+        }
+        recordPointerSample(pt);
+      }
+      const anchorRect = safeHoverRect(sess.anchor);
+      if (pt && anchorRect && isPointInHoverRect(pt, anchorRect)) {
+        sess.pointerInCard = false;
+        sess.pointerInAnchor = true;
+        sess.leftAnchorAt = 0;
+        sess.lastAnchorPointer = { x: pt.x, y: pt.y };
+        clearReevalTimer();
+        clearPendingSwitch();
+        return;
+      }
+      sess.pointerInCard = false;
+      if (!sess.pointerInAnchor) {
+        sess.leftAnchorAt = Date.now();
+      }
+      bindGlobalListeners();
+      scheduleReeval();
+    };
+
+    const notifyExternalClosed = (kind = null) => {
+      if (isClosingInternal) return;
+      if (activeSession && (!kind || activeSession.kind === kind)) {
+        clearReevalTimer();
+        clearPendingSwitch();
+        activeSession = null;
+        unbindGlobalListeners();
+      }
+    };
+
+    const isProtectingOtherCard = (candidateAnchor, ev = null) => {
+      const sess = activeSession;
+      if (!sess || !isSessionCardVisible(sess)) return false;
+      if (candidateAnchor && sess.anchor === candidateAnchor) return false;
+      const pt = extractHoverEventPointer(ev);
+      if (!sess.hasPointerCoords && !pt) return false;
+      if (pt) recordPointerSample(pt);
+      const guard = evaluateProtection(sess, Date.now());
+      return Boolean(guard.protected);
+    };
+
+    const getDiagnosticState = () => {
+      const sess = activeSession;
+      const now = Date.now();
+      const guard = sess ? evaluateProtection(sess, now) : null;
+      return {
+        constants: {
+          padPx: HOVER_CORRIDOR_PAD_PX,
+          apexBackoffPx: HOVER_CORRIDOR_APEX_BACKOFF_PX,
+          intentLockBridgeMs: HOVER_INTENT_LOCK_BRIDGE_MS,
+          switchDwellMs: HOVER_SWITCH_DWELL_MS,
+          leaveCloseDelayMs: HOVER_LEAVE_CLOSE_DELAY_MS
+        },
+        active: sess ? {
+          id: sess.id,
+          kind: sess.kind,
+          cardType: sess.cardType,
+          anchorId: sess.anchor?.id || sess.anchor?.getAttribute?.('data-csb-group') || sess.anchor?.className || '',
+          cardId: sess.card?.id || '',
+          openedAt: sess.openedAt,
+          leftAnchorAt: sess.leftAnchorAt,
+          pointerInAnchor: sess.pointerInAnchor,
+          pointerInCard: sess.pointerInCard,
+          hasPointerCoords: sess.hasPointerCoords,
+          lastAnchorPointer: sess.lastAnchorPointer ? { ...sess.lastAnchorPointer } : null,
+          lastPointer: sess.lastPointer ? { ...sess.lastPointer } : null,
+          protection: guard ? {
+            visible: guard.visible,
+            inAnchor: guard.inAnchor,
+            inCard: guard.inCard,
+            inCorridor: guard.inCorridor,
+            corridorActive: guard.corridorActive,
+            movingToward: guard.movingToward,
+            withinIntentBridge: guard.withinIntentBridge,
+            protected: guard.protected,
+            triangle: guard.geom?.triangle || null,
+            paddedRect: guard.geom?.paddedRect || null
+          } : null
+        } : null,
+        pending: pendingSwitch ? {
+          kind: pendingSwitch.spec.kind,
+          cardType: pendingSwitch.spec.cardType,
+          anchorId: pendingSwitch.spec.anchor?.id || pendingSwitch.spec.anchor?.getAttribute?.('data-csb-group') || pendingSwitch.spec.anchor?.className || '',
+          enteredAt: pendingSwitch.enteredAt
+        } : null
+      };
+    };
+
+    const dispose = () => {
+      clearReevalTimer();
+      clearPendingSwitch();
+      activeSession = null;
+      unbindGlobalListeners();
+    };
+
+    return {
+      requestOpen,
+      handleAnchorLeave,
+      handleCardEnter,
+      handleCardLeave,
+      closeActiveSession,
+      notifyExternalClosed,
+      isProtectingOtherCard,
+      getDiagnosticState,
+      dispose
+    };
+  })();
+
+  function isHoverCorridorProtectingOtherCard(candidateAnchor, ev = null) {
+    return hoverCardCorridor.isProtectingOtherCard(candidateAnchor, ev);
+  }
+
+  activeDisposers.add(() => hoverCardCorridor.dispose());
+
   const turnFooterScopeState = new Map();
   const compactFooterExpandedState = new Map();
   const turnFooterInstanceId = `tf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -24818,6 +25662,7 @@
       try { turnFooterHoverCardEl.remove?.(); } catch { }
       turnFooterHoverCardEl = null;
     }
+    hoverCardCorridor.notifyExternalClosed('turn-footer');
   }
 
   function scheduleHideTurnFooterHoverCard() {
@@ -24828,6 +25673,35 @@
       turnFooterHoverHideTimer = null;
       hideTurnFooterHoverCardImmediate();
     }, 140);
+  }
+
+  function requestTurnFooterHoverOpen(badge, ev = null) {
+    if (!badge || !badge.__hoverCardData) return false;
+    return hoverCardCorridor.requestOpen({
+      kind: 'turn-footer',
+      cardType: 'turn-footer',
+      anchor: badge,
+      getCard: () => turnFooterHoverCardEl || document.getElementById(TURN_FOOTER_HOVER_CARD_ID),
+      openFn: () => renderTurnFooterHoverCard(badge),
+      closeFn: () => hideTurnFooterHoverCardImmediate()
+    }, ev);
+  }
+
+  function handleTurnFooterHoverLeave(badge, ev = null) {
+    if (!badge) return;
+    if (ev && extractHoverEventPointer(ev)) {
+      hoverCardCorridor.handleAnchorLeave(badge, ev);
+      return;
+    }
+    const diag = hoverCardCorridor.getDiagnosticState();
+    if (diag?.active?.hasPointerCoords) {
+      hoverCardCorridor.handleAnchorLeave(badge, ev);
+      return;
+    }
+    hoverCardCorridor.handleAnchorLeave(badge, ev);
+    if (turnFooterHoverActiveBadge === badge && turnFooterHoverCardEl) {
+      scheduleHideTurnFooterHoverCard();
+    }
   }
 
   function formatTurnHoverPp(v) {
@@ -24920,15 +25794,29 @@
       return false;
     }
     const pad = 8;
+    const gap = 8;
     let left = br.left;
     if (vw > 0 && left + cr.width > vw - pad) left = Math.max(pad, vw - cr.width - pad);
     if (left < pad) left = pad;
-    let top = br.top - cr.height - 8;
+    let top = br.top - cr.height - gap;
+    let placement = 'above';
     if (top < pad) {
-      const below = br.bottom + 8;
-      if (vh <= 0 || below + cr.height <= vh - pad) top = below;
-      else top = Math.max(pad, vh - cr.height - pad);
+      const below = br.bottom + gap;
+      if (vh <= 0 || below + cr.height <= vh - pad) {
+        top = below;
+        placement = 'below';
+      } else {
+        const spaceAbove = br.top - pad;
+        const spaceBelow = vh - br.bottom - pad;
+        if (spaceBelow > spaceAbove) {
+          top = Math.max(pad, Math.min(below, vh - cr.height - pad));
+          placement = 'below';
+        } else {
+          top = Math.max(pad, vh - cr.height - pad);
+        }
+      }
     }
+    card.setAttribute?.('data-hover-placement', placement);
     card.style.left = `${Math.round(left)}px`;
     card.style.top = `${Math.round(top)}px`;
     return true;
@@ -24998,13 +25886,19 @@
       card.id = TURN_FOOTER_HOVER_CARD_ID;
       card.setAttribute('role', 'tooltip');
       if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(card);
-      card.addEventListener('pointerenter', () => {
+      card.addEventListener('pointerenter', (ev) => {
         if (turnFooterHoverHideTimer) {
           try { clearTimeout(turnFooterHoverHideTimer); } catch { }
           turnFooterHoverHideTimer = null;
         }
+        hoverCardCorridor.handleCardEnter(card, ev);
       });
-      card.addEventListener('pointerleave', () => {
+      card.addEventListener('pointerleave', (ev) => {
+        const diag = hoverCardCorridor.getDiagnosticState();
+        if (diag?.active?.cardId === TURN_FOOTER_HOVER_CARD_ID && (diag.active.hasPointerCoords || extractHoverEventPointer(ev))) {
+          hoverCardCorridor.handleCardLeave(card, ev);
+          return;
+        }
         scheduleHideTurnFooterHoverCard();
       });
       document.body.appendChild(card);
@@ -25924,11 +26818,11 @@
             const isSingle = !(curObj && Array.isArray(curObj.calls) && curObj.calls.length > 1);
             toggleSidebarFromTurnFooter(badge, { isSingleCall: isSingle });
           });
-          badge.addEventListener('pointerenter', () => {
-            renderTurnFooterHoverCard(badge);
+          badge.addEventListener('pointerenter', (ev) => {
+            requestTurnFooterHoverOpen(badge, ev);
           });
-          badge.addEventListener('pointerleave', () => {
-            scheduleHideTurnFooterHoverCard();
+          badge.addEventListener('pointerleave', (ev) => {
+            handleTurnFooterHoverLeave(badge, ev);
           });
           badge.addEventListener('keydown', (ev) => {
             if (ev.key === 'Enter' || ev.key === ' ') {
@@ -26994,6 +27888,22 @@
   const csbDailyBtn = el('csb-group-daily');
 
   const allCsbMiniCards = [miniCardSpeed, miniCardTokens, miniCardContext, miniCardQuota, miniCardDaily];
+  const csbCardMapByType = {
+    speed: miniCardSpeed,
+    tokens: miniCardTokens,
+    context: miniCardContext,
+    quota: miniCardQuota,
+    daily: miniCardDaily
+  };
+
+  for (const mc of allCsbMiniCards) {
+    if (!mc || mc.__agCorridorHoverBound || typeof mc.addEventListener !== 'function') continue;
+    mc.__agCorridorHoverBound = true;
+    mc.addEventListener('mouseenter', (ev) => hoverCardCorridor.handleCardEnter(mc, ev));
+    mc.addEventListener('mouseleave', (ev) => hoverCardCorridor.handleCardLeave(mc, ev));
+    mc.addEventListener('pointerenter', (ev) => hoverCardCorridor.handleCardEnter(mc, ev));
+    mc.addEventListener('pointerleave', (ev) => hoverCardCorridor.handleCardLeave(mc, ev));
+  }
 
   let csbDailyPinned = false;
   let csbDailyPinnedAnchor = null;
@@ -27011,9 +27921,12 @@
         mc.style.width = '';
         mc.style.minWidth = '';
         mc.style.maxWidth = '';
+        mc.style.top = '';
+        mc.style.bottom = '';
         mc.style.pointerEvents = 'none';
       }
       mc.removeAttribute?.('data-csb-wrap');
+      mc.removeAttribute?.('data-csb-placement');
     }
     if (tflCard) {
       tflCard.hidden = true;
@@ -27042,6 +27955,7 @@
         || (el('overflow-menu') && !el('overflow-menu').hidden)
         || state.radialMenuOpen));
     } catch { }
+    hoverCardCorridor.notifyExternalClosed('csb');
   };
 
   const isSessionEmptyNow = () => {
@@ -27152,22 +28066,36 @@
       const clampMax = Math.max(clampMin, rightBound - cardW);
       const clampedX = Math.max(clampMin, Math.min(clampMax, idealX));
       const screenH = (typeof window !== 'undefined' && window.innerHeight) || 800;
-      // 浮卡底边放在输入框外框上方（多行草稿时输入框变高，随实际尺寸避让）；找不到输入框时退回状态栏上方
+      // 就近贴合锚定：紧贴当前触发元素正上方 8px（6px~8px 最小可达间隙），缩短鼠标跨度避免穿越输入框与回复脚标；
+      // 仅当输入框顶边本就紧贴锚点上方（差距 <= 8px）时顺带对齐输入框顶边，上方空间极度不足时自动翻转至触发元素正下方 8px
       const composerRect = resolveCsbComposerRect(anchor);
-      const avoidTop = composerRect ? Math.min(rect.top, composerRect.top) : rect.top;
+      const composerAboveGap = composerRect ? (rect.top - composerRect.top) : -1;
+      const useComposerTop = Boolean(composerRect && composerAboveGap >= 0 && composerAboveGap <= 8);
+      const avoidTop = useComposerTop ? composerRect.top : rect.top;
       const bottomY = Math.max(8, screenH - avoidTop + 8);
-      // 上方可用高度：四视角横条（或视口顶部安全区）以下到输入框上方
+      // 上方可用高度：四视角横条（或视口顶部安全区）以下到锚点上方
       let ceiling = 40;
       try {
         const tr = sessionTabsHostEl?.isConnected && !sessionTabsHostEl.hidden ? sessionTabsHostEl.getBoundingClientRect() : null;
         if (tr && tr.height > 0) ceiling = Math.max(ceiling, tr.bottom + 6);
       } catch { }
-      card.style.maxHeight = `${Math.max(80, Math.round(avoidTop - 8 - ceiling))}px`;
+      const spaceAbove = avoidTop - 8 - ceiling;
+      const spaceBelow = screenH - rect.bottom - 16;
+      const placeBelow = spaceAbove < 120 && spaceBelow > spaceAbove + 32;
       card.style.overflowY = 'auto';
       card.style.overflowX = 'hidden';
-      card.setAttribute?.('data-csb-avoid', composerRect ? 'composer' : 'statusbar');
+      card.setAttribute?.('data-csb-avoid', useComposerTop ? 'composer' : 'statusbar');
+      card.setAttribute?.('data-csb-placement', placeBelow ? 'below' : 'above');
       card.style.left = `${Math.round(clampedX)}px`;
-      card.style.bottom = `${Math.round(bottomY)}px`;
+      if (placeBelow) {
+        card.style.maxHeight = `${Math.max(80, Math.round(spaceBelow))}px`;
+        card.style.top = `${Math.round(rect.bottom + 8)}px`;
+        card.style.bottom = 'auto';
+      } else {
+        card.style.maxHeight = `${Math.max(80, Math.round(spaceAbove))}px`;
+        card.style.top = 'auto';
+        card.style.bottom = `${Math.round(bottomY)}px`;
+      }
       card.style.right = 'auto';
       if (isQuotaCard) {
         if (needsWrap) {
@@ -27191,7 +28119,7 @@
       if (card.style) {
         card.style.display = '';
         card.style.visibility = '';
-        const allowInteractive = Boolean(opts?.interactive || (card === miniCardDaily && csbDailyPinned));
+        const allowInteractive = Boolean(opts?.interactive !== false || (card === miniCardDaily && csbDailyPinned));
         card.style.pointerEvents = allowInteractive ? 'auto' : 'none';
       }
       card.classList?.add?.('is-active');
@@ -27271,7 +28199,7 @@
     } else if (type === 'daily') {
       if (!miniCardDaily) return;
       try { fillDailyUsageCard(); } catch { }
-      positionCsbMiniCard(miniCardDaily, anchor, { interactive: csbDailyPinned });
+      positionCsbMiniCard(miniCardDaily, anchor, { interactive: true });
       anchor.setAttribute?.('aria-expanded', 'true');
     } else if (type === 'quota') {
       const card = miniCardQuota;
@@ -27354,11 +28282,34 @@
     }
   };
 
+  function requestCsbMiniCardHoverOpen(type, anchor, ev = null, opts = {}) {
+    if (!anchor) return false;
+    if (type === 'context' && (state.radialMenuOpen || state.radialClosing)) return false;
+    if (type === 'daily' && csbDailyPinned && miniCardDaily && !miniCardDaily.hidden && csbDailyPinnedAnchor === anchor) {
+      return true;
+    }
+    return hoverCardCorridor.requestOpen({
+      kind: 'csb',
+      cardType: type,
+      anchor,
+      fromClick: Boolean(opts?.fromClick),
+      getCard: () => csbCardMapByType[type] || null,
+      openFn: () => updateAndShowCsbMiniCard(type, anchor, opts),
+      closeFn: () => closeAllCsbMiniCards(),
+      isPinnedFn: () => Boolean(type === 'daily' && csbDailyPinned && miniCardDaily && !miniCardDaily.hidden)
+    }, ev);
+  }
+
+  function handleCsbMiniCardHoverLeave(anchor, ev = null) {
+    if (!anchor) return;
+    hoverCardCorridor.handleAnchorLeave(anchor, ev);
+  }
+
   // 绑定四组悬停与点击直达
   if (csbSpeedBtn) {
     csbSpeedBtn.title = '';
-    csbSpeedBtn.addEventListener('mouseenter', () => updateAndShowCsbMiniCard('speed', csbSpeedBtn));
-    csbSpeedBtn.addEventListener('mouseleave', closeAllCsbMiniCards);
+    csbSpeedBtn.addEventListener('mouseenter', (ev) => requestCsbMiniCardHoverOpen('speed', csbSpeedBtn, ev));
+    csbSpeedBtn.addEventListener('mouseleave', (ev) => handleCsbMiniCardHoverLeave(csbSpeedBtn, ev));
     csbSpeedBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
@@ -27380,10 +28331,10 @@
 
   if (csbTokensBtn) {
     csbTokensBtn.title = '';
-    csbTokensBtn.addEventListener('mouseenter', () => updateAndShowCsbMiniCard('tokens', csbTokensBtn));
-    csbTokensBtn.addEventListener('mouseleave', closeAllCsbMiniCards);
-    csbTokensBtn.addEventListener('focus', () => updateAndShowCsbMiniCard('tokens', csbTokensBtn));
-    csbTokensBtn.addEventListener('blur', closeAllCsbMiniCards);
+    csbTokensBtn.addEventListener('mouseenter', (ev) => requestCsbMiniCardHoverOpen('tokens', csbTokensBtn, ev));
+    csbTokensBtn.addEventListener('mouseleave', (ev) => handleCsbMiniCardHoverLeave(csbTokensBtn, ev));
+    csbTokensBtn.addEventListener('focus', () => requestCsbMiniCardHoverOpen('tokens', csbTokensBtn, null));
+    csbTokensBtn.addEventListener('blur', () => handleCsbMiniCardHoverLeave(csbTokensBtn, null));
     csbTokensBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
@@ -27397,8 +28348,8 @@
 
   if (csbStatusBtn) {
     csbStatusBtn.title = '';
-    csbStatusBtn.addEventListener('mouseenter', () => updateAndShowCsbMiniCard('tokens', csbStatusBtn));
-    csbStatusBtn.addEventListener('mouseleave', closeAllCsbMiniCards);
+    csbStatusBtn.addEventListener('mouseenter', (ev) => requestCsbMiniCardHoverOpen('tokens', csbStatusBtn, ev));
+    csbStatusBtn.addEventListener('mouseleave', (ev) => handleCsbMiniCardHoverLeave(csbStatusBtn, ev));
     csbStatusBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
@@ -27412,17 +28363,17 @@
 
   if (csbContextBtn) {
     csbContextBtn.title = '';
-    csbContextBtn.addEventListener('mouseenter', () => {
+    csbContextBtn.addEventListener('mouseenter', (ev) => {
       if (state.radialMenuOpen || state.radialClosing) return;
-      updateAndShowCsbMiniCard('context', csbContextBtn);
+      requestCsbMiniCardHoverOpen('context', csbContextBtn, ev);
     });
-    csbContextBtn.addEventListener('mouseleave', closeAllCsbMiniCards);
+    csbContextBtn.addEventListener('mouseleave', (ev) => handleCsbMiniCardHoverLeave(csbContextBtn, ev));
     csbContextBtn.addEventListener('focus', () => {
       if (state.radialMenuOpen || state.radialClosing) return;
       if (typeof canOpenPickerOnFocus === 'function' && !canOpenPickerOnFocus(csbContextBtn)) return;
-      updateAndShowCsbMiniCard('context', csbContextBtn);
+      requestCsbMiniCardHoverOpen('context', csbContextBtn, null);
     });
-    csbContextBtn.addEventListener('blur', closeAllCsbMiniCards);
+    csbContextBtn.addEventListener('blur', () => handleCsbMiniCardHoverLeave(csbContextBtn, null));
     csbContextBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
@@ -27440,8 +28391,8 @@
 
   if (csbQuotaBtn) {
     csbQuotaBtn.title = '';
-    csbQuotaBtn.addEventListener('mouseenter', () => updateAndShowCsbMiniCard('quota', csbQuotaBtn));
-    csbQuotaBtn.addEventListener('mouseleave', closeAllCsbMiniCards);
+    csbQuotaBtn.addEventListener('mouseenter', (ev) => requestCsbMiniCardHoverOpen('quota', csbQuotaBtn, ev));
+    csbQuotaBtn.addEventListener('mouseleave', (ev) => handleCsbMiniCardHoverLeave(csbQuotaBtn, ev));
     csbQuotaBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
@@ -27459,14 +28410,20 @@
     });
   }
 
-  function previewCsbDailyCardForAnchor(anchor) {
+  function previewCsbDailyCardForAnchor(anchor, ev = null) {
     if (!anchor || csbDailyPinned) return;
-    updateAndShowCsbMiniCard('daily', anchor);
+    requestCsbMiniCardHoverOpen('daily', anchor, ev);
   }
-  function leaveCsbDailyCardPreview() {
-    if (!csbDailyPinned) closeAllCsbMiniCards();
+  function leaveCsbDailyCardPreview(anchor = null, ev = null) {
+    if (csbDailyPinned) return;
+    const targetAnchor = anchor || csbDailyBtn;
+    if (targetAnchor) {
+      handleCsbMiniCardHoverLeave(targetAnchor, ev);
+    } else {
+      closeAllCsbMiniCards();
+    }
   }
-  function toggleCsbDailyCardForAnchor(anchor) {
+  function toggleCsbDailyCardForAnchor(anchor, ev = null) {
     const targetAnchor = anchor || csbDailyBtn;
     if (!targetAnchor) return;
     const open = miniCardDaily && !miniCardDaily.hidden;
@@ -27474,10 +28431,22 @@
       closeAllCsbMiniCards();
       return;
     }
-    updateAndShowCsbMiniCard('daily', targetAnchor, { fromClick: true });
-    csbDailyPinned = true;
-    csbDailyPinnedAnchor = targetAnchor;
-    if (miniCardDaily?.style) miniCardDaily.style.pointerEvents = 'auto';
+    hoverCardCorridor.requestOpen({
+      kind: 'csb',
+      cardType: 'daily',
+      anchor: targetAnchor,
+      fromClick: true,
+      force: true,
+      getCard: () => miniCardDaily,
+      openFn: () => {
+        updateAndShowCsbMiniCard('daily', targetAnchor, { fromClick: true, interactive: true });
+        csbDailyPinned = true;
+        csbDailyPinnedAnchor = targetAnchor;
+        if (miniCardDaily?.style) miniCardDaily.style.pointerEvents = 'auto';
+      },
+      closeFn: () => closeAllCsbMiniCards(),
+      isPinnedFn: () => Boolean(csbDailyPinned && miniCardDaily && !miniCardDaily.hidden)
+    }, ev);
     // 每次点击固定打开时立即刷新展示；若额度快照缺失或距上次成功刷新超过 30 秒则静默触发一次宿主缓存同步
     const lastSuccessMs = Number(quotaState?.lastSuccessAtMs || quotaState?.snapshot?.fetchedAtMs || 0);
     const quotaStale = !quotaState?.snapshot || !lastSuccessMs || (Date.now() - lastSuccessMs > 30000);
@@ -27499,13 +28468,13 @@
 
   if (csbDailyBtn) {
     csbDailyBtn.title = '';
-    csbDailyBtn.addEventListener('mouseenter', () => previewCsbDailyCardForAnchor(csbDailyBtn));
-    csbDailyBtn.addEventListener('mouseleave', leaveCsbDailyCardPreview);
-    csbDailyBtn.addEventListener('focus', () => previewCsbDailyCardForAnchor(csbDailyBtn));
-    csbDailyBtn.addEventListener('blur', leaveCsbDailyCardPreview);
+    csbDailyBtn.addEventListener('mouseenter', (ev) => previewCsbDailyCardForAnchor(csbDailyBtn, ev));
+    csbDailyBtn.addEventListener('mouseleave', (ev) => leaveCsbDailyCardPreview(csbDailyBtn, ev));
+    csbDailyBtn.addEventListener('focus', () => previewCsbDailyCardForAnchor(csbDailyBtn, null));
+    csbDailyBtn.addEventListener('blur', () => leaveCsbDailyCardPreview(csbDailyBtn, null));
     csbDailyBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
-      toggleCsbDailyCardForAnchor(csbDailyBtn);
+      toggleCsbDailyCardForAnchor(csbDailyBtn, e);
     });
   }
 
@@ -27514,11 +28483,14 @@
     if (e?.key === 'Escape') closeAllCsbMiniCards();
   };
   const onCsbOutsideClick = (e) => {
-    if (csbDailyPinned && miniCardDaily && !miniCardDaily.hidden) {
-      const pathNodes = typeof e?.composedPath === 'function' ? e.composedPath() : [];
-      if (pathNodes.includes(miniCardDaily) || (e?.target && miniCardDaily.contains?.(e.target))) {
+    const pathNodes = typeof e?.composedPath === 'function' ? e.composedPath() : [];
+    for (const mc of allCsbMiniCards) {
+      if (!mc || mc.hidden) continue;
+      if (pathNodes.includes(mc) || (e?.target && mc.contains?.(e.target))) {
         return;
       }
+    }
+    if (csbDailyPinned && miniCardDaily && !miniCardDaily.hidden) {
       if (csbDailyPinnedAnchor && (pathNodes.includes(csbDailyPinnedAnchor) || (e?.target && csbDailyPinnedAnchor.contains?.(e.target)))) {
         return;
       }
@@ -27556,16 +28528,16 @@
   for (const upEvt of ['pointerup', 'pointercancel', 'mouseleave']) {
     el('badge')?.addEventListener(upEvt, clearBadgeLongPress);
   }
-  el('badge')?.addEventListener('mouseenter', () => {
+  el('badge')?.addEventListener('mouseenter', (ev) => {
     if (enforceMarketplaceAvoidance()) return;
     if (state.radialMenuOpen || state.radialClosing) return;
     if (radialTopbarEnabled) {
-      if (!isAnyPanelOpen()) showContextTooltip();
+      if (!isAnyPanelOpen()) showContextTooltip(ev);
       return;
     }
     openPanelPicker('badge', { viaHover: true });
     if (!isAnyPanelOpen()) {
-      showContextTooltip();
+      showContextTooltip(ev);
     }
   });
   el('badge')?.addEventListener('mouseleave', () => {
@@ -41870,6 +42842,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (!hoverCardsEnabled) {
             try { closeAllCsbMiniCards(); } catch { }
             try { hideTurnFooterHoverCardImmediate(); } catch { }
+            try { hideContextTooltip(); } catch { }
           }
         }
         cleanupLegacyModelPickerArtifacts();
@@ -70201,6 +71174,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       return showComposerQuotaSummary;
     },
     getHoverCardsEnabledForTest: () => Boolean(hoverCardsEnabled),
+    getHoverCorridorStateForTest: () => hoverCardCorridor.getDiagnosticState(),
+    evaluateHoverCorridorGeometryForTest: (pointer, p0, rect, prevPointer = null, now = Date.now()) => evaluateHoverCorridorGeometry(pointer, p0, rect, prevPointer, now),
     setHoverCardsEnabledForTest: (enabled, opts = {}) => {
       const next = Boolean(enabled);
       if (opts.persist === true) {
@@ -70214,6 +71189,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       if (!hoverCardsEnabled) {
         try { closeAllCsbMiniCards(); } catch { }
         try { hideTurnFooterHoverCardImmediate(); } catch { }
+        try { hideContextTooltip(); } catch { }
       }
       syncHostSettingsUi();
       return hoverCardsEnabled;
