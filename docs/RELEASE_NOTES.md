@@ -46,6 +46,22 @@
 
 </details>
 
+## v1.0.72 - 2026-12-21
+
+### 简体中文
+- 优化底部与回复区悬浮详情卡片防误关体验. 悬浮卡片改为距触发按钮 8px 就近贴合锚定并支持空间不足自动翻转, 引入 16px 安全垫凸包三角走廊与 280ms 悬停意图锁定桥, 鼠标从精简底栏移向昨日同刻对比浮窗途经输入框或回复脚标时不再被中途抢占跳走或闪退.
+- 修复开启直连 Google 接口后未登录备用账号额度刷新与套餐可用模型实时核实, 并消除布尔开关点击整页抽动. 打通备用账号直连与本地代理隧道透传及 401 自动刷新令牌重试, 刷新后即时回填最新 5H 与 7D 配额快照, 账号卡片下方改为按实测模型池快照动态标出当前套餐真实可用模型家族, 清理头像装饰残留并将开关与 PRO 徽标统一为克制深碳银蓝与钴蓝令牌, 同时将设置页与套餐用量中心的布尔开关改为原地增量状态切换以彻底消除整页重排闪烁.
+- 统一 Token 活动与分时段折线定制主题控件并重塑准星悬浮小卡. 将周额度池原生下拉框与分时段折线原生系统日期框全面替换为深浅双主题自适应圆角下拉菜单与 248px 多语言定制日历浮层, 清除激活胶囊紫色描边, 移除选定时段的白色粗框并升级为 1.25px 竖向虚线准星加自动避让边界的对比详情悬浮小卡.
+- 升级模型实测对比多模型同场胜率擂台并修复 60fps 任务耗时竞速与 Agent 多步滑块丝滑度. 胜率擂台支持勾选任意 N 款模型同场叠绘速度分布曲线、P50 中位线、综合胜率领跑榜与可聚焦 N 乘 N 矩阵并完整覆盖 21 国界面语言, 任务耗时竞速支持从 50 tok 至 4000 tok 原地 60fps 平滑推进扫描游标与各模型实时耗时进度条, Agent 多步会话滑块升级连续跟手原地更新无断触卡顿.
+- 融合通用外部主题 WCAG 2.1 对比度求解器与横向胶囊条防遮挡滚轮导航, 关闭 `#390`、`#391`、`#392`、`#393` 并致谢整合 `#394`、`#395`、`#396`、`#397`.
+
+### English
+- Improved hover comparison card stability with `8px` proximity anchoring, automatic viewport flip, a `16px`-padded convex safe hover triangle corridor, and a `280ms` intent lock bridge so moving the pointer from the compact bottom status bar into the floating card never triggers mid-path hijacking or premature dismissal.
+- Restored direct Google quota refresh for signed-out standby accounts with end-to-end proxy tunnel forwarding, automatic `401` refresh-token retry, and immediate post-refresh overview sync. Replaced static model tags beneath account rows with live verified plan-available model badges, removed legacy avatar decorations and purple badge tints, and refactored boolean toggle switches across Settings and Usage & Billing to update DOM state in place without full-container re-render jank.
+- Replaced native `<select>` pool menus and native `<input type="date">` pickers in Token Activity with custom themed dropdowns and a `248px` localized calendar popover, removed purple pill borders, and replaced white selection boxes on time-slot trend charts with a `1.25px` dashed vertical crosshair and boundary-aware floating tooltip card.
+- Upgraded the Model Speed Compare 1v1 arena to an arbitrary N-model simultaneous KDE distribution arena with overall win-rate standings and focusable N-by-N matrices across all 21 UI languages, fixed 60fps in-place `50 -> 4000 tok` playback in Task Latency Race, and eliminated DOM rebuild lag while dragging the Agent multi-step threshold slider.
+- Integrated the universal 18-step WCAG 2.1 theme contrast solver, horizontal chip-strip wheel/overflow navigation with lifecycle cleanup, and UI component specification docs, closing `#390`, `#391`, `#392`, `#393` and integrating `#394`, `#395`, `#396`, `#397`.
+
 ## v1.0.71 - 2026-12-21
 
 ### 简体中文
