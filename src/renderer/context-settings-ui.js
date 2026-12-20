@@ -2123,13 +2123,15 @@ svg[hidden] {
   padding: 2px;
   background: conic-gradient(
     from 0deg,
-    #4b7bec 0deg,
-    #8fb8f8 26deg,
-    #cbd5e1 52deg,
-    #60a5fa 78deg,
-    #2563eb 112deg,
-    #3b82f6 330deg,
-    #4b7bec 360deg
+    #6995ff 0deg,
+    #a4a6ff 16deg,
+    #a9a8ff 34deg,
+    #a9a8ff 48deg,
+    #9aa4ff 62deg,
+    #5f92ff 76deg,
+    #3186ff 90deg,
+    #3186ff 344deg,
+    #6995ff 360deg
   );
   box-shadow: none;
 }

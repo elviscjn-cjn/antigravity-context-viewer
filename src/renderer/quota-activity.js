@@ -2912,7 +2912,7 @@ function omQuotaActivityStyles() {
       border-color:var(--om-hm-ctrl-active-border); font-weight:500
     }
     .om-qa-cal-day.is-selected {
-      background:#f4f4f5; color:#141519; border-color:transparent; font-weight:600; opacity:1
+      background:#f4f4f5; color:#141519; border-color:transparent; font-weight:500; opacity:1
     }
     .om-hm-wrap[data-theme="light"] .om-qa-cal-day.is-selected,
     [data-ag-page-theme="light"] .om-hm-wrap .om-qa-cal-day.is-selected {
