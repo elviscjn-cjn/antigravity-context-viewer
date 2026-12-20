@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.67 (2026-12-20)
+
+### 简体中文
+- 在「模型提供方」新增子代理第三方模型自定义路由, 解决 `#372`. 默认保持宿主预设零副作用, 支持切换为「跟随当前外部模型」或「自定义指定」并可按 `Flash Lite`、`Flash`、`Pro` 三个子代理槽位分别指定已启用的第三方模型, 自动豁免内部轻量标题与安全检查请求并完整覆盖 21 国界面语言.
+- 个人用量活跃度日历新增周额度消耗账本、本地时间 6 小时四段对比与整周各模型等效 Token 容量估算, 合入 `#370` 并解决 `#364`. 定时快照采样默认关闭, 支持在 Token 与周额度指标之间一键切换并查看 7、14、30 天时段趋势与同池单模型等效容量参考.
+- 在 `Context Viewer` 设置页新增默认全部关闭的满额未计时 `7D` 与 `5H` 额度窗口自动起计实验选项, 合入 `#371` 并解决 `#365`. 提供不发模型消息的只读预检、单次最小请求触发、冷却与异常熔断保护、空闲归属核验清理及最近 30 条脱敏审计记录.
+- 加固企业与团队共享池在多入口的 `7D` 占位哨兵过滤与历史快照归一化, 解决 `#161` 最新反馈. 消除 `< 1.5%` 四舍五入 `1%` 低值占位哨兵与无重置时间空桶在账号列表、底栏、悬停详情卡与精简侧栏引发的误告警显示.
+
+### English
+- Added customizable **Subagent Model Routing** in **Model Providers**, resolving `#372`. Keeps **Host Default** by default with zero side effects, and lets users switch subagents to **Follow Active External** or **Custom DIY** with optional per-tier overrides across `Flash Lite`, `Flash`, and `Pro` slots while exempting lightweight internal host checks across all 21 UI locales.
+- Added a **Weekly Quota Ledger, 6-Hour Period Comparison & Weekly Equivalent Token Capacity Estimator** to the Personal Usage calendar, merging `#370` and resolving `#364`. Scheduled snapshot sampling defaults to off while supporting seamless switching between Tokens and Weekly Quota percentage points, 7/14/30-day period trends, and per-model equivalent weekly token estimates.
+- Added an opt-in experimental **Auto-Start Untimed 7D / 5H Quota Windows** setting disabled by default across all switches and pools, merging `#371` and resolving `#365`. Includes read-only dry-run previews without sending model messages, minimal single-question-mark triggers, cooldown and circuit-breaker guards, verified idle session cleanup, and a 30-entry redacted audit log.
+- Hardened enterprise and team shared-pool `7D` sentinel filtering and historical snapshot normalization across account cards, bottom status bars, hover detail cards, and compact sidebars, addressing the latest `#161` feedback by eliminating `< 1.5%` rounded `1%` placeholder warnings.
+
 ## v1.0.66 (2026-12-20)
 
 ### 简体中文
