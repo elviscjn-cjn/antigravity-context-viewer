@@ -6331,5 +6331,22 @@
   "composer.daily.legendToday": "Hôm nay",
   "composer.daily.legendYesterday": "Hôm qua",
   "composer.daily.barTodayShort": "Nay",
-  "composer.daily.barYesterdayShort": "Qua"
+  "composer.daily.barYesterdayShort": "Qua",
+  "extModels.subagent.title": "Định tuyến mô hình tác nhân phụ",
+  "extModels.subagent.desc": "Tùy chỉnh mô hình ngoài mà tác nhân phụ sử dụng; các kiểm tra nội bộ nhẹ của máy chủ vẫn đi trực tiếp.",
+  "extModels.subagent.modeDefault": "Mặc định máy chủ",
+  "extModels.subagent.modeFollowActive": "Theo mô hình ngoài đang dùng",
+  "extModels.subagent.modeCustom": "Tùy chọn riêng",
+  "extModels.subagent.followHint": "Tác nhân phụ dùng chung mô hình ngoài đang hoạt động ở phiên chính; phiên gốc và yêu cầu nội bộ vẫn đi trực tiếp.",
+  "extModels.subagent.targetLabel": "Mô hình tác nhân phụ mặc định",
+  "extModels.subagent.selectPlaceholder": "Chọn mô hình ngoài đã bật",
+  "extModels.subagent.noModelsHint": "Vui lòng bật ít nhất một mô hình ngoài ở bên dưới trước",
+  "extModels.subagent.slotOverridesToggle": "Chỉ định riêng theo cấp mô hình (Tùy chọn)",
+  "extModels.subagent.slotFlashLite": "Khe Flash Lite",
+  "extModels.subagent.slotFlash": "Khe Flash",
+  "extModels.subagent.slotPro": "Khe Pro",
+  "extModels.subagent.inheritDefault": "Theo mô hình tác nhân phụ mặc định",
+  "compactRightPane.quotaSharedPool": "Dùng chung",
+  "compactRightPane.quotaEnterpriseSharedHint": "Nhóm hạn mức dùng chung doanh nghiệp",
+  "compactRightPane.quotaEnterprisePaygHint": "Tính phí theo token ở mức giá API"
 }

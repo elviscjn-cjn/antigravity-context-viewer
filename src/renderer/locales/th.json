@@ -6331,5 +6331,22 @@
   "composer.daily.legendToday": "วันนี้",
   "composer.daily.legendYesterday": "เมื่อวาน",
   "composer.daily.barTodayShort": "วันนี้",
-  "composer.daily.barYesterdayShort": "วาน"
+  "composer.daily.barYesterdayShort": "วาน",
+  "extModels.subagent.title": "การกำหนดเส้นทางโมเดลของซับเอเจนต์",
+  "extModels.subagent.desc": "กำหนดโมเดลภายนอกที่ซับเอเจนต์เรียกใช้ได้เอง โดยคำขอตรวจสอบภายในของโฮสต์ยังคงเชื่อมต่อตรงตามเดิม",
+  "extModels.subagent.modeDefault": "ค่าเริ่มต้นของโฮสต์",
+  "extModels.subagent.modeFollowActive": "ตามโมเดลภายนอกที่ใช้งานอยู่",
+  "extModels.subagent.modeCustom": "กำหนดเอง",
+  "extModels.subagent.followHint": "ซับเอเจนต์จะใช้โมเดลภายนอกเดียวกับแชตหลักโดยอัตโนมัติ ส่วนเซสชันปกติและคำขอภายในจะส่งตรงไปยังระบบหลัก",
+  "extModels.subagent.targetLabel": "โมเดลเริ่มต้นของซับเอเจนต์",
+  "extModels.subagent.selectPlaceholder": "เลือกโมเดลภายนอกที่เปิดใช้งานอยู่",
+  "extModels.subagent.noModelsHint": "กรุณาเปิดใช้งานโมเดลภายนอกด้านล่างอย่างน้อย 1 รายการก่อน",
+  "extModels.subagent.slotOverridesToggle": "กำหนดแยกรายระดับโมเดล (ไม่บังคับ)",
+  "extModels.subagent.slotFlashLite": "สล็อต Flash Lite",
+  "extModels.subagent.slotFlash": "สล็อต Flash",
+  "extModels.subagent.slotPro": "สล็อต Pro",
+  "extModels.subagent.inheritDefault": "ใช้ตามโมเดลเริ่มต้นของซับเอเจนต์",
+  "compactRightPane.quotaSharedPool": "พูลรวม",
+  "compactRightPane.quotaEnterpriseSharedHint": "พูลโควตาร่วมสำหรับองค์กร",
+  "compactRightPane.quotaEnterprisePaygHint": "คิดค่าบริการต่อโทเค็นตามราคา API"
 }

@@ -6331,5 +6331,22 @@
   "composer.daily.legendToday": "I dag",
   "composer.daily.legendYesterday": "I går",
   "composer.daily.barTodayShort": "Nå",
-  "composer.daily.barYesterdayShort": "I går"
+  "composer.daily.barYesterdayShort": "I går",
+  "extModels.subagent.title": "Modellruting for underagenter",
+  "extModels.subagent.desc": "Tilpass hvilken ekstern modell underagentkall bruker; lette interne vertskontroller forblir direkte.",
+  "extModels.subagent.modeDefault": "Vertsstandard",
+  "extModels.subagent.modeFollowActive": "Følg aktiv ekstern modell",
+  "extModels.subagent.modeCustom": "Egendefinert",
+  "extModels.subagent.followHint": "Underagenter arver den aktive eksterne modellen fra hovedsamtalen; innebygde økter og interne forespørsler går direkte.",
+  "extModels.subagent.targetLabel": "Standard underagentmodell",
+  "extModels.subagent.selectPlaceholder": "Velg en aktivert ekstern modell",
+  "extModels.subagent.noModelsHint": "Aktiver minst én ekstern modell nedenfor først",
+  "extModels.subagent.slotOverridesToggle": "Overstyring per modellnivå (Valgfritt)",
+  "extModels.subagent.slotFlashLite": "Flash Lite-plass",
+  "extModels.subagent.slotFlash": "Flash-plass",
+  "extModels.subagent.slotPro": "Pro-plass",
+  "extModels.subagent.inheritDefault": "Følg standard underagentmodell",
+  "compactRightPane.quotaSharedPool": "Delt kvote",
+  "compactRightPane.quotaEnterpriseSharedHint": "Delt bedriftskvotepool",
+  "compactRightPane.quotaEnterprisePaygHint": "Fakturert per token til API-pris"
 }

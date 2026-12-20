@@ -10043,11 +10043,12 @@ svg[hidden] {
     return 'Model Pool';
   }
 
-  function formatPoolCountdown(resetTimeIso) {
+  function formatPoolCountdown(resetTimeIso, nowMs) {
     if (!resetTimeIso) return '';
     var ms = Date.parse(resetTimeIso);
     if (!Number.isFinite(ms)) return '';
-    var diff = ms - Date.now();
+    var baseNow = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    var diff = ms - baseNow;
     if (diff <= 0) return '';
     var totalMin = Math.floor(diff / 60000);
     var days = Math.floor(totalMin / 1440);
@@ -10058,11 +10059,12 @@ svg[hidden] {
     return Math.max(1, mins) + 'm';
   }
 
-  function isCountdownSoon(resetTimeIso) {
+  function isCountdownSoon(resetTimeIso, nowMs) {
     if (!resetTimeIso) return false;
     var ms = Date.parse(resetTimeIso);
     if (!Number.isFinite(ms)) return false;
-    var diff = ms - Date.now();
+    var baseNow = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    var diff = ms - baseNow;
     return diff > 0 && diff <= 2 * 3600 * 1000;
   }
 
@@ -10640,8 +10642,8 @@ svg[hidden] {
         displayText: assumedReset ? (labels.backupAssumedReset || '≈ 已重置') : entBadgeText,
         tone: assumedReset ? 'ok' : (isEntShared && !hasVal ? 'ok' : (isInc ? 'muted' : resolveQuotaTone(pct, hasVal))),
         resetIso: resetIso,
-        countdownText: (assumedReset || isEntShared) ? '' : formatPoolCountdown(resetIso),
-        isSoon: (isInc || assumedReset || isEntShared) ? false : isCountdownSoon(resetIso),
+        countdownText: (assumedReset || isEntShared) ? '' : formatPoolCountdown(resetIso, nowMs),
+        isSoon: (isInc || assumedReset || isEntShared) ? false : isCountdownSoon(resetIso, nowMs),
         dotKind: isInc ? 'muted' : (opts.dotKind || 'gemini'),
         fullRow: Boolean(opts.fullRow),
         isArgon: Boolean(opts.isArgon),
@@ -10698,8 +10700,84 @@ svg[hidden] {
     };
 
     const quotaCore = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : gRef?.__AGContextMeterCore;
-    if (quotaCore?.classifyEnterpriseOrTeamPlan?.({ ...acc, tierKey: acc.tierKey || acc.tierCode }).isEnterpriseOrTeam && quotaCore.normalizeEnterprisePool) {
-      pools = pools.map(p => quotaCore.normalizeEnterprisePool(p, true, Date.now()));
+    var snapMeta = acc?.quotaSnapshot || null;
+    var accTierSig = String(
+      (acc?.tierSpecKey || '') + ' '
+      + (acc?.tierCode || '') + ' '
+      + (acc?.tierKey || '') + ' '
+      + (acc?.tierId || '') + ' '
+      + (acc?.tierName || '') + ' '
+      + (snapMeta?.planTierName || '') + ' '
+      + (snapMeta?.planTierKey || '') + ' '
+      + (snapMeta?.planTierId || '') + ' '
+      + (snapMeta?.planTeamsTier || '')
+    ).toLowerCase();
+    var hasAnySharedPoolInSnap = pools.some(function (p) { return Boolean(p && p.isEnterpriseShared && !p.noPermission); });
+    var entPlanSignal = quotaCore?.classifyEnterpriseOrTeamPlan?.({
+      tierSpecKey: acc?.tierSpecKey || null,
+      tierCode: acc?.tierCode || null,
+      tierKey: acc?.tierKey || acc?.tierCode || snapMeta?.planTierKey || null,
+      tierId: acc?.tierId || snapMeta?.planTierId || null,
+      teamsTier: acc?.teamsTier || snapMeta?.planTeamsTier || null,
+      tierName: acc?.tierName || snapMeta?.planTierName || null,
+      planTierName: snapMeta?.planTierName || null,
+      planTierKey: snapMeta?.planTierKey || null,
+      planTierId: snapMeta?.planTierId || null,
+      planTeamsTier: snapMeta?.planTeamsTier || null,
+      multiplier: acc?.multiplier ?? null
+    }) || null;
+    var isEnterpriseAcc = Boolean(
+      entPlanSignal?.isEnterpriseOrTeam
+      || hasAnySharedPoolInSnap
+      || /\b(?:team_standard|team_premium|enterprise|payg)\b|team\s+(?:standard|premium)|gemini\s+enterprise|code[\s_-]*assist[\s_-]*(?:standard|enterprise)|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig)
+    );
+    var isPaygAcc = Boolean(
+      entPlanSignal?.isPayg
+      || /\bpayg\b|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig)
+    );
+    if (isEnterpriseAcc) {
+      if (quotaCore?.normalizeEnterprisePool) {
+        pools = pools.map(function (p) {
+          var norm = quotaCore.normalizeEnterprisePool(p, true, nowMs);
+          if (norm && norm.isEnterpriseShared) {
+            var shouldBePayg = Boolean(
+              isPaygAcc
+              || norm.quotaModel === 'payg_usage'
+              || (norm.poolKey === 'shared_3p_pool' && (entPlanSignal?.kind === 'team_standard' || entPlanSignal?.kind === 'team_premium' || /team_standard|team_premium/.test(accTierSig)))
+            );
+            if (shouldBePayg && norm.quotaModel !== 'payg_usage') {
+              return { ...norm, quotaModel: 'payg_usage' };
+            }
+          }
+          return norm;
+        });
+      } else {
+        // 兜底：无 core 注入时本地剔除企业共享池合成 1% / 无未来重置时间的哨兵桶
+        pools = pools.map(function (p) {
+          if (!p || p.noPermission || p.isEnterpriseCredits || !Array.isArray(p.buckets) || !p.buckets.length) return p;
+          var personal = p.buckets.filter(function (b) {
+            if (!b) return false;
+            if (b.isEnterpriseCredits) return true;
+            var rf = b.remainingFraction;
+            if (rf === null || rf === undefined || rf === '' || typeof rf === 'boolean') return false;
+            var frac = Number(rf);
+            if (!Number.isFinite(frac)) return false;
+            var rst = Number(b.resetAtMs) || Date.parse(b.resetTimeIso || b.resetTime || '');
+            if (!(Number.isFinite(rst) && rst > nowMs)) return false;
+            var wk = String(b.windowKey || '').toLowerCase();
+            var ws = String(b.windowShort || '').toLowerCase();
+            var is5h = wk === '5h' || ws === '5h';
+            var hasUsage = Boolean(b.hasPersonalUsage || Number(b.usedAmount) > 0 || Number(b.consumedTokens) > 0 || (Number(b.limit) > 0 && b.remaining != null));
+            if (!is5h && !hasUsage && frac > 0 && frac < 0.015) return false;
+            return is5h || frac === 0 || frac >= 0.015 || hasUsage;
+          });
+          if (personal.length === p.buckets.length) return p;
+          if (personal.length) return { ...p, buckets: personal, primaryBucket: personal[0], remainingFraction: personal[0].remainingFraction };
+          var qm = isPaygAcc ? 'payg_usage' : (p.quotaModel || 'enterprise_shared');
+          var entBkt = { bucketId: qm === 'payg_usage' ? 'enterprise-payg' : 'enterprise-shared', windowKey: qm === 'payg_usage' ? 'payg' : 'shared', windowShort: qm === 'payg_usage' ? 'PAYG' : 'TEAM', isEnterpriseShared: true, quotaModel: qm, remainingFraction: null, hasResetTime: false, resetAtMs: null, isExhausted: false };
+          return { ...p, buckets: [entBkt], primaryBucket: entBkt, status: 'available', isEnterpriseShared: true, quotaModel: qm, remainingFraction: null, isExhausted: false, resetTime: null, resetTimeIso: null, resetAtMs: null, hasResetTime: false, countdownText: null };
+        });
+      }
     }
     var gemPool = findPool('shared_gemini_main');
     var p3Pool = findPool('shared_3p_pool');
@@ -10722,10 +10800,6 @@ svg[hidden] {
         bars.push(makeBar('3p:5h', labels.poolClaude5h || 'Claude / GPT 5H', p35h, p3Pool, { dotKind: '3p' }));
       }
     }
-
-    var accTierSig = String((acc?.tierSpecKey || '') + ' ' + (acc?.tierCode || '') + ' ' + (acc?.tierName || '')).toLowerCase();
-    var isEnterpriseAcc = /\b(?:team_standard|team_premium|enterprise|payg)\b|team\s+(?:standard|premium)|gemini\s+enterprise|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig);
-    var isPaygAcc = /\bpayg\b|pay[\s_-]*as[\s_-]*you[\s_-]*go/.test(accTierSig);
 
     // 行 2：周配额并排（不要将 windowKey = "quota" 等来源不完整 bucket 误标成周配额）
     if (gem7d) {

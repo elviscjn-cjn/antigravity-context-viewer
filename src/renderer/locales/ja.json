@@ -6331,5 +6331,22 @@
   "composer.daily.legendToday": "本日",
   "composer.daily.legendYesterday": "昨日同時刻",
   "composer.daily.barTodayShort": "今",
-  "composer.daily.barYesterdayShort": "昨"
+  "composer.daily.barYesterdayShort": "昨",
+  "extModels.subagent.title": "サブエージェントのモデルルーティング",
+  "extModels.subagent.desc": "サブエージェント呼び出しに使う外部モデルを自由に設定します。ホスト内部の軽量チェックはそのまま直通します。",
+  "extModels.subagent.modeDefault": "ホスト既定",
+  "extModels.subagent.modeFollowActive": "使用中の外部モデルに追従",
+  "extModels.subagent.modeCustom": "カスタム指定",
+  "extModels.subagent.followHint": "メイン会話で外部モデルを使用中、サブエージェントも同じモデルを引き継ぎます。ネイティブ会話や内部リクエストは公式へ直通します。",
+  "extModels.subagent.targetLabel": "既定のサブエージェントモデル",
+  "extModels.subagent.selectPlaceholder": "有効な外部モデルを選択",
+  "extModels.subagent.noModelsHint": "先に下で外部モデルを1つ以上有効にしてください",
+  "extModels.subagent.slotOverridesToggle": "モデル帯別の個別指定（任意）",
+  "extModels.subagent.slotFlashLite": "Flash Lite スロット",
+  "extModels.subagent.slotFlash": "Flash スロット",
+  "extModels.subagent.slotPro": "Pro スロット",
+  "extModels.subagent.inheritDefault": "上の既定サブエージェントモデルを使う",
+  "compactRightPane.quotaSharedPool": "共有プール",
+  "compactRightPane.quotaEnterpriseSharedHint": "エンタープライズ共有クォータプール",
+  "compactRightPane.quotaEnterprisePaygHint": "トークン単位の API 料金課金"
 }

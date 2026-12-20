@@ -6331,5 +6331,22 @@
   "composer.daily.legendToday": "Hari ini",
   "composer.daily.legendYesterday": "Kemarin",
   "composer.daily.barTodayShort": "Kini",
-  "composer.daily.barYesterdayShort": "Lalu"
+  "composer.daily.barYesterdayShort": "Lalu",
+  "extModels.subagent.title": "Perutean Model Subagen",
+  "extModels.subagent.desc": "Atur model eksternal yang dipakai panggilan subagen; pemeriksaan internal ringan host tetap langsung.",
+  "extModels.subagent.modeDefault": "Default Host",
+  "extModels.subagent.modeFollowActive": "Ikuti Model Eksternal Aktif",
+  "extModels.subagent.modeCustom": "Kustom",
+  "extModels.subagent.followHint": "Subagen mewarisi model eksternal aktif dari obrolan utama; sesi bawaan dan permintaan internal tetap langsung.",
+  "extModels.subagent.targetLabel": "Model Subagen Default",
+  "extModels.subagent.selectPlaceholder": "Pilih model eksternal yang aktif",
+  "extModels.subagent.noModelsHint": "Aktifkan setidaknya satu model eksternal di bawah terlebih dahulu",
+  "extModels.subagent.slotOverridesToggle": "Penimpaan Slot per Tingkat (Opsional)",
+  "extModels.subagent.slotFlashLite": "Slot Flash Lite",
+  "extModels.subagent.slotFlash": "Slot Flash",
+  "extModels.subagent.slotPro": "Slot Pro",
+  "extModels.subagent.inheritDefault": "Ikuti Model Subagen Default",
+  "compactRightPane.quotaSharedPool": "Berbagi",
+  "compactRightPane.quotaEnterpriseSharedHint": "Pool kuota bersama perusahaan",
+  "compactRightPane.quotaEnterprisePaygHint": "Ditagih per token sesuai harga API"
 }

@@ -6331,5 +6331,22 @@
   "composer.daily.legendToday": "Hoy",
   "composer.daily.legendYesterday": "Ayer",
   "composer.daily.barTodayShort": "Hoy",
-  "composer.daily.barYesterdayShort": "Ayer"
+  "composer.daily.barYesterdayShort": "Ayer",
+  "extModels.subagent.title": "Enrutamiento de modelos de subagente",
+  "extModels.subagent.desc": "Personaliza qué modelo externo usan las llamadas de subagentes; las comprobaciones internas del host siguen directas.",
+  "extModels.subagent.modeDefault": "Predeterminado del host",
+  "extModels.subagent.modeFollowActive": "Seguir modelo externo activo",
+  "extModels.subagent.modeCustom": "Personalizado",
+  "extModels.subagent.followHint": "Los subagentes heredan el modelo externo activo del chat principal; las sesiones nativas y solicitudes internas siguen directas.",
+  "extModels.subagent.targetLabel": "Modelo predeterminado de subagente",
+  "extModels.subagent.selectPlaceholder": "Selecciona un modelo externo habilitado",
+  "extModels.subagent.noModelsHint": "Activa primero al menos un modelo externo abajo",
+  "extModels.subagent.slotOverridesToggle": "Anulaciones por nivel de modelo (Opcional)",
+  "extModels.subagent.slotFlashLite": "Ranura Flash Lite",
+  "extModels.subagent.slotFlash": "Ranura Flash",
+  "extModels.subagent.slotPro": "Ranura Pro",
+  "extModels.subagent.inheritDefault": "Seguir el modelo predeterminado de subagente",
+  "compactRightPane.quotaSharedPool": "Compartido",
+  "compactRightPane.quotaEnterpriseSharedHint": "Cuota compartida empresarial",
+  "compactRightPane.quotaEnterprisePaygHint": "Facturado por token a precio de API"
 }

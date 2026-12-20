@@ -6331,5 +6331,22 @@
   "composer.daily.legendToday": "Сьогодні",
   "composer.daily.legendYesterday": "Учора",
   "composer.daily.barTodayShort": "Сьог.",
-  "composer.daily.barYesterdayShort": "Уч."
+  "composer.daily.barYesterdayShort": "Уч.",
+  "extModels.subagent.title": "Маршрутизація моделей субагентів",
+  "extModels.subagent.desc": "Налаштуйте зовнішню модель для викликів субагентів; легкі внутрішні перевірки хоста залишаються прямими.",
+  "extModels.subagent.modeDefault": "Типово для хоста",
+  "extModels.subagent.modeFollowActive": "Як активна зовнішня модель",
+  "extModels.subagent.modeCustom": "Власний вибір",
+  "extModels.subagent.followHint": "Субагенти успадковують активну зовнішню модель основного чату; вбудовані сесії та внутрішні запити йдуть напряму.",
+  "extModels.subagent.targetLabel": "Типова модель субагента",
+  "extModels.subagent.selectPlaceholder": "Виберіть увімкнену зовнішню модель",
+  "extModels.subagent.noModelsHint": "Спочатку увімкніть принаймні одну зовнішню модель нижче",
+  "extModels.subagent.slotOverridesToggle": "Перевизначення за рівнями моделей (необов’язково)",
+  "extModels.subagent.slotFlashLite": "Слот Flash Lite",
+  "extModels.subagent.slotFlash": "Слот Flash",
+  "extModels.subagent.slotPro": "Слот Pro",
+  "extModels.subagent.inheritDefault": "Як типова модель субагента",
+  "compactRightPane.quotaSharedPool": "Спільний пул",
+  "compactRightPane.quotaEnterpriseSharedHint": "Корпоративний спільний пул квот",
+  "compactRightPane.quotaEnterprisePaygHint": "Тарифікація за токени за цінами API"
 }

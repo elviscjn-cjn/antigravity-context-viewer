@@ -272,6 +272,9 @@
       detailRawEstimateHint: '原始估算 {val}',
       quota5h: '5H',
       quota7d: '7D',
+      quotaSharedPool: '共享池',
+      quotaEnterpriseSharedHint: '企业席位共享配额池',
+      quotaEnterprisePaygHint: '按 Token API 费率计费',
       quotaLow: '偏低',
       quotaCritical: '极低',
       quotaExhausted: '已耗尽',
@@ -462,6 +465,9 @@
       detailRawEstimateHint: '原始估算 {val}',
       quota5h: '5H',
       quota7d: '7D',
+      quotaSharedPool: '共享池',
+      quotaEnterpriseSharedHint: '企業席位共享配額池',
+      quotaEnterprisePaygHint: '按 Token API 費率計算',
       quotaLow: '偏低',
       quotaCritical: '極低',
       quotaExhausted: '已耗盡',
@@ -652,6 +658,9 @@
       detailRawEstimateHint: 'Raw estimate {val}',
       quota5h: '5H',
       quota7d: '7D',
+      quotaSharedPool: 'Shared',
+      quotaEnterpriseSharedHint: 'Enterprise shared seat pool',
+      quotaEnterprisePaygHint: 'Billed per token at API pricing',
       quotaLow: 'Low',
       quotaCritical: 'Critical',
       quotaExhausted: 'Exhausted',
@@ -3142,7 +3151,17 @@
     const theme = input.theme === 'light' ? 'light' : 'dark';
     const copy = getCopy(lang);
     const nowMs = toEpochMs(input.nowMs) ?? Date.now();
-    const view = input.quotaView || null;
+    const rawView = input.quotaView || null;
+    const coreRef = (typeof __AGContextMeterCore !== 'undefined' && __AGContextMeterCore)
+      || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore)
+      || null;
+    const view = (rawView && coreRef?.normalizeEnterpriseQuotaSnapshot)
+      ? coreRef.normalizeEnterpriseQuotaSnapshot(
+        rawView,
+        input.planTier ? { tierName: input.planTier } : null,
+        nowMs
+      )
+      : rawView;
     const autoQuotaEnabled = input.autoQuotaEnabled !== false;
     const refreshing = input.refreshing === true;
     const cooldownRemainSec = Math.max(0, Math.ceil(Number(input.cooldownRemainSec || 0)));
@@ -3322,7 +3341,66 @@
       };
     };
 
-    const windows = pool ? [buildWindowRow('5h', copy.quota5h), buildWindowRow('weekly', copy.quota7d)] : [];
+    const buildEnterpriseSharedRow = () => {
+      const b = pool?.primaryBucket || pool?.buckets?.[0] || null;
+      const isPayg = (pool?.quotaModel || b?.quotaModel) === 'payg_usage';
+      const usageTier = poolNoPermission ? 'unknown' : 'high';
+      const barColors = {
+        dark: tierPaletteDark[usageTier] || tierPaletteDark.unknown,
+        light: tierPaletteLight[usageTier] || tierPaletteLight.unknown
+      };
+      const barColor = activeTierPalette[usageTier] || activeTierPalette.unknown;
+      const entEst = b?.tokenEstimate || pool?.tokenEstimate || null;
+      const usedTok = Number(entEst?.cycleTokensUsed);
+      const hasUsedTok = Number.isFinite(usedTok) && usedTok > 0;
+      const usedText = hasUsedTok
+        ? `7D ${formatTokensDisplay(usedTok, lang)}${entEst?.cycleCostUsd != null ? ` · ≈$${Number(entEst.cycleCostUsd).toFixed(2)}` : ''}`
+        : (isPayg ? copy.quotaEnterprisePaygHint : copy.quotaEnterpriseSharedHint);
+      return {
+        windowKey: isPayg ? 'payg' : 'shared',
+        shortTag: isPayg ? 'PAYG' : 'TEAM',
+        label: `${poolTitle} ${isPayg ? 'PAYG' : copy.quotaSharedPool}`,
+        hasData: !poolNoPermission && !accountMismatchWithView,
+        noPermission: poolNoPermission,
+        isEnterpriseShared: true,
+        isExhausted: false,
+        isClaudePool,
+        poolTheme,
+        remainingPct: poolNoPermission ? null : 100,
+        usedPct: poolNoPermission ? null : 0,
+        resetAtMs: null,
+        windowMs: 7 * 86400 * 1000,
+        cycleResetDetected: false,
+        pctText: poolNoPermission ? copy.quotaNoPerm : (isPayg ? 'PAYG' : copy.quotaSharedPool),
+        tone: poolNoPermission ? 'unknown' : 'ok',
+        toneText: '',
+        usageTier,
+        barColor,
+        barColors,
+        segments: buildQuotaSegments(poolNoPermission ? null : 100, QUOTA_SEGMENT_COUNT),
+        forecast: { kind: 'none', inlineText: '', detailText: '' },
+        weeklyPacing: { active: false, warnEarlyExhaust: false },
+        weeklyPacingText: '',
+        resetText: usedText,
+        autoSwitchThresholdPct: null,
+        autoSwitchText: ''
+      };
+    };
+
+    const b5Real = findBucket('5h');
+    const b7Real = findBucket('weekly');
+    const isPoolEnterpriseSharedOnly = Boolean(
+      pool
+      && !poolNoPermission
+      && pool.isEnterpriseShared
+      && !(b5Real && b5Real.remainingFraction != null)
+      && !(b7Real && b7Real.remainingFraction != null)
+    );
+    const windows = pool
+      ? (isPoolEnterpriseSharedOnly
+        ? [buildEnterpriseSharedRow()]
+        : [buildWindowRow('5h', copy.quota5h), buildWindowRow('weekly', copy.quota7d)])
+      : [];
 
     let statusText = '';
     let statusTone = 'normal';
@@ -8654,18 +8732,19 @@
 
       const w5 = qModel?.windows?.find?.(w => w.windowKey === '5h') || null;
       const w7 = qModel?.windows?.find?.(w => w.windowKey === 'weekly') || null;
+      const wShared = (!w5 && !w7) ? (qModel?.windows?.find?.(w => w.isEnterpriseShared) || null) : null;
       const ctxPctTxt = ctxModel?.usedPct !== null && ctxModel?.usedPct !== undefined
         ? formatPctDisplay(ctxModel.usedPct, { lang })
         : copy.unknown;
       const ctxTone = ctxModel?.forecast?.isNearWindowHardCap
         ? 'bad'
         : (ctxModel?.forecast?.isNearCompaction ? 'warn' : 'normal');
-      const q5Txt = w5 ? `${copy.quota5h} ${w5.pctText}` : `${copy.quota5h} ${copy.unknown}`;
-      const q7Txt = w7 ? `${copy.quota7d} ${w7.pctText}` : `${copy.quota7d} ${copy.unknown}`;
+      const q5Txt = wShared ? wShared.pctText : (w5 ? `${copy.quota5h} ${w5.pctText}` : `${copy.quota5h} ${copy.unknown}`);
+      const q7Txt = wShared ? '' : (w7 ? `${copy.quota7d} ${w7.pctText}` : `${copy.quota7d} ${copy.unknown}`);
       const isClaudeTop = Boolean(qModel?.isClaudePool);
-      const q5Tone = (isClaudeTop && w5?.tone === 'ok') ? 'claude' : (w5?.tone || 'unknown');
+      const q5Tone = wShared ? (wShared.tone || 'ok') : ((isClaudeTop && w5?.tone === 'ok') ? 'claude' : (w5?.tone || 'unknown'));
       const q7Tone = (isClaudeTop && w7?.tone === 'ok') ? 'claude' : (w7?.tone || 'unknown');
-      const q5Color = w5?.hasData ? (w5.barColors?.[theme] || w5.barColor || '') : '';
+      const q5Color = wShared ? (wShared.barColors?.[theme] || wShared.barColor || '') : (w5?.hasData ? (w5.barColors?.[theme] || w5.barColor || '') : '');
       const q7Color = w7?.hasData ? (w7.barColors?.[theme] || w7.barColor || '') : '';
       const overviewMounted = opts.isRightPaneMounted ? Boolean(opts.isRightPaneMounted()) : true;
 
@@ -8718,10 +8797,12 @@
       const q5ValEl = mk('span', `ag-ctb-val is-${q5Tone}`, q5Txt);
       if (q5Color) q5ValEl.style.color = q5Color;
       quotaBtn.appendChild(q5ValEl);
-      quotaBtn.appendChild(mk('span', '', '·'));
-      const q7ValEl = mk('span', `ag-ctb-val is-${q7Tone}`, q7Txt);
-      if (q7Color) q7ValEl.style.color = q7Color;
-      quotaBtn.appendChild(q7ValEl);
+      if (q7Txt) {
+        quotaBtn.appendChild(mk('span', '', '·'));
+        const q7ValEl = mk('span', `ag-ctb-val is-${q7Tone}`, q7Txt);
+        if (q7Color) q7ValEl.style.color = q7Color;
+        quotaBtn.appendChild(q7ValEl);
+      }
       const onQuotaClick = () => { try { opts.onClickQuota?.(); } catch { } };
       quotaBtn.addEventListener('click', onQuotaClick);
       activeListeners.add({ target: quotaBtn, type: 'click', fn: onQuotaClick });

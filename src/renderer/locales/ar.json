@@ -6331,5 +6331,22 @@
   "composer.daily.legendToday": "اليوم",
   "composer.daily.legendYesterday": "الأمس",
   "composer.daily.barTodayShort": "اليوم",
-  "composer.daily.barYesterdayShort": "الأمس"
+  "composer.daily.barYesterdayShort": "الأمس",
+  "extModels.subagent.title": "توجيه نماذج الوكيل الفرعي",
+  "extModels.subagent.desc": "خصّص النموذج الخارجي المستخدم في استدعاءات الوكيل الفرعي مع بقاء فحوصات النظام الداخلية مباشرة.",
+  "extModels.subagent.modeDefault": "افتراضي المضيف",
+  "extModels.subagent.modeFollowActive": "مطابقة النموذج النشط",
+  "extModels.subagent.modeCustom": "تخصيص يدوي",
+  "extModels.subagent.followHint": "يرث الوكيل الفرعي النموذج الخارجي النشط من المحادثة الرئيسية؛ وتبقى الجلسات الأصلية والطلبات الداخلية مباشرة.",
+  "extModels.subagent.targetLabel": "نموذج الوكيل الفرعي الافتراضي",
+  "extModels.subagent.selectPlaceholder": "اختر نموذجاً خارجياً مفعّلاً",
+  "extModels.subagent.noModelsHint": "يرجى تفعيل نموذج خارجي واحد على الأقل أدناه أولاً",
+  "extModels.subagent.slotOverridesToggle": "تخصيص لكل فئة نموذج (اختياري)",
+  "extModels.subagent.slotFlashLite": "فتحة Flash Lite",
+  "extModels.subagent.slotFlash": "فتحة Flash",
+  "extModels.subagent.slotPro": "فتحة Pro",
+  "extModels.subagent.inheritDefault": "اتباع نموذج الوكيل الفرعي الافتراضي",
+  "compactRightPane.quotaSharedPool": "حصة مشتركة",
+  "compactRightPane.quotaEnterpriseSharedHint": "مجمع حصص المؤسسة المشترك",
+  "compactRightPane.quotaEnterprisePaygHint": "فوترة لكل رمز بسعر واجهة API"
 }
