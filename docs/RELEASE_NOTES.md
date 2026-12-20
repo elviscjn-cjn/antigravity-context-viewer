@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.77 - 2026-12-21
+
+### 简体中文
+- 加固本地 CloudCode 代理与外部模型 SSE 流式多字节解码韧性. 使用 `StringDecoder` 处理跨 TCP 分片截断的中文与 Emoji 多字节序列及跨片换行符以防止乱码, 将流式缓冲与工具入参累积改为数组线性归并, 在客户端中途断连时即时释放上游连接与套接字, 并为 `custom-models` 配置读取增加基于文件元数据的深拷贝缓存.
+- 优化主渲染入口观察器后台休眠、快捷悬浮球 GPU 跟手吸附与辅助栏切换微交互. 在窗口隐藏态挂起主入口与设置观察器的几何重算并在恢复可见时单帧合并补刷, 对尺寸观察引入整数像素未变短路, 并升级悬浮球 `requestAnimationFrame` 合成层跟手拖拽、靠边弹性吸附与极小视口防出界夹紧.
+- 提速上下文预算拆解、趋势折线、宿主设置导航与实时工作步骤汉化流水线. 为预算分桶引擎增加指标签名记忆化与上下文拆解条保悬停增量更新, 为趋势图补充极值防溢出保护, 为工作步骤汉化建立 `WeakMap` 节点级跳过与有界 LRU 加 Single-Flight 合并缓存, 并为设置子页切换补齐轻量 GPU 过渡.
+- 强化外置 Live-Host 路由单飞复用、CLI 终端状态栏防闪与 MCP 协议边界安全. 为高频只读本地接口提供在途请求合并与写后即时失效, 抑制 CLI 监控器相同状态帧的重复终端刷写, 并加固 MCP 传输层对超大载荷与畸形 JSON-RPC 报文的安全拦截及后续帧自动恢复.
+
+### English
+- Hardened CloudCode proxy and external-model SSE streaming resilience with `StringDecoder` multi-byte UTF-8 boundary handling across arbitrary TCP chunks, linear array-based delta accumulation, immediate upstream stream teardown on client abort, Keep-Alive connection pooling, and stat-keyed deep-cloned `custom-models` config caching.
+- Optimized main renderer observer sleep, radial quick-orb GPU drag snapping, and auxiliary switch micro-interactions by suspending layout/DOM observer work while hidden with single-frame resume coalescing, integer-pixel `ResizeObserver` short-circuiting, `translate3d` drag tracking, and small-viewport clamping.
+- Accelerated Context Budget Engine, Context Breakdown bars, Trend Pulse, Host Settings navigation, and Live Work-Steps Translation via signature memoization, hover-preserving DOM diffing, `WeakMap` translated-node skipping, bounded LRU + Single-Flight phrase caching, and subtle GPU subpage transitions.
+- Strengthened Live-Host / Local API read-path Single-Flight coalescing with write invalidation, suppressed redundant identical-frame ANSI writes in the CLI monitor, and added oversized-frame recovery and malformed payload guards to the MCP JSON-RPC transport.
+
 ## v1.0.76 - 2026-12-21
 
 ### 简体中文

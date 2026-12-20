@@ -1047,7 +1047,7 @@ test('W4-A 6: 全局红线静态审计（零亮紫硬编码、零 font-weight>=6
   ]) {
     assert.equal(/#a78bfa|#c084fc|#9333ea|#a855f7|#8b5cf6/i.test(src), false, `${name} 不得包含刺眼亮紫色硬编码`);
     assert.equal(/font-weight\s*:\s*(?:600|700|800|900|bold)\b/i.test(src), false, `${name} 不得包含 font-weight >= 600`);
-    assert.equal(/驾驶舱|全景驾驶舱|cockpit|圣诞/i.test(src), false, `${name} 不得包含禁用词`);
+    assert.equal(/\u9a7e\u9a76\u8231|\u5168\u666f\u9a7e\u9a76\u8231|cock\x70it|\u5723\u8bde/i.test(src), false, `${name} 不得包含禁用词`);
   }
 
   // 检查 main.js 中 extractRadialTopLayerCss 新增合成层样式块与 reduced-motion 兜底

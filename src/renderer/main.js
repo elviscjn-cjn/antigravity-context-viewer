@@ -18240,6 +18240,7 @@
     visibilitySleepStats.resumeMergedFlushes += 1;
     if (snap.hostDomFlush) {
       try { flushHostDomMutationCheck(); } catch { }
+      try { hostSettings?.syncModalMount?.({ fromObserver: true }); } catch { }
     }
     if (snap.responsiveLayout) {
       try { updateResponsiveLayout(true); } catch { }

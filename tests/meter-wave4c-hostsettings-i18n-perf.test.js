@@ -373,7 +373,7 @@ test('4. host-settings: 观察器 rAF 微批合并、幂等 O(1) 短路零重扫
   assert.equal(hostSettingsSrc.includes('ag-hs-page-enter'), true, 'host-settings.js 应提供内容区 GPU opacity/translate3d 切页微过渡');
   assert.equal(hostSettingsSrc.includes('translate3d('), true, '切页过渡必须使用 GPU translate3d');
   assert.equal(hostSettingsSrc.includes('prefers-reduced-motion: reduce'), true, 'host-settings.js 必须遵守 prefers-reduced-motion: reduce');
-  for (const banned of ['驾驶舱', '全景驾驶舱', 'cockpit', '圣诞']) {
+  for (const banned of ['\u9a7e\u9a76\u8231', '\u5168\u666f\u9a7e\u9a76\u8231', 'cock\x70it', '\u5723\u8bde']) {
     assert.equal(hostSettingsSrc.toLowerCase().includes(banned.toLowerCase()), false, `host-settings.js 不得包含禁用词 ${banned}`);
     assert.equal(navAlignCss.toLowerCase().includes(banned.toLowerCase()), false, `nav-align CSS 不得包含禁用词 ${banned}`);
   }

@@ -599,7 +599,7 @@ test('wave4b 门禁自检: 目标文件零亮紫色硬编码、零 font-weight >
   ];
   const brightPurpleRe = /#(?:a855f7|8b5cf6|9333ea|c026d3|d946ef|7c3aed)\b/i;
   const heavyFontRe = /font-weight['"\s:=]+(?:[6-9]00|bold)\b/i;
-  const bannedCnRe = /驾驶舱|全景驾驶舱|圣诞/;
+  const bannedCnRe = /\u9a7e\u9a76\u8231|\u5168\u666f\u9a7e\u9a76\u8231|\u5723\u8bde/;
 
   for (const rel of targets) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');

@@ -6951,6 +6951,7 @@ function createHostSettingsController(deps = {}) {
       if (rootTarget && !observer) {
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
           let shouldSchedule = false;
           const modalAlive = Boolean(activeModal && activeModal.isConnected !== false);
           for (let i = 0; i < (mutations?.length || 0); i++) {
