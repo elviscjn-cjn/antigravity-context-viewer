@@ -423,9 +423,15 @@
     const origTextByNode = new WeakMap();
     const lastAppliedByNode = new WeakMap();
     const queuedSnapshotByNode = new WeakMap();
+    // O(1) 节点已处理记忆（rawText -> translatedText + sessionEpoch），流式高频扫描零重复正则/DOM 遍历
+    const processedStateByNode = new WeakMap();
     const trackedNodes = new Set();
     const markedElements = new Set();
     const streamDebounceTimers = new Map();
+    const pendingScanRoots = new Set();
+    let scanFullFallback = false;
+    let fastSkipHits = 0;
+    let regexEvalCount = 0;
 
     // 前端翻译结果缓存（最多 1000 条）
     const translationCache = new Map();
@@ -463,16 +469,27 @@
       return origTextByNode.get(node);
     }
 
+    function recordProcessedNode(node, rawText, translatedText) {
+      if (!node) return;
+      processedStateByNode.set(node, {
+        rawText: String(rawText ?? ''),
+        translatedText: String(translatedText ?? ''),
+        epoch: sessionEpoch
+      });
+    }
+
     function applyTranslatedValue(node, newValue) {
       if (!node || disposed || !enabled) return false;
       const orig = captureOriginalIfNeeded(node);
       if (node.nodeValue === newValue) {
         lastAppliedByNode.set(node, newValue);
+        recordProcessedNode(node, orig, newValue);
         trackedNodes.add(node);
         markParentOwned(node.parentElement);
         return false;
       }
       lastAppliedByNode.set(node, newValue);
+      recordProcessedNode(node, orig, newValue);
       trackedNodes.add(node);
       markParentOwned(node.parentElement);
       node._agyOriginal = newValue;
@@ -499,6 +516,7 @@
       if (!cleanKey) return;
       if (job?.node && typeof job.origSnapshot === 'string') {
         queuedSnapshotByNode.set(job.node, `${sessionEpoch}|${job.origSnapshot}`);
+        recordProcessedNode(job.node, job.origSnapshot, job.node.nodeValue);
       }
       const cached = cacheGet(cleanKey);
       if (cached) {
@@ -582,7 +600,14 @@
         }
       } catch {
         for (const k of sliceKeys) {
+          const failedJobs = inFlightTexts.get(k) || batchJobs.get(k) || [];
           inFlightTexts.delete(k);
+          for (const job of failedJobs) {
+            if (job?.node) {
+              queuedSnapshotByNode.delete(job.node);
+              processedStateByNode.delete(job.node);
+            }
+          }
         }
       }
     }
@@ -592,23 +617,55 @@
      */
     function processTextNode(node, ctx = {}) {
       if (!node || node.nodeType !== 3 || !isActivelyEnabled()) return;
+
+      // O(1) WeakMap 快速跳过：节点当前文本与本周期已记录的 translatedText / rawText 一致时直接返回，避免重复 DOM 爬树与正则匹配
+      const curNodeVal = String(node.nodeValue ?? '');
+      const prevProcessed = processedStateByNode.get(node);
+      if (
+        prevProcessed &&
+        prevProcessed.epoch === sessionEpoch &&
+        (curNodeVal === prevProcessed.translatedText || curNodeVal === prevProcessed.rawText)
+      ) {
+        fastSkipHits++;
+        return;
+      }
+
+      // 若是插件自己刚刚写入的译文，同步记录并跳过
+      if (lastAppliedByNode.has(node) && curNodeVal === lastAppliedByNode.get(node)) {
+        recordProcessedNode(node, origTextByNode.get(node) ?? curNodeVal, curNodeVal);
+        fastSkipHits++;
+        return;
+      }
+
       const parentEl = node.parentElement;
       if (!parentEl || isForbiddenElement(parentEl)) return;
 
-      // 若是插件自己刚刚写入的译文，跳过
-      if (lastAppliedByNode.has(node) && node.nodeValue === lastAppliedByNode.get(node)) {
-        return;
+      // 若节点之前已写入过译文，但现在 nodeValue 既不等于上次译文也不等于上次原文，说明宿主 React 流式覆写了新文本
+      if (prevProcessed && curNodeVal !== prevProcessed.translatedText && curNodeVal !== prevProcessed.rawText) {
+        origTextByNode.set(node, curNodeVal);
+        lastAppliedByNode.delete(node);
+        queuedSnapshotByNode.delete(node);
       }
 
       const rawOriginal = captureOriginalIfNeeded(node);
       if (queuedSnapshotByNode.get(node) === `${sessionEpoch}|${rawOriginal}`) {
+        recordProcessedNode(node, rawOriginal, curNodeVal);
+        fastSkipHits++;
         return;
       }
       const trimmed = rawOriginal.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        recordProcessedNode(node, rawOriginal, curNodeVal);
+        return;
+      }
 
-      // 若已经是中文为主，无需处理
-      if (isAlreadyMostlyChinese(trimmed)) return;
+      // 若已经是中文为主，记录 O(1) 跳过状态后返回
+      if (isAlreadyMostlyChinese(trimmed)) {
+        recordProcessedNode(node, rawOriginal, curNodeVal);
+        return;
+      }
+
+      regexEvalCount++;
 
       const inStepScope = ctx.inStepScope === true || isInStepScope(parentEl);
       const inThoughtBody = ctx.inThoughtBody === true || isInsideThoughtBody(parentEl);
@@ -829,7 +886,11 @@
           origSnapshot: rawOriginal,
           format: (zh) => zh
         });
+        return;
       }
+
+      // 走完全部分类规则仍无需翻译的普通文本节点，记录 O(1) 状态避免流式输出期间反复重扫
+      recordProcessedNode(node, rawOriginal, curNodeVal);
     }
 
     function scanRoot(rootNode) {
@@ -867,30 +928,67 @@
       }
     }
 
-    function scheduleScan() {
-      if (!isActivelyEnabled() || scanScheduled) return;
+    function scheduleScan(dirtyRoot = null) {
+      if (!isActivelyEnabled()) return;
+      if (dirtyRoot && !scanFullFallback) {
+        const body = doc?.body || doc?.documentElement;
+        if (dirtyRoot === body || pendingScanRoots.size >= 64) {
+          scanFullFallback = true;
+          pendingScanRoots.clear();
+        } else {
+          pendingScanRoots.add(dirtyRoot);
+        }
+      } else {
+        scanFullFallback = true;
+        pendingScanRoots.clear();
+      }
+      if (scanScheduled) return;
       scanScheduled = true;
       scanTimer = setTimeout(() => {
         scanScheduled = false;
         scanTimer = null;
-        if (!isActivelyEnabled()) return;
-        scanRoot(doc?.body || doc?.documentElement);
+        if (!isActivelyEnabled()) {
+          pendingScanRoots.clear();
+          scanFullFallback = false;
+          return;
+        }
+        if (scanFullFallback || pendingScanRoots.size === 0) {
+          scanFullFallback = false;
+          pendingScanRoots.clear();
+          scanRoot(doc?.body || doc?.documentElement);
+          return;
+        }
+        const roots = Array.from(pendingScanRoots);
+        pendingScanRoots.clear();
+        for (let i = 0; i < roots.length; i++) {
+          const r = roots[i];
+          if (r && r.isConnected !== false) {
+            scanRoot(r);
+          }
+        }
       }, 40);
     }
 
     function handleCharacterDataMutation(textNode) {
       if (!isActivelyEnabled() || !textNode || textNode.nodeType !== 3) return;
-      // 插件自己写入的变更直接忽略，杜绝死循环
-      if (lastAppliedByNode.has(textNode) && textNode.nodeValue === lastAppliedByNode.get(textNode)) {
+      const curVal = String(textNode.nodeValue ?? '');
+      // 插件自己写入的变更直接 O(1) 忽略，杜绝死循环
+      const prevProcessed = processedStateByNode.get(textNode);
+      if (
+        (prevProcessed && prevProcessed.epoch === sessionEpoch && curVal === prevProcessed.translatedText) ||
+        (lastAppliedByNode.has(textNode) && curVal === lastAppliedByNode.get(textNode))
+      ) {
+        fastSkipHits++;
         return;
       }
       const parentEl = textNode.parentElement;
       if (!parentEl || isForbiddenElement(parentEl)) return;
 
       // 宿主 React 流式更新了新的英文原文：更新原文快照并做 240ms 防抖再翻译
-      origTextByNode.set(textNode, String(textNode.nodeValue || ''));
+      origTextByNode.set(textNode, curVal);
       lastAppliedByNode.delete(textNode);
       queuedSnapshotByNode.delete(textNode);
+      processedStateByNode.delete(textNode);
 
       const oldTimer = streamDebounceTimers.get(textNode);
       if (oldTimer) clearTimeout(oldTimer);
@@ -909,6 +1007,8 @@
         scanTimer = null;
       }
       scanScheduled = false;
+      pendingScanRoots.clear();
+      scanFullFallback = false;
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -956,12 +1056,14 @@
           } else if (mut.type === 'childList' && mut.addedNodes && mut.addedNodes.length > 0) {
             for (let j = 0; j < mut.addedNodes.length; j++) {
               const added = mut.addedNodes[j];
-              if (added && added.nodeType === 1 && isForbiddenElement(added)) continue;
+              if (!added) continue;
+              if (added.nodeType === 1 && isForbiddenElement(added)) continue;
+              scheduleScan(added);
               hasChildAdditions = true;
             }
           }
         }
-        if (hasChildAdditions) {
+        if (hasChildAdditions && !scanScheduled) {
           scheduleScan();
         }
       });
@@ -1029,7 +1131,9 @@
         active: isActivelyEnabled(),
         trackedNodeCount: trackedNodes.size,
         cacheSize: translationCache.size,
-        pendingCount: pendingJobsByText.size
+        pendingCount: pendingJobsByText.size,
+        fastSkipHits,
+        regexEvalCount
       };
     }
 

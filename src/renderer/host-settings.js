@@ -80,6 +80,17 @@ function createHostSettingsController(deps = {}) {
   let disposed = false;
   let observer = null;
   let scanTimer = null;
+  let syncRafId = 0;
+  let pageEnterTimer = null;
+  let lastEnteredPageKey = '';
+  let lastStableMountSig = '';
+  let lastMountedNativeActiveBtn = null;
+  const perfStats = {
+    fullScanCount: 0,
+    fastShortCircuitCount: 0,
+    rafBatchCount: 0,
+    observerIgnoredOutsideCount: 0
+  };
   let activeModal = null;
   let activeSidebar = null;
   let activeNavList = null;
@@ -906,6 +917,15 @@ function createHostSettingsController(deps = {}) {
         font-weight: inherit !important;
         line-height: inherit !important;
         letter-spacing: inherit !important;
+        transition: background-color 140ms ease, color 140ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+      #${NAV_ID}:active,
+      #${NAV_COMPACT_ID}:active,
+      #${NAV_ACCOUNTS_ID}:active,
+      #${NAV_MODELS_ID}:active,
+      #${NAV_USAGE_BILLING_ID}:active,
+      #${NAV_GLOW_ID}:active {
+        transform: scale(0.985) translate3d(0, 0, 0) !important;
       }
       #${NAV_ID} > .ag-hs-nav-icon,
       #${NAV_COMPACT_ID} > .ag-hs-nav-icon,
@@ -975,6 +995,23 @@ function createHostSettingsController(deps = {}) {
         background: var(--sidebar-secondary, var(--ag-hs-active-bg, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 16%, transparent)))) !important;
         color: var(--foreground, var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, inherit))) !important;
         opacity: 1 !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #${NAV_ID},
+        #${NAV_COMPACT_ID},
+        #${NAV_ACCOUNTS_ID},
+        #${NAV_MODELS_ID},
+        #${NAV_USAGE_BILLING_ID},
+        #${NAV_GLOW_ID},
+        #${NAV_ID} > .ag-hs-nav-icon,
+        #${NAV_COMPACT_ID} > .ag-hs-nav-icon,
+        #${NAV_ACCOUNTS_ID} > .ag-hs-nav-icon,
+        #${NAV_MODELS_ID} > .ag-hs-nav-icon,
+        #${NAV_USAGE_BILLING_ID} > .ag-hs-nav-icon,
+        #${NAV_GLOW_ID} > .ag-hs-nav-icon {
+          transition: none !important;
+          transform: none !important;
+        }
       }`;
     style.textContent = `
       ${alignedNavCss}
@@ -1102,6 +1139,36 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_USAGE_BILLING_ID}[hidden],
       #${PAGE_GLOW_ID}[hidden] {
         display: none !important;
+      }
+      @keyframes ag-hs-page-enter {
+        from {
+          opacity: 0;
+          transform: translate3d(0, 6px, 0);
+        }
+        to {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+      }
+      #${PAGE_ID}[data-ag-hs-entering="true"],
+      #${PAGE_COMPACT_ID}[data-ag-hs-entering="true"],
+      #${PAGE_ACCOUNTS_ID}[data-ag-hs-entering="true"],
+      #${PAGE_MODELS_ID}[data-ag-hs-entering="true"],
+      #${PAGE_USAGE_BILLING_ID}[data-ag-hs-entering="true"],
+      #${PAGE_GLOW_ID}[data-ag-hs-entering="true"] {
+        animation: ag-hs-page-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        will-change: opacity, transform;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #${PAGE_ID}[data-ag-hs-entering="true"],
+        #${PAGE_COMPACT_ID}[data-ag-hs-entering="true"],
+        #${PAGE_ACCOUNTS_ID}[data-ag-hs-entering="true"],
+        #${PAGE_MODELS_ID}[data-ag-hs-entering="true"],
+        #${PAGE_USAGE_BILLING_ID}[data-ag-hs-entering="true"],
+        #${PAGE_GLOW_ID}[data-ag-hs-entering="true"] {
+          animation: none !important;
+          will-change: auto !important;
+        }
       }
       #${PAGE_ID},
       #${PAGE_COMPACT_ID},
@@ -2915,6 +2982,42 @@ function createHostSettingsController(deps = {}) {
     return Math.min(curScroll, stickyThreshold);
   }
 
+  function isReducedMotionPreferred() {
+    try {
+      return Boolean(
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)')?.matches
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function clearPageEnterTransition() {
+    if (pageEnterTimer) {
+      clearTimeout(pageEnterTimer);
+      pageEnterTimer = null;
+    }
+    for (const hostNode of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, billingPage, glowPageEl]) {
+      try { hostNode?.removeAttribute?.('data-ag-hs-entering'); } catch { }
+    }
+  }
+
+  function triggerPageEnterTransition(targetNode, routeKey) {
+    if (!targetNode || !routeKey || routeKey === lastEnteredPageKey) return;
+    lastEnteredPageKey = routeKey;
+    clearPageEnterTransition();
+    if (isReducedMotionPreferred()) return;
+    try {
+      targetNode.setAttribute?.('data-ag-hs-entering', 'true');
+    } catch { }
+    pageEnterTimer = setTimeout(() => {
+      pageEnterTimer = null;
+      try { targetNode.removeAttribute?.('data-ag-hs-entering'); } catch { }
+    }, 200);
+  }
+
   // D7：子页切换的数据刷新合并为单次 rAF renderPage
   function scheduleSubpageRender() {
     if (subpageRenderRaf || typeof requestAnimationFrame !== 'function') return;
@@ -2982,6 +3085,7 @@ function createHostSettingsController(deps = {}) {
       if (typeof pageEl.scrollTop === 'number') pageEl.scrollTop = stableTop;
       if (paneHasScroll && activeContentPane) activeContentPane.scrollTop = stablePaneTop;
       savedPageScrollTop = stableTop;
+      triggerPageEnterTransition(pageEl, `settings:subpage:${activeSettingsSubpage}`);
       scheduleSubpageRender();
       try { onHostPageActivated?.({ section: null, page: 'settings', subpage: activeSettingsSubpage }); } catch { }
       return true;
@@ -3054,6 +3158,9 @@ function createHostSettingsController(deps = {}) {
       try { cancelAnimationFrame(subpageRenderRaf); } catch { }
       subpageRenderRaf = 0;
     }
+    clearPageEnterTransition();
+    lastEnteredPageKey = '';
+    lastStableMountSig = '';
     modalMissSinceTs = 0;
     if (pageEl && typeof pageEl.scrollTop === 'number') {
       savedPageScrollTop = pageEl.scrollTop;
@@ -3234,6 +3341,11 @@ function createHostSettingsController(deps = {}) {
     if (isGlow && glowPageEl && savedGlowPageScrollTop > 0 && typeof glowPageEl.scrollTop === 'number' && glowPageEl.scrollTop !== savedGlowPageScrollTop) {
       glowPageEl.scrollTop = savedGlowPageScrollTop;
     }
+    const activePageHost = isBilling ? billingPage : (isCompact ? compactPageEl : (isAccounts ? accountsPageEl : (isModels ? modelsPageEl : (isGlow ? glowPageEl : pageEl))));
+    const activeRouteKey = activeCustomPage === 'settings'
+      ? `settings:${activeSettingsView}:${activeSettingsSubpage || ''}`
+      : String(activeCustomPage || 'settings');
+    triggerPageEnterTransition(activePageHost, activeRouteKey);
     syncThemeToPageHost();
     // 同步宿主客户端真实字体栈（如 Google Sans Flex）与原生基础字重，确保 Shadow DOM 内外排版完全一致
     syncHostTypographyToPages();
@@ -6155,6 +6267,7 @@ function createHostSettingsController(deps = {}) {
 
   // C：主题翻转护栏，快照当前插件页以便宿主重挂 Settings 弹窗后自动恢复
   function noteThemeFlip(ms = 1500) {
+    lastStableMountSig = '';
     themeFlipGuardUntil = Date.now() + ms;
     if (hostSelected && activeCustomPage) {
       themeFlipResume = {
@@ -6166,8 +6279,92 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
-  function syncModalMount() {
+  function findCurrentSelectedNativeBtn(scope) {
+    if (!scope || typeof scope.querySelector !== 'function') return null;
+    try {
+      const hit = scope.querySelector(
+        'button[id^="settings-nav-item-"][aria-selected="true"], button[data-testid^="settings-nav-item-"][aria-selected="true"], button[id^="settings-nav-item-"].bg-sidebar-secondary, button[data-testid^="settings-nav-item-"].bg-sidebar-secondary'
+      );
+      return hit && !isPluginOwnedNode(hit) ? hit : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function computeCurrentMountEnvSig() {
+    const docEl = typeof document !== 'undefined' ? document.documentElement : null;
+    const themeAttr = docEl?.getAttribute?.('data-theme') || docEl?.getAttribute?.('data-agy-theme') || '';
+    const themeCls = docEl?.className || '';
+    const lang = detectAccountsUpgradeLang();
+    const billingFlag = deps.usageBillingCenter ? '1' : '0';
+    return [
+      lang,
+      themeAttr,
+      themeCls,
+      getBrandLabel(),
+      getModelsNavLabel(),
+      billingFlag,
+      hostSelected ? '1' : '0',
+      activeCustomPage || '',
+      activeSettingsView || '',
+      activeSettingsSubpage || ''
+    ].join('|');
+  }
+
+  function canFastShortCircuitMount() {
+    if (!lastStableMountSig || themeFlipResume) return false;
+    if (!activeModal || !activeNavList || !activeContentPane) return false;
+    if (activeModal.isConnected === false || activeNavList.isConnected === false || activeContentPane.isConnected === false) return false;
+    if (activeSidebar && (activeSidebar.isConnected === false || activeModal.contains?.(activeSidebar) === false)) return false;
+    if (!isHostModalActuallyVisible(activeModal)) return false;
+    if (typeof document !== 'undefined' && document.head && !document.getElementById?.(STYLE_ID)) return false;
+
+    const navScope = activeSidebar || activeModal;
+    const requiredNavs = [navButtonEl, accountsNavButtonEl, modelsNavButtonEl];
+    if (deps.usageBillingCenter) requiredNavs.push(billingNav);
+    for (let i = 0; i < requiredNavs.length; i++) {
+      const btn = requiredNavs[i];
+      if (!btn || btn.__agHsCtrlToken !== controllerToken || btn.isConnected === false) return false;
+      if (typeof navScope.contains === 'function' && !navScope.contains(btn)) return false;
+    }
+    if (navGroupHeaderEl && (navGroupHeaderEl.isConnected === false || (typeof navScope.contains === 'function' && !navScope.contains(navGroupHeaderEl)))) {
+      return false;
+    }
+    if (navGroupSectionEl && (navGroupSectionEl.isConnected === false || (typeof navScope.contains === 'function' && !navScope.contains(navGroupSectionEl)))) {
+      return false;
+    }
+    if (!pageEl || pageEl.parentElement !== activeContentPane) return false;
+    if (!accountsPageEl || accountsPageEl.parentElement !== activeContentPane) return false;
+    if (!modelsPageEl || modelsPageEl.parentElement !== activeContentPane) return false;
+
+    // 搜索框激活或输入变化时不可短路
+    if (lastSearchQuery) return false;
+    if (activeSearchInputEl) {
+      if (activeSearchInputEl.isConnected === false) return false;
+      if (String(activeSearchInputEl.value || '').trim()) return false;
+    }
+
+    // 焦点/路由、语言或主题变更时不可短路
+    if (computeCurrentMountEnvSig() !== lastStableMountSig) return false;
+    const currentNativeActive = findCurrentSelectedNativeBtn(navScope);
+    if (currentNativeActive !== lastMountedNativeActiveBtn) return false;
+
+    if (hostSelected) {
+      if (!verifyHostPagePresented()) return false;
+    } else if (typeof deps.personalInstructions === 'function') {
+      const permissions = activeContentPane.querySelector?.('#agent-permissions');
+      if (permissions && (!instructionsRow || !permissions.contains?.(instructionsRow))) return false;
+    }
+    return true;
+  }
+
+  function syncModalMount(opts = {}) {
     if (disposed) return false;
+    if (opts?.force !== true && canFastShortCircuitMount()) {
+      perfStats.fastShortCircuitCount += 1;
+      return true;
+    }
+    perfStats.fullScanCount += 1;
     const targets = findHostSettingsTargets();
     if (!targets || !isHostModalActuallyVisible(targets.modal)) {
       // C：主题翻转窗口内弹窗可能正在重挂，最长等待 1.5s，不撤页
@@ -6211,6 +6408,8 @@ function createHostSettingsController(deps = {}) {
         activeNavList = null;
         activeSplitRow = null;
         activeContentPane = null;
+        lastStableMountSig = '';
+        lastMountedNativeActiveBtn = null;
         navGroupHeaderEl = null;
     navGroupSectionEl = null;
     navGroupListEl = null;
@@ -6636,6 +6835,8 @@ function createHostSettingsController(deps = {}) {
         themeFlipResume = null; // 翻转平稳结束，丢弃快照
       }
     }
+    lastStableMountSig = computeCurrentMountEnvSig();
+    lastMountedNativeActiveBtn = findCurrentSelectedNativeBtn(activeSidebar || activeModal);
     return true;
   }
 
@@ -6704,15 +6905,42 @@ function createHostSettingsController(deps = {}) {
     return { ok: false, mode: 'fallback', reason: lastMountDiagnostic || 'host_settings_unavailable' };
   }
 
-  function scheduleSync() {
-    if (disposed || scanTimer) return;
+  function scheduleSync(opts = {}) {
+    if (disposed || scanTimer || syncRafId) return;
     if (typeof document !== 'undefined' && document.getElementById?.('ag-context-meter')?.getAttribute?.('data-pane-resizing') === 'true') {
+      return;
+    }
+    if (opts?.useTimerFallback !== true && typeof requestAnimationFrame === 'function') {
+      syncRafId = requestAnimationFrame(() => {
+        syncRafId = 0;
+        if (disposed) return;
+        perfStats.rafBatchCount += 1;
+        syncModalMount({ fromObserver: true });
+      });
       return;
     }
     scanTimer = setTimeout(() => {
       scanTimer = null;
-      syncModalMount();
+      if (disposed) return;
+      syncModalMount({ fromObserver: true });
     }, 120);
+  }
+
+  function mutationTouchesNode(nodeList, predicate) {
+    if (!nodeList || !nodeList.length) return false;
+    for (let i = 0; i < nodeList.length; i++) {
+      if (predicate(nodeList[i])) return true;
+    }
+    return false;
+  }
+
+  function isPotentialSettingsContainerNode(n) {
+    if (!n || n.nodeType !== 1) return false;
+    if (n === activeModal) return true;
+    if (n.getAttribute?.('data-testid') === 'settings-sidebar') return true;
+    if (n.getAttribute?.('role') === 'dialog') return true;
+    if (n.classList?.contains?.('settings-modal-container')) return true;
+    return Boolean(n.querySelector?.('[data-testid="settings-sidebar"], .settings-modal-container, input[data-settings-search="true"]'));
   }
 
   function start(opts = {}) {
@@ -6723,8 +6951,11 @@ function createHostSettingsController(deps = {}) {
       if (rootTarget && !observer) {
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
           let shouldSchedule = false;
-          for (const m of mutations || []) {
+          const modalAlive = Boolean(activeModal && activeModal.isConnected !== false);
+          for (let i = 0; i < (mutations?.length || 0); i++) {
+            const m = mutations[i];
             const mt = m?.target;
             if (isPluginOwnedNode(mt)) continue;
             if (
@@ -6739,26 +6970,48 @@ function createHostSettingsController(deps = {}) {
             ) {
               continue;
             }
-            const changedNodes = [
-              ...Array.from(m?.addedNodes || []),
-              ...Array.from(m?.removedNodes || [])
-            ];
-            if (changedNodes.length > 0 && changedNodes.every((n) => isPluginOwnedNode(n))) {
-              continue;
+            const added = m?.addedNodes;
+            const removed = m?.removedNodes;
+            const totalChanged = (added?.length || 0) + (removed?.length || 0);
+            if (totalChanged > 0) {
+              let allPlugin = true;
+              if (added) {
+                for (let k = 0; k < added.length; k++) {
+                  if (!isPluginOwnedNode(added[k])) { allPlugin = false; break; }
+                }
+              }
+              if (allPlugin && removed) {
+                for (let k = 0; k < removed.length; k++) {
+                  if (!isPluginOwnedNode(removed[k])) { allPlugin = false; break; }
+                }
+              }
+              if (allPlugin) continue;
             }
-            if (hostSelected && activeContentPane && (m?.target === activeContentPane || activeContentPane.contains?.(m?.target))) {
+            // 设置弹窗已稳固打开时，弹窗外部的流式聊天/编辑器 DOM 变更若未触及弹窗或新 dialog，直接降噪忽略
+            if (modalAlive && mt && mt !== activeModal && typeof activeModal.contains === 'function' && !activeModal.contains(mt)) {
+              const touchesModalOrDialog = mutationTouchesNode(added, isPotentialSettingsContainerNode)
+                || mutationTouchesNode(removed, (n) => n === activeModal || (n?.nodeType === 1 && typeof n.contains === 'function' && n.contains(activeModal)));
+              if (!touchesModalOrDialog) {
+                perfStats.observerIgnoredOutsideCount += 1;
+                continue;
+              }
+            }
+            if (hostSelected && activeContentPane && (mt === activeContentPane || activeContentPane.contains?.(mt))) {
               hideNativeContentNodes();
             }
-            if (activeSearchResultsEl && (m?.target === activeSearchResultsEl || activeSearchResultsEl.contains?.(m?.target))) {
+            if (activeSearchResultsEl && (mt === activeSearchResultsEl || activeSearchResultsEl.contains?.(mt))) {
               scheduleHostSearchSync();
-            } else if (activeSidebar && (m?.target === activeSidebar || activeSidebar.contains?.(m?.target))) {
+            } else if (activeSidebar && (mt === activeSidebar || activeSidebar.contains?.(mt))) {
               bindHostSearchIntegration(activeSidebar);
               scheduleHostSearchSync();
-            } else {
-              const addedSidebar = changedNodes.find((n) => n?.nodeType === 1 && (n.getAttribute?.('data-testid') === 'settings-sidebar' || n.querySelector?.('[data-testid="settings-sidebar"], input[data-settings-search="true"]')));
-              if (addedSidebar) {
-                bindHostSearchIntegration(addedSidebar);
-                scheduleHostSearchSync();
+            } else if (added && added.length > 0) {
+              for (let k = 0; k < added.length; k++) {
+                const n = added[k];
+                if (n?.nodeType === 1 && (n.getAttribute?.('data-testid') === 'settings-sidebar' || n.querySelector?.('[data-testid="settings-sidebar"], input[data-settings-search="true"]'))) {
+                  bindHostSearchIntegration(n);
+                  scheduleHostSearchSync();
+                  break;
+                }
               }
             }
             shouldSchedule = true;
@@ -6809,6 +7062,14 @@ function createHostSettingsController(deps = {}) {
       clearTimeout(scanTimer);
       scanTimer = null;
     }
+    if (syncRafId && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(syncRafId); } catch { }
+      syncRafId = 0;
+    }
+    clearPageEnterTransition();
+    lastEnteredPageKey = '';
+    lastStableMountSig = '';
+    lastMountedNativeActiveBtn = null;
     if (activeEnsureTimer) {
       clearTimeout(activeEnsureTimer);
       activeEnsureTimer = null;
@@ -6821,6 +7082,9 @@ function createHostSettingsController(deps = {}) {
       try { cancelAnimationFrame(subpageRenderRaf); } catch { }
       subpageRenderRaf = 0;
     }
+    clearPageEnterTransition();
+    lastEnteredPageKey = '';
+    lastStableMountSig = '';
     modalMissSinceTs = 0;
     try { observer?.disconnect?.(); } catch { }
     observer = null;
@@ -7015,6 +7279,7 @@ function createHostSettingsController(deps = {}) {
     isHostModalOpen: () => Boolean(lastReportedModalOpen),
     getActiveCustomPage: () => activeCustomPage,
     getLastMountDiagnostic: () => lastMountDiagnostic,
+    getPerfStatsForTest: () => ({ ...perfStats }),
     getStateForTest: () => {
       const isNavMountedInModal = (item, btn) => Boolean(
         activeModal && btn && (

@@ -15,6 +15,90 @@
   const QB_PROD_SPEED = 0.3;
   const QB_PROD_SPEED_SCALE = 1 / QB_PROD_SPEED;
 
+  // 配额看板 GPU 合成层微动效样式（卡片展开、池切换、刷新与色阶按键按压回弹 + reduced-motion 静默直切）
+  const QUOTA_BOARD_MOTION_CSS = [
+    '.quota-row {',
+    '  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;',
+    '  will-change: transform, opacity;',
+    '}',
+    '.quota-row.is-pool-switching {',
+    '  opacity: 0.72;',
+    '  transform: translate3d(0, 3px, 0);',
+    '}',
+    '.quota-row .row-token-caption {',
+    '  transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease;',
+    '  will-change: transform, opacity;',
+    '}',
+    '.quota-row.is-expanded .row-token-caption {',
+    '  opacity: 1;',
+    '  transform: translate3d(0, 0, 0);',
+    '}',
+    '.qb-autostart-chip,',
+    '.row-color-dot,',
+    '.quota-pool-switch-btn,',
+    '.quota-refresh-btn,',
+    '#btn-quota-refresh,',
+    '[data-quota-color-mode] {',
+    '  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;',
+    '  will-change: transform, opacity;',
+    '}',
+    '.qb-autostart-chip:active,',
+    '.row-color-dot:active,',
+    '.quota-pool-switch-btn:active,',
+    '.quota-refresh-btn:active,',
+    '#btn-quota-refresh:active,',
+    '[data-quota-color-mode]:active {',
+    '  transform: translate3d(0, 0, 0) scale(0.96);',
+    '}',
+    '@media (prefers-reduced-motion: reduce) {',
+    '  .quota-row,',
+    '  .quota-row.is-pool-switching,',
+    '  .quota-row .row-token-caption,',
+    '  .qb-autostart-chip,',
+    '  .row-color-dot,',
+    '  .quota-pool-switch-btn,',
+    '  .quota-refresh-btn,',
+    '  #btn-quota-refresh,',
+    '  [data-quota-color-mode],',
+    '  .dial-wrapper,',
+    '  .seg-cell {',
+    '    transition: none !important;',
+    '    animation: none !important;',
+    '    transform: none !important;',
+    '  }',
+    '}'
+  ].join('\n');
+
+  function qbDetectReducedMotion() {
+    try {
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+      }
+    } catch { }
+    return false;
+  }
+
+  function ensureQuotaBoardMotionStyles(boardEl) {
+    if (!boardEl) return false;
+    const ownerDoc = boardEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const rootNode = typeof boardEl.getRootNode === 'function' ? boardEl.getRootNode() : null;
+    const targetParent = (rootNode && rootNode !== ownerDoc && typeof rootNode.appendChild === 'function')
+      ? rootNode
+      : (ownerDoc?.head || null);
+    if (!targetParent || typeof ownerDoc?.createElement !== 'function') return false;
+    if (typeof targetParent.querySelector === 'function' && targetParent.querySelector('#ag-qb-motion-styles')) {
+      return true;
+    }
+    if (targetParent.__agQbMotionStylesInjected) return true;
+    const styleEl = ownerDoc.createElement('style');
+    styleEl.id = 'ag-qb-motion-styles';
+    styleEl.setAttribute?.('data-ag-qb-motion', 'true');
+    styleEl.textContent = QUOTA_BOARD_MOTION_CSS;
+    targetParent.appendChild(styleEl);
+    targetParent.__agQbMotionStylesInjected = true;
+    return true;
+  }
+
   // 统一 <=10% 临界红警规范
   const RED_ALERT_HEX = '#EF4444';
   const RED_ALERT_SPEC = Object.freeze({
@@ -1471,8 +1555,12 @@
     const uidPrefix = String(++qbInstanceCounter);
     const onRefreshIconSpin = typeof options.onRefreshIconSpin === 'function' ? options.onRefreshIconSpin : () => {};
     const onHeaderSoftened = typeof options.onHeaderSoftened === 'function' ? options.onHeaderSoftened : () => {};
-    const isReducedMotionFn = typeof options.isReducedMotion === 'function' ? options.isReducedMotion : () => false;
+    const isReducedMotionFn = typeof options.isReducedMotion === 'function'
+      ? options.isReducedMotion
+      : () => qbDetectReducedMotion();
     const onOpenAutoStartSettings = typeof options.onOpenAutoStartSettings === 'function' ? options.onOpenAutoStartSettings : null;
+
+    ensureQuotaBoardMotionStyles(boardEl);
 
     const ctrlState = {
       colorMode: 'uniform', // 默认首开为整条随档位变色
@@ -1893,15 +1981,11 @@
     function renderRowStatic(row, data) {
       const surfaceOpts = getSurfaceOpts();
       const colorSpec = resolveDecileSpec(row.paletteId, data.pct, { unknown: data.unknown, noPermission: data.noPermission, ...surfaceOpts });
-      if (row.colorDot) {
-        row.colorDot.style.backgroundColor = colorSpec.hex || 'transparent';
-        row.colorDot.style.borderColor = colorSpec.surfaceTone === 'light' ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.34)';
-      }
       const cellSpec = (data.unknown || data.noPermission) ? { activeCells: 0, fullCells: 0, tailRatio: 0 } : computeCellSpec(data.pct);
 
       row.pacingRailWrap.classList?.remove?.('is-animating-rail');
 
-      // 抖动收敛：25 格电池条只在组成/配色真正变化时才重写，避免每次数据轮询都把 20 格逐格刷一遍
+      // 抖动收敛：20 格电池条只在组成/配色真正变化时才重写，避免每次数据轮询都逐格刷一遍
       const cellSig = [
         cellSpec.activeCells,
         cellSpec.fullCells,
@@ -1913,6 +1997,39 @@
         String(surfaceOpts?.surface || ''),
         surfaceOpts?.isLight ? 'light' : 'dark'
       ].join('|');
+      const badgeSig = (data.badges || []).map(b => `${b.label}:${b.isCurrent ? 1 : 0}`).join('|');
+      const autoSig = data.autoStartBadge
+        ? `${data.autoStartBadge.state}:${data.autoStartBadge.untilMs ?? ''}:${data.autoStartBadge.label || ''}:${data.autoStartBadge.title || ''}`
+        : '';
+      const staticMetaSig = [
+        cellSig,
+        data.title || '',
+        badgeSig,
+        autoSig,
+        data.percentText || '',
+        data.timeSummary || '',
+        data.resetSubtext || '',
+        data.tokenCaption || '',
+        data.weeklyPacingWarnText || '',
+        data.benchmarkPct === null || data.benchmarkPct === undefined ? '' : Number(data.benchmarkPct).toFixed(2),
+        data.hasResetTime ? 1 : 0,
+        data.remainSec ?? '',
+        data.resetAt || '',
+        data.noPermission ? 1 : 0,
+        data.unknown ? 1 : 0
+      ].join('||');
+      if (row.lastStaticMetaSig === staticMetaSig && row.committed) {
+        row.liveRemainSec = data.remainSec;
+        row.committed = { ...data };
+        return;
+      }
+      row.lastStaticMetaSig = staticMetaSig;
+
+      if (row.colorDot) {
+        row.colorDot.style.backgroundColor = colorSpec.hex || 'transparent';
+        row.colorDot.style.borderColor = colorSpec.surfaceTone === 'light' ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.34)';
+      }
+
       if (row.lastCellSig !== cellSig) {
         row.lastCellSig = cellSig;
         for (let i = 0; i < QB_CELL_COUNT; i += 1) {
@@ -2673,6 +2790,33 @@
       return nextTone;
     }
 
+    function setRowExpanded(rowId, expanded) {
+      const row = ctrlState.rowMap.get(rowId);
+      if (!row) return false;
+      const next = typeof expanded === 'boolean' ? expanded : !row.el.classList?.contains?.('is-expanded');
+      qbToggleClass(row.el, 'is-expanded', next);
+      row.el.setAttribute?.('aria-expanded', next ? 'true' : 'false');
+      return next;
+    }
+
+    function triggerPoolSwitchTransition() {
+      if (isReducedMotionFn()) {
+        for (const row of ctrlState.rows) {
+          qbToggleClass(row.el, 'is-pool-switching', false);
+        }
+        return false;
+      }
+      for (const row of ctrlState.rows) {
+        qbToggleClass(row.el, 'is-pool-switching', true);
+      }
+      scheduleRaf(() => {
+        for (const row of ctrlState.rows) {
+          qbToggleClass(row.el, 'is-pool-switching', false);
+        }
+      });
+      return true;
+    }
+
     function destroy() {
       ctrlState.runId += 1;
       cancelAllAnimations();
@@ -2734,6 +2878,9 @@
       completeManualRefreshCycle,
       abortManualRefreshCycle,
       setColorMode,
+      setRowExpanded,
+      triggerPoolSwitchTransition,
+      getMotionStylesCss: () => QUOTA_BOARD_MOTION_CSS,
       getColorMode: () => ctrlState.colorMode,
       getSurfaceTone: () => ctrlState.surfaceTone,
       isAnimating: () => ctrlState.refreshCycleActive,

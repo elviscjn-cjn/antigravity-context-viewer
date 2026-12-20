@@ -2577,6 +2577,25 @@
         pointer-events: none !important;
       }
       ${bodyCss}
+      .ctx-radial-orb.is-dragging {
+        cursor: grabbing;
+        transition: none !important;
+        will-change: transform;
+      }
+      .ctx-radial-orb.is-snapping {
+        transition: transform 260ms cubic-bezier(0.22, 1.28, 0.36, 1) !important;
+        will-change: transform;
+      }
+      .ctx-radial-orb:focus-visible {
+        outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ctx-radial-orb.is-snapping,
+        .ctx-radial-orb.is-dragging {
+          transition: none !important;
+        }
+      }
     `;
   }
 
@@ -5720,10 +5739,15 @@
     if (typeof ResizeObserver === 'function' && !pinnedWcvResizeObserver) {
       const vpNode = document?.getElementById?.(PINNED_BROWSER_VIEWPORT_ID);
       if (vpNode) {
-        pinnedWcvResizeObserver = new ResizeObserver(() => {
-          if (!state.disposed && pinnedAuxDockActive && auxViewTab !== 'plugin') {
-            syncPinnedWcvBrowserBounds({ showIfReady: false });
+        const pinnedWcvBoxMap = new WeakMap();
+        pinnedWcvResizeObserver = new ResizeObserver((entries) => {
+          if (state.disposed || !pinnedAuxDockActive || auxViewTab === 'plugin') return;
+          if (isWindowMinimizedOrHidden()) {
+            markHiddenVisualSyncPending('pinnedWcv');
+            return;
           }
+          if (!hasResizeEntriesIntBoxChanged(entries, pinnedWcvBoxMap)) return;
+          syncPinnedWcvBrowserBounds({ showIfReady: false });
         });
         try { pinnedWcvResizeObserver.observe(vpNode); } catch { }
       }
@@ -8206,6 +8230,7 @@
       return;
     }
     if (!auxContainerResizeObserver) {
+      const auxContainerWidthMap = new WeakMap();
       auxContainerResizeObserver = new ResizeObserver((entries) => {
         if (state.disposed || wsActiveDragging) return;
         for (const entry of entries) {
@@ -8217,7 +8242,14 @@
             || tNode.getAttribute?.('data-aux-pane-open') === 'true'
             || Boolean(tNode.closest?.('[data-side-panel-open="true"], [data-aux-pane-open="true"]'))
             || tNode.getAttribute?.('data-ag-ws-pinned-dock') === 'true';
+          const prevW = auxContainerWidthMap.get(tNode);
+          auxContainerWidthMap.set(tNode, rw);
+          if (!closedAttr && tNode.isConnected && rw > 120 && prevW === rw) continue;
           if (closedAttr || !tNode.isConnected || (rw <= 120 && !explicitOpenNow)) {
+            if (isWindowMinimizedOrHidden() && !closedAttr && tNode.isConnected) {
+              markHiddenVisualSyncPending('hostDomFlush');
+              continue;
+            }
             if (isWithinSessionSwitchSidePanelGrace()) {
               tryExecutePendingSessionSidePanelSync();
               return;
@@ -11917,11 +11949,18 @@
     try {
       auxSelfHealState.hostResizeObserver = new ResizeObserver((entries) => {
         if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('panelTier');
+          return;
+        }
         for (const entry of entries) {
           const w = Math.round(entry?.contentRect?.width || host.clientWidth || 0);
           const h = Math.round(entry?.contentRect?.height || host.clientHeight || 0);
           const prevW = auxSelfHealState.lastHostBox.w;
           const prevH = auxSelfHealState.lastHostBox.h;
+          if (w > 0 && h > 0 && w === prevW && h === prevH && !auxSelfHealState.skeletonVisible && !auxSelfHealState.fallbackVisible) {
+            continue;
+          }
           auxSelfHealState.lastHostBox = { w, h };
           if (w > 0 && h > 0) {
             if (prevW === 0 || prevH === 0 || auxSelfHealState.skeletonVisible || auxSelfHealState.fallbackVisible) {
@@ -11943,6 +11982,7 @@
       auxSelfHealState.hostResizeObserver.observe(host);
       const onWindowResizeZeroGuard = () => {
         if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
+        if (isWindowMinimizedOrHidden()) return;
         if (!isPluginAuxContentExpectedVisible() || auxSelfHealState.active || auxSelfHealState.fallbackVisible) return;
         const hNow = inspectAuxMountHealth();
         if (!hNow.healthy && hNow.condZeroSize) {
@@ -13194,6 +13234,10 @@
       auxHeaderWinResizeBound = true;
       const onWinResize = () => {
         if (state.disposed) return;
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('auxHeaderFit');
+          return;
+        }
         const curBar = el('dock-aux-context-bar');
         if (curBar && !curBar.hidden) {
           curBar._lastAuxFitKey = '';
@@ -13208,8 +13252,14 @@
     }
     if (!auxHeaderResizeObs && typeof ResizeObserver === 'function') {
       try {
-        auxHeaderResizeObs = new ResizeObserver(() => {
+        const auxHeaderBoxMap = new WeakMap();
+        auxHeaderResizeObs = new ResizeObserver((entries) => {
           if (state.disposed) return;
+          if (isWindowMinimizedOrHidden()) {
+            markHiddenVisualSyncPending('auxHeaderFit');
+            return;
+          }
+          if (!hasResizeEntriesIntBoxChanged(entries, auxHeaderBoxMap)) return;
           const curBar = el('dock-aux-context-bar');
           if (curBar && !curBar.hidden) {
             curBar._lastAuxFitKey = '';
@@ -17412,6 +17462,10 @@
 
   function scheduleHostDomMutationFlush({ urgent = false, syncSidebarAccount = false } = {}) {
     if (state.disposed || wsActiveDragging) return;
+    if (!urgent && isWindowMinimizedOrHidden()) {
+      markHiddenVisualSyncPending('hostDomFlush');
+      return;
+    }
     if (urgent) {
       if (domMutationThrottleTimer) {
         clearTimeout(domMutationThrottleTimer);
@@ -17461,13 +17515,19 @@
   try {
     if (typeof ResizeObserver !== 'undefined') {
       let resizeLayoutRaf = 0;
-      resizeObserver = new ResizeObserver(() => {
+      const mainResizeBoxMap = new WeakMap();
+      resizeObserver = new ResizeObserver((entries) => {
         if (state.disposed || wsActiveDragging) return;
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('responsiveLayout');
+          return;
+        }
+        if (!hasResizeEntriesIntBoxChanged(entries, mainResizeBoxMap)) return;
         if (typeof requestAnimationFrame === 'function') {
           if (resizeLayoutRaf) return;
           resizeLayoutRaf = requestAnimationFrame(() => {
             resizeLayoutRaf = 0;
-            if (!state.disposed && !wsActiveDragging) updateResponsiveLayout(true);
+            if (!state.disposed && !wsActiveDragging && !isWindowMinimizedOrHidden()) updateResponsiveLayout(true);
           });
         } else {
           updateResponsiveLayout(true);
@@ -17481,6 +17541,12 @@
         if (state.disposed || wsActiveDragging) return;
         if (typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive) return;
         if (!Array.isArray(mutations) || mutations.length === 0) return;
+        if (isWindowMinimizedOrHidden()) {
+          cachedMaximizedCheckValid = false;
+          invalidateHostLayoutSignature();
+          markHiddenVisualSyncPending('hostDomFlush');
+          return;
+        }
         cachedMaximizedCheckValid = false;
         let urgent = false;
         let sidebarTouched = false;
@@ -17578,6 +17644,12 @@
 
       hostDomObserver = new MutationObserver((mutations) => {
         if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
+        if (isWindowMinimizedOrHidden() && host.isConnected) {
+          hostLayoutDomDirty = true;
+          invalidateHostLayoutSignature();
+          markHiddenVisualSyncPending('hostDomFlush');
+          return;
+        }
         if (isActiveEditableMutationBatch(mutations)) return;
         // 换肤过渡窗口期跳过常规宿主 DOM 巡检，避免与宿主整窗样式重算叠加抢主线程
         if (typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive) return;
@@ -17748,6 +17820,12 @@
 
   const onWindowResize = () => {
     if (agInternalResizeDispatchDepth > 0) return;
+    if (isWindowMinimizedOrHidden()) {
+      invalidateHostLayoutSignature();
+      markHiddenVisualSyncPending('responsiveLayout');
+      markHiddenVisualSyncPending('orbPosition');
+      return;
+    }
     invalidateHostLayoutSignature();
     updateResponsiveLayout(true);
     try { syncCumResponsiveNarrowState(); } catch { }
@@ -18076,13 +18154,144 @@
       }
     } catch { }
   };
-  const isWindowMinimizedOrHidden = () => {
+  const hiddenPendingVisualSync = {
+    responsiveLayout: false,
+    hostDomFlush: false,
+    orbPosition: false,
+    sessionViews: false,
+    panelTier: false,
+    auxHeaderFit: false,
+    cumNarrow: false,
+    mainCapsule: false,
+    pageDock: false,
+    pinnedWcv: false
+  };
+  let visibilityResumeRafId = 0;
+  const visibilitySleepStats = {
+    skippedWhileHidden: 0,
+    intBoxShortCircuits: 0,
+    resumeMergedFlushes: 0
+  };
+  function isWindowMinimizedOrHidden() {
     try {
-      if (typeof document !== 'undefined' && document.hidden) return true;
+      if (typeof document !== 'undefined' && (document.visibilityState === 'hidden' || document.hidden === true)) return true;
       if (typeof window !== 'undefined' && (Number(window.screenX) <= -10000 || Number(window.screenY) <= -10000)) return true;
     } catch { }
     return false;
-  };
+  }
+  function isReducedMotionPreferred() {
+    try {
+      const mod = typeof window !== 'undefined' ? window.AGOrbPositioning : (typeof globalThis !== 'undefined' ? globalThis.AGOrbPositioning : null);
+      if (mod && typeof mod.isReducedMotionPreferred === 'function') {
+        return Boolean(mod.isReducedMotionPreferred(typeof window !== 'undefined' ? window : null));
+      }
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+      }
+    } catch { }
+    return false;
+  }
+  function hasResizeEntriesIntBoxChanged(entries, boxMap) {
+    if (!Array.isArray(entries) || entries.length === 0) return true;
+    let changed = false;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      const target = entry?.target;
+      if (!target) {
+        changed = true;
+        continue;
+      }
+      const rect = entry?.contentRect;
+      const w = Math.round(Number(rect?.width ?? target.clientWidth ?? 0));
+      const h = Math.round(Number(rect?.height ?? target.clientHeight ?? 0));
+      const prev = boxMap.get(target);
+      if (!prev || prev.w !== w || prev.h !== h) {
+        boxMap.set(target, { w, h });
+        changed = true;
+      }
+    }
+    if (!changed) visibilitySleepStats.intBoxShortCircuits += 1;
+    return changed;
+  }
+  function markHiddenVisualSyncPending(key) {
+    if (key && Object.prototype.hasOwnProperty.call(hiddenPendingVisualSync, key)) {
+      hiddenPendingVisualSync[key] = true;
+    }
+    visibilitySleepStats.skippedWhileHidden += 1;
+  }
+  function hasAnyHiddenVisualSyncPending() {
+    for (const k of Object.keys(hiddenPendingVisualSync)) {
+      if (hiddenPendingVisualSync[k]) return true;
+    }
+    return false;
+  }
+  function flushHiddenVisualSyncOnce() {
+    visibilityResumeRafId = 0;
+    if (state.disposed || wsActiveDragging || isWindowMinimizedOrHidden()) return;
+    const snap = { ...hiddenPendingVisualSync };
+    let hadPending = false;
+    for (const k of Object.keys(hiddenPendingVisualSync)) {
+      if (hiddenPendingVisualSync[k]) {
+        hiddenPendingVisualSync[k] = false;
+        hadPending = true;
+      }
+    }
+    if (!hadPending) return;
+    visibilitySleepStats.resumeMergedFlushes += 1;
+    if (snap.hostDomFlush) {
+      try { flushHostDomMutationCheck(); } catch { }
+      try { hostSettings?.syncModalMount?.({ fromObserver: true }); } catch { }
+    }
+    if (snap.responsiveLayout) {
+      try { updateResponsiveLayout(true); } catch { }
+      try { syncComposerStatusBarWidth(); } catch { }
+      try { if (typeof syncAuxQuickSwitchAndMorphToolbar === 'function') syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+    }
+    if (snap.auxHeaderFit) {
+      try {
+        const curBar = el('dock-aux-context-bar');
+        if (curBar && !curBar.hidden) {
+          curBar._lastAuxFitKey = '';
+          syncAuxHeaderFit(curBar);
+        }
+      } catch { }
+    }
+    if (snap.mainCapsule) {
+      try { if (mainCapsuleEnabled && typeof syncAuxQuickSwitchAndMorphToolbar === 'function') syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+    }
+    if (snap.panelTier) {
+      try { if (typeof syncContextPanelContainerWidthTier === 'function') syncContextPanelContainerWidthTier(true); } catch { }
+    }
+    if (snap.cumNarrow) {
+      try { syncCumResponsiveNarrowState(); } catch { }
+    }
+    if (snap.pageDock) {
+      try {
+        if (studioSessionActive || (dockPosition === 'page' && !dockFallbackReason)) {
+          syncPageDockGeometry();
+        }
+      } catch { }
+    }
+    if (snap.sessionViews) {
+      try { positionSessionViewsOverlay(); } catch { }
+    }
+    if (snap.pinnedWcv) {
+      try { if (pinnedAuxDockActive && auxViewTab !== 'plugin') syncPinnedWcvBrowserBounds({ showIfReady: false }); } catch { }
+    }
+    if (snap.orbPosition || snap.responsiveLayout || snap.auxHeaderFit) {
+      try { if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom({ force: true }); } catch { }
+      try { if (state.radialMenuOpen && typeof applyRadialLayoutToDom === 'function') applyRadialLayoutToDom(state.radialAnchorMode || quickMenuStyle); } catch { }
+    }
+  }
+  function scheduleVisibilityResumeFlush() {
+    if (state.disposed || isWindowMinimizedOrHidden() || !hasAnyHiddenVisualSyncPending()) return;
+    if (typeof requestAnimationFrame === 'function') {
+      if (visibilityResumeRafId) return;
+      visibilityResumeRafId = requestAnimationFrame(flushHiddenVisualSyncOnce);
+    } else {
+      flushHiddenVisualSyncOnce();
+    }
+  }
   const setPageHiddenAttrIfChanged = (el, attr, val) => {
     try {
       if (el && typeof el.setAttribute === 'function' && el.getAttribute?.(attr) !== val) {
@@ -18106,12 +18315,17 @@
         }
       }
     } catch { }
-    if (wasHiddenFlag && !hiddenNow && !state.disposed) {
-      state.idlePollStableCount = 0;
-      state.requestNext = 0;
-      state.scanNext = Math.min(Number(state.scanNext || 0), Date.now() + 500);
-      lastIdleDomSweepAtMs = 0;
-      try { if (typeof tick === 'function') setTimeout(() => { if (!state.disposed) tick(); }, 0); } catch { }
+    if (!hiddenNow && !state.disposed) {
+      if (hasAnyHiddenVisualSyncPending()) {
+        scheduleVisibilityResumeFlush();
+      }
+      if (wasHiddenFlag) {
+        state.idlePollStableCount = 0;
+        state.requestNext = 0;
+        state.scanNext = Math.min(Number(state.scanNext || 0), Date.now() + 500);
+        lastIdleDomSweepAtMs = 0;
+        try { if (typeof tick === 'function') setTimeout(() => { if (!state.disposed) tick(); }, 0); } catch { }
+      }
     }
   };
   const onWindowFocus = () => {
@@ -18149,6 +18363,10 @@
         if (removeDpiWatcher) {
           removeDpiWatcher();
           removeDpiWatcher = null;
+        }
+        if (visibilityResumeRafId && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(visibilityResumeRafId); } catch { }
+          visibilityResumeRafId = 0;
         }
         if (hostModelSyncTimer) { clearTimeout(hostModelSyncTimer); hostModelSyncTimer = null; }
         if (domMutationThrottleTimer) { clearTimeout(domMutationThrottleTimer); domMutationThrottleTimer = null; }
@@ -19217,16 +19435,22 @@
   }
 
   function clampOrbPosition(pos, vw, vh) {
+    const mod = typeof window !== 'undefined' ? window.AGOrbPositioning : (typeof globalThis !== 'undefined' ? globalThis.AGOrbPositioning : null);
+    if (mod && typeof mod.clampOrbCoord === 'function') {
+      return mod.clampOrbCoord(pos, vw, vh, 46);
+    }
+    const safeW = Number.isFinite(Number(vw)) && Number(vw) > 0 ? Number(vw) : 1280;
+    const safeH = Number.isFinite(Number(vh)) && Number(vh) > 0 ? Number(vh) : 800;
     const orbW = 46;
     const margin = 12;
-    const minX = margin;
-    const minY = margin;
-    const maxX = Math.max(minX, vw - orbW - margin);
-    const maxY = Math.max(minY, vh - orbW - margin);
+    const minX = safeW >= orbW ? Math.min(margin, Math.floor((safeW - orbW) / 2)) : 0;
+    const maxX = safeW >= orbW ? Math.max(minX, Math.floor(safeW - orbW - minX)) : 0;
+    const minY = safeH >= orbW ? Math.min(margin, Math.floor((safeH - orbW) / 2)) : 0;
+    const maxY = safeH >= orbW ? Math.max(minY, Math.floor(safeH - orbW - minY)) : 0;
     if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.y))) {
       return {
-        x: Math.round(Math.max(minX, Math.min(maxX, vw - 68))),
-        y: Math.round(Math.max(minY, Math.min(maxY, vh * 0.62)))
+        x: Math.round(Math.max(minX, Math.min(maxX, safeW - 68))),
+        y: Math.round(Math.max(minY, Math.min(maxY, safeH * 0.62)))
       };
     }
     return {
@@ -20267,7 +20491,7 @@
       syncRadialElevationOnClose();
       return;
     }
-    if (immediate) {
+    if (immediate || isReducedMotionPreferred()) {
       state.radialClosing = false;
       layer.setAttribute?.('data-state', 'closed');
       layer.hidden = true;
@@ -20353,8 +20577,9 @@
 
     applyRadialLayoutToDom(effectiveMode, resolvedAnchorNode);
 
+    const reducedMotion = isReducedMotionPreferred();
     layer.hidden = false;
-    layer.setAttribute?.('data-state', 'entering');
+    layer.setAttribute?.('data-state', reducedMotion ? 'open' : 'entering');
     state.radialMenuOpen = true;
 
     const realignAnchor = () => {
@@ -20363,7 +20588,7 @@
       }
     };
 
-    if (typeof requestAnimationFrame === 'function') {
+    if (!reducedMotion && typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
         if (!state.disposed && state.radialMenuOpen) {
           realignAnchor();
@@ -20373,7 +20598,7 @@
     } else {
       layer.setAttribute?.('data-state', 'open');
     }
-    if (effectiveMode === 'topbar' || effectiveMode === 'bottombar') {
+    if (!reducedMotion && (effectiveMode === 'topbar' || effectiveMode === 'bottombar')) {
       state.radialAlignTimer = setTimeout(() => {
         state.radialAlignTimer = null;
         realignAnchor();
@@ -20456,6 +20681,62 @@
     let dragStartClientY = 0;
     let dragOrigX = 0;
     let dragOrigY = 0;
+    let dragLastSampleTs = 0;
+    let dragVx = 0;
+    let dragVy = 0;
+    let dragRafId = 0;
+    let pendingMovePoint = null;
+    let snapFinalizeTimer = null;
+    let snapTransitionCleanup = null;
+    let radialResizeRafId = 0;
+
+    const clearOrbSnapAnim = () => {
+      if (snapFinalizeTimer != null) {
+        try { clearTimeout(snapFinalizeTimer); } catch { }
+        snapFinalizeTimer = null;
+      }
+      if (typeof snapTransitionCleanup === 'function') {
+        try { snapTransitionCleanup(); } catch { }
+        snapTransitionCleanup = null;
+      }
+      orb.classList?.remove?.('is-snapping');
+      if (orb.style) {
+        orb.style.transform = '';
+        orb.style.transition = '';
+        orb.style.willChange = '';
+      }
+    };
+
+    const flushOrbDragFrame = () => {
+      dragRafId = 0;
+      if (!dragActive || !pendingMovePoint) {
+        pendingMovePoint = null;
+        return;
+      }
+      const pt = pendingMovePoint;
+      pendingMovePoint = null;
+      const { width: vw, height: vh } = getViewportSizeSafe();
+      const clampFn = window?.AGOrbPositioning?.clampOrbCoord || clampOrbPosition;
+      const nextPos = clampFn({ x: dragOrigX + (pt.cx - dragStartClientX), y: dragOrigY + (pt.cy - dragStartClientY) }, vw, vh);
+      const prevPos = radialOrbPos || { x: dragOrigX, y: dragOrigY };
+      const rawDt = pt.ts - dragLastSampleTs;
+      if (rawDt >= 4 && rawDt <= 250) {
+        dragVx = Math.max(-3.5, Math.min(3.5, (nextPos.x - prevPos.x) / rawDt));
+        dragVy = Math.max(-3.5, Math.min(3.5, (nextPos.y - prevPos.y) / rawDt));
+      } else if (rawDt > 250) {
+        dragVx = 0;
+        dragVy = 0;
+      }
+      dragLastSampleTs = pt.ts;
+      radialOrbPos = nextPos;
+      if (orb.style) {
+        const tx = Math.round(nextPos.x - dragOrigX);
+        const ty = Math.round(nextPos.y - dragOrigY);
+        if (orb.style.willChange !== 'transform') orb.style.willChange = 'transform';
+        if (orb.style.transition !== 'none') orb.style.transition = 'none';
+        orb.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(0.94)`;
+      }
+    };
 
     const onOrbDragMove = (ev) => {
       if (!dragActive) return;
@@ -20469,10 +20750,15 @@
         if (state.radialMenuOpen) closeRadialMenu(true);
       }
       if (didMoveBeyondThreshold) {
-        const { width: vw, height: vh } = getViewportSizeSafe();
-        const clampFn = window?.AGOrbPositioning?.clampOrbCoord || clampOrbPosition;
-        radialOrbPos = clampFn({ x: dragOrigX + dx, y: dragOrigY + dy }, vw, vh);
-        applyOrbPositionToDom();
+        const ts = (Number.isFinite(Number(ev?.timeStamp)) && Number(ev.timeStamp) > 0)
+          ? Number(ev.timeStamp)
+          : (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+        pendingMovePoint = { cx, cy, ts };
+        if (typeof requestAnimationFrame === 'function') {
+          if (!dragRafId) dragRafId = requestAnimationFrame(flushOrbDragFrame);
+        } else {
+          flushOrbDragFrame();
+        }
       }
     };
 
@@ -20480,31 +20766,102 @@
       if (!dragActive) return;
       dragActive = false;
       didMoveBeyondThreshold = false;
+      pendingMovePoint = null;
+      if (dragRafId && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(dragRafId); } catch { }
+      }
+      dragRafId = 0;
+      clearOrbSnapAnim();
       orb.classList?.remove?.('is-pressing');
       orb.classList?.remove?.('is-dragging');
-      applyOrbPositionToDom();
+      applyOrbPositionToDom({ force: true });
     };
 
     const onOrbDragEnd = () => {
       if (!dragActive) return;
+      if (didMoveBeyondThreshold && pendingMovePoint) {
+        if (dragRafId && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(dragRafId); } catch { }
+        }
+        dragRafId = 0;
+        flushOrbDragFrame();
+      } else {
+        if (dragRafId && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(dragRafId); } catch { }
+        }
+        dragRafId = 0;
+        pendingMovePoint = null;
+      }
       dragActive = false;
       orb.classList?.remove?.('is-pressing');
       orb.classList?.remove?.('is-dragging');
       if (didMoveBeyondThreshold && radialOrbPos) {
+        const { width: vw, height: vh } = getViewportSizeSafe();
+        const mod = window?.AGOrbPositioning;
+        const snapped = (mod && typeof mod.computeEdgeSnapCoord === 'function')
+          ? mod.computeEdgeSnapCoord(radialOrbPos, vw, vh, {
+            orbSize: 46,
+            mode: 'magnet',
+            velocityX: dragVx,
+            velocityY: dragVy
+          })
+          : { ...radialOrbPos, snapped: false };
+        const rawDrop = { ...radialOrbPos };
+        radialOrbPos = { x: snapped.x, y: snapped.y };
+        const reduced = isReducedMotionPreferred();
+        const needsSnapAnim = Boolean(
+          snapped.snapped && !reduced && orb.style && (snapped.x !== rawDrop.x || snapped.y !== rawDrop.y)
+        );
+        if (needsSnapAnim) {
+          const targetTx = Math.round(snapped.x - dragOrigX);
+          const targetTy = Math.round(snapped.y - dragOrigY);
+          const snapDur = Number(mod?.SNAP_DURATION_MS) || 260;
+          const snapEase = String(mod?.SPRING_EASING || 'cubic-bezier(0.22, 1.28, 0.36, 1)');
+          orb.classList?.add?.('is-snapping');
+          orb.style.willChange = 'transform';
+          orb.style.transition = `transform ${snapDur}ms ${snapEase}`;
+          orb.style.transform = `translate3d(${targetTx}px, ${targetTy}px, 0)`;
+          const finalize = () => {
+            clearOrbSnapAnim();
+            applyOrbPositionToDom({ force: true });
+          };
+          if (typeof orb.addEventListener === 'function') {
+            const onEnd = (te) => {
+              if (te && te.propertyName && te.propertyName !== 'transform') return;
+              finalize();
+            };
+            orb.addEventListener('transitionend', onEnd);
+            snapTransitionCleanup = () => {
+              try { orb.removeEventListener('transitionend', onEnd); } catch { }
+            };
+          }
+          snapFinalizeTimer = setTimeout(finalize, snapDur + 36);
+        } else {
+          clearOrbSnapAnim();
+          applyOrbPositionToDom({ force: true });
+        }
         try {
           if (typeof localStorage !== 'undefined') localStorage.setItem('ag_radial_orb_pos', JSON.stringify(radialOrbPos));
         } catch { }
         if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
           void saveSettingsPayloadBridge({ radialOrbPos });
         }
+      } else {
+        clearOrbSnapAnim();
       }
     };
 
     const onOrbDown = (ev) => {
       if (ev?.button && ev.button !== 0) return;
       if (enforceMarketplaceAvoidance()) return;
+      clearOrbSnapAnim();
       dragActive = true;
       didMoveBeyondThreshold = false;
+      dragVx = 0;
+      dragVy = 0;
+      dragLastSampleTs = (Number.isFinite(Number(ev?.timeStamp)) && Number(ev.timeStamp) > 0)
+        ? Number(ev.timeStamp)
+        : (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
       dragStartClientX = Number(ev?.clientX ?? 0);
       dragStartClientY = Number(ev?.clientY ?? 0);
       const { width: vw, height: vh } = getViewportSizeSafe();
@@ -20514,6 +20871,10 @@
       const basePos = clampFn(hasVisibleRect ? { x: rect.left, y: rect.top } : radialOrbPos, vw, vh);
       dragOrigX = basePos.x;
       dragOrigY = basePos.y;
+      if (orb.style) {
+        orb.style.left = `${dragOrigX}px`;
+        orb.style.top = `${dragOrigY}px`;
+      }
       orb.classList?.add?.('is-pressing');
     };
 
@@ -20524,6 +20885,15 @@
       window.addEventListener('blur', cancelOrbDrag);
       window.addEventListener('keydown', onOrbKeyCancel, true);
       earlyDisposeHooks.push(() => {
+        clearOrbSnapAnim();
+        if (dragRafId && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(dragRafId); } catch { }
+          dragRafId = 0;
+        }
+        if (radialResizeRafId && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(radialResizeRafId); } catch { }
+          radialResizeRafId = 0;
+        }
         window.removeEventListener('pointercancel', cancelOrbDrag);
         window.removeEventListener('blur', cancelOrbDrag);
         window.removeEventListener('keydown', onOrbKeyCancel, true);
@@ -20546,9 +20916,23 @@
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       const onRadialResize = () => {
         if (state.disposed) return;
-        syncRadialOrbVisibility();
-        if (state.radialMenuOpen) {
-          applyRadialLayoutToDom(state.radialAnchorMode || quickMenuStyle);
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('orbPosition');
+          return;
+        }
+        const runRelayout = () => {
+          radialResizeRafId = 0;
+          if (state.disposed || isWindowMinimizedOrHidden()) return;
+          syncRadialOrbVisibility();
+          if (state.radialMenuOpen) {
+            applyRadialLayoutToDom(state.radialAnchorMode || quickMenuStyle);
+          }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+          if (radialResizeRafId) return;
+          radialResizeRafId = requestAnimationFrame(runRelayout);
+        } else {
+          runRelayout();
         }
       };
       window.addEventListener('pointermove', onOrbDragMove);
@@ -20557,6 +20941,15 @@
       window.addEventListener('mouseup', onOrbDragEnd);
       window.addEventListener('resize', onRadialResize);
       activeDisposers.add(() => {
+        clearOrbSnapAnim();
+        if (dragRafId && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(dragRafId); } catch { }
+          dragRafId = 0;
+        }
+        if (radialResizeRafId && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(radialResizeRafId); } catch { }
+          radialResizeRafId = 0;
+        }
         window?.removeEventListener?.('pointermove', onOrbDragMove);
         window?.removeEventListener?.('mousemove', onOrbDragMove);
         window?.removeEventListener?.('pointerup', onOrbDragEnd);
@@ -40946,8 +41339,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const pTokensObsTarget = el('panel-tokens');
     const hScrollObsTarget = el('h-scroll-box');
     if (pTokensObsTarget) {
-      panelTokensResizeObserver = new ResizeObserver(() => {
+      const panelTokensBoxMap = new WeakMap();
+      panelTokensResizeObserver = new ResizeObserver((entries) => {
         if (state.disposed || wsActiveDragging) return;
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('cumNarrow');
+          return;
+        }
+        if (!hasResizeEntriesIntBoxChanged(entries, panelTokensBoxMap)) return;
         syncCumResponsiveNarrowState();
       });
       panelTokensResizeObserver.observe(pTokensObsTarget);
@@ -43067,6 +43466,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   const onUpdatePopoverResize = () => {
+    if (isWindowMinimizedOrHidden()) return;
     const pop = el('update-popover');
     if (pop && pop.style.display === 'block') {
       positionUpdatePopover();
@@ -54135,8 +54535,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       mainCapsuleObservedPane._agCachedWidthPx = 0;
       mainCapsuleResizeObserver = new ResizeObserver((entries) => {
         if (state.disposed || wsActiveDragging) return;
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('mainCapsule');
+          return;
+        }
         if (entries && entries.length) {
           const w = Math.round(Number(entries[entries.length - 1]?.contentRect?.width || 0));
+          const prevW = Number(observeTarget?._agCachedWidthPx || 0);
+          if (w > 0 && prevW > 0 && w === prevW) {
+            visibilitySleepStats.intBoxShortCircuits += 1;
+            return;
+          }
           if (w > 0 && observeTarget) observeTarget._agCachedWidthPx = w;
         }
         if (state.disposed || !mainCapsuleEnabled || wsActiveDragging) return;
@@ -55120,6 +55529,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       pageDockWinResizeBound = true;
       const onWinResize = () => {
         if (state.disposed) return;
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('pageDock');
+          return;
+        }
         if (studioSessionActive || (dockPosition === 'page' && !dockFallbackReason)) {
           syncPageDockGeometry();
         }
@@ -55142,8 +55555,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     pageDockObservedEls = targets;
     if (!targets.length) return;
     try {
-      pageDockLayoutObserver = new ResizeObserver(() => {
+      const pageDockBoxMap = new WeakMap();
+      pageDockLayoutObserver = new ResizeObserver((entries) => {
         if (state.disposed || wsActiveDragging) return;
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('pageDock');
+          return;
+        }
+        if (!hasResizeEntriesIntBoxChanged(entries, pageDockBoxMap)) return;
         if (studioSessionActive || (dockPosition === 'page' && !dockFallbackReason)) {
           syncPageDockGeometry();
         }
@@ -55212,7 +55631,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (typeof document === 'undefined') return;
     if (!sessionViewsScrollListenersBound && typeof window !== 'undefined') {
       sessionViewsScrollListenersBound = true;
-      const onMove = () => scheduleSessionViewsPosition();
+      const onMove = () => {
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('sessionViews');
+          return;
+        }
+        scheduleSessionViewsPosition();
+      };
       const onScroll = (ev) => {
         const t = ev?.target;
         // 仅当滚动源可能改变会话外框相对视口位置时才重算；会话内容内部滚动不会移动外框，直接跳过
@@ -55251,8 +55676,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     sessionViewsObservedEls = targets;
     if (!targets.length) return;
     try {
-      sessionViewsLayoutObserver = new ResizeObserver(() => {
+      const sessionViewsBoxMap = new WeakMap();
+      sessionViewsLayoutObserver = new ResizeObserver((entries) => {
         if (state.disposed || wsActiveDragging) return;
+        if (isWindowMinimizedOrHidden()) {
+          markHiddenVisualSyncPending('sessionViews');
+          return;
+        }
+        if (!hasResizeEntriesIntBoxChanged(entries, sessionViewsBoxMap)) return;
         scheduleSessionViewsPosition();
       });
       for (const el of targets) sessionViewsLayoutObserver.observe(el);
@@ -56855,6 +57286,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             nativeSwarmWatchTimer = null;
             return;
           }
+          if (isWindowMinimizedOrHidden()) return;
           const nowConv = currentSwarmConversationId();
           const m = nativeSwarmMount;
           const mountedConv = m?.convId || lastSwarmRenderedConvId || '';
@@ -58974,6 +59406,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         stopLiveWaitTickTimer();
         return;
       }
+      if (isWindowMinimizedOrHidden()) return;
       if (typeof evaluateGenerationExperience === 'function') {
         renderSpeedExperienceInPlace(evaluateGenerationExperience(resolveSpeedEvaluationInput(), currentPanelLanguage));
       }
@@ -60222,11 +60655,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         panelResizeObserver = new ResizeObserver((entries) => {
           if (state.disposed) return;
           if (wsActiveDragging) return;
+          if (isWindowMinimizedOrHidden()) {
+            markHiddenVisualSyncPending('panelTier');
+            return;
+          }
           let curW = 0;
           let curH = 0;
           for (const entry of (entries || [])) {
             curW = Math.round(entry?.contentRect?.width || pEl.clientWidth || 0);
             curH = Math.round(entry?.contentRect?.height || pEl.clientHeight || 0);
+          }
+          const deferredChartNow = Boolean(el('ctx-trend-card')?.getAttribute?.('data-om-deferred-chart') === 'true');
+          if (curW > 0 && curH > 0 && curW === lastObservedPanelBox.w && curH === lastObservedPanelBox.h && !deferredChartNow) {
+            visibilitySleepStats.intBoxShortCircuits += 1;
+            return;
           }
           const runSync = () => {
             panelResizeRaf = 0;
@@ -71930,6 +72372,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     toggleRadialMenuForTest: (mode, anchorNode) => toggleRadialMenu(mode, anchorNode),
     closeRadialMenuForTest: (immediate) => closeRadialMenu(Boolean(immediate)),
     computeRadialGeometryForTest: (mode, rect, vw, vh) => computeRadialGeometry(mode, rect, vw, vh),
+    getObserverSleepStatsForTest: () => ({
+      ...visibilitySleepStats,
+      pendingVisualSync: { ...hiddenPendingVisualSync },
+      isHidden: isWindowMinimizedOrHidden(),
+      reducedMotion: isReducedMotionPreferred()
+    }),
     switchCockpitAuditTabForTest: (tabName) => switchCockpitAuditTab(tabName),
     getSessionDashboardStateForTest: () => ({
       widthTier: el('panel')?.getAttribute?.('data-ctx-width-tier') || state.ctxWidthTier,
@@ -72549,6 +72997,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   renderComposerStatusBar();
   const onComposerResize = () => {
     if (agInternalResizeDispatchDepth > 0) return;
+    if (isWindowMinimizedOrHidden()) {
+      markHiddenVisualSyncPending('responsiveLayout');
+      return;
+    }
     syncWindowControlsOverlay();
     syncTopbarWorkspaceControls();
     if (isPluginWorkspaceLayoutActive()) {

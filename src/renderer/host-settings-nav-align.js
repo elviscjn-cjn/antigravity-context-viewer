@@ -85,6 +85,10 @@
         font-weight: inherit !important;
         line-height: inherit !important;
         letter-spacing: inherit !important;
+        transition: background-color 140ms ease, color 140ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+      ${baseSel}:active {
+        transform: scale(0.985) translate3d(0, 0, 0) !important;
       }
       ${iconSel} {
         width: 16px !important;
@@ -132,6 +136,13 @@
         color: var(--foreground, var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, inherit))) !important;
         opacity: 1 !important;
       }
+      @media (prefers-reduced-motion: reduce) {
+        ${baseSel},
+        ${iconSel} {
+          transition: none !important;
+          transform: none !important;
+        }
+      }
     `;
   }
 
@@ -160,9 +171,15 @@
 
   function applyDualStyleProp(styleObj, camelProp, kebabProp, value, important = false) {
     if (!styleObj || value === undefined || value === null || value === '') return;
-    try { styleObj[camelProp] = String(value); } catch { }
+    const strVal = String(value);
+    if (styleObj[camelProp] === strVal) {
+      if (!important || typeof styleObj.getPropertyPriority !== 'function' || styleObj.getPropertyPriority(kebabProp) === 'important') {
+        return;
+      }
+    }
+    try { styleObj[camelProp] = strVal; } catch { }
     if (important && typeof styleObj.setProperty === 'function') {
-      try { styleObj.setProperty(kebabProp, String(value), 'important'); } catch { }
+      try { styleObj.setProperty(kebabProp, strVal, 'important'); } catch { }
     }
   }
 
