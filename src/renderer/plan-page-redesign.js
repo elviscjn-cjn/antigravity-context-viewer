@@ -2198,6 +2198,9 @@
       this.dragging = false;
       this.dragMoved = false;
       this.activePointerId = null;
+      this._hasPointerCapture = false;
+      this._downItemIdx = null;
+      this._confirmedInPointerSeq = false;
       this.lastMoveTime = 0;
       this.velSamples = [];
       this.suppressItemClickUntil = 0;
@@ -2340,19 +2343,14 @@
             return;
           }
           e?.stopPropagation?.();
-          if (idx === Math.round(this.pos)) {
-            this.confirm();
-          } else {
-            this.targetPos = idx;
-            this.vel = 0;
-            this.renderFrame();
-          }
+          if (this._confirmedInPointerSeq) return;
+          this.selectAndConfirmIndex(idx);
         });
         this.layerEl.appendChild(el);
         this.nodes.push(el);
       });
 
-      let initIdx = 0;
+      let initIdx = (list.length > 1 && list[0]?.code === 'AUTO') ? 1 : 0;
       if (keepCode) {
         const normKeep = String(keepCode).trim().toUpperCase();
         const found = list.findIndex((x) =>
@@ -2448,9 +2446,25 @@
       if (cur) this.updatePill(cur);
     }
 
+    selectAndConfirmIndex(idx) {
+      if (!this.items.length) return;
+      const safeIdx = clampNum(Number(idx) || 0, 0, this.items.length - 1);
+      const item = this.items[safeIdx];
+      if (!item) return;
+      this._confirmedInPointerSeq = true;
+      this.pos = safeIdx;
+      this.targetPos = null;
+      this.vel = 0;
+      this.lastIdx = safeIdx;
+      this.updatePill(item);
+      this.renderFrame();
+      this.onConfirm(item);
+    }
+
     confirm() {
       const item = this.getCurrentItem();
       if (!item) return;
+      this._confirmedInPointerSeq = true;
       this.onConfirm(item);
     }
 
@@ -2512,7 +2526,17 @@
       const cy = Number(e.clientY) || 0;
       const cx = Number(e.clientX) || 0;
       const dy = cy - this.lastY;
-      if (Math.abs(cy - this.startY) > 4) this.dragMoved = true;
+      if (Math.abs(cy - this.startY) > 4) {
+        if (!this.dragMoved) {
+          this.dragMoved = true;
+          if (!this._hasPointerCapture && this.activePointerId !== null && this.vpEl && typeof this.vpEl.setPointerCapture === 'function') {
+            try {
+              this.vpEl.setPointerCapture(this.activePointerId);
+              this._hasPointerCapture = true;
+            } catch { }
+          }
+        }
+      }
       this.lastY = cy;
       const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       const dt = Math.max(4, now - (this.lastMoveTime || now));
@@ -2536,16 +2560,31 @@
       if (e && this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
       this._lastHandledEndEvent = e || null;
       const pid = this.activePointerId;
+      const hadCapture = this._hasPointerCapture;
+      const downItemIdx = this._downItemIdx;
+      const wasDragMoved = this.dragMoved;
       this.dragging = false;
       this.activePointerId = null;
+      this._hasPointerCapture = false;
+      this._downItemIdx = null;
       this.detachWindowDragListeners();
-      if (pid !== null && this.vpEl && typeof this.vpEl.releasePointerCapture === 'function') {
+      if (hadCapture && pid !== null && this.vpEl && typeof this.vpEl.releasePointerCapture === 'function') {
         try { this.vpEl.releasePointerCapture(pid); } catch { }
       }
       this.vpEl?.classList?.remove?.('is-dragging');
       this.dotEl?.classList?.remove?.('is-visible');
-      if (this.dragMoved) {
+      if (wasDragMoved) {
         this.suppressItemClickUntil = Date.now() + 260;
+      } else if (
+        downItemIdx !== null
+        && downItemIdx >= 0
+        && downItemIdx < this.items.length
+        && Date.now() >= this.suppressItemClickUntil
+        && !this._confirmedInPointerSeq
+      ) {
+        // 纯单击某一行（未发生超过 4px 拖拽）：即使 pointerdown preventDefault 抑制了原生子项 click，也在松手时精准一步选中确认该行
+        this.selectAndConfirmIndex(downItemIdx);
+        return;
       }
       const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       const recentSamples = this.velSamples.filter((s) => (now - s.t) <= 95);
@@ -2592,11 +2631,15 @@
           e?.stopPropagation?.();
           const btn = e.target?.closest?.('.ag-pw-chip');
           if (!btn) return;
+          const curItem = this.getCurrentItem();
+          const keepCode = curItem
+            ? (this.target === 'currency' ? curItem.curCode : (curItem.code !== 'AUTO' ? curItem.code : ''))
+            : '';
           this.group = btn.getAttribute('data-grp') || 'all';
           this.chipsEl.querySelectorAll?.('.ag-pw-chip')?.forEach((x) => {
             x.classList?.toggle?.('is-active', x === btn);
           });
-          this.refresh();
+          this.refresh(keepCode);
         });
       }
       if (this.okEl) this.okEl.addEventListener('click', (e) => { e?.stopPropagation?.(); this.confirm(); });
@@ -2615,6 +2658,11 @@
           e.preventDefault?.();
           this.dragging = true;
           this.dragMoved = false;
+          this._hasPointerCapture = false;
+          this._confirmedInPointerSeq = false;
+          const hitItemEl = e.target?.closest?.('.ag-pw-item');
+          const rawIdx = hitItemEl?.getAttribute?.('data-wheel-index');
+          this._downItemIdx = (rawIdx !== null && rawIdx !== undefined && rawIdx !== '') ? Number(rawIdx) : null;
           this.activePointerId = e.pointerId !== undefined ? e.pointerId : null;
           this.targetPos = null;
           this.vel = 0;
@@ -2624,7 +2672,6 @@
           this.lastMoveTime = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
           this.vpEl.classList?.add?.('is-dragging');
           try { this.vpEl.focus?.({ preventScroll: true }); } catch { }
-          try { if (e.pointerId !== undefined) this.vpEl.setPointerCapture?.(e.pointerId); } catch { }
           this.detachWindowDragListeners();
           const targetWin = this.win || this.doc;
           if (targetWin && typeof targetWin.addEventListener === 'function') {
