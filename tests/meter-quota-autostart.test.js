@@ -2289,6 +2289,8 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
   assert.equal(core.isQuotaAutoStartProbeConversation({ title: 'My Real Task', tags: [tag] }), false);
   assert.equal(core.isQuotaAutoStartProbeConversation({ tags: [tag] }), true);
   assert.equal(core.isQuotaAutoStartProbeConversation({ annotations: { title, tags: [tag] } }), true);
+  assert.equal(core.isQuotaAutoStartProbeConversation({ name: 'conversations/probe-1', annotations: { title, tags: [tag] } }), true);
+  assert.equal(core.isQuotaAutoStartProbeConversation({ name: 'event_foo', tags: [tag] }), true);
   assert.equal(core.isQuotaAutoStartProbeConversation({ isQuotaAutoStartProbe: true, title: 'My Real Task' }), true);
 
   // Populate conversation_summaries.db with a probe row and an adopted renamed row.
