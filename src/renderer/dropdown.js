@@ -41,8 +41,14 @@ function closeAllDropdowns(exceptWrap = null, opts = {}) {
     try {
       rootScope?.querySelectorAll?.('.ag-dropdown-wrapper.is-open')?.forEach(w => {
         if (w !== exceptWrap) {
-          removeClass(w, 'is-open');
-          w.querySelector?.('.ag-dropdown-trigger')?.setAttribute?.('aria-expanded', 'false');
+          if (w._controller && typeof w._controller.close === 'function') {
+            w._controller.close({ restoreFocus: false });
+          } else {
+            removeClass(w, 'is-open');
+            const tr = w.querySelector?.('.ag-dropdown-trigger');
+            tr?.setAttribute?.('aria-expanded', 'false');
+            tr?.removeAttribute?.('aria-activedescendant');
+          }
         }
       });
     } catch { }
@@ -87,7 +93,13 @@ function initDropdownController(cfg) {
 
   let keyboardFocusIndex = -1;
   let listScrollTimer = null;
+  let searchDebounceTimer = null;
+  let pendingSearchFlush = null;
   let lastClosedMenuSig = '';
+  let cachedPlacementGeom = null;
+  const searchDebounceMs = typeof cfg.searchDebounceMs === 'number'
+    ? Math.max(0, Math.round(cfg.searchDebounceMs))
+    : 70;
   const renderedItemMap = new Map();
 
   /**
@@ -97,6 +109,25 @@ function initDropdownController(cfg) {
     if (listScrollTimer) {
       clearTimeout(listScrollTimer);
       listScrollTimer = null;
+    }
+  }
+
+  /**
+   * 清空挂起的搜索过滤防抖定时器，防止菜单关闭或重绘后滞后触发列表重建。
+   */
+  function clearSearchDebounceTimer() {
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+    pendingSearchFlush = null;
+  }
+
+  function flushPendingSearch() {
+    if (typeof pendingSearchFlush === 'function') {
+      const fn = pendingSearchFlush;
+      clearSearchDebounceTimer();
+      fn();
     }
   }
 
@@ -113,37 +144,123 @@ function initDropdownController(cfg) {
   }
 
   /**
-   * 仅调整下拉菜单自身 scrollTop，不要调用会穿透滚动外层面板的 scrollIntoView。
+   * 仅调整下拉菜单自身 scrollTop，不调用会穿透滚动外层面板的 scrollIntoView。
+   * 支持 align='center'（键盘导航居中滚动）与 align='nearest'（展开定位）。
    */
-  function scrollChildNearestInContainer(scrollBox, childEl) {
+  function scrollChildInContainer(scrollBox, childEl, align = 'nearest') {
     if (!scrollBox || !childEl) return;
-    if (typeof scrollBox.getBoundingClientRect !== 'function' || typeof childEl.getBoundingClientRect !== 'function') return;
     try {
-      const boxRect = scrollBox.getBoundingClientRect();
-      const itemRect = childEl.getBoundingClientRect();
-      if (!boxRect || !itemRect || boxRect.height <= 0 || itemRect.height <= 0) return;
       const searchBar = menu.querySelector ? menu.querySelector('.ag-dropdown-search-wrap') : null;
-      const stickyTopH = (searchBar && typeof searchBar.getBoundingClientRect === 'function')
+      const rawStickyTopH = (searchBar && typeof searchBar.getBoundingClientRect === 'function')
         ? Math.max(0, Math.round(searchBar.getBoundingClientRect().height || 0))
-        : 0;
-      const visTop = boxRect.top + stickyTopH;
-      const visBottom = boxRect.bottom;
+        : (Number(searchBar?.offsetHeight) || 0);
       const curScroll = Number(scrollBox.scrollTop) || 0;
-      if (itemRect.top < visTop) {
-        scrollBox.scrollTop = Math.max(0, curScroll - (visTop - itemRect.top + 4));
-      } else if (itemRect.bottom > visBottom) {
-        scrollBox.scrollTop = curScroll + (itemRect.bottom - visBottom + 4);
+      const maxScrollTop = Math.max(0, (Number(scrollBox.scrollHeight) || 0) - (Number(scrollBox.clientHeight) || 0));
+
+      const hasRects = typeof scrollBox.getBoundingClientRect === 'function' && typeof childEl.getBoundingClientRect === 'function';
+      const boxRect = hasRects ? scrollBox.getBoundingClientRect() : null;
+      const itemRect = hasRects ? childEl.getBoundingClientRect() : null;
+      const validRects = Boolean(boxRect && itemRect && boxRect.height > 0 && itemRect.height > 0);
+      const refBoxH = validRects ? boxRect.height : (Number(scrollBox.clientHeight) || 0);
+      const stickyTopH = refBoxH > 0 ? Math.min(rawStickyTopH, Math.floor(refBoxH * 0.5)) : rawStickyTopH;
+
+      if (validRects) {
+        const visTop = boxRect.top + stickyTopH;
+        const visBottom = boxRect.bottom;
+        const visHeight = Math.max(1, visBottom - visTop);
+        if (align === 'center') {
+          const itemCenter = itemRect.top + itemRect.height / 2;
+          const visCenter = visTop + visHeight / 2;
+          const targetScroll = curScroll + (itemCenter - visCenter);
+          scrollBox.scrollTop = Math.max(0, maxScrollTop > 0 ? Math.min(maxScrollTop, Math.round(targetScroll)) : Math.round(targetScroll));
+          return;
+        }
+        if (itemRect.top < visTop) {
+          scrollBox.scrollTop = Math.max(0, Math.round(curScroll - (visTop - itemRect.top + 4)));
+        } else if (itemRect.bottom > visBottom) {
+          scrollBox.scrollTop = Math.round(curScroll + (itemRect.bottom - visBottom + 4));
+        }
+        return;
+      }
+
+      // 轻量 DOM 回退（按 offsetTop / offsetHeight 计算居中或最近可见滚动）
+      const boxH = Number(scrollBox.clientHeight) || 0;
+      const itemTop = Number(childEl.offsetTop);
+      const itemH = Number(childEl.offsetHeight) || 30;
+      if (boxH > 0 && Number.isFinite(itemTop)) {
+        const visH = Math.max(1, boxH - stickyTopH);
+        if (align === 'center') {
+          const target = itemTop - stickyTopH - (visH - itemH) / 2;
+          scrollBox.scrollTop = Math.max(0, maxScrollTop > 0 ? Math.min(maxScrollTop, Math.round(target)) : Math.round(target));
+        } else if (itemTop < curScroll + stickyTopH) {
+          scrollBox.scrollTop = Math.max(0, Math.round(itemTop - stickyTopH - 4));
+        } else if (itemTop + itemH > curScroll + boxH) {
+          scrollBox.scrollTop = Math.max(0, Math.round(itemTop + itemH - boxH + 4));
+        }
       }
     } catch { }
   }
 
+  function closeMenu(opts = {}) {
+    clearListScrollTimer();
+    clearInputFocusTimer();
+    clearSearchDebounceTimer();
+    keyboardFocusIndex = -1;
+    cachedPlacementGeom = null;
+    removeClass(wrap, 'is-open');
+    trigger.setAttribute?.('aria-expanded', 'false');
+    trigger.removeAttribute?.('aria-activedescendant');
+    if (opts.restoreFocus) {
+      focusNoScroll(trigger);
+    }
+  }
+
+  function applyDropdownPlacement(allItems) {
+    try {
+      const rect = trigger.getBoundingClientRect?.() || { bottom: 0, top: 0, left: 0, right: 0, width: 0 };
+      const winH = (typeof window !== 'undefined' && Number(window.innerHeight) > 0) ? Number(window.innerHeight) : 800;
+      const winW = (typeof window !== 'undefined' && Number(window.innerWidth) > 0) ? Number(window.innerWidth) : 1000;
+      const selectableCount = Array.isArray(allItems) ? allItems.filter(x => x && !x.isGroupHeader).length : 8;
+      const showSearch = cfg.searchable === true || (cfg.searchable !== false && selectableCount > 6);
+      const estMenuHeight = Math.min(260, Math.max(120, selectableCount * 32 + (showSearch ? 44 : 12)));
+      const spaceBelow = Math.max(0, winH - (Number(rect.bottom) || 0) - 8);
+      const spaceAbove = Math.max(0, (Number(rect.top) || 0) - 8);
+
+      const shouldOpenUp = spaceBelow < estMenuHeight && spaceAbove > spaceBelow;
+      if (shouldOpenUp) {
+        addClass(wrap, 'open-up');
+        wrap.setAttribute?.('data-placement', 'top');
+      } else {
+        removeClass(wrap, 'open-up');
+        wrap.setAttribute?.('data-placement', 'bottom');
+      }
+
+      const containerEl = wrap.closest?.('#panel, #panel-tokens, #panel-quota, #panel-settings') || null;
+      const cRect = containerEl?.getBoundingClientRect?.() || { left: 8, right: winW - 8 };
+      const estW = Math.max(Number(rect.width) || 0, cfg.minMenuWidth || 190);
+      if ((Number(rect.left) || 0) + estW > cRect.right - 6 && ((Number(rect.right) || 0) - estW) >= cRect.left - 6) {
+        addClass(wrap, 'align-right');
+      } else {
+        removeClass(wrap, 'align-right');
+      }
+      cachedPlacementGeom = { spaceBelow, spaceAbove, estMenuHeight, openUp: shouldOpenUp };
+    } catch {
+      removeClass(wrap, 'open-up');
+      removeClass(wrap, 'align-right');
+      wrap.setAttribute?.('data-placement', 'bottom');
+      cachedPlacementGeom = null;
+    }
+  }
+
   function renderMenu(kw = '', menuOpts = {}) {
     clearListScrollTimer();
+    clearSearchDebounceTimer();
     menu.innerHTML = '';
     if (typeof menu.replaceChildren === 'function') menu.replaceChildren();
     keyboardFocusIndex = -1;
+    trigger.removeAttribute?.('aria-activedescendant');
 
-    const allItemsForSearch = cfg.getOptions();
+    const allItemsForSearch = Array.isArray(menuOpts.prefetchedOptions) ? menuOpts.prefetchedOptions : cfg.getOptions();
     const selectableCount = allItemsForSearch.filter(x => x && !x.isGroupHeader).length;
     const showSearch = cfg.searchable === true || (cfg.searchable !== false && selectableCount > 6);
 
@@ -162,7 +279,18 @@ function initDropdownController(cfg) {
 
       searchInput.addEventListener('click', (e) => e?.stopPropagation?.());
       searchInput.addEventListener('input', (e) => {
-        renderList(e.target.value.trim().toLowerCase(), { scrollSelected: false });
+        const nextKey = String(e?.target?.value ?? searchInput.value ?? '').trim().toLowerCase();
+        clearSearchDebounceTimer();
+        if (searchDebounceMs <= 0 || !nextKey) {
+          renderList(nextKey, { scrollSelected: false });
+          return;
+        }
+        pendingSearchFlush = () => {
+          renderList(nextKey, { scrollSelected: false });
+        };
+        searchDebounceTimer = setTimeout(() => {
+          flushPendingSearch();
+        }, searchDebounceMs);
       });
     }
 
@@ -173,14 +301,24 @@ function initDropdownController(cfg) {
 
     let visibleItems = [];
 
-    function updateKeyboardHighlight(newIdx) {
+    function updateKeyboardHighlight(newIdx, hiOpts = {}) {
       const itemEls = listContainer.querySelectorAll ? listContainer.querySelectorAll('.ag-dropdown-item') : (listContainer.children || []);
-      if (!itemEls.length) return;
-      keyboardFocusIndex = Math.max(0, Math.min(newIdx, itemEls.length - 1));
+      const len = itemEls.length;
+      if (!len) {
+        keyboardFocusIndex = -1;
+        trigger.removeAttribute?.('aria-activedescendant');
+        return;
+      }
+      const wrapAround = hiOpts.wrapAround !== false;
+      keyboardFocusIndex = wrapAround
+        ? ((newIdx % len) + len) % len
+        : Math.max(0, Math.min(newIdx, len - 1));
+      const align = hiOpts.align || 'center';
       Array.from(itemEls).forEach((elNode, idx) => {
         if (idx === keyboardFocusIndex) {
           addClass(elNode, 'is-keyboard-focus');
-          scrollChildNearestInContainer(menu, elNode);
+          if (elNode.id) trigger.setAttribute?.('aria-activedescendant', elNode.id);
+          scrollChildInContainer(menu, elNode, align);
         } else {
           removeClass(elNode, 'is-keyboard-focus');
         }
@@ -192,6 +330,8 @@ function initDropdownController(cfg) {
       if (typeof listContainer.replaceChildren === 'function') listContainer.replaceChildren();
       listContainer.innerHTML = '';
       renderedItemMap.clear();
+      keyboardFocusIndex = -1;
+      trigger.removeAttribute?.('aria-activedescendant');
       const allItems = cfg.getOptions();
       const selectedVal = cfg.getSelectedValue();
 
@@ -254,6 +394,7 @@ function initDropdownController(cfg) {
         const idx = selectableIdx++;
         const itemEl = document.createElement('div');
         const isSelected = cfg.isItemSelected ? cfg.isItemSelected(opt, selectedVal) : (opt.value === selectedVal);
+        itemEl.id = `${cfg.menuId}-opt-${idx}`;
         itemEl.className = 'ag-dropdown-item' + (isSelected ? ' is-selected' : '');
         itemEl.setAttribute?.('role', 'option');
         itemEl.setAttribute?.('aria-selected', isSelected ? 'true' : 'false');
@@ -316,16 +457,13 @@ function initDropdownController(cfg) {
           listScrollTimer = null;
           if (!hasClass(wrap, 'is-open')) return;
           const selNode = listContainer.querySelector ? listContainer.querySelector('.ag-dropdown-item.is-selected') : null;
-          scrollChildNearestInContainer(menu, selNode);
+          scrollChildInContainer(menu, selNode, 'center');
         }, 30);
       }
     }
 
     function selectOption(opt) {
-      clearListScrollTimer();
-      clearInputFocusTimer();
-      removeClass(wrap, 'is-open');
-      trigger.setAttribute?.('aria-expanded', 'false');
+      closeMenu({ restoreFocus: false });
       const text = cfg.getLabelText ? cfg.getLabelText(opt) : (opt.label || opt.value);
       label.textContent = text;
       label.title = text || '';
@@ -340,17 +478,35 @@ function initDropdownController(cfg) {
 
     renderList(kw, menuOpts);
 
-    // 键盘导航
+    // 键盘导航（支持循环上下滚动居中、Home/End、先提交防抖搜索、Escape 平滑焦点归位）
     const keyHandler = (e) => {
       if (!hasClass(wrap, 'is-open')) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault?.();
-        updateKeyboardHighlight(keyboardFocusIndex + 1);
+        e.stopPropagation?.();
+        flushPendingSearch();
+        const nextIdx = keyboardFocusIndex < 0 ? 0 : keyboardFocusIndex + 1;
+        updateKeyboardHighlight(nextIdx, { wrapAround: true, align: 'center' });
       } else if (e.key === 'ArrowUp') {
         e.preventDefault?.();
-        updateKeyboardHighlight(keyboardFocusIndex <= 0 ? 0 : keyboardFocusIndex - 1);
+        e.stopPropagation?.();
+        flushPendingSearch();
+        const prevIdx = keyboardFocusIndex <= 0 ? (visibleItems.length - 1) : (keyboardFocusIndex - 1);
+        updateKeyboardHighlight(prevIdx, { wrapAround: true, align: 'center' });
+      } else if (e.key === 'Home') {
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        flushPendingSearch();
+        updateKeyboardHighlight(0, { wrapAround: false, align: 'center' });
+      } else if (e.key === 'End') {
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        flushPendingSearch();
+        updateKeyboardHighlight(visibleItems.length - 1, { wrapAround: false, align: 'center' });
       } else if (e.key === 'Enter') {
         e.preventDefault?.();
+        e.stopPropagation?.();
+        flushPendingSearch();
         if (keyboardFocusIndex >= 0 && visibleItems[keyboardFocusIndex]) {
           selectOption(visibleItems[keyboardFocusIndex]);
         } else if (visibleItems.length === 1) {
@@ -358,14 +514,14 @@ function initDropdownController(cfg) {
         }
       } else if (e.key === 'Escape') {
         e.preventDefault?.();
-        clearListScrollTimer();
-        clearInputFocusTimer();
-        removeClass(wrap, 'is-open');
-        trigger.setAttribute?.('aria-expanded', 'false');
-        focusNoScroll(trigger);
+        e.stopPropagation?.();
+        closeMenu({ restoreFocus: true });
       }
     };
 
+    if (typeof wrap._activeKeyHandler === 'function') {
+      menu.removeEventListener?.('keydown', wrap._activeKeyHandler);
+    }
     if (searchInput) searchInput.addEventListener('keydown', keyHandler);
     menu.addEventListener('keydown', keyHandler);
     wrap._activeKeyHandler = keyHandler;
@@ -388,31 +544,13 @@ function initDropdownController(cfg) {
       closeAllDropdowns(wrap);
       clearInputFocusTimer();
 
-      // 上下空间与左右边缘防裁剪自适应展开方向
-      try {
-        const rect = trigger.getBoundingClientRect?.() || { bottom: 0, top: 0, left: 0, right: 0, width: 0 };
-        const spaceBelow = (typeof window !== 'undefined' ? (window.innerHeight || 800) : 800) - rect.bottom;
-        if (spaceBelow < 240 && rect.top > 240) {
-          addClass(wrap, 'open-up');
-        } else {
-          removeClass(wrap, 'open-up');
-        }
-        const containerEl = wrap.closest?.('#panel, #panel-tokens, #panel-quota, #panel-settings') || null;
-        const cRect = containerEl?.getBoundingClientRect?.() || { left: 8, right: (typeof window !== 'undefined' ? (window.innerWidth || 1000) : 1000) - 8 };
-        const estW = Math.max(rect.width || 0, cfg.minMenuWidth || 190);
-        if (rect.left + estW > cRect.right - 6 && (rect.right - estW) >= cRect.left - 6) {
-          addClass(wrap, 'align-right');
-        } else {
-          removeClass(wrap, 'align-right');
-        }
-      } catch {
-        removeClass(wrap, 'open-up');
-        removeClass(wrap, 'align-right');
-      }
+      const optsSnapshot = cfg.getOptions();
+      // 零回流单次几何采样：上下空间与左右边缘防裁剪自适应展开方向
+      applyDropdownPlacement(optsSnapshot);
 
       addClass(wrap, 'is-open');
       trigger.setAttribute?.('aria-expanded', 'true');
-      renderMenu('', { scrollSelected: true });
+      renderMenu('', { scrollSelected: true, prefetchedOptions: optsSnapshot });
       inputFocusTimer = setTimeout(() => {
         inputFocusTimer = null;
         if (!hasClass(wrap, 'is-open')) return;
@@ -420,10 +558,7 @@ function initDropdownController(cfg) {
         if (input) focusNoScroll(input);
       }, 50);
     } else {
-      clearListScrollTimer();
-      clearInputFocusTimer();
-      removeClass(wrap, 'is-open');
-      trigger.setAttribute?.('aria-expanded', 'false');
+      closeMenu({ restoreFocus: false });
     }
   }
 
@@ -449,10 +584,11 @@ function initDropdownController(cfg) {
         wrap._activeKeyHandler(e);
       }
     } else if (e.key === 'Escape') {
-      clearListScrollTimer();
-      clearInputFocusTimer();
-      removeClass(wrap, 'is-open');
-      trigger.setAttribute?.('aria-expanded', 'false');
+      if (hasClass(wrap, 'is-open')) {
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        closeMenu({ restoreFocus: true });
+      }
     }
   });
 
@@ -476,22 +612,20 @@ function initDropdownController(cfg) {
         const optsSig = `${langTag}|${val || ''}|` + opts.map(o => `${o.value || ''}:${o.label || ''}:${o.displayRight || ''}:${o.badgeText || ''}:${o.isGroupHeader ? 1 : 0}`).join(';');
         if (optsSig !== lastClosedMenuSig) {
           lastClosedMenuSig = optsSig;
-          renderMenu('', { scrollSelected: false });
+          renderMenu('', { scrollSelected: false, prefetchedOptions: opts });
         }
       }
     },
     isOpen: () => hasClass(wrap, 'is-open'),
+    getPlacementGeom: () => (cachedPlacementGeom ? { ...cachedPlacementGeom } : null),
     updateItemsInPlace: (updater) => {
       if (typeof updater !== 'function') return;
       for (const [val, entry] of renderedItemMap.entries()) {
         updater(val, entry.itemEl, entry.extraEl);
       }
     },
-    close: () => {
-      clearListScrollTimer();
-      clearInputFocusTimer();
-      removeClass(wrap, 'is-open');
-      trigger.setAttribute?.('aria-expanded', 'false');
+    close: (closeOpts = {}) => {
+      closeMenu({ restoreFocus: Boolean(closeOpts.restoreFocus) });
     },
     open: () => toggleOpen(),
     wrap

@@ -12,13 +12,73 @@ const EVENT_TYPE_COLORS = {
   unknown_drop: 'var(--ag-viz-system-mid, #8693A8)'
 };
 
+const AUDIT_WIDGET_CACHE = {
+  kpiSig: '',
+  tokenSig: '',
+  eventsSig: '',
+  eventsFilterSig: '',
+  eventsVisible: [],
+  radarSig: '',
+  radarFilterSig: '',
+  radarVisible: [],
+  cmdSig: '',
+  cmdFilterSig: '',
+  cmdVisible: [],
+  stats: {
+    kpiSkips: 0,
+    tokenSkips: 0,
+    eventsSkips: 0,
+    radarSkips: 0,
+    cmdSkips: 0
+  }
+};
+
+function getAuditLangTag() {
+  return typeof currentPanelLanguage !== 'undefined' ? String(currentPanelLanguage || '') : '';
+}
+
+function buildAuditEventsSig(events) {
+  if (!Array.isArray(events) || events.length === 0) return '0';
+  const parts = new Array(events.length + 1);
+  parts[0] = String(events.length);
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    parts[i + 1] = ev ? `${ev.type || ''}|${ev.stepIndex ?? ''}|${ev.turnIndex ?? ''}|${ev.callId || ''}|${ev.tokensSaved ?? ''}|${ev.deltaTokens ?? ''}|${ev.summary || ev.label || ev.detail || ''}` : '-';
+  }
+  return parts.join('\x1e');
+}
+
+function buildAuditFilesSig(files) {
+  if (!Array.isArray(files) || files.length === 0) return '0';
+  const parts = new Array(files.length + 1);
+  parts[0] = String(files.length);
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    parts[i + 1] = f ? `${f.path || ''}|${f.readCount || 0}|${f.writeCount || 0}|${f.searchCount || 0}|${f.imageCount || 0}|${f.addedLines || 0}|${f.removedLines || 0}|${f.totalCount || 0}|${Array.isArray(f.operations) ? f.operations.length : 0}` : '-';
+  }
+  return parts.join('\x1e');
+}
+
+function buildAuditCommandsSig(commands, summary) {
+  const s = summary || {};
+  const topProgs = Array.isArray(s.topPrograms) ? s.topPrograms.map(p => `${p?.program || ''}:${p?.count || 0}`).join(',') : '';
+  const head = `${s.totalCount || 0}|${s.failedCount || 0}|${s.slowCount || 0}|${s.backgroundCount || 0}|${topProgs}`;
+  if (!Array.isArray(commands) || commands.length === 0) return `${head}#0`;
+  const parts = new Array(commands.length + 1);
+  parts[0] = `${head}#${commands.length}`;
+  for (let i = 0; i < commands.length; i++) {
+    const c = commands[i];
+    parts[i + 1] = c ? `${c.id || i}|${c.program || ''}|${c.status || ''}|${c.isSlow ? 1 : 0}|${c.isBackground ? 1 : 0}|${c.exitCode ?? ''}|${c.durationSec ?? ''}|${c.command || ''}|${c.outputPreview ? c.outputPreview.length : 0}` : '-';
+  }
+  return parts.join('\x1e');
+}
+
 /**
- * 1. 渲染「总览与双轨健康」底部 KPI 联动跳转胶囊，点击直达对应驾驶舱 Widget。
+ * 1. 渲染「总览与双轨健康」底部 KPI 联动跳转胶囊，点击直达对应会话详情组件。
  */
 function renderKpiLinkagePills(tl, breakdown) {
   const wrap = el('ctx-kpi-link-pills');
   if (!wrap) return;
-  wrap.replaceChildren();
 
   const items = Array.isArray(breakdown?.items) ? breakdown.items : [];
   const userCount = items.find(i => i.key === 'user')?.count || 0;
@@ -27,6 +87,14 @@ function renderKpiLinkagePills(tl, breakdown) {
   const cmdCount = tl?.commandSummary?.totalCount ?? (Array.isArray(tl?.commandExecutions) ? tl.commandExecutions.length : 0);
   const evCount = Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents.length : 0;
   const subCount = Array.isArray(tl?.agentFleetSummary?.subagents) ? tl.agentFleetSummary.subagents.length : 0;
+
+  const kpiSig = `${getAuditLangTag()}|${userCount}|${toolCount}|${fileCount}|${cmdCount}|${evCount}|${subCount}`;
+  if (AUDIT_WIDGET_CACHE.kpiSig === kpiSig && wrap.children?.length > 0) {
+    AUDIT_WIDGET_CACHE.stats.kpiSkips += 1;
+    return;
+  }
+  AUDIT_WIDGET_CACHE.kpiSig = kpiSig;
+  wrap.replaceChildren();
 
   const pills = [
     { key: 'inputs', label: t('session.kpi.inputs'), count: userCount, widgetId: 'context-inspector', treeCat: 'user' },
@@ -81,6 +149,15 @@ function renderTokenBreakdownWidget(tl, activeCall) {
       : Math.max(0, Number(activeCall?.thinkingTokens || 0))
   );
   const regularOutput = Math.max(0, output - thinking);
+  const costSum = tl?.sessionCostSummary || null;
+  const costVal = costSum?.hasAnyPriced ? costSum.totalCostUSD : (activeCall?.isPriced ? activeCall.costUSD : null);
+  const unpricedCnt = Number(costSum?.unpricedCount || 0);
+  const tokenSig = `${getAuditLangTag()}|${freshIn}|${cacheRead}|${output}|${thinking}|${costVal ?? ''}|${unpricedCnt}`;
+  if (AUDIT_WIDGET_CACHE.tokenSig === tokenSig && listEl.children?.length > 0) {
+    AUDIT_WIDGET_CACHE.stats.tokenSkips += 1;
+    return;
+  }
+  AUDIT_WIDGET_CACHE.tokenSig = tokenSig;
 
   // 思考 Token 属于输出子集，拆分为常规输出与思考输出后总和等于 新增输入 + 缓存读取 + 输出
   const parts = [
@@ -139,7 +216,7 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   }
   const cTxt = createSvgEl('text', {
     x: '44', y: '43.5', 'text-anchor': 'middle',
-    fill: 'var(--ctx-ck-text, #ececef)', 'font-size': '11.5', 'font-weight': '600',
+    fill: 'var(--ctx-ck-text, #ececef)', 'font-size': '11.5', 'font-weight': '500',
     'letter-spacing': '-0.02em'
   });
   if (cTxt) {
@@ -185,9 +262,6 @@ function renderTokenBreakdownWidget(tl, activeCall) {
 
   stripEl.replaceChildren();
   const cacheHitPct = (freshIn + cacheRead) > 0 ? Math.round((cacheRead / (freshIn + cacheRead)) * 1000) / 10 : null;
-  const costSum = tl?.sessionCostSummary || null;
-  const costVal = costSum?.hasAnyPriced ? costSum.totalCostUSD : (activeCall?.isPriced ? activeCall.costUSD : null);
-  const unpricedCnt = Number(costSum?.unpricedCount || 0);
   const stripParts = [];
   if (cacheHitPct != null) stripParts.push(`${t('session.ov.cacheHitLabel')} ${cacheHitPct}%`);
   if (costVal != null && Number.isFinite(Number(costVal))) {
@@ -212,6 +286,14 @@ function renderContextEventsWidget(tl) {
 
   const allEvents = Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents : [];
   const activeFilter = state.eventsTypeFilter || 'all';
+  const eventsDataSig = buildAuditEventsSig(allEvents);
+  const eventsRenderSig = `${getAuditLangTag()}|${activeFilter}|${eventsDataSig}`;
+  if (AUDIT_WIDGET_CACHE.eventsSig === eventsRenderSig && listEl.children?.length > 0) {
+    AUDIT_WIDGET_CACHE.stats.eventsSkips += 1;
+    return;
+  }
+  const savedScrollTop = Number(listEl.scrollTop || 0);
+  AUDIT_WIDGET_CACHE.eventsSig = eventsRenderSig;
   if (countPill) countPill.textContent = String(allEvents.length);
 
   if (filterBar) {
@@ -231,7 +313,13 @@ function renderContextEventsWidget(tl) {
     }
   }
 
-  const visibleEvents = allEvents.filter(ev => activeFilter === 'all' || ev?.type === activeFilter);
+  const filterKey = `${activeFilter}|${eventsDataSig}`;
+  let visibleEvents = AUDIT_WIDGET_CACHE.eventsVisible;
+  if (AUDIT_WIDGET_CACHE.eventsFilterSig !== filterKey) {
+    visibleEvents = allEvents.filter(ev => activeFilter === 'all' || ev?.type === activeFilter);
+    AUDIT_WIDGET_CACHE.eventsFilterSig = filterKey;
+    AUDIT_WIDGET_CACHE.eventsVisible = visibleEvents;
+  }
   listEl.replaceChildren();
   if (!visibleEvents.length) {
     const em = document.createElement('div');
@@ -282,6 +370,7 @@ function renderContextEventsWidget(tl) {
     });
     listEl.appendChild(row);
   }
+  if (savedScrollTop > 0) listEl.scrollTop = savedScrollTop;
 }
 
 /**
@@ -304,15 +393,30 @@ function renderFileRadarWidget(tl) {
   }
 
   const allFiles = Array.isArray(tl?.fileActivities) ? tl.fileActivities : [];
-  const visible = allFiles.filter(f => {
-    if (!f) return false;
-    if (opFilter === 'read' && !(f.readCount > 0)) return false;
-    if (opFilter === 'write' && !(f.writeCount > 0)) return false;
-    if (opFilter === 'search' && !(f.searchCount > 0)) return false;
-    if (opFilter === 'image' && !(f.imageCount > 0)) return false;
-    if (!query) return true;
-    return `${f.path || ''} ${f.basename || ''}`.toLowerCase().includes(query);
-  });
+  const filesDataSig = buildAuditFilesSig(allFiles);
+  const radarFilterKey = `${opFilter}|${query}|${filesDataSig}`;
+  const radarRenderSig = `${getAuditLangTag()}|${state.radarExpandedPath || ''}|${radarFilterKey}`;
+  if (AUDIT_WIDGET_CACHE.radarSig === radarRenderSig && listEl.children?.length > 0) {
+    AUDIT_WIDGET_CACHE.stats.radarSkips += 1;
+    return;
+  }
+  const savedScrollTop = Number(listEl.scrollTop || 0);
+  AUDIT_WIDGET_CACHE.radarSig = radarRenderSig;
+
+  let visible = AUDIT_WIDGET_CACHE.radarVisible;
+  if (AUDIT_WIDGET_CACHE.radarFilterSig !== radarFilterKey) {
+    visible = allFiles.filter(f => {
+      if (!f) return false;
+      if (opFilter === 'read' && !(f.readCount > 0)) return false;
+      if (opFilter === 'write' && !(f.writeCount > 0)) return false;
+      if (opFilter === 'search' && !(f.searchCount > 0)) return false;
+      if (opFilter === 'image' && !(f.imageCount > 0)) return false;
+      if (!query) return true;
+      return `${f.path || ''} ${f.basename || ''}`.toLowerCase().includes(query);
+    });
+    AUDIT_WIDGET_CACHE.radarFilterSig = radarFilterKey;
+    AUDIT_WIDGET_CACHE.radarVisible = visible;
+  }
 
   if (countEl) countEl.textContent = String(visible.length);
 
@@ -393,6 +497,7 @@ function renderFileRadarWidget(tl) {
     });
     listEl.appendChild(row);
   }
+  if (savedScrollTop > 0) listEl.scrollTop = savedScrollTop;
 }
 
 /**
@@ -412,6 +517,16 @@ function renderCommandAuditWidget(tl) {
   const statusFilter = state.cmdAuditFilter || 'all';
   const query = String(state.cmdAuditQuery || '').trim().toLowerCase();
   const progFilter = state.cmdAuditProgramFilter || null;
+
+  const cmdDataSig = buildAuditCommandsSig(commands, summary);
+  const cmdFilterKey = `${statusFilter}|${query}|${progFilter || ''}|${cmdDataSig}`;
+  const cmdRenderSig = `${getAuditLangTag()}|${state.cmdAuditExpandedId || ''}|${cmdFilterKey}`;
+  if (AUDIT_WIDGET_CACHE.cmdSig === cmdRenderSig && listEl.children?.length > 0) {
+    AUDIT_WIDGET_CACHE.stats.cmdSkips += 1;
+    return;
+  }
+  const savedScrollTop = Number(listEl.scrollTop || 0);
+  AUDIT_WIDGET_CACHE.cmdSig = cmdRenderSig;
 
   if (countEl) countEl.textContent = String(commands.length);
   if (clearBtn) clearBtn.hidden = !progFilter;
@@ -468,15 +583,20 @@ function renderCommandAuditWidget(tl) {
     progsEl.appendChild(btn);
   }
 
-  const visibleCmds = commands.filter(c => {
-    if (!c) return false;
-    if (progFilter && c.program !== progFilter) return false;
-    if (statusFilter === 'failed' && c.status !== 'failed') return false;
-    if (statusFilter === 'slow' && !c.isSlow) return false;
-    if (statusFilter === 'bg' && !c.isBackground) return false;
-    if (!query) return true;
-    return `${c.command || ''} ${c.program || ''} ${c.summary || ''}`.toLowerCase().includes(query);
-  });
+  let visibleCmds = AUDIT_WIDGET_CACHE.cmdVisible;
+  if (AUDIT_WIDGET_CACHE.cmdFilterSig !== cmdFilterKey) {
+    visibleCmds = commands.filter(c => {
+      if (!c) return false;
+      if (progFilter && c.program !== progFilter) return false;
+      if (statusFilter === 'failed' && c.status !== 'failed') return false;
+      if (statusFilter === 'slow' && !c.isSlow) return false;
+      if (statusFilter === 'bg' && !c.isBackground) return false;
+      if (!query) return true;
+      return `${c.command || ''} ${c.program || ''} ${c.summary || ''}`.toLowerCase().includes(query);
+    });
+    AUDIT_WIDGET_CACHE.cmdFilterSig = cmdFilterKey;
+    AUDIT_WIDGET_CACHE.cmdVisible = visibleCmds;
+  }
 
   listEl.replaceChildren();
   if (!visibleCmds.length) {
@@ -533,10 +653,11 @@ function renderCommandAuditWidget(tl) {
     });
     listEl.appendChild(row);
   }
+  if (savedScrollTop > 0) listEl.scrollTop = savedScrollTop;
 }
 
 /**
- * 统一触发驾驶舱 KPI 联动条与 4 枚深度审计卡片刷新。
+ * 统一触发会话详情 KPI 联动条与 4 枚深度审计卡片刷新。
  */
 function renderAuditWidgetsSection(tl, breakdown, activeCall) {
   renderKpiLinkagePills(tl, breakdown);
@@ -566,9 +687,20 @@ function initAuditWidgetsControls() {
   const radarInp = el('inp-file-radar-search');
   if (radarInp && !radarInp._auditBound) {
     radarInp._auditBound = true;
+    let radarDebounceTimer = null;
     radarInp.addEventListener('input', () => {
-      state.radarSearchQuery = radarInp.value || '';
-      renderFileRadarWidget(getTl());
+      const val = radarInp.value || '';
+      state.radarSearchQuery = val;
+      if (radarDebounceTimer) clearTimeout(radarDebounceTimer);
+      if (!val.trim()) {
+        radarDebounceTimer = null;
+        renderFileRadarWidget(getTl());
+        return;
+      }
+      radarDebounceTimer = setTimeout(() => {
+        radarDebounceTimer = null;
+        renderFileRadarWidget(getTl());
+      }, 90);
     });
   }
 
@@ -595,9 +727,20 @@ function initAuditWidgetsControls() {
   const cmdInp = el('inp-cmd-audit-search');
   if (cmdInp && !cmdInp._auditBound) {
     cmdInp._auditBound = true;
+    let cmdDebounceTimer = null;
     cmdInp.addEventListener('input', () => {
-      state.cmdAuditQuery = cmdInp.value || '';
-      renderCommandAuditWidget(getTl());
+      const val = cmdInp.value || '';
+      state.cmdAuditQuery = val;
+      if (cmdDebounceTimer) clearTimeout(cmdDebounceTimer);
+      if (!val.trim()) {
+        cmdDebounceTimer = null;
+        renderCommandAuditWidget(getTl());
+        return;
+      }
+      cmdDebounceTimer = setTimeout(() => {
+        cmdDebounceTimer = null;
+        renderCommandAuditWidget(getTl());
+      }, 90);
     });
   }
 }
