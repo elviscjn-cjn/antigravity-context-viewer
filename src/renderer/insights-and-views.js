@@ -4168,6 +4168,61 @@
     return { accounts: [], activeAccount: null };
   }
 
+  function resolveClassicHeatScaleFns(winRef = null, depsRef = null) {
+    const pick = (name) => {
+      if (depsRef && typeof depsRef[name] === 'function') return depsRef[name];
+      try {
+        if (name === 'omHmBuildClassicScaleSpec' && typeof omHmBuildClassicScaleSpec === 'function') return omHmBuildClassicScaleSpec;
+        if (name === 'omHmLoadHeatThresholdConfig' && typeof omHmLoadHeatThresholdConfig === 'function') return omHmLoadHeatThresholdConfig;
+        if (name === 'omHmValidThresholdConfig' && typeof omHmValidThresholdConfig === 'function') return omHmValidThresholdConfig;
+      } catch { }
+      if (winRef && typeof winRef[name] === 'function') return winRef[name];
+      if (rootScope && typeof rootScope[name] === 'function') return rootScope[name];
+      if (typeof globalThis !== 'undefined' && typeof globalThis[name] === 'function') return globalThis[name];
+      return null;
+    };
+    return {
+      buildScaleSpec: pick('omHmBuildClassicScaleSpec'),
+      loadThresholdConfig: pick('omHmLoadHeatThresholdConfig'),
+      validThresholdConfig: pick('omHmValidThresholdConfig')
+    };
+  }
+
+  function normalizeThresholdEventConfig(raw, validFn = null) {
+    if (typeof validFn === 'function') return validFn(raw);
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.mode !== 'absolute' && raw.mode !== 'quantile') return null;
+    const vals = raw.thresholdsM;
+    if (!Array.isArray(vals) || vals.length !== 3) return null;
+    const nums = vals.map(Number);
+    if (!nums.every((m) => Number.isFinite(m) && m > 0)) return null;
+    return (nums[0] < nums[1] && nums[1] < nums[2]) ? { mode: raw.mode, thresholdsM: nums } : null;
+  }
+
+  function buildUnifiedTokenHeatScaleSpec(dailyMap, todayKey, options = {}) {
+    const { winRef = null, depsRef = null, explicitConfig = null } = options || {};
+    const { buildScaleSpec, loadThresholdConfig, validThresholdConfig } = resolveClassicHeatScaleFns(winRef, depsRef);
+    if (typeof buildScaleSpec !== 'function') return null;
+    const positiveVals = [];
+    for (const [dk, rec] of Object.entries(dailyMap || {})) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || (todayKey && dk > todayKey)) continue;
+      const tok = Number(rec?.total ?? rec?.tokens ?? 0);
+      if (Number.isFinite(tok) && tok > 0) positiveVals.push(tok);
+    }
+    let cfg = null;
+    if (explicitConfig && typeof explicitConfig === 'object') {
+      cfg = normalizeThresholdEventConfig(explicitConfig, validThresholdConfig);
+    }
+    if (!cfg && typeof loadThresholdConfig === 'function') {
+      try { cfg = loadThresholdConfig(); } catch { }
+    }
+    try {
+      return buildScaleSpec(positiveVals, cfg);
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * 方向约定：按从左往右排列推进的热力图数据构建器。
    * - 第 1 列（index 0）永远代表用户最早有记录的起点所在周（或 52 周窗口的最早周），
@@ -4229,7 +4284,15 @@
     const maxVal = positiveVals.length ? positiveVals[positiveVals.length - 1] : 0;
     const scaleTop = p95 > 0 ? p95 : maxVal;
 
+    const unifiedTokenScaleSpec = (metric === 'tokens' && opts && opts.heatThresholdConfig)
+      ? buildUnifiedTokenHeatScaleSpec(dailyMap, todayKey, {
+        explicitConfig: opts.heatThresholdConfig,
+        depsRef: opts
+      })
+      : null;
+
     const toLevel = (v) => {
+      if (unifiedTokenScaleSpec) return unifiedTokenScaleSpec.resolveLevel(v);
       if (!(v > 0) || !(scaleTop > 0)) return 0;
       const r = v / scaleTop;
       if (r >= 0.78) return 4;
@@ -4324,7 +4387,8 @@
       columns,
       weeklyBars,
       cumulativePoints,
-      maxValue: maxVal
+      maxValue: maxVal,
+      scaleSpec: unifiedTokenScaleSpec
     };
   }
 
@@ -5710,6 +5774,7 @@
     let themedSelectCleanup = null;
     let pendingProfileRerender = false;
     let pendingFullPageRerender = false;
+    let latestHeatThresholdConfig = null;
     const hasOpenFloatingSelect = () => Boolean(
       themedSelectMenuEl
       || archiveMenuEl
@@ -6849,14 +6914,15 @@
         for (let d = 0; d < 7; d++) {
           const dt = addDaysLocal(startDt, w * 7 + d);
           const date = formatLocalYmdSafe(dt);
+          const isFuture = dt.getTime() > todayNorm.getTime();
           const rec = daily[date] || null;
           days.push({
             date,
-            future: dt.getTime() > todayNorm.getTime(),
-            tokens: Number(rec?.total ?? rec?.tokens ?? 0),
-            sessions: Number(rec?.sessions ?? 0),
-            costUSD: Number(rec?.costUSD ?? 0),
-            calls: Number(rec?.calls ?? rec?.steps ?? 0)
+            future: isFuture,
+            tokens: isFuture ? 0 : Number(rec?.total ?? rec?.tokens ?? 0),
+            sessions: isFuture ? 0 : Number(rec?.sessions ?? 0),
+            costUSD: isFuture ? 0 : Number(rec?.costUSD ?? 0),
+            calls: isFuture ? 0 : Number(rec?.calls ?? rec?.steps ?? 0)
           });
         }
         const firstDt = parseYmdLocal(days[0].date);
@@ -7498,6 +7564,13 @@
       }
       const calendar = buildCalendarHeatmapWeeks(ledger.allDailyMap, ledger.todayStr, 8, lang);
       const heatMode = st.heatmapMetric === 'sessions' ? 'sessions' : 'tokens';
+      const tokenScaleSpec = heatMode === 'tokens'
+        ? buildUnifiedTokenHeatScaleSpec(ledger.allDailyMap, ledger.todayStr, {
+          winRef: win,
+          depsRef: deps,
+          explicitConfig: latestHeatThresholdConfig || deps?.heatThresholdConfig || null
+        })
+        : null;
       const heatValueOf = (cell) => {
         if (!cell || cell.future) return 0;
         if (heatMode === 'sessions') return Math.max(Number(cell.sessions || 0), daySessionCount.get(cell.date) || 0);
@@ -7678,6 +7751,7 @@
       heatCard.setAttribute('data-om-ci-heatmap', 'true');
       heatCard.setAttribute('data-heatmap-direction', 'ltr');
       heatCard.setAttribute('data-heat-days', String(calendar.columns.length * 7));
+      if (tokenScaleSpec) heatCard.setAttribute('data-threshold-mode', tokenScaleSpec.mode);
       const heatHdr = doc.createElement('div');
       heatHdr.className = 'ag-ci-card-hdr';
       const heatTitle = doc.createElement('div');
@@ -7738,8 +7812,10 @@
           btn.className = 'ag-ci-heat-cell';
           btn.setAttribute('data-date', cell.date);
           btn.setAttribute('data-om-heat-date', cell.date);
+          let cellLevel = 0;
           if (cell.future) {
             btn.setAttribute('data-future', 'true');
+            btn.setAttribute('data-level', '0');
             btn.disabled = true;
             const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
             const futureHint = (g && typeof g.__AG_T_FOR_LANG__ === 'function')
@@ -7748,14 +7824,22 @@
             btn.title = futureHint;
             btn.setAttribute('data-disabled-hint', futureHint);
           } else {
-            const lvl = heatLevelOf(heatValueOf(cell), heatMax);
-            btn.setAttribute('data-level', String(lvl));
+            const rawVal = heatValueOf(cell);
+            cellLevel = (heatMode === 'tokens' && tokenScaleSpec)
+              ? tokenScaleSpec.resolveLevel(rawVal)
+              : heatLevelOf(rawVal, heatMax);
+            btn.setAttribute('data-level', String(cellLevel));
             btn.setAttribute('data-selected', selectedHeatmapDate === cell.date ? 'true' : 'false');
             btn.setAttribute('aria-pressed', selectedHeatmapDate === cell.date ? 'true' : 'false');
           }
           if (cell.date === ledger.todayStr) btn.setAttribute('data-today', 'true');
           const cellSessions = Math.max(Number(cell.sessions || 0), daySessionCount.get(cell.date) || 0);
-          const tipText = `${cell.date}\n${heatMode === 'sessions' ? `${cellSessions} ${copy.heatmapModeSessions}` : `${formatCompactCount(cell.tokens)} tok`} · ${formatUsdShort(cell.costUSD)}`;
+          const tierTipTag = (!cell.future && heatMode === 'tokens' && tokenScaleSpec)
+            ? (tokenScaleSpec.tierRangeLabels?.[cellLevel] || `L${cellLevel}`)
+            : '';
+          const tipText = heatMode === 'sessions'
+            ? `${cell.date}\n${cellSessions} ${copy.heatmapModeSessions} · ${formatUsdShort(cell.costUSD)}`
+            : `${cell.date}\n${formatCompactCount(cell.tokens)} tok · ${formatUsdShort(cell.costUSD)}${tierTipTag ? `\n${tierTipTag}` : ''}`;
           if (cell.future) btn.setAttribute('aria-label', cell.date);
           else setChartHoverDetails(btn, tipText);
           btn.addEventListener('click', () => {
@@ -7782,6 +7866,14 @@
         const dot = doc.createElement('i');
         dot.className = 'ag-ci-heat-cell';
         dot.setAttribute('data-level', String(level));
+        if (heatMode === 'tokens' && tokenScaleSpec) {
+          const tierRangeLabel = tokenScaleSpec.tierRangeLabels?.[level] || `L${level}`;
+          const exactRange = tokenScaleSpec.exactLabels?.[level] || '';
+          const unitSuffix = (exactRange && exactRange !== '∅') ? ` ${copy.heatmapModeTokens}` : '';
+          dot.setAttribute('data-range-label', tierRangeLabel);
+          dot.title = `${tierRangeLabel}${unitSuffix}`;
+          dot.setAttribute('aria-label', dot.title);
+        }
         legend.appendChild(dot);
       }
       const moreLabel = doc.createElement('span');
@@ -10461,6 +10553,26 @@
       }
     };
 
+    const onHeatThresholdChangeEvent = (ev) => {
+      if (disposed) return;
+      const { validThresholdConfig } = resolveClassicHeatScaleFns(win, deps);
+      if (ev?.detail === undefined) {
+        latestHeatThresholdConfig = null;
+      } else {
+        const nextCfg = normalizeThresholdEventConfig(ev.detail, validThresholdConfig);
+        if (!nextCfg) return;
+        latestHeatThresholdConfig = nextCfg;
+      }
+      if (!pageCtrl.getState().active) return;
+      if ((pageCtrl.getState().heatmapMetric || 'tokens') !== 'tokens') return;
+      if (hasOpenFloatingSelect()) {
+        pendingFullPageRerender = true;
+        return;
+      }
+      pageScrollMemory = pageEl?.scrollTop || 0;
+      renderFullPage();
+    };
+
     let globalListenersBound = false;
     function bindGlobalListeners() {
       if (globalListenersBound) return;
@@ -10477,6 +10589,7 @@
       win?.addEventListener?.('ag-host-theme-palette-change', onWindowResize);
       win?.addEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
       win?.addEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
+      win?.addEventListener?.('ag-heatmap-threshold-change', onHeatThresholdChangeEvent);
       registerGlobalViewsBridge();
     }
 
@@ -10809,6 +10922,7 @@
         win?.removeEventListener?.('ag-host-theme-palette-change', onWindowResize);
         win?.removeEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
         win?.removeEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
+        win?.removeEventListener?.('ag-heatmap-threshold-change', onHeatThresholdChangeEvent);
         globalListenersBound = false;
       }
       try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
