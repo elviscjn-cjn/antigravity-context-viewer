@@ -114,6 +114,51 @@
     return AUX_QS_I18N[norm] || AUX_QS_I18N['zh-CN'];
   }
 
+  function setAttrIfChanged(el, name, value) {
+    if (!el || typeof el.setAttribute !== 'function') return false;
+    const next = String(value);
+    if (typeof el.getAttribute === 'function' && el.getAttribute(name) === next) return false;
+    el.setAttribute(name, next);
+    return true;
+  }
+
+  function removeAttrIfPresent(el, name) {
+    if (!el || typeof el.removeAttribute !== 'function') return false;
+    if (typeof el.getAttribute === 'function' && el.getAttribute(name) === null) return false;
+    el.removeAttribute(name);
+    return true;
+  }
+
+  function setPropIfChanged(el, prop, value) {
+    if (!el) return false;
+    if (el[prop] === value) return false;
+    el[prop] = value;
+    return true;
+  }
+
+  function setTextIfChanged(el, text) {
+    if (!el) return false;
+    const next = String(text ?? '');
+    if (el.textContent === next) return false;
+    el.textContent = next;
+    return true;
+  }
+
+  function toggleClassIfChanged(el, className, active) {
+    if (!el || !el.classList || typeof el.classList.toggle !== 'function') return false;
+    const next = Boolean(active);
+    if (typeof el.classList.contains === 'function' && el.classList.contains(className) === next) return false;
+    el.classList.toggle(className, next);
+    return true;
+  }
+
+  function isDomNodeAliveIn(node, parent) {
+    if (!node || !parent) return false;
+    if (node.parentElement !== parent) return false;
+    if (node.isConnected === false) return false;
+    return true;
+  }
+
   const AUX_QS_CSS = `
     .ag-aux-qs-bar {
       display: inline-flex;
@@ -161,7 +206,7 @@
       cursor: pointer;
       outline: none;
       box-sizing: border-box;
-      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+      transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, opacity 120ms ease;
       transform: none !important;
     }
     .ag-aux-qs-btn:hover:not(:disabled) {
@@ -169,11 +214,15 @@
       color: var(--ag-text-primary, var(--foreground, #ececef));
     }
     .ag-aux-qs-btn:active:not(:disabled) {
-      background: var(--ag-btn-active, rgba(255, 255, 255, 0.12));
+      background: var(--ag-btn-active, rgba(255, 255, 255, 0.14));
+      opacity: 0.88;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.24);
       transform: none !important;
     }
     .ag-aux-qs-btn:focus-visible {
-      box-shadow: 0 0 0 1.5px var(--ag-host-accent, var(--primary, #3274f6));
+      outline: 1.5px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: 1px;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 24%, transparent);
     }
     .ag-aux-qs-btn[aria-selected="true"],
     .ag-aux-qs-btn[aria-pressed="true"],
@@ -216,7 +265,7 @@
       --ag-aux-qs-bg: rgba(15, 23, 42, 0.045);
       --ag-aux-qs-border: rgba(15, 23, 42, 0.12);
       --ag-btn-hover: rgba(15, 23, 42, 0.06);
-      --ag-btn-active: rgba(15, 23, 42, 0.11);
+      --ag-btn-active: rgba(15, 23, 42, 0.12);
     }
     [data-theme="light"] .ag-aux-qs-btn,
     :host([data-theme="light"]) .ag-aux-qs-btn,
@@ -227,6 +276,11 @@
     :host([data-theme="light"]) .ag-aux-qs-btn:hover:not(:disabled),
     :host([data-panel-tone="light"]) .ag-aux-qs-btn:hover:not(:disabled) {
       color: #0f172a;
+    }
+    [data-theme="light"] .ag-aux-qs-btn:active:not(:disabled),
+    :host([data-theme="light"]) .ag-aux-qs-btn:active:not(:disabled),
+    :host([data-panel-tone="light"]) .ag-aux-qs-btn:active:not(:disabled) {
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.14);
     }
     [data-theme="light"] .ag-aux-qs-btn[aria-selected="true"],
     [data-theme="light"] .ag-aux-qs-btn[aria-pressed="true"],
@@ -310,9 +364,14 @@
       background: var(--muted, rgba(255, 255, 255, 0.08));
       color: var(--foreground, #ececef);
     }
+    .ag-aux-native-plus:active {
+      opacity: 0.86;
+      background: var(--secondary, rgba(255, 255, 255, 0.14));
+    }
     .ag-aux-native-plus:focus-visible {
-      outline: none;
-      box-shadow: inset 0 0 0 1.5px var(--primary, rgba(120, 140, 255, 0.8));
+      outline: 1.5px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: 1px;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 24%, transparent);
     }
     .ag-aux-native-plus[hidden] {
       display: none !important;
@@ -349,9 +408,14 @@
       cursor: pointer;
       outline: none;
       text-align: left;
+      transition: opacity 120ms ease, color 120ms ease;
+    }
+    .ag-aux-native-tab-btn:active {
+      opacity: 0.86;
     }
     .ag-aux-native-tab-btn:focus-visible {
-      box-shadow: inset 0 0 0 1.5px var(--primary, rgba(120, 140, 255, 0.8));
+      outline: 1.5px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: -1.5px;
       border-radius: 8px;
     }
     .ag-aux-native-tab-icon {
@@ -391,9 +455,14 @@
       opacity: 1;
       background: rgba(128, 128, 128, 0.22);
     }
+    .ag-aux-native-tab-close:active {
+      opacity: 0.82;
+      background: rgba(128, 128, 128, 0.30);
+    }
     .ag-aux-native-tab-close:focus-visible {
       opacity: 1;
-      box-shadow: 0 0 0 1.5px var(--primary, rgba(120, 140, 255, 0.8));
+      outline: 1.5px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: 1px;
     }
     /* 当 ContextMeter 原生页签激活时，温和弱化宿主原本激活页签的高亮态而不修改 React DOM className */
     [data-side-panel-strip][data-ag-cm-tab-active="true"] .agy-aux-tab:not([data-ag-aux-native-tab-wrap="true"]),
@@ -463,10 +532,19 @@
       outline: none;
       transition: background-color 120ms ease, color 120ms ease;
     }
-    .ag-aux-new-tab-card:hover,
+    .ag-aux-new-tab-card:hover {
+      background: var(--muted, rgba(255, 255, 255, 0.07));
+      color: var(--foreground, #ececef);
+    }
+    .ag-aux-new-tab-card:active {
+      opacity: 0.88;
+      background: var(--secondary, rgba(255, 255, 255, 0.12));
+    }
     .ag-aux-new-tab-card:focus-visible {
       background: var(--muted, rgba(255, 255, 255, 0.07));
       color: var(--foreground, #ececef);
+      outline: 1.5px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: -1.5px;
     }
     .ag-aux-new-tab-card-desc {
       margin-left: auto;
@@ -478,7 +556,9 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .ag-aux-native-tab-wrap,
+      .ag-aux-native-tab-btn,
       .ag-aux-native-tab-close,
+      .ag-aux-native-plus,
       .ag-aux-new-tab-card {
         transition: none !important;
       }
@@ -796,6 +876,7 @@
     let tabCloseBtnEl = null;
     let lastActiveNativeTabId = '';
     let lastActiveNativeKind = 'unknown';
+    let lastVisualSig = '';
     let occludedNodes = new Set();
     let plusMenuTimers = [];
     let disposed = false;
@@ -852,19 +933,19 @@
       if (pluginHostEl.parentElement !== bodyEl) {
         bodyEl.appendChild(pluginHostEl);
       }
-      pluginHostEl.setAttribute?.('data-om-aux-stage', 'tab');
+      setAttrIfChanged(pluginHostEl, 'data-om-aux-stage', 'tab');
       tabStageEl = pluginHostEl;
       return pluginHostEl;
     }
 
     function applyBodyOcclusion(bodyEl, pluginHostEl, isPluginActive) {
       if (!bodyEl) return;
-      bodyEl.setAttribute('data-ag-aux-body-hosted', 'true');
+      setAttrIfChanged(bodyEl, 'data-ag-aux-body-hosted', 'true');
       if (!isPluginActive) {
         restoreOccludedHostNodes();
         if (pluginHostEl) {
-          pluginHostEl.hidden = true;
-          pluginHostEl.setAttribute?.('data-aux-native-tab-active', 'false');
+          setPropIfChanged(pluginHostEl, 'hidden', true);
+          setAttrIfChanged(pluginHostEl, 'data-aux-native-tab-active', 'false');
         }
         return;
       }
@@ -890,54 +971,60 @@
           continue;
         }
         // 不要设置 display:none（会令 Swarm Graph/Board 塌缩为 0x0 并在切回时白板）；用 visibility:hidden + position:absolute 保持几何与 DOM 树 100% 完好，同时满足 WcvBrowser 退场条件
-        ch.setAttribute('data-ag-aux-native-occluded', 'true');
+        setAttrIfChanged(ch, 'data-ag-aux-native-occluded', 'true');
         nextOccluded.add(ch);
       }
       for (const prev of Array.from(occludedNodes)) {
         if (!nextOccluded.has(prev)) {
-          try { prev?.removeAttribute?.('data-ag-aux-native-occluded'); } catch { }
+          try { removeAttrIfPresent(prev, 'data-ag-aux-native-occluded'); } catch { }
         }
       }
       occludedNodes = nextOccluded;
       if (pluginHostEl) {
-        pluginHostEl.hidden = false;
-        pluginHostEl.setAttribute?.('data-aux-native-tab-active', 'true');
+        setPropIfChanged(pluginHostEl, 'hidden', false);
+        setAttrIfChanged(pluginHostEl, 'data-aux-native-tab-active', 'true');
         if (pluginHostEl.style) {
           if (pluginHostEl.style.display === 'none') pluginHostEl.style.display = '';
           if (pluginHostEl.style.visibility === 'hidden') pluginHostEl.style.visibility = '';
-          pluginHostEl.style.position = 'relative';
-          pluginHostEl.style.zIndex = '2';
-          pluginHostEl.style.flex = '1 1 auto';
-          pluginHostEl.style.width = '100%';
-          pluginHostEl.style.height = '100%';
-          pluginHostEl.style.minWidth = '0';
-          pluginHostEl.style.minHeight = '0';
+          if (pluginHostEl.style.position !== 'relative') pluginHostEl.style.position = 'relative';
+          if (pluginHostEl.style.zIndex !== '2') pluginHostEl.style.zIndex = '2';
+          if (pluginHostEl.style.flex !== '1 1 auto') pluginHostEl.style.flex = '1 1 auto';
+          if (pluginHostEl.style.width !== '100%') pluginHostEl.style.width = '100%';
+          if (pluginHostEl.style.height !== '100%') pluginHostEl.style.height = '100%';
+          if (pluginHostEl.style.minWidth !== '0') pluginHostEl.style.minWidth = '0';
+          if (pluginHostEl.style.minHeight !== '0') pluginHostEl.style.minHeight = '0';
         }
       }
     }
 
     function updateTabVisuals() {
+      const isTabActive = Boolean(active && tabOpen);
+      const nextSig = `${tabOpen ? 1 : 0}|${isTabActive ? 1 : 0}|${lang}|${currentStripEl ? 1 : 0}`;
+      if (tabWrapEl && tabWrapEl.isConnected !== false && nextSig === lastVisualSig) {
+        return;
+      }
+      lastVisualSig = nextSig;
       const copy = getAuxQuickSwitchCopy(lang);
       if (tabWrapEl) {
-        tabWrapEl.hidden = !tabOpen;
-        tabWrapEl.setAttribute('data-active', active && tabOpen ? 'true' : 'false');
+        setPropIfChanged(tabWrapEl, 'hidden', !tabOpen);
+        setAttrIfChanged(tabWrapEl, 'data-active', isTabActive ? 'true' : 'false');
       }
       if (tabBtnEl) {
-        tabBtnEl.setAttribute('aria-selected', active && tabOpen ? 'true' : 'false');
-        tabBtnEl.title = copy.contextMeterTabTitle;
-        tabBtnEl.setAttribute('aria-label', copy.contextMeterTab);
+        setAttrIfChanged(tabBtnEl, 'aria-selected', isTabActive ? 'true' : 'false');
+        setPropIfChanged(tabBtnEl, 'title', copy.contextMeterTabTitle);
+        setAttrIfChanged(tabBtnEl, 'aria-label', copy.contextMeterTab);
         const lbl = tabBtnEl.querySelector('.ag-aux-native-tab-label');
-        if (lbl) lbl.textContent = copy.contextMeterTab;
+        if (lbl) setTextIfChanged(lbl, copy.contextMeterTab);
       }
       if (tabCloseBtnEl) {
-        tabCloseBtnEl.title = copy.closeTabTitle;
-        tabCloseBtnEl.setAttribute('aria-label', copy.closeTabTitle);
+        setPropIfChanged(tabCloseBtnEl, 'title', copy.closeTabTitle);
+        setAttrIfChanged(tabCloseBtnEl, 'aria-label', copy.closeTabTitle);
       }
       if (currentStripEl) {
-        if (active && tabOpen) {
-          currentStripEl.setAttribute('data-ag-cm-tab-active', 'true');
+        if (isTabActive) {
+          setAttrIfChanged(currentStripEl, 'data-ag-cm-tab-active', 'true');
         } else {
-          currentStripEl.removeAttribute('data-ag-cm-tab-active');
+          removeAttrIfPresent(currentStripEl, 'data-ag-cm-tab-active');
         }
       }
     }
@@ -1226,6 +1313,7 @@
       if (currentStripEl !== info.stripEl) {
         detachStripListeners();
         currentStripEl = info.stripEl;
+        lastVisualSig = '';
         currentStripEl.addEventListener('click', onStripClick, true);
       }
       if (currentBodyEl !== info.bodyEl) {
@@ -1355,6 +1443,7 @@
       currentScopeEl = null;
       currentStripEl = null;
       currentBodyEl = null;
+      lastVisualSig = '';
     }
 
     function destroy() {
@@ -1410,6 +1499,7 @@
     let btnLayoutSplit = null;
     let btnSwap = null;
     let dividerEl = null;
+    let lastAppliedDomSig = '';
     let disposed = false;
 
     function ensureStyle(targetRoot) {
@@ -1430,51 +1520,58 @@
 
     function applyStateToDom() {
       if (!barEl || disposed) return;
-      const copy = getAuxQuickSwitchCopy(state.lang);
       const isNativeNonBrowser = Boolean(
         state.nativeViewKind && !/^(browser|context|plugin|both|empty)$/i.test(state.nativeViewKind)
       );
       const shouldHide = !state.visible || isNativeNonBrowser;
-      barEl.hidden = shouldHide;
-      barEl.setAttribute('aria-label', copy.barAria);
-      barEl.setAttribute('data-aux-mode', state.mode);
-      barEl.setAttribute('data-aux-order', state.paneOrder);
-      barEl.setAttribute('data-aux-layout-mode', state.layoutMode);
-
       const isSplitLayout = state.layoutMode === 'split';
       const tabActive = !isSplitLayout;
+      const showSwap = isSplitLayout && state.canSwap !== false;
+      const nextDomSig = `${shouldHide ? 1 : 0}|${state.mode}|${state.paneOrder}|${state.layoutMode}|${state.lang}|${showSwap ? 1 : 0}`;
+      // 已挂载且有效状态签名未变：严格零属性/文本/类名重写短路
+      if (lastAppliedDomSig === nextDomSig && barEl.isConnected !== false) {
+        return;
+      }
+      lastAppliedDomSig = nextDomSig;
+
+      const copy = getAuxQuickSwitchCopy(state.lang);
+      setPropIfChanged(barEl, 'hidden', shouldHide);
+      setAttrIfChanged(barEl, 'aria-label', copy.barAria);
+      setAttrIfChanged(barEl, 'data-aux-mode', state.mode);
+      setAttrIfChanged(barEl, 'data-aux-order', state.paneOrder);
+      setAttrIfChanged(barEl, 'data-aux-layout-mode', state.layoutMode);
+
       if (layoutGroupEl) {
-        layoutGroupEl.hidden = false;
+        setPropIfChanged(layoutGroupEl, 'hidden', false);
       }
       if (btnLayoutTab) {
-        btnLayoutTab.setAttribute('aria-selected', tabActive ? 'true' : 'false');
-        btnLayoutTab.setAttribute('tabindex', tabActive ? '0' : '-1');
-        btnLayoutTab.classList?.toggle?.('active', tabActive);
-        btnLayoutTab.title = copy.layoutTabTitle;
-        btnLayoutTab.setAttribute('aria-label', copy.layoutTab);
+        setAttrIfChanged(btnLayoutTab, 'aria-selected', tabActive ? 'true' : 'false');
+        setAttrIfChanged(btnLayoutTab, 'tabindex', tabActive ? '0' : '-1');
+        toggleClassIfChanged(btnLayoutTab, 'active', tabActive);
+        setPropIfChanged(btnLayoutTab, 'title', copy.layoutTabTitle);
+        setAttrIfChanged(btnLayoutTab, 'aria-label', copy.layoutTab);
         const lbl = btnLayoutTab.querySelector('.ag-aux-qs-label');
-        if (lbl) lbl.textContent = copy.layoutTab;
+        if (lbl) setTextIfChanged(lbl, copy.layoutTab);
       }
       if (btnLayoutSplit) {
-        btnLayoutSplit.setAttribute('aria-selected', isSplitLayout ? 'true' : 'false');
-        btnLayoutSplit.setAttribute('tabindex', isSplitLayout ? '0' : '-1');
-        btnLayoutSplit.classList?.toggle?.('active', isSplitLayout);
-        btnLayoutSplit.title = copy.layoutSplitTitle;
-        btnLayoutSplit.setAttribute('aria-label', copy.layoutSplit);
+        setAttrIfChanged(btnLayoutSplit, 'aria-selected', isSplitLayout ? 'true' : 'false');
+        setAttrIfChanged(btnLayoutSplit, 'tabindex', isSplitLayout ? '0' : '-1');
+        toggleClassIfChanged(btnLayoutSplit, 'active', isSplitLayout);
+        setPropIfChanged(btnLayoutSplit, 'title', copy.layoutSplitTitle);
+        setAttrIfChanged(btnLayoutSplit, 'aria-label', copy.layoutSplit);
         const lbl = btnLayoutSplit.querySelector('.ag-aux-qs-label');
-        if (lbl) lbl.textContent = copy.layoutSplit;
+        if (lbl) setTextIfChanged(lbl, copy.layoutSplit);
       }
-      const showSwap = isSplitLayout && state.canSwap !== false;
       if (dividerEl) {
-        dividerEl.hidden = !showSwap;
+        setPropIfChanged(dividerEl, 'hidden', !showSwap);
       }
       if (btnSwap) {
-        btnSwap.hidden = !showSwap;
-        btnSwap.disabled = !showSwap;
-        btnSwap.title = copy.swapOrderTitle;
-        btnSwap.setAttribute('aria-label', copy.swapOrder);
+        setPropIfChanged(btnSwap, 'hidden', !showSwap);
+        setPropIfChanged(btnSwap, 'disabled', !showSwap);
+        setPropIfChanged(btnSwap, 'title', copy.swapOrderTitle);
+        setAttrIfChanged(btnSwap, 'aria-label', copy.swapOrder);
         const lbl = btnSwap.querySelector('.ag-aux-qs-label');
-        if (lbl) lbl.textContent = copy.swapOrder;
+        if (lbl) setTextIfChanged(lbl, copy.swapOrder);
       }
     }
 
@@ -1566,7 +1663,7 @@
 
     function mount(container, styleRoot = null) {
       if (disposed || !doc || !container) return null;
-      if (hostContainer === container && barEl && barEl.parentElement === container) {
+      if (hostContainer === container && isDomNodeAliveIn(barEl, container)) {
         applyStateToDom();
         return barEl;
       }
@@ -1658,6 +1755,7 @@
       btnSwap = null;
       dividerEl = null;
       hostContainer = null;
+      lastAppliedDomSig = '';
     }
 
     function destroy() {
