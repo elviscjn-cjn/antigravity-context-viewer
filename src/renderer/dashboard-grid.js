@@ -3195,9 +3195,9 @@ function initSessionCockpitGrid() {
               font-weight: 400 !important;
               line-height: 1 !important;
               white-space: nowrap !important;
-              background: #1f1f24 !important;
-              color: #e4e4e7 !important;
-              border: 1px solid rgba(255, 255, 255, 0.22) !important;
+              background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #1f1f24))) !important;
+              color: var(--ag-host-fg, #e4e4e7) !important;
+              border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.22)) !important;
               box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 4px 12px -2px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
               opacity: 0.98 !important;
               transform-origin: center center !important;
@@ -3205,9 +3205,9 @@ function initSessionCockpitGrid() {
               transition: box-shadow 140ms ease, opacity 140ms ease !important;
             }
             #ag-pbar-ghost-portal[data-theme="light"] .ag-preset-drag-ghost {
-              background: #ffffff !important;
-              color: #18181b !important;
-              border-color: rgba(24, 24, 27, 0.20) !important;
+              background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #ffffff))) !important;
+              color: var(--ag-host-fg, #18181b) !important;
+              border-color: var(--ag-host-border, rgba(24, 24, 27, 0.20)) !important;
               box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.20), 0 4px 10px -2px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
             }
             #ag-pbar-ghost-portal .ag-preset-drag-ghost.is-dropping {

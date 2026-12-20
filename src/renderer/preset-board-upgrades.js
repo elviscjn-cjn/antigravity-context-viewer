@@ -188,21 +188,26 @@
       background: rgba(239, 68, 68, 0.22);
       transform: none !important;
     }
-    [data-theme="light"] .ctx-action-pill {
-      border-color: rgba(24, 24, 27, 0.14);
-      background: rgba(24, 24, 27, 0.04);
-      color: #18181b;
+    [data-theme="light"]:not([data-panel-tone="dark"]) .ctx-action-pill,
+    [data-panel-tone="light"] .ctx-action-pill {
+      border-color: var(--ag-host-border, rgba(24, 24, 27, 0.14));
+      background: var(--ag-panel-surface, var(--ag-btn-bg, rgba(24, 24, 27, 0.04)));
+      color: var(--ag-host-fg, var(--ag-text-primary, #18181b));
     }
-    [data-theme="light"] .ctx-action-pill:hover:not(:disabled) {
-      background: rgba(24, 24, 27, 0.08);
-      border-color: rgba(24, 24, 27, 0.24);
+    [data-theme="light"]:not([data-panel-tone="dark"]) .ctx-action-pill:hover:not(:disabled),
+    [data-panel-tone="light"] .ctx-action-pill:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--ag-host-fg, #18181b) 8%, transparent);
+      border-color: color-mix(in srgb, var(--ag-host-fg, #18181b) 24%, transparent);
     }
-    [data-theme="light"] .ctx-action-pill:active:not(:disabled),
-    [data-theme="light"] .ag-preset-pill:active:not(:disabled) {
-      background: rgba(24, 24, 27, 0.14);
+    [data-theme="light"]:not([data-panel-tone="dark"]) .ctx-action-pill:active:not(:disabled),
+    [data-theme="light"]:not([data-panel-tone="dark"]) .ag-preset-pill:active:not(:disabled),
+    [data-panel-tone="light"] .ctx-action-pill:active:not(:disabled),
+    [data-panel-tone="light"] .ag-preset-pill:active:not(:disabled) {
+      background: color-mix(in srgb, var(--ag-host-fg, #18181b) 14%, transparent);
       transform: none !important;
     }
-    [data-theme="light"] .ctx-action-pill--danger-hover:hover:not(:disabled) {
+    [data-theme="light"]:not([data-panel-tone="dark"]) .ctx-action-pill--danger-hover:hover:not(:disabled),
+    [data-panel-tone="light"] .ctx-action-pill--danger-hover:hover:not(:disabled) {
       background: rgba(220, 38, 38, 0.09);
       border-color: rgba(220, 38, 38, 0.34);
       color: #dc2626;
