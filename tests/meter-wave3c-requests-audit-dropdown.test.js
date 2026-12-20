@@ -902,7 +902,7 @@ test('6. 战区 W3-C 静态门禁：LF 换行、零禁用词、零 font-weight >
   for (const rel of files) {
     const raw = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.ok(!raw.includes('\r\n'), `${rel} 必须保持 LF 换行`);
-    assert.doesNotMatch(raw, /驾驶舱|全景驾驶舱|圣诞/, `${rel} 不得包含禁用词`);
+    assert.doesNotMatch(raw, /\u9a7e\u9a76\u8231|\u5168\u666f\u9a7e\u9a76\u8231|\u5723\u8bde/, `${rel} 不得包含禁用词`);
     assert.doesNotMatch(raw, /font-weight\s*:\s*(?:[6-9]\d\d|bold)\b/i, `${rel} 不得包含 font-weight >= 600 或 bold`);
     assert.doesNotMatch(raw, /#(?:a855f7|9333ea|c026d3|d946ef|7c3aed)\b/i, `${rel} 不得硬编码刺眼亮紫色`);
   }

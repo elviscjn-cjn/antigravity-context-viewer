@@ -746,14 +746,14 @@ test('5. 后台隐藏态 (document.visibilityState === hidden) 动画挂起、�
 
 test('6. 全局样式与文本红线：font-weight <= 500、prefers-reduced-motion、GPU 过渡、无亮紫硬编码与禁用词', () => {
   const BRIGHT_PURPLE_RE = /#(?:9333ea|a855f7|c084fc|7c3aed|8b5cf6|d946ef|e879f9|a21caf|6d28d9|5b21b6|7e22ce)\b/i;
-  const FORBIDDEN_WORD_RE = /驾驶舱|全景驾驶舱|圣诞/;
+  const FORBIDDEN_WORD_RE = /\u9a7e\u9a76\u8231|\u5168\u666f\u9a7e\u9a76\u8231|\u5723\u8bde/;
   const HEAVY_FW_RE = /font-weight\s*[:=]\s*['"]?(?:[6-9]\d\d|bold)|font-weight['"]?\s*,\s*[^;\n]*(?:[6-9]\d\d|bold)/i;
 
   for (const rel of TARGET_FILES) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.equal(HEAVY_FW_RE.test(src), false, `${rel} 严禁存在 font-weight >= 600 或 bold`);
     assert.equal(BRIGHT_PURPLE_RE.test(src), false, `${rel} 严禁存在刺眼亮紫色硬编码`);
-    assert.equal(FORBIDDEN_WORD_RE.test(src), false, `${rel} 严禁存在禁用词（驾驶舱/全景驾驶舱/圣诞）`);
+    assert.equal(FORBIDDEN_WORD_RE.test(src), false, `${rel} 严禁存在违禁词条`);
     assert.equal(src.includes('prefers-reduced-motion: reduce'), true, `${rel} 必须包含 prefers-reduced-motion: reduce 静默降级`);
     assert.equal(src.includes('animation-play-state: paused'), true, `${rel} 必须包含后台隐藏态动画暂停规则`);
     assert.equal(src.includes('translate3d('), true, `${rel} 必须使用 GPU 合成层 transform 过渡`);

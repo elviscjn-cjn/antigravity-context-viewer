@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.76 - 2026-12-21
+
+### 简体中文
+- 升级完整会话总览子组件渲染性能与 GPU 合成层微动效. 为子代理协作中枢、上下文层级透视器、执行轨迹甘特图与实时内核透视面板引入单帧 `requestAnimationFrame` 几何批处理与后台隐藏态动画自动挂起, 统一采用 GPU 合成层 `translate3d` 平滑过渡与按钮微缩放按压反馈, 并完整支持 `prefers-reduced-motion` 无障碍静默降级.
+- 优化请求明细表、命令审计、昨日同刻对比、深碳下拉弹层与横向导航条交互响应. 为高频请求表格与审计卡片建立增量脏检查及超长路径安全折行保护, 升级定制下拉菜单与横向导航条的视口边界防溢出翻转、全键盘焦点流及 GPU 合成层顺滑开合过渡.
+- 加速配额账本、任务额度聚合与下一句预测全链路单飞去重缓存. 为后端配额账本与任务级消耗统计增加增量索引与热路径快照缓存以减少大账本重复扫描开销, 并为下一句预测前后端建立 Single-Flight 并发合并与 LRU 秒返缓存, 配合 GPU 微入场过渡及用户输入首字 0ms 瞬时消隐.
+
+### English
+- Upgraded Full Session Overview sub-widgets including Agent Collaboration Hub, Context Inspector, Execution Trace, and Live Kernel X-Ray with single-frame `requestAnimationFrame` geometry batching, background animation suspension, GPU compositor `translate3d` transitions, subtle `:active` press feedback, and `prefers-reduced-motion` accessibility fallbacks.
+- Eliminated layout reflows across Requests Table, Command Audit widgets, Same-Time Yesterday comparison, custom Dark-Carbon Dropdowns, and Horizontal Strip Navigation via incremental DOM dirty-checking, overflow-safe path wrapping, viewport-aware popover flipping, and full keyboard focus navigation.
+- Accelerated Quota Ledger, Task Quota aggregation, and Next-Prompt Prediction end-to-end with incremental hot-path snapshot indexing, backend and renderer Single-Flight request deduplication, bounded LRU instant-hit caching, GPU micro-entrance motion, and `0ms` instant dismissal on first user keystroke.
+
 ## v1.0.75 - 2026-12-21
 
 ### 简体中文

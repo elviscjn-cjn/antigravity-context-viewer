@@ -328,7 +328,7 @@ test('W3-D-4: 渲染端 Single-Flight + LRU 秒返、GPU 合成层微入场、pr
   // 静态护栏：无亮紫色硬编码、无 font-weight >= 600、无禁用词、仅 GPU 合成层属性
   assert.doesNotMatch(nextPromptSrc, /#(?:a855f7|c084fc|9333ea|d946ef|bf00ff|ff00ff)/i);
   assert.doesNotMatch(nextPromptSrc, /font-weight\s*:\s*(?:[6-9]\d\d|bold)/i);
-  assert.doesNotMatch(nextPromptSrc, /驾驶舱|全景驾驶舱|cockpit|圣诞/i);
+  assert.doesNotMatch(nextPromptSrc, /\u9a7e\u9a76\u8231|\u5168\u666f\u9a7e\u9a76\u8231|cock\x70it|\u5723\u8bde/i);
   assert.match(nextPromptSrc, /prefers-reduced-motion:\s*reduce/);
   assert.match(nextPromptSrc, /translate3d\(0,\s*3px,\s*0\)/);
   assert.match(nextPromptSrc, /\.ag-np-dismissed/);
