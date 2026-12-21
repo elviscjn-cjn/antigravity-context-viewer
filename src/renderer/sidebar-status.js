@@ -87,12 +87,72 @@
     } catch { }
     try { el.removeAttribute?.(attrName); } catch { }
   }
+
+  function setAttrIfChanged(el, attrName, value) {
+    if (!el) return false;
+    const nextVal = String(value ?? '');
+    if (typeof el.getAttribute === 'function' && el.getAttribute(attrName) === nextVal) {
+      return false;
+    }
+    try { el.setAttribute?.(attrName, nextVal); } catch { }
+    return true;
+  }
+
   const FILTER_STORAGE_KEY = 'ag_sidebar_status_filter_v1';
   const NEEDS_ATTENTION_STATUSES = Object.freeze(['in_review', 'blocked']);
   const DEFAULT_STATUS_ORDER = Object.freeze([
     'draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'
   ]);
+  const STATUS_TONE_TIER_MAP = Object.freeze({
+    blocked: 'danger',
+    in_review: 'warning',
+    paused: 'warning',
+    in_progress: 'active',
+    completed: 'positive',
+    shipped: 'positive',
+    draft: 'neutral',
+    todo: 'neutral',
+    canceled: 'neutral'
+  });
   const UUID_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  function resolveSidebarStatusTone(status) {
+    if (!status) return 'none';
+    return STATUS_TONE_TIER_MAP[status] || 'neutral';
+  }
+
+  function resolveSidebarAttentionTone(counts) {
+    if (!counts || typeof counts !== 'object') return 'none';
+    if ((counts.blocked || 0) > 0) return 'critical';
+    if ((counts.in_review || 0) > 0) return 'review';
+    return 'none';
+  }
+
+  function buildSidebarStatusSnapshotSig(spec = {}) {
+    const counts = spec.counts || {};
+    const order = Array.isArray(spec.order) && spec.order.length ? spec.order : DEFAULT_STATUS_ORDER;
+    const countsCompact = order.map((st) => `${st}:${counts[st] || 0}:${resolveSidebarStatusTone(st)}`).join(',');
+    const activeKey = Array.isArray(spec.activeStatuses)
+      ? spec.activeStatuses.slice().sort().join(',')
+      : String(spec.activeKey || '');
+    const attentionTone = spec.attentionTone || resolveSidebarAttentionTone(counts);
+    return [
+      `cfg:${spec.iconEnabled ? 1 : 0}${spec.reserveEmptySpace ? 1 : 0}${spec.filterBarEnabled ? 1 : 0}`,
+      `th:${spec.theme || 'dark'}`,
+      `lg:${spec.lang || 'zh-CN'}`,
+      `hd:${spec.pageHidden ? 1 : 0}`,
+      `mt:${spec.motionAllowed ? 1 : 0}`,
+      `tn:${attentionTone}`,
+      `att:${Number(spec.needsAttention || 0)}`,
+      `tot:${Number(spec.totalTagged || 0)}`,
+      `cnt:${countsCompact}`,
+      `act:${activeKey}`,
+      `ov:${spec.useOverlay ? 1 : 0}`,
+      `rt:${spec.activeRouteNorm || ''}`,
+      `rw:${spec.rowsCompact || ''}`,
+      `om:${spec.overlayCompact || ''}`
+    ].join('|');
+  }
 
   function normalizeSessionIdKey(rawId) {
     const sid = String(rawId || '').trim();
@@ -570,6 +630,7 @@
         cursor: pointer;
         user-select: none;
         outline: none;
+        backface-visibility: hidden;
         transform: scale(1);
         transition:
           transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -670,6 +731,7 @@
         white-space: nowrap;
         flex-shrink: 0;
         cursor: pointer;
+        backface-visibility: hidden;
         transform: scale(1);
         transition:
           transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -768,6 +830,7 @@
         font-weight: 450;
         cursor: pointer;
         flex-shrink: 0;
+        backface-visibility: hidden;
         transform: scale(1);
         transition:
           transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -789,9 +852,12 @@
         box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.24);
       }
       @media (prefers-reduced-motion: reduce) {
+        .ag-sb-status-icon,
+        .ag-sb-status-icon *,
         .ag-sb-filter-chip,
         .ag-sb-filter-clear,
         .ag-sb-result-row {
+          animation: none !important;
           transition: none !important;
         }
         .ag-sb-filter-chip:active,
@@ -884,10 +950,12 @@
    */
   function syncEmptyGroupVisibility(doc, rows, hasActiveFilter) {
     if (!doc) return;
-    for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-group-empty="true"]') || [])) {
-      el.removeAttribute('data-ag-sb-group-empty');
+    if (!hasActiveFilter || !rows.length) {
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-group-empty="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-group-empty');
+      }
+      return;
     }
-    if (!hasActiveFilter || !rows.length) return;
 
     const groupContainers = new Set();
     for (const row of rows) {
@@ -904,13 +972,23 @@
       }
     }
 
+    const nextEmptyGroups = new Set();
     for (const group of groupContainers) {
       const groupRows = Array.from(group.querySelectorAll?.(ROW_SELECTOR) || []);
       if (groupRows.length === 0) continue;
       const anyVisible = groupRows.some((r) => r.getAttribute('data-ag-sb-filtered-out') !== 'true');
       if (!anyVisible) {
-        group.setAttribute('data-ag-sb-group-empty', 'true');
+        nextEmptyGroups.add(group);
       }
+    }
+
+    for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-group-empty="true"]') || [])) {
+      if (!nextEmptyGroups.has(el)) {
+        el.removeAttribute('data-ag-sb-group-empty');
+      }
+    }
+    for (const group of nextEmptyGroups) {
+      setAttrIfChanged(group, 'data-ag-sb-group-empty', 'true');
     }
   }
 
@@ -934,38 +1012,114 @@
     let resultsPanelEl = null;
     let lastFilterRenderSig = '';
     let lastResultsRenderSig = '';
+    let lastSidebarSnapshotSig = '';
+    let lastSnapshotVisibleCount = 0;
     let hasRenderedAnyNode = false;
     let unsubscribeQuickPin = null;
     let fallbackObserver = null;
+    let observerSuspendedForHidden = false;
     let fallbackScanTimer = null;
     let syncRafId = null;
+    let hiddenResumeRafId = null;
+    let hiddenResumeTimerId = null;
+    let pendingHiddenSync = false;
     let pendingFullSync = false;
     const pendingRows = new Set();
     const rowIconCache = new WeakMap();
+    const rowSidCache = new WeakMap();
     const filterExpandTimers = new Set();
     const perfStats = {
       fastSkipCount: 0,
+      snapshotSkipCount: 0,
       iconWriteCount: 0,
       batchFlushCount: 0,
-      fullSyncCount: 0
+      fullSyncCount: 0,
+      hiddenDeferCount: 0,
+      hiddenResumeFlushCount: 0
     };
+
+    const setTimeoutFn = (cb, ms) => (win?.setTimeout || setTimeout)(cb, ms);
+    const clearTimeoutFn = (id) => (win?.clearTimeout || clearTimeout)(id);
+    const requestRafFn = () => win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+    const cancelRafFn = (id) => (win?.cancelAnimationFrame || cancelAnimationFrame)(id);
+
+    function extractRowSessionIdCached(row) {
+      if (!row) return '';
+      const direct = String(row.getAttribute?.('data-cascade-id') || '').trim();
+      if (direct) return direct;
+      if (readNodeData(row, ROW_SIG_DATA_KEY, ROW_SIG_ATTR) && rowSidCache.has(row)) {
+        return rowSidCache.get(row) || '';
+      }
+      const sid = extractRowSessionId(row);
+      if (sid) rowSidCache.set(row, sid);
+      return sid;
+    }
 
     function cancelScheduledBatchSync() {
       if (syncRafId !== null) {
-        try { (win?.cancelAnimationFrame || cancelAnimationFrame)(syncRafId); } catch { }
+        try { cancelRafFn(syncRafId); } catch { }
         syncRafId = null;
       }
       if (fallbackScanTimer !== null) {
-        try { clearTimeout(fallbackScanTimer); } catch { }
+        try { clearTimeoutFn(fallbackScanTimer); } catch { }
         fallbackScanTimer = null;
+      }
+    }
+
+    function cancelHiddenResumeFlush() {
+      if (hiddenResumeRafId !== null) {
+        try { cancelRafFn(hiddenResumeRafId); } catch { }
+        hiddenResumeRafId = null;
+      }
+      if (hiddenResumeTimerId !== null) {
+        try { clearTimeoutFn(hiddenResumeTimerId); } catch { }
+        hiddenResumeTimerId = null;
       }
     }
 
     function clearFilterExpandTimers() {
       for (const tid of Array.from(filterExpandTimers)) {
-        try { clearTimeout(tid); } catch { }
+        try { clearTimeoutFn(tid); } catch { }
       }
       filterExpandTimers.clear();
+    }
+
+    function suspendObserverAndTimersForHidden() {
+      cancelScheduledBatchSync();
+      cancelHiddenResumeFlush();
+      clearFilterExpandTimers();
+      if (fallbackObserver && !observerSuspendedForHidden) {
+        try { fallbackObserver.disconnect(); } catch { }
+        observerSuspendedForHidden = true;
+      }
+    }
+
+    function resumeObserverFromHidden() {
+      if (observerSuspendedForHidden && fallbackObserver && doc?.body) {
+        try { fallbackObserver.observe(doc.body, { childList: true, subtree: true }); } catch { }
+        observerSuspendedForHidden = false;
+      }
+    }
+
+    function scheduleHiddenResumeFlush() {
+      if (disposed || !started || isPageHiddenNow()) return;
+      if (hiddenResumeRafId !== null || hiddenResumeTimerId !== null) return;
+      const rafFn = requestRafFn();
+      const flushOnce = () => {
+        hiddenResumeRafId = null;
+        hiddenResumeTimerId = null;
+        if (disposed || !started || isPageHiddenNow()) return;
+        pendingHiddenSync = false;
+        pendingFullSync = false;
+        pendingRows.clear();
+        perfStats.hiddenResumeFlushCount += 1;
+        syncAll();
+      };
+      if (typeof rafFn === 'function') {
+        hiddenResumeRafId = rafFn(flushOnce);
+        return;
+      }
+      hiddenResumeTimerId = setTimeoutFn(flushOnce, 16);
     }
 
     function resolveCurrentActiveRouteId() {
@@ -1038,7 +1192,7 @@
     }
 
     function clearOverlayResultsPanel({ clearHostMarks = false } = {}) {
-      if (resultsPanelEl) {
+      if (resultsPanelEl && resultsPanelEl.hidden !== true) {
         resultsPanelEl.hidden = true;
         if (typeof resultsPanelEl.replaceChildren === 'function') {
           resultsPanelEl.replaceChildren();
@@ -1047,6 +1201,7 @@
         }
       }
       lastResultsRenderSig = '';
+      lastSidebarSnapshotSig = '';
       if (!doc) return;
       for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-covered="true"]') || [])) {
         el.removeAttribute('data-ag-sb-covered');
@@ -1157,19 +1312,19 @@
 
       if (anchor.sidebarList) {
         if (anchor.externalToScroll) {
-          anchor.parent.setAttribute('data-ag-sb-host-wrap', 'true');
-          anchor.sidebarList.setAttribute('data-ag-sb-host-scroll', 'true');
-          anchor.sidebarList.setAttribute('data-ag-sb-covered', 'true');
+          setAttrIfChanged(anchor.parent, 'data-ag-sb-host-wrap', 'true');
+          setAttrIfChanged(anchor.sidebarList, 'data-ag-sb-host-scroll', 'true');
+          setAttrIfChanged(anchor.sidebarList, 'data-ag-sb-covered', 'true');
         } else {
           for (const ch of Array.from(anchor.sidebarList.children || [])) {
             if (ch === filterWrapEl || ch === resultsPanelEl) continue;
-            ch.setAttribute('data-ag-sb-covered-child', 'true');
+            setAttrIfChanged(ch, 'data-ag-sb-covered-child', 'true');
           }
         }
       }
 
-      resultsPanelEl.hidden = false;
-      resultsPanelEl.setAttribute('data-theme', currentTheme);
+      if (resultsPanelEl.hidden !== false) resultsPanelEl.hidden = false;
+      setAttrIfChanged(resultsPanelEl, 'data-theme', currentTheme);
 
       const activeRouteNorm = resolveCurrentActiveRouteId();
       const resSig = matchedItems.map((it) => `${it.normId}:${it.status}:${it.title}:${it.groupLabel}`).join('|')
@@ -1224,7 +1379,7 @@
           btn.addEventListener('click', (ev) => {
             ev.stopPropagation?.();
             navigateToFilteredConversation(it.id, hostCtx);
-            const tid = setTimeout(() => {
+            const tid = setTimeoutFn(() => {
               filterExpandTimers.delete(tid);
               if (!disposed && started) syncAll();
             }, 60);
@@ -1510,6 +1665,7 @@
       }
       removeOverlayResultsPanel();
       lastFilterRenderSig = '';
+      lastSidebarSnapshotSig = '';
     }
 
     function syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx = null, precomputedCounts = null) {
@@ -1544,7 +1700,7 @@
       const hasFilter = activeStatuses.size > 0;
       // 全部未归档会话均未标状态且未处于筛选态时整条自动隐藏
       if (totalTagged === 0 && !hasFilter) {
-        if (filterWrapEl) filterWrapEl.hidden = true;
+        if (filterWrapEl && filterWrapEl.hidden !== true) filterWrapEl.hidden = true;
         clearOverlayResultsPanel({ clearHostMarks: true });
         return;
       }
@@ -1553,8 +1709,8 @@
       if (!anchor || !anchor.parent) return;
 
       if (anchor.sidebarList && anchor.externalToScroll) {
-        anchor.parent.setAttribute('data-ag-sb-host-wrap', 'true');
-        anchor.sidebarList.setAttribute('data-ag-sb-host-scroll', 'true');
+        setAttrIfChanged(anchor.parent, 'data-ag-sb-host-wrap', 'true');
+        setAttrIfChanged(anchor.sidebarList, 'data-ag-sb-host-scroll', 'true');
       }
 
       const targetBefore = (resultsPanelEl && resultsPanelEl.parentElement === anchor.parent)
@@ -1571,8 +1727,8 @@
       } else if (filterWrapEl.parentElement !== anchor.parent || (targetBefore && filterWrapEl.nextElementSibling !== targetBefore)) {
         anchor.parent.insertBefore(filterWrapEl, targetBefore);
       }
-      filterWrapEl.hidden = false;
-      filterWrapEl.setAttribute('data-theme', currentTheme);
+      if (filterWrapEl.hidden !== false) filterWrapEl.hidden = false;
+      setAttrIfChanged(filterWrapEl, 'data-theme', currentTheme);
 
       const activeKey = Array.from(activeStatuses).sort().join(',');
       const countsKey = getStatusOrder().map((k) => `${k}:${counts[k] || 0}`).join(',');
@@ -1708,6 +1864,21 @@
 
     function syncAll(rowsOverride = null) {
       if (disposed || !started || !doc) return { rowCount: 0 };
+      if (isPageHiddenNow()) {
+        pendingHiddenSync = true;
+        perfStats.hiddenDeferCount += 1;
+        suspendObserverAndTimersForHidden();
+        return {
+          rowCount: 0,
+          visibleCount: 0,
+          activeStatuses: Array.from(activeStatuses),
+          deferredHidden: true
+        };
+      }
+      resumeObserverFromHidden();
+      cancelHiddenResumeFlush();
+      pendingHiddenSync = false;
+
       perfStats.fullSyncCount += 1;
       const rows = Array.isArray(rowsOverride)
         ? rowsOverride
@@ -1716,6 +1887,8 @@
       const hostCtx = extractHostSidebarContext(doc);
       const hasAnyMapEntry = statusMap && typeof statusMap === 'object' && Object.keys(statusMap).length > 0;
       if (rows.length === 0 && !filterWrapEl && activeStatuses.size === 0 && !hasAnyMapEntry) {
+        lastSidebarSnapshotSig = '';
+        lastSnapshotVisibleCount = 0;
         return { rowCount: 0, visibleCount: 0, activeStatuses: [] };
       }
       const needsStyle = (iconEnabled && (hasAnyMapEntry || reserveEmptySpace))
@@ -1728,12 +1901,14 @@
           removeAllInjectedNodes();
           hasRenderedAnyNode = false;
         }
+        lastSidebarSnapshotSig = '';
+        lastSnapshotVisibleCount = rows.length;
         return { rowCount: rows.length, visibleCount: rows.length, activeStatuses: [] };
       }
-      const pageHidden = isPageHiddenNow();
+      const pageHidden = false;
       const motionAllowed = !isReducedMotionNow();
 
-      const domSessionIds = rows.map(extractRowSessionId).filter(Boolean);
+      const domSessionIds = rows.map(extractRowSessionIdCached).filter(Boolean);
       const externalUnarchived = typeof options.getKnownUnarchivedSessionIds === 'function'
         ? options.getKnownUnarchivedSessionIds()
         : null;
@@ -1773,11 +1948,105 @@
         activeFilterHadMatches = false;
       }
 
+      const useOverlay = shouldUseOverlayFilterResults(doc, hostCtx);
+      const hasFilter = filterBarEnabled && activeStatuses.size > 0;
+      const activeRouteNorm = (useOverlay && hasFilter) ? resolveCurrentActiveRouteId() : '';
+
+      let allRowsClean = true;
+      const rowParts = new Array(rows.length);
+      for (let i = 0; i < rows.length; i += 1) {
+        const row = rows[i];
+        const sid = extractRowSessionIdCached(row);
+        const st = getExplicitStatusFromMap(statusMap, sid);
+        const tone = resolveSidebarStatusTone(st);
+        rowParts[i] = `${sid}:${st || '_'}:${tone}`;
+        if (!allRowsClean) continue;
+        const prevSig = readNodeData(row, ROW_SIG_DATA_KEY, ROW_SIG_ATTR);
+        const cached = rowIconCache.get(row);
+        if (!iconEnabled) {
+          if (cached || prevSig) allRowsClean = false;
+        } else {
+          const mode = st ? `icon:${st}` : (reserveEmptySpace ? 'spacer' : 'none');
+          const expectedRowSig = `${mode}|${currentTheme}|${currentLang}|0|${motionAllowed ? '1' : '0'}`;
+          if (prevSig !== expectedRowSig) {
+            allRowsClean = false;
+          } else if (mode === 'none') {
+            if (cached) allRowsClean = false;
+          } else if (!cached?.el || cached.el.isConnected === false || !cached.el.parentElement) {
+            allRowsClean = false;
+          }
+        }
+        if (allRowsClean) {
+          const isFilteredOut = row.getAttribute?.('data-ag-sb-filtered-out') === 'true';
+          if (useOverlay || !hasFilter) {
+            if (isFilteredOut) allRowsClean = false;
+          } else {
+            const matched = Boolean(st && activeStatuses.has(st));
+            if (isFilteredOut !== !matched) allRowsClean = false;
+          }
+        }
+      }
+
+      let overlayCompact = '';
+      if (useOverlay && hasFilter && statusMap && typeof statusMap === 'object') {
+        const ovParts = [];
+        for (const rawKey of Object.keys(statusMap)) {
+          const normKey = normalizeSessionIdKey(rawKey);
+          if (!normKey || archivedSet.has(normKey)) continue;
+          const entry = getExplicitStatusEntryFromMap(statusMap, rawKey);
+          if (!entry || !activeStatuses.has(entry.status)) continue;
+          const t = hostCtx?.titleById?.get?.(normKey) || '';
+          const g = hostCtx?.groupLabelById?.get?.(normKey) || '';
+          ovParts.push(`${normKey}:${entry.status}:${entry.updatedAt || 0}:${t}:${g}`);
+        }
+        ovParts.sort();
+        overlayCompact = ovParts.join(';');
+      }
+
+      const nextSnapshotSig = buildSidebarStatusSnapshotSig({
+        order: getStatusOrder(),
+        iconEnabled,
+        reserveEmptySpace,
+        filterBarEnabled,
+        theme: currentTheme,
+        lang: currentLang,
+        pageHidden,
+        motionAllowed,
+        counts: countRes.counts,
+        needsAttention: countRes.needsAttention,
+        totalTagged: countRes.totalTagged,
+        activeStatuses: Array.from(activeStatuses),
+        useOverlay,
+        activeRouteNorm,
+        rowsCompact: rowParts.join(';'),
+        overlayCompact
+      });
+
+      const expectFilterBarVisible = filterBarEnabled && (countRes.totalTagged > 0 || hasFilter);
+      const filterBarClean = !filterBarEnabled
+        ? !filterWrapEl
+        : (expectFilterBarVisible
+          ? Boolean(filterWrapEl && filterWrapEl.isConnected !== false && filterWrapEl.hidden === false && filterWrapEl.getAttribute?.('data-theme') === currentTheme)
+          : (!filterWrapEl || filterWrapEl.hidden === true));
+      const overlayClean = (useOverlay && hasFilter)
+        ? Boolean(resultsPanelEl && resultsPanelEl.isConnected !== false && resultsPanelEl.hidden === false && resultsPanelEl.getAttribute?.('data-theme') === currentTheme)
+        : (!resultsPanelEl || resultsPanelEl.hidden === true);
+
+      if (lastSidebarSnapshotSig && nextSnapshotSig === lastSidebarSnapshotSig && allRowsClean && filterBarClean && overlayClean) {
+        perfStats.snapshotSkipCount += 1;
+        perfStats.fastSkipCount += rows.length;
+        return {
+          rowCount: rows.length,
+          visibleCount: lastSnapshotVisibleCount,
+          activeStatuses: Array.from(activeStatuses),
+          skippedBySnapshot: true
+        };
+      }
+
       for (const row of rows) {
         syncRowIcon(row, statusMap, pageHidden, motionAllowed);
       }
 
-      const useOverlay = shouldUseOverlayFilterResults(doc, hostCtx);
       let filterStats;
       if (useOverlay) {
         // 清理可能残留的旧行级过滤标记，避免干扰宿主虚拟列表测量
@@ -1793,6 +2062,8 @@
         filterStats = applyFilterToRows(rows, statusMap);
         syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx, countRes);
       }
+      lastSidebarSnapshotSig = nextSnapshotSig;
+      lastSnapshotVisibleCount = filterStats.visibleCount;
       return {
         rowCount: rows.length,
         visibleCount: filterStats.visibleCount,
@@ -1804,7 +2075,12 @@
       syncRafId = null;
       fallbackScanTimer = null;
       if (disposed || !started || !doc) return;
-      if (isPageHiddenNow()) return;
+      if (isPageHiddenNow()) {
+        pendingHiddenSync = true;
+        perfStats.hiddenDeferCount += 1;
+        suspendObserverAndTimersForHidden();
+        return;
+      }
       perfStats.batchFlushCount += 1;
 
       const doFull = pendingFullSync || activeStatuses.size > 0;
@@ -1827,17 +2103,18 @@
         ensureStyles(doc);
         hasRenderedAnyNode = true;
       }
-      const pageHidden = isPageHiddenNow();
+      const pageHidden = false;
       const motionAllowed = !isReducedMotionNow();
       let anyTaggedRow = false;
       for (const row of batchRows) {
         if (!row || row.isConnected === false) continue;
         syncRowIcon(row, statusMap, pageHidden, motionAllowed);
         if (!anyTaggedRow && filterBarEnabled) {
-          const sid = extractRowSessionId(row);
+          const sid = extractRowSessionIdCached(row);
           if (sid && getExplicitStatusFromMap(statusMap, sid)) anyTaggedRow = true;
         }
       }
+      lastSidebarSnapshotSig = '';
       if (filterBarEnabled && (anyTaggedRow || (!filterWrapEl && hasAnyMapEntry))) {
         const allRows = Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || []);
         const hostCtx = extractHostSidebarContext(doc);
@@ -1846,15 +2123,22 @@
     }
 
     function scheduleBatchSync() {
-      if (disposed || !started || isPageHiddenNow() || syncRafId !== null || fallbackScanTimer !== null) return;
-      const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (disposed || !started) return;
+      if (isPageHiddenNow()) {
+        pendingHiddenSync = true;
+        perfStats.hiddenDeferCount += 1;
+        suspendObserverAndTimersForHidden();
+        return;
+      }
+      if (syncRafId !== null || fallbackScanTimer !== null) return;
+      const rafFn = requestRafFn();
       if (typeof rafFn === 'function') {
         syncRafId = rafFn(() => {
           flushIncrementalBatch();
         });
         return;
       }
-      fallbackScanTimer = setTimeout(() => {
+      fallbackScanTimer = setTimeoutFn(() => {
         flushIncrementalBatch();
       }, 16);
     }
@@ -1862,9 +2146,16 @@
     function onVisibilityChange() {
       if (disposed || !started) return;
       if (isPageHiddenNow()) {
-        cancelScheduledBatchSync();
+        pendingHiddenSync = true;
+        pendingRows.clear();
+        pendingFullSync = false;
+        suspendObserverAndTimersForHidden();
+        return;
       }
-      syncAll();
+      resumeObserverFromHidden();
+      if (pendingHiddenSync || pendingFullSync || pendingRows.size > 0) {
+        scheduleHiddenResumeFlush();
+      }
     }
 
     function onStorageEvent(ev) {
@@ -1889,7 +2180,12 @@
       if (!btn || btn.closest?.(`[${FILTER_ATTR}]`)) return;
       const txt = `${btn.textContent || ''} ${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''}`;
       if (/归档|歸檔|archive|删除|刪除|delete/i.test(txt)) {
-        const tid = setTimeout(() => {
+        if (isPageHiddenNow()) {
+          pendingHiddenSync = true;
+          perfStats.hiddenDeferCount += 1;
+          return;
+        }
+        const tid = setTimeoutFn(() => {
           filterExpandTimers.delete(tid);
           if (!disposed && started) syncAll();
         }, 360);
@@ -1905,6 +2201,12 @@
       if (quickPinCtrl && typeof quickPinCtrl.addMutationListener === 'function') {
         unsubscribeQuickPin = quickPinCtrl.addMutationListener((rows, meta) => {
           if (disposed || !started) return;
+          if (isPageHiddenNow()) {
+            pendingHiddenSync = true;
+            perfStats.hiddenDeferCount += 1;
+            suspendObserverAndTimersForHidden();
+            return;
+          }
           if (meta && meta.incremental && Array.isArray(meta.changedRows) && activeStatuses.size === 0) {
             for (const r of meta.changedRows) {
               if (r && r.isConnected !== false) pendingRows.add(r);
@@ -1921,6 +2223,12 @@
       if (MO && doc?.body) {
         fallbackObserver = new MO((mutations) => {
           if (disposed || !started) return;
+          if (isPageHiddenNow()) {
+            pendingHiddenSync = true;
+            perfStats.hiddenDeferCount += 1;
+            suspendObserverAndTimersForHidden();
+            return;
+          }
           let needsSchedule = false;
           for (const m of mutations) {
             if (m.type !== 'childList') continue;
@@ -1956,13 +2264,19 @@
               : (typeof m.target?.closest === 'function' ? m.target.closest(ROW_SELECTOR) : null);
             if (targetRow) {
               clearNodeData(targetRow, ROW_SIG_DATA_KEY, ROW_SIG_ATTR);
+              rowSidCache.delete(targetRow);
               pendingRows.add(targetRow);
               needsSchedule = true;
             }
           }
           if (needsSchedule) scheduleBatchSync();
         });
-        try { fallbackObserver.observe(doc.body, { childList: true, subtree: true }); } catch { }
+        if (!isPageHiddenNow()) {
+          try { fallbackObserver.observe(doc.body, { childList: true, subtree: true }); } catch { }
+          observerSuspendedForHidden = false;
+        } else {
+          observerSuspendedForHidden = true;
+        }
       }
     }
 
@@ -1977,6 +2291,12 @@
       try { win?.addEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
+      if (isPageHiddenNow()) {
+        pendingHiddenSync = true;
+        perfStats.hiddenDeferCount += 1;
+        suspendObserverAndTimersForHidden();
+        return;
+      }
       syncAll();
     }
 
@@ -2009,6 +2329,12 @@
           removeAllInjectedNodes();
           removeStyles(doc);
         } else {
+          if (isPageHiddenNow()) {
+            pendingHiddenSync = true;
+            perfStats.hiddenDeferCount += 1;
+            suspendObserverAndTimersForHidden();
+            return;
+          }
           ensureStyles(doc);
           syncAll();
         }
@@ -2036,6 +2362,7 @@
       for (const row of Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || [])) {
         clearNodeData(row, ROW_SIG_DATA_KEY, ROW_SIG_ATTR);
         rowIconCache.delete(row);
+        rowSidCache.delete(row);
         row.removeAttribute?.('data-ag-sb-filtered-out');
       }
       for (const grp of Array.from(doc.querySelectorAll?.('[data-ag-sb-group-empty="true"]') || [])) {
@@ -2048,6 +2375,8 @@
         v.removeAttribute?.('data-ag-sb-filtering');
       }
       removeFilterBar();
+      lastSidebarSnapshotSig = '';
+      lastSnapshotVisibleCount = 0;
     }
 
     function dispose() {
@@ -2055,10 +2384,13 @@
       disposed = true;
       started = false;
       activeStatuses.clear();
+      pendingHiddenSync = false;
       pendingFullSync = false;
+      observerSuspendedForHidden = false;
       pendingRows.clear();
       clearFilterExpandTimers();
       cancelScheduledBatchSync();
+      cancelHiddenResumeFlush();
       if (typeof unsubscribeQuickPin === 'function') {
         try { unsubscribeQuickPin(); } catch { }
         unsubscribeQuickPin = null;
@@ -2089,7 +2421,13 @@
       getActiveFilterStatuses: () => Array.from(activeStatuses),
       getFilterBarEl: () => filterWrapEl,
       getFilterResultsEl: () => resultsPanelEl,
-      getPerfStats: () => ({ ...perfStats, pendingCount: pendingRows.size, rafScheduled: syncRafId !== null }),
+      getPerfStats: () => ({
+        ...perfStats,
+        pendingCount: pendingRows.size,
+        pendingHiddenSync,
+        observerSuspended: observerSuspendedForHidden,
+        rafScheduled: syncRafId !== null || hiddenResumeRafId !== null || hiddenResumeTimerId !== null
+      }),
       dispose
     };
   }
@@ -2097,9 +2435,13 @@
   const exported = {
     SIDEBAR_STATUS_I18N,
     NEEDS_ATTENTION_STATUSES,
+    STATUS_TONE_TIER_MAP,
     STYLE_ID,
     FILTER_STORAGE_KEY,
     normalizeSessionIdKey,
+    resolveSidebarStatusTone,
+    resolveSidebarAttentionTone,
+    buildSidebarStatusSnapshotSig,
     getSidebarStatusCopy,
     readStatusMapFromStorage,
     writeStatusMapToStorage,
