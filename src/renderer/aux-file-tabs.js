@@ -696,6 +696,7 @@
 
     async function refreshTabHtmlPreviewTicket(tab, expectedLoadGen = null) {
       if (!tab || !HTML_EXT_RE.test(tab.name) || tab.isBinary || typeof options.onWorkspaceFs !== 'function') return;
+      tab._usesPreviewTicket = true;
       const ticketGen = (tab._ticketGen = (tab._ticketGen || 0) + 1);
       releaseTabPreviewTicket(tab);
       try {
@@ -726,7 +727,7 @@
     async function setTabAllowScripts(tab, nextAllowScripts) {
       if (!tab) return;
       tab.allowScripts = Boolean(nextAllowScripts);
-      if (tab.previewTicket?.url && typeof options.onWorkspaceFs === 'function') {
+      if ((tab.previewTicket?.url || tab._usesPreviewTicket) && typeof options.onWorkspaceFs === 'function') {
         await refreshTabHtmlPreviewTicket(tab, null);
       }
       if (!disposed && isTabStillOpen(tab)) renderActiveTabBody();

@@ -496,3 +496,226 @@ test('PR5B regression 2: Windows backslash parent dir rename/move/trash sync, as
 
   ctrl.dispose();
 });
+
+test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 siblings) on unsafe roots, junction-mounted homedir, SVG CSP & rapid toggleScripts race', async (t) => {
+  const wsFs = require('../lib/meter-workspace-fs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-pr5b-unsafe-root-'));
+  t.after(() => {
+    wsFs.closeHtmlPreviewServer();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  // 1. Injected unsafe homeDir root: entry HTML loads (200), sibling assets MUST return 403
+  const fakeHomeReal = path.join(tmp, 'real-home');
+  const fakeHomeLink = path.join(tmp, 'link-home');
+  fs.mkdirSync(fakeHomeReal, { recursive: true });
+  const entryHtml = path.join(fakeHomeReal, 'index.html');
+  const siblingSecret = path.join(fakeHomeReal, 'secret.txt');
+  const siblingSvg = path.join(fakeHomeReal, 'icon.svg');
+  fs.writeFileSync(entryHtml, '<!doctype html><html><body><h1>Home Entry</h1></body></html>', 'utf8');
+  fs.writeFileSync(siblingSecret, 'TOP_SECRET_CREDENTIAL', 'utf8');
+  fs.writeFileSync(siblingSvg, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'utf8');
+
+  const homeTicket = await wsFs.createHtmlPreviewTicket(entryHtml, {
+    allowLocalReadOnly: true,
+    useCollectorRoots: false,
+    homeDir: fakeHomeReal
+  });
+  assert.equal(homeTicket.ok, true);
+  assert.equal(homeTicket.singleFileOnly, true, 'unsafe homeDir root must enforce singleFileOnly');
+  const rHomeEntry = await fetch(homeTicket.url);
+  assert.equal(rHomeEntry.status, 200);
+  const rHomeSibling = await fetch(`${homeTicket.origin}/preview/${homeTicket.token}/secret.txt`);
+  assert.equal(rHomeSibling.status, 403, 'sibling file on unsafe homeDir root must return 403');
+  wsFs.releaseHtmlPreviewTicket(homeTicket.token);
+
+  // 2. Junction/symlink-mounted homedir (e.g. C:\\Users\\Alice -> D:\\Users\\Alice) MUST NOT bypass singleFileOnly
+  fs.symlinkSync(fakeHomeReal, fakeHomeLink, process.platform === 'win32' ? 'junction' : 'dir');
+  const junctionHomeTicket = await wsFs.createHtmlPreviewTicket(path.join(fakeHomeLink, 'index.html'), {
+    allowLocalReadOnly: true,
+    useCollectorRoots: false,
+    homeDir: fakeHomeLink
+  });
+  assert.equal(junctionHomeTicket.ok, true);
+  assert.equal(junctionHomeTicket.singleFileOnly, true, 'junction-mounted homeDir must still enforce singleFileOnly after realpath resolution');
+  const rJunctionSibling = await fetch(`${junctionHomeTicket.origin}/preview/${junctionHomeTicket.token}/secret.txt`);
+  assert.equal(rJunctionSibling.status, 403, 'sibling file under junction-mounted homeDir must return 403');
+  wsFs.releaseHtmlPreviewTicket(junctionHomeTicket.token);
+
+  // 3. Injected unsafeRoots subtree also enforces singleFileOnly + 403 sibling
+  const nestedUnsafe = path.join(tmp, 'sys-root', 'sub');
+  fs.mkdirSync(nestedUnsafe, { recursive: true });
+  const nestedHtml = path.join(nestedUnsafe, 'page.html');
+  fs.writeFileSync(nestedHtml, '<!doctype html><html><body>Nested</body></html>', 'utf8');
+  fs.writeFileSync(path.join(nestedUnsafe, 'sib.js'), 'console.log("sib")', 'utf8');
+  const unsafeSubTicket = await wsFs.createHtmlPreviewTicket(nestedHtml, {
+    allowLocalReadOnly: true,
+    useCollectorRoots: false,
+    unsafeRoots: [path.join(tmp, 'sys-root')]
+  });
+  assert.equal(unsafeSubTicket.ok, true);
+  assert.equal(unsafeSubTicket.singleFileOnly, true);
+  assert.equal((await fetch(unsafeSubTicket.url)).status, 200);
+  assert.equal((await fetch(`${unsafeSubTicket.origin}/preview/${unsafeSubTicket.token}/sib.js`)).status, 403);
+  wsFs.releaseHtmlPreviewTicket(unsafeSubTicket.token);
+
+  // 4. Safe directory allows sibling assets AND enforces script-src 'none' CSP on served .svg files even when allowScripts=true
+  const safeDir = path.join(tmp, 'safe-demo');
+  fs.mkdirSync(safeDir, { recursive: true });
+  const safeHtml = path.join(safeDir, 'demo.html');
+  fs.writeFileSync(safeHtml, '<!doctype html><html><body><img src="vec.svg"></body></html>', 'utf8');
+  fs.writeFileSync(path.join(safeDir, 'vec.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>evil()</script></svg>', 'utf8');
+  const safeTicket = await wsFs.createHtmlPreviewTicket(safeHtml, {
+    allowLocalReadOnly: true,
+    useCollectorRoots: false,
+    allowScripts: true
+  });
+  assert.equal(safeTicket.ok, true);
+  assert.equal(safeTicket.singleFileOnly, false);
+  const rSvg = await fetch(`${safeTicket.origin}/preview/${safeTicket.token}/vec.svg`);
+  assert.equal(rSvg.status, 200);
+  assert.match(rSvg.headers.get('content-security-policy') || '', /script-src 'none'/, 'served SVG asset must enforce script-src none CSP');
+  assert.match(rSvg.headers.get('content-security-policy') || '', /connect-src 'none'/);
+  wsFs.releaseHtmlPreviewTicket(safeTicket.token);
+
+  // 5. Rapid toggleScripts (false -> true -> false) while first ticket refresh is in-flight must discard stale allowScripts:true ticket
+  const makeMiniEl = (tag = 'div') => {
+    const attrs = new Map();
+    const listeners = new Map();
+    let _innerHtml = '';
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      nodeType: 1,
+      children: [],
+      parentElement: null,
+      style: { cssText: '' },
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      isConnected: true,
+      get innerHTML() { return _innerHtml; },
+      set innerHTML(v) { _innerHtml = String(v || ''); if (!_innerHtml) el.children = []; },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        if (!listeners.has(type)) return;
+        listeners.set(type, listeners.get(type).filter(f => f !== fn));
+      },
+      dispatch(type, ev = {}) {
+        for (const fn of listeners.get(type) || []) fn(ev);
+      },
+      appendChild(c) { c.parentElement = el; el.children.push(c); return c; },
+      append(...nodes) { for (const n of nodes) el.appendChild(n); },
+      insertBefore(c, ref) {
+        c.parentElement = el;
+        const idx = el.children.indexOf(ref);
+        if (idx >= 0) el.children.splice(idx, 0, c);
+        else el.children.push(c);
+        return c;
+      },
+      remove() {
+        if (el.parentElement) {
+          el.parentElement.children = el.parentElement.children.filter(x => x !== el);
+          el.parentElement = null;
+        }
+      },
+      attachShadow() { el.shadowRoot = makeMiniEl('#shadow'); return el.shadowRoot; },
+      querySelectorAll(sel) {
+        const out = [];
+        const match = (n) => {
+          if (sel === '.root') return n.className === 'root';
+          const m = sel.match(/^\[([a-z0-9-]+)="([^"]+)"\]$/i);
+          if (m) return n.getAttribute(m[1]) === m[2];
+          return false;
+        };
+        const walk = (root) => {
+          for (const c of root.children) {
+            if (match(c)) out.push(c);
+            walk(c);
+          }
+        };
+        walk(el);
+        return out;
+      },
+      querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+      closest() { return null; }
+    };
+    return el;
+  };
+  const stripEl = makeMiniEl('div');
+  stripEl.setAttribute('data-side-panel-strip', 'true');
+  const bodyEl = makeMiniEl('div');
+  bodyEl.setAttribute('data-side-panel-body', 'true');
+  const doc = {
+    createElement: makeMiniEl,
+    querySelector(sel) {
+      if (sel.includes('data-side-panel-strip')) return stripEl;
+      if (sel.includes('data-side-panel-body')) return bodyEl;
+      return null;
+    },
+    querySelectorAll(sel) { return [...stripEl.querySelectorAll(sel), ...bodyEl.querySelectorAll(sel)]; }
+  };
+  const win = { getComputedStyle: () => ({ position: 'relative' }) };
+  const auxMod = require('../src/renderer/aux-file-tabs');
+  const pendingResolvers = [];
+  const released = [];
+  let seq = 0;
+  const ctrl = auxMod.createAuxFileTabsController({
+    document: doc,
+    window: win,
+    lang: 'en',
+    onReadFile: async () => ({
+      ok: true,
+      realPath: 'D:\\ws\\spa.html',
+      workspaceRoot: 'D:\\ws',
+      name: 'spa.html',
+      ext: '.html',
+      content: '<!doctype html><html><body><div id="root"></div><script>1</script></body></html>',
+      mtimeMs: 1000,
+      sizeBytes: 80,
+      editable: true,
+      isBinary: false,
+      htmlSpaDetected: true
+    }),
+    onWorkspaceFs: async (req) => {
+      if (req.action === 'createHtmlPreviewTicket') {
+        const idx = ++seq;
+        if (idx === 1) {
+          return { ok: true, token: 'tok-initial-static', url: 'http://127.0.0.1:9999/preview/tok-initial-static/spa.html', allowScripts: false };
+        }
+        return new Promise((resolve) => pendingResolvers.push({ req, resolve, idx }));
+      }
+      if (req.action === 'releaseHtmlPreviewTicket') {
+        released.push(req.token);
+        return { ok: true, released: true };
+      }
+      return { ok: true };
+    }
+  });
+  await ctrl.openFile('D:\\ws\\spa.html', { workspaceRoot: 'D:\\ws' });
+  const toggleBtn1 = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-toggle-scripts"]');
+  toggleBtn1.dispatch('click'); // false -> true (in-flight #2)
+  await new Promise((r) => setImmediate(r));
+  // Rapidly click again before #2 resolves: true -> false (must trigger #3 even though tab.previewTicket is null!)
+  const toggleBtn2 = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-toggle-scripts"]');
+  toggleBtn2.dispatch('click');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(pendingResolvers.length, 2, 'second rapid toggle must issue a fresh ticket refresh while first is in-flight');
+  assert.equal(pendingResolvers[0].req.allowScripts, true);
+  assert.equal(pendingResolvers[1].req.allowScripts, false);
+  // Resolve #3 (allowScripts: false) first, then stale #2 (allowScripts: true) arrives late
+  pendingResolvers[1].resolve({ ok: true, token: 'tok-final-static', url: 'http://127.0.0.1:9999/preview/tok-final-static/spa.html', allowScripts: false });
+  await new Promise((r) => setImmediate(r));
+  pendingResolvers[0].resolve({ ok: true, token: 'tok-stale-scripts', url: 'http://127.0.0.1:9999/preview/tok-stale-scripts/spa.html', allowScripts: true });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(released.includes('tok-stale-scripts'), 'stale late-resolving allowScripts:true ticket must be released immediately');
+  assert.equal(ctrl.getTabs()[0].allowScripts, false);
+  ctrl.dispose();
+});

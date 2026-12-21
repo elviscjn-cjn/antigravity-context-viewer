@@ -1502,6 +1502,7 @@
     let htmlProbeSeq = 0;
     let previewObserver = null;
     let previewSyncTimer = null;
+    let previewDeferredWhileHidden = false;
     let closeListenersBound = false;
     let unsubNativeMenuAction = null;
     const bypassHtmlGuardMap = new WeakMap();
@@ -2047,12 +2048,26 @@
 
     function schedulePreviewHeaderSync() {
       if (!started || previewSyncTimer) return;
+      if (doc?.hidden === true) {
+        previewDeferredWhileHidden = true;
+        return;
+      }
       previewSyncTimer = setTimeout(() => {
         previewSyncTimer = null;
         if (!started) return;
+        if (doc?.hidden === true) {
+          previewDeferredWhileHidden = true;
+          return;
+        }
         if (fileLinkContextMenuEnabled) syncPreviewHeaderActions();
         if (panelRescueButtonPosition !== 'off') syncPanelRescueDock();
       }, 140);
+    }
+
+    function onVisibilityChange() {
+      if (!started || doc?.hidden === true || !previewDeferredWhileHidden) return;
+      previewDeferredWhileHidden = false;
+      schedulePreviewHeaderSync();
     }
 
     function showFileMenu({ x, y, rawUri }) {
@@ -3309,6 +3324,7 @@
       try { doc.addEventListener('contextmenu', handleContextMenu, true); } catch { }
       try { doc.addEventListener('click', handleDocumentClick, true); } catch { }
       try { doc.addEventListener('dblclick', handleDocumentDblClick, true); } catch { }
+      try { doc.addEventListener('visibilitychange', onVisibilityChange); } catch { }
       try { win?.addEventListener?.('ag-host-theme-palette-change', onHostThemePaletteChange); } catch { }
       try { win?.addEventListener?.('ag-host-theme-config-updated', onHostThemePaletteChange); } catch { }
       const subFn = typeof options.onSubscribeNativeContextMenuAction === 'function'
@@ -3396,7 +3412,9 @@
         try { doc.removeEventListener('contextmenu', handleContextMenu, true); } catch { }
         try { doc.removeEventListener('click', handleDocumentClick, true); } catch { }
         try { doc.removeEventListener('dblclick', handleDocumentDblClick, true); } catch { }
+        try { doc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
       }
+      previewDeferredWhileHidden = false;
       try { win?.removeEventListener?.('ag-host-theme-palette-change', onHostThemePaletteChange); } catch { }
       try { win?.removeEventListener?.('ag-host-theme-config-updated', onHostThemePaletteChange); } catch { }
       if (previewSyncTimer) {
