@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "แซงแล้ว",
   "msc.race.breakdown": "คำแรก {ttft} · สร้าง {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} เซสชัน · {models} โมเดล · เกณฑ์ {threshold}",
-  "media.collapsed": "ยุบ",
-  "media.expanded": "ขยาย",
   "rehydrate.err.ruleReadFailed": "อ่าน GEMINI.md อย่างปลอดภัยไม่ได้ โปรดตรวจสอบขนาดไฟล์ การเข้ารหัส และสิทธิ์เข้าถึง",
   "visualExplain.balanced": "สมดุล",
   "visualExplain.balancedHelp": "เริ่มจากแผนภาพง่าย ๆ แล้วสร้างภาพประกอบแนวคิดหรืองานนำเสนอเมื่อจำเป็น ซึ่งอาจใช้โควตาเพิ่ม",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "ตั้งค่าคำอธิบายด้วยภาพ",
   "visualExplain.summary": "เมื่อเปิดจะเพิ่มกฎการอธิบายด้วยภาพใน ~/.gemini/GEMINI.md และอาจใช้โควตามากขึ้น",
   "visualExplain.sync": "ซิงค์ตัวเลือกปัจจุบัน",
-  "visualExplain.title": "อธิบายด้วยภาพและข้อความ",
-  "media.play": "เล่น"
+  "visualExplain.title": "อธิบายด้วยภาพและข้อความ"
 }

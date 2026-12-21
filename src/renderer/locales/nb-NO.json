@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Passert",
   "msc.race.breakdown": "TTFT {ttft} · Gen {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} økter · {models} modeller · terskel {threshold}",
-  "media.collapsed": "Lukket",
-  "media.expanded": "Åpent",
   "rehydrate.err.ruleReadFailed": "Kan ikke lese GEMINI.md på en trygg måte. Kontroller filstørrelsen, kodingen og tilgangsrettighetene.",
   "visualExplain.balanced": "Balansert",
   "visualExplain.balancedHelp": "Start med enkle figurer. Lag illustrasjoner til forklaringer og presentasjoner ved behov. Dette kan bruke mer av kvoten.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Innstillinger for visuelle forklaringer",
   "visualExplain.summary": "Legger til en regel om illustrasjoner i ~/.gemini/GEMINI.md når aktivert. Forbruket kan øke.",
   "visualExplain.sync": "Synkroniser gjeldende valg",
-  "visualExplain.title": "Forklaringer med illustrasjoner",
-  "media.play": "Spill av"
+  "visualExplain.title": "Forklaringer med illustrasjoner"
 }

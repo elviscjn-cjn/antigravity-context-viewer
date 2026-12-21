@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "आगे निकला",
   "msc.race.breakdown": "प्रथम टोकन {ttft} · सृजन {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} सत्र · {models} मॉडल · सीमा {threshold}",
-  "media.collapsed": "समेटा हुआ",
-  "media.expanded": "खुला",
   "rehydrate.err.ruleReadFailed": "GEMINI.md को सुरक्षित रूप से नहीं पढ़ा जा सका। फ़ाइल का आकार, एन्कोडिंग और अनुमतियाँ जाँचें।",
   "visualExplain.balanced": "संतुलित",
   "visualExplain.balancedHelp": "पहले सरल चित्रों का उपयोग करें। ज़रूरत हो तो अवधारणाओं या प्रस्तुतियों के लिए चित्र बनाएँ। इससे अधिक कोटा खर्च हो सकता है।",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "दृश्य व्याख्या की सेटिंग",
   "visualExplain.summary": "चालू करने पर ~/.gemini/GEMINI.md में चित्रों से समझाने का नियम जुड़ता है। उपयोग बढ़ सकता है।",
   "visualExplain.sync": "मौजूदा विकल्प सिंक करें",
-  "visualExplain.title": "चित्रों के साथ समझाएँ",
-  "media.play": "चलाएँ"
+  "visualExplain.title": "चित्रों के साथ समझाएँ"
 }

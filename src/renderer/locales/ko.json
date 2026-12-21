@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "역전됨",
   "msc.race.breakdown": "첫 토큰 {ttft} · 생성 {gen} · {tok} tok",
   "msc.agent.matchedSummary": "일치 {sessions} 세션 · {models} 모델 · 임계값 {threshold}",
-  "media.collapsed": "접힘",
-  "media.expanded": "펼침",
   "rehydrate.err.ruleReadFailed": "GEMINI.md를 안전하게 읽을 수 없습니다. 파일 크기, 인코딩, 접근 권한을 확인하세요.",
   "visualExplain.balanced": "균형",
   "visualExplain.balancedHelp": "간단한 도표부터 사용하고 필요한 경우 개념 설명이나 발표용 이미지를 생성합니다. 할당량을 더 쓸 수 있습니다.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "시각 자료 설명 설정",
   "visualExplain.summary": "켜면 ~/.gemini/GEMINI.md에 시각 설명 규칙을 추가합니다. 사용량이 늘 수 있습니다.",
   "visualExplain.sync": "현재 선택 항목 동기화",
-  "visualExplain.title": "그림과 도표로 설명",
-  "media.play": "재생"
+  "visualExplain.title": "그림과 도표로 설명"
 }

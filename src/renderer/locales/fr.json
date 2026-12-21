@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Dépassé",
   "msc.race.breakdown": "TTFT {ttft} · Gén {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} sessions · {models} modèles · seuil {threshold}",
-  "media.collapsed": "Replié",
-  "media.expanded": "Déplié",
   "rehydrate.err.ruleReadFailed": "Impossible de lire GEMINI.md en toute sécurité. Vérifiez la taille, l’encodage et les autorisations du fichier.",
   "visualExplain.balanced": "Équilibré",
   "visualExplain.balancedHelp": "Commencer par des schémas simples. Générer des illustrations pour les notions ou présentations si nécessaire, avec un coût potentiel en quota.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Réglages des explications visuelles",
   "visualExplain.summary": "Ajoute une règle pour les illustrations dans ~/.gemini/GEMINI.md à l’activation. La consommation peut augmenter.",
   "visualExplain.sync": "Synchroniser les options actuelles",
-  "visualExplain.title": "Explications illustrées",
-  "media.play": "Lire"
+  "visualExplain.title": "Explications illustrées"
 }

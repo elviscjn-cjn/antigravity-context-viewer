@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Superado",
   "msc.race.breakdown": "TTFT {ttft} · Gen {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} sesiones · {models} modelos · umbral {threshold}",
-  "media.collapsed": "Contraer",
-  "media.expanded": "Expandir",
   "rehydrate.err.ruleReadFailed": "No se puede leer GEMINI.md de forma segura. Comprueba el tamaño, la codificación y los permisos del archivo.",
   "visualExplain.balanced": "Equilibrado",
   "visualExplain.balancedHelp": "Empieza con gráficos sencillos y genera ilustraciones para explicar conceptos o presentaciones cuando haga falta. Puede consumir más cuota.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Ajustes de explicaciones visuales",
   "visualExplain.summary": "Al activar, se añade una regla de explicación visual a ~/.gemini/GEMINI.md. Puede aumentar el consumo.",
   "visualExplain.sync": "Sincronizar opciones actuales",
-  "visualExplain.title": "Explicaciones visuales",
-  "media.play": "Reproducir"
+  "visualExplain.title": "Explicaciones visuales"
 }

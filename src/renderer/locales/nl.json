@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Ingehaald",
   "msc.race.breakdown": "TTFT {ttft} · Gen {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} sessies · {models} modellen · drempel {threshold}",
-  "media.collapsed": "Ingeklapt",
-  "media.expanded": "Uitgeklapt",
   "rehydrate.err.ruleReadFailed": "GEMINI.md kan niet veilig worden gelezen. Controleer de bestandsgrootte, codering en toegangsrechten.",
   "visualExplain.balanced": "Gebalanceerd",
   "visualExplain.balancedHelp": "Begin met eenvoudige grafieken. Maak zo nodig illustraties voor begrippen of presentaties. Dit kan extra quotum kosten.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Visuele uitleg instellen",
   "visualExplain.summary": "Voegt bij inschakelen een visuele regel toe aan ~/.gemini/GEMINI.md. Het verbruik kan stijgen.",
   "visualExplain.sync": "Huidige opties synchroniseren",
-  "visualExplain.title": "Visuele uitleg",
-  "media.play": "Afspelen"
+  "visualExplain.title": "Visuele uitleg"
 }

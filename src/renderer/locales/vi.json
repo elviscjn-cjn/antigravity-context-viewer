@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Đã vượt",
   "msc.race.breakdown": "TTFT {ttft} · Tạo {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} phiên · {models} mô hình · ngưỡng {threshold}",
-  "media.collapsed": "Thu gọn",
-  "media.expanded": "Mở rộng",
   "rehydrate.err.ruleReadFailed": "Không thể đọc GEMINI.md một cách an toàn. Hãy kiểm tra kích thước, bảng mã và quyền truy cập tệp.",
   "visualExplain.balanced": "Cân bằng",
   "visualExplain.balancedHelp": "Bắt đầu bằng sơ đồ đơn giản. Tạo thêm hình minh họa cho khái niệm hoặc bài thuyết trình khi cần. Có thể tốn thêm hạn mức.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Cài đặt giải thích bằng hình ảnh",
   "visualExplain.summary": "Khi bật, thêm quy tắc minh họa vào ~/.gemini/GEMINI.md. Mức sử dụng có thể tăng.",
   "visualExplain.sync": "Đồng bộ các tùy chọn hiện tại",
-  "visualExplain.title": "Giải thích bằng hình ảnh",
-  "media.play": "Phát"
+  "visualExplain.title": "Giải thích bằng hình ảnh"
 }

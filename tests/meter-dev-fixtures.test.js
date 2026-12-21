@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { generateDevFixtures } = require('../scripts/generate-dev-fixtures');
+const { generateDevFixtures, removeDevFixtures } = require('../scripts/generate-dev-fixtures');
 let readLocalMediaSlice = null;
 try { ({ readLocalMediaSlice } = require('../lib/meter-media-preview')); } catch { }
 let probeLocalHtmlRisk = null;
@@ -68,6 +68,12 @@ test('Wave 7 (#11): generate-dev-fixtures creates valid HTML/media/native corpus
     // 4. Verify .gitignore keeps default output directory out of git and releases
     const gitignore = fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8');
     assert.match(gitignore, /^test-fixtures\/$/m);
+
+    // 5. Verify removeDevFixtures cleanly deletes the corpus without regenerating it
+    const rmRes = removeDevFixtures(tmpDir);
+    assert.equal(rmRes.ok, true);
+    assert.equal(rmRes.removed, true);
+    assert.equal(fs.existsSync(tmpDir), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "تم التجاوز",
   "msc.race.breakdown": "أول حرف {ttft} · التوليد {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} جلسات · {models} نماذج · العتبة {threshold}",
-  "media.collapsed": "مطوي",
-  "media.expanded": "موسّع",
   "rehydrate.err.ruleReadFailed": "تعذّرت قراءة GEMINI.md بأمان. تحقّق من حجم الملف وترميزه وأذونات الوصول.",
   "visualExplain.balanced": "متوازن",
   "visualExplain.balancedHelp": "يمكن توليد صور إضافية لشرح المفاهيم والعروض عند الحاجة بعد تجربة الرسوم البسيطة، مما قد يستهلك حصة إضافية.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "إعدادات الشرح المرئي",
   "visualExplain.summary": "عند التفعيل تُضاف قاعدة للشرح المرئي إلى ⁦~/.gemini/GEMINI.md⁩ وقد يزيد الاستهلاك.",
   "visualExplain.sync": "مزامنة الخيارات الحالية",
-  "visualExplain.title": "الشرح بالرسوم والنصوص",
-  "media.play": "تشغيل"
+  "visualExplain.title": "الشرح بالرسوم والنصوص"
 }

@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Wyprzedzono",
   "msc.race.breakdown": "TTFT {ttft} · Gen {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} sesji · {models} modeli · próg {threshold}",
-  "media.collapsed": "Zwiń",
-  "media.expanded": "Rozwiń",
   "rehydrate.err.ruleReadFailed": "Nie można bezpiecznie odczytać pliku GEMINI.md. Sprawdź jego rozmiar, kodowanie i uprawnienia.",
   "visualExplain.balanced": "Zrównoważony",
   "visualExplain.balancedHelp": "Zacznij od prostych schematów. W razie potrzeby twórz ilustracje do objaśnień lub prezentacji. Może to zużyć więcej limitu.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Ustawienia objaśnień wizualnych",
   "visualExplain.summary": "Włączenie dodaje regułę ilustracji do ~/.gemini/GEMINI.md. Zużycie może wzrosnąć.",
   "visualExplain.sync": "Synchronizuj bieżące opcje",
-  "visualExplain.title": "Objaśnienia z ilustracjami",
-  "media.play": "Odtwórz"
+  "visualExplain.title": "Objaśnienia z ilustracjami"
 }

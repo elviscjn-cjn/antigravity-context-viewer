@@ -1878,7 +1878,7 @@ svg[hidden] {
 }
 .ag-ns-visual-env-box[hidden] { display:none !important; }
 .ag-ns-visual-env-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-.ag-ns-visual-env-label { font-size:12px; font-weight:600; color:var(--ag-ns-text-primary); }
+.ag-ns-visual-env-label { font-size:12px; font-weight:500; color:var(--ag-ns-text-primary); }
 .ag-ns-visual-env-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%; }
 .ag-ns-visual-env-row .ag-ns-select { flex:1 1 220px; min-width:160px; max-width:100%; }
 .ag-ns-visual-deps { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }

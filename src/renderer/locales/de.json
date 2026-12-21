@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Überholt",
   "msc.race.breakdown": "TTFT {ttft} · Gen {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} Sitzungen · {models} Modelle · Schwelle {threshold}",
-  "media.collapsed": "Zugeklappt",
-  "media.expanded": "Offen",
   "rehydrate.err.ruleReadFailed": "GEMINI.md kann nicht sicher gelesen werden. Prüfen Sie Größe, Kodierung und Zugriffsrechte der Datei.",
   "visualExplain.balanced": "Ausgewogen",
   "visualExplain.balancedHelp": "Zuerst einfache Grafiken nutzen. Bei Bedarf Bilder für Erklärungen oder Präsentationen erzeugen. Dies kann mehr Kontingent verbrauchen.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Visuelle Erklärungen einstellen",
   "visualExplain.summary": "Aktiv fügt dies eine Grafikregel in ~/.gemini/GEMINI.md ein. Der Verbrauch kann steigen.",
   "visualExplain.sync": "Auswahl synchronisieren",
-  "visualExplain.title": "Erklärungen mit Grafiken",
-  "media.play": "Wiedergabe"
+  "visualExplain.title": "Erklärungen mit Grafiken"
 }

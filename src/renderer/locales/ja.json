@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "逆転済み",
   "msc.race.breakdown": "初字 {ttft} · 生成 {gen} · {tok} tok",
   "msc.agent.matchedSummary": "一致 {sessions} セッション · {models} モデル · しきい値 {threshold}",
-  "media.collapsed": "折りたたむ",
-  "media.expanded": "展開",
   "rehydrate.err.ruleReadFailed": "GEMINI.md を安全に読み取れません。ファイルのサイズ、文字コード、アクセス権を確認してください。",
   "visualExplain.balanced": "バランス",
   "visualExplain.balancedHelp": "簡単な図表から始め、必要に応じて原理説明やプレゼン用の画像を生成します。利用枠を追加で消費することがあります。",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "図解の設定",
   "visualExplain.summary": "オンにすると ~/.gemini/GEMINI.md に図解のルールが追加され、使用量が増える場合があります。",
   "visualExplain.sync": "現在の選択内容を同期",
-  "visualExplain.title": "図やグラフを使った解説",
-  "media.play": "再生"
+  "visualExplain.title": "図やグラフを使った解説"
 }

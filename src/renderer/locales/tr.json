@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Geçildi",
   "msc.race.breakdown": "TTFT {ttft} · Üretim {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} oturum · {models} model · eşik {threshold}",
-  "media.collapsed": "Daralt",
-  "media.expanded": "Genişlet",
   "rehydrate.err.ruleReadFailed": "GEMINI.md güvenli biçimde okunamıyor. Dosya boyutunu, kodlamayı ve izinleri kontrol edin.",
   "visualExplain.balanced": "Dengeli",
   "visualExplain.balancedHelp": "Basit grafiklerle başla. Gerekirse kavramlar veya sunumlar için ek görseller oluştur. Bu işlem daha fazla kota tüketebilir.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Görsel anlatım ayarları",
   "visualExplain.summary": "Açıldığında ~/.gemini/GEMINI.md dosyasına bir görsel anlatım kuralı ekler. Kullanım artabilir.",
   "visualExplain.sync": "Geçerli seçenekleri eşitle",
-  "visualExplain.title": "Görsel anlatım",
-  "media.play": "Oynat"
+  "visualExplain.title": "Görsel anlatım"
 }

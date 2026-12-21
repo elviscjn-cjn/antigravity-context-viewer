@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Menyalip",
   "msc.race.breakdown": "TTFT {ttft} · Hasil {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} sesi · {models} model · ambang {threshold}",
-  "media.collapsed": "Diciutkan",
-  "media.expanded": "Terbuka",
   "rehydrate.err.ruleReadFailed": "GEMINI.md tidak dapat dibaca dengan aman. Periksa ukuran, penyandian, dan izin berkas.",
   "visualExplain.balanced": "Seimbang",
   "visualExplain.balancedHelp": "Mulai dengan grafik sederhana. Buat ilustrasi tambahan untuk konsep atau presentasi bila perlu. Ini dapat memakai lebih banyak kuota.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Pengaturan penjelasan visual",
   "visualExplain.summary": "Saat aktif, aturan visual ditulis ke ~/.gemini/GEMINI.md. Penggunaan dapat meningkat.",
   "visualExplain.sync": "Sinkronkan pilihan saat ini",
-  "visualExplain.title": "Penjelasan dengan gambar",
-  "media.play": "Putar"
+  "visualExplain.title": "Penjelasan dengan gambar"
 }

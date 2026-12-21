@@ -7176,8 +7176,6 @@
   "msc.race.passedTag": "Обгон",
   "msc.race.breakdown": "TTFT {ttft} · Ген {gen} · {tok} tok",
   "msc.agent.matchedSummary": "{sessions} сессий · {models} моделей · порог {threshold}",
-  "media.collapsed": "Свернуть",
-  "media.expanded": "Развернуть",
   "rehydrate.err.ruleReadFailed": "Не удалось безопасно прочитать GEMINI.md. Проверьте размер файла, кодировку и права доступа.",
   "visualExplain.balanced": "Сбалансированный",
   "visualExplain.balancedHelp": "Начинать с простых схем. При необходимости создавать иллюстрации для объяснений и презентаций. Это может увеличить расход квоты.",
@@ -7211,6 +7209,5 @@
   "visualExplain.settings": "Настройки наглядных пояснений",
   "visualExplain.summary": "При включении добавляет правило для иллюстраций в ~/.gemini/GEMINI.md. Расход может вырасти.",
   "visualExplain.sync": "Синхронизировать текущие параметры",
-  "visualExplain.title": "Объяснения с иллюстрациями",
-  "media.play": "Воспроизвести"
+  "visualExplain.title": "Объяснения с иллюстрациями"
 }

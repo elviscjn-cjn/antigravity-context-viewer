@@ -7,7 +7,9 @@
  * (or a caller-supplied `--out <dir>`). Zero bytes are bundled into the renderer or release ASAR.
  *
  * Usage:
- *   node scripts/generate-dev-fixtures.js [--out <dir>] [--clean]
+ *   node scripts/generate-dev-fixtures.js [--out <dir>] [--clean] [--remove]
+ *   --clean  : wipe output directory before regenerating fresh fixtures
+ *   --remove : delete output directory completely without regenerating (alias: --purge)
  */
 
 const fs = require('node:fs');
@@ -280,10 +282,20 @@ function generateDevFixtures(options = {}) {
   return { ok: true, outDir, count: written.length, files: written };
 }
 
+function removeDevFixtures(outDir = DEFAULT_OUT_DIR) {
+  const target = path.resolve(outDir || DEFAULT_OUT_DIR);
+  const existed = fs.existsSync(target);
+  if (existed) {
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+  return { ok: true, outDir: target, removed: existed };
+}
+
 function parseCliArgs(argv) {
-  const opts = { outDir: DEFAULT_OUT_DIR, clean: false };
+  const opts = { outDir: DEFAULT_OUT_DIR, clean: false, remove: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--clean') opts.clean = true;
+    else if (argv[i] === '--remove' || argv[i] === '--purge') opts.remove = true;
     else if (argv[i] === '--out' && argv[i + 1]) opts.outDir = argv[++i];
   }
   return opts;
@@ -291,14 +303,22 @@ function parseCliArgs(argv) {
 
 if (require.main === module) {
   const opts = parseCliArgs(process.argv.slice(2));
-  const res = generateDevFixtures(opts);
-  const totalBytes = res.files.reduce((sum, f) => sum + f.bytes, 0);
-  console.log(`Generated ${res.count} developer verification fixtures (${totalBytes} bytes) in ${res.outDir}`);
+  if (opts.remove) {
+    const res = removeDevFixtures(opts.outDir);
+    console.log(res.removed
+      ? `Removed developer verification fixtures at ${res.outDir}`
+      : `No developer verification fixtures found at ${res.outDir}`);
+  } else {
+    const res = generateDevFixtures(opts);
+    const totalBytes = res.files.reduce((sum, f) => sum + f.bytes, 0);
+    console.log(`Generated ${res.count} developer verification fixtures (${totalBytes} bytes) in ${res.outDir}`);
+  }
 }
 
 module.exports = {
   DEFAULT_OUT_DIR,
   generateDevFixtures,
+  removeDevFixtures,
   makeSolidGradientPng,
   makeAnimatedGif2Frame,
   makeLargeSpaHtml,
