@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">ติดตั้ง</a> &nbsp; · &nbsp; <a href="#tour">สำรวจฟีเจอร์</a> &nbsp; · &nbsp; <a href="#configure">คู่มือตั้งค่า</a> &nbsp; · &nbsp; <a href="#agents">ให้ AI ติดตั้ง</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">เวอร์ชันล่าสุด</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/hero.webp" width="1040" alt="มุมมองกะทัดรัดและสตูดิโอเต็มรูปแบบของเซสชันเดียวกัน" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp" width="1040" alt="มุมมองกะทัดรัดและสตูดิโอเต็มรูปแบบของเซสชันเดียวกัน" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@
 
 จับตาตัวนับแคชห้านาทีและพื้นที่ว่างก่อนถึงเส้นบีบอัด 97% เปิดกายวิภาคบริบทเพื่ออ่านทักษะ กฎ และไฟล์ เลือกช่วงเวลาบนสตรีมคำขอ และปรับแต่งทั้งสิบสองการ์ดพร้อมคำสั่งส่งต่อในเครื่อง
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-context.webp" width="960" alt="ตามรอยคำขอจากบริบทไปจนถึงต้นฉบับ" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp" width="960" alt="ตามรอยคำขอจากบริบทไปจนถึงต้นฉบับ" /></a></p>
 
 ### 02　เช็กโควตาก่อนถึงรอบรีเซ็ตถัดไป
 
 เปรียบเทียบโควตา 5H และ 7D พร้อมประมาณการโทเคนคงเหลือและเวลาหมดจากประวัติในเครื่อง ตรวจดูบัญชี Pro/Ultra กฎการสลับบัญชี และเทียบความหน่วงคำแรกกับความเร็วสตรีม
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-usage-quota.webp" width="960" alt="เช็กโควตาก่อนถึงรอบรีเซ็ตถัดไป" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp" width="960" alt="เช็กโควตาก่อนถึงรอบรีเซ็ตถัดไป" /></a></p>
 
 ### 03　จากวันที่งานหนักสู่เซสชันเป้าหมาย
 
 เลือกวันบนปฏิทินแปดสัปดาห์แล้วกรองตามโปรเจกต์ เครื่องมือ ทักษะ หรือคำสั่ง เทียบสัดส่วนโทเคน เวลารอและเครื่องมือ บันทึกแคช มูลค่าอ้างอิง API และราคาแพ็กเกจที่จ่ายจริง
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-analytics-cost.webp" width="960" alt="จากวันที่งานหนักสู่เซสชันเป้าหมาย" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp" width="960" alt="จากวันที่งานหนักสู่เซสชันเป้าหมาย" /></a></p>
 
 ### 04　อ่านแนวโน้มรายเดือนได้สามมุมมอง
 
 กราฟแท่งรายวันหาจุดพีค เส้นสันเขารายสัปดาห์เทียบวันในสัปดาห์ และหน้าปัดวงกลมชี้สามวันที่ใช้งานสูงสุด ปรับสีแผนที่ความร้อนทั้งห้าระดับแยกอิสระ
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-monthly-charts.webp" width="960" alt="อ่านแนวโน้มรายเดือนได้สามมุมมอง" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp" width="960" alt="อ่านแนวโน้มรายเดือนได้สามมุมมอง" /></a></p>
 
 ### 05　ทำงานต่อได้ทันทีจากในบทสนทนา
 
 พับบล็อกโค้ดยาว เปิดตำแหน่งไฟล์ หรือแตกแขนงจากรอบที่เสร็จสิ้น ส่งออกรอบที่เลือกเป็น Markdown, PDF หรือ HTML และติดตามหลายเซสชันเทอร์มินัลพร้อมกันด้วย cli-ui
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-interactions.webp" width="960" alt="ทำงานต่อได้ทันทีจากในบทสนทนา" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp" width="960" alt="ทำงานต่อได้ทันทีจากในบทสนทนา" /></a></p>
 
 ### 06　ตั้งค่าพื้นที่ทำงานให้เข้ามือ
 
 บันทึกพรีเซ็ตแยกสำหรับโหมดกะทัดรัดและโหมดเต็มรูปแบบ จัดการงบบริบทแยกตามโมเดล พร็อกซีในเครื่องแบบไม่ต้องเปิด TUN การกู้คืนหลังบีบอัด การฟื้นคืนหลังอัปเดต และ 21 ภาษา
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/feature-settings.webp" width="960" alt="ตั้งค่าพื้นที่ทำงานให้เข้ามือ" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp" width="960" alt="ตั้งค่าพื้นที่ทำงานให้เข้ามือ" /></a></p>
 
 <details>
 <summary><b>เปิดแกลเลอรีอินเทอร์เฟซความละเอียดสูงทั้งหมด</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/th/overview-grid.webp" width="100%" alt="ภาพรวมทุกฟีเจอร์" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp" width="100%" alt="ภาพรวมทุกฟีเจอร์" /></a>
 
 </details>
 

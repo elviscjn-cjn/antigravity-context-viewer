@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">Installeren</a> &nbsp; · &nbsp; <a href="#tour">Ontdekken</a> &nbsp; · &nbsp; <a href="#configure">Configureren</a> &nbsp; · &nbsp; <a href="#agents">AI-installatie</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/hero.webp" width="1040" alt="Compacte weergave en Volledige studio voor dezelfde sessie" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp" width="1040" alt="Compacte weergave en Volledige studio voor dezelfde sessie" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@ Alle schermafbeeldingen gebruiken fictieve accounts en sessies. Klik op een afbe
 
 Houd de cachetimer van vijf minuten en de ruimte onder 97% in het oog. Open Contextanatomie voor vaardigheden, regels en bestanden, selecteer intervallen in Beurtstroom en pas de twaalf kaarten met lokale overdracht aan.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-context.webp" width="960" alt="Volg een verzoek terug naar de bron" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp" width="960" alt="Volg een verzoek terug naar de bron" /></a></p>
 
 ### 02　Check je tempo vóór de volgende reset
 
 Vergelijk 5H- en 7D-pools met lokale schattingen voor resterende tokens en uitputting. Bekijk Pro- en Ultra-accounts, wisselregels en vergelijk eerste-tokenlatentie met streamsnelheid.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-usage-quota.webp" width="960" alt="Check je tempo vóór de volgende reset" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp" width="960" alt="Check je tempo vóór de volgende reset" /></a></p>
 
 ### 03　Van een drukke dag naar één sessie
 
 Kies een dag in de achtwekenkalender en filter op project, tool, vaardigheid of opdracht. Vergelijk tokensamenstelling, wacht- en tooltijden, cachelogs, API-schattingen en je werkelijke abonnementsprijs.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-analytics-cost.webp" width="960" alt="Van een drukke dag naar één sessie" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp" width="960" alt="Van een drukke dag naar één sessie" /></a></p>
 
 ### 04　Lees de maand op drie manieren
 
 Dagelijkse balken tonen pieken, wekelijkse curves vergelijken weekdagen en de cirkelwijzerplaat markeert je drukste dagen. Stel alle vijf heatmap-kleuren afzonderlijk in.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-monthly-charts.webp" width="960" alt="Lees de maand op drie manieren" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp" width="960" alt="Lees de maand op drie manieren" /></a></p>
 
 ### 05　Werk direct verder vanuit een antwoord
 
 Vouw lange codeblokken in, open bestandslocaties of vertak vanaf een voltooide beurt. Exporteer gekozen beurten als Markdown, PDF of HTML en volg parallelle terminalsessies in cli-ui.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-interactions.webp" width="960" alt="Werk direct verder vanuit een antwoord" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp" width="960" alt="Werk direct verder vanuit een antwoord" /></a></p>
 
 ### 06　Richt je werkruimte naar wens in
 
 Bewaar aparte presets voor Compact en Volledig. Beheer modelbudgetten, lokale proxy zonder TUN, herstel na compressie, updateherstel en 21 talen vanuit de hostinstellingen.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/feature-settings.webp" width="960" alt="Richt je werkruimte naar wens in" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp" width="960" alt="Richt je werkruimte naar wens in" /></a></p>
 
 <details>
 <summary><b>Volledige HD-interfacegalerij openen</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nl/overview-grid.webp" width="100%" alt="Alle functieweergaven" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp" width="100%" alt="Alle functieweergaven" /></a>
 
 </details>
 
