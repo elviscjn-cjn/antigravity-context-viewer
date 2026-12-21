@@ -1,5 +1,5 @@
 // =========================================================================
-// 模块: 12 列自适应自由拖拽驾驶舱引擎 (5 套预设 · 长按/手柄拖拽 · 尺寸持久化)
+// 模块: 12 列自适应自由拖拽面板网格引擎 (5 套预设 · 长按/手柄拖拽 · 尺寸持久化)
 // =========================================================================
 const SESSION_COCKPIT_STORAGE_KEY = 'ag_session_cockpit_layout_v1';
 
@@ -52,6 +52,10 @@ const cockpitLayoutTraceLog = [];
 let cockpitLayoutApplyCount = 0;
 let cockpitLayoutLightResizeCount = 0;
 let cockpitLastSingleColumn = null;
+let gridDragMoveEventCount = 0;
+let gridDragRafFlushCount = 0;
+let gridDragStyleWriteCount = 0;
+let gridDragRectReadCount = 0;
 let cockpitLastFreeLayoutDebug = null;
 let cockpitLayoutUnsaved = false;
 let cockpitSnapUpUndoSnapshot = null;
@@ -74,13 +78,37 @@ function getCockpitPerfStatsForTest() {
   return {
     applyCount: cockpitLayoutApplyCount,
     lightResizeCount: cockpitLayoutLightResizeCount,
-    lastSingleColumn: cockpitLastSingleColumn
+    lastSingleColumn: cockpitLastSingleColumn,
+    dragMoveEventCount: gridDragMoveEventCount,
+    dragRafFlushCount: gridDragRafFlushCount,
+    dragStyleWriteCount: gridDragStyleWriteCount,
+    dragRectReadCount: gridDragRectReadCount
   };
 }
 
 function resetCockpitPerfStatsForTest() {
   cockpitLayoutApplyCount = 0;
   cockpitLayoutLightResizeCount = 0;
+  gridDragMoveEventCount = 0;
+  gridDragRafFlushCount = 0;
+  gridDragStyleWriteCount = 0;
+  gridDragRectReadCount = 0;
+}
+
+function getDashboardGridDragStatsForTest() {
+  return {
+    moveEventCount: gridDragMoveEventCount,
+    rafFlushCount: gridDragRafFlushCount,
+    styleWriteCount: gridDragStyleWriteCount,
+    rectReadCount: gridDragRectReadCount
+  };
+}
+
+function resetDashboardGridDragStatsForTest() {
+  gridDragMoveEventCount = 0;
+  gridDragRafFlushCount = 0;
+  gridDragStyleWriteCount = 0;
+  gridDragRectReadCount = 0;
 }
 
 function nearestCockpitGuide(proposals, preview = false) {
@@ -3597,6 +3625,9 @@ function initSessionCockpitGrid() {
           return { index, id: getChipPresetId(node), el: node, rect: r };
         });
         const baseOrder = homeSlots.map(s => s.id).filter(Boolean);
+        const cachedTrackRect = typeof presetTrack.getBoundingClientRect === 'function'
+          ? presetTrack.getBoundingClientRect()
+          : null;
         const rect = (originIndex >= 0 && homeSlots[originIndex]?.rect)
           ? homeSlots[originIndex].rect
           : (typeof pDrag.chipEl?.getBoundingClientRect === 'function'
@@ -3610,6 +3641,7 @@ function initSessionCockpitGrid() {
         pDrag.originIndex = originIndex >= 0 ? originIndex : Math.max(0, pDrag.baseOrder.indexOf(pDrag.presetId));
         pDrag.currentTargetIndex = pDrag.originIndex;
         pDrag.homeSlots = homeSlots;
+        pDrag.trackRect = cachedTrackRect;
         pDrag.offsetX = clientX - rect.left;
         pDrag.offsetY = clientY - rect.top;
         pDrag.ghostW = rect.width > 0 ? rect.width : 84;
@@ -3618,6 +3650,10 @@ function initSessionCockpitGrid() {
         pDrag.smoothVx = 0;
         pDrag.ghostX = rect.left;
         pDrag.ghostY = rect.top;
+        pDrag.pendingX = clientX;
+        pDrag.pendingY = clientY;
+        pDrag.moveFrame = null;
+        pDrag.lastGhostTransform = '';
         try {
           if (pDrag.pointerId != null) pDrag.chipEl?.setPointerCapture?.(pDrag.pointerId);
         } catch { }
@@ -3674,10 +3710,19 @@ function initSessionCockpitGrid() {
         }
       };
 
+      const cancelPresetMoveFrame = (dragObj) => {
+        if (!dragObj || dragObj.moveFrame == null) return;
+        if (typeof window?.cancelAnimationFrame === 'function') window.cancelAnimationFrame(dragObj.moveFrame);
+        else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dragObj.moveFrame);
+        else clearTimeout(dragObj.moveFrame);
+        dragObj.moveFrame = null;
+      };
+
       const finishPresetDragWithDrop = ({ restoreOriginal = false, commitOrder = null } = {}) => {
         if (!pDrag) return;
         const dragSnap = pDrag;
         if (dragSnap.pressTimer) clearTimeout(dragSnap.pressTimer);
+        cancelPresetMoveFrame(dragSnap);
         window.removeEventListener?.('pointermove', onPMove);
         window.removeEventListener?.('pointerup', onPUp);
         window.removeEventListener?.('pointercancel', onPCancel);
@@ -3752,17 +3797,14 @@ function initSessionCockpitGrid() {
           finishPresetDragWithDrop({ restoreOriginal: true, commitOrder: null });
         }
       };
-      const onPMove = (ev) => {
-        if (!pDrag) return;
-        const cx = ev.clientX || 0;
-        const cy = ev.clientY || 0;
-        const dist = Math.hypot(cx - pDrag.startX, cy - pDrag.startY);
-        if (!pDrag.active && dist > PRESET_DRAG_THRESHOLD_PX) {
-          ev.preventDefault?.();
-          activatePresetDrag(cx, cy);
-        }
-        if (!pDrag.active) return;
-        ev.preventDefault?.();
+      const flushPresetMovePreview = () => {
+        if (!pDrag || !pDrag.active) return;
+        pDrag.moveFrame = null;
+        const cx = pDrag.pendingX ?? pDrag.lastMoveX ?? 0;
+        const cy = pDrag.pendingY ?? pDrag.startY ?? 0;
+        const trackRect = pDrag.trackRect
+          || (typeof presetTrack.getBoundingClientRect === 'function' ? (pDrag.trackRect = presetTrack.getBoundingClientRect()) : null);
+        const reduced = isPresetReducedMotion();
         const left = cx - pDrag.offsetX;
         const top = cy - pDrag.offsetY;
         pDrag.ghostX = left;
@@ -3773,15 +3815,21 @@ function initSessionCockpitGrid() {
         if (Math.abs(pDrag.smoothVx) < 0.02) pDrag.smoothVx = 0;
 
         if (pDrag.ghostEl) {
-          pDrag.ghostEl.style.transform = `translate3d(${left.toFixed(2)}px, ${top.toFixed(2)}px, 0)`;
+          const nextGhostTf = `translate3d(${left.toFixed(2)}px, ${top.toFixed(2)}px, 0)`;
+          if (pDrag.lastGhostTransform !== nextGhostTf) {
+            pDrag.ghostEl.style.transform = nextGhostTf;
+            pDrag.lastGhostTransform = nextGhostTf;
+          }
           if (pDrag.ghostTiltEl) {
-            if (!isPresetReducedMotion()) {
-              const tiltDeg = Math.max(-PRESET_MAX_TILT_DEG, Math.min(PRESET_MAX_TILT_DEG, pDrag.smoothVx * 0.35));
-              const stretch = Math.min(PRESET_MAX_STRETCH, Math.abs(pDrag.smoothVx) * 0.0014);
-              pDrag.ghostTiltEl.style.transform =
-                `rotate(${tiltDeg.toFixed(2)}deg) scale(${(1 + stretch).toFixed(4)}, ${(1 - stretch * 0.7).toFixed(4)})`;
-            } else {
-              pDrag.ghostTiltEl.style.transform = '';
+            const nextTiltTf = !reduced
+              ? (() => {
+                const tiltDeg = Math.max(-PRESET_MAX_TILT_DEG, Math.min(PRESET_MAX_TILT_DEG, pDrag.smoothVx * 0.35));
+                const stretch = Math.min(PRESET_MAX_STRETCH, Math.abs(pDrag.smoothVx) * 0.0014);
+                return `rotate(${tiltDeg.toFixed(2)}deg) scale(${(1 + stretch).toFixed(4)}, ${(1 - stretch * 0.7).toFixed(4)})`;
+              })()
+              : '';
+            if (pDrag.ghostTiltEl.style.transform !== nextTiltTf) {
+              pDrag.ghostTiltEl.style.transform = nextTiltTf;
             }
           }
         }
@@ -3790,7 +3838,6 @@ function initSessionCockpitGrid() {
 
         const ghostCX = left + pDrag.ghostW * 0.5;
         const ghostCY = top + pDrag.ghostH * 0.5;
-        const trackRect = typeof presetTrack.getBoundingClientRect === 'function' ? presetTrack.getBoundingClientRect() : null;
         const outMargin = 54;
         const outsideTrack = Boolean(
           trackRect && trackRect.width > 0 && trackRect.height > 0 && (
@@ -3815,8 +3862,34 @@ function initSessionCockpitGrid() {
           applyDirectSwapOrder(hitIdx);
         }
       };
+      const onPMove = (ev) => {
+        if (!pDrag) return;
+        const cx = ev.clientX || 0;
+        const cy = ev.clientY || 0;
+        const dist = Math.hypot(cx - pDrag.startX, cy - pDrag.startY);
+        if (!pDrag.active && dist > PRESET_DRAG_THRESHOLD_PX) {
+          ev.preventDefault?.();
+          activatePresetDrag(cx, cy);
+        }
+        if (!pDrag.active) return;
+        ev.preventDefault?.();
+        pDrag.pendingX = cx;
+        pDrag.pendingY = cy;
+        const rafFn = typeof window?.requestAnimationFrame === 'function'
+          ? window.requestAnimationFrame.bind(window)
+          : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+        if (!rafFn) {
+          flushPresetMovePreview();
+        } else if (pDrag.moveFrame == null) {
+          pDrag.moveFrame = rafFn(flushPresetMovePreview);
+        }
+      };
       const onPUp = () => {
         if (!pDrag) return;
+        if (pDrag.moveFrame != null) {
+          cancelPresetMoveFrame(pDrag);
+          flushPresetMovePreview();
+        }
         const { active, baseOrder, initialOrder, previewOrder, outsideValid } = pDrag;
         const refBase = baseOrder || initialOrder;
         const changed = Boolean(active && !outsideValid && Array.isArray(previewOrder) && JSON.stringify(previewOrder) !== JSON.stringify(refBase));
@@ -4052,10 +4125,14 @@ function initSessionCockpitGrid() {
     const drawMagnet = (axis, guide) => {
       let line = magnetLines.get(axis);
       if (!guide) {
-        line?.remove();
-        magnetLines.delete(axis);
+        if (line) {
+          line.remove();
+          magnetLines.delete(axis);
+        }
         return;
       }
+      const sig = `${guide.at}|${guide.labelY || 0}|${guide.snapped ? 1 : 0}|${guide.pair ? 1 : 0}`;
+      if (line && line.__agMagnetSig === sig) return;
       if (!line) {
         line = document.createElement('div');
         line.className = 'ctx-card-magnet';
@@ -4065,6 +4142,7 @@ function initSessionCockpitGrid() {
         grid.appendChild(line);
         magnetLines.set(axis, line);
       }
+      line.__agMagnetSig = sig;
       line.style.setProperty('--magnet-at', `${guide.at}px`);
       line.style.setProperty('--magnet-label-y', `${guide.labelY || 0}px`);
       line.setAttribute('data-snapped', String(guide.snapped));
@@ -4231,6 +4309,8 @@ function initSessionCockpitGrid() {
       if (!drag) return;
       cancelFrame(resizeFrame);
       resizeFrame = null;
+      cancelFrame(geometryFrame);
+      geometryFrame = null;
       stopAutoScroll();
       if (pressTimer) {
         clearTimeout(pressTimer);
@@ -4331,30 +4411,50 @@ function initSessionCockpitGrid() {
       });
     };
 
-    const readGestureSiblingRects = (activeCard) => visibleCards()
-      .filter(node => node !== activeCard)
-      .map(node => {
-        const sl = Number.parseFloat(node.style?.left);
-        const st = Number.parseFloat(node.style?.top);
-        const sw = Number.parseFloat(node.style?.width);
-        const sh = Number.parseFloat(node.style?.height);
-        const box = node.getBoundingClientRect?.();
-        const gridRect = grid.getBoundingClientRect?.() || { left: 0, top: 0 };
-        return {
-          id: node.getAttribute?.('data-widget-id') || '',
-          node,
-          x: Number.isFinite(sl) ? sl : (box ? box.left - gridRect.left : 0),
-          y: Number.isFinite(st) ? st : (box ? box.top - gridRect.top : 0),
-          w: Number.isFinite(sw) && sw > 0 ? sw : (box?.width || 0),
-          h: Number.isFinite(sh) && sh > 0 ? sh : (node.offsetHeight || box?.height || 0)
-        };
-      });
+    const readGestureSiblingRects = (activeCard, preReadGridRect = null) => {
+      const gridRect = preReadGridRect || (() => {
+        gridDragRectReadCount += 1;
+        return grid.getBoundingClientRect?.() || { left: 0, top: 0 };
+      })();
+      return visibleCards()
+        .filter(node => node !== activeCard)
+        .map(node => {
+          const sl = Number.parseFloat(node.style?.left);
+          const st = Number.parseFloat(node.style?.top);
+          const sw = Number.parseFloat(node.style?.width);
+          const sh = Number.parseFloat(node.style?.height);
+          const needBox = !Number.isFinite(sl) || !Number.isFinite(st) || !(Number.isFinite(sw) && sw > 0) || !(Number.isFinite(sh) && sh > 0);
+          let box = null;
+          if (needBox && typeof node.getBoundingClientRect === 'function') {
+            gridDragRectReadCount += 1;
+            box = node.getBoundingClientRect();
+          }
+          return {
+            id: node.getAttribute?.('data-widget-id') || '',
+            node,
+            x: Number.isFinite(sl) ? sl : (box ? box.left - gridRect.left : 0),
+            y: Number.isFinite(st) ? st : (box ? box.top - gridRect.top : 0),
+            w: Number.isFinite(sw) && sw > 0 ? sw : (box?.width || 0),
+            h: Number.isFinite(sh) && sh > 0 ? sh : (node.offsetHeight || box?.height || 0)
+          };
+        });
+    };
 
-    // 预览：按活动卡片的当前矩形求解，被推开的卡片用 translate 让位；返回 id → 新 y
+    const siblingsToMagnetNeighbors = (siblings) => (Array.isArray(siblings) ? siblings : [])
+      .map(b => ({
+        x: Math.round(b.x),
+        y: Math.round(b.y),
+        w: Math.round(b.w),
+        h: Math.round(b.h)
+      }))
+      .filter(box => [box.x, box.y, box.w, box.h].every(Number.isFinite) && box.w > 0 && box.h > 0);
+
+    // 预览：按活动卡片的当前矩形求解，被推开的卡片用 GPU translate3d 合成层让位；返回 id → 新 y
     const previewGestureCollisions = (drag, activeRect) => {
       if (!drag || !activeRect) return new Map();
-      if (!drag.siblingBase) drag.siblingBase = readGestureSiblingRects(drag.card);
+      if (!drag.siblingBase) drag.siblingBase = readGestureSiblingRects(drag.card, drag.cachedGridRect);
       const base = drag.siblingBase;
+      const reduced = motionReduced();
       // 缩放时紧贴在下方的卡片链跟随底边位移：拉高下移、调小上移接轨，保持标准间距不留空洞
       let chainDelta = 0;
       if (drag.mode === 'resize') {
@@ -4382,28 +4482,43 @@ function initSessionCockpitGrid() {
         const b = base[i];
         const r = resolved[i + 1];
         const dy = Math.round(r.y - b.y);
-        const next = dy !== 0 ? `0px ${dy}px` : '';
-        if ((b.node.style.translate || '') !== next) {
+        const next = dy !== 0 ? `translate3d(0px, ${dy}px, 0)` : '';
+        if ((b.node.__agPushTransform || '') !== next) {
+          b.node.__agPushTransform = next;
           // 与活动卡片同帧到位：带过渡会在拖动途中短暂重叠
           b.node.style.transition = 'none';
-          b.node.style.translate = next;
+          if (b.node.style.translate) b.node.style.translate = '';
+          if (next) {
+            b.node.style.transform = next;
+            if (reduced) b.node.style.setProperty?.('transform', next, 'important');
+          } else {
+            b.node.style.removeProperty?.('transform');
+          }
+          gridDragStyleWriteCount += 1;
         }
         if (dy !== 0) {
           pushed.set(b.id, r.y);
-          b.node.setAttribute?.('data-collision-pushed', 'true');
-        } else {
+          if (b.node.getAttribute?.('data-collision-pushed') !== 'true') {
+            b.node.setAttribute?.('data-collision-pushed', 'true');
+          }
+        } else if (b.node.hasAttribute?.('data-collision-pushed') || b.node.getAttribute?.('data-collision-pushed')) {
           b.node.removeAttribute?.('data-collision-pushed');
         }
         maxBottom = Math.max(maxBottom, r.y + b.h);
       }
       drag.pushedSiblings = pushed;
       const curGridH = Number.parseFloat(grid.style.height || '0') || 0;
-      if (maxBottom > curGridH) grid.style.height = `${Math.ceil(maxBottom)}px`;
+      if (maxBottom > curGridH) {
+        grid.style.height = `${Math.ceil(maxBottom)}px`;
+        gridDragStyleWriteCount += 1;
+      }
       return pushed;
     };
 
     const clearGesturePushPreview = (drag) => {
       for (const b of drag?.siblingBase || []) {
+        b.node.__agPushTransform = '';
+        b.node.style.removeProperty?.('transform');
         b.node.style.removeProperty?.('translate');
         b.node.style.removeProperty?.('transition');
         b.node.removeAttribute?.('data-collision-pushed');
@@ -4461,18 +4576,25 @@ function initSessionCockpitGrid() {
       flipAnimations.get(card)?.cancel();
       card.classList.remove('is-settling');
       clearSelectionSafe();
-      try {
-        grid.style.userSelect = 'none';
-        grid.style.touchAction = 'none';
-      } catch { }
 
+      // 第一阶段：集中读取容器、滚动视口与全部兄弟卡片 DOMRect 并缓存，避免拖拽中逐像素回流
+      const reduced = motionReduced();
+      gridDragRectReadCount += 2;
       const rect = card.getBoundingClientRect?.() || { left: 0, top: 0, width: 300, height: 200 };
+      const gridRect = grid.getBoundingClientRect();
+      const gridW = Math.floor(measureCockpitGrid(grid).width || gridRect.width || 0);
+      const scroller = grid.closest?.('.ag-panel-body, #panel, .ctx-bento-grid-scroll') || grid.parentElement;
+      const scrollerBounds = scroller?.getBoundingClientRect
+        ? (() => { gridDragRectReadCount += 1; return scroller.getBoundingClientRect(); })()
+        : null;
+      const cachedScrollTop = Number(scroller?.scrollTop || 0);
+      const siblingBase = readGestureSiblingRects(card, gridRect);
+      const skylineNow = isSkyline();
+
       const startX = pointerEv?.clientX || rect.left;
       const startY = pointerEv?.clientY || rect.top;
       const offsetX = startX - rect.left;
       const offsetY = startY - rect.top;
-      const gridRect = grid.getBoundingClientRect();
-      const gridW = Math.floor(measureCockpitGrid(grid).width || gridRect.width || 0);
       const startGridLeft = Math.max(0, Number.isFinite(Number.parseFloat(card.style?.left))
         ? Number.parseFloat(card.style.left)
         : (rect.left - gridRect.left));
@@ -4487,8 +4609,13 @@ function initSessionCockpitGrid() {
       activeDrag = {
         mode: 'reorder',
         pointerId: pointerEv.pointerId,
+        pointerType: pointerEv.pointerType || 'mouse',
         captureTarget: captureEl,
-        scroller: grid.closest?.('.ag-panel-body, #panel, .ctx-bento-grid-scroll') || grid.parentElement,
+        scroller,
+        cachedGridRect: gridRect,
+        cachedScrollerBounds: scrollerBounds,
+        cachedScrollTop,
+        siblingBase,
         scrolling: 0,
         card,
         widgetId: wId,
@@ -4506,18 +4633,27 @@ function initSessionCockpitGrid() {
         finalLeft: startGridLeft,
         finalTop: startGridTop,
         hasMoved: false,
-        neighbors: isSkyline() ? readMagnetNeighbors(card, gridRect) : null,
+        neighbors: skylineNow ? siblingsToMagnetNeighbors(siblingBase) : null,
         cardW: rect.width,
         cardH: rect.height,
         lastMoveX: startX,
         lastMoveY: startY,
         lastMoveTime: Date.now(),
         vx: 0,
-        vy: 0
+        vy: 0,
+        pointer: null,
+        pendingFlush: false,
+        lastCardTransform: '',
+        lastCollisionX: null,
+        lastCollisionY: null
       };
 
-      // Squish & Pop 微动效
-      card.classList?.add?.('is-squish-pop');
+      // 第二阶段：集中写入拖拽样式与合成层属性
+      try {
+        grid.style.userSelect = 'none';
+        grid.style.touchAction = 'none';
+      } catch { }
+      if (!reduced) card.classList?.add?.('is-squish-pop');
       card.classList?.add?.('is-dragging');
       grid.classList?.add?.('is-reordering');
       grid.setAttribute?.('data-widget-gesture', 'reorder');
@@ -4536,6 +4672,8 @@ function initSessionCockpitGrid() {
         card.style.position = 'fixed';
         card.style.zIndex = '2147482000';
         card.style.pointerEvents = 'none';
+        card.style.transition = 'none';
+        card.style.willChange = 'transform';
         card.style.width = `${Math.round(rect.width)}px`;
         card.style.height = `${Math.round(rect.height)}px`;
         card.style.left = `${Math.round(rect.left)}px`;
@@ -4550,19 +4688,21 @@ function initSessionCockpitGrid() {
             card.style.top = `${Math.round(rect.top + dy)}px`;
           }
         }
-        if (!grid.style.height) grid.style.height = `${Math.round(grid.getBoundingClientRect?.().height || 0)}px`;
+        if (!grid.style.height) grid.style.height = `${Math.round(gridRect?.height || 0)}px`;
         grid.setAttribute?.('data-gesture-height-locked', 'true');
       }
     };
 
-    const positionResizeBadge = (x, y) => {
+    const positionResizeBadge = (x, y, preReadW = null, preReadH = null) => {
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
-      const width = resizeBadgeEl.offsetWidth || 112;
-      const height = resizeBadgeEl.offsetHeight || 24;
+      const width = preReadW || resizeBadgeEl.offsetWidth || 112;
+      const height = preReadH || resizeBadgeEl.offsetHeight || 24;
       const left = x + 12 + width <= viewportWidth - 8 ? x + 12 : x - width - 12;
-      resizeBadgeEl.style.left = `${clamp(left, 8, viewportWidth - width - 8)}px`;
-      resizeBadgeEl.style.top = `${clamp(y - height - 12, 8, viewportHeight - height - 8)}px`;
+      const nextL = `${clamp(left, 8, viewportWidth - width - 8)}px`;
+      const nextT = `${clamp(y - height - 12, 8, viewportHeight - height - 8)}px`;
+      if (resizeBadgeEl.style.left !== nextL) resizeBadgeEl.style.left = nextL;
+      if (resizeBadgeEl.style.top !== nextT) resizeBadgeEl.style.top = nextT;
     };
 
     const updateResizePreview = () => {
@@ -4572,6 +4712,7 @@ function initSessionCockpitGrid() {
         cleanupDrag();
         return;
       }
+      gridDragRafFlushCount += 1;
       const drag = activeDrag;
       const { x, y } = drag.pointer;
       const { startX, startY, startW, startH, gridW, gridLeft, gridTop, fromLeft, fromTop, resizeAxis = 'both' } = drag;
@@ -4579,11 +4720,18 @@ function initSessionCockpitGrid() {
       const allowX = resizeAxis !== 'y';
       const allowY = resizeAxis !== 'x';
       const minFreeW = Math.min(COCKPIT_MIN_WIDTH, gridW);
-      const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+      // 第一阶段：在写入任何 DOM 样式前读取已挂载尺寸徽章的几何，避免写后回读
+      const preBadgeW = resizeBadgeEl ? (drag.cachedBadgeW || resizeBadgeEl.offsetWidth || 112) : 112;
+      const preBadgeH = resizeBadgeEl ? (drag.cachedBadgeH || resizeBadgeEl.offsetHeight || 24) : 24;
+      if (resizeBadgeEl && !drag.cachedBadgeW) {
+        drag.cachedBadgeW = preBadgeW;
+        drag.cachedBadgeH = preBadgeH;
+      }
       let width;
       let height;
       let anchorLeft;
       let anchorTop;
+      const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
       if (upg && typeof upg.resolveFreeResizeGeometry === 'function') {
         const freeGeo = upg.resolveFreeResizeGeometry(drag, { x, y }, {
           minWidth: minFreeW,
@@ -4626,10 +4774,11 @@ function initSessionCockpitGrid() {
         }
       }
 
+      let resizeGuides = null;
       if (drag.neighbors) {
-        const guides = cockpitResizeMagnets(drag, width, height, anchorLeft, anchorTop);
-        if (allowX && guides.x?.snapped) {
-          const snappedW = Math.round(guides.x.size);
+        resizeGuides = cockpitResizeMagnets(drag, width, height, anchorLeft, anchorTop);
+        if (allowX && resizeGuides.x?.snapped) {
+          const snappedW = Math.round(resizeGuides.x.size);
           if (fromLeft) {
             const anchorRight = clamp(Math.round(gridLeft + startW), minFreeW, gridW);
             width = clamp(snappedW, minFreeW, anchorRight);
@@ -4638,8 +4787,8 @@ function initSessionCockpitGrid() {
             width = clamp(snappedW, minFreeW, Math.max(minFreeW, gridW - anchorLeft));
           }
         }
-        if (allowY && guides.y?.snapped) {
-          const snappedH = Math.round(guides.y.size);
+        if (allowY && resizeGuides.y?.snapped) {
+          const snappedH = Math.round(resizeGuides.y.size);
           if (fromTop) {
             const anchorBottom = Math.max(COCKPIT_MIN_HEIGHT, Math.round(gridTop + startH));
             height = clamp(snappedH, COCKPIT_MIN_HEIGHT, Math.min(COCKPIT_MAX_HEIGHT, anchorBottom));
@@ -4648,11 +4797,9 @@ function initSessionCockpitGrid() {
             height = clamp(snappedH, COCKPIT_MIN_HEIGHT, COCKPIT_MAX_HEIGHT);
           }
         }
-        drawMagnet('x', allowX ? guides.x : null);
-        drawMagnet('y', allowY ? guides.y : null);
       }
 
-      // 内容高度封顶：卡片已能完整展示全部内容时不再允许继续拉高（宽度变化导致换行时重新测量）
+      // 内容高度封顶：在任何 DOM 写操作之前完成内容自然高度测量（仅在宽度跨过 6px 步长时重测）
       drag.heightCapped = false;
       if (allowY) {
         if (!(drag.contentMaxH > 0) || Math.abs(width - (drag.contentMeasuredW || 0)) > 6) {
@@ -4674,6 +4821,12 @@ function initSessionCockpitGrid() {
       width = clamped.w;
       height = clamped.h;
 
+      // 第二阶段：集中脏检查写入磁吸线、尺寸胶囊与卡片几何样式
+      if (drag.neighbors) {
+        drawMagnet('x', allowX ? resizeGuides?.x : null);
+        drawMagnet('y', allowY ? resizeGuides?.y : null);
+      }
+
       if (!resizeBadgeEl) {
         resizeBadgeEl = document.createElement('div');
         resizeBadgeEl.className = 'ag-widget-resize-badge';
@@ -4688,47 +4841,227 @@ function initSessionCockpitGrid() {
       drag.finalH = height;
       drag.finalLeft = anchorLeft;
       drag.finalTop = anchorTop;
-      resizeBadgeEl.textContent = `${Math.round(width)} × ${height}px${drag.heightCapped ? ` · ${t('session.widget.contentHeightCap')}` : ''}`;
-      if (drag.heightCapped) drag.card.setAttribute('data-height-capped', 'true');
-      else drag.card.removeAttribute('data-height-capped');
-      positionResizeBadge(x, y);
-      drag.card.style.left = `${anchorLeft}px`;
-      drag.card.style.top = `${anchorTop}px`;
-      drag.card.style.width = `${width}px`;
-      drag.card.style.height = `${height}px`;
-      syncCardAdaptiveAttrs(drag.card, width, height);
-      const curGridH = Number.parseFloat(grid.style.height || '0') || 0;
-      if (anchorTop + height > curGridH) {
-        grid.style.height = `${Math.ceil(anchorTop + height)}px`;
+      const nextBadgeText = `${Math.round(width)} × ${height}px${drag.heightCapped ? ` · ${t('session.widget.contentHeightCap')}` : ''}`;
+      if (resizeBadgeEl.textContent !== nextBadgeText) {
+        resizeBadgeEl.textContent = nextBadgeText;
+        drag.cachedBadgeW = 0;
       }
-      // 实时让位：拉高或拉宽时按需推开受影响的卡片，始终保留网格间距
-      if (isSkyline()) {
-        previewGestureCollisions(drag, { x: anchorLeft, y: anchorTop, w: width, h: height });
+      if (drag.heightCapped) {
+        if (drag.card.getAttribute?.('data-height-capped') !== 'true') drag.card.setAttribute('data-height-capped', 'true');
+      } else if (drag.card.hasAttribute?.('data-height-capped') || drag.card.getAttribute?.('data-height-capped')) {
+        drag.card.removeAttribute('data-height-capped');
+      }
+      positionResizeBadge(x, y, preBadgeW, preBadgeH);
+
+      const geomSig = `${anchorLeft}|${anchorTop}|${width}|${height}`;
+      if (drag.lastResizeGeomSig !== geomSig) {
+        drag.lastResizeGeomSig = geomSig;
+        const leftCss = `${anchorLeft}px`;
+        const topCss = `${anchorTop}px`;
+        const widthCss = `${width}px`;
+        const heightCss = `${height}px`;
+        if (drag.card.style.left !== leftCss) { drag.card.style.left = leftCss; gridDragStyleWriteCount += 1; }
+        if (drag.card.style.top !== topCss) { drag.card.style.top = topCss; gridDragStyleWriteCount += 1; }
+        if (drag.card.style.width !== widthCss) { drag.card.style.width = widthCss; gridDragStyleWriteCount += 1; }
+        if (drag.card.style.height !== heightCss) { drag.card.style.height = heightCss; gridDragStyleWriteCount += 1; }
+        syncCardAdaptiveAttrs(drag.card, width, height);
+        const curGridH = Number.parseFloat(grid.style.height || '0') || 0;
+        if (anchorTop + height > curGridH) {
+          grid.style.height = `${Math.ceil(anchorTop + height)}px`;
+          gridDragStyleWriteCount += 1;
+        }
+        // 实时让位：拉高或拉宽时按需推开受影响的卡片，始终保留网格间距
+        if (isSkyline()) {
+          previewGestureCollisions(drag, { x: anchorLeft, y: anchorTop, w: width, h: height });
+        }
+      }
+
+      // 拖拽接近滚动容器上下边缘 48px 内启动自动滚动，鼠标停在边缘不动也持续平滑滚动
+      const scrolling = resolveEdgeScrolling(y || 0);
+      if (scrolling !== drag.scrolling) {
+        drag.scrollTime = null;
+        drag.scrolling = scrolling;
+        if (scrolling && scrollFrame == null) scrollFrame = requestFrame(updateResizeScroll);
+        else if (!scrolling && scrollFrame != null) {
+          cancelFrame(scrollFrame);
+          scrollFrame = null;
+        }
       }
     };
 
-    const updateReorderTarget = (px, py) => {
+    const updateReorderTarget = (px, py, cachedGridRect = null) => {
+      if (!activeDrag) return;
       let chosen = null;
       let insertAfter = false;
       let bestDist = Infinity;
       let bestCenterDist = Infinity;
-      const cards = visibleCards().filter(card => card !== activeDrag.card);
-      for (const card of cards) {
-        const rect = card.getBoundingClientRect?.();
-        if (!rect || rect.width <= 0) continue;
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const dist = Math.hypot(px - clamp(px, rect.left, rect.right), py - clamp(py, rect.top, rect.bottom));
-        const centerDist = Math.hypot(px - cx, py - cy);
-        if (dist < bestDist || (dist === bestDist && centerDist < bestCenterDist)) {
-          bestDist = dist;
-          bestCenterDist = centerDist;
-          chosen = card;
-          insertAfter = py > cy || (Math.abs(py - cy) < rect.height * 0.25 && px > cx);
+      const gRect = cachedGridRect || activeDrag.cachedGridRect;
+      const baseList = activeDrag.siblingBase;
+      if (Array.isArray(baseList) && gRect) {
+        const pushed = activeDrag.pushedSiblings;
+        for (const item of baseList) {
+          if (!item || !(item.w > 0) || !(item.h > 0)) continue;
+          const effY = pushed?.has(item.id) ? pushed.get(item.id) : item.y;
+          const left = gRect.left + item.x;
+          const top = gRect.top + effY;
+          const right = left + item.w;
+          const bottom = top + item.h;
+          const cx = left + item.w / 2;
+          const cy = top + item.h / 2;
+          const dist = Math.hypot(px - clamp(px, left, right), py - clamp(py, top, bottom));
+          const centerDist = Math.hypot(px - cx, py - cy);
+          if (dist < bestDist || (dist === bestDist && centerDist < bestCenterDist)) {
+            bestDist = dist;
+            bestCenterDist = centerDist;
+            chosen = item.node;
+            insertAfter = py > cy || (Math.abs(py - cy) < item.h * 0.25 && px > cx);
+          }
+        }
+      } else {
+        const cards = visibleCards().filter(card => card !== activeDrag.card);
+        for (const card of cards) {
+          gridDragRectReadCount += 1;
+          const rect = card.getBoundingClientRect?.();
+          if (!rect || rect.width <= 0) continue;
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const dist = Math.hypot(px - clamp(px, rect.left, rect.right), py - clamp(py, rect.top, rect.bottom));
+          const centerDist = Math.hypot(px - cx, py - cy);
+          if (dist < bestDist || (dist === bestDist && centerDist < bestCenterDist)) {
+            bestDist = dist;
+            bestCenterDist = centerDist;
+            chosen = card;
+            insertAfter = py > cy || (Math.abs(py - cy) < rect.height * 0.25 && px > cx);
+          }
         }
       }
       activeDrag.targetId = chosen?.getAttribute('data-widget-id') || null;
       activeDrag.insertAfter = insertAfter;
+    };
+
+    const applyReorderCardTransform = (drag, dx, dy, reduced) => {
+      if (!drag?.card) return;
+      const tx = Math.round(dx);
+      const ty = Math.round(dy);
+      let nextTransform;
+      if (reduced) {
+        nextTransform = `translate3d(${tx}px, ${ty}px, 0)`;
+      } else {
+        const tiltDeg = Math.max(-1.8, Math.min(1.8, (drag.vx || 0) * 0.28));
+        const scaleX = Math.max(0.98, Math.min(1.02, 1 + (drag.vy || 0) * 0.0014));
+        const scaleY = Math.max(0.98, Math.min(1.02, 1 - (drag.vy || 0) * 0.0014));
+        nextTransform = `translate3d(${tx}px, ${ty}px, 0) rotate(${tiltDeg.toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+      }
+      if (drag.lastCardTransform === nextTransform) return;
+      drag.lastCardTransform = nextTransform;
+      if (tx !== 0 || ty !== 0) {
+        drag.card.classList?.remove?.('is-squish-pop');
+      }
+      if (drag.card.style.translate) drag.card.style.translate = '';
+      drag.card.style.transform = nextTransform;
+      if (reduced) drag.card.style.setProperty?.('transform', nextTransform, 'important');
+      gridDragStyleWriteCount += 1;
+    };
+
+    const updateReorderPreview = () => {
+      geometryFrame = null;
+      if (activeDrag?.mode !== 'reorder' || !activeDrag.pointer) return;
+      if (!gridIsVisible()) {
+        cleanupDrag();
+        return;
+      }
+      gridDragRafFlushCount += 1;
+      activeDrag.pendingFlush = false;
+
+      // 第一阶段：集中读取（仅在滚动位置变化或缓存缺失时刷新容器 DOMRect，兄弟卡片全程复用起始缓存）
+      const reduced = motionReduced();
+      const scroller = activeDrag.scroller;
+      const curScrollTop = Number(scroller?.scrollTop || 0);
+      if (!activeDrag.cachedGridRect || curScrollTop !== activeDrag.cachedScrollTop) {
+        gridDragRectReadCount += 1;
+        activeDrag.cachedGridRect = grid.getBoundingClientRect();
+        if (scroller?.getBoundingClientRect) {
+          gridDragRectReadCount += 1;
+          activeDrag.cachedScrollerBounds = scroller.getBoundingClientRect();
+        }
+        activeDrag.cachedScrollTop = curScrollTop;
+      }
+      const rect = activeDrag.cachedGridRect;
+      const bounds = activeDrag.cachedScrollerBounds;
+      const { x: px, y: py } = activeDrag.pointer;
+      const targetX = px - activeDrag.offsetX;
+      const targetY = py - activeDrag.offsetY;
+
+      // 第二阶段：纯内存几何吸附与命中检测
+      let xGuide = null;
+      let yGuide = null;
+      let clampedPos = null;
+      if (activeDrag.card) {
+        const gridW = Math.max(1, Math.floor(activeDrag.gridW || rect.width || 1));
+        let left = targetX - rect.left;
+        let top = targetY - rect.top;
+        if (activeDrag.neighbors) {
+          const right = left + activeDrag.cardW;
+          const bottom = top + activeDrag.cardH;
+          const pairEdges = (a, b, start, end) => [a, b].flatMap(edge => [start, end].map(at => ({ at, delta: at - edge })));
+          const x = pairEdges(left, right, 0, gridW);
+          const y = [{ at: 0, delta: -top }];
+          for (const other of activeDrag.neighbors) {
+            x.push(...pairEdges(left, right, other.x, other.x + other.w));
+            x.push({ at: other.x + other.w + COCKPIT_SKYLINE_GAP, delta: (other.x + other.w + COCKPIT_SKYLINE_GAP) - left });
+            x.push({ at: other.x - COCKPIT_SKYLINE_GAP, delta: (other.x - COCKPIT_SKYLINE_GAP) - right });
+            y.push(...pairEdges(top, bottom, other.y, other.y + other.h));
+            y.push({ at: other.y + other.h + COCKPIT_SKYLINE_GAP, delta: (other.y + other.h + COCKPIT_SKYLINE_GAP) - top });
+            y.push({ at: other.y - COCKPIT_SKYLINE_GAP, delta: (other.y - COCKPIT_SKYLINE_GAP) - bottom });
+          }
+          xGuide = nearestCockpitGuide(x);
+          yGuide = nearestCockpitGuide(y);
+          left += xGuide?.delta || 0;
+          top += yGuide?.delta || 0;
+        }
+        // 严格容器边界钳制：拖拽期间不越出左/右/上边界
+        clampedPos = clampFreestyleRectForGrid({ x: left, y: top, w: activeDrag.cardW, h: activeDrag.cardH }, gridW);
+        activeDrag.finalLeft = clampedPos.x;
+        activeDrag.finalTop = clampedPos.y;
+        activeDrag.hasMoved = true;
+      }
+
+      // 第三阶段：集中统一写入 GPU 合成层 transform 与碰撞让位预览
+      if (activeDrag.card && clampedPos) {
+        if (activeDrag.neighbors) {
+          drawMagnet('x', xGuide);
+          drawMagnet('y', yGuide);
+        }
+        const dx = clampedPos.x - activeDrag.startGridLeft;
+        const dy = clampedPos.y - activeDrag.startGridTop;
+        applyReorderCardTransform(activeDrag, dx, dy, reduced);
+        // 移动卡片遵守同一碰撞规则：落点处的卡片实时向下让位
+        if (isSkyline()) {
+          if (activeDrag.lastCollisionX !== clampedPos.x || activeDrag.lastCollisionY !== clampedPos.y) {
+            activeDrag.lastCollisionX = clampedPos.x;
+            activeDrag.lastCollisionY = clampedPos.y;
+            previewGestureCollisions(activeDrag, { x: clampedPos.x, y: clampedPos.y, w: activeDrag.cardW, h: activeDrag.cardH });
+          }
+        }
+        const curGridH = Number.parseFloat(grid.style.height || '0') || 0;
+        if (clampedPos.y + activeDrag.cardH > curGridH) {
+          grid.style.height = `${Math.ceil(clampedPos.y + activeDrag.cardH)}px`;
+          gridDragStyleWriteCount += 1;
+        }
+      }
+
+      updateReorderTarget(px, py, rect);
+
+      const scrolling = bounds && py >= bounds.top - 48 && py <= bounds.bottom + 48
+        ? (py < bounds.top + 48 ? -1 : py > bounds.bottom - 48 ? 1 : 0)
+        : 0;
+      if (scrolling !== activeDrag.scrolling) activeDrag.scrollTime = null;
+      activeDrag.scrolling = scrolling;
+      if (scrolling && scrollFrame == null) scrollFrame = requestFrame(updateReorderScroll);
+      else if (!scrolling && scrollFrame != null) {
+        cancelFrame(scrollFrame);
+        scrollFrame = null;
+      }
     };
 
     const updateReorderScroll = (frameTime) => {
@@ -4743,9 +5076,12 @@ function initSessionCockpitGrid() {
       scroller.scrollTop += scrolling * distance;
       if (scroller.scrollTop !== previous) {
         const offset = scroller.scrollTop - previous;
+        gridDragRectReadCount += 1;
+        const rect = grid.getBoundingClientRect();
+        activeDrag.cachedGridRect = rect;
+        activeDrag.cachedScrollTop = scroller.scrollTop;
         if (isSkyline()) {
           activeDrag.originTop -= offset;
-          const rect = grid.getBoundingClientRect();
           const gridW = Math.max(1, Math.floor(activeDrag.gridW || rect.width || measureCockpitGrid(grid).width || 1));
           const rawLeft = lastMoveX - activeDrag.offsetX - rect.left;
           const rawTop = lastMoveY - activeDrag.offsetY - rect.top;
@@ -4755,9 +5091,9 @@ function initSessionCockpitGrid() {
           activeDrag.hasMoved = true;
           const dx = clampedPos.x - activeDrag.startGridLeft;
           const dy = clampedPos.y - activeDrag.startGridTop;
-          activeDrag.card.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
+          applyReorderCardTransform(activeDrag, dx, dy, motionReduced());
         }
-        updateReorderTarget(lastMoveX, lastMoveY);
+        updateReorderTarget(lastMoveX, lastMoveY, rect);
         scrollFrame = requestFrame(updateReorderScroll);
       }
     };
@@ -4801,7 +5137,12 @@ function initSessionCockpitGrid() {
       if (!activeDrag) return 0;
       const scroller = activeDrag.scroller;
       if (!scroller) return 0;
-      const bounds = scroller.getBoundingClientRect?.();
+      const bounds = activeDrag.cachedScrollerBounds || (() => {
+        if (typeof scroller.getBoundingClientRect !== 'function') return null;
+        gridDragRectReadCount += 1;
+        activeDrag.cachedScrollerBounds = scroller.getBoundingClientRect();
+        return activeDrag.cachedScrollerBounds;
+      })();
       if (!bounds) return 0;
       if (pointerY < bounds.top + 48) return -1;
       if (pointerY > bounds.bottom - 48) return 1;
@@ -4840,30 +5181,17 @@ function initSessionCockpitGrid() {
 
       if (activeDrag.mode === 'resize') {
         if (ev.clientX === activeDrag.startX && ev.clientY === activeDrag.startY && !activeDrag.pointer) return;
+        gridDragMoveEventCount += 1;
         activeDrag.pointer = { x: ev.clientX, y: ev.clientY };
-        // 拖拽接近滚动容器上下边缘 48px 内启动独立 rAF 自动滚动，鼠标停在边缘不动也持续平滑滚动
-        const scrolling = resolveEdgeScrolling(ev.clientY || 0);
-        if (scrolling !== activeDrag.scrolling) {
-          activeDrag.scrollTime = null;
-          activeDrag.scrolling = scrolling;
-          if (scrolling && scrollFrame == null) scrollFrame = requestFrame(updateResizeScroll);
-          else if (!scrolling && scrollFrame != null) {
-            cancelFrame(scrollFrame);
-            scrollFrame = null;
-          }
-        }
         if (resizeFrame == null) resizeFrame = requestFrame(updateResizePreview);
         return;
       }
 
-      // 自由拖拽定位（严格容器边界钳制 + 柔和边缘磁吸对齐，不踢行不重排兄弟）
+      // 自由拖拽定位：仅在 pointermove / mousemove 中记录最新指针坐标与速度，几何命中检测与样式更新合并进单帧 requestAnimationFrame
       if (activeDrag.mode === 'reorder') {
+        gridDragMoveEventCount += 1;
         const px = ev.clientX || 0;
         const py = ev.clientY || 0;
-        const targetX = px - activeDrag.offsetX;
-        const targetY = py - activeDrag.offsetY;
-
-        // 惯性微动效计算
         const now = Date.now();
         const dt = Math.max(1, now - activeDrag.lastMoveTime);
         const instVx = ((px - activeDrag.lastMoveX) / dt) * 10;
@@ -4873,70 +5201,24 @@ function initSessionCockpitGrid() {
         activeDrag.lastMoveX = px;
         activeDrag.lastMoveY = py;
         activeDrag.lastMoveTime = now;
-
-        const tiltDeg = Math.max(-1.8, Math.min(1.8, activeDrag.vx * 0.28));
-        const scaleX = Math.max(0.98, Math.min(1.02, 1 + activeDrag.vy * 0.0014));
-        const scaleY = Math.max(0.98, Math.min(1.02, 1 - activeDrag.vy * 0.0014));
-
-        if (activeDrag.card) {
-          const rect = grid.getBoundingClientRect();
-          const gridW = Math.max(1, Math.floor(activeDrag.gridW || rect.width || measureCockpitGrid(grid).width || 1));
-          let left = targetX - rect.left;
-          let top = targetY - rect.top;
-          if (activeDrag.neighbors) {
-            const right = left + activeDrag.cardW;
-            const bottom = top + activeDrag.cardH;
-            const pairEdges = (a, b, start, end) => [a, b].flatMap(edge => [start, end].map(at => ({ at, delta: at - edge })));
-            const x = pairEdges(left, right, 0, gridW);
-            const y = [{ at: 0, delta: -top }];
-            for (const other of activeDrag.neighbors) {
-              x.push(...pairEdges(left, right, other.x, other.x + other.w));
-              x.push({ at: other.x + other.w + COCKPIT_SKYLINE_GAP, delta: (other.x + other.w + COCKPIT_SKYLINE_GAP) - left });
-              x.push({ at: other.x - COCKPIT_SKYLINE_GAP, delta: (other.x - COCKPIT_SKYLINE_GAP) - right });
-              y.push(...pairEdges(top, bottom, other.y, other.y + other.h));
-              y.push({ at: other.y + other.h + COCKPIT_SKYLINE_GAP, delta: (other.y + other.h + COCKPIT_SKYLINE_GAP) - top });
-              y.push({ at: other.y - COCKPIT_SKYLINE_GAP, delta: (other.y - COCKPIT_SKYLINE_GAP) - bottom });
-            }
-            const xGuide = nearestCockpitGuide(x);
-            const yGuide = nearestCockpitGuide(y);
-            left += xGuide?.delta || 0;
-            top += yGuide?.delta || 0;
-            drawMagnet('x', xGuide);
-            drawMagnet('y', yGuide);
-          }
-          // 严格容器边界钳制：拖拽期间不越出左/右/上边界
-          const clampedPos = clampFreestyleRectForGrid({ x: left, y: top, w: activeDrag.cardW, h: activeDrag.cardH }, gridW);
-          activeDrag.finalLeft = clampedPos.x;
-          activeDrag.finalTop = clampedPos.y;
-          activeDrag.hasMoved = true;
-          const dx = clampedPos.x - activeDrag.startGridLeft;
-          const dy = clampedPos.y - activeDrag.startGridTop;
-          activeDrag.card.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
-          activeDrag.card.style.transform = `rotate(${tiltDeg.toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
-          // 移动卡片遵守同一碰撞规则：落点处的卡片实时向下让位
-          if (isSkyline()) {
-            previewGestureCollisions(activeDrag, { x: clampedPos.x, y: clampedPos.y, w: activeDrag.cardW, h: activeDrag.cardH });
-          }
-          const curGridH = Number.parseFloat(grid.style.height || '0') || 0;
-          if (clampedPos.y + activeDrag.cardH > curGridH) {
-            grid.style.height = `${Math.ceil(clampedPos.y + activeDrag.cardH)}px`;
-          }
+        activeDrag.pointer = { x: px, y: py };
+        activeDrag.pendingFlush = true;
+        if (geometryFrame == null) {
+          geometryFrame = requestFrame(updateReorderPreview);
         }
-
-        const scroller = activeDrag.scroller;
-        const bounds = scroller?.getBoundingClientRect?.();
-        const scrolling = bounds && py >= bounds.top - 48 && py <= bounds.bottom + 48
-          ? (py < bounds.top + 48 ? -1 : py > bounds.bottom - 48 ? 1 : 0)
-          : 0;
-        if (scrolling !== activeDrag.scrolling) activeDrag.scrollTime = null;
-        activeDrag.scrolling = scrolling;
-        if (scrolling && scrollFrame == null) scrollFrame = requestFrame(updateReorderScroll);
-        else if (!scrolling && scrollFrame != null) {
-          cancelFrame(scrollFrame);
-          scrollFrame = null;
-        }
-        updateReorderTarget(px, py);
       }
+    };
+
+    const onMouseMoveDoc = (ev) => {
+      if (!activeDrag) return;
+      if (activeDrag.pointerType && activeDrag.pointerType !== 'mouse') return;
+      onPointerMoveDoc({
+        pointerId: activeDrag.pointerId,
+        pointerType: 'mouse',
+        buttons: ev?.buttons,
+        clientX: ev?.clientX,
+        clientY: ev?.clientY
+      });
     };
 
     const suppressClickFromGesture = pointerEvent => {
@@ -5024,9 +5306,22 @@ function initSessionCockpitGrid() {
       }
 
       if (activeDrag.mode === 'reorder') {
+        if (geometryFrame != null) {
+          cancelFrame(geometryFrame);
+          geometryFrame = null;
+        }
+        stopAutoScroll();
+        if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+            && (activeDrag.pointer || event.clientX !== activeDrag.startX || event.clientY !== activeDrag.startY)) {
+          activeDrag.pointer = { x: event.clientX, y: event.clientY };
+          activeDrag.pendingFlush = true;
+        }
+        if (activeDrag.pendingFlush && activeDrag.pointer) {
+          updateReorderPreview();
+        }
         suppressClickFromGesture(event);
         if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
-          updateReorderTarget(event.clientX, event.clientY);
+          updateReorderTarget(event.clientX, event.clientY, activeDrag.cachedGridRect);
         }
         const { card, scroller, widgetId, finalLeft, finalTop, cardW, cardH, gridW, hasMoved } = activeDrag;
         const safeGridW = Math.max(1, Math.floor(gridW || measureCockpitGrid(grid).width || 1));
@@ -5097,6 +5392,7 @@ function initSessionCockpitGrid() {
         }
       }
       window.addEventListener('pointermove', onPointerMoveDoc);
+      window.addEventListener('mousemove', onMouseMoveDoc);
       window.addEventListener('pointerup', onPointerUpDoc);
       window.addEventListener('pointercancel', onPointerInterrupted);
       window.addEventListener('lostpointercapture', onPointerInterrupted);
@@ -5106,6 +5402,7 @@ function initSessionCockpitGrid() {
       cockpitDragCleanup = () => {
         visibilityObserver?.disconnect();
         window.removeEventListener?.('pointermove', onPointerMoveDoc);
+        window.removeEventListener?.('mousemove', onMouseMoveDoc);
         window.removeEventListener?.('pointerup', onPointerUpDoc);
         window.removeEventListener?.('pointercancel', onPointerInterrupted);
         window.removeEventListener?.('lostpointercapture', onPointerInterrupted);
@@ -5129,6 +5426,7 @@ function initSessionCockpitGrid() {
         clearSelectionSafe();
         flipAnimations.get(card)?.cancel();
         card.classList.remove('is-settling');
+        gridDragRectReadCount += 2;
         const cardRect = card.getBoundingClientRect();
         const gridRect = grid.getBoundingClientRect();
         const gridW = Math.floor(measureCockpitGrid(grid).width);
@@ -5140,9 +5438,16 @@ function initSessionCockpitGrid() {
         const styleT = Number.parseFloat(card.style?.top);
         const gridLeft = Math.max(0, Number.isFinite(styleL) ? styleL : (cardRect.left - gridRect.left));
         const gridTop = Math.max(0, Number.isFinite(styleT) ? styleT : (cardRect.top - gridRect.top));
+        const scroller = grid.closest?.('.ag-panel-body, #panel, .ctx-bento-grid-scroll') || grid.parentElement;
+        const scrollerBounds = scroller?.getBoundingClientRect
+          ? (() => { gridDragRectReadCount += 1; return scroller.getBoundingClientRect(); })()
+          : null;
+        const skylineActive = isSkyline() && grid.offsetWidth > 0;
+        const siblingBase = skylineActive ? readGestureSiblingRects(card, gridRect) : null;
         activeDrag = {
           mode: 'resize',
           pointerId: e.pointerId,
+          pointerType: e.pointerType || 'mouse',
           captureTarget: resizeHandle,
           card,
           widgetId: wId,
@@ -5162,15 +5467,21 @@ function initSessionCockpitGrid() {
           gridTop,
           fromLeft: resizeHandle.getAttribute?.('data-resize-edge') === 'left',
           fromTop: resizeHandle.getAttribute?.('data-resize-vertical') === 'top',
-          neighbors: isSkyline() && grid.offsetWidth > 0 ? readMagnetNeighbors(card, gridRect) : null,
+          cachedGridRect: gridRect,
+          cachedScrollerBounds: scrollerBounds,
+          siblingBase,
+          neighbors: skylineActive ? siblingsToMagnetNeighbors(siblingBase) : null,
           finalH: null,
           finalW: null,
           finalLeft: gridLeft,
           finalTop: gridTop,
-          scroller: grid.closest?.('.ag-panel-body, #panel, .ctx-bento-grid-scroll') || grid.parentElement,
+          scroller,
           scrolling: 0,
           scrollTime: null,
-          scrollAccum: 0
+          scrollAccum: 0,
+          lastResizeGeomSig: '',
+          cachedBadgeW: 0,
+          cachedBadgeH: 0
         };
         activeDrag.fitGuides = readSideFitGuides(activeDrag, gridRect);
 
@@ -5243,4 +5554,8 @@ function initSessionCockpitGrid() {
   }
 
   applyCockpitLayoutToDom();
+}
+
+function initDashboardGridForTest() {
+  return initSessionCockpitGrid();
 }
