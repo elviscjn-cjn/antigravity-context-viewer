@@ -15,6 +15,7 @@ const {
   ensureUiFeedbackStyles,
   syncUiFeedbackVisibilityState,
   showFeedbackToast,
+  dismissFeedbackToast,
   runWithFeedback
 } = (function () {
   'use strict';
@@ -196,31 +197,18 @@ const {
       ? [
           `html[data-ag-page-hidden="true"] ${scopePrefix}.ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before`,
           `html[data-ag-page-hidden="true"] ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before`,
-          `html[data-ag-page-hidden="true"] #${GLOBAL_TOAST_ID}`,
-          `html[data-ag-page-hidden="true"] .ag-fb-toast`,
           `.ag-page-hidden ${scopePrefix}.ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before`,
           `.ag-page-hidden ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before`
         ].join(',\n')
       : [
           ':host([data-ag-page-hidden="true"]) .ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before',
           ':host([data-ag-page-hidden="true"]) [data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before',
-          ':host([data-ag-page-hidden="true"]) .ag-fb-toast',
           '.ag-page-hidden .ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before',
-          '.ag-page-hidden [data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before',
-          `#${GLOBAL_TOAST_ID}[data-ag-page-hidden="true"]`,
-          '.ag-fb-toast[data-ag-page-hidden="true"]'
+          '.ag-page-hidden [data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before'
         ].join(',\n');
 
     return `
 /* UI Feedback Common Rules */
-@keyframes agFbSpin {
-  from { transform: translate3d(0, 0, 0) rotate(0deg); }
-  to { transform: translate3d(0, 0, 0) rotate(360deg); }
-}
-@keyframes agFbToastIn {
-  from { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(0.98); }
-  to { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
-}
 ${hoverTargets} {
   cursor: pointer;
   filter: brightness(1.06);
@@ -308,48 +296,6 @@ ${scopePrefix}[data-resize-active="true"] {
   opacity: 0.78 !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38) !important;
 }
-#${GLOBAL_TOAST_ID},
-.ag-fb-toast {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  transform: translate3d(-50%, 0, 0) scale(1);
-  z-index: 2147483645;
-  max-width: min(440px, calc(100vw - 32px));
-  padding: 8px 14px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(24, 24, 28, 0.94);
-  color: #f4f4f6;
-  font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
-  font-size: 12px;
-  line-height: 1.45;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
-  pointer-events: none;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-  will-change: transform, opacity;
-  animation: agFbToastIn 140ms cubic-bezier(0.2, 0, 0, 1) both;
-  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease;
-}
-#${GLOBAL_TOAST_ID}[data-tone="ok"],
-.ag-fb-toast[data-tone="ok"] {
-  border-color: rgba(34, 197, 94, 0.42);
-}
-#${GLOBAL_TOAST_ID}[data-tone="err"],
-.ag-fb-toast[data-tone="err"] {
-  border-color: rgba(239, 68, 68, 0.52);
-  color: #fecaca;
-}
-#${GLOBAL_TOAST_ID}.is-leaving,
-.ag-fb-toast.is-leaving {
-  opacity: 0;
-  transform: translate3d(-50%, 4px, 0) scale(0.985);
-}
-#${GLOBAL_TOAST_ID}[hidden],
-.ag-fb-toast[hidden] {
-  display: none !important;
-}
 ${hiddenPauseSelectors} {
   animation-play-state: paused !important;
 }
@@ -368,15 +314,132 @@ ${hiddenPauseSelectors} {
   ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before {
     animation: none !important;
   }
+}
+`.trim();
+  }
+
+  function buildGlobalUiFeedbackCss() {
+    return `
+@keyframes agFbSpin {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(0, 0, 0) rotate(360deg); }
+}
+#${GLOBAL_TOAST_ID},
+.ag-fb-toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--ag-fb-toast-bottom, 52px);
+  transform: translate3d(-50%, 8px, 0) scale(0.96);
+  opacity: 0;
+  z-index: 2147483645;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 9px 10px 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(24, 24, 28, 0.95);
+  color: #f4f4f6;
+  font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  will-change: transform, opacity;
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+#${GLOBAL_TOAST_ID}.is-visible,
+.ag-fb-toast.is-visible {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+#${GLOBAL_TOAST_ID}[data-tone="ok"],
+.ag-fb-toast[data-tone="ok"] {
+  border-color: rgba(34, 197, 94, 0.44);
+}
+#${GLOBAL_TOAST_ID}[data-tone="info"],
+.ag-fb-toast[data-tone="info"] {
+  border-color: rgba(96, 165, 250, 0.42);
+}
+#${GLOBAL_TOAST_ID}[data-tone="warn"],
+.ag-fb-toast[data-tone="warn"] {
+  border-color: rgba(245, 158, 11, 0.52);
+  color: #fde68a;
+}
+#${GLOBAL_TOAST_ID}[data-tone="err"],
+.ag-fb-toast[data-tone="err"] {
+  border-color: rgba(239, 68, 68, 0.56);
+  color: #fecaca;
+}
+#${GLOBAL_TOAST_ID}.is-leaving,
+.ag-fb-toast.is-leaving {
+  opacity: 0;
+  transform: translate3d(-50%, 8px, 0) scale(0.96);
+  pointer-events: none;
+}
+#${GLOBAL_TOAST_ID}[hidden],
+.ag-fb-toast[hidden] {
+  display: none !important;
+}
+.ag-fb-toast-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+.ag-fb-toast-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: -2px -2px -2px 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  transition: background-color 120ms ease, opacity 120ms ease, transform 100ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ag-fb-toast-close:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+.ag-fb-toast-close:active {
+  opacity: 1;
+  transform: scale(0.94);
+  background: rgba(255, 255, 255, 0.2);
+}
+.ag-fb-toast-close:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--ag-host-accent, var(--primary, #4f8cff));
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
   #${GLOBAL_TOAST_ID},
   .ag-fb-toast {
-    animation: none !important;
-    transition: none !important;
+    transform: translate3d(-50%, 0, 0) !important;
+    transition: opacity 160ms ease !important;
+  }
+  #${GLOBAL_TOAST_ID}.is-visible,
+  .ag-fb-toast.is-visible {
     transform: translate3d(-50%, 0, 0) !important;
   }
   #${GLOBAL_TOAST_ID}.is-leaving,
   .ag-fb-toast.is-leaving {
     transform: translate3d(-50%, 0, 0) !important;
+  }
+  .ag-fb-toast-close:active {
+    transform: none !important;
   }
 }
 `.trim();
@@ -402,10 +465,10 @@ ${hiddenPauseSelectors} {
     '.ag-personal-instructions '
   ];
 
-  const AG_UI_FEEDBACK_CSS = buildFeedbackCss('');
+  const AG_UI_FEEDBACK_CSS = buildGlobalUiFeedbackCss() + '\n' + buildFeedbackCss('');
 
   function buildLightDomFeedbackCss() {
-    const parts = [];
+    const parts = [buildGlobalUiFeedbackCss()];
     for (const sc of LIGHT_SCOPES) {
       parts.push(buildFeedbackCss(sc));
     }
@@ -517,12 +580,165 @@ ${hiddenPauseSelectors} {
     }
   }
 
-  function showFeedbackToast(message, opts = {}) {
+  const TOAST_EXIT_MS = 210;
+
+  function resolveToastDurationMs(tone, opts) {
+    if (opts && opts.persistent === true) return 0;
+    const explicit = Number(opts?.durationMs);
+    if (Number.isFinite(explicit) && explicit > 0) return explicit;
+    if (tone === 'warn' || tone === 'err' || tone === 'error') return 7000;
+    return 3500;
+  }
+
+  function clearToastTimers(toastEl) {
+    if (!toastEl) return;
+    if (toastEl._agFbLeaveTimer) {
+      clearTimeout(toastEl._agFbLeaveTimer);
+      toastEl._agFbLeaveTimer = null;
+    }
+    if (toastEl._agFbHideTimer) {
+      clearTimeout(toastEl._agFbHideTimer);
+      toastEl._agFbHideTimer = null;
+    }
+    if (toastEl._agFbEnterFrame != null && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(toastEl._agFbEnterFrame); } catch { }
+      toastEl._agFbEnterFrame = null;
+    }
+  }
+
+  function beginToastLeave(toastEl) {
+    if (!toastEl || toastEl.hidden) return false;
+    clearToastTimers(toastEl);
+    toastEl._agFbPaused = false;
+    toastEl._agFbRemainingMs = 0;
+    toastEl.classList?.remove?.('is-visible');
+    toastEl.classList?.add?.('is-leaving');
+    toastEl._agFbHideTimer = setTimeout(() => {
+      toastEl._agFbHideTimer = null;
+      toastEl.hidden = true;
+      toastEl.classList?.remove?.('is-leaving');
+      toastEl.classList?.remove?.('is-visible');
+      toastEl.removeAttribute?.('data-toast-key');
+      toastEl.removeAttribute?.('data-persistent');
+    }, TOAST_EXIT_MS);
+    return true;
+  }
+
+  function scheduleToastAutoClose(toastEl, delayMs) {
+    clearToastTimers(toastEl);
+    if (!toastEl || !Number.isFinite(delayMs) || delayMs <= 0) {
+      toastEl._agFbRemainingMs = 0;
+      return;
+    }
+    const safeMs = Math.max(400, Math.round(delayMs));
+    toastEl._agFbDeadlineAt = Date.now() + safeMs;
+    toastEl._agFbRemainingMs = safeMs;
+    toastEl._agFbLeaveTimer = setTimeout(() => {
+      toastEl._agFbLeaveTimer = null;
+      beginToastLeave(toastEl);
+    }, safeMs);
+  }
+
+  function computeToastBottomPx(docObj) {
+    let bottomPx = 52;
+    try {
+      const winObj = docObj?.defaultView || (typeof window !== 'undefined' ? window : null);
+      const vh = Number(winObj?.innerHeight || 0);
+      if (!vh || typeof docObj?.querySelectorAll !== 'function') return bottomPx;
+      const bars = docObj.querySelectorAll('#composer-status-bar, #ag-composer-status-bar, [data-ag-bottom-bar]');
+      for (const bar of bars || []) {
+        if (!bar || bar.hidden || bar.getAttribute?.('aria-hidden') === 'true') continue;
+        const r = typeof bar.getBoundingClientRect === 'function' ? bar.getBoundingClientRect() : null;
+        if (!r || r.height <= 0 || r.height > 120) continue;
+        if (r.bottom >= vh - 8 && r.top < vh) {
+          bottomPx = Math.max(bottomPx, Math.round(vh - r.top + 12));
+        }
+      }
+    } catch { }
+    return Math.min(bottomPx, 160);
+  }
+
+  function ensureToastParts(docObj, toastEl) {
+    let textEl = toastEl.querySelector?.('.ag-fb-toast-text') || null;
+    let closeBtn = toastEl.querySelector?.('.ag-fb-toast-close') || null;
+    if (!textEl) {
+      textEl = docObj.createElement('span');
+      textEl.className = 'ag-fb-toast-text';
+      toastEl.appendChild(textEl);
+    }
+    if (!closeBtn) {
+      closeBtn = docObj.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'ag-fb-toast-close';
+      closeBtn.setAttribute('aria-label', 'Close');
+      closeBtn.setAttribute('data-testid', 'ag-fb-toast-close');
+      closeBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5"/></svg>';
+      closeBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation?.();
+        beginToastLeave(toastEl);
+      });
+      toastEl.appendChild(closeBtn);
+    }
+    if (!toastEl._agFbEventsBound && typeof toastEl.addEventListener === 'function') {
+      toastEl._agFbEventsBound = true;
+      const pause = () => {
+        if (toastEl.hidden || toastEl.classList?.contains?.('is-leaving') || toastEl._agFbPersistent) return;
+        if (!toastEl._agFbLeaveTimer) return;
+        toastEl._agFbPaused = true;
+        toastEl._agFbRemainingMs = Math.max(1200, (toastEl._agFbDeadlineAt || Date.now()) - Date.now());
+        clearToastTimers(toastEl);
+      };
+      const resume = () => {
+        if (!toastEl._agFbPaused || toastEl.hidden || toastEl.classList?.contains?.('is-leaving') || toastEl._agFbPersistent) return;
+        toastEl._agFbPaused = false;
+        scheduleToastAutoClose(toastEl, Math.max(1200, toastEl._agFbRemainingMs || 1500));
+      };
+      toastEl.addEventListener('mouseenter', pause);
+      toastEl.addEventListener('mouseleave', resume);
+      toastEl.addEventListener('focusin', pause);
+      toastEl.addEventListener('focusout', resume);
+    }
+    if (docObj && !docObj.__agFbToastEscBound && typeof docObj.addEventListener === 'function') {
+      docObj.__agFbToastEscBound = true;
+      docObj.addEventListener('keydown', (ev) => {
+        if (ev?.key !== 'Escape') return;
+        const activeToast = typeof docObj.getElementById === 'function' ? docObj.getElementById(GLOBAL_TOAST_ID) : null;
+        if (activeToast && !activeToast.hidden && !activeToast.classList?.contains?.('is-leaving')) {
+          beginToastLeave(activeToast);
+        }
+      }, true);
+    }
+    return { textEl, closeBtn };
+  }
+
+  function dismissFeedbackToast(docOrOpts = null, opts = {}) {
+    try {
+      const hasDocNode = docOrOpts && typeof docOrOpts === 'object' && (docOrOpts.nodeType === 9 || typeof docOrOpts.getElementById === 'function');
+      const cfg = hasDocNode ? (opts || {}) : (docOrOpts || {});
+      const docObj = hasDocNode
+        ? docOrOpts
+        : (cfg.document || cfg.root?.ownerDocument || (typeof document !== 'undefined' ? document : null));
+      if (!docObj || typeof docObj.getElementById !== 'function') return false;
+      const toastEl = docObj.getElementById(GLOBAL_TOAST_ID);
+      if (!toastEl || toastEl.hidden) return false;
+      if (cfg.key && toastEl.getAttribute?.('data-toast-key') !== String(cfg.key)) return false;
+      return beginToastLeave(toastEl);
+    } catch {
+      return false;
+    }
+  }
+
+  function showFeedbackToast(message, optsOrTone = {}, legacyDurationMs = undefined) {
     try {
       const msg = String(message || '').trim();
       if (!msg) return null;
-      const durationMs = Number(opts.durationMs) > 0 ? Number(opts.durationMs) : 3000;
-      const tone = opts.tone || 'ok';
+      const opts = (typeof optsOrTone === 'string')
+        ? { tone: optsOrTone, ...(Number(legacyDurationMs) > 0 ? { durationMs: Number(legacyDurationMs) } : {}) }
+        : (optsOrTone || {});
+      const rawTone = String(opts.tone || 'ok').toLowerCase();
+      const tone = rawTone === 'error' ? 'err' : rawTone;
+      const persistent = opts.persistent === true;
+      const durationMs = resolveToastDurationMs(tone, opts);
       const docObj = opts.document || (opts.root?.ownerDocument) || (typeof document !== 'undefined' ? document : null);
       if (!docObj || typeof docObj.createElement !== 'function') return null;
       ensureUiFeedbackStyles(docObj);
@@ -542,19 +758,38 @@ ${hiddenPauseSelectors} {
         toastEl.setAttribute('data-ag-no-drag-surface', 'true');
         (docObj.body || docObj.documentElement)?.appendChild?.(toastEl);
       }
-      toastEl.textContent = msg;
+      const { textEl } = ensureToastParts(docObj, toastEl);
+      textEl.textContent = msg;
       toastEl.setAttribute('data-tone', tone);
+      toastEl.setAttribute('role', tone === 'err' || tone === 'warn' ? 'alert' : 'status');
+      toastEl.setAttribute('aria-live', tone === 'err' ? 'assertive' : 'polite');
+      if (opts.key) toastEl.setAttribute('data-toast-key', String(opts.key));
+      else toastEl.removeAttribute?.('data-toast-key');
+      if (persistent) toastEl.setAttribute('data-persistent', 'true');
+      else toastEl.removeAttribute?.('data-persistent');
+      toastEl.style?.setProperty?.('--ag-fb-toast-bottom', computeToastBottomPx(docObj) + 'px');
+      clearToastTimers(toastEl);
+      toastEl._agFbPersistent = persistent;
+      toastEl._agFbPaused = false;
       toastEl.classList?.remove?.('is-leaving');
+      const wasHidden = toastEl.hidden !== false;
       toastEl.hidden = false;
-      if (toastEl._agFbLeaveTimer) clearTimeout(toastEl._agFbLeaveTimer);
-      if (toastEl._agFbHideTimer) clearTimeout(toastEl._agFbHideTimer);
-      toastEl._agFbLeaveTimer = setTimeout(() => {
-        toastEl.classList?.add?.('is-leaving');
-      }, Math.max(200, durationMs - 200));
-      toastEl._agFbHideTimer = setTimeout(() => {
-        toastEl.hidden = true;
-        toastEl.classList?.remove?.('is-leaving');
-      }, durationMs);
+      const winObj = docObj.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (wasHidden && typeof winObj?.requestAnimationFrame === 'function') {
+        toastEl.classList?.remove?.('is-visible');
+        try { void toastEl.offsetWidth; } catch { }
+        toastEl._agFbEnterFrame = winObj.requestAnimationFrame(() => {
+          toastEl._agFbEnterFrame = null;
+          if (!toastEl.hidden && !toastEl.classList?.contains?.('is-leaving')) {
+            toastEl.classList?.add?.('is-visible');
+          }
+        });
+      } else {
+        toastEl.classList?.add?.('is-visible');
+      }
+      if (!persistent && durationMs > 0) {
+        scheduleToastAutoClose(toastEl, durationMs);
+      }
       return toastEl;
     } catch {
       return null;
@@ -579,7 +814,11 @@ ${hiddenPauseSelectors} {
     const preserveChildren = opts.preserveChildren === true || (button && button.children && button.children.length > 0 && !hasCustomLoadingText);
     const toastFn = typeof opts.showToast === 'function'
       ? opts.showToast
-      : (msg, tone) => showFeedbackToast(msg, { tone, durationMs: opts.toastDurationMs || 3000, root: opts.toastRoot || button });
+      : (msg, tone) => showFeedbackToast(msg, {
+        tone,
+        ...(Number(opts.toastDurationMs) > 0 ? { durationMs: Number(opts.toastDurationMs) } : {}),
+        root: opts.toastRoot || button
+      });
 
     if (button) {
       try {
@@ -664,6 +903,7 @@ ${hiddenPauseSelectors} {
     ensureUiFeedbackStyles,
     syncUiFeedbackVisibilityState,
     showFeedbackToast,
+    dismissFeedbackToast,
     runWithFeedback
   };
 })();
@@ -813,6 +1053,7 @@ if (typeof module !== 'undefined' && module.exports) {
     ensureUiFeedbackStyles,
     syncUiFeedbackVisibilityState,
     showFeedbackToast,
+    dismissFeedbackToast,
     runWithFeedback,
     AG_REFRESH_SPIN_SELECTOR,
     agSpinRefreshIcon,

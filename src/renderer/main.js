@@ -531,6 +531,8 @@
       return saved !== 'false';
     } catch { return true; }
   })();
+  // Unsent text is private. Never infer consent from an old renderer cache.
+  let composerDraftPersistenceEnabled = false;
   const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(['enhanced', 'compat', 'native']);
   function isSidebarContextMenuCompatSupported() {
     try {
@@ -2837,7 +2839,8 @@
         mainCapsuleHostEl,
         sessionTabsHostEl,
         sessionViewsStageEl,
-        compactFullOverlayCloseBar
+        compactFullOverlayCloseBar,
+        composerDraftsCtrl?.getBannerHost?.()
       ].filter(Boolean);
     if (!targets.length) return;
     const docThemeAttr = typeof document !== 'undefined'
@@ -2899,6 +2902,9 @@
       }
       if (!targetNode && typeof sessionExportCtrl !== 'undefined' && sessionExportCtrl) {
         try { sessionExportCtrl.syncAccent?.(); } catch { }
+      }
+      if (!targetNode && typeof composerDraftsCtrl !== 'undefined' && composerDraftsCtrl) {
+        try { composerDraftsCtrl.syncTheme?.({ skipHostTarget: true }); } catch { }
       }
       if (!targetNode && typeof hostSettingsCtrl !== 'undefined' && hostSettingsCtrl && typeof hostSettingsCtrl.getComposerGlowPageRoot === 'function') {
         const cgRoot = hostSettingsCtrl.getComposerGlowPageRoot();
@@ -3760,6 +3766,7 @@
       '/export-session-meta': 'exportSession',
       '/export-session': 'exportSession',
       '/reveal-local-file': 'revealLocalFile',
+      '/composer-drafts': 'composerDrafts',
       '/plugin-state': 'pluginState'
     };
     const key = map[routePath];
@@ -30727,6 +30734,7 @@
       }
       if (focusBefore?.isConnected && focusBefore !== editor) focusBefore.focus?.({ preventScroll: true });
       pendingCompactDispatch = null;
+      composerDraftsCtrl?.noteProgrammaticSubmit?.();
       compactSubmitInFlight = false;
     }
   }
@@ -37440,6 +37448,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { syncSessionStatusPill?.({ force: true }); } catch { }
     try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
     try { contextMenuHubCtrl?.setLang?.(nextLang); } catch { }
+    try { composerDraftsCtrl?.setLang?.(nextLang); } catch { }
     try { sessionExportCtrl?.setLang?.(nextLang); } catch { }
     try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
     try { codeBlockCollapseCtrl?.setLang?.(nextLang); } catch { }
@@ -37614,6 +37623,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { sidebarStatusCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { sessionExportCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { contextMenuHubCtrl?.setLang?.(currentPanelLanguage); } catch { }
+    try { composerDraftsCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { codeBlockCollapseCtrl?.setLang?.(currentPanelLanguage); } catch { }
   }
 
@@ -43191,6 +43201,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           fileLinkContextMenuEnabled = savedFileLinkMenu === true;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_file_link_context_menu_enabled', fileLinkContextMenuEnabled ? 'true' : 'false'); } catch { }
         }
+        if (!draftPolicyState && COMPOSER_DRAFTS_MOD?.normalizeDraftPolicy) {
+          composerDraftPolicy = COMPOSER_DRAFTS_MOD.normalizeDraftPolicy(settingsRes.composerDraftPolicy ?? settingsRes.uiPreferences?.composerDraftPolicy);
+        }
+        if (!draftFolderState.kind && settingsRes.composerDraftFolder) composerDraftFolder = settingsRes.composerDraftFolder;
+        if (settingsRes.composerDraftMeta && typeof settingsRes.composerDraftMeta === 'object') {
+          composerDraftMeta = settingsRes.composerDraftMeta;
+        }
+        const savedComposerDrafts = settingsRes.composerDraftPersistenceEnabled ?? settingsRes.uiPreferences?.composerDraftPersistenceEnabled;
+        if (!prefToggleTracker.get('composerDraftPersistenceEnabled')?.inFlight) {
+          composerDraftPersistenceEnabled = savedComposerDrafts === true;
+        }
         const savedSidebarCtxMode = settingsRes.sidebarContextMenuMode ?? settingsRes.uiPreferences?.sidebarContextMenuMode;
         if (savedSidebarCtxMode !== undefined) {
           sidebarContextMenuMode = resolveEffectiveSidebarContextMenuMode(savedSidebarCtxMode);
@@ -43224,6 +43245,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
           syncOverviewModeToggle?.();
           contextMenuHubCtrl?.setConfig?.({ fileLinkContextMenuEnabled, sidebarContextMenuMode });
+          if (!prefToggleTracker.get('composerDraftPersistenceEnabled')?.inFlight) {
+            composerDraftsCtrl?.setConfig?.({ enabled: composerDraftPersistenceEnabled, policy: composerDraftPolicy });
+          }
           sessionExportCtrl?.setShareButtonPrefs?.({
             position: shareButtonPosition,
             showLabel: shareButtonShowLabel
@@ -44092,6 +44116,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_COMPOSER_GLOW_MODULE */
   /* @INSERT_TYPING_PREDICTION_FX_MODULE */
   /* @INSERT_TYPING_PREDICTOR_MODULE */
+  /* @INSERT_COMPOSER_DRAFTS_MODULE */
   /* @INSERT_DYNAMIC_BG_MODULE */
   /* @INSERT_SIDEBAR_ACCOUNT_MODULE */
   /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */
@@ -44102,6 +44127,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */
   const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
     || (typeof window !== 'undefined' && window.AGComposerGlow)
+    || null;
+  const COMPOSER_DRAFTS_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerDrafts)
+    || (typeof window !== 'undefined' && window.AGComposerDrafts)
     || null;
   const SIDEBAR_QUICK_PIN_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSidebarQuickPin)
     || (typeof window !== 'undefined' && window.AGSidebarQuickPin)
@@ -44126,6 +44154,115 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let contextMenuHubCtrl = null;
   let sidebarStatusCtrl = null;
   let codeBlockCollapseCtrl = null;
+  let composerDraftsCtrl = null;
+  let composerDraftPolicy = COMPOSER_DRAFTS_MOD?.normalizeDraftPolicy?.() || {};
+  let draftPolicyState = '';
+  async function saveDraftPolicy(payload) {
+    if (draftPolicyState === 'busy' || !COMPOSER_DRAFTS_MOD) return;
+    const next = COMPOSER_DRAFTS_MOD.normalizeDraftPolicy(payload);
+    draftPolicyState = 'busy';
+    if (!next.includeAttachments) composerDraftsCtrl?.setConfig?.({ policy: { ...composerDraftPolicy, includeAttachments: false } });
+    syncHostSettingsUi();
+    try {
+      const saved = await saveSettingsPayloadBridge({ uiPreferences: { composerDraftPolicy: next } });
+      if (!saved?.ok) throw new Error('draft_policy_failed');
+      composerDraftPolicy = next;
+      composerDraftsCtrl?.setConfig?.({ policy: next });
+      const pruned = await invokeComposerDraftsBridge({ action: 'prune' });
+      draftPolicyState = pruned?.ok ? 'saved' : 'failed';
+    } catch {
+      draftPolicyState = 'failed';
+      composerDraftsCtrl?.setConfig?.({ policy: composerDraftPolicy });
+    } finally {
+      syncHostSettingsUi();
+    }
+  }
+
+  let composerDraftFolder = 'default';
+  let composerDraftMeta = null;
+  let draftFolderState = {};
+  function applyDraftMoveResult(result) {
+    if (result?.folder) composerDraftFolder = result.folder;
+    if (result?.ok && !result.cancelled) {
+      const prevMeta = (composerDraftMeta && typeof composerDraftMeta === 'object') ? composerDraftMeta : {};
+      composerDraftMeta = {
+        ...prevMeta,
+        folderLabel: result.folder || prevMeta.folderLabel || composerDraftFolder,
+        isCustom: typeof result.isCustom === 'boolean' ? result.isCustom : (result.custom === true),
+        draftCount: Number.isSafeInteger(result.draftCount) ? result.draftCount : (Number.isSafeInteger(result.count) ? result.count : (prevMeta.draftCount || 0)),
+        unavailable: result.unavailable === true,
+        missingDir: result.missingDir === true,
+        ...(typeof result.currentDir === 'string' && result.currentDir ? { currentDir: result.currentDir } : {}),
+        ...(typeof result.defaultDir === 'string' && result.defaultDir ? { defaultDir: result.defaultDir } : {})
+      };
+    }
+    const errCode = typeof result?.error === 'string' ? result.error : '';
+    const kind = result?.ok ? (result.cancelled ? 'cancelled' : result.unchanged ? 'same' : 'moved')
+      : ({ folder_occupied: 'occupied', cleanup_pending: 'pending', picker_unavailable: 'unavailable' }[errCode] || 'failed');
+    draftFolderState = { kind, count: result?.count || 0, errorCode: errCode };
+  }
+  async function refreshComposerDraftMetaFromHost() {
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getSettings === 'function')
+        ? () => window.contextMeterAPI.getSettings({})
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) return;
+      const out = await callBackendWithPriority({ ipcCall: ipcFn, liveRoute: '/get-settings', liveBody: {} });
+      const meta = out?.result?.composerDraftMeta;
+      if (meta && typeof meta === 'object') {
+        composerDraftMeta = meta;
+        if (meta.folderLabel) composerDraftFolder = meta.folderLabel;
+        syncHostSettingsUi();
+      }
+    } catch { }
+  }
+  async function chooseComposerDraftFolder() {
+    if (draftFolderState.kind === 'moving') return;
+    draftFolderState = { kind: 'moving' };
+    syncHostSettingsUi();
+    try {
+      composerDraftsCtrl?.flushPendingDraft?.();
+      const result = await invokeComposerDraftsBridge({ action: 'chooseFolder', lang: currentPanelLanguage });
+      applyDraftMoveResult(result);
+      if (result?.ok && !result.cancelled) void refreshComposerDraftMetaFromHost();
+    } catch {
+      draftFolderState = { kind: 'failed', errorCode: 'migration_failed' };
+    } finally {
+      syncHostSettingsUi();
+    }
+  }
+  async function resetComposerDraftFolder() {
+    if (draftFolderState.kind === 'moving') return;
+    draftFolderState = { kind: 'moving' };
+    syncHostSettingsUi();
+    try {
+      composerDraftsCtrl?.flushPendingDraft?.();
+      const result = await invokeComposerDraftsBridge({ action: 'resetFolder', lang: currentPanelLanguage });
+      applyDraftMoveResult(result);
+      if (result?.ok && !result.cancelled) void refreshComposerDraftMetaFromHost();
+    } catch {
+      draftFolderState = { kind: 'failed', errorCode: 'migration_failed' };
+    } finally {
+      syncHostSettingsUi();
+    }
+  }
+  function afterDraftsCleared(ok) {
+    if (!ok) return;
+    draftFolderState = {};
+    void refreshComposerDraftMetaFromHost();
+  }
+  async function openComposerDraftFolder() {
+    try {
+      const result = await invokeComposerDraftsBridge({ action: 'openFolder', lang: currentPanelLanguage });
+      if (!result?.ok) {
+        draftFolderState = { kind: 'failed', errorCode: result?.error || 'open_failed' };
+        syncHostSettingsUi();
+      }
+    } catch {
+      draftFolderState = { kind: 'failed', errorCode: 'open_failed' };
+      syncHostSettingsUi();
+    }
+  }
   const COMPOSER_GLOW_LOCAL_KEY = COMPOSER_GLOW_MOD?.COMPOSER_GLOW_STORAGE_KEY || 'ag_composer_glow_prefs_v1';
   const normalizeComposerGlowLocal = (raw) => (
     typeof COMPOSER_GLOW_MOD?.normalizeComposerGlowConfig === 'function'
@@ -44659,6 +44796,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return { ok: false, error: err?.message || String(err) };
     }
   }
+  async function invokeComposerDraftsBridge(payload = {}) {
+    try {
+      const reqBody = (payload && typeof payload === 'object') ? payload : {};
+      if (typeof window?.contextMeterAPI?.composerDrafts === 'function') {
+        return await window.contextMeterAPI.composerDrafts(reqBody);
+      }
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge() && hasLiveRouteCapability('/composer-drafts')) {
+        return await postLiveHttpEndpoint('/composer-drafts', reqBody);
+      }
+      return { ok: false, error: 'composer_drafts_api_unavailable' };
+    } catch {
+      return { ok: false, error: 'draft_operation_failed' };
+    }
+  }
   const mountSessionExportCtrl = () => {
     if (!SESSION_EXPORT_MOD || typeof SESSION_EXPORT_MOD.createSessionExportController !== 'function') return null;
     try { sessionExportCtrl?.dispose?.(); } catch { }
@@ -44867,6 +45018,142 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeContextMenuHubHook);
     earlyDisposeHooks.push(disposeContextMenuHubHook);
+  }
+  let draftRestorePredictSuppressTimer = null;
+  let draftRestorePredictSuppressed = false;
+  let draftRestoreResumeKeyHandler = null;
+  const clearDraftRestorePredictSuppression = ({ restoreEnabled = false } = {}) => {
+    if (draftRestorePredictSuppressTimer) {
+      clearTimeout(draftRestorePredictSuppressTimer);
+      draftRestorePredictSuppressTimer = null;
+    }
+    if (draftRestoreResumeKeyHandler) {
+      try { document?.removeEventListener?.('keydown', draftRestoreResumeKeyHandler, true); } catch { }
+      draftRestoreResumeKeyHandler = null;
+    }
+    const wasSuppressed = draftRestorePredictSuppressed;
+    draftRestorePredictSuppressed = false;
+    if (restoreEnabled && wasSuppressed && !state.disposed && !state.pluginSuspended && typingPredictionFxConfig?.predictEnabled === true) {
+      try { typingPredictorCtrl?.setEnabled?.(true); } catch { }
+    }
+  };
+  const mountComposerDraftsCtrl = () => {
+    if (!COMPOSER_DRAFTS_MOD || typeof COMPOSER_DRAFTS_MOD.createComposerDraftsController !== 'function') return null;
+    clearDraftRestorePredictSuppression({ restoreEnabled: false });
+    try { composerDraftsCtrl?.dispose?.(); } catch { }
+    composerDraftsCtrl = COMPOSER_DRAFTS_MOD.createComposerDraftsController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      enabled: composerDraftPersistenceEnabled,
+      policy: composerDraftPolicy,
+      fileAction: request => typeof window?.contextMeterAPI?.composerDrafts === 'function'
+        ? window.contextMeterAPI.composerDrafts(request) : Promise.resolve({ ok: false }),
+      enableScopePoll: false,
+      lang: currentPanelLanguage || 'zh-CN',
+      getLang: () => currentPanelLanguage || 'zh-CN',
+      getTheme: () => (typeof resolveTheme === 'function' ? resolveTheme() : 'dark'),
+      syncThemeTarget: (targetNode) => syncHostSettingsThemeAttrs(targetNode),
+      isProgrammaticSubmitActive: () => Boolean(compactSubmitInFlight),
+      onBeforeRestore: () => {
+        try { if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggestion(true); } catch { }
+        try {
+          if (typingPredictorCtrl && typeof typingPredictorCtrl.dismiss === 'function') {
+            typingPredictorCtrl.dismiss('draft_restore');
+          }
+          const shouldSuppress = Boolean(
+            typingPredictorCtrl
+            && typeof typingPredictorCtrl.setEnabled === 'function'
+            && (
+              draftRestorePredictSuppressed
+              || (typeof typingPredictorCtrl.isEnabled === 'function' && typingPredictorCtrl.isEnabled())
+            )
+          );
+          if (shouldSuppress) {
+            if (draftRestoreResumeKeyHandler) {
+              try { document?.removeEventListener?.('keydown', draftRestoreResumeKeyHandler, true); } catch { }
+              draftRestoreResumeKeyHandler = null;
+            }
+            draftRestorePredictSuppressed = true;
+            typingPredictorCtrl.setEnabled(false);
+            if (draftRestorePredictSuppressTimer) clearTimeout(draftRestorePredictSuppressTimer);
+            draftRestorePredictSuppressTimer = setTimeout(() => {
+              clearDraftRestorePredictSuppression({ restoreEnabled: true });
+            }, 220);
+            draftRestorePredictSuppressTimer.unref?.();
+          }
+        } catch { }
+      },
+      onAfterRestore: (_editorEl, _text, res) => {
+        if (!draftRestorePredictSuppressed) return;
+        if (res && !res.ok) {
+          clearDraftRestorePredictSuppression({ restoreEnabled: true });
+          return;
+        }
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !draftRestoreResumeKeyHandler) {
+          draftRestoreResumeKeyHandler = (ev) => {
+            if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+            if (ev.key?.length === 1 || ev.key === 'Backspace' || ev.key === 'Delete') {
+              clearDraftRestorePredictSuppression({ restoreEnabled: true });
+            }
+          };
+          try { document.addEventListener('keydown', draftRestoreResumeKeyHandler, true); } catch { draftRestoreResumeKeyHandler = null; }
+        }
+      },
+      getScopeKey: (editorEl) => {
+        // The editor generating the event owns the draft, even if another
+        // conversation is the global status-pill anchor in a split window.
+        const owner = editorEl?.closest?.('[data-cascade-id], [data-conversation-id], [data-session-id]');
+        const editorId = owner && readExplicitDomSessionId(owner);
+        if (editorId) return editorId;
+        if (editorEl?.closest?.('.agy-home')) return '';
+        if (
+          typeof isHostHomePageVisible === 'function'
+          && isHostHomePageVisible()
+          && !(typeof findVisibleFocusedConversationView === 'function' && findVisibleFocusedConversationView())
+        ) {
+          return '';
+        }
+        return String(
+          (typeof resolveActiveConversationIdForStatusPill === 'function' ? resolveActiveConversationIdForStatusPill() : '')
+          || state?.route
+          || state?.scan?.session?.id
+          || ''
+        ).trim();
+      },
+      getProjectId: () => {
+        const project = new URLSearchParams(window.location?.search || '').get('project');
+        return String(project || state?.scan?.session?.workspaceId || state?.scan?.session?.projectId
+          || state?.scan?.workspacePath || state?.scan?.projectPath || 'default').trim();
+      },
+      getMessageCount: (scopeKey) => {
+        const scan = state?.scan;
+        const sessionId = String(scan?.session?.id || state?.route || '').trim().toLowerCase();
+        if (scopeKey && sessionId !== scopeKey.toLowerCase()) return null;
+        const count = scan?.session?.userMessages ?? scan?.compositionSubgroups?.userCount
+          ?? scan?.turns?.length ?? scan?.session?.turnCount;
+        if (count == null || count === '') return null;
+        return Number.isFinite(Number(count)) && Number(count) >= 0 ? Number(count) : null;
+      },
+      getDraftRemote: (scopeKey) => invokeComposerDraftsBridge({ action: 'get', scopeKey }),
+      saveDraftRemote: (scopeKey, text, updatedAt, truncated, keepAttachments) =>
+        invokeComposerDraftsBridge({ action: 'save', scopeKey, text, updatedAt, truncated, keepAttachments }),
+      deleteDraftRemote: (scopeKey) => invokeComposerDraftsBridge({ action: 'delete', scopeKey }),
+      clearDraftsRemote: () => invokeComposerDraftsBridge({ action: 'clear' }),
+      onToast: (msg, tone, toastOpts) => showFeedbackToast(msg, { tone, ...(toastOpts || {}) }),
+      onDismissToast: (key) => (typeof dismissFeedbackToast === 'function' ? dismissFeedbackToast(document, { key }) : false)
+    });
+    try { composerDraftsCtrl.start(); } catch { }
+    return composerDraftsCtrl;
+  };
+  if (COMPOSER_DRAFTS_MOD && typeof COMPOSER_DRAFTS_MOD.createComposerDraftsController === 'function') {
+    mountComposerDraftsCtrl();
+    const disposeComposerDraftsHook = () => {
+      clearDraftRestorePredictSuppression({ restoreEnabled: false });
+      try { composerDraftsCtrl?.dispose?.(); } catch { }
+      composerDraftsCtrl = null;
+    };
+    activeDisposers.add(disposeComposerDraftsHook);
+    earlyDisposeHooks.push(disposeComposerDraftsHook);
   }
   const TYPING_PREDICTION_FX_MOD = (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx)
     || (typeof window !== 'undefined' && window.AGTypingPredictionFx)
@@ -48083,6 +48370,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
             sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
             fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
+            composerDraftPersistenceEnabled: Boolean(composerDraftPersistenceEnabled),
+            composerDraftFolder,
+            composerDraftMeta,
+            composerDraftPolicy,
             codeCollapseEnabled: codeCollapsePrefs.enabled === true,
             codeCollapseThresholdLines: Number(codeCollapsePrefs.thresholdLines || 12),
             sidebarContextMenuMode: resolveEffectiveSidebarContextMenuMode(sidebarContextMenuMode),
@@ -48176,6 +48467,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
               sidebarStatusRememberFilter: buildSwFb('sidebarStatusRememberFilter', sidebarStatusRememberFilter),
               fileLinkContextMenuEnabled: buildSwFb('fileLinkContextMenuEnabled', fileLinkContextMenuEnabled),
+              composerDraftPersistenceEnabled: buildSwFb('composerDraftPersistenceEnabled', composerDraftPersistenceEnabled),
               codeCollapseEnabled: { busy: false, tone: 'idle', text: '', disabled: false },
               shareButtonShowLabel: buildSwFb('shareButtonShowLabel', shareButtonShowLabel),
               turnBranchEnabled: buildSwFb('turnBranchEnabled', turnBranchEnabled),
@@ -48227,6 +48519,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             themeSyncError: Boolean(typeof getThemeSyncState === 'function' && getThemeSyncState()?.ok === false && !getThemeSyncState()?.unsupported),
             hasCustomInstallPath: Boolean(currentHostInstallPathState?.customPath),
             savedCustomInstallPath: String(currentHostInstallPathState?.customPath || ''),
+            draftFolderState,
+            draftPolicyState,
+            draftPickerAvailable: Boolean(COMPOSER_DRAFTS_MOD && typeof window?.contextMeterAPI?.composerDrafts === 'function'),
             hostInstallBusy: Boolean(isHostInstallPathBusy),
             hostInstallBadgeText: (() => {
               const st = currentHostInstallPathState;
@@ -48693,6 +48988,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           });
           return;
         }
+        if (key === 'composerDraftPersistenceEnabled') {
+          const prev = composerDraftPersistenceEnabled;
+          if (value === true && typeof window.contextMeterAPI?.saveSettings !== 'function' && !hasLiveHttpBridge()) {
+            prefToggleFeedbackMap.set(key, { busy: false, tone: 'error', text: t('msg.noHostBridge') });
+            syncHostSettingsUi();
+            return;
+          }
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'composerDraftPersistenceEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            onApplyState: (val) => {
+              composerDraftPersistenceEnabled = val;
+              // Pause immediately. Do not capture text during an unconfirmed opt-in.
+              if (!val) composerDraftsCtrl?.setConfig?.({ enabled: false });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          }).then(result => {
+            if (!result?.stale) composerDraftsCtrl?.setConfig?.({ enabled: composerDraftPersistenceEnabled });
+          });
+          return;
+        }
         if (key === 'composerGlowEnabled') {
           if (typeof applyComposerGlowConfig === 'function') {
             applyComposerGlowConfig({ ...composerGlowConfig, enabled: Boolean(value) }, { persist: true });
@@ -49089,6 +49408,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           });
         } else if (actionName === 'openExternal') {
           void openStandaloneBrowserPage();
+        } else if (actionName === 'saveDraftPolicy') {
+          void saveDraftPolicy(payload);
+        } else if (actionName === 'chooseComposerDraftFolder') {
+          void chooseComposerDraftFolder();
+        } else if (actionName === 'openComposerDraftFolder') {
+          void openComposerDraftFolder();
+        } else if (actionName === 'resetComposerDraftFolder') {
+          void resetComposerDraftFolder();
+        } else if (actionName === 'clearComposerDrafts') {
+          if (draftFolderState.kind === 'moving') return;
+          void (async () => {
+            if (typeof composerDraftsCtrl?.clearAllDrafts === 'function') {
+              afterDraftsCleared((await composerDraftsCtrl.clearAllDrafts())?.ok === true);
+              return;
+            }
+            const copy = COMPOSER_DRAFTS_MOD?.getDraftsCopy?.(currentPanelLanguage);
+            let localOk = true;
+            try {
+              composerDraftsCtrl?.clearAllLocal?.();
+              window.localStorage?.removeItem?.(COMPOSER_DRAFTS_MOD?.LOCAL_CACHE_KEY || 'ag_composer_drafts_cache_v1');
+            } catch { localOk = false; }
+            const result = await invokeComposerDraftsBridge({ action: 'clear' });
+            const ok = localOk && result?.ok === true;
+            afterDraftsCleared(ok);
+            const message = ok ? copy?.clearedAllToast || t('reqLog.status.success') : copy?.clearFailedToast || t('reqLog.status.failed');
+            showFeedbackToast(message, { tone: ok ? 'ok' : 'err' });
+          })();
         } else if (actionName === 'saveAutoSwitch') {
           void (async () => {
             if (autoSwitchSaving || accountsUiState.busy) return;
@@ -49903,6 +50249,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         sidebarStatusCtrl?.setTheme?.(effTheme);
         sessionExportCtrl?.setTheme?.(effTheme);
         contextMenuHubCtrl?.setTheme?.(effTheme);
+        composerDraftsCtrl?.setTheme?.(effTheme);
       } catch { }
       return menuBarThemeSwitch;
     }
@@ -70906,6 +71253,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
         try { reconcileAutoSessionStatuses(); } catch { }
         try { turnBranchCtrl?.syncToolbars?.(); } catch { }
+        try { composerDraftsCtrl?.syncScope?.(); } catch { }
         if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
           syncBackgroundSplitPaneSessions(nextLayout);
         }
@@ -73680,6 +74028,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       dispose: () => {
         try { composerGlowCtrl?.dispose?.(); } catch { }
         composerGlowCtrl = null;
+        clearDraftRestorePredictSuppression({ restoreEnabled: false });
+        try { composerDraftsCtrl?.dispose?.(); } catch { }
+        composerDraftsCtrl = null;
         try { typingPredictorCtrl?.dispose?.(); } catch { }
         typingPredictorCtrl = null;
         try { typingPredictionFxCtrl?.dispose?.(); } catch { }
@@ -73695,6 +74046,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       },
       mount: () => {
         try { mountComposerGlowCtrl(); } catch { }
+        try { mountComposerDraftsCtrl(); } catch { }
         try { mountTypingPredictionFxCtrl(); } catch { }
         try { mountDynamicBgCtrl(); } catch { }
         try { if (typeof bindNextPromptComposerListeners === 'function') bindNextPromptComposerListeners(); } catch { }
