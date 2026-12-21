@@ -55,6 +55,258 @@ function csiSafeNonNeg(val) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+const CSI_ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+let _csiMemoSourceSig = '';
+let _csiMemoData = null;
+let _csiPendingHiddenRender = false;
+let _csiLastRenderSig = '';
+const _csiStats = {
+  memoHits: 0,
+  memoMisses: 0,
+  renderApplies: 0,
+  renderSkips: 0,
+  hiddenSkips: 0,
+  wakeFlushes: 0
+};
+
+function isCsiDocumentHidden(doc) {
+  const targetDoc = doc || (typeof document !== 'undefined' ? document : null);
+  if (!targetDoc) return false;
+  try {
+    if (typeof targetDoc.visibilityState === 'string') {
+      return targetDoc.visibilityState === 'hidden';
+    }
+    return Boolean(targetDoc.hidden);
+  } catch {
+    return false;
+  }
+}
+
+function ensureCsiVisibilityWakeListener(doc) {
+  const targetDoc = doc || (typeof document !== 'undefined' ? document : null);
+  if (!targetDoc || targetDoc.__agCsiVisWakeBound || typeof targetDoc.addEventListener !== 'function') {
+    return;
+  }
+  targetDoc.__agCsiVisWakeBound = true;
+  targetDoc.addEventListener('visibilitychange', () => {
+    if (!isCsiDocumentHidden(targetDoc) && _csiPendingHiddenRender) {
+      _csiPendingHiddenRender = false;
+      _csiStats.wakeFlushes += 1;
+      renderCrossSessionInsightsSection();
+    }
+  });
+}
+
+function summarizeCsiRankSourceSig(list, kind, selectedDate = '') {
+  if (!Array.isArray(list) || list.length === 0) return '0';
+  let totalCount = 0;
+  let topName = '';
+  let topCount = -1;
+  const headParts = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const item = list[i];
+    const name = kind === 'cmd'
+      ? String(item?.program || item?.command || item?.name || 'cmd')
+      : String(item?.name || 'item');
+    const cnt = selectedDate
+      ? csiSafeNonNeg(item?.byDate?.[selectedDate] || 0)
+      : csiSafeNonNeg(item?.count || 0);
+    totalCount += cnt;
+    if (cnt > topCount) {
+      topCount = cnt;
+      topName = name;
+    }
+    if (i < 10) {
+      headParts.push(`${name}:${cnt}`);
+    }
+  }
+  return `${list.length},${topName}:${Math.max(0, topCount)},${totalCount},${headParts.join(',')}`;
+}
+
+function buildCsiSourceSignature(explicitTokenData) {
+  const td = explicitTokenData !== undefined
+    ? explicitTokenData
+    : (typeof ANTIGRAVITY_TOKEN_DATA !== 'undefined' ? ANTIGRAVITY_TOKEN_DATA : null);
+  if (!td || typeof td !== 'object') return 'empty';
+  const rawCsi = td.crossSessionInsights || null;
+  const rawDaily = (rawCsi && rawCsi.dailyInsights && typeof rawCsi.dailyInsights === 'object')
+    ? rawCsi.dailyInsights
+    : {};
+  const fallbackDaily = (td.dailyMap && typeof td.dailyMap === 'object') ? td.dailyMap : {};
+
+  let dailyCount = 0;
+  let dailyTokens = 0;
+  let dailyCost = 0;
+  let dailyCalls = 0;
+  let dailySessions = 0;
+  let minDate = '';
+  let maxDate = '';
+  let maxDateTokens = 0;
+
+  const dailyKeys = Object.keys(rawDaily);
+  for (let i = 0; i < dailyKeys.length; i += 1) {
+    const dk = dailyKeys[i];
+    if (!CSI_ISO_DATE_RE.test(dk)) continue;
+    const rec = rawDaily[dk];
+    if (!rec) continue;
+    dailyCount += 1;
+    const tok = csiSafeNonNeg(rec.tokens || 0);
+    dailyTokens += tok;
+    dailyCost += csiSafeNonNeg(rec.costUSD || 0);
+    dailyCalls += csiSafeNonNeg(rec.calls || 0);
+    dailySessions += csiSafeNonNeg(rec.sessions || 0);
+    if (!minDate || dk < minDate) minDate = dk;
+    if (!maxDate || dk >= maxDate) {
+      maxDate = dk;
+      maxDateTokens = tok;
+    }
+  }
+
+  let fbCount = 0;
+  let fbTokens = 0;
+  let fbCalls = 0;
+  const fbKeys = Object.keys(fallbackDaily);
+  for (let i = 0; i < fbKeys.length; i += 1) {
+    const dk = fbKeys[i];
+    if (!CSI_ISO_DATE_RE.test(dk) || rawDaily[dk]) continue;
+    const rec = fallbackDaily[dk];
+    if (!rec) continue;
+    fbCount += 1;
+    const tok = csiSafeNonNeg(rec.total || 0);
+    fbTokens += tok;
+    fbCalls += csiSafeNonNeg(rec.steps || 0);
+    if (!minDate || dk < minDate) minDate = dk;
+    if (!maxDate || dk >= maxDate) {
+      maxDate = dk;
+      maxDateTokens = tok;
+    }
+  }
+
+  const toolsSig = summarizeCsiRankSourceSig(rawCsi?.topTools, 'tool');
+  const cmdsSig = summarizeCsiRankSourceSig(rawCsi?.topCommands, 'cmd');
+  const skillsSig = summarizeCsiRankSourceSig(rawCsi?.topSkills, 'skill');
+
+  const archives = Array.isArray(rawCsi?.sessionArchives) ? rawCsi.sessionArchives : [];
+  let archTokSum = 0;
+  let archCostSum = 0;
+  let archCallsSum = 0;
+  let archMaxUpd = 0;
+  let topArchId = '';
+  let topArchTok = -1;
+  for (let i = 0; i < archives.length; i += 1) {
+    const sa = archives[i];
+    if (!sa) continue;
+    const tok = csiSafeNonNeg(sa.totalTokens || 0);
+    const cost = csiSafeNonNeg(sa.costUSD || 0);
+    const calls = csiSafeNonNeg(sa.callCount || 0);
+    const upd = csiSafeNonNeg(sa.updatedAt || 0);
+    archTokSum += tok;
+    archCostSum += cost;
+    archCallsSum += calls;
+    if (upd > archMaxUpd) archMaxUpd = upd;
+    if (tok > topArchTok) {
+      topArchTok = tok;
+      topArchId = String(sa.cascadeId || sa.title || '');
+    }
+  }
+  const firstArch = archives[0];
+  const lastArch = archives.length > 1 ? archives[archives.length - 1] : firstArch;
+  const firstArchSig = firstArch
+    ? `${firstArch.cascadeId || ''}:${firstArch.date || ''}:${firstArch.totalTokens || 0}:${firstArch.cacheReadPct ?? 0}:${firstArch.workspaceTag || ''}`
+    : '';
+  const lastArchSig = lastArch
+    ? `${lastArch.cascadeId || ''}:${lastArch.date || ''}:${lastArch.totalTokens || 0}:${lastArch.updatedAt || 0}`
+    : '';
+
+  const totalDates = dailyCount + fbCount;
+  const totalTokens = dailyTokens + fbTokens;
+  return [
+    `d:${totalDates},${dailyCount},${fbCount},${minDate},${maxDate}:${maxDateTokens}`,
+    `tok:${totalTokens},${dailyCost.toFixed(4)},${dailyCalls + fbCalls},${dailySessions}`,
+    `t:${toolsSig}`,
+    `c:${cmdsSig}`,
+    `s:${skillsSig}`,
+    `a:${archives.length},${topArchId}:${Math.max(0, topArchTok)},${archTokSum},${archCostSum.toFixed(4)},${archCallsSum},${archMaxUpd},${firstArchSig},${lastArchSig}`
+  ].join('|');
+}
+
+function resolveCsiCurrentLang(doc) {
+  const panelLang = typeof currentPanelLanguage !== 'undefined' ? String(currentPanelLanguage || '') : '';
+  const stateLang = (typeof state !== 'undefined' && state && state.lang) ? String(state.lang) : '';
+  const docLang = doc?.documentElement?.getAttribute?.('lang') || doc?.documentElement?.lang || '';
+  const copyProbe = typeof t === 'function'
+    ? `${t('tokens.insights.empty')}|${t('tokens.insights.allWorkspaces')}|${t('common.callsUnit')}`
+    : '';
+  return `${panelLang}|${stateLang}|${docLang}|${copyProbe}`;
+}
+
+function resolveCsiCurrentTheme(sec, doc) {
+  let resolved = '';
+  if (typeof resolveTheme === 'function') {
+    try { resolved = String(resolveTheme() || ''); } catch { }
+  }
+  const stateTheme = (typeof state !== 'undefined' && state)
+    ? String(state.theme || state.resolvedTheme || '')
+    : '';
+  const secTheme = sec?.getAttribute?.('data-theme') || sec?.getAttribute?.('data-surface-tone') || '';
+  const docTheme = doc?.documentElement?.getAttribute?.('data-theme')
+    || doc?.body?.getAttribute?.('data-theme')
+    || '';
+  return `${resolved}|${stateTheme}|${secTheme}|${docTheme || 'dark'}`;
+}
+
+function buildCsiRenderSignature(opts = {}) {
+  const sec = opts.sec || (typeof el === 'function' ? el('cross-session-insights-section') : null);
+  const doc = opts.doc || sec?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  const td = opts.tokenData !== undefined
+    ? opts.tokenData
+    : (typeof ANTIGRAVITY_TOKEN_DATA !== 'undefined' ? ANTIGRAVITY_TOKEN_DATA : null);
+  const sourceSig = opts.sourceSig || buildCsiSourceSignature(td);
+  const selDate = (typeof state !== 'undefined' && state?.csiSelectedDate) ? String(state.csiSelectedDate) : '';
+  const sortBy = (typeof state !== 'undefined' && state?.csiSortBy) ? String(state.csiSortBy) : 'recent';
+  const wsFilter = (typeof state !== 'undefined' && state?.csiWorkspaceFilter) ? String(state.csiWorkspaceFilter) : 'all';
+  const query = String((typeof state !== 'undefined' && state?.csiSearchQuery) || '').trim().toLowerCase();
+  const rawCsi = td?.crossSessionInsights || null;
+  const dateSliceSig = selDate
+    ? `${summarizeCsiRankSourceSig(rawCsi?.topTools, 'tool', selDate)};${summarizeCsiRankSourceSig(rawCsi?.topCommands, 'cmd', selDate)};${summarizeCsiRankSourceSig(rawCsi?.topSkills, 'skill', selDate)}`
+    : '';
+  const langSig = resolveCsiCurrentLang(doc);
+  const themeSig = resolveCsiCurrentTheme(sec, doc);
+  return `${sourceSig}||sel:${selDate}||ds:${dateSliceSig}||sort:${sortBy}||ws:${wsFilter}||q:${query}||lang:${langSig}||theme:${themeSig}`;
+}
+
+function getCsiPerfStats() {
+  return {
+    memoHits: _csiStats.memoHits,
+    memoMisses: _csiStats.memoMisses,
+    renderApplies: _csiStats.renderApplies,
+    renderSkips: _csiStats.renderSkips,
+    hiddenSkips: _csiStats.hiddenSkips,
+    wakeFlushes: _csiStats.wakeFlushes,
+    pendingHiddenRender: _csiPendingHiddenRender,
+    lastSourceSig: _csiMemoSourceSig,
+    lastRenderSig: _csiLastRenderSig
+  };
+}
+
+function clearCsiPerfCache() {
+  _csiMemoSourceSig = '';
+  _csiMemoData = null;
+  _csiPendingHiddenRender = false;
+  _csiLastRenderSig = '';
+  _csiStats.memoHits = 0;
+  _csiStats.memoMisses = 0;
+  _csiStats.renderApplies = 0;
+  _csiStats.renderSkips = 0;
+  _csiStats.hiddenSkips = 0;
+  _csiStats.wakeFlushes = 0;
+  if (typeof el === 'function') {
+    const sec = el('cross-session-insights-section');
+    if (sec) delete sec.__agCsiSectionSig;
+  }
+}
+
 function ensureCsiMotionStyles(containerEl) {
   const doc = containerEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
   const rootNode = typeof containerEl?.getRootNode === 'function' ? containerEl.getRootNode() : null;
@@ -93,14 +345,22 @@ function handleHeatmapDaySelected(dateStr) {
  * 从当前已加载历史载荷与 dailyMap 规范化提取近 7 天日期切片与榜单项。
  */
 function buildEffectiveCrossSessionInsights() {
-  const rawCsi = ANTIGRAVITY_TOKEN_DATA?.crossSessionInsights || null;
+  const rawTokenData = typeof ANTIGRAVITY_TOKEN_DATA !== 'undefined' ? ANTIGRAVITY_TOKEN_DATA : null;
+  const sourceSig = buildCsiSourceSignature(rawTokenData);
+  if (_csiMemoData && _csiMemoSourceSig === sourceSig) {
+    _csiStats.memoHits += 1;
+    return _csiMemoData;
+  }
+  _csiStats.memoMisses += 1;
+
+  const rawCsi = rawTokenData?.crossSessionInsights || null;
   const rawDailyInsights = (rawCsi && rawCsi.dailyInsights && typeof rawCsi.dailyInsights === 'object')
     ? rawCsi.dailyInsights
     : {};
-  const fallbackDailyMap = ANTIGRAVITY_TOKEN_DATA?.dailyMap || {};
+  const fallbackDailyMap = rawTokenData?.dailyMap || {};
   const mergedDaily = { ...rawDailyInsights };
   for (const [dk, rec] of Object.entries(fallbackDailyMap)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !rec) continue;
+    if (!CSI_ISO_DATE_RE.test(dk) || !rec) continue;
     if (!mergedDaily[dk]) {
       const rawIn = Number(rec.input || 0);
       const rawCw = Math.max(0, Number(rec.cacheWrite || rec.cacheCreation || rec.cacheCreationTokens || 0) || 0);
@@ -119,13 +379,16 @@ function buildEffectiveCrossSessionInsights() {
       };
     }
   }
-  return {
+  const normalized = {
     dailyInsights: mergedDaily,
     topTools: Array.isArray(rawCsi?.topTools) ? rawCsi.topTools : [],
     topCommands: Array.isArray(rawCsi?.topCommands) ? rawCsi.topCommands : [],
     topSkills: Array.isArray(rawCsi?.topSkills) ? rawCsi.topSkills : [],
     sessionArchives: Array.isArray(rawCsi?.sessionArchives) ? rawCsi.sessionArchives : []
   };
+  _csiMemoSourceSig = sourceSig;
+  _csiMemoData = normalized;
+  return normalized;
 }
 
 /**
@@ -347,8 +610,28 @@ function renderCsi7dChart(svg, dailyInsights, selectedDate) {
  */
 function renderCrossSessionInsightsSection() {
   const sec = el('cross-session-insights-section');
-  if (!sec) return;
+  if (!sec) return false;
+  const doc = sec.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  ensureCsiVisibilityWakeListener(doc);
+  if (isCsiDocumentHidden(doc)) {
+    _csiPendingHiddenRender = true;
+    _csiStats.hiddenSkips += 1;
+    return false;
+  }
+  _csiPendingHiddenRender = false;
   ensureCsiMotionStyles(sec);
+
+  const rawTokenData = typeof ANTIGRAVITY_TOKEN_DATA !== 'undefined' ? ANTIGRAVITY_TOKEN_DATA : null;
+  const sourceSig = buildCsiSourceSignature(rawTokenData);
+  const renderSig = buildCsiRenderSignature({ sec, doc, tokenData: rawTokenData, sourceSig });
+  if (sec.__agCsiSectionSig === renderSig) {
+    _csiStats.renderSkips += 1;
+    return false;
+  }
+  sec.__agCsiSectionSig = renderSig;
+  _csiLastRenderSig = renderSig;
+  _csiStats.renderApplies += 1;
+
   const datePill = el('csi-date-filter-pill');
   const clearBtn = el('btn-csi-clear-date');
   const summaryPills = el('csi-summary-pills');
@@ -369,17 +652,17 @@ function renderCrossSessionInsightsSection() {
   if (datePill) {
     if (selDate) {
       datePill.hidden = false;
-      datePill.textContent = t('tokens.insights.filteredDate', { date: selDate });
+      const nextDateTxt = t('tokens.insights.filteredDate', { date: selDate });
+      if (datePill.textContent !== nextDateTxt) datePill.textContent = nextDateTxt;
     } else {
       datePill.hidden = true;
-      datePill.textContent = '';
+      if (datePill.textContent !== '') datePill.textContent = '';
     }
   }
   if (clearBtn) clearBtn.hidden = !selDate;
 
   // 统计摘要胶囊
   if (summaryPills) {
-    summaryPills.replaceChildren();
     let totalTok = 0;
     let totalCost = 0;
     let totalCalls = 0;
@@ -405,11 +688,16 @@ function renderCrossSessionInsightsSection() {
       `${short(totalTok)} tok`,
       ...(totalCost > 0 ? [`$${totalCost.toFixed(2)}`] : [])
     ];
-    for (const txt of items) {
-      const sp = document.createElement('span');
-      sp.className = 'ctx-ov-meta-pill';
-      sp.textContent = txt;
-      summaryPills.appendChild(sp);
+    const summarySig = items.join('|');
+    if (summaryPills.__agCsiSummarySig !== summarySig) {
+      summaryPills.__agCsiSummarySig = summarySig;
+      summaryPills.replaceChildren();
+      for (const txt of items) {
+        const sp = document.createElement('span');
+        sp.className = 'ctx-ov-meta-pill';
+        sp.textContent = txt;
+        summaryPills.appendChild(sp);
+      }
     }
   }
 
@@ -420,20 +708,25 @@ function renderCrossSessionInsightsSection() {
 
   // 工作区动态筛选胶囊
   if (wsFiltersEl) {
-    wsFiltersEl.replaceChildren();
     const workspaces = Array.from(new Set(data.sessionArchives.map(a => a.workspaceTag).filter(Boolean))).slice(0, 8);
     const tags = ['all', ...workspaces];
-    for (const tag of tags) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `tl-filter-chip${wsFilter === tag ? ' active' : ''}`;
-      btn.setAttribute('data-csi-ws', tag);
-      btn.textContent = tag === 'all' ? t('tokens.insights.allWorkspaces') : tag;
-      btn.addEventListener('click', () => {
-        state.csiWorkspaceFilter = tag;
-        renderCrossSessionInsightsSection();
-      });
-      wsFiltersEl.appendChild(btn);
+    const allWsLabel = t('tokens.insights.allWorkspaces');
+    const wsSig = `${wsFilter}|${allWsLabel}|${tags.join(',')}`;
+    if (wsFiltersEl.__agCsiWsSig !== wsSig) {
+      wsFiltersEl.__agCsiWsSig = wsSig;
+      wsFiltersEl.replaceChildren();
+      for (const tag of tags) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `tl-filter-chip${wsFilter === tag ? ' active' : ''}`;
+        btn.setAttribute('data-csi-ws', tag);
+        btn.textContent = tag === 'all' ? allWsLabel : tag;
+        btn.addEventListener('click', () => {
+          state.csiWorkspaceFilter = tag;
+          renderCrossSessionInsightsSection();
+        });
+        wsFiltersEl.appendChild(btn);
+      }
     }
   }
 
@@ -449,6 +742,14 @@ function renderCrossSessionInsightsSection() {
   if (archiveListEl) {
     if (!state.csiExpandedArchiveIds || !(state.csiExpandedArchiveIds instanceof Set)) {
       state.csiExpandedArchiveIds = new Set();
+    }
+    if (Array.isArray(archiveListEl.children)) {
+      for (const child of archiveListEl.children) {
+        const existingCid = child?.getAttribute?.('data-archive-cid');
+        if (existingCid && child?.classList?.contains?.('is-expanded')) {
+          state.csiExpandedArchiveIds.add(existingCid);
+        }
+      }
     }
     let archives = data.sessionArchives.filter(sa => {
       if (!sa) return false;
@@ -466,10 +767,11 @@ function renderCrossSessionInsightsSection() {
     const cacheLbl = typeof t === 'function' ? t('common.cacheShort') : 'Cache';
     const callsLbl = typeof t === 'function' ? t('common.callsUnit') : 'calls';
     const emptyArchiveTxt = t('tokens.insights.empty');
-    const archiveSig = visibleArchives.length
+    const buildArchiveListSig = () => (visibleArchives.length
       ? `${cacheLbl}|${callsLbl}|${visibleArchives.map(sa => `${sa.cascadeId || ''}:${sa.date || ''}:${sa.totalTokens || 0}:${sa.costUSD || 0}:${sa.callCount || 0}:${sa.cacheReadPct ?? 0}:${state.csiExpandedArchiveIds.has(sa.cascadeId || '') ? 1 : 0}`).join('|')}`
-      : `__empty__:${emptyArchiveTxt}`;
-    if (archiveListEl.__agCsiArchiveSig === archiveSig) return;
+      : `__empty__:${emptyArchiveTxt}`);
+    const archiveSig = buildArchiveListSig();
+    if (archiveListEl.__agCsiArchiveSig === archiveSig) return true;
     archiveListEl.__agCsiArchiveSig = archiveSig;
 
     archiveListEl.replaceChildren();
@@ -478,7 +780,7 @@ function renderCrossSessionInsightsSection() {
       em.className = 'timeline-turn-meta';
       em.textContent = emptyArchiveTxt;
       archiveListEl.appendChild(em);
-      return;
+      return true;
     }
 
     for (const sa of visibleArchives) {
@@ -555,6 +857,7 @@ function renderCrossSessionInsightsSection() {
         card.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
         card.setAttribute('data-csi-expanded', nextOpen ? 'true' : 'false');
         detail.hidden = !nextOpen;
+        archiveListEl.__agCsiArchiveSig = buildArchiveListSig();
       });
 
       card.appendChild(top);
@@ -565,6 +868,7 @@ function renderCrossSessionInsightsSection() {
       archiveListEl.appendChild(card);
     }
   }
+  return true;
 }
 
 /**
@@ -607,10 +911,14 @@ if (typeof globalThis !== 'undefined' && globalThis && typeof globalThis === 'ob
     CSI_MOTION_CSS,
     ensureCsiMotionStyles,
     handleHeatmapDaySelected,
+    buildCsiSourceSignature,
+    buildCsiRenderSignature,
     buildEffectiveCrossSessionInsights,
     renderCsiRankBoard,
     renderCsi7dChart,
     renderCrossSessionInsightsSection,
-    initCrossSessionInsightsControls
+    initCrossSessionInsightsControls,
+    getCsiPerfStats,
+    clearCsiPerfCache
   };
 }

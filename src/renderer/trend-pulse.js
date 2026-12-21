@@ -3,6 +3,41 @@
 // =========================================================================
 
 const TREND_PULSE_MAX_SAFE_TOKENS = 1e12;
+const TREND_SPARKLINE_LRU_CAPACITY = 32;
+
+const _trendSparklineProjectionLru = new Map();
+const _trendSparklineCacheStats = {
+  hits: 0,
+  misses: 0,
+  evictions: 0
+};
+
+function getTrendSparklineCacheStats() {
+  return {
+    hits: _trendSparklineCacheStats.hits,
+    misses: _trendSparklineCacheStats.misses,
+    evictions: _trendSparklineCacheStats.evictions,
+    size: _trendSparklineProjectionLru.size,
+    capacity: TREND_SPARKLINE_LRU_CAPACITY
+  };
+}
+
+function clearTrendSparklineCache() {
+  _trendSparklineProjectionLru.clear();
+  _trendSparklineCacheStats.hits = 0;
+  _trendSparklineCacheStats.misses = 0;
+  _trendSparklineCacheStats.evictions = 0;
+}
+
+function revealTrendTargetWidget(widgetId, opts) {
+  if (typeof revealAndScrollToDashboardWidget === 'function') {
+    return revealAndScrollToDashboardWidget(widgetId, opts);
+  }
+  if (typeof revealAndScrollToCock\u0070itWidget === 'function') {
+    return revealAndScrollToCock\u0070itWidget(widgetId, opts);
+  }
+  return null;
+}
 
 function sanitizeTrendFinite(val, fallback = 0) {
   const n = Number(val);
@@ -84,7 +119,8 @@ function computeAdaptiveTrendYBounds(values, options = {}) {
 }
 
 /**
- * 将趋势点集投影为安全有限的 SVG 坐标与火花线路径（全 0 / 单点 / 10M+ 零 NaN/Infinity）。
+ * 将趋势点集投影为安全有限的 SVG 坐标与火花线路径（全 0 / 单点 / 10M+ 零 NaN/Infinity），
+ * 并通过容量 32 的有界 LRU 缓存冻结坐标与路径字符串，跳过悬停擦洗或无变轮询重复计算。
  */
 function projectTrendSparklinePoints(pts, layoutMeta = {}) {
   const list = Array.isArray(pts) ? pts : [];
@@ -97,62 +133,96 @@ function projectTrendSparklinePoints(pts, layoutMeta = {}) {
   const plotW = Math.max(1, sanitizeTrendFinite(layoutMeta?.plotW, width - padL - padR));
   const plotH = Math.max(1, sanitizeTrendFinite(layoutMeta?.plotH, height - padT - padB));
   const baseBottomY = padT + plotH;
+  const headroomRatio = Number.isFinite(Number(layoutMeta?.headroomRatio))
+    ? Math.max(1, Math.min(1.5, Number(layoutMeta.headroomRatio)))
+    : 1;
+
+  const signature = buildTrendPointsSignature(
+    list,
+    { width, height, padL, padR, padT, plotW, plotH, slotW: layoutMeta?.slotW },
+    {}
+  );
+  const cacheKey = headroomRatio === 1 ? signature : `${signature}|hr:${headroomRatio.toFixed(4)}`;
+  if (_trendSparklineProjectionLru.has(cacheKey)) {
+    const cached = _trendSparklineProjectionLru.get(cacheKey);
+    _trendSparklineProjectionLru.delete(cacheKey);
+    _trendSparklineProjectionLru.set(cacheKey, cached);
+    _trendSparklineCacheStats.hits += 1;
+    return cached;
+  }
+  _trendSparklineCacheStats.misses += 1;
 
   const rawValues = list.map(p => sanitizeTrendNonNeg(p?.totalContextTokens ?? p?.tokens ?? p?.value ?? 0));
-  const bounds = computeAdaptiveTrendYBounds(rawValues, { headroomRatio: layoutMeta?.headroomRatio ?? 1 });
-  const signature = buildTrendPointsSignature(list, { width, height, padL, padR, padT, plotW, plotH, slotW: layoutMeta?.slotW }, {});
+  const bounds = Object.freeze(computeAdaptiveTrendYBounds(rawValues, { headroomRatio }));
 
+  let result;
   if (!list.length) {
-    return {
+    result = Object.freeze({
       signature,
       bounds,
-      coords: [],
+      coords: Object.freeze([]),
       pathD: '',
       areaD: '',
       isAllZero: true,
       isSinglePoint: false
-    };
-  }
-
-  const n = list.length;
-  const hasValidSlotW = Number.isFinite(Number(layoutMeta?.slotW)) && Number(layoutMeta.slotW) > 0;
-  const slotW = hasValidSlotW ? Number(layoutMeta.slotW) : (plotW / Math.max(1, n));
-  const coords = [];
-  for (let i = 0; i < n; i += 1) {
-    const value = rawValues[i];
-    const ratio = bounds.isAllZero ? 0 : Math.min(1, Math.max(0, (value - bounds.min) / bounds.span));
-    const rawX = n === 1
-      ? (padL + plotW * 0.5)
-      : (hasValidSlotW ? (padL + (i + 0.5) * slotW) : (padL + (i / (n - 1)) * plotW));
-    const x = Math.min(padL + plotW, Math.max(padL, sanitizeTrendFinite(rawX, padL)));
-    const rawY = baseBottomY - ratio * plotH;
-    const y = Math.min(baseBottomY, Math.max(padT, sanitizeTrendFinite(rawY, baseBottomY)));
-    coords.push({ x, y, value, ratio, pt: list[i] });
-  }
-
-  let pathD = '';
-  let areaD = '';
-  if (coords.length === 1) {
-    const c = coords[0];
-    const halfSpan = Math.min(12, plotW * 0.2);
-    const x1 = Math.max(padL, c.x - halfSpan);
-    const x2 = Math.min(padL + plotW, c.x + halfSpan);
-    pathD = `M ${x1.toFixed(1)} ${c.y.toFixed(1)} L ${x2.toFixed(1)} ${c.y.toFixed(1)}`;
-    areaD = `${pathD} L ${x2.toFixed(1)} ${baseBottomY.toFixed(1)} L ${x1.toFixed(1)} ${baseBottomY.toFixed(1)} Z`;
+    });
   } else {
-    pathD = coords.map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
-    areaD = `${pathD} L ${coords[coords.length - 1].x.toFixed(1)} ${baseBottomY.toFixed(1)} L ${coords[0].x.toFixed(1)} ${baseBottomY.toFixed(1)} Z`;
+    const n = list.length;
+    const hasValidSlotW = Number.isFinite(Number(layoutMeta?.slotW)) && Number(layoutMeta.slotW) > 0;
+    const slotW = hasValidSlotW ? Number(layoutMeta.slotW) : (plotW / Math.max(1, n));
+    const coords = new Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const value = rawValues[i];
+      const ratio = bounds.isAllZero ? 0 : Math.min(1, Math.max(0, (value - bounds.min) / bounds.span));
+      const rawX = n === 1
+        ? (padL + plotW * 0.5)
+        : (hasValidSlotW ? (padL + (i + 0.5) * slotW) : (padL + (i / (n - 1)) * plotW));
+      const x = Math.min(padL + plotW, Math.max(padL, sanitizeTrendFinite(rawX, padL)));
+      const rawY = baseBottomY - ratio * plotH;
+      const y = Math.min(baseBottomY, Math.max(padT, sanitizeTrendFinite(rawY, baseBottomY)));
+      coords[i] = Object.freeze({ x, y, value, ratio, pt: list[i] });
+    }
+    Object.freeze(coords);
+
+    let pathD = '';
+    let areaD = '';
+    if (coords.length === 1) {
+      const c = coords[0];
+      const halfSpan = Math.min(12, plotW * 0.2);
+      const x1 = Math.max(padL, c.x - halfSpan);
+      const x2 = Math.min(padL + plotW, c.x + halfSpan);
+      pathD = `M ${x1.toFixed(1)} ${c.y.toFixed(1)} L ${x2.toFixed(1)} ${c.y.toFixed(1)}`;
+      areaD = `${pathD} L ${x2.toFixed(1)} ${baseBottomY.toFixed(1)} L ${x1.toFixed(1)} ${baseBottomY.toFixed(1)} Z`;
+    } else {
+      const segs = new Array(coords.length);
+      for (let i = 0; i < coords.length; i += 1) {
+        const c = coords[i];
+        segs[i] = `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
+      }
+      pathD = segs.join(' ');
+      areaD = `${pathD} L ${coords[coords.length - 1].x.toFixed(1)} ${baseBottomY.toFixed(1)} L ${coords[0].x.toFixed(1)} ${baseBottomY.toFixed(1)} Z`;
+    }
+
+    result = Object.freeze({
+      signature,
+      bounds,
+      coords,
+      pathD,
+      areaD,
+      isAllZero: bounds.isAllZero,
+      isSinglePoint: coords.length === 1
+    });
   }
 
-  return {
-    signature,
-    bounds,
-    coords,
-    pathD,
-    areaD,
-    isAllZero: bounds.isAllZero,
-    isSinglePoint: coords.length === 1
-  };
+  if (_trendSparklineProjectionLru.size >= TREND_SPARKLINE_LRU_CAPACITY) {
+    const oldestKey = _trendSparklineProjectionLru.keys().next().value;
+    if (oldestKey !== undefined) {
+      _trendSparklineProjectionLru.delete(oldestKey);
+      _trendSparklineCacheStats.evictions += 1;
+    }
+  }
+  _trendSparklineProjectionLru.set(cacheKey, result);
+  return result;
 }
 
 /**
@@ -464,9 +534,7 @@ function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
     if (evDot._trendEventBound) continue;
     evDot._trendEventBound = true;
     evDot.addEventListener?.('click', () => {
-      if (typeof revealAndScrollToCockpitWidget === 'function') {
-        revealAndScrollToCockpitWidget('context-events', { flash: true });
-      }
+      revealTrendTargetWidget('context-events', { flash: true });
     });
   }
 
@@ -513,20 +581,21 @@ function initTrendPulseControls() {
           jumpToStepOrTurn({ stepIndex: sNum });
         }
       }
-      if (typeof revealAndScrollToCockpitWidget === 'function') {
-        revealAndScrollToCockpitWidget('context-inspector', { flash: true });
-      }
+      revealTrendTargetWidget('context-inspector', { flash: true });
     });
   }
 }
 
 if (typeof globalThis !== 'undefined' && globalThis && typeof globalThis === 'object') {
   globalThis.__AGTrendPulse = {
+    TREND_SPARKLINE_LRU_CAPACITY,
     sanitizeTrendFinite,
     sanitizeTrendNonNeg,
     buildTrendPointsSignature,
     computeAdaptiveTrendYBounds,
     projectTrendSparklinePoints,
+    getTrendSparklineCacheStats,
+    clearTrendSparklineCache,
     renderTrendSparkline,
     resolveTrendStepQuickSummary,
     renderTrendStepQuickbar,
