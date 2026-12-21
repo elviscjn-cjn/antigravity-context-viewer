@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.89 - 2026-12-21
+
+### 简体中文
+- 优化顶栏状态胶囊的紧凑快照签名短路与后台隐藏态静默合并. 对会话标识、运行态、百分比文案、档位色调、折叠形态、明暗主题、语种与动效偏好建立紧凑签名以在无变化轮询期间实现 O1 零 DOM 重写, 并在窗口隐藏态静默合并更新补丁与取消在途动画帧直至恢复可见时自动单次补刷.
+- 升级跨会话全局洞察大盘的快照记忆化与已展开档案卡片保状态脏检查. 对日消耗聚合与高频榜快照建立数据源签名记忆化, 并在渲染入口增加顶层脏检查与后台隐藏态休眠唤醒机制, 无变化轮询期间跳过整块大盘重建以完整保留用户已展开的会话档案卡片状态.
+- 提速脉冲趋势火花线投影的有界 LRU 记忆化缓存. 基于点集与画布几何紧凑签名为 `projectTrendSparklinePoints` 建立容量 32 的有界 LRU 投影缓存并返回冻结坐标与路径结果, 消除悬停擦洗与无新轮次轮询期间对百轮 SVG 路径字符串的重复计算.
+
+### English
+- Added compact snapshot-signature `O(1)` dirty-checking and hidden-tab patch coalescing to `status-pill.js`, skipping redundant DOM updates on unchanged polls and flushing a single merged render upon visibility resume.
+- Memoized `buildEffectiveCrossSessionInsights` and added top-level render dirty-checking with hidden-tab hibernation to `cross-session-insights.js`, preserving expanded `.csi-archive-card.is-expanded` DOM nodes across periodic polls without full section rebuilds.
+- Cached `projectTrendSparklinePoints` projections in a `32`-entry bounded LRU keyed by `buildTrendPointsSignature` with frozen coordinate/path outputs, eliminating repeated multi-hundred-turn SVG `pathD` / `areaD` recomputation during hover scrubbing and idle polls.
+
 ## v1.0.88 - 2026-12-21
 
 ### 简体中文
