@@ -46,6 +46,14 @@
 
 </details>
 
+## v1.0.96 - 2026-12-22
+
+### 简体中文
+- 新增「Star 早期创始成员徽章」与「创始流光金」限量专属主题. 在完整面板顶栏角落、精简右栏与设置页「外观与停靠」提供非打扰式实时 Star 进度胶囊与免 OAuth 公开接口领取入口, 用户名仅保存在本地 `settings.json` 不收集任何凭据, 仓库总数本地缓存 6 小时并在离线或 403 限流时静默降级零弹窗. 验证通过后按点赞时间永久锁定专属成员编号, 前 5,000 名授予「创始成员」金色编号铭牌, 5,000 名后授予早期成员徽章, 同时解锁纯 GPU 合成层常驻流光的 24K「创始流光金」面板主题与输入框环绕流光预设, 只锁该专属外观套装而全部既有功能与主题保持 100% 免费开放, 支持锁定态一键引导跳转与原位返回并覆盖全部 21 国界面语言与双端运行时.
+
+### English
+- Added the Early Founder Star Badge and the exclusive Founders Gold theme. Introduces a non-intrusive live GitHub Star progress capsule across the full-panel header corner, compact right pane, and Appearance settings with an OAuth-free public read-only verification flow keeping the username strictly in local `settings.json` with a 6-hour local star-count cache and silent offline or 403 rate-limit fallback without error popups. Verified stargazers receive a permanently locked member number (`#1`–`#5000` awarded the gilded Founder badge and `>#5000` the Early Member badge) and unlock the GPU-composited 24K Founders Gold panel theme and composer glow preset, gating strictly this cosmetic look while keeping 100% of existing features free, complete with locked-option jump-and-return navigation across all 21 UI languages and both ASAR and native-plugin editions.
+
 ## v1.0.95 - 2026-12-22
 
 ### 简体中文
