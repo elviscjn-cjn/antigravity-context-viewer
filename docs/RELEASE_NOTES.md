@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.84 - 2026-12-21
+
+### 简体中文
+- 提速宿主版本与备份恢复状态探测的元数据有界缓存. 为宿主归档版本解析、骨架预检、渲染器构建指纹以及安装与守卫备份元数据读取建立按规范化路径加 `(mtimeMs, size)` 校验的有界 LRU 缓存, 文件未变更时跳过重复解包与读盘并在宿主客户端升级改写时即时失效重解析.
+- 优化模块化安装器的前后置 JavaScript 语法校验缓存与超龄临时文件安全回收. 按源码长度与 SHA-256 摘要缓存合法脚本的 `vm.Script` 语法校验结果以实现重复校验 O1 命中且非法语法绝不入缓存, 同时严格限制过期临时文件清扫仅清理本安装器生成的超龄孤儿 `.tmp` 文件.
+- 升级配额活动热力图分位数划档记忆化与极端异常数值防护. 为日消耗序列分位数划档建立紧凑签名缓存以避免轮询期间重复克隆排序, 对非有限值、负数与超大百分比峰值执行安全有限夹紧防止属性污染, 并补齐色阶抽屉交互按钮的键盘焦点与减少动态效果降级规则.
+
+### English
+- Accelerated host recovery and version probing with `(mtimeMs, size)`-validated bounded LRU caching across host archive `package.json` inspection, preflight skeleton validation, renderer build fingerprints, and `installation.json` / `guard-state.json` metadata reads, invalidating immediately upon host client updates.
+- Added length + SHA-256 bounded LRU caching (`64` entries) for `vm.Script` pre/post-patch JavaScript syntax checks in `modular-installer.js` without caching invalid syntax errors, alongside narrowly scoped stale `.tmp` cleanup preserving host archives, backups, and active writes.
+- Memoized daily quota-activity quantile bucketing via compact data/threshold signatures, clamped `NaN` / `Infinity` / negative / `> 1000%` extreme values to keep SVG/DOM attributes finite, and added `:focus-visible` and `prefers-reduced-motion: reduce` support to palette drawer controls.
+
 ## v1.0.83 - 2026-12-21
 
 ### 简体中文

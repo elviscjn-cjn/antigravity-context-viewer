@@ -171,23 +171,118 @@ function omQuotaLoadThresholdConfig(explicitCfg = null) {
   return { mode: 'absolute', thresholdsPct: omQuotaDefaultThresholdsPct() };
 }
 
+const OM_QUOTA_MAX_DAILY_PP = 1000;
+const OM_QUOTA_MAX_CUM_PP = 100000;
+const OM_QUOTA_SCALE_CACHE_MAX = 32;
+const omQuotaScaleMemoCache = new Map();
+const omQuotaScaleMemoStats = {
+  hits: 0,
+  misses: 0,
+  computations: 0,
+  sorts: 0,
+  evictions: 0
+};
+
+function omQuotaClampDailyPp(raw, maxPp = OM_QUOTA_MAX_DAILY_PP) {
+  if (raw === null || raw === undefined || raw === '' || typeof raw === 'boolean') {
+    return null;
+  }
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (Number.isNaN(n)) return null;
+  const ceiling = Number.isFinite(maxPp) && maxPp > 0 ? maxPp : OM_QUOTA_MAX_DAILY_PP;
+  if (n === Infinity) return ceiling;
+  if (n === -Infinity || n <= 0) return 0;
+  return n > ceiling ? ceiling : n;
+}
+
+function omQuotaGetScaleCacheStats() {
+  return {
+    size: omQuotaScaleMemoCache.size,
+    maxEntries: OM_QUOTA_SCALE_CACHE_MAX,
+    hits: omQuotaScaleMemoStats.hits,
+    misses: omQuotaScaleMemoStats.misses,
+    computations: omQuotaScaleMemoStats.computations,
+    sorts: omQuotaScaleMemoStats.sorts,
+    evictions: omQuotaScaleMemoStats.evictions
+  };
+}
+
+function omQuotaClearScaleCache() {
+  omQuotaScaleMemoCache.clear();
+  omQuotaScaleMemoStats.hits = 0;
+  omQuotaScaleMemoStats.misses = 0;
+  omQuotaScaleMemoStats.computations = 0;
+  omQuotaScaleMemoStats.sorts = 0;
+  omQuotaScaleMemoStats.evictions = 0;
+  return omQuotaGetScaleCacheStats();
+}
+
 function omQuotaSaveThresholdConfig(cfg, opts = {}) {
   return omQuotaPublishThresholds(cfg, opts);
 }
 
 function omQuotaScaleForDays(map, cfg, lang = 'en') {
   const clean = omQuotaScale(cfg);
-  const positive = Object.values(map || {})
-    .map(day => day?.totalPp)
-    .filter(n => Number.isFinite(n) && n > 0)
-    .sort((a, b) => a - b);
-  const relative = clean.mode === 'quantile' && positive.length >= 4;
-  const cuts = relative
-    ? [1, 2, 3].map(n => positive[Math.ceil(n * positive.length / 4) - 1])
-    : clean.thresholdsPct.slice();
-  const resolveLevel = value => (Number.isFinite(value) && value > 0)
-    ? 1 + cuts.filter(c => relative ? value > c : value >= c).length
-    : 0;
+  const langKey = String(lang || 'en');
+  let keyCount = 0;
+  let posCount = 0;
+  let firstKey = '';
+  let lastKey = '';
+  let sumPp = 0;
+  let maxPp = 0;
+  let sumSqPp = 0;
+  if (map && typeof map === 'object') {
+    for (const dk of Object.keys(map)) {
+      keyCount += 1;
+      if (!firstKey || dk < firstKey) firstKey = dk;
+      if (!lastKey || dk > lastKey) lastKey = dk;
+      const clamped = omQuotaClampDailyPp(map[dk]?.totalPp);
+      if (clamped !== null && clamped > 0) {
+        posCount += 1;
+        sumPp += clamped;
+        if (clamped > maxPp) maxPp = clamped;
+        sumSqPp += clamped * clamped;
+      }
+    }
+  }
+
+  const cutsKey = `${clean.thresholdsPct[0]},${clean.thresholdsPct[1]},${clean.thresholdsPct[2]}`;
+  const memoSig = `${keyCount}|${posCount}|${firstKey}|${lastKey}|${Math.round(sumPp * 1e6)}|${Math.round(maxPp * 1e6)}|${Math.round(sumSqPp * 1e6)}|${clean.mode}|${cutsKey}|${langKey}`;
+  if (omQuotaScaleMemoCache.has(memoSig)) {
+    const hitSpec = omQuotaScaleMemoCache.get(memoSig);
+    omQuotaScaleMemoCache.delete(memoSig);
+    omQuotaScaleMemoCache.set(memoSig, hitSpec);
+    omQuotaScaleMemoStats.hits += 1;
+    return hitSpec;
+  }
+
+  omQuotaScaleMemoStats.misses += 1;
+  omQuotaScaleMemoStats.computations += 1;
+
+  const relative = clean.mode === 'quantile' && posCount >= 4;
+  let cuts;
+  if (relative) {
+    const positive = [];
+    for (const dk of Object.keys(map)) {
+      const clamped = omQuotaClampDailyPp(map[dk]?.totalPp);
+      if (clamped !== null && clamped > 0) positive.push(clamped);
+    }
+    positive.sort((a, b) => a - b);
+    omQuotaScaleMemoStats.sorts += 1;
+    cuts = [1, 2, 3].map(n => positive[Math.ceil(n * positive.length / 4) - 1]);
+  } else {
+    cuts = clean.thresholdsPct.slice();
+  }
+
+  const resolveLevel = (value) => {
+    const clamped = omQuotaClampDailyPp(value);
+    if (clamped === null || !(clamped > 0)) return 0;
+    let lvl = 1;
+    for (let i = 0; i < cuts.length; i++) {
+      if (relative ? clamped > cuts[i] : clamped >= cuts[i]) lvl += 1;
+    }
+    return lvl;
+  };
   const [a, b, c] = relative ? cuts.map(n => Number(n.toFixed(6))) : cuts;
   const band = (x, y) => x === y ? '∅ %' : (relative ? '(' : '[') + x + '%, ' + y + '%' + (relative ? ']' : ')');
   const rawRangeLabels = [
@@ -197,16 +292,17 @@ function omQuotaScaleForDays(map, cfg, lang = 'en') {
     band(b, c),
     (relative ? '> ' : '≥ ') + c + '%'
   ];
-  const rangeLabels = rawRangeLabels.map(lbl => omQuotaIsolateMath(lbl, lang));
-  const tierRangeLabels = rawRangeLabels.map((lbl, i) => omQuotaIsolateMath('L' + i + ': ' + lbl, lang));
-  return {
+  const rangeLabels = rawRangeLabels.map(lbl => omQuotaIsolateMath(lbl, langKey));
+  const tierRangeLabels = rawRangeLabels.map((lbl, i) => omQuotaIsolateMath('L' + i + ': ' + lbl, langKey));
+  const spec = {
     mode: clean.mode,
     effectiveMode: relative ? 'quantile' : (clean.mode === 'quantile' ? 'quantile_fallback' : clean.mode),
     fallbackToAbsolute: clean.mode === 'quantile' && !relative,
     thresholdsPct: clean.thresholdsPct.slice(),
     cuts: cuts.slice(),
     relative,
-    sampleCount: positive.length,
+    sampleCount: posCount,
+    signature: memoSig,
     rawRangeLabels,
     rangeLabels,
     tierRangeLabels,
@@ -214,18 +310,43 @@ function omQuotaScaleForDays(map, cfg, lang = 'en') {
     level: resolveLevel,
     labels: rangeLabels
   };
+
+  if (omQuotaScaleMemoCache.size >= OM_QUOTA_SCALE_CACHE_MAX) {
+    const oldestKey = omQuotaScaleMemoCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      omQuotaScaleMemoCache.delete(oldestKey);
+      omQuotaScaleMemoStats.evictions += 1;
+    }
+  }
+  omQuotaScaleMemoCache.set(memoSig, spec);
+  return spec;
+}
+
+function omQuotaSafeIsolateRtl(text, lang = 'en') {
+  return typeof omHmIsolateRtl === 'function' ? omHmIsolateRtl(text, lang) : omQuotaIsolateMath(text, lang);
+}
+
+function omQuotaSafeMonthT(lang, key, vars) {
+  if (typeof omHmMonthT === 'function') return omHmMonthT(lang, key, vars);
+  return vars && vars.val != null ? String(vars.val) : key;
 }
 
 function omQuotaFormatCompactPct(v, lang = 'en') {
+  if (v === null || v === undefined || typeof v === 'boolean' || Number.isNaN(Number(v))) return '—';
   if (!Number.isFinite(v)) return '—';
-  if (v <= 0) return omHmIsolateRtl('0%', lang);
-  const num = v >= 100 ? Number(v.toFixed(0)) : (v >= 10 ? Number(v.toFixed(1)) : Number(v.toFixed(2)));
-  return omHmIsolateRtl(num + '%', lang);
+  if (v <= 0) return omQuotaSafeIsolateRtl('0%', lang);
+  const clamped = Math.min(OM_QUOTA_MAX_CUM_PP, v);
+  const num = clamped >= 100 ? Number(clamped.toFixed(0)) : (clamped >= 10 ? Number(clamped.toFixed(1)) : Number(clamped.toFixed(2)));
+  return omQuotaSafeIsolateRtl(num + '%', lang);
 }
 
 function omQuotaBuildMonthScaleContext(days, scaleMode, lang) {
-  const observed = (days || []).filter(d => !d.isFuture && d.observed && Number.isFinite(d.tokens));
-  const maxVal = Math.max(0, ...observed.map(d => d.tokens));
+  let maxVal = 0;
+  for (const d of (days || [])) {
+    if (!d || d.isFuture || !d.observed) continue;
+    const clamped = omQuotaClampDailyPp(d.tokens);
+    if (clamped !== null && clamped > maxVal) maxVal = clamped;
+  }
 
   if (scaleMode === 'linear') {
     const ceiling = maxVal > 0 ? maxVal : 10;
@@ -234,7 +355,7 @@ function omQuotaBuildMonthScaleContext(days, scaleMode, lang) {
       mode: 'linear',
       ceiling,
       isLightEnvelope: false,
-      envelopeLabel: omHmMonthT(lang, 'profile.month.envelopeLinearFmt', { val: omQuotaFormatCompactPct(ceiling, lang) }),
+      envelopeLabel: omQuotaSafeMonthT(lang, 'profile.month.envelopeLinearFmt', { val: omQuotaFormatCompactPct(ceiling, lang) }),
       ticks: maxVal > 0 ? [
         { value: ceiling, label: omQuotaFormatCompactPct(ceiling, lang), norm: 1.0 },
         { value: mid, label: omQuotaFormatCompactPct(mid, lang), norm: 0.5 }
@@ -243,8 +364,8 @@ function omQuotaBuildMonthScaleContext(days, scaleMode, lang) {
         { value: 5, label: omQuotaFormatCompactPct(5, lang), norm: 0.5 }
       ],
       map: (v) => {
-        const val = Number(v);
-        if (!Number.isFinite(val) || val <= 0) return 0;
+        const val = omQuotaClampDailyPp(v);
+        if (val === null || val <= 0) return 0;
         return Math.min(1, val / ceiling);
       }
     };
@@ -267,8 +388,8 @@ function omQuotaBuildMonthScaleContext(days, scaleMode, lang) {
 
   const logDenom = Math.log10(1 + Vref);
   const mapHybrid = (v) => {
-    const val = Number(v);
-    if (!Number.isFinite(val) || val <= 0) return 0;
+    const val = omQuotaClampDailyPp(v);
+    if (val === null || val <= 0) return 0;
     const logComp = Math.max(0, Math.min(1, Math.log10(1 + val) / logDenom));
     const powComp = Math.max(0, Math.min(1, Math.pow(val / Vref, 0.52)));
     return Math.min(1, 0.35 * logComp + 0.65 * powComp);
@@ -278,7 +399,7 @@ function omQuotaBuildMonthScaleContext(days, scaleMode, lang) {
     mode: 'hybrid',
     ceiling: Vref,
     isLightEnvelope,
-    envelopeLabel: omHmMonthT(lang, 'profile.month.envelopeHeavyFmt', { val: omQuotaFormatCompactPct(Vref, lang) }),
+    envelopeLabel: omQuotaSafeMonthT(lang, 'profile.month.envelopeHeavyFmt', { val: omQuotaFormatCompactPct(Vref, lang) }),
     ticks: tickValues.map(tv => ({
       value: tv,
       label: omQuotaFormatCompactPct(tv, lang),
@@ -289,7 +410,8 @@ function omQuotaBuildMonthScaleContext(days, scaleMode, lang) {
 }
 
 function omQuotaBuildCumRuler(totalPp, lang = 'en') {
-  const v = Math.max(0, Number(totalPp) || 0);
+  const clamped = omQuotaClampDailyPp(totalPp, OM_QUOTA_MAX_CUM_PP);
+  const v = clamped !== null ? clamped : 0;
   const stops = [
     { value: 10, label: omQuotaIsolateMath('10%', lang), pct: 0 },
     { value: 100, label: omQuotaIsolateMath('100% (1w)', lang), pct: 25 },
@@ -313,7 +435,8 @@ function omQuotaBuildCumRuler(totalPp, lang = 'en') {
 }
 
 function omQuotaComputeAdaptiveMilestones(totalPp) {
-  const T = Math.max(0, Number(totalPp) || 0);
+  const clamped = omQuotaClampDailyPp(totalPp, OM_QUOTA_MAX_CUM_PP);
+  const T = clamped !== null ? clamped : 0;
   if (T <= 0) return { cuts: [], nextTarget: 100 };
   const presets = [
     { min: 5000, cuts: [500, 1500, 3000, 5000], step: 2500 },
@@ -501,7 +624,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const out = {};
     for (const [dk, rec] of Object.entries(raw)) {
       if (todayKey && dk > todayKey) continue;
-      if (rec && Number.isFinite(rec.totalPp)) out[dk] = rec;
+      if (!rec || typeof rec !== 'object') continue;
+      const clampedPp = omQuotaClampDailyPp(rec.totalPp);
+      if (clampedPp === null) continue;
+      out[dk] = clampedPp === rec.totalPp ? rec : { ...rec, totalPp: clampedPp };
     }
     return out;
   };
@@ -594,7 +720,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     if (!isQuota()) return norm;
     choosePool();
     const first = Object.keys(daily())
-      .filter(k => k <= norm.todayStr && Number.isFinite(daily()[k]?.totalPp))
+      .filter(k => k <= norm.todayStr && omQuotaClampDailyPp(daily()[k]?.totalPp) !== null)
       .sort()[0];
     return { ...norm, earliestDate: first || norm.todayStr, hasFirstUse: Boolean(first) };
   }
@@ -864,14 +990,25 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const now = new Date();
       const current = date === omHmFormatYmd(now) ? Math.floor(now.getHours() / 6) : 3;
       return Array.from({ length: 4 }, (_, i) => {
-        const n = d.tokenSlots?.[date]?.[i] ?? idle;
+        const rawSlot = d.tokenSlots?.[date]?.[i];
+        let n = rawSlot ?? idle;
+        if (n !== null && n !== undefined) {
+          const num = typeof n === 'number' ? n : Number(n);
+          if (Number.isNaN(num)) n = idle;
+          else if (num === -Infinity || num <= 0) n = 0;
+          else if (num === Infinity || num > 1e15) n = 1e15;
+          else n = num;
+        }
         return i > current && !(n > 0) ? null : n;
       });
     }
     const day = daily()[date];
     return Array.from({ length: 4 }, (_, i) => {
       const slot = day?.slots?.find(s => s.slotIdx === i);
-      return slot && (slot.samples > 0 || slot.estimated || slot.pp > 0) && Number.isFinite(slot.pp) ? slot.pp : null;
+      if (!slot) return null;
+      const clampedPp = omQuotaClampDailyPp(slot.pp);
+      if (clampedPp === null) return null;
+      return (slot.samples > 0 || slot.estimated || clampedPp > 0) ? clampedPp : null;
     });
   }
 
@@ -892,7 +1029,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const head = node(card, 'div', 'om-qa-tools om-qa-detail-head');
     node(head, 'strong', '', date);
     const amount = week
-      ? (Number.isFinite(day?.totalPp) ? day.totalPp : null)
+      ? (day ? omQuotaClampDailyPp(day.totalPp) : null)
       : (vals.some(Number.isFinite) ? vals.reduce((sum, v) => sum + (v || 0), 0) : null);
     node(head, 'strong', '', value(amount));
     if (day?.estimated || day?.resetCrossed) head.setAttribute('data-qa-has-badges', 'true');
@@ -907,11 +1044,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const meta = day?.slots?.find(s => s.slotIdx === i);
       node(slot, 'strong', '', (meta?.estimated ? '≈ ' : '') + value(v) + (meta?.resetCrossed ? ' · ' + t('reset') : ''));
       const track = node(slot, 'div', 'om-qa-track');
-      node(track, 'i').style.width = (peak && Number.isFinite(v) && v > 0 ? v * 100 / peak : 0) + '%';
+      node(track, 'i').style.width = (peak && Number.isFinite(v) && v > 0 ? Math.min(100, v * 100 / peak) : 0) + '%';
     });
     if (!vals.some(Number.isFinite)) node(card, 'span', 'om-qa-note', t('missing'));
     if (Number.isFinite(day?.subagentTokenSharePct)) {
-      const sub = day.subagentTokenSharePct;
+      const sub = Math.max(0, Math.min(100, day.subagentTokenSharePct));
       const label = t('split') + ' · ' + t('primary') + ' ' + pct(100 - sub) + ' · ' + t('child') + ' ' + pct(sub);
       node(card, 'div', 'om-qa-note', label).setAttribute('data-quota-share', 'true');
     }
@@ -2236,9 +2373,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         let obsCnt = 0;
         for (const [dk, rec] of Object.entries(pMap)) {
           if (dk < startD || dk > endD || dk > todayKey) continue;
-          if (!rec || !Number.isFinite(rec.totalPp)) continue;
+          const clampedPp = rec ? omQuotaClampDailyPp(rec.totalPp) : null;
+          if (clampedPp === null) continue;
           obsCnt += 1;
-          sumPp += Math.max(0, rec.totalPp);
+          sumPp += clampedPp;
         }
         return { pKey, name: poolDisplayName(pKey), tokens: sumPp, obsCnt };
       }).sort((a, b) => b.tokens - a.tokens);
@@ -2792,7 +2930,15 @@ function omQuotaActivityStyles() {
     .om-qa strong, .om-qa-detail strong, .om-qa-capacity strong, .om-qa-tooltip strong, .om-qa-extras strong, .om-hm-day-detail strong {
       font-weight:500; font-variant-numeric:tabular-nums
     }
-    .om-qa button:focus-visible, .om-qa-tools button:focus-visible {
+    .om-qa button:focus-visible,
+    .om-qa-tools button:focus-visible,
+    .om-qa-banners button:focus-visible,
+    .om-qa-extras button:focus-visible,
+    [data-om-hm-quota-threshold-bar="true"] button:focus-visible,
+    [data-om-hm-quota-threshold-bar="true"] .om-hm-preset-btn:focus-visible,
+    .om-hm-palette-drawer .om-hm-preset-btn:focus-visible,
+    .om-hm-palette-drawer .om-hm-reset-btn:focus-visible,
+    .om-hm-palette-drawer .om-hm-swatch-btn:focus-visible {
       outline:1.5px solid var(--om-hm-ctrl-focus-ring); outline-offset:2px; position:relative; z-index:1
     }
 
@@ -3111,7 +3257,11 @@ function omQuotaActivityStyles() {
       .om-qa-pool-option,
       .om-qa-cal-nav,
       .om-qa-cal-day,
-      .om-qa-cal-action {
+      .om-qa-cal-action,
+      [data-om-hm-quota-threshold-bar="true"] .om-hm-preset-btn,
+      .om-hm-palette-drawer .om-hm-preset-btn,
+      .om-hm-palette-drawer .om-hm-reset-btn,
+      .om-hm-palette-drawer .om-hm-swatch-btn {
         animation:none !important;
         transition:none !important
       }
@@ -3119,7 +3269,9 @@ function omQuotaActivityStyles() {
       .om-qa-pool-option:active,
       .om-qa-cal-nav:active:not(:disabled),
       .om-qa-cal-day:active:not(:disabled),
-      .om-qa-cal-action:active {
+      .om-qa-cal-action:active,
+      [data-om-hm-quota-threshold-bar="true"] .om-hm-preset-btn:active:not(:disabled),
+      .om-hm-palette-drawer .om-hm-preset-btn:active:not(:disabled) {
         transform:none !important
       }
     }
@@ -3128,4 +3280,34 @@ function omQuotaActivityStyles() {
       .om-qa-chart path, .om-qa-chart circle { stroke:CanvasText }
     }
   `;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    OM_QUOTA_THRESHOLD_STORAGE_KEY,
+    OM_QUOTA_MAX_DAILY_PP,
+    OM_QUOTA_MAX_CUM_PP,
+    OM_QUOTA_SCALE_CACHE_MAX,
+    omQuotaIsolateMath,
+    omQuotaFormatTokenMillions,
+    omQuotaDefaultThresholdsPct,
+    omQuotaSameThresholds,
+    omQuotaParsePctInput,
+    omQuotaValidScale,
+    omQuotaScale,
+    omQuotaClampDailyPp,
+    omQuotaGetScaleCacheStats,
+    omQuotaClearScaleCache,
+    omQuotaLoadThresholdConfig,
+    omQuotaSaveThresholdConfig,
+    omQuotaRestoreThresholdConfig,
+    omQuotaScaleForDays,
+    omQuotaFormatCompactPct,
+    omQuotaBuildMonthScaleContext,
+    omQuotaBuildCumRuler,
+    omQuotaComputeAdaptiveMilestones,
+    omCreateQuotaActivity,
+    omQuotaCellText,
+    omQuotaActivityStyles
+  };
 }
