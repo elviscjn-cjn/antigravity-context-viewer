@@ -2590,8 +2590,18 @@
       }
     }
 
+    function pruneDisconnectedScrollRootObservers() {
+      for (const [el, obs] of scrollRootObservers.entries()) {
+        if (!el || el.isConnected === false) {
+          try { obs.disconnect(); } catch { }
+          scrollRootObservers.delete(el);
+        }
+      }
+    }
+
     function getObserverForHost(hostNode) {
       if (typeof IntersectionObserver !== 'function') return null;
+      pruneDisconnectedScrollRootObservers();
       const rootEl = findScrollRoot(hostNode);
       if (!rootEl) {
         // When both html & body have overflow-y:hidden and no scrollable ancestor exists,
