@@ -1761,14 +1761,78 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
     assert.equal(r3.ok, true);
     assert.deepEqual(r3.items.map(x => x.name), ['01.png', '02.png', '03.png', '04.png']);
     assert.equal(scanInvocations, 2, 'folder mtime change must invalidate cache and rescan');
+
+    // Concurrent calls on a fresh uncached folder must share ONE OS directory scan (in-flight dedupe),
+    // and first call with smaller maxItems must still populate cache for subsequent full requests without case pollution
+    const concFolder = path.join(dir, 'concurrent-case-check');
+    fs.mkdirSync(concFolder);
+    const cf1 = path.join(concFolder, 'Alpha_01.PNG');
+    const cf2 = path.join(concFolder, 'Beta_02.PNG');
+    const cf3 = path.join(concFolder, 'Gamma_03.PNG');
+    fs.writeFileSync(cf1, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
+    fs.writeFileSync(cf2, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
+    fs.writeFileSync(cf3, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
+    const beforeConc = scanInvocations;
+    const cf1Lookup = process.platform === 'win32' ? path.join(concFolder, 'alpha_01.png') : cf1;
+    const [c1, c2, c3] = await Promise.all([
+      listSiblingMedia(cf1Lookup, { maxItems: 2 }),
+      listSiblingMedia(cf2),
+      listSiblingMedia(cf3)
+    ]);
+    assert.equal(scanInvocations - beforeConc, 1, 'concurrent listSiblingMedia calls on same folder must coalesce into 1 OS scan');
+    assert.equal(c1.ok, true);
+    assert.equal(c1.truncated, true);
+    assert.equal(c2.ok, true);
+    assert.equal(c3.ok, true);
+    assert.deepEqual(c2.items.map(x => x.name), ['Alpha_01.PNG', 'Beta_02.PNG', 'Gamma_03.PNG'], 'caller case mismatch on Windows must NEVER pollute cached real disk filenames');
+
+    // Windows sole hidden file in folder: dir exit code 1 on readable empty visible set must report file_not_found consistently
+    if (process.platform === 'win32') {
+      const hiddenOnlyDir = path.join(dir, 'hidden-only');
+      fs.mkdirSync(hiddenOnlyDir);
+      const soleHidden = path.join(hiddenOnlyDir, 'secret.png');
+      fs.writeFileSync(soleHidden, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
+      cp.execFileSync(path.join(process.env.SystemRoot, 'System32', 'attrib.exe'), ['+H', soleHidden], { windowsHide: true });
+      const hiddenRes = await listSiblingMedia(soleHidden);
+      assert.equal(hiddenRes.ok, false);
+      assert.equal(hiddenRes.reason, 'file_not_found', 'sole hidden file in readable folder must return file_not_found instead of directory_unavailable');
+    }
   } finally {
     cp.spawn = origSpawn;
     fs.promises.opendir = origOpendir;
   }
 
-  // Static contract: media-lightbox suspends DOM scans and rAF relayouts while document.hidden === true
+  // Static contract: media-lightbox suspends DOM scans, theme sync, and rAF relayouts while document.hidden === true
   const lbSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'media-lightbox.js'), 'utf8');
   assert.match(lbSrc, /document\.hidden/);
+  assert.match(lbSrc, /deferredHiddenTheme/);
   assert.match(lbSrc, /addEventListener\('visibilitychange',\s*handleVisibilityChange\)/);
   assert.match(lbSrc, /removeEventListener\('visibilitychange',\s*handleVisibilityChange\)/);
+});
+
+test('built renderer: media-lightbox defers DOM gallery scans while document.hidden === true and mounts on visibilitychange', { timeout: 35000 }, async t => {
+  const { openTestBrowser } = require('./isolated-browser');
+  const page = await openTestBrowser(t, profile.homeDir, function setup() {
+    contextMeterAPI.listSiblingMedia = async () => ({ ok: false });
+    contextMeterAPI.readLocalMedia = async () => ({ ok: true, kind: 'metadata' });
+    window.__hiddenFlag = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hiddenFlag });
+    window.chat = document.createElement('div');
+    chat.dataset.testid = 'agent-response';
+    document.body.append(chat);
+  });
+  if (!page) return;
+  const { evaluate, waitFor } = page;
+  await waitFor('window.__AGContextMeter?.getPluginGate?.()?.listModules?.().some(m => m.id === "media-lightbox" && m.mounted)');
+  // Switch to hidden BEFORE inserting media links -> MutationObserver must defer scan
+  await evaluate(`window.__hiddenFlag = true;
+    const p = document.createElement('p');
+    p.innerHTML = '<a href="file:///work/hidden-chart.png">hidden-chart.png</a>';
+    chat.append(p);`);
+  await new Promise(r => setTimeout(r, 120));
+  assert.equal(await evaluate('chat.querySelectorAll("[data-ag-media-gallery]").length'), 0, 'gallery must NOT mount while document.hidden === true');
+  // Restore visibility -> visibilitychange must flush deferred scan and mount the gallery
+  await evaluate('window.__hiddenFlag = false; document.dispatchEvent(new Event("visibilitychange"));');
+  await waitFor('chat.querySelectorAll("[data-ag-media-gallery]").length === 1');
+  assert.equal(await evaluate('chat.querySelectorAll("[data-ag-media-gallery]").length'), 1);
 });

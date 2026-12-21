@@ -1829,6 +1829,7 @@
     let relayoutAllRaf = null;
     let deferredHiddenScan = false;
     let deferredHiddenRelayout = false;
+    let deferredHiddenTheme = false;
     let activeReads = 0;
     const pending = new Map();
     let activePosters = 0;
@@ -2242,9 +2243,19 @@
     }
 
     const handleWindowResize = () => scheduleRelayoutAllGalleries();
-    const handleHostThemePaletteChange = () => setTheme();
+    const handleHostThemePaletteChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        deferredHiddenTheme = true;
+        return;
+      }
+      setTheme();
+    };
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (deferredHiddenTheme) {
+        deferredHiddenTheme = false;
+        setTheme();
+      }
       if (deferredHiddenScan) {
         deferredHiddenScan = false;
         scan();
@@ -2313,6 +2324,10 @@
       const run = () => {
         styleCheckRaf = null;
         if (!galleries.size) return;
+        if (typeof document !== 'undefined' && document.hidden) {
+          deferredHiddenRelayout = true;
+          return;
+        }
         const next = readLiveMaxConvWidthCss();
         if (next !== lastObservedMaxConvWidthCss) {
           lastObservedMaxConvWidthCss = next;
@@ -2343,6 +2358,11 @@
         if (resizeRaf != null) return;
         const flush = () => {
           resizeRaf = null;
+          if (typeof document !== 'undefined' && document.hidden) {
+            dirtyResizeHosts.clear();
+            deferredHiddenRelayout = true;
+            return;
+          }
           const batch = Array.from(dirtyResizeHosts);
           dirtyResizeHosts.clear();
           for (const h of batch) {
@@ -2839,6 +2859,7 @@
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       deferredHiddenScan = false;
       deferredHiddenRelayout = false;
+      deferredHiddenTheme = false;
       if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('resize', handleWindowResize);
         window.removeEventListener('ag-host-theme-palette-change', handleHostThemePaletteChange);
