@@ -89,12 +89,12 @@
 |---|---|---|---|---|
 | `.om-hm-ranges` / `.om-hm-range-btn` | `heatmap.js:L3589-3619` | 个人用量主页 / 面板热力图 | `999px` 全胶囊轨道，`2px` 内边距，激活态高对比表面无外描边 | 基准样式 |
 | `.ag-ph-seg` / `.ag-ph-seg-btn` | `insights-and-views.js:L3268-3292` | 个人用量主页控制条 | `999px` 全胶囊轨道，`2px` 内边距，激活态中性高对比实底 + 微投影 | 基准样式 |
-| `.om-v-subbar-pills` / `.om-v-subbar-btn` | `heatmap.js:L5151-5194` | 个人用量主页（紧邻 `.om-hm-ranges` 下方） | 原 `8px` 矩形槽 + `6px` 按钮 + 裸 `opacity: 0.78` + `1px solid` 描边 | 纳入分段控件收口 |
+| `.om-v-subbar-pills` / `.om-v-subbar-btn` | `heatmap.js:L5345-5388` | 个人用量主页（紧邻 `.om-hm-ranges` 下方） | `999px` 全胶囊轨道 + `999px` 子项，中性高对比激活面（无裸 `opacity`） | 已对齐契约 |
 | `.om-ctx-seg-group` / `.om-ctx-seg-btn` | `context-inspector.js:L477-498` | 会话「上下文」视角 | `999px` 全胶囊轨道 + `999px` 子项，中性高对比激活面 | 已对齐契约 |
 | `.om-collab-seg` / `.om-collab-pill` | `agent-collab-hub.js:L615-636` | 会话「编队」视角 | `999px` 全胶囊轨道 + `999px` 子项，中性高对比激活面 | 已对齐契约 |
 | `.ag-spd-seg` / `.ag-spd-seg-btn` | `model-speed-compare.js:L2419-2475` | 模型横向比较 | 滑块指示器分段器（同步圆角与对比度） | 纳入分段与主题收口 |
 | `.ag-ns-seg` / `.ctx-segmented` | `context-settings-ui.js` / `template.html:L913` / `typing-prediction-fx.js:L5041` | 设置页与光效设置 | `999px` / `8px` 混合 | 逐步对齐分段胶囊契约 |
-| `.ub .seg` / `.ub-seg` | `usage-billing-center.js` | 使用情况和计费中心 | 胶囊轨道（消费 `#350` 自适应令牌） | 纳入主题令牌同步 |
+| `.ub .seg` / `.ub-seg` | `usage-billing-center.js` | 使用情况和计费中心 | 胶囊轨道 + `#350` 自适应弹层与独立菜单悬停令牌 | 已对齐契约 |
 
 **统一契约**：同一页面及全插件互斥分段切换统一采用 **`999px` 胶囊轨道（`padding: 2px; gap: 2px; border: 1px solid var(--ag-host-border)`）+ `999px` 子项**；未选中项直接消费 `--ag-host-fg-secondary` / `--om-muted`（避免裸 `opacity` 拉低对比度）；选中态优先使用**中性高对比表面色**（如 `--ag-panel-elevated` / `--ag-host-surface-elevated` 配 `--ag-host-fg` 文字与轻阴影），避免被宿主紫色 `--primary` 染成刺眼亮紫，且同页相邻两排不出现圆角与描边割裂。
 
@@ -105,7 +105,7 @@
 
 ### 2.3 下拉菜单 / 弹出层 / 上下文右键菜单（Dropdown / Popover / Context Menu）
 - **标准主题下拉触发器与弹层**：`dropdown.js`（`#ag-themed-select-menu`）、`insights-and-views.js:L6290`（`createThemedSelect` / `.ag-ph-select-trigger`）、`req-sort-dropdown.js`（`.ag-req-*`）、`usage-billing-center.js`（`.ub .dd-trigger` / `.ub .dd-menu`）。
-- **复杂筛选弹层**：`model-speed-compare.js:L2735-2995`（`.ag-spd-floating-menu` / `.ag-spd-picker-popover`）。
+- **复杂筛选弹层**：`model-speed-compare.js:L2822-3157`（`.ag-spd-floating-menu` / `.ag-spd-picker-popover`）。
 - **全局右键菜单**：`context-menu-hub.js:L249-295`（`.ag-cm-menu` / `.ag-cm-submenu`）。
 - **原生 `<select>` 收敛目标**：
   - `quota-activity.js:L1842` 的 `.om-qa-pool`（周额度模型池选择器）：优先通过注入的 `createThemedSelect` 渲染主题化下拉，仅在无注入回调时保留降级 `<select>`；
@@ -129,9 +129,9 @@
 | # | 选择器 | 所在文件与行号 | `scrollbar-width` | `::-webkit-scrollbar` | 边缘渐隐 / `< >` 按钮 | 非 `Ctrl` 滚轮横滚 |
 |---:|---|---|:---:|:---:|:---:|:---:|
 | 1 | `.ag-sb-filter-strip` | `sidebar-status.js:L594-606` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
-| 2 | `.ag-spd-seg.ag-spd-hstrip`（日期预设） | `model-speed-compare.js:L2636,L4428` | 纳入加严 | 纳入加严 | 纳入增强 | 纳入增强 |
-| 3 | `.ag-spd-chips.ag-spd-hstrip`（已选模型芯片） | `model-speed-compare.js:L2636,L4699` | 纳入加严 | 纳入加严 | 纳入增强 | 纳入增强 |
-| 4 | `.ag-spd-hstrip`（底部拆分布局芯片条） | `model-speed-compare.js:L2636,L5128` | 纳入加严 | 纳入加严 | 纳入增强 | 纳入增强 |
+| 2 | `.ag-spd-seg.ag-spd-hstrip`（日期预设） | `model-speed-compare.js:L2722,L5076` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
+| 3 | `.ag-spd-chips.ag-spd-hstrip`（已选模型芯片） | `model-speed-compare.js:L2722,L5347` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
+| 4 | `.ag-spd-hstrip`（多行对战矩阵表） | `model-speed-compare.js:L2722,L6339` | `!important` | `!important` | 拖拽平移（表格不叠箭头） | 拖拽 / 触控板 |
 | 5 | `.ag-pw-chips` | `plan-page-redesign.js:L2047-2048` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
 | 6 | `.om-kx-pipeline` | `execution-trace.js:L778-785` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
 | 7 | `#fsp-fsbar` / `.fsp-fsbar` | `styles.css:L21616` / `full-session-panel.js:L9552` | 纳入加严 | 纳入加严 | `enhanceHorizontalStrip` | 支持 |

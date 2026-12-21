@@ -1400,3 +1400,93 @@ test('18. 单主卡片与日期滑块拖动节流松手重算', () => {
   cmp.destroy();
   assert.equal(dom.getWinListenerCount(), 0);
 });
+
+test('model-speed-compare: wires single-row strips to real AGHStripNav, preserves scrollLeft across view switches, prunes detached strips, keeps matrix arrow-free, and exercises fallback drag cleanly', () => {
+  const prevGlobalHStrip = globalThis.AGHStripNav;
+  try {
+    const realHStripNav = require('../src/renderer/hstrip-nav');
+    const dom = createRichMockDom({ width: 960 });
+    const { doc, win } = dom;
+    const host = doc.createElement('div');
+    doc.body.appendChild(host);
+    win.AGHStripNav = realHStripNav;
+
+    const samples = [
+      { callId: 's1', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-01', outputTokens: 500, ttftSec: 1.2, streamingTps: 140, tps: 100 },
+      { callId: 's2', source: 'desktop', model: 'Gemini 4 Carbon (Medium)', effort: 'Medium', date: '2026-12-03', outputTokens: 500, ttftSec: 1.1, streamingTps: 150, tps: 110 }
+    ];
+    const cmp = speedCompareMod.mount(host, {
+      document: doc,
+      window: win,
+      lang: 'zh-CN',
+      records: samples,
+      filters: { dateRange: 'all', todayStr: '2026-12-05' }
+    });
+
+    const chipsEl = host.querySelector('[data-spd-chips="true"]');
+    const datePresetsEl = host.querySelector('[data-spd-date-presets="true"]');
+    assert.ok(chipsEl && chipsEl.classList.contains('scrollbar-none') && chipsEl.classList.contains('ag-hstrip-scroller'));
+    assert.ok(datePresetsEl && datePresetsEl.classList.contains('scrollbar-none') && datePresetsEl.classList.contains('ag-hstrip-scroller'));
+    const chipsBoxBefore = chipsEl.parentElement;
+    const dateBoxBefore = datePresetsEl.parentElement;
+    assert.ok(chipsBoxBefore && chipsBoxBefore.classList.contains('ag-hstrip-box'), '[data-spd-chips] must be wrapped in real .ag-hstrip-box');
+    assert.ok(dateBoxBefore && dateBoxBefore.classList.contains('ag-hstrip-box'), '[data-spd-date-presets] must be wrapped in real .ag-hstrip-box');
+    assert.ok(datePresetsEl.querySelector('.ag-spd-seg-indicator'), '[data-spd-date-presets] must retain .ag-spd-seg-indicator after wrap');
+    assert.equal(cmp.getActiveDiagnostics().stripCleanupCount, 2, 'initial leaderboard mount tracks exactly 2 strips');
+
+    // Simulate user scrolling right on the chips strip and switching view to matrix:
+    // live strips must NOT be unwrapped/re-wrapped or lose scrollLeft
+    chipsEl.scrollWidth = 1800;
+    chipsEl.clientWidth = 800;
+    chipsEl.scrollLeft = 180;
+    cmp.setView('matrix');
+
+    assert.equal(host.querySelector('[data-spd-chips="true"]'), chipsEl, 'chips strip node must remain live across setView');
+    assert.equal(chipsEl.parentElement, chipsBoxBefore, 'live chips strip must not be unwrapped/re-wrapped on setView');
+    assert.equal(chipsEl.scrollLeft, 180, 'scrollLeft must be preserved across view switches');
+    assert.equal(datePresetsEl.parentElement, dateBoxBefore, 'live date preset strip must not be unwrapped/re-wrapped on setView');
+
+    // Arena multi-row matrix keeps scrollbar-none + drag scroll without floating AGHStripNav overlay arrows
+    const matrixStrip = host.querySelector('[data-spd-hstrip="matrix"]');
+    assert.ok(matrixStrip && matrixStrip.classList.contains('scrollbar-none'), 'arena matrix must carry data-spd-hstrip="matrix" and scrollbar-none');
+    assert.equal(matrixStrip.parentElement.classList.contains('ag-hstrip-box'), false, 'multi-row arena matrix must not be wrapped with floating AGHStripNav arrows');
+    assert.equal(cmp.getActiveDiagnostics().stripCleanupCount, 3, 'matrix view adds exactly 1 matrix strip');
+
+    // Switching back and triggering dock re-renders must prune detached strips without unbounded accumulation
+    cmp.setView('leaderboard');
+    assert.equal(cmp.getActiveDiagnostics().stripCleanupCount, 2, 'leaving matrix view must prune detached matrix strip immediately');
+    cmp.setRateMode('e2e');
+    assert.equal(cmp.getActiveDiagnostics().stripCleanupCount, 2, 'dock re-render must prune replaced chips strip and stay bounded at 2');
+
+    cmp.destroy();
+    assert.equal(cmp.getActiveDiagnostics().stripCleanupCount, 0);
+    assert.equal(dom.getWinListenerCount(), 0);
+
+    // Verify true standalone fallback path when both win.AGHStripNav AND globalThis.AGHStripNav are absent
+    delete globalThis.AGHStripNav;
+    const domFallback = createRichMockDom({ width: 960 });
+    const fbHost = domFallback.doc.createElement('div');
+    domFallback.doc.body.appendChild(fbHost);
+    const cmpFb = speedCompareMod.mount(fbHost, {
+      document: domFallback.doc,
+      window: domFallback.win,
+      lang: 'zh-CN',
+      records: samples,
+      filters: { dateRange: 'all', todayStr: '2026-12-05' }
+    });
+    const fbChips = fbHost.querySelector('[data-spd-chips="true"]');
+    assert.ok(fbChips && fbChips.classList.contains('scrollbar-none'), 'fallback path must enforce scrollbar-none');
+    assert.equal(fbChips.classList.contains('ag-hstrip-scroller'), false, 'fallback path must NOT invoke AGHStripNav');
+    assert.equal(fbChips.parentElement.classList.contains('ag-hstrip-box'), false, 'fallback path must NOT wrap in .ag-hstrip-box');
+    fbChips.scrollLeft = 10;
+    fbChips.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', button: 0, clientX: 200 });
+    domFallback.win.dispatchEvent({ type: 'pointermove', clientX: 120 });
+    domFallback.win.dispatchEvent({ type: 'pointerup' });
+    assert.equal(fbChips.scrollLeft, 90, 'fallback pointer drag must pan scrollLeft by delta');
+    cmpFb.destroy();
+    assert.equal(domFallback.getWinListenerCount(), 0);
+  } finally {
+    if (prevGlobalHStrip === undefined) delete globalThis.AGHStripNav;
+    else globalThis.AGHStripNav = prevGlobalHStrip;
+  }
+});

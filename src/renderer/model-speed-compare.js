@@ -6,7 +6,7 @@
  */
 (function (rootScope) {
   const STYLE_ID = 'ag-model-speed-compare-styles';
-  const STYLE_VERSION = '3.1.0';
+  const STYLE_VERSION = '3.1.1';
   const COMPACT_BREAKPOINT_PX = 760;
 
   // 高辨识度柔和现代数据可视化色系，严格避开紫色字面量
@@ -2718,7 +2718,7 @@
       display: none;
     }
     .ag-spd-toast.is-open { display: block; }
-    /* 横评横向可拖动滚动条：保留触屏纵向滚页，支持鼠标拖拽与触控板横滑 */
+    /* 横评横向可拖动滚动条：强力隐藏宿主浮压滚动条，单行条交由 AGHStripNav 提供边缘渐隐与 < / > 导航 */
     .ag-spd-hstrip {
       display: flex;
       align-items: center;
@@ -2726,15 +2726,16 @@
       overflow-x: auto;
       overflow-y: hidden;
       flex-wrap: nowrap;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
       touch-action: pan-x pan-y;
       cursor: grab;
       min-width: 0;
       max-width: 100%;
     }
-    .ag-spd-hstrip::-webkit-scrollbar { display: none; }
+    .ag-spd-hstrip::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     .ag-spd-hstrip.is-panning { cursor: grabbing; user-select: none; }
+    .ag-spd-root .ag-spd-seg.ag-spd-hstrip { flex-wrap: nowrap; }
     /* 对齐插件标准下拉触发器（共享控件保持标准 12px 字号与 28px 高度，不随横评内容缩小） */
     .ag-spd-root .ag-ph-select-trigger,
     .ag-spd-select-trigger {
@@ -2831,10 +2832,8 @@
       padding: 4px;
       box-sizing: border-box;
       border-radius: 10px;
-      border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.12));
-      background: color-mix(in srgb, var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #18181c))) 94%, transparent);
-      -webkit-backdrop-filter: blur(18px) saturate(1.25);
-      backdrop-filter: blur(18px) saturate(1.25);
+      border: 1px solid var(--ag-host-control-border, var(--ag-host-border, rgba(255, 255, 255, 0.18)));
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #18181c))));
       color: var(--ag-host-fg, #f4f4f6);
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
@@ -2842,8 +2841,8 @@
       animation: agSpdMenuPopIn 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
     }
     .ag-spd-floating-menu[data-theme="light"] {
-      border-color: var(--ag-host-border, rgba(15, 23, 42, 0.11));
-      background: color-mix(in srgb, var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #ffffff))) 96%, transparent);
+      border-color: var(--ag-host-control-border, var(--ag-host-border, rgba(15, 23, 42, 0.18)));
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #ffffff))));
       color: var(--ag-host-fg, #111318);
       box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
@@ -2864,14 +2863,14 @@
       right: 0;
       top: 0;
       border-radius: 7px;
-      background: rgba(255, 255, 255, 0.11);
+      background: var(--ag-panel-row-bg, rgba(255, 255, 255, 0.11));
       pointer-events: none;
       opacity: 0;
       will-change: transform;
       transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), opacity 110ms ease;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-pill {
-      background: rgba(15, 23, 42, 0.075);
+      background: var(--ag-panel-row-bg, rgba(15, 23, 42, 0.075));
     }
     .ag-spd-floating-menu .ag-ts-opt {
       position: relative;
@@ -2887,7 +2886,7 @@
       border: 0;
       border-radius: 7px;
       background: transparent;
-      color: rgba(244, 244, 246, 0.84);
+      color: var(--ag-host-fg-secondary, rgba(244, 244, 246, 0.84));
       font: inherit;
       font-weight: 450;
       text-align: left;
@@ -2896,22 +2895,22 @@
       transition: color 120ms ease;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-opt {
-      color: rgba(17, 19, 24, 0.82);
+      color: var(--ag-host-fg-secondary, rgba(17, 19, 24, 0.82));
     }
     .ag-spd-floating-menu .ag-ts-opt.is-highlighted,
     .ag-spd-floating-menu .ag-ts-opt:hover {
-      color: #ffffff;
+      color: var(--ag-host-fg, #ffffff);
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-opt.is-highlighted,
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-opt:hover {
-      color: #09090b;
+      color: var(--ag-host-fg, #09090b);
     }
     .ag-spd-floating-menu .ag-ts-opt[aria-selected="true"] {
-      color: #ffffff;
+      color: var(--ag-host-fg, #ffffff);
       font-weight: 450;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-opt[aria-selected="true"] {
-      color: #09090b;
+      color: var(--ag-host-fg, #09090b);
       font-weight: 450;
     }
     .ag-spd-floating-menu .ag-ts-opt-text {
@@ -2926,7 +2925,10 @@
       height: 14px;
       flex: 0 0 14px;
       opacity: 0;
-      color: #10B981;
+      color: var(--ag-host-accent-text, #10B981);
+    }
+    .ag-spd-floating-menu[data-theme="light"] .ag-ts-check {
+      color: var(--ag-host-accent-text, #047857);
     }
     .ag-spd-floating-menu .ag-ts-opt[aria-selected="true"] .ag-ts-check {
       opacity: 1;
@@ -2935,11 +2937,11 @@
       padding: 5px 9px 2px;
       font-size: 10.5px;
       font-weight: 450;
-      color: rgba(244, 244, 246, 0.5);
+      color: var(--ag-host-fg-muted, rgba(244, 244, 246, 0.68));
       user-select: none;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-group-hd {
-      color: rgba(17, 19, 24, 0.52);
+      color: var(--ag-host-fg-muted, #525866);
     }
     /* 分档模型多选选择器内部样式 */
     .ag-spd-picker-popover {
@@ -2957,27 +2959,56 @@
       justify-content: space-between;
       gap: 8px;
     }
+    .ag-spd-picker-head-hint {
+      font-size: 11px;
+      color: var(--ag-host-fg-secondary, #a1a4b0);
+    }
+    .ag-spd-picker-empty {
+      padding: 18px 8px;
+      text-align: center;
+      color: var(--ag-host-fg-secondary, #a1a4b0);
+    }
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-head-hint,
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-empty {
+      color: var(--ag-host-fg-secondary, #525866);
+    }
     .ag-spd-picker-search {
       width: 100%;
       height: 28px;
       padding: 0 9px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: inherit;
+      border: 1px solid var(--ag-host-control-border, rgba(255, 255, 255, 0.18));
+      background: var(--ag-panel-surface, rgba(255, 255, 255, 0.06));
+      color: var(--ag-host-fg, inherit);
       font: inherit;
       font-size: 12px;
       outline: none;
       box-sizing: border-box;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
     }
-    .ag-spd-picker-search:focus,
-    .ag-spd-picker-search:focus-visible {
-      outline: none;
-      box-shadow: none;
+    .ag-spd-picker-search::placeholder {
+      color: var(--ag-host-placeholder, var(--ag-host-fg-muted, #9ca3af));
+      opacity: 1;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-search {
-      border-color: rgba(15, 23, 42, 0.14);
-      background: rgba(15, 23, 42, 0.04);
+      border-color: var(--ag-host-control-border, rgba(15, 23, 42, 0.22));
+      background: var(--ag-panel-surface, rgba(15, 23, 42, 0.04));
+    }
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-search::placeholder {
+      color: var(--ag-host-placeholder, var(--ag-host-fg-muted, #575d6b));
+      opacity: 1;
+    }
+    .ag-spd-floating-menu .ag-spd-picker-search:focus,
+    .ag-spd-floating-menu .ag-spd-picker-search:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--ag-host-fg, rgba(255, 255, 255, 0.56));
+    }
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-search:focus,
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-search:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--ag-host-fg, #18181b);
     }
     .ag-spd-picker-groups {
       display: flex;
@@ -2993,12 +3024,12 @@
       gap: 5px;
       padding: 7px 8px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid color-mix(in srgb, var(--ag-host-control-border, rgba(255, 255, 255, 0.16)) 55%, transparent);
+      background: var(--ag-panel-row-bg, rgba(255, 255, 255, 0.03));
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-row {
-      border-color: rgba(15, 23, 42, 0.09);
-      background: rgba(15, 23, 42, 0.025);
+      border-color: color-mix(in srgb, var(--ag-host-control-border, rgba(15, 23, 42, 0.16)) 55%, transparent);
+      background: var(--ag-panel-row-bg, rgba(15, 23, 42, 0.025));
     }
     .ag-spd-picker-row-top {
       display: flex;
@@ -3010,7 +3041,7 @@
     .ag-spd-picker-model-name {
       font-weight: 450;
       font-size: 12px;
-      color: inherit;
+      color: var(--ag-host-fg, inherit);
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -3023,22 +3054,35 @@
       flex-shrink: 0;
     }
     .ag-spd-picker-mini-btn {
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--ag-host-control-border, rgba(255, 255, 255, 0.18));
       background: transparent;
-      color: inherit;
-      opacity: 0.78;
+      color: var(--ag-host-fg-secondary, #a1a4b0);
       border-radius: 6px;
       padding: 2px 6px;
       font-size: 10.5px;
       cursor: pointer;
       font-family: inherit;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
     }
-    .ag-spd-picker-mini-btn:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+    .ag-spd-picker-mini-btn:hover {
+      color: var(--ag-host-fg, #f4f4f6);
+      background: var(--ag-panel-surface, rgba(255, 255, 255, 0.08));
+    }
+    .ag-spd-floating-menu button.ag-spd-picker-mini-btn:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, var(--ag-host-control-border, currentColor));
+      outline-offset: 1px;
+    }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-mini-btn {
-      border-color: rgba(15, 23, 42, 0.14);
+      border-color: var(--ag-host-control-border, rgba(15, 23, 42, 0.22));
+      color: var(--ag-host-fg-secondary, #3f4654);
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-mini-btn:hover {
-      background: rgba(15, 23, 42, 0.06);
+      color: var(--ag-host-fg, #111318);
+      background: var(--ag-panel-surface, rgba(15, 23, 42, 0.06));
+    }
+    .ag-spd-floating-menu[data-theme="light"] button.ag-spd-picker-mini-btn:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, var(--ag-host-control-border, #2563eb));
+      outline-offset: 1px;
     }
     .ag-spd-picker-tiers {
       display: flex;
@@ -3053,31 +3097,63 @@
       min-height: 26px;
       padding: 3px 8px;
       border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.04);
-      color: inherit;
+      border: 1px solid color-mix(in srgb, var(--ag-host-control-border, rgba(255, 255, 255, 0.22)) 68%, transparent);
+      background: transparent;
+      color: var(--ag-host-fg, inherit);
       font-family: inherit;
       font-size: 11.5px;
       cursor: pointer;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .ag-spd-floating-menu button.ag-spd-tier-pill:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, var(--ag-host-control-border, currentColor));
+      outline-offset: 1px;
+    }
+    .ag-spd-floating-menu[data-theme="light"] button.ag-spd-tier-pill:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, var(--ag-host-control-border, #2563eb));
+      outline-offset: 1px;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-tier-pill {
-      border-color: rgba(15, 23, 42, 0.14);
-      background: rgba(15, 23, 42, 0.03);
+      border-color: color-mix(in srgb, var(--ag-host-control-border, rgba(15, 23, 42, 0.22)) 72%, transparent);
+      background: transparent;
     }
-    .ag-spd-tier-pill[aria-pressed="true"] {
-      border-color: rgba(16, 185, 129, 0.65);
-      background: rgba(16, 185, 129, 0.16);
+    .ag-spd-floating-menu .ag-spd-tier-pill[aria-pressed="true"] {
+      border-color: var(--ag-host-accent-border, rgba(16, 185, 129, 0.65));
+      background: var(--ag-host-accent-soft-bg, rgba(16, 185, 129, 0.16));
+      color: var(--ag-host-accent-on-soft, inherit);
+      font-weight: 450;
+    }
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-tier-pill[aria-pressed="true"] {
+      border-color: var(--ag-host-accent-border, #059669);
+      background: var(--ag-host-accent-soft-bg, rgba(5, 150, 105, 0.12));
+      color: var(--ag-host-accent-on-soft, #065f46);
       font-weight: 450;
     }
     .ag-spd-tier-pill.is-zero {
       border-style: dashed;
-      opacity: 0.72;
+      background: transparent;
+      color: var(--ag-host-fg-muted, var(--ag-host-fg-secondary, #9ca3af));
+    }
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-tier-pill.is-zero {
+      color: var(--ag-host-fg-muted, var(--ag-host-fg-secondary, #525866));
+    }
+    .ag-spd-floating-menu .ag-spd-tier-pill.is-zero[aria-pressed="true"] {
+      color: var(--ag-host-accent-on-soft, inherit);
+    }
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-tier-pill.is-zero[aria-pressed="true"] {
+      color: var(--ag-host-accent-on-soft, #065f46);
     }
     .ag-spd-tier-count {
       font-size: 10px;
-      opacity: 0.72;
+      color: var(--ag-host-fg-secondary, #a1a4b0);
       font-variant-numeric: tabular-nums;
+    }
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-tier-count {
+      color: var(--ag-host-fg-secondary, #525866);
+    }
+    .ag-spd-floating-menu .ag-spd-tier-pill[aria-pressed="true"] .ag-spd-tier-count,
+    .ag-spd-floating-menu[data-theme="light"] .ag-spd-tier-pill[aria-pressed="true"] .ag-spd-tier-count {
+      color: var(--ag-host-accent-on-soft, inherit);
     }
     /* 双柄日期区间滑条（顶部第一层，柔美 7px 槽 + 16px 白芯翡翠光环圆柄） */
     .ag-spd-date-panel {
@@ -3246,7 +3322,7 @@
     .ag-spd-bar-track.is-inspecting .ag-spd-bar-cursor { opacity: 0.85; }
     .ag-spd-chip.is-zero {
       border-style: dashed;
-      opacity: 0.72;
+      color: var(--spd-text-sec);
     }
 
     .ag-spd-root { --accent:#35d5aa; font-variant-numeric:tabular-nums; font-size:13px }
@@ -3754,7 +3830,7 @@
     let activePopoverType = null; // 'select' | 'picker'
     let activePopoverCleanup = null;
     let activeSelectItemsMap = new WeakMap();
-    let stripCleanups = [];
+    const activeStripEntries = new Map();
     let readoutCleanups = [];
     let wfRafId = null;
     let wfWatchdogId = null;
@@ -3885,9 +3961,21 @@
     }
 
     function clearStripCleanups() {
-      while (stripCleanups.length) {
-        const fn = stripCleanups.pop();
-        try { fn(); } catch { }
+      for (const entry of activeStripEntries.values()) {
+        try { entry?.cleanup?.(); } catch { }
+      }
+      activeStripEntries.clear();
+    }
+
+    function pruneDetachedStripEntries(liveSet) {
+      for (const [el, entry] of activeStripEntries.entries()) {
+        const stillLive = liveSet
+          ? liveSet.has(el)
+          : Boolean(el && rootEl?.contains?.(el) && (rootEl.isConnected === false || el.isConnected !== false));
+        if (!stillLive) {
+          try { entry?.cleanup?.(); } catch { }
+          activeStripEntries.delete(el);
+        }
       }
     }
 
@@ -4026,10 +4114,45 @@
     }
 
     /**
-     * 为横向溢出容器绑定鼠标拖动平移 + 触屏纵滑保留 + 松手防误触点击。
+     * 为单行横向胶囊条接入共享 AGHStripNav（边缘渐隐、< / > 按钮、非 Ctrl 滚轮横滚、拖拽平移），
+     * 已绑定的活跃节点原地复用并仅刷新溢出态（不重排 DOM、不重置 scrollLeft）；
+     * 多行对战矩阵表（data-spd-hstrip="matrix"）或无 AGHStripNav 环境回退到轻量指针拖拽，避免箭头遮挡表格。
      */
     function bindDragScrollStrip(stripEl) {
       if (!stripEl || typeof stripEl.addEventListener !== 'function') return;
+      const existing = activeStripEntries.get(stripEl);
+      if (existing) {
+        try { existing.handle?.update?.(); } catch { }
+        return;
+      }
+      try { stripEl.classList?.add?.('scrollbar-none'); } catch { }
+      const stripMode = stripEl.getAttribute?.('data-spd-hstrip') || '';
+      const hstripApi = stripMode !== 'matrix'
+        ? ((win && win.AGHStripNav)
+          || (typeof AGHStripNav !== 'undefined' && AGHStripNav)
+          || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav)
+          || null)
+        : null;
+      if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
+        const handle = hstripApi.enhanceHorizontalStrip(stripEl, {
+          showButtons: true,
+          stepPx: 150,
+          doc,
+          win
+        });
+        if (handle && typeof handle.dispose === 'function') {
+          activeStripEntries.set(stripEl, {
+            handle,
+            cleanup: () => {
+              try { handle.dispose(); } catch { }
+            }
+          });
+          if (stripEl.classList?.contains?.('ag-spd-seg')) {
+            syncSegmentedIndicator(stripEl, true);
+          }
+          return;
+        }
+      }
       let dragging = false;
       let moved = false;
       let startX = 0;
@@ -4092,10 +4215,13 @@
       stripEl.addEventListener('pointerdown', onPointerDown);
       stripEl.addEventListener('click', onClickCapture, true);
 
-      stripCleanups.push(() => {
-        unbindWin();
-        stripEl.removeEventListener('pointerdown', onPointerDown);
-        stripEl.removeEventListener('click', onClickCapture, true);
+      activeStripEntries.set(stripEl, {
+        handle: null,
+        cleanup: () => {
+          unbindWin();
+          stripEl.removeEventListener('pointerdown', onPointerDown);
+          stripEl.removeEventListener('click', onClickCapture, true);
+        }
       });
     }
 
@@ -4431,7 +4557,7 @@
       const listEl = menuEl.querySelector('[data-spd-picker-groups]');
       if (!listEl) return;
       if (!filteredGroups.length) {
-        listEl.innerHTML = `<div style="padding:18px 8px; text-align:center; opacity:0.65;">${escHtml(copy.libNoMatch)}</div>`;
+        listEl.innerHTML = `<div class="ag-spd-picker-empty">${escHtml(copy.libNoMatch)}</div>`;
         return;
       }
 
@@ -4486,7 +4612,7 @@
       menu.setAttribute('data-theme', resolveCurrentTheme());
       menu.innerHTML = `
         <div class="ag-spd-picker-head">
-          <span style="font-size:11px; opacity:0.78;">${escHtml(copy.pickerHeaderHint)}</span>
+          <span class="ag-spd-picker-head-hint">${escHtml(copy.pickerHeaderHint)}</span>
           <button type="button" class="ag-spd-picker-mini-btn" data-spd-picker-act="close">${escHtml(copy.libDone)}</button>
         </div>
         <input type="text" class="ag-spd-picker-search" data-spd-picker-search="true" value="${escHtml(state.pickerSearch)}" placeholder="${escHtml(copy.libSearchPlaceholder)}" />
@@ -4947,7 +5073,7 @@
 
       dateBarEl.innerHTML = `
         <div class="ag-spd-date-top">
-          <div class="ag-spd-seg ag-spd-hstrip" role="group" data-spd-date-presets="true" data-spd-hstrip="true" aria-label="${escHtml(copy.dateRangeLabel)}">
+          <div class="ag-spd-seg ag-spd-hstrip scrollbar-none" role="group" data-spd-date-presets="true" data-spd-hstrip="true" aria-label="${escHtml(copy.dateRangeLabel)}">
             ${DATE_PRESETS.map((pk) => `
               <button type="button" class="ag-spd-seg-btn ${state.filters.dateRange === pk ? 'is-active' : ''}"
                 data-spd-act="date-preset" data-val="${pk}" aria-pressed="${state.filters.dateRange === pk ? 'true' : 'false'}">
@@ -5218,7 +5344,7 @@
             <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="clear" style="color:var(--spd-text-sec);">${escHtml(copy.presetClear)}</button>
           </div>
         </div>
-        <div class="ag-spd-chips ag-spd-hstrip" data-spd-chips="true" data-spd-hstrip="true">${chipsHtml}</div>
+        <div class="ag-spd-chips ag-spd-hstrip scrollbar-none" data-spd-chips="true" data-spd-hstrip="true">${chipsHtml}</div>
       `;
       if (activePopoverType === 'picker' && activePopoverEl) {
         const nextTrig = dockEl.querySelector('[data-spd-picker-trigger]');
@@ -5226,9 +5352,10 @@
       }
     }
     function attachInteractiveBars() {
-      clearStripCleanups();
+      const liveStrips = Array.from(rootEl.querySelectorAll('[data-spd-hstrip]'));
+      pruneDetachedStripEntries(new Set(liveStrips));
       clearReadoutCleanups();
-      rootEl.querySelectorAll('[data-spd-hstrip]').forEach((el) => bindDragScrollStrip(el));
+      liveStrips.forEach((el) => bindDragScrollStrip(el));
       rootEl.querySelectorAll('[data-spd-readout-bar]').forEach((el) => bindReadoutBar(el));
     }
 
@@ -6209,7 +6336,7 @@
             <div style="min-width:0">
               ${summaryHtml}
               <div class="ag-spd-note" style="margin-bottom:4px">${escHtml(matrixHint)}</div>
-              <div class="ag-spd-hstrip" data-spd-hstrip="true">
+              <div class="ag-spd-hstrip scrollbar-none" data-spd-hstrip="matrix">
                 <div class="ag-spd-stack" style="width:100%;gap:5px;min-width:${164 + 48 * matrixCols.length}px">
                   <div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${matrixCols.length},minmax(44px,1fr))">
                     <b>${escHtml(rules[rule])}</b>
@@ -6769,7 +6896,7 @@
         hasCrossDragCleanup: Boolean(crossDragCleanup),
         hasDateDragCleanup: Boolean(dateDragCleanup),
         hasOpenPopover: Boolean(activePopoverEl),
-        stripCleanupCount: stripCleanups.length,
+        stripCleanupCount: activeStripEntries.size,
         readoutCleanupCount: readoutCleanups.length,
         wfRaceRunning: state.wfRaceRunning,
         hasWfRaf: wfRafId !== null,

@@ -1147,3 +1147,57 @@ test('Issue #350: universal solveContrastColor guarantees WCAG AA across 6 train
   }
   sb.setCustomColor('panelBg', '');
 });
+
+test('Issue #350 follow-up: model-speed-compare, heatmap and usage-billing consume popover/control tokens with light specificity, bumped style versions and clean fallbacks', () => {
+  const rootDir = path.join(__dirname, '..');
+  const spdSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/model-speed-compare.js'), 'utf8');
+  const hmSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/heatmap.js'), 'utf8');
+  const ubSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/usage-billing-center.js'), 'utf8');
+
+  // Style versions bumped so live hot-injection refreshes cached <style> nodes
+  assert.doesNotMatch(spdSrc, /const STYLE_VERSION = '3\.1\.0';/, 'model-speed-compare STYLE_VERSION must be bumped');
+  assert.doesNotMatch(hmSrc, /const OM_PROFILE_HM_STYLE_VER = 'v1\.0\.72-custom-pickers-neutral-crosshair';/, 'heatmap OM_PROFILE_HM_STYLE_VER must be bumped');
+
+  // model-speed-compare floating menu & picker tokens + light specificity + AA fallbacks + ui-feedback-compatible focus rules
+  assert.match(spdSrc, /\.ag-spd-floating-menu\s*\{[^}]*background:\s*var\(--ag-panel-popover-bg,/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s*\{[^}]*background:\s*var\(--ag-panel-popover-bg,/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s+\.ag-ts-check\s*\{[^}]*#047857/);
+  assert.match(spdSrc, /\.ag-spd-picker-search::placeholder\s*\{[^}]*color:\s*var\(--ag-host-placeholder,/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s+\.ag-spd-picker-search::placeholder\s*\{[^}]*#575d6b/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s+\.ag-spd-picker-head-hint,[\s\S]*?\{[^}]*#525866/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\s+\.ag-spd-picker-search:focus-visible\s*\{[^}]*border-color:\s*var\(--ag-host-fg,/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s+\.ag-spd-picker-search:focus-visible\s*\{[^}]*border-color:\s*var\(--ag-host-fg,\s*#18181b\)/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\s+button\.ag-spd-picker-mini-btn:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ag-host-accent-border,/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\s+button\.ag-spd-tier-pill:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ag-host-accent-border,/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s+\.ag-spd-tier-pill\[aria-pressed="true"\]\s*\{[^}]*border-color:\s*var\(--ag-host-accent-border,\s*#059669\)/);
+  assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s+\.ag-spd-tier-pill\.is-zero\[aria-pressed="true"\]\s*\{[^}]*color:\s*var\(--ag-host-accent-on-soft,\s*#065f46\)/);
+  const pickerMiniBlock = spdSrc.match(/\.ag-spd-picker-mini-btn\s*\{[^}]*\}/)?.[0] || '';
+  assert.ok(pickerMiniBlock, '.ag-spd-picker-mini-btn CSS block must exist');
+  assert.doesNotMatch(pickerMiniBlock, /opacity:\s*0\./, '.ag-spd-picker-mini-btn must not dim text with bare opacity');
+  const tierCountBlock = spdSrc.match(/\.ag-spd-tier-count\s*\{[^}]*\}/)?.[0] || '';
+  assert.ok(tierCountBlock, '.ag-spd-tier-count CSS block must exist');
+  assert.doesNotMatch(tierCountBlock, /opacity:\s*0\./, '.ag-spd-tier-count must not dim text with bare opacity');
+
+  // heatmap adjacent segmented controls unified to 999px pills without bare opacity + themed popover vars preserving hover/active hierarchy
+  assert.match(hmSrc, /--om-hm-popover-bg:\s*var\(--ag-panel-popover-bg,\s*#18191D\)/);
+  assert.match(hmSrc, /--om-hm-popover-bg:\s*var\(--ag-panel-popover-bg,\s*#ffffff\)/);
+  assert.match(hmSrc, /--om-hm-popover-item-hover:\s*color-mix\(in srgb,\s*var\(--ag-host-fg,\s*#ffffff\)\s*7%,\s*transparent\)/);
+  assert.match(hmSrc, /--om-hm-popover-item-active-bg:\s*color-mix\(in srgb,\s*var\(--ag-host-fg,\s*#ffffff\)\s*13%,\s*transparent\)/);
+  assert.match(hmSrc, /--om-hm-popover-item-active-border:\s*color-mix\(in srgb,\s*var\(--ag-host-control-border,/);
+  const subPillsBlock = hmSrc.match(/\.om-v-subbar-pills\s*\{[^}]*\}/)?.[0] || '';
+  assert.ok(subPillsBlock, '.om-v-subbar-pills CSS block must exist');
+  assert.match(subPillsBlock, /border-radius:\s*999px/, '.om-v-subbar-pills must match adjacent .om-hm-ranges 999px capsule radius');
+  const subBtnBlock = hmSrc.match(/\.om-v-subbar-btn\s*\{[^}]*\}/)?.[0] || '';
+  assert.ok(subBtnBlock, '.om-v-subbar-btn CSS block must exist');
+  assert.match(subBtnBlock, /border-radius:\s*999px/, '.om-v-subbar-btn must match adjacent .om-hm-range-btn 999px radius');
+  assert.doesNotMatch(subBtnBlock, /opacity:\s*0\./, '.om-v-subbar-btn must use --om-hm-muted instead of bare opacity');
+
+  // usage-billing-center dropdown popover & isolated --menu-hover consume #350 surface tokens without altering page-canvas --hover
+  assert.match(ubSrc, /--menu:var\(--ag-panel-popover-bg,#252528\)/);
+  assert.match(ubSrc, /--menu:var\(--ag-panel-popover-bg,#FFFFFF\)/);
+  assert.match(ubSrc, /--menu-bd:var\(--ag-host-control-border,/);
+  assert.match(ubSrc, /--menu-hover:var\(--ag-panel-row-bg,/);
+  assert.match(ubSrc, /--hover:rgba\(255,255,255,\.06\)/);
+  assert.match(ubSrc, /\.ub \.dd-opt:hover\s*\{background:var\(--menu-hover\)\}/);
+  assert.match(ubSrc, /\.ub \.dd-opt:focus-visible\s*\{outline:none;background:var\(--menu-hover\)\}/);
+});
