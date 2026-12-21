@@ -2488,26 +2488,9 @@
       }
       html += buildRzHandles('overview-kpi', cardMode);
       const tops = Array.from(e.querySelectorAll('.fsp-bd')).map((b) => b.scrollTop);
-      try { st.pstripHandle?.dispose?.(); } catch { }
-      st.pstripHandle = null;
       e.innerHTML = html;
       st.canvasListDirty = true;
       e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
-      try {
-        const pstripEl = e.querySelector?.('.fsp-pstrip');
-        const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
-        if (pstripEl && hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
-          st.pstripHandle = hstripApi.enhanceHorizontalStrip(pstripEl, { showButtons: true, stepPx: 140 });
-          if (st.pstripHandle && !st.pstripCleanupBound) {
-            st.pstripCleanupBound = true;
-            st.boundCleanups.push(() => {
-              st.pstripCleanupBound = false;
-              try { st.pstripHandle?.dispose?.(); } catch { }
-              st.pstripHandle = null;
-            });
-          }
-        }
-      } catch { }
     }
 
     // ==================== 卡片 2: 请求明细 (request-cost) ====================
@@ -9762,18 +9745,6 @@
         + `<span class="fsp-mu">${escHtml(tr('fsp.fs.switchLabel'))}</span>`
         + FULL_PANEL_CARD_META.map((m) => `<button type="button" class="fsp-fspill${st.fsId === m.id ? ' fsp-on' : ''}" data-fsp-fsgo="${escHtml(m.id)}" aria-pressed="${st.fsId === m.id ? 'true' : 'false'}">${escHtml(tr(m.titleKey))}</button>`).join('')
         + `<span class="fsp-fstag">${escHtml(tr('fsp.fs.specTag'))}</span>`;
-      try {
-        const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
-        if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
-          const h = hstripApi.enhanceHorizontalStrip(fb, { showButtons: false, stepPx: 140 });
-          if (h && !st.fsBarStripBound) {
-            st.fsBarStripBound = true;
-            st.boundCleanups.push(() => { st.fsBarStripBound = false; h.dispose(); });
-          } else {
-            h?.update?.();
-          }
-        }
-      } catch { }
     }
 
     function renderFilterBar() {

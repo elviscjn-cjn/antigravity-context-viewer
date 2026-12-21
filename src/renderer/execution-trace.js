@@ -2163,7 +2163,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     };
 
     if (!snap || (!snap.hasAnyData && !snap.isRunning)) {
-      disposeKxPipelineStrip();
       const empty = mk('div', 'om-trace-empty');
       empty.appendChild(mk('div', 'om-trace-empty-title', tx('kernelXray.emptyTitle')));
       empty.appendChild(mk('div', '', tx('kernelXray.emptyDesc')));
@@ -2171,7 +2170,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       return;
     }
 
-    disposeKxPipelineStrip();
     const frag = doc.createDocumentFragment();
 
     // 1. 顶部实时/就绪摘要条
@@ -2477,17 +2475,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     frag.appendChild(stepsCard);
 
     xrayStage.replaceChildren(frag);
-    try {
-      const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
-      if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function' && pipe.parentNode && pipe.parentNode.nodeType !== 11) {
-        st.kxPipelineStripHandle = hstripApi.enhanceHorizontalStrip(pipe, { showButtons: true, stepPx: 140 });
-      }
-    } catch { }
-  }
-
-  function disposeKxPipelineStrip() {
-    try { st.kxPipelineStripHandle?.dispose?.(); } catch { }
-    st.kxPipelineStripHandle = null;
   }
 
   function renderAll() {
@@ -2529,7 +2516,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       return;
     }
     st.renderCount += 1;
-    disposeKxPipelineStrip();
 
     const labels = {
       duration: copy.modeDuration,
@@ -2662,7 +2648,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     if (st.disposed) return;
     st.disposed = true;
     st.active = false;
-    disposeKxPipelineStrip();
     if (st.rafId != null) {
       win?.cancelAnimationFrame?.(st.rafId);
       st.rafId = null;

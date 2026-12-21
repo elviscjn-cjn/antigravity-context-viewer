@@ -915,11 +915,13 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   handle.dispose();
   assert.equal(strip.parentElement, hostBox);
 
-  // Source contracts for wired modules in this branch
+  // Source contracts: all compact strips opt out of Antigravity host overlay scrollbars via scrollbar-none + !important hiding,
+  // without wrapping native strips in AGHStripNav floating arrow buttons; hstrip-nav itself uses margin: auto 0 (no translateY sink on :active).
   const checks = [
     ['src/renderer/hstrip-nav.js', /#ffffff/],
     ['src/renderer/hstrip-nav.js', /accountsPage\.pagePrev/],
     ['src/renderer/hstrip-nav.js', /accountsPage\.pageNext/],
+    ['src/renderer/hstrip-nav.js', /top:\s*0;\s*bottom:\s*0;\s*margin:\s*auto 0;/],
     ['scripts/build-renderer.js', /hstrip-nav\.js/],
     ['src/renderer/sidebar-status.js', /\.ag-sb-filter-strip::-webkit-scrollbar\s*\{[^}]*!important/],
     ['src/renderer/sidebar-status.js', /ag-sb-filter-strip scrollbar-none/],
@@ -927,17 +929,30 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
     ['src/renderer/plan-page-redesign.js', /ag-pw-chips scrollbar-none/],
     ['src/renderer/execution-trace.js', /\.om-kx-pipeline::-webkit-scrollbar\s*\{[^}]*!important/],
     ['src/renderer/execution-trace.js', /om-kx-pipeline scrollbar-none/],
-    ['src/renderer/execution-trace.js', /disposeKxPipelineStrip\(\)/],
+    ['src/renderer/styles.css', /\.fsp-fsbar::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/styles.css', /\.fsp-pstrip::-webkit-scrollbar\s*\{[^}]*!important/],
     ['src/renderer/full-session-panel.js', /fsp-pstrip scrollbar-none/],
-    ['src/renderer/full-session-panel.js', /pstripHandle\s*=\s*hstripApi\.enhanceHorizontalStrip/],
+    ['src/renderer/full-session-panel.js', /fb\.classList\?\.add\?\.\('scrollbar-none'\)/],
     ['src/renderer/model-speed-compare.js', /\.ag-spd-hstrip::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/model-speed-compare.js', /ag-spd-seg ag-spd-hstrip scrollbar-none/],
     ['src/renderer/model-speed-compare.js', /ag-spd-chips ag-spd-hstrip scrollbar-none/],
-    ['src/renderer/model-speed-compare.js', /hstripApi\.enhanceHorizontalStrip\(stripEl/]
+    ['src/renderer/model-speed-compare.js', /ag-spd-hstrip scrollbar-none" data-spd-hstrip="true"/]
   ];
   for (const [rel, rx] of checks) {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert.match(src, rx, `${rel} must match ${rx}`);
   }
+  for (const rel of [
+    'src/renderer/sidebar-status.js',
+    'src/renderer/plan-page-redesign.js',
+    'src/renderer/execution-trace.js',
+    'src/renderer/full-session-panel.js',
+    'src/renderer/model-speed-compare.js'
+  ]) {
+    const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+    assert.doesNotMatch(src, /enhanceHorizontalStrip/, `${rel} must keep native strip layout + scrollbar-none without AGHStripNav floating arrow buttons`);
+  }
   const hstripSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/hstrip-nav.js'), 'utf8');
   assert.doesNotMatch(hstripSrc, /'Scroll left'|'Scroll right'|"Scroll left"|"Scroll right"/);
+  assert.doesNotMatch(hstripSrc, /translateY\(-50%\)/, 'hstrip-nav buttons must not use translateY(-50%) that gets overridden into a downward sink by ui-feedback button:active');
 });

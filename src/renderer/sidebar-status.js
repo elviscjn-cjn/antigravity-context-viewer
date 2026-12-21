@@ -1659,7 +1659,6 @@
 
     function removeFilterBar() {
       if (filterWrapEl) {
-        try { filterWrapEl.querySelector?.('.ag-sb-filter-strip')?.__agHStripNavHandle?.dispose?.(); } catch { }
         try { filterWrapEl.remove(); } catch { }
         filterWrapEl = null;
       }
@@ -1743,7 +1742,6 @@
       const copy = getSidebarStatusCopy(currentLang);
       const prevStrip = filterWrapEl?.querySelector?.('.ag-sb-filter-strip') || null;
       const prevScrollLeft = Number(prevStrip?.scrollLeft || 0);
-      try { prevStrip?.__agHStripNavHandle?.dispose?.(); } catch { }
       const strip = doc.createElement('div');
       strip.className = 'ag-sb-filter-strip scrollbar-none';
       strip.setAttribute('role', 'toolbar');
@@ -1854,12 +1852,6 @@
       if (prevScrollLeft > 0) {
         try { strip.scrollLeft = prevScrollLeft; } catch { }
       }
-      try {
-        const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
-        if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
-          hstripApi.enhanceHorizontalStrip(strip, { showButtons: true, stepPx: 120 });
-        }
-      } catch { }
     }
 
     function syncAll(rowsOverride = null) {

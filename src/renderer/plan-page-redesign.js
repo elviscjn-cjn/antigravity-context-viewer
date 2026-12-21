@@ -2357,12 +2357,6 @@
       this.qEl = q('[data-r="q"]');
       this.cntEl = q('[data-r="cnt"]');
       this.chipsEl = q('[data-r="chips"]');
-      try {
-        const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
-        if (this.chipsEl && hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
-          this.chipsStripHandle = hstripApi.enhanceHorizontalStrip(this.chipsEl, { showButtons: true, stepPx: 140 });
-        }
-      } catch { }
       this.vpEl = q('[data-r="vp"]');
       this.layerEl = q('[data-r="layer"]');
       this.arrowEl = q('[data-r="arrow"]');
@@ -2946,8 +2940,6 @@
       this.destroyed = true;
       this.dragging = false;
       this._vpRect = null;
-      try { this.chipsStripHandle?.dispose?.(); } catch { }
-      this.chipsStripHandle = null;
       this.detachWindowDragListeners();
       const cafFn = this.win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
       if (this.raf && cafFn) {

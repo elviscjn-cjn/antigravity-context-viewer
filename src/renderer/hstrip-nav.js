@@ -88,8 +88,9 @@
     }
     .ag-hstrip-btn {
       position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
+      top: 0;
+      bottom: 0;
+      margin: auto 0;
       z-index: 6;
       display: none;
       align-items: center;
@@ -119,7 +120,7 @@
       color: var(--ag-hs-btn-fg);
     }
     .ag-hstrip-btn:active {
-      transform: translateY(-50%) scale(0.94);
+      transform: scale(0.94);
     }
     .ag-hstrip-btn:focus-visible {
       outline: 2px solid var(--ag-host-control-border, var(--ag-hs-btn-fg));
