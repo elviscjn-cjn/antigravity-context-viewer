@@ -3533,4 +3533,40 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   const settings = collector.getPluginSettings(agDir);
   assert.equal(settings.composerDraftFolder, settings.composerDraftMeta.folderLabel);
   assert.equal(settings.composerDraftMeta.draftCount, 1);
+
+  // Same-millisecond concurrent save during chunked upload must preserve newer text & truncated flag
+  const sameMsScope = 'conv-chunk-samems';
+  const sameTs = Date.now() - 2000;
+  const b2 = collector.handleComposerDraftFile({
+    action: 'beginAttachment',
+    scopeKey: sameMsScope,
+    name: 'clip.mp4',
+    size: 8,
+    text: 'snapshot-v1',
+    updatedAt: sameTs
+  }, { agDir });
+  assert.equal(b2.ok, true);
+  assert.equal(collector.handleComposerDraftFile({
+    action: 'appendAttachment', scopeKey: sameMsScope, token: b2.token, offset: 0, data: Buffer.alloc(8, 0x42)
+  }, { agDir }).ok, true);
+  assert.equal(collector.handleComposerDraftsAction({
+    action: 'save', scopeKey: sameMsScope, text: 'same-ms-newer-text', updatedAt: sameTs, truncated: true
+  }, { agDir }).ok, true);
+  const f2 = collector.handleComposerDraftFile({ action: 'finishAttachment', scopeKey: sameMsScope, token: b2.token }, { agDir });
+  assert.equal(f2.ok, true);
+  const after2 = collector.handleComposerDraftsAction({ action: 'get', scopeKey: sameMsScope }, { agDir });
+  assert.equal(after2.draft.text, 'same-ms-newer-text');
+  assert.equal(after2.draft.truncated, true);
+
+  // Externally removed cleanup directory must yield identical non-pending label in both folderLabel & locationMeta
+  const locPath = path.join(agDir, 'composer_drafts_location.json');
+  const goneCleanupDir = path.join(agDir, 'removed-old-location', 'composer-drafts');
+  fs.writeFileSync(locPath, JSON.stringify({
+    version: 1,
+    id: '0123456789abcdef0123456789abcdef',
+    active: null,
+    cleanup: { dir: goneCleanupDir, id: 'fedcba9876543210fedcba9876543210' }
+  }), 'utf8');
+  assert.equal(collector.getComposerDraftFolderLabel(agDir), 'default');
+  assert.equal(collector.getComposerDraftLocationMeta(agDir).folderLabel, 'default');
 });

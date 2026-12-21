@@ -1465,6 +1465,9 @@
       if (!enabled || disposed || !started) return;
       const key = normalizeStrictScopeKey(scopeKey);
       if (!key) return;
+      if (pendingDraftPayload && pendingDraftPayload.scopeKey !== key) {
+        flushPendingDraft({ skipLiveCheck: true });
+      }
       remoteFetchSeq += 1;
       const now = nowFn();
       // A fixed checkpoint also protects a long uninterrupted typing session.
@@ -1565,6 +1568,7 @@
       } catch { }
       wrapEl.style.left = '50%';
       wrapEl.style.bottom = `${bottomOffset}px`;
+      wrapEl.style.width = '';
       wrapEl.style.transform = 'translateX(-50%)';
       if (previewEl && previewEl.style) {
         previewEl.style.maxHeight = `${Math.max(88, Math.min(200, vh - bottomOffset - 64))}px`;
