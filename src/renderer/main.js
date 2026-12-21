@@ -2978,6 +2978,9 @@
       if (!targetNode && typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.notifyThemeChange === 'function') {
         dynamicBgCtrl.notifyThemeChange();
       }
+      if (typeof syncFounderGoldThemeAttrs === 'function') {
+        syncFounderGoldThemeAttrs(targetNode);
+      }
       if (!targetNode && typeof sessionExportCtrl !== 'undefined' && sessionExportCtrl) {
         try { sessionExportCtrl.syncAccent?.(); } catch { }
       }
@@ -37738,6 +37741,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { composerDraftsCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { mediaLightboxCtrl?.setConfig({ lang: currentPanelLanguage }); } catch { }
     try { codeBlockCollapseCtrl?.setLang?.(currentPanelLanguage); } catch { }
+    try { if (typeof renderAllStarBadgeViews === 'function') renderAllStarBadgeViews(); } catch { }
   }
 
   for (const [langCode, btn] of Object.entries(panelLangBtns)) {
@@ -42956,11 +42960,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (settingsRes.contextPreferences && typeof settingsRes.contextPreferences === 'object') {
           contextPreferencesMap = { ...settingsRes.contextPreferences };
         }
+        if (settingsRes.starBadge || settingsRes.uiPreferences?.starBadge) {
+          applyStarBadgeState(settingsRes.starBadge || settingsRes.uiPreferences?.starBadge, { persist: false, fromHostRestore: true });
+        }
         if (typeof window !== 'undefined') {
           window.__AGContextMeterSettings = {
             ...(window.__AGContextMeterSettings || {}),
             ok: true,
             ...(settingsRes.customPlan ? { customPlan: { ...settingsRes.customPlan } } : {}),
+            ...(settingsRes.starBadge ? { starBadge: { ...settingsRes.starBadge } } : {}),
             uiPreferences: { ...(settingsRes.uiPreferences || {}) },
             contextScopeMode,
             contextUnifiedPreference: { ...contextUnifiedPreference },
@@ -44394,6 +44402,289 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_TYPING_PREDICTOR_MODULE */
   /* @INSERT_COMPOSER_DRAFTS_MODULE */
   /* @INSERT_DYNAMIC_BG_MODULE */
+  /* @INSERT_STAR_FOUNDER_BADGE_MODULE */
+  const STAR_BADGE_MOD = (typeof globalThis !== 'undefined' && globalThis.AGStarFounderBadge)
+    || (typeof window !== 'undefined' && window.AGStarFounderBadge)
+    || null;
+  const STAR_BADGE_STORAGE_KEY = STAR_BADGE_MOD?.STAR_BADGE_LOCAL_KEY || 'ag_star_founder_badge_v1';
+  const normalizeStarBadgeLocal = (raw) => (
+    typeof STAR_BADGE_MOD?.normalizeStarBadgeState === 'function'
+      ? STAR_BADGE_MOD.normalizeStarBadgeState(raw)
+      : {
+        username: '',
+        claimed: false,
+        badgeNumber: null,
+        tier: null,
+        starredAt: null,
+        claimedAt: null,
+        founderThemeActive: false,
+        hideCornerProgress: false,
+        cachedStars: null,
+        cachedAt: 0
+      }
+  );
+  function readInitialStarBadgeState() {
+    try {
+      const hostBoot = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
+        || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
+      const fromHost = hostBoot?.starBadge || hostBoot?.uiPreferences?.starBadge || null;
+      if (fromHost && typeof fromHost === 'object') {
+        return normalizeStarBadgeLocal(fromHost);
+      }
+    } catch { }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(STAR_BADGE_STORAGE_KEY);
+        if (raw) return normalizeStarBadgeLocal(JSON.parse(raw));
+      }
+    } catch { }
+    return normalizeStarBadgeLocal(null);
+  }
+  let starBadgeState = readInitialStarBadgeState();
+  let starBadgeBusy = false;
+  let starBadgeStatusMessage = '';
+  let starBadgeStatusTone = '';
+  let starBadgeReturnSource = null;
+  let starBadgePanelCtrl = null;
+  let starBadgeDocumentStyleInjected = false;
+
+  function ensureStarBadgeCompactHostStyle() {
+    if (starBadgeDocumentStyleInjected || typeof document === 'undefined' || !document.head) return;
+    if (!STAR_BADGE_MOD || typeof STAR_BADGE_MOD.buildStarBadgeCss !== 'function') return;
+    try {
+      if (!document.getElementById('ag-star-founder-badge-doc-style')) {
+        const st = document.createElement('style');
+        st.id = 'ag-star-founder-badge-doc-style';
+        st.textContent = STAR_BADGE_MOD.buildStarBadgeCss();
+        document.head.appendChild(st);
+      }
+      starBadgeDocumentStyleInjected = true;
+    } catch { }
+  }
+
+  function syncFounderGoldThemeAttrs(targetNode = null) {
+    if (!STAR_BADGE_MOD || typeof STAR_BADGE_MOD.applyFounderGoldThemeAttrs !== 'function') return false;
+    const targets = targetNode
+      ? [targetNode]
+      : [
+        host,
+        shadow?.getElementById?.('panel'),
+        hostSettingsCtrl?.getPageHost?.(),
+        hostSettingsCtrl?.getCompactPageHost?.(),
+        hostSettingsCtrl?.getAccountsPageHost?.(),
+        hostSettingsCtrl?.getModelsPageHost?.(),
+        hostSettingsCtrl?.getComposerGlowPageHost?.(),
+        compactRightPaneCtrl?.getHostElement?.(),
+        typeof document !== 'undefined' ? document.getElementById?.('ag-compact-right-pane-root') : null
+      ].filter(Boolean);
+    return STAR_BADGE_MOD.applyFounderGoldThemeAttrs(targets, starBadgeState, {
+      document: typeof document !== 'undefined' ? document : null
+    });
+  }
+
+  function renderAllStarBadgeViews() {
+    ensureStarBadgeCompactHostStyle();
+    syncFounderGoldThemeAttrs();
+    if (starBadgePanelCtrl && typeof starBadgePanelCtrl.render === 'function') {
+      starBadgePanelCtrl.render(starBadgeState, {
+        busy: starBadgeBusy,
+        statusMessage: starBadgeStatusMessage,
+        statusTone: starBadgeStatusTone
+      });
+    }
+    try { syncHostSettingsUi(); } catch { }
+    try {
+      if (displayMode === 'compact' && typeof syncCompactRightPaneAndTopbar === 'function') {
+        syncCompactRightPaneAndTopbar({ force: true });
+      }
+    } catch { }
+  }
+
+  function applyStarBadgeState(nextRaw, opts = {}) {
+    const merged = opts.isPatch === true
+      ? { ...starBadgeState, ...(nextRaw && typeof nextRaw === 'object' ? nextRaw : {}) }
+      : nextRaw;
+    starBadgeState = normalizeStarBadgeLocal(merged);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STAR_BADGE_STORAGE_KEY, JSON.stringify(starBadgeState));
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+        window.__AGContextMeterSettings.starBadge = { ...starBadgeState };
+        if (window.__AGContextMeterSettings.uiPreferences && typeof window.__AGContextMeterSettings.uiPreferences === 'object') {
+          window.__AGContextMeterSettings.uiPreferences.starBadge = { ...starBadgeState };
+        }
+      }
+    } catch { }
+    if (opts.persist === true) {
+      if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+        void saveSettingsPayloadBridge({ starBadge: starBadgeState }).catch(() => { });
+      }
+    }
+    renderAllStarBadgeViews();
+    return { ...starBadgeState };
+  }
+
+  async function refreshStarBadgeStatusFromHost(opts = {}) {
+    if (state.disposed) return { ok: true, starBadge: { ...starBadgeState }, degraded: true };
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getStarBadgeStatus === 'function')
+        ? () => window.contextMeterAPI.getStarBadgeStatus({ force: Boolean(opts.force), offlineOnly: Boolean(opts.offlineOnly) })
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) {
+        renderAllStarBadgeViews();
+        return { ok: true, starBadge: { ...starBadgeState }, degraded: true };
+      }
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/star-badge-status',
+        liveBody: { force: Boolean(opts.force), offlineOnly: Boolean(opts.offlineOnly) }
+      });
+      const res = out?.result;
+      if (res && res.starBadge && typeof res.starBadge === 'object') {
+        applyStarBadgeState(res.starBadge, { persist: false, fromHostRestore: true });
+      }
+      return res || { ok: true, starBadge: { ...starBadgeState }, degraded: true };
+    } catch {
+      // 离线/限流/超时全静默降级，绝不弹任何报错窗
+      renderAllStarBadgeViews();
+      return { ok: true, starBadge: { ...starBadgeState }, degraded: true };
+    }
+  }
+
+  async function verifyStarBadgeFromUi(payload = {}) {
+    if (starBadgeBusy) return null;
+    const username = String(payload?.username || '').trim();
+    const activateTheme = Boolean(payload?.activateTheme === true || starBadgeReturnSource);
+    starBadgeBusy = true;
+    starBadgeStatusMessage = t('starBadge.card.verifying');
+    starBadgeStatusTone = '';
+    renderAllStarBadgeViews();
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.verifyStarBadge === 'function')
+        ? () => window.contextMeterAPI.verifyStarBadge({ username, activateTheme })
+        : null;
+      let res = null;
+      if (ipcFn || hasLiveHttpBridge()) {
+        const out = await callBackendWithPriority({
+          ipcCall: ipcFn,
+          liveRoute: '/star-badge-verify',
+          liveBody: { username, activateTheme }
+        });
+        res = out?.result || null;
+      } else {
+        res = { ok: false, reason: 'network_error' };
+      }
+      starBadgeBusy = false;
+      if (res && res.ok && res.starBadge) {
+        starBadgeStatusTone = 'ok';
+        starBadgeStatusMessage = STAR_BADGE_MOD?.mapVerifyReasonToMessage?.(res, t) || '';
+        applyStarBadgeState(res.starBadge, { persist: false });
+      } else {
+        starBadgeStatusTone = 'warn';
+        starBadgeStatusMessage = STAR_BADGE_MOD?.mapVerifyReasonToMessage?.(res, t) || '';
+        renderAllStarBadgeViews();
+      }
+      return res;
+    } catch {
+      starBadgeBusy = false;
+      starBadgeStatusTone = 'warn';
+      starBadgeStatusMessage = STAR_BADGE_MOD?.mapVerifyReasonToMessage?.({ ok: false, reason: 'network_error' }, t) || '';
+      renderAllStarBadgeViews();
+      return { ok: false, reason: 'network_error' };
+    }
+  }
+
+  function toggleFounderGoldThemeFromUi() {
+    if (!starBadgeState.claimed) {
+      jumpToStarBadgeClaimFromUi({ from: 'appearance-theme' });
+      return false;
+    }
+    const nextActive = !starBadgeState.founderThemeActive;
+    applyStarBadgeState({ founderThemeActive: nextActive }, { isPatch: true, persist: true });
+    return nextActive;
+  }
+
+  function jumpToStarBadgeClaimFromUi(opts = {}) {
+    const from = String(opts?.from || 'appearance-theme');
+    starBadgeReturnSource = { from };
+    if (from === 'composer-glow') {
+      try {
+        hostSettingsCtrl?.openHostSettingsPage?.({
+          page: 'settings',
+          subpage: 'appearance',
+          targetId: 'ag-ns-star-badge-card',
+          highlightTarget: true
+        });
+      } catch { }
+    }
+    renderAllStarBadgeViews();
+    const focusLater = () => {
+      try {
+        const hsRoot = hostSettingsCtrl?.getPageRoot?.();
+        if (hsRoot) STAR_BADGE_MOD?.focusStarBadgeClaimCard?.(hsRoot);
+      } catch { }
+    };
+    setTimeout(focusLater, 40);
+  }
+
+  function backFromStarBadgeClaimToPrev() {
+    const prev = starBadgeReturnSource;
+    starBadgeReturnSource = null;
+    renderAllStarBadgeViews();
+    if (!prev) return;
+    if (prev.from === 'composer-glow') {
+      try {
+        hostSettingsCtrl?.openHostSettingsPage?.({
+          page: 'composer-glow',
+          targetId: 'ag-cg-row-preset',
+          highlightTarget: true
+        });
+      } catch { }
+    } else {
+      try {
+        const hsRoot = hostSettingsCtrl?.getPageRoot?.();
+        const themeRow = hsRoot?.getElementById?.('ag-ns-row-founder-gold-theme')
+          || hsRoot?.querySelector?.('#ag-ns-row-founder-gold-theme')
+          || hsRoot?.getElementById?.('ag-ns-row-theme-mode');
+        themeRow?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      } catch { }
+    }
+  }
+
+  const onStarBadgeVisibilityChange = () => {
+    if (state.disposed) return;
+    syncFounderGoldThemeAttrs();
+  };
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', onStarBadgeVisibilityChange);
+    activeDisposers.add(() => {
+      try { document.removeEventListener('visibilitychange', onStarBadgeVisibilityChange); } catch { }
+    });
+  }
+  if (STAR_BADGE_MOD && typeof STAR_BADGE_MOD.createStarBadgePanelController === 'function') {
+    starBadgePanelCtrl = STAR_BADGE_MOD.createStarBadgePanelController({
+      document: typeof document !== 'undefined' ? document : null,
+      shadow,
+      t,
+      getLocale: () => getPanelDateLocale(),
+      initialBadge: starBadgeState,
+      onOpenRepo: () => openGithubRepo(),
+      onVerify: (p) => void verifyStarBadgeFromUi(p),
+      onToggleTheme: () => toggleFounderGoldThemeFromUi()
+    });
+    starBadgePanelCtrl.render(starBadgeState);
+    activeDisposers.add(() => {
+      try { starBadgePanelCtrl?.dispose?.(); } catch { }
+      starBadgePanelCtrl = null;
+    });
+  }
+  syncFounderGoldThemeAttrs();
+  setTimeout(() => {
+    if (!state.disposed) void refreshStarBadgeStatusFromHost({ force: false });
+  }, 600);
   /* @INSERT_SIDEBAR_ACCOUNT_MODULE */
   /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */
   /* @INSERT_SESSION_EXPORT_MODULE */
@@ -48504,6 +48795,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       },
       getComposerGlowSnapshot: () => ({
         config: { ...composerGlowConfig, weights: { ...composerGlowConfig.weights } },
+        starBadge: { ...starBadgeState },
         lang: currentPanelLanguage || 'zh-CN',
         isLightTheme: isLightWorkspaceThemeNow(),
         toastMessage: composerGlowToastText || ''
@@ -48971,7 +49263,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               : (hostGuardOptimisticEnabled !== null ? Boolean(hostGuardOptimisticEnabled) : Boolean(currentHostGuardStatus?.enabled)),
             hostInstallPath: hostInstallPathDirty ? hostInstallPathDraft : String(currentHostInstallPathState?.customPath || hostInstallPathDraft || ''),
             typingPredictionFx: { ...typingPredictionFxConfig },
-            dynamicBg: { ...dynamicBgConfig }
+            dynamicBg: { ...dynamicBgConfig },
+            starBadge: { ...starBadgeState }
           },
           colors: {
             panelBg: typeof getEffectiveSlotColor === 'function' ? getEffectiveSlotColor('panelBg') : '#181818',
@@ -48984,6 +49277,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             cliIcon: (typeof customColors === 'object' && customColors?.cliIcon) || cliIconCustomColor || '#3274f6'
           },
           status: {
+            starBadgeUi: {
+              busy: starBadgeBusy,
+              statusMessage: starBadgeStatusMessage,
+              statusTone: starBadgeStatusTone,
+              returnSource: starBadgeReturnSource
+            },
             quotaProbe: quotaProbeUi,
             typingPredictorDiagnostics: (typingPredictorCtrl && typeof typingPredictorCtrl.getDiagnostics === 'function')
               ? typingPredictorCtrl.getDiagnostics()
@@ -50052,6 +50351,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (actionName === 'resetDynamicBg') {
           resetDynamicBgConfig();
+          return;
+        }
+        if (actionName === 'starBadgeVerify') {
+          void verifyStarBadgeFromUi(payload || {});
+          return;
+        }
+        if (actionName === 'starBadgeToggleTheme') {
+          toggleFounderGoldThemeFromUi();
+          return;
+        }
+        if (actionName === 'starBadgeOpenRepo') {
+          openGithubRepo();
+          return;
+        }
+        if (actionName === 'starBadgeJumpToClaim') {
+          jumpToStarBadgeClaimFromUi(payload || { from: 'appearance-theme' });
+          return;
+        }
+        if (actionName === 'starBadgeBackPrev') {
+          backFromStarBadgeClaimToPrev();
           return;
         }
         if (actionName === 'exportSession') {
@@ -52005,6 +52324,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!compactRightPaneCtrl && typeof cpApi.createCompactRightPaneController === 'function') {
       compactRightPaneCtrl = cpApi.createCompactRightPaneController({
         translate: t,
+        getStarBadgeState: () => ({ ...starBadgeState }),
+        onOpenRepo: () => openGithubRepo(),
+        onOpenStarSettings: () => {
+          hostSettingsCtrl?.openHostSettingsPage?.({
+            page: 'settings',
+            subpage: 'appearance',
+            targetId: 'ag-ns-star-badge-card',
+            highlightTarget: true
+          });
+        },
         onExportSession: () => sessionExportCtrl?.openExportModal?.({
           sessionId: String(state?.route || state?.scan?.session?.id || '').trim(),
           sessionTitle: String(state?.scan?.session?.title || '').trim()
@@ -73974,6 +74303,16 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       dismiss: (reason) => typingPredictorCtrl?.dismiss?.(reason),
       clearCache: () => typingPredictorCtrl?.clearCache?.(),
       resetCooldownForTest: () => typingPredictorCtrl?.resetCooldownForTest?.()
+    },
+    starBadge: {
+      getState: () => ({ ...starBadgeState }),
+      setState: (next, opts = {}) => applyStarBadgeState(next, opts),
+      refreshStatus: (opts = {}) => refreshStarBadgeStatusFromHost(opts),
+      verify: (payload = {}) => verifyStarBadgeFromUi(payload),
+      toggleTheme: () => toggleFounderGoldThemeFromUi(),
+      jumpToClaim: (opts = {}) => jumpToStarBadgeClaimFromUi(opts),
+      backToPrevious: () => backFromStarBadgeClaimToPrev(),
+      getReturnSource: () => starBadgeReturnSource
     },
     dynamicBg: {
       getConfig: () => ({ ...dynamicBgConfig }),

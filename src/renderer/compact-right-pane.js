@@ -8977,6 +8977,20 @@
       });
       footLeft.appendChild(refBtn);
       foot.appendChild(footLeft);
+      try {
+        const starApi = (typeof globalThis !== 'undefined' && globalThis.AGStarFounderBadge)
+          || (typeof window !== 'undefined' && window.AGStarFounderBadge)
+          || null;
+        if (starApi && typeof starApi.buildCompactCornerBadgeEl === 'function' && typeof opts.getStarBadgeState === 'function') {
+          const starNode = starApi.buildCompactCornerBadgeEl(doc, opts.getStarBadgeState(), {
+            t: opts.translate,
+            locale: lang,
+            onOpenRepo: () => { try { opts.onOpenRepo?.(); } catch { } },
+            onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } }
+          });
+          if (starNode) foot.appendChild(starNode);
+        }
+      } catch { }
       partBottom.appendChild(foot);
       frag.appendChild(partTop);
       frag.appendChild(partBottom);

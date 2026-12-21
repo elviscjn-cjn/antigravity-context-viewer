@@ -54,7 +54,8 @@ const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   nativeMigration: true,
   pluginState: true,
   autoguard: true,
-  workStepsTranslate: true
+  workStepsTranslate: true,
+  starBadge: true
 };
 
 const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
@@ -70,6 +71,8 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/sync-daily-usage-compare': 'settings',
   '/get-settings': 'settings',
   '/save-settings': 'settings',
+  '/star-badge-status': 'starBadge',
+  '/star-badge-verify': 'starBadge',
   '/launch-cli': 'launchCli',
   '/accounts-overview': 'accounts',
   '/accounts-action': 'accounts',
@@ -199,6 +202,7 @@ const HOST_TRANSPORT_READONLY_ROUTES = new Set([
   '/quota',
   '/get-quota-ledger',
   '/get-settings',
+  '/star-badge-status',
   '/accounts-overview',
   '/context-unlock-status',
   '/enhance-status',

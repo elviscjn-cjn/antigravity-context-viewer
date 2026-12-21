@@ -76,6 +76,15 @@ const {
     return null;
   }
 
+  function resolveStarBadgeHelper() {
+    if (typeof globalThis !== 'undefined' && globalThis.AGStarFounderBadge) return globalThis.AGStarFounderBadge;
+    if (typeof window !== 'undefined' && window.AGStarFounderBadge) return window.AGStarFounderBadge;
+    if (typeof require === 'function') {
+      try { return require('./star-founder-badge.js'); } catch { }
+    }
+    return null;
+  }
+
   function nsT(key, vars, fallback) {
     if (typeof t === 'function') {
       var res = t(key, vars);
@@ -4162,7 +4171,7 @@ svg[hidden] {
 .ag-ac-restart-bar[hidden] {
   display: none !important;
 }
-` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
+` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (resolveStarBadgeHelper()?.buildStarBadgeCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
   }
 
   function buildNativeSettingsPageHtml() {
@@ -4255,7 +4264,7 @@ svg[hidden] {
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="dark" data-i18n="ns.themeMode.dark">深色</button>
           </div>
         </div>
-      </div>
+      </div>` + (resolveStarBadgeHelper()?.buildFounderThemeRowHtml?.() || '') + `
 
       <div id="ag-ns-row-show-topbar-theme-switch" class="ag-ns-row">
         <div class="ag-ns-row-text">
@@ -4365,7 +4374,7 @@ svg[hidden] {
           <button type="button" id="ag-ns-reset-colors" class="ag-ns-btn" data-i18n="settings.colors.resetAll">全部恢复跟随主题</button>
         </div>
       </div>
-    </div>
+    </div>` + (resolveStarBadgeHelper()?.buildStarBadgeSettingsCardHtml?.() || '') + `
   </div>
 ` + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsHtml?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsHtml?.() || '') + `
 
@@ -9339,6 +9348,27 @@ svg[hidden] {
         }
       });
     }
+
+    var starHelper = resolveStarBadgeHelper();
+    if (starHelper && typeof starHelper.initStarBadgeSettings === 'function') {
+      starHelper.initStarBadgeSettings(root, {
+        onVerify: function (payload) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeVerify', payload);
+        },
+        onToggleTheme: function () {
+          if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeToggleTheme', null);
+        },
+        onOpenRepo: function () {
+          if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeOpenRepo', null);
+        },
+        onJumpToClaim: function (payload) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeJumpToClaim', payload || { from: 'appearance-theme' });
+        },
+        onBackToPrevious: function () {
+          if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeBackPrev', null);
+        }
+      });
+    }
   }
 
   // 太阳 / 月亮切换的粒子爆发：只动 transform 与 opacity；减少动态效果时不生成粒子
@@ -10705,6 +10735,19 @@ svg[hidden] {
         lang: data.lang || settings.panelLanguage || 'zh-CN',
         t: resolvedT,
         isLightTheme: resolvedLightTheme
+      });
+    }
+
+    var starHelper = resolveStarBadgeHelper();
+    if (starHelper && typeof starHelper.renderStarBadgeSettings === 'function') {
+      var starMeta = status.starBadgeUi || {};
+      starHelper.renderStarBadgeSettings(root, settings.starBadge || null, {
+        t: resolvedT,
+        locale: data.dateLocale || data.lang || settings.panelLanguage || 'en-US',
+        busy: Boolean(starMeta.busy),
+        statusMessage: starMeta.statusMessage || '',
+        statusTone: starMeta.statusTone || '',
+        returnSource: starMeta.returnSource || null
       });
     }
 
@@ -15276,7 +15319,7 @@ svg[hidden] {
       style: ['comet', 'ring', 'breathe'].includes(src.style) ? src.style : 'comet',
       trigger: ['on-send', 'has-text', 'on-focus', 'always'].includes(src.trigger) ? src.trigger : 'has-text',
       typingPulse: typeof src.typingPulse === 'boolean' ? src.typingPulse : true,
-      colorPreset: ['video', 'cool', 'sparkle', 'custom'].includes(src.colorPreset) ? src.colorPreset : 'video',
+      colorPreset: ['video', 'cool', 'sparkle', 'founders-gold', 'custom'].includes(src.colorPreset) ? src.colorPreset : 'video',
       weights: (src.weights && typeof src.weights === 'object') ? { ...defW, ...src.weights } : { ...defW },
       periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(16, Math.max(0.8, Number(src.periodSec))) : 3.8,
       arcRatio: Number.isFinite(Number(src.arcRatio)) ? Math.min(0.85, Math.max(0.15, Number(src.arcRatio))) : 0.74,
@@ -15311,10 +15354,13 @@ svg[hidden] {
     };
   }
 
-  function buildGlowSpectrumCssLocal(rawWeights) {
+  function buildGlowSpectrumCssLocal(rawWeights, colorPreset) {
     var helper = resolveComposerGlowHelper();
     if (helper && typeof helper.buildSpectrumGradientCss === 'function') {
-      return helper.buildSpectrumGradientCss(rawWeights);
+      return helper.buildSpectrumGradientCss(rawWeights, colorPreset);
+    }
+    if (colorPreset === 'founders-gold') {
+      return 'linear-gradient(90deg, #A86B14 0%, #D89624 22%, #F5C451 48%, #FFF2C2 68%, #E5AA36 86%, #A86B14 100%)';
     }
     var n = normalizeGlowWeightsLocal(rawWeights).fractions;
     var pR = Math.round(n.red * 1000) / 10;
@@ -15450,6 +15496,7 @@ svg[hidden] {
               <button type="button" id="ag-cg-preset-video" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="video" data-i18n="composerGlow.preset.video">Google</button>
               <button type="button" id="ag-cg-preset-cool" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="cool" data-i18n="composerGlow.preset.cool">冷调克制</button>
               <button type="button" id="ag-cg-preset-sparkle" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="sparkle" data-i18n="composerGlow.preset.sparkle">四角星原标</button>
+              <button type="button" id="ag-cg-preset-founders-gold" class="ag-ns-seg-btn ag-cg-preset-founders-locked" role="radio" aria-checked="false" data-val="founders-gold" data-star-locked="true" data-i18n="composerGlow.preset.foundersGoldLocked">✦ 创始流光金 · 锁定 · 前 5,000 Star 专属</button>
               <button type="button" id="ag-cg-preset-custom" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="custom" data-i18n="composerGlow.preset.custom">自定义</button>
             </div>
           </div>
@@ -15699,11 +15746,18 @@ svg[hidden] {
               var val = btn.getAttribute('data-val');
               if (!val) return;
               if (propName === 'colorPreset') {
+                if (val === 'founders-gold' && btn.getAttribute('data-star-locked') === 'true') {
+                  if (typeof cbs.onRequestUnlockFoundersGold === 'function') {
+                    cbs.onRequestUnlockFoundersGold({ from: 'composer-glow' });
+                  }
+                  return;
+                }
                 var helper = resolveComposerGlowHelper();
                 var presets = helper?.COMPOSER_GLOW_PRESETS || {
                   video: { blue: 54, green: 18, yellow: 9, red: 19 },
                   cool: { blue: 62, green: 16, yellow: 7, red: 15 },
-                  sparkle: { blue: 46, green: 20, yellow: 14, red: 20 }
+                  sparkle: { blue: 46, green: 20, yellow: 14, red: 20 },
+                  'founders-gold': { blue: 0, green: 8, yellow: 74, red: 18 }
                 };
                 if (presets[val]) {
                   for (var pkIdx = 0; pkIdx < 4; pkIdx++) {
@@ -15832,16 +15886,27 @@ svg[hidden] {
       }
     }
 
+    var starClaimed = Boolean(data?.starBadge?.claimed === true);
+    var foundersPresetBtn = byId(root, 'ag-cg-preset-founders-gold');
+    if (foundersPresetBtn) {
+      foundersPresetBtn.setAttribute('data-star-locked', starClaimed ? 'false' : 'true');
+      foundersPresetBtn.classList?.toggle?.('ag-cg-preset-founders-locked', !starClaimed);
+      var lblKey = starClaimed ? 'composerGlow.preset.foundersGold' : 'composerGlow.preset.foundersGoldLocked';
+      foundersPresetBtn.setAttribute('data-i18n', lblKey);
+      foundersPresetBtn.textContent = nsT(lblKey, null, starClaimed ? '✦ Founders Gold' : '✦ Founders Gold · Locked · First 5,000 Stars');
+    }
+
     var syncSeg = function (propName, activeVal) {
       var seg = root.querySelector ? root.querySelector('[data-ag-cg-seg="' + propName + '"]') : null;
       if (!seg) return;
       var btns = seg.querySelectorAll ? Array.from(seg.querySelectorAll('button[data-val]')) : [];
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
-        var isAct = b.getAttribute('data-val') === activeVal;
+        var isLockedFounders = propName === 'colorPreset' && b.getAttribute('data-val') === 'founders-gold' && b.getAttribute('data-star-locked') === 'true';
+        var isAct = !isLockedFounders && b.getAttribute('data-val') === activeVal;
         b.classList?.toggle?.('is-active', isAct);
         b.setAttribute('aria-checked', isAct ? 'true' : 'false');
-        b.disabled = disabledAll;
+        b.disabled = isLockedFounders ? false : disabledAll;
       }
       ensureLiquidGlassSegControl(seg)?.sync?.({ animate: true });
     };
@@ -15851,7 +15916,7 @@ svg[hidden] {
 
     var specBar = byId(root, 'ag-cg-spectrum-preview');
     if (specBar && specBar.style) {
-      specBar.style.background = buildGlowSpectrumCssLocal(cfg.weights);
+      specBar.style.background = buildGlowSpectrumCssLocal(cfg.weights, cfg.colorPreset);
     }
 
     var keys = ['blue', 'green', 'yellow', 'red'];
@@ -16009,6 +16074,8 @@ svg[hidden] {
 
   var LEGACY_SECTION_ROUTE_MAP = Object.freeze({
     'appearance': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
+    'star-badge': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-star-badge-card' },
+    'ag-ns-star-badge-card': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-star-badge-card' },
     'ui-slim-prefs-card': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
     'ag-ns-sec-appearance': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
     'colors': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-colors-body', expandTarget: 'colors-drawer' },

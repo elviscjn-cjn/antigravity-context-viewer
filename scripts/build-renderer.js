@@ -152,6 +152,21 @@ function buildRenderer(options = {}) {
   const typingPredictionFx = shouldIncludeModule('typing-prediction-fx.js') ? readVerifiedRendererSource(effTypingPredictionFxDir, 'typing-prediction-fx.js').trim() : '';
   const effDynamicBgDir = fs.existsSync(path.join(effSrcDir, 'dynamic-bg.js')) ? effSrcDir : srcDir;
   const dynamicBg = shouldIncludeModule('dynamic-bg.js') ? readVerifiedRendererSource(effDynamicBgDir, 'dynamic-bg.js').trim() : '';
+  const effStarBadgeDir = fs.existsSync(path.join(effSrcDir, 'star-founder-badge.js')) ? effSrcDir : srcDir;
+  const starFounderBadge = fs.existsSync(path.join(effStarBadgeDir, 'star-founder-badge.js'))
+    ? readVerifiedRendererSource(effStarBadgeDir, 'star-founder-badge.js').trim()
+    : '';
+  let starFounderBadgeCss = '';
+  try {
+    const sbPath = path.join(effStarBadgeDir, 'star-founder-badge.js');
+    if (fs.existsSync(sbPath)) {
+      delete require.cache[require.resolve(sbPath)];
+      const sbMod = require(sbPath);
+      if (sbMod && typeof sbMod.buildStarBadgeCss === 'function') {
+        starFounderBadgeCss = String(sbMod.buildStarBadgeCss() || '').trim();
+      }
+    }
+  } catch { }
   const effSidebarAccountDir = fs.existsSync(path.join(effSrcDir, 'sidebar-account.js')) ? effSrcDir : srcDir;
   const sidebarAccount = shouldIncludeModule('sidebar-account.js') ? readVerifiedRendererSource(effSidebarAccountDir, 'sidebar-account.js').trim() : '';
   if (!contextSettingsUi) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'context-settings-ui.js'));
@@ -282,7 +297,8 @@ function buildRenderer(options = {}) {
     mainTemplate = mainTemplate.replace(/const METER_VERSION = '[^']*';/, m => `${m}\n  const METER_DISPLAY_VERSION = '${displayVersion}';`);
   }
 
-  const domString = `  shadow.innerHTML = \`<style>\n    ${styles.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${')}\n  </style>\n\n  ${template.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${')}\`;`;
+  const mergedStyles = starFounderBadgeCss ? `${styles}\n\n${starFounderBadgeCss}` : styles;
+  const domString = `  shadow.innerHTML = \`<style>\n    ${mergedStyles.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${')}\n  </style>\n\n  ${template.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${')}\`;`;
 
   const hasExplicitHstripSlot = mainTemplate.includes('/* @INSERT_HSTRIP_NAV_MODULE */');
   let output = mainTemplate
@@ -307,6 +323,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_TYPING_PREDICTOR_MODULE */', () => typingPredictor)
     .replace('  /* @INSERT_COMPOSER_DRAFTS_MODULE */', () => composerDrafts)
     .replace('  /* @INSERT_DYNAMIC_BG_MODULE */', () => dynamicBg)
+    .replace('  /* @INSERT_STAR_FOUNDER_BADGE_MODULE */', () => starFounderBadge)
     .replace('  /* @INSERT_SIDEBAR_ACCOUNT_MODULE */', () => sidebarAccount)
     .replace('  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */', () => sidebarQuickPin)
     .replace('  /* @INSERT_SESSION_EXPORT_MODULE */', () => sessionExport)
