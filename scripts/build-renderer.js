@@ -182,6 +182,7 @@ function buildRenderer(options = {}) {
     return raw.replace(/\r\n/g, '\n').trim();
   };
   const taskQuotaMod = readOptionalRendererModule('meter-task-quota.js', effRootDir);
+  const domUtils = readOptionalRendererModule('dom.js');
   const quotaScrollGuard = readOptionalRendererModule('quota-scroll-guard.js');
   const auxQuickSwitch = readOptionalRendererModule('aux-quick-switch.js');
   const hostSettingsNavAlign = readOptionalRendererModule('host-settings-nav-align.js');
@@ -284,7 +285,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_HSTRIP_NAV_MODULE */', () => hstripNav)
     .replace('  /* @INSERT_PLUGIN_GATE_MODULE */', () => pluginGate)
     .replace('  /* @INSERT_HOST_TRANSPORT_MODULE */', () => hostTransport)
-    .replace('  /* @INSERT_I18N_MODULE */', () => i18n)
+    .replace('  /* @INSERT_I18N_MODULE */', () => [domUtils, i18n].filter(Boolean).join('\n\n'))
     .replace('  /* @INSERT_BUDGET_ENGINE_MODULE */', () => budgetEngine)
     .replace('  /* @INSERT_COLORS_MODULE */', () => colors)
     .replace('  /* @INSERT_CHART_PALETTE_MODULE */', () => chartPalette)

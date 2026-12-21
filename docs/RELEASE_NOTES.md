@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.79 - 2026-12-21
+
+### 简体中文
+- 提速色彩空间解析、WCAG 2.1 对比度二分求解与 7,049 键多语言模板渲染. 为 `hex`、`rgb()`、CSS Color 4 `hsl()` / `oklch()` 解析与对比度派生调色板建立有界 LRU 记忆化缓存并防止外部引用污染, 为 21 国语言 `t(key, vars)` 增加无参直返与带参占位符模板预编译缓存, 并提供单遍无正则 HTML 安全转义快速路径.
+- 优化安装器、还原器、快捷方式启动器与运行时探测缓存及完整性保护. 为大体积渲染构建包与宿主核心摘要计算引入基于文件元数据的复用缓存并在文件改写后即时失效重算, 加固还原写盘失败时的快照原子回滚与过期临时文件清理, 并确保快捷方式修补与运行时探测子进程隐藏执行且附带超时保护.
+- 加固本地文件资源管理器定位安全防注入、主进程生命周期回收以及服务商与角色目录 O1 索引. 在文件定位入口拦截空字节、控制字符、危险协议与远程 UNC 伪装, 为内置服务商预设目录和原生思考档位角色映射建立冻结 `Map` 查表索引, 并确保窗口关闭或热重载卸载时释放全部主进程句柄.
+- 升级 VS Code 扩展状态栏防闪与后台折叠省电推送, 并新增全栈 10,000 轮长会话压力基准验证. 为 VS Code 状态栏引入属性签名脏检查避免悬浮提示闪烁, 在侧边栏面板折叠不可见时挂起状态推送并在恢复可见时即时补推, 内存缓存 21 语扩展字典, 并验证 10,000 轮 `transcript.jsonl` 流式增量续读平均每批低于 0.2ms 且无未关闭文件句柄.
+
+### English
+- Accelerated color parsing, WCAG 2.1 binary-search contrast solving, and `7,049`-key i18n interpolation via bounded immutable LRU memoization across `hex`/`rgb`/`hsl()`/`oklch()` palettes, zero-regex fast paths for static translation keys and HTML escaping, and precompiled placeholder token templates.
+- Optimized installer, restorer, desktop launcher patching, and runtime probes with `(mtimeMs, size)`-validated build-hash caching, atomic snapshot rollback on post-write verification failure, stale `.tmp` cleanup, and `windowsHide` subprocess timeout guards.
+- Hardened file-explorer reveal sanitization against null bytes, control characters, dangerous URI schemes, and remote UNC spoofing, built frozen `O(1)` lookup maps for provider catalogs and role-picker slots, and ensured full Electron main-process listener cleanup on window close or hot reload.
+- Upgraded VS Code extension status-bar dirty-checking to prevent tooltip flicker, suspended Webview `postMessage` pushes while collapsed with `0ms` visibility resume, cached locale bundles in memory, and added a `10,000`-turn full-stack stress benchmark verifying `< 0.2ms` incremental batch reads with zero leaked file descriptors.
+
 ## v1.0.78 - 2026-12-21
 
 ### 简体中文

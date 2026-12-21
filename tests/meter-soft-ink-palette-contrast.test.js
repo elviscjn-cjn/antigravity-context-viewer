@@ -229,8 +229,8 @@ test('6. 空会话 (0 请求) 完整上下文面板：距上次请求为 "—" �
         if (sel === 'canvas[data-fsp-v]') return [];
         return [];
       },
-      get innerHTML() { return this._innerHTML; },
-      set innerHTML(v) { this._innerHTML = String(v || ''); },
+      get innerHTML() { return this._innerHTML + this.children.map((c) => c.innerHTML || '').join(''); },
+      set innerHTML(v) { this._innerHTML = String(v || ''); this.children = []; },
       get textContent() { return this._textContent; },
       set textContent(v) { this._textContent = String(v || ''); }
     };

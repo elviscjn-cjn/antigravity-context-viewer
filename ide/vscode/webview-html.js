@@ -2,97 +2,40 @@
 
 const { resolveVscodeLang, isRtlLang, t, getWebviewLocaleStrings } = require('./i18n');
 
+const HTML_ATTR_ESCAPE_MAP = Object.freeze({
+  '&': '&amp;',
+  '"': '&quot;',
+  '<': '&lt;',
+  '>': '&gt;'
+});
+
+const HTML_TEXT_ESCAPE_MAP = Object.freeze({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;'
+});
+
+const JSON_SCRIPT_ESCAPE_MAP = Object.freeze({
+  '<': '\\u003c',
+  '>': '\\u003e',
+  '&': '\\u0026',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029'
+});
+
 function escapeHtmlAttr(raw) {
-  return String(raw || '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return String(raw || '').replace(/[&"<>]/g, ch => HTML_ATTR_ESCAPE_MAP[ch]);
 }
 
 function escapeHtmlText(raw) {
-  return String(raw || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return String(raw || '').replace(/[&<>]/g, ch => HTML_TEXT_ESCAPE_MAP[ch]);
 }
 
 function serializeBootConfigJson(bootConfig) {
-  return JSON.stringify(bootConfig || {})
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
+  return JSON.stringify(bootConfig || {}).replace(/[<>&\u2028\u2029]/g, ch => JSON_SCRIPT_ESCAPE_MAP[ch]);
 }
 
-function buildWebviewHtml({
-  cspSource = '',
-  coreUri = '',
-  bootstrapUri = '',
-  rendererUri = '',
-  nonce = '',
-  lang = 'en',
-  preloadedPanelLocales = null,
-  bootConfig = {}
-} = {}) {
-  const resolvedLang = resolveVscodeLang(lang || bootConfig?.lang || 'en');
-  const dir = isRtlLang(resolvedLang) ? 'rtl' : 'ltr';
-  const safeNonce = escapeHtmlAttr(nonce);
-  const safeCsp = String(cspSource || '').trim() || "'self'";
-  const csp = [
-    "default-src 'none'",
-    `img-src ${safeCsp} data: https:`,
-    `style-src ${safeCsp} 'unsafe-inline'`,
-    `script-src 'nonce-${safeNonce}' ${safeCsp}`,
-    `font-src ${safeCsp} data:`
-  ].join('; ');
-
-  const enrichedBoot = {
-    ...(bootConfig || {}),
-    lang: resolvedLang,
-    rtl: dir === 'rtl',
-    i18n: getWebviewLocaleStrings(resolvedLang)
-  };
-  const localeJsonTag = (preloadedPanelLocales && typeof preloadedPanelLocales === 'object' && Object.keys(preloadedPanelLocales).length > 0)
-    ? `\n  <script id="ag-ide-panel-locales" type="application/json">${serializeBootConfigJson(preloadedPanelLocales)}</script>`
-    : '';
-  const bootJson = serializeBootConfigJson(enrichedBoot);
-
-  const initialPanel = ['context', 'quota', 'tokens'].includes(bootConfig?.defaultPanel)
-    ? bootConfig.defaultPanel
-    : 'context';
-  const initialConnState = bootConfig?.connected
-    ? (bootConfig?.workspaceUnmatched ? 'unmatched' : 'connected')
-    : 'waiting';
-  const initialConnTitle = initialConnState === 'connected'
-    ? t(resolvedLang, 'webview.statusConnected')
-    : (initialConnState === 'unmatched'
-        ? t(resolvedLang, 'webview.statusUnmatched')
-        : t(resolvedLang, 'webview.statusWaiting'));
-
-  const appTitle = escapeHtmlText(t(resolvedLang, 'app.name'));
-  const selectAria = escapeHtmlAttr(t(resolvedLang, 'webview.selectSessionAria'));
-  const refreshTitle = escapeHtmlAttr(t(resolvedLang, 'webview.refreshTitle'));
-  const tabTitle = escapeHtmlAttr(t(resolvedLang, 'webview.openTabTitle'));
-  const filesTitle = escapeHtmlText(t(resolvedLang, 'webview.filesTitle'));
-  const filesTitleAttr = escapeHtmlAttr(t(resolvedLang, 'webview.filesTitle'));
-  const exportTitle = escapeHtmlAttr(t(resolvedLang, 'webview.exportTitle'));
-  const tabContextText = escapeHtmlText(t(resolvedLang, 'webview.tabContext'));
-  const tabQuotaText = escapeHtmlText(t(resolvedLang, 'webview.tabQuota'));
-  const tabTokensText = escapeHtmlText(t(resolvedLang, 'webview.tabTokens'));
-  const loadingText = escapeHtmlText(t(resolvedLang, 'webview.loading'));
-  const bootErrorText = escapeHtmlText(t(resolvedLang, 'webview.bootError'));
-  const retryText = escapeHtmlText(t(resolvedLang, 'webview.retryBtn'));
-
-  return `<!DOCTYPE html>
-<html lang="${escapeHtmlAttr(resolvedLang)}" dir="${dir}">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="${escapeHtmlAttr(csp)}">
-  <title>${appTitle}</title>
-  <style>
+const WEBVIEW_STATIC_STYLE = `  <style>
     :root {
       --background: var(--vscode-sideBar-background, var(--vscode-editor-background, #141416));
       --ag-host-bg: var(--vscode-sideBar-background, var(--vscode-editor-background, #141416));
@@ -375,13 +318,40 @@ function buildWebviewHtml({
     #ag-ide-boot-retry[hidden] {
       display: none !important;
     }
-  </style>
-</head>
-<body>
-  <div id="ag-ide-shell">
-    <div id="ag-ide-session-bar">
-      <span id="ag-ide-status-dot" data-state="${escapeHtmlAttr(initialConnState)}" title="${escapeHtmlAttr(initialConnTitle)}" aria-label="${escapeHtmlAttr(initialConnTitle)}"></span>
-      <select id="ag-ide-session-select" aria-label="${selectAria}"></select>
+  </style>`;
+
+const localizedShellCache = new Map();
+const serializedLocaleBundleCache = new WeakMap();
+
+function getLocalizedShellParts(resolvedLang) {
+  const cached = localizedShellCache.get(resolvedLang);
+  if (cached) return cached;
+
+  const dir = isRtlLang(resolvedLang) ? 'rtl' : 'ltr';
+  const appTitle = escapeHtmlText(t(resolvedLang, 'app.name'));
+  const selectAria = escapeHtmlAttr(t(resolvedLang, 'webview.selectSessionAria'));
+  const refreshTitle = escapeHtmlAttr(t(resolvedLang, 'webview.refreshTitle'));
+  const tabTitle = escapeHtmlAttr(t(resolvedLang, 'webview.openTabTitle'));
+  const filesTitle = escapeHtmlText(t(resolvedLang, 'webview.filesTitle'));
+  const filesTitleAttr = escapeHtmlAttr(t(resolvedLang, 'webview.filesTitle'));
+  const exportTitle = escapeHtmlAttr(t(resolvedLang, 'webview.exportTitle'));
+  const tabContextText = escapeHtmlText(t(resolvedLang, 'webview.tabContext'));
+  const tabQuotaText = escapeHtmlText(t(resolvedLang, 'webview.tabQuota'));
+  const tabTokensText = escapeHtmlText(t(resolvedLang, 'webview.tabTokens'));
+  const loadingText = escapeHtmlText(t(resolvedLang, 'webview.loading'));
+  const bootErrorText = escapeHtmlAttr(t(resolvedLang, 'webview.bootError'));
+  const retryText = escapeHtmlText(t(resolvedLang, 'webview.retryBtn'));
+
+  const parts = Object.freeze({
+    dir,
+    htmlOpenTag: `<!DOCTYPE html>\n<html lang="${escapeHtmlAttr(resolvedLang)}" dir="${dir}">`,
+    titleAndStyle: `  <title>${appTitle}</title>\n${WEBVIEW_STATIC_STYLE}`,
+    connTitles: Object.freeze({
+      connected: escapeHtmlAttr(t(resolvedLang, 'webview.statusConnected')),
+      unmatched: escapeHtmlAttr(t(resolvedLang, 'webview.statusUnmatched')),
+      waiting: escapeHtmlAttr(t(resolvedLang, 'webview.statusWaiting'))
+    }),
+    sessionBarTail: `      <select id="ag-ide-session-select" aria-label="${selectAria}"></select>
       <button id="ag-ide-btn-files" class="ag-ide-icon-btn" type="button" aria-pressed="false" title="${filesTitleAttr}" aria-label="${filesTitleAttr}">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5A1.5 1.5 0 0 1 3.5 2h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 5v7.5A1.5 1.5 0 0 1 12.5 14h-9A1.5 1.5 0 0 1 2 12.5v-9Z"/></svg>
       </button>
@@ -394,15 +364,11 @@ function buildWebviewHtml({
       <button id="ag-ide-btn-tab" class="ag-ide-icon-btn" type="button" title="${tabTitle}" aria-label="${tabTitle}">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 8 8"/><path d="M12.5 9v3.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1H7"/></svg>
       </button>
-    </div>
-    <div id="ag-ide-view-tabs" role="tablist">
-      <div class="ag-ide-seg-track">
-        <button class="ag-ide-seg-btn${initialPanel === 'context' ? ' active' : ''}" type="button" role="tab" data-ide-panel="context" aria-selected="${initialPanel === 'context' ? 'true' : 'false'}">${tabContextText}</button>
-        <button class="ag-ide-seg-btn${initialPanel === 'quota' ? ' active' : ''}" type="button" role="tab" data-ide-panel="quota" aria-selected="${initialPanel === 'quota' ? 'true' : 'false'}">${tabQuotaText}</button>
-        <button class="ag-ide-seg-btn${initialPanel === 'tokens' ? ' active' : ''}" type="button" role="tab" data-ide-panel="tokens" aria-selected="${initialPanel === 'tokens' ? 'true' : 'false'}">${tabTokensText}</button>
-      </div>
-    </div>
-    <div id="ag-ide-files-drawer" hidden>
+    </div>`,
+    tabContextText,
+    tabQuotaText,
+    tabTokensText,
+    drawerAndMount: `    <div id="ag-ide-files-drawer" hidden>
       <div class="ag-ide-files-hdr">
         <span>${filesTitle}</span>
         <span id="ag-ide-files-count"></span>
@@ -410,13 +376,106 @@ function buildWebviewHtml({
       <div id="ag-ide-files-list" class="ag-ide-files-list"></div>
     </div>
     <div id="ag-ide-mount">
-      <div id="ag-ide-boot-overlay" data-error-text="${escapeHtmlAttr(bootErrorText)}">
+      <div id="ag-ide-boot-overlay" data-error-text="${bootErrorText}">
         <div id="ag-ide-boot-spinner" aria-hidden="true"></div>
         <div id="ag-ide-boot-text">${loadingText}</div>
         <button id="ag-ide-boot-retry" type="button" hidden>${retryText}</button>
       </div>
     </div>
-  </div>
+  </div>`
+  });
+
+  localizedShellCache.set(resolvedLang, parts);
+  return parts;
+}
+
+function serializePreloadedPanelLocalesTag(preloadedPanelLocales) {
+  if (!preloadedPanelLocales || typeof preloadedPanelLocales !== 'object') return '';
+  const keys = Object.keys(preloadedPanelLocales);
+  if (keys.length === 0) return '';
+  if (keys.length === 1) {
+    const langKey = keys[0];
+    const bundleObj = preloadedPanelLocales[langKey];
+    if (bundleObj && typeof bundleObj === 'object') {
+      let langMap = serializedLocaleBundleCache.get(bundleObj);
+      if (langMap && langMap.has(langKey)) {
+        return langMap.get(langKey);
+      }
+      const tag = `\n  <script id="ag-ide-panel-locales" type="application/json">${serializeBootConfigJson(preloadedPanelLocales)}</script>`;
+      if (!langMap) {
+        langMap = new Map();
+        serializedLocaleBundleCache.set(bundleObj, langMap);
+      }
+      langMap.set(langKey, tag);
+      return tag;
+    }
+  }
+  return `\n  <script id="ag-ide-panel-locales" type="application/json">${serializeBootConfigJson(preloadedPanelLocales)}</script>`;
+}
+
+function clearWebviewHtmlCaches() {
+  localizedShellCache.clear();
+}
+
+function buildWebviewHtml({
+  cspSource = '',
+  coreUri = '',
+  bootstrapUri = '',
+  rendererUri = '',
+  nonce = '',
+  lang = 'en',
+  preloadedPanelLocales = null,
+  bootConfig = {}
+} = {}) {
+  const resolvedLang = resolveVscodeLang(lang || bootConfig?.lang || 'en');
+  const shell = getLocalizedShellParts(resolvedLang);
+  const safeNonce = escapeHtmlAttr(nonce);
+  const safeCsp = String(cspSource || '').trim() || "'self'";
+  const csp = [
+    "default-src 'none'",
+    `img-src ${safeCsp} data: https:`,
+    `style-src ${safeCsp} 'unsafe-inline'`,
+    `script-src 'nonce-${safeNonce}' ${safeCsp}`,
+    `font-src ${safeCsp} data:`
+  ].join('; ');
+
+  const enrichedBoot = {
+    ...(bootConfig || {}),
+    lang: resolvedLang,
+    rtl: shell.dir === 'rtl',
+    i18n: getWebviewLocaleStrings(resolvedLang)
+  };
+  const localeJsonTag = serializePreloadedPanelLocalesTag(preloadedPanelLocales);
+  const bootJson = serializeBootConfigJson(enrichedBoot);
+
+  const initialPanel = ['context', 'quota', 'tokens'].includes(bootConfig?.defaultPanel)
+    ? bootConfig.defaultPanel
+    : 'context';
+  const initialConnState = bootConfig?.connected
+    ? (bootConfig?.workspaceUnmatched ? 'unmatched' : 'connected')
+    : 'waiting';
+  const initialConnTitleAttr = shell.connTitles[initialConnState];
+
+  return `${shell.htmlOpenTag}
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="${escapeHtmlAttr(csp)}">
+${shell.titleAndStyle}
+</head>
+<body>
+  <div id="ag-ide-shell">
+    <div id="ag-ide-session-bar">
+      <span id="ag-ide-status-dot" data-state="${initialConnState}" title="${initialConnTitleAttr}" aria-label="${initialConnTitleAttr}"></span>
+${shell.sessionBarTail}
+    <div id="ag-ide-view-tabs" role="tablist">
+      <div class="ag-ide-seg-track">
+        <button class="ag-ide-seg-btn${initialPanel === 'context' ? ' active' : ''}" type="button" role="tab" data-ide-panel="context" aria-selected="${initialPanel === 'context' ? 'true' : 'false'}">${shell.tabContextText}</button>
+        <button class="ag-ide-seg-btn${initialPanel === 'quota' ? ' active' : ''}" type="button" role="tab" data-ide-panel="quota" aria-selected="${initialPanel === 'quota' ? 'true' : 'false'}">${shell.tabQuotaText}</button>
+        <button class="ag-ide-seg-btn${initialPanel === 'tokens' ? ' active' : ''}" type="button" role="tab" data-ide-panel="tokens" aria-selected="${initialPanel === 'tokens' ? 'true' : 'false'}">${shell.tabTokensText}</button>
+      </div>
+    </div>
+${shell.drawerAndMount}
   <script id="ag-ide-boot-config" type="application/json">${bootJson}</script>${localeJsonTag}
   <script nonce="${safeNonce}" src="${escapeHtmlAttr(coreUri)}"></script>
   <script nonce="${safeNonce}" src="${escapeHtmlAttr(bootstrapUri)}"></script>
@@ -429,5 +488,6 @@ module.exports = {
   escapeHtmlAttr,
   escapeHtmlText,
   serializeBootConfigJson,
-  buildWebviewHtml
+  buildWebviewHtml,
+  clearWebviewHtmlCaches
 };
