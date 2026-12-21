@@ -99,13 +99,12 @@
     };
   }
 
-  function ensureQuickPinStyles(doc) {
-    if (!doc || !doc.head) return;
-    if (doc.getElementById(QUICK_PIN_STYLE_ID)) return;
-    const style = doc.createElement('style');
-    style.id = QUICK_PIN_STYLE_ID;
-    style.textContent = `
+  function buildQuickPinStyleSheet() {
+    return `
       /* 键盘焦点进入任意会话行时，稳定展开行内动作区以便聚焦图钉 */
+      ${ROW_SELECTOR} .agy-row-actions {
+        transition: opacity 130ms ease;
+      }
       ${ROW_SELECTOR}:focus-within .agy-row-actions,
       ${ROW_SELECTOR}:hover .agy-row-actions {
         opacity: 1 !important;
@@ -134,12 +133,17 @@
         text-overflow: ellipsis;
       }
       @media (prefers-reduced-motion: reduce) {
+        ${ROW_SELECTOR} .agy-row-actions,
         ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"],
         button[${QUICK_PIN_ATTR}="true"],
         button[${QUICK_PIN_ATTR}="true"] svg {
           transition: none !important;
         }
-        button[${QUICK_PIN_ATTR}="true"]:active {
+        button[${QUICK_PIN_ATTR}="true"],
+        button[${QUICK_PIN_ATTR}="true"]:hover,
+        button[${QUICK_PIN_ATTR}="true"]:active,
+        button[${QUICK_PIN_ATTR}="true"] svg,
+        button[${QUICK_PIN_ATTR}="true"][data-pinned-state="true"] svg {
           transform: none !important;
         }
       }
@@ -156,15 +160,17 @@
         color: #83868a !important;
         cursor: pointer;
         flex-shrink: 0;
-        transform: scale(1);
+        transform: translate3d(0, 0, 0) scale(1);
+        backface-visibility: hidden;
         transition:
           transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 140ms ease,
           color 140ms ease,
           background-color 140ms ease,
-          opacity 140ms ease,
           box-shadow 140ms ease;
       }
       button[${QUICK_PIN_ATTR}="true"] svg {
+        transform: translate3d(0, 0, 0);
         transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       button[${QUICK_PIN_ATTR}="true"]:hover,
@@ -173,10 +179,10 @@
         background-color: rgba(128, 128, 128, 0.14);
       }
       button[${QUICK_PIN_ATTR}="true"]:active {
-        transform: scale(0.88);
+        transform: translate3d(0, 0, 0) scale(0.88);
       }
       button[${QUICK_PIN_ATTR}="true"][data-pinned-state="true"] svg {
-        transform: scale(1.04);
+        transform: translate3d(0, 0, 0) scale(1.04);
       }
       button[${QUICK_PIN_ATTR}="true"]:focus-visible {
         outline: 2px solid var(--ring, #60a5fa);
@@ -208,6 +214,14 @@
         opacity: 1;
       }
     `;
+  }
+
+  function ensureQuickPinStyles(doc) {
+    if (!doc || !doc.head) return;
+    if (doc.getElementById(QUICK_PIN_STYLE_ID)) return;
+    const style = doc.createElement('style');
+    style.id = QUICK_PIN_STYLE_ID;
+    style.textContent = buildQuickPinStyleSheet();
     doc.head.appendChild(style);
   }
 
@@ -332,11 +346,15 @@
     let disposed = false;
     let observer = null;
     let scanTimer = null;
+    let toggleSyncTimer = null;
     let syncRafId = null;
     let needsFullSync = false;
+    let pendingHiddenSync = false;
     let lastToggleAt = 0;
     let lastToggleKey = '';
     const debounceMs = Number.isFinite(Number(options.debounceMs)) ? Math.max(0, Number(options.debounceMs)) : 120;
+    const setTimer = typeof win?.setTimeout === 'function' ? win.setTimeout.bind(win) : setTimeout;
+    const clearTimer = typeof win?.clearTimeout === 'function' ? win.clearTimeout.bind(win) : clearTimeout;
     const mutationListeners = new Set();
     const pendingRows = new Set();
     const rowCache = new WeakMap();
@@ -344,7 +362,8 @@
       fastSkipCount: 0,
       ensureWorkCount: 0,
       batchFlushCount: 0,
-      fullSyncCount: 0
+      fullSyncCount: 0,
+      hiddenSuspendCount: 0
     };
 
     function isPageHidden() {
@@ -361,9 +380,25 @@
         syncRafId = null;
       }
       if (scanTimer !== null) {
-        try { clearTimeout(scanTimer); } catch { }
+        try { clearTimer(scanTimer); } catch { }
         scanTimer = null;
       }
+      if (toggleSyncTimer !== null) {
+        try { clearTimer(toggleSyncTimer); } catch { }
+        toggleSyncTimer = null;
+      }
+    }
+
+    function isActionsMountedInRow(actionsEl, row) {
+      if (!actionsEl || !row || actionsEl.isConnected === false) return false;
+      let cur = actionsEl.parentElement;
+      let hops = 0;
+      while (cur && hops < 12) {
+        if (cur === row) return true;
+        cur = cur.parentElement;
+        hops += 1;
+      }
+      return false;
     }
 
     function notifyMutationListeners(rows, meta = null) {
@@ -430,10 +465,19 @@
 
       const res = invokePinImpl(row, doc);
       if (res && res.ok) {
+        if (toggleSyncTimer !== null) {
+          try { clearTimer(toggleSyncTimer); } catch { }
+          toggleSyncTimer = null;
+        }
         // 同步刷新一次按钮状态，同时依赖宿主更新 data-pinned 后的 MutationObserver 二次校准
-        setTimeout(() => {
+        toggleSyncTimer = setTimer(() => {
+          toggleSyncTimer = null;
           if (!disposed) {
-            syncAllRows();
+            if (isPageHidden()) {
+              pendingHiddenSync = true;
+            } else {
+              syncAllRows();
+            }
             if (wasInComposer && prevActive && prevActive.isConnected && doc?.activeElement !== prevActive) {
               try { prevActive.focus?.({ preventScroll: true }); } catch { }
             }
@@ -449,10 +493,14 @@
       const quickSig = `${pinned ? '1' : '0'}|${cascadeId}|${currentLang}`;
       const cached = rowCache.get(row);
       if (cached && readNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR) === quickSig) {
+        const currentChildCount = typeof cached.actionsEl?.children?.length === 'number'
+          ? cached.actionsEl.children.length
+          : -1;
         const btnValid = cached.btn
           && cached.btn.isConnected !== false
           && cached.btn.parentElement === cached.actionsEl
-          && cached.actionsEl?.isConnected !== false;
+          && isActionsMountedInRow(cached.actionsEl, row)
+          && (cached.actionsChildCount === -1 || currentChildCount === cached.actionsChildCount);
         if (btnValid) {
           perfStats.fastSkipCount += 1;
           return cached.btn;
@@ -470,7 +518,8 @@
         if (stalePluginBtn) {
           try { stalePluginBtn.remove(); } catch { }
         }
-        rowCache.set(row, { btn: nativePinBtn, actionsEl, native: true });
+        const actionsChildCount = typeof actionsEl.children?.length === 'number' ? actionsEl.children.length : -1;
+        rowCache.set(row, { btn: nativePinBtn, actionsEl, native: true, actionsChildCount });
         writeNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR, quickSig);
         return nativePinBtn;
       }
@@ -529,7 +578,8 @@
       }
       syncPinButtonState(btn, row);
       markRowTrailingTimeBadge(row, actionsEl);
-      rowCache.set(row, { btn, actionsEl, native: false });
+      const actionsChildCount = typeof actionsEl.children?.length === 'number' ? actionsEl.children.length : -1;
+      rowCache.set(row, { btn, actionsEl, native: false, actionsChildCount });
       writeNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR, quickSig);
       return btn;
     }
@@ -571,10 +621,14 @@
       syncRafId = null;
       scanTimer = null;
       if (disposed || !started) return;
-      if (isPageHidden()) return;
+      if (isPageHidden()) {
+        pendingHiddenSync = true;
+        return;
+      }
       perfStats.batchFlushCount += 1;
-      const doFull = needsFullSync;
+      const doFull = needsFullSync || pendingHiddenSync;
       needsFullSync = false;
+      pendingHiddenSync = false;
       const batchRows = Array.from(pendingRows);
       pendingRows.clear();
 
@@ -596,7 +650,12 @@
     }
 
     function scheduleSync() {
-      if (disposed || isPageHidden() || syncRafId !== null || scanTimer !== null) return;
+      if (disposed || !started) return;
+      if (isPageHidden()) {
+        pendingHiddenSync = true;
+        return;
+      }
+      if (syncRafId !== null || scanTimer !== null) return;
       const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
       if (typeof rafFn === 'function') {
         syncRafId = rafFn(() => {
@@ -604,7 +663,7 @@
         });
         return;
       }
-      scanTimer = setTimeout(() => {
+      scanTimer = setTimer(() => {
         flushPendingSync();
       }, 16);
     }
@@ -612,8 +671,14 @@
     function onVisibilityChange() {
       if (disposed || !started) return;
       if (isPageHidden()) {
+        if (syncRafId !== null || scanTimer !== null || needsFullSync || pendingRows.size > 0) {
+          pendingHiddenSync = true;
+        }
         cancelScheduledSync();
-      } else if (needsFullSync || pendingRows.size > 0) {
+      } else if (pendingHiddenSync || needsFullSync || pendingRows.size > 0) {
+        if (pendingHiddenSync) {
+          needsFullSync = true;
+        }
         scheduleSync();
       }
     }
@@ -676,13 +741,24 @@
       disposed = false;
       started = true;
       ensureQuickPinStyles(doc);
-      syncAllRows();
+      if (isPageHidden()) {
+        pendingHiddenSync = true;
+      } else {
+        syncAllRows();
+      }
       try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
 
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc.body) {
         observer = new MO((mutations) => {
           if (disposed) return;
+          if (isPageHidden()) {
+            if (mutations && mutations.length > 0) {
+              pendingHiddenSync = true;
+              perfStats.hiddenSuspendCount += 1;
+            }
+            return;
+          }
           let needsSchedule = false;
           for (const m of mutations) {
             if (m.type === 'attributes' && m.attributeName === 'data-pinned') {
@@ -713,7 +789,13 @@
     function setLang(nextLang) {
       if (!nextLang) return;
       currentLang = String(nextLang);
-      if (!disposed && started) syncAllRows();
+      if (!disposed && started) {
+        if (isPageHidden()) {
+          pendingHiddenSync = true;
+        } else {
+          syncAllRows();
+        }
+      }
     }
 
     function dispose() {
@@ -721,6 +803,7 @@
       disposed = true;
       started = false;
       needsFullSync = false;
+      pendingHiddenSync = false;
       pendingRows.clear();
       mutationListeners.clear();
       cancelScheduledSync();
@@ -749,7 +832,13 @@
       setLang,
       addMutationListener,
       removeMutationListener,
-      getPerfStats: () => ({ ...perfStats, pendingCount: pendingRows.size, rafScheduled: syncRafId !== null }),
+      getPerfStats: () => ({
+        ...perfStats,
+        pendingCount: pendingRows.size,
+        pendingHiddenSync,
+        rafScheduled: syncRafId !== null,
+        timerScheduled: scanTimer !== null
+      }),
       dispose
     };
   }
@@ -760,6 +849,7 @@
     QUICK_PIN_COPY,
     PIN_OUTLINE_SVG,
     PIN_FILLED_SVG,
+    buildQuickPinStyleSheet,
     resolveQuickPinCopy,
     findPinMenuItemFromFiber,
     invokeNativePinAction,
