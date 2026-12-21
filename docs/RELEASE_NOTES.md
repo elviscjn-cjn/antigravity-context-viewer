@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.80 - 2026-12-21
+
+### 简体中文
+- 优化原生二进制探测缓存、macOS 完整性探针复用、上下文解锁流式句柄回收与极窄终端防崩溃. 为原生二进制探测与 macOS Mach-O / ASAR 完整性检查增加基于文件元数据的安全复用缓存, 将上下文解锁与增强扫描升级为流式分块读取并在所有分支确定性关闭文件描述符, 为原生插件安装器建立摘要比对增量部署与事务回滚, 并消除 CLI 极窄终端宽度下的负数重复异常.
+- 加固后端千轮长会话导出文件名跨平台净化与原生插件 Sidecar 单飞复用及孤儿进程自退. 为会话导出采用数组线性拼装与原子重命名落盘, 拦截 Windows 保留设备名及 UTF-8 代理对中间截断, 并为原生插件 Sidecar 后端只读聚合接口引入短窗口在途请求合并及父进程断连句柄清理.
+- 提速多账号中心概览快照变更纪元记忆化与状态数据库缓存淘汰. 为高频轮询的多账号 `getOverviewState` 建立基于内部变更纪元的短窗口深拷贝快照缓存并在任意账号或配置写入时即时失效, 同时将 SQLite 状态数据库读取缓存升级为有界单条淘汰以避免整表清空抖动.
+- 新增全栈 21 国语言极长译文与阿拉伯语 RTL 双向排版防破版及 48 核心模块公开契约门禁套件. 对全部 21 种语言 7,049 键执行占位符集合严格对齐、特殊替换符压测、RTL 数值方向隔离与全仓 48 个安装器依赖模块导出契约自动化验证.
+
+### English
+- Accelerated native-binary probing, macOS Mach-O/ASAR integrity checks, streaming context-unlock file-handle cleanup, and narrow-terminal CLI rendering via `(mtimeMs, size)`-validated probe caches, deterministic `finally` descriptor closing, incremental digest-checked native-plugin deployment with transactional rollback, and safe repeat clamping under `cols < 40`.
+- Hardened backend `1,000+` turn session-export filename sanitization and Native Plugin Sidecar lifecycle management with linear array assembly, Windows reserved device-name (`CON`/`PRN`/`AUX`/`NUL`/`COM*`/`LPT*`) and UTF-16 surrogate-pair truncation guards, Single-Flight read coalescing, and orphan-process timer cleanup.
+- Memoized Multi-Account `getOverviewState()` snapshots via mutation-epoch tracking with deep-cloned short-TTL reuse and instant write invalidation, alongside bounded single-entry LRU eviction for state-database reads.
+- Added an end-to-end `21`-language (`7,049` keys) RTL/long-translation resilience and `48`-module public API contract test gate verifying placeholder parity, `$&` replacement safety, Arabic numeric isolation, and isolated module loading.
+
 ## v1.0.79 - 2026-12-21
 
 ### 简体中文

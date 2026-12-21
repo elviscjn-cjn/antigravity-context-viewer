@@ -28805,12 +28805,16 @@
 
   function previewCsbDailyCardForAnchor(anchor, ev = null) {
     if (!anchor || csbDailyPinned) return;
-    requestCsbMiniCardHoverOpen('daily', anchor, ev);
+    if (typeof requestCsbMiniCardHoverOpen === 'function') {
+      requestCsbMiniCardHoverOpen('daily', anchor, ev);
+    } else {
+      updateAndShowCsbMiniCard('daily', anchor, { fromClick: false, interactive: false });
+    }
   }
   function leaveCsbDailyCardPreview(anchor = null, ev = null) {
     if (csbDailyPinned) return;
     const targetAnchor = anchor || csbDailyBtn;
-    if (targetAnchor) {
+    if (targetAnchor && typeof handleCsbMiniCardHoverLeave === 'function') {
       handleCsbMiniCardHoverLeave(targetAnchor, ev);
     } else {
       closeAllCsbMiniCards();
@@ -28824,22 +28828,27 @@
       closeAllCsbMiniCards();
       return;
     }
-    hoverCardCorridor.requestOpen({
-      kind: 'csb',
-      cardType: 'daily',
-      anchor: targetAnchor,
-      fromClick: true,
-      force: true,
-      getCard: () => miniCardDaily,
-      openFn: () => {
-        updateAndShowCsbMiniCard('daily', targetAnchor, { fromClick: true, interactive: true });
-        csbDailyPinned = true;
-        csbDailyPinnedAnchor = targetAnchor;
-        if (miniCardDaily?.style) miniCardDaily.style.pointerEvents = 'auto';
-      },
-      closeFn: () => closeAllCsbMiniCards(),
-      isPinnedFn: () => Boolean(csbDailyPinned && miniCardDaily && !miniCardDaily.hidden)
-    }, ev);
+    const doPinOpen = () => {
+      updateAndShowCsbMiniCard('daily', targetAnchor, { fromClick: true, interactive: true });
+      csbDailyPinned = true;
+      csbDailyPinnedAnchor = targetAnchor;
+      if (miniCardDaily?.style) miniCardDaily.style.pointerEvents = 'auto';
+    };
+    if (typeof hoverCardCorridor !== 'undefined' && hoverCardCorridor) {
+      hoverCardCorridor.requestOpen({
+        kind: 'csb',
+        cardType: 'daily',
+        anchor: targetAnchor,
+        fromClick: true,
+        force: true,
+        getCard: () => miniCardDaily,
+        openFn: doPinOpen,
+        closeFn: () => closeAllCsbMiniCards(),
+        isPinnedFn: () => Boolean(csbDailyPinned && miniCardDaily && !miniCardDaily.hidden)
+      }, ev);
+    } else {
+      doPinOpen();
+    }
     // 每次点击固定打开时立即刷新展示；若额度快照缺失或距上次成功刷新超过 30 秒则静默触发一次宿主缓存同步
     const lastSuccessMs = Number(quotaState?.lastSuccessAtMs || quotaState?.snapshot?.fetchedAtMs || 0);
     const quotaStale = !quotaState?.snapshot || !lastSuccessMs || (Date.now() - lastSuccessMs > 30000);
