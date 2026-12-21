@@ -794,11 +794,36 @@ function omTraceEnsureStyles(containerEl) {
       flex-wrap: nowrap;
       overflow-x: auto;
       overflow-y: hidden;
-      scrollbar-width: none !important;
-      -ms-overflow-style: none !important;
-      padding-bottom: 2px;
+      padding-bottom: 5px;
+      box-sizing: border-box;
     }
-    .om-kx-pipeline::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+    .om-kx-pipeline[data-native-scrollbar="true"]::-webkit-scrollbar {
+      display: block !important;
+      width: 4px !important;
+      height: 4px !important;
+    }
+    .om-kx-pipeline[data-native-scrollbar="true"]::-webkit-scrollbar-button {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    .om-kx-pipeline[data-native-scrollbar="true"]::-webkit-scrollbar-track,
+    .om-kx-pipeline[data-native-scrollbar="true"]::-webkit-scrollbar-corner {
+      background: transparent !important;
+    }
+    .om-kx-pipeline[data-native-scrollbar="true"]::-webkit-scrollbar-thumb {
+      background: var(--ag-scrollbar-thumb, rgba(255, 255, 255, 0.30)) !important;
+      border-radius: 999px !important;
+    }
+    .om-kx-pipeline[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover {
+      background: var(--ag-scrollbar-hover, rgba(255, 255, 255, 0.50)) !important;
+    }
+    .om-trace-root[data-theme="light"] .om-kx-pipeline[data-native-scrollbar="true"]::-webkit-scrollbar-thumb {
+      background: rgba(15, 23, 42, 0.28) !important;
+    }
+    .om-trace-root[data-theme="light"] .om-kx-pipeline[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover {
+      background: rgba(15, 23, 42, 0.48) !important;
+    }
     .om-kx-node {
       flex: 1 1 0;
       min-width: 112px;
@@ -2163,7 +2188,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     };
 
     if (!snap || (!snap.hasAnyData && !snap.isRunning)) {
-      disposeKxPipelineStrip();
       const empty = mk('div', 'om-trace-empty');
       empty.appendChild(mk('div', 'om-trace-empty-title', tx('kernelXray.emptyTitle')));
       empty.appendChild(mk('div', '', tx('kernelXray.emptyDesc')));
@@ -2171,7 +2195,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       return;
     }
 
-    disposeKxPipelineStrip();
     const frag = doc.createDocumentFragment();
 
     // 1. 顶部实时/就绪摘要条
@@ -2208,8 +2231,26 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     frag.appendChild(strip);
 
     // 2. L1 -> L7 流程节点链
-    const pipe = mk('div', 'om-kx-pipeline scrollbar-none');
+    const pipe = mk('div', 'om-kx-pipeline');
+    pipe.setAttribute('data-native-scrollbar', 'true');
     pipe.setAttribute('data-om-kx-pipeline', 'true');
+    if (typeof globalThis?.AGHStripNav?.bindHorizontalWheelScroll === 'function') {
+      globalThis.AGHStripNav.bindHorizontalWheelScroll(pipe);
+    } else {
+      pipe.addEventListener('wheel', (e) => {
+        if (!e || e.ctrlKey || e.metaKey) return;
+        const maxScroll = Math.max(0, Math.round(Number(pipe.scrollWidth || 0) - Number(pipe.clientWidth || 0)));
+        if (maxScroll <= 1) return;
+        const dx = Number(e.deltaX || 0);
+        const dy = Number(e.deltaY || 0);
+        if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+        const cur = Number(pipe.scrollLeft || 0);
+        if ((dy > 0 && cur >= maxScroll - 1) || (dy < 0 && cur <= 1)) return;
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        pipe.scrollLeft = Math.max(0, Math.min(maxScroll, cur + dy));
+      }, { passive: false });
+    }
     (snap.layers || []).forEach((ly, idx) => {
       if (idx > 0) {
         pipe.appendChild(mk('span', 'om-kx-arrow', '→'));
@@ -2477,17 +2518,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     frag.appendChild(stepsCard);
 
     xrayStage.replaceChildren(frag);
-    try {
-      const hstripApi = (typeof AGHStripNav !== 'undefined' && AGHStripNav) || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav);
-      if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function' && pipe.parentNode && pipe.parentNode.nodeType !== 11) {
-        st.kxPipelineStripHandle = hstripApi.enhanceHorizontalStrip(pipe, { showButtons: true, stepPx: 140 });
-      }
-    } catch { }
-  }
-
-  function disposeKxPipelineStrip() {
-    try { st.kxPipelineStripHandle?.dispose?.(); } catch { }
-    st.kxPipelineStripHandle = null;
   }
 
   function renderAll() {
@@ -2529,7 +2559,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       return;
     }
     st.renderCount += 1;
-    disposeKxPipelineStrip();
 
     const labels = {
       duration: copy.modeDuration,
@@ -2662,7 +2691,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     if (st.disposed) return;
     st.disposed = true;
     st.active = false;
-    disposeKxPipelineStrip();
     if (st.rafId != null) {
       win?.cancelAnimationFrame?.(st.rafId);
       st.rafId = null;

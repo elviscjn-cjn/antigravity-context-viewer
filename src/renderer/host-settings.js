@@ -5352,6 +5352,7 @@ function createHostSettingsController(deps = {}) {
       lang: rootSnap.lang || detectAccountsUpgradeLang(),
       capabilities: {
         toolsAvailable: Boolean(acSnap.toolsAvailable),
+        inlineMediaAvailable: rootSnap.inlineMediaAvailable !== false,
         profileHomeEnabled: typeof isProfileHomeEnabled === 'function' ? Boolean(isProfileHomeEnabled()) : true
       }
     });

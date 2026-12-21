@@ -1315,7 +1315,7 @@
       stroke: var(--ag-pace-4, #ef4444);
     }
 
-    :host([data-theme="light"]) #badge-quota,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) #badge-quota,
     :host([data-panel-tone="light"]) #badge-quota {
       --ag-pace-1: #16a34a;
       --ag-pace-2: #10b981;
@@ -15913,9 +15913,9 @@
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .ctx-radial-orb,
     :host([data-panel-tone="light"]) .ctx-radial-orb {
       --orb-ring-color: #10B981;
-      background: var(--ag-panel-card, var(--ag-unified-bg, #FCFCFD));
-      border-color: var(--ag-host-border, #E5E5EA);
-      color: var(--ag-text-primary, #111111);
+      background: var(--ag-panel-card, var(--ag-host-card, var(--ag-host-bg, var(--ag-unified-bg, #FCFCFD))));
+      border-color: var(--ag-host-control-border, var(--ag-host-border, #E5E5EA));
+      color: var(--ag-host-fg, var(--ag-text-primary, #111111));
       box-shadow: 0 4px 14px rgba(17, 17, 17, 0.08), 0 1px 3px rgba(17, 17, 17, 0.06);
     }
 
@@ -21636,7 +21636,17 @@
     .fsp-x { display: inline-block; width: 14px; text-align: center; border-radius: 3px; }
     .fsp-x:hover { background: rgba(128, 128, 128, 0.25); }
 
-    .fsp-fsbar { display: none; align-items: center; gap: 6px; padding: 5px 8px; background: var(--fsp-fsbar-bg); border-top: 1px solid rgba(91, 147, 248, 0.3); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .fsp-fsbar { display: none; align-items: center; flex-wrap: nowrap; gap: 6px; padding: 5px 8px 6px; box-sizing: border-box; background: var(--fsp-fsbar-bg); border-top: 1px solid rgba(91, 147, 248, 0.3); white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
+    .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar { display: block !important; width: 4px !important; height: 4px !important; }
+    .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
+    .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-track,
+    .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-corner { background: transparent !important; }
+    .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-thumb { background: var(--ag-scrollbar-thumb, rgba(255, 255, 255, 0.30)) !important; border-radius: 999px !important; }
+    .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover { background: var(--ag-scrollbar-hover, rgba(255, 255, 255, 0.50)) !important; }
+    :host([data-theme="light"]) .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-thumb,
+    :host([data-panel-tone="light"]) .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.28) !important; }
+    :host([data-theme="light"]) .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover,
+    :host([data-panel-tone="light"]) .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.48) !important; }
     .fsp-fsbar.fsp-on { display: flex; }
     #fsp-fsback { font-weight: 450; font-size: 11px; line-height: 18px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--ag-host-accent-fg, #fff); background: var(--fsp-ui-accent); border: 1px solid var(--fsp-ui-accent); border-radius: 6px; padding: 1px 10px; height: 22px; cursor: pointer; flex: none; }
     .fsp-fspill { font-size: 11px; line-height: 18px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-fg-sub); background: rgba(128, 128, 128, 0.1); border: 1px solid transparent; border-radius: 5px; padding: 0 7px; height: 20px; cursor: pointer; flex: none; }
@@ -21746,7 +21756,17 @@
     .fsp-catpill.fsp-on, .fsp-catpill:hover { border-color: var(--fsp-b); background: rgba(91, 147, 248, 0.16); color: var(--fsp-fg-strong); }
     .fsp-catpill:active { transform: scale(0.98); }
     .fsp-est-tag { padding: 0 5px; border-radius: 4px; background: rgba(224, 168, 60, 0.18); color: var(--fsp-a); font-size: 10px; }
-    .fsp-pstrip { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--fsp-ln); overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 10px; }
+    .fsp-pstrip { flex: none; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; margin-top: 6px; padding: 5px 0 5px; box-sizing: border-box; border-top: 1px solid var(--fsp-ln); overflow-x: auto; overflow-y: hidden; white-space: nowrap; font-size: 10px; }
+    .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar { display: block !important; width: 4px !important; height: 4px !important; }
+    .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
+    .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-track,
+    .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-corner { background: transparent !important; }
+    .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb { background: var(--ag-scrollbar-thumb, rgba(255, 255, 255, 0.30)) !important; border-radius: 999px !important; }
+    .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover { background: var(--ag-scrollbar-hover, rgba(255, 255, 255, 0.50)) !important; }
+    :host([data-theme="light"]) .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb,
+    :host([data-panel-tone="light"]) .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.28) !important; }
+    :host([data-theme="light"]) .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover,
+    :host([data-panel-tone="light"]) .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.48) !important; }
     .fsp-ppill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 4px; background: rgba(128, 128, 128, 0.1); border: 1px solid var(--fsp-ln); color: var(--fsp-fg-sub); cursor: pointer; flex: none; transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); }
     .fsp-ppill.fsp-on, .fsp-ppill:hover { border-color: var(--fsp-b); background: rgba(91, 147, 248, 0.18); color: var(--fsp-fg-strong); }
     .fsp-ppill:active { transform: scale(0.98); }

@@ -433,6 +433,9 @@ function renderFileRadarWidget(tl) {
     const isExp = state.radarExpandedPath === f.path;
     const row = document.createElement('div');
     row.className = 'ctx-radar-row';
+    if (f.path && typeof f.path === 'string' && f.path.trim()) {
+      row.setAttribute('data-ag-file-path', f.path.trim());
+    }
     const top = document.createElement('div');
     top.className = 'ctx-radar-top';
 

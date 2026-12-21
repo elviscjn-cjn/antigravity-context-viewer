@@ -915,29 +915,167 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   handle.dispose();
   assert.equal(strip.parentElement, hostBox);
 
-  // Source contracts for wired modules in this branch
+  // Light-weight zero-wrapper bindHorizontalWheelScroll attaches data-native-scrollbar and maps non-Ctrl wheel
+  const nativeStrip = doc.createElement('div');
+  nativeStrip.ownerDocument = doc;
+  nativeStrip.className = 'ag-sb-filter-strip scrollbar-none';
+  nativeStrip.scrollWidth = 520;
+  nativeStrip.clientWidth = 200;
+  nativeStrip.scrollLeft = 0;
+  const disposeWheel = AGHStripNav.bindHorizontalWheelScroll(nativeStrip);
+  assert.equal(nativeStrip.getAttribute('data-native-scrollbar'), 'true');
+  assert.equal(nativeStrip.className.split(/\s+/).includes('scrollbar-none'), false);
+  let wheelPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 90, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { wheelPrevented = true; }, stopPropagation() {} });
+  assert.equal(wheelPrevented, true);
+  assert.equal(nativeStrip.scrollLeft, 90);
+  // At scrollLeft=0 scrolling up hands back to vertical page scroll
+  nativeStrip.scrollLeft = 0;
+  let boundaryPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { boundaryPrevented = true; }, stopPropagation() {} });
+  assert.equal(boundaryPrevented, false);
+
+  // RTL negative scrollLeft coordinates: scrollLeft=0 sits at visual right edge; deltaY>0 scrolls toward -maxScroll
+  nativeStrip.setAttribute('dir', 'rtl');
+  nativeStrip.scrollLeft = 0;
+  let rtlDownPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 90, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlDownPrevented = true; }, stopPropagation() {} });
+  assert.equal(rtlDownPrevented, true);
+  assert.equal(nativeStrip.scrollLeft, -90);
+  // At RTL start (scrollLeft=0) scrolling up hands back to vertical page scroll
+  nativeStrip.scrollLeft = 0;
+  let rtlStartUpPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlStartUpPrevented = true; }, stopPropagation() {} });
+  assert.equal(rtlStartUpPrevented, false);
+  // At RTL end (scrollLeft=-320) scrolling down hands back, while scrolling up returns toward 0
+  nativeStrip.scrollLeft = -320;
+  let rtlEndDownPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlEndDownPrevented = true; }, stopPropagation() {} });
+  assert.equal(rtlEndDownPrevented, false);
+  let rtlEndUpPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -100, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlEndUpPrevented = true; }, stopPropagation() {} });
+  assert.equal(rtlEndUpPrevented, true);
+  assert.equal(nativeStrip.scrollLeft, -220);
+  disposeWheel();
+
+  // Same-frame wheel overshoot clamping: overshooting maxScroll then reversing in the same rAF must immediately scroll back
+  const rafQueue = [];
+  const winStub = {
+    requestAnimationFrame(cb) { rafQueue.push(cb); return rafQueue.length; },
+    cancelAnimationFrame() {},
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const clampStrip = doc.createElement('div');
+  clampStrip.ownerDocument = doc;
+  clampStrip.scrollWidth = 350;
+  clampStrip.clientWidth = 200; // maxScroll = 150
+  clampStrip.scrollLeft = 0;
+  const clampHandle = AGHStripNav.enhanceHorizontalStrip(clampStrip, { doc, win: winStub, showButtons: false });
+  while (rafQueue.length) rafQueue.shift()();
+  clampStrip.dispatchEvent({ type: 'wheel', deltaY: 400, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() {}, stopPropagation() {} });
+  clampStrip.dispatchEvent({ type: 'wheel', deltaY: -80, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() {}, stopPropagation() {} });
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(clampStrip.scrollLeft, 70, 'same-frame reverse wheel after overshoot must clamp at maxScroll (150 - 80 = 70)');
+  clampHandle.dispose();
+
+  // Hidden-document guard (CONTRIBUTING #4): suspend non-essential rAF repaints while doc.hidden === true, flush on visibility restore
+  const visListeners = [];
+  const hiddenDoc = {
+    hidden: false,
+    head: doc.head,
+    documentElement: doc.documentElement,
+    getElementById: (id) => doc.getElementById(id),
+    createElement: (tag) => doc.createElement(tag),
+    addEventListener(type, fn) { if (type === 'visibilitychange') visListeners.push(fn); },
+    removeEventListener(type, fn) {
+      if (type !== 'visibilitychange') return;
+      const i = visListeners.indexOf(fn);
+      if (i >= 0) visListeners.splice(i, 1);
+    }
+  };
+  const hiddenStrip = doc.createElement('div');
+  hiddenStrip.ownerDocument = hiddenDoc;
+  hiddenStrip.scrollWidth = 360;
+  hiddenStrip.clientWidth = 180;
+  hiddenStrip.scrollLeft = 0;
+  const hiddenHandle = AGHStripNav.enhanceHorizontalStrip(hiddenStrip, { doc: hiddenDoc, win: winStub, showButtons: false });
+  while (rafQueue.length) rafQueue.shift()();
+  const beforeHiddenStats = hiddenHandle.getPerfStats();
+  hiddenDoc.hidden = true;
+  hiddenStrip.scrollLeft = 40;
+  hiddenHandle.scheduleUpdate();
+  assert.equal(rafQueue.length, 0, 'hidden document must not schedule rAF repaints');
+  assert.equal(hiddenHandle.getPerfStats().rafScheduled, beforeHiddenStats.rafScheduled);
+  hiddenDoc.hidden = false;
+  for (const fn of [...visListeners]) fn();
+  assert.equal(rafQueue.length, 1, 'visibilitychange back to visible must flush deferred repaint once');
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(hiddenStrip.getAttribute('data-overflow-left'), 'true');
+  // In-flight rAF queued BEFORE tab becomes hidden must also skip DOM write and defer until visible again
+  hiddenStrip.scrollLeft = 0;
+  hiddenHandle.scheduleUpdate();
+  assert.equal(rafQueue.length, 1);
+  const statsBeforeMidFlightHide = hiddenHandle.getPerfStats();
+  hiddenDoc.hidden = true;
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(hiddenHandle.getPerfStats().attrWrites, statsBeforeMidFlightHide.attrWrites, 'in-flight rAF firing after doc.hidden=true must not write DOM attributes');
+  assert.equal(hiddenStrip.getAttribute('data-overflow-left'), 'true', 'DOM attribute must stay untouched while hidden');
+  hiddenDoc.hidden = false;
+  for (const fn of [...visListeners]) fn();
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(hiddenStrip.getAttribute('data-overflow-left'), null, 'visibility restore must flush mid-flight deferred update');
+  hiddenHandle.dispose();
+  assert.equal(visListeners.length, 0, 'dispose must remove visibilitychange listener');
+  // main.js find-bar observer must seed pre-existing hidden find bar and defer via markHiddenVisualSyncPending when hidden
+  const mainSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/main.js'), 'utf8');
+  assert.match(mainSrc, /findWatchRoot\.querySelector\?\.\(FIND_BAR_SEL\)/);
+  assert.match(mainSrc, /sessionViewsFindBarObserver\s*=\s*new MutationObserver[\s\S]{0,420}markHiddenVisualSyncPending\('sessionViews'\)/);
+  // Sidebar filter bar must preserve negative RTL scrollLeft on rebuild and dispose wheel listener on remove
+  const sidebarSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/sidebar-status.js'), 'utf8');
+  assert.match(sidebarSrc, /if\s*\(\s*prevScrollLeft\s*!==\s*0\s*\)/);
+  assert.match(sidebarSrc, /function removeFilterBar\(\)[\s\S]{0,240}__agHStripWheelDispose\?\.\(\)/);
+
+  // Source contracts: all 8 compact strips use data-native-scrollbar="true" + 4px bottom-gutter webkit scrollbar + non-Ctrl wheel,
+  // with NO scrollbar-width: thin, NO scrollbar-none hiding, and NO AGHStripNav floating arrow wrappers.
   const checks = [
     ['src/renderer/hstrip-nav.js', /#ffffff/],
     ['src/renderer/hstrip-nav.js', /accountsPage\.pagePrev/],
     ['src/renderer/hstrip-nav.js', /accountsPage\.pageNext/],
+    ['src/renderer/hstrip-nav.js', /top:\s*0;\s*bottom:\s*0;\s*margin:\s*auto 0;/],
+    ['src/renderer/hstrip-nav.js', /function bindHorizontalWheelScroll\(/],
     ['scripts/build-renderer.js', /hstrip-nav\.js/],
-    ['src/renderer/sidebar-status.js', /\.ag-sb-filter-strip::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/sidebar-status.js', /ag-sb-filter-strip scrollbar-none/],
-    ['src/renderer/plan-page-redesign.js', /\.ag-pw-chips::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/plan-page-redesign.js', /ag-pw-chips scrollbar-none/],
-    ['src/renderer/execution-trace.js', /\.om-kx-pipeline::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/execution-trace.js', /om-kx-pipeline scrollbar-none/],
-    ['src/renderer/execution-trace.js', /disposeKxPipelineStrip\(\)/],
-    ['src/renderer/full-session-panel.js', /fsp-pstrip scrollbar-none/],
-    ['src/renderer/full-session-panel.js', /pstripHandle\s*=\s*hstripApi\.enhanceHorizontalStrip/],
-    ['src/renderer/model-speed-compare.js', /\.ag-spd-hstrip::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/model-speed-compare.js', /ag-spd-chips ag-spd-hstrip scrollbar-none/],
-    ['src/renderer/model-speed-compare.js', /hstripApi\.enhanceHorizontalStrip\(stripEl/]
+    ['src/renderer/sidebar-status.js', /\.ag-sb-filter-strip\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/sidebar-status.js', /strip\.setAttribute\('data-native-scrollbar', 'true'\)/],
+    ['src/renderer/plan-page-redesign.js', /\.ag-pw-chips\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/plan-page-redesign.js', /class="ag-pw-chips" data-native-scrollbar="true"/],
+    ['src/renderer/execution-trace.js', /\.om-kx-pipeline\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/execution-trace.js', /pipe\.setAttribute\('data-native-scrollbar', 'true'\)/],
+    ['src/renderer/styles.css', /\.fsp-fsbar\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/styles.css', /\.fsp-pstrip\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/full-session-panel.js', /class="fsp-pstrip" data-native-scrollbar="true"/],
+    ['src/renderer/full-session-panel.js', /fb\.setAttribute\?\.\('data-native-scrollbar', 'true'\)/],
+    ['src/renderer/model-speed-compare.js', /\.ag-spd-hstrip\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/model-speed-compare.js', /ag-spd-seg ag-spd-hstrip" role="group" data-native-scrollbar="true"/],
+    ['src/renderer/model-speed-compare.js', /ag-spd-chips ag-spd-hstrip" data-native-scrollbar="true"/],
+    ['src/renderer/model-speed-compare.js', /class="ag-spd-hstrip" data-native-scrollbar="true" data-spd-hstrip="true"/]
   ];
   for (const [rel, rx] of checks) {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert.match(src, rx, `${rel} must match ${rx}`);
   }
+  for (const rel of [
+    'src/renderer/sidebar-status.js',
+    'src/renderer/plan-page-redesign.js',
+    'src/renderer/execution-trace.js',
+    'src/renderer/full-session-panel.js',
+    'src/renderer/model-speed-compare.js'
+  ]) {
+    const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+    assert.doesNotMatch(src, /enhanceHorizontalStrip/, `${rel} must keep zero-wrapper native strip layout without AGHStripNav floating arrow buttons`);
+    assert.doesNotMatch(src, /scrollbar-width:\s*thin/, `${rel} must never set scrollbar-width: thin (breaks ::-webkit-scrollbar in Chromium 121+)`);
+  }
   const hstripSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/hstrip-nav.js'), 'utf8');
   assert.doesNotMatch(hstripSrc, /'Scroll left'|'Scroll right'|"Scroll left"|"Scroll right"/);
+  assert.doesNotMatch(hstripSrc, /translateY\(-50%\)/, 'hstrip-nav buttons must not use translateY(-50%) that gets overridden into a downward sink by ui-feedback button:active');
 });

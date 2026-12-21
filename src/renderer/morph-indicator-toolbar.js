@@ -480,9 +480,9 @@
       --ag-mtb-surface: var(--ag-unified-bg, var(--ag-bg-card, #181818));
       --ag-mtb-border: var(--ag-border-card, rgba(255, 255, 255, 0.09));
       --ag-mtb-border-subtle: var(--ag-border-subtle, rgba(255, 255, 255, 0.08));
-      --ag-mtb-text-primary: var(--ag-text-primary, #ececef);
-      --ag-mtb-text-secondary: var(--ag-text-secondary, #c8c8d0);
-      --ag-mtb-text-muted: var(--ag-text-muted, #8a8a94);
+      --ag-mtb-text-primary: var(--ag-host-fg, var(--ag-text-primary, #ececef));
+      --ag-mtb-text-secondary: var(--ag-host-fg-secondary, var(--ag-text-secondary, #c8c8d0));
+      --ag-mtb-text-muted: var(--ag-host-fg-muted, var(--ag-text-muted, #8a8a94));
       --ag-mtb-btn-bg: var(--ag-btn-bg, transparent);
       --ag-mtb-btn-hover: var(--ag-btn-hover, rgba(255, 255, 255, 0.08));
       --ag-mtb-btn-active: var(--ag-btn-active, rgba(255, 255, 255, 0.14));
@@ -1178,20 +1178,20 @@
 
     /* Light Theme Tokens */
     [data-theme="light"] .ag-v2-mtb-root,
-    :host([data-theme="light"]) .ag-v2-mtb-root,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root,
     :host([data-panel-tone="light"]) .ag-v2-mtb-root {
-      --ag-mtb-surface: var(--ag-bg-card, #ffffff);
-      --ag-mtb-border: rgba(24, 24, 27, 0.12);
-      --ag-mtb-border-subtle: rgba(24, 24, 27, 0.1);
-      --ag-mtb-text-primary: #18181b;
-      --ag-mtb-text-secondary: #52525b;
-      --ag-mtb-text-muted: #71717a;
+      --ag-mtb-surface: var(--ag-panel-card, var(--ag-host-card, var(--ag-bg-card, #ffffff)));
+      --ag-mtb-border: var(--ag-host-control-border, rgba(24, 24, 27, 0.12));
+      --ag-mtb-border-subtle: var(--ag-host-border, rgba(24, 24, 27, 0.1));
+      --ag-mtb-text-primary: var(--ag-host-fg, #18181b);
+      --ag-mtb-text-secondary: var(--ag-host-fg-secondary, #52525b);
+      --ag-mtb-text-muted: var(--ag-host-fg-muted, #71717a);
       --ag-mtb-btn-hover: rgba(24, 24, 27, 0.06);
       --ag-mtb-btn-active: rgba(24, 24, 27, 0.12);
-      --ag-mtb-tray-bg: rgba(24, 24, 27, 0.045);
+      --ag-mtb-tray-bg: var(--ag-panel-row-bg, rgba(24, 24, 27, 0.045));
       --ag-mtb-tray-border: rgba(24, 24, 27, 0.09);
       --ag-mtb-ring-track: rgba(24, 24, 27, 0.14);
-      --ag-mtb-cli-mono: #18181b;
+      --ag-mtb-cli-mono: var(--ag-host-fg, #18181b);
     }
     [data-theme="light"] .ag-v2-mtb-shell,
     :host([data-theme="light"]) .ag-v2-mtb-shell,
@@ -1202,9 +1202,11 @@
     }
     [data-theme="light"] .ag-v2-mtb-needle-blade,
     [data-theme="light"] .ag-v2-mtb-needle-hub,
-    :host([data-theme="light"]) .ag-v2-mtb-needle-blade,
-    :host([data-theme="light"]) .ag-v2-mtb-needle-hub {
-      fill: #18181b;
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-needle-blade,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-needle-hub,
+    :host([data-panel-tone="light"]) .ag-v2-mtb-needle-blade,
+    :host([data-panel-tone="light"]) .ag-v2-mtb-needle-hub {
+      fill: var(--ag-host-fg, #18181b);
     }
     [data-theme="light"] .ag-v2-mtb-group[data-open="true"] .ag-v2-mtb-sub-btn[data-active="true"] .ag-v2-mtb-needle-blade,
     [data-theme="light"] .ag-v2-mtb-group[data-open="true"] .ag-v2-mtb-sub-btn[data-active="true"] .ag-v2-mtb-needle-hub,
@@ -1232,23 +1234,23 @@
       -webkit-backdrop-filter: blur(16px) saturate(1.28);
       transition: background-color 280ms ease, border-color 280ms ease, backdrop-filter 280ms ease;
     }
-    :host([data-theme="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-root,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-dynbg-thinking="true"]) .ag-v2-mtb-root,
     :host([data-panel-tone="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-root,
     :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .ag-v2-mtb-root {
-      --ag-mtb-surface: rgba(255, 255, 255, 0.44);
-      --ag-mtb-border: rgba(15, 23, 42, 0.10);
-      --ag-mtb-border-subtle: rgba(15, 23, 42, 0.08);
-      --ag-mtb-tray-bg: rgba(255, 255, 255, 0.38);
+      --ag-mtb-surface: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #ffffff)) 56%, transparent);
+      --ag-mtb-border: var(--ag-host-control-border, rgba(15, 23, 42, 0.12));
+      --ag-mtb-border-subtle: var(--ag-host-border, rgba(15, 23, 42, 0.09));
+      --ag-mtb-tray-bg: color-mix(in srgb, var(--ag-panel-row-bg, var(--ag-panel-card, #ffffff)) 48%, transparent);
       --ag-mtb-tray-border: rgba(15, 23, 42, 0.09);
     }
-    :host([data-theme="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-shell,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-dynbg-thinking="true"]) .ag-v2-mtb-shell,
     :host([data-panel-tone="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-shell,
     :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .ag-v2-mtb-shell,
-    :host([data-theme="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-dynbg-thinking="true"]) .ag-v2-mtb-retract-handle,
     :host([data-panel-tone="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-retract-handle,
     :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .ag-v2-mtb-retract-handle {
-      background: rgba(255, 255, 255, 0.44) !important;
-      border-color: rgba(15, 23, 42, 0.10) !important;
+      background: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #ffffff)) 56%, transparent) !important;
+      border-color: var(--ag-host-control-border, rgba(15, 23, 42, 0.12)) !important;
       backdrop-filter: blur(16px) saturate(1.28);
       -webkit-backdrop-filter: blur(16px) saturate(1.28);
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65);

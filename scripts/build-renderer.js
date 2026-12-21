@@ -26,6 +26,7 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'usage-billing-center.js',
   'host-settings-nav-align.js',
   'composer-glow.js',
+  'composer-drafts.js',
   'typing-prediction-fx.js',
   'typing-predictor.js',
   'dynamic-bg.js',
@@ -34,6 +35,7 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'sidebar-status.js',
   'code-block-collapse.js',
   'context-menu-hub.js',
+  'media-lightbox.js',
   'next-prompt.js',
   'next-prompt-alignment.js',
   'next-prompt-particles.js',
@@ -47,6 +49,7 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'compact-right-pane.js',
   'external-models-ui.js',
   'aux-quick-switch.js',
+  'aux-file-tabs.js',
   'plan-page-redesign.js',
   // The comparison module is mounted exclusively by the desktop profile.
   'model-speed-compare.js',
@@ -185,6 +188,7 @@ function buildRenderer(options = {}) {
   const domUtils = readOptionalRendererModule('dom.js');
   const quotaScrollGuard = readOptionalRendererModule('quota-scroll-guard.js');
   const auxQuickSwitch = readOptionalRendererModule('aux-quick-switch.js');
+  const auxFileTabs = readOptionalRendererModule('aux-file-tabs.js');
   const hostSettingsNavAlign = readOptionalRendererModule('host-settings-nav-align.js');
   const reqSortDropdown = readOptionalRendererModule('req-sort-dropdown.js');
   const requestsTable = readOptionalRendererModule('requests-table.js');
@@ -232,8 +236,10 @@ function buildRenderer(options = {}) {
   const hstripNav = readOptionalRendererModule('hstrip-nav.js');
   const sidebarQuickPin = readOptionalRendererModule('sidebar-quick-pin.js');
   const typingPredictor = readOptionalRendererModule('typing-predictor.js');
+  const composerDrafts = readOptionalRendererModule('composer-drafts.js');
   const sessionExport = readOptionalRendererModule('session-export.js');
   const contextMenuHub = readOptionalRendererModule('context-menu-hub.js');
+  const mediaLightbox = readOptionalRendererModule('media-lightbox.js');
   const sidebarStatus = readOptionalRendererModule('sidebar-status.js');
   const codeBlockCollapse = readOptionalRendererModule('code-block-collapse.js');
   const workStepsTranslator = readOptionalRendererModule('work-steps-translator.js');
@@ -299,11 +305,13 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_COMPOSER_GLOW_MODULE */', () => composerGlow)
     .replace('  /* @INSERT_TYPING_PREDICTION_FX_MODULE */', () => typingPredictionFx)
     .replace('  /* @INSERT_TYPING_PREDICTOR_MODULE */', () => typingPredictor)
+    .replace('  /* @INSERT_COMPOSER_DRAFTS_MODULE */', () => composerDrafts)
     .replace('  /* @INSERT_DYNAMIC_BG_MODULE */', () => dynamicBg)
     .replace('  /* @INSERT_SIDEBAR_ACCOUNT_MODULE */', () => sidebarAccount)
     .replace('  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */', () => sidebarQuickPin)
     .replace('  /* @INSERT_SESSION_EXPORT_MODULE */', () => sessionExport)
     .replace('  /* @INSERT_CONTEXT_MENU_HUB_MODULE */', () => contextMenuHub)
+    .replace('  /* @INSERT_MEDIA_LIGHTBOX_MODULE */', () => mediaLightbox)
     .replace('  /* @INSERT_SIDEBAR_STATUS_MODULE */', () => sidebarStatus)
     .replace('  /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */', () => codeBlockCollapse)
     .replace('  /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */', () => workStepsTranslator)
@@ -317,7 +325,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_QUOTA_BOARD_MODULE */', () => quotaBoard)
     .replace('  /* @INSERT_TASK_QUOTA_MODULE */', () => taskQuotaMod)
     .replace('  /* @INSERT_QUOTA_SCROLL_GUARD_MODULE */', () => quotaScrollGuard)
-    .replace('  /* @INSERT_AUX_QUICK_SWITCH_MODULE */', () => auxQuickSwitch)
+    .replace('  /* @INSERT_AUX_QUICK_SWITCH_MODULE */', () => [auxQuickSwitch, auxFileTabs].filter(Boolean).join('\n\n'))
     .replace('  /* @INSERT_HOST_SETTINGS_NAV_ALIGN_MODULE */', () => hostSettingsNavAlign)
     .replace('  /* @INSERT_REQ_SORT_DROPDOWN_MODULE */', () => reqSortDropdown)
     .replace('  /* @INSERT_REQUESTS_TABLE_MODULE */', () => requestsTable)

@@ -37,6 +37,8 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/right-pane-session.js': ['RIGHT_PANE_SESSION_I18N'],
   'src/renderer/session-export.js': ['SESSION_EXPORT_I18N'],
   'src/renderer/context-menu-hub.js': ['CONTEXT_MENU_I18N'],
+  'src/renderer/aux-file-tabs.js': ['AUX_FILE_TABS_I18N'],
+  'src/renderer/composer-drafts.js': ['COMPOSER_DRAFTS_I18N'],
   'src/renderer/sidebar-status.js': ['SIDEBAR_STATUS_I18N'],
   'src/renderer/code-block-collapse.js': ['CODE_COLLAPSE_I18N'],
   'src/renderer/compact-right-pane.js': ['COMPACT_I18N'],
@@ -123,6 +125,11 @@ const HARDCODED_ZH_ALLOWLIST = [
     reason: '定位宿主客户端输入框与发送按钮的 DOM 选择器及属性匹配正则'
   },
   {
+    file: 'src/renderer/composer-drafts.js',
+    pattern: /SEND_BTN_LABEL_RE/,
+    reason: '识别宿主聊天输入框原生发送按钮的多语种 DOM 探测正则'
+  },
+  {
     file: 'src/renderer/execution-trace.js',
     pattern: /if\s*\((?:raw|s)\s*===\s*'/,
     reason: '将后端历史轨迹中的中文节点类型名称归一化映射到多语言词典键'
@@ -136,6 +143,11 @@ const HARDCODED_ZH_ALLOWLIST = [
     file: 'src/renderer/turn-branch.js',
     pattern: /querySelector|aria-label=/,
     reason: '查找宿主客户端消息行内原生按钮（复制、派生分支、更多操作）的 DOM 选择器'
+  },
+  {
+    file: 'src/renderer/context-menu-hub.js',
+    pattern: /EXTERNAL_BROWSER_BTN_RE/,
+    reason: '识别宿主侧栏网页预览「在外部浏览器中打开」原生按钮的中英文探测正则'
   },
   {
     file: 'src/renderer/quota-board.js',

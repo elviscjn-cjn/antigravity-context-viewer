@@ -1,0 +1,2839 @@
+/* global __AG_LOCALIZE_DICT__ */
+/**
+ * Antigravity 对话输入框未发送草稿防丢持久化与崩溃恢复模块 (composer-drafts.js)
+ *
+ * 职责：
+ * 1. 按会话作用域隔离（conversationId 或 draft:new:<projectId>）记录未发送纯文本草稿。
+ * 2. 复用主聊天输入框识别规则，严格排除设置弹窗、搜索框、对话流内嵌多选问答卡片与插件浮层。
+ * 3. 只在内存中合并输入。首次停顿 600ms 后保存，连续编辑每 15 秒最多自动保存一次。
+ *    会话切换、页面隐藏和卸载会尽力补存。撤销同意时取消待写内容。
+ * 4. 观察到提交并清空输入框时移除草稿。宿主接收的排队消息不能由插件重放。
+ * 5. 重启/崩溃回到空输入框且存在未过期（<= 7 天）草稿时，在输入框上方以独立 Shadow DOM 轻量胶囊
+ *    提示恢复，采用 Lexical 兼容单次原子写入回填且绝不覆盖用户已输入文字。
+ * 6. 暴露幂等 start() / dispose() / getStatus() / clearAllDrafts() 供主渲染层与启停门禁统一托管。
+ */
+(function (rootScope) {
+  'use strict';
+
+  const COMPOSER_DRAFTS_I18N = {
+    'zh-CN': {
+      restoreLabel: '恢复上次未发送草稿',
+      charCount: '{count} 字',
+      ageJustNow: '刚刚',
+      ageMinutes: '{n} 分钟前',
+      ageHours: '{n} 小时前',
+      ageDays: '{n} 天前',
+      btnRestore: '恢复',
+      btnPreview: '预览',
+      btnHidePreview: '收起',
+      btnDiscard: '丢弃',
+      restoredToast: '已恢复未发送草稿',
+      discardedToast: '已丢弃草稿',
+      clearedAllToast: '已清空全部草稿',
+      clearFailedToast: '未能清空所有草稿，请重试',
+      fileSelectAll: '全选',
+      fileCount: '{n} 个附件',
+      fileSkipped: '部分附件未备份，请检查文件类型和可用容量。',
+      fileConfirm: '选择要重新附加的文件。恢复不会发送消息。',
+      fileRestore: '恢复并重新附加',
+      fileTextOnly: '仅恢复文字',
+      fileCancel: '取消',
+      fileFailed: '未能重新附加。请检查已有附件、保存目录和输入框，或仅恢复文字。',
+      fileCheck: '请在发送前核对输入框中的附件。',
+      writeFailedToast: '草稿未能保存或删除，请检查保存目录后重试。',
+      restoreSkippedNonEmpty: '输入框已有内容，未覆盖当前文字'
+    },
+    'zh-TW': {
+      restoreLabel: '恢復上次未發送草稿',
+      charCount: '{count} 字',
+      ageJustNow: '剛剛',
+      ageMinutes: '{n} 分鐘前',
+      ageHours: '{n} 小時前',
+      ageDays: '{n} 天前',
+      btnRestore: '恢復',
+      btnPreview: '預覽',
+      btnHidePreview: '收起',
+      btnDiscard: '捨棄',
+      restoredToast: '已恢復未發送草稿',
+      discardedToast: '已捨棄草稿',
+      clearedAllToast: '已清空全部草稿',
+      clearFailedToast: '無法清空所有草稿，請重試',
+      fileSelectAll: '全選',
+      fileCount: '{n} 個附件',
+      fileSkipped: '部分附件未備份，請檢查檔案類型和可用容量。',
+      fileConfirm: '要將下列備份重新附加到目前輸入框嗎？請核對檔案，復原操作不會傳送訊息。',
+      fileRestore: '復原並重新附加',
+      fileTextOnly: '僅復原文字',
+      fileCancel: '取消',
+      fileFailed: '無法重新附加。請檢查已有附件、儲存目錄與輸入框，或僅復原文字。',
+      fileCheck: '傳送前請核對輸入框中的附件。',
+      writeFailedToast: '無法儲存或刪除草稿，請檢查儲存目錄後重試。',
+      restoreSkippedNonEmpty: '輸入框已有內容，未覆蓋目前文字'
+    },
+    en: {
+      restoreLabel: 'Restore unsent draft',
+      charCount: '{count} chars',
+      ageJustNow: 'just now',
+      ageMinutes: '{n}m ago',
+      ageHours: '{n}h ago',
+      ageDays: '{n}d ago',
+      btnRestore: 'Restore',
+      btnPreview: 'Preview',
+      btnHidePreview: 'Hide',
+      btnDiscard: 'Discard',
+      restoredToast: 'Unsent draft restored',
+      discardedToast: 'Draft discarded',
+      clearedAllToast: 'All drafts cleared',
+      clearFailedToast: 'Unable to clear all drafts. Please try again.',
+      fileSelectAll: 'Select all',
+      fileCount: '{n} files',
+      fileSkipped: 'Some files were skipped. Check file types and limits.',
+      fileConfirm: 'Reattach these backups to this composer? Check the files first. This will not send a message.',
+      fileRestore: 'Restore with files',
+      fileTextOnly: 'Text only',
+      fileCancel: 'Cancel',
+      fileFailed: 'Could not reattach. Check existing files, the folder and the composer, or restore text only.',
+      fileCheck: 'Check the attachments in the composer before sending.',
+      writeFailedToast: 'Could not save or remove the draft. Check the drafts folder and try again.',
+      restoreSkippedNonEmpty: 'The composer already contains text. Your input was preserved.'
+    }
+  };
+
+  const LOCAL_CACHE_KEY = 'ag_composer_drafts_cache_v1';
+  const DEFAULT_DEBOUNCE_MS = 600;
+  const DEFAULT_DRAFT_POLICY = Object.freeze({ autoSaveSeconds: 15, maxAgeDays: 7, maxEntries: 40, maxMiB: 256, includeAttachments: false });
+  function normalizeDraftPolicy(raw = {}) {
+    const p = raw || {};
+    const number = (key, max) => Number.isInteger(p[key]) && p[key] > 0 && p[key] <= max ? p[key] : DEFAULT_DRAFT_POLICY[key];
+    return {
+      autoSaveSeconds: [5, 15, 30, 60, 120].includes(p.autoSaveSeconds) ? p.autoSaveSeconds : DEFAULT_DRAFT_POLICY.autoSaveSeconds,
+      maxAgeDays: number('maxAgeDays', 90), maxEntries: number('maxEntries', 200), maxMiB: number('maxMiB', 4096),
+      includeAttachments: p.includeAttachments === true
+    };
+  }
+  const MAX_DRAFT_BYTES = 100 * 1024;
+  const MAX_DRAFT_ENTRIES = 40;
+  const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+  const SEND_PENDING_WINDOW_MS = 1600;
+  const PROGRAMMATIC_SUBMIT_COOLDOWN_MS = 10000;
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const SEARCH_LABEL_RE = /search|\u641c\u7d22|\u641c\u5c0b|\u67e5\u627e/i;
+  const SEND_BTN_LABEL_RE = /^(?:send(?:\s+message)?|submit|发送|發送|提交)$/i;
+  const TOOL_CARD_TESTID_RE = /(?:ask[-_]?question|question[-_]?card|multi[-_]?choice|choice[-_]?card|poll|quiz|approval|permission|tool[-_]?card|tool[-_]?call|tool[-_]?use|mcp[-_]?tool)/i;
+  const MAIN_COMPOSER_CHROME_RE = /\b(?:claude|gemini|gpt|opus|sonnet|haiku|flash|planning|fast|auto)\b/i;
+  const COMPOSER_OVERLAP_BAR_SELECTOR = '#ag-cm-turn-footer, .ag-cm-turn-footer, [data-ag-np-bar], #ag-composer-status-bar, #composer-status-bar, .ag-csb-pane-clone, [data-ag-composer-overlay]';
+  const VOICE_BUTTON_SELECTOR = 'button, [role="button"]';
+  const VOICE_ATTRS = ['aria-label', 'title', 'data-testid'];
+  const VOICE_LABEL_RE = /voice|dictat|mic|record|\u8BED\u97F3|\u9EA6\u514B\u98CE|\u5F55\u97F3|\u542C\u5199/i;
+  const VOICE_STOP_LABEL_RE = /stop.*(?:record|dictat|listening|voice)|\u505C\u6B62.*(?:\u8BED\u97F3|\u5F55\u97F3|\u542C\u5199)/i;
+
+  function getTypingPredictorApi() {
+    try {
+      if (rootScope && rootScope.AGTypingPredictor && typeof rootScope.AGTypingPredictor === 'object') {
+        return rootScope.AGTypingPredictor;
+      }
+      if (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictor && typeof globalThis.AGTypingPredictor === 'object') {
+        return globalThis.AGTypingPredictor;
+      }
+    } catch { }
+    return null;
+  }
+
+  function markDraftPluginNode(node) {
+    if (!node) return node;
+    if (typeof markPluginOwnedNode === 'function') {
+      try { markPluginOwnedNode(node); } catch { }
+    } else if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') {
+      try { globalThis.__AG_MARK_PLUGIN_NODE__(node); } catch { }
+    }
+    try {
+      if (node.getAttribute?.('data-ag-plugin-i18n') !== 'true') {
+        node.setAttribute?.('data-ag-plugin-i18n', 'true');
+      }
+    } catch { }
+    try { node.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+    return node;
+  }
+
+  function createFallbackVoiceGuard() {
+    const sessions = new WeakSet();
+    const resolveComposer = (node) => node?.closest?.('.surface-composer, [data-testid="agent-input-box"], form') || node || null;
+    const isVoiceBtn = (btn) => Boolean(btn && VOICE_ATTRS.some((attr) => VOICE_LABEL_RE.test(btn.getAttribute?.(attr) || '')));
+    return {
+      press(target) {
+        const el = target?.nodeType === 1 ? target : target?.parentElement;
+        const button = el?.closest?.(VOICE_BUTTON_SELECTOR);
+        const composer = isVoiceBtn(button) ? resolveComposer(button) : null;
+        if (composer) sessions.add(composer);
+        return composer;
+      },
+      resume(target) {
+        const composer = resolveComposer(target?.nodeType === 1 ? target : target?.parentElement);
+        if (composer) sessions.delete(composer);
+      },
+      active(editor) {
+        const composer = resolveComposer(editor);
+        if (!composer) return false;
+        if (sessions.has(composer)) return true;
+        for (const button of composer.querySelectorAll?.(VOICE_BUTTON_SELECTOR) || []) {
+          if (!isVoiceBtn(button)) continue;
+          if (
+            button.getAttribute?.('aria-pressed') === 'true'
+            || /^(recording|active|listening)$/i.test(String(button.getAttribute?.('data-state') || ''))
+            || VOICE_ATTRS.some((attr) => VOICE_STOP_LABEL_RE.test(String(button.getAttribute?.(attr) || '')))
+          ) {
+            return true;
+          }
+        }
+        return false;
+      },
+      observe(observer, editor) {
+        const composer = resolveComposer(editor);
+        if (composer && composer !== editor && typeof observer?.observe === 'function') {
+          try {
+            observer.observe(composer, {
+              subtree: true,
+              childList: true,
+              attributes: true,
+              attributeFilter: ['aria-pressed', 'data-state', ...VOICE_ATTRS]
+            });
+          } catch { }
+        }
+      }
+    };
+  }
+
+  function getDraftsCopy(lang) {
+    const norm = typeof lang === 'string' && lang ? lang : 'zh-CN';
+    if (typeof __AG_LOCALIZE_DICT__ === 'function') {
+      return __AG_LOCALIZE_DICT__(norm, COMPOSER_DRAFTS_I18N, 'composerDrafts');
+    }
+    return Object.prototype.hasOwnProperty.call(COMPOSER_DRAFTS_I18N, norm)
+      ? COMPOSER_DRAFTS_I18N[norm]
+      : COMPOSER_DRAFTS_I18N.en;
+  }
+
+  function formatTpl(tpl, vars) {
+    let out = String(tpl || '');
+    if (vars && typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) {
+        out = out.split(`{${k}}`).join(String(v ?? ''));
+      }
+    }
+    return out;
+  }
+
+  const UTF8_ENCODER = typeof TextEncoder === 'function' ? new TextEncoder() : null;
+
+  function utf8ByteLength(str) {
+    const s = String(str || '');
+    if (UTF8_ENCODER) {
+      return UTF8_ENCODER.encode(s).length;
+    }
+    let bytes = 0;
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      if (code <= 0x7f) bytes += 1;
+      else if (code <= 0x7ff) bytes += 2;
+      else if (code >= 0xd800 && code <= 0xdbff) {
+        bytes += 4;
+        i += 1;
+      } else bytes += 3;
+    }
+    return bytes;
+  }
+
+  function clampDraftTextUtf8(rawText, maxBytes = MAX_DRAFT_BYTES) {
+    const str = String(rawText || '').replace(/\r\n?/g, '\n');
+    const limit = Math.max(1, Number(maxBytes) || MAX_DRAFT_BYTES);
+    if (utf8ByteLength(str) <= limit) return { text: str, truncated: false };
+    let lo = 0;
+    let hi = str.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (utf8ByteLength(str.slice(0, mid)) <= limit) lo = mid;
+      else hi = mid - 1;
+    }
+    let end = lo;
+    if (end > 0) {
+      const lastCode = str.charCodeAt(end - 1);
+      if (lastCode >= 0xd800 && lastCode <= 0xdbff) end -= 1;
+    }
+    return { text: str.slice(0, end), truncated: true };
+  }
+
+  const FORBIDDEN_SCOPE_KEYS = new Set([
+    '__proto__',
+    'constructor',
+    'prototype'
+  ]);
+
+  function isForbiddenScopeKey(key) {
+    if (!key || typeof key !== 'string') return true;
+    if (FORBIDDEN_SCOPE_KEYS.has(key) || FORBIDDEN_SCOPE_KEYS.has(key.toLowerCase())) return true;
+    return key in Object.prototype;
+  }
+
+  function createSafeCacheMap() {
+    return Object.create(null);
+  }
+
+  function getOwnCacheEntry(map, key) {
+    if (!map || typeof map !== 'object' || isForbiddenScopeKey(key)) return null;
+    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+  }
+
+  function normalizeStrictScopeKey(rawKey) {
+    if (typeof rawKey !== 'string') return '';
+    const s = rawKey.replace(/[\x00-\x1f\x7f]/g, '').trim();
+    if (!s || s.length > 160) return '';
+    if (s.includes('..') || s.includes('\\')) return '';
+    if (isForbiddenScopeKey(s)) return '';
+    if (UUID_RE.test(s)) return s.toLowerCase();
+    if (!/^[a-zA-Z0-9._:@/-]+$/.test(s)) return '';
+    return s;
+  }
+
+  function normalizeScopeKey(rawScope, fallbackProjectId = 'default') {
+    const strict = normalizeStrictScopeKey(rawScope);
+    if (strict && strict !== 'default') return strict;
+    const project = typeof fallbackProjectId === 'string' ? fallbackProjectId.trim() : '';
+    if (isForbiddenScopeKey(project)) return 'draft:new:default';
+    if (/^[a-zA-Z0-9._@-]{1,96}$/.test(project) && !project.includes('..')) return 'draft:new:' + project;
+    // Preserve ordinary IDs. Group other projects by the entire identifier
+    // without writing a workspace path, replacing Unicode or losing the suffix.
+    let hash = 0xcbf29ce484222325n;
+    for (let i = 0; i < project.length; i++) {
+      hash = BigInt.asUintN(64, (hash ^ BigInt(project.charCodeAt(i))) * 0x100000001b3n);
+    }
+    return 'draft:new:project:' + hash.toString(16);
+  }
+
+  function editorProjectId(editor) {
+    const owner = editor?.closest?.('[data-project-id], [data-workspace-id], [data-workspace-path], [data-project-path], [data-workspace-uri]');
+    if (!owner) return '';
+    for (const attr of ['data-project-id', 'data-workspace-id', 'data-workspace-path', 'data-project-path', 'data-workspace-uri']) {
+      const value = owner.getAttribute?.(attr)?.trim();
+      if (value) return value;
+    }
+    return '';
+  }
+
+  function formatRelativeAge(updatedAt, nowMs, copy) {
+    const diffMs = Math.max(0, Number(nowMs || Date.now()) - Number(updatedAt || 0));
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return copy.ageJustNow;
+    if (mins < 60) return formatTpl(copy.ageMinutes, { n: mins });
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return formatTpl(copy.ageHours, { n: hours });
+    const days = Math.max(1, Math.floor(hours / 24));
+    return formatTpl(copy.ageDays, { n: days });
+  }
+
+  function isTextArea(el) {
+    return Boolean(el && String(el.tagName || '').toUpperCase() === 'TEXTAREA');
+  }
+
+  function readEditorText(editorEl) {
+    if (!editorEl) return '';
+    const tp = getTypingPredictorApi();
+    if (tp && typeof tp.readEditorText === 'function') {
+      try {
+        return String(tp.readEditorText(editorEl) || '').replace(/\r\n?/g, '\n');
+      } catch { }
+    }
+    if (isTextArea(editorEl)) {
+      return String(editorEl.value || '').replace(/\r\n?/g, '\n');
+    }
+    const raw = typeof editorEl.innerText === 'string'
+      ? editorEl.innerText
+      : String(editorEl.textContent || '');
+    return raw.replace(/\u200B/g, '').replace(/\r\n?/g, '\n');
+  }
+
+  function hasMainComposerToolbarChrome(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return false;
+    try {
+      let hits = 0;
+      const btns = container.querySelectorAll('button, [role="button"]');
+      for (const b of btns) {
+        const txt = String(b?.textContent || '').trim();
+        if (txt && MAIN_COMPOSER_CHROME_RE.test(txt)) {
+          hits += 1;
+          if (hits >= 2) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  function isInlineToolCardInput(node) {
+    if (!node || node.nodeType !== 1) return false;
+    try {
+      const ownerDoc = node.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      let scan = node;
+      let depth = 0;
+      while (scan && scan.nodeType === 1 && depth < 14) {
+        const tid = String(scan.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (tid === 'conversation-view' || scan === ownerDoc?.body || scan === ownerDoc?.documentElement) break;
+        if (
+          tid === 'agent-response'
+          || tid === 'assistant-message'
+          || tid === 'user-message'
+          || tid === 'user-input-step'
+          || (tid && tid !== 'side-question-tab-conversation' && TOOL_CARD_TESTID_RE.test(tid))
+          || scan.getAttribute?.('data-turn-index') !== null
+          || scan.getAttribute?.('data-message-id') !== null
+          || scan.getAttribute?.('data-bubble-side') !== null
+          || scan.getAttribute?.('data-message-author-role') !== null
+        ) {
+          return true;
+        }
+        scan = scan.parentElement;
+        depth += 1;
+      }
+
+      let cur = node;
+      let hops = 0;
+      while (cur && cur.nodeType === 1 && hops < 8) {
+        const curTag = String(cur.tagName || '').toUpperCase();
+        if (curTag === 'BODY' || curTag === 'HTML' || cur === ownerDoc?.body || cur === ownerDoc?.documentElement || !cur.parentElement) break;
+        const curTid = String(cur.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        const curCls = String(cur.className || '');
+        if (
+          curTid === 'conversation-view'
+          || curTid === 'autoscroll-viewport'
+          || curTid === 'side-question-tab-conversation'
+          || curTid === 'agent-input-box'
+          || curCls.split(/\s+/).includes('surface-composer')
+        ) break;
+        if (!hasMainComposerToolbarChrome(cur) && typeof cur.querySelectorAll === 'function') {
+          const choices = cur.querySelectorAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]');
+          if (choices && choices.length >= 2) return true;
+        }
+        cur = cur.parentElement;
+        hops += 1;
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 识别主对话输入框（复用 typing-predictor.js 规则并额外排除搜索框、设置弹窗、插件浮层与多选对话卡片）。
+   */
+  function isVisibleComposerNode(el) {
+    if (!el || el.isConnected === false || el.hidden || el.closest?.('[hidden], [inert], [aria-hidden="true"]')) return false;
+    if (typeof el.getClientRects === 'function' && !el.getClientRects().length) return false;
+    const style = el.ownerDocument?.defaultView?.getComputedStyle?.(el);
+    return !style || (style.visibility !== 'hidden' && style.visibility !== 'collapse' && style.display !== 'none');
+  }
+
+  function isManagedComposerEditor(el) {
+    if (!el || el.nodeType !== 1 || el.disabled || el.readOnly) return false;
+    if (!el.closest?.('.surface-composer, [data-testid="agent-input-box"]')) return false;
+    if (el.closest?.(
+      '#ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, [data-ag-hs-page], [data-ag-ws-owned="true"], [role="dialog"], [role="alertdialog"], dialog, [aria-modal="true"], .settings-modal-container, [role="search"], [role="searchbox"], [data-testid*="search"], #composer-status-bar'
+    )) {
+      return false;
+    }
+    const tag = String(el.tagName || '').toUpperCase();
+    if (tag === 'INPUT') return false;
+    const role = String(el.getAttribute?.('role') || '').trim().toLowerCase();
+    const tid = String(el.getAttribute?.('data-testid') || '').trim().toLowerCase();
+    const aria = String(el.getAttribute?.('aria-label') || '').trim().toLowerCase();
+    const placeholder = el.getAttribute?.('placeholder') || el.getAttribute?.('aria-placeholder') || '';
+    if (role === 'searchbox' || tid.includes('search') || SEARCH_LABEL_RE.test(aria + ' ' + placeholder)) return false;
+    if (el.closest('[data-testid="user-input-step"], [data-testid="agent-response"], [data-testid="assistant-message"], [data-testid="user-message"]')) return false;
+    if (isInlineToolCardInput(el) || !isVisibleComposerNode(el)) return false;
+    return el.getAttribute?.('contenteditable') === 'true' || isTextArea(el);
+  }
+
+  function findEditorInContainer(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return null;
+    const list = Array.from(container.querySelectorAll(
+      'div[data-lexical-editor="true"][contenteditable="true"], [data-lexical-editor="true"][contenteditable="true"], [contenteditable="true"], textarea'
+    ) || []);
+    for (const node of list) {
+      if (node && node.isConnected !== false && isManagedComposerEditor(node)) return node;
+    }
+    return null;
+  }
+
+  function findMainComposerEditor(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    const rawCandidates = Array.from(doc.querySelectorAll(
+      'div[data-lexical-editor="true"][contenteditable="true"], [data-lexical-editor="true"][contenteditable="true"], .surface-composer [contenteditable="true"], [data-testid="agent-input-box"] [contenteditable="true"], .surface-composer textarea, [data-testid="agent-input-box"] textarea'
+    ) || []);
+    const valid = [];
+    for (const cand of rawCandidates) {
+      if (cand && cand.isConnected !== false && isManagedComposerEditor(cand) && !valid.includes(cand)) {
+        valid.push(cand);
+      }
+    }
+    if (valid.length === 0) return null;
+    if (valid.length === 1) return valid[0];
+
+    const preferredPool = valid;
+
+    // 1. 分屏多输入框场景优先跟随 document.activeElement 所在可见窗格（与 next-prompt.js / composer-glow.js 对齐）
+    const activeEl = doc.activeElement;
+    if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+      if (preferredPool.includes(activeEl)) return activeEl;
+      const containingActive = preferredPool.find((ed) => typeof ed.contains === 'function' && ed.contains(activeEl));
+      if (containingActive) return containingActive;
+      const focusedComposer = typeof activeEl.closest === 'function'
+        ? activeEl.closest('.surface-composer, [data-testid="agent-input-box"]')
+        : null;
+      if (focusedComposer) {
+        const inFocused = preferredPool.find((ed) => (
+          (typeof ed.closest === 'function' && ed.closest('.surface-composer, [data-testid="agent-input-box"]') === focusedComposer)
+          || (typeof focusedComposer.contains === 'function' && focusedComposer.contains(ed))
+        ));
+        if (inFocused) return inFocused;
+      }
+    }
+
+    // 2. 其次优先选择紧邻 #composer-status-bar 的可见主输入框容器（与 composer-glow.js 对齐）
+    const statusBar = typeof doc.getElementById === 'function' ? doc.getElementById('composer-status-bar') : null;
+    if (isVisibleComposerNode(statusBar)) {
+      let sib = statusBar.previousElementSibling;
+      for (let hops = 0; sib && hops < 3; hops++) {
+        const inSib = preferredPool.find((ed) => ed === sib || (typeof sib.contains === 'function' && sib.contains(ed)));
+        if (inSib) return inSib;
+        sib = sib.previousElementSibling;
+      }
+      if (statusBar.parentElement) {
+        const nearComposer = statusBar.parentElement.querySelector?.('.surface-composer, [data-testid="agent-input-box"]');
+        if (nearComposer) {
+          const inNear = preferredPool.find((ed) => (
+            (typeof ed.closest === 'function' && ed.closest('.surface-composer, [data-testid="agent-input-box"]') === nearComposer)
+            || (typeof nearComposer.contains === 'function' && nearComposer.contains(ed))
+          ));
+          if (inNear) return inNear;
+        }
+      }
+    }
+
+    // 3. 兜底优先返回可见输入框，避免命中隐藏分屏容器
+    return preferredPool[0];
+  }
+
+  function placeCaretAtEnd(editorEl, doc, win) {
+    if (!editorEl) return;
+    try {
+      if (isTextArea(editorEl)) {
+        const len = String(editorEl.value || '').length;
+        editorEl.setSelectionRange?.(len, len);
+        return;
+      }
+      if (doc && typeof doc.createRange === 'function' && win && typeof win.getSelection === 'function') {
+        const r = doc.createRange();
+        r.selectNodeContents(editorEl);
+        r.collapse(false);
+        const sel = win.getSelection();
+        sel?.removeAllRanges?.();
+        sel?.addRange?.(r);
+      }
+    } catch { }
+  }
+
+  /**
+   * Lexical 兼容安全回填：
+   * 严格要求调用时输入框为空（绝不覆盖用户已输入文字），优先复用 AGTypingPredictor.insertTextAtomically
+   * 继承单次 Ctrl+Z 撤回与 Lexical 防双写加固；单测未加载 typing-predictor 时无缝走独立受控通道兜底。
+   */
+  function restoreDraftIntoEditor(editorEl, draftText, opts = {}) {
+    const text = String(draftText || '');
+    if (!editorEl || !text.trim()) return { ok: false, reason: 'empty_draft' };
+    if (readEditorText(editorEl).trim() !== '') {
+      return { ok: false, reason: 'editor_not_empty' };
+    }
+    const doc = opts.document || editorEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const win = opts.window || (typeof window !== 'undefined' ? window : null);
+
+    if (typeof opts.onBeforeRestore === 'function') {
+      try { opts.onBeforeRestore(editorEl, text); } catch { }
+    }
+
+    const finalize = (res) => {
+      if (typeof opts.onAfterRestore === 'function') {
+        try { opts.onAfterRestore(editorEl, text, res); } catch { }
+      }
+      return res;
+    };
+
+    const tp = getTypingPredictorApi();
+    if (tp && typeof tp.insertTextAtomically === 'function') {
+      try {
+        const atomicRes = tp.insertTextAtomically(editorEl, text, { document: doc, window: win });
+        if (atomicRes && atomicRes.ok) {
+          const dedupLeftEmpty = atomicRes.channel === 'dedup-guarded' && readEditorText(editorEl).trim() === '';
+          if (!dedupLeftEmpty) {
+            return finalize({
+              ok: true,
+              channel: atomicRes.channel || 'typing-predictor-atomic',
+              viaTypingPredictor: true
+            });
+          }
+        }
+      } catch { }
+    }
+
+    try { editorEl.focus?.({ preventScroll: true }); } catch { }
+    placeCaretAtEnd(editorEl, doc, win);
+
+    if (isTextArea(editorEl)) {
+      if (doc && typeof doc.execCommand === 'function') {
+        try {
+          if (doc.execCommand('insertText', false, text) && readEditorText(editorEl).trim()) {
+            return finalize({ ok: true, channel: 'textarea-execCommand' });
+          }
+        } catch { }
+      }
+      if (typeof editorEl.setRangeText === 'function') {
+        editorEl.setRangeText(text, 0, String(editorEl.value || '').length, 'end');
+      } else {
+        const proto = Object.getPrototypeOf(editorEl);
+        const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+        if (desc && typeof desc.set === 'function') desc.set.call(editorEl, text);
+        else editorEl.value = text;
+      }
+      try {
+        const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
+        editorEl.dispatchEvent?.(InputEv
+          ? new InputEv('input', { bubbles: true, data: text, inputType: 'insertFromPaste' })
+          : { type: 'input', target: editorEl });
+      } catch { }
+      return finalize({ ok: true, channel: 'textarea-direct' });
+    }
+
+    // 通道 1：直接支持原子更新的 Lexical 实例
+    const lex = editorEl.__lexicalEditor;
+    if (lex && typeof lex.update === 'function' && typeof lex.__agInsertText === 'function') {
+      try {
+        let inserted = false;
+        lex.update(() => { inserted = Boolean(lex.__agInsertText(text)); });
+        if (inserted) return finalize({ ok: true, channel: 'lexical-update' });
+      } catch { }
+    }
+
+    const dispatchSyntheticPaste = () => {
+      try {
+        const ClipEv = win?.ClipboardEvent || (typeof ClipboardEvent === 'function' ? ClipboardEvent : null);
+        const DT = win?.DataTransfer || (typeof DataTransfer === 'function' ? DataTransfer : null);
+        if (ClipEv && DT && typeof editorEl.dispatchEvent === 'function') {
+          const dt = new DT();
+          dt.setData('text/plain', text);
+          const pasteEv = new ClipEv('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+          editorEl.dispatchEvent(pasteEv);
+          return Boolean(pasteEv.defaultPrevented) || readEditorText(editorEl).trim() !== '';
+        }
+      } catch { }
+      return false;
+    };
+
+    // 通道 2：Lexical 受控节点首选单次 synthetic ClipboardEvent('paste')
+    const isLexicalHost = editorEl.getAttribute?.('data-lexical-editor') === 'true';
+    if (isLexicalHost && dispatchSyntheticPaste()) {
+      placeCaretAtEnd(editorEl, doc, win);
+      return finalize({ ok: true, channel: 'clipboard-paste' });
+    }
+
+    // 通道 3：execCommand('insertText')
+    if (doc && typeof doc.execCommand === 'function') {
+      try {
+        if (doc.execCommand('insertText', false, text) && readEditorText(editorEl).trim() !== '') {
+          placeCaretAtEnd(editorEl, doc, win);
+          return finalize({ ok: true, channel: 'execCommand-insertText' });
+        }
+      } catch { }
+    }
+
+    // 通道 4：非 Lexical 节点的 synthetic paste
+    if (!isLexicalHost && dispatchSyntheticPaste()) {
+      placeCaretAtEnd(editorEl, doc, win);
+      return finalize({ ok: true, channel: 'clipboard-paste' });
+    }
+
+    // 通道 5：synthetic beforeinput
+    try {
+      const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
+      if (InputEv && typeof editorEl.dispatchEvent === 'function') {
+        const bi = new InputEv('beforeinput', { bubbles: true, cancelable: true, data: text, inputType: 'insertFromPaste' });
+        editorEl.dispatchEvent(bi);
+        if (bi.defaultPrevented || readEditorText(editorEl).trim() !== '') {
+          placeCaretAtEnd(editorEl, doc, win);
+          return finalize({ ok: true, channel: 'beforeinput' });
+        }
+      }
+    } catch { }
+
+    // 通道 6：模拟 DOM 兜底
+    editorEl.textContent = text;
+    placeCaretAtEnd(editorEl, doc, win);
+    try {
+      const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
+      editorEl.dispatchEvent?.(InputEv
+        ? new InputEv('input', { bubbles: true, data: text, inputType: 'insertFromPaste' })
+        : { type: 'input', target: editorEl });
+    } catch { }
+    return finalize({ ok: true, channel: 'dom-fallback' });
+  }
+
+  function sanitizeLocalCache(rawObj, nowMs = Date.now()) {
+    if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return createSafeCacheMap();
+    const safeNow = Math.round(Number.isFinite(nowMs) ? nowMs : Date.now());
+    const cutoff = safeNow - DRAFT_TTL_MS;
+    const maxTs = safeNow + MAX_FUTURE_SKEW_MS;
+    const deduped = new Map();
+    for (const [rawKey, v] of Object.entries(rawObj)) {
+      const k = normalizeStrictScopeKey(rawKey);
+      if (!k || !v || typeof v !== 'object') continue;
+      const text = typeof v.text === 'string' ? v.text : '';
+      if (typeof v.updatedAt !== 'number' && typeof v.updatedAt !== 'string') continue;
+      if (typeof v.updatedAt === 'string' && !v.updatedAt.trim()) continue;
+      const rawUpdatedAt = Number(v.updatedAt);
+      if (!text.trim() || !Number.isFinite(rawUpdatedAt) || rawUpdatedAt <= 0 || rawUpdatedAt < cutoff || rawUpdatedAt > maxTs) continue;
+      const updatedAt = Math.round(rawUpdatedAt);
+      const clamped = clampDraftTextUtf8(text, MAX_DRAFT_BYTES);
+      if (!clamped.text.trim()) continue;
+      const prev = deduped.get(k);
+      if (!prev || updatedAt >= prev.updatedAt) {
+        deduped.set(k, {
+          text: clamped.text,
+          updatedAt,
+          charCount: clamped.text.length,
+          truncated: clamped.truncated || Boolean(v.truncated)
+        });
+      }
+    }
+    const items = Array.from(deduped.entries());
+    const kept = items.length > MAX_DRAFT_ENTRIES
+      ? items.sort((a, b) => a[1].updatedAt - b[1].updatedAt).slice(items.length - MAX_DRAFT_ENTRIES)
+      : items;
+    const out = createSafeCacheMap();
+    for (const [k, v] of kept) {
+      out[k] = v;
+    }
+    return out;
+  }
+
+  function buildBannerCss() {
+    return `
+      :host {
+        all: initial;
+        position: fixed;
+        inset: 0;
+        z-index: 2147483638;
+        pointer-events: none;
+        font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      }
+      * { box-sizing: border-box; }
+      .ag-cd-files {
+        pointer-events: auto;
+        width: min(476px, calc(100vw - 32px));
+        max-height: calc(100vh - 32px);
+        overflow-wrap: anywhere;
+        overflow: auto;
+        padding: 18px;
+        border-radius: 14px;
+        border: 1px solid var(--ag-host-border, #686875);
+        background: var(--ag-custom-panel-bg, var(--ag-host-card, #242429));
+        color: var(--ag-host-fg, #ededf0);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      .ag-cd-files::backdrop { background: rgba(0,0,0,.54); }
+      .ag-cd-files p { margin: 0; }
+      .ag-cd-file-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; margin-top: 10px; }
+      .ag-cd-files, .ag-cd-files ul { scrollbar-width: thin; scrollbar-color: color-mix(in srgb,currentColor 32%,transparent) transparent; overscroll-behavior: contain; }
+      .ag-cd-files input[type="checkbox"]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+      .ag-cd-files ul {
+        max-height: min(40vh, 280px);
+        margin: 4px 0;
+        padding: 4px 0;
+        list-style: none;
+        overflow: auto;
+        border-block: 1px solid color-mix(in srgb,currentColor 14%,transparent);
+      }
+      .ag-cd-files label { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 4px 6px; cursor: pointer; border-radius: 7px; }
+      .ag-cd-files label:hover, .ag-cd-files label:focus-within { background: color-mix(in srgb, currentColor 8%, transparent); }
+      .ag-cd-files input { accent-color: var(--ag-host-accent, #8b70e3); width: 16px; height: 16px; flex: none; margin: 0; }
+      .ag-cd-files bdi { flex: 1 1 auto; min-width: 0; }
+      .ag-cd-files li span, .ag-cd-file-total { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .86; }
+      .ag-cd-files li span { flex: none; }
+      .ag-cd-files .ag-cd-actions { flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+      .ag-cd-files button { min-height: 32px; }
+      .ag-cd-files button:disabled { opacity: .5; cursor: default; }
+      .ag-cd-files button:focus-visible { outline: 2px solid var(--ag-host-accent, #70bfff); outline-offset: 2px; }
+      .ag-cd-wrap {
+        position: fixed;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: min(620px, calc(100vw - 32px));
+        pointer-events: auto;
+        user-select: none;
+        animation: agCdIn 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .ag-cd-pill {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 10px;
+        background: var(--ag-custom-panel-bg, var(--ag-host-card, var(--ag-host-bg, rgba(29, 30, 35, 0.96))));
+        border: 1px solid color-mix(in srgb, var(--ag-host-accent, var(--primary, #60a5fa)) 34%, var(--ag-host-border, rgba(255, 255, 255, 0.14)));
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.44), 0 2px 6px rgba(0, 0, 0, 0.25);
+        color: var(--ag-host-fg, #f4f4f6);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      :host([data-panel-tone="light"]) .ag-cd-pill,
+      :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-cd-pill,
+      :host(:not([data-panel-tone="dark"])) .ag-cd-wrap[data-theme="light"] .ag-cd-pill {
+        background: var(--ag-custom-panel-bg, var(--ag-host-card, var(--ag-host-bg, rgba(255, 255, 255, 0.97))));
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #2563eb)) 28%, var(--ag-host-border, rgba(15, 23, 42, 0.14)));
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
+        color: var(--ag-host-fg, #18181b);
+      }
+      :host([data-panel-tone="dark"]) .ag-cd-pill {
+        background: var(--ag-custom-panel-bg, var(--ag-host-card, var(--ag-host-bg, rgba(29, 30, 35, 0.96))));
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #60a5fa)) 34%, var(--ag-host-border, rgba(255, 255, 255, 0.14)));
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.44), 0 2px 6px rgba(0, 0, 0, 0.25);
+        color: var(--ag-host-fg, #f4f4f6);
+      }
+      :host([data-theme="dark"][data-panel-tone="light"]) .ag-cd-pill {
+        background: var(--ag-custom-panel-bg, rgba(255, 255, 255, 0.97));
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #2563eb)) 28%, rgba(15, 23, 42, 0.16));
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+        color: #18181b;
+      }
+      :host([data-theme="light"][data-panel-tone="dark"]) .ag-cd-pill {
+        background: var(--ag-custom-panel-bg, rgba(29, 30, 35, 0.96));
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #60a5fa)) 34%, rgba(255, 255, 255, 0.16));
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.44), 0 2px 6px rgba(0, 0, 0, 0.25);
+        color: #f4f4f6;
+      }
+      .ag-cd-summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex: 1 1 200px;
+        min-width: 0;
+      }
+      .ag-cd-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--ag-host-accent, var(--primary, #60a5fa));
+        flex-shrink: 0;
+      }
+      .ag-cd-meta {
+        opacity: 0.72;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .ag-cd-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .ag-cd-btn {
+        border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.14));
+        background: color-mix(in srgb, var(--ag-host-fg, #ffffff) 7%, transparent);
+        color: inherit;
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-family: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 110ms ease, filter 110ms ease;
+      }
+      .ag-cd-btn.is-primary {
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3b82f6)) 52%, transparent);
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3b82f6)) 20%, transparent);
+        color: var(--ag-host-accent-text, var(--ag-host-accent, var(--primary, #93c5fd)));
+        font-weight: 500;
+      }
+      .ag-cd-btn.is-danger {
+        color: #fca5a5;
+      }
+      :host([data-panel-tone="light"]) .ag-cd-btn,
+      :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-cd-btn,
+      :host(:not([data-panel-tone="dark"])) .ag-cd-wrap[data-theme="light"] .ag-cd-btn {
+        border-color: var(--ag-host-border, rgba(15, 23, 42, 0.14));
+        background: color-mix(in srgb, var(--ag-host-fg, #0f172a) 5%, transparent);
+      }
+      :host([data-panel-tone="light"]) .ag-cd-btn.is-primary,
+      :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-cd-btn.is-primary,
+      :host(:not([data-panel-tone="dark"])) .ag-cd-wrap[data-theme="light"] .ag-cd-btn.is-primary {
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #2563eb)) 36%, transparent);
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #2563eb)) 11%, transparent);
+        color: var(--ag-host-accent-text, var(--ag-host-accent, var(--primary, #1d4ed8)));
+      }
+      :host([data-panel-tone="light"]) .ag-cd-btn.is-danger,
+      :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-cd-btn.is-danger,
+      :host(:not([data-panel-tone="dark"])) .ag-cd-wrap[data-theme="light"] .ag-cd-btn.is-danger {
+        color: #dc2626;
+      }
+      :host([data-panel-tone="dark"]) .ag-cd-btn {
+        border-color: var(--ag-host-border, rgba(255, 255, 255, 0.14));
+        background: color-mix(in srgb, var(--ag-host-fg, #ffffff) 7%, transparent);
+      }
+      :host([data-panel-tone="dark"]) .ag-cd-btn.is-primary {
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3b82f6)) 52%, transparent);
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3b82f6)) 20%, transparent);
+        color: var(--ag-host-accent-text, var(--ag-host-accent, var(--primary, #93c5fd)));
+      }
+      :host([data-panel-tone="dark"]) .ag-cd-btn.is-danger {
+        color: #fca5a5;
+      }
+      :host([data-theme="dark"][data-panel-tone="light"]) .ag-cd-btn {
+        border-color: rgba(15, 23, 42, 0.16);
+        background: rgba(15, 23, 42, 0.05);
+        color: #18181b;
+      }
+      :host([data-theme="dark"][data-panel-tone="light"]) .ag-cd-btn.is-primary {
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #2563eb)) 40%, transparent);
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #2563eb)) 12%, transparent);
+        color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #1d4ed8)) 35%, #0f172a);
+      }
+      :host([data-theme="dark"][data-panel-tone="light"]) .ag-cd-btn.is-danger {
+        color: #dc2626;
+      }
+      :host([data-theme="light"][data-panel-tone="dark"]) .ag-cd-btn {
+        border-color: rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.08);
+        color: #f4f4f6;
+      }
+      :host([data-theme="light"][data-panel-tone="dark"]) .ag-cd-btn.is-primary {
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3b82f6)) 52%, transparent);
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3b82f6)) 20%, transparent);
+        color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #93c5fd)) 78%, #ffffff);
+      }
+      :host([data-theme="light"][data-panel-tone="dark"]) .ag-cd-btn.is-danger {
+        color: #fca5a5;
+      }
+      .ag-cd-files .ag-cd-actions .ag-cd-btn.is-primary {
+        color: inherit;
+        background: color-mix(in srgb, var(--ag-host-accent, #8054df) 22%, transparent);
+      }
+      .ag-cd-btn:hover { filter: brightness(1.12); }
+      .ag-cd-btn:focus-visible { outline: 1.5px solid var(--ag-host-accent, var(--primary, #60a5fa)); outline-offset: 1px; }
+      .ag-cd-preview {
+        margin: 0;
+        padding: 8px 10px;
+        max-height: 180px;
+        overflow: auto;
+        border-radius: 9px;
+        background: var(--ag-custom-panel-bg, var(--ag-host-card, var(--ag-host-bg, rgba(20, 21, 26, 0.96))));
+        border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.12));
+        color: var(--ag-host-fg, #e4e4e7);
+        font-family: inherit;
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-word;
+        user-select: text;
+      }
+      :host([data-panel-tone="light"]) .ag-cd-preview,
+      :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-cd-preview,
+      :host(:not([data-panel-tone="dark"])) .ag-cd-wrap[data-theme="light"] .ag-cd-preview {
+        background: var(--ag-custom-panel-bg, var(--ag-host-card, var(--ag-host-bg, #f8fafc)));
+        border-color: var(--ag-host-border, rgba(15, 23, 42, 0.12));
+        color: var(--ag-host-fg, #18181b);
+      }
+      :host([data-panel-tone="dark"]) .ag-cd-preview {
+        background: var(--ag-custom-panel-bg, var(--ag-host-card, var(--ag-host-bg, rgba(20, 21, 26, 0.96))));
+        border-color: var(--ag-host-border, rgba(255, 255, 255, 0.12));
+        color: var(--ag-host-fg, #e4e4e7);
+      }
+      :host([data-theme="dark"][data-panel-tone="light"]) .ag-cd-preview {
+        background: var(--ag-custom-panel-bg, #f8fafc);
+        border-color: rgba(15, 23, 42, 0.14);
+        color: #18181b;
+      }
+      :host([data-theme="light"][data-panel-tone="dark"]) .ag-cd-preview {
+        background: var(--ag-custom-panel-bg, rgba(20, 21, 26, 0.96));
+        border-color: rgba(255, 255, 255, 0.14);
+        color: #e4e4e7;
+      }
+      .ag-cd-preview[hidden] { display: none !important; }
+      @keyframes agCdIn {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ag-cd-wrap { animation: none !important; transition: none !important; }
+      }
+    `;
+  }
+
+  function createComposerDraftsController(options = {}) {
+    const doc = options.document || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    // The desktop stores one durable copy. Never mirror drafts into Chromium's profile.
+    const storage = options.storage || null;
+    let memory = createSafeCacheMap();
+    let lastSaveAt = null;
+    let policy = normalizeDraftPolicy(options.policy);
+    let writeErrorVisible = false;
+    const debounceMs = Math.max(50, Number(options.debounceMs ?? DEFAULT_DEBOUNCE_MS) || DEFAULT_DEBOUNCE_MS);
+    const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
+
+    let enabled = options.enabled === true;
+    let started = false;
+    let disposed = false;
+    let currentLang = options.lang || 'zh-CN';
+    let currentTheme = options.theme === 'light' ? 'light' : 'dark';
+
+    let activeScopeKey = '';
+    let activeEditor = null;
+    let recoverySettledScope = '';
+    let isComposing = false;
+    let pendingTimer = null;
+    let pendingDraftPayload = null;
+    let editorSampleTimer = null;
+    let pendingSend = null;
+    let pendingSendTimer = null;
+    let pendingSendTimer2 = null;
+    let lastKnownMessageCount = null;
+    let bannerHost = null;
+    let activeBannerWrap = null;
+    let activeBannerPreview = null;
+    let activeBannerEditor = null;
+    let bannerScopeKey = '';
+    let bannerUpdatedAt = 0;
+    let previewExpanded = false;
+    let remoteFetchSeq = 0;
+    let routePollTimer = null;
+    let voiceGuard = null;
+    let bannerVoiceObserver = null;
+    let bannerLayoutObserver = null;
+    let bannerResizeObserver = null;
+    let bannerRepositionHandle = null;
+    let bannerRepositionDeferredWhileHidden = false;
+    let activeDraftObserver = null;
+    let activeDraftObservedEditor = null;
+    let activeDraftObservedScope = '';
+    let isRestoring = false;
+    let lastProgrammaticSubmitAt = 0;
+    let clearAllInFlight = null;
+    const writes = new Map();
+    const restoredScopes = new Set();
+    const chipFileIdMap = new WeakMap();
+    const knownScopeFiles = new Map();
+    const chipBindTimers = new Set();
+    let consentEpoch = 0;
+
+    // Serialize mutations of each scope. Clear waits for every prior write and
+    // fences subsequent edits, while the local cache stays immediately usable.
+    function enqueueWrite(key, action) {
+      const previous = writes.get(key) || clearAllInFlight;
+      const epoch = consentEpoch;
+      const run = async () => {
+        if (!enabled || epoch !== consentEpoch) return { ok: false };
+        let result;
+        try { result = await action(); } catch { result = { ok: false }; }
+        if (enabled && !disposed && epoch === consentEpoch) {
+          if (result?.ok === false && !writeErrorVisible) {
+            emitToast(getDraftsCopy(getLangNow()).writeFailedToast, 'err', { persistent: true, key: 'composer-draft-write' });
+          } else if (result?.ok !== false && writeErrorVisible) {
+            try { options.onDismissToast?.('composer-draft-write'); } catch { }
+          }
+          writeErrorVisible = result?.ok === false;
+        }
+        return result;
+      };
+      const current = previous ? previous.then(run) : run();
+      writes.set(key, current);
+      void current.then(() => { if (writes.get(key) === current) writes.delete(key); });
+      return current;
+    }
+    const dismissedSignatures = new Set();
+    const remoteKnownScopes = new Set();
+
+    const getLangNow = () => (typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang);
+    const getThemeNow = () => (typeof options.getTheme === 'function' ? (options.getTheme() === 'light' ? 'light' : 'dark') : currentTheme);
+    const isProgrammaticSubmitNow = () => {
+      if (typeof options.isProgrammaticSubmitActive !== 'function') return false;
+      try {
+        const active = Boolean(options.isProgrammaticSubmitActive());
+        if (active) lastProgrammaticSubmitAt = nowFn();
+        return active;
+      } catch {
+        return false;
+      }
+    };
+    const isInProgrammaticSubmitGraceWindow = () => (
+      isProgrammaticSubmitNow()
+      || (lastProgrammaticSubmitAt > 0 && (nowFn() - lastProgrammaticSubmitAt) <= PROGRAMMATIC_SUBMIT_COOLDOWN_MS)
+    );
+
+    function noteProgrammaticSubmit() {
+      cancelEditorSample();
+      lastProgrammaticSubmitAt = nowFn();
+    }
+
+    function isProgrammaticResidue(text) {
+      return isInProgrammaticSubmitGraceWindow() && /^(?:\/compact|\[\/compact\]\(slashCommand;compact\))?$/i.test(text.trim());
+    }
+
+    function resolveVoiceComposer(node) {
+      const el = node && node.nodeType === 1 ? node : node?.parentElement;
+      if (!el || typeof el.closest !== 'function') return null;
+      return el.closest('.surface-composer, [data-testid="agent-input-box"]') || null;
+    }
+
+    function getVoiceGuard() {
+      if (!voiceGuard) {
+        const tp = getTypingPredictorApi();
+        voiceGuard = (tp && typeof tp.createVoiceGuard === 'function')
+          ? tp.createVoiceGuard()
+          : createFallbackVoiceGuard();
+      }
+      return voiceGuard;
+    }
+
+    function cancelBannerReposition() {
+      if (bannerRepositionHandle === null) return;
+      if (bannerRepositionHandle.frame != null) win?.cancelAnimationFrame?.(bannerRepositionHandle.frame);
+      clearTimeout(bannerRepositionHandle.timer);
+      bannerRepositionHandle = null;
+    }
+
+    function scheduleBannerReposition() {
+      if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
+      if (doc?.hidden === true) {
+        bannerRepositionDeferredWhileHidden = true;
+        return;
+      }
+      // Background or throttled windows may not receive an animation frame.
+      const run = () => {
+        cancelBannerReposition();
+        if (doc?.hidden === true) {
+          bannerRepositionDeferredWhileHidden = true;
+          return;
+        }
+        onWindowResize();
+      };
+      bannerRepositionHandle = { timer: setTimeout(run, 32) };
+      if (typeof win?.requestAnimationFrame === 'function') bannerRepositionHandle.frame = win.requestAnimationFrame(run);
+    }
+
+    function detachBannerLayoutObservers() {
+      cancelBannerReposition();
+      bannerRepositionDeferredWhileHidden = false;
+      if (bannerLayoutObserver) {
+        try { bannerLayoutObserver.disconnect(); } catch { }
+        bannerLayoutObserver = null;
+      }
+      if (bannerResizeObserver) {
+        try { bannerResizeObserver.disconnect(); } catch { }
+        bannerResizeObserver = null;
+      }
+    }
+
+    function isPotentialOverlayNode(node) {
+      if (!node || node.nodeType !== 1) return false;
+      if (node === bannerHost || node === activeBannerWrap) return false;
+      try {
+        if (typeof node.matches === 'function' && node.matches(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
+        if (typeof node.closest === 'function' && node.closest(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
+        if (node.childElementCount > 0 && typeof node.querySelector === 'function' && node.querySelector(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
+      } catch { }
+      return false;
+    }
+
+    function attachBannerLayoutObservers(editorEl) {
+      detachBannerLayoutObservers();
+      if (!doc || !bannerHost) return;
+      const anchor = editorEl?.closest?.('.surface-composer, [data-testid="agent-input-box"]') || editorEl;
+      const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (Observer && doc.body) {
+        try {
+          bannerLayoutObserver = new Observer((records) => {
+            if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
+            for (const rec of (records || [])) {
+              if (!rec) continue;
+              if (rec.target === bannerHost || rec.target?.closest?.('#ag-composer-drafts-host')) continue;
+              if (rec.type === 'attributes') {
+                if (rec.target === anchor || isPotentialOverlayNode(rec.target)) {
+                  scheduleBannerReposition();
+                  return;
+                }
+              } else if (rec.type === 'childList') {
+                const touched = [...Array.from(rec.addedNodes || []), ...Array.from(rec.removedNodes || [])];
+                if (touched.some((n) => n === anchor || isPotentialOverlayNode(n))) {
+                  scheduleBannerReposition();
+                  return;
+                }
+              }
+            }
+          });
+          bannerLayoutObserver.observe(doc.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['hidden', 'style', 'class', 'aria-hidden']
+          });
+        } catch {
+          bannerLayoutObserver = null;
+        }
+      }
+      const RO = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (RO && anchor && typeof anchor === 'object') {
+        try {
+          bannerResizeObserver = new RO(() => { scheduleBannerReposition(); });
+          bannerResizeObserver.observe(anchor);
+        } catch {
+          bannerResizeObserver = null;
+        }
+      }
+    }
+
+    function detachBannerVoiceObserver() {
+      if (bannerVoiceObserver) {
+        try { bannerVoiceObserver.disconnect(); } catch { }
+        bannerVoiceObserver = null;
+      }
+    }
+
+    function attachBannerVoiceObserver(editorEl) {
+      detachBannerVoiceObserver();
+      if (!editorEl) return;
+      const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (!Observer) return;
+      try {
+        bannerVoiceObserver = new Observer(() => {
+          if (disposed || !started || !bannerHost || isProgrammaticSubmitNow()) return;
+          const current = readEditorText(editorEl);
+          if (isProgrammaticResidue(current)) return;
+          if (getVoiceGuard().active(editorEl) || current.trim() !== '') {
+            hideRecoveryBanner();
+          }
+        });
+        bannerVoiceObserver.observe(editorEl, { characterData: true, childList: true, subtree: true });
+        getVoiceGuard().observe(bannerVoiceObserver, editorEl);
+      } catch {
+        bannerVoiceObserver = null;
+      }
+    }
+
+    function syncBannerHostTheme(opts = {}) {
+      if (!bannerHost || bannerHost.isConnected === false) return;
+      const theme = getThemeNow();
+      if (!opts?.skipHostTarget) {
+        try { bannerHost.setAttribute?.('data-theme', theme); } catch { }
+        if (typeof options.syncThemeTarget === 'function') {
+          try { options.syncThemeTarget(bannerHost); } catch { }
+        }
+      }
+      const wrap = activeBannerWrap || bannerHost.shadowRoot?.querySelector?.('[data-testid="ag-composer-draft-banner"]');
+      try { wrap?.setAttribute?.('data-theme', theme); } catch { }
+    }
+
+    function onHostThemePaletteChange() {
+      if (!started || disposed) return;
+      syncBannerHostTheme();
+    }
+
+    function detachActiveDraftObserver() {
+      if (activeDraftObserver) {
+        try { activeDraftObserver.disconnect(); } catch { }
+        activeDraftObserver = null;
+      }
+      activeDraftObservedEditor = null;
+      activeDraftObservedScope = '';
+    }
+
+    function attachActiveDraftObserver(scopeKey, editorEl) {
+      if (!enabled || disposed || !started || !scopeKey || !editorEl) {
+        detachActiveDraftObserver();
+        return;
+      }
+      if (activeDraftObserver && activeDraftObservedEditor === editorEl && activeDraftObservedScope === scopeKey) {
+        return;
+      }
+      detachActiveDraftObserver();
+      const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (!Observer) return;
+      try {
+        activeDraftObservedEditor = editorEl;
+        activeDraftObservedScope = scopeKey;
+        activeDraftObserver = new Observer(() => {
+          if (!enabled || disposed || !started || isRestoring || isComposing || isProgrammaticSubmitNow()) return;
+          if (editorEl.isConnected === false || editorEl !== activeEditor) return;
+          const liveScope = resolveCurrentScopeKey(editorEl);
+          if (liveScope !== scopeKey || activeScopeKey !== scopeKey) return;
+          const text = readEditorText(editorEl);
+          if (isProgrammaticResidue(text)) return;
+          if (!text.trim() && !hasNativeFiles(editorEl)) {
+            handleEmptyEditor(editorEl);
+          }
+        });
+        activeDraftObserver.observe(editorEl, { characterData: true, childList: true, subtree: true });
+      } catch {
+        detachActiveDraftObserver();
+      }
+    }
+
+    function emitToast(message, tone = 'info', toastOpts = null) {
+      if (typeof options.onToast === 'function') {
+        try {
+          if (toastOpts && typeof toastOpts === 'object' && Object.keys(toastOpts).length > 0) {
+            options.onToast(String(message || ''), tone, toastOpts);
+          } else {
+            options.onToast(String(message || ''), tone);
+          }
+        } catch { }
+      }
+    }
+
+    function readLocalCache() {
+      try {
+        if (!storage) return memory;
+        if (typeof storage.getItem !== 'function') return createSafeCacheMap();
+        const raw = storage.getItem(LOCAL_CACHE_KEY);
+        if (!raw) return createSafeCacheMap();
+        return sanitizeLocalCache(JSON.parse(raw), nowFn());
+      } catch {
+        return createSafeCacheMap();
+      }
+    }
+
+    function writeLocalCache(map) {
+      try {
+        if (!storage) {
+          memory = map;
+          if (Object.keys(memory).length > policy.maxEntries) memory = Object.assign(createSafeCacheMap(),
+            Object.fromEntries(Object.entries(memory).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, policy.maxEntries)));
+          return;
+        }
+        if (typeof storage.setItem !== 'function') return;
+        const clean = sanitizeLocalCache(map, nowFn());
+        storage.setItem(LOCAL_CACHE_KEY, JSON.stringify(clean));
+      } catch { }
+    }
+
+    function resolveCurrentScopeKey(editorEl = findMainComposerEditor(doc)) {
+      let rawScope = '';
+      if (typeof options.getScopeKey === 'function') {
+        // An empty result explicitly selects a new conversation in this pane.
+        try { rawScope = String(options.getScopeKey(editorEl) || '').trim(); } catch { }
+      } else {
+        try {
+          const pathname = String(win?.location?.pathname || '');
+          const m = pathname.match(/\/c\/([^/?#+]+)/i);
+          if (m) rawScope = decodeURIComponent(m[1]);
+        } catch { }
+      }
+      let projectId = editorProjectId(editorEl);
+      if (!projectId && typeof options.getProjectId === 'function') {
+        try { projectId = String(options.getProjectId(editorEl) || '').trim() || 'default'; } catch { }
+      }
+      return normalizeScopeKey(rawScope, projectId);
+    }
+
+    function readCurrentMessageCount(scopeKey) {
+      if (typeof options.getMessageCount === 'function') {
+        try {
+          const count = options.getMessageCount(scopeKey);
+          if (count == null || count === '') return null;
+          const n = Number(count);
+          if (Number.isFinite(n) && n >= 0) return n;
+        } catch { }
+      }
+      return null;
+    }
+
+    function cancelDebounceTimer() {
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+      }
+    }
+
+    function cancelPendingSendTimer() {
+      if (pendingSendTimer) {
+        clearTimeout(pendingSendTimer);
+        pendingSendTimer = null;
+      }
+      if (pendingSendTimer2) {
+        clearTimeout(pendingSendTimer2);
+        pendingSendTimer2 = null;
+      }
+    }
+
+    function hideRecoveryBanner() {
+      detachBannerVoiceObserver();
+      detachBannerLayoutObservers();
+      previewExpanded = false;
+      bannerScopeKey = '';
+      bannerUpdatedAt = 0;
+      activeBannerWrap = null;
+      activeBannerPreview = null;
+      activeBannerEditor = null;
+      if (bannerHost) {
+        try { bannerHost.remove(); } catch { }
+        bannerHost = null;
+      }
+    }
+
+    function deleteDraftForScope(scopeKey, opts = {}) {
+      const key = normalizeStrictScopeKey(scopeKey);
+      if (!key) return;
+      invalidateFileWrites(key);
+      knownScopeFiles.delete(key);
+      const wasRestored = restoredScopes.delete(key);
+      if (activeDraftObservedScope === key) detachActiveDraftObserver();
+      if (key === activeScopeKey) remoteFetchSeq += 1;
+      if (pendingDraftPayload && pendingDraftPayload.scopeKey === key) {
+        pendingDraftPayload = null;
+        cancelDebounceTimer();
+      }
+      const cache = readLocalCache();
+      const hadLocal = Object.prototype.hasOwnProperty.call(cache, key);
+      if (hadLocal) {
+        delete cache[key];
+        writeLocalCache(cache);
+      }
+      const hadRemote = remoteKnownScopes.delete(key);
+      if (bannerScopeKey === key) hideRecoveryBanner();
+      if (
+        opts.syncRemote !== false
+        && typeof options.deleteDraftRemote === 'function'
+        && (opts.forceRemote === true || hadLocal || hadRemote || wasRestored)
+      ) {
+        return enqueueWrite(key, () => options.deleteDraftRemote(key));
+      }
+    }
+
+    function commitDraftNow(scopeKey, rawText, opts = {}) {
+      const key = normalizeStrictScopeKey(scopeKey);
+      if (!key || !enabled) return;
+      const text = String(rawText || '').replace(/\r\n?/g, '\n');
+      if (!text.trim() && !(opts.keepAttachments && policy.includeAttachments)) {
+        deleteDraftForScope(key, opts);
+        return;
+      }
+      const clamped = clampDraftTextUtf8(text, MAX_DRAFT_BYTES);
+      const updatedAt = Math.round(nowFn());
+      const cache = readLocalCache();
+      const existing = getOwnCacheEntry(cache, key);
+      if (existing?.text === clamped.text && !existing.retry && updatedAt - existing.updatedAt < policy.maxAgeDays * 86400000) return;
+      lastSaveAt = updatedAt;
+      cache[key] = {
+        text: clamped.text,
+        updatedAt,
+        charCount: clamped.text.length,
+        truncated: clamped.truncated
+      };
+      writeLocalCache(cache);
+      if (opts.syncRemote !== false && typeof options.saveDraftRemote === 'function') {
+        remoteKnownScopes.add(key);
+        const saved = cache[key];
+        void enqueueWrite(key, () => options.saveDraftRemote(key, clamped.text, updatedAt, clamped.truncated, Boolean(opts.keepAttachments))).then(result => {
+          if (!storage && memory[key] === saved && result?.ok === false) saved.retry = true;
+        });
+      }
+    }
+
+    function flushPendingDraft(opts = {}) {
+      cancelDebounceTimer();
+      if (!pendingDraftPayload) return false;
+      if (pendingSend && pendingSend.scopeKey === pendingDraftPayload.scopeKey && checkPendingSendCleared()) return false;
+      const payload = pendingDraftPayload;
+      pendingDraftPayload = null;
+      // Live-text guard: if the user cleared the same editor in this scope before
+      // debounce flushed, never write stale text back to disk.
+      if (
+        opts.skipLiveCheck !== true
+        && payload.scopeKey === activeScopeKey
+        && activeEditor
+        && activeEditor.isConnected !== false
+        && isManagedComposerEditor(activeEditor)
+        && resolveCurrentScopeKey(activeEditor) === payload.scopeKey
+      ) {
+        const liveText = readEditorText(activeEditor);
+        if (!liveText.trim() && !(payload.keepAttachments && policy.includeAttachments && hasNativeFiles(activeEditor))) {
+          deleteDraftForScope(payload.scopeKey, { ...opts, forceRemote: true });
+          return false;
+        }
+      }
+      commitDraftNow(payload.scopeKey, payload.text, { ...opts, keepAttachments: payload.keepAttachments });
+      return true;
+    }
+
+    function scheduleDraftSave(scopeKey, text, keepAttachments = false) {
+      if (!enabled || disposed || !started) return;
+      const key = normalizeStrictScopeKey(scopeKey);
+      if (!key) return;
+      if (pendingDraftPayload && pendingDraftPayload.scopeKey !== key) {
+        flushPendingDraft({ skipLiveCheck: true });
+      }
+      remoteFetchSeq += 1;
+      const now = nowFn();
+      // A fixed checkpoint also protects a long uninterrupted typing session.
+      const period = policy.autoSaveSeconds * 1000;
+      const interval = lastSaveAt === null ? 0 : Math.max(0, Math.min(period, lastSaveAt + period - now));
+      const deadline = (pendingDraftPayload?.scopeKey === key ? pendingDraftPayload.deadline : null)
+        ?? now + (interval || period);
+      pendingDraftPayload = { scopeKey: key, text: String(text || ''), deadline, keepAttachments };
+      cancelDebounceTimer();
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        flushPendingDraft();
+      }, Math.max(0, Math.min(deadline - now, Math.max(interval, debounceMs))));
+    }
+
+    function computeClearanceTopAboveComposer(anchor, editorEl, wrapEl, rect, left, width) {
+      let clearanceTop = Number(rect?.top || 0);
+      if (!doc || typeof doc.querySelectorAll !== 'function') return clearanceTop;
+      const measuredBannerH = typeof wrapEl?.getBoundingClientRect === 'function'
+        ? Number(wrapEl.getBoundingClientRect()?.height || 0)
+        : 0;
+      const bannerH = measuredBannerH > 16 ? measuredBannerH : 44;
+      const gapPx = 8;
+      const anchorBottom = Number.isFinite(Number(rect?.bottom))
+        ? Number(rect.bottom)
+        : (Number(rect?.top || 0) + Number(rect?.height || 0));
+
+      const blockers = [];
+      try {
+        const nodes = Array.from(doc.querySelectorAll(COMPOSER_OVERLAP_BAR_SELECTOR) || []);
+        for (const node of nodes) {
+          if (!node || node === bannerHost || node === wrapEl || node === anchor || node === editorEl) continue;
+          if (node.hidden === true || node.getAttribute?.('aria-hidden') === 'true') continue;
+          if (typeof win?.getComputedStyle === 'function') {
+            try {
+              const cs = win.getComputedStyle(node);
+              if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || (cs.opacity !== '' && Number.parseFloat(String(cs.opacity)) <= 0.01))) {
+                continue;
+              }
+            } catch { }
+          }
+          const r = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+          if (!r) continue;
+          const rW = Number(r.width || 0);
+          const rH = Number(r.height || 0);
+          if (rW <= 0 || rH <= 0 || rH > 140) continue;
+          const rLeft = Number(r.left || 0);
+          const rRight = Number.isFinite(Number(r.right)) ? Number(r.right) : (rLeft + rW);
+          if (Math.min(left + width, rRight) <= Math.max(left, rLeft)) continue;
+          const rTop = Number(r.top || 0);
+          const rBottom = Number.isFinite(Number(r.bottom)) ? Number(r.bottom) : (rTop + rH);
+          // 忽略位于输入框下方的状态条（如底部状态栏）
+          if (rTop >= anchorBottom - 4) continue;
+          blockers.push({ top: rTop, bottom: rBottom });
+        }
+      } catch { }
+
+      if (!blockers.length) return clearanceTop;
+      blockers.sort((a, b) => b.bottom - a.bottom);
+      for (let pass = 0; pass < 4; pass++) {
+        let moved = false;
+        const slotTop = clearanceTop - gapPx - bannerH;
+        for (const b of blockers) {
+          if (b.top < clearanceTop && b.bottom >= slotTop) {
+            clearanceTop = b.top;
+            moved = true;
+            break;
+          }
+        }
+        if (!moved) break;
+      }
+      return clearanceTop;
+    }
+
+    function positionBannerAboveEditor(wrapEl, editorEl, previewEl = null) {
+      if (!wrapEl) return;
+      const vw = Number(win?.innerWidth || 1280);
+      const vh = Number(win?.innerHeight || 800);
+      let bottomOffset = 84;
+      try {
+        const anchor = editorEl?.closest?.('.surface-composer, [data-testid="agent-input-box"]') || editorEl;
+        const rect = typeof anchor?.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect() : null;
+        if (rect && rect.width > 20 && rect.height > 10) {
+          const maxAvailW = Math.max(160, Math.round(vw - 24));
+          const width = Math.min(maxAvailW, Math.min(620, Math.max(280, Math.round(rect.width))));
+          const left = Math.max(12, Math.min(Math.round(rect.left), Math.max(12, vw - width - 12)));
+          const clearanceTop = computeClearanceTopAboveComposer(anchor, editorEl, wrapEl, rect, left, width);
+          bottomOffset = Math.max(16, Math.min(vh - 64, Math.round(vh - clearanceTop + 8)));
+          wrapEl.style.left = `${left}px`;
+          wrapEl.style.bottom = `${bottomOffset}px`;
+          wrapEl.style.width = `${width}px`;
+          wrapEl.style.transform = '';
+          if (previewEl && previewEl.style) {
+            previewEl.style.maxHeight = `${Math.max(88, Math.min(200, vh - bottomOffset - 64))}px`;
+          }
+          return;
+        }
+      } catch { }
+      wrapEl.style.left = '50%';
+      wrapEl.style.bottom = `${bottomOffset}px`;
+      wrapEl.style.width = '';
+      wrapEl.style.transform = 'translateX(-50%)';
+      if (previewEl && previewEl.style) {
+        previewEl.style.maxHeight = `${Math.max(88, Math.min(200, vh - bottomOffset - 64))}px`;
+      }
+    }
+
+    function onWindowResize() {
+      if (!started || disposed || !bannerHost || !activeBannerWrap) return;
+      if (!isManagedComposerEditor(activeBannerEditor) || resolveCurrentScopeKey(activeBannerEditor) !== bannerScopeKey) {
+        hideRecoveryBanner();
+        recoverySettledScope = '';
+        return;
+      }
+      positionBannerAboveEditor(activeBannerWrap, activeBannerEditor, activeBannerPreview);
+    }
+
+    function renderRecoveryBanner(scopeKey, draft, editorEl) {
+      if (!enabled || disposed || !started || !doc || !draft || (!draft.text?.trim() && !(policy.includeAttachments && draft.files?.length))) {
+        hideRecoveryBanner();
+        return;
+      }
+      if (!isManagedComposerEditor(editorEl) || resolveCurrentScopeKey(editorEl) !== scopeKey
+          || readEditorText(editorEl).trim() !== '' || getVoiceGuard().active(editorEl)) {
+        hideRecoveryBanner();
+        return;
+      }
+      const sig = `${scopeKey}|${draft.updatedAt}`;
+      if (dismissedSignatures.has(sig)) return;
+      if (bannerHost && activeBannerEditor === editorEl && bannerScopeKey === scopeKey && bannerUpdatedAt === draft.updatedAt) return;
+
+      hideRecoveryBanner();
+      bannerScopeKey = scopeKey;
+      bannerUpdatedAt = draft.updatedAt;
+      previewExpanded = false;
+
+      const copy = getDraftsCopy(getLangNow());
+      const theme = getThemeNow();
+      bannerHost = doc.createElement('div');
+      bannerHost.id = 'ag-composer-drafts-host';
+      bannerHost.setAttribute('data-ag-ws-owned', 'true');
+      markDraftPluginNode(bannerHost);
+      const sr = bannerHost.attachShadow ? bannerHost.attachShadow({ mode: 'open' }) : bannerHost;
+
+      const st = doc.createElement('style');
+      st.textContent = buildBannerCss();
+      sr.appendChild(st);
+
+      const wrap = doc.createElement('div');
+      wrap.className = 'ag-cd-wrap';
+      wrap.setAttribute('data-theme', theme);
+      wrap.setAttribute('data-testid', 'ag-composer-draft-banner');
+      wrap.setAttribute('role', 'region');
+      wrap.setAttribute('aria-label', copy.restoreLabel);
+
+      const previewBox = doc.createElement('pre');
+      previewBox.className = 'ag-cd-preview';
+      previewBox.setAttribute('data-testid', 'ag-composer-draft-preview-box');
+      previewBox.hidden = true;
+      previewBox.textContent = [draft.text, ...(draft.files || []).map(file => file.name)].filter(Boolean).join('\n');
+
+      const pill = doc.createElement('div');
+      pill.className = 'ag-cd-pill';
+
+      const summary = doc.createElement('div');
+      summary.className = 'ag-cd-summary';
+      const dot = doc.createElement('span');
+      dot.className = 'ag-cd-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const lbl = doc.createElement('span');
+      lbl.textContent = copy.restoreLabel;
+      const meta = doc.createElement('span');
+      meta.className = 'ag-cd-meta';
+      const charText = [draft.text.trim() ? formatTpl(copy.charCount, { count: draft.text.length }) : '',
+        draft.files?.length ? formatTpl(copy.fileCount, { n: draft.files.length }) : ''].filter(Boolean).join(' · ');
+      const ageText = formatRelativeAge(draft.updatedAt, nowFn(), copy);
+      meta.textContent = `· ${charText} · ${ageText}`;
+      summary.appendChild(dot);
+      summary.appendChild(lbl);
+      summary.appendChild(meta);
+
+      const actions = doc.createElement('div');
+      actions.className = 'ag-cd-actions';
+
+      const restoreBtn = doc.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'ag-cd-btn is-primary';
+      restoreBtn.setAttribute('data-testid', 'ag-composer-draft-restore');
+      restoreBtn.textContent = copy.btnRestore;
+      const owner = bannerHost;
+      const isCurrentBanner = () => {
+        if (owner !== bannerHost || disposed || !started || !enabled || clearAllInFlight) return false;
+        const focused = resolveEditorFromEventTarget(doc.activeElement);
+        if (activeScopeKey !== scopeKey || !isManagedComposerEditor(editorEl)
+            || resolveCurrentScopeKey(editorEl) !== scopeKey || (focused && focused !== editorEl)) {
+          hideRecoveryBanner();
+          recoverySettledScope = '';
+          syncScope();
+          return false;
+        }
+        return true;
+      };
+      const restoreText = () => {
+        if (!isCurrentBanner() || readEditorText(editorEl).trim()) return false;
+        isRestoring = true;
+        let res;
+        try {
+          res = draft.text.trim() ? restoreDraftIntoEditor(editorEl, draft.text, {
+            document: doc, window: win, onBeforeRestore: options.onBeforeRestore, onAfterRestore: options.onAfterRestore
+          }) : { ok: true };
+        } finally {
+          isRestoring = false;
+        }
+        if (res.ok) {
+          dismissedSignatures.add(sig);
+          restoredScopes.add(scopeKey);
+          remoteKnownScopes.add(scopeKey);
+          if (pendingDraftPayload && pendingDraftPayload.scopeKey === scopeKey) {
+            pendingDraftPayload = null;
+            cancelDebounceTimer();
+          }
+          hideRecoveryBanner();
+          attachActiveDraftObserver(scopeKey, editorEl);
+          if (draft.text.trim()) emitToast(copy.restoredToast, 'ok');
+        } else if (res.reason === 'editor_not_empty') {
+          hideRecoveryBanner();
+          emitToast(copy.restoreSkippedNonEmpty, 'info');
+        }
+        return Boolean(res.ok);
+      };
+      restoreBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation?.();
+        if (!isCurrentBanner()) return;
+        if (!draft.files?.length || !policy.includeAttachments) {
+          if (draft.text.trim()) restoreText();
+          return;
+        }
+        if (sr.querySelector?.('dialog[open]')) return;
+        const dialog = doc.createElement('dialog');
+        if (!dialog.showModal) { emitToast(copy.fileFailed, 'err'); return; }
+        dialog.className = 'ag-cd-files';
+        dialog.setAttribute('aria-label', copy.fileConfirm);
+        const title = doc.createElement('p');
+        title.textContent = copy.fileConfirm;
+        const list = doc.createElement('ul');
+        const choices = [];
+        const selected = () => draft.files.filter((_, i) => choices[i].checked);
+        const total = doc.createElement('div');
+        total.className = 'ag-cd-file-total';
+        total.setAttribute('role', 'status');
+        const fileSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MiB' : Math.ceil(n / 1024) + ' KiB';
+        for (const item of draft.files) {
+          const li = doc.createElement('li');
+          const label = doc.createElement('label');
+          const check = doc.createElement('input');
+          check.type = 'checkbox';
+          check.checked = true;
+          check.addEventListener('change', () => updateSelection());
+          choices.push(check);
+          const name = doc.createElement('bdi');
+          name.textContent = item.name;
+          name.title = item.name;
+          const size = doc.createElement('span');
+          size.textContent = fileSize(item.size);
+          label.append(check, name, size);
+          li.appendChild(label);
+          list.appendChild(li);
+        }
+        const actions = doc.createElement('div');
+        actions.className = 'ag-cd-actions';
+        const toolbar = doc.createElement('div');
+        toolbar.className = 'ag-cd-file-bar';
+        const all = doc.createElement('input');
+        all.type = 'checkbox';
+        all.setAttribute('data-testid', 'ag-cd-files-all');
+        if (choices.length > 1) {
+          const allLabel = doc.createElement('label');
+          allLabel.append(all, copy.fileSelectAll);
+          toolbar.appendChild(allLabel);
+          all.addEventListener('change', () => {
+            for (const input of choices) input.checked = all.checked;
+            updateSelection();
+          });
+        }
+        toolbar.appendChild(total);
+        dialog.append(title, toolbar, list, actions);
+
+        const button = (id, label, action) => {
+          const el = doc.createElement('button');
+          el.type = 'button';
+          el.className = 'ag-cd-btn';
+          el.textContent = label;
+          el.setAttribute('data-testid', 'ag-cd-files-' + id);
+          el.addEventListener('click', action);
+          actions.appendChild(el);
+          return el;
+        };
+        const cancel = button('cancel', copy.fileCancel, () => dialog.close());
+        if (draft.text.trim()) button('text', copy.fileTextOnly, () => { dialog.close(); restoreText(); });
+        const confirm = button('confirm', copy.fileRestore, async event => {
+          if (!event.isTrusted || !dialog.open || confirm.disabled || !isCurrentBanner()) return;
+          confirm.disabled = true;
+          let ok = false;
+          try {
+            const files = selected();
+            if (!files.length) return;
+            all.disabled = true;
+            for (const input of choices) input.disabled = true;
+            const bytes = files.reduce((n, item) => n + item.size, 0);
+            let done = 0;
+            ok = await reattachFiles(scopeKey, { ...draft, files }, editorEl,
+              () => dialog.open && isCurrentBanner(), restoreText, n => {
+                done += n;
+                total.textContent = fileSize(done) + ' / ' + fileSize(bytes);
+              });
+          } catch { /* A host may reject synthetic file input. Keep the durable copy. */ }
+          if (!dialog.open && !ok) return;
+          dialog.close();
+          emitToast(ok ? copy.fileCheck : copy.fileFailed, ok ? 'info' : 'err');
+        });
+        function updateSelection() {
+          const files = selected();
+          total.textContent = copy.fileCount.replace('{n}', String(files.length)) + ' · ' +
+            fileSize(files.reduce((n, item) => n + item.size, 0));
+          all.checked = files.length === choices.length;
+          all.indeterminate = files.length > 0 && files.length < choices.length;
+          confirm.disabled = !files.length;
+        }
+        updateSelection();
+        confirm.classList.add('is-primary');
+        dialog.addEventListener('close', () => dialog.remove(), { once: true });
+        sr.appendChild(dialog);
+        dialog.showModal();
+        cancel.focus();
+      });
+
+      const previewBtn = doc.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.className = 'ag-cd-btn';
+      previewBtn.setAttribute('data-testid', 'ag-composer-draft-preview');
+      previewBtn.setAttribute('aria-expanded', 'false');
+      previewBtn.textContent = copy.btnPreview;
+      previewBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation?.();
+        if (!isCurrentBanner()) return;
+        previewExpanded = !previewExpanded;
+        previewBox.hidden = !previewExpanded;
+        previewBtn.setAttribute('aria-expanded', previewExpanded ? 'true' : 'false');
+        previewBtn.textContent = previewExpanded ? copy.btnHidePreview : copy.btnPreview;
+        positionBannerAboveEditor(wrap, activeBannerEditor || editorEl, previewBox);
+      });
+
+      const discardBtn = doc.createElement('button');
+      discardBtn.type = 'button';
+      discardBtn.className = 'ag-cd-btn is-danger';
+      discardBtn.setAttribute('data-testid', 'ag-composer-draft-discard');
+      discardBtn.textContent = copy.btnDiscard;
+      discardBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation?.();
+        if (!isCurrentBanner()) return;
+        dismissedSignatures.add(sig);
+        const deleted = deleteDraftForScope(scopeKey, { forceRemote: true });
+        void Promise.resolve(deleted).then(result => {
+          if (result?.ok === false) {
+            dismissedSignatures.delete(sig);
+            if (enabled && !disposed && activeScopeKey === scopeKey) recoverySettledScope = '';
+          } else if (!disposed) emitToast(copy.discardedToast, 'info');
+        });
+      });
+
+      actions.appendChild(restoreBtn);
+      actions.appendChild(previewBtn);
+      actions.appendChild(discardBtn);
+      pill.appendChild(summary);
+      pill.appendChild(actions);
+      wrap.appendChild(previewBox);
+      wrap.appendChild(pill);
+      activeBannerWrap = wrap;
+      activeBannerPreview = previewBox;
+      activeBannerEditor = editorEl;
+      sr.appendChild(wrap);
+      (doc.body || doc.documentElement)?.appendChild?.(bannerHost);
+      syncBannerHostTheme();
+      positionBannerAboveEditor(wrap, editorEl, previewBox);
+      attachBannerVoiceObserver(editorEl);
+      attachBannerLayoutObservers(editorEl);
+    }
+
+    function pickBestValidDraft(localDraft, remoteDraft) {
+      const safeNow = Math.round(nowFn());
+      const cutoff = safeNow - policy.maxAgeDays * 86400000;
+      const maxTs = safeNow + MAX_FUTURE_SKEW_MS;
+      const normalized = [];
+      for (const d of [localDraft, remoteDraft]) {
+        if (!d || typeof d !== 'object') continue;
+        const files = policy.includeAttachments && Array.isArray(d.files) ? d.files.filter(item =>
+          typeof item?.name === 'string' && typeof item.id === 'string' && /^[a-f0-9]{32}$/.test(item.id)
+          && Number.isSafeInteger(item.size) && item.size > 0 && item.size <= policy.maxMiB * 1024 * 1024) : [];
+        if (typeof d.text !== 'string' || (!d.text.trim() && !files.length)) continue;
+        if (typeof d.updatedAt !== 'number' && typeof d.updatedAt !== 'string') continue;
+        if (typeof d.updatedAt === 'string' && !d.updatedAt.trim()) continue;
+        const rawTs = Number(d.updatedAt);
+        if (!Number.isFinite(rawTs) || rawTs <= 0 || rawTs < cutoff || rawTs > maxTs) continue;
+        const clamped = clampDraftTextUtf8(d.text, MAX_DRAFT_BYTES);
+        if (!clamped.text.trim() && !files.length) continue;
+        normalized.push({
+          ...(files.length ? { files } : {}),
+          text: clamped.text,
+          updatedAt: Math.round(rawTs),
+          charCount: clamped.text.length,
+          truncated: clamped.truncated || Boolean(d.truncated)
+        });
+      }
+      if (!normalized.length) return null;
+      normalized.sort((a, b) => b.updatedAt - a.updatedAt);
+      return normalized[0];
+    }
+
+    async function checkRecoveryForScope(scopeKey, editorEl = findMainComposerEditor(doc)) {
+      const safeScope = normalizeStrictScopeKey(scopeKey);
+      if (isProgrammaticSubmitNow()) return null;
+      if (!safeScope || !enabled || disposed || !started || !doc || clearAllInFlight) {
+        hideRecoveryBanner();
+        return null;
+      }
+      if (!editorEl || resolveCurrentScopeKey(editorEl) !== safeScope) {
+        hideRecoveryBanner();
+        return null;
+      }
+      activeEditor = editorEl;
+      recoverySettledScope = safeScope;
+      if (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl) || getVoiceGuard().active(editorEl)) {
+        hideRecoveryBanner();
+        return null;
+      }
+
+      const seq = ++remoteFetchSeq;
+      // Only an in-memory fallback without a backing store or a failed save may
+      // be offered before the host confirms it. A different window can have sent it.
+      const cached = getOwnCacheEntry(readLocalCache(), safeScope);
+      const localDraft = storage || !options.getDraftRemote || cached?.retry ? cached : null;
+      if (localDraft) {
+        renderRecoveryBanner(safeScope, localDraft, editorEl);
+      }
+
+      if (typeof options.getDraftRemote === 'function') {
+        try {
+          if (writes.has(safeScope)) await writes.get(safeScope);
+          if (disposed || !started || !enabled || clearAllInFlight || seq !== remoteFetchSeq) return null;
+          const remoteRes = await options.getDraftRemote(safeScope);
+          if (disposed || !started || !enabled || clearAllInFlight || seq !== remoteFetchSeq || activeScopeKey !== safeScope
+              || activeEditor !== editorEl || !isManagedComposerEditor(editorEl) || resolveCurrentScopeKey(editorEl) !== safeScope) {
+            return null;
+          }
+          if (isProgrammaticSubmitNow()) {
+            recoverySettledScope = '';
+            return null;
+          }
+          const remoteDraft = (remoteRes && remoteRes.ok && remoteRes.draft) ? remoteRes.draft : null;
+          if (remoteDraft && (remoteDraft.text?.trim() || remoteDraft.files?.length)) {
+            remoteKnownScopes.add(safeScope);
+          }
+          if (!storage && remoteRes?.ok && !remoteDraft && !localDraft) delete memory[safeScope];
+          const best = pickBestValidDraft(localDraft, remoteDraft);
+          if (best) {
+            // 同步热缓存，保持两端一致
+            const cache = readLocalCache();
+            const existingCached = getOwnCacheEntry(cache, safeScope);
+            if (!existingCached || !storage || Number(best.updatedAt) > Number(existingCached.updatedAt || 0)) {
+              cache[safeScope] = {
+                text: best.text,
+                updatedAt: best.updatedAt,
+                charCount: best.text.length,
+                ...(best.files?.length ? { files: best.files } : {}),
+                truncated: Boolean(best.truncated)
+              };
+              writeLocalCache(cache);
+            }
+            if (!readEditorText(editorEl).trim() && !hasNativeFiles(editorEl) && !getVoiceGuard().active(editorEl)) {
+              renderRecoveryBanner(safeScope, best, editorEl);
+            }
+            return best;
+          }
+          if (!localDraft) hideRecoveryBanner();
+        } catch { }
+      }
+      return localDraft;
+    }
+
+    function checkPendingSendCleared() {
+      if (isProgrammaticSubmitNow()) return false;
+      if (!pendingSend) return false;
+      const elapsed = nowFn() - pendingSend.at;
+      if (elapsed > SEND_PENDING_WINDOW_MS) {
+        pendingSend = null;
+        return false;
+      }
+      const ed = pendingSend.editorEl;
+      if (pendingSend.event?.defaultPrevented || !isManagedComposerEditor(ed) || ed !== activeEditor) {
+        pendingSend = null;
+        cancelPendingSendTimer();
+        return false;
+      }
+      if (resolveCurrentScopeKey(ed) === pendingSend.scopeKey && readEditorText(ed).trim() === ''
+          && !hasNativeFiles(ed)) {
+        const sentScope = pendingSend.scopeKey;
+        pendingSend = null;
+        cancelPendingSendTimer();
+        deleteDraftForScope(sentScope, { forceRemote: true });
+        return true;
+      }
+      return false;
+    }
+
+    function markPotentialSend(scopeKey, editorEl, event) {
+      if (!enabled || !scopeKey || event?.defaultPrevented || isProgrammaticSubmitNow() || isProgrammaticResidue(readEditorText(editorEl))) return;
+      lastProgrammaticSubmitAt = 0;
+      pendingSend = { scopeKey, editorEl, event, at: nowFn() };
+      cancelPendingSendTimer();
+      if (typeof queueMicrotask === 'function') {
+        queueMicrotask(() => { checkPendingSendCleared(); });
+      }
+      pendingSendTimer = setTimeout(() => {
+        pendingSendTimer = null;
+        checkPendingSendCleared();
+      }, 160);
+      pendingSendTimer2 = setTimeout(() => {
+        pendingSendTimer2 = null;
+        checkPendingSendCleared();
+      }, 550);
+    }
+
+    function resolveEditorFromEventTarget(target) {
+      if (!target || typeof target !== 'object') return null;
+      const el = target.nodeType === 1 ? target : target.parentElement;
+      if (!el) return null;
+      if (isManagedComposerEditor(el)) return el;
+      const closest = el.closest?.(
+        'div[data-lexical-editor="true"][contenteditable="true"], [data-lexical-editor="true"][contenteditable="true"], [contenteditable="true"], textarea'
+      );
+      return (closest && isManagedComposerEditor(closest)) ? closest : null;
+    }
+
+    const composerFor = el => el?.closest?.('.surface-composer, [data-testid="agent-input-box"]');
+    const fileSelector = 'input[type="file"]:not([webkitdirectory]):not([data-testid="chat-composer-folder-input"])';
+    const ATTACHMENT_CHIP_SELECTOR = '[data-testid="input-attachment"], [data-attachment-id]';
+    const hasNativeFiles = editor => Boolean(composerFor(editor)?.querySelector?.(ATTACHMENT_CHIP_SELECTOR));
+    const fileWrites = new Map();
+    let fileEpoch = 0;
+    function clearChipBindTimers() {
+      for (const timer of chipBindTimers) clearTimeout(timer);
+      chipBindTimers.clear();
+    }
+    function invalidateFileWrites(scopeKey) {
+      fileWrites.delete(scopeKey);
+    }
+    function resetFileCapture() {
+      fileEpoch++;
+      fileWrites.clear();
+      knownScopeFiles.clear();
+      clearChipBindTimers();
+    }
+    function extractChipCandidateLabels(chip) {
+      if (!chip) return [];
+      const raw = [];
+      const push = (val) => {
+        if (typeof val !== 'string') return;
+        const cleaned = val.replace(/[\u00d7\u2715\u2716]+/g, ' ').replace(/\s+/g, ' ').trim();
+        if (cleaned) raw.push(cleaned);
+      };
+      push(chip.getAttribute?.('data-filename'));
+      push(chip.getAttribute?.('data-name'));
+      push(chip.getAttribute?.('title'));
+      push(chip.getAttribute?.('aria-label'));
+      push(chip.textContent);
+      try {
+        const subNodes = chip.querySelectorAll?.('[title], [aria-label], img[alt], [data-filename], [data-name], span, bdi') || [];
+        for (const node of subNodes) {
+          if (node.closest?.('[data-testid="input-attachment-remove"]')) continue;
+          push(node.getAttribute?.('data-filename'));
+          push(node.getAttribute?.('data-name'));
+          push(node.getAttribute?.('title'));
+          push(node.getAttribute?.('aria-label'));
+          push(node.getAttribute?.('alt'));
+          if (node.children?.length === 0) push(node.textContent);
+        }
+      } catch { }
+      return Array.from(new Set(raw));
+    }
+    function bindChipsToFiles(scopeKey, editor, files) {
+      if (!scopeKey || !Array.isArray(files) || !files.length) return;
+      knownScopeFiles.set(scopeKey, files.map(f => ({ id: f.id, name: f.name, size: f.size })));
+      const area = composerFor(editor);
+      if (!area || typeof area.querySelectorAll !== 'function') return;
+      const chips = Array.from(area.querySelectorAll(ATTACHMENT_CHIP_SELECTOR) || []);
+      if (!chips.length) return;
+      const validIds = new Set(files.map(f => f.id));
+      const claimedIds = new Set();
+      const unboundChips = [];
+      for (const chip of chips) {
+        const existing = chipFileIdMap.get(chip);
+        if (existing && validIds.has(existing) && !claimedIds.has(existing)) {
+          claimedIds.add(existing);
+        } else {
+          unboundChips.push(chip);
+        }
+      }
+      const remainingFiles = files.filter(f => !claimedIds.has(f.id));
+      const stillUnbound = [];
+      for (const chip of unboundChips) {
+        const labels = extractChipCandidateLabels(chip);
+        const exactIdx = remainingFiles.findIndex(f => labels.includes(f.name));
+        if (exactIdx !== -1) {
+          const picked = remainingFiles.splice(exactIdx, 1)[0];
+          chipFileIdMap.set(chip, picked.id);
+          try { chip.setAttribute?.('data-ag-draft-file-id', picked.id); } catch { }
+        } else {
+          stillUnbound.push(chip);
+        }
+      }
+      if (stillUnbound.length && stillUnbound.length === remainingFiles.length) {
+        for (let i = 0; i < stillUnbound.length; i++) {
+          const picked = remainingFiles[i];
+          chipFileIdMap.set(stillUnbound[i], picked.id);
+          try { stillUnbound[i].setAttribute?.('data-ag-draft-file-id', picked.id); } catch { }
+        }
+      }
+    }
+    function scheduleChipBinding(scopeKey, editor, files) {
+      if (!scopeKey || !Array.isArray(files) || !files.length) return;
+      bindChipsToFiles(scopeKey, editor, files);
+      for (const delay of [60, 220]) {
+        const timer = setTimeout(() => {
+          chipBindTimers.delete(timer);
+          if (!enabled || disposed || !started) return;
+          if (resolveCurrentScopeKey(editor) !== scopeKey) return;
+          bindChipsToFiles(scopeKey, editor, knownScopeFiles.get(scopeKey) || files);
+        }, delay);
+        chipBindTimers.add(timer);
+      }
+    }
+
+    // Keep each IPC message small even when the draft contains a video.
+    // Slices are read sequentially. Cancel any unfinished transfer on opt-out,
+    // discard or send, including when a File read rejects.
+    const chunkBytes = 1024 * 1024;
+    async function uploadDraftFile(key, file, draft, updatedAt, current) {
+      const call = payload => options.fileAction({ ...payload, scopeKey: key });
+      const meta = { name: file.name, size: file.size, updatedAt, text: draft.text, truncated: draft.truncated };
+      if (file.size <= chunkBytes) {
+        const data = new Uint8Array(await file.arrayBuffer());
+        if (!current()) return;
+        if (data.byteLength !== file.size) return { ok: false };
+        return call({ ...meta, action: 'attach', data });
+      }
+      const begin = await call({ ...meta, action: 'beginAttachment' });
+      if (!begin?.ok || !begin.token) return { ok: false };
+      const token = begin.token;
+      let complete = false;
+      try {
+        for (let offset = 0; offset < file.size; offset += chunkBytes) {
+          if (!current()) return;
+          const end = Math.min(offset + chunkBytes, file.size);
+          const data = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+          if (!current()) return;
+          if (data.byteLength !== end - offset) return { ok: false };
+          const written = await call({ action: 'appendAttachment', token, data, offset });
+          if (!written?.ok || written.offset !== end) return { ok: false };
+        }
+        if (!current()) return;
+        const result = await call({ action: 'finishAttachment', token });
+        complete = Boolean(result?.ok);
+        return result;
+      } finally {
+        if (!complete) {
+          try { await call({ action: 'cancelAttachment', token }); } catch { /* expires on the host */ }
+        }
+      }
+    }
+
+    // Read only original File objects supplied by a trusted event inside this
+    // composer. Never expand a folder, resolve a path or fetch a preview URL.
+    function onComposerFiles(event) {
+      if (!enabled || !started || disposed || !policy.includeAttachments || !options.fileAction
+          || !event.isTrusted || clearAllInFlight || isProgrammaticSubmitNow()) return;
+      const target = event.target;
+      const area = composerFor(target);
+      if (!area || isInlineToolCardInput(target) || target.closest?.('[data-ag-ws-owned="true"], [role="dialog"]')) return;
+      if (event.type === 'change' && !target.matches?.(fileSelector)) return;
+      const editor = resolveEditorFromEventTarget(target) || findEditorInContainer(area);
+      if (!editor || composerFor(editor) !== area || !isManagedComposerEditor(editor)) return;
+      const list = event.type === 'change' ? target.files : (event.clipboardData || event.dataTransfer)?.files;
+      if (!list?.length) return;
+      syncScope({ editorEl: editor });
+      const key = resolveCurrentScopeKey(editor);
+      if (!key || key !== activeScopeKey) return;
+      const text = readEditorText(editor);
+      if (isProgrammaticResidue(text)) return;
+      remoteFetchSeq++;
+      hideRecoveryBanner();
+      const draft = clampDraftTextUtf8(text, MAX_DRAFT_BYTES);
+      const ticket = fileWrites.get(key) || { pending: 0 };
+      const current = () => enabled && policy.includeAttachments && fileWrites.get(key) === ticket;
+      const rejected = [];
+      const skipped = file => {
+        rejected.push(file?.name?.slice(0, 48) || '…');
+        const count = getDraftsCopy(getLangNow()).fileCount.replace('{n}', String(rejected.length));
+        emitToast(getDraftsCopy(getLangNow()).fileSkipped + ' ' + count + ' (' + rejected.slice(0, 2).join(', ') +
+          (rejected.length > 2 ? '…' : '') + ')', 'err');
+      };
+      for (const file of Array.from(list)) {
+        if (!file || !file.name || file.webkitRelativePath || !file.size || file.size >= policy.maxMiB * 1024 * 1024
+            || typeof file.arrayBuffer !== 'function' || !/\.(png|jpe?g|gif|webp|avif|mp3|wav|ogg|flac|m4a|aac|mp4|webm|mov|mkv|pdf|md|txt|csv|docx|xlsx|pptx)$/i.test(file.name)) {
+          skipped(file);
+          continue;
+        }
+        const updatedAt = nowFn();
+        remoteKnownScopes.add(key);
+        fileWrites.set(key, ticket);
+        ticket.pending++;
+        void enqueueWrite(key, async () => {
+          if (!current()) return;
+          let result;
+          try { result = await uploadDraftFile(key, file, draft, updatedAt, current); } catch { result = { ok: false }; }
+          if (current()) {
+            if (result?.ok && Array.isArray(result.files)) {
+              scheduleChipBinding(key, editor, result.files);
+            } else if (!result?.ok) {
+              skipped(file);
+            }
+          }
+        }).finally(() => {
+          if (--ticket.pending === 0 && fileWrites.get(key) === ticket) fileWrites.delete(key);
+        });
+      }
+    }
+
+    function forgetRemovedAttachment(button) {
+      if (!policy.includeAttachments || !options.fileAction || !button.closest?.('[data-testid="input-attachment-remove"]')) return;
+      const area = composerFor(button);
+      const editor = findEditorInContainer(area);
+      if (!editor || !isManagedComposerEditor(editor)) return;
+      const key = resolveCurrentScopeKey(editor);
+      if (!key) return;
+      // Capture identity, extended labels and DOM index before the host removes the chip.
+      const chip = button.closest(ATTACHMENT_CHIP_SELECTOR);
+      const allChips = area && typeof area.querySelectorAll === 'function'
+        ? Array.from(area.querySelectorAll(ATTACHMENT_CHIP_SELECTOR) || [])
+        : (chip ? [chip] : []);
+      const chipIndex = chip ? allChips.indexOf(chip) : -1;
+      const totalChips = allChips.length;
+      const mappedId = (chip && chipFileIdMap.get(chip))
+        || chip?.getAttribute?.('data-ag-draft-file-id')
+        || chip?.getAttribute?.('data-attachment-id')
+        || '';
+      const labels = extractChipCandidateLabels(chip);
+      const sameLabelRank = (() => {
+        if (!chip || !labels.length || allChips.length <= 1) return -1;
+        let rank = 0;
+        for (const c of allChips) {
+          if (c === chip) return rank;
+          const cLabels = extractChipCandidateLabels(c);
+          if (cLabels.some(l => labels.includes(l))) rank += 1;
+        }
+        return -1;
+      })();
+      void enqueueWrite(key, async () => {
+        const latest = await options.getDraftRemote?.(key);
+        if (latest?.ok === false) return latest;
+        const files = latest?.draft?.files || [];
+        if (!files.length) return { ok: true };
+        let targetId = '';
+        if (mappedId && files.some(item => item.id === mappedId)) {
+          targetId = mappedId;
+        } else {
+          const exactMatches = files.filter(item => labels.includes(item.name));
+          if (exactMatches.length === 1) {
+            targetId = exactMatches[0].id;
+          } else if (exactMatches.length > 1 && sameLabelRank >= 0 && sameLabelRank < exactMatches.length) {
+            targetId = exactMatches[sameLabelRank].id;
+          } else if (!exactMatches.length) {
+            const subMatches = files.filter(item => item.name && item.name.length >= 3 && labels.some(l => l.includes(item.name)));
+            if (subMatches.length === 1) {
+              targetId = subMatches[0].id;
+            } else if (subMatches.length > 1 && sameLabelRank >= 0 && sameLabelRank < subMatches.length) {
+              targetId = subMatches[sameLabelRank].id;
+            }
+          }
+          if (!targetId && files.length === 1 && totalChips <= 1) {
+            targetId = files[0].id;
+          } else if (!targetId && totalChips === files.length && chipIndex >= 0 && chipIndex < files.length) {
+            targetId = files[chipIndex].id;
+          }
+        }
+        if (!enabled || !policy.includeAttachments) return;
+        // Never wipe remaining attachment backups or show a misleading "not backed up" error when identity cannot be disambiguated.
+        if (!targetId) return { ok: true, skippedAmbiguous: true };
+        const res = await options.fileAction({ action: 'forgetAttachments', scopeKey: key, id: targetId });
+        if (res?.ok && Array.isArray(res.files)) {
+          if (res.files.length) knownScopeFiles.set(key, res.files);
+          else knownScopeFiles.delete(key);
+        }
+        return res;
+      });
+    }
+
+    async function reattachFiles(scopeKey, draft, editor, stillCurrent, restoreText, progress) {
+      const area = composerFor(editor);
+      const control = area?.querySelector?.(fileSelector);
+      const startEpoch = fileEpoch;
+      const valid = () => stillCurrent() && startEpoch === fileEpoch && policy.includeAttachments
+        && !hasNativeFiles(editor) && !readEditorText(editor).trim() && !control?.files?.length;
+      if (!valid() || !win?.DataTransfer || !win?.File || !control || !control.multiple || !options.fileAction) return false;
+      const transfer = new win.DataTransfer();
+      for (const item of draft.files) {
+        if (!valid()) return false;
+        const parts = [];
+        for (let offset = 0; offset < item.size; offset += chunkBytes) {
+          if (!valid()) return false;
+          const result = await options.fileAction({ action: 'readAttachment', scopeKey, id: item.id, offset });
+          if (!valid() || !result?.ok || result.id !== item.id || result.name !== item.name
+              || result.size !== item.size || (result.offset ?? 0) !== offset || !(result.data instanceof Uint8Array)
+              || result.data.byteLength !== Math.min(chunkBytes, item.size - offset)) return false;
+          parts.push(new win.Blob([result.data]));
+          progress?.(result.data.byteLength);
+        }
+        transfer.items.add(new win.File(parts, item.name, { type: item.type }));
+
+      }
+      if (!valid() || !control.isConnected || !area.contains(control) || !restoreText()) return false;
+      if (resolveCurrentScopeKey(editor) !== scopeKey || !control.isConnected || hasNativeFiles(editor)) return false;
+      isRestoring = true;
+      try {
+        control.files = transfer.files;
+        control.dispatchEvent(new win.Event('change', { bubbles: true }));
+      } finally {
+        isRestoring = false;
+      }
+      scheduleChipBinding(scopeKey, editor, draft.files);
+      return true;
+    }
+
+    function isNativeCompletionPopupOpen() {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return false;
+      try {
+        const items = doc.querySelectorAll('[role="option"][id^="typeahead-item-"]');
+        for (const item of (items || [])) {
+          if (item && !item.hidden && item.getAttribute?.('aria-hidden') !== 'true') return true;
+        }
+      } catch { }
+      return false;
+    }
+
+    function onCompositionStart(ev) {
+      if (!enabled || !started || isProgrammaticSubmitNow()) return;
+      const editorEl = resolveEditorFromEventTarget(ev?.target);
+      if (!editorEl) return;
+      isComposing = true;
+    }
+
+    function onCompositionEnd(ev) {
+      if (!enabled || !started || isProgrammaticSubmitNow()) return;
+      const editorEl = resolveEditorFromEventTarget(ev?.target);
+      if (!editorEl) return;
+      isComposing = false;
+      syncScope({ editorEl });
+      const text = readEditorText(editorEl);
+      if (isProgrammaticResidue(text)) return;
+      if (text.trim()) {
+        lastProgrammaticSubmitAt = 0;
+        hideRecoveryBanner();
+        scheduleDraftSave(activeScopeKey, text);
+      } else {
+        handleEmptyEditor(editorEl);
+      }
+    }
+
+    function handleEmptyEditor(editorEl) {
+      if (isRestoring) return;
+      if (checkPendingSendCleared()) return;
+      if (policy.includeAttachments && hasNativeFiles(editorEl)) {
+        scheduleDraftSave(activeScopeKey, '', true);
+      } else {
+        deleteDraftForScope(activeScopeKey, { forceRemote: restoredScopes.has(activeScopeKey) });
+      }
+    }
+
+    function onPointerDown(ev) {
+      if (!enabled || !started || !ev || isProgrammaticSubmitNow()) return;
+      const targetEl = ev.target?.nodeType === 1 ? ev.target : ev.target?.parentElement;
+      const pressedComposer = targetEl ? getVoiceGuard().press(targetEl) : null;
+      if (pressedComposer && bannerHost) {
+        const bannerComposer = resolveVoiceComposer(activeBannerEditor);
+        if (!bannerComposer || pressedComposer === bannerComposer) {
+          hideRecoveryBanner();
+        }
+      }
+    }
+
+    function cancelEditorSample() {
+      if (editorSampleTimer !== null) clearTimeout(editorSampleTimer);
+      editorSampleTimer = null;
+    }
+
+    // Lexical can consume paste/cut/beforeinput/Backspace/Delete and update DOM without firing
+    // input. Sample the committed text only if this editor and scope still own it.
+    function onBeforeEdit(ev) {
+      if (!enabled || !started || isRestoring || ev?.isTrusted === false || ev?.isComposing || isComposing || isProgrammaticSubmitNow()) return;
+      const editorEl = resolveEditorFromEventTarget(ev?.target);
+      if (!editorEl) return;
+      cancelEditorSample();
+      const scope = resolveCurrentScopeKey(editorEl);
+      const before = readEditorText(editorEl);
+      editorSampleTimer = setTimeout(() => {
+        editorSampleTimer = null;
+        if (!enabled || !started || disposed || isRestoring || isComposing || editorEl.isConnected === false
+          || resolveCurrentScopeKey(editorEl) !== scope || readEditorText(editorEl) === before) return;
+        onInput({ target: editorEl });
+      }, 0);
+    }
+
+    function onInput(ev) {
+      if (!enabled || !started || isRestoring || isProgrammaticSubmitNow()) return;
+      const editorEl = resolveEditorFromEventTarget(ev?.target);
+      if (!editorEl) return;
+      cancelEditorSample();
+      getVoiceGuard().resume(editorEl);
+      syncScope({ editorEl });
+      if (isComposing || ev?.isComposing) return;
+      const text = readEditorText(editorEl);
+      if (isProgrammaticResidue(text)) return;
+      if (!text.trim()) {
+        handleEmptyEditor(editorEl);
+        return;
+      }
+      lastProgrammaticSubmitAt = 0;
+      hideRecoveryBanner();
+      attachActiveDraftObserver(activeScopeKey, editorEl);
+      scheduleDraftSave(activeScopeKey, text);
+    }
+
+    function onFocusIn(ev) {
+      if (!enabled || !started || disposed || isProgrammaticSubmitNow()) return;
+      const editorEl = resolveEditorFromEventTarget(ev?.target);
+      if (!editorEl) return;
+      syncScope({ editorEl });
+      if (recoverySettledScope !== activeScopeKey && readEditorText(editorEl).trim() === '' && !getVoiceGuard().active(editorEl)) {
+        void checkRecoveryForScope(activeScopeKey, editorEl);
+      }
+    }
+
+    function onKeyDown(ev) {
+      if (!enabled || !started || !ev || isProgrammaticSubmitNow()) return;
+      const editorEl = resolveEditorFromEventTarget(ev.target);
+      if (editorEl && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+        getVoiceGuard().resume(editorEl);
+      }
+      if (editorEl && (ev.key === 'Backspace' || ev.key === 'Delete')) {
+        onBeforeEdit(ev);
+        return;
+      }
+      if (ev.key !== 'Enter' || ev.shiftKey || ev.altKey) return;
+      if (isComposing || ev.isComposing || ev.keyCode === 229) return;
+      if (!editorEl) return;
+      if (isNativeCompletionPopupOpen()) return;
+      syncScope({ editorEl });
+      if (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl)) {
+        markPotentialSend(activeScopeKey, editorEl, ev);
+      }
+    }
+
+    function isInsideComposerActionArea(btn, editorEl) {
+      if (!btn || typeof btn.closest !== 'function') return false;
+      if (btn.closest('.surface-composer, [data-testid="agent-input-box"], form')) return true;
+      if (!editorEl) return false;
+      let cur = btn.parentElement;
+      for (let hops = 0; cur && hops < 6; hops++) {
+        if (typeof cur.contains === 'function' && cur.contains(editorEl)) return true;
+        if (cur.children && Array.prototype.includes.call(cur.children, editorEl)) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
+    function onClick(ev) {
+      if (!enabled || !started || !ev || isProgrammaticSubmitNow()) return;
+      const targetEl = ev.target?.nodeType === 1 ? ev.target : ev.target?.parentElement;
+      const pressedComposer = targetEl ? getVoiceGuard().press(targetEl) : null;
+      if (pressedComposer) {
+        if (bannerHost) {
+          const bannerComposer = resolveVoiceComposer(activeBannerEditor);
+          if (!bannerComposer || pressedComposer === bannerComposer) {
+            hideRecoveryBanner();
+          }
+        }
+        return;
+      }
+      const el = targetEl;
+      if (!el || typeof el.closest !== 'function') return;
+      if (el.closest('[data-ag-ws-owned="true"]')) return;
+      const btn = el.closest('button, [role="button"]');
+      if (!btn) return;
+      if (ev.isTrusted) forgetRemovedAttachment(btn);
+      const btnComposer = btn.closest?.('.surface-composer, [data-testid="agent-input-box"]');
+      const editorEl = btnComposer ? findEditorInContainer(btnComposer) : findMainComposerEditor(doc);
+      if (!editorEl || !isInsideComposerActionArea(btn, editorEl)) return;
+      const tid = String(btn.getAttribute?.('data-testid') || '').trim().toLowerCase();
+      const aria = String(btn.getAttribute?.('aria-label') || '').trim();
+      const title = String(btn.getAttribute?.('title') || '').trim();
+      const txt = String(btn.textContent || '').trim();
+      const isSubmit = String(btn.getAttribute?.('type') || '').toLowerCase() === 'submit';
+      const isSendBtn = isSubmit
+        || tid.includes('send')
+        || SEND_BTN_LABEL_RE.test(aria)
+        || SEND_BTN_LABEL_RE.test(title)
+        || SEND_BTN_LABEL_RE.test(txt);
+      if (!isSendBtn) return;
+      getVoiceGuard().resume(btn);
+      syncScope({ editorEl });
+      if (editorEl && (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl))) {
+        markPotentialSend(activeScopeKey, editorEl, ev);
+      }
+    }
+
+    function onVisibilityChange() {
+      if (!started || !enabled) return;
+      if (doc?.hidden) {
+        flushPendingDraft();
+      } else if (bannerRepositionDeferredWhileHidden) {
+        bannerRepositionDeferredWhileHidden = false;
+        scheduleBannerReposition();
+      }
+    }
+
+    function onPageHide() {
+      if (!started || !enabled) return;
+      flushPendingDraft();
+    }
+
+    function syncScope(opts = {}) {
+      if (!started || disposed || !enabled) return activeScopeKey;
+      const ed = opts.editorEl || findMainComposerEditor(doc);
+      const nextScope = resolveCurrentScopeKey(ed);
+      const nextMsgCount = readCurrentMessageCount(nextScope);
+      if (nextScope !== activeScopeKey || ed !== activeEditor) {
+        const prevScope = activeScopeKey;
+        // An editor disappearing or a new empty pane is not a send receipt.
+        const sendConfirmedByRoute = Boolean(
+          pendingSend && !pendingSend.event?.defaultPrevented
+          && pendingSend.scopeKey === prevScope && prevScope.startsWith('draft:new:') && UUID_RE.test(nextScope)
+          && ed && ed === pendingSend.editorEl && readEditorText(ed).trim() === '' && !hasNativeFiles(ed)
+          && (nowFn() - pendingSend.at) <= SEND_PENDING_WINDOW_MS
+        );
+        remoteFetchSeq += 1;
+        activeEditor = ed;
+        pendingSend = null;
+        cancelPendingSendTimer();
+        if (sendConfirmedByRoute) {
+          // 新会话首条发送后直接跳转到 /c/<uuid>：删除 draft:new:* 草稿而非把刚发出的文本刷盘残留
+          deleteDraftForScope(prevScope, { forceRemote: true });
+        } else {
+          // 普通切换会话前立刻将上一会话未落盘草稿刷盘，防止切会话丢失或串稿
+          flushPendingDraft();
+        }
+        detachActiveDraftObserver();
+        hideRecoveryBanner();
+        recoverySettledScope = '';
+        activeScopeKey = nextScope;
+        lastKnownMessageCount = nextMsgCount;
+        if (enabled && !clearAllInFlight && opts.checkRecovery !== false && ed) {
+          void checkRecoveryForScope(activeScopeKey, ed);
+        }
+        return activeScopeKey;
+      }
+
+      if (pendingSend) {
+        checkPendingSendCleared();
+      }
+
+      // 同会话消息数增长且输入框变空 -> 判定为真实发送成功，自动清理草稿
+      // 程序化 /compact 提交及异步扫描宽限期、或存在未恢复的崩溃恢复胶囊（用户从未发起发送）期间跳过，绝不误删用户草稿
+      if (
+        nextMsgCount !== null
+        && lastKnownMessageCount !== null
+        && nextMsgCount > lastKnownMessageCount
+      ) {
+        lastKnownMessageCount = nextMsgCount;
+        const hasUnrestoredRecoveryPill = Boolean(
+          bannerHost
+          && bannerHost.isConnected !== false
+          && bannerScopeKey === activeScopeKey
+          && !pendingSend
+        );
+        if (!isInProgrammaticSubmitGraceWindow() && !hasUnrestoredRecoveryPill) {
+          if (ed && readEditorText(ed).trim() === '' && !hasNativeFiles(ed) && (pendingSend || pendingDraftPayload?.scopeKey === activeScopeKey
+              || remoteKnownScopes.has(activeScopeKey) || getOwnCacheEntry(readLocalCache(), activeScopeKey))) {
+            deleteDraftForScope(activeScopeKey, { forceRemote: true });
+          }
+        }
+      } else if (nextMsgCount !== null) {
+        lastKnownMessageCount = nextMsgCount;
+      }
+
+      // 冷启动时若 start() 阶段 React 尚未挂载输入框，待输入框就绪后自动补做一次恢复检查
+      if (enabled && !clearAllInFlight && !isProgrammaticSubmitNow() && opts.checkRecovery !== false && recoverySettledScope !== activeScopeKey && ed) {
+        void checkRecoveryForScope(activeScopeKey, ed);
+      }
+      return activeScopeKey;
+    }
+
+    // Opting out also removes all editor listeners. Unload handlers make Chromium
+    // wait for a response from the outgoing document, even on pages without drafts.
+    let listening = false;
+    let listeningForFiles = false;
+    function syncListeners() {
+      const active = started && enabled && !disposed;
+      const captureFiles = active && policy.includeAttachments;
+      if (captureFiles !== listeningForFiles) {
+        listeningForFiles = captureFiles;
+        const method = captureFiles ? 'addEventListener' : 'removeEventListener';
+        for (const type of ['paste', 'drop', 'change']) {
+          doc?.[method]?.(type, onComposerFiles, true);
+        }
+      }
+      if (active === listening) return;
+      listening = active;
+      const method = active ? 'addEventListener' : 'removeEventListener';
+      for (const [type, handler] of [
+        ['pointerdown', onPointerDown], ['compositionstart', onCompositionStart],
+        ['compositionend', onCompositionEnd], ['paste', onBeforeEdit], ['cut', onBeforeEdit], ['beforeinput', onBeforeEdit],
+        ['input', onInput], ['focusin', onFocusIn], ['keydown', onKeyDown], ['click', onClick]
+      ]) doc?.[method]?.(type, handler, true);
+      doc?.[method]?.('visibilitychange', onVisibilityChange);
+      win?.[method]?.('pagehide', onPageHide);
+      win?.[method]?.('resize', onWindowResize);
+      win?.[method]?.('ag-host-theme-palette-change', onHostThemePaletteChange);
+      win?.[method]?.('ag-host-theme-config-updated', onHostThemePaletteChange);
+      if (routePollTimer) {
+        clearInterval(routePollTimer);
+        routePollTimer = null;
+      }
+      if (active && options.enableScopePoll !== false) {
+        routePollTimer = setInterval(() => {
+          if (!doc?.hidden) syncScope();
+        }, 900);
+        routePollTimer.unref?.();
+      }
+    }
+
+    function start() {
+      if (started || !doc) return;
+      disposed = false;
+      started = true;
+      syncListeners();
+      if (!enabled) return;
+      recoverySettledScope = '';
+      activeEditor = findMainComposerEditor(doc);
+      activeScopeKey = resolveCurrentScopeKey(activeEditor);
+      lastKnownMessageCount = readCurrentMessageCount(activeScopeKey);
+      void checkRecoveryForScope(activeScopeKey);
+    }
+
+    function setConfig(patch = {}) {
+      if (patch.policy) {
+        const next = normalizeDraftPolicy(patch.policy);
+        if (policy.includeAttachments !== next.includeAttachments) {
+          resetFileCapture();
+          hideRecoveryBanner();
+          recoverySettledScope = '';
+        }
+        if (policy.autoSaveSeconds !== next.autoSaveSeconds && pendingDraftPayload && patch.enabled !== false) flushPendingDraft();
+        policy = next;
+      }
+      if (typeof patch.enabled === 'boolean' && patch.enabled !== enabled) {
+        enabled = patch.enabled;
+        if (!enabled) {
+          activeEditor = null;
+          detachActiveDraftObserver();
+          restoredScopes.clear();
+          voiceGuard = null;
+          consentEpoch += 1;
+          resetFileCapture();
+          memory = createSafeCacheMap();
+          lastSaveAt = null;
+          remoteKnownScopes.clear();
+          cancelEditorSample();
+          isComposing = false;
+          remoteFetchSeq += 1;
+          cancelPendingSendTimer();
+          pendingSend = null;
+          cancelDebounceTimer();
+          pendingDraftPayload = null;
+          recoverySettledScope = '';
+          hideRecoveryBanner();
+        } else if (started && !disposed) {
+          recoverySettledScope = '';
+          activeEditor = findMainComposerEditor(doc);
+          activeScopeKey = resolveCurrentScopeKey(activeEditor);
+          lastKnownMessageCount = readCurrentMessageCount(activeScopeKey);
+          if (activeEditor) void checkRecoveryForScope(activeScopeKey, activeEditor);
+        }
+      }
+      syncListeners();
+    }
+
+    function setLang(nextLang) {
+      if (typeof nextLang !== 'string' || !nextLang || nextLang === currentLang) return;
+      currentLang = nextLang;
+      if (bannerHost && bannerScopeKey) {
+        const cache = readLocalCache();
+        const d = getOwnCacheEntry(cache, bannerScopeKey);
+        const ed = activeBannerEditor;
+        if (d && ed) {
+          bannerUpdatedAt = 0;
+          renderRecoveryBanner(bannerScopeKey, d, ed);
+        }
+      }
+    }
+
+    function setTheme(nextTheme) {
+      if ((nextTheme === 'light' || nextTheme === 'dark') && nextTheme !== currentTheme) {
+        currentTheme = nextTheme;
+        syncBannerHostTheme();
+      }
+    }
+
+    function clearAllLocal(opts = {}) {
+      resetFileCapture();
+      cancelEditorSample();
+      remoteFetchSeq += 1;
+      cancelDebounceTimer();
+      cancelPendingSendTimer();
+      pendingSend = null;
+      pendingDraftPayload = null;
+      recoverySettledScope = opts?.settleCurrentScope ? activeScopeKey : '';
+      dismissedSignatures.clear();
+      restoredScopes.clear();
+      remoteKnownScopes.clear();
+      detachActiveDraftObserver();
+      hideRecoveryBanner();
+      try {
+        memory = createSafeCacheMap();
+        lastSaveAt = null;
+        storage?.removeItem?.(LOCAL_CACHE_KEY);
+        if (!storage) win?.localStorage?.removeItem?.(LOCAL_CACHE_KEY);
+        return true;
+      } catch { return false; }
+    }
+
+    function clearAllDrafts() {
+      if (clearAllInFlight) return clearAllInFlight;
+      const localOk = clearAllLocal({ settleCurrentScope: true });
+      const previous = Array.from(writes.values());
+      writes.clear();
+      clearAllInFlight = Promise.all(previous).then(async () => {
+        let remote;
+        try {
+          remote = typeof options.clearDraftsRemote === 'function'
+            ? await options.clearDraftsRemote() : { ok: true, count: 0 };
+        } catch { remote = { ok: false }; }
+        const ok = localOk && remote?.ok === true;
+        if (!disposed) {
+          const copy = getDraftsCopy(getLangNow());
+          emitToast(ok ? copy.clearedAllToast : copy.clearFailedToast, ok ? 'ok' : 'err');
+        }
+        return ok ? remote : { ok: false, error: 'clear_failed' };
+      }).finally(() => {
+        clearAllInFlight = null;
+        remoteFetchSeq += 1;
+        recoverySettledScope = '';
+      });
+      return clearAllInFlight;
+    }
+
+    function dispose() {
+      if (disposed && !started) return;
+      if (started && enabled) {
+        flushPendingDraft();
+      }
+      disposed = true;
+      cancelEditorSample();
+      detachActiveDraftObserver();
+      restoredScopes.clear();
+      remoteFetchSeq += 1;
+      activeEditor = null;
+      started = false;
+      isComposing = false;
+      pendingSend = null;
+      recoverySettledScope = '';
+      cancelDebounceTimer();
+      cancelPendingSendTimer();
+      syncListeners();
+      resetFileCapture();
+      voiceGuard = null;
+      hideRecoveryBanner();
+    }
+
+    function getStatus() {
+      return {
+        started,
+        disposed,
+        enabled,
+        activeScopeKey,
+        isComposing,
+        hasPendingDebounce: Boolean(pendingTimer || pendingDraftPayload),
+        bannerVisible: Boolean(bannerHost && bannerHost.isConnected !== false),
+        cachedCount: enabled ? Object.keys(readLocalCache()).length : 0
+      };
+    }
+
+    return {
+      start,
+      dispose,
+      getStatus,
+      setConfig,
+      setLang,
+      setTheme,
+      syncTheme: syncBannerHostTheme,
+      syncScope,
+      noteProgrammaticSubmit,
+      flushPendingDraft,
+      checkRecovery: () => checkRecoveryForScope(activeScopeKey || resolveCurrentScopeKey()),
+      deleteDraftForScope,
+      clearAllLocal,
+      clearAllDrafts,
+      getBannerHost: () => bannerHost
+    };
+  }
+
+  const exported = {
+    COMPOSER_DRAFTS_I18N,
+    LOCAL_CACHE_KEY,
+    DEFAULT_DEBOUNCE_MS,
+    DEFAULT_DRAFT_POLICY,
+    normalizeDraftPolicy,
+    MAX_DRAFT_BYTES,
+    MAX_DRAFT_ENTRIES,
+    DRAFT_TTL_MS,
+    getDraftsCopy,
+    utf8ByteLength,
+    clampDraftTextUtf8,
+    isForbiddenScopeKey,
+    normalizeStrictScopeKey,
+    normalizeScopeKey,
+    sanitizeLocalCache,
+    readEditorText,
+    isManagedComposerEditor,
+    findMainComposerEditor,
+    restoreDraftIntoEditor,
+    createComposerDraftsController
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.AGComposerDrafts = exported;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

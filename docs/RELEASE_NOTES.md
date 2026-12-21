@@ -46,6 +46,22 @@
 
 </details>
 
+## v1.0.95 - 2026-12-22
+
+### 简体中文
+- 优化紧凑横向胶囊筛选条交互、会话视图浮块避让与暖浅色主题色度识别 (#422, #423). 为 8 处紧凑横向筛选条引入独立底槽 4px 细滚动条与鼠标滚轮横滑支持, 支持会话内检视浮块自动避让 `Ctrl+F` 查找栏, 并优化顶栏主题切换性能. 感谢 @Leon40818 贡献.
+- 新增本地文件安全分级打开、侧栏一键救援、工作区文件树三态右键菜单与大体积本地 HTML 流式预览页签 (#424, #425). 支持普通文档原生透传、脚本纯文本安全查看与可执行程序定位防护, 新增 `meter-workspace-fs.js` 工作区文件树管理及受控回环沙箱 HTML 预览页签（内置敏感目录与凭据后缀隔离防护）. 感谢 @Leon40818 贡献.
+- 新增对话输入框未发送草稿与附件可选本地暂存恢复及分级动画提示气泡 (#426, #427). 默认保持关闭以保护隐私, 开启后支持自定义保存间隔、保留天数、容量上限与原生目录迁移, 并在切换会话或客户端重启后提供轻量横幅一键恢复文字与附件. 感谢 @Leon40818 贡献.
+- 新增对话内本机图片与视频 4 档响应式画廊及多主题自适应毛玻璃高清灯箱 (#428, #429). 自动跟随宿主 4 档对话宽度与侧栏拖拽重排, 支持同目录兄弟媒体翻页、无级缩放旋转、视频首帧抽帧与受控回环流式播放, 并配备离屏滚动容器自动回收. 感谢 @Leon40818 贡献.
+- 新增可逆的「图文辅助讲解」提示词规则引导与本机 Python 虚拟环境优先探测及白名单一键装包面板 (#430, #431). 支持在 `~/.gemini/GEMINI.md` 受控起止标记内无损启停图文讲解引导, 自动优先发现 `VIRTUAL_ENV`、`uv`、`.venv`、Poetry、pyenv 与 Conda 环境并提供 4 项绘图依赖白名单安装及开发者零体积测试样本生成器. 感谢 @Leon40818 贡献.
+
+### English
+- Improved compact horizontal filter strips with 4px bottom-gutter scrollbars and mouse-wheel horizontal scrolling, added automatic `Ctrl+F` find-bar avoidance for session view tabs, and refined warm-light theme chroma detection and topbar theme-switch performance (#422, #423). Thanks to @Leon40818 for contributing.
+- Added tiered safe local file opening, native-parity sidebar rescue, three-context workspace file-tree menus, and streaming loopback HTML preview tabs with sensitive-file isolation while preserving native PDF/Markdown previews (#424, #425). Thanks to @Leon40818 for contributing.
+- Added opt-in local persistence and one-click recovery for unsent chat composer drafts and attachments (disabled by default for privacy) with custom folder migration and tiered animated toast notifications (#426, #427). Thanks to @Leon40818 for contributing.
+- Added a 4-tier responsive inline media gallery adapting to host conversation width presets and a multi-theme frosted HD lightbox with sibling navigation, video poster extraction, origin-bound range streaming, and disconnected observer pruning (#428, #429). Thanks to @Leon40818 for contributing.
+- Added reversible Visual Explanation prompt guidance in `~/.gemini/GEMINI.md`, virtual-environment-first Python discovery with allowlisted plotting package installation, and a zero-bundle-impact developer test fixture generator (#430, #431). Thanks to @Leon40818 for contributing.
+
 ## v1.0.94 - 2026-12-22
 
 ### 简体中文

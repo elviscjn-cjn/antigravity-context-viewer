@@ -126,23 +126,24 @@
 ### 2.6 单行横向溢出滚动条（Horizontal Strip —— 全库 8 处实证清册）
 全插件共存在 **8 处单行紧凑横向胶囊/芯片条**（均因容器窄、选项多而发生横向溢出）：
 
-| # | 选择器 | 所在文件与行号 | `scrollbar-width` | `::-webkit-scrollbar` | 边缘渐隐 / `< >` 按钮 | 非 `Ctrl` 滚轮横滚 |
-|---:|---|---|:---:|:---:|:---:|:---:|
-| 1 | `.ag-sb-filter-strip` | `sidebar-status.js:L594-606` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
-| 2 | `.ag-spd-seg.ag-spd-hstrip`（日期预设） | `model-speed-compare.js:L2722,L5076` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
-| 3 | `.ag-spd-chips.ag-spd-hstrip`（已选模型芯片） | `model-speed-compare.js:L2722,L5347` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
-| 4 | `.ag-spd-hstrip`（多行对战矩阵表） | `model-speed-compare.js:L2722,L6339` | `!important` | `!important` | 拖拽平移（表格不叠箭头） | 拖拽 / 触控板 |
-| 5 | `.ag-pw-chips` | `plan-page-redesign.js:L2047-2048` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
-| 6 | `.om-kx-pipeline` | `execution-trace.js:L778-785` | `!important` | `!important` | `enhanceHorizontalStrip` | 支持 |
-| 7 | `#fsp-fsbar` / `.fsp-fsbar` | `styles.css:L21616` / `full-session-panel.js:L9552` | 纳入加严 | 纳入加严 | `enhanceHorizontalStrip` | 支持 |
-| 8 | `.fsp-pstrip` | `styles.css:L21725` / `full-session-panel.js:L2272` | 纳入加严 | 纳入加严 | `enhanceHorizontalStrip` | 支持 |
+| # | 选择器 | 所在文件与行号 | 宿主浮压豁免属性 | 独立底槽与 4px 滚条 | 交互方式（零压盖、零悬浮箭头） |
+|---:|---|---|:---:|:---:|:---:|
+| 1 | `.ag-sb-filter-strip` | `sidebar-status.js:L705-740` | `data-native-scrollbar="true"` | `padding-bottom: 5px` + `4px` 滚条 | 独立底槽滚条 + 非 `Ctrl/Cmd` 滚轮横滑 |
+| 2 | `.ag-spd-seg.ag-spd-hstrip`（日期预设） | `model-speed-compare.js:L2722,L5041` | `data-native-scrollbar="true"` | `padding-bottom: 5px` + `4px` 滚条 | 独立底槽滚条 + 原生 `bindDragScrollStrip` 拖拽 + 非 `Ctrl/Cmd` 滚轮横滑 |
+| 3 | `.ag-spd-chips.ag-spd-hstrip`（已选模型芯片） | `model-speed-compare.js:L2722,L5312` | `data-native-scrollbar="true"` | `padding-bottom: 5px` + `4px` 滚条 | 独立底槽滚条 + 原生 `bindDragScrollStrip` 拖拽 + 非 `Ctrl/Cmd` 滚轮横滑 |
+| 4 | `.ag-spd-hstrip`（多行对战矩阵表） | `model-speed-compare.js:L2722,L6304` | `data-native-scrollbar="true"` | `padding-bottom: 5px` + `4px` 滚条 | 独立底槽滚条 + 原生 `bindDragScrollStrip` 拖拽 + 非 `Ctrl/Cmd` 滚轮横滑 |
+| 5 | `.ag-pw-chips` | `plan-page-redesign.js:L2106-2114` | `data-native-scrollbar="true"` | `padding-bottom: 5px` + `4px` 滚条 | 独立底槽滚条 + 非 `Ctrl/Cmd` 滚轮横滑 |
+| 6 | `.om-kx-pipeline` | `execution-trace.js:L790-820` | `data-native-scrollbar="true"` | `padding-bottom: 5px` + `4px` 滚条 | 独立底槽滚条 + 非 `Ctrl/Cmd` 滚轮横滑 |
+| 7 | `#fsp-fsbar` / `.fsp-fsbar` | `styles.css:L21639` / `full-session-panel.js:L9743` | `data-native-scrollbar="true"` | `padding-bottom: 6px` + `4px` 滚条 | 独立底槽滚条 + 非 `Ctrl/Cmd` 滚轮横滑 |
+| 8 | `.fsp-pstrip` | `styles.css:L21750` / `full-session-panel.js:L2426` | `data-native-scrollbar="true"` | `padding-bottom: 5px` + `4px` 滚条 | 独立底槽滚条 + 非 `Ctrl/Cmd` 滚轮横滑 |
 
-> 另注：`main.js:L53708`（横向标签条 `.om-st-tablist`）同样需补齐 `!important` 与 WebKit 滚动条隐藏，避免压盖按钮热区。
+> 根因说明：Antigravity 宿主会在 `.overlay-scrollbars` 模式下全局捕获 `scroll`/`pointerover`，向任意未标注豁免的横向溢出容器底边挂载 12px 宿主浮压滚动条并物理压盖单行胶囊下半区；但若直接用 `.scrollbar-none` 彻底隐藏滚条，普通鼠标用户既看不到溢出进度又难以无中键滚动。正确解法是通过 `data-native-scrollbar="true"` 同时豁免宿主 12px 浮压条与 `.overlay-scrollbars` 隐藏规则，为胶囊留出 4–6px 独立底槽并绘制 4px 极细主题自适应 `::-webkit-scrollbar`，同时绑定极轻无 DOM 包裹的非 `Ctrl/Cmd` 鼠标纵向滚轮横滑。
 
-**统一契约（共享轻量增强器 `src/renderer/hstrip-nav.js`）**：所有单行紧凑横向胶囊条接入 `enhanceHorizontalStrip`：
-1. 双重 `!important` 隐藏压盖滚动条（`scrollbar-width: none !important; -ms-overflow-style: none !important;` + `::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }`），保证胶囊底部 `2px` 处 `elementFromPoint` 正常命中；
-2. 由 `ResizeObserver` + `scroll` 动态驱动 `data-overflow-left="true"` / `data-overflow-right="true"`，在溢出侧呈现**边缘渐隐遮罩**与与胶囊等高的紧凑 **`<` / `>` 滚动微调按钮**（自适应深浅主题回退色，不侵占下半区热区）；
-3. 支持鼠标普通纵向滚轮（非 `Ctrl/Cmd` 缩放）映射为 `scrollLeft += deltaY`（到达首尾边界自动交还页面纵向滚动），保留触控板原滑、防误触阈值拖拽及键盘聚焦 `scrollIntoView`；在已挂载真实 DOM 后绑定，并在控制器重绘或 `dispose()` 时干净解绑全部监听与观察器。
+**统一契约（独立底槽极细滚条 + 滚轮横滑）**：所有单行紧凑横向溢出条均须遵守：
+1. 容器挂 **`data-native-scrollbar="true"`**（移除 `.scrollbar-none` 与 `::-webkit-scrollbar { display: none !important; }`），严禁声明 `scrollbar-width: thin`（Chromium 121+ 会废除 `::-webkit-scrollbar` 伪元素）；
+2. 为容器预留 `padding-bottom: 4–6px`（`box-sizing: border-box`）独立底槽，配合权重 `>= (0,2,1)` 的 `[data-native-scrollbar="true"]::-webkit-scrollbar`（`height: 4px !important`、透明轨、深浅双高对比圆角滑块），保证胶囊底部 `2px` 处 `elementFromPoint` 100% 命中胶囊；
+3. 绑定轻量零包裹非 `Ctrl/Cmd` 滚轮横滑（`AGHStripNav.bindHorizontalWheelScroll` / `handleHorizontalWheelEvent`，到首尾边界自动交还页面纵滚），**不包裹 `.ag-hstrip-box` 或 `< / >` 悬浮箭头**，保留 `model-speed-compare.js` 原生 `bindDragScrollStrip` 指针拖拽；
+4. 共享工具 `src/renderer/hstrip-nav.js` 保留 `enhanceHorizontalStrip` 兼容出口与零 `translateY(-50%)` 的 `margin: auto 0` 居中修复。
 
 ### 2.7 表单控件 / 弹性开关 / 输入框（Form / Switch / Input）
 - **弹性胶囊布尔开关**：`.ctx-toggle-input`（`36px × 20px`，遵循 `DESIGN.md` 第 3 节弹簧曲线 `--ag-pill-spring`）。
