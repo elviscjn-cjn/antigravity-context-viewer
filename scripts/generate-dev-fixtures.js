@@ -24,13 +24,25 @@ const DEFAULT_OUT_DIR = path.resolve(REPO_ROOT, 'test-fixtures', 'dev-corpus');
 function assertSafeOutDir(targetDir) {
   const target = path.resolve(String(targetDir || ''));
   const norm = process.platform === 'win32' ? target.toLowerCase() : target;
-  const blocked = [
+  const sep = process.platform === 'win32' ? '\\' : '/';
+  const blockedExact = [
     path.parse(target).root,
     REPO_ROOT,
     os.homedir(),
     os.tmpdir()
   ].filter(Boolean).map(p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p)));
-  if (!target || path.dirname(target) === target || blocked.includes(norm)) {
+  const blockedSubtrees = [
+    path.join(REPO_ROOT, '.git'),
+    path.join(REPO_ROOT, 'lib'),
+    path.join(REPO_ROOT, 'src'),
+    path.join(REPO_ROOT, 'scripts'),
+    path.join(REPO_ROOT, 'tests'),
+    ...(process.platform === 'win32'
+      ? [process.env.SystemRoot, process.env.WINDIR, 'C:\\Windows', process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData]
+      : ['/etc', '/usr', '/bin', '/sbin', '/System', '/Library'])
+  ].filter(Boolean).map(p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p)));
+  const inBlockedSubtree = blockedSubtrees.some(b => norm === b || norm.startsWith(b.endsWith(sep) ? b : b + sep));
+  if (!target || path.dirname(target) === target || blockedExact.includes(norm) || inBlockedSubtree) {
     throw new Error(`Refusing destructive fixture operation on protected path: ${target}`);
   }
   try {
@@ -222,9 +234,13 @@ function makeMinimalPdf() {
 
 function generateDevFixtures(options = {}) {
   const outDir = path.resolve(options.outDir || DEFAULT_OUT_DIR);
-  if (options.clean && fs.existsSync(outDir)) {
-    assertSafeOutDir(outDir);
-    fs.rmSync(outDir, { recursive: true, force: true });
+  if (options.clean) {
+    let existsOrLink = false;
+    try { fs.lstatSync(outDir); existsOrLink = true; } catch { }
+    if (existsOrLink) {
+      assertSafeOutDir(outDir);
+      fs.rmSync(outDir, { recursive: true, force: true });
+    }
   }
   const htmlDir = path.join(outDir, 'html');
   const mediaDir = path.join(outDir, 'media');

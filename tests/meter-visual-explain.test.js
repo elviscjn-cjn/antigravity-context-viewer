@@ -1084,6 +1084,48 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     assert.notEqual(resMissing.reason, undefined);
     const uncRes = await installVisualExplainDeps({ pythonPath: '\\\\evil-host\\share\\python.exe', packages: ['matplotlib'] });
     assert.equal(uncRes.ok, false);
+
+    // 4. PEP 405 venv symlink preservation: two distinct venvs backed by the same base Python MUST keep distinct
+    // identities and NEVER dereference venv/bin/python to base Python during probe deduplication or pip install
+    const { resolveVisualPythonIdentity } = require('../lib/meter-rehydrate');
+    const baseDir = path.join(tmpRoot, 'base-py');
+    const venvA = path.join(tmpRoot, 'proj-a', '.venv');
+    const venvB = path.join(tmpRoot, 'proj-b', '.venv');
+    const binSub = process.platform === 'win32' ? 'Scripts' : 'bin';
+    const pyName = process.platform === 'win32' ? 'python.exe' : 'python';
+    fs.mkdirSync(baseDir, { recursive: true });
+    fs.mkdirSync(path.join(venvA, binSub), { recursive: true });
+    fs.mkdirSync(path.join(venvB, binSub), { recursive: true });
+    const baseExe = path.join(baseDir, pyName);
+    fs.writeFileSync(baseExe, 'stub', 'utf8');
+    fs.writeFileSync(path.join(venvA, 'pyvenv.cfg'), 'home = ' + baseDir + '\n', 'utf8');
+    fs.writeFileSync(path.join(venvB, 'pyvenv.cfg'), 'home = ' + baseDir + '\n', 'utf8');
+    const venvAExe = path.join(venvA, binSub, pyName);
+    const venvBExe = path.join(venvB, binSub, pyName);
+    const realBaseExe = fs.realpathSync.native(baseExe);
+    const identA = resolveVisualPythonIdentity(venvAExe, { ok: true, inputPath: venvAExe, realPath: realBaseExe });
+    const identB = resolveVisualPythonIdentity(venvBExe, { ok: true, inputPath: venvBExe, realPath: realBaseExe });
+    assert.equal(identA.ok, true);
+    assert.equal(identB.ok, true);
+    assert.equal(identA.isVenv, true);
+    assert.equal(identB.isVenv, true);
+    assert.notEqual(identA.execPath.toLowerCase(), realBaseExe.toLowerCase(), 'venv execPath must NOT collapse to base Python');
+    assert.notEqual(identA.dedupPath.toLowerCase(), identB.dedupPath.toLowerCase(), 'two distinct venvs must NOT deduplicate into one');
+    // Non-venv alias (no pyvenv.cfg) still collapses cleanly to base realPath
+    const aliasDir = path.join(tmpRoot, 'plain-alias');
+    fs.mkdirSync(aliasDir, { recursive: true });
+    const aliasExe = path.join(aliasDir, pyName);
+    const identAlias = resolveVisualPythonIdentity(aliasExe, { ok: true, inputPath: aliasExe, realPath: realBaseExe });
+    assert.equal(identAlias.ok, true);
+    assert.equal(identAlias.isVenv, false);
+    assert.equal(identAlias.dedupPath, realBaseExe);
+    // WindowsApps stub resolved behind a symlink MUST still be blocked
+    const stubIdent = resolveVisualPythonIdentity(venvAExe, {
+      ok: true,
+      inputPath: venvAExe,
+      realPath: 'C:\\Users\\demo\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe'
+    }, 'win32');
+    assert.equal(stubIdent.ok, false);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

@@ -75,9 +75,11 @@ test('Wave 7 (#11): generate-dev-fixtures creates valid HTML/media/native corpus
     assert.equal(rmRes.removed, true);
     assert.equal(fs.existsSync(tmpDir), false);
 
-    // 6. Safety guard: refuse destructive remove/clean on filesystem root, repo root, home, tmpdir, or symlink
+    // 6. Safety guard: refuse destructive remove/clean on filesystem root, repo root/core subdirs, home, tmpdir, or symlink
     assert.throws(() => removeDevFixtures(path.parse(tmpDir).root), /protected path/);
     assert.throws(() => removeDevFixtures(path.resolve(__dirname, '..')), /protected path/);
+    assert.throws(() => removeDevFixtures(path.resolve(__dirname, '..', 'lib')), /protected path/);
+    assert.throws(() => removeDevFixtures(path.resolve(__dirname, '..', 'src')), /protected path/);
     assert.throws(() => removeDevFixtures(os.homedir()), /protected path/);
     assert.throws(() => removeDevFixtures(os.tmpdir()), /protected path/);
     const symTarget = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dev-sym-target-'));
