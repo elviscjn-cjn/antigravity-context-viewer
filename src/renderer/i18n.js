@@ -48,6 +48,8 @@ function markPluginOwnedNode(el) {
 
 const RTL_LTR_ISOLATE_RE = new RegExp(
   [
+    // 规则路径和组合周期均作为一个左到右片段，避免路径前缀或周期顺序翻转。
+    '~/\\.gemini/GEMINI\\.md\\b|\\b5H\\s*/\\s*7D\\b',
     // 日期范围 (YYYY.MM.DD – YYYY.MM.DD, YYYY-MM-DD – YYYY-MM-DD, MM.DD–MM.DD)
     '(?:\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}[./-]\\d{1,2})\\s*[–—-]\\s*(?:\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}[./-]\\d{1,2})',
     // 金额 (≈ $123.45, +$5.2, HK$158, NT$650, CA$20, AU$20, S$20, R$99, ¥134.3, €20, £15, ₩29,000, ₹1,950, ₺869.99, ₦28,500)
@@ -2455,6 +2457,40 @@ const PANEL_I18N = {
   'rehydrate.result.enabledAdopted': { 'zh-CN': '✔ 已开启压缩后恢复，检测到外部旧脚本已自动备份为 .external.bak 并平滑接管.', 'zh-TW': '✔ 已開啟壓縮後恢復，偵測到外部舊腳本已自動備份為 .external.bak 並平滑接管.', en: '✔ Compaction recovery enabled; existing external script backed up to .external.bak and adopted smoothly.' },
 
   // 防长链静默进度汇报（边干边说 / Anti-Silence Progress Nudge）
+  'visualExplain.title': { 'zh-CN': "图文辅助讲解", 'zh-TW': "圖文輔助講解", en: "Visual explanations" },
+  'visualExplain.summary': { 'zh-CN': "开启后会将图表讲解规则写入 ~/.gemini/GEMINI.md，可能增加用量。", 'zh-TW': "開啟後會將圖表講解規則寫入 ~/.gemini/GEMINI.md，可能增加用量。", en: "Adds a visual guidance rule to ~/.gemini/GEMINI.md when on. Usage may increase." },
+  'visualExplain.desc': { 'zh-CN': "开启后在 ~/.gemini/GEMINI.md 写入受管规则，引导模型按需用图表、流程图或本机 Python 讲解。关闭时只移除此规则。生成图表或调用工具会增加回复 Token 与操作步骤，可能加快 5H / 7D 额度消耗。", 'zh-TW': "開啟後會在 ~/.gemini/GEMINI.md 寫入受管規則，引導模型視需要使用圖表、流程圖或本機 Python 講解。關閉時只移除此規則。產生圖表或呼叫工具會增加回覆 Token 與操作步驟，可能加快 5H / 7D 額度消耗。", en: "Enabling adds a managed rule to ~/.gemini/GEMINI.md that suggests charts, flowcharts or local Python plots when useful. Turning it off removes only this rule. Charts and tools add response tokens and steps and may use your 5H / 7D quota faster." },
+  'visualExplain.lite': { 'zh-CN': "轻量省额", 'zh-TW': "輕量省額", en: "Light" },
+  'visualExplain.balanced': { 'zh-CN': "图文并重", 'zh-TW': "圖文並重", en: "Balanced" },
+  'visualExplain.liteHelp': { 'zh-CN': "优先使用轻量组件和数据图。仅在明确要求插画或写实图时调用生图模型。", 'zh-TW': "優先使用輕量元件與數據圖。僅在明確要求插畫或寫實圖片時呼叫生圖模型。", en: "Prefer lightweight components and data plots. Generate images only when explicitly asked for illustrations or realistic pictures." },
+  'visualExplain.balancedHelp': { 'zh-CN': "保留轻量方案，必要时可为原理讲解和演示补充生成图片，可能额外消耗额度。", 'zh-TW': "保留輕量方案，必要時可為原理講解與簡報產生圖片，可能額外消耗額度。", en: "Start with lightweight visuals. Generate extra illustrations for concepts or presentations when needed. This may use more quota." },
+  'visualExplain.ready': { 'zh-CN': "已检测到本机 Python 3。缺少绘图库时，使用轻量 SVG 或组件。", 'zh-TW': "已偵測到本機 Python 3。缺少繪圖函式庫時，使用輕量 SVG 或元件。", en: "Python 3 detected. Without plotting libraries, use lightweight SVG or components." },
+  'visualExplain.missing': { 'zh-CN': "未检测到本机 Python，自动使用轻量 SVG 或组件", 'zh-TW': "未偵測到本機 Python，將自動使用輕量 SVG 或元件", en: "Local Python not detected. Using lightweight SVG or components." },
+  'visualExplain.enabled': { 'zh-CN': "已开启，受管规则已写入。", 'zh-TW': "已開啟並寫入受管規則。", en: "Enabled. The managed rule was added." },
+  'visualExplain.disabled': { 'zh-CN': "已关闭，受管规则已移除。", 'zh-TW': "已關閉並移除受管規則。", en: "Disabled. The managed rule was removed." },
+  'visualExplain.saved': { 'zh-CN': "已保存讲解模式。", 'zh-TW': "已儲存講解模式。", en: "Explanation mode saved." },
+  'visualExplain.conflict': { 'zh-CN': "保存期间规则被其他程序修改。请检查 GEMINI.md 和备份。", 'zh-TW': "儲存期間其他程式修改了規則。請檢查 GEMINI.md 和備份。", en: "Rules changed while saving. Check GEMINI.md and the backup." },
+  'visualExplain.readError': { 'zh-CN': "无法读取图文讲解设置，请重试。", 'zh-TW': "無法讀取圖文講解設定，請重試。", en: "Couldn’t read visual guidance settings. Try again." },
+  'visualExplain.retry': { 'zh-CN': "重试读取", 'zh-TW': "重試讀取", en: "Retry loading" },
+  'visualExplain.error': { 'zh-CN': "无法安全更新配置。请检查文件权限、受管标记和其他正在写入的窗口。", 'zh-TW': "無法安全更新設定。請檢查檔案權限、受管標記及其他寫入中的視窗。", en: "Could not safely update settings. Check permissions, rule markers and other windows writing to the file." },
+  'visualExplain.drift': { 'zh-CN': "规则内容、保存的设置或 Python 环境已有变化。请核对选项，再手动同步。", 'zh-TW': "規則內容、儲存的設定或 Python 環境已變更。請先確認選項，再手動同步。", en: "The rules, saved settings or Python environment have changed. Review the options before syncing." },
+  'visualExplain.mediaUnavailable': { 'zh-CN': "当前窗口不支持内联预览，仍可查看图片说明和文件链接。", 'zh-TW': "此視窗不支援行內預覽，本機圖片會保留文字說明和檔案連結。", en: "This window cannot preview local images inline. Explanations and file links still work." },
+  'visualExplain.mediaExpanded': { 'zh-CN': "本机图片默认展开，点击缩略图可查看大图。", 'zh-TW': "本機圖片預設為展開，按一下縮圖可查看大圖。", en: "Local previews start expanded. Select a thumbnail to enlarge it." },
+  'visualExplain.mediaCollapsed': { 'zh-CN': "本机图片默认折叠，点击图片计数条可展开。", 'zh-TW': "本機圖片預設為摺疊，按一下圖片數量列即可展開。", en: "Local previews start collapsed. Select the image count to expand them." },
+  'visualExplain.mediaOff': { 'zh-CN': "内联预览已关闭。仍会保留图表说明和文件链接。", 'zh-TW': "行內預覽已關閉。圖表說明和檔案連結仍會保留。", en: "Inline previews are off. Explanations and file links still work." },
+  'visualExplain.mediaSettings': { 'zh-CN': "图片预览设置", 'zh-TW': "圖片預覽設定", en: "Image preview settings" },
+  'visualExplain.settings': { 'zh-CN': "图文讲解设置", 'zh-TW': "圖文講解設定", en: "Visual explanation settings" },
+  'rehydrate.err.ruleReadFailed': { 'zh-CN': "无法安全读取 GEMINI.md。请检查文件大小、编码和访问权限。", 'zh-TW': "無法安全讀取 GEMINI.md。請檢查檔案大小、編碼與存取權限。", en: "Cannot safely read GEMINI.md. Check the file size, encoding and permissions." },
+  'visualExplain.sync': { 'zh-CN': "同步当前选项", 'zh-TW': "同步目前選項", en: "Sync current options" },
+  'visualExplain.envTitle': { 'zh-CN': "绘图 Python 环境（虚拟环境优先）", 'zh-TW': "繪圖 Python 環境（虛擬環境優先）", en: "Plotting Python environment (virtual env first)" },
+  'visualExplain.envReprobe': { 'zh-CN': "重新探测", 'zh-TW': "重新偵測", en: "Re-scan" },
+  'visualExplain.envNone': { 'zh-CN': "未发现可用 Python 3 环境，将优先使用轻量 HTML/SVG 模板。", 'zh-TW': "未發現可用 Python 3 環境，將優先使用輕量 HTML/SVG 範本。", en: "No Python 3 environment found; lightweight HTML/SVG templates will be used." },
+  'visualExplain.depsReady': { 'zh-CN': "核心绘图库已就绪", 'zh-TW': "核心繪圖函式庫已就緒", en: "Core plotting libraries ready" },
+  'visualExplain.depsMissing': { 'zh-CN': "缺少绘图库：{pkgs}", 'zh-TW': "缺少繪圖函式庫：{pkgs}", en: "Missing plotting libraries: {pkgs}" },
+  'visualExplain.installDeps': { 'zh-CN': "一键安装缺失绘图库", 'zh-TW': "一鍵安裝缺少的繪圖函式庫", en: "Install missing plotting libraries" },
+  'visualExplain.installingDeps': { 'zh-CN': "正在安装绘图库…", 'zh-TW': "正在安裝繪圖函式庫…", en: "Installing plotting libraries..." },
+  'visualExplain.installSuccess': { 'zh-CN': "绘图库安装完成，已刷新环境状态。", 'zh-TW': "繪圖函式庫安裝完成，已更新環境狀態。", en: "Plotting libraries installed and environment refreshed." },
+  'visualExplain.installFailed': { 'zh-CN': "绘图库安装失败：{err}", 'zh-TW': "繪圖函式庫安裝失敗：{err}", en: "Failed to install plotting libraries: {err}" },
   'nudge.card.title': { 'zh-CN': '防长链静默进度汇报（边干边说）', 'zh-TW': '防長鏈靜默進度回報（邊做邊說）', en: 'Anti-Silence Progress Nudge' },
   'nudge.card.desc': { 'zh-CN': '连续 5 步或 60 秒静默调用工具时轻推 1 次进展汇报，同步管理 Hook 与 GEMINI.md 规则（默认关闭）.', 'zh-TW': '連續 5 步或 60 秒靜默呼叫工具時輕推 1 次進展回報，同步管理 Hook 與 GEMINI.md 規則（預設關閉）.', en: 'Gently nudges 1 progress update after 5 silent tool turns or 60s; manages hook & GEMINI.md block (off by default).' },
   'nudge.status.enabled': { 'zh-CN': '已开启', 'zh-TW': '已開啟', en: 'Enabled' },
