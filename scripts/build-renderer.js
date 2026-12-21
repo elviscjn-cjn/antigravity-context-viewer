@@ -26,6 +26,7 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'usage-billing-center.js',
   'host-settings-nav-align.js',
   'composer-glow.js',
+  'composer-drafts.js',
   'typing-prediction-fx.js',
   'typing-predictor.js',
   'dynamic-bg.js',
@@ -234,6 +235,7 @@ function buildRenderer(options = {}) {
   const hstripNav = readOptionalRendererModule('hstrip-nav.js');
   const sidebarQuickPin = readOptionalRendererModule('sidebar-quick-pin.js');
   const typingPredictor = readOptionalRendererModule('typing-predictor.js');
+  const composerDrafts = readOptionalRendererModule('composer-drafts.js');
   const sessionExport = readOptionalRendererModule('session-export.js');
   const contextMenuHub = readOptionalRendererModule('context-menu-hub.js');
   const sidebarStatus = readOptionalRendererModule('sidebar-status.js');
@@ -301,6 +303,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_COMPOSER_GLOW_MODULE */', () => composerGlow)
     .replace('  /* @INSERT_TYPING_PREDICTION_FX_MODULE */', () => typingPredictionFx)
     .replace('  /* @INSERT_TYPING_PREDICTOR_MODULE */', () => typingPredictor)
+    .replace('  /* @INSERT_COMPOSER_DRAFTS_MODULE */', () => composerDrafts)
     .replace('  /* @INSERT_DYNAMIC_BG_MODULE */', () => dynamicBg)
     .replace('  /* @INSERT_SIDEBAR_ACCOUNT_MODULE */', () => sidebarAccount)
     .replace('  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */', () => sidebarQuickPin)

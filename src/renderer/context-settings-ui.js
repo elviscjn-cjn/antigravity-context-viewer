@@ -202,6 +202,53 @@ const {
       wsTreeSingleClickTabTitle: '文件树单击默认在侧栏新标签页打开',
       wsTreeSingleClickTabDesc: '开启后单击侧栏文件树节点时直接打开新标签页，不再覆盖当前预览槽位',
       localHtmlGuardDesc: '点击超大或压缩单行本地 HTML 文件时拦截内置源码预览，提示一键在外部浏览器打开',
+      composerDraftPersistenceTitle: '未发送草稿恢复',
+      draftOptions: '草稿设置',
+      draftInterval: '自动保存',
+      draftDays: '保留天数',
+      draftCount: '最多会话数',
+      draftCapacity: '总容量（MiB）',
+      draftAttachments: '备份附件',
+      draftFilesHelp: '主开关和附件开关都开启后，才会备份输入框可读取的图片、音视频和文档原件。附件和文字共用总容量。恢复时由你勾选并确认重新附加。',
+      draftPruneHelp: '文字和附件共用总容量。超限时按会话从旧到新清理。调低上限并保存，可能立即删除旧草稿。',
+      draftRecommended: '恢复默认',
+      draftApply: '保存',
+      draftSaved: '草稿设置已保存',
+      draftInvalid: '请输入范围内的整数。',
+      draftFailed: '保存或清理未完成，请检查文件夹后重试。',
+      composerDraftFolderBtn: '选择文件夹',
+      composerDraftSetFolderBtn: '设置保存目录',
+      composerDraftMoveFolderBtn: '更改并迁移目录',
+      composerDraftOpenBtn: '打开目录',
+      composerDraftResetBtn: '恢复默认目录',
+      composerDraftPathLabel: '当前目录',
+      composerDraftDefault: '默认文件夹',
+      composerDraftCustom: '自选文件夹',
+      composerDraftHint: '开启即用默认目录；选择新目录后立即迁移现有草稿及附件。请使用本机私有文件夹，避开云同步目录。',
+      composerDraftMoving: '正在选择目录或迁移草稿…',
+      composerDraftMoved: '已切换目录，移动了 {n} 条草稿。',
+      composerDraftSame: '已在使用该目录。',
+      composerDraftFailed: '迁移失败，请检查目录和可用空间。原草稿仍保留。',
+      composerDraftErrPermission: '目录写入权限不足。请改选当前用户可写的本地目录。',
+      composerDraftErrLocked: '草稿文件正被占用或锁定。请关闭占用程序后重试。',
+      composerDraftErrDiskFull: '目标磁盘空间不足。请清理空间或更换其他磁盘。',
+      composerDraftErrNotFound: '所选目录不存在或已被移除。请重新选择有效目录。',
+      composerDraftErrPathTooLong: '所选目录路径过长（超出系统路径长度上限）。请改选层级更浅的本地文件夹。',
+      composerDraftMissingDir: '原保存目录已被删除或不可访问。请点击「恢复默认目录」或「设置保存目录」重新指定，也可直接「清空草稿」重置。',
+      composerDraftErrInvalid: '目录路径无效。请选择本机常规文件夹，勿选网络盘或草稿内部子目录。',
+      composerDraftErrSymlink: '目标包含不支持的网络或跨界链接。请改选本机常规目录。',
+      composerDraftErrUploadBusy: '正在上传草稿附件。请等待完成后再更改目录。',
+      composerDraftOpenFailed: '无法打开当前草稿目录，请检查目录是否存在。',
+      composerDraftOccupied: '目标已有文件，未覆盖。请另选空目录。',
+      composerDraftPending: '目录清理未完成。请接回原磁盘并重试，清理前可能有两份草稿。',
+      composerDraftCancel: '已取消，保存位置不变。',
+      composerDraftUnavailable: '请在桌面客户端中选择草稿目录。',
+      composerDraftPersistenceDesc: '已关闭，不再新增备份。',
+      draftTextOn: '正在本机备份未发送的文字。',
+      draftFilesOn: '正在本机备份未发送的文字和附件。',
+      draftWhat: '开启后，每个会话在本机保留一份未发送的草稿，文字上限为 100 KiB。备份未加密，回到原会话可手动恢复。排队消息由客户端管理。关闭不会清空已有备份。',
+      draftClearConfirm: '清空所有会话的草稿备份？将删除备份的文字和附件副本，原始文件不受影响。此操作无法撤销。',
+      composerDraftClearBtn: '清空草稿',
       sidebarContextMenuModeTitle: '侧栏会话右键菜单',
       sidebarContextMenuModeDesc: '增强用插件菜单，兼容在原生菜单追加状态与导出，原始仅保留原生菜单',
       sidebarContextMenuModeEnhanced: '增强模式',
@@ -324,6 +371,53 @@ const {
       wsTreeSingleClickTabTitle: '檔案樹單擊預設在側欄新分頁開啟',
       wsTreeSingleClickTabDesc: '開啟後單擊側欄檔案樹節點時直接開啟新分頁，不再覆蓋目前預覽槽位',
       localHtmlGuardDesc: '點擊超大或壓縮單行本地 HTML 檔案時攔截內建原始碼預覽，提示一鍵在外部瀏覽器開啟',
+      composerDraftPersistenceTitle: '未送出草稿復原',
+      draftOptions: '草稿設定',
+      draftInterval: '自動儲存',
+      draftDays: '保留天數',
+      draftCount: '最多對話數',
+      draftCapacity: '總容量（MiB）',
+      draftAttachments: '備份附件',
+      draftFilesHelp: '主開關與附件開關都開啟後，才會備份輸入框可讀取的圖片、影音與文件原檔。附件與文字共用總容量。復原時由你勾選並確認重新附加。',
+      draftPruneHelp: '超過限制時從最舊的對話開始刪除文字和附件。降低上限並儲存會立即清理。',
+      draftRecommended: '還原預設',
+      draftApply: '儲存',
+      draftSaved: '規則已儲存',
+      draftInvalid: '請在標示的範圍內填寫整數。',
+      draftFailed: '儲存或清理尚未完成，請檢查目錄後重試。',
+      composerDraftFolderBtn: '選擇資料夾',
+      composerDraftSetFolderBtn: '設定儲存目錄',
+      composerDraftMoveFolderBtn: '更改並遷移目錄',
+      composerDraftOpenBtn: '開啟目錄',
+      composerDraftResetBtn: '還原預設目錄',
+      composerDraftPathLabel: '目前目錄',
+      composerDraftDefault: '預設目錄',
+      composerDraftCustom: '自選目錄',
+      composerDraftHint: '開啟即用預設目錄；選取新目錄後自動移動現有草稿。請用本機私人目錄，避開雲端同步資料夾。',
+      composerDraftMoving: '正在選取目錄或移動草稿…',
+      composerDraftMoved: '已切換目錄，移動了 {n} 筆草稿。',
+      composerDraftSame: '已在使用此目錄。',
+      composerDraftFailed: '移動失敗，請檢查目錄和可用空間。原稿仍保留。',
+      composerDraftErrPermission: '目錄寫入權限不足。請改選目前使用者可寫入的本機目錄。',
+      composerDraftErrLocked: '草稿檔案正被佔用或鎖定。請關閉佔用程式後重試。',
+      composerDraftErrDiskFull: '目標磁碟空間不足。請清理空間或更換其他磁碟。',
+      composerDraftErrNotFound: '所選目錄不存在或已被移除。請重新選擇有效目錄。',
+      composerDraftErrPathTooLong: '所選目錄路徑過長（超出系統路徑長度上限）。請改選層級較淺的本機資料夾。',
+      composerDraftMissingDir: '原儲存目錄已被刪除或無法存取。請點擊「還原預設目錄」或「設定儲存目錄」重新指定，也可直接「清空草稿」重設。',
+      composerDraftErrInvalid: '目錄路徑無效。請選擇本機一般資料夾，勿選網路磁碟或草稿內部子目錄。',
+      composerDraftErrSymlink: '目標包含不支援的網路或跨界連結。請改選本機一般目錄。',
+      composerDraftErrUploadBusy: '正在上傳草稿附件。請等待完成後再更改目錄。',
+      composerDraftOpenFailed: '無法開啟目前草稿目錄，請檢查目錄是否存在。',
+      composerDraftOccupied: '目的地已有檔案，未覆寫。請選用空目錄。',
+      composerDraftPending: '目錄清理尚未完成。請重新連接原磁碟並重試，清理前可能有兩份草稿。',
+      composerDraftCancel: '已取消，儲存位置不變。',
+      composerDraftUnavailable: '請在桌面用戶端中選擇草稿目錄。',
+      composerDraftPersistenceDesc: '已關閉，不再新增備份。',
+      draftTextOn: '正在本機備份未送出的文字。',
+      draftFilesOn: '正在本機備份未送出的文字與附件。',
+      draftWhat: '開啟後，每個對話會在本機保留一份未送出的草稿，文字上限為 100 KiB。備份未加密，可回到原對話手動復原。排隊訊息由用戶端管理。關閉不會清空已有備份。',
+      draftClearConfirm: '清空所有對話的草稿備份？將刪除備份的文字和附件副本，原始檔案不受影響。此操作無法復原。',
+      composerDraftClearBtn: '清空草稿',
       sidebarContextMenuModeTitle: '側欄工作階段右鍵選單',
       sidebarContextMenuModeDesc: '增強用外掛選單，相容在原生選單追加狀態與匯出，原始僅保留原生選單',
       sidebarContextMenuModeEnhanced: '增強模式',
@@ -446,6 +540,53 @@ const {
       wsTreeSingleClickTabTitle: 'Single-click file tree opens new sidebar tab',
       wsTreeSingleClickTabDesc: 'When on, clicking a file in the Workspace tree opens a new sidebar tab instead of replacing the current preview',
       localHtmlGuardDesc: 'Intercept huge or minified single-line local HTML clicks before built-in source preview freezes and offer one-click external browser open',
+      composerDraftPersistenceTitle: 'Recover unsent drafts',
+      draftOptions: 'Draft settings',
+      draftInterval: 'Autosave',
+      draftDays: 'Days to keep',
+      draftCount: 'Conversations',
+      draftCapacity: 'Storage (MiB)',
+      draftAttachments: 'Back up attachments',
+      draftFilesHelp: 'Both switches must be on to save original images, audio, videos and documents the editor can read. Files share the storage limit with text. Choose and confirm which files to reattach when restoring.',
+      draftPruneHelp: 'The oldest drafts and their files are removed first. Saving lower limits can delete them immediately.',
+      draftRecommended: 'Restore defaults',
+      draftApply: 'Save',
+      draftSaved: 'Settings saved',
+      draftInvalid: 'Enter whole numbers within the indicated ranges.',
+      draftFailed: 'Could not finish saving or pruning. Check the folder and try again.',
+      composerDraftFolderBtn: 'Choose folder',
+      composerDraftSetFolderBtn: 'Set save folder',
+      composerDraftMoveFolderBtn: 'Change & move folder',
+      composerDraftOpenBtn: 'Open folder',
+      composerDraftResetBtn: 'Reset to default',
+      composerDraftPathLabel: 'Current folder',
+      composerDraftDefault: 'Default folder',
+      composerDraftCustom: 'Custom folder',
+      composerDraftHint: 'Works out of the box using the default folder; choosing a new folder moves existing drafts. Use a private local folder outside cloud sync.',
+      composerDraftMoving: 'Choosing a folder or moving drafts…',
+      composerDraftMoved: 'Folder updated. Moved {n} drafts.',
+      composerDraftSame: 'Already using this folder.',
+      composerDraftFailed: 'Move failed. Check the folder and free space. Your original drafts are still available.',
+      composerDraftErrPermission: 'Write permission denied. Choose a local folder writable by your account.',
+      composerDraftErrLocked: 'Draft files are locked or in use. Close other windows using them and retry.',
+      composerDraftErrDiskFull: 'Not enough free space on the target drive. Free up space or pick another drive.',
+      composerDraftErrNotFound: 'The selected folder no longer exists. Choose an existing local folder.',
+      composerDraftErrPathTooLong: 'The selected folder path exceeds the OS path length limit. Choose a shallower local folder.',
+      composerDraftMissingDir: 'The custom drafts folder was deleted or is unavailable. Click "Reset to default", choose a new folder, or click "Clear drafts" to reset.',
+      composerDraftErrInvalid: 'Invalid folder path. Choose a standard local folder outside network drives or internal draft folders.',
+      composerDraftErrSymlink: 'Unsupported network or cross-boundary symlink detected. Choose a standard local folder.',
+      composerDraftErrUploadBusy: 'Attachments are still uploading. Wait for upload completion before moving drafts.',
+      composerDraftOpenFailed: 'Could not open the current drafts folder. Verify that it still exists.',
+      composerDraftOccupied: 'The destination is in use. Choose an empty folder.',
+      composerDraftPending: 'Cleanup is incomplete. Reconnect the original drive and retry. Both folders may still contain drafts.',
+      composerDraftCancel: 'Cancelled. The location is unchanged.',
+      composerDraftUnavailable: 'Open the desktop app to choose a drafts folder.',
+      composerDraftPersistenceDesc: 'Off. No new drafts are saved.',
+      draftTextOn: 'Saving unsent text on this device.',
+      draftFilesOn: 'Saving unsent text and files on this device.',
+      draftWhat: 'When on, one unencrypted draft per chat is saved on this device, with up to 100 KiB of text. Return to the chat to restore it. The app handles queued messages. Turning this off keeps existing backups.',
+      draftClearConfirm: 'Clear all draft backups? This permanently deletes saved text and file copies from every chat. Original files are kept.',
+      composerDraftClearBtn: 'Clear all drafts',
       sidebarContextMenuModeTitle: 'Sidebar conversation right-click menu',
       sidebarContextMenuModeDesc: 'Enhanced uses plugin menu, Compatible adds status & export to native menu, Native keeps host menu',
       sidebarContextMenuModeEnhanced: 'Enhanced',
@@ -1227,6 +1368,49 @@ svg[hidden] {
   min-width: min(220px, 100%);
 }
 
+.ag-ns-help-anchor {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: transparent;
+  border: 0;
+  color: var(--ag-ns-text-muted);
+  padding: 0;
+  cursor: help;
+}
+.ag-ns-help-anchor:hover, .ag-ns-help-anchor[aria-expanded="true"] {
+  color: var(--ag-ns-text-primary);
+  background: var(--ag-ns-bg-btn-hover);
+}
+.ag-ns-help-box[popover] {
+  position: fixed;
+  inset: auto;
+  width: min(310px, calc(100vw - 28px));
+  max-height: min(50vh, 400px);
+  box-sizing: border-box;
+  padding: 12px 14px;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--ag-ns-border-modal);
+  border-radius: 11px;
+  box-shadow: var(--ag-ns-shadow-modal);
+  background: var(--ag-ns-bg-modal);
+  color: var(--ag-ns-text-primary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.ag-ns-help-anchor:focus-visible {
+  outline: 2px solid var(--ag-ns-accent);
+  outline-offset: 2px;
+}
+
+
 .ag-ns-shortcut-row:not(.ag-ns-row-stack) > .ag-ns-row-text {
   flex: 1 1 220px;
   min-width: min(220px, 100%);
@@ -1249,6 +1433,166 @@ svg[hidden] {
   text-wrap: pretty;
 }
 
+#ag-ns-row-composer-draft-persistence { flex-wrap: wrap; }
+#ag-ns-row-composer-draft-persistence .ag-ns-row-text { flex: 1 1 230px; }
+#ag-ns-row-composer-draft-persistence > .ag-ns-control { gap: 14px; align-items: center; }
+#ag-ns-draft-manage, .ag-draft-link, .ag-draft-heading, .ag-draft-label { display: inline-flex; align-items: center; gap: 6px; }
+.ag-draft-heading { gap: 2px; }
+#ag-ns-draft-manage { min-height: 31px; height: auto; white-space: normal; }
+.ag-draft-panel {
+  position: fixed;
+  inset: 0;
+  width: min(526px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ag-ns-border-modal);
+  border-radius: 18px;
+  box-shadow: var(--ag-ns-shadow-modal);
+  background: var(--ag-ns-bg-modal);
+  color: var(--ag-ns-text-primary);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.48;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color-scheme: inherit;
+  container: draft / inline-size;
+}
+.ag-draft-panel:not([open]) { display: none; }
+.ag-draft-panel[open] { display: flex; flex-direction: column; }
+.ag-draft-panel::backdrop { background: rgba(0, 0, 0, .45); }
+.ag-draft-panel header, .ag-draft-panel footer, .ag-draft-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+.ag-draft-panel header, .ag-draft-panel footer {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 22px;
+}
+.ag-draft-panel h2 { font: inherit; font-size: 17px; font-weight: 500; margin: 0; }
+.ag-draft-panel header { justify-content: space-between; padding-block-end: 6px; }
+.ag-draft-panel footer { justify-content: flex-end; border-top: 1px solid var(--ag-ns-border-divider); }
+.ag-draft-panel .ag-ns-btn { min-height: 32px; border-radius: 9px; height: auto; white-space: normal; }
+#ag-ns-draft-save { min-width: 74px; }
+.ag-draft-scroll { padding: 0 22px 8px; overflow: auto; overscroll-behavior: contain; }
+.ag-draft-row { min-height: 47px; padding-block: 4px; box-sizing: border-box; }
+.ag-draft-label { gap: 10px; font-size: 13.5px; font-weight: 450; }
+.ag-draft-panel svg, #ag-ns-draft-manage svg { flex-shrink: 0; }
+.ag-draft-label svg { color: var(--ag-ns-text-muted); }
+.ag-draft-link {
+  cursor: pointer;
+  min-height: 32px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 3px 7px;
+  color: var(--ag-ns-text-secondary);
+  font: inherit;
+  font-size: 13px;
+}
+.ag-draft-link:hover { background: var(--ag-ns-bg-btn-hover); }
+#ag-ns-draft-recommended { margin-inline-end: -7px; }
+#ag-ns-btn-clear-composer-drafts { margin-inline: -7px auto; color: var(--ag-ns-modal-risk-fg); }
+#ag-ns-draft-erase-yes { background: #b82323; color: white; border-color: transparent; }
+.ag-draft-confirm { width: min(392px, calc(100vw - 24px)); }
+.ag-draft-confirm p { margin: 0; padding: 22px; overflow: auto; }
+.ag-draft-panel :focus-visible { outline: 2px solid var(--ag-ns-accent); outline-offset: 2px; }
+.ag-draft-panel :disabled { cursor: default; opacity: .55; }
+.ag-draft-limits { border-block: 1px solid var(--ag-ns-border-divider); padding-block: 9px; margin-block: 8px; }
+.ag-draft-step, .ag-draft-times {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--ag-ns-text-primary) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ag-ns-text-primary) 10%, transparent);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.ag-draft-row > :is(.ag-draft-times, .ag-draft-step, .ag-ns-switch, .ag-ns-btn) { margin-inline-start: auto; }
+.ag-draft-step { width: 136px; min-height: 32px; align-items: center; }
+.ag-draft-step button {
+  width: 34px; height: 30px; flex: none; border: 0; border-radius: 8px;
+  font: inherit; font-size: 17px; color: var(--ag-ns-text-secondary); cursor: pointer; background: none; padding: 0;
+}
+.ag-draft-step button:enabled:hover, .ag-draft-times label:hover span { background: var(--ag-ns-bg-btn-hover); }
+.ag-draft-step input {
+  all: unset; appearance: textfield; -moz-appearance: textfield; display: block; min-width: 0; width: 100%;
+  line-height: 1.5; font-weight: 500; color: inherit; text-align: center; cursor: text;
+}
+.ag-draft-step input::-webkit-inner-spin-button, .ag-draft-step input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.ag-draft-step:focus-within { outline: 2px solid var(--ag-ns-accent); outline-offset: 1px; }
+.ag-draft-step input:focus-visible { outline: none; }
+.ag-draft-step input[aria-invalid="true"] { box-shadow: inset 0 -2px var(--ag-ns-modal-risk-fg); }
+.ag-draft-interval-row { flex-wrap: wrap; gap: 8px; }
+.ag-draft-times { max-width: 100%; min-width: 0; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.ag-draft-times label { flex: 1 1 auto; position: relative; }
+.ag-draft-times span {
+  display: grid; place-items: center; min-height: 28px; font-size: 12.5px; border-radius: 7px; padding-inline: 10px;
+  color: var(--ag-ns-text-secondary); white-space: nowrap;
+}
+.ag-draft-times input { position: absolute; opacity: 0; margin: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.ag-draft-times input[type="radio"]:focus-visible + span { outline: 2px solid var(--ag-ns-accent); outline-offset: 1px; }
+.ag-draft-times input:checked + span {
+  color: var(--ag-ns-text-primary);
+  font-weight: 500;
+  background: var(--ag-ns-bg-modal);
+  box-shadow: 0 1px 3px rgba(0,0,0,.12), inset 0 0 0 1px color-mix(in srgb,var(--ag-ns-text-primary) 22%,transparent);
+}
+.ag-draft-location { flex-wrap: wrap; gap: 6px; }
+.ag-draft-location-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-inline-start: auto; }
+.ag-draft-path-box {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ag-ns-text-secondary);
+  background: var(--ag-ns-bg-inset, rgba(128,128,128,0.08));
+  border: 1px solid var(--ag-ns-border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ag-draft-path-box:empty { display: none; }
+#ag-ns-draft-warning:not([hidden]) { color: var(--ag-ns-modal-risk-fg); margin-block: 4px 10px; }
+#ag-ns-draft-feedback:empty, #ag-ns-draft-folder-status:empty { display: none; }
+#ag-ns-draft-folder-status, #ag-ns-draft-feedback { padding: 0 0 6px; }
+@container draft (max-width: 412px) {
+  .ag-draft-panel header, .ag-draft-panel footer, .ag-draft-scroll { padding-inline: 15px; }
+  .ag-draft-times { width: 100%; }
+  .ag-draft-times span { padding-inline: 4px; }
+  .ag-draft-step { width: 112px; }
+  .ag-draft-step button { width: 28px; }
+  .ag-draft-label { font-size: 13px; gap: 6px; }
+}
+@media (max-height: 360px) {
+  .ag-draft-panel[open] { display: block; overflow: auto; }
+  .ag-draft-scroll { overflow: visible; }
+}
+
+#ag-ns-btn-move-composer-drafts[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  margin-inline-end: 5px;
+  animation: ag-ns-spin 800ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #ag-ns-btn-move-composer-drafts[aria-busy="true"]::before { animation: none; }
+}
 .ag-ns-row-desc.is-error { color: var(--ag-ns-danger); }
 .ag-ns-row-desc.is-ok { color: var(--ag-ns-ok); }
 
@@ -4687,6 +5031,78 @@ svg[hidden] {
           </div>
         </div>
       </div>
+
+      <div id="ag-ns-row-composer-draft-persistence" class="ag-ns-row is-switch-row" data-switch-row="composerDraftPersistenceEnabled">
+        <div class="ag-ns-row-text">
+          <div class="ag-draft-heading"><div id="ag-ns-title-composerDraftPersistenceEnabled" class="ag-ns-row-title">未发送草稿恢复</div>
+            <button type="button" class="ag-ns-help-anchor" id="ag-ns-draft-about" aria-labelledby="ag-ns-title-composerDraftPersistenceEnabled" popovertarget="ag-ns-draft-info" aria-details="ag-ns-draft-info"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3v-.05"/></svg></button>
+          </div>
+          <div id="ag-ns-desc-composerDraftPersistenceEnabled" class="ag-ns-row-desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" class="ag-ns-btn" id="ag-ns-draft-manage" aria-haspopup="dialog" aria-controls="ag-ns-draft-options"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6m4 0h8M3 18h10m4 0h4M3 12h2m4 0h12"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg><span id="ag-ns-draft-manage-label"></span></button>
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-composerDraftPersistenceEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="composerDraftPersistenceEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-composerDraftPersistenceEnabled" class="ag-ns-switch" role="switch" aria-labelledby="ag-ns-title-composerDraftPersistenceEnabled" aria-describedby="ag-ns-desc-composerDraftPersistenceEnabled" aria-checked="false" data-ag-ns-switch="composerDraftPersistenceEnabled"></button>
+          </div>
+        </div>
+      </div>
+      <div popover="auto" class="ag-ns-help-box" id="ag-ns-draft-info"></div>
+      <dialog class="ag-draft-panel" id="ag-ns-draft-options" aria-labelledby="ag-ns-draft-heading">
+        <header><h2 id="ag-ns-draft-heading"></h2>
+          <button type="button" id="ag-ns-draft-recommended" class="ag-draft-link"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg><span id="ag-ns-draft-reset-label"></span></button>
+        </header>
+        <div class="ag-draft-scroll">
+          <div class="ag-draft-row ag-draft-interval-row">
+            <div class="ag-draft-label"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="ag-ns-draft-label-interval"></span></div>
+            <div class="ag-draft-times" role="radiogroup" id="ag-ns-draft-interval" aria-labelledby="ag-ns-draft-label-interval">
+              <label><input type="radio" name="ag-ns-draft-time" value="5"><span></span></label>
+              <label><input type="radio" name="ag-ns-draft-time" value="15"><span></span></label>
+              <label><input type="radio" name="ag-ns-draft-time" value="30"><span></span></label>
+              <label><input type="radio" name="ag-ns-draft-time" value="60"><span></span></label>
+              <label><input type="radio" name="ag-ns-draft-time" value="120"><span></span></label>
+            </div>
+          </div>
+          <div class="ag-draft-row">
+            <div class="ag-draft-label"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m20 11-8.4 8.4a5.6 5.6 0 1 1-8-8l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8l8-8"/></svg><span id="ag-ns-draft-file-label"></span></div>
+            <button type="button" class="ag-ns-help-anchor" id="ag-ns-draft-attachments-info" aria-labelledby="ag-ns-draft-file-label" popovertarget="ag-ns-draft-file-hint" aria-details="ag-ns-draft-file-hint"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3v-.05"/></svg></button>
+            <button type="button" role="switch" class="ag-ns-switch" id="ag-ns-draft-files" aria-checked="false" aria-labelledby="ag-ns-draft-file-label" aria-describedby="ag-ns-draft-file-hint"></button>
+          </div>
+          <div popover="auto" class="ag-ns-help-box" id="ag-ns-draft-file-hint"></div>
+          <div class="ag-draft-limits">
+            <div class="ag-draft-row"><label class="ag-draft-label" for="ag-ns-draft-days"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18M8 15h3"/></svg><span id="ag-ns-draft-label-days"></span></label><div class="ag-draft-step" dir="ltr"><button type="button" id="ag-ns-draft-days-less" data-ag-draft-step="-1">−</button><input id="ag-ns-draft-days" type="number" min="1" max="90" inputmode="numeric" required step="1"><button type="button" id="ag-ns-draft-days-more" data-ag-draft-step="1">+</button></div></div>
+            <div class="ag-draft-row"><label class="ag-draft-label" for="ag-ns-draft-count"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.8 8.2c-1.3 0-2.8-.2-4-.9L3 20.5l1.4-4.7a8.5 8.5 0 0 1-1.4-4.3C3 6.8 7 3.3 12 3.3c5.1 0 9 3.4 9 8.2ZM8 10h8m-8 4h5"/></svg><span id="ag-ns-draft-label-count"></span></label><div class="ag-draft-step" dir="ltr"><button type="button" id="ag-ns-draft-count-less" data-ag-draft-step="-5">−</button><input id="ag-ns-draft-count" type="number" min="1" max="200" inputmode="numeric" required step="1"><button type="button" id="ag-ns-draft-count-more" data-ag-draft-step="5">+</button></div></div>
+            <div class="ag-draft-row"><label class="ag-draft-label" for="ag-ns-draft-mib"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 4 16 4 16 0v-13M4 12c0 4 16 4 16 0"/></svg><span id="ag-ns-draft-label-mib"></span></label><button type="button" class="ag-ns-help-anchor" id="ag-ns-draft-budget-info" aria-labelledby="ag-ns-draft-label-mib" popovertarget="ag-ns-draft-prune-hint" aria-details="ag-ns-draft-prune-hint"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3v-.05"/></svg></button><div class="ag-draft-step" dir="ltr"><button type="button" id="ag-ns-draft-mib-less" data-ag-draft-step="-64">−</button><input id="ag-ns-draft-mib" type="number" min="1" max="4096" inputmode="numeric" required step="1"><button type="button" id="ag-ns-draft-mib-more" data-ag-draft-step="64">+</button></div></div>
+          </div>
+          <div popover="auto" class="ag-ns-help-box" id="ag-ns-draft-prune-hint"></div>
+          <div id="ag-ns-draft-warning" class="ag-ns-row-desc" hidden></div>
+          <div class="ag-draft-row ag-draft-location">
+            <div class="ag-draft-label"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 2h18"/></svg><span id="ag-ns-draft-folder-label"></span></div>
+            <button type="button" class="ag-ns-help-anchor" id="ag-ns-draft-folder-info" aria-labelledby="ag-ns-draft-folder-label" popovertarget="ag-ns-draft-location-hint" aria-details="ag-ns-draft-location-hint"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3v-.05"/></svg></button>
+            <div class="ag-draft-location-actions">
+              <button type="button" id="ag-ns-btn-open-composer-drafts" class="ag-ns-btn" data-ag-ns-action="openComposerDraftFolder"></button>
+              <button type="button" id="ag-ns-btn-reset-composer-drafts" class="ag-ns-btn" data-ag-ns-action="resetComposerDraftFolder" hidden></button>
+              <button type="button" id="ag-ns-btn-move-composer-drafts" class="ag-ns-btn" data-ag-ns-action="chooseComposerDraftFolder" aria-describedby="ag-ns-draft-folder-status"></button>
+            </div>
+            <div id="ag-ns-draft-folder-path" class="ag-draft-path-box" dir="ltr"></div>
+          </div>
+          <div popover="auto" class="ag-ns-help-box" id="ag-ns-draft-location-hint"></div>
+          <div id="ag-ns-draft-folder-status" class="ag-ns-row-desc" role="status" aria-live="polite" aria-atomic="true"></div>
+          <div id="ag-ns-draft-feedback" class="ag-ns-row-desc" role="status" aria-live="polite"></div>
+        </div>
+        <footer>
+          <button type="button" id="ag-ns-btn-clear-composer-drafts" class="ag-draft-link"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3m3 0-.9 13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 6m4 4v7m4-7v7"/></svg><span id="ag-ns-draft-clear-label"></span></button>
+          <button type="button" class="ag-ns-btn" id="ag-ns-draft-cancel" data-i18n="personalInstructions.cancel">取消</button>
+          <button type="button" class="ag-ns-btn is-primary" id="ag-ns-draft-save"></button>
+        </footer>
+      </dialog>
+      <dialog id="ag-ns-draft-erase" class="ag-draft-panel ag-draft-confirm" aria-labelledby="ag-ns-draft-erase-text">
+        <p id="ag-ns-draft-erase-text"></p>
+        <footer>
+          <button type="button" class="ag-ns-btn" id="ag-ns-draft-keep" data-i18n="personalInstructions.cancel" autofocus>取消</button>
+          <button type="button" class="ag-ns-btn" id="ag-ns-draft-erase-yes" data-ag-ns-action="clearComposerDrafts"></button>
+        </footer>
+      </dialog>
     </div>
   </div>
 
@@ -5164,6 +5580,7 @@ svg[hidden] {
           </div>
         </div>
       </div>
+
     </div>
   </div>
 
@@ -7841,7 +8258,6 @@ svg[hidden] {
 
     var cbs = callbacks || {};
 
-
     var panelDialog = byId(root, 'ag-ns-panel-rescue-dialog');
     var panelOpen = byId(root, 'ag-ns-btn-panel-rescue');
     var panelCancel = byId(root, 'ag-ns-panel-rescue-cancel');
@@ -7867,7 +8283,93 @@ svg[hidden] {
       });
     }
 
-
+    var draftField = function (name) { return byId(root, 'ag-ns-draft-' + name); };
+    var draftOptions = draftField('options');
+    if (draftOptions?.showModal) {
+      const fields = ['days', 'count', 'mib'];
+      const feedback = draftField('feedback');
+      const erase = draftField('erase');
+      const files = draftField('files');
+      const interval = draftField('interval');
+      function refreshDraftFields() {
+        feedback.textContent = '';
+        feedback.dataset.state = '';
+        feedback.classList.remove('is-error');
+        let lower = false;
+        for (const key of fields) {
+          const el = draftField(key);
+          const value = el.valueAsNumber;
+          el.removeAttribute('aria-invalid');
+          draftField(key + '-less').disabled = value <= Number(el.min);
+          draftField(key + '-more').disabled = value >= Number(el.max);
+          if (el.validity.valid && value < Number(draftOptions.dataset[key])) lower = true;
+        }
+        draftField('warning').hidden = !lower;
+      }
+      function fillDraftFields(values) {
+        for (const key of fields) draftField(key).value = values[key];
+        for (const radio of interval.querySelectorAll('input')) radio.checked = radio.value === values.period;
+        files.setAttribute('aria-checked', values.files);
+        refreshDraftFields();
+      }
+      draftField('manage').addEventListener('click', function () {
+        if (draftOptions.open) return;
+        fillDraftFields(draftOptions.dataset);
+        draftOptions.showModal();
+        draftOptions.querySelector('.ag-draft-scroll').scrollTop = 0;
+        interval.querySelector('input:checked')?.focus({ preventScroll: true });
+      });
+      draftOptions.addEventListener('click', function (event) { event.stopPropagation(); });
+      draftOptions.addEventListener('input', refreshDraftFields);
+      draftOptions.addEventListener('close', function () {
+        draftField('manage').focus({ preventScroll: true });
+      });
+      draftField('cancel').addEventListener('click', function () { draftOptions.close(); });
+      draftField('recommended').addEventListener('click', function () {
+        fillDraftFields({ period: '15', days: '7', count: '40', mib: '256', files: 'false' });
+      });
+      files.addEventListener('click', function () {
+        files.setAttribute('aria-checked', String(files.getAttribute('aria-checked') !== 'true'));
+        refreshDraftFields();
+      });
+      for (const step of draftOptions.querySelectorAll('[data-ag-draft-step]')) {
+        step.addEventListener('click', function () {
+          const input = step.parentElement.querySelector('input');
+          const delta = Number(step.dataset.agDraftStep);
+          const current = Number.isFinite(input.valueAsNumber) ? Math.round(input.valueAsNumber) : 0;
+          input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), current + delta)));
+          refreshDraftFields();
+        });
+      }
+      byId(root, 'ag-ns-btn-clear-composer-drafts').addEventListener('click', function () {
+        if (!erase.open) erase.showModal();
+      });
+      draftField('keep').addEventListener('click', function () { erase.close(); });
+      draftField('save').addEventListener('click', function () {
+        if (!draftOptions.open || typeof cbs.onAction !== 'function') return;
+        for (const key of fields) {
+          const input = draftField(key);
+          if (!input.checkValidity()) {
+            feedback.dataset.state = 'invalid';
+            feedback.classList.add('is-error');
+            feedback.textContent = resolveLocalExtraCopy(container._agNsLastSettings?.panelLanguage).draftInvalid +
+              ' (' + input.min + '–' + input.max + ')';
+            input.setAttribute('aria-invalid', 'true');
+            input.setAttribute('aria-errormessage', feedback.id);
+            input.focus();
+            return;
+          }
+        }
+        draftOptions.dataset.pending = '1';
+        cbs.onAction('saveDraftPolicy', {
+          autoSaveSeconds: Number(interval.querySelector('input:checked').value),
+          maxAgeDays: draftField('days').valueAsNumber,
+          maxEntries: draftField('count').valueAsNumber,
+          maxMiB: draftField('mib').valueAsNumber,
+          includeAttachments: files.getAttribute('aria-checked') === 'true'
+        });
+      });
+    }
     var flatTabsNav = byId(root, 'ag-ns-flat-tabs');
     var flatTabBtns = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-flat-trigger]') : [];
 
@@ -8589,6 +9091,11 @@ svg[hidden] {
         var actionName = btn.getAttribute('data-ag-ns-action');
         btn.addEventListener('click', function (event) {
           var payload = null;
+          if (actionName === 'clearComposerDrafts') {
+            const confirm = byId(root, 'ag-ns-draft-erase');
+            if (!event.isTrusted || !confirm?.open) return;
+            confirm.close();
+          }
           if (actionName === 'applyProxy' || actionName === 'testProxy') {
             var proxyInput = byId(root, 'ag-ns-input-proxyUrl');
             payload = { proxyUrl: proxyInput ? String(proxyInput.value || '').trim() : '' };
@@ -8878,6 +9385,27 @@ svg[hidden] {
       if (autoCompactWrap && autoCompactWrap.classList) {
         autoCompactWrap.classList.toggle('is-sub-disabled', !autoCompactOn);
       }
+    }
+
+    // Let the browser manage focus, light dismiss and Escape for in-context help.
+    for (const trigger of container.querySelectorAll?.('.ag-ns-help-anchor') || []) {
+      const explanation = byId(root, trigger.getAttribute('popovertarget'));
+      if (!explanation?.addEventListener) continue;
+      trigger.addEventListener('click', function (event) { event.stopPropagation(); });
+      explanation.addEventListener('toggle', function (event) {
+        const open = event.newState === 'open';
+        trigger.setAttribute('aria-expanded', String(open));
+        if (!open) return;
+        const { left, top, bottom, width } = trigger.getBoundingClientRect();
+        const w = explanation.offsetWidth;
+        const h = explanation.offsetHeight;
+        const bounds = trigger.closest('dialog')?.getBoundingClientRect();
+        const inset = bounds && bounds.width >= w + 20 ? bounds : { left: 0, right: window.innerWidth };
+        const x = Math.min(left + (width - w) / 2, inset.right - w - 10);
+        const y = bottom + h + 18 > window.innerHeight ? top - h - 6 : bottom + 6;
+        explanation.style.left = Math.max(inset.left + 10, x) + 'px';
+        explanation.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+      });
     }
 
     var switches = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-switch]') : [];
@@ -9321,6 +9849,131 @@ svg[hidden] {
     setTextById('ag-ns-btn-rescue-pos-off', extraCopy.panelRescuePosOff);
     setTextById('ag-ns-btn-rescue-pos-sidebar-nav', extraCopy.panelRescuePosSidebarNav);
     setTextById('ag-ns-btn-rescue-pos-sidebar-bar', extraCopy.panelRescuePosSidebarBar);
+    setTextById('ag-ns-title-composerDraftPersistenceEnabled', extraCopy.composerDraftPersistenceTitle);
+    var policy = settings.composerDraftPolicy || {};
+    var draftPolicyField = function (name) { return byId(root, 'ag-ns-draft-' + name); };
+    var draftOptions = draftPolicyField('options');
+    var draftMove = byId(root, 'ag-ns-btn-move-composer-drafts');
+    var draftOpen = byId(root, 'ag-ns-btn-open-composer-drafts');
+    var draftReset = byId(root, 'ag-ns-btn-reset-composer-drafts');
+    var draftPathEl = byId(root, 'ag-ns-draft-folder-path');
+    var draftClear = byId(root, 'ag-ns-btn-clear-composer-drafts');
+    var draftNote = byId(root, 'ag-ns-draft-folder-status');
+    var draftState = status.draftFolderState || {};
+    var draftMeta = settings.composerDraftMeta && typeof settings.composerDraftMeta === 'object' ? settings.composerDraftMeta : null;
+    var draftCountNum = Number.isFinite(Number(draftMeta?.draftCount)) ? Number(draftMeta.draftCount) : 0;
+    var draftMoving = draftState.kind === 'moving';
+    var savingDrafts = status.draftPolicyState === 'busy';
+    var draftActive = settings.composerDraftPersistenceEnabled === true;
+    setTextById('ag-ns-desc-composerDraftPersistenceEnabled', draftActive
+      ? (policy.includeAttachments ? extraCopy.draftFilesOn : extraCopy.draftTextOn)
+      : extraCopy.composerDraftPersistenceDesc);
+    if (draftOptions?.showModal) {
+      Object.assign(draftOptions.dataset, {
+        period: policy.autoSaveSeconds || 15, days: policy.maxAgeDays || 7, count: policy.maxEntries || 40,
+        mib: policy.maxMiB || 256, files: policy.includeAttachments === true
+      });
+      const labels = {
+        'manage-label': 'draftOptions', heading: 'draftOptions', info: 'draftWhat',
+        'label-interval': 'draftInterval', 'label-days': 'draftDays', 'label-count': 'draftCount',
+        'label-mib': 'draftCapacity', 'prune-hint': 'draftPruneHelp', warning: 'draftPruneHelp',
+        'file-label': 'draftAttachments', 'file-hint': 'draftFilesHelp', save: 'draftApply',
+        'reset-label': 'draftRecommended', 'location-hint': 'composerDraftHint',
+        'clear-label': 'composerDraftClearBtn', 'erase-yes': 'composerDraftClearBtn', 'erase-text': 'draftClearConfirm'
+      };
+      for (const name of Object.keys(labels)) setTextById('ag-ns-draft-' + name, extraCopy[labels[name]]);
+      for (const key of ['days', 'count', 'mib']) {
+        const description = extraCopy[labels['label-' + key]];
+        const input = draftPolicyField(key);
+        input.title = description + ' (' + input.min + '–' + input.max + ')';
+        for (const suffix of ['less', 'more']) {
+          const step = draftPolicyField(key + '-' + suffix);
+          step.setAttribute('aria-label', description + ' ' + step.textContent + Math.abs(Number(step.dataset.agDraftStep)));
+          step.disabled = savingDrafts || (suffix === 'less' ? input.valueAsNumber <= Number(input.min) : input.valueAsNumber >= Number(input.max));
+        }
+      }
+      const times = draftPolicyField('interval');
+      if (times.dataset.lang !== (settings.panelLanguage || 'en')) {
+        times.dataset.lang = settings.panelLanguage || 'en';
+        for (const radio of times.querySelectorAll('input')) {
+          const seconds = Number(radio.value);
+          const unit = seconds < 60 ? 'second' : 'minute';
+          const amount = seconds < 60 ? seconds : seconds / 60;
+          try {
+            radio.nextElementSibling.textContent =
+              new Intl.NumberFormat(times.dataset.lang, { style: 'unit', unit, unitDisplay: 'narrow' }).format(amount);
+          } catch { radio.nextElementSibling.textContent = seconds + ' s'; }
+        }
+      }
+      for (const control of draftOptions.querySelectorAll('input, #ag-ns-draft-recommended')) control.disabled = savingDrafts;
+      draftPolicyField('files').disabled = savingDrafts || !status.draftPickerAvailable;
+      draftPolicyField('save').disabled = savingDrafts || draftMoving;
+      draftPolicyField('manage').disabled = savingDrafts;
+      const feedback = draftPolicyField('feedback');
+      if (draftOptions.dataset.pending === '1' && status.draftPolicyState) {
+        feedback.dataset.state = status.draftPolicyState;
+        feedback.classList.toggle('is-error', status.draftPolicyState === 'failed');
+        setTextById('ag-ns-draft-feedback', savingDrafts ? '…' : status.draftPolicyState === 'saved' ? extraCopy.draftSaved : extraCopy.draftFailed);
+        if (!savingDrafts) {
+          draftOptions.dataset.pending = '0';
+          if (status.draftPolicyState === 'saved' && draftOptions.open) draftOptions.close();
+        }
+      }
+    }
+    if (draftMove) {
+      draftMove.disabled = draftMoving || savingDrafts || !status.draftPickerAvailable;
+      draftMove.setAttribute('aria-busy', String(draftMoving));
+      setTextById('ag-ns-btn-move-composer-drafts', draftCountNum > 0
+        ? (extraCopy.composerDraftMoveFolderBtn || extraCopy.composerDraftFolderBtn)
+        : (extraCopy.composerDraftSetFolderBtn || extraCopy.composerDraftFolderBtn));
+    }
+    if (draftOpen) {
+      draftOpen.disabled = draftMoving || savingDrafts || !status.draftPickerAvailable;
+      setTextById('ag-ns-btn-open-composer-drafts', extraCopy.composerDraftOpenBtn || 'Open folder');
+    }
+    if (draftReset) {
+      var isCustomDraftLoc = Boolean(draftMeta?.isCustom) || Boolean(draftMeta?.unavailable) || Boolean(draftMeta?.missingDir)
+        || (settings.composerDraftFolder && settings.composerDraftFolder !== 'default');
+      draftReset.hidden = !isCustomDraftLoc;
+      draftReset.disabled = draftMoving || savingDrafts || !status.draftPickerAvailable || !isCustomDraftLoc;
+      setTextById('ag-ns-btn-reset-composer-drafts', extraCopy.composerDraftResetBtn || 'Reset to default');
+    }
+    if (draftPathEl) {
+      var displayDir = String(draftMeta?.currentDir || '').trim();
+      draftPathEl.textContent = displayDir ? ((extraCopy.composerDraftPathLabel || 'Current folder') + ': ' + displayDir) : '';
+    }
+    if (draftClear) draftClear.disabled = draftMoving || savingDrafts;
+    if (draftNote) {
+      var draftFolder = settings.composerDraftFolder || 'default';
+      var draftLabel = draftFolder === 'default' ? extraCopy.composerDraftDefault
+        : (/^[A-Z]:$/.test(draftFolder) ? draftFolder + ' … ' : '') + extraCopy.composerDraftCustom;
+      var isMissingCustomDir = Boolean(draftMeta?.missingDir) || (draftFolder === 'unavailable' && Boolean(draftMeta?.isCustom));
+      var draftKind = draftState.kind || (draftFolder === 'pending' ? 'pending' : isMissingCustomDir ? 'missing' : draftFolder === 'unavailable' ? 'failed' : 'idle');
+      var draftErrText = {
+        permission_denied: extraCopy.composerDraftErrPermission,
+        file_locked: extraCopy.composerDraftErrLocked,
+        disk_full: extraCopy.composerDraftErrDiskFull,
+        path_not_found: extraCopy.composerDraftErrNotFound,
+        path_too_long: extraCopy.composerDraftErrPathTooLong,
+        invalid_folder: extraCopy.composerDraftErrInvalid,
+        symlink_unsafe: extraCopy.composerDraftErrSymlink,
+        upload_busy: extraCopy.composerDraftErrUploadBusy,
+        open_failed: extraCopy.composerDraftOpenFailed
+      }[draftState.errorCode || ''];
+      var draftText = (draftKind === 'failed' && draftErrText) ? draftErrText : ({
+        moving: extraCopy.composerDraftMoving, cancelled: extraCopy.composerDraftCancel,
+        moved: extraCopy.composerDraftMoved.replace('{n}', String(draftState.count || 0)),
+        same: extraCopy.composerDraftSame, failed: extraCopy.composerDraftFailed,
+        missing: extraCopy.composerDraftMissingDir || extraCopy.composerDraftErrNotFound,
+        occupied: extraCopy.composerDraftOccupied, pending: extraCopy.composerDraftPending,
+        unavailable: extraCopy.composerDraftUnavailable
+      }[draftKind] || (status.draftPickerAvailable ? '' : extraCopy.composerDraftUnavailable));
+      draftNote.setAttribute('data-state', draftKind);
+      draftNote.classList?.toggle?.('is-error', ['pending', 'failed', 'occupied', 'missing'].includes(draftKind));
+      draftNote.classList?.toggle?.('is-ok', draftKind === 'moved');
+      setTextById('ag-ns-draft-folder-label', draftLabel);
+      setTextById('ag-ns-draft-folder-status', draftText);
+    }
     setTextById('ag-ns-title-sidebarContextMenuMode', extraCopy.sidebarContextMenuModeTitle);
     var compatSupported = status.sidebarContextMenuCompatSupported !== false;
     setTextById(
@@ -16626,6 +17279,14 @@ svg[hidden] {
       targetId: 'ag-cg-row-typing-pulse',
       expandTarget: 'cg-advanced',
       keywords: ['typing pulse', '打字', '微脉冲', '呼吸反馈']
+    });
+    add({
+      id: 'bottombar.composerDraftPersistenceEnabled',
+      label: extra.composerDraftPersistenceTitle,
+      description: extra.draftOptions + ' · ' + extra.draftInterval + ' · ' + extra.draftAttachments,
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-composer-draft-persistence',
+      keywords: ['draft', 'composer', 'unsent', 'recovery', 'crash', '草稿', '防丢', '输入框', '恢复', '清空草稿', '选择文件夹', '草稿目录', '迁移草稿', 'draft folder', 'move drafts', '自动保存', '附件备份', '容量', '淘汰', 'autosave', 'retention', 'files']
     });
     add({
       id: 'composerGlow.reset',

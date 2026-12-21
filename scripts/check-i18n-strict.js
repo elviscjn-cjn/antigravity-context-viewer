@@ -38,6 +38,7 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/session-export.js': ['SESSION_EXPORT_I18N'],
   'src/renderer/context-menu-hub.js': ['CONTEXT_MENU_I18N'],
   'src/renderer/aux-file-tabs.js': ['AUX_FILE_TABS_I18N'],
+  'src/renderer/composer-drafts.js': ['COMPOSER_DRAFTS_I18N'],
   'src/renderer/sidebar-status.js': ['SIDEBAR_STATUS_I18N'],
   'src/renderer/code-block-collapse.js': ['CODE_COLLAPSE_I18N'],
   'src/renderer/compact-right-pane.js': ['COMPACT_I18N'],
@@ -122,6 +123,11 @@ const HARDCODED_ZH_ALLOWLIST = [
     file: 'src/renderer/composer-glow.js',
     pattern: /aria-label\*=|press\\s\+enter\\s\+to\\s\+send|\/send\|发送\|發送\/i/,
     reason: '定位宿主客户端输入框与发送按钮的 DOM 选择器及属性匹配正则'
+  },
+  {
+    file: 'src/renderer/composer-drafts.js',
+    pattern: /SEND_BTN_LABEL_RE/,
+    reason: '识别宿主聊天输入框原生发送按钮的多语种 DOM 探测正则'
   },
   {
     file: 'src/renderer/execution-trace.js',

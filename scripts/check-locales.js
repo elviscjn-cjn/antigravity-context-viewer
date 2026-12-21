@@ -173,6 +173,7 @@ function buildSourceCatalog() {
     ['session-export.js', 'SESSION_EXPORT_I18N', 'sessionExport'],
     ['context-menu-hub.js', 'CONTEXT_MENU_I18N', 'contextMenuHub'],
     ['aux-file-tabs.js', 'AUX_FILE_TABS_I18N', 'auxFileTabs'],
+    ['composer-drafts.js', 'COMPOSER_DRAFTS_I18N', 'composerDrafts'],
     ['sidebar-status.js', 'SIDEBAR_STATUS_I18N', 'sidebarStatus'],
     ['compact-right-pane.js', 'COMPACT_I18N', 'compactRightPane'],
     ['main.js', 'SESSION_FOUR_VIEWS_I18N', 'sessionFourViews'],
