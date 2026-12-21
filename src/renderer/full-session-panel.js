@@ -14766,13 +14766,16 @@
 
   /** 获取或创建共享跟随浮卡（优先挂在同一 ShadowRoot 下以共享 CSS） */
   function ensureTipEl(anchorEl) {
-    const root = anchorEl && anchorEl.getRootNode ? anchorEl.getRootNode() : document;
-    const mountParent = (root && root !== document && root.appendChild) ? root : document.body;
-    let tip = (root && root.getElementById ? root.getElementById('fsp-proto-tip') : null)
-      || (root && root.querySelector ? root.querySelector('#fsp-proto-tip') : null)
-      || (typeof document !== 'undefined' ? document.getElementById('fsp-proto-tip') : null);
-    if (!tip && typeof document !== 'undefined') {
-      tip = document.createElement('div');
+    const docObj = typeof document !== 'undefined' ? document : null;
+    const root = anchorEl && typeof anchorEl.getRootNode === 'function' ? anchorEl.getRootNode() : docObj;
+    const mountParent = (root && root !== docObj && typeof root.appendChild === 'function')
+      ? root
+      : (docObj && (docObj.body || docObj.documentElement));
+    let tip = (root && typeof root.getElementById === 'function' ? root.getElementById('fsp-proto-tip') : null)
+      || (root && typeof root.querySelector === 'function' ? root.querySelector('#fsp-proto-tip') : null)
+      || (docObj && typeof docObj.getElementById === 'function' ? docObj.getElementById('fsp-proto-tip') : null);
+    if (!tip && docObj && typeof docObj.createElement === 'function' && mountParent && typeof mountParent.appendChild === 'function') {
+      tip = docObj.createElement('div');
       tip.id = 'fsp-proto-tip';
       tip.className = 'fsp-proto-tip';
       tip.setAttribute('role', 'tooltip');
@@ -15857,9 +15860,10 @@
       const rawValStr = nil ? '—' : String(d.v(m));
       const bumped = prevKpiVals.has(d.k) && prevKpiVals.get(d.k) !== rawValStr;
       prevKpiVals.set(d.k, rawValStr);
+      const lvAttr = d.k === 'idle' ? ' data-fsp-lv="idle"' : '';
       const v = nil
-        ? '<b class="v nil">—</b>'
-        : `<b class="v${bumped ? ' fsp-kpi-bump' : ''}">${fmtValSmall(rawValStr)}</b>`;
+        ? `<b class="v nil"${lvAttr}>—</b>`
+        : `<b class="v${bumped ? ' fsp-kpi-bump' : ''}"${lvAttr}>${fmtValSmall(rawValStr)}</b>`;
       let sub = nil ? t('fsp.c01.waitFirst') : (tier === 'C' && d.subS ? d.subS(m) : d.sub(m));
       let pr = 0;
       if (d.k === 'ctx' && st.seg) {
@@ -17227,7 +17231,7 @@
       if (tier === 'XS') {
         cardEl.innerHTML = xsHTML(st.w);
       } else {
-        const showP = !!PULSE_H02[tier] && st.h >= 160;
+        const showP = !!PULSE_H02[tier] && st.h >= 160 && (subset().length > 0 || Boolean(st.range));
         const showF = tier !== 'C' && tier !== 'S' && st.h >= 200;
         const ph = showP ? PULSE_H02[tier] : 0;
         const tag = st.range && showP ? `<span class="rp-tag">${t('fsp.c02.brushTag', { a: st.range.a, b: st.range.b, n: subset().length })}</span>` : '';
@@ -26990,6 +26994,7 @@
     }
 
     function drawTicksCanvas(cv, t) {
+      if (!cv || typeof cv.getContext !== 'function') return;
       const W = Math.round(cv.clientWidth || 600), H = Math.round(cv.clientHeight || 120);
       if (W <= 2 || H <= 2) return;
       const dpr = Math.max(1, window.devicePixelRatio || 1);
