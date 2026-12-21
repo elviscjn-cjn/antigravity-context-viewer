@@ -1025,3 +1025,66 @@ test('Wave 4 (#8): Tier-1 virtual-env probe discovers VIRTUAL_ENV, uv, Poetry an
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Review regression: redirected NTFS Junction config root keeps Anti-Silence & Work-Steps rules working, standalone install fallback works, and marker injection is blocked', async () => {
+  const osMod = require('node:os');
+  const {
+    getAntiSilenceNudgeStatus,
+    applyAntiSilenceNudge,
+    disableAntiSilenceNudge,
+    inspectWorkStepsGeminiMd,
+    upsertWorkStepsGeminiMd,
+    removeWorkStepsGeminiMd,
+    installVisualExplainDeps,
+    buildVisualExplainRuleBlock
+  } = require('../lib/meter-rehydrate');
+  const tmpRoot = fs.mkdtempSync(path.join(osMod.tmpdir(), 'ag-ve-boost-'));
+  try {
+    // 1. Marker injection guard in pythonPath
+    const injected = buildVisualExplainRuleBlock({ hasPython: true, pythonPath: 'C:\\py\\python.exe --> evil' });
+    assert.equal(injected.includes('--> evil'), false);
+
+    // 2. Redirected ~/.gemini config root (Windows NTFS Junction / POSIX dir symlink) must NOT break Anti-Silence or Work-Steps
+    const realGemini = path.join(tmpRoot, 'real-gemini');
+    const linkedGemini = path.join(tmpRoot, 'linked-gemini');
+    const stateDir = path.join(tmpRoot, 'state');
+    fs.mkdirSync(realGemini, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.symlinkSync(realGemini, linkedGemini, process.platform === 'win32' ? 'junction' : 'dir');
+    const linkedMd = path.join(linkedGemini, 'GEMINI.md');
+    fs.writeFileSync(linkedMd, '# Existing User Rule\n', 'utf8');
+
+    const nudgeOpts = {
+      configDir: linkedGemini,
+      geminiMdPath: linkedMd,
+      stateDir,
+      _pythonProbe: () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' })
+    };
+    const stBefore = getAntiSilenceNudgeStatus(nudgeOpts);
+    assert.notEqual(stBefore.status, 'broken', 'redirected junction config root must not fail as unreadable');
+    assert.notEqual(stBefore.errorKey, 'rehydrate.err.ruleReadFailed');
+    const applied = applyAntiSilenceNudge(nudgeOpts);
+    assert.equal(applied.ok, true, `applyAntiSilenceNudge on redirected junction failed: ${JSON.stringify(applied)}`);
+    assert.equal(getAntiSilenceNudgeStatus(nudgeOpts).geminiMdManaged, true);
+    const disabled = disableAntiSilenceNudge(nudgeOpts);
+    assert.equal(disabled.ok, true);
+    assert.equal(getAntiSilenceNudgeStatus(nudgeOpts).geminiMdManaged, false);
+
+    const wsUp = upsertWorkStepsGeminiMd(linkedMd);
+    assert.equal(wsUp.changed, true);
+    assert.equal(inspectWorkStepsGeminiMd(linkedMd).managed, true);
+    const wsRm = removeWorkStepsGeminiMd(linkedMd);
+    assert.equal(wsRm.changed, true);
+    assert.equal(inspectWorkStepsGeminiMd(linkedMd).managed, false);
+
+    // 3. Standalone PR E installVisualExplainDeps must NOT crash with TypeError when meter-file-reveal lacks resolveLocalPathSafe
+    const missingPy = path.join(tmpRoot, 'no-such-python.exe');
+    const resMissing = await installVisualExplainDeps({ pythonPath: missingPy, packages: ['matplotlib'] });
+    assert.equal(resMissing.ok, false);
+    assert.notEqual(resMissing.reason, undefined);
+    const uncRes = await installVisualExplainDeps({ pythonPath: '\\\\evil-host\\share\\python.exe', packages: ['matplotlib'] });
+    assert.equal(uncRes.ok, false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

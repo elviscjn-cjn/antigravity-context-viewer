@@ -13,11 +13,36 @@
  */
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { pathToFileURL } = require('node:url');
 
-const DEFAULT_OUT_DIR = path.resolve(__dirname, '..', 'test-fixtures', 'dev-corpus');
+const REPO_ROOT = path.resolve(__dirname, '..');
+const DEFAULT_OUT_DIR = path.resolve(REPO_ROOT, 'test-fixtures', 'dev-corpus');
+
+function assertSafeOutDir(targetDir) {
+  const target = path.resolve(String(targetDir || ''));
+  const norm = process.platform === 'win32' ? target.toLowerCase() : target;
+  const blocked = [
+    path.parse(target).root,
+    REPO_ROOT,
+    os.homedir(),
+    os.tmpdir()
+  ].filter(Boolean).map(p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p)));
+  if (!target || path.dirname(target) === target || blocked.includes(norm)) {
+    throw new Error(`Refusing destructive fixture operation on protected path: ${target}`);
+  }
+  try {
+    const st = fs.lstatSync(target);
+    if (st.isSymbolicLink()) {
+      throw new Error(`Refusing destructive fixture operation on symlink/junction: ${target}`);
+    }
+  } catch (err) {
+    if (err && err.code !== 'ENOENT') throw err;
+  }
+  return target;
+}
 
 // Precomputed IEEE CRC32 table for valid PNG chunks (zero external deps)
 const CRC_TABLE = (() => {
@@ -198,6 +223,7 @@ function makeMinimalPdf() {
 function generateDevFixtures(options = {}) {
   const outDir = path.resolve(options.outDir || DEFAULT_OUT_DIR);
   if (options.clean && fs.existsSync(outDir)) {
+    assertSafeOutDir(outDir);
     fs.rmSync(outDir, { recursive: true, force: true });
   }
   const htmlDir = path.join(outDir, 'html');
@@ -283,7 +309,7 @@ function generateDevFixtures(options = {}) {
 }
 
 function removeDevFixtures(outDir = DEFAULT_OUT_DIR) {
-  const target = path.resolve(outDir || DEFAULT_OUT_DIR);
+  const target = assertSafeOutDir(outDir || DEFAULT_OUT_DIR);
   const existed = fs.existsSync(target);
   if (existed) {
     fs.rmSync(target, { recursive: true, force: true });
