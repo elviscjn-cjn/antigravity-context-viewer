@@ -197,8 +197,93 @@ const PANEL_LOCALE_BUNDLES = Object.assign(
 );
 const PANEL_LOCALIZED_DICT_CACHE = new Map();
 
+const _I18N_LRU_MISS = Symbol('i18n_lru_miss');
+function _createI18nLru(maxSize = 1024) {
+  const limit = Math.max(32, Number(maxSize) || 1024);
+  const store = new Map();
+  return {
+    get(key) {
+      if (!store.has(key)) return _I18N_LRU_MISS;
+      const val = store.get(key);
+      store.delete(key);
+      store.set(key, val);
+      return val;
+    },
+    set(key, val) {
+      if (store.has(key)) {
+        store.delete(key);
+      } else if (store.size >= limit) {
+        store.delete(store.keys().next().value);
+      }
+      store.set(key, val);
+      return val;
+    },
+    clear() {
+      store.clear();
+    },
+    get size() {
+      return store.size;
+    }
+  };
+}
+
+const _i18nTemplateLru = _createI18nLru(2048);
+const _i18nRtlLru = _createI18nLru(1024);
+
+function _compileI18nTemplate(templateStr) {
+  if (templateStr.indexOf('{') === -1) return null;
+  const useCache = templateStr.length <= 1024;
+  if (useCache) {
+    const hit = _i18nTemplateLru.get(templateStr);
+    if (hit !== _I18N_LRU_MISS) return hit;
+  }
+  const re = /\{(\w+)\}/g;
+  const literals = [];
+  const keys = [];
+  let lastIndex = 0;
+  let m;
+  while ((m = re.exec(templateStr)) !== null) {
+    literals.push(templateStr.slice(lastIndex, m.index));
+    keys.push(m[1]);
+    lastIndex = m.index + m[0].length;
+  }
+  if (keys.length === 0) {
+    return useCache ? _i18nTemplateLru.set(templateStr, null) : null;
+  }
+  literals.push(templateStr.slice(lastIndex));
+  const compiled = Object.freeze({
+    literals: Object.freeze(literals),
+    keys: Object.freeze(keys)
+  });
+  return useCache ? _i18nTemplateLru.set(templateStr, compiled) : compiled;
+}
+
+function _renderI18nTemplate(templateText, vars) {
+  const str = typeof templateText === 'string' ? templateText : String(templateText);
+  if (!vars || typeof vars !== 'object' || str.indexOf('{') === -1) return str;
+  const compiled = _compileI18nTemplate(str);
+  if (!compiled) return str;
+  const { literals, keys } = compiled;
+  let out = literals[0];
+  for (let i = 0; i < keys.length; i++) {
+    const val = vars[keys[i]];
+    if (val !== undefined && val !== null) out += String(val);
+    out += literals[i + 1];
+  }
+  return out;
+}
+
+function _isolateRtlCached(text, normLang) {
+  if (!RTL_PANEL_LANGUAGES.has(normLang) || typeof text !== 'string' || !text) return text;
+  if (text.length > 512) return isolateRtlNumericSegments(text, normLang);
+  const cacheKey = `${normLang}\0${text}`;
+  const hit = _i18nRtlLru.get(cacheKey);
+  if (hit !== _I18N_LRU_MISS) return hit;
+  return _i18nRtlLru.set(cacheKey, isolateRtlNumericSegments(text, normLang));
+}
+
 function lookupLocaleBundleValue(lang, key, enFallback = null) {
-  const norm = normalizePanelLanguage(lang);
+  const norm = VALID_PANEL_LANGUAGES.has(lang) ? lang : normalizePanelLanguage(lang);
   const bundle = PANEL_LOCALE_BUNDLES && PANEL_LOCALE_BUNDLES[norm];
   if (!bundle || typeof bundle !== 'object') return null;
   if (key && Object.prototype.hasOwnProperty.call(bundle, key)) {
@@ -254,7 +339,8 @@ function localizeDictForLang(lang, triDict, namespace = '') {
 }
 
 function translateUiPhrase(lang, zhCn, zhTw, en, vars = null) {
-  const norm = normalizePanelLanguage(lang || currentPanelLanguage);
+  const rawLang = lang || currentPanelLanguage;
+  const norm = VALID_PANEL_LANGUAGES.has(rawLang) ? rawLang : normalizePanelLanguage(rawLang);
   let text = '';
   if (norm === 'zh-CN') text = zhCn ?? en ?? '';
   else if (norm === 'zh-TW') text = zhTw ?? zhCn ?? en ?? '';
@@ -263,11 +349,9 @@ function translateUiPhrase(lang, zhCn, zhTw, en, vars = null) {
     const bundleHit = lookupLocaleBundleValue(norm, null, en) || lookupLocaleBundleValue(norm, null, zhCn);
     text = bundleHit != null ? bundleHit : (en ?? zhCn ?? '');
   }
-  text = String(text);
-  if (vars && typeof vars === 'object') {
-    text = text.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
-  }
-  return text;
+  const str = typeof text === 'string' ? text : String(text);
+  if (!vars || typeof vars !== 'object') return str;
+  return _renderI18nTemplate(str, vars);
 }
 
 try {
@@ -6310,7 +6394,8 @@ const PANEL_I18N = {
 };
 
 function tForLang(lang, key, vars = null) {
-  const norm = normalizePanelLanguage(lang || currentPanelLanguage);
+  const rawLang = lang || currentPanelLanguage;
+  const norm = VALID_PANEL_LANGUAGES.has(rawLang) ? rawLang : normalizePanelLanguage(rawLang);
   const entry = PANEL_I18N[key];
   let text = key;
   if (entry) {
@@ -6324,13 +6409,11 @@ function tForLang(lang, key, vars = null) {
     const directLoc = lookupLocaleBundleValue(norm, key, null);
     if (directLoc !== null && directLoc !== undefined) text = directLoc;
   }
-  if (vars && typeof vars === 'object') {
-    text = String(text).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+  if (!vars || typeof vars !== 'object') {
+    return RTL_PANEL_LANGUAGES.has(norm) ? _isolateRtlCached(text, norm) : text;
   }
-  if (isRtlPanelLanguage(norm)) {
-    text = isolateRtlNumericSegments(text, norm);
-  }
-  return text;
+  const rendered = _renderI18nTemplate(text, vars);
+  return RTL_PANEL_LANGUAGES.has(norm) ? _isolateRtlCached(rendered, norm) : rendered;
 }
 
 function t(key, vars = null) {
@@ -6339,41 +6422,51 @@ function t(key, vars = null) {
 
 function applyStaticPanelTranslations(rootNode = shadow) {
   if (!rootNode || typeof rootNode.querySelectorAll !== 'function') return;
+  const setAttrIfDiff = (node, attr, val) => {
+    if (typeof node.getAttribute === 'function' && node.getAttribute(attr) === val) return;
+    node.setAttribute(attr, val);
+  };
   for (const node of rootNode.querySelectorAll('[data-i18n]')) {
     const key = node.getAttribute('data-i18n');
-    if (key) node.textContent = t(key);
+    if (key) {
+      const next = t(key);
+      if (node.textContent !== next) node.textContent = next;
+    }
   }
   for (const node of rootNode.querySelectorAll('[data-i18n-html]')) {
     const key = node.getAttribute('data-i18n-html');
-    if (key) node.innerHTML = t(key);
+    if (key) {
+      const next = t(key);
+      if (node.innerHTML !== next) node.innerHTML = next;
+    }
   }
   for (const node of rootNode.querySelectorAll('[data-i18n-title]')) {
     const key = node.getAttribute('data-i18n-title');
-    if (key) node.setAttribute('title', t(key));
+    if (key) setAttrIfDiff(node, 'title', t(key));
   }
   for (const node of rootNode.querySelectorAll('[data-i18n-aria]')) {
     const key = node.getAttribute('data-i18n-aria');
-    if (key) node.setAttribute('aria-label', t(key));
+    if (key) setAttrIfDiff(node, 'aria-label', t(key));
   }
   for (const node of rootNode.querySelectorAll('[data-i18n-aria-label]')) {
     const key = node.getAttribute('data-i18n-aria-label');
-    if (key) node.setAttribute('aria-label', t(key));
+    if (key) setAttrIfDiff(node, 'aria-label', t(key));
   }
   for (const node of rootNode.querySelectorAll('[data-i18n-color-label]')) {
     const key = node.getAttribute('data-i18n-color-label');
-    if (key) node.setAttribute('data-color-label', t(key));
+    if (key) setAttrIfDiff(node, 'data-color-label', t(key));
   }
   for (const node of rootNode.querySelectorAll('[data-i18n-placeholder]')) {
     const key = node.getAttribute('data-i18n-placeholder');
-    if (key) node.setAttribute('placeholder', t(key));
+    if (key) setAttrIfDiff(node, 'placeholder', t(key));
   }
   for (const node of rootNode.querySelectorAll('[data-i18n-label]')) {
     const key = node.getAttribute('data-i18n-label');
-    if (key) node.setAttribute('label', t(key));
+    if (key) setAttrIfDiff(node, 'label', t(key));
   }
   for (const node of rootNode.querySelectorAll('[data-i18n-tooltip]')) {
     const key = node.getAttribute('data-i18n-tooltip');
-    if (key) node.setAttribute('data-tooltip', t(key));
+    if (key) setAttrIfDiff(node, 'data-tooltip', t(key));
   }
 }
 

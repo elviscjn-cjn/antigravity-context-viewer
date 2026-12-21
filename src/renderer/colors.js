@@ -238,6 +238,47 @@ function restoreAppearancePreferences(prefs) {
 }
 
 // 色彩空间转换与格式化工具（HEX <-> RGB <-> HSV <-> HSL）
+const _COLOR_LRU_MISS = Symbol('color_lru_miss');
+function _createColorLruCache(maxSize = 512) {
+  const limit = Math.max(16, Number(maxSize) || 512);
+  const store = new Map();
+  return {
+    get(key) {
+      if (!store.has(key)) return _COLOR_LRU_MISS;
+      const val = store.get(key);
+      store.delete(key);
+      store.set(key, val);
+      return val;
+    },
+    set(key, val) {
+      if (store.has(key)) {
+        store.delete(key);
+      } else if (store.size >= limit) {
+        const oldestKey = store.keys().next().value;
+        store.delete(oldestKey);
+      }
+      store.set(key, val);
+      return val;
+    },
+    clear() {
+      store.clear();
+    },
+    get size() {
+      return store.size;
+    }
+  };
+}
+
+const _lruNormalizeHex = _createColorLruCache(1024);
+const _lruHexToRgb = _createColorLruCache(1024);
+const _lruSrgbLuminance = _createColorLruCache(1024);
+const _lruContrastRatio = _createColorLruCache(1024);
+const _lruInterpolateHex = _createColorLruCache(512);
+const _lruSolveContrast = _createColorLruCache(1024);
+const _lruAccentTokens = _createColorLruCache(512);
+const _lruPoolDeriveLight = _createColorLruCache(512);
+const _lruPoolRamp = _createColorLruCache(512);
+
 function clampNum(n, min, max) {
   return Math.min(max, Math.max(min, Number.isFinite(n) ? n : min));
 }
@@ -247,14 +288,29 @@ function rgbToHex(r, g, b) {
   return `#${to2(r)}${to2(g)}${to2(b)}`;
 }
 
-function hexToRgb(hexStr) {
+function _hexToRgbReadonly(hexStr) {
   if (!hexStr || typeof hexStr !== 'string') return null;
+  const useCache = hexStr.length <= 64;
+  if (useCache) {
+    const hit = _lruHexToRgb.get(hexStr);
+    if (hit !== _COLOR_LRU_MISS) return hit;
+  }
   const clean = hexStr.trim().replace(/^#/, '');
-  if (!/^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(clean)) return null;
-  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+  if (!/^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(clean)) {
+    return useCache ? _lruHexToRgb.set(hexStr, null) : null;
+  }
+  const full = clean.length === 3 ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2] : clean;
   const num = parseInt(full, 16);
-  if (Number.isNaN(num)) return null;
-  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+  if (Number.isNaN(num)) {
+    return useCache ? _lruHexToRgb.set(hexStr, null) : null;
+  }
+  const frozen = Object.freeze({ r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 });
+  return useCache ? _lruHexToRgb.set(hexStr, frozen) : frozen;
+}
+
+function hexToRgb(hexStr) {
+  const hit = _hexToRgbReadonly(hexStr);
+  return hit ? { r: hit.r, g: hit.g, b: hit.b } : null;
 }
 
 function hslToRgb(h, s, l) {
@@ -399,8 +455,7 @@ function oklabToRgb(L, a, b) {
   };
 }
 
-function normalizeHex(input) {
-  if (!input || typeof input !== 'string') return null;
+function _normalizeHexUncached(input) {
   const s = input.trim();
   if (!s || /^transparent$/i.test(s)) return null;
   if (s.startsWith('#')) {
@@ -416,7 +471,7 @@ function normalizeHex(input) {
       return `#${cleanHex.slice(0, 6)}`.toLowerCase();
     }
   }
-  const direct = hexToRgb(s);
+  const direct = _hexToRgbReadonly(s);
   if (direct) return rgbToHex(direct.r, direct.g, direct.b);
   if (/^color-mix\(/i.test(s)) {
     const mixed = evalColorMixSrgb(s);
@@ -462,6 +517,14 @@ function normalizeHex(input) {
     return rgbToHex(rgb.r, rgb.g, rgb.b);
   }
   return null;
+}
+
+function normalizeHex(input) {
+  if (!input || typeof input !== 'string') return null;
+  if (input.length > 256) return _normalizeHexUncached(input);
+  const hit = _lruNormalizeHex.get(input);
+  if (hit !== _COLOR_LRU_MISS) return hit;
+  return _lruNormalizeHex.set(input, _normalizeHexUncached(input));
 }
 
 function rgbToHsv(r, g, b) {
@@ -516,14 +579,21 @@ function rgbToHsl(r, g, b) {
 }
 
 function interpolateHex(hexA, hexB, t) {
-  const a = hexToRgb(hexA) || { r: 39, g: 39, b: 42 };
-  const b = hexToRgb(hexB) || { r: 50, g: 116, b: 246 };
   const ratio = clampNum(t, 0, 1);
-  return rgbToHex(
+  const useCache = typeof hexA === 'string' && typeof hexB === 'string' && hexA.length <= 32 && hexB.length <= 32;
+  const cacheKey = useCache ? `${hexA}\0${hexB}\0${ratio}` : '';
+  if (useCache) {
+    const hit = _lruInterpolateHex.get(cacheKey);
+    if (hit !== _COLOR_LRU_MISS) return hit;
+  }
+  const a = _hexToRgbReadonly(hexA) || { r: 39, g: 39, b: 42 };
+  const b = _hexToRgbReadonly(hexB) || { r: 50, g: 116, b: 246 };
+  const out = rgbToHex(
     a.r + (b.r - a.r) * ratio,
     a.g + (b.g - a.g) * ratio,
     a.b + (b.b - a.b) * ratio
   );
+  return useCache ? _lruInterpolateHex.set(cacheKey, out) : out;
 }
 
 let currentThemeMode = 'auto';
@@ -533,7 +603,7 @@ try {
 
 function parseRgbLuminance(colorStr) {
   if (!colorStr || typeof colorStr !== 'string') return null;
-  const rgb = hexToRgb(normalizeHex(colorStr));
+  const rgb = _hexToRgbReadonly(normalizeHex(colorStr));
   if (rgb) return (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
   return null;
 }
@@ -608,7 +678,7 @@ function getActiveHostThemeSeeds(isLight) {
 }
 
 function isStockHostSurface(hex) {
-  const rgb = hexToRgb(hex);
+  const rgb = _hexToRgbReadonly(hex);
   if (!rgb) return false;
   const lo = Math.min(rgb.r, rgb.g, rgb.b);
   const hi = Math.max(rgb.r, rgb.g, rgb.b);
@@ -678,20 +748,30 @@ function prefersDarkPanelInk(bg) {
 
 function solveContrastColor(preferredHex, targetAnchorHex, surfaces, minRatio = 4.5) {
   const safePref = normalizeHex(preferredHex);
-  const surfaceList = Array.from(new Set((Array.isArray(surfaces) ? surfaces : [surfaces])
-    .map((s) => normalizeHex(s))
-    .filter(Boolean)));
-  if (!safePref) return normalizeHex(targetAnchorHex) || '#ffffff';
-  if (surfaceList.length === 0) return safePref;
+  const primaryAnchor = normalizeHex(targetAnchorHex) || '#ffffff';
+  if (!safePref) return primaryAnchor;
+  const rawList = Array.isArray(surfaces) ? surfaces : [surfaces];
+  const surfaceSet = new Set();
+  for (let i = 0; i < rawList.length; i++) {
+    const norm = normalizeHex(rawList[i]);
+    if (norm) surfaceSet.add(norm);
+  }
+  if (surfaceSet.size === 0) return safePref;
+  const surfaceList = Array.from(surfaceSet);
+  const sortedKeyPart = surfaceList.length > 1 ? surfaceList.slice().sort().join(',') : surfaceList[0];
+  const cacheKey = `${safePref}|${primaryAnchor}|${minRatio}|${sortedKeyPart}`;
+  const hit = _lruSolveContrast.get(cacheKey);
+  if (hit !== _COLOR_LRU_MISS) return hit;
+
   const worstRatio = (hex) => {
     let min = Infinity;
-    for (const surf of surfaceList) {
-      const r = computeContrastRatio(hex, surf);
+    for (let i = 0; i < surfaceList.length; i++) {
+      const r = computeContrastRatio(hex, surfaceList[i]);
       if (r < min) min = r;
     }
     return min;
   };
-  if (worstRatio(safePref) >= minRatio) return safePref;
+  if (worstRatio(safePref) >= minRatio) return _lruSolveContrast.set(cacheKey, safePref);
   const trySolveToward = (anchorHex) => {
     const anchor = normalizeHex(anchorHex);
     if (!anchor) return null;
@@ -711,14 +791,14 @@ function solveContrastColor(preferredHex, targetAnchorHex, surfaces, minRatio = 
     }
     return best;
   };
-  const primaryAnchor = normalizeHex(targetAnchorHex) || '#ffffff';
   const primarySolved = trySolveToward(primaryAnchor);
-  if (primarySolved) return primarySolved;
+  if (primarySolved) return _lruSolveContrast.set(cacheKey, primarySolved);
   const altAnchor = primaryAnchor === '#ffffff' ? '#000000' : '#ffffff';
   const altSolved = trySolveToward(altAnchor);
-  if (altSolved) return altSolved;
+  if (altSolved) return _lruSolveContrast.set(cacheKey, altSolved);
   // Choose whichever pole yields the maximum worst-case contrast across all surfaces.
-  return worstRatio('#ffffff') >= worstRatio('#000000') ? '#ffffff' : '#000000';
+  const poleResult = worstRatio('#ffffff') >= worstRatio('#000000') ? '#ffffff' : '#000000';
+  return _lruSolveContrast.set(cacheKey, poleResult);
 }
 
 function resolveHostThemeSurfaceTokens(isLight) {
@@ -1278,22 +1358,37 @@ function poolHex(rgb) {
   return `#${h(rgb.r)}${h(rgb.g)}${h(rgb.b)}`.toUpperCase();
 }
 function poolDeriveLight(hex) {
-  const rgb = hexToRgb(hex);
+  if (typeof hex === 'string' && hex.length <= 32) {
+    const hit = _lruPoolDeriveLight.get(hex);
+    if (hit !== _COLOR_LRU_MISS) return hit;
+  }
+  const rgb = _hexToRgbReadonly(hex);
   if (!rgb) return hex;
   const hsl = poolRgbToHsl(rgb.r, rgb.g, rgb.b);
   const drop = 5 + 0.30 * Math.max(0, hsl.l - 22);
-  return poolHex(poolHslToRgb(hsl.h, Math.min(90, hsl.s * 1.02), Math.max(18, Math.min(92, hsl.l - drop))));
+  const out = poolHex(poolHslToRgb(hsl.h, Math.min(90, hsl.s * 1.02), Math.max(18, Math.min(92, hsl.l - drop))));
+  if (typeof hex === 'string' && hex.length <= 32) _lruPoolDeriveLight.set(hex, out);
+  return out;
 }
 function buildPoolRampInput(hex) {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return null;
+  if (typeof hex === 'string' && hex.length <= 32) {
+    const hit = _lruPoolRamp.get(hex);
+    if (hit !== _COLOR_LRU_MISS) return hit ? hit.slice() : null;
+  }
+  const rgb = _hexToRgbReadonly(hex);
+  if (!rgb) {
+    if (typeof hex === 'string' && hex.length <= 32) _lruPoolRamp.set(hex, null);
+    return null;
+  }
   const hsl = poolRgbToHsl(rgb.r, rgb.g, rgb.b);
   const steps = [];
   for (let i = 0; i < 9; i += 1) {
     const lightness = 88 - (i * (88 - 38)) / 8;
     steps.push(poolHex(poolHslToRgb(hsl.h, Math.max(35, Math.min(88, hsl.s)), lightness)));
   }
-  return steps;
+  const frozen = Object.freeze(steps);
+  if (typeof hex === 'string' && hex.length <= 32) _lruPoolRamp.set(hex, frozen);
+  return frozen.slice();
 }
 function paintPoolRowPreview(paletteId, hex) {
   try {
@@ -1418,47 +1513,72 @@ let lastAppliedHostSeedsSig = '';
 let hostThemeReadSequence = 0;
 
 function computeSrgbRelativeLuminance(hex) {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return 0.5;
+  const useCache = typeof hex === 'string' && hex.length <= 32;
+  if (useCache) {
+    const hit = _lruSrgbLuminance.get(hex);
+    if (hit !== _COLOR_LRU_MISS) return hit;
+  }
+  const rgb = _hexToRgbReadonly(hex);
+  if (!rgb) return useCache ? _lruSrgbLuminance.set(hex, 0.5) : 0.5;
   const toLinear = (v) => {
     const s = v / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   };
-  return 0.2126 * toLinear(rgb.r) + 0.7152 * toLinear(rgb.g) + 0.0722 * toLinear(rgb.b);
+  const lum = 0.2126 * toLinear(rgb.r) + 0.7152 * toLinear(rgb.g) + 0.0722 * toLinear(rgb.b);
+  return useCache ? _lruSrgbLuminance.set(hex, lum) : lum;
 }
 
 function computeContrastRatio(hexA, hexB) {
+  const useCache = typeof hexA === 'string' && typeof hexB === 'string' && hexA.length <= 32 && hexB.length <= 32;
+  const cacheKey = useCache ? (hexA <= hexB ? `${hexA}\0${hexB}` : `${hexB}\0${hexA}`) : '';
+  if (useCache) {
+    const hit = _lruContrastRatio.get(cacheKey);
+    if (hit !== _COLOR_LRU_MISS) return hit;
+  }
   const la = computeSrgbRelativeLuminance(hexA);
   const lb = computeSrgbRelativeLuminance(hexB);
   const hi = Math.max(la, lb);
   const lo = Math.min(la, lb);
-  return (hi + 0.05) / (lo + 0.05);
+  const ratio = (hi + 0.05) / (lo + 0.05);
+  return useCache ? _lruContrastRatio.set(cacheKey, ratio) : ratio;
 }
 
 function computeAccentContrastTokens(accentHex, activeTheme = 'dark', panel = {}) {
   const safeAccent = normalizeHex(accentHex) || '#3274f6';
   const isLight = activeTheme === 'light';
+  const p = panel && typeof panel === 'object' ? panel : {};
+  const surfaceBg = normalizeHex(p.bg) || (isLight ? '#ffffff' : '#181818');
+  const pFg = normalizeHex(p.fg) || '';
+  const pCard = normalizeHex(p.card) || '';
+  const pSurface = normalizeHex(p.surface) || '';
+  const pElevated = normalizeHex(p.elevated) || '';
+  const pPopoverBg = normalizeHex(p.popoverBg) || '';
+  const pRowBg = normalizeHex(p.rowBg) || '';
+  const pOnAccent = p.onAccent ? String(p.onAccent) : '';
+  const cacheKey = `${safeAccent}|${isLight ? 1 : 0}|${surfaceBg}|${pFg}|${pCard}|${pSurface}|${pElevated}|${pPopoverBg}|${pRowBg}|${pOnAccent}`;
+  const cached = _lruAccentTokens.get(cacheKey);
+  if (cached !== _COLOR_LRU_MISS) {
+    return { ...cached };
+  }
+
   const lum = computeSrgbRelativeLuminance(safeAccent);
   const whiteContrast = computeContrastRatio(safeAccent, '#ffffff');
   const darkContrast = computeContrastRatio(safeAccent, '#111114');
-  // 严格按 WCAG AA >= 4.5:1 对比度为强调色底选配前景色（白/深灰）
-  const fg = panel.onAccent && computeContrastRatio(panel.onAccent, safeAccent) >= 4.5
-    ? panel.onAccent : whiteContrast >= 4.5 ? '#ffffff' : darkContrast >= 4.5 ? '#111114' : '#000000';
+  // 按 WCAG AA >= 4.5:1 对比度为强调色底选配前景色（白/深灰）
+  const fg = p.onAccent && computeContrastRatio(p.onAccent, safeAccent) >= 4.5
+    ? p.onAccent : whiteContrast >= 4.5 ? '#ffffff' : darkContrast >= 4.5 ? '#111114' : '#000000';
   const knob = lum > 0.68 ? '#18181b' : '#ffffff';
 
-  const surfaceBg = normalizeHex(panel.bg) || (isLight ? '#ffffff' : '#181818');
   const paper = prefersDarkPanelInk(surfaceBg);
-  const anchor = normalizeHex(panel.fg) || (paper ? '#111114' : '#ffffff');
+  const anchor = pFg || (paper ? '#111114' : '#ffffff');
   const pole = paper ? '#000000' : '#ffffff';
-  const surfaceList = [surfaceBg, panel.card, panel.surface, panel.elevated, panel.popoverBg, panel.rowBg]
-    .map((s) => normalizeHex(s))
-    .filter(Boolean);
+  const surfaceList = [surfaceBg, pCard, pSurface, pElevated, pPopoverBg, pRowBg].filter(Boolean);
 
   // 选中胶囊/药丸专用实色软底：与承载面（popover/card/bg）混合，避免低透明叠加导致串色
-  const softBase = normalizeHex(panel.popoverBg) || normalizeHex(panel.card) || surfaceBg;
+  const softBase = pPopoverBg || pCard || surfaceBg;
   const softBg = interpolateHex(softBase, safeAccent, paper ? 0.14 : 0.22);
 
-  // 强调描边：在全部宿主表面与软底周围数学保证 >= 3.2:1 非文本对比度（解决白底荧光黄/暗底深蓝隐身）
+  // 强调描边：在全部宿主表面与软底周围保持 >= 3.2:1 非文本对比度（解决白底荧光黄/暗底深蓝隐身）
   const border = solveContrastColor(safeAccent, pole, surfaceList, 3.2);
 
   // 软底前景色：保证在 softBg、popoverBg、card 与 bg 上均 >= 4.8:1
@@ -1468,10 +1588,12 @@ function computeAccentContrastTokens(accentHex, activeTheme = 'dark', panel = {}
   const onSoft = solveContrastColor(onSoftPreferred, pole, [softBg, ...surfaceList], 4.8);
 
   // 文字与徽标前景色：优先保留原强调色（若已在 bg 与 card 上满足 WCAG AA >= 4.5:1），否则沿高对比方向二分收敛
-  const textSurfaces = [surfaceBg, panel.card].map((s) => normalizeHex(s)).filter(Boolean);
+  const textSurfaces = [surfaceBg, pCard].filter(Boolean);
   const textColor = solveContrastColor(safeAccent, anchor, textSurfaces, 4.5);
 
-  return { accent: safeAccent, fg, border, knob, text: textColor, softBg, onSoft, lum };
+  const frozen = Object.freeze({ accent: safeAccent, fg, border, knob, text: textColor, softBg, onSoft, lum });
+  _lruAccentTokens.set(cacheKey, frozen);
+  return { ...frozen };
 }
 
 const HOST_PRIMARY_ACCENT_VARS = ['--ag-accent-override', '--primary', '--color-primary'];
