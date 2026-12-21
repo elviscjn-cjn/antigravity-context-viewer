@@ -5048,7 +5048,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 6px 8px;
       margin-top: 8px;
       padding-top: 7px;
       border-top: 1px solid var(--ag-cp-line);
@@ -8982,10 +8983,16 @@
           || (typeof window !== 'undefined' && window.AGStarFounderBadge)
           || null;
         if (starApi && typeof starApi.buildCompactCornerBadgeEl === 'function' && typeof opts.getStarBadgeState === 'function') {
+          const runtimeMeta = typeof opts.getStarBadgeRuntime === 'function' ? (opts.getStarBadgeRuntime() || {}) : {};
           const starNode = starApi.buildCompactCornerBadgeEl(doc, opts.getStarBadgeState(), {
             t: opts.translate,
             locale: lang,
+            oneClickStarAvailable: Boolean(runtimeMeta.oneClickStarAvailable),
+            detectedGithubUser: runtimeMeta.detectedGithubUser || null,
             onOpenRepo: () => { try { opts.onOpenRepo?.(); } catch { } },
+            onOneClickStar: typeof opts.onOneClickStar === 'function'
+              ? () => { try { opts.onOneClickStar?.(); } catch { } }
+              : null,
             onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } }
           });
           if (starNode) foot.appendChild(starNode);

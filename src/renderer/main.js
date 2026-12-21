@@ -44445,6 +44445,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let starBadgeStatusMessage = '';
   let starBadgeStatusTone = '';
   let starBadgeReturnSource = null;
+  let starBadgeOneClickAvailable = false;
+  let starBadgeDetectedUser = null;
   let starBadgePanelCtrl = null;
   let starBadgeDocumentStyleInjected = false;
 
@@ -44489,7 +44491,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       starBadgePanelCtrl.render(starBadgeState, {
         busy: starBadgeBusy,
         statusMessage: starBadgeStatusMessage,
-        statusTone: starBadgeStatusTone
+        statusTone: starBadgeStatusTone,
+        oneClickStarAvailable: starBadgeOneClickAvailable,
+        detectedGithubUser: starBadgeDetectedUser
       });
     }
     try { syncHostSettingsUi(); } catch { }
@@ -44543,8 +44547,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         liveBody: { force: Boolean(opts.force), offlineOnly: Boolean(opts.offlineOnly) }
       });
       const res = out?.result;
+      if (res && typeof res === 'object') {
+        if (typeof res.oneClickStarAvailable === 'boolean') {
+          starBadgeOneClickAvailable = res.oneClickStarAvailable;
+        }
+        if (typeof res.detectedGithubUser === 'string' && res.detectedGithubUser.trim()) {
+          starBadgeDetectedUser = res.detectedGithubUser.trim();
+        } else if (res.oneClickStarAvailable === false) {
+          starBadgeDetectedUser = null;
+        }
+      }
       if (res && res.starBadge && typeof res.starBadge === 'object') {
         applyStarBadgeState(res.starBadge, { persist: false, fromHostRestore: true });
+      } else {
+        renderAllStarBadgeViews();
       }
       return res || { ok: true, starBadge: { ...starBadgeState }, degraded: true };
     } catch {
@@ -44556,22 +44572,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   async function verifyStarBadgeFromUi(payload = {}) {
     if (starBadgeBusy) return null;
-    const username = String(payload?.username || '').trim();
+    const oneClick = Boolean(payload && payload.oneClick === true);
+    const username = oneClick ? '' : String(payload?.username || '').trim();
     const activateTheme = Boolean(payload?.activateTheme === true || starBadgeReturnSource);
     starBadgeBusy = true;
     starBadgeStatusMessage = t('starBadge.card.verifying');
     starBadgeStatusTone = '';
     renderAllStarBadgeViews();
     try {
+      const reqBody = oneClick
+        ? { oneClick: true, activateTheme }
+        : { username, activateTheme };
       const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.verifyStarBadge === 'function')
-        ? () => window.contextMeterAPI.verifyStarBadge({ username, activateTheme })
+        ? () => window.contextMeterAPI.verifyStarBadge(reqBody)
         : null;
       let res = null;
       if (ipcFn || hasLiveHttpBridge()) {
         const out = await callBackendWithPriority({
           ipcCall: ipcFn,
           liveRoute: '/star-badge-verify',
-          liveBody: { username, activateTheme }
+          liveBody: reqBody
         });
         res = out?.result || null;
       } else {
@@ -44671,11 +44691,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       t,
       getLocale: () => getPanelDateLocale(),
       initialBadge: starBadgeState,
+      oneClickStarAvailable: starBadgeOneClickAvailable,
+      detectedGithubUser: starBadgeDetectedUser,
       onOpenRepo: () => openGithubRepo(),
       onVerify: (p) => void verifyStarBadgeFromUi(p),
+      onOneClickStar: () => void verifyStarBadgeFromUi({ oneClick: true }),
       onToggleTheme: () => toggleFounderGoldThemeFromUi()
     });
-    starBadgePanelCtrl.render(starBadgeState);
+    starBadgePanelCtrl.render(starBadgeState, {
+      oneClickStarAvailable: starBadgeOneClickAvailable,
+      detectedGithubUser: starBadgeDetectedUser
+    });
     activeDisposers.add(() => {
       try { starBadgePanelCtrl?.dispose?.(); } catch { }
       starBadgePanelCtrl = null;
@@ -49281,7 +49307,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               busy: starBadgeBusy,
               statusMessage: starBadgeStatusMessage,
               statusTone: starBadgeStatusTone,
-              returnSource: starBadgeReturnSource
+              returnSource: starBadgeReturnSource,
+              oneClickStarAvailable: starBadgeOneClickAvailable,
+              detectedGithubUser: starBadgeDetectedUser
             },
             quotaProbe: quotaProbeUi,
             typingPredictorDiagnostics: (typingPredictorCtrl && typeof typingPredictorCtrl.getDiagnostics === 'function')
@@ -50355,6 +50383,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (actionName === 'starBadgeVerify') {
           void verifyStarBadgeFromUi(payload || {});
+          return;
+        }
+        if (actionName === 'starBadgeOneClickStar') {
+          void verifyStarBadgeFromUi({ oneClick: true });
           return;
         }
         if (actionName === 'starBadgeToggleTheme') {
@@ -52325,7 +52357,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       compactRightPaneCtrl = cpApi.createCompactRightPaneController({
         translate: t,
         getStarBadgeState: () => ({ ...starBadgeState }),
+        getStarBadgeRuntime: () => ({
+          oneClickStarAvailable: starBadgeOneClickAvailable,
+          detectedGithubUser: starBadgeDetectedUser
+        }),
         onOpenRepo: () => openGithubRepo(),
+        onOneClickStar: () => void verifyStarBadgeFromUi({ oneClick: true }),
         onOpenStarSettings: () => {
           hostSettingsCtrl?.openHostSettingsPage?.({
             page: 'settings',

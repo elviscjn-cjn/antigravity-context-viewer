@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const http = require('node:http');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -154,7 +155,7 @@ function createMiniDom() {
         focus() { doc.activeElement = el; },
         select() {},
         scrollIntoView() { el._scrolledIntoView = true; },
-        querySelector(sel) {
+        querySelectorAll(sel) {
           const all = [];
           const walk = (n) => {
             for (const c of n.children || []) {
@@ -169,13 +170,17 @@ function createMiniDom() {
             const attrMatch = s.match(/^\[([^=\]]+)="([^"]*)"\]$/);
             if (attrMatch) return node.getAttribute(attrMatch[1]) === attrMatch[2];
             if (s === 'input.ag-star-input') return node.tagName === 'INPUT' && node.classList.contains('ag-star-input');
+            if (/^[a-zA-Z]+$/.test(s)) return node.tagName === s.toUpperCase();
             return false;
           };
           if (sel.includes(' ')) {
             const parts = sel.split(/\s+/).filter(Boolean);
-            return all.find((n) => matchOne(n, parts[parts.length - 1])) || null;
+            return all.filter((n) => matchOne(n, parts[parts.length - 1]));
           }
-          return all.find((n) => matchOne(n, sel)) || null;
+          return all.filter((n) => matchOne(n, sel));
+        },
+        querySelector(sel) {
+          return el.querySelectorAll(sel)[0] || null;
         }
       };
       return el;
@@ -295,15 +300,16 @@ test('2. 已 Star 新账号领取成功、编号锁定、<=5000 创始金徽章�
     assert.equal(res.starBadge.badgeNumber, 3201);
     assert.equal(res.starBadge.tier, 'founder');
 
-    // 前端视图模型显示创始成员金色徽章
+    // 前端视图模型显示创世铭牌 4 位编号
     const zhT = (k, p) => {
-      const map = { 'starBadge.badge.founder': '✦ 创始成员 #{num}' };
+      const map = { 'starBadge.badge.founder': '✦ 创世铭牌 NO.{num}' };
       return (map[k] || k).replace('{num}', p?.num ?? '');
     };
     const vm = starBadgeUi.buildStarBadgeViewModel(res.starBadge, { t: zhT });
     assert.equal(vm.mode, 'claimed');
     assert.equal(vm.isFounder, true);
-    assert.equal(vm.badgeLabel, '✦ 创始成员 #3201');
+    assert.equal(vm.badgeLabel, '✦ 创世铭牌 NO.3201');
+    assert.equal(fs.existsSync(path.join(tmp.dir, starBadgeBackend.CYBER_NAMEPLATE_SEAL_FILENAME)), true);
 
     // 解锁后可以自由开关专属流光金主题与输入框 founders-gold 预设
     collector.savePluginSettings({
@@ -438,11 +444,11 @@ test('4. 超过 5,000 Star 后新领取用户分档为 early 普通早期成员�
     assert.equal(res.badgeNumber, 5120);
     assert.equal(res.tier, 'early');
 
-    const zhT = (k, p) => (k === 'starBadge.badge.early' ? `◈ 早期成员 #${p.num}` : k);
+    const zhT = (k, p) => (k === 'starBadge.badge.early' ? `◈ 纪念铭牌 NO.${p.num}` : k);
     const vm = starBadgeUi.buildStarBadgeViewModel(res.starBadge, { t: zhT });
     assert.equal(vm.mode, 'claimed');
     assert.equal(vm.isFounder, false);
-    assert.equal(vm.badgeLabel, '◈ 早期成员 #5120');
+    assert.equal(vm.badgeLabel, '◈ 纪念铭牌 NO.5120');
   } finally {
     await srv.close();
     tmp.cleanup();
@@ -600,12 +606,12 @@ test('6. 6 小时缓存命中零请求；离线断网与 403 限流静默降级�
     assert.equal(sOffline.remainingFounderSlots, null);
 
     const offlineVm = starBadgeUi.buildStarBadgeViewModel(sOffline.starBadge, {
-      t: (k) => (k === 'starBadge.corner.offline' ? '★ GitHub · 早期徽章' : k)
+      t: (k) => (k === 'starBadge.corner.offline' ? '★ 求求你点个 Star 吧' : k)
     });
     assert.equal(offlineVm.mode, 'unclaimed-offline');
     assert.equal(offlineVm.hasNumericCount, false);
     assert.equal(offlineVm.showProgress, false);
-    assert.equal(offlineVm.starsLabel, '★ GitHub · 早期徽章');
+    assert.equal(offlineVm.starsLabel, '★ 求求你点个 Star 吧');
     assert.equal(/\d/.test(offlineVm.starsLabel), false, '离线无缓存时绝不能显示任何假数字');
   } finally {
     await srv.close();
@@ -639,12 +645,13 @@ test('7. 顶栏紧凑胶囊、内联领取条与设置页“跳转有返回”�
     shadow,
     t: (k, p) => {
       const d = {
-        'starBadge.corner.progress': '★ {stars} / {limit}',
-        'starBadge.corner.remaining': '创始成员金徽章剩余 {rem} 枚',
-        'starBadge.corner.remainingCompact': '★ {stars} · 余 {rem} 枚',
-        'starBadge.corner.distance': '距离 {limit} 还差 {rem}',
-        'starBadge.badge.founder': '✦ 创始成员 #{num}',
-        'starBadge.card.title': '早期成员徽章与专属主题'
+        'starBadge.corner.progress': '★ {stars} / {limit} · 求你点个 Star 吧',
+        'starBadge.corner.remaining': '用了这么久觉得好用就点个 Star 吧 · 5K 铭牌余 {rem}',
+        'starBadge.corner.remainingCompact': '★ {stars} · 求你点个 Star 吧',
+        'starBadge.corner.distance': '我非常需要你的 Star · 距 {limit} 还差 {rem}',
+        'starBadge.corner.claimBtn': '领铭牌',
+        'starBadge.badge.founder': '✦ 创世铭牌 NO.{num}',
+        'starBadge.card.title': '求颗 Star · 5K 纪念赛博铭牌'
       };
       let s = d[k] || k;
       if (p) for (const [pk, pv] of Object.entries(p)) s = s.replace(`{${pk}}`, String(pv));
@@ -662,13 +669,19 @@ test('7. 顶栏紧凑胶囊、内联领取条与设置页“跳转有返回”�
   const inlineBar = doc.getElementById('ag-star-inline-bar');
   assert.ok(starsBtn && claimBtn && inlineBar);
   assert.equal(inlineBar.hidden, true);
+  // 顶栏胶囊必须内嵌 14x14 GitHub 八爪猫 SVG Logo 与直球求 Star 文案
+  const topbarGhLogo = starsBtn.querySelector('[data-testid="ag-star-gh-logo"]');
+  assert.ok(topbarGhLogo);
+  assert.equal(topbarGhLogo.getAttribute('width'), '14');
+  assert.equal(topbarGhLogo.getAttribute('height'), '14');
+  assert.match(starsBtn.textContent, /求你点个 Star 吧/);
 
   // 点击左侧 ★ 数字直接打开 GitHub 仓库，不展开内联条
   starsBtn.click();
   assert.equal(openedRepoCount, 1);
   assert.equal(inlineBar.hidden, true);
 
-  // 点击右侧 剩余/领取 在面板顶部原地展开极克制内联领取条
+  // 点击右侧 领铭牌 在面板顶部原地展开极克制内联铸造条
   claimBtn.click();
   assert.equal(inlineBar.hidden, false);
   const inlineInput = inlineBar.querySelector('[data-testid="ag-star-inline-username"]');
@@ -677,7 +690,7 @@ test('7. 顶栏紧凑胶囊、内联领取条与设置页“跳转有返回”�
   inlineVerify.click();
   assert.equal(verifyUser, 'demo-user');
 
-  // 领取后胶囊自动蜕变为金色编号徽章，内联条变为身份卡并可一键开关流光金主题
+  // 绑定后胶囊自动蜕变为金色赛博铭牌，内联卡彻底无输入框/切换用户名/重新验证按钮
   ctrl.render({
     claimed: true,
     username: 'demo-user',
@@ -689,7 +702,9 @@ test('7. 顶栏紧凑胶囊、内联领取条与设置页“跳转有返回”�
   });
   const badgeBtn = panel.querySelector('[data-testid="ag-star-corner-badge-btn"]');
   assert.ok(badgeBtn);
-  assert.equal(badgeBtn.textContent, '✦ 创始成员 #3201');
+  assert.equal(badgeBtn.textContent, '✦ 创世铭牌 NO.3201');
+  assert.ok(inlineBar.querySelector('[data-testid="ag-star-inline-nameplate"]'));
+  assert.equal(inlineBar.querySelectorAll('input').length, 0, '已绑定内联卡严禁残留任何输入框');
   const themeToggle = inlineBar.querySelector('[data-testid="ag-star-inline-theme-toggle"]');
   assert.ok(themeToggle);
   themeToggle.click();
@@ -768,22 +783,58 @@ test('8. 双端桥接路由、Preload 暴露与严格禁用词/无括号红线�
   assert.ok(sidecarSrc.includes("'/star-badge-status'"));
   assert.ok(sidecarSrc.includes("'/star-badge-verify'"));
 
-  // 严禁禁用词校验
+  // 严禁禁用词与“免费”废话校验
   const forbiddenRe = /全景驾驶舱|驾驶舱|武器库/;
+  const forbiddenFreeRe = /免费|免費|永久自由可用|自由可用|\bfree\b|gratis|gratuit|kostenlos|無料|무료|бесплатн|безкоштовн|مجان|निःशुल्क|मुफ्त|miễn phí|ฟรี|ücretsiz|bezpłatn|darmow/i;
   for (const rel of ['lib/meter-star-badge.js', 'src/renderer/star-founder-badge.js']) {
     const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.equal(forbiddenRe.test(content), false, `禁止在 ${rel} 中出现禁用词`);
+    assert.equal(forbiddenFreeRe.test(content), false, `禁止在 ${rel} 中出现免费/free 字眼`);
   }
 
-  // 全部 18 个扩展语言包的 starBadge.* 词条无括号且无禁用词
+  // CSS 字重红线：严禁出现 > 500 或 bold/bolder
+  const badgeCss = starBadgeUi.buildStarBadgeCss();
+  for (const m of badgeCss.matchAll(/font-weight\s*:\s*([^;}\n]+)/gi)) {
+    const rawW = m[1].trim().toLowerCase();
+    assert.notEqual(rawW, 'bold');
+    assert.notEqual(rawW, 'bolder');
+    const numW = Number(rawW);
+    assert.ok(Number.isFinite(numW) && numW <= 500, `CSS 字重必须 <= 500，实际发现: ${rawW}`);
+  }
+
+  // src/renderer/i18n.js 基础三语包含直球渴求文案、零“免费”字眼、无括号、无改绑键
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8');
+  assert.ok(i18nSrc.includes('求你点个 Star 吧'));
+  assert.ok(i18nSrc.includes('用了这么久，觉得好用就求求你点个 Star 吧，我非常需要你的 Star'));
+  assert.equal(i18nSrc.includes('starBadge.card.switchUser'), false);
+  assert.equal(i18nSrc.includes('starBadge.card.reverify'), false);
+  for (const line of i18nSrc.split('\n')) {
+    if (line.includes("'starBadge.") || line.includes("'composerGlow.preset.foundersGold")) {
+      assert.equal(forbiddenFreeRe.test(line), false, `i18n.js 不得含免费字眼: ${line}`);
+      assert.equal(/[()（）]/.test(line), false, `i18n.js starBadge 词条不得含括号: ${line}`);
+    }
+  }
+
+  // docs/RELEASE_NOTES.md 中 v1.0.96 精简为低调彩蛋句且不含免费字眼
+  const releaseNotes = fs.readFileSync(path.join(ROOT, 'docs', 'RELEASE_NOTES.md'), 'utf8');
+  const v1096Match = releaseNotes.match(/## v1\.0\.96[\s\S]*?(?=\n## v1\.0\.95)/);
+  assert.ok(v1096Match);
+  assert.ok(v1096Match[0].includes('5K 里程碑纪念彩蛋'));
+  assert.ok(v1096Match[0].includes('hidden 5K milestone Easter egg'));
+  assert.equal(forbiddenFreeRe.test(v1096Match[0]), false);
+
+  // 全部 18 个扩展语言包的 starBadge.* 词条无括号、无禁用词、无免费字眼、无废弃改绑键
   const localesDir = path.join(ROOT, 'src', 'renderer', 'locales');
   for (const lf of fs.readdirSync(localesDir).filter((f) => f.endsWith('.json'))) {
     const json = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
+    assert.equal(Object.prototype.hasOwnProperty.call(json, 'starBadge.card.switchUser'), false, `${lf} 不得保留 switchUser`);
+    assert.equal(Object.prototype.hasOwnProperty.call(json, 'starBadge.card.reverify'), false, `${lf} 不得保留 reverify`);
     for (const [k, v] of Object.entries(json)) {
       if (k.startsWith('starBadge.') || k.startsWith('composerGlow.preset.foundersGold')) {
         assert.equal(typeof v, 'string', `${lf}:${k} 必须为字符串`);
         assert.equal(/[()（）]/.test(v), false, `${lf}:${k} 不得包含括号: ${v}`);
         assert.equal(forbiddenRe.test(v), false, `${lf}:${k} 不得包含禁用词: ${v}`);
+        assert.equal(forbiddenFreeRe.test(v), false, `${lf}:${k} 不得包含免费字眼: ${v}`);
       }
     }
   }
@@ -861,4 +912,477 @@ test('9. live-host HTTP 桥接真实支持 GET/POST /star-badge-status 与 POST 
     else process.env.AG_METER_STATE_DIR = prevStateDir;
     tmp.cleanup();
   }
+});
+
+test('10. 一机单次永久绑定锁死：禁止改绑其他账号且 savePluginSettings 禁止篡改或清空绑定身份', async () => {
+  const tmp = createTempSettingsPath();
+  const nowMs = Date.parse('2026-12-22T03:00:00Z');
+  const recentIso = new Date(nowMs - 5 * 60 * 1000).toISOString();
+
+  const srv = await createMockGithubServer((req, res) => {
+    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ stargazers_count: 11 }));
+      return;
+    }
+    if (req.url.startsWith('/users/first-owner/starred') || req.url.startsWith('/users/second-attacker/starred')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([
+        { starred_at: recentIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+      ]));
+      return;
+    }
+    res.writeHead(404);
+    res.end('{}');
+  });
+
+  try {
+    // 未绑定态时，禁止外部直接通过 savePluginSettings 伪造 claimed=true
+    collector.savePluginSettings({
+      starBadge: { claimed: true, username: 'fake-spoof', badgeNumber: 1, tier: 'founder', founderThemeActive: true }
+    }, { settingsPath: tmp.settingsPath });
+    const afterSpoof = collector.getPluginSettings({ settingsPath: tmp.settingsPath });
+    assert.equal(afterSpoof.starBadge.claimed, false);
+    assert.equal(afterSpoof.starBadge.badgeNumber, null);
+
+    // 首次合法铸造绑定
+    const first = await collector.verifyStarBadgeAsync(
+      { username: 'first-owner' },
+      { settingsPath: tmp.settingsPath, apiBaseUrl: srv.baseUrl, nowMs }
+    );
+    assert.equal(first.ok, true);
+    assert.equal(first.badgeNumber, 11);
+    assert.equal(starBadgeBackend.formatBadgeNumber(first.badgeNumber), '0011');
+
+    // 尝试改绑另一个已 Star 的账号 -> 立即被拒并返回 already_bound_once
+    const rebindAttempt = await collector.verifyStarBadgeAsync(
+      { username: 'second-attacker' },
+      { settingsPath: tmp.settingsPath, apiBaseUrl: srv.baseUrl, nowMs }
+    );
+    assert.equal(rebindAttempt.ok, false);
+    assert.equal(rebindAttempt.reason, 'already_bound_once');
+    assert.equal(rebindAttempt.username, 'first-owner');
+    assert.equal(rebindAttempt.badgeNumber, 11);
+
+    // 尝试通过 savePluginSettings 清空或篡改绑定字段（包括 _allowReplaceClaim 伪装） -> 全部被锁死忽略
+    collector.savePluginSettings({ starBadge: null }, { settingsPath: tmp.settingsPath });
+    collector.savePluginSettings({
+      starBadge: {
+        username: 'hack-user',
+        claimed: false,
+        badgeNumber: 1,
+        tier: 'early',
+        starredAt: '2020-01-01T00:00:00Z',
+        claimedAt: '2020-01-01T00:00:00Z',
+        _allowReplaceClaim: true,
+        founderThemeActive: true,
+        hideCornerProgress: true,
+        cachedStars: 99,
+        cachedAt: nowMs + 1000
+      }
+    }, { settingsPath: tmp.settingsPath });
+
+    const locked = collector.getPluginSettings({ settingsPath: tmp.settingsPath });
+    assert.equal(locked.starBadge.claimed, true);
+    assert.equal(locked.starBadge.username, 'first-owner');
+    assert.equal(locked.starBadge.badgeNumber, 11);
+    assert.equal(locked.starBadge.tier, 'founder');
+    assert.equal(locked.starBadge.starredAt, recentIso);
+    // 白名单字段仍允许正常更新
+    assert.equal(locked.starBadge.founderThemeActive, true);
+    assert.equal(locked.starBadge.hideCornerProgress, true);
+    assert.equal(locked.starBadge.cachedStars, 99);
+    assert.equal(locked.starBadge.cachedAt, nowMs + 1000);
+  } finally {
+    await srv.close();
+    tmp.cleanup();
+  }
+});
+
+test('11. 机器指纹封条 cyber-nameplate-seal.json 防跨机拷贝传播校验', async () => {
+  const tmpMachineA = createTempSettingsPath();
+  const tmpMachineB = createTempSettingsPath();
+  const nowMs = Date.parse('2026-12-22T03:10:00Z');
+  const recentIso = new Date(nowMs - 5 * 60 * 1000).toISOString();
+
+  const srv = await createMockGithubServer((req, res) => {
+    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ stargazers_count: 11 }));
+      return;
+    }
+    if (req.url.startsWith('/users/alice-dev/starred')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([
+        { starred_at: recentIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+      ]));
+      return;
+    }
+    res.writeHead(404);
+    res.end('{}');
+  });
+
+  try {
+    // 机器 A 铸造并生成封条
+    const claimA = await collector.verifyStarBadgeAsync(
+      { username: 'alice-dev', activateTheme: true },
+      {
+        settingsPath: tmpMachineA.settingsPath,
+        apiBaseUrl: srv.baseUrl,
+        nowMs,
+        hostname: 'WORKSTATION-ALPHA',
+        osUsername: 'alice'
+      }
+    );
+    assert.equal(claimA.ok, true);
+    assert.equal(claimA.badgeNumber, 11);
+
+    const expectedFpA = crypto.createHash('sha256').update('WORKSTATION-ALPHA|alice').digest('hex').slice(0, 16);
+    const sealPathA = path.join(tmpMachineA.dir, starBadgeBackend.CYBER_NAMEPLATE_SEAL_FILENAME);
+    assert.equal(fs.existsSync(sealPathA), true);
+    const sealJsonA = JSON.parse(fs.readFileSync(sealPathA, 'utf8'));
+    assert.equal(sealJsonA.fingerprint, expectedFpA);
+    assert.equal(sealJsonA.username, 'alice-dev');
+    assert.equal(sealJsonA.badgeNumber, 11);
+
+    // 机器 A 本机读取正常通过并激活流光黑金
+    collector.savePluginSettings(
+      { composerGlow: { enabled: true, colorPreset: 'founders-gold' } },
+      { settingsPath: tmpMachineA.settingsPath, hostname: 'WORKSTATION-ALPHA', osUsername: 'alice' }
+    );
+    const readA = collector.getPluginSettings({
+      settingsPath: tmpMachineA.settingsPath,
+      hostname: 'WORKSTATION-ALPHA',
+      osUsername: 'alice'
+    });
+    assert.equal(readA.starBadge.claimed, true);
+    assert.equal(readA.starBadge.founderThemeActive, true);
+    assert.equal(readA.composerGlow.colorPreset, 'founders-gold');
+
+    // 场景 1：仅拷贝 settings.json 到新电脑 B（无封条）-> 拒绝承认已绑定状态
+    fs.copyFileSync(tmpMachineA.settingsPath, tmpMachineB.settingsPath);
+    const readBNoSeal = collector.getPluginSettings({
+      settingsPath: tmpMachineB.settingsPath,
+      hostname: 'LAPTOP-BETA',
+      osUsername: 'bob'
+    });
+    assert.equal(readBNoSeal.starBadge.claimed, false);
+    assert.equal(readBNoSeal.starBadge.badgeNumber, null);
+    assert.equal(readBNoSeal.starBadge.founderThemeActive, false);
+    assert.notEqual(readBNoSeal.composerGlow.colorPreset, 'founders-gold');
+
+    // 场景 2：连同 cyber-nameplate-seal.json 一起拷贝到电脑 B -> 机器指纹不匹配 -> 仍然拒绝承认！
+    fs.copyFileSync(sealPathA, path.join(tmpMachineB.dir, starBadgeBackend.CYBER_NAMEPLATE_SEAL_FILENAME));
+    const readBWrongFp = collector.getPluginSettings({
+      settingsPath: tmpMachineB.settingsPath,
+      hostname: 'LAPTOP-BETA',
+      osUsername: 'bob'
+    });
+    assert.equal(readBWrongFp.starBadge.claimed, false);
+    assert.equal(readBWrongFp.starBadge.badgeNumber, null);
+    assert.equal(readBWrongFp.starBadge.founderThemeActive, false);
+
+    const statusB = await collector.getStarBadgeStatusAsync({
+      settingsPath: tmpMachineB.settingsPath,
+      offlineOnly: true,
+      skipGhDetect: true,
+      hostname: 'LAPTOP-BETA',
+      osUsername: 'bob'
+    });
+    assert.equal(statusB.starBadge.claimed, false);
+    assert.equal(statusB.sealMismatch, true);
+  } finally {
+    await srv.close();
+    tmpMachineA.cleanup();
+    tmpMachineB.cleanup();
+  }
+});
+
+test('12. 非作者机器严禁冒填仓库作者保留账号 elviscjn-cjn，作者环境可正常校验', async () => {
+  const tmpStranger = createTempSettingsPath();
+  const tmpAuthor = createTempSettingsPath();
+  const nowMs = Date.parse('2026-12-22T03:20:00Z');
+  const recentIso = new Date(nowMs - 5 * 60 * 1000).toISOString();
+  let githubApiHits = 0;
+
+  const srv = await createMockGithubServer((req, res) => {
+    githubApiHits += 1;
+    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ stargazers_count: 11 }));
+      return;
+    }
+    if (req.url.toLowerCase().startsWith('/users/elviscjn-cjn/starred')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([
+        { starred_at: recentIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+      ]));
+      return;
+    }
+    res.writeHead(404);
+    res.end('{}');
+  });
+
+  try {
+    // 非作者机器（显式 isAuthorMachine: false 且普通系统用户名）拦截 elviscjn-cjn 与大小写变体
+    const blocked1 = await collector.verifyStarBadgeAsync(
+      { username: 'elviscjn-cjn' },
+      {
+        settingsPath: tmpStranger.settingsPath,
+        apiBaseUrl: srv.baseUrl,
+        isAuthorMachine: false,
+        osUsername: 'random-user',
+        skipGhDetect: true
+      }
+    );
+    assert.equal(blocked1.ok, false);
+    assert.equal(blocked1.reason, 'reserved_author');
+
+    const blocked2 = await collector.verifyStarBadgeAsync(
+      { username: 'ElvisCJN-CJN' },
+      {
+        settingsPath: tmpStranger.settingsPath,
+        apiBaseUrl: srv.baseUrl,
+        isAuthorMachine: false,
+        osUsername: 'random-user',
+        skipGhDetect: true
+      }
+    );
+    assert.equal(blocked2.ok, false);
+    assert.equal(blocked2.reason, 'reserved_author');
+    assert.equal(githubApiHits, 0, '非作者机器冒填作者号应在发起远端请求前直接拦截');
+
+    // 作者机器环境（isAuthorMachine: true）正常允许绑定
+    const allowedAuthor = await collector.verifyStarBadgeAsync(
+      { username: 'elviscjn-cjn' },
+      {
+        settingsPath: tmpAuthor.settingsPath,
+        apiBaseUrl: srv.baseUrl,
+        nowMs,
+        isAuthorMachine: true
+      }
+    );
+    assert.equal(allowedAuthor.ok, true);
+    assert.equal(allowedAuthor.badgeNumber, 11);
+    assert.equal(allowedAuthor.starBadge.username, 'elviscjn-cjn');
+  } finally {
+    await srv.close();
+    tmpStranger.cleanup();
+    tmpAuthor.cleanup();
+  }
+});
+
+test('13. 探测本机已登录 gh CLI 并支持插件内一键真点 Star 铸造 NO.0011 铭牌与精简右栏 GitHub Logo 胶囊', async () => {
+  const tmp = createTempSettingsPath();
+  const nowMs = Date.parse('2026-12-22T03:30:00Z');
+  const ghCalls = [];
+  const mockGhRunner = async (args) => {
+    ghCalls.push(args.join(' '));
+    if (args[0] === 'api' && args[1] === 'user') {
+      return { ok: true, stdout: 'cyber-pilot\n', stderr: '', code: 0 };
+    }
+    if (args[0] === 'api' && args[1] === '-X' && args[2] === 'PUT' && args[3] === '/user/starred/elviscjn-cjn/antigravity-context-viewer') {
+      return { ok: true, stdout: '', stderr: '', code: 0 };
+    }
+    return { ok: false, stdout: '', stderr: 'unexpected command', code: 1 };
+  };
+
+  const srv = await createMockGithubServer((req, res) => {
+    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ stargazers_count: 11 }));
+      return;
+    }
+    res.writeHead(404);
+    res.end('{}');
+  });
+
+  try {
+    // 状态接口静默探测 gh CLI 并返回一键点 Star 能力
+    const status = await collector.getStarBadgeStatusAsync({
+      settingsPath: tmp.settingsPath,
+      apiBaseUrl: srv.baseUrl,
+      ghRunner: mockGhRunner,
+      nowMs
+    });
+    assert.equal(status.ok, true);
+    assert.equal(status.oneClickStarAvailable, true);
+    assert.equal(status.detectedGithubUser, 'cyber-pilot');
+    assert.equal(status.totalStars, 11);
+
+    // 精简右栏未绑定胶囊：含 14x14 GitHub 八爪猫 SVG Logo + 直球文案，点击直达一键点 Star
+    const doc = createMiniDom();
+    let compactOneClickTriggered = 0;
+    const compactUnclaimed = starBadgeUi.buildCompactCornerBadgeEl(doc, status.starBadge, {
+      t: (k, p) => {
+        const d = {
+          'starBadge.corner.remainingCompact': '★ {stars} · 求你点个 Star 吧',
+          'starBadge.corner.claimBtn': '领铭牌',
+          'starBadge.card.oneClickStar': '★ 插件内一键点 Star 并铸造 @{user}'
+        };
+        let s = d[k] || k;
+        if (p) for (const [pk, pv] of Object.entries(p)) s = s.replace(`{${pk}}`, String(pv));
+        return s;
+      },
+      oneClickStarAvailable: status.oneClickStarAvailable,
+      detectedGithubUser: status.detectedGithubUser,
+      onOneClickStar: () => { compactOneClickTriggered += 1; }
+    });
+    const compactGhLogo = compactUnclaimed.querySelector('[data-testid="ag-star-gh-logo"]');
+    assert.ok(compactGhLogo);
+    assert.equal(compactGhLogo.getAttribute('width'), '14');
+    assert.equal(compactGhLogo.getAttribute('height'), '14');
+    assert.match(compactUnclaimed.textContent, /11.*求你点个 Star 吧/);
+    compactUnclaimed.querySelector('[data-testid="ag-compact-star-claim-btn"]').click();
+    assert.equal(compactOneClickTriggered, 1);
+
+    // 调用一键真点 Star 并自动铸造 NO.0011 赛博铭牌
+    const minted = await collector.verifyStarBadgeAsync(
+      { oneClick: true, activateTheme: true },
+      {
+        settingsPath: tmp.settingsPath,
+        apiBaseUrl: srv.baseUrl,
+        ghRunner: mockGhRunner,
+        nowMs
+      }
+    );
+    assert.equal(minted.ok, true);
+    assert.equal(minted.oneClickStarred, true);
+    assert.equal(minted.badgeNumber, 11);
+    assert.equal(minted.tier, 'founder');
+    assert.equal(minted.starBadge.username, 'cyber-pilot');
+    assert.equal(minted.starBadge.founderThemeActive, true);
+    assert.ok(ghCalls.includes('api -X PUT /user/starred/elviscjn-cjn/antigravity-context-viewer'));
+
+    // 前端 4 位补零铭牌格式化核验 (11 -> 0011)
+    const vm = starBadgeUi.buildStarBadgeViewModel(minted.starBadge, {
+      t: (k, p) => {
+        const d = {
+          'starBadge.badge.founder': '✦ 创世铭牌 NO.{num}',
+          'starBadge.card.boundAccount': '永久铭刻 @{user}'
+        };
+        let s = d[k] || k;
+        if (p) for (const [pk, pv] of Object.entries(p)) s = s.replace(`{${pk}}`, String(pv));
+        return s;
+      }
+    });
+    assert.equal(vm.formattedBadgeNumber, '0011');
+    assert.equal(vm.badgeLabel, '✦ 创世铭牌 NO.0011');
+    assert.equal(vm.nameplateSerial, 'NO. 0011 / 5000');
+    assert.equal(vm.boundAccountText, '永久铭刻 @cyber-pilot');
+  } finally {
+    await srv.close();
+    tmp.cleanup();
+  }
+});
+
+test('14. 前端已绑定态彻底净化：无切换用户名按钮、无输入框、无重新验证按钮，展示横版黑金赛博铭牌', () => {
+  // 静态模板断言：设置页卡片 HTML 的已绑定区彻底不含 switchUser / rebind / reverify / input
+  const cardHtml = starBadgeUi.buildStarBadgeSettingsCardHtml();
+  const claimedSectionStart = cardHtml.indexOf('id="ag-star-claimed-box"');
+  assert.ok(claimedSectionStart > 0);
+  const claimedHtml = cardHtml.slice(claimedSectionStart);
+  assert.equal(claimedHtml.includes('ag-star-btn-switch-user'), false);
+  assert.equal(claimedHtml.includes('ag-star-rebind-row'), false);
+  assert.equal(claimedHtml.includes('ag-star-rebind-input'), false);
+  assert.equal(claimedHtml.includes('ag-star-btn-rebind-verify'), false);
+  assert.equal(/<input\b/i.test(claimedHtml), false);
+  assert.ok(claimedHtml.includes('ag-star-cyber-nameplate'));
+  assert.ok(claimedHtml.includes('data-testid="ag-star-gh-logo"'));
+
+  // 完整面板内联条：未绑定且支持 gh 时显示一键按钮；绑定后清空所有输入与改绑控件
+  const doc = createMiniDom();
+  const shadow = doc.createElement('div');
+  const panel = doc.createElement('section');
+  panel.id = 'panel';
+  const hdr = doc.createElement('div');
+  hdr.className = 'panel-header-bar';
+  const actions = doc.createElement('div');
+  actions.className = 'panel-header-actions';
+  hdr.appendChild(actions);
+  panel.appendChild(hdr);
+  shadow.appendChild(panel);
+  shadow.getElementById = (id) => doc.getElementById(id);
+
+  let oneClickCalls = 0;
+  const ctrl = starBadgeUi.createStarBadgePanelController({
+    document: doc,
+    shadow,
+    t: (k, p) => {
+      const d = {
+        'starBadge.card.oneClickStar': '★ 插件内一键点 Star 并铸造 @{user}',
+        'starBadge.badge.founder': '✦ 创世铭牌 NO.{num}',
+        'starBadge.card.boundAccount': '永久铭刻 @{user}',
+        'starBadge.card.sealedNote': '单机单次永久封存 · 不可改绑',
+        'starBadge.card.visitRepoShort': '访问仓库'
+      };
+      let s = d[k] || k;
+      if (p) for (const [pk, pv] of Object.entries(p)) s = s.replace(`{${pk}}`, String(pv));
+      return s;
+    },
+    initialBadge: { cachedStars: 11, cachedAt: Date.now() },
+    oneClickStarAvailable: true,
+    detectedGithubUser: 'cyber-pilot',
+    onOneClickStar: () => { oneClickCalls += 1; }
+  });
+
+  ctrl.setInlineOpen(true);
+  const inlineBar = doc.getElementById('ag-star-inline-bar');
+  const oneClickBtn = inlineBar.querySelector('[data-testid="ag-star-inline-oneclick"]');
+  assert.ok(oneClickBtn, '本机已登录 gh 时必须展示金色一键点 Star 按钮');
+  assert.match(oneClickBtn.textContent, /插件内一键点 Star 并铸造 @cyber-pilot/);
+  oneClickBtn.click();
+  assert.equal(oneClickCalls, 1);
+
+  // 切换到已绑定态
+  ctrl.render({
+    claimed: true,
+    username: 'cyber-pilot',
+    badgeNumber: 11,
+    tier: 'founder',
+    founderThemeActive: true,
+    cachedStars: 11,
+    cachedAt: Date.now()
+  });
+
+  assert.equal(inlineBar.querySelectorAll('input').length, 0, '已绑定态严禁出现任何用户名输入框');
+  const buttons = inlineBar.querySelectorAll('button');
+  for (const b of buttons) {
+    assert.equal(/切换|重新验证|Switch|Re-verify/i.test(b.textContent), false, `已绑定态不得出现改绑或重新验证按钮: ${b.textContent}`);
+  }
+  const nameplate = inlineBar.querySelector('[data-testid="ag-star-inline-nameplate"]');
+  assert.ok(nameplate);
+  assert.ok(nameplate.textContent.includes('NO. 0011 / 5000'));
+  assert.ok(nameplate.textContent.includes('@cyber-pilot'));
+  assert.ok(nameplate.querySelector('[data-testid="ag-star-gh-logo"]'));
+
+  // 设置页卡片已绑定态渲染时，清空 dynamic-clearable 的未绑定区，确保零输入框
+  const sDoc = createMiniDom();
+  const sRoot = sDoc.createElement('div');
+  const unclaimedBox = sDoc.createElement('div');
+  unclaimedBox.id = 'ag-star-unclaimed-box';
+  unclaimedBox.setAttribute('data-dynamic-clearable', 'true');
+  const uInput = sDoc.createElement('input');
+  uInput.id = 'ag-star-username-input';
+  unclaimedBox.appendChild(uInput);
+  const claimedBox = sDoc.createElement('div');
+  claimedBox.id = 'ag-star-claimed-box';
+  const serialEl = sDoc.createElement('span');
+  serialEl.id = 'ag-star-nameplate-serial';
+  claimedBox.appendChild(serialEl);
+  sRoot.appendChild(unclaimedBox);
+  sRoot.appendChild(claimedBox);
+  sRoot.getElementById = (id) => sDoc.getElementById(id);
+
+  starBadgeUi.renderStarBadgeSettings(sRoot, {
+    claimed: true,
+    username: 'cyber-pilot',
+    badgeNumber: 11,
+    tier: 'founder',
+    founderThemeActive: true
+  });
+  assert.equal(unclaimedBox.hidden, true);
+  assert.equal(sRoot.querySelectorAll('input').length, 0, '设置页已绑定态必须彻底移除用户名输入框');
+  assert.equal(serialEl.textContent, 'NO. 0011 / 5000');
+  ctrl.dispose();
 });
