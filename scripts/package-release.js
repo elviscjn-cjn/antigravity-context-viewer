@@ -104,6 +104,7 @@ const COMMON_FILES = [
   'README.ko.md',
   'README.es.md',
   'AGENTS.md',
+  'CONTRIBUTING.md',
   'THIRD_PARTY_NOTICES.md',
   'LICENSE'
 ];
