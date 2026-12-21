@@ -312,11 +312,16 @@ function generateDevFixtures(options = {}) {
   put(path.join(mediaDir, '04_wide_pano.svg'), makeSvgFixture(1440, 360, '#1d4ed8', 'WIDE PANORAMA'));
   put(path.join(mediaDir, '05_anim.gif'), makeAnimatedGif2Frame());
   put(path.join(mediaDir, '06_clip.webm'), makeMinimalWebmHeader());
-  put(path.join(mediaDir, '07_portrait_a.png'), makeSolidGradientPng(320, 560, [15, 118, 110], [20, 184, 166]));
-  put(path.join(mediaDir, '08_portrait_b.png'), makeSolidGradientPng(320, 520, [180, 83, 9], [245, 158, 11]));
-  put(path.join(mediaDir, '09_portrait_c.png'), makeSolidGradientPng(300, 540, [67, 56, 202], [99, 102, 241]));
-  put(path.join(mediaDir, '10_portrait_d.png'), makeSolidGradientPng(320, 580, [190, 24, 93], [244, 63, 94]));
-  put(path.join(mediaDir, '11_portrait_e.png'), makeSolidGradientPng(310, 510, [30, 64, 175], [59, 130, 246]));
+  put(path.join(mediaDir, '07_portrait_a.png'), makeSolidGradientPng(300, 460, [15, 118, 110], [20, 184, 166]));
+  put(path.join(mediaDir, '08_portrait_b.png'), makeSolidGradientPng(300, 520, [180, 83, 9], [245, 158, 11]));
+  put(path.join(mediaDir, '09_portrait_c.png'), makeSolidGradientPng(300, 420, [67, 56, 202], [99, 102, 241]));
+  put(path.join(mediaDir, '10_portrait_d.png'), makeSolidGradientPng(300, 490, [190, 24, 93], [244, 63, 94]));
+  put(path.join(mediaDir, '11_portrait_e.png'), makeSolidGradientPng(300, 450, [30, 64, 175], [59, 130, 246]));
+  // Additional portrait + landscape cards for long-gallery zero-CLS scroll stress verification
+  put(path.join(mediaDir, '12_scroll_a.png'), makeSolidGradientPng(480, 320, [14, 116, 144], [56, 189, 248]));
+  put(path.join(mediaDir, '13_scroll_b.png'), makeSolidGradientPng(480, 320, [109, 40, 217], [167, 139, 250]));
+  put(path.join(mediaDir, '14_scroll_c.png'), makeSolidGradientPng(480, 320, [21, 128, 61], [74, 222, 128]));
+  put(path.join(mediaDir, '15_scroll_d.png'), makeSolidGradientPng(480, 320, [194, 65, 12], [251, 146, 60]));
   put(path.join(mediaDir, 'corrupt_bad_magic.png'), Buffer.from('NOT A REAL PNG HEADER — CORRUPT FIXTURE\n', 'utf8'));
   put(path.join(mediaDir, 'unsupported_raw.psd'), Buffer.from('8BPS\x00\x01\x00\x00\x00\x00\x00\x00\x00\x03', 'binary'));
 
@@ -356,8 +361,17 @@ function generateDevFixtures(options = {}) {
     `- Single: [01_landscape.png](${u('media/01_landscape.png')})`,
     `- Pair with wide panorama (must stack 1+1): [04_wide_pano.svg](${u('media/04_wide_pano.svg')}) [01_landscape.png](${u('media/01_landscape.png')})`,
     `- 8-item tiered mixed (1–4 / 05 GIF + 06 WEBM / 07+08): [01](${u('media/01_landscape.png')}) [02](${u('media/02_chart.png')}) [03](${u('media/03_square.png')}) [04](${u('media/07_portrait_a.png')}) [05.gif](${u('media/05_anim.gif')}) [06.webm](${u('media/06_clip.webm')}) [07](${u('media/08_portrait_b.png')}) [08](${u('media/09_portrait_c.png')})`,
-    `- 5-item portrait masonry: [p1](${u('media/07_portrait_a.png')}) [p2](${u('media/08_portrait_b.png')}) [p3](${u('media/09_portrait_c.png')}) [p4](${u('media/10_portrait_d.png')}) [p5](${u('media/11_portrait_e.png')})`,
+    `- 4-item full-width 2-col portrait masonry (2+2, 100% panel width): [p1](${u('media/07_portrait_a.png')}) [p2](${u('media/08_portrait_b.png')}) [p3](${u('media/09_portrait_c.png')}) [p4](${u('media/10_portrait_d.png')})`,
+    `- 5-item full-width 3-col portrait masonry (zero trailing gap): [p1](${u('media/07_portrait_a.png')}) [p2](${u('media/08_portrait_b.png')}) [p3](${u('media/09_portrait_c.png')}) [p4](${u('media/10_portrait_d.png')}) [p5](${u('media/11_portrait_e.png')})`,
+    `- Long gallery scroll anti-collapse stress (13 items): [01](${u('media/01_landscape.png')}) [02](${u('media/02_chart.png')}) [03](${u('media/03_square.png')}) [04](${u('media/07_portrait_a.png')}) [05](${u('media/08_portrait_b.png')}) [06](${u('media/09_portrait_c.png')}) [07](${u('media/10_portrait_d.png')}) [08](${u('media/11_portrait_e.png')}) [09](${u('media/12_scroll_a.png')}) [10](${u('media/13_scroll_b.png')}) [11](${u('media/14_scroll_c.png')}) [12](${u('media/15_scroll_d.png')}) [13](${u('media/04_wide_pano.svg')})`,
     `- Diagnostic errors (corrupt magic & unsupported format): [corrupt_bad_magic.png](${u('media/corrupt_bad_magic.png')}) [unsupported_raw.psd](${u('media/unsupported_raw.psd')})`,
+    '',
+    '## 4. Narrow Mermaid Horizontal Centering Verification',
+    '```mermaid',
+    'flowchart TD',
+    '  A[User Prompt] --> B[Context Meter]',
+    '  B --> C[Zero-CLS Gallery]',
+    '```',
     ''
   ].join('\n');
   put(path.join(outDir, 'GALLERY_VERIFICATION.md'), checklist);

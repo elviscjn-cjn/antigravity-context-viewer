@@ -64,6 +64,10 @@ test('Wave 7 (#11): generate-dev-fixtures creates valid HTML/media/native corpus
     assert.ok(checklist.includes('file:///'));
     assert.ok(checklist.includes('large-spa-1mb.html'));
     assert.ok(checklist.includes('corrupt_bad_magic.png'));
+    assert.ok(checklist.includes('4-item full-width 2-col portrait masonry'));
+    assert.ok(checklist.includes('5-item full-width 3-col portrait masonry'));
+    assert.ok(checklist.includes('Long gallery scroll anti-collapse stress'));
+    assert.ok(checklist.includes('```mermaid'));
 
     // 4. Verify .gitignore keeps default output directory out of git and releases
     const gitignore = fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8');
