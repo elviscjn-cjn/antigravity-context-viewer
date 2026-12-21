@@ -214,6 +214,7 @@
     let enabled = options.enabled !== false;
     let disposed = false;
     let tabSeq = 0;
+    const MAX_CONVERSATION_BUCKETS = 24;
     const tabsByConversation = new Map(); // conversationKey -> { tabs: [], activeTabId: '' }
     let currentConvKey = '';
     let bodyHostEl = null;
@@ -223,6 +224,23 @@
     let nativeStripClickListener = null;
     let panelCollapseObserver = null;
     let panelCollapseObservedEl = null;
+
+    const countLinesFast = (str) => {
+      const s = String(str || '');
+      if (!s) return 1;
+      let lines = 1;
+      let idx = -1;
+      while ((idx = s.indexOf('\n', idx + 1)) !== -1) lines++;
+      return lines;
+    };
+
+    const isTabStillOpen = (tab) => {
+      if (!tab) return false;
+      for (const bucket of tabsByConversation.values()) {
+        if (bucket.tabs.includes(tab)) return true;
+      }
+      return false;
+    };
 
     const resolveConvKey = (overrideKey) => {
       if (typeof overrideKey === 'string' && overrideKey.trim()) return overrideKey.trim();
@@ -238,9 +256,27 @@
     const getConvState = (convKey = resolveConvKey()) => {
       const k = String(convKey || '__draft__');
       let bucket = tabsByConversation.get(k);
-      if (!bucket) {
+      if (bucket) {
+        // Refresh LRU recency
+        tabsByConversation.delete(k);
+        tabsByConversation.set(k, bucket);
+      } else {
         bucket = { tabs: [], activeTabId: '' };
         tabsByConversation.set(k, bucket);
+        while (tabsByConversation.size > MAX_CONVERSATION_BUCKETS) {
+          let evictKey = null;
+          for (const key of tabsByConversation.keys()) {
+            if (key !== k && key !== currentConvKey) { evictKey = key; break; }
+          }
+          if (evictKey === null) break;
+          const evicted = tabsByConversation.get(evictKey);
+          tabsByConversation.delete(evictKey);
+          if (evicted) {
+            for (const oldTab of evicted.tabs) releaseTabPreviewTicket(oldTab);
+            evicted.tabs.length = 0;
+            evicted.activeTabId = '';
+          }
+        }
       }
       return bucket;
     };
@@ -637,6 +673,7 @@
           tab.sizeBytes = res.sizeBytes;
           tab.savedContent = tab.content;
           tab.dirty = false;
+          tab._pendingCloseWarned = false;
           tab.conflictMtime = null;
           emitToast(copy.savedToast, 'ok');
         } else if (res?.errorCode === 'conflict_mtime') {
@@ -655,9 +692,11 @@
 
     async function reloadTab(tab) {
       if (!tab || typeof options.onReadFile !== 'function') return;
+      const loadGen = (tab._loadGen = (tab._loadGen || 0) + 1);
       tab.loading = true;
       tab.error = '';
       tab.conflictMtime = null;
+      tab._pendingCloseWarned = false;
       renderActiveTabBody();
       try {
         const res = await options.onReadFile({
@@ -665,6 +704,7 @@
           workspaceRoot: tab.workspaceRoot,
           allowLocalReadOnly: true
         });
+        if (disposed || tab._loadGen !== loadGen || !isTabStillOpen(tab)) return;
         if (!res?.ok) {
           tab.error = res?.errorCode || 'read_failed';
         } else {
@@ -682,6 +722,7 @@
           tab.htmlRisk = res.htmlRisk || null;
           tab.htmlSpaDetected = Boolean(res.htmlSpaDetected);
           tab.dirty = false;
+          tab._pendingCloseWarned = false;
           tab.deleted = false;
           // For local HTML files, mint a bounded loopback streaming preview ticket (zero 1 MiB truncation / zero IPC freeze!)
           if (HTML_EXT_RE.test(tab.name) && !tab.isBinary && typeof options.onWorkspaceFs === 'function') {
@@ -694,6 +735,10 @@
                 allowLocalReadOnly: true
               });
               if (ticketRes?.ok && ticketRes.url && ticketRes.token) {
+                if (disposed || tab._loadGen !== loadGen || !isTabStillOpen(tab)) {
+                  try { void options.onWorkspaceFs({ action: 'releaseHtmlPreviewTicket', token: ticketRes.token }); } catch { }
+                  return;
+                }
                 tab.previewTicket = { token: ticketRes.token, url: ticketRes.url, origin: ticketRes.origin || '' };
                 if (typeof ticketRes.htmlSpaDetected === 'boolean') tab.htmlSpaDetected = ticketRes.htmlSpaDetected;
               }
@@ -701,11 +746,13 @@
           }
         }
       } catch {
-        tab.error = 'read_failed';
+        if (!disposed && tab._loadGen === loadGen && isTabStillOpen(tab)) tab.error = 'read_failed';
       } finally {
-        tab.loading = false;
-        renderTabStrip();
-        renderActiveTabBody();
+        if (tab._loadGen === loadGen) tab.loading = false;
+        if (!disposed && isTabStillOpen(tab)) {
+          renderTabStrip();
+          renderActiveTabBody();
+        }
       }
     }
 
@@ -948,6 +995,7 @@
         if (!ta.readOnly) {
           ta.addEventListener('input', () => {
             tab.content = ta.value;
+            tab._pendingCloseWarned = false;
             const nextDirty = tab.content !== tab.savedContent;
             if (nextDirty !== tab.dirty) {
               tab.dirty = nextDirty;
@@ -972,7 +1020,7 @@
       // Footer status strip
       const foot = doc.createElement('div');
       foot.className = 'foot';
-      const lineCount = tab.isBinary ? 0 : String(tab.content || '').split('\n').length;
+      const lineCount = tab.isBinary ? 0 : countLinesFast(tab.content);
       const leftInfo = doc.createElement('span');
       leftInfo.textContent = tab.isBinary
         ? formatBytes(tab.sizeBytes)
@@ -1117,32 +1165,66 @@
       bucket.tabs.push(tab);
       activateTab(id);
       await reloadTab(tab);
-      // Normalize pathKey after backend realPath resolution to preserve dedupe across junctions
-      if (tab.realPath) tab.pathKey = normalizePathKey(tab.realPath);
+      // Normalize pathKey after backend realPath resolution and merge duplicate tab across junctions/aliases
+      if (tab.realPath) {
+        const resolvedKey = normalizePathKey(tab.realPath);
+        tab.pathKey = resolvedKey;
+        const dup = bucket.tabs.find(t => t !== tab && t.pathKey === resolvedKey);
+        if (dup) {
+          releaseTabPreviewTicket(tab);
+          const idx = bucket.tabs.indexOf(tab);
+          if (idx >= 0) bucket.tabs.splice(idx, 1);
+          activateTab(dup.id);
+          return { ok: true, reused: true, tabId: dup.id, tab: dup };
+        }
+      }
       return { ok: !tab.error, tabId: id, tab };
+    }
+
+    function applyPathRelocation(oldPath, newPath, explicitName = '') {
+      const oldKey = normalizePathKey(oldPath);
+      if (!oldKey || !newPath) return;
+      const oldPrefix = oldKey.endsWith('/') ? oldKey : `${oldKey}/`;
+      const newBase = String(newPath).replace(/[\\/]+$/, '');
+      const useBackslash = newBase.includes('\\') && !newBase.includes('/');
+      const sep = useBackslash ? '\\' : '/';
+      for (const bucket of tabsByConversation.values()) {
+        for (const tab of bucket.tabs) {
+          if (tab.pathKey === oldKey) {
+            tab.realPath = newPath;
+            tab.pathKey = normalizePathKey(newPath);
+            tab.name = explicitName || newPath.split(/[\\/]/).pop() || tab.name;
+          } else if (tab.pathKey.startsWith(oldPrefix)) {
+            const relTail = tab.realPath.slice(String(oldPath).replace(/[\\/]+$/, '').length).replace(/^[\\/]+/, '');
+            const nextFull = relTail ? `${newBase}${sep}${useBackslash ? relTail.replace(/\//g, '\\') : relTail.replace(/\\/g, '/')}` : newBase;
+            tab.realPath = nextFull;
+            tab.pathKey = normalizePathKey(nextFull);
+          }
+        }
+      }
     }
 
     function handleWorkspaceFileMutated(res) {
       if (!res || !res.ok) return;
       if (res.action === 'rename' && res.oldPath && res.realPath) {
-        const oldKey = normalizePathKey(res.oldPath);
-        for (const bucket of tabsByConversation.values()) {
-          for (const tab of bucket.tabs) {
-            if (tab.pathKey === oldKey) {
-              tab.realPath = res.realPath;
-              tab.pathKey = normalizePathKey(res.realPath);
-              tab.name = res.name || res.realPath.split(/[\\/]/).pop() || tab.name;
-            }
+        applyPathRelocation(res.oldPath, res.realPath, res.name || '');
+        renderTabStrip();
+        if (getConvState().activeTabId) renderActiveTabBody();
+      } else if (res.action === 'move' && Array.isArray(res.items)) {
+        for (const item of res.items) {
+          if (item?.oldPath && item?.realPath && !item.unchanged) {
+            applyPathRelocation(item.oldPath, item.realPath, item.name || '');
           }
         }
         renderTabStrip();
         if (getConvState().activeTabId) renderActiveTabBody();
       } else if (res.action === 'trash' && res.realPath) {
         const delKey = normalizePathKey(res.realPath);
+        const delPrefix = delKey.endsWith('/') ? delKey : `${delKey}/`;
         const curBucket = getConvState();
         for (const bucket of tabsByConversation.values()) {
           for (const tab of [...bucket.tabs]) {
-            if (tab.pathKey === delKey) {
+            if (tab.pathKey === delKey || tab.pathKey.startsWith(delPrefix)) {
               if (!tab.dirty) {
                 releaseTabPreviewTicket(tab);
                 const idx = bucket.tabs.indexOf(tab);

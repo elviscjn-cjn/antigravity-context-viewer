@@ -258,6 +258,29 @@ test('Wave 3: bounded loopback HTML preview ticket streams full HTML with CSP, b
   const rTrav = await fetch(`${ticket.origin}/preview/${ticket.token}/..%2Foutside.txt`);
   assert.ok(rTrav.status === 403 || rTrav.status === 404);
 
+  // .git internals inside baseDir MUST be rejected with 403
+  fs.mkdirSync(path.join(tmp, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, '.git', 'HEAD'), 'ref: refs/heads/main\n', 'utf8');
+  const rGit = await fetch(`${ticket.origin}/preview/${ticket.token}/.git/HEAD`);
+  assert.equal(rGit.status, 403);
+
+  // Missing Host header (raw HTTP/1.0) MUST be rejected with 403
+  const netMod = require('node:net');
+  const u2 = new URL(ticket.url);
+  const noHostStatus = await new Promise((resolve, reject) => {
+    const sock = netMod.createConnection({ host: '127.0.0.1', port: Number(u2.port) }, () => {
+      sock.write(`GET ${u2.pathname} HTTP/1.0\r\n\r\n`);
+    });
+    let raw = '';
+    sock.on('data', (chunk) => { raw += chunk.toString('latin1'); });
+    sock.on('end', () => {
+      const m = raw.match(/^HTTP\/\d\.\d\s+(\d{3})/);
+      resolve(m ? Number(m[1]) : 0);
+    });
+    sock.on('error', reject);
+  });
+  assert.equal(noHostStatus, 403);
+
   // Release immediately invalidates token -> 404
   const rel = wsFs.releaseHtmlPreviewTicket(ticket.token);
   assert.equal(rel.ok, true);

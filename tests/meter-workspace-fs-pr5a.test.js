@@ -487,3 +487,49 @@ test('Review regression: blank scroll container in multi-row file tree resolves 
   assert.equal(fileHit.kind, 'file');
   assert.equal(fileHit.rawUri, 'D:\\ws\\beta.ts');
 });
+
+test('Review regression: unsafe system/drive workspaceRoot blocked, UTF-8 boundary truncation clean, batch pre-validation atomic, and MAIN_CAPABILITIES complete', async (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-pr5a-boost-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+
+  const ws = path.join(base, 'ws');
+  fs.mkdirSync(ws, { recursive: true });
+  const opts = { workspaceRoots: [ws], useCollectorRoots: false };
+
+  // 1. Unsafe system / filesystem root / home dir MUST be rejected as workspaceRoot
+  const fsRoot = path.parse(base).root;
+  assert.equal(wsFs.collectRegisteredWorkspaceRoots({ workspaceRoots: [fsRoot, os.homedir()], useCollectorRoots: false }).length, 0);
+  if (process.platform === 'win32' && process.env.SystemRoot) {
+    assert.equal(wsFs.collectRegisteredWorkspaceRoots({ workspaceRoots: [process.env.SystemRoot], useCollectorRoots: false }).length, 0);
+  }
+
+  // 2. Truncated >1MiB UTF-8 file with multi-byte Chinese characters crossing the 1 MiB boundary must NOT emit U+FFFD
+  const bigUtf8 = path.join(ws, 'big-cjk.txt');
+  const pad = Buffer.alloc(wsFs.MAX_EDIT_FILE_BYTES - 1, 0x61);
+  const cjk = Buffer.from('测试UTF8截断边界', 'utf8');
+  fs.writeFileSync(bigUtf8, Buffer.concat([pad, cjk]));
+  const readBig = wsFs.readWorkspaceFile({ path: bigUtf8 }, opts);
+  assert.equal(readBig.ok, true);
+  assert.equal(readBig.truncated, true);
+  assert.equal(readBig.content.includes('\uFFFD'), false, 'truncated UTF-8 content must not contain U+FFFD replacement char');
+  assert.equal(readBig.content.length, wsFs.MAX_EDIT_FILE_BYTES - 1);
+
+  // 3. Batch move pre-validates ALL sources before mutating any file on disk
+  const aFile = path.join(ws, 'a.txt');
+  const dstDir = path.join(ws, 'dst');
+  fs.mkdirSync(dstDir, { recursive: true });
+  fs.writeFileSync(aFile, 'alpha', 'utf8');
+  const badBatchMove = await wsFs.handleWorkspaceFsAction(
+    { action: 'move', paths: [aFile, path.join(ws, 'missing.txt')], destDir: dstDir },
+    opts
+  );
+  assert.equal(badBatchMove.ok, false);
+  assert.equal(fs.existsSync(aFile), true, 'a.txt must NOT be moved when second batch item fails validation');
+  assert.equal(fs.existsSync(path.join(dstDir, 'a.txt')), false);
+
+  // 4. MAIN_CAPABILITIES exposes all PR B capabilities
+  const { MAIN_CAPABILITIES } = require('../lib/meter-main');
+  for (const cap of ['openLocalFile', 'openContextItem', 'workspaceFs', 'readWorkspaceFile', 'writeWorkspaceFile']) {
+    assert.equal(MAIN_CAPABILITIES[cap], true, `MAIN_CAPABILITIES.${cap} must be true`);
+  }
+});

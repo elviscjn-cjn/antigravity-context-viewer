@@ -2049,7 +2049,9 @@
       if (!started || previewSyncTimer) return;
       previewSyncTimer = setTimeout(() => {
         previewSyncTimer = null;
-        if (started) syncPreviewHeaderActions();
+        if (!started) return;
+        if (fileLinkContextMenuEnabled) syncPreviewHeaderActions();
+        if (panelRescueButtonPosition !== 'off') syncPanelRescueDock();
       }, 140);
     }
 
@@ -2477,7 +2479,8 @@
       menu.setAttribute('data-testid', 'ag-workspace-tree-context-menu');
       menu.setAttribute('data-tree-menu-kind', isBlank ? 'blank' : (isDirectory ? 'directory' : 'file'));
 
-      const parentDir = isDirectory ? resolvedPath : resolvedPath.replace(/[\\/][^\\/]+$/, '');
+      const rawParent = isDirectory ? resolvedPath : resolvedPath.replace(/[\\/][^\\/]+$/, '');
+      const parentDir = /^[A-Za-z]:$/.test(rawParent) ? `${rawParent}\\` : (rawParent || (resolvedPath.startsWith('/') ? '/' : ''));
       const entryName = resolvedPath.split(/[\\/]/).pop() || '';
       const policy = resolvedPath ? classifyLocalFilePathClient(resolvedPath) : { uncBlocked: false, isHtml: false, tier: 'standard' };
       const revealLabel = platform === 'darwin' ? copy.revealMac : (platform === 'linux' ? copy.revealLinux : copy.revealWindows);
@@ -3324,8 +3327,9 @@
               const hasExternalMutation = records.some((r) => !r?.target?.closest?.('[data-ag-ws-owned="true"]'));
               if (!hasExternalMutation) return;
             }
-            if (fileLinkContextMenuEnabled) schedulePreviewHeaderSync();
-            if (panelRescueButtonPosition !== 'off') syncPanelRescueDock();
+            if (fileLinkContextMenuEnabled || panelRescueButtonPosition !== 'off') {
+              schedulePreviewHeaderSync();
+            }
           });
           previewObserver.observe(doc.body, {
             childList: true,
