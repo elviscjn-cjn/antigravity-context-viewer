@@ -27,7 +27,7 @@
 
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
-<p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
+<p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
 
 <p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/en/hero.webp" width="1040" alt="Compact view and Full Studio for the same session" /></a></p>
 
@@ -278,6 +278,17 @@ antigravity-context-viewer/
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
 - **Antivirus Alerts & Safe Fallback**: Because this ~15 KB unsigned helper calls foreground-window Win32 APIs, some AV scanners may emit heuristic alerts. You do not need to disable antivirus—simply delete `scripts/cli-window-helper.exe` or `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`, and `lib/meter-cli-launcher.js` will seamlessly fall back to standard `cmd.exe /d /k`.
+
+---
+
+<a id="contributing"></a>
+
+## Contributing & Pull Request Guidelines
+
+Every piece of real-world feedback and well-crafted code is warmly welcome:
+
+- **Report Bugs & Share Ideas (No Coding Needed)**: Feel free to open an [Issue](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues) or post on the [#161 Community Board](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161) whenever something feels off or could work better.
+- **Submit a Pull Request (Read the Guide First)**: Before writing code, please read **[`CONTRIBUTING.md`](../../CONTRIBUTING.md)** and [`AGENTS.md`](../../AGENTS.md) carefully to align with the architecture and our six merge criteria (automated tests, 21-language i18n, adaptive themes, zero runtime npm bloat, hidden-tab & disk-write hygiene, and clean check). Keep work-in-progress PRs as **Draft** while testing, and switch to **Ready for review** once verified. Every merged contributor is credited in Release Notes and the Contributor Wall below.
 
 ---
 
