@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Pole tekstowe nie jest puste; zachowano bieżący tekst",
   "composerDrafts.restoredToast": "Przywrócono niewysłany szkic",
   "composerDrafts.writeFailedToast": "Nie można zapisać lub usunąć szkicu. Sprawdź folder i spróbuj ponownie.",
-  "media.back": "Cofnij o 5 sekund",
-  "media.open": "Otwórz w domyślnej aplikacji",
-  "media.title": "Pokazuj obrazy lokalne bezpośrednio na czacie",
-  "media.unavailable": "Podgląd lub działanie niedostępne",
   "settingsExtra.composerDraftCancel": "Anulowano. Lokalizacja pozostaje bez zmian.",
   "settingsExtra.composerDraftClearBtn": "Wyczyść wszystkie szkice",
   "settingsExtra.composerDraftCustom": "Wybrany folder",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Przywróć domyślne",
   "settingsExtra.draftSaved": "Zapisano ustawienia",
   "settingsExtra.draftTextOn": "Niewysłany tekst jest zapisywany na tym urządzeniu.",
-  "settingsExtra.draftWhat": "Włączenie zapisuje po jednym nieszyfrowanym szkicu na czat z tekstem do 100 KiB na tym urządzeniu. Wróć do czatu, aby go przywrócić. Aplikacja obsługuje kolejkę. Wyłączenie zachowuje istniejące kopie.",
-  "visualExplain.enabled": "Włączono. Dodano zarządzaną regułę.",
-  "visualExplain.error": "Nie udało się bezpiecznie zmienić ustawień. Sprawdź uprawnienia, znaczniki reguły i inne okna zapisujące plik.",
-  "visualExplain.missing": "Nie wykryto lokalnego Pythona. Zostaną użyte lekkie grafiki SVG lub komponenty.",
-  "visualExplain.saved": "Zapisano tryb objaśnień.",
-  "visualExplain.title": "Objaśnienia z ilustracjami",
-  "media.play": "Odtwórz"
+  "settingsExtra.draftWhat": "Włączenie zapisuje po jednym nieszyfrowanym szkicu na czat z tekstem do 100 KiB na tym urządzeniu. Wróć do czatu, aby go przywrócić. Aplikacja obsługuje kolejkę. Wyłączenie zachowuje istniejące kopie."
 }

@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Inndatafeltet er ikke tomt; beholdt gjeldende tekst",
   "composerDrafts.restoredToast": "Usendt utkast gjenopprettet",
   "composerDrafts.writeFailedToast": "Kunne ikke lagre eller slette utkastet. Sjekk mappen og prøv igjen.",
-  "media.back": "5 sekunder tilbake",
-  "media.open": "Åpne i standardappen",
-  "media.title": "Vis lokale bilder direkte i chatten",
-  "media.unavailable": "Forhåndsvisning eller handling er utilgjengelig",
   "settingsExtra.composerDraftCancel": "Avbrutt. Plasseringen er uendret.",
   "settingsExtra.composerDraftClearBtn": "Tøm alle utkast",
   "settingsExtra.composerDraftCustom": "Egendefinert mappe",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Gjenopprett standarder",
   "settingsExtra.draftSaved": "Innstillinger lagret",
   "settingsExtra.draftTextOn": "Usendt tekst lagres på denne enheten.",
-  "settingsExtra.draftWhat": "Når dette er på, lagres ett ukryptert utkast per samtale på denne enheten med opptil 100 KiB tekst. Åpne samtalen for å gjenopprette det. Appen håndterer meldingskøen. Eksisterende kopier beholdes når du slår av.",
-  "visualExplain.enabled": "Slått på. Den administrerte regelen er lagt til.",
-  "visualExplain.error": "Kunne ikke oppdatere innstillingene trygt. Sjekk tillatelser, regelmarkører og andre vinduer som skriver til filen.",
-  "visualExplain.missing": "Fant ikke lokal Python. Bruker enkle SVG-er eller komponenter.",
-  "visualExplain.saved": "Forklaringsmodus lagret.",
-  "visualExplain.title": "Forklaringer med illustrasjoner",
-  "media.play": "Spill av"
+  "settingsExtra.draftWhat": "Når dette er på, lagres ett ukryptert utkast per samtale på denne enheten med opptil 100 KiB tekst. Åpne samtalen for å gjenopprette det. Appen håndterer meldingskøen. Eksisterende kopier beholdes når du slår av."
 }

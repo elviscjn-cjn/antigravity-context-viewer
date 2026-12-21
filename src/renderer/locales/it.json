@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Il campo non è vuoto; testo attuale mantenuto",
   "composerDrafts.restoredToast": "Bozza non inviata ripristinata",
   "composerDrafts.writeFailedToast": "Impossibile salvare o eliminare la bozza. Controlla la cartella e riprova.",
-  "media.back": "Indietro di 5 secondi",
-  "media.open": "Apri con l’app predefinita",
-  "media.title": "Mostra le immagini locali nella chat",
-  "media.unavailable": "Anteprima o azione non disponibile",
   "settingsExtra.composerDraftCancel": "Operazione annullata. Posizione invariata.",
   "settingsExtra.composerDraftClearBtn": "Cancella tutte le bozze",
   "settingsExtra.composerDraftCustom": "Cartella personalizzata",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Ripristina predefiniti",
   "settingsExtra.draftSaved": "Impostazioni salvate",
   "settingsExtra.draftTextOn": "Testo non inviato salvato su questo dispositivo.",
-  "settingsExtra.draftWhat": "Se attivo, salva sul dispositivo una bozza non cifrata per chat, con un massimo di 100 KiB di testo. Riapri la chat per recuperarla. L’app gestisce la coda. Disattivare conserva i backup esistenti.",
-  "visualExplain.enabled": "Attivato. Regola gestita aggiunta.",
-  "visualExplain.error": "Aggiornamento sicuro non riuscito. Verifica i permessi, i marcatori della regola e le altre finestre che modificano il file.",
-  "visualExplain.missing": "Python locale non rilevato. Verranno usati SVG o componenti leggeri.",
-  "visualExplain.saved": "Modalità di spiegazione salvata.",
-  "visualExplain.title": "Spiegazioni illustrate",
-  "media.play": "Riproduci"
+  "settingsExtra.draftWhat": "Se attivo, salva sul dispositivo una bozza non cifrata per chat, con un massimo di 100 KiB di testo. Riapri la chat per recuperarla. L’app gestisce la coda. Disattivare conserva i backup esistenti."
 }

@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Eingabefeld ist nicht leer; aktueller Text beibehalten",
   "composerDrafts.restoredToast": "Ungesendeter Entwurf wiederhergestellt",
   "composerDrafts.writeFailedToast": "Entwurf konnte nicht gespeichert oder gelöscht werden. Prüfen Sie den Ordner und versuchen Sie es erneut.",
-  "media.back": "5 Sekunden zurück",
-  "media.open": "Mit Standard-App öffnen",
-  "media.title": "Lokale Bilder direkt im Chat anzeigen",
-  "media.unavailable": "Vorschau oder Aktion nicht verfügbar",
   "settingsExtra.composerDraftCancel": "Abgebrochen. Speicherort unverändert.",
   "settingsExtra.composerDraftClearBtn": "Alle Entwürfe löschen",
   "settingsExtra.composerDraftCustom": "Eigener Ordner",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Standard wiederherstellen",
   "settingsExtra.draftSaved": "Einstellungen gespeichert",
   "settingsExtra.draftTextOn": "Ungesendeter Text wird lokal gesichert.",
-  "settingsExtra.draftWhat": "Bei Aktivierung wird pro Chat ein unverschlüsselter Entwurf mit bis zu 100 KiB Text lokal gespeichert. Zum Wiederherstellen den Chat öffnen. Die App verwaltet die Warteschlange. Ausschalten behält vorhandene Sicherungen.",
-  "visualExplain.enabled": "Aktiviert. Die verwaltete Regel wurde hinzugefügt.",
-  "visualExplain.error": "Einstellungen konnten nicht sicher aktualisiert werden. Berechtigungen, Regelmarkierungen und andere schreibende Fenster prüfen.",
-  "visualExplain.missing": "Kein lokales Python gefunden. Einfache SVGs oder Komponenten werden verwendet.",
-  "visualExplain.saved": "Erklärmodus gespeichert.",
-  "visualExplain.title": "Erklärungen mit Grafiken",
-  "media.play": "Wiedergabe"
+  "settingsExtra.draftWhat": "Bei Aktivierung wird pro Chat ein unverschlüsselter Entwurf mit bis zu 100 KiB Text lokal gespeichert. Zum Wiederherstellen den Chat öffnen. Die App verwaltet die Warteschlange. Ausschalten behält vorhandene Sicherungen."
 }

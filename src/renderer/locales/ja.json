@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "入力欄に内容があるため現在のテキストを保持しました",
   "composerDrafts.restoredToast": "未送信の下書きを復元しました",
   "composerDrafts.writeFailedToast": "下書きを保存または削除できませんでした。フォルダを確認し、再試行してください。",
-  "media.back": "5 秒戻る",
-  "media.open": "既定のアプリで開く",
-  "media.title": "チャットにローカル画像を直接表示",
-  "media.unavailable": "プレビューまたは操作ができません",
   "settingsExtra.composerDraftCancel": "キャンセルしました。保存先は変わりません。",
   "settingsExtra.composerDraftClearBtn": "すべての下書きを削除",
   "settingsExtra.composerDraftCustom": "指定したフォルダ",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "初期値に戻す",
   "settingsExtra.draftSaved": "設定を保存しました",
   "settingsExtra.draftTextOn": "未送信のテキストをこの端末に保存しています。",
-  "settingsExtra.draftWhat": "オンにすると、会話ごとに未送信の下書きを 1 件、暗号化せずに端末に保存します。本文は最大 100 KiB です。元の会話から手動で復元できます。送信待ちのメッセージはアプリが管理します。オフにしても保存済みの下書きは残ります。",
-  "visualExplain.enabled": "有効にして管理ルールを追加しました。",
-  "visualExplain.error": "設定を安全に更新できません。権限、ルールのマーカー、他のウィンドウでの書き込みを確認してください。",
-  "visualExplain.missing": "ローカル Python が見つかりません。軽量な SVG や部品を使用します。",
-  "visualExplain.saved": "解説モードを保存しました。",
-  "visualExplain.title": "図やグラフを使った解説",
-  "media.play": "再生"
+  "settingsExtra.draftWhat": "オンにすると、会話ごとに未送信の下書きを 1 件、暗号化せずに端末に保存します。本文は最大 100 KiB です。元の会話から手動で復元できます。送信待ちのメッセージはアプリが管理します。オフにしても保存済みの下書きは残ります。"
 }

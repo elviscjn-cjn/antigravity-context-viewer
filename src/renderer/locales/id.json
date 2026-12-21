@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Kolom input tidak kosong; teks saat ini dipertahankan",
   "composerDrafts.restoredToast": "Draf belum terkirim dipulihkan",
   "composerDrafts.writeFailedToast": "Gagal menyimpan atau menghapus draf. Periksa folder dan coba lagi.",
-  "media.back": "Mundur 5 detik",
-  "media.open": "Buka di aplikasi bawaan",
-  "media.title": "Tampilkan gambar lokal langsung di obrolan",
-  "media.unavailable": "Pratinjau atau tindakan tidak tersedia",
   "settingsExtra.composerDraftCancel": "Dibatalkan. Lokasi tetap sama.",
   "settingsExtra.composerDraftClearBtn": "Hapus semua draf",
   "settingsExtra.composerDraftCustom": "Folder pilihan",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Pulihkan bawaan",
   "settingsExtra.draftSaved": "Pengaturan disimpan",
   "settingsExtra.draftTextOn": "Teks yang belum dikirim disimpan di perangkat ini.",
-  "settingsExtra.draftWhat": "Jika aktif, satu draf tanpa enkripsi per obrolan disimpan di perangkat ini, dengan teks hingga 100 KiB. Buka kembali obrolan untuk memulihkan. Antrean dikelola aplikasi. Menonaktifkan tetap menyimpan cadangan lama.",
-  "visualExplain.enabled": "Aktif. Aturan terkelola ditambahkan.",
-  "visualExplain.error": "Pengaturan tidak dapat diperbarui dengan aman. Periksa izin, penanda aturan dan jendela lain yang menulis ke berkas.",
-  "visualExplain.missing": "Python lokal tidak terdeteksi. Menggunakan SVG atau komponen ringan.",
-  "visualExplain.saved": "Mode penjelasan tersimpan.",
-  "visualExplain.title": "Penjelasan dengan gambar",
-  "media.play": "Putar"
+  "settingsExtra.draftWhat": "Jika aktif, satu draf tanpa enkripsi per obrolan disimpan di perangkat ini, dengan teks hingga 100 KiB. Buka kembali obrolan untuk memulihkan. Antrean dikelola aplikasi. Menonaktifkan tetap menyimpan cadangan lama."
 }

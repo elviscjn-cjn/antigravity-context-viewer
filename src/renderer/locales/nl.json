@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Invoerveld is niet leeg; huidige tekst behouden",
   "composerDrafts.restoredToast": "Niet-verzonden concept hersteld",
   "composerDrafts.writeFailedToast": "Kan het concept niet opslaan of verwijderen. Controleer de map en probeer het opnieuw.",
-  "media.back": "5 seconden terug",
-  "media.open": "Openen met standaardapp",
-  "media.title": "Lokale afbeeldingen direct in de chat tonen",
-  "media.unavailable": "Voorbeeld of actie niet beschikbaar",
   "settingsExtra.composerDraftCancel": "Geannuleerd. De locatie is ongewijzigd.",
   "settingsExtra.composerDraftClearBtn": "Alle concepten wissen",
   "settingsExtra.composerDraftCustom": "Aangepaste map",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Standaard herstellen",
   "settingsExtra.draftSaved": "Instellingen opgeslagen",
   "settingsExtra.draftTextOn": "Niet-verzonden tekst wordt op dit apparaat opgeslagen.",
-  "settingsExtra.draftWhat": "Indien ingeschakeld wordt per chat één onversleuteld concept met maximaal 100 KiB tekst lokaal bewaard. Open de chat opnieuw om het te herstellen. De app beheert de wachtrij. Bij uitschakelen blijven bestaande kopieën bewaard.",
-  "visualExplain.enabled": "Ingeschakeld. De beheerde regel is toegevoegd.",
-  "visualExplain.error": "Instellingen konden niet veilig worden bijgewerkt. Controleer de machtigingen, regelmarkeringen en andere vensters die het bestand wijzigen.",
-  "visualExplain.missing": "Geen lokale Python gevonden. Eenvoudige SVG’s of onderdelen worden gebruikt.",
-  "visualExplain.saved": "Uitlegmodus opgeslagen.",
-  "visualExplain.title": "Visuele uitleg",
-  "media.play": "Afspelen"
+  "settingsExtra.draftWhat": "Indien ingeschakeld wordt per chat één onversleuteld concept met maximaal 100 KiB tekst lokaal bewaard. Open de chat opnieuw om het te herstellen. De app beheert de wachtrij. Bij uitschakelen blijven bestaande kopieën bewaard."
 }

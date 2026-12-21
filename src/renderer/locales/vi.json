@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Ô nhập không trống; giữ nguyên nội dung hiện tại",
   "composerDrafts.restoredToast": "Đã khôi phục bản nháp chưa gửi",
   "composerDrafts.writeFailedToast": "Không lưu hoặc xóa được bản nháp. Hãy kiểm tra thư mục và thử lại.",
-  "media.back": "Lùi 5 giây",
-  "media.open": "Mở bằng ứng dụng mặc định",
-  "media.title": "Hiển thị ảnh cục bộ ngay trong cuộc trò chuyện",
-  "media.unavailable": "Không thể xem trước hoặc thực hiện thao tác",
   "settingsExtra.composerDraftCancel": "Đã hủy. Vị trí không đổi.",
   "settingsExtra.composerDraftClearBtn": "Xóa tất cả bản nháp",
   "settingsExtra.composerDraftCustom": "Thư mục tùy chọn",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Khôi phục mặc định",
   "settingsExtra.draftSaved": "Đã lưu cài đặt",
   "settingsExtra.draftTextOn": "Đang lưu văn bản chưa gửi trên thiết bị này.",
-  "settingsExtra.draftWhat": "Khi bật, mỗi cuộc trò chuyện có một bản nháp không mã hóa trên thiết bị này, tối đa 100 KiB văn bản. Quay lại cuộc trò chuyện để khôi phục. Ứng dụng quản lý tin nhắn trong hàng đợi. Tắt sẽ giữ các bản sao lưu cũ.",
-  "visualExplain.enabled": "Đã bật và thêm quy tắc được quản lý.",
-  "visualExplain.error": "Không thể cập nhật an toàn. Hãy kiểm tra quyền, dấu mốc quy tắc và các cửa sổ khác đang ghi tệp.",
-  "visualExplain.missing": "Không tìm thấy Python cục bộ. Sẽ dùng SVG hoặc thành phần nhẹ.",
-  "visualExplain.saved": "Đã lưu chế độ giải thích.",
-  "visualExplain.title": "Giải thích bằng hình ảnh",
-  "media.play": "Phát"
+  "settingsExtra.draftWhat": "Khi bật, mỗi cuộc trò chuyện có một bản nháp không mã hóa trên thiết bị này, tối đa 100 KiB văn bản. Quay lại cuộc trò chuyện để khôi phục. Ứng dụng quản lý tin nhắn trong hàng đợi. Tắt sẽ giữ các bản sao lưu cũ."
 }

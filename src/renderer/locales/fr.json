@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Le champ contient déjà du texte. Votre saisie a été conservée.",
   "composerDrafts.restoredToast": "Brouillon non envoyé restauré",
   "composerDrafts.writeFailedToast": "Impossible d’enregistrer ou de supprimer le brouillon. Vérifiez le dossier et réessayez.",
-  "media.back": "Reculer de 5 secondes",
-  "media.open": "Ouvrir avec l’application par défaut",
-  "media.title": "Afficher les images locales dans la conversation",
-  "media.unavailable": "Aperçu ou action indisponible",
   "settingsExtra.composerDraftCancel": "Opération annulée. Emplacement inchangé.",
   "settingsExtra.composerDraftClearBtn": "Effacer tous les brouillons",
   "settingsExtra.composerDraftCustom": "Dossier personnalisé",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Valeurs par défaut",
   "settingsExtra.draftSaved": "Réglages enregistrés",
   "settingsExtra.draftTextOn": "Texte non envoyé enregistré sur cet appareil.",
-  "settingsExtra.draftWhat": "Une fois activé, un brouillon non chiffré par discussion est enregistré sur cet appareil, avec 100 Kio de texte maximum. Rouvrez la discussion pour le restaurer. L’application gère la file d’attente. Désactiver conserve les sauvegardes.",
-  "visualExplain.enabled": "Activé. La règle gérée a été ajoutée.",
-  "visualExplain.error": "Mise à jour sécurisée impossible. Vérifiez les droits, les balises de la règle et les autres fenêtres qui modifient le fichier.",
-  "visualExplain.missing": "Python local non détecté. Utilisation de SVG ou de composants légers.",
-  "visualExplain.saved": "Mode d’explication enregistré.",
-  "visualExplain.title": "Explications illustrées",
-  "media.play": "Lire"
+  "settingsExtra.draftWhat": "Une fois activé, un brouillon non chiffré par discussion est enregistré sur cet appareil, avec 100 Kio de texte maximum. Rouvrez la discussion pour le restaurer. L’application gère la file d’attente. Désactiver conserve les sauvegardes."
 }

@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "इनपुट बॉक्स खाली नहीं है; वर्तमान पाठ सुरक्षित रखा गया",
   "composerDrafts.restoredToast": "अनभेजा ड्राफ्ट पुनर्स्थापित किया गया",
   "composerDrafts.writeFailedToast": "ड्राफ़्ट सहेजा या हटाया नहीं जा सका। फ़ोल्डर जाँचें और फिर प्रयास करें।",
-  "media.back": "5 सेकंड पीछे",
-  "media.open": "डिफ़ॉल्ट ऐप में खोलें",
-  "media.title": "चैट में स्थानीय चित्र सीधे दिखाएँ",
-  "media.unavailable": "पूर्वावलोकन या कार्रवाई उपलब्ध नहीं है",
   "settingsExtra.composerDraftCancel": "रद्द किया गया। स्थान नहीं बदला।",
   "settingsExtra.composerDraftClearBtn": "सभी ड्राफ्ट साफ़ करें",
   "settingsExtra.composerDraftCustom": "चुना गया फ़ोल्डर",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "डिफ़ॉल्ट बहाल करें",
   "settingsExtra.draftSaved": "सेटिंग सेव हो गईं",
   "settingsExtra.draftTextOn": "बिना भेजा टेक्स्ट इसी डिवाइस पर सेव हो रहा है।",
-  "settingsExtra.draftWhat": "चालू करने पर हर चैट में एक ड्राफ़्ट बिना एन्क्रिप्शन के इसी डिवाइस पर सेव होगा। टेक्स्ट की सीमा 100 KiB है। उसी चैट में वापस जाकर ड्राफ़्ट बहाल करें। कतार वाले संदेश ऐप संभालता है। बंद करने पर पुराने बैकअप नहीं हटते।",
-  "visualExplain.enabled": "चालू है। प्रबंधित नियम जोड़ा गया।",
-  "visualExplain.error": "सेटिंग सुरक्षित रूप से नहीं बदली जा सकी। अनुमतियाँ, नियम के चिह्न और फ़ाइल बदल रही दूसरी विंडो जाँचें।",
-  "visualExplain.missing": "स्थानीय Python नहीं मिला। हल्के SVG या घटक इस्तेमाल होंगे।",
-  "visualExplain.saved": "समझाने का मोड सहेजा गया।",
-  "visualExplain.title": "चित्रों के साथ समझाएँ",
-  "media.play": "चलाएँ"
+  "settingsExtra.draftWhat": "चालू करने पर हर चैट में एक ड्राफ़्ट बिना एन्क्रिप्शन के इसी डिवाइस पर सेव होगा। टेक्स्ट की सीमा 100 KiB है। उसी चैट में वापस जाकर ड्राफ़्ट बहाल करें। कतार वाले संदेश ऐप संभालता है। बंद करने पर पुराने बैकअप नहीं हटते।"
 }

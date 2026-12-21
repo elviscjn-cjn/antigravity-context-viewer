@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "مربع الإدخال ليس فارغا وتم الإبقاء على النص الحالي",
   "composerDrafts.restoredToast": "تمت استعادة المسودة غير المرسلة",
   "composerDrafts.writeFailedToast": "تعذّر حفظ المسودة أو حذفها. تحقق من المجلد وحاول مجددًا.",
-  "media.back": "رجوع 5 ثوانٍ",
-  "media.open": "فتح بالتطبيق الافتراضي",
-  "media.title": "عرض الصور المحلية في المحادثة",
-  "media.unavailable": "تعذرت المعاينة أو العملية",
   "settingsExtra.composerDraftCancel": "تم الإلغاء. لم يتغير الموقع.",
   "settingsExtra.composerDraftClearBtn": "مسح كل المسودات",
   "settingsExtra.composerDraftCustom": "مجلد مخصص",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "استعادة الإعدادات الافتراضية",
   "settingsExtra.draftSaved": "تم حفظ الإعدادات",
   "settingsExtra.draftTextOn": "يُحفظ النص غير المرسل على هذا الجهاز.",
-  "settingsExtra.draftWhat": "عند التفعيل تُحفظ مسودة واحدة غير مشفرة لكل محادثة على هذا الجهاز، بنص يصل إلى 100 KiB. افتح المحادثة لاستعادتها. يدير التطبيق الرسائل في قائمة الانتظار. إيقاف الحفظ لا يمسح النسخ السابقة.",
-  "visualExplain.enabled": "تم التفعيل وإضافة القاعدة المُدارة.",
-  "visualExplain.error": "تعذر تحديث الإعدادات بأمان. تحقّق من الأذونات وعلامات القاعدة والنوافذ الأخرى التي تعدّل الملف.",
-  "visualExplain.missing": "لم يُعثر على Python محليًا. ستُستخدم رسوم SVG أو مكونات بسيطة.",
-  "visualExplain.saved": "تم حفظ نمط الشرح.",
-  "visualExplain.title": "الشرح بالرسوم والنصوص",
-  "media.play": "تشغيل"
+  "settingsExtra.draftWhat": "عند التفعيل تُحفظ مسودة واحدة غير مشفرة لكل محادثة على هذا الجهاز، بنص يصل إلى 100 KiB. افتح المحادثة لاستعادتها. يدير التطبيق الرسائل في قائمة الانتظار. إيقاف الحفظ لا يمسح النسخ السابقة."
 }

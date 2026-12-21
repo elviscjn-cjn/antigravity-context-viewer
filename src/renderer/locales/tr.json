@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "Giriş kutusu boş değil; mevcut metin korundu",
   "composerDrafts.restoredToast": "Gönderilmemiş taslak geri yüklendi",
   "composerDrafts.writeFailedToast": "Taslak kaydedilemedi veya silinemedi. Klasörü kontrol edip yeniden deneyin.",
-  "media.back": "5 saniye geri",
-  "media.open": "Varsayılan uygulamada aç",
-  "media.title": "Yerel görselleri sohbette doğrudan göster",
-  "media.unavailable": "Önizleme veya işlem kullanılamıyor",
   "settingsExtra.composerDraftCancel": "İptal edildi. Konum değişmedi.",
   "settingsExtra.composerDraftClearBtn": "Tüm taslakları temizle",
   "settingsExtra.composerDraftCustom": "Özel klasör",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Varsayılana dön",
   "settingsExtra.draftSaved": "Ayarlar kaydedildi",
   "settingsExtra.draftTextOn": "Gönderilmemiş metin bu cihaza kaydediliyor.",
-  "settingsExtra.draftWhat": "Açıldığında, her sohbet için bu cihazda en fazla 100 KiB metin içeren şifrelenmemiş bir taslak saklanır. Geri yüklemek için sohbete dönün. Mesaj kuyruğunu uygulama yönetir. Kapatmak mevcut yedekleri silmez.",
-  "visualExplain.enabled": "Açıldı. Yönetilen kural eklendi.",
-  "visualExplain.error": "Ayarlar güvenli biçimde güncellenemedi. İzinleri, kural işaretlerini ve dosyaya yazan diğer pencereleri kontrol edin.",
-  "visualExplain.missing": "Yerel Python bulunamadı. Hafif SVG veya bileşenler kullanılacak.",
-  "visualExplain.saved": "Anlatım modu kaydedildi.",
-  "visualExplain.title": "Görsel anlatım",
-  "media.play": "Oynat"
+  "settingsExtra.draftWhat": "Açıldığında, her sohbet için bu cihazda en fazla 100 KiB metin içeren şifrelenmemiş bir taslak saklanır. Geri yüklemek için sohbete dönün. Mesaj kuyruğunu uygulama yönetir. Kapatmak mevcut yedekleri silmez."
 }

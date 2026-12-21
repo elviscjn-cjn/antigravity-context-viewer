@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "El cuadro de texto no está vacío; se conservó el texto actual",
   "composerDrafts.restoredToast": "Borrador sin enviar restaurado",
   "composerDrafts.writeFailedToast": "No se pudo guardar o eliminar el borrador. Comprueba la carpeta e inténtalo de nuevo.",
-  "media.back": "Retroceder 5 segundos",
-  "media.open": "Abrir con la aplicación predeterminada",
-  "media.title": "Mostrar las imágenes locales en el chat",
-  "media.unavailable": "Vista previa o acción no disponible",
   "settingsExtra.composerDraftCancel": "Se canceló sin cambiar la ubicación.",
   "settingsExtra.composerDraftClearBtn": "Borrar todos los borradores",
   "settingsExtra.composerDraftCustom": "Carpeta personalizada",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Restablecer valores",
   "settingsExtra.draftSaved": "Ajustes guardados",
   "settingsExtra.draftTextOn": "Se guarda el texto sin enviar en este dispositivo.",
-  "settingsExtra.draftWhat": "Al activar, se guarda en el dispositivo un borrador sin cifrar por chat, con hasta 100 KiB de texto. Abra el chat para recuperarlo. La aplicación gestiona la cola. Desactivar conserva las copias existentes.",
-  "visualExplain.enabled": "Activado. Se añadió la regla gestionada.",
-  "visualExplain.error": "No se pudieron actualizar los ajustes con seguridad. Revisa los permisos, los marcadores y otras ventanas que escriban en el archivo.",
-  "visualExplain.missing": "No se detectó Python local. Se usarán SVG o componentes ligeros.",
-  "visualExplain.saved": "Modo de explicación guardado.",
-  "visualExplain.title": "Explicaciones visuales",
-  "media.play": "Reproducir"
+  "settingsExtra.draftWhat": "Al activar, se guarda en el dispositivo un borrador sin cifrar por chat, con hasta 100 KiB de texto. Abra el chat para recuperarlo. La aplicación gestiona la cola. Desactivar conserva las copias existentes."
 }

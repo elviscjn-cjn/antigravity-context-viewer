@@ -7201,10 +7201,6 @@
   "composerDrafts.restoreSkippedNonEmpty": "O campo não está vazio; texto atual mantido",
   "composerDrafts.restoredToast": "Rascunho não enviado restaurado",
   "composerDrafts.writeFailedToast": "Não foi possível salvar ou remover o rascunho. Verifique a pasta e tente novamente.",
-  "media.back": "Voltar 5 segundos",
-  "media.open": "Abrir no aplicativo padrão",
-  "media.title": "Mostrar imagens locais na conversa",
-  "media.unavailable": "Prévia ou ação indisponível",
   "settingsExtra.composerDraftCancel": "Operação cancelada. Local inalterado.",
   "settingsExtra.composerDraftClearBtn": "Limpar todos os rascunhos",
   "settingsExtra.composerDraftCustom": "Pasta personalizada",
@@ -7251,11 +7247,5 @@
   "settingsExtra.draftRecommended": "Restaurar padrões",
   "settingsExtra.draftSaved": "Ajustes salvos",
   "settingsExtra.draftTextOn": "Texto não enviado salvo neste dispositivo.",
-  "settingsExtra.draftWhat": "Ao ativar, um rascunho sem criptografia por conversa é salvo neste dispositivo, com até 100 KiB de texto. Reabra a conversa para restaurá-lo. O aplicativo gerencia a fila. Desativar mantém as cópias existentes.",
-  "visualExplain.enabled": "Ativado. Regra gerenciada adicionada.",
-  "visualExplain.error": "Não foi possível atualizar com segurança. Confira as permissões, os marcadores da regra e outras janelas que gravam no arquivo.",
-  "visualExplain.missing": "Python local não detectado. Serão usados SVGs ou componentes leves.",
-  "visualExplain.saved": "Modo de explicação salvo.",
-  "visualExplain.title": "Explicações visuais",
-  "media.play": "Reproduzir"
+  "settingsExtra.draftWhat": "Ao ativar, um rascunho sem criptografia por conversa é salvo neste dispositivo, com até 100 KiB de texto. Reabra a conversa para restaurá-lo. O aplicativo gerencia a fila. Desativar mantém as cópias existentes."
 }
