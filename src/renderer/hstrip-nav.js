@@ -30,8 +30,10 @@
     const maxScroll = Math.max(0, sw - cw);
     if (maxScroll <= 1) return false;
     const dx = Number(e.deltaX || 0);
-    const dy = Number(e.deltaY || 0);
+    let dy = Number(e.deltaY || 0);
     if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return false;
+    if (e.deltaMode === 1) dy *= 40;
+    else if (e.deltaMode === 2) dy *= Math.max(240, cw);
     const cur = Number(stripEl.scrollLeft || 0);
     if ((dy > 0 && cur >= maxScroll - 1) || (dy < 0 && cur <= 1)) return false;
     e.preventDefault?.();
