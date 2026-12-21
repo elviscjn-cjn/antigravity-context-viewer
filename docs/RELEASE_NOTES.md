@@ -46,6 +46,14 @@
 
 </details>
 
+## v1.0.97 - 2026-12-22
+
+### 简体中文
+- 更新 21 国语言 `README` 桌面客户端实机界面演示图集并优化顶栏与外观面板交互细节.
+
+### English
+- Updated `README` live desktop client screenshots across all 21 locales and refined header and appearance panel interaction details.
+
 ## v1.0.96 - 2026-12-22
 
 ### 简体中文
