@@ -21,6 +21,55 @@
 
   const STYLE_ID = 'ag-hstrip-nav-styles';
   const BOUND_KEY = '__agHStripNavHandle';
+  const WHEEL_BOUND_KEY = '__agHStripWheelDispose';
+
+  function handleHorizontalWheelEvent(stripEl, e) {
+    if (!stripEl || !e || e.ctrlKey || e.metaKey) return false;
+    const sw = Math.round(Number(stripEl.scrollWidth || 0));
+    const cw = Math.round(Number(stripEl.clientWidth || 0));
+    const maxScroll = Math.max(0, sw - cw);
+    if (maxScroll <= 1) return false;
+    const dx = Number(e.deltaX || 0);
+    const dy = Number(e.deltaY || 0);
+    if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return false;
+    const cur = Number(stripEl.scrollLeft || 0);
+    if ((dy > 0 && cur >= maxScroll - 1) || (dy < 0 && cur <= 1)) return false;
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    const next = Math.max(0, Math.min(maxScroll, cur + dy));
+    if (typeof stripEl.scrollTo === 'function') {
+      try {
+        stripEl.scrollTo({ left: next, behavior: 'instant' });
+        return true;
+      } catch { }
+    }
+    stripEl.scrollLeft = next;
+    return true;
+  }
+
+  function bindHorizontalWheelScroll(stripEl) {
+    if (!stripEl || typeof stripEl.addEventListener !== 'function') return () => {};
+    try {
+      stripEl.setAttribute?.('data-native-scrollbar', 'true');
+      removeClassSafe(stripEl, 'scrollbar-none');
+    } catch { }
+    if (typeof stripEl[WHEEL_BOUND_KEY] === 'function') {
+      return stripEl[WHEEL_BOUND_KEY];
+    }
+    const onWheel = (e) => {
+      handleHorizontalWheelEvent(stripEl, e);
+    };
+    stripEl.addEventListener('wheel', onWheel, { passive: false });
+    let disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      try { stripEl.removeEventListener('wheel', onWheel); } catch { }
+      try { delete stripEl[WHEEL_BOUND_KEY]; } catch { stripEl[WHEEL_BOUND_KEY] = null; }
+    };
+    stripEl[WHEEL_BOUND_KEY] = dispose;
+    return dispose;
+  }
 
   const HSTRIP_CSS = `
     .ag-hstrip-scroller {
@@ -671,6 +720,8 @@
   return {
     STYLE_ID,
     HSTRIP_CSS,
-    enhanceHorizontalStrip
+    enhanceHorizontalStrip,
+    handleHorizontalWheelEvent,
+    bindHorizontalWheelScroll
   };
 });

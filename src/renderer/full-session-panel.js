@@ -2423,7 +2423,7 @@
 
       if (tier === 'XL' && ld.prompts.length) {
         const curP = getScopeVal('prompt');
-        html += `<div class="fsp-pstrip scrollbar-none"><span class="fsp-mu">${escHtml(tr('fsp.ov.recentPrompts'))}</span>${ld.prompts.slice(0, 6).map((p) => {
+        html += `<div class="fsp-pstrip" data-native-scrollbar="true"><span class="fsp-mu">${escHtml(tr('fsp.ov.recentPrompts'))}</span>${ld.prompts.slice(0, 6).map((p) => {
           const rng = p.reqStart != null ? `R${p.reqStart}-${p.reqEnd}` : '';
           return `<span class="fsp-ppill${curP === p.id ? ' fsp-on' : ''}" role="button" tabindex="0" aria-pressed="${curP === p.id ? 'true' : 'false'}" data-fsp-f="prompt:${escHtml(p.id)}"><b>${escHtml(p.id)}</b> ${escHtml(p.title.slice(0, 16))} <span class="fsp-mu">${escHtml(rng)}</span></span>`;
         }).join('')}</div>`;
@@ -9740,7 +9740,8 @@
         fb.innerHTML = '';
         return;
       }
-      fb.classList?.add?.('scrollbar-none');
+      fb.setAttribute?.('data-native-scrollbar', 'true');
+      fb.classList?.remove?.('scrollbar-none');
       fb.innerHTML = `<button id="fsp-fsback" type="button" data-fsp-act="exitfs">${escHtml(tr('fsp.fs.backFull'))}</button>`
         + `<span class="fsp-mu">${escHtml(tr('fsp.fs.switchLabel'))}</span>`
         + FULL_PANEL_CARD_META.map((m) => `<button type="button" class="fsp-fspill${st.fsId === m.id ? ' fsp-on' : ''}" data-fsp-fsgo="${escHtml(m.id)}" aria-pressed="${st.fsId === m.id ? 'true' : 'false'}">${escHtml(tr(m.titleKey))}</button>`).join('')
@@ -11922,6 +11923,26 @@
           try { target.removeEventListener(type, fn, opts); } catch { }
         });
       };
+
+      addL(root, 'wheel', (e) => {
+        const stripEl = e?.target?.closest?.('.fsp-fsbar[data-native-scrollbar="true"], .fsp-pstrip[data-native-scrollbar="true"]');
+        if (!stripEl) return;
+        if (typeof globalThis?.AGHStripNav?.handleHorizontalWheelEvent === 'function') {
+          globalThis.AGHStripNav.handleHorizontalWheelEvent(stripEl, e);
+          return;
+        }
+        if (e.ctrlKey || e.metaKey) return;
+        const maxScroll = Math.max(0, Math.round(Number(stripEl.scrollWidth || 0) - Number(stripEl.clientWidth || 0)));
+        if (maxScroll <= 1) return;
+        const dx = Number(e.deltaX || 0);
+        const dy = Number(e.deltaY || 0);
+        if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+        const cur = Number(stripEl.scrollLeft || 0);
+        if ((dy > 0 && cur >= maxScroll - 1) || (dy < 0 && cur <= 1)) return;
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        stripEl.scrollLeft = Math.max(0, Math.min(maxScroll, cur + dy));
+      }, { passive: false });
 
       const handleFspClick = (e) => {
         const target = e.target;

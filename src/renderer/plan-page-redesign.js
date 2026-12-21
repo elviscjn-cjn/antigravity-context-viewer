@@ -2103,8 +2103,15 @@
         box-shadow: none;
         border-color: var(--t-bd, var(--ag-pt-border-strong));
       }
-      .ag-pw-chips { display: flex; align-items: center; gap: 5px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none !important; -ms-overflow-style: none !important; }
-      .ag-pw-chips::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+      .ag-pw-chips { display: flex; align-items: center; gap: 5px; overflow-x: auto; overflow-y: hidden; padding-bottom: 5px; box-sizing: border-box; }
+      .ag-pw-chips[data-native-scrollbar="true"]::-webkit-scrollbar { display: block !important; width: 4px !important; height: 4px !important; }
+      .ag-pw-chips[data-native-scrollbar="true"]::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
+      .ag-pw-chips[data-native-scrollbar="true"]::-webkit-scrollbar-track,
+      .ag-pw-chips[data-native-scrollbar="true"]::-webkit-scrollbar-corner { background: transparent !important; }
+      .ag-pw-chips[data-native-scrollbar="true"]::-webkit-scrollbar-thumb { background: var(--ag-scrollbar-thumb, rgba(255, 255, 255, 0.30)) !important; border-radius: 999px !important; }
+      .ag-pw-chips[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover { background: var(--ag-scrollbar-hover, rgba(255, 255, 255, 0.50)) !important; }
+      .ag-pw-overlay[data-theme="light"] .ag-pw-chips[data-native-scrollbar="true"]::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.28) !important; }
+      .ag-pw-overlay[data-theme="light"] .ag-pw-chips[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.48) !important; }
       .ag-pw-chip {
         flex-shrink: 0; border: 1px solid var(--ag-pt-border); background: var(--ag-pt-bg-input);
         color: var(--ag-pt-text-2); font-size: 11px; padding: 3px 8px; border-radius: 999px; cursor: pointer;
@@ -2333,7 +2340,7 @@
               <svg class="ag-pw-search-icon" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/><path d="M10.8 10.8L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
               <input class="ag-pw-search" data-r="q" type="text" placeholder="${escapeHtmlText(c.wheelSearchPlaceholder)}" />
             </div>
-            <div class="ag-pw-chips scrollbar-none" data-r="chips">${chipsHtml}</div>
+            <div class="ag-pw-chips" data-native-scrollbar="true" data-r="chips">${chipsHtml}</div>
           </div>
           <div class="ag-pw-viewport" data-r="vp" tabindex="0" role="listbox" aria-label="${escapeHtmlText(this.title)}">
             <div class="ag-pw-arrow-wrap">
@@ -2724,6 +2731,25 @@
         });
       }
       if (this.chipsEl) {
+        if (typeof globalThis?.AGHStripNav?.bindHorizontalWheelScroll === 'function') {
+          this._disposeChipsWheel = globalThis.AGHStripNav.bindHorizontalWheelScroll(this.chipsEl);
+        } else {
+          const onChipsWheel = (e) => {
+            if (!e || e.ctrlKey || e.metaKey) return;
+            const maxScroll = Math.max(0, Math.round(Number(this.chipsEl.scrollWidth || 0) - Number(this.chipsEl.clientWidth || 0)));
+            if (maxScroll <= 1) return;
+            const dx = Number(e.deltaX || 0);
+            const dy = Number(e.deltaY || 0);
+            if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+            const cur = Number(this.chipsEl.scrollLeft || 0);
+            if ((dy > 0 && cur >= maxScroll - 1) || (dy < 0 && cur <= 1)) return;
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            this.chipsEl.scrollLeft = Math.max(0, Math.min(maxScroll, cur + dy));
+          };
+          this.chipsEl.addEventListener('wheel', onChipsWheel, { passive: false });
+          this._disposeChipsWheel = () => { try { this.chipsEl?.removeEventListener?.('wheel', onChipsWheel); } catch { } };
+        }
         this.chipsEl.addEventListener('click', (e) => {
           e?.stopPropagation?.();
           const btn = e.target?.closest?.('.ag-pw-chip');
@@ -2941,6 +2967,8 @@
       this.dragging = false;
       this._vpRect = null;
       this.detachWindowDragListeners();
+      try { this._disposeChipsWheel?.(); } catch { }
+      this._disposeChipsWheel = null;
       const cafFn = this.win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
       if (this.raf && cafFn) {
         try { cafFn(this.raf); } catch { }

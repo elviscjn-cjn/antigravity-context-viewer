@@ -915,28 +915,50 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   handle.dispose();
   assert.equal(strip.parentElement, hostBox);
 
-  // Source contracts: all compact strips opt out of Antigravity host overlay scrollbars via scrollbar-none + !important hiding,
-  // without wrapping native strips in AGHStripNav floating arrow buttons; hstrip-nav itself uses margin: auto 0 (no translateY sink on :active).
+  // Light-weight zero-wrapper bindHorizontalWheelScroll attaches data-native-scrollbar and maps non-Ctrl wheel
+  const nativeStrip = doc.createElement('div');
+  nativeStrip.ownerDocument = doc;
+  nativeStrip.className = 'ag-sb-filter-strip scrollbar-none';
+  nativeStrip.scrollWidth = 520;
+  nativeStrip.clientWidth = 200;
+  nativeStrip.scrollLeft = 0;
+  const disposeWheel = AGHStripNav.bindHorizontalWheelScroll(nativeStrip);
+  assert.equal(nativeStrip.getAttribute('data-native-scrollbar'), 'true');
+  assert.equal(nativeStrip.className.split(/\s+/).includes('scrollbar-none'), false);
+  let wheelPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 90, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { wheelPrevented = true; }, stopPropagation() {} });
+  assert.equal(wheelPrevented, true);
+  assert.equal(nativeStrip.scrollLeft, 90);
+  // At scrollLeft=0 scrolling up hands back to vertical page scroll
+  nativeStrip.scrollLeft = 0;
+  let boundaryPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { boundaryPrevented = true; }, stopPropagation() {} });
+  assert.equal(boundaryPrevented, false);
+  disposeWheel();
+
+  // Source contracts: all 8 compact strips use data-native-scrollbar="true" + 4px bottom-gutter webkit scrollbar + non-Ctrl wheel,
+  // with NO scrollbar-width: thin, NO scrollbar-none hiding, and NO AGHStripNav floating arrow wrappers.
   const checks = [
     ['src/renderer/hstrip-nav.js', /#ffffff/],
     ['src/renderer/hstrip-nav.js', /accountsPage\.pagePrev/],
     ['src/renderer/hstrip-nav.js', /accountsPage\.pageNext/],
     ['src/renderer/hstrip-nav.js', /top:\s*0;\s*bottom:\s*0;\s*margin:\s*auto 0;/],
+    ['src/renderer/hstrip-nav.js', /function bindHorizontalWheelScroll\(/],
     ['scripts/build-renderer.js', /hstrip-nav\.js/],
-    ['src/renderer/sidebar-status.js', /\.ag-sb-filter-strip::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/sidebar-status.js', /ag-sb-filter-strip scrollbar-none/],
-    ['src/renderer/plan-page-redesign.js', /\.ag-pw-chips::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/plan-page-redesign.js', /ag-pw-chips scrollbar-none/],
-    ['src/renderer/execution-trace.js', /\.om-kx-pipeline::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/execution-trace.js', /om-kx-pipeline scrollbar-none/],
-    ['src/renderer/styles.css', /\.fsp-fsbar::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/styles.css', /\.fsp-pstrip::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/full-session-panel.js', /fsp-pstrip scrollbar-none/],
-    ['src/renderer/full-session-panel.js', /fb\.classList\?\.add\?\.\('scrollbar-none'\)/],
-    ['src/renderer/model-speed-compare.js', /\.ag-spd-hstrip::-webkit-scrollbar\s*\{[^}]*!important/],
-    ['src/renderer/model-speed-compare.js', /ag-spd-seg ag-spd-hstrip scrollbar-none/],
-    ['src/renderer/model-speed-compare.js', /ag-spd-chips ag-spd-hstrip scrollbar-none/],
-    ['src/renderer/model-speed-compare.js', /ag-spd-hstrip scrollbar-none" data-spd-hstrip="true"/]
+    ['src/renderer/sidebar-status.js', /\.ag-sb-filter-strip\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/sidebar-status.js', /strip\.setAttribute\('data-native-scrollbar', 'true'\)/],
+    ['src/renderer/plan-page-redesign.js', /\.ag-pw-chips\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/plan-page-redesign.js', /class="ag-pw-chips" data-native-scrollbar="true"/],
+    ['src/renderer/execution-trace.js', /\.om-kx-pipeline\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/execution-trace.js', /pipe\.setAttribute\('data-native-scrollbar', 'true'\)/],
+    ['src/renderer/styles.css', /\.fsp-fsbar\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/styles.css', /\.fsp-pstrip\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/full-session-panel.js', /class="fsp-pstrip" data-native-scrollbar="true"/],
+    ['src/renderer/full-session-panel.js', /fb\.setAttribute\?\.\('data-native-scrollbar', 'true'\)/],
+    ['src/renderer/model-speed-compare.js', /\.ag-spd-hstrip\[data-native-scrollbar="true"\]::-webkit-scrollbar\s*\{[^}]*height:\s*4px\s*!important/],
+    ['src/renderer/model-speed-compare.js', /ag-spd-seg ag-spd-hstrip" role="group" data-native-scrollbar="true"/],
+    ['src/renderer/model-speed-compare.js', /ag-spd-chips ag-spd-hstrip" data-native-scrollbar="true"/],
+    ['src/renderer/model-speed-compare.js', /class="ag-spd-hstrip" data-native-scrollbar="true" data-spd-hstrip="true"/]
   ];
   for (const [rel, rx] of checks) {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
@@ -950,7 +972,8 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
     'src/renderer/model-speed-compare.js'
   ]) {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
-    assert.doesNotMatch(src, /enhanceHorizontalStrip/, `${rel} must keep native strip layout + scrollbar-none without AGHStripNav floating arrow buttons`);
+    assert.doesNotMatch(src, /enhanceHorizontalStrip/, `${rel} must keep zero-wrapper native strip layout without AGHStripNav floating arrow buttons`);
+    assert.doesNotMatch(src, /scrollbar-width:\s*thin/, `${rel} must never set scrollbar-width: thin (breaks ::-webkit-scrollbar in Chromium 121+)`);
   }
   const hstripSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/hstrip-nav.js'), 'utf8');
   assert.doesNotMatch(hstripSrc, /'Scroll left'|'Scroll right'|"Scroll left"|"Scroll right"/);

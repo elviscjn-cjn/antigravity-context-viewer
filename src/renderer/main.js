@@ -2228,6 +2228,9 @@
   let sessionTabsOverlayRootEl = null;
   let sessionViewsPositionRaf = 0;
   let sessionViewsLayoutObserver = null;
+  let sessionViewsFindBarObserver = null;
+  let sessionViewsFindBarObservedRoot = null;
+  let sessionViewsLastFindBarVisible = false;
   let sessionViewsScrollListenersBound = false;
   let sessionViewsAppliedInset = null;
   let studioSessionActive = false;
@@ -55331,6 +55334,50 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
+  function findActiveConversationFindBarRect(convView, parent, left, barTop, width, barHeight) {
+    if (typeof document === 'undefined') return null;
+    try {
+      const scopes = [convView, parent].filter((s) => s && typeof s.querySelector === 'function');
+      let barEl = null;
+      for (const scope of scopes) {
+        const matchCount = scope.querySelector('[data-testid="find-bar-match-count"]');
+        if (matchCount && matchCount.isConnected && !isNodeInsideAuxOrSystemControls(matchCount)) {
+          barEl = matchCount.closest?.('.sticky, .agy-pill, [data-testid="find-bar"], [data-testid="conversation-find-bar"], [role="search"]')
+            || matchCount.parentElement
+            || matchCount;
+          break;
+        }
+      }
+      if (!barEl) {
+        for (const scope of scopes) {
+          const direct = scope.querySelector('[data-testid="find-bar"], [data-testid="conversation-find-bar"]');
+          if (direct && direct.isConnected && !isNodeInsideAuxOrSystemControls(direct)) {
+            barEl = direct;
+            break;
+          }
+        }
+      }
+      if (!barEl || !barEl.isConnected) return null;
+      if (barEl.hidden || barEl.getAttribute?.('aria-hidden') === 'true') return null;
+      if (typeof getComputedStyle === 'function') {
+        try {
+          const cs = getComputedStyle(barEl);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) return null;
+        } catch { }
+      }
+      const r = typeof barEl.getBoundingClientRect === 'function' ? barEl.getBoundingClientRect() : null;
+      if (!r || r.width < 24 || r.height < 16) return null;
+      // 仅当 Ctrl+F 搜索栏水平处于会话范围内且纵向与四视角栏区域交叠时下移避让
+      const barRight = left + width;
+      const barBottom = barTop + barHeight;
+      if (r.right <= left || r.left >= barRight) return null;
+      if (r.bottom <= barTop || r.top >= barBottom + 4) return null;
+      return r;
+    } catch {
+      return null;
+    }
+  }
+
   function measureSessionViewsGeometry() {
     const anchor = findSessionFourViewsAnchor();
     const convView = anchor?.convView || null;
@@ -55352,7 +55399,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const minSafeTop = Number(mainRectInfo?.titleBarBottom || 0);
     const left = Math.round(headerAligned ? headerRect.left : convRect.left);
     const width = Math.round(headerAligned ? headerRect.width : convRect.width);
-    const barTop = Math.max(minSafeTop, Math.round(headerAligned ? headerRect.bottom : convRect.top));
+    const baseBarTop = Math.max(minSafeTop, Math.round(headerAligned ? headerRect.bottom : convRect.top));
+    const findBarRect = wsActiveDragging
+      ? null
+      : findActiveConversationFindBarRect(convView, anchor?.parent || null, left, baseBarTop, width, SESSION_VIEWS_BAR_HEIGHT);
+    sessionViewsLastFindBarVisible = Boolean(findBarRect);
+    const barTop = findBarRect
+      ? Math.min(Math.ceil(findBarRect.bottom) + 6, Math.max(baseBarTop, Math.round(convRect.bottom) - SESSION_VIEWS_BAR_HEIGHT))
+      : baseBarTop;
     const stageTop = barTop + SESSION_VIEWS_BAR_HEIGHT;
     const stageHeight = Math.max(0, Math.round(convRect.bottom) - stageTop);
     const ovRect = wsActiveDragging ? null : findOverlappingRightOverviewPanelRect(left, barTop, width, SESSION_VIEWS_BAR_HEIGHT);
@@ -55672,6 +55726,62 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       };
       activeDisposers.add(cleanup);
       earlyDisposeHooks.push(cleanup);
+    }
+    const findWatchRoot = anchor?.convView || anchor?.parent || null;
+    if (typeof MutationObserver === 'function' && findWatchRoot !== sessionViewsFindBarObservedRoot) {
+      try { sessionViewsFindBarObserver?.disconnect?.(); } catch { }
+      sessionViewsFindBarObserver = null;
+      sessionViewsFindBarObservedRoot = findWatchRoot;
+      if (findWatchRoot) {
+        const isFindBarCandidateNode = (node) => {
+          if (!node || node.nodeType !== 1) return false;
+          try {
+            if (typeof node.matches === 'function' && node.matches('[data-testid="find-bar-match-count"], [data-testid="find-bar"], [data-testid="conversation-find-bar"]')) {
+              return true;
+            }
+            if (typeof node.querySelector === 'function' && node.querySelector('[data-testid="find-bar-match-count"], [data-testid="find-bar"], [data-testid="conversation-find-bar"]')) {
+              return true;
+            }
+          } catch { }
+          return false;
+        };
+        try {
+          sessionViewsFindBarObserver = new MutationObserver((mutations) => {
+            if (state.disposed || wsActiveDragging) return;
+            let relevant = false;
+            for (const m of mutations) {
+              if (m.type === 'childList') {
+                for (const n of m.addedNodes || []) {
+                  if (isFindBarCandidateNode(n)) { relevant = true; break; }
+                }
+                if (!relevant) {
+                  for (const n of m.removedNodes || []) {
+                    if (isFindBarCandidateNode(n)) { relevant = true; break; }
+                  }
+                }
+              } else if (m.type === 'attributes' && (sessionViewsLastFindBarVisible || isFindBarCandidateNode(m.target))) {
+                relevant = true;
+              }
+              if (relevant) break;
+            }
+            if (!relevant && sessionViewsLastFindBarVisible) {
+              const stillThere = Boolean(
+                findWatchRoot.querySelector?.('[data-testid="find-bar-match-count"], [data-testid="find-bar"], [data-testid="conversation-find-bar"]')
+              );
+              if (!stillThere) relevant = true;
+            }
+            if (relevant) scheduleSessionViewsPosition();
+          });
+          sessionViewsFindBarObserver.observe(findWatchRoot, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['hidden', 'style', 'class', 'aria-hidden']
+          });
+        } catch {
+          sessionViewsFindBarObserver = null;
+        }
+      }
     }
     if (typeof ResizeObserver !== 'function') return;
     let ovHost = null;
@@ -57741,6 +57851,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     sessionViewsPositionRaf = 0;
     try { sessionViewsLayoutObserver?.disconnect?.(); } catch { }
     sessionViewsLayoutObserver = null;
+    try { sessionViewsFindBarObserver?.disconnect?.(); } catch { }
+    sessionViewsFindBarObserver = null;
+    sessionViewsFindBarObservedRoot = null;
+    sessionViewsLastFindBarVisible = false;
     sessionViewsObservedEls = [];
     try { sessionTabsHostEl?.remove?.(); } catch { }
     sessionTabsHostEl = null;

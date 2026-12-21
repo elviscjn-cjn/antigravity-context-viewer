@@ -709,12 +709,37 @@
         flex-wrap: nowrap;
         overflow-x: auto;
         overflow-y: hidden;
-        scrollbar-width: none !important;
-        -ms-overflow-style: none !important;
-        scroll-behavior: smooth;
-        padding: 1px 0;
+        scroll-behavior: auto;
+        padding: 1px 0 5px;
+        box-sizing: border-box;
       }
-      .ag-sb-filter-strip::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+      .ag-sb-filter-strip[data-native-scrollbar="true"]::-webkit-scrollbar {
+        display: block !important;
+        width: 4px !important;
+        height: 4px !important;
+      }
+      .ag-sb-filter-strip[data-native-scrollbar="true"]::-webkit-scrollbar-button {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+      }
+      .ag-sb-filter-strip[data-native-scrollbar="true"]::-webkit-scrollbar-track,
+      .ag-sb-filter-strip[data-native-scrollbar="true"]::-webkit-scrollbar-corner {
+        background: transparent !important;
+      }
+      .ag-sb-filter-strip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb {
+        background: var(--ag-scrollbar-thumb, rgba(255, 255, 255, 0.30)) !important;
+        border-radius: 999px !important;
+      }
+      .ag-sb-filter-strip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover {
+        background: var(--ag-scrollbar-hover, rgba(255, 255, 255, 0.50)) !important;
+      }
+      .ag-sb-filter-wrap[data-theme="light"] .ag-sb-filter-strip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb {
+        background: rgba(15, 23, 42, 0.28) !important;
+      }
+      .ag-sb-filter-wrap[data-theme="light"] .ag-sb-filter-strip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover {
+        background: rgba(15, 23, 42, 0.48) !important;
+      }
       .ag-sb-filter-chip {
         display: inline-flex;
         align-items: center;
@@ -1742,10 +1767,31 @@
       const copy = getSidebarStatusCopy(currentLang);
       const prevStrip = filterWrapEl?.querySelector?.('.ag-sb-filter-strip') || null;
       const prevScrollLeft = Number(prevStrip?.scrollLeft || 0);
+      try { prevStrip?.__agHStripWheelDispose?.(); } catch { }
       const strip = doc.createElement('div');
-      strip.className = 'ag-sb-filter-strip scrollbar-none';
+      strip.className = 'ag-sb-filter-strip';
+      strip.setAttribute('data-native-scrollbar', 'true');
       strip.setAttribute('role', 'toolbar');
       strip.setAttribute('aria-label', copy.filterBarAria);
+      if (typeof globalThis?.AGHStripNav?.bindHorizontalWheelScroll === 'function') {
+        globalThis.AGHStripNav.bindHorizontalWheelScroll(strip);
+      } else {
+        const onStripWheel = (e) => {
+          if (!e || e.ctrlKey || e.metaKey) return;
+          const maxScroll = Math.max(0, Math.round(Number(strip.scrollWidth || 0) - Number(strip.clientWidth || 0)));
+          if (maxScroll <= 1) return;
+          const dx = Number(e.deltaX || 0);
+          const dy = Number(e.deltaY || 0);
+          if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+          const cur = Number(strip.scrollLeft || 0);
+          if ((dy > 0 && cur >= maxScroll - 1) || (dy < 0 && cur <= 1)) return;
+          e.preventDefault?.();
+          e.stopPropagation?.();
+          strip.scrollLeft = Math.max(0, Math.min(maxScroll, cur + dy));
+        };
+        strip.addEventListener('wheel', onStripWheel, { passive: false });
+        strip.__agHStripWheelDispose = () => { try { strip.removeEventListener('wheel', onStripWheel); } catch { } };
+      }
 
       const isAttentionActive = NEEDS_ATTENTION_STATUSES.every((s) => activeStatuses.has(s));
 
