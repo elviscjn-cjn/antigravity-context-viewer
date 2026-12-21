@@ -1855,6 +1855,36 @@ svg[hidden] {
   white-space: nowrap;
 }
 .ag-ns-pill[hidden] { display: none !important; }
+#ag-ns-visual-python { height:auto; min-height:22px; padding:3px 9px; white-space:normal; overflow-wrap:anywhere; }
+#ag-ns-row-visual-explain .ag-ns-control { justify-content: flex-start; gap: 12px; flex-wrap: wrap; }
+#ag-ns-row-visual-explain .ag-ns-visual-heading .ag-ns-control-pair { justify-content: flex-end; gap: 10px; flex-wrap: nowrap; flex: 0 0 auto; }
+#ag-ns-row-visual-explain .ag-ns-rule-link { align-self: center; }
+.ag-ns-visual-heading, .ag-ns-visual-title { display: flex; align-items: center; gap: 4px; }
+.ag-ns-visual-heading { gap: 14px; width: 100%; justify-content: space-between; }
+.ag-ns-visual-heading.ag-ns-shortcut-row { border-top: none; padding: 4px 6px; margin: -4px -6px; border-radius: 8px; width: calc(100% + 12px); box-sizing: border-box; }
+.ag-ns-visual-heading .ag-ns-row-text { flex: 1 1 auto; min-width: 0; }
+#ag-ns-row-visual-explain[data-visual-enabled="true"] .ag-ns-visual-env-box { border-color: color-mix(in srgb, var(--ag-ns-ok, #10b981) 28%, var(--ag-ns-border)); }
+#ag-ns-row-visual-explain[data-visual-enabled="false"] .ag-ns-visual-env-box { opacity: 0.88; }
+#ag-ns-visual-detail .ag-ns-row-desc { font-size: inherit; line-height: inherit; color: inherit; }
+#ag-ns-visual-detail > :not(:first-child) { margin-block-start: 9px; }
+#ag-ns-visual-summary { overflow-wrap: anywhere; }
+#ag-ns-visual-sync { align-self:flex-start; max-width:100%; height:auto; min-height:30px; padding:6px 12px; line-height:1.35; white-space:normal; overflow-wrap:anywhere; }
+.ag-ns-btn.ag-ns-rule-link { align-self:flex-start; max-width:100%; height:auto; white-space:normal; overflow-wrap:anywhere; }
+.ag-ns-btn.ag-ns-rule-link { margin:0; padding:0; border:none; background:none; color:color-mix(in srgb,var(--ag-ns-text-primary) 72%,var(--ag-ns-accent-text)); font-size:inherit; text-decoration:underline; text-underline-offset:3px; }
+#ag-ns-row-visual-explain .ag-ns-seg-btn { height:auto; white-space:normal; overflow-wrap:anywhere; }
+.ag-ns-visual-env-box {
+  display:flex; flex-direction:column; gap:8px; width:100%; padding:10px 12px; border-radius:10px;
+  border:1px solid var(--ag-ns-border); background:var(--ag-ns-surface-subtle, rgba(128,128,128,0.06));
+}
+.ag-ns-visual-env-box[hidden] { display:none !important; }
+.ag-ns-visual-env-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.ag-ns-visual-env-label { font-size:12px; font-weight:600; color:var(--ag-ns-text-primary); }
+.ag-ns-visual-env-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%; }
+.ag-ns-visual-env-row .ag-ns-select { flex:1 1 220px; min-width:160px; max-width:100%; }
+.ag-ns-visual-deps { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.ag-ns-visual-dep-pill { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--ag-ns-border); font-variant-numeric:tabular-nums; }
+.ag-ns-visual-dep-pill.is-ok { color:var(--ag-ns-ok); border-color:rgba(16,185,129,0.38); background:rgba(16,185,129,0.12); }
+.ag-ns-visual-dep-pill.is-miss { color:var(--ag-ns-warn); border-color:rgba(245,158,11,0.4); background:rgba(245,158,11,0.12); }
 .ag-ns-pill.is-accent,
 .ag-ns-pill[data-stage="active"],
 .ag-ns-pill[data-stage="latest"] {
@@ -1923,6 +1953,7 @@ svg[hidden] {
 .ag-ns-inline-feedback { font-size: 12px; line-height: 1.4; color: var(--ag-ns-text-muted); }
 .ag-ns-inline-feedback[data-tone="busy"] { color: var(--ag-ns-accent); }
 .ag-ns-inline-feedback[data-tone="ok"] { color: var(--ag-ns-ok); }
+.ag-ns-inline-feedback[data-tone="warn"] { color: var(--ag-ns-warn); }
 .ag-ns-inline-feedback[data-tone="error"] { color: var(--ag-ns-danger); }
 
 .ag-ns-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -4814,6 +4845,55 @@ svg[hidden] {
         <div id="ag-ns-nudge-feedback" class="ag-ns-inline-feedback" role="status" aria-live="polite"></div>
       </div>
 
+      <div id="ag-ns-row-visual-explain" class="ag-ns-row ag-ns-row-stack" data-switch-row="visualExplainEnabled" data-visual-enabled="false">
+        <div class="ag-ns-visual-heading ag-ns-shortcut-row" data-switch-hit-area="visualExplainEnabled">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-visual-title">
+              <div id="ag-ns-title-visualExplainEnabled" class="ag-ns-row-title" data-i18n="visualExplain.title">图文辅助讲解</div>
+              <button type="button" class="ag-ns-help-anchor" id="ag-ns-visual-info" aria-labelledby="ag-ns-title-visualExplainEnabled" popovertarget="ag-ns-visual-detail" aria-details="ag-ns-visual-detail"><svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3v-.05"/></svg></button>
+            </div>
+            <div class="ag-ns-row-desc" id="ag-ns-visual-summary" data-i18n="visualExplain.summary">开启后会将图表讲解规则写入 ~/.gemini/GEMINI.md，可能增加用量。</div>
+          </div>
+          <div class="ag-ns-control ag-ns-control-pair">
+            <span id="ag-ns-visual-badge" class="ag-ns-pill" data-i18n="settings.common.reading">读取中…</span>
+            <div class="ag-ns-switch-wrap">
+              <span id="ag-ns-status-visualExplainEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="visualExplainEnabled" aria-live="polite" hidden></span>
+              <button type="button" id="ag-ns-sw-visualExplainEnabled" class="ag-ns-switch" role="switch" aria-checked="false" disabled data-ag-ns-switch="visualExplainEnabled" aria-labelledby="ag-ns-title-visualExplainEnabled" aria-describedby="ag-ns-visual-summary"></button>
+            </div>
+          </div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-visualExplainEnabled" aria-describedby="ag-ns-visual-mode-help" data-ag-ns-seg="visualExplainMode">
+            <button type="button" class="ag-ns-seg-btn is-active" disabled role="radio" aria-checked="true" data-val="lite" data-value="lite" data-i18n="visualExplain.lite">轻量省额</button>
+            <button type="button" class="ag-ns-seg-btn" disabled role="radio" aria-checked="false" data-val="balanced" data-value="balanced" data-i18n="visualExplain.balanced">图文并重</button>
+          </div>
+          <button type="button" class="ag-ns-btn ag-ns-rule-link" id="ag-ns-visual-media-settings" data-i18n="visualExplain.mediaSettings" hidden>图片预览设置</button>
+        </div>
+        <div popover="auto" class="ag-ns-help-box" id="ag-ns-visual-detail">
+          <div id="ag-ns-desc-visualExplainEnabled" class="ag-ns-row-desc" data-i18n="visualExplain.desc">开启后在 ~/.gemini/GEMINI.md 写入受管规则，引导模型按需用图表、流程图或本机 Python 讲解。关闭时只移除此规则。生成图表或调用工具会增加回复 Token 与操作步骤，可能加快 5H / 7D 额度消耗。</div>
+          <div id="ag-ns-visual-mode-help" class="ag-ns-row-desc">优先使用轻量组件和数据图。仅在明确要求插画或写实图时调用生图模型。</div>
+          <div class="ag-ns-row-desc"><span id="ag-ns-visual-media-hint"></span></div>
+          <span id="ag-ns-visual-python" class="ag-ns-pill" aria-live="polite"></span>
+        </div>
+        <div id="ag-ns-visual-env-box" class="ag-ns-visual-env-box" hidden>
+          <div class="ag-ns-visual-env-head">
+            <span class="ag-ns-visual-env-label" data-i18n="visualExplain.envTitle">绘图 Python 环境（虚拟环境优先）</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span id="ag-ns-visual-env-tier" class="ag-ns-pill" hidden></span>
+              <button type="button" class="ag-ns-btn" id="ag-ns-visual-reprobe" data-ag-ns-action="visualExplainReprobe" data-i18n="visualExplain.envReprobe">重新探测</button>
+            </div>
+          </div>
+          <div class="ag-ns-visual-env-row" id="ag-ns-visual-env-select-row">
+            <select id="ag-ns-visual-env-select" class="ag-ns-select" data-ag-ns-select="visualExplainPythonPath" aria-label="Plotting Python environment"></select>
+            <button type="button" class="ag-ns-btn is-primary" id="ag-ns-visual-install-deps" data-ag-ns-action="visualExplainInstallDeps" data-i18n="visualExplain.installDeps" hidden>一键安装缺失绘图库</button>
+          </div>
+          <div id="ag-ns-visual-deps-pills" class="ag-ns-visual-deps"></div>
+          <div id="ag-ns-visual-env-msg" class="ag-ns-inline-feedback" role="status" aria-live="polite" hidden></div>
+        </div>
+        <div id="ag-ns-visual-feedback" class="ag-ns-inline-feedback" role="status" aria-live="polite"></div>
+        <button type="button" class="ag-ns-btn" id="ag-ns-visual-sync" data-ag-ns-action="visualExplainSync" data-i18n="visualExplain.sync" aria-describedby="ag-ns-visual-feedback" hidden>同步当前选项</button>
+      </div>
+
       <div id="ag-ns-row-autoguard" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
@@ -7656,6 +7736,32 @@ svg[hidden] {
     }, extraOpts || {}));
   }
 
+  // A first visit can leave the destination disabled until its read completes.
+  // Keep the request local to this settings page and respect subsequent navigation.
+  var pendingSettingsFocus = new WeakMap();
+  function focusLinkedSetting(root, container) {
+    var pending = pendingSettingsFocus.get(container);
+    if (!pending) return;
+    var row = pending.row;
+    var active = root.activeElement;
+    var tab = container.getAttribute('data-ag-ns-flat-active');
+    if (!row?.isConnected || row.hidden || (tab && tab !== pending.tab)
+      || (active && active !== pending.from && active !== row.ownerDocument.body)) {
+      pendingSettingsFocus.delete(container);
+      return;
+    }
+    var control = row.querySelector(pending.selector);
+    if (control?.disabled) {
+      var retry = row.querySelector('#ag-ns-visual-sync');
+      if (!retry || retry.hidden || retry.disabled) return;
+      control = retry;
+    }
+    pendingSettingsFocus.delete(container);
+    if (!control?.getClientRects?.().length) return;
+    row.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    control.focus({ preventScroll: true });
+  }
+
   function initContextSettingsUI(root, callbacks) {
     var container = byId(root, 'ag-ns-root');
     if (!container || container.dataset?.agNsBound === '1') {
@@ -7670,12 +7776,40 @@ svg[hidden] {
 
     var navigateFlatTab = function (tabId) {
       if (!tabId) return;
+      pendingSettingsFocus.delete(container);
       if (typeof cbs.onNavigateCategory === 'function') {
         cbs.onNavigateCategory(tabId);
       } else {
         setContextSettingsView(root, { view: 'flat', subpage: tabId });
       }
     };
+
+    // 可选的桌面预览与全局规则相互导航，不代用户更改另一项偏好。
+    var mediaRow = byId(root, 'ag-ns-row-inline-media');
+    var mediaText = mediaRow?.querySelector?.('.ag-ns-row-text');
+    var mediaLink = byId(root, 'ag-ns-visual-media-settings');
+    if (mediaText && mediaLink && mediaLink.ownerDocument) {
+      var visualLink = mediaLink.ownerDocument.createElement('button');
+      visualLink.type = 'button';
+      visualLink.id = 'ag-ns-media-visual-settings';
+      visualLink.className = 'ag-ns-btn ag-ns-rule-link';
+      visualLink.hidden = true;
+      mediaText.appendChild(visualLink);
+      var jumpToSetting = function (tab, row, control) {
+        navigateFlatTab(tab);
+        var pending = { tab: tab, row: row, selector: control, from: root.activeElement };
+        pendingSettingsFocus.set(container, pending);
+        requestAnimationFrame(function () {
+          if (pendingSettingsFocus.get(container) === pending) focusLinkedSetting(root, container);
+        });
+      };
+      mediaLink.addEventListener('click', function () {
+        jumpToSetting('sidebar', mediaRow, 'button[aria-checked="true"]');
+      });
+      visualLink.addEventListener('click', function () {
+        jumpToSetting('kernel', byId(root, 'ag-ns-row-visual-explain'), '#ag-ns-sw-visualExplainEnabled');
+      });
+    }
 
     if (flatTabsNav) {
       bindLiquidGlassPillTabs(flatTabsNav, {
@@ -7929,11 +8063,15 @@ svg[hidden] {
     for (var j = 0; j < switches.length; j++) {
       (function (sw) {
         var key = sw.getAttribute('data-ag-ns-switch');
+        var hitRow = sw.closest ? sw.closest('[data-switch-hit-area], .ag-ns-row, .ag-ns-shortcut-row') : null;
         var row = sw.closest ? sw.closest('.ag-ns-row, .ag-ns-shortcut-row') : null;
-        if (row) {
-          row.classList?.add?.('is-switch-row');
-          var titleEl = row.querySelector ? row.querySelector('.ag-ns-row-title') : null;
-          var descEl = row.querySelector ? row.querySelector('.ag-ns-row-desc') : null;
+        if (hitRow) {
+          hitRow.classList?.add?.('is-switch-row');
+          var titleScope = hitRow || row;
+          var titleEl = titleScope.querySelector ? titleScope.querySelector('.ag-ns-row-title') : null;
+          var descEl = titleScope.querySelector ? titleScope.querySelector('.ag-ns-row-desc') : null;
+          if (!titleEl && row && row !== titleScope && row.querySelector) titleEl = row.querySelector('.ag-ns-row-title');
+          if (!descEl && row && row !== titleScope && row.querySelector) descEl = row.querySelector('.ag-ns-row-desc');
           if (titleEl && !titleEl.id && key) titleEl.id = 'ag-ns-title-' + key;
           if (descEl && !descEl.id && key) descEl.id = 'ag-ns-desc-' + key;
           if (titleEl && titleEl.id && !sw.getAttribute('aria-labelledby')) {
@@ -7945,11 +8083,11 @@ svg[hidden] {
           if (descEl && descEl.id) {
             sw.setAttribute('data-base-describedby', descEl.id);
           }
-          row.addEventListener('click', function (ev) {
+          hitRow.addEventListener('click', function (ev) {
             var tNode = ev && ev.target;
             if (tNode === sw) return;
             if (tNode && typeof tNode.closest === 'function') {
-              if (tNode.closest('button, input, select, textarea, a, label, .ag-ns-dd-wrap, .ag-ns-seg, [role="switch"], [role="combobox"], [role="radiogroup"]')) {
+              if (tNode.closest('button, input, select, textarea, a, label, .ag-ns-dd-wrap, .ag-ns-seg, .ag-ns-visual-env-box, .ag-ns-help-box, .ag-ns-inline-feedback, [role="switch"], [role="combobox"], [role="radiogroup"]')) {
                 return;
               }
             }
@@ -8700,7 +8838,8 @@ svg[hidden] {
       var effSwOn = isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff);
       if (nsOptMap && swKey && nsOptMap.has(swKey)) {
         var optEntry = nsOptMap.get(swKey);
-        if (fb && fb.tone === 'error') {
+        var visualFailed = swKey === 'visualExplainEnabled' && status.visualExplain && status.visualExplain.tone === 'error';
+        if ((fb && fb.tone === 'error') || visualFailed) {
           nsOptMap.delete(swKey);
         } else if (optEntry && Date.now() < optEntry.untilMs && !derivedDisabled) {
           if (effSwOn === optEntry.value) {
@@ -8718,7 +8857,11 @@ svg[hidden] {
       if (isBusy) sw.setAttribute?.('aria-busy', 'true');
       else sw.removeAttribute?.('aria-busy');
 
+      var swHitRow = sw.closest ? sw.closest('[data-switch-hit-area], .ag-ns-row, .ag-ns-shortcut-row') : null;
       var swRow = sw.closest ? sw.closest('.ag-ns-row, .ag-ns-shortcut-row') : null;
+      if (swHitRow) {
+        swHitRow.setAttribute?.('data-switch-disabled', sw.disabled ? 'true' : 'false');
+      }
       if (swRow) {
         swRow.setAttribute?.('data-switch-disabled', sw.disabled ? 'true' : 'false');
         if (derivedDisabled) swRow.classList?.add?.('is-sub-disabled');
@@ -9475,6 +9618,144 @@ svg[hidden] {
     if (cacheDesc && status.cacheDescText) cacheDesc.textContent = status.cacheDescText;
 
     var resolvedT = typeof data.t === 'function' ? data.t : (typeof t === 'function' ? t : undefined);
+    var visualCard = byId(root, 'ag-ns-row-visual-explain');
+    if (visualCard && resolvedT) {
+      var visual = status.visualExplain || {};
+      var visualEnabledOn = settings.visualExplainEnabled === true;
+      visualCard.setAttribute('data-visual-enabled', visualEnabledOn ? 'true' : 'false');
+      var visualBadge = byId(root, 'ag-ns-visual-badge');
+      if (visualBadge) {
+        if (visual.tone === 'busy' || (visual.hasPython == null && visual.disabled !== false && visual.tone !== 'error')) {
+          visualBadge.textContent = resolvedT('settings.common.reading');
+          visualBadge.className = 'ag-ns-pill';
+        } else if (visual.retry || (visual.tone === 'error' && visual.hasPython == null)) {
+          visualBadge.textContent = resolvedT('nudge.status.unread');
+          visualBadge.className = 'ag-ns-pill is-danger';
+        } else if (visual.drift === true) {
+          visualBadge.textContent = resolvedT('nudge.status.broken');
+          visualBadge.className = 'ag-ns-pill is-warn';
+        } else if (visualEnabledOn) {
+          visualBadge.textContent = resolvedT('nudge.status.enabled');
+          visualBadge.className = 'ag-ns-pill is-accent';
+        } else {
+          visualBadge.textContent = resolvedT('nudge.status.off');
+          visualBadge.className = 'ag-ns-pill';
+        }
+      }
+      var plotBadge = byId(root, 'ag-ns-visual-python');
+      if (plotBadge) {
+        plotBadge.textContent = visual.hasPython === true ? resolvedT('visualExplain.ready')
+          : visual.hasPython === false ? resolvedT('visualExplain.missing') : resolvedT('settings.common.reading');
+        plotBadge.className = 'ag-ns-pill' + (visual.hasPython === true ? ' is-accent' : '');
+        plotBadge.hidden = visual.hasPython == null && visual.tone === 'error';
+      }
+      setTextById('ag-ns-visual-mode-help', settings.visualExplainMode === 'balanced'
+        ? resolvedT('visualExplain.balancedHelp') : resolvedT('visualExplain.liteHelp'));
+      var mediaSettings = byId(root, 'ag-ns-visual-media-settings');
+      var visualSettings = byId(root, 'ag-ns-media-visual-settings');
+      var canPreview = settings.inlineMediaAvailable === true && !!visualSettings;
+      if (mediaSettings) mediaSettings.hidden = !canPreview;
+      if (visualSettings) {
+        visualSettings.hidden = !canPreview;
+        visualSettings.textContent = resolvedT('visualExplain.settings');
+      }
+      setTextById('ag-ns-visual-media-hint', !canPreview ? resolvedT('visualExplain.mediaUnavailable')
+        : settings.inlineMediaMode === 'expanded' ? resolvedT('visualExplain.mediaExpanded')
+        : settings.inlineMediaMode === 'collapsed' ? resolvedT('visualExplain.mediaCollapsed')
+        : resolvedT('visualExplain.mediaOff'));
+      var visualFeedback = byId(root, 'ag-ns-visual-feedback');
+      if (visualFeedback) {
+        visualFeedback.textContent = visual.message || '';
+        visualFeedback.setAttribute('data-tone', visual.tone || 'idle');
+        visualFeedback.hidden = !visual.message;
+      }
+      var visualSync = byId(root, 'ag-ns-visual-sync');
+      if (visualSync) {
+        var visualSyncLabel = visual.retry ? 'visualExplain.retry' : 'visualExplain.sync';
+        visualSync.setAttribute('data-i18n', visualSyncLabel);
+        visualSync.textContent = resolvedT(visualSyncLabel);
+        visualSync.hidden = !visual.drift && !visual.retry;
+        visualSync.disabled = !visual.retry && visual.disabled !== false;
+      }
+      var visualModes = visualCard.querySelectorAll?.('[data-ag-ns-seg] button') || [];
+      visualModes.forEach(function (btn) {
+        btn.disabled = visual.disabled !== false;
+      });
+      var envBox = byId(root, 'ag-ns-visual-env-box');
+      var envState = status.visualExplainEnv || null;
+      if (envBox) {
+        if (!envState || envState.supported === false) {
+          envBox.hidden = true;
+        } else {
+          envBox.hidden = false;
+          var envs = Array.isArray(envState.environments) ? envState.environments : [];
+          var sel = envState.selected || envs[0] || null;
+          var tierPill = byId(root, 'ag-ns-visual-env-tier');
+          if (tierPill) {
+            if (sel) {
+              tierPill.hidden = false;
+              tierPill.textContent = (sel.tierLabel || 'Python') + ' · ' + (sel.version || '3');
+              tierPill.className = 'ag-ns-pill' + (sel.tier === 1 ? ' is-accent' : '');
+              tierPill.title = sel.executable || '';
+            } else {
+              tierPill.hidden = true;
+            }
+          }
+          var envSel = byId(root, 'ag-ns-visual-env-select');
+          var envRow = byId(root, 'ag-ns-visual-env-select-row');
+          if (envSel) {
+            var sig = envs.map(function (e) { return (e.executable || '') + '|' + (e.name || '') + '|' + (e.version || ''); }).join('\n');
+            if (envSel.dataset.agEnvSig !== sig) {
+              envSel.dataset.agEnvSig = sig;
+              envSel.replaceChildren();
+              envs.forEach(function (e) {
+                var opt = document.createElement('option');
+                opt.value = e.executable || '';
+                opt.textContent = (e.tierLabel || 'Python') + ' · ' + (e.name || 'Python') + ' (' + (e.version || '3') + ') — ' + (e.executable || '');
+                envSel.appendChild(opt);
+              });
+            }
+            if (sel && sel.executable) envSel.value = sel.executable;
+            envSel.disabled = envState.busy === true || envState.installing === true || envs.length === 0;
+            envSel.hidden = envs.length === 0;
+            if (typeof enhanceNativeSelect === 'function') enhanceNativeSelect(container, envSel);
+          }
+          if (envRow) envRow.hidden = envs.length === 0;
+          var reprobeBtn = byId(root, 'ag-ns-visual-reprobe');
+          if (reprobeBtn) reprobeBtn.disabled = envState.busy === true || envState.installing === true;
+          var depsBox = byId(root, 'ag-ns-visual-deps-pills');
+          if (depsBox) {
+            depsBox.replaceChildren();
+            if (sel && sel.packages) {
+              ['matplotlib', 'pillow', 'numpy', 'seaborn'].forEach(function (pkg) {
+                var sp = document.createElement('span');
+                var ok = sel.packages[pkg] === true;
+                sp.className = 'ag-ns-visual-dep-pill ' + (ok ? 'is-ok' : 'is-miss');
+                sp.textContent = (ok ? '✓ ' : '✗ ') + pkg;
+                depsBox.appendChild(sp);
+              });
+            }
+          }
+          var installBtn = byId(root, 'ag-ns-visual-install-deps');
+          if (installBtn) {
+            var miss = Array.isArray(sel?.missingCore) ? sel.missingCore : [];
+            installBtn.hidden = !sel || miss.length === 0;
+            installBtn.disabled = envState.installing === true || envState.busy === true;
+            installBtn.textContent = envState.installing === true
+              ? resolvedT('visualExplain.installingDeps')
+              : resolvedT('visualExplain.installDeps');
+          }
+          var envMsg = byId(root, 'ag-ns-visual-env-msg');
+          if (envMsg) {
+            var msgText = envState.message || (!envs.length && !envState.busy ? resolvedT('visualExplain.envNone') : '');
+            envMsg.textContent = msgText;
+            envMsg.setAttribute('data-tone', envState.tone || (envs.length ? 'idle' : 'warn'));
+            envMsg.hidden = !msgText;
+          }
+        }
+      }
+      focusLinkedSetting(root, container);
+    }
     var resolvedLightTheme = typeof data.isLightTheme === 'boolean'
       ? data.isLightTheme
       : (settings.activeTheme ? settings.activeTheme !== 'dark' : false);
@@ -14900,6 +15181,7 @@ svg[hidden] {
     container.setAttribute('data-ag-ns-view', 'flat');
     container.setAttribute('data-ag-ns-active-subpage', nextFlatTab);
     container.setAttribute('data-ag-ns-flat-active', nextFlatTab);
+    if (pendingSettingsFocus.get(container)?.tab !== nextFlatTab) pendingSettingsFocus.delete(container);
 
     var headerHub = byId(root, 'ag-ns-header-hub');
     var hubEl = byId(root, 'ag-ns-hub');
@@ -16340,6 +16622,14 @@ svg[hidden] {
       targetId: 'ag-cg-row-typing-pulse',
       expandTarget: 'cg-advanced',
       keywords: ['typing pulse', '打字', '微脉冲', '呼吸反馈']
+    });
+    add({
+      id: 'compaction.visualExplain',
+      label: tx('visualExplain.title', 'Visual explanations'),
+      description: tx('visualExplain.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-visual-explain',
+      keywords: ['visual', 'charts', 'python', 'svg', 'mermaid', 'gemini.md', '图文辅助讲解', '可视化', '图表']
     });
     add({
       id: 'composerGlow.reset',
