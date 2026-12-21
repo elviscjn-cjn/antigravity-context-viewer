@@ -1269,8 +1269,13 @@ html.ag-dynbg-active.ag-dynbg-light [data-ag-has-csb="true"] {
   box-shadow: none !important;
 }
 html.ag-dynbg-active [data-ag-dynbg-chrome="composer"] {
-  overflow: hidden !important;
+  overflow: visible !important;
   background-clip: padding-box !important;
+}
+html.ag-dynbg-active [data-ag-dynbg-chrome="composer"]:focus-within,
+html.ag-dynbg-active [data-ag-dynbg-chrome="composer-outer"]:focus-within,
+html.ag-dynbg-active .surface-composer:focus-within {
+  z-index: 30;
 }
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"],
 html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]),
@@ -1278,12 +1283,13 @@ html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome=
   background-color: rgba(255, 255, 255, 0.84) !important;
   backdrop-filter: blur(8px) saturate(1.12) !important;
   -webkit-backdrop-filter: blur(8px) saturate(1.12) !important;
-  overflow: hidden !important;
+  overflow: visible !important;
   background-clip: padding-box !important;
 }
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > form[data-ag-dynbg-inner-clear="true"],
-html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[data-ag-dynbg-inner-clear="true"] {
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[data-ag-dynbg-inner-clear="true"]:not([data-mention-menu]):not([role="listbox"]):not([role="menu"]) {
   background-color: transparent !important;
+  border-radius: inherit;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
   background-color: rgba(255, 255, 255, 0.22) !important;
@@ -3152,6 +3158,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             if (!cardEl || !cardEl.children) return;
             for (const ch of Array.from(cardEl.children)) {
               if (!ch || ch.nodeType !== 1) continue;
+              const roleAttr = String(ch.getAttribute?.('role') || '').toLowerCase();
+              if (ch.hasAttribute?.('data-mention-menu') || roleAttr === 'listbox' || roleAttr === 'menu') {
+                if (ch.getAttribute?.('data-ag-dynbg-inner-clear') === 'true') {
+                  ch.removeAttribute?.('data-ag-dynbg-inner-clear');
+                }
+                continue;
+              }
               const tag = String(ch.tagName || '').toUpperCase();
               if (tag !== 'FORM' && tag !== 'DIV') continue;
               // 严禁透明化宿主自带装饰层（含 canvas/svg/img 或 background-image），避免冰山波浪/遮罩溢框
