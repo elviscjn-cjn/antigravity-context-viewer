@@ -1684,6 +1684,7 @@
 
     function removeFilterBar() {
       if (filterWrapEl) {
+        try { filterWrapEl.querySelector?.('.ag-sb-filter-strip')?.__agHStripWheelDispose?.(); } catch { }
         try { filterWrapEl.remove(); } catch { }
         filterWrapEl = null;
       }
@@ -1895,7 +1896,7 @@
         filterWrapEl.appendChild(strip);
         filterWrapEl.appendChild(banner);
       }
-      if (prevScrollLeft > 0) {
+      if (prevScrollLeft !== 0) {
         try { strip.scrollLeft = prevScrollLeft; } catch { }
       }
     }

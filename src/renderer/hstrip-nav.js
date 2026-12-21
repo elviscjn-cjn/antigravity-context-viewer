@@ -585,7 +585,8 @@
       if (e.deltaMode === 1) dy *= 40;
       else if (e.deltaMode === 2) dy *= Math.max(240, Math.round(Number(stripEl.clientWidth || 0)));
       const stepDelta = rtl ? -dy : dy;
-      const effectiveSl = clampScroll(Number(stripEl.scrollLeft || 0) + pendingWheelDelta, maxScroll, rtl);
+      const curSl = Number(stripEl.scrollLeft || 0);
+      const effectiveSl = clampScroll(curSl + pendingWheelDelta, maxScroll, rtl);
       const absEffective = Math.abs(effectiveSl);
       const canLeft = rtl ? absEffective < maxScroll - 1 : absEffective > 1;
       const canRight = rtl ? absEffective > 1 : absEffective < maxScroll - 1;
@@ -595,10 +596,11 @@
       e.stopPropagation?.();
       const raf = getRaf();
       if (raf) {
-        pendingWheelDelta += stepDelta;
+        const clampedTarget = clampScroll(effectiveSl + stepDelta, maxScroll, rtl);
+        pendingWheelDelta = clampedTarget - curSl;
         scheduleUpdate();
       } else {
-        const next = clampScroll(Number(stripEl.scrollLeft || 0) + stepDelta, maxScroll, rtl);
+        const next = clampScroll(curSl + stepDelta, maxScroll, rtl);
         applyScrollTarget(next);
         flushUpdate({ syncTheme: false });
       }
@@ -620,6 +622,8 @@
     let moved = false;
     let startX = 0;
     let startScrollLeft = 0;
+    let dragMaxScroll = 0;
+    let dragRtl = false;
     let suppressClick = false;
     let suppressTimer = null;
     let winBound = false;
@@ -639,8 +643,7 @@
         addClassSafe(stripEl, 'is-panning');
       }
       if (moved) {
-        const { maxScroll, rtl } = computeOverflow();
-        stripEl.scrollLeft = clampScroll(startScrollLeft - dx, maxScroll, rtl);
+        stripEl.scrollLeft = clampScroll(startScrollLeft - dx, dragMaxScroll, dragRtl);
         scheduleUpdate();
       }
     };
@@ -659,11 +662,14 @@
       if (!enableDrag) return;
       if (e.pointerType === 'touch') return;
       if (e.button !== undefined && e.button !== 0) return;
-      if (computeOverflow().maxScroll <= 1) return;
+      const ov = computeOverflow(true);
+      if (ov.maxScroll <= 1) return;
       dragging = true;
       moved = false;
       startX = Number(e.clientX || 0);
       startScrollLeft = Number(stripEl.scrollLeft || 0);
+      dragMaxScroll = ov.maxScroll;
+      dragRtl = ov.rtl;
       if (!winBound && win?.addEventListener) {
         winBound = true;
         win.addEventListener('pointermove', onPointerMove, { passive: true });

@@ -958,6 +958,31 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.equal(nativeStrip.scrollLeft, -220);
   disposeWheel();
 
+  // Same-frame wheel overshoot clamping: overshooting maxScroll then reversing in the same rAF must immediately scroll back
+  const rafQueue = [];
+  const winStub = {
+    requestAnimationFrame(cb) { rafQueue.push(cb); return rafQueue.length; },
+    cancelAnimationFrame() {},
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const clampStrip = doc.createElement('div');
+  clampStrip.ownerDocument = doc;
+  clampStrip.scrollWidth = 350;
+  clampStrip.clientWidth = 200; // maxScroll = 150
+  clampStrip.scrollLeft = 0;
+  const clampHandle = AGHStripNav.enhanceHorizontalStrip(clampStrip, { doc, win: winStub, showButtons: false });
+  while (rafQueue.length) rafQueue.shift()();
+  clampStrip.dispatchEvent({ type: 'wheel', deltaY: 400, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() {}, stopPropagation() {} });
+  clampStrip.dispatchEvent({ type: 'wheel', deltaY: -80, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() {}, stopPropagation() {} });
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(clampStrip.scrollLeft, 70, 'same-frame reverse wheel after overshoot must clamp at maxScroll (150 - 80 = 70)');
+  clampHandle.dispose();
+  // Sidebar filter bar must preserve negative RTL scrollLeft on rebuild and dispose wheel listener on remove
+  const sidebarSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/sidebar-status.js'), 'utf8');
+  assert.match(sidebarSrc, /if\s*\(\s*prevScrollLeft\s*!==\s*0\s*\)/);
+  assert.match(sidebarSrc, /function removeFilterBar\(\)[\s\S]{0,240}__agHStripWheelDispose\?\.\(\)/);
+
   // Source contracts: all 8 compact strips use data-native-scrollbar="true" + 4px bottom-gutter webkit scrollbar + non-Ctrl wheel,
   // with NO scrollbar-width: thin, NO scrollbar-none hiding, and NO AGHStripNav floating arrow wrappers.
   const checks = [
