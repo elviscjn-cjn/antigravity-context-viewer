@@ -3596,4 +3596,28 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   }
   assert.equal(collector.handleComposerDraftsAction({ action: 'delete', scopeKey: sameMsScope }, { agDir }).ok, true);
   assert.equal(collector.getComposerDraftLocationMeta(agDir).draftCount, 1, 'draft write must immediately invalidate metadata cache');
+
+  // Symlink/junction target mutation behind a cached path MUST invalidate draftMetaPathSig (not rely solely on lstatSync)
+  const linkTarget = path.join(agDir, 'symlink-target-dir');
+  const linkCleanupDir = path.join(agDir, 'symlink-parent', 'Antigravity Composer Drafts');
+  fs.mkdirSync(linkTarget, { recursive: true });
+  fs.mkdirSync(path.dirname(linkCleanupDir), { recursive: true });
+  fs.symlinkSync(linkTarget, linkCleanupDir, process.platform === 'win32' ? 'junction' : 'dir');
+  fs.writeFileSync(locPath, JSON.stringify({
+    version: 1,
+    id: '0123456789abcdef0123456789abcdef',
+    active: null,
+    cleanup: { dir: linkCleanupDir, id: 'fedcba9876543210fedcba9876543210' }
+  }), 'utf8');
+  assert.equal(collector.getComposerDraftLocationMeta(agDir).unavailable, true, 'symlink cleanup dir must fail draftFileStat safely');
+  // Removing the target behind the junction turns it into a dangling link; cached signature must detect the change
+  fs.rmSync(linkTarget, { recursive: true, force: true });
+  fs.rmSync(linkCleanupDir, { recursive: true, force: true });
+  fs.unlinkSync(locPath);
+  assert.equal(collector.getComposerDraftLocationMeta(agDir).folderLabel, 'default');
+
+  // Composer drafts banner reposition must defer while document.hidden === true and flush on visibilitychange
+  const cdSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'composer-drafts.js'), 'utf8');
+  assert.match(cdSrc, /bannerRepositionDeferredWhileHidden\s*=\s*true/);
+  assert.match(cdSrc, /else if\s*\(\s*bannerRepositionDeferredWhileHidden\s*\)/);
 });

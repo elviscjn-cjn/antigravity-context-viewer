@@ -1018,6 +1018,7 @@
     let bannerLayoutObserver = null;
     let bannerResizeObserver = null;
     let bannerRepositionHandle = null;
+    let bannerRepositionDeferredWhileHidden = false;
     let activeDraftObserver = null;
     let activeDraftObservedEditor = null;
     let activeDraftObservedScope = '';
@@ -1109,9 +1110,17 @@
 
     function scheduleBannerReposition() {
       if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
+      if (doc?.hidden === true) {
+        bannerRepositionDeferredWhileHidden = true;
+        return;
+      }
       // Background or throttled windows may not receive an animation frame.
       const run = () => {
         cancelBannerReposition();
+        if (doc?.hidden === true) {
+          bannerRepositionDeferredWhileHidden = true;
+          return;
+        }
         onWindowResize();
       };
       bannerRepositionHandle = { timer: setTimeout(run, 32) };
@@ -1120,6 +1129,7 @@
 
     function detachBannerLayoutObservers() {
       cancelBannerReposition();
+      bannerRepositionDeferredWhileHidden = false;
       if (bannerLayoutObserver) {
         try { bannerLayoutObserver.disconnect(); } catch { }
         bannerLayoutObserver = null;
@@ -2496,6 +2506,9 @@
       if (!started || !enabled) return;
       if (doc?.hidden) {
         flushPendingDraft();
+      } else if (bannerRepositionDeferredWhileHidden) {
+        bannerRepositionDeferredWhileHidden = false;
+        scheduleBannerReposition();
       }
     }
 
