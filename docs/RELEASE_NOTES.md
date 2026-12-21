@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.83 - 2026-12-21
+
+### 简体中文
+- 提速统一模块配置中心 `loadModulesConfig` 的文件元数据有界深拷贝缓存. 基于规范化配置路径与 `(mtimeMs, size)` 建立有界 LRU 缓存并通过 `structuredClone` 返回独立深拷贝快照以跳过高频轮询下的重复磁盘读取与结构校验, 在配置写入、文件缺失或损坏时即时失效并严格保留历史配置迁移与损坏保护行为.
+- 优化模型配额看板的紧凑状态签名短路与后台隐藏态静默. 对池类型、百分比、重置时刻、展开态、色阶模式、明暗主题与语种计算紧凑签名, 数据未变时直接跳过 20 格进度条与 70px 小时圆盘的冗余 DOM 重写, 并在窗口隐藏态暂停圆盘更新与动画定时器启动直至恢复可见时自动补刷.
+- 升级插件设置搜索索引多语种记忆化缓存与账号管理搜索单帧保焦点刷新. 为设置项全文搜索索引建立按语种隔离的有界 LRU 缓存与预置小写检索字段以消除每次击键重复建树, 并为账号管理页搜索框接入单帧 `requestAnimationFrame` 合并过滤与焦点光标选区恢复.
+
+### English
+- Accelerated `loadModulesConfig` in the unified module configuration center with `(mtimeMs, size)`-validated bounded LRU caching returning `structuredClone` deep copies to eliminate redundant disk reads and schema validation during status polling, with immediate invalidation on config writes and intact corruption fail-closed semantics.
+- Optimized the Model Quota Board with compact state-signature dirty-checking to skip no-op `20`-cell battery bar and `70px` dial `stroke-dashoffset` DOM writes on unchanged snapshots, alongside hidden-tab animation timer suspension and automatic visibility resume refreshing.
+- Added per-locale bounded LRU memoization with pre-normalized search tokens for `buildPluginSettingsSearchIndex`, plus single-frame `requestAnimationFrame` filter coalescing with focus and selection restoration for the Account Management search input.
+
 ## v1.0.82 - 2026-12-21
 
 ### 简体中文
