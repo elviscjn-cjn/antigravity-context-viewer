@@ -66,6 +66,7 @@ const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/token-history',
   '/accounts-overview',
   '/get-settings',
+  '/star-badge-status',
   '/modules-status',
   '/cloudcode-context-status',
   '/native-migration-status',
@@ -90,6 +91,8 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/accounts-action',
   '/get-settings',
   '/save-settings',
+  '/star-badge-status',
+  '/star-badge-verify',
   '/modules-status',
   '/toggle-module',
   '/test-proxy',
@@ -1314,6 +1317,32 @@ export async function bootNativeSidecarRuntime(options = {}) {
         shouldCache: (val) => Boolean(val && val.ok !== false)
       });
     }
+    if (pathname === '/api/star-badge-status' || pathname === '/star-badge-status') {
+      const body = payload && typeof payload === 'object' ? payload : {};
+      const isForce = Boolean(body.force === true);
+      if (!isForce) {
+        const key = `star-badge-status:${stableSerializeReadKey(body)}`;
+        return await readCache.run(
+          key,
+          () => embeddedHost.invokeLocal('/star-badge-status', body),
+          {
+            ttlMs: readSingleFlightWindowMs,
+            bypassCache: false,
+            coalesceInFlight: true,
+            shouldCache: (val) => Boolean(val && val.ok !== false)
+          }
+        );
+      }
+      return await embeddedHost.invokeLocal('/star-badge-status', body);
+    }
+    if (pathname === '/api/star-badge-verify' || pathname === '/star-badge-verify') {
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/star-badge-verify', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
+    }
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
@@ -1400,7 +1429,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
 
     sidecarApp.api('/api/health', (data) => dispatchPanelApi('/api/health', data), 'GET');
-    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
+    sidecarApp.api('/api/star-badge-status', (data) => dispatchPanelApi('/api/star-badge-status', data), 'GET');
+    sidecarApp.api('/star-badge-status', (data) => dispatchPanelApi('/star-badge-status', data), 'GET');
+    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
       sidecarApp.api(apiPath, (data) => dispatchPanelApi(apiPath, data), 'POST');
     }
     await sidecarApp.run();
@@ -1468,7 +1499,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
         res.end(`window.__ANTIGRAVITY_SIDECAR_CONFIG__ = { token: ${JSON.stringify(standaloneToken)} };\nwindow.sidecar = window.sidecar || { conversationId: "" };`);
         return;
       }
-      if (parsed.pathname.startsWith('/api/')) {
+      const isDirectStarBadgeRoute = parsed.pathname === '/star-badge-status' || parsed.pathname === '/star-badge-verify';
+      if (parsed.pathname.startsWith('/api/') || isDirectStarBadgeRoute) {
         // 仅允许通过自定义请求头鉴权，不接受通过 URL Query 传参触发写操作
         const providedToken = String(req.headers['x-sidecar-token'] || '');
         if (!timingSafeStrEq(providedToken, standaloneToken)) {
@@ -1476,8 +1508,12 @@ export async function bootNativeSidecarRuntime(options = {}) {
           res.end(JSON.stringify({ ok: false, error: 'Unauthorized sidecar token' }));
           return;
         }
-        const isReadOnlyHealth = parsed.pathname === '/api/health' && req.method === 'GET';
-        if (!isReadOnlyHealth && req.method !== 'POST') {
+        const isReadOnlyGetAllowed = req.method === 'GET' && (
+          parsed.pathname === '/api/health'
+          || parsed.pathname === '/api/star-badge-status'
+          || parsed.pathname === '/star-badge-status'
+        );
+        if (!isReadOnlyGetAllowed && req.method !== 'POST') {
           res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Allow': 'POST' });
           res.end(JSON.stringify({ ok: false, error: 'Method not allowed' }));
           return;

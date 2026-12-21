@@ -25,13 +25,14 @@
 
   const VALID_STYLES = Object.freeze(['comet', 'ring', 'breathe']);
   const VALID_TRIGGERS = Object.freeze(['on-send', 'has-text', 'on-focus', 'always']);
-  const VALID_PRESETS = Object.freeze(['video', 'cool', 'sparkle', 'custom']);
+  const VALID_PRESETS = Object.freeze(['video', 'cool', 'sparkle', 'founders-gold', 'custom']);
   const WEIGHT_KEYS = Object.freeze(['blue', 'green', 'yellow', 'red']);
 
   const COMPOSER_GLOW_PRESETS = Object.freeze({
     video: Object.freeze({ blue: 54, green: 18, yellow: 9, red: 19 }),
     cool: Object.freeze({ blue: 62, green: 16, yellow: 7, red: 15 }),
-    sparkle: Object.freeze({ blue: 46, green: 20, yellow: 14, red: 20 })
+    sparkle: Object.freeze({ blue: 46, green: 20, yellow: 14, red: 20 }),
+    'founders-gold': Object.freeze({ blue: 0, green: 8, yellow: 74, red: 18 })
   });
 
   const COMPOSER_GLOW_BOUNDS = Object.freeze({
@@ -141,7 +142,7 @@
 
   function matchColorPreset(weightsObj) {
     if (!weightsObj || typeof weightsObj !== 'object') return 'custom';
-    for (const presetKey of ['video', 'cool', 'sparkle']) {
+    for (const presetKey of ['video', 'cool', 'sparkle', 'founders-gold']) {
       const target = COMPOSER_GLOW_PRESETS[presetKey];
       if (
         Math.abs(Number(weightsObj.blue) - target.blue) < 0.01 &&
@@ -314,7 +315,10 @@
     };
   }
 
-  function buildSpectrumGradientCss(rawWeights) {
+  function buildSpectrumGradientCss(rawWeights, colorPreset = '') {
+    if (colorPreset === 'founders-gold') {
+      return 'linear-gradient(90deg, #A86B14 0%, #D89624 22%, #F5C451 48%, #FFF2C2 68%, #E5AA36 86%, #A86B14 100%)';
+    }
     const norm = normalizeComposerGlowWeights(rawWeights);
     const f = norm.fractions;
     const pR = Math.round(f.red * 1000) / 10;
@@ -324,7 +328,10 @@
     return `linear-gradient(90deg, #EA4335 0%, #EA4335 ${Math.max(0, pR - 1.5)}%, #FBBC05 ${pY}%, #34A853 ${pG}%, #4285F4 ${Math.min(100, pG + 4)}%, #5D9BFF ${blueMid}%, #4285F4 100%)`;
   }
 
-  function buildConicFallbackGradientCss(rawWeights) {
+  function buildConicFallbackGradientCss(rawWeights, colorPreset = '') {
+    if (colorPreset === 'founders-gold') {
+      return 'conic-gradient(from var(--ag-cg-angle), #A86B14 0%, #D89624 18%, #F5C451 40%, #FFF4CE 56%, #F5C451 74%, #C7841C 90%, #A86B14 100%)';
+    }
     const norm = normalizeComposerGlowWeights(rawWeights);
     const f = norm.fractions;
     const pR = Math.max(0, Math.min(100, f.red * 100));
@@ -363,6 +370,7 @@
     uniform float uIsLight;         // 0=深色, 1=浅色
     uniform float uReducedMotion;   // 0=正常动效, 1=减弱动效静态柔和微光
     uniform float uEdgeFadeCss;     // 画布边缘归零缓冲带（真实框 48 CSS px，预览框按外扩自适应）
+    uniform float uFoundersGold;    // 0=标准四色光谱, 1=创始流光金 24K 黑金香槟光谱
     uniform vec4  uWeights;         // (wBlue, wGreen, wYellow, wRed) 归一化总和=1
 
     const float PI = 3.14159265359;
@@ -466,6 +474,19 @@
       return mRed * cRed + mYellow * cYellow + mGreen * cGreen + mBlue * blueTone;
     }
 
+    // 3b. 创始流光金 (Founders Gold) 24K 鎏金香槟连续光谱
+    vec3 sampleFoundersGoldPeriodic(float u) {
+      vec3 cBronze    = toLinear(vec3(0.659, 0.420, 0.078)); // #A86B14
+      vec3 cAmber     = toLinear(vec3(0.847, 0.588, 0.141)); // #D89624
+      vec3 cGold      = toLinear(vec3(0.961, 0.769, 0.318)); // #F5C451
+      vec3 cChampagne = toLinear(vec3(1.000, 0.949, 0.784)); // #FFF2C8
+      float wave = 0.5 + 0.5 * cos(u * 2.0 * PI);
+      float sheen = exp(-pow(circDist(u, 0.25) / 0.14, 2.0));
+      vec3 baseGold = mix(cBronze, cAmber, smoothstep(0.05, 0.55, wave));
+      baseGold = mix(baseGold, cGold, smoothstep(0.35, 0.92, wave));
+      return mix(baseGold, cChampagne, 0.62 * sheen);
+    }
+
     // 4. 双端平滑彗星包络
     float smoothCometEnvelope(float s, float center, float arcFrac) {
       float halfArc = clamp(arcFrac * 0.5, 0.075, 0.5);
@@ -499,7 +520,7 @@
         colorU = fract(s - uPhase * 0.5);
       }
 
-      vec3 col = sampleGooglePeriodic(colorU);
+      vec3 col = uFoundersGold > 0.5 ? sampleFoundersGoldPeriodic(colorU) : sampleGooglePeriodic(colorU);
       return vec4(col * env, env);
     }
 
@@ -1477,6 +1498,7 @@
           uIsLight: gl.getUniformLocation(glProgram, 'uIsLight'),
           uReducedMotion: gl.getUniformLocation(glProgram, 'uReducedMotion'),
           uEdgeFadeCss: gl.getUniformLocation(glProgram, 'uEdgeFadeCss'),
+          uFoundersGold: gl.getUniformLocation(glProgram, 'uFoundersGold'),
           uWeights: gl.getUniformLocation(glProgram, 'uWeights')
         };
 
@@ -1567,7 +1589,7 @@
         return;
       }
 
-      const conic = buildConicFallbackGradientCss(cfg.weights);
+      const conic = buildConicFallbackGradientCss(cfg.weights, cfg.colorPreset);
       const effectivePeriod = instState.sendActive ? Math.max(0.55, cfg.periodSec / 3.2) : cfg.periodSec;
       const opt = computeComposerGlowOpticalProfile(cfg, isLight);
       const effHalo = opt.effHalo;
@@ -2119,6 +2141,7 @@
         gl.uniform1f(uniforms.uIsLight, getIsLightTheme() ? 1.0 : 0.0);
         gl.uniform1f(uniforms.uReducedMotion, reduced ? 1.0 : 0.0);
         if (uniforms.uEdgeFadeCss) gl.uniform1f(uniforms.uEdgeFadeCss, COMPOSER_GLOW_EDGE_FADE_CSS);
+        if (uniforms.uFoundersGold) gl.uniform1f(uniforms.uFoundersGold, cfg.colorPreset === 'founders-gold' ? 1.0 : 0.0);
         gl.uniform4f(uniforms.uWeights, normW.blue, normW.green, normW.yellow, normW.red);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
 
@@ -3330,6 +3353,7 @@
           uIsLight: gl.getUniformLocation(glProgram, 'uIsLight'),
           uReducedMotion: gl.getUniformLocation(glProgram, 'uReducedMotion'),
           uEdgeFadeCss: gl.getUniformLocation(glProgram, 'uEdgeFadeCss'),
+          uFoundersGold: gl.getUniformLocation(glProgram, 'uFoundersGold'),
           uWeights: gl.getUniformLocation(glProgram, 'uWeights')
         };
         return true;
@@ -3376,7 +3400,7 @@
         fallbackEl.setAttribute('data-anim-state', 'paused');
         return;
       }
-      const conic = buildConicFallbackGradientCss(config.weights);
+      const conic = buildConicFallbackGradientCss(config.weights, config.colorPreset);
       const effPeriod = pState.sendActive ? Math.max(0.55, config.periodSec / 3.2) : config.periodSec;
       const opt = computeComposerGlowOpticalProfile(config, isLightTheme);
       const effHalo = opt.effHalo;
@@ -3536,6 +3560,7 @@
         gl.uniform1f(uniforms.uIsLight, isLightTheme ? 1.0 : 0.0);
         gl.uniform1f(uniforms.uReducedMotion, reducedMotionActive ? 1.0 : 0.0);
         if (uniforms.uEdgeFadeCss) gl.uniform1f(uniforms.uEdgeFadeCss, edgeFadeCss);
+        if (uniforms.uFoundersGold) gl.uniform1f(uniforms.uFoundersGold, config.colorPreset === 'founders-gold' ? 1.0 : 0.0);
         gl.uniform4f(uniforms.uWeights, normW.blue, normW.green, normW.yellow, normW.red);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         pState.drawCount += 1;

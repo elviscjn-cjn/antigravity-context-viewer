@@ -4931,6 +4931,11 @@ function createHostSettingsController(deps = {}) {
           } else if (typeof onNativeAction === 'function') {
             onNativeAction('resetComposerGlow', null);
           }
+        },
+        onRequestUnlockFoundersGold: (payload) => {
+          if (typeof onNativeAction === 'function') {
+            onNativeAction('starBadgeJumpToClaim', payload || { from: 'composer-glow' });
+          }
         }
       });
     }
