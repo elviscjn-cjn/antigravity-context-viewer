@@ -929,7 +929,10 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
     ['src/renderer/execution-trace.js', /om-kx-pipeline scrollbar-none/],
     ['src/renderer/execution-trace.js', /disposeKxPipelineStrip\(\)/],
     ['src/renderer/full-session-panel.js', /fsp-pstrip scrollbar-none/],
-    ['src/renderer/full-session-panel.js', /pstripHandle\s*=\s*hstripApi\.enhanceHorizontalStrip/]
+    ['src/renderer/full-session-panel.js', /pstripHandle\s*=\s*hstripApi\.enhanceHorizontalStrip/],
+    ['src/renderer/model-speed-compare.js', /\.ag-spd-hstrip::-webkit-scrollbar\s*\{[^}]*!important/],
+    ['src/renderer/model-speed-compare.js', /ag-spd-chips ag-spd-hstrip scrollbar-none/],
+    ['src/renderer/model-speed-compare.js', /hstripApi\.enhanceHorizontalStrip\(stripEl/]
   ];
   for (const [rel, rx] of checks) {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');

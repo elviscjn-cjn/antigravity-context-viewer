@@ -1753,7 +1753,7 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.72-custom-pickers-neutral-crosshair';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.84-subbar-pill-popover-tokens';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
@@ -3589,17 +3589,17 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-ctrl-hover-border: rgba(255, 255, 255, 0.28);
       --om-hm-ctrl-hover-bg: rgba(255, 255, 255, 0.06);
       --om-hm-ctrl-focus-ring: rgba(255, 255, 255, 0.34);
-      --om-hm-popover-bg: #18191D;
-      --om-hm-popover-border: rgba(255, 255, 255, 0.14);
+      --om-hm-popover-bg: var(--ag-panel-popover-bg, #18191D);
+      --om-hm-popover-border: var(--ag-host-control-border, rgba(255, 255, 255, 0.14));
       --om-hm-popover-shadow: 0 14px 36px -6px rgba(0, 0, 0, 0.64), 0 4px 12px rgba(0, 0, 0, 0.36);
-      --om-hm-popover-item-hover: rgba(255, 255, 255, 0.07);
-      --om-hm-popover-item-active-bg: rgba(255, 255, 255, 0.12);
-      --om-hm-popover-item-active-border: rgba(255, 255, 255, 0.24);
+      --om-hm-popover-item-hover: color-mix(in srgb, var(--ag-host-fg, #ffffff) 7%, transparent);
+      --om-hm-popover-item-active-bg: color-mix(in srgb, var(--ag-host-fg, #ffffff) 13%, transparent);
+      --om-hm-popover-item-active-border: color-mix(in srgb, var(--ag-host-control-border, rgba(255, 255, 255, 0.24)) 80%, transparent);
       --om-hm-bg: var(--card, rgba(255, 255, 255, 0.035));
       --om-hm-surface: rgba(148, 163, 184, 0.09);
-      --om-hm-border: var(--border, rgba(148, 163, 184, 0.22));
-      --om-hm-text: var(--foreground, #ececef);
-      --om-hm-muted: var(--muted-foreground, #94a3b8);
+      --om-hm-border: var(--ag-host-border, var(--border, rgba(148, 163, 184, 0.22)));
+      --om-hm-text: var(--ag-host-fg, var(--foreground, #ececef));
+      --om-hm-muted: var(--ag-host-fg-secondary, var(--muted-foreground, #94a3b8));
       --om-hm-lvl-0: #27272a;
       --unused-cell: #1f1f24;
       --unused-border: rgba(255, 255, 255, 0.038);
@@ -3657,16 +3657,16 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-ctrl-hover-border: rgba(17, 19, 28, 0.28);
       --om-hm-ctrl-hover-bg: rgba(17, 19, 28, 0.045);
       --om-hm-ctrl-focus-ring: rgba(17, 19, 28, 0.3);
-      --om-hm-popover-bg: #ffffff;
-      --om-hm-popover-border: rgba(17, 19, 28, 0.14);
+      --om-hm-popover-bg: var(--ag-panel-popover-bg, #ffffff);
+      --om-hm-popover-border: var(--ag-host-control-border, rgba(17, 19, 28, 0.14));
       --om-hm-popover-shadow: 0 12px 30px -6px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.08);
-      --om-hm-popover-item-hover: rgba(17, 19, 28, 0.055);
-      --om-hm-popover-item-active-bg: rgba(17, 19, 28, 0.09);
-      --om-hm-popover-item-active-border: rgba(17, 19, 28, 0.24);
+      --om-hm-popover-item-hover: color-mix(in srgb, var(--ag-host-fg, #11131c) 5.5%, transparent);
+      --om-hm-popover-item-active-bg: color-mix(in srgb, var(--ag-host-fg, #11131c) 10%, transparent);
+      --om-hm-popover-item-active-border: color-mix(in srgb, var(--ag-host-control-border, rgba(17, 19, 28, 0.24)) 80%, transparent);
       --om-hm-surface: rgba(15, 23, 42, 0.045);
-      --om-hm-border: var(--border, rgba(15, 23, 42, 0.14));
-      --om-hm-text: var(--foreground, #18181b);
-      --om-hm-muted: var(--muted-foreground, #64748b);
+      --om-hm-border: var(--ag-host-border, var(--border, rgba(15, 23, 42, 0.14)));
+      --om-hm-text: var(--ag-host-fg, var(--foreground, #18181b));
+      --om-hm-muted: var(--ag-host-fg-secondary, var(--muted-foreground, #64748b));
       --om-hm-lvl-0: #e4e4e7;
       --unused-cell: #e4e4e7;
       --unused-border: rgba(15, 23, 42, 0.08);
@@ -5347,9 +5347,9 @@ function omHmEnsureStyles(containerEl) {
       align-items: center;
       gap: 2px;
       padding: 2px;
-      border-radius: 8px;
+      border-radius: 999px;
       border: 1px solid var(--om-hm-border);
-      background: var(--om-hm-m-elev);
+      background: var(--om-hm-surface);
       max-width: 100%;
       flex-wrap: wrap;
     }
@@ -5363,10 +5363,9 @@ function omHmEnsureStyles(containerEl) {
       appearance: none;
       border: 1px solid transparent;
       background: transparent;
-      color: var(--om-hm-text);
-      opacity: 0.78;
-      border-radius: 6px;
-      padding: 3px 9px;
+      color: var(--om-hm-muted);
+      border-radius: 999px;
+      padding: 3px 10px;
       font-size: 11.5px;
       font-weight: 400;
       line-height: 1.35;
@@ -5375,14 +5374,12 @@ function omHmEnsureStyles(containerEl) {
       transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
     .om-v-subbar-btn:hover {
-      opacity: 1;
       color: var(--om-hm-text);
     }
     .om-v-subbar-btn:active:not(:disabled) {
       transform: scale(0.97);
     }
     .om-v-subbar-btn.is-active {
-      opacity: 1;
       background: var(--om-hm-ctrl-active-bg);
       border-color: var(--om-hm-ctrl-active-border);
       color: var(--om-hm-text);

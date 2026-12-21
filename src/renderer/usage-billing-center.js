@@ -339,7 +339,7 @@ function createUsageBillingCenter(deps) {
       --dim:color-mix(in srgb,var(--ink) 62%,var(--surface)); --line:color-mix(in srgb,var(--ink) 11%,transparent);
       --fill:#ececef; --track:rgba(255,255,255,.10); --warn:#edaf65; --ease:cubic-bezier(.23,1,.32,1);
       --pill-bg:rgba(255,255,255,.06); --pill-bd:rgba(255,255,255,.10); --seg-bg:rgba(255,255,255,.05);
-      --thumb:rgba(255,255,255,.13); --thumb-shadow:0 1px 2px rgba(0,0,0,.28); --menu:#252528; --menu-bd:rgba(255,255,255,.10);
+      --thumb:rgba(255,255,255,.13); --thumb-shadow:0 1px 2px rgba(0,0,0,.28); --menu:var(--ag-panel-popover-bg,#252528); --menu-bd:var(--ag-host-control-border,rgba(255,255,255,.10)); --menu-hover:var(--ag-panel-row-bg,rgba(255,255,255,.06));
       --menu-shadow:0 14px 36px rgba(0,0,0,.42),0 2px 8px rgba(0,0,0,.28); --hover:rgba(255,255,255,.06); --card:rgba(255,255,255,.025);
       color:var(--ink); background:var(--surface); font:400 14px/1.5 var(--ag-host-font-family,system-ui,sans-serif);
       font-variant-numeric:tabular-nums; max-width:960px; margin:auto; padding:30px 6% 56px; container-type:inline-size;
@@ -349,7 +349,7 @@ function createUsageBillingCenter(deps) {
       --ink:var(--ag-host-fg,var(--foreground,#232329)); --surface:var(--ag-custom-panel-bg,var(--ag-host-bg,var(--ag-hs-surface,var(--background,#fff))));
       --fill:#292930; --track:rgba(0,0,0,.09); --warn:#b75622; --pill-bg:rgba(0,0,0,.04); --pill-bd:rgba(0,0,0,.10);
       --seg-bg:rgba(0,0,0,.05); --thumb:#fff; --thumb-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.06);
-      --menu:#FFFFFF; --menu-bd:rgba(0,0,0,.09); --menu-shadow:0 14px 36px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.06);
+      --menu:var(--ag-panel-popover-bg,#FFFFFF); --menu-bd:var(--ag-host-control-border,rgba(0,0,0,.09)); --menu-hover:var(--ag-panel-row-bg,rgba(0,0,0,.05)); --menu-shadow:0 14px 36px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.06);
       --hover:rgba(0,0,0,.05); --card:rgba(0,0,0,.018); color-scheme:light; }
     .ub,.ub * {box-sizing:border-box;min-width:0}
     .ub h1,.ub h2,.ub p {margin:0;line-height:1.5;font-weight:450}
@@ -379,7 +379,7 @@ function createUsageBillingCenter(deps) {
       .ub .pill:hover:not(:disabled),.ub .dd-trigger:hover {background:color-mix(in srgb,var(--ink) 10%,transparent)}
       .ub .bare:hover:not(:disabled),.ub .icon-btn:hover:not(:disabled),.ub .info:hover:not(:disabled) {background:var(--hover);color:var(--ink)}
       .ub .seg button:hover {color:var(--ink)}
-      .ub .dd-opt:hover {background:var(--hover)}
+      .ub .dd-opt:hover {background:var(--menu-hover)}
       .ub .lg:hover {background:var(--hover)}
       .ub .chat-row:hover,.ub .cy-row:hover {background:var(--hover)}
       .ub .chip:hover {background:var(--hover)}
@@ -409,7 +409,7 @@ function createUsageBillingCenter(deps) {
     .ub .dd-opt {display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:34px;min-height:34px;
       padding:0 10px;border-radius:10px;text-align:start;white-space:nowrap}
     .ub .dd-opt span {overflow:hidden;text-overflow:ellipsis}
-    .ub .dd-opt:focus-visible {outline:none;background:var(--hover)}
+    .ub .dd-opt:focus-visible {outline:none;background:var(--menu-hover)}
     .ub .dd-opt svg {opacity:0}
     .ub .dd-opt[aria-selected=true] svg {opacity:1}
     /* 统一账本横幅 + 刷新 */
