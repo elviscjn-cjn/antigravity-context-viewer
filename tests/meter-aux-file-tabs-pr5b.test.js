@@ -82,7 +82,7 @@ test('G7 PR5B: real Chromium SidePanelV2 multi-file tabs, dedupe, 12-tab cap, HT
         const files = {
           'D:/ws/index.html': { ok: true, realPath: 'D:/ws/index.html', name: 'index.html', ext: '.html', content: '<h1>Hello</h1><script>window.x=1<\\/script>', mtimeMs: 1000, sizeBytes: 48, isBinary: false, truncated: false, editable: true, htmlRisk: { ok: true, isHtml: true, risky: false } },
           'D:/ws/huge.html': { ok: true, realPath: 'D:/ws/huge.html', name: 'huge.html', ext: '.html', content: 'A'.repeat(120000), mtimeMs: 1000, sizeBytes: 700000, isBinary: false, truncated: false, editable: true, htmlRisk: { ok: true, isHtml: true, risky: true, sizeBytes: 700000 } },
-          'D:/ws/readme.md': { ok: true, realPath: 'D:/ws/readme.md', name: 'readme.md', ext: '.md', content: '# Doc', mtimeMs: 2000, sizeBytes: 5, isBinary: false, truncated: false, editable: true }
+          'D:/ws/notes.txt': { ok: true, realPath: 'D:/ws/notes.txt', name: 'notes.txt', ext: '.txt', content: '# Doc', mtimeMs: 2000, sizeBytes: 5, isBinary: false, truncated: false, editable: true }
         };
         let conflictNext = true;
         const ctrl = AGAuxFileTabs.createAuxFileTabsController({
@@ -120,14 +120,20 @@ test('G7 PR5B: real Chromium SidePanelV2 multi-file tabs, dedupe, 12-tab cap, HT
         assert(sr.querySelector('[data-testid="ag-aux-html-risk-banner"]'), 'risky HTML banner missing');
         assert(taHuge.readOnly === true && taHuge.value.length === 65536, 'risky HTML slice mismatch: ' + taHuge.value.length);
 
-        // 4. Markdown opens directly in light editor + conflict_mtime banner on save
-        await ctrl.openFile('D:/ws/readme.md');
-        const taMd = sr.querySelector('[data-testid="ag-aux-text-editor"]');
-        taMd.value = '# Doc edited';
-        taMd.dispatchEvent(new Event('input'));
+        // 4. Plain text opens directly in light editor + conflict_mtime banner on save
+        await ctrl.openFile('D:/ws/notes.txt');
+        const taTxt = sr.querySelector('[data-testid="ag-aux-text-editor"]');
+        taTxt.value = '# Doc edited';
+        taTxt.dispatchEvent(new Event('input'));
         sr.querySelector('[data-testid="ag-aux-save-file"]').click();
         await new Promise(r => setTimeout(r, 30));
         assert(sr.querySelector('[data-testid="ag-aux-conflict-banner"]'), 'conflict_mtime banner must render');
+
+        // 4b. Markdown & PDF MUST unconditionally pass through to host native viewer (never hijacked)
+        for (const pt of ['D:/ws/readme.md', 'D:/ws/report.pdf', 'file:///D:/ws/manual.pdf#page=2', 'file:///D:/ws/spec%231.PDF?dl=1']) {
+          const rPt = await ctrl.openFile(pt);
+          assert(rPt && rPt.ok === false && rPt.errorCode === 'native_passthrough' && rPt.passthrough === true, 'expected native_passthrough for ' + pt);
+        }
 
         // 5. Clicking native Swarm tab yields control & removes occlusion immediately
         document.getElementById('native-swarm').click();
@@ -748,4 +754,117 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   const iframeFinal = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-sandbox-iframe"]');
   assert.ok(String(iframeFinal?.src || '').includes('tok-final-after'));
   ctrl.dispose();
+});
+
+test('Wave R1: isNativePassthroughFile + real Chromium auto-expand [data-testid="toggle-aux-sidebar"] (excluding left sidebar-toggle) + dock_to_left fallback + zero-hijack PDF/MD', (t) => {
+  // Pure unit checks for isNativePassthroughFile edge cases
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\docs\\manual.pdf'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('file:///D:/docs/manual.pdf#page=3'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('file:///D:/docs/my%20doc%231.PDF?download=1#zoom=100'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('docs/README.md'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('guide.markdown'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('spec.mdx'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\docs\\report.pdf.exe'), false);
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\docs\\demo.html'), false);
+  assert.equal(auxFileTabs.isNativePassthroughFile(''), false);
+
+  const { execFileSync } = require('node:child_process');
+  const { pathToFileURL } = require('node:url');
+  const browser = [
+    process.env.AG_TEST_BROWSER_PATH,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+  ].find(p => p && fs.existsSync(p));
+  if (!browser) { t.skip('No Chromium/Edge available'); return; }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-r1-aux-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  const htmlFile = path.join(tmp, 'r1-aux.html');
+  const modUrl = pathToFileURL(path.resolve(__dirname, '../src/renderer/aux-file-tabs.js')).href;
+  const hstripUrl = pathToFileURL(path.resolve(__dirname, '../src/renderer/hstrip-nav.js')).href;
+
+  fs.writeFileSync(htmlFile, `<!doctype html><meta charset="utf-8">
+    <header>
+      <button type="button" data-testid="sidebar-toggle" aria-label="Toggle sidebar">Left</button>
+      <button type="button" data-testid="toggle-aux-sidebar" aria-expanded="false" aria-label="Toggle right sidebar">Right</button>
+    </header>
+    <div id="aux-shell" data-side-panel-open="false"></div>
+    <script src="${hstripUrl}"></script>
+    <script src="${modUrl}"></script>
+    <script>
+      (async () => {
+        const assert = (ok, m) => { if (!ok) throw new Error(m); };
+        let leftClicks = 0;
+        let rightClicks = 0;
+        let readCalls = 0;
+        const leftBtn = document.querySelector('[data-testid="sidebar-toggle"]');
+        const rightBtn = document.querySelector('[data-testid="toggle-aux-sidebar"]');
+        const shell = document.getElementById('aux-shell');
+        leftBtn.addEventListener('click', () => { leftClicks += 1; });
+        const mountAuxPanel = () => {
+          shell.setAttribute('data-side-panel-open', 'true');
+          rightBtn.setAttribute('aria-expanded', 'true');
+          shell.innerHTML = '<div data-side-panel-focus-scope="true"><div data-side-panel-strip="true" style="width:420px;height:36px;"><div class="tabs-scroll"><div class="agy-aux-tab"><button type="button" data-tab-id="native-1">Native</button></div><button type="button" data-testid="side-panel-new-tab-button">+</button></div></div><div data-side-panel-body="true" style="position:relative;width:420px;height:360px;"><div id="native-body">Native</div></div></div>';
+        };
+        rightBtn.addEventListener('click', () => {
+          rightClicks += 1;
+          setTimeout(mountAuxPanel, 60);
+        });
+
+        const ctrl = AGAuxFileTabs.createAuxFileTabsController({
+          document, window, lang: 'zh-CN',
+          onReadFile: async ({ path }) => {
+            readCalls += 1;
+            return { ok: true, realPath: path, name: path.split('/').pop(), ext: '.html', content: '<h1>Expanded OK</h1>', mtimeMs: 1000, sizeBytes: 20, isBinary: false, editable: true, htmlRisk: { ok: true, isHtml: true, risky: false } };
+          }
+        });
+
+        // 1. PDF/MD must NOT expand collapsed panel and must NOT call onReadFile
+        const rPdf = await ctrl.openFile('file:///D:/ws/doc.pdf#page=2');
+        assert(rPdf.ok === false && rPdf.errorCode === 'native_passthrough' && rPdf.passthrough === true, 'PDF passthrough failed');
+        const rMd = await ctrl.openFile('D:/ws/README.md');
+        assert(rMd.ok === false && rMd.errorCode === 'native_passthrough' && rMd.passthrough === true, 'MD passthrough failed');
+        assert(rightClicks === 0 && leftClicks === 0 && readCalls === 0, 'passthrough must not click sidebar or read file');
+
+        // 2. HTML file with collapsed right sidebar auto-clicks [data-testid="toggle-aux-sidebar"] (never sidebar-toggle) and mounts tab
+        const rHtml = await ctrl.openFile('D:/ws/demo.html');
+        assert(rHtml.ok === true, 'auto-expand openFile failed: ' + JSON.stringify(rHtml));
+        assert(rightClicks === 1, 'expected exactly 1 click on toggle-aux-sidebar, got ' + rightClicks);
+        assert(leftClicks === 0, 'must never click left sidebar-toggle');
+        assert(ctrl.getTabs().length === 1 && ctrl.getTabs()[0].name === 'demo.html', 'tab must mount after auto-expand');
+
+        // 3. dock_to_left fallback trigger (without toggle-aux-sidebar testid) also auto-expands
+        ctrl.clearAllTabs();
+        shell.setAttribute('data-side-panel-open', 'false');
+        shell.innerHTML = '';
+        rightBtn.remove();
+        const dockBtn = document.createElement('button');
+        dockBtn.type = 'button';
+        dockBtn.setAttribute('data-icon', 'dock_to_left');
+        dockBtn['__reactProps$test'] = { iconName: 'dock_to_left' };
+        let dockClicks = 0;
+        dockBtn.addEventListener('click', () => {
+          dockClicks += 1;
+          setTimeout(() => {
+            shell.setAttribute('data-side-panel-open', 'true');
+            shell.innerHTML = '<div data-side-panel-focus-scope="true"><div data-side-panel-strip="true" style="width:420px;height:36px;"><div class="tabs-scroll"><div class="agy-aux-tab"><button type="button" data-tab-id="native-2">Native</button></div></div></div><div data-side-panel-body="true" style="position:relative;width:420px;height:360px;"><div id="native-body-2">Native</div></div></div>';
+          }, 50);
+        });
+        document.querySelector('header').appendChild(dockBtn);
+        const rHtml2 = await ctrl.openFile('D:/ws/demo2.html');
+        assert(rHtml2.ok === true && dockClicks === 1 && leftClicks === 0, 'dock_to_left fallback auto-expand failed');
+
+        ctrl.dispose();
+        document.body.textContent = 'PASS';
+      })().catch(e => { document.body.textContent = 'ERR:' + (e.stack || e); });
+    </script>`, 'utf8');
+
+  const dom = execFileSync(browser, [
+    '--headless=new', '--no-first-run', '--disable-gpu', '--no-proxy-server',
+    '--user-data-dir=' + path.join(tmp, 'prof'), '--virtual-time-budget=3000',
+    '--dump-dom', pathToFileURL(htmlFile).href
+  ], { encoding: 'utf8', timeout: 25000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const body = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1]?.trim();
+  assert.equal(body, 'PASS');
 });

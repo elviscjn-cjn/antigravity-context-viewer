@@ -2921,3 +2921,153 @@ test('context-menu-hub defers preview header sync while document.hidden === true
   hub.dispose();
   assert.equal(visListeners.length, 0, 'dispose must unregister visibilitychange listener');
 });
+
+test('Wave R1: real Chromium sidebar-rescue native nav parity (transparent borderless <=500 weight) + PDF/MD zero-hijack across click/dblclick/contextmenu', (t) => {
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\docs\\paper.pdf'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('file:///D:/docs/paper.pdf#page=2'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('file:///D:/docs/a%231.PDF?dl=1'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('notes/guide.md'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('notes/doc.mdx'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\docs\\report.pdf.exe'), false);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\docs\\index.html'), false);
+
+  const { execFileSync } = require('node:child_process');
+  const { pathToFileURL } = require('node:url');
+  const browser = [
+    process.env.AG_TEST_BROWSER_PATH,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+  ].find(p => p && fs.existsSync(p));
+  if (!browser) { t.skip('No Chromium/Edge available'); return; }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-r1-cm-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  const htmlFile = path.join(tmp, 'r1-cm.html');
+  const hubUrl = pathToFileURL(path.resolve(__dirname, '../src/renderer/context-menu-hub.js')).href;
+
+  fs.writeFileSync(htmlFile, `<!doctype html><meta charset="utf-8">
+    <style>
+      body { margin: 0; background: #f9f5d7; color: #3c3836; font-family: system-ui, sans-serif; }
+      .nav-row { width: 220px; }
+      .native-nav-btn {
+        display: flex; align-items: center; gap: 8px; width: 100%;
+        padding: 6px 10px; border: 0; border-radius: 6px;
+        background: transparent; color: #504945; font-size: 13px; font-weight: 400; line-height: 20px; height: 32px;
+      }
+    </style>
+    <aside>
+      <div data-testid="sidebar-navigation-items" id="nav-items">
+        <div class="nav-row">
+          <button type="button" data-testid="plugins-button" class="native-nav-btn bg-transparent">
+            <svg width="16" height="16"></svg><span class="truncate">插件</span>
+          </button>
+        </div>
+      </div>
+      <div id="conv-parent"><div data-testid="conversation-list-sidebar"></div></div>
+    </aside>
+    <main data-testid="conversation-view">
+      <a id="chat-pdf" href="file:///D:/docs/spec.pdf#page=2">spec.pdf</a>
+      <a id="chat-md" href="file:///D:/docs/README.md">README.md</a>
+      <a id="chat-html" href="file:///D:/docs/demo.html">demo.html</a>
+    </main>
+    <section data-testid="tab-file-tree-sidebar" id="tree">
+      <div role="treeitem" id="tree-pdf" data-file-path="D:/docs/manual.pdf"><span data-testid="file-tree-node-icon"></span><span>manual.pdf</span></div>
+      <div role="treeitem" id="tree-pdf-rel"><span data-testid="file-tree-node-icon"></span><span>layer3.pdf</span></div>
+      <div role="treeitem" id="tree-md" data-file-path="D:/docs/guide.md"><span data-testid="file-tree-node-icon"></span><span>guide.md</span></div>
+      <div role="treeitem" id="tree-txt" data-file-path="D:/docs/notes.txt"><span data-testid="file-tree-node-icon"></span><span>notes.txt</span></div>
+    </section>
+    <script src="${hubUrl}"></script>
+    <script>
+      (async () => {
+        const assert = (ok, m) => { if (!ok) throw new Error(m); };
+        const openedAux = [];
+        const hub = AGContextMenuHub.createContextMenuHub({
+          document, window, lang: 'zh-CN', theme: 'light',
+          panelRescueButtonPosition: 'sidebar-nav',
+          workspaceFileTreeSingleClickNewTab: true,
+          onOpenInAuxTab: async (uri) => { openedAux.push(uri); return { ok: true }; },
+          onOpenLocalFile: async () => ({ ok: true }),
+          onRevealLocalFile: async () => ({ ok: true })
+        });
+        hub.start();
+
+        // 1. sidebar-nav rescue button MUST match native nav item: 0px border, transparent resting bg, weight <= 500, 16px icon, row wrapper
+        const rescueBtn = document.getElementById('ag-panel-rescue-dock-btn');
+        assert(rescueBtn, 'rescue button not mounted');
+        const refBtn = document.querySelector('[data-testid="plugins-button"]');
+        const rCs = getComputedStyle(rescueBtn);
+        const refCs = getComputedStyle(refBtn);
+        assert(rCs.borderTopWidth === '0px' && rCs.borderRightWidth === '0px' && rCs.borderBottomWidth === '0px' && rCs.borderLeftWidth === '0px', 'rescue btn border must be 0px, got ' + rCs.borderTopWidth);
+        assert(rCs.backgroundColor === 'rgba(0, 0, 0, 0)', 'rescue btn resting bg must be transparent, got ' + rCs.backgroundColor);
+        assert(Number(rCs.fontWeight) <= 500, 'rescue btn fontWeight must be <= 500, got ' + rCs.fontWeight);
+        assert(rCs.boxShadow === 'none', 'rescue btn must have no box-shadow');
+        assert(rCs.fontSize === refCs.fontSize, 'fontSize mismatch: ' + rCs.fontSize + ' vs ' + refCs.fontSize);
+        assert(rescueBtn.parentElement && rescueBtn.parentElement.getAttribute('data-ag-rescue-row') === 'true', 'must clone native row wrapper');
+        assert(rescueBtn.querySelector('.ag-rescue-icon')?.getAttribute('width') === '16', 'icon must match 16px native size');
+
+        // 2. sidebar-panel-bar position MUST also be borderless & transparent
+        hub.setConfig({ panelRescueButtonPosition: 'sidebar-panel-bar' });
+        const barBtn = document.getElementById('ag-panel-rescue-dock-btn');
+        const barCs = getComputedStyle(barBtn);
+        assert(barCs.borderTopWidth === '0px' && barCs.backgroundColor === 'rgba(0, 0, 0, 0)' && Number(barCs.fontWeight) <= 500, 'sidebar-panel-bar rescue btn must be borderless & transparent');
+
+        // 3. Chat link contextmenu: PDF & MD hide ag-cm-open-aux-tab while keeping default/open-with/reveal/copy; HTML shows ag-cm-open-aux-tab
+        const openCtx = (el) => {
+          const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 });
+          el.dispatchEvent(ev);
+          return hub.getMenuHost()?.shadowRoot;
+        };
+        let sr = openCtx(document.getElementById('chat-pdf'));
+        assert(sr && !sr.querySelector('[data-testid="ag-cm-open-aux-tab"]'), 'chat PDF contextmenu must hide open-aux-tab');
+        assert(sr.querySelector('[data-testid="ag-cm-open-default"]') && sr.querySelector('[data-testid="ag-cm-open-with"]') && sr.querySelector('[data-testid="ag-cm-reveal-file"]') && sr.querySelector('[data-testid="ag-cm-copy-path"]'), 'chat PDF contextmenu must keep default/open-with/reveal/copy');
+        hub.closeMenu();
+
+        sr = openCtx(document.getElementById('chat-md'));
+        assert(sr && !sr.querySelector('[data-testid="ag-cm-open-aux-tab"]'), 'chat MD contextmenu must hide open-aux-tab');
+        hub.closeMenu();
+
+        sr = openCtx(document.getElementById('chat-html'));
+        assert(sr && sr.querySelector('[data-testid="ag-cm-open-aux-tab"]'), 'chat HTML contextmenu must show open-aux-tab');
+        hub.closeMenu();
+
+        // 4. File tree contextmenu: PDF & MD hide ag-cm-tree-open-aux-tab; TXT shows it
+        sr = openCtx(document.getElementById('tree-pdf'));
+        assert(sr && !sr.querySelector('[data-testid="ag-cm-tree-open-aux-tab"]'), 'tree PDF contextmenu must hide open-aux-tab');
+        assert(sr.querySelector('[data-testid="ag-cm-tree-open-default"]') && sr.querySelector('[data-testid="ag-cm-tree-reveal"]'), 'tree PDF must keep native open/reveal');
+        hub.closeMenu();
+
+        sr = openCtx(document.getElementById('tree-txt'));
+        assert(sr && sr.querySelector('[data-testid="ag-cm-tree-open-aux-tab"]'), 'tree TXT contextmenu must show open-aux-tab');
+        hub.closeMenu();
+
+        // 5. File tree click & dblclick (including Layer 3 relativePath-only row) MUST pass through PDF & MD without preventDefault or onOpenInAuxTab
+        for (const id of ['tree-pdf', 'tree-pdf-rel', 'tree-md']) {
+          const el = document.getElementById(id);
+          const cEv = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+          el.dispatchEvent(cEv);
+          assert(!cEv.defaultPrevented, 'click must NOT preventDefault for ' + id);
+          const dEv = new MouseEvent('dblclick', { bubbles: true, cancelable: true, button: 0 });
+          el.dispatchEvent(dEv);
+          assert(!dEv.defaultPrevented, 'dblclick must NOT preventDefault for ' + id);
+        }
+        assert(openedAux.length === 0, 'PDF/MD clicks must never trigger onOpenInAuxTab');
+
+        // Non-passthrough TXT dblclick opens in aux tab normally
+        const dTxt = new MouseEvent('dblclick', { bubbles: true, cancelable: true, button: 0 });
+        document.getElementById('tree-txt').dispatchEvent(dTxt);
+        assert(dTxt.defaultPrevented && openedAux.length === 1, 'TXT dblclick must still open in aux tab');
+
+        hub.dispose();
+        document.body.textContent = 'PASS';
+      })().catch(e => { document.body.textContent = 'ERR:' + (e.stack || e); });
+    </script>`, 'utf8');
+
+  const dom = execFileSync(browser, [
+    '--headless=new', '--no-first-run', '--disable-gpu', '--no-proxy-server',
+    '--user-data-dir=' + path.join(tmp, 'prof'), '--virtual-time-budget=2500',
+    '--dump-dom', pathToFileURL(htmlFile).href
+  ], { encoding: 'utf8', timeout: 25000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const body = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1]?.trim();
+  assert.equal(body, 'PASS');
+});
