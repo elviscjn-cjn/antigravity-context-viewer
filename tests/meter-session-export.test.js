@@ -665,3 +665,172 @@ test('9. 每轮底部分享按钮视觉对齐：无 opacity 压暗、继承原�
   assert.ok(src.includes('data-ag-inherit-host-btn'), '继承同排原生按钮类名时应标记 data-ag-inherit-host-btn');
   assert.ok(/\.ag-cm-turn-share-btn svg\s*\{[^}]*width:\s*15\.5px/.test(src), '每轮底部分享 SVG 图标应对齐原生 15~16px 视觉比重');
 });
+
+test('10. 导出完成条「打开文件」(ag-se-open) 协同安全打开通道、HTML/MD 模式分流与向后兼容', async (t) => {
+  const mod = require('../src/renderer/session-export.js');
+  // 1) 三语文案完整且不含括号
+  assert.equal(mod.SESSION_EXPORT_I18N['zh-CN'].openFileBtn, '打开文件');
+  assert.equal(mod.SESSION_EXPORT_I18N['zh-TW'].openFileBtn, '開啟檔案');
+  assert.equal(mod.SESSION_EXPORT_I18N.en.openFileBtn, 'Open file');
+
+  // 2) main.js 接线通过 invokeOpenLocalFileBridge 走安全打开通道（.html/.htm -> browser_html，其余 -> default）
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
+  assert.match(mainSrc, /onOpenFile:\s*\(savedPath,\s*mode\)\s*=>\s*\{[\s\S]{0,260}browser_html[\s\S]{0,160}invokeOpenLocalFileBridge\(savedPath,\s*resolvedMode\)/);
+
+  // 3) 真实 Chromium 弹窗交互：校验 onOpenFile 提供时展示 ag-se-open 并按扩展名分流 mode，省略 onOpenFile 时自动隐藏向后兼容
+  const { execFileSync } = require('node:child_process');
+  const { pathToFileURL } = require('node:url');
+  const browser = [
+    process.env.AG_CM_TEST_BROWSER, process.env.AG_TEST_BROWSER_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'
+  ].find((file) => file && fs.existsSync(file));
+  if (!browser) {
+    t.skip('未找到可用 Chromium/Edge 浏览器，跳过真实弹窗 DOM 验证');
+    return;
+  }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-se-open-'));
+  try {
+    const file = path.join(tmp, 'export-open.html');
+    const seUrl = pathToFileURL(path.resolve(__dirname, '../src/renderer/session-export.js')).href;
+    fs.writeFileSync(file, `<!doctype html><meta charset="utf-8">
+      <script src="${seUrl}"></script>
+      <script>
+        (async () => {
+          const check = (ok, msg) => { if (!ok) throw new Error(msg); };
+          const opened = [];
+          const revealed = [];
+          let nextSavedPath = 'C:\\\\exports\\\\report.html';
+
+          // A) 提供 onOpenFile + onRevealFile：.html -> browser_html, .md -> default, .json -> default
+          const ctrl1 = AGSessionExport.createSessionExportController({
+            document, window, lang: 'en',
+            runExport: async () => ({ ok: true, savedPath: nextSavedPath }),
+            onOpenFile: (p, mode) => opened.push({ p, mode }),
+            onRevealFile: (p) => revealed.push(p)
+          });
+          ctrl1.openExportModal({ sessionId: 's-open-1', sessionTitle: 'Export Open Demo' });
+          const host1 = document.getElementById('ag-session-export-modal-host');
+          const sr1 = host1.shadowRoot;
+          const submit1 = sr1.querySelector('#ag-se-submit');
+          const open1 = sr1.querySelector('#ag-se-open');
+          const reveal1 = sr1.querySelector('#ag-se-reveal');
+          check(open1 && reveal1, 'ag-se-open 与 ag-se-reveal 按钮必须并排存在');
+          check(open1.hidden === true && reveal1.hidden === true, '导出前两个按钮均应隐藏');
+
+          // 导出 .html
+          submit1.click();
+          await new Promise((r) => setTimeout(r, 20));
+          check(open1.hidden === false && reveal1.hidden === false, '导出成功后两个按钮均应显示');
+          open1.click();
+          reveal1.click();
+          check(opened.length === 1 && opened[0].p === 'C:\\\\exports\\\\report.html' && opened[0].mode === 'browser_html', 'HTML 导出须以 browser_html 模式打开');
+          check(revealed.length === 1 && revealed[0] === 'C:\\\\exports\\\\report.html', 'Show in folder 须保持正常工作');
+
+          // 导出 .md
+          nextSavedPath = 'C:\\\\exports\\\\notes.md';
+          submit1.click();
+          await new Promise((r) => setTimeout(r, 20));
+          open1.click();
+          check(opened.length === 2 && opened[1].p === 'C:\\\\exports\\\\notes.md' && opened[1].mode === 'default', 'MD 导出须以 default 模式打开');
+
+          // 导出 .json
+          nextSavedPath = 'C:\\\\exports\\\\trace.json';
+          submit1.click();
+          await new Promise((r) => setTimeout(r, 20));
+          open1.click();
+          check(opened.length === 3 && opened[2].p === 'C:\\\\exports\\\\trace.json' && opened[2].mode === 'default', 'JSON 导出须以 default 模式打开');
+          ctrl1.dispose();
+
+          // A2) onOpenFile 返回 { ok: false } 或异步 reject 时安全上报 toast 且不隐藏 ag-se-reveal、不泄漏 unhandledrejection
+          const toasts = [];
+          const unhandled = [];
+          window.addEventListener('unhandledrejection', (ev) => { unhandled.push(ev.reason); });
+          let openMode = 'fail_obj';
+          const ctrlErr = AGSessionExport.createSessionExportController({
+            document, window, lang: 'en',
+            runExport: async () => ({ ok: true, savedPath: 'C:\\\\exports\\\\missing.md' }),
+            onOpenFile: async () => {
+              if (openMode === 'fail_obj') return { ok: false, status: 'not_found', error: 'File not found /private/path' };
+              throw new Error('Bridge disconnected /private/path');
+            },
+            onRevealFile: () => ({ ok: true }),
+            onToast: (msg) => toasts.push(String(msg || ''))
+          });
+          ctrlErr.openExportModal({ sessionId: 's-open-err', sessionTitle: 'Error Case' });
+          const srErr = document.getElementById('ag-session-export-modal-host').shadowRoot;
+          srErr.querySelector('#ag-se-submit').click();
+          await new Promise((r) => setTimeout(r, 20));
+          srErr.querySelector('#ag-se-open').click();
+          await new Promise((r) => setTimeout(r, 20));
+          check(toasts.includes('File was moved or deleted'), '文件丢失必须使用本地化失败提示');
+          check(srErr.querySelector('#ag-se-reveal').hidden === false, '打开失败后仍须保留 Show in folder 按钮');
+          openMode = 'reject';
+          srErr.querySelector('#ag-se-open').click();
+          await new Promise((r) => setTimeout(r, 20));
+          check(toasts.includes('Unable to open file'), '桥接异常必须映射为本地化文案');
+          check(!toasts.some(m => m.includes('/private/path') || m.includes('Bridge disconnected')), '后台原始错误不得泄漏');
+          check(unhandled.length === 0, 'onOpenFile 异步异常不得泄漏 unhandledrejection');
+          ctrlErr.dispose();
+
+          // A3) 校验成功 / 纯文本降级 (openedAsText) / 可执行拦截 (executable_blocked) 本地化反馈一致性
+          const fbToasts = [];
+          let fbScenario = 'opened';
+          const ctrlFb = AGSessionExport.createSessionExportController({
+            document, window, lang: 'zh-CN',
+            runExport: async () => ({ ok: true, savedPath: 'C:\\\\exports\\\\hook.js' }),
+            onOpenFile: async () => {
+              if (fbScenario === 'opened') return { ok: true, status: 'opened' };
+              if (fbScenario === 'as_text') return { ok: true, status: 'opened_as_text', openedAsText: true };
+              if (fbScenario === 'blocked') return { ok: false, status: 'executable_blocked' };
+              if (fbScenario === 'unavailable') return { ok: false, error: 'open_api_unavailable' };
+              return { ok: false, status: 'not_found' };
+            },
+            onRevealFile: () => ({ ok: true }),
+            onToast: (msg, tone) => fbToasts.push({ msg: String(msg || ''), tone })
+          });
+          ctrlFb.openExportModal({ sessionId: 's-open-fb', sessionTitle: 'Feedback Case' });
+          const srFb = document.getElementById('ag-session-export-modal-host').shadowRoot;
+          srFb.querySelector('#ag-se-submit').click();
+          await new Promise((r) => setTimeout(r, 20));
+          for (const sc of ['opened', 'as_text', 'blocked', 'unavailable', 'not_found']) {
+            fbScenario = sc;
+            srFb.querySelector('#ag-se-open').click();
+            await new Promise((r) => setTimeout(r, 20));
+          }
+          check(fbToasts.some((t) => t.msg.includes('已打开导出的文件') && t.tone === 'ok'), '导出文件成功打开须上报本地化成功提示');
+          check(fbToasts.some((t) => t.msg.includes('已以纯文本安全打开') && t.tone === 'info'), '脚本文本降级打开须上报纯文本安全提示');
+          check(fbToasts.some((t) => t.msg.includes('禁止直接运行可执行文件') && t.tone === 'err'), '可执行拦截须上报本地化安全阻止提示');
+          check(fbToasts.some((t) => t.msg.includes('无法打开该文件') && t.tone === 'err'), '内部错误码 open_api_unavailable 须映射为本地化失败文案而非透传原始代码');
+          check(fbToasts.some((t) => t.msg.includes('文件已被移动或删除') && t.tone === 'err'), '文件不存在须上报本地化缺失提示');
+          ctrlFb.dispose();
+
+          // B) 省略 onOpenFile：保持完全向后兼容，ag-se-open 始终隐藏，ag-se-reveal 正常显示
+          const ctrl2 = AGSessionExport.createSessionExportController({
+            document, window, lang: 'zh-CN',
+            runExport: async () => ({ ok: true, savedPath: 'C:\\\\exports\\\\legacy.md' }),
+            onRevealFile: (p) => revealed.push(p)
+          });
+          ctrl2.openExportModal({ sessionId: 's-open-2', sessionTitle: 'Legacy Export' });
+          const sr2 = document.getElementById('ag-session-export-modal-host').shadowRoot;
+          sr2.querySelector('#ag-se-submit').click();
+          await new Promise((r) => setTimeout(r, 20));
+          check(sr2.querySelector('#ag-se-open').hidden === true, '未传 onOpenFile 时 ag-se-open 必须保持隐藏');
+          check(sr2.querySelector('#ag-se-reveal').hidden === false, '未传 onOpenFile 时 ag-se-reveal 须正常显示');
+          ctrl2.dispose();
+          document.body.textContent = 'PASS';
+        })().catch((err) => { document.body.textContent = err.stack || String(err); });
+      </script>`);
+    const dom = execFileSync(browser, [
+      '--headless=new', '--no-first-run', '--disable-gpu', '--no-proxy-server',
+      '--user-data-dir=' + path.join(tmp, 'profile'), '--virtual-time-budget=1500',
+      '--dump-dom', pathToFileURL(file).href
+    ], { encoding: 'utf8', timeout: 20000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    assert.equal(dom.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1]?.trim().slice(0, 500), 'PASS');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8 });
+  }
+});

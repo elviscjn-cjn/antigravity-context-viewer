@@ -968,9 +968,11 @@
     const getCore = deps.getCore || (() => rootScope.__AGContextMeterCore || null);
     const readContextItemFn = typeof deps.readContextItem === 'function' ? deps.readContextItem : null;
     const revealContextItemFn = typeof deps.revealContextItem === 'function' ? deps.revealContextItem : null;
+    const openContextItemFn = typeof deps.openContextItem === 'function' ? deps.openContextItem : null;
     const openContextItemInIdeFn = typeof deps.openContextItemInIde === 'function' ? deps.openContextItemInIde : null;
     const readSessionFileFn = typeof deps.readSessionFile === 'function' ? deps.readSessionFile : null;
     const revealLocalFileFn = typeof deps.revealLocalFile === 'function' ? deps.revealLocalFile : null;
+    const openLocalFileFn = typeof deps.openLocalFile === 'function' ? deps.openLocalFile : null;
     const openSessionFileInIdeFn = typeof deps.openSessionFileInIde === 'function' ? deps.openSessionFileInIde : null;
     const isIdeBridgeFn = typeof deps.isIdeBridge === 'function' ? deps.isIdeBridge : (() => false);
 
@@ -1429,6 +1431,7 @@
       previewCollapsedFiles: new Set(),
       adHocInjectedItems: new Map(),
       previewFeedback: null,
+      previewFeedbackTimer: null,
       lastRouteForPreview: '',
       lastHandoffPrompt: '',
       handoffCopiedChars: 0,
@@ -10325,13 +10328,16 @@
         const pvKey = `file:${filePathStr}`;
         const isExpanded = !st.previewCollapsedFiles.has(pvKey);
         const hlRange = extractRecentFileLineRange(fl);
-        let html = `<div class="fsp-dt"><b>${escHtml(fl.basename)}</b><span class="fsp-mu">${escHtml(fl.primaryKind)}</span></div>`;
-        html += `<div class="fsp-pv-bar" data-testid="fsp-file-actions">`
+        let html = `<div class="fsp-dt"${hasPath ? ` data-ag-file-path="${escHtml(filePathStr)}"` : ''}><b>${escHtml(fl.basename)}</b><span class="fsp-mu">${escHtml(fl.primaryKind)}</span></div>`;
+        html += `<div class="fsp-pv-bar" data-testid="fsp-file-actions"${hasPath ? ` data-ag-file-path="${escHtml(filePathStr)}"` : ''}>`
           + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn${isExpanded ? ' fsp-on' : ''}" aria-expanded="${isExpanded ? 'true' : 'false'}" data-fsp-pv-act="toggle-file-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-toggle-preview">${escHtml(isExpanded ? tr('fsp.preview.hideSource') : tr('fsp.preview.showSource'))}</button>` : '')
+          + (hasPath && openLocalFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-file" data-fsp-pv-path="${escHtml(filePathStr)}" data-testid="fsp-file-open">${escHtml(tr('fsp.preview.open'))}</button>` : '')
+          + (hasPath && openLocalFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-file-with" data-fsp-pv-path="${escHtml(filePathStr)}" data-testid="fsp-file-open-with">${escHtml(tr('fsp.preview.openWith'))}</button>` : '')
           + (hasPath && revealLocalFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="reveal-file" data-fsp-pv-path="${escHtml(filePathStr)}" data-testid="fsp-file-reveal">${escHtml(tr('fsp.preview.reveal'))}</button>` : '')
           + (hasPath && isIdeBridgeFn() && openSessionFileInIdeFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-ide-file" data-fsp-pv-path="${escHtml(filePathStr)}">${escHtml(tr('fsp.preview.openInEditor'))}</button>` : '')
           + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="copy-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-copy">${escHtml(tr('fsp.preview.copy'))}</button>` : '')
-          + `</div>`;
+          + `</div>`
+          + `<div class="fsp-pv-feedback-slot" role="status" data-fsp-fb-key="${escHtml(pvKey)}" data-testid="fsp-file-feedback"></div>`;
         if (readSessionFileFn && isExpanded) {
           const rangeMeta = hlRange ? ` data-fsp-hl-start="${hlRange.start}" data-fsp-hl-end="${hlRange.end}"` : '';
           html += `<div class="fsp-codeview-slot" data-fsp-codeview-kind="file" data-fsp-codeview-key="${escHtml(pvKey)}" data-fsp-codeview-path="${escHtml(filePathStr)}"${rangeMeta} data-testid="fsp-file-codeview"></div>`;
@@ -10371,10 +10377,12 @@
           [tr('fsp.col.tokens'), found.tokens > 0 ? `${found.isEstimated ? tr('fsp.approxPrefix') : ''}${formatTokK(found.tokens)}` : '—']
         ]);
         html += `<div class="fsp-pv-bar" data-testid="fsp-inj-actions">`
+          + (openContextItemFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-inj" data-fsp-pv-id="${escHtml(itemId)}" data-testid="fsp-inj-open">${escHtml(tr('fsp.preview.open'))}</button>` : '')
           + (revealContextItemFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="reveal-inj" data-fsp-pv-id="${escHtml(itemId)}" data-testid="fsp-inj-reveal">${escHtml(tr('fsp.preview.reveal'))}</button>` : '')
           + (isIdeBridgeFn() && openContextItemInIdeFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-ide-inj" data-fsp-pv-id="${escHtml(itemId)}">${escHtml(tr('fsp.preview.openInEditor'))}</button>` : '')
           + `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="copy-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-inj-copy">${escHtml(tr('fsp.preview.copy'))}</button>`
-          + `</div>`;
+          + `</div>`
+          + `<div class="fsp-pv-feedback-slot" role="status" data-fsp-fb-key="${escHtml(pvKey)}" data-testid="fsp-inj-feedback"></div>`;
         html += `<div class="fsp-codeview-slot" data-fsp-codeview-kind="inj" data-fsp-codeview-key="${escHtml(pvKey)}" data-fsp-codeview-id="${escHtml(itemId)}" data-testid="fsp-inj-codeview"></div>`;
         return html;
       }
@@ -10755,12 +10763,31 @@
     }
 
     function mapPreviewErrorText(errorCode) {
-      if (errorCode === 'file_not_found') return tr('fsp.preview.errNotFound');
+      if (errorCode === 'file_not_found' || errorCode === 'not_found' || errorCode === 'path_not_found') return tr('fsp.preview.errNotFound');
       if (errorCode === 'permission_denied') return tr('fsp.preview.errPermission');
       if (errorCode === 'outside_scan_root') return tr('fsp.preview.errOutsideRoot');
       if (errorCode === 'untracked_session_file') return tr('fsp.preview.errUntracked');
       if (errorCode === 'binary_file') return tr('fsp.preview.errBinary');
+      if (errorCode === 'executable_blocked') return tr('fsp.preview.errExecutableBlocked');
+      if (errorCode === 'unc_blocked' || errorCode === 'unc_path_blocked') return tr('fsp.preview.errUncBlocked');
       return tr('fsp.preview.errReadFailed');
+    }
+
+    function mapOpenResultFeedback(res) {
+      if (res && res.ok) {
+        if (res.openedAsText || res.status === 'opened_as_text') return tr('fsp.preview.openedAsText');
+        if (res.status === 'browser_opened') return tr('fsp.preview.openedInBrowser');
+        if (res.status === 'open_with_invoked') return tr('fsp.preview.openWithInvoked');
+        if (res.status === 'revealed_for_open_with') return tr('fsp.preview.revealed');
+        return tr('fsp.preview.opened');
+      }
+      const code = String(res?.errorCode || res?.status || res?.reason || '');
+      if (code === 'executable_blocked') return tr('fsp.preview.errExecutableBlocked');
+      if (code === 'unc_blocked' || code === 'unc_path_blocked') return tr('fsp.preview.errUncBlocked');
+      if (code === 'file_not_found' || code === 'not_found' || code === 'path_not_found') return tr('fsp.preview.errNotFound');
+      if (code === 'permission_denied') return tr('fsp.preview.errPermission');
+      if (code === 'outside_scan_root') return tr('fsp.preview.errOutsideRoot');
+      return tr('fsp.preview.errOpenFailed');
     }
 
     function renderCodePreviewIntoSlot(slotEl, rec, hlStart, hlEnd) {
@@ -10774,9 +10801,6 @@
         return n;
       };
       const wrap = mk('div', 'fsp-pv-box');
-      if (st.previewFeedback && st.previewFeedback.key === slotEl.dataset.fspCodeviewKey && (Date.now() - st.previewFeedback.at) < 2600) {
-        wrap.appendChild(mk('div', 'fsp-pv-toast', st.previewFeedback.text));
-      }
       if (!rec || rec.status === 'loading') {
         wrap.appendChild(mk('div', 'fsp-pv-state', tr('fsp.preview.loading')));
       } else if (rec.status === 'error' || !rec.data?.ok) {
@@ -10826,6 +10850,30 @@
       }
       if (typeof slotEl.replaceChildren === 'function') slotEl.replaceChildren(wrap);
       else { slotEl.innerHTML = ''; slotEl.appendChild(wrap); }
+    }
+
+    function syncDrawerFeedbackSlot(dr) {
+      if (!dr) return;
+      const fbSlot = dr.querySelector('.fsp-pv-feedback-slot');
+      if (!fbSlot) return;
+      const key = fbSlot.dataset.fspFbKey || '';
+      const activeFb = st.previewFeedback && st.previewFeedback.key === key && (Date.now() - st.previewFeedback.at) < 2600
+        ? st.previewFeedback
+        : null;
+      if (!activeFb) {
+        fbSlot.textContent = '';
+        return;
+      }
+      const doc = fbSlot.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      if (doc && typeof doc.createElement === 'function') {
+        const toast = doc.createElement('div');
+        toast.className = 'fsp-pv-toast';
+        toast.textContent = String(activeFb.text || '');
+        if (typeof fbSlot.replaceChildren === 'function') fbSlot.replaceChildren(toast);
+        else { fbSlot.innerHTML = ''; fbSlot.appendChild(toast); }
+      } else {
+        fbSlot.textContent = String(activeFb.text || '');
+      }
     }
 
     function mountDrawerCodePreview(dr) {
@@ -11070,6 +11118,7 @@
           db.scrollTop = prevScroll;
           mountDrawerCodePreview(dr);
           snapFspTablesToWholeRows(dr);
+          syncDrawerFeedbackSlot(dr);
           scheduleDraw();
         }
       }
@@ -12365,28 +12414,65 @@
           const act = pvBtn.dataset.fspPvAct;
           const pvKey = pvBtn.dataset.fspPvKey || '';
           const setFeedback = (key, text) => {
-            st.previewFeedback = { key, text, at: Date.now() };
-            const liveSlot = qs('#fsp-drawer .fsp-codeview-slot');
-            if (liveSlot && liveSlot.dataset.fspCodeviewKey === key) {
-              const rec = st.previewCache.get(key);
-              renderCodePreviewIntoSlot(liveSlot, rec, Number(liveSlot.dataset.fspHlStart || 0), Number(liveSlot.dataset.fspHlEnd || 0));
+            if (st.disposed) return;
+            const stamp = Date.now();
+            st.previewFeedback = { key, text, at: stamp };
+            if (st.previewFeedbackTimer) {
+              clearTimeout(st.previewFeedbackTimer);
+              st.previewFeedbackTimer = null;
+            }
+            syncDrawerFeedbackSlot(qs('#fsp-drawer'));
+            if (typeof setTimeout === 'function') {
+              st.previewFeedbackTimer = setTimeout(() => {
+                st.previewFeedbackTimer = null;
+                if (st.disposed || !st.previewFeedback || st.previewFeedback.at !== stamp) return;
+                st.previewFeedback = null;
+                syncDrawerFeedbackSlot(qs('#fsp-drawer'));
+              }, 2600);
             }
           };
           if (act === 'toggle-file-pv' && pvKey) {
             if (st.previewCollapsedFiles.has(pvKey)) st.previewCollapsedFiles.delete(pvKey);
             else st.previewCollapsedFiles.add(pvKey);
             renderDrawer();
+          } else if (act === 'open-inj' && openContextItemFn) {
+            const iid = pvBtn.dataset.fspPvId || '';
+            void Promise.resolve(openContextItemFn(iid, 'default')).then((res) => {
+              setFeedback(`inj:${iid}`, mapOpenResultFeedback(res));
+            }).catch(() => {
+              setFeedback(`inj:${iid}`, tr('fsp.preview.errOpenFailed'));
+            });
           } else if (act === 'reveal-inj' && revealContextItemFn) {
             const iid = pvBtn.dataset.fspPvId || '';
             void Promise.resolve(revealContextItemFn(iid)).then((res) => {
-              setFeedback(`inj:${iid}`, res?.ok ? tr('fsp.preview.revealed') : mapPreviewErrorText(res?.errorCode));
+              setFeedback(`inj:${iid}`, res?.ok ? tr('fsp.preview.revealed') : mapPreviewErrorText(res?.errorCode || res?.status));
+            }).catch(() => {
+              setFeedback(`inj:${iid}`, tr('fsp.preview.errReadFailed'));
             });
           } else if (act === 'open-ide-inj' && openContextItemInIdeFn) {
             void Promise.resolve(openContextItemInIdeFn(pvBtn.dataset.fspPvId || ''));
+          } else if (act === 'open-file' && openLocalFileFn) {
+            const fp = pvBtn.dataset.fspPvPath || '';
+            const lowerFp = fp.trim().toLowerCase();
+            const mode = (lowerFp.endsWith('.html') || lowerFp.endsWith('.htm')) ? 'browser_html' : 'default';
+            void Promise.resolve(openLocalFileFn(fp, mode)).then((res) => {
+              setFeedback(`file:${fp}`, mapOpenResultFeedback(res));
+            }).catch(() => {
+              setFeedback(`file:${fp}`, tr('fsp.preview.errOpenFailed'));
+            });
+          } else if (act === 'open-file-with' && openLocalFileFn) {
+            const fp = pvBtn.dataset.fspPvPath || '';
+            void Promise.resolve(openLocalFileFn(fp, 'open_with')).then((res) => {
+              setFeedback(`file:${fp}`, mapOpenResultFeedback(res));
+            }).catch(() => {
+              setFeedback(`file:${fp}`, tr('fsp.preview.errOpenFailed'));
+            });
           } else if (act === 'reveal-file' && revealLocalFileFn) {
             const fp = pvBtn.dataset.fspPvPath || '';
             void Promise.resolve(revealLocalFileFn(fp)).then((res) => {
-              setFeedback(`file:${fp}`, res?.ok ? tr('fsp.preview.revealed') : mapPreviewErrorText(res?.errorCode));
+              setFeedback(`file:${fp}`, res?.ok ? tr('fsp.preview.revealed') : mapPreviewErrorText(res?.errorCode || res?.status));
+            }).catch(() => {
+              setFeedback(`file:${fp}`, tr('fsp.preview.errReadFailed'));
             });
           } else if (act === 'open-ide-file' && openSessionFileInIdeFn) {
             void Promise.resolve(openSessionFileInIdeFn(pvBtn.dataset.fspPvPath || ''));
@@ -14285,6 +14371,10 @@
       if (st.handoffFeedbackTimer) {
         clearTimeout(st.handoffFeedbackTimer);
         st.handoffFeedbackTimer = null;
+      }
+      if (st.previewFeedbackTimer) {
+        clearTimeout(st.previewFeedbackTimer);
+        st.previewFeedbackTimer = null;
       }
       if (st.resizeRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(st.resizeRafId);

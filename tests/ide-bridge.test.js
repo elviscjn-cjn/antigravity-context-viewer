@@ -1001,7 +1001,12 @@ test('ide-bridge v1.0.16 同步路由: 会话导出/文件定位/外链打开/�
       content: `# Export ${req.conversationId}`,
       suggestedFilename: 'demo.md'
     }),
-    revealLocalFileInManager: raw => ({ ok: true, revealed: raw }),
+    revealLocalFileInManager: raw => { assert.equal(raw, 'C:\\Work\\Repo\\README.md'); return { ok: true, revealed: raw }; },
+    openLocalFileSafe: async (raw, opts) => {
+      assert.equal(raw, 'C:\\Work\\Repo\\script.ps1');
+      return { ok: true, opened: raw, mode: opts?.mode || 'default' };
+    },
+    probeLocalHtmlRisk: raw => ({ ok: true, isHtml: true, risky: raw.includes('huge'), sizeBytes: 600000 }),
     mergeRendererTaskQuotaObservation: req => ({ ok: true, merged: req.taskId || 'ok' }),
     getConnectorNames: async () => ({ ok: true, connectors: ['github'] }),
     personalInstructions: req => ({ ok: true, query: req.scope || 'all' }),
@@ -1020,7 +1025,23 @@ test('ide-bridge v1.0.16 同步路由: 会话导出/文件定位/外链打开/�
 
   const rev = await bridge.dispatch('/reveal-local-file', { path: 'C:\\Work\\Repo\\README.md' });
   assert.equal(rev.ok, true);
-  assert.equal(rev.revealed, 'C:\\Work\\Repo\\README.md');
+  assert.equal(rev.revealed, undefined, '桥接层不能回传完整路径');
+
+  const openRes = await bridge.dispatch('/open-local-file', { uri: 'C:\\Work\\Repo\\script.ps1', mode: 'default' });
+  assert.equal(openRes.ok, true);
+  assert.equal(openRes.opened, undefined, '桥接层不能回传完整路径');
+  assert.equal(openRes.mode, 'default');
+  assert.equal(openRes.backendSource, 'ide-bridge');
+
+  const probeRes = await bridge.dispatch('/probe-local-html', { uri: 'C:\\Work\\Repo\\huge.html' });
+  assert.equal(probeRes.ok, true);
+  assert.equal(probeRes.risky, true);
+  assert.equal(probeRes.backendSource, 'ide-bridge');
+
+  assert.equal(bridge.capabilities.openContextItem, true, 'IDE bridge capabilities 必须声明 openContextItem: true');
+  const openCtxMissing = await bridge.dispatch('/open-context-item', { itemId: 'ctxfile_deadbeef00000000' });
+  assert.equal(openCtxMissing.ok, false);
+  assert.equal(openCtxMissing.errorCode, 'unknown_item_id');
 
   const extOk = await bridge.dispatch('/open-external', { url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer' });
   assert.equal(extOk.ok, true);
