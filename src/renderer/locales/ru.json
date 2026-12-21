@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Открыто в приложении по умолчанию",
   "fsp.preview.openedAsText": "Скрипт безопасно открыт как обычный текст",
   "fsp.preview.openedInBrowser": "Открыто во внешнем браузере",
-  "media.back": "Назад на 5 секунд",
-  "media.off": "Выкл.",
-  "media.open": "Открыть в приложении по умолчанию",
-  "media.openWith": "Открыть с помощью",
-  "media.preview": "Открыть просмотр",
-  "media.reveal": "Показать в папке",
-  "media.title": "Показывать локальные изображения в чате",
-  "media.unavailable": "Просмотр или действие недоступны",
-  "media.uncBlocked": "Сетевые пути (UNC) заблокированы",
-  "media.unsupported": "Браузер не может декодировать файл. Попробуйте другое приложение.",
   "sessionExport.openFileAsText": "Безопасно открыто как обычный текст",
   "sessionExport.openFileBlocked": "Прямой запуск исполняемых файлов заблокирован для безопасности",
   "sessionExport.openFileBrowserSuccess": "Открыто во внешнем браузере",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Добавляет безопасное открытие, создание, переименование, копирование/вставку и удаление только в корзину",
   "settingsExtra.wsTreeCtxTitle": "Контекстное меню дерева файлов",
   "settingsExtra.wsTreeSingleClickTabDesc": "При включении клик по файлу в дереве открывает новую боковую вкладку без замены текущей",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Одиночный клик открывает новую вкладку",
-  "visualExplain.disabled": "Выключено. Управляемое правило удалено.",
-  "visualExplain.error": "Не удалось безопасно обновить настройки. Проверьте права, маркеры правила и другие окна, записывающие файл.",
-  "visualExplain.title": "Объяснения с иллюстрациями",
-  "media.play": "Воспроизвести"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Одиночный клик открывает новую вкладку"
 }

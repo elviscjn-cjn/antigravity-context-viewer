@@ -260,7 +260,7 @@ test('G6+G7 security regression: missing expectedMtimeMs blocked, alias+interior
   assert.equal(rHtml.htmlRisk?.risky, true);
 });
 
-test('PR1 regression: sidebar rescue dock updates placement across all 4 chat corners in the same container and avoids topbar tabs pill', () => {
+test('PR1 regression: sidebar rescue dock removes legacy 4 chat corners (normalizes to off) and mounts cleanly in sidebar-nav', () => {
   const hubMod = require('../src/renderer/context-menu-hub');
   const makeEl = (tag, id, rect) => {
     const attrs = new Map();
@@ -418,4 +418,72 @@ test('Wave 2: revealLocalFileInManager uses electronShell for both file and dire
     assert.equal(LIVE_CAPABILITIES[cap], true, `LIVE_CAPABILITIES.${cap} must be true`);
     assert.equal(IDE_BRIDGE_CAPABILITIES[cap], true, `IDE_BRIDGE_CAPABILITIES.${cap} must be true`);
   }
+});
+
+test('Review regression: blank scroll container in multi-row file tree resolves to kind=blank (never first row)', async () => {
+  const hubMod = require('../src/renderer/context-menu-hub');
+  const makeNode = (tag, attrs = {}, children = []) => {
+    const map = new Map(Object.entries(attrs));
+    const node = {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      parentElement: null,
+      children: [],
+      getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+      hasAttribute: (k) => map.has(k),
+      setAttribute: (k, v) => map.set(k, String(v)),
+      removeAttribute: (k) => map.delete(k),
+      closest(sel) {
+        let cur = this;
+        const parts = sel.split(',').map(s => s.trim());
+        while (cur) {
+          for (const p of parts) {
+            if (p === '[role="treeitem"]' && cur.getAttribute('role') === 'treeitem') return cur;
+            if (p === '[data-testid="tab-file-tree-sidebar"]' && cur.getAttribute('data-testid') === 'tab-file-tree-sidebar') return cur;
+            if (p === '[data-testid="file-tree-node-icon"]' && cur.getAttribute('data-testid') === 'file-tree-node-icon') return cur;
+          }
+          cur = cur.parentElement;
+        }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (el) => {
+          for (const c of el.children) {
+            if ((sel === '[role="treeitem"]' && c.getAttribute('role') === 'treeitem')
+              || (sel === '[data-testid="file-tree-node-icon"]' && c.getAttribute('data-testid') === 'file-tree-node-icon')) {
+              out.push(c);
+            }
+            walk(c);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    };
+    for (const c of children) {
+      c.parentElement = node;
+      node.children.push(c);
+    }
+    return node;
+  };
+
+  const icon1 = makeNode('span', { 'data-testid': 'file-tree-node-icon' });
+  const row1 = makeNode('div', { role: 'treeitem', 'data-file-path': 'D:\\ws\\alpha.ts' }, [icon1]);
+  const icon2 = makeNode('span', { 'data-testid': 'file-tree-node-icon' });
+  const row2 = makeNode('div', { role: 'treeitem', 'data-file-path': 'D:\\ws\\beta.ts' }, [icon2]);
+  const scrollList = makeNode('div', { class: 'file-tree-scroll-list' }, [row1, row2]);
+  const sidebar = makeNode('div', { 'data-testid': 'tab-file-tree-sidebar', 'data-workspace-root': 'D:\\ws' }, [scrollList]);
+
+  const blankHit = hubMod.extractWorkspaceTreeNodeFromEvent(scrollList, [scrollList, sidebar]);
+  assert.ok(blankHit);
+  assert.equal(blankHit.kind, 'blank');
+  assert.equal(blankHit.isBlank, true);
+  assert.equal(blankHit.rawUri, 'D:\\ws');
+
+  const fileHit = hubMod.extractWorkspaceTreeNodeFromEvent(icon2, [icon2, row2, scrollList, sidebar]);
+  assert.ok(fileHit);
+  assert.equal(fileHit.kind, 'file');
+  assert.equal(fileHit.rawUri, 'D:\\ws\\beta.ts');
 });

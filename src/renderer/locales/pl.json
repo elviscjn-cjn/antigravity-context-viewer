@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Otwarto w domyślnej aplikacji",
   "fsp.preview.openedAsText": "Skrypt otwarto bezpiecznie jako zwykły tekst",
   "fsp.preview.openedInBrowser": "Otwarto w zewnętrznej przeglądarce",
-  "media.back": "Cofnij o 5 sekund",
-  "media.off": "Wyłącz",
-  "media.open": "Otwórz w domyślnej aplikacji",
-  "media.openWith": "Otwórz za pomocą",
-  "media.preview": "Otwórz podgląd",
-  "media.reveal": "Pokaż w folderze",
-  "media.title": "Pokazuj obrazy lokalne bezpośrednio na czacie",
-  "media.unavailable": "Podgląd lub działanie niedostępne",
-  "media.uncBlocked": "Ścieżki sieciowe (UNC) są zablokowane",
-  "media.unsupported": "Przeglądarka nie może odczytać pliku. Użyj zewnętrznej aplikacji.",
   "sessionExport.openFileAsText": "Otwarto bezpiecznie jako zwykły tekst",
   "sessionExport.openFileBlocked": "Bezpośrednie uruchamianie plików wykonywalnych jest zablokowane ze względów bezpieczeństwa",
   "sessionExport.openFileBrowserSuccess": "Otwarto w zewnętrznej przeglądarce",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Dodaje bezpieczne otwieranie, tworzenie, zmianę nazwy, kopiowanie/wklejanie i usuwanie tylko do Kosza",
   "settingsExtra.wsTreeCtxTitle": "Menu kontekstowe drzewa plików",
   "settingsExtra.wsTreeSingleClickTabDesc": "Po włączeniu kliknięcie pliku otwiera nową kartę zamiast zastępować bieżący podgląd",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Pojedyncze kliknięcie otwiera nową kartę",
-  "visualExplain.disabled": "Wyłączono. Usunięto zarządzaną regułę.",
-  "visualExplain.error": "Nie udało się bezpiecznie zmienić ustawień. Sprawdź uprawnienia, znaczniki reguły i inne okna zapisujące plik.",
-  "visualExplain.title": "Objaśnienia z ilustracjami",
-  "media.play": "Odtwórz"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Pojedyncze kliknięcie otwiera nową kartę"
 }

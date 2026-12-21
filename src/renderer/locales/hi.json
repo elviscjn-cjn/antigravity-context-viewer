@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "डिफ़ॉल्ट ऐप से खोला गया",
   "fsp.preview.openedAsText": "स्क्रिप्ट सुरक्षित रूप से सादे पाठ में खोली गई",
   "fsp.preview.openedInBrowser": "बाहरी ब्राउज़र में खोला गया",
-  "media.back": "5 सेकंड पीछे",
-  "media.off": "बंद",
-  "media.open": "डिफ़ॉल्ट ऐप में खोलें",
-  "media.openWith": "इससे खोलें",
-  "media.preview": "मीडिया व्यूअर खोलें",
-  "media.reveal": "फ़ोल्डर में दिखाएँ",
-  "media.title": "चैट में स्थानीय चित्र सीधे दिखाएँ",
-  "media.unavailable": "पूर्वावलोकन या कार्रवाई उपलब्ध नहीं है",
-  "media.uncBlocked": "नेटवर्क शेयर (UNC) पथ अवरुद्ध हैं",
-  "media.unsupported": "ब्राउज़र इस फ़ाइल को डिकोड नहीं कर सकता। किसी दूसरे ऐप में खोलें।",
   "sessionExport.openFileAsText": "सुरक्षित रूप से सादे पाठ में खोला गया",
   "sessionExport.openFileBlocked": "सुरक्षा के लिए निष्पादन योग्य फ़ाइलों का सीधा निष्पादन अवरुद्ध है",
   "sessionExport.openFileBrowserSuccess": "बाहरी ब्राउज़र में खोला गया",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "फ़ाइल ट्री में सुरक्षित खोलना, नया, नाम बदलना, कॉपी/कट/पेस्ट और ट्रैश विलोपन जोड़ता है",
   "settingsExtra.wsTreeCtxTitle": "कार्यक्षेत्र फ़ाइल ट्री राइट-क्लिक मेनू",
   "settingsExtra.wsTreeSingleClickTabDesc": "फ़ाइल ट्री में क्लिक करने पर वर्तमान प्रीव्यू बदलने के बजाय नया टैब खुलेगा",
-  "settingsExtra.wsTreeSingleClickTabTitle": "सिंगल क्लिक से नया साइडबार टैब खुले",
-  "visualExplain.disabled": "बंद है। प्रबंधित नियम हटा दिया गया।",
-  "visualExplain.error": "सेटिंग सुरक्षित रूप से नहीं बदली जा सकी। अनुमतियाँ, नियम के चिह्न और फ़ाइल बदल रही दूसरी विंडो जाँचें।",
-  "visualExplain.title": "चित्रों के साथ समझाएँ",
-  "media.play": "चलाएँ"
+  "settingsExtra.wsTreeSingleClickTabTitle": "सिंगल क्लिक से नया साइडबार टैब खुले"
 }

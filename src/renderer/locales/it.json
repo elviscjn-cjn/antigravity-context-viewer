@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Aperto con l’app predefinita",
   "fsp.preview.openedAsText": "Script aperto in sicurezza come testo semplice",
   "fsp.preview.openedInBrowser": "Aperto nel browser esterno",
-  "media.back": "Indietro di 5 secondi",
-  "media.off": "Disattivata",
-  "media.open": "Apri con l’app predefinita",
-  "media.openWith": "Apri con",
-  "media.preview": "Apri visualizzatore",
-  "media.reveal": "Mostra nella cartella",
-  "media.title": "Mostra le immagini locali nella chat",
-  "media.unavailable": "Anteprima o azione non disponibile",
-  "media.uncBlocked": "I percorsi di rete (UNC) sono bloccati",
-  "media.unsupported": "Il browser non riesce a decodificare il file. Prova un’app esterna.",
   "sessionExport.openFileAsText": "Aperto in sicurezza come testo semplice",
   "sessionExport.openFileBlocked": "L’esecuzione diretta dei file eseguibili è bloccata per sicurezza",
   "sessionExport.openFileBrowserSuccess": "Aperto nel browser esterno",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Aggiunge apertura sicura, creazione, rinomina, copia/taglia/incolla e Cestino (mai eliminazione definitiva)",
   "settingsExtra.wsTreeCtxTitle": "Menu contestuale albero file",
   "settingsExtra.wsTreeSingleClickTabDesc": "Quando attivo, un clic su un file apre una nuova scheda senza sostituire l'anteprima attuale",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Un clic apre una nuova scheda laterale",
-  "visualExplain.disabled": "Disattivato. Regola gestita rimossa.",
-  "visualExplain.error": "Aggiornamento sicuro non riuscito. Verifica i permessi, i marcatori della regola e le altre finestre che modificano il file.",
-  "visualExplain.title": "Spiegazioni illustrate",
-  "media.play": "Riproduci"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Un clic apre una nuova scheda laterale"
 }

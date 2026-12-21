@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Ouvert avec l’application par défaut",
   "fsp.preview.openedAsText": "Script ouvert en toute sécurité en texte brut",
   "fsp.preview.openedInBrowser": "Ouvert dans le navigateur externe",
-  "media.back": "Reculer de 5 secondes",
-  "media.off": "Désactivé",
-  "media.open": "Ouvrir avec l’application par défaut",
-  "media.openWith": "Ouvrir avec",
-  "media.preview": "Ouvrir la visionneuse",
-  "media.reveal": "Afficher dans le dossier",
-  "media.title": "Afficher les images locales dans la conversation",
-  "media.unavailable": "Aperçu ou action indisponible",
-  "media.uncBlocked": "Les chemins réseau (UNC) sont bloqués",
-  "media.unsupported": "Le navigateur ne peut pas décoder ce fichier. Essayez une autre application.",
   "sessionExport.openFileAsText": "Ouvert en toute sécurité en texte brut",
   "sessionExport.openFileBlocked": "L’exécution directe des fichiers exécutables est bloquée par sécurité",
   "sessionExport.openFileBrowserSuccess": "Ouvert dans le navigateur externe",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Ajoute ouverture sûre, création, renommage, copier/couper/coller et corbeille (aucune suppression définitive)",
   "settingsExtra.wsTreeCtxTitle": "Menu contextuel de l'arborescence",
   "settingsExtra.wsTreeSingleClickTabDesc": "Cliquer sur un fichier ouvre un nouvel onglet latéral sans remplacer l'aperçu actuel",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Un clic ouvre un nouvel onglet latéral",
-  "visualExplain.disabled": "Désactivé. La règle gérée a été retirée.",
-  "visualExplain.error": "Mise à jour sécurisée impossible. Vérifiez les droits, les balises de la règle et les autres fenêtres qui modifient le fichier.",
-  "visualExplain.title": "Explications illustrées",
-  "media.play": "Lire"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Un clic ouvre un nouvel onglet latéral"
 }

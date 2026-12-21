@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Aberto com o aplicativo padrão",
   "fsp.preview.openedAsText": "Script aberto com segurança como texto simples",
   "fsp.preview.openedInBrowser": "Aberto no navegador externo",
-  "media.back": "Voltar 5 segundos",
-  "media.off": "Desativada",
-  "media.open": "Abrir no aplicativo padrão",
-  "media.openWith": "Abrir com",
-  "media.preview": "Abrir visualizador",
-  "media.reveal": "Mostrar na pasta",
-  "media.title": "Mostrar imagens locais na conversa",
-  "media.unavailable": "Prévia ou ação indisponível",
-  "media.uncBlocked": "Caminhos de rede (UNC) estão bloqueados",
-  "media.unsupported": "O navegador não consegue decodificar este arquivo. Tente outro aplicativo.",
   "sessionExport.openFileAsText": "Aberto com segurança como texto simples",
   "sessionExport.openFileBlocked": "A execução direta de arquivos executáveis é bloqueada por segurança",
   "sessionExport.openFileBrowserSuccess": "Aberto no navegador externo",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Adiciona abertura segura, criar, renomear, copiar/recortar/colar e exclusão apenas para Lixeira",
   "settingsExtra.wsTreeCtxTitle": "Menu contextual da árvore de arquivos",
   "settingsExtra.wsTreeSingleClickTabDesc": "Quando ativado, clicar em um arquivo abre nova aba sem substituir a visualização atual",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Clique simples abre nova aba lateral",
-  "visualExplain.disabled": "Desativado. Regra gerenciada removida.",
-  "visualExplain.error": "Não foi possível atualizar com segurança. Confira as permissões, os marcadores da regra e outras janelas que gravam no arquivo.",
-  "visualExplain.title": "Explicações visuais",
-  "media.play": "Reproduzir"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Clique simples abre nova aba lateral"
 }

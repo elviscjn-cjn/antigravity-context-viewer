@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Відкрито типовою програмою",
   "fsp.preview.openedAsText": "Скрипт безпечно відкрито як звичайний текст",
   "fsp.preview.openedInBrowser": "Відкрито у зовнішньому браузері",
-  "media.back": "Назад на 5 секунд",
-  "media.off": "Вимк.",
-  "media.open": "Відкрити в типовій програмі",
-  "media.openWith": "Відкрити за допомогою",
-  "media.preview": "Відкрити переглядач",
-  "media.reveal": "Показати в папці",
-  "media.title": "Показувати локальні зображення в чаті",
-  "media.unavailable": "Перегляд або дія недоступні",
-  "media.uncBlocked": "Мережеві шляхи (UNC) заблоковано",
-  "media.unsupported": "Браузер не може декодувати файл. Спробуйте іншу програму.",
   "sessionExport.openFileAsText": "Безпечно відкрито як звичайний текст",
   "sessionExport.openFileBlocked": "Прямий запуск виконуваних файлів заблоковано задля безпеки",
   "sessionExport.openFileBrowserSuccess": "Відкрито у зовнішньому браузері",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Додає безпечне відкриття, створення, перейменування, копіювання/вставку та видалення лише до кошика",
   "settingsExtra.wsTreeCtxTitle": "Контекстне меню дерева файлів",
   "settingsExtra.wsTreeSingleClickTabDesc": "Коли увімкнено, клік по файлу в дереві відкриває нову бічну вкладку без заміни поточної",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Одинарний клік відкриває нову вкладку",
-  "visualExplain.disabled": "Вимкнено. Кероване правило видалено.",
-  "visualExplain.error": "Не вдалося безпечно оновити налаштування. Перевірте дозволи, позначки правила й інші вікна, які змінюють файл.",
-  "visualExplain.title": "Пояснення з ілюстраціями",
-  "media.play": "Відтворити"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Одинарний клік відкриває нову вкладку"
 }

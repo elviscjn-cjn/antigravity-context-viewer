@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Mit Standard-App geöffnet",
   "fsp.preview.openedAsText": "Skript sicher als Klartext geöffnet",
   "fsp.preview.openedInBrowser": "Im externen Browser geöffnet",
-  "media.back": "5 Sekunden zurück",
-  "media.off": "Aus",
-  "media.open": "Mit Standard-App öffnen",
-  "media.openWith": "Öffnen mit",
-  "media.preview": "Medienansicht öffnen",
-  "media.reveal": "Im Ordner anzeigen",
-  "media.title": "Lokale Bilder direkt im Chat anzeigen",
-  "media.unavailable": "Vorschau oder Aktion nicht verfügbar",
-  "media.uncBlocked": "Netzwerkfreigabepfade (UNC) sind blockiert",
-  "media.unsupported": "Der Browser kann diese Datei nicht dekodieren. Bitte extern öffnen.",
   "sessionExport.openFileAsText": "Sicher als Klartext geöffnet",
   "sessionExport.openFileBlocked": "Direkte Ausführung von ausführbaren Dateien ist aus Sicherheitsgründen blockiert",
   "sessionExport.openFileBrowserSuccess": "Im externen Browser geöffnet",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Bietet sicheres Öffnen, Erstellen, Umbenennen, Kopieren/Ausschneiden/Einfügen und Papierkorb (kein hartes Löschen)",
   "settingsExtra.wsTreeCtxTitle": "Kontextmenü für Arbeitsbereich-Dateibaum",
   "settingsExtra.wsTreeSingleClickTabDesc": "Öffnet beim Klicken einer Datei einen neuen Seitenleisten-Tab statt die aktuelle Vorschau zu ersetzen",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Einzelklick im Dateibaum öffnet neuen Tab",
-  "visualExplain.disabled": "Deaktiviert. Die verwaltete Regel wurde entfernt.",
-  "visualExplain.error": "Einstellungen konnten nicht sicher aktualisiert werden. Berechtigungen, Regelmarkierungen und andere schreibende Fenster prüfen.",
-  "visualExplain.title": "Erklärungen mit Grafiken",
-  "media.play": "Wiedergabe"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Einzelklick im Dateibaum öffnet neuen Tab"
 }

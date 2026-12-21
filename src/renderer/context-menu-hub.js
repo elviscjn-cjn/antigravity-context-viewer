@@ -294,6 +294,28 @@
     return results;
   }
 
+  function isSingleFileTreeRowCandidate(node, sidebarEl = null) {
+    if (!node || node.nodeType !== 1 || node === sidebarEl) return false;
+    const role = String(node.getAttribute?.('role') || '').toLowerCase();
+    if (role === 'tree' || role === 'group') return false;
+    const tid = node.getAttribute?.('data-testid') || '';
+    if (tid === 'tab-file-tree-sidebar') return false;
+    if (role === 'treeitem' || tid === 'file-tree-node-icon' || node.hasAttribute?.('data-file-list-item')) {
+      return true;
+    }
+    if (node.hasAttribute?.('data-file-path') || node.hasAttribute?.('data-uri') || node.hasAttribute?.('data-local-path')) {
+      return true;
+    }
+    if (typeof node.querySelectorAll === 'function') {
+      // A multi-row scroll container or folder subtree wrapper contains > 1 icon or > 1 treeitem and MUST NOT be mistaken for a single file row.
+      const treeItems = node.querySelectorAll('[role="treeitem"]');
+      if (treeItems && treeItems.length > 0) return false;
+      const icons = node.querySelectorAll('[data-testid="file-tree-node-icon"]');
+      return Boolean(icons && icons.length === 1);
+    }
+    return Boolean(node.querySelector?.('[data-testid="file-tree-node-icon"]'));
+  }
+
   function extractWorkspaceTreeNodeFromEvent(targetEl, composedPath = null) {
     if (!targetEl || typeof targetEl !== 'object') return null;
     const nodes = Array.isArray(composedPath) && composedPath.length ? composedPath : [targetEl];
@@ -309,7 +331,7 @@
           break;
         }
       }
-      if (!rowEl && (n.getAttribute?.('role') === 'treeitem' || n.querySelector?.('[data-testid="file-tree-node-icon"]') || tid === 'file-tree-node-icon' || n.hasAttribute?.('data-file-list-item'))) {
+      if (!rowEl && isSingleFileTreeRowCandidate(n, sidebarEl)) {
         if (tid === 'file-tree-node-icon') {
           const treeItemAnc = n.closest?.('[role="treeitem"]') || null;
           if (treeItemAnc) {
@@ -317,7 +339,7 @@
           } else {
             const p1 = n.parentElement;
             const p2 = p1?.parentElement;
-            rowEl = (p2 && p2.getAttribute?.('data-testid') !== 'tab-file-tree-sidebar') ? p2 : p1;
+            rowEl = (p2 && isSingleFileTreeRowCandidate(p2, sidebarEl)) ? p2 : p1;
           }
         } else {
           rowEl = n;
@@ -337,11 +359,15 @@
     }
     if (!rowEl && typeof targetEl.closest === 'function') {
       const iconHost = targetEl.closest('[data-testid="file-tree-node-icon"]');
-      if (iconHost) rowEl = iconHost.closest?.('[role="treeitem"]') || iconHost.parentElement?.parentElement || iconHost.parentElement;
-      else {
+      if (iconHost) {
+        const p1 = iconHost.parentElement;
+        const p2 = p1?.parentElement;
+        rowEl = iconHost.closest?.('[role="treeitem"]')
+          || ((p2 && isSingleFileTreeRowCandidate(p2, sidebarEl)) ? p2 : p1);
+      } else {
         let cur = targetEl;
         while (cur && cur !== sidebarEl) {
-          if (cur.getAttribute?.('role') === 'treeitem' || cur.querySelector?.('[data-testid="file-tree-node-icon"]') || cur.hasAttribute?.('data-file-path') || cur.hasAttribute?.('data-uri') || cur.hasAttribute?.('data-local-path')) {
+          if (isSingleFileTreeRowCandidate(cur, sidebarEl)) {
             rowEl = cur;
             break;
           }
@@ -3250,6 +3276,8 @@
       if (treePolicy.isHtml && !treePolicy.uncBlocked) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
+        // Cancel any in-flight single-click HTML risk probe so it cannot pop a guard banner over the opened preview
+        htmlProbeSeq += 1;
         if (typeof options.onOpenInAuxTab === 'function') {
           closeHtmlGuardBanner();
           void options.onOpenInAuxTab(treeHit.rawUri, { workspaceRoot: treeHit.workspaceRoots?.[0] || '' });

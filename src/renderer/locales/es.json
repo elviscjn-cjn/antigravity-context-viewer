@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Abierto con la aplicación predeterminada",
   "fsp.preview.openedAsText": "Script abierto de forma segura como texto sin formato",
   "fsp.preview.openedInBrowser": "Abierto en el navegador externo",
-  "media.back": "Retroceder 5 segundos",
-  "media.off": "Desactivar",
-  "media.open": "Abrir con la aplicación predeterminada",
-  "media.openWith": "Abrir con",
-  "media.preview": "Abrir visor",
-  "media.reveal": "Mostrar en carpeta",
-  "media.title": "Mostrar las imágenes locales en el chat",
-  "media.unavailable": "Vista previa o acción no disponible",
-  "media.uncBlocked": "Las rutas de red (UNC) están bloqueadas",
-  "media.unsupported": "El navegador no puede decodificar este archivo. Prueba con otra aplicación.",
   "sessionExport.openFileAsText": "Abierto de forma segura como texto sin formato",
   "sessionExport.openFileBlocked": "La ejecución directa de archivos ejecutables está bloqueada por seguridad",
   "sessionExport.openFileBrowserSuccess": "Abierto en el navegador externo",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Agrega apertura segura, crear, renombrar, copiar/cortar/pegar y papelera (sin borrado permanente)",
   "settingsExtra.wsTreeCtxTitle": "Menú contextual del árbol de archivos",
   "settingsExtra.wsTreeSingleClickTabDesc": "Al hacer clic en un archivo del árbol abre una nueva pestaña sin reemplazar la vista actual",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Clic simple abre nueva pestaña lateral",
-  "visualExplain.disabled": "Desactivado. Se quitó la regla gestionada.",
-  "visualExplain.error": "No se pudieron actualizar los ajustes con seguridad. Revisa los permisos, los marcadores y otras ventanas que escriban en el archivo.",
-  "visualExplain.title": "Explicaciones visuales",
-  "media.play": "Reproducir"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Clic simple abre nueva pestaña lateral"
 }

@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Geopend met standaardapp",
   "fsp.preview.openedAsText": "Script veilig geopend als platte tekst",
   "fsp.preview.openedInBrowser": "Geopend in externe browser",
-  "media.back": "5 seconden terug",
-  "media.off": "Uit",
-  "media.open": "Openen met standaardapp",
-  "media.openWith": "Openen met",
-  "media.preview": "Mediavenster openen",
-  "media.reveal": "Tonen in map",
-  "media.title": "Lokale afbeeldingen direct in de chat tonen",
-  "media.unavailable": "Voorbeeld of actie niet beschikbaar",
-  "media.uncBlocked": "Netwerkpaden (UNC) zijn geblokkeerd",
-  "media.unsupported": "De browser kan dit bestand niet decoderen. Probeer een externe app.",
   "sessionExport.openFileAsText": "Veilig geopend als platte tekst",
   "sessionExport.openFileBlocked": "Direct uitvoeren van uitvoerbare bestanden is geblokkeerd voor veiligheid",
   "sessionExport.openFileBrowserSuccess": "Geopend in externe browser",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Voegt veilig openen, nieuw, hernoemen, kopiëren/knippen/plakken en prullenbak-verwijderen toe",
   "settingsExtra.wsTreeCtxTitle": "Contextmenu voor werkruimte-bestandsboom",
   "settingsExtra.wsTreeSingleClickTabDesc": "Opent bij klikken een nieuw tabblad zonder de huidige weergave te vervangen",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Enkele klik opent nieuw zijbalktabblad",
-  "visualExplain.disabled": "Uitgeschakeld. De beheerde regel is verwijderd.",
-  "visualExplain.error": "Instellingen konden niet veilig worden bijgewerkt. Controleer de machtigingen, regelmarkeringen en andere vensters die het bestand wijzigen.",
-  "visualExplain.title": "Visuele uitleg",
-  "media.play": "Afspelen"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Enkele klik opent nieuw zijbalktabblad"
 }

@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Åpnet med standardapp",
   "fsp.preview.openedAsText": "Skript åpnet trygt som ren tekst",
   "fsp.preview.openedInBrowser": "Åpnet i ekstern nettleser",
-  "media.back": "5 sekunder tilbake",
-  "media.off": "Av",
-  "media.open": "Åpne i standardappen",
-  "media.openWith": "Åpne med",
-  "media.preview": "Åpne medievisning",
-  "media.reveal": "Vis i mappe",
-  "media.title": "Vis lokale bilder direkte i chatten",
-  "media.unavailable": "Forhåndsvisning eller handling er utilgjengelig",
-  "media.uncBlocked": "Nettverksbaner (UNC) er blokkert",
-  "media.unsupported": "Nettleseren kan ikke dekode filen. Prøv en ekstern app.",
   "sessionExport.openFileAsText": "Åpnet trygt som ren tekst",
   "sessionExport.openFileBlocked": "Direkte kjøring av kjørbare filer er blokkert av sikkerhetsgrunner",
   "sessionExport.openFileBrowserSuccess": "Åpnet i ekstern nettleser",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Legger til sikker åpning, opprett, gi nytt navn, kopier/klipp/lim og kun papirkurv-sletting",
   "settingsExtra.wsTreeCtxTitle": "Kontekstmeny for arbeidsområdets filtre",
   "settingsExtra.wsTreeSingleClickTabDesc": "Når på, åpner klikk på en fil en ny fane uten å erstatte gjeldende visning",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Enkeltklikk i filtre åpner ny fane",
-  "visualExplain.disabled": "Slått av. Den administrerte regelen er fjernet.",
-  "visualExplain.error": "Kunne ikke oppdatere innstillingene trygt. Sjekk tillatelser, regelmarkører og andre vinduer som skriver til filen.",
-  "visualExplain.title": "Forklaringer med illustrasjoner",
-  "media.play": "Spill av"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Enkeltklikk i filtre åpner ny fane"
 }

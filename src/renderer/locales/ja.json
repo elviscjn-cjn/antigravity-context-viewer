@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "既定のアプリで開きました",
   "fsp.preview.openedAsText": "スクリプトを安全にプレーンテキストで開きました",
   "fsp.preview.openedInBrowser": "外部ブラウザで開きました",
-  "media.back": "5 秒戻る",
-  "media.off": "オフ",
-  "media.open": "既定のアプリで開く",
-  "media.openWith": "アプリを選択",
-  "media.preview": "ビューアーで開く",
-  "media.reveal": "フォルダーに表示",
-  "media.title": "チャットにローカル画像を直接表示",
-  "media.unavailable": "プレビューまたは操作ができません",
-  "media.uncBlocked": "ネットワーク共有パス (UNC) はブロックされています",
-  "media.unsupported": "このブラウザーでは再生できません。外部アプリで開いてください。",
   "sessionExport.openFileAsText": "安全にプレーンテキストで開きました",
   "sessionExport.openFileBlocked": "安全のため実行ファイルの直接実行を禁止しています",
   "sessionExport.openFileBrowserSuccess": "外部ブラウザで開きました",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "安全な開く、新規作成、名前変更、コピー/切り取り/貼り付け、ゴミ箱移動（完全削除禁止）を提供します",
   "settingsExtra.wsTreeCtxTitle": "ワークスペースツリー拡張右クリックメニュー",
   "settingsExtra.wsTreeSingleClickTabDesc": "オンにするとツリーのファイルをクリックしても既存プレビューを上書きせず新タブで開きます",
-  "settingsExtra.wsTreeSingleClickTabTitle": "ファイルツリーの単クリックで新規タブを開く",
-  "visualExplain.disabled": "無効にして管理ルールを削除しました。",
-  "visualExplain.error": "設定を安全に更新できません。権限、ルールのマーカー、他のウィンドウでの書き込みを確認してください。",
-  "visualExplain.title": "図やグラフを使った解説",
-  "media.play": "再生"
+  "settingsExtra.wsTreeSingleClickTabTitle": "ファイルツリーの単クリックで新規タブを開く"
 }

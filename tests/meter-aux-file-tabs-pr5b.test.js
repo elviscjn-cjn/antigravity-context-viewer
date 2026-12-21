@@ -227,6 +227,7 @@ test('Wave 3: bounded loopback HTML preview ticket streams full HTML with CSP, b
 
   const rStatic = await fetch(`${ticket.url}?scripts=0`);
   assert.equal(rStatic.status, 200);
+  assert.equal(rStatic.headers.get('cross-origin-resource-policy'), 'same-origin');
   assert.match(rStatic.headers.get('content-security-policy') || '', /script-src 'none'/);
   assert.match(rStatic.headers.get('content-security-policy') || '', /connect-src 'none'/);
   assert.match(await rStatic.text(), /id="root"/);
@@ -234,6 +235,24 @@ test('Wave 3: bounded loopback HTML preview ticket streams full HTML with CSP, b
   const rCss = await fetch(ticket.url.replace('spa.html', 'style.css'));
   assert.equal(rCss.status, 200);
   assert.match(await rCss.text(), /color:red/);
+
+  const rDotCss = await fetch(`${ticket.origin}/preview/${ticket.token}/%2e/style.css`);
+  assert.equal(rDotCss.status, 200);
+  assert.match(await rDotCss.text(), /color:red/);
+
+  const httpMod = require('node:http');
+  const badHostStatus = await new Promise((resolve, reject) => {
+    const u = new URL(ticket.url);
+    const req = httpMod.request({
+      host: '127.0.0.1',
+      port: Number(u.port),
+      path: u.pathname,
+      headers: { Host: 'evil.example:' + u.port }
+    }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(badHostStatus, 403);
 
   // Traversal outside baseDir MUST be rejected with 403/404
   const rTrav = await fetch(`${ticket.origin}/preview/${ticket.token}/..%2Foutside.txt`);

@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "تم الفتح بالتطبيق الافتراضي",
   "fsp.preview.openedAsText": "تم فتح البرنامج النصي بأمان كنص عادي",
   "fsp.preview.openedInBrowser": "تم الفتح في المتصفح الخارجي",
-  "media.back": "رجوع 5 ثوانٍ",
-  "media.off": "إيقاف",
-  "media.open": "فتح بالتطبيق الافتراضي",
-  "media.openWith": "فتح باستخدام",
-  "media.preview": "فتح عارض الوسائط",
-  "media.reveal": "إظهار في المجلد",
-  "media.title": "عرض الصور المحلية في المحادثة",
-  "media.unavailable": "تعذرت المعاينة أو العملية",
-  "media.uncBlocked": "مسارات مشاركة الشبكة (UNC) محظورة",
-  "media.unsupported": "يتعذر على المتصفح فك ترميز هذا الملف. جرّب تطبيقًا خارجيًا.",
   "sessionExport.openFileAsText": "تم الفتح بأمان كنص عادي",
   "sessionExport.openFileBlocked": "تم حظر التشغيل المباشر للملفات التنفيذية للأمان",
   "sessionExport.openFileBrowserSuccess": "تم الفتح في المتصفح الخارجي",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "تضيف الفتح الآمن وإنشاء وإعادة تسمية ونسخ ولصق ونقل لسلة المهملات (دون حذف نهائي) في شجرة الملفات",
   "settingsExtra.wsTreeCtxTitle": "قائمة سياق شجرة ملفات مساحة العمل",
   "settingsExtra.wsTreeSingleClickTabDesc": "عند التفعيل يفتح النقر على ملف في الشجرة علامة تبويب جانبية جديدة بدل استبدال المعاينة الحالية",
-  "settingsExtra.wsTreeSingleClickTabTitle": "النقر المفرد يفتح علامة تبويب جديدة",
-  "visualExplain.disabled": "تم التعطيل وإزالة القاعدة المُدارة.",
-  "visualExplain.error": "تعذر تحديث الإعدادات بأمان. تحقّق من الأذونات وعلامات القاعدة والنوافذ الأخرى التي تعدّل الملف.",
-  "visualExplain.title": "الشرح بالرسوم والنصوص",
-  "media.play": "تشغيل"
+  "settingsExtra.wsTreeSingleClickTabTitle": "النقر المفرد يفتح علامة تبويب جديدة"
 }

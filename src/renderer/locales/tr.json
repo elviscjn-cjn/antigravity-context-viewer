@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Varsayılan uygulama ile açıldı",
   "fsp.preview.openedAsText": "Betik güvenli biçimde düz metin olarak açıldı",
   "fsp.preview.openedInBrowser": "Harici tarayıcıda açıldı",
-  "media.back": "5 saniye geri",
-  "media.off": "Kapalı",
-  "media.open": "Varsayılan uygulamada aç",
-  "media.openWith": "Birlikte aç",
-  "media.preview": "Medya görüntüleyiciyi aç",
-  "media.reveal": "Klasörde göster",
-  "media.title": "Yerel görselleri sohbette doğrudan göster",
-  "media.unavailable": "Önizleme veya işlem kullanılamıyor",
-  "media.uncBlocked": "Ağ paylaşım yolları (UNC) engellendi",
-  "media.unsupported": "Tarayıcı bu dosyayı çözemiyor. Harici bir uygulama deneyin.",
   "sessionExport.openFileAsText": "Güvenli biçimde düz metin olarak açıldı",
   "sessionExport.openFileBlocked": "Güvenlik için çalıştırılabilir dosyaların doğrudan çalıştırılması engellendi",
   "sessionExport.openFileBrowserSuccess": "Harici tarayıcıda açıldı",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Güvenli açma, oluşturma, yeniden adlandırma, kopyala/kes/yapıştır ve yalnızca Çöp Kutusuna silme ekler",
   "settingsExtra.wsTreeCtxTitle": "Çalışma alanı dosya ağacı sağ tık menüsü",
   "settingsExtra.wsTreeSingleClickTabDesc": "Açıkken bir dosyaya tıklamak mevcut önizlemeyi değiştirmek yerine yeni yan sekme açar",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Dosya ağacında tek tıkla yeni sekme aç",
-  "visualExplain.disabled": "Kapatıldı. Yönetilen kural kaldırıldı.",
-  "visualExplain.error": "Ayarlar güvenli biçimde güncellenemedi. İzinleri, kural işaretlerini ve dosyaya yazan diğer pencereleri kontrol edin.",
-  "visualExplain.title": "Görsel anlatım",
-  "media.play": "Oynat"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Dosya ağacında tek tıkla yeni sekme aç"
 }

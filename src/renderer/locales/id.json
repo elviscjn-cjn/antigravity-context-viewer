@@ -7286,16 +7286,6 @@
   "fsp.preview.opened": "Dibuka dengan aplikasi default",
   "fsp.preview.openedAsText": "Skrip dibuka dengan aman sebagai teks biasa",
   "fsp.preview.openedInBrowser": "Dibuka di browser eksternal",
-  "media.back": "Mundur 5 detik",
-  "media.off": "Nonaktif",
-  "media.open": "Buka di aplikasi bawaan",
-  "media.openWith": "Buka dengan",
-  "media.preview": "Buka penampil media",
-  "media.reveal": "Tampilkan di folder",
-  "media.title": "Tampilkan gambar lokal langsung di obrolan",
-  "media.unavailable": "Pratinjau atau tindakan tidak tersedia",
-  "media.uncBlocked": "Jalur berbagi jaringan (UNC) diblokir",
-  "media.unsupported": "Peramban tidak dapat mendekode berkas ini. Coba aplikasi lain.",
   "sessionExport.openFileAsText": "Dibuka dengan aman sebagai teks biasa",
   "sessionExport.openFileBlocked": "Eksekusi langsung file eksekusi diblokir demi keamanan",
   "sessionExport.openFileBrowserSuccess": "Dibuka di browser eksternal",
@@ -7328,9 +7318,5 @@
   "settingsExtra.wsTreeCtxDesc": "Menambahkan buka aman, buat baru, ubah nama, salin/potong/tempel, dan hapus ke Sampah saja",
   "settingsExtra.wsTreeCtxTitle": "Menu konteks pohon file ruang kerja",
   "settingsExtra.wsTreeSingleClickTabDesc": "Saat aktif, mengklik file di pohon akan membuka tab bilah samping baru tanpa menimpa pratinjau saat ini",
-  "settingsExtra.wsTreeSingleClickTabTitle": "Klik tunggal pohon file buka tab baru",
-  "visualExplain.disabled": "Nonaktif. Aturan terkelola dihapus.",
-  "visualExplain.error": "Pengaturan tidak dapat diperbarui dengan aman. Periksa izin, penanda aturan dan jendela lain yang menulis ke berkas.",
-  "visualExplain.title": "Penjelasan dengan gambar",
-  "media.play": "Putar"
+  "settingsExtra.wsTreeSingleClickTabTitle": "Klik tunggal pohon file buka tab baru"
 }
