@@ -46,6 +46,16 @@
 
 </details>
 
+## v1.0.94 - 2026-12-22
+
+### 简体中文
+- 修复原生插件在线更新过程中因提前写入 `plugin.json` 触发宿主同秒热重启旧 Sidecar 进程而导致大文件拷贝中断、残留零字节 `.ag-plug-*.tmp` 临时文件、Windows 进程文件锁冲突以及前后端多版本文件混用却仍提示已是最新版本的问题 (#435). 升级 `native-plugin-installer.js` 为两阶段压轴原子落盘与 `fsync` 物理刷盘（确保 `meter-renderer.js` 等全部业务模块先于宿主热重载触发清单完成写入且 `plugin.json` 压轴提交）, 新增 Windows 锁定文件同目录改名退避（`.ag-old-*.bak`）与残留清扫, 并在 `inspectNativePluginIntegrity`、`checkUpdateAsync` 与 `applyUpdateAsync` 中加入跨版本文件混用自检与同版本一键覆盖自愈通道. 感谢 @TimeseekerKK 与 @jasonslg 反馈.
+- 新增原生插件模式（`native-plugin`）对 Antigravity 2.x WSL2 远程模式的跨系统自动桥接支持 (#224). 在 WSL2 内运行插件 Sidecar 时自动探测并桥接 Windows 宿主侧已有的 `%LOCALAPPDATA%\AntigravityContextMeter`（共享历史额度账本、多账号列表与插件设置）及 `%APPDATA%\Antigravity` 宿主配置, 兼容自定义挂载盘与环境变量覆盖, 并补充 `install-plugin.sh` 检测提示与中英 `README` 指引. 感谢 @msz20010907 建议.
+
+### English
+- Fixed native-plugin online updates getting interrupted mid-copy when writing `plugin.json` early triggered an immediate host Sidecar restart, as well as Windows file-lock errors and mixed-version directories falsely reporting as up to date (#435). Switched `native-plugin-installer.js` to two-phase `fsync` staging so all runtime and renderer payloads settle before committing host reload triggers (`plugin.json` last), added Windows rename-aside (`.ag-old-*.bak`) lock handling and orphan `.ag-plug-*.tmp` cleanup, and enabled `inspectNativePluginIntegrity` with same-version repair installs in `checkUpdateAsync` and `applyUpdateAsync`. Thanks to @TimeseekerKK and @jasonslg for reporting.
+- Added automatic Windows-to-WSL2 host bridge support for `native-plugin` mode in Antigravity 2.x WSL2 remote workspaces (#224). Automatically bridges existing Windows `%LOCALAPPDATA%\AntigravityContextMeter` quota ledgers, account lists, and `%APPDATA%\Antigravity` host data when running inside WSL2, alongside `install-plugin.sh` detection hints and bilingual `README` documentation. Thanks to @msz20010907 for suggesting.
+
 ## v1.0.93 - 2026-12-21
 
 ### 简体中文
