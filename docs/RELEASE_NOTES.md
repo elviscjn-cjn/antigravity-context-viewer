@@ -46,6 +46,16 @@
 
 </details>
 
+## v1.0.92 - 2026-12-21
+
+### 简体中文
+- 修复接入外部模型后打开模型选择菜单时外部模型偶发消失无法选择的问题 (#161). 在 `cloudcode-proxy.js` 绑定本地反代后主动调用 `GetUserStatus({ forceRefresh: true })` 刷新宿主模型配置缓存, 为已启用外部模型的场景豁免上游瞬时超时自动停用与预探测阻断, 新增 `ensureLanguageServerBound` 在切换账号或语言服务重启换端口后自动重绑反代, 并在 `model-icons.js` 适配 Antigravity 2.42 `model-selector-panel` 容器及打开菜单缺失外部模型时的单次自动刷新自愈. 感谢 @QQQtsamle 反馈.
+- 新增中英双语社区参与共建与 PR 准入指南 [`CONTRIBUTING.md`](../CONTRIBUTING.md) 并升级 PR 提交模板与中英 `README` 共建入口. 明确无门槛欢迎用户提交 Issue 反馈与建议, 同时规范 `Draft` 至 `Ready for review` 评审节奏、源码与构建产物分工以及自动化测试、21 国多语言、主题对比度、后台性能与隐私脱敏六项合入准入标准.
+
+### English
+- Fixed external models intermittently disappearing from the native model selector menu after configuration (#161). Triggered `GetUserStatus({ forceRefresh: true })` immediately upon binding the local `cloudcode-proxy` to refresh cached model configs, exempted active external-model setups from transient upstream auto-disable and boot-probe blocking, added `ensureLanguageServerBound` to automatically rebind across account switches or Language Server port changes, and updated `model-icons.js` for Antigravity 2.42 `model-selector-panel` containers with single-shot auto-refresh self-healing when custom models are missing on menu open. Thanks to @QQQtsamle for reporting.
+- Added the bilingual [`CONTRIBUTING.md`](../CONTRIBUTING.md) guide alongside an updated Pull Request template and `README` Contributing section, welcoming community bug reports and feature ideas while documenting the `Draft` -> `Ready for review` workflow and six engineering merge criteria.
+
 ## v1.0.91 - 2026-12-21
 
 ### 简体中文
