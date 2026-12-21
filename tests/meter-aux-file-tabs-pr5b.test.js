@@ -576,7 +576,15 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   assert.equal(rSvg.status, 200);
   assert.match(rSvg.headers.get('content-security-policy') || '', /script-src 'none'/, 'served SVG asset must enforce script-src none CSP');
   assert.match(rSvg.headers.get('content-security-policy') || '', /connect-src 'none'/);
+  assert.match(rSvg.headers.get('content-security-policy') || '', /object-src 'none'/, 'served SVG asset must enforce object-src none CSP');
   wsFs.releaseHtmlPreviewTicket(safeTicket.token);
+
+  // 4b. Shared parent directory (e.g. Users parent of homeDir), tmpDir root itself, and un-realpathed junction-to-homeDir
+  // must all be flagged as unsafe roots (singleFileOnly=true), while subdirs under tmpDir remain safe
+  assert.equal(wsFs.isUnsafeWorkspaceRoot(fakeHomeLink, process.platform, { homeDir: fakeHomeReal }), true, 'junction pointing to homeDir must be treated as unsafe root');
+  assert.equal(wsFs.isUnsafeWorkspaceRoot(tmp, process.platform, { homeDir: fakeHomeReal }), true, 'parent dir of homeDir (e.g. C:\\Users or /home) must be unsafe root');
+  assert.equal(wsFs.isUnsafeWorkspaceRoot(os.tmpdir(), process.platform), true, 'shared OS tmpDir root itself must be unsafe root');
+  assert.equal(wsFs.isUnsafeWorkspaceRoot(safeDir, process.platform), false, 'dedicated subdir inside tmpDir must remain safe');
 
   // 5. Rapid toggleScripts (false -> true -> false) while first ticket refresh is in-flight must discard stale allowScripts:true ticket
   const makeMiniEl = (tag = 'div') => {
@@ -717,5 +725,27 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   await new Promise((r) => setImmediate(r));
   assert.ok(released.includes('tok-stale-scripts'), 'stale late-resolving allowScripts:true ticket must be released immediately');
   assert.equal(ctrl.getTabs()[0].allowScripts, false);
+
+  // 6. Reverse resolution order: stale toggle (#4, allowScripts:true) resolves BEFORE newer toggle (#5, allowScripts:false)
+  // Stale call MUST NOT re-render tab body with empty previewTicket (which would flash truncated srcdoc fallback)!
+  pendingResolvers.length = 0;
+  const toggleBtn3 = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-toggle-scripts"]');
+  toggleBtn3.dispatch('click'); // false -> true (#4)
+  await new Promise((r) => setImmediate(r));
+  const toggleBtn4 = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-toggle-scripts"]');
+  toggleBtn4.dispatch('click'); // true -> false (#5)
+  await new Promise((r) => setImmediate(r));
+  assert.equal(pendingResolvers.length, 2);
+  // Resolve stale #4 FIRST while #5 is still pending
+  pendingResolvers[0].resolve({ ok: true, token: 'tok-stale-first', url: 'http://127.0.0.1:9999/preview/tok-stale-first/spa.html', allowScripts: true });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(released.includes('tok-stale-first'), 'early-resolving superseded ticket must be released immediately');
+  const iframeMidFlight = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-sandbox-iframe"]');
+  assert.equal(iframeMidFlight?.srcdoc || '', '', 'superseded toggleScripts call must NOT re-render into truncated srcdoc fallback while newer ticket is in-flight');
+  // Now resolve #5 (final static ticket)
+  pendingResolvers[1].resolve({ ok: true, token: 'tok-final-after', url: 'http://127.0.0.1:9999/preview/tok-final-after/spa.html', allowScripts: false });
+  await new Promise((r) => setImmediate(r));
+  const iframeFinal = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-sandbox-iframe"]');
+  assert.ok(String(iframeFinal?.src || '').includes('tok-final-after'));
   ctrl.dispose();
 });

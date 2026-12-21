@@ -2868,3 +2868,56 @@ test('built sidebar rescue requires confirmation and supports Escape, cancellati
   assert.equal(await evaluate('localStorage.getItem("aux-pane-v2-session")'), null);
   assert.equal(await evaluate('localStorage.getItem("conversation-input-drafts")'), 'keep');
 });
+
+test('context-menu-hub defers preview header sync while document.hidden === true and flushes once on visibilitychange', async () => {
+  const visListeners = [];
+  let observerCb = null;
+  let queryCalls = 0;
+  const fakeDoc = {
+    hidden: false,
+    body: { nodeType: 1 },
+    documentElement: { dataset: {} },
+    addEventListener(type, fn) { if (type === 'visibilitychange') visListeners.push(fn); },
+    removeEventListener(type, fn) {
+      if (type !== 'visibilitychange') return;
+      const i = visListeners.indexOf(fn);
+      if (i >= 0) visListeners.splice(i, 1);
+    },
+    querySelectorAll() { queryCalls += 1; return []; },
+    querySelector() { return null; }
+  };
+  const fakeWin = {
+    MutationObserver: class FakeMO {
+      constructor(cb) { observerCb = cb; }
+      observe() {}
+      disconnect() {}
+    },
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const hub = AGContextMenuHub.createContextMenuHub({
+    document: fakeDoc,
+    window: fakeWin,
+    fileLinkContextMenuEnabled: true,
+    panelRescueButtonPosition: 'off'
+  });
+  hub.start();
+  assert.equal(typeof observerCb, 'function');
+  assert.equal(visListeners.length, 1);
+  const callsAfterStart = queryCalls;
+
+  // Mutate while hidden: MUST NOT schedule sync timer or scan DOM
+  fakeDoc.hidden = true;
+  observerCb([{ target: { nodeType: 1, closest: () => null } }]);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(queryCalls, callsAfterStart, 'hidden document must defer preview header DOM sync');
+
+  // Restore visibility: visibilitychange MUST flush deferred sync once
+  fakeDoc.hidden = false;
+  for (const fn of [...visListeners]) fn();
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(queryCalls > callsAfterStart, 'visibilitychange back to visible must flush deferred preview header sync');
+
+  hub.dispose();
+  assert.equal(visListeners.length, 0, 'dispose must unregister visibilitychange listener');
+});

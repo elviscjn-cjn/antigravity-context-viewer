@@ -695,7 +695,7 @@
     }
 
     async function refreshTabHtmlPreviewTicket(tab, expectedLoadGen = null) {
-      if (!tab || !HTML_EXT_RE.test(tab.name) || tab.isBinary || typeof options.onWorkspaceFs !== 'function') return;
+      if (!tab || !HTML_EXT_RE.test(tab.name) || tab.isBinary || typeof options.onWorkspaceFs !== 'function') return true;
       tab._usesPreviewTicket = true;
       const ticketGen = (tab._ticketGen = (tab._ticketGen || 0) + 1);
       releaseTabPreviewTicket(tab);
@@ -707,11 +707,12 @@
           allowLocalReadOnly: true,
           allowScripts: tab.allowScripts === true
         });
+        const loadStale = expectedLoadGen !== null && tab._loadGen !== expectedLoadGen;
+        const superseded = disposed || loadStale || tab._ticketGen !== ticketGen || !isTabStillOpen(tab);
         if (ticketRes?.ok && ticketRes.url && ticketRes.token) {
-          const loadStale = expectedLoadGen !== null && tab._loadGen !== expectedLoadGen;
-          if (disposed || loadStale || tab._ticketGen !== ticketGen || !isTabStillOpen(tab)) {
+          if (superseded) {
             try { void options.onWorkspaceFs({ action: 'releaseHtmlPreviewTicket', token: ticketRes.token }); } catch { }
-            return;
+            return false;
           }
           tab.previewTicket = {
             token: ticketRes.token,
@@ -720,17 +721,22 @@
             allowScripts: ticketRes.allowScripts === true
           };
           if (typeof ticketRes.htmlSpaDetected === 'boolean') tab.htmlSpaDetected = ticketRes.htmlSpaDetected;
+          return true;
         }
-      } catch { }
+        return !superseded;
+      } catch {
+        return !disposed && tab._ticketGen === ticketGen && isTabStillOpen(tab);
+      }
     }
 
     async function setTabAllowScripts(tab, nextAllowScripts) {
       if (!tab) return;
       tab.allowScripts = Boolean(nextAllowScripts);
+      let shouldRender = true;
       if ((tab.previewTicket?.url || tab._usesPreviewTicket) && typeof options.onWorkspaceFs === 'function') {
-        await refreshTabHtmlPreviewTicket(tab, null);
+        shouldRender = await refreshTabHtmlPreviewTicket(tab, null);
       }
-      if (!disposed && isTabStillOpen(tab)) renderActiveTabBody();
+      if (shouldRender && !disposed && isTabStillOpen(tab)) renderActiveTabBody();
     }
 
     async function reloadTab(tab) {
