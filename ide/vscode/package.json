@@ -3,7 +3,7 @@
   "displayName": "%ext.displayName%",
   "description": "%ext.description%",
   "publisher": "elviscjn-cjn",
-  "version": "1.0.85",
+  "version": "1.0.86",
   "license": "MIT",
   "icon": "media/logo.png",
   "engines": {

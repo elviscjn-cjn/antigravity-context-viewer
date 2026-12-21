@@ -46,6 +46,16 @@
 
 </details>
 
+## v1.0.86 - 2026-12-21
+
+### 简体中文
+- 优化存储引擎 `safeWriteJsonIfChangedSync` 相同内容免重写快速路径与超龄临时文件安全回收. 在开启免无变写入选项且目标文件字节长度匹配时, 优先比对读取缓存或磁盘原文字节并在完全一致时跳过创建 `.tmp` 与原子重命名以减少固态硬盘写放大及 Windows 杀软瞬态锁竞争, 同时新增 `pruneStaleJsonTempFilesSync` 精确回收已退出进程遗留的超龄孤儿 `.tmp` 文件.
+- 新增全插件多控制器 200 轮连续往返切换与隐藏休眠零泄漏压力门禁套件. 对右栏精简面板、分支到新聊天控制器、三态主题切换器、顶栏形态指示器、子代理协作中枢、实时内核透视及执行轨迹执行 200 轮挂载、隐藏休眠、唤醒与销毁循环压测, 并验证色彩、多语言、模型计价、品牌图标与 ASAR 头部等全部有界 LRU 缓存在超量随机键冲击下严格收敛零膨胀.
+
+### English
+- Added a zero-write unchanged JSON fast path (`safeWriteJsonIfChangedSync` / `skipIfUnchanged: true`) to `lib/meter-storage.js` that compares cached or on-disk bytes when file size matches to eliminate redundant `.tmp` writes, SSD write amplification, and transient Windows file-lock contention, alongside `pruneStaleJsonTempFilesSync` for safe aged orphan `.tmp` garbage collection.
+- Added a `200`-cycle multi-controller mount / hidden-hibernation / resume / teardown zero-leak stress gate verifying `0` leaked listeners, timers, rAF handles, or injected DOM nodes across Compact Right Pane, Turn-Branch, Tri-State Theme Switch, Morph Indicator, Agent Collab Hub, Kernel X-Ray, and Execution Trace, plus strict upper-bound capacity enforcement across all backend/renderer LRU caches.
+
 ## v1.0.85 - 2026-12-21
 
 ### 简体中文
