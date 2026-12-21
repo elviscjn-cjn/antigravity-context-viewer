@@ -7213,8 +7213,6 @@
   "media.videoCard": "クリックしてライトボックスで動画を再生",
   "media.zoomIn": "拡大",
   "media.zoomOut": "縮小",
-  "visualExplain.summary": "オンにすると ~/.gemini/GEMINI.md に図解のルールが追加され、使用量が増える場合があります。",
-  "visualExplain.title": "図やグラフを使った解説",
   "media.play": "再生",
   "media.pause": "一時停止",
   "media.mute": "ミュート",

@@ -7213,8 +7213,6 @@
   "media.videoCard": "Нажмите для воспроизведения видео в просмотрщике",
   "media.zoomIn": "Увеличить",
   "media.zoomOut": "Уменьшить",
-  "visualExplain.summary": "При включении добавляет правило для иллюстраций в ~/.gemini/GEMINI.md. Расход может вырасти.",
-  "visualExplain.title": "Объяснения с иллюстрациями",
   "media.play": "Воспроизвести",
   "media.pause": "Пауза",
   "media.mute": "Выключить звук",

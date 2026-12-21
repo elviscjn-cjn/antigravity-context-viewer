@@ -15073,6 +15073,7 @@ svg[hidden] {
     var capKey = [
       caps.toolsAvailable === true ? 1 : 0,
       caps.profileHomeEnabled !== false ? 1 : 0,
+      caps.inlineMediaAvailable !== false ? 1 : 0,
       tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function' ? 1 : 0,
       dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function' ? 1 : 0,
       hasCustomTranslator ? 1 : 0
@@ -15438,7 +15439,7 @@ svg[hidden] {
       targetId: 'ag-ns-row-file-link-context-menu-enabled',
       keywords: ['file link', 'context menu', 'explorer', 'finder', '右键定位', '资源管理器', '复制路径']
     });
-    if (capabilities.inlineMediaAvailable !== false) {
+    if (caps.inlineMediaAvailable !== false) {
       add({
         id: 'cvSession.inlineMediaMode',
         label: tx('media.title', 'Show local image links inline in chat'),

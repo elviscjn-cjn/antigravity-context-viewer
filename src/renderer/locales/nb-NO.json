@@ -7213,8 +7213,6 @@
   "media.videoCard": "Klikk for å spille av video i lysboks",
   "media.zoomIn": "Zoom inn",
   "media.zoomOut": "Zoom ut",
-  "visualExplain.summary": "Legger til en regel om illustrasjoner i ~/.gemini/GEMINI.md når aktivert. Forbruket kan øke.",
-  "visualExplain.title": "Forklaringer med illustrasjoner",
   "media.play": "Spill av",
   "media.pause": "Pause",
   "media.mute": "Demp lyd",

@@ -959,6 +959,7 @@
     let x = 0;
     let y = 0;
     let drag = null;
+    let suppressNextVideoClick = false;
     let frameDuration = 1 / 30;
     let idleTimer = null;
     let savedVolume = 1;
@@ -1393,6 +1394,10 @@
       const target = event.target.closest('[data-action]');
       if (target) { run(target.dataset.action); return; }
       if (event.target === media && media?.tagName === 'VIDEO') {
+        if (suppressNextVideoClick) {
+          suppressNextVideoClick = false;
+          return;
+        }
         run('play');
       }
     };
@@ -1434,11 +1439,15 @@
     stage.onpointerdown = event => {
       wakeChrome(true);
       if (scale <= 1 || event.button !== 0 || event.target !== media) return;
-      drag = { x: event.clientX - x, y: event.clientY - y };
+      suppressNextVideoClick = false;
+      drag = { x: event.clientX - x, y: event.clientY - y, startX: event.clientX, startY: event.clientY };
       stage.setPointerCapture(event.pointerId);
     };
     stage.onpointermove = event => {
       if (!drag || !media) return;
+      if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 4) {
+        suppressNextVideoClick = true;
+      }
       const dx = media.clientWidth * scale / 2;
       const dy = media.clientHeight * scale / 2;
       x = Math.max(-dx, Math.min(dx, event.clientX - drag.x));
@@ -1460,7 +1469,7 @@
         updateProgress();
       }).catch(() => { /* A folder may not be readable even when its file is. */ });
     }
-    return { dispose, setTheme };
+    return { dispose, setTheme, getActiveSrc: () => media?.currentSrc || media?.src || '' };
   }
 
   const galleryCss = controlsCss + `
@@ -1651,14 +1660,24 @@
     function getInlineDataUrl(rawData, mime) {
       if (!rawData || !mime || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return '';
       const existing = inlineDataCache.get(rawData);
-      if (existing) return existing;
+      if (existing) {
+        const hitIdx = inlineDataUrls.findIndex(entry => entry.key === rawData);
+        if (hitIdx >= 0 && hitIdx < inlineDataUrls.length - 1) {
+          const [rec] = inlineDataUrls.splice(hitIdx, 1);
+          inlineDataUrls.push(rec);
+        }
+        return existing;
+      }
       try {
         const blob = new Blob([rawData], { type: mime });
         const url = URL.createObjectURL(blob);
         inlineDataCache.set(rawData, url);
         inlineDataUrls.push({ key: rawData, url });
+        const activeSrc = currentDialog?.getActiveSrc?.() || '';
         while (inlineDataUrls.length > 32) {
-          const evicted = inlineDataUrls.shift();
+          const evictIdx = inlineDataUrls.findIndex(entry => entry.url !== activeSrc);
+          if (evictIdx < 0) break;
+          const [evicted] = inlineDataUrls.splice(evictIdx, 1);
           inlineDataCache.delete(evicted.key);
           try { URL.revokeObjectURL(evicted.url); } catch { }
         }

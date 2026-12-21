@@ -7213,8 +7213,6 @@
   "media.videoCard": "Cliquer pour lire la vidéo dans la visionneuse",
   "media.zoomIn": "Agrandir",
   "media.zoomOut": "Réduire",
-  "visualExplain.summary": "Ajoute une règle pour les illustrations dans ~/.gemini/GEMINI.md à l’activation. La consommation peut augmenter.",
-  "visualExplain.title": "Explications illustrées",
   "media.play": "Lire",
   "media.pause": "Pause",
   "media.mute": "Couper le son",

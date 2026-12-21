@@ -7213,8 +7213,6 @@
   "media.videoCard": "Kliknij, aby odtworzyć wideo w podglądzie",
   "media.zoomIn": "Powiększ",
   "media.zoomOut": "Pomniejsz",
-  "visualExplain.summary": "Włączenie dodaje regułę ilustracji do ~/.gemini/GEMINI.md. Zużycie może wzrosnąć.",
-  "visualExplain.title": "Objaśnienia z ilustracjami",
   "media.play": "Odtwórz",
   "media.pause": "Pauza",
   "media.mute": "Wycisz",

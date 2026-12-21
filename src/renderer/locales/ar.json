@@ -7213,8 +7213,6 @@
   "media.videoCard": "انقر لتشغيل الفيديو في العارض",
   "media.zoomIn": "تكبير",
   "media.zoomOut": "تصغير",
-  "visualExplain.summary": "عند التفعيل تُضاف قاعدة للشرح المرئي إلى ⁦~/.gemini/GEMINI.md⁩ وقد يزيد الاستهلاك.",
-  "visualExplain.title": "الشرح بالرسوم والنصوص",
   "media.play": "تشغيل",
   "media.pause": "إيقاف مؤقت",
   "media.mute": "كتم الصوت",

@@ -7213,8 +7213,6 @@
   "media.videoCard": "คลิกเพื่อเล่นวิดีโอในไลท์บ็อกซ์",
   "media.zoomIn": "ซูมเข้า",
   "media.zoomOut": "ซูมออก",
-  "visualExplain.summary": "เมื่อเปิดจะเพิ่มกฎการอธิบายด้วยภาพใน ~/.gemini/GEMINI.md และอาจใช้โควตามากขึ้น",
-  "visualExplain.title": "อธิบายด้วยภาพและข้อความ",
   "media.play": "เล่น",
   "media.pause": "หยุดชั่วคราว",
   "media.mute": "ปิดเสียง",

@@ -7213,8 +7213,6 @@
   "media.videoCard": "Fai clic per riprodurre il video nel visualizzatore",
   "media.zoomIn": "Ingrandisci",
   "media.zoomOut": "Riduci",
-  "visualExplain.summary": "Aggiunge una regola per le spiegazioni visive a ~/.gemini/GEMINI.md. Il consumo può aumentare.",
-  "visualExplain.title": "Spiegazioni illustrate",
   "media.play": "Riproduci",
   "media.pause": "Pausa",
   "media.mute": "Disattiva audio",
