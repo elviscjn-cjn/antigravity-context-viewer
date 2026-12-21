@@ -21,17 +21,56 @@ const { pathToFileURL } = require('node:url');
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_OUT_DIR = path.resolve(REPO_ROOT, 'test-fixtures', 'dev-corpus');
 
+function realpathBestEffort(p) {
+  if (!p) return '';
+  try {
+    let out = typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native(p) : fs.realpathSync(p);
+    if (process.platform === 'win32' && /^\\\\\?\\[A-Za-z]:[\\/]/.test(out)) out = out.slice(4);
+    return out;
+  } catch {
+    return '';
+  }
+}
+
+function resolveTargetWithAncestors(target) {
+  const realDirect = realpathBestEffort(target);
+  if (realDirect) return realDirect;
+  const tail = [];
+  let cur = target;
+  for (let i = 0; i < 64; i++) {
+    const parent = path.dirname(cur);
+    if (!parent || parent === cur) break;
+    tail.unshift(path.basename(cur));
+    cur = parent;
+    const realAnc = realpathBestEffort(cur);
+    if (realAnc) return path.join(realAnc, ...tail);
+  }
+  return target;
+}
+
 function assertSafeOutDir(targetDir) {
   const target = path.resolve(String(targetDir || ''));
-  const norm = process.platform === 'win32' ? target.toLowerCase() : target;
+  const toNorm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
   const sep = process.platform === 'win32' ? '\\' : '/';
-  const blockedExact = [
+  const targetResolved = resolveTargetWithAncestors(target);
+  const candidateNorms = Array.from(new Set([toNorm(target), toNorm(targetResolved)]));
+  const expandWithReal = (list) => {
+    const out = new Set();
+    for (const p of list.filter(Boolean)) {
+      out.add(toNorm(p));
+      const rp = realpathBestEffort(p);
+      if (rp) out.add(toNorm(rp));
+    }
+    return Array.from(out);
+  };
+  const blockedExact = expandWithReal([
     path.parse(target).root,
+    path.parse(targetResolved).root,
     REPO_ROOT,
     os.homedir(),
     os.tmpdir()
-  ].filter(Boolean).map(p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p)));
-  const blockedSubtrees = [
+  ]);
+  const blockedSubtrees = expandWithReal([
     path.join(REPO_ROOT, '.git'),
     path.join(REPO_ROOT, 'lib'),
     path.join(REPO_ROOT, 'src'),
@@ -40,9 +79,12 @@ function assertSafeOutDir(targetDir) {
     ...(process.platform === 'win32'
       ? [process.env.SystemRoot, process.env.WINDIR, 'C:\\Windows', process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData]
       : ['/etc', '/usr', '/bin', '/sbin', '/System', '/Library'])
-  ].filter(Boolean).map(p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p)));
-  const inBlockedSubtree = blockedSubtrees.some(b => norm === b || norm.startsWith(b.endsWith(sep) ? b : b + sep));
-  if (!target || path.dirname(target) === target || blockedExact.includes(norm) || inBlockedSubtree) {
+  ]);
+  const inBlockedSubtree = candidateNorms.some(norm =>
+    blockedSubtrees.some(b => norm === b || norm.startsWith(b.endsWith(sep) ? b : b + sep))
+  );
+  const isBlockedExact = candidateNorms.some(norm => blockedExact.includes(norm));
+  if (!target || path.dirname(target) === target || isBlockedExact || inBlockedSubtree) {
     throw new Error(`Refusing destructive fixture operation on protected path: ${target}`);
   }
   try {
@@ -233,12 +275,11 @@ function makeMinimalPdf() {
 }
 
 function generateDevFixtures(options = {}) {
-  const outDir = path.resolve(options.outDir || DEFAULT_OUT_DIR);
+  const outDir = assertSafeOutDir(options.outDir || DEFAULT_OUT_DIR);
   if (options.clean) {
     let existsOrLink = false;
     try { fs.lstatSync(outDir); existsOrLink = true; } catch { }
     if (existsOrLink) {
-      assertSafeOutDir(outDir);
       fs.rmSync(outDir, { recursive: true, force: true });
     }
   }

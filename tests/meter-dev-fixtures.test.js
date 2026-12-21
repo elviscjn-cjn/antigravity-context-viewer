@@ -82,13 +82,20 @@ test('Wave 7 (#11): generate-dev-fixtures creates valid HTML/media/native corpus
     assert.throws(() => removeDevFixtures(path.resolve(__dirname, '..', 'src')), /protected path/);
     assert.throws(() => removeDevFixtures(os.homedir()), /protected path/);
     assert.throws(() => removeDevFixtures(os.tmpdir()), /protected path/);
+    // Non-clean generateDevFixtures must ALSO refuse writing into protected repo subtrees or ancestor junctions pointing into them
+    assert.throws(() => generateDevFixtures({ outDir: path.resolve(__dirname, '..', 'src'), clean: false }), /protected path/);
+    assert.throws(() => generateDevFixtures({ outDir: path.resolve(__dirname, '..', 'lib', 'nested'), clean: false }), /protected path/);
     const symTarget = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dev-sym-target-'));
     const symLink = path.join(os.tmpdir(), `ag-dev-sym-link-${Date.now()}`);
+    const protLink = path.join(os.tmpdir(), `ag-dev-prot-link-${Date.now()}`);
     try {
       fs.symlinkSync(symTarget, symLink, process.platform === 'win32' ? 'junction' : 'dir');
       assert.throws(() => removeDevFixtures(symLink), /symlink|junction/);
+      fs.symlinkSync(path.resolve(__dirname, '..', 'src'), protLink, process.platform === 'win32' ? 'junction' : 'dir');
+      assert.throws(() => generateDevFixtures({ outDir: path.join(protLink, 'nested-out'), clean: false }), /protected path/);
     } finally {
       try { fs.unlinkSync(symLink); } catch { }
+      try { fs.unlinkSync(protLink); } catch { }
       fs.rmSync(symTarget, { recursive: true, force: true });
     }
   } finally {

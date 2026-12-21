@@ -1160,6 +1160,61 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     const finalMd = fs.readFileSync(cfgOpts.geminiMdPath, 'utf8');
     assert.ok(finalMd.includes(savedPy), 'fast-path toggle must preserve saved interpreter path in GEMINI.md');
     assert.ok(finalMd.includes('Conda'), 'fast-path toggle must preserve saved tierLabel in GEMINI.md');
+
+    // 6. Disabling Visual Explain (enabled: false) MUST spawn ZERO Python probes
+    let disableProbeCount = 0;
+    const disableRes = await handleVisualExplainConfig({ enabled: false, mode: 'balanced' }, {
+      ...cfgOpts,
+      _probeExecutable: async () => {
+        disableProbeCount += 1;
+        return null;
+      }
+    });
+    assert.equal(disableRes.ok, true);
+    assert.equal(disableProbeCount, 0, 'disabling visual explain must not probe Python interpreters');
+
+    // 7. When previously saved interpreter fails probe (e.g. uninstalled), config toggle MUST fall back to
+    // environment discovery so GEMINI.md heals to an available interpreter instead of silently dropping it
+    const fallbackPy = path.join(tmpRoot, 'fallback-py', pyName);
+    fs.mkdirSync(path.dirname(fallbackPy), { recursive: true });
+    fs.writeFileSync(fallbackPy, 'stub', 'utf8');
+    const emptyHome = path.join(tmpRoot, 'empty-home');
+    fs.mkdirSync(emptyHome, { recursive: true });
+    const healRes = await handleVisualExplainConfig({ enabled: true, mode: 'lite' }, {
+      ...cfgOpts,
+      homeDir: emptyHome,
+      userDataDir: emptyHome,
+      workspaceDir: emptyHome,
+      env: { AG_METER_PYTHON: fallbackPy, PATH: '' },
+      _probeExecutable: async exe => {
+        if (exe === savedPy) return null; // simulate uninstalled saved interpreter
+        return {
+          major: 3, minor: 11, version: '3.11.9', executable: exe,
+          packages: { matplotlib: true, pillow: true, numpy: false, seaborn: false }
+        };
+      }
+    });
+    assert.equal(healRes.ok, true);
+    const healedMd = fs.readFileSync(cfgOpts.geminiMdPath, 'utf8');
+    assert.ok(healedMd.includes(fallbackPy), 'broken saved interpreter must fall back to discovered Python in GEMINI.md');
+
+    // 8. Symlinked visual-explain-env.json must be rejected safely on read by createGeminiMdGuard
+    const prefPath = path.join(path.dirname(cfgOpts.configPath), 'visual-explain-env.json');
+    const decoyJson = path.join(tmpRoot, 'decoy-env.json');
+    fs.writeFileSync(decoyJson, JSON.stringify({ selectedPythonPath: fallbackPy, selectedTierLabel: 'Decoy' }), 'utf8');
+    fs.unlinkSync(prefPath);
+    try {
+      fs.symlinkSync(decoyJson, prefPath, 'file');
+      let symProbeCount = 0;
+      const symRes = await handleVisualExplainConfig({ enabled: true, mode: 'balanced' }, {
+        ...cfgOpts,
+        _probeExecutable: async () => { symProbeCount += 1; return null; }
+      });
+      assert.equal(symRes.ok, true);
+      assert.equal(symProbeCount, 0, 'symlinked visual-explain-env.json must be ignored safely on read');
+    } catch (symErr) {
+      if (symErr?.code !== 'EPERM' && symErr?.code !== 'EACCES') throw symErr;
+    }
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
