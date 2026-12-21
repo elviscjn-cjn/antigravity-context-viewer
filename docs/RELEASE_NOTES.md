@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.88 - 2026-12-21
+
+### 简体中文
+- 修复「模型横向比较」、热力图子视图胶囊条与计费中心下拉弹层的横向溢出导航及第三方主题对比度对齐问题 (#412, #413). 将模型横评单行日期预设与已选模型芯片条接入共享 `AGHStripNav` 横向导航组件以强力隐藏宿主滚动条、提供边缘渐隐与左右翻页及滚轮横滑并在切视图时保留滚动偏移, 将模型选择器与热力图及计费中心弹层全面接入 `#350` 自适应表面与高对比令牌以通过 Nord 与浅色主题下的 WCAG AA 对比度校验, 并统一热力图相邻两排分段切换为 `999px` 胶囊圆角. 感谢 @Leon40818 贡献.
+- 优化插件开关门禁与配额滚动守卫的后台隐藏态静默及状态签名短路. 在窗口隐藏态挂起门禁观察器与边界几何测量并在恢复可见时单帧合并补刷, 对门禁启用态同步引入签名脏检查跳过无变属性重写, 并加固被动滚动监听与零泄漏解绑.
+- 提速 IDE 桥接快照元数据有界缓存与运行时环境探测短周期记忆化. 为 IDE 桥接的高频本地快照与设置读取建立按规范化路径加 `(mtimeMs, size)` 校验的有界 LRU 深拷贝缓存, 并为 Python 与 Node 运行时环境探测引入短时 TTL 记忆化缓存及 Windows 后台子进程隐藏与超时保护.
+
+### English
+- Fixed horizontal strip overflow navigation, segmented pill consistency, and custom-theme WCAG AA contrast across **Model Speed Compare**, **Usage Heatmap**, and **Usage & Billing** (#412, #413). Wired single-row date-preset and model-chip strips to shared `AGHStripNav.enhanceHorizontalStrip` while preserving `scrollLeft` across view switches, connected model picker, heatmap, and billing popovers to `#350` adaptive surface/contrast tokens with neutral search focus borders, and unified adjacent heatmap sub-view pills to `999px` capsule geometry. Thanks to @Leon40818.
+- Upgraded `plugin-gate.js` and `quota-scroll-guard.js` with hidden-tab observer/reflow suspension, single-frame visibility resume coalescing, compact state-signature dirty-checking, passive scroll listeners, and leak-free teardown.
+- Accelerated `ide-bridge.js` snapshot reads with a `64`-entry `(mtimeMs, size)`-validated deep-clone LRU cache, and added `30s` short-TTL memoization with `windowsHide: true` subprocess timeout guards to `runtime-check.js`.
+
 ## v1.0.87 - 2026-12-21
 
 ### 简体中文
