@@ -4,10 +4,10 @@
  * 职责：
  * 1. 强制隐藏宿主/Chromium 浮压滚动条（!important 双重隔离 + scrollbar-none 标记），保护紧凑胶囊下半区点击热区；
  * 2. 由 ResizeObserver / MutationObserver / scroll 动态维护 data-overflow-left 与 data-overflow-right，
- *    自动呈现边缘渐隐遮罩与不侵占热区的紧凑 < / > 滚动微调按钮（浅色/深色自适应回退）；
- * 3. 将非 Ctrl/Cmd 的普通鼠标纵向 wheel(deltaY) 映射为横向滚动（到头自动交还页面纵滚），
+ *    自动呈现边缘渐隐遮罩与不侵占热区的紧凑 < / > 滚动微调按钮（浅色/深色自适应回退 + RTL 负 scrollLeft 坐标支持）；
+ * 3. 将非 Ctrl/Cmd 的普通鼠标纵向 wheel(deltaY) 映射为横向滚动（到头自动交还页面纵滚，按 rAF 合帧），
  *    保留 5px 防误触左键拖拽平移与键盘聚焦 scrollIntoView；
- * 4. 完整支持 Light DOM 与 Shadow DOM，并在 dispose() 中完整清理监听与观察器。
+ * 4. 完整支持 Light DOM 与 Shadow DOM，并在 dispose() 中零残留清理监听与观察器。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -21,6 +21,76 @@
 
   const STYLE_ID = 'ag-hstrip-nav-styles';
   const BOUND_KEY = '__agHStripNavHandle';
+  const WHEEL_BOUND_KEY = '__agHStripWheelDispose';
+
+  function isStripRtl(stripEl, winOverride) {
+    try {
+      if (stripEl?.getAttribute?.('dir') === 'rtl') return true;
+      const win = winOverride || stripEl?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (win?.getComputedStyle?.(stripEl)?.direction === 'rtl') return true;
+    } catch { }
+    return false;
+  }
+
+  function clampStripScroll(val, maxScroll, rtl) {
+    return rtl ? Math.max(-maxScroll, Math.min(0, val)) : Math.max(0, Math.min(maxScroll, val));
+  }
+
+  function handleHorizontalWheelEvent(stripEl, e) {
+    if (!stripEl || !e || e.ctrlKey || e.metaKey) return false;
+    const sw = Math.round(Number(stripEl.scrollWidth || 0));
+    const cw = Math.round(Number(stripEl.clientWidth || 0));
+    const maxScroll = Math.max(0, sw - cw);
+    if (maxScroll <= 1) return false;
+    const dx = Number(e.deltaX || 0);
+    let dy = Number(e.deltaY || 0);
+    if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return false;
+    if (e.deltaMode === 1) dy *= 40;
+    else if (e.deltaMode === 2) dy *= Math.max(240, cw);
+    const rtl = isStripRtl(stripEl);
+    const stepDelta = rtl ? -dy : dy;
+    const cur = clampStripScroll(Number(stripEl.scrollLeft || 0), maxScroll, rtl);
+    const absCur = Math.abs(cur);
+    const canLeft = rtl ? absCur < maxScroll - 1 : absCur > 1;
+    const canRight = rtl ? absCur > 1 : absCur < maxScroll - 1;
+    const wantsVisualRight = stepDelta > 0;
+    if ((wantsVisualRight && !canRight) || (!wantsVisualRight && !canLeft)) return false;
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    const next = clampStripScroll(cur + stepDelta, maxScroll, rtl);
+    if (typeof stripEl.scrollTo === 'function') {
+      try {
+        stripEl.scrollTo({ left: next, behavior: 'instant' });
+        return true;
+      } catch { }
+    }
+    stripEl.scrollLeft = next;
+    return true;
+  }
+
+  function bindHorizontalWheelScroll(stripEl) {
+    if (!stripEl || typeof stripEl.addEventListener !== 'function') return () => {};
+    try {
+      stripEl.setAttribute?.('data-native-scrollbar', 'true');
+      removeClassSafe(stripEl, 'scrollbar-none');
+    } catch { }
+    if (typeof stripEl[WHEEL_BOUND_KEY] === 'function') {
+      return stripEl[WHEEL_BOUND_KEY];
+    }
+    const onWheel = (e) => {
+      handleHorizontalWheelEvent(stripEl, e);
+    };
+    stripEl.addEventListener('wheel', onWheel, { passive: false });
+    let disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      try { stripEl.removeEventListener('wheel', onWheel); } catch { }
+      try { delete stripEl[WHEEL_BOUND_KEY]; } catch { stripEl[WHEEL_BOUND_KEY] = null; }
+    };
+    stripEl[WHEEL_BOUND_KEY] = dispose;
+    return dispose;
+  }
 
   const HSTRIP_CSS = `
     .ag-hstrip-scroller {
@@ -88,8 +158,9 @@
     }
     .ag-hstrip-btn {
       position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
+      top: 0;
+      bottom: 0;
+      margin: auto 0;
       z-index: 6;
       display: none;
       align-items: center;
@@ -119,7 +190,7 @@
       color: var(--ag-hs-btn-fg);
     }
     .ag-hstrip-btn:active {
-      transform: translateY(-50%) scale(0.94);
+      transform: scale(0.94);
     }
     .ag-hstrip-btn:focus-visible {
       outline: 2px solid var(--ag-host-control-border, var(--ag-hs-btn-fg));
@@ -288,22 +359,28 @@
       }
     }
 
+    const isRtl = () => isStripRtl(stripEl, win);
+
+    const clampScroll = (val, maxScroll, rtl) => clampStripScroll(val, maxScroll, rtl);
+
     // 整数几何与属性脏检查缓存，避免每次滚动/滚轮微事件重复读写 DOM 属性引发回流
     let lastScrollLeftInt = -1;
     let lastScrollWidthInt = -1;
     let lastClientWidthInt = -1;
+    let lastRtl = null;
     let lastOverflowLeft = null;
     let lastOverflowRight = null;
     let lastLightTheme = null;
     let lastLeftLabel = '';
     let lastRightLabel = '';
-    let cachedOverflow = { left: false, right: false, maxScroll: 0 };
+    let cachedOverflow = { left: false, right: false, maxScroll: 0, rtl: false };
 
     // requestAnimationFrame 合并调度状态（同时合帧处理 wheel 增量与溢出遮罩更新）
     let pendingUpdateRaf = null;
     let initRafId = null;
     let pendingWheelDelta = 0;
     let pendingThemeSync = false;
+    let deferredWhileHidden = false;
     const perfStats = {
       rafScheduled: 0,
       rafExecuted: 0,
@@ -326,20 +403,32 @@
       const swInt = Math.round(Number(stripEl.scrollWidth || 0));
       const cwInt = Math.round(Number(stripEl.clientWidth || 0));
       const slInt = Math.round(Math.abs(Number(stripEl.scrollLeft || 0)));
-      if (!forceRead && slInt === lastScrollLeftInt && swInt === lastScrollWidthInt && cwInt === lastClientWidthInt) {
+      const rtl = isRtl();
+      if (!forceRead && slInt === lastScrollLeftInt && swInt === lastScrollWidthInt && cwInt === lastClientWidthInt && rtl === lastRtl) {
         return { ...cachedOverflow, unchanged: true };
       }
       lastScrollLeftInt = slInt;
       lastScrollWidthInt = swInt;
       lastClientWidthInt = cwInt;
+      lastRtl = rtl;
       const maxScroll = Math.max(0, swInt - cwInt);
       if (maxScroll <= 1) {
-        cachedOverflow = { left: false, right: false, maxScroll: 0 };
+        cachedOverflow = { left: false, right: false, maxScroll: 0, rtl };
+      } else if (rtl) {
+        // In Chromium RTL negative-scrollLeft coordinates, scrollLeft=0 aligns to visual right edge,
+        // so initial overflow lies to visual LEFT and grows toward -maxScroll.
+        cachedOverflow = {
+          left: slInt < maxScroll - 1,
+          right: slInt > 1,
+          maxScroll,
+          rtl: true
+        };
       } else {
         cachedOverflow = {
           left: slInt > 1,
           right: slInt < maxScroll - 1,
-          maxScroll
+          maxScroll,
+          rtl: false
         };
       }
       return { ...cachedOverflow, unchanged: false };
@@ -425,13 +514,17 @@
         pendingWheelDelta = 0;
         return;
       }
+      if (doc?.hidden === true && pendingWheelDelta === 0) {
+        deferredWhileHidden = true;
+        return;
+      }
       perfStats.rafExecuted += 1;
       if (pendingWheelDelta !== 0) {
         const delta = pendingWheelDelta;
         pendingWheelDelta = 0;
-        const { maxScroll } = computeOverflow(true);
+        const { maxScroll, rtl } = computeOverflow(true);
         if (maxScroll > 1) {
-          const next = Math.max(0, Math.min(maxScroll, Number(stripEl.scrollLeft || 0) + delta));
+          const next = clampScroll(Number(stripEl.scrollLeft || 0) + delta, maxScroll, rtl);
           applyScrollTarget(next);
         }
       }
@@ -441,6 +534,10 @@
     const scheduleUpdate = (opts = {}) => {
       if (handle.disposed) return;
       if (opts.syncTheme) pendingThemeSync = true;
+      if (doc?.hidden === true && pendingWheelDelta === 0) {
+        deferredWhileHidden = true;
+        return;
+      }
       const raf = getRaf();
       if (!raf) {
         flushPendingFrame();
@@ -462,10 +559,12 @@
         try {
           stripEl.scrollBy({ left: delta, behavior: 'smooth' });
         } catch {
-          stripEl.scrollLeft = Number(stripEl.scrollLeft || 0) + delta;
+          const ov = computeOverflow(true);
+          stripEl.scrollLeft = clampScroll(Number(stripEl.scrollLeft || 0) + delta, ov.maxScroll, ov.rtl);
         }
       } else {
-        stripEl.scrollLeft = Number(stripEl.scrollLeft || 0) + delta;
+        const ov = computeOverflow(true);
+        stripEl.scrollLeft = clampScroll(Number(stripEl.scrollLeft || 0) + delta, ov.maxScroll, ov.rtl);
       }
       scheduleUpdate();
     };
@@ -486,27 +585,33 @@
     const onScroll = () => scheduleUpdate();
     stripEl.addEventListener('scroll', onScroll, { passive: true });
 
-    // Non-Ctrl/Cmd vertical mouse wheel -> horizontal scroll (hands back to page at edges), coalesced per rAF
+    // Non-Ctrl/Cmd vertical mouse wheel -> horizontal scroll (hands back to page at edges; RTL-aware), coalesced per rAF
     const onWheel = (e) => {
       if (!e || e.ctrlKey || e.metaKey) return;
-      const { maxScroll } = computeOverflow(pendingWheelDelta === 0);
+      const { maxScroll, rtl } = computeOverflow(pendingWheelDelta === 0);
       if (maxScroll <= 1) return;
       const dx = Number(e.deltaX || 0);
-      const dy = Number(e.deltaY || 0);
+      let dy = Number(e.deltaY || 0);
       if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
-      const effectiveSl = Math.max(0, Math.min(maxScroll, Number(stripEl.scrollLeft || 0) + pendingWheelDelta));
-      const canLeft = effectiveSl > 1;
-      const canRight = effectiveSl < maxScroll - 1;
-      const wantsRight = dy > 0;
-      if ((wantsRight && !canRight) || (!wantsRight && !canLeft)) return;
+      if (e.deltaMode === 1) dy *= 40;
+      else if (e.deltaMode === 2) dy *= Math.max(240, Math.round(Number(stripEl.clientWidth || 0)));
+      const stepDelta = rtl ? -dy : dy;
+      const curSl = Number(stripEl.scrollLeft || 0);
+      const effectiveSl = clampScroll(curSl + pendingWheelDelta, maxScroll, rtl);
+      const absEffective = Math.abs(effectiveSl);
+      const canLeft = rtl ? absEffective < maxScroll - 1 : absEffective > 1;
+      const canRight = rtl ? absEffective > 1 : absEffective < maxScroll - 1;
+      const wantsVisualRight = stepDelta > 0;
+      if ((wantsVisualRight && !canRight) || (!wantsVisualRight && !canLeft)) return;
       e.preventDefault?.();
       e.stopPropagation?.();
       const raf = getRaf();
       if (raf) {
-        pendingWheelDelta += dy;
+        const clampedTarget = clampScroll(effectiveSl + stepDelta, maxScroll, rtl);
+        pendingWheelDelta = clampedTarget - curSl;
         scheduleUpdate();
       } else {
-        const next = Math.max(0, Math.min(maxScroll, Number(stripEl.scrollLeft || 0) + dy));
+        const next = clampScroll(curSl + stepDelta, maxScroll, rtl);
         applyScrollTarget(next);
         flushUpdate({ syncTheme: false });
       }
@@ -528,6 +633,8 @@
     let moved = false;
     let startX = 0;
     let startScrollLeft = 0;
+    let dragMaxScroll = 0;
+    let dragRtl = false;
     let suppressClick = false;
     let suppressTimer = null;
     let winBound = false;
@@ -547,7 +654,7 @@
         addClassSafe(stripEl, 'is-panning');
       }
       if (moved) {
-        stripEl.scrollLeft = Math.max(0, startScrollLeft - dx);
+        stripEl.scrollLeft = clampScroll(startScrollLeft - dx, dragMaxScroll, dragRtl);
         scheduleUpdate();
       }
     };
@@ -566,11 +673,14 @@
       if (!enableDrag) return;
       if (e.pointerType === 'touch') return;
       if (e.button !== undefined && e.button !== 0) return;
-      if (computeOverflow().maxScroll <= 1) return;
+      const ov = computeOverflow(true);
+      if (ov.maxScroll <= 1) return;
       dragging = true;
       moved = false;
       startX = Number(e.clientX || 0);
       startScrollLeft = Number(stripEl.scrollLeft || 0);
+      dragMaxScroll = ov.maxScroll;
+      dragRtl = ov.rtl;
       if (!winBound && win?.addEventListener) {
         winBound = true;
         win.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -592,7 +702,13 @@
     const onThemeChange = () => {
       if (!handle.disposed) scheduleUpdate({ syncTheme: true });
     };
+    const onVisibilityChange = () => {
+      if (handle.disposed || doc?.hidden === true || !deferredWhileHidden) return;
+      deferredWhileHidden = false;
+      scheduleUpdate({ syncTheme: pendingThemeSync });
+    };
     win?.addEventListener?.('ag-host-theme-palette-change', onThemeChange);
+    doc?.addEventListener?.('visibilitychange', onVisibilityChange);
 
     let resizeObs = null;
     if (typeof ResizeObserver === 'function') {
@@ -631,6 +747,8 @@
         unbindWin();
         if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; }
         win?.removeEventListener?.('ag-host-theme-palette-change', onThemeChange);
+        doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+        deferredWhileHidden = false;
         stripEl.removeEventListener('scroll', onScroll);
         stripEl.removeEventListener('wheel', onWheel);
         stripEl.removeEventListener('focusin', onFocusIn);
@@ -660,7 +778,12 @@
       try {
         initRafId = rafInit(() => {
           initRafId = null;
-          if (!handle.disposed) flushUpdate({ syncTheme: false });
+          if (handle.disposed) return;
+          if (doc?.hidden === true && pendingWheelDelta === 0) {
+            deferredWhileHidden = true;
+            return;
+          }
+          flushUpdate({ syncTheme: false });
         });
       } catch { initRafId = null; }
     }
@@ -670,6 +793,8 @@
   return {
     STYLE_ID,
     HSTRIP_CSS,
-    enhanceHorizontalStrip
+    enhanceHorizontalStrip,
+    handleHorizontalWheelEvent,
+    bindHorizontalWheelScroll
   };
 });

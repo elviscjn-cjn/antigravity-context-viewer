@@ -2718,7 +2718,7 @@
       display: none;
     }
     .ag-spd-toast.is-open { display: block; }
-    /* 横评横向可拖动滚动条：强力隐藏宿主浮压滚动条，单行条交由 AGHStripNav 提供边缘渐隐与 < / > 导航 */
+    /* 横评横向可滚动条：通过 data-native-scrollbar 豁免宿主 12px 浮压条与 .overlay-scrollbars 隐藏规则，使用 4px 独立底槽滚条 + 拖拽 + 非 Ctrl 滚轮横滑 */
     .ag-spd-hstrip {
       display: flex;
       align-items: center;
@@ -2726,16 +2726,42 @@
       overflow-x: auto;
       overflow-y: hidden;
       flex-wrap: nowrap;
-      scrollbar-width: none !important;
-      -ms-overflow-style: none !important;
+      padding-bottom: 5px;
+      box-sizing: border-box;
       touch-action: pan-x pan-y;
       cursor: grab;
       min-width: 0;
       max-width: 100%;
     }
-    .ag-spd-hstrip::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+    .ag-spd-hstrip[data-native-scrollbar="true"]::-webkit-scrollbar {
+      display: block !important;
+      width: 4px !important;
+      height: 4px !important;
+    }
+    .ag-spd-hstrip[data-native-scrollbar="true"]::-webkit-scrollbar-button {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    .ag-spd-hstrip[data-native-scrollbar="true"]::-webkit-scrollbar-track,
+    .ag-spd-hstrip[data-native-scrollbar="true"]::-webkit-scrollbar-corner {
+      background: transparent !important;
+    }
+    .ag-spd-hstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb {
+      background: var(--ag-scrollbar-thumb, rgba(255, 255, 255, 0.30)) !important;
+      border-radius: 999px !important;
+    }
+    .ag-spd-hstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover {
+      background: var(--ag-scrollbar-hover, rgba(255, 255, 255, 0.50)) !important;
+    }
+    .ag-spd-root[data-theme="light"] .ag-spd-hstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb {
+      background: rgba(15, 23, 42, 0.28) !important;
+    }
+    .ag-spd-root[data-theme="light"] .ag-spd-hstrip[data-native-scrollbar="true"]::-webkit-scrollbar-thumb:hover {
+      background: rgba(15, 23, 42, 0.48) !important;
+    }
     .ag-spd-hstrip.is-panning { cursor: grabbing; user-select: none; }
-    .ag-spd-root .ag-spd-seg.ag-spd-hstrip { flex-wrap: nowrap; }
+    .ag-spd-root .ag-spd-seg.ag-spd-hstrip { flex-wrap: nowrap; padding-bottom: 5px; }
     /* 对齐插件标准下拉触发器（共享控件保持标准 12px 字号与 28px 高度，不随横评内容缩小） */
     .ag-spd-root .ag-ph-select-trigger,
     .ag-spd-select-trigger {
@@ -3830,7 +3856,7 @@
     let activePopoverType = null; // 'select' | 'picker'
     let activePopoverCleanup = null;
     let activeSelectItemsMap = new WeakMap();
-    const activeStripEntries = new Map();
+    const activeStripCleanups = new Map();
     let readoutCleanups = [];
     let wfRafId = null;
     let wfWatchdogId = null;
@@ -3961,20 +3987,20 @@
     }
 
     function clearStripCleanups() {
-      for (const entry of activeStripEntries.values()) {
-        try { entry?.cleanup?.(); } catch { }
+      for (const cleanup of activeStripCleanups.values()) {
+        try { cleanup?.(); } catch { }
       }
-      activeStripEntries.clear();
+      activeStripCleanups.clear();
     }
 
     function pruneDetachedStripEntries(liveSet) {
-      for (const [el, entry] of activeStripEntries.entries()) {
+      for (const [el, cleanup] of activeStripCleanups.entries()) {
         const stillLive = liveSet
           ? liveSet.has(el)
           : Boolean(el && rootEl?.contains?.(el) && (rootEl.isConnected === false || el.isConnected !== false));
         if (!stillLive) {
-          try { entry?.cleanup?.(); } catch { }
-          activeStripEntries.delete(el);
+          try { cleanup?.(); } catch { }
+          activeStripCleanups.delete(el);
         }
       }
     }
@@ -4114,45 +4140,16 @@
     }
 
     /**
-     * 为单行横向胶囊条接入共享 AGHStripNav（边缘渐隐、< / > 按钮、非 Ctrl 滚轮横滚、拖拽平移），
-     * 已绑定的活跃节点原地复用并仅刷新溢出态（不重排 DOM、不重置 scrollLeft）；
-     * 多行对战矩阵表（data-spd-hstrip="matrix"）或无 AGHStripNav 环境回退到轻量指针拖拽，避免箭头遮挡表格。
+     * 为横评横向溢出条挂载 data-native-scrollbar="true"（同时豁免宿主 DEc 12px 浮压条与 .overlay-scrollbars 隐藏规则），
+     * 保留原有鼠标指针拖拽平移并补充非 Ctrl/Cmd 纵向滚轮横滑；已绑定的活跃节点原地复用，不重置 scrollLeft。
      */
     function bindDragScrollStrip(stripEl) {
       if (!stripEl || typeof stripEl.addEventListener !== 'function') return;
-      const existing = activeStripEntries.get(stripEl);
-      if (existing) {
-        try { existing.handle?.update?.(); } catch { }
-        return;
-      }
-      try { stripEl.classList?.add?.('scrollbar-none'); } catch { }
-      const stripMode = stripEl.getAttribute?.('data-spd-hstrip') || '';
-      const hstripApi = stripMode !== 'matrix'
-        ? ((win && win.AGHStripNav)
-          || (typeof AGHStripNav !== 'undefined' && AGHStripNav)
-          || (typeof globalThis !== 'undefined' && globalThis.AGHStripNav)
-          || null)
-        : null;
-      if (hstripApi && typeof hstripApi.enhanceHorizontalStrip === 'function') {
-        const handle = hstripApi.enhanceHorizontalStrip(stripEl, {
-          showButtons: true,
-          stepPx: 150,
-          doc,
-          win
-        });
-        if (handle && typeof handle.dispose === 'function') {
-          activeStripEntries.set(stripEl, {
-            handle,
-            cleanup: () => {
-              try { handle.dispose(); } catch { }
-            }
-          });
-          if (stripEl.classList?.contains?.('ag-spd-seg')) {
-            syncSegmentedIndicator(stripEl, true);
-          }
-          return;
-        }
-      }
+      try {
+        stripEl.setAttribute?.('data-native-scrollbar', 'true');
+        stripEl.classList?.remove?.('scrollbar-none');
+      } catch { }
+      if (activeStripCleanups.has(stripEl)) return;
       let dragging = false;
       let moved = false;
       let startX = 0;
@@ -4211,17 +4208,33 @@
           e.stopPropagation?.();
         }
       };
+      const onWheel = (e) => {
+        if (typeof globalThis?.AGHStripNav?.handleHorizontalWheelEvent === 'function') {
+          globalThis.AGHStripNav.handleHorizontalWheelEvent(stripEl, e);
+          return;
+        }
+        if (!e || e.ctrlKey || e.metaKey) return;
+        const maxScroll = Math.max(0, Math.round(Number(stripEl.scrollWidth || 0) - Number(stripEl.clientWidth || 0)));
+        if (maxScroll <= 1) return;
+        const dx = Number(e.deltaX || 0);
+        const dy = Number(e.deltaY || 0);
+        if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+        const cur = Number(stripEl.scrollLeft || 0);
+        if ((dy > 0 && cur >= maxScroll - 1) || (dy < 0 && cur <= 1)) return;
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        stripEl.scrollLeft = Math.max(0, Math.min(maxScroll, cur + dy));
+      };
 
       stripEl.addEventListener('pointerdown', onPointerDown);
       stripEl.addEventListener('click', onClickCapture, true);
+      stripEl.addEventListener('wheel', onWheel, { passive: false });
 
-      activeStripEntries.set(stripEl, {
-        handle: null,
-        cleanup: () => {
-          unbindWin();
-          stripEl.removeEventListener('pointerdown', onPointerDown);
-          stripEl.removeEventListener('click', onClickCapture, true);
-        }
+      activeStripCleanups.set(stripEl, () => {
+        unbindWin();
+        stripEl.removeEventListener('pointerdown', onPointerDown);
+        stripEl.removeEventListener('click', onClickCapture, true);
+        stripEl.removeEventListener('wheel', onWheel);
       });
     }
 
@@ -5073,7 +5086,7 @@
 
       dateBarEl.innerHTML = `
         <div class="ag-spd-date-top">
-          <div class="ag-spd-seg ag-spd-hstrip scrollbar-none" role="group" data-spd-date-presets="true" data-spd-hstrip="true" aria-label="${escHtml(copy.dateRangeLabel)}">
+          <div class="ag-spd-seg ag-spd-hstrip" role="group" data-native-scrollbar="true" data-spd-date-presets="true" data-spd-hstrip="true" aria-label="${escHtml(copy.dateRangeLabel)}">
             ${DATE_PRESETS.map((pk) => `
               <button type="button" class="ag-spd-seg-btn ${state.filters.dateRange === pk ? 'is-active' : ''}"
                 data-spd-act="date-preset" data-val="${pk}" aria-pressed="${state.filters.dateRange === pk ? 'true' : 'false'}">
@@ -5344,7 +5357,7 @@
             <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="clear" style="color:var(--spd-text-sec);">${escHtml(copy.presetClear)}</button>
           </div>
         </div>
-        <div class="ag-spd-chips ag-spd-hstrip scrollbar-none" data-spd-chips="true" data-spd-hstrip="true">${chipsHtml}</div>
+        <div class="ag-spd-chips ag-spd-hstrip" data-native-scrollbar="true" data-spd-chips="true" data-spd-hstrip="true">${chipsHtml}</div>
       `;
       if (activePopoverType === 'picker' && activePopoverEl) {
         const nextTrig = dockEl.querySelector('[data-spd-picker-trigger]');
@@ -6336,7 +6349,7 @@
             <div style="min-width:0">
               ${summaryHtml}
               <div class="ag-spd-note" style="margin-bottom:4px">${escHtml(matrixHint)}</div>
-              <div class="ag-spd-hstrip scrollbar-none" data-spd-hstrip="matrix">
+              <div class="ag-spd-hstrip" data-native-scrollbar="true" data-spd-hstrip="true">
                 <div class="ag-spd-stack" style="width:100%;gap:5px;min-width:${164 + 48 * matrixCols.length}px">
                   <div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${matrixCols.length},minmax(44px,1fr))">
                     <b>${escHtml(rules[rule])}</b>
@@ -6896,7 +6909,7 @@
         hasCrossDragCleanup: Boolean(crossDragCleanup),
         hasDateDragCleanup: Boolean(dateDragCleanup),
         hasOpenPopover: Boolean(activePopoverEl),
-        stripCleanupCount: activeStripEntries.size,
+        stripCleanupCount: activeStripCleanups.size,
         readoutCleanupCount: readoutCleanups.length,
         wfRaceRunning: state.wfRaceRunning,
         hasWfRaf: wfRafId !== null,

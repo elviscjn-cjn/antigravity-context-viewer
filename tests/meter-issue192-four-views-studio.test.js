@@ -275,6 +275,47 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
   // 关闭右侧概览
   await cdp.evaluate(`document.getElementById('ov-shell').style.display = 'none';`);
 
+  // 场景 1.5：打开会话内 Ctrl+F 搜索栏，验证 #ag-om-session-tabs 自动下移避让（零重叠），关闭后精准复位且 zIndex=41 不变
+  const findBarState = await cdp.evaluate(`new Promise((resolve) => {
+    const conv = document.getElementById('conv-view');
+    const bar = document.getElementById('ag-om-session-tabs');
+    const topBefore = Math.round(bar.getBoundingClientRect().top);
+    const findBar = document.createElement('div');
+    findBar.id = 'host-find-bar';
+    findBar.className = 'sticky agy-pill';
+    findBar.style.cssText = 'position:sticky;top:0;left:0;width:360px;height:34px;z-index:30;background:#1f2330;display:flex;align-items:center;padding:0 10px;';
+    findBar.innerHTML = '<input type="text" value="query" /><span data-testid="find-bar-match-count">1 / 3</span>';
+    conv.insertBefore(findBar, conv.firstChild);
+    setTimeout(() => {
+      const fbRect = findBar.getBoundingClientRect().toJSON();
+      const barRectWhileOpen = bar.getBoundingClientRect().toJSON();
+      const hitAtFindBar = document.elementFromPoint(fbRect.left + 20, fbRect.top + 14);
+      const zWhileOpen = document.getElementById('ag-om-session-tabs-root')?.style?.zIndex || null;
+      findBar.remove();
+      setTimeout(() => {
+        const topAfterClose = Math.round(bar.getBoundingClientRect().top);
+        const zAfterClose = document.getElementById('ag-om-session-tabs-root')?.style?.zIndex || null;
+        resolve({
+          topBefore,
+          fbRect,
+          barRectWhileOpen,
+          topAfterClose,
+          findBarBlockedByTabs: Boolean(hitAtFindBar && hitAtFindBar.closest('#ag-om-session-tabs-root')),
+          zWhileOpen,
+          zAfterClose
+        });
+      }, 160);
+    }, 180);
+  })`);
+  assert.ok(
+    findBarState.barRectWhileOpen.top >= Math.ceil(findBarState.fbRect.bottom) + 5,
+    `Ctrl+F 展开时四视角栏 top (${findBarState.barRectWhileOpen.top}) 必须下移至搜索栏底部 + 6px (${Math.ceil(findBarState.fbRect.bottom) + 6}) 以下`
+  );
+  assert.equal(findBarState.findBarBlockedByTabs, false, 'Ctrl+F 搜索栏点击命中点不得被四视角栏遮挡');
+  assert.equal(findBarState.topAfterClose, findBarState.topBefore, `Ctrl+F 关闭后四视角栏必须复位到原位 (${findBarState.topBefore})，实际=${findBarState.topAfterClose}`);
+  assert.equal(Number(findBarState.zWhileOpen), 41, 'Ctrl+F 展开时 tabsRootZ 保持 41 契约');
+  assert.equal(Number(findBarState.zAfterClose), 41, 'Ctrl+F 关闭后 tabsRootZ 保持 41 契约');
+
   // 场景 2：点击新建会话切到 Obsidian Prism Studio 首页 (.agy-home)，验证四视角栏立即卸载
   const homeState = await cdp.evaluate(`new Promise((resolve) => {
     const mainCol = document.getElementById('main-col');
