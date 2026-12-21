@@ -6,7 +6,9 @@
  * 2. 通过轻量只读哨兵轮询后端 /plugin-state 或 contextMeterAPI.getPluginState()，监听 ~/.gemini/config/config.json 中 plugins["context-meter"].enabled；
  * 3. 当 enabled 变为 false 时，几秒内无需重启客户端自动卸载全部已注册 UI 挂载并暂停后台轮询，仅保留单一定时哨兵等待恢复；
  * 4. 当 enabled 变回 true（或字段缺省）时，自动按注册顺序恢复全部挂载；
- * 5. destroy() 用于热重载/完全卸载时停掉哨兵并清理所有模块。
+ * 5. 当 document.visibilityState === 'hidden' 时挂起冗余 DOM 扫描、观察器与属性同步，仅置位 pendingHiddenSync，
+ *    恢复可见时通过单帧 requestAnimationFrame 合并补刷一次，并用紧凑签名脏检查跳过无变属性改写；
+ * 6. destroy() 用于热重载/完全卸载时停掉哨兵、观察器、挂起帧与监听并清理所有模块。
  */
 (function initPluginToggleGateModule(globalScope) {
   'use strict';
@@ -20,23 +22,88 @@
     var destroyed = false;
     var pollTimer = null;
     var pollInFlight = false;
+    var pollingActive = false;
+    var pollingSuspendedForHidden = false;
     var pollIntervalMs = Number.isFinite(Number(opts.pollIntervalMs)) ? Math.max(400, Number(opts.pollIntervalMs)) : 5000;
     var activeFetchState = typeof opts.fetchState === 'function' ? opts.fetchState : null;
+
+    var docRef = opts.document || (typeof document !== 'undefined' ? document : null);
+    var setIntervalFn = typeof opts.setInterval === 'function' ? opts.setInterval : setInterval;
+    var clearIntervalFn = typeof opts.clearInterval === 'function' ? opts.clearInterval : clearInterval;
+    var setTimeoutFn = typeof opts.setTimeout === 'function' ? opts.setTimeout : setTimeout;
+    var clearTimeoutFn = typeof opts.clearTimeout === 'function' ? opts.clearTimeout : clearTimeout;
+    var rafFn = typeof opts.requestAnimationFrame === 'function'
+      ? opts.requestAnimationFrame
+      : (typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame
+        : (globalScope && typeof globalScope.requestAnimationFrame === 'function'
+          ? globalScope.requestAnimationFrame.bind(globalScope)
+          : null));
+    var cancelRafFn = typeof opts.cancelAnimationFrame === 'function'
+      ? opts.cancelAnimationFrame
+      : (typeof cancelAnimationFrame === 'function'
+        ? cancelAnimationFrame
+        : (globalScope && typeof globalScope.cancelAnimationFrame === 'function'
+          ? globalScope.cancelAnimationFrame.bind(globalScope)
+          : null));
+    var MutationObserverCtor = typeof opts.MutationObserver === 'function'
+      ? opts.MutationObserver
+      : (typeof MutationObserver === 'function'
+        ? MutationObserver
+        : (globalScope && typeof globalScope.MutationObserver === 'function'
+          ? globalScope.MutationObserver
+          : null));
+
     var isPageHiddenFn = typeof opts.isPageHidden === 'function'
       ? opts.isPageHidden
       : function () {
         try {
-          return typeof document !== 'undefined' && Boolean(document.hidden === true || document.visibilityState === 'hidden');
+          var d = docRef || (typeof document !== 'undefined' ? document : null);
+          return Boolean(d && (d.hidden === true || d.visibilityState === 'hidden'));
         } catch {
           return false;
         }
       };
+
+    var syncDomAttributes = opts.syncDomAttributes !== false;
+    var hasExplicitSyncTarget = typeof opts.resolveSyncTarget === 'function' || Boolean(opts.syncTarget);
+    var resolveSyncTargetFn = typeof opts.resolveSyncTarget === 'function'
+      ? opts.resolveSyncTarget
+      : function () {
+        if (opts.syncTarget) return opts.syncTarget;
+        var d = docRef || (typeof document !== 'undefined' ? document : null);
+        return d && d.documentElement ? d.documentElement : null;
+      };
+    var onSyncDomFn = typeof opts.onSyncDom === 'function' ? opts.onSyncDom : null;
+
     var visibilityListener = null;
+    var visibilityTarget = null;
+    var domObserver = null;
+    var observedRoot = null;
+    var observedConfig = null;
+    var observerSuspendedForHidden = false;
+
+    var pendingHiddenSync = false;
+    var pendingHiddenPoll = false;
+    var resumeFrameId = null;
+    var resumeFrameKind = null;
+
+    var lastSyncSignature = '';
+    var lastSyncedTarget = null;
+    var domSyncCount = 0;
+    var domSyncSkippedCount = 0;
+    var skippedHiddenSyncs = 0;
+    var resumeFlushCount = 0;
+
     var lastPollAt = null;
     var lastTransitionAt = null;
     var lastReason = 'init';
     var transitionCount = 0;
     var skippedHiddenPolls = 0;
+
+    function getActiveDocument() {
+      return docRef || (typeof document !== 'undefined' ? document : null);
+    }
 
     function addPassiveEvent(target, type, fn) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -47,6 +114,67 @@
       }
     }
 
+    function cancelResumeFrame() {
+      if (resumeFrameId === null) return false;
+      var id = resumeFrameId;
+      var kind = resumeFrameKind;
+      resumeFrameId = null;
+      resumeFrameKind = null;
+      try {
+        if (kind === 'raf' && typeof cancelRafFn === 'function') {
+          cancelRafFn(id);
+        } else if (kind === 'timer') {
+          clearTimeoutFn(id);
+        }
+      } catch { }
+      return true;
+    }
+
+    function detachVisibilityListener() {
+      if (!visibilityListener) return;
+      var target = visibilityTarget || getActiveDocument();
+      var fn = visibilityListener;
+      visibilityListener = null;
+      visibilityTarget = null;
+      if (target && typeof target.removeEventListener === 'function') {
+        try { target.removeEventListener('visibilitychange', fn); } catch { }
+      }
+    }
+
+    function clearPollTimerOnly() {
+      if (pollTimer !== null) {
+        try { clearIntervalFn(pollTimer); } catch { }
+        pollTimer = null;
+      }
+    }
+
+    function armPollTimer() {
+      if (destroyed || !pollingActive || !activeFetchState || pollTimer !== null) return;
+      pollTimer = setIntervalFn(function () {
+        if (destroyed) {
+          clearPollTimerOnly();
+          return;
+        }
+        if (isPageHiddenFn()) {
+          pendingHiddenSync = true;
+          pendingHiddenPoll = true;
+          skippedHiddenPolls += 1;
+          var activeDoc = getActiveDocument();
+          if (activeDoc && typeof activeDoc.addEventListener === 'function') {
+            clearPollTimerOnly();
+            pollingSuspendedForHidden = true;
+            ensureVisibilityListener();
+          }
+          return;
+        }
+        void pollOnce();
+      }, pollIntervalMs);
+      if (pollTimer && typeof pollTimer.unref === 'function') {
+        try { pollTimer.unref(); } catch { }
+      }
+      pollingSuspendedForHidden = false;
+    }
+
     function getOrderedEntries() {
       var list = Array.from(registry.values());
       list.sort(function (a, b) {
@@ -54,6 +182,234 @@
         return a.seq - b.seq;
       });
       return list;
+    }
+
+    function getSyncSignature() {
+      var entries = getOrderedEntries();
+      var parts = new Array(entries.length);
+      for (var i = 0; i < entries.length; i++) {
+        parts[i] = entries[i].id + ':' + (entries[i].mounted ? '1' : '0');
+      }
+      return (enabled ? '1' : '0') + '|' + (suspended ? '1' : '0') + '|' + parts.join(',');
+    }
+
+    function setAttributeIfChanged(el, attrName, nextVal) {
+      if (!el || typeof el.setAttribute !== 'function') return false;
+      var cur = null;
+      if (typeof el.getAttribute === 'function') {
+        try { cur = el.getAttribute(attrName); } catch { cur = null; }
+      }
+      if (cur === nextVal) return false;
+      try {
+        el.setAttribute(attrName, nextVal);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function syncDomState(syncOpts) {
+      if (destroyed) {
+        return { ok: false, synced: false, skipped: true, reason: 'destroyed', writes: 0 };
+      }
+      if (!syncDomAttributes && !onSyncDomFn) {
+        return { ok: true, synced: false, skipped: true, reason: 'sync_disabled', writes: 0 };
+      }
+      var forceSync = Boolean(syncOpts && typeof syncOpts === 'object' && syncOpts.force === true);
+      if (!forceSync && isPageHiddenFn()) {
+        pendingHiddenSync = true;
+        skippedHiddenSyncs += 1;
+        ensureVisibilityListener();
+        return {
+          ok: true,
+          synced: false,
+          skipped: true,
+          reason: 'page_hidden',
+          pendingHiddenSync: true,
+          writes: 0
+        };
+      }
+
+      var target = null;
+      try { target = resolveSyncTargetFn(); } catch { target = null; }
+      var signature = getSyncSignature();
+      if (!forceSync && signature === lastSyncSignature && target === lastSyncedTarget) {
+        domSyncSkippedCount += 1;
+        pendingHiddenSync = false;
+        return {
+          ok: true,
+          synced: false,
+          skipped: true,
+          reason: 'unchanged_signature',
+          signature: signature,
+          writes: 0
+        };
+      }
+
+      var writes = 0;
+      if (syncDomAttributes && target && typeof target.setAttribute === 'function') {
+        if (setAttributeIfChanged(target, 'data-ag-plugin-enabled', enabled ? 'true' : 'false')) writes += 1;
+        if (setAttributeIfChanged(target, 'data-ag-plugin-suspended', suspended ? 'true' : 'false')) writes += 1;
+        if (setAttributeIfChanged(target, 'data-ag-plugin-gate-sig', signature)) writes += 1;
+      }
+      if (onSyncDomFn) {
+        try {
+          onSyncDomFn({
+            target: target,
+            enabled: enabled,
+            suspended: suspended,
+            signature: signature,
+            writes: writes
+          });
+        } catch { }
+      }
+
+      lastSyncSignature = signature;
+      lastSyncedTarget = target;
+      pendingHiddenSync = false;
+      if (writes > 0 || onSyncDomFn) {
+        domSyncCount += 1;
+      }
+      return {
+        ok: true,
+        synced: Boolean(writes > 0 || onSyncDomFn),
+        skipped: false,
+        signature: signature,
+        writes: writes
+      };
+    }
+
+    function runResumeFlush() {
+      resumeFrameId = null;
+      resumeFrameKind = null;
+      if (destroyed) return;
+      if (isPageHiddenFn()) {
+        pendingHiddenSync = true;
+        return;
+      }
+      resumeFlushCount += 1;
+
+      if (observerSuspendedForHidden && domObserver && observedRoot) {
+        try {
+          domObserver.observe(observedRoot, observedConfig || { childList: true, subtree: true });
+          observerSuspendedForHidden = false;
+        } catch { }
+      }
+
+      if (pendingHiddenSync) {
+        syncDomState();
+      }
+
+      if (pollingActive && activeFetchState) {
+        if (pollingSuspendedForHidden || pollTimer === null) {
+          armPollTimer();
+        }
+        var shouldPollNow = pendingHiddenPoll;
+        pendingHiddenPoll = false;
+        if (shouldPollNow) {
+          void pollOnce();
+        }
+      } else {
+        pendingHiddenPoll = false;
+      }
+    }
+
+    function scheduleResumeFlush() {
+      if (destroyed || resumeFrameId !== null) return false;
+      if (typeof rafFn === 'function') {
+        resumeFrameKind = 'raf';
+        resumeFrameId = rafFn(runResumeFlush);
+      } else {
+        resumeFrameKind = 'timer';
+        resumeFrameId = setTimeoutFn(runResumeFlush, 0);
+        if (resumeFrameId && typeof resumeFrameId.unref === 'function') {
+          try { resumeFrameId.unref(); } catch { }
+        }
+      }
+      return true;
+    }
+
+    function handleVisibilityChange() {
+      if (destroyed) return;
+      if (isPageHiddenFn()) {
+        cancelResumeFrame();
+        if (domObserver && !observerSuspendedForHidden) {
+          try { domObserver.disconnect(); } catch { }
+          observerSuspendedForHidden = true;
+          pendingHiddenSync = true;
+        }
+        if (pollingActive && pollTimer !== null) {
+          clearPollTimerOnly();
+          pollingSuspendedForHidden = true;
+          pendingHiddenPoll = true;
+        }
+        return;
+      }
+      if (pendingHiddenSync || pendingHiddenPoll || observerSuspendedForHidden || pollingActive) {
+        if (pollingActive) {
+          pendingHiddenPoll = true;
+        }
+        scheduleResumeFlush();
+      }
+    }
+
+    function ensureVisibilityListener() {
+      if (destroyed || visibilityListener) return false;
+      var activeDoc = getActiveDocument();
+      if (!activeDoc || typeof activeDoc.addEventListener !== 'function') return false;
+      visibilityListener = handleVisibilityChange;
+      visibilityTarget = activeDoc;
+      try { addPassiveEvent(activeDoc, 'visibilitychange', visibilityListener); } catch { }
+      return true;
+    }
+
+    function startObserving(target, observerOpts) {
+      if (destroyed || !MutationObserverCtor) return false;
+      var rootNode = target || null;
+      if (!rootNode) {
+        try { rootNode = resolveSyncTargetFn(); } catch { rootNode = null; }
+      }
+      if (!rootNode) return false;
+      stopObserving();
+      observedRoot = rootNode;
+      observedConfig = (observerOpts && typeof observerOpts === 'object')
+        ? observerOpts
+        : { childList: true, subtree: true };
+      domObserver = new MutationObserverCtor(function () {
+        if (destroyed) return;
+        if (isPageHiddenFn()) {
+          pendingHiddenSync = true;
+          skippedHiddenSyncs += 1;
+          return;
+        }
+        pendingHiddenSync = true;
+        scheduleResumeFlush();
+      });
+      ensureVisibilityListener();
+      if (isPageHiddenFn()) {
+        observerSuspendedForHidden = true;
+        pendingHiddenSync = true;
+        skippedHiddenSyncs += 1;
+        return true;
+      }
+      try {
+        domObserver.observe(observedRoot, observedConfig);
+        observerSuspendedForHidden = false;
+        return true;
+      } catch {
+        stopObserving();
+        return false;
+      }
+    }
+
+    function stopObserving() {
+      if (domObserver) {
+        try { domObserver.disconnect(); } catch { }
+        domObserver = null;
+      }
+      observedRoot = null;
+      observedConfig = null;
+      observerSuspendedForHidden = false;
     }
 
     /**
@@ -85,6 +441,7 @@
         } catch { }
         entry.mounted = false;
       }
+      syncDomState();
       return function unregisterModule() {
         unregister(key);
       };
@@ -93,7 +450,11 @@
     function unregister(id) {
       var key = String(id || '').trim();
       if (!key) return false;
-      return registry.delete(key);
+      var removed = registry.delete(key);
+      if (removed) {
+        syncDomState();
+      }
+      return removed;
     }
 
     function suspendAll(reason) {
@@ -119,6 +480,7 @@
         }
         entry.mounted = false;
       }
+      syncDomState();
       if (typeof opts.onSuspend === 'function') {
         try { opts.onSuspend({ reason: lastReason, disposedModules: disposedModules }); } catch { }
       }
@@ -148,6 +510,7 @@
         }
         entry.mounted = true;
       }
+      syncDomState();
       if (typeof opts.onResume === 'function') {
         try { opts.onResume({ reason: lastReason, mountedModules: mountedModules }); } catch { }
       }
@@ -158,6 +521,7 @@
       if (destroyed) return { ok: false, reason: 'destroyed' };
       var normalized = nextEnabled !== false;
       if (normalized === enabled) {
+        syncDomState();
         return {
           ok: true,
           changed: false,
@@ -180,7 +544,10 @@
       }
       var forcePoll = Boolean(callOpts && typeof callOpts === 'object' && callOpts.force === true);
       if (!forcePoll && isPageHiddenFn()) {
+        pendingHiddenSync = true;
+        pendingHiddenPoll = true;
         skippedHiddenPolls += 1;
+        ensureVisibilityListener();
         return { ok: true, skipped: true, reason: 'page_hidden', enabled: enabled, suspended: suspended, changed: false };
       }
       pollInFlight = true;
@@ -210,13 +577,13 @@
     }
 
     function stopPolling() {
-      if (pollTimer) {
-        try { clearInterval(pollTimer); } catch { }
-        pollTimer = null;
-      }
-      if (visibilityListener && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-        try { document.removeEventListener('visibilitychange', visibilityListener); } catch { }
-        visibilityListener = null;
+      pollingActive = false;
+      pollingSuspendedForHidden = false;
+      pendingHiddenPoll = false;
+      clearPollTimerOnly();
+      if (!domObserver && !pendingHiddenSync) {
+        cancelResumeFrame();
+        detachVisibilityListener();
       }
     }
 
@@ -233,26 +600,24 @@
         pollIntervalMs = Math.max(400, Number(po.intervalMs));
       }
       if (!activeFetchState) return false;
-      stopPolling();
-      pollTimer = setInterval(function () {
-        if (isPageHiddenFn()) {
-          skippedHiddenPolls += 1;
-          return;
+      clearPollTimerOnly();
+      pollingActive = true;
+      ensureVisibilityListener();
+
+      var activeDoc = getActiveDocument();
+      if (isPageHiddenFn()) {
+        pendingHiddenSync = true;
+        pendingHiddenPoll = true;
+        if (activeDoc && typeof activeDoc.addEventListener === 'function') {
+          pollingSuspendedForHidden = true;
+        } else {
+          armPollTimer();
         }
-        void pollOnce();
-      }, pollIntervalMs);
-      if (pollTimer && typeof pollTimer.unref === 'function') {
-        try { pollTimer.unref(); } catch { }
+        return true;
       }
-      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-        visibilityListener = function () {
-          if (!destroyed && !isPageHiddenFn()) {
-            void pollOnce();
-          }
-        };
-        try { addPassiveEvent(document, 'visibilitychange', visibilityListener); } catch { }
-      }
-      if (po.immediate !== false && !isPageHiddenFn()) {
+
+      armPollTimer();
+      if (po.immediate !== false) {
         void pollOnce();
       }
       return true;
@@ -260,7 +625,15 @@
 
     function destroy() {
       if (destroyed) return;
-      stopPolling();
+      destroyed = true;
+      pollingActive = false;
+      pollingSuspendedForHidden = false;
+      pendingHiddenSync = false;
+      pendingHiddenPoll = false;
+      clearPollTimerOnly();
+      stopObserving();
+      cancelResumeFrame();
+      detachVisibilityListener();
       if (!suspended) {
         var entries = getOrderedEntries().reverse();
         for (var i = 0; i < entries.length; i++) {
@@ -270,8 +643,15 @@
           entries[i].mounted = false;
         }
       }
-      destroyed = true;
+      lastSyncedTarget = null;
+      lastSyncSignature = '';
       registry.clear();
+    }
+
+    if (opts.observeTarget) {
+      startObserving(opts.observeTarget, opts.observerOptions);
+    } else if (hasExplicitSyncTarget || opts.syncOnInit === true) {
+      syncDomState();
     }
 
     return {
@@ -283,6 +663,10 @@
       startPolling: startPolling,
       stopPolling: stopPolling,
       pollOnce: pollOnce,
+      syncDomState: syncDomState,
+      getSyncSignature: getSyncSignature,
+      startObserving: startObserving,
+      stopObserving: stopObserving,
       destroy: destroy,
       isEnabled: function () { return enabled; },
       isSuspended: function () { return suspended; },
@@ -297,13 +681,24 @@
           enabled: enabled,
           suspended: suspended,
           destroyed: destroyed,
-          polling: Boolean(pollTimer),
+          polling: Boolean(pollingActive && (pollTimer !== null || pollingSuspendedForHidden)),
+          pollTimerActive: pollTimer !== null,
+          pollingSuspendedForHidden: pollingSuspendedForHidden,
           pollIntervalMs: pollIntervalMs,
           lastPollAt: lastPollAt,
           lastTransitionAt: lastTransitionAt,
           lastReason: lastReason,
           transitionCount: transitionCount,
           skippedHiddenPolls: skippedHiddenPolls,
+          skippedHiddenSyncs: skippedHiddenSyncs,
+          pendingHiddenSync: pendingHiddenSync,
+          hasPendingResumeFrame: resumeFrameId !== null,
+          resumeFlushCount: resumeFlushCount,
+          domSyncCount: domSyncCount,
+          domSyncSkippedCount: domSyncSkippedCount,
+          lastSyncSignature: lastSyncSignature,
+          observing: Boolean(domObserver && !observerSuspendedForHidden),
+          visibilityListenerBound: Boolean(visibilityListener),
           isPageHidden: Boolean(isPageHiddenFn()),
           moduleCount: registry.size,
           modules: getOrderedEntries().map(function (e) { return e.id; })

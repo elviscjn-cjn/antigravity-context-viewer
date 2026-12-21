@@ -6,19 +6,35 @@
    * - 覆盖内层 view-quota、panel-quota 以及外层实际宿主滚动容器
    * - 防止宿主快照刷新、后台用量迟到重绘与关闭重开抢回用户滚动位置
    * - 支持内容缩短时安全夹紧、滚底跨多轮保持底部锚定与用户滚轮/键盘/拖拽立即取消恢复定时器
+   * - 全部滚动与触摸/滚轮守卫监听均显式使用 { passive: true }，不阻塞普通页面滚动
+   * - 后台隐藏态严格跳过容器遍历与边界几何测量回流，销毁时对称清理全部监听、定时器与挂起帧
    */
   const DEFAULT_RESTORE_STEPS_MS = Object.freeze([0, 120, 400, 1200, 2200]);
   const DEFAULT_USER_INTENT_GRACE_MS = 350;
   const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ', 'Spacebar']);
+  const PASSIVE_LISTENER_OPTIONS = Object.freeze({ passive: true });
+  const PASSIVE_GESTURE_EVENTS = Object.freeze(['wheel', 'touchstart', 'touchmove', 'mousedown', 'pointerdown']);
+
+  function clampScrollValue(desiredTop, scrollHeight, clientHeight) {
+    const raw = Math.max(0, Number(desiredTop) || 0);
+    if (Number.isFinite(scrollHeight) && Number.isFinite(clientHeight) && scrollHeight > 0 && clientHeight > 0) {
+      return Math.min(raw, Math.max(0, scrollHeight - clientHeight));
+    }
+    return raw;
+  }
+
+  function isAtBottomMetrics(scrollHeight, clientHeight, scrollTop, thresholdPx = 12) {
+    if (!Number.isFinite(scrollHeight) || !Number.isFinite(clientHeight) || !Number.isFinite(scrollTop) || scrollHeight <= clientHeight) {
+      return false;
+    }
+    return (scrollHeight - clientHeight - scrollTop) <= thresholdPx;
+  }
 
   function clampScrollTop(node, desiredTop) {
     const raw = Math.max(0, Number(desiredTop) || 0);
     const sh = Number(node?.scrollHeight);
     const ch = Number(node?.clientHeight);
-    if (Number.isFinite(sh) && Number.isFinite(ch) && sh > 0 && ch > 0) {
-      return Math.min(raw, Math.max(0, sh - ch));
-    }
-    return raw;
+    return clampScrollValue(raw, sh, ch);
   }
 
   function isAtBottom(node, thresholdPx = 12) {
@@ -26,11 +42,8 @@
     const sh = Number(node.scrollHeight);
     const ch = Number(node.clientHeight);
     const st = Number(node.scrollTop);
-    if (!Number.isFinite(sh) || !Number.isFinite(ch) || !Number.isFinite(st) || sh <= ch) return false;
-    return (sh - ch - st) <= thresholdPx;
+    return isAtBottomMetrics(sh, ch, st, thresholdPx);
   }
-
-  const PASSIVE_GESTURE_EVENTS = Object.freeze(['wheel', 'touchstart', 'touchmove', 'mousedown', 'pointerdown']);
 
   function createQuotaScrollGuard(options = {}) {
     const resolveContainers = typeof options.resolveContainers === 'function'
@@ -52,6 +65,20 @@
     const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
     const setTimer = typeof options.setTimeout === 'function' ? options.setTimeout : setTimeout;
     const clearTimer = typeof options.clearTimeout === 'function' ? options.clearTimeout : clearTimeout;
+    const rafFn = typeof options.requestAnimationFrame === 'function'
+      ? options.requestAnimationFrame
+      : (typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame
+        : (root && typeof root.requestAnimationFrame === 'function'
+          ? root.requestAnimationFrame.bind(root)
+          : null));
+    const cancelRafFn = typeof options.cancelAnimationFrame === 'function'
+      ? options.cancelAnimationFrame
+      : (typeof cancelAnimationFrame === 'function'
+        ? cancelAnimationFrame
+        : (root && typeof root.cancelAnimationFrame === 'function'
+          ? root.cancelAnimationFrame.bind(root)
+          : null));
     const restoreStepsMs = Array.isArray(options.restoreStepsMs) && options.restoreStepsMs.length
       ? options.restoreStepsMs.slice()
       : DEFAULT_RESTORE_STEPS_MS;
@@ -60,7 +87,7 @@
       : DEFAULT_USER_INTENT_GRACE_MS;
 
     const anchorsById = new Map();
-    const boundNodes = new WeakSet();
+    let boundNodes = new WeakSet();
     const boundListeners = [];
     let restoreTimers = [];
     let userIntentAtMs = 0;
@@ -68,25 +95,35 @@
     let disposed = false;
     let roundLogs = [];
     let skippedHiddenCount = 0;
+    let skippedHiddenReflowCount = 0;
     let lastWriteCount = 0;
     let visibilityBound = false;
+    let pendingHiddenRestore = false;
+    let pendingHiddenRestoreEntries = null;
+    let pendingHiddenRestoreReason = 'visibility_resume';
+    let visibilityFrameId = null;
+    let visibilityFrameKind = null;
 
     function addTrackedPassiveListener(target, evt, fn) {
       if (!target || typeof target.addEventListener !== 'function') return;
-      target.addEventListener(evt, fn, { passive: true });
-      boundListeners.push({ target, evt, fn });
+      target.addEventListener(evt, fn, PASSIVE_LISTENER_OPTIONS);
+      boundListeners.push({ target, evt, fn, options: PASSIVE_LISTENER_OPTIONS });
     }
 
-    function ensureVisibilityListener() {
-      if (visibilityBound || disposed || !docRef || typeof docRef.addEventListener !== 'function') return;
-      visibilityBound = true;
-      const onVisibilityChange = () => {
-        if (disposed) return;
-        if (isPageHidden()) {
-          clearTimers();
+    function cancelVisibilityFrame() {
+      if (visibilityFrameId === null) return false;
+      const id = visibilityFrameId;
+      const kind = visibilityFrameKind;
+      visibilityFrameId = null;
+      visibilityFrameKind = null;
+      try {
+        if (kind === 'raf' && typeof cancelRafFn === 'function') {
+          cancelRafFn(id);
+        } else if (kind === 'timer') {
+          clearTimer(id);
         }
-      };
-      addTrackedPassiveListener(docRef, 'visibilitychange', onVisibilityChange);
+      } catch { }
+      return true;
     }
 
     function clearTimers() {
@@ -97,17 +134,76 @@
     }
 
     function cancelRestore() {
-      if (!restoreTimers.length) return false;
+      const hadPending = restoreTimers.length > 0 || visibilityFrameId !== null || pendingHiddenRestore;
       clearTimers();
+      cancelVisibilityFrame();
+      pendingHiddenRestore = false;
+      pendingHiddenRestoreEntries = null;
+      return hadPending;
+    }
+
+    function scheduleVisibleResumeFlush() {
+      if (disposed || visibilityFrameId !== null) return false;
+      const flush = () => {
+        visibilityFrameId = null;
+        visibilityFrameKind = null;
+        if (disposed) return;
+        if (isPageHidden()) {
+          pendingHiddenRestore = true;
+          return;
+        }
+        const entries = pendingHiddenRestoreEntries;
+        const reason = pendingHiddenRestoreReason || 'visibility_resume';
+        pendingHiddenRestore = false;
+        pendingHiddenRestoreEntries = null;
+        if (isPanelVisible()) {
+          applyRestoreOnce(entries, reason);
+        }
+      };
+      if (typeof rafFn === 'function') {
+        visibilityFrameKind = 'raf';
+        visibilityFrameId = rafFn(flush);
+      } else {
+        visibilityFrameKind = 'timer';
+        visibilityFrameId = setTimer(flush, 0);
+      }
       return true;
     }
 
+    function ensureVisibilityListener() {
+      if (visibilityBound || disposed || !docRef || typeof docRef.addEventListener !== 'function') return;
+      visibilityBound = true;
+      const onVisibilityChange = () => {
+        if (disposed) return;
+        if (isPageHidden()) {
+          if (restoreTimers.length > 0) {
+            pendingHiddenRestore = true;
+          }
+          clearTimers();
+          cancelVisibilityFrame();
+          return;
+        }
+        if (pendingHiddenRestore) {
+          scheduleVisibleResumeFlush();
+        }
+      };
+      addTrackedPassiveListener(docRef, 'visibilitychange', onVisibilityChange);
+    }
+
     function recordAnchorForNode(id, node) {
-      if (!id || !node || typeof node.scrollTop !== 'number') return false;
-      const nextTop = Math.max(0, Number(node.scrollTop) || 0);
-      const nextStickBottom = isAtBottom(node);
+      if (disposed) return false;
+      if (isPageHidden()) {
+        skippedHiddenCount += 1;
+        skippedHiddenReflowCount += 1;
+        return false;
+      }
+      if (!id || !node) return false;
+      const rawTop = node.scrollTop;
+      if (typeof rawTop !== 'number') return false;
+      const nextTop = Math.max(0, Number(rawTop) || 0);
       const nextScrollHeight = Number(node.scrollHeight) || 0;
       const nextClientHeight = Number(node.clientHeight) || 0;
+      const nextStickBottom = isAtBottomMetrics(nextScrollHeight, nextClientHeight, nextTop);
       const prev = anchorsById.get(id);
       if (
         prev
@@ -133,6 +229,7 @@
       ensureVisibilityListener();
       if (isPageHidden()) {
         skippedHiddenCount += 1;
+        skippedHiddenReflowCount += 1;
         return 0;
       }
       let newlyBound = 0;
@@ -145,7 +242,12 @@
         newlyBound += 1;
 
         const onUserGesture = () => {
-          if (disposed || isPageHidden()) return;
+          if (disposed) return;
+          if (isPageHidden()) {
+            skippedHiddenCount += 1;
+            skippedHiddenReflowCount += 1;
+            return;
+          }
           userIntentAtMs = nowFn();
           cancelRestore();
           recordAnchorForNode(id, node);
@@ -154,12 +256,18 @@
           addTrackedPassiveListener(node, evt, onUserGesture);
         }
         addTrackedPassiveListener(node, 'scroll', () => {
-          if (programmatic || disposed || isPageHidden()) return;
+          if (programmatic || disposed) return;
+          if (isPageHidden()) {
+            skippedHiddenCount += 1;
+            skippedHiddenReflowCount += 1;
+            return;
+          }
           userIntentAtMs = nowFn();
           cancelRestore();
           recordAnchorForNode(id, node);
         });
         addTrackedPassiveListener(node, 'keydown', (ev) => {
+          if (disposed) return;
           if (ev && SCROLL_KEYS.has(ev.key)) {
             onUserGesture();
           }
@@ -169,8 +277,10 @@
     }
 
     function captureSnapshot() {
-      if (disposed || isPageHidden()) {
-        if (!disposed) skippedHiddenCount += 1;
+      if (disposed) return [];
+      if (isPageHidden()) {
+        skippedHiddenCount += 1;
+        skippedHiddenReflowCount += 1;
         return [];
       }
       bindContainers();
@@ -178,15 +288,16 @@
       const list = resolveContainers() || [];
       for (const item of list) {
         if (!item || !item.node || !item.id) continue;
-        if (typeof item.node.scrollTop !== 'number') continue;
+        const rawTop = item.node.scrollTop;
+        if (typeof rawTop !== 'number') continue;
         const prev = anchorsById.get(item.id) || null;
-        const curTop = Math.max(0, Number(item.node.scrollTop) || 0);
+        const curTop = Math.max(0, Number(rawTop) || 0);
+        const scrollHeight = Number(item.node.scrollHeight) || 0;
+        const clientHeight = Number(item.node.clientHeight) || 0;
         // 若容器刚在重绘中被重置为 0 但先前有非零锚点且非用户主动归顶，则保留先前锚点
         const preservePrev = curTop === 0 && prev && prev.scrollTop > 0 && (nowFn() - userIntentAtMs) >= userIntentGraceMs;
         const effectiveTop = preservePrev ? prev.scrollTop : curTop;
-        const stickBottom = preservePrev ? Boolean(prev.stickBottom) : isAtBottom(item.node);
-        const scrollHeight = Number(item.node.scrollHeight) || 0;
-        const clientHeight = Number(item.node.clientHeight) || 0;
+        const stickBottom = preservePrev ? Boolean(prev.stickBottom) : isAtBottomMetrics(scrollHeight, clientHeight, curTop);
         if (
           !prev
           || prev.scrollTop !== effectiveTop
@@ -211,6 +322,7 @@
       if (disposed) return { applied: false, changed: false, writeCount: 0, skippedReason: 'hidden_or_disposed' };
       if (isPageHidden()) {
         skippedHiddenCount += 1;
+        skippedHiddenReflowCount += 1;
         return { applied: false, changed: false, writeCount: 0, skippedReason: 'page_hidden' };
       }
       if (!isPanelVisible()) return { applied: false, changed: false, writeCount: 0, skippedReason: 'hidden_or_disposed' };
@@ -225,28 +337,46 @@
             .filter(item => item && item.node && item.id && anchorsById.has(item.id))
             .map(item => ({ id: item.id, node: item.node, ...anchorsById.get(item.id) }));
 
+      // 批量读阶段：单次读取各容器几何信息，避免读-写交替引发布局抖动
+      const plan = [];
+      for (const t of targets) {
+        if (!t || !t.node) continue;
+        const rawTop = t.node.scrollTop;
+        if (typeof rawTop !== 'number') continue;
+        const curTop = rawTop;
+        const sh = Number(t.node.scrollHeight);
+        const ch = Number(t.node.clientHeight);
+        const desired = t.stickBottom && Number.isFinite(sh) && Number.isFinite(ch) && sh > ch
+          ? Math.max(0, sh - ch)
+          : t.scrollTop;
+        const clamped = clampScrollValue(desired, sh, ch);
+        const needsWrite = Math.abs(curTop - clamped) > 1;
+        plan.push({
+          id: t.id,
+          node: t.node,
+          curTop,
+          clamped,
+          stickBottom: Boolean(t.stickBottom),
+          needsWrite
+        });
+      }
+
+      // 批量写阶段：仅在目标位置变化超过 1px 时写入 scrollTop，写后不再回读避免强制同步回流
       const appliedList = [];
       let writeCount = 0;
       programmatic = true;
       try {
-        for (const t of targets) {
-          if (!t || !t.node || typeof t.node.scrollTop !== 'number') continue;
-          const curTop = Number(t.node.scrollTop);
-          const desired = t.stickBottom && Number(t.node.scrollHeight) > Number(t.node.clientHeight)
-            ? Math.max(0, Number(t.node.scrollHeight) - Number(t.node.clientHeight))
-            : t.scrollTop;
-          const clamped = clampScrollTop(t.node, desired);
-          const needsWrite = Math.abs(curTop - clamped) > 1;
-          if (needsWrite) {
-            t.node.scrollTop = clamped;
+        for (const p of plan) {
+          if (p.needsWrite) {
+            p.node.scrollTop = p.clamped;
             writeCount += 1;
           }
           appliedList.push({
-            id: t.id,
-            scrollTop: needsWrite ? Number(t.node.scrollTop) : curTop,
-            desired: clamped,
-            stickBottom: Boolean(t.stickBottom),
-            written: needsWrite
+            id: p.id,
+            scrollTop: p.needsWrite ? p.clamped : p.curTop,
+            desired: p.clamped,
+            stickBottom: p.stickBottom,
+            written: p.needsWrite
           });
         }
       } finally {
@@ -263,19 +393,38 @@
 
     function armRestoreAfterRedraw(entries = null, reason = 'redraw') {
       clearTimers();
+      cancelVisibilityFrame();
       if (disposed || !isPanelVisible()) return;
+      ensureVisibilityListener();
       if (isPageHidden()) {
         skippedHiddenCount += 1;
+        skippedHiddenReflowCount += 1;
+        pendingHiddenRestore = true;
+        pendingHiddenRestoreEntries = Array.isArray(entries) ? entries.slice() : null;
+        pendingHiddenRestoreReason = reason;
         return;
       }
-      ensureVisibilityListener();
+      pendingHiddenRestore = false;
+      pendingHiddenRestoreEntries = null;
       const snap = Array.isArray(entries) ? entries : captureSnapshot();
       if (!snap.length) return;
       for (const delay of restoreStepsMs) {
         if (delay === 0) {
           applyRestoreOnce(snap, `${reason}:immediate`);
         } else {
-          const tid = setTimer(() => {
+          let tid = null;
+          tid = setTimer(() => {
+            const idx = restoreTimers.indexOf(tid);
+            if (idx >= 0) restoreTimers.splice(idx, 1);
+            if (disposed) return;
+            if (isPageHidden()) {
+              skippedHiddenCount += 1;
+              skippedHiddenReflowCount += 1;
+              pendingHiddenRestore = true;
+              pendingHiddenRestoreEntries = snap;
+              pendingHiddenRestoreReason = reason;
+              return;
+            }
             applyRestoreOnce(snap, `${reason}:t${delay}`);
           }, delay);
           restoreTimers.push(tid);
@@ -284,12 +433,31 @@
     }
 
     function restoreOnReopen() {
-      if (disposed || isPageHidden()) {
-        if (!disposed) skippedHiddenCount += 1;
+      if (disposed) return;
+      ensureVisibilityListener();
+      if (isPageHidden()) {
+        skippedHiddenCount += 1;
+        skippedHiddenReflowCount += 1;
+        pendingHiddenRestore = true;
+        pendingHiddenRestoreEntries = null;
+        pendingHiddenRestoreReason = 'reopen';
         return;
       }
       bindContainers();
       armRestoreAfterRedraw(null, 'reopen');
+    }
+
+    function unbindAll() {
+      for (const item of boundListeners) {
+        try {
+          if (item.target && typeof item.target.removeEventListener === 'function') {
+            item.target.removeEventListener(item.evt, item.fn);
+          }
+        } catch { }
+      }
+      boundListeners.length = 0;
+      boundNodes = new WeakSet();
+      visibilityBound = false;
     }
 
     function getState() {
@@ -300,28 +468,31 @@
         activeTimerCount: restoreTimers.length,
         userIntentAtMs,
         skippedHiddenCount,
+        skippedHiddenReflowCount,
+        pendingHiddenRestore,
+        hasPendingVisibilityFrame: visibilityFrameId !== null,
         lastWriteCount,
         boundListenerCount: boundListeners.length,
+        disposed,
         roundLogs: roundLogs.slice()
       };
     }
 
     function destroy() {
+      if (disposed) return;
       disposed = true;
       clearTimers();
-      for (const item of boundListeners) {
-        try {
-          if (item.target && typeof item.target.removeEventListener === 'function') {
-            item.target.removeEventListener(item.evt, item.fn);
-          }
-        } catch { }
-      }
-      boundListeners.length = 0;
-      visibilityBound = false;
+      cancelVisibilityFrame();
+      pendingHiddenRestore = false;
+      pendingHiddenRestoreEntries = null;
+      unbindAll();
+      anchorsById.clear();
+      roundLogs = [];
     }
 
     return {
       bindContainers,
+      unbindAll,
       captureSnapshot,
       applyRestoreOnce,
       armRestoreAfterRedraw,
