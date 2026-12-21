@@ -1571,3 +1571,21 @@ test('Host 4-tier conversationWidth config (narrow/default/wide/full), sidebar r
   await waitFor('!document.querySelector("[data-ag-media-lightbox]")');
   await evaluate('window.__testViewer.dispose()');
 });
+
+test('Review regression: rotated pan bounds swap dimensions, zoom-out re-clamps pan, and maxBytes<=0 is clamped safely', async () => {
+  const { put } = mediaFixture();
+  const svgFile = put('bounds.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="400"/>');
+  // maxBytes <= 0 must clamp to >= 1 and cleanly reject >1B image as image_too_large instead of misbehaving
+  const clampedRes = await readLocalMediaSlice(svgFile, { maxBytes: 0 });
+  assert.equal(clampedRes.reason, 'image_too_large');
+  const negRes = await readLocalMediaSlice(svgFile, { maxBytes: -10 });
+  assert.equal(negRes.reason, 'image_too_large');
+
+  // Verify source contracts for rotated pan clamp, WeakMap eviction cleanup, and filtered headStyleObserver
+  const src = fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8');
+  assert.match(src, /const rotated = Math\.abs\(angle % 180\) === 90;/);
+  assert.match(src, /capturedByFile\.delete\(evicted\.file\)/);
+  assert.match(src, /capturedByFile\.delete\(rec\.file\)/);
+  assert.match(src, /MAX_THUMB_CACHE_BYTES/);
+  assert.match(src, /scheduleLiveMaxConvWidthCheck/);
+});

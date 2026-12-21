@@ -27,7 +27,37 @@
   const MAX_DATA = 4 * Math.ceil(MAX_BYTES / 3);
   const MAX_CAPTURED_FILES = 24;
   const MAX_THUMB_CACHE = 48;
+  const MAX_THUMB_CACHE_BYTES = 64 * 1024 * 1024;
   const MAX_POSTER_CACHE = 32;
+
+  function readThumbCache(cache, key) {
+    if (!cache || !key) return '';
+    const val = cache.get(key);
+    if (!val) return '';
+    // Touch LRU recency
+    cache.delete(key);
+    cache.set(key, val);
+    return val;
+  }
+
+  function writeThumbCache(cache, key, val) {
+    if (!cache || !key || typeof val !== 'string' || !val) return;
+    if (val.length > MAX_THUMB_CACHE_BYTES) return;
+    const prev = cache.get(key);
+    let total = Number(cache._totalBytes || 0);
+    if (prev) {
+      total -= prev.length;
+      cache.delete(key);
+    }
+    while (cache.size >= MAX_THUMB_CACHE || (cache.size > 0 && total + val.length > MAX_THUMB_CACHE_BYTES)) {
+      const oldestKey = cache.keys().next().value;
+      const oldestVal = cache.get(oldestKey);
+      cache.delete(oldestKey);
+      if (oldestVal) total -= oldestVal.length;
+    }
+    cache.set(key, val);
+    cache._totalBytes = Math.max(0, total + val.length);
+  }
   // 12 is divisible by 2, 3, and 4 so 8-item / 11-item galleries never fold awkwardly at +2
   const GALLERY_INITIAL_VISIBLE = 12;
   const CHROME_IDLE_MS = 2400;
@@ -1185,7 +1215,7 @@
         btn.setAttribute('role', 'listitem');
         btn.title = entry.name || String(i + 1);
         if (i === index) btn.setAttribute('aria-current', 'true');
-        const cachedSrc = entry.src || (entry.path ? thumbCache.get(entry.path) : '');
+        const cachedSrc = entry.src || (entry.path ? readThumbCache(thumbCache, entry.path) : '');
         if (cachedSrc && /^(?:data:image\/|blob:)/i.test(cachedSrc) && !/["'\\\r\n]/.test(cachedSrc)) {
           const thumb = element('span');
           thumb.className = 'ag-fs-thumb';
@@ -1220,7 +1250,12 @@
       if (media) {
         const node = media;
         media = null;
-        node.onload = node.onerror = node.onloadedmetadata = node.ontimeupdate = node.onvolumechange = node.onended = null;
+        if (node._agVideoFrameCb != null && typeof node.cancelVideoFrameCallback === 'function') {
+          try { node.cancelVideoFrameCallback(node._agVideoFrameCb); } catch { }
+          node._agVideoFrameCb = null;
+        }
+        node.onload = node.onerror = node.onloadedmetadata = node.onplay = node.onpause = node.onseeking
+          = node.ontimeupdate = node.onvolumechange = node.onended = null;
         if (node.tagName === 'VIDEO') {
           if (isPictureInPicture(node)) void document.exitPictureInPicture().catch(() => {});
           node.pause();
@@ -1249,9 +1284,23 @@
       opener = null;
     }
 
+    function clampPan() {
+      if (!media || scale <= 1) {
+        x = y = 0;
+        return;
+      }
+      const rotated = Math.abs(angle % 180) === 90;
+      const w = rotated ? media.clientHeight : media.clientWidth;
+      const h = rotated ? media.clientWidth : media.clientHeight;
+      const dx = (w * scale) / 2;
+      const dy = (h * scale) / 2;
+      if (dx > 0) x = Math.max(-dx, Math.min(dx, x));
+      if (dy > 0) y = Math.max(-dy, Math.min(dy, y));
+    }
+
     function transform(factor = 1) {
       scale = Math.max(0.25, Math.min(8, scale * factor));
-      if (scale <= 1) x = y = 0;
+      clampPan();
       zoom.textContent = Math.round(scale * 100) + '%';
       if (!media) return;
       media.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + angle + 'deg) scale(' + scale + ')';
@@ -1352,8 +1401,7 @@
         usedFallback = !(item.hdSource === 'inline-data' || item.hdSource === 'file-capture' || item.hdSource === 'fiber-url');
       }
       if (diskSrc && item.path) {
-        if (thumbCache.size >= MAX_THUMB_CACHE) thumbCache.delete(thumbCache.keys().next().value);
-        thumbCache.set(item.path, diskSrc);
+        writeThumbCache(thumbCache, item.path, diskSrc);
         if (entries.length > 1) renderFilmstrip();
       }
       ticket = data?.ticket;
@@ -1419,10 +1467,10 @@
           if (delta >= 1 / 240 && delta <= 0.2) frameDuration = delta;
         }
         last = frame;
-        video.requestVideoFrameCallback(sample);
+        video._agVideoFrameCb = video.requestVideoFrameCallback(sample);
       }
       video.onseeking = () => { last = null; sync(); };
-      video.requestVideoFrameCallback?.(sample);
+      video._agVideoFrameCb = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(sample) : null;
     }
 
     async function snapshot(video) {
@@ -1595,10 +1643,8 @@
       if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 4) {
         suppressNextVideoClick = true;
       }
-      const dx = media.clientWidth * scale / 2;
-      const dy = media.clientHeight * scale / 2;
-      x = Math.max(-dx, Math.min(dx, event.clientX - drag.x));
-      y = Math.max(-dy, Math.min(dy, event.clientY - drag.y));
+      x = event.clientX - drag.x;
+      y = event.clientY - drag.y;
       transform();
     };
     stage.onlostpointercapture = () => { drag = null; };
@@ -1791,8 +1837,12 @@
       const record = { file, objectUrl, name: String(file.name || '').trim(), size: file.size, ts: Date.now() };
       capturedByFile.set(file, record);
       capturedList.push(record);
+      const activeSrc = currentDialog?.getActiveSrc?.() || '';
       while (capturedList.length > MAX_CAPTURED_FILES) {
-        const evicted = capturedList.shift();
+        const evictIdx = capturedList.findIndex(entry => entry.objectUrl !== activeSrc);
+        if (evictIdx < 0) break;
+        const [evicted] = capturedList.splice(evictIdx, 1);
+        capturedByFile.delete(evicted.file);
         try { URL.revokeObjectURL(evicted.objectUrl); } catch { }
       }
       return objectUrl;
@@ -1873,6 +1923,7 @@
     function clearCapturedFiles() {
       while (capturedList.length) {
         const rec = capturedList.pop();
+        capturedByFile.delete(rec.file);
         try { URL.revokeObjectURL(rec.objectUrl); } catch { }
       }
       while (inlineDataUrls.length) {
@@ -1883,6 +1934,7 @@
     }
 
     function handleInputChange(event) {
+      if (!lightboxEnabled) return;
       const target = event?.target;
       if (target && target.tagName === 'INPUT' && target.type === 'file' && target.files?.length) {
         captureFileList(target.files);
@@ -1890,11 +1942,13 @@
     }
 
     function handlePaste(event) {
+      if (!lightboxEnabled) return;
       const files = event?.clipboardData?.files;
       if (files?.length) captureFileList(files);
     }
 
     function handleDrop(event) {
+      if (!lightboxEnabled) return;
       const files = event?.dataTransfer?.files;
       if (files?.length) captureFileList(files);
     }
@@ -2116,7 +2170,7 @@
         }
       };
       image.onerror = failed;
-      const cached = thumbCache.get(item.path);
+      const cached = readThumbCache(thumbCache, item.path);
       if (cached) {
         image.src = cached;
         return;
@@ -2126,8 +2180,7 @@
         if (!image.isConnected) return;
         const src = imageSource(data);
         if (src) {
-          if (thumbCache.size >= MAX_THUMB_CACHE) thumbCache.delete(thumbCache.keys().next().value);
-          thumbCache.set(item.path, src);
+          writeThumbCache(thumbCache, item.path, src);
           image.src = src;
         } else caption.textContent = reasonMessage(t, data);
       });
@@ -2201,12 +2254,34 @@
       return '';
     }
 
-    function checkLiveMaxConvWidthChange() {
-      const next = readLiveMaxConvWidthCss();
-      if (next !== lastObservedMaxConvWidthCss) {
-        lastObservedMaxConvWidthCss = next;
-        scheduleRelayoutAllGalleries();
+    let styleCheckRaf = null;
+    function scheduleLiveMaxConvWidthCheck(records) {
+      if (!galleries.size) return;
+      if (Array.isArray(records) && records.length) {
+        const hasStyleChange = records.some(r => {
+          if (r.type === 'attributes') return true;
+          if (r.type === 'characterData') {
+            const pTag = r.target?.parentElement?.tagName;
+            return pTag === 'STYLE';
+          }
+          if (r.target?.tagName === 'STYLE') return true;
+          const touchesStyle = list => Array.from(list || []).some(n => n?.nodeType === 1 && (n.tagName === 'STYLE' || n.tagName === 'LINK'));
+          return touchesStyle(r.addedNodes) || touchesStyle(r.removedNodes);
+        });
+        if (!hasStyleChange) return;
       }
+      if (styleCheckRaf != null) return;
+      const run = () => {
+        styleCheckRaf = null;
+        if (!galleries.size) return;
+        const next = readLiveMaxConvWidthCss();
+        if (next !== lastObservedMaxConvWidthCss) {
+          lastObservedMaxConvWidthCss = next;
+          scheduleRelayoutAllGalleries();
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') styleCheckRaf = requestAnimationFrame(run);
+      else styleCheckRaf = setTimeout(run, 16);
     }
 
     function ensureGalleryResizeObserver() {
@@ -2559,9 +2634,11 @@
         const panel = previewOwner(node);
         if (panel) panels.add(panel);
         if (mode !== 'off' && node.matches(INLINE)) blocks.add(node.closest('p,li') || node);
-        for (const child of node.querySelectorAll(mode === 'off' ? PREVIEW : PREVIEW + ',' + INLINE)) {
-          if (child.matches(PREVIEW)) panels.add(previewOwner(child));
-          else blocks.add(child.closest('p,li') || child);
+        if (node.childElementCount > 0) {
+          for (const child of node.querySelectorAll(mode === 'off' ? PREVIEW : PREVIEW + ',' + INLINE)) {
+            if (child.matches(PREVIEW)) panels.add(previewOwner(child));
+            else blocks.add(child.closest('p,li') || child);
+          }
         }
       }
       if (!records) add(document.body);
@@ -2688,11 +2765,11 @@
       });
       lastObservedMaxConvWidthCss = readLiveMaxConvWidthCss();
       if (document.head && typeof MutationObserver === 'function') {
-        headStyleObserver = new MutationObserver(checkLiveMaxConvWidthChange);
+        headStyleObserver = new MutationObserver(scheduleLiveMaxConvWidthCheck);
         headStyleObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
       }
       if (document.documentElement && typeof MutationObserver === 'function') {
-        docStyleObserver = new MutationObserver(checkLiveMaxConvWidthChange);
+        docStyleObserver = new MutationObserver(scheduleLiveMaxConvWidthCheck);
         docStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
       }
       scan();
@@ -2715,9 +2792,15 @@
       }
       clearCapturedFiles();
       thumbCache.clear();
+      thumbCache._totalBytes = 0;
       videoPosterCache.clear();
       pending.clear();
       posterPending.clear();
+      if (styleCheckRaf != null) {
+        if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(styleCheckRaf); } catch { } }
+        try { clearTimeout(styleCheckRaf); } catch { }
+        styleCheckRaf = null;
+      }
       if (resizeRaf != null) {
         if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(resizeRaf); } catch { } }
         try { clearTimeout(resizeRaf); } catch { }
