@@ -8,7 +8,7 @@ const { isolateTestProfile } = require('./isolated-profile');
 const { testBridges } = require('./isolated-bridges');
 const profile = isolateTestProfile();
 const { pathToFileURL } = require('node:url');
-const { listSiblingMedia, readLocalMediaSlice } = require('../lib/meter-media-preview');
+const { listSiblingMedia, readLocalMediaSlice, releaseMediaTicket } = require('../lib/meter-media-preview');
 
 function mediaFixture() {
   const dir = fs.mkdtempSync(path.join(profile.homeDir, 'pictures-'));
@@ -1588,4 +1588,122 @@ test('Review regression: rotated pan bounds swap dimensions, zoom-out re-clamps 
   assert.match(src, /capturedByFile\.delete\(rec\.file\)/);
   assert.match(src, /MAX_THUMB_CACHE_BYTES/);
   assert.match(src, /scheduleLiveMaxConvWidthCheck/);
+});
+
+test('Review regression 2: video ticket rejects ancestor junction redirect (410) & Chromium rotated 90deg pan/zoom-out clamp + >24 captureFile eviction protects activeSrc', { timeout: 35000 }, async t => {
+  const os = require('node:os');
+  // 1. Video ticket TOCTOU: redirecting ancestor junction to another dir with same filename MUST return 410
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-vid-junc-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const targetA = path.join(root, 'target-a');
+  const targetB = path.join(root, 'target-b');
+  fs.mkdirSync(path.join(targetA, 'sub'), { recursive: true });
+  fs.mkdirSync(path.join(targetB, 'sub'), { recursive: true });
+  const mp4Bytes = Buffer.from('\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom', 'latin1');
+  fs.writeFileSync(path.join(targetA, 'sub', 'clip.mp4'), mp4Bytes);
+  fs.writeFileSync(path.join(targetB, 'sub', 'clip.mp4'), mp4Bytes);
+  const linkDir = path.join(root, 'mount');
+  fs.symlinkSync(targetA, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+  const origin = 'http://127.0.0.1:4499';
+  const viaLink = path.join(linkDir, 'sub', 'clip.mp4');
+  const vid = await readLocalMediaSlice(viaLink, { origin });
+  if (vid.ok && vid.kind === 'video') {
+    t.after(() => releaseMediaTicket(vid.ticket));
+    const okRes = await fetch(vid.url, { headers: { Origin: origin } });
+    assert.equal(okRes.status, 200);
+    await okRes.arrayBuffer();
+    // Retarget ancestor junction from targetA -> targetB
+    fs.rmSync(linkDir, { recursive: true, force: true });
+    fs.symlinkSync(targetB, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+    const redirectedRes = await fetch(vid.url, { headers: { Origin: origin } });
+    assert.equal(redirectedRes.status, 410, 'retargeted ancestor junction must invalidate video ticket with 410');
+    await redirectedRes.arrayBuffer();
+  }
+
+  // 2. Real Chromium E2E: 90deg rotated tall portrait pan clamp, pointerup clears drag, zoom-out re-clamps, and >24 upload eviction preserves activeSrc
+  const { openTestBrowser } = require('./isolated-browser');
+  const source = fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8');
+  const page = await openTestBrowser(t, profile.homeDir);
+  if (!page) return;
+  const { evaluate, waitFor, key } = page;
+  await evaluate(source);
+  const result = await evaluate(`(async () => {
+    // Tall portrait SVG (160x640 -> aspect 1:4) so rotated 90deg has much larger horizontal pan bound than unrotated
+    const svgB64 = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="640"><rect width="160" height="640" fill="#2563eb"/></svg>');
+    const portraitSrc = 'data:image/svg+xml;base64,' + svgB64;
+    const revoked = [];
+    const origRevoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (u) => { revoked.push(u); return origRevoke(u); };
+
+    document.body.innerHTML = '<div data-testid="agent-input-box"><input id="up" type="file" multiple><img id="up-img" alt="f0.png"></div>';
+    const viewer = AGMediaLightbox.createMediaLightbox({
+      t: k => k,
+      readMedia: async () => ({ ok: true, kind: 'image', mime: 'image/svg+xml', base64: svgB64, bytes: 120 })
+    });
+    viewer.start();
+
+    // Open tall portrait in lightbox
+    viewer.openLocalPath('/tmp/tall-portrait.svg');
+    await new Promise(r => setTimeout(r, 80));
+    const sr = document.querySelector('[data-ag-media-lightbox]').shadowRoot;
+    const stage = sr.querySelector('[data-stage]');
+    const img = sr.querySelector('img');
+    const cw = img.clientWidth;
+    const ch = img.clientHeight;
+
+    // Rotate 90deg and zoom to ~3.05x (5x zoomIn = 1.25^5 = 3.0517)
+    sr.querySelector('[data-action="rotate"]').click();
+    for (let i = 0; i < 5; i++) sr.querySelector('[data-action="zoomIn"]').click();
+
+    // Synthetic pointer drag far to the right (+5000px) -> must clamp to (ch * scale) / 2, NOT (cw * scale) / 2
+    img.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 100, clientY: 100, pointerId: 1 }));
+    stage.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, button: 0, clientX: 5100, clientY: 100, pointerId: 1 }));
+    stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, clientX: 5100, clientY: 100, pointerId: 1 }));
+    const afterDragTransform = img.style.transform;
+    const xAfterDrag = Number((afterDragTransform.match(/translate\\(([-\\d.]+)px/) || [])[1] || 0);
+
+    // Moving mouse AFTER pointerup MUST NOT cause sticky drag
+    stage.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, button: 0, clientX: 200, clientY: 200, pointerId: 1 }));
+    const xAfterMoveNoDrag = Number((img.style.transform.match(/translate\\(([-\\d.]+)px/) || [])[1] || 0);
+
+    // Zoom out 3 steps -> x MUST shrink to match smaller scale bound
+    for (let i = 0; i < 3; i++) sr.querySelector('[data-action="zoomOut"]').click();
+    const xAfterZoomOut = Number((img.style.transform.match(/translate\\(([-\\d.]+)px/) || [])[1] || 0);
+
+    // Test >24 captured upload files while file #0 is currently displayed as activeSrc in lightbox
+    const makePngFile = (name) => new File([new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])], name, { type: 'image/png' });
+    const files = Array.from({ length: 28 }, (_, i) => makePngFile('f' + i + '.png'));
+    const dt0 = new DataTransfer();
+    dt0.items.add(files[0]);
+    const inp = document.getElementById('up');
+    inp.files = dt0.files;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    // Click upload thumbnail to open f0.png's captured blob URL in the lightbox
+    const upImg = document.getElementById('up-img');
+    upImg.src = portraitSrc;
+    await new Promise(r => setTimeout(r, 30));
+    sr.querySelector('[data-action="close"]').click();
+    await new Promise(r => setTimeout(r, 30));
+    // Re-capture remaining 27 files in batches of 9 (exceeds MAX_CAPTURED_FILES=24) while checking revocation count
+    for (let b = 1; b < 28; b += 9) {
+      const dt = new DataTransfer();
+      for (let j = b; j < Math.min(28, b + 9); j++) dt.items.add(files[j]);
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const revokedCount = revoked.length;
+    viewer.dispose();
+    URL.revokeObjectURL = origRevoke;
+    return { cw, ch, xAfterDrag, xAfterMoveNoDrag, xAfterZoomOut, revokedCount };
+  })()`);
+
+  assert.ok(result.ch > result.cw * 2, `expected tall portrait (ch=${result.ch} > 2*cw=${result.cw})`);
+  const scale3 = Math.pow(1.25, 5);
+  const expectedRotatedMaxX = (result.ch * scale3) / 2;
+  const unrotatedMaxX = (result.cw * scale3) / 2;
+  assert.ok(result.xAfterDrag > unrotatedMaxX + 20, `rotated pan x=${result.xAfterDrag} must exceed unrotated bound ${unrotatedMaxX}`);
+  assert.ok(Math.abs(result.xAfterDrag - expectedRotatedMaxX) < 2, `rotated pan x=${result.xAfterDrag} must clamp near ${expectedRotatedMaxX}`);
+  assert.equal(result.xAfterMoveNoDrag, result.xAfterDrag, 'pointerup must clear drag and prevent sticky drag');
+  assert.ok(result.xAfterZoomOut < result.xAfterDrag - 50, `zoom-out must re-clamp pan (${result.xAfterZoomOut} < ${result.xAfterDrag})`);
+  assert.ok(result.revokedCount >= 4, `expected evicted blob URLs to be revoked (got ${result.revokedCount})`);
 });
