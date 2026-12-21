@@ -264,6 +264,27 @@ test('Wave 3: bounded loopback HTML preview ticket streams full HTML with CSP, b
   const rGit = await fetch(`${ticket.origin}/preview/${ticket.token}/.git/HEAD`);
   assert.equal(rGit.status, 403);
 
+  // Interior symlink/junction inside baseDir pointing to .git MUST also be rejected with 403
+  const gitAlias = path.join(tmp, 'pub-leak');
+  fs.symlinkSync(path.join(tmp, '.git'), gitAlias, process.platform === 'win32' ? 'junction' : 'dir');
+  const rGitAlias = await fetch(`${ticket.origin}/preview/${ticket.token}/pub-leak/HEAD`);
+  assert.equal(rGitAlias.status, 403);
+
+  // Static ticket MUST NEVER escalate CSP to allow scripts via untrusted ?scripts=1 query param
+  const rEscalated = await fetch(`${ticket.url}?scripts=1`);
+  assert.equal(rEscalated.status, 200);
+  assert.match(rEscalated.headers.get('content-security-policy') || '', /script-src 'none'/);
+  assert.match(rEscalated.headers.get('content-security-policy') || '', /connect-src 'none'/);
+
+  // Explicitly authorized script ticket DOES grant isolated loopback script CSP
+  const scriptTicket = await wsFs.createHtmlPreviewTicket(htmlFile, { allowLocalReadOnly: true, allowScripts: true, useCollectorRoots: false });
+  assert.equal(scriptTicket.ok, true);
+  assert.equal(scriptTicket.allowScripts, true);
+  const rScriptsOk = await fetch(`${scriptTicket.url}?scripts=1`);
+  assert.equal(rScriptsOk.status, 200);
+  assert.match(rScriptsOk.headers.get('content-security-policy') || '', /script-src 'self'/);
+  wsFs.releaseHtmlPreviewTicket(scriptTicket.token);
+
   // Missing Host header (raw HTTP/1.0) MUST be rejected with 403
   const netMod = require('node:net');
   const u2 = new URL(ticket.url);
@@ -287,4 +308,191 @@ test('Wave 3: bounded loopback HTML preview ticket streams full HTML with CSP, b
   assert.equal(rel.released, true);
   const rAfter = await fetch(ticket.url);
   assert.equal(rAfter.status, 404);
+});
+
+test('PR5B regression 2: Windows backslash parent dir rename/move/trash sync, async saveTab typing preservation, mid-flight ticket release & junction dedupe', async () => {
+  const auxMod = require('../src/renderer/aux-file-tabs');
+  const makeMiniEl = (tag = 'div') => {
+    const attrs = new Map();
+    const listeners = new Map();
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      nodeType: 1,
+      children: [],
+      parentElement: null,
+      style: { cssText: '' },
+      hidden: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      isConnected: true,
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        if (!listeners.has(type)) return;
+        listeners.set(type, listeners.get(type).filter(f => f !== fn));
+      },
+      dispatch(type, ev = {}) {
+        for (const fn of listeners.get(type) || []) fn(ev);
+      },
+      appendChild(c) {
+        c.parentElement = el;
+        el.children.push(c);
+        return c;
+      },
+      append(...nodes) { for (const n of nodes) el.appendChild(n); },
+      insertBefore(c, ref) {
+        c.parentElement = el;
+        const idx = el.children.indexOf(ref);
+        if (idx >= 0) el.children.splice(idx, 0, c);
+        else el.children.push(c);
+        return c;
+      },
+      remove() {
+        if (el.parentElement) {
+          el.parentElement.children = el.parentElement.children.filter(x => x !== el);
+          el.parentElement = null;
+        }
+      },
+      attachShadow() {
+        el.shadowRoot = makeMiniEl('#shadow');
+        return el.shadowRoot;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const match = (n) => {
+          if (sel === '.root') return n.className === 'root';
+          if (sel === '[data-testid="ag-aux-text-editor"]') return n.getAttribute('data-testid') === 'ag-aux-text-editor';
+          if (sel === '[data-testid="ag-aux-save-file"]') return n.getAttribute('data-testid') === 'ag-aux-save-file';
+          if (sel === '[data-ag-aux-file-tab-wrap="true"]') return n.getAttribute('data-ag-aux-file-tab-wrap') === 'true';
+          if (sel === '[data-ag-aux-native-occluded="true"]') return n.getAttribute('data-ag-aux-native-occluded') === 'true';
+          return false;
+        };
+        const walk = (root) => {
+          for (const c of root.children) {
+            if (match(c)) out.push(c);
+            walk(c);
+          }
+        };
+        walk(el);
+        return out;
+      },
+      querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+      closest() { return null; }
+    };
+    return el;
+  };
+
+  const stripEl = makeMiniEl('div');
+  stripEl.setAttribute('data-side-panel-strip', 'true');
+  const bodyEl = makeMiniEl('div');
+  bodyEl.setAttribute('data-side-panel-body', 'true');
+  const doc = {
+    createElement: makeMiniEl,
+    querySelector(sel) {
+      if (sel.includes('data-side-panel-strip')) return stripEl;
+      if (sel.includes('data-side-panel-body')) return bodyEl;
+      return null;
+    },
+    querySelectorAll(sel) {
+      return [...stripEl.querySelectorAll(sel), ...bodyEl.querySelectorAll(sel)];
+    }
+  };
+  const win = { getComputedStyle: () => ({ position: 'relative' }) };
+
+  let resolveWrite;
+  let resolveTicket;
+  const releasedTokens = [];
+  const createdTicketCalls = [];
+  const ctrl = auxMod.createAuxFileTabsController({
+    document: doc,
+    window: win,
+    getConversationKey: () => 'conv-win-1',
+    onReadFile: async ({ path: p }) => {
+      // Simulate junction alias C:\link\app.js resolving to D:\ws\src\app.js
+      const real = p.startsWith('C:\\link\\') ? p.replace('C:\\link\\', 'D:\\ws\\src\\') : p;
+      const name = real.split(/[\\/]/).pop();
+      return {
+        ok: true,
+        realPath: real,
+        workspaceRoot: 'D:\\ws',
+        name,
+        ext: path.extname(name),
+        content: 'v1',
+        mtimeMs: 1000,
+        sizeBytes: 2,
+        editable: true,
+        isBinary: false
+      };
+    },
+    onWriteFile: () => new Promise(r => { resolveWrite = r; }),
+    onWorkspaceFs: async (req) => {
+      if (req.action === 'createHtmlPreviewTicket') {
+        createdTicketCalls.push(req);
+        return new Promise(r => { resolveTicket = r; });
+      }
+      if (req.action === 'releaseHtmlPreviewTicket') {
+        releasedTokens.push(req.token);
+        return { ok: true, released: true };
+      }
+      return { ok: true };
+    }
+  });
+
+  // 1. Open Windows file + reopen via junction alias -> deduplicates to single tab
+  const r1 = await ctrl.openFile('D:\\ws\\src\\app.js', { workspaceRoot: 'D:\\ws' });
+  assert.equal(r1.ok, true);
+  const rDup = await ctrl.openFile('C:\\link\\app.js', { workspaceRoot: 'D:\\ws' });
+  assert.equal(rDup.reused, true);
+  assert.equal(ctrl.getTabs().length, 1);
+
+  // 2. Async saveTab: user continues typing while write is in-flight -> tab MUST remain dirty after save resolves
+  const host = ctrl.getBodyHost();
+  const ta = host.shadowRoot.querySelector('[data-testid="ag-aux-text-editor"]');
+  ta.value = 'v2-saved';
+  ta.dispatch('input');
+  assert.equal(ctrl.getTabs()[0].dirty, true);
+  const saveBtn = host.shadowRoot.querySelector('[data-testid="ag-aux-save-file"]');
+  saveBtn.dispatch('click');
+  // User types v3 BEFORE write finishes
+  const taDuringSave = host.shadowRoot.querySelector('[data-testid="ag-aux-text-editor"]');
+  taDuringSave.value = 'v3-unsaved';
+  taDuringSave.dispatch('input');
+  resolveWrite({ ok: true, mtimeMs: 2000, sizeBytes: 8 });
+  await new Promise(r => setImmediate(r));
+  assert.equal(ctrl.getTabs()[0].dirty, true, 'typing during async save must keep tab dirty');
+
+  // 3. Windows backslash parent directory rename & move & trash propagate to descendant tabs
+  ctrl.handleWorkspaceFileMutated({ ok: true, action: 'rename', oldPath: 'D:\\ws\\src', realPath: 'D:\\ws\\lib', name: 'lib' });
+  assert.equal(ctrl.getTabs()[0].realPath, 'D:\\ws\\lib\\app.js');
+  ctrl.handleWorkspaceFileMutated({ ok: true, action: 'move', items: [{ oldPath: 'D:\\ws\\lib', realPath: 'D:\\ws\\pkg\\lib', name: 'lib' }] });
+  assert.equal(ctrl.getTabs()[0].realPath, 'D:\\ws\\pkg\\lib\\app.js');
+  // Dirty tab under trashed Windows directory stays open (marked deleted) rather than silently discarded; clean tab closes
+  ctrl.handleWorkspaceFileMutated({ ok: true, action: 'trash', realPath: 'D:\\ws\\pkg' });
+  assert.equal(ctrl.getTabs().length, 1);
+
+  // Open a clean Windows child file and trash its parent -> auto-closes
+  await ctrl.openFile('D:\\ws\\clean-dir\\note.txt', { workspaceRoot: 'D:\\ws' });
+  assert.equal(ctrl.getTabs().length, 2);
+  ctrl.handleWorkspaceFileMutated({ ok: true, action: 'trash', realPath: 'D:\\ws\\clean-dir' });
+  assert.equal(ctrl.getTabs().length, 1);
+
+  // 4. Mid-flight close of HTML tab releases orphaned preview ticket immediately when createHtmlPreviewTicket resolves
+  const htmlOpenPromise = ctrl.openFile('D:\\ws\\demo.html', { workspaceRoot: 'D:\\ws' });
+  await new Promise(r => setImmediate(r));
+  const htmlTab = ctrl.getTabs().find(t => t.name === 'demo.html');
+  assert.ok(htmlTab);
+  ctrl.closeTab(htmlTab.id, true);
+  resolveTicket({ ok: true, token: 'orphan-tok-123', url: 'http://127.0.0.1:12345/preview/orphan-tok-123/demo.html', allowScripts: false });
+  await htmlOpenPromise;
+  assert.ok(releasedTokens.includes('orphan-tok-123'), 'orphaned HTML preview ticket must be released on mid-flight tab close');
+
+  ctrl.dispose();
 });

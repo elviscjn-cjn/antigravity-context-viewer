@@ -2268,7 +2268,7 @@
         :host([data-panel-tone="light"]) .card, :host([data-theme="light"]:not([data-panel-tone="dark"])) .card {
           background: var(--ag-panel-popover-bg, #ffffff); color: var(--ag-host-fg, #18181b);
           border-color: var(--ag-host-control-border, rgba(15,23,42,0.18)); }
-        h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+        h3 { margin: 0 0 8px; font-size: 14px; font-weight: 500; }
         p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--ag-host-fg-secondary, inherit); overflow-wrap: anywhere; }
         input { width: 100%; padding: 7px 10px; border-radius: 7px; font-size: 13px; margin-bottom: 6px;
           background: var(--ag-panel-row-bg, rgba(128,128,128,0.12)); color: inherit;

@@ -533,3 +533,82 @@ test('Review regression: unsafe system/drive workspaceRoot blocked, UTF-8 bounda
     assert.equal(MAIN_CAPABILITIES[cap], true, `MAIN_CAPABILITIES.${cap} must be true`);
   }
 });
+
+test('Review regression 2: EXDEV file/dir move, EXDEV EEXIST never deletes pre-existing target, and batch parent+child move deduplicates cleanly', async (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-pr5a-exdev-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+
+  const ws = path.join(base, 'ws');
+  const dstDir = path.join(ws, 'dst');
+  fs.mkdirSync(dstDir, { recursive: true });
+
+  // 1. Mocked EXDEV single-file move succeeds via verified copy + unlink
+  const exFile = path.join(ws, 'cross.txt');
+  fs.writeFileSync(exFile, 'cross-drive-payload', 'utf8');
+  const exdevFs = Object.assign(Object.create(fs), {
+    renameSync() {
+      const err = new Error('EXDEV: cross-device link not permitted');
+      err.code = 'EXDEV';
+      throw err;
+    }
+  });
+  const okExdev = await wsFs.handleWorkspaceFsAction(
+    { action: 'move', paths: [exFile], destDir: dstDir },
+    { workspaceRoots: [ws], useCollectorRoots: false, fsImpl: exdevFs }
+  );
+  assert.equal(okExdev.ok, true);
+  assert.equal(fs.existsSync(exFile), false);
+  assert.equal(fs.readFileSync(path.join(dstDir, 'cross.txt'), 'utf8'), 'cross-drive-payload');
+
+  // 2. Mocked EXDEV directory move returns cross_device_unsupported without deleting source
+  const exSubDir = path.join(ws, 'sub-dir');
+  fs.mkdirSync(exSubDir, { recursive: true });
+  fs.writeFileSync(path.join(exSubDir, 'keep.txt'), 'keep', 'utf8');
+  const dirExdev = await wsFs.handleWorkspaceFsAction(
+    { action: 'move', paths: [exSubDir], destDir: dstDir },
+    { workspaceRoots: [ws], useCollectorRoots: false, fsImpl: exdevFs }
+  );
+  assert.equal(dirExdev.ok, false);
+  assert.equal(dirExdev.errorCode, 'cross_device_unsupported');
+  assert.equal(fs.existsSync(path.join(exSubDir, 'keep.txt')), true);
+
+  // 3. EXDEV + concurrent EEXIST on copyFileSync MUST NOT unlink the pre-existing target file
+  const raceSrc = path.join(ws, 'race.txt');
+  const raceDst = path.join(dstDir, 'race.txt');
+  fs.writeFileSync(raceSrc, 'from-src', 'utf8');
+  let unlinkedPaths = [];
+  const raceExdevFs = Object.assign(Object.create(fs), {
+    renameSync() {
+      // Simulate another writer creating raceDst right before copyFileSync runs
+      fs.writeFileSync(raceDst, 'pre-existing-precious-data', 'utf8');
+      const err = new Error('EXDEV');
+      err.code = 'EXDEV';
+      throw err;
+    },
+    unlinkSync(p) {
+      unlinkedPaths.push(p);
+      return fs.unlinkSync(p);
+    }
+  });
+  const raceRes = await wsFs.handleWorkspaceFsAction(
+    { action: 'move', paths: [raceSrc], destDir: dstDir },
+    { workspaceRoots: [ws], useCollectorRoots: false, fsImpl: raceExdevFs }
+  );
+  assert.equal(raceRes.ok, false);
+  assert.equal(raceRes.errorCode, 'already_exists');
+  assert.equal(fs.readFileSync(raceDst, 'utf8'), 'pre-existing-precious-data', 'pre-existing target must never be deleted on EEXIST');
+  assert.equal(fs.readFileSync(raceSrc, 'utf8'), 'from-src', 'source must remain intact');
+  assert.equal(unlinkedPaths.length, 0);
+
+  // 4. Batch move containing both a parent directory and its own child file succeeds cleanly without ENOENT
+  const batchParent = path.join(ws, 'parent-batch');
+  const batchChild = path.join(batchParent, 'nested.txt');
+  fs.mkdirSync(batchParent, { recursive: true });
+  fs.writeFileSync(batchChild, 'nested-content', 'utf8');
+  const batchRes = await wsFs.handleWorkspaceFsAction(
+    { action: 'move', paths: [batchParent, batchChild], destDir: dstDir },
+    { workspaceRoots: [ws], useCollectorRoots: false }
+  );
+  assert.equal(batchRes.ok, true);
+  assert.equal(fs.readFileSync(path.join(dstDir, 'parent-batch', 'nested.txt'), 'utf8'), 'nested-content');
+});
