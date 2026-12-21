@@ -206,7 +206,7 @@
       cursor: pointer;
       outline: none;
       box-sizing: border-box;
-      transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, opacity 120ms ease;
+      transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, opacity 120ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
       transform: none !important;
     }
     .ag-aux-qs-btn:hover:not(:disabled) {
@@ -310,6 +310,7 @@
     @media (prefers-reduced-motion: reduce) {
       .ag-aux-qs-btn {
         transition: none !important;
+        animation: none !important;
       }
     }
   `;
@@ -334,7 +335,7 @@
       overflow: hidden;
       background: transparent;
       color: var(--secondary-foreground, #9d9d9d);
-      transition: background-color 120ms ease, color 120ms ease;
+      transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease, transform 120ms ease;
       -webkit-app-region: no-drag;
       user-select: none;
     }
@@ -358,6 +359,7 @@
       color: var(--muted-foreground, #9d9da3);
       cursor: pointer;
       align-self: center;
+      transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease, transform 120ms ease;
       -webkit-app-region: no-drag;
     }
     .ag-aux-native-plus:hover {
@@ -408,7 +410,7 @@
       cursor: pointer;
       outline: none;
       text-align: left;
-      transition: opacity 120ms ease, color 120ms ease;
+      transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease, transform 120ms ease;
     }
     .ag-aux-native-tab-btn:active {
       opacity: 0.86;
@@ -449,7 +451,7 @@
       cursor: pointer;
       outline: none;
       flex-shrink: 0;
-      transition: opacity 120ms ease, background-color 120ms ease;
+      transition: opacity 120ms ease, background-color 120ms ease, transform 120ms ease;
     }
     .ag-aux-native-tab-close:hover {
       opacity: 1;
@@ -530,7 +532,7 @@
       text-align: left;
       cursor: pointer;
       outline: none;
-      transition: background-color 120ms ease, color 120ms ease;
+      transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease, transform 120ms ease;
     }
     .ag-aux-new-tab-card:hover {
       background: var(--muted, rgba(255, 255, 255, 0.07));
@@ -561,6 +563,7 @@
       .ag-aux-native-plus,
       .ag-aux-new-tab-card {
         transition: none !important;
+        animation: none !important;
       }
     }
   `;
@@ -863,6 +866,8 @@
    */
   function createNativeAuxTabCoexistenceController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
+    const win = deps.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const isDocHidden = () => Boolean(doc?.visibilityState === 'hidden' || doc?.hidden === true);
     let lang = resolveLang(deps.lang);
     let tabOpen = deps.initialTabOpen !== false;
     let active = Boolean(deps.initialActive);
@@ -877,8 +882,19 @@
     let lastActiveNativeTabId = '';
     let lastActiveNativeKind = 'unknown';
     let lastVisualSig = '';
+    let lastSyncDomSig = '';
+    let skippedSyncCount = 0;
     let occludedNodes = new Set();
     let plusMenuTimers = [];
+    let stripMutationObserver = null;
+    let stripResizeObserver = null;
+    let observedStripEl = null;
+    let stripObserverRafId = 0;
+    let hiddenResumeRafId = 0;
+    let pendingHiddenSync = false;
+    let visibilityBound = false;
+    let isInternalSyncing = false;
+    let lastSyncTarget = { auxEl: null, pluginHostEl: null, mainChatWidthPx: null };
     let disposed = false;
 
     function clearPlusMenuTimers() {
@@ -886,6 +902,131 @@
         try { clearTimeout(tid); } catch { }
       }
       plusMenuTimers = [];
+    }
+
+    function cancelStripObserverRaf() {
+      if (stripObserverRafId) {
+        try { win?.cancelAnimationFrame?.(stripObserverRafId); } catch { }
+        stripObserverRafId = 0;
+      }
+    }
+
+    function cancelHiddenResumeRaf() {
+      if (hiddenResumeRafId) {
+        try { win?.cancelAnimationFrame?.(hiddenResumeRafId); } catch { }
+        hiddenResumeRafId = 0;
+      }
+    }
+
+    function flushHiddenSync() {
+      hiddenResumeRafId = 0;
+      if (disposed || isDocHidden() || !pendingHiddenSync) return;
+      pendingHiddenSync = false;
+      lastSyncDomSig = '';
+      lastVisualSig = '';
+      const targetAux = lastSyncTarget.auxEl || currentScopeEl;
+      const targetHost = lastSyncTarget.pluginHostEl || deps.getPluginHost?.() || null;
+      if (targetAux) {
+        sync(targetAux, targetHost, {
+          lang,
+          mainChatWidthPx: lastSyncTarget.mainChatWidthPx,
+          forceImmediate: true
+        });
+      }
+    }
+
+    const onDocumentVisibilityChange = () => {
+      if (disposed) return;
+      if (isDocHidden()) {
+        cancelStripObserverRaf();
+        cancelHiddenResumeRaf();
+        return;
+      }
+      if (!pendingHiddenSync || hiddenResumeRafId) return;
+      if (typeof win?.requestAnimationFrame === 'function') {
+        hiddenResumeRafId = win.requestAnimationFrame(flushHiddenSync);
+      } else {
+        flushHiddenSync();
+      }
+    };
+
+    function ensureVisibilityListener() {
+      if (visibilityBound || !doc || typeof doc.addEventListener !== 'function') return;
+      visibilityBound = true;
+      doc.addEventListener('visibilitychange', onDocumentVisibilityChange);
+    }
+
+    function detachVisibilityListener() {
+      if (!visibilityBound || !doc || typeof doc.removeEventListener !== 'function') return;
+      visibilityBound = false;
+      try { doc.removeEventListener('visibilitychange', onDocumentVisibilityChange); } catch { }
+    }
+
+    function disconnectStripObservers() {
+      cancelStripObserverRaf();
+      try { stripMutationObserver?.disconnect?.(); } catch { }
+      try { stripResizeObserver?.disconnect?.(); } catch { }
+      stripMutationObserver = null;
+      stripResizeObserver = null;
+      observedStripEl = null;
+    }
+
+    function handleStripObservedChange() {
+      if (disposed || isInternalSyncing) return;
+      if (isDocHidden()) {
+        cancelStripObserverRaf();
+        pendingHiddenSync = true;
+        return;
+      }
+      if (stripObserverRafId) return;
+      const runObservedSync = () => {
+        stripObserverRafId = 0;
+        if (disposed || isInternalSyncing) return;
+        if (isDocHidden()) {
+          pendingHiddenSync = true;
+          return;
+        }
+        const targetAux = lastSyncTarget.auxEl || currentScopeEl;
+        if (!targetAux) return;
+        sync(targetAux, lastSyncTarget.pluginHostEl || deps.getPluginHost?.() || null, {
+          lang,
+          mainChatWidthPx: lastSyncTarget.mainChatWidthPx
+        });
+      };
+      if (typeof win?.requestAnimationFrame === 'function') {
+        stripObserverRafId = win.requestAnimationFrame(runObservedSync);
+      } else {
+        runObservedSync();
+      }
+    }
+
+    function ensureStripObservers(stripEl) {
+      if (!stripEl) return;
+      if (observedStripEl === stripEl && (stripMutationObserver || stripResizeObserver)) return;
+      disconnectStripObservers();
+      observedStripEl = stripEl;
+      const MO = deps.MutationObserver || win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      const RO = deps.ResizeObserver || win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (typeof MO === 'function') {
+        try {
+          stripMutationObserver = new MO(handleStripObservedChange);
+          stripMutationObserver.observe(stripEl, {
+            childList: true,
+            attributes: true,
+            attributeFilter: ['data-active-tab-id', 'class', 'hidden', 'style']
+          });
+        } catch {
+          stripMutationObserver = null;
+        }
+      }
+      if (typeof RO === 'function') {
+        try {
+          stripResizeObserver = new RO(handleStripObservedChange);
+          stripResizeObserver.observe(stripEl);
+        } catch {
+          stripResizeObserver = null;
+        }
+      }
     }
 
     function ensureNativeStyles() {
@@ -1068,10 +1209,16 @@
       const wasActive = active && tabOpen;
       tabOpen = true;
       active = true;
-      updateTabVisuals();
-      const hostNode = pluginHostEl || deps.getPluginHost?.() || null;
-      applyBodyOcclusion(currentBodyEl, hostNode, true);
-      if (currentStripEl) ensureNativePlusButtonProtected(currentStripEl);
+      lastSyncDomSig = '';
+      isInternalSyncing = true;
+      try {
+        updateTabVisuals();
+        const hostNode = pluginHostEl || deps.getPluginHost?.() || null;
+        applyBodyOcclusion(currentBodyEl, hostNode, true);
+        if (currentStripEl) ensureNativePlusButtonProtected(currentStripEl);
+      } finally {
+        isInternalSyncing = false;
+      }
       if (!wasActive) {
         notifyStateChange(reason);
       } else if (typeof deps.onEnsureVisible === 'function') {
@@ -1086,9 +1233,15 @@
       const wasOpen = tabOpen;
       active = false;
       if (closeTab) tabOpen = false;
-      updateTabVisuals();
-      applyBodyOcclusion(currentBodyEl, deps.getPluginHost?.() || null, false);
-      if (currentStripEl) ensureNativePlusButtonProtected(currentStripEl);
+      lastSyncDomSig = '';
+      isInternalSyncing = true;
+      try {
+        updateTabVisuals();
+        applyBodyOcclusion(currentBodyEl, deps.getPluginHost?.() || null, false);
+        if (currentStripEl) ensureNativePlusButtonProtected(currentStripEl);
+      } finally {
+        isInternalSyncing = false;
+      }
       if (wasActive || (closeTab && wasOpen)) {
         notifyStateChange(reason);
       }
@@ -1303,109 +1456,231 @@
     function sync(auxEl, pluginHostEl = null, opts = {}) {
       if (disposed || !doc) return { supported: false, active: false };
       if (opts.lang) lang = resolveLang(opts.lang);
+      if (auxEl) lastSyncTarget.auxEl = auxEl;
+      if (pluginHostEl) lastSyncTarget.pluginHostEl = pluginHostEl;
+      if (opts.mainChatWidthPx !== undefined) lastSyncTarget.mainChatWidthPx = opts.mainChatWidthPx;
+      ensureVisibilityListener();
+
+      if (isDocHidden() && !opts.forceImmediate) {
+        if (typeof opts.forceActive === 'boolean') {
+          active = opts.forceActive;
+          if (active) tabOpen = true;
+        }
+        pendingHiddenSync = true;
+        return {
+          supported: Boolean(currentStripEl && currentBodyEl),
+          scopeEl: currentScopeEl,
+          stripEl: currentStripEl,
+          bodyEl: currentBodyEl,
+          tabOpen,
+          active: Boolean(active && tabOpen),
+          stageEl: tabStageEl,
+          hibernated: true
+        };
+      }
+
       const info = detectNativeAuxPanelStructure(auxEl, doc);
       if (!info.supported) {
         return { ...info, active: false, tabOpen };
       }
 
-      ensureNativeStyles();
-
-      if (currentStripEl !== info.stripEl) {
-        detachStripListeners();
-        currentStripEl = info.stripEl;
-        lastVisualSig = '';
-        currentStripEl.addEventListener('click', onStripClick, true);
-      }
-      if (currentBodyEl !== info.bodyEl) {
-        restoreOccludedHostNodes();
-        currentBodyEl = info.bodyEl;
-      }
-      currentScopeEl = info.scopeEl;
-
-      // 若宿主自己切换了 activeTabId（例如快捷键、命令面板或点击了其他原生页签），自动把控制权还给宿主原生视图
-      if (lastActiveNativeTabId && info.activeNativeTabId && info.activeNativeTabId !== lastActiveNativeTabId && active && !opts.forceActive) {
-        active = false;
-        notifyStateChange('host-active-tab-changed');
-      }
-      lastActiveNativeTabId = info.activeNativeTabId;
-      lastActiveNativeKind = info.activeNativeKind;
-
-      if (typeof opts.forceActive === 'boolean') {
-        active = opts.forceActive;
-        if (active) tabOpen = true;
-      }
-
-      // 将原生风格 ContextMeter 页签挂载到 stripEl（紧邻 `+` 按钮之前，不移除/隐藏/覆盖末尾原生 `+` 按钮）
-      if (!tabWrapEl) {
-        buildNativeTabDom();
-      }
-      const protectedPlus = ensureNativePlusButtonProtected(info.stripEl, info.plusBtn);
-      const mountParent = protectedPlus && protectedPlus.parentElement === info.stripEl
-        ? info.stripEl
-        : (info.tabsScrollEl || info.stripEl);
-      const refNode = (protectedPlus && protectedPlus.parentElement === mountParent)
-        ? protectedPlus
-        : (mountParent === info.stripEl && info.dragSpacer ? info.dragSpacer : null);
-      const siblings = Array.isArray(mountParent.children) ? mountParent.children : Array.from(mountParent.children || []);
-      const tabIdx = siblings.indexOf(tabWrapEl);
-      const refIdx = refNode ? siblings.indexOf(refNode) : -1;
-      const needsInsertBeforeRef = Boolean(
-        refNode && refNode.parentElement === mountParent && (tabWrapEl.parentElement !== mountParent || (refIdx >= 0 && tabIdx > refIdx))
-      );
-      if (needsInsertBeforeRef && typeof mountParent.insertBefore === 'function') {
-        mountParent.insertBefore(tabWrapEl, refNode);
-      } else if (tabWrapEl.parentElement !== mountParent) {
-        if (refNode && refNode.parentElement === mountParent && typeof mountParent.insertBefore === 'function') {
-          mountParent.insertBefore(tabWrapEl, refNode);
-        } else {
-          mountParent.appendChild(tabWrapEl);
-        }
-      }
-      ensureNativePlusButtonProtected(info.stripEl, protectedPlus);
-      syncFallbackPlusButton(protectedPlus);
-
-      // 将 pluginHostEl 挂入 bodyEl 内部自有 data-om-aux-stage 容器（与 Swarm / Browser 同级，不挤压聊天区或遮挡 stripEl）
-      const hostNode = pluginHostEl || deps.getPluginHost?.() || null;
-      if (hostNode) {
-        ensureTabStageInBody(info.bodyEl, hostNode);
-      }
-
-      updateTabVisuals();
-      applyBodyOcclusion(info.bodyEl, hostNode, Boolean(active && tabOpen));
-      syncPlusMenuLaunchers(info);
+      isInternalSyncing = true;
       try {
-        const splitRoot = info.scopeEl?.closest?.('[data-testid="aux-pane-split"]');
-        if (splitRoot && Array.isArray( Array.from(splitRoot.children || []) )) {
-          let hasOverlaid = false;
-          for (const slot of Array.from(splitRoot.children || [])) {
-            if (slot?.getAttribute?.('data-split-overlaid') === 'true') hasOverlaid = true;
-            const sizedChild = slot?.querySelector?.(':scope > [data-split-sized]');
-            const closedInside = Boolean(sizedChild && sizedChild.querySelector?.('[data-side-panel-open="false"]'));
-            if (closedInside) {
-              if (slot.getAttribute?.('data-ag-aux-hidden-closed') !== 'true') slot.setAttribute?.('data-ag-aux-hidden-closed', 'true');
-            } else if (slot?.getAttribute?.('data-ag-aux-hidden-closed') === 'true') {
-              slot.removeAttribute?.('data-ag-aux-hidden-closed');
+        ensureNativeStyles();
+
+        if (currentStripEl !== info.stripEl) {
+          detachStripListeners();
+          currentStripEl = info.stripEl;
+          lastVisualSig = '';
+          lastSyncDomSig = '';
+          currentStripEl.addEventListener('click', onStripClick, true);
+        }
+        if (currentBodyEl !== info.bodyEl) {
+          restoreOccludedHostNodes();
+          currentBodyEl = info.bodyEl;
+          lastSyncDomSig = '';
+        }
+        currentScopeEl = info.scopeEl;
+        ensureStripObservers(info.stripEl);
+
+        // 若宿主自己切换了 activeTabId（例如快捷键、命令面板或点击了其他原生页签），自动把控制权还给宿主原生视图
+        if (lastActiveNativeTabId && info.activeNativeTabId && info.activeNativeTabId !== lastActiveNativeTabId && active && !opts.forceActive) {
+          active = false;
+          lastSyncDomSig = '';
+          notifyStateChange('host-active-tab-changed');
+        }
+        lastActiveNativeTabId = info.activeNativeTabId;
+        lastActiveNativeKind = info.activeNativeKind;
+
+        if (typeof opts.forceActive === 'boolean') {
+          active = opts.forceActive;
+          if (active) tabOpen = true;
+        }
+
+        const hostNode = pluginHostEl || deps.getPluginHost?.() || null;
+        const isTabActive = Boolean(active && tabOpen);
+        const candPlus = info.plusBtn;
+        const candMountParent = candPlus && candPlus.parentElement === info.stripEl
+          ? info.stripEl
+          : (info.tabsScrollEl || info.stripEl);
+        const candRefNode = (candPlus && candPlus.parentElement === candMountParent)
+          ? candPlus
+          : (candMountParent === info.stripEl && info.dragSpacer ? info.dragSpacer : null);
+        const candSiblings = Array.isArray(candMountParent.children) ? candMountParent.children : Array.from(candMountParent.children || []);
+        const candTabIdx = tabWrapEl ? candSiblings.indexOf(tabWrapEl) : -1;
+        const candRefIdx = candRefNode ? candSiblings.indexOf(candRefNode) : -1;
+        const candNeedsInsert = Boolean(
+          !tabWrapEl
+          || tabWrapEl.parentElement !== candMountParent
+          || (candRefNode && candRefNode.parentElement === candMountParent && candRefIdx >= 0 && candTabIdx > candRefIdx)
+        );
+        const bodyChildren = Array.from(info.bodyEl.children || []);
+        const plusHealthy = candPlus
+          ? (!candPlus.hidden
+            && candPlus.getAttribute?.('data-ag-aux-native-occluded') === null
+            && (!candPlus.style || (candPlus.style.display !== 'none' && candPlus.style.visibility !== 'hidden' && candPlus.style.opacity !== '0' && candPlus.style.pointerEvents !== 'none'))
+            && !fallbackPlusEl)
+          : (Boolean(fallbackPlusEl && tabWrapEl && fallbackPlusEl.parentElement === tabWrapEl.parentElement && fallbackPlusEl.previousElementSibling === tabWrapEl) === Boolean(tabOpen));
+        const hostHealthy = !hostNode || (
+          hostNode.parentElement === info.bodyEl
+          && hostNode.getAttribute?.('data-om-aux-stage') === 'tab'
+          && hostNode.hidden === !isTabActive
+          && hostNode.getAttribute?.('data-aux-native-tab-active') === (isTabActive ? 'true' : 'false')
+        );
+        const stripAttrHealthy = isTabActive
+          ? info.stripEl.getAttribute?.('data-ag-cm-tab-active') === 'true'
+          : info.stripEl.getAttribute?.('data-ag-cm-tab-active') === null;
+        const launcherCardHealthy = !info.newTabViewEl || Boolean(info.newTabViewEl.querySelector?.('[data-testid="new-tab-card-context-meter"]'));
+        const anchorClassicMenu = typeof doc.querySelector === 'function'
+          ? doc.querySelector('[data-testid="side-panel-plus-open-file"], [data-testid="side-panel-plus-new-preview"]')
+          : null;
+        const classicMenuHealthy = !anchorClassicMenu?.parentElement || Boolean(anchorClassicMenu.parentElement.querySelector?.('[data-testid="side-panel-plus-context-meter"]'));
+        const nextSyncDomSig = [
+          tabOpen ? 1 : 0,
+          isTabActive ? 1 : 0,
+          lang,
+          info.activeNativeTabId,
+          info.activeNativeKind,
+          info.nativeTabs.length,
+          bodyChildren.length,
+          candPlus ? 1 : 0,
+          info.newTabViewEl ? 1 : 0
+        ].join('|');
+
+        if (
+          !candNeedsInsert
+          && tabWrapEl
+          && tabWrapEl.isConnected !== false
+          && tabWrapEl.hidden === !tabOpen
+          && tabWrapEl.getAttribute?.('data-active') === (isTabActive ? 'true' : 'false')
+          && plusHealthy
+          && hostHealthy
+          && stripAttrHealthy
+          && launcherCardHealthy
+          && classicMenuHealthy
+          && nextSyncDomSig === lastSyncDomSig
+        ) {
+          skippedSyncCount += 1;
+          return {
+            ...info,
+            tabOpen,
+            active: isTabActive,
+            stageEl: tabStageEl,
+            skippedDomWrite: true,
+            preserveNativeWidth: shouldPreserveNativeAuxWidth(info, opts.mainChatWidthPx)
+          };
+        }
+
+        // 将原生风格 ContextMeter 页签挂载到 stripEl（紧邻 `+` 按钮之前，不移除/隐藏/覆盖末尾原生 `+` 按钮）
+        if (!tabWrapEl) {
+          buildNativeTabDom();
+        }
+        const protectedPlus = ensureNativePlusButtonProtected(info.stripEl, info.plusBtn);
+        const mountParent = protectedPlus && protectedPlus.parentElement === info.stripEl
+          ? info.stripEl
+          : (info.tabsScrollEl || info.stripEl);
+        const refNode = (protectedPlus && protectedPlus.parentElement === mountParent)
+          ? protectedPlus
+          : (mountParent === info.stripEl && info.dragSpacer ? info.dragSpacer : null);
+        const siblings = Array.isArray(mountParent.children) ? mountParent.children : Array.from(mountParent.children || []);
+        const tabIdx = siblings.indexOf(tabWrapEl);
+        const refIdx = refNode ? siblings.indexOf(refNode) : -1;
+        const needsInsertBeforeRef = Boolean(
+          refNode && refNode.parentElement === mountParent && (tabWrapEl.parentElement !== mountParent || (refIdx >= 0 && tabIdx > refIdx))
+        );
+        if (needsInsertBeforeRef && typeof mountParent.insertBefore === 'function') {
+          mountParent.insertBefore(tabWrapEl, refNode);
+        } else if (tabWrapEl.parentElement !== mountParent) {
+          if (refNode && refNode.parentElement === mountParent && typeof mountParent.insertBefore === 'function') {
+            mountParent.insertBefore(tabWrapEl, refNode);
+          } else {
+            mountParent.appendChild(tabWrapEl);
+          }
+        }
+        ensureNativePlusButtonProtected(info.stripEl, protectedPlus);
+        syncFallbackPlusButton(protectedPlus);
+
+        // 将 pluginHostEl 挂入 bodyEl 内部自有 data-om-aux-stage 容器（与 Swarm / Browser 同级，不挤压聊天区或遮挡 stripEl）
+        if (hostNode) {
+          ensureTabStageInBody(info.bodyEl, hostNode);
+        }
+
+        updateTabVisuals();
+        applyBodyOcclusion(info.bodyEl, hostNode, isTabActive);
+        syncPlusMenuLaunchers(info);
+        try {
+          const splitRoot = info.scopeEl?.closest?.('[data-testid="aux-pane-split"]');
+          if (splitRoot && Array.isArray( Array.from(splitRoot.children || []) )) {
+            let hasOverlaid = false;
+            for (const slot of Array.from(splitRoot.children || [])) {
+              if (slot?.getAttribute?.('data-split-overlaid') === 'true') hasOverlaid = true;
+              const sizedChild = slot?.querySelector?.(':scope > [data-split-sized]');
+              const closedInside = Boolean(sizedChild && sizedChild.querySelector?.('[data-side-panel-open="false"]'));
+              if (closedInside) {
+                if (slot.getAttribute?.('data-ag-aux-hidden-closed') !== 'true') slot.setAttribute?.('data-ag-aux-hidden-closed', 'true');
+              } else if (slot?.getAttribute?.('data-ag-aux-hidden-closed') === 'true') {
+                slot.removeAttribute?.('data-ag-aux-hidden-closed');
+              }
+            }
+            if (hasOverlaid) {
+              if (splitRoot.getAttribute?.('data-ag-has-overlaid') !== 'true') splitRoot.setAttribute?.('data-ag-has-overlaid', 'true');
+            } else if (splitRoot.getAttribute?.('data-ag-has-overlaid') === 'true') {
+              splitRoot.removeAttribute?.('data-ag-has-overlaid');
             }
           }
-          if (hasOverlaid) {
-            if (splitRoot.getAttribute?.('data-ag-has-overlaid') !== 'true') splitRoot.setAttribute?.('data-ag-has-overlaid', 'true');
-          } else if (splitRoot.getAttribute?.('data-ag-has-overlaid') === 'true') {
-            splitRoot.removeAttribute?.('data-ag-has-overlaid');
-          }
-        }
-      } catch { }
+        } catch { }
 
-      return {
-        ...info,
-        tabOpen,
-        active: Boolean(active && tabOpen),
-        stageEl: tabStageEl,
-        preserveNativeWidth: shouldPreserveNativeAuxWidth(info, opts.mainChatWidthPx)
-      };
+        const refreshedBodyCount = Array.from(info.bodyEl.children || []).length;
+        lastSyncDomSig = [
+          tabOpen ? 1 : 0,
+          isTabActive ? 1 : 0,
+          lang,
+          info.activeNativeTabId,
+          info.activeNativeKind,
+          info.nativeTabs.length,
+          refreshedBodyCount,
+          protectedPlus ? 1 : 0,
+          info.newTabViewEl ? 1 : 0
+        ].join('|');
+
+        return {
+          ...info,
+          tabOpen,
+          active: isTabActive,
+          stageEl: tabStageEl,
+          preserveNativeWidth: shouldPreserveNativeAuxWidth(info, opts.mainChatWidthPx)
+        };
+      } finally {
+        isInternalSyncing = false;
+      }
     }
 
     function unmount(opts = {}) {
       clearPlusMenuTimers();
+      cancelStripObserverRaf();
+      cancelHiddenResumeRaf();
+      disconnectStripObservers();
+      detachVisibilityListener();
       detachStripListeners();
       restoreOccludedHostNodes();
       const hostNode = deps.getPluginHost?.() || null;
@@ -1443,7 +1718,10 @@
       currentScopeEl = null;
       currentStripEl = null;
       currentBodyEl = null;
+      lastSyncTarget = { auxEl: null, pluginHostEl: null, mainChatWidthPx: null };
+      pendingHiddenSync = false;
       lastVisualSig = '';
+      lastSyncDomSig = '';
     }
 
     function destroy() {
@@ -1465,7 +1743,10 @@
         activeNativeKind: lastActiveNativeKind,
         occludedCount: occludedNodes.size,
         hasStrip: Boolean(currentStripEl),
-        hasBody: Boolean(currentBodyEl)
+        hasBody: Boolean(currentBodyEl),
+        pendingHiddenSync,
+        skippedSyncCount,
+        disposed
       }),
       unmount,
       destroy
@@ -1500,7 +1781,52 @@
     let btnSwap = null;
     let dividerEl = null;
     let lastAppliedDomSig = '';
+    let skippedDomApplyCount = 0;
+    let qsPendingHiddenSync = false;
+    let qsHiddenResumeRafId = 0;
+    let qsVisibilityBound = false;
     let disposed = false;
+    const win = deps.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const isQsDocHidden = () => Boolean(doc?.visibilityState === 'hidden' || doc?.hidden === true);
+
+    function cancelQsHiddenRaf() {
+      if (qsHiddenResumeRafId) {
+        try { win?.cancelAnimationFrame?.(qsHiddenResumeRafId); } catch { }
+        qsHiddenResumeRafId = 0;
+      }
+    }
+
+    const onQsVisibilityChange = () => {
+      if (disposed) return;
+      if (isQsDocHidden()) {
+        cancelQsHiddenRaf();
+        return;
+      }
+      if (!qsPendingHiddenSync || qsHiddenResumeRafId) return;
+      const flushQs = () => {
+        qsHiddenResumeRafId = 0;
+        if (disposed || isQsDocHidden() || !qsPendingHiddenSync) return;
+        qsPendingHiddenSync = false;
+        applyStateToDom(true);
+      };
+      if (typeof win?.requestAnimationFrame === 'function') {
+        qsHiddenResumeRafId = win.requestAnimationFrame(flushQs);
+      } else {
+        flushQs();
+      }
+    };
+
+    function bindQsVisibility() {
+      if (qsVisibilityBound || !doc || typeof doc.addEventListener !== 'function') return;
+      qsVisibilityBound = true;
+      doc.addEventListener('visibilitychange', onQsVisibilityChange);
+    }
+
+    function unbindQsVisibility() {
+      if (!qsVisibilityBound || !doc || typeof doc.removeEventListener !== 'function') return;
+      qsVisibilityBound = false;
+      try { doc.removeEventListener('visibilitychange', onQsVisibilityChange); } catch { }
+    }
 
     function ensureStyle(targetRoot) {
       if (!doc) return;
@@ -1518,8 +1844,12 @@
       headOrRoot.appendChild(style);
     }
 
-    function applyStateToDom() {
+    function applyStateToDom(forceImmediate = false) {
       if (!barEl || disposed) return;
+      if (!forceImmediate && lastAppliedDomSig && isQsDocHidden()) {
+        qsPendingHiddenSync = true;
+        return;
+      }
       const isNativeNonBrowser = Boolean(
         state.nativeViewKind && !/^(browser|context|plugin|both|empty)$/i.test(state.nativeViewKind)
       );
@@ -1530,6 +1860,7 @@
       const nextDomSig = `${shouldHide ? 1 : 0}|${state.mode}|${state.paneOrder}|${state.layoutMode}|${state.lang}|${showSwap ? 1 : 0}`;
       // 已挂载且有效状态签名未变：严格零属性/文本/类名重写短路
       if (lastAppliedDomSig === nextDomSig && barEl.isConnected !== false) {
+        skippedDomApplyCount += 1;
         return;
       }
       lastAppliedDomSig = nextDomSig;
@@ -1706,7 +2037,8 @@
 
       hostContainer = container;
       container.appendChild(barEl);
-      applyStateToDom();
+      bindQsVisibility();
+      applyStateToDom(true);
       return barEl;
     }
 
@@ -1744,6 +2076,9 @@
     }
 
     function unmount() {
+      cancelQsHiddenRaf();
+      unbindQsVisibility();
+      qsPendingHiddenSync = false;
       if (barEl) {
         try { barEl.removeEventListener('keydown', onKeyDown); } catch { }
         try { barEl.remove?.(); } catch { }
@@ -1767,7 +2102,13 @@
       mount,
       sync,
       dispatchAction,
-      getState: () => ({ ...state, canSplit: state.availableWidth >= minSplitWidth }),
+      getState: () => ({
+        ...state,
+        canSplit: state.availableWidth >= minSplitWidth,
+        pendingHiddenSync: qsPendingHiddenSync,
+        skippedDomApplyCount,
+        disposed
+      }),
       unmount,
       destroy
     };
