@@ -832,6 +832,7 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
       'meter-session-export.js': ['isValidConversationId', 'normalizeExportFormat', 'normalizeExportAccentColor'],
       'meter-file-reveal.js': ['parseLocalFileTarget', 'inspectRevealTarget'],
       'meter-workspace-fs.js': ['handleWorkspaceFsAction', 'readWorkspaceFile', 'writeWorkspaceFile', 'createHtmlPreviewTicket', 'releaseHtmlPreviewTicket'],
+      'meter-media-preview.js': ['readLocalMediaSlice', 'listSiblingMedia', 'releaseMediaTicket'],
       'macos-binary-utils.js': ['isMachO64Buffer', 'parseMachO64'],
       'wsl-bridge-utils.js': ['detectWslRuntime', 'windowsPathToWslPath', 'wslPathToWindowsUncPath'],
       'local-api.js': ['connect', 'connectOrigin', 'createReadHotPathCache']

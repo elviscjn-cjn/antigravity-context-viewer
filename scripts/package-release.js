@@ -64,6 +64,7 @@ const COMMON_FILES = [
   'meter-session-export.js',
   'meter-file-reveal.js',
   'meter-workspace-fs.js',
+  'meter-media-preview.js',
   'autostart.js',
   'macos-binary-utils.js',
   'wsl-bridge-utils.js',

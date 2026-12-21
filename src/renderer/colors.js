@@ -1770,6 +1770,7 @@ function syncHostAccentCssVar(opts = {}) {
     if (typeof modalTopHost !== 'undefined' && modalTopHost && typeof syncHostSettingsThemeAttrs === 'function') {
       syncHostSettingsThemeAttrs(modalTopHost);
     }
+    mediaLightboxCtrl?.setTheme?.();
   } catch { }
   return tokens.accent;
 }
@@ -1779,6 +1780,12 @@ function applyHostThemeConfigSnapshot(res) {
   try {
     if (typeof window !== 'undefined') window.__AGHostThemeConfig = res;
   } catch { }
+  if (res.conversationWidth !== undefined) {
+    try {
+      const explicitWidth = res.hasExplicitConversationWidth === false ? null : res.conversationWidth;
+      mediaLightboxCtrl?.setConfig?.({ conversationWidth: explicitWidth });
+    } catch { }
+  }
   const nextSeedsDark = normalizeIncomingSeedDict(res.seedsDark);
   const nextSeedsLight = normalizeIncomingSeedDict(res.seedsLight);
   const nextLight = normalizeHex(res.accentLight || nextSeedsLight?.primary || '') || null;
@@ -1946,6 +1953,11 @@ function fanoutThemeToAllSurfaces(activeThemeOverride, opts = {}) {
   try {
     if (typeof contextMenuHubCtrl !== 'undefined' && contextMenuHubCtrl) {
       contextMenuHubCtrl.setTheme?.(activeTheme);
+    }
+  } catch { }
+  try {
+    if (typeof mediaLightboxCtrl !== 'undefined' && mediaLightboxCtrl) {
+      mediaLightboxCtrl.setTheme?.(activeTheme);
     }
   } catch { }
   try {

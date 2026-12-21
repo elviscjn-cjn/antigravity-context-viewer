@@ -4615,7 +4615,32 @@ svg[hidden] {
         </div>
       </dialog>
 
+      <div id="ag-ns-row-inline-media" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-inlineMediaMode" class="ag-ns-row-title" data-i18n="media.title">对话内直接渲染本地图片链接</div>
+          <div id="ag-ns-desc-inlineMediaMode" class="ag-ns-row-desc" data-i18n="media.desc">折叠时只显示数量。展开后读取可见的本机图片，每张最多 20 MiB。</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-inlineMediaMode" aria-describedby="ag-ns-desc-inlineMediaMode" data-ag-ns-seg="inlineMediaMode">
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="expanded" data-value="expanded" data-i18n="media.expanded">展开</button>
+            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="collapsed" data-value="collapsed" data-i18n="media.collapsed">折叠</button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="off" data-value="off" data-i18n="media.off">关闭</button>
+          </div>
+        </div>
+      </div>
 
+      <div id="ag-ns-row-file-lightbox-enabled" class="ag-ns-row is-switch-row" data-switch-row="fileLightboxEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-fileLightboxEnabled" class="ag-ns-row-title" data-i18n="media.lightbox.title">启用图片与视频灯箱预览</div>
+          <div id="ag-ns-desc-fileLightboxEnabled" class="ag-ns-row-desc" data-i18n="media.lightbox.desc">点击媒体链接、聊天附件或双击文件树图片视频时使用增强灯箱查看；关闭后完全放行宿主原生预览，独立于上方内联渲染设置。</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-fileLightboxEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="fileLightboxEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-fileLightboxEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="fileLightboxEnabled" aria-labelledby="ag-ns-title-fileLightboxEnabled" aria-describedby="ag-ns-desc-fileLightboxEnabled"></button>
+          </div>
+        </div>
+      </div>
       <div id="ag-ns-row-code-collapse-enabled" class="ag-ns-row is-switch-row" data-switch-row="codeCollapseEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-codeCollapseEnabled" class="ag-ns-row-title" data-i18n="settings.codeCollapse.title">长代码块自动折叠</div>
@@ -10362,6 +10387,17 @@ svg[hidden] {
     var hgLegacyKeepOffBtn = byId(root, 'ag-ns-btn-host-guard-legacy-keepoff');
     if (hgLegacyKeepOffBtn) hgLegacyKeepOffBtn.disabled = Boolean(status.hostGuardBusy);
 
+    var inlineMediaRow = byId(root, 'ag-ns-row-inline-media');
+    if (inlineMediaRow) {
+      inlineMediaRow.hidden = settings.inlineMediaAvailable === false;
+      var mediaModes = inlineMediaRow.querySelectorAll?.('[data-ag-ns-seg] button') || [];
+      mediaModes.forEach(function (btn) { btn.disabled = settings.savingInlineMediaMode === true; });
+    }
+    var fileLightboxRow = byId(root, 'ag-ns-row-file-lightbox-enabled');
+    if (fileLightboxRow) {
+      fileLightboxRow.hidden = settings.inlineMediaAvailable === false;
+    }
+
     var cacheDesc = byId(root, 'ag-ns-cache-size-desc');
     if (cacheDesc && status.cacheDescText) cacheDesc.textContent = status.cacheDescText;
 
@@ -15926,6 +15962,7 @@ svg[hidden] {
     var capKey = [
       caps.toolsAvailable === true ? 1 : 0,
       caps.profileHomeEnabled !== false ? 1 : 0,
+      caps.inlineMediaAvailable !== false ? 1 : 0,
       tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function' ? 1 : 0,
       dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function' ? 1 : 0,
       hasCustomTranslator ? 1 : 0
@@ -16339,6 +16376,24 @@ svg[hidden] {
       targetId: 'ag-ns-row-ws-tree-single-click-tab',
       keywords: ['single click', 'new tab', 'file tree', '单击', '新标签页']
     });
+    if (caps.inlineMediaAvailable !== false) {
+      add({
+        id: 'cvSession.inlineMediaMode',
+        label: tx('media.title', 'Show local image links inline in chat'),
+        description: tx('media.desc', ''),
+        subpage: 'session',
+        targetId: 'ag-ns-row-inline-media',
+        keywords: ['image', 'preview', 'video', 'gallery', '图片', '内联', '画廊']
+      });
+      add({
+        id: 'cvSession.fileLightboxEnabled',
+        label: tx('media.lightbox.title', 'Enable image & video lightbox preview'),
+        description: tx('media.lightbox.desc', ''),
+        subpage: 'session',
+        targetId: 'ag-ns-row-file-lightbox-enabled',
+        keywords: ['lightbox', 'image', 'video', 'native preview', '灯箱', '图片', '视频', '原生预览']
+      });
+    }
     add({
       id: 'cvSession.codeCollapseEnabled',
       label: tx('settings.codeCollapse.title', 'Auto-collapse long code blocks'),
