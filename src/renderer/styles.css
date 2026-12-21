@@ -1315,7 +1315,7 @@
       stroke: var(--ag-pace-4, #ef4444);
     }
 
-    :host([data-theme="light"]) #badge-quota,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) #badge-quota,
     :host([data-panel-tone="light"]) #badge-quota {
       --ag-pace-1: #16a34a;
       --ag-pace-2: #10b981;
@@ -21636,7 +21636,7 @@
     .fsp-x { display: inline-block; width: 14px; text-align: center; border-radius: 3px; }
     .fsp-x:hover { background: rgba(128, 128, 128, 0.25); }
 
-    .fsp-fsbar { display: none; align-items: center; gap: 6px; padding: 5px 8px 6px; box-sizing: border-box; background: var(--fsp-fsbar-bg); border-top: 1px solid rgba(91, 147, 248, 0.3); white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
+    .fsp-fsbar { display: none; align-items: center; flex-wrap: nowrap; gap: 6px; padding: 5px 8px 6px; box-sizing: border-box; background: var(--fsp-fsbar-bg); border-top: 1px solid rgba(91, 147, 248, 0.3); white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
     .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar { display: block !important; width: 4px !important; height: 4px !important; }
     .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
     .fsp-fsbar[data-native-scrollbar="true"]::-webkit-scrollbar-track,
@@ -21756,7 +21756,7 @@
     .fsp-catpill.fsp-on, .fsp-catpill:hover { border-color: var(--fsp-b); background: rgba(91, 147, 248, 0.16); color: var(--fsp-fg-strong); }
     .fsp-catpill:active { transform: scale(0.98); }
     .fsp-est-tag { padding: 0 5px; border-radius: 4px; background: rgba(224, 168, 60, 0.18); color: var(--fsp-a); font-size: 10px; }
-    .fsp-pstrip { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 5px 0 5px; box-sizing: border-box; border-top: 1px solid var(--fsp-ln); overflow-x: auto; overflow-y: hidden; white-space: nowrap; font-size: 10px; }
+    .fsp-pstrip { flex: none; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; margin-top: 6px; padding: 5px 0 5px; box-sizing: border-box; border-top: 1px solid var(--fsp-ln); overflow-x: auto; overflow-y: hidden; white-space: nowrap; font-size: 10px; }
     .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar { display: block !important; width: 4px !important; height: 4px !important; }
     .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
     .fsp-pstrip[data-native-scrollbar="true"]::-webkit-scrollbar-track,

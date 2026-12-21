@@ -197,7 +197,12 @@
       const oklabMatch = s.match(/^oklab\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/)]+)(?:\s*\/\s*([^\s)]+))?\s*\)$/);
       if (oklabMatch) {
         const L = parseOklabLightness(oklabMatch[1]);
-        const parseAB = (t) => { const v = parseFloat(t); return String(t).endsWith('%') ? (v / 100) * 0.4 : v; };
+        const parseAB = (t) => {
+          const st = String(t || '').trim().toLowerCase();
+          if (st === 'none') return 0;
+          const v = parseFloat(st);
+          return st.endsWith('%') ? (v / 100) * 0.4 : v;
+        };
         const aCh = parseAB(oklabMatch[2]);
         const bCh = parseAB(oklabMatch[3]);
         const alpha = parseAlphaToken(oklabMatch[4]);
@@ -208,8 +213,8 @@
       const oklchMatch = s.match(/^oklch\(\s*([^\s,/]+)\s+([^\s,/]+)\s+([^\s,/)]+)(?:\s*\/\s*([^\s)]+))?\s*\)$/);
       if (oklchMatch) {
         const L = parseOklabLightness(oklchMatch[1]);
-        const rawC = String(oklchMatch[2]).trim();
-        const C = rawC.endsWith('%') ? (parseFloat(rawC) / 100) * 0.4 : parseFloat(rawC);
+        const rawC = String(oklchMatch[2]).trim().toLowerCase();
+        const C = rawC === 'none' ? 0 : (rawC.endsWith('%') ? (parseFloat(rawC) / 100) * 0.4 : parseFloat(rawC));
         const H = parseAngleDeg(oklchMatch[3]);
         const alpha = parseAlphaToken(oklchMatch[4]);
         if (![L, C, H, alpha].every(Number.isFinite) || alpha <= 0.01) return null;
@@ -217,34 +222,124 @@
         const rgb = oklabToRgbArr(L, C * Math.cos(rad), C * Math.sin(rad));
         return [rgb[0], rgb[1], rgb[2], alpha];
       }
+      // Pure-JS color-mix(in srgb, <c1> [<p1>%], <c2> [<p2>%]) parser (0 DOM probes)
+      if (/^color-mix\(\s*in\s+srgb\s*,/i.test(s) && s.endsWith(')')) {
+        const inner = s.slice(s.indexOf(',') + 1, -1).trim();
+        let depth = 0;
+        let splitAt = -1;
+        for (let i = 0; i < inner.length; i++) {
+          const ch = inner[i];
+          if (ch === '(') depth += 1;
+          else if (ch === ')') depth -= 1;
+          else if (ch === ',' && depth === 0) { splitAt = i; break; }
+        }
+        if (splitAt > 0) {
+          const parsePart = (part) => {
+            const pt = part.trim();
+            const mTrail = pt.match(/^(.+?)\s+([0-9.]+)%$/);
+            const mLead = !mTrail ? pt.match(/^([0-9.]+)%\s+(.+)$/) : null;
+            const cExpr = (mTrail ? mTrail[1] : (mLead ? mLead[2] : pt)).trim();
+            const pct = mTrail ? parseFloat(mTrail[2]) : (mLead ? parseFloat(mLead[1]) : null);
+            const rgba = /^transparent$/i.test(cExpr) ? [0, 0, 0, 0] : parseColor(cExpr);
+            return rgba ? { rgba, pct } : null;
+          };
+          const a = parsePart(inner.slice(0, splitAt));
+          const b = parsePart(inner.slice(splitAt + 1));
+          if (a && b) {
+            let p1 = a.pct;
+            let p2 = b.pct;
+            if (p1 == null && p2 == null) { p1 = 50; p2 = 50; }
+            else if (p1 == null) p1 = Math.max(0, 100 - p2);
+            else if (p2 == null) p2 = Math.max(0, 100 - p1);
+            const sum = p1 + p2;
+            if (sum > 0) {
+              const alphaScale = sum < 100 ? sum / 100 : 1;
+              const w1 = p1 / sum;
+              const w2 = p2 / sum;
+              const a1 = a.rgba[3];
+              const a2 = b.rgba[3];
+              const premulA = w1 * a1 + w2 * a2;
+              const outA = clamp(premulA * alphaScale, 0, 1);
+              if (outA <= 0.001) return null;
+              const r = premulA > 0 ? Math.round((w1 * a1 * a.rgba[0] + w2 * a2 * b.rgba[0]) / premulA) : 0;
+              const g = premulA > 0 ? Math.round((w1 * a1 * a.rgba[1] + w2 * a2 * b.rgba[1]) / premulA) : 0;
+              const bl = premulA > 0 ? Math.round((w1 * a1 * a.rgba[2] + w2 * a2 * b.rgba[2]) / premulA) : 0;
+              return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(bl, 0, 255), outA];
+            }
+          }
+        }
+      }
       return null;
+    }
+
+    function expandCssVarsPure(expr, readVarFn, depth = 0, seen = null) {
+      if (!expr || typeof expr !== 'string' || typeof readVarFn !== 'function' || depth > 6) return expr;
+      if (!/var\s*\(/i.test(expr)) return expr;
+      const visited = seen || new Set();
+      let out = '';
+      let i = 0;
+      while (i < expr.length) {
+        const idx = expr.slice(i).search(/var\s*\(/i);
+        if (idx < 0) { out += expr.slice(i); break; }
+        const start = i + idx;
+        out += expr.slice(i, start);
+        const openParen = expr.indexOf('(', start);
+        let d = 1;
+        let j = openParen + 1;
+        while (j < expr.length && d > 0) {
+          if (expr[j] === '(') d += 1;
+          else if (expr[j] === ')') d -= 1;
+          j += 1;
+        }
+        if (d !== 0) { out += expr.slice(start); break; }
+        const body = expr.slice(openParen + 1, j - 1);
+        let commaAt = -1;
+        let bd = 0;
+        for (let k = 0; k < body.length; k++) {
+          if (body[k] === '(') bd += 1;
+          else if (body[k] === ')') bd -= 1;
+          else if (body[k] === ',' && bd === 0) { commaAt = k; break; }
+        }
+        const varName = (commaAt >= 0 ? body.slice(0, commaAt) : body).trim();
+        const fallback = commaAt >= 0 ? body.slice(commaAt + 1).trim() : '';
+        let replacement = '';
+        if (/^--[a-zA-Z0-9_-]+$/.test(varName) && !visited.has(varName)) {
+          const val = String(readVarFn(varName) || '').trim();
+          if (val) {
+            const nextSeen = new Set(visited);
+            nextSeen.add(varName);
+            replacement = expandCssVarsPure(val, readVarFn, depth + 1, nextSeen);
+          }
+        }
+        if (!replacement && fallback) {
+          replacement = expandCssVarsPure(fallback, readVarFn, depth + 1, visited);
+        }
+        out += replacement || expr.slice(start, j);
+        i = j;
+      }
+      return out;
     }
 
     function resolveCssColorWithProbe(raw, doc, win, readVarFn = null) {
       if (!raw || typeof raw !== 'string') return null;
       const trimmed = raw.trim();
       if (!trimmed || /^(?:transparent|none|rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0(?:\.0+)?\s*\)|rgb\(\s*0\s+0\s+0\s*\/\s*0%?\s*\))$/i.test(trimmed)) return null;
-      if (PARSED_COLOR_CACHE.has(trimmed)) {
+      const expanded = (typeof readVarFn === 'function' && /var\s*\(/i.test(trimmed))
+        ? expandCssVarsPure(trimmed, readVarFn).trim()
+        : trimmed;
+      if (!expanded || /^(?:transparent|none)$/i.test(expanded)) return null;
+      const isDynamic = /\bvar\s*\(|\bcurrentcolor\b/i.test(expanded);
+      if (!isDynamic && PARSED_COLOR_CACHE.has(expanded)) {
         perfStats.cacheHits += 1;
-        const hit = PARSED_COLOR_CACHE.get(trimmed);
+        const hit = PARSED_COLOR_CACHE.get(expanded);
         return hit ? hit.slice() : null;
       }
-      const direct = parseColor(trimmed);
+      const direct = parseColor(expanded);
       if (direct) {
         perfStats.pureJsHits += 1;
-        return cacheParsedColor(trimmed, direct);
+        return isDynamic ? direct : cacheParsedColor(expanded, direct);
       }
-      // Pure-JS var(--x, fallback) expansion avoids synchronous DOM probe layout thrashing
-      const varMatch = trimmed.match(/^var\(\s*(--[a-zA-Z0-9_-]+)\s*(?:,\s*([^)]+))?\)$/);
-      if (varMatch && typeof readVarFn === 'function') {
-        const resolved = readVarFn(varMatch[1]);
-        const parsedVar = parseColor(resolved) || (varMatch[2] ? parseColor(varMatch[2]) : null);
-        if (parsedVar) {
-          perfStats.pureJsHits += 1;
-          return parsedVar;
-        }
-      }
-      // Rare fallback (e.g. complex color-mix() not yet cached) — cached in LRU so repeated switches stay at 0 probes
+      // Rare fallback (e.g. non-srgb color-mix / light-dark) — never cache dynamic var()/currentColor across themes!
       try {
         if (!doc || !win || typeof win.getComputedStyle !== 'function' || typeof doc.createElement !== 'function') return null;
         const container = doc.body || doc.documentElement;
@@ -260,9 +355,10 @@
           doc.__agTriColorProbe = probe;
         }
         probe.style.color = '';
-        probe.style.color = trimmed;
+        probe.style.color = expanded;
         const computed = win.getComputedStyle(probe)?.color || '';
-        return cacheParsedColor(trimmed, parseColor(computed));
+        const parsed = parseColor(computed);
+        return isDynamic ? parsed : cacheParsedColor(expanded, parsed);
       } catch {
         return null;
       }

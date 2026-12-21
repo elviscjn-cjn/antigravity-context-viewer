@@ -104,6 +104,22 @@ test('Wave R4: pure-JS OKLab/OKLCH/sRGB/HSL/var() color parsing achieves 0 DOM p
     const tokens = mod.readHostTokens({ ownerDocument: fakeDoc, parentElement: null }, { document: fakeDoc, window: fakeWin, mode: 'dark' });
     assert.ok(tokens && tokens.surface && tokens.accent);
   }
+  // Verify chained var(--a)->var(--b)->hex and dynamic color-mix(... var(--foreground)) never pollute cache across theme switches (0 DOM probes)
+  let dynFg = 'rgb(240, 240, 240)';
+  const dynVars = { '--border': 'color-mix(in srgb, var(--foreground) 15%, transparent)', '--primary': 'var(--brand)', '--brand': '#e11d48' };
+  const dynWin = {
+    getComputedStyle: () => ({
+      backgroundColor: 'rgba(0, 0, 0, 0)',
+      color: dynFg,
+      getPropertyValue: (k) => k === '--foreground' ? dynFg : (dynVars[k] || '')
+    })
+  };
+  const dTok = mod.readHostTokens({ ownerDocument: fakeDoc, parentElement: null }, { document: fakeDoc, window: dynWin, mode: 'dark' });
+  assert.deepEqual([...dTok.border.slice(0, 3)], [240, 240, 240]);
+  assert.deepEqual([...dTok.accent.slice(0, 3)], [225, 29, 72]);
+  dynFg = 'rgb(20, 20, 20)';
+  const lTok = mod.readHostTokens({ ownerDocument: fakeDoc, parentElement: null }, { document: fakeDoc, window: dynWin, mode: 'light' });
+  assert.deepEqual([...lTok.border.slice(0, 3)], [20, 20, 20], 'color-mix(... var(--foreground)) must NOT return stale dark border after switching to light');
   assert.equal(probeCreated, 0, 'modern CSS color parsing must create 0 DOM probes');
   assert.equal(mod.getPerfStats().domProbeCount, 0, 'domProbeCount must remain 0');
 });
@@ -138,6 +154,10 @@ test('Wave R4: hidden panels incur 0 redraws on theme switch & syncHostThemeSurf
     };
   };
   const hiddenPanelEl = { isConnected: true, hidden: true, style: { display: 'none' }, getAttribute: () => null, classList: { contains: () => false } };
+  const visibleFspInnerEl = { isConnected: true, hidden: false, style: { display: '' }, getAttribute: () => null, classList: { contains: () => false } };
+  let fspFactoryCalls = 0;
+  let realFspRedraws = 0;
+  let overlayProbeOut = '#1e1e1e';
   const sb = vm.createContext({
     console, Math, Number, String, Boolean, Array, Object, JSON, Map, Set, WeakMap, RegExp, Date, Promise,
     parseInt, parseFloat, isNaN, isFinite,
@@ -145,10 +165,11 @@ test('Wave R4: hidden panels incur 0 redraws on theme switch & syncHostThemeSurf
     clearTimeout: () => {},
     state: { disposed: false },
     host: makeEl(hostStyle),
-    panelOpen: false,
     hostSettingsModalOpen: false,
     lastComputedQuotaView: { ok: true },
-    el: (id) => (id === 'panel' || id === 'quota-board') ? hiddenPanelEl : null,
+    // Production contract: #panel and #panel-quota are hidden while inner #fsp-root is non-hidden; fullSessionPanelCtrl has NO isOpen() method
+    fullSessionPanelCtrl: null,
+    el: (id) => (id === 'panel' || id === 'panel-quota') ? hiddenPanelEl : (id === 'fsp-root' ? visibleFspInnerEl : null),
     t: (k) => k,
     heatPreset: 'blue',
     customColors: {},
@@ -157,11 +178,12 @@ test('Wave R4: hidden panels incur 0 redraws on theme switch & syncHostThemeSurf
     refreshActiveChartViews: () => { chartRedraws += 1; },
     renderQuotaBoard: () => { quotaRedraws += 1; },
     syncHostSettingsUi: () => { settingsRedraws += 1; },
-    getFullSessionPanelCtrl: () => ({ isOpen: () => false, refreshI18nAndTheme: () => { fspRedraws += 1; } }),
+    getFullSessionPanelCtrl: () => { fspFactoryCalls += 1; return { refreshI18nAndTheme: () => { fspRedraws += 1; } }; },
     document: {
       documentElement: makeEl(rootStyle),
-      body: makeEl(new Map()),
+      body: { ...makeEl(new Map()), appendChild: () => {} },
       head: null,
+      createElement: () => ({ style: {}, setAttribute: () => {} }),
       getElementById: () => null,
       querySelector: () => null,
       querySelectorAll: () => [],
@@ -171,7 +193,7 @@ test('Wave R4: hidden panels incur 0 redraws on theme switch & syncHostThemeSurf
     window: {
       getComputedStyle: (node) => ({
         getPropertyValue: (k) => rootStyle.get(k) || '',
-        backgroundColor: rootStyle.get('--background') || '',
+        backgroundColor: node === sb.document?.documentElement ? (rootStyle.get('--background') || '') : overlayProbeOut,
         color: rootStyle.get('--foreground') || ''
       }),
       addEventListener: () => {},
@@ -198,12 +220,30 @@ test('Wave R4: hidden panels incur 0 redraws on theme switch & syncHostThemeSurf
   assert.match(overlay.bg, /^#[0-9a-f]{6}$/);
   assert.match(overlay.fg, /^#[0-9a-f]{6}$/);
   assert.equal(vm.runInContext('_overlayDomProbeCount', sb), 0, 'overlay color resolution must perform 0 DOM probes');
+  assert.equal(fspFactoryCalls, 0, 'background theme switch must NEVER lazily instantiate unopened FSP controller');
   assert.equal(chartRedraws, 0, 'hidden main panel must perform 0 chart/swatch redraws on theme switch');
   assert.equal(fspRedraws, 0, 'closed FSP must perform 0 redraws on theme switch');
   assert.equal(settingsRedraws, 0, 'closed settings modal must perform 0 redraws on theme switch');
-  assert.equal(quotaRedraws, 0, 'hidden quota board must perform 0 redraws on theme switch');
+  assert.equal(quotaRedraws, 0, 'hidden #panel-quota must perform 0 redraws on theme switch');
   assert.equal(vm.runInContext('deferredPanelThemeDirty', sb), true, 'hidden main panel must be marked dirty for on-open redraw');
+  assert.equal(vm.runInContext('deferredQuotaThemeDirty', sb), true, 'hidden #panel-quota must be marked dirty for on-open redraw');
+  assert.equal(vm.runInContext('deferredSettingsThemeDirty', sb), true, 'closed settings modal must be marked dirty for on-open redraw');
   assert.ok(setPropCount < 80, `single theme switch style.setProperty count must be < 80, got ${setPropCount}`);
+
+  // When fullSessionPanelCtrl IS already constructed (without isOpen/getRootElement, matching production) but #panel is hidden:
+  // still 0 redraws and deferredFspThemeDirty must be set to true!
+  sb.fullSessionPanelCtrl = { refreshI18nAndTheme: () => { realFspRedraws += 1; } };
+  vm.runInContext("currentThemeMode = 'dark'; applyTheme({ deferHeavy: true }); flushDeferredThemeHeavyWork();", sb);
+  assert.equal(realFspRedraws, 0, 'real production FSP ctrl (no isOpen method) must perform 0 redraws when #panel is hidden');
+  assert.equal(vm.runInContext('deferredFspThemeDirty', sb), true, 'hidden FSP must be marked dirty for on-open refresh');
+
+  // Dynamic color-mix(... var(--background)) in resolveCssColorToHex must NEVER pollute _overlayCssColorCache across themes
+  rootStyle.set('--background', '#1e1e1e');
+  overlayProbeOut = '#1e1e1e';
+  assert.equal(sb.resolveCssColorToHex('color-mix(in srgb, var(--background) 80%, black)', 'backgroundColor'), '#1e1e1e');
+  rootStyle.set('--background', '#f9f5d7');
+  overlayProbeOut = '#f9f5d7';
+  assert.equal(sb.resolveCssColorToHex('color-mix(in srgb, var(--background) 80%, black)', 'backgroundColor'), '#f9f5d7');
 });
 
 test('Wave R4: real Chromium perf benchmark (5x Dark<->Light & 5x WarmLight<->Dark): 0 DOM probes, <80 setProperty/switch, <=2 surfaceSync/switch, max main-thread task <16ms or >=70% faster than legacy storm', { timeout: 60000 }, async (t) => {

@@ -1143,8 +1143,9 @@ function applyHeatmapPalette() {
   let rootEl = null;
   try { rootEl = typeof document !== 'undefined' ? document.documentElement : null; } catch { }
   for (let i = 0; i < 5; i++) {
-    try { host.style.setProperty(`--ag-heat-lvl-${i}`, scale[i]); } catch { }
-    try { rootEl?.style?.setProperty(`--ag-heat-lvl-${i}`, scale[i]); } catch { }
+    const hKey = `--ag-heat-lvl-${i}`;
+    try { if (host.style.getPropertyValue?.(hKey) !== scale[i]) host.style.setProperty(hKey, scale[i]); } catch { }
+    try { if (rootEl?.style && rootEl.style.getPropertyValue?.(hKey) !== scale[i]) rootEl.style.setProperty(hKey, scale[i]); } catch { }
     const legEl = el(`heat-leg-${i}`);
     if (legEl) {
       legEl.style.background = scale[i];
@@ -1331,8 +1332,13 @@ function applyCustomColors() {
     if (typeof syncHostSettingsUi === 'function') syncHostSettingsUi();
   } catch { }
   try {
-    const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
-    if (isFspVisibleForThemeRedraw(fspCtrl)) fspCtrl?.refreshI18nAndTheme?.();
+    const fspCtrl = getExistingFullSessionPanelCtrl();
+    if (isFspVisibleForThemeRedraw(fspCtrl)) {
+      deferredFspThemeDirty = false;
+      fspCtrl?.refreshI18nAndTheme?.();
+    } else if (fspCtrl) {
+      deferredFspThemeDirty = true;
+    }
   } catch { }
   try {
     if (typeof reqTableInstances !== 'undefined' && reqTableInstances?.size) {
@@ -1788,8 +1794,13 @@ function applyHostThemeConfigSnapshot(res) {
   syncHostAccentCssVar({ force: true });
   try { fanoutThemeToAllSurfaces(resolveTheme(), { skipAccentSync: true }); } catch { }
   try {
-    const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
-    if (isFspVisibleForThemeRedraw(fspCtrl)) fspCtrl?.refreshI18nAndTheme?.();
+    const fspCtrl = getExistingFullSessionPanelCtrl();
+    if (isFspVisibleForThemeRedraw(fspCtrl)) {
+      deferredFspThemeDirty = false;
+      fspCtrl?.refreshI18nAndTheme?.();
+    } else if (fspCtrl) {
+      deferredFspThemeDirty = true;
+    }
   } catch { }
   return true;
 }
@@ -1815,6 +1826,9 @@ let isThemeTransitionActive = false;
 let pendingThemeFanout = false;
 let pendingObserverCommitAfterTransition = false;
 let deferredPanelThemeDirty = false;
+let deferredFspThemeDirty = false;
+let deferredQuotaThemeDirty = false;
+let deferredSettingsThemeDirty = false;
 let deferredThemeHeavyWorkTimer = null;
 let deferredThemeFrame2Raf = null;
 let deferredThemeFrame3Timer = null;
@@ -1833,6 +1847,13 @@ function isPanelContainerVisibleNow(node) {
   return true;
 }
 
+function getExistingFullSessionPanelCtrl() {
+  // Never lazily instantiate the 31k-line FSP controller during a background theme switch when never opened
+  if (typeof fullSessionPanelCtrl !== 'undefined') return fullSessionPanelCtrl;
+  if (typeof getFullSessionPanelCtrl === 'function') return getFullSessionPanelCtrl();
+  return null;
+}
+
 function isMainPanelVisibleForThemeRedraw() {
   if (typeof el !== 'function') return true;
   const panelNode = el('panel');
@@ -1846,7 +1867,22 @@ function isFspVisibleForThemeRedraw(ctrl) {
   if (typeof ctrl.isOpen === 'function') return Boolean(ctrl.isOpen());
   const rootEl = typeof ctrl.getRootElement === 'function' ? ctrl.getRootElement() : null;
   if (rootEl) return isPanelContainerVisibleNow(rootEl);
+  if (typeof el === 'function') {
+    const panelNode = el('panel');
+    if (panelNode && !isPanelContainerVisibleNow(panelNode)) return false;
+    const fspNode = el('fsp-root');
+    if (fspNode) return isPanelContainerVisibleNow(fspNode);
+  }
   return true;
+}
+
+function isQuotaPanelVisibleForThemeRedraw() {
+  if (typeof el !== 'function') return true;
+  const panelQuota = el('panel-quota');
+  if (panelQuota) return isPanelContainerVisibleNow(panelQuota);
+  const legacyBoard = el('quota-board');
+  if (legacyBoard) return isPanelContainerVisibleNow(legacyBoard);
+  return isMainPanelVisibleForThemeRedraw();
 }
 
 function cancelDeferredThemeSubQueues() {
@@ -1967,21 +2003,31 @@ function flushDeferredThemeHeavyWork() {
       try { applyHeatmapPalette(); } catch { }
     }
     try {
-      const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
+      const fspCtrl = getExistingFullSessionPanelCtrl();
       if (isFspVisibleForThemeRedraw(fspCtrl)) {
+        deferredFspThemeDirty = false;
         fspCtrl?.refreshI18nAndTheme?.();
+      } else if (fspCtrl) {
+        deferredFspThemeDirty = true;
       }
     } catch { }
     try {
-      const quotaVisible = isMainPanelVisibleForThemeRedraw()
-        || (typeof el === 'function' && isPanelContainerVisibleNow(el('quota-board')));
+      const quotaVisible = isQuotaPanelVisibleForThemeRedraw();
       if (quotaVisible && typeof renderQuotaBoard === 'function' && typeof lastComputedQuotaView !== 'undefined' && lastComputedQuotaView && !quotaBoardCtrl?.isAnimating?.()) {
+        deferredQuotaThemeDirty = false;
         renderQuotaBoard(Date.now(), { animate: false, forceStatic: true });
+      } else if (!quotaVisible) {
+        deferredQuotaThemeDirty = true;
       }
     } catch { }
     try {
       const settingsVisible = typeof hostSettingsModalOpen === 'undefined' ? true : Boolean(hostSettingsModalOpen);
-      if (settingsVisible && typeof syncHostSettingsUi === 'function') syncHostSettingsUi();
+      if (settingsVisible && typeof syncHostSettingsUi === 'function') {
+        deferredSettingsThemeDirty = false;
+        syncHostSettingsUi();
+      } else if (!settingsVisible) {
+        deferredSettingsThemeDirty = true;
+      }
     } catch { }
   };
 
@@ -2416,10 +2462,18 @@ function applyTheme(opts = {}) {
     scheduleDeferredThemeHeavyWork(180);
     return;
   }
+  // Cancel any stale deferred heavy timer/sub-queue before executing synchronous commit
+  if (deferredThemeHeavyWorkTimer) {
+    clearTimeout(deferredThemeHeavyWorkTimer);
+    deferredThemeHeavyWorkTimer = null;
+  }
+  cancelDeferredThemeSubQueues();
+  deferredThemeSeq += 1;
   // Step 2: Update accent contrast tokens against freshly computed surface tokens
   syncHostAccentCssVar({ force: Boolean(surfaceSync.changed || themeChanged || pendingThemeFanout) });
   // Step 3: Single-source-of-truth fanout to all child hosts & controllers
   pendingThemeFanout = false;
+  pendingObserverCommitAfterTransition = false;
   fanoutThemeToAllSurfaces(activeTheme);
   applyHeatmapPalette();
   syncSwatchAndResetButtons();
@@ -2432,8 +2486,13 @@ function applyTheme(opts = {}) {
     }
   } catch { }
   try {
-    const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
-    if (isFspVisibleForThemeRedraw(fspCtrl)) fspCtrl?.refreshI18nAndTheme?.();
+    const fspCtrl = getExistingFullSessionPanelCtrl();
+    if (isFspVisibleForThemeRedraw(fspCtrl)) {
+      deferredFspThemeDirty = false;
+      fspCtrl?.refreshI18nAndTheme?.();
+    } else if (fspCtrl) {
+      deferredFspThemeDirty = true;
+    }
   } catch { }
   try { if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom({ force: true }); } catch { }
   syncNativeOverlayTheme();
@@ -2445,21 +2504,75 @@ const _overlayCssColorCache = new Map();
 const MAX_OVERLAY_CSS_COLOR_CACHE = 96;
 let _overlayDomProbeCount = 0;
 
+function expandOverlayCssVars(expr, varStyleSource, depth = 0, seen = null) {
+  if (!expr || typeof expr !== 'string' || depth > 6 || !/var\s*\(/i.test(expr)) return expr;
+  const source = varStyleSource
+    || (typeof window?.getComputedStyle === 'function' && typeof document !== 'undefined' && document.documentElement
+      ? window.getComputedStyle(document.documentElement)
+      : null);
+  if (!source || typeof source.getPropertyValue !== 'function') return expr;
+  const visited = seen || new Set();
+  let out = '';
+  let i = 0;
+  while (i < expr.length) {
+    const idx = expr.slice(i).search(/var\s*\(/i);
+    if (idx < 0) { out += expr.slice(i); break; }
+    const start = i + idx;
+    out += expr.slice(i, start);
+    const openParen = expr.indexOf('(', start);
+    let d = 1;
+    let j = openParen + 1;
+    while (j < expr.length && d > 0) {
+      if (expr[j] === '(') d += 1;
+      else if (expr[j] === ')') d -= 1;
+      j += 1;
+    }
+    if (d !== 0) { out += expr.slice(start); break; }
+    const body = expr.slice(openParen + 1, j - 1);
+    let commaAt = -1;
+    let bd = 0;
+    for (let k = 0; k < body.length; k++) {
+      if (body[k] === '(') bd += 1;
+      else if (body[k] === ')') bd -= 1;
+      else if (body[k] === ',' && bd === 0) { commaAt = k; break; }
+    }
+    const varName = (commaAt >= 0 ? body.slice(0, commaAt) : body).trim();
+    const fallback = commaAt >= 0 ? body.slice(commaAt + 1).trim() : '';
+    let replacement = '';
+    if (/^--[a-zA-Z0-9_-]+$/.test(varName) && !visited.has(varName)) {
+      const val = String(source.getPropertyValue(varName) || '').trim();
+      if (val) {
+        const nextSeen = new Set(visited);
+        nextSeen.add(varName);
+        replacement = expandOverlayCssVars(val, source, depth + 1, nextSeen);
+      }
+    }
+    if (!replacement && fallback) {
+      replacement = expandOverlayCssVars(fallback, source, depth + 1, visited);
+    }
+    out += replacement || expr.slice(start, j);
+    i = j;
+  }
+  return out;
+}
+
 function resolveCssColorToHex(cssExpr, prop = 'color', varStyleSource = null) {
   if (!cssExpr || typeof cssExpr !== 'string') return '';
   const trimmed = cssExpr.trim();
   if (!trimmed || trimmed === 'transparent' || trimmed === 'rgba(0, 0, 0, 0)') return '';
   const direct = normalizeHex(trimmed);
   if (direct) return direct;
-  // Pure-JS var(--foo) expansion using already-sampled computed style (0 DOM probes)
-  const varMatch = trimmed.match(/^var\(\s*(--[a-zA-Z0-9_-]+)\s*(?:,\s*([^)]+))?\)$/);
-  if (varMatch) {
-    const resolvedVar = varStyleSource?.getPropertyValue?.(varMatch[1])?.trim() || '';
-    const hexFromVar = normalizeHex(resolvedVar) || (varMatch[2] ? normalizeHex(varMatch[2].trim()) : '');
-    if (hexFromVar) return hexFromVar;
-  }
-  const cacheKey = `${prop}|${trimmed}`;
-  if (_overlayCssColorCache.has(cacheKey)) {
+  // Pure-JS recursive var(--foo, fallback) expansion using already-sampled computed style (0 DOM probes)
+  const expanded = /var\s*\(/i.test(trimmed)
+    ? expandOverlayCssVars(trimmed, varStyleSource).trim()
+    : trimmed;
+  if (!expanded || expanded === 'transparent' || expanded === 'rgba(0, 0, 0, 0)') return '';
+  const hexFromExpanded = normalizeHex(expanded);
+  if (hexFromExpanded) return hexFromExpanded;
+  // Never cache unexpanded dynamic var()/currentColor expressions across theme changes!
+  const isDynamic = /\bvar\s*\(|\bcurrentcolor\b/i.test(expanded);
+  const cacheKey = isDynamic ? '' : `${prop}|${expanded}`;
+  if (cacheKey && _overlayCssColorCache.has(cacheKey)) {
     return _overlayCssColorCache.get(cacheKey) || '';
   }
   try {
@@ -2477,13 +2590,15 @@ function resolveCssColorToHex(cssExpr, prop = 'color', varStyleSource = null) {
     }
     if (!overlayColorProbeEl.style) return '';
     overlayColorProbeEl.style[prop] = '';
-    overlayColorProbeEl.style[prop] = trimmed;
+    overlayColorProbeEl.style[prop] = expanded;
     const computed = window.getComputedStyle(overlayColorProbeEl)?.[prop] || '';
     const out = normalizeHex(computed) || '';
-    if (_overlayCssColorCache.size >= MAX_OVERLAY_CSS_COLOR_CACHE) {
-      _overlayCssColorCache.delete(_overlayCssColorCache.keys().next().value);
+    if (cacheKey) {
+      if (_overlayCssColorCache.size >= MAX_OVERLAY_CSS_COLOR_CACHE) {
+        _overlayCssColorCache.delete(_overlayCssColorCache.keys().next().value);
+      }
+      _overlayCssColorCache.set(cacheKey, out);
     }
-    _overlayCssColorCache.set(cacheKey, out);
     return out;
   } catch {
     return '';
@@ -2758,8 +2873,13 @@ try {
           syncHostAccentCssVar({ force: surfaceChanged });
           if (surfaceChanged) {
             try {
-              const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
-              if (isFspVisibleForThemeRedraw(fspCtrl)) fspCtrl?.refreshI18nAndTheme?.();
+              const fspCtrl = getExistingFullSessionPanelCtrl();
+              if (isFspVisibleForThemeRedraw(fspCtrl)) {
+                deferredFspThemeDirty = false;
+                fspCtrl?.refreshI18nAndTheme?.();
+              } else if (fspCtrl) {
+                deferredFspThemeDirty = true;
+              }
             } catch { }
           }
           void refreshHostAccentFromConfigBridge();

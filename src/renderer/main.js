@@ -2904,6 +2904,18 @@
           }
           target.__agHadLegacyVarCopy = false;
         }
+        // Mirror lightweight 4 accent vars ONLY on visible native settings page hosts (0 writes when settings modal is closed)
+        const isVisibleSettingsHost = Boolean(
+          !target.hidden
+          && target.style?.setProperty
+          && (String(target.id || '').startsWith('ag-cm-host-') || target.parentElement?.getAttribute?.('data-ag-cm-right-pane') === 'true')
+        );
+        if (isVisibleSettingsHost) {
+          for (const aVar of ['--ag-host-accent', '--ag-host-accent-fg', '--ag-host-accent-knob', '--ag-host-accent-border']) {
+            const aVal = host.style?.getPropertyValue?.(aVar) || '';
+            setStylePropIfChanged(target, aVar, aVal);
+          }
+        }
         if (targetNode && target.isConnected === false && customPanelBg) {
           setStylePropIfChanged(target, '--ag-custom-panel-bg', customPanelBg);
         }
@@ -18744,6 +18756,10 @@
       try { if (typeof syncSwatchAndResetButtons === 'function') syncSwatchAndResetButtons(); } catch { }
       try { if (typeof refreshActiveChartViews === 'function') refreshActiveChartViews(); } catch { }
     }
+    if (target === 'context' && typeof deferredFspThemeDirty !== 'undefined' && deferredFspThemeDirty && fullSessionPanelCtrl) {
+      deferredFspThemeDirty = false;
+      try { fullSessionPanelCtrl.refreshI18nAndTheme?.(); } catch { }
+    }
     if (!opts?.capsulePopover) {
       reenterAuxFromBrowserIfNeeded(target);
     }
@@ -18840,6 +18856,10 @@
       if (pQuota) pQuota._lastPlacedGeomKey = null;
       positionFloatingPanels();
       if (pQuota) setPanelVisibleSmooth(pQuota, true, { immediate: immediateMotion });
+      if (typeof deferredQuotaThemeDirty !== 'undefined' && deferredQuotaThemeDirty) {
+        deferredQuotaThemeDirty = false;
+        try { if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme(); } catch { }
+      }
       if (typeof renderQuotaBoard === 'function') renderQuotaBoard();
       if (typeof maybeRefreshQuotaOnOpen === 'function') void maybeRefreshQuotaOnOpen();
       if (typeof renderAccountsOverviewSection === 'function') renderAccountsOverviewSection();
@@ -32392,6 +32412,10 @@
     if (fspRootEl && activeContextTab !== 'settings') {
       const wasFspHidden = Boolean(fspRootEl.hidden);
       fspRootEl.hidden = false;
+      if (typeof deferredFspThemeDirty !== 'undefined' && deferredFspThemeDirty && fullSessionPanelCtrl) {
+        deferredFspThemeDirty = false;
+        try { fullSessionPanelCtrl.refreshI18nAndTheme?.(); } catch { }
+      }
       if (wasFspHidden && fullSessionPanelCtrl && typeof fullSessionPanelCtrl.layout === 'function') {
         try { fullSessionPanelCtrl.layout(false); } catch { }
         if (typeof requestAnimationFrame === 'function') {
@@ -47745,6 +47769,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (hostSettingsModalOpen) {
           syncHostAccentCssVar?.({ force: true });
+          if (typeof deferredSettingsThemeDirty !== 'undefined' && deferredSettingsThemeDirty) {
+            deferredSettingsThemeDirty = false;
+            try { if (typeof syncHostSettingsUi === 'function') syncHostSettingsUi(); } catch { }
+          }
           void refreshHostAccentFromConfigBridge?.();
           if (!currentAutoGuardStatus && typeof refreshAutoGuardStatus === 'function') void refreshAutoGuardStatus();
           if (!currentEnhanceStatus && typeof refreshEnhanceStatus === 'function') void refreshEnhanceStatus();
