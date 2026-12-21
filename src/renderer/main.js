@@ -55739,6 +55739,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       sessionViewsFindBarObservedRoot = findWatchRoot;
       if (findWatchRoot) {
         const FIND_BAR_SEL = '[data-testid="find-bar-match-count"], [data-testid="find-bar"], [data-testid="conversation-find-bar"]';
+        // Seed initial find-bar reference so pre-existing hidden find bars revealed via ancestor style/class still trigger O(1) repositioning
+        if (!sessionViewsLastFindBarEl || !sessionViewsLastFindBarEl.isConnected) {
+          try {
+            const initialMatch = findWatchRoot.querySelector?.(FIND_BAR_SEL) || null;
+            if (initialMatch && initialMatch.isConnected && !isNodeInsideAuxOrSystemControls(initialMatch)) {
+              sessionViewsLastFindBarEl = initialMatch.matches?.('[data-testid="find-bar-match-count"]')
+                ? (initialMatch.closest?.('.sticky, .agy-pill, [data-testid="find-bar"], [data-testid="conversation-find-bar"], [role="search"]') || initialMatch.parentElement || initialMatch)
+                : initialMatch;
+            }
+          } catch { }
+        }
         const isFindBarCandidateNode = (node) => {
           if (!node || node.nodeType !== 1) return false;
           try {
@@ -55768,7 +55779,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         };
         try {
           sessionViewsFindBarObserver = new MutationObserver((mutations) => {
-            if (state.disposed || wsActiveDragging || (typeof document !== 'undefined' && document.hidden)) return;
+            if (state.disposed || wsActiveDragging) return;
+            if (typeof isWindowMinimizedOrHidden === 'function' ? isWindowMinimizedOrHidden() : (typeof document !== 'undefined' && document.hidden)) {
+              if (typeof markHiddenVisualSyncPending === 'function') markHiddenVisualSyncPending('sessionViews');
+              return;
+            }
             let relevant = false;
             for (const m of mutations) {
               if (m.type === 'childList') {

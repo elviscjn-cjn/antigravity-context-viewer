@@ -1012,8 +1012,25 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.equal(rafQueue.length, 1, 'visibilitychange back to visible must flush deferred repaint once');
   while (rafQueue.length) rafQueue.shift()();
   assert.equal(hiddenStrip.getAttribute('data-overflow-left'), 'true');
+  // In-flight rAF queued BEFORE tab becomes hidden must also skip DOM write and defer until visible again
+  hiddenStrip.scrollLeft = 0;
+  hiddenHandle.scheduleUpdate();
+  assert.equal(rafQueue.length, 1);
+  const statsBeforeMidFlightHide = hiddenHandle.getPerfStats();
+  hiddenDoc.hidden = true;
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(hiddenHandle.getPerfStats().attrWrites, statsBeforeMidFlightHide.attrWrites, 'in-flight rAF firing after doc.hidden=true must not write DOM attributes');
+  assert.equal(hiddenStrip.getAttribute('data-overflow-left'), 'true', 'DOM attribute must stay untouched while hidden');
+  hiddenDoc.hidden = false;
+  for (const fn of [...visListeners]) fn();
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(hiddenStrip.getAttribute('data-overflow-left'), null, 'visibility restore must flush mid-flight deferred update');
   hiddenHandle.dispose();
   assert.equal(visListeners.length, 0, 'dispose must remove visibilitychange listener');
+  // main.js find-bar observer must seed pre-existing hidden find bar and defer via markHiddenVisualSyncPending when hidden
+  const mainSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/main.js'), 'utf8');
+  assert.match(mainSrc, /findWatchRoot\.querySelector\?\.\(FIND_BAR_SEL\)/);
+  assert.match(mainSrc, /sessionViewsFindBarObserver\s*=\s*new MutationObserver[\s\S]{0,420}markHiddenVisualSyncPending\('sessionViews'\)/);
   // Sidebar filter bar must preserve negative RTL scrollLeft on rebuild and dispose wheel listener on remove
   const sidebarSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/sidebar-status.js'), 'utf8');
   assert.match(sidebarSrc, /if\s*\(\s*prevScrollLeft\s*!==\s*0\s*\)/);

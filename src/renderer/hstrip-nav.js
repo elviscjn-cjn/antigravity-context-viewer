@@ -514,6 +514,10 @@
         pendingWheelDelta = 0;
         return;
       }
+      if (doc?.hidden === true && pendingWheelDelta === 0) {
+        deferredWhileHidden = true;
+        return;
+      }
       perfStats.rafExecuted += 1;
       if (pendingWheelDelta !== 0) {
         const delta = pendingWheelDelta;
@@ -555,10 +559,12 @@
         try {
           stripEl.scrollBy({ left: delta, behavior: 'smooth' });
         } catch {
-          stripEl.scrollLeft = Number(stripEl.scrollLeft || 0) + delta;
+          const ov = computeOverflow(true);
+          stripEl.scrollLeft = clampScroll(Number(stripEl.scrollLeft || 0) + delta, ov.maxScroll, ov.rtl);
         }
       } else {
-        stripEl.scrollLeft = Number(stripEl.scrollLeft || 0) + delta;
+        const ov = computeOverflow(true);
+        stripEl.scrollLeft = clampScroll(Number(stripEl.scrollLeft || 0) + delta, ov.maxScroll, ov.rtl);
       }
       scheduleUpdate();
     };
@@ -772,7 +778,12 @@
       try {
         initRafId = rafInit(() => {
           initRafId = null;
-          if (!handle.disposed) flushUpdate({ syncTheme: false });
+          if (handle.disposed) return;
+          if (doc?.hidden === true && pendingWheelDelta === 0) {
+            deferredWhileHidden = true;
+            return;
+          }
+          flushUpdate({ syncTheme: false });
         });
       } catch { initRafId = null; }
     }
