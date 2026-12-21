@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.90 - 2026-12-21
+
+### 简体中文
+- 提速压缩后上下文重水合与自动守护引擎的文件元数据缓存及免无变重写. 为 `meter-rehydrate.js` 的转录日志与检查点读取建立按 `(mtimeMs, size)` 校验的有界 LRU 缓存以消除高频钩子重复解析开销, 并为 `meter-autoguard.js` 守护状态快照接入相同内容免磁盘重写快速路径与超龄 `.tmp` 回收.
+- 优化开机自启探测短周期记忆化与任务级配额快照免无变落盘. 为 `autostart.js` 跨平台启动项状态查询建立短时 TTL 记忆化缓存并在启用或关闭变更后即时失效, 统一补齐 Windows 后台子进程隐藏与超时守卫, 同时将 `meter-task-quota.js` 配额记录持久化升级为未变化零重写模式以降低固态硬盘写放大.
+- 加固 CLI 伴随守护死进程注册表自动回收与适配器尾部流式扫描. 为 `meter-cli-companion.js` 活跃会话进程注册表补充存活探测与已退出死 PID 自动垃圾回收防止长期运行条目累积, 并优化 `meter-cli-adapter.js` 日志尾部窗口读取与后台子进程 `windowsHide` 保护.
+- 新增 99 进位版本引擎、四处清单同构与渲染构建管线全链路发布契约门禁. 锁定 `1.0.99 -> 1.1.0` 进位算术与标准 SemVer 双向兼容边界, 并自动校验主包、原生插件包、VS Code 扩展包与模块回退版本号同构及多语言字典完整性.
+
+### English
+- Accelerated post-compaction context rehydration and auto-guard persistence. Added `(mtimeMs, size)`-validated bounded LRU metadata caching to `meter-rehydrate.js` transcript/checkpoint readers and wired `meter-autoguard.js` state persistence to unchanged-content write skipping with stale `.tmp` cleanup.
+- Added short-TTL memoization with write-through invalidation and `windowsHide: true` subprocess timeout guards to `autostart.js`, while upgrading `meter-task-quota.js` snapshot persistence to skip redundant disk rewrites when serialized state is unchanged.
+- Hardened `meter-cli-companion.js` with automatic dead-PID garbage collection across the companion process registry and optimized bounded tail scanning and `windowsHide: true` process hygiene in `meter-cli-adapter.js`.
+- Added the full release-engineering contract gate covering `99`-carry version progression (`1.0.99 -> 1.1.0`), 4-manifest version parity (`package.json`, `plugin.json`, `ide/vscode/package.json`, `lib/modules-config.js`), and renderer bundle integrity.
+
 ## v1.0.89 - 2026-12-21
 
 ### 简体中文
