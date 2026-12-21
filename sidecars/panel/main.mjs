@@ -951,6 +951,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       bootRestoreTask = cloudCodeProxy.startBootRestore({
         overrides: !savedSettings?.cloudCodeContextProxyEnabled ? {} : hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
         syncLs: true,
+        rpcOptions: { connectOptions: { useSidecarEnv: true } },
         ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
         isCancelled: () => {
           if (shuttingDown) return true;
@@ -1073,6 +1074,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
       runtimeState.cdpConnected = false;
       runtimeState.lastInjectError = err?.message || 'cdp_unavailable';
     } finally {
+      if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
+        void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
+      }
       pollBusy = false;
     }
   }
@@ -1201,7 +1205,13 @@ export async function bootNativeSidecarRuntime(options = {}) {
     };
 
     if (force) {
+      if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
+        void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
+      }
       return await assembleSnapshot();
+    }
+    if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
+      void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
     }
     return await readCache.run(`snapshot:${convId || ''}`, assembleSnapshot, {
       ttlMs: readSingleFlightWindowMs,
@@ -1241,14 +1251,20 @@ export async function bootNativeSidecarRuntime(options = {}) {
           cloudCodeProxy.updateCustomModels?.(fullConfig);
           modelsEnabled = models.createModels(fullConfig).enabled;
           const current = cloudCodeProxy.getStatus();
-          if (modelsEnabled && !current.languageServerConnected) {
+          if (modelsEnabled) {
             await cloudCodeProxy.applyConfig?.({
               enabled: true,
               overrides: current.overrides || {},
-              syncLs: true
+              syncLs: true,
+              skipProbe: true,
+              rpcOptions: { connectOptions: { useSidecarEnv: true } }
             });
           } else if (!modelsEnabled && current.running && !getPluginSettings()?.cloudCodeContextProxyEnabled) {
-            await cloudCodeProxy.applyConfig?.({ enabled: false, syncLs: true });
+            await cloudCodeProxy.applyConfig?.({
+              enabled: false,
+              syncLs: true,
+              rpcOptions: { connectOptions: { useSidecarEnv: true } }
+            });
           }
           clearSnapshotSubCache();
         }
