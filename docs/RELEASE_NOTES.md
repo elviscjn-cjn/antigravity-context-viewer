@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.81 - 2026-12-21
+
+### 简体中文
+- 优化会话监控网格拖拽与八向自由拉伸的帧级几何合并及合成层碰撞让位. 将高频指针移动与预设胶囊拖拽统一收敛至单帧 `requestAnimationFrame` 批处理, 在手势起点一次性缓存容器与兄弟卡片矩形并严格按先读后写顺序更新样式, 被推开卡片统一采用 GPU `translate3d` 位移且在减少动态效果模式下自动移除倾斜与弹性缩放.
+- 提速顶栏形态指示器紧凑签名短路与三态主题切换器 GPU 滑块及键盘焦点导航. 为顶栏形态指示器引入全字段紧凑快照签名以避免无变化轮询期间的冗余 DOM 读写并在窗口隐藏态静默合并, 同时为三态主题切换器升级 `translate3d` 滑块过渡、按压微缩放反馈、`ArrowLeft` / `ArrowRight` / `Home` / `End` 循环键盘流与零泄漏卸载.
+- 升级「分支到新聊天」控制器与右栏精简面板的后台隐藏态零唤醒休眠及 React Fiber 查找缓存. 在窗口隐藏态挂起消息工具栏与精简右栏的 DOM 突变帧调度并在恢复可见时单帧合并补刷, 为宿主分支服务与路由的 Fiber 向上查找增加 `WeakMap` 短时缓存, 并将滚动监听升级为被动捕获模式配合 GPU 合成层微动效.
+
+### English
+- Accelerated session dashboard grid drag-reordering and 8-way free resizing with single-frame `requestAnimationFrame` coalescing, gesture-start sibling `DOMRect` caching with strict read-before-write batching, GPU `translate3d` collision displacement, and `prefers-reduced-motion` tilt/scale suppression.
+- Added compact state-signature `O(1)` short-circuiting and hidden-tab coalescing to the Morph Indicator Toolbar, alongside GPU `translate3d` thumb transitions, tactile `:active` micro-feedback, `ArrowLeft` / `ArrowRight` / `Home` / `End` roving keyboard navigation, and leak-free disposal for the Tri-State Theme Switch.
+- Upgraded the Turn-Branch controller and Compact Right Pane with zero-wake observer hibernation while `document.visibilityState === 'hidden'`, single-frame visibility resume flushing, short-TTL `WeakMap` caching for React Fiber host service/router lookups, passive scroll listeners, and GPU `opacity`/`transform` menu transitions.
+
 ## v1.0.80 - 2026-12-21
 
 ### 简体中文
