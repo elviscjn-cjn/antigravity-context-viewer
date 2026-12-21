@@ -1,12 +1,12 @@
 /**
- * Star 早期创始成员徽章与「创始流光金」专属主题前端模块 (src/renderer/star-founder-badge.js)
+ * 5K 纪念赛博铭牌、GitHub Logo 直球胶囊、插件内一键点 Star 与流光黑金外观前端模块 (src/renderer/star-founder-badge.js)
  *
  * 职责：
- * 1. 状态标准化与视图模型计算（未领取进度/剩余名额/离线无缓存零假数字、已领取创始金/早期成员编号）；
- * 2. 完整面板顶栏与精简右栏角落紧凑胶囊，点击左键区分跳仓库与原地展开极克制内联领取条/身份卡（零弹窗）；
- * 3. 设置页「外观与主题」内联领取卡片、可见锁定态主题入口与「← 返回上一处设置」双向跳转；
- * 4. 24K 鎏金黑金专属主题属性与纯 GPU 合成层（transform: translate3d + opacity）常驻流光扫掠，
- *    自动适配浅色香槟白金高对比模式并在 document.hidden / prefers-reduced-motion 下暂停动画。
+ * 1. 状态标准化、4 位补零编号格式化与视图模型计算（未绑定进度/离线无缓存零假数字、已绑定创世/纪念铭牌）；
+ * 2. 完整面板顶栏与精简右栏显眼 GitHub 官方八爪猫 SVG Logo (14x14) 胶囊与极克制内联铸造条；
+ * 3. 本机已登录 gh CLI 时展示醒目金色「插件内一键点 Star 并铸造」按钮，一步完成点 Star 与永久封存；
+ * 4. 一旦已绑定，彻底移除所有切换用户名按钮、用户名输入框与重新验证按钮，原位展示激光刻字质感横版黑金拉丝赛博金属铭牌；
+ * 5. 24K 流光黑金外观与纯 GPU 合成层（transform: translate3d + opacity）微光扫掠，所有字重严格 <= 500。
  */
 (function (rootScope) {
   'use strict';
@@ -15,6 +15,7 @@
   const STAR_BADGE_FOUNDER_LIMIT = 5000;
   const STAR_BADGE_LOCAL_KEY = 'ag_star_founder_badge_v1';
   const GITHUB_USERNAME_RE = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
+  const GITHUB_OCTOCAT_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z';
 
   const STAR_BADGE_DEFAULTS = Object.freeze({
     username: '',
@@ -32,41 +33,46 @@
   const FALLBACK_EN_MAP = Object.freeze({
     'composerGlow.preset.foundersGold': '✦ Founders Gold',
     'composerGlow.preset.foundersGoldLocked': '✦ Founders Gold · Locked · First 5,000 Stars',
-    'starBadge.corner.progress': '★ {stars} / {limit}',
-    'starBadge.corner.remaining': '{rem} Founder Gold badges left',
-    'starBadge.corner.remainingCompact': '★ {stars} · {rem} left',
-    'starBadge.corner.distance': '{rem} away from {limit}',
-    'starBadge.corner.overLimit': '★ {stars} · Claim Early Badge',
-    'starBadge.corner.offline': '★ GitHub · Early Badge',
-    'starBadge.corner.claimBtn': 'Claim',
-    'starBadge.badge.founder': '✦ Founder #{num}',
-    'starBadge.badge.early': '◈ Early Member #{num}',
-    'starBadge.card.title': 'Early Member Badge & Exclusive Theme',
-    'starBadge.card.subtitle': 'Star on GitHub to claim a permanent numbered badge and unlock the Founders Gold theme while every existing feature stays free',
+    'starBadge.corner.progress': '★ {stars} / {limit} · Please drop a Star',
+    'starBadge.corner.remaining': 'Used it for a while? Please drop a Star · {rem} left',
+    'starBadge.corner.remainingCompact': '★ {stars} · Please drop a Star',
+    'starBadge.corner.distance': 'I really need your Star · {rem} away from {limit}',
+    'starBadge.corner.overLimit': '★ {stars} · Drop a Star for Cyber Nameplate',
+    'starBadge.corner.offline': '★ Please drop a Star',
+    'starBadge.corner.claimBtn': 'Mint',
+    'starBadge.badge.founder': '✦ GENESIS NO.{num}',
+    'starBadge.badge.early': '◈ KEEPSAKE NO.{num}',
+    'starBadge.card.title': 'Please Drop a Star · 5K Cyber Nameplate',
+    'starBadge.card.subtitle': 'Used it for a while and found it helpful? Please drop a Star, I really need your Star · First 5,000 receive a unique numbered cyber nameplate and the Founders Gold look as a keepsake',
     'starBadge.card.usernamePlaceholder': 'Enter your GitHub username',
     'starBadge.card.usernameLabel': 'GitHub Username',
-    'starBadge.card.openRepo': 'Star on GitHub',
-    'starBadge.card.verifyClaim': 'Verify & Claim',
-    'starBadge.card.reverify': 'Re-verify',
+    'starBadge.card.openRepo': 'Drop a Star on GitHub',
+    'starBadge.card.oneClickStar': '★ One-Click Star & Mint in App @{user}',
+    'starBadge.card.verifyClaim': 'Starred · Mint Permanent Nameplate',
     'starBadge.card.verifying': 'Verifying Star status…',
-    'starBadge.card.switchUser': 'Switch Username',
     'starBadge.card.backToPrev': '← Back to previous setting',
     'starBadge.card.themeSwitchTitle': 'Enable Founders Gold Theme',
     'starBadge.card.themeSwitchDesc': 'Applies 24K gilded accents with GPU-composited gold shimmer and unlocks the Founders Gold input glow preset',
-    'starBadge.card.unlockedStatus': 'Permanently locked badge #{num} · Founders Gold theme unlocked',
-    'starBadge.card.boundAccount': 'Linked @{user}',
+    'starBadge.card.unlockedStatus': 'Cyber nameplate NO.{num} permanently sealed · Founders Gold unlocked',
+    'starBadge.card.boundAccount': 'Sealed to @{user}',
+    'starBadge.card.sealedNote': 'Sealed once on this device · Permanent',
+    'starBadge.card.visitRepoShort': 'Visit Repo',
     'starBadge.theme.optionLocked': '✦ Founders Gold · Locked · First 5,000 Stars',
     'starBadge.theme.optionUnlocked': '✦ Founders Gold',
     'starBadge.theme.rowTitle': 'Founders Gold Exclusive Look',
-    'starBadge.theme.rowDescLocked': 'Exclusive gilded theme for the first 5,000 stargazers, click to claim below',
+    'starBadge.theme.rowDescLocked': '5K Star keepsake gilded black-gold look, drop a Star to unlock as a memento',
     'starBadge.theme.rowDescUnlocked': 'Unlocked 24K gilded shimmer accents and high-contrast gold finish, toggle anytime',
-    'starBadge.status.notStarred': 'Star not detected yet, please click ★ Star at the top right of the repository and then re-verify',
+    'starBadge.status.notStarred': 'No Star detected yet — please click ★ Star at the top right of the repository first, then come back to mint',
+    'starBadge.status.reservedAuthor': 'This handle is reserved for the repository author, please bind your own GitHub username once',
+    'starBadge.status.alreadyBoundOnce': 'Cyber nameplate is permanently sealed to @{user} and can only be bound once',
+    'starBadge.status.ghUnavailable': 'No signed-in GitHub CLI detected locally, please star on GitHub and enter your username to mint',
+    'starBadge.status.ghStarFailed': 'One-click Star did not finish, please open GitHub above to Star and mint',
     'starBadge.status.userNotFound': 'GitHub username not found, please check the spelling and try again',
     'starBadge.status.invalidUsername': 'Enter a valid GitHub username using letters, numbers, or single hyphens',
     'starBadge.status.rateLimited': 'GitHub public API rate limit reached, please try again shortly',
     'starBadge.status.networkError': 'Unable to reach GitHub right now, please check your connection and try again',
-    'starBadge.status.claimedSuccess': 'Claimed successfully, your permanent badge number is #{num}',
-    'starBadge.status.alreadyClaimed': 'Synced your permanently locked badge #{num}',
+    'starBadge.status.claimedSuccess': 'Minted successfully, your permanent cyber nameplate is NO.{num}',
+    'starBadge.status.alreadyClaimed': 'Synced your permanently sealed cyber nameplate NO.{num}',
     'starBadge.inline.close': 'Close',
     'starBadge.inline.privacyNote': 'No OAuth needed, username stays local and uses public read-only API'
   });
@@ -98,6 +104,51 @@
     }
   }
 
+  /**
+   * 格式化铭牌序号：小于 10000 统一补零为 4 位（如 11 -> "0011"）。
+   */
+  function formatBadgeNumber(num) {
+    const n = Math.floor(Number(num));
+    if (!Number.isInteger(n) || n < 1) return '';
+    return n < 10000 ? String(n).padStart(4, '0') : String(n);
+  }
+
+  /**
+   * 生成 GitHub 官方八爪猫矢量 SVG HTML 字符串。
+   */
+  function buildGithubOctocatSvgHtml(size = 14) {
+    const px = Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 14;
+    return `<svg class="ag-star-gh-logo" data-testid="ag-star-gh-logo" viewBox="0 0 16 16" width="${px}" height="${px}" fill="currentColor" aria-hidden="true"><path d="${GITHUB_OCTOCAT_PATH}"></path></svg>`;
+  }
+
+  /**
+   * 创建 GitHub 官方八爪猫矢量 SVG DOM 节点（兼容浏览器 SVG NS 与测试 MiniDOM）。
+   */
+  function createGithubOctocatSvgEl(doc, size = 14) {
+    if (!doc) return null;
+    const px = String(Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 14);
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = typeof doc.createElementNS === 'function'
+      ? doc.createElementNS(ns, 'svg')
+      : doc.createElement('svg');
+    const pathEl = typeof doc.createElementNS === 'function'
+      ? doc.createElementNS(ns, 'path')
+      : doc.createElement('path');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', px);
+    svg.setAttribute('height', px);
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('data-testid', 'ag-star-gh-logo');
+    svg.setAttribute('class', 'ag-star-gh-logo');
+    if (svg.classList && typeof svg.classList.add === 'function') {
+      try { svg.classList.add('ag-star-gh-logo'); } catch { }
+    }
+    pathEl.setAttribute('d', GITHUB_OCTOCAT_PATH);
+    svg.appendChild(pathEl);
+    return svg;
+  }
+
   function isValidGithubUsername(raw) {
     if (typeof raw !== 'string') return false;
     const s = raw.trim();
@@ -105,7 +156,7 @@
   }
 
   /**
-   * 净化 Star 徽章前端状态。未领取态强制禁用 founderThemeActive。
+   * 净化 Star 铭牌前端状态。未领取态强制禁用 founderThemeActive。
    */
   function normalizeStarBadgeState(raw) {
     const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
@@ -150,7 +201,7 @@
   }
 
   /**
-   * 构造面板角落紧凑徽章与设置页卡片所需的完整视图模型。
+   * 构造面板顶栏胶囊、精简右栏胶囊与设置页卡片所需的完整视图模型。
    * 离线无缓存时绝不返回假数字（hasNumericCount = false）。
    */
   function buildStarBadgeViewModel(rawBadge, opts = {}) {
@@ -158,22 +209,40 @@
     const tFn = opts.t;
     const locale = opts.locale || 'en-US';
     const limitStr = formatInt(STAR_BADGE_FOUNDER_LIMIT, locale);
+    const oneClickUser = (opts.oneClickStarAvailable === true && isValidGithubUsername(opts.detectedGithubUser))
+      ? String(opts.detectedGithubUser).trim()
+      : null;
+    const oneClickStarAvailable = Boolean(!badge.claimed && oneClickUser);
+    const oneClickBtnText = oneClickStarAvailable
+      ? tr(tFn, 'starBadge.card.oneClickStar', { user: oneClickUser })
+      : '';
 
     if (badge.claimed) {
       const isFounder = badge.tier === 'founder';
+      const formattedNum = formatBadgeNumber(badge.badgeNumber);
       const badgeLabel = isFounder
-        ? tr(tFn, 'starBadge.badge.founder', { num: badge.badgeNumber })
-        : tr(tFn, 'starBadge.badge.early', { num: badge.badgeNumber });
+        ? tr(tFn, 'starBadge.badge.founder', { num: formattedNum })
+        : tr(tFn, 'starBadge.badge.early', { num: formattedNum });
+      const nameplateSerial = isFounder
+        ? `NO. ${formattedNum} / ${STAR_BADGE_FOUNDER_LIMIT}`
+        : `NO. ${formattedNum}`;
       return {
         mode: 'claimed',
         tier: badge.tier,
         isFounder,
         badgeNumber: badge.badgeNumber,
+        formattedBadgeNumber: formattedNum,
+        nameplateSerial,
         username: badge.username,
         founderThemeActive: badge.founderThemeActive,
         badgeLabel,
-        unlockedText: tr(tFn, 'starBadge.card.unlockedStatus', { num: badge.badgeNumber }),
+        unlockedText: tr(tFn, 'starBadge.card.unlockedStatus', { num: formattedNum }),
         boundAccountText: tr(tFn, 'starBadge.card.boundAccount', { user: badge.username }),
+        sealedNoteText: tr(tFn, 'starBadge.card.sealedNote'),
+        visitRepoShortText: tr(tFn, 'starBadge.card.visitRepoShort'),
+        oneClickStarAvailable: false,
+        detectedGithubUser: null,
+        oneClickBtnText: '',
         hasNumericCount: badge.cachedStars !== null,
         totalStars: badge.cachedStars,
         remainingSlots: badge.cachedStars !== null ? Math.max(0, STAR_BADGE_FOUNDER_LIMIT - badge.cachedStars) : null,
@@ -189,8 +258,13 @@
         tier: null,
         isFounder: false,
         badgeNumber: null,
+        formattedBadgeNumber: '',
+        nameplateSerial: '',
         username: badge.username,
         founderThemeActive: false,
+        oneClickStarAvailable,
+        detectedGithubUser: oneClickUser,
+        oneClickBtnText,
         hasNumericCount: false,
         showProgress: false,
         totalStars: null,
@@ -214,8 +288,13 @@
         tier: null,
         isFounder: false,
         badgeNumber: null,
+        formattedBadgeNumber: '',
+        nameplateSerial: '',
         username: badge.username,
         founderThemeActive: false,
+        oneClickStarAvailable,
+        detectedGithubUser: oneClickUser,
+        oneClickBtnText,
         hasNumericCount: true,
         showProgress: true,
         totalStars: badge.cachedStars,
@@ -223,7 +302,7 @@
         progressPct: pct,
         starsLabel: tr(tFn, 'starBadge.corner.progress', { stars: starsStr, limit: limitStr }),
         remainingText: tr(tFn, 'starBadge.corner.remaining', { rem: remStr }),
-        compactText: tr(tFn, 'starBadge.corner.remainingCompact', { stars: starsStr, rem: remStr }),
+        compactText: tr(tFn, 'starBadge.corner.remainingCompact', { stars: starsStr }),
         distanceText: tr(tFn, 'starBadge.corner.distance', { limit: limitStr, rem: remStr }),
         claimBtnText: tr(tFn, 'starBadge.corner.claimBtn')
       };
@@ -234,8 +313,13 @@
       tier: null,
       isFounder: false,
       badgeNumber: null,
+      formattedBadgeNumber: '',
+      nameplateSerial: '',
       username: badge.username,
       founderThemeActive: false,
+      oneClickStarAvailable,
+      detectedGithubUser: oneClickUser,
+      oneClickBtnText,
       hasNumericCount: true,
       showProgress: false,
       totalStars: badge.cachedStars,
@@ -254,13 +338,18 @@
       return tr(tFn, 'starBadge.status.networkError');
     }
     if (result.ok) {
-      const num = result.badgeNumber || result.starBadge?.badgeNumber || '';
+      const rawNum = result.badgeNumber || result.starBadge?.badgeNumber || '';
+      const formattedNum = formatBadgeNumber(rawNum) || String(rawNum);
       return result.alreadyClaimed
-        ? tr(tFn, 'starBadge.status.alreadyClaimed', { num })
-        : tr(tFn, 'starBadge.status.claimedSuccess', { num });
+        ? tr(tFn, 'starBadge.status.alreadyClaimed', { num: formattedNum })
+        : tr(tFn, 'starBadge.status.claimedSuccess', { num: formattedNum });
     }
     switch (result.reason) {
       case 'not_starred': return tr(tFn, 'starBadge.status.notStarred');
+      case 'reserved_author': return tr(tFn, 'starBadge.status.reservedAuthor');
+      case 'already_bound_once': return tr(tFn, 'starBadge.status.alreadyBoundOnce', { user: result.username || '' });
+      case 'gh_unavailable': return tr(tFn, 'starBadge.status.ghUnavailable');
+      case 'gh_star_failed': return tr(tFn, 'starBadge.status.ghStarFailed');
       case 'user_not_found': return tr(tFn, 'starBadge.status.userNotFound');
       case 'invalid_username': return tr(tFn, 'starBadge.status.invalidUsername');
       case 'rate_limited': return tr(tFn, 'starBadge.status.rateLimited');
@@ -269,7 +358,7 @@
   }
 
   /**
-   * 同步「创始流光金」专属主题属性到 Shadow Host、面板根节点、原生设置页与精简右栏。
+   * 同步流光黑金外观属性到 Shadow Host、面板根节点、原生设置页与精简右栏。
    * 仅在 claimed && founderThemeActive 为真时挂载 `data-founder-gold-theme="true"`。
    */
   function applyFounderGoldThemeAttrs(targets, badge, opts = {}) {
@@ -306,13 +395,14 @@
   }
 
   /**
-   * 返回「创始流光金」专属主题与徽章胶囊、设置页卡片的完整 CSS（支持 Shadow DOM、设置页与精简右栏）。
+   * 返回 5K 赛博铭牌、GitHub Logo 胶囊、一键点 Star 按钮与 24K 流光黑金外观的完整 CSS。
    * 所有动画严格限于伪元素 `transform: translate3d(...)` + `opacity` 纯 GPU 合成层，
+   * 所有字重严格保持 <= 500（严禁 600/700/bold），
    * 在 `data-founder-gold-paused="true"` 或 `prefers-reduced-motion: reduce` 时自动停帧。
    */
   function buildStarBadgeCss() {
     return `
-/* === Star 早期创始成员徽章与创始流光金专属主题 === */
+/* === 5K 纪念赛博铭牌与 24K 流光黑金外观 === */
 @keyframes agFounderGoldSweep {
   0%   { transform: translate3d(-120%, 0, 0) skewX(-22deg); opacity: 0; }
   12%  { opacity: 0.42; }
@@ -328,42 +418,52 @@
   100% { transform: translate3d(210%, 0, 0) skewX(-20deg); opacity: 0; }
 }
 
-/* 顶栏紧凑胶囊 */
+.ag-star-gh-logo {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* 顶栏紧凑显眼胶囊 */
 .ag-star-corner-pill {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 24px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid rgba(245, 196, 81, 0.28);
-  background: linear-gradient(135deg, rgba(245, 196, 81, 0.11), rgba(212, 155, 42, 0.05));
-  color: #f3cf7a;
+  border: 1px solid rgba(245, 196, 81, 0.48);
+  background: linear-gradient(135deg, rgba(245, 196, 81, 0.16), rgba(168, 107, 20, 0.09));
+  color: #f8da8c;
   font-size: 11px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
-  max-width: 280px;
+  max-width: 340px;
+  box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.12) inset;
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .ag-star-corner-pill:hover {
-  border-color: rgba(245, 196, 81, 0.56);
-  background: linear-gradient(135deg, rgba(245, 196, 81, 0.18), rgba(212, 155, 42, 0.1));
+  border-color: rgba(245, 196, 81, 0.78);
+  background: linear-gradient(135deg, rgba(245, 196, 81, 0.24), rgba(180, 120, 24, 0.14));
 }
 
 .ag-star-corner-pill.is-early {
-  border-color: rgba(125, 211, 252, 0.34);
-  background: linear-gradient(135deg, rgba(125, 211, 252, 0.12), rgba(148, 163, 184, 0.07));
+  border-color: rgba(125, 211, 252, 0.42);
+  background: linear-gradient(135deg, rgba(125, 211, 252, 0.14), rgba(148, 163, 184, 0.08));
   color: #bfe9ff;
 }
 
 .ag-star-corner-pill.is-founder {
-  border-color: rgba(245, 196, 81, 0.54);
-  background: linear-gradient(135deg, rgba(245, 196, 81, 0.2), rgba(168, 107, 20, 0.12));
+  border-color: rgba(245, 196, 81, 0.62);
+  background: linear-gradient(135deg, rgba(245, 196, 81, 0.22), rgba(168, 107, 20, 0.14));
   color: #ffe39e;
-  font-weight: 540;
+  font-weight: 500;
 }
 
 .ag-star-corner-pill.is-founder::after {
@@ -383,26 +483,32 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  padding: 2px 3px;
+  padding: 2px 4px;
   margin: 0;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   border-radius: 6px;
+  min-width: 0;
 }
 
 .ag-star-corner-seg-btn:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ag-star-corner-stars-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ag-star-corner-bar-wrap {
   display: inline-flex;
   align-items: center;
-  width: 34px;
+  width: 30px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -414,18 +520,26 @@
   transition: width 0.25s ease;
 }
 
-.ag-star-corner-rem {
+.ag-star-corner-claim-chip {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(245, 196, 81, 0.2);
+  border: 1px solid rgba(245, 196, 81, 0.42);
+  color: #ffe8ad;
   font-size: 10.5px;
-  opacity: 0.92;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.ag-star-corner-claim-chip:hover {
+  background: rgba(245, 196, 81, 0.34);
 }
 
 .ag-star-corner-rem-short {
   display: none;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 620px) {
   .ag-star-corner-rem-full,
   .ag-star-corner-bar-wrap {
     display: none;
@@ -435,13 +549,13 @@
   }
 }
 
-/* 面板顶部极克制内联领取条 / 身份卡（绝无全屏弹窗） */
+/* 面板顶部极克制内联铸造条 / 赛博铭牌卡（绝无全屏弹窗） */
 .ag-star-inline-bar {
   position: relative;
   margin: 6px 10px 4px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(245, 196, 81, 0.34);
+  border: 1px solid rgba(245, 196, 81, 0.38);
   background: linear-gradient(145deg, rgba(24, 21, 16, 0.96), rgba(19, 19, 22, 0.98));
   color: #f4efe2;
   font-size: 12px;
@@ -463,9 +577,18 @@
 }
 
 .ag-star-inline-title {
-  font-weight: 540;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
   color: #ffe39e;
   font-size: 12.5px;
+}
+
+.ag-star-inline-subtitle {
+  font-size: 11.5px;
+  line-height: 1.48;
+  opacity: 0.9;
 }
 
 .ag-star-inline-close {
@@ -475,6 +598,7 @@
   color: inherit;
   border-radius: 6px;
   font-size: 11px;
+  font-weight: 450;
   padding: 2px 8px;
   cursor: pointer;
 }
@@ -492,7 +616,7 @@
   height: 28px;
   padding: 0 9px;
   border-radius: 7px;
-  border: 1px solid rgba(245, 196, 81, 0.3);
+  border: 1px solid rgba(245, 196, 81, 0.34);
   background: rgba(0, 0, 0, 0.28);
   color: inherit;
   font-size: 12px;
@@ -506,6 +630,10 @@
 
 .ag-star-btn {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   height: 28px;
   padding: 0 10px;
   border-radius: 7px;
@@ -519,19 +647,27 @@
 }
 
 .ag-star-btn:hover:not(:disabled) {
-  border-color: rgba(245, 196, 81, 0.45);
+  border-color: rgba(245, 196, 81, 0.5);
   background: rgba(245, 196, 81, 0.14);
 }
 
 .ag-star-btn.is-gold {
-  border-color: rgba(245, 196, 81, 0.65);
+  border-color: rgba(245, 196, 81, 0.72);
   background: linear-gradient(135deg, #d89b2b, #f5c451);
   color: #1c1507;
-  font-weight: 540;
+  font-weight: 500;
 }
 
 .ag-star-btn.is-gold:hover:not(:disabled) {
   filter: brightness(1.06);
+}
+
+.ag-star-btn.is-oneclick {
+  width: 100%;
+  height: 32px;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 12px rgba(245, 196, 81, 0.22);
 }
 
 .ag-star-btn:disabled {
@@ -545,7 +681,7 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 11px;
-  opacity: 0.86;
+  opacity: 0.88;
   flex-wrap: wrap;
 }
 
@@ -588,14 +724,124 @@
   background: rgba(251, 191, 36, 0.08);
 }
 
+/* 横版黑金拉丝赛博金属铭牌（已绑定永久封存态） */
+.ag-star-cyber-nameplate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 196, 81, 0.56);
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 232, 168, 0.03) 0px,
+      rgba(255, 232, 168, 0.03) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(135deg, rgba(22, 19, 13, 0.96) 0%, rgba(34, 27, 15, 0.94) 52%, rgba(18, 17, 16, 0.98) 100%);
+  box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.16) inset, 0 6px 18px rgba(0, 0, 0, 0.32);
+  color: #ffe8ad;
+  overflow: hidden;
+}
+
+.ag-star-cyber-nameplate.is-early {
+  border-color: rgba(125, 211, 252, 0.46);
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(191, 233, 255, 0.035) 0px,
+      rgba(191, 233, 255, 0.035) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(135deg, rgba(16, 22, 29, 0.96) 0%, rgba(22, 33, 44, 0.94) 52%, rgba(15, 18, 23, 0.98) 100%);
+  color: #d6f1ff;
+}
+
+.ag-star-cyber-nameplate.is-founder::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 248, 220, 0.24), transparent);
+  will-change: transform;
+  animation: agFounderBadgeSheen 6.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ag-star-nameplate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ag-star-nameplate-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+.ag-star-nameplate-serial {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(245, 196, 81, 0.42);
+  background: rgba(245, 196, 81, 0.12);
+  color: #fff0c2;
+}
+
+.ag-star-cyber-nameplate.is-early .ag-star-nameplate-serial {
+  border-color: rgba(125, 211, 252, 0.4);
+  background: rgba(125, 211, 252, 0.12);
+  color: #e0f5ff;
+}
+
+.ag-star-nameplate-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid rgba(245, 196, 81, 0.18);
+  font-size: 11px;
+}
+
+.ag-star-nameplate-handle {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: #f8da8c;
+}
+
+.ag-star-cyber-nameplate.is-early .ag-star-nameplate-handle {
+  color: #bfe9ff;
+}
+
+.ag-star-nameplate-seal {
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
 /* 设置页内联卡片与可见锁定主题行 */
 .ag-star-settings-card {
   position: relative;
   margin-top: 12px;
   padding: 14px 16px;
   border-radius: 12px;
-  border: 1px solid rgba(245, 196, 81, 0.32);
-  background: linear-gradient(155deg, rgba(245, 196, 81, 0.08), rgba(20, 20, 24, 0.4));
+  border: 1px solid rgba(245, 196, 81, 0.36);
+  background: linear-gradient(155deg, rgba(245, 196, 81, 0.09), rgba(20, 20, 24, 0.42));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -615,46 +861,12 @@
   border-radius: 7px;
   padding: 4px 10px;
   font-size: 11.5px;
-  font-weight: 540;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .ag-star-back-btn[hidden] {
   display: none !important;
-}
-
-.ag-star-plaque {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(245, 196, 81, 0.56);
-  background: linear-gradient(135deg, rgba(245, 196, 81, 0.24), rgba(168, 107, 20, 0.14));
-  color: #ffe8ad;
-  font-size: 13.5px;
-  font-weight: 550;
-  letter-spacing: 0.02em;
-  overflow: hidden;
-  align-self: flex-start;
-}
-
-.ag-star-plaque.is-early {
-  border-color: rgba(125, 211, 252, 0.46);
-  background: linear-gradient(135deg, rgba(125, 211, 252, 0.18), rgba(148, 163, 184, 0.1));
-  color: #d6f1ff;
-}
-
-.ag-star-plaque.is-founder::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(255, 248, 220, 0.42), transparent);
-  will-change: transform;
-  animation: agFounderBadgeSheen 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .ag-star-locked-chip {
@@ -682,22 +894,23 @@
   color: #f3cf7a !important;
 }
 
-/* 精简右栏页脚微胶囊 */
+/* 精简右栏显眼胶囊 */
 .ag-cp-star-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
   margin-left: auto;
+  max-width: 100%;
 }
 
 .ag-cp-star-pill {
-  height: 21px;
-  padding: 0 6px;
+  height: 22px;
+  padding: 0 7px;
   font-size: 10.5px;
-  max-width: 195px;
+  max-width: 245px;
 }
 
-/* === 创始流光金 (Founders Gold) 专属外观主题 === */
+/* === 24K 流光黑金 (Founders Gold) 专属外观主题 === */
 :host([data-founder-gold-theme="true"]),
 [data-founder-gold-theme="true"] {
   --ag-founder-gold-border: rgba(245, 196, 81, 0.40);
@@ -757,9 +970,18 @@
 :host([data-panel-tone="light"]) .ag-star-corner-pill,
 [data-theme="light"] .ag-star-corner-pill,
 [data-ag-theme="light"] .ag-star-corner-pill {
-  border-color: rgba(161, 108, 12, 0.36);
-  background: linear-gradient(135deg, rgba(217, 158, 36, 0.14), rgba(255, 248, 224, 0.88));
+  border-color: rgba(161, 108, 12, 0.48);
+  background: linear-gradient(135deg, rgba(217, 158, 36, 0.18), rgba(255, 248, 224, 0.92));
   color: #6b4706;
+}
+
+:host([data-theme="light"]) .ag-star-corner-claim-chip,
+:host([data-panel-tone="light"]) .ag-star-corner-claim-chip,
+[data-theme="light"] .ag-star-corner-claim-chip,
+[data-ag-theme="light"] .ag-star-corner-claim-chip {
+  background: rgba(180, 120, 20, 0.16);
+  border-color: rgba(161, 108, 12, 0.46);
+  color: #5c3b04;
 }
 
 :host([data-theme="light"]) .ag-star-corner-pill.is-early,
@@ -804,12 +1026,35 @@
   color: #2f2005;
 }
 
-:host([data-theme="light"]) .ag-star-plaque,
-:host([data-panel-tone="light"]) .ag-star-plaque,
-[data-theme="light"] .ag-star-plaque {
-  border-color: rgba(161, 108, 12, 0.5);
-  background: linear-gradient(135deg, rgba(245, 196, 81, 0.34), rgba(255, 244, 210, 0.95));
+:host([data-theme="light"]) .ag-star-cyber-nameplate,
+:host([data-panel-tone="light"]) .ag-star-cyber-nameplate,
+[data-theme="light"] .ag-star-cyber-nameplate {
+  border-color: rgba(161, 108, 12, 0.56);
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(161, 108, 12, 0.045) 0px,
+      rgba(161, 108, 12, 0.045) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(135deg, #fff8e6 0%, #f6e7bf 54%, #fffbf0 100%);
+  color: #4f3204;
+  box-shadow: 0 0 0 1px rgba(161, 108, 12, 0.14) inset, 0 4px 12px rgba(133, 86, 8, 0.12);
+}
+
+:host([data-theme="light"]) .ag-star-nameplate-serial,
+:host([data-panel-tone="light"]) .ag-star-nameplate-serial,
+[data-theme="light"] .ag-star-nameplate-serial {
+  border-color: rgba(161, 108, 12, 0.44);
+  background: rgba(180, 120, 20, 0.14);
   color: #5c3b04;
+}
+
+:host([data-theme="light"]) .ag-star-nameplate-handle,
+:host([data-panel-tone="light"]) .ag-star-nameplate-handle,
+[data-theme="light"] .ag-star-nameplate-handle {
+  color: #6b4706;
 }
 
 :host([data-theme="light"]) .ag-star-locked-chip,
@@ -857,11 +1102,11 @@
 [data-founder-gold-paused="true"] .panel-header-bar::after,
 [data-founder-gold-paused="true"] .ag-ns-card::after,
 [data-founder-gold-paused="true"] .ag-star-corner-pill.is-founder::after,
-[data-founder-gold-paused="true"] .ag-star-plaque.is-founder::after,
+[data-founder-gold-paused="true"] .ag-star-cyber-nameplate.is-founder::after,
 :host([data-founder-gold-paused="true"]) .panel-header-bar::after,
 :host([data-founder-gold-paused="true"]) .ag-ns-card::after,
 :host([data-founder-gold-paused="true"]) .ag-star-corner-pill.is-founder::after,
-:host([data-founder-gold-paused="true"]) .ag-star-plaque.is-founder::after {
+:host([data-founder-gold-paused="true"]) .ag-star-cyber-nameplate.is-founder::after {
   animation-play-state: paused !important;
 }
 
@@ -869,7 +1114,7 @@
   .panel-header-bar::after,
   .ag-ns-card::after,
   .ag-star-corner-pill.is-founder::after,
-  .ag-star-plaque.is-founder::after {
+  .ag-star-cyber-nameplate.is-founder::after {
     animation: none !important;
     opacity: 0 !important;
   }
@@ -878,14 +1123,14 @@
   }
 
   /**
-   * 构造设置页主题列表中紧邻主题切换器的「创始流光金专属外观」行 HTML。
+   * 构造设置页主题列表中紧邻主题切换器的流光黑金外观行 HTML。
    */
   function buildFounderThemeRowHtml() {
     return `
       <div id="ag-ns-row-founder-gold-theme" class="ag-ns-row" data-star-badge-theme-row="true">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-founderGoldTheme" class="ag-ns-row-title" data-i18n="starBadge.theme.rowTitle">Founders Gold Exclusive Look</div>
-          <div id="ag-ns-desc-founderGoldTheme" class="ag-ns-row-desc" data-i18n="starBadge.theme.rowDescLocked">Exclusive gilded theme for the first 5,000 stargazers, click to claim below</div>
+          <div id="ag-ns-desc-founderGoldTheme" class="ag-ns-row-desc" data-i18n="starBadge.theme.rowDescLocked">5K Star keepsake gilded black-gold look, drop a Star to unlock as a memento</div>
         </div>
         <div class="ag-ns-control">
           <button type="button" id="ag-ns-btn-founder-theme-locked" class="ag-star-locked-chip" data-star-action="jumpToClaim" data-i18n="starBadge.theme.optionLocked">✦ Founders Gold · Locked · First 5,000 Stars</button>
@@ -895,20 +1140,22 @@
   }
 
   /**
-   * 构造设置页「外观与主题」内联卡片 HTML。
+   * 构造设置页「外观与主题」5K 纪念赛博铭牌内联卡片 HTML。
+   * 注意：已绑定态彻底不包含任何切换绑定用户名按钮、输入框或重新验证按钮。
    */
   function buildStarBadgeSettingsCardHtml() {
+    const ghSvg14 = buildGithubOctocatSvgHtml(14);
     return `
     <div id="ag-ns-star-badge-card" class="ag-star-settings-card" data-star-badge-card="true">
       <button type="button" id="ag-star-btn-back-prev" class="ag-star-back-btn" data-star-action="backPrev" data-i18n="starBadge.card.backToPrev" hidden>← Back to previous setting</button>
       <div class="ag-star-inline-head">
         <div class="ag-ns-row-text">
-          <div id="ag-star-card-title" class="ag-ns-row-title" data-i18n="starBadge.card.title">Early Member Badge &amp; Exclusive Theme</div>
-          <div id="ag-star-card-subtitle" class="ag-ns-row-desc" data-i18n="starBadge.card.subtitle">Star on GitHub to claim a permanent numbered badge and unlock the Founders Gold theme while every existing feature stays free</div>
+          <div id="ag-star-card-title" class="ag-ns-row-title" style="display:inline-flex;align-items:center;gap:6px">${ghSvg14}<span data-i18n="starBadge.card.title">Please Drop a Star · 5K Cyber Nameplate</span></div>
+          <div id="ag-star-card-subtitle" class="ag-ns-row-desc" data-i18n="starBadge.card.subtitle">Used it for a while and found it helpful? Please drop a Star, I really need your Star · First 5,000 receive a unique numbered cyber nameplate and the Founders Gold look as a keepsake</div>
         </div>
       </div>
 
-      <div id="ag-star-unclaimed-box">
+      <div id="ag-star-unclaimed-box" data-dynamic-clearable="true">
         <div id="ag-star-progress-block" hidden>
           <div class="ag-star-inline-meta">
             <span id="ag-star-progress-stars"></span>
@@ -920,21 +1167,31 @@
           <div id="ag-star-progress-dist" class="ag-ns-row-desc" style="margin-top:4px"></div>
         </div>
 
+        <div id="ag-star-oneclick-wrap" style="margin-top:8px" hidden>
+          <button type="button" id="ag-star-btn-oneclick" class="ag-star-btn is-gold is-oneclick" data-star-action="oneClickStar" data-testid="ag-star-settings-oneclick-btn">${ghSvg14}<span id="ag-star-btn-oneclick-text">★ One-Click Star &amp; Mint in App</span></button>
+        </div>
+
         <div class="ag-star-inline-form" style="margin-top:8px">
           <input type="text" id="ag-star-username-input" class="ag-star-input" autocomplete="off" spellcheck="false"
             data-i18n-placeholder="starBadge.card.usernamePlaceholder"
             data-i18n-aria="starBadge.card.usernameLabel"
             placeholder="Enter your GitHub username" aria-label="GitHub Username" />
-          <button type="button" id="ag-star-btn-open-repo" class="ag-star-btn" data-star-action="openRepo" data-i18n="starBadge.card.openRepo">Star on GitHub</button>
-          <button type="button" id="ag-star-btn-verify" class="ag-star-btn is-gold" data-star-action="verify" data-i18n="starBadge.card.verifyClaim">Verify &amp; Claim</button>
+          <button type="button" id="ag-star-btn-open-repo" class="ag-star-btn" data-star-action="openRepo">${ghSvg14}<span data-i18n="starBadge.card.openRepo">Drop a Star on GitHub</span></button>
+          <button type="button" id="ag-star-btn-verify" class="ag-star-btn is-gold" data-star-action="verify" data-i18n="starBadge.card.verifyClaim">Starred · Mint Permanent Nameplate</button>
         </div>
         <div id="ag-star-privacy-note" class="ag-ns-row-desc" style="margin-top:6px" data-i18n="starBadge.inline.privacyNote">No OAuth needed, username stays local and uses public read-only API</div>
       </div>
 
       <div id="ag-star-claimed-box" hidden>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-          <div id="ag-star-plaque" class="ag-star-plaque is-founder">✦ Founder #1</div>
-          <span id="ag-star-bound-user" class="ag-ns-row-desc"></span>
+        <div id="ag-star-nameplate" class="ag-star-cyber-nameplate is-founder" data-testid="ag-star-cyber-nameplate">
+          <div class="ag-star-nameplate-top">
+            <div class="ag-star-nameplate-stamp">${ghSvg14}<span id="ag-star-plaque">✦ GENESIS NO.0001</span></div>
+            <span id="ag-star-nameplate-serial" class="ag-star-nameplate-serial">NO. 0001 / 5000</span>
+          </div>
+          <div class="ag-star-nameplate-bottom">
+            <span id="ag-star-bound-user" class="ag-star-nameplate-handle">@github</span>
+            <span id="ag-star-sealed-note" class="ag-star-nameplate-seal" data-i18n="starBadge.card.sealedNote">Sealed once on this device · Permanent</span>
+          </div>
         </div>
         <div id="ag-star-unlocked-summary" class="ag-ns-row-desc" style="margin-top:6px"></div>
 
@@ -949,16 +1206,7 @@
         </div>
 
         <div class="ag-star-inline-form" style="margin-top:6px">
-          <button type="button" id="ag-star-btn-claimed-repo" class="ag-star-btn" data-star-action="openRepo" data-i18n="starBadge.card.openRepo">Star on GitHub</button>
-          <button type="button" id="ag-star-btn-switch-user" class="ag-star-btn" data-star-action="toggleSwitchUser" data-i18n="starBadge.card.switchUser">Switch Username</button>
-        </div>
-
-        <div id="ag-star-rebind-row" class="ag-star-inline-form" style="margin-top:8px" hidden>
-          <input type="text" id="ag-star-rebind-input" class="ag-star-input" autocomplete="off" spellcheck="false"
-            data-i18n-placeholder="starBadge.card.usernamePlaceholder"
-            data-i18n-aria="starBadge.card.usernameLabel"
-            placeholder="Enter your GitHub username" aria-label="GitHub Username" />
-          <button type="button" id="ag-star-btn-rebind-verify" class="ag-star-btn is-gold" data-star-action="verifyRebind" data-i18n="starBadge.card.reverify">Re-verify</button>
+          <button type="button" id="ag-star-btn-claimed-repo" class="ag-star-btn" data-star-action="openRepo">${ghSvg14}<span data-i18n="starBadge.card.visitRepoShort">Visit Repo</span></button>
         </div>
       </div>
 
@@ -979,7 +1227,7 @@
   }
 
   /**
-   * 绑定设置页「创始流光金」锁定入口与内联领取卡片事件。
+   * 绑定设置页锁定入口与 5K 赛博铭牌内联卡片事件（已绑定态无换绑或重新验证逻辑）。
    */
   function initStarBadgeSettings(root, callbacks = {}) {
     if (!root) return;
@@ -993,17 +1241,22 @@
     const backBtn = byId(root, 'ag-star-btn-back-prev');
     const openRepoBtn = byId(root, 'ag-star-btn-open-repo');
     const claimedRepoBtn = byId(root, 'ag-star-btn-claimed-repo');
+    const oneClickBtn = byId(root, 'ag-star-btn-oneclick');
     const verifyBtn = byId(root, 'ag-star-btn-verify');
     const usernameInput = byId(root, 'ag-star-username-input');
-    const switchUserBtn = byId(root, 'ag-star-btn-switch-user');
-    const rebindRow = byId(root, 'ag-star-rebind-row');
-    const rebindInput = byId(root, 'ag-star-rebind-input');
-    const rebindVerifyBtn = byId(root, 'ag-star-btn-rebind-verify');
 
-    const triggerVerify = (inputEl) => {
-      const uname = String(inputEl?.value || '').trim();
+    const triggerVerify = () => {
+      const uname = String(usernameInput?.value || '').trim();
       if (typeof callbacks.onVerify === 'function') {
         callbacks.onVerify({ username: uname });
+      }
+    };
+
+    const triggerOneClick = () => {
+      if (typeof callbacks.onOneClickStar === 'function') {
+        callbacks.onOneClickStar();
+      } else if (typeof callbacks.onVerify === 'function') {
+        callbacks.onVerify({ oneClick: true });
       }
     };
 
@@ -1027,39 +1280,31 @@
     });
     openRepoBtn?.addEventListener?.('click', () => callbacks.onOpenRepo?.());
     claimedRepoBtn?.addEventListener?.('click', () => callbacks.onOpenRepo?.());
-    verifyBtn?.addEventListener?.('click', () => triggerVerify(usernameInput));
+    oneClickBtn?.addEventListener?.('click', triggerOneClick);
+    verifyBtn?.addEventListener?.('click', triggerVerify);
     usernameInput?.addEventListener?.('keydown', (e) => {
       if (e && e.key === 'Enter') {
         e.preventDefault?.();
-        triggerVerify(usernameInput);
-      }
-    });
-    switchUserBtn?.addEventListener?.('click', () => {
-      if (rebindRow) {
-        rebindRow.hidden = !rebindRow.hidden;
-        if (!rebindRow.hidden) {
-          try { rebindInput?.focus?.(); } catch { }
-        }
-      }
-    });
-    rebindVerifyBtn?.addEventListener?.('click', () => triggerVerify(rebindInput));
-    rebindInput?.addEventListener?.('keydown', (e) => {
-      if (e && e.key === 'Enter') {
-        e.preventDefault?.();
-        triggerVerify(rebindInput);
+        triggerVerify();
       }
     });
   }
 
   /**
    * 增量同步设置页外观卡片与主题锁定态渲染。
+   * 已绑定态彻底清空未绑定输入框容器，确保 DOM 中不残留任何用户名输入框与改绑按钮。
    */
   function renderStarBadgeSettings(root, rawBadge, opts = {}) {
     if (!root) return;
     const badge = normalizeStarBadgeState(rawBadge);
     const tFn = opts.t;
     const locale = opts.locale || 'en-US';
-    const vm = buildStarBadgeViewModel(badge, { t: tFn, locale });
+    const vm = buildStarBadgeViewModel(badge, {
+      t: tFn,
+      locale,
+      oneClickStarAvailable: opts.oneClickStarAvailable === true,
+      detectedGithubUser: opts.detectedGithubUser || null
+    });
     const busy = Boolean(opts.busy);
     const statusMessage = typeof opts.statusMessage === 'string' ? opts.statusMessage : '';
     const statusTone = opts.statusTone === 'ok' ? 'ok' : (opts.statusTone === 'warn' ? 'warn' : '');
@@ -1084,17 +1329,22 @@
         : tr(tFn, 'starBadge.theme.rowDescLocked');
     }
 
-    // 2. 返回上一处设置按钮（严格满足“跳转有返回”）
+    // 2. 返回上一处设置按钮（跳转有返回）
     const backBtn = byId(root, 'ag-star-btn-back-prev');
     if (backBtn) {
       backBtn.hidden = !returnSource;
       backBtn.textContent = tr(tFn, 'starBadge.card.backToPrev');
     }
 
-    // 3. 未领取区 vs 已领取铭牌区
+    // 3. 未绑定区 vs 已绑定永久赛博铭牌区
     const unclaimedBox = byId(root, 'ag-star-unclaimed-box');
     const claimedBox = byId(root, 'ag-star-claimed-box');
-    if (unclaimedBox) unclaimedBox.hidden = badge.claimed;
+    if (unclaimedBox) {
+      unclaimedBox.hidden = badge.claimed;
+      if (badge.claimed && unclaimedBox.getAttribute?.('data-dynamic-clearable') === 'true') {
+        unclaimedBox.innerHTML = '';
+      }
+    }
     if (claimedBox) claimedBox.hidden = !badge.claimed;
 
     if (!badge.claimed) {
@@ -1114,6 +1364,15 @@
         if (progDist) progDist.textContent = vm.distanceText;
       }
 
+      const oneClickWrap = byId(root, 'ag-star-oneclick-wrap');
+      const oneClickBtn = byId(root, 'ag-star-btn-oneclick');
+      const oneClickText = byId(root, 'ag-star-btn-oneclick-text');
+      if (oneClickWrap) oneClickWrap.hidden = !vm.oneClickStarAvailable;
+      if (oneClickBtn) oneClickBtn.disabled = busy;
+      if (oneClickText && vm.oneClickStarAvailable) {
+        oneClickText.textContent = busy ? tr(tFn, 'starBadge.card.verifying') : vm.oneClickBtnText;
+      }
+
       const usernameInput = byId(root, 'ag-star-username-input');
       if (usernameInput && root.activeElement !== usernameInput && badge.username && !usernameInput.value) {
         usernameInput.value = badge.username;
@@ -1123,30 +1382,28 @@
         verifyBtn.disabled = busy;
         verifyBtn.textContent = busy
           ? tr(tFn, 'starBadge.card.verifying')
-          : (statusTone === 'warn' ? tr(tFn, 'starBadge.card.reverify') : tr(tFn, 'starBadge.card.verifyClaim'));
+          : tr(tFn, 'starBadge.card.verifyClaim');
       }
     } else {
-      const plaque = byId(root, 'ag-star-plaque');
-      if (plaque) {
-        plaque.textContent = vm.badgeLabel;
-        plaque.classList?.toggle?.('is-founder', vm.isFounder);
-        plaque.classList?.toggle?.('is-early', !vm.isFounder);
+      const nameplate = byId(root, 'ag-star-nameplate');
+      if (nameplate) {
+        nameplate.classList?.toggle?.('is-founder', vm.isFounder);
+        nameplate.classList?.toggle?.('is-early', !vm.isFounder);
       }
+      const plaque = byId(root, 'ag-star-plaque');
+      if (plaque) plaque.textContent = vm.badgeLabel;
+      const serialEl = byId(root, 'ag-star-nameplate-serial');
+      if (serialEl) serialEl.textContent = vm.nameplateSerial;
       const boundEl = byId(root, 'ag-star-bound-user');
       if (boundEl) boundEl.textContent = vm.boundAccountText;
+      const sealedEl = byId(root, 'ag-star-sealed-note');
+      if (sealedEl) sealedEl.textContent = vm.sealedNoteText;
       const unlockedEl = byId(root, 'ag-star-unlocked-summary');
       if (unlockedEl) unlockedEl.textContent = vm.unlockedText;
       const cardSw = byId(root, 'ag-star-card-sw-theme');
       if (cardSw) {
         cardSw.setAttribute('aria-checked', badge.founderThemeActive ? 'true' : 'false');
         cardSw.classList?.toggle?.('is-on', badge.founderThemeActive);
-      }
-      const rebindVerifyBtn = byId(root, 'ag-star-btn-rebind-verify');
-      if (rebindVerifyBtn) {
-        rebindVerifyBtn.disabled = busy;
-        rebindVerifyBtn.textContent = busy
-          ? tr(tFn, 'starBadge.card.verifying')
-          : tr(tFn, 'starBadge.card.reverify');
       }
     }
 
@@ -1160,12 +1417,12 @@
   }
 
   /**
-   * 聚焦并高亮设置页领取卡片与用户名输入框。
+   * 聚焦并高亮设置页赛博铭牌卡片。
    */
   function focusStarBadgeClaimCard(root) {
     if (!root) return false;
     const card = byId(root, 'ag-ns-star-badge-card');
-    const inp = byId(root, 'ag-star-username-input') || byId(root, 'ag-star-rebind-input');
+    const inp = byId(root, 'ag-star-username-input');
     try { card?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); } catch { }
     if (card?.classList) {
       card.classList.add('is-highlight-pulse');
@@ -1179,7 +1436,49 @@
   }
 
   /**
-   * 在完整面板顶栏与顶部区域挂载紧凑徽章胶囊 + 极克制内联领取条/身份卡。
+   * 构造激光刻字质感的横版黑金拉丝赛博金属铭牌 DOM 节点（用于面板内联身份卡）。
+   */
+  function buildInlineCyberNameplateEl(doc, vm) {
+    const plate = doc.createElement('div');
+    plate.className = `ag-star-cyber-nameplate${vm.isFounder ? ' is-founder' : ' is-early'}`;
+    plate.setAttribute('data-testid', 'ag-star-inline-nameplate');
+
+    const top = doc.createElement('div');
+    top.className = 'ag-star-nameplate-top';
+
+    const stamp = doc.createElement('span');
+    stamp.className = 'ag-star-nameplate-stamp';
+    const logo = createGithubOctocatSvgEl(doc, 14);
+    if (logo) stamp.appendChild(logo);
+    const labelSpan = doc.createElement('span');
+    labelSpan.textContent = vm.badgeLabel;
+    stamp.appendChild(labelSpan);
+
+    const serial = doc.createElement('span');
+    serial.className = 'ag-star-nameplate-serial';
+    serial.textContent = vm.nameplateSerial;
+
+    top.appendChild(stamp);
+    top.appendChild(serial);
+    plate.appendChild(top);
+
+    const bottom = doc.createElement('div');
+    bottom.className = 'ag-star-nameplate-bottom';
+    const handle = doc.createElement('span');
+    handle.className = 'ag-star-nameplate-handle';
+    handle.textContent = vm.boundAccountText;
+    const seal = doc.createElement('span');
+    seal.className = 'ag-star-nameplate-seal';
+    seal.textContent = vm.sealedNoteText;
+    bottom.appendChild(handle);
+    bottom.appendChild(seal);
+    plate.appendChild(bottom);
+
+    return plate;
+  }
+
+  /**
+   * 在完整面板顶栏与顶部区域挂载 GitHub 八爪猫 Logo 胶囊 + 极克制内联铸造条 / 永久赛博铭牌卡。
    */
   function createStarBadgePanelController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
@@ -1188,8 +1487,9 @@
     const getLocale = () => (typeof opts.getLocale === 'function' ? opts.getLocale() : 'en-US');
 
     let currentBadge = normalizeStarBadgeState(opts.initialBadge);
+    let oneClickStarAvailable = Boolean(opts.oneClickStarAvailable === true);
+    let detectedGithubUser = isValidGithubUsername(opts.detectedGithubUser) ? String(opts.detectedGithubUser).trim() : null;
     let inlineOpen = false;
-    let switchUserOpen = false;
     let busy = false;
     let statusMessage = '';
     let statusTone = '';
@@ -1250,9 +1550,15 @@
     function renderPill() {
       if (!pillEl || !doc) return;
       const tFn = getT();
-      const vm = buildStarBadgeViewModel(currentBadge, { t: tFn, locale: getLocale() });
+      const vm = buildStarBadgeViewModel(currentBadge, {
+        t: tFn,
+        locale: getLocale(),
+        oneClickStarAvailable,
+        detectedGithubUser
+      });
       pillEl.classList.toggle('is-founder', vm.mode === 'claimed' && vm.isFounder);
       pillEl.classList.toggle('is-early', vm.mode === 'claimed' && !vm.isFounder);
+      pillEl.classList.toggle('is-unclaimed', vm.mode !== 'claimed');
       pillEl.innerHTML = '';
 
       if (vm.mode === 'claimed') {
@@ -1260,7 +1566,11 @@
         badgeBtn.type = 'button';
         badgeBtn.className = 'ag-star-corner-seg-btn';
         badgeBtn.setAttribute('data-testid', 'ag-star-corner-badge-btn');
-        badgeBtn.textContent = vm.badgeLabel;
+        const ghIcon = createGithubOctocatSvgEl(doc, 14);
+        if (ghIcon) badgeBtn.appendChild(ghIcon);
+        const textSpan = doc.createElement('span');
+        textSpan.textContent = vm.badgeLabel;
+        badgeBtn.appendChild(textSpan);
         badgeBtn.title = vm.unlockedText;
         badgeBtn.addEventListener('click', (e) => {
           e.stopPropagation?.();
@@ -1271,13 +1581,30 @@
         return;
       }
 
-      // 未领取态：左半区点击直达 GitHub 仓库，右半区点击原地展开极克制内联领取条
+      // 未绑定态：左侧内嵌清晰的 GitHub 官方八爪猫 14x14 SVG + 实时 Star 数与直球求 Star 文案
       const starsBtn = doc.createElement('button');
       starsBtn.type = 'button';
       starsBtn.className = 'ag-star-corner-seg-btn';
       starsBtn.setAttribute('data-testid', 'ag-star-corner-stars-btn');
-      starsBtn.textContent = vm.starsLabel;
-      starsBtn.title = vm.distanceText || tr(tFn, 'starBadge.card.openRepo');
+      const ghIcon = createGithubOctocatSvgEl(doc, 14);
+      if (ghIcon) starsBtn.appendChild(ghIcon);
+
+      if (vm.showProgress) {
+        const fullSpan = doc.createElement('span');
+        fullSpan.className = 'ag-star-corner-stars-text ag-star-corner-rem-full';
+        fullSpan.textContent = vm.starsLabel;
+        const shortSpan = doc.createElement('span');
+        shortSpan.className = 'ag-star-corner-stars-text ag-star-corner-rem-short';
+        shortSpan.textContent = vm.compactText;
+        starsBtn.appendChild(fullSpan);
+        starsBtn.appendChild(shortSpan);
+      } else {
+        const labelSpan = doc.createElement('span');
+        labelSpan.className = 'ag-star-corner-stars-text';
+        labelSpan.textContent = vm.starsLabel;
+        starsBtn.appendChild(labelSpan);
+      }
+      starsBtn.title = vm.remainingText || vm.distanceText || tr(tFn, 'starBadge.card.openRepo');
       starsBtn.addEventListener('click', (e) => {
         e.stopPropagation?.();
         opts.onOpenRepo?.();
@@ -1297,21 +1624,10 @@
 
       const claimBtn = doc.createElement('button');
       claimBtn.type = 'button';
-      claimBtn.className = 'ag-star-corner-seg-btn ag-star-corner-rem';
+      claimBtn.className = 'ag-star-corner-seg-btn ag-star-corner-claim-chip';
       claimBtn.setAttribute('data-testid', 'ag-star-corner-claim-btn');
-      if (vm.showProgress) {
-        const fullSpan = doc.createElement('span');
-        fullSpan.className = 'ag-star-corner-rem-full';
-        fullSpan.textContent = vm.remainingText;
-        const shortSpan = doc.createElement('span');
-        shortSpan.className = 'ag-star-corner-rem-short';
-        shortSpan.textContent = vm.compactText;
-        claimBtn.appendChild(fullSpan);
-        claimBtn.appendChild(shortSpan);
-        claimBtn.title = vm.distanceText;
-      } else {
-        claimBtn.textContent = vm.claimBtnText;
-      }
+      claimBtn.textContent = vm.claimBtnText;
+      claimBtn.title = vm.oneClickStarAvailable ? vm.oneClickBtnText : (vm.distanceText || tr(tFn, 'starBadge.card.title'));
       claimBtn.addEventListener('click', (e) => {
         e.stopPropagation?.();
         inlineOpen = !inlineOpen;
@@ -1326,7 +1642,12 @@
       if (!inlineOpen) return;
 
       const tFn = getT();
-      const vm = buildStarBadgeViewModel(currentBadge, { t: tFn, locale: getLocale() });
+      const vm = buildStarBadgeViewModel(currentBadge, {
+        t: tFn,
+        locale: getLocale(),
+        oneClickStarAvailable,
+        detectedGithubUser
+      });
       const prevInput = inlineBarEl.querySelector?.('input.ag-star-input');
       const preservedValue = prevInput ? String(prevInput.value || '') : (currentBadge.username || '');
 
@@ -1336,7 +1657,11 @@
       head.className = 'ag-star-inline-head';
       const title = doc.createElement('span');
       title.className = 'ag-star-inline-title';
-      title.textContent = vm.mode === 'claimed' ? vm.badgeLabel : tr(tFn, 'starBadge.card.title');
+      const headLogo = createGithubOctocatSvgEl(doc, 14);
+      if (headLogo) title.appendChild(headLogo);
+      const titleTxt = doc.createElement('span');
+      titleTxt.textContent = vm.mode === 'claimed' ? vm.badgeLabel : tr(tFn, 'starBadge.card.title');
+      title.appendChild(titleTxt);
       const closeBtn = doc.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'ag-star-inline-close';
@@ -1350,15 +1675,13 @@
       inlineBarEl.appendChild(head);
 
       if (vm.mode === 'claimed') {
-        const meta = doc.createElement('div');
-        meta.className = 'ag-star-inline-meta';
-        const bound = doc.createElement('span');
-        bound.textContent = vm.boundAccountText;
-        const unlocked = doc.createElement('span');
-        unlocked.textContent = vm.unlockedText;
-        meta.appendChild(bound);
-        meta.appendChild(unlocked);
-        inlineBarEl.appendChild(meta);
+        // 已绑定态彻底净化：仅展示激光刻字横版黑金拉丝赛博金属铭牌 + 流光黑金开关 + 访问仓库小按钮
+        inlineBarEl.appendChild(buildInlineCyberNameplateEl(doc, vm));
+
+        const unlockedNote = doc.createElement('div');
+        unlockedNote.className = 'ag-star-inline-meta';
+        unlockedNote.textContent = vm.unlockedText;
+        inlineBarEl.appendChild(unlockedNote);
 
         const actions = doc.createElement('div');
         actions.className = 'ag-star-inline-form';
@@ -1375,51 +1698,26 @@
         const repoBtn = doc.createElement('button');
         repoBtn.type = 'button';
         repoBtn.className = 'ag-star-btn';
-        repoBtn.textContent = tr(tFn, 'starBadge.card.openRepo');
+        const repoLogo = createGithubOctocatSvgEl(doc, 14);
+        if (repoLogo) repoBtn.appendChild(repoLogo);
+        const repoTxt = doc.createElement('span');
+        repoTxt.textContent = vm.visitRepoShortText;
+        repoBtn.appendChild(repoTxt);
         repoBtn.addEventListener('click', () => opts.onOpenRepo?.());
         actions.appendChild(repoBtn);
 
-        const swUserBtn = doc.createElement('button');
-        swUserBtn.type = 'button';
-        swUserBtn.className = 'ag-star-btn';
-        swUserBtn.textContent = tr(tFn, 'starBadge.card.switchUser');
-        swUserBtn.addEventListener('click', () => {
-          switchUserOpen = !switchUserOpen;
-          renderInlineBar();
-        });
-        actions.appendChild(swUserBtn);
         inlineBarEl.appendChild(actions);
-
-        if (switchUserOpen) {
-          const form = doc.createElement('div');
-          form.className = 'ag-star-inline-form';
-          const input = doc.createElement('input');
-          input.type = 'text';
-          input.className = 'ag-star-input';
-          input.value = preservedValue;
-          input.placeholder = tr(tFn, 'starBadge.card.usernamePlaceholder');
-          const vBtn = doc.createElement('button');
-          vBtn.type = 'button';
-          vBtn.className = 'ag-star-btn is-gold';
-          vBtn.disabled = busy;
-          vBtn.textContent = busy ? tr(tFn, 'starBadge.card.verifying') : tr(tFn, 'starBadge.card.reverify');
-          vBtn.addEventListener('click', () => opts.onVerify?.({ username: String(input.value || '').trim() }));
-          input.addEventListener('keydown', (e) => {
-            if (e && e.key === 'Enter') {
-              e.preventDefault?.();
-              opts.onVerify?.({ username: String(input.value || '').trim() });
-            }
-          });
-          form.appendChild(input);
-          form.appendChild(vBtn);
-          inlineBarEl.appendChild(form);
-        }
       } else {
+        const sub = doc.createElement('div');
+        sub.className = 'ag-star-inline-subtitle';
+        sub.textContent = tr(tFn, 'starBadge.card.subtitle');
+        inlineBarEl.appendChild(sub);
+
         if (vm.showProgress) {
           const meta = doc.createElement('div');
           meta.className = 'ag-star-inline-meta';
           const left = doc.createElement('span');
-          left.textContent = vm.starsLabel;
+          left.textContent = vm.remainingText;
           const right = doc.createElement('span');
           right.textContent = vm.distanceText;
           meta.appendChild(left);
@@ -1435,6 +1733,24 @@
           inlineBarEl.appendChild(track);
         }
 
+        if (vm.oneClickStarAvailable) {
+          const oneClickBtn = doc.createElement('button');
+          oneClickBtn.type = 'button';
+          oneClickBtn.className = 'ag-star-btn is-gold is-oneclick';
+          oneClickBtn.setAttribute('data-testid', 'ag-star-inline-oneclick');
+          oneClickBtn.disabled = busy;
+          const ocLogo = createGithubOctocatSvgEl(doc, 14);
+          if (ocLogo) oneClickBtn.appendChild(ocLogo);
+          const ocText = doc.createElement('span');
+          ocText.textContent = busy ? tr(tFn, 'starBadge.card.verifying') : vm.oneClickBtnText;
+          oneClickBtn.appendChild(ocText);
+          oneClickBtn.addEventListener('click', () => {
+            if (typeof opts.onOneClickStar === 'function') opts.onOneClickStar();
+            else opts.onVerify?.({ oneClick: true });
+          });
+          inlineBarEl.appendChild(oneClickBtn);
+        }
+
         const form = doc.createElement('div');
         form.className = 'ag-star-inline-form';
         const input = doc.createElement('input');
@@ -1447,7 +1763,11 @@
         const repoBtn = doc.createElement('button');
         repoBtn.type = 'button';
         repoBtn.className = 'ag-star-btn';
-        repoBtn.textContent = tr(tFn, 'starBadge.card.openRepo');
+        const ghLogo = createGithubOctocatSvgEl(doc, 14);
+        if (ghLogo) repoBtn.appendChild(ghLogo);
+        const repoTxt = doc.createElement('span');
+        repoTxt.textContent = tr(tFn, 'starBadge.card.openRepo');
+        repoBtn.appendChild(repoTxt);
         repoBtn.addEventListener('click', () => opts.onOpenRepo?.());
 
         const verifyBtn = doc.createElement('button');
@@ -1457,7 +1777,7 @@
         verifyBtn.disabled = busy;
         verifyBtn.textContent = busy
           ? tr(tFn, 'starBadge.card.verifying')
-          : (statusTone === 'warn' ? tr(tFn, 'starBadge.card.reverify') : tr(tFn, 'starBadge.card.verifyClaim'));
+          : tr(tFn, 'starBadge.card.verifyClaim');
         verifyBtn.addEventListener('click', () => opts.onVerify?.({ username: String(input.value || '').trim() }));
         input.addEventListener('keydown', (e) => {
           if (e && e.key === 'Enter') {
@@ -1487,6 +1807,12 @@
       if (extra.busy !== undefined) busy = Boolean(extra.busy);
       if (extra.statusMessage !== undefined) statusMessage = String(extra.statusMessage || '');
       if (extra.statusTone !== undefined) statusTone = String(extra.statusTone || '');
+      if (extra.oneClickStarAvailable !== undefined) oneClickStarAvailable = Boolean(extra.oneClickStarAvailable);
+      if (extra.detectedGithubUser !== undefined) {
+        detectedGithubUser = isValidGithubUsername(extra.detectedGithubUser)
+          ? String(extra.detectedGithubUser).trim()
+          : null;
+      }
       if (!ensureDom()) return;
       renderPill();
       renderInlineBar();
@@ -1503,32 +1829,50 @@
     return {
       render,
       setInlineOpen: (open) => { inlineOpen = Boolean(open); render(); },
-      getState: () => ({ badge: currentBadge, inlineOpen, busy, statusMessage, statusTone }),
+      getState: () => ({
+        badge: currentBadge,
+        inlineOpen,
+        busy,
+        statusMessage,
+        statusTone,
+        oneClickStarAvailable,
+        detectedGithubUser
+      }),
       dispose
     };
   }
 
   /**
-   * 为精简右栏概览页脚构建紧凑 Star 徽章角落 DOM 节点。
+   * 为精简右栏概览显眼位置构建带 GitHub 官方八爪猫 SVG Logo (14x14) 的紧凑 Star 胶囊。
    */
   function buildCompactCornerBadgeEl(doc, rawBadge, opts = {}) {
     if (!doc || typeof doc.createElement !== 'function') return null;
     const badge = normalizeStarBadgeState(rawBadge);
     const tFn = opts.t;
-    const vm = buildStarBadgeViewModel(badge, { t: tFn, locale: opts.locale || 'en-US' });
+    const vm = buildStarBadgeViewModel(badge, {
+      t: tFn,
+      locale: opts.locale || 'en-US',
+      oneClickStarAvailable: opts.oneClickStarAvailable === true,
+      detectedGithubUser: opts.detectedGithubUser || null
+    });
 
     const wrap = doc.createElement('span');
     wrap.className = 'ag-cp-star-wrap';
     wrap.setAttribute('data-testid', 'ag-compact-star-badge');
 
     const pill = doc.createElement('span');
-    pill.className = `ag-star-corner-pill ag-cp-star-pill${vm.mode === 'claimed' ? (vm.isFounder ? ' is-founder' : ' is-early') : ''}`;
+    pill.className = `ag-star-corner-pill ag-cp-star-pill${vm.mode === 'claimed' ? (vm.isFounder ? ' is-founder' : ' is-early') : ' is-unclaimed'}`;
 
     if (vm.mode === 'claimed') {
       const btn = doc.createElement('button');
       btn.type = 'button';
       btn.className = 'ag-star-corner-seg-btn';
-      btn.textContent = vm.badgeLabel;
+      btn.setAttribute('data-testid', 'ag-compact-star-badge-btn');
+      const ghIcon = createGithubOctocatSvgEl(doc, 14);
+      if (ghIcon) btn.appendChild(ghIcon);
+      const textSpan = doc.createElement('span');
+      textSpan.textContent = vm.badgeLabel;
+      btn.appendChild(textSpan);
       btn.title = vm.unlockedText;
       btn.addEventListener('click', (e) => {
         e.stopPropagation?.();
@@ -1539,21 +1883,37 @@
       const starsBtn = doc.createElement('button');
       starsBtn.type = 'button';
       starsBtn.className = 'ag-star-corner-seg-btn';
-      starsBtn.textContent = vm.showProgress ? vm.compactText : vm.starsLabel;
-      starsBtn.title = vm.distanceText || tr(tFn, 'starBadge.card.openRepo');
+      starsBtn.setAttribute('data-testid', 'ag-compact-star-stars-btn');
+      const ghIcon = createGithubOctocatSvgEl(doc, 14);
+      if (ghIcon) starsBtn.appendChild(ghIcon);
+      const textSpan = doc.createElement('span');
+      textSpan.className = 'ag-star-corner-stars-text';
+      textSpan.textContent = vm.showProgress ? vm.compactText : vm.starsLabel;
+      starsBtn.appendChild(textSpan);
+      starsBtn.title = vm.remainingText || vm.distanceText || tr(tFn, 'starBadge.card.openRepo');
       starsBtn.addEventListener('click', (e) => {
         e.stopPropagation?.();
-        opts.onOpenRepo?.();
+        if (vm.oneClickStarAvailable && typeof opts.onOneClickStar === 'function') {
+          opts.onOneClickStar();
+        } else {
+          opts.onOpenRepo?.();
+        }
       });
       pill.appendChild(starsBtn);
 
       const claimBtn = doc.createElement('button');
       claimBtn.type = 'button';
-      claimBtn.className = 'ag-star-corner-seg-btn';
+      claimBtn.className = 'ag-star-corner-seg-btn ag-star-corner-claim-chip';
+      claimBtn.setAttribute('data-testid', 'ag-compact-star-claim-btn');
       claimBtn.textContent = vm.claimBtnText;
+      claimBtn.title = vm.oneClickStarAvailable ? vm.oneClickBtnText : tr(tFn, 'starBadge.card.title');
       claimBtn.addEventListener('click', (e) => {
         e.stopPropagation?.();
-        opts.onOpenStarSettings?.();
+        if (vm.oneClickStarAvailable && typeof opts.onOneClickStar === 'function') {
+          opts.onOneClickStar();
+        } else {
+          opts.onOpenStarSettings?.();
+        }
       });
       pill.appendChild(claimBtn);
     }
@@ -1567,6 +1927,10 @@
     STAR_BADGE_FOUNDER_LIMIT,
     STAR_BADGE_LOCAL_KEY,
     STAR_BADGE_DEFAULTS,
+    GITHUB_OCTOCAT_PATH,
+    formatBadgeNumber,
+    buildGithubOctocatSvgHtml,
+    createGithubOctocatSvgEl,
     isValidGithubUsername,
     normalizeStarBadgeState,
     isFounderGoldThemeActive,

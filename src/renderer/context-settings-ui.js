@@ -9355,6 +9355,9 @@ svg[hidden] {
         onVerify: function (payload) {
           if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeVerify', payload);
         },
+        onOneClickStar: function () {
+          if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeOneClickStar', null);
+        },
         onToggleTheme: function () {
           if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeToggleTheme', null);
         },
@@ -10747,7 +10750,9 @@ svg[hidden] {
         busy: Boolean(starMeta.busy),
         statusMessage: starMeta.statusMessage || '',
         statusTone: starMeta.statusTone || '',
-        returnSource: starMeta.returnSource || null
+        returnSource: starMeta.returnSource || null,
+        oneClickStarAvailable: Boolean(starMeta.oneClickStarAvailable),
+        detectedGithubUser: starMeta.detectedGithubUser || null
       });
     }
 
