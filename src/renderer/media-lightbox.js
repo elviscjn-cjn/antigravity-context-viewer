@@ -60,6 +60,8 @@
   }
   // 12 is divisible by 2, 3, and 4 so 8-item / 11-item galleries never fold awkwardly at +2
   const GALLERY_INITIAL_VISIBLE = 12;
+  const LARGE_GALLERY_OFFSCREEN_THRESHOLD = 40;
+  const MERMAID_CENTER_STYLE_ID = 'ag-mermaid-center-style';
   const CHROME_IDLE_MS = 2400;
   const GIF_RE = /\.gif$/i;
   // Matches Antigravity host Appearance -> Conversation Panel Width presets:
@@ -138,6 +140,51 @@
     return { tier, capPx, hasExplicitCap, rootFontPx, cssMaxVar };
   }
 
+  function assignMasonryColumns(count, aspects, cols, colW) {
+    const safeCols = Math.max(1, Math.min(count, Math.round(Number(cols) || 2)));
+    const safeColW = Math.max(120, Number(colW) || 260);
+    const colHeights = new Array(safeCols).fill(0);
+    const columns = Array.from({ length: safeCols }, () => []);
+    const boxHeights = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const rawA = Number(aspects?.[i]);
+      const a = Number.isFinite(rawA) && rawA > 0 ? rawA : 0.66;
+      const boxH = Math.max(160, Math.min(460, Math.round(safeColW / a)));
+      boxHeights[i] = boxH;
+      let bestCol = 0;
+      for (let c = 1; c < safeCols; c++) {
+        if (colHeights[c] < colHeights[bestCol]) bestCol = c;
+      }
+      columns[bestCol].push(i);
+      colHeights[bestCol] += boxH + 46;
+    }
+    return { columns, boxHeights };
+  }
+
+  function ensureMermaidCenterStyle() {
+    if (typeof document === 'undefined' || !document.head) return;
+    const css = `
+      [data-testid="conversation-view"] .mermaid-wrapper,
+      [data-markdown-root] .mermaid-wrapper {
+        margin-inline: auto !important;
+      }
+      [data-testid="conversation-view"] .mermaid-wrapper:focus-visible,
+      [data-markdown-root] .mermaid-wrapper:focus-visible {
+        outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
+        outline-offset: 2px;
+      }
+    `;
+    const existing = document.getElementById?.(MERMAID_CENTER_STYLE_ID);
+    if (existing) {
+      if (existing.textContent !== css) existing.textContent = css;
+      return;
+    }
+    const st = document.createElement('style');
+    st.id = MERMAID_CENTER_STYLE_ID;
+    st.textContent = css;
+    document.head.appendChild(st);
+  }
+
   function isDynamicMediaItem(item) {
     return Boolean(item && (item.mediaKind === 'video' || GIF_RE.test(item.name || '')));
   }
@@ -179,6 +226,9 @@
     const allStatic = !hasAnyDynamic;
 
     // Pure portrait multi-image masonry: >= 4 static items, >= 75% known portraits (aspect < 0.85)
+    // Symmetric full-width column rules (JS Flex shortest-column allocation, zero empty trailing columns):
+    // - count === 4: strictly 2 columns (2+2, 50% each, fills 100% panel width)
+    // - count >= 5: Math.min(count, w >= 880 && count >= 8 ? 4 : (w >= 540 ? 3 : 2))
     if (allStatic && count >= 4 && w >= 420) {
       const known = [];
       for (let i = 0; i < count; i++) {
@@ -186,7 +236,9 @@
         if (a !== null) known.push(a);
       }
       if (known.length >= 4 && known.filter(a => a < 0.85).length / known.length >= 0.75) {
-        const masonryCols = w >= 680 ? 4 : (w >= 480 ? 3 : 2);
+        const masonryCols = count === 4
+          ? 2
+          : Math.min(count, w >= 880 && count >= 8 ? 4 : (w >= 540 ? 3 : 2));
         return {
           mode: 'masonry',
           masonryCols,
@@ -975,13 +1027,17 @@
     // The existing floating orb checks visible lightbox hosts outside shadow roots.
     host.dataset.testid = 'ag-media-lightbox';
     const setTheme = theme => {
+      const nextTheme = theme === 'light' ? 'light' : (theme === 'dark' ? 'dark' : (options.getTheme?.() === 'light' ? 'light' : (host.getAttribute('data-theme') || 'dark')));
+      host.dataset.theme = nextTheme;
+      if (nextTheme === 'dark' && host.getAttribute('data-panel-tone') === 'light') {
+        host.removeAttribute('data-panel-tone');
+      }
       try { options.syncThemeTarget?.(host); } catch { }
       if (typeof options.getAccent === 'function' && !host.style.getPropertyValue('--ag-host-accent')) {
         const accent = options.getAccent();
         if (accent) host.style.setProperty('--ag-host-accent', accent);
       }
-      const nextTheme = theme === 'light' ? 'light' : (theme === 'dark' ? 'dark' : (host.getAttribute('data-theme') || 'dark'));
-      host.dataset.theme = nextTheme;
+      if (theme === 'light' || theme === 'dark') host.dataset.theme = theme;
     };
     setTheme(options.getTheme?.());
     const root = mountShadow(host, dialogCss);
@@ -1674,18 +1730,33 @@
     :host {
       display:block; width:100%; max-width:100%; min-width:0; flex:0 0 auto; align-self:stretch; box-sizing:border-box;
       margin:8px 0 12px;
-      --gal-fg:var(--ag-host-fg,inherit);
+      color-scheme:dark;
+      --gal-fg:var(--ag-host-fg,#ececef);
       --gal-fg-muted:var(--ag-host-fg-secondary,color-mix(in srgb,currentColor 72%,transparent));
-      --gal-card:var(--ag-panel-card,var(--ag-host-card,color-mix(in srgb,currentColor 4%,transparent)));
-      --gal-surface:var(--ag-panel-surface,var(--ag-host-surface,color-mix(in srgb,currentColor 6%,transparent)));
-      --gal-row:var(--ag-panel-row-bg,color-mix(in srgb,currentColor 5%,transparent));
-      --gal-border:var(--ag-host-control-border,var(--ag-host-border,color-mix(in srgb,currentColor 18%,transparent)));
+      --gal-card:var(--ag-panel-card,var(--ag-host-card,#1b1c22));
+      --gal-surface:var(--ag-panel-surface,var(--ag-host-surface,#16171c));
+      --gal-row:var(--ag-panel-row-bg,color-mix(in srgb,currentColor 6%,var(--gal-card)));
+      --gal-border:var(--ag-host-control-border,var(--ag-host-border,rgba(255,255,255,0.18)));
       --gal-accent:var(--ag-host-accent,#509afa);
       --gal-accent-border:var(--ag-host-accent-border,var(--gal-accent));
       --gal-accent-soft-bg:var(--ag-host-accent-soft-bg,color-mix(in srgb,var(--gal-accent) 16%,transparent));
       --gal-accent-on-soft:var(--ag-host-accent-on-soft,var(--gal-fg));
       color:var(--gal-fg); font:13px/1.45 var(--ag-host-font-family,system-ui,-apple-system,sans-serif);
       --ease-out:cubic-bezier(0.23, 1, 0.32, 1)
+    }
+    :host([data-theme="light"]:not([data-panel-tone="dark"])),
+    :host([data-panel-tone="light"]) {
+      color-scheme:light;
+      --gal-fg:var(--ag-host-fg,#18181b);
+      --gal-fg-muted:var(--ag-host-fg-secondary,color-mix(in srgb,currentColor 72%,transparent));
+      --gal-card:var(--ag-panel-card,var(--ag-host-card,#f4f4f5));
+      --gal-surface:var(--ag-panel-surface,var(--ag-host-surface,#ededf0));
+      --gal-row:var(--ag-panel-row-bg,color-mix(in srgb,currentColor 5%,var(--gal-card)));
+      --gal-border:var(--ag-host-control-border,var(--ag-host-border,rgba(24,24,27,0.18)));
+      --gal-accent:var(--ag-host-accent,#2563eb);
+      --gal-accent-border:var(--ag-host-accent-border,var(--gal-accent));
+      --gal-accent-soft-bg:var(--ag-host-accent-soft-bg,color-mix(in srgb,var(--gal-accent) 14%,transparent));
+      --gal-accent-on-soft:var(--ag-host-accent-on-soft,var(--gal-fg))
     }
     details { display:block; width:100%; min-width:0; margin:0 }
     summary {
@@ -1704,16 +1775,22 @@
     details[open] > summary::before { transform:rotate(90deg) }
     section.ag-gallery-grid {
       display:grid; grid-template-columns:repeat(12, minmax(0, 1fr));
-      gap:10px; padding:10px 2px 4px; width:100%; min-width:0; align-items:stretch
+      gap:10px; padding:10px 0 4px; width:100%; min-width:0; align-items:stretch
     }
     section.ag-gallery-grid[data-masonry="true"] {
-      display:block; column-gap:10px; column-count:var(--ag-gal-masonry-cols, 3)
+      display:flex; flex-direction:column; gap:10px; padding:10px 0 4px; width:100%; min-width:0
     }
-    section.ag-gallery-grid[data-masonry="true"] > button.ag-gal-card {
-      display:inline-flex; width:100%; break-inside:avoid; margin-bottom:10px
+    .ag-gal-masonry-row {
+      display:flex; align-items:flex-start; gap:10px; width:100%; min-width:0
+    }
+    .ag-gal-masonry-col {
+      flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:10px
+    }
+    section.ag-gallery-grid[data-masonry="true"] .ag-gal-card {
+      display:flex; width:100%; flex:0 0 auto; margin:0
     }
     section.ag-gallery-grid[data-masonry="true"] > .ag-gal-more {
-      column-span:all; margin-top:4px
+      width:100%; margin-top:4px
     }
     button.ag-gal-card {
       position:relative; display:flex; flex-direction:column; gap:0; width:100%; min-width:0; padding:0;
@@ -1742,14 +1819,14 @@
       background:var(--gal-surface)
     }
     section.ag-gallery-grid[data-masonry="true"] .ag-gal-media-box {
-      height:auto; min-height:110px; max-height:420px
+      height:var(--ag-gal-box-h, 240px); min-height:160px; max-height:460px
     }
     .ag-gal-media-box > img {
       display:block; min-width:0; min-height:0; max-width:100%; max-height:100%;
       width:auto; height:auto; object-fit:contain
     }
     section.ag-gallery-grid[data-masonry="true"] .ag-gal-media-box > img {
-      width:100%; height:auto; max-height:420px; object-fit:contain
+      max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain
     }
     .ag-gal-video-overlay {
       position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -1822,6 +1899,8 @@
     let docStyleObserver;
     let lastObservedMaxConvWidthCss = '';
     let visible;
+    const scrollRootObservers = new Map();
+    const targetObserverMap = new WeakMap();
     let galleryResizeObserver = null;
     const observedAncestorRefs = new Map();
     let resizeRaf = null;
@@ -2099,27 +2178,47 @@
       }
     }
 
-    function loadThumbnail(target, item, onAspectKnown) {
-      const mediaBox = element('div');
-      mediaBox.className = 'ag-gal-media-box';
-      const meta = element('div');
-      meta.className = 'ag-gal-meta';
-      const titleNode = element('bdi', item.name);
+    function ensureCardSkeleton(target, item) {
+      let mediaBox = target.querySelector?.('.ag-gal-media-box') || null;
+      let meta = target.querySelector?.('.ag-gal-meta') || null;
+      let caption = meta?.querySelector?.('small') || null;
       const extUpper = (item.name.split('.').pop() || 'VIDEO').toUpperCase();
-      const caption = element('small', item.mediaKind === 'video' ? extUpper : t('common.loading'));
-      meta.append(titleNode, caption);
-
-      if (item.mediaKind === 'video') {
-        const renderVideoFallback = () => {
+      if (!mediaBox || !meta) {
+        mediaBox = element('div');
+        mediaBox.className = 'ag-gal-media-box';
+        meta = element('div');
+        meta.className = 'ag-gal-meta';
+        const titleNode = element('bdi', item.name);
+        caption = element('small', item.mediaKind === 'video' ? extUpper : t('common.loading'));
+        meta.append(titleNode, caption);
+        if (item.mediaKind === 'video') {
           const vBadge = element('div');
           vBadge.className = 'ag-gal-video-badge';
           const play = element('span', '▶');
           play.className = 'ag-gal-play-icon';
           play.setAttribute('aria-hidden', 'true');
-          const hint = element('small', t('media.videoCard') || t('media.preview'));
-          vBadge.append(play, hint);
-          mediaBox.replaceChildren(vBadge);
-        };
+          vBadge.append(play, element('small', t('media.videoCard') || t('media.preview')));
+          mediaBox.append(vBadge);
+          target.dataset.posterPending = 'true';
+        } else {
+          const image = element('img');
+          image.alt = '';
+          mediaBox.append(image);
+          if (GIF_RE.test(item.name || '')) {
+            const gifPill = element('span', 'GIF');
+            gifPill.className = 'ag-gal-tier-pill';
+            mediaBox.append(gifPill);
+          }
+        }
+        target.replaceChildren(mediaBox, meta);
+      }
+      return { mediaBox, meta, caption, extUpper };
+    }
+
+    function loadThumbnail(target, item, onAspectKnown) {
+      const { mediaBox, caption, extUpper } = ensureCardSkeleton(target, item);
+
+      if (item.mediaKind === 'video') {
         const applyPoster = (poster) => {
           if (!poster?.dataUrl) return;
           const img = element('img');
@@ -2140,15 +2239,16 @@
             dur.className = 'ag-gal-dur-badge';
             mediaBox.append(dur);
           }
+          target.dataset.thumbLoaded = 'true';
+          delete target.dataset.thumbUnloaded;
+          delete target.dataset.posterPending;
           if (poster.width > 0 && poster.height > 0) {
-            caption.textContent = poster.width + ' × ' + poster.height;
+            if (caption) caption.textContent = poster.width + ' × ' + poster.height;
             const aspect = poster.width / poster.height;
             target.dataset.naturalAspect = aspect.toFixed(4);
             onAspectKnown?.(aspect);
           }
         };
-        renderVideoFallback();
-        target.replaceChildren(mediaBox, meta);
         const cachedPoster = videoPosterCache.get(item.path);
         if (cachedPoster) {
           applyPoster(cachedPoster);
@@ -2163,18 +2263,17 @@
         return;
       }
 
-      const image = element('img');
-      image.alt = '';
-      mediaBox.append(image);
-      if (GIF_RE.test(item.name || '')) {
-        const gifPill = element('span', 'GIF');
-        gifPill.className = 'ag-gal-tier-pill';
-        mediaBox.append(gifPill);
+      let image = mediaBox.querySelector('img');
+      if (!image) {
+        image = element('img');
+        image.alt = '';
+        mediaBox.prepend(image);
       }
-      target.replaceChildren(mediaBox, meta);
-      const failed = () => { caption.textContent = t('media.unavailable'); };
+      const failed = () => { if (caption) caption.textContent = t('media.unavailable'); };
       image.onload = () => {
-        caption.textContent = image.naturalWidth + ' × ' + image.naturalHeight;
+        target.dataset.thumbLoaded = 'true';
+        delete target.dataset.thumbUnloaded;
+        if (caption) caption.textContent = image.naturalWidth + ' × ' + image.naturalHeight;
         if (image.naturalHeight > 0) {
           const aspect = image.naturalWidth / image.naturalHeight;
           target.dataset.naturalAspect = aspect.toFixed(4);
@@ -2187,7 +2286,11 @@
       image.onerror = failed;
       const cached = readThumbCache(thumbCache, item.path);
       if (cached) {
-        image.src = cached;
+        if (image.getAttribute('src') !== cached) image.src = cached;
+        else if (image.complete && image.naturalHeight > 0) {
+          target.dataset.thumbLoaded = 'true';
+          delete target.dataset.thumbUnloaded;
+        }
         return;
       }
       pending.set(target, async () => {
@@ -2197,12 +2300,12 @@
         if (src) {
           writeThumbCache(thumbCache, item.path, src);
           image.src = src;
-        } else caption.textContent = reasonMessage(t, data);
+        } else if (caption) caption.textContent = reasonMessage(t, data);
       });
       pump();
     }
 
-    function clearThumbnail(target) {
+    function clearThumbnail(target, forceUnload = false) {
       pending.delete(target);
       posterPending.delete(target);
       if (target.dataset?.mediaKind === 'video') {
@@ -2211,8 +2314,23 @@
         if (!target.querySelector('img.ag-gal-poster')) target.dataset.posterPending = 'true';
         return;
       }
-      target.querySelector('img')?.removeAttribute('src');
-      target.replaceChildren();
+      // Never destroy skeleton DOM (.ag-gal-media-box / .ag-gal-meta) — prevents scroll collapse & CLS!
+      // For small/medium galleries (<= 40 images), keep decoded images mounted off-screen for zero-flicker scrolling.
+      const totalCount = Number(target.dataset?.gallerySize || 0);
+      if (!forceUnload && totalCount <= LARGE_GALLERY_OFFSCREEN_THRESHOLD) {
+        return;
+      }
+      // For huge galleries (> 40 images), lock exact pixel box height before releasing img.src so layout height stays 100% invariant.
+      const mediaBox = target.querySelector?.('.ag-gal-media-box');
+      if (mediaBox && typeof mediaBox.getBoundingClientRect === 'function') {
+        const curH = Math.round(mediaBox.getBoundingClientRect().height || 0);
+        if (curH > 40) target.style.setProperty('--ag-gal-box-h', curH + 'px');
+      }
+      const img = target.querySelector?.('img');
+      if (img && img.hasAttribute('src')) {
+        img.removeAttribute('src');
+        target.dataset.thumbUnloaded = 'true';
+      }
     }
 
     function layoutForCount(count) {
@@ -2418,15 +2536,97 @@
       return { width: Math.round(effectiveW), tier: spec.tier, capPx: spec.capPx };
     }
 
+    function findScrollRoot(node) {
+      if (!node || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return null;
+      let cur = node.parentElement;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        try {
+          const cs = window.getComputedStyle(cur);
+          const oy = cs?.overflowY || cs?.overflow || '';
+          if (/(?:auto|scroll|overlay)/.test(oy)) return cur;
+        } catch { }
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+
+    function createVisibilityObserver(rootEl) {
+      if (typeof IntersectionObserver !== 'function') return null;
+      try {
+        return new IntersectionObserver(changes => {
+          for (const { target, isIntersecting } of changes) {
+            if (!target.isConnected) continue;
+            if (!isIntersecting) clearThumbnail(target);
+            else if (
+              target.dataset.thumbLoaded !== 'true'
+              || target.dataset.thumbUnloaded === 'true'
+              || target.dataset.posterPending === 'true'
+            ) {
+              target.showThumbnail();
+            }
+          }
+        }, { root: rootEl || null, rootMargin: rootEl ? '1200px 0px' : '1800px 0px' });
+      } catch {
+        return visible;
+      }
+    }
+
+    function isViewportScrollLocked() {
+      if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return false;
+      try {
+        const bodyOy = document.body ? window.getComputedStyle(document.body).overflowY : '';
+        const htmlOy = document.documentElement ? window.getComputedStyle(document.documentElement).overflowY : '';
+        return bodyOy === 'hidden' && (htmlOy === 'hidden' || htmlOy === 'clip');
+      } catch {
+        return false;
+      }
+    }
+
+    function getObserverForHost(hostNode) {
+      if (typeof IntersectionObserver !== 'function') return null;
+      const rootEl = findScrollRoot(hostNode);
+      if (!rootEl) {
+        // When both html & body have overflow-y:hidden and no scrollable ancestor exists,
+        // IntersectionObserver clips elements past body height permanently; fall back to bounded queue directly.
+        if (isViewportScrollLocked()) return null;
+        return visible;
+      }
+      let obs = scrollRootObservers.get(rootEl);
+      if (!obs) {
+        obs = createVisibilityObserver(rootEl);
+        if (obs) scrollRootObservers.set(rootEl, obs);
+      }
+      return obs || visible;
+    }
+
+    function observeCardVisibility(target, hostNode) {
+      const obs = getObserverForHost(hostNode);
+      if (!obs) {
+        target.showThumbnail();
+        return;
+      }
+      targetObserverMap.set(target, obs);
+      obs.observe(target);
+    }
+
+    function unobserveCardVisibility(target) {
+      const obs = targetObserverMap.get(target) || visible;
+      targetObserverMap.delete(target);
+      try { obs?.unobserve?.(target); } catch { }
+    }
+
     function mountGallery(block, items) {
       const host = element('div');
       host.dataset.agMediaGallery = '';
       host.dir = lang === 'ar' ? 'rtl' : 'ltr';
+      // Isolate internal gallery clicks so they never bubble into host message links and trigger spurious "Invalid Media" toasts
+      host.addEventListener('click', ev => { ev.stopPropagation(); });
       syncGalleryTheme(host);
       const root = mountShadow(host, galleryCss);
       const details = element('details');
       details.open = mode === 'expanded';
       const summary = element('summary', t('media.gallery') + ' · ' + items.length);
+      summary.addEventListener('click', ev => { ev.stopPropagation(); });
       const strip = element('section');
       strip.className = 'ag-gallery-grid';
       strip.dataset.layout = layoutForCount(items.length);
@@ -2442,17 +2642,61 @@
       const cardList = [];
       const aspectByIndex = new Map();
       let expandedAll = false;
+      let lastLayoutWidth = null;
+      let lastLayoutCount = -1;
+      let lastLayoutTier = '';
+      let lastAspectSig = '';
+      let lastMasonrySig = '';
 
       function measureContainerWidth() {
         return measureAvailablePanelWidth(host);
       }
 
-      function relayout() {
+      function computeAspectSig(aspects) {
+        let out = '';
+        for (let i = 0; i < aspects.length; i++) {
+          const a = aspects[i];
+          out += (a == null ? '_' : a.toFixed(2)) + ',';
+        }
+        return out;
+      }
+
+      function restoreCardsToStripDirect() {
+        const masonryRow = strip.querySelector('.ag-gal-masonry-row');
+        if (!masonryRow) return;
+        const moreEl = strip.querySelector('[data-expand-more]');
+        for (const entry of cardList) {
+          if (entry.target.parentElement !== strip) {
+            if (moreEl && moreEl.parentElement === strip) strip.insertBefore(entry.target, moreEl);
+            else strip.append(entry.target);
+          }
+        }
+        masonryRow.remove();
+        lastMasonrySig = '';
+      }
+
+      function relayout(force = false) {
         if (!details.open || !cardList.length) return;
         const visibleItems = cardList.map(c => c.item);
         const aspects = cardList.map((_, i) => aspectByIndex.get(i) ?? null);
         const measured = measureContainerWidth();
         const width = measured.width;
+        const aspectSig = computeAspectSig(aspects);
+        if (
+          !force
+          && lastLayoutCount === cardList.length
+          && lastLayoutWidth != null
+          && Math.abs(width - lastLayoutWidth) < 4
+          && lastLayoutTier === measured.tier
+          && lastAspectSig === aspectSig
+        ) {
+          return;
+        }
+        lastLayoutWidth = width;
+        lastLayoutCount = cardList.length;
+        lastLayoutTier = measured.tier;
+        lastAspectSig = aspectSig;
+
         const plan = planGalleryLayout(visibleItems, width, aspects);
         strip.dataset.layout = layoutForCount(items.length);
         strip.dataset.planMode = plan.mode;
@@ -2461,21 +2705,55 @@
         if (plan.stacked) strip.dataset.pairStacked = 'true';
         else delete strip.dataset.pairStacked;
 
+        const gap = 10;
         if (plan.mode === 'masonry' && plan.masonryCols >= 2) {
           strip.dataset.masonry = 'true';
           strip.style.setProperty('--ag-gal-masonry-cols', String(plan.masonryCols));
-          for (const entry of cardList) {
+          const colW = Math.max(120, (width - gap * Math.max(0, plan.masonryCols - 1)) / plan.masonryCols);
+          const { columns, boxHeights } = assignMasonryColumns(cardList.length, aspects, plan.masonryCols, colW);
+          const masonrySig = plan.masonryCols + ':' + columns.map(col => col.join(',')).join('|');
+
+          let masonryRow = strip.querySelector('.ag-gal-masonry-row');
+          if (!masonryRow || masonrySig !== lastMasonrySig) {
+            if (!masonryRow) {
+              masonryRow = element('div');
+              masonryRow.className = 'ag-gal-masonry-row';
+              const moreEl = strip.querySelector('[data-expand-more]');
+              if (moreEl && moreEl.parentElement === strip) strip.insertBefore(masonryRow, moreEl);
+              else strip.prepend(masonryRow);
+            }
+            const colEls = [];
+            for (let c = 0; c < columns.length; c++) {
+              const colEl = element('div');
+              colEl.className = 'ag-gal-masonry-col';
+              colEl.dataset.masonryCol = String(c);
+              for (const idx of columns[c]) {
+                const entry = cardList[idx];
+                if (entry) colEl.append(entry.target);
+              }
+              colEls.push(colEl);
+            }
+            masonryRow.replaceChildren(...colEls);
+            lastMasonrySig = masonrySig;
+          }
+
+          for (let i = 0; i < cardList.length; i++) {
+            const entry = cardList[i];
+            if (!entry) continue;
             entry.target.style.removeProperty('--ag-gal-span');
-            entry.target.style.removeProperty('--ag-gal-box-h');
             entry.target.style.removeProperty('order');
-            delete entry.target.dataset.rowCols;
+            entry.target.dataset.rowCols = String(plan.masonryCols);
+            const nextH = boxHeights[i] + 'px';
+            if (entry.target.style.getPropertyValue('--ag-gal-box-h') !== nextH) {
+              entry.target.style.setProperty('--ag-gal-box-h', nextH);
+            }
           }
           return;
         }
 
+        restoreCardsToStripDirect();
         delete strip.dataset.masonry;
         strip.style.removeProperty('--ag-gal-masonry-cols');
-        const gap = 10;
         const wideScale = width >= 960 ? 1.18 : (width >= 760 ? 1.06 : 1);
         let visualOrder = 0;
         for (const row of plan.rows) {
@@ -2509,7 +2787,10 @@
             const entry = cardList[cell.index];
             if (!entry) continue;
             entry.target.style.setProperty('--ag-gal-span', String(cell.span));
-            entry.target.style.setProperty('--ag-gal-box-h', rowH + 'px');
+            const nextH = rowH + 'px';
+            if (entry.target.style.getPropertyValue('--ag-gal-box-h') !== nextH) {
+              entry.target.style.setProperty('--ag-gal-box-h', nextH);
+            }
             entry.target.style.order = String(visualOrder++);
             entry.target.dataset.rowCols = String(rowCols);
           }
@@ -2520,12 +2801,16 @@
 
       function clear() {
         for (const target of targets.keys()) {
-          visible?.unobserve(target);
-          clearThumbnail(target);
+          unobserveCardVisibility(target);
+          clearThumbnail(target, true);
         }
         targets.clear();
         cardList.length = 0;
         aspectByIndex.clear();
+        lastLayoutWidth = null;
+        lastLayoutCount = -1;
+        lastAspectSig = '';
+        lastMasonrySig = '';
         strip.replaceChildren();
       }
 
@@ -2535,31 +2820,22 @@
         target.className = 'ag-gal-card';
         target.dataset.mediaKind = item.mediaKind;
         target.dataset.tier = isDynamicMediaItem(item) ? '1' : '2';
-        target.onclick = () => {
+        target.dataset.gallerySize = String(items.length);
+        target.style.setProperty('--ag-gal-box-h', '196px');
+        target.onclick = ev => {
+          ev?.preventDefault?.();
+          ev?.stopPropagation?.();
           if (lightboxEnabled) open([item], 0, target, true);
           else if (item.path && typeof options.openFile === 'function') void options.openFile(item.path, 'default');
           else if (item.path && typeof options.revealFile === 'function') void options.revealFile(item.path);
         };
-        if (item.mediaKind === 'video') {
-          // Mount lightweight play-icon placeholder synchronously; defer ticket-backed poster extraction until visible.
-          const placeholderBox = element('div');
-          placeholderBox.className = 'ag-gal-media-box';
-          const vBadge = element('div');
-          vBadge.className = 'ag-gal-video-badge';
-          const play = element('span', '▶');
-          play.className = 'ag-gal-play-icon';
-          play.setAttribute('aria-hidden', 'true');
-          vBadge.append(play, element('small', t('media.videoCard') || t('media.preview')));
-          placeholderBox.append(vBadge);
-          const meta = element('div');
-          meta.className = 'ag-gal-meta';
-          meta.append(element('bdi', item.name), element('small', (item.name.split('.').pop() || 'VIDEO').toUpperCase()));
-          target.replaceChildren(placeholderBox, meta);
-          target.dataset.posterPending = 'true';
-        }
+        // Always mount permanent skeleton DOM (.ag-gal-media-box + .ag-gal-meta) upfront for zero-CLS stability
+        ensureCardSkeleton(target, item);
         target.showThumbnail = () => {
           delete target.dataset.posterPending;
           loadThumbnail(target, item, (aspect) => {
+            const prevAspect = aspectByIndex.get(cardIndex);
+            if (prevAspect != null && Math.abs(aspect - prevAspect) <= 0.02) return;
             aspectByIndex.set(cardIndex, aspect);
             relayout();
           });
@@ -2567,8 +2843,7 @@
         targets.set(target, item);
         cardList.push({ target, item });
         strip.append(target);
-        if (!visible) target.showThumbnail();
-        else visible.observe(target);
+        observeCardVisibility(target, host);
       }
 
       function sync() {
@@ -2583,19 +2858,21 @@
           more.setAttribute('role', 'button');
           more.tabIndex = 0;
           more.dataset.expandMore = 'true';
-          const expand = () => {
+          const expand = (ev) => {
+            ev?.preventDefault?.();
+            ev?.stopPropagation?.();
             expandedAll = true;
             more.remove();
             for (let i = GALLERY_INITIAL_VISIBLE; i < items.length; i++) appendItemCard(items[i]);
-            relayout();
+            relayout(true);
           };
           more.onclick = expand;
           more.onkeydown = ev => {
-            if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); expand(); }
+            if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); expand(); }
           };
           strip.append(more);
         }
-        relayout();
+        relayout(true);
       }
       details.ontoggle = sync;
       sync();
@@ -2678,7 +2955,11 @@
       markOwned(launch);
       launch.dataset.mediaPath = item.path;
       launch.style.cssText = 'font:inherit;color:inherit;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:7px;padding:3px 9px;cursor:pointer;background:color-mix(in srgb,currentColor 6%,transparent)';
-      launch.onclick = () => previewFile(item.path, launch);
+      launch.onclick = ev => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        previewFile(item.path, launch);
+      };
       bar.append(launch);
       toolbars.set(panel, launch);
     }
@@ -2804,14 +3085,9 @@
 
     function start() {
       if (observer || !document.body || typeof MutationObserver !== 'function' || !document.body.querySelectorAll) return;
+      ensureMermaidCenterStyle();
       if (typeof IntersectionObserver === 'function') {
-        visible = new IntersectionObserver(changes => {
-          for (const { target, isIntersecting } of changes) {
-            if (!target.isConnected) continue;
-            if (!isIntersecting) clearThumbnail(target);
-            else if (!target.firstChild || target.dataset.posterPending === 'true') target.showThumbnail();
-          }
-        });
+        visible = createVisibilityObserver(null);
       }
       document.addEventListener('click', handleClick, true);
       document.addEventListener('change', handleInputChange, true);
@@ -2897,6 +3173,10 @@
       observer = null;
       visible?.disconnect();
       visible = null;
+      for (const obs of scrollRootObservers.values()) {
+        try { obs.disconnect(); } catch { }
+      }
+      scrollRootObservers.clear();
       currentDialog?.dispose();
       currentDialog = null;
       clear();
@@ -2932,6 +3212,11 @@
 
     function syncGalleryTheme(hostNode, theme = options.getTheme?.()) {
       if (!hostNode) return;
+      const nextTheme = theme === 'light' ? 'light' : (theme === 'dark' ? 'dark' : (hostNode.getAttribute('data-theme') || 'dark'));
+      hostNode.dataset.theme = nextTheme;
+      if (nextTheme === 'dark' && hostNode.getAttribute('data-panel-tone') === 'light') {
+        hostNode.removeAttribute('data-panel-tone');
+      }
       const hadSync = typeof options.syncThemeTarget === 'function';
       if (hadSync) {
         try { options.syncThemeTarget(hostNode); } catch { }
@@ -2960,6 +3245,7 @@
     createMediaLightbox,
     buildThemedShowcaseHtml,
     planGalleryLayout,
+    assignMasonryColumns,
     partitionBalanced,
     normalizeConversationWidthPreset,
     resolveHostConversationWidthSpec

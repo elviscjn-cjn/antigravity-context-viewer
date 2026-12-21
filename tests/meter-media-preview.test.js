@@ -1150,12 +1150,31 @@ test('Wave 6 (#10): balanced row partitioning, 1st/2nd-class tiered rows, portra
   assert.deepEqual(rowLens(planGalleryLayout(mixed8, 520)), [2, 2, 2, 2]);
   assert.deepEqual(rowLens(planGalleryLayout(mixed8, 340)), [2, 2, 1, 1, 2]);
 
-  // Pure portrait multi-image switches to masonry
+  // Pure portrait multi-image switches to symmetric full-width JS Flex masonry:
+  // 4 portraits strictly 2 cols (2+2, 100% width); 5-7 portraits 3 cols (>=540) / 2 cols (<540); 8+ portraits 4 cols (>=880)
+  const p4 = planGalleryLayout(statics(4), 960, [600 / 920, 600 / 1040, 600 / 840, 600 / 980]);
+  assert.equal(p4.mode, 'masonry');
+  assert.equal(p4.masonryCols, 2);
+  assert.equal(planGalleryLayout(statics(4), 576, [600 / 920, 600 / 1040, 600 / 840, 600 / 980]).masonryCols, 2);
+  const p5 = planGalleryLayout(statics(5), 760, [0.65, 0.58, 0.71, 0.61, 0.66]);
+  assert.equal(p5.mode, 'masonry');
+  assert.equal(p5.masonryCols, 3);
+  assert.equal(planGalleryLayout(statics(5), 480, [0.65, 0.58, 0.71, 0.61, 0.66]).masonryCols, 2);
   const portraitPlan = planGalleryLayout(statics(6), 960, [0.56, 0.62, 0.5, 0.7, 0.6, 0.65]);
   assert.equal(portraitPlan.mode, 'masonry');
-  assert.equal(portraitPlan.masonryCols, 4);
+  assert.equal(portraitPlan.masonryCols, 3);
   assert.equal(planGalleryLayout(statics(6), 540, [0.56, 0.62, 0.5, 0.7, 0.6, 0.65]).masonryCols, 3);
   assert.equal(planGalleryLayout(statics(6), 440, [0.56, 0.62, 0.5, 0.7, 0.6, 0.65]).masonryCols, 2);
+  assert.equal(planGalleryLayout(statics(8), 960, [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6]).masonryCols, 4);
+  assert.equal(planGalleryLayout(statics(8), 720, [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6]).masonryCols, 3);
+  const { assignMasonryColumns } = ctx.globalThis.AGMediaLightbox;
+  const alloc4 = assignMasonryColumns(4, [600 / 920, 600 / 1040, 600 / 840, 600 / 980], 2, 355);
+  assert.equal(alloc4.columns.length, 2);
+  assert.equal(alloc4.columns[0].length, 2);
+  assert.equal(alloc4.columns[1].length, 2);
+  const alloc5 = assignMasonryColumns(5, [600 / 920, 600 / 1040, 600 / 840, 600 / 980, 600 / 900], 3, 233);
+  assert.equal(alloc5.columns.length, 3);
+  assert.ok(alloc5.columns.every(col => col.length >= 1), 'no empty masonry columns');
 
   // Pair with wide panorama stacks cleanly
   const widePair = planGalleryLayout(statics(2), 960, [3.2, 1.5]);
@@ -1835,4 +1854,214 @@ test('built renderer: media-lightbox defers DOM gallery scans while document.hid
   await evaluate('window.__hiddenFlag = false; document.dispatchEvent(new Event("visibilitychange"));');
   await waitFor('chat.querySelectorAll("[data-ag-media-gallery]").length === 1');
   assert.equal(await evaluate('chat.querySelectorAll("[data-ag-media-gallery]").length'), 1);
+});
+
+test('Wave R2: real Chromium JS Flex full-width portrait masonry (4-up 2-col & 5-up 3-col >=99.5% width, <=1px col delta), Mermaid centering <=1px, zero-CLS 20-step scroll & click-bubble isolation', { timeout: 45000 }, async t => {
+  const { openTestBrowser } = require('./isolated-browser');
+  const page = await openTestBrowser(t, profile.homeDir, function setup() {
+    window.__AG_DISABLE_AUTO_MOUNT__ = true;
+  });
+  if (!page) return;
+  const { evaluate } = page;
+  const lbSrc = fs.readFileSync(path.resolve(__dirname, '../src/renderer/media-lightbox.js'), 'utf8');
+  await evaluate(lbSrc);
+
+  const report = await evaluate(`(async () => {
+    const style = document.createElement('style');
+    style.textContent = \`
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 0; background: #18181b; color: #f4f4f5; }
+      #scroller { height: 520px; overflow-y: auto; padding: 16px; }
+      [data-testid="conversation-view"] { width: 720px; margin: 0 auto; }
+      .mermaid-wrapper { width: 280px; height: 140px; background: #27272a; border-radius: 8px; }
+      .spacer { height: 2400px; }
+    \`;
+    document.head.append(style);
+    document.body.innerHTML = \`
+      <div id="scroller">
+        <div data-testid="conversation-view" id="conv">
+          <div data-testid="agent-response" id="resp">
+            <div class="mermaid-wrapper w-fit max-w-full" id="mermaid-box">Mermaid Narrow Diagram</div>
+            <p id="p4">
+              <a href="file:///D:/pix/p1.svg">p1.svg</a>
+              <a href="file:///D:/pix/p2.svg">p2.svg</a>
+              <a href="file:///D:/pix/p3.svg">p3.svg</a>
+              <a href="file:///D:/pix/p4.svg">p4.svg</a>
+            </p>
+            <p id="p5">
+              <a href="file:///D:/pix/q1.svg">q1.svg</a>
+              <a href="file:///D:/pix/q2.svg">q2.svg</a>
+              <a href="file:///D:/pix/q3.svg">q3.svg</a>
+              <a href="file:///D:/pix/q4.svg">q4.svg</a>
+              <a href="file:///D:/pix/q5.svg">q5.svg</a>
+            </p>
+            <p id="p1">
+              <a href="file:///D:/pix/single.svg">single.svg</a>
+            </p>
+            <ul id="bubble-list"><li id="bubble-li"><a href="file:///D:/pix/b1.svg">b1.svg</a></li></ul>
+            <div class="spacer"></div>
+          </div>
+        </div>
+      </div>
+    \`;
+
+    const dims = {
+      'p1.svg': [600, 920], 'p2.svg': [600, 1040], 'p3.svg': [600, 840], 'p4.svg': [600, 980],
+      'q1.svg': [600, 920], 'q2.svg': [600, 1040], 'q3.svg': [600, 840], 'q4.svg': [600, 980], 'q5.svg': [600, 900],
+      'single.svg': [800, 500], 'b1.svg': [600, 400]
+    };
+    const makeSvg = (w, h) => '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><rect width="' + w + '" height="' + h + '" fill="#3b82f6"/></svg>';
+
+    const lb = AGMediaLightbox.createMediaLightbox({
+      mode: 'expanded',
+      lightboxEnabled: true,
+      lang: 'zh-CN',
+      t: k => k,
+      getTheme: () => 'dark',
+      canReadFiles: () => true,
+      readMedia: async ({ path }) => {
+        const name = String(path || '').split('/').pop();
+        const [w, h] = dims[name] || [600, 900];
+        return { ok: true, kind: 'image', mime: 'image/svg+xml', name, base64: btoa(makeSvg(w, h)) };
+      },
+      listSiblingMedia: async () => ({ ok: false })
+    });
+    lb.start();
+
+    const waitFrames = async (n = 4) => {
+      for (let i = 0; i < n; i++) await new Promise(r => requestAnimationFrame(r));
+    };
+    await new Promise(r => setTimeout(r, 220));
+    await waitFrames(4);
+
+    // 1. Narrow Mermaid centering
+    const convRect = document.getElementById('conv').getBoundingClientRect();
+    const mRect = document.getElementById('mermaid-box').getBoundingClientRect();
+    const mermaidDelta = Math.abs((mRect.left - convRect.left) - (convRect.right - mRect.right));
+
+    // 2. 4-portrait masonry across 4 width tiers
+    const g4Sr = document.getElementById('p4').nextElementSibling.shadowRoot;
+    const g4Strip = g4Sr.querySelector('section.ag-gallery-grid');
+    const columnCountCss = getComputedStyle(g4Strip).columnCount;
+    const p4Metrics = [];
+    for (const w of [576, 720, 896, 1120]) {
+      document.getElementById('conv').style.width = w + 'px';
+      window.dispatchEvent(new Event('resize'));
+      await waitFrames(4);
+      const srRect = g4Strip.getBoundingClientRect();
+      const cols = Array.from(g4Sr.querySelectorAll('.ag-gal-masonry-col'));
+      const rects = cols.map(c => c.getBoundingClientRect());
+      p4Metrics.push({
+        w,
+        colCount: cols.length,
+        ratio: rects.length >= 2 ? (rects[rects.length - 1].right - rects[0].left) / srRect.width : 0,
+        colDelta: rects.length >= 2 ? Math.abs(rects[0].width - rects[1].width) : 999,
+        cardDist: cols.map(c => c.querySelectorAll('.ag-gal-card').length)
+      });
+    }
+
+    // 3. 5-portrait masonry at 720px & 896px
+    const g5Sr = document.getElementById('p5').nextElementSibling.shadowRoot;
+    const g5Strip = g5Sr.querySelector('section.ag-gallery-grid');
+    const p5Metrics = [];
+    for (const w of [720, 896]) {
+      document.getElementById('conv').style.width = w + 'px';
+      window.dispatchEvent(new Event('resize'));
+      await waitFrames(4);
+      const srRect = g5Strip.getBoundingClientRect();
+      const cols = Array.from(g5Sr.querySelectorAll('.ag-gal-masonry-col'));
+      const rects = cols.map(c => c.getBoundingClientRect());
+      p5Metrics.push({
+        w,
+        colCount: cols.length,
+        ratio: rects.length >= 3 ? (rects[rects.length - 1].right - rects[0].left) / srRect.width : 0,
+        colDelta: rects.length >= 3 ? (Math.max(...rects.map(r => r.width)) - Math.min(...rects.map(r => r.width))) : 999,
+        minCardsPerCol: cols.length ? Math.min(...cols.map(c => c.querySelectorAll('.ag-gal-card').length)) : 0
+      });
+    }
+
+    // 4. Single image centering across 4 tiers
+    const g1Sr = document.getElementById('p1').nextElementSibling.shadowRoot;
+    const singleDeltas = [];
+    for (const w of [576, 720, 896, 1120]) {
+      document.getElementById('conv').style.width = w + 'px';
+      window.dispatchEvent(new Event('resize'));
+      await waitFrames(3);
+      const box = g1Sr.querySelector('.ag-gal-media-box').getBoundingClientRect();
+      const img = g1Sr.querySelector('.ag-gal-media-box > img').getBoundingClientRect();
+      singleDeltas.push(Math.abs((img.left - box.left) - (box.right - img.right)));
+    }
+
+    // 5. 20-step scroll (10 down + 10 up): Card 01 height drift === 0px, CLS === 0, skeleton DOM preserved
+    document.getElementById('conv').style.width = '720px';
+    window.dispatchEvent(new Event('resize'));
+    await waitFrames(4);
+    let clsTotal = 0;
+    let po = null;
+    try {
+      po = new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          if (!entry.hadRecentInput) clsTotal += entry.value;
+        }
+      });
+      po.observe({ type: 'layout-shift', buffered: false });
+    } catch { }
+    const scroller = document.getElementById('scroller');
+    const card01 = g4Sr.querySelector('.ag-gal-card');
+    const initCard01H = card01.getBoundingClientRect().height;
+    let maxHeightDrift = 0;
+    let skeletonIntact = true;
+    for (let step = 1; step <= 10; step++) {
+      scroller.scrollTop = step * 220;
+      await waitFrames(2);
+      const h = card01.getBoundingClientRect().height;
+      maxHeightDrift = Math.max(maxHeightDrift, Math.abs(h - initCard01H));
+      if (!card01.querySelector('.ag-gal-media-box') || !card01.querySelector('.ag-gal-meta')) skeletonIntact = false;
+    }
+    for (let step = 9; step >= 0; step--) {
+      scroller.scrollTop = step * 220;
+      await waitFrames(2);
+      const h = card01.getBoundingClientRect().height;
+      maxHeightDrift = Math.max(maxHeightDrift, Math.abs(h - initCard01H));
+      if (!card01.querySelector('.ag-gal-media-box') || !card01.querySelector('.ag-gal-meta')) skeletonIntact = false;
+    }
+    await waitFrames(3);
+    po?.disconnect();
+
+    // 6. Click-bubble isolation inside <li> gallery
+    let liClicks = 0;
+    document.getElementById('bubble-li').addEventListener('click', () => { liClicks += 1; });
+    const bHost = document.getElementById('bubble-li').querySelector('[data-ag-media-gallery]');
+    bHost.shadowRoot.querySelector('.ag-gal-card').click();
+    await waitFrames(2);
+
+    lb.dispose();
+    return {
+      mermaidDelta, columnCountCss, p4Metrics, p5Metrics, singleDeltas,
+      initCard01H, maxHeightDrift, clsTotal, skeletonIntact, liClicks
+    };
+  })()`);
+
+  assert.equal(report.columnCountCss, 'auto', 'CSS column-count must be removed');
+  assert.ok(report.mermaidDelta <= 1.0, `Mermaid centering delta > 1px: ${report.mermaidDelta}`);
+  for (const m of report.p4Metrics) {
+    assert.equal(m.colCount, 2, `4-portrait at ${m.w}px must use 2 cols`);
+    assert.ok(m.ratio >= 0.995, `4-portrait width ratio at ${m.w}px < 99.5%: ${m.ratio}`);
+    assert.ok(m.colDelta <= 1.0, `4-portrait col width delta at ${m.w}px > 1px: ${m.colDelta}`);
+    assert.deepEqual(m.cardDist, [2, 2], `4-portrait must balance 2+2 at ${m.w}px`);
+  }
+  for (const m of report.p5Metrics) {
+    assert.equal(m.colCount, 3, `5-portrait at ${m.w}px must use 3 cols`);
+    assert.ok(m.ratio >= 0.995, `5-portrait width ratio at ${m.w}px < 99.5%: ${m.ratio}`);
+    assert.ok(m.colDelta <= 1.0, `5-portrait col width delta at ${m.w}px > 1px: ${m.colDelta}`);
+    assert.ok(m.minCardsPerCol >= 1, `5-portrait must have 0 empty cols at ${m.w}px`);
+  }
+  for (const d of report.singleDeltas) {
+    assert.ok(d <= 1.5, `single image centering delta > 1.5px: ${d}`);
+  }
+  assert.ok(report.initCard01H > 120, `Card 01 initial height invalid: ${report.initCard01H}`);
+  assert.equal(report.maxHeightDrift, 0, `Card 01 height drifted during 20-step scroll: ${report.maxHeightDrift}`);
+  assert.equal(report.clsTotal, 0, `CLS must be 0 during scroll, got ${report.clsTotal}`);
+  assert.equal(report.skeletonIntact, true, 'skeleton DOM must never be destroyed during scroll');
+  assert.equal(report.liClicks, 0, 'gallery card click must not bubble to parent li');
 });
