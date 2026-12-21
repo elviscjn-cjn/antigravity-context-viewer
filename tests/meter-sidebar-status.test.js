@@ -934,6 +934,28 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   let boundaryPrevented = false;
   nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { boundaryPrevented = true; }, stopPropagation() {} });
   assert.equal(boundaryPrevented, false);
+
+  // RTL negative scrollLeft coordinates: scrollLeft=0 sits at visual right edge; deltaY>0 scrolls toward -maxScroll
+  nativeStrip.setAttribute('dir', 'rtl');
+  nativeStrip.scrollLeft = 0;
+  let rtlDownPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 90, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlDownPrevented = true; }, stopPropagation() {} });
+  assert.equal(rtlDownPrevented, true);
+  assert.equal(nativeStrip.scrollLeft, -90);
+  // At RTL start (scrollLeft=0) scrolling up hands back to vertical page scroll
+  nativeStrip.scrollLeft = 0;
+  let rtlStartUpPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlStartUpPrevented = true; }, stopPropagation() {} });
+  assert.equal(rtlStartUpPrevented, false);
+  // At RTL end (scrollLeft=-320) scrolling down hands back, while scrolling up returns toward 0
+  nativeStrip.scrollLeft = -320;
+  let rtlEndDownPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlEndDownPrevented = true; }, stopPropagation() {} });
+  assert.equal(rtlEndDownPrevented, false);
+  let rtlEndUpPrevented = false;
+  nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -100, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlEndUpPrevented = true; }, stopPropagation() {} });
+  assert.equal(rtlEndUpPrevented, true);
+  assert.equal(nativeStrip.scrollLeft, -220);
   disposeWheel();
 
   // Source contracts: all 8 compact strips use data-native-scrollbar="true" + 4px bottom-gutter webkit scrollbar + non-Ctrl wheel,
