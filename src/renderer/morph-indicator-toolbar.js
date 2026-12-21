@@ -1280,6 +1280,7 @@
     .ag-v2-mtb-root[data-page-hidden="true"] *::before,
     .ag-v2-mtb-root[data-page-hidden="true"] *::after {
       animation-play-state: paused !important;
+      transition-duration: 0ms !important;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1791,6 +1792,7 @@
     if (!st) {
       st = {
         root,
+        els: null,
         callbacks: {},
         initialized: false,
         layoutMode: 'submenu',
@@ -1812,11 +1814,83 @@
         tokUnit: 'tok/s',
         tokMax: 145,
         geomSig: '',
-        isPageHidden: false
+        isPageHidden: false,
+        interactionEpoch: 0,
+        lastUiDataSig: '',
+        uiRenderCount: 0,
+        uiShortCircuitCount: 0,
+        hiddenDeferCount: 0,
+        pendingHiddenData: null,
+        onVisibilityWake: null
       };
       INSTANCE_MAP.set(root, st);
     }
     return st;
+  }
+
+  function bumpMorphInteractionEpoch(st) {
+    if (!st) return;
+    st.interactionEpoch = (st.interactionEpoch || 0) + 1;
+    st.lastUiDataSig = '';
+  }
+
+  function getCachedEl(st, root, id) {
+    if (st) {
+      if (!st.els || st.els.__root !== root) {
+        st.els = { __root: root };
+      }
+      const hit = st.els[id];
+      if (hit && hit.isConnected !== false) return hit;
+      const resolved = byId(root, id);
+      if (resolved) st.els[id] = resolved;
+      return resolved;
+    }
+    return byId(root, id);
+  }
+
+  function mergeMorphRenderData(base, incoming) {
+    if (!base) return { ...incoming };
+    const merged = { ...base, ...incoming };
+    for (const k of ['primaryRing', 'secondaryRing', 'ttft', 'tokSpeed', 'activeTools', 'cli']) {
+      if (base[k] && typeof base[k] === 'object' && incoming[k] && typeof incoming[k] === 'object') {
+        merged[k] = { ...base[k], ...incoming[k] };
+      }
+    }
+    return merged;
+  }
+
+  function buildMorphUiSignature(st, data) {
+    const pr = data.primaryRing;
+    const sr = data.secondaryRing;
+    const tf = data.ttft;
+    const ts = data.tokSpeed;
+    const at = data.activeTools;
+    const cl = data.cli;
+    const tfSec = tf && tf.elapsedSeconds != null && Number.isFinite(Number(tf.elapsedSeconds))
+      ? Math.floor(Number(tf.elapsedSeconds))
+      : '';
+    const tsVal = ts && ts.value != null && Number.isFinite(Number(ts.value))
+      ? Number(ts.value).toFixed(2)
+      : '';
+    return [
+      st.interactionEpoch || 0,
+      data.layoutMode ?? st.layoutMode,
+      data.labelSize ?? st.labelSize,
+      data.metricFontSizePx ?? (st.metricFontSizePx || ''),
+      typeof data.speedMultiplier === 'number' ? data.speedMultiplier : st.speedMult,
+      typeof data.reducedMotion === 'boolean' ? (data.reducedMotion ? 1 : 0) : (st.reducedMotion ? 1 : 0),
+      typeof data.compact === 'boolean' ? (data.compact ? 1 : 0) : '',
+      data.widthTier ?? '',
+      typeof data.retracted === 'boolean' ? (data.retracted ? 1 : 0) : '',
+      typeof data.showRetractHandle === 'boolean' ? (data.showRetractHandle ? 1 : 0) : '',
+      data.retractHandleLabel ?? '',
+      pr ? `${Number(pr.percent || 0).toFixed(2)}:${pr.status || ''}:${pr.activeWindow || ''}:${pr.refreshing ? 1 : 0}:${pr.tooltip || ''}:${pr.preview || ''}` : '',
+      sr ? `${Number(sr.percent || 0).toFixed(2)}:${sr.hasValue === false ? 0 : 1}:${sr.pctText || ''}:${sr.status || ''}:${sr.tooltip || ''}` : '',
+      tf ? `${tf.running ? 1 : 0}:${tf.displayText ?? ''}:${tfSec}` : '',
+      ts ? `${ts.phase || data.phase || ''}:${tsVal}:${ts.max || ''}:${ts.unit || ''}:${ts.displayText ?? ''}` : '',
+      at ? `${at.ttftGroup || ''}:${at.statsGroup || ''}` : `${st.activeTools['ttft-group']}:${st.activeTools['stats-group']}`,
+      cl ? `${cl.active ? 1 : 0}:${cl.colorMode || ''}:${cl.customColor ?? ''}:${cl.tooltip || ''}` : ''
+    ].join('|');
   }
 
   function clearPendingCollapseTimer(st) {
@@ -1854,6 +1928,7 @@
     }
 
     st.openGroupId = isOpen ? groupId : null;
+    if (changed) bumpMorphInteractionEpoch(st);
     return changed;
   }
 
@@ -1884,6 +1959,7 @@
     setAttrIfChanged(groupEl, 'data-active-tool', toolId);
     setStylePropIfChanged(groupEl, '--ag-mtb-active-idx', String(matchedIdx));
     if (groupId) st.activeTools[groupId] = toolId;
+    bumpMorphInteractionEpoch(st);
     return matchedIdx;
   }
 
@@ -2163,6 +2239,12 @@
             setAttrIfChanged(st.root, 'data-page-hidden', nextVal);
           }
           if (wasHidden && !hiddenNow) {
+            if (st.pendingHiddenData && st.root) {
+              const deferredData = st.pendingHiddenData;
+              st.pendingHiddenData = null;
+              renderMorphToolbarUI(st.root, { ...deferredData, __flushingHidden: true });
+            }
+            st.onVisibilityWake?.();
             st.updateQuotaPreviewPosition?.();
           }
         } catch { }
@@ -2230,7 +2312,8 @@
       setSpeedMultiplier(mult) {
         const safe = clamp(Number(mult) || 1, 0.25, 5);
         st.speedMult = safe;
-        const rootEl = byId(st.root, 'ag-v2-mtb-root');
+        bumpMorphInteractionEpoch(st);
+        const rootEl = getCachedEl(st, st.root, 'ag-v2-mtb-root');
         if (rootEl) {
           rootEl.style?.setProperty?.('--ag-mtb-speed-mult', String(safe));
           rootEl.setAttribute('data-speed-multiplier', String(safe));
@@ -2251,7 +2334,13 @@
           ttftElapsed: st.ttftElapsed,
           ttftRunning: st.ttftRunning,
           ttftTurns: st.ttftTurns,
-          needleAngle: st.needleAngle
+          needleAngle: st.needleAngle,
+          isPageHidden: st.isPageHidden,
+          uiRenderCount: st.uiRenderCount,
+          uiShortCircuitCount: st.uiShortCircuitCount,
+          hiddenDeferCount: st.hiddenDeferCount,
+          hasPendingHiddenData: Boolean(st.pendingHiddenData),
+          lastSignature: st.lastUiDataSig
         };
       },
       destroy() {
@@ -2265,13 +2354,45 @@
   }
 
   /**
-   * 2) renderMorphToolbarUI(root, data) — 声明式原地 DOM 更新（纯真实数据，零演示随机/自增）。
+   * 2) renderMorphToolbarUI(root, data) — 声明式原地 DOM 更新（纯真实数据，状态签名 O(1) 脏检查与隐藏态延迟补刷）。
    */
   function renderMorphToolbarUI(root, data) {
-    if (!root || !data || typeof data !== 'object') return;
+    if (!root || !data || typeof data !== 'object') return { applied: false, reason: 'invalid-args' };
     const st = getOrCreateMorphState(root);
-    const rootEl = byId(root, 'ag-v2-mtb-root');
-    if (!rootEl) return;
+    const rootEl = getCachedEl(st, root, 'ag-v2-mtb-root');
+    if (!rootEl) return { applied: false, reason: 'missing-root' };
+
+    const ownerDoc = root.host ? root.host.ownerDocument : (root.ownerDocument || (root.nodeType === 9 ? root : null));
+    const docHiddenNow = Boolean(ownerDoc && (ownerDoc.visibilityState === 'hidden' || ownerDoc.hidden === true));
+    if (docHiddenNow && !data.__allowWhileHidden) {
+      if (!st.isPageHidden) {
+        st.isPageHidden = true;
+        setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
+      }
+      st.pendingHiddenData = mergeMorphRenderData(st.pendingHiddenData, data);
+      st.hiddenDeferCount += 1;
+      return { applied: false, deferred: true, reason: 'hidden' };
+    }
+
+    if (st.isPageHidden && !docHiddenNow) {
+      st.isPageHidden = false;
+      setAttrIfChanged(rootEl, 'data-page-hidden', 'false');
+    }
+
+    let effectiveData = data;
+    if (st.pendingHiddenData && !data.__flushingHidden) {
+      effectiveData = mergeMorphRenderData(st.pendingHiddenData, data);
+      st.pendingHiddenData = null;
+    }
+    data = effectiveData;
+
+    const nextUiSig = buildMorphUiSignature(st, data);
+    if (nextUiSig === st.lastUiDataSig) {
+      st.uiShortCircuitCount += 1;
+      return { applied: true, shortCircuited: true };
+    }
+    st.lastUiDataSig = nextUiSig;
+    st.uiRenderCount += 1;
 
     if (data.layoutMode === 'submenu' || data.layoutMode === 'flat') {
       if (st.layoutMode !== data.layoutMode) {
@@ -2347,7 +2468,7 @@
       setAttrIfChanged(rootEl, 'data-width-tier', data.widthTier);
       if (prevTier !== data.widthTier) {
         setAttrIfChanged(rootEl, 'data-merged-expanded', 'false');
-        setAttrIfChanged(byId(root, 'ag-v2-mtb-slot-merged'), 'aria-expanded', 'false');
+        setAttrIfChanged(getCachedEl(st, root, 'ag-v2-mtb-slot-merged'), 'aria-expanded', 'false');
         if ((data.widthTier === 'merged' || data.widthTier === 'minimal') && st.openGroupId) {
           setGroupOpenState(st, st.openGroupId, false, false);
         }
@@ -2358,7 +2479,7 @@
       if (data.retracted) st.hideQuotaPreview?.();
       if (data.retracted && st.openGroupId) { clearPendingCollapseTimer(st); setGroupOpenState(st, st.openGroupId, false, false); }
     }
-    const retractHandleEl = byId(root, 'ag-v2-mtb-retract-handle');
+    const retractHandleEl = getCachedEl(st, root, 'ag-v2-mtb-retract-handle');
     if (retractHandleEl) {
       if (typeof data.showRetractHandle === 'boolean') {
         const nextHidden = !data.showRetractHandle;
@@ -2375,10 +2496,10 @@
     // Slot 1: 额度圆环（细粒度脏检查：相同 dashoffset / status / preview 不重复写 DOM）
     if (data.primaryRing && typeof data.primaryRing === 'object') {
       const pct = clamp(Number(data.primaryRing.percent) || 0, 0, 100);
-      const arc = byId(root, 'ag-v2-mtb-ring-primary-arc');
-      const slot = byId(root, 'ag-v2-mtb-slot-ring-primary');
-      const b5El = byId(root, 'ag-v2-mtb-quota-badge-5h');
-      const b7El = byId(root, 'ag-v2-mtb-quota-badge-7d');
+      const arc = getCachedEl(st, root, 'ag-v2-mtb-ring-primary-arc');
+      const slot = getCachedEl(st, root, 'ag-v2-mtb-slot-ring-primary');
+      const b5El = getCachedEl(st, root, 'ag-v2-mtb-quota-badge-5h');
+      const b7El = getCachedEl(st, root, 'ag-v2-mtb-quota-badge-7d');
       if (arc) {
         setAttrIfChanged(arc, 'stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(4));
       }
@@ -2394,7 +2515,7 @@
           setAttrIfChanged(slot, 'data-refreshing', data.primaryRing.refreshing ? 'true' : 'false');
         }
         if (typeof data.primaryRing.tooltip === 'string') {
-          const preview = byId(root, 'ag-v2-mtb-quota-preview');
+          const preview = getCachedEl(st, root, 'ag-v2-mtb-quota-preview');
           if (preview && typeof data.primaryRing.preview === 'string') {
             if (setTextIfChanged(preview, data.primaryRing.preview)) {
               st.updateQuotaPreviewPosition?.();
@@ -2411,9 +2532,9 @@
     // Slot 2: 上下文圆环（百分比角标位于圆环右下角，数字文本随窗口动态刷新）
     if (data.secondaryRing && typeof data.secondaryRing === 'object') {
       const pct = clamp(Number(data.secondaryRing.percent) || 0, 0, 100);
-      const arc = byId(root, 'ag-v2-mtb-ring-secondary-arc');
-      const slot = byId(root, 'ag-v2-mtb-slot-ring-secondary');
-      const pctEl = byId(root, 'ag-v2-mtb-context-pct');
+      const arc = getCachedEl(st, root, 'ag-v2-mtb-ring-secondary-arc');
+      const slot = getCachedEl(st, root, 'ag-v2-mtb-slot-ring-secondary');
+      const pctEl = getCachedEl(st, root, 'ag-v2-mtb-context-pct');
       if (arc) {
         setAttrIfChanged(arc, 'stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(4));
       }
@@ -2434,8 +2555,8 @@
 
     // Slot 3 Sub-item 0: 首字等待沙漏（真实秒数，仅等待态秒递增时翻转 180°）
     if (data.ttft && typeof data.ttft === 'object') {
-      const hgSvg = byId(root, 'ag-v2-mtb-hg-svg');
-      const ttftLabel = byId(root, 'ag-v2-mtb-ttft-label');
+      const hgSvg = getCachedEl(st, root, 'ag-v2-mtb-hg-svg');
+      const ttftLabel = getCachedEl(st, root, 'ag-v2-mtb-ttft-label');
       const running = Boolean(data.ttft.running);
       st.ttftRunning = running;
       setAttrIfChanged(rootEl, 'data-ttft-running', running ? 'true' : 'false');
@@ -2475,8 +2596,8 @@
       if (typeof data.tokSpeed.unit === 'string' && data.tokSpeed.unit.trim()) {
         st.tokUnit = data.tokSpeed.unit.trim();
       }
-      const needleEl = byId(root, 'ag-v2-mtb-needle');
-      const tokLabel = byId(root, 'ag-v2-mtb-tok-label');
+      const needleEl = getCachedEl(st, root, 'ag-v2-mtb-needle');
+      const tokLabel = getCachedEl(st, root, 'ag-v2-mtb-tok-label');
       const val = data.tokSpeed.value;
       const hasVal = val != null && Number.isFinite(Number(val)) && Number(val) >= 0;
       st.needleAngle = hasVal ? tokRateToNeedleAngle(val, st.tokMax) : NEEDLE_MIN_DEG;
@@ -2484,8 +2605,8 @@
         setAttrIfChanged(needleEl, 'transform', `rotate(${st.needleAngle} 12 15.2)`);
       }
       if (tokLabel) {
-        const numSpan = byId(root, 'ag-v2-mtb-tok-num');
-        const unitSpan = byId(root, 'ag-v2-mtb-tok-unit');
+        const numSpan = getCachedEl(st, root, 'ag-v2-mtb-tok-num');
+        const unitSpan = getCachedEl(st, root, 'ag-v2-mtb-tok-unit');
         if (numSpan && unitSpan) {
           if (typeof data.tokSpeed.displayText === 'string') {
             setTextIfChanged(numSpan, data.tokSpeed.displayText);
@@ -2512,16 +2633,16 @@
     // 显式同步激活子项（未传入时保持用户已选代表项，避免刷新/滚动冲掉选中态）
     if (data.activeTools && typeof data.activeTools === 'object') {
       if (typeof data.activeTools.ttftGroup === 'string') {
-        setGroupActiveTool(st, byId(root, 'ag-v2-mtb-group-ttft'), data.activeTools.ttftGroup);
+        setGroupActiveTool(st, getCachedEl(st, root, 'ag-v2-mtb-group-ttft'), data.activeTools.ttftGroup);
       }
       if (typeof data.activeTools.statsGroup === 'string') {
-        setGroupActiveTool(st, byId(root, 'ag-v2-mtb-group-stats'), data.activeTools.statsGroup);
+        setGroupActiveTool(st, getCachedEl(st, root, 'ag-v2-mtb-group-stats'), data.activeTools.statsGroup);
       }
     }
 
     // Slot 5: CLI 状态与颜色配置（accent / mono / custom）
     if (data.cli && typeof data.cli === 'object') {
-      const cliBtn = byId(root, 'ag-v2-mtb-slot-cli');
+      const cliBtn = getCachedEl(st, root, 'ag-v2-mtb-slot-cli');
       if (cliBtn) {
         setAttrIfChanged(cliBtn, 'data-selected', data.cli.active ? 'true' : 'false');
         if (typeof data.cli.colorMode === 'string' && VALID_CLI_COLOR_MODES.includes(data.cli.colorMode)) {
@@ -2538,6 +2659,7 @@
         }
       }
     }
+    return { applied: true, shortCircuited: false };
   }
 
   /**
@@ -2570,14 +2692,42 @@
     let currentWidthTier = 'full';
     let currentRetracted = false;
     let lastAppliedCopyLang = '';
+    let lastSnapshotSig = '';
+    let lastSnapshotResult = null;
+    let pendingHiddenSnapshot = null;
+    let renderCount = 0;
+    let shortCircuitCount = 0;
+    let hiddenDeferCount = 0;
+    let removeDocVisListener = null;
     let disposed = false;
+
+    function invalidateControllerSignature() {
+      lastSnapshotSig = '';
+      if (rootEl) bumpMorphInteractionEpoch(getOrCreateMorphState(rootEl));
+    }
+
+    function isControllerDocHidden() {
+      try {
+        return Boolean(doc && (doc.visibilityState === 'hidden' || doc.hidden === true));
+      } catch {
+        return false;
+      }
+    }
+
+    function flushPendingHiddenSnapshot() {
+      if (disposed || !rootEl || !pendingHiddenSnapshot || isControllerDocHidden()) return null;
+      const deferred = pendingHiddenSnapshot;
+      pendingHiddenSnapshot = null;
+      return render(deferred);
+    }
 
     function syncStatusPinDom() {
       if (!rootEl) return;
-      const grp = byId(rootEl, 'ag-v2-mtb-group-ttft');
+      const st = getOrCreateMorphState(rootEl);
+      const grp = getCachedEl(st, rootEl, 'ag-v2-mtb-group-ttft');
       if (grp) setAttrIfChanged(grp, 'data-status-pin-mode', statusPinMode);
-      const bTtft = byId(rootEl, 'ag-v2-mtb-tool-ttft');
-      const bSpeed = byId(rootEl, 'ag-v2-mtb-tool-tok-speed');
+      const bTtft = getCachedEl(st, rootEl, 'ag-v2-mtb-tool-ttft');
+      const bSpeed = getCachedEl(st, rootEl, 'ag-v2-mtb-tool-tok-speed');
       if (bTtft) setAttrIfChanged(bTtft, 'data-pinned', statusPinMode === 'ttft' ? 'true' : 'false');
       if (bSpeed) setAttrIfChanged(bSpeed, 'data-pinned', statusPinMode === 'tok-speed' ? 'true' : 'false');
     }
@@ -2585,11 +2735,12 @@
     function setStatusPinMode(nextMode, opts = {}) {
       const clean = VALID_STATUS_PIN_MODES.includes(nextMode) ? nextMode : 'auto';
       statusPinMode = clean;
+      invalidateControllerSignature();
       if (clean === 'ttft' || clean === 'tok-speed') {
         persistedActiveTools.ttftGroup = clean;
         if (rootEl) {
           const st = getOrCreateMorphState(rootEl);
-          setGroupActiveTool(st, byId(rootEl, 'ag-v2-mtb-group-ttft'), clean);
+          setGroupActiveTool(st, getCachedEl(st, rootEl, 'ag-v2-mtb-group-ttft'), clean);
         }
       }
       if (opts.persist !== false) {
@@ -2665,6 +2816,7 @@
               return;
             }
             activeQuotaWindow = activeQuotaWindow === '5h' ? '7d' : '5h';
+            invalidateControllerSignature();
             const nowMs = Date.now();
             const shouldRefresh = (nowMs - lastQuotaRefreshAtMs) >= quotaThrottleMs;
             if (shouldRefresh) {
@@ -2719,20 +2871,37 @@
           dispatchNormalizedAction(toolId, { ...meta, groupId, statusPinMode });
         },
         onRetractHandleClick: (evt) => {
+          invalidateControllerSignature();
           if (typeof deps.onRetractHandleClick === 'function') deps.onRetractHandleClick({ retracted: currentRetracted, event: evt });
           else { currentRetracted = !currentRetracted; if (rootEl) renderMorphToolbarUI(rootEl, { retracted: currentRetracted }); }
         },
         onGroupToggle: (groupId, isOpen) => {
+          invalidateControllerSignature();
           if (groupId === 'stats-group' && typeof deps.onStatsGroupToggle === 'function') deps.onStatsGroupToggle(isOpen);
           if (typeof deps.onGroupToggle === 'function') deps.onGroupToggle(groupId, isOpen);
         }
       });
+
+      const morphSt = getOrCreateMorphState(rootEl);
+      morphSt.onVisibilityWake = flushPendingHiddenSnapshot;
+      if (doc && typeof doc.addEventListener === 'function') {
+        const onDocVisibilityWake = () => {
+          if (!isControllerDocHidden()) {
+            flushPendingHiddenSnapshot();
+          }
+        };
+        doc.addEventListener('visibilitychange', onDocVisibilityWake);
+        removeDocVisListener = () => {
+          try { doc.removeEventListener('visibilitychange', onDocVisibilityWake); } catch { }
+        };
+      }
 
       // 恢复持久化的工具组代表项与锁定状态（切换辅助面板/重挂后保持选中态）
       if (statusPinMode === 'ttft' || statusPinMode === 'tok-speed') {
         persistedActiveTools.ttftGroup = statusPinMode;
       }
       renderMorphToolbarUI(rootEl, {
+        __allowWhileHidden: true,
         layoutMode: 'submenu',
         labelSize: deps.labelSize || 'sm',
         speedMultiplier: 1,
@@ -2748,18 +2917,21 @@
       const clean = String(nextScopeKey || '');
       if (clean !== activeScopeKey) {
         activeScopeKey = clean;
+        pendingHiddenSnapshot = null;
+        invalidateControllerSignature();
         uiHandle?.closeAll?.();
         if (rootEl) {
           const st = getOrCreateMorphState(rootEl);
           st.lastTtftSec = -1;
           st.ttftTurns = 0;
+          st.pendingHiddenData = null;
         }
       }
     }
 
     /**
      * 按真实生产快照原地更新工具栏；严格按 scopeKey 隔离防快切旧回包覆盖；
-     * auxViewerVisible=false 时立即隐退并关闭展开组，不遮压宿主按钮。
+     * 状态签名未变时 O(1) 短路跳过 DOM 重写；页面隐藏期间静默合并快照并在恢复可见时补刷。
      */
     function render(snapshot = {}) {
       if (disposed || !rootEl) return { applied: false, reason: 'unmounted' };
@@ -2767,21 +2939,130 @@
       if (activeScopeKey && incomingScope && incomingScope !== activeScopeKey) {
         return { applied: false, reason: 'stale-scope', activeScopeKey, incomingScope };
       }
-      if (snapshot.lang) lang = resolveLang(snapshot.lang);
-      const copy = getMtbCopy(lang);
       const visible = snapshot.auxViewerVisible !== false;
-      if (rootEl.hidden !== !visible) rootEl.hidden = !visible;
       if (!visible) {
+        if (rootEl.hidden !== true) rootEl.hidden = true;
+        pendingHiddenSnapshot = null;
+        invalidateControllerSignature();
         uiHandle?.closeAll?.();
         return { applied: true, visible: false };
       }
 
-      // 1) 额度圆环（5H / 7D 真实百分比、当前激活窗口标识与状态色）
-      if (snapshot.quotaWindowMode === '5h') activeQuotaWindow = '5h';
-      else if (snapshot.quotaWindowMode === 'weekly' || snapshot.quotaWindowMode === '7d') activeQuotaWindow = '7d';
-      const resolvedWindowAttr = snapshot.quotaWindowMode === 'both' ? 'both' : activeQuotaWindow;
+      if (isControllerDocHidden()) {
+        const stHidden = getOrCreateMorphState(rootEl);
+        if (!stHidden.isPageHidden) {
+          stHidden.isPageHidden = true;
+          setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
+        }
+        pendingHiddenSnapshot = pendingHiddenSnapshot ? { ...pendingHiddenSnapshot, ...snapshot } : { ...snapshot };
+        hiddenDeferCount += 1;
+        return {
+          ...(lastSnapshotResult || {
+            visible: true,
+            scopeKey: activeScopeKey,
+            layoutMode: stHidden.layoutMode || 'submenu',
+            openGroupId: stHidden.openGroupId || null,
+            activeTools: {
+              ttftGroup: stHidden.activeTools['ttft-group'],
+              statsGroup: stHidden.activeTools['stats-group']
+            },
+            needleAngle: stHidden.needleAngle ?? NEEDLE_MIN_DEG,
+            ttftText: '--',
+            quotaText: '',
+            contextText: '--%',
+            cacheText: '',
+            speedText: ''
+          }),
+          applied: false,
+          deferred: true,
+          reason: 'hidden'
+        };
+      }
+
+      if (pendingHiddenSnapshot) {
+        snapshot = { ...pendingHiddenSnapshot, ...snapshot };
+        pendingHiddenSnapshot = null;
+      }
+
+      const morphSt = getOrCreateMorphState(rootEl);
+      if (morphSt.isPageHidden) {
+        morphSt.isPageHidden = false;
+        setAttrIfChanged(rootEl, 'data-page-hidden', 'false');
+      }
+
+      const nextLang = snapshot.lang ? resolveLang(snapshot.lang) : lang;
+      let nextQuotaWin = activeQuotaWindow;
+      if (snapshot.quotaWindowMode === '5h') nextQuotaWin = '5h';
+      else if (snapshot.quotaWindowMode === 'weekly' || snapshot.quotaWindowMode === '7d') nextQuotaWin = '7d';
+      const resolvedWindowAttr = snapshot.quotaWindowMode === 'both' ? 'both' : nextQuotaWin;
       const q5 = snapshot.quota5h || null;
       const q7 = snapshot.quota7d || null;
+      const phase = String(snapshot.phase || 'idle');
+      const isWaiting = phase === 'waiting';
+      const compact = Number.isFinite(Number(snapshot.containerWidth)) && Number(snapshot.containerWidth) > 0
+        ? Number(snapshot.containerWidth) < 330
+        : undefined;
+      const widthTier = typeof snapshot.widthTier === 'string'
+        ? snapshot.widthTier
+        : (snapshot.mainSessionWidthPx != null ? resolveCapsuleWidthTier(snapshot.mainSessionWidthPx) : currentWidthTier);
+      const nextRetracted = typeof snapshot.retracted === 'boolean' ? snapshot.retracted : currentRetracted;
+      const showRetractHandle = typeof snapshot.showRetractHandle === 'boolean' ? snapshot.showRetractHandle : nextRetracted;
+      const nextLayoutMode = snapshot.layoutMode === 'flat' ? 'flat' : 'submenu';
+
+      const q5Key = q5 ? `${q5.status || ''}:${q5.remainingFraction != null && Number.isFinite(Number(q5.remainingFraction)) ? Number(q5.remainingFraction).toFixed(4) : ''}` : '';
+      const q7Key = q7 ? `${q7.status || ''}:${q7.remainingFraction != null && Number.isFinite(Number(q7.remainingFraction)) ? Number(q7.remainingFraction).toFixed(4) : ''}` : '';
+      const ctxKey = `${snapshot.contextUsed ?? ''}/${snapshot.contextBudget ?? ''}`;
+      const cacheKey = snapshot.cacheHitPct != null && Number.isFinite(Number(snapshot.cacheHitPct)) ? Number(snapshot.cacheHitPct).toFixed(2) : '';
+      const ttftKey = phase === 'queued'
+        ? 'q'
+        : `${isWaiting ? 1 : 0}:${snapshot.ttftElapsedSec != null && Number.isFinite(Number(snapshot.ttftElapsedSec)) ? Math.floor(Number(snapshot.ttftElapsedSec)) : ''}`;
+      const tpsKey = snapshot.speedUnavailableReason === 'remote'
+        ? 'remote'
+        : `${snapshot.tps != null && Number.isFinite(Number(snapshot.tps)) ? Number(snapshot.tps).toFixed(2) : ''}:${snapshot.maxTps || 145}`;
+      const reqToolsKey = snapshot.activeTools
+        ? `${snapshot.activeTools.ttftGroup || ''}:${snapshot.activeTools.statsGroup || ''}`
+        : '';
+
+      const snapshotSig = [
+        morphSt.interactionEpoch || 0,
+        activeScopeKey,
+        nextLang,
+        nextLayoutMode,
+        snapshot.labelSize || '',
+        snapshot.metricFontSizePx ?? '',
+        typeof snapshot.speedMultiplier === 'number' ? snapshot.speedMultiplier : 1,
+        typeof snapshot.reducedMotion === 'boolean' ? (snapshot.reducedMotion ? 1 : 0) : '',
+        compact === undefined ? '' : (compact ? 1 : 0),
+        widthTier,
+        nextRetracted ? 1 : 0,
+        showRetractHandle ? 1 : 0,
+        resolvedWindowAttr,
+        snapshot.poolTitle || '',
+        q5Key,
+        q7Key,
+        ctxKey,
+        cacheKey,
+        phase,
+        ttftKey,
+        tpsKey,
+        statusPinMode,
+        persistedActiveTools.ttftGroup,
+        persistedActiveTools.statsGroup,
+        reqToolsKey,
+        snapshot.cliActive ? 1 : 0,
+        snapshot.cliColorMode || '',
+        snapshot.cliCustomColor ?? ''
+      ].join('|');
+
+      if (snapshotSig === lastSnapshotSig && lastSnapshotResult && rootEl.hidden === false) {
+        shortCircuitCount += 1;
+        return { ...lastSnapshotResult, shortCircuited: true };
+      }
+
+      lang = nextLang;
+      activeQuotaWindow = nextQuotaWin;
+      const copy = getMtbCopy(lang);
+      if (rootEl.hidden !== false) rootEl.hidden = false;
       const q5Txt = q5?.status === 'no_permission' ? copy.noPermShort
         : (q5?.status === 'stale' ? copy.staleShort
           : (q5?.remainingFraction != null ? formatQuotaPct(q5.remainingFraction) : copy.unknownShort));
@@ -2814,8 +3095,6 @@
         : `${copy.cacheLabel} --`;
 
       // 4) 首字等待沙漏
-      const phase = String(snapshot.phase || 'idle');
-      const isWaiting = phase === 'waiting';
       const ttftData = phase === 'queued'
         ? { running: false, displayText: copy.queuedShort }
         : { running: isWaiting, elapsedSeconds: snapshot.ttftElapsedSec };
@@ -2825,20 +3104,13 @@
         ? { value: null, max: snapshot.maxTps || 145, displayText: copy.remoteShort, phase }
         : { value: snapshot.tps, max: snapshot.maxTps || 145, unit: 'tok/s', phase };
 
-      const compact = Number.isFinite(Number(snapshot.containerWidth)) && Number(snapshot.containerWidth) > 0
-        ? Number(snapshot.containerWidth) < 330
-        : undefined;
-      const widthTier = typeof snapshot.widthTier === 'string'
-        ? snapshot.widthTier
-        : (snapshot.mainSessionWidthPx != null ? resolveCapsuleWidthTier(snapshot.mainSessionWidthPx) : currentWidthTier);
       currentWidthTier = widthTier;
-      if (typeof snapshot.retracted === 'boolean') currentRetracted = snapshot.retracted;
-      const showRetractHandle = typeof snapshot.showRetractHandle === 'boolean' ? snapshot.showRetractHandle : currentRetracted;
+      currentRetracted = nextRetracted;
       const retractHandleLabel = currentRetracted ? copy.retractHandleExpandAria : copy.retractHandleCollapseAria;
       if (lastAppliedCopyLang !== lang) {
         lastAppliedCopyLang = lang;
         const syncStaticBtnCopy = (id, text) => {
-          const btn = byId(rootEl, id);
+          const btn = getCachedEl(morphSt, rootEl, id);
           if (!btn) return;
           setAttrIfChanged(btn, 'aria-label', text);
           setAttrIfChanged(btn, 'title', text);
@@ -2904,10 +3176,11 @@
       syncStatusPinDom();
 
       const uiState = uiHandle?.getState?.() || {};
-      const ttftLabel = byId(rootEl, 'ag-v2-mtb-ttft-label');
-      const tokLabel = byId(rootEl, 'ag-v2-mtb-tok-label');
+      const ttftLabel = getCachedEl(morphSt, rootEl, 'ag-v2-mtb-ttft-label');
+      const tokLabel = getCachedEl(morphSt, rootEl, 'ag-v2-mtb-tok-label');
 
-      return {
+      renderCount += 1;
+      lastSnapshotResult = {
         applied: true,
         visible: true,
         scopeKey: activeScopeKey,
@@ -2921,10 +3194,49 @@
         cacheText: cacheSummaryText,
         speedText: tokLabel?.textContent || ''
       };
+      // 在内部工具切换刷新后同步最终签名，使紧随其后的相同快照 O(1) 短路
+      lastSnapshotSig = [
+        morphSt.interactionEpoch || 0,
+        activeScopeKey,
+        lang,
+        nextLayoutMode,
+        snapshot.labelSize || '',
+        snapshot.metricFontSizePx ?? '',
+        typeof snapshot.speedMultiplier === 'number' ? snapshot.speedMultiplier : 1,
+        typeof snapshot.reducedMotion === 'boolean' ? (snapshot.reducedMotion ? 1 : 0) : '',
+        compact === undefined ? '' : (compact ? 1 : 0),
+        widthTier,
+        currentRetracted ? 1 : 0,
+        showRetractHandle ? 1 : 0,
+        resolvedWindowAttr,
+        snapshot.poolTitle || '',
+        q5Key,
+        q7Key,
+        ctxKey,
+        cacheKey,
+        phase,
+        ttftKey,
+        tpsKey,
+        statusPinMode,
+        persistedActiveTools.ttftGroup,
+        persistedActiveTools.statsGroup,
+        reqToolsKey,
+        snapshot.cliActive ? 1 : 0,
+        snapshot.cliColorMode || '',
+        snapshot.cliCustomColor ?? ''
+      ].join('|');
+      return { ...lastSnapshotResult, shortCircuited: false };
     }
 
     function unmount() {
       lastAppliedCopyLang = '';
+      lastSnapshotSig = '';
+      lastSnapshotResult = null;
+      pendingHiddenSnapshot = null;
+      if (removeDocVisListener) {
+        removeDocVisListener();
+        removeDocVisListener = null;
+      }
       if (quotaPulseTimer) {
         try { clearTimeout(quotaPulseTimer); } catch { }
         quotaPulseTimer = null;
@@ -2949,8 +3261,8 @@
       render,
       setActiveScope,
       setStatusPinMode,
-      openGroup: (groupId) => uiHandle?.openGroup?.(groupId),
-      closeAll: () => uiHandle?.closeAll?.(),
+      openGroup: (groupId) => { invalidateControllerSignature(); return uiHandle?.openGroup?.(groupId); },
+      closeAll: () => { invalidateControllerSignature(); return uiHandle?.closeAll?.(); },
       getState: () => {
         const u = uiHandle?.getState?.() || {};
         return {
@@ -2968,11 +3280,17 @@
           statusOpen: u.openGroupId === 'ttft-group',
           activeTools: u.activeTools || { ...persistedActiveTools },
           ttftTurns: u.ttftTurns ?? 0,
-          lastNeedleAngle: u.needleAngle ?? NEEDLE_MIN_DEG
+          lastNeedleAngle: u.needleAngle ?? NEEDLE_MIN_DEG,
+          renderCount,
+          shortCircuitCount,
+          hiddenDeferCount,
+          hasPendingHiddenSnapshot: Boolean(pendingHiddenSnapshot),
+          lastSignature: lastSnapshotSig
         };
       },
       unmount,
-      destroy
+      destroy,
+      dispose: destroy
     };
   }
 
