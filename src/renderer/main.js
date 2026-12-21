@@ -525,6 +525,14 @@
       return saved === 'true';
     } catch { return false; }
   })();
+  let inlineMediaMode = 'collapsed';
+  let savingInlineMediaMode = false;
+  let fileLightboxEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_file_lightbox_enabled') : null;
+      return saved !== 'false';
+    } catch { return true; }
+  })();
   let fileLinkContextMenuEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_file_link_context_menu_enabled') : null;
@@ -3760,6 +3768,8 @@
       '/export-session-meta': 'exportSession',
       '/export-session': 'exportSession',
       '/reveal-local-file': 'revealLocalFile',
+      '/list-sibling-media': 'listSiblingMedia',
+      '/read-local-media': 'readLocalMedia',
       '/plugin-state': 'pluginState'
     };
     const key = map[routePath];
@@ -37440,6 +37450,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { syncSessionStatusPill?.({ force: true }); } catch { }
     try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
     try { contextMenuHubCtrl?.setLang?.(nextLang); } catch { }
+    try { mediaLightboxCtrl?.setConfig({ lang: nextLang }); } catch { }
     try { sessionExportCtrl?.setLang?.(nextLang); } catch { }
     try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
     try { codeBlockCollapseCtrl?.setLang?.(nextLang); } catch { }
@@ -37614,6 +37625,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { sidebarStatusCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { sessionExportCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { contextMenuHubCtrl?.setLang?.(currentPanelLanguage); } catch { }
+    try { mediaLightboxCtrl?.setConfig({ lang: currentPanelLanguage }); } catch { }
     try { codeBlockCollapseCtrl?.setLang?.(currentPanelLanguage); } catch { }
   }
 
@@ -41497,7 +41509,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   };
   const escape = e => {
     if (e.key === 'Escape') {
-      if (globalRestartModal?.open) return;
+      if (globalRestartModal?.open || e.target?.hasAttribute?.('data-ag-media-lightbox')) return;
       if (state.radialMenuOpen) {
         suppressFocusPickerUntil = Date.now() + 300;
         closeRadialMenu(false);
@@ -43186,6 +43198,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             ...(Object.keys(uiPatch).length > 0 ? { uiPreferences: uiPatch } : {})
           });
         }
+        const savedMediaMode = settingsRes.inlineMediaMode ?? settingsRes.uiPreferences?.inlineMediaMode;
+        if (!savingInlineMediaMode && ['collapsed', 'expanded', 'off'].includes(savedMediaMode)) {
+          inlineMediaMode = savedMediaMode;
+          mediaLightboxCtrl?.setConfig({ mode: inlineMediaMode });
+        }
+        const savedFileLightbox = settingsRes.fileLightboxEnabled ?? settingsRes.uiPreferences?.fileLightboxEnabled;
+        if (savedFileLightbox !== undefined) {
+          fileLightboxEnabled = savedFileLightbox !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_file_lightbox_enabled', fileLightboxEnabled ? 'true' : 'false'); } catch { }
+          mediaLightboxCtrl?.setConfig({ lightboxEnabled: fileLightboxEnabled });
+        }
         const savedFileLinkMenu = settingsRes.fileLinkContextMenuEnabled ?? settingsRes.uiPreferences?.fileLinkContextMenuEnabled;
         if (savedFileLinkMenu !== undefined) {
           fileLinkContextMenuEnabled = savedFileLinkMenu === true;
@@ -44097,6 +44120,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */
   /* @INSERT_SESSION_EXPORT_MODULE */
   /* @INSERT_CONTEXT_MENU_HUB_MODULE */
+  /* @INSERT_MEDIA_LIGHTBOX_MODULE */
   /* @INSERT_SIDEBAR_STATUS_MODULE */
   /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */
   /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */
@@ -44867,6 +44891,80 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeContextMenuHubHook);
     earlyDisposeHooks.push(disposeContextMenuHubHook);
+  }
+  // Hot reload may leave the previous preload or Live host in place. Require
+  // an advertised capability before replacing native links and previews.
+  function hasMediaReader() {
+    if (typeof window.contextMeterAPI?.readLocalMedia === 'function') return true;
+    if (!hasLiveHttpBridge() || failedLiveHostRoutes.has('/read-local-media')) return false;
+    const caps = (typeof getActiveHostTransport === 'function' && getActiveHostTransport()?.capabilities)
+      || window.__AGContextMeterHostCapabilities || window.__AGContextMeterLive?.capabilities;
+    return caps?.readLocalMedia === true || (Array.isArray(caps) && caps.includes('readLocalMedia'));
+  }
+
+  let mediaLightboxCtrl = null;
+  if (typeof globalThis.AGMediaLightbox?.createMediaLightbox === 'function') {
+    async function invokeMediaBridge(method, route, body) {
+      const api = window.contextMeterAPI;
+      const ipcCall = typeof api?.[method] === 'function' ? () => api[method](body) : null;
+      const out = await callBackendWithPriority({ ipcCall, liveRoute: route, liveBody: body });
+      return out.result;
+    }
+    const revealFile = path => {
+      // Some hosts expose revealFile. The current desktop API uses revealLocalFile.
+      if (!window.contextMeterAPI?.revealLocalFile && window.contextMeterAPI?.revealFile) {
+        return window.contextMeterAPI.revealFile({ path });
+      }
+      const caps = window.__AGContextMeterLive?.capabilities;
+      if (caps?.revealFile && !caps.revealLocalFile && !window.contextMeterAPI?.revealLocalFile) {
+        return postLiveHttpEndpoint('/reveal-file', { path });
+      }
+      return invokeRevealLocalFileBridge(path);
+    };
+    mediaLightboxCtrl = globalThis.AGMediaLightbox.createMediaLightbox({
+      t, mode: inlineMediaMode, lightboxEnabled: fileLightboxEnabled, lang: currentPanelLanguage,
+      getAccent: () => host?.style?.getPropertyValue?.('--ag-host-accent'),
+      getTheme: () => resolveTheme(),
+      canReadFiles: hasMediaReader,
+      syncThemeTarget: syncHostSettingsThemeAttrs,
+      extractFileTarget: CONTEXT_MENU_HUB_MOD?.extractLocalFileTargetFromEvent,
+      extractPreviewHeaderTarget: CONTEXT_MENU_HUB_MOD?.extractPreviewHeaderTarget,
+      extractWorkspaceTreeTarget: (ev) => CONTEXT_MENU_HUB_MOD?.extractWorkspaceTreeNodeFromEvent?.(ev?.target, typeof ev?.composedPath === 'function' ? ev.composedPath() : null),
+      onVisibilityChange: visible => {
+        if (visible) contextMenuHubCtrl?.closeMenu();
+        if (!state.disposed) syncRadialOrbVisibility();
+      },
+      readMedia: body => invokeMediaBridge('readLocalMedia', '/read-local-media', body),
+      listSiblings: body => invokeMediaBridge('listSiblingMedia', '/list-sibling-media', body),
+      revealFile,
+      get openFile() {
+        const caps = (typeof getActiveHostTransport === 'function' && getActiveHostTransport()?.capabilities)
+          || window.__AGContextMeterLive?.capabilities;
+        const ipc = window.contextMeterAPI?.openLocalFile;
+        if (typeof ipc !== 'function' && !caps?.openLocalFile && !(Array.isArray(caps) && caps.includes('openLocalFile'))) return null;
+        return async (path, mode) => {
+          const body = { path, mode };
+          // Opening is a side effect. Only fall back when the route is absent.
+          let result;
+          try {
+            result = typeof ipc === 'function' ? await ipc(body) : await postLiveHttpEndpoint('/open-local-file', body);
+          } catch (error) {
+            if (error?.code === 'UNSUPPORTED_ROUTE' || error?.responseData?.code === 'UNSUPPORTED_ROUTE'
+              || /No handler registered for ['"]context-meter:open-local-file['"]/.test(error?.message)) return revealFile(path);
+            throw error;
+          }
+          if (result?.supported === false || result?.code === 'UNSUPPORTED_ROUTE') return revealFile(path);
+          return result;
+        };
+      }
+    });
+    mediaLightboxCtrl.start();
+    const disposeMediaLightbox = () => {
+      mediaLightboxCtrl?.dispose();
+      mediaLightboxCtrl = null;
+    };
+    activeDisposers.add(disposeMediaLightbox);
+    earlyDisposeHooks.push(disposeMediaLightbox);
   }
   const TYPING_PREDICTION_FX_MOD = (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx)
     || (typeof window !== 'undefined' && window.AGTypingPredictionFx)
@@ -47645,6 +47743,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const strict = recomputeStrictUpdateState();
         return {
           lang: currentPanelLanguage || 'zh-CN',
+          inlineMediaAvailable: Boolean(mediaLightboxCtrl && hasMediaReader()),
           strictUpdateState: strict,
           rendererVersion: METER_RENDERER_VERSION,
           rendererDisplayVersion: formatDisplayVersion(METER_RENDERER_VERSION),
@@ -48083,6 +48182,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
             sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
             fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
+            inlineMediaMode,
+            savingInlineMediaMode,
+            fileLightboxEnabled: Boolean(fileLightboxEnabled),
+            inlineMediaAvailable: Boolean(mediaLightboxCtrl && hasMediaReader()),
             codeCollapseEnabled: codeCollapsePrefs.enabled === true,
             codeCollapseThresholdLines: Number(codeCollapsePrefs.thresholdLines || 12),
             sidebarContextMenuMode: resolveEffectiveSidebarContextMenuMode(sidebarContextMenuMode),
@@ -48176,6 +48279,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
               sidebarStatusRememberFilter: buildSwFb('sidebarStatusRememberFilter', sidebarStatusRememberFilter),
               fileLinkContextMenuEnabled: buildSwFb('fileLinkContextMenuEnabled', fileLinkContextMenuEnabled),
+              fileLightboxEnabled: buildSwFb('fileLightboxEnabled', fileLightboxEnabled),
               codeCollapseEnabled: { busy: false, tone: 'idle', text: '', disabled: false },
               shareButtonShowLabel: buildSwFb('shareButtonShowLabel', shareButtonShowLabel),
               turnBranchEnabled: buildSwFb('turnBranchEnabled', turnBranchEnabled),
@@ -48721,6 +48825,40 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'codeCollapseThresholdLines') {
           const v = Number(value);
           applyCodeCollapsePrefs({ thresholdLines: Number.isFinite(v) ? v : 12 }, { persist: true });
+          return;
+        }
+        if (key === 'fileLightboxEnabled') {
+          const prev = fileLightboxEnabled;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'fileLightboxEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_file_lightbox_enabled',
+            onApplyState: (val) => {
+              fileLightboxEnabled = Boolean(val);
+              mediaLightboxCtrl?.setConfig({ lightboxEnabled: fileLightboxEnabled });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'inlineMediaMode') {
+          if (savingInlineMediaMode || !['collapsed', 'expanded', 'off'].includes(value)) return;
+          savingInlineMediaMode = true;
+          syncHostSettingsUi();
+          void saveSettingsPayloadBridge({ inlineMediaMode: value }).then(result => {
+            if (!result?.ok) {
+              showNativeSettingsToast(t('prefs.saveError', { reason: result?.error || t('msg.unknownErr') }));
+              return;
+            }
+            inlineMediaMode = value;
+            mediaLightboxCtrl?.setConfig({ mode: value });
+          }).finally(() => {
+            savingInlineMediaMode = false;
+            syncHostSettingsUi();
+          });
           return;
         }
         if (key === 'sidebarContextMenuMode') { setSidebarContextMenuMode(value, { persist: true }); return; }
@@ -49983,6 +50121,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       revealContextItem: revealContextInventoryItemFromBackend,
       openContextItemInIde: openContextInventoryItemInIdeIfSupported,
       readSessionFile: readSessionFileFromBackend,
+      getMediaPreview: () => mediaLightboxCtrl,
       revealLocalFile: invokeRevealLocalFileBridge,
       isIdeBridge: () => Boolean(window.__AGContextMeterHostTransport?.backendSource === 'ide-bridge')
     });
@@ -73673,6 +73812,14 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         }
       }
     });
+
+    if (mediaLightboxCtrl) {
+      pluginToggleGate.register('media-lightbox', {
+        order: 39.9,
+        dispose: () => mediaLightboxCtrl?.dispose(),
+        mount: () => mediaLightboxCtrl?.start()
+      });
+    }
 
     // 注册 4：输入框光环、打字预测光效、实时打字预测引擎、下一句预测与动态光学背景（关闭时释放资源，启用时按最新配置重建）
     pluginToggleGate.register('visual-fx-and-prediction', {

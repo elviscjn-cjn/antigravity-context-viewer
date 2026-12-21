@@ -1738,6 +1738,7 @@ function syncHostAccentCssVar(opts = {}) {
     if (typeof modalTopHost !== 'undefined' && modalTopHost && typeof syncHostSettingsThemeAttrs === 'function') {
       syncHostSettingsThemeAttrs(modalTopHost);
     }
+    mediaLightboxCtrl?.setTheme?.();
   } catch { }
   return tokens.accent;
 }
@@ -2211,6 +2212,7 @@ function applyTheme(opts = {}) {
       sessionTabsHostEl?.setAttribute('data-theme', activeTheme);
       sessionViewHandles.context?.setTheme?.(activeTheme);
       sessionViewHandles.stream?.setTheme?.(activeTheme);
+      mediaLightboxCtrl?.setTheme?.(activeTheme);
     } catch { }
   }
   const surfaceSync = syncHostThemeSurfaceCssVars(activeTheme === 'light');

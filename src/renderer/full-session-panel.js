@@ -970,6 +970,7 @@
     const revealContextItemFn = typeof deps.revealContextItem === 'function' ? deps.revealContextItem : null;
     const openContextItemInIdeFn = typeof deps.openContextItemInIde === 'function' ? deps.openContextItemInIde : null;
     const readSessionFileFn = typeof deps.readSessionFile === 'function' ? deps.readSessionFile : null;
+    const getMediaPreview = typeof deps.getMediaPreview === 'function' ? deps.getMediaPreview : () => null;
     const revealLocalFileFn = typeof deps.revealLocalFile === 'function' ? deps.revealLocalFile : null;
     const openSessionFileInIdeFn = typeof deps.openSessionFileInIde === 'function' ? deps.openSessionFileInIde : null;
     const isIdeBridgeFn = typeof deps.isIdeBridge === 'function' ? deps.isIdeBridge : (() => false);
@@ -1594,6 +1595,10 @@
     };
 
     const allActiveNodes = () => [...(st.winScope ? [st.winScope] : []), ...st.chain, ...st.extras];
+    // Keep short labels and legacy filter IDs for unique names.
+    const duplicateFileNames = new Set();
+    const fileLabel = (f) => duplicateFileNames.has(f.basename) && f.path ? f.path : f.basename;
+
     const activeFocusNode = () => st.chain[st.chain.length - 1] || st.winScope || st.extras[st.extras.length - 1] || null;
     const getScopeVal = (k) => {
       for (let i = st.extras.length - 1; i >= 0; i--) if (st.extras[i].k === k) return st.extras[i].v;
@@ -2007,7 +2012,7 @@
       } else {
         tbody = sortedRows.map((row, ri) => {
           const rowClasses = [];
-          if (row.f && actNodes.some((z) => `${z.k}:${z.v}` === row.f)) rowClasses.push('fsp-on');
+          if (row.f && actNodes.some((z) => `${z.k}:${z.filePath || z.v}` === row.f)) rowClasses.push('fsp-on');
           if (row.sel) rowClasses.push('fsp-sel');
           if (row.warn) rowClasses.push('fsp-warnrow');
           else if (row.hot) rowClasses.push('fsp-hotrow');
@@ -4039,20 +4044,23 @@
           const tsCls = f.testStatus === 'tested_ok' ? 'fsp-ok' : (f.testStatus === 'tested_fail' ? 'fsp-bad' : (f.testStatus === 'untested' ? 'fsp-wa' : 'fsp-mu'));
           const untest = f.testStatus === 'tested_fail' || f.testStatus === 'untested';
           const opTag = escHtml(f.primaryKind.slice(0, 1).toUpperCase());
+          const label = fileLabel(f);
+          const fileCell = label === f.basename ? escHtml(label)
+            : `<span title="${escHtml(label)}">${escHtml(label)}</span>`;
           return {
-            f: `file:${f.basename}`,
+            f: `file:${label}`,
             warn: untest,
             cells: rich
               ? [
                 opTag,
-                escHtml(f.basename),
+                fileCell,
                 `<span class="fsp-ok">+${f.addedLines}</span>`,
                 `<span class="fsp-bad">-${f.removedLines}</span>`,
                 `<span class="${tsCls}">${escHtml(tr(`fsp.fileTest.${f.testStatus}`))}</span>`
               ]
               : [
                 opTag,
-                escHtml(f.basename),
+                fileCell,
                 `<span class="fsp-ok">+${f.addedLines}</span> <span class="fsp-bad">-${f.removedLines}</span>`
               ],
             sv: rich
@@ -9995,7 +10003,7 @@
       }
       const colFile = tr('fsp.col.file');
       for (const f of ld.files) {
-        pushItem('file', colFile, f.basename, `+${f.addedLines} -${f.removedLines} · ${tr(`fsp.fileTest.${f.testStatus}`)}`, `file:${f.basename}`);
+        pushItem('file', colFile, fileLabel(f), `+${f.addedLines} -${f.removedLines} · ${tr(`fsp.fileTest.${f.testStatus}`)}`, `file:${fileLabel(f)}`);
       }
       const colCmd = tr('fsp.col.command');
       const seenCmd = new Set();
@@ -10316,23 +10324,35 @@
 
       // 4. file
       if (node.k === 'file') {
-        const fl = ld.files.find((f) => f.basename === node.v || f.path === node.v) || { basename: node.v, path: node.v, primaryKind: 'read', addedLines: 0, removedLines: 0, readCount: 0, writeCount: 0, testStatus: 'read_only', operations: [] };
+        // Older filters may supply only a basename. Let the user resolve
+        // collisions instead of opening the first matching file.
+        const matches = node.filePath ? ld.files.filter(f => f.path === node.filePath)
+          : ld.files.filter(f => f.basename === node.v || f.path === node.v);
+        if (!node.filePath && matches.length > 1) {
+          return matches.map(f => hbar(1, pal.t, escHtml(f.path), '', `file:${f.path}`)).join('');
+        }
+        const fl = matches[0] || { basename: node.v, path: node.filePath || node.v, primaryKind: 'read', addedLines: 0, removedLines: 0, readCount: 0, writeCount: 0, testStatus: 'read_only', operations: [] };
         const ops = sts.filter((s) => s.fileRef === fl.basename || s.fileRef === node.v);
         const reqNums = Array.from(new Set(ops.map((s) => s.reqNum).filter((n) => n != null)));
         const tsCls = fl.testStatus === 'tested_ok' ? 'fsp-ok' : (fl.testStatus === 'tested_fail' ? 'fsp-bad' : (fl.testStatus === 'untested' ? 'fsp-wa' : 'fsp-mu'));
         const filePathStr = String(fl.path || fl.basename || '');
         const hasPath = Boolean(filePathStr && (/[\\/]/.test(filePathStr) || /^[a-zA-Z]:/.test(filePathStr)));
         const pvKey = `file:${filePathStr}`;
+        const canPreview = hasPath && getMediaPreview()?.canPreview(filePathStr);
+        // Never load binary previews through the text reader. SVG keeps its source view.
+        const canReadSource = readSessionFileFn && (!canPreview || /\.svg$/i.test(filePathStr));
         const isExpanded = !st.previewCollapsedFiles.has(pvKey);
         const hlRange = extractRecentFileLineRange(fl);
         let html = `<div class="fsp-dt"><b>${escHtml(fl.basename)}</b><span class="fsp-mu">${escHtml(fl.primaryKind)}</span></div>`;
         html += `<div class="fsp-pv-bar" data-testid="fsp-file-actions">`
-          + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn${isExpanded ? ' fsp-on' : ''}" aria-expanded="${isExpanded ? 'true' : 'false'}" data-fsp-pv-act="toggle-file-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-toggle-preview">${escHtml(isExpanded ? tr('fsp.preview.hideSource') : tr('fsp.preview.showSource'))}</button>` : '')
+          + (canPreview ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="preview-media" data-fsp-pv-path="${escHtml(filePathStr)}" data-testid="fsp-file-media">${escHtml(tr('media.preview'))}</button>` : '')
+          + (canReadSource ? `<button type="button" class="fsp-pv-btn${isExpanded ? ' fsp-on' : ''}" aria-expanded="${isExpanded ? 'true' : 'false'}" data-fsp-pv-act="toggle-file-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-toggle-preview">${escHtml(isExpanded ? tr('fsp.preview.hideSource') : tr('fsp.preview.showSource'))}</button>` : '')
           + (hasPath && revealLocalFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="reveal-file" data-fsp-pv-path="${escHtml(filePathStr)}" data-testid="fsp-file-reveal">${escHtml(tr('fsp.preview.reveal'))}</button>` : '')
           + (hasPath && isIdeBridgeFn() && openSessionFileInIdeFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-ide-file" data-fsp-pv-path="${escHtml(filePathStr)}">${escHtml(tr('fsp.preview.openInEditor'))}</button>` : '')
-          + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="copy-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-copy">${escHtml(tr('fsp.preview.copy'))}</button>` : '')
+          + (canReadSource ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="copy-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-copy">${escHtml(tr('fsp.preview.copy'))}</button>` : '')
+          + (canPreview ? `<span class="fsp-mu" role="status" data-testid="fsp-file-feedback"></span>` : '')
           + `</div>`;
-        if (readSessionFileFn && isExpanded) {
+        if (canReadSource && isExpanded) {
           const rangeMeta = hlRange ? ` data-fsp-hl-start="${hlRange.start}" data-fsp-hl-end="${hlRange.end}"` : '';
           html += `<div class="fsp-codeview-slot" data-fsp-codeview-kind="file" data-fsp-codeview-key="${escHtml(pvKey)}" data-fsp-codeview-path="${escHtml(filePathStr)}"${rangeMeta} data-testid="fsp-file-codeview"></div>`;
         }
@@ -11192,7 +11212,12 @@
       const { fromDrawer = false, shift = false, navSibling = false, openDrawer = null, fromSearch = false } = opts;
       const parts = String(f).split(':');
       const k = parts[0];
-      const v = parts.slice(1).join(':');
+      const value = parts.slice(1).join(':');
+      // Request and step filters still use basenames. Keep the exact path
+      // with a drawer selection so two rows named chart.png stay distinct.
+      const file = k === 'file' && /[\\/]/.test(value) && getLedger().files.find(item => item.path === value);
+      const v = file ? file.basename : value;
+      const selection = file ? { k, v, filePath: file.path } : { k, v };
 
       if (k === 'tok' || k === 'phase') {
         const col = k === 'tok' ? (v === 'total' ? 'cache' : (v === 'cache_write' ? 'fresh' : v)) : (v === 'out' ? 'tps' : v);
@@ -11259,7 +11284,7 @@
         return;
       }
 
-      const existIdx = st.chain.findIndex((x) => x.k === k && x.v === v);
+      const existIdx = st.chain.findIndex((x) => x.k === k && x.v === v && x.filePath === selection.filePath);
       if (existIdx >= 0 && !fromSearch) {
         if (existIdx === st.chain.length - 1 && !fromDrawer) {
           st.chain.pop();
@@ -11274,11 +11299,11 @@
       const nr = FSP_RANK_MAP[k] || 1;
       if (fromDrawer) {
         if (navSibling && st.chain.length && st.chain[st.chain.length - 1].k === k) {
-          st.chain[st.chain.length - 1] = { k, v };
+          st.chain[st.chain.length - 1] = selection;
         } else {
           const sameRank = st.chain.findIndex((x, idx) => idx > 0 && (FSP_RANK_MAP[x.k] || 1) >= nr && x.k === k);
-          if (sameRank >= 0) st.chain = [...st.chain.slice(0, sameRank), { k, v }];
-          else st.chain.push({ k, v });
+          if (sameRank >= 0) st.chain = [...st.chain.slice(0, sameRank), selection];
+          else st.chain.push(selection);
         }
         st.drawerOpen = true;
         notifyChanged();
@@ -11286,15 +11311,15 @@
       }
 
       if (nr === 1) {
-        st.chain = [{ k, v }];
+        st.chain = [selection];
         st.isolate = false;
         if (openDrawer === true || k === 'cat' || k === 'tok' || k === 'phase') st.drawerOpen = true;
       } else {
-        if (!st.chain.length) st.chain = [{ k, v }];
+        if (!st.chain.length) st.chain = [selection];
         else {
           const cutIdx = st.chain.findIndex((x) => (FSP_RANK_MAP[x.k] || 1) >= nr);
-          if (cutIdx >= 0) st.chain = [...st.chain.slice(0, cutIdx), { k, v }];
-          else st.chain.push({ k, v });
+          if (cutIdx >= 0) st.chain = [...st.chain.slice(0, cutIdx), selection];
+          else st.chain.push(selection);
         }
         st.drawerOpen = true;
       }
@@ -12366,6 +12391,11 @@
           const pvKey = pvBtn.dataset.fspPvKey || '';
           const setFeedback = (key, text) => {
             st.previewFeedback = { key, text, at: Date.now() };
+            const feedback = pvBtn.closest('.fsp-pv-bar')?.querySelector('[data-testid="fsp-file-feedback"]');
+            if (feedback) {
+              feedback.textContent = text;
+              return;
+            }
             const liveSlot = qs('#fsp-drawer .fsp-codeview-slot');
             if (liveSlot && liveSlot.dataset.fspCodeviewKey === key) {
               const rec = st.previewCache.get(key);
@@ -12383,6 +12413,8 @@
             });
           } else if (act === 'open-ide-inj' && openContextItemInIdeFn) {
             void Promise.resolve(openContextItemInIdeFn(pvBtn.dataset.fspPvId || ''));
+          } else if (act === 'preview-media') {
+            getMediaPreview()?.previewFile(pvBtn.dataset.fspPvPath || '', pvBtn);
           } else if (act === 'reveal-file' && revealLocalFileFn) {
             const fp = pvBtn.dataset.fspPvPath || '';
             void Promise.resolve(revealLocalFileFn(fp)).then((res) => {
@@ -14178,6 +14210,12 @@
       }
       if (nextRoute) st.lastRouteForPreview = nextRoute;
       const wasMounted = st.mounted;
+      duplicateFileNames.clear();
+      const fileNames = new Set();
+      for (const file of nextLedger.files) {
+        if (fileNames.has(file.basename)) duplicateFileNames.add(file.basename);
+        fileNames.add(file.basename);
+      }
       st.ledger = nextLedger;
       st.ledgerSig = sig;
       st.clockAnchorMs = Date.now();
@@ -26276,7 +26314,7 @@
     function filteredFiles() {
       const fs = activeFileSet();
       const list = state.D.files.filter(f => {
-        if (fs && !fs.has(f.basename)) return false;
+        if (fs && !fs.has(f.basename) && !fs.has(f.path)) return false;
         if (state.onlyAlert && f.testStatus !== 'untested' && f.testStatus !== 'tested_fail') return false;
         return true;
       });
@@ -26683,16 +26721,25 @@
       const pvHtml = showPv ? `<div class="pv-bar" data-testid="fsp-file-codeview"><div class="pv-hd"><span class="pv-path">${esc(state.selFile)}</span><span class="sp-f"></span><button type="button" class="pv-act" data-a="pv-close">${__AG_TR__(null,"收起","收起","Info")}</button></div><div class="fsp-cv-lines" dir="ltr" data-testid="fsp-codeview-lines"></div></div>` : '';
 
       const fRows = filteredFiles();
+      const dupNames09 = new Set();
+      const seenNames09 = new Set();
+      state.D.files.forEach(f => {
+        if (seenNames09.has(f.basename)) dupNames09.add(f.basename);
+        seenNames09.add(f.basename);
+      });
+      const fileKey09 = (f) => (dupNames09.has(f.basename) && f.path ? f.path : f.basename);
       const lRows = filteredLogs();
       const rich = !(t === 'C' || t === 'S');
       const sm = (cur, col) => cur.col === col ? (cur.dir === 'asc' ? ' ↑' : ' ↓') : '';
       const tblC = `<div class="pane fsp-pane"><div class="phdr"><b>${esc(tx('c09.tbl.changed', "File Activity & Tests"))}</b><span>${fRows.length}${__AG_TR__(null," 文件"," 文件","Info")}</span></div><div class="tb"><table class="fsp-tbl" data-tbl="file_c">${rich ? '<colgroup><col style="width:66px"><col><col style="width:48px"><col style="width:48px"><col style="width:68px"></colgroup>' : '<colgroup><col style="width:46px"><col><col style="width:72px"></colgroup>'}<thead><tr>${rich ? `<th class="l sort${state.sortC.col === 'ops' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"c:ops\">操作","\" data-sort=\"c:ops\">操作","\" data-sort=\"c:ops\">")}${sm(state.sortC, 'ops')}</th><th class="l sort${state.sortC.col === 'name' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"c:name\">文件名","\" data-sort=\"c:name\">文件名","\" data-sort=\"c:name\">")}${sm(state.sortC, 'name')}</th><th class="sort${state.sortC.col === 'add' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"c:add\">+新增","\" data-sort=\"c:add\">+新增","\" data-sort=\"c:add\">+")}${sm(state.sortC, 'add')}</th><th class="sort${state.sortC.col === 'del' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"c:del\">-删除","\" data-sort=\"c:del\">-删除","\" data-sort=\"c:del\">-")}${sm(state.sortC, 'del')}</th><th class="sort${state.sortC.col === 'status' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"c:status\">测试状态","\" data-sort=\"c:status\">测试状态","\" data-sort=\"c:status\">")}${sm(state.sortC, 'status')}</th>` : __AG_TR__(null,"<th class=\"l\">操作</th><th class=\"l\">文件名</th><th>变更</th>","<th class=\"l\">操作</th><th class=\"l\">文件名</th><th>变更</th>","<th class=\"l\"> </th><th class=\"l\"> </th><th> </th>")}</tr></thead><tbody>${fRows.length ? fRows.map(f => {
-        const isSel = fs && fs.has(f.basename);
+        const fk = fileKey09(f);
+        const isSel = fs && (fs.has(f.basename) || fs.has(fk));
         const stCls = STATUS_CLS[f.testStatus] || 'ro';
         const mix = `<span class="op-mix">${f.writeCount ? `<i class="cw">W${f.writeCount}</i>` : ''}${f.readCount ? `<i class="cr">R${f.readCount}</i>` : ''}${f.searchCount ? `<i class="cs">S${f.searchCount}</i>` : ''}</span>`;
-        return `<tr class="r${f.testStatus === 'untested' ? ' fsp-warnrow' : ''}${f.testStatus === 'tested_fail' ? ' fsp-warnrow fsp-badrow' : ''}${isSel ? ' sel' : ''}" data-file="${esc(f.basename)}" tabindex="0">${rich
-          ? `<td class="l">${mix}</td><td class="l fsp-li">${esc(f.basename)}</td><td>${f.addedLines ? `<span class="c-add">+${f.addedLines}</span>` : '<span class="c-mu">—</span>'}</td><td>${f.removedLines ? `<span class="c-del">-${f.removedLines}</span>` : '<span class="c-mu">—</span>'}</td><td><span class="tst ${stCls}">${esc(tx(`c09.status.${f.testStatus}`, f.testStatus))}</span></td>`
-          : `<td class="l">${mix}</td><td class="l fsp-li">${esc(f.basename)}</td><td><span class="c-add">+${f.addedLines}</span> <span class="c-del">-${f.removedLines}</span></td>`}</tr>`;
+        const nameCell = fk === f.basename ? esc(fk) : `<span title="${esc(fk)}">${esc(fk)}</span>`;
+        return `<tr class="r${f.testStatus === 'untested' ? ' fsp-warnrow' : ''}${f.testStatus === 'tested_fail' ? ' fsp-warnrow fsp-badrow' : ''}${isSel ? ' sel' : ''}" data-file="${esc(fk)}" data-fsp-f="file:${esc(fk)}" tabindex="0">${rich
+          ? `<td class="l">${mix}</td><td class="l fsp-li">${nameCell}</td><td>${f.addedLines ? `<span class="c-add">+${f.addedLines}</span>` : '<span class="c-mu">—</span>'}</td><td>${f.removedLines ? `<span class="c-del">-${f.removedLines}</span>` : '<span class="c-mu">—</span>'}</td><td><span class="tst ${stCls}">${esc(tx(`c09.status.${f.testStatus}`, f.testStatus))}</span></td>`
+          : `<td class="l">${mix}</td><td class="l fsp-li">${nameCell}</td><td><span class="c-add">+${f.addedLines}</span> <span class="c-del">-${f.removedLines}</span></td>`}</tr>`;
       }).join('') : `<tr class="fsp-emp"><td colspan="${rich ? 5 : 3}">${esc(tx('c09.empty', "No local files touched in this session"))}</td></tr>`}</tbody></table></div></div>`;
 
       const tblR = `<div class="pane fsp-pane"><div class="phdr"><b>${esc(tx('c09.tbl.reads', "Read & Search Log"))}</b><span>${lRows.length}${__AG_TR__(null," 条"," 条"," rows")}</span></div><div class="tb"><table class="fsp-tbl" data-tbl="file_r">${rich ? '<colgroup><col style="width:46px"><col style="width:40px"><col style="width:44px"><col><col style="width:128px"></colgroup>' : '<colgroup><col style="width:40px"><col><col style="width:82px"></colgroup>'}<thead><tr>${rich ? `<th class="l sort${state.sortR.col === 'step' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:step\">步骤","\" data-sort=\"r:step\">步骤","\" data-sort=\"r:step\">")}${sm(state.sortR, 'step')}</th><th class="l sort${state.sortR.col === 'req' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:req\">请求","\" data-sort=\"r:req\">请求","\" data-sort=\"r:req\">")}${sm(state.sortR, 'req')}</th><th class="l sort${state.sortR.col === 'kind' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:kind\">类型","\" data-sort=\"r:kind\">类型","\" data-sort=\"r:kind\">cats")}${sm(state.sortR, 'kind')}</th><th class="l sort${state.sortR.col === 'target' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:target\">目标","\" data-sort=\"r:target\">目标","\" data-sort=\"r:target\">")}${sm(state.sortR, 'target')}</th><th class="sort${state.sortR.col === 'tok' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:tok\">范围 · Token","\" data-sort=\"r:tok\">范围 · Token","\" data-sort=\"r:tok\"> · Token")}${sm(state.sortR, 'tok')}</th>` : __AG_TR__(null,"<th class=\"l\">类型</th><th class=\"l\">目标</th><th>范围</th>","<th class=\"l\">类型</th><th class=\"l\">目标</th><th>范围</th>","<th class=\"l\">cats </th><th class=\"l\"> </th><th> </th>")}</tr></thead><tbody>${lRows.length ? lRows.map(x => {
