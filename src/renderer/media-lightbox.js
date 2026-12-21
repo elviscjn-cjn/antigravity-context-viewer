@@ -1827,6 +1827,8 @@
     let resizeRaf = null;
     const dirtyResizeHosts = new Set();
     let relayoutAllRaf = null;
+    let deferredHiddenScan = false;
+    let deferredHiddenRelayout = false;
     let activeReads = 0;
     const pending = new Map();
     let activePosters = 0;
@@ -2220,9 +2222,17 @@
     }
 
     function scheduleRelayoutAllGalleries() {
+      if (typeof document !== 'undefined' && document.hidden) {
+        deferredHiddenRelayout = true;
+        return;
+      }
       if (relayoutAllRaf != null || !galleries.size) return;
       const runAll = () => {
         relayoutAllRaf = null;
+        if (typeof document !== 'undefined' && document.hidden) {
+          deferredHiddenRelayout = true;
+          return;
+        }
         for (const rec of galleries.values()) {
           if (rec.host?.isConnected) rec.relayout();
         }
@@ -2233,6 +2243,19 @@
 
     const handleWindowResize = () => scheduleRelayoutAllGalleries();
     const handleHostThemePaletteChange = () => setTheme();
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (deferredHiddenScan) {
+        deferredHiddenScan = false;
+        scan();
+      }
+      if (deferredHiddenRelayout) {
+        deferredHiddenRelayout = false;
+        const nextCss = readLiveMaxConvWidthCss();
+        if (nextCss !== lastObservedMaxConvWidthCss) lastObservedMaxConvWidthCss = nextCss;
+        scheduleRelayoutAllGalleries();
+      }
+    };
 
     function observeSharedAncestor(el) {
       if (!el || el === document.body) return false;
@@ -2269,6 +2292,10 @@
     let styleCheckRaf = null;
     function scheduleLiveMaxConvWidthCheck(records) {
       if (!galleries.size) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        deferredHiddenRelayout = true;
+        return;
+      }
       if (Array.isArray(records) && records.length) {
         const hasStyleChange = records.some(r => {
           if (r.type === 'attributes') return true;
@@ -2299,6 +2326,10 @@
     function ensureGalleryResizeObserver() {
       if (galleryResizeObserver || typeof ResizeObserver !== 'function') return galleryResizeObserver;
       galleryResizeObserver = new ResizeObserver(entries => {
+        if (typeof document !== 'undefined' && document.hidden) {
+          deferredHiddenRelayout = true;
+          return;
+        }
         let globalChanged = false;
         for (const entry of entries) {
           if (galleryByHost.has(entry.target)) dirtyResizeHosts.add(entry.target);
@@ -2766,11 +2797,18 @@
       document.addEventListener('change', handleInputChange, true);
       document.addEventListener('paste', handlePaste, true);
       document.addEventListener('drop', handleDrop, true);
+      document.addEventListener('visibilitychange', handleVisibilityChange);
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('resize', handleWindowResize, { passive: true });
         window.addEventListener('ag-host-theme-palette-change', handleHostThemePaletteChange);
       }
-      observer = new MutationObserver(scan);
+      observer = new MutationObserver(records => {
+        if (typeof document !== 'undefined' && document.hidden) {
+          deferredHiddenScan = true;
+          return;
+        }
+        scan(records);
+      });
       observer.observe(document.body, {
         subtree: true, childList: true, attributes: true,
         attributeFilter: ['href', 'data-uri', 'data-file-path', 'data-local-path', 'src', 'title']
@@ -2798,6 +2836,9 @@
       document.removeEventListener('change', handleInputChange, true);
       document.removeEventListener('paste', handlePaste, true);
       document.removeEventListener('drop', handleDrop, true);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      deferredHiddenScan = false;
+      deferredHiddenRelayout = false;
       if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('resize', handleWindowResize);
         window.removeEventListener('ag-host-theme-palette-change', handleHostThemePaletteChange);

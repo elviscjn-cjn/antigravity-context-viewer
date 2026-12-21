@@ -1707,3 +1707,68 @@ test('Review regression 2: video ticket rejects ancestor junction redirect (410)
   assert.ok(result.xAfterZoomOut < result.xAfterDrag - 50, `zoom-out must re-clamp pan (${result.xAfterZoomOut} < ${result.xAfterDrag})`);
   assert.ok(result.revokedCount >= 4, `expected evicted blob URLs to be revoked (got ${result.revokedCount})`);
 });
+
+test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windows cmd.exe spawns) and invalidates on folder mtime change', async () => {
+  const { dir } = mediaFixture();
+  const folder = path.join(dir, 'cache-check');
+  fs.mkdirSync(folder);
+  const f1 = path.join(folder, '01.png');
+  const f2 = path.join(folder, '02.png');
+  const f3 = path.join(folder, '03.png');
+  fs.writeFileSync(f1, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
+  fs.writeFileSync(f2, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
+  fs.writeFileSync(f3, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
+
+  const cp = require('node:child_process');
+  const origSpawn = cp.spawn;
+  const origOpendir = fs.promises.opendir;
+  let scanInvocations = 0;
+  if (process.platform === 'win32') {
+    cp.spawn = function wrappedSpawn(...args) {
+      scanInvocations += 1;
+      return origSpawn.apply(cp, args);
+    };
+  } else {
+    fs.promises.opendir = function wrappedOpendir(...args) {
+      scanInvocations += 1;
+      return origOpendir.apply(fs.promises, args);
+    };
+  }
+  try {
+    const r1 = await listSiblingMedia(f1);
+    assert.equal(r1.ok, true);
+    assert.deepEqual(r1.items.map(x => x.name), ['01.png', '02.png', '03.png']);
+    assert.equal(scanInvocations, 1, 'initial scan should invoke OS directory listing once');
+
+    const r2 = await listSiblingMedia(f2);
+    assert.equal(r2.ok, true);
+    assert.equal(r2.index, 1);
+    assert.deepEqual(r2.items.map(x => x.name), ['01.png', '02.png', '03.png']);
+    assert.equal(scanInvocations, 1, 'repeated scan on unchanged folder must hit mtime cache with zero extra cmd.exe/opendir');
+
+    const rLimited = await listSiblingMedia(f3, { maxItems: 2 });
+    assert.equal(rLimited.ok, true);
+    assert.equal(rLimited.truncated, true);
+    assert.deepEqual(rLimited.items.map(x => x.name), ['01.png', '03.png']);
+    assert.equal(scanInvocations, 1, 'cached complete listing should also serve smaller maxItems slices accurately');
+
+    // Mutate folder (new file + bump folder mtime) -> cache MUST invalidate and discover 04.png
+    const f4 = path.join(folder, '04.png');
+    fs.writeFileSync(f4, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
+    const futureSec = (Date.now() + 5000) / 1000;
+    fs.utimesSync(folder, futureSec, futureSec);
+    const r3 = await listSiblingMedia(f1);
+    assert.equal(r3.ok, true);
+    assert.deepEqual(r3.items.map(x => x.name), ['01.png', '02.png', '03.png', '04.png']);
+    assert.equal(scanInvocations, 2, 'folder mtime change must invalidate cache and rescan');
+  } finally {
+    cp.spawn = origSpawn;
+    fs.promises.opendir = origOpendir;
+  }
+
+  // Static contract: media-lightbox suspends DOM scans and rAF relayouts while document.hidden === true
+  const lbSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'media-lightbox.js'), 'utf8');
+  assert.match(lbSrc, /document\.hidden/);
+  assert.match(lbSrc, /addEventListener\('visibilitychange',\s*handleVisibilityChange\)/);
+  assert.match(lbSrc, /removeEventListener\('visibilitychange',\s*handleVisibilityChange\)/);
+});
