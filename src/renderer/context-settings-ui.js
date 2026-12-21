@@ -33,6 +33,8 @@ const {
   setContextSettingsView,
   bindLiquidGlassPillTabs,
   buildPluginSettingsSearchIndex,
+  getPluginSettingsSearchIndexCacheStats,
+  clearPluginSettingsSearchIndexCacheForTest,
   matchPluginSettingsSearch
 } = (function () {
   'use strict';
@@ -10026,6 +10028,9 @@ svg[hidden] {
       pointerLockUntil: 0,
       deferredRenderTimer: null,
       deferredData: null,
+      searchRafId: null,
+      searchRafUsingTimeout: false,
+      searchFlushCount: 0,
       itemMap: new Map(), // stableId -> acc
       switchOptimistic: new Map(), // key -> { value, seq, untilMs }
       switchSeq: 0,
@@ -11762,6 +11767,77 @@ svg[hidden] {
     var searchEl = byId(root, 'ag-ac-search');
     if (searchEl) {
       var acSearchComposing = false;
+      var resolveAcSearchRaf = function () {
+        var win = (searchEl.ownerDocument && searchEl.ownerDocument.defaultView)
+          || (typeof window !== 'undefined' ? window : null)
+          || (typeof globalThis !== 'undefined' ? globalThis : null);
+        var rafFn = (win && typeof win.requestAnimationFrame === 'function')
+          ? win.requestAnimationFrame.bind(win)
+          : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+        var cafFn = (win && typeof win.cancelAnimationFrame === 'function')
+          ? win.cancelAnimationFrame.bind(win)
+          : (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+        return { raf: rafFn, caf: cafFn };
+      };
+      var captureSearchFocusSnapshot = function () {
+        var ownerDoc = searchEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+        var rootNode = typeof searchEl.getRootNode === 'function' ? searchEl.getRootNode() : null;
+        var activeNode = (root && root.activeElement) || (rootNode && rootNode.activeElement) || (ownerDoc && ownerDoc.activeElement) || null;
+        var focused = activeNode === searchEl;
+        return {
+          focused: focused,
+          start: focused && typeof searchEl.selectionStart === 'number' ? searchEl.selectionStart : null,
+          end: focused && typeof searchEl.selectionEnd === 'number' ? searchEl.selectionEnd : null,
+          dir: focused && typeof searchEl.selectionDirection === 'string' ? searchEl.selectionDirection : undefined
+        };
+      };
+      var restoreSearchFocusSnapshot = function (snap) {
+        if (!snap || !snap.focused) return;
+        var ownerDoc = searchEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+        var rootNode = typeof searchEl.getRootNode === 'function' ? searchEl.getRootNode() : null;
+        var activeAfter = (root && root.activeElement) || (rootNode && rootNode.activeElement) || (ownerDoc && ownerDoc.activeElement) || null;
+        if (activeAfter !== searchEl && typeof searchEl.focus === 'function') {
+          try { searchEl.focus({ preventScroll: true }); } catch { try { searchEl.focus(); } catch { } }
+        }
+        if (snap.start !== null && snap.end !== null && typeof searchEl.setSelectionRange === 'function') {
+          try {
+            if (snap.dir) searchEl.setSelectionRange(snap.start, snap.end, snap.dir);
+            else searchEl.setSelectionRange(snap.start, snap.end);
+          } catch { }
+        }
+      };
+      var cancelScheduledAcSearchRender = function () {
+        if (localState.searchRafId === null) return;
+        var api = resolveAcSearchRaf();
+        if (localState.searchRafUsingTimeout) {
+          clearTimeout(localState.searchRafId);
+        } else if (typeof api.caf === 'function') {
+          api.caf(localState.searchRafId);
+        }
+        localState.searchRafId = null;
+        localState.searchRafUsingTimeout = false;
+      };
+      var flushAcSearchRenderNow = function () {
+        localState.searchRafId = null;
+        localState.searchRafUsingTimeout = false;
+        if (!localState.lastData) return;
+        var focusSnap = captureSearchFocusSnapshot();
+        localState.searchFlushCount = (localState.searchFlushCount || 0) + 1;
+        renderHostAccountsPage(root, localState.lastData, { forceRows: true, preserveSearchFocus: focusSnap.focused });
+        restoreSearchFocusSnapshot(focusSnap);
+      };
+      var scheduleAcSearchRender = function () {
+        if (!localState.lastData) return;
+        if (localState.searchRafId !== null) return;
+        var api = resolveAcSearchRaf();
+        if (typeof api.raf === 'function') {
+          localState.searchRafUsingTimeout = false;
+          localState.searchRafId = api.raf(flushAcSearchRenderNow);
+        } else {
+          localState.searchRafUsingTimeout = true;
+          localState.searchRafId = setTimeout(flushAcSearchRenderNow, 16);
+        }
+      };
       searchEl.addEventListener('compositionstart', function () {
         acSearchComposing = true;
       });
@@ -11769,22 +11845,32 @@ svg[hidden] {
         acSearchComposing = false;
         localState.searchQuery = String(searchEl.value || '').trim();
         localState.page = 1;
-        if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+        scheduleAcSearchRender();
       });
       searchEl.addEventListener('input', function (ev) {
         if (acSearchComposing || ev?.isComposing) return;
         localState.searchQuery = String(searchEl.value || '').trim();
         localState.page = 1;
-        if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+        scheduleAcSearchRender();
       });
       searchEl.addEventListener('keydown', function (ev) {
         if (ev && ev.key === 'Escape' && (searchEl.value || localState.searchQuery)) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
+          cancelScheduledAcSearchRender();
+          var focusSnap = captureSearchFocusSnapshot();
           searchEl.value = '';
           localState.searchQuery = '';
           localState.page = 1;
-          if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+          if (focusSnap.focused) {
+            focusSnap.start = 0;
+            focusSnap.end = 0;
+          }
+          if (localState.lastData) {
+            localState.searchFlushCount = (localState.searchFlushCount || 0) + 1;
+            renderHostAccountsPage(root, localState.lastData, { forceRows: true, preserveSearchFocus: focusSnap.focused });
+          }
+          restoreSearchFocusSnapshot(focusSnap);
         }
       });
     }
@@ -13041,6 +13127,12 @@ svg[hidden] {
       }
     }
     if (rowsBox && !skipRowsRebuild) {
+      var acSearchBox = byId(root, 'ag-ac-search');
+      var acRootNode = acSearchBox && typeof acSearchBox.getRootNode === 'function' ? acSearchBox.getRootNode() : null;
+      var acActiveBefore = (root && root.activeElement) || (acRootNode && acRootNode.activeElement) || (doc && doc.activeElement) || null;
+      var acWasSearchFocused = Boolean(acSearchBox && acActiveBefore === acSearchBox);
+      var acSelStart = acWasSearchFocused && typeof acSearchBox.selectionStart === 'number' ? acSearchBox.selectionStart : null;
+      var acSelEnd = acWasSearchFocused && typeof acSearchBox.selectionEnd === 'number' ? acSearchBox.selectionEnd : null;
       localState.lastDirectQueryOn = directQueryOn;
       localState.lastRowsSig = rowsSig;
       rowsBox.className = 'ag-ac-rows' + (localState.viewMode === 'cards' ? ' is-cards' : '');
@@ -13509,6 +13601,15 @@ svg[hidden] {
 
             rowsBox.appendChild(item);
           })(pageItems[r]);
+        }
+      }
+      if (acWasSearchFocused && acSearchBox) {
+        var acActiveAfter = (root && root.activeElement) || (acRootNode && acRootNode.activeElement) || (doc && doc.activeElement) || null;
+        if (acActiveAfter !== acSearchBox && typeof acSearchBox.focus === 'function') {
+          try { acSearchBox.focus({ preventScroll: true }); } catch { try { acSearchBox.focus(); } catch { } }
+        }
+        if (acSelStart !== null && acSelEnd !== null && typeof acSearchBox.setSelectionRange === 'function') {
+          try { acSearchBox.setSelectionRange(acSelStart, acSelEnd); } catch { }
         }
       }
     }
@@ -14883,6 +14984,40 @@ svg[hidden] {
     return SEARCH_EXTRA_COPY[bucket] || SEARCH_EXTRA_COPY['zh-CN'];
   }
 
+  var SETTINGS_SEARCH_INDEX_CACHE_MAX = 8;
+  var _settingsSearchIndexCache = new Map();
+  var _settingsSearchIndexCacheStats = {
+    hits: 0,
+    misses: 0,
+    evictions: 0
+  };
+
+  function normalizeSearchCacheLangKey(lang) {
+    if (lang === undefined || lang === null || String(lang).trim() === '') return 'default';
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return String(globalThis.__AG_NORMALIZE_PANEL_LANG__(lang) || lang).trim().toLowerCase();
+    }
+    return String(lang).trim().toLowerCase();
+  }
+
+  function getPluginSettingsSearchIndexCacheStats() {
+    return {
+      size: _settingsSearchIndexCache.size,
+      maxEntries: SETTINGS_SEARCH_INDEX_CACHE_MAX,
+      hits: _settingsSearchIndexCacheStats.hits,
+      misses: _settingsSearchIndexCacheStats.misses,
+      evictions: _settingsSearchIndexCacheStats.evictions,
+      keys: Array.from(_settingsSearchIndexCache.keys())
+    };
+  }
+
+  function clearPluginSettingsSearchIndexCacheForTest() {
+    _settingsSearchIndexCache.clear();
+    _settingsSearchIndexCacheStats.hits = 0;
+    _settingsSearchIndexCacheStats.misses = 0;
+    _settingsSearchIndexCacheStats.evictions = 0;
+  }
+
   /**
    * 单源生成当前环境全部可用插件设置的原生搜索索引。
    * 避免收录任何账号邮箱、代理 URL 值、本机安装路径文本或诊断输出正文。
@@ -14891,11 +15026,53 @@ svg[hidden] {
    */
   function buildPluginSettingsSearchIndex(ctx) {
     var opts = ctx || {};
-    var tr = typeof opts.t === 'function' ? opts.t : function (k) { return k; };
+    var hasCustomTranslator = typeof opts.t === 'function';
+    var tr = hasCustomTranslator ? opts.t : function (k) { return k; };
+    var langCacheKey = normalizeSearchCacheLangKey(opts.lang);
+    var caps = opts.capabilities || {};
+    var tfxHelperForSearch = resolveTypingPredictionFxHelper();
+    var dbgHelperForSearch = resolveDynamicBgHelper();
+    var capKey = [
+      caps.toolsAvailable === true ? 1 : 0,
+      caps.profileHomeEnabled !== false ? 1 : 0,
+      tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function' ? 1 : 0,
+      dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function' ? 1 : 0,
+      hasCustomTranslator ? 1 : 0
+    ].join(':');
+    var useCache = opts.bypassCache !== true && opts.forceRefresh !== true;
+    var computedProbe = null;
+
+    if (useCache) {
+      var cached = _settingsSearchIndexCache.get(langCacheKey);
+      if (cached && cached.capKey === capKey) {
+        if (cached.trRef === opts.t && (langCacheKey !== 'default' || !hasCustomTranslator)) {
+          _settingsSearchIndexCache.delete(langCacheKey);
+          _settingsSearchIndexCache.set(langCacheKey, cached);
+          _settingsSearchIndexCacheStats.hits += 1;
+          return cached.entries;
+        }
+        computedProbe = hasCustomTranslator
+          ? [tr('hostSettings.navLabel'), tr('ns.panelLang.title'), tr('ns.qProbe.pools'), tr('personalInstructions.title')].join('\x1f')
+          : 'no-t';
+        if (cached.probe === computedProbe) {
+          cached.trRef = opts.t;
+          _settingsSearchIndexCache.delete(langCacheKey);
+          _settingsSearchIndexCache.set(langCacheKey, cached);
+          _settingsSearchIndexCacheStats.hits += 1;
+          return cached.entries;
+        }
+      }
+    }
+
+    _settingsSearchIndexCacheStats.misses += 1;
+    if (computedProbe === null) {
+      computedProbe = hasCustomTranslator
+        ? [tr('hostSettings.navLabel'), tr('ns.panelLang.title'), tr('ns.qProbe.pools'), tr('personalInstructions.title')].join('\x1f')
+        : 'no-t';
+    }
     var langBucket = resolveSearchLangBucket(opts.lang);
     var extra = resolveLocalExtraCopy(langBucket);
     var extraSearch = resolveSearchExtraCopy(langBucket);
-    var caps = opts.capabilities || {};
 
     var tx = function (key, fallback) {
       var v = tr(key);
@@ -14932,12 +15109,15 @@ svg[hidden] {
           if (def.keywords[i]) kws.push(String(def.keywords[i]));
         }
       }
-      items.push({
+      var labelStr = String(def.label || '');
+      var descStr = def.description ? String(def.description) : '';
+      var catTitleStr = sectionTitle || BRAND;
+      var entryObj = {
         id: def.id,
-        label: String(def.label || ''),
-        description: def.description ? String(def.description) : '',
+        label: labelStr,
+        description: descStr,
         path: pathStr,
-        categoryTitle: sectionTitle || BRAND,
+        categoryTitle: catTitleStr,
         page: def.page || 'settings',
         subpage: def.subpage || null,
         targetId: def.targetId || null,
@@ -14946,7 +15126,17 @@ svg[hidden] {
         focusField: def.focusField || null,
         requiresProfileHome: Boolean(def.requiresProfileHome),
         keywords: kws
+      };
+      Object.defineProperties(entryObj, {
+        _rawLabel: { value: labelStr, enumerable: false, configurable: true },
+        _labelLow: { value: labelStr.toLowerCase(), enumerable: false, configurable: true },
+        _metaLow: {
+          value: [pathStr || '', catTitleStr, descStr, kws.join(' ')].join(' ').toLowerCase(),
+          enumerable: false,
+          configurable: true
+        }
       });
+      items.push(entryObj);
     };
 
     // --- 分类入口自身（对齐宿主 screen:${v} 搜索） ---
@@ -15033,7 +15223,6 @@ svg[hidden] {
       expandTarget: 'colors-drawer',
       keywords: ['reset colors', '重置颜色', '恢复默认颜色', '跟随主题']
     });
-    var tfxHelperForSearch = resolveTypingPredictionFxHelper();
     if (tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function') {
       var tfxEntries = tfxHelperForSearch.buildTypingPredictionSearchEntries({
         tx: tx,
@@ -15043,7 +15232,6 @@ svg[hidden] {
         add(tfxEntries[tfi]);
       }
     }
-    var dbgHelperForSearch = resolveDynamicBgHelper();
     if (dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function') {
       var dbgEntries = dbgHelperForSearch.buildDynamicBgSearchEntries({
         tx: tx,
@@ -16178,8 +16366,29 @@ svg[hidden] {
       keywords: ['personal instructions', 'custom instructions', 'reply instructions', 'reply language', 'tone', 'format', '自定义回复指令', '回复语言', '语气', '格式', '全局指令']
     });
 
+    if (useCache) {
+      if (_settingsSearchIndexCache.has(langCacheKey)) {
+        _settingsSearchIndexCache.delete(langCacheKey);
+      } else if (_settingsSearchIndexCache.size >= SETTINGS_SEARCH_INDEX_CACHE_MAX) {
+        var oldestLangKey = _settingsSearchIndexCache.keys().next().value;
+        if (oldestLangKey !== undefined) {
+          _settingsSearchIndexCache.delete(oldestLangKey);
+          _settingsSearchIndexCacheStats.evictions += 1;
+        }
+      }
+      _settingsSearchIndexCache.set(langCacheKey, {
+        capKey: capKey,
+        trRef: opts.t,
+        probe: computedProbe,
+        entries: items
+      });
+    }
+
     return items;
   }
+
+  buildPluginSettingsSearchIndex.getCacheStats = getPluginSettingsSearchIndexCacheStats;
+  buildPluginSettingsSearchIndex.clearCache = clearPluginSettingsSearchIndexCacheForTest;
 
   /**
    * 对齐宿主 /main.js ktc() 匹配算法：多词空格切分 AND 语义 + 4/3/2/1 分值降序排序
@@ -16191,10 +16400,16 @@ svg[hidden] {
     for (var i = 0; i < entries.length; i++) {
       var entry = entries[i];
       if (!entry || !entry.label) continue;
-      var labelLow = String(entry.label).toLowerCase();
-      var metaParts = [entry.path || '', entry.categoryTitle || '', entry.description || ''];
-      if (Array.isArray(entry.keywords)) metaParts.push(entry.keywords.join(' '));
-      var metaLow = metaParts.join(' ').toLowerCase();
+      var usePrecomputed = typeof entry._labelLow === 'string' && typeof entry._metaLow === 'string' && entry._rawLabel === entry.label;
+      var labelLow = usePrecomputed ? entry._labelLow : String(entry.label).toLowerCase();
+      var metaLow;
+      if (usePrecomputed) {
+        metaLow = entry._metaLow;
+      } else {
+        var metaParts = [entry.path || '', entry.categoryTitle || '', entry.description || ''];
+        if (Array.isArray(entry.keywords)) metaParts.push(entry.keywords.join(' '));
+        metaLow = metaParts.join(' ').toLowerCase();
+      }
       var total = 0;
       for (var tIdx = 0; tIdx < tokens.length; tIdx++) {
         var tok = tokens[tIdx];
@@ -16249,6 +16464,8 @@ svg[hidden] {
     setContextSettingsView,
     bindLiquidGlassPillTabs,
     buildPluginSettingsSearchIndex,
+    getPluginSettingsSearchIndexCacheStats,
+    clearPluginSettingsSearchIndexCacheForTest,
     matchPluginSettingsSearch
   };
 })();
@@ -16280,6 +16497,8 @@ if (typeof module !== 'undefined' && module.exports) {
     setContextSettingsView,
     bindLiquidGlassPillTabs,
     buildPluginSettingsSearchIndex,
+    getPluginSettingsSearchIndexCacheStats,
+    clearPluginSettingsSearchIndexCacheForTest,
     matchPluginSettingsSearch
   };
 }

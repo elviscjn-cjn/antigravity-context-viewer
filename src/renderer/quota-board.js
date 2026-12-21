@@ -484,8 +484,38 @@
 
   function qbToggleClass(node, className, active) {
     if (!node || !node.classList) return;
-    if (active) node.classList.add(className);
+    const want = Boolean(active);
+    if (typeof node.classList.contains === 'function' && node.classList.contains(className) === want) {
+      return;
+    }
+    if (want) node.classList.add(className);
     else node.classList.remove(className);
+  }
+
+  function qbSetAttrIfChanged(node, attr, val) {
+    if (!node || typeof node.setAttribute !== 'function') return false;
+    const next = String(val);
+    if (typeof node.getAttribute === 'function' && node.getAttribute(attr) === next) {
+      return false;
+    }
+    node.setAttribute(attr, next);
+    return true;
+  }
+
+  function qbSetTextIfChanged(node, text) {
+    if (!node) return false;
+    const next = String(text ?? '');
+    if (node.textContent === next) return false;
+    node.textContent = next;
+    return true;
+  }
+
+  function qbIsDocumentHidden(boardNode) {
+    const ownerDoc = boardNode?.ownerDocument || null;
+    if (ownerDoc && typeof ownerDoc.visibilityState === 'string') {
+      return ownerDoc.visibilityState === 'hidden';
+    }
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
   }
 
   function qbCreateEl(tag, className, text) {
@@ -1571,7 +1601,16 @@
       activeTimers: new Set(),
       rows: [],
       rowMap: new Map(),
+      expandedRowIds: new Set(),
       structureSig: '',
+      lastBoardSig: '',
+      hasRenderedOnce: false,
+      timingVarsApplied: false,
+      pendingHiddenItems: null,
+      pendingHiddenOpts: null,
+      renderCount: 0,
+      skippedBySigCount: 0,
+      skippedByHiddenCount: 0,
       timeline: [],
       pendingResolveSignal: null,
       refreshCycleActive: false,
@@ -1582,12 +1621,86 @@
       scanWaiter: null
     };
 
+    function resolveCurrentLangTag(explicitLang = null) {
+      if (typeof explicitLang === 'string' && explicitLang.trim()) return explicitLang.trim();
+      if (typeof currentPanelLanguage !== 'undefined' && currentPanelLanguage) return String(currentPanelLanguage);
+      return '';
+    }
+
+    function computeBoardRenderSignature(items, opts = {}) {
+      const langTag = resolveCurrentLangTag(opts?.lang || null);
+      const pendingLabelProbe = typeof t === 'function' ? String(t('quota.dial.pending') || '') : '';
+      const rowParts = [];
+      for (let i = 0; i < items.length; i += 1) {
+        const it = items[i] || {};
+        const rowRef = it.id ? ctrlState.rowMap.get(it.id) : null;
+        const isExpanded = rowRef
+          ? Boolean(rowRef.el?.classList?.contains?.('is-expanded'))
+          : Boolean(it.id && ctrlState.expandedRowIds.has(it.id));
+        const badgeSig = Array.isArray(it.badges)
+          ? it.badges.map(b => `${b?.label || ''}:${b?.isCurrent ? 1 : 0}`).join(',')
+          : '';
+        const autoSig = it.autoStartBadge
+          ? `${it.autoStartBadge.state || ''}:${it.autoStartBadge.untilMs ?? ''}:${it.autoStartBadge.label || ''}:${it.autoStartBadge.title || ''}`
+          : '';
+        const resetBucket = it.resetAtMs != null
+          ? `${it.resetAtMs}:${it.remainSec != null ? Math.floor(Number(it.remainSec) / 60) : ''}`
+          : `sec:${it.remainSec ?? ''}`;
+        const paletteLeadHex = getPoolPalette(it.paletteId).steps[8] || '';
+        rowParts.push([
+          it.groupId || '',
+          it.groupTitle || '',
+          it.groupSubtitle || '',
+          it.id || '',
+          it.poolKey || '',
+          it.bucketId || '',
+          it.windowKey || '',
+          it.paletteId || '',
+          paletteLeadHex,
+          it.pct === null || it.pct === undefined || !Number.isFinite(Number(it.pct)) ? 'null' : Number(it.pct).toFixed(4),
+          it.percentText || '',
+          it.unknown ? 1 : 0,
+          it.noPermission ? 1 : 0,
+          it.isEnterpriseShared ? 1 : 0,
+          it.hasResetTime ? 1 : 0,
+          resetBucket,
+          it.resetAt || '',
+          it.totalSec ?? '',
+          it.benchmarkPct === null || it.benchmarkPct === undefined || !Number.isFinite(Number(it.benchmarkPct)) ? '' : Math.round(Number(it.benchmarkPct)),
+          it.title || '',
+          it.timeSummary || '',
+          it.resetSubtext || '',
+          it.tokenCaption || '',
+          it.weeklyPacingWarnText || '',
+          badgeSig,
+          autoSig,
+          isExpanded ? 1 : 0
+        ].join('~'));
+      }
+      return [
+        ctrlState.colorMode,
+        ctrlState.surfaceTone,
+        langTag,
+        pendingLabelProbe,
+        rowParts.join('@@')
+      ].join('###');
+    }
+
+    function recordContainerSignature(sig) {
+      ctrlState.lastBoardSig = sig;
+      if (boardEl) {
+        boardEl.__agQbLastRenderSig = sig;
+        if (sig) qbSetAttrIfChanged(boardEl, 'data-qb-render-sig', sig);
+        else boardEl.removeAttribute?.('data-qb-render-sig');
+      }
+    }
+
     function resolveCurrentSurfaceTone(forceTone = null) {
       const nextTone = (forceTone === 'light' || forceTone === 'dark')
         ? forceTone
         : resolveBoardSurfaceTone(boardEl);
       ctrlState.surfaceTone = nextTone;
-      boardEl?.setAttribute?.('data-surface-tone', nextTone);
+      qbSetAttrIfChanged(boardEl, 'data-surface-tone', nextTone);
       return nextTone;
     }
 
@@ -1605,11 +1718,12 @@
     }
 
     function applyTimingVars() {
-      if (!boardEl?.style?.setProperty) return;
+      if (ctrlState.timingVarsApplied || !boardEl?.style?.setProperty) return;
       const popMs = qbClamp(Math.round(160 / Math.sqrt(QB_PROD_SPEED)), 140, 320);
       const drainPopMs = qbClamp(Math.round(115 / Math.sqrt(QB_PROD_SPEED)), 95, 220);
       boardEl.style.setProperty('--pop-duration', `${popMs}ms`);
       boardEl.style.setProperty('--drain-pop-duration', `${drainPopMs}ms`);
+      ctrlState.timingVarsApplied = true;
     }
 
     function scheduleRaf(fn) {
@@ -1704,18 +1818,19 @@
       const isNoPerm = Boolean(colorSpec?.isNoPermission);
 
       if (isPending) {
-        row.ringArc.setAttribute('stroke-dashoffset', QB_MINI_C.toFixed(3));
-        if (row.ringArc.style) row.ringArc.style.stroke = 'transparent';
-        row.pctEl.textContent = '--%';
+        qbSetAttrIfChanged(row.ringArc, 'stroke-dashoffset', QB_MINI_C.toFixed(3));
+        if (row.ringArc.style && row.ringArc.style.stroke !== 'transparent') row.ringArc.style.stroke = 'transparent';
+        qbSetTextIfChanged(row.pctEl, '--%');
         qbToggleClass(row.pctEl, 'is-pending', true);
         qbToggleClass(row.pctEl, 'is-red-alert', false);
         return;
       }
 
       if (isUnknown || isNoPerm || pctValue === null || pctValue === undefined || !Number.isFinite(Number(pctValue))) {
-        row.ringArc.setAttribute('stroke-dashoffset', QB_MINI_C.toFixed(3));
-        if (row.ringArc.style) row.ringArc.style.stroke = isNoPerm ? colorSpec.hex : 'transparent';
-        row.pctEl.textContent = opts.percentText || (isNoPerm ? t('quota.short.no_permission') : t('quota.time.unknown'));
+        qbSetAttrIfChanged(row.ringArc, 'stroke-dashoffset', QB_MINI_C.toFixed(3));
+        const nextStroke = isNoPerm ? colorSpec.hex : 'transparent';
+        if (row.ringArc.style && row.ringArc.style.stroke !== nextStroke) row.ringArc.style.stroke = nextStroke;
+        qbSetTextIfChanged(row.pctEl, opts.percentText || (isNoPerm ? t('quota.short.no_permission') : t('quota.time.unknown')));
         qbToggleClass(row.pctEl, 'is-pending', true);
         qbToggleClass(row.pctEl, 'is-red-alert', false);
         return;
@@ -1725,10 +1840,10 @@
       const arcStroke = clamped <= 0.01 ? (colorSpec.isZero ? RED_ALERT_HEX : 'transparent') : colorSpec.hex;
       const offset = clamped <= 0.01 && colorSpec.isZero ? QB_MINI_C * 0.96 : QB_MINI_C * (1 - clamped / 100);
 
-      row.ringArc.setAttribute('stroke-dashoffset', offset.toFixed(3));
-      if (row.ringArc.style) row.ringArc.style.stroke = arcStroke;
+      qbSetAttrIfChanged(row.ringArc, 'stroke-dashoffset', offset.toFixed(3));
+      if (row.ringArc.style && row.ringArc.style.stroke !== arcStroke) row.ringArc.style.stroke = arcStroke;
 
-      row.pctEl.textContent = opts.percentText || `${Math.round(clamped)}%`;
+      qbSetTextIfChanged(row.pctEl, opts.percentText || `${Math.round(clamped)}%`);
       qbToggleClass(row.pctEl, 'is-pending', false);
       qbToggleClass(row.pctEl, 'is-red-alert', Boolean(colorSpec.isRedAlert));
     }
@@ -1792,45 +1907,47 @@
       const d = row.dial;
       const isPendingDial = Boolean(opts.pending || remainSec === null || remainSec === undefined || !Number.isFinite(Number(remainSec)));
 
-      d.stopStart.setAttribute('stop-color', spec.dialStart);
-      d.stopEnd.setAttribute('stop-color', spec.dialEnd);
-      d.orbital.setAttribute('stroke', spec.orbitalStroke);
-      d.arc.setAttribute('stroke', `url(#${d.gradId})`);
+      qbSetAttrIfChanged(d.stopStart, 'stop-color', spec.dialStart);
+      qbSetAttrIfChanged(d.stopEnd, 'stop-color', spec.dialEnd);
+      qbSetAttrIfChanged(d.orbital, 'stroke', spec.orbitalStroke);
+      qbSetAttrIfChanged(d.arc, 'stroke', `url(#${d.gradId})`);
 
       if (isPendingDial) {
-        d.wrapper.setAttribute('data-dial-pending', 'true');
-        d.arc.setAttribute('stroke-dashoffset', QB_DIAL_C.toFixed(3));
-        if (d.tipDot.style) d.tipDot.style.opacity = '0';
-        d.leftSpan.textContent = '--';
-        d.rightSpan.textContent = '--';
-        if (d.digits.style) d.digits.style.color = spec.digitColor;
+        qbSetAttrIfChanged(d.wrapper, 'data-dial-pending', 'true');
+        qbSetAttrIfChanged(d.arc, 'stroke-dashoffset', QB_DIAL_C.toFixed(3));
+        if (d.tipDot.style && d.tipDot.style.opacity !== '0') d.tipDot.style.opacity = '0';
+        qbSetTextIfChanged(d.leftSpan, '--');
+        qbSetTextIfChanged(d.rightSpan, '--');
+        if (d.digits.style && d.digits.style.color !== spec.digitColor) d.digits.style.color = spec.digitColor;
         qbToggleClass(d.digits, 'is-three-digits', false);
         const pendingTip = spec.isNoPermission ? t('quota.state.no_permission') : t('quota.dial.pending');
-        d.tooltip.textContent = pendingTip;
-        d.wrapper.title = pendingTip;
-        d.wrapper.setAttribute('aria-label', `${row.committed?.title || ''} ${pendingTip}`);
+        qbSetTextIfChanged(d.tooltip, pendingTip);
+        if (d.wrapper.title !== pendingTip) d.wrapper.title = pendingTip;
+        qbSetAttrIfChanged(d.wrapper, 'aria-label', `${row.committed?.title || ''} ${pendingTip}`);
         row.dialVisualPct = 0;
         return;
       }
 
-      d.wrapper.removeAttribute('data-dial-pending');
+      if (d.wrapper.getAttribute?.('data-dial-pending') !== null) {
+        d.wrapper.removeAttribute('data-dial-pending');
+      }
       const clamped = qbClamp(Number(dialPct) || 0, 0, 100);
-      d.arc.setAttribute('stroke-dashoffset', (QB_DIAL_C * (1 - clamped / 100)).toFixed(3));
+      qbSetAttrIfChanged(d.arc, 'stroke-dashoffset', (QB_DIAL_C * (1 - clamped / 100)).toFixed(3));
 
       if (clamped <= 0.5) {
-        if (d.tipDot.style) d.tipDot.style.opacity = '0';
+        if (d.tipDot.style && d.tipDot.style.opacity !== '0') d.tipDot.style.opacity = '0';
       } else {
         const rad = (clamped / 100) * 2 * Math.PI - Math.PI / 2;
-        d.tipDot.setAttribute('cx', (QB_DIAL_CX + QB_DIAL_R * Math.cos(rad)).toFixed(2));
-        d.tipDot.setAttribute('cy', (QB_DIAL_CY + QB_DIAL_R * Math.sin(rad)).toFixed(2));
-        d.tipDot.setAttribute('fill', spec.tipDot);
-        if (d.tipDot.style) d.tipDot.style.opacity = '1';
+        qbSetAttrIfChanged(d.tipDot, 'cx', (QB_DIAL_CX + QB_DIAL_R * Math.cos(rad)).toFixed(2));
+        qbSetAttrIfChanged(d.tipDot, 'cy', (QB_DIAL_CY + QB_DIAL_R * Math.sin(rad)).toFixed(2));
+        qbSetAttrIfChanged(d.tipDot, 'fill', spec.tipDot);
+        if (d.tipDot.style && d.tipDot.style.opacity !== '1') d.tipDot.style.opacity = '1';
       }
 
       const { left, right, totalHours } = splitDialTotalHours(remainSec);
-      d.leftSpan.textContent = left;
-      d.rightSpan.textContent = right;
-      if (d.digits.style) d.digits.style.color = spec.digitColor;
+      qbSetTextIfChanged(d.leftSpan, left);
+      qbSetTextIfChanged(d.rightSpan, right);
+      if (d.digits.style && d.digits.style.color !== spec.digitColor) d.digits.style.color = spec.digitColor;
       qbToggleClass(d.digits, 'is-three-digits', totalHours >= 100);
 
       const remPct = Math.round(clamped);
@@ -1838,9 +1955,9 @@
       const tipStr = row.committed?.weeklyPacingWarnText
         ? `${baseTipStr} · ${row.committed.weeklyPacingWarnText}`
         : baseTipStr;
-      d.tooltip.textContent = tipStr;
-      d.wrapper.title = tipStr;
-      d.wrapper.setAttribute('aria-label', `${row.committed?.title || ''} ${t('quota.dial.aria', { time: `${left}:${right}` })} · ${tipStr}`);
+      qbSetTextIfChanged(d.tooltip, tipStr);
+      if (d.wrapper.title !== tipStr) d.wrapper.title = tipStr;
+      qbSetAttrIfChanged(d.wrapper, 'aria-label', `${row.committed?.title || ''} ${t('quota.dial.aria', { time: `${left}:${right}` })} · ${tipStr}`);
       row.dialVisualPct = clamped;
     }
 
@@ -1978,7 +2095,8 @@
       row.el.setAttribute('data-red-alert', spec.isRedAlert ? 'true' : 'false');
     }
 
-    function renderRowStatic(row, data) {
+    function renderRowStatic(row, data, rowOpts = {}) {
+      const forceRow = rowOpts?.forceRefresh === true;
       const surfaceOpts = getSurfaceOpts();
       const colorSpec = resolveDecileSpec(row.paletteId, data.pct, { unknown: data.unknown, noPermission: data.noPermission, ...surfaceOpts });
       const cellSpec = (data.unknown || data.noPermission) ? { activeCells: 0, fullCells: 0, tailRatio: 0 } : computeCellSpec(data.pct);
@@ -2001,8 +2119,13 @@
       const autoSig = data.autoStartBadge
         ? `${data.autoStartBadge.state}:${data.autoStartBadge.untilMs ?? ''}:${data.autoStartBadge.label || ''}:${data.autoStartBadge.title || ''}`
         : '';
+      const resetSigPart = data.resetAtMs != null
+        ? `${data.resetAtMs}:${data.remainSec != null ? Math.floor(Number(data.remainSec) / 60) : ''}`
+        : String(data.remainSec ?? '');
+      const langProbe = `${resolveCurrentLangTag()}:${typeof t === 'function' ? String(t('quota.dial.pending') || '') : ''}`;
       const staticMetaSig = [
         cellSig,
+        langProbe,
         data.title || '',
         badgeSig,
         autoSig,
@@ -2011,14 +2134,14 @@
         data.resetSubtext || '',
         data.tokenCaption || '',
         data.weeklyPacingWarnText || '',
-        data.benchmarkPct === null || data.benchmarkPct === undefined ? '' : Number(data.benchmarkPct).toFixed(2),
+        data.benchmarkPct === null || data.benchmarkPct === undefined ? '' : Math.round(Number(data.benchmarkPct)),
         data.hasResetTime ? 1 : 0,
-        data.remainSec ?? '',
+        resetSigPart,
         data.resetAt || '',
         data.noPermission ? 1 : 0,
         data.unknown ? 1 : 0
       ].join('||');
-      if (row.lastStaticMetaSig === staticMetaSig && row.committed) {
+      if (!forceRow && row.lastStaticMetaSig === staticMetaSig && row.committed) {
         row.liveRemainSec = data.remainSec;
         row.committed = { ...data };
         return;
@@ -2030,7 +2153,7 @@
         row.colorDot.style.borderColor = colorSpec.surfaceTone === 'light' ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.34)';
       }
 
-      if (row.lastCellSig !== cellSig) {
+      if (forceRow || row.lastCellSig !== cellSig) {
         row.lastCellSig = cellSig;
         for (let i = 0; i < QB_CELL_COUNT; i += 1) {
           if (i < cellSpec.activeCells) {
@@ -2219,8 +2342,8 @@
             const h = headers[gIdx++];
             if (h && h.children && h.children.length >= 2) {
               const titleSpan = h.children[0]?.children?.[1];
-              if (titleSpan) titleSpan.textContent = it.groupTitle;
-              h.children[1].textContent = it.groupSubtitle;
+              if (titleSpan) qbSetTextIfChanged(titleSpan, it.groupTitle);
+              qbSetTextIfChanged(h.children[1], it.groupSubtitle);
             }
             lastG = it.groupId;
           }
@@ -2252,6 +2375,10 @@
           lastGroupId = item.groupId;
         }
         const rowCtrl = buildRowController(item);
+        if (ctrlState.expandedRowIds.has(rowCtrl.id)) {
+          qbToggleClass(rowCtrl.el, 'is-expanded', true);
+          qbSetAttrIfChanged(rowCtrl.el, 'aria-expanded', 'true');
+        }
         boardEl.appendChild(rowCtrl.el);
         ctrlState.rows.push(rowCtrl);
         ctrlState.rowMap.set(rowCtrl.id, rowCtrl);
@@ -2278,6 +2405,11 @@
           targetSpec
         };
       });
+
+      if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+        ctrlState.skippedByHiddenCount += 1;
+        return;
+      }
 
       if (isReducedMotionFn()) {
         for (const s of snaps) {
@@ -2582,6 +2714,9 @@
             }
             onHeaderSoftened(false);
             ctrlState.phase = 'idle';
+            ctrlState.hasRenderedOnce = ctrlState.rows.length > 0;
+            ctrlState.renderCount += 1;
+            recordContainerSignature(computeBoardRenderSignature(targetItems));
             boardEl?.removeAttribute?.('data-board-phase');
             recordEvent('refill_complete', { durationMs: Math.round(now - startTime) });
             resolve(true);
@@ -2597,22 +2732,69 @@
      * 当手动刷新动画正在进行时，不会破坏正在播放的退潮/扫描/回充画面
      */
     function syncStatic(items, opts = {}) {
-      if (!boardEl || !Array.isArray(items)) return;
-      resolveCurrentSurfaceTone(opts.surfaceTone || null);
+      const effItems = items === undefined && ctrlState.rows.length
+        ? ctrlState.rows.map(r => ({ ...r.committed, remainSec: r.liveRemainSec }))
+        : items;
+      if (!boardEl || !Array.isArray(effItems)) return false;
+
+      if (
+        ctrlState.hasRenderedOnce &&
+        ctrlState.rows.length > 0 &&
+        opts.forceWhenHidden !== true &&
+        qbIsDocumentHidden(boardEl)
+      ) {
+        ctrlState.pendingHiddenItems = effItems.map(it => ({ ...it }));
+        ctrlState.pendingHiddenOpts = { ...opts };
+        ctrlState.skippedByHiddenCount += 1;
+        return false;
+      }
+
+      ctrlState.pendingHiddenItems = null;
+      ctrlState.pendingHiddenOpts = null;
+
       if (ctrlState.refreshCycleActive && opts.forceStatic !== true) {
-        return;
+        return false;
       }
-      ensureBoardStructure(items);
+
+      resolveCurrentSurfaceTone(opts.surfaceTone || null);
+      const isForceRefresh = opts.force === true || opts.forceRefresh === true;
+      const nextBoardSig = computeBoardRenderSignature(effItems, opts);
+      const hasExistingDom = Boolean(
+        ctrlState.hasRenderedOnce &&
+        ctrlState.rows.length === effItems.length &&
+        boardEl.children &&
+        boardEl.children.length > 0
+      );
+      const prevContainerSig = boardEl.__agQbLastRenderSig || boardEl.getAttribute?.('data-qb-render-sig') || '';
+      if (!isForceRefresh && hasExistingDom && prevContainerSig === nextBoardSig && ctrlState.lastBoardSig === nextBoardSig) {
+        for (let i = 0; i < ctrlState.rows.length; i += 1) {
+          if (effItems[i] && effItems[i].remainSec !== undefined) {
+            ctrlState.rows[i].liveRemainSec = effItems[i].remainSec;
+          }
+        }
+        ctrlState.skippedBySigCount += 1;
+        return false;
+      }
+
+      ensureBoardStructure(effItems);
       for (let i = 0; i < ctrlState.rows.length; i += 1) {
-        renderRowStatic(ctrlState.rows[i], items[i]);
+        renderRowStatic(ctrlState.rows[i], effItems[i], { forceRefresh: isForceRefresh });
       }
+      ctrlState.hasRenderedOnce = ctrlState.rows.length > 0;
+      ctrlState.renderCount += 1;
+      recordContainerSignature(nextBoardSig);
+      return true;
     }
 
     /**
-     * 实时 1 秒倒计时对齐（直接基于真实 resetAtMs - nowMs，绝无独立时钟漂移）
+     * 实时 1 秒倒计时对齐（直接基于真实 resetAtMs - nowMs，无独立时钟漂移）
      */
     function tickLiveCountdowns(nowMs = Date.now()) {
-      if (!ctrlState.rows.length) return;
+      if (!ctrlState.rows.length) return false;
+      if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+        ctrlState.skippedByHiddenCount += 1;
+        return false;
+      }
       for (const row of ctrlState.rows) {
         const c = row.committed;
         if (!c) continue;
@@ -2639,11 +2821,12 @@
           renderCircularDial(row, dialPct, remainSec, c.resetAt, row.visualSpec, { pending: false });
         } else {
           const { left, right, totalHours } = splitDialTotalHours(remainSec);
-          row.dial.leftSpan.textContent = left;
-          row.dial.rightSpan.textContent = right;
+          qbSetTextIfChanged(row.dial.leftSpan, left);
+          qbSetTextIfChanged(row.dial.rightSpan, right);
           qbToggleClass(row.dial.digits, 'is-three-digits', totalHours >= 100);
         }
       }
+      return true;
     }
 
     /**
@@ -2661,6 +2844,12 @@
       ctrlState.preRefreshItems = ctrlState.rows.length
         ? ctrlState.rows.map(r => ({ ...r.committed }))
         : (Array.isArray(fallbackItems) ? fallbackItems.map(it => ({ ...it })) : null);
+
+      if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+        ctrlState.skippedByHiddenCount += 1;
+        ctrlState.drainDonePromise = Promise.resolve(true);
+        return myRunId;
+      }
 
       if (isReducedMotionFn() || !ctrlState.rows.length) {
         onRefreshIconSpin(true);
@@ -2708,6 +2897,24 @@
       const itemsToApply = (Array.isArray(targetItems) && targetItems.length)
         ? targetItems
         : ctrlState.preRefreshItems;
+
+      if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+        cancelAllAnimations();
+        setDialsFetching(false);
+        ctrlState.refreshCycleActive = false;
+        onRefreshIconSpin(false);
+        onHeaderSoftened(false);
+        if (itemsToApply) {
+          ctrlState.pendingHiddenItems = itemsToApply.map(it => ({ ...it }));
+          ctrlState.pendingHiddenOpts = { forceStatic: true };
+        }
+        ctrlState.skippedByHiddenCount += 1;
+        ctrlState.phase = 'idle';
+        boardEl?.removeAttribute?.('data-board-phase');
+        recordEvent('settled', { kind, hiddenDeferred: true });
+        if (typeof onSettled === 'function') onSettled();
+        return true;
+      }
 
       if (isReducedMotionFn()) {
         ctrlState.refreshCycleActive = false;
@@ -2769,23 +2976,57 @@
 
     function setColorMode(mode) {
       const next = mode === 'progressive' ? 'progressive' : 'uniform';
+      const prev = ctrlState.colorMode;
       ctrlState.colorMode = next;
-      boardEl?.setAttribute?.('data-color-mode', next);
+      qbSetAttrIfChanged(boardEl, 'data-color-mode', next);
       resolveCurrentSurfaceTone();
       if (!ctrlState.refreshCycleActive && ctrlState.rows.length) {
-        for (const row of ctrlState.rows) {
-          renderRowStatic(row, { ...row.committed, remainSec: row.liveRemainSec });
+        const snapshotItems = ctrlState.rows.map(r => ({ ...r.committed, remainSec: r.liveRemainSec }));
+        if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+          if (prev !== next) recordContainerSignature('');
+          if (!ctrlState.pendingHiddenItems) {
+            ctrlState.pendingHiddenItems = snapshotItems;
+            ctrlState.pendingHiddenOpts = { forceStatic: true };
+          }
+          ctrlState.skippedByHiddenCount += 1;
+          return next;
         }
+        const nextSig = computeBoardRenderSignature(snapshotItems);
+        const prevContainerSig = boardEl?.__agQbLastRenderSig || '';
+        if (prev === next && prevContainerSig === nextSig && ctrlState.lastBoardSig === nextSig) {
+          return next;
+        }
+        for (let i = 0; i < ctrlState.rows.length; i += 1) {
+          renderRowStatic(ctrlState.rows[i], snapshotItems[i]);
+        }
+        recordContainerSignature(nextSig);
       }
       return next;
     }
 
     function syncSurfaceTone(forceTone = null) {
+      const prevTone = ctrlState.surfaceTone;
       const nextTone = resolveCurrentSurfaceTone(forceTone);
       if (!ctrlState.refreshCycleActive && ctrlState.rows.length) {
-        for (const row of ctrlState.rows) {
-          renderRowStatic(row, { ...row.committed, remainSec: row.liveRemainSec });
+        const snapshotItems = ctrlState.rows.map(r => ({ ...r.committed, remainSec: r.liveRemainSec }));
+        if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+          if (prevTone !== nextTone) recordContainerSignature('');
+          if (!ctrlState.pendingHiddenItems) {
+            ctrlState.pendingHiddenItems = snapshotItems;
+            ctrlState.pendingHiddenOpts = { forceStatic: true };
+          }
+          ctrlState.skippedByHiddenCount += 1;
+          return nextTone;
         }
+        const nextSig = computeBoardRenderSignature(snapshotItems);
+        const prevContainerSig = boardEl?.__agQbLastRenderSig || '';
+        if (prevTone === nextTone && prevContainerSig === nextSig && ctrlState.lastBoardSig === nextSig) {
+          return nextTone;
+        }
+        for (let i = 0; i < ctrlState.rows.length; i += 1) {
+          renderRowStatic(ctrlState.rows[i], snapshotItems[i]);
+        }
+        recordContainerSignature(nextSig);
       }
       return nextTone;
     }
@@ -2794,13 +3035,19 @@
       const row = ctrlState.rowMap.get(rowId);
       if (!row) return false;
       const next = typeof expanded === 'boolean' ? expanded : !row.el.classList?.contains?.('is-expanded');
+      if (next) ctrlState.expandedRowIds.add(rowId);
+      else ctrlState.expandedRowIds.delete(rowId);
       qbToggleClass(row.el, 'is-expanded', next);
-      row.el.setAttribute?.('aria-expanded', next ? 'true' : 'false');
+      qbSetAttrIfChanged(row.el, 'aria-expanded', next ? 'true' : 'false');
+      if (ctrlState.rows.length) {
+        const snapshotItems = ctrlState.rows.map(r => ({ ...r.committed, remainSec: r.liveRemainSec }));
+        recordContainerSignature(computeBoardRenderSignature(snapshotItems));
+      }
       return next;
     }
 
     function triggerPoolSwitchTransition() {
-      if (isReducedMotionFn()) {
+      if (isReducedMotionFn() || (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl))) {
         for (const row of ctrlState.rows) {
           qbToggleClass(row.el, 'is-pool-switching', false);
         }
@@ -2817,15 +3064,42 @@
       return true;
     }
 
+    const ownerDocForVis = boardEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    function handleVisibilityChange() {
+      if (qbIsDocumentHidden(boardEl)) return;
+      if (ctrlState.pendingHiddenItems) {
+        const itemsToFlush = ctrlState.pendingHiddenItems;
+        const optsToFlush = ctrlState.pendingHiddenOpts || {};
+        ctrlState.pendingHiddenItems = null;
+        ctrlState.pendingHiddenOpts = null;
+        syncStatic(itemsToFlush, optsToFlush);
+        return;
+      }
+      if (ctrlState.hasRenderedOnce && ctrlState.rows.length > 0 && !ctrlState.refreshCycleActive) {
+        tickLiveCountdowns(Date.now());
+      }
+    }
+    if (ownerDocForVis && typeof ownerDocForVis.addEventListener === 'function') {
+      ownerDocForVis.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
     function destroy() {
       ctrlState.runId += 1;
+      if (ownerDocForVis && typeof ownerDocForVis.removeEventListener === 'function') {
+        ownerDocForVis.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
       cancelAllAnimations();
       setDialsFetching(false);
       ctrlState.refreshCycleActive = false;
       ctrlState.phase = 'idle';
       ctrlState.rows = [];
       ctrlState.rowMap.clear();
+      ctrlState.expandedRowIds.clear();
       ctrlState.structureSig = '';
+      ctrlState.hasRenderedOnce = false;
+      ctrlState.pendingHiddenItems = null;
+      ctrlState.pendingHiddenOpts = null;
+      recordContainerSignature('');
     }
 
     function getDebugState() {
@@ -2837,6 +3111,12 @@
         refreshCycleActive: ctrlState.refreshCycleActive,
         activeRafCount: ctrlState.activeRafs.size,
         activeTimerCount: ctrlState.activeTimers.size,
+        hasRenderedOnce: ctrlState.hasRenderedOnce,
+        lastBoardSig: ctrlState.lastBoardSig,
+        renderCount: ctrlState.renderCount,
+        skippedBySigCount: ctrlState.skippedBySigCount,
+        skippedByHiddenCount: ctrlState.skippedByHiddenCount,
+        hasPendingHiddenSync: Boolean(ctrlState.pendingHiddenItems),
         timeline: [...ctrlState.timeline],
         rows: ctrlState.rows.map(r => ({
           id: r.id,
@@ -2881,6 +3161,7 @@
       setRowExpanded,
       triggerPoolSwitchTransition,
       getMotionStylesCss: () => QUOTA_BOARD_MOTION_CSS,
+      getRenderSignature: () => ctrlState.lastBoardSig,
       getColorMode: () => ctrlState.colorMode,
       getSurfaceTone: () => ctrlState.surfaceTone,
       isAnimating: () => ctrlState.refreshCycleActive,
