@@ -28,6 +28,9 @@
   const MORE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/></svg>';
   const BRANCH_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="6.5" r="1.75"/><path d="M4.5 5.25v5.5"/><path d="M11.5 8.25c0 2.1-1.6 3-7 3"/></svg>';
   const CASCADE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+  const HOST_PROVIDER_CACHE_TTL_MS = 5000;
+  const hostServiceCache = new WeakMap();
+  const hostRouterCache = new WeakMap();
 
   function getReactFiber(element) {
     if (!element || typeof element !== 'object') return null;
@@ -64,21 +67,53 @@
   }
 
   function findHostService(sourceEl, doc) {
+    const cacheableDoc = doc && typeof doc === 'object' ? doc : null;
+    const now = Date.now();
+    if (cacheableDoc) {
+      const cached = hostServiceCache.get(cacheableDoc);
+      if (cached && now >= cached.at && (now - cached.at) < HOST_PROVIDER_CACHE_TTL_MS && typeof cached.value?.forkConversation === 'function') {
+        return cached.value;
+      }
+    }
     const candidates = [sourceEl, getPageFallbackElement(doc)].filter(Boolean);
     for (const el of candidates) {
       const entry = collectReactProviders(el).find(p => typeof p.value?.forkConversation === 'function');
-      if (entry) return entry.value;
+      if (entry) {
+        if (cacheableDoc) {
+          hostServiceCache.set(cacheableDoc, { value: entry.value, at: now });
+        }
+        return entry.value;
+      }
     }
     return null;
   }
 
   function findHostRouter(sourceEl, doc) {
+    const cacheableDoc = doc && typeof doc === 'object' ? doc : null;
+    const now = Date.now();
+    if (cacheableDoc) {
+      const cached = hostRouterCache.get(cacheableDoc);
+      if (
+        cached
+        && now >= cached.at
+        && (now - cached.at) < HOST_PROVIDER_CACHE_TTL_MS
+        && typeof cached.value?.navigate === 'function'
+        && typeof cached.value?.buildRouteTree === 'function'
+      ) {
+        return cached.value;
+      }
+    }
     const candidates = [sourceEl, getPageFallbackElement(doc)].filter(Boolean);
     for (const el of candidates) {
       const entry = collectReactProviders(el).find(
         p => typeof p.value?.navigate === 'function' && typeof p.value?.buildRouteTree === 'function'
       );
-      if (entry) return entry.value;
+      if (entry) {
+        if (cacheableDoc) {
+          hostRouterCache.set(cacheableDoc, { value: entry.value, at: now });
+        }
+        return entry.value;
+      }
     }
     return null;
   }
@@ -356,9 +391,16 @@
     let pendingNavRecord = null;
     let syncRafHandle = null;
     let pendingFullSync = false;
+    let pendingWhileHidden = false;
     const pendingDirtyNodes = new Set();
     let domObserver = null;
     const disposers = [];
+
+    function isDocHidden() {
+      if (!doc) return false;
+      if (typeof doc.visibilityState === 'string') return doc.visibilityState === 'hidden';
+      return doc.hidden === true;
+    }
 
     function scheduleFrame(fn) {
       if (typeof win?.requestAnimationFrame === 'function') {
@@ -403,7 +445,7 @@
         `@keyframes agTbMenuIn{from{opacity:0;transform:translate3d(0,-4px,0) scale(0.97);}to{opacity:1;transform:translate3d(0,0,0) scale(1);}}`,
         `@keyframes agTbMenuInTop{from{opacity:0;transform:translate3d(0,4px,0) scale(0.97);}to{opacity:1;transform:translate3d(0,0,0) scale(1);}}`,
         `@keyframes agTbToastIn{from{opacity:0;transform:translate3d(0,6px,0) scale(0.98);}to{opacity:1;transform:translate3d(0,0,0) scale(1);}}`,
-        `#${MENU_ID}{position:fixed;z-index:2147483640;-webkit-app-region:no-drag;app-region:no-drag;min-width:172px;padding:4px;border-radius:10px;border:1px solid var(--ag-host-border,rgba(255,255,255,0.12));background:color-mix(in srgb,var(--ag-panel-elevated,var(--ag-host-surface-elevated,var(--ag-host-card,#1c1e24))) 97%,transparent);color:var(--ag-host-fg,#f4f4f5);box-shadow:0 10px 28px rgba(0,0,0,0.36);font-size: 12.5px; line-height: 1.35; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);box-sizing:border-box;transform-origin:top left;will-change:transform,opacity;animation:agTbMenuIn 150ms cubic-bezier(0.22,1,0.36,1) both;}`,
+        `#${MENU_ID}{position:fixed;z-index:2147483640;-webkit-app-region:no-drag;app-region:no-drag;min-width:172px;padding:4px;border-radius:10px;border:1px solid var(--ag-host-border,rgba(255,255,255,0.12));background:color-mix(in srgb,var(--ag-panel-elevated,var(--ag-host-surface-elevated,var(--ag-host-card,#1c1e24))) 97%,transparent);color:var(--ag-host-fg,#f4f4f5);box-shadow:0 10px 28px rgba(0,0,0,0.36);font-size: 12.5px; line-height: 1.35; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);box-sizing:border-box;transform-origin:top left;will-change:transform,opacity;transition:opacity 140ms ease,transform 150ms cubic-bezier(0.22,1,0.36,1);animation:agTbMenuIn 150ms cubic-bezier(0.22,1,0.36,1) both;}`,
         `#${MENU_ID}[data-placement="top"]{transform-origin:bottom left;animation-name:agTbMenuInTop;}`,
         `#${MENU_ID}[data-theme="light"]{background:color-mix(in srgb,var(--ag-panel-elevated,var(--ag-host-surface-elevated,var(--ag-host-card,#ffffff))) 98%,transparent);color:var(--ag-host-fg,#18181b);border-color:var(--ag-host-border,rgba(15,23,42,0.12));box-shadow:0 10px 28px rgba(15,23,42,0.16);}`,
         `#${MENU_ID}[hidden]{display:none !important;}`,
@@ -413,7 +455,7 @@
         `#${MENU_ID} .ag-tb-item:focus-visible:not(:disabled){background:rgba(128,128,128,0.18);outline:2px solid var(--ag-accent,#338ced);outline-offset:-2px;}`,
         `#${MENU_ID} .ag-tb-item:disabled{opacity:0.45;cursor:not-allowed;}`,
         `#${MENU_ID} .ag-tb-hint{padding:4px 10px 6px;font-size:11px;opacity:0.68;max-width:240px;white-space:normal;line-height:1.35;}`,
-        `#${TOAST_ID}{position:fixed;right:20px;bottom:24px;z-index:2147483641;-webkit-app-region:no-drag;app-region:no-drag;display:flex;align-items:center;gap:10px;max-width:420px;padding:10px 14px;border-radius:10px;border:1px solid var(--ag-host-border,rgba(255,255,255,0.14));background:color-mix(in srgb,var(--ag-panel-elevated,var(--ag-host-surface-elevated,var(--ag-host-card,#181a20))) 96%,transparent);color:var(--ag-host-fg,#f4f4f5);box-shadow:0 12px 30px rgba(0,0,0,0.38);font-size: 12.5px; line-height: 1.4; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);will-change:transform,opacity;animation:agTbToastIn 170ms cubic-bezier(0.22,1,0.36,1) both;}`,
+        `#${TOAST_ID}{position:fixed;right:20px;bottom:24px;z-index:2147483641;-webkit-app-region:no-drag;app-region:no-drag;display:flex;align-items:center;gap:10px;max-width:420px;padding:10px 14px;border-radius:10px;border:1px solid var(--ag-host-border,rgba(255,255,255,0.14));background:color-mix(in srgb,var(--ag-panel-elevated,var(--ag-host-surface-elevated,var(--ag-host-card,#181a20))) 96%,transparent);color:var(--ag-host-fg,#f4f4f5);box-shadow:0 12px 30px rgba(0,0,0,0.38);font-size: 12.5px; line-height: 1.4; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);will-change:transform,opacity;transition:opacity 150ms ease,transform 170ms cubic-bezier(0.22,1,0.36,1);animation:agTbToastIn 170ms cubic-bezier(0.22,1,0.36,1) both;}`,
         `#${TOAST_ID}[data-theme="light"]{background:color-mix(in srgb,var(--ag-panel-elevated,var(--ag-host-surface-elevated,var(--ag-host-card,#ffffff))) 98%,transparent);color:var(--ag-host-fg,#18181b);border-color:var(--ag-host-border,rgba(15,23,42,0.14));box-shadow:0 12px 30px rgba(15,23,42,0.16);}`,
         `#${TOAST_ID}[hidden]{display:none !important;}`,
         `#${TOAST_ID} .ag-tb-toast-btn{padding:4px 10px;border-radius:6px;border:1px solid rgba(128,128,128,0.35);background:rgba(59,130,246,0.18);color:inherit;font: 400 12px/1.2 inherit;cursor:pointer;white-space:nowrap;transition:transform 120ms cubic-bezier(0.22,1,0.36,1),background-color 120ms ease;}`,
@@ -422,7 +464,7 @@
         `#${TOAST_ID} .ag-tb-toast-close{border:none;background:transparent;color:inherit;opacity:0.65;cursor:pointer;padding:2px 4px;font-size:14px;line-height:1;transition:opacity 120ms ease,transform 120ms ease;}`,
         `#${TOAST_ID} .ag-tb-toast-close:hover{opacity:1;}`,
         `#${TOAST_ID} .ag-tb-toast-close:active{transform:scale(0.9);}`,
-        `@media (prefers-reduced-motion: reduce){[${MORE_BTN_ATTR}="true"],#${MENU_ID} .ag-tb-item,#${TOAST_ID} .ag-tb-toast-btn,#${TOAST_ID} .ag-tb-toast-close{transition:none !important;}[${MORE_BTN_ATTR}="true"]:active,#${MENU_ID} .ag-tb-item:active,#${TOAST_ID} .ag-tb-toast-btn:active,#${TOAST_ID} .ag-tb-toast-close:active{transform:none !important;}#${MENU_ID},#${TOAST_ID}{animation:none !important;will-change:auto;}}`
+        `@media (prefers-reduced-motion: reduce){[${MORE_BTN_ATTR}="true"],#${MENU_ID},#${TOAST_ID},#${MENU_ID} .ag-tb-item,#${TOAST_ID} .ag-tb-toast-btn,#${TOAST_ID} .ag-tb-toast-close{transition:none !important;}[${MORE_BTN_ATTR}="true"]:active,#${MENU_ID} .ag-tb-item:active,#${TOAST_ID} .ag-tb-toast-btn:active,#${TOAST_ID} .ag-tb-toast-close:active{transform:none !important;}#${MENU_ID},#${TOAST_ID}{animation:none !important;will-change:auto;}}`
       ].join('\n');
       doc.head.appendChild(st);
     }
@@ -853,9 +895,17 @@
       syncRafHandle = null;
       if (disposed) {
         pendingFullSync = false;
+        pendingWhileHidden = false;
         pendingDirtyNodes.clear();
         return;
       }
+      if (isDocHidden()) {
+        if (pendingFullSync || pendingDirtyNodes.size > 0) {
+          pendingWhileHidden = true;
+        }
+        return;
+      }
+      pendingWhileHidden = false;
       if (pendingFullSync) {
         pendingFullSync = false;
         pendingDirtyNodes.clear();
@@ -888,6 +938,10 @@
           }
         }
         if (pendingDirtyNodes.size === 0 && !pendingFullSync) return;
+      }
+      if (isDocHidden()) {
+        pendingWhileHidden = true;
+        return;
       }
       if (syncRafHandle) return;
       syncRafHandle = scheduleFrame(flushScheduledSync);
@@ -924,8 +978,14 @@
             }
           }
         }
-        if (dirtyCount > 0 && !syncRafHandle) {
-          syncRafHandle = scheduleFrame(flushScheduledSync);
+        if (dirtyCount > 0) {
+          if (isDocHidden()) {
+            pendingWhileHidden = true;
+            return;
+          }
+          if (!syncRafHandle) {
+            syncRafHandle = scheduleFrame(flushScheduledSync);
+          }
         }
       });
       try {
@@ -976,15 +1036,36 @@
         }
         closeMenu({ restoreFocus: false });
       };
+      const onVisibilityChange = () => {
+        if (disposed) return;
+        if (isDocHidden()) {
+          if (syncRafHandle) {
+            cancelFrame(syncRafHandle);
+            syncRafHandle = null;
+            if (pendingFullSync || pendingDirtyNodes.size > 0) {
+              pendingWhileHidden = true;
+            }
+          }
+          return;
+        }
+        if (pendingWhileHidden || pendingFullSync || pendingDirtyNodes.size > 0) {
+          pendingWhileHidden = false;
+          if (!syncRafHandle) {
+            syncRafHandle = scheduleFrame(flushScheduledSync);
+          }
+        }
+      };
       doc.addEventListener('click', onClick, true);
       doc.addEventListener('keydown', onKeyDown, true);
       win?.addEventListener?.('resize', onScrollOrResize);
-      doc.addEventListener('scroll', onScrollOrResize, true);
+      doc.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
+      doc.addEventListener('visibilitychange', onVisibilityChange);
       disposers.push(() => {
         doc.removeEventListener?.('click', onClick, true);
         doc.removeEventListener?.('keydown', onKeyDown, true);
         win?.removeEventListener?.('resize', onScrollOrResize);
-        doc.removeEventListener?.('scroll', onScrollOrResize, true);
+        doc.removeEventListener?.('scroll', onScrollOrResize, { capture: true });
+        doc.removeEventListener?.('visibilitychange', onVisibilityChange);
       });
     }
 
@@ -993,6 +1074,7 @@
       cancelFrame(syncRafHandle);
       syncRafHandle = null;
       pendingFullSync = false;
+      pendingWhileHidden = false;
       pendingDirtyNodes.clear();
       try { domObserver?.disconnect?.(); } catch { }
       domObserver = null;
@@ -1004,6 +1086,7 @@
       disposers.length = 0;
       try { menuEl?.remove?.(); } catch { }
       try { toastEl?.remove?.(); } catch { }
+      try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
       try { doc?.querySelectorAll?.(`[${MORE_BTN_ATTR}="true"]`)?.forEach?.(n => n.remove?.()); } catch { }
       try { doc?.querySelectorAll?.(`[${READY_STATE_ATTR}]`)?.forEach?.(n => n.removeAttribute?.(READY_STATE_ATTR)); } catch { }
     }

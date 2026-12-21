@@ -6672,6 +6672,8 @@
     const lastQuotaWindowCycles = new Map();
     let remountWatchTimer = null;
     let remountWatchDeferred = false;
+    let pendingHiddenSync = false;
+    let adjustingTailOrder = false;
     const remountBurstTimers = new Set();
     let remountBurstRaf = null;
     let cooldownTickTimer = null;
@@ -6843,8 +6845,39 @@
       }, tickMs);
     }
 
+    function flushPendingHiddenSync() {
+      scrollObsRaf = null;
+      scrollObsFallbackTimer = null;
+      if (disposed || !activeDesired) {
+        pendingHiddenSync = false;
+        return;
+      }
+      if (isDocHidden(doc)) {
+        pendingHiddenSync = true;
+        return;
+      }
+      pendingHiddenSync = false;
+      if (!rootEl || !rootEl.isConnected) {
+        tryInstantRemount();
+        return;
+      }
+      if (mountedScrollEl && rootEl.parentElement === mountedScrollEl) {
+        if (
+          mountedScrollEl.lastElementChild !== rootEl
+          || !isNativeSlotsSnapshotUnchanged(mountedScrollEl)
+        ) {
+          ensureTailOrder();
+        }
+        try {
+          const curW = (mountedScrollEl?.getBoundingClientRect?.().width || rootEl.getBoundingClientRect?.().width || 0);
+          setAttrIfChanged(rootEl, 'data-wide', curW >= 420 ? 'true' : 'false');
+        } catch { }
+      }
+    }
+
     function onDocVisibilityChange() {
       if (disposed || !activeDesired) {
+        pendingHiddenSync = false;
         clearCacheWarmthTickTimer();
         clearKernelXrayTickTimer();
         clearCooldownTickTimer();
@@ -6856,6 +6889,25 @@
         clearCacheWarmthTickTimer();
         clearKernelXrayTickTimer();
         clearCooldownTickTimer();
+        if (scrollObsRaf !== null && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(scrollObsRaf); } catch { }
+          scrollObsRaf = null;
+          pendingHiddenSync = true;
+        }
+        if (remountBurstRaf !== null && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(remountBurstRaf); } catch { }
+          remountBurstRaf = null;
+          remountWatchDeferred = true;
+          pendingHiddenSync = true;
+        }
+        if (remountBurstTimers.size > 0) {
+          for (const tid of Array.from(remountBurstTimers)) {
+            try { clearTimeout(tid); } catch { }
+          }
+          remountBurstTimers.clear();
+          remountWatchDeferred = true;
+          pendingHiddenSync = true;
+        }
         if (remountWatchTimer || !rootEl || !rootEl.isConnected) {
           remountWatchDeferred = true;
           stopRemountWatch();
@@ -6865,7 +6917,17 @@
       if (rootEl) setAttrIfChanged(rootEl, 'data-page-hidden', 'false');
       if (remountWatchDeferred || !rootEl || !rootEl.isConnected) {
         remountWatchDeferred = false;
+        pendingHiddenSync = false;
         tryInstantRemount();
+      } else if (pendingHiddenSync) {
+        pendingHiddenSync = false;
+        if (typeof requestAnimationFrame === 'function') {
+          if (scrollObsRaf === null) {
+            scrollObsRaf = requestAnimationFrame(flushPendingHiddenSync);
+          }
+        } else {
+          flushPendingHiddenSync();
+        }
       }
       updateCacheWarmthDomInPlace(Date.now());
       syncCacheWarmthTickTimer(lastContextModel);
@@ -6960,6 +7022,11 @@
 
     function scheduleFastRemountBurst() {
       if (disposed || !activeDesired) return;
+      if (isDocHidden(doc)) {
+        remountWatchDeferred = true;
+        pendingHiddenSync = true;
+        return;
+      }
       if (typeof requestAnimationFrame === 'function') {
         if (remountBurstRaf !== null && typeof cancelAnimationFrame === 'function') {
           try { cancelAnimationFrame(remountBurstRaf); } catch { }
@@ -7125,10 +7192,13 @@
       if (!mountedScrollEl || !rootEl || rootEl.parentElement !== mountedScrollEl) return;
       let moved = false;
       if (mountedScrollEl.lastElementChild !== rootEl) {
+        adjustingTailOrder = true;
         try {
           mountedScrollEl.appendChild(rootEl);
           moved = true;
-        } catch { }
+        } catch { } finally {
+          adjustingTailOrder = false;
+        }
       }
       if (!moved && isNativeSlotsSnapshotUnchanged(mountedScrollEl)) {
         return;
@@ -7142,7 +7212,11 @@
       const flushScrollMutation = () => {
         scrollObsRaf = null;
         scrollObsFallbackTimer = null;
-        if (disposed || !rootEl || !mountedScrollEl || isDocHidden(doc)) return;
+        if (disposed || !rootEl || !mountedScrollEl) return;
+        if (isDocHidden(doc)) {
+          pendingHiddenSync = true;
+          return;
+        }
         if (!rootEl.isConnected) return;
         // 挂载存活快速短路：锚点已连接且尾序与直接子节点签名未变时零额外 querySelectorAll 扫描
         if (
@@ -7156,7 +7230,11 @@
       };
       // 仅观察直接子节点增删（例如宿主新增后台任务/已修改文件/上传内容），不启用 subtree，并使用 rAF 微批合并
       observer = new MutationObserver(() => {
-        if (disposed || !rootEl || !mountedScrollEl || isDocHidden(doc)) return;
+        if (disposed || adjustingTailOrder || !rootEl || !mountedScrollEl) return;
+        if (isDocHidden(doc)) {
+          pendingHiddenSync = true;
+          return;
+        }
         if (!rootEl.isConnected) return;
         if (
           rootEl.parentElement === mountedScrollEl
@@ -7513,10 +7591,14 @@
         return { mounted: true, rendered: false, skipped: true };
       }
       syncOverviewNativeSlots(mountedScrollEl);
-      try {
-        const curW = (mountedScrollEl?.getBoundingClientRect?.().width || rootEl.getBoundingClientRect?.().width || 0);
-        setAttrIfChanged(rootEl, 'data-wide', curW >= 420 ? 'true' : 'false');
-      } catch { }
+      if (isDocHidden(doc)) {
+        pendingHiddenSync = true;
+      } else {
+        try {
+          const curW = (mountedScrollEl?.getBoundingClientRect?.().width || rootEl.getBoundingClientRect?.().width || 0);
+          setAttrIfChanged(rootEl, 'data-wide', curW >= 420 ? 'true' : 'false');
+        } catch { }
+      }
       // 输入框编辑期间跳过后台非强制重绘，避免 replaceChildren 抢走键盘焦点
       if (!renderOpts.force && rootEl.childElementCount > 0) {
         const activeEl = doc?.activeElement || null;
@@ -8853,6 +8935,7 @@
 
     function unmount() {
       activeDesired = false;
+      pendingHiddenSync = false;
       clearRemountTimers();
       disconnectObserver();
       clearTrackedListeners();
