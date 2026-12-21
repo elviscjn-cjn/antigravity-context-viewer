@@ -3954,8 +3954,108 @@
     doc.head.appendChild(st);
   }
 
+  const SIDEBAR_NAV_STYLE_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const SIDEBAR_NAV_STYLE_TTL_MS = 2000;
+
+  function buildSidebarNavSampleSig(btn, refBtn, activeRefBtn) {
+    const ownerDoc = refBtn?.ownerDocument || btn?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const de = ownerDoc?.documentElement || null;
+    const body = ownerDoc?.body || null;
+    const meter = ownerDoc?.getElementById?.('ag-context-meter') || null;
+    const rectRef = refBtn?._rect && typeof refBtn._rect === 'object'
+      ? `${refBtn._rect.width || 0}x${refBtn._rect.height || 0}`
+      : '';
+    return [
+      de?.getAttribute?.('data-theme') || '',
+      de?.className || '',
+      de?.style?.getPropertyValue?.('--ag-custom-panel-bg') || '',
+      body?.getAttribute?.('data-theme') || '',
+      body?.className || '',
+      meter?.getAttribute?.('data-theme') || '',
+      meter?.getAttribute?.('data-panel-tone') || '',
+      btn?.getAttribute?.('data-ag-si-theme') || '',
+      refBtn?.className || '',
+      refBtn?.getAttribute?.('style') || '',
+      refBtn?.getAttribute?.('data-size') || '',
+      String(refBtn?.__agNavSizeEpoch || 0),
+      rectRef,
+      activeRefBtn?.className || '',
+      activeRefBtn?.getAttribute?.('style') || ''
+    ].join('|');
+  }
+
+  function applySidebarInsightsButtonSnapshot(btn, snapshot) {
+    if (!btn || !btn.style || !snapshot) return null;
+    const { metrics, activeBg, activeColor } = snapshot;
+    if (btn.__agAppliedNavStyleSnapshot !== snapshot) {
+      const setBoth = (camel, kebab, val, important = false) => {
+        if (!val) return;
+        try { btn.style[camel] = String(val); } catch { }
+        if (important && typeof btn.style.setProperty === 'function') {
+          try { btn.style.setProperty(kebab, String(val), 'important'); } catch { }
+        }
+      };
+
+      setBoth('fontFamily', 'font-family', metrics.fontFamily, true);
+      setBoth('fontSize', 'font-size', metrics.fontSize, true);
+      setBoth('fontWeight', 'font-weight', metrics.fontWeight, true);
+      setBoth('lineHeight', 'line-height', metrics.lineHeight, true);
+      setBoth('letterSpacing', 'letter-spacing', metrics.letterSpacing, true);
+      setBoth('paddingTop', 'padding-top', metrics.paddingTop, true);
+      setBoth('paddingRight', 'padding-right', metrics.paddingRight, true);
+      setBoth('paddingBottom', 'padding-bottom', metrics.paddingBottom, true);
+      setBoth('paddingLeft', 'padding-left', metrics.paddingLeft, true);
+      setBoth('borderRadius', 'border-radius', metrics.borderRadius, true);
+      setBoth('gap', 'gap', metrics.gap || '8px', true);
+      if (metrics.height && metrics.height !== 'auto' && Number.parseFloat(metrics.height) >= 24) {
+        setBoth('minHeight', 'min-height', metrics.height, true);
+      } else if (metrics.minHeight && metrics.minHeight !== '0px') {
+        setBoth('minHeight', 'min-height', metrics.minHeight, true);
+      }
+
+      if (typeof btn.style.setProperty === 'function') {
+        try {
+          if (metrics.color) btn.style.setProperty('--ag-si-inactive-color', metrics.color);
+          if (metrics.opacity) btn.style.setProperty('--ag-si-inactive-opacity', metrics.opacity);
+          if (activeBg) {
+            btn.style.setProperty('--ag-si-active-bg', activeBg);
+          } else {
+            btn.style.removeProperty?.('--ag-si-active-bg');
+          }
+          if (activeColor) {
+            btn.style.setProperty('--ag-si-active-color', activeColor);
+          } else {
+            btn.style.removeProperty?.('--ag-si-active-color');
+          }
+        } catch { }
+      }
+
+      const svgEl = btn.querySelector?.('.ag-sidebar-insights-icon');
+      if (svgEl) {
+        const sz = Math.max(14, Math.min(18, Math.round(metrics.iconSize || 16)));
+        svgEl.setAttribute('width', String(sz));
+        svgEl.setAttribute('height', String(sz));
+      }
+      btn.__agAppliedNavStyleSnapshot = snapshot;
+    }
+    return { ...metrics };
+  }
+
   function syncSidebarInsightsButtonStyle(btn, refBtn, win = (typeof window !== 'undefined' ? window : null), activeRefBtn = null) {
     if (!btn || !refBtn || !btn.style) return null;
+    const now = Date.now();
+    const sampleSig = buildSidebarNavSampleSig(btn, refBtn, activeRefBtn);
+    const cached = SIDEBAR_NAV_STYLE_CACHE ? SIDEBAR_NAV_STYLE_CACHE.get(refBtn) : null;
+    if (
+      cached
+      && cached.win === win
+      && cached.activeRefBtn === (activeRefBtn || null)
+      && cached.sig === sampleSig
+      && (now - cached.sampledAt) < SIDEBAR_NAV_STYLE_TTL_MS
+    ) {
+      return applySidebarInsightsButtonSnapshot(btn, cached);
+    }
+
     const getCS = typeof win?.getComputedStyle === 'function' ? (el) => {
       try { return win.getComputedStyle(el); } catch { return null; }
     } : () => null;
@@ -3988,58 +4088,27 @@
       iconSize: Number.parseFloat(refSvgCs?.width || refSvg?.getAttribute?.('width') || '16') || 16
     };
 
-    const setBoth = (camel, kebab, val, important = false) => {
-      if (!val) return;
-      try { btn.style[camel] = String(val); } catch { }
-      if (important && typeof btn.style.setProperty === 'function') {
-        try { btn.style.setProperty(kebab, String(val), 'important'); } catch { }
-      }
+    const activeCs = activeRefBtn ? getCS(activeRefBtn) : null;
+    const activeBg = (activeCs?.backgroundColor && activeCs.backgroundColor !== 'rgba(0, 0, 0, 0)' && activeCs.backgroundColor !== 'transparent')
+      ? activeCs.backgroundColor
+      : '';
+    const activeLabel = activeRefBtn?.querySelector?.('span.truncate, span:last-of-type') || activeRefBtn;
+    const activeLabelCs = activeLabel ? getCS(activeLabel) : null;
+    const activeColor = activeLabelCs?.color || '';
+
+    const snapshot = {
+      win,
+      activeRefBtn: activeRefBtn || null,
+      sig: sampleSig,
+      sampledAt: now,
+      metrics,
+      activeBg,
+      activeColor
     };
-
-    setBoth('fontFamily', 'font-family', metrics.fontFamily, true);
-    setBoth('fontSize', 'font-size', metrics.fontSize, true);
-    setBoth('fontWeight', 'font-weight', metrics.fontWeight, true);
-    setBoth('lineHeight', 'line-height', metrics.lineHeight, true);
-    setBoth('letterSpacing', 'letter-spacing', metrics.letterSpacing, true);
-    setBoth('paddingTop', 'padding-top', metrics.paddingTop, true);
-    setBoth('paddingRight', 'padding-right', metrics.paddingRight, true);
-    setBoth('paddingBottom', 'padding-bottom', metrics.paddingBottom, true);
-    setBoth('paddingLeft', 'padding-left', metrics.paddingLeft, true);
-    setBoth('borderRadius', 'border-radius', metrics.borderRadius, true);
-    setBoth('gap', 'gap', metrics.gap || '8px', true);
-    if (metrics.height && metrics.height !== 'auto' && Number.parseFloat(metrics.height) >= 24) {
-      setBoth('minHeight', 'min-height', metrics.height, true);
-    } else if (metrics.minHeight && metrics.minHeight !== '0px') {
-      setBoth('minHeight', 'min-height', metrics.minHeight, true);
+    if (SIDEBAR_NAV_STYLE_CACHE) {
+      try { SIDEBAR_NAV_STYLE_CACHE.set(refBtn, snapshot); } catch { }
     }
-
-    if (typeof btn.style.setProperty === 'function') {
-      try {
-        if (metrics.color) btn.style.setProperty('--ag-si-inactive-color', metrics.color);
-        if (metrics.opacity) btn.style.setProperty('--ag-si-inactive-opacity', metrics.opacity);
-        const activeCs = activeRefBtn ? getCS(activeRefBtn) : null;
-        if (activeCs?.backgroundColor && activeCs.backgroundColor !== 'rgba(0, 0, 0, 0)' && activeCs.backgroundColor !== 'transparent') {
-          btn.style.setProperty('--ag-si-active-bg', activeCs.backgroundColor);
-        } else {
-          btn.style.removeProperty?.('--ag-si-active-bg');
-        }
-        const activeLabel = activeRefBtn?.querySelector?.('span.truncate, span:last-of-type') || activeRefBtn;
-        const activeLabelCs = activeLabel ? getCS(activeLabel) : null;
-        if (activeLabelCs?.color) {
-          btn.style.setProperty('--ag-si-active-color', activeLabelCs.color);
-        } else {
-          btn.style.removeProperty?.('--ag-si-active-color');
-        }
-      } catch { }
-    }
-
-    const svgEl = btn.querySelector?.('.ag-sidebar-insights-icon');
-    if (svgEl) {
-      const sz = Math.max(14, Math.min(18, Math.round(metrics.iconSize || 16)));
-      svgEl.setAttribute('width', String(sz));
-      svgEl.setAttribute('height', String(sz));
-    }
-    return metrics;
+    return applySidebarInsightsButtonSnapshot(btn, snapshot);
   }
 
   /**
@@ -4101,22 +4170,73 @@
       return getState();
     }
 
+    const sessionSearchCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+    let filterMemo = {
+      sessionsRef: null,
+      sessionsLen: -1,
+      boundaryKey: '',
+      filterKey: '',
+      result: [],
+      hits: 0
+    };
+
     function filterSessions(sessions = []) {
+      const list = Array.isArray(sessions) ? sessions : [];
       const q = searchQuery.trim().toLowerCase();
       const normScope = String(accountScope || 'all').trim().toLowerCase();
-      return (Array.isArray(sessions) ? sessions : []).filter((s) => {
+      const len = list.length;
+      const first = len > 0 ? list[0] : null;
+      const last = len > 0 ? list[len - 1] : null;
+      const boundaryKey = len > 0
+        ? `${first?.sessionId || first?.cascadeId || ''}:${first?.updatedAt || ''}:${Boolean(first?.archived)}|${last?.sessionId || last?.cascadeId || ''}:${last?.updatedAt || ''}:${Boolean(last?.archived)}`
+        : 'empty';
+      const filterKey = `${includeArchived ? 1 : 0}|${normScope}|${projectFilter}|${q}`;
+      if (
+        filterMemo.sessionsRef === list
+        && filterMemo.sessionsLen === len
+        && filterMemo.boundaryKey === boundaryKey
+        && filterMemo.filterKey === filterKey
+      ) {
+        filterMemo.hits += 1;
+        return filterMemo.result;
+      }
+      const filtered = list.filter((s) => {
         if (!s) return false;
         if (!includeArchived && s.archived) return false;
-        if (normScope !== 'all') {
-          const keys = Array.isArray(s.accountScopeKeys) && s.accountScopeKeys.length
+        let cachedMeta = sessionSearchCache ? sessionSearchCache.get(s) : null;
+        const rawTitle = String(s.title || s.sessionId || '');
+        const rawProj = String(s.project || '');
+        if (!cachedMeta || cachedMeta.rawTitle !== rawTitle || cachedMeta.rawProj !== rawProj) {
+          const scopeKeysLow = Array.isArray(s.accountScopeKeys) && s.accountScopeKeys.length
             ? s.accountScopeKeys.map((k) => String(k || '').trim().toLowerCase())
             : (s.accountScopeKey ? [String(s.accountScopeKey).trim().toLowerCase()] : []);
-          if (!keys.includes(normScope)) return false;
+          cachedMeta = {
+            rawTitle,
+            rawProj,
+            hayLower: `${rawTitle} ${rawProj} ${s.sessionId || ''}`.toLowerCase(),
+            titleOrIdLower: rawTitle.toLowerCase(),
+            scopeKeysLow
+          };
+          if (sessionSearchCache && typeof s === 'object') {
+            try { sessionSearchCache.set(s, cachedMeta); } catch { }
+          }
         }
-        if (projectFilter !== 'all' && String(s.project || '') !== projectFilter) return false;
-        if (q && !String(s.title || s.sessionId || '').toLowerCase().includes(q)) return false;
+        if (normScope !== 'all') {
+          if (!cachedMeta.scopeKeysLow.includes(normScope)) return false;
+        }
+        if (projectFilter !== 'all' && rawProj !== projectFilter) return false;
+        if (q && !cachedMeta.titleOrIdLower.includes(q) && !cachedMeta.hayLower.includes(q)) return false;
         return true;
       });
+      filterMemo = {
+        sessionsRef: list,
+        sessionsLen: len,
+        boundaryKey,
+        filterKey,
+        result: filtered,
+        hits: filterMemo.hits
+      };
+      return filtered;
     }
 
     function getState() {
@@ -4500,7 +4620,9 @@
   function resolveUnifiedLedgerSnapshot(deps = {}, filterState = {}) {
     const nonEmptyObj = (o) => (o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length > 0 ? o : null);
     const nonEmptyArr = (a) => (Array.isArray(a) && a.length > 0 ? a : null);
-    const extRaw = (typeof deps.getInsightsData === 'function' ? deps.getInsightsData(filterState) : null) || {};
+    const extRaw = (filterState && filterState._preloadedExtRaw && typeof filterState._preloadedExtRaw === 'object')
+      ? filterState._preloadedExtRaw
+      : ((typeof deps.getInsightsData === 'function' ? deps.getInsightsData(filterState) : null) || {});
     const depsTokenData = deps.tokenData && typeof deps.tokenData === 'object' && Object.keys(deps.tokenData).length ? deps.tokenData : null;
     const closureTokenData = depsTokenData || safeReadClosureTokenData() || {};
     const rawPayload = nonEmptyObj(closureTokenData.rawPayload) || nonEmptyObj(extRaw.rawPayload) || nonEmptyObj(closureTokenData) || {};
@@ -5820,10 +5942,126 @@
     let observedContentEl = null;
     let observedTitleBarEl = null;
     let sidebarRepositionTimer = null;
+    let sidebarHostMutationObserver = null;
+    let observedSidebarHostEl = null;
+    let sidebarHostMutationRafId = 0;
+    let isInternalSidebarSync = false;
+    let sidebarToggleTimers = [];
+    let pendingHiddenSync = false;
+    let pendingHiddenTasks = { mount: false, layout: false, theme: false, fullPage: false, profile: false };
+    let hiddenResumeRafId = 0;
+    let searchInputRafId = 0;
+    let pendingSearchInputValue = null;
+    let layoutResizeEpoch = 0;
     let sashDragging = false;
+
+    const isDocumentHidden = () => Boolean(doc?.visibilityState === 'hidden' || doc?.hidden === true);
+
+    function clearSidebarRepositionTimer() {
+      if (sidebarRepositionTimer) {
+        try { win?.clearTimeout?.(sidebarRepositionTimer); } catch { }
+        try { clearTimeout(sidebarRepositionTimer); } catch { }
+        sidebarRepositionTimer = null;
+      }
+    }
+
+    function clearSidebarToggleTimers() {
+      for (const tid of sidebarToggleTimers) {
+        try { win?.clearTimeout?.(tid); } catch { }
+        try { clearTimeout(tid); } catch { }
+      }
+      sidebarToggleTimers = [];
+    }
+
+    function cancelSidebarHostMutationRaf() {
+      if (sidebarHostMutationRafId) {
+        try { win?.cancelAnimationFrame?.(sidebarHostMutationRafId); } catch { }
+        sidebarHostMutationRafId = 0;
+      }
+    }
+
+    function cancelHiddenResumeRaf() {
+      if (hiddenResumeRafId) {
+        try { win?.cancelAnimationFrame?.(hiddenResumeRafId); } catch { }
+        hiddenResumeRafId = 0;
+      }
+    }
+
+    function cancelSearchInputRaf() {
+      if (searchInputRafId) {
+        try { win?.cancelAnimationFrame?.(searchInputRafId); } catch { }
+        searchInputRafId = 0;
+      }
+      pendingSearchInputValue = null;
+    }
+
+    function disconnectSidebarHostObserver() {
+      cancelSidebarHostMutationRaf();
+      try { sidebarHostMutationObserver?.disconnect?.(); } catch { }
+      sidebarHostMutationObserver = null;
+      observedSidebarHostEl = null;
+    }
+
+    function ensureSidebarHostObserver() {
+      const target = boundSidebarContainer || null;
+      if (!target) {
+        disconnectSidebarHostObserver();
+        return;
+      }
+      if (sidebarHostMutationObserver && observedSidebarHostEl === target) return;
+      disconnectSidebarHostObserver();
+      const Obs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (typeof Obs !== 'function') return;
+      observedSidebarHostEl = target;
+      try {
+        sidebarHostMutationObserver = new Obs(() => {
+          if (disposed || isInternalSidebarSync) return;
+          if (isDocumentHidden()) {
+            cancelSidebarHostMutationRaf();
+            pendingHiddenSync = true;
+            pendingHiddenTasks.mount = true;
+            return;
+          }
+          const themeSigCheck = `${doc?.body?.className || ''}|${doc?.documentElement?.className || ''}|${doc?.documentElement?.getAttribute?.('data-theme') || ''}`;
+          const btnIntact = sidebarNavEntryHidden
+            ? (!sidebarBtnEl || !sidebarBtnEl.isConnected)
+            : Boolean(sidebarBtnEl && sidebarBtnEl.isConnected !== false && target.contains?.(sidebarBtnEl));
+          if (btnIntact && themeSigCheck === lastSyncMountThemeSig) return;
+          if (sidebarHostMutationRafId) return;
+          const runSync = () => {
+            sidebarHostMutationRafId = 0;
+            if (disposed || isInternalSidebarSync) return;
+            if (isDocumentHidden()) {
+              pendingHiddenSync = true;
+              pendingHiddenTasks.mount = true;
+              return;
+            }
+            syncMount();
+          };
+          if (typeof win?.requestAnimationFrame === 'function') {
+            sidebarHostMutationRafId = win.requestAnimationFrame(runSync);
+          } else {
+            runSync();
+          }
+        });
+        sidebarHostMutationObserver.observe(target, {
+          childList: true,
+          attributes: true,
+          attributeFilter: ['class', 'data-theme', 'style']
+        });
+      } catch {
+        sidebarHostMutationObserver = null;
+        observedSidebarHostEl = null;
+      }
+    }
 
     function repositionActiveFullPages() {
       if (disposed) return;
+      if (isDocumentHidden()) {
+        pendingHiddenSync = true;
+        pendingHiddenTasks.layout = true;
+        return;
+      }
       if (pageCtrl.getState().active && pageEl) {
         try { ensureOverlayHostPosition(pageEl); } catch { }
       }
@@ -5849,8 +6087,18 @@
       observedTitleBarEl = nextTitle;
       sidebarResizeObserver = new RO(() => {
         if (disposed) return;
+        layoutResizeEpoch += 1;
+        if (lastAnchor?.referenceBtn) {
+          lastAnchor.referenceBtn.__agNavSizeEpoch = layoutResizeEpoch;
+        }
+        if (isDocumentHidden()) {
+          clearSidebarRepositionTimer();
+          pendingHiddenSync = true;
+          pendingHiddenTasks.layout = true;
+          return;
+        }
         repositionActiveFullPages();
-        try { win?.clearTimeout?.(sidebarRepositionTimer); } catch { }
+        clearSidebarRepositionTimer();
         sidebarRepositionTimer = win?.setTimeout?.(repositionActiveFullPages, 260);
       });
       const targets = [nextSidebar, nextContent, nextTitle].filter((n, idx, arr) => n && arr.indexOf(n) === idx);
@@ -5974,6 +6222,32 @@
       } catch { return null; }
     }
 
+    let lastResolvedThemeCache = { sig: '', ts: 0, isLight: false };
+    let lastBtnSafetyCache = {
+      btn: null,
+      sig: '',
+      ts: 0,
+      fgValid: false,
+      secFgValid: false,
+      hasHostSbSec: false,
+      hasHostSbMuted: false
+    };
+
+    function readZeroReflowThemeSig() {
+      const de = doc?.documentElement;
+      const body = doc?.body;
+      const meter = doc?.getElementById?.('ag-context-meter');
+      return [
+        meter?.getAttribute?.('data-panel-tone') || '',
+        meter?.getAttribute?.('data-theme') || '',
+        de?.style?.getPropertyValue?.('--ag-custom-panel-bg') || '',
+        de?.getAttribute?.('data-theme') || '',
+        de?.className || '',
+        body?.getAttribute?.('data-theme') || '',
+        body?.className || ''
+      ].join('|');
+    }
+
     function resolvePageLightTheme() {
       try {
         const de = doc?.documentElement;
@@ -5995,16 +6269,33 @@
         const cls = `${de?.className || ''} ${body?.className || ''}`.toLowerCase();
         if (/(^|\s)(light|theme-light|vscode-light)(\s|$)/.test(cls)) return true;
         if (/(^|\s)(dark|theme-dark|vscode-dark)(\s|$)/.test(cls)) return false;
+        const now = Date.now();
+        const themeSig = readZeroReflowThemeSig();
+        if (lastResolvedThemeCache.sig === themeSig && (now - lastResolvedThemeCache.ts) < SIDEBAR_NAV_STYLE_TTL_MS) {
+          return lastResolvedThemeCache.isLight;
+        }
+        let resolvedLight = false;
+        let hit = false;
         const vars = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(de) : null;
         const bgVar = vars?.getPropertyValue?.('--background') || '';
         const lumVar = parseCssLuminance(bgVar);
-        if (lumVar != null) return lumVar > 0.35;
-        const bodyBg = body && typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(body).backgroundColor : '';
-        const lumBody = parseCssLuminance(bodyBg);
-        if (lumBody != null) return lumBody > 0.35;
-        if (typeof win?.matchMedia === 'function') {
-          return Boolean(win.matchMedia('(prefers-color-scheme: light)')?.matches);
+        if (lumVar != null) {
+          resolvedLight = lumVar > 0.35;
+          hit = true;
         }
+        if (!hit) {
+          const bodyBg = body && typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(body).backgroundColor : '';
+          const lumBody = parseCssLuminance(bodyBg);
+          if (lumBody != null) {
+            resolvedLight = lumBody > 0.35;
+            hit = true;
+          }
+        }
+        if (!hit && typeof win?.matchMedia === 'function') {
+          resolvedLight = Boolean(win.matchMedia('(prefers-color-scheme: light)')?.matches);
+        }
+        lastResolvedThemeCache = { sig: themeSig, ts: now, isLight: resolvedLight };
+        return resolvedLight;
       } catch { }
       return false;
     }
@@ -6021,16 +6312,45 @@
         btn.style.removeProperty?.('--ag-si-active-color');
         btn.style.removeProperty?.('--ag-si-hover-bg');
 
-        const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(btn) : null;
-        const hostFg = cs?.getPropertyValue?.('--foreground')?.trim() || '';
-        const hostSecFg = cs?.getPropertyValue?.('--secondary-foreground')?.trim() || '';
-        const hostSbSec = cs?.getPropertyValue?.('--sidebar-secondary')?.trim() || '';
-        const hostSbMuted = cs?.getPropertyValue?.('--sidebar-muted')?.trim() || '';
+        const now = Date.now();
+        const safetySig = `${isLight ? '1' : '0'}|${readZeroReflowThemeSig()}|${btn.className || ''}`;
+        let fgValid = false;
+        let secFgValid = false;
+        let hasHostSbSec = false;
+        let hasHostSbMuted = false;
 
-        const fgLum = parseCssLuminance(hostFg);
-        const secFgLum = parseCssLuminance(hostSecFg);
-        const fgValid = Boolean(hostFg) && (fgLum == null ? true : (isLight ? fgLum < 0.45 : fgLum > 0.45));
-        const secFgValid = Boolean(hostSecFg) && (secFgLum == null ? true : (isLight ? secFgLum < 0.55 : secFgLum > 0.35));
+        if (
+          lastBtnSafetyCache.btn === btn
+          && lastBtnSafetyCache.sig === safetySig
+          && (now - lastBtnSafetyCache.ts) < SIDEBAR_NAV_STYLE_TTL_MS
+        ) {
+          fgValid = lastBtnSafetyCache.fgValid;
+          secFgValid = lastBtnSafetyCache.secFgValid;
+          hasHostSbSec = lastBtnSafetyCache.hasHostSbSec;
+          hasHostSbMuted = lastBtnSafetyCache.hasHostSbMuted;
+        } else {
+          const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(btn) : null;
+          const hostFg = cs?.getPropertyValue?.('--foreground')?.trim() || '';
+          const hostSecFg = cs?.getPropertyValue?.('--secondary-foreground')?.trim() || '';
+          const hostSbSec = cs?.getPropertyValue?.('--sidebar-secondary')?.trim() || '';
+          const hostSbMuted = cs?.getPropertyValue?.('--sidebar-muted')?.trim() || '';
+
+          const fgLum = parseCssLuminance(hostFg);
+          const secFgLum = parseCssLuminance(hostSecFg);
+          fgValid = Boolean(hostFg) && (fgLum == null ? true : (isLight ? fgLum < 0.45 : fgLum > 0.45));
+          secFgValid = Boolean(hostSecFg) && (secFgLum == null ? true : (isLight ? secFgLum < 0.55 : secFgLum > 0.35));
+          hasHostSbSec = Boolean(hostSbSec && hostSbSec !== 'transparent' && hostSbSec !== 'rgba(0, 0, 0, 0)');
+          hasHostSbMuted = Boolean(hostSbMuted && hostSbMuted !== 'transparent' && hostSbMuted !== 'rgba(0, 0, 0, 0)');
+          lastBtnSafetyCache = {
+            btn,
+            sig: safetySig,
+            ts: now,
+            fgValid,
+            secFgValid,
+            hasHostSbSec,
+            hasHostSbMuted
+          };
+        }
 
         if (fgValid) {
           btn.style.removeProperty?.('--ag-si-resolved-active-color');
@@ -6042,12 +6362,12 @@
         } else {
           btn.style.setProperty?.('--ag-si-resolved-inactive-color', isLight ? '#3f3f46' : '#a1a1aa');
         }
-        if (hostSbSec && hostSbSec !== 'transparent' && hostSbSec !== 'rgba(0, 0, 0, 0)') {
+        if (hasHostSbSec) {
           btn.style.removeProperty?.('--ag-si-resolved-active-bg');
         } else {
           btn.style.setProperty?.('--ag-si-resolved-active-bg', isLight ? 'rgba(10, 10, 12, 0.08)' : 'rgba(255, 255, 255, 0.09)');
         }
-        if (hostSbMuted && hostSbMuted !== 'transparent' && hostSbMuted !== 'rgba(0, 0, 0, 0)') {
+        if (hasHostSbMuted) {
           btn.style.removeProperty?.('--ag-si-resolved-hover-bg');
         } else {
           btn.style.setProperty?.('--ag-si-resolved-hover-bg', isLight ? 'rgba(10, 10, 12, 0.045)' : 'rgba(255, 255, 255, 0.055)');
@@ -6080,9 +6400,18 @@
         const readThemeSig = () => `${doc.documentElement?.getAttribute?.('data-theme') || ''}|${doc.documentElement?.className || ''}|${doc.body?.getAttribute?.('data-theme') || ''}|${doc.body?.className || ''}`;
         lastPageThemeObsSig = readThemeSig();
         pageThemeObserver = new Obs(() => {
+          if (disposed) return;
+          if (isDocumentHidden()) {
+            pendingHiddenSync = true;
+            pendingHiddenTasks.theme = true;
+            pendingHiddenTasks.layout = true;
+            return;
+          }
           const nextSig = readThemeSig();
           if (nextSig === lastPageThemeObsSig) return;
           lastPageThemeObsSig = nextSig;
+          lastResolvedThemeCache.ts = 0;
+          lastBtnSafetyCache.ts = 0;
           const light = resolvePageLightTheme();
           if (sidebarBtnEl) syncSidebarBtnThemeSafety(sidebarBtnEl, light);
           for (const pg of [pageEl, profileEl]) {
@@ -6935,6 +7264,46 @@
       return profileEl;
     }
 
+    let fullPageLedgerMemo = {
+      sig: '',
+      rawSessionsRef: null,
+      rawDailyRef: null,
+      ledger: null,
+      enrichedSessions: [],
+      hostProjectMap: null,
+      untitledTotal: 0,
+      daySessionCount: null,
+      hits: 0
+    };
+    let statAggMemo = {
+      sig: '',
+      ledgerRef: null,
+      statSessions: [],
+      statTotals: null,
+      projectRows: [],
+      hits: 0
+    };
+    let sessionAggMemo = {
+      sig: '',
+      ledgerRef: null,
+      scopedSessions: [],
+      gridSessions: [],
+      groupScopeSessions: [],
+      groupProjectCounts: null,
+      hits: 0
+    };
+
+    function invalidateFullPageMemos() {
+      fullPageLedgerMemo.sig = '';
+      fullPageLedgerMemo.rawSessionsRef = null;
+      fullPageLedgerMemo.rawDailyRef = null;
+      fullPageLedgerMemo.ledger = null;
+      statAggMemo.sig = '';
+      statAggMemo.ledgerRef = null;
+      sessionAggMemo.sig = '';
+      sessionAggMemo.ledgerRef = null;
+    }
+
     function triggerLedgerRefresh(onDone) {
       const tasks = [];
       try {
@@ -6957,9 +7326,13 @@
         }
       } catch { }
       if (tasks.length) {
-        Promise.allSettled(tasks).finally(() => onDone?.());
+        Promise.allSettled(tasks).finally(() => {
+          invalidateFullPageMemos();
+          onDone?.();
+        });
         return;
       }
+      invalidateFullPageMemos();
       onDone?.();
     }
 
@@ -7230,6 +7603,11 @@
 
     function renderFullPage() {
       if (!pageEl || !doc) return;
+      if (isDocumentHidden()) {
+        pendingHiddenSync = true;
+        pendingHiddenTasks.fullPage = true;
+        return;
+      }
       pendingFullPageRerender = false;
       closeArchiveMenu({ skipPendingRerender: true });
       hideHoverTip();
@@ -7238,58 +7616,151 @@
       const st = pageCtrl.getState();
       const copy = st.copy;
       const depsHasTokenData = Boolean(deps.tokenData && typeof deps.tokenData === 'object' && Object.keys(deps.tokenData).length);
-      const ledger = resolveUnifiedLedgerSnapshot(
-        fetchedTokenHistoryCache && !depsHasTokenData ? { ...deps, tokenData: fetchedTokenHistoryCache } : deps,
-        {
-          ...st,
-          source: sourceFilter,
-          accountScope: insightsAccountScope,
-          customStart: customDateStart,
-          customEnd: customDateEnd,
-          includeArchived: true
-        }
-      );
-      const summary = ledger.summary;
+      const effectiveLedgerDeps = fetchedTokenHistoryCache && !depsHasTokenData ? { ...deps, tokenData: fetchedTokenHistoryCache } : deps;
+      const filterPayload = {
+        ...st,
+        source: sourceFilter,
+        accountScope: insightsAccountScope,
+        customStart: customDateStart,
+        customEnd: customDateEnd,
+        includeArchived: true
+      };
+      const preloadedExtRaw = (typeof effectiveLedgerDeps.getInsightsData === 'function' ? effectiveLedgerDeps.getInsightsData(filterPayload) : null) || {};
+      const probeTd = (effectiveLedgerDeps.tokenData && typeof effectiveLedgerDeps.tokenData === 'object' && Object.keys(effectiveLedgerDeps.tokenData).length
+        ? effectiveLedgerDeps.tokenData
+        : safeReadClosureTokenData()) || {};
+      const probeCsi = preloadedExtRaw.crossSessionInsights || probeTd.crossSessionInsights || preloadedExtRaw.rawPayload?.crossSessionInsights || {};
+      const probeSessions = (Array.isArray(preloadedExtRaw.sessions) && preloadedExtRaw.sessions.length)
+        ? preloadedExtRaw.sessions
+        : (Array.isArray(probeCsi.sessionArchives) ? probeCsi.sessionArchives : []);
+      const probeDaily = preloadedExtRaw.dailyMap || probeTd.dailyMap || preloadedExtRaw.rawPayload?.dailyMap || {};
+      const probeLogs = (Array.isArray(preloadedExtRaw.recentRequestLogs) && preloadedExtRaw.recentRequestLogs.length)
+        ? preloadedExtRaw.recentRequestLogs
+        : (Array.isArray(probeTd.recentRequestLogs) ? probeTd.recentRequestLogs : []);
+      const probeFirst = probeSessions.length > 0 ? probeSessions[0] : null;
+      const probeLast = probeSessions.length > 0 ? probeSessions[probeSessions.length - 1] : null;
+      const probeSum = preloadedExtRaw.summary || probeTd.summary || {};
+      const probeAcct = effectiveLedgerDeps.accountState || safeReadClosureAccounts() || {};
       const sidebarTitleMap = collectHostSidebarTitleMap();
       const hostProjectMap = collectHostProjectMap();
-      const looksLikeSessionId = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || '').trim());
+      const sidebarTitlesSig = sidebarTitleMap.size > 0
+        ? Array.from(sidebarTitleMap.entries()).slice(0, 8).map(([k, v]) => `${k}:${v}`).join('\u0002') + `#${sidebarTitleMap.size}`
+        : '0';
+      const ledgerMemoSig = [
+        lang,
+        st.dateRange,
+        customDateStart,
+        customDateEnd,
+        sourceFilter,
+        insightsAccountScope,
+        String(st.todayStr || formatLocalYmdSafe(new Date())),
+        String(preloadedExtRaw.revision || preloadedExtRaw.rawPayload?.revision || probeTd.revision || probeTd.rawPayload?.revision || ''),
+        String(probeSum.grandTotalTokens ?? probeSum.totalTokens ?? ''),
+        String(probeSum.apiCostUSD ?? ''),
+        Object.keys(probeDaily).length,
+        probeLogs.length,
+        (preloadedExtRaw.speedRecords || probeTd.speedRecords || []).length,
+        probeSessions.length,
+        probeFirst ? `${probeFirst.sessionId || probeFirst.cascadeId || ''}:${probeFirst.updatedAt || ''}:${probeFirst.totalTokens || 0}:${Boolean(probeFirst.archived)}:${probeFirst.title || ''}` : '',
+        probeLast ? `${probeLast.sessionId || probeLast.cascadeId || ''}:${probeLast.updatedAt || ''}:${probeLast.totalTokens || 0}:${Boolean(probeLast.archived)}:${probeLast.title || ''}` : '',
+        (probeCsi.topTools || preloadedExtRaw.topTools || []).length,
+        (probeCsi.topSkills || preloadedExtRaw.topSkills || []).length,
+        (probeCsi.topCommands || preloadedExtRaw.topCommands || []).length,
+        (probeCsi.topProjects || preloadedExtRaw.topProjects || []).length,
+        Array.isArray(probeAcct.accounts) ? probeAcct.accounts.length : 0,
+        String(probeAcct.activeAccount?.accountScopeKey || probeAcct.activeAccount?.email || ''),
+        sidebarTitlesSig,
+        hostProjectMap.labels.join('\u0001')
+      ].join('||');
 
-      // 真实标题优先级：宿主左栏标题 > 账本真实标题 > 首条用户消息 > 最近内容 > 未命名占位.
-      // 编号只用于内部定位，不作为用户可见标题.
-      const enrichedSessions = ledger.sessions.map((s) => {
-        const sid = String(s.sessionId || s.cascadeId || '').trim();
-        const sidebarTitle = sidebarTitleMap.get(sid) || '';
-        const explicitTitle = String(s.sidebarTitle || s.displayTitle || s.realTitle || '').trim();
-        const fallbackTitle = String(s.title || '').trim();
-        const firstMsg = String(s.firstUserMessage || '').trim();
-        const lastSnippet = String(s.lastMessagePreview || s.lastAssistantPreview || s.firstUserMessage || '').trim();
+      let ledger;
+      let enrichedSessions;
+      let cachedUntitledTotal;
+      let cachedDaySessionCount;
+
+      if (
+        fullPageLedgerMemo.ledger
+        && fullPageLedgerMemo.sig === ledgerMemoSig
+        && fullPageLedgerMemo.rawSessionsRef === probeSessions
+        && fullPageLedgerMemo.rawDailyRef === probeDaily
+      ) {
+        fullPageLedgerMemo.hits += 1;
+        ledger = fullPageLedgerMemo.ledger;
+        enrichedSessions = fullPageLedgerMemo.enrichedSessions;
+        cachedUntitledTotal = fullPageLedgerMemo.untitledTotal;
+        cachedDaySessionCount = fullPageLedgerMemo.daySessionCount;
+      } else {
+        ledger = resolveUnifiedLedgerSnapshot(
+          effectiveLedgerDeps,
+          {
+            ...filterPayload,
+            _preloadedExtRaw: preloadedExtRaw
+          }
+        );
+        const looksLikeSessionId = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || '').trim());
         const isSystemNoise = /<SYSTEM_MESSAGE>|not actually sent by the user|^(?:创建于|Created at)/i;
-        const readable = [sidebarTitle, explicitTitle, fallbackTitle, firstMsg, lastSnippet]
-          .find((value) => value && !looksLikeSessionId(value) && !isSystemNoise.test(value));
-        const dateTag = String(s.date || '').slice(5);
-        const clockTag = formatClockShort(s.updatedAt);
-        const untitled = `${copy.untitledSession}${dateTag ? ` · ${dateTag}` : ''}${clockTag ? ` ${clockTag}` : ''}`;
-        const resolvedTitle = readable || untitled;
-        const rawProject = String(s.workspaceTag || s.project || '').trim();
-        const projectId = String(s.projectId || '').trim();
-        const hostProjectLabel = hostProjectMap.byId.get(projectId) || '';
-        const proj = hostProjectLabel
-          || (hostProjectMap.labelSet.has(rawProject) ? rawProject : '')
-          || (hostProjectMap.byId.size > 0 ? copy.ungroupedProject : rawProject);
-        const ctxUsed = Number(s.contextUsed ?? s.currentContextTokens ?? s.lastContextTokens ?? s.inputTokens ?? 0);
-        const ctxBudget = Number(s.contextBudget ?? s.contextLimit ?? s.serviceLimit ?? 1000000);
-        return {
-          ...s,
-          sessionId: sid,
-          projectId,
-          resolvedTitle,
-          hasReadableTitle: Boolean(readable),
-          resolvedProject: proj,
-          ctxUsed,
-          ctxBudget,
-          lastSnippet: isSystemNoise.test(lastSnippet) ? '' : lastSnippet
+
+        // 真实标题优先级：宿主左栏标题 > 账本真实标题 > 首条用户消息 > 最近内容 > 未命名占位.
+        // 编号只用于内部定位，不作为用户可见标题.
+        let untitledCnt = 0;
+        const dayCntMap = new Map();
+        enrichedSessions = ledger.sessions.map((s) => {
+          const sid = String(s.sessionId || s.cascadeId || '').trim();
+          const sidebarTitle = sidebarTitleMap.get(sid) || '';
+          const explicitTitle = String(s.sidebarTitle || s.displayTitle || s.realTitle || '').trim();
+          const fallbackTitle = String(s.title || '').trim();
+          const firstMsg = String(s.firstUserMessage || '').trim();
+          const lastSnippet = String(s.lastMessagePreview || s.lastAssistantPreview || s.firstUserMessage || '').trim();
+          const readable = [sidebarTitle, explicitTitle, fallbackTitle, firstMsg, lastSnippet]
+            .find((value) => value && !looksLikeSessionId(value) && !isSystemNoise.test(value));
+          const hasReadableTitle = Boolean(readable);
+          if (!hasReadableTitle) untitledCnt += 1;
+          const dateTag = String(s.date || '').slice(5);
+          const clockTag = formatClockShort(s.updatedAt);
+          const untitled = `${copy.untitledSession}${dateTag ? ` · ${dateTag}` : ''}${clockTag ? ` ${clockTag}` : ''}`;
+          const resolvedTitle = readable || untitled;
+          const rawProject = String(s.workspaceTag || s.project || '').trim();
+          const projectId = String(s.projectId || '').trim();
+          const hostProjectLabel = hostProjectMap.byId.get(projectId) || '';
+          const proj = hostProjectLabel
+            || (hostProjectMap.labelSet.has(rawProject) ? rawProject : '')
+            || (hostProjectMap.byId.size > 0 ? copy.ungroupedProject : rawProject);
+          const ctxUsed = Number(s.contextUsed ?? s.currentContextTokens ?? s.lastContextTokens ?? s.inputTokens ?? 0);
+          const ctxBudget = Number(s.contextBudget ?? s.contextLimit ?? s.serviceLimit ?? 1000000);
+          const cleanSnippet = isSystemNoise.test(lastSnippet) ? '' : lastSnippet;
+          const effDays = Array.isArray(s.dayKeys) && s.dayKeys.length ? s.dayKeys : [s.date];
+          for (const dk of effDays) {
+            if (dk) dayCntMap.set(dk, (dayCntMap.get(dk) || 0) + 1);
+          }
+          return {
+            ...s,
+            sessionId: sid,
+            projectId,
+            resolvedTitle,
+            hasReadableTitle,
+            resolvedProject: proj,
+            ctxUsed,
+            ctxBudget,
+            lastSnippet: cleanSnippet,
+            _effDays: effDays,
+            _searchHayLower: `${resolvedTitle} ${proj} ${sid} ${cleanSnippet}`.toLowerCase()
+          };
+        });
+        cachedUntitledTotal = untitledCnt;
+        cachedDaySessionCount = dayCntMap;
+        fullPageLedgerMemo = {
+          sig: ledgerMemoSig,
+          rawSessionsRef: probeSessions,
+          rawDailyRef: probeDaily,
+          ledger,
+          enrichedSessions,
+          hostProjectMap,
+          untitledTotal: cachedUntitledTotal,
+          daySessionCount: cachedDaySessionCount,
+          hits: fullPageLedgerMemo.hits
         };
-      });
+      }
+      const summary = ledger.summary;
 
       pageEl.setAttribute('aria-label', copy.pageTitle);
       ensureOverlayHostPosition(pageEl);
@@ -7687,25 +8158,7 @@
         : (ledger.topProjects || []).map((p) => p.name).filter(Boolean);
       if (selectedProjectFilter !== 'all' && !knownProjects.includes(selectedProjectFilter)) selectedProjectFilter = 'all';
       const queryLower = String(st.searchQuery || '').trim().toLowerCase();
-      const filterSession = (s) => {
-        if (!s) return false;
-        if (!showUntitledSessions && !s.hasReadableTitle && archiveFilter !== 'archived') return false;
-        if (selectedHeatmapDate) {
-          const days = Array.isArray(s.dayKeys) && s.dayKeys.length ? s.dayKeys : [s.date];
-          if (!days.includes(selectedHeatmapDate)) return false;
-        }
-        if (selectedProjectFilter !== 'all' && s.resolvedProject !== selectedProjectFilter) return false;
-        if (selectedSkillFilter && !(Array.isArray(s.skillNames) && s.skillNames.includes(selectedSkillFilter))) return false;
-        if (selectedToolFilter && !(Array.isArray(s.toolNames) && s.toolNames.includes(selectedToolFilter))) return false;
-        if (selectedCommandFilter && !(Array.isArray(s.commandPrograms) && s.commandPrograms.includes(selectedCommandFilter))) return false;
-        if (archiveFilter === 'active' && (s.archived || s.isArchived)) return false;
-        if (archiveFilter === 'archived' && !(s.archived || s.isArchived)) return false;
-        if (queryLower) {
-          const hay = `${s.resolvedTitle} ${s.resolvedProject} ${s.sessionId} ${s.lastSnippet}`.toLowerCase();
-          if (!hay.includes(queryLower)) return false;
-        }
-        return true;
-      };
+
       const sumSessionTotals = (sessions) => sessions.reduce((acc, s) => {
         acc.tokens += Number(s.totalTokens || 0);
         acc.input += Number(s.inputTokens || 0);
@@ -7726,40 +8179,109 @@
         if (s.archived || s.isArchived) acc.archived += 1;
         return acc;
       }, { tokens: 0, input: 0, cache: 0, output: 0, cost: 0, tools: 0, turns: 0, duration: 0, toolMs: 0, rates: 0, samples: 0, ttft: 0, ttftSessions: 0, calls: 0, priced: 0, cacheMeasured: 0, archived: 0 });
-      const scopedSessions = enrichedSessions.filter(filterSession);
-      const statSessions = enrichedSessions.filter((s) => {
-        if (!s) return false;
-        if (!showUntitledSessions && !s.hasReadableTitle) return false;
-        if (selectedHeatmapDate) {
-          const days = Array.isArray(s.dayKeys) && s.dayKeys.length ? s.dayKeys : [s.date];
-          if (!days.includes(selectedHeatmapDate)) return false;
+
+      const statMemoSig = `${ledgerMemoSig}||hm=${selectedHeatmapDate}|proj=${selectedProjectFilter}|u=${showUntitledSessions ? 1 : 0}`;
+      let statSessions;
+      let statTotals;
+      let projectRows;
+      if (statAggMemo.ledgerRef === ledger && statAggMemo.sig === statMemoSig && statAggMemo.statTotals) {
+        statAggMemo.hits += 1;
+        statSessions = statAggMemo.statSessions;
+        statTotals = statAggMemo.statTotals;
+        projectRows = statAggMemo.projectRows;
+      } else {
+        statSessions = [];
+        const projectAgg = new Map();
+        for (const s of enrichedSessions) {
+          if (!s) continue;
+          if (!showUntitledSessions && !s.hasReadableTitle) continue;
+          if (selectedHeatmapDate) {
+            const days = s._effDays || (Array.isArray(s.dayKeys) && s.dayKeys.length ? s.dayKeys : [s.date]);
+            if (!days.includes(selectedHeatmapDate)) continue;
+          }
+          const pName = String(s.resolvedProject || '').trim();
+          if (pName && pName !== copy.ungroupedProject) {
+            const row = projectAgg.get(pName) || { name: pName, count: 0, tokens: 0, costUSD: 0 };
+            row.count += 1;
+            row.tokens += Number(s.totalTokens || 0);
+            row.costUSD += Number(s.costUSD || 0);
+            projectAgg.set(pName, row);
+          }
+          if (selectedProjectFilter !== 'all' && s.resolvedProject !== selectedProjectFilter) continue;
+          statSessions.push(s);
         }
-        if (selectedProjectFilter !== 'all' && s.resolvedProject !== selectedProjectFilter) return false;
-        return true;
-      });
-      const statTotals = sumSessionTotals(statSessions);
-      const statsActive = Boolean(selectedHeatmapDate || selectedProjectFilter !== 'all');
-      const projectStatSessions = enrichedSessions.filter((s) => {
-        if (!s) return false;
-        if (!showUntitledSessions && !s.hasReadableTitle) return false;
-        if (selectedHeatmapDate) {
-          const days = Array.isArray(s.dayKeys) && s.dayKeys.length ? s.dayKeys : [s.date];
-          if (!days.includes(selectedHeatmapDate)) return false;
-        }
-        return true;
-      });
-      const projectAgg = new Map();
-      for (const s of projectStatSessions) {
-        const name = String(s.resolvedProject || '').trim();
-        if (!name || name === copy.ungroupedProject) continue;
-        const row = projectAgg.get(name) || { name, count: 0, tokens: 0, costUSD: 0 };
-        row.count += 1;
-        row.tokens += Number(s.totalTokens || 0);
-        row.costUSD += Number(s.costUSD || 0);
-        projectAgg.set(name, row);
+        statTotals = sumSessionTotals(statSessions);
+        projectRows = Array.from(projectAgg.values())
+          .sort((a, b) => (b.tokens - a.tokens) || (b.count - a.count));
+        statAggMemo = {
+          sig: statMemoSig,
+          ledgerRef: ledger,
+          statSessions,
+          statTotals,
+          projectRows,
+          hits: statAggMemo.hits
+        };
       }
-      const projectRows = Array.from(projectAgg.values())
-        .sort((a, b) => (b.tokens - a.tokens) || (b.count - a.count));
+
+      const sessionAggSig = `${statMemoSig}|q=${queryLower}|skill=${selectedSkillFilter}|tool=${selectedToolFilter}|cmd=${selectedCommandFilter}|arch=${archiveFilter}|sort=${sessionSortBy}`;
+      let scopedSessions;
+      let memoGridSessions;
+      let memoGroupScopeSessions;
+      let memoGroupProjectCounts;
+      if (sessionAggMemo.ledgerRef === ledger && sessionAggMemo.sig === sessionAggSig && sessionAggMemo.groupProjectCounts) {
+        sessionAggMemo.hits += 1;
+        scopedSessions = sessionAggMemo.scopedSessions;
+        memoGridSessions = sessionAggMemo.gridSessions;
+        memoGroupScopeSessions = sessionAggMemo.groupScopeSessions;
+        memoGroupProjectCounts = sessionAggMemo.groupProjectCounts;
+      } else {
+        scopedSessions = [];
+        memoGroupScopeSessions = [];
+        memoGroupProjectCounts = new Map();
+        for (const s of enrichedSessions) {
+          if (!s) continue;
+          if (!showUntitledSessions && !s.hasReadableTitle && archiveFilter !== 'archived') continue;
+          if (selectedHeatmapDate) {
+            const days = s._effDays || (Array.isArray(s.dayKeys) && s.dayKeys.length ? s.dayKeys : [s.date]);
+            if (!days.includes(selectedHeatmapDate)) continue;
+          }
+          if (selectedSkillFilter && !(Array.isArray(s.skillNames) && s.skillNames.includes(selectedSkillFilter))) continue;
+          if (selectedToolFilter && !(Array.isArray(s.toolNames) && s.toolNames.includes(selectedToolFilter))) continue;
+          if (selectedCommandFilter && !(Array.isArray(s.commandPrograms) && s.commandPrograms.includes(selectedCommandFilter))) continue;
+          if (archiveFilter === 'active' && (s.archived || s.isArchived)) continue;
+          if (archiveFilter === 'archived' && !(s.archived || s.isArchived)) continue;
+          if (queryLower) {
+            const hay = s._searchHayLower || `${s.resolvedTitle} ${s.resolvedProject} ${s.sessionId} ${s.lastSnippet}`.toLowerCase();
+            if (!hay.includes(queryLower)) continue;
+          }
+          memoGroupScopeSessions.push(s);
+          const grpName = String(s.resolvedProject || '').trim();
+          if (grpName) {
+            memoGroupProjectCounts.set(grpName, (memoGroupProjectCounts.get(grpName) || 0) + 1);
+          }
+          if (selectedProjectFilter !== 'all' && s.resolvedProject !== selectedProjectFilter) continue;
+          scopedSessions.push(s);
+        }
+        memoGridSessions = scopedSessions.slice();
+        if (sessionSortBy === 'tokens') {
+          memoGridSessions.sort((a, b) => Number(b.totalTokens || 0) - Number(a.totalTokens || 0));
+        } else if (sessionSortBy === 'context') {
+          memoGridSessions.sort((a, b) => Number(b.ctxUsed || 0) - Number(a.ctxUsed || 0));
+        } else {
+          memoGridSessions.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+        }
+        sessionAggMemo = {
+          sig: sessionAggSig,
+          ledgerRef: ledger,
+          scopedSessions,
+          gridSessions: memoGridSessions,
+          groupScopeSessions: memoGroupScopeSessions,
+          groupProjectCounts: memoGroupProjectCounts,
+          hits: sessionAggMemo.hits
+        };
+      }
+
+      const statsActive = Boolean(selectedHeatmapDate || selectedProjectFilter !== 'all');
       const kpiSessions = statsActive ? statSessions.length : Number(summary.sessionCount ?? enrichedSessions.length);
       const kpiTokens = statsActive ? statTotals.tokens : Number(summary.totalTokens || 0);
       const kpiCost = statsActive ? statTotals.cost : Number(summary.apiCostUSD || 0);
@@ -7776,13 +8298,7 @@
       const kpiArchived = statsActive ? statTotals.archived : Number(summary.archivedSessionCount || 0);
       const kpiActiveLabel = kpiActiveMs > 0 ? formatDurationCompact(kpiActiveMs) : (statsActive ? '--' : (summary.activeTimeLabel || '--'));
 
-      const daySessionCount = new Map();
-      for (const s of enrichedSessions) {
-        const days = Array.isArray(s.dayKeys) && s.dayKeys.length ? s.dayKeys : [s.date];
-        for (const dk of days) {
-          if (dk) daySessionCount.set(dk, (daySessionCount.get(dk) || 0) + 1);
-        }
-      }
+      const daySessionCount = cachedDaySessionCount;
       const calendar = buildCalendarHeatmapWeeks(ledger.allDailyMap, ledger.todayStr, 8, lang);
       const heatMode = st.heatmapMetric === 'sessions' ? 'sessions' : 'tokens';
       const tokenScaleSpec = heatMode === 'tokens'
@@ -8350,17 +8866,9 @@
       sessCard.className = 'ag-ci-card ag-ci-sessions-card';
       sessCard.setAttribute('data-om-ci-row', '4');
 
-      // 过滤与排序
-      const gridSessions = scopedSessions.slice();
-      if (sessionSortBy === 'tokens') {
-        gridSessions.sort((a, b) => Number(b.totalTokens || 0) - Number(a.totalTokens || 0));
-      } else if (sessionSortBy === 'context') {
-        gridSessions.sort((a, b) => Number(b.ctxUsed || 0) - Number(a.ctxUsed || 0));
-      } else {
-        gridSessions.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
-      }
-
-      const untitledTotal = enrichedSessions.filter((s) => !s.hasReadableTitle).length;
+      // 过滤与排序（直接复用记忆化结果）
+      const gridSessions = memoGridSessions;
+      const untitledTotal = cachedUntitledTotal;
       const sessToolbar = doc.createElement('div');
       sessToolbar.className = 'ag-ci-session-toolbar';
       const sessLeft = doc.createElement('div');
@@ -8410,11 +8918,28 @@
       searchInp.setAttribute('data-om-ci-search', 'true');
       searchInp.value = st.searchQuery || '';
       searchInp.addEventListener('input', (ev) => {
+        const nextVal = String(ev?.target?.value ?? '');
+        const nextCaret = Number(ev?.target?.selectionStart ?? nextVal.length);
         sessionPage = 1;
         pendingSearchFocus = true;
-        pendingSearchCaret = Number(ev?.target?.selectionStart || 0);
+        pendingSearchCaret = nextCaret;
         pageScrollMemory = pageEl?.scrollTop || 0;
-        pageCtrl.setFilters({ searchQuery: ev?.target?.value ?? '' });
+        pendingSearchInputValue = nextVal;
+        if (typeof win?.requestAnimationFrame !== 'function') {
+          pendingSearchInputValue = null;
+          if (pageCtrl.getState().searchQuery === nextVal) return;
+          pageCtrl.setFilters({ searchQuery: nextVal });
+          return;
+        }
+        if (searchInputRafId) return;
+        searchInputRafId = win.requestAnimationFrame(() => {
+          searchInputRafId = 0;
+          if (disposed) return;
+          const committed = pendingSearchInputValue ?? '';
+          pendingSearchInputValue = null;
+          if (pageCtrl.getState().searchQuery === committed) return;
+          pageCtrl.setFilters({ searchQuery: committed });
+        });
       });
 
       const archWrap = doc.createElement('div');
@@ -8480,30 +9005,8 @@
 
       // Project groups, the chip rail. Counts follow every session
       // filter except the project chip itself, so a tool filter updates them.
-      const groupScopeSessions = enrichedSessions.filter((s) => {
-        if (!s) return false;
-        if (!showUntitledSessions && !s.hasReadableTitle && archiveFilter !== 'archived') return false;
-        if (selectedHeatmapDate) {
-          const days = Array.isArray(s.dayKeys) && s.dayKeys.length ? s.dayKeys : [s.date];
-          if (!days.includes(selectedHeatmapDate)) return false;
-        }
-        if (selectedSkillFilter && !(Array.isArray(s.skillNames) && s.skillNames.includes(selectedSkillFilter))) return false;
-        if (selectedToolFilter && !(Array.isArray(s.toolNames) && s.toolNames.includes(selectedToolFilter))) return false;
-        if (selectedCommandFilter && !(Array.isArray(s.commandPrograms) && s.commandPrograms.includes(selectedCommandFilter))) return false;
-        if (archiveFilter === 'active' && (s.archived || s.isArchived)) return false;
-        if (archiveFilter === 'archived' && !(s.archived || s.isArchived)) return false;
-        if (queryLower) {
-          const hay = `${s.resolvedTitle} ${s.resolvedProject} ${s.sessionId} ${s.lastSnippet}`.toLowerCase();
-          if (!hay.includes(queryLower)) return false;
-        }
-        return true;
-      });
-      const groupProjectCounts = new Map();
-      for (const s of groupScopeSessions) {
-        const name = String(s.resolvedProject || '').trim();
-        if (!name) continue;
-        groupProjectCounts.set(name, (groupProjectCounts.get(name) || 0) + 1);
-      }
+      const groupScopeSessions = memoGroupScopeSessions;
+      const groupProjectCounts = memoGroupProjectCounts;
       const groupsRow = doc.createElement('div');
       groupsRow.className = 'ag-ci-groups';
       groupsRow.setAttribute('role', 'group');
@@ -9361,6 +9864,11 @@
 
     function renderProfileHome() {
       if (!profileEl || !doc || !profileEnabled) return;
+      if (isDocumentHidden()) {
+        pendingHiddenSync = true;
+        pendingHiddenTasks.profile = true;
+        return;
+      }
       pendingProfileRerender = false;
       if (billingMount && profileSubtab === 'usage-billing' && profileEl.getAttribute('data-om-profile-lang') === lang && profileEl.querySelector('.ag-ph-billing')) {
         billingMount.render();
@@ -10418,6 +10926,7 @@
     }
 
     function hideFullPage(opts = {}) {
+      cancelSearchInputRaf();
       pendingFullPageRerender = false;
       pendingProfileRerender = false;
       destroyModelSpeedCompare();
@@ -10725,9 +11234,19 @@
       const tid = String(hit?.getAttribute?.('data-testid') || '').toLowerCase();
       const label = String(hit?.getAttribute?.('aria-label') || hit?.getAttribute?.('title') || hit?.textContent || '').trim();
       if (tid !== 'sidebar-toggle' && !/^(切换侧边栏|切换侧面板|切换概览面板|toggle sidebar|collapse sidebar|expand sidebar)$/i.test(label)) return;
+      if (isDocumentHidden()) {
+        clearSidebarToggleTimers();
+        pendingHiddenSync = true;
+        pendingHiddenTasks.layout = true;
+        return;
+      }
       repositionActiveFullPages();
+      clearSidebarToggleTimers();
       for (const delay of [60, 180, 360, 700]) {
-        try { win?.setTimeout?.(repositionActiveFullPages, delay); } catch { }
+        try {
+          const timerId = win?.setTimeout?.(repositionActiveFullPages, delay);
+          if (timerId != null) sidebarToggleTimers.push(timerId);
+        } catch { }
       }
     };
 
@@ -10784,12 +11303,84 @@
 
     const onWindowResize = () => {
       if (disposed) return;
+      layoutResizeEpoch += 1;
+      if (lastAnchor?.referenceBtn) {
+        lastAnchor.referenceBtn.__agNavSizeEpoch = layoutResizeEpoch;
+      }
       invalidateHoverTipGeomCache();
+      if (isDocumentHidden()) {
+        pendingHiddenSync = true;
+        pendingHiddenTasks.layout = true;
+        return;
+      }
       if (pageCtrl.getState().active && pageEl) {
         try { ensureOverlayHostPosition(pageEl); } catch { }
       }
       if (profileActive && profileEl) {
         try { ensureOverlayHostPosition(profileEl); } catch { }
+      }
+    };
+
+    function flushHiddenSync() {
+      hiddenResumeRafId = 0;
+      if (disposed || isDocumentHidden() || !pendingHiddenSync) return;
+      const tasks = { ...pendingHiddenTasks };
+      pendingHiddenSync = false;
+      pendingHiddenTasks = { mount: false, layout: false, theme: false, fullPage: false, profile: false };
+      if (tasks.theme) {
+        lastPageThemeObsSig = '';
+        lastSyncMountThemeSig = '';
+        lastResolvedThemeCache.ts = 0;
+        lastBtnSafetyCache.ts = 0;
+      }
+      const pageWasActive = pageCtrl.getState().active;
+      if (tasks.mount || tasks.theme) {
+        syncMount();
+      }
+      if (tasks.theme) {
+        const light = resolvePageLightTheme();
+        if (sidebarBtnEl) syncSidebarBtnThemeSafety(sidebarBtnEl, light);
+        for (const pg of [pageEl, profileEl]) {
+          if (!pg) continue;
+          syncPageThemeAttribute(pg, light);
+          try { ensureOverlayHostPosition(pg); } catch { }
+        }
+      }
+      if (tasks.fullPage && pageWasActive && !(tasks.mount || tasks.theme)) {
+        if (hasOpenFloatingSelect()) pendingFullPageRerender = true;
+        else renderFullPage();
+      } else if (tasks.layout && pageCtrl.getState().active && pageEl && !tasks.theme) {
+        try { ensureOverlayHostPosition(pageEl); } catch { }
+      }
+      if (tasks.profile && profileActive && profileEnabled && !(tasks.mount || tasks.theme)) {
+        if (hasOpenFloatingSelect()) pendingProfileRerender = true;
+        else renderProfileHome();
+      } else if (tasks.layout && profileActive && profileEl && !tasks.theme) {
+        try { ensureOverlayHostPosition(profileEl); } catch { }
+      }
+    }
+
+    const onDocumentVisibilityChange = () => {
+      if (disposed) return;
+      if (isDocumentHidden()) {
+        cancelHiddenResumeRaf();
+        cancelSidebarHostMutationRaf();
+        clearSidebarRepositionTimer();
+        clearSidebarToggleTimers();
+        if (searchInputRafId && pendingSearchInputValue !== null) {
+          const val = pendingSearchInputValue;
+          cancelSearchInputRaf();
+          pendingHiddenSync = true;
+          pendingHiddenTasks.fullPage = true;
+          pageCtrl.setFilters({ searchQuery: val });
+        }
+        return;
+      }
+      if (!pendingHiddenSync || hiddenResumeRafId) return;
+      if (typeof win?.requestAnimationFrame === 'function') {
+        hiddenResumeRafId = win.requestAnimationFrame(flushHiddenSync);
+      } else {
+        flushHiddenSync();
       }
     };
 
@@ -10817,6 +11408,7 @@
     function bindGlobalListeners() {
       if (globalListenersBound) return;
       globalListenersBound = true;
+      doc?.addEventListener?.('visibilitychange', onDocumentVisibilityChange);
       doc?.addEventListener?.('click', onSidebarLayoutToggle, true);
       doc?.addEventListener?.('click', onDocGlobalClick, true);
       doc?.addEventListener?.('keydown', onKeyDown);
@@ -10916,6 +11508,12 @@
         lang = resolvedNextLang;
         pageCtrl.setFilters({ lang });
       }
+      if (isDocumentHidden()) {
+        pendingHiddenSync = true;
+        pendingHiddenTasks.mount = true;
+        if (langChanged) { pendingHiddenTasks.fullPage = true; pendingHiddenTasks.profile = true; }
+        return false;
+      }
       registerGlobalViewsBridge();
       if (sidebarNavEntryHidden) {
         // 即使隐藏侧栏导航按钮，仍静默绑定宿主侧栏容器以便打开个人 Token 用量主页时准确计算主内容区几何
@@ -10993,6 +11591,7 @@
         boundSidebarContainer = anchor.sidebarContainer;
         boundSidebarContainer.addEventListener?.('click', onSidebarNativeClick, true);
       }
+      ensureSidebarHostObserver();
       ensureLayoutObservers();
 
       const copy = getInsightsCopy(lang);
@@ -11002,85 +11601,90 @@
       // 增加一枚图标入口，方便在辅助栏停靠/侧栏折叠时也能直达详细上下文。
       const mountSidebarNavEntry = true;
 
-      if (mountSidebarNavEntry && (!sidebarBtnEl || sidebarBtnEl.isConnected === false)) {
-        dedupeSidebarInsightsNodes(null, null);
-        const btn = doc.createElement('button');
-        btn.id = SIDEBAR_INSIGHTS_BTN_ID;
-        btn.type = 'button';
-        btn.className = baseCls ? `${baseCls} ag-sidebar-insights-nav-btn` : 'ag-sidebar-insights-nav-btn';
-        btn.setAttribute('data-ag-sidebar-insights', 'true');
-        btn.setAttribute('data-ag-plugin-i18n', 'true');
-        btn.setAttribute('data-active', pageCtrl.getState().active ? 'true' : 'false');
-        btn.setAttribute('aria-current', pageCtrl.getState().active ? 'page' : 'false');
+      isInternalSidebarSync = true;
+      try {
+        if (mountSidebarNavEntry && (!sidebarBtnEl || sidebarBtnEl.isConnected === false)) {
+          dedupeSidebarInsightsNodes(null, null);
+          const btn = doc.createElement('button');
+          btn.id = SIDEBAR_INSIGHTS_BTN_ID;
+          btn.type = 'button';
+          btn.className = baseCls ? `${baseCls} ag-sidebar-insights-nav-btn` : 'ag-sidebar-insights-nav-btn';
+          btn.setAttribute('data-ag-sidebar-insights', 'true');
+          btn.setAttribute('data-ag-plugin-i18n', 'true');
+          btn.setAttribute('data-active', pageCtrl.getState().active ? 'true' : 'false');
+          btn.setAttribute('aria-current', pageCtrl.getState().active ? 'page' : 'false');
 
-        const iconWrap = doc.createElement('span');
-        iconWrap.className = 'flex shrink-0 ag-sidebar-insights-icon-wrap';
-        iconWrap.setAttribute('aria-hidden', 'true');
-        iconWrap.appendChild(createSidebarInsightsIconSvg(doc, 16));
+          const iconWrap = doc.createElement('span');
+          iconWrap.className = 'flex shrink-0 ag-sidebar-insights-icon-wrap';
+          iconWrap.setAttribute('aria-hidden', 'true');
+          iconWrap.appendChild(createSidebarInsightsIconSvg(doc, 16));
 
-        const labelSpan = doc.createElement('span');
-        labelSpan.className = 'truncate ag-sidebar-insights-label';
-        labelSpan.textContent = copy.sidebarNavLabel;
+          const labelSpan = doc.createElement('span');
+          labelSpan.className = 'truncate ag-sidebar-insights-label';
+          labelSpan.textContent = copy.sidebarNavLabel;
 
-        btn.appendChild(iconWrap);
-        btn.appendChild(labelSpan);
+          btn.appendChild(iconWrap);
+          btn.appendChild(labelSpan);
 
-        btn.addEventListener('click', (ev) => {
-          if (disposed) return;
-          ev?.stopPropagation?.();
-          ev?.preventDefault?.();
-          const cur = pageCtrl.getState();
-          if (cur.active) pageCtrl.closePage({ viaNativeNav: false });
-          else openContextDetails();
-        });
-        sidebarBtnEl = btn;
-      } else if (mountSidebarNavEntry) {
-        const lbl = sidebarBtnEl.querySelector?.('.ag-sidebar-insights-label');
-        if (lbl) lbl.textContent = copy.sidebarNavLabel;
-      }
-
-      if (mountSidebarNavEntry) {
-        let mountNode = sidebarBtnEl;
-        if (anchor.useRowWrapper) {
-          if (!sidebarRowEl || sidebarRowEl === sidebarBtnEl) {
-            sidebarRowEl = doc.createElement('div');
-            sidebarRowEl.setAttribute('data-ag-sidebar-insights-row', 'true');
-          }
-          const rowCls = String(anchor.referenceRow?.className || '').trim();
-          if (rowCls && sidebarRowEl.className !== rowCls) sidebarRowEl.className = rowCls;
-          if (sidebarBtnEl.parentElement !== sidebarRowEl) {
-            sidebarRowEl.appendChild(sidebarBtnEl);
-          }
-          mountNode = sidebarRowEl;
-        } else {
-          if (sidebarRowEl && sidebarRowEl !== sidebarBtnEl) {
-            try { sidebarRowEl.remove?.(); } catch { }
-          }
-          sidebarRowEl = sidebarBtnEl;
+          btn.addEventListener('click', (ev) => {
+            if (disposed) return;
+            ev?.stopPropagation?.();
+            ev?.preventDefault?.();
+            const cur = pageCtrl.getState();
+            if (cur.active) pageCtrl.closePage({ viaNativeNav: false });
+            else openContextDetails();
+          });
+          sidebarBtnEl = btn;
+        } else if (mountSidebarNavEntry) {
+          const lbl = sidebarBtnEl.querySelector?.('.ag-sidebar-insights-label');
+          if (lbl) lbl.textContent = copy.sidebarNavLabel;
         }
 
-        const needsReinsert = mountNode.parentElement !== anchor.parent
-          || (anchor.insertBefore && anchor.insertBefore !== mountNode && mountNode.nextSibling !== anchor.insertBefore)
-          || (anchor.anchorKind === 'after-customizations' && prevAnchorKind !== 'after-customizations');
-        if (needsReinsert) {
-          if (typeof anchor.parent.insertBefore === 'function') {
-            anchor.parent.insertBefore(mountNode, anchor.insertBefore || null);
+        if (mountSidebarNavEntry) {
+          let mountNode = sidebarBtnEl;
+          if (anchor.useRowWrapper) {
+            if (!sidebarRowEl || sidebarRowEl === sidebarBtnEl) {
+              sidebarRowEl = doc.createElement('div');
+              sidebarRowEl.setAttribute('data-ag-sidebar-insights-row', 'true');
+            }
+            const rowCls = String(anchor.referenceRow?.className || '').trim();
+            if (rowCls && sidebarRowEl.className !== rowCls) sidebarRowEl.className = rowCls;
+            if (sidebarBtnEl.parentElement !== sidebarRowEl) {
+              sidebarRowEl.appendChild(sidebarBtnEl);
+            }
+            mountNode = sidebarRowEl;
           } else {
-            anchor.parent.appendChild?.(mountNode);
+            if (sidebarRowEl && sidebarRowEl !== sidebarBtnEl) {
+              try { sidebarRowEl.remove?.(); } catch { }
+            }
+            sidebarRowEl = sidebarBtnEl;
           }
-        }
 
-        dedupeSidebarInsightsNodes(sidebarBtnEl, anchor.useRowWrapper ? sidebarRowEl : null);
-        if (refBtn) {
-          syncSidebarInsightsButtonStyle(sidebarBtnEl, refBtn, win, anchor.activeReferenceBtn || null);
+          const needsReinsert = mountNode.parentElement !== anchor.parent
+            || (anchor.insertBefore && anchor.insertBefore !== mountNode && mountNode.nextSibling !== anchor.insertBefore)
+            || (anchor.anchorKind === 'after-customizations' && prevAnchorKind !== 'after-customizations');
+          if (needsReinsert) {
+            if (typeof anchor.parent.insertBefore === 'function') {
+              anchor.parent.insertBefore(mountNode, anchor.insertBefore || null);
+            } else {
+              anchor.parent.appendChild?.(mountNode);
+            }
+          }
+
+          dedupeSidebarInsightsNodes(sidebarBtnEl, anchor.useRowWrapper ? sidebarRowEl : null);
+          if (refBtn) {
+            syncSidebarInsightsButtonStyle(sidebarBtnEl, refBtn, win, anchor.activeReferenceBtn || null);
+          }
+          syncSidebarBtnThemeSafety(sidebarBtnEl);
+          ensurePageThemeObserver();
+        } else {
+          try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
+          dedupeSidebarInsightsNodes(null, null);
+          sidebarBtnEl = null;
+          sidebarRowEl = null;
         }
-        syncSidebarBtnThemeSafety(sidebarBtnEl);
-        ensurePageThemeObserver();
-      } else {
-        try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
-        dedupeSidebarInsightsNodes(null, null);
-        sidebarBtnEl = null;
-        sidebarRowEl = null;
+      } finally {
+        isInternalSidebarSync = false;
       }
 
       if (pageCtrl.getState().active) {
@@ -11142,6 +11746,12 @@
 
     function destroy() {
       disposed = true;
+      cancelHiddenResumeRaf();
+      cancelSidebarHostMutationRaf();
+      cancelSearchInputRaf();
+      clearSidebarRepositionTimer();
+      clearSidebarToggleTimers();
+      disconnectSidebarHostObserver();
       destroyModelSpeedCompare();
       try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
       try { closeProfileHome({ viaNativeNav: true }); } catch { }
@@ -11150,6 +11760,7 @@
         boundSidebarContainer = null;
       }
       if (globalListenersBound) {
+        doc?.removeEventListener?.('visibilitychange', onDocumentVisibilityChange);
         doc?.removeEventListener?.('click', onSidebarLayoutToggle, true);
         doc?.removeEventListener?.('click', onDocGlobalClick, true);
         doc?.removeEventListener?.('keydown', onKeyDown);
@@ -11179,15 +11790,16 @@
       try { sidebarResizeObserver?.disconnect?.(); } catch { }
       try { pageThemeObserver?.disconnect?.(); } catch { }
       pageThemeObserver = null;
-      try { win?.clearTimeout?.(sidebarRepositionTimer); } catch { }
       sidebarResizeObserver = null;
       observedSidebarEl = null;
       observedContentEl = null;
       observedTitleBarEl = null;
-      sidebarRepositionTimer = null;
       sashDragging = false;
+      pendingHiddenSync = false;
+      pendingHiddenTasks = { mount: false, layout: false, theme: false, fullPage: false, profile: false };
       pendingFullPageRerender = false;
       pendingProfileRerender = false;
+      invalidateFullPageMemos();
       closeArchiveMenu({ skipPendingRerender: true });
       hoverTipEl = null;
       hoverTipTarget = null;
@@ -11226,7 +11838,12 @@
         pageVisible: Boolean(pageEl && !pageEl.hidden),
         profileVisible: Boolean(profileEl && !profileEl.hidden),
         profileMounted: Boolean(profileEl && profileEl.isConnected !== false),
-        anchorKind: lastAnchor?.anchorKind || null
+        anchorKind: lastAnchor?.anchorKind || null,
+        pendingHiddenSync,
+        ledgerMemoHits: fullPageLedgerMemo.hits,
+        statAggMemoHits: statAggMemo.hits,
+        sessionAggMemoHits: sessionAggMemo.hits,
+        disposed
       }),
       getButtonEl: () => sidebarBtnEl,
       getPageEl: () => pageEl,

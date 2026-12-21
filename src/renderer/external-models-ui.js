@@ -203,6 +203,86 @@ const {
     return String(Math.round(clamped));
   }
 
+  function prepareDetectEntriesSearchIndex(entries, stats = null) {
+    if (!Array.isArray(entries)) return [];
+    for (let i = 0; i < entries.length; i += 1) {
+      const item = entries[i];
+      if (!item || typeof item !== 'object') continue;
+      if (typeof item._searchNorm !== 'string') {
+        const m = item.model || item;
+        const idPart = String(m?.id || '').trim();
+        const labelPart = String(m?.label || m?.name || '').trim();
+        const upPart = String(m?.upstreamId || '').trim();
+        let combined = idPart;
+        if (labelPart && labelPart !== idPart) {
+          combined = combined ? `${combined} ${labelPart}` : labelPart;
+        }
+        if (upPart && upPart !== idPart && upPart !== labelPart) {
+          combined = combined ? `${combined} ${upPart}` : upPart;
+        }
+        item._searchNorm = combined.toLowerCase();
+        if (stats && typeof stats === 'object') {
+          stats.precomputeCount = (Number(stats.precomputeCount) || 0) + 1;
+        }
+      }
+    }
+    return entries;
+  }
+
+  function filterDetectEntries(entries, rawQuery, memoBox = null) {
+    if (!Array.isArray(entries) || entries.length === 0) return [];
+    prepareDetectEntriesSearchIndex(entries, memoBox);
+    const normQuery = String(rawQuery || '').trim().toLowerCase();
+    if (
+      memoBox
+      && memoBox.entriesRef === entries
+      && memoBox.entriesLen === entries.length
+      && memoBox.normQuery === normQuery
+    ) {
+      memoBox.cacheHits = (Number(memoBox.cacheHits) || 0) + 1;
+      return memoBox.result;
+    }
+    let filtered;
+    if (!normQuery) {
+      filtered = entries;
+    } else if (!normQuery.includes(' ')) {
+      filtered = [];
+      for (let i = 0; i < entries.length; i += 1) {
+        const item = entries[i];
+        if (item && typeof item._searchNorm === 'string' && item._searchNorm.includes(normQuery)) {
+          filtered.push(item);
+        }
+      }
+    } else {
+      const tokens = normQuery.split(' ').filter(Boolean);
+      filtered = [];
+      for (let i = 0; i < entries.length; i += 1) {
+        const item = entries[i];
+        const hay = item && typeof item._searchNorm === 'string' ? item._searchNorm : '';
+        if (!hay) continue;
+        if (hay.includes(normQuery)) {
+          filtered.push(item);
+          continue;
+        }
+        let allHit = true;
+        for (let tIdx = 0; tIdx < tokens.length; tIdx += 1) {
+          if (!hay.includes(tokens[tIdx])) {
+            allHit = false;
+            break;
+          }
+        }
+        if (allHit) filtered.push(item);
+      }
+    }
+    if (memoBox && typeof memoBox === 'object') {
+      memoBox.entriesRef = entries;
+      memoBox.entriesLen = entries.length;
+      memoBox.normQuery = normQuery;
+      memoBox.result = filtered;
+    }
+    return filtered;
+  }
+
   function buildExternalModelsCenterCss() {
     return `
       .ctx-ext-center,
@@ -331,7 +411,7 @@ const {
       :host([data-theme="light"]) .ctx-ext-switch[aria-checked="true"],
       :host([data-panel-tone="light"]) .ctx-ext-switch[aria-checked="true"],
       [data-theme="light"] .ctx-ext-switch[aria-checked="true"] {
-        background: var(--ag-ns-accent, #7c5cff);
+        background: var(--ag-ns-accent, #3b82f6);
         box-shadow: none;
       }
       .ctx-ext-switch[aria-checked="true"]::after {
@@ -579,7 +659,7 @@ const {
       .ctx-ext-select-wrap.is-open .ctx-ext-select-trigger {
         outline: none;
         box-shadow: none;
-        border-color: var(--ag-ns-accent, #7c5cff);
+        border-color: var(--ag-ns-accent, #3b82f6);
       }
       .ctx-ext-select-wrap {
         position: relative;
@@ -598,7 +678,7 @@ const {
         cursor: pointer;
       }
       .ctx-ext-select-trigger:hover {
-        border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 55%, var(--ag-ns-border, rgba(127, 127, 127, 0.32)));
+        border-color: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 55%, var(--ag-ns-border, rgba(127, 127, 127, 0.32)));
       }
       .ctx-ext-select-value {
         min-width: 0;
@@ -616,7 +696,7 @@ const {
       }
       .ctx-ext-select-wrap.is-open .ctx-ext-select-chevron {
         transform: rotate(180deg);
-        color: var(--ag-ns-accent, #7c5cff);
+        color: var(--ag-ns-accent, #3b82f6);
       }
       .ctx-ext-select-menu {
         position: absolute;
@@ -677,17 +757,17 @@ const {
       .ctx-ext-select-option:hover,
       .ctx-ext-select-option:focus-visible {
         outline: none;
-        background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 16%, transparent);
+        background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 16%, transparent);
       }
       .ctx-ext-select-option.is-selected {
-        background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 14%, transparent);
+        background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 14%, transparent);
         font-weight: 450;
       }
       .ctx-ext-select-check {
         width: 14px;
         height: 14px;
         flex: none;
-        color: var(--ag-ns-accent, #7c5cff);
+        color: var(--ag-ns-accent, #3b82f6);
         opacity: 0;
       }
       .ctx-ext-select-option.is-selected .ctx-ext-select-check {
@@ -848,7 +928,7 @@ const {
       }
       .ctx-ext-model-chevron.is-open {
         transform: rotate(90deg);
-        color: var(--ag-ns-accent, #7c5cff);
+        color: var(--ag-ns-accent, #3b82f6);
       }
       .ctx-ext-btn-clear-all {
         margin-left: auto;
@@ -899,8 +979,8 @@ const {
         transform: scale(0.98);
       }
       .ctx-ext-detect-item:hover {
-        border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 42%, var(--ag-ns-border, rgba(127, 127, 127, 0.22)));
-        background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 6%, transparent);
+        border-color: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 42%, var(--ag-ns-border, rgba(127, 127, 127, 0.22)));
+        background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 6%, transparent);
       }
       .ctx-ext-detect-item-label {
         min-width: 0;
@@ -930,12 +1010,12 @@ const {
       }
       .ctx-ext-detect-item input[type="checkbox"]:hover,
       .ctx-ext-check input[type="checkbox"]:hover {
-        border-color: var(--ag-ns-accent, #7c5cff);
+        border-color: var(--ag-ns-accent, #3b82f6);
       }
       .ctx-ext-detect-item input[type="checkbox"]:checked,
       .ctx-ext-check input[type="checkbox"]:checked {
-        border-color: var(--ag-ns-accent, #7c5cff);
-        background-color: var(--ag-ns-accent, #7c5cff);
+        border-color: var(--ag-ns-accent, #3b82f6);
+        background-color: var(--ag-ns-accent, #3b82f6);
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.4 6.2L4.9 8.7L9.6 3.5' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
         background-repeat: no-repeat;
         background-position: center;
@@ -960,7 +1040,7 @@ const {
         transition: border-color 150ms ease, background-color 150ms ease;
       }
       .ctx-ext-model-card:hover {
-        border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 34%, var(--ag-ns-border, rgba(127, 127, 127, 0.24)));
+        border-color: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 34%, var(--ag-ns-border, rgba(127, 127, 127, 0.24)));
       }
       .ctx-ext-model-head {
         display: flex;
@@ -974,7 +1054,7 @@ const {
         transition: background-color 140ms ease;
       }
       .ctx-ext-model-head:focus-visible {
-        outline: 2px solid var(--ag-ns-accent, #7c5cff);
+        outline: 2px solid var(--ag-ns-accent, #3b82f6);
         outline-offset: -2px;
       }
       .ctx-ext-model-meta {
@@ -1203,8 +1283,8 @@ const {
         color: var(--ag-ns-text, var(--text, inherit));
       }
       .ctx-ext-subagent-mode-btn.is-active {
-        border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 45%, transparent);
-        background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 16%, transparent);
+        border-color: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 45%, transparent);
+        background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 16%, transparent);
         color: var(--ag-ns-text, var(--text, inherit));
         font-weight: 450;
       }
@@ -1283,6 +1363,33 @@ const {
     let renderCount = 0;
     let lastRenderSkipped = false;
     let inPlacePatchCount = 0;
+    let disposed = false;
+    let detectSearchRafId = 0;
+    let detectSearchWin = null;
+    const detectFilterMemo = {
+      entriesRef: null,
+      entriesLen: -1,
+      normQuery: null,
+      result: [],
+      precomputeCount: 0,
+      cacheHits: 0,
+      gridRenderCount: 0
+    };
+
+    function resetDetectFilterMemo() {
+      detectFilterMemo.entriesRef = null;
+      detectFilterMemo.entriesLen = -1;
+      detectFilterMemo.normQuery = null;
+      detectFilterMemo.result = [];
+    }
+
+    function cancelDetectSearchRaf() {
+      if (detectSearchRafId && detectSearchWin && typeof detectSearchWin.cancelAnimationFrame === 'function') {
+        try { detectSearchWin.cancelAnimationFrame(detectSearchRafId); } catch { }
+      }
+      detectSearchRafId = 0;
+      detectSearchWin = null;
+    }
 
     function computeRenderSignature() {
       const langMarker = trExt('extModels.title', null, 'External Models & Independent Billing');
@@ -1684,6 +1791,7 @@ const {
     }
 
     function render(opts = {}) {
+      if (disposed) return;
       const container = typeof getContainer === 'function' ? getContainer() : null;
       if (!container) return;
       const forceRender = Boolean(opts && opts.force);
@@ -1696,6 +1804,7 @@ const {
       }
       lastRenderSkipped = false;
       const focusSnap = captureFocusSnapshot(container);
+      cancelDetectSearchRaf();
       if (typeof outsideClickCleanup === 'function') {
         try { outsideClickCleanup(); } catch { }
         outsideClickCleanup = null;
@@ -2402,8 +2511,11 @@ const {
               }
             });
             if (!res?.ok) throw new Error(res?.error || trExt('extModels.err.detectFailed', null, 'Detection failed'));
-            detectState = { providerKey: cur._key, loading: false, query: '', entries: res.entries || [], error: '' };
+            const detectedEntries = prepareDetectEntriesSearchIndex(Array.isArray(res.entries) ? res.entries : [], detectFilterMemo);
+            resetDetectFilterMemo();
+            detectState = { providerKey: cur._key, loading: false, query: '', entries: detectedEntries, error: '' };
           } catch (err) {
+            resetDetectFilterMemo();
             detectState = { providerKey: cur._key, loading: false, query: '', entries: null, error: err?.message || 'Error' };
           }
           render();
@@ -2886,20 +2998,20 @@ const {
             const dGrid = doc.createElement('div');
             dGrid.className = 'ctx-ext-detect-grid';
 
-            const getFilteredEntries = () => detectState.entries.filter((item) => {
-              if (!detectState.query) return true;
-              return String(item.model?.id || '').toLowerCase().includes(detectState.query.toLowerCase());
-            });
+            prepareDetectEntriesSearchIndex(detectState.entries, detectFilterMemo);
+            const getFilteredEntries = () => filterDetectEntries(detectState.entries, detectState.query, detectFilterMemo);
 
             const renderDetectGrid = () => {
               dGrid.replaceChildren();
+              detectFilterMemo.gridRenderCount += 1;
+              const selectedIds = new Set((cur.models || []).map((m) => m?.id));
               for (const item of getFilteredEntries().slice(0, 60)) {
                 const mData = item.model;
                 const lbl = doc.createElement('label');
                 lbl.className = 'ctx-ext-detect-item';
                 const cb = doc.createElement('input');
                 cb.type = 'checkbox';
-                cb.checked = (cur.models || []).some((m) => m.id === mData.id);
+                cb.checked = selectedIds.has(mData.id);
                 cb.addEventListener('change', () => {
                   if (cb.checked) {
                     if (!cur.models.some((m) => m.id === mData.id)) {
@@ -2918,21 +3030,35 @@ const {
                   inPlacePatchCount += 1;
                   markDirtyInPlace();
                 });
-                const b = resolveBrandClient({ id: mData.id, preset: cur.preset, baseUrl: cur.baseUrl, protocol: cur.protocol });
+                const b = resolveBrandClient({ id: mData.id, label: mData.label, preset: cur.preset, baseUrl: cur.baseUrl, protocol: cur.protocol });
                 lbl.appendChild(cb);
                 lbl.appendChild(createBrandSvgElement(doc, b, 14));
                 const sp = doc.createElement('span');
                 sp.className = 'ctx-ext-detect-item-label';
                 sp.textContent = mData.id;
-                sp.title = mData.id;
+                sp.title = mData.label && mData.label !== mData.id ? `${mData.label} (${mData.id})` : mData.id;
                 lbl.appendChild(sp);
                 dGrid.appendChild(lbl);
               }
             };
 
             qInp.addEventListener('input', () => {
-              detectState.query = qInp.value;
-              renderDetectGrid();
+              const nextQuery = qInp.value;
+              if (detectState.query === nextQuery && !detectSearchRafId) return;
+              detectState.query = nextQuery;
+              const winRef = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+              if (!winRef || typeof winRef.requestAnimationFrame !== 'function') {
+                renderDetectGrid();
+                return;
+              }
+              if (detectSearchRafId) return;
+              detectSearchWin = winRef;
+              detectSearchRafId = winRef.requestAnimationFrame(() => {
+                detectSearchRafId = 0;
+                detectSearchWin = null;
+                if (disposed || dGrid.isConnected === false) return;
+                renderDetectGrid();
+              });
             });
             dTop.appendChild(qInp);
 
@@ -2941,8 +3067,11 @@ const {
             selAllBtn.className = 'ctx-ext-btn ctx-ext-detect-btn';
             selAllBtn.textContent = trExt('extModels.detect.selectAll', null, 'Select All');
             selAllBtn.addEventListener('click', () => {
+              cancelDetectSearchRaf();
+              const existingIds = new Set((cur.models || []).map((m) => m?.id));
               for (const item of getFilteredEntries()) {
-                if (!cur.models.some((m) => m.id === item.model.id)) {
+                if (!existingIds.has(item.model.id)) {
+                  existingIds.add(item.model.id);
                   cur.models.push({ ...item.model, enabled: true });
                 }
               }
@@ -2959,6 +3088,8 @@ const {
             doneBtn.className = 'ctx-ext-btn ctx-ext-detect-btn';
             doneBtn.textContent = trExt('extModels.detect.done', null, 'Done');
             doneBtn.addEventListener('click', () => {
+              cancelDetectSearchRaf();
+              resetDetectFilterMemo();
               detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
               render();
             });
@@ -2998,7 +3129,7 @@ const {
     }
 
     async function load(force = false) {
-      if (loading || (loadedOnce && !force)) return;
+      if (disposed || loading || (loadedOnce && !force)) return;
       if (typeof callApi !== 'function') return;
       loading = true;
       try {
@@ -3050,7 +3181,7 @@ const {
     }
 
     async function save() {
-      if (saving || typeof callApi !== 'function') return;
+      if (disposed || saving || typeof callApi !== 'function') return;
       saving = true;
       syncingModels = false;
       feedbackText = '';
@@ -3177,12 +3308,37 @@ const {
       }
     }
 
+    function unmount() {
+      cancelDetectSearchRaf();
+      if (typeof outsideClickCleanup === 'function') {
+        try { outsideClickCleanup(); } catch { }
+        outsideClickCleanup = null;
+      }
+      resetDetectFilterMemo();
+      lastRenderSignature = '';
+      const container = typeof getContainer === 'function' ? getContainer() : null;
+      if (container) {
+        try { container.removeAttribute?.('data-ext-rendered'); } catch { }
+        try { container.replaceChildren?.(); } catch { }
+      }
+    }
+
+    function destroy() {
+      disposed = true;
+      unmount();
+    }
+
     return {
       load,
       render,
       save,
+      unmount,
+      destroy,
       setActiveProvider: (key) => {
+        if (disposed) return;
         if (activeProviderKey === key && !detectState.providerKey) return;
+        cancelDetectSearchRaf();
+        resetDetectFilterMemo();
         activeProviderKey = key;
         render();
       },
@@ -3196,13 +3352,29 @@ const {
         providerCount: workingProviders.length,
         renderCount,
         lastRenderSkipped,
-        inPlacePatchCount
+        inPlacePatchCount,
+        disposed,
+        hasPendingDetectRaf: Boolean(detectSearchRafId),
+        hasGlobalListeners: Boolean(outsideClickCleanup),
+        detectFilterStats: {
+          precomputeCount: detectFilterMemo.precomputeCount,
+          cacheHits: detectFilterMemo.cacheHits,
+          gridRenderCount: detectFilterMemo.gridRenderCount
+        }
       })
     };
   }
 
-  return {
+  const exported = {
     createExternalModelsController,
-    buildExternalModelsCenterCss
+    buildExternalModelsCenterCss,
+    prepareDetectEntriesSearchIndex,
+    filterDetectEntries
   };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+
+  return exported;
 })();

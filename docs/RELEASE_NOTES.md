@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.82 - 2026-12-21
+
+### 简体中文
+- 优化「上下文汇总」全页与左栏导航的后台隐藏态零唤醒休眠、计算样式采样缓存与百场会话账本聚合记忆化. 在窗口隐藏态挂起左栏宿主观察器、主题与尺寸观察器的同步重排并在恢复可见时单帧合并补刷, 为左栏官方导航项样式对齐引入同主题同参考节点尺寸快照缓存以消除重复 `getComputedStyle` 强制回流, 并为全页搜索提供单帧 `requestAnimationFrame` 合并与会话账本富化、统计和排序三层签名记忆化加速.
+- 升级右侧辅助面板页签共存快切控制器的隐藏态休眠、挂载状态签名短路与无障碍微过渡. 在窗口隐藏态暂停页签栏观察器并在恢复可见时单帧补刷, 当页签挂载与激活态签名未变时跳过冗余 DOM 属性重写, 同时加固页签与快切胶囊的合成层微过渡、键盘焦点高亮及减少动态效果静默规则.
+- 提速「模型提供方」远端模型检测列表预计算搜索与保焦点局部刷新. 为远端检测出的数百个候选模型预计算规范化搜索串并缓存筛选结果, 输入搜索词时通过单帧 `requestAnimationFrame` 原地刷新检测网格以保持输入框焦点与光标零丢失, 并彻底清理样式表中的紫色回退色值.
+
+### English
+- Accelerated the **Context Summary** full page and left-sidebar entry with zero-wake observer hibernation while `document.visibilityState === 'hidden'`, single-frame visibility resume flushing, 2000ms computed-style snapshot caching to eliminate redundant `getComputedStyle` forced reflows, and 3-tier signature memoization across `800+` session enrichment, aggregation, and sorting.
+- Upgraded the right-side **Auxiliary Panel Quick-Switch** controller with hidden-state `MutationObserver` / `ResizeObserver` suspension, active-tab state-signature dirty-checking to skip no-op DOM attribute writes, and `opacity` / `transform` micro-transitions with `:focus-visible` and `prefers-reduced-motion` support.
+- Optimized **Model Providers** remote model discovery filtering via precomputed normalized search keys, result memoization, focus-preserving single-frame `requestAnimationFrame` grid updates, and complete removal of `#7c5cff` purple fallback tokens.
+
 ## v1.0.81 - 2026-12-21
 
 ### 简体中文
