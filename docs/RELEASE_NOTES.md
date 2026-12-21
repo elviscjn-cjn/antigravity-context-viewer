@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.91 - 2026-12-21
+
+### 简体中文
+- 修复同周期上游配额快照微幅回弹导致的周与 5H 额度账本假跨重置虚高及每日对比棘轮复计问题 (#419, #420). 在 `meter-quota-ledger.js`、`meter-task-quota.js` 与 `daily-usage-compare.js` 中引入 v2 同周期低水位追踪 (`cycle_min_fraction` / `cycle_min_ts_ms`) 与 5 分钟同 `resetAtMs` 重置临界滞后保护, 严格区分真实重置、`>5pp` 合法恢复与 `<=5pp` 多副本抖动回弹, 并将整周等效 Token 容量估算升级为同周期单调上包络端点对齐以消除分母重复计费低估. 感谢 @Leon40818 贡献.
+- 新增旧版 v1 配额槽位账本与 `daily_usage_compare_v1.json` 基于原始边界快照的受控幂等自愈闭环 (#419, #420). 支持在查询、导出与首次写同步时自动从 `quota_boundary_snapshots` 校准历史虚高记录并原子升级至 `accountingVersion: 2`, 严格遵守 14 天保留窗口、头尾 30 分钟截断守卫与防旧日复活约束.
+- 修复 52 周经典热力图跨年首月不足 3 列时吞掉次月坐标标签的问题 (#419, #420). 在完整与精简热力图中自动跳过过窄的首列残留月标签, 确保跨年窗口完整显示 `1月` 至 `12月` 全部月份坐标且零重叠.
+
+### English
+- Fixed weekly and 5H quota ledger false-reset inflation and daily-comparison ratchet double-counting caused by same-cycle upstream fraction rebounds (#419, #420). Introduced v2 same-cycle low-watermark tracking (`cycle_min_fraction` / `cycle_min_ts_ms`) and 5-minute rollover-lag guards across `meter-quota-ledger.js`, `meter-task-quota.js`, and `daily-usage-compare.js`, strictly distinguishing real cycle resets and `>5pp` recoveries from `<=5pp` replica oscillations while aligning weekly equivalent token capacity estimates to the same-cycle upper monotonic envelope. Thanks to @Leon40818.
+- Added idempotent v1-to-v2 self-healing reconciliation for legacy SQLite quota slots and `daily_usage_compare_v1.json` backed by raw `quota_boundary_snapshots` (#419, #420), honoring the 14-day retention window, 30-minute head/tail truncation guards, and zero stale-day resurrection.
+- Fixed the 52-week classic heatmap month axis skipping the first full month (e.g., missing January) when the leading partial month spans fewer than 3 columns across both full and compact views (#419, #420).
+
 ## v1.0.90 - 2026-12-21
 
 ### 简体中文

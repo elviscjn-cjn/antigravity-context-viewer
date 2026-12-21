@@ -378,19 +378,15 @@
       colsBox._cellPool = pool;
     }
 
-    const monthMarkers = [];
+    const rawMonthStarts = [];
     let lastM = -1;
-    let lastCol = -10;
 
     for (let c = 0; c < 52; c++) {
       const colCells = pool[c];
       const slice = list.slice(c * 7, (c + 1) * 7);
       const mNum = slice[0].date.getMonth() + 1;
       if (mNum !== lastM) {
-        if (c - lastCol >= 3 && 52 - c >= 2) {
-          monthMarkers.push({ month: mNum, colIdx: c });
-          lastCol = c;
-        }
+        rawMonthStarts.push({ month: mNum, colIdx: c });
         lastM = mNum;
       }
 
@@ -418,6 +414,17 @@
         }
         cell.setAttribute('data-date', item.key);
         cell.setAttribute('data-tokens', String(item.tokens));
+      }
+    }
+
+    const monthMarkers = [];
+    const monthStartIdx = rawMonthStarts.length > 1 && rawMonthStarts[1].colIdx < 3 ? 1 : 0;
+    let lastCol = -10;
+    for (let i = monthStartIdx; i < rawMonthStarts.length; i++) {
+      const mm = rawMonthStarts[i];
+      if (mm.colIdx - lastCol >= 3 && 52 - mm.colIdx >= 2) {
+        monthMarkers.push(mm);
+        lastCol = mm.colIdx;
       }
     }
 
@@ -7766,9 +7773,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           st.opts.onSelectDate?.(null, null);
         }
 
-        const monthMarkers = [];
+        const rawMonthStarts = [];
         let lastM = -1;
-        let lastCol = -10;
         const rovingEntries = [];
 
         for (let c = 0; c < 52; c++) {
@@ -7778,10 +7784,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const slice = list.slice(c * 7, (c + 1) * 7);
           const mNum = slice[0].date.getMonth() + 1;
           if (mNum !== lastM) {
-            if (c - lastCol >= 3 && 52 - c >= 2) {
-              monthMarkers.push({ month: mNum, colIdx: c });
-              lastCol = c;
-            }
+            rawMonthStarts.push({ month: mNum, colIdx: c });
             lastM = mNum;
           }
 
@@ -7824,6 +7827,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         }
 
         if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_classic');
+
+        const monthMarkers = [];
+        const monthStartIdx = rawMonthStarts.length > 1 && rawMonthStarts[1].colIdx < 3 ? 1 : 0;
+        let lastCol = -10;
+        for (let i = monthStartIdx; i < rawMonthStarts.length; i++) {
+          const mm = rawMonthStarts[i];
+          if (mm.colIdx - lastCol >= 3 && 52 - mm.colIdx >= 2) {
+            monthMarkers.push(mm);
+            lastCol = mm.colIdx;
+          }
+        }
 
         monthMarkers.forEach(mm => {
           const lbl = doc.createElement('span');
