@@ -27,7 +27,7 @@
 
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
-<p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
+<p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
 
 <p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/hero.webp" width="1040" alt="同一会话的精简概览和十二卡工作台" /></a></p>
 
@@ -278,6 +278,17 @@ antigravity-context-viewer/
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
 - **安全软件告警与免杀软降级**：因约 15 KB 的未数字签名原生程序调用了窗口前景控制 API，部分杀毒引擎可能触发启发式提示. 若不希望保留 `.exe` 或被拦截，无需关闭安全软件，直接删除 `scripts/cli-window-helper.exe` 或 `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe` 即可，`lib/meter-cli-launcher.js` 会自动降级为标准控制台 `cmd.exe /d /k`，CLI 功能照常工作.
+
+---
+
+<a id="contributing"></a>
+
+## 参与共建与 PR 规范 (Contributing)
+
+我们非常欢迎每一位用户与开发者参与建设, 不管是一条真实的使用反馈还是一份扎实的代码提交, 都会被认真对待:
+
+- **提 Issue 与功能建议（无需懂代码）**: 日常使用中遇到的任何异常、交互别扭或新点子, 欢迎随时在 [Issues](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues) 或 [#161 综合留言板](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161) 反馈.
+- **提交 Pull Request（先阅读规范再动笔）**: 为了对所有用户的客户端稳定性负责, 准备提交代码前请务必先认真阅读 **[`CONTRIBUTING.md`（参与共建与 PR 准入指南）](CONTRIBUTING.md)** 与 [`AGENTS.md`](AGENTS.md). 开发自测期间请先挂 **Draft PR**, 完成自动化测试、21 国多语言与清洁度自检后再切换为 **Ready for review** 进入正式评审（如遇 `lib/meter-renderer.js` 构建产物冲突无需手工硬解, 合入时维护者会统一重编）. 所有合入贡献均会在 Release Notes 与下方贡献者墙永久署名致谢.
 
 ---
 
