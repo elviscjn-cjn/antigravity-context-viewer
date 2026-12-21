@@ -380,6 +380,7 @@
     let initRafId = null;
     let pendingWheelDelta = 0;
     let pendingThemeSync = false;
+    let deferredWhileHidden = false;
     const perfStats = {
       rafScheduled: 0,
       rafExecuted: 0,
@@ -529,6 +530,10 @@
     const scheduleUpdate = (opts = {}) => {
       if (handle.disposed) return;
       if (opts.syncTheme) pendingThemeSync = true;
+      if (doc?.hidden === true && pendingWheelDelta === 0) {
+        deferredWhileHidden = true;
+        return;
+      }
       const raf = getRaf();
       if (!raf) {
         flushPendingFrame();
@@ -691,7 +696,13 @@
     const onThemeChange = () => {
       if (!handle.disposed) scheduleUpdate({ syncTheme: true });
     };
+    const onVisibilityChange = () => {
+      if (handle.disposed || doc?.hidden === true || !deferredWhileHidden) return;
+      deferredWhileHidden = false;
+      scheduleUpdate({ syncTheme: pendingThemeSync });
+    };
     win?.addEventListener?.('ag-host-theme-palette-change', onThemeChange);
+    doc?.addEventListener?.('visibilitychange', onVisibilityChange);
 
     let resizeObs = null;
     if (typeof ResizeObserver === 'function') {
@@ -730,6 +741,8 @@
         unbindWin();
         if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; }
         win?.removeEventListener?.('ag-host-theme-palette-change', onThemeChange);
+        doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+        deferredWhileHidden = false;
         stripEl.removeEventListener('scroll', onScroll);
         stripEl.removeEventListener('wheel', onWheel);
         stripEl.removeEventListener('focusin', onFocusIn);

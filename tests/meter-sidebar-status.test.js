@@ -978,6 +978,42 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   while (rafQueue.length) rafQueue.shift()();
   assert.equal(clampStrip.scrollLeft, 70, 'same-frame reverse wheel after overshoot must clamp at maxScroll (150 - 80 = 70)');
   clampHandle.dispose();
+
+  // Hidden-document guard (CONTRIBUTING #4): suspend non-essential rAF repaints while doc.hidden === true, flush on visibility restore
+  const visListeners = [];
+  const hiddenDoc = {
+    hidden: false,
+    head: doc.head,
+    documentElement: doc.documentElement,
+    getElementById: (id) => doc.getElementById(id),
+    createElement: (tag) => doc.createElement(tag),
+    addEventListener(type, fn) { if (type === 'visibilitychange') visListeners.push(fn); },
+    removeEventListener(type, fn) {
+      if (type !== 'visibilitychange') return;
+      const i = visListeners.indexOf(fn);
+      if (i >= 0) visListeners.splice(i, 1);
+    }
+  };
+  const hiddenStrip = doc.createElement('div');
+  hiddenStrip.ownerDocument = hiddenDoc;
+  hiddenStrip.scrollWidth = 360;
+  hiddenStrip.clientWidth = 180;
+  hiddenStrip.scrollLeft = 0;
+  const hiddenHandle = AGHStripNav.enhanceHorizontalStrip(hiddenStrip, { doc: hiddenDoc, win: winStub, showButtons: false });
+  while (rafQueue.length) rafQueue.shift()();
+  const beforeHiddenStats = hiddenHandle.getPerfStats();
+  hiddenDoc.hidden = true;
+  hiddenStrip.scrollLeft = 40;
+  hiddenHandle.scheduleUpdate();
+  assert.equal(rafQueue.length, 0, 'hidden document must not schedule rAF repaints');
+  assert.equal(hiddenHandle.getPerfStats().rafScheduled, beforeHiddenStats.rafScheduled);
+  hiddenDoc.hidden = false;
+  for (const fn of [...visListeners]) fn();
+  assert.equal(rafQueue.length, 1, 'visibilitychange back to visible must flush deferred repaint once');
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(hiddenStrip.getAttribute('data-overflow-left'), 'true');
+  hiddenHandle.dispose();
+  assert.equal(visListeners.length, 0, 'dispose must remove visibilitychange listener');
   // Sidebar filter bar must preserve negative RTL scrollLeft on rebuild and dispose wheel listener on remove
   const sidebarSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/sidebar-status.js'), 'utf8');
   assert.match(sidebarSrc, /if\s*\(\s*prevScrollLeft\s*!==\s*0\s*\)/);

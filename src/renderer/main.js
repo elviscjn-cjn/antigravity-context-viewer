@@ -2231,6 +2231,7 @@
   let sessionViewsFindBarObserver = null;
   let sessionViewsFindBarObservedRoot = null;
   let sessionViewsLastFindBarVisible = false;
+  let sessionViewsLastFindBarEl = null;
   let sessionViewsScrollListenersBound = false;
   let sessionViewsAppliedInset = null;
   let studioSessionActive = false;
@@ -55357,7 +55358,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
         }
       }
-      if (!barEl || !barEl.isConnected) return null;
+      if (!barEl || !barEl.isConnected) {
+        sessionViewsLastFindBarEl = null;
+        return null;
+      }
+      sessionViewsLastFindBarEl = barEl;
       if (barEl.hidden || barEl.getAttribute?.('aria-hidden') === 'true') return null;
       if (typeof getComputedStyle === 'function') {
         try {
@@ -55733,13 +55738,29 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       sessionViewsFindBarObserver = null;
       sessionViewsFindBarObservedRoot = findWatchRoot;
       if (findWatchRoot) {
+        const FIND_BAR_SEL = '[data-testid="find-bar-match-count"], [data-testid="find-bar"], [data-testid="conversation-find-bar"]';
         const isFindBarCandidateNode = (node) => {
           if (!node || node.nodeType !== 1) return false;
           try {
-            if (typeof node.matches === 'function' && node.matches('[data-testid="find-bar-match-count"], [data-testid="find-bar"], [data-testid="conversation-find-bar"]')) {
+            if (typeof node.matches === 'function' && node.matches(FIND_BAR_SEL)) {
               return true;
             }
-            if (typeof node.querySelector === 'function' && node.querySelector('[data-testid="find-bar-match-count"], [data-testid="find-bar"], [data-testid="conversation-find-bar"]')) {
+            if (node.childElementCount > 0 && typeof node.querySelector === 'function' && node.querySelector(FIND_BAR_SEL)) {
+              return true;
+            }
+          } catch { }
+          return false;
+        };
+        const isFindBarAttributeTarget = (target) => {
+          if (!target || target.nodeType !== 1) return false;
+          try {
+            if (sessionViewsLastFindBarEl && (target === sessionViewsLastFindBarEl || target.contains?.(sessionViewsLastFindBarEl))) {
+              return true;
+            }
+            if (typeof target.matches === 'function' && target.matches(FIND_BAR_SEL)) {
+              return true;
+            }
+            if (typeof target.closest === 'function' && target.closest('[data-testid="find-bar"], [data-testid="conversation-find-bar"]')) {
               return true;
             }
           } catch { }
@@ -55747,7 +55768,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         };
         try {
           sessionViewsFindBarObserver = new MutationObserver((mutations) => {
-            if (state.disposed || wsActiveDragging) return;
+            if (state.disposed || wsActiveDragging || (typeof document !== 'undefined' && document.hidden)) return;
             let relevant = false;
             for (const m of mutations) {
               if (m.type === 'childList') {
@@ -55756,19 +55777,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 }
                 if (!relevant) {
                   for (const n of m.removedNodes || []) {
-                    if (isFindBarCandidateNode(n)) { relevant = true; break; }
+                    if ((sessionViewsLastFindBarEl && (n === sessionViewsLastFindBarEl || n.contains?.(sessionViewsLastFindBarEl))) || isFindBarCandidateNode(n)) {
+                      relevant = true;
+                      break;
+                    }
                   }
                 }
-              } else if (m.type === 'attributes' && (sessionViewsLastFindBarVisible || isFindBarCandidateNode(m.target))) {
+              } else if (m.type === 'attributes' && isFindBarAttributeTarget(m.target)) {
                 relevant = true;
               }
               if (relevant) break;
             }
             if (!relevant && sessionViewsLastFindBarVisible) {
-              const stillThere = Boolean(
-                findWatchRoot.querySelector?.('[data-testid="find-bar-match-count"], [data-testid="find-bar"], [data-testid="conversation-find-bar"]')
-              );
-              if (!stillThere) relevant = true;
+              if (!sessionViewsLastFindBarEl || !sessionViewsLastFindBarEl.isConnected) {
+                relevant = true;
+              }
             }
             if (relevant) scheduleSessionViewsPosition();
           });
@@ -57855,6 +57878,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     sessionViewsFindBarObserver = null;
     sessionViewsFindBarObservedRoot = null;
     sessionViewsLastFindBarVisible = false;
+    sessionViewsLastFindBarEl = null;
     sessionViewsObservedEls = [];
     try { sessionTabsHostEl?.remove?.(); } catch { }
     sessionTabsHostEl = null;
