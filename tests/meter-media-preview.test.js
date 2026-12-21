@@ -2035,10 +2035,35 @@ test('Wave R2: real Chromium JS Flex full-width portrait masonry (4-up 2-col & 5
     bHost.shadowRoot.querySelector('.ag-gal-card').click();
     await waitFrames(2);
 
+    // 7. Lazy-load portrait masonry stability: late-arriving varied aspects must NOT hop existing cards across columns
+    const lazyP = document.createElement('p');
+    lazyP.id = 'p-lazy-masonry';
+    lazyP.innerHTML = Array.from({ length: 9 }, (_, i) => '<a href="file:///D:/pix/lz' + i + '.svg">lz' + i + '.svg</a>').join(' ');
+    document.getElementById('resp').insertBefore(lazyP, document.querySelector('.spacer'));
+    lazyP.scrollIntoView();
+    await new Promise(r => setTimeout(r, 260));
+    await waitFrames(4);
+    const lazyHost = lazyP.nextElementSibling;
+    const lazySr = lazyHost?.shadowRoot;
+    const snapshotCols = () => lazySr ? Array.from(lazySr.querySelectorAll('.ag-gal-masonry-col')).map(c =>
+      Array.from(c.querySelectorAll('.ag-gal-card')).map(el => el.querySelector('bdi')?.textContent || '')
+    ) : [];
+    const colsBefore = snapshotCols();
+    // Simulate a late card reporting a dramatically taller aspect (0.42) without width change
+    const lateCard = lazySr?.querySelectorAll('.ag-gal-card')[5];
+    const lateImg = lateCard?.querySelector('.ag-gal-media-box > img');
+    if (lateImg) {
+      lateImg.src = 'data:image/svg+xml;base64,' + btoa(makeSvg(300, 720));
+      await new Promise(r => setTimeout(r, 60));
+      await waitFrames(4);
+    }
+    const colsAfter = snapshotCols();
+    const lazyColsStable = colsBefore.length >= 2 && JSON.stringify(colsBefore) === JSON.stringify(colsAfter);
+
     lb.dispose();
     return {
       mermaidDelta, columnCountCss, p4Metrics, p5Metrics, singleDeltas,
-      initCard01H, maxHeightDrift, clsTotal, skeletonIntact, liClicks
+      initCard01H, maxHeightDrift, clsTotal, skeletonIntact, liClicks, lazyColsStable
     };
   })()`);
 
@@ -2064,4 +2089,5 @@ test('Wave R2: real Chromium JS Flex full-width portrait masonry (4-up 2-col & 5
   assert.equal(report.clsTotal, 0, `CLS must be 0 during scroll, got ${report.clsTotal}`);
   assert.equal(report.skeletonIntact, true, 'skeleton DOM must never be destroyed during scroll');
   assert.equal(report.liClicks, 0, 'gallery card click must not bubble to parent li');
+  assert.equal(report.lazyColsStable, true, 'late-arriving portrait aspect must NOT hop cards across masonry columns');
 });

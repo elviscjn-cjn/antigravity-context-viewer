@@ -1033,7 +1033,10 @@
         host.removeAttribute('data-panel-tone');
       }
       try { options.syncThemeTarget?.(host); } catch { }
-      if (typeof options.getAccent === 'function' && !host.style.getPropertyValue('--ag-host-accent')) {
+      const rootAccent = typeof document !== 'undefined' ? document.documentElement?.style?.getPropertyValue?.('--ag-host-accent') : '';
+      if (rootAccent) {
+        if (host.style.getPropertyValue('--ag-host-accent')) host.style.removeProperty('--ag-host-accent');
+      } else if (typeof options.getAccent === 'function') {
         const accent = options.getAccent();
         if (accent) host.style.setProperty('--ag-host-accent', accent);
       }
@@ -2295,10 +2298,11 @@
       }
       pending.set(target, async () => {
         const data = await readMedia({ path: item.path }).catch(() => null);
-        if (!image.isConnected) return;
+        if (!image.isConnected || !target.isConnected) return;
         const src = imageSource(data);
         if (src) {
           writeThumbCache(thumbCache, item.path, src);
+          if (target.dataset.thumbUnloaded === 'true') return;
           image.src = src;
         } else if (caption) caption.textContent = reasonMessage(t, data);
       });
@@ -2539,15 +2543,19 @@
     function findScrollRoot(node) {
       if (!node || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return null;
       let cur = node.parentElement;
+      let firstScrollableCandidate = null;
       while (cur && cur !== document.body && cur !== document.documentElement) {
         try {
           const cs = window.getComputedStyle(cur);
           const oy = cs?.overflowY || cs?.overflow || '';
-          if (/(?:auto|scroll|overlay)/.test(oy)) return cur;
+          if (/(?:auto|scroll|overlay)/.test(oy)) {
+            if (!firstScrollableCandidate) firstScrollableCandidate = cur;
+            if (cur.clientHeight > 0 && cur.scrollHeight > cur.clientHeight + 2) return cur;
+          }
         } catch { }
         cur = cur.parentElement;
       }
-      return null;
+      return firstScrollableCandidate;
     }
 
     function createVisibilityObserver(rootEl) {
@@ -2647,6 +2655,8 @@
       let lastLayoutTier = '';
       let lastAspectSig = '';
       let lastMasonrySig = '';
+      let lockedMasonryCols = 0;
+      let lockedMasonryCardCols = null;
 
       function measureContainerWidth() {
         return measureAvailablePanelWidth(host);
@@ -2673,6 +2683,8 @@
         }
         masonryRow.remove();
         lastMasonrySig = '';
+        lockedMasonryCols = 0;
+        lockedMasonryCardCols = null;
       }
 
       function relayout(force = false) {
@@ -2710,11 +2722,41 @@
           strip.dataset.masonry = 'true';
           strip.style.setProperty('--ag-gal-masonry-cols', String(plan.masonryCols));
           const colW = Math.max(120, (width - gap * Math.max(0, plan.masonryCols - 1)) / plan.masonryCols);
-          const { columns, boxHeights } = assignMasonryColumns(cardList.length, aspects, plan.masonryCols, colW);
-          const masonrySig = plan.masonryCols + ':' + columns.map(col => col.join(',')).join('|');
-
           let masonryRow = strip.querySelector('.ag-gal-masonry-row');
-          if (!masonryRow || masonrySig !== lastMasonrySig) {
+          const { columns, boxHeights } = assignMasonryColumns(cardList.length, aspects, plan.masonryCols, colW);
+
+          // Keep column assignments stable once mounted with the same column count so lazy-loading images
+          // during scroll NEVER hop across columns or trigger replaceChildren() reflow!
+          if (masonryRow && lockedMasonryCols === plan.masonryCols && Array.isArray(lockedMasonryCardCols)) {
+            const existingCols = Array.from(masonryRow.children).filter(c => c.classList?.contains('ag-gal-masonry-col'));
+            if (existingCols.length === plan.masonryCols) {
+              if (cardList.length > lockedMasonryCardCols.length) {
+                // Append newly expanded cards greedily into shortest existing column without moving prior cards
+                const colH = new Array(plan.masonryCols).fill(0);
+                for (let i = 0; i < lockedMasonryCardCols.length; i++) {
+                  const c = lockedMasonryCardCols[i];
+                  if (c >= 0 && c < plan.masonryCols) colH[c] += (boxHeights[i] || 220) + 46;
+                }
+                for (let i = lockedMasonryCardCols.length; i < cardList.length; i++) {
+                  let best = 0;
+                  for (let c = 1; c < plan.masonryCols; c++) {
+                    if (colH[c] < colH[best]) best = c;
+                  }
+                  lockedMasonryCardCols.push(best);
+                  colH[best] += (boxHeights[i] || 220) + 46;
+                  const entry = cardList[i];
+                  if (entry && entry.target.parentElement !== existingCols[best]) existingCols[best].append(entry.target);
+                }
+              }
+            } else {
+              masonryRow = null;
+            }
+          } else {
+            masonryRow = masonryRow || null;
+          }
+
+          if (!masonryRow || lockedMasonryCols !== plan.masonryCols || !Array.isArray(lockedMasonryCardCols) || lockedMasonryCardCols.length !== cardList.length) {
+            const masonrySig = plan.masonryCols + ':' + columns.map(col => col.join(',')).join('|');
             if (!masonryRow) {
               masonryRow = element('div');
               masonryRow.className = 'ag-gal-masonry-row';
@@ -2723,11 +2765,13 @@
               else strip.prepend(masonryRow);
             }
             const colEls = [];
+            const cardColMap = new Array(cardList.length).fill(0);
             for (let c = 0; c < columns.length; c++) {
               const colEl = element('div');
               colEl.className = 'ag-gal-masonry-col';
               colEl.dataset.masonryCol = String(c);
               for (const idx of columns[c]) {
+                cardColMap[idx] = c;
                 const entry = cardList[idx];
                 if (entry) colEl.append(entry.target);
               }
@@ -2735,6 +2779,8 @@
             }
             masonryRow.replaceChildren(...colEls);
             lastMasonrySig = masonrySig;
+            lockedMasonryCols = plan.masonryCols;
+            lockedMasonryCardCols = cardColMap;
           }
 
           for (let i = 0; i < cardList.length; i++) {
@@ -2811,6 +2857,8 @@
         lastLayoutCount = -1;
         lastAspectSig = '';
         lastMasonrySig = '';
+        lockedMasonryCols = 0;
+        lockedMasonryCardCols = null;
         strip.replaceChildren();
       }
 
