@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">Установка</a> &nbsp; · &nbsp; <a href="#tour">Обзор</a> &nbsp; · &nbsp; <a href="#configure">Настройка</a> &nbsp; · &nbsp; <a href="#agents">Установка ИИ</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Релизы</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/hero.webp" width="1040" alt="Компактный обзор и Полная студия из 12 карточек для одной сессии" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp" width="1040" alt="Компактный обзор и Полная студия из 12 карточек для одной сессии" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@
 
 Следите за 5-минутным таймером кэша и запасом до порога сжатия 97%. Открывайте Анатомию контекста для чтения навыков, правил и файлов, выделяйте интервалы в Потоке ходов и настраивайте 12 карточек Полной студии с локальной передачей.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-context.webp" width="960" alt="От объёма контекста до исходного текста" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp" width="960" alt="От объёма контекста до исходного текста" /></a></p>
 
 ### 02　Оцените запас квоты до сброса
 
 Сравнивайте 5-часовые и недельные пулы с локальной оценкой остатка токенов и времени исчерпания. Проверяйте снимки Pro/Ultra, правила переключения и скорость генерации моделей.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-usage-quota.webp" width="960" alt="Оцените запас квоты до сброса" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp" width="960" alt="Оцените запас квоты до сброса" /></a></p>
 
 ### 03　От одного дня к конкретной сессии
 
 Выберите дату на 8-недельном календаре и фильтруйте архив по проекту, инструменту, навыку или команде. Сопоставляйте состав токенов, время ожидания и инструментов, журнал кэша, оценку по API и реальную цену подписки.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-analytics-cost.webp" width="960" alt="От одного дня к конкретной сессии" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp" width="960" alt="От одного дня к конкретной сессии" /></a></p>
 
 ### 04　Три взгляда на месячную динамику
 
 Дневные столбцы показывают всплески, недельные гребни сравнивают дни недели, а круговой циферблат выделяет пиковые даты. Все пять цветов тепловой карты настраиваются отдельно.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-monthly-charts.webp" width="960" alt="Три взгляда на месячную динамику" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp" width="960" alt="Три взгляда на месячную динамику" /></a></p>
 
 ### 05　Продолжайте работу прямо из ответа
 
 Сворачивайте длинный код, открывайте файлы в проводнике или создавайте ветку от завершённого хода. Экспортируйте выбранные ходы в Markdown, PDF или HTML и следите за параллельными CLI-сессиями в cli-ui.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-interactions.webp" width="960" alt="Продолжайте работу прямо из ответа" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp" width="960" alt="Продолжайте работу прямо из ответа" /></a></p>
 
 ### 06　Настройте пространство под себя
 
 Сохраняйте независимые пресеты для Компактного и Полного режимов. Управляйте лимитами моделей, локальным прокси без TUN, восстановлением после сжатия, защитой от обновлений и 21 языком.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/feature-settings.webp" width="960" alt="Настройте пространство под себя" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp" width="960" alt="Настройте пространство под себя" /></a></p>
 
 <details>
 <summary><b>Открыть полную галерею интерфейса</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ru/overview-grid.webp" width="100%" alt="Все экраны функций" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp" width="100%" alt="Все экраны функций" /></a>
 
 </details>
 

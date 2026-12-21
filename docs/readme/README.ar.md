@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">التثبيت</a> &nbsp; · &nbsp; <a href="#tour">جولة الميزات</a> &nbsp; · &nbsp; <a href="#configure">مرجع الإعدادات</a> &nbsp; · &nbsp; <a href="#agents">تثبيت عبر AI</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">الإصدارات</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/hero.webp" width="1040" alt="العرض المضغوط والاستوديو الكامل للجلسة نفسها" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp" width="1040" alt="العرض المضغوط والاستوديو الكامل للجلسة نفسها" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@
 
 راقب مؤقت الذاكرة المؤقتة لخمس دقائق والهامش دون حد 97%. افتح تشريح السياق لقراءة المهارات والقواعد والملفات، وحدد فترة في تدفق الطلبات، وخصّص البطاقات الاثنتي عشرة مع نسخ التسليم محلياً.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-context.webp" width="960" alt="تتبع الطلب من السياق حتى المصدر" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp" width="960" alt="تتبع الطلب من السياق حتى المصدر" /></a></p>
 
 ### 02　تحقق من كفاية حصتك قبل التجديد
 
 قارن بين رصيد 5 ساعات والأسبوعي مع تقديرات محلية للرموز المتبقية وموعد النفاد. راجع لقطات حسابات Pro وUltra وقواعد التبديل وقارن زمن أول رمز بسرعة البث.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-usage-quota.webp" width="960" alt="تحقق من كفاية حصتك قبل التجديد" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp" width="960" alt="تحقق من كفاية حصتك قبل التجديد" /></a></p>
 
 ### 03　من يوم مزدحم إلى جلسة محددة
 
 اختر يوماً من تقويم ثمانية أسابيع وصفّ الأرشيف حسب المشروع أو الأداة أو المهارة أو الأمر. قارن تركيبة الرموز بأوقات الانتظار والأدوات، وراجع سجلات المؤقتة وقيمة API وسعر الاشتراك.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-analytics-cost.webp" width="960" alt="من يوم مزدحم إلى جلسة محددة" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp" width="960" alt="من يوم مزدحم إلى جلسة محددة" /></a></p>
 
 ### 04　اقرأ الشهر بثلاث طرق مختلفة
 
 الأعمدة اليومية لكشف الذروات، والمنحنيات الأسبوعية لمقارنة أيام الأسبوع، والقرص الدائري لاكتشاف أكثر الأيام نشاطاً. خصّص ألوان الخريطة الحرارية الخمسة بشكل مستقل.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-monthly-charts.webp" width="960" alt="اقرأ الشهر بثلاث طرق مختلفة" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp" width="960" alt="اقرأ الشهر بثلاث طرق مختلفة" /></a></p>
 
 ### 05　واصل العمل مباشرة من أي رد
 
 اطوِ مقاطع الكود الطويلة، واعثر على الملفات، وتفرّع من أي جولة مكتملة. صدّر الجولات المختارة بصيغة Markdown أو PDF أو HTML وتابع جلسات CLI المتوازية في cli-ui.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-interactions.webp" width="960" alt="واصل العمل مباشرة من أي رد" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp" width="960" alt="واصل العمل مباشرة من أي رد" /></a></p>
 
 ### 06　اضبط مساحة العمل كما تفضل
 
 احفظ إعدادات مسبقة منفصلة للوضعين المضغوط والكامل. أدر حدود النماذج والوكيل المحلي بدون TUN واستعادة السياق بعد الضغط والتعافي بعد التحديثات و21 لغة.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/feature-settings.webp" width="960" alt="اضبط مساحة العمل كما تفضل" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp" width="960" alt="اضبط مساحة العمل كما تفضل" /></a></p>
 
 <details>
 <summary><b>افتح معرض الواجهة الكامل عالي الدقة</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ar/overview-grid.webp" width="100%" alt="جميع شاشات الميزات" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp" width="100%" alt="جميع شاشات الميزات" /></a>
 
 </details>
 

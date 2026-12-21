@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">설치</a> &nbsp; · &nbsp; <a href="#tour">기능 둘러보기</a> &nbsp; · &nbsp; <a href="#configure">설정 요약</a> &nbsp; · &nbsp; <a href="#agents">AI 설치</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">릴리스</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/hero.webp" width="1040" alt="동일 세션의 컴팩트 보기와 12카드 풀 스튜디오" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp" width="1040" alt="동일 세션의 컴팩트 보기와 12카드 풀 스튜디오" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@
 
 컴팩트 요약에서 5분 캐시 타이머와 97% 압축선 여유를 확인하세요. 컨텍스트 해부에서 스킬·규칙·파일 원문을 읽고, 턴 스트림에서 구간을 선택하며, 12카드 풀 스튜디오에서 레이아웃 저장과 로컬 인계 프롬프트 복사를 지원합니다.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-context.webp" width="960" alt="컨텍스트 점유에서 원문까지 추적" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp" width="960" alt="컨텍스트 점유에서 원문까지 추적" /></a></p>
 
 ### 02　다음 초기화 전까지 할당량 점검
 
 5시간 및 7일 공유 풀을 비교하고 로컬 소비 이력으로 남은 토큰과 소진 시점을 추정합니다. Pro/Ultra 스냅샷과 계정 전환 규칙, 첫 토큰 지연 및 스트리밍 속도를 한눈에 비교합니다.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-usage-quota.webp" width="960" alt="다음 초기화 전까지 할당량 점검" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp" width="960" alt="다음 초기화 전까지 할당량 점검" /></a></p>
 
 ### 03　특정 날짜의 사용량에서 세션으로 이동
 
 8주 캘린더에서 날짜를 고르고 프로젝트·도구·스킬·명령으로 필터링하세요. 토큰 구성과 대기·생성·도구 소요 시간을 비교하고, 캐시 내역·API 참고가치·결제 통화별 구독료를 관리합니다.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-analytics-cost.webp" width="960" alt="특정 날짜의 사용량에서 세션으로 이동" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp" width="960" alt="특정 날짜의 사용량에서 세션으로 이동" /></a></p>
 
 ### 04　월간 추세를 세 가지 시선으로 읽기
 
 일일 막대로 급증일을 찾고, 주간 리지라인으로 요일 패턴을 비교하며, 원형 캘린더로 최다 활동일을 확인하세요. 히트맵 5단계 색상은 칸마다 개별 조정됩니다.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-monthly-charts.webp" width="960" alt="월간 추세를 세 가지 시선으로 읽기" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp" width="960" alt="월간 추세를 세 가지 시선으로 읽기" /></a></p>
 
 ### 05　대화 안에서 바로 작업 이어가기
 
 긴 코드 블록 접기, 파일 위치 열기, 완료된 답변에서 새 대화 분기를 지원합니다. 선택한 턴을 Markdown·PDF·HTML로 내보내고 cli-ui로 병렬 터미널 세션을 모니터링합니다.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-interactions.webp" width="960" alt="대화 안에서 바로 작업 이어가기" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp" width="960" alt="대화 안에서 바로 작업 이어가기" /></a></p>
 
 ### 06　워크스페이스 맞춤 설정
 
 컴팩트와 풀 모드의 프리셋을 따로 저장하세요. 호스트 설정 안에서 모델별 예산, 로컬 프록시, 압축 후 컨텍스트 복원, 업데이트 복구 및 21개 언어를 관리할 수 있습니다.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/feature-settings.webp" width="960" alt="워크스페이스 맞춤 설정" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp" width="960" alt="워크스페이스 맞춤 설정" /></a></p>
 
 <details>
 <summary><b>전체 고해상도 UI 갤러리 열기</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ko/overview-grid.webp" width="100%" alt="전체 기능 화면" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp" width="100%" alt="전체 기능 화면" /></a>
 
 </details>
 
