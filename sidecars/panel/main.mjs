@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, fstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,10 +54,33 @@ const LEASE_HEARTBEAT_MS = 10000;
 const SNAPSHOT_TTL_FAST_MS = 15000;
 const SNAPSHOT_TTL_MEDIUM_MS = 30000;
 const SNAPSHOT_TTL_SLOW_MS = 60000;
+const READ_SINGLE_FLIGHT_WINDOW_MS = 350;
 const HOST_LIVENESS_INTERVAL_MS = 4000;
 const HOST_LIVENESS_MAX_MISSES = 4;
 const HOST_LIVENESS_PROBE_TIMEOUT_MS = 1500;
 const STANDALONE_MAX_BODY_BYTES = 1024 * 1024;
+const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
+  '/scan',
+  '/turn-state',
+  '/quota',
+  '/token-history',
+  '/accounts-overview',
+  '/get-settings',
+  '/modules-status',
+  '/cloudcode-context-status',
+  '/native-migration-status',
+  '/launcher-status',
+  '/host-guard-status',
+  '/runtime-info',
+  '/swarm-session-status',
+  '/anti-silence-nudge-status',
+  '/rehydrate-status',
+  '/autoguard-status',
+  '/enhance-status',
+  '/context-unlock-status',
+  '/host-theme',
+  '/host-install-path'
+]);
 const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/scan',
   '/turn-state',
@@ -364,6 +387,191 @@ export function removeOwnSidecarLease(leasePath, { pid = process.pid, instanceId
   } catch {
     return false;
   }
+}
+
+function stableSerializeReadKey(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableSerializeReadKey(item)).join(',')}]`;
+  }
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableSerializeReadKey(value[k])}`).join(',')}}`;
+}
+
+/**
+ * 短窗口只读 Single-Flight 合并缓存：
+ * 1. 同一键的并发只读请求复用单个在途 Promise，避免并发轮询重复读盘与重复 RPC；
+ * 2. 写操作不合并且调用 invalidate() 递增代次（epoch），彻底防止写前发起的慢读回填陈旧缓存；
+ * 3. 异常结果不写入短窗缓存，避免瞬时故障锁死后续重试。
+ */
+export function createSingleFlightReadCache({
+  defaultWindowMs = READ_SINGLE_FLIGHT_WINDOW_MS,
+  now = () => Date.now()
+} = {}) {
+  const cache = new Map();
+  const inFlight = new Map();
+  let epoch = 0;
+  const stats = {
+    executions: 0,
+    cacheHits: 0,
+    coalescedHits: 0,
+    invalidations: 0
+  };
+
+  const run = async (key, loader, {
+    ttlMs = defaultWindowMs,
+    bypassCache = false,
+    coalesceInFlight = true,
+    shouldCache = null
+  } = {}) => {
+    const safeTtlMs = Math.max(0, Number(ttlMs) || 0);
+    const currentNow = Number(now());
+
+    if (!bypassCache && safeTtlMs > 0) {
+      const hit = cache.get(key);
+      if (hit && (currentNow - hit.at) < safeTtlMs) {
+        stats.cacheHits += 1;
+        return hit.value;
+      }
+      if (hit) cache.delete(key);
+    }
+
+    if (!bypassCache && coalesceInFlight) {
+      const existing = inFlight.get(key);
+      if (existing) {
+        stats.coalescedHits += 1;
+        return existing;
+      }
+    }
+
+    const startEpoch = epoch;
+    stats.executions += 1;
+    let rawPromise;
+    try {
+      rawPromise = Promise.resolve(loader());
+    } catch (syncErr) {
+      rawPromise = Promise.reject(syncErr);
+    }
+    const promise = rawPromise
+      .then((value) => {
+        if (inFlight.get(key) === promise) inFlight.delete(key);
+        const allowStore = typeof shouldCache === 'function' ? Boolean(shouldCache(value)) : true;
+        if (epoch === startEpoch && safeTtlMs > 0 && allowStore) {
+          cache.set(key, { at: Number(now()), value });
+        }
+        return value;
+      }, (err) => {
+        if (inFlight.get(key) === promise) inFlight.delete(key);
+        throw err;
+      });
+
+    if (!bypassCache && coalesceInFlight) {
+      inFlight.set(key, promise);
+    }
+    return promise;
+  };
+
+  const invalidate = () => {
+    epoch += 1;
+    cache.clear();
+    inFlight.clear();
+    stats.invalidations += 1;
+  };
+
+  return {
+    run,
+    invalidate,
+    getStats: () => ({
+      ...stats,
+      epoch,
+      cacheSize: cache.size,
+      inFlightSize: inFlight.size
+    })
+  };
+}
+
+/**
+ * 判断标准输入是否来自父进程管道/套接字（排除交互 TTY、普通文件与 NUL / /dev/null 字符设备）。
+ */
+export function isParentPipeStdin(stdinStream = process.stdin) {
+  if (!stdinStream || stdinStream.isTTY) return false;
+  if (stdinStream !== process.stdin) return true;
+  try {
+    const st = fstatSync(0);
+    if (st.isFIFO() || st.isSocket()) return true;
+    if (process.platform === 'win32' && !st.isCharacterDevice() && !st.isFile() && !st.isDirectory()) {
+      return true;
+    }
+  } catch { }
+  return false;
+}
+
+/**
+ * 统一绑定 Sidecar 退出信号（SIGINT/SIGTERM/SIGHUP/IPC disconnect）与父进程 stdin 关闭事件，
+ * 并返回幂等 dispose() 用于清理监听器，杜绝孤儿残留与监听器泄漏。
+ */
+export function bindSidecarLifecycleSignals({
+  proc = process,
+  stdin = process.stdin,
+  watchStdin = null,
+  onSignalExit = null,
+  onParentStdinClosed = null
+} = {}) {
+  let triggered = false;
+  let disposed = false;
+  const fire = (kind, reason) => {
+    if (triggered || disposed) return;
+    triggered = true;
+    dispose();
+    if (kind === 'signal') {
+      if (typeof onSignalExit === 'function') onSignalExit(reason);
+    } else if (typeof onParentStdinClosed === 'function') {
+      onParentStdinClosed(reason);
+    }
+  };
+
+  const onSigTerm = () => fire('signal', 'SIGTERM');
+  const onSigInt = () => fire('signal', 'SIGINT');
+  const onSigHup = () => fire('signal', 'SIGHUP');
+  const onDisconnect = () => fire('parent', 'ipc_disconnect');
+  const onStdinEnd = () => fire('parent', 'stdin_end');
+  const onStdinClose = () => fire('parent', 'stdin_close');
+  const onStdinError = () => fire('parent', 'stdin_error');
+
+  proc?.once?.('SIGTERM', onSigTerm);
+  proc?.once?.('SIGINT', onSigInt);
+  if (process.platform !== 'win32') {
+    proc?.once?.('SIGHUP', onSigHup);
+  }
+  proc?.once?.('disconnect', onDisconnect);
+
+  const shouldWatchStdin = watchStdin === true || (watchStdin === null && isParentPipeStdin(stdin));
+  if (shouldWatchStdin && stdin) {
+    stdin.once?.('end', onStdinEnd);
+    stdin.once?.('close', onStdinClose);
+    stdin.once?.('error', onStdinError);
+    try { stdin.resume?.(); } catch { }
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    try { proc?.off?.('SIGTERM', onSigTerm); } catch { }
+    try { proc?.off?.('SIGINT', onSigInt); } catch { }
+    try { proc?.off?.('SIGHUP', onSigHup); } catch { }
+    try { proc?.off?.('disconnect', onDisconnect); } catch { }
+    if (shouldWatchStdin && stdin) {
+      try { stdin.off?.('end', onStdinEnd); } catch { }
+      try { stdin.off?.('close', onStdinClose); } catch { }
+      try { stdin.off?.('error', onStdinError); } catch { }
+    }
+  }
+
+  return {
+    watchingStdin: Boolean(shouldWatchStdin && stdin),
+    dispose
+  };
 }
 
 /**
@@ -725,7 +933,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
   } catch { }
 
-  embeddedHost = await startEmbeddedLiveHost({
+  embeddedHost = options.embeddedHost || await startEmbeddedLiveHost({
     cdpPort: options.cdpPort || null,
     getNativeBridgeState,
     onSetNativeMountMode: setNativeMountMode,
@@ -912,20 +1120,23 @@ export async function bootNativeSidecarRuntime(options = {}) {
   const inspectLauncherFn = typeof options.inspectLauncherStatusFn === 'function'
     ? options.inspectLauncherStatusFn
     : inspectLauncherStatus;
-  const snapshotSubCache = new Map();
-  const clearSnapshotSubCache = () => { snapshotSubCache.clear(); };
-  const getCachedSnapshotPart = async (key, ttlMs, force, loader) => {
-    const now = Date.now();
-    if (!force && ttlMs > 0) {
-      const hit = snapshotSubCache.get(key);
-      if (hit && (now - hit.at) < ttlMs) {
-        return hit.value;
-      }
+  const readSingleFlightWindowMs = Math.max(
+    0,
+    options.readSingleFlightWindowMs !== undefined
+      ? Number(options.readSingleFlightWindowMs)
+      : READ_SINGLE_FLIGHT_WINDOW_MS
+  );
+  const readCache = createSingleFlightReadCache({ defaultWindowMs: readSingleFlightWindowMs });
+  const clearSnapshotSubCache = () => { readCache.invalidate(); };
+  const getCachedSnapshotPart = (key, ttlMs, force, loader) => readCache.run(
+    `part:${key}`,
+    loader,
+    {
+      ttlMs,
+      bypassCache: force,
+      coalesceInFlight: !force
     }
-    const value = await loader();
-    snapshotSubCache.set(key, { at: Date.now(), value });
-    return value;
-  };
+  );
 
   /**
    * 聚合侧栏面板快照（上下文、额度、账号、设置、挂载状态与迁移状态）
@@ -933,59 +1144,70 @@ export async function bootNativeSidecarRuntime(options = {}) {
   async function buildSidecarSnapshot(reqData = {}) {
     const force = reqData?.force === true;
     const convId = await resolveActiveConversationId(reqData?.conversationId);
-    const [scanRes, quotaRes, accountsRes, settingsRes, modulesRes, cloudCodeRes, migrationRes, launcherRes] = await Promise.all([
-      convId
-        ? getCachedSnapshotPart(`scan:${convId}`, SNAPSHOT_TTL_FAST_MS, force, () =>
-            embeddedHost.invokeLocal('/scan', { id: convId, force }).catch(e => ({ ok: false, error: e.message }))
-          )
-        : Promise.resolve({ ok: false, waitingForConversation: true }),
-      getCachedSnapshotPart('quota', SNAPSHOT_TTL_SLOW_MS, force, () =>
-        embeddedHost.invokeLocal('/quota', {
-          force,
-          ...(force ? { manual: true, source: 'sidecar_manual_refresh' } : { source: 'sidecar_snapshot' })
-        }).catch(e => ({ ok: false, error: e.message }))
-      ),
-      getCachedSnapshotPart('accounts', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
-        embeddedHost.invokeLocal('/accounts-overview', {}).catch(e => ({ ok: false, error: e.message }))
-      ),
-      getCachedSnapshotPart('settings', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
-        embeddedHost.invokeLocal('/get-settings', {}).catch(e => ({ ok: false, error: e.message }))
-      ),
-      getCachedSnapshotPart('modules', SNAPSHOT_TTL_SLOW_MS, force, () =>
-        embeddedHost.invokeLocal('/modules-status', {}).catch(e => ({ ok: false, error: e.message }))
-      ),
-      getCachedSnapshotPart('cloudcode', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
-        embeddedHost.invokeLocal('/cloudcode-context-status', {}).catch(e => ({ ok: false, error: e.message }))
-      ),
-      getCachedSnapshotPart('migration', SNAPSHOT_TTL_SLOW_MS, force, () =>
-        embeddedHost.invokeLocal('/native-migration-status', {}).catch(e => ({ ok: false, error: e.message }))
-      ),
-      getCachedSnapshotPart('launcher', SNAPSHOT_TTL_SLOW_MS, force, () => inspectLauncherFn())
-    ]);
-    const quotaData = quotaRes?.data || quotaRes || null;
-    if (force && quotaData && quotaData.ok !== false && quotaData.snapshot && typeof embeddedHost?.broadcastQuotaSnapshot === 'function') {
-      void embeddedHost.broadcastQuotaSnapshot(quotaData).catch(() => { });
-    }
-    const settingsData = settingsRes?.data || settingsRes || null;
-    const langBundle = resolveSidecarLanguageBundle(settingsData);
-    return {
-      ok: true,
-      version: PROJECT_VERSION,
-      timestamp: Date.now(),
-      panelLanguage: langBundle.panelLanguage,
-      isRtl: langBundle.isRtl,
-      i18n: langBundle.i18n,
-      conversationId: convId || scanRes?.data?.conversation || scanRes?.data?.id || '',
-      scan: scanRes?.data || scanRes || null,
-      quota: quotaData,
-      accounts: accountsRes || null,
-      settings: settingsData,
-      modules: modulesRes || null,
-      cloudCodeContext: cloudCodeRes || null,
-      migration: migrationRes || null,
-      launcher: launcherRes,
-      nativeBridgeState: getNativeBridgeState()
+    const assembleSnapshot = async () => {
+      const [scanRes, quotaRes, accountsRes, settingsRes, modulesRes, cloudCodeRes, migrationRes, launcherRes] = await Promise.all([
+        convId
+          ? getCachedSnapshotPart(`scan:${convId}`, SNAPSHOT_TTL_FAST_MS, force, () =>
+              embeddedHost.invokeLocal('/scan', { id: convId, force }).catch(e => ({ ok: false, error: e.message }))
+            )
+          : Promise.resolve({ ok: false, waitingForConversation: true }),
+        getCachedSnapshotPart('quota', SNAPSHOT_TTL_SLOW_MS, force, () =>
+          embeddedHost.invokeLocal('/quota', {
+            force,
+            ...(force ? { manual: true, source: 'sidecar_manual_refresh' } : { source: 'sidecar_snapshot' })
+          }).catch(e => ({ ok: false, error: e.message }))
+        ),
+        getCachedSnapshotPart('accounts', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+          embeddedHost.invokeLocal('/accounts-overview', {}).catch(e => ({ ok: false, error: e.message }))
+        ),
+        getCachedSnapshotPart('settings', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+          embeddedHost.invokeLocal('/get-settings', {}).catch(e => ({ ok: false, error: e.message }))
+        ),
+        getCachedSnapshotPart('modules', SNAPSHOT_TTL_SLOW_MS, force, () =>
+          embeddedHost.invokeLocal('/modules-status', {}).catch(e => ({ ok: false, error: e.message }))
+        ),
+        getCachedSnapshotPart('cloudcode', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+          embeddedHost.invokeLocal('/cloudcode-context-status', {}).catch(e => ({ ok: false, error: e.message }))
+        ),
+        getCachedSnapshotPart('migration', SNAPSHOT_TTL_SLOW_MS, force, () =>
+          embeddedHost.invokeLocal('/native-migration-status', {}).catch(e => ({ ok: false, error: e.message }))
+        ),
+        getCachedSnapshotPart('launcher', SNAPSHOT_TTL_SLOW_MS, force, () => inspectLauncherFn())
+      ]);
+      const quotaData = quotaRes?.data || quotaRes || null;
+      if (force && quotaData && quotaData.ok !== false && quotaData.snapshot && typeof embeddedHost?.broadcastQuotaSnapshot === 'function') {
+        void embeddedHost.broadcastQuotaSnapshot(quotaData).catch(() => { });
+      }
+      const settingsData = settingsRes?.data || settingsRes || null;
+      const langBundle = resolveSidecarLanguageBundle(settingsData);
+      return {
+        ok: true,
+        version: PROJECT_VERSION,
+        timestamp: Date.now(),
+        panelLanguage: langBundle.panelLanguage,
+        isRtl: langBundle.isRtl,
+        i18n: langBundle.i18n,
+        conversationId: convId || scanRes?.data?.conversation || scanRes?.data?.id || '',
+        scan: scanRes?.data || scanRes || null,
+        quota: quotaData,
+        accounts: accountsRes || null,
+        settings: settingsData,
+        modules: modulesRes || null,
+        cloudCodeContext: cloudCodeRes || null,
+        migration: migrationRes || null,
+        launcher: launcherRes,
+        nativeBridgeState: getNativeBridgeState()
+      };
     };
+
+    if (force) {
+      return await assembleSnapshot();
+    }
+    return await readCache.run(`snapshot:${convId || ''}`, assembleSnapshot, {
+      ttlMs: readSingleFlightWindowMs,
+      bypassCache: false,
+      coalesceInFlight: true
+    });
   }
 
   async function dispatchPanelApi(pathname, payload = {}) {
@@ -1050,39 +1272,84 @@ export async function bootNativeSidecarRuntime(options = {}) {
       }
     }
     if (pathname === '/api/swarm-session-status') {
-      try {
-        const { getSwarmSessionStatus } = require(resolvePluginModule('swarm-native-bridge.js'));
-        return await getSwarmSessionStatus({
-          conversationId: payload?.conversationId || '',
-          ...(payload?.appDataDirs ? { appDataDirs: payload.appDataDirs } : {}),
-          ...(payload?.force ? { force: true } : {})
-        });
-      } catch (err) {
-        return { ok: false, hasSwarm: false, sidecarFound: false, error: err?.message || 'swarm_status_failed' };
+      const fetchSwarm = async () => {
+        try {
+          const { getSwarmSessionStatus } = require(resolvePluginModule('swarm-native-bridge.js'));
+          return await getSwarmSessionStatus({
+            conversationId: payload?.conversationId || '',
+            ...(payload?.appDataDirs ? { appDataDirs: payload.appDataDirs } : {}),
+            ...(payload?.force ? { force: true } : {})
+          });
+        } catch (err) {
+          return { ok: false, hasSwarm: false, sidecarFound: false, error: err?.message || 'swarm_status_failed' };
+        }
+      };
+      if (payload?.force) {
+        return await fetchSwarm();
       }
+      const swarmKey = `swarm:${stableSerializeReadKey({
+        conversationId: payload?.conversationId || '',
+        appDataDirs: payload?.appDataDirs || null
+      })}`;
+      return await readCache.run(swarmKey, fetchSwarm, {
+        ttlMs: readSingleFlightWindowMs,
+        bypassCache: false,
+        coalesceInFlight: true,
+        shouldCache: (val) => Boolean(val && val.ok !== false)
+      });
     }
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
         return { ok: false, error: 'Route is not in the Sidecar panel allowlist' };
       }
-      const res = await embeddedHost.invokeLocal(route, payload?.body || {});
-      if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync/i.test(route)) {
-        clearSnapshotSubCache();
+      const body = payload?.body || {};
+      const isReadOnlyRoute = SIDECAR_READ_ONLY_INVOKE_ROUTES.has(route);
+      const isForceRead = Boolean(body?.force === true || body?.manual === true);
+      if (isReadOnlyRoute && !isForceRead) {
+        const invokeKey = `invoke:${route}:${stableSerializeReadKey(body)}`;
+        return await readCache.run(
+          invokeKey,
+          () => embeddedHost.invokeLocal(route, body),
+          {
+            ttlMs: readSingleFlightWindowMs,
+            bypassCache: false,
+            coalesceInFlight: true,
+            shouldCache: (val) => Boolean(val && val.ok !== false)
+          }
+        );
       }
-      return res;
+      const isWriteRoute = !isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync/i.test(route);
+      if (isWriteRoute) clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal(route, body);
+      } finally {
+        if (isWriteRoute) clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/mount-mode') {
       clearSnapshotSubCache();
-      return await setNativeMountMode(payload?.mode);
+      try {
+        return await setNativeMountMode(payload?.mode);
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/relaunch') {
       clearSnapshotSubCache();
-      return await triggerRelaunchHost(payload || {});
+      try {
+        return await triggerRelaunchHost(payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/configure-launcher') {
       clearSnapshotSubCache();
-      return await syncLauncherConfig({ cdpEnabled: payload?.cdpEnabled !== false });
+      try {
+        return await syncLauncherConfig({ cdpEnabled: payload?.cdpEnabled !== false });
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     return { ok: false, error: `Unknown endpoint: ${pathname}` };
   }
@@ -1361,6 +1628,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
       try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
+      clearSnapshotSubCache();
+      verifiedPageMap.clear();
       removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
       try { await cloudCodeProxy.stop({ restoreUpstream: true }); } catch { }
       if (disposeWindows && !isTestMode) {
@@ -1390,6 +1659,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
     standaloneToken,
     bootRestorePromise: bootRestoreTask ? bootRestoreTask.promise : Promise.resolve(null),
     getNativeBridgeState,
+    getReadCacheStats: () => readCache.getStats(),
+    invalidateReadCache: clearSnapshotSubCache,
     setNativeMountMode,
     dispatchPanelApi,
     runDualModePollCycle,
@@ -1409,17 +1680,23 @@ const isDirectExecution = (() => {
 if (isDirectExecution) {
   let runtime = null;
   let fallbackShutdown = null;
+  let lifecycleBinding = null;
   const exitCtrl = createGracefulExitController({
     forceExitMs: 2500,
     onShutdown: async ({ disposeWindows }) => {
+      try { lifecycleBinding?.dispose?.(); } catch { }
       const fn = runtime?.shutdown || fallbackShutdown;
       if (typeof fn === 'function') {
         await fn({ disposeWindows });
       }
     }
   });
-  process.once('SIGTERM', () => { void exitCtrl.triggerExit(true); });
-  process.once('SIGINT', () => { void exitCtrl.triggerExit(true); });
+  lifecycleBinding = bindSidecarLifecycleSignals({
+    proc: process,
+    stdin: process.stdin,
+    onSignalExit: () => { void exitCtrl.triggerExit(true); },
+    onParentStdinClosed: () => { void exitCtrl.triggerExit(false); }
+  });
 
   bootNativeSidecarRuntime({
     delegateShutdownToOnHostGone: true,
@@ -1429,7 +1706,11 @@ if (isDirectExecution) {
     }
   }).then((rt) => {
     runtime = rt;
+    if (exitCtrl.isExiting()) {
+      void rt.shutdown({ disposeWindows: Boolean(exitCtrl.getState().lastDisposeWindows) });
+    }
   }).catch((err) => {
+    try { lifecycleBinding?.dispose?.(); } catch { }
     console.error('Context Viewer Sidecar 启动失败:', err?.message || err);
     process.exitCode = 1;
   });

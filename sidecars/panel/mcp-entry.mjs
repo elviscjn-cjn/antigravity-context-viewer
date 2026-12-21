@@ -49,12 +49,161 @@ export function isRemoteSwitchAllowed(env = process.env, argv = process.argv) {
 }
 
 const LEASE_TTL_MS = 12_000;
+const MCP_READ_SINGLE_FLIGHT_WINDOW_MS = 400;
+const MCP_READ_ONLY_TOOLS = new Set(['get_accounts_quota', 'get_remote_switch_status']);
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2025-11-25',
   '2025-06-18',
   '2025-03-26',
   '2024-11-05'
 ]);
+
+function stableSerializeMcpKey(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableSerializeMcpKey(item)).join(',')}]`;
+  }
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableSerializeMcpKey(value[k])}`).join(',')}}`;
+}
+
+function isTruthyRefreshFlag(raw) {
+  return raw === true || String(raw || '').trim().toLowerCase() === 'true';
+}
+
+/**
+ * MCP 只读短窗 Single-Flight 缓存：合并并发到达的相同只读 RPC 查询，写操作绝不合并并即时失效。
+ */
+export function createMcpReadSingleFlightCache({
+  windowMs = MCP_READ_SINGLE_FLIGHT_WINDOW_MS,
+  now = () => Date.now()
+} = {}) {
+  const cache = new Map();
+  const inFlight = new Map();
+  let epoch = 0;
+  const stats = {
+    executions: 0,
+    cacheHits: 0,
+    coalescedHits: 0,
+    invalidations: 0
+  };
+
+  const run = async (key, loader, {
+    ttlMs = windowMs,
+    bypassCache = false,
+    coalesceInFlight = true,
+    shouldCache = null
+  } = {}) => {
+    const safeTtlMs = Math.max(0, Number(ttlMs) || 0);
+    const currentNow = Number(now());
+
+    if (!bypassCache && safeTtlMs > 0) {
+      const hit = cache.get(key);
+      if (hit && (currentNow - hit.at) < safeTtlMs) {
+        stats.cacheHits += 1;
+        return hit.value;
+      }
+      if (hit) cache.delete(key);
+    }
+
+    if (!bypassCache && coalesceInFlight) {
+      const existing = inFlight.get(key);
+      if (existing) {
+        stats.coalescedHits += 1;
+        return existing;
+      }
+    }
+
+    const startEpoch = epoch;
+    stats.executions += 1;
+    let rawPromise;
+    try {
+      rawPromise = Promise.resolve(loader());
+    } catch (syncErr) {
+      rawPromise = Promise.reject(syncErr);
+    }
+    const promise = rawPromise
+      .then((value) => {
+        if (inFlight.get(key) === promise) inFlight.delete(key);
+        const allowStore = typeof shouldCache === 'function' ? Boolean(shouldCache(value)) : true;
+        if (epoch === startEpoch && safeTtlMs > 0 && allowStore) {
+          cache.set(key, { at: Number(now()), value });
+        }
+        return value;
+      }, (err) => {
+        if (inFlight.get(key) === promise) inFlight.delete(key);
+        throw err;
+      });
+
+    if (!bypassCache && coalesceInFlight) {
+      inFlight.set(key, promise);
+    }
+    return promise;
+  };
+
+  const invalidate = () => {
+    epoch += 1;
+    cache.clear();
+    inFlight.clear();
+    stats.invalidations += 1;
+  };
+
+  return {
+    run,
+    invalidate,
+    getStats: () => ({
+      ...stats,
+      epoch,
+      cacheSize: cache.size,
+      inFlightSize: inFlight.size
+    })
+  };
+}
+
+const defaultMcpReadCache = createMcpReadSingleFlightCache();
+
+export function classifyMcpEntryRequest(msg) {
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+    return { kind: 'passthrough', key: '' };
+  }
+  const method = String(msg.method || '').trim();
+  const params = msg.params && typeof msg.params === 'object' ? msg.params : {};
+  if (method === 'tools/call') {
+    const toolName = String(params.name || '').trim();
+    const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+    if (MCP_READ_ONLY_TOOLS.has(toolName)) {
+      const key = `tools/call:${toolName}:${stableSerializeMcpKey(args)}`;
+      if (isTruthyRefreshFlag(args.refresh)) {
+        return { kind: 'read_bypass', key };
+      }
+      return { kind: 'read', key };
+    }
+    return { kind: 'write', key: `tools/call:${toolName}` };
+  }
+  if (method === 'resources/read') {
+    const uri = String(params.uri || '').trim();
+    return { kind: 'read', key: `resources/read:${uri}` };
+  }
+  if (method === 'prompts/get') {
+    const promptName = String(params.name || '').trim();
+    const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+    const key = `prompts/get:${promptName}:${stableSerializeMcpKey(args)}`;
+    if (isTruthyRefreshFlag(args.refresh)) {
+      return { kind: 'read_bypass', key };
+    }
+    return { kind: 'read', key };
+  }
+  return { kind: 'passthrough', key: '' };
+}
+
+function bindJsonRpcResponseId(resp, reqMsg) {
+  if (!resp || typeof resp !== 'object') return resp;
+  const hasId = reqMsg && reqMsg.id !== undefined && reqMsg.id !== null;
+  if (!hasId) return null;
+  if (resp.id === reqMsg.id) return resp;
+  return { ...resp, id: reqMsg.id };
+}
 
 export function isProcessAlive(pid) {
   const n = Number(pid);
@@ -171,7 +320,8 @@ export function handleMcpJsonRpcMessage(msg) {
 }
 
 /**
- * 统一入口消息调度：默认保活模式返回零工具；显式开启 enableRemoteControl 时桥接至 meter-mcp.js
+ * 统一入口消息调度：默认保活模式返回零工具；显式开启 enableRemoteControl 时桥接至 meter-mcp.js，
+ * 并对只读查询启用短窗 Single-Flight 合并（写操作不合并且写后即时失效）。
  */
 export async function dispatchMcpEntryMessage(msg, options = {}) {
   const remoteEnabled = typeof options.enableRemoteControl === 'boolean'
@@ -183,17 +333,67 @@ export async function dispatchMcpEntryMessage(msg, options = {}) {
       const allowRemoteSwitch = typeof options.allowRemoteSwitch === 'boolean'
         ? options.allowRemoteSwitch
         : isRemoteSwitchAllowed(options.env, options.argv);
-      return remoteMod.handleMcpJsonRpcMessage(msg, {
+      const readCache = options.readCache || defaultMcpReadCache;
+      const ttlMs = options.singleFlightWindowMs !== undefined
+        ? Math.max(0, Number(options.singleFlightWindowMs) || 0)
+        : MCP_READ_SINGLE_FLIGHT_WINDOW_MS;
+      const rpcOptions = {
         ...options,
         allowRemoteSwitch
-      });
+      };
+
+      if (Array.isArray(msg)) {
+        if (msg.length === 0 || msg.length > 50) {
+          return remoteMod.handleMcpJsonRpcMessage(msg, rpcOptions);
+        }
+        const hasWrite = msg.some((item) => classifyMcpEntryRequest(item).kind === 'write');
+        if (hasWrite) {
+          const out = [];
+          for (const item of msg) {
+            const r = await dispatchMcpEntryMessage(item, { ...options, readCache, allowRemoteSwitch });
+            if (r) out.push(r);
+          }
+          return out.length ? out : null;
+        }
+        const results = await Promise.all(
+          msg.map((item) => dispatchMcpEntryMessage(item, { ...options, readCache, allowRemoteSwitch }))
+        );
+        const filtered = results.filter(Boolean);
+        return filtered.length ? filtered : null;
+      }
+
+      const cls = classifyMcpEntryRequest(msg);
+      if (cls.kind === 'read' && cls.key) {
+        const scopeSuffix = allowRemoteSwitch ? ':sw1' : ':sw0';
+        const baseResp = await readCache.run(
+          `${cls.key}${scopeSuffix}`,
+          () => remoteMod.handleMcpJsonRpcMessage(msg, rpcOptions),
+          {
+            ttlMs,
+            bypassCache: false,
+            coalesceInFlight: true,
+            shouldCache: (val) => Boolean(val && typeof val === 'object' && !val.error)
+          }
+        );
+        return bindJsonRpcResponseId(baseResp, msg);
+      }
+      if (cls.kind === 'write') {
+        readCache.invalidate();
+        try {
+          return await remoteMod.handleMcpJsonRpcMessage(msg, rpcOptions);
+        } finally {
+          readCache.invalidate();
+        }
+      }
+      return await remoteMod.handleMcpJsonRpcMessage(msg, rpcOptions);
     }
   }
   return handleMcpJsonRpcMessage(msg);
 }
 
 /**
- * 创建可测试的 MCP Entry Stdio 运行时（默认保活零工具；开启 Remote Control 时启用双帧 meter-mcp 传输层）
+ * 创建可测试的 MCP Entry Stdio 运行时（支持 NDJSON 与 Content-Length 双帧；
+ * 默认保活零工具；开启 Remote Control 时经 dispatchMcpEntryMessage 桥接并启用只读 Single-Flight 合并）。
  */
 export function createMcpEntryTransport(options = {}) {
   const input = options.input || process.stdin;
@@ -201,27 +401,30 @@ export function createMcpEntryTransport(options = {}) {
   const remoteEnabled = typeof options.enableRemoteControl === 'boolean'
     ? options.enableRemoteControl
     : isRemoteControlMcpEnabled(options.env, options.argv);
-
-  if (remoteEnabled) {
-    const remoteMod = options.remoteMcpModule || loadRemoteMcpModule();
-    if (remoteMod && typeof remoteMod.createMcpStdioTransport === 'function') {
-      const allowRemoteSwitch = typeof options.allowRemoteSwitch === 'boolean'
-        ? options.allowRemoteSwitch
-        : isRemoteSwitchAllowed(options.env, options.argv);
-      return remoteMod.createMcpStdioTransport({
-        ...options,
-        input,
-        output,
-        allowRemoteSwitch
-      });
-    }
-  }
+  const transportReadCache = options.readCache || createMcpReadSingleFlightCache({
+    windowMs: options.singleFlightWindowMs !== undefined
+      ? Math.max(0, Number(options.singleFlightWindowMs) || 0)
+      : MCP_READ_SINGLE_FLIGHT_WINDOW_MS
+  });
+  const dispatchOpts = {
+    ...options,
+    enableRemoteControl: remoteEnabled,
+    readCache: transportReadCache
+  };
 
   const maxFrameBytes = Math.max(4096, Number(options.maxFrameBytes) || 1024 * 1024);
   const maxBufferBytes = maxFrameBytes + 4096;
   let buffer = Buffer.alloc(0);
   let detectedFraming = 'ndjson';
   let closed = false;
+  const pendingTasks = new Set();
+  let writeBarrier = Promise.resolve();
+  const isWritePayload = (payload) => {
+    if (Array.isArray(payload)) {
+      return payload.some((item) => classifyMcpEntryRequest(item).kind === 'write');
+    }
+    return classifyMcpEntryRequest(payload).kind === 'write';
+  };
   const writeMsg = (obj, mode = detectedFraming) => {
     if (closed || !obj) return;
     try {
@@ -240,15 +443,49 @@ export function createMcpEntryTransport(options = {}) {
   const processRawJson = (rawText, mode) => {
     const line = String(rawText || '').replace(/^\uFEFF/, '').trim();
     if (!line) return;
+    let msg;
     try {
-      const msg = JSON.parse(line);
-      writeMsg(handleMcpJsonRpcMessage(msg), mode);
+      msg = JSON.parse(line);
     } catch {
       writeMsg({
         jsonrpc: '2.0',
         id: null,
         error: { code: -32700, message: 'Parse error' }
       }, mode);
+      return;
+    }
+    if (!remoteEnabled) {
+      writeMsg(handleMcpJsonRpcMessage(msg), mode);
+      return;
+    }
+    const writeOp = isWritePayload(msg);
+    const prevWrite = writeBarrier;
+    const prevAll = writeOp ? Array.from(pendingTasks) : null;
+    const runTask = async () => {
+      await prevWrite.catch(() => { });
+      if (prevAll && prevAll.length > 0) {
+        await Promise.allSettled(prevAll);
+      }
+      if (closed) return;
+      try {
+        const resp = await dispatchMcpEntryMessage(msg, dispatchOpts);
+        if (!closed && resp) writeMsg(resp, mode);
+      } catch (err) {
+        if (!closed && msg && typeof msg === 'object' && msg.id !== undefined && msg.id !== null) {
+          writeMsg({
+            jsonrpc: '2.0',
+            id: msg.id,
+            error: { code: -32603, message: `Internal error: ${scrubEntryErrorToken(err?.message || err)}` }
+          }, mode);
+        }
+      }
+    };
+    const task = runTask().finally(() => {
+      pendingTasks.delete(task);
+    });
+    pendingTasks.add(task);
+    if (writeOp) {
+      writeBarrier = task.catch(() => { });
     }
   };
   const findHeaderSep = (buf) => {
@@ -357,14 +594,100 @@ export function createMcpEntryTransport(options = {}) {
   input.on?.('error', onError);
   output.on?.('error', onError);
   return {
-    flush: () => Promise.resolve(),
+    flush: async () => {
+      while (pendingTasks.size > 0) {
+        await Promise.allSettled(Array.from(pendingTasks));
+      }
+    },
+    getReadCacheStats: () => transportReadCache.getStats(),
+    invalidateReadCache: () => transportReadCache.invalidate(),
     destroy() {
       closed = true;
       buffer = Buffer.alloc(0);
+      transportReadCache.invalidate();
       try { input.off?.('data', onData); } catch { }
       try { input.off?.('end', onEnd); } catch { }
       try { input.off?.('error', onError); } catch { }
       try { output.off?.('error', onError); } catch { }
+    }
+  };
+}
+
+/**
+ * 统一绑定 MCP Entry 进程生命周期信号与 stdin/stdout 断开回收，防止残留定时器或孤儿进程。
+ */
+export function bindMcpEntryLifecycle({
+  proc = process,
+  input = process.stdin,
+  output = process.stdout,
+  transport = null,
+  flushTimeoutMs = 3000,
+  exit = (code) => process.exit(code)
+} = {}) {
+  let exiting = false;
+  let guardTimer = null;
+  let disposed = false;
+
+  const cleanupListeners = () => {
+    if (disposed) return;
+    disposed = true;
+    try { input?.off?.('end', gracefulExitAfterFlush); } catch { }
+    try { input?.off?.('close', gracefulExitAfterFlush); } catch { }
+    try { output?.off?.('error', finishExit); } catch { }
+    try { proc?.off?.('SIGTERM', finishExit); } catch { }
+    try { proc?.off?.('SIGINT', finishExit); } catch { }
+    try { proc?.off?.('SIGHUP', finishExit); } catch { }
+    try { proc?.off?.('disconnect', finishExit); } catch { }
+  };
+
+  const finishExit = () => {
+    if (exiting) return;
+    exiting = true;
+    if (guardTimer) {
+      clearTimeout(guardTimer);
+      guardTimer = null;
+    }
+    cleanupListeners();
+    try { transport?.destroy?.(); } catch { }
+    exit(0);
+  };
+
+  const gracefulExitAfterFlush = () => {
+    if (exiting || guardTimer) return;
+    const waitMs = Math.max(20, Number(flushTimeoutMs) || 3000);
+    guardTimer = setTimeout(finishExit, waitMs);
+    if (typeof guardTimer.unref === 'function') guardTimer.unref();
+    Promise.resolve(transport ? transport.flush?.() : null)
+      .catch(() => { })
+      .finally(() => {
+        if (guardTimer) {
+          clearTimeout(guardTimer);
+          guardTimer = null;
+        }
+        finishExit();
+      });
+  };
+
+  input?.on?.('end', gracefulExitAfterFlush);
+  input?.on?.('close', gracefulExitAfterFlush);
+  output?.on?.('error', finishExit);
+  proc?.once?.('SIGTERM', finishExit);
+  proc?.once?.('SIGINT', finishExit);
+  if (process.platform !== 'win32') {
+    proc?.once?.('SIGHUP', finishExit);
+  }
+  proc?.once?.('disconnect', finishExit);
+
+  return {
+    finishExit,
+    gracefulExitAfterFlush,
+    isExiting: () => exiting,
+    dispose() {
+      if (guardTimer) {
+        clearTimeout(guardTimer);
+        guardTimer = null;
+      }
+      cleanupListeners();
     }
   };
 }
@@ -385,27 +708,12 @@ if (isDirectExecution) {
     env: process.env,
     argv: process.argv
   });
-  let exiting = false;
-  const finishExit = () => {
-    if (exiting) return;
-    exiting = true;
-    try { transport.destroy?.(); } catch { }
-    process.exit(0);
-  };
-  const gracefulExitAfterFlush = () => {
-    if (exiting) return;
-    const guard = setTimeout(finishExit, 3000);
-    if (typeof guard.unref === 'function') guard.unref();
-    Promise.resolve(transport.flush?.())
-      .catch(() => { })
-      .finally(() => {
-        clearTimeout(guard);
-        finishExit();
-      });
-  };
-  process.stdin.on('end', gracefulExitAfterFlush);
-  process.stdin.on('close', gracefulExitAfterFlush);
-  process.stdout.on('error', finishExit);
-  process.once('SIGTERM', finishExit);
-  process.once('SIGINT', finishExit);
+  bindMcpEntryLifecycle({
+    proc: process,
+    input: process.stdin,
+    output: process.stdout,
+    transport,
+    flushTimeoutMs: 3000,
+    exit: (code) => process.exit(code)
+  });
 }
