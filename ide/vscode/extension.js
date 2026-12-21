@@ -3,8 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { resolveVscodeLang, t } = require('./i18n');
-const { formatStatusBarState } = require('./status-bar');
+const { resolveVscodeLang, t, loadPanelLocaleBundle } = require('./i18n');
+const { formatStatusBarState, applyStatusBarState, resetStatusBarCommitCache } = require('./status-bar');
 const { buildWebviewHtml } = require('./webview-html');
 
 const VIEW_TYPE_SIDEBAR = 'antigravityContextViewer.sidebarView';
@@ -221,10 +221,28 @@ function createExtensionController(vscodeApi, options = {}) {
   };
   let sidebarView = null;
   let editorPanel = null;
+  let sidebarDisposables = [];
+  let editorPanelDisposables = [];
+  const registeredDisposables = new Set();
+  let sidebarPendingSessionsDirty = false;
+  let sidebarPendingPanel = null;
+  let sidebarPendingRefresh = false;
+  let editorPanelPendingSessionsDirty = false;
+  let editorPanelPendingPanel = null;
+  let editorPanelPendingRefresh = false;
+  let skippedHiddenPosts = 0;
+  let flushedVisiblePosts = 0;
+  let statusBarUpdatedCount = 0;
+  let statusBarSkippedCount = 0;
+  let currentPollingIntervalMs = 0;
   let refreshTimer = null;
   let refreshInFlight = null;
   let pendingRefreshForce = false;
   let disposed = false;
+
+  const hiddenRefreshMultiplier = Number.isFinite(Number(options.hiddenRefreshMultiplier))
+    ? Math.max(1, Number(options.hiddenRefreshMultiplier))
+    : 3;
 
   const outputChannel = typeof vscodeApi.window?.createOutputChannel === 'function'
     ? vscodeApi.window.createOutputChannel('Antigravity Context Viewer')
@@ -240,6 +258,51 @@ function createExtensionController(vscodeApi, options = {}) {
   );
   statusBarItem.command = 'antigravityContextViewer.openDashboard';
 
+  function trackDisposable(disp, subs) {
+    if (!disp) return;
+    registeredDisposables.add(disp);
+    if (Array.isArray(subs)) subs.push(disp);
+  }
+
+  function disposeList(list) {
+    while (list.length > 0) {
+      const d = list.pop();
+      try { d?.dispose?.(); } catch { }
+    }
+  }
+
+  function commitStatusBar(state, visible) {
+    const res = applyStatusBarState(statusBarItem, state, {
+      visible,
+      ThemeColor: vscodeApi.ThemeColor
+    });
+    if (res.updated) statusBarUpdatedCount += 1;
+    else if (visible) statusBarSkippedCount += 1;
+    return res;
+  }
+
+  function isSidebarVisible() {
+    return Boolean(sidebarView?.webview && sidebarView.visible !== false);
+  }
+
+  function isEditorPanelVisible() {
+    return Boolean(editorPanel?.webview && editorPanel.visible !== false);
+  }
+
+  function isBackgroundFolded() {
+    const sidebarFolded = Boolean(sidebarView?.webview && sidebarView.visible === false);
+    const panelVisible = isEditorPanelVisible();
+    return sidebarFolded && !panelVisible;
+  }
+
+  function computeEffectivePollingIntervalMs(cfg) {
+    const baseMs = cfg.refreshIntervalMs;
+    if (isBackgroundFolded()) {
+      return Math.max(baseMs * hiddenRefreshMultiplier, 15000);
+    }
+    return baseMs;
+  }
+
   function persistWorkspaceState() {
     if (!workspaceState || typeof workspaceState.update !== 'function') return;
     try {
@@ -252,13 +315,6 @@ function createExtensionController(vscodeApi, options = {}) {
 
   function getEffectiveSessionId() {
     return pinnedSessionId || lastSessionsPayload.activeSessionId || null;
-  }
-
-  function getActiveWebviews() {
-    const list = [];
-    if (sidebarView?.webview) list.push(sidebarView.webview);
-    if (editorPanel?.webview) list.push(editorPanel.webview);
-    return list;
   }
 
   function buildSessionsMessage() {
@@ -274,30 +330,96 @@ function createExtensionController(vscodeApi, options = {}) {
   }
 
   function postSessionsToWebviews() {
+    const canPostSidebar = isSidebarVisible();
+    const canPostPanel = isEditorPanelVisible();
+
+    if (sidebarView?.webview && !canPostSidebar) {
+      sidebarPendingSessionsDirty = true;
+      skippedHiddenPosts += 1;
+    }
+    if (editorPanel?.webview && !canPostPanel) {
+      editorPanelPendingSessionsDirty = true;
+      skippedHiddenPosts += 1;
+    }
+    if (!canPostSidebar && !canPostPanel) return;
+
     const msg = buildSessionsMessage();
-    for (const wv of getActiveWebviews()) {
-      try { wv.postMessage(msg); } catch { }
+    if (canPostSidebar) {
+      sidebarPendingSessionsDirty = false;
+      try { sidebarView.webview.postMessage(msg); } catch { }
+    }
+    if (canPostPanel) {
+      editorPanelPendingSessionsDirty = false;
+      try { editorPanel.webview.postMessage(msg); } catch { }
     }
   }
 
-  function loadPanelLocaleBundle(rawLang) {
-    const clean = String(rawLang || '').trim();
-    if (!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(clean)) return null;
-    if (clean === 'en' || clean === 'zh-CN' || clean === 'zh-TW') return null;
-    const candidates = [
-      path.join(runtimeDir, 'locales', `${clean}.json`),
-      path.join(runtimeDir, 'src', 'renderer', 'locales', `${clean}.json`),
-      path.join(runtimeDir, '..', 'src', 'renderer', 'locales', `${clean}.json`)
-    ];
-    for (const p of candidates) {
-      try {
-        if (fs.existsSync(p)) {
-          const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-          if (parsed && typeof parsed === 'object') return parsed;
-        }
-      } catch { }
+  function postRefreshToWebviews() {
+    if (sidebarView?.webview) {
+      if (isSidebarVisible()) {
+        sidebarPendingRefresh = false;
+        try { sidebarView.webview.postMessage({ type: 'refresh' }); } catch { }
+      } else {
+        sidebarPendingRefresh = true;
+        skippedHiddenPosts += 1;
+      }
     }
-    return null;
+    if (editorPanel?.webview) {
+      if (isEditorPanelVisible()) {
+        editorPanelPendingRefresh = false;
+        try { editorPanel.webview.postMessage({ type: 'refresh' }); } catch { }
+      } else {
+        editorPanelPendingRefresh = true;
+        skippedHiddenPosts += 1;
+      }
+    }
+  }
+
+  function flushPendingSidebarMessages(webviewView) {
+    if (!webviewView?.webview || webviewView.visible === false) return;
+    if (sidebarPendingSessionsDirty) {
+      sidebarPendingSessionsDirty = false;
+      flushedVisiblePosts += 1;
+      try { webviewView.webview.postMessage(buildSessionsMessage()); } catch { }
+    }
+    const targetPanel = sidebarPendingPanel || lastPanel || readConfiguration(vscodeApi).defaultPanel;
+    const msgType = sidebarPendingPanel ? 'show-panel' : 'ensure-panel';
+    sidebarPendingPanel = null;
+    try {
+      webviewView.webview.postMessage({
+        type: msgType,
+        panel: targetPanel
+      });
+    } catch { }
+    if (sidebarPendingRefresh) {
+      sidebarPendingRefresh = false;
+      flushedVisiblePosts += 1;
+      try { webviewView.webview.postMessage({ type: 'refresh' }); } catch { }
+    }
+  }
+
+  function flushPendingEditorPanelMessages(panel) {
+    if (!panel?.webview || panel.visible === false) return;
+    if (editorPanelPendingSessionsDirty) {
+      editorPanelPendingSessionsDirty = false;
+      flushedVisiblePosts += 1;
+      try { panel.webview.postMessage(buildSessionsMessage()); } catch { }
+    }
+    if (editorPanelPendingPanel) {
+      const targetPanel = editorPanelPendingPanel;
+      editorPanelPendingPanel = null;
+      flushedVisiblePosts += 1;
+      try { panel.webview.postMessage({ type: 'show-panel', panel: targetPanel }); } catch { }
+    }
+    if (editorPanelPendingRefresh) {
+      editorPanelPendingRefresh = false;
+      flushedVisiblePosts += 1;
+      try { panel.webview.postMessage({ type: 'refresh' }); } catch { }
+    }
+  }
+
+  function loadCachedPanelLocaleBundle(rawLang) {
+    return loadPanelLocaleBundle(rawLang, runtimeDir);
   }
 
   function renderWebviewContent(webview, viewMode = 'sidebar') {
@@ -312,7 +434,7 @@ function createExtensionController(vscodeApi, options = {}) {
     const bootstrapUri = fileUri(path.join(extensionDir, 'webview-bootstrap.js'));
     const cfg = readConfiguration(vscodeApi);
     const curLang = lang();
-    const preloadedBundle = loadPanelLocaleBundle(curLang);
+    const preloadedBundle = loadCachedPanelLocaleBundle(curLang);
     const preloadedPanelLocales = preloadedBundle ? { [curLang]: preloadedBundle } : null;
 
     webview.options = {
@@ -368,7 +490,7 @@ function createExtensionController(vscodeApi, options = {}) {
         return;
       }
       if (msg.type === 'load-panel-locale' && msg.reqId) {
-        const bundle = loadPanelLocaleBundle(msg.lang);
+        const bundle = loadCachedPanelLocaleBundle(msg.lang);
         await webview.postMessage({
           type: 'bridge-result',
           reqId: msg.reqId,
@@ -469,25 +591,18 @@ function createExtensionController(vscodeApi, options = {}) {
         });
         if (cfg.showStatusBar) {
           const sb = formatStatusBarState(summary, { ...cfg, lang: curLang });
-          statusBarItem.text = sb.text;
-          statusBarItem.tooltip = sb.tooltip;
-          if (vscodeApi.ThemeColor) {
-            statusBarItem.backgroundColor = sb.isWarning
-              ? new vscodeApi.ThemeColor('statusBarItem.warningBackground')
-              : undefined;
-          }
-          statusBarItem.show();
+          commitStatusBar(sb, true);
         } else {
-          statusBarItem.hide();
+          commitStatusBar(null, false);
         }
         return summary;
       } catch (err) {
         logDiag(`refreshAll /ide-status-summary failed: ${err?.message || err}`);
         if (cfg.showStatusBar) {
           const sb = formatStatusBarState({ connected: false }, { ...cfg, lang: curLang });
-          statusBarItem.text = sb.text;
-          statusBarItem.tooltip = sb.tooltip;
-          statusBarItem.show();
+          commitStatusBar(sb, true);
+        } else {
+          commitStatusBar(null, false);
         }
         return null;
       }
@@ -515,6 +630,10 @@ function createExtensionController(vscodeApi, options = {}) {
       return editorPanel;
     }
     const panelDisposables = [];
+    editorPanelDisposables = panelDisposables;
+    editorPanelPendingSessionsDirty = false;
+    editorPanelPendingPanel = null;
+    editorPanelPendingRefresh = false;
     editorPanel = vscodeApi.window.createWebviewPanel(
       VIEW_TYPE_PANEL,
       t(lang(), 'app.name'),
@@ -529,14 +648,37 @@ function createExtensionController(vscodeApi, options = {}) {
     }
     renderWebviewContent(editorPanel.webview, 'panel');
     wireWebviewMessages(editorPanel.webview, panelDisposables);
-    editorPanel.onDidDispose(() => {
-      for (const d of panelDisposables) {
-        try { d.dispose?.(); } catch { }
+    if (typeof editorPanel.onDidChangeViewState === 'function') {
+      const stateDisp = editorPanel.onDidChangeViewState(() => {
+        if (!editorPanel || disposed) return;
+        syncPollingCadence();
+        if (editorPanel.visible !== false) {
+          flushPendingEditorPanelMessages(editorPanel);
+        }
+      });
+      if (stateDisp) panelDisposables.push(stateDisp);
+    }
+    const panelRef = editorPanel;
+    const disposeDisp = editorPanel.onDidDispose(() => {
+      disposeList(panelDisposables);
+      if (editorPanelDisposables === panelDisposables) editorPanelDisposables = [];
+      if (editorPanel === panelRef) {
+        editorPanel = null;
+        editorPanelPendingSessionsDirty = false;
+        editorPanelPendingPanel = null;
+        editorPanelPendingRefresh = false;
+        syncPollingCadence();
       }
-      editorPanel = null;
     });
+    if (disposeDisp) panelDisposables.push(disposeDisp);
+    syncPollingCadence();
     if (panelName) {
       scheduleTimeout(() => {
+        if (disposed || editorPanel !== panelRef) return;
+        if (editorPanel.visible === false) {
+          editorPanelPendingPanel = panelName;
+          return;
+        }
         try { editorPanel?.webview?.postMessage({ type: 'show-panel', panel: panelName }); } catch { }
       }, 300);
     }
@@ -732,12 +874,29 @@ function createExtensionController(vscodeApi, options = {}) {
       timers.clearInterval(refreshTimer);
       refreshTimer = null;
     }
-    if (disposed) return;
-    const { refreshIntervalMs } = readConfiguration(vscodeApi);
+    if (disposed) {
+      currentPollingIntervalMs = 0;
+      return;
+    }
+    const cfg = readConfiguration(vscodeApi);
+    const intervalMs = computeEffectivePollingIntervalMs(cfg);
+    currentPollingIntervalMs = intervalMs;
     refreshTimer = timers.setInterval(() => {
+      const latestCfg = readConfiguration(vscodeApi);
+      if (!latestCfg.showStatusBar && !isSidebarVisible() && !isEditorPanelVisible()) {
+        return;
+      }
       void refreshAll({ force: false });
-    }, refreshIntervalMs);
+    }, intervalMs);
     if (typeof refreshTimer?.unref === 'function') refreshTimer.unref();
+  }
+
+  function syncPollingCadence() {
+    if (disposed || !refreshTimer) return;
+    const nextIntervalMs = computeEffectivePollingIntervalMs(readConfiguration(vscodeApi));
+    if (nextIntervalMs !== currentPollingIntervalMs) {
+      resetPollingTimer();
+    }
   }
 
   function register(context) {
@@ -757,43 +916,57 @@ function createExtensionController(vscodeApi, options = {}) {
     const initCfg = readConfiguration(vscodeApi);
     if (initCfg.showStatusBar) {
       const initSb = formatStatusBarState({ connected: false }, { ...initCfg, lang: lang() });
-      statusBarItem.text = initSb.text;
-      statusBarItem.tooltip = initSb.tooltip;
-      statusBarItem.show();
+      commitStatusBar(initSb, true);
+    } else {
+      commitStatusBar(null, false);
     }
 
     const provider = {
       resolveWebviewView(webviewView) {
+        disposeList(sidebarDisposables);
         sidebarView = webviewView;
+        sidebarPendingSessionsDirty = false;
+        sidebarPendingPanel = null;
+        sidebarPendingRefresh = false;
         renderWebviewContent(webviewView.webview, 'sidebar');
         const viewDisposables = [];
+        sidebarDisposables = viewDisposables;
         wireWebviewMessages(webviewView.webview, viewDisposables);
         if (typeof webviewView.onDidChangeVisibility === 'function') {
           const visDisp = webviewView.onDidChangeVisibility(() => {
+            if (disposed || sidebarView !== webviewView) return;
+            syncPollingCadence();
             if (webviewView.visible) {
-              try {
-                webviewView.webview.postMessage({
-                  type: 'ensure-panel',
-                  panel: lastPanel || readConfiguration(vscodeApi).defaultPanel
-                });
-              } catch { }
+              flushPendingSidebarMessages(webviewView);
               void refreshAll({ force: false });
             }
           });
           if (visDisp) viewDisposables.push(visDisp);
         }
-        webviewView.onDidDispose?.(() => {
-          for (const d of viewDisposables) {
-            try { d.dispose?.(); } catch { }
+        const disposeDisp = webviewView.onDidDispose?.(() => {
+          disposeList(viewDisposables);
+          if (sidebarDisposables === viewDisposables) sidebarDisposables = [];
+          if (sidebarView === webviewView) {
+            sidebarView = null;
+            sidebarPendingSessionsDirty = false;
+            sidebarPendingPanel = null;
+            sidebarPendingRefresh = false;
+            syncPollingCadence();
           }
-          if (sidebarView === webviewView) sidebarView = null;
         });
+        if (disposeDisp) viewDisposables.push(disposeDisp);
+        syncPollingCadence();
         scheduleTimeout(() => {
           if (disposed || sidebarView !== webviewView) return;
+          const targetPanel = lastPanel || readConfiguration(vscodeApi).defaultPanel;
+          if (webviewView.visible === false) {
+            sidebarPendingPanel = targetPanel;
+            return;
+          }
           try {
             webviewView.webview.postMessage({
               type: 'show-panel',
-              panel: lastPanel || readConfiguration(vscodeApi).defaultPanel
+              panel: targetPanel
             });
           } catch { }
         }, 300);
@@ -802,14 +975,14 @@ function createExtensionController(vscodeApi, options = {}) {
     };
 
     if (vscodeApi.window.registerWebviewViewProvider) {
-      subs.push(vscodeApi.window.registerWebviewViewProvider(VIEW_TYPE_SIDEBAR, provider, {
+      trackDisposable(vscodeApi.window.registerWebviewViewProvider(VIEW_TYPE_SIDEBAR, provider, {
         webviewOptions: { retainContextWhenHidden: true }
-      }));
+      }), subs);
     }
 
     const regCmd = (id, fn) => {
       if (vscodeApi.commands?.registerCommand) {
-        subs.push(vscodeApi.commands.registerCommand(id, fn));
+        trackDisposable(vscodeApi.commands.registerCommand(id, fn), subs);
       }
     };
     regCmd('antigravityContextViewer.openDashboard', () => openDashboardPanel(lastPanel || readConfiguration(vscodeApi).defaultPanel));
@@ -817,21 +990,19 @@ function createExtensionController(vscodeApi, options = {}) {
     regCmd('antigravityContextViewer.openTokens', () => focusOrOpenPanel('tokens'));
     regCmd('antigravityContextViewer.refresh', async () => {
       await refreshAll({ force: true });
-      for (const wv of getActiveWebviews()) {
-        try { wv.postMessage({ type: 'refresh' }); } catch { }
-      }
+      postRefreshToWebviews();
     });
     regCmd('antigravityContextViewer.selectSession', () => selectSessionViaQuickPick());
     regCmd('antigravityContextViewer.switchAccount', () => switchAccountViaQuickPick());
     regCmd('antigravityContextViewer.exportSession', () => exportCurrentSession());
 
     if (vscodeApi.workspace?.onDidChangeConfiguration) {
-      subs.push(vscodeApi.workspace.onDidChangeConfiguration(ev => {
+      trackDisposable(vscodeApi.workspace.onDidChangeConfiguration(ev => {
         if (ev?.affectsConfiguration?.('antigravityContextViewer')) {
           resetPollingTimer();
           void refreshAll({ force: false });
         }
-      }));
+      }), subs);
     }
 
     resetPollingTimer();
@@ -844,9 +1015,25 @@ function createExtensionController(vscodeApi, options = {}) {
       timers.clearInterval(refreshTimer);
       refreshTimer = null;
     }
+    currentPollingIntervalMs = 0;
     clearAllTimeouts();
+    disposeList(sidebarDisposables);
+    disposeList(editorPanelDisposables);
+    for (const d of Array.from(registeredDisposables)) {
+      try { d?.dispose?.(); } catch { }
+    }
+    registeredDisposables.clear();
+    sidebarView = null;
+    sidebarPendingSessionsDirty = false;
+    sidebarPendingPanel = null;
+    sidebarPendingRefresh = false;
+    editorPanelPendingSessionsDirty = false;
+    editorPanelPendingPanel = null;
+    editorPanelPendingRefresh = false;
+    resetStatusBarCommitCache(statusBarItem);
     try { statusBarItem.dispose?.(); } catch { }
     try { editorPanel?.dispose?.(); } catch { }
+    editorPanel = null;
     try { bridge.dispose?.(); } catch { }
     try { outputChannel?.dispose?.(); } catch { }
   }
@@ -872,7 +1059,16 @@ function createExtensionController(vscodeApi, options = {}) {
       workspaceUnmatched: Boolean(lastSessionsPayload.workspaceUnmatched),
       noWorkspaceFolder: Boolean(lastSessionsPayload.noWorkspaceFolder),
       hasSidebarView: Boolean(sidebarView),
-      hasEditorPanel: Boolean(editorPanel)
+      hasEditorPanel: Boolean(editorPanel),
+      sidebarVisible: isSidebarVisible(),
+      editorPanelVisible: isEditorPanelVisible(),
+      sidebarPendingSessionsDirty,
+      editorPanelPendingSessionsDirty,
+      skippedHiddenPosts,
+      flushedVisiblePosts,
+      currentPollingIntervalMs,
+      statusBarUpdatedCount,
+      statusBarSkippedCount
     })
   };
 }

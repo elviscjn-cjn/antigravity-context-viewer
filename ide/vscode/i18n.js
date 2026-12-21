@@ -1,11 +1,27 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
 const SUPPORTED_VSCODE_LOCALES = Object.freeze([
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
   'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
 ]);
 
+const SUPPORTED_VSCODE_LOCALE_SET = new Set(SUPPORTED_VSCODE_LOCALES);
+const BUILTIN_PANEL_LOCALES = new Set(['en', 'zh-CN', 'zh-TW']);
 const RTL_LOCALES = new Set(['ar']);
+const SAFE_RAW_LOCALE_RE = /^[a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,4})?$/;
+const SAFE_CANONICAL_LOCALE_RE = /^[a-z]{2}(?:-[A-Z]{2})?$/;
+
+const resolveLangCache = new Map();
+const webviewLocaleStringsCache = new Map();
+const panelLocaleBundleCache = new Map();
+const localeCacheStats = {
+  panelHits: 0,
+  panelMisses: 0,
+  panelRejected: 0
+};
 
 const MESSAGES = {
   'en': {
@@ -1544,16 +1560,28 @@ const MESSAGES = {
 };
 
 function resolveVscodeLang(rawLang) {
-  const s = String(rawLang || '').trim().replace(/_/g, '-');
-  if (!s) return 'en';
-  const low = s.toLowerCase();
-  if (low === 'zh-tw' || low === 'zh-hk' || low === 'zh-mo' || low.startsWith('zh-hant')) return 'zh-TW';
-  if (low === 'zh' || low === 'zh-cn' || low === 'zh-sg' || low.startsWith('zh-hans') || low.startsWith('zh-')) return 'zh-CN';
-  if (low === 'pt-br' || low.startsWith('pt')) return 'pt-BR';
-  if (low === 'nb' || low.startsWith('nb-') || low === 'no' || low.startsWith('no-')) return 'nb-NO';
-  const base = low.split('-')[0];
-  const exact = SUPPORTED_VSCODE_LOCALES.find(c => c.toLowerCase() === low || c.toLowerCase() === base);
-  return exact || 'en';
+  if (rawLang === null || rawLang === undefined || rawLang === '') return 'en';
+  const rawKey = typeof rawLang === 'string' ? rawLang : String(rawLang);
+  const cached = resolveLangCache.get(rawKey);
+  if (cached !== undefined) return cached;
+
+  const s = rawKey.trim().replace(/_/g, '-');
+  let resolved = 'en';
+  if (s) {
+    const low = s.toLowerCase();
+    if (low === 'zh-tw' || low === 'zh-hk' || low === 'zh-mo' || low.startsWith('zh-hant')) resolved = 'zh-TW';
+    else if (low === 'zh' || low === 'zh-cn' || low === 'zh-sg' || low.startsWith('zh-hans') || low.startsWith('zh-')) resolved = 'zh-CN';
+    else if (low === 'pt-br' || low.startsWith('pt')) resolved = 'pt-BR';
+    else if (low === 'nb' || low.startsWith('nb-') || low === 'no' || low.startsWith('no-')) resolved = 'nb-NO';
+    else {
+      const base = low.split('-')[0];
+      const exact = SUPPORTED_VSCODE_LOCALES.find(c => c.toLowerCase() === low || c.toLowerCase() === base);
+      resolved = exact || 'en';
+    }
+  }
+  if (resolveLangCache.size >= 256) resolveLangCache.clear();
+  resolveLangCache.set(rawKey, resolved);
+  return resolved;
 }
 
 function isRtlLang(rawLang) {
@@ -1573,6 +1601,8 @@ function t(rawLang, key, params = null) {
 
 function getWebviewLocaleStrings(rawLang) {
   const lang = resolveVscodeLang(rawLang);
+  const cached = webviewLocaleStringsCache.get(lang);
+  if (cached) return cached;
   const dict = MESSAGES[lang] || MESSAGES.en;
   const out = {};
   for (const k of Object.keys(MESSAGES.en)) {
@@ -1580,7 +1610,95 @@ function getWebviewLocaleStrings(rawLang) {
       out[k] = dict[k] || MESSAGES.en[k];
     }
   }
-  return out;
+  const frozen = Object.freeze(out);
+  webviewLocaleStringsCache.set(lang, frozen);
+  return frozen;
+}
+
+function normalizePanelLocaleCode(rawLang) {
+  if (typeof rawLang !== 'string') return null;
+  const trimmed = rawLang.trim();
+  if (!trimmed || trimmed.includes('..') || trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('\0')) {
+    return null;
+  }
+  if (!SAFE_RAW_LOCALE_RE.test(trimmed)) return null;
+  const low = trimmed.toLowerCase().replace(/_/g, '-');
+  if (low === 'en' || low.startsWith('en-') || low === 'zh' || low.startsWith('zh-')) {
+    return null;
+  }
+  const canonical = resolveVscodeLang(trimmed);
+  if (BUILTIN_PANEL_LOCALES.has(canonical)) return null;
+  if (!SUPPORTED_VSCODE_LOCALE_SET.has(canonical)) return null;
+  if (!SAFE_CANONICAL_LOCALE_RE.test(canonical)) return null;
+  return canonical;
+}
+
+function loadPanelLocaleBundle(rawLang, runtimeDir, options = {}) {
+  const trimmed = typeof rawLang === 'string' ? rawLang.trim() : '';
+  const canonical = normalizePanelLocaleCode(rawLang);
+  if (!canonical) {
+    if (trimmed) {
+      const low = trimmed.toLowerCase().replace(/_/g, '-');
+      const isBuiltin = low === 'en' || low.startsWith('en-') || low === 'zh' || low.startsWith('zh-');
+      if (!isBuiltin) {
+        localeCacheStats.panelRejected += 1;
+      }
+    }
+    return null;
+  }
+  if (!runtimeDir || typeof runtimeDir !== 'string') return null;
+  const resolvedRuntime = path.resolve(runtimeDir);
+  const cacheKey = `${resolvedRuntime}\u0000${canonical}`;
+  if (!options.bypassCache && panelLocaleBundleCache.has(cacheKey)) {
+    localeCacheStats.panelHits += 1;
+    return panelLocaleBundleCache.get(cacheKey);
+  }
+  localeCacheStats.panelMisses += 1;
+
+  const fileName = `${canonical}.json`;
+  const candidateDirs = [
+    path.join(resolvedRuntime, 'locales'),
+    path.join(resolvedRuntime, 'src', 'renderer', 'locales'),
+    path.join(resolvedRuntime, '..', 'src', 'renderer', 'locales')
+  ];
+  for (const dir of candidateDirs) {
+    const resolvedDir = path.resolve(dir);
+    const candidatePath = path.resolve(resolvedDir, fileName);
+    if (path.dirname(candidatePath) !== resolvedDir || path.basename(candidatePath) !== fileName) {
+      continue;
+    }
+    try {
+      if (fs.existsSync(candidatePath)) {
+        const parsed = JSON.parse(fs.readFileSync(candidatePath, 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const frozen = Object.freeze(parsed);
+          if (!options.bypassCache) {
+            panelLocaleBundleCache.set(cacheKey, frozen);
+          }
+          return frozen;
+        }
+      }
+    } catch { }
+  }
+  return null;
+}
+
+function clearLocaleCaches() {
+  resolveLangCache.clear();
+  webviewLocaleStringsCache.clear();
+  panelLocaleBundleCache.clear();
+  localeCacheStats.panelHits = 0;
+  localeCacheStats.panelMisses = 0;
+  localeCacheStats.panelRejected = 0;
+}
+
+function getLocaleCacheStats() {
+  return {
+    ...localeCacheStats,
+    panelCacheSize: panelLocaleBundleCache.size,
+    webviewCacheSize: webviewLocaleStringsCache.size,
+    resolveLangCacheSize: resolveLangCache.size
+  };
 }
 
 module.exports = {
@@ -1588,5 +1706,9 @@ module.exports = {
   resolveVscodeLang,
   isRtlLang,
   t,
-  getWebviewLocaleStrings
+  getWebviewLocaleStrings,
+  normalizePanelLocaleCode,
+  loadPanelLocaleBundle,
+  clearLocaleCaches,
+  getLocaleCacheStats
 };

@@ -128,7 +128,140 @@ function formatStatusBarState(summary, config = {}) {
   };
 }
 
+const statusBarCommitCache = new WeakMap();
+
+function normalizeThemeColorId(value) {
+  if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && typeof value.id === 'string') return value.id;
+  return String(value);
+}
+
+function normalizeTooltipValue(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && typeof value.value === 'string') return value.value;
+  return String(value);
+}
+
+function computeStatusBarSignature(payload) {
+  const text = String(payload?.text ?? '');
+  const tooltip = normalizeTooltipValue(payload?.tooltip);
+  const color = normalizeThemeColorId(payload?.color);
+  const backgroundColor = normalizeThemeColorId(payload?.backgroundColor);
+  return `${text}\u0000${tooltip}\u0000${color}\u0000${backgroundColor}`;
+}
+
+function applyStatusBarState(statusBarItem, state, options = {}) {
+  if (!statusBarItem || typeof statusBarItem !== 'object') {
+    return { updated: false, visibilityChanged: false, visible: false, signature: null };
+  }
+  const prev = statusBarCommitCache.get(statusBarItem) || null;
+  const visible = options.visible !== false;
+
+  if (!visible) {
+    if (prev && prev.visible === false) {
+      return { updated: false, visibilityChanged: false, visible: false, signature: prev.signature };
+    }
+    if (typeof statusBarItem.hide === 'function') {
+      statusBarItem.hide();
+    }
+    statusBarCommitCache.set(statusBarItem, {
+      signature: prev ? prev.signature : null,
+      text: prev ? prev.text : undefined,
+      tooltipKey: prev ? prev.tooltipKey : undefined,
+      colorKey: prev ? prev.colorKey : '',
+      bgKey: prev ? prev.bgKey : '',
+      visible: false
+    });
+    return { updated: false, visibilityChanged: true, visible: false, signature: prev ? prev.signature : null };
+  }
+
+  const ThemeColorCtor = options.ThemeColor || null;
+  const nextText = String(state?.text ?? '');
+  const nextTooltip = state?.tooltip ?? '';
+  const nextTooltipKey = normalizeTooltipValue(nextTooltip);
+
+  const hasExplicitColor = Boolean(state && Object.prototype.hasOwnProperty.call(state, 'color'));
+  const nextColor = hasExplicitColor ? state.color : undefined;
+  const nextColorKey = normalizeThemeColorId(nextColor);
+
+  const hasExplicitBg = Boolean(state && Object.prototype.hasOwnProperty.call(state, 'backgroundColor'));
+  let nextBgValue = undefined;
+  let nextBgKey = '';
+  if (hasExplicitBg) {
+    nextBgValue = state.backgroundColor;
+    nextBgKey = normalizeThemeColorId(nextBgValue);
+  } else if (ThemeColorCtor) {
+    if (state?.isWarning) {
+      nextBgKey = 'statusBarItem.warningBackground';
+      nextBgValue = new ThemeColorCtor(nextBgKey);
+    } else {
+      nextBgKey = '';
+      nextBgValue = undefined;
+    }
+  }
+
+  const nextSignature = `${nextText}\u0000${nextTooltipKey}\u0000${nextColorKey}\u0000${nextBgKey}`;
+
+  if (prev && prev.signature === nextSignature) {
+    let visibilityChanged = false;
+    if (prev.visible !== true) {
+      if (typeof statusBarItem.show === 'function') {
+        statusBarItem.show();
+      }
+      prev.visible = true;
+      visibilityChanged = true;
+    }
+    return { updated: false, visibilityChanged, visible: true, signature: nextSignature };
+  }
+
+  if (!prev || prev.text !== nextText) {
+    statusBarItem.text = nextText;
+  }
+  if (!prev || prev.tooltipKey !== nextTooltipKey) {
+    statusBarItem.tooltip = nextTooltip;
+  }
+  if ((hasExplicitColor && (!prev || prev.colorKey !== nextColorKey)) || (prev && prev.colorKey !== nextColorKey)) {
+    statusBarItem.color = nextColor;
+  }
+  if (hasExplicitBg || ThemeColorCtor) {
+    if (!prev || prev.bgKey !== nextBgKey) {
+      statusBarItem.backgroundColor = nextBgValue;
+    }
+  }
+
+  let visibilityChanged = false;
+  if (!prev || prev.visible !== true) {
+    if (typeof statusBarItem.show === 'function') {
+      statusBarItem.show();
+    }
+    visibilityChanged = true;
+  }
+
+  statusBarCommitCache.set(statusBarItem, {
+    signature: nextSignature,
+    text: nextText,
+    tooltipKey: nextTooltipKey,
+    colorKey: nextColorKey,
+    bgKey: nextBgKey,
+    visible: true
+  });
+
+  return { updated: true, visibilityChanged, visible: true, signature: nextSignature };
+}
+
+function resetStatusBarCommitCache(statusBarItem) {
+  if (statusBarItem && typeof statusBarItem === 'object') {
+    statusBarCommitCache.delete(statusBarItem);
+  }
+}
+
 module.exports = {
   formatCompactTokens,
-  formatStatusBarState
+  formatStatusBarState,
+  normalizeThemeColorId,
+  computeStatusBarSignature,
+  applyStatusBarState,
+  resetStatusBarCommitCache
 };
