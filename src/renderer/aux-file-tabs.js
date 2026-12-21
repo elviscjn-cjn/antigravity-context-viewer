@@ -164,18 +164,28 @@
   function isNativePassthroughFile(rawUriOrPath) {
     let s = String(rawUriOrPath || '').trim();
     if (!s) return false;
-    s = s.split(/[?#]/)[0];
-    if (/^file:\/\//i.test(s)) {
-      try {
-        s = safeDecodePercentSegments(new URL(s).pathname);
-      } catch {
-        s = safeDecodePercentSegments(s.replace(/^file:\/\/(?:localhost)?/i, ''));
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s)) {
+      s = s.split(/[?#]/)[0];
+      if (/^file:\/\//i.test(s)) {
+        try {
+          s = safeDecodePercentSegments(new URL(s).pathname);
+        } catch {
+          s = safeDecodePercentSegments(s.replace(/^file:\/\/(?:localhost)?/i, ''));
+        }
+      } else if (/%[0-9A-Fa-f]{2}/.test(s)) {
+        s = safeDecodePercentSegments(s);
       }
-    } else if (/%[0-9A-Fa-f]{2}/.test(s)) {
-      s = safeDecodePercentSegments(s);
+      s = s.replace(/[\\/]+$/, '');
+      return NATIVE_PASSTHROUGH_EXT_RE.test(s);
     }
+    // Local filesystem path (Windows/POSIX): preserve literal '#' in parent folder or file names (e.g. D:\C# Projects\guide.pdf)
     s = s.replace(/[\\/]+$/, '');
-    return NATIVE_PASSTHROUGH_EXT_RE.test(s);
+    if (/%[0-9A-Fa-f]{2}/.test(s)) s = safeDecodePercentSegments(s);
+    const lastSep = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+    const base = lastSep >= 0 ? s.slice(lastSep + 1) : s;
+    if (!base) return false;
+    const stripped = base.replace(/(\.[A-Za-z][A-Za-z0-9]{0,9})[?#].*$/, '$1');
+    return NATIVE_PASSTHROUGH_EXT_RE.test(stripped);
   }
 
   function normalizePathKey(p) {
@@ -407,6 +417,7 @@
 
     function isTriggerAlreadyExpanded(btn) {
       if (!btn || typeof btn !== 'object') return false;
+      if (btn.hidden === true || btn.style?.display === 'none' || btn.getAttribute?.('aria-hidden') === 'true') return true;
       if (btn.getAttribute?.('aria-expanded') === 'true') return true;
       if (btn.getAttribute?.('data-state') === 'open') return true;
       return false;

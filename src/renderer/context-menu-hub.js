@@ -547,25 +547,45 @@
   function isNativePassthroughFile(rawUriOrPath) {
     let s = String(rawUriOrPath || '').trim();
     if (!s) return false;
-    s = s.split(/[?#]/)[0];
-    if (/^file:\/\//i.test(s)) {
-      try {
-        s = safeDecodePercentForPassthrough(new URL(s).pathname);
-      } catch {
-        s = safeDecodePercentForPassthrough(s.replace(/^file:\/\/(?:localhost)?/i, ''));
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s)) {
+      s = s.split(/[?#]/)[0];
+      if (/^file:\/\//i.test(s)) {
+        try {
+          s = safeDecodePercentForPassthrough(new URL(s).pathname);
+        } catch {
+          s = safeDecodePercentForPassthrough(s.replace(/^file:\/\/(?:localhost)?/i, ''));
+        }
+      } else if (/%[0-9A-Fa-f]{2}/.test(s)) {
+        s = safeDecodePercentForPassthrough(s);
       }
-    } else if (/%[0-9A-Fa-f]{2}/.test(s)) {
-      s = safeDecodePercentForPassthrough(s);
+      s = s.replace(/[\\/]+$/, '');
+      return NATIVE_PASSTHROUGH_EXT_RE.test(s);
     }
+    // Local filesystem path (Windows/POSIX): preserve literal '#' in parent folder or file names (e.g. D:\C# Projects\guide.pdf)
     s = s.replace(/[\\/]+$/, '');
-    return NATIVE_PASSTHROUGH_EXT_RE.test(s);
+    if (/%[0-9A-Fa-f]{2}/.test(s)) s = safeDecodePercentForPassthrough(s);
+    const lastSep = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+    const base = lastSep >= 0 ? s.slice(lastSep + 1) : s;
+    if (!base) return false;
+    const stripped = base.replace(/(\.[A-Za-z][A-Za-z0-9]{0,9})[?#].*$/, '$1');
+    return NATIVE_PASSTHROUGH_EXT_RE.test(stripped);
   }
 
   function sanitizeRescueNavBtnClass(refBtn) {
     return String(refBtn?.className || '')
-      .replace(/\b(bg-sidebar-secondary|bg-sidebar-accent|bg-accent|bg-card|bg-background|bg-white|bg-black|border|border-\S+|text-foreground|text-secondary-foreground|text-muted-foreground|text-white|text-black|is-active|active|selected|font-semibold|font-bold|ag-sidebar-insights-nav-btn)\b/g, '')
-      .replace(/\s+/g, ' ')
+      .split(/\s+/)
+      .filter((tok) => tok && !/^(?:bg-|border(?:$|-)|shadow(?:$|-)|ring(?:$|-)|text-(?:foreground|secondary-foreground|muted-foreground|white|black)(?:$|\/)|is-active$|active$|selected$|font-(?:semibold|bold|extrabold|black|\[\d+\])$|ag-sidebar-insights-nav-btn$)/.test(tok))
+      .join(' ')
       .trim();
+  }
+
+  function isSampledInkMatchingTheme(colorStr, isLightTheme) {
+    const m = String(colorStr || '').match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+    if (!m) return false;
+    const alpha = m[4] == null ? 1 : Number(m[4]);
+    if (!Number.isFinite(alpha) || alpha <= 0.1) return false;
+    const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
+    return isLightTheme ? lum < 0.58 : lum > 0.42;
   }
 
   function ensurePanelRescueDockHostStyle(doc) {
@@ -2959,7 +2979,8 @@
           btn.style.setProperty('min-height', cs.minHeight);
         }
         const sampledColor = pick('color');
-        if (sampledColor && sampledColor !== 'rgba(0, 0, 0, 0)' && sampledColor !== 'transparent') {
+        const activeLight = btn.getAttribute?.('data-theme') === 'light';
+        if (sampledColor && sampledColor !== 'rgba(0, 0, 0, 0)' && sampledColor !== 'transparent' && isSampledInkMatchingTheme(sampledColor, activeLight)) {
           btn.style.setProperty('--ag-rescue-inactive-color', sampledColor);
         } else {
           btn.style.removeProperty('--ag-rescue-inactive-color');

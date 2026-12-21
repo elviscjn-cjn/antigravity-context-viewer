@@ -2866,7 +2866,8 @@
         sessionViewsStageEl,
         compactFullOverlayCloseBar,
         contextMenuHubCtrl?.getMenuHost?.(),
-        contextMenuHubCtrl?.getHtmlGuardHost?.()
+        contextMenuHubCtrl?.getHtmlGuardHost?.(),
+        auxFileTabsCtrl?.getBodyHost?.()
       ].filter(Boolean);
     if (!targets.length) return;
     const docThemeAttr = typeof document !== 'undefined'
@@ -2931,6 +2932,9 @@
       }
       if (!targetNode && typeof contextMenuHubCtrl !== 'undefined' && contextMenuHubCtrl) {
         try { contextMenuHubCtrl.syncTheme?.({ skipHostTargets: true }); } catch { }
+      }
+      if (!targetNode && typeof auxFileTabsCtrl !== 'undefined' && auxFileTabsCtrl) {
+        try { auxFileTabsCtrl.syncTheme?.(themeAttr === 'light' || themeAttr === 'dark' ? themeAttr : null); } catch { }
       }
       if (!targetNode && typeof hostSettingsCtrl !== 'undefined' && hostSettingsCtrl && typeof hostSettingsCtrl.getComposerGlowPageRoot === 'function') {
         const cgRoot = hostSettingsCtrl.getComposerGlowPageRoot();

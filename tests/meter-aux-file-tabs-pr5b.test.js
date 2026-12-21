@@ -759,11 +759,18 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
 test('Wave R1: isNativePassthroughFile + real Chromium auto-expand [data-testid="toggle-aux-sidebar"] (excluding left sidebar-toggle) + dock_to_left fallback + zero-hijack PDF/MD', (t) => {
   // Pure unit checks for isNativePassthroughFile edge cases
   assert.equal(auxFileTabs.isNativePassthroughFile('D:\\docs\\manual.pdf'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\C# Projects\\guide.pdf'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\C# Projects\\guide.pdf#page=2'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\ws\\notes#1.md'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\ws\\notes#1.md#heading'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\ws\\v1.2#draft.pdf'), true);
   assert.equal(auxFileTabs.isNativePassthroughFile('file:///D:/docs/manual.pdf#page=3'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('file:///D:/C%23%20Projects/guide.pdf#page=2'), true);
   assert.equal(auxFileTabs.isNativePassthroughFile('file:///D:/docs/my%20doc%231.PDF?download=1#zoom=100'), true);
   assert.equal(auxFileTabs.isNativePassthroughFile('docs/README.md'), true);
   assert.equal(auxFileTabs.isNativePassthroughFile('guide.markdown'), true);
   assert.equal(auxFileTabs.isNativePassthroughFile('spec.mdx'), true);
+  assert.equal(auxFileTabs.isNativePassthroughFile('D:\\C# Projects\\notes.txt#ref.pdf'), false);
   assert.equal(auxFileTabs.isNativePassthroughFile('D:\\docs\\report.pdf.exe'), false);
   assert.equal(auxFileTabs.isNativePassthroughFile('D:\\docs\\demo.html'), false);
   assert.equal(auxFileTabs.isNativePassthroughFile(''), false);

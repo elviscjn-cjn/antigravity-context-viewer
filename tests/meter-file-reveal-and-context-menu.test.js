@@ -2924,10 +2924,16 @@ test('context-menu-hub defers preview header sync while document.hidden === true
 
 test('Wave R1: real Chromium sidebar-rescue native nav parity (transparent borderless <=500 weight) + PDF/MD zero-hijack across click/dblclick/contextmenu', (t) => {
   assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\docs\\paper.pdf'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\C# Projects\\guide.pdf'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\C# Projects\\guide.pdf#page=2'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\ws\\notes#1.md'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\ws\\v1.2#draft.pdf'), true);
   assert.equal(AGContextMenuHub.isNativePassthroughFile('file:///D:/docs/paper.pdf#page=2'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('file:///D:/C%23%20Projects/paper.pdf#page=2'), true);
   assert.equal(AGContextMenuHub.isNativePassthroughFile('file:///D:/docs/a%231.PDF?dl=1'), true);
   assert.equal(AGContextMenuHub.isNativePassthroughFile('notes/guide.md'), true);
   assert.equal(AGContextMenuHub.isNativePassthroughFile('notes/doc.mdx'), true);
+  assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\C# Projects\\notes.txt#ref.pdf'), false);
   assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\docs\\report.pdf.exe'), false);
   assert.equal(AGContextMenuHub.isNativePassthroughFile('D:\\docs\\index.html'), false);
 
@@ -3005,6 +3011,11 @@ test('Wave R1: real Chromium sidebar-rescue native nav parity (transparent borde
         assert(rCs.fontSize === refCs.fontSize, 'fontSize mismatch: ' + rCs.fontSize + ' vs ' + refCs.fontSize);
         assert(rescueBtn.parentElement && rescueBtn.parentElement.getAttribute('data-ag-rescue-row') === 'true', 'must clone native row wrapper');
         assert(rescueBtn.querySelector('.ag-rescue-icon')?.getAttribute('width') === '16', 'icon must match 16px native size');
+
+        // 1b. Switching to dark before host repaints native refBtn (stale dark ink #504945) must NOT lock stale dark ink onto rescue btn
+        hub.setTheme('dark');
+        assert(!rescueBtn.style.getPropertyValue('--ag-rescue-inactive-color'), 'stale light-mode dark ink must be rejected when switching rescue btn to dark');
+        hub.setTheme('light');
 
         // 2. sidebar-panel-bar position MUST also be borderless & transparent
         hub.setConfig({ panelRescueButtonPosition: 'sidebar-panel-bar' });
