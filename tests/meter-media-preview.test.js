@@ -972,7 +972,8 @@ test('G8 Chromium: 3-layer HD attachment resolution, adaptive gallery layouts, v
       + '  <p id="p1"><a href="file:///gal/only.svg">1</a></p>'
       + '  <p id="p2"><a href="file:///gal/a.svg">a</a><a href="file:///gal/b.svg">b</a></p>'
       + '  <p id="p3"><a href="file:///gal/1.svg">1</a><a href="file:///gal/2.svg">2</a><a href="file:///gal/3.svg">3</a></p>'
-      + '  <p id="p7">' + [1, 2, 3, 4, 5, 6, 7].map(i => '<a href="file:///gal/g' + i + '.svg">' + i + '</a>').join('') + '</p>'
+      + '  <p id="p8">' + [1, 2, 3, 4, 5, 6, 7, 8].map(i => '<a href="file:///gal/e' + i + '.svg">' + i + '</a>').join('') + '</p>'
+      + '  <p id="p15">' + Array.from({ length: 15 }, (_, i) => '<a href="file:///gal/g' + (i + 1) + '.svg">' + (i + 1) + '</a>').join('') + '</p>'
       + '  <p id="pvid"><a href="file:///gal/demo.mp4">clip</a></p>'
       + '</main>';
     // Attach realistic React Fiber mediaItem.uri to historical attachment node
@@ -1001,18 +1002,20 @@ test('G8 Chromium: 3-layer HD attachment resolution, adaptive gallery layouts, v
     window.galFor = id => document.getElementById(id).nextElementSibling?.shadowRoot;
   }.toString() + ')()');
 
-  // Verify adaptive layouts (single / pair / bento / grid with +N expand) and video mini-card
+  // Verify adaptive layouts (single / pair / bento / 8-item symmetric non-folding grid / 15-item +N expand) and video mini-card
   assert.equal(await evaluate('galFor("p1").querySelector("section").dataset.layout'), 'single');
   assert.equal(await evaluate('galFor("p2").querySelector("section").dataset.layout'), 'pair');
   assert.equal(await evaluate('galFor("p3").querySelector("section").dataset.layout'), 'bento');
-  assert.equal(await evaluate('galFor("p7").querySelector("section").dataset.layout'), 'grid');
-  assert.equal(await evaluate('galFor("p7").querySelectorAll("button").length'), 6);
-  assert.equal(await evaluate('!!galFor("p7").querySelector("[data-expand-more]")'), true);
-  await click('galFor("p7").querySelector("[data-expand-more]")');
-  assert.equal(await evaluate('galFor("p7").querySelectorAll("button").length'), 7);
+  assert.equal(await evaluate('galFor("p8").querySelector("section").dataset.layout'), 'grid');
+  assert.equal(await evaluate('galFor("p8").querySelectorAll("button").length'), 8, '8-item gallery must render all 8 cards symmetrically without folding at 6');
+  assert.equal(await evaluate('!!galFor("p8").querySelector("[data-expand-more]")'), false);
+  assert.equal(await evaluate('galFor("p15").querySelectorAll("button").length'), 12);
+  assert.equal(await evaluate('!!galFor("p15").querySelector("[data-expand-more]")'), true);
+  await click('galFor("p15").querySelector("[data-expand-more]")');
+  assert.equal(await evaluate('galFor("p15").querySelectorAll("button").length'), 15);
   assert.equal(await evaluate('!!galFor("pvid").querySelector(".ag-gal-play-icon")'), true);
   // Zero inline <svg> DOM nodes across all galleries
-  assert.equal(await evaluate('["p1","p2","p3","p7"].every(id => !galFor(id).querySelector("svg"))'), true);
+  assert.equal(await evaluate('["p1","p2","p3","p8","p15"].every(id => !galFor(id).querySelector("svg"))'), true);
 
   // Layer 2+3 HD resolution: clicking 32x20 thumbnail loads 420x240 HD original from disk URI
   await click('document.getElementById("hist-thumb")');
@@ -1158,4 +1161,413 @@ test('Wave 6 (#10): balanced row partitioning, 1st/2nd-class tiered rows, portra
   const widePair = planGalleryLayout(statics(2), 960, [3.2, 1.5]);
   assert.equal(widePair.stacked, true);
   assert.deepEqual(rowLens(widePair), [1, 1]);
+
+  // Mixed landscape + portrait static batch splits cleanly into orientation-homogeneous rows
+  const mixedOri = planGalleryLayout(statics(6), 960, [1.78, 0.58, 1.6, 0.62, 1.5, 0.6]);
+  assert.equal(mixedOri.mode, 'grid');
+  assert.deepEqual(rowLens(mixedOri), [3, 3]);
+  assert.deepEqual(Array.from(mixedOri.rows[0], c => c.index), [0, 2, 4]);
+  assert.deepEqual(Array.from(mixedOri.rows[1], c => c.index), [1, 3, 5]);
+});
+
+test('Host 4-tier conversationWidth config (narrow/default/wide/full), sidebar resize & #350 8-theme WCAG lightbox/gallery contrast in real Chromium', { timeout: 60000 }, async t => {
+  const localApi = require('../lib/local-api');
+  const vm = require('node:vm');
+
+  // 1) Verify local-api reads and normalizes userSettings.conversationWidth across all 4 host presets
+  assert.equal(localApi.normalizeHostConversationWidthValue('CONVERSATION_WIDTH_NARROW'), 'narrow');
+  assert.equal(localApi.normalizeHostConversationWidthValue('CONVERSATION_WIDTH_DEFAULT'), 'default');
+  assert.equal(localApi.normalizeHostConversationWidthValue('CONVERSATION_WIDTH_WIDE'), 'wide');
+  assert.equal(localApi.normalizeHostConversationWidthValue('CONVERSATION_WIDTH_FULL'), 'full');
+  assert.equal(localApi.normalizeHostConversationWidthValue(2), 'narrow');
+  assert.equal(localApi.normalizeHostConversationWidthValue(1), 'default');
+  assert.equal(localApi.normalizeHostConversationWidthValue(3), 'wide');
+  assert.equal(localApi.normalizeHostConversationWidthValue(4), 'full');
+
+  const tmpCfgDir = fs.mkdtempSync(path.join(profile.homeDir, 'host-width-cfg-'));
+  const tmpCfgPath = path.join(tmpCfgDir, 'config.json');
+  fs.writeFileSync(tmpCfgPath, JSON.stringify({
+    userSettings: { themeMode: 'THEME_MODE_DARK', conversationWidth: 'CONVERSATION_WIDTH_WIDE' }
+  }), 'utf8');
+  const snap = localApi.readHostThemeConfig({ configPath: tmpCfgPath, pluginsDir: path.join(tmpCfgDir, 'plugins') });
+  assert.equal(snap.ok, true);
+  assert.equal(snap.conversationWidth, 'wide');
+  assert.equal(snap.rawConversationWidth, 'CONVERSATION_WIDTH_WIDE');
+  assert.equal(snap.hasExplicitConversationWidth, true);
+  // Ensure meter-main.js includes conversationWidth in broadcastHostThemeConfigToOpenWindows sig
+  const meterMainSrc = fs.readFileSync(path.join(__dirname, '../lib/meter-main.js'), 'utf8');
+  assert.match(meterMainSrc, /broadcastHostThemeConfigToOpenWindows[\s\S]{0,600}conversationWidth:\s*cfg\.conversationWidth/);
+
+  // 2) Compute real #350 adaptive theme palettes via src/renderer/colors.js across 8 official + external themes
+  const colorsSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/colors.js'), 'utf8');
+  function computeReal350Palette(themeSpec) {
+    const styleProps = new Map();
+    const rootStyleProps = new Map();
+    const attrs = new Map();
+    const makeStyle = map => ({
+      setProperty: (k, v) => map.set(k, String(v)),
+      removeProperty: k => map.delete(k),
+      getPropertyValue: k => map.get(k) || ''
+    });
+    const host = {
+      style: makeStyle(styleProps),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: k => (attrs.has(k) ? attrs.get(k) : null),
+      removeAttribute: k => attrs.delete(k)
+    };
+    const isLight = themeSpec.mode === 'light';
+    const docEl = {
+      style: makeStyle(rootStyleProps),
+      getAttribute: k => (k === 'data-theme' ? themeSpec.mode : null),
+      classList: { contains: cls => cls === themeSpec.mode }
+    };
+    const bodyEl = { style: makeStyle(new Map()), getAttribute: () => null, classList: { contains: () => false } };
+    const sb = {
+      host,
+      state: { disposed: false },
+      activeDisposers: new Set(),
+      el: () => null,
+      t: k => k,
+      console,
+      Math, Date, Map, Set, Number, String, Array, Object, Boolean, RegExp, JSON, Promise,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      CustomEvent,
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      document: {
+        documentElement: docEl, body: bodyEl, head: null,
+        getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
+        createElement: () => ({ style: makeStyle(new Map()), setAttribute: () => {}, remove: () => {} }),
+        addEventListener: () => {}, removeEventListener: () => {}
+      },
+      window: {
+        getComputedStyle: () => ({ backgroundColor: '', color: '', getPropertyValue: () => '' }),
+        matchMedia: () => ({ matches: !isLight, addEventListener: () => {}, removeEventListener: () => {} }),
+        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => {},
+        contextMeterAPI: {}
+      },
+      globalThis: {}
+    };
+    sb.window.document = sb.document;
+    sb.globalThis = sb;
+    vm.createContext(sb);
+    vm.runInContext(colorsSrc, sb);
+    const seeds = {
+      background: themeSpec.bg,
+      foregroundOverride: themeSpec.fg,
+      primary: themeSpec.accent,
+      primaryForegroundOverride: themeSpec.onAccent || null
+    };
+    sb.applyHostThemeConfigSnapshot({
+      ok: true,
+      mode: themeSpec.mode,
+      conversationWidth: 'wide',
+      accentDark: isLight ? null : themeSpec.accent,
+      accentLight: isLight ? themeSpec.accent : null,
+      seedsDark: isLight ? null : seeds,
+      seedsLight: isLight ? seeds : null
+    });
+    sb.syncHostThemeSurfaceCssVars(isLight);
+    sb.syncHostAccentCssVar({ force: true });
+    const vars = {};
+    for (const [k, v] of styleProps.entries()) vars[k] = v;
+    return {
+      name: themeSpec.name,
+      mode: themeSpec.mode,
+      tone: attrs.get('data-panel-tone') || (isLight ? 'light' : 'dark'),
+      vars
+    };
+  }
+
+  const THEMES = [
+    { name: 'Official Dark', mode: 'dark', bg: '#181818', fg: '#e8eaed', accent: '#509afa' },
+    { name: 'Official Light', mode: 'light', bg: '#ffffff', fg: '#181d25', accent: '#2563eb' },
+    { name: 'Nord (Official)', mode: 'dark', bg: '#2e3440', fg: '#d8dee9', accent: '#88c0d0', onAccent: '#2e3440' },
+    { name: 'Dracula (External)', mode: 'dark', bg: '#282a36', fg: '#f8f8f2', accent: '#bd93f9' },
+    { name: 'Catppuccin Latte (External)', mode: 'light', bg: '#eff1f5', fg: '#4c4f69', accent: '#1e66f5' },
+    { name: 'Haze Mid-Slate (External)', mode: 'dark', bg: '#3b4252', fg: '#eceff4', accent: '#81a1c1' },
+    { name: 'Solarized Light (External)', mode: 'light', bg: '#fdf6e3', fg: '#586e75', accent: '#268bd2' },
+    { name: 'Bright-Yellow Accent (External)', mode: 'dark', bg: '#161922', fg: '#eef2ff', accent: '#facc15' },
+    { name: 'Cross-Polarity LightHost+DarkPanel', mode: 'light', bg: '#1e222a', fg: '#e5e9f0', accent: '#88c0d0', forceTone: 'dark' }
+  ];
+  const computedPalettes = THEMES.map(spec => {
+    const pal = computeReal350Palette(spec.forceTone === 'dark' ? { ...spec, mode: 'dark' } : spec);
+    if (spec.forceTone) {
+      pal.mode = spec.mode;
+      pal.tone = spec.forceTone;
+    }
+    return pal;
+  });
+
+  const { openTestBrowser } = require('./isolated-browser');
+  const page = await openTestBrowser(t, profile.homeDir, { width: 1440, height: 920 });
+  if (!page) return;
+  const { evaluate, waitFor, key } = page;
+  await evaluate(fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8'));
+
+  // 3) Real Chromium 4-tier host conversationWidth + sidebar drag + orientation-split gallery checks
+  const widthReport = await evaluate(`(async () => {
+    const styleEl = document.createElement('style');
+    styleEl.id = 'host-width-style';
+    document.head.append(styleEl);
+    const makeSvg = (w, h, color, label) => btoa('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="' + w + '" height="' + h + '" fill="' + color + '"/><text x="12" y="28" fill="#fff" font-size="16">' + label + '</text></svg>');
+    const svgs = {
+      land: makeSvg(640, 360, '#2563eb', 'LAND'),
+      port: makeSvg(360, 620, '#0ea5e9', 'PORT'),
+      gif: makeSvg(480, 270, '#f59e0b', 'GIF')
+    };
+    document.body.style.margin = '0';
+    document.body.innerHTML =
+      '<div id="conv-view" data-testid="conversation-view" style="width:1360px;margin:0 auto;display:flex;justify-content:center">' +
+      '  <div id="conv-col" data-testid="agent-response" style="width:100%;max-width:max(30vw, var(--max-conversation-width, 48rem));box-sizing:border-box;padding:0 24px">' +
+      '    <div data-markdown-root>' +
+      '      <p id="p-static8">' + Array.from({ length: 8 }, (_, i) => '<a href="file:///w/s' + (i + 1) + '.svg">s' + (i + 1) + '</a>').join('') + '</p>' +
+      '      <p id="p-mixed8">' +
+      '        <a href="file:///w/m1.svg">1</a><a href="file:///w/m2.svg">2</a><a href="file:///w/m3.svg">3</a><a href="file:///w/m4.svg">4</a>' +
+      '        <a href="file:///w/m5.gif">5</a><a href="file:///w/m6.mp4">6</a>' +
+      '        <a href="file:///w/m7.svg">7</a><a href="file:///w/m8.svg">8</a>' +
+      '      </p>' +
+      '      <p id="p-ori6">' +
+      '        <a href="file:///w/ol1.svg">l1</a><a href="file:///w/op1.svg">p1</a><a href="file:///w/ol2.svg">l2</a>' +
+      '        <a href="file:///w/op2.svg">p2</a><a href="file:///w/ol3.svg">l3</a><a href="file:///w/op3.svg">p3</a>' +
+      '      </p>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>';
+
+    let currentPreset = 'default';
+    window.__themeBridge = { mode: 'dark', tone: 'dark', vars: {} };
+    const viewer = AGMediaLightbox.createMediaLightbox({
+      t: k => k,
+      mode: 'expanded',
+      lightboxEnabled: true,
+      getConversationWidth: () => currentPreset,
+      getAccent: () => window.__themeBridge.vars['--ag-host-accent'] || '',
+      getTheme: () => window.__themeBridge.mode,
+      syncThemeTarget: node => {
+        node.dataset.theme = window.__themeBridge.mode;
+        if (window.__themeBridge.tone) node.dataset.panelTone = window.__themeBridge.tone;
+        for (const [k, v] of Object.entries(window.__themeBridge.vars)) node.style.setProperty(k, v);
+      },
+      readMedia: async ({ path }) => {
+        if (path.endsWith('.mp4')) return { ok: false, kind: 'metadata', reason: 'test_video_placeholder' };
+        const key = path.includes('/op') ? 'port' : (path.endsWith('.gif') ? 'gif' : 'land');
+        return { ok: true, kind: 'image', mime: 'image/svg+xml', base64: svgs[key], bytes: 180 };
+      },
+      listSiblings: async ({ path }) => ({
+        ok: true, index: 0,
+        items: [{ name: 'sample_hd.svg', path }, { name: 'sibling_2.svg', path: 'file:///w/s2.svg' }]
+      })
+    });
+    window.__testViewer = viewer;
+    viewer.start();
+
+    const waitFrames = async () => {
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 40))));
+    };
+    await waitFrames();
+    await new Promise(r => setTimeout(r, 120));
+
+    const inspectTier = async (preset, cssVal, convPaneWidth = 1360) => {
+      currentPreset = preset;
+      document.getElementById('conv-view').style.width = convPaneWidth + 'px';
+      styleEl.textContent = ':root { --max-conversation-width: ' + cssVal + '; }';
+      viewer.setConfig({ conversationWidth: preset });
+      window.dispatchEvent(new Event('resize'));
+      await waitFrames();
+      const s8 = document.getElementById('p-static8').nextElementSibling.shadowRoot;
+      const m8 = document.getElementById('p-mixed8').nextElementSibling.shadowRoot;
+      const o6 = document.getElementById('p-ori6').nextElementSibling.shadowRoot;
+      const rowColsOf = sr => Array.from(sr.querySelectorAll('button.ag-gal-card')).map(b => Number(b.dataset.rowCols));
+      const ordersOf = sr => Array.from(sr.querySelectorAll('button.ag-gal-card')).map(b => Number(b.style.order));
+      const anyCrop = sr => Array.from(sr.querySelectorAll('.ag-gal-media-box')).some(box => {
+        const img = box.querySelector('img');
+        if (!img) return false;
+        const br = box.getBoundingClientRect();
+        const ir = img.getBoundingClientRect();
+        return ir.width > br.width + 1.5 || ir.height > br.height + 1.5;
+      });
+      return {
+        preset,
+        tierAttr: s8.querySelector('section').dataset.widthTier,
+        measuredW: Number(s8.querySelector('section').dataset.measuredWidth),
+        s8Count: s8.querySelectorAll('button.ag-gal-card').length,
+        s8HasMore: !!s8.querySelector('[data-expand-more]'),
+        s8Cols: rowColsOf(s8),
+        m8Cols: rowColsOf(m8),
+        o6Orders: ordersOf(o6),
+        o6Cols: rowColsOf(o6),
+        anyCrop: anyCrop(s8) || anyCrop(m8) || anyCrop(o6)
+      };
+    };
+
+    const narrow = await inspectTier('narrow', '40rem', 1360);
+    const defTier = await inspectTier('default', '48rem', 1360);
+    const wide = await inspectTier('wide', '60rem', 1360);
+    const full = await inspectTier('full', '100%', 1360);
+    const sidebarSqueezed = await inspectTier('full', '100%', 440);
+    return { narrow, defTier, wide, full, sidebarSqueezed };
+  })()`);
+
+  // Narrow (40rem / 640px -> net ~592px): 3 cols (3+3+2), never folded at 6, zero crop
+  assert.equal(widthReport.narrow.tierAttr, 'narrow');
+  assert.equal(widthReport.narrow.s8Count, 8);
+  assert.equal(widthReport.narrow.s8HasMore, false);
+  assert.deepEqual(widthReport.narrow.s8Cols, [3, 3, 3, 3, 3, 3, 2, 2]);
+  assert.equal(widthReport.narrow.anyCrop, false);
+
+  // Default (48rem / 768px -> net ~720px): 4+4 symmetric static & [4,2,2] mixed
+  assert.equal(widthReport.defTier.tierAttr, 'default');
+  assert.deepEqual(widthReport.defTier.s8Cols, [4, 4, 4, 4, 4, 4, 4, 4]);
+  assert.deepEqual(widthReport.defTier.m8Cols, [4, 4, 4, 4, 2, 2, 2, 2]);
+  assert.equal(widthReport.defTier.anyCrop, false);
+
+  // Wide (60rem / 960px -> net ~912px): 4+4 & [4,2,2] & mixed-orientation reordered cleanly ([0,2,4] then [1,3,5])
+  assert.equal(widthReport.wide.tierAttr, 'wide');
+  assert.deepEqual(widthReport.wide.s8Cols, [4, 4, 4, 4, 4, 4, 4, 4]);
+  assert.deepEqual(widthReport.wide.m8Cols, [4, 4, 4, 4, 2, 2, 2, 2]);
+  assert.deepEqual(widthReport.wide.o6Orders, [0, 3, 1, 4, 2, 5], 'mixed landscape/portrait static cards must reorder via CSS order into homogeneous rows');
+  assert.equal(widthReport.wide.anyCrop, false);
+
+  // Full (100% / 1360px): still capped at 4 static / 2 dynamic, zero crop
+  assert.equal(widthReport.full.tierAttr, 'full');
+  assert.equal(widthReport.full.measuredW > widthReport.wide.measuredW, true);
+  assert.deepEqual(widthReport.full.s8Cols, [4, 4, 4, 4, 4, 4, 4, 4]);
+  assert.deepEqual(widthReport.full.m8Cols, [4, 4, 4, 4, 2, 2, 2, 2]);
+  assert.equal(widthReport.full.anyCrop, false);
+
+  // Sidebar drag squeeze in Full mode (440px -> net ~392px): dynamically drops to 2 cols
+  assert.deepEqual(widthReport.sidebarSqueezed.s8Cols, [2, 2, 2, 2, 2, 2, 2, 2]);
+  assert.equal(widthReport.sidebarSqueezed.anyCrop, false);
+
+  // 4) Real Chromium 8-theme #350 adaptive contrast audit across Lightbox + Inline Gallery
+  const themeAudit = await evaluate(`(async (palettes) => {
+    function parseRgba(str) {
+      const s = String(str || '').trim();
+      const m = s.match(/rgba?\\((\\d+(?:\\.\\d+)?),\\s*(\\d+(?:\\.\\d+)?),\\s*(\\d+(?:\\.\\d+)?)(?:,\\s*(\\d+(?:\\.\\d+)?))?\\)/);
+      if (m) return { r: +m[1], g: +m[2], b: +m[3], a: m[4] == null ? 1 : +m[4] };
+      const ms = s.match(/color\\(srgb\\s+([0-9.eE+-]+)\\s+([0-9.eE+-]+)\\s+([0-9.eE+-]+)(?:\\s*\\/\\s*([0-9.eE+-]+))?\\)/);
+      if (ms) {
+        return {
+          r: Math.max(0, Math.min(255, Math.round(parseFloat(ms[1]) * 255))),
+          g: Math.max(0, Math.min(255, Math.round(parseFloat(ms[2]) * 255))),
+          b: Math.max(0, Math.min(255, Math.round(parseFloat(ms[3]) * 255))),
+          a: ms[4] == null ? 1 : Math.max(0, Math.min(1, parseFloat(ms[4])))
+        };
+      }
+      return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    function composite(fg, bg) {
+      const a = fg.a;
+      return {
+        r: Math.round(fg.r * a + bg.r * (1 - a)),
+        g: Math.round(fg.g * a + bg.g * (1 - a)),
+        b: Math.round(fg.b * a + bg.b * (1 - a)),
+        a: 1
+      };
+    }
+    function relLum(c) {
+      const ch = [c.r, c.g, c.b].map(v => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    }
+    function cr(a, b) {
+      const l1 = relLum(a), l2 = relLum(b);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    const viewer = window.__testViewer;
+    viewer.openLocalPath('file:///w/s1.svg');
+    await new Promise(r => setTimeout(r, 80));
+    const results = [];
+    for (const pal of palettes) {
+      window.__themeBridge = pal;
+      viewer.setTheme(pal.mode);
+      await new Promise(r => setTimeout(r, 220));
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const lbHost = document.querySelector('[data-ag-media-lightbox]');
+      const lbSr = lbHost.shadowRoot;
+      const dlg = lbSr.querySelector('dialog');
+      const dlgBg = parseRgba(getComputedStyle(dlg).backgroundColor) || { r: 24, g: 24, b: 24, a: 1 };
+      const header = lbSr.querySelector('header');
+      const headerBg = composite(parseRgba(getComputedStyle(header).backgroundColor), dlgBg);
+      const titleFg = parseRgba(getComputedStyle(lbSr.querySelector('header strong')).color);
+      const infoFg = parseRgba(getComputedStyle(lbSr.querySelector('.info')).color);
+      const activeFilm = lbSr.querySelector('.ag-fs-item[aria-current="true"]');
+      const activeFilmBg = composite(parseRgba(getComputedStyle(activeFilm).backgroundColor), headerBg);
+      const activeFilmFg = parseRgba(getComputedStyle(activeFilm).color);
+      const rateBtn = lbSr.querySelector('.ag-lb-rate-btn');
+      const rateBtnRawBg = parseRgba(getComputedStyle(rateBtn).backgroundColor);
+      const rateBg = composite(rateBtnRawBg, headerBg);
+      const rateFg = parseRgba(getComputedStyle(rateBtn).color);
+      const rateOptActive = lbSr.querySelector('.ag-lb-rate-opt[aria-checked="true"]');
+      const rateMenuBg = composite(parseRgba(getComputedStyle(lbSr.querySelector('.ag-lb-rate-menu')).backgroundColor), dlgBg);
+      const rateOptBg = composite(parseRgba(getComputedStyle(rateOptActive).backgroundColor), rateMenuBg);
+      const rateOptFg = parseRgba(getComputedStyle(rateOptActive).color);
+      const dlgColorScheme = getComputedStyle(lbHost).colorScheme;
+
+      const galHost = document.getElementById('p-static8').nextElementSibling;
+      const galSr = galHost.shadowRoot;
+      const galCard = galSr.querySelector('.ag-gal-card');
+      const galMeta = galSr.querySelector('.ag-gal-meta');
+      const galCardBg = composite(parseRgba(getComputedStyle(galCard).backgroundColor), dlgBg);
+      const galMetaBg = composite(parseRgba(getComputedStyle(galMeta).backgroundColor), galCardBg);
+      const galTitleFg = parseRgba(getComputedStyle(galMeta.querySelector('bdi')).color);
+
+      results.push({
+        name: pal.name,
+        mode: pal.mode,
+        tone: pal.tone,
+        dlgColorScheme,
+        rateBtnHasOpaqueSurface: rateBtnRawBg.a > 0.5,
+        lbHasPopoverToken: Boolean(lbHost.style.getPropertyValue('--ag-panel-popover-bg')),
+        galHasSurfaceToken: Boolean(galHost.style.getPropertyValue('--ag-panel-surface')),
+        galSyncNotSkipped: Boolean(galHost.style.getPropertyValue('--ag-host-control-border')),
+        titleCr: Number(cr(titleFg, headerBg).toFixed(2)),
+        infoCr: Number(cr(infoFg, headerBg).toFixed(2)),
+        activeFilmCr: Number(cr(activeFilmFg, activeFilmBg).toFixed(2)),
+        rateBtnCr: Number(cr(rateFg, rateBg).toFixed(2)),
+        rateActiveOptCr: Number(cr(rateOptFg, rateOptBg).toFixed(2)),
+        galTitleCr: Number(cr(galTitleFg, galMetaBg).toFixed(2))
+      });
+    }
+    return results;
+  })(${JSON.stringify(computedPalettes)})`);
+
+  for (const r of themeAudit) {
+    assert.equal(r.lbHasPopoverToken, true, `${r.name}: lightbox host must receive #350 --ag-panel-popover-bg`);
+    assert.equal(r.galHasSurfaceToken, true, `${r.name}: gallery host must receive #350 --ag-panel-surface`);
+    assert.equal(r.galSyncNotSkipped, true, `${r.name}: syncGalleryTheme must NOT skip syncThemeTarget when getAccent is passed`);
+    assert.equal(r.rateBtnHasOpaqueSurface, true, `${r.name}: .ag-lb-rate-btn must retain --media-row surface instead of being clobbered to transparent`);
+    if (r.tone === 'dark') {
+      assert.equal(r.dlgColorScheme, 'dark', `${r.name}: dark data-panel-tone must keep dark color-scheme even under light host theme`);
+    }
+    assert.ok(r.titleCr >= 4.5, `${r.name}: lightbox title contrast ${r.titleCr} must be >= 4.5:1`);
+    assert.ok(r.infoCr >= 3.5, `${r.name}: lightbox muted info contrast ${r.infoCr} must be >= 3.5:1`);
+    assert.ok(r.activeFilmCr >= 4.5, `${r.name}: active filmstrip pill contrast ${r.activeFilmCr} must be >= 4.5:1`);
+    assert.ok(r.rateBtnCr >= 4.5, `${r.name}: speed button contrast ${r.rateBtnCr} must be >= 4.5:1`);
+    assert.ok(r.rateActiveOptCr >= 4.5, `${r.name}: active speed option contrast ${r.rateActiveOptCr} must be >= 4.5:1`);
+    assert.ok(r.galTitleCr >= 4.5, `${r.name}: gallery card title contrast ${r.galTitleCr} must be >= 4.5:1`);
+  }
+
+  // 5) Shared-ancestor ResizeObserver ref-count check: disposing one gallery must NOT blind surviving galleries
+  const survivorResizeOk = await evaluate(`(async () => {
+    document.getElementById('p-ori6').remove();
+    await new Promise(r => setTimeout(r, 80));
+    document.getElementById('conv-view').style.width = '1120px';
+    document.getElementById('host-width-style').textContent = ':root { --max-conversation-width: 100%; }';
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 80))));
+    const s8 = document.getElementById('p-static8').nextElementSibling.shadowRoot;
+    const cols = Array.from(s8.querySelectorAll('button.ag-gal-card')).map(b => Number(b.dataset.rowCols));
+    return { cols, measuredW: Number(s8.querySelector('section').dataset.measuredWidth) };
+  })()`);
+  assert.deepEqual(survivorResizeOk.cols, [4, 4, 4, 4, 4, 4, 4, 4], 'surviving gallery must still track shared conversation-view resize after sibling gallery disposal');
+  assert.ok(survivorResizeOk.measuredW > 900);
+
+  await key('Escape');
+  await waitFor('!document.querySelector("[data-ag-media-lightbox]")');
+  await evaluate('window.__testViewer.dispose()');
 });

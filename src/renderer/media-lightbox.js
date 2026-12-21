@@ -28,9 +28,85 @@
   const MAX_CAPTURED_FILES = 24;
   const MAX_THUMB_CACHE = 48;
   const MAX_POSTER_CACHE = 32;
-  const GALLERY_INITIAL_VISIBLE = 6;
+  // 12 is divisible by 2, 3, and 4 so 8-item / 11-item galleries never fold awkwardly at +2
+  const GALLERY_INITIAL_VISIBLE = 12;
   const CHROME_IDLE_MS = 2400;
   const GIF_RE = /\.gif$/i;
+  // Matches Antigravity host Appearance -> Conversation Panel Width presets:
+  // hj = { [1]: "48rem" (default), [2]: "40rem" (narrow), [3]: "60rem" (wide), [4]: "100%" (full) }
+  const HOST_CONVERSATION_WIDTH_REM = Object.freeze({
+    narrow: 40,
+    default: 48,
+    wide: 60,
+    full: Infinity
+  });
+
+  function normalizeConversationWidthPreset(raw) {
+    if (raw === 2 || raw === '2') return 'narrow';
+    if (raw === 1 || raw === '1') return 'default';
+    if (raw === 3 || raw === '3') return 'wide';
+    if (raw === 4 || raw === '4') return 'full';
+    const s = String(raw || '').trim().toUpperCase();
+    if (s === 'CONVERSATION_WIDTH_NARROW' || s === 'NARROW') return 'narrow';
+    if (s === 'CONVERSATION_WIDTH_WIDE' || s === 'WIDE') return 'wide';
+    if (s === 'CONVERSATION_WIDTH_FULL' || s === 'FULL') return 'full';
+    if (s === 'CONVERSATION_WIDTH_DEFAULT' || s === 'DEFAULT') return 'default';
+    return null;
+  }
+
+  function parseCssLengthToPx(rawVal, rootFontPx = 16, viewportW = 1280) {
+    const s = String(rawVal || '').trim().toLowerCase();
+    if (!s) return null;
+    if (s === 'none' || s === '100%' || s === '100vw') return Infinity;
+    const remM = s.match(/^([0-9]+(?:\.[0-9]+)?)rem$/);
+    if (remM) return parseFloat(remM[1]) * rootFontPx;
+    const pxM = s.match(/^([0-9]+(?:\.[0-9]+)?)px$/);
+    if (pxM) return parseFloat(pxM[1]);
+    const vwM = s.match(/^([0-9]+(?:\.[0-9]+)?)vw$/);
+    if (vwM) return (parseFloat(vwM[1]) / 100) * viewportW;
+    return null;
+  }
+
+  function resolveHostConversationWidthSpec(configPreset, doc = (typeof document !== 'undefined' ? document : null), win = (typeof window !== 'undefined' ? window : null)) {
+    const viewportW = (win && Number.isFinite(win.innerWidth) && win.innerWidth > 0) ? win.innerWidth : 1280;
+    let rootFontPx = 16;
+    let cssMaxVar = '';
+    try {
+      if (doc?.documentElement && typeof win?.getComputedStyle === 'function') {
+        const cs = win.getComputedStyle(doc.documentElement);
+        const fsPx = parseFloat(cs.fontSize);
+        if (Number.isFinite(fsPx) && fsPx >= 10 && fsPx <= 32) rootFontPx = fsPx;
+        cssMaxVar = String(cs.getPropertyValue('--max-conversation-width') || '').trim();
+      }
+    } catch { }
+    const fromConfig = normalizeConversationWidthPreset(configPreset);
+    let tier = fromConfig || 'default';
+    let capPx = null;
+    let hasExplicitCap = false;
+    // Live host CSS --max-conversation-width is the primary runtime source of truth (both capPx and tier).
+    if (cssMaxVar) {
+      const parsedCss = parseCssLengthToPx(cssMaxVar, rootFontPx, viewportW);
+      if (parsedCss != null) {
+        if (!Number.isFinite(parsedCss)) {
+          tier = 'full';
+          capPx = Infinity;
+          hasExplicitCap = false;
+        } else {
+          // Host formula: max(30vw, var(--max-conversation-width, 48rem))
+          capPx = Math.max(viewportW * 0.3, parsedCss);
+          const remEquiv = parsedCss / rootFontPx;
+          tier = remEquiv <= 43 ? 'narrow' : (remEquiv <= 53 ? 'default' : 'wide');
+          hasExplicitCap = true;
+        }
+      }
+    }
+    if (capPx == null) {
+      const rem = HOST_CONVERSATION_WIDTH_REM[tier] ?? 48;
+      capPx = Number.isFinite(rem) ? Math.max(viewportW * 0.3, rem * rootFontPx) : Infinity;
+      hasExplicitCap = Boolean(fromConfig && Number.isFinite(rem));
+    }
+    return { tier, capPx, hasExplicitCap, rootFontPx, cssMaxVar };
+  }
 
   function isDynamicMediaItem(item) {
     return Boolean(item && (item.mediaKind === 'video' || GIF_RE.test(item.name || '')));
@@ -55,8 +131,13 @@
 
   function planGalleryLayout(items, containerWidth, aspects = []) {
     const count = Array.isArray(items) ? items.length : 0;
-    const w = Number.isFinite(Number(containerWidth)) && Number(containerWidth) > 0 ? Number(containerWidth) : 820;
-    const maxStaticCols = w >= 760 ? 4 : (w >= 500 ? 3 : (w >= 340 ? 2 : 1));
+    const w = Number.isFinite(Number(containerWidth)) && Number(containerWidth) > 0 ? Number(containerWidth) : 720;
+    // Aligned to Antigravity's 4 host Conversation Panel Width tiers (after ~48-64px message chrome padding):
+    // - Narrow (40rem / 640px -> ~576-608px net): 3 static cols / 2 dynamic cols
+    // - Default (48rem / 768px -> ~704-736px net): 4 static cols / 2 dynamic cols
+    // - Wide (60rem / 960px -> ~896-928px net): 4 static cols / 2 dynamic cols
+    // - Full (100%): still capped at 4 static / 2 dynamic for readability, scaling down cleanly on sidebar squeeze
+    const maxStaticCols = w >= 680 ? 4 : (w >= 480 ? 3 : (w >= 320 ? 2 : 1));
     const maxDynamicCols = w >= 380 ? 2 : 1;
     if (count === 0) return { mode: 'grid', masonryCols: 0, rows: [] };
 
@@ -75,7 +156,7 @@
         if (a !== null) known.push(a);
       }
       if (known.length >= 4 && known.filter(a => a < 0.85).length / known.length >= 0.75) {
-        const masonryCols = w >= 760 ? 4 : (w >= 500 ? 3 : 2);
+        const masonryCols = w >= 680 ? 4 : (w >= 480 ? 3 : 2);
         return {
           mode: 'masonry',
           masonryCols,
@@ -118,7 +199,8 @@
 
     // Tiered sequential run planner:
     // - 1st-class dynamic media (Video / GIF): max 2/row
-    // - 2nd-class static images: max 4/row (balanced rows; panoramic wide >= 2.2 splits onto its own full row)
+    // - 2nd-class static images: max 4/row (balanced rows; panoramic wide >= 2.2 splits onto its own full row;
+    //   mixed landscape + portrait static runs separate cleanly by orientation so tall portraits aren't squashed next to landscapes)
     const runs = [];
     for (let i = 0; i < count; i++) {
       const dyn = isDynamicMediaItem(items[i]);
@@ -133,25 +215,48 @@
     }
     const mixedTiers = runs.length > 1;
     const rows = [];
-    for (const run of runs) {
-      if (run.kind === 'wide') {
-        rows.push([{ index: run.indices[0], span: 12, rowCols: 1 }]);
-        continue;
-      }
-      const cap = run.kind === 'dynamic' ? maxDynamicCols : maxStaticCols;
-      // In mixed-tier galleries (e.g. 4 static + 2 dynamic + 2 static), keep a 4-item static run on 1 row [4] when cap >= 4.
-      const rowCounts = (run.kind === 'static' && mixedTiers && run.indices.length === 4 && cap >= 4)
+    const emitBalancedRun = (indices, cap, opts = {}) => {
+      const { isDynamic = false, keepFour = false, orientation = 'auto' } = opts;
+      const rowCounts = (keepFour && indices.length === 4 && cap >= 4)
         ? [4]
-        : partitionBalanced(run.indices.length, cap);
+        : partitionBalanced(indices.length, cap);
       let cursor = 0;
       for (const rc of rowCounts) {
         const span = Math.max(1, Math.round(12 / rc));
         const row = [];
-        for (let k = 0; k < rc && cursor < run.indices.length; k++, cursor++) {
-          row.push({ index: run.indices[cursor], span, rowCols: rc, isDynamic: run.kind === 'dynamic' });
+        for (let k = 0; k < rc && cursor < indices.length; k++, cursor++) {
+          row.push({ index: indices[cursor], span, rowCols: rc, isDynamic, orientation });
         }
         if (row.length) rows.push(row);
       }
+    };
+    for (const run of runs) {
+      if (run.kind === 'wide') {
+        rows.push([{ index: run.indices[0], span: 12, rowCols: 1, orientation: 'wide' }]);
+        continue;
+      }
+      const cap = run.kind === 'dynamic' ? maxDynamicCols : maxStaticCols;
+      if (run.kind === 'static' && run.indices.length >= 4) {
+        const landscape = [];
+        const portrait = [];
+        let unknown = 0;
+        for (const idx of run.indices) {
+          const a = getAspect(idx);
+          if (a === null) unknown++;
+          else if (a < 0.85) portrait.push(idx);
+          else landscape.push(idx);
+        }
+        // Only split by orientation when we actually have a clear mixed landscape + portrait batch
+        if (unknown === 0 && landscape.length >= 2 && portrait.length >= 2) {
+          emitBalancedRun(landscape, cap, { keepFour: mixedTiers, orientation: 'landscape' });
+          emitBalancedRun(portrait, cap, { keepFour: false, orientation: 'portrait' });
+          continue;
+        }
+      }
+      emitBalancedRun(run.indices, cap, {
+        isDynamic: run.kind === 'dynamic',
+        keepFour: run.kind === 'static' && mixedTiers
+      });
     }
     return { mode: 'grid', masonryCols: 0, rows };
   }
@@ -619,78 +724,105 @@
     :host {
       position:fixed; inset:0; pointer-events:none; color-scheme:dark;
       --ease-out:cubic-bezier(0.23, 1, 0.32, 1);
-      --media-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,#0f1218)); --media-fg:var(--ag-host-fg,#f1f4f8);
-      --media-fg-muted:color-mix(in srgb,var(--media-fg) 68%,transparent);
-      --media-card:var(--ag-host-card,#1a1f28); --media-border:var(--ag-host-border,rgba(255,255,255,0.14));
+      --media-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,#0f1218));
+      --media-fg:var(--ag-host-fg,#f1f4f8);
+      --media-fg-muted:var(--ag-host-fg-secondary,color-mix(in srgb,var(--media-fg) 72%,transparent));
+      --media-card:var(--ag-panel-card,var(--ag-host-card,#1a1f28));
+      --media-surface:var(--ag-panel-surface,var(--ag-host-surface,#161b24));
+      --media-elevated:var(--ag-panel-elevated,var(--ag-host-surface-elevated,#232a36));
+      --media-popover:var(--ag-panel-popover-bg,var(--media-card));
+      --media-row:var(--ag-panel-row-bg,color-mix(in srgb,var(--media-fg) 7%,var(--media-card)));
+      --media-border:var(--ag-host-control-border,var(--ag-host-border,rgba(255,255,255,0.22)));
       --media-accent:var(--ag-host-accent,#509afa);
-      --media-glass:color-mix(in srgb,var(--media-card) 72%,transparent);
-      --media-pill-bg:color-mix(in srgb,var(--media-card) 78%,rgba(12,15,22,0.42));
-      --media-highlight:rgba(255,255,255,0.12)
+      --media-accent-border:var(--ag-host-accent-border,var(--media-accent));
+      --media-accent-soft-bg:var(--ag-host-accent-soft-bg,color-mix(in srgb,var(--media-accent) 22%,var(--media-popover)));
+      --media-accent-on-soft:var(--ag-host-accent-on-soft,var(--media-fg));
+      --media-accent-text:var(--ag-host-accent-text,var(--media-accent));
+      --media-glass:color-mix(in srgb,var(--media-popover) 88%,transparent);
+      --media-pill-bg:color-mix(in srgb,var(--media-popover) 92%,transparent);
+      --media-backdrop:rgba(6,8,14,.74);
+      --media-highlight:rgba(255,255,255,0.12);
+      --media-shadow:0 24px 80px rgba(0,0,0,.55)
     }
-    :host([data-theme="light"]) {
-      color-scheme:light; --media-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,#eef2f7)); --media-fg:var(--ag-host-fg,#181d25);
-      --media-fg-muted:color-mix(in srgb,var(--media-fg) 66%,transparent);
-      --media-card:var(--ag-host-card,#ffffff); --media-border:var(--ag-host-border,rgba(15,23,42,0.14));
-      --media-glass:color-mix(in srgb,var(--media-card) 82%,transparent);
-      --media-pill-bg:color-mix(in srgb,var(--media-card) 86%,rgba(255,255,255,0.55));
-      --media-highlight:rgba(255,255,255,0.65)
+    :host([data-theme="light"]:not([data-panel-tone="dark"])),
+    :host([data-panel-tone="light"]) {
+      color-scheme:light;
+      --media-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,#eef2f7));
+      --media-fg:var(--ag-host-fg,#181d25);
+      --media-fg-muted:var(--ag-host-fg-secondary,color-mix(in srgb,var(--media-fg) 72%,transparent));
+      --media-card:var(--ag-panel-card,var(--ag-host-card,#ffffff));
+      --media-surface:var(--ag-panel-surface,var(--ag-host-surface,#f6f8fb));
+      --media-elevated:var(--ag-panel-elevated,var(--ag-host-surface-elevated,#e9eef5));
+      --media-popover:var(--ag-panel-popover-bg,var(--media-card));
+      --media-row:var(--ag-panel-row-bg,color-mix(in srgb,var(--media-fg) 6%,var(--media-card)));
+      --media-border:var(--ag-host-control-border,var(--ag-host-border,rgba(15,23,42,0.24)));
+      --media-accent-border:var(--ag-host-accent-border,var(--media-accent));
+      --media-accent-soft-bg:var(--ag-host-accent-soft-bg,color-mix(in srgb,var(--media-accent) 16%,var(--media-popover)));
+      --media-accent-on-soft:var(--ag-host-accent-on-soft,var(--media-fg));
+      --media-accent-text:var(--ag-host-accent-text,var(--media-accent));
+      --media-glass:color-mix(in srgb,var(--media-popover) 92%,transparent);
+      --media-pill-bg:color-mix(in srgb,var(--media-popover) 95%,transparent);
+      --media-backdrop:rgba(15,23,42,.36);
+      --media-highlight:rgba(255,255,255,0.72);
+      --media-shadow:0 24px 80px rgba(15,23,42,.24)
     }
     dialog {
       pointer-events:auto; background:var(--media-bg); color:var(--media-fg);
       border:1px solid var(--media-border); border-radius:16px;
       width:min(96vw,1600px); max-width:96vw; height:94vh; max-height:94vh; padding:0;
-      font:13.5px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-      overflow:hidden; box-shadow:0 28px 90px rgba(0,0,0,.55);
+      font:13.5px/1.45 var(--ag-host-font-family,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);
+      overflow:hidden; box-shadow:var(--media-shadow);
       transition:opacity 180ms var(--ease-out), transform 180ms var(--ease-out)
     }
     @starting-style { dialog[open] { opacity:0; transform:scale(0.96) } }
     dialog[open] { display:flex; flex-direction:column }
-    dialog::backdrop { background:rgba(6,8,14,.76); backdrop-filter:blur(20px) saturate(145%) }
+    dialog::backdrop { background:var(--media-backdrop); backdrop-filter:blur(20px) saturate(145%) }
     header, footer, nav, .video, .external, .ag-lb-head-nav, .ag-lb-vbar { display:flex; align-items:center; gap:6px }
     header {
-      padding:10px 14px; background:var(--media-glass);
+      padding:10px 14px; background:var(--media-glass); color:var(--media-fg);
       backdrop-filter:blur(18px) saturate(165%); -webkit-backdrop-filter:blur(18px) saturate(165%);
       border-bottom:1px solid var(--media-border);
       box-shadow:inset 0 1px 0 var(--media-highlight);
       transition:opacity 200ms var(--ease-out); z-index:3
     }
     .ag-lb-head-nav {
-      padding:2px; border-radius:10px; background:color-mix(in srgb,currentColor 6%,transparent);
-      border:1px solid color-mix(in srgb,var(--media-border) 80%,transparent); gap:2px
+      padding:2px; border-radius:10px; background:var(--media-row);
+      border:1px solid var(--media-border); gap:2px
     }
-    header strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:32px; font-weight:600; letter-spacing:-0.01em }
+    header strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:32px; font-weight:600; letter-spacing:-0.01em; color:var(--media-fg) }
     [data-progress], .info, output, [data-hd-badge], .ag-lb-vtime { font-variant-numeric:tabular-nums; color:var(--media-fg); white-space:nowrap; font-size:12px }
     [data-progress] { padding:2px 8px; border-radius:7px; direction:ltr; font-weight:600; color:var(--media-fg) }
     .info { color:var(--media-fg-muted) }
-    [data-hd-badge] { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600;
-      border:1px solid color-mix(in srgb,currentColor 20%,transparent); background:color-mix(in srgb,currentColor 8%,transparent) }
-    [data-hd-badge="hd"] { border-color:color-mix(in srgb,var(--media-accent) 55%,transparent);
-      background:color-mix(in srgb,var(--media-accent) 18%,transparent) }
+    [data-hd-badge] { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; color:var(--media-fg);
+      border:1px solid var(--media-border); background:var(--media-row) }
+    [data-hd-badge="hd"] { border-color:var(--media-accent-border);
+      background:var(--media-accent-soft-bg); color:var(--media-accent-on-soft) }
     [data-stage] { flex:1; display:grid; place-items:center; overflow:hidden; min-height:140px; position:relative }
     img, video { max-width:100%; max-height:100%; object-fit:contain; position:absolute; touch-action:none }
     video { width:100%; height:100% }
     [data-filmstrip] {
       display:flex; align-items:center; gap:6px; padding:7px 14px; overflow-x:auto; overscroll-behavior:contain;
       background:var(--media-glass); backdrop-filter:blur(16px) saturate(150%);
-      border-top:1px solid color-mix(in srgb,var(--media-border) 65%,transparent);
+      border-top:1px solid var(--media-border);
       scrollbar-width:none; transition:opacity 200ms var(--ease-out); z-index:2
     }
     [data-filmstrip]::-webkit-scrollbar { display:none }
     .ag-fs-item {
       flex:none; display:inline-flex; align-items:center; gap:5px; min-width:44px; max-width:132px; height:36px;
-      padding:3px 7px; border-radius:8px; border:1px solid color-mix(in srgb,var(--media-border) 80%,transparent);
-      background:color-mix(in srgb,currentColor 6%,transparent); font-size:11.5px; overflow:hidden;
+      padding:3px 7px; border-radius:8px; border:1px solid var(--media-border);
+      background:var(--media-row); color:var(--media-fg); font-size:11.5px; overflow:hidden;
       transition:border-color 140ms ease, background-color 140ms ease, transform 140ms var(--ease-out)
     }
     .ag-fs-thumb {
       display:inline-block; width:28px; height:28px; border-radius:5px; flex:none;
       background-size:cover; background-position:center; background-repeat:no-repeat;
-      border:1px solid color-mix(in srgb,currentColor 14%,transparent)
+      border:1px solid var(--media-border)
     }
     .ag-fs-item span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-    .ag-fs-item[aria-current="true"] {
-      border-color:var(--media-accent);
-      background:color-mix(in srgb,var(--media-accent) 20%,transparent); font-weight:600
+    button.ag-fs-item[aria-current="true"],
+    button.ag-fs-item[aria-current="true"]:hover:not(:disabled) {
+      border-color:var(--media-accent-border);
+      background:var(--media-accent-soft-bg); color:var(--media-accent-on-soft); font-weight:600
     }
     .ag-lb-dock {
       display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 14px 12px;
@@ -699,14 +831,14 @@
     }
     .ag-lb-vbar {
       width:min(760px, 100%); padding:6px 12px; border-radius:12px; gap:10px;
-      background:var(--media-pill-bg); border:1px solid var(--media-border);
+      background:var(--media-pill-bg); color:var(--media-fg); border:1px solid var(--media-border);
       backdrop-filter:blur(18px) saturate(165%); -webkit-backdrop-filter:blur(18px) saturate(165%);
-      box-shadow:0 8px 28px rgba(0,0,0,.28), inset 0 1px 0 var(--media-highlight);
+      box-shadow:0 8px 28px rgba(0,0,0,.22), inset 0 1px 0 var(--media-highlight);
       direction:ltr
     }
     .ag-lb-scrub {
       flex:1 1 auto; min-width:90px; height:4px; accent-color:var(--media-accent); cursor:pointer;
-      background:color-mix(in srgb,currentColor 18%,transparent); border-radius:999px
+      background:var(--media-border); border-radius:999px
     }
     .ag-lb-vol-wrap { display:inline-flex; align-items:center; gap:4px }
     .ag-lb-vol { width:56px; height:4px; accent-color:var(--media-accent); cursor:pointer }
@@ -714,59 +846,69 @@
     .ag-lb-rate-native {
       position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; margin:0; padding:0; border:0
     }
-    .ag-lb-rate-btn {
-      min-width:46px; height:30px; padding:0 9px; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums;
-      border-radius:8px; border:1px solid color-mix(in srgb,var(--media-border) 80%,transparent);
-      background:color-mix(in srgb,currentColor 7%,transparent)
-    }
     .ag-lb-rate-menu {
       position:absolute; bottom:calc(100% + 8px); right:0; min-width:86px; padding:4px;
       display:flex; flex-direction:column; gap:2px; border-radius:10px;
-      background:var(--media-pill-bg); border:1px solid var(--media-border);
+      background:var(--media-popover); color:var(--media-fg); border:1px solid var(--media-border);
       backdrop-filter:blur(20px) saturate(170%); -webkit-backdrop-filter:blur(20px) saturate(170%);
-      box-shadow:0 14px 36px rgba(0,0,0,.42), inset 0 1px 0 var(--media-highlight);
+      box-shadow:0 14px 36px rgba(0,0,0,.32), inset 0 1px 0 var(--media-highlight);
       transform-origin:bottom center; z-index:10;
       transition:opacity 150ms var(--ease-out), transform 150ms var(--ease-out)
     }
     @starting-style { .ag-lb-rate-menu:not([hidden]) { opacity:0; transform:scale(0.94) translateY(4px) } }
-    .ag-lb-rate-opt {
-      width:100%; min-width:0; min-height:28px; padding:4px 10px; justify-content:space-between;
-      display:flex; align-items:center; gap:8px; font-size:12px; font-variant-numeric:tabular-nums;
-      border-radius:7px; background:transparent; border:none
-    }
-    .ag-lb-rate-opt[aria-checked="true"] {
-      background:color-mix(in srgb,var(--media-accent) 22%,transparent);
-      color:var(--media-fg); font-weight:600
-    }
     footer {
       max-width:100%; padding:5px 8px; border-radius:14px; gap:8px; justify-content:center; flex-wrap:wrap;
-      background:var(--media-pill-bg); border:1px solid var(--media-border);
+      background:var(--media-pill-bg); color:var(--media-fg); border:1px solid var(--media-border);
       backdrop-filter:blur(18px) saturate(165%); -webkit-backdrop-filter:blur(18px) saturate(165%);
-      box-shadow:0 12px 36px rgba(0,0,0,.32), inset 0 1px 0 var(--media-highlight)
+      box-shadow:0 12px 36px rgba(0,0,0,.24), inset 0 1px 0 var(--media-highlight)
     }
     .ag-lb-group {
       display:inline-flex; align-items:center; gap:3px; padding:2px;
-      border-radius:10px; background:color-mix(in srgb,currentColor 5%,transparent);
-      border:1px solid color-mix(in srgb,var(--media-border) 55%,transparent)
+      border-radius:10px; background:var(--media-row);
+      border:1px solid var(--media-border)
     }
     .ag-lb-sep { width:1px; height:18px; background:var(--media-border); margin:0 2px; flex:none }
     footer button, header button, .ag-lb-vbar button {
       display:inline-flex; align-items:center; justify-content:center; gap:5px;
       min-width:30px; min-height:30px; padding:4px 7px; border-radius:8px; font-size:12.5px;
-      background:transparent; border:1px solid transparent;
-      transition:background-color 120ms ease, transform 100ms var(--ease-out), opacity 120ms ease
+      background:transparent; color:var(--media-fg); border:1px solid transparent;
+      transition:background-color 120ms ease, border-color 120ms ease, transform 100ms var(--ease-out), opacity 120ms ease
+    }
+    footer button:hover:not(:disabled), header button:hover:not(:disabled), .ag-lb-vbar button:hover:not(:disabled) {
+      background:var(--media-elevated); border-color:var(--media-border)
     }
     footer button:active:not(:disabled), header button:active:not(:disabled), .ag-lb-vbar button:active:not(:disabled) {
       transform:scale(0.95)
     }
+    .ag-lb-vbar button.ag-lb-rate-btn {
+      min-width:46px; height:30px; padding:0 9px; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums;
+      border-radius:8px; border:1px solid var(--media-border);
+      background:var(--media-row); color:var(--media-fg)
+    }
+    .ag-lb-vbar button.ag-lb-rate-btn:hover:not(:disabled) {
+      background:var(--media-elevated); border-color:var(--media-accent-border)
+    }
+    .ag-lb-vbar button.ag-lb-rate-opt {
+      width:100%; min-width:0; min-height:28px; padding:4px 10px; justify-content:space-between;
+      display:flex; align-items:center; gap:8px; font-size:12px; font-variant-numeric:tabular-nums;
+      border-radius:7px; background:transparent; color:var(--media-fg); border:1px solid transparent
+    }
+    .ag-lb-vbar button.ag-lb-rate-opt:hover:not(:disabled) { background:var(--media-row); border-color:transparent }
+    .ag-lb-vbar button.ag-lb-rate-opt[aria-checked="true"],
+    .ag-lb-vbar button.ag-lb-rate-opt[aria-checked="true"]:hover:not(:disabled) {
+      background:var(--media-accent-soft-bg);
+      color:var(--media-accent-on-soft); border-color:var(--media-accent-border); font-weight:600
+    }
     .ag-lb-btn-lbl { font-size:12px; font-weight:500; white-space:nowrap }
     nav, .video { direction:ltr }
-    output { min-width:44px; text-align:center; font-weight:600 }
-    [data-action="mute"][aria-pressed="true"] {
-      color:var(--media-accent); background:color-mix(in srgb,var(--media-accent) 16%,transparent)
+    output { min-width:44px; text-align:center; font-weight:600; color:var(--media-fg) }
+    .ag-lb-vbar button[data-action="mute"][aria-pressed="true"],
+    .ag-lb-vbar button[data-action="mute"][aria-pressed="true"]:hover:not(:disabled) {
+      color:var(--media-accent-on-soft); background:var(--media-accent-soft-bg);
+      border-color:var(--media-accent-border)
     }
     [data-fallback] { max-width:92%; padding:24px 28px; border:1px solid var(--media-border); border-radius:14px;
-      text-align:center; background:var(--media-card); overflow-wrap:anywhere; box-shadow:0 8px 28px rgba(0,0,0,.22) }
+      text-align:center; background:var(--media-popover); color:var(--media-fg); overflow-wrap:anywhere; box-shadow:0 8px 28px rgba(0,0,0,.22) }
     [data-fallback] strong { display:block; margin-bottom:8px; color:var(--media-fg); letter-spacing:.04em }
     [role="status"] { font-size:12px; color:var(--media-fg-muted) }
     dialog[data-chrome-idle="true"] header,
@@ -803,8 +945,13 @@
     // The existing floating orb checks visible lightbox hosts outside shadow roots.
     host.dataset.testid = 'ag-media-lightbox';
     const setTheme = theme => {
-      options.syncThemeTarget?.(host);
-      host.dataset.theme = theme === 'light' ? 'light' : 'dark';
+      try { options.syncThemeTarget?.(host); } catch { }
+      if (typeof options.getAccent === 'function' && !host.style.getPropertyValue('--ag-host-accent')) {
+        const accent = options.getAccent();
+        if (accent) host.style.setProperty('--ag-host-accent', accent);
+      }
+      const nextTheme = theme === 'light' ? 'light' : (theme === 'dark' ? 'dark' : (host.getAttribute('data-theme') || 'dark'));
+      host.dataset.theme = nextTheme;
     };
     setTheme(options.getTheme?.());
     const root = mountShadow(host, dialogCss);
@@ -1475,17 +1622,29 @@
   const galleryCss = controlsCss + `
     :host {
       display:block; width:100%; max-width:100%; min-width:0; flex:0 0 auto; align-self:stretch; box-sizing:border-box;
-      margin:8px 0 12px; color:inherit; font:13px/1.45 system-ui,-apple-system,sans-serif;
+      margin:8px 0 12px;
+      --gal-fg:var(--ag-host-fg,inherit);
+      --gal-fg-muted:var(--ag-host-fg-secondary,color-mix(in srgb,currentColor 72%,transparent));
+      --gal-card:var(--ag-panel-card,var(--ag-host-card,color-mix(in srgb,currentColor 4%,transparent)));
+      --gal-surface:var(--ag-panel-surface,var(--ag-host-surface,color-mix(in srgb,currentColor 6%,transparent)));
+      --gal-row:var(--ag-panel-row-bg,color-mix(in srgb,currentColor 5%,transparent));
+      --gal-border:var(--ag-host-control-border,var(--ag-host-border,color-mix(in srgb,currentColor 18%,transparent)));
+      --gal-accent:var(--ag-host-accent,#509afa);
+      --gal-accent-border:var(--ag-host-accent-border,var(--gal-accent));
+      --gal-accent-soft-bg:var(--ag-host-accent-soft-bg,color-mix(in srgb,var(--gal-accent) 16%,transparent));
+      --gal-accent-on-soft:var(--ag-host-accent-on-soft,var(--gal-fg));
+      color:var(--gal-fg); font:13px/1.45 var(--ag-host-font-family,system-ui,-apple-system,sans-serif);
       --ease-out:cubic-bezier(0.23, 1, 0.32, 1)
     }
     details { display:block; width:100%; min-width:0; margin:0 }
     summary {
       list-style:none; display:inline-flex; align-items:center; gap:7px; padding:5px 11px;
       width:fit-content; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-      border-radius:999px; border:1px solid color-mix(in srgb,currentColor 18%,transparent);
-      background:color-mix(in srgb,currentColor 5%,transparent); font-size:12.5px; font-weight:500;
+      border-radius:999px; border:1px solid var(--gal-border);
+      background:var(--gal-row); color:var(--gal-fg); font-size:12.5px; font-weight:500;
       user-select:none
     }
+    summary:hover { border-color:var(--gal-accent-border); background:var(--gal-accent-soft-bg); color:var(--gal-accent-on-soft) }
     summary::-webkit-details-marker { display:none }
     summary::before {
       content:'›'; display:inline-block; font-size:14px; line-height:1; opacity:.78;
@@ -1509,14 +1668,19 @@
       position:relative; display:flex; flex-direction:column; gap:0; width:100%; min-width:0; padding:0;
       grid-column:span var(--ag-gal-span, 12);
       border-radius:12px; overflow:hidden; text-align:start;
-      border:1px solid color-mix(in srgb,currentColor 16%,transparent);
-      background:color-mix(in srgb,currentColor 4%,transparent);
+      border:1px solid var(--gal-border);
+      background:var(--gal-card); color:var(--gal-fg);
       transition:transform 180ms var(--ease-out), border-color 160ms ease, background-color 160ms ease
     }
+    button.ag-gal-card:hover:not(:disabled) {
+      background:var(--gal-card);
+      border-color:var(--gal-accent-border)
+    }
     @media (hover:hover) and (pointer:fine) {
-      button.ag-gal-card:hover {
+      button.ag-gal-card:hover:not(:disabled) {
         transform:translateY(-2px);
-        border-color:color-mix(in srgb,var(--ag-host-accent,#509afa) 55%,color-mix(in srgb,currentColor 20%,transparent))
+        background:var(--gal-card);
+        border-color:var(--gal-accent-border)
       }
     }
     .ag-gal-media-box {
@@ -1524,7 +1688,7 @@
       height:var(--ag-gal-box-h, 180px);
       display:grid; grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(0, 1fr);
       place-items:center; overflow:hidden;
-      background:color-mix(in srgb,currentColor 6%,transparent)
+      background:var(--gal-surface)
     }
     section.ag-gallery-grid[data-masonry="true"] .ag-gal-media-box {
       height:auto; min-height:110px; max-height:420px
@@ -1567,17 +1731,17 @@
     .ag-gal-meta {
       display:flex; align-items:center; justify-content:space-between; gap:8px;
       padding:7px 10px; width:100%; min-width:0; flex:0 0 auto;
-      border-top:1px solid color-mix(in srgb,currentColor 10%,transparent);
-      background:color-mix(in srgb,currentColor 3%,transparent)
+      border-top:1px solid var(--gal-border);
+      background:var(--gal-row); color:var(--gal-fg)
     }
-    bdi { display:block; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12.5px; font-weight:500 }
-    small { display:block; flex:none; white-space:nowrap; font-size:11.5px; opacity:.78; font-variant-numeric:tabular-nums }
+    bdi { display:block; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12.5px; font-weight:500; color:var(--gal-fg) }
+    small { display:block; flex:none; white-space:nowrap; font-size:11.5px; color:var(--gal-fg-muted); font-variant-numeric:tabular-nums }
     .ag-gal-more {
       grid-column:1 / -1; display:flex; align-items:center; justify-content:center; padding:8px 12px;
-      border-radius:10px; border:1px dashed color-mix(in srgb,currentColor 24%,transparent);
-      background:color-mix(in srgb,currentColor 4%,transparent); cursor:pointer; font-size:12.5px; font-weight:500
+      border-radius:10px; border:1px dashed var(--gal-border);
+      background:var(--gal-row); color:var(--gal-fg); cursor:pointer; font-size:12.5px; font-weight:500
     }
-    .ag-gal-more:hover { background:color-mix(in srgb,currentColor 9%,transparent) }
+    .ag-gal-more:hover { border-color:var(--gal-accent-border); background:var(--gal-accent-soft-bg); color:var(--gal-accent-on-soft) }
     @media (prefers-reduced-motion:reduce) {
       summary::before, button.ag-gal-card { transition:none !important }
       button.ag-gal-card:hover { transform:none !important }
@@ -1600,12 +1764,18 @@
     let mode = options.mode || 'collapsed';
     let lightboxEnabled = options.lightboxEnabled !== false;
     let lang = options.lang;
+    let conversationWidthPreset = normalizeConversationWidthPreset(options.conversationWidth || options.getConversationWidth?.());
     let currentDialog;
     let observer;
+    let headStyleObserver;
+    let docStyleObserver;
+    let lastObservedMaxConvWidthCss = '';
     let visible;
     let galleryResizeObserver = null;
+    const observedAncestorRefs = new Map();
     let resizeRaf = null;
     const dirtyResizeHosts = new Set();
+    let relayoutAllRaf = null;
     let activeReads = 0;
     const pending = new Map();
     let activePosters = 0;
@@ -1984,10 +2154,74 @@
       return 'grid';
     }
 
+    function scheduleRelayoutAllGalleries() {
+      if (relayoutAllRaf != null || !galleries.size) return;
+      const runAll = () => {
+        relayoutAllRaf = null;
+        for (const rec of galleries.values()) {
+          if (rec.host?.isConnected) rec.relayout();
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') relayoutAllRaf = requestAnimationFrame(runAll);
+      else relayoutAllRaf = setTimeout(runAll, 16);
+    }
+
+    const handleWindowResize = () => scheduleRelayoutAllGalleries();
+    const handleHostThemePaletteChange = () => setTheme();
+
+    function observeSharedAncestor(el) {
+      if (!el || el === document.body) return false;
+      const ro = ensureGalleryResizeObserver();
+      if (!ro) return false;
+      const prev = observedAncestorRefs.get(el) || 0;
+      observedAncestorRefs.set(el, prev + 1);
+      if (prev === 0) {
+        try { ro.observe(el); } catch { }
+      }
+      return true;
+    }
+
+    function unobserveSharedAncestor(el) {
+      if (!el) return;
+      const prev = observedAncestorRefs.get(el) || 0;
+      if (prev <= 1) {
+        observedAncestorRefs.delete(el);
+        try { galleryResizeObserver?.unobserve?.(el); } catch { }
+      } else {
+        observedAncestorRefs.set(el, prev - 1);
+      }
+    }
+
+    function readLiveMaxConvWidthCss() {
+      try {
+        if (typeof document !== 'undefined' && document.documentElement && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+          return String(window.getComputedStyle(document.documentElement).getPropertyValue('--max-conversation-width') || '').trim();
+        }
+      } catch { }
+      return '';
+    }
+
+    function checkLiveMaxConvWidthChange() {
+      const next = readLiveMaxConvWidthCss();
+      if (next !== lastObservedMaxConvWidthCss) {
+        lastObservedMaxConvWidthCss = next;
+        scheduleRelayoutAllGalleries();
+      }
+    }
+
     function ensureGalleryResizeObserver() {
       if (galleryResizeObserver || typeof ResizeObserver !== 'function') return galleryResizeObserver;
       galleryResizeObserver = new ResizeObserver(entries => {
-        for (const entry of entries) dirtyResizeHosts.add(entry.target);
+        let globalChanged = false;
+        for (const entry of entries) {
+          if (galleryByHost.has(entry.target)) dirtyResizeHosts.add(entry.target);
+          else globalChanged = true;
+        }
+        if (globalChanged) {
+          dirtyResizeHosts.clear();
+          scheduleRelayoutAllGalleries();
+          return;
+        }
         if (resizeRaf != null) return;
         const flush = () => {
           resizeRaf = null;
@@ -2002,6 +2236,48 @@
         else resizeRaf = setTimeout(flush, 16);
       });
       return galleryResizeObserver;
+    }
+
+    function measureAvailablePanelWidth(hostNode) {
+      const configured = conversationWidthPreset || normalizeConversationWidthPreset(options.getConversationWidth?.());
+      const spec = resolveHostConversationWidthSpec(configured);
+      const readInnerWidth = el => {
+        if (!el || typeof el.getBoundingClientRect !== 'function') return 0;
+        const rectW = el.getBoundingClientRect().width || 0;
+        if (rectW <= 40) return 0;
+        try {
+          if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+            const cs = window.getComputedStyle(el);
+            const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+            if (rectW - pad > 40) return rectW - pad;
+          }
+        } catch { }
+        return rectW;
+      };
+      const hostW = hostNode.getBoundingClientRect?.().width || 0;
+      const parentW = readInnerWidth(hostNode.parentElement);
+      const msgCol = hostNode.closest?.('[data-markdown-root],.prose,[data-testid="agent-response"],[data-testid="assistant-message"]');
+      const msgColW = msgCol && msgCol !== hostNode.parentElement ? readInnerWidth(msgCol) : 0;
+      const convView = hostNode.closest?.('[data-testid="conversation-view"]');
+      const convViewW = convView ? readInnerWidth(convView) : 0;
+
+      // Pick the tightest real measured width among host / parent / message column / conversation pane
+      const measuredCandidates = [hostW, parentW, msgColW, convViewW].filter(v => v > 40);
+      let effectiveW = measuredCandidates.length ? Math.min(...measuredCandidates) : 0;
+      // Only clamp to Antigravity's finite conversationWidth cap when the host explicitly sets a finite width
+      // (via --max-conversation-width CSS var or explicit config.json preset), or when DOM measurement isn't ready yet.
+      if (Number.isFinite(spec.capPx) && spec.capPx > 40) {
+        const netCap = Math.max(240, spec.capPx - 48);
+        if (effectiveW <= 40) effectiveW = netCap;
+        else if (spec.hasExplicitCap && effectiveW > spec.capPx + 4) effectiveW = netCap;
+      }
+      if (effectiveW <= 40) {
+        const vw = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 40)
+          ? Math.max(280, window.innerWidth - 96)
+          : 720;
+        effectiveW = Number.isFinite(spec.capPx) ? Math.min(vw, Math.max(240, spec.capPx - 48)) : vw;
+      }
+      return { width: Math.round(effectiveW), tier: spec.tier, capPx: spec.capPx };
     }
 
     function mountGallery(block, items) {
@@ -2030,21 +2306,20 @@
       let expandedAll = false;
 
       function measureContainerWidth() {
-        const rectW = host.getBoundingClientRect?.().width || 0;
-        if (rectW > 40) return rectW;
-        const parentW = host.parentElement?.getBoundingClientRect?.().width || 0;
-        if (parentW > 40) return parentW;
-        return 820;
+        return measureAvailablePanelWidth(host);
       }
 
       function relayout() {
         if (!details.open || !cardList.length) return;
         const visibleItems = cardList.map(c => c.item);
         const aspects = cardList.map((_, i) => aspectByIndex.get(i) ?? null);
-        const width = measureContainerWidth();
+        const measured = measureContainerWidth();
+        const width = measured.width;
         const plan = planGalleryLayout(visibleItems, width, aspects);
         strip.dataset.layout = layoutForCount(items.length);
         strip.dataset.planMode = plan.mode;
+        strip.dataset.widthTier = measured.tier;
+        strip.dataset.measuredWidth = String(width);
         if (plan.stacked) strip.dataset.pairStacked = 'true';
         else delete strip.dataset.pairStacked;
 
@@ -2054,6 +2329,7 @@
           for (const entry of cardList) {
             entry.target.style.removeProperty('--ag-gal-span');
             entry.target.style.removeProperty('--ag-gal-box-h');
+            entry.target.style.removeProperty('order');
             delete entry.target.dataset.rowCols;
           }
           return;
@@ -2062,11 +2338,21 @@
         delete strip.dataset.masonry;
         strip.style.removeProperty('--ag-gal-masonry-cols');
         const gap = 10;
+        const wideScale = width >= 960 ? 1.18 : (width >= 760 ? 1.06 : 1);
+        let visualOrder = 0;
         for (const row of plan.rows) {
           const rowCols = row[0]?.rowCols || 1;
+          const isPortraitRow = row[0]?.orientation === 'portrait';
           const colW = Math.max(96, (width - gap * Math.max(0, rowCols - 1)) / rowCols);
-          const minH = rowCols === 1 ? 120 : (rowCols === 2 ? 136 : 118);
-          const maxH = rowCols === 1 ? 380 : (rowCols === 2 ? 260 : (rowCols === 3 ? 215 : 185));
+          const minH = rowCols === 1 ? 140 : (rowCols === 2 ? 140 : (isPortraitRow ? 150 : 118));
+          const baseMaxH = rowCols === 1
+            ? Math.min(480, Math.max(300, Math.round(width * 0.56)))
+            : (rowCols === 2
+              ? Math.round(268 * wideScale)
+              : (rowCols === 3
+                ? Math.round((isPortraitRow ? 260 : 218) * wideScale)
+                : Math.round((isPortraitRow ? 248 : 188) * wideScale)));
+          const maxH = Math.min(480, baseMaxH);
           const heights = [];
           for (const cell of row) {
             const a = aspects[cell.index];
@@ -2079,16 +2365,19 @@
             heights.sort((x, y) => x - y);
             rowH = heights[Math.floor(heights.length / 2)];
           } else {
-            rowH = rowCols === 1 ? 220 : (rowCols === 2 ? 190 : (rowCols === 3 ? 164 : 148));
+            rowH = rowCols === 1 ? Math.round(240 * wideScale) : (rowCols === 2 ? Math.round(196 * wideScale) : (rowCols === 3 ? 168 : 152));
           }
           for (const cell of row) {
             const entry = cardList[cell.index];
             if (!entry) continue;
             entry.target.style.setProperty('--ag-gal-span', String(cell.span));
             entry.target.style.setProperty('--ag-gal-box-h', rowH + 'px');
+            entry.target.style.order = String(visualOrder++);
             entry.target.dataset.rowCols = String(rowCols);
           }
         }
+        const moreEl = strip.querySelector('[data-expand-more]');
+        if (moreEl) moreEl.style.order = '9999';
       }
 
       function clear() {
@@ -2172,10 +2461,20 @@
       }
       details.ontoggle = sync;
       sync();
+      const observedAncestors = [];
+      const ro = ensureGalleryResizeObserver();
+      if (ro) {
+        ro.observe(host);
+        const parentEl = host.parentElement;
+        if (parentEl && observeSharedAncestor(parentEl)) observedAncestors.push(parentEl);
+        const convEl = host.closest?.('[data-testid="conversation-view"]');
+        if (convEl && convEl !== parentEl && observeSharedAncestor(convEl)) observedAncestors.push(convEl);
+      }
       const record = {
         host, items, relayout, dispose() {
           details.ontoggle = null;
           galleryResizeObserver?.unobserve?.(host);
+          for (const anc of observedAncestors) unobserveSharedAncestor(anc);
           dirtyResizeHosts.delete(host);
           galleryByHost.delete(host);
           clear();
@@ -2185,7 +2484,6 @@
       };
       galleries.set(block, record);
       galleryByHost.set(host, record);
-      ensureGalleryResizeObserver()?.observe?.(host);
     }
 
     function syncBlock(block) {
@@ -2379,11 +2677,24 @@
       document.addEventListener('change', handleInputChange, true);
       document.addEventListener('paste', handlePaste, true);
       document.addEventListener('drop', handleDrop, true);
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', handleWindowResize, { passive: true });
+        window.addEventListener('ag-host-theme-palette-change', handleHostThemePaletteChange);
+      }
       observer = new MutationObserver(scan);
       observer.observe(document.body, {
         subtree: true, childList: true, attributes: true,
         attributeFilter: ['href', 'data-uri', 'data-file-path', 'data-local-path', 'src', 'title']
       });
+      lastObservedMaxConvWidthCss = readLiveMaxConvWidthCss();
+      if (document.head && typeof MutationObserver === 'function') {
+        headStyleObserver = new MutationObserver(checkLiveMaxConvWidthChange);
+        headStyleObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
+      }
+      if (document.documentElement && typeof MutationObserver === 'function') {
+        docStyleObserver = new MutationObserver(checkLiveMaxConvWidthChange);
+        docStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+      }
       scan();
     }
 
@@ -2398,18 +2709,33 @@
       document.removeEventListener('change', handleInputChange, true);
       document.removeEventListener('paste', handlePaste, true);
       document.removeEventListener('drop', handleDrop, true);
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('resize', handleWindowResize);
+        window.removeEventListener('ag-host-theme-palette-change', handleHostThemePaletteChange);
+      }
       clearCapturedFiles();
       thumbCache.clear();
       videoPosterCache.clear();
+      pending.clear();
       posterPending.clear();
       if (resizeRaf != null) {
         if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(resizeRaf); } catch { } }
         try { clearTimeout(resizeRaf); } catch { }
         resizeRaf = null;
       }
+      if (relayoutAllRaf != null) {
+        if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(relayoutAllRaf); } catch { } }
+        try { clearTimeout(relayoutAllRaf); } catch { }
+        relayoutAllRaf = null;
+      }
       dirtyResizeHosts.clear();
+      observedAncestorRefs.clear();
       galleryResizeObserver?.disconnect();
       galleryResizeObserver = null;
+      headStyleObserver?.disconnect();
+      headStyleObserver = null;
+      docStyleObserver?.disconnect();
+      docStyleObserver = null;
       observer?.disconnect();
       observer = null;
       visible?.disconnect();
@@ -2423,7 +2749,9 @@
       const changeLang = config.lang && config.lang !== lang;
       const changeMode = config.mode !== undefined && config.mode !== mode && ['off', 'collapsed', 'expanded'].includes(config.mode);
       const changeLightbox = typeof config.lightboxEnabled === 'boolean' && config.lightboxEnabled !== lightboxEnabled;
-      if (!changeLang && !changeMode && !changeLightbox) return;
+      const nextWidthPreset = config.conversationWidth !== undefined ? normalizeConversationWidthPreset(config.conversationWidth) : conversationWidthPreset;
+      const changeWidth = config.conversationWidth !== undefined && nextWidthPreset !== conversationWidthPreset;
+      if (!changeLang && !changeMode && !changeLightbox && !changeWidth) return;
       if (changeLang) {
         lang = config.lang;
         currentDialog?.dispose();
@@ -2437,25 +2765,46 @@
           toolbars.clear();
         }
       }
+      if (changeWidth) {
+        conversationWidthPreset = nextWidthPreset;
+        scheduleRelayoutAllGalleries();
+      }
       if (changeLang || changeMode) clear();
-      if (observer) scan();
+      if (observer && (changeLang || changeMode || changeLightbox)) scan();
     }
 
-    function syncGalleryTheme(host) {
-      if (options.getAccent) {
+    function syncGalleryTheme(hostNode, theme = options.getTheme?.()) {
+      if (!hostNode) return;
+      const hadSync = typeof options.syncThemeTarget === 'function';
+      if (hadSync) {
+        try { options.syncThemeTarget(hostNode); } catch { }
+      }
+      if (typeof options.getAccent === 'function' && (!hadSync || !hostNode.style.getPropertyValue('--ag-host-accent'))) {
         const accent = options.getAccent();
-        if (accent) host.style.setProperty('--ag-host-accent', accent);
-        else host.style.removeProperty('--ag-host-accent');
-      } else options.syncThemeTarget?.(host);
+        if (accent) hostNode.style.setProperty('--ag-host-accent', accent);
+        else if (!hadSync) hostNode.style.removeProperty('--ag-host-accent');
+      }
+      if (theme === 'light' || theme === 'dark') {
+        hostNode.dataset.theme = theme;
+      } else if (!hostNode.getAttribute('data-theme')) {
+        hostNode.dataset.theme = 'dark';
+      }
     }
 
     function setTheme(theme = options.getTheme?.()) {
       currentDialog?.setTheme(theme);
-      for (const { host } of galleries.values()) syncGalleryTheme(host);
+      for (const { host } of galleries.values()) syncGalleryTheme(host, theme);
     }
 
     return { start, dispose, setConfig, canPreview, previewFile, openLocalPath, setTheme };
   }
 
-  rootScope.AGMediaLightbox = { createMediaLightbox, buildThemedShowcaseHtml, planGalleryLayout, partitionBalanced };
+  rootScope.AGMediaLightbox = {
+    createMediaLightbox,
+    buildThemedShowcaseHtml,
+    planGalleryLayout,
+    partitionBalanced,
+    normalizeConversationWidthPreset,
+    resolveHostConversationWidthSpec
+  };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

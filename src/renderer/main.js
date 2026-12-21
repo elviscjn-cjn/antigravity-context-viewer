@@ -2860,13 +2860,16 @@
     const toneAttr = host.getAttribute?.('data-panel-tone') || (themeAttr === 'light' ? 'light' : '');
     const copyVars = [
       '--ag-host-bg', '--ag-host-theme-bg', '--ag-host-fg', '--ag-host-card', '--ag-host-border',
+      '--ag-host-control-border', '--ag-host-placeholder',
       '--ag-host-fg-secondary', '--ag-host-fg-muted', '--ag-panel-card',
       '--ag-host-surface', '--ag-panel-surface',
       '--ag-host-surface-inset', '--ag-panel-inset',
       '--ag-host-surface-elevated', '--ag-panel-elevated',
+      '--ag-panel-popover-bg', '--ag-panel-row-bg',
       '--ag-host-chat-bg', '--ag-host-accent', '--ag-accent',
       '--ag-host-font-family', '--ag-host-font-weight',
       '--ag-host-accent-fg', '--ag-host-accent-border', '--ag-host-accent-knob', '--ag-host-accent-text',
+      '--ag-host-accent-soft-bg', '--ag-host-accent-on-soft',
       '--ag-custom-panel-bg', '--ag-custom-ring-used', '--ag-custom-ring-track',
       '--ag-custom-context-text', '--ag-custom-speed', '--ag-custom-token-total', '--ag-custom-token-accent',
       '--ag-custom-cli-icon',
@@ -44925,6 +44928,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       t, mode: inlineMediaMode, lightboxEnabled: fileLightboxEnabled, lang: currentPanelLanguage,
       getAccent: () => host?.style?.getPropertyValue?.('--ag-host-accent'),
       getTheme: () => resolveTheme(),
+      getConversationWidth: () => {
+        const cfg = typeof window !== 'undefined' ? window.__AGHostThemeConfig : null;
+        if (!cfg || cfg.hasExplicitConversationWidth === false) return null;
+        return cfg.conversationWidth || null;
+      },
       canReadFiles: hasMediaReader,
       syncThemeTarget: syncHostSettingsThemeAttrs,
       extractFileTarget: CONTEXT_MENU_HUB_MOD?.extractLocalFileTargetFromEvent,

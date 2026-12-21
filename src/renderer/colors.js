@@ -1748,6 +1748,12 @@ function applyHostThemeConfigSnapshot(res) {
   try {
     if (typeof window !== 'undefined') window.__AGHostThemeConfig = res;
   } catch { }
+  if (res.conversationWidth !== undefined) {
+    try {
+      const explicitWidth = res.hasExplicitConversationWidth === false ? null : res.conversationWidth;
+      mediaLightboxCtrl?.setConfig?.({ conversationWidth: explicitWidth });
+    } catch { }
+  }
   const nextSeedsDark = normalizeIncomingSeedDict(res.seedsDark);
   const nextSeedsLight = normalizeIncomingSeedDict(res.seedsLight);
   const nextLight = normalizeHex(res.accentLight || nextSeedsLight?.primary || '') || null;
