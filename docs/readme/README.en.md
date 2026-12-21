@@ -160,6 +160,8 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
+- **WSL2 Remote Mode**: When switching to a WSL2 remote workspace in Antigravity 2.x, extract the release package inside your WSL2 terminal and run `./install-plugin.sh` (or `node cli.js install-plugin`) once to deploy the plugin to `~/.gemini/config/plugins/context-viewer/` inside WSL. At runtime, the sidecar automatically detects WSL2 and bridges to the Windows host usage ledger, multi-account list, host AppData, and settings. If your Windows user profile or drive uses a custom mount path, set `AG_METER_WIN_USERPROFILE` or `AG_METER_STATE_DIR`.
+
 </details>
 
 <details>
