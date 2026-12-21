@@ -3477,3 +3477,60 @@ test('Wave 4 (#7c): restoring then manually clearing composer via Backspace/cut 
   await new Promise(r => setTimeout(r, 15));
   assert.equal(disk.has('conv-a'), false);
 });
+
+test('Review regression: slow chunked finishAttachment preserves newer text typed during upload, and MAIN_CAPABILITIES exposes composerDrafts', async t => {
+  const { agDir } = isolatedDraftStore(t);
+  const { MAIN_CAPABILITIES } = require('../lib/meter-main');
+  assert.equal(MAIN_CAPABILITIES.composerDrafts, true);
+
+  collector.savePluginSettings({
+    composerDraftPersistenceEnabled: true,
+    uiPreferences: { composerDraftPolicy: { includeAttachments: true, maxMiB: 64 } }
+  }, { agDir });
+  const scopeKey = 'conv-chunk-race';
+  const t0 = Date.now() - 5000;
+  const begin = collector.handleComposerDraftFile({
+    action: 'beginAttachment',
+    scopeKey,
+    name: 'video.mp4',
+    size: 16,
+    text: 'initial text',
+    updatedAt: t0
+  }, { agDir });
+  assert.equal(begin.ok, true, `beginAttachment failed: ${JSON.stringify(begin)}`);
+  const part = collector.handleComposerDraftFile({
+    action: 'appendAttachment',
+    scopeKey,
+    token: begin.token,
+    offset: 0,
+    data: Buffer.alloc(16, 0x41)
+  }, { agDir });
+  assert.equal(part.ok, true);
+
+  // User continues typing while chunks are uploading -> auto-save advances updatedAt and text
+  const saved = collector.handleComposerDraftsAction({
+    action: 'save',
+    scopeKey,
+    text: 'newer text typed during upload',
+    updatedAt: t0 + 3000
+  }, { agDir });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.saved, true);
+
+  // Completing the chunked upload must succeed AND preserve the newer text instead of returning stale or reverting!
+  const finished = collector.handleComposerDraftFile({
+    action: 'finishAttachment',
+    scopeKey,
+    token: begin.token
+  }, { agDir });
+  assert.equal(finished.ok, true, `finishAttachment failed: ${JSON.stringify(finished)}`);
+  assert.equal(finished.files.length, 1);
+  const after = collector.handleComposerDraftsAction({ action: 'get', scopeKey }, { agDir });
+  assert.equal(after.draft.text, 'newer text typed during upload');
+  assert.equal(after.draft.files.length, 1);
+
+  // getPluginSettings returns consistent composerDraftFolder and composerDraftMeta without error
+  const settings = collector.getPluginSettings(agDir);
+  assert.equal(settings.composerDraftFolder, settings.composerDraftMeta.folderLabel);
+  assert.equal(settings.composerDraftMeta.draftCount, 1);
+});

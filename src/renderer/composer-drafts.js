@@ -225,10 +225,12 @@
     return out;
   }
 
+  const UTF8_ENCODER = typeof TextEncoder === 'function' ? new TextEncoder() : null;
+
   function utf8ByteLength(str) {
     const s = String(str || '');
-    if (typeof TextEncoder === 'function') {
-      return new TextEncoder().encode(s).length;
+    if (UTF8_ENCODER) {
+      return UTF8_ENCODER.encode(s).length;
     }
     let bytes = 0;
     for (let i = 0; i < s.length; i++) {
@@ -1134,7 +1136,7 @@
       try {
         if (typeof node.matches === 'function' && node.matches(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
         if (typeof node.closest === 'function' && node.closest(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
-        if (typeof node.querySelector === 'function' && node.querySelector(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
+        if (node.childElementCount > 0 && typeof node.querySelector === 'function' && node.querySelector(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
       } catch { }
       return false;
     }
@@ -1147,7 +1149,7 @@
       if (Observer && doc.body) {
         try {
           bannerLayoutObserver = new Observer((records) => {
-            if (disposed || !started || !bannerHost || !activeBannerWrap) return;
+            if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
             for (const rec of (records || [])) {
               if (!rec) continue;
               if (rec.target === bannerHost || rec.target?.closest?.('#ag-composer-drafts-host')) continue;
@@ -1468,7 +1470,8 @@
       // A fixed checkpoint also protects a long uninterrupted typing session.
       const period = policy.autoSaveSeconds * 1000;
       const interval = lastSaveAt === null ? 0 : Math.max(0, Math.min(period, lastSaveAt + period - now));
-      const deadline = pendingDraftPayload?.deadline ?? now + (interval || period);
+      const deadline = (pendingDraftPayload?.scopeKey === key ? pendingDraftPayload.deadline : null)
+        ?? now + (interval || period);
       pendingDraftPayload = { scopeKey: key, text: String(text || ''), deadline, keepAttachments };
       cancelDebounceTimer();
       pendingTimer = setTimeout(() => {
@@ -1545,8 +1548,9 @@
         const anchor = editorEl?.closest?.('.surface-composer, [data-testid="agent-input-box"]') || editorEl;
         const rect = typeof anchor?.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect() : null;
         if (rect && rect.width > 20 && rect.height > 10) {
-          const width = Math.min(620, Math.max(280, Math.round(rect.width)));
-          const left = Math.max(12, Math.min(Math.round(rect.left), vw - width - 12));
+          const maxAvailW = Math.max(160, Math.round(vw - 24));
+          const width = Math.min(maxAvailW, Math.min(620, Math.max(280, Math.round(rect.width))));
+          const left = Math.max(12, Math.min(Math.round(rect.left), Math.max(12, vw - width - 12)));
           const clearanceTop = computeClearanceTopAboveComposer(anchor, editorEl, wrapEl, rect, left, width);
           bottomOffset = Math.max(16, Math.min(vh - 64, Math.round(vh - clearanceTop + 8)));
           wrapEl.style.left = `${left}px`;
