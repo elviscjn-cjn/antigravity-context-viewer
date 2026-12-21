@@ -72331,9 +72331,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getResizeBadgeNodeCountForTest: () => {
       const root = host?.shadowRoot;
       if (!root?.querySelectorAll) return 0;
+      const isBadge = (node) => Boolean(
+        node?.classList?.contains?.('ag-widget-resize-badge')
+        || /(?:^|\s)ag-widget-resize-badge(?:\s|$)/.test(String(node?.className || ''))
+      );
       let n = 0;
-      try { n += root.querySelectorAll('.ag-widget-resize-badge').length; } catch { }
-      try { n += document.querySelectorAll('.ag-widget-resize-badge').length; } catch { }
+      try { n += Array.from(root.querySelectorAll('.ag-widget-resize-badge') || []).filter(isBadge).length; } catch { }
+      try { n += Array.from(document.querySelectorAll('.ag-widget-resize-badge') || []).filter(isBadge).length; } catch { }
       return n;
     },
     computeContextUsageTierForTest: (pct, opts) => computeContextUsageTier(pct, null, opts || {}),

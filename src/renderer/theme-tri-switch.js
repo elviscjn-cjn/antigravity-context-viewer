@@ -572,14 +572,23 @@
         backdrop-filter: blur(12px) saturate(1.28);
         -webkit-backdrop-filter: blur(12px) saturate(1.28);
       }
-      .track:focus-visible { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
-      .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 10px; pointer-events: none; z-index: 0; }
-      .stop-hint { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--stop-hint-color, rgba(148,163,184,0.72)); opacity: 0.72;
-        transition: opacity 180ms cubic-bezier(.22,1,.36,1), transform 180ms cubic-bezier(.22,1,.36,1), color 180ms ease; }
+      .track:focus-visible, .track:focus-within { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
+      .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 10px; pointer-events: none; z-index: 1; }
+      .stop-hint { appearance: none; -webkit-appearance: none; background: transparent; border: none; padding: 0; margin: 0; box-sizing: border-box; font: inherit;
+        cursor: pointer; outline: none; pointer-events: auto; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
+        color: var(--stop-hint-color, rgba(148,163,184,0.72)); opacity: 0.72; will-change: transform, opacity;
+        transition: opacity 180ms cubic-bezier(.22,1,.36,1), transform 150ms cubic-bezier(.22,1.12,.36,1), color 180ms ease; }
       .stop-hint[data-active="true"] { opacity: 0; transform: scale(0.88); }
-      .stop-hint svg { width: 44px; height: 44px; display: block; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-      .track:hover .stop-hint:not([data-active="true"]) { opacity: 0.92; transform: scale(1.04); }
+      .stop-hint svg { width: 44px; height: 44px; display: block; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+      .track:hover .stop-hint:not([data-active="true"]),
+      .stop-hint:hover:not([data-active="true"]) { opacity: 0.92; transform: scale(1.04); }
+      .stop-hint:active:not([data-active="true"]),
+      .stop-hint[data-pressed="true"]:not([data-active="true"]) { opacity: 0.98; transform: scale(0.91); }
+      .stop-hint:focus-visible { outline: none; }
       .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; will-change: transform; pointer-events: none; background: transparent; }
+      .anchor { transform: translate3d(0px, 0, 0); backface-visibility: hidden; }
+      .anchor[data-css-glide="true"] { transition: transform 380ms cubic-bezier(0.22, 1.08, 0.36, 1); }
+      .wrap.is-dragging .anchor { transition: none !important; }
       /* 使用多段柔化锥形渐变 + 径向羽化遮罩替代逐帧离屏 filter:blur，保持流光观感同时消除 500Hz GPU 重度模糊重算 */
       .bloom { position: absolute; inset: -10px; border-radius: 36px; pointer-events: none; z-index: 1; opacity: .48; overflow: hidden;
         -webkit-mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%);
@@ -624,12 +633,31 @@
       }
       @media (prefers-reduced-motion: reduce) {
         .bloom::before, .halo::before, .crisp::before, .reflect::before { animation: none !important; will-change: auto; }
-        .track, .body, .stop-hint { transition: none !important; }
+        .anchor, .anchor[data-css-glide="true"], .track, .body, .stop-hint { transition: none !important; transition-duration: 0ms !important; }
         .wrap.is-dragging .body,
         .wrap:not(.is-dragging) .track:active .body,
         .track:hover .stop-hint:not([data-active="true"]),
+        .stop-hint:hover:not([data-active="true"]),
+        .stop-hint:active:not([data-active="true"]),
+        .stop-hint[data-pressed="true"]:not([data-active="true"]),
         .stop-hint[data-active="true"] { transform: none !important; }
       }
+      :host([data-reduced-motion="true"]) .bloom::before,
+      :host([data-reduced-motion="true"]) .halo::before,
+      :host([data-reduced-motion="true"]) .crisp::before,
+      :host([data-reduced-motion="true"]) .reflect::before { animation: none !important; will-change: auto; }
+      :host([data-reduced-motion="true"]) .anchor,
+      :host([data-reduced-motion="true"]) .anchor[data-css-glide="true"],
+      :host([data-reduced-motion="true"]) .track,
+      :host([data-reduced-motion="true"]) .body,
+      :host([data-reduced-motion="true"]) .stop-hint { transition: none !important; transition-duration: 0ms !important; }
+      :host([data-reduced-motion="true"]) .wrap.is-dragging .body,
+      :host([data-reduced-motion="true"]) .wrap:not(.is-dragging) .track:active .body,
+      :host([data-reduced-motion="true"]) .track:hover .stop-hint:not([data-active="true"]),
+      :host([data-reduced-motion="true"]) .stop-hint:hover:not([data-active="true"]),
+      :host([data-reduced-motion="true"]) .stop-hint:active:not([data-active="true"]),
+      :host([data-reduced-motion="true"]) .stop-hint[data-pressed="true"]:not([data-active="true"]),
+      :host([data-reduced-motion="true"]) .stop-hint[data-active="true"] { transform: none !important; }
       canvas { position: relative; z-index: 4; width: ${CANVAS_CSS}px; height: ${CANVAS_CSS}px; display: block; }
     `;
 
@@ -648,24 +676,29 @@
       wrap.className = 'wrap';
       const track = doc.createElement('div');
       track.className = 'track';
-      track.setAttribute('role', 'slider');
-      track.setAttribute('tabindex', '0');
+      track.setAttribute('role', 'radiogroup');
+      track.setAttribute('tabindex', '-1');
       track.setAttribute('aria-valuemin', '0');
       track.setAttribute('aria-valuemax', '2');
       track.setAttribute('aria-label', opts.labels?.group || 'Theme');
       const stopHints = doc.createElement('div');
       stopHints.className = 'stop-hints';
-      stopHints.setAttribute('aria-hidden', 'true');
+      stopHints.setAttribute('role', 'presentation');
       const stopHintNodes = {};
       const STOP_HINT_ICONS = {
-        dark: '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
-        auto: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>',
-        light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>'
+        dark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+        auto: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>',
+        light: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>'
       };
       for (const stopKey of ORDER) {
-        const hint = doc.createElement('span');
+        const hint = doc.createElement('button');
+        hint.type = 'button';
         hint.className = 'stop-hint';
+        hint.setAttribute('role', 'radio');
         hint.setAttribute('data-stop', stopKey);
+        hint.setAttribute('aria-label', opts.labels?.[stopKey] || stopKey);
+        hint.setAttribute('aria-checked', 'false');
+        hint.setAttribute('tabindex', '-1');
         hint.innerHTML = STOP_HINT_ICONS[stopKey];
         stopHints.appendChild(hint);
         stopHintNodes[stopKey] = hint;
@@ -693,10 +726,17 @@
 
       const s = { progress: 0.5, mode: 'auto', animating: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
         glowAngle: 132, glowVelocity: 0.22, rafId: 0, pending: null, suspended: false, suspendedAt: 0, applied: false, lastFrameTs: 0, lastCanvasTs: 0, lastAngleWrite: 0,
-        stops: null, paletteTimer: 0, paletteRafId: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
+        stops: null, paletteTimer: 0, paletteRafId: 0, bootTimer: 0, blurHiddenTimer: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
+        domCleanupFns: [], disposed: false, activePointerId: null, pressedStopKey: null, pointerHandledAt: -1e9,
         paletteBucket: -1, thumbAnim: null, animElapsedAtSuspend: 0, lastEffective: null };
       const now = () => (win.performance || Date).now();
       const reducedMotion = () => { try { return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; } };
+      const syncReducedMotionAttr = () => {
+        const red = reducedMotion();
+        const val = red ? 'true' : 'false';
+        if (hostEl.getAttribute?.('data-reduced-motion') !== val) hostEl.setAttribute?.('data-reduced-motion', val);
+        return red;
+      };
       const systemEffective = () => { try { return win.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark'; } catch { return 'dark'; } };
       const effectiveOf = (mode, overrideEffective = null) => {
         if (mode === 'light') return 'light';
@@ -784,7 +824,9 @@
         const anim = s.thumbAnim;
         s.thumbAnim = null;
         if (anim) { try { anim.cancel(); } catch { } }
+        anchor.removeAttribute?.('data-waapi');
         if (commitProgress != null) {
+          anchor.removeAttribute?.('data-css-glide');
           try { anchor.style.transform = `translate3d(${(clamp(commitProgress, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)`; } catch { }
         }
       };
@@ -792,6 +834,8 @@
         if (!anchor || typeof anchor.animate !== 'function') { stopThumbAnimation(toP); return false; }
         try {
           stopThumbAnimation();
+          anchor.removeAttribute?.('data-css-glide');
+          anchor.setAttribute?.('data-waapi', 'true');
           const anim = anchor.animate(
             [
               { transform: `translate3d(${(clamp(fromP, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)` },
@@ -803,6 +847,7 @@
           const settle = () => {
             if (s.thumbAnim !== anim) return;
             s.thumbAnim = null;
+            anchor.removeAttribute?.('data-waapi');
             try { anim.cancel(); } catch { }
             try { anchor.style.transform = `translate3d(${(clamp(toP, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)`; } catch { }
           };
@@ -860,11 +905,35 @@
         track.title = `${opts.labels?.group || ''} · ${label}`;
         hostEl.setAttribute('data-mode', mode);
         for (const k of ORDER) {
-          stopHintNodes[k]?.setAttribute?.('data-active', k === mode ? 'true' : 'false');
+          const isActive = k === mode;
+          const hintEl = stopHintNodes[k];
+          if (hintEl) {
+            hintEl.setAttribute?.('data-active', isActive ? 'true' : 'false');
+            hintEl.setAttribute?.('aria-checked', isActive ? 'true' : 'false');
+            hintEl.setAttribute?.('tabindex', isActive ? '0' : '-1');
+            hintEl.setAttribute?.('aria-label', opts.labels?.[k] || k);
+          }
         }
         const eff = effectiveOf(mode, overrideEffective);
         s.lastEffective = eff;
         hostEl.setAttribute('data-effective', eff);
+      };
+
+      const focusOption = (mode) => {
+        const btn = stopHintNodes[mode];
+        if (!btn || typeof btn.focus !== 'function') return;
+        try { btn.focus({ preventScroll: true }); } catch { try { btn.focus(); } catch { } }
+      };
+
+      const setPressedStop = (stopKey) => {
+        if (s.pressedStopKey === stopKey) return;
+        if (s.pressedStopKey && stopHintNodes[s.pressedStopKey]) {
+          stopHintNodes[s.pressedStopKey].removeAttribute?.('data-pressed');
+        }
+        s.pressedStopKey = stopKey;
+        if (stopKey && stopHintNodes[stopKey]) {
+          stopHintNodes[stopKey].setAttribute?.('data-pressed', 'true');
+        }
       };
 
       // 按需绘制：流光由 CSS 合成层 rotate 动画驱动，主线程 rAF 仅在滑块切态或拖动期间运行，静止态不占用 rAF 与 CSS 变量写入。
@@ -945,14 +1014,17 @@
       };
 
       const choose = (mode) => {
-        if (!ORDER.includes(mode)) return;
+        if (s.disposed || !ORDER.includes(mode)) return;
         const prevEff = s.lastEffective;
         reflectStatic(mode);
+        syncReducedMotionAttr();
         if (mode === 'auto' && s.lastEffective !== prevEff && !s.animating) {
           try { s.stops = computeCurrentStops().stops; } catch { }
         }
         if (reducedMotion()) {
           stopThumbAnimation(STOPS[mode]);
+          if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
+          hostEl.removeAttribute('data-transitioning');
           s.animating = false;
           s.progress = STOPS[mode];
           s.paletteBucket = -1;
@@ -962,6 +1034,7 @@
           return;
         }
         // 快速连点 / 滑动中再点：从滑块当前视觉位置接着走，不回跳或抽搐
+        anchor.removeAttribute?.('data-css-glide');
         s.from = clamp(readThumbProgress(), 0, 1);
         s.progress = s.from;
         s.to = STOPS[mode];
@@ -978,8 +1051,29 @@
       };
       const nearestMode = (p) => (p < 0.25 ? 'dark' : (p > 0.75 ? 'light' : 'auto'));
 
-      track.addEventListener('pointerdown', (e) => {
+      const addDomListener = (target, type, handler, options) => {
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(type, handler, options);
+        s.domCleanupFns.push(() => {
+          try { target.removeEventListener?.(type, handler, options); } catch { }
+        });
+      };
+
+      const resolveHitStopKey = (e) => {
+        const directStop = e?.target?.closest?.('[data-stop]')?.getAttribute?.('data-stop');
+        if (directStop && ORDER.includes(directStop)) return directStop;
+        const r = track.getBoundingClientRect?.();
+        if (r && r.width > 0 && Number.isFinite(e?.clientX)) {
+          const ratio = clamp((e.clientX - r.left) / r.width, 0, 1);
+          return ratio < 1 / 3 ? 'dark' : (ratio > 2 / 3 ? 'light' : 'auto');
+        }
+        return null;
+      };
+
+      const onTrackPointerDown = (e) => {
+        if (s.disposed) return;
         if (e.button !== 0 && e.pointerType === 'mouse') return;
+        anchor.removeAttribute?.('data-css-glide');
         // 拖动接管：先把合成线程上的滑块动画定格在当前视觉位置，避免两只手同时写 transform
         if (s.thumbAnim) {
           const visual = readThumbProgress();
@@ -991,24 +1085,32 @@
         s.hasDragged = false;
         s.dragX = e.clientX;
         s.dragP = s.progress;
+        s.activePointerId = e.pointerId ?? null;
+        setPressedStop(resolveHitStopKey(e));
         wrap.classList.add('is-dragging');
         try { track.setPointerCapture(e.pointerId); } catch { }
         kick();
-      });
-      track.addEventListener('pointermove', (e) => {
-        if (!s.dragging) return;
+      };
+      const onTrackPointerMove = (e) => {
+        if (s.disposed || !s.dragging) return;
         const dx = (e.clientX - s.dragX) / ZOOM;
-        if (Math.abs(dx) > 4 / ZOOM * 0.5) s.hasDragged = true;
+        if (Math.abs(dx) > 4 / ZOOM * 0.5) {
+          s.hasDragged = true;
+          setPressedStop(null);
+        }
         if (s.hasDragged) {
           const prev = s.progress;
           s.progress = clamp(s.dragP + dx / TRAVEL_PX, 0, 1);
           s.glowAngle = (s.glowAngle + (s.progress - prev) * 180) % 360;
           kick();
         }
-      });
+      };
       const endDrag = (e) => {
-        if (!s.dragging) return;
+        setPressedStop(null);
+        if (s.disposed || !s.dragging) return;
         s.dragging = false;
+        s.activePointerId = null;
+        s.pointerHandledAt = now();
         wrap.classList.remove('is-dragging');
         try { if (track.hasPointerCapture(e.pointerId)) track.releasePointerCapture(e.pointerId); } catch { }
         if (s.hasDragged) {
@@ -1022,26 +1124,85 @@
         const ratio = r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0.5;
         choose(ratio < 1 / 3 ? 'dark' : (ratio > 2 / 3 ? 'light' : 'auto'));
       };
-      track.addEventListener('pointerup', endDrag);
-      track.addEventListener('pointercancel', endDrag);
-      track.addEventListener('keydown', (e) => {
+      const cancelDrag = (e) => {
+        setPressedStop(null);
+        if (s.disposed || !s.dragging) return;
+        s.dragging = false;
+        s.hasDragged = false;
+        s.activePointerId = null;
+        wrap.classList.remove('is-dragging');
+        try { if (e && track.hasPointerCapture?.(e.pointerId)) track.releasePointerCapture(e.pointerId); } catch { }
+        try { opts.onDragCancel?.(); } catch { }
+        choose(s.mode);
+      };
+      const handleKeyDown = (e, sourceStopKey = null) => {
+        if (s.disposed) return;
         if (e.key === 'Escape' && s.dragging) {
-          e.preventDefault();
+          e.preventDefault?.();
+          setPressedStop(null);
           s.dragging = false;
           s.hasDragged = false;
+          s.activePointerId = null;
           wrap.classList.remove('is-dragging');
           try { opts.onDragCancel?.(); } catch { }
           choose(s.mode);
+          focusOption(s.mode);
           return;
         }
-        const idx = ORDER.indexOf(s.mode);
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); choose(ORDER[Math.max(0, idx - 1)]); }
-        else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); choose(ORDER[Math.min(ORDER.length - 1, idx + 1)]); }
-        else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); choose(ORDER[(idx + 1) % ORDER.length]); }
-      });
+        const baseMode = sourceStopKey && ORDER.includes(sourceStopKey) ? sourceStopKey : s.mode;
+        const idx = Math.max(0, ORDER.indexOf(baseMode));
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          e.preventDefault?.();
+          const nextMode = ORDER[(idx - 1 + ORDER.length) % ORDER.length];
+          choose(nextMode);
+          focusOption(nextMode);
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          e.preventDefault?.();
+          const nextMode = ORDER[(idx + 1) % ORDER.length];
+          choose(nextMode);
+          focusOption(nextMode);
+        } else if (e.key === 'Home') {
+          e.preventDefault?.();
+          const firstMode = ORDER[0];
+          choose(firstMode);
+          focusOption(firstMode);
+        } else if (e.key === 'End') {
+          e.preventDefault?.();
+          const lastMode = ORDER[ORDER.length - 1];
+          choose(lastMode);
+          focusOption(lastMode);
+        } else if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault?.();
+          const nextMode = sourceStopKey && sourceStopKey !== s.mode ? sourceStopKey : ORDER[(idx + 1) % ORDER.length];
+          choose(nextMode);
+          focusOption(nextMode);
+        }
+      };
+
+      addDomListener(track, 'pointerdown', onTrackPointerDown);
+      addDomListener(track, 'pointermove', onTrackPointerMove);
+      addDomListener(track, 'pointerup', endDrag);
+      addDomListener(track, 'pointercancel', cancelDrag);
+      addDomListener(track, 'keydown', (e) => handleKeyDown(e, null));
+      for (const stopKey of ORDER) {
+        const hintBtn = stopHintNodes[stopKey];
+        addDomListener(hintBtn, 'keydown', (e) => {
+          e.stopPropagation?.();
+          handleKeyDown(e, stopKey);
+        });
+        addDomListener(hintBtn, 'click', (e) => {
+          if (s.disposed) return;
+          if (now() - s.pointerHandledAt <= 48) return;
+          e?.preventDefault?.();
+          e?.stopPropagation?.();
+          choose(stopKey);
+          focusOption(stopKey);
+        });
+      }
 
       const initial = opts.getMode?.() || 'auto';
       reflectStatic(initial);
+      syncReducedMotionAttr();
       s.progress = STOPS[initial] ?? 0.5;
       try { s.stops = computeCurrentStops().stops; } catch { }
       const bootPal = applySwitchAtProgress(s.progress, { force: true });
@@ -1049,11 +1210,14 @@
 
       const THEME_OBSERVE_ATTRS = ['class', 'style', 'data-theme', 'data-agy-theme', 'data-color-scheme', 'data-mode'];
       const observeAncestors = () => {
+        if (s.disposed) return;
         try {
           s.ancestorObserver?.disconnect?.();
           s.ancestorObserver = null;
           if (!hostEl.parentElement || typeof win.MutationObserver !== 'function') return;
-          const ancObs = new win.MutationObserver(() => scheduleObserverPaletteRefresh());
+          const ancObs = new win.MutationObserver(() => {
+            if (!s.disposed) scheduleObserverPaletteRefresh();
+          });
           let cur = hostEl.parentElement;
           let depth = 0;
           while (cur && cur !== doc.body && cur !== doc.documentElement && depth < 4) {
@@ -1067,76 +1231,159 @@
 
       // 宿主主题变化（原生设置页 / 系统深浅色）后重新贴合配色；首次挂载后再读一次（此时已插入菜单行）
       try {
-        s.hostObserver = new win.MutationObserver(() => scheduleObserverPaletteRefresh());
-        if (doc.body) s.hostObserver.observe(doc.body, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
-        if (doc.documentElement) s.hostObserver.observe(doc.documentElement, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+        if (typeof win.MutationObserver === 'function') {
+          s.hostObserver = new win.MutationObserver(() => {
+            if (!s.disposed) scheduleObserverPaletteRefresh();
+          });
+          if (doc.body) s.hostObserver.observe(doc.body, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+          if (doc.documentElement) s.hostObserver.observe(doc.documentElement, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+        }
+        const mediaCleanups = [];
         if (typeof win.matchMedia === 'function') {
           const mql = win.matchMedia('(prefers-color-scheme: light)');
           const onScheme = () => {
-            if (s.mode !== 'auto') return;
+            if (s.disposed || s.mode !== 'auto') return;
             // 系统深浅色变化瞬间立即以最新系统明暗重绘开关，随后短延迟再校对一次宿主真实标题栏色相
             const sysEff = systemEffective();
             refreshHostPalette(true, sysEff);
             clearSchemeSyncTimers();
             for (const delayMs of [160, 420]) {
               const tid = win.setTimeout(() => {
-                if (s.mode !== 'auto' || s.suspended) return;
+                if (s.disposed || s.mode !== 'auto' || s.suspended) return;
                 refreshHostPalette(true, systemEffective());
               }, delayMs);
               s.schemeSyncTimers.push(tid);
             }
           };
-          if (typeof mql?.addEventListener === 'function') { mql.addEventListener('change', onScheme); s.mediaCleanup = () => { try { mql.removeEventListener('change', onScheme); } catch { } }; }
-          else if (typeof mql?.addListener === 'function') { mql.addListener(onScheme); s.mediaCleanup = () => { try { mql.removeListener(onScheme); } catch { } }; }
-          // 减少动态效果开关变化时立即重新起流 / 停流
+          if (typeof mql?.addEventListener === 'function') {
+            mql.addEventListener('change', onScheme);
+            mediaCleanups.push(() => { try { mql.removeEventListener('change', onScheme); } catch { } });
+          } else if (typeof mql?.addListener === 'function') {
+            mql.addListener(onScheme);
+            mediaCleanups.push(() => { try { mql.removeListener(onScheme); } catch { } });
+          }
+          // 减少动态效果开关变化时立即同步属性并瞬切降级 / 恢复
           const rmql = win.matchMedia('(prefers-reduced-motion: reduce)');
-          const onReduced = () => { schedulePaletteRefresh(60); kick(); };
-          if (typeof rmql?.addEventListener === 'function') rmql.addEventListener('change', onReduced);
-          else if (typeof rmql?.addListener === 'function') rmql.addListener(onReduced);
-          const prevCleanup = s.mediaCleanup;
-          const isWinHiddenNow = () => {
-            try {
-              if (doc.hidden) return true;
-              if (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000) return true;
-            } catch { }
-            return false;
+          const onReduced = () => {
+            if (s.disposed) return;
+            const red = syncReducedMotionAttr();
+            if (red && s.animating) {
+              stopThumbAnimation(s.to);
+              if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
+              s.animating = false;
+              s.progress = s.to;
+              hostEl.removeAttribute('data-transitioning');
+              const pal = applySwitchAtProgress(s.progress, { force: true });
+              if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+              return;
+            }
+            schedulePaletteRefresh(60);
+            kick();
           };
-          const syncDocHidden = () => {
-            try {
-              const nextVal = isWinHiddenNow() ? 'true' : 'false';
-              if (hostEl.getAttribute?.('data-page-hidden') !== nextVal) {
-                hostEl.setAttribute('data-page-hidden', nextVal);
-              }
-            } catch { }
-          };
-          const onBlurCheckHidden = () => {
-            syncDocHidden();
-            try { win.setTimeout(syncDocHidden, 80); } catch { }
-          };
-          syncDocHidden();
-          doc.addEventListener?.('visibilitychange', syncDocHidden);
-          win.addEventListener?.('resize', syncDocHidden);
-          win.addEventListener?.('focus', syncDocHidden);
-          win.addEventListener?.('blur', onBlurCheckHidden);
-          s.mediaCleanup = () => {
-            try { prevCleanup?.(); } catch { }
-            try { rmql?.removeEventListener?.('change', onReduced); rmql?.removeListener?.(onReduced); } catch { }
-            try { doc.removeEventListener?.('visibilitychange', syncDocHidden); } catch { }
-            try { win.removeEventListener?.('resize', syncDocHidden); } catch { }
-            try { win.removeEventListener?.('focus', syncDocHidden); } catch { }
-            try { win.removeEventListener?.('blur', onBlurCheckHidden); } catch { }
-          };
+          if (typeof rmql?.addEventListener === 'function') {
+            rmql.addEventListener('change', onReduced);
+            mediaCleanups.push(() => { try { rmql.removeEventListener('change', onReduced); } catch { } });
+          } else if (typeof rmql?.addListener === 'function') {
+            rmql.addListener(onReduced);
+            mediaCleanups.push(() => { try { rmql.removeListener(onReduced); } catch { } });
+          }
         }
+        const isWinHiddenNow = () => {
+          try {
+            if (doc.hidden || doc.visibilityState === 'hidden') return true;
+            if (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000) return true;
+          } catch { }
+          return false;
+        };
+        const syncDocHidden = () => {
+          if (s.disposed) return;
+          try {
+            const nextVal = isWinHiddenNow() ? 'true' : 'false';
+            if (hostEl.getAttribute?.('data-page-hidden') !== nextVal) {
+              hostEl.setAttribute('data-page-hidden', nextVal);
+            }
+          } catch { }
+        };
+        const onBlurCheckHidden = () => {
+          if (s.disposed) return;
+          syncDocHidden();
+          if (s.blurHiddenTimer) {
+            try { win.clearTimeout(s.blurHiddenTimer); } catch { }
+            s.blurHiddenTimer = 0;
+          }
+          try {
+            s.blurHiddenTimer = win.setTimeout(() => {
+              s.blurHiddenTimer = 0;
+              syncDocHidden();
+            }, 80);
+          } catch { }
+        };
+        syncDocHidden();
+        addDomListener(doc, 'visibilitychange', syncDocHidden);
+        addDomListener(win, 'resize', syncDocHidden);
+        addDomListener(win, 'focus', syncDocHidden);
+        addDomListener(win, 'blur', onBlurCheckHidden);
+        s.mediaCleanup = () => {
+          for (const fn of mediaCleanups) {
+            try { fn(); } catch { }
+          }
+          mediaCleanups.length = 0;
+        };
       } catch { }
-      win.setTimeout(() => {
-        observeAncestors();
-        if (!s.suspended) { refreshHostPalette(true); }
-      }, 0);
+      if (typeof win.setTimeout === 'function') {
+        s.bootTimer = win.setTimeout(() => {
+          s.bootTimer = 0;
+          if (s.disposed) return;
+          observeAncestors();
+          if (!s.suspended) { refreshHostPalette(true); }
+        }, 0);
+      }
+
+      const disposeSwitch = () => {
+        if (s.disposed) return;
+        s.disposed = true;
+        s.animating = false;
+        s.dragging = false;
+        setPressedStop(null);
+        if (s.activePointerId != null) {
+          try { if (track.hasPointerCapture?.(s.activePointerId)) track.releasePointerCapture(s.activePointerId); } catch { }
+          s.activePointerId = null;
+        }
+        try { s.rafId && win.cancelAnimationFrame?.(s.rafId); } catch { }
+        s.rafId = 0;
+        try { s.paletteRafId && win.cancelAnimationFrame?.(s.paletteRafId); } catch { }
+        s.paletteRafId = 0;
+        try { stopThumbAnimation(); } catch { }
+        try { s.bootTimer && win.clearTimeout?.(s.bootTimer); } catch { }
+        s.bootTimer = 0;
+        try { s.blurHiddenTimer && win.clearTimeout?.(s.blurHiddenTimer); } catch { }
+        s.blurHiddenTimer = 0;
+        try { s.paletteTimer && win.clearTimeout?.(s.paletteTimer); } catch { }
+        s.paletteTimer = 0;
+        try { clearSchemeSyncTimers(); } catch { }
+        try { s.hostObserver?.disconnect?.(); } catch { }
+        s.hostObserver = null;
+        try { s.ancestorObserver?.disconnect?.(); } catch { }
+        s.ancestorObserver = null;
+        try { s.mediaCleanup?.(); } catch { }
+        s.mediaCleanup = null;
+        for (const fn of s.domCleanupFns) {
+          try { fn(); } catch { }
+        }
+        s.domCleanupFns.length = 0;
+        try { hostEl.remove?.(); } catch { }
+        try {
+          if (doc?.__agTriColorProbe && !doc.querySelector?.('[data-ag-theme-tri-switch]')) {
+            doc.__agTriColorProbe.remove?.();
+            delete doc.__agTriColorProbe;
+          }
+        } catch { }
+      };
 
       return {
         host: hostEl,
         sync(mode, effective = null) {
-          if (s.animating || s.dragging || hostEl.getAttribute('data-transitioning') === 'true' || !ORDER.includes(mode)) return;
+          if (s.disposed || s.animating || s.dragging || hostEl.getAttribute('data-transitioning') === 'true' || !ORDER.includes(mode)) return;
           const nextEff = effectiveOf(mode, effective);
           if (mode === s.mode) {
             if (nextEff !== s.lastEffective) {
@@ -1145,27 +1392,21 @@
             return;
           }
           reflectStatic(mode, nextEff);
+          if (!syncReducedMotionAttr()) anchor.setAttribute?.('data-css-glide', 'true');
+          else anchor.removeAttribute?.('data-css-glide');
           s.progress = STOPS[mode];
           refreshHostPalette(true, nextEff);
         },
         refreshPalette: refreshHostPalette,
         choose,
+        focusOption,
         suspend,
         resume,
         isBusy: () => s.animating || s.dragging,
         isSuspended: () => Boolean(s.suspended),
-        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim) }),
-        destroy() {
-          try { win.cancelAnimationFrame?.(s.rafId); } catch { }
-          try { s.paletteRafId && win.cancelAnimationFrame?.(s.paletteRafId); } catch { }
-          try { stopThumbAnimation(); } catch { }
-          try { s.paletteTimer && win.clearTimeout(s.paletteTimer); } catch { }
-          try { clearSchemeSyncTimers(); } catch { }
-          try { s.hostObserver?.disconnect?.(); } catch { }
-          try { s.ancestorObserver?.disconnect?.(); } catch { }
-          try { s.mediaCleanup?.(); } catch { }
-          try { hostEl.remove(); } catch { }
-        }
+        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim), disposed: Boolean(s.disposed) }),
+        dispose: disposeSwitch,
+        destroy: disposeSwitch
       };
     }
 
