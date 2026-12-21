@@ -46,6 +46,28 @@
 
 </details>
 
+## v1.0.87 - 2026-12-21
+
+### 简体中文
+- 提速启动器配置与调试端口探测的有界元数据缓存及后台进程隐藏保护. 为启动器配置、快捷方式记录、启动脚本与 `DevToolsActivePort` 探测建立按规范化路径与 `(mtimeMs, size)` 校验的有界 LRU 深拷贝缓存并在写盘或删除时即时失效, 同时为 Windows 后台子进程统一补齐隐藏与超时守卫.
+- 优化侧栏状态条隐藏态零唤醒休眠与宿主设置导航对齐的计算样式快照缓存. 为侧栏状态条引入紧凑状态签名短路并在窗口隐藏态挂起观察器与定时器直至恢复可见时单帧合并补刷, 同时为宿主设置左栏导航对齐增加隐藏态跳过与同主题同几何窗口期内的计算样式快照复用以消除重复强制同步回流.
+- 加固 CDP 运行时热汉化连接确定性回收与历史会话标题元数据有界缓存. 确保热汉化所有 CDP 客户端探测与注入分支在异常或超时路径下确定性关闭连接与定时器并对活跃同签名目标提供短周期防抖, 同时为采集器的历史会话标题提取建立容量 512 的文件元数据有界 LRU 缓存以消除排行榜刷新的重复读盘开销.
+
+### English
+- Accelerated launcher configuration, shortcut records, startup scripts, and `DevToolsActivePort` probing with a `32`-entry `(mtimeMs, size)`-validated deep-clone LRU cache and immediate write/delete invalidation, alongside enforced `windowsHide: true` and timeout guards for Windows background subprocesses.
+- Upgraded Sidebar Status with compact snapshot-signature `O(1)` short-circuiting and hidden-tab observer/timer suspension with single-frame resume flushing, while caching sibling `getComputedStyle` snapshots in Host Settings sidebar navigation alignment to eliminate repeated forced synchronous reflows.
+- Hardened deterministic `finally` CDP client and timer teardown plus short-TTL active-target probe debouncing in `live-i18n.js`, and added a `512`-entry `(mtimeMs, size)`-validated bounded LRU cache for resolved historical conversation titles in `meter-collector.js`.
+
+## v1.0.86 - 2026-12-21
+
+### 简体中文
+- 优化存储引擎 `safeWriteJsonIfChangedSync` 相同内容免重写快速路径与超龄临时文件安全回收. 在开启免无变写入选项且目标文件字节长度匹配时, 优先比对读取缓存或磁盘原文字节并在完全一致时跳过创建 `.tmp` 与原子重命名以减少固态硬盘写放大及 Windows 杀软瞬态锁竞争, 同时新增 `pruneStaleJsonTempFilesSync` 精确回收已退出进程遗留的超龄孤儿 `.tmp` 文件.
+- 新增全插件多控制器 200 轮连续往返切换与隐藏休眠零泄漏压力门禁套件. 对右栏精简面板、分支到新聊天控制器、三态主题切换器、顶栏形态指示器、子代理协作中枢、实时内核透视及执行轨迹执行 200 轮挂载、隐藏休眠、唤醒与销毁循环压测, 并验证色彩、多语言、模型计价、品牌图标与 ASAR 头部等全部有界 LRU 缓存在超量随机键冲击下严格收敛零膨胀.
+
+### English
+- Added a zero-write unchanged JSON fast path (`safeWriteJsonIfChangedSync` / `skipIfUnchanged: true`) to `lib/meter-storage.js` that compares cached or on-disk bytes when file size matches to eliminate redundant `.tmp` writes, SSD write amplification, and transient Windows file-lock contention, alongside `pruneStaleJsonTempFilesSync` for safe aged orphan `.tmp` garbage collection.
+- Added a `200`-cycle multi-controller mount / hidden-hibernation / resume / teardown zero-leak stress gate verifying `0` leaked listeners, timers, rAF handles, or injected DOM nodes across Compact Right Pane, Turn-Branch, Tri-State Theme Switch, Morph Indicator, Agent Collab Hub, Kernel X-Ray, and Execution Trace, plus strict upper-bound capacity enforcement across all backend/renderer LRU caches.
+
 ## v1.0.85 - 2026-12-21
 
 ### 简体中文
