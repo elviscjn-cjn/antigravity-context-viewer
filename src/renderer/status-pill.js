@@ -130,6 +130,48 @@ const AGStatusPill = (function () {
     return 'draft';
   }
 
+  const STATUS_TIER_COLORS = Object.freeze({
+    dark: Object.freeze({
+      none: 'rgba(161, 161, 170, 0.72)',
+      draft: '#8a8a94',
+      todo: 'rgb(167, 139, 250)',
+      in_progress: '#fb923c',
+      in_review: '#60a5fa',
+      completed: '#16a34a',
+      shipped: '#db2777',
+      canceled: '#8a8a94',
+      paused: '#f59e0b',
+      blocked: '#ef4444'
+    }),
+    light: Object.freeze({
+      none: 'rgba(113, 113, 122, 0.75)',
+      draft: '#6b6b73',
+      todo: 'rgb(124, 58, 237)',
+      in_progress: '#d97736',
+      in_review: '#2563eb',
+      completed: '#16803d',
+      shipped: '#c8286b',
+      canceled: '#6e6a75',
+      paused: '#9a6700',
+      blocked: '#dc2626'
+    })
+  });
+
+  function normalizePillPercent(val) {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.min(100, Math.round(n * 10) / 10));
+  }
+
+  function resolveStatusTierColor(status, theme = 'dark', explicitTierColor = '') {
+    const custom = typeof explicitTierColor === 'string' ? explicitTierColor.trim() : '';
+    if (custom) return custom;
+    const clean = normalizeStatus(status, { allowNone: true });
+    const palette = theme === 'light' ? STATUS_TIER_COLORS.light : STATUS_TIER_COLORS.dark;
+    return palette[clean] || palette.draft;
+  }
+
   function getStatusLabel(status, langKey) {
     if (status === null || status === '' || status === 'none') {
       return getPillUiCopy(langKey).noneLabel || 'Status';
@@ -139,6 +181,30 @@ const AGStatusPill = (function () {
       ? globalThis.__AG_LOCALIZE_DICT__(langKey, STATUS_LABELS, 'statusPillLabels')
       : (STATUS_LABELS[langKey] || STATUS_LABELS['zh-CN']);
     return dict[norm] || STATUS_LABELS.en[norm] || norm;
+  }
+
+  function formatPillDisplayLabel(status, langKey, percent = null, customLabel = '') {
+    const base = (typeof customLabel === 'string' && customLabel.trim())
+      ? customLabel.trim()
+      : getStatusLabel(status, langKey);
+    const normPct = normalizePillPercent(percent);
+    return normPct === null ? base : `${base} ${normPct}%`;
+  }
+
+  function buildStatusPillSignature(params = {}) {
+    const cleanStatus = normalizeStatus(params.status, { allowNone: true });
+    const cleanTheme = params.theme === 'light' ? 'light' : 'dark';
+    const langKey = String(params.langKey || 'zh-CN');
+    const normPct = normalizePillPercent(params.percent);
+    const pctPart = normPct === null ? '' : String(normPct);
+    const labelText = (typeof params.label === 'string' && params.label)
+      ? params.label
+      : formatPillDisplayLabel(cleanStatus, langKey, normPct, params.customLabel);
+    const tierColor = resolveStatusTierColor(cleanStatus, cleanTheme, params.tierColor);
+    const collapsedBit = params.collapsed ? '1' : '0';
+    const autoBit = params.autoEnabled !== false ? '1' : '0';
+    const motionBit = params.motionAllowed !== false ? '1' : '0';
+    return `${String(params.sessionId || '')}|${cleanStatus}|${labelText}|${pctPart}|${tierColor}|${collapsedBit}|${autoBit}|${cleanTheme}|${langKey}|${motionBit}`;
   }
 
   function buildFaceSvgInner(svgSize = 15) {
@@ -530,6 +596,7 @@ const AGStatusPill = (function () {
     .ag-status-pill-caret-btn:active { background: var(--ag-status-pill-hover-overlay); transform: scale(0.92); }
     .ag-status-pill-icon-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .ag-status-pill-label-wrap { display: inline-flex; align-items: center; overflow: hidden; }
+    .ag-status-pill-host[data-collapsed="true"] .ag-status-pill-label-wrap { display: none; }
     .ag-status-pill-label { display: inline-block; line-height: 1.15; }
     .ag-status-pill-caret {
       display: inline-flex; align-items: center; justify-content: center; opacity: 0.66;
@@ -732,11 +799,31 @@ const AGStatusPill = (function () {
     let currentAutoEnabled = opts.autoEnabled !== false;
     let currentTheme = opts.theme === 'light' ? 'light' : 'dark';
     let currentLangKey = resolvePillLang(opts.langPref, opts.pluginLang);
+    let currentCollapsed = Boolean(opts.collapsed);
+    let currentPercent = normalizePillPercent(opts.percent);
+    let currentCustomLabel = typeof opts.customLabel === 'string' ? opts.customLabel : '';
+    let currentTierColor = typeof opts.tierColor === 'string' ? opts.tierColor.trim() : '';
     let menuOpen = false;
     let disposed = false;
     let morphTimer = null;
     let widthTimer = null;
     let feedbackTimer = null;
+    let deferredHiddenPatch = null;
+    let appliedCount = 0;
+    let skippedCount = 0;
+    let hiddenDeferredCount = 0;
+    let flushCount = 0;
+
+    function isDocumentHidden() {
+      try {
+        if (typeof doc.visibilityState === 'string') {
+          return doc.visibilityState === 'hidden';
+        }
+        return Boolean(doc.hidden);
+      } catch {
+        return false;
+      }
+    }
 
     const hostEl = doc.createElement('div');
     hostEl.id = 'ag-session-status-pill-host';
@@ -754,6 +841,7 @@ const AGStatusPill = (function () {
     rootBox.setAttribute('data-theme', currentTheme);
     rootBox.setAttribute('data-animated', 'true');
     rootBox.setAttribute('data-menu-open', 'false');
+    rootBox.setAttribute('data-collapsed', currentCollapsed ? 'true' : 'false');
 
     const shellEl = doc.createElement('div');
     shellEl.id = 'ag-status-pill-shell';
@@ -865,18 +953,32 @@ const AGStatusPill = (function () {
       }
     }
 
-    function applyStatusVisual(nextStatus, { animate = true } = {}) {
+    function applyStatusVisual(nextStatus, { animate = true, precomputedSig = '', precomputedLabel = '', precomputedMotionAllowed = null } = {}) {
       const clean = normalizeStatus(nextStatus, { allowNone: true });
       const copy = getPillUiCopy(currentLangKey);
-      const nextLabel = getStatusLabel(clean, currentLangKey);
-      const motionAllowed = !isReducedMotion();
+      const nextLabel = precomputedLabel || formatPillDisplayLabel(clean, currentLangKey, currentPercent, currentCustomLabel);
+      const motionAllowed = typeof precomputedMotionAllowed === 'boolean' ? precomputedMotionAllowed : !isReducedMotion();
       const animated = animate && motionAllowed;
-      const visualSig = `${clean}|${currentAutoEnabled ? '1' : '0'}|${currentTheme}|${currentLangKey}|${nextLabel}|${motionAllowed ? '1' : '0'}`;
-      if (visualSig === lastVisualSig && !animate) {
-        return;
+      const effectiveTierColor = resolveStatusTierColor(clean, currentTheme, currentTierColor);
+      const visualSig = precomputedSig || buildStatusPillSignature({
+        sessionId: currentSessionId,
+        status: clean,
+        label: nextLabel,
+        percent: currentPercent,
+        tierColor: effectiveTierColor,
+        collapsed: currentCollapsed,
+        autoEnabled: currentAutoEnabled,
+        theme: currentTheme,
+        langKey: currentLangKey,
+        motionAllowed
+      });
+      if (lastVisualSig !== '' && visualSig === lastVisualSig) {
+        skippedCount += 1;
+        return false;
       }
+      appliedCount += 1;
       const changed = clean !== currentStatus || labelSpan.textContent !== nextLabel;
-      const prevW = changed && animate && typeof shellEl.getBoundingClientRect === 'function'
+      const prevW = changed && animate && !currentCollapsed && typeof shellEl.getBoundingClientRect === 'function'
         ? Math.ceil(shellEl.getBoundingClientRect().width)
         : 0;
 
@@ -886,6 +988,18 @@ const AGStatusPill = (function () {
       else hostEl.setAttribute('data-ag-status-pill-sig', visualSig);
       if (rootBox.getAttribute('data-status') !== clean) rootBox.setAttribute('data-status', clean);
       if (rootBox.getAttribute('data-theme') !== currentTheme) rootBox.setAttribute('data-theme', currentTheme);
+      const collapsedStr = currentCollapsed ? 'true' : 'false';
+      if (rootBox.getAttribute('data-collapsed') !== collapsedStr) rootBox.setAttribute('data-collapsed', collapsedStr);
+      if (rootBox.getAttribute('data-tier-color') !== effectiveTierColor) {
+        rootBox.setAttribute('data-tier-color', effectiveTierColor);
+      }
+      if (currentTierColor) {
+        if (rootBox.style?.getPropertyValue?.('--ag-status-pill-accent') !== currentTierColor) {
+          rootBox.style?.setProperty?.('--ag-status-pill-accent', currentTierColor);
+        }
+      } else if (rootBox.style?.getPropertyValue?.('--ag-status-pill-accent')) {
+        rootBox.style?.removeProperty?.('--ag-status-pill-accent');
+      }
       // 日常循环微动效由系统减少动态效果偏好控制；animate:false 仅抑制单次状态切换形变
       const animStr = motionAllowed ? 'true' : 'false';
       if (rootBox.getAttribute('data-animated') !== animStr) rootBox.setAttribute('data-animated', animStr);
@@ -925,6 +1039,7 @@ const AGStatusPill = (function () {
           renderMenuItems();
         }
       }
+      return true;
     }
 
     function positionMenu() {
@@ -1256,39 +1371,81 @@ const AGStatusPill = (function () {
     });
 
     function sync(patch = {}) {
-      if (disposed) return;
-      const nextSid = patch.sessionId !== undefined ? String(patch.sessionId || '') : currentSessionId;
-      const nextTheme = (patch.theme === 'light' || patch.theme === 'dark') ? patch.theme : currentTheme;
-      const nextLangKey = (patch.langPref !== undefined || patch.pluginLang !== undefined)
-        ? resolvePillLang(patch.langPref ?? opts.langPref, patch.pluginLang ?? opts.pluginLang)
+      if (disposed) return false;
+      if (isDocumentHidden()) {
+        deferredHiddenPatch = deferredHiddenPatch ? { ...deferredHiddenPatch, ...patch } : { ...patch };
+        hiddenDeferredCount += 1;
+        return false;
+      }
+      const effPatch = deferredHiddenPatch ? { ...deferredHiddenPatch, ...patch } : patch;
+      deferredHiddenPatch = null;
+
+      const nextSid = effPatch.sessionId !== undefined ? String(effPatch.sessionId || '') : currentSessionId;
+      const nextTheme = (effPatch.theme === 'light' || effPatch.theme === 'dark') ? effPatch.theme : currentTheme;
+      const nextLangKey = (effPatch.langPref !== undefined || effPatch.pluginLang !== undefined)
+        ? resolvePillLang(effPatch.langPref ?? opts.langPref, effPatch.pluginLang ?? opts.pluginLang)
         : currentLangKey;
-      const nextAuto = typeof patch.autoEnabled === 'boolean' ? patch.autoEnabled : currentAutoEnabled;
-      const nextSt = patch.status !== undefined
-        ? normalizeStatus(patch.status, { allowNone: true })
+      const nextAuto = typeof effPatch.autoEnabled === 'boolean' ? effPatch.autoEnabled : currentAutoEnabled;
+      const nextCollapsed = typeof effPatch.collapsed === 'boolean' ? effPatch.collapsed : currentCollapsed;
+      const nextPercent = effPatch.percent !== undefined ? normalizePillPercent(effPatch.percent) : currentPercent;
+      const nextCustomLabel = effPatch.customLabel !== undefined ? String(effPatch.customLabel || '') : currentCustomLabel;
+      const nextTierColor = effPatch.tierColor !== undefined ? String(effPatch.tierColor || '').trim() : currentTierColor;
+      const nextSt = effPatch.status !== undefined
+        ? normalizeStatus(effPatch.status, { allowNone: true })
         : currentStatus;
-      const unchanged = nextSid === currentSessionId
-        && nextTheme === currentTheme
-        && nextLangKey === currentLangKey
-        && nextAuto === currentAutoEnabled
-        && nextSt === currentStatus
-        && lastVisualSig !== '';
-      if (unchanged) return;
+      const motionAllowed = !isReducedMotion();
+      const nextLabel = formatPillDisplayLabel(nextSt, nextLangKey, nextPercent, nextCustomLabel);
+      const effectiveTierColor = resolveStatusTierColor(nextSt, nextTheme, nextTierColor);
+      const nextSig = buildStatusPillSignature({
+        sessionId: nextSid,
+        status: nextSt,
+        label: nextLabel,
+        percent: nextPercent,
+        tierColor: effectiveTierColor,
+        collapsed: nextCollapsed,
+        autoEnabled: nextAuto,
+        theme: nextTheme,
+        langKey: nextLangKey,
+        motionAllowed
+      });
+      if (lastVisualSig !== '' && nextSig === lastVisualSig) {
+        skippedCount += 1;
+        return false;
+      }
+      const prevStatus = currentStatus;
       currentSessionId = nextSid;
       currentTheme = nextTheme;
       currentLangKey = nextLangKey;
       currentAutoEnabled = nextAuto;
-      const shouldAnim = Boolean(patch.animate && nextSt !== currentStatus);
-      applyStatusVisual(nextSt, { animate: shouldAnim });
+      currentCollapsed = nextCollapsed;
+      currentPercent = nextPercent;
+      currentCustomLabel = nextCustomLabel;
+      currentTierColor = nextTierColor;
+      const shouldAnim = Boolean(effPatch.animate && nextSt !== prevStatus);
+      applyStatusVisual(nextSt, {
+        animate: shouldAnim,
+        precomputedSig: nextSig,
+        precomputedLabel: nextLabel,
+        precomputedMotionAllowed: motionAllowed
+      });
       if (menuOpen) positionMenu();
+      return true;
     }
 
     const syncPillPageHidden = () => {
       try {
-        const hiddenNow = Boolean(doc.hidden)
+        const docHidden = isDocumentHidden();
+        const hiddenNow = docHidden
           || (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000);
         const nextVal = hiddenNow ? 'true' : 'false';
         if (rootBox.getAttribute?.('data-page-hidden') !== nextVal) {
           rootBox.setAttribute('data-page-hidden', nextVal);
+        }
+        if (!docHidden && deferredHiddenPatch && !disposed) {
+          const patchToFlush = deferredHiddenPatch;
+          deferredHiddenPatch = null;
+          flushCount += 1;
+          sync({ ...patchToFlush, animate: false });
         }
       } catch { }
     };
@@ -1304,6 +1461,21 @@ const AGStatusPill = (function () {
 
     function scheduleSync(patch = {}) {
       if (disposed) return;
+      if (isDocumentHidden()) {
+        if (syncRafId) {
+          cancelFrame(syncRafId);
+          syncRafId = 0;
+        }
+        if (pendingSyncPatch) {
+          deferredHiddenPatch = deferredHiddenPatch
+            ? { ...deferredHiddenPatch, ...pendingSyncPatch }
+            : { ...pendingSyncPatch };
+          pendingSyncPatch = null;
+        }
+        deferredHiddenPatch = deferredHiddenPatch ? { ...deferredHiddenPatch, ...patch } : { ...patch };
+        hiddenDeferredCount += 1;
+        return;
+      }
       pendingSyncPatch = pendingSyncPatch ? { ...pendingSyncPatch, ...patch } : { ...patch };
       if (syncRafId) return;
       syncRafId = scheduleFrame(() => {
@@ -1377,6 +1549,7 @@ const AGStatusPill = (function () {
       cancelFrame(syncRafId);
       syncRafId = 0;
       pendingSyncPatch = null;
+      deferredHiddenPatch = null;
       cancelFrame(mountObsRafId);
       mountObsRafId = 0;
       try { mountObserver?.disconnect?.(); } catch { }
@@ -1411,10 +1584,23 @@ const AGStatusPill = (function () {
         sessionId: currentSessionId,
         status: currentStatus,
         autoEnabled: currentAutoEnabled,
+        collapsed: currentCollapsed,
+        percent: currentPercent,
+        tierColor: resolveStatusTierColor(currentStatus, currentTheme, currentTierColor),
         theme: currentTheme,
         lang: currentLangKey,
         menuOpen,
-        label: labelSpan.textContent
+        label: labelSpan.textContent,
+        signature: lastVisualSig,
+        pendingHiddenSync: Boolean(deferredHiddenPatch)
+      }),
+      getPerfStats: () => ({
+        appliedCount,
+        skippedCount,
+        hiddenDeferredCount,
+        flushCount,
+        hasDeferredPatch: Boolean(deferredHiddenPatch),
+        lastSignature: lastVisualSig
       }),
       getMenuHost: () => menuHost,
       destroy
@@ -1424,6 +1610,7 @@ const AGStatusPill = (function () {
   return {
     STATUS_ORDER,
     STATUS_LABELS,
+    STATUS_TIER_COLORS,
     STATUS_STORAGE_KEY,
     UI_COPY,
     SHARED_STATUS_TOKEN_CSS,
@@ -1432,7 +1619,11 @@ const AGStatusPill = (function () {
     getPillUiCopy,
     resolvePillLang,
     normalizeStatus,
+    normalizePillPercent,
+    resolveStatusTierColor,
     getStatusLabel,
+    formatPillDisplayLabel,
+    buildStatusPillSignature,
     createSessionStatusPillController
   };
 })();
