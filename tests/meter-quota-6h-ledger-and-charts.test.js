@@ -89,7 +89,9 @@ test('a reset retains consumption before it and starts a new cycle without negat
   assert.deepEqual([after.deltaPp, after.resetCrossed, after.estimated], [2, true, true]);
   assert.equal(step(before, sample(10, .25, at(11, 1))).slotDeltas[0].deltaPp, 5);
   assert.equal(step(before, sample(10, .25, at(11, 2))).slotDeltas[0].deltaPp, 75);
-  assert.equal(step(before, sample(10, .4, at(11))).slotDeltas[0].deltaPp, 60);
+  // Same resetAtMs before expiry is a same-cycle rebound/recovery, never a cycle reset.
+  assert.deepEqual(step(before, sample(10, .4, at(11))).slotDeltas, []);
+  assert.equal(step(before, sample(10, .4, at(35))).slotDeltas[0].deltaPp, 60);
   assert.equal(step(before, sample(11, .2, null)).slotDeltas[0].deltaPp, 80);
 });
 
@@ -2603,4 +2605,411 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
   assert.ok(arRulerTxt.includes('\u2066100% (1w)\u2069'));
   assert.ok(arRulerTxt.includes('\u206610% – 10000%\u2069'));
   ctrl.destroy();
+});
+
+test('same-cycle host replica oscillations never fabricate resets or inflate weekly slot consumption', () => {
+  const opts = localState();
+  const resetAt = Date.UTC(2026, 11, 26, 21, 46, 52);
+  // Real-world Google backend oscillation pattern: same resetAtMs, remainingFraction
+  // ping-pongs by ~0.45pp across 20 polls while dropping only 3pp net (0.992 -> 0.962).
+  const series = [
+    [0, 0.9920], [1, 0.9875], [2, 0.9920], [3, 0.9875], [4, 0.9920],
+    [5, 0.9875], [6, 0.9920], [7, 0.9850], [8, 0.9895], [9, 0.9840],
+    [10, 0.9885], [11, 0.9800], [12, 0.9845], [13, 0.9750], [14, 0.9795],
+    [15, 0.9700], [16, 0.9745], [17, 0.9660], [18, 0.9705], [19, 0.9620]
+  ];
+  for (const [min, frac] of series) {
+    const s = snap(1, frac, { fetchedAtMs: at(1, min) });
+    s.pools[pool].buckets.weekly.resetAtMs = resetAt;
+    assert.equal(ledger.ingestHostQuotaSnapshotToLedger(s, opts).ok, true);
+  }
+  const day = summary(opts).byPool[pool].dailyMap[today];
+  assert.equal(day.resetCrossed, false, 'same resetAtMs oscillations must never mark resetCrossed');
+  assert.equal(day.totalPp, 3, 'conservation invariant: total consumed equals (first - min) * 100');
+  assert.equal(day.slots[0].pp, 3);
+  assert.equal(day.slots[0].resetCrossed, false);
+
+  // Subsequent same-cycle rebound with omitted resetAtMs must preserve the known reset deadline and low-water mark.
+  const reboundMissingReset = snap(1, 0.9665, { fetchedAtMs: at(1, 25) });
+  reboundMissingReset.pools[pool].buckets.weekly.resetAtMs = null;
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(reboundMissingReset, opts).ok, true);
+  const dipBack = snap(1, 0.9620, { fetchedAtMs: at(1, 26) });
+  dipBack.pools[pool].buckets.weekly.resetAtMs = resetAt;
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(dipBack, opts).ok, true);
+  const after = summary(opts).byPool[pool].dailyMap[today];
+  assert.equal(after.totalPp, 3);
+  assert.equal(after.resetCrossed, false);
+});
+
+test('server rollover lag with unchanged resetAtMs avoids premature double-reset, then resets once on rollover', () => {
+  const reset1 = at(10, 0);
+  const reset2 = at(15, 0);
+  const c0 = step(null, sample(9, 0.95, reset1, { sampledAtMs: at(9, 50) })).nextCursor;
+  // 2 seconds past reset1, server still returns reset1 (clock skew / rollover lag)
+  const lag = step(c0, sample(10, 0.94, reset1, { sampledAtMs: reset1 + 2000 }));
+  assert.deepEqual(lag.slotDeltas, [{ dayYmd: today, slotIdx: 1, deltaPp: 1, estimated: false, resetCrossed: false }]);
+
+  // Path A: server rolls over with new future reset2 -> single reset
+  const rolledA = step(lag.nextCursor, sample(10, 0.98, reset2, { sampledAtMs: reset1 + 600000 }));
+  assert.equal(rolledA.slotDeltas.length, 1);
+  assert.equal(rolledA.slotDeltas[0].resetCrossed, true);
+  assert.equal(rolledA.slotDeltas[0].deltaPp, 2);
+
+  // Path B: server rolls over to full untouched cycle with resetAtMs = null -> single reset, next tick is clean
+  const rolledB = step(lag.nextCursor, sample(10, 1.0, null, { sampledAtMs: reset1 + 600000 }));
+  assert.equal(rolledB.slotDeltas.length, 1);
+  assert.equal(rolledB.slotDeltas[0].resetCrossed, true);
+  assert.equal(rolledB.slotDeltas[0].deltaPp, 0);
+  const afterB = step(rolledB.nextCursor, sample(10, 0.99, reset2, { sampledAtMs: reset1 + 900000 }));
+  assert.equal(afterB.slotDeltas[0].resetCrossed, false);
+  assert.equal(afterB.slotDeltas[0].deltaPp, 1);
+
+  // Path C: even beyond 5m grace, a tiny same-resetAtMs replica bounce (<=5pp) must NOT fabricate a full cycle reset
+  const lateBounce = step(lag.nextCursor, sample(10, 0.945, reset1, { sampledAtMs: reset1 + 600000 }));
+  assert.deepEqual(lateBounce.slotDeltas, []);
+  assert.equal(lateBounce.nextCursor.cycleMinFrac, 0.94);
+  // Whereas a >5pp recovery or full reset past 5m grace with unchanged resetAtMs DOES mark reset
+  const lateRealReset = step(lag.nextCursor, sample(10, 1.0, reset1, { sampledAtMs: reset1 + 600000 }));
+  assert.equal(lateRealReset.slotDeltas.length, 1);
+  assert.equal(lateRealReset.slotDeltas[0].resetCrossed, true);
+  assert.equal(lateRealReset.slotDeltas[0].deltaPp, 0);
+});
+
+test('cross-slot apportioning anchors at cycleMinTs when an intervening same-cycle rebound crosses a slot boundary', () => {
+  const opts = localState();
+  const resetAt = at(96);
+  // Call happened at 05:58 (slot 0) before the 06:00 boundary; slot 1 had no calls.
+  assert.equal(storage.upsertSqliteLedgerCallsSync(opts.ledgerJsonPath, {
+    upserts: [{ key: 'pre-boundary', value: { accountScopeKey: account, timestamp: at(5, 58), model: 'gemini-4-neon', totalTokens: 5000 } }]
+  }).ok, true);
+  for (const [h, m, f] of [[5, 55, 0.900], [6, 1, 0.904], [6, 5, 0.895]]) {
+    const s = snap(h, f, { fetchedAtMs: at(h, m) });
+    s.pools[pool].buckets.weekly.resetAtMs = resetAt;
+    assert.equal(ledger.ingestHostQuotaSnapshotToLedger(s, opts).ok, true);
+  }
+  const day = summary(opts).byPool[pool].dailyMap[today];
+  assert.equal(day.totalPp, 0.5);
+  assert.equal(day.slots[0].pp, 0.5, 'drop attributed to slot 0 where the call occurred');
+  assert.equal(day.slots[1].pp, 0);
+});
+
+test('weeklyCapacity upper monotonic envelope eliminates replica-oscillation inflation and keeps exact token/pp ratio', () => {
+  const opts = localState();
+  const neon = 'gemini-4-neon';
+  const resetAt = Date.UTC(2026, 11, 26, 21, 46, 52);
+  // True consumption: 0.990 -> 0.950 (4.0pp) across 4 hours, 400,000 tokens -> 100,000 tokens/pp -> 10,000,000 weekly capacity.
+  // Interleave repeated -0.45pp replica dips that bounce right back up.
+  const calls = [
+    [1, 30, 100000],
+    [2, 30, 100000],
+    [3, 30, 100000],
+    [4, 30, 100000]
+  ];
+  assert.equal(storage.upsertSqliteLedgerCallsSync(opts.ledgerJsonPath, {
+    upserts: calls.map(([h, m, tok], i) => ({
+      key: 'osc-' + i,
+      value: { accountScopeKey: account, timestamp: at(h, m), model: neon, inputTokens: tok }
+    }))
+  }).ok, true);
+  const rawSnaps = [
+    [1, 0, 0.99257],
+    [1, 10, 0.98807], // idle replica dip (-0.45pp)
+    [1, 20, 0.99257], // bounce back (+0.45pp)
+    [2, 0, 0.98257],  // real -1pp drop (100k tokens)
+    [2, 10, 0.97807], // idle replica dip
+    [2, 20, 0.98257], // bounce back
+    [3, 0, 0.97257],  // real -1pp drop (100k tokens)
+    [3, 10, 0.96807], // idle replica dip
+    [3, 20, 0.97257], // bounce back
+    [4, 0, 0.96257],  // real -1pp drop (100k tokens)
+    [4, 10, 0.95807], // idle replica dip
+    [4, 20, 0.96257], // bounce back
+    [5, 0, 0.95257]   // real -1pp drop (100k tokens)
+  ];
+  for (const [h, m, f] of rawSnaps) {
+    const s = snap(h, f, { fetchedAtMs: at(h, m) });
+    s.pools[pool].buckets.weekly.resetAtMs = resetAt;
+    s.pools[pool].buckets.weekly.precisionDecimals = 5;
+    assert.equal(ledger.ingestHostQuotaSnapshotToLedger(s, opts).ok, true);
+  }
+  const cap = summary(opts).byPool[pool].weeklyCapacity;
+  assert.equal(cap.matchedPp, 4);
+  assert.equal(cap.unmatchedPp, 0);
+  assert.equal(cap.matchedTokens, 400000);
+  assert.equal(cap.tokensPerPp, 100000);
+  assert.equal(cap.approxTotalTokens, 10000000);
+
+  // Off-envelope transient dip before real call: [0.90123, 0.88123 (idle dip), 0.89123 (100k tokens)]
+  // Endpoints MUST sit on the upper envelope (0.90123 -> 0.89123), never on the off-envelope dip at t1!
+  const opts2 = localState();
+  assert.equal(storage.upsertSqliteLedgerCallsSync(opts2.ledgerJsonPath, {
+    upserts: [{ key: 'after-dip', value: { accountScopeKey: account, timestamp: at(1, 25), model: neon, inputTokens: 100000 } }]
+  }).ok, true);
+  for (const [m, f] of [[0, 0.90123], [10, 0.88123], [30, 0.89123]]) {
+    const s = snap(1, f, { fetchedAtMs: at(1, m) });
+    s.pools[pool].buckets.weekly.resetAtMs = resetAt;
+    s.pools[pool].buckets.weekly.precisionDecimals = 5;
+    assert.equal(ledger.ingestHostQuotaSnapshotToLedger(s, opts2).ok, true);
+  }
+  const cap2 = summary(opts2).byPool[pool].weeklyCapacity;
+  assert.equal(cap2.matchedPp, 1);
+  assert.equal(cap2.unmatchedPp, 0);
+  assert.equal(cap2.matchedTokens, 100000);
+  assert.equal(cap2.approxTotalTokens, 10000000);
+
+  // Multi-step same-cycle refund totaling >5pp (0.80 -> 0.83 -> 0.86) must break the run against runMinFrac
+  const opts3 = localState();
+  assert.equal(storage.upsertSqliteLedgerCallsSync(opts3.ledgerJsonPath, {
+    upserts: [
+      { key: 'seg1', value: { accountScopeKey: account, timestamp: at(1, 30), model: neon, inputTokens: 150000 } },
+      { key: 'seg2', value: { accountScopeKey: account, timestamp: at(4, 30), model: neon, inputTokens: 160000 } }
+    ]
+  }).ok, true);
+  for (const [h, f] of [[1, 0.95], [2, 0.80], [3, 0.83], [4, 0.86], [5, 0.70]]) {
+    const s = snap(h, f, { fetchedAtMs: at(h, 0) });
+    s.pools[pool].buckets.weekly.resetAtMs = resetAt;
+    s.pools[pool].buckets.weekly.precisionDecimals = 5;
+    assert.equal(ledger.ingestHostQuotaSnapshotToLedger(s, opts3).ok, true);
+  }
+  const cap3 = summary(opts3).byPool[pool].weeklyCapacity;
+  // Run 1 ends at [0.95, 0.80, 0.83] (12pp matched) and Run 2 is [0.86, 0.70] (16pp matched); never swallowed into [0.95 -> 0.86]
+  assert.ok(cap3.matchedPp >= 28 && cap3.matchedPp <= 31, `expected segmented matchedPp >= 28, got ${cap3.matchedPp}`);
+  assert.equal(cap3.matchedTokens, 310000);
+});
+
+test('legacy v1 corrupted quota_slot_ledger heals read-only on query/export and rebuilds atomically on next write', () => {
+  const opts = localState();
+  const resetAt = Date.UTC(2026, 11, 26, 21, 46, 52);
+  // Seed a legacy v1 DB (no quota_ledger_accounting_v2 meta, no cycle_min_* cursor columns)
+  // with a prior backfill-only day (2026-12-18) plus corrupted 2026-12-19 slot rows (586%, reset_crossed=1)
+  // alongside authentic raw snapshots in quota_boundary_snapshots.
+  readDb(opts, db => {
+    db.exec(`
+      CREATE TABLE calls (
+        call_key TEXT PRIMARY KEY, payload TEXT NOT NULL, account_scope_key TEXT,
+        date TEXT, timestamp INTEGER, cascade_id_lower TEXT, model_exact_id TEXT,
+        response_id TEXT, step_index INTEGER, source TEXT
+      );
+      CREATE TABLE ledger_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO ledger_meta VALUES ('schema_version', '1');
+      CREATE TABLE quota_boundary_snapshots (
+        snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_scope_key TEXT NOT NULL, pool_key TEXT NOT NULL, window_key TEXT NOT NULL,
+        day_ymd TEXT NOT NULL, slot_idx INTEGER NOT NULL, trigger_kind TEXT NOT NULL,
+        sampled_at_ms INTEGER NOT NULL, remaining_fraction REAL NOT NULL,
+        precision_decimals INTEGER NOT NULL DEFAULT 0, reset_at_ms INTEGER, source TEXT NOT NULL
+      );
+      CREATE TABLE quota_slot_ledger (
+        account_scope_key TEXT NOT NULL, pool_key TEXT NOT NULL, window_key TEXT NOT NULL,
+        day_ymd TEXT NOT NULL, slot_idx INTEGER NOT NULL,
+        consumed_pp REAL NOT NULL DEFAULT 0, sample_count INTEGER NOT NULL DEFAULT 0,
+        start_fraction REAL, end_fraction REAL, min_precision_decimals INTEGER NOT NULL DEFAULT 0,
+        estimated INTEGER NOT NULL DEFAULT 0, reset_crossed INTEGER NOT NULL DEFAULT 0,
+        first_ts_ms INTEGER, last_ts_ms INTEGER, updated_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_scope_key, pool_key, window_key, day_ymd, slot_idx)
+      );
+      CREATE TABLE quota_ledger_cursors (
+        account_scope_key TEXT NOT NULL, pool_key TEXT NOT NULL, window_key TEXT NOT NULL,
+        last_ts_ms INTEGER NOT NULL, last_fraction REAL NOT NULL,
+        last_reset_at_ms INTEGER, last_precision_decimals INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_scope_key, pool_key, window_key)
+      );
+    `);
+    // Legacy backfill-only day before first raw snapshot (must be preserved!)
+    db.prepare(`INSERT INTO quota_slot_ledger VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(account, pool, 'weekly', '2026-12-18', 2, 4.5, 0, null, null, 0, 1, 0, null, null, at(1, 0, 18));
+    // Corrupted v1 row on 2026-12-19 claiming 586% and reset_crossed = 1
+    db.prepare(`INSERT INTO quota_slot_ledger VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(account, pool, 'weekly', today, 0, 586.72, 4, 0.90, 0.88, 5, 1, 1, at(1, 0), at(1, 3), at(1, 3));
+    const insSnap = db.prepare(`INSERT INTO quota_boundary_snapshots
+      (account_scope_key,pool_key,window_key,day_ymd,slot_idx,trigger_kind,sampled_at_ms,remaining_fraction,precision_decimals,reset_at_ms,source)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const [m, f] of [[0, 0.900], [1, 0.895], [2, 0.900], [3, 0.880]]) {
+      insSnap.run(account, pool, 'weekly', today, 0, 'turn', at(1, m), f, 5, resetAt, source);
+    }
+    db.prepare(`INSERT INTO quota_ledger_cursors VALUES (?,?,?,?,?,?,?)`)
+      .run(account, pool, 'weekly', at(1, 3), 0.880, resetAt, 5);
+  }, true);
+
+  // 1. Read-only query heals immediately without writing to disk
+  const ro = summary(opts, { startDayYmd: '2026-12-18', endDayYmd: today });
+  assert.equal(ro.byPool[pool].dailyMap['2026-12-18'].totalPp, 4.5, 'preserves prior backfill-only day');
+  assert.equal(ro.byPool[pool].dailyMap[today].totalPp, 2, 'replays raw snapshots cleanly');
+  assert.equal(ro.byPool[pool].dailyMap[today].resetCrossed, false);
+  const exported = JSON.parse(ledger.exportQuotaLedgerJson({ ...opts, accountScopeKey: account }));
+  assert.equal(exported.slots.find(s => s.day_ymd === today).consumed_pp, 2);
+  assert.equal(readDb(opts, db => db.prepare("SELECT value FROM ledger_meta WHERE key='quota_ledger_accounting_v2'").get()), undefined);
+
+  // 2. Next write atomically upgrades cursor schema, rebuilds quota_slot_ledger, and stamps v2
+  const rebound = snap(1, 0.884, { fetchedAtMs: at(1, 10) });
+  rebound.pools[pool].buckets.weekly.resetAtMs = resetAt;
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(rebound, opts).ok, true);
+  readDb(opts, db => {
+    assert.equal(db.prepare("SELECT value FROM ledger_meta WHERE key='quota_ledger_accounting_v2'").get().value, '1');
+    const row = db.prepare(`SELECT consumed_pp, reset_crossed FROM quota_slot_ledger WHERE day_ymd=?`).get(today);
+    assert.deepEqual([row.consumed_pp, row.reset_crossed], [2, 0]);
+    const legacyRow = db.prepare(`SELECT consumed_pp FROM quota_slot_ledger WHERE day_ymd='2026-12-18'`).get();
+    assert.equal(legacyRow.consumed_pp, 4.5);
+    const cur = db.prepare(`SELECT last_fraction, cycle_min_fraction FROM quota_ledger_cursors`).get();
+    assert.deepEqual([cur.last_fraction, cur.cycle_min_fraction], [0.884, 0.88]);
+  });
+});
+
+test('classic 52-week heatmap month axis never skips January on Dec 23..Dec 21 or any month across leap/non-leap years', () => {
+  const data = activityFixture();
+  data.todayStr = '2026-12-21';
+  data.quotaLedger.byPool[pool].dailyMap = {
+    '2026-12-20': { totalPp: 9.37, estimated: false, resetCrossed: false, slots: [] },
+    '2026-12-21': { totalPp: 8.19, estimated: false, resetCrossed: false, slots: [] }
+  };
+  const { ctrl, get, all } = activityPage(data);
+  ctrl.setLang('zh-CN');
+  get('[data-om-metric="quota"]').click();
+  const labels = all('.om-hm-month-item').map(el => el.textContent.trim());
+  assert.deepEqual(labels, ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']);
+  // Also verify every single day of a leap year (2024) and non-leap year (2026) never skips an interior month
+  for (const [yr, days] of [[2024, 366], [2026, 365]]) {
+    for (let i = 0; i < days; i += 3) {
+      const dt = new Date(yr, 0, 1 + i);
+      const ymd = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      data.todayStr = ymd;
+      ctrl.update(data);
+      const mNums = all('.om-hm-month-item').map(el => Number(el.textContent.replace(/[^\d]/g, '')));
+      assert.ok(mNums.length >= 11 && mNums.length <= 13, `${ymd}: got ${mNums.join(',')}`);
+      for (let k = 1; k < mNums.length; k++) {
+        assert.equal(mNums[k], (mNums[k - 1] % 12) + 1, `${ymd}: skipped month between ${mNums[k - 1]} and ${mNums[k]}`);
+      }
+      const lefts = all('.om-hm-month-item').map(el => parseInt(el.style.left, 10));
+      for (let k = 1; k < lefts.length; k++) {
+        assert.ok(lefts[k] - lefts[k - 1] >= 42, `${ymd}: month labels overlap at ${lefts[k - 1]} and ${lefts[k]}`);
+      }
+    }
+  }
+  ctrl.destroy();
+});
+
+test('concurrent v1->v2 writers upgrading quota_ledger_cursors never fail with duplicate column errors', async () => {
+  const { Worker } = require('node:worker_threads');
+  const opts = localState();
+  const resetAt = Date.UTC(2026, 11, 26, 21, 46, 52);
+  readDb(opts, db => {
+    db.exec(`
+      CREATE TABLE calls (
+        call_key TEXT PRIMARY KEY, payload TEXT NOT NULL, account_scope_key TEXT,
+        date TEXT, timestamp INTEGER, cascade_id_lower TEXT, model_exact_id TEXT,
+        response_id TEXT, step_index INTEGER, source TEXT
+      );
+      CREATE TABLE ledger_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO ledger_meta VALUES ('schema_version', '1');
+      CREATE TABLE quota_boundary_snapshots (
+        snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_scope_key TEXT NOT NULL, pool_key TEXT NOT NULL, window_key TEXT NOT NULL,
+        day_ymd TEXT NOT NULL, slot_idx INTEGER NOT NULL, trigger_kind TEXT NOT NULL,
+        sampled_at_ms INTEGER NOT NULL, remaining_fraction REAL NOT NULL,
+        precision_decimals INTEGER NOT NULL DEFAULT 0, reset_at_ms INTEGER, source TEXT NOT NULL
+      );
+      CREATE TABLE quota_slot_ledger (
+        account_scope_key TEXT NOT NULL, pool_key TEXT NOT NULL, window_key TEXT NOT NULL,
+        day_ymd TEXT NOT NULL, slot_idx INTEGER NOT NULL,
+        consumed_pp REAL NOT NULL DEFAULT 0, sample_count INTEGER NOT NULL DEFAULT 0,
+        start_fraction REAL, end_fraction REAL, min_precision_decimals INTEGER NOT NULL DEFAULT 0,
+        estimated INTEGER NOT NULL DEFAULT 0, reset_crossed INTEGER NOT NULL DEFAULT 0,
+        first_ts_ms INTEGER, last_ts_ms INTEGER, updated_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_scope_key, pool_key, window_key, day_ymd, slot_idx)
+      );
+      CREATE TABLE quota_ledger_cursors (
+        account_scope_key TEXT NOT NULL, pool_key TEXT NOT NULL, window_key TEXT NOT NULL,
+        last_ts_ms INTEGER NOT NULL, last_fraction REAL NOT NULL,
+        last_reset_at_ms INTEGER, last_precision_decimals INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_scope_key, pool_key, window_key)
+      );
+    `);
+    db.prepare(`INSERT INTO quota_boundary_snapshots
+      (account_scope_key,pool_key,window_key,day_ymd,slot_idx,trigger_kind,sampled_at_ms,remaining_fraction,precision_decimals,reset_at_ms,source)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(account, pool, 'weekly', today, 0, 'turn', at(1, 0), 0.90, 5, resetAt, source);
+    db.prepare(`INSERT INTO quota_slot_ledger VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(account, pool, 'weekly', today, 0, 500, 1, 0.90, 0.90, 5, 1, 1, at(1, 0), at(1, 0), at(1, 0));
+    db.prepare(`INSERT INTO quota_ledger_cursors VALUES (?,?,?,?,?,?,?)`)
+      .run(account, pool, 'weekly', at(1, 0), 0.90, resetAt, 5);
+  }, true);
+  const workerCode = `
+    const { workerData: d, parentPort } = require('node:worker_threads');
+    const api = require(d.src);
+    parentPort.postMessage(api.ingestHostQuotaSnapshotToLedger(d.item, d.opts));
+  `;
+  const runWorker = (min, frac) => new Promise((resolve, reject) => {
+    const item = snap(1, frac, { fetchedAtMs: at(1, min) });
+    item.pools[pool].buckets.weekly.resetAtMs = resetAt;
+    const child = new Worker(workerCode, { eval: true, workerData: { opts, item, src: require.resolve('../lib/meter-quota-ledger') } });
+    child.once('error', reject);
+    child.once('message', resolve);
+    child.once('exit', code => { if (code !== 0) reject(new Error('worker exited ' + code)); });
+  });
+  const res = await Promise.all([runWorker(2, 0.89), runWorker(3, 0.88), runWorker(4, 0.87)]);
+  assert.ok(res.every(r => r && r.ok === true), JSON.stringify(res));
+  const day = summary(opts).byPool[pool].dailyMap[today];
+  assert.equal(day.resetCrossed, false);
+  assert.ok(day.totalPp > 0 && day.totalPp <= 3.0001, `expected <=3pp after v2 heal, got ${day.totalPp}`);
+});
+
+test('compact classic heatmap renderHeatmapGrid also renders complete 1月..12月 on 2025-12-23..2026-12-21', () => {
+  const vm = require('node:vm');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'heatmap.js'), 'utf8');
+  const mkNode = (tag) => {
+    const attrs = new Map();
+    const node = {
+      tagName: tag.toUpperCase(),
+      children: [],
+      style: {},
+      className: '',
+      textContent: '',
+      title: '',
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(c) { node.children.push(c); return c; },
+      replaceChildren(...cs) { node.children = [...cs]; },
+      addEventListener() {}
+    };
+    return node;
+  };
+  const colsBox = mkNode('div');
+  const monthsBox = mkNode('div');
+  const todayDt = new Date(2026, 11, 21);
+  const winStart = new Date(2025, 11, 23);
+  const pad2 = n => String(n).padStart(2, '0');
+  const fmtYmd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const ctx = vm.createContext({
+    Intl, Date, Math, Array, Object, Map, Set, Number, String, Boolean, WeakMap,
+    document: { createElement: mkNode },
+    window: { addEventListener() {}, removeEventListener() {} },
+    el: id => (id === 'h-grid-cols' ? colsBox : id === 'h-months' ? monthsBox : null),
+    t: k => k,
+    currentPanelLanguage: 'zh-CN',
+    getPanelDateLocale: () => 'zh-CN',
+    ANTIGRAVITY_TOKEN_DATA: { dailyMap: { '2026-12-21': { total: 1e6, input: 1e5, output: 1e5, cache: 8e5 } } },
+    computeTimelineWindow: () => ({ today: todayDt, winStart, winEnd: todayDt, totalDays: 364, firstStr: '2026-12-21' }),
+    formatLocalYmd: fmtYmd,
+    addDays: (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n),
+    getEffectiveHeatmapScale: () => ['#eee', '#c6e48b', '#7bc96f', '#239a3b', '#196127'],
+    getLvl: v => (v > 0 ? 1 : 0),
+    updateSummaryBar: () => {},
+    hidePopover: () => {},
+    cumLinkedDailyDate: null,
+    cumLockedKey: null,
+    cumExpandedWeekKey: null,
+    state: {},
+    syncTokenHistoryFromHost: () => {},
+    omHmLoadHeatThresholdConfig: () => ({ mode: 'auto', thresholdsM: [3, 15, 60] }),
+    omHmBuildClassicScaleSpec: () => ({ fallbackToAbsolute: true, exactLabels: null, resolveLevel: v => (v > 0 ? 1 : 0) })
+  });
+  const compactSlice = src.slice(0, src.indexOf('function renderHeatmapWeekly('));
+  vm.runInContext(compactSlice + '\nthis.__renderHeatmapGrid = renderHeatmapGrid;', ctx);
+  ctx.__renderHeatmapGrid(true);
+  const labels = monthsBox.children.map(el => el.textContent.trim());
+  assert.deepEqual(labels, ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']);
+  const lefts = monthsBox.children.map(el => parseInt(el.style.left, 10));
+  for (let i = 1; i < lefts.length; i++) {
+    assert.ok(lefts[i] - lefts[i - 1] >= 39, `compact month labels overlap at ${lefts[i - 1]} and ${lefts[i]}`);
+  }
 });
