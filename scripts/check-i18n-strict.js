@@ -37,6 +37,7 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/right-pane-session.js': ['RIGHT_PANE_SESSION_I18N'],
   'src/renderer/session-export.js': ['SESSION_EXPORT_I18N'],
   'src/renderer/context-menu-hub.js': ['CONTEXT_MENU_I18N'],
+  'src/renderer/aux-file-tabs.js': ['AUX_FILE_TABS_I18N'],
   'src/renderer/sidebar-status.js': ['SIDEBAR_STATUS_I18N'],
   'src/renderer/code-block-collapse.js': ['CODE_COLLAPSE_I18N'],
   'src/renderer/compact-right-pane.js': ['COMPACT_I18N'],
@@ -136,6 +137,11 @@ const HARDCODED_ZH_ALLOWLIST = [
     file: 'src/renderer/turn-branch.js',
     pattern: /querySelector|aria-label=/,
     reason: '查找宿主客户端消息行内原生按钮（复制、派生分支、更多操作）的 DOM 选择器'
+  },
+  {
+    file: 'src/renderer/context-menu-hub.js',
+    pattern: /EXTERNAL_BROWSER_BTN_RE/,
+    reason: '识别宿主侧栏网页预览「在外部浏览器中打开」原生按钮的中英文探测正则'
   },
   {
     file: 'src/renderer/quota-board.js',

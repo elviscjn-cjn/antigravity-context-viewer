@@ -65,6 +65,14 @@
       exportCanceled: '已取消保存',
       exportFailed: '导出失败：{reason}',
       noSessionError: '未找到可导出的活动会话',
+      openFileBtn: '打开文件',
+      openFileSuccess: '已打开导出的文件',
+      openFileBrowserSuccess: '已在外部浏览器中打开',
+      openFileAsText: '已以纯文本安全打开',
+      openFileBlocked: '出于安全考虑已禁止直接运行可执行文件',
+      openFileUncBlocked: '出于安全考虑已拦截远程网络路径',
+      openFileNotFound: '文件已被移动或删除',
+      openFileFailed: '无法打开该文件',
       revealFileBtn: '打开所在文件夹',
       shareBtnLabel: '分享',
       shareBtnTitle: '分享或导出当前会话',
@@ -117,6 +125,14 @@
       exportCanceled: '已取消儲存',
       exportFailed: '匯出失敗：{reason}',
       noSessionError: '未找到可匯出的作用中工作階段',
+      openFileBtn: '開啟檔案',
+      openFileSuccess: '已開啟匯出的檔案',
+      openFileBrowserSuccess: '已在外部瀏覽器中開啟',
+      openFileAsText: '已以純文字安全開啟',
+      openFileBlocked: '出於安全考量已禁止直接執行可執行檔',
+      openFileUncBlocked: '出於安全考量已攔截遠端網路路徑',
+      openFileNotFound: '檔案已被移動或刪除',
+      openFileFailed: '無法開啟該檔案',
       revealFileBtn: '開啟所在資料夾',
       shareBtnLabel: '分享',
       shareBtnTitle: '分享或匯出目前工作階段',
@@ -169,6 +185,14 @@
       exportCanceled: 'Save canceled',
       exportFailed: 'Export failed: {reason}',
       noSessionError: 'No active conversation available to export',
+      openFileBtn: 'Open file',
+      openFileSuccess: 'Opened exported file',
+      openFileBrowserSuccess: 'Opened in external browser',
+      openFileAsText: 'Opened safely as plain text',
+      openFileBlocked: 'Direct execution of executable files is blocked for safety',
+      openFileUncBlocked: 'Remote network paths are blocked for safety',
+      openFileNotFound: 'File was moved or deleted',
+      openFileFailed: 'Unable to open file',
       revealFileBtn: 'Show in folder',
       shareBtnLabel: 'Share',
       shareBtnTitle: 'Share or export current conversation',
@@ -182,6 +206,7 @@
   const MD_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15V9l2.5 3L12 9v6"/><path d="M16 9v6"/><path d="m14 13 2 2 2-2"/></svg>';
   const HTML_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>';
   const COPY_ICON_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const OPEN_FILE_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>';
   const FOLDER_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 
   const HOST_SHARE_CSS = `
@@ -710,14 +735,28 @@
     .ag-se-card[data-theme="light"] .ag-se-status-wrap[data-tone="ok"] { color: #059669; }
     .ag-se-status-wrap[data-tone="err"] { color: #f87171; }
     .ag-se-card[data-theme="light"] .ag-se-status-wrap[data-tone="err"] { color: #dc2626; }
-    .ag-se-reveal-btn {
+    .ag-se-status-actions {
+      display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+    }
+    .ag-se-reveal-btn,
+    .ag-se-open-btn {
       display: inline-flex; align-items: center; gap: 4px;
       padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 450;
       border: 1px solid color-mix(in srgb, var(--se-accent) 36%, transparent);
       background: color-mix(in srgb, var(--se-accent) 12%, transparent);
       color: var(--se-accent); cursor: pointer; flex-shrink: 0;
     }
-    .ag-se-reveal-btn[hidden] { display: none !important; }
+    .ag-se-reveal-btn:hover,
+    .ag-se-open-btn:hover {
+      background: color-mix(in srgb, var(--se-accent) 20%, transparent);
+    }
+    .ag-se-reveal-btn:focus-visible,
+    .ag-se-open-btn:focus-visible {
+      outline: 1.5px solid var(--se-accent);
+      outline-offset: 1px;
+    }
+    .ag-se-reveal-btn[hidden],
+    .ag-se-open-btn[hidden] { display: none !important; }
     .ag-se-ftr {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 12px 18px; border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -1496,7 +1535,10 @@
           <div class="ag-se-hint">${copy.attachmentsHint}</div>
           <div class="ag-se-status-wrap" id="ag-se-status-wrap" hidden>
             <span id="ag-se-status"></span>
-            <button type="button" class="ag-se-reveal-btn" id="ag-se-reveal" hidden>${FOLDER_ICON_SVG}<span>${copy.revealFileBtn}</span></button>
+            <div class="ag-se-status-actions">
+              <button type="button" class="ag-se-reveal-btn ag-se-open-btn" id="ag-se-open" hidden>${OPEN_FILE_ICON_SVG}<span>${copy.openFileBtn}</span></button>
+              <button type="button" class="ag-se-reveal-btn" id="ag-se-reveal" hidden>${FOLDER_ICON_SVG}<span>${copy.revealFileBtn}</span></button>
+            </div>
           </div>
         </div>
         <div class="ag-se-ftr">
@@ -1531,6 +1573,7 @@
       const chkTools = q('ag-se-chk-tools');
       const statusWrap = q('ag-se-status-wrap');
       const statusEl = q('ag-se-status');
+      const openBtn = q('ag-se-open');
       const revealBtn = q('ag-se-reveal');
       const copyMdBtn = q('ag-se-copy-md');
       const submitBtn = q('ag-se-submit');
@@ -1550,6 +1593,9 @@
         statusEl.textContent = String(text || '');
         statusWrap.setAttribute('data-tone', tone);
         state.lastSavedPath = String(savedPath || '');
+        if (openBtn) {
+          openBtn.hidden = !(state.lastSavedPath && typeof options.onOpenFile === 'function');
+        }
         if (revealBtn) {
           revealBtn.hidden = !(state.lastSavedPath && typeof options.onRevealFile === 'function');
         }
@@ -1585,9 +1631,59 @@
         });
       }
 
-      revealBtn?.addEventListener('click', () => {
+      openBtn?.addEventListener('click', async () => {
+        if (state.lastSavedPath && typeof options.onOpenFile === 'function') {
+          const lower = state.lastSavedPath.trim().toLowerCase();
+          const mode = (lower.endsWith('.html') || lower.endsWith('.htm')) ? 'browser_html' : 'default';
+          const emitFeedback = (msg, tone = 'info') => {
+            if (!msg || typeof options.onToast !== 'function') return;
+            try { options.onToast(msg, tone); } catch { }
+          };
+          try {
+            const res = await Promise.resolve(options.onOpenFile(state.lastSavedPath, mode));
+            if (res && res.ok === true) {
+              if (res.openedAsText || res.status === 'opened_as_text') {
+                emitFeedback(copy.openFileAsText, 'info');
+              } else if (res.status === 'browser_opened') {
+                emitFeedback(copy.openFileBrowserSuccess, 'ok');
+              } else {
+                emitFeedback(copy.openFileSuccess, 'ok');
+              }
+            } else if (res && res.ok === false) {
+              const code = String(res.status || res.errorCode || res.reason || '');
+              let reason = '';
+              if (code === 'executable_blocked') {
+                reason = copy.openFileBlocked;
+              } else if (code === 'unc_blocked' || code === 'unc_path_blocked') {
+                reason = copy.openFileUncBlocked;
+              } else if (code === 'not_found' || code === 'file_not_found' || code === 'path_not_found') {
+                reason = copy.openFileNotFound;
+              } else {
+                reason = copy.openFileFailed;
+              }
+              emitFeedback(reason, 'err');
+            }
+          } catch {
+            emitFeedback(copy.openFileFailed, 'err');
+          }
+        }
+      });
+
+      revealBtn?.addEventListener('click', async () => {
         if (state.lastSavedPath && typeof options.onRevealFile === 'function') {
-          try { options.onRevealFile(state.lastSavedPath); } catch { }
+          try {
+            const res = await Promise.resolve(options.onRevealFile(state.lastSavedPath));
+            if (res && res.ok === false && typeof options.onToast === 'function') {
+              const code = res.status || res.errorCode;
+              const text = code === 'not_found' || code === 'file_not_found' ? copy.openFileNotFound
+                : code === 'unc_blocked' ? copy.openFileUncBlocked : copy.openFileFailed;
+              try { options.onToast(text, 'err'); } catch { }
+            }
+          } catch {
+            if (typeof options.onToast === 'function') {
+              try { options.onToast(copy.openFileFailed, 'err'); } catch { }
+            }
+          }
         }
       });
 

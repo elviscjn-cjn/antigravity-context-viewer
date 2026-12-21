@@ -875,13 +875,25 @@
     'token',
     'hljs',
     'shiki',
+    'shiki-code',
     'prism',
+    'prism-code',
+    'syntax-highlighter',
+    'react-syntax-highlighter',
     'codemirror',
+    'cm-editor',
+    'cm-content',
+    'cm-line',
     'line-content',
     'gutter',
     'codeblock',
     'code-block',
     'code-line',
+    'code-preview',
+    'source-preview',
+    'file-preview-code',
+    'language-html',
+    'language-xml',
     'editor-instance',
     'markdown-body',
     'prose',
@@ -993,7 +1005,7 @@
   var IGNORED_CLASS_CS_RE = new RegExp(escapeRegExpList(IGNORED_CLASSES));
   var PROTECTED_CLASS_CI_RE = new RegExp(escapeRegExpList(PROTECTED_CLASS_SUBSTRS), 'i');
   var PROTECTED_TESTID_RE = new RegExp(escapeRegExpList(PROTECTED_TESTID_PATTERNS));
-  var CORE_CLASS_RE = /monaco-editor|xterm|hljs|markdown-body|tool-output|command-output|terminal-output|thought-content|thinking-content/;
+  var CORE_CLASS_RE = /monaco-editor|xterm|hljs|shiki|prism|syntax-highlighter|cm-editor|cm-content|file-preview-code|source-preview|code-preview|markdown-body|tool-output|command-output|terminal-output|thought-content|thinking-content/;
   var CORE_PROTECTED_TAGS = { CODE: 1, PRE: 1, SVG: 1, MATH: 1, 'MJX-CONTAINER': 1, SCRIPT: 1, STYLE: 1 };
 
   var MENTION_CATEGORIES = {
@@ -1546,7 +1558,7 @@
     if (cls && CORE_CLASS_RE.test(cls)) return true;
     if (!el.closest) return false;
     try {
-      return Boolean(el.closest('pre, code, .markdown-body, [class*="markdown"], [data-testid*="message-content"], [data-testid*="assistant-message"], [class*="terminal-output"], [class*="tool-output"], .textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]'));
+      return Boolean(el.closest('pre, code, .markdown-body, [class*="markdown"], [class*="syntax-highlighter"], [class*="shiki"], [class*="cm-editor"], [class*="file-preview-code"], [class*="source-preview"], [data-testid*="message-content"], [data-testid*="assistant-message"], [class*="terminal-output"], [class*="tool-output"], .textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]'));
     } catch (e) {
       return false;
     }

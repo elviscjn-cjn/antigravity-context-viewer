@@ -39,6 +39,7 @@ const mandatoryRuntimeModules = [
   'meter-next-prompt.js',
   'meter-quota-autostart.js',
   'meter-step-translator.js',
+  'meter-workspace-fs.js',
   'meter-webhook.js',
   'meter-mcp.js',
   'wsl-bridge-utils.js'

@@ -238,6 +238,12 @@
       invDeferredMcp: 'MCP 工具（延迟加载）',
       invShowAll: '展开其余 {n} 项',
       fileViewerBack: '返回',
+      fileViewerOpen: '打开',
+      fileViewerOpened: '已打开',
+      fileViewerOpenedAsText: '已以纯文本安全打开',
+      fileViewerOpenBlocked: '出于安全考虑已禁止直接运行可执行文件',
+      fileViewerOpenUncBlocked: '出于安全考虑已拦截远程网络路径',
+      fileViewerOpenFailed: '无法打开该文件',
       fileViewerReveal: '在文件夹中显示',
       fileViewerLoading: '正在读取文件…',
       fileViewerTruncated: '文件较大，仅显示前 1 MB（共 {size}）',
@@ -431,6 +437,12 @@
       invDeferredMcp: 'MCP 工具（延遲載入）',
       invShowAll: '展開其餘 {n} 項',
       fileViewerBack: '返回',
+      fileViewerOpen: '開啟',
+      fileViewerOpened: '已開啟',
+      fileViewerOpenedAsText: '已以純文字安全開啟',
+      fileViewerOpenBlocked: '出於安全考量已禁止直接執行可執行檔',
+      fileViewerOpenUncBlocked: '出於安全考量已攔截遠端網路路徑',
+      fileViewerOpenFailed: '無法開啟該檔案',
       fileViewerReveal: '在資料夾中顯示',
       fileViewerLoading: '正在讀取檔案…',
       fileViewerTruncated: '檔案較大，僅顯示前 1 MB（共 {size}）',
@@ -624,6 +636,12 @@
       invDeferredMcp: 'MCP tools (deferred)',
       invShowAll: 'Show {n} more',
       fileViewerBack: 'Back',
+      fileViewerOpen: 'Open',
+      fileViewerOpened: 'Opened',
+      fileViewerOpenedAsText: 'Opened safely as plain text',
+      fileViewerOpenBlocked: 'Direct execution of executable files is blocked for safety',
+      fileViewerOpenUncBlocked: 'Remote network paths are blocked for safety',
+      fileViewerOpenFailed: 'Unable to open file',
       fileViewerReveal: 'Reveal in Folder',
       fileViewerLoading: 'Reading file…',
       fileViewerTruncated: 'Large file: showing first 1 MB ({size} total)',
@@ -4613,8 +4631,10 @@
       min-width: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-fv-back,
+    #${COMPACT_ROOT_ID} .ag-cp-fv-open,
     #${COMPACT_ROOT_ID} .ag-cp-fv-reveal,
     [data-ag-native-popover-compact="true"] .ag-cp-fv-back,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-open,
     [data-ag-native-popover-compact="true"] .ag-cp-fv-reveal {
       appearance: none;
       display: inline-flex;
@@ -4634,10 +4654,14 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-fv-back:hover,
     #${COMPACT_ROOT_ID} .ag-cp-fv-back:focus-visible,
+    #${COMPACT_ROOT_ID} .ag-cp-fv-open:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-fv-open:focus-visible,
     #${COMPACT_ROOT_ID} .ag-cp-fv-reveal:hover,
     #${COMPACT_ROOT_ID} .ag-cp-fv-reveal:focus-visible,
     [data-ag-native-popover-compact="true"] .ag-cp-fv-back:hover,
     [data-ag-native-popover-compact="true"] .ag-cp-fv-back:focus-visible,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-open:hover,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-open:focus-visible,
     [data-ag-native-popover-compact="true"] .ag-cp-fv-reveal:hover,
     [data-ag-native-popover-compact="true"] .ag-cp-fv-reveal:focus-visible {
       background: var(--ag-cp-hover);
@@ -6346,9 +6370,9 @@
       const meta = String(item.meta || '');
 
       // 若宿主环境支持直接打开编辑器（如 VS Code 扩展），优先走编辑器打开
-      if (typeof deps.openContextItem === 'function') {
+      if (typeof deps.openContextItemInIde === 'function') {
         try {
-          const directRes = await deps.openContextItem(itemId, { label, meta, sessionId });
+          const directRes = await deps.openContextItemInIde(itemId, { label, meta, sessionId });
           if (mySeq !== reqSeq) return { ok: false, stale: true };
           if (directRes && directRes.ok && directRes.openedInEditor) {
             return directRes;
@@ -6369,6 +6393,7 @@
         errorCode: '',
         errorMessage: '',
         revealStatus: '',
+        openStatus: '',
         savedScrollTop: Number.isFinite(Number(item.scrollTop)) ? Number(item.scrollTop) : (prevSavedScroll ?? 0),
         triggerItemId: item.triggerItemId || prevTriggerId || itemId
       };
@@ -6439,6 +6464,36 @@
       return false;
     }
 
+    async function openCurrent(mode = 'default') {
+      if (!state || !state.itemId || typeof deps.openContextItem !== 'function') {
+        return { ok: false, errorCode: 'unavailable', status: 'unavailable' };
+      }
+      const mySeq = state.reqSeq;
+      let res;
+      try {
+        res = await deps.openContextItem(state.itemId, mode);
+      } catch (err) {
+        res = { ok: false, errorCode: 'open_failed', status: 'open_failed', message: err?.message || '' };
+      }
+      if (state && state.reqSeq === mySeq) {
+        let openStatus = 'open_failed';
+        if (res && res.ok) {
+          if (res.openedAsText || res.status === 'opened_as_text') openStatus = 'opened_as_text';
+          else if (res.status === 'browser_opened') openStatus = 'browser_opened';
+          else openStatus = 'opened';
+        } else {
+          const code = String(res?.errorCode || res?.status || res?.reason || '');
+          if (code === 'executable_blocked') openStatus = 'executable_blocked';
+          else if (code === 'unc_blocked' || code === 'unc_path_blocked') openStatus = 'unc_blocked';
+          else if (code === 'file_not_found' || code === 'not_found' || code === 'path_not_found') openStatus = 'file_not_found';
+          else openStatus = 'open_failed';
+        }
+        state = { ...state, openStatus };
+        notify();
+      }
+      return res || { ok: false, errorCode: 'open_failed', status: 'open_failed' };
+    }
+
     async function revealCurrent() {
       if (!state || !state.itemId || typeof deps.revealContextItem !== 'function') {
         return { ok: false, errorCode: 'unavailable' };
@@ -6456,6 +6511,7 @@
       open,
       close,
       onSessionSync,
+      openCurrent,
       revealCurrent,
       isOpen: () => Boolean(state),
       getState: () => state
@@ -6550,6 +6606,21 @@
     }
     bar.appendChild(titleWrap);
 
+    if (typeof handlers.onOpen === 'function') {
+      const openBtn = doc.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'ag-cp-fv-open';
+      openBtn.setAttribute('data-testid', 'ag-compact-file-viewer-open');
+      openBtn.textContent = (viewState.openStatus === 'opened' || viewState.openStatus === 'browser_opened')
+        ? (copy.fileViewerOpened || copy.fileViewerOpen)
+        : copy.fileViewerOpen;
+      openBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        handlers.onOpen();
+      });
+      bar.appendChild(openBtn);
+    }
+
     if (typeof handlers.onReveal === 'function') {
       const revealBtn = doc.createElement('button');
       revealBtn.type = 'button';
@@ -6563,6 +6634,19 @@
       bar.appendChild(revealBtn);
     }
     wrap.appendChild(bar);
+
+    if (viewState.openStatus && viewState.openStatus !== 'opened' && viewState.openStatus !== 'browser_opened') {
+      const fbEl = doc.createElement('div');
+      const isErrStatus = viewState.openStatus !== 'opened_as_text';
+      fbEl.className = isErrStatus ? 'ag-cp-fv-error' : 'ag-cp-fv-banner';
+      fbEl.setAttribute('data-testid', 'ag-compact-file-viewer-open-feedback');
+      if (viewState.openStatus === 'opened_as_text') fbEl.textContent = copy.fileViewerOpenedAsText;
+      else if (viewState.openStatus === 'executable_blocked') fbEl.textContent = copy.fileViewerOpenBlocked;
+      else if (viewState.openStatus === 'unc_blocked') fbEl.textContent = copy.fileViewerOpenUncBlocked;
+      else if (viewState.openStatus === 'file_not_found') fbEl.textContent = copy.fileViewerNotFound;
+      else fbEl.textContent = copy.fileViewerOpenFailed;
+      wrap.appendChild(fbEl);
+    }
 
     if (viewState.status === 'loading') {
       const loadEl = doc.createElement('div');
@@ -6686,6 +6770,7 @@
       readContextItem: opts.readContextItem,
       revealContextItem: opts.revealContextItem,
       openContextItem: opts.openContextItem,
+      openContextItemInIde: opts.openContextItemInIde,
       onChange: () => {
         if (!disposed && lastContextModel) {
           render(lastContextModel, lastQuotaModel, { force: true });
@@ -7843,6 +7928,7 @@
       if (activeViewer) {
         const viewerNode = renderContextFileViewerDom(doc, activeViewer, copy, lang, {
           onBack: closeContextFileViewer,
+          onOpen: typeof opts.openContextItem === 'function' ? () => { void fileViewerCtrl.openCurrent(); } : undefined,
           onReveal: () => { void fileViewerCtrl.revealCurrent(); }
         });
         ctxBody.appendChild(viewerNode);

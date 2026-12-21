@@ -641,7 +641,7 @@
     );
 
     const nativeTabBtns = Array.from(stripEl.querySelectorAll('button[data-tab-id]') || [])
-      .filter(btn => btn && btn.getAttribute?.('data-ag-aux-native-tab') !== 'true');
+      .filter(btn => btn && btn.getAttribute?.('data-ag-aux-native-tab') !== 'true' && btn.getAttribute?.('data-ag-aux-file-tab') !== 'true');
 
     const tabsScrollEl = (() => {
       if (nativeTabBtns.length > 0) {

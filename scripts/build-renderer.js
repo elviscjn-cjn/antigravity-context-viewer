@@ -47,6 +47,7 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'compact-right-pane.js',
   'external-models-ui.js',
   'aux-quick-switch.js',
+  'aux-file-tabs.js',
   'plan-page-redesign.js',
   // The comparison module is mounted exclusively by the desktop profile.
   'model-speed-compare.js',
@@ -185,6 +186,7 @@ function buildRenderer(options = {}) {
   const domUtils = readOptionalRendererModule('dom.js');
   const quotaScrollGuard = readOptionalRendererModule('quota-scroll-guard.js');
   const auxQuickSwitch = readOptionalRendererModule('aux-quick-switch.js');
+  const auxFileTabs = readOptionalRendererModule('aux-file-tabs.js');
   const hostSettingsNavAlign = readOptionalRendererModule('host-settings-nav-align.js');
   const reqSortDropdown = readOptionalRendererModule('req-sort-dropdown.js');
   const requestsTable = readOptionalRendererModule('requests-table.js');
@@ -317,7 +319,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_QUOTA_BOARD_MODULE */', () => quotaBoard)
     .replace('  /* @INSERT_TASK_QUOTA_MODULE */', () => taskQuotaMod)
     .replace('  /* @INSERT_QUOTA_SCROLL_GUARD_MODULE */', () => quotaScrollGuard)
-    .replace('  /* @INSERT_AUX_QUICK_SWITCH_MODULE */', () => auxQuickSwitch)
+    .replace('  /* @INSERT_AUX_QUICK_SWITCH_MODULE */', () => [auxQuickSwitch, auxFileTabs].filter(Boolean).join('\n\n'))
     .replace('  /* @INSERT_HOST_SETTINGS_NAV_ALIGN_MODULE */', () => hostSettingsNavAlign)
     .replace('  /* @INSERT_REQ_SORT_DROPDOWN_MODULE */', () => reqSortDropdown)
     .replace('  /* @INSERT_REQUESTS_TABLE_MODULE */', () => requestsTable)

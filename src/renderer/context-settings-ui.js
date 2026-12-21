@@ -176,7 +176,32 @@ const {
       sidebarStatusRememberFilterTitle: '记住侧栏状态筛选',
       sidebarStatusRememberFilterDesc: '重启客户端后保留上次激活的侧栏状态筛选条件，默认关闭',
       fileLinkContextMenuTitle: '对话文件链接右键定位',
-      fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径',
+      fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供安全打开、选择打开方式、文件夹定位与复制路径',
+      localHtmlGuardTitle: '大体积本地 HTML 防卡死保护',
+      panelRescueTitle: '侧栏救援',
+      panelRescueDesc: '如果某个会话因重开超长 HTML 而卡死，请在其他正常会话中清除侧栏状态。',
+      panelRescueBtn: '清除侧栏状态',
+      panelRescueQuestion: '清除所有会话的侧栏状态？',
+      panelRescueRisk: '为避免超长 HTML 在下次打开会话时再次卡死，将清除所有会话记住的侧栏标签和打开状态。正在运行的 Computer Use 视图、侧栏对话窗口和其他已打开的侧栏面板可能会关闭，未保存的操作可能丢失。聊天记录、草稿和原文件将保留。确定继续吗？',
+      panelRescueCancel: '取消',
+      panelRescueApply: '确认清除',
+      panelRescueBusy: '正在清除侧栏状态…',
+      panelRescueDone: '已清除侧栏状态。请重新打开受影响的会话。',
+      panelRescueRestart: '已清理保存的状态。当前窗口可能仍有打开的面板，请保存工作并重启客户端。',
+      panelRescuePartial: '只关闭了当前窗口的侧栏，无法确认已清除重开状态。',
+      panelRescueError: '未能完整清除侧栏状态。请检查客户端版本后重试。',
+      panelRescuePosTitle: '侧栏救援快捷入口位置',
+      panelRescuePosDesc: '可自选停靠于左侧边栏主导航或会话栏（不挂载至悬浮球或对话区），一键弹出确认并重置卡死侧栏',
+      panelRescuePosOff: '关闭',
+      panelRescuePosSidebarNav: '左侧主导航',
+      panelRescuePosSidebarBar: '左侧会话栏',
+      wsTreeCtxTitle: '侧栏文件树增强右键菜单',
+      wsTreeCtxDesc: '在侧栏 Workspace 文件树右键提供安全打开、新建、重命名、复制剪切粘贴与移至回收站（不直接硬删）',
+      auxFileTabsTitle: '原生侧栏多文件标签页与 HTML 双模预览',
+      auxFileTabsDesc: '在右侧辅助栏原生标签栏中打开多个文件、支持轻编辑乐观锁保存及本地 HTML 安全沙箱渲染与源码双模切换',
+      wsTreeSingleClickTabTitle: '文件树单击默认在侧栏新标签页打开',
+      wsTreeSingleClickTabDesc: '开启后单击侧栏文件树节点时直接打开新标签页，不再覆盖当前预览槽位',
+      localHtmlGuardDesc: '点击超大或压缩单行本地 HTML 文件时拦截内置源码预览，提示一键在外部浏览器打开',
       sidebarContextMenuModeTitle: '侧栏会话右键菜单',
       sidebarContextMenuModeDesc: '增强用插件菜单，兼容在原生菜单追加状态与导出，原始仅保留原生菜单',
       sidebarContextMenuModeEnhanced: '增强模式',
@@ -273,7 +298,32 @@ const {
       sidebarStatusRememberFilterTitle: '記住側欄狀態篩選',
       sidebarStatusRememberFilterDesc: '重啟用戶端後保留上次啟用的側欄狀態篩選條件，預設關閉',
       fileLinkContextMenuTitle: '對話檔案連結右鍵定位',
-      fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供在檔案總管或 Finder 中顯示與複製路徑',
+      fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供安全開啟、選擇開啟方式、資料夾定位與複製路徑',
+      localHtmlGuardTitle: '大體積本地 HTML 防卡死保護',
+      panelRescueTitle: '側欄救援',
+      panelRescueDesc: '如果某個對話因重新開啟超長 HTML 而當機，請在其他正常對話中清除側欄狀態。',
+      panelRescueBtn: '清除側欄狀態',
+      panelRescueQuestion: '清除所有對話的側欄狀態？',
+      panelRescueRisk: '為避免超長 HTML 在下次開啟對話時再次當機，將清除所有對話記住的側欄分頁和開啟狀態。執行中的 Computer Use 檢視、側欄對話視窗和其他已開啟的側欄面板可能會關閉，尚未儲存的操作可能遺失。聊天記錄、草稿和原始檔案會保留。確定要繼續嗎？',
+      panelRescueCancel: '取消',
+      panelRescueApply: '確認清除',
+      panelRescueBusy: '正在清除側欄狀態…',
+      panelRescueDone: '已清除側欄狀態。請重新開啟受影響的對話。',
+      panelRescueRestart: '已清理儲存的狀態。目前視窗可能仍有開啟的面板，請儲存工作並重新啟動用戶端。',
+      panelRescuePartial: '只關閉了目前視窗的側欄，無法確認已清除重新開啟的狀態。',
+      panelRescueError: '未能完整清除側欄狀態。請檢查用戶端版本後重試。',
+      panelRescuePosTitle: '側欄救援捷徑入口位置',
+      panelRescuePosDesc: '可自選停靠於左側邊欄主導覽或對話列（不掛載至懸浮球或對話區），一鍵彈出確認並重設卡死側欄',
+      panelRescuePosOff: '關閉',
+      panelRescuePosSidebarNav: '左側主導覽',
+      panelRescuePosSidebarBar: '左側對話列',
+      wsTreeCtxTitle: '側欄檔案樹增強右鍵選單',
+      wsTreeCtxDesc: '在側欄 Workspace 檔案樹右鍵提供安全開啟、新增、重新命名、複製剪下貼上與移至資源回收筒（不直接硬刪）',
+      auxFileTabsTitle: '原生側欄多檔案分頁與 HTML 雙模預覽',
+      auxFileTabsDesc: '在右側輔助欄原生分頁列中開啟多個檔案、支援輕編輯樂觀鎖儲存及本機 HTML 安全沙箱渲染與原始碼雙模切換',
+      wsTreeSingleClickTabTitle: '檔案樹單擊預設在側欄新分頁開啟',
+      wsTreeSingleClickTabDesc: '開啟後單擊側欄檔案樹節點時直接開啟新分頁，不再覆蓋目前預覽槽位',
+      localHtmlGuardDesc: '點擊超大或壓縮單行本地 HTML 檔案時攔截內建原始碼預覽，提示一鍵在外部瀏覽器開啟',
       sidebarContextMenuModeTitle: '側欄工作階段右鍵選單',
       sidebarContextMenuModeDesc: '增強用外掛選單，相容在原生選單追加狀態與匯出，原始僅保留原生選單',
       sidebarContextMenuModeEnhanced: '增強模式',
@@ -370,7 +420,32 @@ const {
       sidebarStatusRememberFilterTitle: 'Remember sidebar status filter',
       sidebarStatusRememberFilterDesc: 'Restore active sidebar status filters after restarting the client',
       fileLinkContextMenuTitle: 'Right-click local file links to reveal',
-      fileLinkContextMenuDesc: 'Show Reveal in File Explorer or Finder and Copy file path when right-clicking local file links in chat',
+      fileLinkContextMenuDesc: 'Show safe Open, Open with, Reveal in File Explorer or Finder, and Copy file path when right-clicking local file links in chat',
+      localHtmlGuardTitle: 'Large local HTML freeze guard',
+      panelRescueTitle: 'Sidebar recovery',
+      panelRescueDesc: 'If reopening a large HTML file freezes a conversation, reset the side panels from another working conversation.',
+      panelRescueBtn: 'Reset side panels',
+      panelRescueQuestion: 'Reset side panels for all conversations?',
+      panelRescueRisk: 'Clear remembered side panel tabs and open states in every conversation so a large HTML preview stops reopening. Active Computer Use views, sidebar conversations and other open side panels may close. Unsaved work may be lost. Chats, drafts and files are kept. Continue?',
+      panelRescueCancel: 'Cancel',
+      panelRescueApply: 'Reset panels',
+      panelRescueBusy: 'Resetting side panels…',
+      panelRescueDone: 'Side panels reset. Reopen the affected conversation.',
+      panelRescueRestart: 'Saved panel state was cleared. Some panels may still be open. Save your work and restart the app.',
+      panelRescuePartial: 'Only the current window was reset. Saved panel state could not be verified.',
+      panelRescueError: 'Could not fully reset side panels. Check the app version and retry.',
+      panelRescuePosTitle: 'Sidebar recovery quick dock',
+      panelRescuePosDesc: 'Optionally dock a recovery button in the left sidebar navigation or conversation bar (never on the floating orb or chat area) to reset frozen side panels',
+      panelRescuePosOff: 'Off',
+      panelRescuePosSidebarNav: 'Left nav',
+      panelRescuePosSidebarBar: 'Sidebar bar',
+      wsTreeCtxTitle: 'Workspace file tree context menu',
+      wsTreeCtxDesc: 'Adds safe open, new file/folder, rename, copy/cut/paste, and Trash-only delete (never hard-deletes) to the Workspace file tree',
+      auxFileTabsTitle: 'Native sidebar multi-file tabs & HTML dual preview',
+      auxFileTabsDesc: 'Open multiple files as native side-panel tabs with optimistic-lock editing and sandboxed local HTML render/source preview',
+      wsTreeSingleClickTabTitle: 'Single-click file tree opens new sidebar tab',
+      wsTreeSingleClickTabDesc: 'When on, clicking a file in the Workspace tree opens a new sidebar tab instead of replacing the current preview',
+      localHtmlGuardDesc: 'Intercept huge or minified single-line local HTML clicks before built-in source preview freezes and offer one-click external browser open',
       sidebarContextMenuModeTitle: 'Sidebar conversation right-click menu',
       sidebarContextMenuModeDesc: 'Enhanced uses plugin menu, Compatible adds status & export to native menu, Native keeps host menu',
       sidebarContextMenuModeEnhanced: 'Enhanced',
@@ -2585,6 +2660,22 @@ svg[hidden] {
   font-size: 11px;
   font-weight: 450;
 }
+#ag-ns-panel-rescue-dialog:not([open]) { display: none; }
+#ag-ns-panel-rescue-dialog {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  box-sizing: border-box;
+  margin: auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#ag-ns-panel-rescue-dialog::backdrop { background: rgba(0, 0, 0, .56); }
+#ag-ns-panel-rescue-dialog .ag-ac-modal-actions { flex-wrap: wrap; }
+#ag-ns-panel-rescue-dialog .ag-ns-btn,
+#ag-ns-btn-panel-rescue { white-space: normal; height: auto; min-height: 30px; max-width: 200px; }
+#ag-ns-panel-rescue-dialog .ag-ns-btn:focus-visible { outline: 2px solid var(--ag-ns-accent); outline-offset: 3px; }
+#ag-ns-row-panel-rescue { flex-wrap: wrap; }
+#ag-ns-row-panel-rescue .ag-ns-row-text { flex: 1 1 240px; }
 .ag-ac-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -4086,7 +4177,7 @@ svg[hidden] {
       <div id="ag-ns-row-file-link-context-menu-enabled" class="ag-ns-row is-switch-row" data-switch-row="fileLinkContextMenuEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-fileLinkContextMenuEnabled" class="ag-ns-row-title">对话文件链接右键定位</div>
-          <div id="ag-ns-desc-fileLinkContextMenuEnabled" class="ag-ns-row-desc">右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径</div>
+          <div id="ag-ns-desc-fileLinkContextMenuEnabled" class="ag-ns-row-desc">右键点击对话中的本地文件链接时提供安全打开、选择打开方式、文件夹定位与复制路径</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
@@ -4095,6 +4186,91 @@ svg[hidden] {
           </div>
         </div>
       </div>
+
+      <div id="ag-ns-row-ws-tree-ctx-menu" class="ag-ns-row is-switch-row" data-switch-row="workspaceFileTreeContextMenuEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-workspaceFileTreeContextMenuEnabled" class="ag-ns-row-title"></div>
+          <div id="ag-ns-desc-workspaceFileTreeContextMenuEnabled" class="ag-ns-row-desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-workspaceFileTreeContextMenuEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="workspaceFileTreeContextMenuEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-workspaceFileTreeContextMenuEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="workspaceFileTreeContextMenuEnabled" aria-labelledby="ag-ns-title-workspaceFileTreeContextMenuEnabled" aria-describedby="ag-ns-desc-workspaceFileTreeContextMenuEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-aux-file-tabs" class="ag-ns-row is-switch-row" data-switch-row="auxFileTabsEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-auxFileTabsEnabled" class="ag-ns-row-title"></div>
+          <div id="ag-ns-desc-auxFileTabsEnabled" class="ag-ns-row-desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-auxFileTabsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="auxFileTabsEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-auxFileTabsEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="auxFileTabsEnabled" aria-labelledby="ag-ns-title-auxFileTabsEnabled" aria-describedby="ag-ns-desc-auxFileTabsEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-ws-tree-single-click-tab" class="ag-ns-row is-switch-row" data-switch-row="workspaceFileTreeSingleClickNewTab">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-workspaceFileTreeSingleClickNewTab" class="ag-ns-row-title"></div>
+          <div id="ag-ns-desc-workspaceFileTreeSingleClickNewTab" class="ag-ns-row-desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-workspaceFileTreeSingleClickNewTab" class="ag-ns-switch-state" data-ag-ns-sw-status="workspaceFileTreeSingleClickNewTab" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-workspaceFileTreeSingleClickNewTab" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="workspaceFileTreeSingleClickNewTab" aria-labelledby="ag-ns-title-workspaceFileTreeSingleClickNewTab" aria-describedby="ag-ns-desc-workspaceFileTreeSingleClickNewTab"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-local-html-guard-enabled" class="ag-ns-row is-switch-row" data-switch-row="localHtmlGuardEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-localHtmlGuardEnabled" class="ag-ns-row-title">大体积本地 HTML 防卡死保护</div>
+          <div id="ag-ns-desc-localHtmlGuardEnabled" class="ag-ns-row-desc">点击超大或压缩单行本地 HTML 文件时拦截内置源码预览，提示一键在外部浏览器打开</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-localHtmlGuardEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="localHtmlGuardEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-localHtmlGuardEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="localHtmlGuardEnabled" aria-labelledby="ag-ns-title-localHtmlGuardEnabled" aria-describedby="ag-ns-desc-localHtmlGuardEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-panel-rescue" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" id="ag-ns-panel-rescue-title">侧栏救援</div>
+          <div class="ag-ns-row-desc" id="ag-ns-panel-rescue-desc"></div>
+          <div class="ag-ns-row-desc" id="ag-ns-panel-rescue-status" role="status" aria-live="polite" hidden></div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-ns-btn-panel-rescue" class="ag-ns-btn" aria-haspopup="dialog" aria-controls="ag-ns-panel-rescue-dialog">清除侧栏状态</button>
+        </div>
+      </div>
+      <div id="ag-ns-row-panel-rescue-position" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-panelRescueButtonPosition" class="ag-ns-row-title"></div>
+          <div id="ag-ns-desc-panelRescueButtonPosition" class="ag-ns-row-desc"></div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-panelRescueButtonPosition" aria-describedby="ag-ns-desc-panelRescueButtonPosition" data-ag-ns-seg="panelRescueButtonPosition">
+            <button type="button" id="ag-ns-btn-rescue-pos-off" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="off" data-value="off"></button>
+            <button type="button" id="ag-ns-btn-rescue-pos-sidebar-nav" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="sidebar-nav" data-value="sidebar-nav"></button>
+            <button type="button" id="ag-ns-btn-rescue-pos-sidebar-bar" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="sidebar-panel-bar" data-value="sidebar-panel-bar"></button>
+          </div>
+        </div>
+      </div>
+      <dialog id="ag-ns-panel-rescue-dialog" class="ag-ac-modal-card" aria-labelledby="ag-ns-panel-rescue-question" aria-describedby="ag-ns-panel-rescue-risk">
+        <h3 class="ag-ac-modal-title" id="ag-ns-panel-rescue-question"></h3>
+        <p class="ag-ac-modal-body" id="ag-ns-panel-rescue-risk"></p>
+        <div class="ag-ac-modal-actions">
+          <button type="button" id="ag-ns-panel-rescue-cancel" class="ag-ns-btn" autofocus>取消</button>
+          <button type="button" id="ag-ns-panel-rescue-apply" class="ag-ns-btn is-danger">确认清除</button>
+        </div>
+      </dialog>
+
 
       <div id="ag-ns-row-code-collapse-enabled" class="ag-ns-row is-switch-row" data-switch-row="codeCollapseEnabled">
         <div class="ag-ns-row-text">
@@ -7665,6 +7841,33 @@ svg[hidden] {
 
     var cbs = callbacks || {};
 
+
+    var panelDialog = byId(root, 'ag-ns-panel-rescue-dialog');
+    var panelOpen = byId(root, 'ag-ns-btn-panel-rescue');
+    var panelCancel = byId(root, 'ag-ns-panel-rescue-cancel');
+    var panelApply = byId(root, 'ag-ns-panel-rescue-apply');
+    if (panelDialog && panelOpen && panelCancel && panelApply) {
+      panelOpen.addEventListener('click', function () {
+        if (panelOpen.disabled || panelDialog.open || !panelDialog.showModal) return;
+        panelDialog.showModal();
+        panelCancel.focus();
+      });
+      panelCancel.addEventListener('click', function () { panelDialog.close(); });
+      panelDialog.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          panelDialog.close();
+        }
+      });
+      panelApply.addEventListener('click', function (event) {
+        if (!event.isTrusted || !panelDialog.open || panelOpen.disabled) return;
+        panelDialog.close();
+        if (typeof cbs.onAction === 'function') cbs.onAction('resetConversationPanels');
+      });
+    }
+
+
     var flatTabsNav = byId(root, 'ag-ns-flat-tabs');
     var flatTabBtns = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-flat-trigger]') : [];
 
@@ -9083,6 +9286,41 @@ svg[hidden] {
     setTextById('ag-ns-desc-sidebarStatusRememberFilter', extraCopy.sidebarStatusRememberFilterDesc);
     setTextById('ag-ns-title-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuTitle);
     setTextById('ag-ns-desc-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuDesc);
+    var rescueButton = byId(root, 'ag-ns-btn-panel-rescue');
+    var rescueStatus = byId(root, 'ag-ns-panel-rescue-status');
+    setTextById('ag-ns-panel-rescue-title', extraCopy.panelRescueTitle);
+    setTextById('ag-ns-panel-rescue-desc', extraCopy.panelRescueDesc);
+    setTextById('ag-ns-btn-panel-rescue', extraCopy.panelRescueBtn);
+    setTextById('ag-ns-panel-rescue-question', extraCopy.panelRescueQuestion);
+    setTextById('ag-ns-panel-rescue-risk', extraCopy.panelRescueRisk);
+    setTextById('ag-ns-panel-rescue-cancel', extraCopy.panelRescueCancel);
+    setTextById('ag-ns-panel-rescue-apply', extraCopy.panelRescueApply);
+    if (rescueButton && rescueStatus) {
+      var rescueKind = settings.panelRescueState || '';
+      rescueButton.disabled = rescueKind === 'busy' || !byId(root, 'ag-ns-panel-rescue-dialog')?.showModal;
+      rescueButton.setAttribute('aria-busy', String(rescueKind === 'busy'));
+      rescueStatus.hidden = !rescueKind;
+      rescueStatus.setAttribute('data-state', rescueKind);
+      rescueStatus.classList?.toggle?.('is-error', ['failed', 'unsupported', 'liveOnly'].includes(rescueKind));
+      rescueStatus.classList?.toggle?.('is-ok', rescueKind === 'done');
+      setTextById('ag-ns-panel-rescue-status', {
+        done: extraCopy.panelRescueDone, restart: extraCopy.panelRescueRestart, liveOnly: extraCopy.panelRescuePartial,
+        busy: extraCopy.panelRescueBusy, unsupported: extraCopy.panelRescueError, failed: extraCopy.panelRescueError
+      }[rescueKind] || '');
+    }
+    setTextById('ag-ns-title-localHtmlGuardEnabled', extraCopy.localHtmlGuardTitle);
+    setTextById('ag-ns-desc-localHtmlGuardEnabled', extraCopy.localHtmlGuardDesc);
+    setTextById('ag-ns-title-workspaceFileTreeContextMenuEnabled', extraCopy.wsTreeCtxTitle);
+    setTextById('ag-ns-desc-workspaceFileTreeContextMenuEnabled', extraCopy.wsTreeCtxDesc);
+    setTextById('ag-ns-title-auxFileTabsEnabled', extraCopy.auxFileTabsTitle);
+    setTextById('ag-ns-desc-auxFileTabsEnabled', extraCopy.auxFileTabsDesc);
+    setTextById('ag-ns-title-workspaceFileTreeSingleClickNewTab', extraCopy.wsTreeSingleClickTabTitle);
+    setTextById('ag-ns-desc-workspaceFileTreeSingleClickNewTab', extraCopy.wsTreeSingleClickTabDesc);
+    setTextById('ag-ns-title-panelRescueButtonPosition', extraCopy.panelRescuePosTitle);
+    setTextById('ag-ns-desc-panelRescueButtonPosition', extraCopy.panelRescuePosDesc);
+    setTextById('ag-ns-btn-rescue-pos-off', extraCopy.panelRescuePosOff);
+    setTextById('ag-ns-btn-rescue-pos-sidebar-nav', extraCopy.panelRescuePosSidebarNav);
+    setTextById('ag-ns-btn-rescue-pos-sidebar-bar', extraCopy.panelRescuePosSidebarBar);
     setTextById('ag-ns-title-sidebarContextMenuMode', extraCopy.sidebarContextMenuModeTitle);
     var compatSupported = status.sidebarContextMenuCompatSupported !== false;
     setTextById(
@@ -15398,7 +15636,55 @@ svg[hidden] {
       description: extra.fileLinkContextMenuDesc,
       subpage: 'session',
       targetId: 'ag-ns-row-file-link-context-menu-enabled',
-      keywords: ['file link', 'context menu', 'explorer', 'finder', '右键定位', '资源管理器', '复制路径']
+      keywords: ['file link', 'context menu', 'explorer', 'finder', 'open with', '右键定位', '安全打开', '打开方式', '资源管理器', '复制路径']
+    });
+    add({
+      id: 'cvSession.localHtmlGuardEnabled',
+      label: extra.localHtmlGuardTitle,
+      description: extra.localHtmlGuardDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-local-html-guard-enabled',
+      keywords: ['html', 'freeze', 'browser', 'external', '大体积', '防卡死', '外部浏览器', '本地网页']
+    });
+    add({
+      id: 'cvSession.resetConversationPanels',
+      label: extra.panelRescueTitle,
+      description: extra.panelRescueDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-panel-rescue',
+      keywords: ['sidebar recovery', 'reset side panel', 'clear tabs', 'HTML', 'Computer Use', '侧边栏', '救援', '清除侧栏状态', '卡死', '重启', '缓存']
+    });
+    add({
+      id: 'cvSession.panelRescueButtonPosition',
+      label: extra.panelRescuePosTitle,
+      description: extra.panelRescuePosDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-panel-rescue-position',
+      keywords: ['sidebar recovery', 'dock', 'rescue', '侧栏救援', '左侧边栏', '停靠位置']
+    });
+    add({
+      id: 'cvSession.workspaceFileTreeContextMenuEnabled',
+      label: extra.wsTreeCtxTitle,
+      description: extra.wsTreeCtxDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-ws-tree-ctx-menu',
+      keywords: ['workspace', 'file tree', 'context menu', 'trash', 'rename', '文件树', '右键菜单', '回收站', '新建', '重命名']
+    });
+    add({
+      id: 'cvSession.auxFileTabsEnabled',
+      label: extra.auxFileTabsTitle,
+      description: extra.auxFileTabsDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-aux-file-tabs',
+      keywords: ['multi file', 'tabs', 'html preview', 'sandbox', '多标签', '侧栏标签', 'HTML 预览', '沙箱']
+    });
+    add({
+      id: 'cvSession.workspaceFileTreeSingleClickNewTab',
+      label: extra.wsTreeSingleClickTabTitle,
+      description: extra.wsTreeSingleClickTabDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-ws-tree-single-click-tab',
+      keywords: ['single click', 'new tab', 'file tree', '单击', '新标签页']
     });
     add({
       id: 'cvSession.codeCollapseEnabled',
