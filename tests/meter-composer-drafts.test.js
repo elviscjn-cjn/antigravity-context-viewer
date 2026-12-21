@@ -3559,14 +3559,41 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   assert.equal(after2.draft.truncated, true);
 
   // Externally removed cleanup directory must yield identical non-pending label in both folderLabel & locationMeta
-  const locPath = path.join(agDir, 'composer_drafts_location.json');
-  const goneCleanupDir = path.join(agDir, 'removed-old-location', 'composer-drafts');
+  const locPath = path.join(agDir, 'composer_drafts_location_v1.json');
+  const goneCleanupDir = path.join(agDir, 'removed-old-location', 'Antigravity Composer Drafts');
+  fs.mkdirSync(goneCleanupDir, { recursive: true });
   fs.writeFileSync(locPath, JSON.stringify({
     version: 1,
     id: '0123456789abcdef0123456789abcdef',
     active: null,
     cleanup: { dir: goneCleanupDir, id: 'fedcba9876543210fedcba9876543210' }
   }), 'utf8');
+  assert.equal(collector.getComposerDraftFolderLabel(agDir), 'pending');
+  assert.equal(collector.getComposerDraftLocationMeta(agDir).folderLabel, 'pending');
+  fs.rmSync(goneCleanupDir, { recursive: true, force: true });
   assert.equal(collector.getComposerDraftFolderLabel(agDir), 'default');
   assert.equal(collector.getComposerDraftLocationMeta(agDir).folderLabel, 'default');
+  fs.unlinkSync(locPath);
+
+  // Metadata mtime+size cache: repeated getComposerDraftLocationMeta calls skip re-reading draft JSON when unchanged,
+  // and immediately invalidate after draft writes
+  const meta1 = collector.getComposerDraftLocationMeta(agDir);
+  assert.equal(meta1.draftCount, 2);
+  let draftReads = 0;
+  const origReadFileSync = fs.readFileSync;
+  fs.readFileSync = function wrappedReadFileSync(p, ...rest) {
+    if (typeof p === 'string' && p.endsWith('composer_drafts_v1.json')) draftReads += 1;
+    return origReadFileSync.call(fs, p, ...rest);
+  };
+  try {
+    const meta2 = collector.getComposerDraftLocationMeta(agDir);
+    const meta3 = collector.getComposerDraftLocationMeta(agDir);
+    assert.equal(meta2.draftCount, 2);
+    assert.equal(meta3.draftCount, 2);
+    assert.equal(draftReads, 0, 'unchanged repeated locationMeta polls must hit metadata cache without re-reading composer_drafts_v1.json');
+  } finally {
+    fs.readFileSync = origReadFileSync;
+  }
+  assert.equal(collector.handleComposerDraftsAction({ action: 'delete', scopeKey: sameMsScope }, { agDir }).ok, true);
+  assert.equal(collector.getComposerDraftLocationMeta(agDir).draftCount, 1, 'draft write must immediately invalidate metadata cache');
 });
