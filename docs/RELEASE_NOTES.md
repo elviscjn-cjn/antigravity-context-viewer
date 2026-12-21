@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.85 - 2026-12-21
+
+### 简体中文
+- 提速 CLI 终端会话扫描的文件元数据有界缓存. 为 `scanCliSessions` 对历史 CLI 会话日志的摘要解析建立按规范化绝对路径与 `(mtimeMs, size)` 校验的有界 LRU 缓存并返回隔离深拷贝, 在数百场历史会话轮询期间跳过对未变更文件的重复开盘读取, 同时在单次扫描内复用模型上下文预算查询.
+- 优化侧栏快捷置顶控制器的后台隐藏态零唤醒休眠与合成层微动效. 在窗口隐藏态挂起 `MutationObserver` 子树扫描、语种切换与定时同步并在恢复可见时单帧合并补刷, 增加动作容器挂载状态 O1 脏检查自愈, 并补齐按钮 `translate3d` 合成层微过渡、按压反馈、键盘焦点高亮与减少动态效果降级规则.
+- 升级图表调色板与透明度及渐变派生色值的有界记忆化缓存. 按主题、调色板键与参数签名缓存 `getVizToken`、`getVizAlphaColor`、`getVizGradientStops`、`getVizDerivedTokens` 及颜色通道解析结果并返回深冻结或隔离拷贝, 消除高频图表帧重绘时的重复色彩字符串拆解开销.
+
+### English
+- Accelerated `scanCliSessions` with a `512`-entry `(mtimeMs, size)`-validated bounded LRU cache returning isolated deep copies for unchanged historical CLI session transcripts while reusing per-scan model context-budget lookups.
+- Suspended Sidebar Quick-Pin `MutationObserver` subtree scans and periodic syncs while `document.visibilityState === 'hidden'` with single-frame visibility resume coalescing, `O(1)` container mount dirty-checking, and GPU `translate3d` / `opacity` micro-transitions with `:active`, `:focus-visible`, and `prefers-reduced-motion` support.
+- Memoized `chart-palette.js` token, alpha, gradient-stop, derived-token, and RGB parsing lookups in a `128`-entry bounded LRU cache returning deep-frozen or cloned results to eliminate per-frame string parsing overhead across charts.
+
 ## v1.0.84 - 2026-12-21
 
 ### 简体中文
