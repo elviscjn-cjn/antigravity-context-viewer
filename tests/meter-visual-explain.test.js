@@ -1087,7 +1087,7 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
 
     // 4. PEP 405 venv symlink preservation: two distinct venvs backed by the same base Python MUST keep distinct
     // identities and NEVER dereference venv/bin/python to base Python during probe deduplication or pip install
-    const { resolveVisualPythonIdentity } = require('../lib/meter-rehydrate');
+    const { resolveVisualPythonIdentity, handleVisualExplainEnv } = require('../lib/meter-rehydrate');
     const baseDir = path.join(tmpRoot, 'base-py');
     const venvA = path.join(tmpRoot, 'proj-a', '.venv');
     const venvB = path.join(tmpRoot, 'proj-b', '.venv');
@@ -1126,6 +1126,40 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
       realPath: 'C:\\Users\\demo\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe'
     }, 'win32');
     assert.equal(stubIdent.ok, false);
+
+    // 5. Fast-path config toggle with saved Python MUST probe only the single saved interpreter (preserving tierLabel)
+    // instead of running full multi-env discovery subprocesses on every mode switch
+    const cfgOpts = fixture('# Base Notes\n');
+    cfgOpts.detectPython = async () => true;
+    const savedPy = path.join(tmpRoot, 'fast-venv', binSub, pyName);
+    fs.mkdirSync(path.dirname(savedPy), { recursive: true });
+    fs.writeFileSync(savedPy, 'stub', 'utf8');
+    fs.writeFileSync(path.join(tmpRoot, 'fast-venv', 'pyvenv.cfg'), 'home = ' + baseDir + '\n', 'utf8');
+    const selRes = await handleVisualExplainEnv({ action: 'select', pythonPath: savedPy }, {
+      ...cfgOpts,
+      _discoverCandidates: async () => [{ executable: savedPy, tier: 1, tierLabel: 'Conda', name: 'conda:plot' }],
+      _probeExecutable: async exe => ({
+        major: 3, minor: 12, version: '3.12.4', executable: exe,
+        packages: { matplotlib: true, pillow: true, numpy: true, seaborn: false }
+      })
+    });
+    assert.equal(selRes.ok, true);
+    let singleProbeCount = 0;
+    const toggleRes = await handleVisualExplainConfig({ enabled: true, mode: 'balanced' }, {
+      ...cfgOpts,
+      _probeExecutable: async exe => {
+        singleProbeCount += 1;
+        return {
+          major: 3, minor: 12, version: '3.12.4', executable: exe,
+          packages: { matplotlib: true, pillow: true, numpy: true, seaborn: false }
+        };
+      }
+    });
+    assert.equal(toggleRes.ok, true);
+    assert.equal(singleProbeCount, 1, 'mode switch with saved interpreter must probe only the saved interpreter once');
+    const finalMd = fs.readFileSync(cfgOpts.geminiMdPath, 'utf8');
+    assert.ok(finalMd.includes(savedPy), 'fast-path toggle must preserve saved interpreter path in GEMINI.md');
+    assert.ok(finalMd.includes('Conda'), 'fast-path toggle must preserve saved tierLabel in GEMINI.md');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
