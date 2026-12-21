@@ -160,6 +160,8 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
+- **WSL2 远程模式支持（WSL2 Remote Mode）**：在 Antigravity 2.x 中切换到 WSL2 远程工作区时，在 WSL2 终端内解压发行包并运行一次 `./install-plugin.sh`（或 `node cli.js install-plugin`），将插件部署到 WSL 内的 `~/.gemini/config/plugins/context-viewer/` 即可. 插件在 WSL2 下运行时会自动探测并桥接 Windows 宿主侧的历史额度账本、多账号列表、宿主配置与状态目录；如 Windows 用户目录位于自定义盘或非默认挂载点，可通过 `AG_METER_WIN_USERPROFILE` 或 `AG_METER_STATE_DIR` 环境变量指定.
+
 </details>
 
 <details>
