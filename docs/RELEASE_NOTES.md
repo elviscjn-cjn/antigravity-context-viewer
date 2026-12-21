@@ -46,6 +46,14 @@
 
 </details>
 
+## v1.0.93 - 2026-12-21
+
+### 简体中文
+- 修复开启「动态光学背景」后在对话输入框输入 `@` 或 `/` 不显示自动补全弹窗的问题 (#433). 移除 `dynamic-bg.js` 对输入框容器施加的 `overflow: hidden` 裁切覆盖并保持 `overflow: visible`, 保障 Antigravity 2.42 挂载在输入框内部向上溢出的 `[data-mention-menu]` 引用与斜杠命令浮层在深浅双主题下正常弹出且不被透明化或遮挡. 感谢 @linbainian 反馈.
+
+### English
+- Fixed `@` mention and `/` slash-command autocomplete popups failing to appear inside the chat composer when Dynamic Optical Background is enabled (#433). Replaced `overflow: hidden` overrides on composer containers in `dynamic-bg.js` with `overflow: visible` and excluded `[data-mention-menu]` listboxes from inner-surface clearing so upward-overflowing autocomplete menus render properly in both dark and light themes. Thanks to @linbainian for reporting.
+
 ## v1.0.92 - 2026-12-21
 
 ### 简体中文
