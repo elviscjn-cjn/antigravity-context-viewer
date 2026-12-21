@@ -480,9 +480,9 @@
       --ag-mtb-surface: var(--ag-unified-bg, var(--ag-bg-card, #181818));
       --ag-mtb-border: var(--ag-border-card, rgba(255, 255, 255, 0.09));
       --ag-mtb-border-subtle: var(--ag-border-subtle, rgba(255, 255, 255, 0.08));
-      --ag-mtb-text-primary: var(--ag-text-primary, #ececef);
-      --ag-mtb-text-secondary: var(--ag-text-secondary, #c8c8d0);
-      --ag-mtb-text-muted: var(--ag-text-muted, #8a8a94);
+      --ag-mtb-text-primary: var(--ag-host-fg, var(--ag-text-primary, #ececef));
+      --ag-mtb-text-secondary: var(--ag-host-fg-secondary, var(--ag-text-secondary, #c8c8d0));
+      --ag-mtb-text-muted: var(--ag-host-fg-muted, var(--ag-text-muted, #8a8a94));
       --ag-mtb-btn-bg: var(--ag-btn-bg, transparent);
       --ag-mtb-btn-hover: var(--ag-btn-hover, rgba(255, 255, 255, 0.08));
       --ag-mtb-btn-active: var(--ag-btn-active, rgba(255, 255, 255, 0.14));
@@ -1178,20 +1178,20 @@
 
     /* Light Theme Tokens */
     [data-theme="light"] .ag-v2-mtb-root,
-    :host([data-theme="light"]) .ag-v2-mtb-root,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root,
     :host([data-panel-tone="light"]) .ag-v2-mtb-root {
-      --ag-mtb-surface: var(--ag-bg-card, #ffffff);
-      --ag-mtb-border: rgba(24, 24, 27, 0.12);
-      --ag-mtb-border-subtle: rgba(24, 24, 27, 0.1);
-      --ag-mtb-text-primary: #18181b;
-      --ag-mtb-text-secondary: #52525b;
-      --ag-mtb-text-muted: #71717a;
+      --ag-mtb-surface: var(--ag-panel-card, var(--ag-host-card, var(--ag-bg-card, #ffffff)));
+      --ag-mtb-border: var(--ag-host-control-border, rgba(24, 24, 27, 0.12));
+      --ag-mtb-border-subtle: var(--ag-host-border, rgba(24, 24, 27, 0.1));
+      --ag-mtb-text-primary: var(--ag-host-fg, #18181b);
+      --ag-mtb-text-secondary: var(--ag-host-fg-secondary, #52525b);
+      --ag-mtb-text-muted: var(--ag-host-fg-muted, #71717a);
       --ag-mtb-btn-hover: rgba(24, 24, 27, 0.06);
       --ag-mtb-btn-active: rgba(24, 24, 27, 0.12);
-      --ag-mtb-tray-bg: rgba(24, 24, 27, 0.045);
+      --ag-mtb-tray-bg: var(--ag-panel-row-bg, rgba(24, 24, 27, 0.045));
       --ag-mtb-tray-border: rgba(24, 24, 27, 0.09);
       --ag-mtb-ring-track: rgba(24, 24, 27, 0.14);
-      --ag-mtb-cli-mono: #18181b;
+      --ag-mtb-cli-mono: var(--ag-host-fg, #18181b);
     }
     [data-theme="light"] .ag-v2-mtb-shell,
     :host([data-theme="light"]) .ag-v2-mtb-shell,

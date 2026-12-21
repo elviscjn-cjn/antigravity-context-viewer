@@ -769,6 +769,14 @@
       .ag-sb-filter-chip:hover {
         filter: brightness(1.08);
       }
+      .ag-sb-filter-wrap[data-theme="light"] .ag-sb-filter-chip {
+        border-color: var(--ag-status-pill-border, var(--ag-host-control-border, rgba(24, 24, 27, 0.16)));
+        background: var(--ag-status-pill-bg, var(--ag-panel-row-bg, color-mix(in srgb, var(--ag-host-fg, #18181b) 6%, var(--ag-host-bg, #f4f4f5))));
+        color: var(--ag-status-pill-text, var(--ag-host-fg, #18181b));
+      }
+      .ag-sb-filter-wrap[data-theme="light"] .ag-sb-filter-chip:hover {
+        filter: brightness(0.96);
+      }
       .ag-sb-filter-chip:active {
         transform: scale(0.94);
       }
@@ -2387,10 +2395,23 @@
     }
 
     function setTheme(nextTheme) {
-      if ((nextTheme === 'light' || nextTheme === 'dark') && nextTheme !== currentTheme) {
-        currentTheme = nextTheme;
-        if (started && !disposed) syncAll();
-      }
+      if (nextTheme !== 'light' && nextTheme !== 'dark') return;
+      const changed = nextTheme !== currentTheme;
+      currentTheme = nextTheme;
+      if (!started || disposed) return;
+      // Immediately reflect data-theme on mounted filter bar, chips, and results panel even before full syncAll
+      try {
+        if (filterWrapEl && filterWrapEl.isConnected !== false) {
+          setAttrIfChanged(filterWrapEl, 'data-theme', currentTheme);
+          for (const chip of Array.from(filterWrapEl.querySelectorAll?.('.ag-sb-filter-chip') || [])) {
+            setAttrIfChanged(chip, 'data-theme', currentTheme);
+          }
+        }
+        if (resultsPanelEl && resultsPanelEl.isConnected !== false) {
+          setAttrIfChanged(resultsPanelEl, 'data-theme', currentTheme);
+        }
+      } catch { }
+      if (changed) syncAll();
     }
 
     function removeAllInjectedNodes() {

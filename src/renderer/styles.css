@@ -15913,9 +15913,9 @@
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .ctx-radial-orb,
     :host([data-panel-tone="light"]) .ctx-radial-orb {
       --orb-ring-color: #10B981;
-      background: var(--ag-panel-card, var(--ag-unified-bg, #FCFCFD));
-      border-color: var(--ag-host-border, #E5E5EA);
-      color: var(--ag-text-primary, #111111);
+      background: var(--ag-panel-card, var(--ag-host-card, var(--ag-host-bg, var(--ag-unified-bg, #FCFCFD))));
+      border-color: var(--ag-host-control-border, var(--ag-host-border, #E5E5EA));
+      color: var(--ag-host-fg, var(--ag-text-primary, #111111));
       box-shadow: 0 4px 14px rgba(17, 17, 17, 0.08), 0 1px 3px rgba(17, 17, 17, 0.06);
     }
 

@@ -801,6 +801,12 @@ function solveContrastColor(preferredHex, targetAnchorHex, surfaces, minRatio = 
   return _lruSolveContrast.set(cacheKey, poleResult);
 }
 
+function computeHexChroma(hexColor) {
+  const rgb = hexToRgb(normalizeHex(hexColor));
+  if (!rgb) return 0;
+  return Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b);
+}
+
 function resolveHostThemeSurfaceTokens(isLight) {
   const light = Boolean(isLight);
   const rawHostBg = getHostZeroLevelBg(light, { ignoreCustom: true });
@@ -867,44 +873,58 @@ function resolveHostThemeSurfaceTokens(isLight) {
     return computeContrastRatio(base, bg) >= 4.5 ? base : ink;
   };
   fg = readable(fg, effectiveBg);
-  if (overridden || !card || computeContrastRatio(card, fg) < 4.5) {
-    const tinted = interpolateHex(effectiveBg, ink, paper ? 0.025 : 0.04);
+  const bgLum = parseRgbLuminance(effectiveBg);
+  const bgChroma = computeHexChroma(effectiveBg);
+  // Only pure neutral near-white canvases (chroma <= 6 && lum > 0.96) use crisp white elevation;
+  // tinted light themes (e.g. Gruvbox Material Light #f9f5d7, Solarized Light #faf4e5, Everforest Light #f8f0dc,
+  // or third-party pastel themes) preserve 80-86% of their canvas hue/warmth without stark white bleaching.
+  const isNeutralNearWhite = paper && bgChroma <= 6 && bgLum != null && bgLum > 0.96;
+  const isTintedLight = paper && !isNeutralNearWhite;
+  const hostCardWasBleached = Boolean(
+    isTintedLight && card && bgChroma > 10 && computeHexChroma(card) <= 4 && (parseRgbLuminance(card) || 0) > 0.96
+  );
+  if (overridden || !card || hostCardWasBleached || computeContrastRatio(card, fg) < 4.5) {
+    const tinted = isTintedLight
+      ? interpolateHex(effectiveBg, fg, 0.03)
+      : interpolateHex(effectiveBg, ink, paper ? 0.025 : 0.04);
     card = computeContrastRatio(tinted, fg) >= 4.5 ? tinted : effectiveBg;
   }
   const pickReadableSurface = (candidate, fallback) =>
     candidate && computeContrastRatio(candidate, fg) >= 4.5 ? candidate : fallback;
-  // Three-zone luminance surface stratification (without theme-name hardcoding):
+  // Chroma-aware & three-zone luminance surface stratification (zero theme-name hardcoding):
   // - deep dark (L < 0.045): lift surfaces gently above dark canvas
   // - mid-dark / haze-slate trap (L >= 0.045): cap white lift to avoid washed-out gray popovers
-  // - light paper (paper === true): clean paper elevation with subtle cool/warm inset
+  // - neutral near-white light (chroma <= 6 && lum > 0.96): crisp white elevation with subtle cool inset
+  // - tinted / warm light (chroma > 6 or non-stock paper): hue-preserving elevation (<=18% white lift) & fg-tinted inset/rows
   const bgRelLum = computeSrgbRelativeLuminance(effectiveBg);
   const isMidDarkTrap = !paper && bgRelLum >= 0.045;
   const surface = pickReadableSurface(
-    interpolateHex(card, fg, paper ? 0.04 : (isMidDarkTrap ? 0.035 : 0.06)),
+    interpolateHex(card, fg, isTintedLight ? 0.035 : (paper ? 0.04 : (isMidDarkTrap ? 0.035 : 0.06))),
     card
   );
-  const bgLum = parseRgbLuminance(effectiveBg);
   const insetRaw = paper
-    ? (bgLum != null && bgLum > 0.96
+    ? (isNeutralNearWhite
       ? interpolateHex(effectiveBg, '#000000', 0.035)
-      : interpolateHex(effectiveBg, '#ffffff', 0.45))
+      : interpolateHex(effectiveBg, fg, 0.055))
     : (bgLum != null && bgLum < 0.05
       ? interpolateHex(effectiveBg, '#ffffff', 0.04)
       : interpolateHex(effectiveBg, '#000000', 0.18));
   const inset = pickReadableSurface(insetRaw, effectiveBg);
   const elevatedRaw = paper
-    ? interpolateHex(card, '#ffffff', 0.65)
+    ? (isNeutralNearWhite ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.16))
     : (isMidDarkTrap ? interpolateHex(card, '#000000', 0.06) : interpolateHex(card, '#ffffff', 0.045));
   const elevated = pickReadableSurface(elevatedRaw, card);
   // Dedicated opaque popover and inner row surfaces for floating menus/pickers
   const popoverRaw = paper
-    ? (bgLum != null && bgLum > 0.94 ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.55))
+    ? (isNeutralNearWhite ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.18))
     : (isMidDarkTrap
       ? interpolateHex(effectiveBg, '#000000', 0.14)
       : interpolateHex(card, '#ffffff', bgRelLum < 0.01 ? 0.07 : 0.045));
   const popoverBg = pickReadableSurface(popoverRaw, card);
   const rowRaw = paper
-    ? interpolateHex(popoverBg, '#000000', 0.045)
+    ? (isNeutralNearWhite
+      ? interpolateHex(popoverBg, '#000000', 0.045)
+      : interpolateHex(effectiveBg, fg, 0.065))
     : interpolateHex(popoverBg, '#ffffff', 0.055);
   const rowBg = pickReadableSurface(rowRaw, popoverBg);
 
@@ -1265,15 +1285,19 @@ function refreshActiveChartViews() {
 }
 
 function applyCustomColors() {
+  const rootStyle = typeof document !== 'undefined' ? document.documentElement?.style : null;
   for (const [key, cssVar] of Object.entries(COLOR_SLOTS)) {
     if (POOL_SLOT_TO_PALETTE[key]) continue;
     const val = customColors[key];
-    if (val) {
-      host.style.setProperty(cssVar, val);
-    } else if (host.style.removeProperty) {
-      host.style.removeProperty(cssVar);
-    } else {
-      host.style.setProperty(cssVar, '');
+    for (const st of [host?.style, rootStyle]) {
+      if (!st) continue;
+      if (val) {
+        if (st.getPropertyValue?.(cssVar) !== val) st.setProperty?.(cssVar, val);
+      } else if (st.removeProperty) {
+        if (st.getPropertyValue?.(cssVar)) st.removeProperty(cssVar);
+      } else {
+        st.setProperty?.(cssVar, '');
+      }
     }
   }
   if (customColors.panelBg) {
@@ -1307,7 +1331,8 @@ function applyCustomColors() {
     if (typeof syncHostSettingsUi === 'function') syncHostSettingsUi();
   } catch { }
   try {
-    if (typeof getFullSessionPanelCtrl === 'function') getFullSessionPanelCtrl()?.refreshI18nAndTheme?.();
+    const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
+    if (isFspVisibleForThemeRedraw(fspCtrl)) fspCtrl?.refreshI18nAndTheme?.();
   } catch { }
   try {
     if (typeof reqTableInstances !== 'undefined' && reqTableInstances?.size) {
@@ -1723,6 +1748,7 @@ function syncHostAccentCssVar(opts = {}) {
     for (const node of [host, typeof document !== 'undefined' ? document.documentElement : null]) {
       if (!node?.style?.setProperty) continue;
       for (const [k, v] of Object.entries(accentVars)) {
+        if (node.style.getPropertyValue?.(k) === v) continue;
         node.style.setProperty(k, v);
       }
     }
@@ -1760,11 +1786,10 @@ function applyHostThemeConfigSnapshot(res) {
   const { changed } = syncHostThemeSurfaceCssVars();
   if (!accentChanged && !seedsChanged && !changed) return false;
   syncHostAccentCssVar({ force: true });
+  try { fanoutThemeToAllSurfaces(resolveTheme(), { skipAccentSync: true }); } catch { }
   try {
-    if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
-  } catch { }
-  try {
-    if (typeof getFullSessionPanelCtrl === 'function') getFullSessionPanelCtrl()?.refreshI18nAndTheme?.();
+    const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
+    if (isFspVisibleForThemeRedraw(fspCtrl)) fspCtrl?.refreshI18nAndTheme?.();
   } catch { }
   return true;
 }
@@ -1787,47 +1812,201 @@ let themeSyncSeq = 0;
 let themeSyncDebounceTimer = null;
 let suppressHostThemeObserverUntil = 0;
 let isThemeTransitionActive = false;
+let pendingThemeFanout = false;
+let pendingObserverCommitAfterTransition = false;
+let deferredPanelThemeDirty = false;
 let deferredThemeHeavyWorkTimer = null;
+let deferredThemeFrame2Raf = null;
+let deferredThemeFrame3Timer = null;
+let deferredThemeSeq = 0;
 let lastAppliedThemeSig = '';
 let lastObservedHostThemeSig = '';
 let overlaySyncDebounceTimer = null;
+
+function isPanelContainerVisibleNow(node) {
+  if (!node) return false;
+  if (node.isConnected === false) return false;
+  if (node.hidden === true || node.getAttribute?.('aria-hidden') === 'true') return false;
+  const disp = node.style?.display;
+  if (disp === 'none') return false;
+  if (node.classList?.contains?.('hidden')) return false;
+  return true;
+}
+
+function isMainPanelVisibleForThemeRedraw() {
+  if (typeof el !== 'function') return true;
+  const panelNode = el('panel');
+  if (!panelNode) return true; // Unit-test sandboxes without #panel keep synchronous redraw semantics
+  if (typeof panelOpen !== 'undefined' && !panelOpen) return false;
+  return isPanelContainerVisibleNow(panelNode);
+}
+
+function isFspVisibleForThemeRedraw(ctrl) {
+  if (!ctrl) return false;
+  if (typeof ctrl.isOpen === 'function') return Boolean(ctrl.isOpen());
+  const rootEl = typeof ctrl.getRootElement === 'function' ? ctrl.getRootElement() : null;
+  if (rootEl) return isPanelContainerVisibleNow(rootEl);
+  return true;
+}
+
+function cancelDeferredThemeSubQueues() {
+  if (deferredThemeFrame2Raf != null) {
+    if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(deferredThemeFrame2Raf); } catch { } }
+    try { clearTimeout(deferredThemeFrame2Raf); } catch { }
+    deferredThemeFrame2Raf = null;
+  }
+  if (deferredThemeFrame3Timer != null) {
+    try { clearTimeout(deferredThemeFrame3Timer); } catch { }
+    deferredThemeFrame3Timer = null;
+  }
+}
+
+function fanoutThemeToAllSurfaces(activeThemeOverride, opts = {}) {
+  const activeTheme = (activeThemeOverride === 'light' || activeThemeOverride === 'dark')
+    ? activeThemeOverride
+    : resolveTheme();
+  const isLight = activeTheme === 'light';
+  try {
+    if (host?.getAttribute?.('data-theme') !== activeTheme) {
+      host.setAttribute('data-theme', activeTheme);
+    }
+  } catch { }
+  try {
+    const showcaseEl = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+      ? document.getElementById('ag-dual-mode-showcase-overlay')
+      : null;
+    if (showcaseEl && showcaseEl.getAttribute?.('data-theme') !== activeTheme) {
+      showcaseEl.setAttribute('data-theme', activeTheme);
+    }
+  } catch { }
+  try {
+    if (typeof syncHostChatCanvasBg === 'function') syncHostChatCanvasBg(isLight);
+  } catch { }
+  try {
+    if (typeof syncHostSettingsThemeAttrs === 'function') syncHostSettingsThemeAttrs();
+  } catch { }
+  try {
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
+  } catch { }
+  try {
+    if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
+  } catch { }
+  try {
+    if (typeof sessionTabsHostEl !== 'undefined' && sessionTabsHostEl) {
+      sessionTabsHostEl.setAttribute?.('data-theme', activeTheme);
+    }
+  } catch { }
+  try {
+    if (typeof sessionViewHandles !== 'undefined' && sessionViewHandles) {
+      sessionViewHandles.context?.setTheme?.(activeTheme);
+      sessionViewHandles.stream?.setTheme?.(activeTheme);
+    }
+  } catch { }
+  try {
+    if (typeof sidebarStatusCtrl !== 'undefined' && sidebarStatusCtrl) {
+      sidebarStatusCtrl.setTheme?.(activeTheme);
+    }
+  } catch { }
+  try {
+    if (typeof contextMenuHubCtrl !== 'undefined' && contextMenuHubCtrl) {
+      contextMenuHubCtrl.setTheme?.(activeTheme);
+    }
+  } catch { }
+  try {
+    if (typeof sessionExportCtrl !== 'undefined' && sessionExportCtrl) {
+      sessionExportCtrl.setTheme?.(activeTheme);
+      sessionExportCtrl.syncAccent?.();
+    }
+  } catch { }
+  try {
+    if (typeof sessionStatusPillCtrl !== 'undefined' && sessionStatusPillCtrl?.host?.isConnected) {
+      sessionStatusPillCtrl.sync?.({ theme: activeTheme });
+    }
+  } catch { }
+  try {
+    if (typeof sidebarAccountCtrl?.syncTheme === 'function') sidebarAccountCtrl.syncTheme();
+  } catch { }
+  if (!opts.skipSwarmPush) {
+    try { if (typeof pushThemeToNativeSwarmFrame === 'function') pushThemeToNativeSwarmFrame({ isDark: !isLight }); } catch { }
+  }
+}
 
 function flushDeferredThemeHeavyWork() {
   if (deferredThemeHeavyWorkTimer) {
     clearTimeout(deferredThemeHeavyWorkTimer);
     deferredThemeHeavyWorkTimer = null;
   }
+  cancelDeferredThemeSubQueues();
   if (typeof state !== 'undefined' && state?.disposed) return;
-  try { syncHostAccentCssVar({ force: syncHostThemeSurfaceCssVars().changed }); } catch { }
-  try { applyHeatmapPalette(); } catch { }
-  try { syncSwatchAndResetButtons(); } catch { }
-  try { refreshActiveChartViews(); } catch { }
-  try {
-    if (typeof getFullSessionPanelCtrl === 'function') getFullSessionPanelCtrl()?.refreshI18nAndTheme?.();
-  } catch { }
-  try {
-    if (typeof renderQuotaBoard === 'function' && typeof lastComputedQuotaView !== 'undefined' && lastComputedQuotaView && !quotaBoardCtrl?.isAnimating?.()) {
-      renderQuotaBoard(Date.now(), { animate: false, forceStatic: true });
+  const runSeq = ++deferredThemeSeq;
+  const activeTheme = resolveTheme();
+  const surfaceSync = syncHostThemeSurfaceCssVars(activeTheme === 'light');
+  const needsFanout = Boolean(pendingThemeFanout || pendingObserverCommitAfterTransition || surfaceSync.changed);
+  pendingThemeFanout = false;
+  pendingObserverCommitAfterTransition = false;
+
+  // Frame 1 (immediate): lightweight shell & active controller fanout only
+  try { syncHostChatCanvasBg?.(activeTheme === 'light'); } catch { }
+  try { syncHostAccentCssVar({ force: needsFanout }); } catch { }
+  if (needsFanout) {
+    try { fanoutThemeToAllSurfaces(activeTheme); } catch { }
+  }
+
+  // Frame 2 (next rAF): redraw ONLY currently visible panels/charts; mark hidden panels dirty (0ms hidden cost)
+  const runFrame2 = () => {
+    deferredThemeFrame2Raf = null;
+    if (runSeq !== deferredThemeSeq || (typeof state !== 'undefined' && state?.disposed)) return;
+    if (isMainPanelVisibleForThemeRedraw()) {
+      deferredPanelThemeDirty = false;
+      try { applyHeatmapPalette(); } catch { }
+      try { syncSwatchAndResetButtons(); } catch { }
+      try { refreshActiveChartViews(); } catch { }
+    } else {
+      deferredPanelThemeDirty = true;
+      // Still update lightweight CSS heatmap variables on :root without forcing hidden canvas/DOM redraw
+      try { applyHeatmapPalette(); } catch { }
     }
-  } catch { }
-  try {
-    if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
-  } catch { }
-  try { syncNativeOverlayTheme(); } catch { }
-  try {
-    if (typeof syncHostSettingsUi === 'function') syncHostSettingsUi();
-  } catch { }
-  try {
-    if (typeof sidebarAccountCtrl?.syncTheme === 'function') sidebarAccountCtrl.syncTheme();
-  } catch { }
-  try {
-    if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected && !menuBarThemeSwitch.isBusy?.()) {
-      const targetMode = (typeof themeTransitionTargetMode !== 'undefined' && themeTransitionTargetMode) || currentThemeMode;
-      const eff = resolveTheme();
-      menuBarThemeSwitch.sync?.(targetMode, eff);
-      menuBarThemeSwitch.refreshPalette?.(true, eff);
-    }
-  } catch { }
+    try {
+      const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
+      if (isFspVisibleForThemeRedraw(fspCtrl)) {
+        fspCtrl?.refreshI18nAndTheme?.();
+      }
+    } catch { }
+    try {
+      const quotaVisible = isMainPanelVisibleForThemeRedraw()
+        || (typeof el === 'function' && isPanelContainerVisibleNow(el('quota-board')));
+      if (quotaVisible && typeof renderQuotaBoard === 'function' && typeof lastComputedQuotaView !== 'undefined' && lastComputedQuotaView && !quotaBoardCtrl?.isAnimating?.()) {
+        renderQuotaBoard(Date.now(), { animate: false, forceStatic: true });
+      }
+    } catch { }
+    try {
+      const settingsVisible = typeof hostSettingsModalOpen === 'undefined' ? true : Boolean(hostSettingsModalOpen);
+      if (settingsVisible && typeof syncHostSettingsUi === 'function') syncHostSettingsUi();
+    } catch { }
+  };
+
+  // Frame 3 (idle / +48ms): native titlebar overlay IPC + topbar switch final palette settle
+  const runFrame3 = () => {
+    deferredThemeFrame3Timer = null;
+    if (runSeq !== deferredThemeSeq || (typeof state !== 'undefined' && state?.disposed)) return;
+    try { syncNativeOverlayTheme(); } catch { }
+    try {
+      if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected && !menuBarThemeSwitch.isBusy?.()) {
+        const targetMode = (typeof themeTransitionTargetMode !== 'undefined' && themeTransitionTargetMode) || currentThemeMode;
+        const eff = resolveTheme();
+        menuBarThemeSwitch.sync?.(targetMode, eff);
+        menuBarThemeSwitch.refreshPalette?.(true, eff);
+      }
+    } catch { }
+  };
+
+  if (typeof requestAnimationFrame === 'function') {
+    deferredThemeFrame2Raf = requestAnimationFrame(runFrame2);
+    deferredThemeFrame3Timer = setTimeout(runFrame3, 48);
+  } else {
+    runFrame2();
+    runFrame3();
+  }
 }
 
 function scheduleDeferredThemeHeavyWork(delayMs = 40) {
@@ -2186,6 +2365,7 @@ async function setPluginThemeMode(mode, opts = {}) {
 
 function applyTheme(opts = {}) {
   const activeTheme = resolveTheme();
+  const isLight = activeTheme === 'light';
   const deferHeavy = Boolean(opts?.deferHeavy || isThemeTransitionActive);
   const sig = `${activeTheme}|${currentThemeMode}`;
   const themeChanged = sig !== lastAppliedThemeSig;
@@ -2193,32 +2373,14 @@ function applyTheme(opts = {}) {
   if (host.getAttribute?.('data-theme') !== activeTheme) {
     host.setAttribute('data-theme', activeTheme);
   }
-  // 首次模式引导模态弹窗挂载于 body，主题切换瞬间同步其 data-theme，防止浅色下出现灰底白字
-  try {
-    const showcaseEl = typeof document !== 'undefined' && typeof document.getElementById === 'function'
-      ? document.getElementById('ag-dual-mode-showcase-overlay')
-      : null;
-    if (showcaseEl) {
-      const showcaseTheme = activeTheme === 'light' ? 'light' : 'dark';
-      if (showcaseEl.getAttribute?.('data-theme') !== showcaseTheme) {
-        showcaseEl.setAttribute('data-theme', showcaseTheme);
-      }
-    }
-  } catch { }
-  // 会话视图在宿主外层独立挂载，切换主题时只更新颜色，保留当前拖选和原文位置。
-  if (themeChanged) {
-    try {
-      sessionTabsHostEl?.setAttribute('data-theme', activeTheme);
-      sessionViewHandles.context?.setTheme?.(activeTheme);
-      sessionViewHandles.stream?.setTheme?.(activeTheme);
-    } catch { }
-  }
-  const surfaceSync = syncHostThemeSurfaceCssVars(activeTheme === 'light');
+  // Step 1: Always update authoritative :root & host surface tokens BEFORE fanning out to child surfaces
+  const surfaceSync = syncHostThemeSurfaceCssVars(isLight);
+  try { if (typeof syncHostChatCanvasBg === 'function') syncHostChatCanvasBg(isLight); } catch { }
   const btns = [el('theme-toggle'), el('theme-toggle-tokens')].filter(Boolean);
   btns.forEach(btn => {
     if (currentThemeMode === 'auto') {
-      btn.textContent = activeTheme === 'light' ? '🌗' : '🌓';
-      btn.title = t('theme.autoTitle', { mode: activeTheme === 'light' ? t('theme.light') : t('theme.dark') });
+      btn.textContent = isLight ? '🌗' : '🌓';
+      btn.title = t('theme.autoTitle', { mode: isLight ? t('theme.light') : t('theme.dark') });
     } else if (currentThemeMode === 'light') {
       btn.textContent = '☀️';
       btn.title = t('theme.lightTitle');
@@ -2228,20 +2390,40 @@ function applyTheme(opts = {}) {
     }
   });
   if (deferHeavy) {
-    try { if (typeof pushThemeToNativeSwarmFrame === 'function') pushThemeToNativeSwarmFrame({ isDark: activeTheme !== 'light' }); } catch { }
+    // Mark explicit fanout dirty flag so flushDeferredThemeHeavyWork ALWAYS completes full fanout
+    // even when surfaceSync.changed is false on the deferred pass.
+    pendingThemeFanout = true;
+    // Immediately sync lightweight visible chrome attrs so orb / capsule / session tabs / showcase never lag stale
+    try {
+      const panelTone = host.getAttribute?.('data-panel-tone') || (isLight ? 'light' : '');
+      const lightChromeNodes = [
+        typeof radialHost !== 'undefined' ? radialHost : null,
+        typeof mainCapsuleHostEl !== 'undefined' ? mainCapsuleHostEl : null,
+        typeof classicTopbarHostEl !== 'undefined' ? classicTopbarHostEl : null,
+        typeof sessionTabsHostEl !== 'undefined' ? sessionTabsHostEl : null,
+        typeof document !== 'undefined' ? document.getElementById?.('ag-dual-mode-showcase-overlay') : null
+      ].filter(Boolean);
+      for (const n of lightChromeNodes) {
+        if (n.getAttribute?.('data-theme') !== activeTheme) n.setAttribute?.('data-theme', activeTheme);
+        if (panelTone) {
+          if (n.getAttribute?.('data-panel-tone') !== panelTone) n.setAttribute?.('data-panel-tone', panelTone);
+        } else {
+          n.removeAttribute?.('data-panel-tone');
+        }
+      }
+    } catch { }
+    try { if (typeof pushThemeToNativeSwarmFrame === 'function') pushThemeToNativeSwarmFrame({ isDark: !isLight }); } catch { }
     scheduleDeferredThemeHeavyWork(180);
     return;
   }
-  syncHostAccentCssVar({ force: surfaceSync.changed });
+  // Step 2: Update accent contrast tokens against freshly computed surface tokens
+  syncHostAccentCssVar({ force: Boolean(surfaceSync.changed || themeChanged || pendingThemeFanout) });
+  // Step 3: Single-source-of-truth fanout to all child hosts & controllers
+  pendingThemeFanout = false;
+  fanoutThemeToAllSurfaces(activeTheme);
   applyHeatmapPalette();
   syncSwatchAndResetButtons();
   if (themeChanged) refreshActiveChartViews();
-  try {
-    if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
-  } catch { }
-  try {
-    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
-  } catch { }
   try {
     if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected && !menuBarThemeSwitch.isBusy?.()) {
       const targetMode = (typeof themeTransitionTargetMode !== 'undefined' && themeTransitionTargetMode) || currentThemeMode;
@@ -2249,22 +2431,40 @@ function applyTheme(opts = {}) {
       menuBarThemeSwitch.refreshPalette?.(true, activeTheme);
     }
   } catch { }
-  try { if (typeof pushThemeToNativeSwarmFrame === 'function') pushThemeToNativeSwarmFrame({ isDark: activeTheme !== 'light' }); } catch { }
-  try { if (typeof getFullSessionPanelCtrl === 'function') getFullSessionPanelCtrl()?.refreshI18nAndTheme?.(); } catch { }
+  try {
+    const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
+    if (isFspVisibleForThemeRedraw(fspCtrl)) fspCtrl?.refreshI18nAndTheme?.();
+  } catch { }
   try { if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom({ force: true }); } catch { }
   syncNativeOverlayTheme();
 }
 
 let lastSyncedOverlayKey = '';
 let overlayColorProbeEl = null;
-function resolveCssColorToHex(cssExpr, prop = 'color') {
+const _overlayCssColorCache = new Map();
+const MAX_OVERLAY_CSS_COLOR_CACHE = 96;
+let _overlayDomProbeCount = 0;
+
+function resolveCssColorToHex(cssExpr, prop = 'color', varStyleSource = null) {
   if (!cssExpr || typeof cssExpr !== 'string') return '';
   const trimmed = cssExpr.trim();
   if (!trimmed || trimmed === 'transparent' || trimmed === 'rgba(0, 0, 0, 0)') return '';
   const direct = normalizeHex(trimmed);
   if (direct) return direct;
+  // Pure-JS var(--foo) expansion using already-sampled computed style (0 DOM probes)
+  const varMatch = trimmed.match(/^var\(\s*(--[a-zA-Z0-9_-]+)\s*(?:,\s*([^)]+))?\)$/);
+  if (varMatch) {
+    const resolvedVar = varStyleSource?.getPropertyValue?.(varMatch[1])?.trim() || '';
+    const hexFromVar = normalizeHex(resolvedVar) || (varMatch[2] ? normalizeHex(varMatch[2].trim()) : '');
+    if (hexFromVar) return hexFromVar;
+  }
+  const cacheKey = `${prop}|${trimmed}`;
+  if (_overlayCssColorCache.has(cacheKey)) {
+    return _overlayCssColorCache.get(cacheKey) || '';
+  }
   try {
     if (typeof document === 'undefined' || !document.body || typeof window?.getComputedStyle !== 'function') return '';
+    _overlayDomProbeCount += 1;
     if (!overlayColorProbeEl) {
       overlayColorProbeEl = document.createElement('div');
       if (overlayColorProbeEl.style) {
@@ -2279,7 +2479,12 @@ function resolveCssColorToHex(cssExpr, prop = 'color') {
     overlayColorProbeEl.style[prop] = '';
     overlayColorProbeEl.style[prop] = trimmed;
     const computed = window.getComputedStyle(overlayColorProbeEl)?.[prop] || '';
-    return normalizeHex(computed) || '';
+    const out = normalizeHex(computed) || '';
+    if (_overlayCssColorCache.size >= MAX_OVERLAY_CSS_COLOR_CACHE) {
+      _overlayCssColorCache.delete(_overlayCssColorCache.keys().next().value);
+    }
+    _overlayCssColorCache.set(cacheKey, out);
+    return out;
   } catch {
     return '';
   }
@@ -2332,13 +2537,14 @@ function isOpaqueTitlebarColorCandidate(raw) {
 }
 
 function resolveNativeTitlebarOverlayColors() {
+  let nativeStyleRef = null;
   const pickHex = (candidates, prop = 'color', requireOpaque = false) => {
     for (const raw of candidates) {
       if (!raw || typeof raw !== 'string') continue;
       const tVal = raw.trim();
       if (!tVal || tVal === 'transparent' || tVal === 'rgba(0, 0, 0, 0)') continue;
       if (requireOpaque && !isOpaqueTitlebarColorCandidate(tVal)) continue;
-      const hex = normalizeHex(tVal) || resolveCssColorToHex(tVal, prop);
+      const hex = normalizeHex(tVal) || resolveCssColorToHex(tVal, prop, nativeStyleRef);
       if (hex) return hex;
     }
     return '';
@@ -2347,6 +2553,7 @@ function resolveNativeTitlebarOverlayColors() {
   const hostIsLight = getSystemTheme() === 'light';
   try {
     const nativeStyle = typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement) : null;
+    nativeStyleRef = nativeStyle;
     const bodyStyle = typeof getComputedStyle === 'function' && document.body ? getComputedStyle(document.body) : null;
     const menuBarNode = typeof document.querySelector === 'function'
       ? document.querySelector('[data-testid="title-menu-bar"]')
@@ -2498,6 +2705,8 @@ try {
       if (nextSig === lastObservedHostThemeSig) return;
       lastObservedHostThemeSig = nextSig;
       if (isThemeTransitionActive) {
+        // Coalesce mid-transition attribute mutations into ONE post-transition commit (avoids 3-5 redundant passes)
+        pendingObserverCommitAfterTransition = true;
         if (currentThemeMode === 'auto') applyTheme({ deferHeavy: true });
         return;
       }
@@ -2533,7 +2742,11 @@ try {
       };
       let lastColors = readHostColors();
       headStyleObserver = new MutationObserver(() => {
-        if (state.disposed || isThemeTransitionActive) return;
+        if (state.disposed) return;
+        if (isThemeTransitionActive) {
+          pendingObserverCommitAfterTransition = true;
+          return;
+        }
         if (headStyleDebounceTimer) clearTimeout(headStyleDebounceTimer);
         headStyleDebounceTimer = setTimeout(() => {
           headStyleDebounceTimer = null;
@@ -2544,7 +2757,10 @@ try {
           const surfaceChanged = syncHostThemeSurfaceCssVars().changed;
           syncHostAccentCssVar({ force: surfaceChanged });
           if (surfaceChanged) {
-            try { if (typeof getFullSessionPanelCtrl === 'function') getFullSessionPanelCtrl()?.refreshI18nAndTheme?.(); } catch { }
+            try {
+              const fspCtrl = typeof getFullSessionPanelCtrl === 'function' ? getFullSessionPanelCtrl() : null;
+              if (isFspVisibleForThemeRedraw(fspCtrl)) fspCtrl?.refreshI18nAndTheme?.();
+            } catch { }
           }
           void refreshHostAccentFromConfigBridge();
         }, 120);
@@ -2625,6 +2841,8 @@ try {
   if (typeof activeDisposers?.add === 'function') {
     activeDisposers.add(() => {
       if (themeSyncDebounceTimer) { clearTimeout(themeSyncDebounceTimer); themeSyncDebounceTimer = null; }
+      if (deferredThemeHeavyWorkTimer) { clearTimeout(deferredThemeHeavyWorkTimer); deferredThemeHeavyWorkTimer = null; }
+      cancelDeferredThemeSubQueues();
       if (headStyleDebounceTimer) { clearTimeout(headStyleDebounceTimer); headStyleDebounceTimer = null; }
       try { window.removeEventListener?.('focus', onWindowFocusAccentSync); } catch { }
       try { window.removeEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }

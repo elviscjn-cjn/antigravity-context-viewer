@@ -58,6 +58,66 @@
     const tri = (lo, mid, hi, p) => (p <= 0.5 ? lerp(lo, mid, p * 2) : lerp(mid, hi, (p - 0.5) * 2));
     const triRGB = (lo, mid, hi, p) => (p <= 0.5 ? lerpRGB(lo, mid, p * 2) : lerpRGB(mid, hi, (p - 0.5) * 2));
 
+    const PARSED_COLOR_CACHE = new Map();
+    const MAX_PARSED_COLOR_CACHE = 128;
+    const perfStats = { domProbeCount: 0, cacheHits: 0, pureJsHits: 0 };
+
+    function cacheParsedColor(key, rgba) {
+      if (!key) return rgba;
+      if (PARSED_COLOR_CACHE.has(key)) PARSED_COLOR_CACHE.delete(key);
+      else if (PARSED_COLOR_CACHE.size >= MAX_PARSED_COLOR_CACHE) {
+        PARSED_COLOR_CACHE.delete(PARSED_COLOR_CACHE.keys().next().value);
+      }
+      PARSED_COLOR_CACHE.set(key, rgba ? rgba.slice() : null);
+      return rgba ? rgba.slice() : null;
+    }
+
+    function parseAlphaToken(aRaw) {
+      if (aRaw == null || aRaw === '') return 1;
+      const s = String(aRaw).trim();
+      const v = s.endsWith('%') ? parseFloat(s) / 100 : parseFloat(s);
+      return Number.isFinite(v) ? clamp(v, 0, 1) : NaN;
+    }
+
+    function parseOklabLightness(rawL) {
+      const s = String(rawL || '').trim();
+      const v = parseFloat(s);
+      if (!Number.isFinite(v)) return NaN;
+      return s.endsWith('%') ? v / 100 : v;
+    }
+
+    function parseAngleDeg(rawH) {
+      const s = String(rawH || '').trim().toLowerCase();
+      if (s === 'none') return 0;
+      const v = parseFloat(s);
+      if (!Number.isFinite(v)) return NaN;
+      if (s.endsWith('rad')) return v * (180 / Math.PI);
+      if (s.endsWith('grad')) return v * 0.9;
+      if (s.endsWith('turn')) return v * 360;
+      return v;
+    }
+
+    function oklabToRgbArr(L, a, b) {
+      const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+      const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+      const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+      const l = l_ * l_ * l_;
+      const m = m_ * m_ * m_;
+      const s = s_ * s_ * s_;
+      const linR = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+      const linG = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+      const linB = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+      const toSrgb = (x) => {
+        const c = clamp(x, 0, 1);
+        return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+      };
+      return [
+        clamp(Math.round(toSrgb(linR) * 255), 0, 255),
+        clamp(Math.round(toSrgb(linG) * 255), 0, 255),
+        clamp(Math.round(toSrgb(linB) * 255), 0, 255)
+      ];
+    }
+
     function hslToRgbArr(h, s, l) {
       const hn = ((h % 360) + 360) % 360;
       const sn = clamp(s, 0, 100) / 100;
@@ -134,19 +194,62 @@
         const rgb = hslToRgbArr(h, sat, lig);
         return [rgb[0], rgb[1], rgb[2], clamp(a, 0, 1)];
       }
+      const oklabMatch = s.match(/^oklab\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/)]+)(?:\s*\/\s*([^\s)]+))?\s*\)$/);
+      if (oklabMatch) {
+        const L = parseOklabLightness(oklabMatch[1]);
+        const parseAB = (t) => { const v = parseFloat(t); return String(t).endsWith('%') ? (v / 100) * 0.4 : v; };
+        const aCh = parseAB(oklabMatch[2]);
+        const bCh = parseAB(oklabMatch[3]);
+        const alpha = parseAlphaToken(oklabMatch[4]);
+        if (![L, aCh, bCh, alpha].every(Number.isFinite) || alpha <= 0.01) return null;
+        const rgb = oklabToRgbArr(L, aCh, bCh);
+        return [rgb[0], rgb[1], rgb[2], alpha];
+      }
+      const oklchMatch = s.match(/^oklch\(\s*([^\s,/]+)\s+([^\s,/]+)\s+([^\s,/)]+)(?:\s*\/\s*([^\s)]+))?\s*\)$/);
+      if (oklchMatch) {
+        const L = parseOklabLightness(oklchMatch[1]);
+        const rawC = String(oklchMatch[2]).trim();
+        const C = rawC.endsWith('%') ? (parseFloat(rawC) / 100) * 0.4 : parseFloat(rawC);
+        const H = parseAngleDeg(oklchMatch[3]);
+        const alpha = parseAlphaToken(oklchMatch[4]);
+        if (![L, C, H, alpha].every(Number.isFinite) || alpha <= 0.01) return null;
+        const rad = H * (Math.PI / 180);
+        const rgb = oklabToRgbArr(L, C * Math.cos(rad), C * Math.sin(rad));
+        return [rgb[0], rgb[1], rgb[2], alpha];
+      }
       return null;
     }
 
-    function resolveCssColorWithProbe(raw, doc, win) {
-      const direct = parseColor(raw);
-      if (direct) return direct;
+    function resolveCssColorWithProbe(raw, doc, win, readVarFn = null) {
       if (!raw || typeof raw !== 'string') return null;
       const trimmed = raw.trim();
-      if (!trimmed || /^transparent$/i.test(trimmed) || /^none$/i.test(trimmed)) return null;
+      if (!trimmed || /^(?:transparent|none|rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0(?:\.0+)?\s*\)|rgb\(\s*0\s+0\s+0\s*\/\s*0%?\s*\))$/i.test(trimmed)) return null;
+      if (PARSED_COLOR_CACHE.has(trimmed)) {
+        perfStats.cacheHits += 1;
+        const hit = PARSED_COLOR_CACHE.get(trimmed);
+        return hit ? hit.slice() : null;
+      }
+      const direct = parseColor(trimmed);
+      if (direct) {
+        perfStats.pureJsHits += 1;
+        return cacheParsedColor(trimmed, direct);
+      }
+      // Pure-JS var(--x, fallback) expansion avoids synchronous DOM probe layout thrashing
+      const varMatch = trimmed.match(/^var\(\s*(--[a-zA-Z0-9_-]+)\s*(?:,\s*([^)]+))?\)$/);
+      if (varMatch && typeof readVarFn === 'function') {
+        const resolved = readVarFn(varMatch[1]);
+        const parsedVar = parseColor(resolved) || (varMatch[2] ? parseColor(varMatch[2]) : null);
+        if (parsedVar) {
+          perfStats.pureJsHits += 1;
+          return parsedVar;
+        }
+      }
+      // Rare fallback (e.g. complex color-mix() not yet cached) — cached in LRU so repeated switches stay at 0 probes
       try {
         if (!doc || !win || typeof win.getComputedStyle !== 'function' || typeof doc.createElement !== 'function') return null;
         const container = doc.body || doc.documentElement;
         if (!container || typeof container.appendChild !== 'function') return null;
+        perfStats.domProbeCount += 1;
         let probe = doc.__agTriColorProbe;
         if (!probe || !probe.isConnected) {
           probe = doc.createElement('div');
@@ -159,7 +262,7 @@
         probe.style.color = '';
         probe.style.color = trimmed;
         const computed = win.getComputedStyle(probe)?.color || '';
-        return parseColor(computed);
+        return cacheParsedColor(trimmed, parseColor(computed));
       } catch {
         return null;
       }
@@ -213,7 +316,7 @@
       };
       const pick = (...candidates) => {
         for (const raw of candidates) {
-          const parsed = resolveCssColorWithProbe(raw, doc, win);
+          const parsed = resolveCssColorWithProbe(raw, doc, win, readVar);
           if (parsed && parsed[3] > 0.05) return parsed;
         }
         return null;
@@ -257,7 +360,7 @@
       const surface = rawSurface ? rawSurface.slice() : fb.surface.slice();
       const bg = rawBg ? rawBg.slice() : fb.bg.slice();
       const fg = pick(readVar('--foreground'), bodyStyle?.color, rootStyle?.color) || fb.fg.slice();
-      const border = resolveCssColorWithProbe(readVar('--border'), doc, win) || fb.border.slice();
+      const border = resolveCssColorWithProbe(readVar('--border'), doc, win, readVar) || fb.border.slice();
       const accent = pick(readVar('--primary'), readVar('--accent'), readVar('--ag-accent')) || fb.accent.slice();
       return { surface, bg, fg, border, accent, isLight };
     }
@@ -1430,7 +1533,9 @@
       TRAVEL_PX,
       ZOOM,
       STOPS,
-      ORDER
+      ORDER,
+      getPerfStats: () => ({ ...perfStats }),
+      resetPerfStats: () => { perfStats.domProbeCount = 0; perfStats.cacheHits = 0; perfStats.pureJsHits = 0; }
     };
   })();
   if (typeof window !== 'undefined') window.AGThemeTriSwitch = AGThemeTriSwitch;

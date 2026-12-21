@@ -2706,9 +2706,24 @@
     if (cpRoot && !roots.includes(cpRoot)) roots.push(cpRoot);
     return roots;
   };
-  const syncHostChatCanvasBg = () => {
+  const syncHostChatCanvasBg = (isLightOverride = null) => {
     try {
       if (typeof document === 'undefined' || typeof window?.getComputedStyle !== 'function') return '';
+      const hostBgNow = host.style?.getPropertyValue?.('--ag-host-bg') || '';
+      const expectedLight = typeof isLightOverride === 'boolean'
+        ? isLightOverride
+        : (hostBgNow && typeof prefersDarkPanelInk === 'function'
+          ? prefersDarkPanelInk(hostBgNow)
+          : (typeof resolveTheme === 'function'
+            ? resolveTheme() === 'light'
+            : host.getAttribute?.('data-theme') === 'light'));
+      const matchesTargetTone = (colorVal) => {
+        if (!colorVal) return false;
+        if (typeof isColorMatchingThemeTone !== 'function' || typeof normalizeHex !== 'function') return true;
+        const hex = normalizeHex(colorVal);
+        if (!hex) return false;
+        return isColorMatchingThemeTone(hex, expectedLight);
+      };
       const isValidOpaqueColor = (val) => {
         const s = String(val || '').trim();
         if (!s || s === 'transparent' || s === 'none' || s === 'initial' || s === 'inherit') return false;
@@ -2729,33 +2744,33 @@
       if (!dynActive) {
         for (const node of probeNodes) {
           const bg = window.getComputedStyle(node)?.backgroundColor;
-          if (isValidOpaqueColor(bg)) {
+          if (isValidOpaqueColor(bg) && matchesTargetTone(bg)) {
             sampled = bg.trim();
             break;
           }
         }
       }
       if (!dynActive && !sampled) {
-        sampled = host.style?.getPropertyValue?.('--ag-host-theme-bg')?.trim() || '';
+        const themeBg = host.style?.getPropertyValue?.('--ag-host-theme-bg')?.trim() || '';
+        if (isValidOpaqueColor(themeBg) && matchesTargetTone(themeBg)) sampled = themeBg;
         for (const root of [document.body, document.documentElement]) {
           if (sampled || !root) continue;
           const bg = window.getComputedStyle(root)?.backgroundColor;
-          if (isValidOpaqueColor(bg)) sampled = bg.trim();
+          if (isValidOpaqueColor(bg) && matchesTargetTone(bg)) sampled = bg.trim();
         }
       }
       if (!sampled) {
         const rootCssBg = String(window.getComputedStyle(document.documentElement)?.getPropertyValue?.('--background') || '').trim();
-        if (isValidOpaqueColor(rootCssBg)) sampled = rootCssBg;
+        if (isValidOpaqueColor(rootCssBg) && matchesTargetTone(rootCssBg)) sampled = rootCssBg;
       }
       if (!sampled && document.body) {
         const bodyBg = String(window.getComputedStyle(document.body)?.backgroundColor || '').trim();
-        if (isValidOpaqueColor(bodyBg)) sampled = bodyBg;
+        if (isValidOpaqueColor(bodyBg) && matchesTargetTone(bodyBg)) sampled = bodyBg;
       }
-      // The meter may be forced to the opposite theme, independently of
-      // the chat. Do not reuse a canvas on which its text is unreadable.
+      // Enforce both tone polarity parity AND text contrast so stale warm-light canvas never bleeds into dark session tabs
       const fg = host.style?.getPropertyValue?.('--ag-host-fg');
-      if (sampled && fg && typeof computeContrastRatio === 'function'
-          && computeContrastRatio(normalizeHex(sampled), fg) < 4.5) sampled = '';
+      if (sampled && (!matchesTargetTone(sampled) || (fg && typeof computeContrastRatio === 'function'
+          && computeContrastRatio(normalizeHex(sampled), fg) < 4.5))) sampled = '';
       if (sampled) {
         setStylePropIfChanged(host, '--ag-host-chat-bg', sampled);
         if (document.documentElement?.style) {
@@ -2791,6 +2806,7 @@
     });
   }
 
+  let lastSyncedHostTypographySig = '';
   const syncHostTypographyCssVars = (extraTargets = []) => {
     try {
       if (typeof document === 'undefined' || !document.body || typeof window?.getComputedStyle !== 'function') return;
@@ -2800,16 +2816,14 @@
       const hostWeight = (Number.isFinite(parsedWeight) && parsedWeight >= 300 && parsedWeight <= 450)
         ? String(parsedWeight)
         : '350';
+      const sig = `${hostFont}|${hostWeight}`;
+      const hasExtra = Array.isArray(extraTargets) ? extraTargets.length > 0 : Boolean(extraTargets);
+      if (!hasExtra && sig === lastSyncedHostTypographySig) return;
+      lastSyncedHostTypographySig = sig;
+      // Write typography tokens once on :root and host (CSS Custom Properties pierce all Shadow DOM roots natively)
       const nodes = [
         document.documentElement,
         host,
-        radialHost,
-        modalTopHost,
-        classicTopbarHostEl,
-        mainCapsuleHostEl,
-        sessionTabsHostEl,
-        sessionViewsStageEl,
-        compactRightPaneCtrl?.getHostElement?.(),
         ...(Array.isArray(extraTargets) ? extraTargets : [extraTargets])
       ].filter(Boolean);
       for (const node of nodes) {
@@ -2821,9 +2835,31 @@
   };
   syncHostTypographyCssVars();
 
+  // Authoritative --ag-host-* / --ag-panel-* / --ag-custom-* / --ag-heat-* live on document.documentElement (:root)
+  // and natively pierce every Shadow DOM root. Child hosts only receive lightweight data-theme / data-panel-tone attrs
+  // (eliminating the ~740x per-switch style.setProperty copy storm!).
+  const LEGACY_CHILD_COPY_VARS = [
+    '--ag-host-bg', '--ag-host-theme-bg', '--ag-host-fg', '--ag-host-card', '--ag-host-border',
+    '--ag-host-control-border', '--ag-host-placeholder',
+    '--ag-host-fg-secondary', '--ag-host-fg-muted', '--ag-panel-card',
+    '--ag-host-surface', '--ag-panel-surface',
+    '--ag-host-surface-inset', '--ag-panel-inset',
+    '--ag-host-surface-elevated', '--ag-panel-elevated',
+    '--ag-panel-popover-bg', '--ag-panel-row-bg',
+    '--ag-host-chat-bg', '--ag-host-accent', '--ag-accent',
+    '--ag-host-font-family', '--ag-host-font-weight',
+    '--ag-host-accent-fg', '--ag-host-accent-border', '--ag-host-accent-knob', '--ag-host-accent-text',
+    '--ag-host-accent-soft-bg', '--ag-host-accent-on-soft',
+    '--ag-custom-panel-bg', '--ag-custom-ring-used', '--ag-custom-ring-track',
+    '--ag-custom-context-text', '--ag-custom-speed', '--ag-custom-token-total', '--ag-custom-token-accent',
+    '--ag-custom-cli-icon',
+    '--ag-custom-heat-low', '--ag-custom-heat-high',
+    '--ag-heat-lvl-0', '--ag-heat-lvl-1', '--ag-heat-lvl-2', '--ag-heat-lvl-3', '--ag-heat-lvl-4'
+  ];
+
   const syncHostSettingsThemeAttrs = (targetNode = null) => {
     if (!targetNode) syncHostChatCanvasBg();
-    syncHostTypographyCssVars(targetNode ? [targetNode] : []);
+    if (!targetNode) syncHostTypographyCssVars();
     const targets = targetNode
       ? [targetNode]
       : [
@@ -2844,44 +2880,32 @@
         compactFullOverlayCloseBar
       ].filter(Boolean);
     if (!targets.length) return;
+    const rawThemeAttr = host.getAttribute?.('data-theme');
+    const resolvedNow = typeof resolveTheme === 'function' ? resolveTheme() : '';
     const docThemeAttr = typeof document !== 'undefined'
       ? (document.documentElement?.getAttribute?.('data-theme')
         || (document.documentElement?.classList?.contains?.('light') ? 'light' : '')
         || (document.body?.getAttribute?.('data-theme') || ''))
       : '';
-    const rawThemeAttr = host.getAttribute?.('data-theme');
-    const themeAttr = (typeof currentThemeMode !== 'undefined' && currentThemeMode === 'auto' && (docThemeAttr === 'light' || docThemeAttr === 'dark'))
-      ? docThemeAttr
+    const themeAttr = (resolvedNow === 'light' || resolvedNow === 'dark')
+      ? resolvedNow
       : (rawThemeAttr || (docThemeAttr === 'light' || docThemeAttr === 'dark' ? docThemeAttr : ''));
     const toneAttr = host.getAttribute?.('data-panel-tone') || (themeAttr === 'light' ? 'light' : '');
-    const copyVars = [
-      '--ag-host-bg', '--ag-host-theme-bg', '--ag-host-fg', '--ag-host-card', '--ag-host-border',
-      '--ag-host-fg-secondary', '--ag-host-fg-muted', '--ag-panel-card',
-      '--ag-host-surface', '--ag-panel-surface',
-      '--ag-host-surface-inset', '--ag-panel-inset',
-      '--ag-host-surface-elevated', '--ag-panel-elevated',
-      '--ag-host-chat-bg', '--ag-host-accent', '--ag-accent',
-      '--ag-host-font-family', '--ag-host-font-weight',
-      '--ag-host-accent-fg', '--ag-host-accent-border', '--ag-host-accent-knob', '--ag-host-accent-text',
-      '--ag-custom-panel-bg', '--ag-custom-ring-used', '--ag-custom-ring-track',
-      '--ag-custom-context-text', '--ag-custom-speed', '--ag-custom-token-total', '--ag-custom-token-accent',
-      '--ag-custom-cli-icon',
-      '--ag-custom-heat-low', '--ag-custom-heat-high',
-      '--ag-heat-lvl-0', '--ag-heat-lvl-1', '--ag-heat-lvl-2', '--ag-heat-lvl-3', '--ag-heat-lvl-4'
-    ];
+    const customPanelBg = host.style?.getPropertyValue?.('--ag-custom-panel-bg') || '';
     for (const target of targets) {
       try {
         if (themeAttr) setAttrIfChanged(target, 'data-theme', themeAttr);
         else removeAttrIfPresent(target, 'data-theme');
         if (toneAttr) setAttrIfChanged(target, 'data-panel-tone', toneAttr);
         else removeAttrIfPresent(target, 'data-panel-tone');
-        const isSettingsPage = target.parentElement?.getAttribute?.('data-ag-cm-right-pane') === 'true';
-        for (const vName of copyVars) {
-          // Settings inherit the modal's sampled surface, including its neutral
-          // fallback. Do not overwrite it on unrelated layout/typography syncs.
-          if (isSettingsPage && vName === '--ag-host-bg') continue;
-          const val = host.style?.getPropertyValue?.(vName) || '';
-          setStylePropIfChanged(target, vName, val);
+        if (target.__agHadLegacyVarCopy && target.style?.removeProperty) {
+          for (const vName of LEGACY_CHILD_COPY_VARS) {
+            if (target.style.getPropertyValue?.(vName)) target.style.removeProperty(vName);
+          }
+          target.__agHadLegacyVarCopy = false;
+        }
+        if (targetNode && target.isConnected === false && customPanelBg) {
+          setStylePropIfChanged(target, '--ag-custom-panel-bg', customPanelBg);
         }
       } catch { }
     }
@@ -18714,6 +18738,11 @@
     const immediateMotion = Boolean(opts?.immediate);
     if (target !== 'none' && enforceMarketplaceAvoidance()) {
       target = 'none';
+    }
+    if (target && target !== 'none' && typeof deferredPanelThemeDirty !== 'undefined' && deferredPanelThemeDirty) {
+      deferredPanelThemeDirty = false;
+      try { if (typeof syncSwatchAndResetButtons === 'function') syncSwatchAndResetButtons(); } catch { }
+      try { if (typeof refreshActiveChartViews === 'function') refreshActiveChartViews(); } catch { }
     }
     if (!opts?.capsulePopover) {
       reenterAuxFromBrowserIfNeeded(target);
@@ -49674,7 +49703,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       themeWashEl.setAttribute('data-ag-theme-wash', 'true');
       themeWashEl.setAttribute('data-ag-ws-owned', 'true');
       themeWashEl.setAttribute('aria-hidden', 'true');
-      themeWashEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;opacity:0;will-change:opacity;contain:strict;';
+      themeWashEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;opacity:0;will-change:opacity;contain:strict;transform:translateZ(0);backface-visibility:hidden;';
       (document.body || document.documentElement).appendChild(themeWashEl);
       themeWashHoleSignature = '';
       applyThemeWashHole(themeWashEl, true);
@@ -49752,14 +49781,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (checkNow()) { resolve(true); return; }
       let settled = false;
       let obs = null;
-      let poll = null;
       let timer = null;
       const finish = (ok) => {
         if (settled) return;
         settled = true;
         wakeHostFlip = null;
         try { obs?.disconnect?.(); } catch { }
-        try { if (poll) clearInterval(poll); } catch { }
         try { if (timer) clearTimeout(timer); } catch { }
         resolve(ok);
       };
@@ -49767,12 +49794,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try {
         if (typeof MutationObserver === 'function') {
           obs = new MutationObserver(() => { if (checkNow()) finish(true); });
-          if (document.documentElement) obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme'] });
-          if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme'] });
+          if (document.documentElement) obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme', 'style'] });
+          if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme', 'style'] });
         }
       } catch { }
-      poll = setInterval(() => { if (checkNow()) finish(true); }, 20);
-      timer = setTimeout(() => finish(false), THEME_WASH_FLIP_TIMEOUT_MS);
+      // Zero 20ms setInterval polling: rely purely on MutationObserver + single safety timeout
+      timer = setTimeout(() => finish(checkNow()), THEME_WASH_FLIP_TIMEOUT_MS);
     });
     themeTransitionTargetMode = mode;
     isThemeTransitionActive = true;
@@ -53370,41 +53397,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const themeAttr = host.getAttribute?.('data-theme')
       || (document.documentElement?.getAttribute?.('data-theme') === 'light' ? 'light' : 'dark');
     const isLight = themeAttr === 'light';
-    classicTopbarHostEl.setAttribute('data-theme', isLight ? 'light' : 'dark');
+    setAttrIfChanged(classicTopbarHostEl, 'data-theme', isLight ? 'light' : 'dark');
     const panelTone = host.getAttribute?.('data-panel-tone');
-    if (panelTone) classicTopbarHostEl.setAttribute('data-panel-tone', panelTone);
-    else classicTopbarHostEl.removeAttribute('data-panel-tone');
+    if (panelTone) setAttrIfChanged(classicTopbarHostEl, 'data-panel-tone', panelTone);
+    else removeAttrIfPresent(classicTopbarHostEl, 'data-panel-tone');
 
     const occupancy = host.getAttribute?.('data-occupancy') || 'normal';
-    classicTopbarHostEl.setAttribute('data-occupancy', occupancy);
+    setAttrIfChanged(classicTopbarHostEl, 'data-occupancy', occupancy);
     const compacting = host.getAttribute?.('data-compacting') || 'false';
-    classicTopbarHostEl.setAttribute('data-compacting', compacting);
+    setAttrIfChanged(classicTopbarHostEl, 'data-compacting', compacting);
     const winActive = host.getAttribute?.('data-window-active');
-    if (winActive) classicTopbarHostEl.setAttribute('data-window-active', winActive);
-    else classicTopbarHostEl.removeAttribute('data-window-active');
+    if (winActive) setAttrIfChanged(classicTopbarHostEl, 'data-window-active', winActive);
+    else removeAttrIfPresent(classicTopbarHostEl, 'data-window-active');
 
-    // 同步自定义颜色与宿主强调色 CSS 变量到经典顶栏 Shadow Host
-    const cssVars = [
-      '--ag-host-accent',
-      '--ag-custom-ring-used',
-      '--ag-custom-ring-track',
-      '--ag-custom-context-text',
-      '--ag-custom-speed',
-      '--ag-custom-token-total',
-      '--ag-custom-token-accent',
-      '--ag-custom-cli-icon'
-    ];
-    for (const vName of cssVars) {
-      const val = host.style?.getPropertyValue?.(vName)
-        || document.documentElement?.style?.getPropertyValue?.(vName)
-        || '';
-      if (val) classicTopbarHostEl.style.setProperty(vName, val);
-      else classicTopbarHostEl.style.removeProperty(vName);
-    }
-    if (typeof customColors === 'object' && customColors?.cliIcon) {
-      classicTopbarHostEl.style.setProperty('--ag-custom-cli-icon', customColors.cliIcon);
-    } else if (typeof cliIconCustomColor === 'string' && cliIconCustomColor) {
-      classicTopbarHostEl.style.setProperty('--ag-custom-cli-icon', cliIconCustomColor);
+    // All --ag-host-accent / --ag-custom-* tokens pierce Shadow DOM natively from :root;
+    // only sync explicit cliIconCustomColor fallback when set outside customColors.
+    if (typeof cliIconCustomColor === 'string' && cliIconCustomColor && !(typeof customColors === 'object' && customColors?.cliIcon)) {
+      setStylePropIfChanged(classicTopbarHostEl, '--ag-custom-cli-icon', cliIconCustomColor);
+    } else if (classicTopbarHostEl.style?.getPropertyValue?.('--ag-custom-cli-icon')) {
+      classicTopbarHostEl.style.removeProperty('--ag-custom-cli-icon');
     }
 
     const cliBtn = classicTopbarShadow?.getElementById?.('badge-cli');
@@ -55251,6 +55262,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         text-align: center;
         color: var(--muted-foreground, #9898a6);
         font-size: 13px;
+      }
+      [data-testid="conversation-view"] .mermaid-wrapper,
+      [data-markdown-root] .mermaid-wrapper {
+        margin-inline: auto !important;
       }
     `;
     document.head.appendChild(st);
