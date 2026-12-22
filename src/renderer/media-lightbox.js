@@ -9,12 +9,12 @@
     + '[data-testid="user-message-bubble"],[data-message-author-role="user"],[data-role="user"],[data-bubble-side="user"]';
   const CHAT = ASSISTANT + ',' + USER + ',[data-testid="conversation-view"],[data-testid="cascade-message"],[data-testid="message-list"]';
   const COMPOSER = '.surface-composer,[data-testid="agent-input-box"],[data-testid="composer"],[data-testid="chat-input"],[data-testid="chat-composer-attachments"]';
-  const ATTACHMENT_CARD = '[data-testid="chat-composer-attachment"],[data-testid="user-message-media-scroll"],[data-testid="input-attachment"],[data-attachment-id],.composer-attachment';
+  const ATTACHMENT_CARD = '[data-testid="chat-composer-attachment"],[data-testid="user-message-media-scroll"],[data-testid="input-attachment"],[data-testid="user-message-video-preview"],[data-attachment-id],.composer-attachment';
   const ATTACHMENT_ACTION_IGNORE = '[data-testid="input-attachment-remove"],[data-testid="chat-composer-attachment-remove"],[data-testid="chat-composer-attachment-retry"],'
     + '[data-testid*="remove" i],[data-testid*="delete" i],[data-testid*="retry" i],'
     + '[aria-label*="Remove" i],[aria-label*="Delete" i],[aria-label*="Retry" i],'
     + '[aria-label*="\u79fb\u9664"],[aria-label*="\u5220\u9664"],[aria-label*="\u91cd\u8bd5"]';
-  const USER_ATTACHMENT_ITEM_SEL = '[data-testid="input-attachment"],[data-testid="chat-composer-attachment"],[data-testid="user-message-media-scroll"] button,[data-testid="user-message-video-preview"]';
+  const USER_ATTACHMENT_ITEM_SEL = '[data-testid="input-attachment"],[data-testid="chat-composer-attachment"],[data-attachment-id],.composer-attachment,[data-testid="user-message-media-scroll"] button,[data-testid="user-message-video-preview"]';
   const GENERIC_ALT_RE = /^(?:image|img|photo|picture|video|movie|clip|attachment|upload(?:ed)?(?:\s+(?:image|video))?|thumbnail|preview|\u56fe\u7247|\u89c6\u9891|\u9644\u4ef6|\u7f29\u7565\u56fe|\u9884\u89c8)$/i;
   const LINK = 'a[href^="file:" i],[data-uri^="file:" i],[data-file-path],[data-local-path]';
   const INLINE = LINK + ',img[src^="file:" i]';
@@ -566,6 +566,7 @@
           rawData,
           mime: vidMime,
           mediaKind: 'video',
+          bytes: byteLength,
           name: nameHint
         };
       }
@@ -577,6 +578,7 @@
         rawData,
         mime: imgMime,
         mediaKind: 'image',
+        bytes: byteLength,
         name: nameHint
       };
     }
@@ -638,10 +640,10 @@
           if (fileObj && typeof fileObj === 'object' && typeof fileObj.size === 'number'
             && fileObj.size > 0 && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
             if (isVideoFileObj(fileObj) && fileObj.size <= MAX_VIDEO_FILE_BYTES) {
-              memory = { kind: 'file', file: fileObj, mediaKind: 'video', name: fileObj.name || bagName };
+              memory = { kind: 'file', file: fileObj, mediaKind: 'video', bytes: fileObj.size, name: fileObj.name || bagName };
               mediaKindHint = 'video';
             } else if (typeof fileObj.type === 'string' && fileObj.type.startsWith('image/') && fileObj.size <= MAX_BYTES && !memory) {
-              memory = { kind: 'file', file: fileObj, mediaKind: 'image', name: fileObj.name || bagName };
+              memory = { kind: 'file', file: fileObj, mediaKind: 'image', bytes: fileObj.size, name: fileObj.name || bagName };
             }
           }
         }
@@ -739,13 +741,13 @@
       if (cand.kind === 'inline-data') {
         const url = getInlineDataUrl(cand.rawData, cand.mime);
         if (url) {
-          bestMemory = { kind: 'inline-data', src: url, name: cand.name, mediaKind: mk };
+          bestMemory = { kind: 'inline-data', src: url, name: cand.name, mediaKind: mk, ...(Number.isFinite(cand.bytes) ? { bytes: cand.bytes } : {}) };
           if (mk === 'video') detectedKind = 'video';
         }
       } else if (cand.kind === 'file') {
         const url = getCapturedUrlForFile(cand.file);
         if (url) {
-          bestMemory = { kind: 'file-capture', src: url, name: cand.name, mediaKind: mk };
+          bestMemory = { kind: 'file-capture', src: url, name: cand.name, mediaKind: mk, ...(Number.isFinite(cand.bytes) ? { bytes: cand.bytes } : {}) };
           if (mk === 'video') detectedKind = 'video';
         }
       } else if (cand.kind === 'url' && cand.src) {
@@ -787,8 +789,8 @@
         }
       }
 
-      // Layer 2: Read-only React Fiber walk on the node, its attachment button & card
-      const startNodes = Array.from(new Set([node, node.closest?.('button'), card].filter(Boolean)));
+      // Layer 2: Read-only React Fiber walk on the node, its direct parent, attachment button & card
+      const startNodes = Array.from(new Set([node, node.parentElement, node.closest?.('button'), card].filter(Boolean)));
       for (let s = 0; s < startNodes.length && (!bestDisk || !bestMemory); s++) {
         const directProps = safeReadReactProps(startNodes[s]);
         const fromDirect = extractHdCandidateFromProps(directProps, attachmentIdHint);
@@ -817,19 +819,35 @@
       // Layer 1 fallback: match recently captured File from change/paste/drop by filename/label or composer index
       const labelHint = extractChipFilenameHint(node, card);
       const effectiveKind = detectedKind || (USER_VIDEO_EXT.test(labelHint) ? 'video' : (preferKind || ''));
+      const hasExplicitNonMediaExt = /\.[a-z0-9]{1,8}$/i.test(labelHint) && !USER_VIDEO_EXT.test(labelHint) && !IMAGE.test(labelHint);
       if (!bestMemory || (effectiveKind === 'video' && bestMemory.mediaKind !== 'video')) {
+        let matchedCaptured = null;
         if (labelHint) {
-          const captured = findCapturedByName(labelHint, usedRecords, effectiveKind || null);
-          if (captured && (!effectiveKind || captured.mediaKind === effectiveKind)) {
-            bestMemory = { kind: 'file-capture', src: captured.objectUrl, name: captured.name, mediaKind: captured.mediaKind };
-            if (captured.mediaKind === 'video') detectedKind = 'video';
-          }
-        } else if (node.closest?.(COMPOSER) && typeof findCapturedByIndex === 'function') {
-          const captured = findCapturedByIndex(itemIndexInScope, usedRecords, effectiveKind || null);
-          if (captured && (!effectiveKind || captured.mediaKind === effectiveKind)) {
-            bestMemory = { kind: 'file-capture', src: captured.objectUrl, name: captured.name, mediaKind: captured.mediaKind };
-            if (captured.mediaKind === 'video') detectedKind = 'video';
-          }
+          const byName = findCapturedByName(labelHint, usedRecords, effectiveKind || null);
+          if (byName && (!effectiveKind || byName.mediaKind === effectiveKind)) matchedCaptured = byName;
+        }
+        // Fallback to sequential composer index when filename is absent, ellipsized, duration-only, or display-labeled
+        // (strictly skip non-media document chips like report.pdf and require either <img>/<video> or video signal)
+        const allowIndexFallback = Boolean(
+          !matchedCaptured
+          && !hasExplicitNonMediaExt
+          && node.closest?.(COMPOSER)
+          && typeof findCapturedByIndex === 'function'
+          && (node.tagName === 'IMG' || node.tagName === 'VIDEO' || effectiveKind === 'video')
+        );
+        if (allowIndexFallback) {
+          const byIdx = findCapturedByIndex(itemIndexInScope, usedRecords, effectiveKind || null);
+          if (byIdx && (!effectiveKind || byIdx.mediaKind === effectiveKind)) matchedCaptured = byIdx;
+        }
+        if (matchedCaptured) {
+          bestMemory = {
+            kind: 'file-capture',
+            src: matchedCaptured.objectUrl,
+            name: matchedCaptured.name,
+            mediaKind: matchedCaptured.mediaKind,
+            ...(Number.isFinite(matchedCaptured.size) ? { bytes: matchedCaptured.size } : {})
+          };
+          if (matchedCaptured.mediaKind === 'video') detectedKind = 'video';
         }
       }
     } catch { /* Never break host interaction on probe failure. */ }
@@ -861,20 +879,26 @@
     }
     const cleanAlt = isMeaningfulAlt(img.alt) ? img.alt.trim() : '';
     const baseName = cleanAlt || (img.title || '').trim() || (img.alt || '').trim();
+    const imgCard = img.closest(ATTACHMENT_CARD);
     const isVideoPosterImg = img.getAttribute('data-testid') === 'user-message-video-preview'
-      || /^video$/i.test(String(img.alt || '').trim());
-    const hd = inspectAttachmentHd(img, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, imgIndexInScope, isVideoPosterImg ? 'video' : 'image');
+      || Boolean(img.closest('[data-testid="user-message-video-preview"]'))
+      || imgCard?.getAttribute?.('data-attachment-kind') === 'video'
+      || /^video$/i.test(String(img.alt || '').trim())
+      || USER_VIDEO_EXT.test(baseName);
+    const imgPreferKind = isVideoPosterImg ? 'video' : (IMAGE.test(baseName) ? 'image' : null);
+    const hd = inspectAttachmentHd(img, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, imgIndexInScope, imgPreferKind);
     const mem = hd?.memory || null;
     const disk = hd?.disk || null;
     const resolvedKind = (hd?.mediaKind === 'video' || mem?.mediaKind === 'video' || disk?.mediaKind === 'video') ? 'video' : 'image';
     if (resolvedKind === 'video') {
-      const vidName = cleanAlt || mem?.name || disk?.name || extractChipFilenameHint(img, img.closest(ATTACHMENT_CARD)) || 'video.mp4';
+      const vidName = cleanAlt || mem?.name || disk?.name || extractChipFilenameHint(img, imgCard) || 'video.mp4';
       const posterSrc = isSafeMemoryImageUrl(src) ? src : '';
       if (mem && mem.src && isSafeMemoryVideoUrl(mem.src)) {
         return {
           name: vidName,
           src: mem.src,
           fallbackSrc: mem.src,
+          ...(Number.isFinite(mem.bytes) ? { bytes: mem.bytes } : {}),
           ...(posterSrc ? { posterSrc } : {}),
           ...(disk && canReadFiles() ? { revealPath: disk.path } : {}),
           isUpload: true,
@@ -901,6 +925,7 @@
         name: cleanAlt || mem.name || disk?.name || baseName,
         src: mem.src,
         fallbackSrc: mem.src,
+        ...(Number.isFinite(mem.bytes) ? { bytes: mem.bytes } : {}),
         ...(disk && canReadFiles() ? { revealPath: disk.path } : {}),
         isUpload: true,
         hdSource: mem.kind,
@@ -925,11 +950,7 @@
     if (!node || node.nodeType !== 1) return null;
     if (node.closest('[data-testid*="avatar" i],[class*="avatar" i]')) return null;
     const card = node.closest(ATTACHMENT_CARD) || node;
-    const posterImg = node.tagName === 'IMG' ? node : (node.querySelector ? node.querySelector('img') : null);
-    if (posterImg) {
-      return uploadItem(posterImg, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope);
-    }
-    // Direct <video> element inside user message or composer
+    // Direct <video> element inside user message or composer takes priority over any auxiliary icon <img>
     const vidEl = node.tagName === 'VIDEO' ? node : (node.querySelector ? node.querySelector('video') : null);
     if (vidEl) {
       const rawSrc = vidEl.currentSrc || vidEl.getAttribute('src') || vidEl.querySelector?.('source')?.getAttribute?.('src') || '';
@@ -950,6 +971,10 @@
         };
       }
     }
+    const posterImg = node.tagName === 'IMG' ? node : (node.querySelector ? node.querySelector('img') : null);
+    if (posterImg) {
+      return uploadItem(posterImg, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope);
+    }
     // Non-<img> video attachment chip (Ade file pill without poster, DQb chat-composer-attachment, A2d videocam icon button)
     const labelHint = extractChipFilenameHint(node, card);
     const hasVideoExtText = USER_VIDEO_EXT.test(labelHint);
@@ -969,6 +994,7 @@
         name: vidName,
         src: mem.src,
         fallbackSrc: mem.src,
+        ...(Number.isFinite(mem.bytes) ? { bytes: mem.bytes } : {}),
         ...(disk && canReadFiles() ? { revealPath: disk.path } : {}),
         isUpload: true,
         hdSource: mem.kind,
@@ -1682,9 +1708,10 @@
       panel.dataset.fallback = '';
       const ext = item.name.includes('.') ? item.name.split('.').pop().toUpperCase() : '';
       const why = reasonMessage(t, data);
-      panel.append(element('strong', [ext, sizeText(data?.bytes)].filter(Boolean).join(' · ')), element('span', why));
+      panel.append(element('strong', [ext, sizeText(data?.bytes ?? item.bytes)].filter(Boolean).join(' · ')), element('span', why));
       stage.append(panel);
-      external.hidden = !item.path || (!data?.ok && data?.reason !== 'image_too_large' && data?.reason !== 'corrupt_or_mismatch');
+      const hasExternalPath = Boolean(item.path || item.revealPath);
+      external.hidden = !hasExternalPath || (data && !data.ok && data.reason !== 'image_too_large' && data.reason !== 'corrupt_or_mismatch');
     }
 
     function show(position) {
@@ -1724,7 +1751,7 @@
 
     function display(item, data) {
       actionPath = data?.uri || item.path || item.revealPath;
-      info.textContent = sizeText(data?.bytes);
+      info.textContent = sizeText(data?.bytes ?? item.bytes);
       const isLoopbackVideo = data?.kind === 'video' && data.ok && /^[a-f0-9]{64}$/.test(data.ticket)
         && /^http:\/\/127\.0\.0\.1:\d+\/media\/[0-9a-f]{64}$/.test(data.url) && data.url.endsWith('/' + data.ticket);
       const memVideoSrc = item.mediaKind === 'video'
@@ -1772,7 +1799,7 @@
         if (media !== node) return;
         const w = node.naturalWidth || node.videoWidth;
         const h = node.naturalHeight || node.videoHeight;
-        info.textContent = [w && h ? (w + ' × ' + h) : '', sizeText(data?.bytes)].filter(Boolean).join(' · ');
+        info.textContent = [w && h ? (w + ' × ' + h) : '', sizeText(data?.bytes ?? item.bytes)].filter(Boolean).join(' · ');
         nav.hidden = false;
         videoTools.hidden = !isVideo;
         vbar.hidden = !isVideo;
@@ -2305,9 +2332,11 @@
       const unused = capturedList.filter(r => (!usedRecords || !(usedRecords instanceof Set) || !usedRecords.has(r))
         && (!preferredKind || r.mediaKind === preferredKind));
       if (!unused.length) return null;
-      const pick = (Number.isInteger(idx) && idx >= 0 && idx < unused.length)
-        ? unused[idx]
-        : unused[unused.length - 1];
+      // When iterating DOM units in order with a shared usedRecords Set, prior items have already been
+      // consumed from `unused`, so taking unused[0] preserves exact 1-to-1 ordering across mixed image+video batches.
+      const pick = (usedRecords instanceof Set)
+        ? unused[0]
+        : ((Number.isInteger(idx) && idx >= 0 && idx < unused.length) ? unused[idx] : unused[unused.length - 1]);
       if (pick && usedRecords instanceof Set) usedRecords.add(pick);
       return pick || null;
     }
@@ -3411,8 +3440,19 @@
       // Unified user-uploaded image + video gallery handling across composer (Ade/DQb) and sent messages (A2d)
       const userScope = target.closest(USER + ',' + COMPOSER);
       if (userScope) {
-        const clickedAttachUnit = target.closest('[data-testid="input-attachment"],[data-testid="chat-composer-attachment"]')
-          || (target.closest('[data-testid="user-message-media-scroll"]') ? target.closest('button') : null);
+        const resolveAttachmentUnit = (el) => {
+          if (!el || !el.closest) return null;
+          const cardUnit = el.closest('[data-testid="input-attachment"],[data-testid="chat-composer-attachment"],[data-attachment-id],.composer-attachment');
+          if (cardUnit && cardUnit.closest(USER + ',' + COMPOSER) === userScope) return cardUnit;
+          if (el.closest('[data-testid="user-message-media-scroll"]')) {
+            const btn = el.closest('button');
+            if (btn && btn.closest(USER + ',' + COMPOSER) === userScope) return btn;
+          }
+          const videoWrap = el.closest('[data-testid="user-message-video-preview"]');
+          if (videoWrap && videoWrap.closest(USER + ',' + COMPOSER) === userScope) return videoWrap;
+          return null;
+        };
+        const clickedAttachUnit = resolveAttachmentUnit(target);
         const clickedMediaNode = (target.tagName === 'IMG' || target.tagName === 'VIDEO') ? target : clickedAttachUnit;
         if (clickedMediaNode) {
           const units = [];
@@ -3422,9 +3462,7 @@
             const elNode = candidates[i];
             if (elNode.closest(USER + ',' + COMPOSER) !== userScope) continue;
             if (elNode.closest(ATTACHMENT_ACTION_IGNORE)) continue;
-            const ownerUnit = elNode.closest('[data-testid="input-attachment"],[data-testid="chat-composer-attachment"]')
-              || (elNode.closest('[data-testid="user-message-media-scroll"]') ? elNode.closest('button') : null)
-              || elNode;
+            const ownerUnit = resolveAttachmentUnit(elNode) || elNode;
             if (seenCards.has(ownerUnit)) continue;
             seenCards.add(ownerUnit);
             units.push(ownerUnit);

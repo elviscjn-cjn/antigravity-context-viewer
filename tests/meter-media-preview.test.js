@@ -2352,3 +2352,184 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   const revokedCount = await evaluate('(() => { window.__viewer.dispose(); return window.__revokedUrls.length; })()');
   assert.ok(revokedCount >= 3, `dispose() must revoke all video object URLs (revoked=${revokedCount})`);
 });
+
+test('Chromium: user-uploaded video review regressions (mixed sequential pairing, ellipsized labels, data-attachment-id, play icon overlay, generic-alt poster, fallback revealPath & byte size)', { timeout: 45000 }, async t => {
+  const page = await require('./isolated-browser').openTestBrowser(t, profile.homeDir);
+  if (!page) return;
+  const { evaluate, click, waitFor, key } = page;
+  const sampleB64 = await evaluate('(' + async function recordShortClip2() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 90;
+    const ctx = canvas.getContext('2d');
+    const stream = canvas.captureStream(20);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' });
+    const out = new Promise(resolve => {
+      rec.ondataavailable = async ev => {
+        const buf = await ev.data.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        resolve(btoa(bin));
+      };
+    });
+    rec.start();
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 ? '#e0a028' : '#338ced';
+      ctx.fillRect(0, 0, 160, 90);
+      await new Promise(r => setTimeout(r, 40));
+    }
+    rec.stop();
+    stream.getTracks().forEach(tr => tr.stop());
+    return out;
+  }.toString() + ')()');
+
+  await evaluate(fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8'));
+  await evaluate('window.__sampleB64=' + JSON.stringify(sampleB64) + ';');
+
+  await evaluate('(' + function setupRegressionFixture() {
+    const decodeSampleBytes = () => {
+      const bin = atob(window.__sampleB64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    };
+    const posterPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const photoSvg = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#2fbf71"/></svg>');
+
+    document.body.innerHTML = `
+      <div class="surface-composer" id="comp-mixed" style="padding:12px;">
+        <div data-testid="input-attachment" id="m-img" style="display:inline-block;width:60px;height:40px;"><img alt="preview" src="${photoSvg}" style="width:40px;height:40px;"></div>
+        <div data-testid="input-attachment" id="m-vid1" aria-label="video" style="display:inline-block;width:90px;height:40px;"><span>Clip 0:12</span></div>
+        <div data-testid="input-attachment" id="m-vid2" aria-label="video" style="display:inline-block;width:90px;height:40px;"><span>Clip 0:24</span></div>
+        <div data-attachment-id="custom-v-99" id="m-custom" style="display:inline-block;width:100px;height:40px;"><span>custom_att.webm</span></div>
+        <div data-testid="input-attachment" id="m-pdf" style="display:inline-block;width:90px;height:40px;"><span>notes.pdf</span></div>
+        <input id="m-picker" type="file" multiple>
+      </div>
+
+      <div class="surface-composer" id="comp-generic-poster" style="padding:12px;">
+        <div data-testid="input-attachment" id="g-vid-poster" style="display:inline-block;width:60px;height:40px;">
+          <img id="g-vid-img" alt="attachment" src="${posterPng}" style="width:40px;height:40px;">
+        </div>
+        <input id="g-picker" type="file">
+      </div>
+
+      <section data-testid="user-message" id="sent-overlay-msg" style="padding:12px;">
+        <div data-testid="user-message-video-preview" id="sent-overlay-wrap" style="position:relative;width:120px;height:48px;">
+          <img id="sent-overlay-img" alt="video" src="${posterPng}" style="width:48px;height:48px;display:inline-block;">
+          <span id="sent-play-badge" style="position:absolute;left:56px;top:6px;width:48px;height:32px;display:inline-block;">PLAY</span>
+        </div>
+      </section>
+
+      <section data-testid="user-message" id="sent-bad-codec-msg" style="padding:12px;">
+        <div data-testid="user-message-video-preview" id="sent-bad-wrap" style="width:80px;height:48px;">
+          <img id="sent-bad-img" alt="video" src="${posterPng}" style="width:48px;height:48px;">
+        </div>
+      </section>
+    `;
+
+    // Custom [data-attachment-id] node with Fiber inlineData
+    document.getElementById('m-custom').__reactFiber$test = {
+      memoizedProps: {
+        attachment: {
+          id: 'custom-v-99',
+          mimeType: 'video/webm',
+          name: 'custom_att.webm',
+          payload: { case: 'inlineData', value: decodeSampleBytes() }
+        }
+      },
+      return: null
+    };
+
+    // Sent video wrapper holding Fiber on parent div (not on child <img>) + play icon sibling
+    document.getElementById('sent-overlay-wrap').__reactFiber$test = {
+      memoizedProps: {
+        mediaItem: {
+          mimeType: 'video/webm',
+          description: 'overlay_click.webm',
+          payload: { case: 'inlineData', value: decodeSampleBytes() }
+        }
+      },
+      return: null
+    };
+
+    // Unplayable memory video with revealPath -> fallback must still expose .external button & byte size
+    const invalidMp4Bytes = new Uint8Array(2048);
+    invalidMp4Bytes[4] = 0x66; invalidMp4Bytes[5] = 0x74; invalidMp4Bytes[6] = 0x79; invalidMp4Bytes[7] = 0x70;
+    document.getElementById('sent-bad-wrap').__reactFiber$test = {
+      memoizedProps: {
+        mediaItem: {
+          mimeType: 'video/mp4',
+          description: 'hevc_clip.mov',
+          uri: 'file:///C:/fake/hevc_clip.mov',
+          payload: { case: 'inlineData', value: invalidMp4Bytes }
+        }
+      },
+      return: null
+    };
+
+    window.__viewer2 = AGMediaLightbox.createMediaLightbox({
+      t: k => k,
+      listSiblings: async () => ({ ok: false }),
+      readMedia: async () => ({ ok: false, reason: 'unavailable' })
+    });
+    window.__viewer2.start();
+    window.lbRoot = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot || null;
+
+    // Capture 1 image + 2 videos sequentially
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'photo_zero.png', { type: 'image/png' }));
+    dt.items.add(new File([decodeSampleBytes()], 'first_clip.webm', { type: 'video/webm' }));
+    dt.items.add(new File([decodeSampleBytes()], 'second_clip.webm', { type: 'video/webm' }));
+    const picker = document.getElementById('m-picker');
+    picker.files = dt.files;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  }.toString() + ')()');
+
+  // 1) Mixed batch with non-matching chip labels ("Clip 0:12", "Clip 0:24"): must pair strictly in order (first_clip then second_clip), NEVER swapped!
+  await click('document.getElementById("m-vid1")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  const v1 = await evaluate('({ title: lbRoot().querySelector("header strong").textContent, info: lbRoot().querySelector(".info").textContent })');
+  assert.equal(v1.title, 'first_clip.webm', 'First video chip must pair with first_clip.webm, not second_clip.webm');
+  assert.match(v1.info, /160 × 90 · \d/, 'In-memory video info must include dimensions AND byte size');
+  await key('ArrowRight');
+  await waitFor('lbRoot()?.querySelector("header strong")?.textContent === "second_clip.webm"');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 2) Clicking non-video PDF chip must still NOT open lightbox even with index fallback enabled
+  await click('document.getElementById("m-pdf")');
+  assert.equal(await evaluate('Boolean(lbRoot())'), false, 'notes.pdf must never hijack captured video via index fallback');
+
+  // 3) Clicking [data-attachment-id] node without data-testid="chat-composer-attachment" must open playable <video>
+  await click('document.getElementById("m-custom")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'custom_att.webm');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 4) Clicking play badge overlay inside [data-testid="user-message-video-preview"] (with Fiber on wrapper div) must open playable <video>
+  await click('document.getElementById("sent-play-badge")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'overlay_click.webm');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 5) Unplayable memory video with revealPath -> fallback must expose .external button and show byte size
+  await click('document.getElementById("sent-bad-img")');
+  await waitFor('Boolean(lbRoot()?.querySelector("[data-fallback]"))');
+  const fb = await evaluate('({ extHidden: lbRoot().querySelector(".external").hidden, fbText: lbRoot().querySelector("[data-fallback]").textContent })');
+  assert.equal(fb.extHidden, false, 'Fallback card for unplayable memory video with revealPath must keep external-open button visible');
+  assert.match(fb.fbText, /2\.0 KiB/, 'Fallback card must include memory video byte size');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 6) Composer video poster <img> with generic alt="attachment" (no Fiber, only Layer 1 video capture) must open <video>, NOT static <img>
+  await evaluate('(() => { window.__viewer2.dispose(); window.__viewer2.start(); const bin = atob(window.__sampleB64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const dt = new DataTransfer(); dt.items.add(new File([u], "generic_alt_video.webm", { type: "video/webm" })); const p = document.getElementById("g-picker"); p.files = dt.files; p.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  await click('document.getElementById("g-vid-img")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'generic_alt_video.webm');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+  await evaluate('window.__viewer2.dispose()');
+});
