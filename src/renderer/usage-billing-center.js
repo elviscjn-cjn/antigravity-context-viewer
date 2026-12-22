@@ -30,6 +30,16 @@ function createUsageBillingCenter(deps) {
     if (!Number.isFinite(num)) return '0';
     return num.toLocaleString(locale(), { maximumFractionDigits: 2 });
   };
+  const compactTokens = n => {
+    const num = Number(n);
+    if (!Number.isFinite(num)) return '0';
+    const abs = Math.abs(num);
+    if (abs >= 1e12) return Number((num / 1e12).toFixed(2)) + 'T';
+    if (abs >= 1e9) return Number((num / 1e9).toFixed(2)) + 'B';
+    if (abs >= 1e6) return Number((num / 1e6).toFixed(2)) + 'M';
+    if (abs >= 1e3) return Number((num / 1e3).toFixed(1)) + 'K';
+    return amount(num);
+  };
   const usd = n => {
     if (n == null || n === '') return '—';
     const num = Number(n);
@@ -1244,7 +1254,7 @@ function createUsageBillingCenter(deps) {
       errEl.hidden = !s.error;
       errEl.textContent = s.error ? tr('error') : '';
     };
-    const stats = a => amount(a.tokens) + ' Token · ' + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
+    const stats = a => compactTokens(a.tokens) + ' Token · ' + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
     const groupLabel = g => tr(g === 'source' ? 'source' : g);
     const isUnstartedFull = w => !w.shared && w.fullUnstarted === true;
     function capHintFor(poolKey) {
@@ -1607,7 +1617,7 @@ function createUsageBillingCenter(deps) {
           return `<div class="chat" data-chat="${esc(a.id)}"><button type="button" class="chat-row chat-grid" data-action="chat:${esc(a.id)}" aria-expanded="${open}">
             <span class="chat-name">${chevRight}<span>${esc(a.title || tr('untitled'))}</span></span>
             <span class="num">${pctText(pctOf(a.calls, 'five'))}</span><span class="num">${pctText(pctOf(a.calls, 'week'))}</span>
-            <span class="num">${a.cost != null ? (a.missing ? '≥ ' : '') + usd(a.cost) : amount(a.tokens) + ' Token'}</span></button>
+            <span class="num"${a.cost == null ? ` title="${esc(amount(a.tokens))} Token"` : ''}>${a.cost != null ? (a.missing ? '≥ ' : '') + usd(a.cost) : compactTokens(a.tokens) + ' Token'}</span></button>
             <div class="chat-detail" ${open ? '' : 'hidden'}><dl class="kv">
               <dt>${tr('models')}</dt><dd>${shares(a.calls, r => family(r.model), k => k)}</dd>
               <dt>${tr('reasoning')}</dt><dd>${shares(a.calls, r => r.effort, k => tr(k))}</dd>

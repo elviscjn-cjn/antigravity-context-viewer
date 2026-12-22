@@ -458,7 +458,7 @@ test('3. 定制主题日历浮层 Popover：零原生 date 输入、语言年月
   ctrl.destroy();
 });
 
-test('4. 分时段折线交互重塑：竖向虚线准星、高亮微光环、悬浮详情小卡、边界翻转与点击锁定/解锁', () => {
+test('4. 分时段折线交互重塑：竖向虚线准星、高亮微光环、悬浮详情小卡、边界翻转与平滑悬停追随', () => {
   const { ctrl, get, all } = mountMockHeatmap(buildFixtureData(), { lang: 'zh-CN' });
   get('[data-om-v-subview="daily_slots_line"]').click();
 
@@ -467,10 +467,12 @@ test('4. 分时段折线交互重塑：竖向虚线准星、高亮微光环、�
   assert.ok(cross, '应渲染竖向虚线准星');
   assert.ok(cross.getAttribute('stroke-dasharray'), '准星应为虚线');
   assert.ok(tooltip, '应渲染悬浮详情小卡');
+  assert.equal(tooltip.classList.contains('is-visible'), false, '初始未悬停时不常驻遮挡曲线');
 
   // 悬停最左时段 00–06：小卡位于右侧
   const slot0 = get('[data-qa-inspect="0"]');
   slot0.fire('mouseenter');
+  assert.equal(tooltip.classList.contains('is-visible'), true);
   assert.equal(cross.getAttribute('x1'), cross.getAttribute('x2'));
   assert.equal(tooltip.getAttribute('data-placement'), 'right');
   assert.equal(get('[data-qa-tip-title="true"]').textContent, '00–06');
@@ -485,28 +487,26 @@ test('4. 分时段折线交互重塑：竖向虚线准星、高亮微光环、�
   assert.equal(tooltip.getAttribute('data-placement'), 'left');
   assert.equal(get('[data-qa-tip-title="true"]').textContent, '18–24');
 
-  // 点击 12–18 固定准星，再次悬停其他时段或离开图表不解除锁定
+  // 点击 12–18 查看后不锁死悬停，鼠标移到其他时段立即追随
   const slot2 = get('[data-qa-inspect="2"]');
-  slot2.click();
-  assert.equal(tooltip.getAttribute('data-pinned'), 'true');
-  assert.equal(get('[data-qa-pinned-badge="true"]').hidden, false);
-  assert.equal(get('[data-qa-tip-title="true"]').textContent, '12–18');
-
-  slot0.fire('mouseenter');
-  assert.equal(get('[data-qa-tip-title="true"]').textContent, '12–18', '锁定后移动鼠标不应跳走');
-  get('[data-qa-chart="compare"]').fire('mouseleave');
-  assert.equal(tooltip.classList.contains('is-visible'), true, '锁定后离开图表小卡保持可见');
-
-  // 再次点击同一时段取消固定
   slot2.click();
   assert.equal(tooltip.getAttribute('data-pinned'), 'false');
   assert.equal(get('[data-qa-pinned-badge="true"]').hidden, true);
+  assert.equal(get('[data-qa-tip-title="true"]').textContent, '12–18');
 
-  // 再次固定后按 Escape 取消固定
-  slot2.click();
-  assert.equal(tooltip.getAttribute('data-pinned'), 'true');
+  slot0.fire('mouseenter');
+  assert.equal(get('[data-qa-tip-title="true"]').textContent, '00–06', '点击后移动鼠标必须立即追随新时段');
+
+  // 鼠标离开图表自动隐藏悬浮小卡与准星
+  get('[data-qa-chart-stage="true"]').fire('mouseleave');
+  assert.equal(tooltip.classList.contains('is-visible'), false, '离开图表后小卡自动收起');
+  assert.equal(cross.classList.contains('is-active'), false, '离开图表后准星自动隐藏');
+
+  // 键盘导航与 Escape 收起保持可用
+  slot2.fire('focus');
+  assert.equal(tooltip.classList.contains('is-visible'), true);
   slot2.fire('keydown', { key: 'Escape' });
-  assert.equal(tooltip.getAttribute('data-pinned'), 'false');
+  assert.equal(tooltip.classList.contains('is-visible'), false, '按 Escape 应立即收起悬浮小卡');
 
   // 切到跨日趋势模式也具备悬浮小卡、合计与准星
   get('[data-qa-mode="trend"]').click();
@@ -713,9 +713,9 @@ test('5. 真实无头 Chromium 双主题验收：零白框、零紫边、248px �
       const calClosedAfterPick = calPop.hidden;
       const pickedVal = dateBtn.value;
 
-      // 3. 点击并聚焦 12-18 时段热区，检查零白框、竖向虚线准星、悬浮小卡可见与不裁切
+      // 3. 悬停并点击 12-18 时段热区，检查零白框/蓝框、竖向虚线准星、悬浮小卡可见与不裁切
       const hit2 = document.querySelector('[data-qa-inspect="2"]');
-      hit2.focus();
+      hit2.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
       hit2.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await waitMs(160);
       const hit2Cs = getComputedStyle(hit2);
@@ -737,11 +737,12 @@ test('5. 真实无头 Chromium 双主题验收：零白框、零紫边、248px �
       const tipPinned = tipEl.getAttribute('data-pinned');
       const tip2InsideStage = tipRect2.left >= stageRect.left - 1 && tipRect2.right <= stageRect.right + 1;
 
-      // 切到最右时段 18-24 验证自动左翻避让右边界
+      // 悬停最右时段 18-24 验证点击不锁死且自动左翻避让右边界
       const hit3 = document.querySelector('[data-qa-inspect="3"]');
-      hit3.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      hit3.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
       await waitMs(160);
       const tipPlacement3 = tipEl.getAttribute('data-placement');
+      const tipTitle3 = document.querySelector('[data-qa-tip-title="true"]')?.textContent || '';
       const tipRect3 = tipEl.getBoundingClientRect();
       const tip3InsideStage = tipRect3.left >= stageRect.left - 1 && tipRect3.right <= stageRect.right + 1;
 
@@ -782,6 +783,7 @@ test('5. 真实无头 Chromium 双主题验收：零白框、零紫边、248px �
         tipPinned,
         tip2InsideStage,
         tipPlacement3,
+        tipTitle3,
         tip3InsideStage
       };
     })()`);
@@ -820,9 +822,10 @@ test('5. 真实无头 Chromium 双主题验收：零白框、零紫边、248px �
     assert.ok(Boolean(dark.crossDash));
     assert.equal(dark.crossIsPurple, false);
     assert.equal(dark.tipVisible, true);
-    assert.equal(dark.tipPinned, 'true');
+    assert.equal(dark.tipPinned, 'false');
     assert.equal(dark.tip2InsideStage, true);
     assert.equal(dark.tipPlacement3, 'left');
+    assert.equal(dark.tipTitle3, '18–24');
     assert.equal(dark.tip3InsideStage, true);
 
     const light = await inspectTheme('light');

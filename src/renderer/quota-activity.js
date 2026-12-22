@@ -594,10 +594,28 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     return globalThis.__AG_T_FOR_LANG__?.(st.lang, full, vars) || key;
   };
   const isolate = s => st.lang === 'ar' ? '\u2066' + s + '\u2069' : s;
-  const pct = n => Number.isFinite(n) ? isolate(Number(n.toFixed(6)) + '%') : '—';
+  const exactPct = n => Number.isFinite(n) ? isolate(Number(n.toFixed(6)) + '%') : '—';
+  const pct = n => {
+    if (!Number.isFinite(n)) return '—';
+    const abs = Math.abs(n);
+    if (abs === 0) return isolate('0%');
+    if (abs < 0.01) return isolate(Number(n.toPrecision(2)) + '%');
+    if (abs >= 1000) return isolate(Number(n.toFixed(1)) + '%');
+    return isolate(Number(n.toFixed(2)) + '%');
+  };
   const compactPct = n => Number.isFinite(n)
-    ? isolate((n >= 100 ? Number(n.toFixed(1)) : Number(n.toFixed(2))) + '%')
+    ? isolate((Math.abs(n) >= 100 ? Number(n.toFixed(1)) : Number(n.toFixed(2))) + '%')
     : '—';
+  const exactToken = n => Number.isFinite(n) ? isolate(n.toLocaleString(st.lang, { maximumFractionDigits: 1 })) : '—';
+  const compactToken = n => {
+    if (!Number.isFinite(n)) return '—';
+    const abs = Math.abs(n);
+    if (abs >= 1e12) return isolate(Number((n / 1e12).toFixed(2)) + 'T');
+    if (abs >= 1e9) return isolate(Number((n / 1e9).toFixed(2)) + 'B');
+    if (abs >= 1e6) return isolate(Number((n / 1e6).toFixed(2)) + 'M');
+    if (abs >= 1e3) return isolate(Number((n / 1e3).toFixed(1)) + 'K');
+    return isolate(n.toLocaleString(st.lang, { maximumFractionDigits: 1 }));
+  };
   const period = i => [t('night'), t('morning'), t('afternoon'), t('evening')][i];
   const times = () => ['00–06', '06–12', '12–18', '18–24'].map(isolate);
   const dayKey = (dt, i) => omHmFormatYmd(omHmAddDays(dt, i));
@@ -632,10 +650,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     return out;
   };
   const isLine = () => st.range === 'day' && st.subviews.day === 'daily_slots_line';
-  const value = n => isQuota() ? pct(n) : Number.isFinite(n) ? n.toLocaleString(st.lang) : '—';
-  const readoutValue = n => isQuota()
-    ? compactPct(n)
-    : (Number.isFinite(n) ? isolate(n.toLocaleString(st.lang, { maximumFractionDigits: 1 })) : '—');
+  const value = n => isQuota() ? pct(n) : compactToken(n);
+  const readoutValue = n => isQuota() ? compactPct(n) : compactToken(n);
+  const exactReadout = n => isQuota() ? exactPct(n) : exactToken(n);
 
   const isSamplingExplicitlyOff = () => {
     if (typeof st.opts.scheduledQuotaSnapshotEnabled === 'boolean') {
@@ -722,13 +739,20 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const first = Object.keys(daily())
       .filter(k => k <= norm.todayStr && omQuotaClampDailyPp(daily()[k]?.totalPp) !== null)
       .sort()[0];
-    return { ...norm, earliestDate: first || norm.todayStr, hasFirstUse: Boolean(first) };
+    return {
+      ...norm,
+      tokenEarliestDate: norm.hasFirstUse ? norm.earliestDate : '',
+      earliestDate: first || norm.todayStr,
+      hasFirstUse: Boolean(first)
+    };
   }
 
   // The native grids span complete calendar weeks or months. Use the same
   // bounds for the arrows, visible cells and totals, including a partial last week.
+  // Keep daily_classic on the native left-aligned 52-week annual window so its month
+  // axis matches Token Total verbatim.
   function quotaWindow(todayDt, first, firstDate) {
-    if (!isQuota() || (st.range !== 'week' && (st.range !== 'day' || isLine()))) return null;
+    if (!isQuota() || (st.range !== 'week' && (st.range !== 'day' || isLine() || st.subviews.day === 'daily_classic'))) return null;
     const weekly = st.range === 'week';
     const calendar = !weekly && st.subviews.day === 'daily_2';
     const weeks = weekly ? (st.subviews.week === 'weekly_2' ? 16 : 10)
@@ -1031,7 +1055,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const amount = week
       ? (day ? omQuotaClampDailyPp(day.totalPp) : null)
       : (vals.some(Number.isFinite) ? vals.reduce((sum, v) => sum + (v || 0), 0) : null);
-    node(head, 'strong', '', value(amount));
+    const totalEl = node(head, 'strong', '', value(amount));
+    if (Number.isFinite(amount)) {
+      const exactTotal = exactReadout(amount);
+      if (exactTotal !== totalEl.textContent) totalEl.title = exactTotal;
+    }
     if (day?.estimated || day?.resetCrossed) head.setAttribute('data-qa-has-badges', 'true');
     if (day?.estimated) node(head, 'span', 'om-qa-note', t('estimated')).setAttribute('data-quota-estimated', 'true');
     if (day?.resetCrossed) node(head, 'span', 'om-qa-note', t('reset')).setAttribute('data-quota-reset', 'true');
@@ -1042,7 +1070,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       slot.setAttribute('data-quota-slot', String(i));
       node(slot, 'span', '', period(i) + ' ' + ranges[i]);
       const meta = day?.slots?.find(s => s.slotIdx === i);
-      node(slot, 'strong', '', (meta?.estimated ? '≈ ' : '') + value(v) + (meta?.resetCrossed ? ' · ' + t('reset') : ''));
+      const slotValEl = node(slot, 'strong', '', (meta?.estimated ? '≈ ' : '') + value(v) + (meta?.resetCrossed ? ' · ' + t('reset') : ''));
+      if (Number.isFinite(v)) {
+        const exactSlot = exactReadout(v);
+        if (exactSlot !== value(v)) slotValEl.title = exactSlot;
+      }
       const track = node(slot, 'div', 'om-qa-track');
       node(track, 'i').style.width = (peak && Number.isFinite(v) && v > 0 ? Math.min(100, v * 100 / peak) : 0) + '%';
     });
@@ -1736,9 +1768,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const last = labels.length - 1;
     const targets = [];
     let activeIdx = trend ? last : 0;
-    let pinnedIdx = null;
 
-    // 指针交互会话级几何矩形缓存：首次进入/测量后复用，仅在 scroll / resize 时失效，避免悬停扫描逐帧回流
+    // Session-scoped geometry cache: only cache once mounted with a live non-zero rect,
+    // invalidating on scroll, resize, or container ResizeObserver changes.
     const winRef = typeof window !== 'undefined' ? window : null;
     let cachedStageRect = null;
     let cachedTipSize = null;
@@ -1747,6 +1779,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     let pendingMoveIdx = null;
     let lastTipX = 12;
     let lastTipY = 12;
+    let stageResizeObserver = null;
 
     const invalidateGeomCache = () => {
       geomDirty = true;
@@ -1757,13 +1790,21 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const readStageRect = () => {
       if (!geomDirty && cachedStageRect) return cachedStageRect;
       const raw = chartStage.getBoundingClientRect?.();
-      const stageW = (raw && Number.isFinite(raw.width) && raw.width > 0) ? raw.width : width;
-      const stageH = (raw && Number.isFinite(raw.height) && raw.height > 0) ? raw.height : 235;
-      const stageL = (raw && Number.isFinite(raw.left)) ? raw.left : 0;
-      const stageT = (raw && Number.isFinite(raw.top)) ? raw.top : 0;
-      cachedStageRect = { width: stageW, height: stageH, left: stageL, top: stageT };
-      geomDirty = false;
-      return cachedStageRect;
+      const hasLiveBox = Boolean(
+        chartStage.isConnected !== false
+        && raw && Number.isFinite(raw.width) && raw.width > 0
+        && Number.isFinite(raw.height) && raw.height > 0
+      );
+      const stageW = hasLiveBox ? raw.width : width;
+      const stageH = hasLiveBox ? raw.height : 235;
+      const stageL = (hasLiveBox && Number.isFinite(raw.left)) ? raw.left : 0;
+      const stageT = (hasLiveBox && Number.isFinite(raw.top)) ? raw.top : 0;
+      const measured = { width: stageW, height: stageH, left: stageL, top: stageT };
+      if (hasLiveBox) {
+        cachedStageRect = measured;
+        geomDirty = false;
+      }
+      return measured;
     };
 
     const readTipSize = (rowCount) => {
@@ -1772,10 +1813,16 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       }
       const raw = tooltip.getBoundingClientRect?.();
       const fallbackH = 50 + Math.max(1, rowCount) * 22;
-      const tipW = (raw && Number.isFinite(raw.width) && raw.width > 40) ? Math.min(280, Math.round(raw.width)) : 226;
-      const tipH = (raw && Number.isFinite(raw.height) && raw.height > 40) ? Math.round(raw.height) : fallbackH;
-      cachedTipSize = { width: tipW, height: tipH, rowCount };
-      return cachedTipSize;
+      const hasLiveTip = Boolean(
+        chartStage.isConnected !== false
+        && raw && Number.isFinite(raw.width) && raw.width > 40
+        && Number.isFinite(raw.height) && raw.height > 40
+      );
+      const tipW = hasLiveTip ? Math.min(280, Math.round(raw.width)) : 226;
+      const tipH = hasLiveTip ? Math.round(raw.height) : fallbackH;
+      const measured = { width: tipW, height: tipH, rowCount };
+      if (hasLiveTip) cachedTipSize = measured;
+      return measured;
     };
 
     const formatRelDelta = (val, refVal) => {
@@ -1790,17 +1837,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const syncPinVisual = () => {
-      const pinned = pinnedIdx !== null;
-      tooltip.setAttribute('data-pinned', String(pinned));
-      if (pinned) {
-        cross.classList.add('is-pinned');
-        tooltip.classList.add('is-pinned');
-      } else {
-        cross.classList.remove('is-pinned');
-        tooltip.classList.remove('is-pinned');
-      }
+      tooltip.setAttribute('data-pinned', 'false');
+      cross.classList.remove('is-pinned');
+      tooltip.classList.remove('is-pinned');
       const badge = tooltip.querySelector?.('[data-qa-pinned-badge="true"]');
-      if (badge) badge.hidden = !pinned;
+      if (badge) badge.hidden = true;
     };
 
     const positionTooltip = (i, rowCount) => {
@@ -1860,12 +1901,27 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
     };
 
+    const hideInspect = () => {
+      pendingMoveIdx = null;
+      tooltip.classList.remove('is-visible');
+      tooltip.style.transform = `translate3d(${lastTipX}px, ${lastTipY + 3}px, 0)`;
+      cross.classList.remove('is-active');
+      highlightPoints(-1);
+      syncPinVisual();
+    };
+
     const inspect = (i, opts = {}) => {
+      const showVisual = opts.visible !== false;
       activeIdx = i;
       cross.setAttribute('x1', x(i));
       cross.setAttribute('x2', x(i));
-      cross.classList.add('is-active');
-      highlightPoints(i);
+      if (showVisual) {
+        cross.classList.add('is-active');
+        highlightPoints(i);
+      } else {
+        cross.classList.remove('is-active');
+        highlightPoints(-1);
+      }
 
       tooltip.replaceChildren();
       tooltip.setAttribute('data-active-idx', String(i));
@@ -1876,19 +1932,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const pinBadge = node(tipHead, 'span', 'om-qa-tip-pin');
       pinBadge.setAttribute('data-qa-pinned-badge', 'true');
       pinBadge.setAttribute('aria-hidden', 'true');
-      const pinSvg = createSvgNode('svg');
-      pinSvg.setAttribute('viewBox', '0 0 12 12');
-      pinSvg.setAttribute('width', '10');
-      pinSvg.setAttribute('height', '10');
-      pinSvg.setAttribute('fill', 'none');
-      const pinCircle = createSvgNode('circle');
-      pinCircle.setAttribute('cx', '6');
-      pinCircle.setAttribute('cy', '6');
-      pinCircle.setAttribute('r', '3');
-      pinCircle.setAttribute('fill', 'currentColor');
-      pinSvg.appendChild(pinCircle);
-      pinBadge.appendChild(pinSvg);
-      pinBadge.hidden = pinnedIdx === null;
+      pinBadge.hidden = true;
 
       const tipList = node(tooltip, 'div', 'om-qa-tip-list');
       const displayLines = trend ? lines : active;
@@ -1919,8 +1963,13 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         const dotColor = strokeById.get(line.id) || ink[trend ? Number(line.id) : li] || 'currentColor';
         dot.style.background = dotColor;
 
-        const main = node(row, 'span', 'om-qa-tip-main', line.label + ' · ' + readoutValue(n));
+        const dispVal = readoutValue(n);
+        const main = node(row, 'span', 'om-qa-tip-main', line.label + ' · ' + dispVal);
         main.setAttribute('data-qa-reading', line.id);
+        if (Number.isFinite(n)) {
+          const exactVal = exactReadout(n);
+          if (exactVal !== dispVal) main.title = line.label + ' · ' + exactVal;
+        }
 
         if (!trend && refLineId && line.id !== refLineId && Number.isFinite(n)) {
           const delta = formatRelDelta(n, refVal);
@@ -1937,14 +1986,22 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
       if (trend) {
         const tipFoot = node(tooltip, 'div', 'om-qa-tip-foot');
-        node(tipFoot, 'strong', '', t('total') + ' · ' + readoutValue(total)).setAttribute('data-qa-total', i);
+        const totalDisp = readoutValue(total);
+        const totalEl = node(tipFoot, 'strong', '', t('total') + ' · ' + totalDisp);
+        totalEl.setAttribute('data-qa-total', i);
+        if (Number.isFinite(total)) {
+          const exactTotal = exactReadout(total);
+          if (exactTotal !== totalDisp) totalEl.title = t('total') + ' · ' + exactTotal;
+        }
         const day = isQuota() ? daily()[labels[i]] : null;
         if (day?.estimated) node(tipFoot, 'span', 'om-qa-note', t('estimated'));
         if (day?.resetCrossed) node(tipFoot, 'span', 'om-qa-note', t('reset'));
       }
 
-      if (opts.visible !== false) {
+      if (showVisual) {
         tooltip.classList.add('is-visible');
+      } else {
+        tooltip.classList.remove('is-visible');
       }
       syncPinVisual();
       positionTooltip(i, displayLines.length + (trend ? 1 : 0));
@@ -1966,35 +2023,31 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         'data-qa-inspect': i
       });
       targets.push(target);
+      target.addEventListener('mousedown', (ev) => {
+        ev?.preventDefault?.();
+      });
       target.addEventListener('mouseenter', () => {
-        if (pinnedIdx === null) inspect(i);
+        inspect(i);
       });
       target.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
-        if (pinnedIdx === i) {
-          pinnedIdx = null;
-          syncPinVisual();
-        } else {
-          pinnedIdx = i;
-          inspect(i);
-        }
+        inspect(i);
       });
       target.addEventListener('focus', () => {
-        if (pinnedIdx !== null) pinnedIdx = i;
         inspect(i);
+      });
+      target.addEventListener('blur', (ev) => {
+        if (ev?.relatedTarget && targets.includes(ev.relatedTarget)) return;
+        hideInspect();
       });
       target.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
-          if (pinnedIdx !== null) {
-            event.preventDefault();
-            pinnedIdx = null;
-            syncPinVisual();
-          }
+          event.preventDefault();
+          hideInspect();
           return;
         }
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          pinnedIdx = pinnedIdx === i ? null : i;
           inspect(i);
           return;
         }
@@ -2007,7 +2060,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     });
 
     const scheduleHoverInspect = (idx) => {
-      if (pinnedIdx !== null) return;
       const clamped = Math.max(0, Math.min(last, Number(idx) || 0));
       pendingMoveIdx = clamped;
       const raf = (winRef && typeof winRef.requestAnimationFrame === 'function')
@@ -2026,7 +2078,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         rafMoveId = 0;
         const targetIdx = pendingMoveIdx;
         pendingMoveIdx = null;
-        if (targetIdx === null || pinnedIdx !== null) return;
+        if (targetIdx === null) return;
         if (targetIdx !== activeIdx || !tooltip.classList.contains('is-visible')) {
           inspect(targetIdx);
         }
@@ -2034,11 +2086,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const onStagePointerEnter = () => {
+      invalidateGeomCache();
       readStageRect();
     };
 
     const onStagePointerMove = (ev) => {
-      if (pinnedIdx !== null) return;
       const stageRect = readStageRect();
       if (!stageRect || !(stageRect.width > 0)) return;
       const clientX = Number(ev?.clientX);
@@ -2048,23 +2100,27 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       scheduleHoverInspect(Math.max(0, Math.min(last, rawIdx)));
     };
 
+    const onStageLeave = () => {
+      hideInspect();
+    };
+
     chartStage.addEventListener('pointerenter', onStagePointerEnter);
     chartStage.addEventListener('pointermove', onStagePointerMove);
+    chartStage.addEventListener('mouseleave', onStageLeave);
+    svg.addEventListener('mouseleave', onStageLeave);
 
-    const onChartOutsideDown = (ev) => {
-      if (pinnedIdx === null) return;
-      const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
-      if (Array.isArray(path) && path.includes(chartStage)) return;
-      if (isNodeInside(chartStage, ev?.target)) return;
-      pinnedIdx = null;
-      syncPinVisual();
-    };
+    if (typeof ResizeObserver === 'function') {
+      try {
+        stageResizeObserver = new ResizeObserver(() => invalidateGeomCache());
+        stageResizeObserver.observe(chartStage);
+      } catch { }
+    }
+
     const rootNode = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
     const dismissTargets = new Set();
     if (rootNode && typeof rootNode.addEventListener === 'function') dismissTargets.add(rootNode);
     if (doc && typeof doc.addEventListener === 'function') dismissTargets.add(doc);
     for (const dt of dismissTargets) {
-      dt.addEventListener('pointerdown', onChartOutsideDown, true);
       dt.addEventListener('scroll', invalidateGeomCache, { passive: true, capture: true });
     }
     if (winRef && typeof winRef.addEventListener === 'function') {
@@ -2080,10 +2136,15 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         rafMoveId = 0;
       }
       pendingMoveIdx = null;
+      if (stageResizeObserver) {
+        try { stageResizeObserver.disconnect(); } catch { }
+        stageResizeObserver = null;
+      }
       try { chartStage.removeEventListener('pointerenter', onStagePointerEnter); } catch { }
       try { chartStage.removeEventListener('pointermove', onStagePointerMove); } catch { }
+      try { chartStage.removeEventListener('mouseleave', onStageLeave); } catch { }
+      try { svg.removeEventListener('mouseleave', onStageLeave); } catch { }
       for (const dt of dismissTargets) {
-        try { dt.removeEventListener('pointerdown', onChartOutsideDown, true); } catch { }
         try { dt.removeEventListener('scroll', invalidateGeomCache, true); } catch { }
       }
       if (winRef && typeof winRef.removeEventListener === 'function') {
@@ -2092,16 +2153,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       }
     };
 
-    svg.addEventListener('mouseleave', () => {
-      if (pinnedIdx === null) {
-        tooltip.classList.remove('is-visible');
-        tooltip.style.transform = `translate3d(${lastTipX}px, ${lastTipY + 3}px, 0)`;
-        cross.classList.remove('is-active');
-        highlightPoints(-1);
-      }
-    });
-
-    inspect(start, { visible: true });
+    inspect(start, { visible: false });
   }
 
   function capacity(parent) {
@@ -2565,7 +2617,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       if (!Number.isFinite(val)) return '—';
       const est = metaOrFlags?.estimated || metaOrFlags?.hasEstimated;
       const rst = metaOrFlags?.resetCrossed || metaOrFlags?.hasReset;
-      return (est ? '≈ ' : '') + isolate('+' + Number(val.toFixed(6)) + '%') + (rst ? ' · ' + t('reset') : '');
+      const barePct = pct(val).replace(/[\u2066\u2069]/g, '');
+      return (est ? '≈ ' : '') + isolate('+' + barePct) + (rst ? ' · ' + t('reset') : '');
     };
     const rulerTitle = (rawLabel) => {
       const rangeStr = omQuotaIsolateMath('10% – 10000%', st.lang);
@@ -2660,7 +2713,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       }
       const val = dayObj.tokens || 0;
       const mainRow = node(tipEl, 'div', 'om-hm-m-tip-main');
-      node(mainRow, 'span', 'om-hm-m-tip-val', formatAnnotated(val, dayObj));
+      const mainValEl = node(mainRow, 'span', 'om-hm-m-tip-val', formatAnnotated(val, dayObj));
+      const exactMain = exactPct(val);
+      if (exactMain !== pct(val)) mainValEl.title = exactMain;
       const mainSub = node(mainRow, 'span', 'om-hm-m-tip-sub');
       if (val === 0) {
         mainSub.textContent = omHmMonthT(st.lang, 'profile.month.zeroUsage');
@@ -2677,7 +2732,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       for (let si = 0; si < 4; si++) {
         const kv = node(kvGrid, 'div', 'om-hm-m-tip-kv');
         node(kv, 'span', 'om-hm-m-tip-k', slotRanges[si]);
-        node(kv, 'span', 'om-hm-m-tip-v', Number.isFinite(slotVals[si]) ? pct(slotVals[si]) : '—');
+        const sv = slotVals[si];
+        const kvValEl = node(kv, 'span', 'om-hm-m-tip-v', Number.isFinite(sv) ? pct(sv) : '—');
+        if (Number.isFinite(sv) && exactPct(sv) !== pct(sv)) kvValEl.title = exactPct(sv);
       }
       const subExtraL = extraLeft || (Number.isFinite(dayObj.subagentTokenSharePct) ? t('child') : '');
       const subExtraR = extraRight || (Number.isFinite(dayObj.subagentTokenSharePct) ? pct(dayObj.subagentTokenSharePct) : '');
