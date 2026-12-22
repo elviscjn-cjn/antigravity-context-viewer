@@ -3544,6 +3544,46 @@
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
+    @keyframes ag-cp-theme-sync-sweep {
+      0% { background-position: -65% 0; opacity: 0.72; }
+      55% { opacity: 1; }
+      100% { background-position: 165% 0; opacity: 0.72; }
+    }
+    #${COMPACT_ROOT_ID}:not([data-ag-split-flow="true"]) {
+      position: relative;
+      overflow-x: clip;
+    }
+    #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-top {
+      position: relative;
+      overflow-x: clip;
+    }
+    #${COMPACT_ROOT_ID}:not([data-ag-split-flow="true"])[data-theme-syncing="true"]::before,
+    #${COMPACT_ROOT_ID}[data-ag-split-flow="true"][data-theme-syncing="true"] > .ag-cp-part-top::before {
+      content: "";
+      position: sticky;
+      top: 0;
+      left: 0;
+      display: block;
+      width: 100%;
+      height: 2px;
+      margin-bottom: -2px;
+      z-index: 40;
+      pointer-events: none;
+      background-image: linear-gradient(90deg, transparent 0%, var(--ag-host-accent, #338CED) 42%, color-mix(in srgb, var(--ag-host-accent, #338CED) 78%, #ffffff) 52%, transparent 100%);
+      background-size: 55% 100%;
+      background-repeat: no-repeat;
+      background-position: -60% 0;
+      will-change: background-position, opacity;
+      animation: ag-cp-theme-sync-sweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${COMPACT_ROOT_ID}:not([data-ag-split-flow="true"])[data-theme-syncing="true"]::before,
+      #${COMPACT_ROOT_ID}[data-ag-split-flow="true"][data-theme-syncing="true"] > .ag-cp-part-top::before {
+        animation: none !important;
+        background: var(--ag-host-accent, #338CED);
+        opacity: 0.65;
+      }
+    }
     /* 精简模式下通过 CSS flex order 与 display:contents 保持原 DOM 结构并按层级排布：
        1) 顶部原生快捷操作区（审查/文件列表/终端/插件）置顶 (order: -30)
        2) 精简上下文上半部与 MCP/记忆折叠清单紧接其下 (order: -20)
@@ -7617,6 +7657,37 @@
       return parts.join('||');
     }
 
+    function resolveCompactPalKey(colorVal, fallbackKey) {
+      if (fallbackKey && COMPACT_PALETTE.dark[fallbackKey]) {
+        const needle = String(colorVal || '').trim().toLowerCase();
+        if (!needle
+          || needle === String(COMPACT_PALETTE.dark[fallbackKey]).toLowerCase()
+          || needle === String(COMPACT_PALETTE.light[fallbackKey]).toLowerCase()) {
+          return fallbackKey;
+        }
+      }
+      const needle = String(colorVal || '').trim().toLowerCase();
+      if (needle) {
+        for (const [k, v] of Object.entries(COMPACT_PALETTE.dark)) {
+          if (String(v).toLowerCase() === needle) return k;
+        }
+        for (const [k, v] of Object.entries(COMPACT_PALETTE.light)) {
+          if (String(v).toLowerCase() === needle) return k;
+        }
+      }
+      return (fallbackKey && COMPACT_PALETTE.dark[fallbackKey]) ? fallbackKey : '';
+    }
+
+    function setSyncing(active) {
+      if (disposed || !rootEl) return false;
+      if (active) {
+        setAttrIfChanged(rootEl, 'data-theme-syncing', 'true');
+      } else if (rootEl.hasAttribute?.('data-theme-syncing')) {
+        try { rootEl.removeAttribute('data-theme-syncing'); } catch { }
+      }
+      return true;
+    }
+
     function applyThemeInPlace(nextTheme) {
       if (disposed || !rootEl || rootEl.childElementCount === 0) return false;
       const theme = nextTheme === 'light' ? 'light' : 'dark';
@@ -8071,6 +8142,8 @@
             if (ch.source) sub.setAttribute('data-cp-item-source', ch.source);
             const csw = mk('span', 'ag-cp-subrow-sw');
             csw.style.backgroundColor = ch.color;
+            const cPalKey = resolveCompactPalKey(ch.color, ch.palKey || row.key);
+            if (cPalKey) csw.setAttribute('data-cp-pal-key', cPalKey);
             sub.appendChild(csw);
             const lblWrap = mk('span', 'ag-cp-subrow-label');
             const lblText = ch.count > 0 ? `${ch.label} (${ch.count})` : ch.label;
@@ -9162,6 +9235,7 @@
     return {
       render,
       setTheme: applyThemeInPlace,
+      setSyncing,
       ensureRootMounted,
       nudgeRemount: scheduleFastRemountBurst,
       openContextItem: openContextFileItem,
@@ -9267,8 +9341,12 @@
       const isClaudeTop = Boolean(qModel?.isClaudePool);
       const q5Tone = wShared ? (wShared.tone || 'ok') : ((isClaudeTop && w5?.tone === 'ok') ? 'claude' : (w5?.tone || 'unknown'));
       const q7Tone = (isClaudeTop && w7?.tone === 'ok') ? 'claude' : (w7?.tone || 'unknown');
-      const q5Color = wShared ? (wShared.barColors?.[theme] || wShared.barColor || '') : (w5?.hasData ? (w5.barColors?.[theme] || w5.barColor || '') : '');
-      const q7Color = w7?.hasData ? (w7.barColors?.[theme] || w7.barColor || '') : '';
+      const q5ColorDark = wShared ? (wShared.barColors?.dark || wShared.barColor || '') : (w5?.hasData ? (w5.barColors?.dark || w5.barColor || '') : '');
+      const q5ColorLight = wShared ? (wShared.barColors?.light || wShared.barColor || '') : (w5?.hasData ? (w5.barColors?.light || w5.barColor || '') : '');
+      const q7ColorDark = w7?.hasData ? (w7.barColors?.dark || w7.barColor || '') : '';
+      const q7ColorLight = w7?.hasData ? (w7.barColors?.light || w7.barColor || '') : '';
+      const q5Color = theme === 'light' ? q5ColorLight : q5ColorDark;
+      const q7Color = theme === 'light' ? q7ColorLight : q7ColorDark;
       const overviewMounted = opts.isRightPaneMounted ? Boolean(opts.isRightPaneMounted()) : true;
 
       const sig = `${lang}|${theme}|${ctxPctTxt}|${ctxTone}|${isClaudeTop ? 'claude' : 'gemini'}|${qModel?.poolTitle || ''}|${q5Txt}|${q5Tone}|${q5Color}|${q7Txt}|${q7Tone}|${q7Color}|${overviewMounted ? 1 : 0}`;
@@ -9292,9 +9370,9 @@
       ctxBtn.setAttribute('data-testid', 'ag-compact-topbar-context');
       ctxBtn.title = `${copy.topbarContextLabel}: ${formatTokensDisplay(ctxModel?.usedTokens, lang)} / ${formatTokensDisplay(ctxModel?.limitTokens, lang)}`;
       const dot = mk('span', 'ag-ctb-dot');
-      if (ctxTone === 'warn') dot.style.backgroundColor = COMPACT_PALETTE[theme].warn;
-      else if (ctxTone === 'bad') dot.style.backgroundColor = COMPACT_PALETTE[theme].bad;
-      else dot.style.backgroundColor = COMPACT_PALETTE[theme].messages;
+      const dotPalKey = ctxTone === 'warn' ? 'warn' : (ctxTone === 'bad' ? 'bad' : 'messages');
+      dot.style.backgroundColor = COMPACT_PALETTE[theme][dotPalKey];
+      dot.setAttribute('data-cp-pal-key', dotPalKey);
       ctxBtn.appendChild(dot);
       ctxBtn.appendChild(mk('span', '', copy.topbarContextLabel));
       ctxBtn.appendChild(mk('span', `ag-ctb-val${ctxTone !== 'normal' ? ` is-${ctxTone}` : ''}`, ctxPctTxt));
@@ -9314,16 +9392,29 @@
       if (isClaudeTop) {
         const cDot = mk('span', 'ag-ctb-dot');
         cDot.style.backgroundColor = theme === 'light' ? '#EA580C' : '#FB923C';
+        cDot.setAttribute('data-cp-q-color-dark', '#FB923C');
+        cDot.setAttribute('data-cp-q-color-light', '#EA580C');
+        cDot.setAttribute('data-cp-q-color-prop', 'backgroundColor');
         quotaBtn.appendChild(cDot);
         quotaBtn.appendChild(mk('span', 'ag-ctb-pool-tag', 'Claude'));
       }
       const q5ValEl = mk('span', `ag-ctb-val is-${q5Tone}`, q5Txt);
-      if (q5Color) q5ValEl.style.color = q5Color;
+      if (q5Color) {
+        q5ValEl.style.color = q5Color;
+        q5ValEl.setAttribute('data-cp-q-color-dark', q5ColorDark || q5Color);
+        q5ValEl.setAttribute('data-cp-q-color-light', q5ColorLight || q5Color);
+        q5ValEl.setAttribute('data-cp-q-color-prop', 'color');
+      }
       quotaBtn.appendChild(q5ValEl);
       if (q7Txt) {
         quotaBtn.appendChild(mk('span', '', '·'));
         const q7ValEl = mk('span', `ag-ctb-val is-${q7Tone}`, q7Txt);
-        if (q7Color) q7ValEl.style.color = q7Color;
+        if (q7Color) {
+          q7ValEl.style.color = q7Color;
+          q7ValEl.setAttribute('data-cp-q-color-dark', q7ColorDark || q7Color);
+          q7ValEl.setAttribute('data-cp-q-color-light', q7ColorLight || q7Color);
+          q7ValEl.setAttribute('data-cp-q-color-prop', 'color');
+        }
         quotaBtn.appendChild(q7ValEl);
       }
       const onQuotaClick = () => { try { opts.onClickQuota?.(); } catch { } };
@@ -9349,6 +9440,37 @@
       return { mounted: true, rendered: true };
     }
 
+    function setTheme(nextTheme) {
+      if (disposed || !hostEl || hostEl.childElementCount === 0) return false;
+      const theme = nextTheme === 'light' ? 'light' : 'dark';
+      const pal = COMPACT_PALETTE[theme];
+      setAttrIfChanged(hostEl, 'data-theme', theme);
+      if (typeof hostEl.querySelectorAll === 'function') {
+        const palNodes = hostEl.querySelectorAll('[data-cp-pal-key]');
+        for (let i = 0; i < palNodes.length; i++) {
+          const n = palNodes[i];
+          const pk = n.getAttribute?.('data-cp-pal-key') || '';
+          const col = pal[pk];
+          if (col && n.style) n.style.backgroundColor = col;
+        }
+        const qNodes = hostEl.querySelectorAll('[data-cp-q-color-dark]');
+        for (let i = 0; i < qNodes.length; i++) {
+          const n = qNodes[i];
+          const col = n.getAttribute?.(theme === 'light' ? 'data-cp-q-color-light' : 'data-cp-q-color-dark') || '';
+          const prop = n.getAttribute?.('data-cp-q-color-prop') || 'color';
+          if (col && n.style) n.style[prop] = col;
+        }
+      }
+      if (lastSig) {
+        const parts = lastSig.split('|');
+        if (parts.length > 1) {
+          parts[1] = theme;
+          lastSig = parts.join('|');
+        }
+      }
+      return true;
+    }
+
     function unmount() {
       clearListeners();
       lastSig = '';
@@ -9370,6 +9492,7 @@
 
     return {
       render,
+      setTheme,
       unmount,
       dispose,
       getListenerStats() {

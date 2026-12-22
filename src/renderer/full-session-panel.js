@@ -11884,7 +11884,7 @@
           || box.cardMode === 'fs'
           || box.cardMode === 'sum'
           || ((box.y + box.h) >= visTopLazy && box.y <= visBotLazy);
-        const isUnmountedLazyCandidate = !st.protoHandles[id] && box.cardMode !== 'sum' && box.cardMode !== 'fs';
+        const isUnmountedLazyCandidate = !st.protoHandles[id] && !elCard._fspKey && box.cardMode !== 'sum' && box.cardMode !== 'fs';
         if (canLazyMount && !nearViewport && isUnmountedLazyCandidate) {
           const wasPending = Boolean(st.lazyPendingBoxes[id]);
           st.lazyPendingBoxes[id] = box;
@@ -14326,12 +14326,16 @@
           if (!pendingLazyIds.length && !st.themeCardDirtyMap.size) return;
           const stTop = Number(scrollPanelEl.scrollTop || 0);
           const vh = Math.max(320, Number(scrollPanelEl.clientHeight || st.lastPanelH || 640));
+          const overhead = Math.max(0, Number(st.lastOverheadH || 0));
+          const gridVpH = Math.max(220, vh - overhead);
           const margin = 280;
+          const visTop = Math.max(0, stTop - overhead - margin);
+          const visBot = Math.max(320, stTop + gridVpH + margin);
           for (let i = 0; i < pendingLazyIds.length; i++) {
             const cid = pendingLazyIds[i];
             const bx = st.lazyPendingBoxes[cid] || st.lastBoxes[cid];
             if (!bx) continue;
-            if ((bx.y + bx.h) >= (stTop - margin) && bx.y <= (stTop + vh + margin)) {
+            if ((bx.y + bx.h) >= visTop && bx.y <= visBot) {
               hydrateLazyCard(cid, bx);
               st.themeCardDirtyMap.delete(cid);
             }
@@ -14339,7 +14343,7 @@
           if (st.themeCardDirtyMap.size > 0) {
             for (const [cid, pending] of Array.from(st.themeCardDirtyMap.entries())) {
               const bx = st.lastBoxes[cid];
-              if (!bx || ((bx.y + bx.h) >= (stTop - margin) && bx.y <= (stTop + vh + margin))) {
+              if (!bx || ((bx.y + bx.h) >= visTop && bx.y <= visBot)) {
                 st.themeCardDirtyMap.delete(cid);
                 st.themePerfStats.ioDraws += 1;
                 redrawCardForTheme(cid, pending.themeStr, pending.sharedCss, pending.rev);
@@ -15162,6 +15166,10 @@
       renderFilterBar();
       renderCustPopover();
       renderDrawer();
+      for (const cid of Object.keys(st.lazyPendingBoxes)) {
+        const elLazy = st.cardEls[cid];
+        if (elLazy) renderLazyPlaceholder(elLazy, cid);
+      }
       layout(true);
     }
 

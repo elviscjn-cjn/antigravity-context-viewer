@@ -21696,8 +21696,8 @@
       content-visibility: auto;
       contain-intrinsic-size: auto 320px;
     }
-    #fsp-root { position: relative; }
-    #fsp-root[data-theme-syncing="true"]::after {
+    #fsp-root { position: relative; overflow-x: clip; }
+    #fsp-root[data-theme-syncing="true"]::before {
       content: "";
       position: sticky;
       top: 0;
@@ -21708,19 +21708,20 @@
       margin-bottom: -2px;
       z-index: 60;
       pointer-events: none;
-      background: linear-gradient(90deg, transparent 0%, var(--fsp-ui-accent, #338CED) 42%, color-mix(in srgb, var(--fsp-ui-accent, #338CED) 78%, #ffffff) 52%, transparent 100%);
+      background-image: linear-gradient(90deg, transparent 0%, var(--fsp-ui-accent, #338CED) 42%, color-mix(in srgb, var(--fsp-ui-accent, #338CED) 78%, #ffffff) 52%, transparent 100%);
       background-size: 55% 100%;
       background-repeat: no-repeat;
-      will-change: transform, opacity;
+      background-position: -60% 0;
+      will-change: background-position, opacity;
       animation: agFspThemeSyncSweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) infinite;
     }
     @keyframes agFspThemeSyncSweep {
-      0% { transform: translate3d(-45%, 0, 0); opacity: 0.72; }
+      0% { background-position: -65% 0; opacity: 0.72; }
       55% { opacity: 1; }
-      100% { transform: translate3d(115%, 0, 0); opacity: 0.72; }
+      100% { background-position: 165% 0; opacity: 0.72; }
     }
     @media (prefers-reduced-motion: reduce) {
-      #fsp-root[data-theme-syncing="true"]::after {
+      #fsp-root[data-theme-syncing="true"]::before {
         animation: none !important;
         background: var(--fsp-ui-accent, #338CED);
         opacity: 0.65;

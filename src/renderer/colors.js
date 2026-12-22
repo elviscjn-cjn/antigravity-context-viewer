@@ -2630,6 +2630,7 @@ function isHostThemeWorkDeferredNow() {
     try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
     try { if (typeof menuBarThemeSwitch !== 'undefined') menuBarThemeSwitch?.setSyncing?.(false); } catch { }
     try { if (typeof el === 'function') el('fsp-root')?.removeAttribute?.('data-theme-syncing'); } catch { }
+    try { if (typeof compactRightPaneCtrl !== 'undefined') compactRightPaneCtrl?.setSyncing?.(false); } catch { }
   }
   if (atomicHostSyncHold && atomicHostSyncHold.startedAt > 0 && (nowMs - atomicHostSyncHold.startedAt) >= HOST_THEME_UI_WATCHDOG_MS) {
     atomicHostSyncHold = null;
@@ -3123,6 +3124,11 @@ function fanoutThemeToAllSurfaces(activeThemeOverride, opts = {}) {
       compactRightPaneCtrl.setTheme(activeTheme);
     }
   } catch { }
+  try {
+    if (typeof compactTopbarCtrl !== 'undefined' && compactTopbarCtrl && typeof compactTopbarCtrl.setTheme === 'function') {
+      compactTopbarCtrl.setTheme(activeTheme);
+    }
+  } catch { }
   if (!opts.skipSwarmPush) {
     try { if (typeof pushThemeToNativeSwarmFrame === 'function') pushThemeToNativeSwarmFrame({ isDark: !isLight }); } catch { }
   }
@@ -3585,6 +3591,7 @@ function commitPluginThemeAtomically(opts = {}) {
   try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
   try { if (typeof menuBarThemeSwitch !== 'undefined') menuBarThemeSwitch?.setSyncing?.(false); } catch { }
   try { if (typeof el === 'function') el('fsp-root')?.removeAttribute?.('data-theme-syncing'); } catch { }
+  try { if (typeof compactRightPaneCtrl !== 'undefined') compactRightPaneCtrl?.setSyncing?.(false); } catch { }
   const activeMode = opts?.targetMode || desiredHostThemeMode || currentThemeMode;
   if (['auto', 'light', 'dark'].includes(activeMode) && currentThemeMode !== activeMode) {
     currentThemeMode = activeMode;

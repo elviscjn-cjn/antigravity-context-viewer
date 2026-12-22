@@ -2522,5 +2522,30 @@ test('精简右侧工作台原地主题切换：setTheme 与纯 theme 变化 ren
   assert.equal(rootEl.getAttribute('data-theme'), 'dark');
   assert.equal(availSwLight?.style.backgroundColor, compactMod.COMPACT_PALETTE.dark.free);
   assert.equal(ctrl.getState().themeInPlaceCount >= 2, true);
+
+  // 3) setSyncing 立即切换 data-theme-syncing 属性反馈
+  assert.equal(ctrl.setSyncing(true), true);
+  assert.equal(rootEl.getAttribute('data-theme-syncing'), 'true');
+  assert.equal(ctrl.setSyncing(false), true);
+  assert.equal(rootEl.getAttribute('data-theme-syncing'), null);
+
+  // 4) 精简顶栏原地 setTheme 零重建切色
+  const tbParent = doc.createElement('div');
+  doc.body.appendChild(tbParent);
+  const tbCtrl = compactMod.createCompactTopbarController({ document: doc });
+  const tbFirst = tbCtrl.render({ parent: tbParent }, ctxDark, qModel);
+  assert.equal(tbFirst.mounted, true);
+  const tbHost = doc.getElementById(compactMod.COMPACT_TOPBAR_HOST_ID);
+  assert.equal(tbHost.getAttribute('data-theme'), 'dark');
+  const tbDot = tbHost.querySelector('[data-cp-pal-key]');
+  assert.ok(tbDot, 'compact topbar context dot must carry data-cp-pal-key');
+  let tbReplaces = 0;
+  const origTbReplace = tbHost.replaceChildren.bind(tbHost);
+  tbHost.replaceChildren = (...a) => { tbReplaces += 1; return origTbReplace(...a); };
+  assert.equal(tbCtrl.setTheme('light'), true);
+  assert.equal(tbReplaces, 0, 'compact topbar setTheme must update in place without replaceChildren');
+  assert.equal(tbHost.getAttribute('data-theme'), 'light');
+  assert.equal(tbDot.style.backgroundColor, compactMod.COMPACT_PALETTE.light[tbDot.getAttribute('data-cp-pal-key')]);
+  tbCtrl.dispose();
   ctrl.dispose();
 });

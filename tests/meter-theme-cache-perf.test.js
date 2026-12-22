@@ -1600,6 +1600,15 @@ test('Phase 6 (Wide 1280px Full Workbench Viewport Lazy Mount + Zero-Reflow redr
 
     const cardsAllFinalDark = Array.from(shadow.querySelectorAll('.fsp-card')).every(c => c.classList.contains('th-dark') && !c.classList.contains('th-light'));
 
+    // Verify syncing indicator uses ::before at top of #fsp-root with zero horizontal overflow at scrollTop=0
+    const fspRootEl = el('fsp-root');
+    fspRootEl.setAttribute('data-theme-syncing', 'true');
+    await new Promise(r => requestAnimationFrame(r));
+    const syncingBeforeContent = getComputedStyle(fspRootEl, '::before').content;
+    const syncingBeforePosition = getComputedStyle(fspRootEl, '::before').position;
+    const syncingOverflowX = hostWrap.scrollWidth > hostWrap.clientWidth;
+    fspRootEl.removeAttribute('data-theme-syncing');
+
     // Scroll to bottom -> lazy offscreen cards must hydrate into full ProtoCards automatically
     hostWrap.scrollTop = hostWrap.scrollHeight;
     hostWrap.dispatchEvent(new Event('scroll'));
@@ -1609,6 +1618,24 @@ test('Phase 6 (Wide 1280px Full Workbench Viewport Lazy Mount + Zero-Reflow redr
     const remainingPending = shadow.querySelectorAll('.fsp-card[data-fsp-lazy="pending"]').length;
     const bottomCardProto = Boolean(shadow.querySelector('#fsp-card-command-audit[data-fsp-proto="1"]'));
 
+    // Scroll back to top and execute 6 more flips WITH ALL 12 CARDS HYDRATED (including idle slices) -> still strictly 0 forced GBR reflows
+    hostWrap.scrollTop = 0;
+    hostWrap.dispatchEvent(new Event('scroll'));
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    let hydratedGbrCalls = 0;
+    Element.prototype.getBoundingClientRect = function(...a) { hydratedGbrCalls += 1; return origGbr.apply(this, a); };
+    const hydratedFlipMs = [];
+    for (let i = 0; i < 6; i++) {
+      const target = i % 2 === 0 ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', target);
+      currentThemeMode = target;
+      const t0 = performance.now();
+      applyTheme({ deferHeavy: false, atomicCommit: true, effectiveOverride: target });
+      hydratedFlipMs.push(+(performance.now() - t0).toFixed(2));
+      await new Promise(r => setTimeout(r, 140));
+    }
+    Element.prototype.getBoundingClientRect = origGbr;
+
     return {
       initialTier,
       initialPerf,
@@ -1617,9 +1644,14 @@ test('Phase 6 (Wide 1280px Full Workbench Viewport Lazy Mount + Zero-Reflow redr
       gbrDuring6Flips,
       rebuildsDuring6Flips,
       cardsAllFinalDark,
+      syncingBeforeContent,
+      syncingBeforePosition,
+      syncingOverflowX,
       afterScrollPerf,
       remainingPending,
-      bottomCardProto
+      bottomCardProto,
+      hydratedGbrCalls,
+      hydratedFlipMs
     };
   })()`);
 
@@ -1629,10 +1661,14 @@ test('Phase 6 (Wide 1280px Full Workbench Viewport Lazy Mount + Zero-Reflow redr
     flipMs: res.flipMs,
     gbrDuring6Flips: res.gbrDuring6Flips,
     rebuildsDuring6Flips: res.rebuildsDuring6Flips,
+    syncingBeforePosition: res.syncingBeforePosition,
+    syncingOverflowX: res.syncingOverflowX,
     lazyDeferredMounts: res.afterScrollPerf.lazyDeferredMounts,
     lazyHydratedMounts: res.afterScrollPerf.lazyHydratedMounts,
     remainingPending: res.remainingPending,
-    bottomCardProto: res.bottomCardProto
+    bottomCardProto: res.bottomCardProto,
+    hydratedGbrCalls: res.hydratedGbrCalls,
+    hydratedFlipMs: res.hydratedFlipMs
   }));
 
   assert.equal(res.initialTier, 'L', `Wide 1280px workbench must layout in L tier, got ${res.initialTier}`);
@@ -1642,7 +1678,11 @@ test('Phase 6 (Wide 1280px Full Workbench Viewport Lazy Mount + Zero-Reflow redr
   const avgFlipMs = +(res.flipMs.reduce((a, b) => a + b, 0) / res.flipMs.length).toFixed(2);
   assert.ok(Math.max(...res.flipMs) <= 80 && avgFlipMs <= 55, `Each atomic Full Workbench theme flip must stay fast (max<=80ms, avg<=55ms; got max=${Math.max(...res.flipMs)}ms, avg=${avgFlipMs}ms, all=${JSON.stringify(res.flipMs)})`);
   assert.equal(res.cardsAllFinalDark, true, 'All 12 cards (including lazy shells) must stay polarity-synced');
+  assert.equal(res.syncingBeforePosition, 'sticky', '#fsp-root[data-theme-syncing="true"]::before must be sticky at top');
+  assert.notEqual(res.syncingBeforeContent, 'none', '#fsp-root[data-theme-syncing="true"]::before must render active sweep bar');
+  assert.equal(res.syncingOverflowX, false, '#fsp-root[data-theme-syncing="true"]::before must NOT cause horizontal scroll overflow');
   assert.ok(res.afterScrollPerf.lazyHydratedMounts >= res.initialPendingIds.length, `Scrolling to bottom must hydrate all lazy cards (${JSON.stringify(res.afterScrollPerf)})`);
   assert.equal(res.remainingPending, 0, 'Zero lazy placeholder shells may remain after scrolling to bottom');
   assert.equal(res.bottomCardProto, true, 'Bottom offscreen card (command-audit) must mount full ProtoCard upon scroll hydration');
+  assert.equal(res.hydratedGbrCalls, 0, `6 theme flips AFTER all 12 cards hydrate (incl. idle slices) must incur strictly 0 GBR reflows (got ${res.hydratedGbrCalls})`);
 });
