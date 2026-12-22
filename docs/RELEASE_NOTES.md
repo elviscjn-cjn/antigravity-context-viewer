@@ -1,25 +1,25 @@
-# v1.0.98
+# v1.0.99
 
-**简体中文** · [English](#v1098-en)
+**简体中文** · [English](#v1099-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.0.98_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.98_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.0.98_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.0.98.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.0.99_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.99_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.0.99_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.0.99.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **顶栏精简/完整无染色纯图标 `<25ms` 秒切与 Rust 会话扫描加速**. 顶栏模式切换键改为无染色双态纯图标并启用乐观切换流水线, 将精简与完整面板的切换延迟压缩至 25ms 以内; 新增 `acv-native session-digest` Rust 流式扫描与 LRU 缓存通道（支持无感回退 JS 实现）, 降低大体积会话摘要提取耗时.
-- **插件内新增「提意见 Issue / 加功能 PR」快速直达入口**. 在精简底栏、面板入口与设置页提供预填版本与运行环境的 Issue 反馈链接、PR 贡献指引及一键复制 AI 协作提示词, 完整覆盖 21 国界面语言.
-- **Windows ASAR 退出延迟原子热更 (#443, #444)**. 当客户端正在运行并锁定 `app.asar` 时, 在线更新与安装自动暂存校验完好的新镜像并在客户端退出时原子替换落盘, 解决 Windows 在线更新占用失败问题.
-- **修复动态光学背景点击旧会话卡死与 WebGL 泄漏 (#445, #447)**. 修复 `dynamic-bg.js` 在会话切换时的观察器死循环与未释放 WebGL 上下文刷屏问题, 保障长时间切换会话流畅稳定. 感谢 @linbainian 反馈.
-- **修复重启语言服务后前端设置重置为默认值 (#446, #448)**. 加固语言服务重启、重连及冷启动期间的设置读取与写回保护, 防止瞬时空白响应覆盖用户已保存配置. 感谢 @awasllll0317 反馈.
-- **优化工作台压缩标签布局、个人主页图表交互与周额度跨重置自愈 (#451, #452, #453, #455, #456, #457)**. 解决密集压缩标签与 Y 轴刻度重叠及窄浮窗裁切 (#451, #455); 修复经典热力图跨年与 RTL 月轴错位、平滑折线悬停实时追随与单位格式统一 (#452, #456); 升级周额度跨重置隔离与 SQLite v3 幂等自愈闭环, 杜绝跨账号或跨池低水位污染 (#453, #457).
+- **右侧完整面板顶栏单排融合与精简/完整无覆盖平滑切换**. 将 `[标签页 | 并排 (| 互换)]` 与右侧操作组统一合入 `#dock-aux-context-bar` 同一排 (`flex-wrap: nowrap`) 并按可用宽度三档压缩, 隐藏重复第二排顶栏; 并排多栏模式下将主对话顶部四视图条严格限制在对话列宽内避免越界遮挡; 精简切换至完整模式采用单次挂载、屏外卡片 `content-visibility: auto` 与 120ms 纯 GPU 透明度过渡, 消除回退浮窗覆盖聊天面板现象, 并将右上角切换按钮统一为无蓝框纯双线性图标.
+- **插件内直接撰写 Issue / PR 工作台与浏览器免密验证**. 新增内嵌 Issue / PR 撰写面板, 支持 `gh auth login --web` 与纯 Node GitHub OAuth Device Flow 双引擎浏览器一键验证直发, 并在面板底部保留应用内直接发送、携带已填标题与正文跳转 GitHub 网页提交及前往 X (`@nan_elvis`) 反馈三个渠道, 覆盖 21 国界面语言.
+- **全局动态磁吸滑块与个人主页 7 页签 DOM 保活切换**. 全项目分段滑块接入纯 `translate3d` GPU 合成器悬停磁吸追随与激活滑块动画; 移除个人主页与高频切换容器上的冗余大面积 `backdrop-filter: blur` 毛玻璃以稳定高刷帧率; 个人主页 7 大页签重构为常驻外壳、7 槽位 DOM 保活池与账本 Memo 缓存, 搭配 135ms 方向感知微滑入实现快速往返切换, 并加固个人主页视口定位防止宽屏切换计费页塌缩.
+- **全界面与 21 国语言包统一单色线性 SVG 图标体系**. 清理全项目界面、组件及 21 国语言包中 32 种 Windows 彩色立体 Emoji, 统一替换为 `1.45px` 单色 `currentColor` 极简线性矢量 SVG 或干净纯文字, 同时保留 `>_` CLI 启动终端符号.
+- **修复 Windows 快捷方式 `wscript.exe` 图标回退与存量自愈**. 修复 Windows COM `WScript.Shell` 返回 `",0"` 污染 `shortcut-records.json` 导致桌面或开始菜单 `Antigravity.lnk` 图标回退为系统默认脚本图标的问题, 自动验证并自愈历史受污染快捷方式与记录.
+- **VS Code 扩展精简渲染包体积优化与 Windows 测试运行器加固**. 剥离 IDE 精简渲染包中的桌面专属工作台 CSS 以保持包体小于 8 MiB, 并收敛自动化测试入口避免 Windows 命令行超长报错.
 
 ### 致谢
 
@@ -27,30 +27,46 @@
 
 </details>
 
-<details id="v1098-en">
+<details id="v1099-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.98_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.98_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.0.98_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.0.98.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.0.99_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.99_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.0.99_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.0.99.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Neutral Dual-State Mode Icon (`<25ms` Instant Switch) & Rust Session-Digest Scanner**. Replaced tinted mode switch chrome with a neutral dual-state icon backed by an optimistic `<25ms` Compact/Full switching pipeline, and added the Rust `acv-native session-digest` streaming scanner with LRU caching and transparent JS fallback for faster session digest parsing.
-- **In-App Quick Issue Feedback & PR Contribution Portals**. Added direct Issue reporting (with prefilled runtime version and environment metadata), PR contribution shortcuts, and one-click AI PR prompt copying across compact, panel, and settings surfaces in all 21 UI languages.
-- **Deferred Windows ASAR Atomic Update on Exit (#443, #444)**. Stages verified ASAR updates when Windows holds a file lock on `app.asar` and commits the replacement atomically upon client exit.
-- **Fixed Dynamic Optical Background Freeze & WebGL Context Leak (#445, #447)**. Eliminated observer feedback loops and ensured proper WebGL context disposal in `dynamic-bg.js` when opening historical sessions. Thanks to @linbainian for reporting.
-- **Fixed Settings Reset After Language Server Restart (#446, #448)**. Hardened settings restoration and persistence guards across Language Server restarts so transient empty payloads never overwrite saved user preferences. Thanks to @awasllll0317 for reporting.
-- **Compaction Card Layout, Profile Chart UX & SQLite v3 Cross-Reset Quota Self-Healing (#451, #452, #453, #455, #456, #457)**. Prevented dense compaction label / Y-axis overlap and clamped narrow floating tooltips inside ShadowRoot bounds (#451, #455); aligned classic heatmap month axes with RTL isolation, smooth line hover tracking, and consistent unit labels (#452, #456); upgraded weekly quota accounting with cross-account/cross-pool isolation and SQLite v3 idempotent self-healing (#453, #457).
+- **Single-Row Fused Top Bar & Smooth Non-Overlay Compact/Full Mode Switching**. Unified the layout switcher (`Tabs | Split (| Swap)`) and right action controls into a single `nowrap` `#dock-aux-context-bar` row with 3-tier responsive density while hiding the duplicate second header bar; clamped the four-view strip strictly inside the main conversation column width in split view; switched Compact-to-Full transitions to single-mount attachment with offscreen `content-visibility: auto`, 120ms GPU opacity transition, no fallback overlay over chat, and a neutral dual-line toggle icon without focus chrome.
+- **In-App Issue/PR Composer with Passwordless Browser GitHub Auth**. Added an embedded Issue/PR submission workspace supporting dual-engine passwordless browser authentication (`gh auth login --web` and pure Node GitHub OAuth Device Flow) alongside three submission channels at the bottom (direct in-app submit, prefilled GitHub Web submission, and X `@nan_elvis` feedback) across all 21 UI languages.
+- **Global GPU Magnetic Hover Sliders & 7-Tab Profile Keep-Alive Pool**. Added GPU `translate3d` magnetic hover and active pill tracking across segmented controls, stripped redundant heavy `backdrop-filter: blur` layers from profile and high-frequency switch surfaces, and rebuilt the 7 profile tabs with a persistent shell, 7-slot DOM keep-alive pool, memoized ledger snapshots, and 135ms directional slide-in transitions with hardened viewport width guards for Usage & Billing.
+- **Monochrome Stroke SVG Icon System Across UI & 21 Locales**. Replaced 32 Windows color emojis across renderer modules and all 21 locale dictionaries with crisp `1.45px` monochrome `currentColor` stroke SVGs or plain text while preserving the `>_` CLI terminal launcher symbol.
+- **Windows Shortcut `wscript.exe` Icon Fallback Fix & Self-Healing**. Fixed Windows COM `WScript.Shell` returning `",0"` into `shortcut-records.json` that caused `Antigravity.lnk` to revert to the legacy `wscript.exe` icon, with automatic validation and self-healing for existing shortcuts.
+- **IDE Slim Renderer Bundle Optimization & Windows Test Runner Hardening**. Stripped desktop-only workbench CSS from the IDE slim renderer bundle to keep size comfortably below 8 MiB and moved the test invocation into `scripts/run-tests.js` to avoid Windows command-line length limits.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.0.99 - 2026-12-22
+
+### 简体中文
+- 右侧完整面板顶栏单排融合与并排主对话四视图条防越界, 精简切完整改为单次挂载、屏外卡片 `content-visibility: auto` 与 120ms 纯 GPU 过渡, 消除回退浮窗遮挡聊天区并统一右上角纯双线性图标.
+- 新增插件内直接撰写 Issue / PR 工作台, 支持 `gh auth login --web` 与纯 Node GitHub OAuth Device Flow 浏览器免密一键验证直发, 底部提供应用内直发、携带正文跳 GitHub 网页及前往 X (`@nan_elvis`) 三渠道入口.
+- 全项目滑块接入指针悬停 GPU 磁吸追随并去除高频容器冗余大面积毛玻璃, 个人主页 7 大页签升级为常驻外壳 + DOM 保活池 + 账本 Memo 缓存与 135ms 方向感知微滑入切换.
+- 全界面与 21 国语言包清理 32 种 Windows 彩色立体 Emoji 统一替换为 `1.45px` 单色线性矢量 SVG（保留 `>_` CLI 终端符号）.
+- 修复 Windows 快捷方式 COM 返回 `",0"` 导致 `Antigravity.lnk` 回退为 `wscript.exe` 图标的问题并自动自愈历史记录; 优化 IDE 精简包体积与 Windows 测试运行器兼容.
+
+### English
+- Unified the full-panel right sidebar top bar into a single `nowrap` row, clamped split-pane four-view strips to the chat column width, and switched Compact/Full mode toggles to single-mount attachment with offscreen `content-visibility: auto`, 120ms GPU opacity fade, and a neutral dual-line icon.
+- Added an in-app Issue/PR composer with dual-engine passwordless GitHub browser auth (`gh auth login --web` and pure Node OAuth Device Flow) plus three submission channels (in-app submit, prefilled GitHub Web, and X `@nan_elvis`).
+- Added global GPU magnetic hover sliders across segmented controls, removed heavy redundant blur layers on high-frequency surfaces, and rebuilt the 7 profile tabs with a persistent DOM keep-alive pool, memoized ledger cache, and 135ms directional transitions.
+- Replaced 32 Windows color emojis across the UI and all 21 locales with `1.45px` monochrome stroke SVGs while preserving the `>_` CLI symbol.
+- Fixed Windows COM `",0"` shortcut `IconLocation` pollution causing `wscript.exe` icon fallback with automatic self-healing, trimmed desktop-only CSS from the IDE slim renderer bundle, and hardened the Windows test runner.
 
 ## v1.0.98 - 2026-12-22
 
