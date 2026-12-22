@@ -743,6 +743,84 @@ test('Issue #445: 活跃画布内同主题重复 notifyThemeChange 与切主题�
   assert.equal(env.getStats().webglLostExtCount, lostBeforeRestore + 1, 'dispose 必须调用 WEBGL_lose_context.loseContext()');
 });
 
+test('Issue #445: 活跃静置画布下同极性/跨极性切自定义主题底色正确重采重绘（0 WebGL 重建），根路由 query 与重入状态变更不丢状态', () => {
+  const env = createInteractiveEnv();
+  const stage = env.doc.createElement('div');
+  stage.setAttribute('data-testid', 'conversation-view');
+  const logo = env.doc.createElement('svg');
+  logo.setAttribute('data-testid', 'welcome-logo');
+  logo.__rect = { left: 600, top: 200, width: 72, height: 72 };
+  stage.appendChild(logo);
+  env.doc.body.appendChild(stage);
+
+  let isLight = false;
+  let rootBgVar = '#141415';
+  env.win.getComputedStyle = () => ({
+    backgroundColor: 'rgba(0, 0, 0, 0)',
+    getPropertyValue: (k) => (k === '--background' ? rootBgVar : '')
+  });
+
+  let ctrl = null;
+  let hideDuringSync = false;
+  ctrl = dynamicBgMod.createDynamicBgController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { dynamicBgEnabled: true, dynamicBgColorLogo: true, dynamicBgDotDuration: 0.8 },
+    getIsLightTheme: () => {
+      if (hideDuringSync && ctrl) {
+        hideDuringSync = false;
+        ctrl.setChatViewHidden(true);
+      }
+      return isLight;
+    },
+    getMainStageEl: () => stage
+  });
+
+  ctrl.start();
+  assert.equal(ctrl.getMetrics().activeState, 'entrance');
+  assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-active'), true);
+
+  // 推进虚拟时钟让开场点阵收敛至静置态（entranceSettled === true）
+  for (let i = 0; i < 160; i += 1) {
+    env.stepRaf(30);
+  }
+  assert.equal(ctrl.getMetrics().entranceSettled, true, '空欢迎页开场点阵应收敛进入静置态');
+  assert.equal(ctrl.getMetrics().rafActive, false, '静置态下 rAF 应已休眠');
+  const framesBeforeSamePolaritySwitch = ctrl.getMetrics().frameCount;
+  assert.equal(env.getStats().webglCreatedCount, 1);
+
+  // 1. ag-dynbg-active 激活且静置态下，同极性深色换自定义底色（#141415 -> #242933）
+  rootBgVar = '#242933';
+  ctrl.notifyThemeChange();
+  assert.equal(ctrl.getMetrics().hostBaseHex, '#242933', 'ag-dynbg-active 激活时 notifyThemeChange 必须从 :root 变量重采宿主新底色');
+  assert.ok(ctrl.getMetrics().frameCount > framesBeforeSamePolaritySwitch, '静置态下同极性底色变化必须补画一帧以刷新背景底色');
+  assert.equal(env.getStats().webglCreatedCount, 1, '同极性底色更新不得重建 WebGL 上下文');
+  assert.equal(env.getStats().webglLostExtCount, 0);
+
+  // 2. 暗色 -> 暖浅色主题（#f5f2eb）：同时采到新浅色底色且不重建 WebGL
+  isLight = true;
+  rootBgVar = 'rgb(245 242 235)';
+  ctrl.notifyThemeChange();
+  assert.equal(ctrl.getMetrics().isLightTheme, true);
+  assert.equal(ctrl.getMetrics().hostLightBaseHex, '#f5f2eb', '跨极性切换必须采集新极性真实底色（含现代 rgb 空格语法）');
+  assert.equal(env.getStats().webglCreatedCount, 1);
+
+  // 3. 带 query/hash 的欢迎根路由与 default 仍判定为空欢迎页
+  ctrl.updateHostSignal({ route: '/?from=launcher', phase: 'idle', isGenerating: false });
+  assert.equal(ctrl.getMetrics().activeState, 'entrance');
+  ctrl.updateHostSignal({ route: 'default', phase: 'idle', isGenerating: false });
+  assert.equal(ctrl.getMetrics().activeState, 'entrance');
+
+  // 4. syncLifecycle 同步重入期间触发 setChatViewHidden(true) 不应丢失隐藏状态
+  hideDuringSync = true;
+  ctrl.syncTargets();
+  assert.equal(ctrl.getMetrics().chatViewHidden, true);
+  assert.equal(ctrl.getMetrics().canvasMounted, false, 'syncLifecycle 重入期间的隐藏状态变更必须落盘释放画布');
+  assert.equal(env.getStats().activeWebglCount, 0);
+
+  ctrl.dispose();
+});
+
 test('Issue #445: createDynamicBgPreviewController dispose 亦显式调用 WEBGL_lose_context 释放槽位', () => {
   const env = createInteractiveEnv();
   const root = env.doc.createElement('div');

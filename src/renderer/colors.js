@@ -2818,7 +2818,11 @@ try {
   if (typeof MutationObserver !== 'undefined' && document.body) {
     const stripInternalThemeObserverClasses = (rawClassName) => String(rawClassName || '')
       .split(/\s+/)
-      .filter((cls) => cls && !cls.startsWith('ag-dynbg-'))
+      .filter((cls) => cls
+        && !cls.startsWith('ag-dynbg-')
+        && cls !== 'ag-page-hidden'
+        && cls !== 'agp-b-dragging'
+        && cls !== 'ag-mp-native-probing')
       .join(' ');
     const readHostThemeAttrSig = () => {
       const de = document.documentElement;
