@@ -5746,10 +5746,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   padding: 10px 12px 12px;
   border-radius: 12px;
   border: 1px solid var(--ag-ns-border-card, rgba(128, 134, 148, 0.22));
-  background: var(--ag-ns-bg-content, rgba(28, 30, 36, 0.94));
+  background: var(--ag-ns-bg-content, rgba(24, 26, 32, 0.96));
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 .ag-dbg-preview-bar {
   display: flex;

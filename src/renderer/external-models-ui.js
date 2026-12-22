@@ -2339,6 +2339,10 @@ const {
         render();
       });
       tabsBar.appendChild(addCustomBtn);
+      const attachExtGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+        || globalThis?.attachMagneticSegmentedGlider
+        || null;
+      if (attachExtGlider) attachExtGlider(tabsBar, '.ctx-ext-provider-pill');
       container.appendChild(tabsBar);
 
       // 4. 当前选中服务商表单面板
