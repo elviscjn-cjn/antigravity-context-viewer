@@ -380,6 +380,10 @@
       z-index: 40;
     }
 
+    :host([data-dock="aux"][data-quota-window-open="true"]) {
+      z-index: 2147483630 !important;
+    }
+
     :host([data-pane-resizing="true"]) .ag-panel,
     :host([data-pane-resizing="true"]) .ag-panel * {
       transition: none !important;
@@ -441,6 +445,38 @@
       margin: 0 !important;
       border: none !important;
       overflow: hidden !important;
+      pointer-events: none !important;
+    }
+
+    /* 仅当模型额度独立悬浮窗打开时，将上述隐退态宿主退化为零占地透明承载体放行 #panel-quota */
+    :host([data-dock="aux"][data-aux-view="browser"][data-quota-window-open="true"]),
+    :host([data-dock="aux"][data-aux-coexist-mode="tab"][data-aux-native-tab-active="false"][data-quota-window-open="true"]),
+    :host([data-dock="aux"][data-aux-degraded="true"][data-quota-window-open="true"]) {
+      display: block !important;
+      visibility: visible !important;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: auto !important;
+      bottom: auto !important;
+      width: 0 !important;
+      height: 0 !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      border: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      overflow: visible !important;
+      pointer-events: none !important;
+      z-index: 2147483630 !important;
+    }
+
+    :host([data-dock="aux"][data-aux-view="browser"][data-quota-window-open="true"]) > :not(#panel-quota):not(.ag-mini-float-card):not(#overflow-menu),
+    :host([data-dock="aux"][data-aux-coexist-mode="tab"][data-aux-native-tab-active="false"][data-quota-window-open="true"]) > :not(#panel-quota):not(.ag-mini-float-card):not(#overflow-menu),
+    :host([data-dock="aux"][data-aux-degraded="true"][data-quota-window-open="true"]) > :not(#panel-quota):not(.ag-mini-float-card):not(#overflow-menu) {
+      display: none !important;
       pointer-events: none !important;
     }
 
@@ -554,6 +590,19 @@
       pointer-events: none !important;
     }
 
+    :host([data-dock="aux"][data-aux-degraded="true"][data-quota-window-open="true"]) {
+      display: block !important;
+      visibility: visible !important;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 0 !important;
+      height: 0 !important;
+      overflow: visible !important;
+      pointer-events: none !important;
+      z-index: 2147483630 !important;
+    }
+
     /* 单浏览器退场后顶栏停靠模式必须隐藏辅助控制条，不要污染宿主顶栏 */
     :host([data-aux-browser-detached="true"]) #dock-aux-context-bar,
     :host([data-aux-browser-detached="true"]) #dock-aux-resizer,
@@ -585,7 +634,7 @@
       -webkit-app-region: no-drag !important;
     }
 
-    :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) > :not(.ag-mini-float-card),
+    :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) > :not(.ag-mini-float-card):not(#panel-quota),
     :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) #dock-aux-context-bar,
     :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) .panel-header-actions.is-merged-into-aux-bar {
       display: none !important;
@@ -601,8 +650,13 @@
       pointer-events: none !important;
     }
 
-    :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) > .ag-mini-float-card[hidden] {
+    :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) > .ag-mini-float-card[hidden],
+    :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) > #panel-quota[hidden] {
       display: none !important;
+    }
+
+    :host([data-display-mode="compact"][data-quota-window-open="true"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) {
+      z-index: 2147483630 !important;
     }
 
     :host([hidden]),
@@ -3700,11 +3754,110 @@
       container-name: ctx-panel;
     }
 
-    #panel-quota {
-      width: 760px;
-      max-width: calc(100vw - 24px);
+    #panel-quota,
+    #panel-quota[data-floating-window="true"] {
+      position: fixed !important;
+      z-index: 2147483630 !important;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 0;
+      width: 640px;
+      min-width: 340px;
+      min-height: 260px;
+      max-width: calc(100vw - 16px);
+      max-height: calc(100vh - 40px);
+      box-sizing: border-box;
+      border-radius: 12px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--ag-border-panel);
+      pointer-events: auto;
+      transform-origin: center center;
       container-type: inline-size;
       container-name: quota-panel;
+    }
+
+    :host([data-theme="light"]:not([data-panel-tone="dark"])) #panel-quota,
+    :host([data-panel-tone="light"]) #panel-quota {
+      box-shadow: 0 16px 42px rgba(15, 23, 42, 0.18), 0 0 0 1px var(--ag-border-panel);
+    }
+
+    #panel-quota[hidden] {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    #panel-quota[data-win-dragging="true"],
+    #panel-quota[data-win-resizing="true"] {
+      transition: none !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+    }
+
+    #panel-quota > .panel-header-bar {
+      flex: 0 0 auto;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      overflow-x: hidden;
+      box-sizing: border-box;
+    }
+
+    #panel-quota[data-win-dragging="true"] > .panel-header-bar {
+      cursor: grabbing;
+    }
+
+    #panel-quota > .panel-header-bar .panel-header-actions {
+      cursor: default;
+    }
+
+    #panel-quota > .panel-header-bar button,
+    #panel-quota > .panel-header-bar a,
+    #panel-quota > .panel-header-bar input {
+      cursor: pointer;
+    }
+
+    #panel-quota > #view-quota {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    #panel-quota .quota-session-strip,
+    #panel-quota .quota-panel,
+    #panel-quota .quota-panel-header,
+    #panel-quota .quota-board,
+    #panel-quota .quota-row {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+
+    .ag-quota-win-resizer {
+      position: absolute;
+      right: 2px;
+      bottom: 2px;
+      width: 18px;
+      height: 18px;
+      cursor: nwse-resize;
+      z-index: 30;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--qb-text-muted, var(--ag-text-muted, #8a8a94));
+      opacity: 0.45;
+      border-radius: 4px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: opacity 120ms ease, color 120ms ease;
+    }
+
+    .ag-quota-win-resizer:hover,
+    #panel-quota[data-win-resizing="true"] .ag-quota-win-resizer {
+      opacity: 0.9;
+      color: var(--qb-text-primary, var(--ag-text-primary, #ececef));
     }
 
     #panel-tokens {
@@ -5578,14 +5731,16 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       pointer-events: none;
+      visibility: hidden;
       opacity: 0;
       transform: translateY(3px);
-      transition: opacity 140ms ease, transform 140ms ease;
+      transition: opacity 140ms ease, transform 140ms ease, visibility 140ms ease;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
     }
 
     #panel-quota .dial-wrapper:hover .dial-tooltip,
     #panel-quota .dial-wrapper:focus-visible .dial-tooltip {
+      visibility: visible;
       opacity: 1;
       transform: translateY(0);
     }
@@ -5678,6 +5833,8 @@
         flex: 1 1 0;
         min-width: 0;
         text-align: center;
+        white-space: normal;
+        line-height: 1.25;
       }
       #panel-quota .group-header {
         padding: 6px 12px;

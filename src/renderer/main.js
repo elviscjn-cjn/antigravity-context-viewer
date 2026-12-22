@@ -6409,7 +6409,6 @@
   function getCurrentOpenPanelKind() {
     try {
       if (el('panel-tokens') && !el('panel-tokens').hidden) return 'tokens';
-      if (el('panel-quota') && !el('panel-quota').hidden) return 'quota';
       if (el('panel') && !el('panel').hidden) return 'context';
     } catch { }
     return null;
@@ -11452,7 +11451,7 @@
   }
 
   function getActiveDockedPanelNode() {
-    for (const id of ['panel', 'panel-tokens', 'panel-quota']) {
+    for (const id of ['panel', 'panel-tokens']) {
       const node = el(id);
       if (node && !node.hidden && !node.classList?.contains?.('is-leaving')) return node;
     }
@@ -13156,7 +13155,7 @@
       syncAuxHostCoexistence();
     }
     if ((auxViewTab === 'plugin' || auxViewTab === 'both') && !auxCollapsed && !auxAutoDegradedTriPane && dockPosition === 'aux' && !dockFallbackReason) {
-      if (!isAnyPanelOpen()) showPanel('context', { immediate: true });
+      if (!isNonQuotaPanelOpen()) showPanel('context', { immediate: true });
       restoreAuxPanelScrolls();
     }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
@@ -13366,7 +13365,7 @@
           pointer-events: none !important;
         }
         :host([data-capsule-popover="true"]) .ag-unit { display: none !important; }
-        :host([data-capsule-popover="true"]) .ag-panel[data-capsule-floating="true"] {
+        :host([data-capsule-popover="true"]) .ag-panel[data-capsule-floating="true"]:not(#panel-quota) {
           position: fixed !important;
           z-index: 2147483640 !important;
           display: block !important;
@@ -13418,7 +13417,7 @@
     } catch { }
     syncAuxHostCoexistence();
     if (!auxCollapsed && !isCompactModeWithoutFullOverlay() && (auxViewTab === 'plugin' || auxViewTab === 'both') && dockPosition === 'aux' && !dockFallbackReason) {
-      if (!isAnyPanelOpen()) showPanel('context');
+      if (!isNonQuotaPanelOpen()) showPanel('context');
       restoreAuxPanelScrolls();
     }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
@@ -13756,7 +13755,7 @@
   function syncDockCollapsedTopbar() {
     const isDockedActive = (panelDockMode === 'aux' || panelDockMode === 'page' || dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason;
     const isAuxBrowserOnly = dockPosition === 'aux' && auxViewTab === 'browser' && !dockFallbackReason;
-    const isPanelOpen = ['panel', 'panel-tokens', 'panel-quota'].some(id => {
+    const isPanelOpen = ['panel', 'panel-tokens'].some(id => {
       const p = el(id);
       return p && !p.hidden && p.style.display !== 'none';
     });
@@ -13917,7 +13916,7 @@
 
   function syncDockedPanelsAttribute() {
     const docked = (panelDockMode === 'aux' || panelDockMode === 'page' || dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason;
-    for (const id of ['panel', 'panel-tokens', 'panel-quota']) {
+    for (const id of ['panel', 'panel-tokens']) {
       const p = el(id);
       if (!p) continue;
       if (docked) {
@@ -13927,6 +13926,15 @@
         removeAttrIfPresent(p, 'data-panel-docked');
         if (p.style && p.style.position === 'static') p.style.position = '';
         if (wasDocked) p._lastPlacedGeomKey = null;
+      }
+    }
+    // #panel-quota 永远作为独立悬浮窗口 (position: fixed)，绝不进入 aux/page 停靠文档流
+    const pQuota = el('panel-quota');
+    if (pQuota) {
+      removeAttrIfPresent(pQuota, 'data-panel-docked');
+      setAttrIfChanged(pQuota, 'data-floating-window', 'true');
+      if (pQuota.style && pQuota.style.position === 'static') {
+        pQuota.style.position = 'fixed';
       }
     }
   }
@@ -15937,7 +15945,7 @@
           return;
         }
         closeAllCsbMiniCards?.();
-        if (role === 'quota') showPanel('quota');
+        if (role === 'quota') toggleQuotaFloatingWindow();
         else if (role === 'tokens') openRequestsLivePanel?.('badge-tokens', { toggleWhenSameAnchor: false });
         else if (role === 'speed') {
           switchContextTab?.('speed');
@@ -16293,7 +16301,7 @@
     dockFallbackReason = '';
 
     if (enforceMarketplaceAvoidance()) {
-      if (rendererBootCompleted && isAnyPanelOpen()) showPanel('none');
+      if (rendererBootCompleted && isAnyPanelOpen()) showPanel('none', { includeQuota: true, immediate: true });
     }
 
     try {
@@ -17015,7 +17023,654 @@
     return val;
   }
 
+  // =========================================================================
+  // 模块 1A-QuotaWindow: 模型额度看板 (#panel-quota) 独立居中/拖拽/缩放/工作常驻悬浮窗
+  // =========================================================================
+  const QUOTA_FLOATING_WIN_STORAGE_KEY = 'ag_quota_floating_window_v1';
+  const QUOTA_WIN_MIN_W = 340;
+  const QUOTA_WIN_MIN_H = 260;
+  const quotaFloatingWinState = {
+    custom: false,
+    left: null,
+    top: null,
+    width: null,
+    height: null,
+    dragging: false,
+    resizing: false,
+    bound: false
+  };
+
+  function isQuotaFloatingWindowOpen() {
+    const pQuota = el('panel-quota');
+    return Boolean(pQuota && !pQuota.hidden && !pQuota.classList?.contains?.('is-leaving'));
+  }
+
+  function isNonQuotaPanelOpen() {
+    const isVis = (p) => Boolean(p && !p.hidden && !p.classList?.contains?.('is-leaving'));
+    return isVis(el('panel')) || isVis(el('panel-tokens'));
+  }
+
+  function readSavedQuotaFloatingWinGeom() {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      const raw = localStorage.getItem(QUOTA_FLOATING_WIN_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      const left = Number(parsed.left);
+      const top = Number(parsed.top);
+      const width = Number(parsed.width);
+      const rawHeight = parsed.height === null || parsed.height === undefined || parsed.height === ''
+        ? null
+        : Number(parsed.height);
+      if (!Number.isFinite(left) || !Number.isFinite(top) || !Number.isFinite(width) || width < 200) {
+        return null;
+      }
+      const height = (rawHeight !== null && Number.isFinite(rawHeight) && rawHeight >= 160) ? rawHeight : null;
+      return { left, top, width, height };
+    } catch {
+      return null;
+    }
+  }
+
+  function persistQuotaFloatingWinGeom(geom) {
+    if (!geom) return;
+    const payload = {
+      left: Math.round(Number(geom.left) || 0),
+      top: Math.round(Number(geom.top) || 0),
+      width: Math.round(Number(geom.width) || 640),
+      height: (geom.height != null && Number.isFinite(Number(geom.height)) && Number(geom.height) > 0)
+        ? Math.round(Number(geom.height))
+        : null
+    };
+    quotaFloatingWinState.custom = true;
+    quotaFloatingWinState.left = payload.left;
+    quotaFloatingWinState.top = payload.top;
+    quotaFloatingWinState.width = payload.width;
+    quotaFloatingWinState.height = payload.height;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(QUOTA_FLOATING_WIN_STORAGE_KEY, JSON.stringify(payload));
+      }
+    } catch { }
+  }
+
+  function clearSavedQuotaFloatingWinGeom() {
+    quotaFloatingWinState.custom = false;
+    quotaFloatingWinState.left = null;
+    quotaFloatingWinState.top = null;
+    quotaFloatingWinState.width = null;
+    quotaFloatingWinState.height = null;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(QUOTA_FLOATING_WIN_STORAGE_KEY);
+      }
+    } catch { }
+  }
+
+  function syncQuotaFloatingWindowHostState() {
+    const pQuota = el('panel-quota');
+    const open = isQuotaFloatingWindowOpen();
+    if (pQuota) {
+      pQuota.setAttribute?.('data-floating-window', 'true');
+      pQuota.removeAttribute?.('data-panel-docked');
+    }
+    if (open) {
+      setAttrIfChanged(host, 'data-quota-window-open', 'true');
+      if (host && host.hidden) host.hidden = false;
+      syncHostStackingElevation(true);
+    } else {
+      removeAttrIfPresent(host, 'data-quota-window-open');
+      const keepElevated = Boolean(
+        isNonQuotaPanelOpen()
+        || (el('overflow-menu') && !el('overflow-menu').hidden)
+        || state.radialMenuOpen
+      );
+      syncHostStackingElevation(keepElevated);
+      if (
+        host
+        && !isNonQuotaPanelOpen()
+        && host.getAttribute?.('data-capsule-popover') !== 'true'
+        && dockPosition === 'aux'
+        && (auxViewTab === 'browser' || (auxCoexistMode !== 'split' && nativeAuxTabCtrl && !nativeAuxTabCtrl.getState?.().active))
+      ) {
+        host.hidden = true;
+      }
+    }
+  }
+
+  function positionQuotaFloatingWindow(panelEl = el('panel-quota'), opts = {}) {
+    if (!panelEl) return null;
+    if ((quotaFloatingWinState.dragging || quotaFloatingWinState.resizing) && !opts.force) {
+      return {
+        left: quotaFloatingWinState.left,
+        top: quotaFloatingWinState.top,
+        width: quotaFloatingWinState.width,
+        height: quotaFloatingWinState.height
+      };
+    }
+    const vw = (typeof window !== 'undefined' && Number(window.innerWidth) > 0) ? Number(window.innerWidth) : 1280;
+    const vh = (typeof window !== 'undefined' && Number(window.innerHeight) > 0) ? Number(window.innerHeight) : 800;
+    const maxW = Math.round(Math.max(360, vw - 16));
+    const maxH = Math.round(Math.max(300, vh - 40));
+    const defaultW = Math.round(Math.min(640, Math.max(360, vw - 32)));
+    const maxAutoH = Math.round(Math.min(680, vh - 48));
+
+    panelEl.setAttribute?.('data-floating-window', 'true');
+    panelEl.removeAttribute?.('data-panel-docked');
+    panelEl.removeAttribute?.('data-capsule-floating');
+    if (panelEl.style) {
+      panelEl.style.position = 'fixed';
+      panelEl.style.right = 'auto';
+      panelEl.style.bottom = 'auto';
+      panelEl.style.transformOrigin = 'center center';
+    }
+
+    let saved = null;
+    if (!opts.resetToCenter) {
+      if (quotaFloatingWinState.custom && Number.isFinite(quotaFloatingWinState.left) && Number.isFinite(quotaFloatingWinState.top) && Number.isFinite(quotaFloatingWinState.width)) {
+        saved = {
+          left: quotaFloatingWinState.left,
+          top: quotaFloatingWinState.top,
+          width: quotaFloatingWinState.width,
+          height: quotaFloatingWinState.height
+        };
+      } else {
+        saved = readSavedQuotaFloatingWinGeom();
+        if (saved) {
+          quotaFloatingWinState.custom = true;
+          quotaFloatingWinState.left = saved.left;
+          quotaFloatingWinState.top = saved.top;
+          quotaFloatingWinState.width = saved.width;
+          quotaFloatingWinState.height = saved.height;
+        }
+      }
+    }
+
+    if (saved) {
+      const width = Math.round(Math.max(QUOTA_WIN_MIN_W, Math.min(maxW, saved.width)));
+      const hasCustomH = saved.height != null && Number.isFinite(Number(saved.height)) && Number(saved.height) > 0;
+      const height = hasCustomH ? Math.round(Math.max(QUOTA_WIN_MIN_H, Math.min(maxH, Number(saved.height)))) : null;
+      const maxLeft = Math.max(8, vw - width - 8);
+      const maxTop = Math.max(8, vh - 44);
+      const left = Math.round(Math.max(8, Math.min(maxLeft, saved.left)));
+      const top = Math.round(Math.max(8, Math.min(maxTop, saved.top)));
+      if (panelEl.style) {
+        panelEl.style.width = `${width}px`;
+        panelEl.style.height = height != null ? `${height}px` : '';
+        panelEl.style.maxWidth = `${maxW}px`;
+        panelEl.style.maxHeight = `${height != null ? maxH : maxAutoH}px`;
+        panelEl.style.left = `${left}px`;
+        panelEl.style.top = `${top}px`;
+      }
+      quotaFloatingWinState.left = left;
+      quotaFloatingWinState.top = top;
+      quotaFloatingWinState.width = width;
+      quotaFloatingWinState.height = height;
+      panelEl._lastPlacedGeomKey = `quota-win:custom:${left}:${top}:${width}:${height ?? 'auto'}:${vw}:${vh}`;
+      return { left, top, width, height };
+    }
+
+    if (panelEl.style) {
+      panelEl.style.width = `${defaultW}px`;
+      panelEl.style.height = '';
+      panelEl.style.maxWidth = `${maxW}px`;
+      panelEl.style.maxHeight = `${maxAutoH}px`;
+    }
+
+    let actualW = defaultW;
+    let actualH = Math.min(maxAutoH, 520);
+    const isRealPanelEl = typeof Element !== 'undefined' && panelEl instanceof Element;
+    try {
+      if (isRealPanelEl && !panelEl.hidden && typeof panelEl.getBoundingClientRect === 'function') {
+        const rect = panelEl.getBoundingClientRect();
+        if (rect && rect.width >= QUOTA_WIN_MIN_W) actualW = rect.width;
+        if (rect && rect.height >= 120) actualH = rect.height;
+      } else if (isRealPanelEl && !panelEl.hidden) {
+        if (Number(panelEl.offsetWidth) >= QUOTA_WIN_MIN_W) actualW = Number(panelEl.offsetWidth);
+        if (Number(panelEl.offsetHeight) >= 120) actualH = Number(panelEl.offsetHeight);
+      }
+    } catch { }
+    actualW = Math.max(QUOTA_WIN_MIN_W, Math.min(maxW, actualW));
+    actualH = Math.max(120, Math.min(maxAutoH, actualH));
+
+    const left = Math.round(Math.max(8, (vw - actualW) / 2));
+    const top = Math.round(Math.max(40, (vh - actualH) / 2));
+    const safeMaxH = Math.round(Math.max(120, Math.min(maxAutoH, vh - top - 16)));
+    if (panelEl.style) {
+      panelEl.style.left = `${left}px`;
+      panelEl.style.top = `${top}px`;
+      panelEl.style.maxHeight = `${safeMaxH}px`;
+    }
+    quotaFloatingWinState.left = left;
+    quotaFloatingWinState.top = top;
+    quotaFloatingWinState.width = Math.round(actualW);
+    quotaFloatingWinState.height = null;
+    panelEl._lastPlacedGeomKey = `quota-win:center:${left}:${top}:${Math.round(actualW)}:${Math.round(actualH)}:${safeMaxH}:${vw}:${vh}`;
+    return { left, top, width: Math.round(actualW), height: Math.round(actualH) };
+  }
+
+  function resetQuotaFloatingWindowPosition() {
+    clearSavedQuotaFloatingWinGeom();
+    return positionQuotaFloatingWindow(el('panel-quota'), { resetToCenter: true, force: true });
+  }
+
+  function bindQuotaFloatingWindowInteractions() {
+    if (quotaFloatingWinState.bound) return;
+    const panelEl = el('panel-quota');
+    if (!panelEl) return;
+    quotaFloatingWinState.bound = true;
+
+    const headerEl = panelEl.querySelector?.(':scope > .panel-header-bar')
+      || panelEl.querySelector?.('.panel-header-bar')
+      || null;
+    const resizerEl = el('quota-win-resize-handle')
+      || panelEl.querySelector?.('#quota-win-resize-handle, .ag-quota-win-resizer')
+      || null;
+
+    const isHeaderExcludedTarget = (target) => Boolean(
+      target && typeof target.closest === 'function'
+      && target.closest('button, a, input, select, textarea, .panel-header-actions')
+    );
+
+    const readCurrentPanelRect = () => {
+      const vw = (typeof window !== 'undefined' && Number(window.innerWidth) > 0) ? Number(window.innerWidth) : 1280;
+      const vh = (typeof window !== 'undefined' && Number(window.innerHeight) > 0) ? Number(window.innerHeight) : 800;
+      let r = null;
+      try { r = typeof panelEl.getBoundingClientRect === 'function' ? panelEl.getBoundingClientRect() : null; } catch { r = null; }
+      const styleLeft = Number.parseFloat(panelEl.style?.left || '');
+      const styleTop = Number.parseFloat(panelEl.style?.top || '');
+      const styleW = Number.parseFloat(panelEl.style?.width || '');
+      const styleH = Number.parseFloat(panelEl.style?.height || '');
+      const left = Number.isFinite(r?.left) && (r.width > 0 || !Number.isFinite(styleLeft))
+        ? r.left
+        : (Number.isFinite(styleLeft) ? styleLeft : (quotaFloatingWinState.left ?? Math.round((vw - 640) / 2)));
+      const top = Number.isFinite(r?.top) && (r.height > 0 || !Number.isFinite(styleTop))
+        ? r.top
+        : (Number.isFinite(styleTop) ? styleTop : (quotaFloatingWinState.top ?? 120));
+      const width = (r && r.width > 0)
+        ? r.width
+        : (Number.isFinite(styleW) && styleW > 0 ? styleW : (quotaFloatingWinState.width || 640));
+      const height = (r && r.height > 0)
+        ? r.height
+        : (Number.isFinite(styleH) && styleH > 0 ? styleH : (quotaFloatingWinState.height || 480));
+      return { left, top, width, height, vw, vh };
+    };
+
+    const cleanupFns = [];
+
+    // 1. 标题栏拖拽 + 双击复位居中
+    if (headerEl && typeof headerEl.addEventListener === 'function') {
+      let dragSession = null;
+      const handledDragEvs = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+      const flushDragFrame = () => {
+        if (!dragSession) return;
+        if (dragSession.rafId != null) {
+          try { cancelAnimationFrame(dragSession.rafId); } catch { }
+          dragSession.rafId = null;
+        }
+        if (panelEl.style) {
+          panelEl.style.left = `${dragSession.curLeft}px`;
+          panelEl.style.top = `${dragSession.curTop}px`;
+        }
+      };
+
+      const onDragMove = (ev) => {
+        if (!dragSession || !ev) return;
+        if (handledDragEvs) {
+          if (handledDragEvs.has(ev)) return;
+          handledDragEvs.add(ev);
+        }
+        if (dragSession.pointerId != null && ev.pointerId != null && ev.pointerId !== dragSession.pointerId) return;
+        const vw = (typeof window !== 'undefined' && Number(window.innerWidth) > 0) ? Number(window.innerWidth) : 1280;
+        const vh = (typeof window !== 'undefined' && Number(window.innerHeight) > 0) ? Number(window.innerHeight) : 800;
+        const dx = Number(ev.clientX || 0) - dragSession.startX;
+        const dy = Number(ev.clientY || 0) - dragSession.startY;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) dragSession.moved = true;
+        const maxLeft = Math.max(8, vw - dragSession.width - 8);
+        const maxTop = Math.max(8, vh - 44);
+        dragSession.curLeft = Math.round(Math.max(8, Math.min(maxLeft, dragSession.startLeft + dx)));
+        dragSession.curTop = Math.round(Math.max(8, Math.min(maxTop, dragSession.startTop + dy)));
+        if (typeof requestAnimationFrame === 'function') {
+          if (dragSession.rafId == null) {
+            dragSession.rafId = requestAnimationFrame(() => {
+              if (!dragSession) return;
+              dragSession.rafId = null;
+              if (panelEl.style) {
+                panelEl.style.left = `${dragSession.curLeft}px`;
+                panelEl.style.top = `${dragSession.curTop}px`;
+              }
+            });
+          }
+        } else {
+          flushDragFrame();
+        }
+      };
+
+      const endDrag = (ev) => {
+        if (!dragSession) return;
+        if (ev && handledDragEvs) {
+          if (handledDragEvs.has(ev)) return;
+          handledDragEvs.add(ev);
+        }
+        if (ev && dragSession.pointerId != null && ev.pointerId != null && ev.pointerId !== dragSession.pointerId) return;
+        const done = dragSession;
+        flushDragFrame();
+        dragSession = null;
+        quotaFloatingWinState.dragging = false;
+        panelEl.removeAttribute?.('data-win-dragging');
+        try {
+          if (done.pointerId != null) headerEl.releasePointerCapture?.(done.pointerId);
+        } catch { }
+        try {
+          window.removeEventListener?.('pointermove', onDragMove, true);
+          window.removeEventListener?.('pointerup', endDrag, true);
+          window.removeEventListener?.('pointercancel', endDrag, true);
+          headerEl.removeEventListener?.('pointermove', onDragMove);
+          headerEl.removeEventListener?.('pointerup', endDrag);
+          headerEl.removeEventListener?.('pointercancel', endDrag);
+        } catch { }
+        if (done.moved) {
+          persistQuotaFloatingWinGeom({
+            left: done.curLeft,
+            top: done.curTop,
+            width: done.width,
+            height: done.customHeight
+          });
+        }
+      };
+
+      const onHeaderPointerDown = (ev) => {
+        if (!ev || state.disposed) return;
+        if (ev.button !== undefined && ev.button !== 0) return;
+        if (isHeaderExcludedTarget(ev.target)) return;
+        ev.preventDefault?.();
+        const rect = readCurrentPanelRect();
+        const customH = (quotaFloatingWinState.custom && quotaFloatingWinState.height != null)
+          ? quotaFloatingWinState.height
+          : (Number.parseFloat(panelEl.style?.height || '') > 0 ? Math.round(Number.parseFloat(panelEl.style.height)) : null);
+        dragSession = {
+          pointerId: ev.pointerId ?? null,
+          startX: Number(ev.clientX || 0),
+          startY: Number(ev.clientY || 0),
+          startLeft: Math.round(rect.left),
+          startTop: Math.round(rect.top),
+          curLeft: Math.round(rect.left),
+          curTop: Math.round(rect.top),
+          width: Math.round(rect.width),
+          customHeight: customH,
+          moved: false,
+          rafId: null
+        };
+        quotaFloatingWinState.dragging = true;
+        panelEl.setAttribute?.('data-win-dragging', 'true');
+        if (panelEl.style) {
+          panelEl.style.left = `${dragSession.curLeft}px`;
+          panelEl.style.top = `${dragSession.curTop}px`;
+          panelEl.style.width = `${dragSession.width}px`;
+        }
+        try {
+          if (dragSession.pointerId != null) headerEl.setPointerCapture?.(dragSession.pointerId);
+        } catch { }
+        window.addEventListener?.('pointermove', onDragMove, true);
+        window.addEventListener?.('pointerup', endDrag, true);
+        window.addEventListener?.('pointercancel', endDrag, true);
+        headerEl.addEventListener?.('pointermove', onDragMove);
+        headerEl.addEventListener?.('pointerup', endDrag);
+        headerEl.addEventListener?.('pointercancel', endDrag);
+      };
+
+      const onHeaderDblClick = (ev) => {
+        if (!ev || state.disposed) return;
+        if (isHeaderExcludedTarget(ev.target)) return;
+        ev.preventDefault?.();
+        resetQuotaFloatingWindowPosition();
+      };
+
+      headerEl.addEventListener('pointerdown', onHeaderPointerDown);
+      headerEl.addEventListener('dblclick', onHeaderDblClick);
+      cleanupFns.push(() => {
+        endDrag(null);
+        try { headerEl.removeEventListener('pointerdown', onHeaderPointerDown); } catch { }
+        try { headerEl.removeEventListener('dblclick', onHeaderDblClick); } catch { }
+      });
+    }
+
+    // 2. 右下角手柄自由缩放
+    if (resizerEl && typeof resizerEl.addEventListener === 'function') {
+      let resizeSession = null;
+      const handledResizeEvs = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+      const flushResizeFrame = () => {
+        if (!resizeSession) return;
+        if (resizeSession.rafId != null) {
+          try { cancelAnimationFrame(resizeSession.rafId); } catch { }
+          resizeSession.rafId = null;
+        }
+        if (panelEl.style) {
+          panelEl.style.width = `${resizeSession.curW}px`;
+          panelEl.style.height = `${resizeSession.curH}px`;
+          panelEl.style.maxWidth = `${resizeSession.maxW}px`;
+          panelEl.style.maxHeight = `${resizeSession.maxH}px`;
+          panelEl.style.left = `${resizeSession.curLeft}px`;
+        }
+      };
+
+      const onResizeMove = (ev) => {
+        if (!resizeSession || !ev) return;
+        if (handledResizeEvs) {
+          if (handledResizeEvs.has(ev)) return;
+          handledResizeEvs.add(ev);
+        }
+        if (resizeSession.pointerId != null && ev.pointerId != null && ev.pointerId !== resizeSession.pointerId) return;
+        const vw = (typeof window !== 'undefined' && Number(window.innerWidth) > 0) ? Number(window.innerWidth) : 1280;
+        const vh = (typeof window !== 'undefined' && Number(window.innerHeight) > 0) ? Number(window.innerHeight) : 800;
+        const maxW = Math.round(Math.max(360, vw - 16));
+        const maxH = Math.round(Math.max(300, vh - 40));
+        const dx = Number(ev.clientX || 0) - resizeSession.startX;
+        const dy = Number(ev.clientY || 0) - resizeSession.startY;
+        const nextW = Math.round(Math.max(QUOTA_WIN_MIN_W, Math.min(maxW, resizeSession.startW + dx)));
+        const nextH = Math.round(Math.max(QUOTA_WIN_MIN_H, Math.min(maxH, resizeSession.startH + dy)));
+        const maxLeft = Math.max(8, vw - nextW - 8);
+        resizeSession.curW = nextW;
+        resizeSession.curH = nextH;
+        resizeSession.maxW = maxW;
+        resizeSession.maxH = maxH;
+        resizeSession.curLeft = Math.round(Math.max(8, Math.min(maxLeft, resizeSession.startLeft)));
+        resizeSession.resized = true;
+        if (typeof requestAnimationFrame === 'function') {
+          if (resizeSession.rafId == null) {
+            resizeSession.rafId = requestAnimationFrame(() => {
+              if (!resizeSession) return;
+              resizeSession.rafId = null;
+              if (panelEl.style) {
+                panelEl.style.width = `${resizeSession.curW}px`;
+                panelEl.style.height = `${resizeSession.curH}px`;
+                panelEl.style.maxWidth = `${resizeSession.maxW}px`;
+                panelEl.style.maxHeight = `${resizeSession.maxH}px`;
+                panelEl.style.left = `${resizeSession.curLeft}px`;
+              }
+            });
+          }
+        } else {
+          flushResizeFrame();
+        }
+      };
+
+      const endResize = (ev) => {
+        if (!resizeSession) return;
+        if (ev && handledResizeEvs) {
+          if (handledResizeEvs.has(ev)) return;
+          handledResizeEvs.add(ev);
+        }
+        if (ev && resizeSession.pointerId != null && ev.pointerId != null && ev.pointerId !== resizeSession.pointerId) return;
+        const done = resizeSession;
+        flushResizeFrame();
+        resizeSession = null;
+        quotaFloatingWinState.resizing = false;
+        panelEl.removeAttribute?.('data-win-resizing');
+        try {
+          if (done.pointerId != null) resizerEl.releasePointerCapture?.(done.pointerId);
+        } catch { }
+        try {
+          window.removeEventListener?.('pointermove', onResizeMove, true);
+          window.removeEventListener?.('pointerup', endResize, true);
+          window.removeEventListener?.('pointercancel', endResize, true);
+          resizerEl.removeEventListener?.('pointermove', onResizeMove);
+          resizerEl.removeEventListener?.('pointerup', endResize);
+          resizerEl.removeEventListener?.('pointercancel', endResize);
+        } catch { }
+        if (done.resized) {
+          persistQuotaFloatingWinGeom({
+            left: done.curLeft,
+            top: done.startTop,
+            width: done.curW,
+            height: done.curH
+          });
+        }
+      };
+
+      const onResizerPointerDown = (ev) => {
+        if (!ev || state.disposed) return;
+        if (ev.button !== undefined && ev.button !== 0) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        const rect = readCurrentPanelRect();
+        const maxW = Math.round(Math.max(360, rect.vw - 16));
+        const maxH = Math.round(Math.max(300, rect.vh - 40));
+        resizeSession = {
+          pointerId: ev.pointerId ?? null,
+          startX: Number(ev.clientX || 0),
+          startY: Number(ev.clientY || 0),
+          startLeft: Math.round(rect.left),
+          startTop: Math.round(rect.top),
+          startW: Math.round(rect.width),
+          startH: Math.round(rect.height),
+          curLeft: Math.round(rect.left),
+          curW: Math.round(rect.width),
+          curH: Math.round(rect.height),
+          maxW,
+          maxH,
+          resized: false,
+          rafId: null
+        };
+        quotaFloatingWinState.resizing = true;
+        panelEl.setAttribute?.('data-win-resizing', 'true');
+        try {
+          if (resizeSession.pointerId != null) resizerEl.setPointerCapture?.(resizeSession.pointerId);
+        } catch { }
+        window.addEventListener?.('pointermove', onResizeMove, true);
+        window.addEventListener?.('pointerup', endResize, true);
+        window.addEventListener?.('pointercancel', endResize, true);
+        resizerEl.addEventListener?.('pointermove', onResizeMove);
+        resizerEl.addEventListener?.('pointerup', endResize);
+        resizerEl.addEventListener?.('pointercancel', endResize);
+      };
+
+      resizerEl.addEventListener('pointerdown', onResizerPointerDown);
+      cleanupFns.push(() => {
+        endResize(null);
+        try { resizerEl.removeEventListener('pointerdown', onResizerPointerDown); } catch { }
+      });
+    }
+
+    activeDisposers.add(() => {
+      for (const fn of cleanupFns) {
+        try { fn(); } catch { }
+      }
+      quotaFloatingWinState.bound = false;
+    });
+  }
+
+  function openQuotaFloatingWindow(opts = {}) {
+    if (!rendererBootCompleted) {
+      pendingAuxReopenShowPanel = 'quota';
+      return false;
+    }
+    if (enforceMarketplaceAvoidance()) {
+      closeQuotaFloatingWindow({ immediate: true });
+      return false;
+    }
+    const pQuota = el('panel-quota');
+    if (!pQuota) return false;
+    bindQuotaFloatingWindowInteractions();
+    if (isCompactModeWithoutFullOverlay()) {
+      applyCompactSilentHostShell();
+    }
+    if (host && host.hidden) host.hidden = false;
+    hideContextTooltip();
+    closeColorPicker();
+    hideUpdatePopover();
+    const pOverflow = el('overflow-menu');
+    if (pOverflow) pOverflow.hidden = true;
+    el('badge-overflow')?.setAttribute('aria-expanded', 'false');
+    rememberPanelScrollPositions('quota');
+    el('badge-quota')?.setAttribute('aria-expanded', 'true');
+    try { classicTopbarShadow?.getElementById?.('badge-quota')?.setAttribute('aria-expanded', 'true'); } catch { }
+    try { el('quota-updated-meta')?.classList?.remove?.('is-softened'); } catch { }
+    pQuota._lastPlacedGeomKey = null;
+    positionQuotaFloatingWindow(pQuota);
+    setPanelVisibleSmooth(pQuota, true, { immediate: Boolean(opts?.immediate) });
+    syncQuotaFloatingWindowHostState();
+    if (typeof deferredQuotaThemeDirty !== 'undefined' && deferredQuotaThemeDirty) {
+      deferredQuotaThemeDirty = false;
+      try { if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme(); } catch { }
+    }
+    if (typeof renderQuotaBoard === 'function') renderQuotaBoard();
+    if (typeof maybeRefreshQuotaOnOpen === 'function') void maybeRefreshQuotaOnOpen();
+    if (typeof renderAccountsOverviewSection === 'function') renderAccountsOverviewSection();
+    if (typeof refreshAccountsOverview === 'function') void refreshAccountsOverview({ silent: true });
+    // 内容渲染落地后按真实高度精准居中（未自定义时）或边界夹逼
+    positionQuotaFloatingWindow(pQuota);
+    if (typeof requestAnimationFrame === 'function' && !quotaFloatingWinState.custom) {
+      requestAnimationFrame(() => {
+        if (!state.disposed && isQuotaFloatingWindowOpen() && !quotaFloatingWinState.custom) {
+          positionQuotaFloatingWindow(el('panel-quota'));
+        }
+      });
+    }
+    syncPanelPickerActiveState();
+    restorePanelScrollPosition('quota');
+    return true;
+  }
+
+  function closeQuotaFloatingWindow(opts = {}) {
+    const pQuota = el('panel-quota');
+    if (typeof cancelQuotaScrollRestore === 'function') cancelQuotaScrollRestore();
+    if (typeof clearQuotaBarChargeAnimations === 'function') clearQuotaBarChargeAnimations();
+    rememberPanelScrollPositions('none');
+    if (pQuota) {
+      setPanelVisibleSmooth(pQuota, false, { immediate: Boolean(opts?.immediate) });
+    }
+    el('badge-quota')?.setAttribute('aria-expanded', 'false');
+    try { classicTopbarShadow?.getElementById?.('badge-quota')?.setAttribute('aria-expanded', 'false'); } catch { }
+    syncQuotaFloatingWindowHostState();
+    if (!opts?.immediate && pQuota && !pQuota.hidden) {
+      setTimeout(() => {
+        if (!state.disposed) syncQuotaFloatingWindowHostState();
+      }, 200);
+    }
+    syncPanelPickerActiveState();
+    return false;
+  }
+
+  function toggleQuotaFloatingWindow(opts = {}) {
+    if (enforceMarketplaceAvoidance()) {
+      closeQuotaFloatingWindow({ immediate: true });
+      return false;
+    }
+    if (isQuotaFloatingWindowOpen()) {
+      return closeQuotaFloatingWindow(opts);
+    }
+    return openQuotaFloatingWindow(opts);
+  }
+
   function positionFloatingPanels(onlyPanelId = null) {
+    if (!onlyPanelId || onlyPanelId === 'panel-quota') {
+      positionQuotaFloatingWindow(el('panel-quota'));
+    }
+    if (onlyPanelId === 'panel-quota') return;
     const targetPanelId = (typeof onlyPanelId === 'string' && el(onlyPanelId)?._lastPlacedGeomKey) ? onlyPanelId : null;
     if (!host.getBoundingClientRect) return;
     try {
@@ -17067,6 +17722,10 @@
 
       const placePanel = (panelEl, targetW, anchorBtn) => {
         if (!panelEl) return;
+        if (panelEl.id === 'panel-quota') {
+          positionQuotaFloatingWindow(panelEl);
+          return;
+        }
         const effectiveDock = host.getAttribute?.('data-dock') || 'fixed';
         const isCapsulePopover = host.getAttribute?.('data-capsule-popover') === 'true' && panelEl.getAttribute?.('data-capsule-floating') === 'true';
         if (!isCapsulePopover && (effectiveDock === 'aux' || effectiveDock === 'page') && panelEl.id !== 'overflow-menu') {
@@ -17112,47 +17771,10 @@
           }
         } catch { }
 
-        const mainRectInfo = typeof globalThis?.AGInsightsAndViews?.computeMainContentRect === 'function'
-          ? globalThis.AGInsightsAndViews.computeMainContentRect(document, window, null)
-          : null;
-        const minTitleSafeTop = Math.max(36, Number(mainRectInfo?.titleBarBottom || 0) + 4);
-        const topbarAnchorBottom = (hRect && hRect.bottom > 24 && hRect.bottom < 120) ? hRect.bottom : Math.max(38, minTitleSafeTop);
-        let top;
-        if (isPickerMenu) {
-          top = openAbove
-            ? snapToDevicePixel(Math.max(minTitleSafeTop, bRect.top - 210 - 8))
-            : snapToDevicePixel(Math.max(minTitleSafeTop, Math.min(vh - 120, (bRect.bottom || hRect.bottom) + 6)));
-        } else if (isOrbAnchor || (isCsbAnchor && bRect.bottom > vh * 0.52) || bRect.top > vh * 0.52) {
-          // 右下悬浮球或底栏触发主浮层：始终自顶安全区完整展开，不挤在屏幕下半截只显半高
-          top = snapToDevicePixel(Math.max(minTitleSafeTop, topbarAnchorBottom + 6));
-        } else {
-          top = snapToDevicePixel(Math.max(minTitleSafeTop, Math.min(vh - 240, (bRect.bottom || topbarAnchorBottom) + 6)));
-        }
-        // 四视角横条可见且与浮层横向重叠时，浮层顶边落在横条下方，横条始终可见、可点
-        try {
-          const tabsEl = sessionTabsHostEl?.isConnected ? sessionTabsHostEl : null;
-          const tr = tabsEl && !tabsEl.hidden ? tabsEl.getBoundingClientRect() : null;
-          // 额度圆环的悬停汇总菜单紧贴圆环展开（悬停期间临时覆盖，移开即收），不下推到横条之下
-          const ringHoverMenu = isPickerMenu && (
-            (isCapsuleAnchor && activePickerAnchorId === 'capsule-quota-ring')
-            || (isClassicAnchor && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === 'badge-quota'))
-          );
-          if (tr && tr.width > 0 && tr.height > 0 && !(isPickerMenu && openAbove) && !ringHoverMenu && top < tr.bottom + 6) {
-            top = snapToDevicePixel(tr.bottom + 6);
-          }
-        } catch { }
+        // 先计算水平区间 [left, left + finalW]，便于下方四视图胶囊精确横向重叠判定
         const isCompact = panelEl.classList?.contains?.('cost-compact-view') || panelEl.getAttribute?.('class')?.includes?.('cost-compact-view');
         const isWideRequests = panelEl.classList?.contains?.('requests-wide-view') || panelEl.getAttribute?.('class')?.includes?.('requests-wide-view');
-        let measuredRealW = 0;
-        try {
-          if (panelEl.id === 'panel-quota' && typeof HTMLElement !== 'undefined' && panelEl instanceof HTMLElement) {
-            const ow = Number(panelEl.offsetWidth || 0);
-            const cw = Number.parseFloat(window?.getComputedStyle?.(panelEl)?.width || '');
-            measuredRealW = ow > 0 ? ow : (Number.isFinite(cw) && cw > 0 ? cw : 760);
-          }
-        } catch { }
-        const effW = isCompact ? 400 : (isWideRequests ? 1040 : (measuredRealW || targetW));
-
+        const effW = isCompact ? 400 : (isWideRequests ? 1040 : targetW);
         const maxAvailW = Math.max(260, vw - minLeft - 12);
         const finalW = Math.min(effW, maxAvailW);
 
@@ -17169,6 +17791,48 @@
         let left = snapToDevicePixel(desiredRight - finalW);
         left = Math.min(left, snapToDevicePixel(vw - finalW - 12));
         left = Math.max(snapToDevicePixel(minLeft), left);
+
+        const mainRectInfo = typeof globalThis?.AGInsightsAndViews?.computeMainContentRect === 'function'
+          ? globalThis.AGInsightsAndViews.computeMainContentRect(document, window, null)
+          : null;
+        const minTitleSafeTop = Math.max(36, Number(mainRectInfo?.titleBarBottom || 0) + 4);
+        const topbarAnchorBottom = (hRect && hRect.bottom > 24 && hRect.bottom < 120) ? hRect.bottom : Math.max(38, minTitleSafeTop);
+        const flushHeaderTop = snapToDevicePixel(Math.max(34, Number(mainRectInfo?.titleBarBottom || topbarAnchorBottom || 38)));
+
+        let top;
+        if (isPickerMenu) {
+          top = openAbove
+            ? snapToDevicePixel(Math.max(minTitleSafeTop, bRect.top - 210 - 8))
+            : snapToDevicePixel(Math.max(minTitleSafeTop, Math.min(vh - 120, (bRect.bottom || hRect.bottom) + 6)));
+        } else {
+          // 其余下拉浮窗（#panel / #panel-tokens）默认紧贴顶栏底边层展开，彻底消除半空浮空漏字缝隙
+          top = flushHeaderTop;
+        }
+
+        // 仅当实际四视图胶囊本体 (.om-st-tablist) 可见且与浮层横向区间真正重叠时才避让，不因整行空壳把右侧下拉浮窗误推下移
+        try {
+          const tabsEl = sessionTabsHostEl?.isConnected && !sessionTabsHostEl.hidden ? sessionTabsHostEl : null;
+          let pillEl = tabsEl ? tabsEl.querySelector?.('.om-st-tablist') : null;
+          if (!pillEl && typeof document?.querySelector === 'function') {
+            const docPill = document.querySelector('.om-st-tablist');
+            if (docPill && !docPill.hidden && !docPill.closest?.('[hidden]')) pillEl = docPill;
+          }
+          const pillRect = pillEl && typeof pillEl.getBoundingClientRect === 'function'
+            ? pillEl.getBoundingClientRect()
+            : null;
+          // 额度圆环的悬停汇总菜单紧贴圆环展开（悬停期间临时覆盖，移开即收），不下推到横条之下
+          const ringHoverMenu = isPickerMenu && (
+            (isCapsuleAnchor && activePickerAnchorId === 'capsule-quota-ring')
+            || (isClassicAnchor && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === 'badge-quota'))
+          );
+          if (pillRect && pillRect.width > 0 && pillRect.height > 0 && !(isPickerMenu && openAbove) && !ringHoverMenu) {
+            const panelRight = left + finalW;
+            const overlapsHorizontally = left < (pillRect.right + 4) && panelRight > (pillRect.left - 4);
+            if (overlapsHorizontally && top < pillRect.bottom + 4) {
+              top = snapToDevicePixel(pillRect.bottom + 4);
+            }
+          }
+        } catch { }
 
         const maxWidthPx = Math.max(260, Math.min(finalW, vw - left - 12));
         const maxHeightPx = isPickerMenu && openAbove
@@ -17192,7 +17856,6 @@
       const capsuleQuota = mainCapsuleShadow?.querySelector?.('#ag-v2-mtb-slot-ring-primary');
       const capsuleContext = mainCapsuleShadow?.querySelector?.('#ag-v2-mtb-slot-ring-secondary');
       if (!targetPanelId || targetPanelId === 'panel') placePanel(el('panel'), 472, el(activeContextAnchorId) || capsuleContext || capAnchor || el('badge'));
-      if (!targetPanelId || targetPanelId === 'panel-quota') placePanel(el('panel-quota'), 460, el(activeQuotaAnchorId) || capsuleQuota || capAnchor || el('badge-quota'));
       if (!targetPanelId || targetPanelId === 'panel-tokens') placePanel(el('panel-tokens'), 730, el(activeTokensAnchorId) || capAnchor || el('badge-tokens'));
       if (!targetPanelId || targetPanelId === 'overflow-menu') {
         const pickerAnchorNode = (typeof resolvePanelPickerAnchorEl === 'function' ? resolvePanelPickerAnchorEl() : null)
@@ -17796,7 +18459,7 @@
     }
     // 进入 Customizations / Marketplace / Installed 页面时自动收起已打开面板、浮层与辅助栏
     if (enforceMarketplaceAvoidance(marketplaceActive)) {
-      if (rendererBootCompleted && isAnyPanelOpen()) showPanel('none');
+      if (rendererBootCompleted && isAnyPanelOpen()) showPanel('none', { includeQuota: true, immediate: true });
     }
     // 重型同步完成后记录最新稳定布局签名；仅在停靠/辅助栏节点发生改动时才二次刷新定点 class/style 观察目标（否则 L13264 已同步）
     if (auxStateChanged || dockedInAuxJustRan) {
@@ -19056,11 +19719,14 @@
     const immediateMotion = Boolean(opts?.immediate);
     if (target !== 'none' && enforceMarketplaceAvoidance()) {
       target = 'none';
+      opts.includeQuota = true;
     }
-    // 切页或收起额度看板时立即取消待恢复任务，与切页滚动记忆互不干扰
-    if (target !== 'quota' && typeof cancelQuotaScrollRestore === 'function') {
-      cancelQuotaScrollRestore();
+    // 模型额度看板 (#panel-quota) 已升级为独立悬浮窗口，独立开关、绝不关闭右侧栏或影响其他面板
+    if (target === 'quota') {
+      openQuotaFloatingWindow({ immediate: immediateMotion });
+      return;
     }
+    // 切页或收起其他面板时不干扰独立悬浮的模型额度窗口
     if (target && target !== 'none' && typeof deferredPanelThemeDirty !== 'undefined' && deferredPanelThemeDirty) {
       deferredPanelThemeDirty = false;
       try { if (typeof syncSwatchAndResetButtons === 'function') syncSwatchAndResetButtons(); } catch { }
@@ -19078,20 +19744,15 @@
     if (target !== 'context') closeCockpitWidgetManager();
     const pContext = el('panel');
     const pTokens = el('panel-tokens');
-    const pQuota = el('panel-quota');
     const pOverflow = el('overflow-menu');
     const bContext = el('badge');
     const bSpeed = el('badge-speed');
     const bTokens = el('badge-tokens');
-    const bQuota = el('badge-quota');
     const bOverflow = el('badge-overflow');
 
     hideUpdatePopover();
     if (pOverflow) pOverflow.hidden = true;
     bOverflow?.setAttribute('aria-expanded', 'false');
-    if (target !== 'quota' && typeof clearQuotaBarChargeAnimations === 'function') {
-      clearQuotaBarChargeAnimations();
-    }
 
     if (target === 'tokens') {
       // 个人 Token 用量主页启用时路由至独立全页，嵌入式 IDE 沿用内嵌面板
@@ -19107,12 +19768,10 @@
       }
       hideContextTooltip();
       closeColorPicker();
-      // 跨浮层切换立即收起旧面板，杜绝双面板堆叠、叠影与双可交互
+      // 跨浮层切换立即收起旧面板，杜绝双面板堆叠、叠影与双可交互（独立悬浮的 #panel-quota 保持常驻）
       setPanelVisibleSmooth(pContext, false, { immediate: true });
-      if (pQuota) setPanelVisibleSmooth(pQuota, false, { immediate: true });
       bContext?.setAttribute('aria-expanded', 'false');
       bSpeed?.setAttribute('aria-expanded', 'false');
-      bQuota?.setAttribute('aria-expanded', 'false');
       bTokens?.setAttribute('aria-expanded', 'true');
       syncHostStackingElevation(true);
       if (pTokens) {
@@ -19147,39 +19806,14 @@
       } else {
         syncTokenAccountFilterOptions?.(ANTIGRAVITY_TOKEN_DATA.rawPayload);
       }
-    } else if (target === 'quota') {
-      hideContextTooltip();
-      closeColorPicker();
-      setPlanDetailExpanded(false, { skipReposition: true, ignoreWhenInPortal: true });
-      setPanelVisibleSmooth(pContext, false, { immediate: true });
-      setPanelVisibleSmooth(pTokens, false, { immediate: true });
-      bContext?.setAttribute('aria-expanded', 'false');
-      bSpeed?.setAttribute('aria-expanded', 'false');
-      bTokens?.setAttribute('aria-expanded', 'false');
-      bQuota?.setAttribute('aria-expanded', 'true');
-      syncHostStackingElevation(true);
-      syncAuxContextBar?.();
-      if (pQuota) pQuota._lastPlacedGeomKey = null;
-      positionFloatingPanels();
-      if (pQuota) setPanelVisibleSmooth(pQuota, true, { immediate: immediateMotion });
-      if (typeof deferredQuotaThemeDirty !== 'undefined' && deferredQuotaThemeDirty) {
-        deferredQuotaThemeDirty = false;
-        try { if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme(); } catch { }
-      }
-      if (typeof renderQuotaBoard === 'function') renderQuotaBoard();
-      if (typeof maybeRefreshQuotaOnOpen === 'function') void maybeRefreshQuotaOnOpen();
-      if (typeof renderAccountsOverviewSection === 'function') renderAccountsOverviewSection();
-      if (typeof refreshAccountsOverview === 'function') void refreshAccountsOverview({ silent: true });
     } else if (target === 'context') {
       hideContextTooltip();
       closeColorPicker();
       setPlanDetailExpanded(false, { skipReposition: true, ignoreWhenInPortal: true });
       setPanelVisibleSmooth(pTokens, false, { immediate: true });
-      if (pQuota) setPanelVisibleSmooth(pQuota, false, { immediate: true });
       bContext?.setAttribute('aria-expanded', String(activeContextAnchorId === 'badge'));
       bSpeed?.setAttribute('aria-expanded', String(activeContextAnchorId === 'badge-speed'));
       bTokens?.setAttribute('aria-expanded', 'false');
-      bQuota?.setAttribute('aria-expanded', 'false');
       syncHostStackingElevation(true);
       if (pContext) pContext._lastPlacedGeomKey = null;
       positionFloatingPanels();
@@ -19287,14 +19921,15 @@
       setPlanDetailExpanded(false, { skipReposition: true, ignoreWhenInPortal: true });
       setPanelVisibleSmooth(pContext, false, { immediate: immediateMotion });
       setPanelVisibleSmooth(pTokens, false, { immediate: immediateMotion });
-      if (pQuota) setPanelVisibleSmooth(pQuota, false, { immediate: immediateMotion });
+      if (opts?.includeQuota) {
+        closeQuotaFloatingWindow({ immediate: immediateMotion });
+      }
       bContext?.setAttribute('aria-expanded', 'false');
       bSpeed?.setAttribute('aria-expanded', 'false');
       bTokens?.setAttribute('aria-expanded', 'false');
-      bQuota?.setAttribute('aria-expanded', 'false');
       closeColorPicker();
       hidePopover();
-      syncHostStackingElevation(false);
+      syncHostStackingElevation(isQuotaFloatingWindowOpen());
     }
     if (target === 'none') {
       state.orbLinkedPanel = null;
@@ -19303,7 +19938,7 @@
         el('panel')?.removeAttribute?.('data-capsule-floating');
         el('panel-quota')?.removeAttribute?.('data-capsule-floating');
         el('panel-tokens')?.removeAttribute?.('data-capsule-floating');
-        if (dockPosition === 'aux' && (auxViewTab === 'browser' || (auxCoexistMode !== 'split' && nativeAuxTabCtrl && !nativeAuxTabCtrl.getState?.().active))) {
+        if (!isQuotaFloatingWindowOpen() && dockPosition === 'aux' && (auxViewTab === 'browser' || (auxCoexistMode !== 'split' && nativeAuxTabCtrl && !nativeAuxTabCtrl.getState?.().active))) {
           host.hidden = true;
         }
       }
@@ -19366,7 +20001,6 @@
   }
 
   function getCurrentPickerTarget() {
-    if (el('panel-quota') && !el('panel-quota').hidden) return 'quota';
     if (el('panel-tokens') && !el('panel-tokens').hidden) {
       return activeTokenView === 'requests' ? 'requests' : 'tokens';
     }
@@ -19378,6 +20012,7 @@
       if (activeContextTab === 'session' && state.historyDrawerOpen) return 'context_detail';
       return 'context';
     }
+    if (el('panel-quota') && !el('panel-quota').hidden) return 'quota';
     return null;
   }
 
@@ -19385,10 +20020,11 @@
     const om = el('overflow-menu');
     if (!om) return;
     const currentTarget = getCurrentPickerTarget();
+    const quotaOpen = isQuotaFloatingWindowOpen();
     const btns = Array.from(om.children || []);
     for (const btn of btns) {
       const target = btn?.getAttribute?.('data-picker-target');
-      const isCur = Boolean(target && target === currentTarget);
+      const isCur = Boolean(target && (target === currentTarget || (target === 'quota' && quotaOpen)));
       if (isCur) {
         btn.setAttribute?.('data-active', 'true');
         btn.setAttribute?.('aria-current', 'true');
@@ -19615,11 +20251,8 @@
       return true;
     };
     if (target === 'quota') {
-      const aId = resolvePickerTargetAnchor('badge-quota');
-      if (!prepareClassicFloatingTarget('quota', 'panel-quota', aId)) {
-        activeQuotaAnchorId = aId;
-        showPanel('quota');
-      }
+      activeQuotaAnchorId = resolvePickerTargetAnchor('badge-quota');
+      openQuotaFloatingWindow();
     } else if (target === 'context') {
       const aId = resolvePickerTargetAnchor('badge');
       state.historyDrawerOpen = false;
@@ -19754,16 +20387,11 @@
 
   function toggleQuota(anchorId = 'badge-quota') {
     if (enforceMarketplaceAvoidance()) {
-      showPanel('none');
+      closeQuotaFloatingWindow({ immediate: true });
       return;
     }
-    const isHiddenInBrowserOnly = dockPosition === 'aux' && !dockFallbackReason && auxViewTab === 'browser';
-    if (!isHiddenInBrowserOnly && el('panel-quota') && !el('panel-quota').hidden && activeQuotaAnchorId === anchorId) {
-      showPanel('none');
-    } else {
-      activeQuotaAnchorId = anchorId || 'badge-quota';
-      showPanel('quota');
-    }
+    activeQuotaAnchorId = anchorId || 'badge-quota';
+    toggleQuotaFloatingWindow();
   }
 
   function toggleOverflowMenu() {
@@ -28628,7 +29256,12 @@
     showPanel('none');
   });
   el('close-tokens')?.addEventListener('click', () => showPanel('none'));
-  el('close-quota')?.addEventListener('click', () => showPanel('none'));
+  el('close-quota')?.addEventListener('click', () => closeQuotaFloatingWindow());
+  // 确保在无真实 HTML 解析器的测试桩环境中，#panel-quota 初始态与模板 <section hidden> 一致为隐藏
+  if (el('panel-quota') && !el('panel-quota').hidden) {
+    el('panel-quota').hidden = true;
+  }
+  bindQuotaFloatingWindowInteractions();
   const handledQuotaContextMenuEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
   function handleQuotaBadgeContextMenu(e) {
     if (!e) return;
@@ -29186,17 +29819,7 @@
     csbQuotaBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
-      if (displayMode === 'compact') {
-        try { compactRightPaneCtrl?.focusSection?.('quota'); } catch { }
-        return;
-      }
-      const pQuota = el('panel-quota');
-      const isCurrentQuota = pQuota && !pQuota.hidden;
-      if (isCurrentQuota) {
-        showPanel('none');
-      } else {
-        showPanel('quota');
-      }
+      toggleQuotaFloatingWindow();
     });
   }
 
@@ -42098,7 +42721,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         || ((dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason);
       if (!isPersistentDocked) {
         toggle(false);
-        syncHostStackingElevation(false);
+        syncHostStackingElevation(isQuotaFloatingWindowOpen());
       }
       hideContextTooltip();
       closePanelPicker();
@@ -42211,12 +42834,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } catch { }
       }
       if (!(typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost())) {
-        const panelOpenNow = typeof isAnyPanelOpen === 'function' ? isAnyPanelOpen() : true;
-        if (panelOpenNow && dockPosition === 'aux' && !dockFallbackReason && !auxCollapsed) {
+        const nonQuotaPanelOpenNow = typeof isNonQuotaPanelOpen === 'function' ? isNonQuotaPanelOpen() : false;
+        const quotaOpenNow = typeof isQuotaFloatingWindowOpen === 'function' ? isQuotaFloatingWindowOpen() : false;
+        if (nonQuotaPanelOpenNow && dockPosition === 'aux' && !dockFallbackReason && !auxCollapsed) {
           e.preventDefault?.();
           e.stopPropagation?.();
           closeActiveAuxContextTab('escape');
-          syncHostStackingElevation(false);
+          syncHostStackingElevation(quotaOpenNow);
           hideContextTooltip();
           closePanelPicker();
           return;
@@ -42229,21 +42853,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           closePanelPicker();
           return;
         }
-        if (panelOpenNow && dockPosition === 'page' && !dockFallbackReason) {
+        if (nonQuotaPanelOpenNow && dockPosition === 'page' && !dockFallbackReason) {
           e.preventDefault?.();
           e.stopPropagation?.();
           setPanelDockMode('popover', { persist: true });
           setDockPosition('flow', { persist: true });
           showPanel('none', { immediate: true });
           cleanupPageDockHostInlineStyles();
-          syncHostStackingElevation(false);
+          syncHostStackingElevation(quotaOpenNow);
           hideContextTooltip();
           closePanelPicker();
           return;
         }
-        if (panelOpenNow) {
+        if (nonQuotaPanelOpenNow) {
           toggle(false);
-          syncHostStackingElevation(false);
+          syncHostStackingElevation(quotaOpenNow);
+        } else if (quotaOpenNow && inPluginFocus) {
+          const pQuotaNode = el('panel-quota');
+          const activeInQuota = Boolean(pQuotaNode && shadow?.activeElement && pQuotaNode.contains?.(shadow.activeElement));
+          if (activeInQuota) {
+            closeQuotaFloatingWindow();
+          }
         }
       }
       hideContextTooltip();
@@ -51863,31 +52493,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             insightsHostCtrl.closeAll();
           }
         } catch { }
-        if (typeof isAuxPluginSurfaceVisible === 'function' && isAuxPluginSurfaceVisible()) {
-          showPanel('quota');
-          return true;
-        }
-        if (dockPosition === 'aux' || dockPosition === 'page') {
-          ensureCapsuleAndPanelRefinementStyle?.();
-          for (const id of ['panel', 'panel-quota', 'panel-tokens']) {
-            const pNode = el(id);
-            if (pNode) {
-              if (id === 'panel-quota') pNode.setAttribute?.('data-capsule-floating', 'true');
-              else pNode.removeAttribute?.('data-capsule-floating');
-            }
-          }
-          host.setAttribute?.('data-capsule-popover', 'true');
-          host.hidden = false;
-          activeQuotaAnchorId = 'badge-quota';
-          showPanel('quota', { capsulePopover: true, immediate: true });
-          positionFloatingPanels();
-          return true;
-        }
         activeQuotaAnchorId = 'badge-quota';
-        host.hidden = false;
-        showPanel('quota');
-        positionFloatingPanels();
-        return true;
+        return openQuotaFloatingWindow({ immediate: true });
       },
       onOpenNativeSettings: (origBtn) => {
         if (origBtn && typeof origBtn.click === 'function') return false;
@@ -56094,8 +56701,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
    */
   function openClassicAnchoredPanel(kind, anchorId) {
     if (enforceMarketplaceAvoidance()) {
-      showPanel('none');
+      showPanel('none', { includeQuota: true, immediate: true });
       return false;
+    }
+    if (kind === 'quota') {
+      activeQuotaAnchorId = anchorId || 'badge-quota';
+      return toggleQuotaFloatingWindow({ immediate: true });
     }
     if (kind === 'tokens') {
       if (typeof window?.__agContextMeterViews?.openProfileHome === 'function' && profileHomeEnabled) {
@@ -57156,8 +57767,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function openCapsulePopoverPanel(kind, anchorId) {
     if (enforceMarketplaceAvoidance()) {
-      showPanel('none');
+      showPanel('none', { includeQuota: true, immediate: true });
       return false;
+    }
+    if (kind === 'quota') {
+      activeQuotaAnchorId = anchorId || 'main-capsule-quota';
+      return toggleQuotaFloatingWindow({ immediate: true });
     }
     if (kind === 'tokens' && typeof window?.__agContextMeterViews?.openProfileHome === 'function') {
       const pTok = el('panel-tokens');
@@ -60594,9 +61209,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       setPanelDockMode(targetPanelDock, { persist: false });
       if (displayMode === 'compact') {
-        host.hidden = true;
+        if (isQuotaFloatingWindowOpen()) applyCompactSilentHostShell();
+        else host.hidden = true;
       } else if (typeof prev.hostHidden === 'boolean') {
-        host.hidden = prev.hostHidden;
+        host.hidden = isQuotaFloatingWindowOpen() ? false : prev.hostHidden;
       }
     } else if (wasPageDock) {
       setPanelDockMode('popover', { persist: false });
@@ -65788,7 +66404,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function render() {
     if (state.disposed || state.pluginSuspended) return;
     if (displayMode === 'compact' && !compactFullOverlayOpen) {
-      host.hidden = true;
+      if (isQuotaFloatingWindowOpen()) {
+        applyCompactSilentHostShell();
+      } else {
+        host.hidden = true;
+      }
       setAttrIfChanged(host, 'data-display-mode', 'compact');
       setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
       try { syncCompactRightPaneAndTopbar(); } catch { }
@@ -65812,7 +66432,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         || auxFallbackRecoverableInRender;
       if (!host.isConnected || layoutMeasurementDirty || !lastHostLayoutSignature || auxNeedsRedock) {
         ensureHostDocked();
-        if (auxFallbackRecoverableInRender && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
+        if (auxFallbackRecoverableInRender && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isNonQuotaPanelOpen() && isPluginAuxContentExpectedVisible()) {
           try { showPanel('context', { immediate: true }); } catch { }
         }
       } else {
@@ -70183,7 +70803,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (displayMode === 'compact' && !compactFullOverlayOpen) {
       try { syncCompactRightPaneAndTopbar(); } catch { }
-      return;
+      if (!isQuotaFloatingWindowOpen()) return;
     }
     if (displayMode === 'compact' && compactFullOverlayOpen) {
       try { syncCompactRightPaneAndTopbar(); } catch { }
@@ -70623,8 +71243,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       syncQuotaColorModeButtonsUi();
     }
 
-    if (!state.disposed && panel && !panel.hidden) {
-      // 把恢复绑定到真实 DOM 更新点（覆盖约 2.2s 的历史回填），
+    if (!state.disposed && panel && !panel.hidden && scrollPositions.some(([, top]) => top > 0)) {
+      // 仅当存在非零滚动位置需要保护时绑定恢复定时（覆盖约 2.2s 的历史回填），
       // 用户一旦主动滚动立即取消待恢复任务
       armPanelScrollRestoreTimers(scrollPositions);
     }
@@ -73853,12 +74473,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (!host.isConnected || paneCountChanged || auxFallbackRecoveredInTick) {
           if (paneCountChanged) layoutMeasurementDirty = true;
           ensureHostDocked();
-          if (auxFallbackRecoveredInTick && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
+          if (auxFallbackRecoveredInTick && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isNonQuotaPanelOpen() && isPluginAuxContentExpectedVisible()) {
             try { showPanel('context', { immediate: true }); } catch { }
           }
         }
         if (enforceMarketplaceAvoidance()) {
-          if (isAnyPanelOpen()) showPanel('none');
+          if (isAnyPanelOpen()) showPanel('none', { includeQuota: true, immediate: true });
         }
         lastHostLayoutSignature = computeHostLayoutSignature();
       }
@@ -74759,9 +75379,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       return hoverCardsEnabled;
     },
     showQuotaPanelForTest: (open = true) => {
-      showPanel(open ? 'quota' : 'none');
+      if (open) openQuotaFloatingWindow({ immediate: true });
+      else closeQuotaFloatingWindow({ immediate: true });
       return !el('panel-quota')?.hidden;
     },
+    positionQuotaFloatingWindowForTest: (opts = {}) => positionQuotaFloatingWindow(el('panel-quota'), opts),
+    resetQuotaFloatingWindowForTest: () => resetQuotaFloatingWindowPosition(),
+    getQuotaFloatingWindowStateForTest: () => ({ ...quotaFloatingWinState }),
     snapshot: () => ({ route: state.route, count: state.count, latest: state.latest, sessionAvgSpeed: getSessionAverageSpeed(state.lastSpeedEval || null), scan: state.scan, compacting: state.compacting, hostContextWindowUsage: state.hostContextWindowUsage, requestError: state.requestError, scanError: state.scanError, scanBusy: state.scanBusy, layoutMode: state.layoutMode, sessionCalls: state.sessionCalls, sessionCostTotal: state.sessionCostTotal }),
     simulateHostWsMessageForTest: (rawFrame) => handlePassiveHostWsMessage({ data: typeof rawFrame === 'string' ? rawFrame : JSON.stringify(rawFrame) }),
     checkHostDomCompactionForTest: () => checkHostDomCompactionSignals({ force: true }),
