@@ -609,9 +609,84 @@ function parseRgbLuminance(colorStr) {
 }
 
 let cachedHostThemeSeeds = { dark: null, light: null };
+let cachedObservedHostPolarity = { dark: null, light: null };
+let pendingHostThemeFlip = null;
 const EMPTY_HOST_SEEDS_SIG = JSON.stringify({ d: null, l: null });
 let lastAppliedHostSeedsSig = EMPTY_HOST_SEEDS_SIG;
 let hostThemeFilesSig = '';
+
+function hasMeaningfulHostThemeSeeds(seeds) {
+  if (!seeds || typeof seeds !== 'object') return false;
+  return Boolean(
+    seeds.background
+    || seeds.foreground
+    || seeds.foregroundOverride
+    || seeds.primary
+    || seeds.card
+    || seeds.sidebar
+    || seeds.border
+    || seeds.cardBorder
+  );
+}
+
+function clearPendingHostThemeFlipIfMatched(targetTheme) {
+  if (!pendingHostThemeFlip) return;
+  if (!targetTheme || pendingHostThemeFlip.target === targetTheme || Date.now() >= pendingHostThemeFlip.untilMs) {
+    pendingHostThemeFlip = null;
+  }
+}
+
+function isAwaitingHostPolarityFlip(targetTheme, opts = {}) {
+  if (typeof opts?._awaitingHostPolarityFlip === 'boolean') return opts._awaitingHostPolarityFlip;
+  const resolvedTarget = (targetTheme === 'light' || targetTheme === 'dark') ? targetTheme : resolveTheme();
+  let sysTheme = resolvedTarget;
+  try { sysTheme = getSystemTheme(); } catch { return false; }
+  if (sysTheme === resolvedTarget) {
+    clearPendingHostThemeFlipIfMatched(resolvedTarget);
+    return false;
+  }
+  const hasPendingFlipWindow = Boolean(
+    pendingHostThemeFlip
+    && pendingHostThemeFlip.target === resolvedTarget
+    && Date.now() < pendingHostThemeFlip.untilMs
+  );
+  if (pendingHostThemeFlip && Date.now() >= pendingHostThemeFlip.untilMs) {
+    pendingHostThemeFlip = null;
+  }
+  if (opts?.deferHeavy || hasPendingFlipWindow) return true;
+  try {
+    if (typeof isHostThemeWorkDeferredNow === 'function' && isHostThemeWorkDeferredNow()) return true;
+  } catch { }
+  return false;
+}
+
+function recordObservedHostSurfacePolarity(toneKey, fields) {
+  if (toneKey !== 'light' && toneKey !== 'dark') return;
+  const prev = cachedObservedHostPolarity[toneKey];
+  cachedObservedHostPolarity[toneKey] = {
+    bg: fields.bg || prev?.bg || '',
+    fg: fields.fg || '',
+    card: fields.card || '',
+    border: fields.border || '',
+    accent: prev?.accent || '',
+    observed: true
+  };
+}
+
+function recordObservedHostAccentPolarity(toneKey, accentHex) {
+  if (toneKey !== 'light' && toneKey !== 'dark') return;
+  const norm = normalizeHex(accentHex);
+  if (!norm) return;
+  const prev = cachedObservedHostPolarity[toneKey];
+  cachedObservedHostPolarity[toneKey] = {
+    bg: prev?.bg || '',
+    fg: prev?.fg || '',
+    card: prev?.card || '',
+    border: prev?.border || '',
+    accent: norm,
+    observed: Boolean(prev?.observed)
+  };
+}
 
 const THEME_TOKEN_CACHE_SCHEMA_VER = 1;
 const THEME_TOKEN_STORAGE_KEY = 'ag_theme_token_cache_v1';
@@ -791,6 +866,8 @@ function resetThemeTokenCacheForTest(opts = {}) {
   _lruAccentTokens.clear();
   _lruSolveContrast.clear();
   _themeTokenSwrQueuedKeys.clear();
+  cachedObservedHostPolarity = { dark: null, light: null };
+  pendingHostThemeFlip = null;
   if (_themeTokenL2PersistTimer != null) {
     try { clearTimeout(_themeTokenL2PersistTimer); } catch { }
     _themeTokenL2PersistTimer = null;
@@ -1007,6 +1084,15 @@ function getHostZeroLevelBg(isLight, opts = {}) {
   const seedBg = themeSeeds?.background && isColorMatchingThemeTone(themeSeeds.background, Boolean(isLight))
     ? themeSeeds.background : null;
   if (seedBg && themeSeeds.backgroundSource !== 'app_storage') return seedBg;
+  if (opts?._awaitingHostPolarityFlip) {
+    const obsBg = normalizeHex(cachedObservedHostPolarity?.[isLight ? 'light' : 'dark']?.bg || '');
+    if (obsBg && isColorMatchingThemeTone(obsBg, Boolean(isLight))) return obsBg;
+    if (seedBg) return seedBg;
+    if (themeSeeds?.sidebar && isColorMatchingThemeTone(themeSeeds.sidebar, Boolean(isLight))) {
+      return themeSeeds.sidebar;
+    }
+    return fallback;
+  }
   try {
     if (typeof document !== 'undefined') {
       const pair = opts?._stylePair || _readHostRootStylePair();
@@ -1324,89 +1410,115 @@ try {
 
 function resolveHostThemeSurfaceTokens(isLight, opts = {}) {
   const light = Boolean(isLight);
+  const toneKey = light ? 'light' : 'dark';
+  const targetTheme = toneKey;
+  const awaitingFlip = isAwaitingHostPolarityFlip(targetTheme, opts);
   const seeds = getActiveHostThemeSeeds(light);
   const stylePair = opts?._stylePair || _readHostRootStylePair();
-  const rawHostBg = getHostZeroLevelBg(light, { ignoreCustom: true, chatCanvasBg: opts?.chatCanvasBg, _seeds: seeds, _stylePair: stylePair });
+  const rawHostBg = getHostZeroLevelBg(light, {
+    ignoreCustom: true,
+    chatCanvasBg: opts?.chatCanvasBg,
+    _seeds: seeds,
+    _stylePair: stylePair,
+    _awaitingHostPolarityFlip: awaitingFlip
+  });
   const customPanelBg = normalizeHex(customColors.panelBg) || '';
   const effectiveBg = customPanelBg || rawHostBg;
+  const observedSide = awaitingFlip ? cachedObservedHostPolarity?.[toneKey] : null;
   let fg = normalizeHex(seeds?.foregroundOverride || seeds?.foreground || '') || '';
   let card = normalizeHex(seeds?.card || seeds?.sidebar || '') || '';
   let border = seeds?.cardBorder || seeds?.border || '';
-  // Fast inline-style lookup before triggering lazy getComputedStyle snapshot.
-  try {
-    const docStyle = stylePair.docEl?.style;
-    const bodyStyle = stylePair.bodyEl?.style;
-    if (!fg) {
-      for (const cand of [docStyle?.getPropertyValue?.('--foreground'), bodyStyle?.getPropertyValue?.('--foreground')]) {
-        const n = normalizeHex(String(cand || '').trim());
-        if (n) { fg = n; break; }
-      }
-    }
-    if (!card) {
-      for (const cand of [docStyle?.getPropertyValue?.('--card'), bodyStyle?.getPropertyValue?.('--card'), docStyle?.getPropertyValue?.('--sidebar')]) {
-        const n = normalizeHex(String(cand || '').trim());
-        if (n && isColorMatchingThemeTone(n, light)) { card = n; break; }
-      }
-    }
-    if (!border) {
-      for (const cand of [docStyle?.getPropertyValue?.('--card-border'), docStyle?.getPropertyValue?.('--border'), bodyStyle?.getPropertyValue?.('--border')]) {
-        const n = normalizeThemeBorder(cand);
-        if (!n) continue;
-        const alpha = n.length === 9 ? parseInt(n.slice(-2), 16) / 255
-          : n.length === 5 ? parseInt(n.slice(-1), 16) / 15 : 1;
-        const line = interpolateHex(effectiveBg, normalizeHex(n), alpha);
-        if (computeContrastRatio(line, effectiveBg) >= 1.1) { border = n; break; }
-      }
-    }
-  } catch { }
-  try {
-    if ((!fg || !card || !border) && (stylePair.csDoc || stylePair.csBody)) {
-      const csRoot = stylePair.csDoc || stylePair.csBody;
-      const csBody = stylePair.csBody;
+  if (awaitingFlip) {
+    // Host DOM is still on the previous polarity while an async theme flip is in flight:
+    // reuse previously observed same-polarity DOM tokens instead of letting opposite-polarity
+    // --foreground / --border (e.g. dark #3a3a40) pollute the target theme.
+    if (!fg && observedSide?.fg) fg = observedSide.fg;
+    if (!card && observedSide?.card && isColorMatchingThemeTone(observedSide.card, light)) card = observedSide.card;
+    if (!border && observedSide?.border) border = observedSide.border;
+  } else {
+    // Fast inline-style lookup before triggering lazy getComputedStyle snapshot.
+    try {
+      const docStyle = stylePair.docEl?.style;
+      const bodyStyle = stylePair.bodyEl?.style;
       if (!fg) {
-        for (const cand of [
-          csRoot?.getPropertyValue?.('--foreground'),
-          csBody?.getPropertyValue?.('--foreground'),
-          csRoot?.getPropertyValue?.('--editor-foreground'),
-          csRoot?.getPropertyValue?.('--vscode-foreground'),
-          csBody?.color
-        ]) {
+        for (const cand of [docStyle?.getPropertyValue?.('--foreground'), bodyStyle?.getPropertyValue?.('--foreground')]) {
           const n = normalizeHex(String(cand || '').trim());
           if (n) { fg = n; break; }
         }
       }
       if (!card) {
-        for (const cand of [
-          csRoot?.getPropertyValue?.('--card'),
-          csBody?.getPropertyValue?.('--card'),
-          csRoot?.getPropertyValue?.('--sidebar'),
-          csRoot?.getPropertyValue?.('--vscode-editorWidget-background'),
-          csRoot?.getPropertyValue?.('--vscode-panel-background')
-        ]) {
+        for (const cand of [docStyle?.getPropertyValue?.('--card'), bodyStyle?.getPropertyValue?.('--card'), docStyle?.getPropertyValue?.('--sidebar')]) {
           const n = normalizeHex(String(cand || '').trim());
           if (n && isColorMatchingThemeTone(n, light)) { card = n; break; }
         }
       }
       if (!border) {
-        for (const cand of [
-          csRoot?.getPropertyValue?.('--card-border'),
-          csRoot?.getPropertyValue?.('--border'),
-          csBody?.getPropertyValue?.('--border'),
-          csRoot?.getPropertyValue?.('--vscode-editorWidget-border'),
-          csRoot?.getPropertyValue?.('--vscode-panel-border')
-        ]) {
+        for (const cand of [docStyle?.getPropertyValue?.('--card-border'), docStyle?.getPropertyValue?.('--border'), bodyStyle?.getPropertyValue?.('--border')]) {
           const n = normalizeThemeBorder(cand);
           if (!n) continue;
-          // Composite the actual line over this panel. The host may have the
-          // opposite theme, e.g. a translucent white line on white.
           const alpha = n.length === 9 ? parseInt(n.slice(-2), 16) / 255
             : n.length === 5 ? parseInt(n.slice(-1), 16) / 15 : 1;
           const line = interpolateHex(effectiveBg, normalizeHex(n), alpha);
           if (computeContrastRatio(line, effectiveBg) >= 1.1) { border = n; break; }
         }
       }
+    } catch { }
+    try {
+      if ((!fg || !card || !border) && (stylePair.csDoc || stylePair.csBody)) {
+        const csRoot = stylePair.csDoc || stylePair.csBody;
+        const csBody = stylePair.csBody;
+        if (!fg) {
+          for (const cand of [
+            csRoot?.getPropertyValue?.('--foreground'),
+            csBody?.getPropertyValue?.('--foreground'),
+            csRoot?.getPropertyValue?.('--editor-foreground'),
+            csRoot?.getPropertyValue?.('--vscode-foreground'),
+            csBody?.color
+          ]) {
+            const n = normalizeHex(String(cand || '').trim());
+            if (n) { fg = n; break; }
+          }
+        }
+        if (!card) {
+          for (const cand of [
+            csRoot?.getPropertyValue?.('--card'),
+            csBody?.getPropertyValue?.('--card'),
+            csRoot?.getPropertyValue?.('--sidebar'),
+            csRoot?.getPropertyValue?.('--vscode-editorWidget-background'),
+            csRoot?.getPropertyValue?.('--vscode-panel-background')
+          ]) {
+            const n = normalizeHex(String(cand || '').trim());
+            if (n && isColorMatchingThemeTone(n, light)) { card = n; break; }
+          }
+        }
+        if (!border) {
+          for (const cand of [
+            csRoot?.getPropertyValue?.('--card-border'),
+            csRoot?.getPropertyValue?.('--border'),
+            csBody?.getPropertyValue?.('--border'),
+            csRoot?.getPropertyValue?.('--vscode-editorWidget-border'),
+            csRoot?.getPropertyValue?.('--vscode-panel-border')
+          ]) {
+            const n = normalizeThemeBorder(cand);
+            if (!n) continue;
+            // Composite the actual line over this panel. The host may have the
+            // opposite theme, e.g. a translucent white line on white.
+            const alpha = n.length === 9 ? parseInt(n.slice(-2), 16) / 255
+              : n.length === 5 ? parseInt(n.slice(-1), 16) / 15 : 1;
+            const line = interpolateHex(effectiveBg, normalizeHex(n), alpha);
+            if (computeContrastRatio(line, effectiveBg) >= 1.1) { border = n; break; }
+          }
+        }
+      }
+    } catch { }
+    if (!customPanelBg && !opts?._skipObservedRecord) {
+      try {
+        if (getSystemTheme() === targetTheme) {
+          recordObservedHostSurfacePolarity(toneKey, { bg: rawHostBg, fg, card, border });
+        }
+      } catch { }
     }
-  } catch { }
+  }
 
   const seedBgMatchesRaw = Boolean(seeds?.background === rawHostBg && seeds.backgroundSource !== 'app_storage');
   const hasSeedPanelSurface = Boolean(seeds?.card || seeds?.sidebar);
@@ -1600,11 +1712,11 @@ function getDefaultSlotColor(slotKey) {
     case 'ringTrack': return isLight ? '#b8b8c2' : '#52525b';
     case 'contextText': return isLight ? '#18181b' : '#ececef';
     case 'speedText': return isLight ? '#0284c7' : '#38bdf8';
-    case 'tokenTotal': return resolveHostAccentColor() || (isLight ? '#1d4ed8' : '#60a5fa');
-    case 'tokenAccent': return resolveHostAccentColor() || (isLight ? '#2563eb' : '#60a5fa');
+    case 'tokenTotal': return resolvePreferredHostAccentColor(isLight ? 'light' : 'dark') || (isLight ? '#1d4ed8' : '#60a5fa');
+    case 'tokenAccent': return resolvePreferredHostAccentColor(isLight ? 'light' : 'dark') || (isLight ? '#2563eb' : '#60a5fa');
     case 'monthAccent': {
       const effScale = getEffectiveHeatmapScale();
-      return effScale[isLight ? 3 : 2] || effScale[2] || effScale[4] || resolveHostAccentColor() || (isLight ? '#2563eb' : '#3b82f6');
+      return effScale[isLight ? 3 : 2] || effScale[2] || effScale[4] || resolvePreferredHostAccentColor(isLight ? 'light' : 'dark') || (isLight ? '#2563eb' : '#3b82f6');
     }
     case 'heatLow': return presetScale[0];
     case 'heatHigh': return presetScale[4];
@@ -1617,9 +1729,9 @@ function getDefaultSlotColor(slotKey) {
     case 'poolGem5h': return '#43C0D0';
     case 'poolShared7d': return '#DF7348';
     case 'poolShared5h': return '#C46C4A';
-    case 'fxGlow': return resolveHostAccentColor() || (isLight ? '#0ea5a4' : '#22e09b');
-    case 'fxPulse': return resolveHostAccentColor() || (isLight ? '#2563eb' : '#3b82f6');
-    default: return resolveHostAccentColor() || '#3274f6';
+    case 'fxGlow': return resolvePreferredHostAccentColor(isLight ? 'light' : 'dark') || (isLight ? '#0ea5a4' : '#22e09b');
+    case 'fxPulse': return resolvePreferredHostAccentColor(isLight ? 'light' : 'dark') || (isLight ? '#2563eb' : '#3b82f6');
+    default: return resolvePreferredHostAccentColor(isLight ? 'light' : 'dark') || '#3274f6';
   }
 }
 
@@ -2223,26 +2335,42 @@ function resolveHostAccentColor(opts = {}) {
 function resolvePreferredHostAccentColor(activeTheme, opts = {}) {
   const targetTheme = (activeTheme === 'light' || activeTheme === 'dark') ? activeTheme : resolveTheme();
   const toneKey = targetTheme === 'light' ? 'light' : 'dark';
-  let hostPolarityMismatch = typeof opts?._hostPolarityMismatch === 'boolean' ? opts._hostPolarityMismatch : false;
-  if (typeof opts?._hostPolarityMismatch !== 'boolean') {
-    try {
-      hostPolarityMismatch = getSystemTheme() !== targetTheme;
-    } catch { }
-  }
-  if (hostPolarityMismatch) {
+  const awaitingFlip = isAwaitingHostPolarityFlip(targetTheme, opts);
+  if (awaitingFlip) {
     const cachedTargetAccent = normalizeHex(
       cachedHostThemeConfigAccent?.[toneKey]
       || cachedHostThemeSeeds?.[toneKey]?.primary
+      || cachedObservedHostPolarity?.[toneKey]?.accent
       || ''
     );
     if (cachedTargetAccent) return cachedTargetAccent;
   }
-  return resolveHostAccentColor({ _stylePair: opts?._stylePair, skipDomScan: Boolean(opts?.skipDomScan) });
+  const resolved = resolveHostAccentColor({ _stylePair: opts?._stylePair, skipDomScan: Boolean(opts?.skipDomScan) });
+  if (!awaitingFlip) {
+    try {
+      if (getSystemTheme() === targetTheme) {
+        recordObservedHostAccentPolarity(toneKey, resolved);
+      }
+    } catch { }
+  }
+  return resolved;
 }
 
 function syncHostAccentCssVar(opts = {}) {
   const activeTheme = resolveTheme();
-  const accent = opts?._precomputedAccent || resolvePreferredHostAccentColor(activeTheme, { _stylePair: opts?._stylePair, skipDomScan: Boolean(opts?.lightOnly) });
+  const accent = opts?._precomputedAccent || resolvePreferredHostAccentColor(activeTheme, {
+    _stylePair: opts?._stylePair,
+    skipDomScan: Boolean(opts?.lightOnly),
+    deferHeavy: Boolean(opts?.lightOnly),
+    ...(typeof opts?._awaitingHostPolarityFlip === 'boolean' ? { _awaitingHostPolarityFlip: opts._awaitingHostPolarityFlip } : {})
+  });
+  if (opts?._precomputedAccent && !opts?._awaitingHostPolarityFlip) {
+    try {
+      if (getSystemTheme() === activeTheme && !isAwaitingHostPolarityFlip(activeTheme, { deferHeavy: Boolean(opts?.lightOnly) })) {
+        recordObservedHostAccentPolarity(activeTheme === 'light' ? 'light' : 'dark', accent);
+      }
+    } catch { }
+  }
   const preSurf = opts?._surfaceTokens || null;
   const surface = key => normalizeHex(host?.style?.getPropertyValue?.(key));
   const surfaceBg = preSurf ? (normalizeHex(customColors.panelBg) || preSurf.rawHostBg) : (surface('--ag-custom-panel-bg') || surface('--ag-host-bg'));
@@ -2313,7 +2441,9 @@ function mergeHostThemeConfigSeeds(res) {
   const hasLightSeeds = Object.prototype.hasOwnProperty.call(res, 'seedsLight');
   const hasDarkAccent = Object.prototype.hasOwnProperty.call(res, 'accentDark');
   const hasLightAccent = Object.prototype.hasOwnProperty.call(res, 'accentLight');
+  let filesSigChanged = false;
   if (typeof res.themeFilesSig === 'string' && res.themeFilesSig !== hostThemeFilesSig) {
+    filesSigChanged = Boolean(hostThemeFilesSig);
     hostThemeFilesSig = res.themeFilesSig;
     _themeTokenSwrQueuedKeys.clear();
   }
@@ -2325,12 +2455,20 @@ function mergeHostThemeConfigSeeds(res) {
   const nextDark = (hasDarkAccent || hasDarkSeeds)
     ? (normalizeHex(res.accentDark || nextSeedsDark?.primary || '') || null)
     : cachedHostThemeConfigAccent.dark;
+  const darkSideChanged = nextDark !== cachedHostThemeConfigAccent.dark || JSON.stringify(nextSeedsDark) !== JSON.stringify(cachedHostThemeSeeds.dark);
+  const lightSideChanged = nextLight !== cachedHostThemeConfigAccent.light || JSON.stringify(nextSeedsLight) !== JSON.stringify(cachedHostThemeSeeds.light);
   const seedsSig = JSON.stringify({ d: nextSeedsDark, l: nextSeedsLight });
   const accentChanged = nextLight !== cachedHostThemeConfigAccent.light || nextDark !== cachedHostThemeConfigAccent.dark;
   const seedsChanged = seedsSig !== lastAppliedHostSeedsSig;
   cachedHostThemeConfigAccent = { light: nextLight, dark: nextDark };
   cachedHostThemeSeeds = { dark: nextSeedsDark, light: nextSeedsLight };
   lastAppliedHostSeedsSig = seedsSig;
+  if (filesSigChanged) {
+    cachedObservedHostPolarity = { dark: null, light: null };
+  } else {
+    if (darkSideChanged) cachedObservedHostPolarity.dark = null;
+    if (lightSideChanged) cachedObservedHostPolarity.light = null;
+  }
   try {
     if (typeof window !== 'undefined') {
       const prevGlobal = (window.__AGHostThemeConfig && typeof window.__AGHostThemeConfig === 'object')
@@ -2398,6 +2536,7 @@ function resetHostThemeRpcQueueForTest() {
   burstConfirmedMode = null;
   burstConfirmedAt = 0;
   optimisticAutoTarget = null;
+  pendingHostThemeFlip = null;
   themeTransitionStartedAt = 0;
   inFlightHostThemeWriteCount = 0;
   for (const k of Object.keys(hostThemeRpcStats)) hostThemeRpcStats[k] = 0;
@@ -2436,11 +2575,18 @@ function isHostThemeWorkDeferredNow() {
 function getCachedTargetThemeTokensForSwitch(targetEff) {
   try {
     const isLight = targetEff === 'light';
-    const tokens = resolveHostThemeSurfaceTokens(isLight);
-    const toneKey = isLight ? 'light' : 'dark';
+    const targetTheme = isLight ? 'light' : 'dark';
+    let hostMismatch = false;
+    try { hostMismatch = getSystemTheme() !== targetTheme; } catch { }
+    const tokens = resolveHostThemeSurfaceTokens(isLight, {
+      _awaitingHostPolarityFlip: hostMismatch,
+      _skipObservedRecord: true
+    });
+    const toneKey = targetTheme;
     const cachedAccent = normalizeHex(
       cachedHostThemeConfigAccent?.[toneKey]
       || cachedHostThemeSeeds?.[toneKey]?.primary
+      || cachedObservedHostPolarity?.[toneKey]?.accent
       || ''
     );
     const accent = cachedAccent || resolveHostAccentColor({ skipDomScan: true });
@@ -2666,6 +2812,15 @@ function dispatchHostThemePaletteChangeOnce(detail = {}) {
   }
 }
 
+function isFspSyncedToPaletteSig(fspCtrl, sig) {
+  if (!sig) return false;
+  if (fspCtrl && typeof fspCtrl.getLastThemeRefreshSig === 'function') {
+    const actualSig = fspCtrl.getLastThemeRefreshSig() || '';
+    if (actualSig) return actualSig === sig;
+  }
+  return sig === lastFspRefreshedPaletteSig;
+}
+
 function notifyFspThemeOnly(activeTheme, paletteSig, opts = {}) {
   try {
     const fspCtrl = getExistingFullSessionPanelCtrl();
@@ -2675,7 +2830,11 @@ function notifyFspThemeOnly(activeTheme, paletteSig, opts = {}) {
       return false;
     }
     const sig = String(paletteSig || buildPaletteEventSig(lastCommittedTokenSig, lastAppliedHostAccentSig, activeTheme));
-    if (!opts.force && sig && (sig === lastFspRefreshedPaletteSig || fspCtrl.getLastThemeRefreshSig?.() === sig)) return false;
+    if (!opts.force && sig && !deferredFspThemeDirty && isFspSyncedToPaletteSig(fspCtrl, sig)) {
+      lastFspRefreshedPaletteSig = sig;
+      deferredFspThemeDirty = false;
+      return false;
+    }
     lastFspRefreshedPaletteSig = sig;
     deferredFspThemeDirty = false;
     if (typeof fspCtrl.refreshThemeOnly === 'function') {
@@ -2767,8 +2926,11 @@ function isQuotaPanelVisibleForThemeRedraw() {
 function cancelOptimisticFspThemeRaf() {
   optimisticFspThemeSeq += 1;
   if (optimisticFspThemeRaf != null) {
-    if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(optimisticFspThemeRaf); } catch { } }
-    try { clearTimeout(optimisticFspThemeRaf); } catch { }
+    if (typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(optimisticFspThemeRaf); } catch { }
+    } else {
+      try { clearTimeout(optimisticFspThemeRaf); } catch { }
+    }
     optimisticFspThemeRaf = null;
   }
 }
@@ -2776,8 +2938,11 @@ function cancelOptimisticFspThemeRaf() {
 function cancelDeferredThemeSubQueues() {
   cancelOptimisticFspThemeRaf();
   if (deferredThemeFrame2Raf != null) {
-    if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(deferredThemeFrame2Raf); } catch { } }
-    try { clearTimeout(deferredThemeFrame2Raf); } catch { }
+    if (typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(deferredThemeFrame2Raf); } catch { }
+    } else {
+      try { clearTimeout(deferredThemeFrame2Raf); } catch { }
+    }
     deferredThemeFrame2Raf = null;
   }
   if (deferredThemeFrame3Timer != null) {
@@ -3347,6 +3512,18 @@ async function setPluginThemeMode(mode, opts = {}) {
       }
     } catch { }
   }
+  const expectedFlipTarget = (mode === 'light' || mode === 'dark') ? mode : (optimisticAutoTarget?.eff || null);
+  if (shouldSyncHost && expectedFlipTarget) {
+    try {
+      if (getSystemTheme() !== expectedFlipTarget) {
+        pendingHostThemeFlip = { target: expectedFlipTarget, untilMs: Date.now() + 900 };
+      } else {
+        clearPendingHostThemeFlipIfMatched(expectedFlipTarget);
+      }
+    } catch { }
+  } else if (!shouldSyncHost) {
+    pendingHostThemeFlip = null;
+  }
   applyTheme({ deferHeavy });
   if (source !== 'menubar') {
     syncMenuBarThemeSwitchNow();
@@ -3402,6 +3579,10 @@ async function setPluginThemeMode(mode, opts = {}) {
         lastAppliedHostThemeMode = mode;
         persistThemeTakeoverMeta();
         suppressHostThemeObserverUntil = Date.now() + 700;
+        try {
+          if (getSystemTheme() !== mode) pendingHostThemeFlip = { target: mode, untilMs: Date.now() + 350 };
+          else pendingHostThemeFlip = null;
+        } catch { }
         lastThemeSyncState = { ok: true, mode, hostMode: writeRes.mode || mode, source, fastSet: true, error: null, seq: mySeq, updatedAtMs: Date.now() };
         const { changed: seedsUpdated } = mergeHostThemeConfigSeeds(writeRes);
         const keepDeferred = Boolean(isThemeTransitionActive || opts.deferHeavy);
@@ -3421,6 +3602,7 @@ async function setPluginThemeMode(mode, opts = {}) {
         return lastThemeSyncState;
       }
       if (writeRes?.unsupported || writeRes?.timeout) {
+        pendingHostThemeFlip = null;
         lastThemeSyncState = {
           ok: false,
           ...(writeRes?.unsupported ? { unsupported: true } : { timeout: true }),
@@ -3448,6 +3630,11 @@ async function setPluginThemeMode(mode, opts = {}) {
         preTakeoverHostThemeMode = null;
         persistThemeTakeoverMeta();
         suppressHostThemeObserverUntil = Date.now() + 700;
+        try {
+          const autoTargetEff = optimisticAutoTarget?.eff || resolveTheme();
+          if (getSystemTheme() !== autoTargetEff) pendingHostThemeFlip = { target: autoTargetEff, untilMs: Date.now() + 350 };
+          else pendingHostThemeFlip = null;
+        } catch { }
         mergeHostThemeConfigSeeds(sysRes);
         lastThemeSyncState = { ok: true, mode: 'auto', hostMode: 'auto', restoredHost: false, source, fastSet: true, error: null, seq: mySeq, updatedAtMs: Date.now() };
         applyTheme({ deferHeavy: Boolean(isThemeTransitionActive || opts.deferHeavy || deferredThemeHeavyWorkTimer != null) });
@@ -3465,6 +3652,7 @@ async function setPluginThemeMode(mode, opts = {}) {
       }
       if (sysRes?.unsupported || sysRes?.timeout) {
         optimisticAutoTarget = null;
+        pendingHostThemeFlip = null;
         lastThemeSyncState = {
           ok: false,
           ...(sysRes?.unsupported ? { unsupported: true } : { timeout: true }),
@@ -3484,6 +3672,7 @@ async function setPluginThemeMode(mode, opts = {}) {
     const readRes = await invokeHostThemeBridge({ action: 'get' });
     if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
     if (readRes?.unsupported) {
+      pendingHostThemeFlip = null;
       lastThemeSyncState = { ok: false, unsupported: true, mode, hostMode: null, source, error: readRes.error || 'host_theme_bridge_unavailable', seq: mySeq, updatedAtMs: Date.now() };
       if (coalesceSyncWrite && !isThemeTransitionActive && !opts.deferHeavy) {
         applyTheme({ deferHeavy: false });
@@ -3524,6 +3713,10 @@ async function setPluginThemeMode(mode, opts = {}) {
         lastAppliedHostThemeMode = mode;
         persistThemeTakeoverMeta();
         suppressHostThemeObserverUntil = Date.now() + 700;
+        try {
+          if (getSystemTheme() !== mode) pendingHostThemeFlip = { target: mode, untilMs: Date.now() + 350 };
+          else pendingHostThemeFlip = null;
+        } catch { }
         mergeHostThemeConfigSeeds(writeRes);
         lastThemeSyncState = { ok: true, mode, hostMode: writeRes.mode || mode, source, error: null, seq: mySeq, updatedAtMs: Date.now() };
         const keepDeferred = Boolean(isThemeTransitionActive || opts.deferHeavy);
@@ -3535,6 +3728,7 @@ async function setPluginThemeMode(mode, opts = {}) {
         }
         return lastThemeSyncState;
       }
+      pendingHostThemeFlip = null;
       // 写入失败：回读宿主当前实际值并记录真实失败反馈，不伪报成功
       const rb = await invokeHostThemeBridge({ action: 'get' });
       if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
@@ -3671,12 +3865,12 @@ function applyTheme(opts = {}) {
   // so zero write-then-read forced synchronous style recalculations occur on the click path.
   const stylePair = _readHostRootStylePair();
   const toneKey = isLight ? 'light' : 'dark';
-  let hostPolarityPending = false;
-  try { hostPolarityPending = getSystemTheme() !== activeTheme; } catch { }
+  const awaitingHostFlip = isAwaitingHostPolarityFlip(activeTheme, { deferHeavy });
   const preAccentHex = resolvePreferredHostAccentColor(activeTheme, {
     _stylePair: stylePair,
     skipDomScan: deferHeavy,
-    _hostPolarityMismatch: hostPolarityPending
+    deferHeavy,
+    _awaitingHostPolarityFlip: awaitingHostFlip
   });
   let chatCanvasBg = '';
   try { if (typeof syncHostChatCanvasBg === 'function') chatCanvasBg = syncHostChatCanvasBg(isLight) || ''; } catch { }
@@ -3684,6 +3878,7 @@ function applyTheme(opts = {}) {
   const effectiveChatBg = (chatHex && !isStockHostSurface(chatHex) && isColorMatchingThemeTone(chatHex, isLight)) ? chatHex : '';
   const precomputedTokens = resolveHostThemeSurfaceTokens(isLight, {
     _stylePair: stylePair,
+    _awaitingHostPolarityFlip: awaitingHostFlip,
     ...(effectiveChatBg ? { chatCanvasBg: effectiveChatBg } : {})
   });
 
@@ -3726,7 +3921,8 @@ function applyTheme(opts = {}) {
         force: Boolean(tokenChanged || themeChanged),
         lightOnly: true,
         _precomputedAccent: preAccentHex,
-        _surfaceTokens: surfaceSync
+        _surfaceTokens: surfaceSync,
+        _awaitingHostPolarityFlip: awaitingHostFlip
       });
     } catch { }
     syncFspRootToneClassesFast(isLight);
@@ -3772,17 +3968,20 @@ function applyTheme(opts = {}) {
     // Optimistically repaint visible Full Workbench <canvas> charts on the next frame (~16ms)
     // when target-polarity palette tokens are already warm, eliminating the 260-350ms two-stage
     // tear during slow desktop RPCs while staying <1ms on the click path and deduplicating via
-    // lastFspRefreshedPaletteSig when flushDeferredThemeHeavyWork() settles.
-    const hasWarmTargetTokens = hostPolarityPending
-      ? Boolean(cachedHostThemeSeeds?.[toneKey] || cachedHostThemeConfigAccent?.[toneKey])
-      : Boolean(surfaceSync.cacheHit || cachedHostThemeSeeds?.[toneKey]);
+    // isFspSyncedToPaletteSig when flushDeferredThemeHeavyWork() settles.
+    const hasWarmSeeds = hasMeaningfulHostThemeSeeds(cachedHostThemeSeeds?.[toneKey]);
+    const hasWarmObserved = Boolean(cachedObservedHostPolarity?.[toneKey]?.observed);
+    const hasWarmTargetTokens = awaitingHostFlip
+      ? Boolean(hasWarmSeeds || cachedHostThemeConfigAccent?.[toneKey] || hasWarmObserved)
+      : Boolean(surfaceSync.cacheHit || hasWarmSeeds || hasWarmObserved);
+    const fspCtrlForOpt = getExistingFullSessionPanelCtrl();
     if (
       hasWarmTargetTokens
       && typeof requestAnimationFrame === 'function'
-      && isFspVisibleForThemeRedraw(getExistingFullSessionPanelCtrl())
+      && isFspVisibleForThemeRedraw(fspCtrlForOpt)
     ) {
       const optimisticPaletteSig = buildPaletteEventSig(surfaceSync.tokenSig, lastAppliedHostAccentSig, activeTheme);
-      if (optimisticPaletteSig !== lastFspRefreshedPaletteSig || deferredFspThemeDirty) {
+      if (!isFspSyncedToPaletteSig(fspCtrlForOpt, optimisticPaletteSig) || deferredFspThemeDirty) {
         const optSeq = ++optimisticFspThemeSeq;
         const optTheme = activeTheme;
         const optTokens = surfaceSync;
@@ -3807,7 +4006,8 @@ function applyTheme(opts = {}) {
   syncHostAccentCssVar({
     force: Boolean(tokenChanged || themeChanged || pendingThemeFanout),
     _precomputedAccent: preAccentHex,
-    _surfaceTokens: surfaceSync
+    _surfaceTokens: surfaceSync,
+    _awaitingHostPolarityFlip: awaitingHostFlip
   });
   // Step 3: Single-source-of-truth fanout to all child hosts & controllers
   const hadPendingFanout = Boolean(pendingThemeFanout || pendingObserverCommitAfterTransition || pendingPaletteEventDetail);
@@ -4180,16 +4380,46 @@ try {
       if (optimisticAutoTarget && getSystemTheme() === optimisticAutoTarget.eff) {
         optimisticAutoTarget = null;
       }
+      if (pendingHostThemeFlip && getSystemTheme() === pendingHostThemeFlip.target) {
+        pendingHostThemeFlip = null;
+      }
       if (isHostThemeWorkDeferredNow()) {
         // Coalesce mid-transition attribute mutations into ONE post-transition commit (avoids 3-5 redundant passes)
         pendingObserverCommitAfterTransition = true;
         if (currentThemeMode === 'auto') applyTheme({ deferHeavy: true });
         return;
       }
-      syncHostAccentCssVar();
-      // 跟随系统时插件只读宿主实际明暗，不存在回声问题：宿主在写入后的抑制窗口内才换类名（浅色 → 跟随系统且系统为深色）
-      // 时也要立即跟上，否则插件会一直停在旧的浅色
-      if (currentThemeMode === 'auto') { applyTheme(); return; }
+      const activeThemeNow = resolveTheme();
+      if (currentThemeMode === 'auto') {
+        syncHostAccentCssVar();
+        applyTheme();
+        return;
+      }
+      let hostMatchesActive = false;
+      try { hostMatchesActive = getSystemTheme() === activeThemeNow; } catch { }
+      if (hostMatchesActive) {
+        const stylePairNow = _readHostRootStylePair();
+        const surfaceNow = syncHostThemeSurfaceCssVars(activeThemeNow === 'light', { suppressEvent: true, _stylePair: stylePairNow });
+        const prevAccentSigNow = lastAppliedHostAccentSig;
+        syncHostAccentCssVar({ force: surfaceNow.changed, _stylePair: stylePairNow, _surfaceTokens: surfaceNow });
+        const accentChangedNow = lastAppliedHostAccentSig !== prevAccentSigNow;
+        if (surfaceNow.changed || accentChangedNow) {
+          lastCommittedTokenSig = surfaceNow.tokenSig;
+          syncFspRootToneClassesFast(activeThemeNow === 'light');
+          const paletteSigNow = buildPaletteEventSig(surfaceNow.tokenSig, lastAppliedHostAccentSig, activeThemeNow);
+          dispatchHostThemePaletteChangeOnce({
+            sig: paletteSigNow,
+            tokenSig: surfaceNow.tokenSig,
+            tokens: surfaceNow,
+            isLight: activeThemeNow === 'light',
+            activeTheme: activeThemeNow
+          });
+          notifyFspThemeOnly(activeThemeNow, paletteSigNow, { tokens: surfaceNow });
+          try { if (typeof syncObservedHeadHostColors === 'function') syncObservedHeadHostColors(stylePairNow); } catch { }
+        }
+      } else {
+        syncHostAccentCssVar();
+      }
       if (Date.now() < suppressHostThemeObserverUntil) return;
       if (overlaySyncDebounceTimer) clearTimeout(overlaySyncDebounceTimer);
       overlaySyncDebounceTimer = setTimeout(() => {
@@ -4252,15 +4482,20 @@ try {
           const nextColors = readHostColors(stylePair);
           if (nextColors === lastColors) return;
           lastColors = nextColors;
+          const activeTheme = resolveTheme();
+          try {
+            if (getSystemTheme() === activeTheme) clearPendingHostThemeFlipIfMatched(activeTheme);
+          } catch { }
           const surfaceSync = syncHostThemeSurfaceCssVars(undefined, { suppressEvent: true, _stylePair: stylePair });
+          const prevAccentSig = lastAppliedHostAccentSig;
+          syncHostAccentCssVar({ force: surfaceSync.changed, _stylePair: stylePair, _surfaceTokens: surfaceSync });
+          const accentChanged = lastAppliedHostAccentSig !== prevAccentSig;
           const tokenUnchanged = !surfaceSync.changed && surfaceSync.tokenSig === lastCommittedTokenSig;
-          if (tokenUnchanged && Date.now() < suppressHostThemeObserverUntil) {
+          if (tokenUnchanged && !accentChanged && Date.now() < suppressHostThemeObserverUntil) {
             return;
           }
           lastCommittedTokenSig = surfaceSync.tokenSig;
-          syncHostAccentCssVar({ force: surfaceSync.changed, _stylePair: stylePair, _surfaceTokens: surfaceSync });
-          if (surfaceSync.changed) {
-            const activeTheme = resolveTheme();
+          if (surfaceSync.changed || accentChanged) {
             syncFspRootToneClassesFast(activeTheme === 'light');
             const paletteSig = buildPaletteEventSig(surfaceSync.tokenSig, lastAppliedHostAccentSig, activeTheme);
             dispatchHostThemePaletteChangeOnce({
@@ -4371,6 +4606,7 @@ try {
       if (deferredThemeHeavyWorkTimer) { clearTimeout(deferredThemeHeavyWorkTimer); deferredThemeHeavyWorkTimer = null; }
       if (hostThemeWriteWatchdogTimer != null) { clearTimeout(hostThemeWriteWatchdogTimer); hostThemeWriteWatchdogTimer = null; }
       if (hostThemeWriteBurstTimer != null) { clearTimeout(hostThemeWriteBurstTimer); hostThemeWriteBurstTimer = null; }
+      pendingHostThemeFlip = null;
       cancelDeferredThemeSubQueues();
       clearInstantThemeSwitchFrame();
       if (_themeTokenL2PersistTimer != null) { clearTimeout(_themeTokenL2PersistTimer); _themeTokenL2PersistTimer = null; }

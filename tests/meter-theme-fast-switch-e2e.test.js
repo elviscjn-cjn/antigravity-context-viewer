@@ -357,10 +357,16 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
       domFlipDelayMs: 10,
       flipMode: 'attr+sheet', // 'attr+sheet' | 'head-only' | 'never'
       hangRpc: false,
+      stockEmptySeeds: false,
       rpcCalls: [],
       activeRpc: 0,
       maxConcurrentRpc: 0
     };
+
+    const emptySeedBag = () => ({
+      preset: null, background: null, foreground: null, foregroundOverride: null,
+      primary: null, primaryForegroundOverride: null, card: null, sidebar: null, border: null, cardBorder: null
+    });
 
     window.contextMeterAPI = {
       hostTheme: async (req) => {
@@ -379,23 +385,27 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
             const target = req.mode === 'auto' ? autoTarget : req.mode;
             setTimeout(() => applyHostDomTheme(target, fm), window.__sim.domFlipDelayMs);
           }
-          return {
+          return window.__sim.stockEmptySeeds
+            ? { ok: true, mode: req.mode, seedsLight: emptySeedBag(), seedsDark: emptySeedBag(), accentLight: null, accentDark: null }
+            : {
+              ok: true,
+              mode: req.mode,
+              seedsLight: HOST_PRESETS.light.seeds,
+              seedsDark: HOST_PRESETS.dark.seeds,
+              accentLight: HOST_PRESETS.light.primary,
+              accentDark: HOST_PRESETS.dark.primary
+            };
+        }
+        return window.__sim.stockEmptySeeds
+          ? { ok: true, mode: document.documentElement.getAttribute('data-theme') || 'dark', seedsLight: emptySeedBag(), seedsDark: emptySeedBag(), accentLight: null, accentDark: null }
+          : {
             ok: true,
-            mode: req.mode,
+            mode: document.documentElement.getAttribute('data-theme') || 'dark',
             seedsLight: HOST_PRESETS.light.seeds,
             seedsDark: HOST_PRESETS.dark.seeds,
             accentLight: HOST_PRESETS.light.primary,
             accentDark: HOST_PRESETS.dark.primary
           };
-        }
-        return {
-          ok: true,
-          mode: document.documentElement.getAttribute('data-theme') || 'dark',
-          seedsLight: HOST_PRESETS.light.seeds,
-          seedsDark: HOST_PRESETS.dark.seeds,
-          accentLight: HOST_PRESETS.light.primary,
-          accentDark: HOST_PRESETS.dark.primary
-        };
       }
     };
 
@@ -527,6 +537,31 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
       runMenuThemeSceneTransition,
       setPluginThemeMode,
       enqueueSingleFlightHostThemeWrite,
+      applyTheme,
+      applyHostThemeConfigSnapshot,
+      cancelOptimisticFspThemeRaf,
+      getOptimisticFspThemeRaf: () => optimisticFspThemeRaf,
+      setThemeModeLocal: (m) => { currentThemeMode = m; },
+      clearHostConfigSeedsForStockTest: () => {
+        const empty = emptySeedBag();
+        window.__AGHostThemeConfig = { seedsDark: empty, seedsLight: empty, accentDark: null, accentLight: null };
+        applyHostThemeConfigSnapshot({ ok: true, seedsDark: empty, seedsLight: empty, accentDark: null, accentLight: null });
+      },
+      restorePresetHostConfig: () => {
+        window.__AGHostThemeConfig = {
+          seedsDark: HOST_PRESETS.dark.seeds,
+          seedsLight: HOST_PRESETS.light.seeds,
+          accentDark: HOST_PRESETS.dark.primary,
+          accentLight: HOST_PRESETS.light.primary
+        };
+        applyHostThemeConfigSnapshot({
+          ok: true,
+          seedsDark: HOST_PRESETS.dark.seeds,
+          seedsLight: HOST_PRESETS.light.seeds,
+          accentDark: HOST_PRESETS.dark.primary,
+          accentLight: HOST_PRESETS.light.primary
+        });
+      },
       setDarkInstant: () => {
         applyHostDomTheme('dark', 'attr+sheet');
         currentThemeMode = 'dark';
@@ -1097,4 +1132,203 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   assert.equal(slowRpcRes.finalAllCardsLight, true, 'All FSP cards must settle to light');
   assert.equal(slowRpcRes.finalFspRefreshDelta, 1, `Total FSP refreshThemeOnlyCalls delta after 300ms RPC settle must be strictly 1 (0 duplicate redraws), got ${slowRpcRes.finalFspRefreshDelta}`);
   assert.equal(slowRpcRes.paletteEvents, 1, `Total ag-host-theme-palette-change events after 300ms RPC settle must be strictly 1, got ${slowRpcRes.paletteEvents}`);
+
+  // === 10. Round 2 Adversarial Regressions:
+  //   10A: Optimistic Light -> Sync Dark commit (ag-host-theme-palette-change before notifyFspThemeOnly) -> Slow 300ms Light RPC must NEVER desync lastFspRefreshedPaletteSig
+  //   10B: Warm Stock theme (empty all-null local-api seed bags) under 300ms RPC + 80ms DOM flip -> 0 stale accent, 0 dark border leak, <=60ms FSP repaint, 1 draw & 1 event
+  //   10C: Non-transition permanent polarity mismatch respects live inline --primary override + cancelOptimisticFspThemeRaf never calls clearTimeout on a rAF ID + <10ms Dark->Light->Dark reversal cancels stale Light rAF ===
+  const round2EdgeRes = await cdp.evaluate(`(async () => {
+    // --- 10A: Desync guard after Stage 9's optimistic Light followed by sync Dark commit ---
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    window.__e2e.resetSim();
+    window.__sim.stockEmptySeeds = false;
+    window.__sim.rpcDelayMs = 300;
+    window.__sim.domFlipDelayMs = 20;
+    window.__sim.flipMode = 'attr+sheet';
+    const before10A = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
+    let events10A = 0;
+    const on10A = () => { events10A += 1; };
+    window.addEventListener('ag-host-theme-palette-change', on10A);
+    let earlyMs10A = -1;
+    let earlyDoc10A = '';
+    try {
+      const t0 = performance.now();
+      window.__e2e.triggerMode('light');
+      const poll0 = performance.now();
+      while (performance.now() - poll0 < 150) {
+        const d = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - before10A;
+        if (d >= 1) {
+          earlyMs10A = performance.now() - t0;
+          earlyDoc10A = document.documentElement.getAttribute('data-theme') || '';
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 4));
+      }
+      await window.__e2e.waitUntil(() => {
+        const s = window.__e2e.snapshotUi();
+        return s.hostTheme === 'light' && s.hostDocTheme === 'light' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
+      }, 1500);
+      await new Promise((r) => setTimeout(r, 180));
+    } finally {
+      window.removeEventListener('ag-host-theme-palette-change', on10A);
+    }
+    const res10A = {
+      earlyMs: earlyMs10A,
+      earlyDocTheme: earlyDoc10A,
+      finalFspDelta: window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - before10A,
+      events: events10A
+    };
+
+    // --- 10B: Warm Stock theme (empty all-null seed bags) + 300ms RPC + 80ms DOM flip ---
+    window.__sim.stockEmptySeeds = true;
+    window.__e2e.clearHostConfigSeedsForStockTest();
+    window.__sim.rpcDelayMs = 20;
+    window.__sim.domFlipDelayMs = 5;
+    await window.__e2e.runMenuThemeSceneTransition('light');
+    await new Promise((r) => setTimeout(r, 220));
+    await window.__e2e.runMenuThemeSceneTransition('dark');
+    await new Promise((r) => setTimeout(r, 220));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 300;
+    window.__sim.domFlipDelayMs = 80;
+    const before10B = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
+    let events10B = 0;
+    const on10B = () => { events10B += 1; };
+    window.addEventListener('ag-host-theme-palette-change', on10B);
+    let accentT0_10B = '';
+    let borderT0_10B = '';
+    let earlyMs10B = -1;
+    let earlyDoc10B = '';
+    try {
+      const t0 = performance.now();
+      window.__e2e.triggerMode('light');
+      await Promise.resolve();
+      await Promise.resolve();
+      accentT0_10B = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
+      borderT0_10B = window.__e2e.host.style.getPropertyValue('--ag-host-border').trim().toLowerCase();
+      const poll0 = performance.now();
+      while (performance.now() - poll0 < 150) {
+        const d = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - before10B;
+        if (d >= 1) {
+          earlyMs10B = performance.now() - t0;
+          earlyDoc10B = document.documentElement.getAttribute('data-theme') || '';
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 4));
+      }
+      await window.__e2e.waitUntil(() => {
+        const s = window.__e2e.snapshotUi();
+        return s.hostTheme === 'light' && s.hostDocTheme === 'light' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
+      }, 1500);
+      await new Promise((r) => setTimeout(r, 220));
+    } finally {
+      window.removeEventListener('ag-host-theme-palette-change', on10B);
+      window.__sim.stockEmptySeeds = false;
+      window.__e2e.restorePresetHostConfig();
+    }
+    const res10B = {
+      accentAtT0: accentT0_10B,
+      borderAtT0: borderT0_10B,
+      finalBorder: window.__e2e.host.style.getPropertyValue('--ag-host-border').trim().toLowerCase(),
+      finalAccent: window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase(),
+      earlyMs: earlyMs10B,
+      earlyDocTheme: earlyDoc10B,
+      finalFspDelta: window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - before10B,
+      events: events10B
+    };
+
+    // --- 10C-1: Non-transition polarity mismatch must respect live inline --primary override ---
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 60));
+    window.__e2e.resetSim();
+    window.__e2e.setThemeModeLocal('light');
+    document.documentElement.style.setProperty('--primary', '#0ea5e9');
+    window.__e2e.applyTheme({ deferHeavy: false });
+    const inlineMismatchAccent = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
+    document.documentElement.style.removeProperty('--primary');
+
+    // --- 10C-2: cancelOptimisticFspThemeRaf must NEVER pass a rAF handle to clearTimeout ---
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => requestAnimationFrame(r));
+    let clearTimeoutSawRafId = false;
+    const origCT = window.clearTimeout;
+    window.clearTimeout = function(id) {
+      if (id != null && id === window.__e2e.getOptimisticFspThemeRaf()) clearTimeoutSawRafId = true;
+      return origCT.call(window, id);
+    };
+    window.__e2e.setThemeModeLocal('light');
+    window.__e2e.applyTheme({ deferHeavy: true });
+    const scheduledRaf = window.__e2e.getOptimisticFspThemeRaf() != null;
+    window.__e2e.cancelOptimisticFspThemeRaf();
+    window.clearTimeout = origCT;
+
+    // --- 10C-3: Rapid Dark -> Light -> Dark reversal BEFORE first rAF cancels stale Light rAF (0 Light canvas paints!) ---
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 300;
+    window.__sim.domFlipDelayMs = 20;
+    const beforeRev = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
+    window.__e2e.triggerMode('light');
+    await Promise.resolve();
+    await Promise.resolve();
+    const hadPendingLightRaf = window.__e2e.getOptimisticFspThemeRaf() != null;
+    window.__e2e.triggerMode('dark');
+    await new Promise((r) => setTimeout(r, 50));
+    const revEarlySnap = window.__e2e.snapshotUi();
+    const revEarlyDelta = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - beforeRev;
+    const revEarlySig = window.__e2e.fullSessionPanelCtrl.getLastThemeRefreshSig();
+    await window.__e2e.waitUntil(() => {
+      const s = window.__e2e.snapshotUi();
+      return s.hostTheme === 'dark' && s.hostDocTheme === 'dark' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
+    }, 1500);
+    await new Promise((r) => setTimeout(r, 180));
+    const revFinalSnap = window.__e2e.snapshotUi();
+    const revFinalSig = window.__e2e.fullSessionPanelCtrl.getLastThemeRefreshSig();
+
+    return {
+      res10A,
+      res10B,
+      inlineMismatchAccent,
+      rafCancelCheck: { scheduledRaf, clearTimeoutSawRafId },
+      rapidReverse: {
+        hadPendingLightRaf,
+        earlyTheme: revEarlySnap.hostTheme,
+        earlyDelta: revEarlyDelta,
+        earlySigIsDark: String(revEarlySig).startsWith('D|'),
+        finalTheme: revFinalSnap.hostTheme,
+        finalDocTheme: revFinalSnap.hostDocTheme,
+        finalAccent: window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase(),
+        finalSigIsDark: String(revFinalSig).startsWith('D|')
+      }
+    };
+  })()`);
+  console.log('[E2E-ROUND2-HARDENING]', JSON.stringify(round2EdgeRes));
+  assert.ok(round2EdgeRes.res10A.earlyMs >= 0 && round2EdgeRes.res10A.earlyMs <= 60, `10A post-sync-dark slow Light RPC must still fire optimistic FSP repaint <=60ms (no lastFspRefreshedPaletteSig desync), got ${JSON.stringify(round2EdgeRes.res10A)}`);
+  assert.equal(round2EdgeRes.res10A.earlyDocTheme, 'dark', '10A early repaint must occur before 300ms host DOM flip');
+  assert.equal(round2EdgeRes.res10A.finalFspDelta, 1, `10A total FSP redraws must be strictly 1, got ${round2EdgeRes.res10A.finalFspDelta}`);
+  assert.equal(round2EdgeRes.res10A.events, 1, `10A total palette events must be strictly 1, got ${round2EdgeRes.res10A.events}`);
+
+  assert.equal(round2EdgeRes.res10B.accentAtT0, '#3274f6', `10B warm Stock theme t=0ms accent must be #3274f6 (not stale Dark #7849d1), got ${round2EdgeRes.res10B.accentAtT0}`);
+  assert.equal(round2EdgeRes.res10B.borderAtT0, round2EdgeRes.res10B.finalBorder, `10B warm Stock theme t=0ms border must match final Light border (0 dark border leak), got t0=${round2EdgeRes.res10B.borderAtT0} final=${round2EdgeRes.res10B.finalBorder}`);
+  assert.ok(round2EdgeRes.res10B.earlyMs >= 0 && round2EdgeRes.res10B.earlyMs <= 60, `10B warm Stock theme slow 300ms RPC + 80ms DOM flip must repaint FSP <=60ms, got ${JSON.stringify(round2EdgeRes.res10B)}`);
+  assert.equal(round2EdgeRes.res10B.earlyDocTheme, 'dark', '10B early repaint must happen before host DOM flips');
+  assert.equal(round2EdgeRes.res10B.finalFspDelta, 1, `10B warm Stock theme total FSP redraws must be strictly 1, got ${round2EdgeRes.res10B.finalFspDelta}`);
+  assert.equal(round2EdgeRes.res10B.events, 1, `10B warm Stock theme total palette events must be strictly 1, got ${round2EdgeRes.res10B.events}`);
+
+  assert.equal(round2EdgeRes.inlineMismatchAccent, '#0ea5e9', `10C-1 non-transition polarity mismatch must honor live inline --primary #0ea5e9, got ${round2EdgeRes.inlineMismatchAccent}`);
+  assert.equal(round2EdgeRes.rafCancelCheck.scheduledRaf, true, '10C-2 optimisticFspThemeRaf must be scheduled');
+  assert.equal(round2EdgeRes.rafCancelCheck.clearTimeoutSawRafId, false, '10C-2 cancelOptimisticFspThemeRaf must never pass a rAF handle to clearTimeout');
+  assert.equal(round2EdgeRes.rapidReverse.hadPendingLightRaf, true, '10C-3 Light switch must schedule pending optimisticFspThemeRaf before Dark reversal');
+  assert.equal(round2EdgeRes.rapidReverse.earlyDelta, 0, `10C-3 pre-rAF Dark->Light->Dark reversal must cancel stale Light rAF with 0 Light redraws, got ${round2EdgeRes.rapidReverse.earlyDelta}`);
+  assert.equal(round2EdgeRes.rapidReverse.earlyTheme, 'dark', '10C-3 pre-rAF Dark->Light->Dark reversal must stay Dark');
+  assert.equal(round2EdgeRes.rapidReverse.earlySigIsDark, true, '10C-3 cancelled Light rAF must never flip FSP canvas to Light');
+  assert.equal(round2EdgeRes.rapidReverse.finalTheme, 'dark');
+  assert.equal(round2EdgeRes.rapidReverse.finalDocTheme, 'dark');
+  assert.equal(round2EdgeRes.rapidReverse.finalAccent, '#7849d1');
+  assert.equal(round2EdgeRes.rapidReverse.finalSigIsDark, true);
 });
