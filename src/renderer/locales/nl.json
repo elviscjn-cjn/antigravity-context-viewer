@@ -1724,6 +1724,7 @@
   "update.doneHot": "Bijgewerkt naar {ver}. UI onmiddellijk heet geïnjecteerd; herstart de client voor wijzigingen in het hoofdproces.",
   "update.doneHotFull": "Bijgewerkt naar {ver}. Zowel de gebruikersinterface als de backend-service zijn hot-reloaded en geverifieerd zonder opnieuw opstarten.",
   "update.doneDisk": "Schijfupdate naar {ver} voltooid. Start Antigravity opnieuw om toe te passen.",
+  "update.doneDeferredExit": "{ver} gedownload en geverifieerd. Wordt automatisch geïnstalleerd bij het afsluiten van Antigravity — herstart nu of later.",
   "update.liveStaged": "{ver} gedownload en geverifieerd. Watch laadt het, of voert node cli.js live uit om opnieuw te koppelen.",
   "update.doneLiveSynced": "{ver} gedownload en geënsceneerd voor patchvrije modus. Opnieuw koppelen via watch of node cli.js live om te activeren.",
   "update.restartBtn": "Start de klant opnieuw",

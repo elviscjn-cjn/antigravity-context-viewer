@@ -1724,6 +1724,7 @@
   "update.doneHot": "Oppdatert til {ver}. Grensesnittet ble direkteoppdatert umiddelbart; start klienten på nytt for endringer i hovedprosessen.",
   "update.doneHotFull": "Oppdatert til {ver}. Både grensesnitt og bakgrunnstjeneste ble lastet inn på nytt og bekreftet uten omstart.",
   "update.doneDisk": "Diskoppdatering til {ver} er fullført. Start Antigravity på nytt for å aktivere.",
+  "update.doneDeferredExit": "{ver} er lastet ned og bekreftet. Installeres automatisk når Antigravity avsluttes — start på nytt nå eller senere.",
   "update.liveStaged": "{ver} er lastet ned og bekreftet. Overvåkeren laster den inn, eller kjør node cli.js live for å koble til på nytt.",
   "update.doneLiveSynced": "{ver} er lastet ned og klargjort for modus uten filendring. Koble til på nytt via overvåkeren eller node cli.js live for å aktivere.",
   "update.restartBtn": "Start klient på nytt",

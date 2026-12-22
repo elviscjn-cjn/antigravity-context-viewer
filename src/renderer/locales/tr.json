@@ -1724,6 +1724,7 @@
   "update.doneHot": "{ver}'ya güncellendi. Kullanıcı arayüzüne hemen sıcak enjeksiyon yapılır; ana işlem değişiklikleri için istemciyi yeniden başlatın.",
   "update.doneHotFull": "{ver}'ya güncellendi. Hem kullanıcı arayüzü hem de arka uç hizmeti çalışır durumdayken yeniden yüklendi ve yeniden başlatmaya gerek kalmadan doğrulandı.",
   "update.doneDisk": "{ver}'ya disk güncellemesi tamamlandı. Uygulamak için Antigravity'yu yeniden başlatın.",
+  "update.doneDeferredExit": "{ver} indirildi ve doğrulandı. Antigravity kapatıldığında otomatik olarak kurulacak — şimdi veya daha sonra yeniden başlatın.",
   "update.liveStaged": "{ver} indirildi ve doğrulandı. Watch onu yükleyecek veya tekrar eklemek için node cli.js live'ı çalıştıracaktır.",
   "update.doneLiveSynced": "{ver} yamasız mod için indirildi ve hazırlandı. Etkinleştirmek için watch veya node cli.js live aracılığıyla yeniden ekleyin.",
   "update.restartBtn": "İstemciyi Yeniden Başlat",

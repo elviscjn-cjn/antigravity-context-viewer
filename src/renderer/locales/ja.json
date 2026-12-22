@@ -1724,6 +1724,7 @@
   "update.doneHot": "{ver} にアップデートしました。UI は即座にホット適用済みです。メインプロセスの変更を反映するにはクライアントを再起動してください。",
   "update.doneHotFull": "{ver} にアップデートしました。UI とバックエンドサービスの両方を再起動なしでホットリロード・検証済みです。",
   "update.doneDisk": "{ver} へのディスク更新が完了しました。Antigravity を再起動して適用してください。",
+  "update.doneDeferredExit": "{ver} をダウンロードして検証しました。Antigravity の終了時に自動で適用されます。今すぐ再起動するか、後で再起動してください。",
   "update.liveStaged": "{ver} をダウンロード・検証しました。watch が自動で読み込みます。または node cli.js live を実行して再アタッチしてください。",
   "update.doneLiveSynced": "{ver} をダウンロードし、パッチレスモード用にステージングしました。watch または node cli.js live で再アタッチして有効化してください。",
   "update.restartBtn": "クライアントを再起動",

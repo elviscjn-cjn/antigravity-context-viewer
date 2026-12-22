@@ -1724,6 +1724,7 @@
   "update.doneHot": "Atualizado para {ver}. UI injetada a quente imediatamente; reinicie o cliente para alterações no processo principal.",
   "update.doneHotFull": "Atualizado para {ver}. A interface do usuário e o serviço de back-end foram recarregados e verificados sem reinicialização.",
   "update.doneDisk": "Atualização do disco para {ver} concluída. Reinicie Antigravity para aplicar.",
+  "update.doneDeferredExit": "{ver} baixado e verificado. Será instalado automaticamente ao sair do Antigravity — reinicie agora ou mais tarde.",
   "update.liveStaged": "{ver} baixado e verificado. Watch irá carregá-lo ou executar node cli.js live para anexar novamente.",
   "update.doneLiveSynced": "{ver} baixado e preparado para modo sem patch. Anexe novamente via watch ou node cli.js live para ativar.",
   "update.restartBtn": "Reiniciar Cliente",
