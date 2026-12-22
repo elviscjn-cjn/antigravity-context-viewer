@@ -207,7 +207,8 @@ const TEST_FILES = [
   'tests/meter-profile-charts-ux-and-units.test.js',
   'tests/meter-quota-cross-reset-hardening.test.js',
   'tests/meter-win-shortcut-icon-location.test.js',
-  'tests/meter-no-windows-color-emoji.test.js'
+  'tests/meter-no-windows-color-emoji.test.js',
+  'tests/meter-native-typography-and-always-sidebar-full.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

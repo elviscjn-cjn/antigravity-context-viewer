@@ -5,7 +5,7 @@
       font-size: 12px;
       font-weight: var(--ag-host-font-weight, 350);
       line-height: 1.42;
-      -webkit-font-smoothing: auto;
+      -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       -webkit-app-region: no-drag;
@@ -23125,7 +23125,7 @@
 .fsp-proto-tip,
 .panel-header-bar[data-fsp-header-merged="true"],
 .fsp-proto-scope {
-  --fsp-ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --fsp-ff: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   --fsp-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   --fsp-ease: cubic-bezier(0.23, 1, 0.32, 1);
 
@@ -24618,7 +24618,7 @@ body.agp-b-dragging * {
 
 /* ---------- 公共浮动 Tooltip（深碳/浅白隔离令牌，挂载于 body，零宿主污染） ---------- */
 .agp-b-tip {
-  --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --ff: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   --ease: cubic-bezier(.23, 1, .32, 1);
   position: fixed;
   left: 0;
@@ -24772,7 +24772,7 @@ body.agp-b-dragging * {
 #fsp-card-execution-trace.th-dark,
 .th-dark #fsp-card-execution-trace {
   color-scheme: dark;
-  --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --ff: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   --ease: cubic-bezier(.23, 1, .32, 1);
   --canvas: #0C0D10;
   --chrome: #111215;
@@ -25100,7 +25100,7 @@ body.agp-b-dragging * {
 #fsp-card-token-breakdown.th-dark,
 .th-dark #fsp-card-token-breakdown {
   color-scheme: dark;
-  --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --ff: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   --ease: cubic-bezier(.23, 1, .32, 1);
   --canvas: #0C0D10;
   --chrome: #111215;
@@ -25391,7 +25391,7 @@ body.agp-b-dragging * {
 #fsp-card-timing-speed.th-dark,
 .th-dark #fsp-card-timing-speed {
   color-scheme: dark;
-  --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --ff: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   --ease: cubic-bezier(.23, 1, .32, 1);
   --canvas: #0C0D10;
   --chrome: #111215;
@@ -25624,7 +25624,7 @@ body.agp-b-dragging * {
 #fsp-card-context-events.th-dark,
 .th-dark #fsp-card-context-events {
   color-scheme: dark;
-  --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --ff: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --canvas: #0C0D10;
   --chrome: #111215;
@@ -25912,7 +25912,7 @@ body.agp-b-dragging * {
    ========================================================================== */
 
 :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip) {
-  --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --ff: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
   --ff-mono: var(--mono);
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -27398,7 +27398,7 @@ body.agp-b-dragging * {
 #fsp-card-agent-collab,
 #fsp-pd-tip,
 .fsp-pd-tip {
-  --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  --ff: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --z-tip: 9999;
 

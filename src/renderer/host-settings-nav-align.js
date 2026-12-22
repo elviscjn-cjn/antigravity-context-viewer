@@ -489,8 +489,23 @@
       try { return win.getComputedStyle(el); } catch { return null; }
     } : () => null;
 
+    const pickInnerTextEl = (btn) => {
+      if (!btn) return null;
+      if (typeof btn.querySelectorAll === 'function') {
+        const candidates = Array.from(btn.querySelectorAll('span, div, p') || []);
+        for (const cand of candidates) {
+          if (!cand) continue;
+          const txt = String(cand.textContent || '').trim();
+          if (txt && (!cand.children || cand.children.length === 0)) return cand;
+        }
+        const withText = candidates.find((cand) => String(cand?.textContent || '').trim().length > 0);
+        if (withText) return withText;
+      }
+      return btn.querySelector?.('span, div, p') || null;
+    };
+
     const cs = getCS(nativeRefBtn);
-    const refInnerTextEl = nativeRefBtn.querySelector?.('span, div, p') || null;
+    const refInnerTextEl = pickInnerTextEl(nativeRefBtn);
     const innerCs = refInnerTextEl ? getCS(refInnerTextEl) : null;
 
     const pickTextVal = (prop, fallback = '') => (

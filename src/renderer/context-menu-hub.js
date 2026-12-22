@@ -2433,7 +2433,7 @@
       const sr = host.attachShadow({ mode: 'open' });
       const style = doc.createElement('style');
       style.textContent = `
-        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        * { box-sizing: border-box; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
         .backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.46); backdrop-filter: blur(4px); }
         .card { width: min(390px, 92vw); padding: 16px; border-radius: 12px;
           background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #1d1e23));

@@ -1668,6 +1668,52 @@
   }
 
   /**
+   * 判定节点是否位于设置弹窗左侧导航栏的非交互式分组标题（如 Preferences / Agent / System / Projects）。
+   * 用于将独立分类标题 "System" 译为「系统」，同时完整保留外观主题选择器里的 "System" -> 「跟随系统」。
+   */
+  function isSettingsSidebarGroupHeaderNode(node) {
+    var el = node && (node.nodeType === 1 ? node : (node.parentElement || node.parentNode));
+    if (!el || el.nodeType !== 1) return false;
+    var inSettingsSidebar = false;
+    if (el.closest) {
+      try {
+        inSettingsSidebar = Boolean(el.closest('[data-testid="settings-sidebar"]'));
+      } catch (e) { }
+    }
+    if (!inSettingsSidebar) {
+      var cur = el;
+      var depth = 0;
+      while (cur && depth < 12) {
+        if (cur.getAttribute && cur.getAttribute('data-testid') === 'settings-sidebar') {
+          inSettingsSidebar = true;
+          break;
+        }
+        cur = cur.parentElement || cur.parentNode;
+        depth++;
+      }
+    }
+    if (!inSettingsSidebar) return false;
+    var check = el;
+    for (var h = 0; check && h < 6; h++) {
+      if (check.nodeType === 1) {
+        var tag = check.tagName ? String(check.tagName).toUpperCase() : '';
+        if (tag === 'BUTTON' || tag === 'OPTION' || tag === 'SELECT' || tag === 'INPUT' || tag === 'A') return false;
+        var role = check.getAttribute ? String(check.getAttribute('role') || '').toLowerCase() : '';
+        if (
+          role === 'button' || role === 'tab' || role === 'option' ||
+          role === 'menuitem' || role === 'menuitemradio' || role === 'radio' ||
+          role === 'listbox' || role === 'combobox'
+        ) {
+          return false;
+        }
+        if (check.getAttribute && check.getAttribute('data-testid') === 'settings-sidebar') break;
+      }
+      check = check.parentElement || check.parentNode;
+    }
+    return true;
+  }
+
+  /**
    * 检测被拆分在多个相邻 DOM/文本节点中的文件路径片段（如 <span>xx-admin-ui</span><span>\</span><span>apps</span>
    * 或 <span>/xx-admin-ui/</span><span>docs</span><span>/</span>），避免子段单词被 UI 词典误替换。
    */
@@ -1836,7 +1882,9 @@
       return;
     }
 
-    var translated = (trimmed === 'New' && isNewBadgeTextNode(node)) ? '新' : translateSingleUnit(trimmed);
+    var translated = (trimmed === 'New' && isNewBadgeTextNode(node))
+      ? '新'
+      : ((trimmed === 'System' && isSettingsSidebarGroupHeaderNode(node)) ? '系统' : translateSingleUnit(trimmed));
     if (translated !== null && translated !== trimmed) {
       var leadingSpace = original.match(/^\s*/)[0];
       var trailingSpace = original.match(/\s*$/)[0];
@@ -1995,7 +2043,10 @@
       if (allText) {
         var combinedText = el.textContent;
         if (combinedText) {
-          var combinedTrans = translateSingleUnit(combinedText);
+          var combinedTrimmed = String(combinedText).trim();
+          var combinedTrans = (combinedTrimmed === 'System' && isSettingsSidebarGroupHeaderNode(el))
+            ? '系统'
+            : translateSingleUnit(combinedText);
           if (combinedTrans !== null && combinedTrans !== combinedText) {
             first.nodeValue = combinedTrans;
             first._agyOriginal = combinedTrans;
