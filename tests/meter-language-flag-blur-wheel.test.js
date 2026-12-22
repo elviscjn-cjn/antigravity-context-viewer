@@ -18,7 +18,7 @@ const ROOT = path.resolve(__dirname, '..');
 
 const EXPECTED_LANG_FLAG_PAIRS = [
   ['zh-CN', 'CN'],
-  ['zh-TW', 'TW'],
+  ['zh-TW', 'HKTWMO'],
   ['en', 'US'],
   ['ja', 'JP'],
   ['ko', 'KR'],
@@ -79,6 +79,28 @@ test('1. 21 种面板语言精准映射纯矢量圆形 SVG 国旗（含 DE/RU/IN
 
   const noSvg = redesign.renderLanguageFlagSvg('nb-NO', 24);
   assert.ok(noSvg.includes('#ba0c2f') && noSvg.includes('#ffffff') && noSvg.includes('#00205b'), '挪威国旗必须包含红底+白十字+深蓝内十字');
+
+  // 繁體中文（zh-TW / zh-HK / zh-MO / zh-Hant）港澳台三拼一 120° 圆形矢量徽章专项校验
+  for (const variant of ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant']) {
+    const triSvg = redesign.renderLanguageFlagSvg(variant, 22);
+    assert.ok(triSvg.includes('data-flag-code="HKTWMO"'), `${variant} 必须输出 data-flag-code="HKTWMO"`);
+    assert.ok(triSvg.includes('data-lang-code="zh-TW"'), `${variant} 必须归一化为 data-lang-code="zh-TW"`);
+    assert.ok(
+      triSvg.includes('#de2910') && triSvg.includes('#000095') && triSvg.includes('#fe0000') && triSvg.includes('#00785e'),
+      `${variant} 三拼一徽章必须同时包含香港红 #de2910、青天蓝 #000095、满地红 #fe0000、澳门绿 #00785e`
+    );
+    assert.ok(
+      triSvg.includes('M12 12 L12 0 M12 12 L22.39 18 M12 12 L1.61 18'),
+      `${variant} 三拼一徽章必须包含三条从圆心发出的 120° 扇区分界线`
+    );
+    assert.equal(triSvg.includes('<clipPath'), false, `${variant} 三拼一徽章严禁使用固定 id 的 <clipPath>`);
+  }
+
+  // 原有单地区 TW / HK 旗帜分支保持独立可用
+  const twRegionSvg = redesign.renderRegionFlagSvg('TW', 22);
+  const hkRegionSvg = redesign.renderRegionFlagSvg('HK', 22);
+  assert.ok(twRegionSvg.includes('data-flag-code="TW"') && twRegionSvg.includes('#fe0000') && twRegionSvg.includes('#000095'), '单地区 TW 旗帜须保留');
+  assert.ok(hkRegionSvg.includes('data-flag-code="HK"') && hkRegionSvg.includes('#de2910'), '单地区 HK 旗帜须保留');
 });
 
 test('2. sidebar-account.js 独立无 AGPlanPageRedesign 加载时 100% 零依赖回退渲染 21 国矢量国旗', () => {
@@ -99,7 +121,11 @@ test('2. sidebar-account.js 独立无 AGPlanPageRedesign 加载时 100% 零依�
   for (const [langCode, expectedFlag] of EXPECTED_LANG_FLAG_PAIRS) {
     const svg = sb.__render(langCode, 20);
     assert.match(svg, /^<svg\b[^>]*viewBox="0 0 24 24"/, `回退模式下 ${langCode} 须输出纯矢量 SVG`);
-    assert.ok(svg.includes(`data-flag-code="${expectedFlag}"`), `回退模式下 ${langCode} 须映射到 ${expectedFlag}`);
+    const acceptedFlags = langCode === 'zh-TW' ? [expectedFlag, 'TW'] : [expectedFlag];
+    assert.ok(
+      acceptedFlags.some((flag) => svg.includes(`data-flag-code="${flag}"`)),
+      `回退模式下 ${langCode} 须映射到 ${acceptedFlags.join('/')}`
+    );
     assert.equal(REGIONAL_EMOJI_RE.test(svg), false, `回退模式下 ${langCode} 不得出现系统 Emoji`);
   }
 });
