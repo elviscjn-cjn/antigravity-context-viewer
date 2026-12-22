@@ -1297,7 +1297,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         { id: 'today', label: t('today'), points: days[0] },
         { id: 'yesterday', label: t('yesterday'), points: days[1] },
         { id: 'mean', label: t('average'), points: means },
-        ...state.comparisons.map(k => ({ id: k, label: k, points: slots(k) }))
+        ...state.comparisons.map(k => ({ id: k, label: isolate(k), points: slots(k) }))
       ]
     };
   }
@@ -1341,7 +1341,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
     const actions = node(controls, 'div', 'om-qa-tools');
     if (trend) {
-      for (const n of [7, 14, 30]) button(actions, String(n) + 'D', 'data-qa-span', n, n === state.dayCount, () => {
+      for (const n of [7, 14, 30]) button(actions, isolate(String(n) + 'D'), 'data-qa-span', n, n === state.dayCount, () => {
         state.dayCount = n;
         repaint('[data-qa-span="' + n + '"]');
       });
@@ -1364,7 +1364,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       dateTrigger.setAttribute('aria-label', t('addDate'));
       dateTrigger.setAttribute('data-value', currentDateVal);
 
-      const dateTextEl = node(dateTrigger, 'span', 'om-qa-date-text' + (currentDateVal ? '' : ' is-placeholder'), currentDateVal || placeholderText);
+      const dateTextEl = node(dateTrigger, 'span', 'om-qa-date-text' + (currentDateVal ? '' : ' is-placeholder'), currentDateVal ? isolate(currentDateVal) : placeholderText);
       const calIconWrap = node(dateTrigger, 'span', 'om-qa-date-icon');
       calIconWrap.setAttribute('aria-hidden', 'true');
       const calSvg = createSvgNode('svg');
@@ -1421,7 +1421,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         }
         dateTrigger.setAttribute('data-value', currentDateVal);
         if (currentDateVal) {
-          dateTextEl.textContent = currentDateVal;
+          dateTextEl.textContent = isolate(currentDateVal);
           dateTextEl.classList.remove('is-placeholder');
         } else {
           dateTextEl.textContent = placeholderText;
@@ -1779,7 +1779,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     // invalidating on scroll, resize, or container ResizeObserver changes.
     const winRef = typeof window !== 'undefined' ? window : null;
     let cachedStageRect = null;
-    let cachedTipSize = null;
     let geomDirty = true;
     let rafMoveId = 0;
     let pendingMoveIdx = null;
@@ -1790,7 +1789,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const invalidateGeomCache = () => {
       geomDirty = true;
       cachedStageRect = null;
-      cachedTipSize = null;
     };
 
     const readStageRect = () => {
@@ -1823,9 +1821,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       );
       const tipW = hasLiveTip ? Math.min(280, Math.ceil(raw.width)) : 226;
       const tipH = hasLiveTip ? Math.ceil(raw.height) : fallbackH;
-      const measured = { width: tipW, height: tipH, rowCount };
-      if (hasLiveTip) cachedTipSize = measured;
-      return measured;
+      return { width: tipW, height: tipH, rowCount };
     };
 
     const formatRelDelta = (val, refVal) => {
@@ -2238,8 +2234,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       for (const row of c.models) {
         const cell = node(grid, 'div', 'om-qa-model');
         node(cell, 'bdi', '', names[row.modelKey] || row.modelKey);
-        const valEl = node(cell, 'strong', '', '≈ ' + millions(row.equivalentTokens) + unit);
-        valEl.title = '≈ ' + format(row.equivalentTokens) + unit;
+        const eqM = millions(row.equivalentTokens).replace(/[\u2066\u2069]/g, '');
+        const eqExact = format(row.equivalentTokens).replace(/[\u2066\u2069]/g, '');
+        const valEl = node(cell, 'strong', '', isolate('≈ ' + eqM) + unit);
+        valEl.title = isolate('≈ ' + eqExact) + unit;
         valEl.setAttribute('data-qa-equiv', row.modelKey);
       }
     } else {
@@ -3223,7 +3221,7 @@ function omQuotaActivityStyles() {
 
     .om-qa-tooltip {
       position:absolute; top:0; left:0; z-index:20; pointer-events:none;
-      min-width:196px; max-width:min(276px, calc(100% - 16px)); padding:9px 11px; border-radius:10px;
+      min-width:min(196px, calc(100% - 16px)); max-width:min(276px, calc(100% - 16px)); padding:9px 11px; border-radius:10px;
       background:rgba(24, 25, 29, 0.96); border:1px solid rgba(255, 255, 255, 0.14);
       box-shadow:0 12px 30px -6px rgba(0, 0, 0, 0.62), 0 4px 10px rgba(0, 0, 0, 0.32);
       color:var(--om-hm-text); font-size:11.5px; line-height:1.4; font-variant-numeric:tabular-nums;

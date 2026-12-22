@@ -600,8 +600,12 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
   const uiFbSrc = fs.readFileSync(UI_FEEDBACK_SRC_PATH, 'utf8');
   const arDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/renderer/locales/ar.json'), 'utf8'));
   const fixtureData = buildProfileFixture();
-  // Add an identical-value slot so formatRelDelta hits the 0% branch in RTL as well
+  // Add an identical-value slot so formatRelDelta hits the 0% branch in RTL as well,
+  // plus model equivalents so capacity breakdown RTL isolation is exercised.
   fixtureData.quotaLedger.tokenSlots['2026-12-22'][0] = fixtureData.quotaLedger.tokenSlots['2026-12-21'][0];
+  fixtureData.quotaLedger.byPool[MAIN_POOL].weeklyCapacity.models = [
+    { modelKey: 'gemini-4-neon', equivalentTokens: 3_000_000_000 }
+  ];
 
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl" data-ag-page-theme="dark">
@@ -770,6 +774,11 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
       const quotaClassicWide = readClassic();
       const quotaSummaryRaw = document.querySelector('[data-om-hm-sum-tokens]')?.textContent || '';
       const quotaCapRaw = document.querySelector('[data-qa-capacity-total]')?.textContent || '';
+      const capEl = document.querySelector('[data-qa-capacity]');
+      if (capEl) capEl.open = true;
+      const quotaEquivEl = document.querySelector('[data-qa-equiv="gemini-4-neon"]');
+      const quotaEquivRaw = quotaEquivEl?.textContent || '';
+      const quotaEquivTitle = quotaEquivEl?.title || '';
 
       // 2. Narrow 440px RTL classic heatmap (Quota)
       window.__mountProfileRtl(440);
@@ -778,14 +787,27 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
       await waitMs(60);
       const quotaClassicNarrow = readClassic();
 
-      // 3. Narrow 440px RTL line-chart (Quota compare + trend) — stresses tooltip clipping under long Arabic labels
+      // 3. Narrow 440px RTL line-chart (Quota compare with 4 series via added custom ISO date + trend on estimated/reset day)
       document.querySelector('[data-om-v-subview="daily_slots_line"]').click();
       await waitMs(60);
+      const dateTriggerText = document.querySelector('.om-qa-date-text')?.textContent || '';
+      document.querySelector('[data-qa-add-date="true"]')?.click();
+      await waitMs(60);
+      const compareLegendLabels = Array.from(document.querySelectorAll('[data-qa-toggle]')).map(el => el.textContent || '');
       const narrowQuotaCompare = await hoverStageFracs([0.12, 0.50, 0.92]);
 
       document.querySelector('[data-qa-mode="trend"]').click();
       await waitMs(60);
-      const narrowQuotaTrend = await hoverStageFracs([0.10, 0.78, 0.95]);
+      const trendSpanLabels = Array.from(document.querySelectorAll('[data-qa-span]')).map(el => el.textContent || '');
+      // 0.83 hits 2026-12-21 (estimated + resetCrossed badges) in 7-day trend
+      const narrowQuotaTrend = await hoverStageFracs([0.10, 0.83, 0.95]);
+
+      // 3b. Ultra-narrow 200px RTL container must not clip tooltip past stage left/right
+      window.__mountProfileRtl(200);
+      await waitMs(60);
+      document.querySelector('[data-om-v-subview="daily_slots_line"]').click();
+      await waitMs(60);
+      const ultraNarrowCompare = await hoverStageFracs([0.12, 0.90]);
 
       // 4. Wide 900px RTL line-chart (Token compare + trend + keyboard focus)
       window.__mountProfileRtl(900);
@@ -819,9 +841,15 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
         quotaClassicWide,
         quotaSummaryRaw,
         quotaCapRaw,
+        quotaEquivRaw,
+        quotaEquivTitle,
+        dateTriggerText,
+        compareLegendLabels,
+        trendSpanLabels,
         quotaClassicNarrow,
         narrowQuotaCompare,
         narrowQuotaTrend,
+        ultraNarrowCompare,
         wideTokenCompare,
         wideTokenTrend,
         kbSample0,
@@ -844,10 +872,10 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
         }
       }
       assert.equal(depth, 0, `${label}: unclosed LRI isolation in ${JSON.stringify(text)}`);
-      // Strip isolated spans; no bare %, M/K/B/T numeric tokens, ≈, or +/- digits should leak outside LRI in Arabic RTL
+      // Strip isolated spans; no bare %, M/K/B/T numeric tokens, ≈, +/- digits, ISO dates, or time ranges should leak outside LRI in Arabic RTL
       const outside = String(text || '').replace(/\u2066[^\u2069]*\u2069/g, '');
-      assert.doesNotMatch(outside, /≈|[+-]\s*\d|\d\s*[%MKB]|</,
-        `${label}: unisolated math/unit token leaked outside \\u2066...\\u2069: outside=${JSON.stringify(outside)} full=${JSON.stringify(text)}`);
+      assert.doesNotMatch(outside, /≈|[+-]\s*\d|\d\s*[%MKB]|<|\d{4}-\d{2}-\d{2}|\d{2}[–-]\d{2}|\b\d+D\b/,
+        `${label}: unisolated math/unit/date token leaked outside \\u2066...\\u2069: outside=${JSON.stringify(outside)} full=${JSON.stringify(text)}`);
     };
 
     const assertTooltipNoClip = (snap, label) => {
@@ -884,10 +912,26 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
     assertBalancedIsolation(res.quotaSummaryRaw, 'RTL quota summary');
     assert.match(res.quotaCapRaw, /\u2066≈ 4169\.97M\u2069/, 'RTL capacity total must isolate ≈ + M value together: ' + JSON.stringify(res.quotaCapRaw));
     assertBalancedIsolation(res.quotaCapRaw, 'RTL capacity total');
+    assert.match(res.quotaEquivRaw, /\u2066≈ 3000M\u2069/, 'RTL model equivalent must isolate ≈ + M value together: ' + JSON.stringify(res.quotaEquivRaw));
+    assertBalancedIsolation(res.quotaEquivRaw, 'RTL model equivalent');
+    assertBalancedIsolation(res.quotaEquivTitle, 'RTL model equivalent title');
+    assertBalancedIsolation(res.dateTriggerText, 'RTL date trigger ISO date');
+    for (const lbl of res.compareLegendLabels) assertBalancedIsolation(lbl, 'RTL compare legend label');
+    assert.ok(res.compareLegendLabels.some(l => l === '\u20662026-12-20\u2069'),
+      'Added custom compare date must be isolated in RTL legend: ' + JSON.stringify(res.compareLegendLabels));
+    for (const sp of res.trendSpanLabels) assertBalancedIsolation(sp, 'RTL trend span button');
 
-    // 2. RTL line-chart tooltips: zero clipping & intact math isolation across wide & narrow viewports
-    res.narrowQuotaCompare.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL narrow(440px) quota compare[${idx}]`));
+    // 2. RTL line-chart tooltips: zero clipping & intact math isolation across wide, narrow (440px, 4 series + badges) & ultra-narrow (200px) viewports
+    res.narrowQuotaCompare.forEach((snap, idx) => {
+      assert.equal(snap.readings.length, 4, `RTL narrow(440px) quota compare[${idx}] must render all 4 series including custom ISO date`);
+      assertTooltipNoClip(snap, `RTL narrow(440px) quota compare[${idx}]`);
+    });
     res.narrowQuotaTrend.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL narrow(440px) quota trend[${idx}]`));
+    res.ultraNarrowCompare.forEach((snap, idx) => {
+      assert.equal(snap.visible, true, `RTL ultra-narrow(200px) compare[${idx}]: tooltip must be visible`);
+      assert.ok(snap.tipRect.left >= snap.stageRect.left - 1 && snap.tipRect.right <= snap.stageRect.right + 1,
+        `RTL ultra-narrow(200px) compare[${idx}]: tooltip must not overflow narrow stage [${snap.stageRect.left}, ${snap.stageRect.right}], got [${snap.tipRect.left}, ${snap.tipRect.right}]`);
+    });
     res.wideTokenCompare.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL wide(900px) token compare[${idx}]`));
     res.wideTokenTrend.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL wide(900px) token trend[${idx}]`));
 
