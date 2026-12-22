@@ -200,8 +200,9 @@
     </div>
     <div class="panel-header-actions ctx-header-actions">
       <button id="btn-panel-switch-compact" class="panel-mode-switch-btn" type="button"
-        data-testid="btn-panel-switch-compact" data-i18n="header.switchCompact"
-        title="切换至精简模式" data-i18n-title="header.switchCompactTitle">⇄ 精简模式</button>
+        data-testid="btn-panel-switch-compact"
+        title="切换至精简模式" data-i18n-title="header.switchCompactTitle"
+        aria-label="切换至精简模式" data-i18n-aria="header.switchCompactTitle"><span class="panel-mode-lbl-full" data-i18n="header.switchCompact">⇄ 精简模式</span><span class="panel-mode-lbl-compact" data-i18n="header.switchCompactShort">⇄ 精简</span><span class="panel-mode-lbl-tight" aria-hidden="true"></span></button>
       <span id="v" class="panel-version-text">1.0.60</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">

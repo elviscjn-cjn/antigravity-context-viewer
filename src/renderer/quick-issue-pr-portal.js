@@ -1,12 +1,15 @@
 /**
- * 插件内显眼位置「提意见 · Issue」与「加功能 · PR」快速共建直达入口模块
+ * 插件内显眼位置「提意见 · Issue」与「加功能 · PR」原生内嵌提交工作台与共建入口模块
  * (src/renderer/quick-issue-pr-portal.js)
  *
  * 职责：
- * 1. 构造严格脱敏的公开环境头（仅含版本号、运行模式与通用平台名，过滤本机路径/邮箱/用户名/Token）并生成 GitHub New Issue 链接；
- * 2. 提供 GitHub PR 贡献指南 (CONTRIBUTING.md)、发起 PR (compare)、社区留言板 (#161) 直达链接与精炼 AI 提 PR 提示词；
- * 3. 在完整工作台顶栏、精简右栏及设置页三处提供主题自适应、窄窗 (<420px) 自动精简的统一入口；
- * 4. 外链打开与剪贴板复制均提供优雅降级，离线或受限时静默处理，不抛出未捕获异常。
+ * 1. 提供深浅主题自适应、Esc/遮罩/关闭按钮可关闭的插件内嵌模态提交工作台 (acv-quick-submit-modal)，
+ *    支持 Issue / PR 双页签原地填表并经由本机 gh CLI 或可选本地 Token API 直接发送到 GitHub；
+ * 2. 实时展示通道就绪状态；若未检测到 gh 登录且未配置 Token，或直发失败，一键携带已填标题与正文
+ *    无损跳转 GitHub 预填提交页（New Issue / Compare），不丢失用户输入；
+ * 3. 构造严格脱敏的公开环境标识（仅含版本号、运行模式与通用平台名，过滤本机路径/邮箱/用户名/Token）；
+ * 4. 在完整工作台顶栏、精简右栏及设置页三处提供主题自适应、窄窗 (<420px) 自动精简的统一入口，
+ *    外链打开与剪贴板复制均提供优雅降级，离线或受限时静默处理。
  */
 (function (rootScope) {
   'use strict';
@@ -18,6 +21,26 @@
   const GUESTBOOK_ISSUE_URL = `${REPO_BASE_URL}/issues/161`;
   const NARROW_WIDTH_PX = 420;
   const DEFAULT_COPIED_FEEDBACK_MS = 1800;
+
+  const TITLE_MIN_LEN = 3;
+  const TITLE_MAX_LEN = 200;
+  const BODY_MIN_LEN = 3;
+  const BODY_MAX_LEN = 15000;
+
+  const ISSUE_CATEGORY_PREFIX = Object.freeze({
+    feedback: '[Feedback]',
+    bug: '[Bug]',
+    feature: '[Feature]'
+  });
+
+  const SAFE_PR_HEAD_RE = /^[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+$/;
+  const SAFE_PR_BASE_RE = /^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/;
+  const CHECKLIST_ITEM_RE = /^\s*-\s*\[[ xX]\]\s+\S/m;
+  const PR_DEFAULT_CHECKLIST_LINES = Object.freeze([
+    'Read `AGENTS.md` and `CONTRIBUTING.md`, confirming changes match repository conventions',
+    'Added or updated automated tests in `tests/*.test.js` and verified locally',
+    'Verified i18n, theme contrast, build output, and clean checks where applicable'
+  ]);
 
   const FALLBACK_EN_MAP = Object.freeze({
     'quickPortal.issuePill': 'Feedback · Issue',
@@ -39,10 +62,60 @@
     'quickPortal.settings.copied': 'Prompt Copied ✓',
     'quickPortal.settings.copyFailed': 'Copy failed, please retry',
     'quickPortal.issueBodyHeading': '### Your Feedback / Issue',
-    'quickPortal.aiPrPrompt': 'Please help me implement a new feature and open a Pull Request for Antigravity Context Viewer ({repoUrl}) (Reference env: v{version} | {runtimeMode} | {platform}):\n1. Read AGENTS.md and CONTRIBUTING.md at the repository root first and follow all architecture, i18n, and PR guidelines.\n2. Feature request: [Describe the feature or improvement you want here].\n3. After editing src/renderer/, run npm run build:renderer and keep all 21 locale packs complete.\n4. Run node scripts/check-locales.js --check, node scripts/check-i18n-strict.js, node scripts/check-clean.js --no-release, and npm test until everything passes.\n5. Commit on a feature branch and include the Markdown task checklist (- [x]) from .github/pull_request_template.md in the PR body.'
+    'quickPortal.aiPrPrompt': 'Please help me implement a new feature and open a Pull Request for Antigravity Context Viewer ({repoUrl}) (Reference env: v{version} | {runtimeMode} | {platform}):\n1. Read AGENTS.md and CONTRIBUTING.md at the repository root first and follow all architecture, i18n, and PR guidelines.\n2. Feature request: [Describe the feature or improvement you want here].\n3. After editing src/renderer/, run npm run build:renderer and keep all 21 locale packs complete.\n4. Run node scripts/check-locales.js --check, node scripts/check-i18n-strict.js, node scripts/check-clean.js --no-release, and npm test until everything passes.\n5. Commit on a feature branch and include the Markdown task checklist (- [x]) from .github/pull_request_template.md in the PR body.',
+    'quickPortal.modal.title': 'Community Submission Studio',
+    'quickPortal.modal.closeAria': 'Close community submission studio',
+    'quickPortal.modal.tabIssue': 'Feedback · Issue',
+    'quickPortal.modal.tabPr': 'Add Feature · PR',
+    'quickPortal.modal.statusChecking': 'Checking local GitHub direct submission channel...',
+    'quickPortal.modal.statusGhReady': 'Connected to local GitHub (@{login}) · Direct in-app submit ready',
+    'quickPortal.modal.statusGhReadyAnon': 'Connected to local GitHub CLI · Direct in-app submit ready',
+    'quickPortal.modal.statusTokenReady': 'Local GitHub Token enabled · Direct in-app submit ready',
+    'quickPortal.modal.statusFallback': 'No local gh login detected · Fill below to open pre-filled GitHub web page, or expand optional Token for direct submit',
+    'quickPortal.modal.refreshStatus': 'Recheck',
+    'quickPortal.modal.tokenToggle': 'Optional: Direct submit with GitHub Token',
+    'quickPortal.modal.tokenPlaceholder': 'Enter GitHub PAT (local-only or one-time use; requires public_repo / issues scope)',
+    'quickPortal.modal.tokenSaveLabel': 'Save locally in settings',
+    'quickPortal.modal.tokenClearBtn': 'Clear saved Token',
+    'quickPortal.modal.catFeedback': 'Feedback',
+    'quickPortal.modal.catBug': 'Bug Report',
+    'quickPortal.modal.catFeature': 'Feature Idea',
+    'quickPortal.modal.issueTitleLabel': 'Title',
+    'quickPortal.modal.issueTitlePlaceholder': 'Summarize your suggestion or issue (3-200 chars)',
+    'quickPortal.modal.issueBodyLabel': 'Details',
+    'quickPortal.modal.issueBodyPlaceholder': 'Add context, steps to reproduce, or expected behavior (sanitized env signature attached automatically)',
+    'quickPortal.modal.envBadgeLabel': 'Sanitized env',
+    'quickPortal.modal.issueSubmitDirect': 'Send Issue in App',
+    'quickPortal.modal.issueSubmitWeb': 'Open Pre-filled GitHub Issue',
+    'quickPortal.modal.openInBrowser': 'Open in Browser',
+    'quickPortal.modal.submitting': 'Sending to GitHub...',
+    'quickPortal.modal.issueSuccessTitle': 'Sent successfully #{num}',
+    'quickPortal.modal.prSuccessTitle': 'PR created successfully #{num}',
+    'quickPortal.modal.openCreated': 'View on GitHub',
+    'quickPortal.modal.submitAnother': 'Submit Another',
+    'quickPortal.modal.prHeadLabel': 'Your Fork & Branch',
+    'quickPortal.modal.prHeadPlaceholder': 'e.g. yourname:feat/my-feature',
+    'quickPortal.modal.prBaseLabel': 'Target base',
+    'quickPortal.modal.prTitleLabel': 'PR Title',
+    'quickPortal.modal.prTitlePlaceholder': 'e.g. feat(ui): add inline community composer',
+    'quickPortal.modal.prBodyLabel': 'Changes & Verification',
+    'quickPortal.modal.prBodyPlaceholder': 'Describe key changes, scope, and local verification results',
+    'quickPortal.modal.prChecklistHint': 'Automatically append .github/pull_request_template.md task checklist (- [x])',
+    'quickPortal.modal.prSubmitDirect': 'Create PR in App',
+    'quickPortal.modal.prSubmitWeb': 'Open Pre-filled PR Compare',
+    'quickPortal.modal.prWebCompareLink': 'Open Compare in Browser',
+    'quickPortal.modal.aiHelperHeading': 'No code yet? Let AI build and prepare a compliant PR',
+    'quickPortal.modal.copyAiCodePrompt': 'Copy AI Code & PR Prompt',
+    'quickPortal.modal.viewContributing': 'View CONTRIBUTING Guide',
+    'quickPortal.modal.errTitleRange': 'Title must be between 3 and 200 characters',
+    'quickPortal.modal.errBodyRange': 'Description must be between 3 and 15,000 characters',
+    'quickPortal.modal.errHeadFormat': 'Enter a valid fork and branch like yourname:feat/my-feature',
+    'quickPortal.modal.errDirectFallback': 'Direct submit did not succeed. Your text is preserved; click Open in Browser to continue',
+    'quickPortal.modal.webOpenedHint': 'Opened GitHub submission page with your draft pre-filled',
+    'quickPortal.modal.tokenCleared': 'Cleared locally saved GitHub Token'
   });
 
-  const SENSITIVE_LEAK_RE = /(?:[A-Za-z]:\\|\/(?:Users|home|var|etc|mnt|Volumes)\/|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+|gh[pousr]_[A-Za-z0-9_]{8,}|Bearer\s+[A-Za-z0-9._-]{8,}|sk-[A-Za-z0-9]{8,}|eyJ[A-Za-z0-9_-]{8,})/i;
+  const SENSITIVE_LEAK_RE = /(?:[A-Za-z]:\\|\/(?:Users|home|var|etc|mnt|Volumes)\/|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+|gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{12,}|Bearer\s+[A-Za-z0-9._-]{8,}|sk-[A-Za-z0-9]{8,}|eyJ[A-Za-z0-9_-]{8,})/i;
 
   function formatParams(str, params) {
     if (!params || typeof params !== 'object') return String(str || '');
@@ -103,7 +176,7 @@
   }
 
   /**
-   * 仅保留公开脱敏技术字段（version / runtimeMode / platform），剔除一切本机路径与敏感凭据。
+   * 仅保留公开脱敏技术字段（version / runtimeMode / platform），过滤一切本机路径与敏感凭据。
    */
   function sanitizeRuntimeMeta(meta = {}) {
     const src = (meta && typeof meta === 'object') ? meta : {};
@@ -112,6 +185,67 @@
       runtimeMode: sanitizeRuntimeMode(src.runtimeMode),
       platform: normalizePlatformName(src.platform)
     };
+  }
+
+  function formatRuntimeMetaCompact(meta = {}) {
+    const clean = sanitizeRuntimeMeta(meta);
+    return `v${clean.version} | ${clean.runtimeMode} | ${clean.platform}`;
+  }
+
+  /**
+   * 格式化 Issue 标题：按 category 自动补齐 [Feedback] / [Bug] / [Feature] 前缀（已有 [...] 前缀不重复叠加）。
+   */
+  function formatQuickIssueTitle(rawTitle, category = 'feedback') {
+    const cleaned = String(rawTitle || '').replace(/[\r\n\0]+/g, ' ').trim();
+    if (!cleaned) return '';
+    if (/^\[[^\]\r\n]{1,24}\]\s*/.test(cleaned)) return cleaned.slice(0, TITLE_MAX_LEN);
+    const catKey = Object.prototype.hasOwnProperty.call(ISSUE_CATEGORY_PREFIX, String(category || '').toLowerCase())
+      ? String(category).toLowerCase()
+      : 'feedback';
+    return `${ISSUE_CATEGORY_PREFIX[catKey]} ${cleaned}`.slice(0, TITLE_MAX_LEN);
+  }
+
+  /**
+   * 校验 PR Fork 分支规格 (<github-user>:<branch>)，拒绝以 - 开头或含非法字符。
+   */
+  function validatePrHeadSpec(rawHead) {
+    const trimmed = String(rawHead || '').trim();
+    if (!trimmed || trimmed.length > 160) return { ok: false, head: '' };
+    if (trimmed.startsWith('-') || trimmed.includes('..') || /[\s\r\n\0`$|;&<>'"\\]/.test(trimmed)) {
+      return { ok: false, head: '' };
+    }
+    if (!SAFE_PR_HEAD_RE.test(trimmed)) return { ok: false, head: '' };
+    const idx = trimmed.indexOf(':');
+    const owner = trimmed.slice(0, idx);
+    const branch = trimmed.slice(idx + 1);
+    if (!owner || !branch || owner.startsWith('-') || owner.endsWith('-') || branch.startsWith('-') || branch.startsWith('/') || branch.endsWith('/') || branch.includes('//')) {
+      return { ok: false, head: '' };
+    }
+    return { ok: true, head: trimmed, owner, branch };
+  }
+
+  function validatePrBaseSpec(rawBase = 'main') {
+    const trimmed = String(rawBase === undefined || rawBase === null || rawBase === '' ? 'main' : rawBase).trim();
+    if (!trimmed || trimmed.length > 80 || trimmed.startsWith('-') || trimmed.startsWith('/') || trimmed.endsWith('/') || trimmed.includes('..') || trimmed.includes('//')) {
+      return { ok: false, base: 'main' };
+    }
+    if (!SAFE_PR_BASE_RE.test(trimmed)) return { ok: false, base: 'main' };
+    return { ok: true, base: trimmed };
+  }
+
+  /**
+   * 检查并补齐 PR 正文末尾的 Markdown 任务清单 (- [x] / - [ ])。
+   */
+  function ensurePrChecklist(body, checklistConfirmed = true) {
+    const trimmed = String(body || '').trim();
+    if (CHECKLIST_ITEM_RE.test(trimmed)) return trimmed;
+    const mark = checklistConfirmed === false ? ' ' : 'x';
+    const block = [
+      '## Checklist',
+      '',
+      ...PR_DEFAULT_CHECKLIST_LINES.map((line) => `- [${mark}] ${line}`)
+    ].join('\n');
+    return trimmed ? `${trimmed}\n\n${block}` : block;
   }
 
   /**
@@ -125,11 +259,55 @@
   }
 
   /**
-   * 生成带脱敏环境头的 GitHub New Issue 直达链接。
+   * 生成带脱敏环境头（以及可选用户已填标题与正文）的 GitHub New Issue 预填直达链接。
    */
   function buildQuickIssueUrl(meta = {}, opts = {}) {
-    const body = buildQuickIssueEnvHeader(meta, opts);
-    return `${ISSUE_NEW_URL}?title=&body=${encodeURIComponent(body)}`;
+    const clean = sanitizeRuntimeMeta(meta);
+    const userTitle = typeof opts.title === 'string' && opts.title.trim()
+      ? formatQuickIssueTitle(opts.title, opts.category || 'feedback')
+      : '';
+    const userBody = typeof opts.body === 'string' ? opts.body.trim() : '';
+
+    let bodyText;
+    if (userBody) {
+      const envLine = `<!-- Environment: Antigravity Context Viewer v${clean.version} | Mode: ${clean.runtimeMode} | Platform: ${clean.platform} -->\n\n_Environment: v${clean.version} | ${clean.runtimeMode} | ${clean.platform}_`;
+      bodyText = userBody.includes(`v${clean.version} | ${clean.runtimeMode} | ${clean.platform}`)
+        ? userBody
+        : `${userBody}\n\n---\n${envLine}`;
+    } else {
+      bodyText = buildQuickIssueEnvHeader(clean, opts);
+    }
+    return `${ISSUE_NEW_URL}?title=${encodeURIComponent(userTitle)}&body=${encodeURIComponent(bodyText)}`;
+  }
+
+  /**
+   * 生成携带已填 Fork 分支、标题、改动说明与 - [x] 清单的 GitHub PR Compare 预填链接。
+   */
+  function buildQuickPrComparePrefillUrl(opts = {}) {
+    const headRaw = typeof opts.head === 'string' ? opts.head.trim() : '';
+    const headValid = validatePrHeadSpec(headRaw);
+    const baseValid = validatePrBaseSpec(opts.base || 'main');
+    const safeBase = baseValid.ok ? baseValid.base : 'main';
+    const title = typeof opts.title === 'string' ? opts.title.replace(/[\r\n\0]+/g, ' ').trim().slice(0, TITLE_MAX_LEN) : '';
+    const rawBody = typeof opts.body === 'string' ? opts.body.trim() : '';
+    const cleanMeta = sanitizeRuntimeMeta(opts.runtimeMeta || {});
+
+    let finalBody = rawBody;
+    if (finalBody) {
+      finalBody = ensurePrChecklist(finalBody, opts.checklistConfirmed !== false);
+      const compactTag = formatRuntimeMetaCompact(cleanMeta);
+      if (!finalBody.includes(compactTag)) {
+        finalBody = `${finalBody}\n\n---\n<!-- Environment: Antigravity Context Viewer v${cleanMeta.version} | Mode: ${cleanMeta.runtimeMode} | Platform: ${cleanMeta.platform} -->`;
+      }
+    }
+
+    const basePath = headValid.ok
+      ? `${PR_COMPARE_URL}/${encodeURIComponent(safeBase)}...${encodeURIComponent(headValid.head)}`
+      : PR_COMPARE_URL;
+    const params = [`expand=1`];
+    if (title) params.push(`title=${encodeURIComponent(title)}`);
+    if (finalBody) params.push(`body=${encodeURIComponent(finalBody)}`);
+    return `${basePath}?${params.join('&')}`;
   }
 
   /**
@@ -149,16 +327,23 @@
   }
 
   /**
-   * 生成供用户一键复制给 Antigravity Agent 的精炼提 PR 提示词。
+   * 生成供用户一键复制给 Antigravity Agent 的精炼提 PR 提示词；
+   * 若传入 featureTitle，将自动拼入需求说明中。
    */
   function buildAiPrPrompt(meta = {}, opts = {}) {
     const clean = sanitizeRuntimeMeta(meta);
-    return tr(opts.t, 'quickPortal.aiPrPrompt', {
+    let prompt = tr(opts.t, 'quickPortal.aiPrPrompt', {
       repoUrl: REPO_BASE_URL,
       version: clean.version,
       runtimeMode: clean.runtimeMode,
       platform: clean.platform
     });
+    const featureTitle = typeof opts.featureTitle === 'string' ? opts.featureTitle.replace(/[\r\n]+/g, ' ').trim() : '';
+    if (featureTitle) {
+      const replaced = prompt.replace(/\[[^\]\n]{4,120}\]/, featureTitle);
+      prompt = replaced !== prompt ? replaced : `${prompt}\n\nTarget feature: ${featureTitle}`;
+    }
+    return prompt;
   }
 
   function isSafeHttpsUrl(rawUrl) {
@@ -346,7 +531,7 @@
   }
 
   /**
-   * 完整工作台顶栏、精简右栏及设置页共建直通条共享样式（深碳/浅色双主题自适应，所有字重 <= 500）。
+   * 完整工作台顶栏、精简右栏、设置页操作条及原生内嵌提交工作台模态框样式（深浅双主题自适应，字重严格 <= 500）。
    */
   function buildQuickPortalCss() {
     return `
@@ -366,18 +551,21 @@
   justify-content: center;
   gap: 4px;
   height: 24px;
-  padding: 0 8px;
+  min-height: 24px;
+  max-height: 24px;
+  padding: 0 7px;
   margin: 0;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  background: rgba(255, 255, 255, 0.045);
+  border-radius: 6px;
+  border: 1px solid var(--ag-border-subtle, rgba(255, 255, 255, 0.13));
+  background: var(--ag-surface-hover, rgba(255, 255, 255, 0.045));
   color: var(--ag-text-secondary, #d4d4d8);
   font-family: inherit;
   font-size: 11px;
   font-weight: 500;
-  line-height: 1;
+  line-height: 22px;
   white-space: nowrap;
   flex-shrink: 0;
+  box-sizing: border-box;
   cursor: pointer;
   outline: none;
   transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
@@ -420,7 +608,27 @@
 }
 
 .acv-qp-group[data-qp-narrow="true"] .acv-qp-pill {
-  padding: 0 7px;
+  padding: 0 6px;
+}
+
+#dock-aux-context-bar[data-aux-bar-density="compact"] .acv-qp-label-full,
+#dock-aux-context-bar[data-aux-bar-density="tight"] .acv-qp-label-full {
+  display: none !important;
+}
+#dock-aux-context-bar[data-aux-bar-density="compact"] .acv-qp-label-short,
+#dock-aux-context-bar[data-aux-bar-density="tight"] .acv-qp-label-short {
+  display: inline !important;
+}
+#dock-aux-context-bar[data-aux-bar-density="compact"] .acv-qp-pill {
+  padding: 0 6px;
+}
+#dock-aux-context-bar[data-aux-bar-density="tight"] .acv-qp-pill {
+  padding: 0 5px;
+  gap: 3px;
+}
+#dock-aux-context-bar[data-aux-bar-density="tight"] .acv-qp-icon {
+  width: 11px;
+  height: 11px;
 }
 
 @media (max-width: 420px) {
@@ -608,6 +816,552 @@
   color: #a7f3d0;
 }
 
+/* === 原生内嵌 Issue / PR 提交工作台模态框 (acv-quick-submit-modal) === */
+.acv-qsm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: rgba(10, 12, 18, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--ag-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --acv-qsm-bg: var(--ag-surface-elevated, #181b21);
+  --acv-qsm-surface: var(--ag-surface-subtle, rgba(255, 255, 255, 0.04));
+  --acv-qsm-border: var(--ag-border-subtle, rgba(255, 255, 255, 0.12));
+  --acv-qsm-text: var(--ag-text-primary, #eceef2);
+  --acv-qsm-muted: var(--ag-text-secondary, #9ca3af);
+  --acv-qsm-input-bg: rgba(255, 255, 255, 0.045);
+  --acv-qsm-input-border: rgba(255, 255, 255, 0.14);
+  --acv-qsm-input-focus: rgba(96, 165, 250, 0.62);
+  --acv-qsm-accent-issue: rgba(59, 130, 246, 0.20);
+  --acv-qsm-accent-issue-border: rgba(96, 165, 250, 0.52);
+  --acv-qsm-accent-issue-text: #dbeafe;
+  --acv-qsm-accent-pr: rgba(16, 185, 129, 0.19);
+  --acv-qsm-accent-pr-border: rgba(52, 211, 153, 0.52);
+  --acv-qsm-accent-pr-text: #d1fae5;
+  --acv-qsm-ok-bg: rgba(16, 185, 129, 0.13);
+  --acv-qsm-ok-border: rgba(52, 211, 153, 0.42);
+  --acv-qsm-ok-text: #a7f3d0;
+  --acv-qsm-warn-bg: rgba(245, 158, 11, 0.11);
+  --acv-qsm-warn-border: rgba(251, 191, 36, 0.36);
+  --acv-qsm-warn-text: #fde68a;
+  --acv-qsm-err-bg: rgba(239, 68, 68, 0.12);
+  --acv-qsm-err-border: rgba(248, 113, 113, 0.42);
+  --acv-qsm-err-text: #fecaca;
+}
+
+.acv-qsm-backdrop[hidden] {
+  display: none !important;
+}
+
+.acv-qsm-card {
+  width: min(548px, calc(100vw - 24px));
+  max-height: min(88vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--acv-qsm-border);
+  background: var(--acv-qsm-bg);
+  color: var(--acv-qsm-text);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.38);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.acv-qsm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px 10px;
+  border-bottom: 1px solid var(--acv-qsm-border);
+}
+
+.acv-qsm-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.acv-qsm-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--acv-qsm-text);
+}
+
+.acv-qsm-close {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--acv-qsm-muted);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.acv-qsm-close:hover,
+.acv-qsm-close:focus-visible {
+  background: var(--acv-qsm-surface);
+  border-color: var(--acv-qsm-border);
+  color: var(--acv-qsm-text);
+  outline: none;
+}
+
+.acv-qsm-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px 0;
+}
+
+.acv-qsm-tab {
+  appearance: none;
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--acv-qsm-border);
+  background: var(--acv-qsm-surface);
+  color: var(--acv-qsm-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.acv-qsm-tab:hover {
+  color: var(--acv-qsm-text);
+}
+
+.acv-qsm-tab.is-active[data-tab="issue"] {
+  border-color: var(--acv-qsm-accent-issue-border);
+  background: var(--acv-qsm-accent-issue);
+  color: var(--acv-qsm-accent-issue-text);
+}
+
+.acv-qsm-tab.is-active[data-tab="pr"] {
+  border-color: var(--acv-qsm-accent-pr-border);
+  background: var(--acv-qsm-accent-pr);
+  color: var(--acv-qsm-accent-pr-text);
+}
+
+.acv-qsm-body-scroll {
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.acv-qsm-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--acv-qsm-border);
+  background: var(--acv-qsm-surface);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--acv-qsm-muted);
+}
+
+.acv-qsm-status-row[data-tone="ready"] {
+  border-color: var(--acv-qsm-ok-border);
+  background: var(--acv-qsm-ok-bg);
+  color: var(--acv-qsm-ok-text);
+}
+
+.acv-qsm-status-row[data-tone="fallback"] {
+  border-color: var(--acv-qsm-warn-border);
+  background: var(--acv-qsm-warn-bg);
+  color: var(--acv-qsm-warn-text);
+}
+
+.acv-qsm-status-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.acv-qsm-recheck-btn {
+  appearance: none;
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  opacity: 0.85;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.acv-qsm-recheck-btn:hover {
+  opacity: 1;
+}
+
+.acv-qsm-token-box {
+  border-radius: 9px;
+  border: 1px solid var(--acv-qsm-border);
+  background: var(--acv-qsm-surface);
+  padding: 7px 10px;
+}
+
+.acv-qsm-token-toggle {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--acv-qsm-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.acv-qsm-token-toggle:hover {
+  color: var(--acv-qsm-text);
+}
+
+.acv-qsm-token-panel {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.acv-qsm-token-panel[hidden] {
+  display: none !important;
+}
+
+.acv-qsm-token-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.acv-qsm-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--acv-qsm-muted);
+  cursor: pointer;
+}
+
+.acv-qsm-mini-link {
+  appearance: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--acv-qsm-border);
+  background: transparent;
+  color: var(--acv-qsm-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.acv-qsm-mini-link:hover {
+  color: var(--acv-qsm-text);
+  border-color: var(--acv-qsm-input-focus);
+}
+
+.acv-qsm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.acv-qsm-panel[hidden] {
+  display: none !important;
+}
+
+.acv-qsm-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.acv-qsm-seg-btn {
+  appearance: none;
+  height: 27px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--acv-qsm-border);
+  background: var(--acv-qsm-surface);
+  color: var(--acv-qsm-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.acv-qsm-seg-btn.is-active {
+  border-color: var(--acv-qsm-accent-issue-border);
+  background: var(--acv-qsm-accent-issue);
+  color: var(--acv-qsm-accent-issue-text);
+}
+
+.acv-qsm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.acv-qsm-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px;
+  gap: 8px;
+}
+
+@media (max-width: 460px) {
+  .acv-qsm-field-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.acv-qsm-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--acv-qsm-muted);
+}
+
+.acv-qsm-input,
+.acv-qsm-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid var(--acv-qsm-input-border);
+  background: var(--acv-qsm-input-bg);
+  color: var(--acv-qsm-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  padding: 7px 10px;
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.acv-qsm-textarea {
+  min-height: 102px;
+  resize: vertical;
+}
+
+.acv-qsm-input:focus,
+.acv-qsm-textarea:focus {
+  border-color: var(--acv-qsm-input-focus);
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.16);
+}
+
+.acv-qsm-env-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--acv-qsm-border);
+  background: var(--acv-qsm-surface);
+  color: var(--acv-qsm-muted);
+  font-size: 11px;
+  font-weight: 400;
+  align-self: flex-start;
+}
+
+.acv-qsm-alert {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.acv-qsm-alert[hidden] {
+  display: none !important;
+}
+
+.acv-qsm-alert.is-error {
+  border: 1px solid var(--acv-qsm-err-border);
+  background: var(--acv-qsm-err-bg);
+  color: var(--acv-qsm-err-text);
+}
+
+.acv-qsm-alert.is-info {
+  border: 1px solid var(--acv-qsm-accent-issue-border);
+  background: var(--acv-qsm-accent-issue);
+  color: var(--acv-qsm-accent-issue-text);
+}
+
+.acv-qsm-success {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--acv-qsm-ok-border);
+  background: var(--acv-qsm-ok-bg);
+  color: var(--acv-qsm-ok-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.acv-qsm-success[hidden] {
+  display: none !important;
+}
+
+.acv-qsm-success-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.acv-qsm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.acv-qsm-btn-primary {
+  appearance: none;
+  flex: 1 1 200px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--acv-qsm-accent-issue-border);
+  background: var(--acv-qsm-accent-issue);
+  color: var(--acv-qsm-accent-issue-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.acv-qsm-btn-primary.is-pr {
+  border-color: var(--acv-qsm-accent-pr-border);
+  background: var(--acv-qsm-accent-pr);
+  color: var(--acv-qsm-accent-pr-text);
+}
+
+.acv-qsm-btn-primary:disabled {
+  opacity: 0.58;
+  cursor: wait;
+}
+
+.acv-qsm-btn-secondary {
+  appearance: none;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--acv-qsm-border);
+  background: var(--acv-qsm-surface);
+  color: var(--acv-qsm-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.acv-qsm-btn-secondary:hover {
+  border-color: var(--acv-qsm-input-focus);
+}
+
+.acv-qsm-ai-box {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--acv-qsm-border);
+  background: var(--acv-qsm-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acv-qsm-ai-heading {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--acv-qsm-muted);
+}
+
+.acv-qsm-ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.acv-qsm-ai-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--acv-qsm-border);
+  background: transparent;
+  color: var(--acv-qsm-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.acv-qsm-ai-btn:hover {
+  border-color: var(--acv-qsm-accent-pr-border);
+  background: var(--acv-qsm-accent-pr);
+}
+
+.acv-qsm-ai-btn.is-copied {
+  border-color: var(--acv-qsm-ok-border);
+  background: var(--acv-qsm-ok-bg);
+  color: var(--acv-qsm-ok-text);
+}
+
 /* 浅色主题自适应 */
 :host([data-theme="light"]) .acv-qp-pill,
 :host([data-panel-tone="light"]) .acv-qp-pill,
@@ -669,7 +1423,7 @@
 :host([data-panel-tone="light"]) .acv-qp-action-btn:hover,
 [data-theme="light"] .acv-qp-action-btn:hover {
   border-color: rgba(15, 23, 42, 0.24);
-  background: #ffffff;
+  background: #fafafa;
 }
 
 :host([data-theme="light"]) .acv-qp-action-btn.is-primary-issue,
@@ -695,7 +1449,1052 @@
   background: rgba(5, 150, 105, 0.14);
   color: #065f46;
 }
+
+.acv-qsm-backdrop[data-theme="light"],
+[data-theme="light"] .acv-qsm-backdrop,
+[data-ag-theme="light"] .acv-qsm-backdrop {
+  background: rgba(15, 23, 42, 0.32);
+  --acv-qsm-bg: var(--ag-surface-elevated, #f8fafc);
+  --acv-qsm-surface: rgba(15, 23, 42, 0.035);
+  --acv-qsm-border: rgba(15, 23, 42, 0.13);
+  --acv-qsm-text: #18181b;
+  --acv-qsm-muted: #52525b;
+  --acv-qsm-input-bg: #fcfcfd;
+  --acv-qsm-input-border: rgba(15, 23, 42, 0.16);
+  --acv-qsm-input-focus: rgba(37, 99, 235, 0.56);
+  --acv-qsm-accent-issue: rgba(37, 99, 235, 0.10);
+  --acv-qsm-accent-issue-border: rgba(37, 99, 235, 0.42);
+  --acv-qsm-accent-issue-text: #1d4ed8;
+  --acv-qsm-accent-pr: rgba(5, 150, 105, 0.10);
+  --acv-qsm-accent-pr-border: rgba(5, 150, 105, 0.42);
+  --acv-qsm-accent-pr-text: #047857;
+  --acv-qsm-ok-bg: rgba(5, 150, 105, 0.10);
+  --acv-qsm-ok-border: rgba(5, 150, 105, 0.40);
+  --acv-qsm-ok-text: #065f46;
+  --acv-qsm-warn-bg: rgba(217, 119, 6, 0.10);
+  --acv-qsm-warn-border: rgba(217, 119, 6, 0.36);
+  --acv-qsm-warn-text: #92400e;
+  --acv-qsm-err-bg: rgba(220, 38, 38, 0.09);
+  --acv-qsm-err-border: rgba(220, 38, 38, 0.36);
+  --acv-qsm-err-text: #b91c1c;
+}
 `;
+  }
+
+  function detectThemeFromDocument(doc, getTheme) {
+    if (typeof getTheme === 'function') {
+      try {
+        const res = String(getTheme() || '').trim().toLowerCase();
+        if (res === 'light' || res === 'dark') return res;
+      } catch { }
+    }
+    try {
+      const rootEl = doc?.documentElement;
+      const bodyEl = doc?.body;
+      const attrs = [
+        rootEl?.getAttribute?.('data-theme'),
+        rootEl?.getAttribute?.('data-ag-theme'),
+        bodyEl?.getAttribute?.('data-theme'),
+        bodyEl?.getAttribute?.('data-ag-theme')
+      ];
+      for (const a of attrs) {
+        const s = String(a || '').trim().toLowerCase();
+        if (s === 'light' || s === 'dark') return s;
+      }
+      const cls = `${rootEl?.className || ''} ${bodyEl?.className || ''}`.toLowerCase();
+      if (/\blight\b/.test(cls)) return 'light';
+    } catch { }
+    return 'dark';
+  }
+
+  /**
+   * 原生内嵌社区提交工作台控制器 (acv-quick-submit-modal)
+   * 支持 Issue / PR 双页签原地填写直发（gh CLI / 本地 Token API 双通道）及不丢字网页预填兜底。
+   */
+  function createQuickSubmitModalController(opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    let currentT = typeof opts.t === 'function' ? opts.t : null;
+    const getMeta = () => (typeof opts.getRuntimeMeta === 'function' ? (opts.getRuntimeMeta() || {}) : (opts.runtimeMeta || {}));
+    const feedbackMs = Number.isFinite(Number(opts.copiedFeedbackMs)) && Number(opts.copiedFeedbackMs) > 0
+      ? Number(opts.copiedFeedbackMs)
+      : DEFAULT_COPIED_FEEDBACK_MS;
+
+    const state = {
+      open: false,
+      activeTab: 'issue',
+      issueCategory: 'feedback',
+      checkingStatus: false,
+      submitting: false,
+      tokenExpanded: false,
+      capability: {
+        ghAvailable: false,
+        ghAuthenticated: false,
+        ghLogin: '',
+        hasSavedToken: false
+      },
+      lastCreated: null
+    };
+
+    let backdropEl = null;
+    let refs = null;
+    let escListenerBound = false;
+    let aiCopiedTimer = null;
+    let disposed = false;
+
+    const resolveMountRoot = () => {
+      if (opts.mountRoot && typeof opts.mountRoot.appendChild === 'function') return opts.mountRoot;
+      return doc?.body || null;
+    };
+
+    const hasInlineDirectChannel = () => {
+      const typedToken = String(refs?.tokenInput?.value || '').trim();
+      return Boolean(
+        state.capability.ghAuthenticated
+        || state.capability.hasSavedToken
+        || typedToken.length >= 10
+      );
+    };
+
+    const onKeyDown = (ev) => {
+      if (!state.open || disposed) return;
+      const k = ev?.key || ev?.code || '';
+      if (k === 'Escape' || k === 'Esc') {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        close();
+      }
+    };
+
+    const bindEscListener = () => {
+      if (escListenerBound || !doc || typeof doc.addEventListener !== 'function') return;
+      doc.addEventListener('keydown', onKeyDown);
+      escListenerBound = true;
+    };
+
+    const unbindEscListener = () => {
+      if (!escListenerBound || !doc || typeof doc.removeEventListener !== 'function') return;
+      try { doc.removeEventListener('keydown', onKeyDown); } catch { }
+      escListenerBound = false;
+    };
+
+    const clearAlerts = () => {
+      if (!refs) return;
+      if (refs.alertEl) {
+        refs.alertEl.hidden = true;
+        refs.alertEl.textContent = '';
+        refs.alertEl.className = 'acv-qsm-alert';
+      }
+      if (refs.successEl) {
+        refs.successEl.hidden = true;
+      }
+    };
+
+    const showAlert = (msg, kind = 'error') => {
+      if (!refs || !refs.alertEl) return;
+      refs.alertEl.className = `acv-qsm-alert ${kind === 'info' ? 'is-info' : 'is-error'}`;
+      refs.alertEl.textContent = String(msg || '');
+      refs.alertEl.hidden = !msg;
+    };
+
+    const showSuccessBanner = (kind, num, url) => {
+      if (!refs || !refs.successEl) return;
+      state.lastCreated = { kind, number: num, url };
+      const key = kind === 'pr' ? 'quickPortal.modal.prSuccessTitle' : 'quickPortal.modal.issueSuccessTitle';
+      if (refs.successText) {
+        refs.successText.textContent = tr(currentT, key, { num: num || '' });
+      }
+      if (refs.successOpenBtn) {
+        refs.successOpenBtn.setAttribute('data-created-url', String(url || ''));
+        refs.successOpenBtn.hidden = !url;
+      }
+      refs.successEl.hidden = false;
+      if (refs.alertEl) refs.alertEl.hidden = true;
+    };
+
+    const syncTheme = () => {
+      if (!backdropEl) return;
+      const theme = detectThemeFromDocument(doc, opts.getTheme);
+      backdropEl.setAttribute('data-theme', theme);
+    };
+
+    const syncDynamicLabels = () => {
+      if (!refs) return;
+      const tFn = currentT;
+      refs.titleEl.textContent = tr(tFn, 'quickPortal.modal.title');
+      const closeAria = tr(tFn, 'quickPortal.modal.closeAria');
+      refs.closeBtn.title = closeAria;
+      refs.closeBtn.setAttribute('aria-label', closeAria);
+      refs.tabIssueBtn.textContent = tr(tFn, 'quickPortal.modal.tabIssue');
+      refs.tabPrBtn.textContent = tr(tFn, 'quickPortal.modal.tabPr');
+      refs.recheckBtn.textContent = tr(tFn, 'quickPortal.modal.refreshStatus');
+      refs.tokenToggleLabel.textContent = tr(tFn, 'quickPortal.modal.tokenToggle');
+      refs.tokenToggleChevron.textContent = state.tokenExpanded ? '▾' : '▸';
+      refs.tokenInput.placeholder = tr(tFn, 'quickPortal.modal.tokenPlaceholder');
+      refs.tokenSaveText.textContent = tr(tFn, 'quickPortal.modal.tokenSaveLabel');
+      refs.tokenClearBtn.textContent = tr(tFn, 'quickPortal.modal.tokenClearBtn');
+      refs.tokenClearBtn.hidden = !state.capability.hasSavedToken;
+
+      refs.catFeedbackBtn.textContent = tr(tFn, 'quickPortal.modal.catFeedback');
+      refs.catBugBtn.textContent = tr(tFn, 'quickPortal.modal.catBug');
+      refs.catFeatureBtn.textContent = tr(tFn, 'quickPortal.modal.catFeature');
+      refs.issueTitleLabel.textContent = tr(tFn, 'quickPortal.modal.issueTitleLabel');
+      refs.issueTitleInput.placeholder = tr(tFn, 'quickPortal.modal.issueTitlePlaceholder');
+      refs.issueBodyLabel.textContent = tr(tFn, 'quickPortal.modal.issueBodyLabel');
+      refs.issueBodyInput.placeholder = tr(tFn, 'quickPortal.modal.issueBodyPlaceholder');
+      refs.issueWebBtn.textContent = tr(tFn, 'quickPortal.modal.openInBrowser');
+
+      refs.prHeadLabel.textContent = tr(tFn, 'quickPortal.modal.prHeadLabel');
+      refs.prHeadInput.placeholder = tr(tFn, 'quickPortal.modal.prHeadPlaceholder');
+      refs.prBaseLabel.textContent = tr(tFn, 'quickPortal.modal.prBaseLabel');
+      refs.prTitleLabel.textContent = tr(tFn, 'quickPortal.modal.prTitleLabel');
+      refs.prTitleInput.placeholder = tr(tFn, 'quickPortal.modal.prTitlePlaceholder');
+      refs.prBodyLabel.textContent = tr(tFn, 'quickPortal.modal.prBodyLabel');
+      refs.prBodyInput.placeholder = tr(tFn, 'quickPortal.modal.prBodyPlaceholder');
+      refs.prChecklistText.textContent = tr(tFn, 'quickPortal.modal.prChecklistHint');
+      refs.prWebBtn.textContent = tr(tFn, 'quickPortal.modal.prWebCompareLink');
+
+      refs.aiHeading.textContent = tr(tFn, 'quickPortal.modal.aiHelperHeading');
+      if (!aiCopiedTimer) {
+        refs.aiCopyBtn.textContent = tr(tFn, 'quickPortal.modal.copyAiCodePrompt');
+      }
+      refs.aiContributingBtn.textContent = tr(tFn, 'quickPortal.modal.viewContributing');
+      refs.aiGuestbookBtn.textContent = tr(tFn, 'quickPortal.settings.guestbookBtn');
+
+      refs.successOpenBtn.textContent = tr(tFn, 'quickPortal.modal.openCreated');
+      refs.successAnotherBtn.textContent = tr(tFn, 'quickPortal.modal.submitAnother');
+
+      const metaTag = formatRuntimeMetaCompact(getMeta());
+      refs.envBadgeEl.textContent = `${tr(tFn, 'quickPortal.modal.envBadgeLabel')}: ${metaTag}`;
+
+      const ready = hasInlineDirectChannel();
+      if (state.checkingStatus) {
+        refs.statusRow.setAttribute('data-tone', 'checking');
+        refs.statusText.textContent = tr(tFn, 'quickPortal.modal.statusChecking');
+      } else if (state.capability.ghAuthenticated) {
+        refs.statusRow.setAttribute('data-tone', 'ready');
+        refs.statusText.textContent = state.capability.ghLogin
+          ? tr(tFn, 'quickPortal.modal.statusGhReady', { login: state.capability.ghLogin })
+          : tr(tFn, 'quickPortal.modal.statusGhReadyAnon');
+      } else if (state.capability.hasSavedToken || String(refs.tokenInput.value || '').trim().length >= 10) {
+        refs.statusRow.setAttribute('data-tone', 'ready');
+        refs.statusText.textContent = tr(tFn, 'quickPortal.modal.statusTokenReady');
+      } else {
+        refs.statusRow.setAttribute('data-tone', 'fallback');
+        refs.statusText.textContent = tr(tFn, 'quickPortal.modal.statusFallback');
+      }
+
+      refs.issueSubmitBtn.disabled = state.submitting;
+      refs.prSubmitBtn.disabled = state.submitting;
+      if (state.submitting) {
+        refs.issueSubmitBtn.textContent = tr(tFn, 'quickPortal.modal.submitting');
+        refs.prSubmitBtn.textContent = tr(tFn, 'quickPortal.modal.submitting');
+      } else {
+        refs.issueSubmitBtn.textContent = ready
+          ? tr(tFn, 'quickPortal.modal.issueSubmitDirect')
+          : tr(tFn, 'quickPortal.modal.issueSubmitWeb');
+        refs.prSubmitBtn.textContent = ready
+          ? tr(tFn, 'quickPortal.modal.prSubmitDirect')
+          : tr(tFn, 'quickPortal.modal.prSubmitWeb');
+      }
+
+      if (state.lastCreated && !refs.successEl.hidden) {
+        const key = state.lastCreated.kind === 'pr' ? 'quickPortal.modal.prSuccessTitle' : 'quickPortal.modal.issueSuccessTitle';
+        refs.successText.textContent = tr(tFn, key, { num: state.lastCreated.number || '' });
+      }
+    };
+
+    const syncTabAndCategoryVisuals = () => {
+      if (!refs) return;
+      const isIssue = state.activeTab !== 'pr';
+      refs.tabIssueBtn.classList.toggle('is-active', isIssue);
+      refs.tabIssueBtn.setAttribute('aria-selected', isIssue ? 'true' : 'false');
+      refs.tabPrBtn.classList.toggle('is-active', !isIssue);
+      refs.tabPrBtn.setAttribute('aria-selected', !isIssue ? 'true' : 'false');
+      refs.issuePanel.hidden = !isIssue;
+      refs.prPanel.hidden = isIssue;
+
+      const cats = [
+        ['feedback', refs.catFeedbackBtn],
+        ['bug', refs.catBugBtn],
+        ['feature', refs.catFeatureBtn]
+      ];
+      for (const [k, btn] of cats) {
+        const active = state.issueCategory === k;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      refs.tokenPanel.hidden = !state.tokenExpanded;
+    };
+
+    const openWebIssueFallback = async () => {
+      const title = String(refs?.issueTitleInput?.value || '');
+      const body = String(refs?.issueBodyInput?.value || '');
+      const url = buildQuickIssueUrl(getMeta(), {
+        t: currentT,
+        title,
+        category: state.issueCategory,
+        body
+      });
+      await openExternalUrlSafe(url, opts);
+      showAlert(tr(currentT, 'quickPortal.modal.webOpenedHint'), 'info');
+      return { ok: true, channel: 'web-fallback', url };
+    };
+
+    const openWebPrFallback = async () => {
+      const head = String(refs?.prHeadInput?.value || '');
+      const base = String(refs?.prBaseInput?.value || 'main');
+      const title = String(refs?.prTitleInput?.value || '');
+      const body = String(refs?.prBodyInput?.value || '');
+      const checklistConfirmed = refs?.prChecklistCheckbox ? refs.prChecklistCheckbox.checked !== false : true;
+      const url = buildQuickPrComparePrefillUrl({
+        head,
+        base,
+        title,
+        body,
+        checklistConfirmed,
+        runtimeMeta: getMeta(),
+        t: currentT
+      });
+      await openExternalUrlSafe(url, opts);
+      showAlert(tr(currentT, 'quickPortal.modal.webOpenedHint'), 'info');
+      return { ok: true, channel: 'web-fallback', url };
+    };
+
+    const handleSubmitIssue = async () => {
+      if (!refs || state.submitting) return null;
+      const rawTitle = String(refs.issueTitleInput.value || '').trim();
+      const rawBody = String(refs.issueBodyInput.value || '').trim();
+
+      if (!hasInlineDirectChannel()) {
+        return await openWebIssueFallback();
+      }
+      if (rawTitle.length < TITLE_MIN_LEN || rawTitle.length > TITLE_MAX_LEN) {
+        showAlert(tr(currentT, 'quickPortal.modal.errTitleRange'), 'error');
+        return { ok: false, reason: 'invalid_title' };
+      }
+      if (rawBody.length < BODY_MIN_LEN || rawBody.length > BODY_MAX_LEN) {
+        showAlert(tr(currentT, 'quickPortal.modal.errBodyRange'), 'error');
+        return { ok: false, reason: 'invalid_body' };
+      }
+
+      if (typeof opts.submitIssue !== 'function') {
+        return await openWebIssueFallback();
+      }
+
+      clearAlerts();
+      state.submitting = true;
+      syncDynamicLabels();
+      try {
+        const typedToken = String(refs.tokenInput.value || '').trim();
+        const saveToken = Boolean(typedToken && refs.tokenSaveCheckbox?.checked === true);
+        const res = await Promise.resolve(opts.submitIssue({
+          title: rawTitle,
+          category: state.issueCategory,
+          body: rawBody,
+          runtimeMeta: sanitizeRuntimeMeta(getMeta()),
+          githubToken: typedToken,
+          saveToken
+        }));
+        state.submitting = false;
+        if (res && res.ok) {
+          if (saveToken) {
+            state.capability.hasSavedToken = true;
+            refs.tokenInput.value = '';
+          }
+          showSuccessBanner('issue', res.issueNumber, res.issueUrl);
+          syncDynamicLabels();
+          return res;
+        }
+        const detail = res?.message ? ` (${res.message})` : '';
+        showAlert(`${tr(currentT, 'quickPortal.modal.errDirectFallback')}${detail}`, 'error');
+        syncDynamicLabels();
+        return res || { ok: false, fallbackWeb: true };
+      } catch (err) {
+        state.submitting = false;
+        showAlert(`${tr(currentT, 'quickPortal.modal.errDirectFallback')}${err?.message ? ` (${err.message})` : ''}`, 'error');
+        syncDynamicLabels();
+        return { ok: false, fallbackWeb: true, reason: 'submit_exception' };
+      }
+    };
+
+    const handleSubmitPr = async () => {
+      if (!refs || state.submitting) return null;
+      const rawHead = String(refs.prHeadInput.value || '').trim();
+      const rawBase = String(refs.prBaseInput.value || 'main').trim() || 'main';
+      const rawTitle = String(refs.prTitleInput.value || '').trim();
+      const rawBody = String(refs.prBodyInput.value || '').trim();
+      const checklistConfirmed = refs.prChecklistCheckbox ? refs.prChecklistCheckbox.checked !== false : true;
+
+      if (!hasInlineDirectChannel()) {
+        return await openWebPrFallback();
+      }
+      const headCheck = validatePrHeadSpec(rawHead);
+      if (!headCheck.ok) {
+        showAlert(tr(currentT, 'quickPortal.modal.errHeadFormat'), 'error');
+        return { ok: false, reason: 'invalid_head' };
+      }
+      if (rawTitle.length < TITLE_MIN_LEN || rawTitle.length > TITLE_MAX_LEN) {
+        showAlert(tr(currentT, 'quickPortal.modal.errTitleRange'), 'error');
+        return { ok: false, reason: 'invalid_title' };
+      }
+      if (rawBody.length < BODY_MIN_LEN || rawBody.length > BODY_MAX_LEN) {
+        showAlert(tr(currentT, 'quickPortal.modal.errBodyRange'), 'error');
+        return { ok: false, reason: 'invalid_body' };
+      }
+
+      if (typeof opts.submitPr !== 'function') {
+        return await openWebPrFallback();
+      }
+
+      clearAlerts();
+      state.submitting = true;
+      syncDynamicLabels();
+      try {
+        const typedToken = String(refs.tokenInput.value || '').trim();
+        const saveToken = Boolean(typedToken && refs.tokenSaveCheckbox?.checked === true);
+        const res = await Promise.resolve(opts.submitPr({
+          title: rawTitle,
+          head: headCheck.head,
+          base: rawBase,
+          body: rawBody,
+          checklistConfirmed,
+          runtimeMeta: sanitizeRuntimeMeta(getMeta()),
+          githubToken: typedToken,
+          saveToken
+        }));
+        state.submitting = false;
+        if (res && res.ok) {
+          if (saveToken) {
+            state.capability.hasSavedToken = true;
+            refs.tokenInput.value = '';
+          }
+          showSuccessBanner('pr', res.prNumber, res.prUrl);
+          syncDynamicLabels();
+          return res;
+        }
+        const detail = res?.message ? ` (${res.message})` : '';
+        showAlert(`${tr(currentT, 'quickPortal.modal.errDirectFallback')}${detail}`, 'error');
+        syncDynamicLabels();
+        return res || { ok: false, fallbackWeb: true };
+      } catch (err) {
+        state.submitting = false;
+        showAlert(`${tr(currentT, 'quickPortal.modal.errDirectFallback')}${err?.message ? ` (${err.message})` : ''}`, 'error');
+        syncDynamicLabels();
+        return { ok: false, fallbackWeb: true, reason: 'submit_exception' };
+      }
+    };
+
+    const ensureDom = () => {
+      if (backdropEl || !doc) return backdropEl;
+      const mountRoot = resolveMountRoot();
+      if (!mountRoot) return null;
+
+      backdropEl = doc.createElement('div');
+      backdropEl.id = 'acv-quick-submit-modal';
+      backdropEl.className = 'acv-qsm-backdrop';
+      backdropEl.setAttribute('data-testid', 'acv-quick-submit-modal');
+      backdropEl.setAttribute('role', 'dialog');
+      backdropEl.setAttribute('aria-modal', 'true');
+      backdropEl.hidden = true;
+
+      backdropEl.addEventListener('click', (e) => {
+        if (e && e.target === backdropEl) close();
+      });
+
+      const card = doc.createElement('div');
+      card.className = 'acv-qsm-card';
+      card.setAttribute('data-testid', 'acv-quick-submit-card');
+      card.addEventListener('click', (e) => { e?.stopPropagation?.(); });
+
+      // Header
+      const header = doc.createElement('div');
+      header.className = 'acv-qsm-header';
+      const titleRow = doc.createElement('div');
+      titleRow.className = 'acv-qsm-title-row';
+      const titleEl = doc.createElement('h3');
+      titleEl.className = 'acv-qsm-title';
+      titleEl.setAttribute('data-testid', 'acv-submit-modal-title');
+      titleRow.appendChild(titleEl);
+      const closeBtn = doc.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'acv-qsm-close';
+      closeBtn.setAttribute('data-testid', 'acv-quick-submit-close');
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', () => close());
+      header.appendChild(titleRow);
+      header.appendChild(closeBtn);
+      card.appendChild(header);
+
+      // Tabs
+      const tabsBar = doc.createElement('div');
+      tabsBar.className = 'acv-qsm-tabs-bar';
+      tabsBar.setAttribute('role', 'tablist');
+
+      const tabIssueBtn = doc.createElement('button');
+      tabIssueBtn.type = 'button';
+      tabIssueBtn.className = 'acv-qsm-tab';
+      tabIssueBtn.setAttribute('role', 'tab');
+      tabIssueBtn.setAttribute('data-tab', 'issue');
+      tabIssueBtn.setAttribute('data-testid', 'acv-submit-tab-issue');
+      tabIssueBtn.addEventListener('click', () => setTab('issue'));
+
+      const tabPrBtn = doc.createElement('button');
+      tabPrBtn.type = 'button';
+      tabPrBtn.className = 'acv-qsm-tab';
+      tabPrBtn.setAttribute('role', 'tab');
+      tabPrBtn.setAttribute('data-tab', 'pr');
+      tabPrBtn.setAttribute('data-testid', 'acv-submit-tab-pr');
+      tabPrBtn.addEventListener('click', () => setTab('pr'));
+
+      tabsBar.appendChild(tabIssueBtn);
+      tabsBar.appendChild(tabPrBtn);
+      card.appendChild(tabsBar);
+
+      // Scroll body
+      const bodyScroll = doc.createElement('div');
+      bodyScroll.className = 'acv-qsm-body-scroll';
+
+      // Channel status badge
+      const statusRow = doc.createElement('div');
+      statusRow.className = 'acv-qsm-status-row';
+      statusRow.setAttribute('data-testid', 'acv-submit-channel-badge');
+      const statusText = doc.createElement('span');
+      statusText.className = 'acv-qsm-status-text';
+      const recheckBtn = doc.createElement('button');
+      recheckBtn.type = 'button';
+      recheckBtn.className = 'acv-qsm-recheck-btn';
+      recheckBtn.setAttribute('data-testid', 'acv-submit-recheck-btn');
+      recheckBtn.addEventListener('click', () => { void refreshStatus(true); });
+      statusRow.appendChild(statusText);
+      statusRow.appendChild(recheckBtn);
+      bodyScroll.appendChild(statusRow);
+
+      // Collapsible optional GitHub Token box
+      const tokenBox = doc.createElement('div');
+      tokenBox.className = 'acv-qsm-token-box';
+      const tokenToggle = doc.createElement('button');
+      tokenToggle.type = 'button';
+      tokenToggle.className = 'acv-qsm-token-toggle';
+      tokenToggle.setAttribute('data-testid', 'acv-submit-token-toggle');
+      const tokenToggleLabel = doc.createElement('span');
+      const tokenToggleChevron = doc.createElement('span');
+      tokenToggle.appendChild(tokenToggleLabel);
+      tokenToggle.appendChild(tokenToggleChevron);
+      tokenToggle.addEventListener('click', () => {
+        state.tokenExpanded = !state.tokenExpanded;
+        syncTabAndCategoryVisuals();
+        syncDynamicLabels();
+      });
+
+      const tokenPanel = doc.createElement('div');
+      tokenPanel.className = 'acv-qsm-token-panel';
+      tokenPanel.hidden = true;
+      const tokenInput = doc.createElement('input');
+      tokenInput.type = 'password';
+      tokenInput.className = 'acv-qsm-input';
+      tokenInput.setAttribute('data-testid', 'acv-submit-token-input');
+      tokenInput.setAttribute('autocomplete', 'off');
+      tokenInput.addEventListener('input', () => syncDynamicLabels());
+
+      const tokenMeta = doc.createElement('div');
+      tokenMeta.className = 'acv-qsm-token-meta';
+      const tokenSaveLabel = doc.createElement('label');
+      tokenSaveLabel.className = 'acv-qsm-checkbox-label';
+      const tokenSaveCheckbox = doc.createElement('input');
+      tokenSaveCheckbox.type = 'checkbox';
+      tokenSaveCheckbox.setAttribute('data-testid', 'acv-submit-token-save');
+      const tokenSaveText = doc.createElement('span');
+      tokenSaveLabel.appendChild(tokenSaveCheckbox);
+      tokenSaveLabel.appendChild(tokenSaveText);
+
+      const tokenClearBtn = doc.createElement('button');
+      tokenClearBtn.type = 'button';
+      tokenClearBtn.className = 'acv-qsm-mini-link';
+      tokenClearBtn.setAttribute('data-testid', 'acv-submit-token-clear');
+      tokenClearBtn.hidden = true;
+      tokenClearBtn.addEventListener('click', async () => {
+        if (typeof opts.clearSavedToken === 'function') {
+          try { await Promise.resolve(opts.clearSavedToken()); } catch { }
+        }
+        state.capability.hasSavedToken = false;
+        tokenInput.value = '';
+        showAlert(tr(currentT, 'quickPortal.modal.tokenCleared'), 'info');
+        syncDynamicLabels();
+      });
+
+      tokenMeta.appendChild(tokenSaveLabel);
+      tokenMeta.appendChild(tokenClearBtn);
+      tokenPanel.appendChild(tokenInput);
+      tokenPanel.appendChild(tokenMeta);
+      tokenBox.appendChild(tokenToggle);
+      tokenBox.appendChild(tokenPanel);
+      bodyScroll.appendChild(tokenBox);
+
+      // Alert & Success banners
+      const alertEl = doc.createElement('div');
+      alertEl.className = 'acv-qsm-alert';
+      alertEl.setAttribute('data-testid', 'acv-submit-error');
+      alertEl.hidden = true;
+      bodyScroll.appendChild(alertEl);
+
+      const successEl = doc.createElement('div');
+      successEl.className = 'acv-qsm-success';
+      successEl.setAttribute('data-testid', 'acv-submit-success');
+      successEl.hidden = true;
+      const successText = doc.createElement('span');
+      successText.setAttribute('data-testid', 'acv-submit-success-text');
+      const successActions = doc.createElement('div');
+      successActions.className = 'acv-qsm-success-actions';
+      const successOpenBtn = doc.createElement('button');
+      successOpenBtn.type = 'button';
+      successOpenBtn.className = 'acv-qsm-mini-link';
+      successOpenBtn.setAttribute('data-testid', 'acv-submit-success-open');
+      successOpenBtn.addEventListener('click', () => {
+        const u = successOpenBtn.getAttribute('data-created-url') || state.lastCreated?.url || '';
+        if (u) void openExternalUrlSafe(u, opts);
+      });
+      const successAnotherBtn = doc.createElement('button');
+      successAnotherBtn.type = 'button';
+      successAnotherBtn.className = 'acv-qsm-mini-link';
+      successAnotherBtn.setAttribute('data-testid', 'acv-submit-success-another');
+      successAnotherBtn.addEventListener('click', () => {
+        clearAlerts();
+        if (state.activeTab === 'pr') {
+          prTitleInput.value = '';
+          prBodyInput.value = '';
+          prTitleInput.focus?.();
+        } else {
+          issueTitleInput.value = '';
+          issueBodyInput.value = '';
+          issueTitleInput.focus?.();
+        }
+      });
+      successActions.appendChild(successOpenBtn);
+      successActions.appendChild(successAnotherBtn);
+      successEl.appendChild(successText);
+      successEl.appendChild(successActions);
+      bodyScroll.appendChild(successEl);
+
+      // === Issue Panel ===
+      const issuePanel = doc.createElement('div');
+      issuePanel.className = 'acv-qsm-panel';
+      issuePanel.setAttribute('data-testid', 'acv-submit-panel-issue');
+
+      const segGroup = doc.createElement('div');
+      segGroup.className = 'acv-qsm-seg-group';
+      const mkCatBtn = (cat) => {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.className = 'acv-qsm-seg-btn';
+        b.setAttribute('data-category', cat);
+        b.setAttribute('data-testid', `acv-issue-cat-${cat}`);
+        b.addEventListener('click', () => {
+          state.issueCategory = cat;
+          syncTabAndCategoryVisuals();
+        });
+        return b;
+      };
+      const catFeedbackBtn = mkCatBtn('feedback');
+      const catBugBtn = mkCatBtn('bug');
+      const catFeatureBtn = mkCatBtn('feature');
+      segGroup.appendChild(catFeedbackBtn);
+      segGroup.appendChild(catBugBtn);
+      segGroup.appendChild(catFeatureBtn);
+      issuePanel.appendChild(segGroup);
+
+      const issueTitleField = doc.createElement('div');
+      issueTitleField.className = 'acv-qsm-field';
+      const issueTitleLabel = doc.createElement('label');
+      issueTitleLabel.className = 'acv-qsm-label';
+      const issueTitleInput = doc.createElement('input');
+      issueTitleInput.type = 'text';
+      issueTitleInput.className = 'acv-qsm-input';
+      issueTitleInput.setAttribute('data-testid', 'acv-issue-title-input');
+      issueTitleInput.setAttribute('maxlength', String(TITLE_MAX_LEN));
+      issueTitleField.appendChild(issueTitleLabel);
+      issueTitleField.appendChild(issueTitleInput);
+      issuePanel.appendChild(issueTitleField);
+
+      const issueBodyField = doc.createElement('div');
+      issueBodyField.className = 'acv-qsm-field';
+      const issueBodyLabel = doc.createElement('label');
+      issueBodyLabel.className = 'acv-qsm-label';
+      const issueBodyInput = doc.createElement('textarea');
+      issueBodyInput.className = 'acv-qsm-textarea';
+      issueBodyInput.setAttribute('data-testid', 'acv-issue-body-input');
+      issueBodyInput.setAttribute('maxlength', String(BODY_MAX_LEN));
+      issueBodyField.appendChild(issueBodyLabel);
+      issueBodyField.appendChild(issueBodyInput);
+      issuePanel.appendChild(issueBodyField);
+
+      const envBadgeEl = doc.createElement('div');
+      envBadgeEl.className = 'acv-qsm-env-tag';
+      envBadgeEl.setAttribute('data-testid', 'acv-submit-env-badge');
+      issuePanel.appendChild(envBadgeEl);
+
+      const issueActions = doc.createElement('div');
+      issueActions.className = 'acv-qsm-actions';
+      const issueSubmitBtn = doc.createElement('button');
+      issueSubmitBtn.type = 'button';
+      issueSubmitBtn.className = 'acv-qsm-btn-primary';
+      issueSubmitBtn.setAttribute('data-testid', 'acv-issue-submit-btn');
+      issueSubmitBtn.addEventListener('click', () => { void handleSubmitIssue(); });
+
+      const issueWebBtn = doc.createElement('button');
+      issueWebBtn.type = 'button';
+      issueWebBtn.className = 'acv-qsm-btn-secondary';
+      issueWebBtn.setAttribute('data-testid', 'acv-issue-web-fallback-btn');
+      issueWebBtn.addEventListener('click', () => { void openWebIssueFallback(); });
+
+      issueActions.appendChild(issueSubmitBtn);
+      issueActions.appendChild(issueWebBtn);
+      issuePanel.appendChild(issueActions);
+      bodyScroll.appendChild(issuePanel);
+
+      // === PR Panel ===
+      const prPanel = doc.createElement('div');
+      prPanel.className = 'acv-qsm-panel';
+      prPanel.setAttribute('data-testid', 'acv-submit-panel-pr');
+      prPanel.hidden = true;
+
+      const prBranchRow = doc.createElement('div');
+      prBranchRow.className = 'acv-qsm-field-row';
+
+      const prHeadField = doc.createElement('div');
+      prHeadField.className = 'acv-qsm-field';
+      const prHeadLabel = doc.createElement('label');
+      prHeadLabel.className = 'acv-qsm-label';
+      const prHeadInput = doc.createElement('input');
+      prHeadInput.type = 'text';
+      prHeadInput.className = 'acv-qsm-input';
+      prHeadInput.setAttribute('data-testid', 'acv-pr-head-input');
+      prHeadField.appendChild(prHeadLabel);
+      prHeadField.appendChild(prHeadInput);
+
+      const prBaseField = doc.createElement('div');
+      prBaseField.className = 'acv-qsm-field';
+      const prBaseLabel = doc.createElement('label');
+      prBaseLabel.className = 'acv-qsm-label';
+      const prBaseInput = doc.createElement('input');
+      prBaseInput.type = 'text';
+      prBaseInput.className = 'acv-qsm-input';
+      prBaseInput.value = 'main';
+      prBaseInput.setAttribute('data-testid', 'acv-pr-base-input');
+      prBaseField.appendChild(prBaseLabel);
+      prBaseField.appendChild(prBaseInput);
+
+      prBranchRow.appendChild(prHeadField);
+      prBranchRow.appendChild(prBaseField);
+      prPanel.appendChild(prBranchRow);
+
+      const prTitleField = doc.createElement('div');
+      prTitleField.className = 'acv-qsm-field';
+      const prTitleLabel = doc.createElement('label');
+      prTitleLabel.className = 'acv-qsm-label';
+      const prTitleInput = doc.createElement('input');
+      prTitleInput.type = 'text';
+      prTitleInput.className = 'acv-qsm-input';
+      prTitleInput.setAttribute('data-testid', 'acv-pr-title-input');
+      prTitleInput.setAttribute('maxlength', String(TITLE_MAX_LEN));
+      prTitleField.appendChild(prTitleLabel);
+      prTitleField.appendChild(prTitleInput);
+      prPanel.appendChild(prTitleField);
+
+      const prBodyField = doc.createElement('div');
+      prBodyField.className = 'acv-qsm-field';
+      const prBodyLabel = doc.createElement('label');
+      prBodyLabel.className = 'acv-qsm-label';
+      const prBodyInput = doc.createElement('textarea');
+      prBodyInput.className = 'acv-qsm-textarea';
+      prBodyInput.setAttribute('data-testid', 'acv-pr-body-input');
+      prBodyInput.setAttribute('maxlength', String(BODY_MAX_LEN));
+      prBodyField.appendChild(prBodyLabel);
+      prBodyField.appendChild(prBodyInput);
+      prPanel.appendChild(prBodyField);
+
+      const prChecklistLabel = doc.createElement('label');
+      prChecklistLabel.className = 'acv-qsm-checkbox-label';
+      const prChecklistCheckbox = doc.createElement('input');
+      prChecklistCheckbox.type = 'checkbox';
+      prChecklistCheckbox.checked = true;
+      prChecklistCheckbox.setAttribute('data-testid', 'acv-pr-checklist-checkbox');
+      const prChecklistText = doc.createElement('span');
+      prChecklistLabel.appendChild(prChecklistCheckbox);
+      prChecklistLabel.appendChild(prChecklistText);
+      prPanel.appendChild(prChecklistLabel);
+
+      const prActions = doc.createElement('div');
+      prActions.className = 'acv-qsm-actions';
+      const prSubmitBtn = doc.createElement('button');
+      prSubmitBtn.type = 'button';
+      prSubmitBtn.className = 'acv-qsm-btn-primary is-pr';
+      prSubmitBtn.setAttribute('data-testid', 'acv-pr-submit-btn');
+      prSubmitBtn.addEventListener('click', () => { void handleSubmitPr(); });
+
+      const prWebBtn = doc.createElement('button');
+      prWebBtn.type = 'button';
+      prWebBtn.className = 'acv-qsm-btn-secondary';
+      prWebBtn.setAttribute('data-testid', 'acv-pr-web-fallback-btn');
+      prWebBtn.addEventListener('click', () => { void openWebPrFallback(); });
+
+      prActions.appendChild(prSubmitBtn);
+      prActions.appendChild(prWebBtn);
+      prPanel.appendChild(prActions);
+
+      // AI helper & quick community links inside PR tab
+      const aiBox = doc.createElement('div');
+      aiBox.className = 'acv-qsm-ai-box';
+      const aiHeading = doc.createElement('div');
+      aiHeading.className = 'acv-qsm-ai-heading';
+      const aiActions = doc.createElement('div');
+      aiActions.className = 'acv-qsm-ai-actions';
+
+      const aiCopyBtn = doc.createElement('button');
+      aiCopyBtn.type = 'button';
+      aiCopyBtn.className = 'acv-qsm-ai-btn';
+      aiCopyBtn.setAttribute('data-testid', 'acv-modal-copy-ai-prompt-btn');
+      aiCopyBtn.addEventListener('click', () => {
+        const draftFeature = String(prTitleInput.value || issueTitleInput.value || '').trim();
+        const promptText = buildAiPrPrompt(getMeta(), { t: currentT, featureTitle: draftFeature });
+        const runCopy = async () => {
+          const ok = await copyTextSafe(promptText, { ...opts, document: doc });
+          if (aiCopiedTimer) clearTimeout(aiCopiedTimer);
+          aiCopyBtn.classList.toggle('is-copied', Boolean(ok));
+          aiCopyBtn.textContent = ok
+            ? tr(currentT, 'quickPortal.settings.copied')
+            : tr(currentT, 'quickPortal.settings.copyFailed');
+          aiCopiedTimer = setTimeout(() => {
+            aiCopiedTimer = null;
+            aiCopyBtn.classList.remove('is-copied');
+            aiCopyBtn.textContent = tr(currentT, 'quickPortal.modal.copyAiCodePrompt');
+          }, feedbackMs);
+        };
+        void runCopy();
+      });
+
+      const aiContributingBtn = doc.createElement('button');
+      aiContributingBtn.type = 'button';
+      aiContributingBtn.className = 'acv-qsm-ai-btn';
+      aiContributingBtn.setAttribute('data-testid', 'acv-modal-contributing-btn');
+      aiContributingBtn.addEventListener('click', () => {
+        void openExternalUrlSafe(buildQuickPrUrl('contributing'), opts);
+      });
+
+      const aiGuestbookBtn = doc.createElement('button');
+      aiGuestbookBtn.type = 'button';
+      aiGuestbookBtn.className = 'acv-qsm-ai-btn';
+      aiGuestbookBtn.setAttribute('data-testid', 'acv-modal-guestbook-btn');
+      aiGuestbookBtn.addEventListener('click', () => {
+        void openExternalUrlSafe(buildGuestbookUrl(), opts);
+      });
+
+      aiActions.appendChild(aiCopyBtn);
+      aiActions.appendChild(aiContributingBtn);
+      aiActions.appendChild(aiGuestbookBtn);
+      aiBox.appendChild(aiHeading);
+      aiBox.appendChild(aiActions);
+      prPanel.appendChild(aiBox);
+      bodyScroll.appendChild(prPanel);
+
+      card.appendChild(bodyScroll);
+      backdropEl.appendChild(card);
+      mountRoot.appendChild(backdropEl);
+
+      refs = {
+        card,
+        titleEl,
+        closeBtn,
+        tabIssueBtn,
+        tabPrBtn,
+        statusRow,
+        statusText,
+        recheckBtn,
+        tokenToggle,
+        tokenToggleLabel,
+        tokenToggleChevron,
+        tokenPanel,
+        tokenInput,
+        tokenSaveCheckbox,
+        tokenSaveText,
+        tokenClearBtn,
+        alertEl,
+        successEl,
+        successText,
+        successOpenBtn,
+        successAnotherBtn,
+        issuePanel,
+        catFeedbackBtn,
+        catBugBtn,
+        catFeatureBtn,
+        issueTitleLabel,
+        issueTitleInput,
+        issueBodyLabel,
+        issueBodyInput,
+        envBadgeEl,
+        issueSubmitBtn,
+        issueWebBtn,
+        prPanel,
+        prHeadLabel,
+        prHeadInput,
+        prBaseLabel,
+        prBaseInput,
+        prTitleLabel,
+        prTitleInput,
+        prBodyLabel,
+        prBodyInput,
+        prChecklistCheckbox,
+        prChecklistText,
+        prSubmitBtn,
+        prWebBtn,
+        aiHeading,
+        aiCopyBtn,
+        aiContributingBtn,
+        aiGuestbookBtn
+      };
+      return backdropEl;
+    };
+
+    async function refreshStatus(force = false) {
+      if (disposed) return null;
+      if (typeof opts.getStatus !== 'function') {
+        state.checkingStatus = false;
+        syncDynamicLabels();
+        return { ...state.capability };
+      }
+      state.checkingStatus = true;
+      syncDynamicLabels();
+      try {
+        const res = await Promise.resolve(opts.getStatus({ force: Boolean(force) }));
+        if (res && typeof res === 'object') {
+          state.capability = {
+            ghAvailable: Boolean(res.ghAvailable),
+            ghAuthenticated: Boolean(res.ghAuthenticated),
+            ghLogin: typeof res.ghLogin === 'string' ? res.ghLogin.trim() : '',
+            hasSavedToken: Boolean(res.hasSavedToken)
+          };
+          if (state.capability.ghLogin && refs?.prHeadInput && !String(refs.prHeadInput.value || '').trim()) {
+            refs.prHeadInput.placeholder = `${state.capability.ghLogin}:feat/my-feature`;
+          }
+        }
+      } catch {
+        // 静默降级为网页预填兜底态
+      } finally {
+        state.checkingStatus = false;
+        syncDynamicLabels();
+      }
+      return { ...state.capability };
+    }
+
+    function setTab(tab) {
+      state.activeTab = tab === 'pr' ? 'pr' : 'issue';
+      clearAlerts();
+      syncTabAndCategoryVisuals();
+      syncDynamicLabels();
+      if (state.open && refs) {
+        if (state.activeTab === 'pr') {
+          refs.prHeadInput?.focus?.();
+        } else {
+          refs.issueTitleInput?.focus?.();
+        }
+      }
+    }
+
+    function open(tab = 'issue', prefill = {}) {
+      if (disposed) return false;
+      const modal = ensureDom();
+      if (!modal || !refs) return false;
+      state.open = true;
+      state.activeTab = tab === 'pr' ? 'pr' : 'issue';
+
+      if (prefill && typeof prefill === 'object') {
+        if (typeof prefill.category === 'string' && Object.prototype.hasOwnProperty.call(ISSUE_CATEGORY_PREFIX, prefill.category)) {
+          state.issueCategory = prefill.category;
+        }
+        if (typeof prefill.title === 'string') {
+          if (state.activeTab === 'pr') refs.prTitleInput.value = prefill.title;
+          else refs.issueTitleInput.value = prefill.title;
+        }
+        if (typeof prefill.body === 'string') {
+          if (state.activeTab === 'pr') refs.prBodyInput.value = prefill.body;
+          else refs.issueBodyInput.value = prefill.body;
+        }
+        if (typeof prefill.head === 'string') refs.prHeadInput.value = prefill.head;
+        if (typeof prefill.base === 'string' && prefill.base.trim()) refs.prBaseInput.value = prefill.base.trim();
+      }
+
+      clearAlerts();
+      syncTheme();
+      syncTabAndCategoryVisuals();
+      syncDynamicLabels();
+      modal.hidden = false;
+      bindEscListener();
+      if (state.activeTab === 'pr') {
+        refs.prHeadInput?.focus?.();
+      } else {
+        refs.issueTitleInput?.focus?.();
+      }
+      try { opts.onOpenChange?.(true, state.activeTab); } catch { }
+      void refreshStatus(false);
+      return true;
+    }
+
+    function close() {
+      if (!state.open && (!backdropEl || backdropEl.hidden)) return false;
+      state.open = false;
+      if (backdropEl) backdropEl.hidden = true;
+      unbindEscListener();
+      try { opts.onOpenChange?.(false, state.activeTab); } catch { }
+      return true;
+    }
+
+    function setTranslator(tFn) {
+      if (typeof tFn === 'function') currentT = tFn;
+      if (refs) syncDynamicLabels();
+    }
+
+    function render() {
+      if (!refs) return false;
+      syncTheme();
+      syncTabAndCategoryVisuals();
+      syncDynamicLabels();
+      return true;
+    }
+
+    function dispose() {
+      disposed = true;
+      unbindEscListener();
+      if (aiCopiedTimer) {
+        clearTimeout(aiCopiedTimer);
+        aiCopiedTimer = null;
+      }
+      try { backdropEl?.remove?.(); } catch { }
+      backdropEl = null;
+      refs = null;
+      state.open = false;
+    }
+
+    return {
+      open,
+      close,
+      setTab,
+      refreshStatus,
+      setTranslator,
+      syncTheme,
+      render,
+      isOpen: () => state.open,
+      getActiveTab: () => state.activeTab,
+      getState: () => ({
+        ...state,
+        capability: { ...state.capability },
+        lastCreated: state.lastCreated ? { ...state.lastCreated } : null
+      }),
+      getModalElement: () => backdropEl,
+      submitIssue: handleSubmitIssue,
+      submitPr: handleSubmitPr,
+      openWebIssueFallback,
+      openWebPrFallback,
+      dispose
+    };
   }
 
   function createQuickPillPair(doc, opts = {}) {
@@ -732,6 +2531,8 @@
       const targetUrl = buildQuickIssueUrl(getMeta(), { t: tFn });
       if (typeof opts.onOpenIssue === 'function') {
         try { opts.onOpenIssue(targetUrl); } catch { }
+      } else if (opts.composerController && typeof opts.composerController.open === 'function') {
+        try { opts.composerController.open('issue'); } catch { }
       } else {
         void openExternalUrlSafe(targetUrl, opts);
       }
@@ -759,6 +2560,8 @@
       const targetUrl = buildQuickPrUrl('contributing');
       if (typeof opts.onOpenPr === 'function') {
         try { opts.onOpenPr(targetUrl); } catch { }
+      } else if (opts.composerController && typeof opts.composerController.open === 'function') {
+        try { opts.composerController.open('pr'); } catch { }
       } else {
         void openExternalUrlSafe(targetUrl, opts);
       }
@@ -975,6 +2778,8 @@
       const url = buildQuickIssueUrl(getMeta(), { t: currentT });
       if (typeof callbacks.onOpenIssue === 'function') {
         try { callbacks.onOpenIssue(url); } catch { }
+      } else if (callbacks.composerController && typeof callbacks.composerController.open === 'function') {
+        try { callbacks.composerController.open('issue'); } catch { }
       } else {
         void openExternalUrlSafe(url, callbacks);
       }
@@ -984,6 +2789,8 @@
       const url = buildQuickPrUrl('contributing');
       if (typeof callbacks.onOpenPr === 'function') {
         try { callbacks.onOpenPr(url); } catch { }
+      } else if (callbacks.composerController && typeof callbacks.composerController.open === 'function') {
+        try { callbacks.composerController.open('pr'); } catch { }
       } else {
         void openExternalUrlSafe(url, callbacks);
       }
@@ -1101,16 +2908,24 @@
     GUESTBOOK_ISSUE_URL,
     NARROW_WIDTH_PX,
     DEFAULT_COPIED_FEEDBACK_MS,
+    ISSUE_CATEGORY_PREFIX,
     normalizePlatformName,
     sanitizeRuntimeMeta,
+    formatRuntimeMetaCompact,
+    formatQuickIssueTitle,
+    validatePrHeadSpec,
+    validatePrBaseSpec,
+    ensurePrChecklist,
     buildQuickIssueEnvHeader,
     buildQuickIssueUrl,
+    buildQuickPrComparePrefillUrl,
     buildQuickPrUrl,
     buildGuestbookUrl,
     buildAiPrPrompt,
     openExternalUrlSafe,
     copyTextSafe,
     buildQuickPortalCss,
+    createQuickSubmitModalController,
     createQuickPortalPanelController,
     buildCompactQuickPortalEl,
     buildQuickPortalSettingsBarHtml,

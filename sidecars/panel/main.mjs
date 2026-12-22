@@ -67,6 +67,7 @@ const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/accounts-overview',
   '/get-settings',
   '/star-badge-status',
+  '/community-submit-status',
   '/modules-status',
   '/cloudcode-context-status',
   '/native-migration-status',
@@ -93,6 +94,9 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/save-settings',
   '/star-badge-status',
   '/star-badge-verify',
+  '/community-submit-status',
+  '/community-submit-issue',
+  '/community-submit-pr',
   '/modules-status',
   '/toggle-module',
   '/test-proxy',
@@ -1343,6 +1347,15 @@ export async function bootNativeSidecarRuntime(options = {}) {
         clearSnapshotSubCache();
       }
     }
+    if (pathname === '/api/community-submit-status' || pathname === '/community-submit-status') {
+      return await embeddedHost.invokeLocal('/community-submit-status', payload || {});
+    }
+    if (pathname === '/api/community-submit-issue' || pathname === '/community-submit-issue') {
+      return await embeddedHost.invokeLocal('/community-submit-issue', payload || {});
+    }
+    if (pathname === '/api/community-submit-pr' || pathname === '/community-submit-pr') {
+      return await embeddedHost.invokeLocal('/community-submit-pr', payload || {});
+    }
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
@@ -1431,7 +1444,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
     sidecarApp.api('/api/health', (data) => dispatchPanelApi('/api/health', data), 'GET');
     sidecarApp.api('/api/star-badge-status', (data) => dispatchPanelApi('/api/star-badge-status', data), 'GET');
     sidecarApp.api('/star-badge-status', (data) => dispatchPanelApi('/star-badge-status', data), 'GET');
-    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
+    sidecarApp.api('/api/community-submit-status', (data) => dispatchPanelApi('/api/community-submit-status', data), 'GET');
+    sidecarApp.api('/community-submit-status', (data) => dispatchPanelApi('/community-submit-status', data), 'GET');
+    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify', '/api/community-submit-status', '/api/community-submit-issue', '/api/community-submit-pr', '/community-submit-status', '/community-submit-issue', '/community-submit-pr', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
       sidecarApp.api(apiPath, (data) => dispatchPanelApi(apiPath, data), 'POST');
     }
     await sidecarApp.run();
@@ -1499,7 +1514,11 @@ export async function bootNativeSidecarRuntime(options = {}) {
         res.end(`window.__ANTIGRAVITY_SIDECAR_CONFIG__ = { token: ${JSON.stringify(standaloneToken)} };\nwindow.sidecar = window.sidecar || { conversationId: "" };`);
         return;
       }
-      const isDirectStarBadgeRoute = parsed.pathname === '/star-badge-status' || parsed.pathname === '/star-badge-verify';
+      const isDirectStarBadgeRoute = parsed.pathname === '/star-badge-status'
+        || parsed.pathname === '/star-badge-verify'
+        || parsed.pathname === '/community-submit-status'
+        || parsed.pathname === '/community-submit-issue'
+        || parsed.pathname === '/community-submit-pr';
       if (parsed.pathname.startsWith('/api/') || isDirectStarBadgeRoute) {
         // 仅允许通过自定义请求头鉴权，不接受通过 URL Query 传参触发写操作
         const providedToken = String(req.headers['x-sidecar-token'] || '');
@@ -1512,6 +1531,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
           parsed.pathname === '/api/health'
           || parsed.pathname === '/api/star-badge-status'
           || parsed.pathname === '/star-badge-status'
+          || parsed.pathname === '/api/community-submit-status'
+          || parsed.pathname === '/community-submit-status'
         );
         if (!isReadOnlyGetAllowed && req.method !== 'POST') {
           res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Allow': 'POST' });

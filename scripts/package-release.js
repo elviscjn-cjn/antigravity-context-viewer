@@ -62,6 +62,7 @@ const COMMON_FILES = [
   'meter-quota-autostart.js',
   'meter-step-translator.js',
   'meter-star-badge.js',
+  'meter-community-submit.js',
   'meter-session-export.js',
   'meter-file-reveal.js',
   'meter-workspace-fs.js',
