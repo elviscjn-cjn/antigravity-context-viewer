@@ -4377,3 +4377,166 @@ test('Track 3 built renderer Chromium E2E: Lexical Enter home->/c/<uuid> immedia
   assert.equal(await evaluate('Boolean(window.__t3Drafts["draft:new:default"])'), false,
     'cached projectId must stay ws-stable and never bounce back to draft:new:default');
 });
+
+test('Review hardening: multi-attachment rollback targets newest id, React chip re-render never false-rollbacks, and post-Enter continued typing cancels pendingSend', async t => {
+  const actions = [];
+  const disk = new Map();
+  let releaseSecondUpload = null;
+  let observerCallbacks = [];
+
+  class MockMutationObserver {
+    constructor(cb) { this.cb = cb; this.target = null; }
+    observe(target) { this.target = target; observerCallbacks.push(this); }
+    disconnect() { observerCallbacks = observerCallbacks.filter(x => x !== this); }
+  }
+  const triggerObservers = (target) => {
+    for (const obs of [...observerCallbacks]) {
+      if (obs.target === target) obs.cb([]);
+    }
+  };
+
+  const oldId = 'a'.repeat(32);
+  const newId = 'b'.repeat(32);
+  const rerenderId = 'c'.repeat(32);
+  disk.set('a', {
+    text: 'with existing file',
+    updatedAt: Date.now() - 2000,
+    files: [{ id: oldId, name: 'existing.png', size: 12, type: 'image/png' }]
+  });
+
+  const { doc, win, makeEl, editor, ctrl } = draftFixture(t, {
+    storage: undefined,
+    policy: { includeAttachments: true, maxMiB: 256 },
+    fileAcceptWaitMs: 60,
+    fileAcceptSettleMs: 10,
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => {
+      disk.set(k, { text, updatedAt, ...(disk.get(k)?.files ? { files: disk.get(k).files } : {}) });
+      return { ok: true };
+    },
+    deleteDraftRemote: async k => { actions.push(['delete', k]); disk.delete(k); return { ok: true }; },
+    fileAction: async req => {
+      actions.push([req.action, req.name || req.id || '']);
+      if (req.action === 'attach') {
+        if (releaseSecondUpload === 'defer') {
+          await new Promise(resolve => { releaseSecondUpload = resolve; });
+        }
+        const id = req.name === 'second.png' ? newId : rerenderId;
+        const prev = disk.get(req.scopeKey) || { text: req.text || '', updatedAt: req.updatedAt, files: [] };
+        const files = [...(prev.files || []), { id, name: req.name, size: req.size, type: 'image/png' }];
+        disk.set(req.scopeKey, { text: req.text ?? prev.text, updatedAt: req.updatedAt, files });
+        return { ok: true, files };
+      }
+      if (req.action === 'forgetAttachments') {
+        const prev = disk.get(req.scopeKey);
+        const remaining = (prev?.files || []).filter(f => f.id !== req.id);
+        if (prev?.text?.trim() || remaining.length) disk.set(req.scopeKey, { ...prev, files: remaining });
+        else disk.delete(req.scopeKey);
+        return { ok: true, files: remaining };
+      }
+      return { ok: true };
+    }
+  });
+  win.MutationObserver = MockMutationObserver;
+  const composer = editor.parentElement;
+  editor.textContent = 'with existing file';
+  const existingChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  existingChip.textContent = 'existing.png';
+  composer.appendChild(existingChip);
+  ctrl.start();
+
+  // 1) Existing file is NOT in knownScopeFiles yet (cold session). Adding second.png then removing its chip
+  //    in flight must rollback newId (NOT oldId)!
+  releaseSecondUpload = 'defer';
+  const fSecond = { name: 'second.png', size: 24, type: 'image/png', arrayBuffer: async () => new Uint8Array(24).buffer };
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [fSecond] } });
+  const secondChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  secondChip.textContent = 'second.png';
+  composer.appendChild(secondChip);
+  triggerObservers(composer);
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(typeof releaseSecondUpload, 'function');
+
+  secondChip.remove();
+  releaseSecondUpload();
+  releaseSecondUpload = null;
+  await new Promise(r => setTimeout(r, 35));
+  assert.ok(actions.some(([a, id]) => a === 'forgetAttachments' && id === newId),
+    'in-flight rollback must target newest uploaded attachment id');
+  assert.ok(!actions.some(([a, id]) => a === 'forgetAttachments' && id === oldId),
+    'in-flight rollback must NEVER delete pre-existing attachment id');
+  assert.deepEqual(disk.get('a')?.files?.map(f => f.id), [oldId]);
+
+  // 2) React re-renders/replaces chip DOM node while attachment stays accepted -> must NOT false-rollback!
+  actions.length = 0;
+  const fRerender = { name: 'rerender.png', size: 32, type: 'image/png', arrayBuffer: async () => new Uint8Array(32).buffer };
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [fRerender] } });
+  const placeholderChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  placeholderChip.textContent = 'rerender.png';
+  composer.appendChild(placeholderChip);
+  triggerObservers(composer);
+  await new Promise(r => setTimeout(r, 35));
+  assert.deepEqual(disk.get('a')?.files?.map(f => f.id), [oldId, rerenderId]);
+
+  // Simulate React replacing placeholderChip with a fresh rendered chip node before 60ms/220ms timers fire
+  placeholderChip.remove();
+  const renderedChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  renderedChip.textContent = 'rerender.png';
+  composer.appendChild(renderedChip);
+  await new Promise(r => setTimeout(r, 260));
+  assert.ok(!actions.some(([a]) => a === 'forgetAttachments'),
+    'React replacing a chip DOM node while chip count matches must not trigger false rollback');
+  assert.deepEqual(disk.get('a')?.files?.map(f => f.id), [oldId, rerenderId]);
+  assert.equal(renderedChip.getAttribute('data-ag-draft-file-id'), rerenderId,
+    'replacement chip node should be rebound to the uploaded file id');
+
+  // 3) Pressing Enter that inserts a newline / continued typing cancels pendingSend before keyboard route switch
+  const uuidTarget = '33333333-4444-4555-8666-777777777777';
+  const navDisk = new Map();
+  const { doc: doc2, win: win2, makeEl: makeEl2 } = createMiniDom();
+  const home = makeEl2('div', { class: 'agy-home' });
+  const homeComp = makeEl2('div', { class: 'surface-composer' });
+  const homeEd = makeEl2('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  homeComp.appendChild(homeEd);
+  home.appendChild(homeComp);
+  doc2.body.appendChild(home);
+  doc2.activeElement = homeEd;
+  let route2 = '';
+  const ctrl2 = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    document: doc2,
+    window: win2,
+    debounceMs: 500,
+    enableScopePoll: false,
+    getScopeKey: ed => ed?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id') || route2,
+    getProjectId: () => 'proj-kb',
+    getDraftRemote: async k => ({ ok: true, draft: navDisk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => { navDisk.set(k, { text, updatedAt }); return { ok: true }; },
+    deleteDraftRemote: async k => { navDisk.delete(k); return { ok: true }; }
+  });
+  t.after(() => ctrl2.dispose());
+  ctrl2.start();
+
+  homeEd.textContent = 'Line 1';
+  doc2.fire('input', { target: homeEd });
+  // Enter did not submit; instead inserted newline and user typed Line 2
+  doc2.fire('keydown', { key: 'Enter', target: homeEd });
+  homeEd.textContent = 'Line 1\nLine 2 still editing';
+  doc2.fire('input', { target: homeEd });
+
+  // Keyboard shortcut switches directly to an existing conversation (no pointerdown outside composer)
+  home.remove();
+  const convView = makeEl2('div', { 'data-testid': 'conversation-view', 'data-cascade-id': uuidTarget });
+  const convComp = makeEl2('div', { class: 'surface-composer' });
+  const convEd = makeEl2('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  convComp.appendChild(convEd);
+  convView.appendChild(convComp);
+  doc2.body.appendChild(convView);
+  doc2.activeElement = convEd;
+  route2 = uuidTarget;
+  ctrl2.syncScope();
+  await new Promise(r => setTimeout(r, 25));
+
+  assert.equal(navDisk.get('draft:new:proj-kb')?.text, 'Line 1\nLine 2 still editing',
+    'continued non-empty typing after unsubmitted Enter must cancel pendingSend and preserve draft on keyboard route switch');
+});

@@ -2090,6 +2090,7 @@
         scopeKey,
         editorEl,
         composerEl: composerFor(editorEl) || null,
+        initialText: readEditorText(editorEl),
         at: nowFn()
       };
       cancelPendingSendTimer();
@@ -2398,7 +2399,11 @@
           const area = composerFor(editor);
           if (reconcile && reconcile.fileId && area && !isDisconnectedNode(area)) {
             const liveChips = queryAttachmentChips(area);
-            const matchedChipGone = Boolean(reconcile.chip && isDisconnectedNode(reconcile.chip));
+            const latestFiles = knownScopeFiles.get(scopeKey) || files;
+            const expectedChipCount = Array.isArray(latestFiles) && latestFiles.length ? latestFiles.length : 1;
+            const matchedChipGone = Boolean(
+              reconcile.chip && isDisconnectedNode(reconcile.chip) && liveChips.length < expectedChipCount
+            );
             if ((liveChips.length === 0 || matchedChipGone) && !pendingSend) {
               if (!reconcile.rolledBack) {
                 reconcile.rolledBack = true;
@@ -2548,14 +2553,26 @@
             try { result = await uploadDraftFile(key, file, draft, updatedAt, current); } catch { result = { ok: false }; }
             if (current()) {
               if (result?.ok && Array.isArray(result.files)) {
-                const uploadedItem = result.duplicate
-                  ? null
-                  : (result.files.find(f => f?.id && !prevIds.has(f.id)) || result.files.at(-1) || null);
+                const findNewestUploadedItem = (items) => {
+                  for (let i = items.length - 1; i >= 0; i--) {
+                    const f = items[i];
+                    if (f?.id && !prevIds.has(f.id) && f.name === file.name && f.size === file.size) return f;
+                  }
+                  for (let i = items.length - 1; i >= 0; i--) {
+                    const f = items[i];
+                    if (f?.id && !prevIds.has(f.id)) return f;
+                  }
+                  return items.at(-1) || null;
+                };
+                const uploadedItem = result.duplicate ? null : findNewestUploadedItem(result.files);
                 const sameLiveComposer = editor.isConnected !== false && area.isConnected !== false
                   && resolveCurrentScopeKey(editor) === key;
                 if (sameLiveComposer && uploadedItem?.id) {
                   const liveChips = queryAttachmentChips(area);
-                  const chipRemovedInFlight = Boolean(matchedChip && matchedChip.isConnected === false);
+                  const expectedChipCount = result.files.length;
+                  const chipRemovedInFlight = Boolean(
+                    matchedChip && isDisconnectedNode(matchedChip) && liveChips.length < expectedChipCount
+                  );
                   if (liveChips.length === 0 || chipRemovedInFlight) {
                     const forgetRes = await options.fileAction({ action: 'forgetAttachments', scopeKey: key, id: uploadedItem.id });
                     if (forgetRes?.ok) {
@@ -2811,6 +2828,9 @@
         return;
       }
       lastProgrammaticSubmitAt = 0;
+      if (pendingSend && pendingSend.editorEl === editorEl && text !== pendingSend.initialText) {
+        cancelPendingSend();
+      }
       hideRecoveryBanner();
       attachActiveDraftObserver(activeScopeKey, editorEl);
       scheduleDraftSave(activeScopeKey, text);
