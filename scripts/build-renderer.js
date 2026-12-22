@@ -58,7 +58,8 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'plugin-gate.js',
   'session-export.js',
   'project-memory.js',
-  'work-steps-translator.js'
+  'work-steps-translator.js',
+  'star-founder-badge.js'
 ]);
 
 /**
@@ -153,20 +154,23 @@ function buildRenderer(options = {}) {
   const effDynamicBgDir = fs.existsSync(path.join(effSrcDir, 'dynamic-bg.js')) ? effSrcDir : srcDir;
   const dynamicBg = shouldIncludeModule('dynamic-bg.js') ? readVerifiedRendererSource(effDynamicBgDir, 'dynamic-bg.js').trim() : '';
   const effStarBadgeDir = fs.existsSync(path.join(effSrcDir, 'star-founder-badge.js')) ? effSrcDir : srcDir;
-  const starFounderBadge = fs.existsSync(path.join(effStarBadgeDir, 'star-founder-badge.js'))
+  const includeStarBadge = shouldIncludeModule('star-founder-badge.js');
+  const starFounderBadge = (includeStarBadge && fs.existsSync(path.join(effStarBadgeDir, 'star-founder-badge.js')))
     ? readVerifiedRendererSource(effStarBadgeDir, 'star-founder-badge.js').trim()
     : '';
   let starFounderBadgeCss = '';
-  try {
-    const sbPath = path.join(effStarBadgeDir, 'star-founder-badge.js');
-    if (fs.existsSync(sbPath)) {
-      delete require.cache[require.resolve(sbPath)];
-      const sbMod = require(sbPath);
-      if (sbMod && typeof sbMod.buildStarBadgeCss === 'function') {
-        starFounderBadgeCss = String(sbMod.buildStarBadgeCss() || '').trim();
+  if (includeStarBadge) {
+    try {
+      const sbPath = path.join(effStarBadgeDir, 'star-founder-badge.js');
+      if (fs.existsSync(sbPath)) {
+        delete require.cache[require.resolve(sbPath)];
+        const sbMod = require(sbPath);
+        if (sbMod && typeof sbMod.buildStarBadgeCss === 'function') {
+          starFounderBadgeCss = String(sbMod.buildStarBadgeCss() || '').trim();
+        }
       }
-    }
-  } catch { }
+    } catch { }
+  }
   const effSidebarAccountDir = fs.existsSync(path.join(effSrcDir, 'sidebar-account.js')) ? effSrcDir : srcDir;
   const sidebarAccount = shouldIncludeModule('sidebar-account.js') ? readVerifiedRendererSource(effSidebarAccountDir, 'sidebar-account.js').trim() : '';
   if (!contextSettingsUi) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'context-settings-ui.js'));
