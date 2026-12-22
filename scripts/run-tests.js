@@ -215,7 +215,8 @@ const TEST_FILES = [
   'tests/meter-native-update-hotreload-stage.test.js',
   'tests/meter-all-sliders-host-css-immunity.test.js',
   'tests/meter-compact-switch-close-aux-and-zero-blue.test.js',
-  'tests/meter-unified-checkbox-and-composer-ui.test.js'
+  'tests/meter-unified-checkbox-and-composer-ui.test.js',
+  'tests/meter-fourviews-pillbar-no-ghost-scroll.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

@@ -256,12 +256,10 @@
       width: 30px;
       margin: 0;
       border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(24, 24, 27, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: rgba(25, 25, 29, 0.97);
       color: #d4d4d8;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
     }
     #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="bottom-left"][data-show-label="true"],
     #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="bottom-right"][data-show-label="true"] {
@@ -270,10 +268,10 @@
     }
     #${TOPBAR_SHARE_BTN_ID}[data-theme="light"][data-ag-share-pos="bottom-left"],
     #${TOPBAR_SHARE_BTN_ID}[data-theme="light"][data-ag-share-pos="bottom-right"] {
-      border-color: rgba(15, 23, 42, 0.12);
-      background: rgba(255, 255, 255, 0.90);
+      border-color: rgba(0, 0, 0, 0.09);
+      background: rgba(244, 244, 247, 0.98);
       color: #3f3f46;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.10);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
     }
     #${TOPBAR_SHARE_BTN_ID}:hover {
       background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 12%, rgba(128, 128, 128, 0.14));

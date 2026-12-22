@@ -451,6 +451,16 @@
       #ag-context-meter *::-webkit-scrollbar-corner {
         background: transparent !important;
       }
+      [data-ag-ws-owned].scrollbar-none::-webkit-scrollbar,
+      [data-ag-ws-owned] .scrollbar-none::-webkit-scrollbar,
+      [data-ag-ws-owned] .om-st-tablist::-webkit-scrollbar,
+      [data-ag-ws-owned] .om-st-tablist::-webkit-scrollbar-track,
+      [data-ag-ws-owned] .om-st-tablist::-webkit-scrollbar-thumb {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        background: transparent !important;
+      }
     `;
     document.head.appendChild(st);
   }
@@ -58261,21 +58271,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-tabs="true"] {
         --om-st-accent: var(--om-st-text);
-        --om-st-bg: color-mix(in srgb, var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--background, #18181b))))) 92%, transparent);
-        --om-st-border: var(--ag-host-border, var(--border, rgba(255, 255, 255, 0.1)));
+        --om-st-bg: rgba(25, 25, 29, 0.97);
+        --om-st-border: rgba(255, 255, 255, 0.10);
+        --om-st-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
         --om-st-text: var(--ag-host-fg, var(--foreground, #ececef));
         --om-st-muted: var(--ag-host-fg-muted, var(--muted-foreground, #9898a6));
-        --om-st-hover: color-mix(in srgb, var(--om-st-text) 8%, transparent);
-        --om-st-menu-bg: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #1f2026)));
+        --om-st-hover: rgba(255, 255, 255, 0.08);
+        --om-st-more-hover-bg: rgba(38, 38, 44, 0.98);
+        --om-st-menu-bg: #1f2026;
         flex: 0 0 auto;
-        width: max-content;
+        width: fit-content;
         max-width: calc(100% - 16px);
         min-width: 0;
         height: 36px;
         display: inline-flex;
         align-items: center;
         justify-content: flex-start;
-        gap: 2px;
+        gap: 4px;
         padding: 2px 6px 0;
         margin-top: 0;
         box-sizing: border-box;
@@ -58291,29 +58303,67 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         font-family: inherit;
       }
       [data-om-session-tabs="true"][data-theme="light"]:not([data-panel-tone="dark"]),
-      [data-om-session-tabs="true"][data-panel-tone="light"] {
-        --om-st-bg: color-mix(in srgb, var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--background, #ffffff))))) 94%, transparent);
-        --om-st-border: var(--ag-host-border, var(--border, rgba(0, 0, 0, 0.09)));
+      [data-om-session-tabs="true"][data-panel-tone="light"],
+      html.light [data-om-session-tabs="true"]:not([data-panel-tone="dark"]),
+      html[data-theme="light"] [data-om-session-tabs="true"]:not([data-panel-tone="dark"]) {
+        --om-st-bg: rgba(244, 244, 247, 0.98);
+        --om-st-border: rgba(0, 0, 0, 0.09);
+        --om-st-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
         --om-st-text: var(--ag-host-fg, var(--foreground, #18181b));
         --om-st-muted: var(--ag-host-fg-muted, var(--muted-foreground, #63636e));
-        --om-st-hover: color-mix(in srgb, var(--om-st-text) 6%, transparent);
-        --om-st-menu-bg: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #ffffff)));
-        --om-st-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+        --om-st-hover: rgba(15, 23, 42, 0.06);
+        --om-st-more-hover-bg: rgba(232, 232, 238, 0.99);
+        --om-st-menu-bg: #ffffff;
+      }
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="scroll-to-top" i],
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="back-to-top" i],
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="jump-to-top" i],
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="回到顶部" i],
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="scroll to top" i],
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="back to top" i] {
+        background-color: rgba(25, 25, 29, 0.97) !important;
+        border: 1px solid rgba(255, 255, 255, 0.10) !important;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32) !important;
+      }
+      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="scroll-to-top" i],
+      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="back-to-top" i],
+      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="jump-to-top" i],
+      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="回到顶部" i],
+      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="scroll to top" i],
+      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="back to top" i],
+      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="scroll-to-top" i],
+      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="back-to-top" i],
+      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="jump-to-top" i],
+      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="回到顶部" i],
+      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="scroll to top" i],
+      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="back to top" i] {
+        background-color: rgba(244, 244, 247, 0.98) !important;
+        border: 1px solid rgba(0, 0, 0, 0.09) !important;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08) !important;
       }
       .om-st-tablist {
         position: relative;
         isolation: isolate;
         display: inline-flex;
         align-items: center;
+        flex: 0 1 auto;
+        flex-wrap: nowrap;
+        width: fit-content !important;
+        max-width: 100%;
+        min-width: 0;
         gap: 2px;
         height: 32px;
         padding: 2px 4px;
         box-sizing: border-box;
-        min-width: 0;
+        border-radius: 999px;
+        overflow-x: hidden;
+        overflow-y: hidden;
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
+        overscroll-behavior-x: contain;
         background: var(--om-st-bg);
         border: 1px solid var(--om-st-border);
-        border-radius: 10px;
-        box-shadow: var(--om-st-shadow, 0 2px 10px rgba(0, 0, 0, 0.22));
+        box-shadow: var(--om-st-shadow, 0 6px 18px rgba(0, 0, 0, 0.32));
         --ag-seg-hover-bg: var(--om-st-hover);
         --ag-seg-hover-bg-light: var(--om-st-hover);
         --ag-seg-active-bg: color-mix(in srgb, var(--om-st-accent) 14%, transparent);
@@ -58323,9 +58373,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         --ag-seg-active-shadow: none;
         --ag-seg-active-shadow-light: none;
       }
+      .om-st-tablist[data-om-overflow="true"] {
+        overflow-x: auto;
+      }
+      .om-st-tablist::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+      }
       .om-st-tablist > .ag-seg-hover-pill,
       .om-st-tablist > .ag-seg-active-pill {
         border-radius: 999px;
+      }
+      .om-st-tablist > .ag-seg-hover-pill {
+        transition: transform 135ms cubic-bezier(0.22, 1, 0.36, 1), width 135ms cubic-bezier(0.22, 1, 0.36, 1), opacity 135ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .om-st-tablist > .ag-seg-active-pill {
+        transition: transform 185ms cubic-bezier(0.22, 1, 0.36, 1), width 185ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
       }
       .om-st-tablist[data-ag-magnetic-seg="true"][data-glider-ready="true"] > .om-st-tab:hover {
         background: transparent;
@@ -58337,13 +58401,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        height: 28px;
-        padding: 0 11px;
+        flex: 0 0 auto !important;
+        width: auto !important;
+        height: 25px;
+        padding: 0 10px;
         border: 0;
-        border-radius: 7px;
+        border-radius: 999px;
         background: transparent;
         color: var(--om-st-muted);
-        font-size: 12.5px;
+        font-size: 12px;
         font-weight: 400;
         line-height: 1;
         cursor: pointer;
@@ -58368,31 +58434,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         color: var(--om-st-text);
         font-weight: 450;
         background: color-mix(in srgb, var(--om-st-accent) 14%, transparent);
-      }
-      .om-st-tablist {
-        flex: 0 1 auto;
-        min-width: 0;
-        max-width: calc(100% - 30px);
-        flex-wrap: nowrap;
-        border-radius: 999px;
-        overflow-x: auto;
-        overflow-y: hidden;
-        scrollbar-width: none;
-        overscroll-behavior-x: contain;
-        background: color-mix(in srgb,var(--om-st-text) 5%,var(--om-st-bg));
-      }
-      .om-st-tablist::-webkit-scrollbar {
-        display: none;
-      }
-      .om-st-tablist .om-st-tab {
-        flex: none;
-        border-radius: 999px;
-        font-size: 12px;
-        height: 25px;
-        padding: 0 10px;
-      }
-      .om-st-tablist .om-st-tab[aria-selected="true"] {
-        box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--om-st-accent) 24%,transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--om-st-accent) 24%, transparent);
       }
       .om-st-tab[data-om-tab="studio"]::before {
         content: "";
@@ -58429,34 +58471,35 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         display: inline-flex;
         align-items: center;
         flex: 0 0 auto;
-        margin-left: 2px;
+        margin-left: 0;
       }
       .om-st-more-btn {
         appearance: none;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 26px;
-        height: 26px;
-        border: 0;
-        border-radius: 7px;
-        background: transparent;
+        width: 30px;
+        height: 30px;
+        border: 1px solid var(--om-st-border);
+        border-radius: 999px;
+        background: var(--om-st-bg);
+        box-shadow: var(--om-st-shadow, 0 6px 18px rgba(0, 0, 0, 0.32));
         color: var(--om-st-muted);
         font-size: 14px;
         font-weight: 500;
         line-height: 1;
         cursor: pointer;
         outline: none;
-        transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+        transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
       }
-      .om-st-tab:active {
-        transform: scale(0.97);
+      .om-st-more-btn:active {
+        transform: scale(0.96);
       }
       .om-st-more-btn:hover,
       .om-st-more-btn[aria-expanded="true"] {
         color: var(--om-st-text);
-        background: var(--om-st-hover);
-        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--om-st-text) 16%, transparent);
+        background: var(--om-st-more-hover-bg);
+        border-color: color-mix(in srgb, var(--om-st-text) 20%, var(--om-st-border));
       }
       .om-st-more-menu {
         position: absolute;
@@ -58763,6 +58806,73 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
   }
 
+  const OM_OWNED_TAB_SELECTOR = '.om-st-tab[data-om-tab], .om-st-tab[data-om-view]';
+
+  function getOwnedSessionTabButtons(tablist) {
+    if (!tablist || typeof tablist.querySelectorAll !== 'function') return [];
+    return Array.from(tablist.querySelectorAll(OM_OWNED_TAB_SELECTOR))
+      .filter((btn) => btn && btn.parentElement === tablist && !btn.hidden);
+  }
+
+  function syncSessionTabsOverflowState(maxBarWidthHint = null) {
+    if (!sessionTabsHostEl) return false;
+    const tablist = sessionTabsHostEl.querySelector?.('.om-st-tablist');
+    if (!tablist) return false;
+    const btns = getOwnedSessionTabButtons(tablist);
+    if (!btns.length) {
+      if (tablist.getAttribute('data-om-overflow') !== 'false') tablist.setAttribute('data-om-overflow', 'false');
+      if (tablist.scrollLeft !== 0) tablist.scrollLeft = 0;
+      return false;
+    }
+    let naturalBtnsW = 0;
+    for (let i = 0; i < btns.length; i++) {
+      naturalBtnsW += Number(btns[i].offsetWidth) || 0;
+    }
+    if (naturalBtnsW <= 0) {
+      if (tablist.getAttribute('data-om-overflow') !== 'false') tablist.setAttribute('data-om-overflow', 'false');
+      if (tablist.scrollLeft !== 0) tablist.scrollLeft = 0;
+      return false;
+    }
+    const naturalTablistW = naturalBtnsW + Math.max(0, btns.length - 1) * 2 + 10;
+    const parsedMaxBarW = Number.isFinite(Number(maxBarWidthHint)) && Number(maxBarWidthHint) > 0
+      ? Number(maxBarWidthHint)
+      : (parseFloat(sessionTabsHostEl.style?.maxWidth || '0') || Number(sessionTabsHostEl.clientWidth) || 0);
+    const moreWrap = sessionTabsHostEl.querySelector?.('.om-st-more-wrap');
+    const moreW = moreWrap ? ((Number(moreWrap.offsetWidth) || 30) + 6) : 36;
+    const availTablistW = parsedMaxBarW > 0 ? Math.max(60, parsedMaxBarW - 12 - moreW) : naturalTablistW;
+    const isOverflowing = naturalTablistW > availTablistW + 2;
+    const nextAttr = isOverflowing ? 'true' : 'false';
+    if (tablist.getAttribute('data-om-overflow') !== nextAttr) {
+      tablist.setAttribute('data-om-overflow', nextAttr);
+    }
+    if (!isOverflowing && tablist.scrollLeft !== 0) {
+      tablist.scrollLeft = 0;
+    }
+    return isOverflowing;
+  }
+
+  function revealSessionTabIfOverflowing(tablist, targetBtn) {
+    if (!tablist) return;
+    const isOverflow = tablist.getAttribute('data-om-overflow') === 'true';
+    const cw = Number(tablist.clientWidth) || 0;
+    const sw = Number(tablist.scrollWidth) || 0;
+    if (!isOverflow || cw <= 0 || sw <= cw + 2) {
+      if (tablist.scrollLeft !== 0) tablist.scrollLeft = 0;
+      return;
+    }
+    if (!targetBtn || targetBtn.parentElement !== tablist) return;
+    const btnLeft = Number(targetBtn.offsetLeft) || 0;
+    const btnW = Number(targetBtn.offsetWidth) || 0;
+    const btnRight = btnLeft + btnW;
+    const curLeft = Number(tablist.scrollLeft) || 0;
+    const maxScroll = Math.max(0, sw - cw);
+    if (btnLeft < curLeft) {
+      tablist.scrollLeft = Math.max(0, btnLeft - 4);
+    } else if (btnRight > curLeft + cw) {
+      tablist.scrollLeft = Math.min(maxScroll, btnRight - cw + 4);
+    }
+  }
+
   function applySessionViewsGeometry(geom) {
     if (!geom) return false;
     const bar = sessionTabsHostEl;
@@ -58775,6 +58885,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     setStylePropIfChanged(bar, 'width', '');
     setStylePropIfChanged(bar, 'maxWidth', px(maxBarWidth));
     setStylePropIfChanged(bar, 'height', px(geom.barHeight));
+    syncSessionTabsOverflowState(maxBarWidth);
     const stage = sessionViewsStageEl;
     if (stage) {
       setStylePropIfChanged(stage, 'left', px(geom.left));
@@ -60107,9 +60218,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const copy = sessionRailLabels();
     const tablist = sessionTabsHostEl.querySelector('.om-st-tablist');
     if (tablist) tablist.setAttribute('aria-label', copy.tabsAria);
-    for (const btn of Array.from(sessionTabsHostEl.querySelectorAll('.om-st-tab'))) {
-      const k = btn.getAttribute('data-om-tab');
+    let selectedBtn = null;
+    for (const btn of getOwnedSessionTabButtons(tablist)) {
+      const k = btn.getAttribute('data-om-tab') || btn.getAttribute('data-om-view');
       const sel = k === activeSessionViewTab;
+      if (sel) selectedBtn = btn;
       btn.setAttribute('aria-selected', sel ? 'true' : 'false');
       btn.setAttribute('data-active', sel ? 'true' : 'false');
       btn.setAttribute('tabindex', sel ? '0' : '-1');
@@ -60131,8 +60244,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const mSet = sessionTabsHostEl.querySelector('[data-om-more-action="settings"]');
     if (mRef) mRef.textContent = copy.menuRefresh;
     if (mSet) mSet.textContent = copy.menuSettings;
+    syncSessionTabsOverflowState();
+    revealSessionTabIfOverflowing(tablist, selectedBtn);
     if (tablist && typeof attachMagneticSegmentedGlider === 'function') {
-      const glider = attachMagneticSegmentedGlider(tablist, '.om-st-tab', { immediate: false });
+      const glider = attachMagneticSegmentedGlider(tablist, OM_OWNED_TAB_SELECTOR, { immediate: false });
       glider?.sync?.({ immediate: false });
     }
   }
@@ -61721,8 +61836,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       else bar.setAttribute('data-ag-plugin-i18n', 'true');
 
       const tablist = document.createElement('div');
-      tablist.className = 'om-st-tablist';
+      tablist.className = 'om-st-tablist scrollbar-none notranslate';
       tablist.setAttribute('role', 'tablist');
+      tablist.setAttribute('translate', 'no');
+      tablist.setAttribute('data-om-overflow', 'false');
       tablist.setAttribute('aria-label', copy.tabsAria);
 
       const tabDefs = ['chat', 'context', 'stream', 'studio', 'trace', 'collab'];
@@ -61732,6 +61849,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         btn.className = 'om-st-tab';
         btn.setAttribute('role', 'tab');
         btn.setAttribute('data-om-tab', k);
+        btn.setAttribute('data-om-view', k);
         btn.setAttribute('data-view-key', k);
         btn.setAttribute('aria-selected', k === activeSessionViewTab ? 'true' : 'false');
         btn.setAttribute('data-active', k === activeSessionViewTab ? 'true' : 'false');
@@ -61754,20 +61872,93 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         btn.addEventListener('click', (ev) => {
           ev.stopPropagation?.();
           switchSessionViewTab(k);
+          if (tablist.getAttribute('data-om-overflow') !== 'true' && tablist.scrollLeft !== 0) {
+            tablist.scrollLeft = 0;
+          }
         });
         tablist.appendChild(btn);
       }
-      if (typeof attachMagneticSegmentedGlider === 'function') {
-        attachMagneticSegmentedGlider(tablist, '.om-st-tab');
+
+      // 宽屏无溢出时严格锁死 scrollLeft = 0，彻底阻断原生聚焦或外挂节点触发横滚漂移；
+      // 仅在 <360px 极窄分栏真正溢出 (data-om-overflow="true") 时允许无轨道滚轮与拖拽平滑横滑
+      tablist.addEventListener('scroll', () => {
+        if (tablist.getAttribute('data-om-overflow') !== 'true' && tablist.scrollLeft !== 0) {
+          tablist.scrollLeft = 0;
+        }
+      }, { passive: true });
+      tablist.addEventListener('wheel', (ev) => {
+        if (tablist.getAttribute('data-om-overflow') !== 'true' || !ev || ev.ctrlKey || ev.metaKey) return;
+        const maxScroll = Math.max(0, Math.round((Number(tablist.scrollWidth) || 0) - (Number(tablist.clientWidth) || 0)));
+        if (maxScroll <= 2) return;
+        const dx = Number(ev.deltaX || 0);
+        const dy = Number(ev.deltaY || 0);
+        const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+        if (!delta) return;
+        const cur = Number(tablist.scrollLeft || 0);
+        if ((delta > 0 && cur >= maxScroll - 1) || (delta < 0 && cur <= 1)) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        tablist.scrollLeft = Math.max(0, Math.min(maxScroll, cur + delta));
+      }, { passive: false });
+      {
+        let dragStartX = 0;
+        let dragStartScroll = 0;
+        let dragActive = false;
+        let dragMoved = false;
+        tablist.addEventListener('pointerdown', (ev) => {
+          if (tablist.getAttribute('data-om-overflow') !== 'true' || ev.button !== 0) {
+            if (tablist.getAttribute('data-om-overflow') !== 'true' && tablist.scrollLeft !== 0) {
+              tablist.scrollLeft = 0;
+            }
+            return;
+          }
+          const maxScroll = Math.max(0, Math.round((Number(tablist.scrollWidth) || 0) - (Number(tablist.clientWidth) || 0)));
+          if (maxScroll <= 2) return;
+          dragActive = true;
+          dragMoved = false;
+          dragStartX = Number(ev.clientX || 0);
+          dragStartScroll = Number(tablist.scrollLeft || 0);
+        });
+        tablist.addEventListener('pointermove', (ev) => {
+          if (!dragActive || tablist.getAttribute('data-om-overflow') !== 'true') return;
+          const dx = Number(ev.clientX || 0) - dragStartX;
+          if (Math.abs(dx) >= 5) dragMoved = true;
+          if (dragMoved) {
+            const maxScroll = Math.max(0, Math.round((Number(tablist.scrollWidth) || 0) - (Number(tablist.clientWidth) || 0)));
+            tablist.scrollLeft = Math.max(0, Math.min(maxScroll, dragStartScroll - dx));
+          }
+        });
+        const endDrag = () => { dragActive = false; };
+        tablist.addEventListener('pointerup', endDrag);
+        tablist.addEventListener('pointercancel', endDrag);
+        tablist.addEventListener('click', (ev) => {
+          if (dragMoved) {
+            dragMoved = false;
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            return;
+          }
+          const hitOwnedTab = ev?.target?.closest?.(OM_OWNED_TAB_SELECTOR);
+          if (!hitOwnedTab || hitOwnedTab.parentElement !== tablist) {
+            if (tablist.getAttribute('data-om-overflow') !== 'true' && tablist.scrollLeft !== 0) {
+              tablist.scrollLeft = 0;
+            }
+          }
+        }, true);
       }
 
       tablist.addEventListener('keydown', (ev) => {
         if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+        const ownedOrigin = ev.target?.closest?.(OM_OWNED_TAB_SELECTOR);
+        if (ev.target && ev.target !== tablist && (!ownedOrigin || ownedOrigin.parentElement !== tablist)) return;
         ev.preventDefault?.();
-        const curIdx = tabDefs.indexOf(ev.target?.getAttribute?.('data-om-tab') || activeSessionViewTab);
-        const nextIdx = (curIdx + (ev.key === 'ArrowRight' ? 1 : -1) + tabDefs.length) % tabDefs.length;
+        const curKey = ownedOrigin?.getAttribute?.('data-om-tab') || activeSessionViewTab;
+        const curIdx = tabDefs.indexOf(curKey);
+        const nextIdx = ((curIdx >= 0 ? curIdx : 0) + (ev.key === 'ArrowRight' ? 1 : -1) + tabDefs.length) % tabDefs.length;
         if (tabDefs[nextIdx] !== 'studio') switchSessionViewTab(tabDefs[nextIdx]);
-        tablist.querySelector?.(`[data-om-tab="${tabDefs[nextIdx]}"]`)?.focus?.();
+        const nextBtn = tablist.querySelector?.(`.om-st-tab[data-om-tab="${tabDefs[nextIdx]}"]`);
+        nextBtn?.focus?.({ preventScroll: true });
+        revealSessionTabIfOverflowing(tablist, nextBtn);
       });
 
       const moreWrap = document.createElement('div');
@@ -61819,6 +62010,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       bar.appendChild(moreWrap);
       tabsRoot.appendChild(bar);
       sessionTabsHostEl = bar;
+      if (typeof attachMagneticSegmentedGlider === 'function') {
+        attachMagneticSegmentedGlider(tablist, OM_OWNED_TAB_SELECTOR);
+      }
 
       const stage = document.createElement('div');
       stage.id = 'ag-om-session-views-stage';

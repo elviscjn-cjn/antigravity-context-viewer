@@ -1482,17 +1482,51 @@ function isAgSegButtonActive(btn) {
  *   测量到真实几何 (offsetWidth > 0) 后标记 data-glider-ready="true" 由 GPU 滑块接管；
  * - 严格先批量读 offsetLeft/offsetTop/offsetWidth/offsetHeight，再纯写 transform/opacity，零读写交错。
  */
+const AG_GENERIC_SEG_BUTTON_SELECTOR = 'button, [role="tab"], [role="radio"]';
+
+function resolveDefaultSegButtonSelector(containerEl) {
+  if (containerEl && containerEl.classList?.contains?.('om-st-tablist')) {
+    return '.om-st-tab[data-om-tab], .om-st-tab[data-om-view]';
+  }
+  return AG_GENERIC_SEG_BUTTON_SELECTOR;
+}
+
+function isOwnedOmSessionTabNode(containerEl, node) {
+  if (!containerEl || !containerEl.classList?.contains?.('om-st-tablist')) return true;
+  if (!node || node.nodeType !== 1) return false;
+  if (!node.classList?.contains?.('om-st-tab')) return false;
+  return Boolean(
+    typeof node.hasAttribute === 'function'
+      ? (node.hasAttribute('data-om-tab') || node.hasAttribute('data-om-view'))
+      : (node.getAttribute?.('data-om-tab') || node.getAttribute?.('data-om-view'))
+  );
+}
+
 function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts = {}) {
   if (!containerEl || containerEl.nodeType !== 1) return null;
+  const normalizedArgSel = typeof btnSelector === 'string' && btnSelector.trim() ? btnSelector.trim() : '';
+  const defaultSel = resolveDefaultSegButtonSelector(containerEl);
+  const requestedSel = (!normalizedArgSel || normalizedArgSel === 'button' || normalizedArgSel === AG_GENERIC_SEG_BUTTON_SELECTOR)
+    && containerEl.classList?.contains?.('om-st-tablist')
+    ? defaultSel
+    : (normalizedArgSel || defaultSel);
   const existing = (__agMagneticGliderMap && __agMagneticGliderMap.get(containerEl)) || containerEl.__agMagneticGlider || null;
   if (existing) {
+    if (
+      requestedSel
+      && requestedSel !== 'button'
+      && requestedSel !== AG_GENERIC_SEG_BUTTON_SELECTOR
+      && typeof existing.setButtonSelector === 'function'
+    ) {
+      existing.setButtonSelector(requestedSel);
+    }
     existing.sync(opts);
     return existing;
   }
   const ownerDoc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
   if (!ownerDoc || typeof ownerDoc.createElement !== 'function') return null;
 
-  const effBtnSel = typeof btnSelector === 'string' && btnSelector.trim() ? btnSelector.trim() : 'button';
+  let effBtnSel = requestedSel;
   const hasCustomActive = opts.activePill === false
     || Boolean(containerEl.matches?.(AG_MAGNETIC_CUSTOM_ACTIVE_CONTAINERS))
     || Boolean(containerEl.querySelector?.(AG_MAGNETIC_CUSTOM_ACTIVE_CHILD_SEL));
@@ -1509,6 +1543,10 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
     hoverPill.className = 'ag-seg-hover-pill';
     hoverPill.setAttribute('aria-hidden', 'true');
     hoverPill.setAttribute('data-hover-active', 'false');
+    hoverPill.style.width = '0px';
+    hoverPill.style.height = '0px';
+    hoverPill.style.transform = 'translate3d(0px, 0px, 0px)';
+    hoverPill.style.opacity = '0';
     const firstNode = containerEl.children?.[0] || containerEl.firstChild || null;
     if (opts.prependPill && firstNode && typeof containerEl.insertBefore === 'function') {
       containerEl.insertBefore(hoverPill, firstNode);
@@ -1524,6 +1562,10 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
       activePill = ownerDoc.createElement('span');
       activePill.className = 'ag-seg-active-pill';
       activePill.setAttribute('aria-hidden', 'true');
+      activePill.style.width = '0px';
+      activePill.style.height = '0px';
+      activePill.style.transform = 'translate3d(0px, 0px, 0px)';
+      activePill.style.opacity = '0';
       containerEl.appendChild(activePill);
     }
   }
@@ -1568,6 +1610,7 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
       && !isOverviewModeToggleExcludedNode(b)
       && !b.classList?.contains?.('ag-seg-hover-pill')
       && !b.classList?.contains?.('ag-seg-active-pill')
+      && isOwnedOmSessionTabNode(containerEl, b)
       && (b.parentElement === containerEl || !b.closest?.('[data-ag-magnetic-seg="true"]') || b.closest?.('[data-ag-magnetic-seg="true"]') === containerEl)
     ));
   }
@@ -1580,6 +1623,7 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
         cur.nodeType === 1
         && !cur.classList?.contains?.('ag-seg-hover-pill')
         && !cur.classList?.contains?.('ag-seg-active-pill')
+        && isOwnedOmSessionTabNode(containerEl, cur)
         && (typeof cur.matches === 'function' ? cur.matches(effBtnSel) : cur.tagName === 'BUTTON')
       ) {
         return cur;
@@ -1807,6 +1851,12 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
     sync,
     hoverButton: handleHoverButton,
     hideHover,
+    resolveButton: resolveButtonFromTarget,
+    setButtonSelector(nextSel) {
+      if (typeof nextSel === 'string' && nextSel.trim()) {
+        effBtnSel = nextSel.trim();
+      }
+    },
     destroy() {
       destroyed = true;
       if (deferredRafId != null && cancelRaf) {
@@ -1869,22 +1919,11 @@ function installMagneticSegmentedGliderDelegate(rootOrDoc) {
     try {
       const seg = findSegmentedContainerFromEvent(event);
       if (!seg) return;
-      const ctrl = attachMagneticSegmentedGlider(seg, 'button, [role="tab"], [role="radio"]');
+      const ctrl = attachMagneticSegmentedGlider(seg, resolveDefaultSegButtonSelector(seg));
       if (ctrl) {
-        let cur = event?.target || null;
-        while (cur && cur !== seg) {
-          if (
-            cur.nodeType === 1
-            && !cur.classList?.contains?.('ag-seg-hover-pill')
-            && !cur.classList?.contains?.('ag-seg-active-pill')
-            && typeof cur.matches === 'function'
-            && cur.matches('button, [role="tab"], [role="radio"]')
-          ) {
-            ctrl.hoverButton(cur);
-            break;
-          }
-          cur = cur.parentElement || null;
-        }
+        const btn = typeof ctrl.resolveButton === 'function' ? ctrl.resolveButton(event?.target) : null;
+        if (btn) ctrl.hoverButton(btn);
+        else if (ctrl.hoverPill?.getAttribute?.('data-hover-active') === 'true') ctrl.hideHover();
       }
     } catch { }
   };
@@ -1892,7 +1931,7 @@ function installMagneticSegmentedGliderDelegate(rootOrDoc) {
     try {
       const seg = findSegmentedContainerFromEvent(event);
       if (!seg) return;
-      const ctrl = attachMagneticSegmentedGlider(seg, 'button, [role="tab"], [role="radio"]');
+      const ctrl = attachMagneticSegmentedGlider(seg, resolveDefaultSegButtonSelector(seg));
       if (ctrl) queueMicrotask(() => ctrl.sync({ immediate: false }));
     } catch { }
   };
