@@ -45625,6 +45625,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let sidebarStatusCtrl = null;
   let codeBlockCollapseCtrl = null;
   let composerDraftsCtrl = null;
+  let lastKnownComposerDraftProjectId = '';
   let composerDraftPolicy = COMPOSER_DRAFTS_MOD?.normalizeDraftPolicy?.() || {};
   let draftPolicyState = '';
   async function saveDraftPolicy(payload) {
@@ -46744,6 +46745,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const editorId = owner && readExplicitDomSessionId(owner);
         if (editorId) return editorId;
         if (editorEl?.closest?.('.agy-home')) return '';
+        const liveLayout = typeof parseConversationLayout === 'function' ? parseConversationLayout() : null;
+        if (liveLayout?.focusedIsBlankPane) return '';
+        if (editorEl) {
+          const editorConvView = editorEl.closest?.('[data-testid="conversation-view"]');
+          if (!editorConvView) {
+            if (liveLayout?.hasBlankSplitPane) return '';
+            try {
+              const convViews = Array.from(document?.querySelectorAll?.('[data-testid="conversation-view"]') || []);
+              if (convViews.some((v) => v && v.isConnected !== false && Boolean(readExplicitDomSessionId(v)))) {
+                return '';
+              }
+            } catch { }
+          } else if (liveLayout?.hasBlankSplitPane && !readExplicitDomSessionId(editorConvView)) {
+            return '';
+          }
+        }
         if (
           typeof isHostHomePageVisible === 'function'
           && isHostHomePageVisible()
@@ -46759,9 +46776,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         ).trim();
       },
       getProjectId: () => {
-        const project = new URLSearchParams(window.location?.search || '').get('project');
-        return String(project || state?.scan?.session?.workspaceId || state?.scan?.session?.projectId
-          || state?.scan?.workspacePath || state?.scan?.projectPath || 'default').trim();
+        const urlProject = String(new URLSearchParams(window.location?.search || '').get('project') || '').trim();
+        const liveProject = String(
+          urlProject
+          || state?.scan?.session?.workspaceId
+          || state?.scan?.session?.projectId
+          || state?.scan?.workspacePath
+          || state?.scan?.projectPath
+          || ''
+        ).trim();
+        if (liveProject && liveProject !== 'default') {
+          lastKnownComposerDraftProjectId = liveProject;
+          return liveProject;
+        }
+        return lastKnownComposerDraftProjectId || 'default';
       },
       getMessageCount: (scopeKey) => {
         const scan = state?.scan;
@@ -73927,6 +73955,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       try { syncWindowControlsOverlay(); } catch { }
       try { syncSessionStatusPill({ skipAutoStatus: true }); } catch { }
       try { codeBlockCollapseCtrl?.notifyRouteChange?.(); } catch { }
+      try { composerDraftsCtrl?.syncScope?.(); } catch { }
       try {
         if (dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
           const liveSigNow = buildLiveDynamicBgHostSignal(String(id || ''));
@@ -73948,6 +73977,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       syncAuxContextBar();
       try { syncWindowControlsOverlay(); } catch { }
       try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+      try { composerDraftsCtrl?.syncScope?.(); } catch { }
     }
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
       const nowDomSweepMs = Date.now();
@@ -74038,6 +74068,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       const nextLayout = parseConversationLayout();
       if (resolveEffectiveRoute(nextLayout, false) !== state.route || nextLayout.layoutKey !== state.lastLayoutKey) {
         tick();
+      } else {
+        try { composerDraftsCtrl?.syncScope?.(); } catch { }
       }
     });
   };
