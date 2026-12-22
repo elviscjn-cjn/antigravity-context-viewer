@@ -687,7 +687,7 @@ const {
   font-size: 13px;
   font-weight: var(--ag-host-font-weight, 350);
   line-height: 1.45;
-  -webkit-font-smoothing: auto;
+  -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
   -webkit-app-region: no-drag;
@@ -727,7 +727,7 @@ b, strong { font-weight: 450; }
   --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, rgba(255, 255, 255, 0.04)));
   --ag-ns-switch-off: rgba(255, 255, 255, 0.16);
   --ag-ns-switch-off-border: rgba(255, 255, 255, 0.14);
-  --ag-ns-switch-on: #2f6feb;
+  --ag-ns-switch-on: var(--ag-host-accent, #2f6feb);
   --ag-ns-switch-on-border: rgba(96, 165, 250, 0.34);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--ag-host-border, #262626);
@@ -807,7 +807,7 @@ b, strong { font-weight: 450; }
   --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, #FFFFFF));
   --ag-ns-switch-off: rgba(15, 23, 42, 0.16);
   --ag-ns-switch-off-border: rgba(15, 23, 42, 0.14);
-  --ag-ns-switch-on: #1d4ed8;
+  --ag-ns-switch-on: var(--ag-host-accent, #1d4ed8);
   --ag-ns-switch-on-border: rgba(29, 78, 216, 0.28);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--ag-host-border, #E5E5E8);
@@ -1280,9 +1280,28 @@ svg[hidden] {
   gap: 6px;
 }
 
+.ag-ns-flat-tabs > .ag-seg-hover-pill {
+  border-radius: 999px;
+}
+
 .ag-ns-group {
   position: relative;
   margin: 0 0 20px;
+}
+
+@keyframes agNsSlideInRight {
+  from { opacity: 0.72; transform: translate3d(8px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes agNsSlideInLeft {
+  from { opacity: 0.72; transform: translate3d(-8px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="right"] {
+  animation: agNsSlideInRight 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="left"] {
+  animation: agNsSlideInLeft 130ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ag-ns-group.is-dropdown-open {
@@ -3083,8 +3102,7 @@ svg[hidden] {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(0, 0, 0, 0.56);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.62);
 }
 .ag-ac-modal-backdrop[hidden] {
   display: none !important;
@@ -3539,9 +3557,14 @@ svg[hidden] {
   .ag-ac-icon-btn.is-spinning svg,
   .ag-ns-btn.is-spinning svg,
   .ag-ac-pool-capsule.is-recharging-wait .ag-ac-pool-track,
-  .ag-ac-pool-fill {
+  .ag-ac-pool-fill,
+  .ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="right"],
+  .ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="left"],
+  .ag-cg-range::-webkit-slider-thumb,
+  .ag-ns-page input[type="range"]::-webkit-slider-thumb {
     transition: none !important;
     animation: none !important;
+    transform: none !important;
   }
   .ag-cp-bar-track[data-indeterminate="true"] .ag-cp-bar-fill {
     animation: none;
@@ -3898,33 +3921,53 @@ svg[hidden] {
   min-width: 110px;
   width: auto;
 }
-.ag-cg-range {
+.ag-cg-range,
+.ag-ns-page input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
   height: 5px;
   border-radius: 999px;
-  background: var(--ag-ns-bg-seg-track);
+  background: linear-gradient(
+    to right,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 0%,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) 100%
+  );
   outline: none;
   cursor: pointer;
   accent-color: var(--ag-ns-accent, var(--primary, #3274f6));
 }
-.ag-cg-range::-webkit-slider-thumb {
+.ag-cg-range::-webkit-slider-thumb,
+.ag-ns-page input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  background: var(--ag-ns-accent, var(--primary, #3274f6));
+  background: var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6)));
   border: 2px solid var(--ag-ns-bg-content);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   cursor: pointer;
-  transition: transform 120ms ease;
+  will-change: transform, box-shadow;
+  transform: scale(1);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
 }
-.ag-cg-range:not(:disabled)::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
+.ag-cg-range:not(:disabled):hover::-webkit-slider-thumb,
+.ag-cg-range:not(:disabled):focus-visible::-webkit-slider-thumb,
+.ag-ns-page input[type="range"]:not(:disabled):hover::-webkit-slider-thumb,
+.ag-ns-page input[type="range"]:not(:disabled):focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
 }
-.ag-cg-range:disabled {
+.ag-cg-range:not(:disabled):active::-webkit-slider-thumb,
+.ag-ns-page input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 34%, transparent), 0 1px 4px rgba(0, 0, 0, 0.38);
+}
+.ag-cg-range:disabled,
+.ag-ns-page input[type="range"]:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -8430,6 +8473,41 @@ svg[hidden] {
     control.focus({ preventScroll: true });
   }
 
+  function resolveSettingsRangeEnhancer() {
+    if (typeof enhanceRangeSliders === 'function') return enhanceRangeSliders;
+    if (typeof globalThis !== 'undefined' && typeof globalThis.enhanceRangeSliders === 'function') {
+      return globalThis.enhanceRangeSliders;
+    }
+    try {
+      if (typeof require === 'function') {
+        var fb = require('./ui-feedback.js');
+        if (fb && typeof fb.enhanceRangeSliders === 'function') return fb.enhanceRangeSliders;
+      }
+    } catch (e) { }
+    return null;
+  }
+
+  function resolveSettingsMagneticGlider() {
+    if (typeof attachMagneticSegmentedGlider === 'function') return attachMagneticSegmentedGlider;
+    if (typeof globalThis !== 'undefined' && typeof globalThis.attachMagneticSegmentedGlider === 'function') {
+      return globalThis.attachMagneticSegmentedGlider;
+    }
+    try {
+      if (typeof require === 'function') {
+        var fb = require('./ui-feedback.js');
+        if (fb && typeof fb.attachMagneticSegmentedGlider === 'function') return fb.attachMagneticSegmentedGlider;
+      }
+    } catch (e) { }
+    return null;
+  }
+
+  function syncSettingsRangeSliders(rootNode) {
+    var fn = resolveSettingsRangeEnhancer();
+    if (fn && rootNode) {
+      try { fn(rootNode); } catch (e) { }
+    }
+  }
+
   function initContextSettingsUI(root, callbacks) {
     var container = byId(root, 'ag-ns-root');
     if (!container || container.dataset?.agNsBound === '1') {
@@ -8606,7 +8684,12 @@ svg[hidden] {
           navigateFlatTab(tabId);
         }
       });
+      var attachFlatHover = resolveSettingsMagneticGlider();
+      if (attachFlatHover) {
+        try { attachFlatHover(flatTabsNav, '.ag-ns-flat-tab', { activePill: false }); } catch (e) { }
+      }
     }
+    syncSettingsRangeSliders(root);
 
     for (var fi = 0; fi < flatTabBtns.length; fi++) {
       (function (btn) {
@@ -9579,6 +9662,7 @@ svg[hidden] {
     for (var es = 0; es < extraSegs.length; es++) {
       syncSegSlider(extraSegs[es]);
     }
+    syncSettingsRangeSliders(root);
 
     // 太阳 / 月亮切换：显示的是当前真实生效的主题（跟随宿主时取宿主当前明暗），点击后切到相反的明暗
     var themeOrb = container.querySelector ? container.querySelector('#ag-ns-theme-orb') : null;
@@ -15850,6 +15934,7 @@ svg[hidden] {
                     var wInp = byId(root, 'ag-cg-weight-' + pk);
                     if (wInp) wInp.value = String(presets[val][pk]);
                   }
+                  syncSettingsRangeSliders(root);
                   onPatch({ colorPreset: val, weights: { ...presets[val] } });
                 } else if (val === 'custom') {
                   onPatch({ colorPreset: 'custom', weights: readCurrentWeightsFromDom() });
@@ -15931,6 +16016,7 @@ svg[hidden] {
         onReset();
       });
     }
+    syncSettingsRangeSliders(root);
   }
 
   function renderComposerGlowPage(root, data) {
@@ -16096,6 +16182,7 @@ svg[hidden] {
       intInp.setAttribute('aria-valuetext', intTxt);
     }
     if (intVal) intVal.textContent = intTxt;
+    syncSettingsRangeSliders(root);
 
     // 同步实时预览舞台主题、配置与启停态
     var previewStage = byId(root, 'ag-cg-preview-stage');
@@ -16257,9 +16344,16 @@ svg[hidden] {
       ? resolveFlatTabForSettings(root, o.subpage, o.targetId)
       : (o.view === 'hub' ? 'panel' : (FLAT_TAB_IDS.indexOf(prevActive) !== -1 ? prevActive : 'panel'));
 
+    var prevIdx = FLAT_TAB_IDS.indexOf(prevActive);
+    var nextIdx = FLAT_TAB_IDS.indexOf(nextFlatTab);
+    var slideDir = (prevActive !== nextFlatTab && prevIdx !== -1 && nextIdx !== -1)
+      ? (nextIdx > prevIdx ? 'right' : 'left')
+      : '';
+
     container.setAttribute('data-ag-ns-view', 'flat');
     container.setAttribute('data-ag-ns-active-subpage', nextFlatTab);
     container.setAttribute('data-ag-ns-flat-active', nextFlatTab);
+    if (slideDir) container.setAttribute('data-slide-dir', slideDir);
     if (pendingSettingsFocus.get(container)?.tab !== nextFlatTab) pendingSettingsFocus.delete(container);
 
     var headerHub = byId(root, 'ag-ns-header-hub');
@@ -16285,6 +16379,11 @@ svg[hidden] {
       var gFlat = g.getAttribute('data-ag-ns-flat-tab') || LEGACY_SUBPAGE_TO_FLAT_TAB[g.getAttribute('data-ag-ns-subpage') || ''] || 'panel';
       var shouldHide = (gFlat !== nextFlatTab);
       if (g.hidden !== shouldHide) g.hidden = shouldHide;
+      if (!shouldHide && slideDir) {
+        g.setAttribute?.('data-slide-dir', slideDir);
+      } else if (shouldHide) {
+        g.removeAttribute?.('data-slide-dir');
+      }
     }
 
     var flatTabsEl = byId(root, 'ag-ns-flat-tabs');
@@ -16536,6 +16635,14 @@ svg[hidden] {
       subpage: 'appearance',
       targetId: 'ag-ns-row-theme-mode',
       keywords: ['theme', 'dark', 'light', 'auto', '深色', '浅色', '暗色', '亮色', '跟随宿主', '主题', '日月']
+    });
+    add({
+      id: 'appearance.founderGoldTheme',
+      label: tx('starBadge.theme.rowTitle', '流光黑金限定外观'),
+      description: tx('starBadge.theme.rowDescLocked', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-founder-gold-theme',
+      keywords: ['gold', 'founder', 'star', 'badge', 'nameplate', '黑金', '流光金', '铭牌', '限定外观', '主题']
     });
     add({
       id: 'appearance.cliIconColorMode',

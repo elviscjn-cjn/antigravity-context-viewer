@@ -5077,7 +5077,9 @@
         return;
       }
       if (payload.sel != null) {
-        applyAction(`req:${payload.sel}`, { openDrawer: false });
+        st._lastProtoActionKey = `req:${payload.sel}`;
+        st._lastProtoActionTs = Date.now();
+        applyAction(`req:${payload.sel}`, { openDrawer: true });
         return;
       }
       if (payload.file) {
@@ -9685,6 +9687,7 @@
 
       const measured = [];
       let culledCount = 0;
+      const protoResizeQueue = [];
       const protoResizeIds = new Set();
       for (const cv of canvases) {
         const protoCardEl = cv.closest ? cv.closest('[data-fsp-proto="1"]:not(.fsp-sum)') : null;
@@ -9692,15 +9695,20 @@
           const cid = protoCardEl.getAttribute('data-fsp-id');
           if (cid && st.protoHandles[cid] && !protoResizeIds.has(cid)) {
             const cRect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : null;
+            const hasCRectBounds = Boolean(cRect && ((cRect.height > 0) || (cRect.top !== 0) || (cRect.bottom !== 0)));
+            if (canCull && st.isLiveResizing && hasCRectBounds && (cRect.bottom < visTop - 48 || cRect.top > visBottom + 48)) {
+              culledCount += 1;
+              continue;
+            }
             const crw = Math.round((cRect && cRect.width) || cv.clientWidth || 0);
             if (crw > 0 && Math.abs((cv.width || 0) - Math.round(crw * dpr)) > 2) {
               protoResizeIds.add(cid);
               const bx = st.lastBoxes[cid];
-              try {
-                if (typeof st.protoHandles[cid].resize === 'function') {
-                  st.protoHandles[cid].resize(bx ? bx.w : protoCardEl.clientWidth, bx ? bx.h : protoCardEl.clientHeight);
-                }
-              } catch { }
+              protoResizeQueue.push({
+                cid,
+                w: bx ? bx.w : protoCardEl.clientWidth,
+                h: bx ? bx.h : protoCardEl.clientHeight
+              });
             }
           }
           continue;
@@ -9716,6 +9724,13 @@
           continue;
         }
         measured.push({ cv, rw, rh });
+      }
+      for (const item of protoResizeQueue) {
+        try {
+          if (typeof st.protoHandles[item.cid]?.resize === 'function') {
+            st.protoHandles[item.cid].resize(item.w, item.h);
+          }
+        } catch { }
       }
       _currentDrawTipShown = false;
       for (const item of measured) {
@@ -11538,6 +11553,12 @@
 
       const existIdx = st.chain.findIndex((x) => x.k === k && x.v === v && x.filePath === selection.filePath);
       if (existIdx >= 0 && !fromSearch) {
+        if (!st.drawerOpen && (openDrawer === true || (FSP_RANK_MAP[k] || 1) >= 2)) {
+          st.chain = st.chain.slice(0, existIdx + 1);
+          st.drawerOpen = true;
+          notifyChanged();
+          return;
+        }
         if (existIdx === st.chain.length - 1 && !fromDrawer) {
           st.chain.pop();
           if (!st.chain.length && !st.winScope) { st.drawerOpen = false; st.isolate = false; }
@@ -11926,11 +11947,11 @@
         );
         if (shouldDeferThisCard) {
           deferredOffscreenEntries.push({ id, box, elCard });
-        } else if (!isLightResize || tierChanged || !elCard._fspKey || elCard._fspLastMode !== box.mode) {
+        } else if (!isLightResize || !elCard._fspKey) {
           elCard._fspLastMode = box.mode;
           paintCard(id, box);
           paintedPrimaryCount += 1;
-        } else if (st.protoHandles[id] && typeof st.protoHandles[id].resize === 'function') {
+        } else if (!isLightResize && st.protoHandles[id] && typeof st.protoHandles[id].resize === 'function') {
           try { st.protoHandles[id].resize(box.w, box.h); } catch { }
           paintedPrimaryCount += 1;
         } else {
@@ -12858,6 +12879,15 @@
         const fNode = target.closest?.('[data-fsp-f]');
         if (fNode && fNode.dataset.fspF) {
           e.stopPropagation();
+          if (
+            !inDr
+            && fNode.closest?.('[data-fsp-proto="1"]')
+            && st._lastProtoActionKey === fNode.dataset.fspF
+            && st._lastProtoActionTs
+            && (Date.now() - st._lastProtoActionTs) < 40
+          ) {
+            return;
+          }
           applyAction(fNode.dataset.fspF, { fromDrawer: inDr, shift: e.shiftKey, navSibling: fNode.dataset.fspSib === '1' });
           return;
         }
@@ -16461,19 +16491,30 @@
       return parts.join('');
     }
 
+    function snapshotVars01(el) {
+      const cs = getComputedStyle(el);
+      const cache = Object.create(null);
+      const keys = ['--line-2', '--card', '--lv1', '--lv2', '--lv3', '--lv4', '--cell-e', '--cell-s', '--t1', '--t2', '--t3', '--bad', '--ff', ...SEGS.map((s) => s.c)];
+      for (const k of keys) cache[k] = cs.getPropertyValue(k).trim();
+      return (k) => (k in cache ? cache[k] : cs.getPropertyValue(k).trim());
+    }
+
     function drawSpark(cv, pts, o) {
-      const r = cv.getBoundingClientRect();
+      const r = (o && o.rect) || cv.getBoundingClientRect();
       const W = r.width;
       const H = r.height;
       if (!W || !H) return;
+      const g = (o && o.g) || snapshotVars01(cv);
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+      const nextW = Math.round(W * dpr);
+      const nextH = Math.round(H * dpr);
+      if (cv.width !== nextW || cv.height !== nextH) {
+        cv.width = nextW;
+        cv.height = nextH;
+      }
       const x = cv.getContext('2d');
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(cv);
-      const g = (k) => cs.getPropertyValue(k).trim();
       const line = g('--line-2') || 'rgba(255,255,255,0.11)';
       const lv = (v) => stageOf01(o.d, v);
       const lc = (v) => g(lvVar(lv(v))) || '#338CED';
@@ -16566,10 +16607,10 @@
       const kpIdx = Number(cv.closest('.cell')?.dataset?.fspKp);
       if (KP_BRUSH_IDX.has(kpIdx)) {
         cv._brush = { kind: 'time', x0: 0, pw: W, t0: -90, t1: 0 };
-        cv.style.cursor = 'grab';
+        if (cv.style.cursor !== 'grab') cv.style.cursor = 'grab';
       } else {
         cv._brush = null;
-        cv.style.cursor = 'default';
+        if (cv.style.cursor !== 'default') cv.style.cursor = 'default';
       }
       x.fillStyle = g('--card') || '#151517';
       x.beginPath();
@@ -16581,23 +16622,27 @@
       x.fill();
     }
 
-    function drawCell(cell) {
+    function drawCell(cell, preRead) {
       const d = MET[cell.dataset.k];
       if (!d || !st.m) return;
       const pts = series01(d, st.m);
       const pr = st.probe && st.probe.k === d.k && pts.length ? Math.min(st.probe.idx, pts.length - 1) : null;
-      const cv = cell.querySelector('canvas');
-      if (cv) drawSpark(cv, pts, { probe: pr, d, sel: st.cell === d.k });
+      const cv = (preRead && preRead.cv) || cell.querySelector('canvas');
+      if (cv) drawSpark(cv, pts, { probe: pr, d, sel: st.cell === d.k, rect: preRead && preRead.rect, g: preRead && preRead.g });
       const dot = cell.querySelector('.cl i');
       const lp = pr != null ? pts[pr] : pts[pts.length - 1];
-      if (dot && lp) dot.style.setProperty('--tone', `var(${lvVar(stageOf01(d, lp.v))})`);
+      if (dot && lp) {
+        const nextTone = `var(${lvVar(stageOf01(d, lp.v))})`;
+        if (dot.style.getPropertyValue('--tone') !== nextTone) dot.style.setProperty('--tone', nextTone);
+      }
       const sb = cell.querySelector('[data-sub]');
       if (!sb) return;
       if (pr != null) {
-        sb.textContent = `R${pts[pr].i + 1} · ${d.pt(pts[pr].v)} · ${t('fsp.c01.stagePrefix')}${stageOf01(d, pts[pr].v)}`;
+        const nextTxt = `R${pts[pr].i + 1} · ${d.pt(pts[pr].v)} · ${t('fsp.c01.stagePrefix')}${stageOf01(d, pts[pr].v)}`;
+        if (sb.textContent !== nextTxt) sb.textContent = nextTxt;
         sb.classList.add('pr');
       } else {
-        sb.textContent = sb.dataset.o;
+        if (sb.textContent !== sb.dataset.o) sb.textContent = sb.dataset.o;
         sb.classList.toggle('pr', sb.dataset.p === '1');
       }
     }
@@ -16628,22 +16673,26 @@
       return `${turn ? turn.id : 'R' + q.n}${__AG_TR__(null," 写入"," 写入","Info")}`;
     }
 
-    function drawGrid() {
-      const box = cardEl.querySelector('[data-grid]');
+    function drawGrid(preRead) {
+      const box = (preRead && preRead.box) || cardEl.querySelector('[data-grid]');
       if (!box || !st.m) return;
       const cv = box.querySelector('canvas');
-      const R = box.getBoundingClientRect();
+      if (!cv) return;
+      const R = (preRead && preRead.rect) || box.getBoundingClientRect();
       const W = R.width;
       const H = R.height;
       if (!W || !H) return;
+      const g = (preRead && preRead.g) || snapshotVars01(box);
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+      const nextW = Math.round(W * dpr);
+      const nextH = Math.round(H * dpr);
+      if (cv.width !== nextW || cv.height !== nextH) {
+        cv.width = nextW;
+        cv.height = nextH;
+      }
       const x = cv.getContext('2d');
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(box);
-      const g = (k) => cs.getPropertyValue(k).trim();
       const cf = gridCfg(st.tier);
       const N = cf.rows * cf.cols;
       const unit = winK() / N;
@@ -16663,7 +16712,7 @@
       const headI = used > 0 ? Math.min(N - 1, Math.ceil(used / unit) - 1) : -1;
       st.grid = { cf, N, unit, X0, cw, ch, W, H, headI, wC, hC };
       cv._brush = { kind: 'mem', cols: cf.cols, rows: cf.rows, unit, limitK: Math.max(1, Math.round(st.norm.budget / 1000)), nCells: cf.n, x0: X0, y0: 0, pw: Math.max(1, W - X0), ph: H };
-      cv.style.cursor = 'grab';
+      if (cv.style.cursor !== 'grab') cv.style.cursor = 'grab';
 
       for (let i = 0; i < N; i++) {
         const r = Math.floor(i / cf.cols);
@@ -16827,6 +16876,21 @@
         `<div class="tp-d">${rk(k0)}–${rk(k1)} · ${escHtml(s.name)} (${escHtml(writeOf(m, cat, k0))}).</div>`;
     }
 
+    function redrawAllCanvases01() {
+      const cells = Array.from(cardEl.querySelectorAll('.cell'));
+      const sharedG = snapshotVars01(cardEl);
+      const cellReads = cells.map((cell) => {
+        const cv = cell.querySelector('canvas');
+        return { cell, cv, rect: cv ? cv.getBoundingClientRect() : null };
+      });
+      const gridBox = cardEl.querySelector('[data-grid]');
+      const gridRect = gridBox ? gridBox.getBoundingClientRect() : null;
+      for (const item of cellReads) {
+        drawCell(item.cell, { cv: item.cv, rect: item.rect, g: sharedG });
+      }
+      if (gridBox) drawGrid({ box: gridBox, rect: gridRect, g: sharedG });
+    }
+
     function render() {
       const rect = container.getBoundingClientRect();
       st.w = Math.round(rect.width || container.clientWidth || st.opts.width || 1040);
@@ -16847,8 +16911,20 @@
         cardEl.innerHTML = h;
       }
       if (changed) { void cardEl.offsetWidth; cardEl.classList.add('swap'); }
-      cardEl.querySelectorAll('.cell').forEach((cell) => drawCell(cell));
-      drawGrid();
+      redrawAllCanvases01();
+    }
+
+    function resizeOnly01(wArg, hArg) {
+      const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1040);
+      const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+      const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf01(nextW, nextH));
+      if (st.m && st.tier === nextTier && nextTier !== 'XS' && nextTier !== 'XL' && cardEl.firstChild) {
+        st.w = nextW;
+        st.h = nextH;
+        redrawAllCanvases01();
+        return;
+      }
+      render();
     }
 
     const onPointerMove = (e) => {
@@ -17086,7 +17162,7 @@
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
     if (typeof window !== 'undefined') {
-      window.addEventListener('pointermove', onWinPointerMove);
+      window?.addEventListener?.('pointermove', onWinPointerMove);
       window.addEventListener('pointerup', onWinPointerUp);
       window.addEventListener('pointercancel', onWinPointerUp);
     }
@@ -17103,7 +17179,7 @@
         if (nextLiveData !== undefined) st.norm = normalizeLiveData(nextLiveData, t);
         render();
       },
-      resize: render,
+      resize: resizeOnly01,
       tickLive(pulse) {
         const p = Number.isFinite(pulse) ? pulse : 0.5;
         const cvGrid = cardEl.querySelector('canvas[data-fsp-v="ctxmap"]');
@@ -17152,7 +17228,7 @@
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
         if (typeof window !== 'undefined') {
-          window.removeEventListener('pointermove', onWinPointerMove);
+          window?.removeEventListener?.('pointermove', onWinPointerMove);
           window.removeEventListener('pointerup', onWinPointerUp);
           window.removeEventListener('pointercancel', onWinPointerUp);
         }
@@ -17634,11 +17710,12 @@
         x.stroke();
         x.setLineDash([]);
       }
+      const isSinglePulse = n === 1;
       const per = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / 3))));
       const gN = Math.ceil(n / per);
-      const stW = pw / gN;
-      const bw = Math.max(1, Math.min(10, Math.floor(stW) - 1));
-      const pad = (stW - bw) / 2;
+      const stW = isSinglePulse ? 0 : pw / gN;
+      const bw = isSinglePulse ? Math.min(28, Math.max(12, Math.round(pw * 0.08))) : Math.max(1, Math.min(10, Math.floor(stW) - 1));
+      const pad = isSinglePulse ? Math.round(Math.min(24, Math.max(8, (pw - bw) * 0.1))) : (stW - bw) / 2;
       const fFn = (FL[st.filter] || FL.all).f;
       const bars = Array.from({ length: gN }, (_, k) => {
         const sl = R.slice(k * per, (k + 1) * per);
@@ -17660,6 +17737,29 @@
           live: sl.some((r) => r.live)
         };
       });
+      let singleSummary = null;
+      if (isSinglePulse && R[0] && bars[0]) {
+        const sq = R[0];
+        const sb = bars[0];
+        const costPart = Number.isFinite(sq.cost) && sq.cost > 0 ? usd(sq.cost, 3) : t('fsp.unpriced');
+        const durPart = Number.isFinite(sq.dur) && sq.dur > 0 ? sec(sq.dur) : '';
+        singleSummary = durPart ? `R${sq.n} · ${costPart} · ${durPart}` : `R${sq.n} · ${costPart}`;
+        x.save();
+        x.strokeStyle = hexRgba(sb.color || '#338CED', 0.36);
+        x.lineWidth = 0.75;
+        x.setLineDash([3, 3]);
+        x.beginPath();
+        x.moveTo(sb.x + sb.w, sb.upY + 0.5);
+        x.lineTo(x0 + pw, sb.upY + 0.5);
+        x.stroke();
+        x.setLineDash([]);
+        x.font = `400 9px ${FF}`;
+        x.textAlign = 'left';
+        x.textBaseline = 'alphabetic';
+        x.fillStyle = g('--t2') || '#A6A7AE';
+        x.fillText(singleSummary, Math.min(x0 + pw - 4, sb.x + sb.w + 8), Math.max(topLane + 10, Math.min(mid - 3, sb.upY + 4)));
+        x.restore();
+      }
       const G = (st.pg = { W, H, x0, pw, st: stW, per, gN, mid, up, dn, topLane, bars, selBox: null, hoverBox: null, rangeBox: null });
       cv._pulseGeom = {
         x0,
@@ -17667,6 +17767,7 @@
         upMaxH: up,
         dnMaxH: dn,
         axisLabels,
+        singleSummary,
         bars: bars.map((b) => ({ costUSD: b.cost, costPx: b.upH, durSec: b.dur, durPx: b.dnH, x: b.x, w: b.w, upY: b.upY }))
       };
       cv._brush = { kind: 'req', x0, pw, st: Math.max(1, stW), per, nMin: R[0]?.n || 1, nMax: R[R.length - 1]?.n || n, bars };
@@ -18014,7 +18115,7 @@
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
     if (typeof window !== 'undefined') {
-      window.addEventListener('pointermove', onWinPointerMove);
+      window?.addEventListener?.('pointermove', onWinPointerMove);
       window.addEventListener('pointerup', onWinPointerUp);
       window.addEventListener('pointercancel', onWinPointerUp);
     }
@@ -18057,7 +18158,7 @@
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
         if (typeof window !== 'undefined') {
-          window.removeEventListener('pointermove', onWinPointerMove);
+          window?.removeEventListener?.('pointermove', onWinPointerMove);
           window.removeEventListener('pointerup', onWinPointerUp);
           window.removeEventListener('pointercancel', onWinPointerUp);
         }
@@ -18429,13 +18530,23 @@
       const H = cv.clientHeight;
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       if (!W || !H) return;
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      const axEl03 = cardEl.querySelector('.ax');
+      const cvR03 = (axEl03 && typeof cv.getBoundingClientRect === 'function') ? cv.getBoundingClientRect() : null;
+      const axRct03 = (axEl03 && typeof axEl03.getBoundingClientRect === 'function') ? axEl03.getBoundingClientRect() : null;
+      const cs = getComputedStyle(cardEl);
+      const varCache = Object.create(null);
+      const varKeys = ['--track', '--line', '--line-2', '--sel', '--t1', '--t2', '--t3', '--lv1', '--lv2', '--lv3', '--lv4', '--c-inj', '--c-msg', ...CATS.map((c) => c.v)];
+      for (const k of varKeys) varCache[k] = cs.getPropertyValue(k).trim();
+      const g = (k) => (k in varCache ? varCache[k] : cs.getPropertyValue(k).trim());
+      const nextW = Math.round(W * dpr);
+      const nextH = Math.round(H * dpr);
+      if (cv.width !== nextW || cv.height !== nextH) {
+        cv.width = nextW;
+        cv.height = nextH;
+      }
       const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(cardEl);
-      const g = (k) => cs.getPropertyValue(k).trim();
       const { nar, x0: baseX0, FW, pw: basePw } = dims(W);
       x.font = '10px "Cascadia Mono", Consolas, monospace';
       const ttftLabelW = Math.ceil(x.measureText(t('fsp.col.ttft') || 'TTFT').width || 0);
@@ -18462,15 +18573,12 @@
       const hasComp = Boolean(!singleDimKey && n > 0 && P.some((r) => r.comp));
       const summaryRowH = !AX.full && n ? 18 : 0;
       const yLim = !n ? 9 : (AX.full ? (hasComp ? 24 : 21) : (hasComp ? 36 : 21));
-      const axEl03 = cardEl.querySelector('.ax');
       const getAxSafeRight = (bandCenterY) => {
         let maxR = x0 + pw - 2;
-        if (axEl03 && typeof cv.getBoundingClientRect === 'function') {
-          const cvR = cv.getBoundingClientRect();
-          const axRct = axEl03.getBoundingClientRect();
-          const axLocalLeft = axRct.left - cvR.left;
-          const axOverlaps = axRct.top < cvR.top + bandCenterY + 6 && axRct.bottom > cvR.top + bandCenterY - 6;
-          if (axRct.width > 0 && cvR.width > 0 && axOverlaps && axLocalLeft > x0 + 36) {
+        if (cvR03 && axRct03) {
+          const axLocalLeft = axRct03.left - cvR03.left;
+          const axOverlaps = axRct03.top < cvR03.top + bandCenterY + 6 && axRct03.bottom > cvR03.top + bandCenterY - 6;
+          if (axRct03.width > 0 && cvR03.width > 0 && axOverlaps && axLocalLeft > x0 + 36) {
             maxR = Math.min(maxR, Math.floor(axLocalLeft) - 6);
           }
         }
@@ -18595,7 +18703,11 @@
 
       const G = (st.pg = { W, H, x0, pw, FW, yLim, yb, H1, tY, oY, TT, OT, yThr, ax: AX, per, gN, st: 0, bars: [], selBox: null, hoverBox: null, rangeBox: null, ba: -1, bb: -1, sk: -1, hk: -1, fc: null, singleDimKey });
       if (FW && !singleDimKey) drawForecast(x, g, G, Yc, big);
-      if (!n) return;
+      if (!n) {
+        cv._trendAxisLabels = [];
+        cv._singleReqGeom = null;
+        return;
+      }
 
       const single = n === 1;
       let stW = 0;
@@ -18631,6 +18743,11 @@
         }
         return { k, x: bx, w: bw, topY, botY: yb, h, ttY: tY - ttH, ttH, oTop: oY - oH, oH, thH, q, a: sl[0].n, b: sl[sl.length - 1].n, live: sl.some((r) => r.live), comp: slComps.length ? slComps[slComps.length - 1].r : null, comps: slComps };
       }));
+      cv._trendBarStats = {
+        totalBars: bars.length,
+        nonZeroBars: bars.filter((b) => b.h > 0).length,
+        growComplete: true
+      };
 
       const B = st.brush;
       let ba = -1;
@@ -18807,17 +18924,32 @@
       cv._compLabels = trendCompLabels;
       cv._trendGeom = { yLim, yb, hasComp };
       const lb = bars[gN - 1];
+      const lbCenterX = lb.x + lb.w / 2;
       x.globalAlpha = lb.live ? breath : 1;
       x.fillStyle = g('--t1') || '#ECECEF';
       x.beginPath();
-      x.arc(lb.x + lb.w / 2, lb.topY - 4.5, 2.25, 0, Math.PI * 2);
+      x.arc(lbCenterX, lb.topY - 4.5, 2.25, 0, Math.PI * 2);
       x.fill();
       x.globalAlpha = 1;
+      if (single) {
+        cv._trendAxisLabels = ['R1'];
+        cv._singleReqGeom = {
+          centerX: lbCenterX,
+          mainCenterX: lbCenterX,
+          ttftCenterX: lbCenterX,
+          outCenterX: lbCenterX,
+          labelCenterX: lbCenterX,
+          dotX: lbCenterX
+        };
+      } else {
+        cv._trendAxisLabels = [`R${P[0].n}`, `R${P[n - 1].n}`];
+        cv._singleReqGeom = null;
+      }
       if (big) {
         x.font = `400 9.5px ${FF}`;
         x.textBaseline = 'alphabetic';
         x.fillStyle = g('--t3') || '#6F7079';
-        if (single) { x.textAlign = 'center'; x.fillText('R1', lb.x + lb.w / 2, H - 3); }
+        if (single) { x.textAlign = 'center'; x.fillText('R1', lbCenterX, H - 3); }
         else { x.textAlign = 'left'; x.fillText(`R${P[0].n}`, x0, H - 3); x.textAlign = 'right'; x.fillText(`R${P[n - 1].n}`, x0 + pw, H - 3); }
       }
       if (G.rangeBox) {
@@ -19045,7 +19177,7 @@
     cardEl.addEventListener('click', onClick);
     cardEl.addEventListener('keydown', onKeyDown);
     if (typeof window !== 'undefined') {
-      window.addEventListener('pointermove', onWinPointerMove);
+      window?.addEventListener?.('pointermove', onWinPointerMove);
       window.addEventListener('pointerup', onWinPointerUp);
       window.addEventListener('pointercancel', onWinPointerUp);
     }
@@ -19062,7 +19194,18 @@
         if (nextLiveData !== undefined) st.norm = normalizeLiveData(nextLiveData, t);
         render();
       },
-      resize: render,
+      resize(wArg, hArg) {
+        const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1060);
+        const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+        const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf03(nextW, nextH));
+        if (st.tier === nextTier && nextTier !== 'XS' && cardEl.querySelector('canvas[data-tr]')) {
+          st.w = nextW;
+          st.h = nextH;
+          drawTrend();
+          return;
+        }
+        render();
+      },
       tickLive(pulse) {
         const cv = cardEl.querySelector('canvas[data-tr]');
         const G = st.pg;
@@ -19103,7 +19246,7 @@
         cardEl.removeEventListener('click', onClick);
         cardEl.removeEventListener('keydown', onKeyDown);
         if (typeof window !== 'undefined') {
-          window.removeEventListener('pointermove', onWinPointerMove);
+          window?.removeEventListener?.('pointermove', onWinPointerMove);
           window.removeEventListener('pointerup', onWinPointerUp);
           window.removeEventListener('pointercancel', onWinPointerUp);
         }
@@ -20967,7 +21110,7 @@
     inst.el.addEventListener('click', onElClick);
     inst.el.addEventListener('input', onElInput);
     inst.el.addEventListener('keydown', onElKeyDown);
-    window.addEventListener('pointermove', onWinPointerMove);
+    window?.addEventListener?.('pointermove', onWinPointerMove);
     window.addEventListener('pointerup', endBrush04);
     window.addEventListener('pointercancel', endBrush04);
 
@@ -21037,7 +21180,7 @@
         inst.el.removeEventListener('click', onElClick);
         inst.el.removeEventListener('input', onElInput);
         inst.el.removeEventListener('keydown', onElKeyDown);
-        window.removeEventListener('pointermove', onWinPointerMove);
+        window?.removeEventListener?.('pointermove', onWinPointerMove);
         window.removeEventListener('pointerup', endBrush04);
         window.removeEventListener('pointercancel', endBrush04);
         if (inst.tipEl && inst.tipEl.parentNode) inst.tipEl.parentNode.removeChild(inst.tipEl);

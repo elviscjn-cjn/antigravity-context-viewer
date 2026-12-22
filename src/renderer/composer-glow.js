@@ -2294,6 +2294,9 @@
       if (disposed) return;
       if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
       instState.geometryDirty = true;
+      if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true' && !isVisibleOrActivating()) {
+        return;
+      }
       rebindEditorObserver();
       rebindLayoutResizeObservers();
       if (isVisibleOrActivating()) {
@@ -2311,6 +2314,10 @@
       resizeObserver = new ResizeObserverCtor(() => {
         if (disposed) return;
         if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
+        if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true' && !isVisibleOrActivating()) {
+          instState.geometryDirty = true;
+          return;
+        }
         if (resizeSyncRafId !== null) {
           resizeSyncPending = true;
           return;
@@ -2457,7 +2464,7 @@
     };
     const scheduleIdleSleepTimer = (delayMs = COMPOSER_GLOW_DEEP_SLEEP_MS) => {
       clearIdleSleepTimer();
-      if (disposed || !config.enabled || isDocumentHidden()) return;
+      if (disposed || isDocumentHidden()) return;
       const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
       if (typeof setTimeoutFn !== 'function') return;
       const scheduledAt = getNowMs();
@@ -2782,9 +2789,9 @@
     }
 
     function onUserActivityWake(e) {
-      if (disposed || !config.enabled || isDocumentHidden()) return;
+      if (disposed || isDocumentHidden()) return;
       touchUserInteraction();
-      if (isHostOverlayBlocking()) return;
+      if (!config.enabled || isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
@@ -2800,12 +2807,12 @@
     }
 
     function onPointerActivityWake() {
-      if (disposed || !config.enabled || isDocumentHidden()) return;
+      if (disposed || isDocumentHidden()) return;
       const now = getNowMs();
       if (!idleSleeping && (now - lastPointerWakeMs) < 500) return;
       lastPointerWakeMs = now;
       touchUserInteraction(now);
-      if (isHostOverlayBlocking()) return;
+      if (!config.enabled || isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
@@ -2894,13 +2901,12 @@
         enterIdleSleep();
         for (const inst of instances.values()) inst.forceStopAndHide();
       } else {
+        touchUserInteraction();
         if (!config.enabled) {
-          clearIdleSleepTimer();
           clearBlurCheckTimer();
           cancelLoop();
           return;
         }
-        touchUserInteraction();
         syncTargets();
         for (const inst of instances.values()) inst.markDirtyAndSync();
         wake('visibility_visible');
@@ -3076,10 +3082,8 @@
 
       if (isDocumentHidden()) {
         enterIdleSleep();
-      } else if (config.enabled) {
-        touchUserInteraction();
       } else {
-        clearIdleSleepTimer();
+        touchUserInteraction();
       }
 
       syncTargets();

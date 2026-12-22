@@ -3592,6 +3592,8 @@
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 13px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       user-select: text;
     }
     #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-bottom {
@@ -3609,6 +3611,8 @@
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 13px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       user-select: text;
     }
     [data-ag-compact-overview="true"][data-ag-ov-has-tail="false"] > #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-bottom {
@@ -3738,6 +3742,7 @@
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
       line-height: 1.42;
+      -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       user-select: text;
@@ -5964,6 +5969,8 @@
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 11.5px;
       line-height: 1.2;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       font-variant-numeric: tabular-nums;
       -webkit-app-region: no-drag;
       user-select: none;
@@ -6147,6 +6154,8 @@
       background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #232429)));
       color: var(--ag-host-fg, #f3f4f6);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(96, 165, 250, 0.14);
       pointer-events: auto;
       user-select: none;
@@ -7531,6 +7540,15 @@
         rootEl.setAttribute('aria-label', 'Context and quota compact view');
       }
       setAttrIfChanged(rootEl, 'data-card-layout', target.isCardLayout ? 'true' : 'false');
+      try {
+        const winRef = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (rootEl.style?.setProperty && doc?.body && typeof winRef?.getComputedStyle === 'function') {
+          const bodyFont = String(winRef.getComputedStyle(doc.body)?.fontFamily || '').trim();
+          if (bodyFont && String(rootEl.style.getPropertyValue?.('--ag-host-font-family') || '').trim() !== bodyFont) {
+            rootEl.style.setProperty('--ag-host-font-family', bodyFont);
+          }
+        }
+      } catch { }
 
       if (needsAttach) {
         removeDuplicateInstances(rootEl);
@@ -9169,6 +9187,7 @@
       render,
       ensureRootMounted,
       setAutoOpenOverview,
+      getHostElement: () => (rootEl && rootEl.isConnected ? rootEl : null),
       nudgeRemount: scheduleFastRemountBurst,
       openContextItem: openContextFileItem,
       closeContextItem: closeContextFileViewer,
@@ -10032,6 +10051,8 @@
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       box-sizing: border-box;
       --ag-dms-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #1b1d22));
       --ag-dms-card: var(--ag-panel-card, var(--ag-host-card, #22252c));

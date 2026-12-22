@@ -693,7 +693,7 @@
     }
     .ag-se-card[data-theme="light"] .ag-se-text-input { border-color: rgba(15, 23, 42, 0.14); background: #ffffff; }
     .ag-se-slider-row { display: flex; align-items: center; gap: 10px; }
-    .ag-se-slider-row input[type="range"] { flex: 1 1 auto; accent-color: var(--se-accent); cursor: pointer; }
+    .ag-se-slider-row input[type="range"] { flex: 1 1 auto; --ag-range-accent: var(--se-accent); accent-color: var(--se-accent); cursor: pointer; }
     .ag-se-slider-val { font-size: 11.5px; font-weight: 450; color: var(--se-accent); min-width: 34px; text-align: right; }
     .ag-se-brand-row {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -1552,6 +1552,14 @@
 
       backdrop.appendChild(card);
       sr.appendChild(backdrop);
+      if (typeof ensureUiFeedbackStyles === 'function') {
+        try { ensureUiFeedbackStyles(sr); } catch { }
+      } else if (typeof globalThis?.enhanceRangeSliders === 'function') {
+        try { globalThis.enhanceRangeSliders(sr); } catch { }
+      }
+      if (typeof enhanceRangeSliders === 'function') {
+        try { enhanceRangeSliders(sr); } catch { }
+      }
       (doc.body || doc.documentElement)?.appendChild?.(modalHost);
 
       const q = (id) => sr.querySelector(`#${id}`);

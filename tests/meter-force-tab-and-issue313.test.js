@@ -1238,7 +1238,7 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
         const formEl = document.getElementById('main-composer-form');
         const discoveredGlowShells = window.AGComposerGlow.discoverComposerShells(document, window);
         const glowTargetIsOuter = discoveredGlowShells.length === 1 && discoveredGlowShells[0] === mainComp && !discoveredGlowShells.includes(formEl);
-        const dynBgOverflowHidden = compCs.overflow === 'hidden' || (compCs.overflowX === 'hidden' && compCs.overflowY === 'hidden');
+        const dynBgOverflowVisibleClipped = (compCs.overflow === 'visible' || (compCs.overflowX === 'visible' && compCs.overflowY === 'visible')) && compCs.backgroundClip === 'padding-box';
         const decorEl = document.getElementById('host-top-wave-decor');
 
         return {
@@ -1250,7 +1250,7 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
           editorToToolbarGapPx: tbRect.top - edRect.bottom,
           layerClipPath,
           glowTargetIsOuter,
-          dynBgOverflowHidden,
+          dynBgOverflowVisibleClipped,
           decorNotCleared: !decorEl.hasAttribute('data-ag-dynbg-inner-clear'),
           compRect: { x: compRect.left, y: compRect.top, width: compRect.width, height: compRect.height }
         };
@@ -1264,7 +1264,7 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
     assert.ok(composerCheck.editorToToolbarGapPx >= 8, `editorEl 与底部工具栏间距应 >= 8px，实测 ${composerCheck.editorToToolbarGapPx}px`);
     assert.match(composerCheck.layerClipPath, /^inset\(.+round\s+.+\)$/, `.ag-typing-fx-layer 必须施加圆角 clip-path，实测: ${composerCheck.layerClipPath}`);
     assert.equal(composerCheck.glowTargetIsOuter, true, '四色流光必须贴合最外层圆角 .surface-composer 而非缩进子容器 form');
-    assert.equal(composerCheck.dynBgOverflowHidden, true, '动态背景激活时 .surface-composer 必须 overflow: hidden 防止装饰波浪溢框');
+    assert.equal(composerCheck.dynBgOverflowVisibleClipped, true, '动态背景激活时 .surface-composer 必须保持 overflow: visible + background-clip: padding-box 防止裁切 @ / / 弹窗并隔离背景溢出');
     assert.equal(composerCheck.decorNotCleared, true, '动态背景不得粗暴透明化宿主自带装饰层');
 
     // 像素级零溢出验证：截取输入框及上方 20px 外侧带，检查输入框顶边上方 14px 处外侧背景像素无波浪色带与红橙粒子溢出

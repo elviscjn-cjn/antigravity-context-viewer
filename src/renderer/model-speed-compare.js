@@ -6,7 +6,7 @@
  */
 (function (rootScope) {
   const STYLE_ID = 'ag-model-speed-compare-styles';
-  const STYLE_VERSION = '3.1.1';
+  const STYLE_VERSION = '3.1.2';
   const COMPACT_BREAKPOINT_PX = 760;
 
   // 高辨识度柔和现代数据可视化色系，严格避开紫色字面量
@@ -3413,8 +3413,44 @@
     .ag-spd-chart { display:block; width:100%; overflow:visible; color:var(--spd-text-sec) }
     .ag-spd-chart text { font-size: 11.5px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); fill:currentColor; pointer-events:none }
     .ag-spd-chart [data-series] { cursor:pointer }
-    .ag-spd-range { appearance:none; flex:1; min-width:120px; height:8px; border-radius:9px; margin:12px 6px; cursor:pointer; touch-action:none; background:linear-gradient(to right,#10b981 var(--pct),var(--spd-border-hover) var(--pct)) }
-    .ag-spd-range::-webkit-slider-thumb { appearance:none; width:18px; height:18px; background:white; border-radius:50%; border:3px solid #10b981; box-shadow:0 1px 6px #0003; cursor:ew-resize }
+    .ag-spd-range {
+      -webkit-appearance:none;
+      appearance:none;
+      flex:1;
+      min-width:120px;
+      height:8px;
+      border-radius:9px;
+      margin:12px 6px;
+      outline:none;
+      cursor:pointer;
+      touch-action:none;
+      --ag-range-accent:#10b981;
+      --ag-range-track-bg:var(--spd-border-hover);
+      background:linear-gradient(to right,#10b981 var(--ag-range-pct,var(--pct,0%)),var(--spd-border-hover) var(--ag-range-pct,var(--pct,0%)));
+    }
+    .ag-spd-range::-webkit-slider-thumb {
+      -webkit-appearance:none;
+      appearance:none;
+      width:18px;
+      height:18px;
+      background:#ffffff;
+      border-radius:50%;
+      border:3px solid #10b981;
+      box-shadow:0 1px 6px rgba(0,0,0,0.22);
+      cursor:ew-resize;
+      will-change:transform,box-shadow;
+      transform:scale(1);
+      transition:transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+    }
+    .ag-spd-range:not(:disabled):hover::-webkit-slider-thumb,
+    .ag-spd-range:not(:disabled):focus-visible::-webkit-slider-thumb {
+      transform:scale(1.18);
+      box-shadow:0 0 0 4px rgba(16,185,129,0.26), 0 2px 6px rgba(0,0,0,0.32);
+    }
+    .ag-spd-range:not(:disabled):active::-webkit-slider-thumb {
+      transform:scale(1.08);
+      box-shadow:0 0 0 5px rgba(16,185,129,0.34), 0 1px 4px rgba(0,0,0,0.35);
+    }
     .ag-spd-stage output { font-weight:500; min-width:84px; color:var(--accent); font-size:16px; text-align:right }
     .ag-spd-stage .ag-spd-bar-fill { background:var(--c); clip-path:inset(0 var(--right,0%) 0 var(--left,0%) round 9px) }
     .ag-spd-stage .ag-spd-mini { padding:10px 2px; border-bottom:1px solid var(--spd-border); overflow-wrap:anywhere }
@@ -5651,7 +5687,10 @@
       const syncVisual = (rawValue, displayValue) => {
         const clampedRaw = Math.max(minVal, Math.min(maxVal, Number(rawValue)));
         const pct = Math.max(0, Math.min(100, ((clampedRaw - minVal) / span) * 100));
-        input.style.setProperty('--pct', `${pct.toFixed(3)}%`);
+        const pctCss = `${Number(pct.toFixed(3))}%`;
+        input.style.setProperty('--pct', pctCss);
+        input.style.setProperty('--ag-range-pct', pctCss);
+        input.setAttribute?.('data-ag-range-enhanced', 'true');
         if (outEl) outEl.textContent = formatOut(displayValue);
       };
 
@@ -5723,6 +5762,12 @@
 
       const initVal = Math.max(minVal, Math.min(maxVal, snapVal(state[key])));
       update(initVal, { fromInput: false });
+      const enhanceFn = (typeof enhanceRangeSliders === 'function' && enhanceRangeSliders)
+        || globalThis?.enhanceRangeSliders
+        || null;
+      if (enhanceFn) {
+        try { enhanceFn(input); } catch { }
+      }
       return update;
     }
 

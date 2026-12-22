@@ -603,7 +603,7 @@
       const sr = host.attachShadow({ mode: 'open' });
       const style = doc.createElement('style');
       style.textContent = `
-        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        * { box-sizing: border-box; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
         :host {
           display: flex; flex-direction: column; width: 100%; height: 100%;
           color-scheme: dark;
