@@ -968,7 +968,6 @@
 
 :host([data-founder-gold-theme="true"]) .panel-header-bar,
 [data-founder-gold-theme="true"] .panel-header-bar {
-  position: relative;
   overflow: hidden;
   border-bottom-color: var(--ag-founder-gold-border-soft) !important;
   background-image: linear-gradient(135deg, rgba(245, 196, 81, 0.10) 0%, rgba(24, 21, 15, 0.04) 55%, rgba(212, 155, 42, 0.08) 100%) !important;

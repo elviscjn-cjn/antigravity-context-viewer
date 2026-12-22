@@ -13406,12 +13406,6 @@
         fspPbarHome = { node: pbar, parent: pbar.parentNode, next: pbar.nextSibling };
       }
       const compactBlocked = isCompactModeWithoutFullOverlay();
-      const isFullSessionActive = Boolean(
-        !panel.hidden
-        && activeContextTab === 'session'
-        && !isContextSettingsView
-        && !compactBlocked
-      );
       const mergeIntoAux = !compactBlocked && Boolean(activeAux) && Boolean(bar) && !bar.hidden && !isContextSettingsView;
       const restorePbarHome = () => {
         if (!pbar || !fspPbarHome?.parent) return;
@@ -13460,17 +13454,10 @@
           bar.removeAttribute('data-compact-ver');
           bar.removeAttribute('data-aux-bar-density');
         }
-        if (isFullSessionActive && pbar) {
-          pbar.classList.remove('is-merged-into-aux-bar');
-          pbar.classList.add('is-merged-into-panel-hdr');
-          if (pbar.parentNode !== hdr || pbar.nextSibling !== actions) {
-            hdr.insertBefore(pbar, actions);
-          }
-          hdr.setAttribute?.('data-fsp-header-merged', 'true');
-        } else {
-          restorePbarHome();
-          hdr.removeAttribute?.('data-fsp-header-merged');
-        }
+        // popover / page 模式与 aux 模式保持一致：#fsp-pbar 独立保留在 #fsp-topchrome，
+        // 避免与 .panel-header-actions（精简模式 / 创世铭牌 / 提意见）在 472px 窄窗同排挤压叠层
+        restorePbarHome();
+        hdr.removeAttribute?.('data-fsp-header-merged');
       }
     } catch { }
   }
