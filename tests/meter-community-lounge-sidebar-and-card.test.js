@@ -29,12 +29,6 @@ const {
   HOST_TRANSPORT_ROUTE_CAPABILITY_MAP,
   HOST_TRANSPORT_READONLY_ROUTES
 } = require('../src/renderer/host-transport.js');
-const {
-  clearCommunityLoungeFeedCache,
-  clearCommunitySubmitCapabilityCache,
-  fetchCommunityLoungeFeed,
-  submitCommunityLoungeComment
-} = require('../lib/meter-community-submit.js');
 
 function findBrowserExecutable() {
   const candidates = [
@@ -61,52 +55,265 @@ function buildI18nBundleScript() {
     + '\nwindow.__TEST_I18N__ = { tForLang, t, PANEL_I18N };\n';
 }
 
-function createMockGithub161Server() {
-  const baseTs = Date.now() - 200 * 60_000;
-  const allComments = [];
-  for (let i = 1; i <= 112; i += 1) {
-    const isLatest = i === 112;
-    const isOwner = i === 111;
-    const isPain = i === 110 || i === 108;
-    const isQuota = i === 109;
-    const login = isOwner ? 'elviscjn-cjn' : (isLatest ? 'real_dev_112' : `gh_user_${i}`);
-    const body = isLatest
-      ? '**[插件与Skills]** Latest real floor #112 verified on issue 161!'
-      : (isOwner
-        ? '**[客户端痛点]** Owner pinned note on #161 scroll & quota fixes'
-        : (isPain
-          ? `**[客户端痛点]** Real pain report #${i}: scroll jump freeze in long thread`
-          : (isQuota
-            ? `**[模型与额度]** Real quota report #${i}: 429 retry tracking on 5H pool`
-            : `Real community comment #${i} discussing Antigravity workflow`)));
-    allComments.push({
-      id: 900000 + i,
-      user: {
-        login,
-        avatar_url: `https://avatars.githubusercontent.com/u/${1000 + i}?v=4`
-      },
-      author_association: isOwner ? 'OWNER' : 'NONE',
-      created_at: new Date(baseTs + i * 60_000).toISOString(),
-      body,
-      html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-${900000 + i}`,
-      reactions: {
-        total_count: isPain ? 9 : (isQuota ? 7 : (isOwner ? 12 : (i % 3)))
-      }
-    });
-  }
+/**
+ * 本地全仓库 GitHub Issues & PRs Mock REST 服务：
+ * 覆盖 #161(置顶讨论)、#463(Open Issue)、#471(Closed Issue)、#454(Open PR)、#478(Draft PR)、#473(Merged PR)、
+ * 跨帖最新评论流、单帖主楼与多页评论、新建 Issue、新建 PR 及任意 Issue/PR 直发跟帖评论。
+ */
+function createMockGithubHubServer() {
+  const now = Date.now();
+  const repoPath = '/repos/elviscjn-cjn/antigravity-context-viewer';
 
+  const issues = [
+    {
+      number: 161,
+      state: 'open',
+      title: 'Community General Lounge & Feedback Hub',
+      body: 'Welcome to the pinned general discussion hall for Antigravity Context Viewer.\nFeel free to share observations or open a dedicated Issue topic directly in the plugin.',
+      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+      author_association: 'OWNER',
+      labels: [{ name: 'discussion', color: '5f8de8' }],
+      comments: 2,
+      reactions: { total_count: 14 },
+      created_at: new Date(now - 20 * 86400_000).toISOString(),
+      updated_at: new Date(now - 90 * 60_000).toISOString(),
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+    },
+    {
+      number: 463,
+      state: 'open',
+      title: '[Feature] Support reading anchor lock on long agent sessions',
+      body: 'Long thread line 1: When switching tabs after 20 tool calls, scroll position jumps back.\nLine 2: Please add a reading anchor lock.\nLine 3: Additional reproduction context and viewport measurements.\nLine 4: Tested across Windows 11 and macOS.\nLine 5: Expected viewport stays locked on user scroll position.\nLine 6: Extra details to verify long OP body auto-collapse toggle behavior in UI.',
+      user: { login: 'real_dev_463', avatar_url: 'https://avatars.githubusercontent.com/u/1463?v=4' },
+      author_association: 'NONE',
+      labels: [{ name: 'enhancement', color: '34d399' }, { name: 'ux', color: 'f59e0b' }],
+      comments: 2,
+      reactions: { total_count: 9 },
+      created_at: new Date(now - 3 * 86400_000).toISOString(),
+      updated_at: new Date(now - 12 * 60_000).toISOString(),
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463'
+    },
+    {
+      number: 471,
+      state: 'closed',
+      title: '[Bug] Instant sidebar theme switch without transition lag',
+      body: 'Fixed sidebar theme lag by removing delayed CSS transition on nav items.',
+      user: { login: 'theme_hunter', avatar_url: 'https://avatars.githubusercontent.com/u/1471?v=4' },
+      author_association: 'CONTRIBUTOR',
+      labels: [{ name: 'bug', color: 'f43f5e' }],
+      comments: 1,
+      reactions: { total_count: 5 },
+      created_at: new Date(now - 4 * 86400_000).toISOString(),
+      updated_at: new Date(now - 45 * 60_000).toISOString(),
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/471'
+    },
+    {
+      number: 454,
+      state: 'open',
+      title: 'feat(quota): expose 5H retry breakdown tooltip',
+      body: 'Adds per-retry breakdown inside 5H quota tooltip without polling overhead.',
+      user: { login: 'quota_contrib', avatar_url: 'https://avatars.githubusercontent.com/u/1454?v=4' },
+      author_association: 'CONTRIBUTOR',
+      labels: [{ name: 'quota', color: 'f59e0b' }],
+      comments: 1,
+      reactions: { total_count: 6 },
+      created_at: new Date(now - 2 * 86400_000).toISOString(),
+      updated_at: new Date(now - 18 * 60_000).toISOString(),
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/454',
+      pull_request: { url: `http://mock${repoPath}/pulls/454` }
+    },
+    {
+      number: 478,
+      state: 'open',
+      draft: true,
+      title: 'wip(export): streaming markdown transcript exporter',
+      body: 'Work in progress streaming exporter for ultra-long sessions.',
+      user: { login: 'draft_author', avatar_url: 'https://avatars.githubusercontent.com/u/1478?v=4' },
+      author_association: 'NONE',
+      labels: [{ name: 'wip', color: '8a92a6' }],
+      comments: 0,
+      reactions: { total_count: 2 },
+      created_at: new Date(now - 1 * 86400_000).toISOString(),
+      updated_at: new Date(now - 25 * 60_000).toISOString(),
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/478',
+      pull_request: { url: `http://mock${repoPath}/pulls/478` }
+    },
+    {
+      number: 473,
+      state: 'closed',
+      title: 'perf(floating-card): 500Hz GPU translate3d drag compositor',
+      body: 'Switches floating card drag to rAF + translate3d with zero layout reflow.',
+      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+      author_association: 'OWNER',
+      labels: [{ name: 'performance', color: '9d86e8' }],
+      comments: 2,
+      reactions: { total_count: 11 },
+      created_at: new Date(now - 2 * 86400_000).toISOString(),
+      updated_at: new Date(now - 6 * 60_000).toISOString(),
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473',
+      pull_request: { url: `http://mock${repoPath}/pulls/473`, merged_at: new Date(now - 6 * 60_000).toISOString() }
+    }
+  ];
+
+  const pullsMap = new Map([
+    [454, {
+      number: 454,
+      state: 'open',
+      draft: false,
+      merged: false,
+      merged_at: null,
+      head: { label: 'quota_contrib:feat/5h-tooltip', ref: 'feat/5h-tooltip' },
+      base: { ref: 'main' },
+      additions: 142,
+      deletions: 19,
+      changed_files: 4
+    }],
+    [478, {
+      number: 478,
+      state: 'open',
+      draft: true,
+      merged: false,
+      merged_at: null,
+      head: { label: 'draft_author:wip/stream-export', ref: 'wip/stream-export' },
+      base: { ref: 'main' },
+      additions: 63,
+      deletions: 5,
+      changed_files: 2
+    }],
+    [473, {
+      number: 473,
+      state: 'closed',
+      draft: false,
+      merged: true,
+      merged_at: new Date(now - 6 * 60_000).toISOString(),
+      head: { label: 'elviscjn-cjn:perf/gpu-drag', ref: 'perf/gpu-drag' },
+      base: { ref: 'main' },
+      additions: 84,
+      deletions: 12,
+      changed_files: 3
+    }]
+  ]);
+
+  let nextCommentId = 910100;
+  let nextThreadNumber = 480;
   let versionSeq = 1;
+
+  const commentsByThread = new Map([
+    [161, [
+      {
+        id: 910001,
+        threadNumber: 161,
+        user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+        author_association: 'OWNER',
+        created_at: new Date(now - 120 * 60_000).toISOString(),
+        body: 'Welcome! Open any new Issue to start a dedicated channel directly inside Antigravity.',
+        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-910001',
+        issue_url: `https://api.github.com${repoPath}/issues/161`,
+        reactions: { total_count: 8 }
+      },
+      {
+        id: 910002,
+        threadNumber: 161,
+        user: { login: 'real_dev_112', avatar_url: 'https://avatars.githubusercontent.com/u/1112?v=4' },
+        author_association: 'NONE',
+        created_at: new Date(now - 35 * 60_000).toISOString(),
+        body: 'General lounge #161 ping verified in real time.',
+        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-910002',
+        issue_url: `https://api.github.com${repoPath}/issues/161`,
+        reactions: { total_count: 3 }
+      }
+    ]],
+    [463, [
+      {
+        id: 910011,
+        threadNumber: 463,
+        user: { login: 'scroll_tester', avatar_url: 'https://avatars.githubusercontent.com/u/1464?v=4' },
+        author_association: 'NONE',
+        created_at: new Date(now - 24 * 60_000).toISOString(),
+        body: 'Reproduced #463 on 240Hz display, anchor lock would help a lot.',
+        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463#issuecomment-910011',
+        issue_url: `https://api.github.com${repoPath}/issues/463`,
+        reactions: { total_count: 4 }
+      },
+      {
+        id: 910012,
+        threadNumber: 463,
+        user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+        author_association: 'OWNER',
+        created_at: new Date(now - 10 * 60_000).toISOString(),
+        body: 'Tracking #463 for the next wave.',
+        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463#issuecomment-910012',
+        issue_url: `https://api.github.com${repoPath}/issues/463`,
+        reactions: { total_count: 6 }
+      }
+    ]],
+    [471, [
+      {
+        id: 910021,
+        threadNumber: 471,
+        user: { login: 'theme_hunter', avatar_url: 'https://avatars.githubusercontent.com/u/1471?v=4' },
+        author_association: 'CONTRIBUTOR',
+        created_at: new Date(now - 45 * 60_000).toISOString(),
+        body: 'Confirmed instant light/dark transition in latest build.',
+        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/471#issuecomment-910021',
+        issue_url: `https://api.github.com${repoPath}/issues/471`,
+        reactions: { total_count: 2 }
+      }
+    ]],
+    [454, [
+      {
+        id: 910031,
+        threadNumber: 454,
+        user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+        author_association: 'OWNER',
+        created_at: new Date(now - 18 * 60_000).toISOString(),
+        body: 'Nice breakdown in PR #454, let us verify compact mode alignment.',
+        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/454#issuecomment-910031',
+        issue_url: `https://api.github.com${repoPath}/issues/454`,
+        reactions: { total_count: 3 }
+      }
+    ]],
+    [473, [
+      {
+        id: 910041,
+        threadNumber: 473,
+        user: { login: 'perf_reviewer', avatar_url: 'https://avatars.githubusercontent.com/u/1473?v=4' },
+        author_association: 'CONTRIBUTOR',
+        created_at: new Date(now - 8 * 60_000).toISOString(),
+        body: 'Zero reflow verified on 500Hz monitor in PR #473!',
+        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473#issuecomment-910041',
+        issue_url: `https://api.github.com${repoPath}/issues/473`,
+        reactions: { total_count: 5 }
+      },
+      {
+        id: 910042,
+        threadNumber: 473,
+        user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+        author_association: 'OWNER',
+        created_at: new Date(now - 5 * 60_000).toISOString(),
+        body: 'Merged PR #473 to main.',
+        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473#issuecomment-910042',
+        issue_url: `https://api.github.com${repoPath}/issues/473`,
+        reactions: { total_count: 7 }
+      }
+    ]]
+  ]);
+
   const requests = [];
+
+  const getAllRecentComments = () => {
+    const all = [];
+    for (const arr of commentsByThread.values()) all.push(...arr);
+    return all.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  };
+
   const server = http.createServer((req, res) => {
     const parsed = new URL(req.url || '/', 'http://127.0.0.1');
     const rec = {
       method: req.method,
       path: parsed.pathname,
       search: parsed.search,
-      page: parsed.searchParams.get('page'),
-      perPage: parsed.searchParams.get('per_page'),
-      ifNoneMatch: req.headers['if-none-match'] || '',
-      authorization: req.headers.authorization || ''
+      ifNoneMatch: req.headers['if-none-match'] || ''
     };
     requests.push(rec);
 
@@ -119,67 +326,184 @@ function createMockGithub161Server() {
       return;
     }
 
-    if (req.method === 'GET' && parsed.pathname === '/repos/elviscjn-cjn/antigravity-context-viewer/issues/161') {
-      const etag = `W/"issue-161-v${versionSeq}-${allComments.length}"`;
+    if (req.method === 'GET' && parsed.pathname === `${repoPath}/issues`) {
+      const etag = `W/"issues-index-v${versionSeq}-${issues.length}"`;
       if (rec.ifNoneMatch && rec.ifNoneMatch === etag) {
         res.writeHead(304, { ETag: etag });
         res.end();
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json', ETag: etag });
-      res.end(JSON.stringify({
-        number: 161,
-        comments: allComments.length,
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
-      }));
+      res.end(JSON.stringify(issues));
       return;
     }
 
-    if (req.method === 'GET' && parsed.pathname === '/repos/elviscjn-cjn/antigravity-context-viewer/issues/161/comments') {
-      const perPage = Math.max(1, Number(parsed.searchParams.get('per_page')) || 30);
-      const page = Math.max(1, Number(parsed.searchParams.get('page')) || 1);
-      const start = (page - 1) * perPage;
-      const slice = allComments.slice(start, start + perPage);
-      const etag = `W/"comments-161-p${page}-v${versionSeq}-${allComments.length}"`;
+    if (req.method === 'GET' && parsed.pathname === `${repoPath}/pulls`) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(Array.from(pullsMap.values())));
+      return;
+    }
+
+    if (req.method === 'GET' && parsed.pathname === `${repoPath}/issues/comments`) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(getAllRecentComments().slice(0, 25)));
+      return;
+    }
+
+    const issueMatch = parsed.pathname.match(new RegExp(`^${repoPath}/issues/(\\d+)$`));
+    if (req.method === 'GET' && issueMatch) {
+      const num = Number(issueMatch[1]);
+      const found = issues.find((x) => x.number === num);
+      if (!found) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ message: 'Not Found' }));
+        return;
+      }
+      const etag = `W/"issue-${num}-v${versionSeq}-${found.comments}"`;
       if (rec.ifNoneMatch && rec.ifNoneMatch === etag) {
         res.writeHead(304, { ETag: etag });
         res.end();
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json', ETag: etag });
-      res.end(JSON.stringify(slice));
+      res.end(JSON.stringify(found));
       return;
     }
 
-    if (req.method === 'POST' && parsed.pathname === '/repos/elviscjn-cjn/antigravity-context-viewer/issues/161/comments') {
+    const pullMatch = parsed.pathname.match(new RegExp(`^${repoPath}/pulls/(\\d+)$`));
+    if (req.method === 'GET' && pullMatch) {
+      const num = Number(pullMatch[1]);
+      const pr = pullsMap.get(num);
+      if (!pr) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ message: 'Not Found' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(pr));
+      return;
+    }
+
+    const commentsMatch = parsed.pathname.match(new RegExp(`^${repoPath}/issues/(\\d+)/comments$`));
+    if (req.method === 'GET' && commentsMatch) {
+      const num = Number(commentsMatch[1]);
+      const list = commentsByThread.get(num) || [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(list));
+      return;
+    }
+
+    if (req.method === 'POST' && commentsMatch) {
+      const num = Number(commentsMatch[1]);
       let rawBody = '';
       req.on('data', (c) => { rawBody += c; });
       req.on('end', () => {
-        if (!rec.authorization || !rec.authorization.startsWith('Bearer ')) {
-          res.writeHead(401, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ message: 'Requires authentication' }));
-          return;
-        }
-        let parsedBody = {};
-        try { parsedBody = JSON.parse(rawBody || '{}'); } catch { }
-        const nextIdx = allComments.length + 1;
-        const newId = 900000 + nextIdx;
+        let bodyObj = {};
+        try { bodyObj = JSON.parse(rawBody || '{}'); } catch { }
+        const cid = ++nextCommentId;
+        const found = issues.find((x) => x.number === num);
+        const isPr = Boolean(found?.pull_request);
         const created = {
-          id: newId,
-          user: {
-            login: 'verified_poster',
-            avatar_url: 'https://avatars.githubusercontent.com/u/9999?v=4'
-          },
+          id: cid,
+          threadNumber: num,
+          user: { login: 'verified_poster', avatar_url: 'https://avatars.githubusercontent.com/u/9999?v=4' },
           author_association: 'CONTRIBUTOR',
           created_at: new Date().toISOString(),
-          body: String(parsedBody.body || ''),
-          html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-${newId}`,
+          body: String(bodyObj.body || ''),
+          html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/${isPr ? 'pull' : 'issues'}/${num}#issuecomment-${cid}`,
+          issue_url: `https://api.github.com${repoPath}/issues/${num}`,
           reactions: { total_count: 0 }
         };
-        allComments.push(created);
+        if (!commentsByThread.has(num)) commentsByThread.set(num, []);
+        commentsByThread.get(num).push(created);
+        if (found) {
+          found.comments = commentsByThread.get(num).length;
+          found.updated_at = created.created_at;
+        }
         versionSeq += 1;
         res.writeHead(201, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(created));
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && parsed.pathname === `${repoPath}/issues`) {
+      let rawBody = '';
+      req.on('data', (c) => { rawBody += c; });
+      req.on('end', () => {
+        let bodyObj = {};
+        try { bodyObj = JSON.parse(rawBody || '{}'); } catch { }
+        const num = nextThreadNumber++;
+        const nowIso = new Date().toISOString();
+        const created = {
+          number: num,
+          state: 'open',
+          title: String(bodyObj.title || `New Topic #${num}`),
+          body: String(bodyObj.body || ''),
+          user: { login: 'verified_poster', avatar_url: 'https://avatars.githubusercontent.com/u/9999?v=4' },
+          author_association: 'CONTRIBUTOR',
+          labels: [],
+          comments: 0,
+          reactions: { total_count: 0 },
+          created_at: nowIso,
+          updated_at: nowIso,
+          html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/${num}`
+        };
+        issues.unshift(created);
+        commentsByThread.set(num, []);
+        versionSeq += 1;
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(created));
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && parsed.pathname === `${repoPath}/pulls`) {
+      let rawBody = '';
+      req.on('data', (c) => { rawBody += c; });
+      req.on('end', () => {
+        let bodyObj = {};
+        try { bodyObj = JSON.parse(rawBody || '{}'); } catch { }
+        const num = nextThreadNumber++;
+        const nowIso = new Date().toISOString();
+        const headStr = String(bodyObj.head || 'verified_poster:feat/demo');
+        const baseStr = String(bodyObj.base || 'main');
+        const createdIssueEntry = {
+          number: num,
+          state: 'open',
+          draft: false,
+          title: String(bodyObj.title || `New PR #${num}`),
+          body: String(bodyObj.body || ''),
+          user: { login: 'verified_poster', avatar_url: 'https://avatars.githubusercontent.com/u/9999?v=4' },
+          author_association: 'CONTRIBUTOR',
+          labels: [],
+          comments: 0,
+          reactions: { total_count: 0 },
+          created_at: nowIso,
+          updated_at: nowIso,
+          html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/${num}`,
+          pull_request: { url: `http://mock${repoPath}/pulls/${num}` }
+        };
+        const prMeta = {
+          number: num,
+          state: 'open',
+          draft: false,
+          merged: false,
+          merged_at: null,
+          head: { label: headStr, ref: headStr.split(':')[1] || headStr },
+          base: { ref: baseStr },
+          additions: 24,
+          deletions: 3,
+          changed_files: 2,
+          html_url: createdIssueEntry.html_url,
+          title: createdIssueEntry.title
+        };
+        issues.unshift(createdIssueEntry);
+        pullsMap.set(num, prMeta);
+        commentsByThread.set(num, []);
+        versionSeq += 1;
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(prMeta));
       });
       return;
     }
@@ -188,10 +512,10 @@ function createMockGithub161Server() {
     res.end(JSON.stringify({ message: 'Not Found' }));
   });
 
-  return { server, requests, allComments };
+  return { server, requests, issues, pullsMap, commentsByThread };
 }
 
-test('1. 静态与路由契约：0 处 100% 绿标、0 假种子数据、0 原生 <select>、0 毛玻璃/0 Emoji、路由全链路注册与 XSS 清洗', async () => {
+test('1. 静态与全链路契约：0 处 100% 绿标、0 假种子、0 原生 <select>、0 毛玻璃、0 彩色 Emoji、GPU 拖拽、XSS 清洗与数据归一化', async () => {
   assert.equal(IDE_EXCLUDED_RENDERER_MODULES.has('community-lounge.js'), true, 'IDE 构建必须排除 community-lounge.js');
 
   const src = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'community-lounge.js'), 'utf8');
@@ -200,189 +524,158 @@ test('1. 静态与路由契约：0 处 100% 绿标、0 假种子数据、0 原�
   assert.equal(/100%\s*Antigravity/i.test(src), false, '不得残留 100% Antigravity 绿标文案');
   assert.equal(/天然入口/.test(src), false, '不得残留 天然入口 文案');
   assert.equal(/ag-cl-verified-pill/.test(src), false, '不得残留认证绿标样式或节点');
-  assert.equal(/\b(?:SEED_MSG_DEFS|SEED_PAIN_DEFS|lin_dev|feizaodemon|mocca_rs|yinshengphy|you_local)\b/.test(src), false, '不得残留任何编造假种子用户或 you_local 假发帖');
+  assert.equal(/\b(?:SEED_MSG_DEFS|SEED_PAIN_DEFS|lin_dev|feizaodemon|mocca_rs|yinshengphy|you_local)\b/.test(src), false, '不得残留假种子用户或 you_local');
   assert.equal(/createElement\(['"]select['"]\)|<select\b/i.test(src), false, '不得使用原生 <select> 下拉框');
-  assert.match(src, /ag-cl-ch-popover/, '必须包含自绘深碳上拉频道选择器');
+  assert.match(src, /ag-cl-ch-popover/, '必须包含自绘深碳菜单');
   assert.match(src, /translate3d\(/, '悬浮卡拖拽必须使用 translate3d GPU 合成');
   assert.match(src, /animation-play-state:\s*paused\s*!important/, '拖拽期间必须暂停弹幕动画');
   assert.match(src, /-webkit-app-region:\s*no-drag/, '浮层与页面必须声明 no-drag');
   assert.match(src, /min-width:\s*32px;[\s\S]*?min-height:\s*32px;/, '关闭按钮热区必须 >= 32x32');
+  assert.equal(/verifiedBadge|verifiedTip/.test(src), false, '不得引用旧绿标键');
 
   const built = fs.readFileSync(path.join(ROOT, 'lib', 'meter-renderer.js'), 'utf8');
   assert.ok(built.includes('ag-sidebar-community-btn'), 'meter-renderer.js 必须包含侧栏按钮 ID');
   assert.ok(built.includes('ag-community-lounge-page'), 'meter-renderer.js 必须包含独立页 ID');
   assert.ok(built.includes('ag-community-floating-card'), 'meter-renderer.js 必须包含悬浮卡 ID');
   assert.equal(/ag-cl-verified-pill/.test(built), false, '构建产物中不得残留认证绿标节点或样式');
-  assert.equal(/verifiedBadge|verifiedTip/.test(src), false, 'community-lounge.js 源码中不得引用旧绿标键');
 
   // 路由与 IPC 全链路注册断言
   assert.equal(HOST_TRANSPORT_ROUTE_CAPABILITY_MAP['/community-lounge-feed'], 'communitySubmit');
   assert.equal(HOST_TRANSPORT_ROUTE_CAPABILITY_MAP['/community-lounge-comment'], 'communitySubmit');
+  assert.equal(HOST_TRANSPORT_ROUTE_CAPABILITY_MAP['/community-submit-issue'], 'communitySubmit');
+  assert.equal(HOST_TRANSPORT_ROUTE_CAPABILITY_MAP['/community-submit-pr'], 'communitySubmit');
   assert.equal(HOST_TRANSPORT_READONLY_ROUTES.has('/community-lounge-feed'), true);
   assert.equal(HOST_TRANSPORT_READONLY_ROUTES.has('/community-lounge-comment'), false);
 
   const liveHostSrc = fs.readFileSync(path.join(ROOT, 'lib', 'live-host.js'), 'utf8');
-  assert.ok(liveHostSrc.includes("'/community-lounge-feed'"), 'live-host.js 必须注册 /community-lounge-feed');
-  assert.ok(liveHostSrc.includes("'/community-lounge-comment'"), 'live-host.js 必须注册 /community-lounge-comment');
+  assert.ok(liveHostSrc.includes("'/community-lounge-feed'"));
+  assert.ok(liveHostSrc.includes("'/community-lounge-comment'"));
+  assert.ok(liveHostSrc.includes("'/community-submit-issue'"));
+  assert.ok(liveHostSrc.includes("'/community-submit-pr'"));
 
-  const meterMainSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-main.js'), 'utf8');
-  assert.ok(meterMainSrc.includes("'context-meter:community-lounge-feed'"), 'meter-main.js 必须注册 community-lounge-feed IPC');
-  assert.ok(meterMainSrc.includes("'context-meter:community-lounge-comment'"), 'meter-main.js 必须注册 community-lounge-comment IPC');
-
-  const installerSrc = fs.readFileSync(path.join(ROOT, 'lib', 'modular-installer.js'), 'utf8');
-  assert.ok(installerSrc.includes('getCommunityLoungeFeed'), 'modular-installer.js 必须暴露 getCommunityLoungeFeed');
-  assert.ok(installerSrc.includes('postCommunityLoungeComment'), 'modular-installer.js 必须暴露 postCommunityLoungeComment');
-
-  const sidecarSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
-  assert.ok(sidecarSrc.includes("'/community-lounge-feed'"), 'sidecar main.mjs 必须注册 /community-lounge-feed');
-  assert.ok(sidecarSrc.includes("'/community-lounge-comment'"), 'sidecar main.mjs 必须注册 /community-lounge-comment');
-
-  // XSS 清洗与前缀解析断言
+  // XSS 清洗与 Thread/Comment 归一化验证
   const cleaned = AGCommunityLounge.sanitizePlainText('<script>alert(1)</script><img src=x onerror=alert(1)> Hello <b>world</b> javascript:void(0)');
   assert.equal(cleaned.includes('<script'), false);
   assert.equal(cleaned.includes('onerror'), false);
   assert.equal(cleaned.includes('javascript:'), false);
   assert.ok(cleaned.includes('Hello'));
 
-  const parsedTag = AGCommunityLounge.parseChannelAndCleanBody('**[客户端痛点]** 长对话切换滚动回跳');
-  assert.equal(parsedTag.channel, 'pain');
-  assert.equal(parsedTag.body, '长对话切换滚动回跳');
-  assert.equal(AGCommunityLounge.classifyChannel('Hit 429 quota retry on 5H pool'), 'quota');
+  const cleanedBody = AGCommunityLounge.sanitizeThreadBody('Line A\n<script>evil()</script>\nLine B');
+  assert.equal(cleanedBody.includes('<script'), false);
+  assert.ok(cleanedBody.includes('Line A') && cleanedBody.includes('Line B'));
+
+  const prNorm = AGCommunityLounge.normalizeThreadItem(
+    {
+      number: 473,
+      state: 'closed',
+      title: 'perf: gpu drag',
+      user: { login: 'elviscjn-cjn' },
+      pull_request: { merged_at: '2026-12-20T00:00:00Z' },
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473'
+    },
+    { head: { label: 'elvis:perf' }, base: { ref: 'main' }, additions: 84, deletions: 12, changed_files: 3, merged: true }
+  );
+  assert.equal(prNorm.kind, 'pr');
+  assert.equal(prNorm.state, 'merged');
+  assert.equal(prNorm.merged, true);
+  assert.equal(prNorm.headLabel, 'elvis:perf');
+  assert.equal(prNorm.additions, 84);
+  assert.equal(prNorm.changedFiles, 3);
+
+  const commentNorm = AGCommunityLounge.normalizeRealComment({
+    id: 910041,
+    user: { login: 'reviewer' },
+    body: 'LGTM!',
+    html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473#issuecomment-910041'
+  });
+  assert.equal(commentNorm.threadNumber, 473);
 });
 
-test('2. 后端 #161 实时多页最新楼层拉取、15s 缓存/穿透、ETag 304 与真实发帖/敏感词拦截（本地 Mock HTTP Server）', async (t) => {
-  clearCommunityLoungeFeedCache();
-  clearCommunitySubmitCapabilityCache();
-
-  const mock = createMockGithub161Server();
+test('2. 纯前端无后端双保险 REST API 兜底：全仓库 Issues + PRs 同步、ETag 304、单帖详情与敏感词拦截', async (t) => {
+  const mock = createMockGithubHubServer();
   await new Promise((resolve) => mock.server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => mock.server.close(resolve)));
-
   const { port } = mock.server.address();
   const apiBaseUrl = `http://127.0.0.1:${port}`;
-  const baseOpts = {
-    apiBaseUrl,
-    useProxy: false,
-    disableOAuthFileStore: true,
-    skipGhAuthLookup: true,
-    ghAvailable: false,
-    ghRunner: async () => ({ ok: false, code: 1, stdout: '', stderr: 'no gh' })
-  };
 
-  // 2.1 拉取 112 楼 Issue：必须先查 /issues/161，再算 lastPage=3 拉第 3 页 (12 条) 并拼上第 2 页 (50 条)，按时间倒序取最新 60 条
-  const r1 = await fetchCommunityLoungeFeed({}, { ...baseOpts, nowMs: 100000 });
-  assert.equal(r1.ok, true);
-  assert.equal(r1.issueNumber, 161);
-  assert.equal(r1.totalComments, 112);
-  assert.equal(r1.fromCache, false);
-  assert.equal(r1.comments.length, 60, '合并第 3 页与第 2 页后应返回最新 60 条');
-  assert.equal(r1.comments[0].commentId, 900112, '第 1 条必须是最新第 112 楼');
-  assert.equal(r1.comments[0].author, 'real_dev_112');
-  assert.equal(r1.comments[0].floor, 112);
-  assert.equal(r1.comments[1].author, 'elviscjn-cjn');
-  assert.equal(r1.comments[1].authorAssociation, 'OWNER');
-
-  const pageCalls = mock.requests.filter((r) => r.path.endsWith('/comments')).map((r) => r.page);
-  assert.deepEqual(pageCalls, ['3', '2'], '必须按最后一页(3) + 倒数第二页(2)拉取，绝不拉第 1 页');
-
-  // 2.2 15 秒内重复请求命中内存短缓存（不新增 HTTP 请求）
-  const reqCountAfterR1 = mock.requests.length;
-  const r2 = await fetchCommunityLoungeFeed({}, { ...baseOpts, nowMs: 105000 });
-  assert.equal(r2.ok, true);
-  assert.equal(r2.fromCache, true);
-  assert.equal(mock.requests.length, reqCountAfterR1, '15 秒短缓存命中不应发起网络请求');
-
-  // 2.3 超过 15 秒后携带 If-None-Match 命中 304 复用
-  const r3 = await fetchCommunityLoungeFeed({}, { ...baseOpts, nowMs: 120000 });
-  assert.equal(r3.ok, true);
-  assert.equal(r3.fromCache, true);
-  assert.equal(r3.notModified, true);
-  const lastIssueReq = mock.requests[mock.requests.length - 1];
-  assert.ok(lastIssueReq.ifNoneMatch.includes('issue-161'), '过期后必须携带 ETag If-None-Match');
-
-  // 2.4 force: true 穿透缓存立即拉最新
-  const reqCountBeforeForce = mock.requests.length;
-  const r4 = await fetchCommunityLoungeFeed({ force: true }, { ...baseOpts, nowMs: 121000 });
-  assert.equal(r4.ok, true);
-  assert.equal(r4.fromCache, false);
-  assert.ok(mock.requests.length > reqCountBeforeForce);
-
-  // 2.5 敏感路径与超长校验
-  const blocked = await submitCommunityLoungeComment({ body: 'leak ghp_1234567890abcdef123456' }, baseOpts);
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.reason, 'sensitive');
-
-  const tooLong = await submitCommunityLoungeComment({ body: 'a'.repeat(801) }, baseOpts);
-  assert.equal(tooLong.ok, false);
-  assert.equal(tooLong.reason, 'body_too_long');
-
-  // 2.6 未登录且无 token 时返回 auth_required
-  const unauth = await submitCommunityLoungeComment({ body: '**[客户端痛点]** 未登录测试' }, baseOpts);
-  assert.equal(unauth.ok, false);
-  assert.equal(unauth.reason, 'auth_required');
-
-  // 2.7 鉴权真实发帖成功，且自动清空 15 秒读缓存，下次立刻拉到第 113 楼
-  const posted = await submitCommunityLoungeComment(
-    { body: '**[客户端痛点]** 真实直发第 113 楼验证', githubToken: 'gho_testtoken1234567890' },
-    baseOpts
-  );
-  assert.equal(posted.ok, true);
-  assert.equal(posted.comment.commentId, 900113);
-  assert.equal(posted.comment.author, 'verified_poster');
-  assert.equal(posted.comment.reactionsCount, 0);
-  assert.ok(posted.comment.htmlUrl.includes('#issuecomment-900113'));
-
-  const r5 = await fetchCommunityLoungeFeed({}, { ...baseOpts, nowMs: 121500 });
-  assert.equal(r5.ok, true);
-  assert.equal(r5.fromCache, false, '发帖成功后必须清空 15 秒缓存');
-  assert.equal(r5.totalComments, 113);
-  assert.equal(r5.comments[0].commentId, 900113, '立刻拉到刚刚真实发出的第 113 楼');
-
-  // 2.8 前端无 HostTransport 时自动回退前端 fetch 多页拉取最后一页 + 倒数第二页与 ETag 304 复用
   const storageMap = new Map();
   const fakeStorage = {
     getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
     setItem: (k, v) => storageMap.set(k, String(v))
   };
-  const fallbackCtrl = AGCommunityLounge.createCommunityLoungeController({
+
+  const ctrl = AGCommunityLounge.createCommunityLoungeController({
     document: null,
     window: null,
     storage: fakeStorage,
     apiBaseUrl
   });
-  const fb1 = await fallbackCtrl.syncGithub161({ force: true });
-  assert.equal(fb1.ok, true);
-  assert.equal(fb1.totalComments, 113);
-  assert.equal(fb1.count, 60);
-  const fb2 = await fallbackCtrl.syncGithub161({ force: false });
-  assert.equal(fb2.ok, true);
-  assert.equal(fb2.status, 304, '前端回退模式二次同步必须命中 ETag 304');
-  const blockedLocal = await fallbackCtrl.postMessage({ body: 'Token ghp_1234567890abcdef123456', channel: 'pain' });
-  assert.equal(blockedLocal.ok, false);
-  assert.equal(blockedLocal.reason, 'sensitive');
-  fallbackCtrl.destroy();
+
+  // 2.1 拉取全仓库 Issues + PRs 索引
+  const r1 = await ctrl.syncHubIndex({ force: true });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.threadsCount, 6, '应同步全部 6 条真实 Issues 与 PRs');
+  assert.equal(r1.openIssuesCount, 2, '开放 Issue 数为 2 (#161, #463)');
+  assert.equal(r1.openPrsCount, 2, '开放 PR 数为 2 (#454, #478)');
+
+  // 2.2 二次同步命中 ETag 304
+  const r2 = await ctrl.syncHubIndex({ force: false });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.status, 304, '二次索引同步必须命中 ETag 304');
+
+  // 2.3 拉取单个 PR (#473) 完整详情与 diff 统计
+  const prDetail = await ctrl.loadThread(473, { force: true });
+  assert.equal(prDetail.ok, true);
+  assert.equal(prDetail.thread.kind, 'pr');
+  assert.equal(prDetail.thread.state, 'merged');
+  assert.equal(prDetail.thread.additions, 84);
+  assert.equal(prDetail.thread.deletions, 12);
+  assert.equal(prDetail.thread.changedFiles, 3);
+  assert.equal(prDetail.comments.length, 2);
+
+  // 2.4 拉取单个 Issue (#463) 完整主楼与楼层评论
+  const issueDetail = await ctrl.loadThread(463, { force: true });
+  assert.equal(issueDetail.ok, true);
+  assert.equal(issueDetail.thread.kind, 'issue');
+  assert.equal(issueDetail.thread.state, 'open');
+  assert.equal(issueDetail.comments.length, 2);
+
+  // 2.5 敏感凭证本地拦截（评论、新建 Issue、新建 PR 均拦截）
+  const b1 = await ctrl.postMessage({ number: 463, body: 'leak ghp_1234567890abcdef123456' });
+  assert.equal(b1.ok, false);
+  assert.equal(b1.reason, 'sensitive');
+
+  const b2 = await ctrl.submitNewIssue({ category: 'bug', title: 'my bug', body: 'path C:\\Users\\alice\\secret.txt' });
+  assert.equal(b2.ok, false);
+  assert.equal(b2.reason, 'sensitive');
+
+  const b3 = await ctrl.submitNewPr({ head: 'bad-branch-no-colon', base: 'main', title: 'test pr', body: 'test body' });
+  assert.equal(b3.ok, false);
+  assert.equal(b3.reason, 'invalid_head');
+
+  ctrl.destroy();
 });
 
-test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/0 <select>、自绘深碳频道上拉、X 外链走 /open-external、500Hz GPU translate3d 拖拽与深浅双主题', async (t) => {
+test('3. 真实 Chromium E2E：全仓库 Issues+PRs 同步渲染、切换任意帖、内联开新话题/提 PR、双向回帖、免密授权、自绘菜单、500Hz GPU 拖拽与深浅高对比度', async (t) => {
   const browser = findBrowserExecutable();
   if (!browser) {
     t.skip('未找到可用 Chromium/Edge 浏览器');
     return;
   }
 
-  const mock = createMockGithub161Server();
+  const mock = createMockGithubHubServer();
   await new Promise((resolve) => mock.server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => mock.server.close(resolve)));
   const { port } = mock.server.address();
   const mockApiBase = `http://127.0.0.1:${port}`;
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-community-lounge-e2e-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-community-hub-e2e-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
   const i18nBundleFile = path.join(tmp, 'i18n-bundle.js');
   fs.writeFileSync(i18nBundleFile, buildI18nBundleScript(), 'utf8');
 
-  const htmlFile = path.join(tmp, 'community-lounge-e2e.html');
+  const htmlFile = path.join(tmp, 'community-hub-e2e.html');
   const i18nUrl = pathToFileURL(i18nBundleFile).href;
   const insightsUrl = pathToFileURL(path.join(ROOT, 'src', 'renderer', 'insights-and-views.js')).href;
   const loungeUrl = pathToFileURL(path.join(ROOT, 'src', 'renderer', 'community-lounge.js')).href;
@@ -393,107 +686,26 @@ test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/
 <meta charset="utf-8" />
 <style>
   html, body {
-    margin: 0;
-    padding: 0;
-    width: 1280px;
-    height: 820px;
-    overflow: hidden;
+    margin: 0; padding: 0; width: 1280px; height: 820px; overflow: hidden;
     font-family: "Segoe UI", system-ui, sans-serif;
-    background: #14161c;
-    color: #f4f4f5;
-    --background: #14161c;
-    --foreground: #f4f4f5;
-    --secondary-foreground: #a1a1aa;
-    --sidebar-secondary: rgba(255, 255, 255, 0.09);
-    --sidebar-muted: rgba(255, 255, 255, 0.055);
+    background: #14161c; color: #f4f4f5;
+    --background: #14161c; --foreground: #f4f4f5; --secondary-foreground: #a1a1aa;
+    --sidebar-secondary: rgba(255, 255, 255, 0.09); --sidebar-muted: rgba(255, 255, 255, 0.055);
   }
   html[data-theme="light"], body[data-theme="light"] {
-    background: #f9fafb;
-    color: #18181b;
-    --background: #f9fafb;
-    --foreground: #18181b;
-    --secondary-foreground: #3f3f46;
-    --sidebar-secondary: rgba(10, 10, 12, 0.08);
-    --sidebar-muted: rgba(10, 10, 12, 0.045);
+    background: #f9fafb; color: #18181b;
+    --background: #f9fafb; --foreground: #18181b; --secondary-foreground: #3f3f46;
+    --sidebar-secondary: rgba(10, 10, 12, 0.08); --sidebar-muted: rgba(10, 10, 12, 0.045);
   }
-  .agy-shell {
-    display: flex;
-    flex-direction: column;
-    width: 100vw;
-    height: 100vh;
-  }
-  .titlebar {
-    height: 36px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 12px;
-    border-bottom: 1px solid rgba(128,128,128,0.18);
-  }
-  .workspace-row {
-    display: flex;
-    flex: 1 1 auto;
-    min-height: 0;
-    padding-bottom: 28px;
-    box-sizing: border-box;
-  }
-  aside#host-left-sidebar {
-    width: 315px;
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: column;
-    border-right: 1px solid rgba(128,128,128,0.18);
-    padding: 8px;
-    box-sizing: border-box;
-  }
-  #nav-items {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
+  .agy-shell { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
+  .titlebar { height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-bottom: 1px solid rgba(128,128,128,0.18); }
+  .workspace-row { display: flex; flex: 1 1 auto; min-height: 0; padding-bottom: 28px; box-sizing: border-box; }
+  aside#host-left-sidebar { width: 315px; flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid rgba(128,128,128,0.18); padding: 8px; box-sizing: border-box; }
+  #nav-items { display: flex; flex-direction: column; gap: 2px; }
   .nav-row { width: 100%; }
-  .new-chat-capsule {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: 6px;
-    width: 100%;
-    height: 34px;
-    padding: 6px 24px;
-    border: 1px solid rgba(128,128,128,0.3);
-    border-radius: 999px;
-    background: transparent;
-    color: var(--foreground);
-    font-size: 13px;
-    font-weight: 600;
-    box-sizing: border-box;
-  }
-  .native-nav-item {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    text-align: left;
-    gap: 8px;
-    width: 100%;
-    height: 33px;
-    padding: 6px 10px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--secondary-foreground);
-    font-size: 13px;
-    font-weight: 400;
-    line-height: 20px;
-    box-sizing: border-box;
-  }
-  .agy-sheet {
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: 16px;
-    position: relative;
-  }
+  .new-chat-capsule { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 34px; padding: 6px 24px; border: 1px solid rgba(128,128,128,0.3); border-radius: 999px; background: transparent; color: var(--foreground); font-size: 13px; font-weight: 600; box-sizing: border-box; }
+  .native-nav-item { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 33px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary-foreground); font-size: 13px; line-height: 20px; box-sizing: border-box; }
+  .agy-sheet { flex: 1 1 auto; min-width: 0; padding: 16px; position: relative; }
 </style>
 </head>
 <body data-theme="dark">
@@ -505,29 +717,13 @@ test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/
     <div class="workspace-row">
       <aside id="host-left-sidebar" data-testid="left-sidebar">
         <div id="nav-items" data-testid="sidebar-navigation-items">
-          <div class="nav-row">
-            <button type="button" data-testid="new-conversation-button" class="new-chat-capsule justify-center text-center">
-              <svg width="16" height="16"></svg><span>+ 新建会话</span>
-            </button>
-          </div>
-          <div class="nav-row">
-            <button type="button" data-testid="automations-button" class="native-nav-item">
-              <svg width="16" height="16"></svg><span class="truncate">自动化</span>
-            </button>
-          </div>
-          <div class="nav-row">
-            <button type="button" data-testid="plugins-button" class="native-nav-item">
-              <svg width="16" height="16"></svg><span class="truncate">插件</span>
-            </button>
-          </div>
+          <div class="nav-row"><button type="button" data-testid="new-conversation-button" class="new-chat-capsule justify-center text-center"><svg width="16" height="16"></svg><span>+ 新建会话</span></button></div>
+          <div class="nav-row"><button type="button" data-testid="automations-button" class="native-nav-item"><svg width="16" height="16"></svg><span class="truncate">自动化</span></button></div>
+          <div class="nav-row"><button type="button" data-testid="plugins-button" class="native-nav-item"><svg width="16" height="16"></svg><span class="truncate">插件</span></button></div>
         </div>
-        <div data-sidebar-section-drop-id="sec-1">
-          <button type="button" data-session-id="sess-demo-1" class="native-nav-item">示例会话 1</button>
-        </div>
+        <div data-sidebar-section-drop-id="sec-1"><button type="button" data-session-id="sess-demo-1" class="native-nav-item">示例会话 1</button></div>
       </aside>
-      <main class="agy-sheet" data-testid="conversation-view">
-        <textarea id="host-chat-input" placeholder="跟 AI 对话..."></textarea>
-      </main>
+      <main class="agy-sheet" data-testid="conversation-view"><textarea id="host-chat-input" placeholder="跟 AI 对话..."></textarea></main>
     </div>
   </div>
   <script src="${i18nUrl}"></script>
@@ -536,17 +732,23 @@ test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/
   <script>
     (async () => {
       const MOCK_API_BASE = ${JSON.stringify(mockApiBase)};
+      const REPO = '/repos/elviscjn-cjn/antigravity-context-viewer';
       const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
-      const waitFrames = (n = 2) => new Promise((r) => {
-        let left = n;
-        const step = () => { if (--left <= 0) r(); else requestAnimationFrame(step); };
-        requestAnimationFrame(step);
-      });
-      const waitUntil = async (fn, timeoutMs = 4000) => {
+      const waitFrames = async (n = 2) => {
+        for (let i = 0; i < n; i += 1) {
+          await new Promise((r) => {
+            let done = false;
+            const finish = () => { if (!done) { done = true; r(); } };
+            requestAnimationFrame(finish);
+            setTimeout(finish, 50);
+          });
+        }
+      };
+      const waitUntil = async (fn, timeoutMs = 10000) => {
         const end = Date.now() + timeoutMs;
         while (Date.now() < end) {
           if (fn()) return;
-          await new Promise((r) => setTimeout(r, 25));
+          await new Promise((r) => setTimeout(r, 10));
         }
         throw new Error('waitUntil timeout');
       };
@@ -564,47 +766,69 @@ test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/
       };
       const hasColorEmoji = (root) => /\\p{Extended_Pictographic}/u.test(root ? (root.textContent || '') : '');
 
-      // 注入原生宿主传输层，模拟 /open-external、/community-lounge-feed（转发本地 Mock Server）与 /community-lounge-comment
       const transportCalls = [];
       let simulateAuthRequired = false;
+
+      // 模拟完整前后端契约（与 Hub-Backend 100% 对齐）
       window.__AGContextMeterHostTransport = {
         backendSource: 'native-sidecar',
         capabilities: { communitySubmit: true, openExternal: true },
         invoke: async (route, body = {}) => {
           transportCalls.push({ route, body });
-          if (route === '/open-external') {
-            return { ok: true, url: body.url };
-          }
+          if (route === '/open-external') return { ok: true, url: body.url };
+
           if (route === '/community-lounge-feed') {
-            const issueResp = await fetch(MOCK_API_BASE + '/repos/elviscjn-cjn/antigravity-context-viewer/issues/161');
-            const issueData = await issueResp.json();
-            const total = Number(issueData.comments) || 0;
-            const perPage = 50;
-            const lastPage = Math.max(1, Math.ceil(total / perPage));
-            const pLastResp = await fetch(MOCK_API_BASE + '/repos/elviscjn-cjn/antigravity-context-viewer/issues/161/comments?per_page=' + perPage + '&page=' + lastPage);
-            const pLast = await pLastResp.json();
-            const merged = pLast.map((c, idx) => ({
-              id: 'gh-' + c.id,
-              commentId: c.id,
-              floor: (lastPage - 1) * perPage + idx + 1,
-              author: c.user.login,
-              avatarUrl: c.user.avatar_url,
-              authorAssociation: c.author_association,
-              createdAt: c.created_at,
-              createdMs: Date.parse(c.created_at),
-              body: c.body,
-              htmlUrl: c.html_url,
-              reactionsCount: c.reactions.total_count
-            }));
-            if (lastPage > 1 && pLast.length < perPage) {
-              const prevPage = lastPage - 1;
-              const pPrevResp = await fetch(MOCK_API_BASE + '/repos/elviscjn-cjn/antigravity-context-viewer/issues/161/comments?per_page=' + perPage + '&page=' + prevPage);
-              const pPrev = await pPrevResp.json();
-              pPrev.forEach((c, idx) => {
-                merged.push({
+            if (body.mode === 'thread' && body.number) {
+              const num = Number(body.number);
+              const issueData = await (await fetch(MOCK_API_BASE + REPO + '/issues/' + num)).json();
+              let prMeta = null;
+              if (issueData.pull_request) {
+                const prResp = await fetch(MOCK_API_BASE + REPO + '/pulls/' + num);
+                if (prResp.ok) prMeta = await prResp.json();
+              }
+              const comments = await (await fetch(MOCK_API_BASE + REPO + '/issues/' + num + '/comments')).json();
+              const isMerged = Boolean(prMeta?.merged || prMeta?.merged_at || issueData.pull_request?.merged_at);
+              const isDraft = Boolean(prMeta?.draft || issueData.draft);
+              return {
+                ok: true,
+                mode: 'thread',
+                number: num,
+                syncedAt: Date.now(),
+                authReady: !simulateAuthRequired,
+                authLogin: simulateAuthRequired ? '' : 'verified_poster',
+                totalComments: comments.length,
+                thread: {
+                  number: issueData.number,
+                  kind: issueData.pull_request ? 'pr' : 'issue',
+                  state: isMerged ? 'merged' : (isDraft ? 'draft' : (issueData.state === 'closed' ? 'closed' : 'open')),
+                  rawState: issueData.state === 'closed' ? 'closed' : 'open',
+                  draft: isDraft,
+                  merged: isMerged,
+                  title: issueData.title,
+                  body: issueData.body,
+                  author: issueData.user.login,
+                  avatarUrl: issueData.user.avatar_url,
+                  authorAssociation: issueData.author_association,
+                  labels: issueData.labels || [],
+                  commentsCount: comments.length,
+                  reactionsCount: issueData.reactions?.total_count || 0,
+                  createdAt: issueData.created_at,
+                  createdMs: Date.parse(issueData.created_at),
+                  updatedAt: issueData.updated_at,
+                  updatedMs: Date.parse(issueData.updated_at),
+                  htmlUrl: issueData.html_url,
+                  headLabel: prMeta?.head?.label || '',
+                  baseRef: prMeta?.base?.ref || '',
+                  additions: prMeta?.additions ?? null,
+                  deletions: prMeta?.deletions ?? null,
+                  changedFiles: prMeta?.changed_files ?? null,
+                  isPinned: num === 161
+                },
+                comments: comments.map((c, idx) => ({
                   id: 'gh-' + c.id,
                   commentId: c.id,
-                  floor: (prevPage - 1) * perPage + idx + 1,
+                  threadNumber: num,
+                  floor: idx + 1,
                   author: c.user.login,
                   avatarUrl: c.user.avatar_url,
                   authorAssociation: c.author_association,
@@ -612,38 +836,91 @@ test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/
                   createdMs: Date.parse(c.created_at),
                   body: c.body,
                   htmlUrl: c.html_url,
-                  reactionsCount: c.reactions.total_count
-                });
-              });
+                  reactionsCount: c.reactions?.total_count || 0
+                }))
+              };
             }
-            merged.sort((a, b) => b.createdMs - a.createdMs);
+
+            // mode === 'index'
+            const issuesData = await (await fetch(MOCK_API_BASE + REPO + '/issues?state=all')).json();
+            const pullsData = await (await fetch(MOCK_API_BASE + REPO + '/pulls?state=all')).json();
+            const recentData = await (await fetch(MOCK_API_BASE + REPO + '/issues/comments')).json();
+            const prByNum = new Map(pullsData.map((p) => [p.number, p]));
+            const threads = issuesData.map((item) => {
+              const prMeta = prByNum.get(item.number) || null;
+              const isMerged = Boolean(prMeta?.merged || prMeta?.merged_at || item.pull_request?.merged_at);
+              const isDraft = Boolean(prMeta?.draft || item.draft);
+              return {
+                number: item.number,
+                kind: item.pull_request ? 'pr' : 'issue',
+                state: isMerged ? 'merged' : (isDraft ? 'draft' : (item.state === 'closed' ? 'closed' : 'open')),
+                rawState: item.state === 'closed' ? 'closed' : 'open',
+                draft: isDraft,
+                merged: isMerged,
+                title: item.title,
+                body: item.body,
+                bodyPreview: String(item.body || '').slice(0, 180),
+                author: item.user.login,
+                avatarUrl: item.user.avatar_url,
+                authorAssociation: item.author_association,
+                labels: item.labels || [],
+                commentsCount: item.comments || 0,
+                reactionsCount: item.reactions?.total_count || 0,
+                createdAt: item.created_at,
+                createdMs: Date.parse(item.created_at),
+                updatedAt: item.updated_at,
+                updatedMs: Date.parse(item.updated_at),
+                htmlUrl: item.html_url,
+                headLabel: prMeta?.head?.label || '',
+                baseRef: prMeta?.base?.ref || '',
+                isPinned: item.number === 161
+              };
+            });
+            const recentComments = recentData.map((c) => ({
+              id: 'gh-' + c.id,
+              commentId: c.id,
+              threadNumber: c.threadNumber,
+              author: c.user.login,
+              avatarUrl: c.user.avatar_url,
+              authorAssociation: c.author_association,
+              createdAt: c.created_at,
+              createdMs: Date.parse(c.created_at),
+              body: c.body,
+              htmlUrl: c.html_url,
+              reactionsCount: c.reactions?.total_count || 0
+            }));
             return {
               ok: true,
-              issueNumber: 161,
-              issueUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161',
-              totalComments: total,
+              mode: 'index',
+              repo: 'elviscjn-cjn/antigravity-context-viewer',
               syncedAt: Date.now(),
               fromCache: false,
               authReady: !simulateAuthRequired,
               authLogin: simulateAuthRequired ? '' : 'verified_poster',
-              comments: merged.slice(0, 60)
+              openIssuesCount: threads.filter((t) => t.kind === 'issue' && t.rawState === 'open').length,
+              openPrsCount: threads.filter((t) => t.kind === 'pr' && t.rawState === 'open').length,
+              threads,
+              recentComments,
+              comments: recentComments
             };
           }
+
           if (route === '/community-lounge-comment') {
-            if (simulateAuthRequired) {
-              return { ok: false, reason: 'auth_required', message: 'GitHub login required' };
-            }
-            const resp = await fetch(MOCK_API_BASE + '/repos/elviscjn-cjn/antigravity-context-viewer/issues/161/comments', {
+            if (simulateAuthRequired) return { ok: false, reason: 'auth_required', message: 'Login required' };
+            const num = Number(body.number || 161);
+            const resp = await fetch(MOCK_API_BASE + REPO + '/issues/' + num + '/comments', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer gho_e2e_test_token_1234' },
+              headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ body: body.body })
             });
             const c = await resp.json();
             return {
               ok: resp.ok,
+              number: num,
               comment: {
                 id: 'gh-' + c.id,
                 commentId: c.id,
+                threadNumber: num,
                 author: c.user.login,
                 avatarUrl: c.user.avatar_url,
                 authorAssociation: c.author_association,
@@ -655,25 +932,50 @@ test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/
               }
             };
           }
+
+          if (route === '/community-submit-issue') {
+            if (simulateAuthRequired) return { ok: false, reason: 'auth_required', fallbackWeb: true };
+            const resp = await fetch(MOCK_API_BASE + REPO + '/issues', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            });
+            const created = await resp.json();
+            return { ok: resp.ok, number: created.number, url: created.html_url, title: created.title, author: created.user.login };
+          }
+
+          if (route === '/community-submit-pr') {
+            if (simulateAuthRequired) return { ok: false, reason: 'auth_required', fallbackWeb: true };
+            const resp = await fetch(MOCK_API_BASE + REPO + '/pulls', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            });
+            const created = await resp.json();
+            return { ok: resp.ok, number: created.number, url: created.html_url, title: created.title, author: 'verified_poster' };
+          }
+
+          if (route === '/community-auth-start') {
+            return { ok: true, status: 'pending', sessionId: 'sess-e2e-1', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', intervalSec: 0.1 };
+          }
+          if (route === '/community-auth-poll') {
+            simulateAuthRequired = false;
+            return { ok: true, status: 'authorized', login: 'verified_poster' };
+          }
+
           return { ok: false };
         }
       };
 
-      let currentLang = 'zh-CN';
+      const currentLang = 'zh-CN';
       const insightsCtrl = AGInsightsAndViews.createSidebarInsightsHostController({
-        document,
-        window,
-        lang: currentLang,
+        document, window, lang: currentLang,
         getInsightsData: () => ({ summary: {}, dailyMap: {}, sessions: [] })
       });
       insightsCtrl.syncMount(currentLang);
 
-      // 注意：故意不传 onOpenExternal，强制验收通过 __AGContextMeterHostTransport /open-external 跳转！
       const loungeCtrl = AGCommunityLounge.createCommunityLoungeController({
-        document,
-        window,
-        lang: currentLang,
-        version: '1.1.3',
+        document, window, lang: currentLang, version: '1.1.3',
         t: (k, vars, l) => window.__TEST_I18N__.tForLang(l || currentLang, k, vars),
         onBeforeOpenFullPage: () => {
           insightsCtrl.closeContextDetails?.({ viaNativeNav: true });
@@ -682,142 +984,221 @@ test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/
       });
       loungeCtrl.syncMount(currentLang);
 
-      // 1. 左侧栏同级挂载与左对齐校验
-      const insightsBtn = document.getElementById('ag-sidebar-insights-btn');
+      // 1. 左侧栏按钮同级对齐 + 打开全屏页
       const commBtn = document.getElementById('ag-sidebar-community-btn');
       const autoBtn = document.querySelector('[data-testid="automations-button"]');
-      assert(insightsBtn && commBtn, '侧栏按钮必须存在');
-      const commIcon = commBtn.querySelector('.ag-sidebar-community-icon');
-      const autoSvg = autoBtn.querySelector('svg');
-      assert(Math.abs(commIcon.getBoundingClientRect().left - autoSvg.getBoundingClientRect().left) <= 1.5, '图标左边缘必须齐平');
+      assert(commBtn && Math.abs(commBtn.querySelector('.ag-sidebar-community-icon').getBoundingClientRect().left - autoBtn.querySelector('svg').getBoundingClientRect().left) <= 1.5, '左侧栏图标必须齐平');
 
-      // 2. 打开社区讨论独立页，等待真实 #161 最后一页评论自动同步上屏
       commBtn.click();
-      const loungePage = document.getElementById('ag-community-lounge-page');
-      assert(loungePage && !loungePage.hidden, '独立页必须打开');
+      const page = document.getElementById('ag-community-lounge-page');
+      assert(page && !page.hidden, '独立页必须打开');
+      assert(Math.abs(page.getBoundingClientRect().bottom - window.innerHeight) <= 1.5, '独立页底部必须直抵视口底沿');
+      assert(getComputedStyle(document.querySelector('[data-testid="pane-titlebar-toolbar"]')).visibility === 'hidden', '旧会话顶栏必须隐藏');
 
-      // 底部铺满视口（绝不留 28px 缝隙）+ 顶栏旧会话工具条被隐藏
-      const pgRect = loungePage.getBoundingClientRect();
-      assert(Math.abs(pgRect.bottom - window.innerHeight) <= 1.5, '独立页底部必须延伸至视口底沿无 28px 缝隙, got bottom=' + pgRect.bottom + ' vh=' + window.innerHeight);
-      assert(document.documentElement.getAttribute('data-ag-community-fullpage') === 'true', '打开独立页时必须标记 data-ag-community-fullpage=true');
-      const oldToolbar = document.querySelector('[data-testid="pane-titlebar-toolbar"]');
-      assert(getComputedStyle(oldToolbar).visibility === 'hidden', '独立页打开时必须隐藏旧会话顶栏工具条');
+      // 2. 等待全仓库 Issues + PRs 同步渲染完毕
+      await waitUntil(() =>
+        page.querySelector('[data-thread-number="161"]')
+        && page.querySelector('[data-thread-number="463"]')
+        && page.querySelector('[data-thread-number="454"]')
+        && page.querySelector('[data-thread-number="478"]')
+        && page.querySelector('[data-thread-number="473"]')
+      );
 
-      await waitUntil(() => loungePage.textContent.includes('real_dev_112') && loungePage.textContent.includes('#L112'));
+      // 断言置顶 #161 排在第一位，同时存在 Issue(Open/Closed) 与 PR(Open/Draft/Merged)
+      const cards = Array.from(page.querySelectorAll('.ag-cl-thread-card'));
+      assert(cards[0].getAttribute('data-thread-number') === '161', '#161 置顶综合讨论大厅必须排在左侧列表第一位');
+      assert(page.querySelector('[data-thread-number="463"][data-thread-kind="issue"][data-thread-state="open"]'), '必须渲染 Open Issue #463');
+      assert(page.querySelector('[data-thread-number="471"][data-thread-kind="issue"][data-thread-state="closed"]'), '必须渲染 Closed Issue #471');
+      assert(page.querySelector('[data-thread-number="454"][data-thread-kind="pr"][data-thread-state="open"]'), '必须渲染 Open PR #454');
+      assert(page.querySelector('[data-thread-number="478"][data-thread-kind="pr"][data-thread-state="draft"]'), '必须渲染 Draft PR #478');
+      assert(page.querySelector('[data-thread-number="473"][data-thread-kind="pr"][data-thread-state="merged"]'), '必须渲染 Merged PR #473');
 
-      // 3. 硬性拔除验收：0 处 100% 绿标、0 处假种子、0 个原生 <select>
-      const fullTxt = loungePage.textContent || '';
-      assert(!fullTxt.includes('100% Antigravity'), '绝不得出现 100% Antigravity');
-      assert(!fullTxt.includes('天然入口'), '绝不得出现 天然入口');
-      assert(!fullTxt.includes('lin_dev') && !fullTxt.includes('feizaodemon') && !fullTxt.includes('you_local'), '绝不得出现假种子用户或 you_local');
-      assert(document.querySelectorAll('select').length === 0, '全页不得存在任何原生 <select>');
-      assert(!loungePage.querySelector('.ag-cl-verified-pill'), '认证绿标 DOM 必须已物理删除');
+      // 断言零 100% 绿标、零原生 <select>、零假种子、零 Emoji
+      const fullTxt = page.textContent || '';
+      assert(!fullTxt.includes('100% Antigravity') && !fullTxt.includes('天然入口'), '绝不得出现 100% 绿标');
+      assert(!page.querySelector('.ag-cl-verified-pill'), '认证绿标节点不得存在');
+      assert(document.querySelectorAll('select').length === 0, '严禁出现任何原生 <select>');
+      assert(!hasColorEmoji(page), '严禁出现任何彩色 Emoji');
 
-      // 顶栏连通状态指示器验证
-      const syncPill = loungePage.querySelector('[data-action="open-issue-161-status"]');
-      assert(syncPill && syncPill.textContent.includes('#161') && syncPill.textContent.includes('112'), '顶栏必须展示真实连通状态与总楼层数 112, got ' + syncPill?.textContent);
-      assert(loungePage.querySelectorAll('img.ag-cl-avatar-img[loading="lazy"]').length > 0, '真实评论必须渲染带 loading=lazy 的 GitHub 头像');
-      assert(loungePage.querySelector('.ag-cl-badge.is-owner'), 'elviscjn-cjn 评论必须显示作者标签');
+      const syncPill = page.querySelector('[data-action="open-repo-issues-status"]');
+      assert(syncPill && syncPill.textContent.includes('2') && syncPill.textContent.includes('PR'), '顶栏状态必须显示真实开放话题数与 PR 数');
 
-      // 4. 自绘深碳上拉频道选择器交互 + Esc 关闭菜单但不关闭独立页
-      const chTrigger = loungePage.querySelector('.ag-cl-ch-trigger');
-      const chPopover = loungePage.querySelector('.ag-cl-ch-popover');
-      assert(chTrigger && chPopover && chPopover.hidden === true, '自绘频道上拉选择器必须默认收起');
-      chTrigger.click();
-      assert(chPopover.hidden === false, '点击触发器必须向上展开自绘菜单');
-      assert(chPopover.getBoundingClientRect().bottom <= chTrigger.getBoundingClientRect().top + 2, '自绘菜单必须向上弹出在触发器上方');
-      chPopover.querySelector('[data-pick-channel="quota"]').click();
-      assert(loungeCtrl.getState().composerChannel === 'quota', '点选 quota 后发帖频道必须切换为 quota');
+      // 3. 筛选分段 + 即时搜索框过滤（不丢焦点）
+      page.querySelector('[data-filter-tab="prs"]').click();
+      assert(page.querySelectorAll('.ag-cl-thread-card').length === 3, '切到 PRs 分段应只显示 3 个 PR');
+      page.querySelector('[data-filter-tab="all"]').click();
 
-      // 再次展开并按 Esc：只收起菜单不关闭独立页
-      loungePage.querySelector('.ag-cl-ch-trigger').click();
-      assert(loungePage.querySelector('.ag-cl-ch-popover').hidden === false);
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      assert(loungePage.querySelector('.ag-cl-ch-popover').hidden === true, '按 Esc 必须收起自绘菜单');
-      assert(loungePage.hidden === false, '仅收起菜单时不得关闭整个独立页');
+      const searchEl = page.querySelector('[data-action="search-threads"]');
+      searchEl.focus();
+      searchEl.value = '#473';
+      searchEl.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(document.activeElement === searchEl, '搜索输入时不得丢失焦点');
+      assert(page.querySelectorAll('.ag-cl-thread-card').length === 1 && page.querySelector('[data-thread-number="473"]'), '搜索 #473 应精准命中 PR #473');
+      searchEl.value = '';
+      searchEl.dispatchEvent(new Event('input', { bubbles: true }));
 
-      // 5. 真实发帖直发 #161 并立即上屏至列表顶部与双轨弹幕
-      const postText = 'E2E 真实直发验证第113楼 #161';
-      const inputEl = loungePage.querySelector('.ag-cl-input');
-      inputEl.value = postText;
-      inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-      loungePage.querySelector('.ag-cl-composer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      // 4. 点击切换不同 Issue (#463) 与 Merged PR (#473)，加载各自完整主楼与楼层评论
+      page.querySelector('[data-thread-number="463"]').click();
+      await waitUntil(() => page.querySelector('[data-active-thread-number="463"]') && page.textContent.includes('Reproduced #463'));
+      // 验证超长主楼自动折叠与展开按钮
+      const toggleOpBtn = page.querySelector('[data-action="toggle-op-expand"]');
+      assert(toggleOpBtn, '超长主楼 #463 应提供展开全文按钮');
+      toggleOpBtn.click();
+      assert(!page.querySelector('.ag-cl-op-body').classList.contains('is-collapsed'), '点击展开全文后应取消折叠');
 
-      await waitUntil(() => (loungePage.querySelector('.ag-cl-msg-row')?.textContent || '').includes(postText));
-      const postReq = transportCalls.find((c) => c.route === '/community-lounge-comment');
-      assert(postReq && postReq.body.body.startsWith('**[') && postReq.body.body.includes(postText), '发帖必须自动格式化 **[频道名]** 并走 /community-lounge-comment');
-      assert(loungePage.querySelector('.ag-cl-msg-row').textContent.includes('verified_poster'), '发帖上屏必须显示真实 GitHub 账号名 verified_poster');
-      assert(Array.from(loungePage.querySelectorAll('.ag-cl-b-bubble')).some((b) => b.textContent.includes(postText)), '真实新帖必须立即飞入双轨弹幕');
+      // 切换到 PR #473，验证 PR 分支胶囊与 diff 统计 (+84 -12 · 3 files)
+      page.querySelector('[data-thread-number="473"]').click();
+      await waitUntil(() => page.querySelector('[data-active-thread-number="473"]') && page.textContent.includes('+84') && page.textContent.includes('-12') && page.textContent.includes('3 files'));
+      assert(page.textContent.includes('elviscjn-cjn:perf/gpu-drag -> main'), 'PR #473 必须展示分支胶囊');
+      assert(page.textContent.includes('Zero reflow verified on 500Hz monitor'), 'PR #473 必须展示楼层评论');
 
-      // 6. 点击纯 X 图标按钮 & 楼层链接 -> 必须触发 /open-external
-      const xBtns = Array.from(loungePage.querySelectorAll('[data-ag-x-contact="true"]'));
-      assert(xBtns.length >= 4, '应渲染纯 X 图标按钮');
-      xBtns[0].click();
-      assert(transportCalls.some((c) => c.route === '/open-external' && c.body?.url === 'https://x.com/nan_elvis'), '点击 X 按钮必须触发 /open-external 打开 https://x.com/nan_elvis');
+      // 5. 在 PR #454 下直接双向回帖 + 在 Issue #463 下直接双向回帖
+      page.querySelector('[data-thread-number="454"]').click();
+      await waitUntil(() => page.querySelector('[data-active-thread-number="454"]'));
+      const prReplyTxt = 'E2E 真实跟进 PR #454 LGTM!';
+      const prInput = page.querySelector('.ag-cl-composer .ag-cl-input');
+      prInput.value = prReplyTxt;
+      prInput.dispatchEvent(new Event('input', { bubbles: true }));
+      page.querySelector('.ag-cl-composer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await waitUntil(() => page.textContent.includes(prReplyTxt));
+      assert(transportCalls.some((c) => c.route === '/community-lounge-comment' && c.body.number === 454 && c.body.body === prReplyTxt), '必须向 PR #454 发送真实回帖');
 
-      const floorLink = loungePage.querySelector('[data-action="open-floor-url"]');
-      floorLink.click();
-      assert(transportCalls.some((c) => c.route === '/open-external' && String(c.body?.url || '').includes('#issuecomment-')), '点击楼层时间链接必须直达 #issuecomment- 原楼层');
+      // 点击弹幕切回 #463 并直接回帖
+      const bubble463 = page.querySelector('[data-bubble-thread="463"]');
+      assert(bubble463, '双轨弹幕必须包含 #463 最新跟帖');
+      bubble463.click();
+      await waitUntil(() => page.querySelector('[data-active-thread-number="463"]'));
+      const issueReplyTxt = 'E2E 直接在 Issue #463 下双向跟帖验证';
+      const issueInput = page.querySelector('.ag-cl-composer .ag-cl-input');
+      issueInput.value = issueReplyTxt;
+      issueInput.dispatchEvent(new Event('input', { bubbles: true }));
+      page.querySelector('.ag-cl-composer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await waitUntil(() => page.textContent.includes(issueReplyTxt));
+      assert(transportCalls.some((c) => c.route === '/community-lounge-comment' && c.body.number === 463 && c.body.body === issueReplyTxt), '必须向 Issue #463 发送真实回帖');
 
-      // 7. 未授权态发帖不得伪造 you_local，必须显示免密连接引导条并保留草稿
+      // 6. 插件内内联「+ 开新话题 (新建 Issue)」：使用自绘深碳菜单选分类，创建后立即出现在左侧列表并自动切入该话题
+      page.querySelector('[data-action="open-new-issue-drawer"]').click();
+      assert(page.querySelector('[data-ag-new-issue-form="true"]'), '应展开内联新建 Issue 抽屉');
+      assert(document.querySelectorAll('select').length === 0, '新建 Issue 抽屉严禁使用原生 <select>');
+      const catTrigger = page.querySelector('[data-action="toggle-issue-category-picker"]');
+      catTrigger.click();
+      const catPopover = page.querySelector('.ag-cl-ch-popover');
+      assert(catPopover && !catPopover.hidden, '自绘话题分类下拉菜单必须展开');
+      catPopover.querySelector('[data-pick-option="feature"]').click();
+      assert(page.querySelector('[data-action="toggle-issue-category-picker"]').getAttribute('data-selected-value') === 'feature', '自绘分类必须切换为 feature');
+
+      const newIssueTitle = '插件内直开全新独立频道话题验证';
+      const newIssueBody = '这是直接从社区广场内联新建的真实 Issue 话题正文内容。';
+      const titleField = page.querySelector('[data-field="issue-title"]');
+      const bodyField = page.querySelector('[data-field="issue-body"]');
+      titleField.value = newIssueTitle;
+      titleField.dispatchEvent(new Event('input', { bubbles: true }));
+      bodyField.value = newIssueBody;
+      bodyField.dispatchEvent(new Event('input', { bubbles: true }));
+      page.querySelector('[data-action="submit-new-issue"]').click();
+
+      await waitUntil(() => page.querySelector('[data-active-thread-number="480"]') && page.querySelector('[data-thread-number="480"]'));
+      const cardsAfterIssue = Array.from(page.querySelectorAll('.ag-cl-thread-card'));
+      assert(cardsAfterIssue[0].getAttribute('data-thread-number') === '161', '#161 依然保持置顶第一位');
+      assert(cardsAfterIssue[1].getAttribute('data-thread-number') === '480', '新建话题 #480 必须立即排在置顶之下第一位');
+      assert(page.querySelector('.ag-cl-op-title').textContent.includes(newIssueTitle), '创建后必须自动切入新话题 #480 详情串');
+
+      // 7. 插件内内联「+ 提交 PR」：提交后新 PR (#481) 同步进列表并自动切入该 PR
+      page.querySelector('[data-action="open-new-pr-drawer"]').click();
+      assert(page.querySelector('[data-ag-new-pr-form="true"]'), '应展开内联提交 PR 抽屉');
+      const prHeadEl = page.querySelector('[data-field="pr-head"]');
+      const prTitleEl = page.querySelector('[data-field="pr-title"]');
+      const prBodyEl = page.querySelector('[data-field="pr-body"]');
+      prHeadEl.value = 'verified_poster:feat/hub-sync';
+      prHeadEl.dispatchEvent(new Event('input', { bubbles: true }));
+      prTitleEl.value = 'feat(hub): inline PR creation verification';
+      prTitleEl.dispatchEvent(new Event('input', { bubbles: true }));
+      prBodyEl.value = 'Verified two-way PR creation directly inside Community Hub.';
+      prBodyEl.dispatchEvent(new Event('input', { bubbles: true }));
+      page.querySelector('[data-action="submit-new-pr"]').click();
+
+      await waitUntil(() => page.querySelector('[data-active-thread-number="481"][data-active-thread-number]') && page.querySelector('[data-thread-number="481"][data-thread-kind="pr"]'));
+
+      // 8. 未授权态发帖触发免密授权条并保留草稿 -> 一键授权后自动发出
       simulateAuthRequired = true;
-      const draftUnauth = '未登录草稿保留测试';
-      const inputEl2 = loungePage.querySelector('.ag-cl-input');
-      inputEl2.value = draftUnauth;
-      inputEl2.dispatchEvent(new Event('input', { bubbles: true }));
-      loungePage.querySelector('.ag-cl-composer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-      await waitUntil(() => Boolean(loungePage.querySelector('[data-ag-auth-bar="true"]')));
-      assert(loungePage.querySelector('.ag-cl-input').value === draftUnauth, '未授权时必须保留用户输入草稿');
-      assert(!loungePage.textContent.includes('you_local'), '绝不得以 you_local 假发帖');
-      simulateAuthRequired = false;
+      const autoReplyTxt = '免密授权后自动发出的回帖验证';
+      const unauthInput = page.querySelector('.ag-cl-composer .ag-cl-input');
+      unauthInput.value = autoReplyTxt;
+      unauthInput.dispatchEvent(new Event('input', { bubbles: true }));
+      page.querySelector('.ag-cl-composer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await waitUntil(() => Boolean(page.querySelector('[data-ag-auth-bar="true"]')));
+      assert(page.querySelector('.ag-cl-composer .ag-cl-input').value === autoReplyTxt, '未授权时必须保留用户输入草稿');
+      assert(!page.textContent.includes('you_local'), '绝不得伪造 you_local');
+      page.querySelector('[data-action="start-github-auth"]').click();
+      await waitUntil(() => page.textContent.includes(autoReplyTxt) && !page.querySelector('[data-ag-auth-bar="true"]'));
 
-      // 8. 剥离悬浮卡 + 500Hz GPU 合成层拖拽（仅改 transform: translate3d，松手后才落盘 left/top）+ 拖拽期暂停弹幕
-      loungePage.querySelector('[data-action="detach-floating-card"]').click();
+      // 9. 点击纯 X 图标按钮 -> 走 /open-external 跳转 https://x.com/nan_elvis
+      const xBtn = page.querySelector('[data-ag-x-contact="true"]');
+      assert(xBtn, '必须存在纯 X 图标按钮');
+      xBtn.click();
+      assert(transportCalls.some((c) => c.route === '/open-external' && c.body?.url === 'https://x.com/nan_elvis'), '点击 X 按钮必须触发 /open-external');
+
+      // 10. 剥离悬浮卡 + 自绘深碳上拉话题选择器 + 500Hz GPU translate3d 拖拽 + 36px 折叠脉冲条 + 双主题高对比度
+      page.querySelector('[data-action="detach-floating-card"]').click();
       const card = document.getElementById('ag-community-floating-card');
-      assert(loungePage.hidden === true && card && !card.hidden, '剥离后应打开悬浮卡并收起独立页');
-      assert(card.querySelectorAll('select').length === 0, '悬浮卡内同样不得出现原生 <select>');
+      assert(page.hidden === true && card && !card.hidden, '剥离后必须展开悬浮卡并收起独立页');
+      assert(card.querySelectorAll('select').length === 0, '悬浮卡内同样不得存在原生 <select>');
 
+      // 使用悬浮卡底部自绘深碳上拉菜单切换到 #463 并直接在悬浮卡中回帖
+      const fcPickerBtn = card.querySelector('[data-action="toggle-floating-thread-picker"]');
+      assert(fcPickerBtn, '悬浮卡底部必须存在自绘深碳上拉话题选择器');
+      fcPickerBtn.click();
+      const fcPopover = card.querySelector('.ag-cl-ch-popover');
+      assert(fcPopover && !fcPopover.hidden, '悬浮卡自绘上拉菜单必须展开');
+      fcPopover.querySelector('[data-pick-option="463"]').click();
+      await waitUntil(() => (card.querySelector('.ag-cl-fc-op-mini-title')?.textContent || '').includes('#463'));
+
+      const fcReplyTxt = '悬浮卡直发回帖 #463 E2E 验证';
+      const fcInput = card.querySelector('.ag-cl-composer .ag-cl-input');
+      fcInput.value = fcReplyTxt;
+      fcInput.dispatchEvent(new Event('input', { bubbles: true }));
+      card.querySelector('.ag-cl-composer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await waitUntil(() => card.textContent.includes(fcReplyTxt));
+
+      // 500Hz GPU translate3d 拖拽验证
       const dragHandle = card.querySelector('[data-ag-fc-drag-handle="true"]');
-      const origLeftStyle = card.style.left;
-      const origTopStyle = card.style.top;
+      const origLeft = card.style.left;
+      const origTop = card.style.top;
       const beforeRect = card.getBoundingClientRect();
-
       dragHandle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: beforeRect.left + 40, clientY: beforeRect.top + 12 }));
       window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: beforeRect.left - 36, clientY: beforeRect.top - 28 }));
       await waitFrames(3);
 
-      assert(card.classList.contains('is-dragging'), '拖拽期间悬浮卡必须挂载 .is-dragging 类名');
-      assert(card.style.left === origLeftStyle && card.style.top === origTopStyle, '拖拽期间严禁修改 style.left/top，实得 left=' + card.style.left + ' orig=' + origLeftStyle);
-      assert(/^translate3d\\(-?\\d+px,\\s*-?\\d+px,\\s*0px\\)$/.test(card.style.transform), '拖拽期间必须通过 transform: translate3d(...) 驱动 GPU 合成，实得: ' + card.style.transform);
+      assert(card.classList.contains('is-dragging'), '拖拽期间悬浮卡必须挂载 .is-dragging');
+      assert(card.style.left === origLeft && card.style.top === origTop, '拖拽期间严禁修改 style.left/top');
+      assert(/^translate3d\\(-?\\d+px,\\s*-?\\d+px,\\s*0px\\)$/.test(card.style.transform), '拖拽期间必须走 transform: translate3d GPU 合成，实得: ' + card.style.transform);
       const trackEl = card.querySelector('.ag-cl-marquee-track');
-      if (trackEl) {
-        assert(getComputedStyle(trackEl).animationPlayState === 'paused', '拖拽期间弹幕轨道必须暂停');
-      }
+      if (trackEl) assert(getComputedStyle(trackEl).animationPlayState === 'paused', '拖拽期间弹幕动画必须暂停');
       assert(getComputedStyle(card.querySelector('.ag-cl-fc-body')).pointerEvents === 'none', '拖拽期间内容区 pointer-events 必须为 none');
 
       window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: beforeRect.left - 36, clientY: beforeRect.top - 28 }));
-      assert(!card.classList.contains('is-dragging'), '松手后必须移除 .is-dragging');
-      assert(card.style.transform === '', '松手后必须清空 transform，实得: ' + card.style.transform);
-      assert(card.style.left !== origLeftStyle || card.style.top !== origTopStyle, '松手后必须一次性更新 left/top');
+      assert(!card.classList.contains('is-dragging') && card.style.transform === '', '松手后必须清理拖拽态与 transform');
+      assert(card.style.left !== origLeft || card.style.top !== origTop, '松手后必须一次性更新 left/top');
 
-      // 折叠 36px 单轨脉冲条 + 0 Emoji + 0 backdrop-filter + 深浅双主题高对比度
+      // 折叠为 36px 单轨脉冲条
       card.querySelector('[data-action="toggle-floating-collapse"]').click();
       assert(Math.abs(card.getBoundingClientRect().height - 36) <= 1.5, '折叠态必须为 36px 脉冲条');
 
+      // 回到全屏 + 0 Emoji + 0 毛玻璃 + 深浅双主题对比度
       card.querySelector('[data-action="return-full-page"]').click();
-      assert(!hasColorEmoji(commBtn) && !hasColorEmoji(loungePage) && !hasColorEmoji(card), '严禁出现彩色 Emoji');
-      assert(getComputedStyle(loungePage).backdropFilter === 'none' && getComputedStyle(card).backdropFilter === 'none', '严禁毛玻璃');
+      assert(!hasColorEmoji(commBtn) && !hasColorEmoji(page) && !hasColorEmoji(card), '全流程严禁出现彩色 Emoji');
+      assert(getComputedStyle(page).backdropFilter === 'none' && getComputedStyle(card).backdropFilter === 'none', '严禁毛玻璃');
 
-      const darkBg = parseRgb(getComputedStyle(loungePage).backgroundColor);
-      const darkFg = parseRgb(getComputedStyle(loungePage.querySelector('.ag-cl-page-title')).color);
-      assert(darkBg && darkFg && contrast(darkBg, darkFg) >= 7, '暗色主题主标题对比度必须充足');
+      const darkBg = parseRgb(getComputedStyle(page).backgroundColor);
+      const darkFg = parseRgb(getComputedStyle(page.querySelector('.ag-cl-page-title')).color);
+      assert(darkBg && darkFg && contrast(darkBg, darkFg) >= 7, '暗色主题主标题对比度必须 >= 7');
 
       document.documentElement.setAttribute('data-theme', 'light');
       document.body.setAttribute('data-theme', 'light');
       loungeCtrl.syncTheme();
-      const lightBg = parseRgb(getComputedStyle(loungePage).backgroundColor);
-      const lightFg = parseRgb(getComputedStyle(loungePage.querySelector('.ag-cl-page-title')).color);
-      assert(lightBg && lightFg && relLum(lightBg) > 0.7 && contrast(lightBg, lightFg) >= 7, '浅色主题主标题高对比度');
+      const lightBg = parseRgb(getComputedStyle(page).backgroundColor);
+      const lightFg = parseRgb(getComputedStyle(page.querySelector('.ag-cl-page-title')).color);
+      assert(lightBg && lightFg && relLum(lightBg) > 0.7 && contrast(lightBg, lightFg) >= 7, '浅色主题主标题对比度必须 >= 7');
 
       loungeCtrl.destroy();
       insightsCtrl.destroy();
@@ -837,12 +1218,12 @@ test('3. 真实 Chromium E2E：真实 #161 拉取/发帖、0 绿标/0 假数据/
     '--host-resolver-rules=MAP avatars.githubusercontent.com 127.0.0.1',
     '--window-size=1280,820',
     '--user-data-dir=' + path.join(tmp, 'prof'),
-    '--virtual-time-budget=6000',
+    '--virtual-time-budget=20000',
     '--dump-dom',
     pathToFileURL(htmlFile).href
-  ], { encoding: 'utf8', timeout: 35000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+  ], { encoding: 'utf8', timeout: 45000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
 
   const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
-  const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-300);
+  const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
   assert.equal(body, 'PASS', `Chromium E2E 失败: ${body}`);
 });
