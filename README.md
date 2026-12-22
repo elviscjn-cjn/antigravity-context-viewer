@@ -78,6 +78,18 @@ Configure everything inside the native Context Viewer settings section with sepa
 
 <p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp" width="960" alt="Native settings integration, 11-brand external model API hub, per-model budgets, and 24K Founders Gold" /></a></p>
 
+### 07　Discuss, Open Issues & Track PRs Without Leaving Antigravity
+
+Open the built-in Community Hub right from the left sidebar to browse every repository Issue and PR live with GitHub. Launch speed-adjustable dual-track danmaku (`0.5x`–`2.0x`) straight onto the stream, open a new Issue in one second with just a title, and reply with full GitHub Markdown, inline images and GIFs, Lightbox zoom, quote replies, and monochrome vector reactions. The sidebar account card also includes the 21-flag 3D cylindrical language wheel and a draggable detached floating quota bar.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/feature-community-hub-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/feature-community-hub-light.svg" />
+    <img src="docs/assets/feature-community-hub-dark.svg" width="960" alt="Built-in GitHub Issues and PRs Community Hub, dual-track danmaku, 1-second title-only posting, 21-flag 3D language wheel, and draggable floating quota bar" />
+  </picture>
+</p>
+
 <details>
 <summary><b>Open the full interface gallery</b></summary>
 
@@ -98,7 +110,8 @@ Configure everything inside the native Context Viewer settings section with sepa
 | Set a budget | Settings → Models → Per-Model Separate Settings | The local CloudCode proxy applies overrides within client and server limits. |
 | Recover context | Settings → Context Viewer → Compaction & Core | Rehydrate uses Python to restore up to 45 KB from local history. |
 | Remote & updates | Settings → Context Viewer → Language & About | WSL2 remote mode bridges to the Windows host ledger automatically. Online updates use two-phase atomic switching with verification recovery. |
-| Change the interface | Settings → Context Viewer → Language & About | Choose among 21 panel languages. Use dark, light, system, or 24K Founders Gold appearance. |
+| Community hub | Left sidebar → Community Hub | Syncs full repository Issues and PRs with GitHub. Supports dual-track danmaku, title-only posting, GFM images/GIFs, and reactions. |
+| Change the interface | Settings → Context Viewer → Language & About | Choose among 21 panel languages (or spin the 21-flag 3D wheel in the sidebar account card). Use dark, light, system, or 24K Founders Gold appearance. |
 
 ## Scope, Platform Compatibility & UI Languages
 
@@ -287,6 +300,31 @@ antigravity-context-viewer/
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
 - **Antivirus Alerts & Safe Fallback**: Because this ~15 KB unsigned helper calls foreground-window Win32 APIs, some AV scanners may emit heuristic alerts. You do not need to disable antivirus—simply delete `scripts/cli-window-helper.exe` or `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`, and `lib/meter-cli-launcher.js` will seamlessly fall back to standard `cmd.exe /d /k`.
+
+---
+
+<a id="star-summit"></a>
+
+## Push to the 5,000 ★ Summit
+
+<p align="center">
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/star-climb-5000-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/star-climb-5000-light.svg" />
+      <img src="docs/assets/star-climb-5000-dark.svg" width="960" alt="Help Push Antigravity Context Viewer Over the 5,000 Star Summit — click to star on GitHub" />
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  Maintaining a free, open-source tool across 110+ rapid releases takes late nights and real care. If Antigravity Context Viewer helps you read your context window and save quota every day, clicking <b>★ Star</b> at the top-right gives this climb real momentum — we genuinely need your star to reach the 5,000 ★ peak.
+</p>
+
+<p align="center">
+  Follow daily progress on <a href="https://x.com/nan_elvis"><b>X @nan_elvis</b></a> or drop by the built-in <b>Community Hub</b> inside Antigravity (<a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161">#161 Lounge</a>) to share tips, UI polish ideas, and feature wishes.<br />
+  <sub><i>Thank you to everyone who has lit up a Star — you can view your personal supporter commemorative number in the corner of the plugin panel.</i></sub>
+</p>
 
 ---
 

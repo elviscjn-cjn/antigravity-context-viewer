@@ -78,6 +78,18 @@
 
 <p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-settings.webp" width="960" alt="原生集成设置页、11 品牌外部模型直连中心、独立预算与 24K 流光黑金" /></a></p>
 
+### 07　无需切出客户端：内置全仓库 Issue 话题频道与 PR 实时广场
+
+在左侧会话栏直接打开内置社区讨论广场, 实时同步浏览全仓库每一条 Issue 话题与代码 PR. 顶部支持双轨实时弹幕 (`0.5x`–`2.0x` 顺滑调速并可直接发射上屏同步至 `#161` 综合讨论厅), 左栏支持仅填标题 1 秒创建新话题, 右栏原生渲染 GitHub Markdown、图片与 GIF 动图、点击灯箱放大预览、引用回复与单色矢量 Reactions 互动. 左下角切号卡片内配备 21 国圆形国旗 3D 滚屏选语言, 并支持拖出独立的悬浮额度条随时盯盘.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-community-hub-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../assets/feature-community-hub-light.svg" />
+    <img src="../assets/feature-community-hub-dark.svg" width="960" alt="内置全仓库 GitHub Issue 与 PR 实时社区广场、双轨弹幕、1 秒仅标题开帖、21 国国旗 3D 滚屏与可拖拽独立额度悬浮窗" />
+  </picture>
+</p>
+
 <details>
 <summary><b>展开高清界面总览</b></summary>
 
@@ -98,7 +110,8 @@
 | 模型预算 | 设置 → 模型 → 按模型分别设置 | 本地 CloudCode 代理按模型应用配置. 实际上限由客户端和服务端决定. |
 | 压缩恢复 | 设置 → Context Viewer → 压缩与内核 | Rehydrate 从本地记录回注最多 45 KB. 需可用的 Python 环境. |
 | 跨端与更新 | 设置 → Context Viewer → 语言与关于 | WSL2 远程模式自动桥接 Windows 宿主账本. 在线更新采用两阶段原子切换与校验恢复. |
-| 界面 | 设置 → Context Viewer → 语言与关于 | 面板有 21 种语言. 可选深色、浅色、跟随宿主或 24K 流光黑金主题. |
+| 社区讨论 | 左侧会话栏 → 社区讨论 | 同步全仓库 Issue 与 PR 列表. 支持双轨弹幕、仅标题 1 秒开帖、图片/GIF 跟帖与 Reactions. |
+| 界面 | 设置 → Context Viewer → 语言与关于 | 面板有 21 种语言, 亦可在切号卡片内滑动 21 国国旗 3D 滚屏切换. 可选深色、浅色、跟随宿主或 24K 流光黑金主题. |
 
 ## 使用边界、平台兼容与界面语言
 
@@ -287,6 +300,31 @@ antigravity-context-viewer/
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
 - **安全软件告警与免杀软降级**：因约 15 KB 的未数字签名原生程序调用了窗口前景控制 API，部分杀毒引擎可能触发启发式提示. 若不希望保留 `.exe` 或被拦截，无需关闭安全软件，直接删除 `scripts/cli-window-helper.exe` 或 `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe` 即可，`lib/meter-cli-launcher.js` 会自动降级为标准控制台 `cmd.exe /d /k`，CLI 功能照常工作.
+
+---
+
+<a id="star-summit"></a>
+
+## 冲向 5,000 ★ 山顶 · 真诚求一颗你的 Star
+
+<p align="center">
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../assets/star-climb-5000-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="../assets/star-climb-5000-light.svg" />
+      <img src="../assets/star-climb-5000-dark.svg" width="960" alt="西西弗斯推发光星辰巨石登顶 5,000 Star 山峰 — 点击前往 GitHub 点亮 Star" />
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  开源持续高频迭代 110+ 个版本确实不易, 每一个细节修复都是日夜打磨出来的. 如果这个插件每天都在帮你看清上下文、省下额度、顺手好用, 求你顺手点亮仓库右上角那颗 <b>★ Star</b> 推我一把 — 冲向 5,000 ★ 山顶真的非常需要你的这一颗 Star.
+</p>
+
+<p align="center">
+  日常迭代与新想法欢迎关注 <a href="https://x.com/nan_elvis"><b>X @nan_elvis</b></a>, 也可以直接在 Antigravity 客户端左侧栏打开内置 <b>社区讨论</b> 广场（或直达 <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161">#161 综合讨论厅</a>）交流 AI 使用心得与提出新需求.<br />
+  <sub><i>感谢每一位点亮 Star 的支持者, 你可在插件面板角落查看你的支持者纪念编号.</i></sub>
+</p>
 
 ---
 
