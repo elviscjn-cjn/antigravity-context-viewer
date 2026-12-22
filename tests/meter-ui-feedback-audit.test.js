@@ -217,7 +217,7 @@ test('全插件所有文本输入框与文本域聚焦态无外圈强调色选�
 
   const rendererDir = path.join(__dirname, '..', 'src', 'renderer');
   const files = fs.readdirSync(rendererDir).filter((f) => /\.(js|css)$/.test(f)).sort();
-  const inputRuleRe = /([^{}\n]*(?:input(?!\[type=["'](?:checkbox|radio)["']\])|textarea|search|filter-input|unlock-input|fmt-input|px-input|sub-input|compact-input|custom-input|date-input|range-input|pb-url|ag-se-num|ag-se-text-input|ag-cp-input|ag-spd-input|om-collab-input|om-ctx-input|ag-plan-price-inline-input)[^{}\n]*:focus(?:-visible|-within)?[^{}]*)\{([^}]*)\}/gi;
+  const inputRuleRe = /([^{}\n]*(?:input(?!\[type=["'](?:checkbox|radio|range)["']\])|textarea|search|filter-input|unlock-input|fmt-input|px-input|sub-input|compact-input|custom-input|date-input|range-input|pb-url|ag-se-num|ag-se-text-input|ag-cp-input|ag-spd-input|om-collab-input|om-ctx-input|ag-plan-price-inline-input)[^{}\n]*:focus(?:-visible|-within)?[^{}]*)\{([^}]*)\}/gi;
   const violations = [];
   let matchedRules = 0;
 
@@ -226,8 +226,8 @@ test('全插件所有文本输入框与文本域聚焦态无外圈强调色选�
     let m;
     while ((m = inputRuleRe.exec(src)) !== null) {
       const sel = m[1].trim().replace(/\s+/g, ' ');
-      // 排除仅针对 checkbox/toggle-track 的选择器
-      if (/\.ctx-toggle-input\b|input\[type=["'](?:checkbox|radio)["']\]/.test(sel)) continue;
+      // 排除仅针对 checkbox/radio/range 滑块圆钮的选择器
+      if (/\.ctx-toggle-input\b|input\[type=["'](?:checkbox|radio|range)["']\]|::-webkit-slider-thumb/.test(sel)) continue;
       // 排除搜索结果按钮等非文本输入元素（仅校验实际输入框选择器）
       if (/\.ag-search-result\b|data-ag-search-result/.test(sel)) continue;
       matchedRules += 1;

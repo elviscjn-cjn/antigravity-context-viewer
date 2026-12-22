@@ -2575,6 +2575,8 @@
       if (baseStyleEl && typeof baseStyleEl.textContent === 'string' && typeof AG_UI_FEEDBACK_CSS === 'string') {
         baseStyleEl.textContent += '\n' + AG_UI_FEEDBACK_CSS;
       }
+      if (typeof installMagneticSegmentedGliderDelegate === 'function') installMagneticSegmentedGliderDelegate(shadow);
+      if (typeof enhanceRangeSliders === 'function') enhanceRangeSliders(shadow);
     }
   } catch { }
 
@@ -57581,6 +57583,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         --om-st-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
       }
       .om-st-tablist {
+        position: relative;
+        isolation: isolate;
         display: inline-flex;
         align-items: center;
         gap: 2px;
@@ -57589,11 +57593,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         box-sizing: border-box;
         min-width: 0;
         background: var(--om-st-bg);
-        backdrop-filter: blur(12px) saturate(140%);
-        -webkit-backdrop-filter: blur(12px) saturate(140%);
         border: 1px solid var(--om-st-border);
         border-radius: 10px;
         box-shadow: var(--om-st-shadow, 0 2px 10px rgba(0, 0, 0, 0.22));
+        --ag-seg-hover-bg: var(--om-st-hover);
+        --ag-seg-hover-bg-light: var(--om-st-hover);
+        --ag-seg-active-bg: color-mix(in srgb, var(--om-st-accent) 14%, transparent);
+        --ag-seg-active-bg-light: color-mix(in srgb, var(--om-st-accent) 14%, transparent);
+        --ag-seg-active-border: color-mix(in srgb, var(--om-st-accent) 24%, transparent);
+        --ag-seg-active-border-light: color-mix(in srgb, var(--om-st-accent) 24%, transparent);
+        --ag-seg-active-shadow: none;
+        --ag-seg-active-shadow-light: none;
+      }
+      .om-st-tablist > .ag-seg-hover-pill,
+      .om-st-tablist > .ag-seg-active-pill {
+        border-radius: 999px;
+      }
+      .om-st-tablist[data-ag-magnetic-seg="true"][data-glider-ready="true"] > .om-st-tab:hover {
+        background: transparent;
+        box-shadow: none;
       }
       .om-st-tab {
         appearance: none;
@@ -57789,6 +57807,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-view][hidden] {
         display: none !important;
+      }
+      @keyframes agOmViewSlideRight {
+        from { opacity: 0.72; transform: translate3d(8px, 0, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
+      }
+      @keyframes agOmViewSlideLeft {
+        from { opacity: 0.72; transform: translate3d(-8px, 0, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
+      }
+      [data-om-session-view]:not([hidden])[data-slide-dir="right"] {
+        animation: agOmViewSlideRight 130ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      [data-om-session-view]:not([hidden])[data-slide-dir="left"] {
+        animation: agOmViewSlideLeft 130ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-om-session-view]:not([hidden])[data-slide-dir="right"],
+        [data-om-session-view]:not([hidden])[data-slide-dir="left"] {
+          animation: none !important;
+          transform: none !important;
+        }
       }
       .om-st-fallback-empty {
         padding: 36px 20px;
@@ -59374,6 +59413,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const mSet = sessionTabsHostEl.querySelector('[data-om-more-action="settings"]');
     if (mRef) mRef.textContent = copy.menuRefresh;
     if (mSet) mSet.textContent = copy.menuSettings;
+    if (tablist && typeof attachMagneticSegmentedGlider === 'function') {
+      const glider = attachMagneticSegmentedGlider(tablist, '.om-st-tab', { immediate: false });
+      glider?.sync?.({ immediate: false });
+    }
   }
 
   // ── 原生 Swarm 面板搬运：把宿主侧边栏里的 Swarm webview 整个搬到小蜜蜂标签的舞台上 ──
@@ -60327,9 +60370,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return true;
   }
 
+  const SESSION_FOUR_VIEWS_TAB_ORDER = ['chat', 'context', 'stream', 'studio', 'trace', 'collab'];
+
   function switchSessionViewTab(nextTabRaw, opts = {}) {
     const nextTab = normalizeSessionViewTabKey(nextTabRaw);
     const prevTab = activeSessionViewTab;
+    const prevOrderIdx = SESSION_FOUR_VIEWS_TAB_ORDER.indexOf(prevTab);
+    const nextOrderIdx = SESSION_FOUR_VIEWS_TAB_ORDER.indexOf(nextTab);
+    const slideDir = (prevTab !== nextTab && prevOrderIdx >= 0 && nextOrderIdx >= 0)
+      ? (nextOrderIdx > prevOrderIdx ? 'right' : 'left')
+      : '';
     closeSessionTabsMoreMenu();
     const anchor = findSessionFourViewsAnchor();
     if (!sessionFourViewsEnabled) {
@@ -60419,10 +60469,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (sessionViewsStageEl) {
         sessionViewsStageEl.hidden = false;
+        if (slideDir) sessionViewsStageEl.setAttribute('data-slide-dir', slideDir);
+        sessionViewsStageEl.setAttribute('data-active-view', nextTab);
         try { positionSessionViewsOverlay(); } catch { }
       }
       for (const k of ['trace', 'context', 'stream', 'collab']) {
-        if (sessionViewContainers[k]) sessionViewContainers[k].hidden = k !== nextTab;
+        const paneEl = sessionViewContainers[k];
+        if (!paneEl) continue;
+        const shouldHide = k !== nextTab;
+        paneEl.hidden = shouldHide;
+        if (!shouldHide && slideDir) {
+          paneEl.setAttribute('data-slide-dir', slideDir);
+        } else if (shouldHide) {
+          paneEl.removeAttribute?.('data-slide-dir');
+        }
       }
       if (nextTab === 'collab') {
         // 只接同会话的官方 Swarm：同步尝试挂载，等待期间是稳定的加载态，不先渲染任何自制 Fleet
@@ -60978,6 +61038,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           switchSessionViewTab(k);
         });
         tablist.appendChild(btn);
+      }
+      if (typeof attachMagneticSegmentedGlider === 'function') {
+        attachMagneticSegmentedGlider(tablist, '.om-st-tab');
       }
 
       tablist.addEventListener('keydown', (ev) => {
@@ -74006,6 +74069,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     runWithFeedback,
     showFeedbackToast,
     ensureUiFeedbackStyles,
+    enhanceRangeSliders,
+    attachMagneticSegmentedGlider,
     markHostTopRightControlWrappers,
     clearHostTopRightControlWrappers,
     showPanel: target => showPanel(target),

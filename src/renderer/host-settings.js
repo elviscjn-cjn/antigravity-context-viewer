@@ -1142,8 +1142,8 @@ function createHostSettingsController(deps = {}) {
       }
       @keyframes ag-hs-page-enter {
         from {
-          opacity: 0;
-          transform: translate3d(0, 6px, 0);
+          opacity: 0.75;
+          transform: translate3d(0, 5px, 0);
         }
         to {
           opacity: 1;
@@ -1156,7 +1156,7 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_MODELS_ID}[data-ag-hs-entering="true"],
       #${PAGE_USAGE_BILLING_ID}[data-ag-hs-entering="true"],
       #${PAGE_GLOW_ID}[data-ag-hs-entering="true"] {
-        animation: ag-hs-page-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation: ag-hs-page-enter 130ms cubic-bezier(0.22, 1, 0.36, 1) both;
         will-change: opacity, transform;
       }
       @media (prefers-reduced-motion: reduce) {
@@ -1281,6 +1281,10 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] #${PAGE_GLOW_ID}:not([hidden]) {
         display: block !important;
       }
+      [${NAV_GROUP_SECTION_ATTR}="true"],
+      [${NAV_GROUP_LIST_ATTR}="true"] {
+        position: relative;
+      }
       #${NAV_GROUP_HEADER_ID} {
         display: block;
         user-select: none;
@@ -1357,7 +1361,9 @@ function createHostSettingsController(deps = {}) {
       node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.('data-ag-search-result') === 'true' ||
       node.getAttribute?.('data-ag-search-fallback-list') === 'true' ||
-      node.getAttribute?.('data-ag-glisse-svg-defs') === '1'
+      node.getAttribute?.('data-ag-glisse-svg-defs') === '1' ||
+      node.classList?.contains?.('ag-seg-hover-pill') ||
+      node.classList?.contains?.('ag-seg-active-pill')
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
@@ -3085,7 +3091,6 @@ function createHostSettingsController(deps = {}) {
       if (typeof pageEl.scrollTop === 'number') pageEl.scrollTop = stableTop;
       if (paneHasScroll && activeContentPane) activeContentPane.scrollTop = stablePaneTop;
       savedPageScrollTop = stableTop;
-      triggerPageEnterTransition(pageEl, `settings:subpage:${activeSettingsSubpage}`);
       scheduleSubpageRender();
       try { onHostPageActivated?.({ section: null, page: 'settings', subpage: activeSettingsSubpage }); } catch { }
       return true;
@@ -4950,6 +4955,11 @@ function createHostSettingsController(deps = {}) {
       backHubBtn.__agCgBackBound = true;
       backHubBtn.addEventListener?.('click', () => { backToSettingsHub(); });
     }
+    if (typeof enhanceRangeSliders === 'function') {
+      try { enhanceRangeSliders(uiTarget); } catch { }
+    } else if (typeof globalThis?.enhanceRangeSliders === 'function') {
+      try { globalThis.enhanceRangeSliders(uiTarget); } catch { }
+    }
 
     glowPageEl = wrap;
     return wrap;
@@ -5075,6 +5085,11 @@ function createHostSettingsController(deps = {}) {
           else if (actionName === 'copyDiag' && typeof onCopyDiagnostics === 'function') void onCopyDiagnostics();
         }
       });
+    }
+    if (typeof enhanceRangeSliders === 'function') {
+      try { enhanceRangeSliders(uiTarget); } catch { }
+    } else if (typeof globalThis?.enhanceRangeSliders === 'function') {
+      try { globalThis.enhanceRangeSliders(uiTarget); } catch { }
     }
 
     return wrap;
@@ -6737,6 +6752,13 @@ function createHostSettingsController(deps = {}) {
         insertBeforeNode: groupPlan.insertBeforeNode,
         insertAfterNode: groupPlan.insertAfterNode
       });
+      const navGliderHost = navGroupListEl || navGroupSectionEl;
+      const attachNavGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+        || globalThis?.attachMagneticSegmentedGlider
+        || null;
+      if (navGliderHost && attachNavGlider) {
+        try { attachNavGlider(navGliderHost, '.ag-cm-host-nav-item', { activePill: false, prependPill: true }); } catch { }
+      }
     } else {
       if (navGroupListEl) {
         try { navGroupListEl.remove?.(); } catch { }
