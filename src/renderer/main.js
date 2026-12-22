@@ -45159,6 +45159,80 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
+  async function startCommunityGithubAuthFromUi(payload = {}) {
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.startCommunityGithubAuth === 'function')
+        ? () => window.contextMeterAPI.startCommunityGithubAuth(payload)
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) {
+        return { ok: false, fallbackManual: true, reason: 'bridge_unavailable' };
+      }
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/community-auth-start',
+        liveBody: payload
+      });
+      return out?.result || { ok: false, fallbackManual: true, reason: 'empty_response' };
+    } catch (err) {
+      return { ok: false, fallbackManual: true, reason: 'network_error', message: err?.message || '' };
+    }
+  }
+
+  async function pollCommunityGithubAuthFromUi(payload = {}) {
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.pollCommunityGithubAuth === 'function')
+        ? () => window.contextMeterAPI.pollCommunityGithubAuth(payload)
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) {
+        return { ok: false, status: 'error', reason: 'bridge_unavailable' };
+      }
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/community-auth-poll',
+        liveBody: payload
+      });
+      return out?.result || { ok: false, status: 'error', reason: 'empty_response' };
+    } catch (err) {
+      return { ok: false, status: 'network_error', reason: 'network_error', message: err?.message || '' };
+    }
+  }
+
+  async function cancelCommunityGithubAuthFromUi(payload = {}) {
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.cancelCommunityGithubAuth === 'function')
+        ? () => window.contextMeterAPI.cancelCommunityGithubAuth(payload)
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) return { ok: true };
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/community-auth-cancel',
+        liveBody: payload
+      });
+      return out?.result || { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  async function disconnectCommunityGithubAuthFromUi(payload = {}) {
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.disconnectCommunityGithubAuth === 'function')
+        ? () => window.contextMeterAPI.disconnectCommunityGithubAuth(payload)
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) {
+        return await clearCommunitySavedTokenFromUi();
+      }
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/community-auth-disconnect',
+        liveBody: payload
+      });
+      return out?.result || { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   async function clearCommunitySavedTokenFromUi() {
     try {
       if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
@@ -45180,6 +45254,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       getTheme: resolveQuickPortalThemeNow,
       getRuntimeMeta: getQuickPortalRuntimeMeta,
       getStatus: (o) => fetchCommunitySubmitStatusFromHost(o),
+      startBrowserAuth: (p) => startCommunityGithubAuthFromUi(p),
+      pollBrowserAuth: (p) => pollCommunityGithubAuthFromUi(p),
+      cancelBrowserAuth: (p) => cancelCommunityGithubAuthFromUi(p),
+      disconnectAuth: (p) => disconnectCommunityGithubAuthFromUi(p),
       submitIssue: (p) => submitCommunityIssueFromUi(p),
       submitPr: (p) => submitCommunityPrFromUi(p),
       clearSavedToken: () => clearCommunitySavedTokenFromUi(),

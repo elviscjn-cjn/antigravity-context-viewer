@@ -97,6 +97,10 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/community-submit-status',
   '/community-submit-issue',
   '/community-submit-pr',
+  '/community-auth-start',
+  '/community-auth-poll',
+  '/community-auth-cancel',
+  '/community-auth-disconnect',
   '/modules-status',
   '/toggle-module',
   '/test-proxy',
@@ -1355,6 +1359,18 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
     if (pathname === '/api/community-submit-pr' || pathname === '/community-submit-pr') {
       return await embeddedHost.invokeLocal('/community-submit-pr', payload || {});
+    }
+    if (pathname === '/api/community-auth-start' || pathname === '/community-auth-start') {
+      return await embeddedHost.invokeLocal('/community-auth-start', payload || {});
+    }
+    if (pathname === '/api/community-auth-poll' || pathname === '/community-auth-poll') {
+      return await embeddedHost.invokeLocal('/community-auth-poll', payload || {});
+    }
+    if (pathname === '/api/community-auth-cancel' || pathname === '/community-auth-cancel') {
+      return await embeddedHost.invokeLocal('/community-auth-cancel', payload || {});
+    }
+    if (pathname === '/api/community-auth-disconnect' || pathname === '/community-auth-disconnect') {
+      return await embeddedHost.invokeLocal('/community-auth-disconnect', payload || {});
     }
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();

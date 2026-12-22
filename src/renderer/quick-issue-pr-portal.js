@@ -19,6 +19,10 @@
   const PR_CONTRIBUTING_URL = `${REPO_BASE_URL}/blob/main/CONTRIBUTING.md`;
   const PR_COMPARE_URL = `${REPO_BASE_URL}/compare`;
   const GUESTBOOK_ISSUE_URL = `${REPO_BASE_URL}/issues/161`;
+  const GITHUB_DEVICE_VERIFICATION_URL = 'https://github.com/login/device';
+  const AUTHOR_X_HANDLE = '@nan_elvis';
+  const AUTHOR_X_URL = 'https://x.com/nan_elvis';
+  const AUTHOR_X_INTENT_URL = 'https://x.com/intent/tweet';
   const NARROW_WIDTH_PX = 420;
   const DEFAULT_COPIED_FEEDBACK_MS = 1800;
 
@@ -70,9 +74,26 @@
     'quickPortal.modal.statusChecking': 'Checking local GitHub direct submission channel...',
     'quickPortal.modal.statusGhReady': 'Connected to local GitHub (@{login}) · Direct in-app submit ready',
     'quickPortal.modal.statusGhReadyAnon': 'Connected to local GitHub CLI · Direct in-app submit ready',
+    'quickPortal.modal.statusOAuthReady': '✓ Connected @{login} · Direct in-app submit ready',
+    'quickPortal.modal.statusOAuthReadyAnon': '✓ Verified GitHub via browser · Direct in-app submit ready',
     'quickPortal.modal.statusTokenReady': 'Local GitHub Token enabled · Direct in-app submit ready',
-    'quickPortal.modal.statusFallback': 'No local gh login detected · Fill below to open pre-filled GitHub web page, or expand optional Token for direct submit',
+    'quickPortal.modal.statusFallback': 'Not connected yet · Use one-click browser auth for passwordless in-app sending, or submit via GitHub Web / X below',
     'quickPortal.modal.refreshStatus': 'Recheck',
+    'quickPortal.modal.browserAuthBtn': 'One-click Browser Auth with GitHub (Passwordless, send in-app forever)',
+    'quickPortal.modal.browserAuthStarting': 'Requesting one-time device code from GitHub...',
+    'quickPortal.modal.browserAuthTitle': 'Paste this code in your signed-in browser and click Continue -> Authorize',
+    'quickPortal.modal.browserAuthCodeCopied': '✓ Code copied automatically; waiting for browser authorization...',
+    'quickPortal.modal.browserAuthWaiting': 'Copy the code and authorize in your browser; connection updates automatically',
+    'quickPortal.modal.browserAuthCopyCode': 'Copy Code',
+    'quickPortal.modal.browserAuthCopied': '✓ Copied',
+    'quickPortal.modal.browserAuthOpenPage': 'Open GitHub Auth Page',
+    'quickPortal.modal.browserAuthCancel': 'Cancel',
+    'quickPortal.modal.browserAuthSuccess': '✓ GitHub verified (@{login}). You can now submit directly in-app',
+    'quickPortal.modal.browserAuthExpired': 'Verification code expired. Click one-click browser auth to retry',
+    'quickPortal.modal.browserAuthDenied': 'Browser authorization was cancelled. Retry anytime or submit via Web / X',
+    'quickPortal.modal.browserAuthFailed': 'Could not start GitHub browser auth. Your draft is safe; submit via GitHub Web or X',
+    'quickPortal.modal.disconnectAuth': 'Disconnect',
+    'quickPortal.modal.disconnectedHint': 'Disconnected local GitHub browser authorization',
     'quickPortal.modal.tokenToggle': 'Optional: Direct submit with GitHub Token',
     'quickPortal.modal.tokenPlaceholder': 'Enter GitHub PAT (local-only or one-time use; requires public_repo / issues scope)',
     'quickPortal.modal.tokenSaveLabel': 'Save locally in settings',
@@ -87,7 +108,9 @@
     'quickPortal.modal.envBadgeLabel': 'Sanitized env',
     'quickPortal.modal.issueSubmitDirect': 'Send Issue in App',
     'quickPortal.modal.issueSubmitWeb': 'Open Pre-filled GitHub Issue',
-    'quickPortal.modal.openInBrowser': 'Open in Browser',
+    'quickPortal.modal.openInBrowser': 'Open Pre-filled GitHub Web',
+    'quickPortal.modal.xChannelBtn': 'Request on X (@nan_elvis)',
+    'quickPortal.modal.xOpenedHint': 'Opened X (@nan_elvis) so you can post or reply with your request',
     'quickPortal.modal.submitting': 'Sending to GitHub...',
     'quickPortal.modal.issueSuccessTitle': 'Sent successfully #{num}',
     'quickPortal.modal.prSuccessTitle': 'PR created successfully #{num}',
@@ -327,6 +350,35 @@
   }
 
   /**
+   * 生成「去 X (@nan_elvis) 提需求」直达链接：
+   * - 若用户已在撰写框填写了标题或正文摘要，自动脱敏拼接至 X 发帖意图链接；
+   * - 若撰写框为空，直接打开作者 X 主页 https://x.com/nan_elvis。
+   */
+  function buildAuthorXRequestUrl(opts = {}) {
+    const src = (opts && typeof opts === 'object') ? opts : {};
+    const rawTitle = String(src.title || '').replace(/[\r\n\0]+/g, ' ').trim();
+    const rawBody = String(src.body || '').replace(/[\r\n\0]+/g, ' ').trim();
+    const rawParts = [rawTitle, rawBody].filter(Boolean);
+    if (!rawParts.length) {
+      return AUTHOR_X_URL;
+    }
+    const sanitized = rawParts
+      .join(' - ')
+      .replace(/(?:[A-Za-z]:\\[^\s]+|\/(?:Users|home|var|etc|mnt|Volumes)\/[^\s]+|gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+[A-Za-z0-9._-]+|sk-[A-Za-z0-9]+)/gi, '[redacted]')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!sanitized) {
+      return AUTHOR_X_URL;
+    }
+    const maxSummaryLen = 210;
+    const summary = sanitized.length > maxSummaryLen
+      ? `${sanitized.slice(0, maxSummaryLen - 3).trimEnd()}...`
+      : sanitized;
+    const tweetText = `${AUTHOR_X_HANDLE} ${summary}`;
+    return `${AUTHOR_X_INTENT_URL}?text=${encodeURIComponent(tweetText)}`;
+  }
+
+  /**
    * 生成供用户一键复制给 Antigravity Agent 的精炼提 PR 提示词；
    * 若传入 featureTitle，将自动拼入需求说明中。
    */
@@ -349,7 +401,30 @@
   function isSafeHttpsUrl(rawUrl) {
     if (typeof rawUrl !== 'string') return false;
     const trimmed = rawUrl.trim();
-    return /^https:\/\/github\.com\/elviscjn-cjn\/antigravity-context-viewer(?:[/?#]|$)/i.test(trimmed);
+    if (!trimmed) return false;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol !== 'https:') return false;
+      if (u.hostname === 'github.com') {
+        const p = u.pathname.replace(/\/+$/, '');
+        return (
+          p === '/elviscjn-cjn/antigravity-context-viewer'
+          || p.startsWith('/elviscjn-cjn/antigravity-context-viewer/')
+          || p === '/login/device'
+        );
+      }
+      if (u.hostname === 'x.com') {
+        const p = u.pathname.replace(/\/+$/, '');
+        if (p === '/nan_elvis' || p.startsWith('/nan_elvis/')) return true;
+        if (p === '/intent/tweet') {
+          return /@nan_elvis\b/i.test(String(u.searchParams.get('text') || ''));
+        }
+        return false;
+      }
+      return false;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -470,22 +545,32 @@
     return `<svg class="acv-qp-icon" viewBox="0 0 16 16" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.2" y="4.8" width="8" height="8.6" rx="1.4"/><path d="M3.4 10.6h-.6a1.2 1.2 0 0 1-1.2-1.2V3.6a1.2 1.2 0 0 1 1.2-1.2h5.8a1.2 1.2 0 0 1 1.2 1.2v.6"/></svg>`;
   }
 
-  function createIconSvgEl(doc, kind, size = 12) {
+  function createIconSvgEl(doc, kind, size = 13) {
     if (!doc || typeof doc.createElement !== 'function') return null;
     const ns = 'http://www.w3.org/2000/svg';
-    const px = String(Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 12);
+    const px = String(Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 13);
     const mkSvg = (tag) => (typeof doc.createElementNS === 'function' ? doc.createElementNS(ns, tag) : doc.createElement(tag));
     const svg = mkSvg('svg');
     svg.setAttribute('class', 'acv-qp-icon');
     svg.setAttribute('viewBox', '0 0 16 16');
     svg.setAttribute('width', px);
     svg.setAttribute('height', px);
+    svg.setAttribute('aria-hidden', 'true');
+
+    if (kind === 'x') {
+      svg.setAttribute('fill', 'currentColor');
+      svg.setAttribute('stroke', 'none');
+      const p = mkSvg('path');
+      p.setAttribute('d', 'M12.6 1.5h2.2l-4.8 5.5 5.6 7.5h-4.4L7.7 10l-3.9 4.5H1.6l5.1-5.9L1.3 1.5h4.5l3.1 4.1 3.7-4.1zm-.8 11.7h1.2L5.1 2.7H3.8l8 10.5z');
+      svg.appendChild(p);
+      return svg;
+    }
+
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.5');
+    svg.setAttribute('stroke-width', '1.45');
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
-    svg.setAttribute('aria-hidden', 'true');
 
     if (kind === 'issue') {
       const p1 = mkSvg('path');
@@ -501,6 +586,53 @@
       svg.appendChild(p1);
       svg.appendChild(p2);
       svg.appendChild(c1);
+      return svg;
+    }
+    if (kind === 'key') {
+      const c = mkSvg('circle');
+      c.setAttribute('cx', '5.3');
+      c.setAttribute('cy', '8');
+      c.setAttribute('r', '2.8');
+      const p = mkSvg('path');
+      p.setAttribute('d', 'M8.1 8h6.1M12 8v2.2M14.2 8v1.6');
+      svg.appendChild(c);
+      svg.appendChild(p);
+      return svg;
+    }
+    if (kind === 'globe') {
+      const c = mkSvg('circle');
+      c.setAttribute('cx', '8');
+      c.setAttribute('cy', '8');
+      c.setAttribute('r', '5.8');
+      const p = mkSvg('path');
+      p.setAttribute('d', 'M2.4 8h11.2M8 2.2c1.8 1.6 2.6 3.6 2.6 5.8S9.8 12.2 8 13.8C6.2 12.2 5.4 10.2 5.4 8S6.2 3.8 8 2.2z');
+      svg.appendChild(c);
+      svg.appendChild(p);
+      return svg;
+    }
+    if (kind === 'copy') {
+      const r = mkSvg('rect');
+      r.setAttribute('x', '5.2');
+      r.setAttribute('y', '4.8');
+      r.setAttribute('width', '8');
+      r.setAttribute('height', '8.6');
+      r.setAttribute('rx', '1.4');
+      const p = mkSvg('path');
+      p.setAttribute('d', 'M3.4 10.6h-.6a1.2 1.2 0 0 1-1.2-1.2V3.6a1.2 1.2 0 0 1 1.2-1.2h5.8a1.2 1.2 0 0 1 1.2 1.2v.6');
+      svg.appendChild(r);
+      svg.appendChild(p);
+      return svg;
+    }
+    if (kind === 'external') {
+      const p = mkSvg('path');
+      p.setAttribute('d', 'M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12.5 9.2v3a1.3 1.3 0 0 1-1.3 1.3H3.8a1.3 1.3 0 0 1-1.3-1.3V4.8a1.3 1.3 0 0 1 1.3-1.3h3');
+      svg.appendChild(p);
+      return svg;
+    }
+    if (kind === 'check') {
+      const p = mkSvg('path');
+      p.setAttribute('d', 'M3.2 8.4 6.5 11.6 13 4.8');
+      svg.appendChild(p);
       return svg;
     }
     const c1 = mkSvg('circle');
@@ -1001,6 +1133,134 @@
 
 .acv-qsm-recheck-btn:hover {
   opacity: 1;
+}
+
+.acv-qsm-status-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.acv-qsm-browser-auth-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.acv-qsm-browser-auth-cta[hidden] {
+  display: none !important;
+}
+
+.acv-qsm-browser-auth-btn {
+  appearance: none;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--acv-qsm-accent-pr-border);
+  background: var(--acv-qsm-accent-pr);
+  color: var(--acv-qsm-accent-pr-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.acv-qsm-browser-auth-btn:hover {
+  opacity: 0.94;
+}
+
+.acv-qsm-browser-auth-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.acv-qsm-auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--acv-qsm-accent-issue-border);
+  background: var(--acv-qsm-accent-issue);
+  color: var(--acv-qsm-text);
+}
+
+.acv-qsm-auth-card[hidden] {
+  display: none !important;
+}
+
+.acv-qsm-auth-card-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--acv-qsm-accent-issue-text);
+  line-height: 1.4;
+}
+
+.acv-qsm-auth-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.acv-qsm-auth-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--acv-qsm-accent-issue-border);
+  background: var(--acv-qsm-bg);
+  color: var(--acv-qsm-text);
+  user-select: all;
+}
+
+.acv-qsm-auth-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.acv-qsm-auth-card-status {
+  font-size: 11px;
+  color: var(--acv-qsm-muted);
+  line-height: 1.4;
+}
+
+.acv-qsm-btn-x {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--acv-qsm-border);
+  background: var(--acv-qsm-surface);
+  color: var(--acv-qsm-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.acv-qsm-btn-x:hover {
+  border-color: var(--acv-qsm-input-focus);
+  background: var(--acv-qsm-input-bg);
 }
 
 .acv-qsm-token-box {
@@ -1507,7 +1767,21 @@
         ghAvailable: false,
         ghAuthenticated: false,
         ghLogin: '',
-        hasSavedToken: false
+        oauthAuthenticated: false,
+        oauthLogin: '',
+        hasSavedToken: false,
+        authSource: '',
+        connectedLogin: ''
+      },
+      browserAuth: {
+        starting: false,
+        active: false,
+        sessionId: '',
+        engine: '',
+        userCode: '',
+        verificationUri: GITHUB_DEVICE_VERIFICATION_URL,
+        intervalSec: 5,
+        codeCopied: false
       },
       lastCreated: null
     };
@@ -1516,6 +1790,8 @@
     let refs = null;
     let escListenerBound = false;
     let aiCopiedTimer = null;
+    let authCodeCopiedTimer = null;
+    let authPollTimer = null;
     let disposed = false;
 
     const resolveMountRoot = () => {
@@ -1527,9 +1803,29 @@
       const typedToken = String(refs?.tokenInput?.value || '').trim();
       return Boolean(
         state.capability.ghAuthenticated
+        || state.capability.oauthAuthenticated
         || state.capability.hasSavedToken
         || typedToken.length >= 10
       );
+    };
+
+    const stopAuthPolling = () => {
+      if (authPollTimer) {
+        clearTimeout(authPollTimer);
+        authPollTimer = null;
+      }
+    };
+
+    const resetBrowserAuthState = () => {
+      stopAuthPolling();
+      state.browserAuth.starting = false;
+      state.browserAuth.active = false;
+      state.browserAuth.sessionId = '';
+      state.browserAuth.engine = '';
+      state.browserAuth.userCode = '';
+      state.browserAuth.verificationUri = GITHUB_DEVICE_VERIFICATION_URL;
+      state.browserAuth.intervalSec = 5;
+      state.browserAuth.codeCopied = false;
     };
 
     const onKeyDown = (ev) => {
@@ -1604,6 +1900,23 @@
       refs.tabIssueBtn.textContent = tr(tFn, 'quickPortal.modal.tabIssue');
       refs.tabPrBtn.textContent = tr(tFn, 'quickPortal.modal.tabPr');
       refs.recheckBtn.textContent = tr(tFn, 'quickPortal.modal.refreshStatus');
+      refs.disconnectBtn.textContent = tr(tFn, 'quickPortal.modal.disconnectAuth');
+      refs.disconnectBtn.hidden = !(state.capability.oauthAuthenticated || state.capability.hasSavedToken);
+      refs.browserAuthBtnText.textContent = state.browserAuth.starting
+        ? tr(tFn, 'quickPortal.modal.browserAuthStarting')
+        : tr(tFn, 'quickPortal.modal.browserAuthBtn');
+      refs.browserAuthBtn.disabled = state.browserAuth.starting;
+      refs.authCardTitle.textContent = tr(tFn, 'quickPortal.modal.browserAuthTitle');
+      refs.authCodeEl.textContent = state.browserAuth.userCode || '----';
+      refs.authCardStatus.textContent = state.browserAuth.codeCopied
+        ? tr(tFn, 'quickPortal.modal.browserAuthCodeCopied')
+        : tr(tFn, 'quickPortal.modal.browserAuthWaiting');
+      if (!authCodeCopiedTimer) {
+        refs.authCopyBtnText.textContent = tr(tFn, 'quickPortal.modal.browserAuthCopyCode');
+      }
+      refs.authOpenPageBtnText.textContent = tr(tFn, 'quickPortal.modal.browserAuthOpenPage');
+      refs.authCancelBtn.textContent = tr(tFn, 'quickPortal.modal.browserAuthCancel');
+
       refs.tokenToggleLabel.textContent = tr(tFn, 'quickPortal.modal.tokenToggle');
       refs.tokenToggleChevron.textContent = state.tokenExpanded ? '▾' : '▸';
       refs.tokenInput.placeholder = tr(tFn, 'quickPortal.modal.tokenPlaceholder');
@@ -1619,6 +1932,7 @@
       refs.issueBodyLabel.textContent = tr(tFn, 'quickPortal.modal.issueBodyLabel');
       refs.issueBodyInput.placeholder = tr(tFn, 'quickPortal.modal.issueBodyPlaceholder');
       refs.issueWebBtn.textContent = tr(tFn, 'quickPortal.modal.openInBrowser');
+      refs.issueXBtnText.textContent = tr(tFn, 'quickPortal.modal.xChannelBtn');
 
       refs.prHeadLabel.textContent = tr(tFn, 'quickPortal.modal.prHeadLabel');
       refs.prHeadInput.placeholder = tr(tFn, 'quickPortal.modal.prHeadPlaceholder');
@@ -1629,6 +1943,7 @@
       refs.prBodyInput.placeholder = tr(tFn, 'quickPortal.modal.prBodyPlaceholder');
       refs.prChecklistText.textContent = tr(tFn, 'quickPortal.modal.prChecklistHint');
       refs.prWebBtn.textContent = tr(tFn, 'quickPortal.modal.prWebCompareLink');
+      refs.prXBtnText.textContent = tr(tFn, 'quickPortal.modal.xChannelBtn');
 
       refs.aiHeading.textContent = tr(tFn, 'quickPortal.modal.aiHelperHeading');
       if (!aiCopiedTimer) {
@@ -1652,6 +1967,12 @@
         refs.statusText.textContent = state.capability.ghLogin
           ? tr(tFn, 'quickPortal.modal.statusGhReady', { login: state.capability.ghLogin })
           : tr(tFn, 'quickPortal.modal.statusGhReadyAnon');
+      } else if (state.capability.oauthAuthenticated) {
+        refs.statusRow.setAttribute('data-tone', 'ready');
+        const login = state.capability.oauthLogin || state.capability.connectedLogin || '';
+        refs.statusText.textContent = login
+          ? tr(tFn, 'quickPortal.modal.statusOAuthReady', { login })
+          : tr(tFn, 'quickPortal.modal.statusOAuthReadyAnon');
       } else if (state.capability.hasSavedToken || String(refs.tokenInput.value || '').trim().length >= 10) {
         refs.statusRow.setAttribute('data-tone', 'ready');
         refs.statusText.textContent = tr(tFn, 'quickPortal.modal.statusTokenReady');
@@ -1659,6 +1980,9 @@
         refs.statusRow.setAttribute('data-tone', 'fallback');
         refs.statusText.textContent = tr(tFn, 'quickPortal.modal.statusFallback');
       }
+
+      refs.browserAuthCta.hidden = Boolean(ready || state.browserAuth.active);
+      refs.authCard.hidden = !state.browserAuth.active;
 
       refs.issueSubmitBtn.disabled = state.submitting;
       refs.prSubmitBtn.disabled = state.submitting;
@@ -1735,6 +2059,196 @@
       await openExternalUrlSafe(url, opts);
       showAlert(tr(currentT, 'quickPortal.modal.webOpenedHint'), 'info');
       return { ok: true, channel: 'web-fallback', url };
+    };
+
+    const openAuthorXChannel = async () => {
+      const isPr = state.activeTab === 'pr';
+      const title = String((isPr ? refs?.prTitleInput?.value : refs?.issueTitleInput?.value) || '');
+      const body = String((isPr ? refs?.prBodyInput?.value : refs?.issueBodyInput?.value) || '');
+      const url = buildAuthorXRequestUrl({ title, body });
+      await openExternalUrlSafe(url, opts);
+      showAlert(tr(currentT, 'quickPortal.modal.xOpenedHint'), 'info');
+      return { ok: true, channel: 'x-channel', url };
+    };
+
+    const scheduleNextAuthPoll = (delayMs) => {
+      stopAuthPolling();
+      if (disposed || !state.open || !state.browserAuth.active || !state.browserAuth.sessionId) return;
+      const ms = Number.isFinite(Number(opts.authPollIntervalMs)) && Number(opts.authPollIntervalMs) > 0
+        ? Number(opts.authPollIntervalMs)
+        : Math.max(25, Math.round(Number(delayMs) || (state.browserAuth.intervalSec * 1000) || 5000));
+      authPollTimer = setTimeout(() => {
+        authPollTimer = null;
+        void pollBrowserAuthOnce();
+      }, ms);
+    };
+
+    const pollBrowserAuthOnce = async () => {
+      if (disposed || !state.browserAuth.active || !state.browserAuth.sessionId) return null;
+      if (typeof opts.pollBrowserAuth !== 'function') return null;
+      const sessionId = state.browserAuth.sessionId;
+      try {
+        const res = await Promise.resolve(opts.pollBrowserAuth({ sessionId }));
+        if (disposed || state.browserAuth.sessionId !== sessionId) return res;
+        if (res && res.status === 'authorized') {
+          const login = typeof res.login === 'string' ? res.login.trim() : '';
+          const isGh = res.engine === 'gh-web' || res.ghAuthenticated === true;
+          resetBrowserAuthState();
+          if (isGh) {
+            state.capability.ghAuthenticated = true;
+            state.capability.ghLogin = login || state.capability.ghLogin;
+            state.capability.authSource = 'gh-cli';
+          } else {
+            state.capability.oauthAuthenticated = true;
+            state.capability.oauthLogin = login || state.capability.oauthLogin;
+            state.capability.hasSavedToken = true;
+            state.capability.authSource = 'oauth-browser';
+          }
+          if (login) {
+            state.capability.connectedLogin = login;
+            if (refs?.prHeadInput && !String(refs.prHeadInput.value || '').trim()) {
+              refs.prHeadInput.placeholder = `${login}:feat/my-feature`;
+            }
+          }
+          syncDynamicLabels();
+          showAlert(
+            login
+              ? tr(currentT, 'quickPortal.modal.browserAuthSuccess', { login })
+              : tr(currentT, 'quickPortal.modal.statusOAuthReadyAnon'),
+            'info'
+          );
+          return res;
+        }
+        if (res && res.status === 'expired') {
+          resetBrowserAuthState();
+          syncDynamicLabels();
+          showAlert(tr(currentT, 'quickPortal.modal.browserAuthExpired'), 'error');
+          return res;
+        }
+        if (res && res.status === 'denied') {
+          resetBrowserAuthState();
+          syncDynamicLabels();
+          showAlert(tr(currentT, 'quickPortal.modal.browserAuthDenied'), 'info');
+          return res;
+        }
+        if (res && res.status === 'cancelled') {
+          resetBrowserAuthState();
+          syncDynamicLabels();
+          return res;
+        }
+        if (res && res.status === 'error') {
+          resetBrowserAuthState();
+          syncDynamicLabels();
+          showAlert(tr(currentT, 'quickPortal.modal.browserAuthFailed'), 'error');
+          return res;
+        }
+        if (res && Number.isFinite(Number(res.intervalSec)) && Number(res.intervalSec) > 0) {
+          state.browserAuth.intervalSec = Number(res.intervalSec);
+        }
+        scheduleNextAuthPoll(state.browserAuth.intervalSec * 1000);
+        return res;
+      } catch {
+        scheduleNextAuthPoll(Math.max(2000, state.browserAuth.intervalSec * 1000));
+        return null;
+      }
+    };
+
+    const startBrowserAuthFlow = async () => {
+      if (disposed || !refs || state.browserAuth.starting) return null;
+      if (typeof opts.startBrowserAuth !== 'function') {
+        await openExternalUrlSafe(GITHUB_DEVICE_VERIFICATION_URL, opts);
+        showAlert(tr(currentT, 'quickPortal.modal.browserAuthFailed'), 'info');
+        return { ok: false, fallbackManual: true };
+      }
+      clearAlerts();
+      stopAuthPolling();
+      state.browserAuth.starting = true;
+      syncDynamicLabels();
+      try {
+        const res = await Promise.resolve(opts.startBrowserAuth({ force: false }));
+        if (disposed) return res;
+        state.browserAuth.starting = false;
+
+        if (res && res.ok && res.status === 'authorized') {
+          const login = typeof res.login === 'string' ? res.login.trim() : '';
+          if (res.engine === 'gh-cli' || res.engine === 'gh-web') {
+            state.capability.ghAuthenticated = true;
+            state.capability.ghLogin = login;
+            state.capability.authSource = 'gh-cli';
+          } else {
+            state.capability.oauthAuthenticated = true;
+            state.capability.oauthLogin = login;
+            state.capability.hasSavedToken = true;
+            state.capability.authSource = 'oauth-browser';
+          }
+          state.capability.connectedLogin = login;
+          syncDynamicLabels();
+          return res;
+        }
+
+        if (res && res.ok && res.userCode) {
+          const verifyUri = typeof res.verificationUri === 'string' && res.verificationUri.trim()
+            ? res.verificationUri.trim()
+            : GITHUB_DEVICE_VERIFICATION_URL;
+          state.browserAuth.active = true;
+          state.browserAuth.sessionId = String(res.sessionId || '');
+          state.browserAuth.engine = String(res.engine || 'device-flow');
+          state.browserAuth.userCode = String(res.userCode || '').trim().toUpperCase();
+          state.browserAuth.verificationUri = verifyUri;
+          state.browserAuth.intervalSec = Number.isFinite(Number(res.intervalSec)) && Number(res.intervalSec) > 0
+            ? Number(res.intervalSec)
+            : 5;
+          const copied = await copyTextSafe(state.browserAuth.userCode, { ...opts, document: doc });
+          state.browserAuth.codeCopied = Boolean(copied);
+          syncDynamicLabels();
+          if (res.openedInBrowser !== true) {
+            await openExternalUrlSafe(verifyUri, opts);
+          }
+          scheduleNextAuthPoll(state.browserAuth.intervalSec * 1000);
+          return res;
+        }
+
+        resetBrowserAuthState();
+        syncDynamicLabels();
+        const detail = res?.message ? ` (${res.message})` : '';
+        showAlert(`${tr(currentT, 'quickPortal.modal.browserAuthFailed')}${detail}`, 'error');
+        return res || { ok: false, fallbackManual: true };
+      } catch (err) {
+        resetBrowserAuthState();
+        syncDynamicLabels();
+        showAlert(`${tr(currentT, 'quickPortal.modal.browserAuthFailed')}${err?.message ? ` (${err.message})` : ''}`, 'error');
+        return { ok: false, fallbackManual: true };
+      }
+    };
+
+    const cancelBrowserAuthFlow = async () => {
+      const sid = state.browserAuth.sessionId;
+      resetBrowserAuthState();
+      syncDynamicLabels();
+      if (sid && typeof opts.cancelBrowserAuth === 'function') {
+        try { await Promise.resolve(opts.cancelBrowserAuth({ sessionId: sid })); } catch { }
+      }
+      return { ok: true, cancelled: Boolean(sid) };
+    };
+
+    const disconnectGithubAuth = async () => {
+      await cancelBrowserAuthFlow();
+      if (typeof opts.disconnectAuth === 'function') {
+        try { await Promise.resolve(opts.disconnectAuth({ clearPat: true })); } catch { }
+      } else if (typeof opts.clearSavedToken === 'function') {
+        try { await Promise.resolve(opts.clearSavedToken()); } catch { }
+      }
+      state.capability.oauthAuthenticated = false;
+      state.capability.oauthLogin = '';
+      state.capability.hasSavedToken = false;
+      if (!state.capability.ghAuthenticated) {
+        state.capability.authSource = '';
+        state.capability.connectedLogin = '';
+      }
+      if (refs?.tokenInput) refs.tokenInput.value = '';
+      showAlert(tr(currentT, 'quickPortal.modal.disconnectedHint'), 'info');
+      syncDynamicLabels();
+      return { ok: true };
     };
 
     const handleSubmitIssue = async () => {
@@ -1937,14 +2451,110 @@
       statusRow.setAttribute('data-testid', 'acv-submit-channel-badge');
       const statusText = doc.createElement('span');
       statusText.className = 'acv-qsm-status-text';
+      const statusOps = doc.createElement('div');
+      statusOps.className = 'acv-qsm-status-ops';
+      const disconnectBtn = doc.createElement('button');
+      disconnectBtn.type = 'button';
+      disconnectBtn.className = 'acv-qsm-recheck-btn';
+      disconnectBtn.setAttribute('data-testid', 'acv-github-auth-disconnect-btn');
+      disconnectBtn.hidden = true;
+      disconnectBtn.addEventListener('click', () => { void disconnectGithubAuth(); });
       const recheckBtn = doc.createElement('button');
       recheckBtn.type = 'button';
       recheckBtn.className = 'acv-qsm-recheck-btn';
       recheckBtn.setAttribute('data-testid', 'acv-submit-recheck-btn');
       recheckBtn.addEventListener('click', () => { void refreshStatus(true); });
+      statusOps.appendChild(disconnectBtn);
+      statusOps.appendChild(recheckBtn);
       statusRow.appendChild(statusText);
-      statusRow.appendChild(recheckBtn);
+      statusRow.appendChild(statusOps);
       bodyScroll.appendChild(statusRow);
+
+      // One-click Passwordless Browser Auth CTA
+      const browserAuthCta = doc.createElement('div');
+      browserAuthCta.className = 'acv-qsm-browser-auth-cta';
+      browserAuthCta.setAttribute('data-testid', 'acv-github-browser-auth-cta');
+      browserAuthCta.hidden = true;
+      const browserAuthBtn = doc.createElement('button');
+      browserAuthBtn.type = 'button';
+      browserAuthBtn.className = 'acv-qsm-browser-auth-btn';
+      browserAuthBtn.setAttribute('data-testid', 'acv-github-browser-auth-btn');
+      const keyIco = createIconSvgEl(doc, 'key', 14);
+      if (keyIco) browserAuthBtn.appendChild(keyIco);
+      const browserAuthBtnText = doc.createElement('span');
+      browserAuthBtn.appendChild(browserAuthBtnText);
+      browserAuthBtn.addEventListener('click', () => { void startBrowserAuthFlow(); });
+      browserAuthCta.appendChild(browserAuthBtn);
+      bodyScroll.appendChild(browserAuthCta);
+
+      // Device code display card during browser auth
+      const authCard = doc.createElement('div');
+      authCard.className = 'acv-qsm-auth-card';
+      authCard.setAttribute('data-testid', 'acv-browser-auth-code-card');
+      authCard.hidden = true;
+      const authCardTitle = doc.createElement('div');
+      authCardTitle.className = 'acv-qsm-auth-card-title';
+      authCardTitle.setAttribute('data-testid', 'acv-browser-auth-title');
+      const authCodeRow = doc.createElement('div');
+      authCodeRow.className = 'acv-qsm-auth-code-row';
+      const authCodeEl = doc.createElement('div');
+      authCodeEl.className = 'acv-qsm-auth-code';
+      authCodeEl.setAttribute('data-testid', 'acv-browser-auth-user-code');
+      const authCardActions = doc.createElement('div');
+      authCardActions.className = 'acv-qsm-auth-card-actions';
+
+      const authCopyBtn = doc.createElement('button');
+      authCopyBtn.type = 'button';
+      authCopyBtn.className = 'acv-qsm-mini-link';
+      authCopyBtn.setAttribute('data-testid', 'acv-browser-auth-copy-btn');
+      const copyCodeIco = createIconSvgEl(doc, 'copy', 13);
+      if (copyCodeIco) authCopyBtn.appendChild(copyCodeIco);
+      const authCopyBtnText = doc.createElement('span');
+      authCopyBtn.appendChild(authCopyBtnText);
+      authCopyBtn.addEventListener('click', async () => {
+        const ok = await copyTextSafe(state.browserAuth.userCode, { ...opts, document: doc });
+        if (ok) {
+          if (authCodeCopiedTimer) clearTimeout(authCodeCopiedTimer);
+          authCopyBtnText.textContent = tr(currentT, 'quickPortal.modal.browserAuthCopied');
+          authCodeCopiedTimer = setTimeout(() => {
+            authCodeCopiedTimer = null;
+            authCopyBtnText.textContent = tr(currentT, 'quickPortal.modal.browserAuthCopyCode');
+          }, feedbackMs);
+        }
+      });
+
+      const authOpenPageBtn = doc.createElement('button');
+      authOpenPageBtn.type = 'button';
+      authOpenPageBtn.className = 'acv-qsm-mini-link';
+      authOpenPageBtn.setAttribute('data-testid', 'acv-browser-auth-open-btn');
+      const openAuthIco = createIconSvgEl(doc, 'external', 13);
+      if (openAuthIco) authOpenPageBtn.appendChild(openAuthIco);
+      const authOpenPageBtnText = doc.createElement('span');
+      authOpenPageBtn.appendChild(authOpenPageBtnText);
+      authOpenPageBtn.addEventListener('click', () => {
+        void openExternalUrlSafe(state.browserAuth.verificationUri || GITHUB_DEVICE_VERIFICATION_URL, opts);
+      });
+
+      const authCancelBtn = doc.createElement('button');
+      authCancelBtn.type = 'button';
+      authCancelBtn.className = 'acv-qsm-mini-link';
+      authCancelBtn.setAttribute('data-testid', 'acv-browser-auth-cancel-btn');
+      authCancelBtn.addEventListener('click', () => { void cancelBrowserAuthFlow(); });
+
+      authCardActions.appendChild(authCopyBtn);
+      authCardActions.appendChild(authOpenPageBtn);
+      authCardActions.appendChild(authCancelBtn);
+      authCodeRow.appendChild(authCodeEl);
+      authCodeRow.appendChild(authCardActions);
+
+      const authCardStatus = doc.createElement('div');
+      authCardStatus.className = 'acv-qsm-auth-card-status';
+      authCardStatus.setAttribute('data-testid', 'acv-browser-auth-status');
+
+      authCard.appendChild(authCardTitle);
+      authCard.appendChild(authCodeRow);
+      authCard.appendChild(authCardStatus);
+      bodyScroll.appendChild(authCard);
 
       // Collapsible optional GitHub Token box
       const tokenBox = doc.createElement('div');
@@ -2123,8 +2733,19 @@
       issueWebBtn.setAttribute('data-testid', 'acv-issue-web-fallback-btn');
       issueWebBtn.addEventListener('click', () => { void openWebIssueFallback(); });
 
+      const issueXBtn = doc.createElement('button');
+      issueXBtn.type = 'button';
+      issueXBtn.className = 'acv-qsm-btn-x';
+      issueXBtn.setAttribute('data-testid', 'acv-issue-x-channel-btn');
+      const issueXIco = createIconSvgEl(doc, 'x', 13);
+      if (issueXIco) issueXBtn.appendChild(issueXIco);
+      const issueXBtnText = doc.createElement('span');
+      issueXBtn.appendChild(issueXBtnText);
+      issueXBtn.addEventListener('click', () => { void openAuthorXChannel(); });
+
       issueActions.appendChild(issueSubmitBtn);
       issueActions.appendChild(issueWebBtn);
+      issueActions.appendChild(issueXBtn);
       issuePanel.appendChild(issueActions);
       bodyScroll.appendChild(issuePanel);
 
@@ -2214,8 +2835,19 @@
       prWebBtn.setAttribute('data-testid', 'acv-pr-web-fallback-btn');
       prWebBtn.addEventListener('click', () => { void openWebPrFallback(); });
 
+      const prXBtn = doc.createElement('button');
+      prXBtn.type = 'button';
+      prXBtn.className = 'acv-qsm-btn-x';
+      prXBtn.setAttribute('data-testid', 'acv-pr-x-channel-btn');
+      const prXIco = createIconSvgEl(doc, 'x', 13);
+      if (prXIco) prXBtn.appendChild(prXIco);
+      const prXBtnText = doc.createElement('span');
+      prXBtn.appendChild(prXBtnText);
+      prXBtn.addEventListener('click', () => { void openAuthorXChannel(); });
+
       prActions.appendChild(prSubmitBtn);
       prActions.appendChild(prWebBtn);
+      prActions.appendChild(prXBtn);
       prPanel.appendChild(prActions);
 
       // AI helper & quick community links inside PR tab
@@ -2285,7 +2917,20 @@
         tabPrBtn,
         statusRow,
         statusText,
+        disconnectBtn,
         recheckBtn,
+        browserAuthCta,
+        browserAuthBtn,
+        browserAuthBtnText,
+        authCard,
+        authCardTitle,
+        authCodeEl,
+        authCopyBtn,
+        authCopyBtnText,
+        authOpenPageBtn,
+        authOpenPageBtnText,
+        authCancelBtn,
+        authCardStatus,
         tokenToggle,
         tokenToggleLabel,
         tokenToggleChevron,
@@ -2310,6 +2955,8 @@
         envBadgeEl,
         issueSubmitBtn,
         issueWebBtn,
+        issueXBtn,
+        issueXBtnText,
         prPanel,
         prHeadLabel,
         prHeadInput,
@@ -2323,6 +2970,8 @@
         prChecklistText,
         prSubmitBtn,
         prWebBtn,
+        prXBtn,
+        prXBtnText,
         aiHeading,
         aiCopyBtn,
         aiContributingBtn,
@@ -2343,14 +2992,23 @@
       try {
         const res = await Promise.resolve(opts.getStatus({ force: Boolean(force) }));
         if (res && typeof res === 'object') {
+          const ghLogin = typeof res.ghLogin === 'string' ? res.ghLogin.trim() : '';
+          const oauthLogin = typeof res.oauthLogin === 'string' ? res.oauthLogin.trim() : '';
+          const connectedLogin = typeof res.connectedLogin === 'string' && res.connectedLogin.trim()
+            ? res.connectedLogin.trim()
+            : (ghLogin || oauthLogin);
           state.capability = {
             ghAvailable: Boolean(res.ghAvailable),
             ghAuthenticated: Boolean(res.ghAuthenticated),
-            ghLogin: typeof res.ghLogin === 'string' ? res.ghLogin.trim() : '',
-            hasSavedToken: Boolean(res.hasSavedToken)
+            ghLogin,
+            oauthAuthenticated: Boolean(res.oauthAuthenticated),
+            oauthLogin,
+            hasSavedToken: Boolean(res.hasSavedToken),
+            authSource: typeof res.authSource === 'string' ? res.authSource : '',
+            connectedLogin
           };
-          if (state.capability.ghLogin && refs?.prHeadInput && !String(refs.prHeadInput.value || '').trim()) {
-            refs.prHeadInput.placeholder = `${state.capability.ghLogin}:feat/my-feature`;
+          if (connectedLogin && refs?.prHeadInput && !String(refs.prHeadInput.value || '').trim()) {
+            refs.prHeadInput.placeholder = `${connectedLogin}:feat/my-feature`;
           }
         }
       } catch {
@@ -2418,6 +3076,11 @@
     function close() {
       if (!state.open && (!backdropEl || backdropEl.hidden)) return false;
       state.open = false;
+      if (state.browserAuth.active || state.browserAuth.starting) {
+        void cancelBrowserAuthFlow();
+      } else {
+        stopAuthPolling();
+      }
       if (backdropEl) backdropEl.hidden = true;
       unbindEscListener();
       try { opts.onOpenChange?.(false, state.activeTab); } catch { }
@@ -2439,10 +3102,19 @@
 
     function dispose() {
       disposed = true;
+      stopAuthPolling();
+      if (state.browserAuth.sessionId && typeof opts.cancelBrowserAuth === 'function') {
+        try { void Promise.resolve(opts.cancelBrowserAuth({ sessionId: state.browserAuth.sessionId })); } catch { }
+      }
+      resetBrowserAuthState();
       unbindEscListener();
       if (aiCopiedTimer) {
         clearTimeout(aiCopiedTimer);
         aiCopiedTimer = null;
+      }
+      if (authCodeCopiedTimer) {
+        clearTimeout(authCodeCopiedTimer);
+        authCodeCopiedTimer = null;
       }
       try { backdropEl?.remove?.(); } catch { }
       backdropEl = null;
@@ -2463,13 +3135,19 @@
       getState: () => ({
         ...state,
         capability: { ...state.capability },
+        browserAuth: { ...state.browserAuth },
         lastCreated: state.lastCreated ? { ...state.lastCreated } : null
       }),
       getModalElement: () => backdropEl,
+      startBrowserAuthFlow,
+      pollBrowserAuthOnce,
+      cancelBrowserAuthFlow,
+      disconnectGithubAuth,
       submitIssue: handleSubmitIssue,
       submitPr: handleSubmitPr,
       openWebIssueFallback,
       openWebPrFallback,
+      openAuthorXChannel,
       dispose
     };
   }
@@ -2883,6 +3561,10 @@
     PR_CONTRIBUTING_URL,
     PR_COMPARE_URL,
     GUESTBOOK_ISSUE_URL,
+    GITHUB_DEVICE_VERIFICATION_URL,
+    AUTHOR_X_HANDLE,
+    AUTHOR_X_URL,
+    AUTHOR_X_INTENT_URL,
     NARROW_WIDTH_PX,
     DEFAULT_COPIED_FEEDBACK_MS,
     ISSUE_CATEGORY_PREFIX,
@@ -2898,7 +3580,9 @@
     buildQuickPrComparePrefillUrl,
     buildQuickPrUrl,
     buildGuestbookUrl,
+    buildAuthorXRequestUrl,
     buildAiPrPrompt,
+    isSafeHttpsUrl,
     openExternalUrlSafe,
     copyTextSafe,
     buildQuickPortalCss,
