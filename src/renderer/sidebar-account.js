@@ -702,7 +702,7 @@ function createSidebarAccountController(deps = {}) {
   // ==================== 21 国语言圆形矢量国旗（共享 + 独立零依赖回退） ====================
   const SA_LANG_FLAG_MAP = Object.freeze({
     'zh-CN': 'CN',
-    'zh-TW': 'HKTWMO',
+    'zh-TW': 'HK',
     en: 'US',
     ja: 'JP',
     ko: 'KR',
@@ -726,7 +726,7 @@ function createSidebarAccountController(deps = {}) {
 
   const SA_LANG_WHEEL_META = Object.freeze([
     { code: 'zh-CN', flag: 'CN', nativeLabel: '\u7b80\u4f53\u4e2d\u6587', enLabel: 'Chinese (Simplified)', group: 'asia', hot: true },
-    { code: 'zh-TW', flag: 'HKTWMO', nativeLabel: '\u7e41\u9ad4\u4e2d\u6587', enLabel: 'Chinese (Traditional)', group: 'asia', hot: true },
+    { code: 'zh-TW', flag: 'HK', nativeLabel: '\u7e41\u9ad4\u4e2d\u6587', enLabel: 'Chinese (Traditional)', group: 'asia', hot: true },
     { code: 'en', flag: 'US', nativeLabel: 'English', enLabel: 'United States · en-US', group: 'americas_mea', hot: true },
     { code: 'ja', flag: 'JP', nativeLabel: '\u65e5\u672c\u8a9e', enLabel: 'Japanese', group: 'asia', hot: true },
     { code: 'ko', flag: 'KR', nativeLabel: '\ud55c\uad6d\uc5b4', enLabel: 'Korean', group: 'asia', hot: true },
@@ -798,6 +798,19 @@ function createSidebarAccountController(deps = {}) {
     if (SA_FALLBACK_FLAG_CACHE.has(key)) return SA_FALLBACK_FLAG_CACHE.get(key);
     let body = '';
     if (fc === 'CN') body = '<rect width="24" height="24" fill="#de2910"/><polygon points="7,4.7 7.75,7 10.1,7 8.2,8.4 8.95,10.7 7,9.3 5.05,10.7 5.8,8.4 3.9,7 6.25,7" fill="#ffde00"/><circle cx="12.4" cy="5.2" r="0.95" fill="#ffde00"/><circle cx="14.1" cy="7.4" r="0.95" fill="#ffde00"/><circle cx="13.8" cy="10.2" r="0.95" fill="#ffde00"/><circle cx="11.9" cy="12.1" r="0.95" fill="#ffde00"/>';
+    else if (fc === 'HK') {
+      const hkPetal = '<path d="M0 -0.55 C-2.25 -1.95 -2.65 -5.35 0.45 -7.4 C2.3 -5.65 2.05 -2.35 0 -0.55 Z" fill="#ffffff"/>'
+        + '<path d="M0 -1.35 Q-0.6 -3.15 -0.12 -4.5" fill="none" stroke="#de2910" stroke-width="0.46" stroke-linecap="round"/>'
+        + '<circle cx="-0.06" cy="-4.95" r="0.55" fill="#de2910"/>';
+      body = '<rect width="24" height="24" fill="#de2910"/>'
+        + '<g transform="translate(12 12)">'
+        + `<g>${hkPetal}</g>`
+        + `<g transform="rotate(72)">${hkPetal}</g>`
+        + `<g transform="rotate(144)">${hkPetal}</g>`
+        + `<g transform="rotate(216)">${hkPetal}</g>`
+        + `<g transform="rotate(288)">${hkPetal}</g>`
+        + '</g>';
+    }
     else if (fc === 'HKTWMO') body = '<path d="M12 12 L1.61 18 A12 12 0 0 1 12 0 Z" fill="#de2910"/>'
       + '<g transform="translate(6.7 8.6)" fill="#ffffff">'
       + '<path d="M0 -0.45 C-0.95 -1.15 -1.05 -2.55 0.15 -3.15 C0.85 -2.5 0.95 -1.35 0 -0.45 Z"/>'
@@ -2232,23 +2245,12 @@ ${sharedTierBadgeCss}
   flex-direction: column;
   gap: 2px;
 }
-.sa-action-lang-preview {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  margin-inline-start: auto;
-  flex-shrink: 0;
-}
-.sa-lang-flag-slot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-.sa-lang-current-name {
+.sa-action-lang-preview,
+#ag-sa-lang-preview,
+.sa-lang-flag-slot,
+#ag-sa-lang-flag,
+.sa-lang-current-name,
+#ag-sa-lang-current {
   display: none !important;
 }
 
@@ -2936,7 +2938,7 @@ ${sharedTierBadgeCss}
           <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
           <span id="ag-sa-lbl-language"></span>
         </span>
-        <span id="ag-sa-lang-preview" class="sa-action-lang-preview">
+        <span id="ag-sa-lang-preview" class="sa-action-lang-preview" hidden aria-hidden="true">
           <span id="ag-sa-lang-flag" class="sa-lang-flag-slot" aria-hidden="true"></span>
           <span id="ag-sa-lang-current" class="sa-lang-current-name"></span>
         </span>
