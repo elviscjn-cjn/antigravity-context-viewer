@@ -28,6 +28,7 @@
     saveProxyBtn: document.getElementById('ag-sc-save-proxy'),
     ccDesc: document.getElementById('ag-sc-cc-desc'),
     toggleCcBtn: document.getElementById('ag-sc-toggle-cc'),
+    toggleCcRebindBtn: document.getElementById('ag-sc-toggle-cc-rebind'),
     ccLimitInput: document.getElementById('ag-sc-cc-limit'),
     saveCcBtn: document.getElementById('ag-sc-save-cc'),
     syncShortcutBtn: document.getElementById('ag-sc-sync-shortcut'),
@@ -1696,6 +1697,9 @@
       ? st('sidecar.on')
       : (ccTempPaused ? st('sidecar.ctxProxyPaused', null, 'Paused') : st('sidecar.off')));
     setAttrIfChanged(els.toggleCcBtn, 'data-state', ccRunning ? 'on' : (ccTempPaused ? 'warn' : 'off'));
+    const ccAutoRebind = Boolean(cc.savedAutoRebind ?? cc.autoRebind);
+    setTextIfChanged(els.toggleCcRebindBtn, ccAutoRebind ? st('sidecar.on') : st('sidecar.off'));
+    setAttrIfChanged(els.toggleCcRebindBtn, 'data-state', ccAutoRebind ? 'on' : 'off');
     const savedStar = cc.savedOverrides?.['*'] ?? cc.overrides?.['*'] ?? '';
     if (document.activeElement !== els.ccLimitInput) {
       if (savedStar !== '' && els.ccLimitInput.value !== String(savedStar)) {
@@ -1865,6 +1869,16 @@
     const res = await apiPost('/api/invoke', {
       route: '/cloudcode-context-save',
       body: { enabled: !cur, overrides: buildMergedCcOverrides(spec ?? DEFAULT_CC_OVERRIDE_SPEC) }
+    });
+    showToast(res?.ok ? (!cur ? st('sidecar.on') : st('sidecar.off')) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
+    await refreshSnapshot(true);
+  });
+
+  bindActionButton(els.toggleCcRebindBtn, async () => {
+    const cur = Boolean(latestSnapshot?.cloudCodeContext?.savedAutoRebind ?? latestSnapshot?.cloudCodeContext?.autoRebind);
+    const res = await apiPost('/api/invoke', {
+      route: '/cloudcode-context-save',
+      body: { autoRebind: !cur }
     });
     showToast(res?.ok ? (!cur ? st('sidecar.on') : st('sidecar.off')) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
     await refreshSnapshot(true);

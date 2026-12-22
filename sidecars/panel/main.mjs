@@ -961,6 +961,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       const hasSavedOverrides = savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides) && Object.keys(savedOverrides).length > 0;
       bootRestoreTask = cloudCodeProxy.startBootRestore({
         overrides: !savedSettings?.cloudCodeContextProxyEnabled ? {} : hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
+        autoRebind: savedSettings?.cloudCodeContextAutoRebind === true,
         syncLs: true,
         rpcOptions: { connectOptions: { useSidecarEnv: true } },
         ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
@@ -984,16 +985,33 @@ export async function bootNativeSidecarRuntime(options = {}) {
     } catch { }
   }
 
+  const shouldKeepCloudCodeProxyBound = () => {
+    if (modelsEnabled) return true;
+    try {
+      return Boolean(cloudCodeProxy.getStatus?.()?.enabled);
+    } catch {
+      return false;
+    }
+  };
+
+  const ensureCloudCodeProxyBoundIfActive = () => {
+    if ((isTestMode && options.enableCloudCodeEnsureForTest !== true) || shuttingDown) return;
+    if (!shouldKeepCloudCodeProxyBound()) return;
+    if (typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
+      void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
+    }
+  };
+
   async function runDualModePollCycle() {
     if (shuttingDown || pollBusy) return;
     runtimeState.lastPollAt = Date.now();
-    if (runtimeState.mountMode !== 'dual') {
-      runtimeState.cdpConnected = false;
-      runtimeState.injectedWindowCount = 0;
-      return;
-    }
     pollBusy = true;
     try {
+      if (runtimeState.mountMode !== 'dual') {
+        runtimeState.cdpConnected = false;
+        runtimeState.injectedWindowCount = 0;
+        return;
+      }
       const cdpSnap = await inspectLiveCdpState(
         options.cdpPort ? { port: options.cdpPort, strictPort: true } : {}
       );
@@ -1085,9 +1103,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       runtimeState.cdpConnected = false;
       runtimeState.lastInjectError = err?.message || 'cdp_unavailable';
     } finally {
-      if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
-        void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
-      }
+      ensureCloudCodeProxyBoundIfActive();
       pollBusy = false;
     }
   }
@@ -1215,14 +1231,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
       };
     };
 
+    ensureCloudCodeProxyBoundIfActive();
     if (force) {
-      if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
-        void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
-      }
       return await assembleSnapshot();
-    }
-    if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
-      void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
     }
     return await readCache.run(`snapshot:${convId || ''}`, assembleSnapshot, {
       ttlMs: readSingleFlightWindowMs,
@@ -1266,6 +1277,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
             await cloudCodeProxy.applyConfig?.({
               enabled: true,
               overrides: current.overrides || {},
+              autoRebind: Boolean(getPluginSettings()?.cloudCodeContextAutoRebind),
               syncLs: true,
               skipProbe: true,
               rpcOptions: { connectOptions: { useSidecarEnv: true } }
@@ -1725,7 +1737,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       clearSnapshotSubCache();
       verifiedPageMap.clear();
       removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
-      try { await cloudCodeProxy.stop({ restoreUpstream: true }); } catch { }
+      try { await cloudCodeProxy.stop({ restoreUpstream: true, rpcOptions: { connectOptions: { useSidecarEnv: true } } }); } catch { }
       if (disposeWindows && !isTestMode) {
         await disposeInjectedMainWindows();
       }

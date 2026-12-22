@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy utilgjengelig ved oppstart ({url}); startet uten programtilleggsproxy. Lagrede innstillinger ble ikke endret.",
   "sidecar.ctxProxyTitle": "Proxy for kontekstgrense",
   "sidecar.ctxProxyDesc": "Juster kontekstgrense per modell via lokal proxy",
+  "sidecar.ctxProxyAutoRebindTitle": "Automatisk gjenkobling ved tilbakestilling",
+  "sidecar.ctxProxyAutoRebindDesc": "Retter periodiske tilbakestillinger av kontekstproxy i 2.42+ agy; tømmer LS-hurtigbuffer og kan avbryte innebygd tale/diktering (vanlige chatter påvirkes ikke)",
   "sidecar.ctxProxyRunning": "Proxy kjører{port} · {n} omskrivinger",
   "sidecar.ctxProxyErrCert": "Oppstrøms TLS-sertifikat er ikke klarert av Node (f.eks. en selvsignert CA fra en transparent proxy)",
   "sidecar.ctxProxyErrConnect": "Kunne ikke koble til oppstrømstjenesten; sjekk lokalt nettverk eller proxy-innstillinger",

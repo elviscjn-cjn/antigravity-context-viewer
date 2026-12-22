@@ -187,6 +187,13 @@ SOFTWARE.
                 <input id="ag-sc-cc-limit" class="ag-sc-input" type="text" inputmode="text" spellcheck="false" autocomplete="off" placeholder="默认 dynamic（支持 10%-100% / 512K）" data-i18n-placeholder="sidecar.limitPlaceholder" />
                 <button id="ag-sc-save-cc" class="ag-sc-btn ag-sc-btn-ghost" type="button" data-i18n="sidecar.applyLimit">应用上限</button>
               </div>
+              <div class="ag-sc-row ag-sc-subrow">
+                <div class="ag-sc-row-info">
+                  <div class="ag-sc-row-title" data-i18n="sidecar.ctxProxyAutoRebindTitle">防失绑自动重连</div>
+                  <div class="ag-sc-row-desc" data-i18n="sidecar.ctxProxyAutoRebindDesc">对抗 2.42+ agy 周期重置上下文代理；重连会刷新 LS 缓存，可能中断原生语音/听写，普通会话不受影响</div>
+                </div>
+                <button id="ag-sc-toggle-cc-rebind" class="ag-sc-btn ag-sc-status-btn" type="button" data-state="off" data-i18n="sidecar.off">已关闭</button>
+              </div>
             </div>
 
             <div class="ag-sc-actions-bar">

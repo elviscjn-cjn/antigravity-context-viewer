@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy niedostępne przy starcie ({url}); uruchomiono bez proxy wtyczki. Zapisane ustawienia bez zmian.",
   "sidecar.ctxProxyTitle": "Proxy limitu kontekstu",
   "sidecar.ctxProxyDesc": "Dostosowuje limit kontekstu dla każdego modelu przez lokalne proxy",
+  "sidecar.ctxProxyAutoRebindTitle": "Automatyczne ponowne podpięcie",
+  "sidecar.ctxProxyAutoRebindDesc": "Naprawia okresowe resety proxy kontekstu w 2.42+ agy; czyści pamięć podręczną LS i może przerwać natywny głos/dyktowanie (zwykłe czaty działają normalnie)",
   "sidecar.ctxProxyRunning": "Lokalne proxy działa{port} · zastosowano {n} razy",
   "sidecar.ctxProxyErrCert": "Certyfikat TLS serwera nadrzędnego nie jest zaufany przez Node (np. samopodpisany CA przezroczystego proxy)",
   "sidecar.ctxProxyErrConnect": "Nie udało się połączyć z usługą nadrzędną; sprawdź sieć lokalną lub ustawienia proxy",

@@ -13461,12 +13461,6 @@
         fspPbarHome = { node: pbar, parent: pbar.parentNode, next: pbar.nextSibling };
       }
       const compactBlocked = isCompactModeWithoutFullOverlay();
-      const isFullSessionActive = Boolean(
-        !panel.hidden
-        && activeContextTab === 'session'
-        && !isContextSettingsView
-        && !compactBlocked
-      );
       const mergeIntoAux = !compactBlocked && Boolean(activeAux) && Boolean(bar) && !bar.hidden && !isContextSettingsView;
       const restorePbarHome = () => {
         if (!pbar || !fspPbarHome?.parent) return;
@@ -13515,17 +13509,10 @@
           bar.removeAttribute('data-compact-ver');
           bar.removeAttribute('data-aux-bar-density');
         }
-        if (isFullSessionActive && pbar) {
-          pbar.classList.remove('is-merged-into-aux-bar');
-          pbar.classList.add('is-merged-into-panel-hdr');
-          if (pbar.parentNode !== hdr || pbar.nextSibling !== actions) {
-            hdr.insertBefore(pbar, actions);
-          }
-          hdr.setAttribute?.('data-fsp-header-merged', 'true');
-        } else {
-          restorePbarHome();
-          hdr.removeAttribute?.('data-fsp-header-merged');
-        }
+        // popover / page 模式与 aux 模式保持一致：#fsp-pbar 独立保留在 #fsp-topchrome，
+        // 避免与 .panel-header-actions（精简模式 / 创世铭牌 / 提意见）在 472px 窄窗同排挤压叠层
+        restorePbarHome();
+        hdr.removeAttribute?.('data-fsp-header-merged');
       }
     } catch { }
   }
@@ -29495,6 +29482,7 @@
   let currentUnlockStatus = null;
   let lastCloudCodeContextStatus = null;
   let lastCloudCodeContextSig = '';
+  let cloudCodeAutoRebindBusy = false;
   let lastCloudCodeContextFetchAt = 0;
   let unlockStatusFetchError = false;
   let isUnlocking = false;
@@ -40775,10 +40763,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!res || typeof res !== 'object' || res.ok === false) return false;
     const nextSig = JSON.stringify({
       enabled: Boolean(res.enabled),
+      autoRebind: Boolean(res.autoRebind),
       running: Boolean(res.running),
       port: res.port || null,
       overrides: res.overrides || null,
       savedEnabled: Boolean(res.savedEnabled),
+      savedAutoRebind: Boolean(res.savedAutoRebind),
       savedOverrides: res.savedOverrides || null,
       lastErrorCode: res.lastErrorCode || null,
       bootRetryPending: Boolean(res.bootRetryPending),
@@ -50135,6 +50125,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             autoGuardMode: ag?.mode || 'smart',
             proxyEnabled: Boolean(currentProxyEnabled),
             proxyUrl: proxyInputDirty ? proxyInputElVal : (savedProxyUrl || proxyInputElVal || ''),
+            cloudCodeAutoRebind: Boolean(ccStatus?.savedAutoRebind ?? ccStatus?.autoRebind),
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
             hostGuardEnabled: isNativePluginHostGuard
@@ -50241,6 +50232,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 tone: proxySlowBusy ? 'busy' : 'idle',
                 text: proxySlowBusy ? t('prefs.saving') : '',
                 disabled: Boolean(proxySlowBusy)
+              },
+              cloudCodeAutoRebind: {
+                busy: Boolean(cloudCodeAutoRebindBusy),
+                tone: cloudCodeAutoRebindBusy ? 'busy' : 'idle',
+                text: cloudCodeAutoRebindBusy ? t('prefs.saving') : '',
+                disabled: Boolean(cloudCodeAutoRebindBusy)
               },
               autoCheckUpdate: buildSwFb('autoCheckUpdate', autoCheckUpdate),
               betaChannel: buildSwFb('allowBetaUpdates', allowBetaUpdates),
@@ -51220,6 +51217,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             inputProxyUrl.value = nextProxyUrl;
           }
           void applyProxyModuleUpdate(Boolean(value), hasValidDraftUrl ? { proxyUrl: nextProxyUrl } : null).then(() => syncHostSettingsUi());
+          return;
+        }
+        if (key === 'cloudCodeAutoRebind') {
+          const nextAutoRebind = Boolean(value);
+          cloudCodeAutoRebindBusy = true;
+          syncHostSettingsUi();
+          const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+          void callBackendWithPriority({
+            ipcCall: typeof api?.saveCloudCodeContextConfig === 'function'
+              ? () => api.saveCloudCodeContextConfig({ autoRebind: nextAutoRebind })
+              : null,
+            liveRoute: '/cloudcode-context-save',
+            liveBody: { autoRebind: nextAutoRebind }
+          }).then((out) => {
+            if (out?.result && out.result.ok !== false) {
+              applyCloudCodeContextStatus(out.result);
+            } else {
+              showNativeSettingsToast(t('msg.saveFail'));
+            }
+          }).catch(() => {
+            showNativeSettingsToast(t('msg.saveFail'));
+          }).finally(() => {
+            cloudCodeAutoRebindBusy = false;
+            syncHostSettingsUi();
+          });
           return;
         }
         if (key === 'proxyUrl') {
