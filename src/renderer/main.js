@@ -58690,8 +58690,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             liveBody: body
           }).then((r) => r?.result ?? r),
           postLoungeComment: (body = {}) => callBackendWithPriority({
-            ipcCall: (typeof window?.contextMeterAPI?.submitCommunityLoungeComment === 'function') ? () => window.contextMeterAPI.submitCommunityLoungeComment(body) : null,
+            ipcCall: (typeof window?.contextMeterAPI?.postCommunityLoungeComment === 'function')
+              ? () => window.contextMeterAPI.postCommunityLoungeComment(body)
+              : ((typeof window?.contextMeterAPI?.submitCommunityLoungeComment === 'function')
+                ? () => window.contextMeterAPI.submitCommunityLoungeComment(body)
+                : null),
             liveRoute: '/community-lounge-comment',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          createLoungeIssue: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.submitCommunityIssue === 'function') ? () => window.contextMeterAPI.submitCommunityIssue(body) : null,
+            liveRoute: '/community-submit-issue',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          createLoungePr: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.submitCommunityPr === 'function') ? () => window.contextMeterAPI.submitCommunityPr(body) : null,
+            liveRoute: '/community-submit-pr',
             liveBody: body
           }).then((r) => r?.result ?? r),
           startGithubAuth: (body = {}) => callBackendWithPriority({
