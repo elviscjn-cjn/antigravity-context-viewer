@@ -29434,6 +29434,7 @@
   let currentUnlockStatus = null;
   let lastCloudCodeContextStatus = null;
   let lastCloudCodeContextSig = '';
+  let cloudCodeAutoRebindBusy = false;
   let lastCloudCodeContextFetchAt = 0;
   let unlockStatusFetchError = false;
   let isUnlocking = false;
@@ -40714,10 +40715,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!res || typeof res !== 'object' || res.ok === false) return false;
     const nextSig = JSON.stringify({
       enabled: Boolean(res.enabled),
+      autoRebind: Boolean(res.autoRebind),
       running: Boolean(res.running),
       port: res.port || null,
       overrides: res.overrides || null,
       savedEnabled: Boolean(res.savedEnabled),
+      savedAutoRebind: Boolean(res.savedAutoRebind),
       savedOverrides: res.savedOverrides || null,
       lastErrorCode: res.lastErrorCode || null,
       bootRetryPending: Boolean(res.bootRetryPending),
@@ -50036,6 +50039,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             autoGuardMode: ag?.mode || 'smart',
             proxyEnabled: Boolean(currentProxyEnabled),
             proxyUrl: proxyInputDirty ? proxyInputElVal : (savedProxyUrl || proxyInputElVal || ''),
+            cloudCodeAutoRebind: Boolean(ccStatus?.savedAutoRebind ?? ccStatus?.autoRebind),
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
             hostGuardEnabled: isNativePluginHostGuard
@@ -50141,6 +50145,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 tone: proxySlowBusy ? 'busy' : 'idle',
                 text: proxySlowBusy ? t('prefs.saving') : '',
                 disabled: Boolean(proxySlowBusy)
+              },
+              cloudCodeAutoRebind: {
+                busy: Boolean(cloudCodeAutoRebindBusy),
+                tone: cloudCodeAutoRebindBusy ? 'busy' : 'idle',
+                text: cloudCodeAutoRebindBusy ? t('prefs.saving') : '',
+                disabled: Boolean(cloudCodeAutoRebindBusy)
               },
               autoCheckUpdate: buildSwFb('autoCheckUpdate', autoCheckUpdate),
               betaChannel: buildSwFb('allowBetaUpdates', allowBetaUpdates),
@@ -51100,6 +51110,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             inputProxyUrl.value = nextProxyUrl;
           }
           void applyProxyModuleUpdate(Boolean(value), hasValidDraftUrl ? { proxyUrl: nextProxyUrl } : null).then(() => syncHostSettingsUi());
+          return;
+        }
+        if (key === 'cloudCodeAutoRebind') {
+          const nextAutoRebind = Boolean(value);
+          cloudCodeAutoRebindBusy = true;
+          syncHostSettingsUi();
+          const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+          void callBackendWithPriority({
+            ipcCall: typeof api?.saveCloudCodeContextConfig === 'function'
+              ? () => api.saveCloudCodeContextConfig({ autoRebind: nextAutoRebind })
+              : null,
+            liveRoute: '/cloudcode-context-save',
+            liveBody: { autoRebind: nextAutoRebind }
+          }).then((out) => {
+            if (out?.result && out.result.ok !== false) {
+              applyCloudCodeContextStatus(out.result);
+            } else {
+              showNativeSettingsToast(t('msg.saveFail'));
+            }
+          }).catch(() => {
+            showNativeSettingsToast(t('msg.saveFail'));
+          }).finally(() => {
+            cloudCodeAutoRebindBusy = false;
+            syncHostSettingsUi();
+          });
           return;
         }
         if (key === 'proxyUrl') {

@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy beim Start nicht erreichbar ({url}); ohne Plugin-Proxy gestartet. Gespeicherte Einstellungen unverändert.",
   "sidecar.ctxProxyTitle": "Kontextlimit-Proxy",
   "sidecar.ctxProxyDesc": "Passt das Kontextlimit pro Modell über den lokalen Proxy an",
+  "sidecar.ctxProxyAutoRebindTitle": "Automatisches Neuverbinden",
+  "sidecar.ctxProxyAutoRebindDesc": "Behebt periodische Kontext-Proxy-Resets ab 2.42+ agy; leert den LS-Cache und kann native Sprache/Diktat unterbrechen (normale Chats bleiben unberührt)",
   "sidecar.ctxProxyRunning": "Lokaler Proxy aktiv{port} · {n} Umschreibungen",
   "sidecar.ctxProxyErrCert": "Das Upstream-TLS-Zertifikat wird von Node nicht vertraut (z. B. selbstsignierte CA eines transparenten Proxys)",
   "sidecar.ctxProxyErrConnect": "Verbindung zum Upstream-Dienst fehlgeschlagen; prüfen Sie Netzwerk- oder Proxy-Einstellungen",

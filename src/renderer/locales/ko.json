@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "이번 시작 시 프록시({url})가 비정상이라 건너뛰었습니다. 저장된 설정은 변경되지 않았습니다.",
   "sidecar.ctxProxyTitle": "컨텍스트 상한 프록시",
   "sidecar.ctxProxyDesc": "로컬 프록시를 통해 모델별 컨텍스트 상한을 조정합니다",
+  "sidecar.ctxProxyAutoRebindTitle": "자동 재연결 (리셋 방지)",
+  "sidecar.ctxProxyAutoRebindDesc": "2.42+ agy의 주기적 컨텍스트 프록시 리셋 복구; 재연결 시 LS 캐시가 초기화되어 기본 음성/받아쓰기가 중단될 수 있으나 일반 대화는 영향 없음",
   "sidecar.ctxProxyRunning": "로컬 프록시 실행 중{port} · {n}회 적용",
   "sidecar.ctxProxyErrCert": "업스트림 TLS 인증서가 Node에서 신뢰되지 않습니다(예: 투명 프록시의 자체 서명 CA)",
   "sidecar.ctxProxyErrConnect": "업스트림 서비스에 연결할 수 없습니다. 로컬 네트워크 또는 프록시 설정을 확인하세요",

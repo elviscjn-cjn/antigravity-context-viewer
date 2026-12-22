@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy indisponible au démarrage ({url}) ; démarré sans le proxy de l’extension. Les paramètres enregistrés restent inchangés.",
   "sidecar.ctxProxyTitle": "Proxy de limite de contexte",
   "sidecar.ctxProxyDesc": "Ajuste la limite de contexte par modèle via le proxy local",
+  "sidecar.ctxProxyAutoRebindTitle": "Reconnexion automatique",
+  "sidecar.ctxProxyAutoRebindDesc": "Corrige les réinitialisations périodiques du proxy de contexte sur 2.42+ agy ; vide le cache LS et peut interrompre la voix/dictée native (discussions normales non affectées)",
   "sidecar.ctxProxyRunning": "Proxy local actif{port} · {n} réécritures",
   "sidecar.ctxProxyErrCert": "Le certificat TLS amont n’est pas approuvé par Node (ex. autorité auto-signée d’un proxy transparent)",
   "sidecar.ctxProxyErrConnect": "Impossible de se connecter au service amont ; vérifiez le réseau local ou le proxy",

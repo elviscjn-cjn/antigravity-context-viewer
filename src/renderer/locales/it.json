@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy non disponibile all’avvio ({url}); avviato senza proxy del plugin. Impostazioni salvate invariate.",
   "sidecar.ctxProxyTitle": "Proxy limite di contesto",
   "sidecar.ctxProxyDesc": "Regola il limite di contesto per modello tramite proxy locale",
+  "sidecar.ctxProxyAutoRebindTitle": "Riconnessione automatica",
+  "sidecar.ctxProxyAutoRebindDesc": "Ripristina i reset periodici del proxy di contesto su 2.42+ agy; svuota la cache LS e può interrompere voce/dettatura nativa (le chat normali non sono interessate)",
   "sidecar.ctxProxyRunning": "Proxy in esecuzione{port} · {n} riscritture",
   "sidecar.ctxProxyErrCert": "Il certificato TLS upstream non è considerato attendibile da Node (es. CA autofirmata di un proxy trasparente)",
   "sidecar.ctxProxyErrConnect": "Impossibile connettersi al servizio upstream; controlla la rete locale o il proxy",
