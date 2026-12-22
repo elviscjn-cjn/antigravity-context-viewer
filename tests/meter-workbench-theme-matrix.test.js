@@ -40,6 +40,18 @@ function parseRgb(s) {
   return c ? { r: c.r, g: c.g, b: c.b } : null;
 }
 
+function compositeOver(fgStr, bgRgb) {
+  const c = parseRgba(fgStr);
+  if (!c) return bgRgb;
+  const a = Math.max(0, Math.min(1, c.a));
+  if (a >= 0.999 || !bgRgb) return { r: c.r, g: c.g, b: c.b };
+  return {
+    r: Math.round(c.r * a + bgRgb.r * (1 - a)),
+    g: Math.round(c.g * a + bgRgb.g * (1 - a)),
+    b: Math.round(c.b * a + bgRgb.b * (1 - a))
+  };
+}
+
 function relLum({ r, g, b }) {
   const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
@@ -180,6 +192,11 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
   assert.deepEqual(parseCssColorToRgbTriplet('color(srgb 20% 40% 60% / 0.85)'), { hex: '#336699', rgb: '51,102,153' });
   assert.deepEqual(parseCssColorToRgbTriplet('color(srgb 1e-5 0.5 1)'), { hex: '#0080ff', rgb: '0,128,255' });
   assert.equal(parseCssColorToRgbTriplet('color(srgb 0.2 0.4 0.6 / 0.02)'), null, 'near-transparent color(srgb) must be rejected');
+  const oklabTriplet = parseCssColorToRgbTriplet('oklab(0.62 0.08 -0.10)');
+  assert.ok(oklabTriplet && /^#[0-9a-f]{6}$/.test(oklabTriplet.hex), 'parseCssColorToRgbTriplet must parse oklab(...)');
+  const oklchTriplet = parseCssColorToRgbTriplet('oklch(0.62 0.12 240deg)');
+  assert.ok(oklchTriplet && /^#[0-9a-f]{6}$/.test(oklchTriplet.hex), 'parseCssColorToRgbTriplet must parse oklch(...)');
+  assert.equal(parseCssColorToRgbTriplet('oklab(0.62 0.08 -0.10 / 0.01)'), null, 'near-transparent oklab must be rejected');
   assert.match(ubSrc, /ag-host-theme-palette-change/, 'usage-billing-center must invalidate and repaint on ag-host-theme-palette-change');
 
   // Extract representative live CSS snippets from compact-right-pane, heatmap, quota-activity, ui-feedback
@@ -204,7 +221,10 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
     .replace(/\$\{[^}]+\}/g, '');
   const spCss = extractTemplateCss(spSrc, 'const SHARED_STATUS_TOKEN_CSS =')
     .replace(/\$\{[^}]+\}/g, '');
-  assert.ok(compactStyleCss.length > 500 && compactTopbarCss.length > 200 && hmCss.length > 500 && qaCss.length > 500 && fbCss.length > 200 && spCss.length > 500,
+  const spMenuCss = extractTemplateCss(spSrc, 'const MENU_CSS =')
+    .replace(/\$\{SHARED_STATUS_TOKEN_CSS\}/g, '')
+    .replace(/\$\{[^}]+\}/g, '');
+  assert.ok(compactStyleCss.length > 500 && compactTopbarCss.length > 200 && hmCss.length > 500 && qaCss.length > 500 && fbCss.length > 200 && spCss.length > 500 && spMenuCss.length > 500,
     'extracted component CSS snippets must be non-empty');
 
   const html = `<!DOCTYPE html>
@@ -217,6 +237,7 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
 <style id="ext-qa-css"></style>
 <style id="ext-fb-css"></style>
 <style id="ext-sp-css"></style>
+<style>#ag-test-sp-menu, #ag-test-sp-menu * { transition: none !important; animation: none !important; }</style>
 </head>
 <body style="margin:0;">
 <div id="ag-context-meter" data-theme="dark" data-dock="page"></div>
@@ -228,19 +249,34 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
 </div>
 <div data-ag-native-popover-compact="true" data-theme="dark"><div class="ag-cp-row"><span class="ag-cp-name-text">Messages</span></div></div>
 <div class="om-hm-wrap" data-theme="dark">
-  <div class="om-qa-tooltip is-visible">tooltip</div>
+  <div class="om-qa-tooltip is-visible">
+    tooltip
+    <span class="om-qa-tip-delta is-up" id="ag-test-qa-delta-up">+12.4%</span>
+    <span class="om-qa-tip-delta is-down" id="ag-test-qa-delta-down">-8.1%</span>
+  </div>
 </div>
 <div id="ag-global-feedback-toast" class="ag-fb-toast is-visible">toast</div>
 <div class="ag-fb-toast is-visible" data-tone="warn" id="ag-test-toast-warn">warn</div>
 <div class="ag-fb-toast is-visible" data-tone="err" id="ag-test-toast-err">err</div>
 <div id="ag-test-status-pills">
+  <span class="ag-status-pill-scope" data-status="none" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">none</span>
+  <span class="ag-status-pill-scope" data-status="draft" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">draft</span>
   <span class="ag-status-pill-scope" data-status="todo" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">todo</span>
   <span class="ag-status-pill-scope" data-status="in_progress" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">in_progress</span>
   <span class="ag-status-pill-scope" data-status="in_review" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">in_review</span>
   <span class="ag-status-pill-scope" data-status="completed" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">completed</span>
   <span class="ag-status-pill-scope" data-status="shipped" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">shipped</span>
+  <span class="ag-status-pill-scope" data-status="canceled" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">canceled</span>
   <span class="ag-status-pill-scope" data-status="paused" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">paused</span>
   <span class="ag-status-pill-scope" data-status="blocked" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">blocked</span>
+</div>
+<div id="ag-test-sp-menu" class="ag-sp-menu" data-theme="dark" style="position:relative;left:auto;top:auto;animation:none;">
+  <div class="ag-sp-menu-hdr" id="ag-test-sp-hdr">Session Status</div>
+  <button class="ag-sp-auto-btn" id="ag-test-sp-auto" data-enabled="true" type="button">Auto</button>
+  <button class="ag-sp-clear-btn" id="ag-test-sp-clear" type="button">Clear</button>
+  <button class="ag-sp-archive-btn" id="ag-test-sp-archive" type="button">Archive</button>
+  <div class="ag-sp-feedback" id="ag-test-sp-fb-ok" data-tone="ok">Archived</div>
+  <div class="ag-sp-feedback" id="ag-test-sp-fb-err" data-tone="err">Failed</div>
 </div>
 <div data-testid="conversation-view" style="width:100px;height:40px;"></div>
 <div id="ag-test-ub-host" style="width:640px;"></div>
@@ -250,7 +286,7 @@ document.getElementById('ext-compact-css').textContent = ${JSON.stringify(compac
 document.getElementById('ext-hm-css').textContent = ${JSON.stringify(hmCss)};
 document.getElementById('ext-qa-css').textContent = ${JSON.stringify(qaCss)};
 document.getElementById('ext-fb-css').textContent = ${JSON.stringify(fbCss)};
-document.getElementById('ext-sp-css').textContent = ${JSON.stringify(spCss)};
+document.getElementById('ext-sp-css').textContent = ${JSON.stringify(spCss + '\n' + spMenuCss)};
 
 const host = document.getElementById('ag-context-meter');
 const sr = host.attachShadow({ mode: 'open' });
@@ -294,6 +330,21 @@ window.state = { disposed: false };
 window.activeDisposers = new Set();
 window.el = (id) => sr.getElementById(id);
 window.t = (k) => k;
+// Wire real sessionStatusPillCtrl fanout contract so colors.js fanoutThemeToAllSurfaces() directly drives status-pill & menu theme
+window.sessionStatusPillCtrl = {
+  host: document.getElementById('ag-test-status-pills'),
+  lastTheme: '',
+  sync(patch) {
+    if (patch && (patch.theme === 'light' || patch.theme === 'dark')) {
+      this.lastTheme = patch.theme;
+      for (const pill of document.querySelectorAll('#ag-test-status-pills .ag-status-pill-scope')) {
+        pill.setAttribute('data-theme', patch.theme);
+      }
+      const menu = document.getElementById('ag-test-sp-menu');
+      if (menu) menu.setAttribute('data-theme', patch.theme);
+    }
+  }
+};
 window.syncHostChatCanvasBg = (isLight) => {
   const cv = document.querySelector('[data-testid="conversation-view"]');
   const bg = cv ? getComputedStyle(cv).backgroundColor : '';
@@ -416,10 +467,6 @@ window.syncHostChatCanvasBg = (isLight) => {
           seedsLight: isLight ? (sc.seeds || {}) : {}
         });
         applyTheme();
-        const resolvedTone = document.documentElement.getAttribute('data-ag-popover-tone') || sc.mode;
-        for (const pill of document.querySelectorAll('#ag-test-status-pills .ag-status-pill-scope')) {
-          pill.setAttribute('data-theme', resolvedTone);
-        }
         const sr = window.__sr;
         const gSr = (sel) => {
           const el = sr.querySelector(sel);
@@ -438,6 +485,8 @@ window.syncHostChatCanvasBg = (isLight) => {
         }
         return {
           popoverTone: document.documentElement.getAttribute('data-ag-popover-tone'),
+          pillSyncedTheme: window.sessionStatusPillCtrl.lastTheme,
+          menuTheme: document.getElementById('ag-test-sp-menu')?.getAttribute('data-theme'),
           root: gSr('#fsp-root'),
           pbar: gSr('#fsp-pbar'),
           qbox: gSr('.fsp-qbox'),
@@ -454,9 +503,18 @@ window.syncHostChatCanvasBg = (isLight) => {
           compactSwitchBtn: gDoc('#ag-compact-right-pane-root .ag-cp-hdr-switch-btn'),
           compactPopText: gDoc('[data-ag-native-popover-compact="true"] .ag-cp-name-text'),
           qaTooltip: gDoc('.om-qa-tooltip'),
+          qaDeltaUp: gDoc('#ag-test-qa-delta-up'),
+          qaDeltaDown: gDoc('#ag-test-qa-delta-down'),
           toast: gDoc('#ag-global-feedback-toast'),
           toastWarn: gDoc('#ag-test-toast-warn'),
           toastErr: gDoc('#ag-test-toast-err'),
+          spMenu: gDoc('#ag-test-sp-menu'),
+          spHdr: gDoc('#ag-test-sp-hdr'),
+          spAuto: gDoc('#ag-test-sp-auto'),
+          spClear: gDoc('#ag-test-sp-clear'),
+          spArchive: gDoc('#ag-test-sp-archive'),
+          spFbOk: gDoc('#ag-test-sp-fb-ok'),
+          spFbErr: gDoc('#ag-test-sp-fb-err'),
           statusPills
         };
       })()`);
@@ -487,15 +545,25 @@ window.syncHostChatCanvasBg = (isLight) => {
       assert.ok(contrastRatio(parseRgb(s.cardD.color), cardD) >= 4.5, `${sc.name}: Pack D card text WCAG AA`);
       assert.ok(contrastRatio(parseRgb(s.compactCard.color), compactCard) >= 4.5, `${sc.name}: Compact pane text WCAG AA`);
       assert.ok(contrastRatio(parseRgb(s.qaTooltip.color), qaTip) >= 4.5, `${sc.name}: Profile tooltip text WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(s.qaDeltaUp.color), compositeOver(s.qaDeltaUp.bg, qaTip)) >= 4.5,
+        `${sc.name}: Profile tooltip delta.is-up WCAG AA (${s.qaDeltaUp.color} on ${s.qaDeltaUp.bg} over ${s.qaTooltip.bg})`);
+      assert.ok(contrastRatio(parseRgb(s.qaDeltaDown.color), compositeOver(s.qaDeltaDown.bg, qaTip)) >= 4.5,
+        `${sc.name}: Profile tooltip delta.is-down WCAG AA (${s.qaDeltaDown.color} on ${s.qaDeltaDown.bg} over ${s.qaTooltip.bg})`);
       assert.ok(contrastRatio(parseRgb(s.toast.color), toast) >= 4.5, `${sc.name}: Global toast text WCAG AA`);
       assert.ok(contrastRatio(parseRgb(s.toastWarn.color), parseRgb(s.toastWarn.bg)) >= 4.5, `${sc.name}: Global toast warn text WCAG AA (${s.toastWarn.color} on ${s.toastWarn.bg})`);
       assert.ok(contrastRatio(parseRgb(s.toastErr.color), parseRgb(s.toastErr.bg)) >= 4.5, `${sc.name}: Global toast err text WCAG AA (${s.toastErr.color} on ${s.toastErr.bg})`);
       assert.ok(contrastRatio(parseRgb(s.badB.color), cardB) >= 4.5, `${sc.name}: Pack B --bad WCAG AA (${s.badB.color} on ${s.cardB.bg})`);
       assert.ok(contrastRatio(parseRgb(s.badC.color), cardC) >= 4.5, `${sc.name}: Pack C --bad WCAG AA (${s.badC.color} on ${s.cardC.bg})`);
       assert.ok(contrastRatio(parseRgb(s.badD.color), cardD) >= 4.5, `${sc.name}: Pack D --bad WCAG AA (${s.badD.color} on ${s.cardD.bg})`);
+      assert.equal(Object.keys(s.statusPills).length, 10, `${sc.name}: all 10 status-pill states must be audited`);
       for (const [stKey, pill] of Object.entries(s.statusPills)) {
-        assert.ok(contrastRatio(parseRgb(pill.color), parseRgb(pill.bg)) >= 4.5,
+        assert.ok(contrastRatio(parseRgb(pill.color), compositeOver(pill.bg, cardA)) >= 4.5,
           `${sc.name}: status-pill[${stKey}] WCAG AA (${pill.color} on ${pill.bg})`);
+      }
+      const spMenuBg = parseRgb(s.spMenu.bg);
+      for (const [mKey, node] of [['hdr', s.spHdr], ['auto', s.spAuto], ['clear', s.spClear], ['archive', s.spArchive], ['fbOk', s.spFbOk], ['fbErr', s.spFbErr]]) {
+        assert.ok(contrastRatio(parseRgb(node.color), compositeOver(node.bg, spMenuBg)) >= 4.5,
+          `${sc.name}: status-pill menu[${mKey}] WCAG AA (${node.color} on ${node.bg} over ${s.spMenu.bg}; tone=${s.popoverTone} synced=${s.pillSyncedTheme} menuAttr=${s.menuTheme})`);
       }
 
       // Compact switch button border must be valid (fixed undefined --ag-cp-border)
@@ -544,6 +612,7 @@ window.syncHostChatCanvasBg = (isLight) => {
     const mixedCardC = parseRgb(mixedDark.cardC.bg);
     const mixedCardD = parseRgb(mixedDark.cardD.bg);
     assert.equal(mixedDark.popoverTone, 'dark', 'Forced dark panel must expose data-ag-popover-tone=dark');
+    assert.equal(mixedDark.pillSyncedTheme, 'dark', 'colors.js fanout must pass popoverTone=dark to sessionStatusPillCtrl');
     assert.ok(relLum(mixedCardA) < 0.15, `Forced dark panel on light host must keep Pack A dark (${mixedDark.cardA.bg})`);
     assert.deepEqual(mixedCardC, mixedCardA, 'Pack C must respect data-panel-tone=dark on light host');
     assert.deepEqual(mixedCardD, mixedCardA, 'Pack D must respect data-panel-tone=dark on light host');
@@ -551,9 +620,19 @@ window.syncHostChatCanvasBg = (isLight) => {
       `Mixed light-host/dark-panel toast warn WCAG AA (${mixedDark.toastWarn.color} on ${mixedDark.toastWarn.bg})`);
     assert.ok(contrastRatio(parseRgb(mixedDark.toastErr.color), parseRgb(mixedDark.toastErr.bg)) >= 4.5,
       `Mixed light-host/dark-panel toast err WCAG AA (${mixedDark.toastErr.color} on ${mixedDark.toastErr.bg})`);
+    const mdQaTip = parseRgb(mixedDark.qaTooltip.bg);
+    assert.ok(contrastRatio(parseRgb(mixedDark.qaDeltaUp.color), compositeOver(mixedDark.qaDeltaUp.bg, mdQaTip)) >= 4.5,
+      `Mixed light-host/dark-panel delta.is-up WCAG AA`);
+    assert.ok(contrastRatio(parseRgb(mixedDark.qaDeltaDown.color), compositeOver(mixedDark.qaDeltaDown.bg, mdQaTip)) >= 4.5,
+      `Mixed light-host/dark-panel delta.is-down WCAG AA`);
     for (const [stKey, pill] of Object.entries(mixedDark.statusPills)) {
-      assert.ok(contrastRatio(parseRgb(pill.color), parseRgb(pill.bg)) >= 4.5,
+      assert.ok(contrastRatio(parseRgb(pill.color), compositeOver(pill.bg, mixedCardA)) >= 4.5,
         `Mixed light-host/dark-panel status-pill[${stKey}] WCAG AA (${pill.color} on ${pill.bg})`);
+    }
+    const mdSpMenu = parseRgb(mixedDark.spMenu.bg);
+    for (const [mKey, node] of [['hdr', mixedDark.spHdr], ['auto', mixedDark.spAuto], ['clear', mixedDark.spClear], ['archive', mixedDark.spArchive], ['fbOk', mixedDark.spFbOk], ['fbErr', mixedDark.spFbErr]]) {
+      assert.ok(contrastRatio(parseRgb(node.color), compositeOver(node.bg, mdSpMenu)) >= 4.5,
+        `Mixed light-host/dark-panel status-pill menu[${mKey}] WCAG AA (${node.color} on ${node.bg} over ${mixedDark.spMenu.bg})`);
     }
 
     // Mixed polarity guard 2: dark host + forced light panel tone must keep Packs A-D & Toast warn/err readable (>=4.5:1)
@@ -568,6 +647,7 @@ window.syncHostChatCanvasBg = (isLight) => {
     const mlCardC = parseRgb(mixedLight.cardC.bg);
     const mlCardD = parseRgb(mixedLight.cardD.bg);
     assert.equal(mixedLight.popoverTone, 'light', 'Forced light panel must expose data-ag-popover-tone=light');
+    assert.equal(mixedLight.pillSyncedTheme, 'light', 'colors.js fanout must pass popoverTone=light to sessionStatusPillCtrl');
     assert.ok(relLum(mlCardA) > 0.6, `Forced light panel on dark host must keep Pack A light (${mixedLight.cardA.bg})`);
     assert.deepEqual(mlCardC, mlCardA, 'Pack C must respect data-panel-tone=light on dark host');
     assert.deepEqual(mlCardD, mlCardA, 'Pack D must respect data-panel-tone=light on dark host');
@@ -577,9 +657,19 @@ window.syncHostChatCanvasBg = (isLight) => {
       `Mixed dark-host/light-panel toast err WCAG AA (${mixedLight.toastErr.color} on ${mixedLight.toastErr.bg})`);
     assert.ok(contrastRatio(parseRgb(mixedLight.badC.color), mlCardC) >= 4.5,
       `Mixed dark-host/light-panel Pack C --bad WCAG AA (${mixedLight.badC.color} on ${mixedLight.cardC.bg})`);
+    const mlQaTip = parseRgb(mixedLight.qaTooltip.bg);
+    assert.ok(contrastRatio(parseRgb(mixedLight.qaDeltaUp.color), compositeOver(mixedLight.qaDeltaUp.bg, mlQaTip)) >= 4.5,
+      `Mixed dark-host/light-panel delta.is-up WCAG AA (${mixedLight.qaDeltaUp.color} on ${mixedLight.qaDeltaUp.bg})`);
+    assert.ok(contrastRatio(parseRgb(mixedLight.qaDeltaDown.color), compositeOver(mixedLight.qaDeltaDown.bg, mlQaTip)) >= 4.5,
+      `Mixed dark-host/light-panel delta.is-down WCAG AA (${mixedLight.qaDeltaDown.color} on ${mixedLight.qaDeltaDown.bg})`);
     for (const [stKey, pill] of Object.entries(mixedLight.statusPills)) {
-      assert.ok(contrastRatio(parseRgb(pill.color), parseRgb(pill.bg)) >= 4.5,
+      assert.ok(contrastRatio(parseRgb(pill.color), compositeOver(pill.bg, mlCardA)) >= 4.5,
         `Mixed dark-host/light-panel status-pill[${stKey}] WCAG AA (${pill.color} on ${pill.bg})`);
+    }
+    const mlSpMenu = parseRgb(mixedLight.spMenu.bg);
+    for (const [mKey, node] of [['hdr', mixedLight.spHdr], ['auto', mixedLight.spAuto], ['clear', mixedLight.spClear], ['archive', mixedLight.spArchive], ['fbOk', mixedLight.spFbOk], ['fbErr', mixedLight.spFbErr]]) {
+      assert.ok(contrastRatio(parseRgb(node.color), compositeOver(node.bg, mlSpMenu)) >= 4.5,
+        `Mixed dark-host/light-panel status-pill menu[${mKey}] WCAG AA (${node.color} on ${node.bg} over ${mixedLight.spMenu.bg})`);
     }
 
     // Hot theme toggle without resize: usage-billing-center analytics canvas must repaint & flip .light class
@@ -733,11 +823,14 @@ test('Issue #449: real Chromium verifies Card 07 c07PaletteOf() resolves compute
   <div class="ag-fb-toast is-visible" data-tone="warn" id="ag-test-toast-warn" dir="rtl">تحذير: السياق يقترب من الحد</div>
   <div class="ag-fb-toast is-visible" data-tone="err" id="ag-test-toast-err" dir="rtl">خطأ في مزامنة الحصة</div>
   <div id="ag-test-status-pills" dir="rtl" style="display:flex;flex-wrap:wrap;gap:6px;">
+    <span class="ag-status-pill-scope" data-status="none" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">بدون حالة</span>
+    <span class="ag-status-pill-scope" data-status="draft" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">مسودة</span>
     <span class="ag-status-pill-scope" data-status="todo" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">قيد الانتظار</span>
     <span class="ag-status-pill-scope" data-status="in_progress" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">قيد التنفيذ</span>
     <span class="ag-status-pill-scope" data-status="in_review" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">قيد المراجعة</span>
     <span class="ag-status-pill-scope" data-status="completed" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">مكتمل</span>
     <span class="ag-status-pill-scope" data-status="shipped" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">تم النشر</span>
+    <span class="ag-status-pill-scope" data-status="canceled" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">ملغى</span>
     <span class="ag-status-pill-scope" data-status="paused" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">متوقف مؤقتاً</span>
     <span class="ag-status-pill-scope" data-status="blocked" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">محظور</span>
   </div>
@@ -790,6 +883,16 @@ window.activeDisposers = new Set();
 window.el = (id) => sr.getElementById(id);
 window.t = (k) => k;
 window.syncHostChatCanvasBg = () => '';
+window.sessionStatusPillCtrl = {
+  host: document.getElementById('ag-test-status-pills'),
+  sync(patch) {
+    if (patch && (patch.theme === 'light' || patch.theme === 'dark')) {
+      for (const pill of document.querySelectorAll('#ag-test-status-pills .ag-status-pill-scope')) {
+        pill.setAttribute('data-theme', patch.theme);
+      }
+    }
+  }
+};
 window.__packC07 = ${packCExtractor};
 window.__fspC07 = ${fspExtractor};
 </script>
@@ -907,35 +1010,51 @@ window.__fspC07 = ${fspExtractor};
 
       const darkMix = runCase('dark', 'color-mix(in srgb, #1c3554 78%, #88c0d0 22%)');
       const lightMix = runCase('light', 'color-mix(in srgb, #eef3fa 82%, #3b82f6 18%)');
-      // Also mount real Card 07 on a color-mix(--card) surface and confirm canvas renders without throwing
+      const oklchMix = runCase('dark', 'color-mix(in oklch, #1c3554 78%, #88c0d0 22%)');
+      // Transparent child container inside .fsp-card (NO inline background) must still inherit ancestor color-mix(--card) background
       document.documentElement.setAttribute('data-theme', 'dark');
       window.__host.setAttribute('data-theme', 'dark');
       window.__host.style.setProperty('--ag-panel-card', 'color-mix(in srgb, #1c3554 78%, #88c0d0 22%)');
       const mountHost = document.createElement('div');
       mountHost.id = 'fsp-card-context-inspector-live';
-      mountHost.style.cssText = 'width:480px;height:280px;background:var(--card);';
+      mountHost.style.cssText = 'width:480px;height:280px;background:transparent;';
       cardEl.appendChild(mountHost);
+      const childPackPal = window.__packC07.c07PaletteOf(mountHost, 'dark');
+      const childFspPal = window.__fspC07.c07PaletteOf(mountHost, 'dark');
+      const childOwnBg = getComputedStyle(mountHost).backgroundColor;
+      // Call real 3-arg mountCard07(containerEl, liveData, opts)
       const ctrl = window.__AGProtoPackC.mountCard07(mountHost, {
+        usedTokens: 64000,
+        limitTokens: 200000,
+        categories: { system: 18000, tools: 14000, dialogue: 22000, files: 10000 },
+        entries: [
+          { id: 'e1', cat: 'system', name: 'System Prompt', tokens: 18000, res: true },
+          { id: 'e2', cat: 'tools', name: 'Tool Schema', tokens: 14000, res: true },
+          { id: 'e3', cat: 'dialogue', name: 'Turns', tokens: 22000, res: false },
+          { id: 'e4', cat: 'files', name: 'styles.css', tokens: 10000, res: false }
+        ]
+      }, {
         theme: 'dark',
         lang: 'ar',
-        liveData: {
-          usedTokens: 64000,
-          limitTokens: 200000,
-          categories: { system: 18000, tools: 14000, dialogue: 22000, files: 10000 },
-          entries: [
-            { id: 'e1', cat: 'system', name: 'System Prompt', tokens: 18000, res: true },
-            { id: 'e2', cat: 'tools', name: 'Tool Schema', tokens: 14000, res: true },
-            { id: 'e3', cat: 'dialogue', name: 'Turns', tokens: 22000, res: false },
-            { id: 'e4', cat: 'files', name: 'styles.css', tokens: 10000, res: false }
-          ]
-        }
+        width: 480,
+        height: 280
       });
       const cv = mountHost.querySelector('canvas');
       const canvasStats = cv ? { width: cv.width, height: cv.height } : null;
+      const mountState = ctrl?.getState?.() || null;
       ctrl?.destroy?.();
       mountHost.remove();
       window.__host.style.removeProperty('--ag-panel-card');
-      return { darkMix, lightMix, canvasStats };
+      return {
+        darkMix,
+        lightMix,
+        oklchMix,
+        childOwnBg,
+        childPackRgb: window.__packC07.parseHex(childPackPal.card),
+        childFspRgb: window.__fspC07.parseHex(childFspPal.card),
+        canvasStats,
+        mountState
+      };
     })()`);
 
     const assertRgbNear = (actual, expected, label) => {
@@ -962,8 +1081,25 @@ window.__fspC07 = ${fspExtractor};
     assertRgbNear(c07Res.lightMix.packRgb, [206, 223, 249], 'Card 07 light color-mix');
     assert.notDeepEqual(c07Res.lightMix.packRgb, [252, 252, 253], 'must not drop to hardcoded stock light #FCFCFD');
     assert.notEqual(c07Res.lightMix.packSystemTint, c07Res.lightMix.fallbackGrayTint);
+
+    // Non-sRGB color-mix(in oklch, #1c3554 78%, #88c0d0 22%) => Chromium computes oklab(...), parseHex must convert accurately (blue-slate, never [128,128,136])
+    assert.match(c07Res.oklchMix.rawCard, /color-mix\(/i, 'Chromium must keep oklch --card as unevaluated color-mix(...)');
+    assert.match(c07Res.oklchMix.computedBg, /oklch\(|oklab\(|color\(|rgb\(/i, 'Chromium computes oklch color-mix to oklch/oklab/color/rgb');
+    assert.equal(c07Res.oklchMix.fspCard, c07Res.oklchMix.packCard, 'FSP and Pack C must resolve oklch color-mix identically');
+    assert.notDeepEqual(c07Res.oklchMix.packRgb, [128, 128, 136], 'oklch color-mix must never fall back to [128, 128, 136]');
+    assert.notDeepEqual(c07Res.oklchMix.packRgb, [21, 21, 23], 'oklch color-mix must not drop to hardcoded stock dark #151517');
+    assert.ok(c07Res.oklchMix.packRgb[2] > c07Res.oklchMix.packRgb[0] + 30,
+      `oklch color-mix blue-slate must preserve cool hue (got ${JSON.stringify(c07Res.oklchMix.packRgb)})`);
+    assert.notEqual(c07Res.oklchMix.packSystemTint, c07Res.oklchMix.fallbackGrayTint);
+
+    // Transparent child mount container must inherit ancestor .fsp-card color-mix background
+    assert.match(c07Res.childOwnBg, /rgba\(0,\s*0,\s*0,\s*0\)|transparent/i, 'mountHost itself must be transparent');
+    assertRgbNear(c07Res.childPackRgb, [52, 84, 111], 'Transparent child Card 07 pack palette');
+    assert.deepEqual(c07Res.childFspRgb, c07Res.childPackRgb);
+
     assert.ok(c07Res.canvasStats && c07Res.canvasStats.width > 0 && c07Res.canvasStats.height > 0,
-      'Real Card 07 mount must render non-zero canvas under color-mix(--card)');
+      'Real 3-arg Card 07 mount must render non-zero canvas under color-mix(--card)');
+    assert.equal(c07Res.mountState?.theme, 'dark', 'Real 3-arg mountCard07 must honor opts.theme');
 
     // Part B: RTL (ar, dir="rtl") smoke check across representative built-in, external & mixed-polarity themes at desktop (1280px) and narrow (480px) widths
     const rtlScenarios = [
@@ -1000,10 +1136,6 @@ window.__fspC07 = ${fspExtractor};
           seedsLight: isLight ? (sc.seeds || {}) : {}
         });
         applyTheme();
-        const resolvedTone = document.documentElement.getAttribute('data-ag-popover-tone') || sc.mode;
-        for (const pill of document.querySelectorAll('#ag-test-status-pills .ag-status-pill-scope')) {
-          pill.setAttribute('data-theme', resolvedTone);
-        }
         const sr = window.__sr;
         const measure = (el) => {
           const cs = getComputedStyle(el);
@@ -1097,9 +1229,10 @@ window.__fspC07 = ${fspExtractor};
       assert.ok(contrastRatio(parseRgb(sample.toast.color), parseRgb(sample.toast.bg)) >= 4.5, `${sc.name}: RTL Toast WCAG AA`);
       assert.ok(contrastRatio(parseRgb(sample.toastWarn.color), parseRgb(sample.toastWarn.bg)) >= 4.5, `${sc.name}: RTL Toast warn WCAG AA`);
       assert.ok(contrastRatio(parseRgb(sample.toastErr.color), parseRgb(sample.toastErr.bg)) >= 4.5, `${sc.name}: RTL Toast err WCAG AA`);
+      assert.equal(Object.keys(sample.statusPills).length, 10, `${sc.name}: RTL must audit all 10 status-pill states`);
       for (const [stKey, pill] of Object.entries(sample.statusPills)) {
-        assert.ok(contrastRatio(parseRgb(pill.color), parseRgb(pill.bg)) >= 4.5,
-          `${sc.name}: RTL status-pill[${stKey}] WCAG AA`);
+        assert.ok(contrastRatio(parseRgb(pill.color), compositeOver(pill.bg, cA)) >= 4.5,
+          `${sc.name}: RTL status-pill[${stKey}] WCAG AA (${pill.color} on ${pill.bg})`);
       }
     }
   } finally {

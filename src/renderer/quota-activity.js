@@ -3177,8 +3177,16 @@ function omQuotaActivityStyles() {
       font-size:10.5px; color:var(--om-hm-muted); white-space:nowrap; flex-shrink:0;
       padding:1px 5px; border-radius:5px; background:var(--om-hm-surface)
     }
-    .om-qa-tip-delta.is-up { color:#f59e0b }
-    .om-qa-tip-delta.is-down { color:#10b981 }
+    .om-qa-tip-delta.is-up { color:#fcd34d }
+    .om-qa-tip-delta.is-down { color:#6ee7b7 }
+    html[data-ag-popover-tone="light"] .om-hm-wrap .om-qa-tip-delta.is-up,
+    html:not([data-ag-popover-tone="dark"]) .om-hm-wrap[data-theme="light"] .om-qa-tip-delta.is-up,
+    html:not([data-ag-popover-tone="dark"]) [data-ag-page-theme="light"] .om-hm-wrap .om-qa-tip-delta.is-up { color:#92400e }
+    html[data-ag-popover-tone="light"] .om-hm-wrap .om-qa-tip-delta.is-down,
+    html:not([data-ag-popover-tone="dark"]) .om-hm-wrap[data-theme="light"] .om-qa-tip-delta.is-down,
+    html:not([data-ag-popover-tone="dark"]) [data-ag-page-theme="light"] .om-hm-wrap .om-qa-tip-delta.is-down { color:#065f46 }
+    html[data-ag-popover-tone="dark"] .om-hm-wrap .om-qa-tip-delta.is-up { color:#fcd34d }
+    html[data-ag-popover-tone="dark"] .om-hm-wrap .om-qa-tip-delta.is-down { color:#6ee7b7 }
     .om-qa-tip-foot {
       display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px;
       margin-top:6px; padding-top:6px; border-top:1px solid var(--om-hm-border)

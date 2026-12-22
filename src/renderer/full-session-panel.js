@@ -1212,6 +1212,47 @@
         const hex = '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
         return { hex, rgb: `${r},${g},${b}` };
       }
+      const oklabToTriplet = (L, a, b, aRaw) => {
+        if (aRaw !== undefined) {
+          const al = aRaw.endsWith('%') ? parseFloat(aRaw) / 100 : parseFloat(aRaw);
+          if (!(al > 0.05)) return null;
+        }
+        if (!Number.isFinite(L) || !Number.isFinite(a) || !Number.isFinite(b)) return null;
+        const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+        const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+        const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+        const l3 = l_ * l_ * l_, m3 = m_ * m_ * m_, s3 = s_ * s_ * s_;
+        const to255 = (lin) => {
+          const cl = Math.max(0, Math.min(1, lin));
+          const gm = cl <= 0.0031308 ? 12.92 * cl : 1.055 * Math.pow(cl, 1 / 2.4) - 0.055;
+          return Math.max(0, Math.min(255, Math.round(gm * 255)));
+        };
+        const r = to255(+4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3);
+        const g = to255(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3);
+        const bl = to255(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3);
+        const hex = '#' + [r, g, bl].map((v) => v.toString(16).padStart(2, '0')).join('');
+        return { hex, rgb: `${r},${g},${bl}` };
+      };
+      const om = s.match(/^oklab\(\s*([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)(?:\s*\/\s*([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?))?\s*\)$/i);
+      if (om) {
+        const ch = (tok, i) => tok.endsWith('%') ? parseFloat(tok) * (i === 0 ? 0.01 : 0.004) : parseFloat(tok);
+        return oklabToTriplet(ch(om[1], 0), ch(om[2], 1), ch(om[3], 2), om[4]);
+      }
+      const lm = s.match(/^oklch\(\s*([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([^\s/)]+)(?:\s*\/\s*([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?))?\s*\)$/i);
+      if (lm) {
+        const L = lm[1].endsWith('%') ? parseFloat(lm[1]) * 0.01 : parseFloat(lm[1]);
+        const C = lm[2].endsWith('%') ? parseFloat(lm[2]) * 0.004 : parseFloat(lm[2]);
+        const hTok = lm[3].toLowerCase();
+        let hDeg = 0;
+        if (hTok !== 'none') {
+          if (hTok.endsWith('rad')) hDeg = parseFloat(hTok) * (180 / Math.PI);
+          else if (hTok.endsWith('grad')) hDeg = parseFloat(hTok) * 0.9;
+          else if (hTok.endsWith('turn')) hDeg = parseFloat(hTok) * 360;
+          else hDeg = parseFloat(hTok);
+        }
+        const rad = (hDeg * Math.PI) / 180;
+        return oklabToTriplet(L, C * Math.cos(rad), C * Math.sin(rad), lm[4]);
+      }
       return null;
     };
     let livePaletteCacheKey = '';
@@ -24342,6 +24383,44 @@
       };
       return [ch(ms[1]), ch(ms[2]), ch(ms[3])];
     }
+    const mo = /^oklab\(\s*([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)/i.exec(raw);
+    if (mo) {
+      const ch = (tok, i) => tok.endsWith('%') ? parseFloat(tok) * (i === 0 ? 0.01 : 0.004) : parseFloat(tok);
+      const L = ch(mo[1], 0), a = ch(mo[2], 1), b = ch(mo[3], 2);
+      if (Number.isFinite(L) && Number.isFinite(a) && Number.isFinite(b)) {
+        const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+        const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+        const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+        const l3 = l_ * l_ * l_, m3 = m_ * m_ * m_, s3 = s_ * s_ * s_;
+        const to255 = lin => {
+          const cl = Math.max(0, Math.min(1, lin));
+          const g = cl <= 0.0031308 ? 12.92 * cl : 1.055 * Math.pow(cl, 1 / 2.4) - 0.055;
+          return Math.max(0, Math.min(255, Math.round(g * 255)));
+        };
+        return [
+          to255(+4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3),
+          to255(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3),
+          to255(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3)
+        ];
+      }
+    }
+    const ml = /^oklch\(\s*([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([^\s/)]+)/i.exec(raw);
+    if (ml) {
+      const L = ml[1].endsWith('%') ? parseFloat(ml[1]) * 0.01 : parseFloat(ml[1]);
+      const C = ml[2].endsWith('%') ? parseFloat(ml[2]) * 0.004 : parseFloat(ml[2]);
+      const hTok = ml[3].toLowerCase();
+      let hDeg = 0;
+      if (hTok !== 'none') {
+        if (hTok.endsWith('rad')) hDeg = parseFloat(hTok) * (180 / Math.PI);
+        else if (hTok.endsWith('grad')) hDeg = parseFloat(hTok) * 0.9;
+        else if (hTok.endsWith('turn')) hDeg = parseFloat(hTok) * 360;
+        else hDeg = parseFloat(hTok);
+      }
+      if (Number.isFinite(L) && Number.isFinite(C) && Number.isFinite(hDeg)) {
+        const rad = (hDeg * Math.PI) / 180;
+        return parseHex(`oklab(${L} ${C * Math.cos(rad)} ${C * Math.sin(rad)})`);
+      }
+    }
     return [128, 128, 136];
   }
   function mixHex(cHex, bgHex, alpha) {
@@ -24981,9 +25060,20 @@
     const isLight = theme === 'light';
     const rawCard = g('--card');
     const usableColor = s => Boolean(s) && !/var\(|color-mix\(/i.test(s);
-    const computedBg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent'
-      ? cs.backgroundColor : '';
-    const cardBg = usableColor(rawCard) ? rawCard : (usableColor(computedBg) ? computedBg : (isLight ? '#FCFCFD' : '#151517'));
+    const isTransparentBg = bg => !bg || bg === 'transparent' || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0(?:\.0+)?\s*\)$/i.test(bg);
+    const findComputedCardBg = (startEl) => {
+      let cur = startEl;
+      for (let hops = 0; cur && hops < 6; hops++) {
+        try {
+          const bg = (cur === startEl ? cs : getComputedStyle(cur)).backgroundColor;
+          if (!isTransparentBg(bg) && usableColor(bg)) return bg;
+        } catch { }
+        cur = cur.parentElement;
+      }
+      return '';
+    };
+    const computedBg = findComputedCardBg(cardEl);
+    const cardBg = usableColor(rawCard) ? rawCard : (computedBg || (isLight ? '#FCFCFD' : '#151517'));
     const catCol = {}, catTint = {}, catSubTint = {}, catBorder = {};
     C07_CATS.forEach(c => {
       const col = g('--k-' + c.key.toLowerCase()) || '#6F7C91';

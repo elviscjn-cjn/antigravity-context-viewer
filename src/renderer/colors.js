@@ -1995,7 +1995,10 @@ function fanoutThemeToAllSurfaces(activeThemeOverride, opts = {}) {
   } catch { }
   try {
     if (typeof sessionStatusPillCtrl !== 'undefined' && sessionStatusPillCtrl?.host?.isConnected) {
-      sessionStatusPillCtrl.sync?.({ theme: activeTheme });
+      const pillTone = (typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-ag-popover-tone'))
+        || host?.getAttribute?.('data-panel-tone')
+        || activeTheme;
+      sessionStatusPillCtrl.sync?.({ theme: pillTone });
     }
   } catch { }
   try {
