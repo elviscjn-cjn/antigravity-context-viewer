@@ -391,7 +391,7 @@
   function stripEmojiFlags(str) {
     return String(str || '')
       .replace(/[\u{1F1E6}-\u{1F1FF}]{2}\s*/gu, '')
-      .replace(/[🌐🌏💎✨]\s*/gu, '')
+      .replace(/[\u{1F300}-\u{1FAFF}\u2728]\s*/gu, '')
       .trim();
   }
 

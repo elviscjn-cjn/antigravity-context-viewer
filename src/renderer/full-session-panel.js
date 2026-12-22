@@ -4025,7 +4025,7 @@
           const nameTxt = escHtml(x.name);
           const scopeTag = x.scope ? `<span class="fsp-inj-scope">${escHtml(x.scope)}</span>` : '';
           if (x.itemId) {
-            return `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true">📄</span>${nameTxt}${scopeTag}</span>`;
+            return `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h5.2L12.5 5.3V13a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"></path><path d="M9 2v3.5h3.5"></path></svg></span>${nameTxt}${scopeTag}</span>`;
           }
           return `${nameTxt}${scopeTag}`;
         };
@@ -10838,7 +10838,7 @@
                 cells: [
                   escHtml(x.kind),
                   x.itemId
-                    ? `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true">📄</span>${escHtml(x.name)}${x.scope ? `<span class="fsp-inj-scope">${escHtml(x.scope)}</span>` : ''}</span>`
+                    ? `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h5.2L12.5 5.3V13a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"></path><path d="M9 2v3.5h3.5"></path></svg></span>${escHtml(x.name)}${x.scope ? `<span class="fsp-inj-scope">${escHtml(x.scope)}</span>` : ''}</span>`
                     : escHtml(x.name),
                   formatTokK(x.tokens)
                 ],
@@ -13363,7 +13363,7 @@
           showMagGuides(
             magX,
             magY,
-            `${cardTitle(id)} · ${Math.round(nbW)}×${Math.round(nbH)}px · [${tierLabel(cTier)}]${snapped.length ? ` · 🧲 ${snapped.join('+')}` : ''}`,
+            `${cardTitle(id)} · ${Math.round(nbW)}×${Math.round(nbH)}px · [${tierLabel(cTier)}]${snapped.length ? ` · ${snapped.join('+')}` : ''}`,
             e.clientX,
             e.clientY
           );

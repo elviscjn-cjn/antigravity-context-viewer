@@ -238,7 +238,7 @@ test('speed badge and speed summary card accurately render model output speed an
   assert.equal(h.elements.get('speed-duration').textContent, '21.3s');
   assert.equal(h.elements.get('speed-ttft').textContent, '8.4s');
   assert.match(h.elements.get('speed-tokens').textContent, /2,388 tok/);
-  assert.equal(h.elements.get('speed-badge').textContent, '⚡ 83.7 分 · A');
+  assert.equal(h.elements.get('speed-badge').textContent, '83.7 分 · A');
   assert.match(h.elements.get('speed-takeaway').textContent, /83\.8 分|整体均速 112\.1 tok\/s/);
   h.sandbox.__AGContextMeter.dispose();
 });
@@ -914,7 +914,7 @@ test('default current period API reference amount, independent subscription spen
   const titleEl = h.elements.get('cost-card-title');
   const periodTag = h.elements.get('cost-period-tag');
   const grandVal = h.elements.get('cost-grand-val');
-  assert.equal(titleEl.textContent, '💰 本期 API 参考金额');
+  assert.equal(titleEl.textContent, '本期 API 参考金额');
   assert.equal(periodTag.textContent, '2026-11 (自然月)');
   assert.equal(grandVal.textContent, '约 $69.50');
 
@@ -932,7 +932,7 @@ test('default current period API reference amount, independent subscription spen
   // 4) 切换回“参考模型折算”并切换至“全量历史”
   h.elements.get('cost-btn-mode-ref').click();
   h.elements.get('cost-btn-scope-all').click();
-  assert.equal(titleEl.textContent, '💰 全量 API 参考金额');
+  assert.equal(titleEl.textContent, '全量 API 参考金额');
   assert.equal(grandVal.textContent, '约 $211.64');
   assert.match(h.elements.get('cost-sub-compare-note').textContent, /全量累计不直接对比单月支出/);
 
@@ -1301,7 +1301,7 @@ test('custom dropdowns for country, region, and currency support code/symbol sea
   twItem.click();
   await h.flush();
   assert.equal(api.getPlanSettings().country, 'TW 中国台湾');
-  assert.equal(h.elements.get('direct-country-label').textContent, '🇹🇼 TW 中国台湾');
+  assert.equal(h.elements.get('direct-country-label').textContent, 'TW 中国台湾');
 
   // 3. 验证「币种」统一定制下拉：展开、搜索符号 "AU$" 过滤出澳元、选择后保存
   const curTrigger = h.elements.get('direct-currency-trigger');
@@ -2157,7 +2157,7 @@ test('插件面板三语言切换、持久化、动态文案、模型名保留�
   assert.equal(savedSettingsPayload.contextPreferences, undefined, '切换面板语言不得改写上下文偏好');
   assert.equal(restartCalls, 0, '切换面板语言不得触发重启');
   assert.equal(h.elements.get('model').textContent, 'Gemini 3.1 Pro (High)', '模型正式名称应保持原样不被翻译');
-  assert.equal(h.elements.get('speed-badge').textContent, '⚡ 82.7 分 · A');
+  assert.equal(h.elements.get('speed-badge').textContent, '82.7 分 · A');
   assert.match(h.elements.get('speed-sub-label').textContent, /流式 56\.3 tok\/s/);
 
   // 验证静态属性遍历器在标准 DOM 下会同步更新 data-i18n 节点
@@ -2181,7 +2181,7 @@ test('插件面板三语言切换、持久化、动态文案、模型名保留�
   assert.equal(h.elements.get('speed-bar-title').textContent, 'Output Speed Comparison');
   assert.equal(h.elements.get('panel-lang-save-badge').textContent, api.translateForTest('settings.panelLang.saved'));
   assert.equal(h.elements.get('model').textContent, 'Gemini 3.1 Pro (High)', '切换为 English 后模型正式名称应保持原样');
-  assert.equal(h.elements.get('speed-badge').textContent, '⚡ 82.7 pts · A');
+  assert.equal(h.elements.get('speed-badge').textContent, '82.7 pts · A');
   assert.match(h.elements.get('speed-sub-label').textContent, /Stream 56\.3 tok\/s/);
   assert.doesNotMatch(h.elements.get('speed-takeaway').textContent, /[\u4e00-\u9fa5]/, '英文模式速度评语不得夹带中文');
   assert.equal(storedSettings.contextPreferences['gemini-3-1-pro'].limitTokens, 512000, '已有模型上下文偏好必须保持原值');
