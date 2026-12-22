@@ -435,6 +435,65 @@ window.runTooltipClampAudit = function() {
   const lastBar = g.bars[g.bars.length - 1];
   const rightHover = sampleHover(cvRect.left + lastBar.x + lastBar.w - 1, cvRect.top + 35);
 
+  // Mount Card 06 inside the same ShadowRoot and verify .agp-b-tip-06 is immediately hidden (no blank (0,0) floating bar)
+  const c06Host = document.createElement('div');
+  c06Host.id = 'fsp-card-timing-speed';
+  c06Host.className = 'fsp-card';
+  c06Host.setAttribute('data-fsp-proto', '1');
+  c06Host.style.cssText = 'width:944px;height:320px;position:relative;margin-top:8px;';
+  root.appendChild(c06Host);
+  const c06 = window.__AGProtoPackB.mountCard06(c06Host, { contextLimit: 512000, contextUsed: 420000, requests }, { width: 944, height: 320, theme: 'dark', lang: 'zh-CN' });
+  const tip06El = shadow.querySelector('.agp-b-tip-06');
+  const tip06MountRect = tip06El ? tip06El.getBoundingClientRect() : null;
+  const tip06MountStyle = tip06El ? getComputedStyle(tip06El) : null;
+  const c06OnMount = tip06El ? {
+    hidden: Boolean(tip06El.hidden),
+    ariaHidden: tip06El.getAttribute('aria-hidden'),
+    display: tip06MountStyle ? tip06MountStyle.display : '',
+    width: tip06MountRect ? tip06MountRect.width : -1,
+    height: tip06MountRect ? tip06MountRect.height : -1
+  } : null;
+
+  // Verify Card 06 tooltip still reveals on waterfall hover and hides again on pointerleave
+  let c06OnHover = null;
+  let c06OnLeave = null;
+  const wfCanvas = c06Host.querySelector('canvas[data-fsp-v="wfall"]');
+  if (wfCanvas && tip06El) {
+    const wr = wfCanvas.getBoundingClientRect();
+    // Sweep plot interior to reliably hit a rendered waterfall bar
+    for (let fy = 0.25; fy <= 0.85; fy += 0.1) {
+      for (let fx = 0.18; fx <= 0.55; fx += 0.08) {
+        wfCanvas.dispatchEvent(new PointerEvent('pointermove', {
+          clientX: wr.left + wr.width * fx,
+          clientY: wr.top + wr.height * fy,
+          bubbles: true,
+          composed: true
+        }));
+        if (!tip06El.hidden) break;
+      }
+      if (!tip06El.hidden) break;
+    }
+    const hr06 = tip06El.getBoundingClientRect();
+    c06OnHover = {
+      hidden: Boolean(tip06El.hidden),
+      ariaHidden: tip06El.getAttribute('aria-hidden'),
+      display: getComputedStyle(tip06El).display,
+      width: hr06.width,
+      height: hr06.height
+    };
+    wfCanvas.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true, composed: true }));
+    const lr06 = tip06El.getBoundingClientRect();
+    c06OnLeave = {
+      hidden: Boolean(tip06El.hidden),
+      ariaHidden: tip06El.getAttribute('aria-hidden'),
+      display: getComputedStyle(tip06El).display,
+      width: lr06.width,
+      height: lr06.height
+    };
+  }
+  try { c06?.destroy?.(); } catch {}
+  c06Host.remove();
+
   // Verify applyFspFixedTipPosition on all 4 extreme corners for cursor-mode tooltips (Pack B/C/D)
   const tipClasses = [
     { cls: 'agp-b-tip agp-b-tip-04 show th-dark', mode: 'anchor-center', fallbackW: 252, fallbackH: 160 },
@@ -515,6 +574,9 @@ window.runTooltipClampAudit = function() {
     hostRect: { left: hostRect.left, right: hostRect.right, top: hostRect.top, bottom: hostRect.bottom },
     leftHover,
     rightHover,
+    c06OnMount,
+    c06OnHover,
+    c06OnLeave,
     matrix,
     transformedHostRect: { left: transformedHostRect.left, right: transformedHostRect.right, top: transformedHostRect.top, bottom: transformedHostRect.bottom },
     cbRect: { left: cbRect.left, right: cbRect.right, top: cbRect.top, bottom: cbRect.bottom },
@@ -616,6 +678,23 @@ window.runTooltipClampAudit = function() {
     assert.equal(res.leftHover.shown, true, 'Card 02 far-left bar hover must reveal #fsp-proto-tip');
     assertInside(res.leftHover, hr, 'Card 02 far-left bar #fsp-proto-tip');
     assertInside(res.rightHover, hr, 'Card 02 far-right bar #fsp-proto-tip');
+
+    assert.ok(res.c06OnMount, 'Card 06 .agp-b-tip-06 must mount inside ShadowRoot');
+    assert.equal(res.c06OnMount.hidden, true, 'Card 06 tooltip must start with hidden=true on mount (no blank (0,0) floating bar)');
+    assert.equal(res.c06OnMount.ariaHidden, 'true', 'Card 06 tooltip must start with aria-hidden="true"');
+    assert.equal(res.c06OnMount.display, 'none', 'Card 06 tooltip must compute display:none on mount');
+    assert.equal(res.c06OnMount.width, 0, 'Card 06 tooltip width must be 0 on mount');
+    assert.equal(res.c06OnMount.height, 0, 'Card 06 tooltip height must be 0 on mount');
+    assert.ok(res.c06OnHover, 'Card 06 waterfall hover check must run');
+    assert.equal(res.c06OnHover.hidden, false, 'Card 06 tooltip must reveal on waterfall hover');
+    assert.equal(res.c06OnHover.ariaHidden, 'false', 'Card 06 tooltip must set aria-hidden="false" on hover');
+    assert.notEqual(res.c06OnHover.display, 'none', 'Card 06 tooltip must not be display:none on hover');
+    assert.ok(res.c06OnHover.width > 80 && res.c06OnHover.height > 20, `Card 06 tooltip must have positive size on hover (got ${res.c06OnHover.width}x${res.c06OnHover.height})`);
+    assert.ok(res.c06OnLeave, 'Card 06 pointerleave check must run');
+    assert.equal(res.c06OnLeave.hidden, true, 'Card 06 tooltip must re-hide on pointerleave');
+    assert.equal(res.c06OnLeave.display, 'none', 'Card 06 tooltip must compute display:none on pointerleave');
+    assert.equal(res.c06OnLeave.width, 0, 'Card 06 tooltip width must be 0 after pointerleave');
+    assert.equal(res.c06OnLeave.height, 0, 'Card 06 tooltip height must be 0 after pointerleave');
 
     assert.equal(res.matrix.length, 20, 'all 5 tooltip families x 4 extreme corners must be verified');
     for (const item of res.matrix) {

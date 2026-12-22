@@ -867,7 +867,7 @@
   }
 
   /** 按卡片 ID 创建独占受控浮动 Tooltip（优先挂载于同一 ShadowRoot 以共享 CSS，destroy 时安全销毁） */
-  function createTipEl(cls, anchorEl) {
+  function createTipEl(cls, anchorEl, opts) {
     if (typeof document === 'undefined') return null;
     const rootNode = anchorEl && typeof anchorEl.getRootNode === 'function' ? anchorEl.getRootNode() : null;
     const mountParent = (rootNode && rootNode !== document && typeof rootNode.appendChild === 'function')
@@ -878,6 +878,9 @@
     el.className = `agp-b-tip ${cls} th-dark`;
     el.setAttribute('role', 'tooltip');
     el.setAttribute('aria-hidden', 'true');
+    if ((opts && opts.hidden) || cls === 'agp-b-tip-06') {
+      el.hidden = true;
+    }
     mountParent.appendChild(el);
     return el;
   }
@@ -3860,7 +3863,7 @@
       wfBg: null, wfG: null, wfAl: new Map(), wfLp: 0, wfSnap: null, wfFade: null,
       spBg: null, spG: null, spSnap: null, spFade: null,
       raf: 0,
-      tipEl: createTipEl('agp-b-tip-06', container),
+      tipEl: createTipEl('agp-b-tip-06', container, { hidden: true }),
       ro: null,
       destroyed: false
     };

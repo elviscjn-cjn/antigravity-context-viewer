@@ -152,6 +152,11 @@ body.agp-b-dragging * {
   font-size: 10.5px;
   line-height: 1.6;
 }
+.agp-b-tip-06[hidden],
+.agp-b-tip-06[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
+}
 .agp-b-tip-06 b { font-weight: 450; font-size: 11px; }
 .agp-b-tip-06 .tr2 { display: flex; justify-content: space-between; gap: 14px; color: var(--t2); white-space: nowrap; }
 .agp-b-tip-06 .tr2 span { display: inline-flex; align-items: center; gap: 5px; }
