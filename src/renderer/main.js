@@ -16154,7 +16154,11 @@
       const marketplaceActive = typeof opts.marketplaceActive === 'boolean'
         ? opts.marketplaceActive
         : isHostMarketplaceActive();
-      if (marketplaceActive || !isModeFeatureEnabled('composerStatusBar')) {
+      const fullPageBlocked = Boolean(
+        document?.documentElement?.getAttribute?.('data-om-fullpage-active') === 'true'
+        || (typeof sessionViewsFullPageActive === 'function' && sessionViewsFullPageActive())
+      );
+      if (marketplaceActive || fullPageBlocked || !isModeFeatureEnabled('composerStatusBar')) {
         csbBar.hidden = true;
         removeAllPaneCloneStatusBars();
         return [];
@@ -21111,6 +21115,11 @@
     const insightsSt = insightsHostCtrl?.getState?.() || null;
     const dcNode = typeof document?.getElementById === 'function' ? document.getElementById('ag-context-insights-page') : null;
     const phNode = typeof document?.getElementById === 'function' ? document.getElementById('ag-profile-home-page') : null;
+    const clNode = typeof document?.getElementById === 'function' ? document.getElementById('ag-community-lounge-page') : null;
+    const clActive = Boolean(
+      communityLoungeCtrl?.getState?.()?.fullPageOpen
+      || (clNode && clNode.isConnected !== false && !clNode.hidden)
+    );
     const panelNode = el('panel');
     const pageDockFullVisible = Boolean(
       (panelDockMode === 'page' || dockPosition === 'page' || host.getAttribute?.('data-dock') === 'page')
@@ -21119,15 +21128,32 @@
       && !panelNode.hidden
       && panelNode.style?.display !== 'none'
     );
-    const fullpageBlocked = Boolean(
+    const standalonePageActive = Boolean(
       insightsSt?.pageVisible
       || insightsSt?.profileVisible
-      || pageDockFullVisible
+      || clActive
       || (dcNode && dcNode.isConnected !== false && !dcNode.hidden)
       || (phNode && phNode.isConnected !== false && !phNode.hidden)
     );
+    const fullpageBlocked = Boolean(
+      standalonePageActive
+      || pageDockFullVisible
+    );
+    try {
+      setAttrIfChanged(host, 'data-settings-modal-open', settingsBlocked ? 'true' : 'false');
+    } catch { }
     try {
       setAttrIfChanged(document?.documentElement, 'data-om-fullpage-active', fullpageBlocked ? 'true' : 'false');
+    } catch { }
+    try {
+      const insightsMod = typeof window !== 'undefined' ? window.AGInsightsAndViews : null;
+      if (insightsMod && typeof insightsMod.syncStandaloneTitlebarMask === 'function') {
+        insightsMod.syncStandaloneTitlebarMask(
+          typeof document !== 'undefined' ? document : null,
+          typeof window !== 'undefined' ? window : null,
+          { active: standalonePageActive }
+        );
+      }
     } catch { }
     try {
       if (typeof syncDynamicBgViewVisibility === 'function') {
@@ -21145,7 +21171,8 @@
         marketplaceActive: marketplaceBlocked,
         fullPageActive: fullpageBlocked,
         insightsPageActive: Boolean(insightsSt?.pageVisible || (dcNode && dcNode.isConnected !== false && !dcNode.hidden)),
-        profileHomeActive: Boolean(insightsSt?.profileVisible || (phNode && phNode.isConnected !== false && !phNode.hidden))
+        profileHomeActive: Boolean(insightsSt?.profileVisible || (phNode && phNode.isConnected !== false && !phNode.hidden)),
+        communityLoungeActive: clActive
       })
       : { blocked: marketplaceBlocked || settingsBlocked || fullpageBlocked, reason: fullpageBlocked ? 'fullpage' : (settingsBlocked ? 'host-settings' : (marketplaceBlocked ? 'marketplace' : null)) };
     const shouldShow = isModeFeatureEnabled('radialOrb') && !modalProbe.blocked && !fullpageBlocked;
@@ -22026,6 +22053,7 @@
     openDualModeShowcase({ forceOpen: true });
   });
   el('btn-panel-switch-compact')?.addEventListener('click', () => {
+    try { el('btn-panel-switch-compact')?.blur?.(); } catch { }
     switchToCompactModeAndReveal();
   });
 
@@ -45993,11 +46021,38 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return 'dark';
   }
 
+  async function openExternalViaHostPriority(targetUrl) {
+    const u = String(targetUrl || '').trim();
+    if (!u) return { ok: false };
+    const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.openExternal === 'function')
+      ? () => window.contextMeterAPI.openExternal(u)
+      : ((typeof window !== 'undefined' && typeof window.contextMeterAPI?.openExternalUrl === 'function')
+        ? () => window.contextMeterAPI.openExternalUrl(u)
+        : null);
+    if (ipcFn || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())) {
+      try {
+        const { result } = await callBackendWithPriority({
+          ipcCall: ipcFn,
+          liveRoute: '/open-external',
+          liveBody: { url: u }
+        });
+        if (result === undefined || result === true || (result && result.ok !== false)) {
+          return { ok: true };
+        }
+      } catch { }
+    }
+    try {
+      const w = window.open?.(u, '_blank', 'noopener,noreferrer');
+      if (w) return { ok: true };
+    } catch { }
+    return { ok: false };
+  }
+
   function openQuickPortalUrlSafe(targetUrl) {
     if (!QUICK_PORTAL_MOD || typeof QUICK_PORTAL_MOD.openExternalUrlSafe !== 'function') return Promise.resolve({ ok: false });
     return QUICK_PORTAL_MOD.openExternalUrlSafe(targetUrl, {
       liveOpenExternal: hasLiveHttpBridge()
-        ? (u) => callLiveBridgeJson('/open-external', { url: u })
+        ? (u) => callBackendWithPriority({ ipcCall: null, liveRoute: '/open-external', liveBody: { url: u } }).then((r) => r?.result)
         : null
     }).catch(() => ({ ok: false, degraded: true }));
   }
@@ -58627,18 +58682,38 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           version: METER_VERSION,
           t: (k, vars, l) => (typeof tForLang === 'function' ? tForLang(l || currentPanelLanguage || 'zh-CN', k, vars) : (typeof t === 'function' ? t(k, vars) : k)),
           resolveTheme: () => (typeof resolveTheme === 'function' ? resolveTheme() : (host?.getAttribute?.('data-theme') || 'dark')),
-          onOpenExternal: (url) => {
-            if (typeof window?.contextMeterAPI?.openExternal === 'function') window.contextMeterAPI.openExternal(url);
-            else if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) void callLiveBridgeJson('/open-external', { url }).catch(() => { try { window.open?.(url, '_blank', 'noopener,noreferrer'); } catch { } });
-            else window.open?.(url, '_blank', 'noopener,noreferrer');
-          },
+          onOpenExternal: (url) => { void openExternalViaHostPriority(url); },
+          getSubmitStatus: (opts) => fetchCommunitySubmitStatusFromHost(opts),
+          fetchLoungeFeed: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.getCommunityLoungeFeed === 'function') ? () => window.contextMeterAPI.getCommunityLoungeFeed(body) : null,
+            liveRoute: '/community-lounge-feed',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          postLoungeComment: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.submitCommunityLoungeComment === 'function') ? () => window.contextMeterAPI.submitCommunityLoungeComment(body) : null,
+            liveRoute: '/community-lounge-comment',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          startGithubAuth: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.startCommunityGithubAuth === 'function') ? () => window.contextMeterAPI.startCommunityGithubAuth(body) : null,
+            liveRoute: '/community-auth-start',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          pollGithubAuth: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.pollCommunityGithubAuth === 'function') ? () => window.contextMeterAPI.pollCommunityGithubAuth(body) : null,
+            liveRoute: '/community-auth-poll',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
           onBeforeOpenFullPage: () => {
             try { insightsHostCtrl?.closeContextDetails?.({ viaNativeNav: true }); } catch { }
             try { insightsHostCtrl?.closeProfileHome?.({ viaNativeNav: true }); } catch { }
           },
           onRouteChange: () => {
             try { syncRadialOrbVisibility(); } catch { }
+            try { ensureComposerStatusBarMounted(); } catch { }
             try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+            try { syncClassicTopbarHostAppearance(); } catch { }
+            try { syncCompactRightPaneAndTopbar({ skipAutoOpenOverview: true }); } catch { }
             try { syncSessionFourViewsHost(); } catch { }
           }
         });
@@ -58690,7 +58765,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 try { communityLoungeCtrl?.closeFullPage?.({ viaNativeNav: true }); } catch { }
               }
               try { syncRadialOrbVisibility(); } catch { }
+              try { ensureComposerStatusBarMounted(); } catch { }
               try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+              try { syncClassicTopbarHostAppearance(); } catch { }
+              try { syncCompactRightPaneAndTopbar({ skipAutoOpenOverview: true }); } catch { }
               try { syncSessionFourViewsHost(); } catch { }
             },
             isScheduledQuotaSnapshotEnabled: () => scheduledQuotaSnapshotEnabled,

@@ -174,6 +174,7 @@
     if (opts.marketplaceActive) return { blocked: true, reason: 'marketplace' };
     if (opts.insightsPageActive) return { blocked: true, reason: 'context-insights' };
     if (opts.profileHomeActive) return { blocked: true, reason: 'profile-home' };
+    if (opts.communityLoungeActive) return { blocked: true, reason: 'community-lounge' };
     if (opts.fullPageActive) return { blocked: true, reason: 'fullpage-overlay' };
     if (!doc || typeof doc.querySelectorAll !== 'function') {
       return { blocked: false, reason: null };
@@ -181,6 +182,8 @@
     const fullPageSelectors = [
       '#ag-context-insights-page',
       '#ag-profile-home-page',
+      '#ag-community-lounge-page',
+      '[data-ag-community-page="true"]',
       '#ag-cm-host-settings-page',
       '#ag-cm-host-accounts-page',
       '[data-om-fullpage-active="true"]',
@@ -205,7 +208,9 @@
         ? 'context-insights'
         : ((id === 'ag-profile-home-page' || node.getAttribute?.('data-om-profile-home') === 'true')
           ? 'profile-home'
-          : 'fullpage-overlay');
+          : ((id === 'ag-community-lounge-page' || node.getAttribute?.('data-ag-community-page') === 'true')
+            ? 'community-lounge'
+            : 'fullpage-overlay'));
       return { blocked: true, reason };
     }
     const selectors = [
