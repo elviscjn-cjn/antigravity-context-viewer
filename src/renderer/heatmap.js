@@ -7268,7 +7268,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     titleGrp.appendChild(winNav);
 
     const rangeWrap = doc.createElement('div');
-    rangeWrap.className = 'om-hm-ranges';
+    rangeWrap.className = 'om-hm-ranges ag-hm-seg';
     rangeWrap.setAttribute('role', 'tablist');
     const rangeDefs = [
       ['day', copy.rangeDay],
@@ -7298,6 +7298,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       });
       rangeWrap.appendChild(btn);
     }
+    const attachHmGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+      || globalThis?.attachMagneticSegmentedGlider
+      || null;
+    if (attachHmGlider) attachHmGlider(rangeWrap, '.om-hm-range-btn');
     hdr.appendChild(titleGrp);
     activity?.header(hdr, winNav, titleEl, firstBadge);
     hdr.appendChild(rangeWrap);
@@ -7346,6 +7350,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         subPills.appendChild(sBtn);
       }
       subLeft.appendChild(subPills);
+      if (attachHmGlider) attachHmGlider(subPills, '.om-v-subbar-btn');
       subBar.appendChild(subLeft);
       if (!isNarrow && activeDesc) {
         const resolvedDesc = (activity?.isQuota() && subCopy[`${activeSubviewId}_quota_desc`]) || activeDesc;
@@ -7628,7 +7633,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       main.className = 'om-v-banner-main';
       const tEl = doc.createElement('span');
       tEl.className = 'om-v-banner-title';
-      tEl.textContent = `${isLocked ? '🔒 ' : '✦ '}${title}`;
+      if (isLocked) {
+        const lockWrap = doc.createElement('span');
+        lockWrap.setAttribute('aria-hidden', 'true');
+        lockWrap.style.display = 'inline-flex';
+        lockWrap.style.alignItems = 'center';
+        lockWrap.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7.2" width="9" height="6.3" rx="1.4"></rect><path d="M5.4 7.2V5.1a2.6 2.6 0 0 1 5.2 0v2.1"></path></svg>';
+        tEl.appendChild(lockWrap);
+        const txtSpan = doc.createElement('span');
+        txtSpan.textContent = title;
+        tEl.appendChild(txtSpan);
+      } else {
+        tEl.textContent = `✦ ${title}`;
+      }
       main.appendChild(tEl);
       if (badge) {
         const bEl = doc.createElement('span');

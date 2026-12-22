@@ -390,6 +390,12 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
   const port = srv.address().port;
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cm-aux-hdr-'));
+  const chromeEnv = { ...process.env };
+  if (process.platform === 'win32' && process.env.HOMEDRIVE && process.env.HOMEPATH) {
+    const sysHome = `${process.env.HOMEDRIVE}${process.env.HOMEPATH}`;
+    chromeEnv.USERPROFILE = sysHome;
+    chromeEnv.HOME = sysHome;
+  }
   const proc = spawn(browserExe, [
     '--headless=new',
     '--disable-gpu',
@@ -400,7 +406,7 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     `--user-data-dir=${userDataDir}`,
     '--window-size=1920,960',
     `http://127.0.0.1:${port}/`
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ], { stdio: ['ignore', 'ignore', 'pipe'], env: chromeEnv });
 
   let cdp = null;
   t.after(async () => {
@@ -494,7 +500,9 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
       const qsBar = bar.querySelector('.ag-aux-qs-bar');
       const qsRect = qsBar ? qsBar.getBoundingClientRect() : null;
       const ghBtn = sr.getElementById('btn-github-repo');
-      const ghRect = ghBtn ? ghBtn.getBoundingClientRect() : null;
+      const ghCs = ghBtn ? getComputedStyle(ghBtn) : null;
+      const ghVisible = Boolean(ghBtn && ghCs && ghCs.display !== 'none' && ghBtn.getBoundingClientRect().width > 0);
+      const ghRect = ghVisible ? ghBtn.getBoundingClientRect() : null;
       const modeBtn = sr.getElementById('btn-panel-switch-compact');
       const modeRect = modeBtn ? modeBtn.getBoundingClientRect() : null;
       const pbar = sr.getElementById('fsp-pbar');
@@ -597,7 +605,7 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
         fbCntRight: fbCntRect ? fbCntRect.right : null,
         ovLeft: ovRect ? ovRect.left : null,
         ovRight: ovRect ? ovRect.right : null,
-        ghRight: ghRect ? ghRect.right : null,
+        ghRight: ghRect ? ghRect.right : (barBtnBoxes.length ? Math.max(...barBtnBoxes.map((b) => b.right)) : null),
         rootClientWidth: rootEl ? rootEl.clientWidth : null,
         closeDisplay: closeStyle ? closeStyle.display : 'none',
         closeOffsetWidth: closeBtn ? closeBtn.offsetWidth : 0,
@@ -1104,6 +1112,12 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = server.address().port;
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-240-tripane-'));
+    const chromeEnv240 = { ...process.env };
+    if (process.platform === 'win32' && process.env.HOMEDRIVE && process.env.HOMEPATH) {
+      const sysHome = `${process.env.HOMEDRIVE}${process.env.HOMEPATH}`;
+      chromeEnv240.USERPROFILE = sysHome;
+      chromeEnv240.HOME = sysHome;
+    }
 
     const child = spawn(chromePath, [
       '--headless=new',
@@ -1114,7 +1128,7 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
       '--window-size=1706,960',
       `--user-data-dir=${userDataDir}`,
       `http://127.0.0.1:${port}/`
-    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    ], { stdio: ['ignore', 'pipe', 'pipe'], env: chromeEnv240 });
 
     let cdp = null;
     t.after(async () => {

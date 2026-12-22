@@ -660,7 +660,7 @@ test('逐轮「打开上下文侧栏」：统计之后、原生复制之前；�
   assert.match(body, /selectConversationScopeView\(sessionId/);
   assert.match(body, /await ensureAuxSidebarExpanded\(/);
   assert.match(body, /switchContextTab\('session'\)/);
-  assert.match(body, /showPanel\('context'\)/);
+  assert.match(body, /showPanel\('context'(?:,\s*\{[^}]*\})?\)/);
   assert.match(body, /panel\.focus\?\.\(\{ preventScroll: true \}\)/);
   // 统计关闭或徽标移除时按钮一并移除
   assert.match(src, /document\.querySelectorAll\('\[data-ag-turn-ctx-btn\]'\)\.forEach\(n => n\.remove\?\.\(\)\);/);
@@ -689,10 +689,10 @@ test('个人用量页「缓存记录」子页：使用独立 createRequestsTable
   // 原面板数据刷新时通知已挂载独立实例增量更新
   assert.match(src, /for \(const holder of reqTableInstances\) \{\s*try \{ holder\.update\(\{ force: false \}\); \} catch \{ \}/);
   // 个人页：子页签（含「套餐设置」与动态「使用情况和计费」）、顶栏 section=cache 直达、缓存页原地刷新不销毁表格、切走/关闭时卸载
-  assert.match(views, /for \(const sk of \['tokens', 'models', 'cost', 'requests', 'cache', 'plan'(?:,\s*\.\.\.\(billingCenter \? \['usage-billing'\] : \[\]\))?\]\)/);
+  assert.match(views, /(?:for \(const sk of \['tokens', 'models', 'cost', 'requests', 'cache', 'plan'(?:,\s*\.\.\.\(billingCenter \? \['usage-billing'\] : \[\]\))?\]\)|const subtabOrder = \['tokens', 'models', 'cost', 'requests', 'cache', 'plan',\s*\.\.\.\(hasBillingTab \? \['usage-billing'\] : \[\]\)\];[\s\S]{0,160}for \(const sk of subtabOrder\))/);
   assert.match(views, /if \(section === 'cache'\) profileSubtab = 'cache';/);
   assert.match(views, /profileCacheRecordsCtrl = typeof deps\.mountCacheRecords === 'function'\s*\? deps\.mountCacheRecords\(mountEl,/);
-  assert.match(views, /if \(existingCacheMount\)/);
+  assert.match(views, /(?:if \(existingCacheMount\)|profileCacheRecordsCtrl\.update\(\{\s*source:\s*profileSourceFilter)/);
   assert.match(views, /function closeProfileHome\(opts = \{\}\) \{\s*(?:billingMount\?\.destroy\(\);\s*billingMount = null;\s*)?destroyProfileCacheRecords\(\);/);
   assert.match(views, /cache: '缓存记录'/);
   assert.match(tableMod, /function createRequestsTable\(container, options = \{\}\)/);
@@ -758,7 +758,7 @@ test('并排窄栏顶栏回归：合并后的顶栏为宿主右上角原生按�
   assert.doesNotMatch(fitSrc, /document\.elementFromPoint/, '已废除 elementFromPoint 盲扫，避免大宽屏右侧留白空洞');
   assert.match(fitSrc, /measureHostTopRightButtonOverlap\(r\)/, '必须通过精确几何相交测算宿主右上角原生按钮');
   assert.match(fitSrc, /bar\.style\.paddingRight = /, '必须为宿主控件预留右侧空间');
-  assert.match(fitSrc, /setAttribute\('data-header-wrap', 'true'\)/, '溢出时必须切换两行排布');
-  assert.match(mainSrc, /if \(panel\.getAttribute\('data-header-merged'\) !== 'true'\) panel\.setAttribute\('data-header-merged', 'true'\);\s*syncAuxHeaderFit\(bar\);/, '每次合并同步都需重新适配');
-  assert.match(css, /\.dock-aux-context-bar\[data-header-wrap="true"\]\s*\{[^}]*flex-wrap:\s*wrap/, '两行模式必须允许换行');
+  assert.match(fitSrc, /setAttribute\('data-aux-bar-density', density\)/, '必须按可用宽度三档压缩单排顶栏密度');
+  assert.match(mainSrc, /if \(panel\.getAttribute\('data-header-merged'\) !== 'true'\) panel\.setAttribute\('data-header-merged', 'true'\);[\s\S]{0,600}syncAuxHeaderFit\(bar\);/, '每次合并同步都需重新适配');
+  assert.match(css, /\.dock-aux-context-bar\[data-aux-bar-density="tight"\]/, '单排顶栏必须具备紧缩档样式适配窄栏');
 });

@@ -1176,6 +1176,11 @@
       filterBtns[fk] = btn;
       filterSeg.appendChild(btn);
     }
+    if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(shadow);
+    const attachRtGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+      || globalThis?.attachMagneticSegmentedGlider
+      || null;
+    if (attachRtGlider) attachRtGlider(filterSeg, '.rt-seg-btn');
 
     // 排序下拉（直接复用 req-sort-dropdown.js，挂载在本实例 Shadow Root 内）
     const sortSlot = doc.createElement('div');

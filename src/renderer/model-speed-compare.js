@@ -2532,9 +2532,25 @@
       will-change: transform, width, height, opacity;
       transition: transform 200ms var(--spd-ease-out), width 200ms var(--spd-ease-out), height 200ms var(--spd-ease-out), opacity 160ms ease;
     }
+    .ag-spd-seg > .ag-seg-hover-pill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      box-sizing: border-box;
+      border-radius: 6px;
+      background: rgba(128, 134, 148, 0.12);
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      transform: translate3d(0, 0, 0);
+      will-change: transform, opacity;
+      transition: transform 135ms cubic-bezier(0.22, 1, 0.36, 1), opacity 135ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
     .ag-spd-seg-btn {
       position: relative;
-      z-index: 1;
+      z-index: 2;
       box-sizing: border-box;
       border: 1px solid transparent;
       background: transparent;
@@ -5007,7 +5023,13 @@
 
     function syncAllSegmentedIndicators(immediate = false, scopeEl = rootEl) {
       if (!scopeEl || typeof scopeEl.querySelectorAll !== 'function') return;
-      scopeEl.querySelectorAll('.ag-spd-seg').forEach((seg) => syncSegmentedIndicator(seg, immediate));
+      const attachSpdGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+        || globalThis?.attachMagneticSegmentedGlider
+        || null;
+      scopeEl.querySelectorAll('.ag-spd-seg').forEach((seg) => {
+        if (attachSpdGlider) attachSpdGlider(seg, '.ag-spd-seg-btn', { activePill: false });
+        syncSegmentedIndicator(seg, immediate);
+      });
     }
 
 

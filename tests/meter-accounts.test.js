@@ -526,7 +526,7 @@ test('UI 整合验证: 英文面板标题 Context Viewer (+ Antigravity Context 
     assert.equal(titleNode.getAttribute('title'), 'Antigravity Context Viewer');
 
     await api.setPanelLanguage('zh-CN', { persist: false });
-    assert.equal(titleNode.textContent, '💬 当前会话上下文');
+    assert.equal(titleNode.textContent, '当前会话上下文');
 
     // 2. 分账号隔离展示：传入 usageByAccount 与 unattributedUsage，切换筛选后严格隔离
     const keyA = collector.buildAccountScopeKey('a@example.com');

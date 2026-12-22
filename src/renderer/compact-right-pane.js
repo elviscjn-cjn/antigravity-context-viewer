@@ -6082,9 +6082,10 @@
       vertical-align: middle;
       box-sizing: border-box;
       outline: none;
+      box-shadow: none;
       -webkit-app-region: no-drag;
       user-select: none;
-      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease, box-shadow 160ms ease;
+      transition: opacity 120ms ease, color 120ms ease, transform 120ms ease;
     }
     #${OVERVIEW_MODE_TOGGLE_ID} svg {
       display: block;
@@ -6093,11 +6094,18 @@
       flex-shrink: 0;
       pointer-events: none;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}:hover,
-    #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible {
-      background: rgba(255, 255, 255, 0.08);
+    #${OVERVIEW_MODE_TOGGLE_ID}:hover {
+      background: rgba(255, 255, 255, 0.06);
       color: var(--foreground, #f4f4f6);
       border-color: transparent;
+      box-shadow: none;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}:focus,
+    #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible {
+      background: transparent;
+      border-color: transparent;
+      outline: none;
+      box-shadow: none;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}:active {
       transform: scale(0.92);
@@ -6105,43 +6113,21 @@
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"] {
       background: transparent;
       border-color: transparent;
+      box-shadow: none;
       color: #52525b;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible {
-      background: rgba(24, 24, 27, 0.07);
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover {
+      background: rgba(24, 24, 27, 0.06);
       color: #18181b;
       border-color: transparent;
+      box-shadow: none;
     }
-    @keyframes ag-omt-guide-ring {
-      0%, 100% {
-        box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.42), 0 0 0 5px rgba(255, 255, 255, 0.10);
-      }
-      50% {
-        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.68), 0 0 0 8px rgba(255, 255, 255, 0.16);
-      }
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-guide-highlight="true"] {
-      border-color: rgba(255, 255, 255, 0.28);
-      background: rgba(255, 255, 255, 0.09);
-      color: var(--foreground, #f4f4f6);
-      animation: ag-omt-guide-ring 1.9s ease-in-out infinite;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-guide-highlight="true"] {
-      border-color: rgba(24, 24, 27, 0.28);
-      background: rgba(24, 24, 27, 0.08);
-      color: #18181b;
-      box-shadow: 0 0 0 1.5px rgba(24, 24, 27, 0.36), 0 0 0 5px rgba(24, 24, 27, 0.08);
-    }
-    @media (prefers-reduced-motion: reduce) {
-      #${OVERVIEW_MODE_TOGGLE_ID}[data-guide-highlight="true"] {
-        animation: none;
-        box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55);
-      }
-      #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-guide-highlight="true"] {
-        animation: none;
-        box-shadow: 0 0 0 1.5px rgba(24, 24, 27, 0.45);
-      }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus,
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible {
+      background: transparent;
+      border-color: transparent;
+      outline: none;
+      box-shadow: none;
     }
   `;
 
@@ -9642,6 +9628,7 @@
         btnEl.setAttribute('data-testid', 'ag-overview-mode-toggle');
         const onClick = (ev) => {
           ev?.stopPropagation?.();
+          try { btnEl?.blur?.(); } catch { }
           try { opts.onToggleDisplayMode?.(); } catch { }
         };
         btnEl.addEventListener('click', onClick);
