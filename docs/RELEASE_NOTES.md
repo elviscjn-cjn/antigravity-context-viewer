@@ -18,11 +18,14 @@
 - **设置侧栏分组小标题与全插件字体原生化对齐**. 修复设置侧栏 `Context Viewer` 分组小标题字号偏大变亮白的问题, 改为深入采样内层单文本节点 `text-xs` 灰字样式并加装字号与亮度护栏; 实时同步宿主 `--ag-host-font-family` 将全插件字体栈、渲染平滑度与字重阶梯向原生 Antigravity 客户端对齐, 并修正设置侧栏 `"System"` 分组译名为 `"系统"`.
 - **全项目连续拖动拉杆滑块与四视图导航 GPU 悬停动态动效**. 为全项目所有 `<input type="range">` 连续拖动滑块接入纯 GPU 合成层悬停微弹放大发光环 (`scale(1.18)`) 与纯数学 `--ag-range-pct` 动态填充轨道追踪 (零强制同步回流); 主对话顶部四视图切换栏与设置页导航栏接入指针悬停磁吸追随与 `130ms` 无感保活切页过渡.
 - **精简模式新会话自动展开右侧概览面板可选开关 (#458, #461)**. 合入社区 PR #461, 新增默认关闭的 `uiPreferences.compactAutoOpenOverviewOnNewSession` 开关与 21 国语言设置项, 开启后进入新会话自动展开右侧概览栏一次, 并尊重当前会话内的手动关闭、窗口隐藏与冷却保护. 感谢 @Jeffgithub0029 贡献.
-- **空闲休眠定时器与下一句多行预测首帧高度修复**. 恢复输入框流光关闭时状态栏空闲圆点共用的 30 秒休眠定时器以降低挂机功耗, 并修复下一句多行预测首次同步时因行高未写入导致首帧撑高偏矮裁切的问题.
+- **Antigravity 2.42+ 上下文上限代理防失绑修复与可选自动重连开关 (#464)**. 合入社区 PR #464, 放开纯上下文代理与 `sidecar-only` 模式的语言服务巡检并补齐原生 Sidecar 下的 `useSidecarEnv` 透传; 新增默认关闭的「防失绑自动重连」开关 (覆盖主窗口与 Sidecar 面板全部 21 国语言), 通过 `loadCodeAssist` 响应观察、20 秒回声冷却、流式生成期推迟重绑及 7 分钟零流量指数退避兜底, 消除 2.42+ 周期鉴权重置导致的代理静默失绑. 感谢 @Blackwatch927 贡献.
+- **浮层/整页模式顶栏防叠层与流光黑金主题顶栏对齐修复 (#465)**. 合入社区 PR #465, 统一浮层与整页模式下的 `#fsp-pbar` 预设栏独立成行排布, 新增 560px 容器查询紧凑顶栏规则防止窄浮层裁切与文字叠层, 并移除流光黑金主题 `.panel-header-bar` 多余的 `position: relative` 以消除 14px 顶栏位移留白. 感谢 @Blackwatch927 贡献.
+- **空闲休眠定时器、拖拽画布零回流批量读取与多行预测首帧高度修复**. 恢复输入框流光关闭时状态栏空闲圆点共用的 30 秒休眠定时器以降低挂机功耗; 将总览卡与趋势卡画布重绘重构为先批量读取几何与样式变量再写入缓冲的纯分离管线, 消除高频拖拽期的同步强制回流; 修复下一句多行预测首次同步时因行高未写入导致首帧撑高偏矮裁切的问题.
 
 ### 致谢
 
 - 感谢 @Jeffgithub0029 贡献社区 PR #461 (#458).
+- 感谢 @Blackwatch927 贡献社区 PR #464 与 PR #465.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
@@ -43,11 +46,14 @@
 - **Native Antigravity Typography Alignment & Settings Sidebar Header Fix**. Fixed the oversized bright-white `Context Viewer` section label in the host settings sidebar by sampling the inner leaf `text-xs` muted text style with font-size and luminance guards, aligned the full plugin font stack and weight hierarchy to live `--ag-host-font-family`, and corrected the `"System"` sidebar group label translation in Simplified Chinese to `"系统"`.
 - **GPU Hover Dynamics for All Range Sliders & Magnetic Navigation Motion**. Upgraded every `<input type="range">` slider across the extension with compositor-only hover thumb glow (`scale(1.18)`) and zero-reflow mathematical `--ag-range-pct` track fill tracking, alongside pointer-tracking magnetic hover and `130ms` keep-alive transitions for the four-view switcher and host settings navigation.
 - **Opt-In Auto-Open Compact Overview on New Session (#458, #461)**. Merged community PR #461 adding the opt-in `uiPreferences.compactAutoOpenOverviewOnNewSession` toggle (default off) across all 21 UI languages to expand the right Overview panel once per new session while respecting manual dismissal, hidden windows, and cooldown protection. Thanks to @Jeffgithub0029 for contributing.
-- **Shared Idle-Sleep Timer & First-Pass Multiline Prediction Height Fix**. Restored the shared 30-second idle-sleep timer for the status bar idle indicator when Composer Glow is disabled, and fixed first-pass height normalization for multiline next-prompt ghost overlays without introducing read-after-write reflows.
+- **Antigravity 2.42+ Context Proxy Rebind Fix & Opt-In Auto-Rebind Toggle (#464)**. Merged community PR #464 restoring language-server binding checks for context-only proxy and `sidecar-only` modes with `useSidecarEnv` passthrough, and adding an opt-in (default off) Auto-Rebind toggle across the main window, Sidecar panel, and all 21 UI languages with `loadCodeAssist` observation, 20s echo cooldown, streaming deferral, and 7-minute zero-traffic exponential backoff. Thanks to @Blackwatch927 for contributing.
+- **Popover/Page Header Overlap & Founders Gold Header Offset Fix (#465)**. Merged community PR #465 keeping `#fsp-pbar` on its own row in popover and page modes, adding `@container (max-width: 560px)` compact top-bar rules to prevent narrow-popover clipping and overlap, and removing redundant `position: relative` on `.panel-header-bar` under the Founders Gold theme to eliminate the 14px header shift gap. Thanks to @Blackwatch927 for contributing.
+- **Shared Idle-Sleep Timer, Drag Canvas Reflow Elimination & Multiline Prediction Fix**. Restored the shared 30-second idle-sleep timer when Composer Glow is disabled, batched geometry and CSS variable reads before canvas writes in Overview and Trend cards to eliminate synchronous reflows during high-frequency drags, and fixed first-pass height normalization for multiline next-prompt ghost overlays.
 
 ### Credits
 
 - Thanks to @Jeffgithub0029 for contributing PR #461 (#458).
+- Thanks to @Blackwatch927 for contributing PR #464 and PR #465.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
@@ -59,14 +65,18 @@
 - 修复设置侧栏 `Context Viewer` 分组小标题字号偏大变亮白问题, 全插件字体栈与字重阶梯实时同步并对齐原生客户端, 同时修正设置侧栏 `"System"` 分组译名为 `"系统"`.
 - 全项目所有连续拖动拉杆滑块 `<input type="range">` 接入纯 GPU 悬停微弹放大发光环与纯数学 `--ag-range-pct` 填充轨道动态追踪, 主对话顶部四视图切换栏与设置页导航栏接入指针悬停磁吸追随与 `130ms` 无感保活切页动效.
 - 合入社区 PR #461 (#458), 精简模式支持可选开启新会话自动展开右侧概览面板 (默认关闭, 尊重当前会话手动关闭与冷却保护). 感谢 @Jeffgithub0029 贡献.
-- 恢复输入框流光关闭时状态栏空闲圆点共用的 30 秒休眠定时器, 并修复下一句多行预测首次同步撑高偏矮裁切问题.
+- 合入社区 PR #464, 修复 Antigravity 2.42+ 周期鉴权重置导致的上下文上限代理静默失绑问题, 并在双端与 21 国语言设置中新增默认关闭的「防失绑自动重连」开关 (具备回声冷却、流式生成推迟与 7 分钟零流量指数退避). 感谢 @Blackwatch927 贡献.
+- 合入社区 PR #465, 修复浮层与整页模式顶栏操作区和预设栏叠层及 472px 窄浮层裁切, 并消除流光黑金主题顶栏 14px 位移留白. 感谢 @Blackwatch927 贡献.
+- 恢复输入框流光关闭时状态栏空闲圆点共用的 30 秒休眠定时器, 优化总览/趋势卡画布批量读写消除拖拽同步回流, 并修复下一句多行预测首次同步撑高偏矮裁切问题.
 
 ### English
 - Made Compact-to-Full switching unconditionally dock and open directly in the right `aux` sidebar, eliminating the legacy fallback overlay over chat text while coordinating with `[data-testid="overview-panel"]`.
 - Fixed the oversized bright-white `Context Viewer` section header in the host settings sidebar, aligned plugin font stacks and weights to live `--ag-host-font-family`, and corrected the `"System"` sidebar label in Simplified Chinese.
 - Added pure-GPU hover glow dynamics (`scale(1.18)`) and zero-reflow `--ag-range-pct` track tracking to all `<input type="range">` sliders, plus magnetic pointer hover and `130ms` keep-alive transitions for four-view and settings navigation.
 - Merged community PR #461 (#458) adding opt-in auto-open for the compact Overview panel on new sessions across all 21 UI languages. Thanks to @Jeffgithub0029 for contributing.
-- Restored the shared 30-second idle-sleep timer when Composer Glow is disabled and fixed first-pass multiline next-prompt height normalization.
+- Merged community PR #464 fixing Antigravity 2.42+ periodic auth resets breaking context-proxy binding and adding an opt-in (default off) Auto-Rebind toggle across all 21 UI languages. Thanks to @Blackwatch927 for contributing.
+- Merged community PR #465 fixing popover/page top-bar and preset-bar overlap, narrow 472px popover clipping, and the 14px Founders Gold header offset gap. Thanks to @Blackwatch927 for contributing.
+- Restored the shared 30-second idle-sleep timer when Composer Glow is disabled, batched Overview/Trend canvas reads to eliminate drag reflows, and fixed first-pass multiline next-prompt height normalization.
 
 ## v1.0.99 - 2026-12-22
 
