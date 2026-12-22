@@ -4947,9 +4947,50 @@
   min-width: 196px;
 }
 .ag-tfx-range {
+  -webkit-appearance: none;
+  appearance: none;
   width: 136px;
+  height: 5px;
+  border-radius: 999px;
+  outline: none;
+  background: linear-gradient(
+    to right,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 0%,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) 100%
+  );
   accent-color: var(--ag-ns-accent, var(--primary, #3274f6));
   cursor: pointer;
+}
+.ag-tfx-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6)));
+  border: 2px solid var(--ag-ns-bg-content, #ffffff);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  will-change: transform, box-shadow;
+  transform: scale(1);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+}
+.ag-tfx-range:not(:disabled):hover::-webkit-slider-thumb,
+.ag-tfx-range:not(:disabled):focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.ag-tfx-range:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 34%, transparent), 0 1px 4px rgba(0, 0, 0, 0.38);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-tfx-range::-webkit-slider-thumb {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 .ag-tfx-range:disabled {
   opacity: 0.45;
@@ -4974,10 +5015,8 @@
   padding: 10px 12px 12px;
   border-radius: 12px;
   border: 1px solid var(--ag-ns-border-card, rgba(128, 134, 148, 0.22));
-  background: var(--ag-ns-bg-content, rgba(28, 30, 36, 0.94));
+  background: var(--ag-ns-bg-content, rgba(28, 30, 36, 0.98));
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 .ag-tfx-preview-bar {
   display: flex;
@@ -5823,6 +5862,12 @@
       if (pvResetBtn.disabled) return;
       onReset();
     });
+    const enhanceFn = (typeof enhanceRangeSliders === 'function' && enhanceRangeSliders)
+      || globalThis?.enhanceRangeSliders
+      || null;
+    if (enhanceFn) {
+      try { enhanceFn(sec); } catch { }
+    }
   }
 
   function renderTypingPredictionSettings(root, rawConfig, opts = {}) {
@@ -6032,6 +6077,12 @@
         inp.disabled = disabledSubs;
       }
       if (valEl) valEl.textContent = sp.fmt(cfg[sp.key]);
+    }
+    const enhanceFn = (typeof enhanceRangeSliders === 'function' && enhanceRangeSliders)
+      || globalThis?.enhanceRangeSliders
+      || null;
+    if (enhanceFn) {
+      try { enhanceFn(sec); } catch { }
     }
 
     const resetBtn = findInRoot(root, 'ag-tfx-btn-reset');

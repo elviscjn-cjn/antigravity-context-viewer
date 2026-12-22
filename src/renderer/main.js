@@ -2581,6 +2581,8 @@
       if (baseStyleEl && typeof baseStyleEl.textContent === 'string' && typeof AG_UI_FEEDBACK_CSS === 'string') {
         baseStyleEl.textContent += '\n' + AG_UI_FEEDBACK_CSS;
       }
+      if (typeof installMagneticSegmentedGliderDelegate === 'function') installMagneticSegmentedGliderDelegate(shadow);
+      if (typeof enhanceRangeSliders === 'function') enhanceRangeSliders(shadow);
     }
   } catch { }
 
@@ -2863,16 +2865,25 @@
       const hostWeight = (Number.isFinite(parsedWeight) && parsedWeight >= 300 && parsedWeight <= 450)
         ? String(parsedWeight)
         : '350';
-      const sig = `${hostFont}|${hostWeight}`;
-      const hasExtra = Array.isArray(extraTargets) ? extraTargets.length > 0 : Boolean(extraTargets);
-      if (!hasExtra && sig === lastSyncedHostTypographySig) return;
-      lastSyncedHostTypographySig = sig;
-      // Write typography tokens once on :root and host (CSS Custom Properties pierce all Shadow DOM roots natively)
-      const nodes = [
+      const compactRootEl = (
+        compactRightPaneCtrl?.getHostElement?.()
+        || document.getElementById?.(globalThis.__AGCompactRightPane?.COMPACT_ROOT_ID || 'ag-compact-right-pane-root')
+        || null
+      );
+      const extraList = (Array.isArray(extraTargets) ? extraTargets : [extraTargets]).filter(Boolean);
+      const nodes = Array.from(new Set([
         document.documentElement,
         host,
-        ...(Array.isArray(extraTargets) ? extraTargets : [extraTargets])
-      ].filter(Boolean);
+        compactRootEl,
+        ...extraList
+      ].filter(Boolean)));
+      const sig = `${hostFont}|${hostWeight}`;
+      const missingOnTarget = Boolean(hostFont) && nodes.some((node) => (
+        node?.style && String(node.style.getPropertyValue?.('--ag-host-font-family') || '').trim() !== hostFont
+      ));
+      if (!extraList.length && !missingOnTarget && sig === lastSyncedHostTypographySig) return;
+      lastSyncedHostTypographySig = sig;
+      // Write typography tokens on :root, main ShadowDOM host, and compact pane root
       for (const node of nodes) {
         if (!node?.style) continue;
         if (hostFont) setStylePropIfChanged(node, '--ag-host-font-family', hostFont);
@@ -8385,6 +8396,13 @@
         if (pEl && !pEl.hidden && activeContextTab === 'session') {
           requestAnimationFrame(() => {
             try { getFullSessionPanelCtrl()?.layout?.(false); } catch { }
+            try {
+              const curAuxBar = el('dock-aux-context-bar');
+              if (curAuxBar && !curAuxBar.hidden) {
+                curAuxBar._lastAuxFitKey = '';
+                syncAuxHeaderFit(curAuxBar);
+              }
+            } catch { }
           });
         }
       } catch { }
@@ -8399,8 +8417,7 @@
     const fspRoot = el('fsp-root');
     if (fspRoot && !fspRoot.hidden) {
       fspRoot.classList?.add?.('fsp-no-card-anim');
-      const hasKnownW = Number.isFinite(Number(knownPluginW)) && Number(knownPluginW) > 0;
-      try { getFullSessionPanelCtrl()?.scheduleLightLayout?.(knownPluginW, { source: 'panel', immediate: hasKnownW }); } catch { }
+      try { getFullSessionPanelCtrl()?.scheduleLightLayout?.(knownPluginW, { source: 'panel', immediate: false }); } catch { }
       return;
     }
     const grid = el('ctx-bento-grid');
@@ -13478,7 +13495,7 @@
     if (!auxHeaderWinResizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       auxHeaderWinResizeBound = true;
       const onWinResize = () => {
-        if (state.disposed) return;
+        if (state.disposed || wsActiveDragging) return;
         if (isWindowMinimizedOrHidden()) {
           markHiddenVisualSyncPending('auxHeaderFit');
           return;
@@ -13499,7 +13516,7 @@
       try {
         const auxHeaderBoxMap = new WeakMap();
         auxHeaderResizeObs = new ResizeObserver((entries) => {
-          if (state.disposed) return;
+          if (state.disposed || wsActiveDragging) return;
           if (isWindowMinimizedOrHidden()) {
             markHiddenVisualSyncPending('auxHeaderFit');
             return;
@@ -17390,6 +17407,7 @@
     lastHostLayoutSignature = '';
     hostLayoutDomDirty = true;
     cachedMaximizedCheckValid = false;
+    cachedNativeAuxSidebarAt = 0;
   }
 
   function collectTargetedClassStyleNodes() {
@@ -17568,7 +17586,11 @@
 
     const marketplaceActive = resolveMarketplaceActiveCached();
     const layoutSigNow = computeHostLayoutSignature({ marketplaceActive });
-    const layoutSigChanged = layoutSigNow !== lastHostLayoutSignature;
+    const auxFallbackRecoverableNow = displayMode !== 'compact'
+      && dockPosition === 'aux'
+      && dockFallbackReason === 'aux'
+      && Boolean(findOpenNativeAuxSidebarOnly());
+    const layoutSigChanged = layoutSigNow !== lastHostLayoutSignature || auxFallbackRecoverableNow;
 
     if (needTargetedResync || layoutSigChanged) {
       syncTargetedClassStyleObservers();
@@ -52989,19 +53011,52 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (host.style.zIndex) host.style.zIndex = '';
       }
     } catch { }
-    if (compactOverviewOpenedByModeSwitch) {
+    // 无条件强制切入右侧边栏停靠模式：彻底消除历史 top/bottom/popover 偏好触发浮窗覆盖对话的分支
+    panelDockMode = 'aux';
+    dockPosition = 'aux';
+    auxGlobalSidePanelPin = 'open';
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('ag_panel_dock_mode', 'aux');
+        localStorage.setItem('ag_dock_position', 'aux');
+      }
+    } catch { }
+    try {
+      host.setAttribute('data-panel-dock-mode', 'aux');
+      host.setAttribute('data-dock', 'aux');
+    } catch { }
+
+    const closeOverviewPanelIfOpen = (excludeContainer = null) => {
       compactOverviewOpenedByModeSwitch = false;
       try {
         const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
-        const ovOpen = Boolean(ovPanel && typeof ovPanel.getBoundingClientRect === 'function' && ovPanel.getBoundingClientRect().width > 20);
-        const ovToggle = globalThis.__AGCompactRightPane?.findOverviewToggleButton?.(document) || document.querySelector?.('[data-testid="toggle-overview-panel"]');
-        if (ovOpen && ovToggle && typeof ovToggle.click === 'function') {
+        if (!ovPanel || ovPanel.hidden) return false;
+        if (excludeContainer && (ovPanel === excludeContainer || ovPanel.contains?.(excludeContainer))) {
+          return false;
+        }
+        const rect = typeof ovPanel.getBoundingClientRect === 'function' ? ovPanel.getBoundingClientRect() : null;
+        const ovOpen = Boolean(
+          (rect && (rect.width > 20 || rect.height > 20))
+          || (!rect && ovPanel.style?.display !== 'none')
+        );
+        if (!ovOpen) return false;
+        const ovToggle = globalThis.__AGCompactRightPane?.findOverviewToggleButton?.(document)
+          || document.querySelector?.('[data-testid="toggle-overview-panel"]');
+        if (ovToggle && typeof ovToggle.click === 'function') {
           ovToggle.click();
+          return true;
         }
       } catch { }
-    }
-    // 第 0 帧极速通道：跳过未停靠前的多轮 DOM 重排与双倍 render()，异步落盘
-    setDisplayMode('full', { persist: true, deferFullRender: true, asyncPersist: true });
+      return false;
+    };
+
+    // 第 0 帧极速通道：跳过未停靠前的多轮 DOM 重排与双倍 render()，并将 panelDockMode/dockPosition='aux' 合并异步落盘
+    setDisplayMode('full', {
+      persist: true,
+      deferFullRender: true,
+      asyncPersist: true,
+      extraPersistPayload: { panelDockMode: 'aux', dockPosition: 'aux' }
+    });
     const schedulePostRevealSync = () => {
       cancelPendingFullModePostReveal();
       const runPostRevealSync = () => {
@@ -53050,8 +53105,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       cachedNativeAuxSidebarAt = 0;
       const readyAux = findAuxSidebarContainer();
       if (!readyAux && allowFallback) {
+        // 落入右侧并排挤压槽前先收起空的 overview-panel，让完整面板直接占据右侧边栏（挤压对话列宽度，绝不浮窗覆盖）
+        closeOverviewPanelIfOpen();
         pinnedAuxDockActive = true;
         ensurePinnedAuxFallbackDock();
+      } else if (readyAux) {
+        closeOverviewPanelIfOpen(readyAux);
       }
       // 单次停靠挂载：清精简壳 + 一次性挂入 aux 容器 + 显示面板（严禁先塞 fallback 再二次拔插搬家，且点击帧零强制同步回流）
       dockFallbackReason = '';
@@ -53078,30 +53137,42 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       activeContextTab = 'session';
       isContextSettingsView = false;
-      if (panelDockMode === 'aux' || dockPosition === 'aux') {
-        auxGlobalSidePanelPin = 'open';
+      cachedNativeAuxSidebarAt = 0;
+      let auxContainer = findAuxSidebarContainer();
+      if (auxContainer) {
+        // 已有原生右栏（或承接槽）：先收起避免叠排的独立 overview-panel，第 0 帧一步到位单次挂载
+        closeOverviewPanelIfOpen(auxContainer);
+        commitAuxFullRevealSingleMount({ allowFallback: false });
+        return;
+      }
+      const auxToggle = document?.querySelector?.('[data-testid="toggle-aux-sidebar"]')
+        || (typeof findHostSidePanelToggleButton === 'function' ? findHostSidePanelToggleButton(null, { wantOpen: true }) : null);
+      if (auxToggle && !isAuxSidebarExpanded()) {
+        // 存在独立辅助栏按钮：先收起概览右栏避免双右栏叠排，再立即展开原生 aux 右侧边栏挂载完整面板
+        closeOverviewPanelIfOpen();
+        try { auxToggle.click(); } catch { }
         cachedNativeAuxSidebarAt = 0;
-        let auxContainer = findAuxSidebarContainer();
+        auxContainer = findOpenNativeAuxSidebarOnly();
         if (auxContainer) {
-          // 已有原生右栏（或承接槽）：第 0 帧一步到位单次挂载
           commitAuxFullRevealSingleMount({ allowFallback: false });
           return;
         }
-        const auxToggle = document?.querySelector?.('[data-testid="toggle-aux-sidebar"]')
-          || (typeof findHostSidePanelToggleButton === 'function' ? findHostSidePanelToggleButton(null, { wantOpen: true }) : null);
-        if (auxToggle && !isAuxSidebarExpanded()) {
-          try { auxToggle.click(); } catch { }
+        // 原生右栏尚未同步长出：等待最多 2 帧 rAF 让 React commit 原生右栏后单次直挂（零 fallback->native 二次搬家，零浮窗覆盖）
+        pendingFullModeAuxMountActive = true;
+        const scheduleFrame = typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame
+          : (cb) => setTimeout(cb, 16);
+        pendingFullModeAuxMountRafId = scheduleFrame(() => {
+          pendingFullModeAuxMountRafId = null;
+          if (state.disposed || displayMode !== 'full') {
+            pendingFullModeAuxMountActive = false;
+            return;
+          }
           cachedNativeAuxSidebarAt = 0;
-          auxContainer = findOpenNativeAuxSidebarOnly();
-          if (auxContainer) {
+          if (findOpenNativeAuxSidebarOnly()) {
             commitAuxFullRevealSingleMount({ allowFallback: false });
             return;
           }
-          // 原生右栏尚未同步长出：等待最多 2 帧 rAF 让 React commit 原生右栏后单次直挂（零 fallback->native 二次搬家，零浮窗覆盖）
-          pendingFullModeAuxMountActive = true;
-          const scheduleFrame = typeof requestAnimationFrame === 'function'
-            ? requestAnimationFrame
-            : (cb) => setTimeout(cb, 16);
           pendingFullModeAuxMountRafId = scheduleFrame(() => {
             pendingFullModeAuxMountRafId = null;
             if (state.disposed || displayMode !== 'full') {
@@ -53111,41 +53182,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             cachedNativeAuxSidebarAt = 0;
             if (findOpenNativeAuxSidebarOnly()) {
               commitAuxFullRevealSingleMount({ allowFallback: false });
-              return;
+            } else {
+              // 第 2 帧仍无原生右栏：一次性启用挤压式 pinnedAuxFallbackDock，不再中途二次拔插搬家
+              commitAuxFullRevealSingleMount({ allowFallback: true });
             }
-            pendingFullModeAuxMountRafId = scheduleFrame(() => {
-              pendingFullModeAuxMountRafId = null;
-              if (state.disposed || displayMode !== 'full') {
-                pendingFullModeAuxMountActive = false;
-                return;
-              }
-              cachedNativeAuxSidebarAt = 0;
-              if (findOpenNativeAuxSidebarOnly()) {
-                commitAuxFullRevealSingleMount({ allowFallback: false });
-              } else {
-                // 第 2 帧仍无原生右栏：一次性启用挤压式 pinnedAuxFallbackDock，不再中途二次拔插搬家
-                commitAuxFullRevealSingleMount({ allowFallback: true });
-              }
-            });
           });
-          return;
-        }
-        // 宿主不存在原生辅助栏切换按钮：第 0 帧直接一次性启用挤压式 pinnedAuxFallbackDock
-        commitAuxFullRevealSingleMount({ allowFallback: true });
-      } else {
-        host.hidden = false;
-        ensureHostDocked?.();
-        showPanel?.('context', { immediate: true, deferOffscreen: true });
-        if (!fullSessionPanelCtrl || !fullSessionPanelCtrl.getState?.()?.mounted) {
-          renderSessionBentoSections?.({ force: true });
-        }
-        const panel = el('panel');
-        if (panel) {
-          if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
-          panel.focus?.({ preventScroll: true });
-        }
-        schedulePostRevealSync();
+        });
+        return;
       }
+      // 宿主不存在原生辅助栏切换按钮：收起空的 overview-panel，第 0 帧直接一次性启用挤压式 pinnedAuxFallbackDock
+      closeOverviewPanelIfOpen();
+      commitAuxFullRevealSingleMount({ allowFallback: true });
     } catch { }
   }
 
@@ -53560,7 +53607,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             });
           }
         },
-        onSwitchToFull: () => { setDisplayMode('full', { persist: true }); }
+        onSwitchToFull: () => { switchToFullModeAndReveal(); }
       });
       const cleanupTb = () => {
         try { compactTopbarCtrl?.dispose?.(); } catch { }
@@ -53672,6 +53719,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!ctxModel || !qModel) return { active: true, mounted: false };
 
     const rpRes = compactRightPaneCtrl?.render?.(ctxModel, qModel, { force: Boolean(opts.force) }) || { mounted: false };
+    if (rpRes?.mounted) {
+      const compactHost = compactRightPaneCtrl?.getHostElement?.() || document?.getElementById?.(globalThis.__AGCompactRightPane?.COMPACT_ROOT_ID || 'ag-compact-right-pane-root');
+      if (compactHost) syncHostTypographyCssVars(compactHost);
+    }
     try { compactTopbarCtrl?.unmount?.(); } catch { }
     const tbRes = { mounted: false };
     return { active: true, rightPane: rpRes, topbar: tbRes, ctxModel, qModel };
@@ -53960,9 +54011,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      const extraPersist = (opts.extraPersistPayload && typeof opts.extraPersistPayload === 'object') ? opts.extraPersistPayload : null;
       const persistPayload = {
+        ...(extraPersist || {}),
         displayMode: next,
-        uiPreferences: { displayMode: next }
+        uiPreferences: {
+          ...(extraPersist?.panelDockMode ? { panelDockMode: extraPersist.panelDockMode } : {}),
+          ...(extraPersist?.dockPosition ? { dockPosition: extraPersist.dockPosition } : {}),
+          displayMode: next
+        }
       };
       if (opts.asyncPersist !== false) {
         setTimeout(() => {
@@ -57638,6 +57695,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         --om-st-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
       }
       .om-st-tablist {
+        position: relative;
+        isolation: isolate;
         display: inline-flex;
         align-items: center;
         gap: 2px;
@@ -57646,11 +57705,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         box-sizing: border-box;
         min-width: 0;
         background: var(--om-st-bg);
-        backdrop-filter: blur(12px) saturate(140%);
-        -webkit-backdrop-filter: blur(12px) saturate(140%);
         border: 1px solid var(--om-st-border);
         border-radius: 10px;
         box-shadow: var(--om-st-shadow, 0 2px 10px rgba(0, 0, 0, 0.22));
+        --ag-seg-hover-bg: var(--om-st-hover);
+        --ag-seg-hover-bg-light: var(--om-st-hover);
+        --ag-seg-active-bg: color-mix(in srgb, var(--om-st-accent) 14%, transparent);
+        --ag-seg-active-bg-light: color-mix(in srgb, var(--om-st-accent) 14%, transparent);
+        --ag-seg-active-border: color-mix(in srgb, var(--om-st-accent) 24%, transparent);
+        --ag-seg-active-border-light: color-mix(in srgb, var(--om-st-accent) 24%, transparent);
+        --ag-seg-active-shadow: none;
+        --ag-seg-active-shadow-light: none;
+      }
+      .om-st-tablist > .ag-seg-hover-pill,
+      .om-st-tablist > .ag-seg-active-pill {
+        border-radius: 999px;
+      }
+      .om-st-tablist[data-ag-magnetic-seg="true"][data-glider-ready="true"] > .om-st-tab:hover {
+        background: transparent;
+        box-shadow: none;
       }
       .om-st-tab {
         appearance: none;
@@ -57846,6 +57919,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-view][hidden] {
         display: none !important;
+      }
+      @keyframes agOmViewSlideRight {
+        from { opacity: 0.72; transform: translate3d(8px, 0, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
+      }
+      @keyframes agOmViewSlideLeft {
+        from { opacity: 0.72; transform: translate3d(-8px, 0, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
+      }
+      [data-om-session-view]:not([hidden])[data-slide-dir="right"] {
+        animation: agOmViewSlideRight 130ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      [data-om-session-view]:not([hidden])[data-slide-dir="left"] {
+        animation: agOmViewSlideLeft 130ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-om-session-view]:not([hidden])[data-slide-dir="right"],
+        [data-om-session-view]:not([hidden])[data-slide-dir="left"] {
+          animation: none !important;
+          transform: none !important;
+        }
       }
       .om-st-fallback-empty {
         padding: 36px 20px;
@@ -59431,6 +59525,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const mSet = sessionTabsHostEl.querySelector('[data-om-more-action="settings"]');
     if (mRef) mRef.textContent = copy.menuRefresh;
     if (mSet) mSet.textContent = copy.menuSettings;
+    if (tablist && typeof attachMagneticSegmentedGlider === 'function') {
+      const glider = attachMagneticSegmentedGlider(tablist, '.om-st-tab', { immediate: false });
+      glider?.sync?.({ immediate: false });
+    }
   }
 
   // ── 原生 Swarm 面板搬运：把宿主侧边栏里的 Swarm webview 整个搬到小蜜蜂标签的舞台上 ──
@@ -60384,9 +60482,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return true;
   }
 
+  const SESSION_FOUR_VIEWS_TAB_ORDER = ['chat', 'context', 'stream', 'studio', 'trace', 'collab'];
+
   function switchSessionViewTab(nextTabRaw, opts = {}) {
     const nextTab = normalizeSessionViewTabKey(nextTabRaw);
     const prevTab = activeSessionViewTab;
+    const prevOrderIdx = SESSION_FOUR_VIEWS_TAB_ORDER.indexOf(prevTab);
+    const nextOrderIdx = SESSION_FOUR_VIEWS_TAB_ORDER.indexOf(nextTab);
+    const slideDir = (prevTab !== nextTab && prevOrderIdx >= 0 && nextOrderIdx >= 0)
+      ? (nextOrderIdx > prevOrderIdx ? 'right' : 'left')
+      : '';
     closeSessionTabsMoreMenu();
     const anchor = findSessionFourViewsAnchor();
     if (!sessionFourViewsEnabled) {
@@ -60476,10 +60581,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (sessionViewsStageEl) {
         sessionViewsStageEl.hidden = false;
+        if (slideDir) sessionViewsStageEl.setAttribute('data-slide-dir', slideDir);
+        sessionViewsStageEl.setAttribute('data-active-view', nextTab);
         try { positionSessionViewsOverlay(); } catch { }
       }
       for (const k of ['trace', 'context', 'stream', 'collab']) {
-        if (sessionViewContainers[k]) sessionViewContainers[k].hidden = k !== nextTab;
+        const paneEl = sessionViewContainers[k];
+        if (!paneEl) continue;
+        const shouldHide = k !== nextTab;
+        paneEl.hidden = shouldHide;
+        if (!shouldHide && slideDir) {
+          paneEl.setAttribute('data-slide-dir', slideDir);
+        } else if (shouldHide) {
+          paneEl.removeAttribute?.('data-slide-dir');
+        }
       }
       if (nextTab === 'collab') {
         // 只接同会话的官方 Swarm：同步尝试挂载，等待期间是稳定的加载态，不先渲染任何自制 Fleet
@@ -61035,6 +61150,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           switchSessionViewTab(k);
         });
         tablist.appendChild(btn);
+      }
+      if (typeof attachMagneticSegmentedGlider === 'function') {
+        attachMagneticSegmentedGlider(tablist, '.om-st-tab');
       }
 
       tablist.addEventListener('keydown', (ev) => {
@@ -65561,9 +65679,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
     if (!compactFullOverlayOpen && (typeof shouldRunHeavyHostLayoutSync === 'function' ? shouldRunHeavyHostLayoutSync() : true)) {
       enforceMarketplaceAvoidance();
-      const auxNeedsRedock = dockPosition === 'aux' && !dockFallbackReason && (!isRealBrowserDomRuntime() || hostLayoutDomDirty);
+      const auxFallbackRecoverableInRender = dockPosition === 'aux'
+        && dockFallbackReason === 'aux'
+        && Boolean(findOpenNativeAuxSidebarOnly());
+      const auxNeedsRedock = (dockPosition === 'aux' && !dockFallbackReason && (!isRealBrowserDomRuntime() || hostLayoutDomDirty))
+        || auxFallbackRecoverableInRender;
       if (!host.isConnected || layoutMeasurementDirty || !lastHostLayoutSignature || auxNeedsRedock) {
         ensureHostDocked();
+        if (auxFallbackRecoverableInRender && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
+          try { showPanel('context', { immediate: true }); } catch { }
+        }
       } else {
         lastHostLayoutSignature = computeHostLayoutSignature();
         hostLayoutDomDirty = false;
@@ -73594,10 +73719,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (needTickLayoutCheck) {
       const tickLayoutSig = computeHostLayoutSignature();
       const tickLayoutSigChanged = !host.isConnected || layoutMeasurementDirty || tickLayoutSig !== lastHostLayoutSignature;
-      if (tickLayoutSigChanged) {
-        if (!host.isConnected || paneCountChanged) {
+      const auxFallbackRecoveredInTick = displayMode !== 'compact'
+        && dockPosition === 'aux'
+        && dockFallbackReason === 'aux'
+        && Boolean(findOpenNativeAuxSidebarOnly());
+      if (tickLayoutSigChanged || auxFallbackRecoveredInTick) {
+        if (!host.isConnected || paneCountChanged || auxFallbackRecoveredInTick) {
           if (paneCountChanged) layoutMeasurementDirty = true;
           ensureHostDocked();
+          if (auxFallbackRecoveredInTick && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
+            try { showPanel('context', { immediate: true }); } catch { }
+          }
         }
         if (enforceMarketplaceAvoidance()) {
           if (isAnyPanelOpen()) showPanel('none');
@@ -74063,6 +74195,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     runWithFeedback,
     showFeedbackToast,
     ensureUiFeedbackStyles,
+    enhanceRangeSliders,
+    attachMagneticSegmentedGlider,
     markHostTopRightControlWrappers,
     clearHostTopRightControlWrappers,
     showPanel: target => showPanel(target),

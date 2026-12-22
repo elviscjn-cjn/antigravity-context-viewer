@@ -211,7 +211,7 @@ contextBridge.exposeInMainWorld('__HOST__', {});
       unpackMatcher: p => p.replace(/\\/g, '/').endsWith('.node')
     });
   } else {
-    await asar.createPackage(srcDir, asarPath);
+    await builtinAsar.createPackage(srcDir, asarPath);
   }
   return asarPath;
 }

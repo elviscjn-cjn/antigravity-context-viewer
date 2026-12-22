@@ -229,6 +229,7 @@
     const getCS = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle.bind(win) : null;
     const cs = getCS ? getCS(editor) : null;
     const anchorCs = (anchorParent && getCS) ? getCS(anchorParent) : null;
+    const ghostCs = getCS ? getCS(ghost) : null;
     const firstParagraph = typeof editor.querySelector === 'function'
       ? editor.querySelector('p, [data-lexical-text="true"]')
       : null;
@@ -267,6 +268,10 @@
     const borderLeft = parseFloat(cs?.borderLeftWidth || '0') || 0;
     const anchorBorderTop = parseFloat(anchorCs?.borderTopWidth || '0') || 0;
     const anchorBorderLeft = parseFloat(anchorCs?.borderLeftWidth || '0') || 0;
+    const ghostLineHeight = ghostCs?.lineHeight || '';
+    const ghostFontSize = ghostCs?.fontSize || '';
+    const ghostPadTop = parseFloat(ghostCs?.paddingTop || '0') || 0;
+    const ghostPadBottom = parseFloat(ghostCs?.paddingBottom || '0') || 0;
 
     return {
       fontSize,
@@ -283,6 +288,10 @@
       borderLeft,
       anchorBorderTop,
       anchorBorderLeft,
+      ghostLineHeight,
+      ghostFontSize,
+      ghostPadTop,
+      ghostPadBottom,
       pr,
       er,
       refRect,
@@ -354,9 +363,26 @@
       const baseEditorH = m.alreadyExpanded ? (m.baseHeightAttr || m.er.height) : m.er.height;
       const baseContentH = Math.max(0, baseEditorH - m.borderTop * 2);
 
-      if (m.measuredContentH > baseContentH + 2) {
+      // 首次同步前若 ghost 尚未写入目标行高或内边距，在读阶段纯数学按目标行高/内边距换算等效多行高度，避免写后读回流且防止首帧偏矮裁切
+      let effectiveContentH = m.measuredContentH;
+      if (effectiveContentH > baseContentH + 2) {
+        const ghostFs = parseFloat(m.ghostFontSize) || parsedFs;
+        const ghostLh = parseFloat(m.ghostLineHeight) || (ghostFs * 1.32);
+        const ghostPadV = (m.ghostPadTop || 0) + (m.ghostPadBottom || 0);
+        const targetPadV = m.padTop + m.padBottom;
+        const netMeasuredH = Math.max(0, effectiveContentH - ghostPadV);
+        if (ghostLh > 0 && netMeasuredH > ghostLh * 1.25 && (parsedLh > ghostLh + 0.5 || targetPadV > ghostPadV + 0.5)) {
+          const estLines = Math.max(2, Math.round(netMeasuredH / ghostLh));
+          const normalizedH = Math.ceil(estLines * parsedLh + targetPadV);
+          if (normalizedH > effectiveContentH) {
+            effectiveContentH = normalizedH;
+          }
+        }
+      }
+
+      if (effectiveContentH > baseContentH + 2) {
         shouldExpand = true;
-        const targetGhostH = Math.min(maxExpandH, Math.max(finalHeight, m.measuredContentH + 2));
+        const targetGhostH = Math.min(maxExpandH, Math.max(finalHeight, effectiveContentH + 2));
         neededMinH = Math.min(maxExpandH + m.borderTop * 2 + 2, Math.ceil(targetGhostH + m.borderTop * 2 + extraTop));
         finalHeight = Number(targetGhostH.toFixed(2));
       } else if (m.alreadyExpanded) {

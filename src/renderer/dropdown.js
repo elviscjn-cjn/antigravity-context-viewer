@@ -281,7 +281,8 @@ function initDropdownController(cfg) {
       searchInput.addEventListener('input', (e) => {
         const nextKey = String(e?.target?.value ?? searchInput.value ?? '').trim().toLowerCase();
         clearSearchDebounceTimer();
-        if (searchDebounceMs <= 0 || !nextKey) {
+        const isSmallList = selectableCount <= 80;
+        if (searchDebounceMs <= 0 || !nextKey || isSmallList) {
           renderList(nextKey, { scrollSelected: false });
           return;
         }
