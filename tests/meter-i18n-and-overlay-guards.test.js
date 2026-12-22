@@ -50,11 +50,11 @@ test('精简模式隐藏侧栏入口时切语言仍立即更新个人用量主�
   assert.match(syncMountBlock, /pageCtrl\.setFilters\(\{\s*lang\s*\}\)/, '隐藏侧栏入口时仍须调用 pageCtrl.setFilters({ lang })');
 });
 
-test('语言弹窗与全部插件浮层包含 no-drag 保护、关闭按钮 >=32px 且拖选不误关', () => {
+test('语言滚轮浮层与全部插件浮层包含 no-drag 保护、关闭按钮 >=32px 且拖选不误关', () => {
   const saSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'sidebar-account.js'), 'utf8');
-  assert.match(saSrc, /\.sa-language-dialog[\s\S]*?-webkit-app-region:\s*no-drag/, '语言弹窗必须设置 no-drag');
-  assert.match(saSrc, /\.sa-language-head\s+button[\s\S]*?width:\s*32px[\s\S]*?height:\s*32px/, '关闭按钮尺寸至少 32x32');
-  assert.match(saSrc, /pointerdown[\s\S]{0,600}Outside/i, '须记录 pointerdown 位置，避免内部拖选文字到外部松开误关');
+  assert.match(saSrc, /\.sa-language-wheel[\s\S]*?-webkit-app-region:\s*no-drag/, '原地语言 3D 滚轮视图必须设置 no-drag');
+  assert.match(saSrc, /\.sa-lw-close[\s\S]*?width:\s*32px[\s\S]*?height:\s*32px/, '语言滚轮关闭按钮尺寸至少 32x32');
+  assert.match(saSrc, /pointerdown[\s\S]{0,900}Outside/i, '须记录 pointerdown 位置，避免内部拖选文字或拖拽滚轮到外部松开误关');
   const overlayFiles = [
     'src/renderer/insights-and-views.js',
     'src/renderer/session-export.js',

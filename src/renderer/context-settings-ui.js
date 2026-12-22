@@ -734,6 +734,7 @@ b, strong { font-weight: 450; }
   --ag-ns-border-divider: var(--ag-host-border, rgba(255, 255, 255, 0.08));
   --ag-ns-border-control: var(--ag-host-border, rgba(255, 255, 255, 0.14));
   --ag-ns-text-primary: var(--ag-host-fg, var(--foreground, #F4F4F4));
+  --ag-flag-rim: rgba(255, 255, 255, 0.22);
   --ag-ns-text-secondary: var(--ag-host-fg-secondary, var(--secondary-foreground, #D4D4D4));
   --ag-ns-text-muted: var(--ag-host-fg-muted, var(--muted-foreground, #8E8E8E));
   --ag-ns-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -814,6 +815,7 @@ b, strong { font-weight: 450; }
   --ag-ns-border-divider: var(--ag-host-border, #ECECF0);
   --ag-ns-border-control: var(--ag-host-border, #D4D4DA);
   --ag-ns-text-primary: var(--ag-host-fg, var(--foreground, #141416));
+  --ag-flag-rim: rgba(15, 23, 42, 0.22);
   --ag-ns-text-secondary: var(--ag-host-fg-secondary, var(--secondary-foreground, #303036));
   --ag-ns-text-muted: var(--ag-host-fg-muted, var(--muted-foreground, #6A6A72));
   --ag-ns-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
@@ -2078,7 +2080,28 @@ svg[hidden] {
 }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchTarget"] { min-width: 210px; }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchMetric"] { min-width: 168px; }
-.ag-ns-dd-wrap[data-dd-key="panelLanguage"] { min-width: 196px; }
+.ag-ns-dd-wrap[data-dd-key="panelLanguage"] { min-width: 224px; }
+.ag-ns-dd-wrap[data-dd-key="panelLanguage"] .ag-ns-lang-trigger-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ag-ns-dd-wrap[data-dd-key="panelLanguage"] .ag-ns-lang-native {
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--ag-ns-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-ns-dd-wrap[data-dd-key="panelLanguage"] .ag-ns-lang-en {
+  font-size: 11px;
+  color: var(--ag-ns-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ag-ns-dd-wrap.is-open { z-index: 200; }
 
 .ag-ns-page[dir="rtl"] {
@@ -6087,6 +6110,37 @@ svg[hidden] {
     var visibleOpts = [];
     var currentFilterKw = '';
     var lastRenderedSig = '';
+    var isPanelLangWheel = key === 'panelLanguage';
+    var activeLangWheelOverlay = null;
+
+    function resolvePanelLangMeta(code) {
+      var redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+      var c = String(code || 'zh-CN');
+      var nativeTxt = resolveNativeSelectLabel(sel);
+      var enTxt = '';
+      if (redesign && typeof redesign.getLanguageWheelCatalog === 'function') {
+        var cat = redesign.getLanguageWheelCatalog(null, c);
+        var hit = cat && cat.find ? cat.find(function (x) { return x.code === c; }) : null;
+        if (hit) {
+          nativeTxt = hit.nativeLabel || nativeTxt;
+          enTxt = hit.enLabel || '';
+        }
+      }
+      var flagSvg = (redesign && typeof redesign.renderLanguageFlagSvg === 'function')
+        ? redesign.renderLanguageFlagSvg(c, 18)
+        : '';
+      return { code: c, nativeTxt: nativeTxt, enTxt: enTxt, flagSvg: flagSvg };
+    }
+
+    function detectSettingsThemeMode() {
+      var hostNode = container && container.getRootNode ? container.getRootNode().host : null;
+      var pageNode = container && container.closest ? container.closest('.ag-ns-page') : null;
+      var themeAttr = (hostNode && (hostNode.getAttribute?.('data-theme') || hostNode.getAttribute?.('data-panel-tone')))
+        || (pageNode && (pageNode.getAttribute?.('data-theme') || pageNode.getAttribute?.('data-panel-tone')))
+        || (doc?.documentElement?.getAttribute?.('data-theme'))
+        || '';
+      return String(themeAttr).toLowerCase() === 'light' ? 'light' : 'dark';
+    }
 
     function focusTriggerNoScroll() {
       if (typeof trigger.focus !== 'function') return;
@@ -6122,6 +6176,11 @@ svg[hidden] {
     }
 
     function closeMenu(restoreFocus) {
+      if (activeLangWheelOverlay) {
+        var overlayToClose = activeLangWheelOverlay;
+        activeLangWheelOverlay = null;
+        try { overlayToClose.close({ restoreFocus: false }); } catch { }
+      }
       wrap.classList?.remove?.('is-open', 'open-up', 'align-right');
       trigger.setAttribute('aria-expanded', 'false');
       var row = wrap.closest ? wrap.closest('.ag-ns-row') : null;
@@ -6333,6 +6392,35 @@ svg[hidden] {
     function openMenu() {
       if (trigger.disabled || sel.disabled) return;
       closeAllNativeDropdowns(container, wrap);
+      var redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+      if (isPanelLangWheel && redesign && typeof redesign.openLanguageWheelPopover === 'function') {
+        var curLang = String(sel.value || 'zh-CN');
+        wrap.classList?.add?.('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+        var tFn = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function'
+          ? function (k) { return globalThis.__AG_T_FOR_LANG__(curLang, k); }
+          : function (k) { return nsT(k, null, k); };
+        activeLangWheelOverlay = redesign.openLanguageWheelPopover({
+          doc: doc,
+          win: typeof window !== 'undefined' ? window : null,
+          triggerEl: trigger,
+          currentLang: curLang,
+          theme: detectSettingsThemeMode(),
+          t: tFn,
+          onClose: function () {
+            activeLangWheelOverlay = null;
+            wrap.classList?.remove?.('is-open', 'open-up', 'align-right');
+            trigger.setAttribute('aria-expanded', 'false');
+          },
+          onSelect: function (nextCode) {
+            activeLangWheelOverlay = null;
+            wrap.classList?.remove?.('is-open', 'open-up', 'align-right');
+            trigger.setAttribute('aria-expanded', 'false');
+            selectEntry({ value: nextCode, label: nextCode, disabled: false });
+          }
+        });
+        if (activeLangWheelOverlay) return;
+      }
       var searchInput = buildMenu();
 
       try {
@@ -6433,12 +6521,39 @@ svg[hidden] {
       }
     });
 
+    function escLangHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     function syncLabel() {
       var txt = resolveNativeSelectLabel(sel);
-      if (labelEl.textContent !== txt) labelEl.textContent = txt;
-      trigger.title = txt;
+      if (isPanelLangWheel) {
+        var meta = resolvePanelLangMeta(sel.value || 'zh-CN');
+        var showEn = meta.enTxt && meta.enTxt !== meta.nativeTxt;
+        if (meta.flagSvg) {
+          var nextSig = meta.code + '|' + meta.nativeTxt + '|' + meta.enTxt;
+          if (labelEl._agLangSig !== nextSig) {
+            labelEl._agLangSig = nextSig;
+            labelEl.innerHTML = '<span class="ag-ns-lang-trigger-inner">'
+              + meta.flagSvg
+              + '<span class="ag-ns-lang-native" lang="' + escLangHtml(meta.code) + '">' + escLangHtml(meta.nativeTxt) + '</span>'
+              + (showEn ? '<span class="ag-ns-lang-en" lang="en">' + escLangHtml(meta.enTxt) + '</span>' : '')
+              + '</span>';
+          }
+        } else if (labelEl.textContent !== txt) {
+          labelEl.textContent = txt;
+        }
+        trigger.title = showEn ? (meta.nativeTxt + ' · ' + meta.enTxt) : meta.nativeTxt;
+      } else {
+        if (labelEl.textContent !== txt) labelEl.textContent = txt;
+        trigger.title = txt;
+      }
       trigger.disabled = Boolean(sel.disabled);
-      if (wrap.classList?.contains?.('is-open')) {
+      if (wrap.classList?.contains?.('is-open') && !activeLangWheelOverlay) {
         // 展开期间仅在选项或搜索签名实际变化时重建，否则原地更新选中态
         renderMenuItems(currentFilterKw, false);
       }

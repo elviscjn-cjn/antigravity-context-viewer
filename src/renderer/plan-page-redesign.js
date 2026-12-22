@@ -450,8 +450,10 @@
 
   // ==================== 3. 纯内联 SVG 圆形矢量国旗引擎 ====================
   const FLAG_SVG_CACHE = new Map();
+  const LANG_FLAG_SVG_CACHE = new Map();
   const H3_FLAGS = {
-    DE: ['#111111', '#dd0000', '#ffcc00'],
+    DE: ['#111111', '#dd0000', '#ffce00'],
+    RU: ['#ffffff', '#0039a6', '#d52b1e'],
     NL: ['#ae1c28', '#ffffff', '#21468b'],
     CO: ['#fcd116', '#003893', '#ce1126'],
     EG: ['#ce1126', '#ffffff', '#111111'],
@@ -521,11 +523,11 @@
     } else if (resolvedCode === 'US') {
       body = '<rect width="24" height="24" fill="#b22234"/><path d="M0 4h24M0 8h24M0 12h24M0 16h24M0 20h24" stroke="#ffffff" stroke-width="2"/><rect width="12" height="12" fill="#3c3b6e"/><circle cx="3.5" cy="3.5" r="1" fill="#ffffff"/><circle cx="8.5" cy="3.5" r="1" fill="#ffffff"/><circle cx="6" cy="6.5" r="1" fill="#ffffff"/><circle cx="3.5" cy="9" r="1" fill="#ffffff"/><circle cx="8.5" cy="9" r="1" fill="#ffffff"/>';
     } else if (resolvedCode === 'CN') {
-      body = '<rect width="24" height="24" fill="#de2910"/><circle cx="7" cy="7.5" r="2.6" fill="#ffde00"/><circle cx="12.2" cy="5.2" r="0.9" fill="#ffde00"/><circle cx="13.8" cy="7.4" r="0.9" fill="#ffde00"/><circle cx="13.5" cy="10" r="0.9" fill="#ffde00"/><circle cx="11.8" cy="11.8" r="0.9" fill="#ffde00"/>';
+      body = '<rect width="24" height="24" fill="#de2910"/><polygon points="7,4.7 7.75,7 10.1,7 8.2,8.4 8.95,10.7 7,9.3 5.05,10.7 5.8,8.4 3.9,7 6.25,7" fill="#ffde00"/><circle cx="12.4" cy="5.2" r="0.95" fill="#ffde00"/><circle cx="14.1" cy="7.4" r="0.95" fill="#ffde00"/><circle cx="13.8" cy="10.2" r="0.95" fill="#ffde00"/><circle cx="11.9" cy="12.1" r="0.95" fill="#ffde00"/>';
     } else if (resolvedCode === 'JP') {
       body = '<rect width="24" height="24" fill="#ffffff"/><circle cx="12" cy="12" r="5.5" fill="#bc002d"/>';
     } else if (resolvedCode === 'KR') {
-      body = '<rect width="24" height="24" fill="#ffffff"/><path d="M12 6.5a5.5 5.5 0 0 1 0 11 2.75 2.75 0 0 1 0-5.5 2.75 2.75 0 0 0 0-5.5z" fill="#cd2e3a"/><path d="M12 17.5a5.5 5.5 0 0 1 0-11 2.75 2.75 0 0 0 0 5.5 2.75 2.75 0 0 1 0 5.5z" fill="#0047a0"/>';
+      body = '<rect width="24" height="24" fill="#ffffff"/><path d="M12 6.5a5.5 5.5 0 0 1 0 11 2.75 2.75 0 0 1 0-5.5 2.75 2.75 0 0 0 0-5.5z" fill="#cd2e3a"/><path d="M12 17.5a5.5 5.5 0 0 1 0-11 2.75 2.75 0 0 0 0 5.5 2.75 2.75 0 0 1 0 5.5z" fill="#0047a0"/><path d="M4.2 6.4l2.4-2.4M5.3 7.5l2.4-2.4M17.4 4l2.4 2.4M16.3 5.1l2.4 2.4M4.2 17.6l2.4 2.4M5.3 16.5l2.4 2.4M17.4 20l2.4-2.4M16.3 18.9l2.4-2.4" stroke="#111111" stroke-width="1" stroke-linecap="round"/>';
     } else if (resolvedCode === 'TW') {
       body = '<rect width="24" height="24" fill="#fe0000"/><rect width="12.5" height="12.5" fill="#000095"/><circle cx="6.4" cy="6.4" r="3" fill="#ffffff"/>';
     } else if (resolvedCode === 'TR') {
@@ -535,7 +537,15 @@
     } else if (resolvedCode === 'EU') {
       body = '<rect width="24" height="24" fill="#003399"/><circle cx="12" cy="12" r="6.2" fill="none" stroke="#ffcc00" stroke-width="1.8" stroke-dasharray="1.4 1.85"/>';
     } else if (resolvedCode === 'BR') {
-      body = '<rect width="24" height="24" fill="#009c3b"/><polygon points="12,3.5 21,12 12,20.5 3,12" fill="#ffdf00"/><circle cx="12" cy="12" r="4.2" fill="#002776"/>';
+      body = '<rect width="24" height="24" fill="#009c3b"/><polygon points="12,3.5 21,12 12,20.5 3,12" fill="#ffdf00"/><circle cx="12" cy="12" r="4.3" fill="#002776"/><path d="M8.2 11.1c2.4-0.9 5.3-0.5 7.6 1.1" fill="none" stroke="#ffffff" stroke-width="1.15" stroke-linecap="round"/>';
+    } else if (resolvedCode === 'ES') {
+      body = '<rect width="24" height="6" fill="#aa151b"/><rect y="6" width="24" height="12" fill="#f1bf00"/><rect y="18" width="24" height="6" fill="#aa151b"/><rect x="5.4" y="9.3" width="3.2" height="5.2" rx="1" fill="#aa151b"/><rect x="6.2" y="10.2" width="1.6" height="3.2" rx="0.4" fill="#f1bf00"/>';
+    } else if (resolvedCode === 'IN') {
+      body = '<rect width="24" height="8" fill="#ff9933"/><rect y="8" width="24" height="8" fill="#ffffff"/><rect y="16" width="24" height="8" fill="#138808"/><circle cx="12" cy="12" r="2.75" fill="none" stroke="#000080" stroke-width="1.15"/><circle cx="12" cy="12" r="0.7" fill="#000080"/><path d="M12 9.4v5.2M9.4 12h5.2M10.2 10.2l3.6 3.6M13.8 10.2l-3.6 3.6" stroke="#000080" stroke-width="0.55"/>';
+    } else if (resolvedCode === 'TH') {
+      body = '<rect width="24" height="4" fill="#a51931"/><rect y="4" width="24" height="4" fill="#ffffff"/><rect y="8" width="24" height="8" fill="#2d2a4a"/><rect y="16" width="24" height="4" fill="#ffffff"/><rect y="20" width="24" height="4" fill="#a51931"/>';
+    } else if (resolvedCode === 'NO') {
+      body = '<rect width="24" height="24" fill="#ba0c2f"/><path d="M8.5 0v24M0 12h24" stroke="#ffffff" stroke-width="5.6"/><path d="M8.5 0v24M0 12h24" stroke="#00205b" stroke-width="2.8"/>';
     } else if (resolvedCode === 'HK') {
       body = '<rect width="24" height="24" fill="#de2910"/><circle cx="12" cy="12" r="4.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="3.2 2.4"/>';
     } else if (resolvedCode === 'CH') {
@@ -574,9 +584,157 @@
       body = `<rect width="24" height="8" fill="hsl(${h1},56%,44%)"/><rect y="8" width="24" height="8" fill="#f8fafc"/><rect y="16" width="24" height="8" fill="hsl(${h2},52%,38%)"/><circle cx="12" cy="12" r="3.2" fill="hsl(${h1},60%,42%)"/>`;
     }
 
-    const svg = `<svg class="ag-plan-flag-svg" data-flag-code="${resolvedCode}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" style="display:block;flex-shrink:0;border-radius:50%;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.18)">${body}</svg>`;
+    const rim = '<circle class="ag-flag-rim" cx="12" cy="12" r="11.4" fill="none" stroke="var(--ag-flag-rim, rgba(15, 23, 42, 0.22))" stroke-width="1.2"/>';
+    const svg = `<svg class="ag-plan-flag-svg" data-flag-code="${resolvedCode}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" style="display:block;flex-shrink:0;border-radius:50%;overflow:hidden">${body}${rim}</svg>`;
     FLAG_SVG_CACHE.set(key, svg);
     return svg;
+  }
+
+  // ==================== 3.5 21 种面板语言精准圆形矢量国旗映射 ====================
+  const LANGUAGE_FLAG_CODE_MAP = Object.freeze({
+    'zh-CN': 'CN',
+    'zh-TW': 'TW',
+    en: 'US',
+    ja: 'JP',
+    ko: 'KR',
+    es: 'ES',
+    fr: 'FR',
+    de: 'DE',
+    'pt-BR': 'BR',
+    it: 'IT',
+    ru: 'RU',
+    uk: 'UA',
+    ar: 'SA',
+    hi: 'IN',
+    id: 'ID',
+    vi: 'VN',
+    th: 'TH',
+    tr: 'TR',
+    nl: 'NL',
+    pl: 'PL',
+    'nb-NO': 'NO'
+  });
+
+  const LANGUAGE_WHEEL_META = Object.freeze([
+    Object.freeze({ code: 'zh-CN', flag: 'CN', nativeLabel: '\u7b80\u4f53\u4e2d\u6587', enLabel: 'Chinese (Simplified)', group: 'asia', hot: true }),
+    Object.freeze({ code: 'zh-TW', flag: 'TW', nativeLabel: '\u7e41\u9ad4\u4e2d\u6587', enLabel: 'Chinese (Traditional)', group: 'asia', hot: true }),
+    Object.freeze({ code: 'en', flag: 'US', nativeLabel: 'English', enLabel: 'United States · en-US', group: 'americas_mea', hot: true }),
+    Object.freeze({ code: 'ja', flag: 'JP', nativeLabel: '\u65e5\u672c\u8a9e', enLabel: 'Japanese', group: 'asia', hot: true }),
+    Object.freeze({ code: 'ko', flag: 'KR', nativeLabel: '\ud55c\uad6d\uc5b4', enLabel: 'Korean', group: 'asia', hot: true }),
+    Object.freeze({ code: 'es', flag: 'ES', nativeLabel: 'Espa\u00f1ol', enLabel: 'Spanish', group: 'europe', hot: true }),
+    Object.freeze({ code: 'fr', flag: 'FR', nativeLabel: 'Fran\u00e7ais', enLabel: 'French', group: 'europe', hot: true }),
+    Object.freeze({ code: 'de', flag: 'DE', nativeLabel: 'Deutsch', enLabel: 'German', group: 'europe', hot: true }),
+    Object.freeze({ code: 'pt-BR', flag: 'BR', nativeLabel: 'Portugu\u00eas (Brasil)', enLabel: 'Portuguese (Brazil)', group: 'americas_mea', hot: true }),
+    Object.freeze({ code: 'it', flag: 'IT', nativeLabel: 'Italiano', enLabel: 'Italian', group: 'europe', hot: false }),
+    Object.freeze({ code: 'ru', flag: 'RU', nativeLabel: '\u0420\u0443\u0441\u0441\u043a\u0438\u0439', enLabel: 'Russian', group: 'europe', hot: true }),
+    Object.freeze({ code: 'uk', flag: 'UA', nativeLabel: '\u0423\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430', enLabel: 'Ukrainian', group: 'europe', hot: false }),
+    Object.freeze({ code: 'ar', flag: 'SA', nativeLabel: '\u0627\u0644\u0639\u0631\u0628\u064a\u0629', enLabel: 'Arabic', group: 'americas_mea', hot: true }),
+    Object.freeze({ code: 'hi', flag: 'IN', nativeLabel: '\u0939\u093f\u0928\u094d\u0926\u0940', enLabel: 'Hindi', group: 'asia', hot: false }),
+    Object.freeze({ code: 'id', flag: 'ID', nativeLabel: 'Bahasa Indonesia', enLabel: 'Indonesian', group: 'asia', hot: false }),
+    Object.freeze({ code: 'vi', flag: 'VN', nativeLabel: 'Ti\u1ebfng Vi\u1ec7t', enLabel: 'Vietnamese', group: 'asia', hot: false }),
+    Object.freeze({ code: 'th', flag: 'TH', nativeLabel: '\u0e44\u0e17\u0e22', enLabel: 'Thai', group: 'asia', hot: false }),
+    Object.freeze({ code: 'tr', flag: 'TR', nativeLabel: 'T\u00fcrk\u00e7e', enLabel: 'Turkish', group: 'europe', hot: false }),
+    Object.freeze({ code: 'nl', flag: 'NL', nativeLabel: 'Nederlands', enLabel: 'Dutch', group: 'europe', hot: false }),
+    Object.freeze({ code: 'pl', flag: 'PL', nativeLabel: 'Polski', enLabel: 'Polish', group: 'europe', hot: false }),
+    Object.freeze({ code: 'nb-NO', flag: 'NO', nativeLabel: 'Norsk bokm\u00e5l', enLabel: 'Norwegian Bokm\u00e5l', group: 'europe', hot: false })
+  ]);
+
+  const LANGUAGE_WHEEL_GROUP_ORDER = Object.freeze(['all', 'hot', 'asia', 'europe', 'americas_mea']);
+
+  function normalizeLanguageCodeForFlag(langCode) {
+    const raw = String(langCode || '').trim();
+    if (!raw) return 'zh-CN';
+    if (Object.prototype.hasOwnProperty.call(LANGUAGE_FLAG_CODE_MAP, raw)) return raw;
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      const normalized = globalThis.__AG_NORMALIZE_PANEL_LANG__(raw);
+      if (normalized && Object.prototype.hasOwnProperty.call(LANGUAGE_FLAG_CODE_MAP, normalized)) {
+        return normalized;
+      }
+    }
+    const low = raw.toLowerCase().replace(/_/g, '-');
+    if (low === 'zh-tw' || low === 'zh-hk' || low === 'zh-mo' || low.startsWith('zh-hant')) return 'zh-TW';
+    if (low === 'zh' || low.startsWith('zh-')) return 'zh-CN';
+    if (low === 'en' || low.startsWith('en-')) return 'en';
+    if (low === 'ja' || low.startsWith('ja-')) return 'ja';
+    if (low === 'ko' || low.startsWith('ko-')) return 'ko';
+    if (low === 'es' || low.startsWith('es-')) return 'es';
+    if (low === 'fr' || low.startsWith('fr-')) return 'fr';
+    if (low === 'de' || low.startsWith('de-')) return 'de';
+    if (low === 'pt' || low.startsWith('pt-')) return 'pt-BR';
+    if (low === 'it' || low.startsWith('it-')) return 'it';
+    if (low === 'ru' || low.startsWith('ru-')) return 'ru';
+    if (low === 'uk' || low.startsWith('uk-')) return 'uk';
+    if (low === 'ar' || low.startsWith('ar-')) return 'ar';
+    if (low === 'hi' || low.startsWith('hi-')) return 'hi';
+    if (low === 'id' || low === 'in' || low.startsWith('id-')) return 'id';
+    if (low === 'vi' || low.startsWith('vi-')) return 'vi';
+    if (low === 'th' || low.startsWith('th-')) return 'th';
+    if (low === 'tr' || low.startsWith('tr-')) return 'tr';
+    if (low === 'nl' || low.startsWith('nl-')) return 'nl';
+    if (low === 'pl' || low.startsWith('pl-')) return 'pl';
+    if (low === 'nb' || low.startsWith('nb-') || low === 'no' || low.startsWith('no-')) return 'nb-NO';
+    return 'zh-CN';
+  }
+
+  function resolveLanguageFlagCode(langCode) {
+    const norm = normalizeLanguageCodeForFlag(langCode);
+    return LANGUAGE_FLAG_CODE_MAP[norm] || 'AUTO';
+  }
+
+  function renderLanguageFlagSvg(langCode, size) {
+    const norm = normalizeLanguageCodeForFlag(langCode);
+    const flagCode = resolveLanguageFlagCode(norm);
+    const s = Number(size) || 20;
+    const key = `${norm}_${flagCode}_${s}`;
+    if (LANG_FLAG_SVG_CACHE.has(key)) return LANG_FLAG_SVG_CACHE.get(key);
+    const baseSvg = renderRegionFlagSvg(flagCode, s);
+    const tagged = baseSvg.replace('<svg ', `<svg data-lang-code="${escapeHtmlText(norm)}" `);
+    LANG_FLAG_SVG_CACHE.set(key, tagged);
+    return tagged;
+  }
+
+  function getLanguageWheelCatalog(panelLanguages, uiLang) {
+    const sourceList = (Array.isArray(panelLanguages) && panelLanguages.length)
+      ? panelLanguages
+      : ((typeof globalThis !== 'undefined' && Array.isArray(globalThis.__AG_PANEL_LANGUAGES__) && globalThis.__AG_PANEL_LANGUAGES__.length)
+        ? globalThis.__AG_PANEL_LANGUAGES__
+        : LANGUAGE_WHEEL_META.map((m) => ({ code: m.code, label: m.nativeLabel })));
+    const metaByCode = new Map(LANGUAGE_WHEEL_META.map((m) => [m.code, m]));
+    let englishDn = null;
+    let localDn = null;
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      try { englishDn = new Intl.DisplayNames(['en'], { type: 'language' }); } catch { englishDn = null; }
+      try { localDn = new Intl.DisplayNames([uiLang || 'en'], { type: 'language' }); } catch { localDn = null; }
+    }
+    const normSearch = (val) => String(val || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    return sourceList.map((entry) => {
+      const code = String(entry?.code || '').trim();
+      const meta = metaByCode.get(code) || { flag: resolveLanguageFlagCode(code), nativeLabel: entry?.label || code, enLabel: entry?.label || code, group: 'europe', hot: false };
+      const nativeLabel = String(entry?.label || meta.nativeLabel || code);
+      const displayCode = code === 'zh-CN' ? 'zh-Hans' : (code === 'zh-TW' ? 'zh-Hant' : code);
+      let englishName = meta.enLabel || nativeLabel;
+      if (englishDn) {
+        try {
+          const dnVal = englishDn.of(displayCode);
+          if (dnVal) englishName = dnVal;
+        } catch { }
+      }
+      if (code === 'en') englishName = 'United States · en-US';
+      let localName = '';
+      if (localDn) {
+        try { localName = localDn.of(displayCode) || ''; } catch { localName = ''; }
+      }
+      return {
+        code,
+        flagCode: meta.flag || resolveLanguageFlagCode(code),
+        nativeLabel,
+        enLabel: englishName,
+        localName,
+        group: meta.group || 'europe',
+        hot: Boolean(meta.hot),
+        searchIndex: normSearch([code, displayCode, nativeLabel, englishName, meta.enLabel, code === 'en' ? 'English (US) en-US United States' : '', localName].filter(Boolean).join(' '))
+      };
+    });
   }
 
   // ==================== 4. 四档套餐视觉材质映射与外观偏好 ====================
@@ -2141,6 +2299,7 @@
       .ag-pw-item-main { font-size: 18px; font-weight: 500; letter-spacing: -0.02em; color: var(--ag-pt-text-1); }
       .ag-pw-item-sub { font-size: 12px; font-weight: 400; color: var(--ag-pt-text-3); margin-left: 6px; }
       .ag-pw-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ag-pt-text-3); font-size: 12.5px; }
+      .ag-pw-empty[hidden] { display: none !important; }
 
       .ag-pw-float-pill {
         position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 9;
@@ -2190,6 +2349,107 @@
       }
       .ag-pw-confirm-btn:hover { filter: brightness(1.06); }
       .ag-pw-confirm-btn:active { transform: scale(0.96); }
+
+      /* Standalone 3D depth-blur language wheel popover (Settings page & shared triggers) */
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] {
+        --ag-flag-rim: rgba(255, 255, 255, 0.22);
+        --ag-pt-wheel-bg: #16181e;
+        --ag-pt-wheel-fade: #16181e;
+        --ag-pt-wheel-pill: #1e212b;
+        --ag-pt-bg-elev: rgba(255, 255, 255, 0.03);
+        --ag-pt-bg-input: rgba(255, 255, 255, 0.06);
+        --ag-pt-border: rgba(255, 255, 255, 0.10);
+        --ag-pt-border-strong: rgba(255, 255, 255, 0.16);
+        --ag-pt-text-1: #f4f4f6;
+        --ag-pt-text-2: #b4b6be;
+        --ag-pt-text-3: #8a8f9e;
+        --ag-pt-shadow-pop: 0 20px 46px rgba(0, 0, 0, 0.56), 0 4px 14px rgba(0, 0, 0, 0.32);
+        --t-accent: var(--ag-host-accent, #60a5fa);
+        --t-soft: color-mix(in srgb, var(--t-accent) 16%, transparent);
+        --t-bd: color-mix(in srgb, var(--t-accent) 46%, transparent);
+        --t-text: var(--ag-host-accent-text, #93c5fd);
+        --t-badge-bg: var(--t-accent);
+        --t-badge-fg: var(--ag-host-accent-fg, #ffffff);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        --t-glow: color-mix(in srgb, var(--t-accent) 28%, transparent);
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"][data-theme="light"] {
+        --ag-flag-rim: rgba(15, 23, 42, 0.22);
+        --ag-pt-wheel-bg: #ffffff;
+        --ag-pt-wheel-fade: #ffffff;
+        --ag-pt-wheel-pill: #f8fafc;
+        --ag-pt-bg-elev: rgba(15, 23, 42, 0.03);
+        --ag-pt-bg-input: rgba(15, 23, 42, 0.05);
+        --ag-pt-border: rgba(15, 23, 42, 0.11);
+        --ag-pt-border-strong: rgba(15, 23, 42, 0.17);
+        --ag-pt-text-1: #0f172a;
+        --ag-pt-text-2: #475569;
+        --ag-pt-text-3: #64748b;
+        --ag-pt-shadow-pop: 0 18px 42px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
+        --t-text: var(--ag-host-accent-text, #2563eb);
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-close-btn {
+        width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 9px;
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-float-pill {
+        pointer-events: auto;
+        cursor: pointer;
+        border-radius: 999px;
+        text-align: left;
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-float-pill[hidden] {
+        display: none !important;
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-float-pill:hover {
+        border-color: var(--t-bd, var(--ag-pt-border-strong));
+      }
+      .ag-lw-item-text {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 7px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .ag-lw-native {
+        font-size: 16.5px;
+        font-weight: 500;
+        letter-spacing: -0.015em;
+        color: var(--ag-pt-text-1);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-lw-sub {
+        font-size: 11.5px;
+        font-weight: 400;
+        color: var(--ag-pt-text-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-lw-iso-badge {
+        font-size: 10.5px;
+        font-weight: 500;
+        letter-spacing: 0.03em;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: var(--t-soft, rgba(96, 165, 250, 0.15));
+        border: 1px solid var(--t-bd, rgba(96, 165, 250, 0.36));
+        color: var(--t-text, #93c5fd);
+        font-variant-numeric: tabular-nums;
+      }
+      .ag-pw-card[dir="rtl"] .ag-pw-arrow-wrap {
+        left: auto;
+        right: 16px;
+      }
+      .ag-pw-card[dir="rtl"] .ag-pw-arrow-svg {
+        transform: scaleX(-1);
+      }
+      .ag-pw-card[dir="rtl"] .ag-pw-item {
+        left: 16px;
+        right: 52px;
+        transform-origin: right center;
+      }
 
       /* Custom plan tier dropdown options */
       .ag-plan-tier-opt {
@@ -2657,6 +2917,7 @@
       const downItemIdx = this._downItemIdx;
       const wasDragMoved = this.dragMoved;
       this.dragging = false;
+      this.dragMoved = false;
       this.activePointerId = null;
       this._hasPointerCapture = false;
       this._downItemIdx = null;
@@ -2979,6 +3240,685 @@
       this.raf = 0;
       this._renderRaf = 0;
     }
+  }
+
+  // ==================== 7.5 21 国圆形国旗 3D 景深语言滚轮组件（LanguageBlurWheel） ====================
+  class LanguageBlurWheel {
+    constructor(mount, opts = {}) {
+      this.mount = mount;
+      this.doc = opts.doc || (typeof document !== 'undefined' ? document : null);
+      this.win = opts.win || (typeof window !== 'undefined' ? window : null);
+      this.lang = normalizeLanguageCodeForFlag(opts.uiLang || opts.currentLang || opts.lang || 'zh-CN');
+      this.initialLang = normalizeLanguageCodeForFlag(opts.initialLang || opts.currentLang || opts.lang || this.lang);
+      this.copy = getPlanRedesignCopy(this.lang);
+      this.t = typeof opts.t === 'function'
+        ? opts.t
+        : ((k) => (typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function'
+          ? globalThis.__AG_T_FOR_LANG__(this.lang, k)
+          : k));
+      this.title = opts.title || this.t('sidebarAccount.chooseLanguage') || 'Choose your language';
+      this.prefs = normalizePlanUiPrefs({ ...(opts.prefs || {}), rowH: Number(opts.rowH) || 48, blur: Number(opts.blur) || 1.45, damp: 0.91 });
+      this.onSelect = opts.onSelect || (() => { });
+      this.onClose = opts.onClose || (() => { });
+      this.allItems = getLanguageWheelCatalog(opts.panelLanguages, this.lang);
+
+      this.group = 'all';
+      this.query = '';
+      this.items = [];
+      this.nodes = [];
+      this.pos = 0;
+      this.vel = 0;
+      this.targetPos = null;
+      this.dragging = false;
+      this.dragMoved = false;
+      this.activePointerId = null;
+      this._hasPointerCapture = false;
+      this._downItemIdx = null;
+      this.lastMoveTime = 0;
+      this.velSamples = [];
+      this.suppressItemClickUntil = 0;
+      this._lastHandledMoveEvent = null;
+      this._lastHandledEndEvent = null;
+      this._winMoveHandler = null;
+      this._winUpHandler = null;
+      this.arrowAngle = 0;
+      this.lastIdx = -1;
+      this.destroyed = false;
+      this.raf = 0;
+      this._renderRaf = 0;
+      this._vpRect = null;
+      this._nodeStates = [];
+
+      this.build();
+      this.refresh(this.initialLang);
+      this.bind();
+      this.renderFrame();
+    }
+
+    getGroupLabel(gk) {
+      const g = this.copy?.groups || {};
+      if (gk === 'americas_mea') {
+        const am = g.americas || 'Americas';
+        const mea = g.mea || 'MEA';
+        return `${am} & ${mea}`;
+      }
+      return g[gk] || gk;
+    }
+
+    build() {
+      const isRtl = this.lang === 'ar';
+      const searchPh = this.t('sidebarAccount.searchLanguages') || 'Search languages';
+      const closeLabel = this.t('common.close') || this.copy.wheelCloseAria || 'Close';
+      const chipsHtml = LANGUAGE_WHEEL_GROUP_ORDER.map((gk) =>
+        `<button class="ag-pw-chip${gk === 'all' ? ' is-active' : ''}" data-grp="${gk}" type="button">${escapeHtmlText(this.getGroupLabel(gk))}</button>`
+      ).join('');
+
+      this.mount.innerHTML = `
+        <div class="ag-pw-card ag-lang-wheel-card" role="dialog" dir="${isRtl ? 'rtl' : 'ltr'}" lang="${escapeHtmlText(this.lang)}" aria-label="${escapeHtmlText(this.title)}" data-wheel-target="language">
+          <div class="ag-pw-top">
+            <div class="ag-pw-head-row">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                <span class="ag-pw-title">${escapeHtmlText(this.title)}</span>
+                <span class="ag-pw-count" data-r="cnt">${this.allItems.length}</span>
+              </div>
+              <button class="ag-pw-close-btn" data-r="close" type="button" aria-label="${escapeHtmlText(closeLabel)}">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+              </button>
+            </div>
+            <div class="ag-pw-search-wrap">
+              <svg class="ag-pw-search-icon" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/><path d="M10.8 10.8L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <input class="ag-pw-search" data-r="q" type="search" placeholder="${escapeHtmlText(searchPh)}" aria-label="${escapeHtmlText(searchPh)}" />
+            </div>
+            <div class="ag-pw-chips" data-native-scrollbar="true" data-r="chips">${chipsHtml}</div>
+          </div>
+          <div class="ag-pw-viewport" data-r="vp" tabindex="0" role="listbox" aria-label="${escapeHtmlText(this.title)}">
+            <div class="ag-pw-arrow-wrap">
+              <svg class="ag-pw-arrow-svg" data-r="arrow" viewBox="0 0 24 24" fill="none"><path d="M4 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="ag-pw-items-layer" data-r="layer"></div>
+            <button type="button" class="ag-pw-float-pill" data-r="pill"></button>
+            <div class="ag-pw-touch-dot" data-r="dot"></div>
+          </div>
+          <div class="ag-pw-footer">
+            <span class="ag-pw-foot-hint" data-r="hint"></span>
+            <div class="ag-pw-foot-actions">
+              <button class="ag-pw-cancel-btn" data-r="cancel" type="button">${escapeHtmlText(this.copy.wheelCancel || 'Cancel')}</button>
+              <button class="ag-pw-confirm-btn" data-r="ok" type="button">${escapeHtmlText(this.copy.wheelConfirm || 'Confirm')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+      const q = (sel) => (typeof this.mount.querySelector === 'function' ? this.mount.querySelector(sel) : null);
+      this.cardEl = q('.ag-pw-card');
+      this.qEl = q('[data-r="q"]');
+      this.cntEl = q('[data-r="cnt"]');
+      this.chipsEl = q('[data-r="chips"]');
+      this.vpEl = q('[data-r="vp"]');
+      this.layerEl = q('[data-r="layer"]');
+      this.arrowEl = q('[data-r="arrow"]');
+      this.pillEl = q('[data-r="pill"]');
+      this.dotEl = q('[data-r="dot"]');
+      this.hintEl = q('[data-r="hint"]');
+      this.okEl = q('[data-r="ok"]');
+      this.cancelEl = q('[data-r="cancel"]');
+      this.closeEl = q('[data-r="close"]');
+    }
+
+    filterItems() {
+      const q = String(this.query || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+      return this.allItems.filter((item) => {
+        if (this.group === 'hot' && !item.hot) return false;
+        if (this.group !== 'all' && this.group !== 'hot' && item.group !== this.group) return false;
+        if (!q) return true;
+        return item.searchIndex.includes(q);
+      });
+    }
+
+    refresh(keepCode) {
+      const list = this.filterItems();
+      this.items = list;
+      if (this.cntEl) this.cntEl.textContent = String(list.length);
+      if (!this.layerEl) return;
+      this.layerEl.innerHTML = '';
+      this.nodes = [];
+      this._nodeStates = [];
+      if (!list.length) {
+        const emptyMsg = this.t('sidebarAccount.noLanguages') || this.copy.wheelEmpty || 'No matching languages';
+        this.layerEl.innerHTML = `<div class="ag-pw-empty" role="status">${escapeHtmlText(emptyMsg)}</div>`;
+        if (this.pillEl) this.pillEl.hidden = true;
+        return;
+      }
+      if (this.pillEl) this.pillEl.hidden = false;
+      list.forEach((item, idx) => {
+        const el = this.doc.createElement('button');
+        el.type = 'button';
+        el.className = 'ag-pw-item';
+        el.setAttribute('role', 'option');
+        el.setAttribute('data-lang-code', item.code);
+        el.setAttribute('data-flag-code', item.flagCode);
+        el.setAttribute('data-wheel-index', String(idx));
+        el.setAttribute('aria-pressed', String(item.code === this.lang));
+        el.style.border = '0';
+        el.style.background = 'transparent';
+        el.style.padding = '0';
+        el.style.textAlign = 'start';
+        el.innerHTML = `${renderLanguageFlagSvg(item.code, 24)}<span class="ag-lw-item-text"><span class="ag-lw-native" lang="${escapeHtmlText(item.code)}">${escapeHtmlText(item.nativeLabel)}</span><small class="ag-lw-sub" lang="en">${escapeHtmlText(item.enLabel)}</small></span>`;
+        el.addEventListener('click', (e) => {
+          if (this.dragMoved || Date.now() < this.suppressItemClickUntil) {
+            e?.stopPropagation?.();
+            return;
+          }
+          e?.stopPropagation?.();
+          this.handleItemClick(idx);
+        });
+        this.layerEl.appendChild(el);
+        this.nodes.push(el);
+        this._nodeStates.push({ visible: null, selected: null, transform: '', opacity: '', filter: '' });
+      });
+
+      let initIdx = 0;
+      if (keepCode) {
+        const found = list.findIndex((x) => x.code === keepCode);
+        if (found >= 0) initIdx = found;
+      }
+      this.pos = initIdx;
+      this.targetPos = null;
+      this.vel = 0;
+      this.lastIdx = -1;
+      this.updatePill(list[initIdx]);
+      this.renderFrame();
+    }
+
+    getCurrentIndex() {
+      if (!this.items.length) return -1;
+      return clampNum(Math.round(this.targetPos !== null ? this.targetPos : this.pos), 0, this.items.length - 1);
+    }
+
+    getCurrentItem() {
+      const idx = this.getCurrentIndex();
+      return idx >= 0 ? (this.items[idx] || null) : null;
+    }
+
+    handleItemClick(idx) {
+      if (!this.items.length) return;
+      const safeIdx = clampNum(Number(idx) || 0, 0, this.items.length - 1);
+      const centerIdx = this.getCurrentIndex();
+      if (safeIdx === centerIdx || this.items.length === 1) {
+        this.confirmIndex(safeIdx);
+        return;
+      }
+      this.targetPos = safeIdx;
+      this.vel = 0;
+      this.lastIdx = safeIdx;
+      this.updatePill(this.items[safeIdx]);
+      this.renderFrame();
+      this.ensureTick();
+    }
+
+    confirmIndex(idx) {
+      const safeIdx = clampNum(Number(idx) || 0, 0, this.items.length - 1);
+      const item = this.items[safeIdx];
+      if (!item) return;
+      this.pos = safeIdx;
+      this.targetPos = null;
+      this.vel = 0;
+      this.lastIdx = safeIdx;
+      this.updatePill(item);
+      this.renderFrame();
+      this.onSelect(item.code, item);
+    }
+
+    confirm() {
+      const idx = this.getCurrentIndex();
+      if (idx >= 0) this.confirmIndex(idx);
+    }
+
+    updatePill(item) {
+      if (!item || !this.pillEl) return;
+      this.pillEl.setAttribute('data-focused-lang', item.code);
+      this.pillEl.innerHTML = `
+        <div class="ag-pw-pill-left">
+          ${renderLanguageFlagSvg(item.code, 22)}
+          <div class="ag-pw-pill-meta">
+            <span class="ag-pw-pill-name" lang="${escapeHtmlText(item.code)}">${escapeHtmlText(item.nativeLabel)}</span>
+            <span class="ag-pw-pill-sub" lang="en">${escapeHtmlText(item.enLabel)}</span>
+          </div>
+        </div>
+        <div class="ag-pw-pill-right">
+          <span class="ag-lw-iso-badge">${escapeHtmlText(item.code.toUpperCase())}</span>
+        </div>
+      `;
+      if (this.hintEl) {
+        this.hintEl.textContent = `${item.nativeLabel} · ${item.code}`;
+      }
+    }
+
+    stepBy(delta) {
+      if (!this.items.length) return;
+      const base = this.targetPos !== null ? this.targetPos : Math.round(this.pos);
+      const next = clampNum(base + delta, 0, this.items.length - 1);
+      this.targetPos = next;
+      this.pos = next;
+      this.vel = 0;
+      this.lastIdx = next;
+      this.updatePill(this.items[next]);
+      this.renderFrame();
+    }
+
+    handleKeydown(e) {
+      if (!e) return;
+      if (e.key === 'ArrowDown') { e.preventDefault?.(); this.stepBy(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault?.(); this.stepBy(-1); }
+      else if (e.key === 'Home') { e.preventDefault?.(); if (this.items.length) this.stepBy(-this.items.length); }
+      else if (e.key === 'End') { e.preventDefault?.(); if (this.items.length) this.stepBy(this.items.length); }
+      else if (e.key === 'Enter') { e.preventDefault?.(); this.confirm(); }
+      else if (e.key === 'Escape') { e.preventDefault?.(); e.stopPropagation?.(); this.onClose({ reason: 'escape' }); }
+    }
+
+    detachWindowDragListeners() {
+      const targetWin = this.win || this.doc;
+      if (targetWin && typeof targetWin.removeEventListener === 'function') {
+        if (this._winMoveHandler) { try { targetWin.removeEventListener('pointermove', this._winMoveHandler); } catch { } }
+        if (this._winUpHandler) {
+          try { targetWin.removeEventListener('pointerup', this._winUpHandler); } catch { }
+          try { targetWin.removeEventListener('pointercancel', this._winUpHandler); } catch { }
+        }
+      }
+      this._winMoveHandler = null;
+      this._winUpHandler = null;
+    }
+
+    handlePointerMove(e) {
+      if (!this.dragging || !e || this._lastHandledMoveEvent === e) return;
+      if (this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
+      this._lastHandledMoveEvent = e;
+      const cy = Number(e.clientY) || 0;
+      const cx = Number(e.clientX) || 0;
+      const dy = cy - this.lastY;
+      if (Math.abs(cy - this.startY) > 4 && !this.dragMoved) {
+        this.dragMoved = true;
+        if (!this._hasPointerCapture && this.activePointerId !== null && this.vpEl?.setPointerCapture) {
+          try { this.vpEl.setPointerCapture(this.activePointerId); this._hasPointerCapture = true; } catch { }
+        }
+      }
+      this.lastY = cy;
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const dt = Math.max(4, now - (this.lastMoveTime || now));
+      this.lastMoveTime = now;
+      const maxIdx = Math.max(0, this.items.length - 1);
+      const rawStep = -dy / Math.max(24, this.prefs.rowH);
+      const overEdge = (this.pos < 0 && rawStep < 0) || (this.pos > maxIdx && rawStep > 0);
+      const step = overEdge ? rawStep * 0.35 : rawStep;
+      this.pos += step;
+      const frameVel = clampNum((step / dt) * 16.67, -2.4, 2.4);
+      this.vel = frameVel * 0.85;
+      this.velSamples.push({ v: frameVel, t: now });
+      if (this.velSamples.length > 5) this.velSamples.shift();
+      this.moveDot(cx, cy, true);
+      this.requestFrameRender();
+    }
+
+    handlePointerEnd(e) {
+      if (!this.dragging) return;
+      if (e && this._lastHandledEndEvent === e) return;
+      if (e && this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
+      this._lastHandledEndEvent = e || null;
+      const pid = this.activePointerId;
+      const hadCapture = this._hasPointerCapture;
+      const downItemIdx = this._downItemIdx;
+      const wasDragMoved = this.dragMoved;
+      this.dragging = false;
+      this.dragMoved = false;
+      this.activePointerId = null;
+      this._hasPointerCapture = false;
+      this._downItemIdx = null;
+      this._vpRect = null;
+      this.detachWindowDragListeners();
+      if (hadCapture && pid !== null && this.vpEl?.releasePointerCapture) {
+        try { this.vpEl.releasePointerCapture(pid); } catch { }
+      }
+      this.vpEl?.classList?.remove?.('is-dragging');
+      this.dotEl?.classList?.remove?.('is-visible');
+      if (wasDragMoved) {
+        this.suppressItemClickUntil = Date.now() + 260;
+      } else if (downItemIdx !== null && downItemIdx >= 0 && downItemIdx < this.items.length) {
+        this.suppressItemClickUntil = Date.now() + 260;
+        this.handleItemClick(downItemIdx);
+        return;
+      }
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const recent = this.velSamples.filter((s) => (now - s.t) <= 95);
+      this.velSamples = [];
+      const maxIdx = Math.max(0, this.items.length - 1);
+      if (recent.length > 0) {
+        let weighted = 0;
+        let wSum = 0;
+        for (let i = 0; i < recent.length; i++) { weighted += recent[i].v * (i + 1); wSum += (i + 1); }
+        const relVel = clampNum((weighted / Math.max(1, wSum)) * 0.92, -2.2, 2.2);
+        if (Math.abs(relVel) >= 0.055 && this.pos >= 0 && this.pos <= maxIdx) {
+          this.vel = relVel;
+          this.targetPos = null;
+        } else {
+          this.vel = 0;
+          this.targetPos = clampNum(Math.round(this.pos), 0, maxIdx);
+        }
+      } else {
+        this.vel = 0;
+        this.targetPos = clampNum(Math.round(this.pos), 0, maxIdx);
+      }
+      this.renderFrame();
+      this.ensureTick();
+    }
+
+    moveDot(cx, cy, show) {
+      if (!this.dotEl || !this.vpEl) return;
+      let r = this._vpRect;
+      if (!r && this.vpEl.getBoundingClientRect) { r = this.vpEl.getBoundingClientRect(); this._vpRect = r; }
+      if (!r) return;
+      const dx = Math.round(cx - r.left);
+      const dy = Math.round(cy - r.top);
+      this.dotEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) translate(-50%, -50%) scale(${show ? 1 : 0.6})`;
+      this.dotEl.classList?.toggle?.('is-visible', Boolean(show));
+    }
+
+    requestFrameRender() {
+      if (this.destroyed || this._renderRaf) return;
+      const rafFn = this.win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (!rafFn) { this.renderFrame(); return; }
+      this._renderRaf = rafFn(() => { this._renderRaf = 0; if (!this.destroyed) this.renderFrame(); });
+    }
+
+    renderFrame() {
+      const maxIdx = Math.max(0, this.items.length - 1);
+      const centerIdx = clampNum(Math.round(this.pos), 0, maxIdx);
+      if (centerIdx !== this.lastIdx && this.items[centerIdx]) {
+        this.lastIdx = centerIdx;
+        this.updatePill(this.items[centerIdx]);
+      }
+      const targetAngle = clampNum(this.vel * 38 * this.prefs.tilt, -28, 28);
+      this.arrowAngle += (targetAngle - this.arrowAngle) * 0.24;
+      if (Math.abs(this.arrowAngle) < 0.05) this.arrowAngle = 0;
+      if (this.arrowEl) {
+        const flip = this.lang === 'ar' ? 'scaleX(-1) ' : '';
+        this.arrowEl.style.transform = `${flip}rotate(${this.arrowAngle.toFixed(2)}deg)`;
+      }
+      if (this.pillEl) this.pillEl.classList?.toggle?.('is-scrolling', Math.abs(this.vel) > 0.07 || this.dragging);
+
+      for (let i = 0; i < this.nodes.length; i++) {
+        const dist = i - this.pos;
+        const absD = Math.abs(dist);
+        const n = this.nodes[i];
+        const st = this._nodeStates[i] || (this._nodeStates[i] = { visible: null, selected: null, transform: '', opacity: '', filter: '' });
+        const isSel = i === centerIdx;
+        if (st.selected !== isSel) {
+          st.selected = isSel;
+          n.setAttribute?.('aria-selected', isSel ? 'true' : 'false');
+          n.classList?.toggle?.('is-focused', isSel);
+        }
+        if (absD > 4.2) {
+          if (st.visible !== false) { st.visible = false; n.style.display = 'none'; }
+          continue;
+        }
+        if (st.visible !== true) { st.visible = true; n.style.display = 'flex'; }
+        const y = dist * this.prefs.rowH;
+        const scale = Math.max(0.68, 1 - absD * 0.085);
+        const op = Math.max(0.08, 1 - absD * 0.27);
+        const blur = absD < 0.14 ? 0 : Math.min(4.8, Math.pow(absD, 1.15) * this.prefs.blur);
+        const rotX = clampNum(-dist * 10, -34, 34);
+        const nextTransform = `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+        const nextOpacity = op.toFixed(3);
+        const nextFilter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none';
+        if (st.transform !== nextTransform) { st.transform = nextTransform; n.style.transform = nextTransform; }
+        if (st.opacity !== nextOpacity) { st.opacity = nextOpacity; n.style.opacity = nextOpacity; }
+        if (st.filter !== nextFilter) { st.filter = nextFilter; n.style.filter = nextFilter; }
+      }
+    }
+
+    needsAnimation() {
+      if (this.destroyed || this.dragging) return false;
+      if (this.targetPos !== null) return true;
+      const maxIdx = Math.max(0, this.items.length - 1);
+      if (this.pos < -0.004 || this.pos > maxIdx + 0.004) return true;
+      if (Math.abs(this.vel) >= 0.006) return true;
+      if (Math.abs(Math.round(this.pos) - this.pos) >= 0.004) return true;
+      if (Math.abs(this.arrowAngle) >= 0.05) return true;
+      return false;
+    }
+
+    ensureTick() {
+      if (this.destroyed || this.raf || !this.needsAnimation()) return;
+      this.scheduleTick();
+    }
+
+    scheduleTick() {
+      if (this.destroyed || this.raf) return;
+      const rafFn = this.win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (!rafFn) return;
+      this.raf = rafFn(() => { this.raf = 0; this.tick(); });
+    }
+
+    tick() {
+      if (this.destroyed) return;
+      const maxIdx = Math.max(0, this.items.length - 1);
+      if (!this.dragging) {
+        if (this.targetPos !== null) {
+          const diff = this.targetPos - this.pos;
+          this.vel = diff * 0.20;
+          this.pos += this.vel;
+          if (Math.abs(diff) < 0.006) { this.pos = this.targetPos; this.vel = 0; this.targetPos = null; }
+        } else {
+          this.pos += this.vel;
+          this.vel *= this.prefs.damp;
+          if (this.pos < 0) { this.pos += (0 - this.pos) * 0.25; this.vel *= 0.6; }
+          else if (this.pos > maxIdx) { this.pos += (maxIdx - this.pos) * 0.25; this.vel *= 0.6; }
+          else if (Math.abs(this.vel) < 0.045) {
+            const snap = Math.round(this.pos);
+            this.pos += (snap - this.pos) * 0.22;
+            if (Math.abs(snap - this.pos) < 0.004 && Math.abs(this.vel) < 0.006) { this.pos = snap; this.vel = 0; }
+          }
+        }
+      }
+      this.renderFrame();
+      if (this.needsAnimation()) this.scheduleTick();
+    }
+
+    bind() {
+      if (this.cardEl) {
+        this.cardEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') { e.preventDefault?.(); e.stopPropagation?.(); this.onClose({ reason: 'escape' }); }
+        });
+      }
+      if (this.qEl) {
+        this.qEl.addEventListener('click', (e) => e?.stopPropagation?.());
+        this.qEl.addEventListener('input', (e) => { this.query = e.target?.value || ''; this.refresh(); });
+        this.qEl.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape') this.handleKeydown(e);
+        });
+      }
+      if (this.chipsEl) {
+        this.chipsEl.addEventListener('click', (e) => {
+          e?.stopPropagation?.();
+          const btn = e.target?.closest?.('.ag-pw-chip');
+          if (!btn) return;
+          const curItem = this.getCurrentItem();
+          this.group = btn.getAttribute('data-grp') || 'all';
+          this.chipsEl.querySelectorAll?.('.ag-pw-chip')?.forEach((x) => x.classList?.toggle?.('is-active', x === btn));
+          this.refresh(curItem?.code || this.lang);
+        });
+      }
+      if (this.pillEl) {
+        this.pillEl.addEventListener('pointerdown', (e) => e?.stopPropagation?.());
+        this.pillEl.addEventListener('click', (e) => { e?.stopPropagation?.(); this.confirm(); });
+      }
+      if (this.okEl) this.okEl.addEventListener('click', (e) => { e?.stopPropagation?.(); this.confirm(); });
+      if (this.cancelEl) this.cancelEl.addEventListener('click', (e) => { e?.stopPropagation?.(); this.onClose({ reason: 'cancel' }); });
+      if (this.closeEl) this.closeEl.addEventListener('click', (e) => { e?.stopPropagation?.(); this.onClose({ reason: 'close' }); });
+
+      if (this.vpEl) {
+        this.vpEl.addEventListener('wheel', (e) => {
+          e.preventDefault?.();
+          this.targetPos = null;
+          this.vel = clampNum(this.vel + ((Number(e.deltaY) || 0) / Math.max(24, this.prefs.rowH)) * 0.24, -2.6, 2.6);
+          this.ensureTick();
+        }, { passive: false });
+
+        this.vpEl.addEventListener('pointerdown', (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          if (e.target?.closest?.('.ag-pw-float-pill')) return;
+          e.preventDefault?.();
+          this.dragging = true;
+          this.dragMoved = false;
+          this._hasPointerCapture = false;
+          if (this.vpEl.getBoundingClientRect) this._vpRect = this.vpEl.getBoundingClientRect();
+          const hitItemEl = e.target?.closest?.('.ag-pw-item');
+          const rawIdx = hitItemEl?.getAttribute?.('data-wheel-index');
+          this._downItemIdx = (rawIdx !== null && rawIdx !== undefined && rawIdx !== '') ? Number(rawIdx) : null;
+          this.activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+          this.targetPos = null;
+          this.vel = 0;
+          this.velSamples = [];
+          this.startY = Number(e.clientY) || 0;
+          this.lastY = Number(e.clientY) || 0;
+          this.lastMoveTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+          this.vpEl.classList?.add?.('is-dragging');
+          try { this.vpEl.focus?.({ preventScroll: true }); } catch { }
+          this.detachWindowDragListeners();
+          const targetWin = this.win || this.doc;
+          if (targetWin && typeof targetWin.addEventListener === 'function') {
+            this._winMoveHandler = (ev) => this.handlePointerMove(ev);
+            this._winUpHandler = (ev) => this.handlePointerEnd(ev);
+            targetWin.addEventListener('pointermove', this._winMoveHandler);
+            targetWin.addEventListener('pointerup', this._winUpHandler);
+            targetWin.addEventListener('pointercancel', this._winUpHandler);
+          }
+          this.moveDot(Number(e.clientX) || 0, Number(e.clientY) || 0, true);
+        });
+        this.vpEl.addEventListener('pointermove', (e) => this.handlePointerMove(e));
+        this.vpEl.addEventListener('pointerup', (e) => this.handlePointerEnd(e));
+        this.vpEl.addEventListener('pointercancel', (e) => this.handlePointerEnd(e));
+        this.vpEl.addEventListener('keydown', (e) => this.handleKeydown(e));
+      }
+    }
+
+    destroy() {
+      this.destroyed = true;
+      this.dragging = false;
+      this._vpRect = null;
+      this.detachWindowDragListeners();
+      const cafFn = this.win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+      if (this.raf && cafFn) { try { cafFn(this.raf); } catch { } }
+      if (this._renderRaf && cafFn) { try { cafFn(this._renderRaf); } catch { } }
+      this.raf = 0;
+      this._renderRaf = 0;
+    }
+  }
+
+  let activeStandaloneLangWheelClose = null;
+
+  function openLanguageWheelPopover(opts = {}) {
+    const doc = opts.doc || (typeof document !== 'undefined' ? document : null);
+    const win = opts.win || (typeof window !== 'undefined' ? window : null);
+    if (!doc || typeof doc.createElement !== 'function') return null;
+    if (typeof activeStandaloneLangWheelClose === 'function') {
+      try { activeStandaloneLangWheelClose({ restoreFocus: false }); } catch { }
+    }
+    const triggerEl = opts.triggerEl || null;
+    const theme = opts.theme === 'light' ? 'light' : 'dark';
+    const rootNode = (triggerEl && typeof triggerEl.getRootNode === 'function') ? triggerEl.getRootNode() : null;
+    const mountHost = (rootNode && rootNode !== doc && typeof rootNode.appendChild === 'function')
+      ? rootNode
+      : (doc.body || doc.documentElement);
+    if (!mountHost || typeof mountHost.appendChild !== 'function') return null;
+
+    ensurePlanRedesignStyles(mountHost === doc.body ? doc.head : mountHost, doc);
+    const box = doc.createElement('div');
+    box.className = 'ag-plan-wheel-floating';
+    box.setAttribute('data-plan-wheel-overlay', 'language');
+    box.setAttribute('data-theme', theme);
+    box.setAttribute('data-ag-plugin-i18n', 'true');
+
+    const rect = (triggerEl && typeof triggerEl.getBoundingClientRect === 'function')
+      ? triggerEl.getBoundingClientRect()
+      : { left: 48, right: 260, top: 80, bottom: 112 };
+    const vw = Number(win?.innerWidth) || 1280;
+    const vh = Number(win?.innerHeight) || 800;
+    const popW = Math.min(376, vw - 24);
+    const popH = 446;
+    const preferRightAlign = rect.left + popW > vw - 12 && rect.right - popW >= 12;
+    const left = clampNum(preferRightAlign ? (rect.right - popW) : rect.left, 12, Math.max(12, vw - popW - 12));
+    const topBelow = rect.bottom + 6;
+    const topAbove = rect.top - popH - 6;
+    const top = (topBelow + popH <= vh - 12)
+      ? Math.max(12, topBelow)
+      : (topAbove >= 12 ? topAbove : clampNum(topBelow, 12, Math.max(12, vh - popH - 12)));
+    box.style.left = `${Math.round(left)}px`;
+    box.style.top = `${Math.round(top)}px`;
+    mountHost.appendChild(box);
+
+    let pointerStartedInside = false;
+    let suppressOutsideClickUntil = 0;
+    let wheelInst = null;
+    let closed = false;
+
+    const isInside = (ev) => {
+      const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : [];
+      if (path.includes(box)) return true;
+      if (triggerEl && (path.includes(triggerEl) || ev?.target === triggerEl)) return true;
+      return Boolean(ev?.target && box.contains && box.contains(ev.target));
+    };
+
+    const onDocPointerDown = (ev) => { pointerStartedInside = isInside(ev); };
+    const onDocPointerUp = () => {
+      if (pointerStartedInside) suppressOutsideClickUntil = Date.now() + 260;
+      pointerStartedInside = false;
+    };
+    const onDocClick = (ev) => {
+      if (closed || pointerStartedInside || Date.now() < suppressOutsideClickUntil || wheelInst?.dragging) return;
+      if (!isInside(ev)) close({ restoreFocus: false });
+    };
+    const onDocKeydown = (ev) => {
+      if (!closed && ev.key === 'Escape') close({ restoreFocus: true });
+    };
+
+    const close = (closeOpts = {}) => {
+      if (closed) return;
+      closed = true;
+      if (activeStandaloneLangWheelClose === close) activeStandaloneLangWheelClose = null;
+      try { doc.removeEventListener('pointerdown', onDocPointerDown, true); } catch { }
+      try { doc.removeEventListener('pointerup', onDocPointerUp, true); } catch { }
+      try { doc.removeEventListener('pointercancel', onDocPointerUp, true); } catch { }
+      try { doc.removeEventListener('click', onDocClick); } catch { }
+      try { doc.removeEventListener('keydown', onDocKeydown); } catch { }
+      try { wheelInst?.destroy?.(); } catch { }
+      try { box.remove(); } catch { }
+      try { opts.onClose?.(closeOpts); } catch { }
+      if (closeOpts.restoreFocus !== false && triggerEl && typeof triggerEl.focus === 'function') {
+        try { triggerEl.focus({ preventScroll: true }); } catch { try { triggerEl.focus(); } catch { } }
+      }
+    };
+
+    doc.addEventListener('pointerdown', onDocPointerDown, true);
+    doc.addEventListener('pointerup', onDocPointerUp, true);
+    doc.addEventListener('pointercancel', onDocPointerUp, true);
+    doc.addEventListener('click', onDocClick);
+    doc.addEventListener('keydown', onDocKeydown);
+
+    wheelInst = new LanguageBlurWheel(box, {
+      doc,
+      win,
+      currentLang: opts.currentLang || opts.lang || 'zh-CN',
+      panelLanguages: opts.panelLanguages,
+      t: opts.t,
+      title: opts.title,
+      onClose: () => close({ restoreFocus: true }),
+      onSelect: (code, item) => {
+        close({ restoreFocus: true });
+        try { opts.onSelect?.(code, item); } catch { }
+      }
+    });
+    activeStandaloneLangWheelClose = close;
+    try { wheelInst.vpEl?.focus?.({ preventScroll: true }); } catch { }
+    return { wheel: wheelInst, box, close };
   }
 
   // ==================== 8. 价格胶囊 60fps 三种变换动效引擎 ====================
@@ -4203,6 +5143,12 @@
     getLocalizedCurrencyName,
     stripEmojiFlags,
     renderRegionFlagSvg,
+    LANGUAGE_FLAG_CODE_MAP,
+    LANGUAGE_WHEEL_META,
+    LANGUAGE_WHEEL_GROUP_ORDER,
+    resolveLanguageFlagCode,
+    renderLanguageFlagSvg,
+    getLanguageWheelCatalog,
     normalizePlanUiPrefs,
     getLatestPlanUiPrefs,
     resolveVisualTierMeta,
@@ -4221,6 +5167,8 @@
     buildPlanRedesignCss,
     ensurePlanRedesignStyles,
     PlanBlurWheel,
+    LanguageBlurWheel,
+    openLanguageWheelPopover,
     createPriceCapsuleAnimator,
     createPlanPageRedesignController
   };
