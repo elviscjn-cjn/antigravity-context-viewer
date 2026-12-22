@@ -5251,9 +5251,10 @@ function createHostSettingsController(deps = {}) {
     else if (stage === 'downloading') detailText = t('update.downloading');
     else if (stage === 'downloaded') detailText = t('update.doneLiveSynced', { ver: targetVer });
     else if (stage === 'pending_restart') {
+      const pendingKey = upd.deferredOnExit ? 'update.doneDeferredExit' : 'update.doneDisk';
       detailText = snap.hostSupportsRestart
-        ? t('update.doneDisk', { ver: targetVer })
-        : `${t('update.doneDisk', { ver: targetVer })} ${t('client.restart.hostNotSupported')}`;
+        ? t(pendingKey, { ver: targetVer })
+        : `${t(pendingKey, { ver: targetVer })} ${t('client.restart.hostNotSupported')}`;
     } else if (stage === 'active') detailText = t('update.doneHotFull', { ver: targetVer });
     else if (stage === 'error') detailText = t('update.failStatus', { err: snap.errorText || t('msg.unknownErr') });
     else if (stage === 'latest') detailText = t('update.latestBody', { ver: frontendVer });

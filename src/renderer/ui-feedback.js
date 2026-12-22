@@ -95,7 +95,7 @@ const {
     'rect[data-step-idx]',
     'circle[data-step-idx]',
     '.om-trace-bar',
-    'svg rect',
+    'svg rect:not(.om-qa-hit-rect):not([data-qa-inspect])',
     'svg circle',
     '.heat-cell',
     '.heat-dot',
@@ -154,7 +154,7 @@ const {
       `${scopePrefix}.wb-t:active`,
       `${scopePrefix}.sgd.fsp-seg:active`,
       `${scopePrefix}canvas.overlay:active`,
-      `${scopePrefix}svg rect:active`,
+      `${scopePrefix}svg rect:not(.om-qa-hit-rect):not([data-qa-inspect]):active`,
       `${scopePrefix}svg circle:active`
     ].join(',\n');
     const switchRowHoverTargets = [

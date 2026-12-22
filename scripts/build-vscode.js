@@ -28,6 +28,7 @@ const VSCODE_RUNTIME_FILES = [
   'local-api.js',
   'meter-collector.js',
   'meter-core.js',
+  'meter-star-badge.js',
   'meter-accounts.js',
   'meter-quota-autostart.js',
   'meter-webhook.js',

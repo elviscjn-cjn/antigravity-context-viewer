@@ -21580,7 +21580,24 @@
 
     .fsp-fb { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 6px; min-height: 32px; height: auto; padding: 4px 8px; overflow: visible; }
     .fsp-fb[data-fsp-idle="true"] { flex-wrap: nowrap; }
+    .fsp-root[data-fsp-w="sm"] .fsp-fb[data-fsp-idle="true"],
     .fsp-root[data-fsp-w="xs"] .fsp-fb[data-fsp-idle="true"] { flex-wrap: wrap; }
+    :is(#fsp-root, .fsp-root):is([data-fsp-w="sm"], [data-fsp-w="xs"]) .fsp-card .hd > :is(.st, .st-ttl, h2) {
+      flex: 0 1 auto;
+      min-width: 48px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :is(#fsp-root, .fsp-root):is([data-fsp-w="sm"], [data-fsp-w="xs"]) .fsp-card .hd > .chips {
+      flex: 0 2 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    :is(#fsp-root, .fsp-root):is([data-fsp-w="sm"], [data-fsp-w="xs"]) .fsp-card .hd > :is(.ib, .hbtn, .tsum) {
+      flex: none;
+    }
     .fsp-qbox {
       position: relative;
       flex: 1 1 220px;
@@ -23873,6 +23890,7 @@
   top: 0;
   z-index: 9999;
   pointer-events: none;
+  box-sizing: border-box;
   width: 244px;
   padding: 9px 11px 10px;
   border-radius: 10px;
@@ -24669,10 +24687,9 @@ body.agp-b-dragging * {
   max-width: 280px;
   white-space: pre-line;
   opacity: 0;
-  transform: translateY(3px);
-  transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+  transition: opacity 120ms var(--ease);
 }
-.agp-b-tip-05.on { opacity: 1; transform: none; }
+.agp-b-tip-05.on { opacity: 1; }
 
 /* Card 06 浮卡 */
 .agp-b-tip-06 {
@@ -26080,6 +26097,7 @@ body.agp-b-dragging * {
   top: 0;
   z-index: 2147483000;
   pointer-events: none;
+  box-sizing: border-box;
   width: 264px;
   padding: 9px 11px 10px;
   border-radius: 10px;
@@ -29454,6 +29472,7 @@ body.agp-b-dragging * {
   top: 0;
   z-index: var(--z-tip);
   pointer-events: none;
+  box-sizing: border-box;
   width: 248px;
   padding: 9px 11px 10px;
   border-radius: 10px;

@@ -2482,11 +2482,14 @@ function applyTheme(opts = {}) {
   cancelDeferredThemeSubQueues();
   deferredThemeSeq += 1;
   // Step 2: Update accent contrast tokens against freshly computed surface tokens
-  syncHostAccentCssVar({ force: Boolean(surfaceSync.changed || themeChanged || pendingThemeFanout) });
+  const needsFanout = Boolean(surfaceSync.changed || themeChanged || pendingThemeFanout || opts?.forceFanout);
+  syncHostAccentCssVar({ force: needsFanout });
   // Step 3: Single-source-of-truth fanout to all child hosts & controllers
   pendingThemeFanout = false;
   pendingObserverCommitAfterTransition = false;
-  fanoutThemeToAllSurfaces(activeTheme);
+  if (needsFanout) {
+    fanoutThemeToAllSurfaces(activeTheme);
+  }
   applyHeatmapPalette();
   syncSwatchAndResetButtons();
   if (themeChanged) refreshActiveChartViews();
@@ -2813,10 +2816,18 @@ let overlayMediaCleanup = null;
 const overlaySyncTimers = [];
 try {
   if (typeof MutationObserver !== 'undefined' && document.body) {
+    const stripInternalThemeObserverClasses = (rawClassName) => String(rawClassName || '')
+      .split(/\s+/)
+      .filter((cls) => cls
+        && !cls.startsWith('ag-dynbg-')
+        && cls !== 'ag-page-hidden'
+        && cls !== 'agp-b-dragging'
+        && cls !== 'ag-mp-native-probing')
+      .join(' ');
     const readHostThemeAttrSig = () => {
       const de = document.documentElement;
       const bd = document.body;
-      return `${de?.className || ''}|${de?.getAttribute?.('data-theme') || ''}|${de?.getAttribute?.('data-agy-theme') || ''}|${bd?.className || ''}|${bd?.getAttribute?.('data-theme') || ''}|${bd?.getAttribute?.('data-agy-theme') || ''}`;
+      return `${stripInternalThemeObserverClasses(de?.className)}|${de?.getAttribute?.('data-theme') || ''}|${de?.getAttribute?.('data-agy-theme') || ''}|${stripInternalThemeObserverClasses(bd?.className)}|${bd?.getAttribute?.('data-theme') || ''}|${bd?.getAttribute?.('data-agy-theme') || ''}`;
     };
     lastObservedHostThemeSig = readHostThemeAttrSig();
     let lastObservedDynBgActive = Boolean(document.documentElement?.classList?.contains?.('ag-dynbg-active'));
