@@ -85,6 +85,15 @@ const {
     return null;
   }
 
+  function resolveQuickPortalHelper() {
+    if (typeof globalThis !== 'undefined' && globalThis.AGQuickIssuePrPortal) return globalThis.AGQuickIssuePrPortal;
+    if (typeof window !== 'undefined' && window.AGQuickIssuePrPortal) return window.AGQuickIssuePrPortal;
+    if (typeof require === 'function') {
+      try { return require('./quick-issue-pr-portal.js'); } catch { }
+    }
+    return null;
+  }
+
   function nsT(key, vars, fallback) {
     if (typeof t === 'function') {
       var res = t(key, vars);
@@ -4171,7 +4180,7 @@ svg[hidden] {
 .ag-ac-restart-bar[hidden] {
   display: none !important;
 }
-` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (resolveStarBadgeHelper()?.buildStarBadgeCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
+` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (resolveStarBadgeHelper()?.buildStarBadgeCss?.() || '') + (resolveQuickPortalHelper()?.buildQuickPortalCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
   }
 
   function buildNativeSettingsPageHtml() {
@@ -4181,7 +4190,7 @@ svg[hidden] {
     <div class="ag-ns-title-wrap">
       <h1 id="ag-ns-title" class="ag-ns-title">Context Viewer</h1>
       <p id="ag-ns-subtitle" class="ag-ns-subtitle" data-i18n="hostSettings.subtitle">按功能分类浏览插件设置，或通过左侧搜索框直达任意开关与参数</p>
-    </div>
+    </div>` + (resolveQuickPortalHelper()?.buildQuickPortalSettingsBarHtml?.() || '') + `
   </header>
 
   <div class="ag-ns-flat-tabs-sticky">
@@ -9372,6 +9381,34 @@ svg[hidden] {
         }
       });
     }
+
+    var qpHelper = resolveQuickPortalHelper();
+    if (qpHelper && typeof qpHelper.initQuickPortalSettings === 'function') {
+      qpHelper.initQuickPortalSettings(root, {
+        t: typeof cbs.t === 'function' ? cbs.t : (typeof t === 'function' ? t : null),
+        getRuntimeMeta: typeof cbs.getQuickPortalRuntimeMeta === 'function' ? cbs.getQuickPortalRuntimeMeta : undefined,
+        onOpenIssue: function (url) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('quickPortalOpenIssue', { url: url });
+          else qpHelper.openExternalUrlSafe?.(url);
+        },
+        onOpenPr: function (url) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('quickPortalOpenPr', { url: url, target: 'contributing' });
+          else qpHelper.openExternalUrlSafe?.(url);
+        },
+        onOpenPrCompare: function (url) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('quickPortalOpenPr', { url: url, target: 'compare' });
+          else qpHelper.openExternalUrlSafe?.(url);
+        },
+        onOpenGuestbook: function (url) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('quickPortalOpenGuestbook', { url: url });
+          else qpHelper.openExternalUrlSafe?.(url);
+        },
+        onCopyAiPrompt: function (promptText) {
+          if (typeof cbs.onAction === 'function') return cbs.onAction('quickPortalCopyAiPrompt', { promptText: promptText });
+          return qpHelper.copyTextSafe?.(promptText);
+        }
+      });
+    }
   }
 
   // 太阳 / 月亮切换的粒子爆发：只动 transform 与 opacity；减少动态效果时不生成粒子
@@ -10753,6 +10790,14 @@ svg[hidden] {
         returnSource: starMeta.returnSource || null,
         oneClickStarAvailable: Boolean(starMeta.oneClickStarAvailable),
         detectedGithubUser: starMeta.detectedGithubUser || null
+      });
+    }
+
+    var qpHelper = resolveQuickPortalHelper();
+    if (qpHelper && typeof qpHelper.renderQuickPortalSettings === 'function') {
+      qpHelper.renderQuickPortalSettings(root, {
+        t: resolvedT,
+        runtimeMeta: status.quickPortalMeta || null
       });
     }
 

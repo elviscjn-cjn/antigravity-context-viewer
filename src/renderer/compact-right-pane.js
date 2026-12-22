@@ -8978,6 +8978,8 @@
       });
       footLeft.appendChild(refBtn);
       foot.appendChild(footLeft);
+      const communityStrip = mk('div', 'ag-cp-community-strip');
+      communityStrip.setAttribute('data-testid', 'ag-compact-community-strip');
       try {
         const starApi = (typeof globalThis !== 'undefined' && globalThis.AGStarFounderBadge)
           || (typeof window !== 'undefined' && window.AGStarFounderBadge)
@@ -8995,9 +8997,35 @@
               : null,
             onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } }
           });
-          if (starNode) foot.appendChild(starNode);
+          if (starNode) communityStrip.appendChild(starNode);
         }
       } catch { }
+      try {
+        const portalApi = (typeof globalThis !== 'undefined' && globalThis.AGQuickIssuePrPortal)
+          || (typeof window !== 'undefined' && window.AGQuickIssuePrPortal)
+          || (typeof require === 'function' ? (() => { try { return require('./quick-issue-pr-portal.js'); } catch { return null; } })() : null);
+        if (portalApi && typeof portalApi.buildCompactQuickPortalEl === 'function') {
+          const paneW = (() => {
+            try {
+              const r = mountedOverviewEl?.getBoundingClientRect?.() || rootEl?.getBoundingClientRect?.();
+              return r && Number.isFinite(r.width) && r.width > 0 ? r.width : 0;
+            } catch { return 0; }
+          })();
+          const portalNode = portalApi.buildCompactQuickPortalEl(doc, {
+            t: opts.translate,
+            containerWidth: paneW,
+            getRuntimeMeta: () => (typeof opts.getQuickPortalRuntimeMeta === 'function' ? (opts.getQuickPortalRuntimeMeta() || {}) : {}),
+            onOpenIssue: typeof opts.onOpenQuickIssue === 'function'
+              ? (url) => { try { opts.onOpenQuickIssue(url); } catch { } }
+              : undefined,
+            onOpenPr: typeof opts.onOpenQuickPr === 'function'
+              ? (url) => { try { opts.onOpenQuickPr(url); } catch { } }
+              : undefined
+          });
+          if (portalNode) communityStrip.appendChild(portalNode);
+        }
+      } catch { }
+      if (communityStrip.children.length > 0) foot.appendChild(communityStrip);
       partBottom.appendChild(foot);
       frag.appendChild(partTop);
       frag.appendChild(partBottom);
