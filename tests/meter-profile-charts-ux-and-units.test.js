@@ -191,9 +191,12 @@ test('1b. 极值与进位边界回归：999,999->1M、0.0034% 不抹零、1e-7% 
   assert.equal(fmt.pct(0), '0%');
   assert.equal(fmt.pct(-1e-11), '0%');
   assert.equal(fmt.pct(1e-7), '<0.01%', '极微非零值不得输出科学计数法 1e-7%');
+  assert.equal(fmt.pct(-1e-7), '>-0.01%', '极微负值不得误显为 -0.01%');
   assert.equal(fmt.pct(0.0034), '0.0034%');
   assert.equal(fmt.compactPct(0.0034), '0.0034%', 'compactPct 不得把非零 0.0034% 误抹成 0%');
   assert.equal(fmt.compactPct(1e-7), '<0.01%');
+  assert.match(qaSrc, /barePct\.startsWith\('<'\)/, 'formatAnnotated 应输出 <+0.01% 而非 +<0.01%');
+  assert.match(qaSrc, /rootNode\.activeElement/, 'onStageLeave 应支持 Shadow DOM activeElement 检测');
   for (const fn of [fmt.compactToken, fmt.compactTokens]) {
     assert.equal(fn(999_949), '999.9K');
     assert.equal(fn(999_999), '1M', '999,999 必须正确进位为 1M 而非 1000K');
@@ -444,8 +447,12 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
       const cum4HoverActive = hoverBar?.textContent?.trim() || '';
       firstPareto?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
       const cum4HoverRestored = hoverBar?.textContent?.trim() || '';
+      firstPareto?.focus?.();
       firstPareto?.dispatchEvent(new FocusEvent('focus', { bubbles: false }));
       const cum4FocusActive = hoverBar?.textContent?.trim() || '';
+      firstPareto?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      const cum4FocusAfterLeave = hoverBar?.textContent?.trim() || '';
+      firstPareto?.blur?.();
       firstPareto?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
       const cum4BlurRestored = hoverBar?.textContent?.trim() || '';
 
@@ -507,6 +514,7 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
         cum4HoverActive,
         cum4HoverRestored,
         cum4FocusActive,
+        cum4FocusAfterLeave,
         cum4BlurRestored,
         ubHtml
       };
@@ -563,6 +571,7 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
     assert.doesNotMatch(res.cum4HoverActive, /\.\d{3,}%/, 'cum_4 预览栏百分比不应出现 3 位以上小数');
     assert.equal(res.cum4HoverRestored, res.cum4DefaultHover, 'cum_4 移出后应恢复默认提示');
     assert.equal(res.cum4FocusActive, res.cum4HoverActive, 'cum_4 键盘 focus 应与 hover 对等更新预览栏');
+    assert.equal(res.cum4FocusAfterLeave, res.cum4FocusActive, 'cum_4 键盘聚焦状态下鼠标移出不得清空预览栏');
     assert.equal(res.cum4BlurRestored, res.cum4DefaultHover, 'cum_4 失焦后应恢复默认提示');
 
     // 7. 账单中心真实 DOM 大额 Token 统一 M 单位，精确值保留在 title

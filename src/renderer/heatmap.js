@@ -7384,7 +7384,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const msg = typeof textOrGetter === 'function' ? textOrGetter() : textOrGetter;
         if (msg) hoverBar.textContent = msg;
       };
-      const reset = () => { hoverBar.textContent = defaultHoverText; };
+      const reset = (ev) => {
+        if (ev?.type === 'mouseleave') {
+          const root = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
+          const activeEl = (root && root.activeElement) || doc.activeElement;
+          if (activeEl === el) return;
+        }
+        hoverBar.textContent = defaultHoverText;
+      };
       el.addEventListener('mouseenter', show);
       el.addEventListener('mouseleave', reset);
       el.addEventListener('focus', show);
@@ -13609,21 +13616,40 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     // 6. 明细槽位（每天/每月：当日明细；每周：周 7 日明细；今年：月度明细）
     frag.appendChild(detailSlot);
 
+    const computeClassicDefaultScroll = (el, ratio) => {
+      const sw = Number(el?.scrollWidth) || 0;
+      if (!sw) return 0;
+      const r = Number.isFinite(ratio) ? ratio : 1;
+      if (r >= 0.999) return sw;
+      const cw = Number(el?.clientWidth) || 0;
+      const todayPx = Math.round(sw * Math.max(0, Math.min(1, r)));
+      if (cw > 0 && todayPx > cw - 16) {
+        return Math.max(0, Math.min(sw - cw, todayPx - cw + 24));
+      }
+      return 0;
+    };
+
     const previousGrid = isClassicDay && wrap.querySelector?.('[data-om-v-classic-scroll]');
     const previousAnchor = previousGrid?.getAttribute?.('data-om-scroll-anchor') || null;
     const previousScroll = previousGrid?.hasAttribute?.('data-om-scroll-pending') ? null : previousGrid?.scrollLeft;
-    const scrollAnchor = (win.winEnd && win.today && win.winEnd.getTime() > win.today.getTime()) ? 'start' : 'end';
+    const winSpanMs = (win.winEnd && win.winStart)
+      ? Math.max(86400000, (win.winEnd.getTime() - win.winStart.getTime()) + 86400000)
+      : 364 * 86400000;
+    const todayRatio = (!win.winEnd || !win.today || win.winEnd.getTime() <= win.today.getTime())
+      ? 1
+      : Math.max(0, Math.min(1, ((win.today.getTime() - win.winStart.getTime()) + 86400000) / winSpanMs));
+    const scrollAnchor = todayRatio < 0.999 ? 'start' : 'end';
     wrap.replaceChildren(frag);
     if (isClassicDay) {
       stageEl.setAttribute('data-om-scroll-anchor', scrollAnchor);
-      // Left-aligned first-year windows (winEnd > today) start at scrollLeft = 0 so active data
-      // on the left is never scrolled off-screen on narrow panels; trailing windows anchor right.
+      stageEl.setAttribute('data-om-scroll-ratio', todayRatio.toFixed(4));
+      // Keep the user's manual scroll position across mode changes. On initial paint,
+      // anchor trailing windows at the right edge and left-aligned first-year windows
+      // so today stays visible without scrolling active data off-screen or exposing future blanks.
       if (previousScroll != null && previousAnchor === scrollAnchor) {
         stageEl.scrollLeft = previousScroll;
-      } else if (scrollAnchor === 'start') {
-        stageEl.scrollLeft = 0;
       } else if (stageEl.scrollWidth) {
-        stageEl.scrollLeft = stageEl.scrollWidth;
+        stageEl.scrollLeft = computeClassicDefaultScroll(stageEl, todayRatio);
       } else {
         stageEl.setAttribute('data-om-scroll-pending', 'true');
       }
@@ -13637,7 +13663,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         if (st.disposed) return;
         const pending = wrap.querySelector?.('[data-om-scroll-pending]');
         if (pending?.scrollWidth) {
-          pending.scrollLeft = pending.getAttribute('data-om-scroll-anchor') === 'start' ? 0 : pending.scrollWidth;
+          const ratioAttr = Number(pending.getAttribute('data-om-scroll-ratio'));
+          const ratio = Number.isFinite(ratioAttr) ? ratioAttr : (pending.getAttribute('data-om-scroll-anchor') === 'start' ? 0 : 1);
+          const sw = Number(pending.scrollWidth) || 0;
+          const cw = Number(pending.clientWidth) || 0;
+          if (ratio >= 0.999) {
+            pending.scrollLeft = sw;
+          } else {
+            const todayPx = Math.round(sw * Math.max(0, Math.min(1, ratio)));
+            pending.scrollLeft = (cw > 0 && todayPx > cw - 16)
+              ? Math.max(0, Math.min(sw - cw, todayPx - cw + 24))
+              : 0;
+          }
           pending.removeAttribute('data-om-scroll-pending');
         }
         const prevW = st.lastContainerWidth;

@@ -599,7 +599,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     if (!Number.isFinite(n)) return '—';
     const abs = Math.abs(n);
     if (abs < 1e-9) return isolate('0%');
-    if (abs < 0.0001) return isolate((n < 0 ? '-' : '<') + '0.01%');
+    if (abs < 0.0001) return isolate((n < 0 ? '>-' : '<') + '0.01%');
     if (abs < 0.01) return isolate(n.toFixed(4).replace(/\.?0+$/, '') + '%');
     if (abs >= 1000) return isolate(Number(n.toFixed(1)) + '%');
     return isolate(Number(n.toFixed(2)) + '%');
@@ -2061,6 +2061,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         }
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
+          keyboardFocusIdx = i;
+          cross.setAttribute('data-kb-focus', 'true');
+          cross.setAttribute('stroke-width', '1.8');
           inspect(i);
           return;
         }
@@ -2113,8 +2116,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       scheduleHoverInspect(Math.max(0, Math.min(last, rawIdx)));
     };
 
+    const rootNode = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
     const onStageLeave = () => {
-      if (keyboardFocusIdx !== null && targets.includes(doc.activeElement)) {
+      const activeEl = (rootNode && rootNode.activeElement) || doc.activeElement;
+      if (keyboardFocusIdx !== null && targets.includes(activeEl)) {
         inspect(keyboardFocusIdx);
         return;
       }
@@ -2133,7 +2138,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       } catch { }
     }
 
-    const rootNode = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
     const dismissTargets = new Set();
     if (rootNode && typeof rootNode.addEventListener === 'function') dismissTargets.add(rootNode);
     if (doc && typeof doc.addEventListener === 'function') dismissTargets.add(doc);
@@ -2635,7 +2639,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const est = metaOrFlags?.estimated || metaOrFlags?.hasEstimated;
       const rst = metaOrFlags?.resetCrossed || metaOrFlags?.hasReset;
       const barePct = pct(val).replace(/[\u2066\u2069]/g, '');
-      return (est ? '≈ ' : '') + isolate('+' + barePct) + (rst ? ' · ' + t('reset') : '');
+      const signedPct = barePct.startsWith('<')
+        ? ('<+' + barePct.slice(1))
+        : (barePct.startsWith('>') ? barePct : ('+' + barePct));
+      return (est ? '≈ ' : '') + isolate(signedPct) + (rst ? ' · ' + t('reset') : '');
     };
     const rulerTitle = (rawLabel) => {
       const rangeStr = omQuotaIsolateMath('10% – 10000%', st.lang);
@@ -3206,6 +3213,7 @@ function omQuotaActivityStyles() {
     .om-qa-point { transition:r 140ms ease, stroke-width 140ms ease }
     .om-qa-point.is-active { stroke:var(--om-hm-m-card, #141418); stroke-width:1.6 }
     .om-qa-point-halo { opacity:.22; transition:opacity 140ms ease }
+    .om-qa-crosshair[data-kb-focus="true"] { stroke:color-mix(in srgb, var(--om-hm-text, #ececef) 78%, transparent) }
 
     .om-qa-tooltip {
       position:absolute; top:0; left:0; z-index:20; pointer-events:none;
