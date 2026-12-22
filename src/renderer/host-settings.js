@@ -5262,8 +5262,13 @@ function createHostSettingsController(deps = {}) {
 
     const btnCheck = findElInPage('ag-hs-btn-check-update');
     if (btnCheck) {
-      btnCheck.disabled = stage === 'checking' || stage === 'downloading';
-      btnCheck.textContent = stage === 'checking' ? t('update.checkingTitle') : t('hostSettings.btn.check');
+      const isChecking = stage === 'checking';
+      btnCheck.disabled = isChecking || stage === 'downloading';
+      btnCheck.classList?.toggle?.('is-busy', isChecking);
+      const nextLabel = isChecking ? t('update.checkingTitle') : t('hostSettings.btn.check');
+      const btnCheckLabel = findElInPage('ag-hs-btn-check-update-label');
+      if (btnCheckLabel) btnCheckLabel.textContent = nextLabel;
+      else btnCheck.textContent = nextLabel;
     }
     const btnApply = findElInPage('ag-hs-btn-apply-update');
     if (btnApply) {

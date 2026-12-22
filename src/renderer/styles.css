@@ -2109,6 +2109,21 @@
       white-space: nowrap
     }
 
+    .overflow-item-ico {
+      width: 14px;
+      height: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .overflow-item-ico svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+    }
+
     .overflow-item-dot {
       width: 4px;
       height: 4px;

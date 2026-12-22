@@ -22147,26 +22147,26 @@
   // 统一定制下拉组件控制器 (国家 / 订阅地区 / 币种 / 增强 Select)
   // =========================================================================
   const COUNTRY_OPTIONS = [
-    { value: '未知', label: '🌐 未设置 / 自动', labelTw: '🌐 未設定 / 自動', labelEn: '🌐 Auto / Unset', code: 'AUTO', aliases: ['自动', '未知', 'none', 'auto'] },
-    { value: 'US 美国', label: '🇺🇸 US 美国', labelTw: '🇺🇸 US 美國', labelEn: '🇺🇸 US United States', code: 'US', aliases: ['美国', '美国 (US)', 'united states', 'usa', 'us'] },
-    { value: 'JP 日本', label: '🇯🇵 JP 日本', labelTw: '🇯🇵 JP 日本', labelEn: '🇯🇵 JP Japan', code: 'JP', aliases: ['日本', '日本 (JP)', 'japan', 'jp'] },
-    { value: 'KR 韩国', label: '🇰🇷 KR 韩国', labelTw: '🇰🇷 KR 韓國', labelEn: '🇰🇷 KR South Korea', code: 'KR', aliases: ['韩国', '韩国 (KR)', 'korea', 'south korea', 'kr'] },
-    { value: 'TW 中国台湾', label: '🇹🇼 TW 中国台湾', labelTw: '🇹🇼 TW 中國台灣', labelEn: '🇹🇼 TW Taiwan', code: 'TW', aliases: ['台湾', '中国台湾 (TW)', 'taiwan', 'tw'] },
-    { value: 'HK 中国香港', label: '🇭🇰 HK 中国香港', labelTw: '🇭🇰 HK 中國香港', labelEn: '🇭🇰 HK Hong Kong', code: 'HK', aliases: ['香港', '中国香港 (HK)', 'hong kong', 'hk'] },
-    { value: 'EU 欧洲', label: '🇪🇺 EU 欧洲', labelTw: '🇪🇺 EU 歐洲', labelEn: '🇪🇺 EU Europe', code: 'EU', aliases: ['欧洲', '欧洲 (EU)', 'europe', 'eu'] },
-    { value: 'UK 英国', label: '🇬🇧 UK 英国', labelTw: '🇬🇧 UK 英國', labelEn: '🇬🇧 UK United Kingdom', code: 'UK', aliases: ['英国', '英国 (UK)', 'united kingdom', 'uk', 'gb', 'britain'] },
-    { value: 'AU 澳大利亚', label: '🇦🇺 AU 澳大利亚', labelTw: '🇦🇺 AU 澳洲', labelEn: '🇦🇺 AU Australia', code: 'AU', aliases: ['澳大利亚', '澳大利亚 (AU)', '澳洲', 'australia', 'au'] },
-    { value: 'SG 新加坡', label: '🇸🇬 SG 新加坡', labelTw: '🇸🇬 SG 新加坡', labelEn: '🇸🇬 SG Singapore', code: 'SG', aliases: ['新加坡', '新加坡 (SG)', 'singapore', 'sg'] },
-    { value: 'CA 加拿大', label: '🇨🇦 CA 加拿大', labelTw: '🇨🇦 CA 加拿大', labelEn: '🇨🇦 CA Canada', code: 'CA', aliases: ['加拿大', '加拿大 (CA)', 'canada', 'ca'] },
-    { value: 'IN 印度', label: '🇮🇳 IN 印度', labelTw: '🇮🇳 IN 印度', labelEn: '🇮🇳 IN India', code: 'IN', aliases: ['印度', '印度 (IN)', 'india', 'in'] },
-    { value: 'TR 土耳其', label: '🇹🇷 TR 土耳其', labelTw: '🇹🇷 TR 土耳其', labelEn: '🇹🇷 TR Turkey', code: 'TR', aliases: ['土耳其', '土耳其 (TR)', 'turkey', 'tr'] },
-    { value: 'BR 巴西', label: '🇧🇷 BR 巴西', labelTw: '🇧🇷 BR 巴西', labelEn: '🇧🇷 BR Brazil', code: 'BR', aliases: ['巴西', '巴西 (BR)', 'brazil', 'br'] },
-    { value: 'EG 埃及', label: '🇪🇬 EG 埃及', labelTw: '🇪🇬 EG 埃及', labelEn: '🇪🇬 EG Egypt', code: 'EG', aliases: ['埃及', '埃及 (EG)', 'egypt', 'eg'] },
-    { value: 'DE 德国', label: '🇩🇪 DE 德国', labelTw: '🇩🇪 DE 德國', labelEn: '🇩🇪 DE Germany', code: 'DE', aliases: ['德国', '德国 (DE)', 'germany', 'de'] },
-    { value: 'NG 尼日利亚', label: '🇳🇬 NG 尼日利亚', labelTw: '🇳🇬 NG 奈及利亞', labelEn: '🇳🇬 NG Nigeria', code: 'NG', aliases: ['尼日利亚', '尼日利亚 (NG)', 'nigeria', 'ng'] },
-    { value: 'PH 菲律宾', label: '🇵🇭 PH 菲律宾', labelTw: '🇵🇭 PH 菲律賓', labelEn: '🇵🇭 PH Philippines', code: 'PH', aliases: ['菲律宾', '菲律宾 (PH)', 'philippines', 'ph'] },
-    { value: 'MY 马来西亚', label: '🇲🇾 MY 马来西亚', labelTw: '🇲🇾 MY 馬來西亞', labelEn: '🇲🇾 MY Malaysia', code: 'MY', aliases: ['马来西亚', '马来西亚 (MY)', 'malaysia', 'my'] },
-    { value: 'CN 中国大陆', label: '🇨🇳 CN 中国大陆', labelTw: '🇨🇳 CN 中國大陸', labelEn: '🇨🇳 CN China Mainland', code: 'CN', aliases: ['中国大陆', '中国大陆 (CN)', '中国', 'china', 'cn'] }
+    { value: '未知', label: '未设置 / 自动', labelTw: '未設定 / 自動', labelEn: 'Auto / Unset', code: 'AUTO', aliases: ['自动', '未知', 'none', 'auto'] },
+    { value: 'US 美国', label: 'US 美国', labelTw: 'US 美國', labelEn: 'US United States', code: 'US', aliases: ['美国', '美国 (US)', 'united states', 'usa', 'us'] },
+    { value: 'JP 日本', label: 'JP 日本', labelTw: 'JP 日本', labelEn: 'JP Japan', code: 'JP', aliases: ['日本', '日本 (JP)', 'japan', 'jp'] },
+    { value: 'KR 韩国', label: 'KR 韩国', labelTw: 'KR 韓國', labelEn: 'KR South Korea', code: 'KR', aliases: ['韩国', '韩国 (KR)', 'korea', 'south korea', 'kr'] },
+    { value: 'TW 中国台湾', label: 'TW 中国台湾', labelTw: 'TW 中國台灣', labelEn: 'TW Taiwan', code: 'TW', aliases: ['台湾', '中国台湾 (TW)', 'taiwan', 'tw'] },
+    { value: 'HK 中国香港', label: 'HK 中国香港', labelTw: 'HK 中國香港', labelEn: 'HK Hong Kong', code: 'HK', aliases: ['香港', '中国香港 (HK)', 'hong kong', 'hk'] },
+    { value: 'EU 欧洲', label: 'EU 欧洲', labelTw: 'EU 歐洲', labelEn: 'EU Europe', code: 'EU', aliases: ['欧洲', '欧洲 (EU)', 'europe', 'eu'] },
+    { value: 'UK 英国', label: 'UK 英国', labelTw: 'UK 英國', labelEn: 'UK United Kingdom', code: 'UK', aliases: ['英国', '英国 (UK)', 'united kingdom', 'uk', 'gb', 'britain'] },
+    { value: 'AU 澳大利亚', label: 'AU 澳大利亚', labelTw: 'AU 澳洲', labelEn: 'AU Australia', code: 'AU', aliases: ['澳大利亚', '澳大利亚 (AU)', '澳洲', 'australia', 'au'] },
+    { value: 'SG 新加坡', label: 'SG 新加坡', labelTw: 'SG 新加坡', labelEn: 'SG Singapore', code: 'SG', aliases: ['新加坡', '新加坡 (SG)', 'singapore', 'sg'] },
+    { value: 'CA 加拿大', label: 'CA 加拿大', labelTw: 'CA 加拿大', labelEn: 'CA Canada', code: 'CA', aliases: ['加拿大', '加拿大 (CA)', 'canada', 'ca'] },
+    { value: 'IN 印度', label: 'IN 印度', labelTw: 'IN 印度', labelEn: 'IN India', code: 'IN', aliases: ['印度', '印度 (IN)', 'india', 'in'] },
+    { value: 'TR 土耳其', label: 'TR 土耳其', labelTw: 'TR 土耳其', labelEn: 'TR Turkey', code: 'TR', aliases: ['土耳其', '土耳其 (TR)', 'turkey', 'tr'] },
+    { value: 'BR 巴西', label: 'BR 巴西', labelTw: 'BR 巴西', labelEn: 'BR Brazil', code: 'BR', aliases: ['巴西', '巴西 (BR)', 'brazil', 'br'] },
+    { value: 'EG 埃及', label: 'EG 埃及', labelTw: 'EG 埃及', labelEn: 'EG Egypt', code: 'EG', aliases: ['埃及', '埃及 (EG)', 'egypt', 'eg'] },
+    { value: 'DE 德国', label: 'DE 德国', labelTw: 'DE 德國', labelEn: 'DE Germany', code: 'DE', aliases: ['德国', '德国 (DE)', 'germany', 'de'] },
+    { value: 'NG 尼日利亚', label: 'NG 尼日利亚', labelTw: 'NG 奈及利亞', labelEn: 'NG Nigeria', code: 'NG', aliases: ['尼日利亚', '尼日利亚 (NG)', 'nigeria', 'ng'] },
+    { value: 'PH 菲律宾', label: 'PH 菲律宾', labelTw: 'PH 菲律賓', labelEn: 'PH Philippines', code: 'PH', aliases: ['菲律宾', '菲律宾 (PH)', 'philippines', 'ph'] },
+    { value: 'MY 马来西亚', label: 'MY 马来西亚', labelTw: 'MY 馬來西亞', labelEn: 'MY Malaysia', code: 'MY', aliases: ['马来西亚', '马来西亚 (MY)', 'malaysia', 'my'] },
+    { value: 'CN 中国大陆', label: 'CN 中国大陆', labelTw: 'CN 中國大陸', labelEn: 'CN China Mainland', code: 'CN', aliases: ['中国大陆', '中国大陆 (CN)', '中国', 'china', 'cn'] }
   ];
 
   const CURRENCY_OPTIONS = [
@@ -22642,7 +22642,7 @@
           if (!exists && typeof document.createElement === 'function') {
             const opt = document.createElement('option');
             opt.value = countryText;
-            opt.textContent = '🌐 ' + normC;
+            opt.textContent = normC;
             directCountrySel.appendChild?.(opt);
           }
         }
@@ -39289,7 +39289,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       ${t('settings.proxy.resPort')}: ${portLabel}<br>
       ${t('settings.proxy.resNet')}: ${d.internetReachable ? t('settings.proxy.resOnline') : t('settings.proxy.resOffline')}<br>
       ${t('settings.proxy.resModel')}: ${t('settings.proxy.resPending')}
-      ${detailText ? `<br><span style="color:${detailColor}">⚠️ ${detailText}</span>` : ''}
+      ${detailText ? `<br><span style="color:${detailColor}">${detailText}</span>` : ''}
     `;
   }
 
@@ -41527,7 +41527,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           val: Number(ps.actualPricePaid).toFixed(2),
           cny: cnyPart,
           cycle: resolvedCycleLabel,
-          exp: ps.isExpired ? ' · ⚠️' : ''
+          exp: ps.isExpired ? t('cost.expiredTag') : ''
         });
       } else {
         subLine.textContent = t('cost.subUnknown');
@@ -56119,7 +56119,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           <span id="hover-wrap" class="sr-only"><span id="hover-extra"></span></span>
         </button>
         <button id="badge-speed" class="ag-unit" type="button" aria-label="${t('badge.speed.aria')}" aria-expanded="false">
-          <span id="badge-speed-icon" class="speed-icon" aria-hidden="true">⚡</span>
+          <span id="badge-speed-icon" class="speed-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 1.8 4.2 8.8h3.7L6.8 14.2l5-7H8.1l1.1-5.4Z"></path></svg></span>
           <span id="badge-speed-wait-svg" class="speed-wait-svg" hidden aria-hidden="true">
             <svg class="ag-hourglass-svg" viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3.2 2.2h7.6M3.2 11.8h7.6M4 2.2c0 2.5 3 4.2 3 4.8s-3 2.3-3 4.8M10 2.2c0 2.5-3 4.2-3 4.8s3 2.3 3 4.8" opacity="0.88" />
@@ -61299,7 +61299,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const overflowSpeedVal = el('overflow-speed-val');
     const topBolt = el('badge-speed-icon');
     if (topBolt) topBolt.style.color = activeColor;
-    if (topBolt && evalRes.badge?.glyph) topBolt.textContent = evalRes.badge.glyph;
+    if (topBolt && evalRes.badge?.glyph && !topBolt.innerHTML?.includes('<svg')) topBolt.textContent = evalRes.badge.glyph;
 
     const isCompact = state.layoutMode === 'compact';
     const shortSampleText = t('session.speed.shortSampleBadge');
@@ -61384,7 +61384,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     syncTimingDiagFoldUi();
     const cardBolt = el('speed-summary-bolt');
     if (cardBolt) cardBolt.style.color = activeColor;
-    if (cardBolt && evalRes.badge?.glyph) cardBolt.textContent = evalRes.badge.glyph;
+    if (cardBolt && evalRes.badge?.glyph && !cardBolt.innerHTML?.includes('<svg')) cardBolt.textContent = evalRes.badge.glyph;
 
     const spBadge = el('speed-badge');
     const spAvgLabel = el('speed-avg-label');

@@ -8,10 +8,10 @@
   </svg>
 </button>
 
-<!-- hide 模式下轻量边缘唤醒按钮 -->
+  <!-- hide 模式下轻量边缘唤醒按钮 -->
 <button id="badge-dock-wake" class="ag-unit ag-dock-wake" type="button" hidden aria-label="唤醒插件菜单与设置"
   data-i18n-aria="settings.dock.wakeAria" title="顶栏已隐藏 · 点击打开快捷菜单或恢复显示"
-  data-i18n-title="settings.dock.wakeTitle">◔</button>
+  data-i18n-title="settings.dock.wakeTitle"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"></circle><path d="M8 2.5V8l3.9 3.9"></path></svg></button>
 
 <!-- 独立页面模式返回按钮 -->
 <button id="btn-dock-page-back" class="ag-unit ag-dock-page-back" type="button" hidden aria-label="返回聊天"
@@ -32,36 +32,36 @@
   <div id="ctx-tip-detail" class="ctx-tip-detail" data-i18n="tip.detail.loading">正在读取当前会话上下文用量…</div>
 </div>
 
-<!-- 紧凑面板切换选择器（悬停圆形入口或点击省略号展开） -->
+  <!-- 紧凑面板切换选择器（悬停圆形入口或点击省略号展开） -->
 <div id="overflow-menu" hidden role="menu" aria-label="切换统计面板" data-i18n-aria="overflow.panelSwitcherAria">
   <button id="overflow-quota-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="quota">
-    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span>◔</span><span
+    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span class="overflow-item-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"></circle><path d="M8 2.5V8l3.9 3.9"></path></svg></span><span
         data-i18n="overflow.quota">模型额度</span></span>
     <span id="overflow-quota-val" class="overflow-item-val">--</span>
   </button>
   <button id="overflow-context-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="context">
-    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span>💬</span><span
+    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span class="overflow-item-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.8A1.8 1.8 0 0 1 4.3 2h7.4a1.8 1.8 0 0 1 1.8 1.8v5.2a1.8 1.8 0 0 1-1.8 1.8H6.6L3.4 13.4v-2.6h-.1a1.8 1.8 0 0 1-.8-1.5V3.8Z"></path></svg></span><span
         data-i18n="overflow.context">当前上下文</span></span>
     <span id="overflow-context-val" class="overflow-item-val">--%</span>
   </button>
   <button id="overflow-context-detail-btn" class="overflow-item" type="button" role="menuitem"
     data-picker-target="context_detail">
-    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span>📈</span><span
+    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span class="overflow-item-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 11.5 6.2 7.8l2.6 2.6 4.7-4.9"></path><path d="M10.4 5.5h3.1v3.1"></path></svg></span><span
         data-i18n="overflow.contextDetail">上下文详情与历史</span></span>
     <span id="overflow-context-detail-val" class="overflow-item-val">--</span>
   </button>
   <button id="overflow-tokens-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="tokens">
     <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span
-        class="token-fire-dot">📊</span><span data-i18n="overflow.tokens">Token 累计用量</span></span>
+        class="token-fire-dot overflow-item-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13V8.8M8 13V3.8M12.5 13V6.5"></path></svg></span><span data-i18n="overflow.tokens">Token 累计用量</span></span>
     <span id="overflow-tokens-val" class="overflow-item-val">--</span>
   </button>
   <button id="overflow-cache-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="cache">
-    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span>💾</span><span
+    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span class="overflow-item-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="8" cy="4.2" rx="4.8" ry="1.9"></ellipse><path d="M3.2 4.2v3.6c0 1.05 2.15 1.9 4.8 1.9s4.8-.85 4.8-1.9V4.2"></path><path d="M3.2 7.8v3.6c0 1.05 2.15 1.9 4.8 1.9s4.8-.85 4.8-1.9V7.8"></path></svg></span><span
         data-i18n="overflow.cacheHit">缓存命中率</span></span>
     <span id="overflow-cache-val" class="overflow-item-val">--</span>
   </button>
   <button id="overflow-requests-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="requests">
-    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span>🧾</span><span
+    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span class="overflow-item-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h2.6l1.7-4.2 3.2 8.4 1.8-4.2H14"></path></svg></span><span
         data-i18n="overflow.requests">实时请求明细</span></span>
     <span id="overflow-requests-val" class="overflow-item-val">--</span>
   </button>
@@ -72,7 +72,7 @@
   </button>
   <button id="overflow-show-orb-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="show_orb"
     hidden>
-    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span>◎</span><span
+    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span class="overflow-item-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"></circle><circle cx="8" cy="8" r="2"></circle></svg></span><span
         data-i18n="overflow.showRadialOrb">显示悬浮圆球</span></span>
     <span id="overflow-show-orb-val" class="overflow-item-val" data-i18n="overflow.showRadialOrbAction">恢复</span>
   </button>
@@ -194,9 +194,12 @@
 <section id="panel" class="ag-panel" hidden aria-label="会话与上下文详情" data-i18n-aria="panel.ctx.aria">
   <div class="panel-header-bar">
     <div class="panel-title">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2.5 3.8A1.8 1.8 0 0 1 4.3 2h7.4a1.8 1.8 0 0 1 1.8 1.8v5.2a1.8 1.8 0 0 1-1.8 1.8H6.6L3.4 13.4v-2.6h-.1a1.8 1.8 0 0 1-.8-1.5V3.8Z"></path>
+      </svg>
       <span class="panel-title-text" style="font-size:13px;font-weight:450;color:var(--ag-text-primary)"
         data-i18n="panel.ctx.title" title="Antigravity Context Viewer" data-i18n-title="panel.ctx.fullName"
-        aria-label="Antigravity Context Viewer" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
+        aria-label="Antigravity Context Viewer" data-i18n-aria="panel.ctx.fullName">当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
       <button id="btn-panel-switch-compact" class="panel-mode-switch-btn" type="button"
@@ -288,19 +291,19 @@
           <div id="settings-quick-nav-group" class="ctx-segmented ctx-seg-wrap"
             style="display:flex;gap:3px;flex:1;justify-content:flex-end">
             <button class="ctx-seg-btn active" type="button" data-nav-target="ui-slim-prefs-card"
-              data-i18n="settings.nav.appearance">🎨 外观与停靠</button>
+              data-i18n="settings.nav.appearance">外观与停靠</button>
             <button class="ctx-seg-btn" type="button" data-nav-target="settings-models-card"
-              data-i18n="settings.nav.models">🧠 模型设置</button>
+              data-i18n="settings.nav.models">模型设置</button>
             <button class="ctx-seg-btn" type="button" data-nav-target="settings-accounts-card"
-              data-i18n="settings.nav.accounts">👤 账号切号</button>
+              data-i18n="settings.nav.accounts">账号切号</button>
             <button class="ctx-seg-btn" type="button" data-nav-target="enhance-preset-card"
-              data-i18n="settings.nav.preset">✨ 推荐配置</button>
+              data-i18n="settings.nav.preset">推荐配置</button>
             <button class="ctx-seg-btn" type="button" data-nav-target="rehydrate-hook-card"
-              data-i18n="settings.nav.rehydrate">🧠 压缩与恢复</button>
+              data-i18n="settings.nav.rehydrate">压缩与恢复</button>
             <button class="ctx-seg-btn" type="button" data-nav-target="proxy-notun-drawer"
-              data-i18n="settings.nav.proxy">🌐 免 TUN 代理</button>
+              data-i18n="settings.nav.proxy">免 TUN 代理</button>
             <button class="ctx-seg-btn" type="button" data-nav-target="settings-about-update-card"
-              data-i18n="settings.nav.update">📦 版本通道</button>
+              data-i18n="settings.nav.update">版本通道</button>
           </div>
         </div>
 
@@ -664,7 +667,7 @@
                   title="点击在系统默认浏览器中打开原作者帖子" data-i18n-title="models.credit.authorTitle"
                   data-i18n="models.credit.author">原作者帖子 (Linux.do @23375) ↗</a>
                 <button id="btn-copy-unlock-link" class="unlock-copy-link-btn" type="button" title="复制原作者帖子链接"
-                  data-i18n-title="models.credit.copyTitle" data-i18n="models.credit.copy">📋 复制链接</button>
+                  data-i18n-title="models.credit.copyTitle" data-i18n="models.credit.copy">复制链接</button>
               </div>
               <span class="unlock-adapter-note" data-i18n="models.credit.adapter">本项目负责 Node.js 适配与集成</span>
             </div>
@@ -680,7 +683,7 @@
         <!-- 0. 插件外观、停靠位置与顶栏偏好 -->
         <div class="ctx-settings-card ctx-slim-prefs" id="ui-slim-prefs-card">
           <div class="ctx-settings-card-hdr">
-            <div class="ctx-settings-card-title" data-i18n="settings.appearance.title">🎨 外观、停靠位置与顶栏偏好</div>
+            <div class="ctx-settings-card-title" data-i18n="settings.appearance.title">外观、停靠位置与顶栏偏好</div>
           </div>
 
           <!-- 分组 1 · 看板打开方式 -->
@@ -936,7 +939,7 @@
                 </div>
                 <div class="ctx-prefs-row-ctl">
                   <button id="btn-panel-palette" class="unlock-btn unlock-btn-secondary ctx-prefs-action" type="button"
-                    data-i18n="settings.palette.openBtn">🎨 调色与外观</button>
+                    data-i18n="settings.palette.openBtn">调色与外观</button>
                 </div>
               </div>
             </div>
@@ -968,7 +971,7 @@
         <div class="ctx-settings-card" id="settings-accounts-card">
           <div id="quota-accounts-section" class="quota-accounts-section settings-accounts-embedded">
             <div class="quota-subsec-header">
-              <span class="quota-subsec-title" data-i18n="accounts.panelTitle">👤 多账号切换与阈值自动切号</span>
+              <span class="quota-subsec-title" data-i18n="accounts.panelTitle">多账号切换与阈值自动切号</span>
               <div class="quota-subsec-actions">
                 <button id="btn-acct-import-current" class="switch-pill-btn" type="button"
                   data-i18n="accounts.importCurrent">导入当前</button>
@@ -1065,7 +1068,7 @@
         <!-- 2. 一键推荐配置与总览（默认不自动应用，需用户预览勾选并确认） -->
         <div class="ctx-settings-card" id="enhance-preset-card">
           <div class="ctx-settings-card-hdr">
-            <div class="ctx-settings-card-title" data-i18n="enhance.preset.title">✨ 一键推荐配置（按需勾选预览）</div>
+            <div class="ctx-settings-card-title" data-i18n="enhance.preset.title">一键推荐配置（按需勾选预览）</div>
             <span id="enhance-global-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
           </div>
           <div class="ctx-settings-card-desc" data-i18n="enhance.preset.desc">
@@ -1139,8 +1142,7 @@
         <!-- 2. 客户端界面语言与品牌标题 (Antigravity 本身) -->
         <div class="ctx-settings-card" id="client-brand-lang-card">
           <div class="ctx-settings-card-hdr">
-            <div class="ctx-settings-card-title" data-i18n="settings.clientLang.title">🖥️ 客户端界面语言与品牌（Antigravity 本身）
-            </div>
+            <div class="ctx-settings-card-title" data-i18n="settings.clientLang.title">客户端界面语言与品牌（Antigravity 本身）</div>
             <span id="chinese-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
           </div>
           <div id="chinese-status-desc" class="ctx-settings-card-desc" data-i18n="settings.clientLang.detecting">
@@ -1175,7 +1177,7 @@
         <!-- 3. 回答与工具使用规则 (原防幻觉档位) 与自动中文标题 -->
         <div class="ctx-settings-card" id="enhance-prompt-card">
           <div class="ctx-settings-card-hdr">
-            <div class="ctx-settings-card-title" data-i18n="enhance.prompt.title">🧠 回答与工具使用规则</div>
+            <div class="ctx-settings-card-title" data-i18n="enhance.prompt.title">回答与工具使用规则</div>
             <span id="enhance-prompt-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
           </div>
           <!-- 第一层：默认可见的白话说明 -->
@@ -1301,7 +1303,7 @@
         <!-- 4. 改善 AGY 有损压缩 (Post-Compact Rehydration Hook) -->
         <div class="ctx-settings-card" id="rehydrate-hook-card">
           <div class="ctx-settings-card-hdr">
-            <div class="ctx-settings-card-title" data-i18n="rehydrate.card.title">🩹 改善 AGY 有损压缩</div>
+            <div class="ctx-settings-card-title" data-i18n="rehydrate.card.title">改善 AGY 有损压缩</div>
             <span id="rehydrate-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
           </div>
           <div class="ctx-plain-help"
@@ -1372,7 +1374,7 @@
                       rel="noopener noreferrer" class="unlock-author-link" role="link" tabindex="0"
                       data-i18n="rehydrate.credit.author">AGY Harness Hook Tricks ↗</a>
                     <button id="btn-copy-rehydrate-link" class="unlock-copy-link-btn" type="button"
-                      data-i18n="models.credit.copy">📋 复制链接</button>
+                      data-i18n="models.credit.copy">复制链接</button>
                   </div>
                   <span class="unlock-adapter-note" data-i18n="rehydrate.credit.adapter">MIT 独立实现 · 仅需标准库 Python
                     3.10+</span>
@@ -1415,7 +1417,7 @@
         <div class="tech-drawer" id="proxy-notun-drawer">
           <button id="btn-toggle-proxy" class="drawer-trigger" aria-expanded="false" type="button">
             <span class="drawer-trigger-left">
-              <span data-i18n="settings.proxy.title">🌐 免 TUN 网络直连（本地代理）</span>
+              <span data-i18n="settings.proxy.title">免 TUN 网络直连（本地代理）</span>
               <span id="proxy-badge" class="key-pill pill-muted" style="margin-left:6px;font-size:10.5px;"
                 data-i18n="settings.common.reading">读取中…</span>
             </span>
@@ -1447,7 +1449,7 @@
               </div>
               <div class="unlock-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button id="btn-test-proxy" class="unlock-btn unlock-btn-secondary" type="button"
-                  data-i18n="settings.proxy.testBtn">🔍 测试代理连通性</button>
+                  data-i18n="settings.proxy.testBtn">测试代理连通性</button>
                 <button id="btn-save-proxy-config" class="unlock-btn unlock-btn-secondary" type="button" hidden
                   data-i18n="mod.proxy.btnSave">保存代理设置</button>
                 <button id="btn-toggle-proxy-module" class="unlock-btn unlock-btn-primary" type="button"
@@ -1463,8 +1465,7 @@
         <!-- 6. 面板背景与指标颜色自定义 -->
         <div class="tech-drawer">
           <button id="btn-toggle-colors" class="drawer-trigger" aria-expanded="false" type="button">
-            <span class="drawer-trigger-left"><span data-i18n="settings.colors.title">🎨
-                指标与背景颜色自定义（默认跟随主题）</span></span>
+            <span class="drawer-trigger-left"><span data-i18n="settings.colors.title">指标与背景颜色自定义（默认跟随主题）</span></span>
             <span id="color-drawer-arrow" class="drawer-arrow" data-i18n="drawer.expandSettings">▼ 展开设置</span>
           </button>
           <div id="color-drawer-body" class="drawer-body" style="display:none;">
@@ -1583,7 +1584,7 @@
         <!-- 7. 版本更新与项目链接 -->
         <div class="ctx-settings-card" id="settings-about-update-card">
           <div class="ctx-settings-card-hdr">
-            <div class="ctx-settings-card-title" data-i18n="settings.aboutUpdate.channelTitle">🔄 版本更新通道与设置</div>
+            <div class="ctx-settings-card-title" data-i18n="settings.aboutUpdate.channelTitle">版本更新通道与设置</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;font-size:11px">
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--ag-text-secondary)">
@@ -1733,7 +1734,7 @@
         <dd style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap">
           <span id="p-det-name" style="display:none" data-i18n="plan.tier.pending">待识别</span>
           <select id="direct-tier-select" aria-label="套餐规格与档位覆盖" data-i18n-aria="plan.tier.aria" style="display:none">
-            <option value="auto" data-i18n="plan.tier.auto">✨ 自动检测</option>
+            <option value="auto" data-i18n="plan.tier.auto">自动检测</option>
             <option value="free" data-i18n="plan.tier.free">免费版</option>
             <option value="plus" data-i18n="plan.tier.plus">Google AI Plus</option>
             <option value="pro" data-i18n="plan.tier.pro">Google AI Pro</option>
@@ -1749,8 +1750,7 @@
             <div id="direct-tier-trigger" class="ag-dropdown-trigger" tabindex="0"
               title="套餐规格与档位覆盖 · 可手动指定 5x 或 20x 档位或自动检测" data-i18n-title="plan.tier.title">
               <span id="direct-tier-label" class="ag-dropdown-label"
-                style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-i18n="plan.tier.auto">✨
-                自动检测</span>
+                style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-i18n="plan.tier.auto">自动检测</span>
               <div class="ag-dropdown-arrow">
                 <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.5"
                   stroke-linecap="round" stroke-linejoin="round">
@@ -1772,33 +1772,33 @@
           <span id="p-det-country" style="display:none" data-i18n="common.unknown">未知</span>
           <select id="direct-country-select" aria-label="账号所在地区 · 仅本地记录" data-i18n-aria="plan.form.countryLabel"
             style="display:none">
-            <option value="未知">🌐 未设置 / 自动</option>
-            <option value="US 美国">🇺🇸 US 美国</option>
-            <option value="JP 日本">🇯🇵 JP 日本</option>
-            <option value="KR 韩国">🇰🇷 KR 韩国</option>
-            <option value="TW 中国台湾">🇹🇼 TW 中国台湾</option>
-            <option value="HK 中国香港">🇭🇰 HK 中国香港</option>
-            <option value="EU 欧洲">🇪🇺 EU 欧洲</option>
-            <option value="UK 英国">🇬🇧 UK 英国</option>
-            <option value="AU 澳大利亚">🇦🇺 AU 澳大利亚</option>
-            <option value="SG 新加坡">🇸🇬 SG 新加坡</option>
-            <option value="CA 加拿大">🇨🇦 CA 加拿大</option>
-            <option value="IN 印度">🇮🇳 IN 印度</option>
-            <option value="TR 土耳其">🇹🇷 TR 土耳其</option>
-            <option value="BR 巴西">🇧🇷 BR 巴西</option>
-            <option value="EG 埃及">🇪🇬 EG 埃及</option>
-            <option value="DE 德国">🇩🇪 DE 德国</option>
-            <option value="NG 尼日利亚">🇳🇬 NG 尼日利亚</option>
-            <option value="PH 菲律宾">🇵🇭 PH 菲律宾</option>
-            <option value="MY 马来西亚">🇲🇾 MY 马来西亚</option>
-            <option value="CN 中国大陆">🇨🇳 CN 中国大陆</option>
+            <option value="未知">未设置 / 自动</option>
+            <option value="US 美国">US 美国</option>
+            <option value="JP 日本">JP 日本</option>
+            <option value="KR 韩国">KR 韩国</option>
+            <option value="TW 中国台湾">TW 中国台湾</option>
+            <option value="HK 中国香港">HK 中国香港</option>
+            <option value="EU 欧洲">EU 欧洲</option>
+            <option value="UK 英国">UK 英国</option>
+            <option value="AU 澳大利亚">AU 澳大利亚</option>
+            <option value="SG 新加坡">SG 新加坡</option>
+            <option value="CA 加拿大">CA 加拿大</option>
+            <option value="IN 印度">IN 印度</option>
+            <option value="TR 土耳其">TR 土耳其</option>
+            <option value="BR 巴西">BR 巴西</option>
+            <option value="EG 埃及">EG 埃及</option>
+            <option value="DE 德国">DE 德国</option>
+            <option value="NG 尼日利亚">NG 尼日利亚</option>
+            <option value="PH 菲律宾">PH 菲律宾</option>
+            <option value="MY 马来西亚">MY 马来西亚</option>
+            <option value="CN 中国大陆">CN 中国大陆</option>
           </select>
           <div id="direct-country-wrap" class="ag-dropdown-wrapper" style="flex:1;min-width:0;max-width:270px">
             <div id="direct-country-trigger" class="ag-dropdown-trigger" tabindex="0" title="仅作为本地显示记录，不修改实际 Google 账号"
               data-i18n-title="plan.country.title">
               <span id="direct-country-label" class="ag-dropdown-label"
-                style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-i18n="plan.country.auto">🌐 未设置 /
-                自动</span>
+                style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-i18n="plan.country.auto">未设置 /
+ 自动</span>
               <div class="ag-dropdown-arrow">
                 <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.5"
                   stroke-linecap="round" stroke-linejoin="round">
@@ -1821,7 +1821,7 @@
               data-i18n-title="plan.region.title">
               <span id="direct-region-label" class="ag-dropdown-label"
                 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
-                data-i18n="dropdown.regionUnknownShort">🌏 未知 · 点击选择订阅国家与币种</span>
+                data-i18n="dropdown.regionUnknownShort">未知 · 点击选择订阅国家与币种</span>
               <div class="ag-dropdown-arrow">
                 <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.5"
                   stroke-linecap="round" stroke-linejoin="round">
@@ -1925,7 +1925,7 @@
         <button id="btn-plan-detail-collapse" class="switch-pill-btn" type="button"
           style="padding:3px 10px;font-size:11px" data-i18n="plan.detail.toggleClose">详情收回 ▲</button>
         <button id="btn-edit-plan-custom" class="plan-edit-pill-btn" type="button">
-          <span style="font-size:12px">✎</span>
+          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.2 2.5a1.5 1.5 0 0 1 2.1 2.1l-7.6 7.6-2.9.8.8-2.9 7.6-7.6Z"></path></svg>
           <span data-i18n="plan.btn.editCustom">自定义订阅设置</span>
         </button>
       </div>
@@ -1992,25 +1992,25 @@
           <select id="select-custom-region-preset" aria-label="预设订阅国家与汇率" data-i18n-aria="plan.form.presetLabel"
             style="display:none">
             <option value="" data-i18n="plan.form.presetPlaceholder">选择预设地区 · 自动填入价格与汇率</option>
-            <option value="US">🇺🇸 US 美国 · $19.99/月 · ≈ ¥134.3</option>
-            <option value="KR">🇰🇷 KR 韩国 · ₩29,000/月 · ≈ ¥147.9</option>
-            <option value="HK">🇭🇰 HK 中国香港 · HK$158/月 · ≈ ¥135.4</option>
-            <option value="JP">🇯🇵 JP 日本 · ¥2,900/月 · ≈ ¥123.3</option>
-            <option value="TR">🇹🇷 TR 土耳其 · ₺869.99/月 · ≈ ¥115.7</option>
-            <option value="NG">🇳🇬 NG 尼日利亚 · ₦28,500/月 · ≈ ¥119.7</option>
-            <option value="TW">🇹🇼 TW 中国台湾 · NT$650/月 · ≈ ¥136.5</option>
-            <option value="PH">🇵🇭 PH 菲律宾 · ₱1,100/月 · ≈ ¥128.7</option>
-            <option value="IN">🇮🇳 IN 印度 · ₹1,950/月 · ≈ ¥148.2</option>
-            <option value="GB">🇬🇧 UK 英国 · £18.99/月 · ≈ ¥166.2</option>
-            <option value="EU">🇪🇺 EU 欧洲 · €21.99/月 · ≈ ¥165.4</option>
-            <option value="BR">🇧🇷 BR 巴西 · R$96.90/月 · ≈ ¥114.3</option>
-            <option value="SG">🇸🇬 SG 新加坡 · S$28.99/月 · ≈ ¥148.4</option>
-            <option value="CA">🇨🇦 CA 加拿大 · CA$26.99/月 · ≈ ¥131.7</option>
-            <option value="AU">🇦🇺 AU 澳大利亚 · A$32.99/月 · ≈ ¥146.8</option>
-            <option value="EG">🇪🇬 EG 埃及 · EGP 939.99/月 · ≈ ¥134.4</option>
-            <option value="MY">🇲🇾 MY 马来西亚 · RM 97.99/月 · ≈ ¥151.9</option>
-            <option value="CN">🇨🇳 CN 中国大陆 · ¥140/月</option>
-            <option value="custom" data-i18n="plan.form.presetCustom">✎ 自定义输入地区</option>
+            <option value="US">US 美国 · $19.99/月 · ≈ ¥134.3</option>
+            <option value="KR">KR 韩国 · ₩29,000/月 · ≈ ¥147.9</option>
+            <option value="HK">HK 中国香港 · HK$158/月 · ≈ ¥135.4</option>
+            <option value="JP">JP 日本 · ¥2,900/月 · ≈ ¥123.3</option>
+            <option value="TR">TR 土耳其 · ₺869.99/月 · ≈ ¥115.7</option>
+            <option value="NG">NG 尼日利亚 · ₦28,500/月 · ≈ ¥119.7</option>
+            <option value="TW">TW 中国台湾 · NT$650/月 · ≈ ¥136.5</option>
+            <option value="PH">PH 菲律宾 · ₱1,100/月 · ≈ ¥128.7</option>
+            <option value="IN">IN 印度 · ₹1,950/月 · ≈ ¥148.2</option>
+            <option value="GB">UK 英国 · £18.99/月 · ≈ ¥166.2</option>
+            <option value="EU">EU 欧洲 · €21.99/月 · ≈ ¥165.4</option>
+            <option value="BR">BR 巴西 · R$96.90/月 · ≈ ¥114.3</option>
+            <option value="SG">SG 新加坡 · S$28.99/月 · ≈ ¥148.4</option>
+            <option value="CA">CA 加拿大 · CA$26.99/月 · ≈ ¥131.7</option>
+            <option value="AU">AU 澳大利亚 · A$32.99/月 · ≈ ¥146.8</option>
+            <option value="EG">EG 埃及 · EGP 939.99/月 · ≈ ¥134.4</option>
+            <option value="MY">MY 马来西亚 · RM 97.99/月 · ≈ ¥151.9</option>
+            <option value="CN">CN 中国大陆 · ¥140/月</option>
+            <option value="custom" data-i18n="plan.form.presetCustom">自定义输入地区</option>
           </select>
           <div id="select-custom-region-preset-dropdown-wrap" class="ag-dropdown-wrapper ag-dropdown-compact"
             style="margin-bottom:4px">
@@ -2191,7 +2191,7 @@
         <!-- 1. 标题与范围标签 -->
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
           <span id="cost-card-title" style="font-size:12.5px;font-weight:450;color:var(--ag-text-primary)"
-            data-i18n="cost.title">💰 本期 API 参考金额</span>
+            data-i18n="cost.title">本期 API 参考金额</span>
           <span id="cost-period-tag" class="key-pill pill-muted" style="font-size:10px"
             data-i18n="cost.periodTag">本月自然月</span>
         </div>
@@ -2629,7 +2629,7 @@
       <!-- 二级交互折叠区（就近放置于面板 A 内部）：面板背景色 + 热力图 5 档色阶预设、5 档逐格独立自定义与两端插值自定义 -->
       <div class="tech-drawer" style="margin-top:2px">
         <button id="btn-toggle-token-colors" class="drawer-trigger" aria-expanded="false" type="button">
-          <span class="drawer-trigger-left"><span data-i18n="tokens.colors.title">🎨 热力图色阶与面板外观自定义（默认跟随主题）</span></span>
+          <span class="drawer-trigger-left"><span data-i18n="tokens.colors.title">热力图色阶与面板外观自定义（默认跟随主题）</span></span>
           <span id="token-color-drawer-arrow" class="drawer-arrow" data-i18n="drawer.expandSettings">▼ 展开设置</span>
         </button>
         <div id="token-color-drawer-body" class="drawer-body" style="display:none;">
@@ -2845,7 +2845,7 @@
 <div id="color-picker-popover" hidden role="dialog" aria-label="颜色选取器" data-i18n-aria="cp.title">
   <div class="cp-header">
     <div class="cp-title">
-      <span data-i18n="cp.title">🎨 颜色选取器</span>
+      <span data-i18n="cp.title">颜色选取器</span>
       <span id="cp-target-name" class="cp-target-lbl"></span>
     </div>
     <button id="cp-close" class="panel-icon-btn" type="button" aria-label="关闭颜色选取器"
@@ -2853,7 +2853,7 @@
   </div>
   <div class="cp-toolbar">
     <button id="cp-eyedropper" class="cp-eyedropper-btn" type="button" title="从屏幕吸取颜色"
-      data-i18n-title="cp.eyedropperTitle" data-i18n="cp.eyedropper">🖊 取色</button>
+      data-i18n-title="cp.eyedropperTitle"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.8 2.8 2.4 2.4a1.2 1.2 0 0 1 0 1.7l-1.3 1.3-2.4-2.4 1.3-1.3a1.2 1.2 0 0 1 1.7 0Z"></path><path d="M8.6 4.9 3.2 10.3l-.7 3.2 3.2-.7 5.4-5.4"></path></svg><span data-i18n="cp.eyedropper">取色</span></button>
     <div class="cp-presets" id="cp-presets">
       <button class="cp-preset-dot" type="button" data-cp-hex="#ef4444" style="background:#ef4444"
         title="#EF4444"></button>
@@ -2885,7 +2885,7 @@
       <span class="cp-fmt-lbl">HEX</span>
       <input id="cp-input-hex" class="cp-fmt-input" type="text" value="#652ab7" spellcheck="false" aria-label="HEX 色值输入"
         data-i18n-aria="cp.hexAria" />
-      <button id="cp-copy-hex" class="cp-copy-btn" type="button" title="复制 HEX" data-i18n-title="cp.copyHex">📋</button>
+      <button id="cp-copy-hex" class="cp-copy-btn" type="button" title="复制 HEX" data-i18n-title="cp.copyHex"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.2"></rect><path d="M3.8 10.5H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.8"></path></svg></button>
     </div>
     <details class="cp-advanced-formats">
       <summary class="cp-fmt-summary" data-i18n="cp.moreFormats">更多格式 (RGB / HSL)</summary>
@@ -2895,14 +2895,14 @@
           <input id="cp-input-rgb" class="cp-fmt-input" type="text" value="rgb(101, 42, 183)" spellcheck="false"
             aria-label="RGB 色值输入" data-i18n-aria="cp.rgbAria" />
           <button id="cp-copy-rgb" class="cp-copy-btn" type="button" title="复制 RGB"
-            data-i18n-title="cp.copyRgb">📋</button>
+            data-i18n-title="cp.copyRgb"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.2"></rect><path d="M3.8 10.5H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.8"></path></svg></button>
         </div>
         <div class="cp-row">
           <span class="cp-fmt-lbl">HSL</span>
           <input id="cp-input-hsl" class="cp-fmt-input" type="text" value="hsl(265, 63%, 44%)" spellcheck="false"
             aria-label="HSL 色值输入" data-i18n-aria="cp.hslAria" />
           <button id="cp-copy-hsl" class="cp-copy-btn" type="button" title="复制 HSL"
-            data-i18n-title="cp.copyHsl">📋</button>
+            data-i18n-title="cp.copyHsl"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.2"></rect><path d="M3.8 10.5H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.8"></path></svg></button>
         </div>
       </div>
     </details>
@@ -2920,7 +2920,7 @@
   <div class="update-pop-hdr">
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:450;font-size:12px;color:var(--ag-text-primary)"
-        data-i18n="update.title">🚀 检查更新</span>
+        data-i18n="update.title">检查更新</span>
       <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.60</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
@@ -2952,8 +2952,12 @@
 <section id="panel-quota" class="ag-panel ag-panel-flex" hidden aria-label="模型额度看板" data-i18n-aria="quota.panel.aria">
   <div class="panel-header-bar">
     <div class="panel-title">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.5"></circle>
+        <path d="M8 2.5V8l3.9 3.9"></path>
+      </svg>
       <span class="panel-title-text" style="font-size:13px;font-weight:500;color:var(--ag-text-primary)"
-        data-i18n="quota.panel.title">◔ 模型额度看板</span>
+        data-i18n="quota.panel.title">模型额度看板</span>
       <span id="quota-plan-tier-pill" class="key-pill pill-muted" hidden></span>
       <span id="quota-updated-meta" class="quota-header-updated">
         <span data-i18n="quota.board.updatedLabel">上次更新</span>
