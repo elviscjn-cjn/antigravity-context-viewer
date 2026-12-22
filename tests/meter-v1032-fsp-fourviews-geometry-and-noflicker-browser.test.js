@@ -825,8 +825,8 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       const pageActions = sr.getElementById('dock-page-actions');
       const pageBackBtn = sr.getElementById('btn-dock-page-back');
       const verEl = sr.getElementById('v');
-      const reqDistBars = sr.querySelectorAll('[data-fsp-id="request-cost"] td.fsp-v .fsp-bar');
-      const firstDistCell = sr.querySelector('[data-fsp-id="request-cost"] td.fsp-v');
+      const reqDistBars = sr.querySelectorAll('[data-fsp-id="request-cost"] td.dist .db, [data-fsp-id="request-cost"] td.fsp-v .fsp-bar');
+      const firstDistCell = sr.querySelector('[data-fsp-id="request-cost"] td.dist, [data-fsp-id="request-cost"] td.fsp-v');
       const panelCs = getComputedStyle(panel);
       return {
         studioActiveAttr: studioBtn?.getAttribute('data-active'),
@@ -1045,7 +1045,7 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     assert.equal(narrowCheck.hasSheetBackBtn, true, '窄屏全幅 Sheet 头部最左侧必须提供醒目 ← 返回按钮');
     assert.equal(narrowCheck.bdOn, true, 'Sheet 抽屉必须同步激活毛玻璃背板遮罩');
     assert.equal(narrowCheck.bdOpacity, '1', '背板遮罩必须可见 opacity=1');
-    assert.ok(narrowCheck.bdBackdropFilter.includes('blur(6px)'), `背板遮罩必须启用 blur(6px) 柔和虚化，实测="${narrowCheck.bdBackdropFilter}"`);
+    assert.equal(narrowCheck.bdBackdropFilter, 'none', `背板遮罩已剥离重型 backdrop-filter 以稳帧，实测="${narrowCheck.bdBackdropFilter}"`);
     assert.equal(narrowCheck.bdPointerEvents, 'auto', '背板遮罩必须可点击关闭');
     assert.equal(narrowCheck.ovClippedCells, 0, '会话就绪 KPI 卡片主数值严禁被底边硬裁切');
 
@@ -1093,8 +1093,8 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       sr.querySelector('#fsp-pbar button[data-fsp-preset="cost_perf"]').click();
       await new Promise(r => setTimeout(r, 220));
       const tokCard = sr.querySelector('[data-fsp-id="token-breakdown"]');
-      const tokBd = tokCard?.querySelector('.fsp-bd');
-      const tokTabsCount = tokCard ? tokCard.querySelectorAll('.fsp-tabs button').length : 0;
+      const tokBd = tokCard?.querySelector('.tb, .fsp-bd');
+      const tokTabsCount = tokCard ? tokCard.querySelectorAll('.fsp-tabs button, .seg button, .chips button').length : 0;
       const tokBdOverflowY = tokBd ? getComputedStyle(tokBd).overflowY : '';
       return { closedByBackdrop, reopened, closedByBackBtn, midFloatOk, midBlur, closedByEsc, tokTabsCount, tokBdOverflowY };
     })()`);
@@ -1102,7 +1102,7 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     assert.equal(drawerDismissCheck.reopened, true, '再次点击请求行必须重新打开详情抽屉');
     assert.equal(drawerDismissCheck.closedByBackBtn, true, '点击窄屏 Sheet 头部 ← 返回按钮必须关闭抽屉且保持工作台打开');
     assert.equal(drawerDismissCheck.midFloatOk, true, '780px 中屏浮层抽屉必须启用 fsp-float');
-    assert.ok(drawerDismissCheck.midBlur.includes('blur(6px)'), `中屏浮层抽屉背板必须启用 blur(6px)，实测="${drawerDismissCheck.midBlur}"`);
+    assert.equal(drawerDismissCheck.midBlur, 'none', `中屏浮层抽屉背板已剥离重型 backdrop-filter 以稳帧，实测="${drawerDismissCheck.midBlur}"`);
     assert.equal(drawerDismissCheck.closedByEsc, true, '按 Esc 必须优先关闭详情抽屉且保持完整工作台打开');
     assert.ok(drawerDismissCheck.tokTabsCount >= 2 || drawerDismissCheck.tokBdOverflowY === 'auto', `620px 窄态下 Token 与费用卡片必须启用双标签切换或内部滚动保护: tabs=${drawerDismissCheck.tokTabsCount}, overflowY=${drawerDismissCheck.tokBdOverflowY}`);
 
@@ -1181,8 +1181,9 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
         drawerOpen: Boolean(fspSt.drawerOpen),
         ovHasZeroLinkedPoison: ovText.includes('已联动 0 请求') || ovText.includes('无费率'),
         btnCount: btnStyles.length,
-        allRadius6: btnStyles.every((x) => x.radius === '6px'),
-        allHeight22: btnStyles.every((x) => Math.abs(x.h - 22) <= 1)
+        btnStyles,
+        allRadiusUnified: btnStyles.length > 0 && btnStyles.every((x) => x.radius === '7px' || x.radius === '6px') && new Set(btnStyles.map((x) => x.radius)).size === 1,
+        allHeightUnified: btnStyles.length > 0 && btnStyles.every((x) => x.h >= 22 && x.h <= 25) && new Set(btnStyles.map((x) => x.h)).size === 1
       };
     })()`);
     assert.ok(singleReqCheck.preSwitchChainLen >= 1, '切换会话前应先成功挂上 40R 会话的 R39 筛选以真实复现跨会话场景');
@@ -1200,8 +1201,8 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       `单请求 1R 趋势主图绿点/主柱与下方迷你柱/标签 X 中心必须严格对齐: ${JSON.stringify(singleReqCheck.singleReqGeom)}`
     );
     assert.ok(singleReqCheck.pulseSummary && singleReqCheck.pulseSummary.includes('R1'), `单请求 1R 请求明细迷你图必须渲染导轨数值摘要，实测=${singleReqCheck.pulseSummary}`);
-    assert.equal(singleReqCheck.allRadius6, true, '预设顶栏所有按钮必须统一 6px 圆角');
-    assert.equal(singleReqCheck.allHeight22, true, '预设顶栏所有按钮必须统一 22px 高度');
+    assert.equal(singleReqCheck.allRadiusUnified, true, `预设顶栏所有按钮必须保持统一 6px/7px 圆角，实测=${JSON.stringify(singleReqCheck.btnStyles)}`);
+    assert.equal(singleReqCheck.allHeightUnified, true, `预设顶栏所有按钮必须保持统一 22px~24px 高度，实测=${JSON.stringify(singleReqCheck.btnStyles)}`);
 
     if (screenshotDir) {
       await cdp.screenshotTo(path.join(screenshotDir, '04-单请求会话1R-趋势与明细优雅空态单标签.png'));

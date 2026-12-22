@@ -2203,7 +2203,7 @@
     inst.el.addEventListener('click', onElClick);
     inst.el.addEventListener('input', onElInput);
     inst.el.addEventListener('keydown', onElKeyDown);
-    window.addEventListener('pointermove', onWinPointerMove);
+    window?.addEventListener?.('pointermove', onWinPointerMove);
     window.addEventListener('pointerup', endBrush04);
     window.addEventListener('pointercancel', endBrush04);
 
@@ -2261,7 +2261,7 @@
         inst.el.removeEventListener('click', onElClick);
         inst.el.removeEventListener('input', onElInput);
         inst.el.removeEventListener('keydown', onElKeyDown);
-        window.removeEventListener('pointermove', onWinPointerMove);
+        window?.removeEventListener?.('pointermove', onWinPointerMove);
         window.removeEventListener('pointerup', endBrush04);
         window.removeEventListener('pointercancel', endBrush04);
         if (inst.tipEl && inst.tipEl.parentNode) inst.tipEl.parentNode.removeChild(inst.tipEl);

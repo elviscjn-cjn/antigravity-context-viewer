@@ -2294,6 +2294,9 @@
       if (disposed) return;
       if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
       instState.geometryDirty = true;
+      if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true' && !isVisibleOrActivating()) {
+        return;
+      }
       rebindEditorObserver();
       rebindLayoutResizeObservers();
       if (isVisibleOrActivating()) {
@@ -2311,6 +2314,10 @@
       resizeObserver = new ResizeObserverCtor(() => {
         if (disposed) return;
         if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
+        if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true' && !isVisibleOrActivating()) {
+          instState.geometryDirty = true;
+          return;
+        }
         if (resizeSyncRafId !== null) {
           resizeSyncPending = true;
           return;

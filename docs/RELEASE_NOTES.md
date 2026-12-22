@@ -1,56 +1,72 @@
-# v1.0.99
+# v1.1.0
 
-**简体中文** · [English](#v1099-en)
+**简体中文** · [English](#v110-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.0.99_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.99_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.0.99_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.0.99.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.0_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.0_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.0_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.0.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **右侧完整面板顶栏单排融合与精简/完整无覆盖平滑切换**. 将 `[标签页 | 并排 (| 互换)]` 与右侧操作组统一合入 `#dock-aux-context-bar` 同一排 (`flex-wrap: nowrap`) 并按可用宽度三档压缩, 隐藏重复第二排顶栏; 并排多栏模式下将主对话顶部四视图条严格限制在对话列宽内避免越界遮挡; 精简切换至完整模式采用单次挂载、屏外卡片 `content-visibility: auto` 与 120ms 纯 GPU 透明度过渡, 消除回退浮窗覆盖聊天面板现象, 并将右上角切换按钮统一为无蓝框纯双线性图标.
-- **插件内直接撰写 Issue / PR 工作台与浏览器免密验证**. 新增内嵌 Issue / PR 撰写面板, 支持 `gh auth login --web` 与纯 Node GitHub OAuth Device Flow 双引擎浏览器一键验证直发, 并在面板底部保留应用内直接发送、携带已填标题与正文跳转 GitHub 网页提交及前往 X (`@nan_elvis`) 反馈三个渠道, 覆盖 21 国界面语言.
-- **全局动态磁吸滑块与个人主页 7 页签 DOM 保活切换**. 全项目分段滑块接入纯 `translate3d` GPU 合成器悬停磁吸追随与激活滑块动画; 移除个人主页与高频切换容器上的冗余大面积 `backdrop-filter: blur` 毛玻璃以稳定高刷帧率; 个人主页 7 大页签重构为常驻外壳、7 槽位 DOM 保活池与账本 Memo 缓存, 搭配 135ms 方向感知微滑入实现快速往返切换, 并加固个人主页视口定位防止宽屏切换计费页塌缩.
-- **全界面与 21 国语言包统一单色线性 SVG 图标体系**. 清理全项目界面、组件及 21 国语言包中 32 种 Windows 彩色立体 Emoji, 统一替换为 `1.45px` 单色 `currentColor` 极简线性矢量 SVG 或干净纯文字, 同时保留 `>_` CLI 启动终端符号.
-- **修复 Windows 快捷方式 `wscript.exe` 图标回退与存量自愈**. 修复 Windows COM `WScript.Shell` 返回 `",0"` 污染 `shortcut-records.json` 导致桌面或开始菜单 `Antigravity.lnk` 图标回退为系统默认脚本图标的问题, 自动验证并自愈历史受污染快捷方式与记录.
-- **VS Code 扩展精简渲染包体积优化与 Windows 测试运行器加固**. 剥离 IDE 精简渲染包中的桌面专属工作台 CSS 以保持包体小于 8 MiB, 并收敛自动化测试入口避免 Windows 命令行超长报错.
+- **精简切完整模式强制直开右侧边栏, 彻底消除覆盖主对话的浮窗**. 从精简模式切换至完整模式时, 无论历史 `panelDockMode` 或 `dockPosition` 取值为何, 均无条件强制切入 `aux` 右侧边栏停靠并直接展开右侧边栏, 移除回退弹出顶栏临时浮窗遮挡聊天文字的分支, 并与原生 `[data-testid="overview-panel"]` 概览栏平滑协同.
+- **设置侧栏分组小标题与全插件字体原生化对齐**. 修复设置侧栏 `Context Viewer` 分组小标题字号偏大变亮白的问题, 改为深入采样内层单文本节点 `text-xs` 灰字样式并加装字号与亮度护栏; 实时同步宿主 `--ag-host-font-family` 将全插件字体栈、渲染平滑度与字重阶梯向原生 Antigravity 客户端对齐, 并修正设置侧栏 `"System"` 分组译名为 `"系统"`.
+- **全项目连续拖动拉杆滑块与四视图导航 GPU 悬停动态动效**. 为全项目所有 `<input type="range">` 连续拖动滑块接入纯 GPU 合成层悬停微弹放大发光环 (`scale(1.18)`) 与纯数学 `--ag-range-pct` 动态填充轨道追踪 (零强制同步回流); 主对话顶部四视图切换栏与设置页导航栏接入指针悬停磁吸追随与 `130ms` 无感保活切页过渡.
+- **精简模式新会话自动展开右侧概览面板可选开关 (#458, #461)**. 合入社区 PR #461, 新增默认关闭的 `uiPreferences.compactAutoOpenOverviewOnNewSession` 开关与 21 国语言设置项, 开启后进入新会话自动展开右侧概览栏一次, 并尊重当前会话内的手动关闭、窗口隐藏与冷却保护. 感谢 @Jeffgithub0029 贡献.
+- **空闲休眠定时器与下一句多行预测首帧高度修复**. 恢复输入框流光关闭时状态栏空闲圆点共用的 30 秒休眠定时器以降低挂机功耗, 并修复下一句多行预测首次同步时因行高未写入导致首帧撑高偏矮裁切的问题.
 
 ### 致谢
 
+- 感谢 @Jeffgithub0029 贡献社区 PR #461 (#458).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1099-en">
+<details id="v110-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.99_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.99_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.0.99_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.0.99.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.0_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.0_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.0_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.0.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Single-Row Fused Top Bar & Smooth Non-Overlay Compact/Full Mode Switching**. Unified the layout switcher (`Tabs | Split (| Swap)`) and right action controls into a single `nowrap` `#dock-aux-context-bar` row with 3-tier responsive density while hiding the duplicate second header bar; clamped the four-view strip strictly inside the main conversation column width in split view; switched Compact-to-Full transitions to single-mount attachment with offscreen `content-visibility: auto`, 120ms GPU opacity transition, no fallback overlay over chat, and a neutral dual-line toggle icon without focus chrome.
-- **In-App Issue/PR Composer with Passwordless Browser GitHub Auth**. Added an embedded Issue/PR submission workspace supporting dual-engine passwordless browser authentication (`gh auth login --web` and pure Node GitHub OAuth Device Flow) alongside three submission channels at the bottom (direct in-app submit, prefilled GitHub Web submission, and X `@nan_elvis` feedback) across all 21 UI languages.
-- **Global GPU Magnetic Hover Sliders & 7-Tab Profile Keep-Alive Pool**. Added GPU `translate3d` magnetic hover and active pill tracking across segmented controls, stripped redundant heavy `backdrop-filter: blur` layers from profile and high-frequency switch surfaces, and rebuilt the 7 profile tabs with a persistent shell, 7-slot DOM keep-alive pool, memoized ledger snapshots, and 135ms directional slide-in transitions with hardened viewport width guards for Usage & Billing.
-- **Monochrome Stroke SVG Icon System Across UI & 21 Locales**. Replaced 32 Windows color emojis across renderer modules and all 21 locale dictionaries with crisp `1.45px` monochrome `currentColor` stroke SVGs or plain text while preserving the `>_` CLI terminal launcher symbol.
-- **Windows Shortcut `wscript.exe` Icon Fallback Fix & Self-Healing**. Fixed Windows COM `WScript.Shell` returning `",0"` into `shortcut-records.json` that caused `Antigravity.lnk` to revert to the legacy `wscript.exe` icon, with automatic validation and self-healing for existing shortcuts.
-- **IDE Slim Renderer Bundle Optimization & Windows Test Runner Hardening**. Stripped desktop-only workbench CSS from the IDE slim renderer bundle to keep size comfortably below 8 MiB and moved the test invocation into `scripts/run-tests.js` to avoid Windows command-line length limits.
+- **Direct Right-Sidebar Full-Mode Switch Without Chat Overlay**. Switching from Compact to Full mode now unconditionally docks to the `aux` right sidebar and opens it directly regardless of persisted `panelDockMode` / `dockPosition`, removing the legacy fallback overlay branch that covered chat text and coordinating cleanly with `[data-testid="overview-panel"]`.
+- **Native Antigravity Typography Alignment & Settings Sidebar Header Fix**. Fixed the oversized bright-white `Context Viewer` section label in the host settings sidebar by sampling the inner leaf `text-xs` muted text style with font-size and luminance guards, aligned the full plugin font stack and weight hierarchy to live `--ag-host-font-family`, and corrected the `"System"` sidebar group label translation in Simplified Chinese to `"系统"`.
+- **GPU Hover Dynamics for All Range Sliders & Magnetic Navigation Motion**. Upgraded every `<input type="range">` slider across the extension with compositor-only hover thumb glow (`scale(1.18)`) and zero-reflow mathematical `--ag-range-pct` track fill tracking, alongside pointer-tracking magnetic hover and `130ms` keep-alive transitions for the four-view switcher and host settings navigation.
+- **Opt-In Auto-Open Compact Overview on New Session (#458, #461)**. Merged community PR #461 adding the opt-in `uiPreferences.compactAutoOpenOverviewOnNewSession` toggle (default off) across all 21 UI languages to expand the right Overview panel once per new session while respecting manual dismissal, hidden windows, and cooldown protection. Thanks to @Jeffgithub0029 for contributing.
+- **Shared Idle-Sleep Timer & First-Pass Multiline Prediction Height Fix**. Restored the shared 30-second idle-sleep timer for the status bar idle indicator when Composer Glow is disabled, and fixed first-pass height normalization for multiline next-prompt ghost overlays without introducing read-after-write reflows.
 
 ### Credits
 
+- Thanks to @Jeffgithub0029 for contributing PR #461 (#458).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.0 - 2026-12-22
+
+### 简体中文
+- 精简切完整模式无条件直接打开并嵌入右侧边栏, 彻底消除覆盖主对话文字的临时浮窗, 并与原生 `[data-testid="overview-panel"]` 平滑协同.
+- 修复设置侧栏 `Context Viewer` 分组小标题字号偏大变亮白问题, 全插件字体栈与字重阶梯实时同步并对齐原生客户端, 同时修正设置侧栏 `"System"` 分组译名为 `"系统"`.
+- 全项目所有连续拖动拉杆滑块 `<input type="range">` 接入纯 GPU 悬停微弹放大发光环与纯数学 `--ag-range-pct` 填充轨道动态追踪, 主对话顶部四视图切换栏与设置页导航栏接入指针悬停磁吸追随与 `130ms` 无感保活切页动效.
+- 合入社区 PR #461 (#458), 精简模式支持可选开启新会话自动展开右侧概览面板 (默认关闭, 尊重当前会话手动关闭与冷却保护). 感谢 @Jeffgithub0029 贡献.
+- 恢复输入框流光关闭时状态栏空闲圆点共用的 30 秒休眠定时器, 并修复下一句多行预测首次同步撑高偏矮裁切问题.
+
+### English
+- Made Compact-to-Full switching unconditionally dock and open directly in the right `aux` sidebar, eliminating the legacy fallback overlay over chat text while coordinating with `[data-testid="overview-panel"]`.
+- Fixed the oversized bright-white `Context Viewer` section header in the host settings sidebar, aligned plugin font stacks and weights to live `--ag-host-font-family`, and corrected the `"System"` sidebar label in Simplified Chinese.
+- Added pure-GPU hover glow dynamics (`scale(1.18)`) and zero-reflow `--ag-range-pct` track tracking to all `<input type="range">` sliders, plus magnetic pointer hover and `130ms` keep-alive transitions for four-view and settings navigation.
+- Merged community PR #461 (#458) adding opt-in auto-open for the compact Overview panel on new sessions across all 21 UI languages. Thanks to @Jeffgithub0029 for contributing.
+- Restored the shared 30-second idle-sleep timer when Composer Glow is disabled and fixed first-pass multiline next-prompt height normalization.
 
 ## v1.0.99 - 2026-12-22
 

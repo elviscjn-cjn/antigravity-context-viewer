@@ -602,6 +602,7 @@
     const costText = formatUsdMetricDisplay(costAgg.totalCostUSD);
 
     const scrollBox = el('h-scroll-box') || box.parentElement;
+    if (scrollBox) _compactGeomCache.scrollBoxW.delete(scrollBox);
     const rawW = readCompactScrollBoxWidth(scrollBox, 670);
     const W = rawW > 120 ? rawW : 670;
     const isNarrow = W < 460;
@@ -1154,6 +1155,7 @@
     if (!box) return;
 
     const scrollBox = el('h-scroll-box') || box.parentElement;
+    if (scrollBox) _compactGeomCache.scrollBoxW.delete(scrollBox);
     const rawW = readCompactScrollBoxWidth(scrollBox, 0);
     const W = rawW > 200 ? Math.floor(rawW - 16) : 670;
     const H = 95;
@@ -1296,6 +1298,7 @@
     if (!box) return;
 
     const scrollBox = el('h-scroll-box') || box.parentElement;
+    if (scrollBox) _compactGeomCache.scrollBoxW.delete(scrollBox);
     const rawW = readCompactScrollBoxWidth(scrollBox, 0);
     const W = rawW > 200 ? Math.floor(rawW - 16) : 670;
     const H = 98;

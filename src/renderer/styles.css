@@ -20717,7 +20717,7 @@
       padding: 0 10px 12px;
     }
     :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-stage {
-      padding: 0 10px 12px;
+      padding: 0 8px 10px 6px;
     }
     /* 辅助栏与整页工作台外围底色严格跟随主会话/宿主背景色（常规深/浅与自定义主题零色差，含 #view-context 与 #pane-ctx-session 中间层） */
     :host([data-dock="aux"]) #panel[data-panel-docked="true"],
@@ -24249,7 +24249,7 @@
 #fsp-card-overview-kpi .tp { background: var(--card); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #fsp-card-overview-kpi .tph { display: flex; align-items: baseline; gap: 8px; padding: 9px 12px 7px; font-size: 11.5px; color: var(--t1); white-space: nowrap; }
 #fsp-card-overview-kpi .tph span { color: var(--t3); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
-#fsp-card-overview-kpi .tw { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-overview-kpi .tw { flex: 1; min-height: 0; overflow: auto; }
 #fsp-card-overview-kpi table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
 #fsp-card-overview-kpi th { position: sticky; top: 0; background: var(--card); color: var(--t3); font-weight: 400; text-align: right; padding: 0 10px; height: 26px; border-bottom: 1px solid var(--line); white-space: nowrap; cursor: pointer; user-select: none; }
 #fsp-card-overview-kpi th:first-child,
@@ -24347,7 +24347,7 @@
 #fsp-card-request-cost .rp-tag b { font-weight: 450; color: var(--t1); }
 
 /* 请求台账表格（table td 恒定 11px + 整数行收边） */
-#fsp-card-request-cost .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; position: relative; }
+#fsp-card-request-cost .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; }
 #fsp-card-request-cost table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
 #fsp-card-request-cost th { position: sticky; top: 0; z-index: 2; background: var(--card); height: 24px; padding: 0 5px; font-weight: 400; font-size: 10.5px; color: var(--t3); text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); }
 #fsp-card-request-cost th button { display: inline-flex; align-items: center; gap: 2px; height: 20px; color: inherit; border-radius: 4px; }
@@ -24539,7 +24539,7 @@
 #fsp-card-trend-pulse .phdr { flex: none; height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 11px; color: var(--t1); white-space: nowrap; overflow: hidden; }
 #fsp-card-trend-pulse .phdr span { color: var(--t3); font-size: 10.5px; font-variant-numeric: tabular-nums; }
 #fsp-card-trend-pulse .phdr .sp-f { flex: 1 1 0; }
-#fsp-card-trend-pulse .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; position: relative; }
+#fsp-card-trend-pulse .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; }
 #fsp-card-trend-pulse .ms-h { position: sticky; top: 0; z-index: 3; height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--card); font-size: 11px; border-top: 1px solid var(--line-2); white-space: nowrap; }
 #fsp-card-trend-pulse .ms-h span { color: var(--t3); font-size: 10.5px; }
 #fsp-card-trend-pulse table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -24990,7 +24990,7 @@ body.agp-b-dragging * {
 #fsp-card-execution-trace .kr.now .kl::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--live); margin-right: 3px; vertical-align: 1px; animation: agp04-breathe 1.2s ease-in-out infinite; }
 #fsp-card-execution-trace .kr.hot b { color: var(--lv3); }
 
-#fsp-card-execution-trace .tv { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 6px 6px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-execution-trace .tv { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 6px 6px; }
 #fsp-card-execution-trace .tn { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(30px, var(--tb-w, 90px)) 50px; align-items: center; gap: 6px; height: 21px; padding: 0 4px 0 calc(4px + var(--ind, 0px)); border-radius: 5px; font-size: 10.5px; color: var(--t2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #fsp-card-execution-trace .tn.root { color: var(--t1); }
 #fsp-card-execution-trace .tn.g { color: var(--t1); cursor: pointer; }
@@ -25031,7 +25031,7 @@ body.agp-b-dragging * {
 #fsp-card-execution-trace .sx svg { width: 9px; height: 9px; stroke-width: 1.7; }
 @media (hover: hover) and (pointer: fine) { #fsp-card-execution-trace .sx:hover { color: var(--t1); background: var(--track); } }
 #fsp-card-execution-trace .sx:active:not(:disabled) { transform: scale(.96); }
-#fsp-card-execution-trace .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; position: relative; }
+#fsp-card-execution-trace .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; }
 #fsp-card-execution-trace .tb.has-more-bot { -webkit-mask-image: none; mask-image: none; }
 #fsp-card-execution-trace table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
 #fsp-card-execution-trace th { position: sticky; top: 0; z-index: 2; background: var(--card); height: 22px; padding: 0 5px; font-weight: 400; font-size: 10.5px; color: var(--t3); text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); }
@@ -25056,7 +25056,7 @@ body.agp-b-dragging * {
 #fsp-card-execution-trace .sk.hf { background: color-mix(in srgb, var(--c) 50%, transparent); }
 #fsp-card-execution-trace .tg { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; color: var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 36%, transparent); vertical-align: middle; white-space: nowrap; }
 #fsp-card-execution-trace .tg.q { color: var(--t2); background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
-#fsp-card-execution-trace .dw { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 12px 10px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-execution-trace .dw { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 12px 10px; }
 #fsp-card-execution-trace .dw-h { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 #fsp-card-execution-trace .dw-h b { font-weight: 450; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #fsp-card-execution-trace .dw-h .tg { flex: none; }
@@ -25321,7 +25321,7 @@ body.agp-b-dragging * {
 #fsp-card-token-breakdown .pane + .pane { border-left: 1px solid var(--line); }
 #fsp-card-token-breakdown .phdr { flex: none; height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; font-size: 10.5px; color: var(--t2); white-space: nowrap; overflow: hidden; }
 #fsp-card-token-breakdown .phdr span { color: var(--t3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#fsp-card-token-breakdown .tb { flex: 1 1 0; min-height: 0; padding-bottom: 6px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-token-breakdown .tb { flex: 1 1 0; min-height: 0; padding-bottom: 6px; overflow-y: auto; overflow-x: hidden; }
 #fsp-card-token-breakdown .tb.has-more-bot { -webkit-mask-image: none; mask-image: none; }
 #fsp-card-token-breakdown .tb table + table { margin-top: 6px; }
 #fsp-card-token-breakdown table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -25577,7 +25577,7 @@ body.agp-b-dragging * {
 #fsp-card-timing-speed .phd { flex: none; height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 10.5px; color: var(--t3); white-space: nowrap; overflow: hidden; }
 #fsp-card-timing-speed .phd b { font-weight: 450; color: var(--t2); }
 #fsp-card-timing-speed .tbs-fix { flex: none; border-bottom: 1px solid var(--line-2); }
-#fsp-card-timing-speed .tbs-sc { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 0; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-timing-speed .tbs-sc { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 0; }
 #fsp-card-timing-speed .tbs-sc.has-more-bot { -webkit-mask-image: none; mask-image: none; }
 #fsp-card-timing-speed table.fsp-tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 #fsp-card-timing-speed .fsp-tbl th { position: sticky; top: 0; z-index: 2; background: var(--card); height: 22px; padding: 0 6px; font-weight: 400; font-size: 10.5px; color: var(--t3); text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); overflow: hidden; text-overflow: ellipsis; }
@@ -25835,7 +25835,7 @@ body.agp-b-dragging * {
 #fsp-card-context-events.t-FS .ph { height: 35px; font-size: 12px; padding: 0 16px; }
 #fsp-card-context-events.t-XL .ledger .ph { height: 30px; }
 #fsp-card-context-events.t-FS .ledger .ph { height: 33px; }
-#fsp-card-context-events .fsp-bd { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; scroll-padding-top: 26px; flex: 1; }
+#fsp-card-context-events .fsp-bd { overflow: auto; scroll-padding-top: 26px; flex: 1; }
 #fsp-card-context-events .fsp-bd.has-more-bot { -webkit-mask-image: none; mask-image: none; }
 #fsp-card-context-events table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 #fsp-card-context-events th,
@@ -26565,7 +26565,7 @@ body.agp-b-dragging * {
 #fsp-card-context-inspector .sec { height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 11px; color: var(--t1); white-space: nowrap; overflow: hidden; }
 #fsp-card-context-inspector .sec > span { color: var(--t3); font-size: 10.5px; }
 #fsp-card-context-inspector .hr { height: 1px; background: var(--line-2); margin-top: 6px; }
-#fsp-card-context-inspector .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; position: relative; }
+#fsp-card-context-inspector .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; }
 #fsp-card-context-inspector table.fsp-tbl { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 11px; }
 #fsp-card-context-inspector .fsp-tbl th { position: sticky; top: 0; z-index: 2; background: var(--card); height: 22px; padding: 0; font-weight: 400; font-size: 10.5px; color: var(--t3); text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); }
 #fsp-card-context-inspector .fsp-tbl th.l { text-align: left; }
@@ -26616,7 +26616,7 @@ body.agp-b-dragging * {
 #fsp-card-context-inspector .pv-f code { font-family: var(--mono); font-size: 10px; color: var(--t3); overflow: hidden; text-overflow: ellipsis; }
 #fsp-card-context-inspector .pv-b { height: 20px; padding: 0 8px; border-radius: 6px; font-size: 10.5px; color: var(--t2); box-shadow: inset 0 0 0 1px var(--line-2); }
 #fsp-card-context-inspector .pv-b:hover { color: var(--t1); background: var(--hover); }
-#fsp-card-context-inspector .pv pre { margin: 0; max-height: 150px; overflow: auto; font-family: var(--mono); font-size: 10.5px; line-height: 16px; padding: 4px 0 10px; color: var(--t1); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-context-inspector .pv pre { margin: 0; max-height: 150px; overflow: auto; font-family: var(--mono); font-size: 10.5px; line-height: 16px; padding: 4px 0 10px; color: var(--t1); }
 #fsp-card-context-inspector .pv .ln { display: flex; min-width: max-content; }
 #fsp-card-context-inspector .pv .ln i { flex: none; width: 34px; padding-right: 9px; text-align: right; color: var(--t3); font-style: normal; user-select: none; }
 #fsp-card-context-inspector .pv .ln span { white-space: pre; padding-right: 12px; }
@@ -26684,7 +26684,7 @@ body.agp-b-dragging * {
 #fsp-card-file-radar .fm-cap { position: absolute; right: 58px; top: 2px; font-size: 9.5px; color: var(--t3); pointer-events: none; background: color-mix(in srgb, var(--card) 86%, transparent); padding: 0 4px; border-radius: 3px; }
 
 /* 09 目录树视图 */
-#fsp-card-file-radar .ft-wrap { width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; padding: 5px 8px 6px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-file-radar .ft-wrap { width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; padding: 5px 8px 6px; }
 #fsp-card-file-radar .ft-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 10px; align-items: start; }
 #fsp-card-file-radar .ft-cols.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #fsp-card-file-radar .ft-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -26737,7 +26737,7 @@ body.agp-b-dragging * {
 #fsp-card-file-radar .ft-spark i.ss { background: var(--c-search); }
 
 /* 09 热点排行条视图 */
-#fsp-card-file-radar .fb-wrap { position: relative; width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; padding: 5px 9px 6px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; user-select: none; cursor: grab; }
+#fsp-card-file-radar .fb-wrap { position: relative; width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; padding: 5px 9px 6px; user-select: none; cursor: grab; }
 #fsp-card-file-radar .fb-list { display: flex; flex-direction: column; gap: 2px; }
 #fsp-card-file-radar .fb-row { display: flex; align-items: center; gap: 8px; height: 21px; padding: 0 6px; border-radius: 5px; cursor: pointer; min-width: 0; font-size: 11px; }
 #fsp-card-file-radar .fb-row:hover { background: var(--hover); }
@@ -26789,7 +26789,7 @@ body.agp-b-dragging * {
 #fsp-card-file-radar .pv-meta { color: var(--t3); font-size: 10px; white-space: nowrap; flex: none; }
 #fsp-card-file-radar .pv-act { height: 17px; padding: 0 6px; border-radius: 4px; font-size: 10px; color: var(--t2); box-shadow: inset 0 0 0 1px var(--line-2); white-space: nowrap; flex: none; }
 #fsp-card-file-radar .pv-act:hover { color: var(--t1); background: var(--hover); }
-#fsp-card-file-radar .fsp-cv-lines { flex: 1 1 0; min-height: 0; overflow: auto; padding: 3px 0; font-family: var(--mono); font-size: 10.5px; line-height: 1.45; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-file-radar .fsp-cv-lines { flex: 1 1 0; min-height: 0; overflow: auto; padding: 3px 0; font-family: var(--mono); font-size: 10.5px; line-height: 1.45; }
 #fsp-card-file-radar .fsp-cv-line { display: flex; align-items: baseline; padding: 0 10px 0 0; min-width: max-content; }
 #fsp-card-file-radar .fsp-cv-line.is-hl { background: var(--hl-bg); box-shadow: inset 2px 0 0 var(--hl-bar); }
 #fsp-card-file-radar .fsp-cv-ln { width: 38px; flex: none; text-align: right; padding-right: 9px; color: var(--t3); user-select: none; }
@@ -26807,7 +26807,7 @@ body.agp-b-dragging * {
 #fsp-card-file-radar .phdr { flex: none; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 9px; font-size: 10.5px; color: var(--t2); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
 #fsp-card-file-radar .phdr b { font-weight: 450; color: var(--t1); }
 #fsp-card-file-radar .phdr span { color: var(--t3); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#fsp-card-file-radar .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-file-radar .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 #fsp-card-file-radar table.fsp-tbl { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 11px; }
 #fsp-card-file-radar table.fsp-tbl th { position: sticky; top: 0; z-index: 2; background: var(--card); height: 20px; padding: 0 5px; font-weight: 400; font-size: 10.5px; color: var(--t3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line-2); }
 #fsp-card-file-radar table.fsp-tbl th.sort { cursor: pointer; }
@@ -26936,7 +26936,7 @@ body.agp-b-dragging * {
 #fsp-card-command-audit .phdr b { font-weight: 450; color: var(--t1); }
 #fsp-card-command-audit .phdr span { color: var(--t3); overflow: hidden; text-overflow: ellipsis; }
 #fsp-card-command-audit .phdr .ph-r { margin-left: auto; color: var(--t3); flex: none; }
-#fsp-card-command-audit .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-command-audit .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 #fsp-card-command-audit table.fsp-tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 #fsp-card-command-audit table.fsp-tbl th { position: sticky; top: 0; z-index: 2; background: var(--card); height: 21px; padding: 0 5px; font-weight: 400; font-size: 10.5px; color: var(--t3); text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); overflow: hidden; text-overflow: ellipsis; }
 #fsp-card-command-audit table.fsp-tbl th.l,
@@ -26978,7 +26978,7 @@ body.agp-b-dragging * {
 #fsp-card-command-audit .bad-tx { color: var(--bad); }
 #fsp-card-command-audit .live-tx { color: var(--exec); }
 #fsp-card-command-audit .mu-tx { color: var(--t3); }
-#fsp-card-command-audit .cmd-pv { flex: none; border-top: 1px solid var(--line-2); background: var(--raise); padding: 6px 10px 7px; display: flex; flex-direction: column; gap: 4px; max-height: 48%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-command-audit .cmd-pv { flex: none; border-top: 1px solid var(--line-2); background: var(--raise); padding: 6px 10px 7px; display: flex; flex-direction: column; gap: 4px; max-height: 48%; overflow-y: auto; }
 #fsp-card-command-audit .cmd-pv-h { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 10.5px; }
 #fsp-card-command-audit .cmd-pv-h b { font-weight: 450; color: var(--t1); white-space: nowrap; }
 #fsp-card-command-audit .cmd-pv-h span { color: var(--t3); white-space: nowrap; }
@@ -27147,7 +27147,7 @@ body.agp-b-dragging * {
 #fsp-card-tech-drawer .viz-sw button { height: 21px; padding: 0 7px; font-size: 10.5px; border-radius: 5px; color: var(--t2); }
 #fsp-card-tech-drawer .viz-sw button[aria-pressed="true"] { color: var(--ink); }
 
-#fsp-card-tech-drawer .bd { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-card-tech-drawer .bd { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
 #fsp-card-tech-drawer .bd > * { flex: none; }
 #fsp-card-tech-drawer .chart { padding: 0 12px; }
 #fsp-card-tech-drawer .metrics { display: flex; align-items: center; gap: 14px; height: 34px; white-space: nowrap; }
@@ -27343,7 +27343,7 @@ body.agp-b-dragging * {
 #fsp-drawer .fsp-dback { padding: 0 3px; }
 #fsp-drawer .fsp-dcrumb span { overflow: hidden; text-overflow: ellipsis; }
 #fsp-drawer .iso[aria-pressed="true"] { color: var(--ink); background: var(--sel); box-shadow: inset 0 0 0 1px var(--line-2); }
-#fsp-drawer .db { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 14px 12px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+#fsp-drawer .db { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 14px 12px; }
 #fsp-drawer .fsp-dt { justify-content: space-between; gap: 3px; margin: 10px 0 5px; flex-wrap: wrap; display: flex; align-items: center; }
 #fsp-drawer .fsp-dt b { font-size: 13px; font-weight: 500; color: var(--t1); overflow-wrap: anywhere; }
 #fsp-drawer .nav { display: flex; gap: 2px; }

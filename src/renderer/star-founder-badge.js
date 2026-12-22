@@ -774,13 +774,7 @@
   border-radius: 10px;
   border: 1px solid rgba(245, 196, 81, 0.56);
   background:
-    repeating-linear-gradient(
-      115deg,
-      rgba(255, 232, 168, 0.03) 0px,
-      rgba(255, 232, 168, 0.03) 1px,
-      transparent 1px,
-      transparent 4px
-    ),
+    linear-gradient(115deg, rgba(255, 232, 168, 0.04) 0%, transparent 28%, rgba(255, 232, 168, 0.03) 56%, transparent 82%),
     linear-gradient(135deg, rgba(22, 19, 13, 0.96) 0%, rgba(34, 27, 15, 0.94) 52%, rgba(18, 17, 16, 0.98) 100%);
   box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.16) inset, 0 6px 18px rgba(0, 0, 0, 0.32);
   color: #ffe8ad;
@@ -790,13 +784,7 @@
 .ag-star-cyber-nameplate.is-early {
   border-color: rgba(125, 211, 252, 0.46);
   background:
-    repeating-linear-gradient(
-      115deg,
-      rgba(191, 233, 255, 0.035) 0px,
-      rgba(191, 233, 255, 0.035) 1px,
-      transparent 1px,
-      transparent 4px
-    ),
+    linear-gradient(115deg, rgba(191, 233, 255, 0.045) 0%, transparent 28%, rgba(191, 233, 255, 0.035) 56%, transparent 82%),
     linear-gradient(135deg, rgba(16, 22, 29, 0.96) 0%, rgba(22, 33, 44, 0.94) 52%, rgba(15, 18, 23, 0.98) 100%);
   color: #d6f1ff;
 }
@@ -1071,13 +1059,7 @@
 [data-theme="light"] .ag-star-cyber-nameplate {
   border-color: rgba(161, 108, 12, 0.56);
   background:
-    repeating-linear-gradient(
-      115deg,
-      rgba(161, 108, 12, 0.045) 0px,
-      rgba(161, 108, 12, 0.045) 1px,
-      transparent 1px,
-      transparent 4px
-    ),
+    linear-gradient(115deg, rgba(161, 108, 12, 0.05) 0%, transparent 30%, rgba(161, 108, 12, 0.04) 60%, transparent 88%),
     linear-gradient(135deg, #fff8e6 0%, #f6e7bf 54%, #fffbf0 100%);
   color: #4f3204;
   box-shadow: 0 0 0 1px rgba(161, 108, 12, 0.14) inset, 0 4px 12px rgba(133, 86, 8, 0.12);
@@ -1613,6 +1595,11 @@
       setPillFlag('is-founder', vm.mode === 'claimed' && vm.isFounder);
       setPillFlag('is-early', vm.mode === 'claimed' && !vm.isFounder);
       setPillFlag('is-unclaimed', vm.mode !== 'claimed');
+      if (typeof pillEl.replaceChildren === 'function') {
+        pillEl.replaceChildren();
+      } else if (Array.isArray(pillEl.children)) {
+        pillEl.children.length = 0;
+      }
       pillEl.innerHTML = '';
 
       if (vm.mode === 'claimed') {

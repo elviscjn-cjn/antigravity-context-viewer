@@ -727,7 +727,7 @@ b, strong { font-weight: 450; }
   --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, rgba(255, 255, 255, 0.04)));
   --ag-ns-switch-off: rgba(255, 255, 255, 0.16);
   --ag-ns-switch-off-border: rgba(255, 255, 255, 0.14);
-  --ag-ns-switch-on: #2f6feb;
+  --ag-ns-switch-on: var(--ag-host-accent, #2f6feb);
   --ag-ns-switch-on-border: rgba(96, 165, 250, 0.34);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--ag-host-border, #262626);
@@ -807,7 +807,7 @@ b, strong { font-weight: 450; }
   --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, #FFFFFF));
   --ag-ns-switch-off: rgba(15, 23, 42, 0.16);
   --ag-ns-switch-off-border: rgba(15, 23, 42, 0.14);
-  --ag-ns-switch-on: #1d4ed8;
+  --ag-ns-switch-on: var(--ag-host-accent, #1d4ed8);
   --ag-ns-switch-on-border: rgba(29, 78, 216, 0.28);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--ag-host-border, #E5E5E8);
@@ -16622,6 +16622,14 @@ svg[hidden] {
       subpage: 'appearance',
       targetId: 'ag-ns-row-theme-mode',
       keywords: ['theme', 'dark', 'light', 'auto', '深色', '浅色', '暗色', '亮色', '跟随宿主', '主题', '日月']
+    });
+    add({
+      id: 'appearance.founderGoldTheme',
+      label: tx('starBadge.theme.rowTitle', '流光黑金限定外观'),
+      description: tx('starBadge.theme.rowDescLocked', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-founder-gold-theme',
+      keywords: ['gold', 'founder', 'star', 'badge', 'nameplate', '黑金', '流光金', '铭牌', '限定外观', '主题']
     });
     add({
       id: 'appearance.cliIconColorMode',

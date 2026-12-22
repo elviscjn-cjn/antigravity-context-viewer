@@ -345,6 +345,12 @@ async function launchSession(opts = {}) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: 1680, height: 920, deviceScaleFactor: 1, mobile: false
     });
+    const navDeadline = Date.now() + 5000;
+    while (Date.now() < navDeadline) {
+      const navReady = await cdp.evaluate(`Boolean(location.protocol === 'http:' && document.readyState !== 'loading')`).catch(() => false);
+      if (navReady) break;
+      await new Promise(r => setTimeout(r, 80));
+    }
     await cdp.evaluate(`(async () => {
       const loadScript = (src) => new Promise((resolve, reject) => {
         const s = document.createElement('script');
@@ -592,7 +598,7 @@ test('辅助栏完整面板交界紧凑 6px 边距三线对齐、常规底色零
 
     assert.equal(dynSeam.panelBg, 'rgba(0, 0, 0, 0)', `动态光学背景开启时 #panel 外围底色必须通透 transparent，实际=${dynSeam.panelBg}`);
     assert.equal(dynSeam.stageBg, 'rgba(0, 0, 0, 0)', `动态光学背景开启时 #fsp-stage 底色必须通透 transparent，实际=${dynSeam.stageBg}`);
-    assert.ok(/blur\(\s*14px\s*\)/i.test(dynSeam.topBlur), `动态光学背景开启时 .fsp-topchrome 必须具备 blur(14px) 毛玻璃，实际=${dynSeam.topBlur}`);
+    assert.equal(dynSeam.topBlur, 'none', `动态光学背景开启时 .fsp-topchrome 应保持无重型 backdrop-filter 稳定高刷帧率，实际=${dynSeam.topBlur}`);
   } finally {
     await session.close();
   }

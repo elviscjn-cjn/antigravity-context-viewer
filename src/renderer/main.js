@@ -8396,6 +8396,13 @@
         if (pEl && !pEl.hidden && activeContextTab === 'session') {
           requestAnimationFrame(() => {
             try { getFullSessionPanelCtrl()?.layout?.(false); } catch { }
+            try {
+              const curAuxBar = el('dock-aux-context-bar');
+              if (curAuxBar && !curAuxBar.hidden) {
+                curAuxBar._lastAuxFitKey = '';
+                syncAuxHeaderFit(curAuxBar);
+              }
+            } catch { }
           });
         }
       } catch { }
@@ -8410,8 +8417,7 @@
     const fspRoot = el('fsp-root');
     if (fspRoot && !fspRoot.hidden) {
       fspRoot.classList?.add?.('fsp-no-card-anim');
-      const hasKnownW = Number.isFinite(Number(knownPluginW)) && Number(knownPluginW) > 0;
-      try { getFullSessionPanelCtrl()?.scheduleLightLayout?.(knownPluginW, { source: 'panel', immediate: hasKnownW }); } catch { }
+      try { getFullSessionPanelCtrl()?.scheduleLightLayout?.(knownPluginW, { source: 'panel', immediate: false }); } catch { }
       return;
     }
     const grid = el('ctx-bento-grid');
@@ -13502,7 +13508,7 @@
     if (!auxHeaderWinResizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       auxHeaderWinResizeBound = true;
       const onWinResize = () => {
-        if (state.disposed) return;
+        if (state.disposed || wsActiveDragging) return;
         if (isWindowMinimizedOrHidden()) {
           markHiddenVisualSyncPending('auxHeaderFit');
           return;
@@ -13523,7 +13529,7 @@
       try {
         const auxHeaderBoxMap = new WeakMap();
         auxHeaderResizeObs = new ResizeObserver((entries) => {
-          if (state.disposed) return;
+          if (state.disposed || wsActiveDragging) return;
           if (isWindowMinimizedOrHidden()) {
             markHiddenVisualSyncPending('auxHeaderFit');
             return;
@@ -17414,6 +17420,7 @@
     lastHostLayoutSignature = '';
     hostLayoutDomDirty = true;
     cachedMaximizedCheckValid = false;
+    cachedNativeAuxSidebarAt = 0;
   }
 
   function collectTargetedClassStyleNodes() {
@@ -17592,7 +17599,11 @@
 
     const marketplaceActive = resolveMarketplaceActiveCached();
     const layoutSigNow = computeHostLayoutSignature({ marketplaceActive });
-    const layoutSigChanged = layoutSigNow !== lastHostLayoutSignature;
+    const auxFallbackRecoverableNow = displayMode !== 'compact'
+      && dockPosition === 'aux'
+      && dockFallbackReason === 'aux'
+      && Boolean(findOpenNativeAuxSidebarOnly());
+    const layoutSigChanged = layoutSigNow !== lastHostLayoutSignature || auxFallbackRecoverableNow;
 
     if (needTargetedResync || layoutSigChanged) {
       syncTargetedClassStyleObservers();
@@ -65646,9 +65657,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
     if (!compactFullOverlayOpen && (typeof shouldRunHeavyHostLayoutSync === 'function' ? shouldRunHeavyHostLayoutSync() : true)) {
       enforceMarketplaceAvoidance();
-      const auxNeedsRedock = dockPosition === 'aux' && !dockFallbackReason && (!isRealBrowserDomRuntime() || hostLayoutDomDirty);
+      const auxFallbackRecoverableInRender = dockPosition === 'aux'
+        && dockFallbackReason === 'aux'
+        && Boolean(findOpenNativeAuxSidebarOnly());
+      const auxNeedsRedock = (dockPosition === 'aux' && !dockFallbackReason && (!isRealBrowserDomRuntime() || hostLayoutDomDirty))
+        || auxFallbackRecoverableInRender;
       if (!host.isConnected || layoutMeasurementDirty || !lastHostLayoutSignature || auxNeedsRedock) {
         ensureHostDocked();
+        if (auxFallbackRecoverableInRender && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
+          try { showPanel('context', { immediate: true }); } catch { }
+        }
       } else {
         lastHostLayoutSignature = computeHostLayoutSignature();
         hostLayoutDomDirty = false;
@@ -73679,10 +73697,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (needTickLayoutCheck) {
       const tickLayoutSig = computeHostLayoutSignature();
       const tickLayoutSigChanged = !host.isConnected || layoutMeasurementDirty || tickLayoutSig !== lastHostLayoutSignature;
-      if (tickLayoutSigChanged) {
-        if (!host.isConnected || paneCountChanged) {
+      const auxFallbackRecoveredInTick = displayMode !== 'compact'
+        && dockPosition === 'aux'
+        && dockFallbackReason === 'aux'
+        && Boolean(findOpenNativeAuxSidebarOnly());
+      if (tickLayoutSigChanged || auxFallbackRecoveredInTick) {
+        if (!host.isConnected || paneCountChanged || auxFallbackRecoveredInTick) {
           if (paneCountChanged) layoutMeasurementDirty = true;
           ensureHostDocked();
+          if (auxFallbackRecoveredInTick && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
+            try { showPanel('context', { immediate: true }); } catch { }
+          }
         }
         if (enforceMarketplaceAvoidance()) {
           if (isAnyPanelOpen()) showPanel('none');

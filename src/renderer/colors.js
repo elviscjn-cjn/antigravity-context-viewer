@@ -916,7 +916,7 @@ function resolveHostThemeSurfaceTokens(isLight) {
   const elevated = pickReadableSurface(elevatedRaw, card);
   // Dedicated opaque popover and inner row surfaces for floating menus/pickers
   const popoverRaw = paper
-    ? (isNeutralNearWhite ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.18))
+    ? (bgChroma <= 6 ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.18))
     : (isMidDarkTrap
       ? interpolateHex(effectiveBg, '#000000', 0.14)
       : interpolateHex(card, '#ffffff', bgRelLum < 0.01 ? 0.07 : 0.045));
