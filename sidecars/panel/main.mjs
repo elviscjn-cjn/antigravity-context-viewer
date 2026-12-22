@@ -68,6 +68,7 @@ const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/get-settings',
   '/star-badge-status',
   '/community-submit-status',
+  '/community-lounge-feed',
   '/modules-status',
   '/cloudcode-context-status',
   '/native-migration-status',
@@ -101,6 +102,9 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/community-auth-poll',
   '/community-auth-cancel',
   '/community-auth-disconnect',
+  '/community-lounge-feed',
+  '/community-lounge-comment',
+  '/open-external',
   '/modules-status',
   '/toggle-module',
   '/test-proxy',
@@ -1384,6 +1388,17 @@ export async function bootNativeSidecarRuntime(options = {}) {
     if (pathname === '/api/community-auth-disconnect' || pathname === '/community-auth-disconnect') {
       return await embeddedHost.invokeLocal('/community-auth-disconnect', payload || {});
     }
+    if (pathname === '/api/community-lounge-feed' || pathname === '/community-lounge-feed') {
+      return await embeddedHost.invokeLocal('/community-lounge-feed', payload || {});
+    }
+    if (pathname === '/api/community-lounge-comment' || pathname === '/community-lounge-comment') {
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/community-lounge-comment', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
+    }
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
@@ -1405,7 +1420,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
           }
         );
       }
-      if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth/i.test(route)) {
+      if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth|community-lounge-comment/i.test(route)) {
         clearSnapshotSubCache();
       } else if (!isReadOnlyRoute) {
         clearSnapshotSubCache();
@@ -1413,7 +1428,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       try {
         return await embeddedHost.invokeLocal(route, body);
       } finally {
-        if (!isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth/i.test(route)) {
+        if (!isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth|community-lounge-comment/i.test(route)) {
           clearSnapshotSubCache();
         }
       }
@@ -1479,7 +1494,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
     sidecarApp.api('/star-badge-status', (data) => dispatchPanelApi('/star-badge-status', data), 'GET');
     sidecarApp.api('/api/community-submit-status', (data) => dispatchPanelApi('/api/community-submit-status', data), 'GET');
     sidecarApp.api('/community-submit-status', (data) => dispatchPanelApi('/community-submit-status', data), 'GET');
-    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify', '/api/community-submit-status', '/api/community-submit-issue', '/api/community-submit-pr', '/community-submit-status', '/community-submit-issue', '/community-submit-pr', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
+    sidecarApp.api('/api/community-lounge-feed', (data) => dispatchPanelApi('/api/community-lounge-feed', data), 'GET');
+    sidecarApp.api('/community-lounge-feed', (data) => dispatchPanelApi('/community-lounge-feed', data), 'GET');
+    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify', '/api/community-submit-status', '/api/community-submit-issue', '/api/community-submit-pr', '/community-submit-status', '/community-submit-issue', '/community-submit-pr', '/api/community-lounge-feed', '/api/community-lounge-comment', '/community-lounge-feed', '/community-lounge-comment', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
       sidecarApp.api(apiPath, (data) => dispatchPanelApi(apiPath, data), 'POST');
     }
     await sidecarApp.run();
@@ -1551,7 +1568,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
         || parsed.pathname === '/star-badge-verify'
         || parsed.pathname === '/community-submit-status'
         || parsed.pathname === '/community-submit-issue'
-        || parsed.pathname === '/community-submit-pr';
+        || parsed.pathname === '/community-submit-pr'
+        || parsed.pathname === '/community-lounge-feed'
+        || parsed.pathname === '/community-lounge-comment';
       if (parsed.pathname.startsWith('/api/') || isDirectStarBadgeRoute) {
         // 仅允许通过自定义请求头鉴权，不接受通过 URL Query 传参触发写操作
         const providedToken = String(req.headers['x-sidecar-token'] || '');
@@ -1566,6 +1585,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
           || parsed.pathname === '/star-badge-status'
           || parsed.pathname === '/api/community-submit-status'
           || parsed.pathname === '/community-submit-status'
+          || parsed.pathname === '/api/community-lounge-feed'
+          || parsed.pathname === '/community-lounge-feed'
         );
         if (!isReadOnlyGetAllowed && req.method !== 'POST') {
           res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Allow': 'POST' });
