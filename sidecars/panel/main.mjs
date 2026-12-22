@@ -1406,7 +1406,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       }
       const body = payload?.body || {};
       const isReadOnlyRoute = SIDECAR_READ_ONLY_INVOKE_ROUTES.has(route);
-      const isForceRead = Boolean(body?.force === true || body?.manual === true);
+      const isForceRead = Boolean(body?.force === true || body?.manual === true || body?.fullReload === true);
       if (isReadOnlyRoute && !isForceRead) {
         const invokeKey = `invoke:${route}:${stableSerializeReadKey(body)}`;
         return await readCache.run(
