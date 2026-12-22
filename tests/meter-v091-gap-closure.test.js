@@ -208,7 +208,7 @@ test('v0.9.1 第8轮 / B: 额度看板滚动恢复绑定真实 DOM 更新、不�
   assert.equal(/function cancelQuotaScrollRestore/.test(MAIN_SOURCE), true, '必须可即时取消待恢复任务');
 
   // 旧实现必须是同步一次性覆盖，新实现必须走调度器
-  const restoreBlock = MAIN_SOURCE.match(/if \(!state\.disposed && panel && !panel\.hidden\) \{[\s\S]{0,400}/)?.[0] || '';
+  const restoreBlock = MAIN_SOURCE.match(/if \(!state\.disposed && panel && !panel\.hidden[^\{]*\) \{[\s\S]{0,400}/)?.[0] || '';
   assert.match(restoreBlock, /armPanelScrollRestoreTimers\(scrollPositions\)/, '渲染末尾必须调度恢复而不是一次性覆盖');
   assert.equal(/for \(const \[node, top\] of scrollPositions\) \{\s*\n\s*if \(typeof top === 'number' && node\.scrollTop !== top\) node\.scrollTop = top;/.test(MAIN_SOURCE),
     false, '严禁保留旧的一次性同步覆盖恢复');
@@ -218,9 +218,11 @@ test('v0.9.1 第8轮 / B: 额度看板滚动恢复绑定真实 DOM 更新、不�
   assert.match(MAIN_SOURCE, /QUOTA_SCROLL_KEYS/, '必须监听键盘滚动键');
   assert.match(MAIN_SOURCE, /if \(Date\.now\(\) - quotaScrollUserIntentAt < 200\) return;/, '用户刚滚过必须不再抢回位置');
 
-  // 切页 / 关闭 / 热重载必须取消
-  const showPanelBlock = MAIN_SOURCE.match(/function showPanel\(target\) \{[\s\S]{0,600}/)?.[0] || '';
-  assert.match(showPanelBlock, /cancelQuotaScrollRestore\(\)/, '切页或收起额度看板必须取消待恢复任务');
+  // 切页 / 关闭 / 热重载必须取消（额度看板升级为独立悬浮窗口后，关闭入口位于 closeQuotaFloatingWindow）
+  const closeQuotaBlock = MAIN_SOURCE.match(/function closeQuotaFloatingWindow\([^)]*\) \{[\s\S]{0,600}/)?.[0]
+    || MAIN_SOURCE.match(/function showPanel\(target\) \{[\s\S]{0,600}/)?.[0]
+    || '';
+  assert.match(closeQuotaBlock, /cancelQuotaScrollRestore\(\)/, '切页或收起额度看板必须取消待恢复任务');
   assert.match(MAIN_SOURCE, /activeDisposers\.add\(\(\) => \{ clearQuotaScrollRestoreTimers\(\); \}\)/, '热重载销毁必须清理定时器');
 });
 

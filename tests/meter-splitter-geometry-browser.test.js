@@ -2888,6 +2888,7 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
     const reopenMetrics = await cdp.evaluate(`(async () => {
       const t0 = performance.now();
       document.getElementById('top-toggle-aux').click();
+      const tSync = performance.now() - t0;
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const tMicro = performance.now() - t0;
       const host = document.getElementById('ag-context-meter');
@@ -2912,6 +2913,7 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
       const revealCleaned = !panel?.classList?.contains('ag-aux-reveal-enter');
       const willChangeAfter = panel ? getComputedStyle(panel).willChange : '';
       return {
+        tSync: Number(tSync.toFixed(2)),
         tMicro: Number(tMicro.toFixed(2)),
         panelVisibleAtMicro,
         revealAtMicro,
@@ -2928,7 +2930,8 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
       };
     })()`);
     assert.equal(reopenMetrics.panelVisibleAtMicro, true, `重新展开侧栏必须经 0ms 微任务急通道立即可见，不可卡顿等待 60ms: ${JSON.stringify(reopenMetrics)}`);
-    assert.ok(reopenMetrics.tMicro < 60, `展开首帧同步阻塞耗时必须 < 60ms，实测=${reopenMetrics.tMicro}ms: ${JSON.stringify(reopenMetrics)}`);
+    assert.ok(reopenMetrics.tSync < 60, `展开首帧同步阻塞耗时必须 < 60ms，实测=${reopenMetrics.tSync}ms: ${JSON.stringify(reopenMetrics)}`);
+    assert.ok(reopenMetrics.tMicro < 120, `展开后双帧 rAF 落位总耗时必须 < 120ms，实测=${reopenMetrics.tMicro}ms: ${JSON.stringify(reopenMetrics)}`);
     assert.equal(reopenMetrics.shellTrans, 'none', '外框严禁对 width 做 CSS 布局过渡避免全页每帧回流');
     assert.equal(reopenMetrics.revealAtMicro, true, `展开瞬间停靠面板必须施加纯 GPU 合成层滑入类 ag-aux-reveal-enter: ${JSON.stringify(reopenMetrics)}`);
     assert.equal(reopenMetrics.brwRevealAtMicro, true, `三栏并排展开时右侧原生浏览器容器必须同步施加滑入过渡类: ${JSON.stringify(reopenMetrics)}`);

@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.0 (2026-12-22)</b> · 切完整直开右侧栏零浮窗 . 全插件原生字体对齐 . 全项目滑块GPU悬停动效 . 新会话自动展开概览(#461) . 2.42+反代防失绑(#464)与浮层顶栏防叠层(#465) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.1 (2026-12-22)</b> · 模型额度看板升级居中可拖拽缩放独立悬浮窗 . 套餐用量重写100%底层真实配额采样 . 切精简自动关侧栏去蓝底 . 全项目滑块与复选框原生深碳隔离 . 修复资源管理器隐藏(#470)与草稿误弹(#469) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

@@ -5301,7 +5301,7 @@
    * 3. 若宿主原生辅助栏处于展开态但内部 0 概览/0 原生页签/0 实质内容，自动点击收起并清零固定宽度；
    * 4. 调用 ensureRestoredWorkspaceNoRightVoid 消除关闭态空壳容器的固定宽度死洞。
    */
-  function cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux = true } = {}) {
+  function cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux = true, bypassCloseCooldown = false } = {}) {
     clearSessionSwitchPinSyncTimers();
     pendingSessionSwitchPinSync = null;
     pendingSessionSwitchTargetPane = null;
@@ -5340,7 +5340,7 @@
 
     let collapsedEmptyAux = false;
     const withinOpeningGuard = compactOpeningOverviewGuardUntil > 0 && Date.now() < compactOpeningOverviewGuardUntil;
-    const recentlyClickedAuxClose = lastCompactAuxCloseClickAtMs > 0 && (Date.now() - lastCompactAuxCloseClickAtMs) < 450;
+    const recentlyClickedAuxClose = !bypassCloseCooldown && lastCompactAuxCloseClickAtMs > 0 && (Date.now() - lastCompactAuxCloseClickAtMs) < 450;
     if (collapseEmptyAux && !withinOpeningGuard) {
       cachedNativeAuxSidebarAt = 0;
       const openAux = findOpenNativeAuxSidebarOnly();
@@ -14371,7 +14371,7 @@
           cachedNativeAuxSidebarAt = 0;
           const openedAuxCheck = findOpenNativeAuxSidebarOnly();
           if (openedAuxCheck && isOpenNativeAuxEmptyVoidShell(openedAuxCheck)) {
-            cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux: true });
+            cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux: true, bypassCloseCooldown: true });
           }
         }
       }

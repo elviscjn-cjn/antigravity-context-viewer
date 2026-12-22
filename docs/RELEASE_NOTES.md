@@ -1,62 +1,90 @@
-# v1.1.0
+# v1.1.1
 
-**简体中文** · [English](#v110-en)
+**简体中文** · [English](#v111-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.0_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.0_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.0_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.0.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.1_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.1_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.1_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.1.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **精简切完整模式强制直开右侧边栏, 彻底消除覆盖主对话的浮窗**. 从精简模式切换至完整模式时, 无论历史 `panelDockMode` 或 `dockPosition` 取值为何, 均无条件强制切入 `aux` 右侧边栏停靠并直接展开右侧边栏, 移除回退弹出顶栏临时浮窗遮挡聊天文字的分支, 并与原生 `[data-testid="overview-panel"]` 概览栏平滑协同.
-- **设置侧栏分组小标题与全插件字体原生化对齐**. 修复设置侧栏 `Context Viewer` 分组小标题字号偏大变亮白的问题, 改为深入采样内层单文本节点 `text-xs` 灰字样式并加装字号与亮度护栏; 实时同步宿主 `--ag-host-font-family` 将全插件字体栈、渲染平滑度与字重阶梯向原生 Antigravity 客户端对齐, 并修正设置侧栏 `"System"` 分组译名为 `"系统"`.
-- **全项目连续拖动拉杆滑块与四视图导航 GPU 悬停动态动效**. 为全项目所有 `<input type="range">` 连续拖动滑块接入纯 GPU 合成层悬停微弹放大发光环 (`scale(1.18)`) 与纯数学 `--ag-range-pct` 动态填充轨道追踪 (零强制同步回流); 主对话顶部四视图切换栏与设置页导航栏接入指针悬停磁吸追随与 `130ms` 无感保活切页过渡.
-- **精简模式新会话自动展开右侧概览面板可选开关 (#458, #461)**. 合入社区 PR #461, 新增默认关闭的 `uiPreferences.compactAutoOpenOverviewOnNewSession` 开关与 21 国语言设置项, 开启后进入新会话自动展开右侧概览栏一次, 并尊重当前会话内的手动关闭、窗口隐藏与冷却保护. 感谢 @Jeffgithub0029 贡献.
-- **Antigravity 2.42+ 上下文上限代理防失绑修复与可选自动重连开关 (#464)**. 合入社区 PR #464, 放开纯上下文代理与 `sidecar-only` 模式的语言服务巡检并补齐原生 Sidecar 下的 `useSidecarEnv` 透传; 新增默认关闭的「防失绑自动重连」开关 (覆盖主窗口与 Sidecar 面板全部 21 国语言), 通过 `loadCodeAssist` 响应观察、20 秒回声冷却、流式生成期推迟重绑及 7 分钟零流量指数退避兜底, 消除 2.42+ 周期鉴权重置导致的代理静默失绑. 感谢 @Blackwatch927 贡献.
-- **浮层/整页模式顶栏防叠层与流光黑金主题顶栏对齐修复 (#465)**. 合入社区 PR #465, 统一浮层与整页模式下的 `#fsp-pbar` 预设栏独立成行排布, 新增 560px 容器查询紧凑顶栏规则防止窄浮层裁切与文字叠层, 并移除流光黑金主题 `.panel-header-bar` 多余的 `position: relative` 以消除 14px 顶栏位移留白. 感谢 @Blackwatch927 贡献.
-- **空闲休眠定时器、拖拽画布零回流批量读取与多行预测首帧高度修复**. 恢复输入框流光关闭时状态栏空闲圆点共用的 30 秒休眠定时器以降低挂机功耗; 将总览卡与趋势卡画布重绘重构为先批量读取几何与样式变量再写入缓冲的纯分离管线, 消除高频拖拽期的同步强制回流; 修复下一句多行预测首次同步时因行高未写入导致首帧撑高偏矮裁切的问题.
+- **模型额度看板升级为居中可拖拽缩放独立悬浮窗, 其余下拉面板紧贴顶栏零浮空**. 将 `#panel-quota` 升级为默认屏幕居中、按住标题栏自由拖动、右下角自由缩放、外部聊天打字常驻不误关的独立悬浮窗口; 其余下拉浮窗统一紧贴宿主顶栏底边对齐, 消除悬空割裂感.
+- **套餐用量与重置历史全面切换为 100% 底层真实配额采样链路, 修复刷新按钮双转圈**. 重写「使用情况和计费 -> 最近的套餐用量 & 重置历史记录」, 直接基于 SQLite `quota_boundary_snapshots` 真实采样构建 `weekly` 与 `5h` 视图, 彻底废除旧版估算蓝柱与机械 7 天假重置线; 修复右上角刷新数据按钮双转圈问题并打通实时配额联动刷新.
+- **全项目分段滑块与页面按钮宿主样式隔离**. 为全项目分段滑块、激活底块与页面按钮补齐 `!important` 宿主样式隔离护栏, 修正深色宿主下的激活项对比度并支持延迟挂载后的自动同步.
+- **完整切精简自动关闭右侧辅助边栏、可靠展开概览栏并去除切换键蓝色底色**. 从完整模式切回精简模式时自动收起右侧辅助边栏消除黑洞留白, 确保右侧概览面板可靠展开, 并彻底去除右上角模式切换键的蓝色着色.
+- **主对话顶部四视图胶囊栏紧凑布局与零透字重构**. 将顶部四视图胶囊栏收敛为紧凑 `fit-content` 尺寸, 消除幽灵横向滚动条与点击滑飞漂移, 采用不透明实心底色彻底杜绝底层聊天文本透字.
+- **社区直通提交工作台原生深碳风格统一与全项目定制圆角复选框**. 将内嵌社区直通提交工作台统一为原生深碳视觉体系与磁吸分段标签, 并将全项目复选框统一升级为定制圆角复选框控件.
+- **英文首选主 README 与 22 份多语言文档导航全量同步**. 将仓库根目录 `README.md` 切换为英文首选主文档, 简体中文完整迁至 `docs/readme/README.zh-CN.md`, 同步更新全部 22 份多语言导航栏并通过零死链校验.
+- **修复 Windows 下 Reveal in File Explorer 资源管理器窗口被隐藏问题 (#470)**. 在 `lib/meter-file-reveal.js` 的 `revealLocalFileInManager` 启动 `explorer.exe` 时显式设置 `windowsHide: false`, 恢复资源管理器正常弹出并选中目标文件, 同时保留其余后台子进程的 `windowsHide: true` 保护. 感谢 @linyang78 精准定位与验证.
+- **修复原生插件模式在线更新状态与热重载交接 (#466)**. 合入社区 PR #466, 修复原生插件模式应用内更新后误显免改盘目录提示的问题, 并在 Sidecar 热重载对齐前后端版本后自动切入已生效状态. 感谢 @Blackwatch927 贡献.
+- **修复输入框草稿多轮发送漏清与超限附件误弹恢复条 (#468, #469)**. 合入社区 PR #469, 通过捕获阶段 Lexical 发送确认与路由跳转联动及时清理已发送草稿, 并增加 20 MiB 预检与两阶段宿主附件芯片验收回滚防线, 消除宿主拒收附件后误弹草稿恢复条的问题. 感谢 @Leon40818 贡献.
 
 ### 致谢
 
-- 感谢 @Jeffgithub0029 贡献社区 PR #461 (#458).
-- 感谢 @Blackwatch927 贡献社区 PR #464 与 PR #465.
+- 感谢 @linyang78 提交并精准定位 Issue #470.
+- 感谢 @Blackwatch927 贡献社区 PR #466.
+- 感谢 @Leon40818 贡献社区 PR #469 (#468).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v110-en">
+<details id="v111-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.0_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.0_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.0_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.0.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.1_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.1_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.1_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.1.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Direct Right-Sidebar Full-Mode Switch Without Chat Overlay**. Switching from Compact to Full mode now unconditionally docks to the `aux` right sidebar and opens it directly regardless of persisted `panelDockMode` / `dockPosition`, removing the legacy fallback overlay branch that covered chat text and coordinating cleanly with `[data-testid="overview-panel"]`.
-- **Native Antigravity Typography Alignment & Settings Sidebar Header Fix**. Fixed the oversized bright-white `Context Viewer` section label in the host settings sidebar by sampling the inner leaf `text-xs` muted text style with font-size and luminance guards, aligned the full plugin font stack and weight hierarchy to live `--ag-host-font-family`, and corrected the `"System"` sidebar group label translation in Simplified Chinese to `"系统"`.
-- **GPU Hover Dynamics for All Range Sliders & Magnetic Navigation Motion**. Upgraded every `<input type="range">` slider across the extension with compositor-only hover thumb glow (`scale(1.18)`) and zero-reflow mathematical `--ag-range-pct` track fill tracking, alongside pointer-tracking magnetic hover and `130ms` keep-alive transitions for the four-view switcher and host settings navigation.
-- **Opt-In Auto-Open Compact Overview on New Session (#458, #461)**. Merged community PR #461 adding the opt-in `uiPreferences.compactAutoOpenOverviewOnNewSession` toggle (default off) across all 21 UI languages to expand the right Overview panel once per new session while respecting manual dismissal, hidden windows, and cooldown protection. Thanks to @Jeffgithub0029 for contributing.
-- **Antigravity 2.42+ Context Proxy Rebind Fix & Opt-In Auto-Rebind Toggle (#464)**. Merged community PR #464 restoring language-server binding checks for context-only proxy and `sidecar-only` modes with `useSidecarEnv` passthrough, and adding an opt-in (default off) Auto-Rebind toggle across the main window, Sidecar panel, and all 21 UI languages with `loadCodeAssist` observation, 20s echo cooldown, streaming deferral, and 7-minute zero-traffic exponential backoff. Thanks to @Blackwatch927 for contributing.
-- **Popover/Page Header Overlap & Founders Gold Header Offset Fix (#465)**. Merged community PR #465 keeping `#fsp-pbar` on its own row in popover and page modes, adding `@container (max-width: 560px)` compact top-bar rules to prevent narrow-popover clipping and overlap, and removing redundant `position: relative` on `.panel-header-bar` under the Founders Gold theme to eliminate the 14px header shift gap. Thanks to @Blackwatch927 for contributing.
-- **Shared Idle-Sleep Timer, Drag Canvas Reflow Elimination & Multiline Prediction Fix**. Restored the shared 30-second idle-sleep timer when Composer Glow is disabled, batched geometry and CSS variable reads before canvas writes in Overview and Trend cards to eliminate synchronous reflows during high-frequency drags, and fixed first-pass height normalization for multiline next-prompt ghost overlays.
+- **Centered Draggable & Resizable Floating Model Quota Window + Flush Popovers**. Upgraded `#panel-quota` into an independent centered floating window with title-bar dragging, bottom-right resizing, and persistent stay-open behavior while typing in chat; aligned all remaining dropdown popovers flush to the bottom edge of the host top bar.
+- **100% Real SQLite Quota Snapshot Timeline & Single Refresh Spinner Fix**. Rewrote Usage & Billing recent plan usage and reset history to read strictly from underlying SQLite `quota_boundary_snapshots` across both `weekly` and `5h` windows, retiring synthetic token-rate bars and mechanical 7-day reset lines while fixing the double spinner on the top-right refresh button with live quota refresh sync.
+- **Host CSS Immunity for All Segmented Sliders & Action Buttons**. Added `!important` host-style isolation guards across all segmented controls, active pills, and action buttons, restoring dark-host active-pill contrast and automatic sync on deferred mounts.
+- **Clean Right-Sidebar Auto-Close on Compact Switch & Zero-Blue Mode Toggle**. Switching from Full back to Compact mode now cleanly closes the right auxiliary sidebar with zero blank gap, reliably reveals the Overview panel, and removes residual blue tinting from the top-right mode toggle button.
+- **Compact `fit-content` Four-View Top Pill Bar with Solid Opaque Backing**. Eliminated ghost horizontal scrollbars, click-jump drift, and translucent chat-text bleed on the main conversation four-view switcher bar.
+- **Native Dark-Carbon Community Composer & Unified Custom Checkboxes**. Aligned the inline community Issue/PR composer with the native dark-carbon aesthetic and magnetic segmented tabs, and replaced raw checkboxes project-wide with unified custom rounded checkboxes.
+- **English Primary Root README & 22-Language Navigation Sync**. Switched root `README.md` to English as the primary landing page, moved Simplified Chinese to `docs/readme/README.zh-CN.md`, and synchronized navigation links across all 22 localized README files with zero broken links.
+- **Fix Windows Hidden Explorer Window on Reveal in File Explorer (#470)**. Explicitly set `windowsHide: false` when spawning `explorer.exe` inside `revealLocalFileInManager` (`lib/meter-file-reveal.js`) so File Explorer opens visibly and selects the target file while keeping `windowsHide: true` on all background workers. Thanks to @linyang78 for root-cause analysis and verification.
+- **Fix Native Plugin In-App Update Staging & Hot-Reload Handoff (#466)**. Merged community PR #466 removing the misleading live-staged message after native plugin updates and automatically transitioning to active status once Sidecar hot-reload aligns renderer and backend versions. Thanks to @Blackwatch927 for contributing.
+- **Fix Composer Draft Multi-Turn Cleanup & Rejected Attachment False Recovery (#468, #469)**. Merged community PR #469 adding capture-phase Lexical send confirmation, route-transition draft cleanup, a 20 MiB pre-check, and two-stage host attachment chip verification with rollback so rejected uploads no longer trigger false recovery banners. Thanks to @Leon40818 for contributing.
 
 ### Credits
 
-- Thanks to @Jeffgithub0029 for contributing PR #461 (#458).
-- Thanks to @Blackwatch927 for contributing PR #464 and PR #465.
+- Thanks to @linyang78 for reporting and diagnosing Issue #470.
+- Thanks to @Blackwatch927 for contributing PR #466.
+- Thanks to @Leon40818 for contributing PR #469 (#468).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.1 - 2026-12-22
+
+### 简体中文
+- 模型额度看板 `#panel-quota` 升级为默认屏幕居中、可拖拽移动、右下角自由缩放且外部打字常驻不误关的独立悬浮窗口, 其余下拉面板紧贴顶栏底边对齐零浮空.
+- 重写「最近的套餐用量 & 重置历史记录」为 100% 底层真实 SQLite `quota_boundary_snapshots` 原生采样链路 (覆盖 `weekly` 与 `5h`), 彻底废除估算蓝柱与假重置线, 并修复右上角刷新数据双转圈与实时配额联动刷新.
+- 为全项目分段滑块与页面按钮补齐 `!important` 宿主样式隔离、激活底块对比度与延迟挂载自动同步; 完整切精简自动关闭右侧辅助边栏零留白、可靠展开概览面板并彻底去除模式切换键蓝底.
+- 主对话顶部四视图胶囊栏改为紧凑 `fit-content` 不透明实心底色, 消除幽灵横向滚动条、点击滑飞与透字; 社区直通提交工作台统一为原生深碳风格与磁吸分段标签, 全项目升级定制圆角复选框.
+- 仓库根 `README.md` 切换为英文首选主文档, 简体中文迁至 `docs/readme/README.zh-CN.md`, 同步全量 22 份多语言导航栏零死链.
+- 修复 Windows 下 `Reveal in File Explorer` 启动 `explorer.exe` 因 `windowsHide: true` 导致窗口隐藏无响应的问题 (#470). 感谢 @linyang78 精准定位.
+- 合入社区 PR #466 修复原生插件模式在线更新状态与热重载交接, 合入社区 PR #469 (#468) 修复多轮发送草稿漏清与超限附件拒收误弹恢复条. 感谢 @Blackwatch927 与 @Leon40818 贡献.
+
+### English
+- Upgraded `#panel-quota` into a centered, draggable, resizable floating Model Quota window that stays open while typing in chat, and aligned all remaining dropdown popovers flush to the host top bar.
+- Rewrote recent plan usage and reset history to read strictly from underlying SQLite `quota_boundary_snapshots` (`weekly` and `5h`), retiring synthetic estimates and fixing the double refresh spinner with live quota sync.
+- Added `!important` host CSS immunity, active-pill contrast, and deferred mount sync to all segmented sliders and action buttons; auto-closed the right auxiliary sidebar on Full-to-Compact switch with zero gap, reliable Overview reveal, and zero blue toggle tint.
+- Compacted the top four-view pill bar to `fit-content` with solid opaque backing (no ghost scrollbars, click drift, or text bleed), unified the inline community composer with native dark-carbon styling and magnetic tabs, and rolled out custom rounded checkboxes project-wide.
+- Promoted English to root `README.md`, moved Simplified Chinese to `docs/readme/README.zh-CN.md`, and synchronized all 22 localized README navigation bars with zero broken links.
+- Fixed Windows `Reveal in File Explorer` spawning a hidden Explorer window by setting `windowsHide: false` for `explorer.exe` (#470). Thanks to @linyang78 for diagnosing.
+- Merged community PR #466 (native plugin update hot-reload state handoff) and PR #469 / #468 (Lexical/route draft cleanup and >20 MiB rejected-attachment verification). Thanks to @Blackwatch927 and @Leon40818 for contributing.
 
 ## v1.1.0 - 2026-12-22
 

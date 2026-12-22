@@ -838,6 +838,7 @@ b, strong { font-weight: 450; }
   --ag-ns-glass-tab-text: rgba(15, 23, 42, 0.68);
   --ag-ns-glass-tab-text-hover: rgba(15, 23, 42, 0.92);
   --ag-ns-glass-tab-text-active: #0F172A;
+  --ag-seg-active-fg-light: #0F172A;
   --ag-ns-accent: var(--ag-host-accent, var(--primary, #3274f6));
   --ag-ns-accent-fg: var(--ag-host-accent-fg, #ffffff);
   --ag-ns-accent-border: var(--ag-host-accent-border, var(--ag-ns-accent));

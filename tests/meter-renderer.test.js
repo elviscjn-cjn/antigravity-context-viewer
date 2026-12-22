@@ -9812,20 +9812,20 @@ test('v0.9.0 三项 UI 精修: 独立顶层挂载至 body 末尾 + 快捷隐藏�
   const mainSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const bundleSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
 
-  // 1. 静态 DOM 与 CSS 契约断言（源 + 构建产物同步验证）
+  // 1. 静态 DOM 与 CSS 契约断言（源 + 构建产物同步验证，使用有界规则块匹配避免大文件回溯）
   for (const labelSrc of [stylesSrc, bundleSrc]) {
-    assert.match(labelSrc, /#badge\.ag-unit-ring\[data-radial-open="true"\][\s\S]*width:\s*26px\s*!important;[\s\S]*height:\s*26px\s*!important;[\s\S]*border-radius:\s*50%\s*!important;[\s\S]*padding:\s*0\s*!important/);
-    assert.match(labelSrc, /#badge\.ag-unit-ring\[data-radial-open="true"\]\s+#badge-pct-val[\s\S]*max-width:\s*0\s*!important;[\s\S]*opacity:\s*0\s*!important/);
-    assert.match(labelSrc, /#csb-group-context\[data-radial-open="true"\]\s*\{[\s\S]*width:\s*22px\s*!important;[\s\S]*height:\s*22px\s*!important;[\s\S]*border-radius:\s*50%\s*!important;[\s\S]*padding:\s*0\s*!important/);
-    assert.match(labelSrc, /#csb-group-context\[data-radial-open="true"\]\s+#csb-context-text[\s\S]*max-width:\s*0\s*!important;[\s\S]*opacity:\s*0\s*!important/);
-    assert.match(labelSrc, /#ctx-tabs-bar\s+\.ctx-tab-btn\.active\s*\{[\s\S]*background:\s*var\(--ag-panel-surface,\s*var\(--ag-host-surface,\s*#2A2A2E\)\);[\s\S]*color:\s*var\(--ag-text-primary,\s*#FAFAFA\);[\s\S]*rgba\(255,\s*255,\s*255,\s*0\.14\)/);
-    assert.match(labelSrc, /:host\(\[data-theme="light"\](?::not\(\[data-panel-tone="dark"\]\))?\)\s+#ctx-tabs-bar\s+\.ctx-tab-btn\.active[\s\S]*background:\s*var\(--ag-panel-elevated,\s*var\(--ag-host-surface-elevated,\s*#FFFFFF\)\);[\s\S]*color:\s*var\(--ag-text-primary,\s*#111111\);[\s\S]*1px\s+solid\s+var\(--ag-host-border,\s*#E4E4E7\);[\s\S]*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.06\)/);
+    assert.match(labelSrc, /#badge\.ag-unit-ring\[data-radial-open="true"\][^{]*\{[^}]*width:\s*26px\s*!important;[^}]*height:\s*26px\s*!important;[^}]*padding:\s*0\s*!important;[^}]*border-radius:\s*50%\s*!important/);
+    assert.match(labelSrc, /#badge\.ag-unit-ring\[data-radial-open="true"\]\s+#badge-pct-val[^{]*\{[^}]*max-width:\s*0\s*!important;[^}]*opacity:\s*0\s*!important/);
+    assert.match(labelSrc, /#csb-group-context\[data-radial-open="true"\]\s*\{[^}]*width:\s*22px\s*!important;[^}]*height:\s*22px\s*!important;[^}]*padding:\s*0\s*!important;[^}]*border-radius:\s*50%\s*!important/);
+    assert.match(labelSrc, /#csb-group-context\[data-radial-open="true"\]\s+#csb-context-text[^{]*\{[^}]*max-width:\s*0\s*!important;[^}]*opacity:\s*0\s*!important/);
+    assert.match(labelSrc, /#ctx-tabs-bar\s+\.ctx-tab-btn\.active\s*\{[^}]*background:\s*var\(--ag-panel-surface,\s*var\(--ag-host-surface,\s*#2A2A2E\)\);[^}]*color:\s*var\(--ag-text-primary,\s*#FAFAFA\);[^}]*rgba\(255,\s*255,\s*255,\s*0\.14\)/);
+    assert.match(labelSrc, /:host\(\[data-theme="light"\](?::not\(\[data-panel-tone="dark"\]\))?\)\s+#ctx-tabs-bar\s+\.ctx-tab-btn\.active[^{]*\{[^}]*background:\s*var\(--ag-panel-elevated,\s*var\(--ag-host-surface-elevated,\s*#FFFFFF\)\);[^}]*color:\s*var\(--ag-text-primary,\s*#111111\);[^}]*1px\s+solid\s+var\(--ag-host-border,\s*#E4E4E7\);[^}]*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.06\)/);
   }
   const tabBlockMatch = stylesSrc.match(/#ctx-tabs-bar\s*\{[\s\S]*?#pane-ctx-session\s+\.ctx-cockpit-grid/);
   assert.ok(tabBlockMatch, '应定位到 #ctx-tabs-bar 样式块');
   assert.doesNotMatch(tabBlockMatch[0], /#FF2E88|#FCE7F3|#BE185D/i, '#ctx-tabs-bar 严禁残留旧洋红配色');
-  assert.match(mainSrc, /#composer-status-bar\s+#csb-group-context\[data-radial-open="true"\]\s*\{[\s\S]*width:\s*22px\s*!important;[\s\S]*height:\s*22px\s*!important;[\s\S]*border-radius:\s*50%\s*!important/);
-  assert.match(mainSrc, /#composer-status-bar\s+#csb-group-context\[data-radial-open="true"\]\s+#csb-context-text[\s\S]*max-width:\s*0\s*!important;[\s\S]*opacity:\s*0\s*!important/);
+  assert.match(mainSrc, /#composer-status-bar\s+#csb-group-context\[data-radial-open="true"\]\s*\{[^}]*width:\s*22px\s*!important;[^}]*height:\s*22px\s*!important;[^}]*padding:\s*0\s*!important;[^}]*border-radius:\s*50%\s*!important/);
+  assert.match(mainSrc, /#composer-status-bar\s+#csb-group-context\[data-radial-open="true"\]\s+#csb-context-text[^{]*\{[^}]*max-width:\s*0\s*!important;[^}]*opacity:\s*0\s*!important/);
   assert.ok(tplSrc.includes('id="chk-hide-radial-orb"'), '配置页必须包含隐藏悬浮圆球开关');
   assert.ok(tplSrc.includes('id="overflow-show-orb-btn"'), '顶栏菜单必须包含一键恢复悬浮圆球项');
 

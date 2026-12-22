@@ -521,12 +521,14 @@ function buildWorkbenchFixtureHtml() {
   const yStartMs = new Date(yDate.getFullYear(), yDate.getMonth(), yDate.getDate()).getTime();
   const curMin = Math.max(3, now.getHours() * 60 + now.getMinutes());
   const yBeforeMin = Math.max(1, curMin - 2);
-  const yAfterMin = Math.min(1438, curMin + 240);
+  const yAfterMin = Math.min(1439, curMin + 240);
+  const nearMidnight = curMin >= 1410;
+  const yCheckpointMin = nearMidnight ? Math.min(1440, curMin + 2) : yBeforeMin;
 
   // 构造昨日与今日真实检查点与 1 分钟桶：昨日同刻 ~44.7M Token / 5H ~106% / 7D ~25%；今日 96.7M Token / 5H 124% / 7D 21%
   const yTokBuckets = {};
   yTokBuckets[yBeforeMin] = 44700000;
-  yTokBuckets[yAfterMin] = 28500000;
+  if (!nearMidnight) yTokBuckets[yAfterMin] = 28500000;
   const tTokBuckets = {};
   tTokBuckets[yBeforeMin] = 96700000;
 
@@ -569,8 +571,9 @@ function buildWorkbenchFixtureHtml() {
                 }
               },
               checkpoints: [
-                { t: yBeforeMin * 60000, tokens: 44700000, q5: 106, q7: 25 },
-                { t: yAfterMin * 60000, tokens: 73200000, q5: 150, q7: 34 }
+                ...(nearMidnight ? [{ t: 30000, tokens: 44700000, q5: 106, q7: 25 }] : []),
+                { t: yCheckpointMin * 60000, tokens: 44700000, q5: 106, q7: 25 },
+                ...(!nearMidnight ? [{ t: yAfterMin * 60000, tokens: 73200000, q5: 150, q7: 34 }] : [])
               ]
             }
           })

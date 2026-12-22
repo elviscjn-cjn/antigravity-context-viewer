@@ -604,9 +604,8 @@ test('四视角层级：横条独立根恒在上方；舞台只在「非对话�
   assert.match(src.slice(switchAt, src.indexOf('return getSessionFourViewsState();\n  }',switchAt)), /activeSessionViewTab = nextTab;\s*syncSessionTabsUiSelection\(\);\s*syncSessionViewsOverlayStacking\(\);/);
   // 让位结束后原样恢复被临时透明的原生底色
   assert.match(src, /stageYieldBgNodes\.clear\(\);/);
-  // 浮层顶边避开横条；状态栏浮卡底边避开输入框
-  // 额度圆环汇总菜单紧贴圆环展开（悬停期间横条只在菜单矩形处挖空），其余浮层仍落在横条之下
-  assert.match(src, /if \(tr && tr\.width > 0 && tr\.height > 0 && !\(isPickerMenu && openAbove\) && !ringHoverMenu && top < tr\.bottom \+ 6\) \{/);
+  // 浮层默认紧贴顶栏底边展开；仅当实际四视图胶囊本体 (.om-st-tablist) 横向重叠时避让，额度圆环悬停汇总菜单紧贴圆环展开
+  assert.match(src, /if \(pillRect && pillRect\.width > 0 && pillRect\.height > 0 && !\(isPickerMenu && openAbove\) && !ringHoverMenu\) \{[\s\S]{0,260}if \(overlapsHorizontally && top < pillRect\.bottom \+ 4\) \{/);
   assert.match(src, /const composerRect = resolveCsbComposerRect\(anchor\);/);
   assert.match(src, /const bottomY = Math\.max\(8, screenH - avoidTop \+ 8\);/);
 });
