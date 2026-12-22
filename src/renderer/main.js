@@ -51131,6 +51131,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
   function cancelMenuThemeWashPreview() {
     if (!themeWashEl) return;
+    if (prefersReducedMotionNow()) {
+      ++themeWashRun;
+      removeThemeWash();
+      return;
+    }
     const el0 = themeWashEl;
     const from = Number(el0.style.opacity) || 0;
     const t0 = performance.now();
@@ -51160,7 +51165,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       isThemeTransitionActive = false;
       themeTransitionStartedAt = 0;
       try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
-      if (themeWashEl) cancelMenuThemeWashPreview();
+      if (themeWashEl) {
+        if (prefersReducedMotionNow()) removeThemeWash();
+        else cancelMenuThemeWashPreview();
+      }
       const resP = Promise.resolve(applyMenuThemeMode(mode));
       scheduleDeferredThemeHeavyWork(0);
       return resP;
@@ -51174,6 +51182,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return Promise.resolve(applyMenuThemeMode(mode));
     }
     const run = ++themeWashRun;
+    const transitionT0 = Date.now();
     // 拖动预览已经柔和变色了一部分：从当前不透明度接着走，不回跳
     const startOpacity = Math.max(0, Math.min(THEME_WASH_PEAK, Number(getComputedStyle(wash).opacity) || 0));
     try { wash.getAnimations?.().forEach(an => an.cancel()); } catch { }
@@ -51273,10 +51282,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (run === themeWashRun) {
         removeThemeWash();
       }
-      await Promise.race([
-        applyTask,
-        new Promise((resolve) => setTimeout(resolve, THEME_TRANSITION_WATCHDOG_MS))
-      ]);
+      const remWatchdogMs = Math.max(0, THEME_TRANSITION_WATCHDOG_MS - (Date.now() - transitionT0));
+      if (remWatchdogMs > 0) {
+        let raceTid = null;
+        await Promise.race([
+          applyTask,
+          new Promise((resolve) => {
+            raceTid = setTimeout(() => {
+              raceTid = null;
+              resolve();
+            }, remWatchdogMs);
+          })
+        ]);
+        if (raceTid != null) {
+          try { clearTimeout(raceTid); } catch { }
+          raceTid = null;
+        }
+      }
       if (run === themeWashRun) {
         try { menuBarThemeSwitch?.refreshPalette?.(true); } catch { }
         try { syncSessionStatusPill?.(); } catch { }

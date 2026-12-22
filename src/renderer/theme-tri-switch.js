@@ -1250,11 +1250,12 @@
 
       const choose = (mode) => {
         if (s.disposed || !ORDER.includes(mode)) return;
-        reflectStatic(mode);
+        const autoHint = mode === 'auto' ? systemEffective() : null;
+        reflectStatic(mode, autoHint);
         syncReducedMotionAttr();
         // t=0ms 立即用 L1/L2 目标极性缓存重算三档色标，使滑块位移与色温同步推进（不等 isBusy 结束或宿主翻完 DOM）
         try {
-          const precomputed = computeCurrentStops(s.lastEffective);
+          const precomputed = computeCurrentStops(autoHint || s.lastEffective);
           s.stops = precomputed.stops;
           s.lastTokenSig = precomputed.tokenSig;
           s.lastEffective = precomputed.eff;
@@ -1344,6 +1345,38 @@
           kick();
         }
       };
+      const snapBackCurrentMode = () => {
+        if (s.disposed) return;
+        const mode = s.mode;
+        reflectStatic(mode, s.lastEffective);
+        syncReducedMotionAttr();
+        if (reducedMotion()) {
+          stopThumbAnimation(STOPS[mode]);
+          if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
+          hostEl.removeAttribute('data-transitioning');
+          s.animating = false;
+          s.progress = STOPS[mode];
+          s.paletteBucket = -1;
+          const pal = applySwitchAtProgress(s.progress, { force: true });
+          if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+          return;
+        }
+        anchor.removeAttribute?.('data-css-glide');
+        s.from = clamp(readThumbProgress(), 0, 1);
+        s.progress = s.from;
+        s.to = STOPS[mode];
+        s.startAt = now();
+        s.animating = true;
+        s.applied = true;
+        s.pending = null;
+        s.glowVelocity = s.to > s.from ? 2.0 : -2.0;
+        hostEl.setAttribute('data-transitioning', 'true');
+        s.paletteBucket = -1;
+        applyPaletteAt(s.progress, true);
+        startThumbAnimation(s.from, s.to, DURATION_MS);
+        kick();
+      };
+
       const endDrag = (e) => {
         setPressedStop(null);
         if (s.disposed || !s.dragging) return;
@@ -1354,7 +1387,11 @@
         try { if (track.hasPointerCapture(e.pointerId)) track.releasePointerCapture(e.pointerId); } catch { }
         if (s.hasDragged) {
           const next = nearestMode(s.progress);
-          if (next === s.mode) { try { opts.onDragCancel?.(); } catch { } }
+          if (next === s.mode) {
+            try { opts.onDragCancel?.(); } catch { }
+            snapBackCurrentMode();
+            return;
+          }
           choose(next);
           return;
         }
@@ -1372,7 +1409,7 @@
         wrap.classList.remove('is-dragging');
         try { if (e && track.hasPointerCapture?.(e.pointerId)) track.releasePointerCapture(e.pointerId); } catch { }
         try { opts.onDragCancel?.(); } catch { }
-        choose(s.mode);
+        snapBackCurrentMode();
       };
       const handleKeyDown = (e, sourceStopKey = null) => {
         if (s.disposed) return;
@@ -1384,7 +1421,7 @@
           s.activePointerId = null;
           wrap.classList.remove('is-dragging');
           try { opts.onDragCancel?.(); } catch { }
-          choose(s.mode);
+          snapBackCurrentMode();
           focusOption(s.mode);
           return;
         }

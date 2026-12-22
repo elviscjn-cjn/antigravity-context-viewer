@@ -60,6 +60,30 @@ test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x 
     assert.deepEqual(rpcLog, ['THEME_MODE_LIGHT']);
     assert.equal(resB[resB.length - 1].ok, true);
     assert.equal(resB[resB.length - 1].mode, 'light');
+
+    // Burst C: In-flight throw must NOT deadlock or leak lane.pending
+    let afterRpc = false;
+    const throwOpts = {
+      origin: 'http://127.0.0.1:41999',
+      get configPath() {
+        if (afterRpc) throw new Error('simulated_post_rpc_throw');
+        return cfgPath;
+      },
+      _callRpc: async () => {
+        await new Promise((r) => setTimeout(r, 25));
+        afterRpc = true;
+        return { ok: true };
+      }
+    };
+    const pThrow = localApi.writeHostThemeMode('light', throwOpts).catch((err) => ({ caught: err.message }));
+    await new Promise((r) => setTimeout(r, 5));
+    const pNext = localApi.writeHostThemeMode('dark', { origin: 'http://127.0.0.1:41999', configPath: cfgPath, _callRpc: mockRpc });
+    const nextResult = await Promise.race([pNext, new Promise((r) => setTimeout(() => r('DEADLOCK'), 500))]);
+    const throwResult = await pThrow;
+    assert.equal(throwResult.caught, 'simulated_post_rpc_throw', 'First caller must still receive its thrown error');
+    assert.notEqual(nextResult, 'DEADLOCK', 'Pending queued write must never deadlock when in-flight throws');
+    assert.equal(nextResult.ok, true, 'Pending queued write must execute and succeed after in-flight throw');
+    assert.equal(nextResult.mode, 'dark');
   } finally {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
   }
@@ -351,7 +375,8 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
           window.__sim.activeRpc = Math.max(0, window.__sim.activeRpc - 1);
           if (window.__sim.flipMode !== 'never') {
             const fm = window.__sim.flipMode;
-            const target = req.mode === 'auto' ? 'dark' : req.mode;
+            const autoTarget = window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark';
+            const target = req.mode === 'auto' ? autoTarget : req.mode;
             setTimeout(() => applyHostDomTheme(target, fm), window.__sim.domFlipDelayMs);
           }
           return {
@@ -479,6 +504,29 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
         resetHostThemeRpcQueueForTest();
       },
       triggerMode: (m) => menuBarThemeSwitch.choose(m),
+      applyHostDomTheme,
+      setPresetColors: (mode, bgHex) => {
+        if (HOST_PRESETS[mode]) {
+          HOST_PRESETS[mode].bg = bgHex;
+          HOST_PRESETS[mode].seeds.background = bgHex;
+          window.__AGHostThemeConfig = {
+            seedsDark: HOST_PRESETS.dark.seeds,
+            seedsLight: HOST_PRESETS.light.seeds,
+            accentDark: HOST_PRESETS.dark.primary,
+            accentLight: HOST_PRESETS.light.primary
+          };
+          applyHostThemeConfigSnapshot({
+            ok: true,
+            seedsDark: HOST_PRESETS.dark.seeds,
+            seedsLight: HOST_PRESETS.light.seeds,
+            accentDark: HOST_PRESETS.dark.primary,
+            accentLight: HOST_PRESETS.light.primary
+          });
+        }
+      },
+      runMenuThemeSceneTransition,
+      setPluginThemeMode,
+      enqueueSingleFlightHostThemeWrite,
       setDarkInstant: () => {
         applyHostDomTheme('dark', 'attr+sheet');
         currentThemeMode = 'dark';
@@ -734,8 +782,8 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     watchdogReleases: watchdogRes.afterHung.rpcStats?.watchdogReleases,
     recovered: watchdogRes.recoveryWait >= 0 && watchdogRes.afterRecovery.hostDocTheme === 'dark'
   }));
-  assert.ok(watchdogRes.releasedWait >= 0 && watchdogRes.releasedMs <= 550, `Hung RPC watchdog must unblock UI within ~450-500ms (got ${watchdogRes.releasedMs.toFixed(1)}ms)`);
-  assert.ok((watchdogRes.afterHung.rpcStats?.watchdogReleases || 0) >= 1, 'Watchdog release counter must increment on hung RPC');
+  assert.ok(watchdogRes.releasedWait >= 0 && watchdogRes.releasedMs <= 500, `Hung RPC watchdog must unblock UI within <=500ms (got ${watchdogRes.releasedMs.toFixed(1)}ms)`);
+  assert.equal(watchdogRes.afterHung.rpcStats?.watchdogReleases, 1, `Watchdog release counter must be strictly 1 (no double increment), got ${watchdogRes.afterHung.rpcStats?.watchdogReleases}`);
   assert.ok(watchdogRes.recoveryWait >= 0, 'Subsequent healthy switch must succeed after hung RPC watchdog release');
   assert.equal(watchdogRes.afterRecovery.hostDocTheme, 'dark');
 
@@ -790,4 +838,154 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   assert.equal(containRes.maxHeightShift, 0, `Scrolling offscreen cards must produce 0px height layout shift, got ${containRes.maxHeightShift}`);
   const zeroCanvases = containRes.afterGeom.filter((c) => c.hasCanvas && (c.canvasW <= 0 || c.canvasH <= 0));
   assert.equal(zeroCanvases.length, 0, `All scrolled-in cards must have live non-zero canvases, found zero-sized: ${JSON.stringify(zeroCanvases)}`);
+
+  // === 7. Dark -> Auto (OS Light) zero bounce-back flicker + tinted host sessionTabs --om-st-bg preservation ===
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  const autoAndTintRes = await cdp.evaluate(`(async () => {
+    window.__e2e.setPresetColors('light', '#fdf6e3');
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 120));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 20;
+    window.__sim.domFlipDelayMs = 85; // RPC finishes at 20ms, host DOM flips at ~105ms
+    window.__sim.flipMode = 'attr+sheet';
+    const samples = [];
+    window.__e2e.triggerMode('auto');
+    // Immediate post-microtask sample
+    await Promise.resolve();
+    for (let i = 0; i < 20; i++) {
+      const s = window.__e2e.snapshotUi();
+      samples.push({ hostTheme: s.hostTheme, sliderEff: s.sliderEff, tabsTheme: s.sessionTabsTheme, sidebarTheme: s.sidebarFilterTheme });
+      await new Promise((r) => setTimeout(r, 8));
+    }
+    await new Promise((r) => setTimeout(r, 200));
+    const settledSnap = window.__e2e.snapshotUi();
+    // Restore default light preset for subsequent stages
+    window.__e2e.setPresetColors('light', '#f7f7f8');
+    return { samples, settledTabsVarBg: settledSnap.sessionTabsVarBg, settledHostTheme: settledSnap.hostTheme, settledDocTheme: settledSnap.hostDocTheme };
+  })()`);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  const autoBounceBacks = autoAndTintRes.samples.filter((s) => s.hostTheme !== 'light' || s.sliderEff !== 'light' || s.tabsTheme !== 'light' || s.sidebarTheme !== 'light');
+  assert.equal(autoBounceBacks.length, 0, `Dark->Auto (OS Light) must NEVER bounce back to dark before host DOM flips (bad samples: ${JSON.stringify(autoBounceBacks)})`);
+  assert.ok(autoAndTintRes.settledTabsVarBg.includes('#fdf6e3'), `Settled sessionTabs --om-st-bg must preserve tinted host #fdf6e3 (got "${autoAndTintRes.settledTabsVarBg}")`);
+
+  // === 8. External host change invalidation, 120ms normal 2nd-click 0ms delay, caller response isolation, hung Promise <=500ms & drag-cancel 0 RPC ===
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  const hardeningRes = await cdp.evaluate(`(async () => {
+    // 8A. External native switch to dark after plugin wrote 'auto' must NOT be skipped
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 120));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 15;
+    window.__sim.domFlipDelayMs = 10;
+    window.__sim.flipMode = 'attr+sheet';
+    await window.__e2e.setPluginThemeMode('auto', { syncHost: true, hostFollowSystem: true, source: 'menubar' });
+    await new Promise((r) => setTimeout(r, 30));
+    window.__e2e.applyHostDomTheme('dark', 'attr+sheet');
+    window.__sim.rpcCalls.length = 0;
+    await window.__e2e.setPluginThemeMode('auto', { syncHost: true, hostFollowSystem: true, source: 'menubar' });
+    await new Promise((r) => setTimeout(r, 100));
+    const extAutoRpcs = window.__sim.rpcCalls.map((c) => c.mode);
+
+    // 8B. Normal 2nd click at +120ms must NOT wait for burst coalescer (starts immediately)
+    await new Promise((r) => setTimeout(r, 120));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 15;
+    await window.__e2e.enqueueSingleFlightHostThemeWrite('light');
+    await new Promise((r) => setTimeout(r, 120));
+    const t2 = performance.now();
+    await window.__e2e.enqueueSingleFlightHostThemeWrite('dark');
+    const secondClickStartDelayMs = window.__sim.rpcCalls[1] ? (window.__sim.rpcCalls[1].at - t2) : 9999;
+
+    // 8C. Caller response isolation on light(inFlight) -> dark(queued) -> light(hits active) -> dark(queued after burst)
+    await new Promise((r) => setTimeout(r, 120));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 120;
+    const p1 = window.__e2e.enqueueSingleFlightHostThemeWrite('light');
+    const p2 = window.__e2e.enqueueSingleFlightHostThemeWrite('dark');
+    const p3 = window.__e2e.enqueueSingleFlightHostThemeWrite('light');
+    await new Promise((r) => setTimeout(r, 100)); // still in-flight, outside burst window when #1 completes
+    const p4 = window.__e2e.enqueueSingleFlightHostThemeWrite('dark');
+    const [r1, r2, r3, r4] = await Promise.all([p1, p2, p3, p4]);
+
+    // 8D. Hung RPC: runMenuThemeSceneTransition() returned Promise itself must resolve <=500ms (no extra trailing 420ms wait)
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 120));
+    window.__e2e.resetSim();
+    window.__sim.hangRpc = true;
+    window.__sim.flipMode = 'never';
+    const tHung0 = performance.now();
+    await window.__e2e.runMenuThemeSceneTransition('light');
+    const hungPromiseMs = performance.now() - tHung0;
+    window.__sim.hangRpc = false;
+    window.__sim.flipMode = 'attr+sheet';
+
+    // 8E. Drag preview cancelled by Escape -> 0 spurious host RPCs & wash removed cleanly
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 120));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 15;
+    const track = window.__e2e.menuBarThemeSwitch.host.shadowRoot.querySelector('.track');
+    const tr = track.getBoundingClientRect();
+    track.dispatchEvent(new PointerEvent('pointerdown', { clientX: tr.left + tr.width * 0.16, clientY: tr.top + tr.height / 2, button: 0, pointerType: 'mouse', pointerId: 1, bubbles: true }));
+    track.dispatchEvent(new PointerEvent('pointermove', { clientX: tr.left + tr.width * 0.40, clientY: tr.top + tr.height / 2, button: 0, pointerType: 'mouse', pointerId: 1, bubbles: true }));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const washDuringDrag = Boolean(document.querySelector('[data-ag-theme-wash]'));
+    track.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 280));
+    const dragCancelRpcs = window.__sim.rpcCalls.map((c) => c.mode);
+    const washAfterCancel = Boolean(document.querySelector('[data-ag-theme-wash]'));
+
+    // 8F. Slow legitimate RPC (540ms > 380ms watchdog) completing AFTER a newer user click ('dark' at 420ms)
+    // must automatically reconcile so host DOM never stays split on stale 'light' while plugin is 'dark'
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 120));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 540;
+    window.__sim.domFlipDelayMs = 0;
+    window.__sim.flipMode = 'attr+sheet';
+    const slowLightP = window.__e2e.runMenuThemeSceneTransition('light');
+    await new Promise((r) => setTimeout(r, 420)); // past 380ms watchdog
+    const watchdogCountOnSlow = window.__e2e.snapshotUi().rpcStats?.watchdogReleases || 0;
+    window.__sim.rpcDelayMs = 20;
+    await window.__e2e.runMenuThemeSceneTransition('dark');
+    await slowLightP;
+    await new Promise((r) => setTimeout(r, 320)); // past 540ms late completion + 20ms reconcile
+    const afterSlowReconcile = window.__e2e.snapshotUi();
+
+    return {
+      extAutoRpcs,
+      secondClickStartDelayMs,
+      callerRes: { r1, r2, r3, r4 },
+      hungPromiseMs,
+      dragCancel: { washDuringDrag, dragCancelRpcs, washAfterCancel },
+      slowReconcile: {
+        watchdogCountOnSlow,
+        watchdogCountFinal: afterSlowReconcile.rpcStats?.watchdogReleases,
+        hostTheme: afterSlowReconcile.hostTheme,
+        hostDocTheme: afterSlowReconcile.hostDocTheme,
+        rpcs: window.__sim.rpcCalls.map((c) => c.mode)
+      }
+    };
+  })()`);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  console.log('[E2E-HARDENING]', JSON.stringify({
+    extAutoRpcs: hardeningRes.extAutoRpcs,
+    secondClickStartDelayMs: Number(hardeningRes.secondClickStartDelayMs.toFixed(1)),
+    r3Mode: hardeningRes.callerRes.r3?.mode,
+    hungPromiseMs: Number(hardeningRes.hungPromiseMs.toFixed(1)),
+    dragCancel: hardeningRes.dragCancel,
+    slowReconcile: hardeningRes.slowReconcile
+  }));
+  assert.deepEqual(hardeningRes.extAutoRpcs, ['auto'], `External host change must invalidate burst cache and send 'auto' RPC (got ${JSON.stringify(hardeningRes.extAutoRpcs)})`);
+  assert.ok(hardeningRes.secondClickStartDelayMs < 35, `Normal 2nd click at +120ms must dispatch immediately without burst delay (got ${hardeningRes.secondClickStartDelayMs.toFixed(1)}ms)`);
+  assert.equal(hardeningRes.callerRes.r3?.mode, 'light', `Coalesced active-mode caller r3 must receive 'light' response, not subsequent 'dark' (got ${JSON.stringify(hardeningRes.callerRes.r3)})`);
+  assert.equal(hardeningRes.callerRes.r4?.mode, 'dark');
+  assert.ok(hardeningRes.hungPromiseMs <= 500, `runMenuThemeSceneTransition() promise on hung RPC must settle <=500ms (got ${hardeningRes.hungPromiseMs.toFixed(1)}ms)`);
+  assert.equal(hardeningRes.dragCancel.washDuringDrag, true, 'Drag preview must show wash');
+  assert.deepEqual(hardeningRes.dragCancel.dragCancelRpcs, [], `Drag cancel via Escape must emit 0 spurious host RPCs (got ${JSON.stringify(hardeningRes.dragCancel.dragCancelRpcs)})`);
+  assert.equal(hardeningRes.dragCancel.washAfterCancel, false, 'Drag cancel must cleanly remove wash');
+  assert.equal(hardeningRes.slowReconcile.watchdogCountOnSlow, 1, `Slow RPC watchdog must increment strictly once (got ${hardeningRes.slowReconcile.watchdogCountOnSlow})`);
+  assert.equal(hardeningRes.slowReconcile.hostTheme, 'dark', 'Plugin must remain on latest dark mode');
+  assert.equal(hardeningRes.slowReconcile.hostDocTheme, 'dark', `Late slow RPC must reconcile host DOM back to dark (got ${JSON.stringify(hardeningRes.slowReconcile)})`);
 });

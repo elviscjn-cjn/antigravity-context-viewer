@@ -5165,10 +5165,22 @@
             }
             const handle = st.protoHandles[id];
             const bx = st.lastBoxes[id];
-            if (handle && bx && typeof handle.resize === 'function') {
-              const cv = sec.querySelector?.('canvas');
-              if (cv && (cv.width === 0 || cv.height === 0)) {
+            const canvases = sec.querySelectorAll ? Array.from(sec.querySelectorAll('canvas')) : [];
+            const needsCanvasInit = canvases.some((cv) => (
+              cv.width === 0
+              || cv.height === 0
+              || (cv.width === 300 && cv.height === 150 && cv.clientWidth > 0 && Math.abs(cv.clientWidth - 300) > 4)
+            ));
+            if (needsCanvasInit) {
+              if (handle && bx && typeof handle.resize === 'function') {
                 try { handle.resize(bx.w, bx.h); } catch { }
+              } else {
+                for (let i = 0; i < canvases.length; i++) {
+                  const cv = canvases[i];
+                  if (cv.hasAttribute?.('data-fsp-v')) {
+                    try { drawSingleCanvas(cv); } catch { }
+                  }
+                }
               }
             }
           });
