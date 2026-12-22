@@ -121,11 +121,20 @@ test('2. sidebar-account.js 独立无 AGPlanPageRedesign 加载时 100% 零依�
   for (const [langCode, expectedFlag] of EXPECTED_LANG_FLAG_PAIRS) {
     const svg = sb.__render(langCode, 20);
     assert.match(svg, /^<svg\b[^>]*viewBox="0 0 24 24"/, `回退模式下 ${langCode} 须输出纯矢量 SVG`);
-    const acceptedFlags = langCode === 'zh-TW' ? [expectedFlag, 'TW'] : [expectedFlag];
     assert.ok(
-      acceptedFlags.some((flag) => svg.includes(`data-flag-code="${flag}"`)),
-      `回退模式下 ${langCode} 须映射到 ${acceptedFlags.join('/')}`
+      svg.includes(`data-flag-code="${expectedFlag}"`),
+      `回退模式下 ${langCode} 须精准映射到 ${expectedFlag}`
     );
+    if (langCode === 'zh-TW') {
+      assert.ok(
+        svg.includes('#de2910') && svg.includes('#000095') && svg.includes('#fe0000') && svg.includes('#00785e'),
+        '回退模式下 zh-TW 须渲染港澳台三拼一圆形 SVG'
+      );
+      assert.ok(
+        svg.includes('M12 12 L12 0 M12 12 L22.39 18 M12 12 L1.61 18'),
+        '回退模式下 zh-TW 三拼一徽章须包含三条 120° 扇区分界线'
+      );
+    }
     assert.equal(REGIONAL_EMOJI_RE.test(svg), false, `回退模式下 ${langCode} 不得出现系统 Emoji`);
   }
 });
@@ -147,8 +156,20 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
       const root = popHost.shadowRoot;
       const pop = root.getElementById('ag-sa-popover');
       const langAct = root.getElementById('ag-sa-act-language');
+      const langPreview = langAct.querySelector('#ag-sa-lang-preview');
       const previewSvg = langAct.querySelector('#ag-sa-lang-flag svg');
-      const previewText = langAct.querySelector('#ag-sa-lang-current')?.textContent?.trim() || '';
+      const previewNameEl = langAct.querySelector('#ag-sa-lang-current');
+      const previewText = previewNameEl?.textContent?.trim() || '';
+      const previewNameDisplay = previewNameEl ? getComputedStyle(previewNameEl).display : '';
+      const previewNameRect = previewNameEl ? previewNameEl.getBoundingClientRect() : { width: 0, height: 0 };
+      const previewBoxRect = langPreview ? langPreview.getBoundingClientRect() : { width: 0, height: 0 };
+      const previewFlagRect = previewSvg ? previewSvg.getBoundingClientRect() : { width: 0, height: 0 };
+      const previewTitle = langPreview?.getAttribute('title') || '';
+      const previewAriaLabel = langPreview?.getAttribute('aria-label') || '';
+      const previewDataLangLabel = langPreview?.getAttribute('data-lang-label') || '';
+      const langActTitle = langAct.getAttribute('title') || '';
+      const langActAriaLabel = langAct.getAttribute('aria-label') || '';
+      const langActDataLangLabel = langAct.getAttribute('data-lang-label') || '';
       const popRectBefore = pop.getBoundingClientRect();
       const popOffsetBefore = { w: pop.offsetWidth, h: pop.offsetHeight };
 
@@ -245,6 +266,12 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
       const wheelRetractedAfterConfirm = Boolean(root.getElementById('ag-sa-language-view')?.hidden);
       const popoverKeptOpenAfterConfirm = !pop.hidden;
       const flagUpdatedToDe = root.querySelector('#ag-sa-lang-flag svg')?.getAttribute('data-flag-code') === 'DE';
+      const afterConfirmNameEl = root.querySelector('#ag-sa-lang-current');
+      const afterConfirmNameDisplay = afterConfirmNameEl ? getComputedStyle(afterConfirmNameEl).display : '';
+      const afterConfirmNameWidth = afterConfirmNameEl ? afterConfirmNameEl.getBoundingClientRect().width : -1;
+      const afterConfirmPreviewWidth = root.querySelector('#ag-sa-lang-preview')?.getBoundingClientRect?.().width ?? -1;
+      const afterConfirmPreviewLabel = root.querySelector('#ag-sa-lang-preview')?.getAttribute('data-lang-label') || '';
+      const afterConfirmActAriaLabel = root.getElementById('ag-sa-act-language')?.getAttribute('aria-label') || '';
 
       // 5) 测试 [←] 返回按钮 与 Escape 键仅收回滚屏回到切号卡片（不关闭整张切号卡片）
       root.getElementById('ag-sa-act-language').click();
@@ -313,6 +340,18 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
         hasPreviewFlagSvg: Boolean(previewSvg),
         previewFlagCode: previewSvg?.getAttribute('data-flag-code') || '',
         previewText,
+        previewNameDisplay,
+        previewNameWidth: Math.round(previewNameRect.width),
+        previewNameHeight: Math.round(previewNameRect.height),
+        previewBoxWidth: Math.round(previewBoxRect.width),
+        previewFlagWidth: Math.round(previewFlagRect.width),
+        previewFlagHeight: Math.round(previewFlagRect.height),
+        previewTitle,
+        previewAriaLabel,
+        previewDataLangLabel,
+        langActTitle,
+        langActAriaLabel,
+        langActDataLangLabel,
         hasLegacyDialog,
         popOffsetSame,
         cardWidthDiff: Math.abs(popRectDuring.width - popRectBefore.width),
@@ -333,6 +372,7 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
         svgCount: svgMeta.length,
         allHaveSvg: svgMeta.every((x) => x.hasSvg),
         allHaveRim: svgMeta.every((x) => x.hasRim),
+        allHaveNativeText: svgMeta.every((x) => x.nativeText.trim().length > 0),
         anyEmoji: svgMeta.some((x) => x.hasEmoji),
         enSubText: enMeta?.subText || '',
         flagPairs: svgMeta.map((x) => [x.code, x.flagCode]),
@@ -353,6 +393,11 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
         wheelRetractedAfterConfirm,
         popoverKeptOpenAfterConfirm,
         flagUpdatedToDe,
+        afterConfirmNameDisplay,
+        afterConfirmNameWidth: Math.round(afterConfirmNameWidth),
+        afterConfirmPreviewWidth: Math.round(afterConfirmPreviewWidth),
+        afterConfirmPreviewLabel,
+        afterConfirmActAriaLabel,
         backRetractedAndKeptCard,
         escRetractedOnlyWheel,
         lightBgColor,
@@ -365,7 +410,17 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
 
     assert.equal(result.hasPreviewFlagSvg, true, '底部语言按钮右侧须显示当前语言圆形矢量国旗');
     assert.equal(result.previewFlagCode, 'CN');
-    assert.ok(result.previewText.length > 0, '底部语言按钮右侧须显示当前语种母语标签');
+    assert.ok(result.previewFlagWidth >= 16 && result.previewFlagHeight >= 16, `底部语言按钮右侧国旗须清晰可见（约 18px），当前 ${result.previewFlagWidth}x${result.previewFlagHeight}`);
+    assert.equal(result.previewNameDisplay, 'none', '切号菜单语言行右侧语种文字 .sa-lang-current-name 须视觉隐藏');
+    assert.equal(result.previewNameWidth, 0, '切号菜单语言行右侧语种文字不得占用可见宽度');
+    assert.ok(result.previewBoxWidth <= 22, `语言行右侧预览区仅容纳 18px 圆形国旗无多余间距，当前宽 ${result.previewBoxWidth}px`);
+    assert.ok(result.previewText.length > 0, '隐藏的 #ag-sa-lang-current DOM 节点须保留语种文本供读取');
+    assert.equal(result.previewTitle, result.previewText, '#ag-sa-lang-preview 的 title 须保留当前语种说明');
+    assert.equal(result.previewAriaLabel, result.previewText, '#ag-sa-lang-preview 的 aria-label 须保留当前语种说明');
+    assert.equal(result.previewDataLangLabel, result.previewText, '#ag-sa-lang-preview 的 data-lang-label 须保留当前语种说明');
+    assert.ok(result.langActTitle.includes(result.previewText), '#ag-sa-act-language 的 title 须包含当前语种说明');
+    assert.ok(result.langActAriaLabel.includes(result.previewText), '#ag-sa-act-language 的 aria-label 须包含当前语种说明');
+    assert.equal(result.langActDataLangLabel, result.previewText, '#ag-sa-act-language 的 data-lang-label 须保留当前语种说明');
     assert.equal(result.hasLegacyDialog, false, '严禁弹出旧模态 dialog:modal 窗口');
     assert.equal(result.popOffsetSame, true, '打开语言滚屏前后 #ag-sa-popover 布局宽高必须严格相等');
     assert.ok(result.cardWidthDiff <= 0.5 && result.cardHeightDiff <= 0.5, `打开语言滚屏严禁撑宽或撑高原卡片（dw=${result.cardWidthDiff}, dh=${result.cardHeightDiff}）`);
@@ -378,6 +433,7 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
     assert.equal(result.svgCount, 21, '应渲染全部 21 种语言');
     assert.equal(result.allHaveSvg, true, '全部 21 种语言必须 100% 渲染纯矢量 SVG 国旗');
     assert.equal(result.allHaveRim, true, '全部 21 面圆形国旗必须内置清晰圆环描边');
+    assert.equal(result.allHaveNativeText, true, '展开 3D 滚轮后每项须照常完整显示语种名称');
     assert.equal(result.anyEmoji, false, '全部 21 种语言严禁出现系统 Emoji 国旗');
     assert.equal(result.enSubText, 'United States · en-US', 'English 对照副标必须为 United States · en-US 绝不重复写 English');
     assert.deepEqual(result.flagPairs, EXPECTED_LANG_FLAG_PAIRS, '21 国代码到国旗映射必须 100% 精确');
@@ -397,6 +453,11 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
     assert.equal(result.wheelRetractedAfterConfirm, true, '选好语言后滚屏应丝滑收回');
     assert.equal(result.popoverKeptOpenAfterConfirm, true, '选好收回滚屏后应恢复展示快捷切号卡片');
     assert.equal(result.flagUpdatedToDe, true, '收回后底部语言按钮应立即刷新为德国圆形国旗');
+    assert.equal(result.afterConfirmNameDisplay, 'none', '切换为 Deutsch 收回后右侧语种文字仍须保持隐藏');
+    assert.equal(result.afterConfirmNameWidth, 0, '切换为 Deutsch 收回后右侧语种文字仍不得占用可见宽度');
+    assert.ok(result.afterConfirmPreviewWidth <= 22, `切换为 Deutsch 收回后右侧预览区仍仅容纳圆形国旗，当前宽 ${result.afterConfirmPreviewWidth}px`);
+    assert.equal(result.afterConfirmPreviewLabel, 'Deutsch', '切换为 Deutsch 收回后 data-lang-label 须更新为 Deutsch');
+    assert.ok(result.afterConfirmActAriaLabel.includes('Deutsch'), '切换为 Deutsch 收回后语言行 aria-label 须包含 Deutsch');
     assert.equal(result.backRetractedAndKeptCard, true, '点击返回按钮应收回滚屏并恢复切号卡片');
     assert.equal(result.escRetractedOnlyWheel, true, '滚屏打开时按 Escape 应仅收回滚屏，不直接关掉整张切号卡片');
     assert.equal(result.lightBgColor, 'rgb(255, 255, 255)', '浅色主题滚屏应为 100% 不透明实色白底 #ffffff');

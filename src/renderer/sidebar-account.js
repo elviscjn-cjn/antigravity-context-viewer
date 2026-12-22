@@ -702,7 +702,7 @@ function createSidebarAccountController(deps = {}) {
   // ==================== 21 国语言圆形矢量国旗（共享 + 独立零依赖回退） ====================
   const SA_LANG_FLAG_MAP = Object.freeze({
     'zh-CN': 'CN',
-    'zh-TW': 'TW',
+    'zh-TW': 'HKTWMO',
     en: 'US',
     ja: 'JP',
     ko: 'KR',
@@ -726,7 +726,7 @@ function createSidebarAccountController(deps = {}) {
 
   const SA_LANG_WHEEL_META = Object.freeze([
     { code: 'zh-CN', flag: 'CN', nativeLabel: '\u7b80\u4f53\u4e2d\u6587', enLabel: 'Chinese (Simplified)', group: 'asia', hot: true },
-    { code: 'zh-TW', flag: 'TW', nativeLabel: '\u7e41\u9ad4\u4e2d\u6587', enLabel: 'Chinese (Traditional)', group: 'asia', hot: true },
+    { code: 'zh-TW', flag: 'HKTWMO', nativeLabel: '\u7e41\u9ad4\u4e2d\u6587', enLabel: 'Chinese (Traditional)', group: 'asia', hot: true },
     { code: 'en', flag: 'US', nativeLabel: 'English', enLabel: 'United States · en-US', group: 'americas_mea', hot: true },
     { code: 'ja', flag: 'JP', nativeLabel: '\u65e5\u672c\u8a9e', enLabel: 'Japanese', group: 'asia', hot: true },
     { code: 'ko', flag: 'KR', nativeLabel: '\ud55c\uad6d\uc5b4', enLabel: 'Korean', group: 'asia', hot: true },
@@ -798,6 +798,31 @@ function createSidebarAccountController(deps = {}) {
     if (SA_FALLBACK_FLAG_CACHE.has(key)) return SA_FALLBACK_FLAG_CACHE.get(key);
     let body = '';
     if (fc === 'CN') body = '<rect width="24" height="24" fill="#de2910"/><polygon points="7,4.7 7.75,7 10.1,7 8.2,8.4 8.95,10.7 7,9.3 5.05,10.7 5.8,8.4 3.9,7 6.25,7" fill="#ffde00"/><circle cx="12.4" cy="5.2" r="0.95" fill="#ffde00"/><circle cx="14.1" cy="7.4" r="0.95" fill="#ffde00"/><circle cx="13.8" cy="10.2" r="0.95" fill="#ffde00"/><circle cx="11.9" cy="12.1" r="0.95" fill="#ffde00"/>';
+    else if (fc === 'HKTWMO') body = '<path d="M12 12 L1.61 18 A12 12 0 0 1 12 0 Z" fill="#de2910"/>'
+      + '<g transform="translate(6.7 8.6)" fill="#ffffff">'
+      + '<path d="M0 -0.45 C-0.95 -1.15 -1.05 -2.55 0.15 -3.15 C0.85 -2.5 0.95 -1.35 0 -0.45 Z"/>'
+      + '<path d="M0 -0.45 C-0.95 -1.15 -1.05 -2.55 0.15 -3.15 C0.85 -2.5 0.95 -1.35 0 -0.45 Z" transform="rotate(72)"/>'
+      + '<path d="M0 -0.45 C-0.95 -1.15 -1.05 -2.55 0.15 -3.15 C0.85 -2.5 0.95 -1.35 0 -0.45 Z" transform="rotate(144)"/>'
+      + '<path d="M0 -0.45 C-0.95 -1.15 -1.05 -2.55 0.15 -3.15 C0.85 -2.5 0.95 -1.35 0 -0.45 Z" transform="rotate(216)"/>'
+      + '<path d="M0 -0.45 C-0.95 -1.15 -1.05 -2.55 0.15 -3.15 C0.85 -2.5 0.95 -1.35 0 -0.45 Z" transform="rotate(288)"/>'
+      + '</g>'
+      + '<path d="M12 12 L12 0 A12 12 0 0 1 22.39 18 Z" fill="#fe0000"/>'
+      + '<path d="M12 12 L12 0 A12 12 0 0 1 23.97 11.2 L12 11.2 Z" fill="#000095"/>'
+      + '<polygon points="16.2,3.5 16.73,4.82 17.85,3.94 17.65,5.35 19.06,5.15 18.18,6.27 19.5,6.8 18.18,7.33 19.06,8.45 17.65,8.25 17.85,9.66 16.73,8.78 16.2,10.1 15.67,8.78 14.55,9.66 14.75,8.25 13.34,8.45 14.22,7.33 12.9,6.8 14.22,6.27 13.34,5.15 14.75,5.35 14.55,3.94 15.67,4.82" fill="#ffffff"/>'
+      + '<circle cx="16.2" cy="6.8" r="2.08" fill="#000095"/>'
+      + '<circle cx="16.2" cy="6.8" r="1.75" fill="#ffffff"/>'
+      + '<path d="M12 12 L22.39 18 A12 12 0 0 1 1.61 18 Z" fill="#00785e"/>'
+      + '<polygon points="12,13.65 12.24,14.26 12.9,14.3 12.4,14.7 12.56,15.34 12,14.97 11.44,15.34 11.6,14.7 11.1,14.3 11.76,14.26" fill="#ffde00"/>'
+      + '<circle cx="10.1" cy="15.05" r="0.52" fill="#ffde00"/>'
+      + '<circle cx="13.9" cy="15.05" r="0.52" fill="#ffde00"/>'
+      + '<circle cx="8.55" cy="16.0" r="0.48" fill="#ffde00"/>'
+      + '<circle cx="15.45" cy="16.0" r="0.48" fill="#ffde00"/>'
+      + '<path d="M12 15.85 C13.25 16.8 13.15 18.3 12 18.95 C10.85 18.3 10.75 16.8 12 15.85 Z" fill="#ffffff"/>'
+      + '<path d="M11.55 18.9 C9.95 18.8 8.85 17.9 8.65 16.8 C9.85 17 10.95 17.7 11.55 18.9 Z" fill="#ffffff"/>'
+      + '<path d="M12.45 18.9 C14.05 18.8 15.15 17.9 15.35 16.8 C14.15 17 13.05 17.7 12.45 18.9 Z" fill="#ffffff"/>'
+      + '<path d="M8.4 19.95 Q12 19.25 15.6 19.95" fill="none" stroke="#ffffff" stroke-width="0.72" stroke-linecap="round"/>'
+      + '<path d="M9.4 21h5.2M10.4 22h3.2" stroke="#ffffff" stroke-width="0.65" stroke-linecap="round"/>'
+      + '<path d="M12 12 L12 0 M12 12 L22.39 18 M12 12 L1.61 18" stroke="rgba(255,255,255,0.78)" stroke-width="0.65" stroke-linecap="round"/>';
     else if (fc === 'TW') body = '<rect width="24" height="24" fill="#fe0000"/><rect width="12.5" height="12.5" fill="#000095"/><circle cx="6.4" cy="6.4" r="3" fill="#ffffff"/>';
     else if (fc === 'US') body = '<rect width="24" height="24" fill="#b22234"/><path d="M0 4h24M0 8h24M0 12h24M0 16h24M0 20h24" stroke="#ffffff" stroke-width="2"/><rect width="12" height="12" fill="#3c3b6e"/><circle cx="3.5" cy="3.5" r="1" fill="#ffffff"/><circle cx="8.5" cy="3.5" r="1" fill="#ffffff"/><circle cx="6" cy="6.5" r="1" fill="#ffffff"/><circle cx="3.5" cy="9" r="1" fill="#ffffff"/><circle cx="8.5" cy="9" r="1" fill="#ffffff"/>';
     else if (fc === 'JP') body = '<rect width="24" height="24" fill="#ffffff"/><circle cx="12" cy="12" r="5.5" fill="#bc002d"/>';
@@ -2210,11 +2235,10 @@ ${sharedTierBadgeCss}
 .sa-action-lang-preview {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 132px;
+  justify-content: center;
+  gap: 0;
   margin-inline-start: auto;
-  flex-shrink: 1;
+  flex-shrink: 0;
 }
 .sa-lang-flag-slot {
   display: inline-flex;
@@ -2225,11 +2249,7 @@ ${sharedTierBadgeCss}
   flex-shrink: 0;
 }
 .sa-lang-current-name {
-  font-size: 11px;
-  color: var(--sa-text-sec);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: none !important;
 }
 
 .sa-sr-only {
@@ -4000,7 +4020,9 @@ ${sharedTierBadgeCss}
     if (lblAdd) setTextIfChanged(lblAdd, busy ? t('accounts.actionBusy') : t('sidebarAccount.addAccount'));
     if (lblAccounts) setTextIfChanged(lblAccounts, t('accountsPage.navLabel'));
     const languageLabel = getPopEl('ag-sa-lbl-language');
-    if (languageLabel) setTextIfChanged(languageLabel, t('sidebarAccount.language'));
+    const langRowTitle = t('sidebarAccount.language');
+    if (languageLabel) setTextIfChanged(languageLabel, langRowTitle);
+    const langNativeLabel = resolveSaLangNativeLabel(lastLang);
     const langFlagSlot = getPopEl('ag-sa-lang-flag');
     if (langFlagSlot) {
       const nextFlagHtml = renderSaLanguageFlagSvg(lastLang, 18);
@@ -4009,9 +4031,22 @@ ${sharedTierBadgeCss}
         if (langFlagSlot.dataset) langFlagSlot.dataset.langCode = lastLang;
       }
     }
+    const langPreviewEl = getPopEl('ag-sa-lang-preview');
+    if (langPreviewEl) {
+      setTitleIfChanged(langPreviewEl, langNativeLabel);
+      setAttrIfChanged(langPreviewEl, 'data-lang-label', langNativeLabel);
+      setAttrIfChanged(langPreviewEl, 'aria-label', langNativeLabel);
+    }
+    const actLangBtn = getPopEl('ag-sa-act-language');
+    if (actLangBtn) {
+      const fullLangDesc = langRowTitle && langNativeLabel ? `${langRowTitle}: ${langNativeLabel}` : (langNativeLabel || langRowTitle || '');
+      setTitleIfChanged(actLangBtn, fullLangDesc);
+      setAttrIfChanged(actLangBtn, 'data-lang-label', langNativeLabel);
+      setAttrIfChanged(actLangBtn, 'aria-label', fullLangDesc);
+    }
     const langCurEl = getPopEl('ag-sa-lang-current');
     if (langCurEl) {
-      setTextIfChanged(langCurEl, resolveSaLangNativeLabel(lastLang));
+      setTextIfChanged(langCurEl, langNativeLabel);
       setAttrIfChanged(langCurEl, 'lang', lastLang);
     }
     if (lblSettings) setTextIfChanged(lblSettings, t('sidebarAccount.settings'));
