@@ -51,7 +51,7 @@ const {
   getMeterMainLifecycleStatsForTest
 } = require('../lib/meter-main');
 
-test('1. meter-file-reveal 拦截空字节、控制字符、危险协议与远程 UNC 伪装，且子进程 100% 携带 windowsHide: true', () => {
+test('1. meter-file-reveal 拦截空字节、控制字符、危险协议与远程 UNC 伪装，且 Windows explorer.exe 显式携带 windowsHide: false 展示可见窗口', () => {
   const maliciousInputs = [
     // 空字节与控制字符（原始与百分号编码）
     'D:\\demo\\a\0b.txt',
@@ -101,7 +101,7 @@ test('1. meter-file-reveal 拦截空字节、控制字符、危险协议与远�
   assert.equal(okLocalhost.localPath, 'D:\\demo\\文档\\readme.md');
   assert.equal(okLocalhost.anchor, '#L12');
 
-  // 校验 revealLocalFileInManager Windows 子进程 100% 携带 windowsHide: true 且 shell: false
+  // 校验 revealLocalFileInManager Windows 资源管理器子进程显式携带 windowsHide: false 且 shell: false
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-wave6c-reveal-'));
   try {
     const targetFile = path.join(tmpDir, 'safe file.txt');
@@ -118,7 +118,7 @@ test('1. meter-file-reveal 拦截空字节、控制字符、危险协议与远�
     assert.equal(calls.length, 1);
     assert.equal(calls[0].cmd, 'explorer.exe');
     assert.equal(calls[0].opts.shell, false);
-    assert.equal(calls[0].opts.windowsHide, true);
+    assert.equal(calls[0].opts.windowsHide, false);
     assert.equal(calls[0].args[0], `/select,"${targetFile}"`);
 
     const resDir = revealLocalFileInManager(tmpDir, { platform: 'win32', spawnProcess: spySpawn });
@@ -126,7 +126,7 @@ test('1. meter-file-reveal 拦截空字节、控制字符、危险协议与远�
     assert.equal(calls.length, 2);
     assert.equal(calls[1].cmd, 'explorer.exe');
     assert.equal(calls[1].opts.shell, false);
-    assert.equal(calls[1].opts.windowsHide, true);
+    assert.equal(calls[1].opts.windowsHide, false);
     assert.deepEqual(calls[1].args, [tmpDir]);
 
     // 非法输入不得触发任何 spawn

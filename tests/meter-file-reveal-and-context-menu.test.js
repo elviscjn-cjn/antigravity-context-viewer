@@ -121,6 +121,60 @@ test('2. revealLocalFileInManager 安全参数数组定位、可执行文件仅�
   }
 });
 
+test('2b. Windows Native Sidecar 无 Electron shell 环境定位文件时 explorer.exe 显式启用 windowsHide: false 防止窗口隐藏', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-reveal-win-visible-'));
+  try {
+    const targetFile = path.join(tmpDir, '中文 空格 report.md');
+    fs.writeFileSync(targetFile, '# hello\n', 'utf8');
+
+    const spawnCalls = [];
+    const asyncFakeSpawn = (cmd, args, opts) => {
+      spawnCalls.push({ cmd, args, opts: { ...opts } });
+      return {
+        once(event, handler) {
+          if (event === 'spawn') queueMicrotask(handler);
+        },
+        unref() {}
+      };
+    };
+
+    const resFile = await revealLocalFileInManager(targetFile, {
+      platform: 'win32',
+      electronShell: null,
+      spawnProcess: asyncFakeSpawn
+    });
+    assert.equal(resFile.ok, true);
+    assert.equal(resFile.method, 'spawn');
+    assert.equal(resFile.status, 'file_revealed');
+    assert.equal(spawnCalls.length, 1);
+    assert.equal(spawnCalls[0].cmd, 'explorer.exe');
+    assert.deepEqual(spawnCalls[0].args, [`/select,"${targetFile}"`]);
+    assert.equal(spawnCalls[0].opts.windowsHide, false);
+    assert.equal(spawnCalls[0].opts.shell, false);
+    assert.equal(spawnCalls[0].opts.detached, true);
+    assert.equal(spawnCalls[0].opts.stdio, 'ignore');
+    assert.equal(spawnCalls[0].opts.windowsVerbatimArguments, true);
+
+    const resDir = await revealLocalFileInManager(tmpDir, {
+      platform: 'win32',
+      electronShell: {},
+      spawnProcess: asyncFakeSpawn
+    });
+    assert.equal(resDir.ok, true);
+    assert.equal(resDir.method, 'spawn');
+    assert.equal(resDir.status, 'directory_opened');
+    assert.equal(spawnCalls.length, 2);
+    assert.equal(spawnCalls[1].cmd, 'explorer.exe');
+    assert.deepEqual(spawnCalls[1].args, [tmpDir]);
+    assert.equal(spawnCalls[1].opts.windowsHide, false);
+    assert.equal(spawnCalls[1].opts.shell, false);
+    assert.equal(spawnCalls[1].opts.detached, true);
+    assert.equal(spawnCalls[1].opts.stdio, 'ignore');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('3. context-menu-hub 精准识别对话区文件链接且不干扰网页链接、图片、代码块与普通文本', () => {
   const makeNode = ({ tag = 'span', attrs = {}, parent = null, text = '' } = {}) => {
     const node = {
