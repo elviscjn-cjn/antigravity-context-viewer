@@ -4810,6 +4810,8 @@
             '[data-ag-no-drag-surface="true"]:not([hidden]) *,',
             '#ag-context-insights-page:not([hidden]), #ag-context-insights-page:not([hidden]) *,',
             '#ag-profile-home-page:not([hidden]), #ag-profile-home-page:not([hidden]) *,',
+            '#ag-community-lounge-page:not([hidden]), #ag-community-lounge-page:not([hidden]) *,',
+            '#ag-community-floating-card:not([hidden]), #ag-community-floating-card:not([hidden]) *,',
             '#ag-cm-host-settings-page:not([hidden]), #ag-cm-host-settings-page:not([hidden]) *,',
             '#ag-cm-host-compact-progress-page:not([hidden]), #ag-cm-host-compact-progress-page:not([hidden]) *,',
             '#ag-cm-host-accounts-page:not([hidden]), #ag-cm-host-accounts-page:not([hidden]) *,',
@@ -33836,6 +33838,7 @@
 
     if (!opts.forceFallbackPane && !isStandaloneBrowser && hostSettingsCtrl && typeof hostSettingsCtrl.openHostSettingsPage === 'function') {
       try { insightsHostCtrl?.notifyHostRouteChanged?.(); } catch { }
+      try { communityLoungeCtrl?.notifyHostRouteChanged?.(); } catch { }
       const mountRes = hostSettingsCtrl.openHostSettingsPage({
         section: targetSectionId,
         highlightTarget: Boolean(targetSectionId),
@@ -38544,6 +38547,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       insightsHostCtrl?.syncMount?.(nextLang);
       insightsHostCtrl?.refreshProfileHome?.();
+      communityLoungeCtrl?.syncMount?.(nextLang);
       syncPluginDirectionForLanguage(nextLang);
     } catch { }
     try {
@@ -52505,6 +52509,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           } else if (typeof insightsHostCtrl?.closeAll === 'function') {
             insightsHostCtrl.closeAll();
           }
+          try { communityLoungeCtrl?.closeFullPage?.({ viaNativeNav: true }); } catch { }
         } catch { }
         activeQuotaAnchorId = 'badge-quota';
         return openQuotaFloatingWindow({ immediate: true });
@@ -54475,7 +54480,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const cpApi = globalThis.__AGCompactRightPane;
     const blockingSurfaceOpen = Boolean(
       (typeof sessionViewsFullPageActive === 'function' && sessionViewsFullPageActive())
-      || document?.querySelector?.('[data-testid="settings-sidebar"], #ag-context-insights-page:not([hidden]), #ag-profile-home-page:not([hidden])')
+      || document?.querySelector?.('[data-testid="settings-sidebar"], #ag-context-insights-page:not([hidden]), #ag-profile-home-page:not([hidden]), #ag-community-lounge-page:not([hidden])')
     );
     const inConversationUi = Boolean(
       opts.overviewMounted
@@ -54975,6 +54980,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { insightsHostCtrl?.setSidebarNavEntryHidden?.(!showProfileHome); } catch { }
     try {
       insightsHostCtrl?.syncMount?.(currentPanelLanguage);
+      communityLoungeCtrl?.syncMount?.(currentPanelLanguage);
     } catch { }
     if (displayMode === 'compact') {
       try {
@@ -55526,6 +55532,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let morphToolbarCtrl = null;
   let topbarMorphToolbarCtrl = null;
   var insightsHostCtrl = null;
+  var communityLoungeCtrl = null;
   var lastInsightsHostRoute = null;
   var sessionFourViewsCtrl = null;
   let sessionFourViewsBarEl = null;
@@ -58606,6 +58613,43 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
   }
 
+  function syncCommunityLounge(explicitLang) {
+    if (state.disposed || state.pluginSuspended) return;
+    try {
+      const clMod = typeof globalThis !== 'undefined' ? globalThis.AGCommunityLounge : (typeof window !== 'undefined' ? window.AGCommunityLounge : null);
+      if (!clMod || typeof clMod.createCommunityLoungeController !== 'function' || typeof document?.querySelector !== 'function') return;
+      const langTag = explicitLang || currentPanelLanguage || 'zh-CN';
+      if (!communityLoungeCtrl) {
+        communityLoungeCtrl = clMod.createCommunityLoungeController({
+          document,
+          window,
+          lang: langTag,
+          version: METER_VERSION,
+          t: (k, vars, l) => (typeof tForLang === 'function' ? tForLang(l || currentPanelLanguage || 'zh-CN', k, vars) : (typeof t === 'function' ? t(k, vars) : k)),
+          resolveTheme: () => (typeof resolveTheme === 'function' ? resolveTheme() : (host?.getAttribute?.('data-theme') || 'dark')),
+          onOpenExternal: (url) => {
+            if (typeof window?.contextMeterAPI?.openExternal === 'function') window.contextMeterAPI.openExternal(url);
+            else if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) void callLiveBridgeJson('/open-external', { url }).catch(() => { try { window.open?.(url, '_blank', 'noopener,noreferrer'); } catch { } });
+            else window.open?.(url, '_blank', 'noopener,noreferrer');
+          },
+          onBeforeOpenFullPage: () => {
+            try { insightsHostCtrl?.closeContextDetails?.({ viaNativeNav: true }); } catch { }
+            try { insightsHostCtrl?.closeProfileHome?.({ viaNativeNav: true }); } catch { }
+          },
+          onRouteChange: () => {
+            try { syncRadialOrbVisibility(); } catch { }
+            try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+            try { syncSessionFourViewsHost(); } catch { }
+          }
+        });
+        const cleanupCl = () => { try { communityLoungeCtrl?.destroy?.(); } catch { } communityLoungeCtrl = null; };
+        activeDisposers.add(cleanupCl);
+        earlyDisposeHooks.push(cleanupCl);
+      }
+      communityLoungeCtrl.syncMount(langTag);
+    } catch { }
+  }
+
   function syncInsightsAndOrchestratorViews() {
     if (state.disposed || state.pluginSuspended) return;
     try {
@@ -58641,7 +58685,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 heatmapCells: Array.isArray(csi.heatmapCells) ? csi.heatmapCells : []
               };
             },
-            onRouteChange: () => {
+            onRouteChange: (routeInfo) => {
+              if (routeInfo?.active) {
+                try { communityLoungeCtrl?.closeFullPage?.({ viaNativeNav: true }); } catch { }
+              }
               try { syncRadialOrbVisibility(); } catch { }
               try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
               try { syncSessionFourViewsHost(); } catch { }
@@ -58741,6 +58788,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         insightsHostCtrl.setProfileHomeEnabled?.(Boolean(profileHomeEnabled));
         insightsHostCtrl.setSidebarNavEntryHidden?.(!showProfileHomeNow);
         insightsHostCtrl.syncMount(langTag);
+        syncCommunityLounge(langTag);
         const legacyTokensOverlay = el('panel-tokens');
         if (legacyTokensOverlay && !legacyTokensOverlay.hidden) {
           legacyTokensOverlay.hidden = true;
@@ -62402,11 +62450,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       const st = insightsHostCtrl?.getState?.();
       if (st && (st.pageVisible === true || st.profileVisible === true)) return true;
+      if (communityLoungeCtrl?.getState?.()?.fullPageOpen === true) return true;
     } catch { }
     try {
       const pageId = (mod && mod.INSIGHTS_FULLPAGE_ID) || 'ag-context-insights-page';
       const profileId = (mod && mod.PROFILE_HOME_PAGE_ID) || 'ag-profile-home-page';
-      for (const id of [pageId, profileId]) {
+      for (const id of [pageId, profileId, 'ag-community-lounge-page']) {
         const node = document.getElementById(id);
         if (node && !node.hidden) return true;
       }
@@ -78080,6 +78129,29 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       },
       mount: () => {
         try { syncInsightsAndOrchestratorViews(); } catch { }
+      }
+    });
+
+    // 注册 3.6：左侧「社区讨论」同级导航入口、全屏独立页与可剥离悬浮卡片
+    pluginToggleGate.register('community-lounge', {
+      order: 36,
+      dispose: () => {
+        try { communityLoungeCtrl?.destroy?.(); } catch { }
+        communityLoungeCtrl = null;
+        try {
+          if (typeof document.querySelectorAll === 'function') {
+            for (const dup of Array.from(document.querySelectorAll('#ag-sidebar-community-btn, [data-ag-sidebar-community="true"], [data-ag-sidebar-community-row="true"]'))) {
+              try { dup?.remove?.(); } catch { }
+            }
+          }
+          document.getElementById('ag-sidebar-community-btn')?.remove?.();
+          document.getElementById('ag-community-lounge-page')?.remove?.();
+          document.getElementById('ag-community-floating-card')?.remove?.();
+          document.getElementById('ag-community-lounge-style')?.remove?.();
+        } catch { }
+      },
+      mount: () => {
+        try { syncCommunityLounge(); } catch { }
       }
     });
 

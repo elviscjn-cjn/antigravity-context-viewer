@@ -4093,7 +4093,13 @@
       : null;
 
     const items = Array.from(sidebarRoot.querySelectorAll('button, a, [role="button"], [role="listitem"]') || [])
-      .filter((n) => n && n.id !== SIDEBAR_INSIGHTS_BTN_ID && n.getAttribute?.('data-ag-sidebar-insights') !== 'true');
+      .filter((n) => (
+        n
+        && n.id !== SIDEBAR_INSIGHTS_BTN_ID
+        && n.getAttribute?.('data-ag-sidebar-insights') !== 'true'
+        && n.id !== 'ag-sidebar-community-btn'
+        && n.getAttribute?.('data-ag-sidebar-community') !== 'true'
+      ));
 
     let customizationsNode = explicitPlugins || null;
     let automationsNode = explicitAutomations || null;
