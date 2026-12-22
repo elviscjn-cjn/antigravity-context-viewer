@@ -57,7 +57,8 @@ pub fn version_json_value() -> Value {
         json!([
             "hook.rehydrate.v1",
             "hook.silent-nudge.v1",
-            "attachment-scan.v1"
+            "attachment-scan.v1",
+            "session-digest.v1"
         ]),
     );
     root.insert("parityPins".to_string(), Value::Object(pins));
