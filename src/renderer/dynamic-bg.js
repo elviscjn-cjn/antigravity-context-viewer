@@ -915,12 +915,21 @@
     let mode = 'idle'; // 'webgl' | '2d' | 'idle'
     let contextLost = false;
 
-    const release = () => {
+    const release = (opts = {}) => {
+      const shouldLoseContext = opts?.loseContext !== false;
       if (gl) {
         try {
           if (glBuffer) gl.deleteBuffer?.(glBuffer);
           if (glProgram) gl.deleteProgram?.(glProgram);
         } catch { }
+        if (shouldLoseContext && !contextLost) {
+          try {
+            const isLost = typeof gl.isContextLost === 'function' ? gl.isContextLost() : false;
+            if (!isLost && typeof gl.getExtension === 'function') {
+              gl.getExtension('WEBGL_lose_context')?.loseContext?.();
+            }
+          } catch { }
+        }
       }
       gl = null;
       glProgram = null;
@@ -1010,7 +1019,7 @@
     };
 
     const init = () => {
-      release();
+      release({ loseContext: false });
       if (!canvasEl) return mode;
       if (!contextLost && initWebGL()) return mode;
       try {
@@ -2186,10 +2195,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     } catch { }
     // Fork 分支会话顶部带有分支来源状态横条，属于已有父会话派生对话而非空欢迎页
     if (hasAssociatedForkBanner(doc, stageEl)) return false;
-    if (findWelcomeLogoElement(doc, stageEl)) return true;
-    // 若已进入具体历史会话路由（非空 route 且无欢迎标志），避免切路由首帧消息尚未渲染完成时误判为空欢迎页
+    // 若已进入具体历史会话路由（非空 route），优先判定为非空欢迎页：
+    // 防止切旧会话首帧消息尚未渲染时，残留欢迎 Logo 或启发式 SVG 在原 Logo 显隐切换间导致 entrance <-> done 翻转
     const routeStr = String(hostSignal?.route || '').trim();
-    if (routeStr) return false;
+    if (routeStr && routeStr !== '/') return false;
+    try {
+      if (scope.querySelector?.('[data-ag-dynbg-color-logo="true"], [data-ag-dynbg-orig-logo="true"]')) {
+        return true;
+      }
+    } catch { }
+    if (findWelcomeLogoElement(doc, stageEl)) return true;
     try {
       const hasComposer = Boolean(scope.querySelector?.('.surface-composer, #antigravity\\.agentSidePanelInputBox, [data-testid="agent-input-box"], [data-testid="composer"], [contenteditable="true"], textarea'));
       if (hasComposer) return true;
@@ -3705,14 +3720,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       return true;
     }
 
-    function releaseWebGLResources() {
-      try { surfaceEngine?.release?.(); } catch { }
+    function releaseWebGLResources(opts = {}) {
+      try { surfaceEngine?.release?.(opts); } catch { }
       surfaceEngine = null;
       rendererMode = 'idle';
     }
 
     function initRendererContext() {
-      releaseWebGLResources();
+      releaseWebGLResources({ loseContext: false });
       if (!canvasEl) return;
       surfaceEngine = createDynamicBgSurfaceEngine(canvasEl);
       rendererMode = surfaceEngine.init();
@@ -3749,11 +3764,15 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       disconnectResizeObserver();
       clearDomSurfaceMarks();
       clearRootClassesAndVars();
-      releaseWebGLResources();
       if (canvasEl) {
         try {
           canvasEl.removeEventListener?.('webglcontextlost', onWebGLContextLost, false);
           canvasEl.removeEventListener?.('webglcontextrestored', onWebGLContextRestored, false);
+        } catch { }
+      }
+      releaseWebGLResources({ loseContext: true });
+      if (canvasEl) {
+        try {
           canvasEl.remove?.();
         } catch { }
         canvasEl = null;
@@ -4814,42 +4833,48 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       stopLivePollTimer();
     }
 
+    let syncLifecycleInFlight = false;
     function syncLifecycle(opts = {}) {
-      if (disposed) return;
-      const prevLight = isLightTheme;
-      try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
-      const themeFlipped = prevLight !== isLightTheme;
+      if (disposed || syncLifecycleInFlight) return;
+      syncLifecycleInFlight = true;
+      try {
+        const prevLight = isLightTheme;
+        try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
+        const themeFlipped = prevLight !== isLightTheme;
 
-      if (!isVisuallyActive()) {
-        // 切到上下文汇总/插件页/设置页（chatViewHidden）时：释放画布但不清除 sessionStates 中正在思考会话的 activeRoundAnimating
-        stopLivePollTimer();
-        if (!cfg.dynamicBgEnabled) {
-          teardownStyleAndCanvas();
-          detachGlobalListeners();
-        } else {
-          releaseActiveCanvasSurface('view_hidden');
-          restoreColorLogo();
+        if (!isVisuallyActive()) {
+          // 切到上下文汇总/插件页/设置页（chatViewHidden）时：释放画布但不清除 sessionStates 中正在思考会话的 activeRoundAnimating
+          stopLivePollTimer();
+          if (!cfg.dynamicBgEnabled) {
+            teardownStyleAndCanvas();
+            detachGlobalListeners();
+          } else {
+            releaseActiveCanvasSurface('view_hidden');
+            restoreColorLogo();
+          }
+          return;
         }
-        return;
-      }
 
-      attachGlobalListeners();
-      const stageEl = resolveChatStageElement(doc, getMainStageEl);
-      captureHostBaseColor(stageEl);
+        attachGlobalListeners();
+        const stageEl = resolveChatStageElement(doc, getMainStageEl);
+        captureHostBaseColor(stageEl);
 
-      const decision = computeDesiredState(stageEl, opts);
-      transitionState(decision.state, {
-        ...opts,
-        pulseEntrance: decision.pulseEntrance,
-        isResume: decision.isResume,
-        instantClear: decision.instantClear,
-        restoreNativeForAnswer: decision.restoreNativeForAnswer
-      });
+        const decision = computeDesiredState(stageEl, opts);
+        transitionState(decision.state, {
+          ...opts,
+          pulseEntrance: decision.pulseEntrance,
+          isResume: decision.isResume,
+          instantClear: decision.instantClear,
+          restoreNativeForAnswer: decision.restoreNativeForAnswer
+        });
 
-      // 主题切换且当前处于已休眠的空会话静谧态时：短时唤醒 rAF 完成 themeMix 平滑过渡，收敛后再停帧
-      if (themeFlipped && isCanvasRenderActive()) {
-        syncRootClasses();
-        maybeWakeRaf();
+        // 主题切换且当前处于已休眠的空会话静谧态时：短时唤醒 rAF 完成 themeMix 平滑过渡，收敛后再停帧
+        if (themeFlipped && isCanvasRenderActive()) {
+          syncRootClasses();
+          maybeWakeRaf();
+        }
+      } finally {
+        syncLifecycleInFlight = false;
       }
     }
 
@@ -5003,12 +5028,36 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function notifyThemeChange() {
       if (disposed || !started) return;
-      if (!cfg.dynamicBgEnabled) {
-        try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
+      let nextLight = isLightTheme;
+      try { nextLight = Boolean(getIsLightTheme()); } catch { nextLight = false; }
+      const themeFlipped = nextLight !== isLightTheme;
+      if (!cfg.dynamicBgEnabled || !isVisuallyActive()) {
+        isLightTheme = nextLight;
         themeMix = isLightTheme ? 1.0 : 0.0;
         return;
       }
-      syncLifecycle({ forceBounds: true });
+      if (!isCanvasRenderActive()) {
+        // 空闲/已退场状态（如历史会话 done）下主题变更仅同步明暗状态，不驱动完整 syncLifecycle 避免误重建画布或递归重入
+        isLightTheme = nextLight;
+        themeMix = isLightTheme ? 1.0 : 0.0;
+        return;
+      }
+      const prevDarkHex = hostBaseHex;
+      const prevLightHex = hostLightBaseHex;
+      isLightTheme = nextLight;
+      const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
+      captureHostBaseColor(stageEl);
+      const baseColorChanged = hostBaseHex !== prevDarkHex || hostLightBaseHex !== prevLightHex;
+      if (!themeFlipped && !baseColorChanged) {
+        return;
+      }
+      if (canvasEl && canvasEl.isConnected) {
+        syncRootClasses();
+        applyDomSurfaceMarks(stageEl);
+        maybeWakeRaf();
+      } else {
+        syncLifecycle({ forceBounds: true });
+      }
     }
 
     function setChatViewHidden(hidden) {
