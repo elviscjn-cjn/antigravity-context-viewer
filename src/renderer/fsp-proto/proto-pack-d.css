@@ -21,19 +21,19 @@
   --z-tip: 9999;
 
   color-scheme: dark;
-  --canvas: #0C0D10;
-  --chrome: #111215;
-  --card: #151517;
-  --raise: #1D1D21;
-  --line: rgba(255, 255, 255, 0.065);
-  --line-2: rgba(255, 255, 255, 0.11);
-  --t1: #ECECEF;
-  --t2: #A6A7AE;
-  --t3: #6F7079;
-  --track: rgba(255, 255, 255, 0.055);
-  --hover: rgba(255, 255, 255, 0.032);
-  --sel: rgba(255, 255, 255, 0.06);
-  --ink: #ECECEF;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #0C0D10)));
+  --chrome: var(--ag-panel-inset, #111215);
+  --card: var(--ag-panel-card, #151517);
+  --raise: var(--ag-panel-elevated, #1D1D21);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(255, 255, 255, 0.11));
+  --t1: var(--ag-host-fg, #ECECEF);
+  --t2: var(--ag-host-fg-secondary, #A6A7AE);
+  --t3: var(--ag-host-fg-muted, #6F7079);
+  --track: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.8%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
   --bad: #E5534B;
@@ -46,8 +46,8 @@
   --ag-even: #3E9E8F;
   --ag-alt: #38A3C7;
   --ag-unp: #C9973F;
-  --mq-fill: rgba(236, 236, 239, 0.055);
-  --mq-stroke: rgba(236, 236, 239, 0.52);
+  --mq-fill: color-mix(in srgb, var(--t1) 6%, transparent);
+  --mq-stroke: color-mix(in srgb, var(--t1) 52%, transparent);
 
   box-sizing: border-box;
   font-family: var(--ff);
@@ -73,19 +73,19 @@
 #fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]),
 .fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) {
   color-scheme: light;
-  --canvas: #F3F4F7;
-  --chrome: #FAFAFB;
-  --card: #FCFCFD;
-  --raise: #FFFFFF;
-  --line: rgba(17, 19, 28, 0.07);
-  --line-2: rgba(17, 19, 28, 0.12);
-  --t1: #1C1D22;
-  --t2: #5C5F68;
-  --t3: #959AA3;
-  --track: rgba(17, 19, 28, 0.055);
-  --hover: rgba(17, 19, 28, 0.028);
-  --sel: rgba(17, 19, 28, 0.052);
-  --ink: #1C1D22;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
+  --chrome: var(--ag-panel-inset, #FAFAFB);
+  --card: var(--ag-panel-card, #FCFCFD);
+  --raise: var(--ag-panel-elevated, #FFFFFF);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(17, 19, 28, 0.12));
+  --t1: var(--ag-host-fg, #1C1D22);
+  --t2: var(--ag-host-fg-secondary, #5C5F68);
+  --t3: var(--ag-host-fg-muted, #959AA3);
+  --track: color-mix(in srgb, var(--t1) 6%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.5%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6%, transparent);
+  --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
   --bad: #DC2626;
@@ -96,8 +96,20 @@
   --ag-even: #2E8C7E;
   --ag-alt: #2889AD;
   --ag-unp: #B87D22;
-  --mq-fill: rgba(28, 29, 34, 0.045);
-  --mq-stroke: rgba(28, 29, 34, 0.45);
+  --mq-fill: color-mix(in srgb, var(--t1) 5%, transparent);
+  --mq-stroke: color-mix(in srgb, var(--t1) 45%, transparent);
+}
+#fsp-pd-tip,
+.fsp-pd-tip {
+  --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #1D1D21));
+}
+:host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-pd-tip,
+:host([data-panel-tone="light"]) #fsp-pd-tip,
+:host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pd-tip,
+:host([data-panel-tone="light"]) .fsp-pd-tip,
+#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]),
+.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) {
+  --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
 }
 
 /* ---------- 3. 基础复位与交互元素（严格限定在 #fsp-card-agent-collab 内） ---------- */

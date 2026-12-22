@@ -274,10 +274,10 @@ const AGStatusPill = (function () {
   // 与参考样式完全一致的状态配色与圆环表情动效（遵循 7B 禁用紫色字面量规范）
   const SHARED_STATUS_TOKEN_CSS = `
     .ag-status-pill-scope {
-      --ag-status-pill-bg: #1e1e22;
-      --ag-status-pill-text: #ececef;
-      --ag-status-pill-accent: #c8c8d0;
-      --ag-status-pill-border: rgba(255, 255, 255, 0.1);
+      --ag-status-pill-bg: var(--ag-panel-surface, var(--ag-host-surface, #1e1e22));
+      --ag-status-pill-text: var(--ag-host-fg, #ececef);
+      --ag-status-pill-accent: var(--ag-host-fg-secondary, #c8c8d0);
+      --ag-status-pill-border: var(--ag-host-border, rgba(255, 255, 255, 0.1));
       --ag-status-pill-hover-overlay: rgba(255, 255, 255, 0.08);
       --ag-status-pill-track: rgba(255, 255, 255, 0.16);
       --ag-status-pill-inverse: #ffffff;
@@ -661,10 +661,10 @@ const AGStatusPill = (function () {
       border-radius: 12px;
       -webkit-app-region: no-drag;
       app-region: no-drag;
-      background: #1d1d21;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #1d1d21));
+      border: 1px solid var(--ag-host-control-border, rgba(255, 255, 255, 0.12));
       box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.34);
-      color: #f4f4f6;
+      color: var(--ag-host-fg, #f4f4f6);
       pointer-events: auto;
       transform-origin: top left;
       will-change: transform, opacity;
@@ -675,10 +675,10 @@ const AGStatusPill = (function () {
       animation-name: agSpMenuInTop;
     }
     .ag-sp-menu[data-theme="light"] {
-      background: #ffffff;
-      border: 1px solid rgba(15, 23, 42, 0.12);
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #ffffff));
+      border: 1px solid var(--ag-host-control-border, rgba(15, 23, 42, 0.12));
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
-      color: #18181b;
+      color: var(--ag-host-fg, #18181b);
     }
     .ag-sp-menu-hdr {
       padding: 4px 8px 6px;

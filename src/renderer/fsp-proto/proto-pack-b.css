@@ -29,14 +29,14 @@ body.agp-b-dragging * {
 .agp-b-tip,
 .agp-b-tip.th-dark {
   color-scheme: dark;
-  --card: #151517;
-  --raise: #1D1D21;
-  --line: rgba(255, 255, 255, .065);
-  --line-2: rgba(255, 255, 255, .11);
-  --t1: #ECECEF;
-  --t2: #A6A7AE;
-  --t3: #6F7079;
-  --ink: #ECECEF;
+  --card: var(--ag-panel-card, #151517);
+  --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #1D1D21));
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(255, 255, 255, .11));
+  --t1: var(--ag-host-fg, #ECECEF);
+  --t2: var(--ag-host-fg-secondary, #A6A7AE);
+  --t3: var(--ag-host-fg-muted, #6F7079);
+  --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
   --bad: #E5534B;
@@ -59,16 +59,18 @@ body.agp-b-dragging * {
   --c-tool: #B9832F;
   --c-slow: #E56B6F;
 }
+:host([data-theme="light"]:not([data-panel-tone="dark"])) .agp-b-tip,
+:host([data-panel-tone="light"]) .agp-b-tip,
 .agp-b-tip.th-light {
   color-scheme: light;
-  --card: #FCFCFD;
-  --raise: #FFFFFF;
-  --line: rgba(17, 19, 28, .07);
-  --line-2: rgba(17, 19, 28, .12);
-  --t1: #1C1D22;
-  --t2: #5C5F68;
-  --t3: #959AA3;
-  --ink: #1C1D22;
+  --card: var(--ag-panel-card, #FCFCFD);
+  --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(17, 19, 28, .12));
+  --t1: var(--ag-host-fg, #1C1D22);
+  --t2: var(--ag-host-fg-secondary, #5C5F68);
+  --t3: var(--ag-host-fg-muted, #959AA3);
+  --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
   --bad: #DC2626;
@@ -170,19 +172,19 @@ body.agp-b-dragging * {
   color-scheme: dark;
   --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   --ease: cubic-bezier(.23, 1, .32, 1);
-  --canvas: #0C0D10;
-  --chrome: #111215;
-  --card: #151517;
-  --raise: #1D1D21;
-  --line: rgba(255, 255, 255, .065);
-  --line-2: rgba(255, 255, 255, .11);
-  --t1: #ECECEF;
-  --t2: #A6A7AE;
-  --t3: #6F7079;
-  --track: rgba(255, 255, 255, .055);
-  --hover: rgba(255, 255, 255, .03);
-  --sel: rgba(255, 255, 255, .055);
-  --ink: #ECECEF;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #0C0D10)));
+  --chrome: var(--ag-panel-inset, #111215);
+  --card: var(--ag-panel-card, #151517);
+  --raise: var(--ag-panel-elevated, #1D1D21);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(255, 255, 255, .11));
+  --t1: var(--ag-host-fg, #ECECEF);
+  --t2: var(--ag-host-fg-secondary, #A6A7AE);
+  --t3: var(--ag-host-fg-muted, #6F7079);
+  --track: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.8%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
   --bad: #E5534B;
@@ -201,22 +203,24 @@ body.agp-b-dragging * {
   --lv3: #E0A028;
   --lv4: #E5534B;
 }
+:host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-card-execution-trace,
+:host([data-panel-tone="light"]) #fsp-card-execution-trace,
 #fsp-card-execution-trace.th-light,
 .th-light #fsp-card-execution-trace {
   color-scheme: light;
-  --canvas: #F3F4F7;
-  --chrome: #FAFAFB;
-  --card: #FCFCFD;
-  --raise: #FFFFFF;
-  --line: rgba(17, 19, 28, .07);
-  --line-2: rgba(17, 19, 28, .12);
-  --t1: #1C1D22;
-  --t2: #5C5F68;
-  --t3: #959AA3;
-  --track: rgba(17, 19, 28, .055);
-  --hover: rgba(17, 19, 28, .028);
-  --sel: rgba(17, 19, 28, .05);
-  --ink: #1C1D22;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
+  --chrome: var(--ag-panel-inset, #FAFAFB);
+  --card: var(--ag-panel-card, #FCFCFD);
+  --raise: var(--ag-panel-elevated, #FFFFFF);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(17, 19, 28, .12));
+  --t1: var(--ag-host-fg, #1C1D22);
+  --t2: var(--ag-host-fg-secondary, #5C5F68);
+  --t3: var(--ag-host-fg-muted, #959AA3);
+  --track: color-mix(in srgb, var(--t1) 6%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.5%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6%, transparent);
+  --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
   --bad: #DC2626;
@@ -498,20 +502,20 @@ body.agp-b-dragging * {
   color-scheme: dark;
   --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   --ease: cubic-bezier(.23, 1, .32, 1);
-  --canvas: #0C0D10;
-  --chrome: #111215;
-  --card: #151517;
-  --raise: #1D1D21;
-  --line: rgba(255, 255, 255, .065);
-  --line-2: rgba(255, 255, 255, .11);
-  --t1: #ECECEF;
-  --t2: #A6A7AE;
-  --t3: #6F7079;
-  --track: rgba(255, 255, 255, .055);
-  --pill-bg: rgba(255, 255, 255, .022);
-  --hover: rgba(255, 255, 255, .038);
-  --sel: rgba(255, 255, 255, .055);
-  --ink: #ECECEF;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #0C0D10)));
+  --chrome: var(--ag-panel-inset, #111215);
+  --card: var(--ag-panel-card, #151517);
+  --raise: var(--ag-panel-elevated, #1D1D21);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(255, 255, 255, .11));
+  --t1: var(--ag-host-fg, #ECECEF);
+  --t2: var(--ag-host-fg-secondary, #A6A7AE);
+  --t3: var(--ag-host-fg-muted, #6F7079);
+  --track: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --pill-bg: color-mix(in srgb, var(--t1) 3%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 4.2%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
   --bad: #E5534B;
@@ -526,26 +530,28 @@ body.agp-b-dragging * {
   --k-cache: #3E9E8F;
   --k-out: #46AD72;
   --k-think: #D46A7E;
-  --mq-f: rgba(236, 236, 239, .055);
-  --mq-s: rgba(236, 236, 239, .52);
+  --mq-f: color-mix(in srgb, var(--t1) 6%, transparent);
+  --mq-s: color-mix(in srgb, var(--t1) 52%, transparent);
 }
+:host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-card-token-breakdown,
+:host([data-panel-tone="light"]) #fsp-card-token-breakdown,
 #fsp-card-token-breakdown.th-light,
 .th-light #fsp-card-token-breakdown {
   color-scheme: light;
-  --canvas: #F3F4F7;
-  --chrome: #FAFAFB;
-  --card: #FCFCFD;
-  --raise: #FFFFFF;
-  --line: rgba(17, 19, 28, .07);
-  --line-2: rgba(17, 19, 28, .12);
-  --t1: #1C1D22;
-  --t2: #5C5F68;
-  --t3: #959AA3;
-  --track: rgba(17, 19, 28, .055);
-  --pill-bg: rgba(17, 19, 28, .024);
-  --hover: rgba(17, 19, 28, .038);
-  --sel: rgba(17, 19, 28, .055);
-  --ink: #1C1D22;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
+  --chrome: var(--ag-panel-inset, #FAFAFB);
+  --card: var(--ag-panel-card, #FCFCFD);
+  --raise: var(--ag-panel-elevated, #FFFFFF);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(17, 19, 28, .12));
+  --t1: var(--ag-host-fg, #1C1D22);
+  --t2: var(--ag-host-fg-secondary, #5C5F68);
+  --t3: var(--ag-host-fg-muted, #959AA3);
+  --track: color-mix(in srgb, var(--t1) 6%, transparent);
+  --pill-bg: color-mix(in srgb, var(--t1) 2.8%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 4%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6%, transparent);
+  --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
   --bad: #DC2626;
@@ -560,8 +566,8 @@ body.agp-b-dragging * {
   --k-cache: #389A8B;
   --k-out: #2F945A;
   --k-think: #C45064;
-  --mq-f: rgba(28, 29, 34, .045);
-  --mq-s: rgba(28, 29, 34, .45);
+  --mq-f: color-mix(in srgb, var(--t1) 5%, transparent);
+  --mq-s: color-mix(in srgb, var(--t1) 45%, transparent);
 }
 #fsp-card-token-breakdown {
   position: relative;
@@ -789,19 +795,19 @@ body.agp-b-dragging * {
   color-scheme: dark;
   --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   --ease: cubic-bezier(.23, 1, .32, 1);
-  --canvas: #0C0D10;
-  --chrome: #111215;
-  --card: #151517;
-  --raise: #1D1D21;
-  --line: rgba(255, 255, 255, .065);
-  --line-2: rgba(255, 255, 255, .11);
-  --t1: #ECECEF;
-  --t2: #A6A7AE;
-  --t3: #6F7079;
-  --track: rgba(255, 255, 255, .055);
-  --hover: rgba(255, 255, 255, .03);
-  --sel: rgba(255, 255, 255, .055);
-  --ink: #ECECEF;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #0C0D10)));
+  --chrome: var(--ag-panel-inset, #111215);
+  --card: var(--ag-panel-card, #151517);
+  --raise: var(--ag-panel-elevated, #1D1D21);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(255, 255, 255, .11));
+  --t1: var(--ag-host-fg, #ECECEF);
+  --t2: var(--ag-host-fg-secondary, #A6A7AE);
+  --t3: var(--ag-host-fg-muted, #6F7079);
+  --track: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.8%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
   --bad: #E5534B;
@@ -815,25 +821,27 @@ body.agp-b-dragging * {
   --c-out: #3B87E8;
   --c-tool: #B9832F;
   --c-slow: #E56B6F;
-  --mq-fill: rgba(236, 236, 239, .055);
-  --mq-line: rgba(236, 236, 239, .52);
+  --mq-fill: color-mix(in srgb, var(--t1) 6%, transparent);
+  --mq-line: color-mix(in srgb, var(--t1) 52%, transparent);
 }
+:host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-card-timing-speed,
+:host([data-panel-tone="light"]) #fsp-card-timing-speed,
 #fsp-card-timing-speed.th-light,
 .th-light #fsp-card-timing-speed {
   color-scheme: light;
-  --canvas: #F3F4F7;
-  --chrome: #FAFAFB;
-  --card: #FCFCFD;
-  --raise: #FFFFFF;
-  --line: rgba(17, 19, 28, .07);
-  --line-2: rgba(17, 19, 28, .12);
-  --t1: #1C1D22;
-  --t2: #5C5F68;
-  --t3: #959AA3;
-  --track: rgba(17, 19, 28, .055);
-  --hover: rgba(17, 19, 28, .028);
-  --sel: rgba(17, 19, 28, .05);
-  --ink: #1C1D22;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
+  --chrome: var(--ag-panel-inset, #FAFAFB);
+  --card: var(--ag-panel-card, #FCFCFD);
+  --raise: var(--ag-panel-elevated, #FFFFFF);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(17, 19, 28, .12));
+  --t1: var(--ag-host-fg, #1C1D22);
+  --t2: var(--ag-host-fg-secondary, #5C5F68);
+  --t3: var(--ag-host-fg-muted, #959AA3);
+  --track: color-mix(in srgb, var(--t1) 6%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.5%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6%, transparent);
+  --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
   --bad: #DC2626;
@@ -847,8 +855,8 @@ body.agp-b-dragging * {
   --c-out: #2E74D6;
   --c-tool: #BF8128;
   --c-slow: #D94E56;
-  --mq-fill: rgba(28, 29, 34, .045);
-  --mq-line: rgba(28, 29, 34, .45);
+  --mq-fill: color-mix(in srgb, var(--t1) 5%, transparent);
+  --mq-line: color-mix(in srgb, var(--t1) 45%, transparent);
 }
 #fsp-card-timing-speed {
   position: relative;
@@ -1022,19 +1030,19 @@ body.agp-b-dragging * {
   color-scheme: dark;
   --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
-  --canvas: #0C0D10;
-  --chrome: #111215;
-  --card: #151517;
-  --raise: #1D1D21;
-  --line: rgba(255, 255, 255, .065);
-  --line-2: rgba(255, 255, 255, .11);
-  --t1: #ECECEF;
-  --t2: #A6A7AE;
-  --t3: #6F7079;
-  --track: rgba(255, 255, 255, .055);
-  --hover: rgba(255, 255, 255, .03);
-  --sel: rgba(255, 255, 255, .055);
-  --ink: #ECECEF;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #0C0D10)));
+  --chrome: var(--ag-panel-inset, #111215);
+  --card: var(--ag-panel-card, #151517);
+  --raise: var(--ag-panel-elevated, #1D1D21);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(255, 255, 255, .11));
+  --t1: var(--ag-host-fg, #ECECEF);
+  --t2: var(--ag-host-fg-secondary, #A6A7AE);
+  --t3: var(--ag-host-fg-muted, #6F7079);
+  --track: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.8%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
   --bad: #E5534B;
@@ -1042,25 +1050,27 @@ body.agp-b-dragging * {
   --sh: 0 12px 32px rgba(0, 0, 0, .45);
   --fresh: #75a1f7;
   --drop: #ff8376;
-  --brush: rgba(236, 236, 239, .055);
-  --edge: rgba(236, 236, 239, .52);
+  --brush: color-mix(in srgb, var(--t1) 6%, transparent);
+  --edge: color-mix(in srgb, var(--t1) 52%, transparent);
 }
+:host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-card-context-events,
+:host([data-panel-tone="light"]) #fsp-card-context-events,
 #fsp-card-context-events.th-light,
 .th-light #fsp-card-context-events {
   color-scheme: light;
-  --canvas: #F3F4F7;
-  --chrome: #FAFAFB;
-  --card: #FCFCFD;
-  --raise: #FFFFFF;
-  --line: rgba(17, 19, 28, .07);
-  --line-2: rgba(17, 19, 28, .12);
-  --t1: #1C1D22;
-  --t2: #5C5F68;
-  --t3: #959AA3;
-  --track: rgba(17, 19, 28, .055);
-  --hover: rgba(17, 19, 28, .028);
-  --sel: rgba(17, 19, 28, .05);
-  --ink: #1C1D22;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
+  --chrome: var(--ag-panel-inset, #FAFAFB);
+  --card: var(--ag-panel-card, #FCFCFD);
+  --raise: var(--ag-panel-elevated, #FFFFFF);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(17, 19, 28, .12));
+  --t1: var(--ag-host-fg, #1C1D22);
+  --t2: var(--ag-host-fg-secondary, #5C5F68);
+  --t3: var(--ag-host-fg-muted, #959AA3);
+  --track: color-mix(in srgb, var(--t1) 6%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.5%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6%, transparent);
+  --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
   --bad: #DC2626;
@@ -1068,8 +1078,8 @@ body.agp-b-dragging * {
   --sh: 0 12px 28px rgba(17, 19, 28, .13);
   --fresh: #396bca;
   --drop: #c0382d;
-  --brush: rgba(28, 29, 34, .045);
-  --edge: rgba(28, 29, 34, .45);
+  --brush: color-mix(in srgb, var(--t1) 5%, transparent);
+  --edge: color-mix(in srgb, var(--t1) 45%, transparent);
 }
 #fsp-card-context-events {
   position: relative;

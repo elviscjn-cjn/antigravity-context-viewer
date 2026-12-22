@@ -338,9 +338,9 @@ ${hiddenPauseSelectors} {
   max-width: min(460px, calc(100vw - 32px));
   padding: 9px 10px 9px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(24, 24, 28, 0.95);
-  color: #f4f4f6;
+  border: 1px solid var(--ag-host-control-border, rgba(255, 255, 255, 0.16));
+  background: var(--ag-panel-popover-bg, rgba(24, 24, 28, 0.95));
+  color: var(--ag-host-fg, #f4f4f6);
   font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   font-size: 12px;
   line-height: 1.45;

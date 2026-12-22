@@ -910,11 +910,11 @@ window.t = (k) => k;
       const popRgb = parseRgb(s.pop.bg);
       const fgRgb = parseRgb(s.heading.color);
 
-      // Host pane & #fsp-root canvas follow live Slate Dark host theme (#282c34) in both page & aux docks
+      // Host pane, #fsp-root canvas & .fsp-card all follow live Slate Dark host theme (#282c34) in both page & aux docks
       assert.deepEqual(paneRgb, { r: 40, g: 44, b: 52 }, `Slate ${dock} #pane-ctx-session must be #282c34`);
       assert.deepEqual(rootRgb, { r: 40, g: 44, b: 52 }, `Slate ${dock} #fsp-root must follow host canvas #282c34: ${s.root.bg}`);
-      // v1.0.71 .fsp-card uses its dedicated neutral dark carbon prototype base (#151517)
-      assert.deepEqual(cardRgb, { r: 21, g: 21, b: 23 }, `Slate ${dock} .fsp-card must use dark carbon prototype surface #151517: ${s.card.bg}`);
+      assert.notDeepEqual(cardRgb, { r: 21, g: 21, b: 23 }, `Slate ${dock} .fsp-card must adapt to Slate host theme instead of obsidian #151517: ${s.card.bg}`);
+      assert.ok(cardRgb.b > cardRgb.r && relLum(cardRgb) > relLum(rootRgb), `Slate ${dock} .fsp-card must preserve cool slate hue and lift over canvas: ${s.card.bg}`);
       assert.ok(relLum(inputRgb) < 0.08, `Slate ${dock} search bar must stay dark: ${s.input.bg}`);
       assert.ok(relLum(popRgb) > relLum(cardRgb), `Slate ${dock} popup must lift cleanly over dark card: ${s.pop.bg}`);
       assert.ok(ratio(fgRgb, cardRgb) >= 4.5, `Slate ${dock} card text contrast >= 4.5`);
@@ -941,8 +941,9 @@ window.t = (k) => k;
     const sepiaFg = parseRgb(sepia.heading.color);
     assert.deepEqual(sepiaPane, { r: 245, g: 239, b: 230 }, `Warm sepia #pane-ctx-session must be #f5efe6: ${sepia.pane.bg}`);
     assert.deepEqual(sepiaRoot, { r: 245, g: 239, b: 230 }, `Warm sepia page #fsp-root must follow host canvas #f5efe6: ${sepia.root.bg}`);
-    assert.deepEqual(sepiaCard, { r: 252, g: 252, b: 253 }, `Light .fsp-card must switch to neutral light card #FCFCFD: ${sepia.card.bg}`);
-    assert.ok(ratio(sepiaFg, sepiaCard) >= 4.5, 'Light neutral card text contrast >= 4.5');
+    assert.notDeepEqual(sepiaCard, { r: 252, g: 252, b: 253 }, `Warm sepia .fsp-card must preserve warm tone instead of cold white #FCFCFD: ${sepia.card.bg}`);
+    assert.ok(sepiaCard.r > sepiaCard.b && sepiaCard.r >= 225, `Warm sepia .fsp-card must stay warm-tinted: ${sepia.card.bg}`);
+    assert.ok(ratio(sepiaFg, sepiaCard) >= 4.5, 'Warm sepia card text contrast >= 4.5');
 
     // 2b. Aux-dock dynbg-active under Warm Sepia light keeps #fsp-root transparent and topchrome light frosted
     await evalJs(`(() => {
@@ -968,7 +969,8 @@ window.t = (k) => k;
     const crossDarkCard = parseRgb(crossDark.card.bg);
     assert.deepEqual(parseRgb(crossDark.pane.bg), { r: 30, g: 41, b: 59 }, 'Cross-tone dark panelBg must override light host pane');
     assert.deepEqual(parseRgb(crossDark.root.bg), { r: 30, g: 41, b: 59 }, 'Cross-tone dark panelBg must override light host #fsp-root canvas');
-    assert.deepEqual(crossDarkCard, { r: 21, g: 21, b: 23 }, `Cross-tone dark card must use dark carbon #151517, not light: ${crossDark.card.bg}`);
+    assert.notDeepEqual(crossDarkCard, { r: 21, g: 21, b: 23 }, `Cross-tone dark card must derive from navy #1e293b instead of obsidian #151517: ${crossDark.card.bg}`);
+    assert.ok(crossDarkCard.b > crossDarkCard.r && relLum(crossDarkCard) < 0.15, `Cross-tone dark card must stay navy dark: ${crossDark.card.bg}`);
     assert.ok(ratio(parseRgb(crossDark.heading.color), crossDarkCard) >= 4.5, 'Cross-tone dark contrast >= 4.5');
     // Soft Ink --ag-viz-* semantic statuses must use dark-surface tokens on dark panelBg (not light #2F7A40/#946014/#C53030)
     assert.ok(ratio(parseRgb(crossDark.ok.color), crossDarkCard) >= 4.5, `Cross-tone dark .fsp-ok contrast >= 4.5 (${crossDark.ok.color} on ${crossDark.card.bg})`);
@@ -994,11 +996,12 @@ window.t = (k) => k;
       window.__host.setAttribute('data-dock', 'page');
     })()`);
 
-    // 4. Clearing custom panelBg restores Warm Sepia host pane & light neutral #fsp-root immediately
+    // 4. Clearing custom panelBg restores Warm Sepia host pane & warm-tinted #fsp-root immediately
     await evalJs(`setCustomColor('panelBg', '')`);
     const restored = await sampleAll();
+    const restoredCard = parseRgb(restored.card.bg);
     assert.deepEqual(parseRgb(restored.pane.bg), { r: 245, g: 239, b: 230 }, 'Clearing panelBg must restore host theme on pane');
-    assert.deepEqual(parseRgb(restored.card.bg), { r: 252, g: 252, b: 253 }, 'Clearing panelBg must restore light card #FCFCFD');
+    assert.ok(restoredCard.r > restoredCard.b && restoredCard.r >= 225, `Clearing panelBg must restore warm sepia card: ${restored.card.bg}`);
 
     // 5. Cross-tone custom light panelBg (#faf4e8) on a dark host
     await evalJs(`(() => {
@@ -1007,10 +1010,11 @@ window.t = (k) => k;
       setCustomColor('panelBg', '#faf4e8');
     })()`);
     const crossLight = await sampleAll();
+    const crossLightCard = parseRgb(crossLight.card.bg);
     assert.deepEqual(parseRgb(crossLight.pane.bg), { r: 250, g: 244, b: 232 }, 'Cross-tone light panelBg must override dark host pane');
     assert.deepEqual(parseRgb(crossLight.root.bg), { r: 250, g: 244, b: 232 }, 'Cross-tone light panelBg must override dark host #fsp-root canvas');
-    assert.deepEqual(parseRgb(crossLight.card.bg), { r: 252, g: 252, b: 253 }, `Cross-tone light card must be light #FCFCFD: ${crossLight.card.bg}`);
-    assert.ok(ratio(parseRgb(crossLight.heading.color), parseRgb(crossLight.card.bg)) >= 4.5, 'Cross-tone light contrast >= 4.5');
+    assert.ok(crossLightCard.r > crossLightCard.b && relLum(crossLightCard) > 0.7, `Cross-tone light card must stay warm light: ${crossLight.card.bg}`);
+    assert.ok(ratio(parseRgb(crossLight.heading.color), crossLightCard) >= 4.5, 'Cross-tone light contrast >= 4.5');
 
     // 6. Stock dark (#181818) & stock light (#ffffff) fallbacks keep readable layered surfaces
     await evalJs(`(() => {

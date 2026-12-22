@@ -517,10 +517,26 @@
   }
 
   function parseHex(hexStr) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(hexStr || '').trim());
-    if (!m) return [128, 128, 136];
-    const n = parseInt(m[1], 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const raw = String(hexStr || '').trim();
+    const m6 = /^#?([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(raw);
+    if (m6) {
+      const n = parseInt(m6[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    const m3 = /^#([0-9a-f]{3})(?:[0-9a-f])?$/i.exec(raw);
+    if (m3) {
+      return [
+        parseInt(m3[1][0] + m3[1][0], 16),
+        parseInt(m3[1][1] + m3[1][1], 16),
+        parseInt(m3[1][2] + m3[1][2], 16)
+      ];
+    }
+    const mr = /^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)/i.exec(raw);
+    if (mr) {
+      const clamp = v => Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
+      return [clamp(mr[1]), clamp(mr[2]), clamp(mr[3])];
+    }
+    return [128, 128, 136];
   }
   function mixHex(cHex, bgHex, alpha) {
     const a = parseHex(cHex), b = parseHex(bgHex);
@@ -1155,7 +1171,7 @@
     const cs = getComputedStyle(cardEl);
     const g = k => cs.getPropertyValue(k).trim();
     const isLight = theme === 'light';
-    const cardBg = isLight ? '#FCFCFD' : '#151517';
+    const cardBg = g('--card') || (isLight ? '#FCFCFD' : '#151517');
     const catCol = {}, catTint = {}, catSubTint = {}, catBorder = {};
     C07_CATS.forEach(c => {
       const col = g('--k-' + c.key.toLowerCase()) || '#6F7C91';
@@ -1166,7 +1182,7 @@
     });
     return {
       isLight,
-      card: g('--card') || cardBg,
+      card: cardBg,
       raise: g('--raise') || (isLight ? '#FFFFFF' : '#1D1D21'),
       line: g('--line') || 'rgba(255,255,255,0.065)',
       line2: g('--line-2') || 'rgba(255,255,255,0.11)',
@@ -3337,7 +3353,21 @@
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
 
-      const pal = state.theme === 'light' ? C10_P1.light : C10_P1.dark;
+      const basePal = state.theme === 'light' ? C10_P1.light : C10_P1.dark;
+      const csCard = el ? getComputedStyle(el) : null;
+      const gv = k => (csCard ? csCard.getPropertyValue(k).trim() : '');
+      const pal = {
+        ...basePal,
+        cardBg: gv('--card') || basePal.cardBg,
+        surface2: gv('--chrome') || basePal.surface2,
+        grid: gv('--line') || basePal.grid,
+        border: gv('--line-2') || basePal.border,
+        axisText: gv('--t3') || basePal.axisText,
+        text1: gv('--t1') || basePal.text1,
+        text2: gv('--t2') || basePal.text2,
+        text3: gv('--t3') || basePal.text3,
+        ink: gv('--ink') || basePal.ink
+      };
       const pool = matchedCmds();
       const isMini = t === 'XS';
       const viz = isMini ? 'bars' : state.viz;

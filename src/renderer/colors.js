@@ -718,6 +718,10 @@ function getHostZeroLevelBg(isLight, opts = {}) {
         if (!isStockHostSurface(norm)) return norm;
         neutralBg ||= norm;
       }
+      const liveChatBg = normalizeHex(opts?.chatCanvasBg);
+      if (liveChatBg && !isStockHostSurface(liveChatBg) && isColorMatchingThemeTone(liveChatBg, Boolean(isLight))) {
+        return liveChatBg;
+      }
       if (neutralBg) return neutralBg;
       // 向上沿宿主祖先链查找非透明真实背景色
       let cur = (typeof host !== 'undefined' && host?.parentElement) || bodyEl;
@@ -731,10 +735,16 @@ function getHostZeroLevelBg(isLight, opts = {}) {
         cur = cur.parentElement;
         hops++;
       }
-      const sidebar = normalizeHex(csDoc?.getPropertyValue?.('--sidebar'));
-      if (!seedBg && sidebar && isColorMatchingThemeTone(sidebar, Boolean(isLight))) return sidebar;
+      for (const extraVar of ['--sidebar', '--vscode-sideBar-background', '--vscode-panel-background', '--vscode-editorWidget-background']) {
+        const extra = normalizeHex(csDoc?.getPropertyValue?.(extraVar));
+        if (!seedBg && extra && isColorMatchingThemeTone(extra, Boolean(isLight))) return extra;
+      }
     }
   } catch { }
+  const liveChatFallback = normalizeHex(opts?.chatCanvasBg);
+  if (liveChatFallback && !isStockHostSurface(liveChatFallback) && isColorMatchingThemeTone(liveChatFallback, Boolean(isLight))) {
+    return liveChatFallback;
+  }
   if (seedBg) return seedBg;
   if (themeSeeds?.sidebar && isColorMatchingThemeTone(themeSeeds.sidebar, Boolean(isLight))) {
     return themeSeeds.sidebar;
@@ -807,9 +817,9 @@ function computeHexChroma(hexColor) {
   return Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b);
 }
 
-function resolveHostThemeSurfaceTokens(isLight) {
+function resolveHostThemeSurfaceTokens(isLight, opts = {}) {
   const light = Boolean(isLight);
-  const rawHostBg = getHostZeroLevelBg(light, { ignoreCustom: true });
+  const rawHostBg = getHostZeroLevelBg(light, { ignoreCustom: true, chatCanvasBg: opts?.chatCanvasBg });
   const customPanelBg = normalizeHex(customColors.panelBg);
   const effectiveBg = customPanelBg || rawHostBg;
   const seeds = getActiveHostThemeSeeds(light);
@@ -827,6 +837,7 @@ function resolveHostThemeSurfaceTokens(isLight) {
           csRoot?.getPropertyValue?.('--foreground'),
           csBody?.getPropertyValue?.('--foreground'),
           csRoot?.getPropertyValue?.('--editor-foreground'),
+          csRoot?.getPropertyValue?.('--vscode-foreground'),
           csBody?.color
         ]) {
           const n = normalizeHex(String(cand || '').trim());
@@ -837,7 +848,9 @@ function resolveHostThemeSurfaceTokens(isLight) {
         for (const cand of [
           csRoot?.getPropertyValue?.('--card'),
           csBody?.getPropertyValue?.('--card'),
-          csRoot?.getPropertyValue?.('--sidebar')
+          csRoot?.getPropertyValue?.('--sidebar'),
+          csRoot?.getPropertyValue?.('--vscode-editorWidget-background'),
+          csRoot?.getPropertyValue?.('--vscode-panel-background')
         ]) {
           const n = normalizeHex(String(cand || '').trim());
           if (n && isColorMatchingThemeTone(n, light)) { card = n; break; }
@@ -847,7 +860,9 @@ function resolveHostThemeSurfaceTokens(isLight) {
         for (const cand of [
           csRoot?.getPropertyValue?.('--card-border'),
           csRoot?.getPropertyValue?.('--border'),
-          csBody?.getPropertyValue?.('--border')
+          csBody?.getPropertyValue?.('--border'),
+          csRoot?.getPropertyValue?.('--vscode-editorWidget-border'),
+          csRoot?.getPropertyValue?.('--vscode-panel-border')
         ]) {
           const n = normalizeThemeBorder(cand);
           if (!n) continue;
@@ -989,9 +1004,9 @@ function resolveHostThemeSurfaceTokens(isLight) {
   };
 }
 
-function syncHostThemeSurfaceCssVars(isLightOverride) {
+function syncHostThemeSurfaceCssVars(isLightOverride, opts = {}) {
   const isLight = typeof isLightOverride === 'boolean' ? isLightOverride : (resolveTheme() === 'light');
-  const tokens = resolveHostThemeSurfaceTokens(isLight);
+  const tokens = resolveHostThemeSurfaceTokens(isLight, opts);
   const vars = {
     '--ag-host-bg': tokens.rawHostBg,
     '--ag-host-theme-bg': tokens.themedBg,
@@ -2432,8 +2447,15 @@ function applyTheme(opts = {}) {
     host.setAttribute('data-theme', activeTheme);
   }
   // Step 1: Always update authoritative :root & host surface tokens BEFORE fanning out to child surfaces
-  const surfaceSync = syncHostThemeSurfaceCssVars(isLight);
-  try { if (typeof syncHostChatCanvasBg === 'function') syncHostChatCanvasBg(isLight); } catch { }
+  let surfaceSync = syncHostThemeSurfaceCssVars(isLight);
+  let chatCanvasBg = '';
+  try { if (typeof syncHostChatCanvasBg === 'function') chatCanvasBg = syncHostChatCanvasBg(isLight) || ''; } catch { }
+  if (!customColors.panelBg && chatCanvasBg) {
+    const chatHex = normalizeHex(chatCanvasBg);
+    if (chatHex && !isStockHostSurface(chatHex) && chatHex !== surfaceSync.rawHostBg && isColorMatchingThemeTone(chatHex, isLight)) {
+      surfaceSync = syncHostThemeSurfaceCssVars(isLight, { chatCanvasBg: chatHex });
+    }
+  }
   const btns = [el('theme-toggle'), el('theme-toggle-tokens')].filter(Boolean);
   btns.forEach(btn => {
     if (currentThemeMode === 'auto') {

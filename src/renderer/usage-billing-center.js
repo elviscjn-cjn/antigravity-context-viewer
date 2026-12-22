@@ -872,7 +872,14 @@ function createUsageBillingCenter(deps) {
         const cs = getComputedStyle(c);
         cachedInk = cs.color;
         cachedFont = cs.fontFamily || 'system-ui';
-        cachedSurface = cs.backgroundColor;
+        const rawBg = cs.backgroundColor;
+        const resolvedCard = cs.getPropertyValue('--ag-panel-card').trim()
+          || cs.getPropertyValue('--ag-host-card').trim()
+          || cs.getPropertyValue('--card').trim()
+          || cs.getPropertyValue('--ag-host-bg').trim();
+        cachedSurface = (rawBg && rawBg !== 'rgba(0, 0, 0, 0)' && rawBg !== 'transparent')
+          ? rawBg
+          : (resolvedCard || (document.documentElement?.getAttribute?.('data-theme') === 'light' ? '#ffffff' : '#141418'));
       }
       const ink = cachedInk;
       const font = cachedFont;
@@ -912,7 +919,7 @@ function createUsageBillingCenter(deps) {
           ctx.fillStyle = colors[j % colors.length];
           ctx.fill();
           ctx.lineWidth = 1.5 * dpr;
-          ctx.strokeStyle = surface && surface !== 'rgba(0, 0, 0, 0)' ? surface : '#000';
+          ctx.strokeStyle = surface && surface !== 'rgba(0, 0, 0, 0)' && surface !== 'transparent' ? surface : '#141418';
           ctx.stroke();
         });
       }

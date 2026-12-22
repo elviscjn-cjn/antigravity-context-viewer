@@ -2607,24 +2607,24 @@
     }
     /* Overview layout layer. Keep selectors scoped to the detailed page. */
     #${INSIGHTS_FULLPAGE_ID} {
-      --ag-ci-surface: #1a1a1d;
-      --ag-ci-surface-2: #202024;
-      --ag-ci-line: rgba(255, 255, 255, 0.075);
-      --ag-ci-line-strong: rgba(255, 255, 255, 0.13);
-      --ag-ci-text: #f2f2f4;
-      --ag-ci-muted: #9b9ba6;
-      --ag-ci-faint: #777783;
+      --ag-ci-surface: var(--ag-panel-card, var(--ag-host-card, #1a1a1d));
+      --ag-ci-surface-2: var(--ag-panel-surface, var(--ag-host-surface, #202024));
+      --ag-ci-line: var(--ag-host-border, rgba(255, 255, 255, 0.075));
+      --ag-ci-line-strong: var(--ag-host-control-border, rgba(255, 255, 255, 0.13));
+      --ag-ci-text: var(--ag-host-fg, #f2f2f4);
+      --ag-ci-muted: var(--ag-host-fg-secondary, #9b9ba6);
+      --ag-ci-faint: var(--ag-host-fg-muted, #777783);
       --ag-ci-accent: #4f8cff;
       font-size: 12px;
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] {
-      --ag-ci-surface: #ffffff;
-      --ag-ci-surface-2: #f6f7f8;
-      --ag-ci-line: rgba(15, 23, 42, 0.09);
-      --ag-ci-line-strong: rgba(15, 23, 42, 0.16);
-      --ag-ci-text: #16181d;
-      --ag-ci-muted: #64748b;
-      --ag-ci-faint: #94a3b8;
+      --ag-ci-surface: var(--ag-panel-card, var(--ag-host-card, #ffffff));
+      --ag-ci-surface-2: var(--ag-panel-surface, var(--ag-host-surface, #f6f7f8));
+      --ag-ci-line: var(--ag-host-border, rgba(15, 23, 42, 0.09));
+      --ag-ci-line-strong: var(--ag-host-control-border, rgba(15, 23, 42, 0.16));
+      --ag-ci-text: var(--ag-host-fg, #16181d);
+      --ag-ci-muted: var(--ag-host-fg-secondary, #64748b);
+      --ag-ci-faint: var(--ag-host-fg-muted, #94a3b8);
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-shell {
       width: 100%;
@@ -3043,9 +3043,9 @@
       max-width: min(280px, calc(100vw - 20px));
       padding: 6px 8px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: #202024;
-      color: #f2f2f4;
+      border: 1px solid var(--ag-host-control-border, rgba(255, 255, 255, 0.14));
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #202024));
+      color: var(--ag-host-fg, #f2f2f4);
       box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 10.5px;
@@ -3067,9 +3067,9 @@
       }
     }
     #ag-ci-hover-tip[data-theme="light"] {
-      border-color: rgba(15, 23, 42, 0.15);
-      background: #ffffff;
-      color: #16181d;
+      border-color: var(--ag-host-control-border, rgba(15, 23, 42, 0.15));
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #ffffff));
+      color: var(--ag-host-fg, #16181d);
       box-shadow: 0 8px 26px rgba(15, 23, 42, 0.16);
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -3233,9 +3233,9 @@
       min-width: 0;
       transition: border-color 120ms ease, background-color 120ms ease;
     }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-card:hover { border-color: var(--ag-ci-line-strong, rgba(255,255,255,.16)); background: #242429; }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card { background: #ffffff; }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card:hover { background: #f8fafc; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-card:hover { border-color: var(--ag-ci-line-strong, rgba(255,255,255,.16)); background: var(--ag-panel-elevated, #242429); }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card { background: var(--ag-ci-surface, #ffffff); }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card:hover { background: var(--ag-panel-row-bg, #f8fafc); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-card[data-current="true"] { border-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 62%, transparent); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-top { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-title { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 450; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }

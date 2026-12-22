@@ -1,0 +1,465 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+
+const localApi = require('../lib/local-api');
+
+const ROOT = path.join(__dirname, '..');
+
+function findBrowser() {
+  const candidates = [
+    process.env.AG_CM_TEST_BROWSER,
+    process.env.AG_TEST_BROWSER_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium'
+  ].filter(Boolean);
+  return candidates.find((p) => { try { return fs.existsSync(p); } catch { return false; } }) || null;
+}
+
+function parseRgba(s) {
+  const m = String(s || '').match(/rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)(?:\s*[,/]\s*([0-9.]+))?/i);
+  if (m) return { r: Math.round(+m[1]), g: Math.round(+m[2]), b: Math.round(+m[3]), a: m[4] === undefined ? 1 : +m[4] };
+  const cs = String(s || '').match(/color\(\s*srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)(?:\s*\/\s*([0-9.]+))?/i);
+  if (cs) return { r: Math.round(+cs[1] * 255), g: Math.round(+cs[2] * 255), b: Math.round(+cs[3] * 255), a: cs[4] === undefined ? 1 : +cs[4] };
+  return null;
+}
+
+function parseRgb(s) {
+  const c = parseRgba(s);
+  return c ? { r: c.r, g: c.g, b: c.b } : null;
+}
+
+function relLum({ r, g, b }) {
+  const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+function contrastRatio(a, b) {
+  const l1 = relLum(a), l2 = relLum(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+// All 17 official Antigravity built-in themes (21 mode variants)
+const BUILTIN_THEMES = [
+  { name: 'Default (Dark)', mode: 'dark', stock: true, seeds: {} },
+  { name: 'Default (Light)', mode: 'light', stock: true, seeds: {} },
+  { name: 'Default Dark', mode: 'dark', stock: true, seeds: {} },
+  { name: 'Default Light', mode: 'light', stock: true, seeds: {} },
+  { name: 'Legacy Dark', mode: 'dark', seeds: { background: '#1e1e1e', foreground: '#d4d4d4', card: '#252526', border: '#3c3c3c' } },
+  { name: 'Legacy Light', mode: 'light', seeds: { background: '#f8f9fa', foreground: '#212529', card: '#eef1f4', border: '#dee2e6' } },
+  { name: 'Catppuccin (Dark / Mocha)', mode: 'dark', seeds: { background: '#1e1e2e', foreground: '#cdd6f4', card: '#313244', border: '#45475a' } },
+  { name: 'Catppuccin (Light / Latte)', mode: 'light', seeds: { background: '#eff1f5', foreground: '#4c4f69', card: '#e6e9ef', border: '#ccd0da' } },
+  { name: 'Everforest (Dark)', mode: 'dark', seeds: { background: '#2d353b', foreground: '#d3c6aa', card: '#343f44', border: '#475258' } },
+  { name: 'Everforest (Light)', mode: 'light', seeds: { background: '#fdf6e3', foreground: '#5c6a72', card: '#f4f0d9', border: '#e0dcc7' } },
+  { name: 'Gruvbox Material (Dark)', mode: 'dark', seeds: { background: '#282828', foreground: '#d4be98', card: '#32302f', border: '#504945' } },
+  { name: 'Gruvbox Material (Light)', mode: 'light', seeds: { background: '#fbf1c7', foreground: '#654735', card: '#f2e5bc', border: '#d5c4a1' } },
+  { name: 'One Light', mode: 'light', seeds: { background: '#fafafa', foreground: '#383a42', card: '#f0f0f1', border: '#dbdbdc' } },
+  { name: 'Solarized Light', mode: 'light', seeds: { background: '#fdf6e3', foreground: '#657b83', card: '#eee8d5', border: '#d3cbb7' } },
+  { name: 'Dracula', mode: 'dark', seeds: { background: '#282a36', foreground: '#f8f8f2', card: '#343746', border: '#44475a' } },
+  { name: 'Monokai', mode: 'dark', seeds: { background: '#272822', foreground: '#f8f8f2', card: '#34352d', border: '#49483e' } },
+  { name: 'Nord', mode: 'dark', seeds: { background: '#2e3440', foreground: '#d8dee9', card: '#3b4252', border: '#4c566a88' } },
+  { name: 'One Dark Pro', mode: 'dark', seeds: { background: '#282c34', foreground: '#abb2bf', card: '#2f343f', border: '#3e4451' } },
+  { name: 'Solarized Dark', mode: 'dark', seeds: { background: '#002b36', foreground: '#93a1a1', card: '#073642', border: '#586e75' } },
+  { name: 'Tokyo Night', mode: 'dark', seeds: { background: '#1a1b26', foreground: '#c0caf5', card: '#24283b', border: '#414868' } },
+  { name: 'Vesper', mode: 'dark', seeds: { background: '#101010', foreground: '#ffffff', card: '#1c1c1c', border: '#2a2a2a' } }
+];
+
+// Unseen external theme parameter scenarios
+const EXTERNAL_THEMES = [
+  { name: 'external-minimal-bg-only', mode: 'dark', seeds: { background: '#313846' } },
+  { name: 'external-strong-keys-derived', mode: 'dark', seeds: { background: '#222b26', card: '#2c3831', border: '#48605388', foreground: '#d9ece2' } },
+  { name: 'external-haze-mid-dark-trap', mode: 'dark', seeds: { background: '#414756' } },
+  { name: 'external-high-chroma-plum', mode: 'dark', seeds: { background: '#2c1928', foreground: '#d9c5d4' } },
+  { name: 'external-warm-cream-low-contrast-fg', mode: 'light', seeds: { background: '#f7ead9', foreground: '#c0a98e' } },
+  { name: 'external-oled-pitch-black', mode: 'dark', seeds: { background: '#000000', foreground: '#e5e7eb' } },
+  { name: 'external-mint-pastel-light', mode: 'light', seeds: { background: '#e8f5ef' } },
+  { name: 'external-cool-slate-oklch-feel', mode: 'dark', seeds: { background: '#26303d', sidebar: '#1f2833', foreground: '#d8e3ee' } }
+];
+
+test('Issue #449: local-api extracts official plugin theme schema fields including primaryForeground, *Strong & VS Code workbench keys', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue449-ext-theme-'));
+  const themesDir = path.join(dir, 'plugins', 'community-theme', 'themes');
+  fs.mkdirSync(themesDir, { recursive: true });
+  const configPath = path.join(dir, 'config.json');
+
+  fs.writeFileSync(path.join(themesDir, 'forest-strong.json'), JSON.stringify({
+    name: 'Forest Strong',
+    mode: 'dark',
+    seeds: {
+      background: '#222b26',
+      foreground: '#d9ece2',
+      primary: '#34d399',
+      primaryForeground: '#06281c',
+      cardStrong: '#2c3831',
+      sidebarStrong: '#1b241f',
+      borderStrong: '#48605388',
+      cardBorderStrong: '#5b7667aa'
+    }
+  }));
+  fs.writeFileSync(path.join(themesDir, 'vscode-panel-only.json'), JSON.stringify({
+    name: 'VSCode Panel Only',
+    mode: 'dark',
+    colors: {
+      'panel.background': '#232936',
+      'foreground': '#cbd5e1',
+      'dropdown.background': '#2d3546',
+      'sideBar.border': '#47556988',
+      'menu.border': '#64748b88'
+    }
+  }));
+
+  fs.writeFileSync(configPath, JSON.stringify({
+    userSettings: { customThemeSeedsDark: { preset: 'Forest Strong' } }
+  }));
+  const strongRes = localApi.readHostThemeConfig({ configPath, appStoragePath: path.join(dir, 'none.json') });
+  assert.equal(strongRes.seedsDark.background, '#222b26');
+  assert.equal(strongRes.seedsDark.card, '#2c3831');
+  assert.equal(strongRes.seedsDark.sidebar, '#1b241f');
+  assert.equal(strongRes.seedsDark.border, '#48605388');
+  assert.equal(strongRes.seedsDark.cardBorder, '#5b7667aa');
+  assert.equal(strongRes.seedsDark.primaryForegroundOverride, '#06281c');
+
+  fs.writeFileSync(configPath, JSON.stringify({
+    userSettings: { customThemeSeedsDark: { preset: 'VSCode Panel Only' } }
+  }));
+  const vsRes = localApi.readHostThemeConfig({ configPath, appStoragePath: path.join(dir, 'none.json') });
+  assert.equal(vsRes.seedsDark.background, '#232936');
+  assert.equal(vsRes.seedsDark.foreground, '#cbd5e1');
+  assert.equal(vsRes.seedsDark.card, '#2d3546');
+  assert.equal(vsRes.seedsDark.border, '#47556988');
+  assert.equal(vsRes.seedsDark.cardBorder, '#64748b88');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + unseen external themes across Full Workbench (Packs A-D), Compact Pane & Overlays', async (t) => {
+  const browserPath = findBrowser();
+  if (!browserPath) {
+    t.skip('No local Chromium/Edge executable available');
+    return;
+  }
+
+  const stylesCss = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
+  const colorsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
+  const compactSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'compact-right-pane.js'), 'utf8');
+  const qaSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'quota-activity.js'), 'utf8');
+  const hmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'heatmap.js'), 'utf8');
+  const fbSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'ui-feedback.js'), 'utf8');
+
+  // Extract representative live CSS snippets from compact-right-pane, heatmap, quota-activity, ui-feedback
+  const extractTemplateCss = (src, marker, endMarker = '`;') => {
+    const start = src.indexOf(marker);
+    if (start < 0) return '';
+    const openTick = src.indexOf('`', start);
+    const closeTick = src.indexOf(endMarker, openTick + 1);
+    return (openTick > 0 && closeTick > openTick) ? src.slice(openTick + 1, closeTick) : '';
+  };
+
+  const compactStyleCss = extractTemplateCss(compactSrc, 'const COMPACT_PANE_CSS =')
+    .replace(/\$\{COMPACT_ROOT_ID\}/g, 'ag-compact-right-pane-root');
+  const compactTopbarCss = extractTemplateCss(compactSrc, 'const COMPACT_TOPBAR_CSS =')
+    .replace(/\$\{COMPACT_TOPBAR_HOST_ID\}/g, 'ag-compact-topbar-strip-host');
+  const hmCss = extractTemplateCss(hmSrc, 'st.textContent = `')
+    .replace(/\$\{[^}]+\}/g, '');
+  const qaCss = extractTemplateCss(qaSrc, 'function omQuotaActivityStyles() {')
+    .replace(/\$\{[^}]+\}/g, '');
+  const fbCss = extractTemplateCss(fbSrc, 'function buildGlobalUiFeedbackCss() {', '`.trim();')
+    .replace(/\$\{GLOBAL_TOAST_ID\}/g, 'ag-global-feedback-toast')
+    .replace(/\$\{[^}]+\}/g, '');
+  assert.ok(compactStyleCss.length > 500 && compactTopbarCss.length > 200 && hmCss.length > 500 && qaCss.length > 500 && fbCss.length > 200,
+    'extracted component CSS snippets must be non-empty');
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Theme Engine Matrix Audit</title>
+<style id="ext-compact-css"></style>
+<style id="ext-hm-css"></style>
+<style id="ext-qa-css"></style>
+<style id="ext-fb-css"></style>
+</head>
+<body style="margin:0;">
+<div id="ag-context-meter" data-theme="dark" data-dock="page"></div>
+<div id="ag-compact-topbar-strip-host" data-theme="dark">topbar</div>
+<div id="ag-compact-right-pane-root" data-theme="dark" data-card-layout="true">
+  <div class="ag-cp-hdr">
+    <button class="ag-cp-hdr-switch-btn" type="button">完整面板</button>
+  </div>
+</div>
+<div data-ag-native-popover-compact="true" data-theme="dark"><div class="ag-cp-row"><span class="ag-cp-name-text">Messages</span></div></div>
+<div class="om-hm-wrap" data-theme="dark">
+  <div class="om-qa-tooltip is-visible">tooltip</div>
+</div>
+<div id="ag-global-feedback-toast" class="ag-fb-toast is-visible">toast</div>
+<div data-testid="conversation-view" style="width:100px;height:40px;"></div>
+<script>
+window.__stylesCss = ${JSON.stringify(stylesCss)};
+document.getElementById('ext-compact-css').textContent = ${JSON.stringify(compactStyleCss + '\n' + compactTopbarCss)};
+document.getElementById('ext-hm-css').textContent = ${JSON.stringify(hmCss)};
+document.getElementById('ext-qa-css').textContent = ${JSON.stringify(qaCss)};
+document.getElementById('ext-fb-css').textContent = ${JSON.stringify(fbCss)};
+
+const host = document.getElementById('ag-context-meter');
+const sr = host.attachShadow({ mode: 'open' });
+const st = document.createElement('style');
+st.textContent = window.__stylesCss;
+sr.appendChild(st);
+const panel = document.createElement('div');
+panel.id = 'panel';
+panel.className = 'ag-panel';
+panel.setAttribute('data-panel-docked', 'true');
+panel.innerHTML = \`
+  <div id="view-context">
+    <div id="pane-ctx-session">
+      <div id="fsp-root" class="fsp-root">
+        <div id="fsp-topchrome" class="fsp-topchrome">
+          <div id="fsp-pbar" class="fsp-pbar"><button class="fsp-pbtn fsp-on" type="button">全景</button></div>
+          <div class="fsp-guide"><span>guide</span></div>
+          <div class="fsp-fb"><div class="fsp-qbox"><input class="fsp-q" type="text" value="q"></div></div>
+        </div>
+        <div id="fsp-stage" class="fsp-stage">
+          <div id="fsp-grid" class="fsp-grid">
+            <div id="fsp-card-overview-kpi" class="fsp-card" data-fsp-proto="1"><div class="card"><b>01</b></div></div>
+            <div id="fsp-card-execution-trace" class="fsp-card" data-fsp-proto="1"><b>04</b></div>
+            <div id="fsp-card-context-inspector" class="fsp-card" data-fsp-proto="1"><b>07</b></div>
+            <div id="fsp-card-agent-collab" class="fsp-card" data-fsp-proto="1"><b>11</b></div>
+          </div>
+        </div>
+        <div id="fsp-drawer" class="fsp-on">drawer</div>
+        <div id="fsp-proto-tip" class="fsp-proto-tip">tip-a</div>
+        <div class="agp-b-tip agp-b-tip-04 show">tip-b</div>
+        <div class="fsp-pc-tip">tip-c</div>
+        <div id="fsp-pd-tip" class="fsp-pd-tip">tip-d</div>
+      </div>
+    </div>
+  </div>
+\`;
+sr.appendChild(panel);
+window.__host = host;
+window.__sr = sr;
+window.state = { disposed: false };
+window.activeDisposers = new Set();
+window.el = (id) => sr.getElementById(id);
+window.t = (k) => k;
+window.syncHostChatCanvasBg = (isLight) => {
+  const cv = document.querySelector('[data-testid="conversation-view"]');
+  const bg = cv ? getComputedStyle(cv).backgroundColor : '';
+  if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+    host.style.setProperty('--ag-host-chat-bg', bg);
+    document.documentElement.style.setProperty('--ag-host-chat-bg', bg);
+    return bg;
+  }
+  host.style.removeProperty('--ag-host-chat-bg');
+  document.documentElement.style.removeProperty('--ag-host-chat-bg');
+  return '';
+};
+</script>
+<script src="/colors.js"></script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/colors.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(colorsSrc);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const httpPort = server.address().port;
+  const debugPort = 42000 + Math.floor(Math.random() * 7000);
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue449-matrix-'));
+  const child = spawn(browserPath, [
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-extensions',
+    '--window-size=1280,820', `--remote-debugging-port=${debugPort}`,
+    `--user-data-dir=${userDataDir}`, `http://127.0.0.1:${httpPort}/`
+  ], { stdio: 'ignore' });
+
+  let ws = null;
+  const close = async () => {
+    try { ws?.close(); } catch { }
+    try { child.kill('SIGKILL'); } catch { }
+    await new Promise((r) => setTimeout(r, 120));
+    try { server.close(); } catch { }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  };
+
+  try {
+    let target = null;
+    const deadline = Date.now() + 12000;
+    while (Date.now() < deadline) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+        if (res.ok) {
+          const list = await res.json();
+          target = list.find((x) => x.type === 'page' && String(x.url || '').includes(`127.0.0.1:${httpPort}`));
+          if (target?.webSocketDebuggerUrl) break;
+        }
+      } catch { }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(target?.webSocketDebuggerUrl, 'headless browser CDP target must appear');
+
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    let seq = 0;
+    const pending = new Map();
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data || ''));
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      }
+    });
+    const evalJs = async (expression) => {
+      const id = ++seq;
+      const p = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+      ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } }));
+      const res = await p;
+      if (res?.exceptionDetails) {
+        throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+      }
+      return res?.result?.value;
+    };
+
+    for (let i = 0; i < 60; i++) {
+      const ready = await evalJs('document.readyState === "complete" && typeof applyTheme === "function"').catch(() => false);
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 80));
+    }
+
+    const applyAndSample = async (scenario) => {
+      return evalJs(`(() => {
+        const sc = ${JSON.stringify(scenario)};
+        const isLight = sc.mode === 'light';
+        setCustomColor('panelBg', sc.panelBg || '');
+        document.documentElement.setAttribute('data-theme', sc.mode);
+        window.__host.setAttribute('data-theme', sc.mode);
+        for (const id of ['ag-compact-topbar-strip-host', 'ag-compact-right-pane-root']) {
+          document.getElementById(id).setAttribute('data-theme', sc.mode);
+        }
+        document.querySelector('[data-ag-native-popover-compact="true"]').setAttribute('data-theme', sc.mode);
+        document.querySelector('.om-hm-wrap').setAttribute('data-theme', sc.mode);
+        const cv = document.querySelector('[data-testid="conversation-view"]');
+        cv.style.backgroundColor = sc.chatCanvasBg || '';
+        document.documentElement.style.setProperty('--background', sc.stock ? (isLight ? '#ffffff' : '#181818') : '');
+        applyHostThemeConfigSnapshot({
+          ok: true,
+          mode: sc.mode,
+          seedsDark: !isLight ? (sc.seeds || {}) : {},
+          seedsLight: isLight ? (sc.seeds || {}) : {}
+        });
+        applyTheme();
+        const sr = window.__sr;
+        const gSr = (sel) => {
+          const el = sr.querySelector(sel);
+          const cs = getComputedStyle(el);
+          return { bg: cs.backgroundColor, color: cs.color, border: cs.borderColor, borderWidth: cs.borderTopWidth };
+        };
+        const gDoc = (sel) => {
+          const el = document.querySelector(sel);
+          const cs = getComputedStyle(el);
+          return { bg: cs.backgroundColor, color: cs.color, border: cs.borderColor, borderWidth: cs.borderTopWidth };
+        };
+        return {
+          root: gSr('#fsp-root'),
+          pbar: gSr('#fsp-pbar'),
+          qbox: gSr('.fsp-qbox'),
+          cardA: gSr('#fsp-card-overview-kpi'),
+          cardB: gSr('#fsp-card-execution-trace'),
+          cardC: gSr('#fsp-card-context-inspector'),
+          cardD: gSr('#fsp-card-agent-collab'),
+          drawer: gSr('#fsp-drawer'),
+          tipB: gSr('.agp-b-tip'),
+          compactCard: gDoc('#ag-compact-right-pane-root'),
+          compactSwitchBtn: gDoc('#ag-compact-right-pane-root .ag-cp-hdr-switch-btn'),
+          compactPopText: gDoc('[data-ag-native-popover-compact="true"] .ag-cp-name-text'),
+          qaTooltip: gDoc('.om-qa-tooltip'),
+          toast: gDoc('#ag-global-feedback-toast')
+        };
+      })()`);
+    };
+
+    const allScenarios = [...BUILTIN_THEMES, ...EXTERNAL_THEMES];
+    for (const sc of allScenarios) {
+      const s = await applyAndSample(sc);
+      const isLight = sc.mode === 'light';
+      const cardA = parseRgb(s.cardA.bg);
+      const cardB = parseRgb(s.cardB.bg);
+      const cardC = parseRgb(s.cardC.bg);
+      const cardD = parseRgb(s.cardD.bg);
+      const pbar = parseRgb(s.pbar.bg);
+      const compactCard = parseRgb(s.compactCard.bg);
+      const qaTip = parseRgb(s.qaTooltip.bg);
+      const toast = parseRgb(s.toast.bg);
+
+      // All 4 prototype card packs (A/B/C/D) must resolve identically to the unified card token
+      assert.deepEqual(cardB, cardA, `${sc.name}: Pack B card must match Pack A card`);
+      assert.deepEqual(cardC, cardA, `${sc.name}: Pack C card must match Pack A card`);
+      assert.deepEqual(cardD, cardA, `${sc.name}: Pack D card must match Pack A card`);
+
+      // Text contrast >= 4.5 WCAG AA across cards, topbar, compact pane, tooltip & toast
+      assert.ok(contrastRatio(parseRgb(s.cardA.color), cardA) >= 4.5, `${sc.name}: Pack A card text WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(s.cardB.color), cardB) >= 4.5, `${sc.name}: Pack B card text WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(s.cardC.color), cardC) >= 4.5, `${sc.name}: Pack C card text WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(s.cardD.color), cardD) >= 4.5, `${sc.name}: Pack D card text WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(s.compactCard.color), compactCard) >= 4.5, `${sc.name}: Compact pane text WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(s.qaTooltip.color), qaTip) >= 4.5, `${sc.name}: Profile tooltip text WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(s.toast.color), toast) >= 4.5, `${sc.name}: Global toast text WCAG AA`);
+
+      // Compact switch button border must be valid (fixed undefined --ag-cp-border)
+      assert.equal(s.compactSwitchBtn.borderWidth, '1px', `${sc.name}: Compact switch button border must render`);
+
+      if (sc.stock) {
+        if (!isLight) {
+          assert.deepEqual(cardA, { r: 21, g: 21, b: 23 }, `${sc.name}: stock dark card stays #151517`);
+        } else {
+          assert.deepEqual(cardA, { r: 252, g: 252, b: 253 }, `${sc.name}: stock light card stays #FCFCFD`);
+        }
+      } else if (!isLight && sc.seeds.background !== '#000000' && sc.seeds.background !== '#101010') {
+        // Non-stock dark themes (Nord, One Dark Pro, Dracula, Everforest, etc.) must NEVER stay locked to pure black #151517 / #111215
+        assert.notDeepEqual(cardA, { r: 21, g: 21, b: 23 }, `${sc.name}: themed dark card must not lock to obsidian #151517 (${s.cardA.bg})`);
+        assert.notDeepEqual(pbar, { r: 17, g: 18, b: 21 }, `${sc.name}: themed dark topbar must not lock to obsidian #111215 (${s.pbar.bg})`);
+        assert.deepEqual(compactCard, cardA, `${sc.name}: compact pane card must match workbench card`);
+      } else if (isLight) {
+        assert.ok(relLum(cardA) > 0.6, `${sc.name}: light card must remain light (${s.cardA.bg})`);
+        assert.ok(relLum(qaTip) > 0.6, `${sc.name}: light profile tooltip must remain light (${s.qaTooltip.bg})`);
+        assert.ok(relLum(toast) > 0.6, `${sc.name}: light toast must remain light (${s.toast.bg})`);
+      }
+    }
+
+    // Special external scenario: host config & html/body are stock #181818, ONLY conversation-view canvas paints #2c353f
+    const canvasOnly = await applyAndSample({
+      name: 'external-chat-canvas-only',
+      mode: 'dark',
+      stock: true,
+      seeds: {},
+      chatCanvasBg: '#2c353f'
+    });
+    const canvasCard = parseRgb(canvasOnly.cardA.bg);
+    assert.notDeepEqual(canvasCard, { r: 21, g: 21, b: 23 }, `Chat-canvas-only external theme must adapt cards away from #151517 (${canvasOnly.cardA.bg})`);
+    assert.ok(canvasCard.b > canvasCard.r, `Chat-canvas-only external theme card must preserve cool blue-slate tint (${canvasOnly.cardA.bg})`);
+    assert.ok(contrastRatio(parseRgb(canvasOnly.cardA.color), canvasCard) >= 4.5, 'Chat-canvas-only card text WCAG AA');
+  } finally {
+    await close();
+  }
+});
