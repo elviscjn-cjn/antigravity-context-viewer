@@ -681,7 +681,7 @@ const {
   font-size: 13px;
   font-weight: var(--ag-host-font-weight, 350);
   line-height: 1.45;
-  -webkit-font-smoothing: auto;
+  -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
   -webkit-app-region: no-drag;
