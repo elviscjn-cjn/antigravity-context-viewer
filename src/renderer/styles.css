@@ -25962,8 +25962,8 @@ body.agp-b-dragging * {
 
 :host([data-theme="light"]:not([data-panel-tone="dark"])) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
 :host([data-panel-tone="light"]) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
-:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"])) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
-:is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip):is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"])) {
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
+:is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip):is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) {
   color-scheme: light;
   --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
   --chrome: var(--ag-panel-inset, #FAFAFB);

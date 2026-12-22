@@ -1027,8 +1027,10 @@ function syncHostThemeSurfaceCssVars(isLightOverride, opts = {}) {
     '--ag-host-border': tokens.border,
     '--ag-host-control-border': tokens.controlBorder
   };
+  const popoverTone = prefersDarkPanelInk(tokens.popoverBg) ? 'light' : 'dark';
   let changed = false;
-  for (const node of [host, typeof document !== 'undefined' ? document.documentElement : null]) {
+  const docEl = typeof document !== 'undefined' ? document.documentElement : null;
+  for (const node of [host, docEl]) {
     if (!node?.style?.setProperty) continue;
     try {
       for (const [key, value] of Object.entries(vars)) {
@@ -1039,6 +1041,16 @@ function syncHostThemeSurfaceCssVars(isLightOverride, opts = {}) {
       }
     } catch { /* A detached node must not block the other surface. */ }
   }
+  try {
+    if (docEl?.setAttribute && docEl.getAttribute?.('data-ag-popover-tone') !== popoverTone) {
+      docEl.setAttribute('data-ag-popover-tone', popoverTone);
+      changed = true;
+    }
+    const openToast = typeof document !== 'undefined' ? document.getElementById?.('ag-global-feedback-toast') : null;
+    if (openToast?.setAttribute && openToast.getAttribute?.('data-theme') !== popoverTone) {
+      openToast.setAttribute('data-theme', popoverTone);
+    }
+  } catch { /* Non-fatal in minimal test stubs. */ }
   if (changed && typeof window !== 'undefined' && typeof CustomEvent === 'function') {
     window.dispatchEvent?.(new CustomEvent('ag-host-theme-palette-change'));
   }

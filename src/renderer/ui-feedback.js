@@ -374,17 +374,21 @@ ${hiddenPauseSelectors} {
   border-color: rgba(239, 68, 68, 0.56);
   color: #fecaca;
 }
-html[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="warn"],
-:root[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="warn"],
-[data-ag-page-theme="light"] .ag-fb-toast[data-tone="warn"],
+html[data-ag-popover-tone="light"] #${GLOBAL_TOAST_ID}[data-tone="warn"],
+html[data-ag-popover-tone="light"] .ag-fb-toast[data-tone="warn"],
+html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[data-tone="warn"],
+:root[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[data-tone="warn"],
+[data-ag-page-theme="light"]:not([data-ag-popover-tone="dark"]) .ag-fb-toast[data-tone="warn"],
 #${GLOBAL_TOAST_ID}[data-theme="light"][data-tone="warn"],
 .ag-fb-toast[data-theme="light"][data-tone="warn"] {
   border-color: rgba(180, 83, 9, 0.44);
   color: #92400e;
 }
-html[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="err"],
-:root[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="err"],
-[data-ag-page-theme="light"] .ag-fb-toast[data-tone="err"],
+html[data-ag-popover-tone="light"] #${GLOBAL_TOAST_ID}[data-tone="err"],
+html[data-ag-popover-tone="light"] .ag-fb-toast[data-tone="err"],
+html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[data-tone="err"],
+:root[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[data-tone="err"],
+[data-ag-page-theme="light"]:not([data-ag-popover-tone="dark"]) .ag-fb-toast[data-tone="err"],
 #${GLOBAL_TOAST_ID}[data-theme="light"][data-tone="err"],
 .ag-fb-toast[data-theme="light"][data-tone="err"] {
   border-color: rgba(185, 28, 28, 0.45);
@@ -776,9 +780,14 @@ html[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="err"],
       }
       const { textEl } = ensureToastParts(docObj, toastEl);
       textEl.textContent = msg;
-      const docTheme = docObj.documentElement?.getAttribute?.('data-theme');
-      if (docTheme === 'light' || docTheme === 'dark') {
-        toastEl.setAttribute('data-theme', docTheme);
+      const docEl = docObj.documentElement;
+      const resolvedTheme = docEl?.getAttribute?.('data-ag-popover-tone')
+        || docEl?.getAttribute?.('data-panel-tone')
+        || docEl?.getAttribute?.('data-theme');
+      if (resolvedTheme === 'light' || resolvedTheme === 'dark') {
+        toastEl.setAttribute('data-theme', resolvedTheme);
+      } else {
+        toastEl.removeAttribute?.('data-theme');
       }
       toastEl.setAttribute('data-tone', tone);
       toastEl.setAttribute('role', tone === 'err' || tone === 'warn' ? 'alert' : 'status');

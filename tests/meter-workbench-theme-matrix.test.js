@@ -168,6 +168,19 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
   const qaSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'quota-activity.js'), 'utf8');
   const hmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'heatmap.js'), 'utf8');
   const fbSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'ui-feedback.js'), 'utf8');
+  const spSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'status-pill.js'), 'utf8');
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  const ubSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'usage-billing-center.js'), 'utf8');
+
+  // Verify FSP main palette parser & Pack C parseHex functionally handle CSS Color 4 color(srgb ...)
+  const fspParserMatch = fspSrc.match(/const parseCssColorToRgbTriplet = \(raw\) => \{[\s\S]*?\n    \};/);
+  assert.ok(fspParserMatch, 'full-session-panel parseCssColorToRgbTriplet must exist');
+  const parseCssColorToRgbTriplet = new Function(`${fspParserMatch[0]}; return parseCssColorToRgbTriplet;`)();
+  assert.deepEqual(parseCssColorToRgbTriplet('color(srgb 0.2 0.4 0.6)'), { hex: '#336699', rgb: '51,102,153' });
+  assert.deepEqual(parseCssColorToRgbTriplet('color(srgb 20% 40% 60% / 0.85)'), { hex: '#336699', rgb: '51,102,153' });
+  assert.deepEqual(parseCssColorToRgbTriplet('color(srgb 1e-5 0.5 1)'), { hex: '#0080ff', rgb: '0,128,255' });
+  assert.equal(parseCssColorToRgbTriplet('color(srgb 0.2 0.4 0.6 / 0.02)'), null, 'near-transparent color(srgb) must be rejected');
+  assert.match(ubSrc, /ag-host-theme-palette-change/, 'usage-billing-center must invalidate and repaint on ag-host-theme-palette-change');
 
   // Extract representative live CSS snippets from compact-right-pane, heatmap, quota-activity, ui-feedback
   const extractTemplateCss = (src, marker, endMarker = '`;') => {
@@ -189,7 +202,9 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
   const fbCss = extractTemplateCss(fbSrc, 'function buildGlobalUiFeedbackCss() {', '`.trim();')
     .replace(/\$\{GLOBAL_TOAST_ID\}/g, 'ag-global-feedback-toast')
     .replace(/\$\{[^}]+\}/g, '');
-  assert.ok(compactStyleCss.length > 500 && compactTopbarCss.length > 200 && hmCss.length > 500 && qaCss.length > 500 && fbCss.length > 200,
+  const spCss = extractTemplateCss(spSrc, 'const SHARED_STATUS_TOKEN_CSS =')
+    .replace(/\$\{[^}]+\}/g, '');
+  assert.ok(compactStyleCss.length > 500 && compactTopbarCss.length > 200 && hmCss.length > 500 && qaCss.length > 500 && fbCss.length > 200 && spCss.length > 500,
     'extracted component CSS snippets must be non-empty');
 
   const html = `<!DOCTYPE html>
@@ -201,6 +216,7 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
 <style id="ext-hm-css"></style>
 <style id="ext-qa-css"></style>
 <style id="ext-fb-css"></style>
+<style id="ext-sp-css"></style>
 </head>
 <body style="margin:0;">
 <div id="ag-context-meter" data-theme="dark" data-dock="page"></div>
@@ -217,13 +233,24 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
 <div id="ag-global-feedback-toast" class="ag-fb-toast is-visible">toast</div>
 <div class="ag-fb-toast is-visible" data-tone="warn" id="ag-test-toast-warn">warn</div>
 <div class="ag-fb-toast is-visible" data-tone="err" id="ag-test-toast-err">err</div>
+<div id="ag-test-status-pills">
+  <span class="ag-status-pill-scope" data-status="todo" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">todo</span>
+  <span class="ag-status-pill-scope" data-status="in_progress" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">in_progress</span>
+  <span class="ag-status-pill-scope" data-status="in_review" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">in_review</span>
+  <span class="ag-status-pill-scope" data-status="completed" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">completed</span>
+  <span class="ag-status-pill-scope" data-status="shipped" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">shipped</span>
+  <span class="ag-status-pill-scope" data-status="paused" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">paused</span>
+  <span class="ag-status-pill-scope" data-status="blocked" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">blocked</span>
+</div>
 <div data-testid="conversation-view" style="width:100px;height:40px;"></div>
+<div id="ag-test-ub-host" style="width:640px;"></div>
 <script>
 window.__stylesCss = ${JSON.stringify(stylesCss)};
 document.getElementById('ext-compact-css').textContent = ${JSON.stringify(compactStyleCss + '\n' + compactTopbarCss)};
 document.getElementById('ext-hm-css').textContent = ${JSON.stringify(hmCss)};
 document.getElementById('ext-qa-css').textContent = ${JSON.stringify(qaCss)};
 document.getElementById('ext-fb-css').textContent = ${JSON.stringify(fbCss)};
+document.getElementById('ext-sp-css').textContent = ${JSON.stringify(spCss)};
 
 const host = document.getElementById('ag-context-meter');
 const sr = host.attachShadow({ mode: 'open' });
@@ -281,6 +308,7 @@ window.syncHostChatCanvasBg = (isLight) => {
 };
 </script>
 <script src="/colors.js"></script>
+<script src="/usage-billing-center.js"></script>
 </body>
 </html>`;
 
@@ -288,6 +316,11 @@ window.syncHostChatCanvasBg = (isLight) => {
     if (req.url === '/colors.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
       res.end(colorsSrc);
+      return;
+    }
+    if (req.url === '/usage-billing-center.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(ubSrc);
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -373,9 +406,6 @@ window.syncHostChatCanvasBg = (isLight) => {
         }
         document.querySelector('[data-ag-native-popover-compact="true"]').setAttribute('data-theme', sc.mode);
         document.querySelector('.om-hm-wrap').setAttribute('data-theme', sc.mode);
-        for (const id of ['ag-global-feedback-toast', 'ag-test-toast-warn', 'ag-test-toast-err']) {
-          document.getElementById(id).setAttribute('data-theme', sc.mode);
-        }
         const cv = document.querySelector('[data-testid="conversation-view"]');
         cv.style.backgroundColor = sc.chatCanvasBg || '';
         document.documentElement.style.setProperty('--background', sc.stock ? (isLight ? '#ffffff' : '#181818') : '');
@@ -386,6 +416,10 @@ window.syncHostChatCanvasBg = (isLight) => {
           seedsLight: isLight ? (sc.seeds || {}) : {}
         });
         applyTheme();
+        const resolvedTone = document.documentElement.getAttribute('data-ag-popover-tone') || sc.mode;
+        for (const pill of document.querySelectorAll('#ag-test-status-pills .ag-status-pill-scope')) {
+          pill.setAttribute('data-theme', resolvedTone);
+        }
         const sr = window.__sr;
         const gSr = (sel) => {
           const el = sr.querySelector(sel);
@@ -397,7 +431,13 @@ window.syncHostChatCanvasBg = (isLight) => {
           const cs = getComputedStyle(el);
           return { bg: cs.backgroundColor, color: cs.color, border: cs.borderColor, borderWidth: cs.borderTopWidth };
         };
+        const statusPills = {};
+        for (const pill of document.querySelectorAll('#ag-test-status-pills .ag-status-pill-scope')) {
+          const cs = getComputedStyle(pill);
+          statusPills[pill.getAttribute('data-status')] = { bg: cs.backgroundColor, color: cs.color };
+        }
         return {
+          popoverTone: document.documentElement.getAttribute('data-ag-popover-tone'),
           root: gSr('#fsp-root'),
           pbar: gSr('#fsp-pbar'),
           qbox: gSr('.fsp-qbox'),
@@ -416,7 +456,8 @@ window.syncHostChatCanvasBg = (isLight) => {
           qaTooltip: gDoc('.om-qa-tooltip'),
           toast: gDoc('#ag-global-feedback-toast'),
           toastWarn: gDoc('#ag-test-toast-warn'),
-          toastErr: gDoc('#ag-test-toast-err')
+          toastErr: gDoc('#ag-test-toast-err'),
+          statusPills
         };
       })()`);
     };
@@ -452,6 +493,10 @@ window.syncHostChatCanvasBg = (isLight) => {
       assert.ok(contrastRatio(parseRgb(s.badB.color), cardB) >= 4.5, `${sc.name}: Pack B --bad WCAG AA (${s.badB.color} on ${s.cardB.bg})`);
       assert.ok(contrastRatio(parseRgb(s.badC.color), cardC) >= 4.5, `${sc.name}: Pack C --bad WCAG AA (${s.badC.color} on ${s.cardC.bg})`);
       assert.ok(contrastRatio(parseRgb(s.badD.color), cardD) >= 4.5, `${sc.name}: Pack D --bad WCAG AA (${s.badD.color} on ${s.cardD.bg})`);
+      for (const [stKey, pill] of Object.entries(s.statusPills)) {
+        assert.ok(contrastRatio(parseRgb(pill.color), parseRgb(pill.bg)) >= 4.5,
+          `${sc.name}: status-pill[${stKey}] WCAG AA (${pill.color} on ${pill.bg})`);
+      }
 
       // Compact switch button border must be valid (fixed undefined --ag-cp-border)
       assert.equal(s.compactSwitchBtn.borderWidth, '1px', `${sc.name}: Compact switch button border must render`);
@@ -487,7 +532,7 @@ window.syncHostChatCanvasBg = (isLight) => {
     assert.ok(canvasCard.b > canvasCard.r, `Chat-canvas-only external theme card must preserve cool blue-slate tint (${canvasOnly.cardA.bg})`);
     assert.ok(contrastRatio(parseRgb(canvasOnly.cardA.color), canvasCard) >= 4.5, 'Chat-canvas-only card text WCAG AA');
 
-    // Mixed polarity guard: light host + forced dark panel tone must keep Pack C & Pack D dark
+    // Mixed polarity guard 1: light host + forced dark panel tone must keep Packs A-D & Toast warn/err readable (>=4.5:1)
     const mixedDark = await applyAndSample({
       name: 'mixed-light-host-dark-panel',
       mode: 'light',
@@ -498,9 +543,88 @@ window.syncHostChatCanvasBg = (isLight) => {
     const mixedCardA = parseRgb(mixedDark.cardA.bg);
     const mixedCardC = parseRgb(mixedDark.cardC.bg);
     const mixedCardD = parseRgb(mixedDark.cardD.bg);
+    assert.equal(mixedDark.popoverTone, 'dark', 'Forced dark panel must expose data-ag-popover-tone=dark');
     assert.ok(relLum(mixedCardA) < 0.15, `Forced dark panel on light host must keep Pack A dark (${mixedDark.cardA.bg})`);
     assert.deepEqual(mixedCardC, mixedCardA, 'Pack C must respect data-panel-tone=dark on light host');
     assert.deepEqual(mixedCardD, mixedCardA, 'Pack D must respect data-panel-tone=dark on light host');
+    assert.ok(contrastRatio(parseRgb(mixedDark.toastWarn.color), parseRgb(mixedDark.toastWarn.bg)) >= 4.5,
+      `Mixed light-host/dark-panel toast warn WCAG AA (${mixedDark.toastWarn.color} on ${mixedDark.toastWarn.bg})`);
+    assert.ok(contrastRatio(parseRgb(mixedDark.toastErr.color), parseRgb(mixedDark.toastErr.bg)) >= 4.5,
+      `Mixed light-host/dark-panel toast err WCAG AA (${mixedDark.toastErr.color} on ${mixedDark.toastErr.bg})`);
+
+    // Mixed polarity guard 2: dark host + forced light panel tone must keep Packs A-D & Toast warn/err readable (>=4.5:1)
+    const mixedLight = await applyAndSample({
+      name: 'mixed-dark-host-light-panel',
+      mode: 'dark',
+      stock: true,
+      panelBg: '#f4f6fa',
+      seeds: {}
+    });
+    const mlCardA = parseRgb(mixedLight.cardA.bg);
+    const mlCardC = parseRgb(mixedLight.cardC.bg);
+    const mlCardD = parseRgb(mixedLight.cardD.bg);
+    assert.equal(mixedLight.popoverTone, 'light', 'Forced light panel must expose data-ag-popover-tone=light');
+    assert.ok(relLum(mlCardA) > 0.6, `Forced light panel on dark host must keep Pack A light (${mixedLight.cardA.bg})`);
+    assert.deepEqual(mlCardC, mlCardA, 'Pack C must respect data-panel-tone=light on dark host');
+    assert.deepEqual(mlCardD, mlCardA, 'Pack D must respect data-panel-tone=light on dark host');
+    assert.ok(contrastRatio(parseRgb(mixedLight.toastWarn.color), parseRgb(mixedLight.toastWarn.bg)) >= 4.5,
+      `Mixed dark-host/light-panel toast warn WCAG AA (${mixedLight.toastWarn.color} on ${mixedLight.toastWarn.bg})`);
+    assert.ok(contrastRatio(parseRgb(mixedLight.toastErr.color), parseRgb(mixedLight.toastErr.bg)) >= 4.5,
+      `Mixed dark-host/light-panel toast err WCAG AA (${mixedLight.toastErr.color} on ${mixedLight.toastErr.bg})`);
+    assert.ok(contrastRatio(parseRgb(mixedLight.badC.color), mlCardC) >= 4.5,
+      `Mixed dark-host/light-panel Pack C --bad WCAG AA (${mixedLight.badC.color} on ${mixedLight.cardC.bg})`);
+
+    // Hot theme toggle without resize: usage-billing-center analytics canvas must repaint & flip .light class
+    const ubHot = await evalJs(`(() => {
+      const nowMs = new Date(2026, 11, 20, 12, 0).getTime();
+      const dayMs = 86400000;
+      const ubHost = document.getElementById('ag-test-ub-host');
+      setCustomColor('panelBg', '');
+      document.documentElement.setAttribute('data-theme', 'dark');
+      window.__host.setAttribute('data-theme', 'dark');
+      applyHostThemeConfigSnapshot({ ok: true, mode: 'dark', seedsDark: { background: '#2E3440', foreground: '#ECEFF4', card: '#3B4252' }, seedsLight: {} });
+      applyTheme();
+      const api = createUsageBillingCenter({
+        t: (k) => k,
+        lang: () => 'en',
+        read: () => ({
+          scope: 'u1',
+          accounts: [{ isActive: true, accountScopeKey: 'u1', email: 'u1@example.com' }],
+          raw: {
+            usageBilling: {
+              labels: ['u1', 'desktop', 'c1', 'Neon', 'High', 'shared_gemini_main'],
+              calls: [
+                [nowMs - 2 * dayMs, 0, 1, 2, 3, 4, 5, 1000, 500, 100, 0.2],
+                [nowMs - dayMs, 0, 1, 2, 3, 4, 5, 1200, 600, 120, 0.25],
+                [nowMs, 0, 1, 2, 3, 4, 5, 1500, 700, 140, 0.3]
+              ]
+            }
+          }
+        }),
+        now: () => nowMs,
+        preferences: () => ({}),
+        persist: async () => ({ ok: true })
+      });
+      const inst = api.mount(ubHost, { light: () => document.documentElement.getAttribute('data-theme') === 'light' });
+      inst.state.tab = 'analytics';
+      inst.render();
+      const ubRoot = ubHost.shadowRoot || ubHost;
+      const cv = ubRoot.querySelector('[data-lc-canvas="messages"]');
+      const beforePaints = cv?.pg?.perf?.paintCount || 0;
+      const beforeLight = ubRoot.querySelector('.ub')?.classList.contains('light');
+      // Switch theme to light WITHOUT any resize
+      document.documentElement.setAttribute('data-theme', 'light');
+      window.__host.setAttribute('data-theme', 'light');
+      applyHostThemeConfigSnapshot({ ok: true, mode: 'light', seedsDark: {}, seedsLight: { background: '#EFF1F5', foreground: '#4C4F69', card: '#E6E9EF' } });
+      applyTheme();
+      const afterPaints = cv?.pg?.perf?.paintCount || 0;
+      const afterLight = ubRoot.querySelector('.ub')?.classList.contains('light');
+      inst.destroy();
+      return { beforePaints, afterPaints, beforeLight, afterLight };
+    })()`);
+    assert.equal(ubHot.beforeLight, false, 'usage-billing-center starts in dark mode');
+    assert.equal(ubHot.afterLight, true, 'usage-billing-center flips to .light on ag-host-theme-palette-change without resize');
+    assert.ok(ubHot.afterPaints > ubHot.beforePaints, `usage-billing-center drawLines must repaint on theme switch without resize (${ubHot.beforePaints} -> ${ubHot.afterPaints})`);
   } finally {
     await close();
   }

@@ -296,35 +296,35 @@ const AGStatusPill = (function () {
       --ag-status-pill-border: var(--ag-host-border, rgba(255, 255, 255, 0.1));
     }
     .ag-status-pill-scope[data-status="todo"] {
-      --ag-status-pill-bg: color-mix(in srgb, rgb(167, 139, 250) 16%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
-      --ag-status-pill-text: #d8c8ff;
+      --ag-status-pill-bg: color-mix(in srgb, rgb(167, 139, 250) 14%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
+      --ag-status-pill-text: color-mix(in srgb, #e9d5ff 55%, var(--ag-host-fg, #ffffff));
       --ag-status-pill-accent: rgb(167, 139, 250);
       --ag-status-pill-border: rgba(167, 139, 250, 0.28);
     }
     .ag-status-pill-scope[data-status="in_progress"] {
-      --ag-status-pill-bg: color-mix(in srgb, #fb923c 16%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
-      --ag-status-pill-text: #fdba74;
+      --ag-status-pill-bg: color-mix(in srgb, #fb923c 14%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
+      --ag-status-pill-text: color-mix(in srgb, #fed7aa 55%, var(--ag-host-fg, #ffffff));
       --ag-status-pill-accent: #fb923c;
       --ag-status-pill-border: rgba(251, 146, 60, 0.28);
       --ag-status-pill-track: rgba(251, 146, 60, 0.24);
     }
     .ag-status-pill-scope[data-status="in_review"] {
-      --ag-status-pill-bg: color-mix(in srgb, #60a5fa 16%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
-      --ag-status-pill-text: #93c5fd;
+      --ag-status-pill-bg: color-mix(in srgb, #60a5fa 14%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
+      --ag-status-pill-text: color-mix(in srgb, #bfdbfe 55%, var(--ag-host-fg, #ffffff));
       --ag-status-pill-accent: #60a5fa;
       --ag-status-pill-border: rgba(96, 165, 250, 0.28);
       --ag-status-pill-track: rgba(96, 165, 250, 0.24);
     }
     .ag-status-pill-scope[data-status="completed"] {
-      --ag-status-pill-bg: color-mix(in srgb, #22c55e 16%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
-      --ag-status-pill-text: #86efac;
+      --ag-status-pill-bg: color-mix(in srgb, #22c55e 14%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
+      --ag-status-pill-text: color-mix(in srgb, #bbf7d0 55%, var(--ag-host-fg, #ffffff));
       --ag-status-pill-accent: #16a34a;
       --ag-status-pill-border: rgba(34, 197, 94, 0.28);
       --ag-status-pill-inverse: #ffffff;
     }
     .ag-status-pill-scope[data-status="shipped"] {
-      --ag-status-pill-bg: color-mix(in srgb, #ec4899 16%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
-      --ag-status-pill-text: #f9a8d4;
+      --ag-status-pill-bg: color-mix(in srgb, #ec4899 14%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
+      --ag-status-pill-text: color-mix(in srgb, #fbcfe8 55%, var(--ag-host-fg, #ffffff));
       --ag-status-pill-accent: #db2777;
       --ag-status-pill-border: rgba(236, 72, 153, 0.28);
       --ag-status-pill-inverse: #ffffff;
@@ -336,14 +336,14 @@ const AGStatusPill = (function () {
       --ag-status-pill-border: var(--ag-host-border, rgba(255, 255, 255, 0.08));
     }
     .ag-status-pill-scope[data-status="paused"] {
-      --ag-status-pill-bg: color-mix(in srgb, #f59e0b 16%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
-      --ag-status-pill-text: #fcd34d;
+      --ag-status-pill-bg: color-mix(in srgb, #f59e0b 14%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
+      --ag-status-pill-text: color-mix(in srgb, #fde68a 55%, var(--ag-host-fg, #ffffff));
       --ag-status-pill-accent: #f59e0b;
       --ag-status-pill-border: rgba(245, 158, 11, 0.28);
     }
     .ag-status-pill-scope[data-status="blocked"] {
-      --ag-status-pill-bg: color-mix(in srgb, #ef4444 16%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
-      --ag-status-pill-text: #fca5a5;
+      --ag-status-pill-bg: color-mix(in srgb, #ef4444 14%, var(--ag-panel-surface, var(--ag-host-card, #18181b)));
+      --ag-status-pill-text: color-mix(in srgb, #fecaca 55%, var(--ag-host-fg, #ffffff));
       --ag-status-pill-accent: #ef4444;
       --ag-status-pill-border: rgba(239, 68, 68, 0.28);
     }
@@ -371,7 +371,7 @@ const AGStatusPill = (function () {
     }
     .ag-status-pill-scope[data-theme="light"][data-status="in_progress"] {
       --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-bg, #ffffff) 82%, #d97736);
-      --ag-status-pill-text: #9a3412;
+      --ag-status-pill-text: #7c2d12;
       --ag-status-pill-accent: #d97736;
       --ag-status-pill-border: rgba(217, 119, 54, 0.24);
       --ag-status-pill-track: rgba(217, 119, 54, 0.24);

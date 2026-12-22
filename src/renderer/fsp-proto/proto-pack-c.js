@@ -536,10 +536,13 @@
       const clamp = v => Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
       return [clamp(mr[1]), clamp(mr[2]), clamp(mr[3])];
     }
-    const ms = /^color\(\s*srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/i.exec(raw);
+    const ms = /^color\(\s*srgb\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)/i.exec(raw);
     if (ms) {
-      const clamp = v => Math.max(0, Math.min(255, Math.round((Number(v) || 0) * 255)));
-      return [clamp(ms[1]), clamp(ms[2]), clamp(ms[3])];
+      const ch = tok => {
+        const v = tok.endsWith('%') ? parseFloat(tok) / 100 : parseFloat(tok);
+        return Math.max(0, Math.min(255, Math.round((Number.isFinite(v) ? v : 0) * 255)));
+      };
+      return [ch(ms[1]), ch(ms[2]), ch(ms[3])];
     }
     return [128, 128, 136];
   }
@@ -1176,7 +1179,11 @@
     const cs = getComputedStyle(cardEl);
     const g = k => cs.getPropertyValue(k).trim();
     const isLight = theme === 'light';
-    const cardBg = g('--card') || (isLight ? '#FCFCFD' : '#151517');
+    const rawCard = g('--card');
+    const usableColor = s => Boolean(s) && !/var\(|color-mix\(/i.test(s);
+    const computedBg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent'
+      ? cs.backgroundColor : '';
+    const cardBg = usableColor(rawCard) ? rawCard : (usableColor(computedBg) ? computedBg : (isLight ? '#FCFCFD' : '#151517'));
     const catCol = {}, catTint = {}, catSubTint = {}, catBorder = {};
     C07_CATS.forEach(c => {
       const col = g('--k-' + c.key.toLowerCase()) || '#6F7C91';

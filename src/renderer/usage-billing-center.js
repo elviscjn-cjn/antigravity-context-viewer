@@ -868,6 +868,15 @@ function createUsageBillingCenter(deps) {
       const xs = cfg.days.map((_, i) => Math.round(L + (n === 1 ? plotW / 2 : i * plotW / (n - 1))));
       const y = v => Math.round(B - plotH * v / ticks[3]);
       Object.assign(c.pg, { xs, ticks, hover });
+      const isLocalLight = () => {
+        const surf = c.closest?.('[data-panel-tone],[data-ag-page-theme],[data-theme]');
+        const tone = surf?.getAttribute?.('data-panel-tone')
+          || surf?.getAttribute?.('data-ag-page-theme')
+          || surf?.getAttribute?.('data-theme');
+        if (tone) return tone === 'light';
+        if (c.closest?.('.ub.light')) return true;
+        return document.documentElement?.getAttribute?.('data-theme') === 'light';
+      };
       if (forceStyle || !cachedInk || !cachedFont) {
         const cs = getComputedStyle(c);
         cachedInk = cs.color;
@@ -879,7 +888,7 @@ function createUsageBillingCenter(deps) {
           || cs.getPropertyValue('--ag-host-bg').trim();
         cachedSurface = (rawBg && rawBg !== 'rgba(0, 0, 0, 0)' && rawBg !== 'transparent')
           ? rawBg
-          : (resolvedCard || (document.documentElement?.getAttribute?.('data-theme') === 'light' ? '#ffffff' : '#141418'));
+          : (resolvedCard || (isLocalLight() ? '#ffffff' : '#141418'));
       }
       const ink = cachedInk;
       const font = cachedFont;
@@ -919,7 +928,7 @@ function createUsageBillingCenter(deps) {
           ctx.fillStyle = colors[j % colors.length];
           ctx.fill();
           ctx.lineWidth = 1.5 * dpr;
-          const fallbackSurface = document.documentElement?.getAttribute?.('data-theme') === 'light' ? '#ffffff' : '#141418';
+          const fallbackSurface = isLocalLight() ? '#ffffff' : '#141418';
           ctx.strokeStyle = surface && surface !== 'rgba(0, 0, 0, 0)' && surface !== 'transparent' ? surface : fallbackSurface;
           ctx.stroke();
         });
@@ -2037,6 +2046,17 @@ function createUsageBillingCenter(deps) {
       if (!path.some(n => n?.classList?.contains?.('dd') && root.contains(n))) closeMenus();
     };
     doc.addEventListener('pointerdown', outside, true);
+    const onThemePaletteChange = () => {
+      if (disposed || !host.isConnected) return;
+      const surface = host.closest?.('[data-panel-tone],[data-theme],[data-ag-page-theme]');
+      const tone = surface?.getAttribute?.('data-panel-tone') || surface?.getAttribute?.('data-ag-page-theme')
+        || surface?.getAttribute?.('data-theme');
+      const light = tone ? tone === 'light' : options.light?.();
+      root.classList.toggle('light', !!light);
+      paints.forEach(p => p(true));
+    };
+    const winRef = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    winRef?.addEventListener?.('ag-host-theme-palette-change', onThemePaletteChange);
     let resizeRaf = 0;
     const observer = new ResizeObserver(() => {
       if (disposed || !host.clientWidth || resizeRaf) return;
@@ -2058,6 +2078,7 @@ function createUsageBillingCenter(deps) {
       clearTimeout(clickTimer);
       observer.disconnect();
       doc.removeEventListener('pointerdown', outside, true);
+      winRef?.removeEventListener?.('ag-host-theme-palette-change', onThemePaletteChange);
       mounts.delete(host);
     }
     timer = setInterval(() => {
