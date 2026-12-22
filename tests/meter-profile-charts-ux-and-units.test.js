@@ -196,6 +196,7 @@ test('1b. 极值与进位边界回归：999,999->1M、0.0034% 不抹零、1e-7% 
   assert.equal(fmt.compactPct(0.0034), '0.0034%', 'compactPct 不得把非零 0.0034% 误抹成 0%');
   assert.equal(fmt.compactPct(1e-7), '<0.01%');
   assert.match(qaSrc, /barePct\.startsWith\('<'\)/, 'formatAnnotated 应输出 <+0.01% 而非 +<0.01%');
+  assert.match(qaSrc, /formatSignedDelta:\s*signedPct/, 'formatSignedDelta 应复用 signedPct 以保证 RTL 隔离与 <+0.01% 一致');
   assert.match(qaSrc, /rootNode\.activeElement/, 'onStageLeave 应支持 Shadow DOM activeElement 检测');
   for (const fn of [fmt.compactToken, fmt.compactTokens]) {
     assert.equal(fn(999_949), '999.9K');
@@ -577,6 +578,331 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
     // 7. 账单中心真实 DOM 大额 Token 统一 M 单位，精确值保留在 title
     assert.match(res.ubHtml, /90\.45M Token/, '账单中心大额 Token 应使用 M 单位显示');
     assert.match(res.ubHtml, /title="90,451,444 Token"/, '账单中心原精确整数应保存在 title 中');
+  } finally {
+    if (cdp) cdp.close();
+    try { chrome.kill(); } catch { }
+    server.close();
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  }
+});
+
+test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对齐与折线悬浮卡零裁切/完整数学隔离', async (t) => {
+  const browser = findBrowserExecutable();
+  if (!browser.path) {
+    t.skip('No local Chrome/Edge executable found');
+    return;
+  }
+
+  const paletteSrc = fs.readFileSync(CHART_PALETTE_SRC_PATH, 'utf8');
+  const hmSrc = fs.readFileSync(HEATMAP_SRC_PATH, 'utf8');
+  const hmRuntime = hmSrc.slice(hmSrc.indexOf('const OM_PROFILE_HM_STYLE_ID'));
+  const qaSrc = fs.readFileSync(QUOTA_ACTIVITY_SRC_PATH, 'utf8');
+  const uiFbSrc = fs.readFileSync(UI_FEEDBACK_SRC_PATH, 'utf8');
+  const arDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/renderer/locales/ar.json'), 'utf8'));
+  const fixtureData = buildProfileFixture();
+  // Add an identical-value slot so formatRelDelta hits the 0% branch in RTL as well
+  fixtureData.quotaLedger.tokenSlots['2026-12-22'][0] = fixtureData.quotaLedger.tokenSlots['2026-12-21'][0];
+
+  const html = `<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-ag-page-theme="dark">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; background: #1e222a; color: #ececef; font-family: "Segoe UI", sans-serif; }
+  body { padding: 20px 32px; box-sizing: border-box; }
+  #ag-profile-home-page { max-width: 900px; margin: 0 auto; padding: 16px; border-radius: 12px; background: #282c34; box-sizing: border-box; }
+  #mount { width: 100%; }
+</style>
+</head>
+<body>
+<div id="ag-profile-home-page" dir="rtl"><div id="mount"></div></div>
+<script>
+  const __AR_DICT__ = ${JSON.stringify(arDict)};
+  const __EN_FALLBACK__ = ${JSON.stringify(MOCK_I18N.en)};
+  globalThis.__AG_NORMALIZE_PANEL_LANG__ = l => l;
+  globalThis.__AG_T_FOR_LANG__ = (_lang, key, vars) => {
+    let txt = __AR_DICT__[key] || __EN_FALLBACK__[key] || key;
+    if (vars && typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) txt = txt.replaceAll('{' + k + '}', String(v));
+    }
+    return txt;
+  };
+</script>
+<script src="/ui-feedback.js"></script>
+<script src="/chart-palette.js"></script>
+<script src="/heatmap.js"></script>
+<script src="/quota-activity.js"></script>
+<script>
+  if (typeof installGlobalUiFeedbackStyles === 'function') installGlobalUiFeedbackStyles();
+  const __DATA__ = ${JSON.stringify(fixtureData)};
+  window.__mountProfileRtl = (widthPx) => {
+    const host = document.getElementById('ag-profile-home-page');
+    host.setAttribute('dir', 'rtl');
+    host.style.maxWidth = widthPx ? (widthPx + 'px') : '900px';
+    if (window.__ctrl) { try { window.__ctrl.destroy(); } catch {} }
+    window.__ctrl = window.renderProfileHeatmapInto(document.getElementById('mount'), __DATA__, {
+      lang: 'ar',
+      todayStr: ${JSON.stringify(TODAY)},
+      firstUseDate: ${JSON.stringify(FIRST_USE)},
+      theme: 'dark'
+    });
+    return true;
+  };
+  window.__mountProfileRtl(900);
+</script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    const routes = {
+      '/ui-feedback.js': uiFbSrc,
+      '/chart-palette.js': paletteSrc,
+      '/heatmap.js': hmRuntime,
+      '/quota-activity.js': qaSrc
+    };
+    if (routes[req.url]) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(routes[req.url]);
+    } else {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-profile-rtl-'));
+  const chrome = spawn(browser.path, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    '--window-size=1180,860',
+    `--user-data-dir=${userDataDir}`,
+    `http://127.0.0.1:${port}/`
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  let cdp = null;
+  try {
+    const wsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for DevTools wsUrl')), 10000);
+      const onData = chunk => {
+        const m = String(chunk || '').match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      };
+      chrome.stderr.on('data', onData);
+      chrome.stdout.on('data', onData);
+      chrome.on('exit', code => { clearTimeout(timer); reject(new Error(`Chrome exited early: ${code}`)); });
+    });
+
+    const listResp = await fetch(wsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*$/, '/json/list'));
+    const targets = await listResp.json();
+    const pageTarget = targets.find(x => x.type === 'page' && x.webSocketDebuggerUrl) || targets[0];
+    cdp = new CdpClient(pageTarget.webSocketDebuggerUrl);
+    await cdp.connect();
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+
+    for (let i = 0; i < 40; i++) {
+      if (await cdp.evaluate('Boolean(document.querySelector("[data-om-profile-heatmap]"))')) break;
+      await new Promise(r => setTimeout(r, 80));
+    }
+
+    const res = await cdp.evaluate(`(async () => {
+      const waitMs = (ms) => new Promise(r => setTimeout(r, ms));
+      const readClassic = () => {
+        const wrap = document.querySelector('.om-hm-wrap');
+        const scroller = document.querySelector('[data-om-v-classic-scroll]');
+        const cells = Array.from(document.querySelectorAll('[data-om-hm-cell="true"]'));
+        return {
+          wrapDir: getComputedStyle(wrap).direction,
+          wrapOverflow: wrap.scrollWidth - wrap.clientWidth,
+          docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          scrollerDir: scroller ? getComputedStyle(scroller).direction : '',
+          scrollLeft: scroller ? scroller.scrollLeft : -1,
+          scrollAnchor: scroller ? (scroller.getAttribute('data-om-scroll-anchor') || '') : '',
+          range: document.querySelector('.om-hm-range-txt')?.textContent?.trim() || '',
+          months: Array.from(document.querySelectorAll('.om-hm-month-item')).map(el => el.textContent.trim()).filter(Boolean),
+          firstDate: cells[0]?.getAttribute('data-date') || '',
+          lastDate: cells[cells.length - 1]?.getAttribute('data-date') || ''
+        };
+      };
+
+      const sampleTooltip = () => {
+        const stage = document.querySelector('[data-qa-chart-stage="true"]');
+        const tip = document.querySelector('[data-qa-tooltip="true"]');
+        const sr = stage.getBoundingClientRect();
+        const tr = tip.getBoundingClientRect();
+        return {
+          visible: tip.classList.contains('is-visible'),
+          dir: getComputedStyle(tip).direction,
+          placement: tip.getAttribute('data-placement') || '',
+          viewportW: window.innerWidth,
+          stageRect: { left: sr.left, right: sr.right, top: sr.top, bottom: sr.bottom, width: sr.width, height: sr.height },
+          tipRect: { left: tr.left, right: tr.right, top: tr.top, bottom: tr.bottom, width: tr.width, height: tr.height },
+          title: document.querySelector('[data-qa-tip-title="true"]')?.textContent || '',
+          readings: Array.from(document.querySelectorAll('[data-qa-reading]')).map(el => el.textContent || ''),
+          deltas: Array.from(document.querySelectorAll('[data-qa-delta]')).map(el => el.textContent || ''),
+          total: document.querySelector('[data-qa-total]')?.textContent || ''
+        };
+      };
+
+      const hoverStageFracs = async (fracs) => {
+        const out = [];
+        for (const frac of fracs) {
+          const stage = document.querySelector('[data-qa-chart-stage="true"]');
+          const sr = stage.getBoundingClientRect();
+          const cx = sr.left + sr.width * frac;
+          const cy = sr.top + sr.height * 0.5;
+          stage.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx, clientY: cy }));
+          await waitMs(60);
+          out.push(sampleTooltip());
+        }
+        return out;
+      };
+
+      // 1. Wide 900px RTL classic heatmap (Token vs Quota)
+      const tokenClassicWide = readClassic();
+      document.querySelector('[data-om-metric="quota"]').click();
+      await waitMs(50);
+      const quotaClassicWide = readClassic();
+      const quotaSummaryRaw = document.querySelector('[data-om-hm-sum-tokens]')?.textContent || '';
+      const quotaCapRaw = document.querySelector('[data-qa-capacity-total]')?.textContent || '';
+
+      // 2. Narrow 440px RTL classic heatmap (Quota)
+      window.__mountProfileRtl(440);
+      await waitMs(60);
+      document.querySelector('[data-om-metric="quota"]').click();
+      await waitMs(60);
+      const quotaClassicNarrow = readClassic();
+
+      // 3. Narrow 440px RTL line-chart (Quota compare + trend) — stresses tooltip clipping under long Arabic labels
+      document.querySelector('[data-om-v-subview="daily_slots_line"]').click();
+      await waitMs(60);
+      const narrowQuotaCompare = await hoverStageFracs([0.12, 0.50, 0.92]);
+
+      document.querySelector('[data-qa-mode="trend"]').click();
+      await waitMs(60);
+      const narrowQuotaTrend = await hoverStageFracs([0.10, 0.78, 0.95]);
+
+      // 4. Wide 900px RTL line-chart (Token compare + trend + keyboard focus)
+      window.__mountProfileRtl(900);
+      await waitMs(60);
+      document.querySelector('[data-om-v-subview="daily_slots_line"]').click();
+      await waitMs(60);
+      const wideTokenCompare = await hoverStageFracs([0.12, 0.50, 0.92]);
+
+      // Keyboard focus & ArrowRight & Escape in RTL
+      const stage = document.querySelector('[data-qa-chart-stage="true"]');
+      stage.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      await waitMs(40);
+      const hit0 = document.querySelector('[data-qa-inspect="0"]');
+      hit0.focus();
+      await waitMs(50);
+      const kbSample0 = sampleTooltip();
+      const hit0Outline = getComputedStyle(hit0).outlineStyle;
+      hit0.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      await waitMs(50);
+      const kbSample1 = sampleTooltip();
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await waitMs(40);
+      const kbVisibleAfterEsc = document.querySelector('[data-qa-tooltip="true"]').classList.contains('is-visible');
+
+      document.querySelector('[data-qa-mode="trend"]').click();
+      await waitMs(60);
+      const wideTokenTrend = await hoverStageFracs([0.12, 0.56, 0.94]);
+
+      return {
+        tokenClassicWide,
+        quotaClassicWide,
+        quotaSummaryRaw,
+        quotaCapRaw,
+        quotaClassicNarrow,
+        narrowQuotaCompare,
+        narrowQuotaTrend,
+        wideTokenCompare,
+        wideTokenTrend,
+        kbSample0,
+        kbSample1,
+        hit0Outline,
+        kbVisibleAfterEsc
+      };
+    })()`);
+
+    // Helper: verify balanced LRI/PDI pairs (\u2066...\u2069) with zero nesting or dangling math operators outside isolation
+    const assertBalancedIsolation = (text, label) => {
+      let depth = 0;
+      for (const ch of String(text || '')) {
+        if (ch === '\u2066') {
+          depth += 1;
+          assert.equal(depth, 1, `${label}: nested LRI isolation detected in ${JSON.stringify(text)}`);
+        } else if (ch === '\u2069') {
+          depth -= 1;
+          assert.ok(depth >= 0, `${label}: stray PDI without LRI in ${JSON.stringify(text)}`);
+        }
+      }
+      assert.equal(depth, 0, `${label}: unclosed LRI isolation in ${JSON.stringify(text)}`);
+      // Strip isolated spans; no bare %, M/K/B/T numeric tokens, ≈, or +/- digits should leak outside LRI in Arabic RTL
+      const outside = String(text || '').replace(/\u2066[^\u2069]*\u2069/g, '');
+      assert.doesNotMatch(outside, /≈|[+-]\s*\d|\d\s*[%MKB]|</,
+        `${label}: unisolated math/unit token leaked outside \\u2066...\\u2069: outside=${JSON.stringify(outside)} full=${JSON.stringify(text)}`);
+    };
+
+    const assertTooltipNoClip = (snap, label) => {
+      assert.equal(snap.visible, true, `${label}: tooltip must be visible`);
+      assert.equal(snap.dir, 'rtl', `${label}: tooltip must inherit RTL direction`);
+      assert.ok(snap.tipRect.width > 40 && snap.tipRect.height > 40, `${label}: tooltip must have non-zero size`);
+      assert.ok(snap.tipRect.left >= snap.stageRect.left - 1,
+        `${label}: tooltip clipped past stage left (${snap.tipRect.left} < ${snap.stageRect.left})`);
+      assert.ok(snap.tipRect.right <= snap.stageRect.right + 1,
+        `${label}: tooltip clipped past stage right (${snap.tipRect.right} > ${snap.stageRect.right})`);
+      assert.ok(snap.tipRect.top >= snap.stageRect.top - 1,
+        `${label}: tooltip clipped past stage top (${snap.tipRect.top} < ${snap.stageRect.top})`);
+      assert.ok(snap.tipRect.bottom <= snap.stageRect.bottom + 1,
+        `${label}: tooltip clipped past stage bottom (${snap.tipRect.bottom} > ${snap.stageRect.bottom})`);
+      assert.ok(snap.tipRect.left >= -1 && snap.tipRect.right <= snap.viewportW + 1,
+        `${label}: tooltip clipped outside viewport [0, ${snap.viewportW}], got [${snap.tipRect.left}, ${snap.tipRect.right}]`);
+      assertBalancedIsolation(snap.title, `${label} title`);
+      for (const r of snap.readings) assertBalancedIsolation(r, `${label} reading`);
+      for (const d of snap.deltas) assertBalancedIsolation(d, `${label} delta`);
+      if (snap.total) assertBalancedIsolation(snap.total, `${label} total`);
+    };
+
+    // 1. RTL classic heatmap assertions
+    assert.equal(res.tokenClassicWide.wrapDir, 'rtl');
+    assert.equal(res.tokenClassicWide.scrollerDir, 'ltr', 'Classic heatmap grid must stay LTR inside RTL page');
+    assert.ok(res.tokenClassicWide.docOverflow <= 2, 'RTL profile page must not overflow horizontally');
+    assert.ok(res.tokenClassicWide.wrapOverflow <= 2, 'RTL heatmap wrapper must not overflow horizontally');
+    assert.deepEqual(res.quotaClassicWide.months, res.tokenClassicWide.months, 'RTL quota classic months must match Token classic months');
+    assert.equal(res.quotaClassicWide.firstDate, res.tokenClassicWide.firstDate);
+    assert.equal(res.quotaClassicWide.lastDate, res.tokenClassicWide.lastDate);
+    assert.equal(res.quotaClassicNarrow.scrollAnchor, 'start');
+    assert.equal(res.quotaClassicNarrow.scrollLeft, 0, 'RTL narrow classic heatmap must anchor at scrollLeft === 0');
+    assert.match(res.quotaSummaryRaw, /\u2066≈ 199\.53%\u2069/, 'RTL quota summary must isolate ≈ + percentage together: ' + JSON.stringify(res.quotaSummaryRaw));
+    assertBalancedIsolation(res.quotaSummaryRaw, 'RTL quota summary');
+    assert.match(res.quotaCapRaw, /\u2066≈ 4169\.97M\u2069/, 'RTL capacity total must isolate ≈ + M value together: ' + JSON.stringify(res.quotaCapRaw));
+    assertBalancedIsolation(res.quotaCapRaw, 'RTL capacity total');
+
+    // 2. RTL line-chart tooltips: zero clipping & intact math isolation across wide & narrow viewports
+    res.narrowQuotaCompare.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL narrow(440px) quota compare[${idx}]`));
+    res.narrowQuotaTrend.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL narrow(440px) quota trend[${idx}]`));
+    res.wideTokenCompare.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL wide(900px) token compare[${idx}]`));
+    res.wideTokenTrend.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL wide(900px) token trend[${idx}]`));
+
+    // Verify compare titles & trend ISO date titles are isolated
+    assert.match(res.wideTokenCompare[0].title, /\u206600–06\u2069/);
+    assert.match(res.wideTokenCompare[2].title, /\u206618–24\u2069/);
+    assert.match(res.wideTokenTrend[2].title, /\u20662026-12-22\u2069/);
+    // Verify 0% delta branch is isolated in RTL (slot 0 had identical today & yesterday tokens)
+    assert.ok(res.wideTokenCompare[0].deltas.some(d => d === '\u20660%\u2069'),
+      'RTL 0% relative delta must be LRI-isolated: ' + JSON.stringify(res.wideTokenCompare[0].deltas));
+    // Verify keyboard focus in RTL
+    assertTooltipNoClip(res.kbSample0, 'RTL keyboard focus[0]');
+    assertTooltipNoClip(res.kbSample1, 'RTL keyboard ArrowRight[1]');
+    assert.equal(res.hit0Outline, 'none', 'RTL keyboard focus must keep zero blue SVG focus box');
+    assert.equal(res.kbVisibleAfterEsc, false, 'RTL Escape must dismiss tooltip');
   } finally {
     if (cdp) cdp.close();
     try { chrome.kill(); } catch { }

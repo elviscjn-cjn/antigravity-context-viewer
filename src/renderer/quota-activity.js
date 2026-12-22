@@ -1814,9 +1814,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const readTipSize = (rowCount) => {
-      if (!geomDirty && cachedTipSize && cachedTipSize.rowCount === rowCount) {
-        return cachedTipSize;
-      }
       const raw = tooltip.getBoundingClientRect?.();
       const fallbackH = 50 + Math.max(1, rowCount) * 22;
       const hasLiveTip = Boolean(
@@ -1824,8 +1821,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         && raw && Number.isFinite(raw.width) && raw.width > 40
         && Number.isFinite(raw.height) && raw.height > 40
       );
-      const tipW = hasLiveTip ? Math.min(280, Math.round(raw.width)) : 226;
-      const tipH = hasLiveTip ? Math.round(raw.height) : fallbackH;
+      const tipW = hasLiveTip ? Math.min(280, Math.ceil(raw.width)) : 226;
+      const tipH = hasLiveTip ? Math.ceil(raw.height) : fallbackH;
       const measured = { width: tipW, height: tipH, rowCount };
       if (hasLiveTip) cachedTipSize = measured;
       return measured;
@@ -1835,7 +1832,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       if (!Number.isFinite(val) || !Number.isFinite(refVal) || refVal <= 0) return null;
       const diffPct = ((val - refVal) / refVal) * 100;
       const rounded = Math.abs(diffPct) >= 100 ? Math.round(diffPct) : Number(diffPct.toFixed(1));
-      if (Object.is(rounded, -0) || rounded === 0) return { text: '0%', dir: 'flat' };
+      if (Object.is(rounded, -0) || rounded === 0) return { text: isolate('0%'), dir: 'flat' };
       return {
         text: isolate((rounded > 0 ? '+' : '') + rounded + '%'),
         dir: rounded > 0 ? 'up' : 'down'
@@ -1934,7 +1931,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       tooltip.replaceChildren();
       tooltip.setAttribute('data-active-idx', String(i));
       const tipHead = node(tooltip, 'div', 'om-qa-tip-head');
-      const titleEl = node(tipHead, 'strong', 'om-qa-tip-title', labels[i]);
+      const titleEl = node(tipHead, 'strong', 'om-qa-tip-title', trend ? isolate(labels[i]) : labels[i]);
       titleEl.setAttribute('data-qa-tip-title', 'true');
 
       const pinBadge = node(tipHead, 'span', 'om-qa-tip-pin');
@@ -2195,9 +2192,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const title = node(box, 'summary', '', t('capacity'));
     const available = Number.isFinite(c.approxTotalTokens) && c.approxTotalTokens > 0;
     if (available) {
-      const total = node(title, 'strong', '', ' ≈ ' + millions(c.approxTotalTokens) + unit);
+      const approxM = millions(c.approxTotalTokens).replace(/[\u2066\u2069]/g, '');
+      const exactTok = format(c.approxTotalTokens).replace(/[\u2066\u2069]/g, '');
+      const total = node(title, 'strong', '', ' ' + isolate('≈ ' + approxM) + unit);
       total.setAttribute('data-qa-capacity-total', 'true');
-      total.title = '≈ ' + format(c.approxTotalTokens) + unit;
+      total.title = isolate('≈ ' + exactTok) + unit;
     } else {
       node(title, 'span', 'om-qa-note', t('insufficient')).setAttribute('data-qa-insufficient', 'true');
     }
@@ -2628,21 +2627,28 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         raw: rec
       };
     };
+    const stripIso = s => String(s || '').replace(/[\u2066\u2069]/g, '');
+    const signedPct = (val) => {
+      if (!Number.isFinite(val)) return '—';
+      const barePct = stripIso(pct(val));
+      const signed = barePct.startsWith('<')
+        ? ('<+' + barePct.slice(1))
+        : (barePct.startsWith('>') || barePct.startsWith('-') ? barePct : ('+' + barePct));
+      return isolate(signed);
+    };
     const formatAnnotated = (val, metaOrFlags) => {
       if (!Number.isFinite(val)) return '—';
       const est = metaOrFlags?.estimated || metaOrFlags?.hasEstimated;
       const rst = metaOrFlags?.resetCrossed || metaOrFlags?.hasReset;
-      return (est ? '≈ ' : '') + pct(val) + (rst ? ' · ' + t('reset') : '');
+      const valText = est ? isolate('≈ ' + stripIso(pct(val))) : pct(val);
+      return valText + (rst ? ' · ' + t('reset') : '');
     };
     const formatSignedAnnotated = (val, metaOrFlags) => {
       if (!Number.isFinite(val)) return '—';
       const est = metaOrFlags?.estimated || metaOrFlags?.hasEstimated;
       const rst = metaOrFlags?.resetCrossed || metaOrFlags?.hasReset;
-      const barePct = pct(val).replace(/[\u2066\u2069]/g, '');
-      const signedPct = barePct.startsWith('<')
-        ? ('<+' + barePct.slice(1))
-        : (barePct.startsWith('>') ? barePct : ('+' + barePct));
-      return (est ? '≈ ' : '') + isolate(signedPct) + (rst ? ' · ' + t('reset') : '');
+      const valText = est ? isolate('≈ ' + stripIso(signedPct(val))) : signedPct(val);
+      return valText + (rst ? ' · ' + t('reset') : '');
     };
     const rulerTitle = (rawLabel) => {
       const rangeStr = omQuotaIsolateMath('10% – 10000%', st.lang);
@@ -2677,7 +2683,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
     const formatTotal = (val, hasEstimated = false, hasObserved = true) => {
       if (!hasObserved || !Number.isFinite(val)) return '—';
-      return (hasEstimated ? '≈ ' : '') + pct(val);
+      return hasEstimated ? isolate('≈ ' + stripIso(pct(val))) : pct(val);
     };
     const decorateDayCell = (cell, item, copy, statusSuffix = '', styleMode = 'classic') => {
       cell.setAttribute('data-observed', String(item.observed));
@@ -2881,7 +2887,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       formatShort: (val) => Number.isFinite(val) ? pct(val) : '—',
       formatCompact: (val) => Number.isFinite(val) ? compactPct(val) : '—',
       formatWithUnit: (val) => Number.isFinite(val) ? pct(val) : '—',
-      formatSignedDelta: (val) => Number.isFinite(val) ? '+' + pct(val) : '—',
+      formatSignedDelta: signedPct,
       formatAnnotated,
       formatSignedAnnotated,
       formatTotal,
@@ -3217,7 +3223,7 @@ function omQuotaActivityStyles() {
 
     .om-qa-tooltip {
       position:absolute; top:0; left:0; z-index:20; pointer-events:none;
-      min-width:196px; max-width:276px; padding:9px 11px; border-radius:10px;
+      min-width:196px; max-width:min(276px, calc(100% - 16px)); padding:9px 11px; border-radius:10px;
       background:rgba(24, 25, 29, 0.96); border:1px solid rgba(255, 255, 255, 0.14);
       box-shadow:0 12px 30px -6px rgba(0, 0, 0, 0.62), 0 4px 10px rgba(0, 0, 0, 0.32);
       color:var(--om-hm-text); font-size:11.5px; line-height:1.4; font-variant-numeric:tabular-nums;
