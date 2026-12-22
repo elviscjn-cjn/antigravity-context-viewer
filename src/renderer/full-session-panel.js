@@ -1417,15 +1417,22 @@
       lastThemeRefreshSig: '',
       dirtyThemePending: false,
       themeCardDirtyMap: new Map(),
+      lazyPendingBoxes: Object.create(null),
+      scrollLazyRafId: 0,
+      lastThemeFlipAt: 0,
+      protoSizeCheckNeeded: true,
       themeCardIo: null,
       themeSliceTimer: null,
       themeSliceRaf: 0,
+      themeSliceIdleId: 0,
       themePerfStats: {
         refreshThemeOnlyCalls: 0,
         refreshI18nCalls: 0,
         visibleImmediateDraws: 0,
         deferredDraws: 0,
-        ioDraws: 0
+        ioDraws: 0,
+        lazyDeferredMounts: 0,
+        lazyHydratedMounts: 0
       },
       cardsCfg: [],
       customPresets: [],
@@ -5132,10 +5139,27 @@
       return true;
     }
 
+    function isCardNearScrollViewport(id, marginPx = 100) {
+      if (st.fsId === id) return true;
+      const bx = st.lazyPendingBoxes[id] || st.lastBoxes[id];
+      if (!bx || !Number.isFinite(bx.y) || !Number.isFinite(bx.h)) return true;
+      const panelEl = getPanelEl();
+      if (!panelEl) return true;
+      const scrollTop = Number(panelEl.scrollTop || 0);
+      const viewH = Math.max(260, Number(panelEl.clientHeight || st.lastPanelH || 640));
+      const overhead = Math.max(0, Number(st.lastOverheadH || 0));
+      const gridVpH = Math.max(220, viewH - overhead);
+      const visTop = Math.max(0, scrollTop - overhead - marginPx);
+      const visBot = Math.max(280, scrollTop + gridVpH + marginPx);
+      return (bx.y + bx.h) >= visTop && bx.y <= visBot;
+    }
+
     function tickProtoCardsLive(pulse, animSec) {
       for (const [id, handle] of Object.entries(st.protoHandles)) {
+        if (st.lazyPendingBoxes[id]) continue;
         const el = st.cardEls[id];
         if (!el || el.style.display === 'none') continue;
+        if (!isCardNearScrollViewport(id, 40)) continue;
         if (handle && typeof handle.tickLive === 'function') {
           try { handle.tickLive(pulse, animSec); } catch { }
         }
@@ -5158,6 +5182,12 @@
         if (typeof sec.addEventListener === 'function') {
           sec.addEventListener('contentvisibilityautostatechange', (ev) => {
             if (st.disposed || !st.mounted || ev?.skipped) return;
+            if (st.lazyPendingBoxes[id]) {
+              if (!isCardNearScrollViewport(id, 120)) return;
+              hydrateLazyCard(id);
+              st.themeCardDirtyMap.delete(id);
+              return;
+            }
             const pending = st.themeCardDirtyMap.get(id);
             if (pending) {
               st.themeCardDirtyMap.delete(id);
@@ -5192,8 +5222,41 @@
       return st.cardEls[id];
     }
 
+    function renderLazyPlaceholder(elCard, id) {
+      if (!elCard) return;
+      elCard.setAttribute('data-fsp-lazy', 'pending');
+      const titleText = cardTitle(id);
+      const existingTitle = elCard.querySelector?.('.fsp-lazy-ph-title');
+      if (existingTitle) {
+        if (existingTitle.textContent !== titleText) existingTitle.textContent = titleText;
+        return;
+      }
+      elCard.innerHTML = `<div class="fsp-lazy-ph"><div class="fsp-lazy-ph-hd"><span class="fsp-lazy-ph-title">${escHtml(titleText)}</span></div><div class="fsp-lazy-ph-bar is-mid"></div><div class="fsp-lazy-ph-bar is-full"></div></div>`;
+    }
+
+    function hydrateLazyCard(id, boxOverride = null) {
+      const pendingBox = boxOverride || st.lazyPendingBoxes[id] || st.lastBoxes[id];
+      if (!pendingBox || !st.lazyPendingBoxes[id]) return false;
+      const elCard = st.cardEls[id];
+      if (!elCard) {
+        delete st.lazyPendingBoxes[id];
+        return false;
+      }
+      delete st.lazyPendingBoxes[id];
+      elCard.removeAttribute('data-fsp-lazy');
+      elCard._fspKey = '';
+      elCard._fspLastMode = pendingBox.mode;
+      paintCard(id, pendingBox);
+      st.themePerfStats.lazyHydratedMounts += 1;
+      return true;
+    }
+
     function paintCard(id, box) {
       const e = ensureCardEl(id);
+      if (st.lazyPendingBoxes[id]) {
+        delete st.lazyPendingBoxes[id];
+        e.removeAttribute('data-fsp-lazy');
+      }
       const { w, h, cardMode } = box;
       const iw = Math.max(160, w - 24);
       const tier = computeCardTier(id, w, h, cardMode);
@@ -9588,10 +9651,27 @@
       const pal = getPalette();
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
       const canvases = getConnectedCanvases(root);
+      const checkProtoSizes = Boolean(forceAll || st.protoSizeCheckNeeded);
+      st.protoSizeCheckNeeded = false;
+
+      // 若全部画布均由 ProtoCard 接管且当前无需尺寸巡检，0 次 getBoundingClientRect 直接返回
+      let hasHostDrawCanvas = false;
+      for (let i = 0; i < canvases.length; i++) {
+        const cv = canvases[i];
+        const protoCardEl = cv.closest ? cv.closest('[data-fsp-proto="1"]:not(.fsp-sum)') : null;
+        if (!protoCardEl || cv.hasAttribute('data-fsp-host-draw')) {
+          hasHostDrawCanvas = true;
+          break;
+        }
+      }
+      if (!hasHostDrawCanvas && !checkProtoSizes) {
+        st.lastCanvasDrawDurationMs = Math.max(0.1, ((typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now()) - tDrawStart);
+        return;
+      }
 
       // 滚动视口可见性裁剪：仅重绘处于滚动视口（含 ±48px 预热缓冲）内的 Canvas
       const panelEl = getPanelEl();
-      const panelRect = panelEl?.getBoundingClientRect ? panelEl.getBoundingClientRect() : null;
+      const panelRect = (hasHostDrawCanvas && panelEl?.getBoundingClientRect) ? panelEl.getBoundingClientRect() : null;
       const winH = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 0;
       let visTop = 0;
       let visBottom = 0;
@@ -9610,8 +9690,9 @@
       for (const cv of canvases) {
         const protoCardEl = cv.closest ? cv.closest('[data-fsp-proto="1"]:not(.fsp-sum)') : null;
         if (protoCardEl && !cv.hasAttribute('data-fsp-host-draw')) {
+          if (!checkProtoSizes) continue;
           const cid = protoCardEl.getAttribute('data-fsp-id');
-          if (cid && st.protoHandles[cid] && !protoResizeIds.has(cid)) {
+          if (cid && st.protoHandles[cid] && !st.lazyPendingBoxes[cid] && !protoResizeIds.has(cid) && isCardNearScrollViewport(cid, 80)) {
             const cRect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : null;
             const crw = Math.round((cRect && cRect.width) || cv.clientWidth || 0);
             if (crw > 0 && Math.abs((cv.width || 0) - Math.round(crw * dpr)) > 2) {
@@ -11578,6 +11659,10 @@
       } else {
         if (!st.fsId && panelEl) st.preFsScroll = panelEl.scrollTop;
         st.fsId = id;
+        if (st.lazyPendingBoxes[id]) {
+          delete st.lazyPendingBoxes[id];
+          st.cardEls[id]?.removeAttribute?.('data-fsp-lazy');
+        }
         if (panelEl) panelEl.scrollTop = 0;
         renderFsBar();
         layout(true);
@@ -11767,6 +11852,21 @@
       st.lastObservedStageW = stageW;
 
       const used = new Set();
+      const scrollTopNow = Number(panelEl?.scrollTop || 0);
+      const viewHNow = Math.max(availH, Number(panelEl?.clientHeight || 0) || 640);
+      const overheadNow = Math.max(0, Number(st.lastOverheadH || 0));
+      const gridViewportH = Math.max(260, viewHNow - overheadNow);
+      const lazyMarginPx = 80;
+      const visTopLazy = Math.max(0, scrollTopNow - overheadNow - lazyMarginPx);
+      const visBotLazy = Math.max(320, scrollTopNow + gridViewportH + lazyMarginPx);
+      const canLazyMount = Boolean(
+        typeof IntersectionObserver === 'function'
+        && panelEl
+        && !st.fsId
+        && Number(res.gridHeight || 0) > (gridViewportH + 100)
+        && Object.keys(res.boxes).length >= 7
+      );
+      if (canLazyMount) ensureThemeCardObserver();
       for (const [id, box] of Object.entries(res.boxes)) {
         const elCard = ensureCardEl(id);
         used.add(id);
@@ -11780,6 +11880,34 @@
           elCard.style.containIntrinsicSize = `${Math.round(box.w)}px ${Math.round(box.h)}px`;
         }
         if (elCard.style.display !== '') elCard.style.display = '';
+        const nearViewport = !canLazyMount
+          || box.cardMode === 'fs'
+          || box.cardMode === 'sum'
+          || ((box.y + box.h) >= visTopLazy && box.y <= visBotLazy);
+        const isUnmountedLazyCandidate = !st.protoHandles[id] && box.cardMode !== 'sum' && box.cardMode !== 'fs';
+        if (canLazyMount && !nearViewport && isUnmountedLazyCandidate) {
+          const wasPending = Boolean(st.lazyPendingBoxes[id]);
+          st.lazyPendingBoxes[id] = box;
+          elCard._fspLastMode = box.mode;
+          elCard._fspKey = '';
+          toggleCls(elCard, 'th-light', isLightNow);
+          toggleCls(elCard, 'th-dark', !isLightNow);
+          renderLazyPlaceholder(elCard, id);
+          if (st.themeCardIo && !elCard._fspThemeIoObserved) {
+            try {
+              st.themeCardIo.observe(elCard);
+              elCard._fspThemeIoObserved = true;
+            } catch { }
+          }
+          if (!wasPending) st.themePerfStats.lazyDeferredMounts += 1;
+          continue;
+        }
+        if (st.lazyPendingBoxes[id]) {
+          delete st.lazyPendingBoxes[id];
+          elCard.removeAttribute('data-fsp-lazy');
+          elCard._fspKey = '';
+          st.themePerfStats.lazyHydratedMounts += 1;
+        }
         if (forceContent) elCard._fspKey = '';
         // 轻量化拖拽帧仅在档位切换、卡模式变化或首次渲染时重绘卡内 HTML，平滑跟宽时仅同步原装卡尺寸与画布缓冲
         if (!isLightResize || tierChanged || !elCard._fspKey || elCard._fspLastMode !== box.mode) {
@@ -11797,6 +11925,7 @@
       if (root.getAttribute('data-fsp-w') !== nextBand) root.setAttribute('data-fsp-w', nextBand);
       const nextGridH = `${res.gridHeight}px`;
       if (grid.style.height !== nextGridH) grid.style.height = nextGridH;
+      if (widthChanged || tierChanged || forceContent) st.protoSizeCheckNeeded = true;
       for (const id of Object.keys(st.cardEls)) {
         if (!used.has(id) && st.cardEls[id].style.display !== 'none') st.cardEls[id].style.display = 'none';
       }
@@ -13900,6 +14029,19 @@
       // 无论是否流式，面板可见时一律稳定 30fps（~33ms 步长），隐藏/后台/减动效时立即停表 0% CPU
       st.motionMode = isStreamingActive ? 'active' : 'live';
       const isResizingNow = Boolean(st.isLiveResizing || getPanelEl()?.getAttribute?.('data-pane-resizing') === 'true');
+      const isThemeFlipQuietWindow = Boolean(
+        (typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-ag-theme-transitioning'))
+        || (typeof deps.getHostEl === 'function' && deps.getHostEl()?.classList?.contains?.('ag-theme-switching'))
+        || qs('#fsp-root')?.hasAttribute?.('data-theme-syncing')
+        || (st.lastThemeFlipAt > 0 && (now - st.lastThemeFlipAt) < 220)
+      );
+      if (isThemeFlipQuietWindow) {
+        st.motionTimer = setTimeout(() => {
+          st.motionTimer = null;
+          stepLiveMotionFrame();
+        }, 80);
+        return;
+      }
       if (!isResizingNow) {
         const prevTs = st.lastMotionFrameTs;
         st.lastMotionFrameTs = now;
@@ -14175,6 +14317,50 @@
         });
       }
       ensureThemeCardObserver();
+      const scrollPanelEl = getPanelEl();
+      if (scrollPanelEl && typeof scrollPanelEl.addEventListener === 'function') {
+        const flushViewportLazyAndDirty = () => {
+          st.scrollLazyRafId = 0;
+          if (st.disposed || !st.mounted) return;
+          const pendingLazyIds = Object.keys(st.lazyPendingBoxes);
+          if (!pendingLazyIds.length && !st.themeCardDirtyMap.size) return;
+          const stTop = Number(scrollPanelEl.scrollTop || 0);
+          const vh = Math.max(320, Number(scrollPanelEl.clientHeight || st.lastPanelH || 640));
+          const margin = 280;
+          for (let i = 0; i < pendingLazyIds.length; i++) {
+            const cid = pendingLazyIds[i];
+            const bx = st.lazyPendingBoxes[cid] || st.lastBoxes[cid];
+            if (!bx) continue;
+            if ((bx.y + bx.h) >= (stTop - margin) && bx.y <= (stTop + vh + margin)) {
+              hydrateLazyCard(cid, bx);
+              st.themeCardDirtyMap.delete(cid);
+            }
+          }
+          if (st.themeCardDirtyMap.size > 0) {
+            for (const [cid, pending] of Array.from(st.themeCardDirtyMap.entries())) {
+              const bx = st.lastBoxes[cid];
+              if (!bx || ((bx.y + bx.h) >= (stTop - margin) && bx.y <= (stTop + vh + margin))) {
+                st.themeCardDirtyMap.delete(cid);
+                st.themePerfStats.ioDraws += 1;
+                redrawCardForTheme(cid, pending.themeStr, pending.sharedCss, pending.rev);
+              }
+            }
+          }
+        };
+        const onPanelScroll = () => {
+          if (st.disposed || !st.mounted) return;
+          if (!Object.keys(st.lazyPendingBoxes).length && !st.themeCardDirtyMap.size) return;
+          if (typeof requestAnimationFrame === 'function') {
+            if (!st.scrollLazyRafId) st.scrollLazyRafId = requestAnimationFrame(flushViewportLazyAndDirty);
+          } else {
+            flushViewportLazyAndDirty();
+          }
+        };
+        scrollPanelEl.addEventListener('scroll', onPanelScroll, { passive: true });
+        st.boundCleanups.push(() => {
+          try { scrollPanelEl.removeEventListener('scroll', onPanelScroll, { passive: true }); } catch { }
+        });
+      }
       setupSelfResizeObserver();
       renderPresetBar();
       renderGuideBar();
@@ -14667,6 +14853,10 @@
         try { cancelAnimationFrame(st.themeSliceRaf); } catch { }
         st.themeSliceRaf = 0;
       }
+      if (st.themeSliceIdleId && typeof cancelIdleCallback === 'function') {
+        try { cancelIdleCallback(st.themeSliceIdleId); } catch { }
+        st.themeSliceIdleId = 0;
+      }
       if (st.themeSliceTimer != null) {
         try { clearTimeout(st.themeSliceTimer); } catch { }
         st.themeSliceTimer = null;
@@ -14678,19 +14868,25 @@
       try {
         const panelRoot = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
         st.themeCardIo = new IntersectionObserver((entries) => {
-          if (st.disposed || !st.mounted || !st.themeCardDirtyMap.size) return;
+          if (st.disposed || !st.mounted) return;
           for (let i = 0; i < entries.length; i++) {
             const en = entries[i];
             if (!en.isIntersecting) continue;
             const cid = en.target?.getAttribute?.('data-fsp-id');
             if (!cid) continue;
+            if (st.lazyPendingBoxes[cid]) {
+              if (!isCardNearScrollViewport(cid, 120)) continue;
+              hydrateLazyCard(cid);
+              st.themeCardDirtyMap.delete(cid);
+              continue;
+            }
             const pending = st.themeCardDirtyMap.get(cid);
             if (!pending) continue;
             st.themeCardDirtyMap.delete(cid);
             st.themePerfStats.ioDraws += 1;
             redrawCardForTheme(cid, pending.themeStr, pending.sharedCss, pending.rev);
           }
-        }, { root: panelRoot || null, rootMargin: '200px 0px' });
+        }, { root: panelRoot || null, rootMargin: '100px 0px' });
       } catch {
         st.themeCardIo = null;
       }
@@ -14702,6 +14898,10 @@
       const light = themeStr === 'light';
       toggleCls(elCard, 'th-light', light);
       toggleCls(elCard, 'th-dark', !light);
+      if (st.lazyPendingBoxes[id]) {
+        elCard._fspThemeRev = rev;
+        return true;
+      }
       const handle = st.protoHandles[id];
       if (handle && typeof handle.redrawTheme === 'function') {
         const cardCss = (PACK_C_CARD_IDS.has(id) && sharedCss?.packC) ? sharedCss.packC : sharedCss;
@@ -14735,6 +14935,8 @@
       if (!st.themeCardDirtyMap.size) return;
       const runSlices = async () => {
         st.themeSliceRaf = 0;
+        st.themeSliceIdleId = 0;
+        st.themeSliceTimer = null;
         if (st.disposed || !st.mounted || mySeq !== st.themeRefreshSeq) return;
         let sliceStart = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         while (st.themeCardDirtyMap.size > 0) {
@@ -14743,17 +14945,21 @@
           if (!nextEntry) break;
           const [cid, pending] = nextEntry;
           st.themeCardDirtyMap.delete(cid);
+          if (st.lazyPendingBoxes[cid]) continue;
           st.themePerfStats.deferredDraws += 1;
           redrawCardForTheme(cid, pending.themeStr, pending.sharedCss, pending.rev);
           const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-          if (st.themeCardDirtyMap.size > 0 && now - sliceStart >= 8) {
+          if (st.themeCardDirtyMap.size > 0 && now - sliceStart >= 6) {
             await yieldThemeSliceToMain();
             sliceStart = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
           }
         }
       };
-      if (typeof requestAnimationFrame === 'function') {
-        st.themeSliceRaf = requestAnimationFrame(() => { void runSlices(); });
+      // 让出首帧与次帧合成，再在空闲期温和完成离屏已挂载卡片重绘，避免与首屏绘制争抢主线程
+      if (typeof requestIdleCallback === 'function') {
+        st.themeSliceIdleId = requestIdleCallback(() => { void runSlices(); }, { timeout: 110 });
+      } else if (typeof setTimeout === 'function') {
+        st.themeSliceTimer = setTimeout(() => { void runSlices(); }, 32);
       } else {
         void runSlices();
       }
@@ -14777,6 +14983,26 @@
      */
     function classifyVisibleAndOffscreenCards(activeIds) {
       const panelEl = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
+      const visibleIds = [];
+      const offscreenIds = [];
+      // 优先使用已缓存的 st.lastBoxes 坐标与 panelEl.scrollTop 纯数学判定（0 次循环 getBoundingClientRect 强制回流）
+      const boxes = st.lastBoxes || null;
+      const canUseMath = Boolean(boxes && panelEl && activeIds.every((id) => boxes[id] && Number.isFinite(boxes[id].y) && Number.isFinite(boxes[id].h)));
+      if (canUseMath) {
+        const scrollTop = Number(panelEl.scrollTop || 0);
+        const viewH = Number(panelEl.clientHeight || st.lastPanelH || (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 900));
+        const overhead = Math.max(0, Number(st.lastOverheadH || 0));
+        const visTop = Math.max(0, scrollTop - overhead - 40);
+        const visBot = Math.max(240, scrollTop + viewH - overhead + 40);
+        for (let i = 0; i < activeIds.length; i++) {
+          const id = activeIds[i];
+          const bx = boxes[id];
+          const isVis = (bx.y + bx.h) >= visTop && bx.y <= visBot;
+          if (isVis) visibleIds.push(id);
+          else offscreenIds.push(id);
+        }
+        return { visibleIds, offscreenIds };
+      }
       let vpTop = 0;
       let vpBottom = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 900;
       if (panelEl && typeof panelEl.getBoundingClientRect === 'function') {
@@ -14786,8 +15012,6 @@
           vpBottom = pr.bottom;
         }
       }
-      const visibleIds = [];
-      const offscreenIds = [];
       for (let i = 0; i < activeIds.length; i++) {
         const id = activeIds[i];
         const elCard = st.cardEls[id];
@@ -14822,6 +15046,7 @@
         return false;
       }
       st.themePerfStats.refreshThemeOnlyCalls += 1;
+      st.lastThemeFlipAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       st.themePaletteRev += 1;
       livePaletteCacheKey = '';
       livePaletteFastKey = '';
@@ -14882,17 +15107,22 @@
         toggleCls(elCard, 'th-dark', !light);
       }
 
-      // Phase C: Immediately redraw only visible viewport cards.
+      // Phase C: Immediately redraw only visible mounted viewport cards (skip unmounted lazy shells).
+      let drawnVisibleNow = 0;
       for (let i = 0; i < visibleIds.length; i++) {
-        redrawCardForTheme(visibleIds[i], themeStr, sharedCss, st.themePaletteRev);
+        const vid = visibleIds[i];
+        if (st.lazyPendingBoxes[vid]) continue;
+        redrawCardForTheme(vid, themeStr, sharedCss, st.themePaletteRev);
+        drawnVisibleNow += 1;
       }
-      st.themePerfStats.visibleImmediateDraws += visibleIds.length;
+      st.themePerfStats.visibleImmediateDraws += drawnVisibleNow;
 
-      // Phase D: Defer offscreen cards via IntersectionObserver + yielded background slices.
+      // Phase D: Defer only mounted offscreen cards (unmounted lazy shells have no canvases and render fresh on scroll-in).
       if (offscreenIds.length > 0) {
         ensureThemeCardObserver();
         for (let i = 0; i < offscreenIds.length; i++) {
           const cid = offscreenIds[i];
+          if (st.lazyPendingBoxes[cid]) continue;
           const elCard = st.cardEls[cid];
           st.themeCardDirtyMap.set(cid, { rev: st.themePaletteRev, themeStr, sharedCss });
           if (st.themeCardIo && elCard && !elCard._fspThemeIoObserved) {
@@ -14902,7 +15132,9 @@
             } catch { }
           }
         }
-        scheduleDeferredOffscreenThemeSlice(mySeq);
+        if (st.themeCardDirtyMap.size > 0) {
+          scheduleDeferredOffscreenThemeSlice(mySeq);
+        }
       }
       return true;
     }
@@ -14990,6 +15222,11 @@
         st.hoverRafId = 0;
       }
       cancelDeferredThemeSlice();
+      if (st.scrollLazyRafId && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(st.scrollLazyRafId); } catch { }
+        st.scrollLazyRafId = 0;
+      }
+      st.lazyPendingBoxes = Object.create(null);
       st.themeCardDirtyMap.clear();
       if (st.themeCardIo) {
         try { st.themeCardIo.disconnect(); } catch { }
@@ -15018,8 +15255,13 @@
       refreshI18nAndTheme,
       refreshThemeOnly,
       captureVisibleCardIds,
+      ensureCardMounted: (id) => hydrateLazyCard(id),
       getLastThemeRefreshSig: () => st.lastThemeRefreshSig,
-      getThemePerfStats: () => ({ ...st.themePerfStats, dirtyOffscreenCount: st.themeCardDirtyMap.size }),
+      getThemePerfStats: () => ({
+        ...st.themePerfStats,
+        dirtyOffscreenCount: st.themeCardDirtyMap.size,
+        lazyPendingCount: Object.keys(st.lazyPendingBoxes).length
+      }),
       getPalette,
       loadPreset,
       setFullscreen,
@@ -16667,17 +16909,27 @@
     }
 
     function drawSpark(cv, pts, o) {
-      const r = cv.getBoundingClientRect();
-      const W = r.width;
-      const H = r.height;
-      if (!W || !H) return;
+      const shared = st.sharedCss;
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW;
+        H = cv._fspCssH;
+      } else {
+        const r = cv.getBoundingClientRect();
+        W = r.width;
+        H = r.height;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
+      if (!W || !H) return;
       const x = cv.getContext('2d');
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) {
+        cv.width = PW;
+        cv.height = PH;
+      }
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const shared = st.sharedCss;
       const cs = shared ? null : getComputedStyle(cv);
       const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const line = g('--line-2') || 'rgba(255,255,255,0.11)';
@@ -16838,17 +17090,27 @@
       const box = cardEl.querySelector('[data-grid]');
       if (!box || !st.m) return;
       const cv = box.querySelector('canvas');
-      const R = box.getBoundingClientRect();
-      const W = R.width;
-      const H = R.height;
+      const shared = st.sharedCss;
+      let W = 0, H = 0;
+      if (shared && cv && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW;
+        H = cv._fspCssH;
+      } else {
+        const R = box.getBoundingClientRect();
+        W = R.width;
+        H = R.height;
+        if (cv && W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       const x = cv.getContext('2d');
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) {
+        cv.width = PW;
+        cv.height = PH;
+      }
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const shared = st.sharedCss;
       const cs = shared ? null : getComputedStyle(box);
       const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const cf = gridCfg(st.tier);
@@ -17707,16 +17969,26 @@
       const cv = cardEl.querySelector('canvas[data-rp]');
       st.pg = null;
       if (!cv) return;
-      const W = cv.clientWidth;
-      const H = cv.clientHeight;
+      const shared = st.sharedCss;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW;
+        H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth;
+        H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       if (!W || !H) return;
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) {
+        cv.width = PW;
+        cv.height = PH;
+      }
       const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const shared = st.sharedCss;
       const cs = shared ? null : getComputedStyle(cardEl);
       const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const LV = [null, g('--lv1') || '#338CED', g('--lv2') || '#00A888', g('--lv3') || '#E0A028', g('--lv4') || '#E5534B'];
@@ -18512,16 +18784,26 @@
       const cv = cardEl.querySelector('canvas[data-tr]');
       st.pg = null;
       if (!cv) return;
-      const W = cv.clientWidth;
-      const H = cv.clientHeight;
+      const shared = st.sharedCss;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW;
+        H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth;
+        H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       if (!W || !H) return;
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) {
+        cv.width = PW;
+        cv.height = PH;
+      }
       const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const shared = st.sharedCss;
       const cs = shared ? null : getComputedStyle(cardEl);
       const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const { nar, x0: baseX0, FW, pw: basePw } = dims(W);
@@ -20419,7 +20701,15 @@
       const cv = inst.el.querySelector('canvas[data-fsp-v="trace"]');
       inst.pg = null;
       if (!cv) return;
-      const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const shared = inst.sharedCss;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth; H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -20428,7 +20718,6 @@
       const x = bg.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const shared = inst.sharedCss;
       const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const { x0, pw, AXH, laneH, bh, pad, lab } = laneDims(W, H), top0 = AXH + 3, bot = top0 + 4 * laneH;
       const spanSec = inst.D.spanSec || 90;
@@ -21641,7 +21930,15 @@
       const cv = inst.el.querySelector('canvas[data-fsp-v="scope"]');
       inst.scG = null;
       if (!cv || inst.tier === 'XS') return;
-      const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const shared = inst.sharedCss;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth; H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -21650,7 +21947,6 @@
       const x = scBg.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const shared = inst.sharedCss;
       const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const x0 = 40, pw = Math.max(24, W - x0 - 6);
       const spanSec = inst.D.spanSec || 90;
@@ -21744,7 +22040,15 @@
       const prevModeKey = `${inst.prevTok || ''}|${inst.prevModel || ''}`;
       inst.pg = null;
       if (!cv) return;
-      const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const shared = inst.sharedCss;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth; H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -21754,7 +22058,6 @@
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
 
-      const shared = inst.sharedCss;
       const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const list = visibleReqs();
       const tok = inst.st.tok, dim = tok ? C05_DIM[tok] : null;
@@ -22932,8 +23235,15 @@
     function drawWfall() {
       const cv = inst.el.querySelector('canvas[data-fsp-v="wfall"]');
       inst.wfG = null; if (!cv) return;
-      const rc = cv.getBoundingClientRect();
-      const W = rc.width || cv.clientWidth, H = rc.height || cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (inst.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        const rc = cv.getBoundingClientRect();
+        W = rc.width || cv.clientWidth; H = rc.height || cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -23181,8 +23491,15 @@
     function drawSpdist() {
       const cv = inst.el.querySelector('canvas[data-fsp-v="spdist"]');
       inst.spG = null; if (!cv) return;
-      const rc = cv.getBoundingClientRect();
-      const W = rc.width || cv.clientWidth, H = rc.height || cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (inst.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        const rc = cv.getBoundingClientRect();
+        W = rc.width || cv.clientWidth; H = rc.height || cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -24043,14 +24360,26 @@
 
     function ctxOf(cv, w, h) {
       const d = window.devicePixelRatio || 1;
-      cv.width = round(w * d); cv.height = round(h * d);
+      const pw = round(w * d), ph = round(h * d);
+      if (cv.width !== pw || cv.height !== ph) {
+        cv.width = pw; cv.height = ph;
+      }
       const ctx = cv.getContext('2d');
       ctx.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.clearRect(0, 0, w, h);
       return ctx;
     }
     function geometry08() {
       const { cv, mini, ld, zoom, full } = inst;
-      const w = cv.clientWidth, h = cv.clientHeight;
+      let w = 0, h = 0;
+      if (inst.themeOnly && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        w = cv._fspCssW; h = cv._fspCssH;
+      } else {
+        w = cv.clientWidth; h = cv.clientHeight;
+        if (w > 0 && h > 0) { cv._fspCssW = w; cv._fspCssH = h; }
+      }
       const maxStep = Math.max(4, ...ld.asc.map((r) => r.stepIndex), ...ld.steps.map((s) => Number(s.stepId || 0)), ...ld.events.map((e) => e.stepIndex || 0));
       const [lo, hi] = zoom || [1, maxStep];
       const inView = (s) => s >= lo && s <= hi;
@@ -24104,7 +24433,10 @@
 
     function plot08() {
       const { mini, cv, ld } = inst;
-      if (!cv || !cv.clientWidth || !cv.clientHeight) return;
+      if (!cv) return;
+      if (!inst.themeOnly || !(cv._fspCssW > 0 && cv._fspCssH > 0)) {
+        if (!cv.clientWidth || !cv.clientHeight) return;
+      }
       const g = geometry08();
       const { w, h, left, right, base, wide, points, markers, fixed, Y, threshold, lo, hi } = g;
       const shared = inst.sharedCss;
@@ -25804,10 +26136,15 @@
     const limLab = () => Math.round(state.D.limit / 1000) + 'K';
 
     function getSize() {
+      const optW = Number(options.width || options.w);
+      const optH = Number(options.height || options.h);
+      if (optW > 0 && optH > 0) {
+        return { w: Math.round(optW), h: Math.round(optH) };
+      }
       const r = el.getBoundingClientRect();
       return {
-        w: Math.round(Number(options.width || options.w) || r.width || options.initialWidth || 960),
-        h: Math.round(Number(options.height || options.h) || r.height || options.initialHeight || 480)
+        w: Math.round(optW || r.width || options.initialWidth || 960),
+        h: Math.round(optH || r.height || options.initialHeight || 480)
       };
     }
 
@@ -26222,13 +26559,24 @@
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const nar = t === 'C' || t === 'S';
       const H = tall ? 182 : (t === 'XL' ? 138 : (t === 'M' || t === 'L' ? 116 : 84));
-      cv.style.height = H + 'px';
-      const W = Math.max(140, Math.round(cv.clientWidth || (w - 22)));
+      if (!state.sharedCss || cv.style.height !== (H + 'px')) cv.style.height = H + 'px';
+      let W;
+      if (state.sharedCss && cv._fspCssW > 0) {
+        W = cv._fspCssW;
+      } else {
+        W = Math.max(140, Math.round(cv.clientWidth || (w - 22)));
+        cv._fspCssW = W;
+      }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) {
+        cv.width = PW;
+        cv.height = PH;
+      }
       const ctx = cv.getContext('2d');
       if (!ctx) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, PW, PH);
 
       const padX = 2, pw = Math.max(60, W - padX * 2);
       const capTextH = nar ? 11 : 13;
@@ -26511,10 +26859,13 @@
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const nar = t === 'C' || t === 'S';
       const H = tall ? 148 : (t === 'XL' ? 116 : (t === 'M' || t === 'L' ? 100 : 76));
-      cv.style.height = H + 'px';
-      const W = Math.max(120, Math.round(cv.clientWidth || (w - 22)));
+      if (!state.sharedCss || cv.style.height !== (H + 'px')) cv.style.height = H + 'px';
+      let W;
+      if (state.sharedCss && cv._fspCssW > 0) W = cv._fspCssW;
+      else { W = Math.max(120, Math.round(cv.clientWidth || (w - 22))); cv._fspCssW = W; }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
 
       const padX = 2, pw = Math.max(60, W - padX * 2);
@@ -26617,10 +26968,13 @@
       const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const H = tall ? 156 : (t === 'XL' ? 126 : 108);
-      cv.style.height = H + 'px';
-      const W = Math.max(160, Math.round(cv.clientWidth || (w - 22)));
+      if (!state.sharedCss || cv.style.height !== (H + 'px')) cv.style.height = H + 'px';
+      let W;
+      if (state.sharedCss && cv._fspCssW > 0) W = cv._fspCssW;
+      else { W = Math.max(160, Math.round(cv.clientWidth || (w - 22))); cv._fspCssW = W; }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       const G = { kind: 'sankey', cv, W, H, rightNodes: [], labelBoxes: [] };
       cv._geo = G; state.mg = G;
@@ -26708,9 +27062,11 @@
       const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const W = tall ? 154 : (t === 'XL' ? 128 : 104), H = tall ? 142 : (t === 'XL' ? 114 : 98);
-      cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      if (!state.sharedCss || cv.style.width !== (W + 'px')) cv.style.width = W + 'px';
+      if (!state.sharedCss || cv.style.height !== (H + 'px')) cv.style.height = H + 'px';
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       const cx = W / 2, cy = H / 2, maxR = Math.min(W, H) / 2 - 5;
       const outW = 3.5, rOut = maxR - outW / 2, inW = tall ? 14 : 11, rIn = rOut - outW / 2 - 6 - inW / 2;
@@ -27321,9 +27677,16 @@
     }
 
     function drawTreemapCanvas(cv) {
-      const W = cv.clientWidth || 600, H = cv.clientHeight || 160;
+      let W, H;
+      if (state.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth || 600; H = cv.clientHeight || 160;
+        cv._fspCssW = W; cv._fspCssH = H;
+      }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       const shared = state.sharedCss;
@@ -27377,9 +27740,16 @@
     }
 
     function drawMatrixCanvas(cv, t) {
-      const W = cv.clientWidth || 600, H = cv.clientHeight || 120;
+      let W, H;
+      if (state.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth || 600; H = cv.clientHeight || 120;
+        cv._fspCssW = W; cv._fspCssH = H;
+      }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       const shared = state.sharedCss;
@@ -27918,10 +28288,17 @@
 
     function drawTicksCanvas(cv, t) {
       if (!cv || typeof cv.getContext !== 'function') return;
-      const W = Math.round(cv.clientWidth || 600), H = Math.round(cv.clientHeight || 120);
+      let W, H;
+      if (state.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = Math.round(cv.clientWidth || 600); H = Math.round(cv.clientHeight || 120);
+        if (W > 2 && H > 2) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (W <= 2 || H <= 2) return;
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
 
@@ -28505,16 +28882,31 @@
       return { ids: sorted.map(b => b.seq * 2 + b.lane), from, to, spanSec: Math.max(0.1, to - from), items: sorted, ipcPts, renPts, ipcAvg: avg(ipcPts), ipcPeak: peak(ipcPts), renAvg: avg(renPts), renPeak: peak(renPts), spikes, reqIds };
     }
 
-    function drawHeartbeat(hbCv) {
+    function drawHeartbeat(hbCv, hbOpts = null) {
       if (!hbCv) return;
-      const r = hbCv.getBoundingClientRect();
       const d = Math.max(1, window.devicePixelRatio || 1);
-      const w = Math.round((r.width || 70) * d), h = Math.round((r.height || 18) * d);
+      const fastReuse = Boolean(state.sharedCss || hbOpts?.liveTick);
+      let cssW, cssH;
+      if (fastReuse && hbCv._fspCssW > 0 && hbCv._fspCssH > 0) {
+        cssW = hbCv._fspCssW; cssH = hbCv._fspCssH;
+      } else {
+        const r = hbCv.getBoundingClientRect();
+        cssW = r.width || 70; cssH = r.height || 18;
+        hbCv._fspCssW = cssW; hbCv._fspCssH = cssH;
+      }
+      const w = Math.round(cssW * d), h = Math.round(cssH * d);
       if (!w || !h) return;
-      hbCv.width = w; hbCv.height = h;
+      if (hbCv.width !== w || hbCv.height !== h) { hbCv.width = w; hbCv.height = h; }
       const ctx = hbCv.getContext('2d'); if (!ctx) return;
       const shared = state.sharedCss;
-      const col = (shared ? shared.get('--sea') : getComputedStyle(el).getPropertyValue('--sea').trim()) || '#51C4AE';
+      let col;
+      if (hbOpts?.liveTick && state.cachedSeaCol) {
+        col = state.cachedSeaCol;
+      } else {
+        col = (shared ? shared.get('--sea') : getComputedStyle(el).getPropertyValue('--sea').trim()) || '#51C4AE';
+        state.cachedSeaCol = col;
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, w, h);
       ctx.lineWidth = 1.25 * d; ctx.strokeStyle = col; ctx.lineJoin = 'round'; ctx.beginPath();
       for (let x = 0; x <= w; x++) {
@@ -28528,12 +28920,20 @@
 
     function drawPlot(cv) {
       if (!cv) return;
-      const r = cv.getBoundingClientRect();
       const d = Math.max(1, window.devicePixelRatio || 1);
-      const w = Math.round((r.width || 600) * d), h = Math.round((r.height || 110) * d);
+      let cssW, cssH;
+      if (state.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        cssW = cv._fspCssW; cssH = cv._fspCssH;
+      } else {
+        const r = cv.getBoundingClientRect();
+        cssW = r.width || 600; cssH = r.height || 110;
+        cv._fspCssW = cssW; cv._fspCssH = cssH;
+      }
+      const w = Math.round(cssW * d), h = Math.round(cssH * d);
       if (!w || !h) return;
-      cv.width = w; cv.height = h;
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       const shared = state.sharedCss;
       const cs = shared ? null : getComputedStyle(el);
       const C = Object.fromEntries(['ink', 'card', 'soft', 'sea', 'amber', 'red', 'line', 'line-2', 'edge', 'wash'].map(k => [k, shared ? shared.get('--' + k) : cs.getPropertyValue('--' + k).trim()]));
@@ -28940,7 +29340,7 @@
       tickLive(pulse) {
         state.beat = (state.beat + 0.045) % 1;
         const hbCv = el.querySelector('canvas.fsp-hb');
-        if (hbCv) drawHeartbeat(hbCv);
+        if (hbCv) drawHeartbeat(hbCv, { liveTick: true });
         const pg = state.plotGeo;
         if (pg && pg.cv && !pg.cv.hidden && pg.points && pg.points.length) {
           const ctx = pg.cv.getContext('2d');
@@ -30529,8 +30929,14 @@
         cv._hit = null;
         const agName = cv.getAttribute('data-ag-name');
         const ag = st.ledger.agents.find((a) => a.name === agName) || st.ledger.agents[0];
-        const cssW = parseFloat(cv.style.width) || (cv.getBoundingClientRect ? cv.getBoundingClientRect().width : 0) || 52;
-        const cssH = parseFloat(cv.style.height) || (cv.getBoundingClientRect ? cv.getBoundingClientRect().height : 0) || 14;
+        let cssW, cssH;
+        if (st.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+          cssW = cv._fspCssW; cssH = cv._fspCssH;
+        } else {
+          cssW = parseFloat(cv.style.width) || (cv.getBoundingClientRect ? cv.getBoundingClientRect().width : 0) || 52;
+          cssH = parseFloat(cv.style.height) || (cv.getBoundingClientRect ? cv.getBoundingClientRect().height : 0) || 14;
+          cv._fspCssW = cssW; cv._fspCssH = cssH;
+        }
         const bw = Math.max(1, Math.round(cssW * dpr));
         const bh = Math.max(1, Math.round(cssH * dpr));
         if (cv.width !== bw || cv.height !== bh) {

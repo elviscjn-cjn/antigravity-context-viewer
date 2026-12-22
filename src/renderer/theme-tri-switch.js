@@ -770,6 +770,35 @@
       .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 44px; background: var(--track-bg);
         box-shadow: var(--track-shadow-in), var(--track-shadow-out); border: 1px solid var(--track-border); cursor: pointer; outline: none; box-sizing: border-box;
         transition: background-color 150ms ease, border-color 150ms ease, backdrop-filter 150ms ease, -webkit-backdrop-filter 150ms ease, box-shadow 150ms ease; }
+      .track::after {
+        content: "";
+        position: absolute;
+        inset: -1px;
+        border-radius: 44px;
+        pointer-events: none;
+        opacity: 0;
+        border: 3px solid var(--accent-hex, #338CED);
+        transform: scale(0.985);
+        transition: opacity 110ms ease, transform 140ms cubic-bezier(.22,1,.36,1);
+      }
+      :host([data-syncing="true"]) .track::after {
+        opacity: 0.76;
+        transform: scale(1);
+        animation: agTriSyncPulse 0.72s ease-in-out infinite;
+      }
+      :host([data-syncing="true"]) .bloom::before,
+      :host([data-syncing="true"]) .halo::before,
+      :host([data-syncing="true"]) .crisp::before,
+      :host([data-syncing="true"]) .reflect::before {
+        animation-duration: 0.85s;
+      }
+      :host([data-syncing="true"]) .body {
+        transform: scale(0.96);
+      }
+      @keyframes agTriSyncPulse {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 0.92; }
+      }
       :host([data-dynbg-thinking="true"]) .track,
       :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .track {
         background: rgba(255, 255, 255, 0.09) !important;
@@ -858,8 +887,8 @@
         to { transform: rotate(360deg); }
       }
       @media (prefers-reduced-motion: reduce) {
-        .bloom::before, .halo::before, .crisp::before, .reflect::before { animation: none !important; will-change: auto; }
-        .anchor, .anchor[data-css-glide="true"], .track, .body, .stop-hint { transition: none !important; transition-duration: 0ms !important; }
+        .bloom::before, .halo::before, .crisp::before, .reflect::before, .track::after { animation: none !important; will-change: auto; }
+        .anchor, .anchor[data-css-glide="true"], .track, .track::after, .body, .stop-hint { transition: none !important; transition-duration: 0ms !important; }
         .wrap.is-dragging .body,
         .wrap:not(.is-dragging) .track:active .body,
         .track:hover .stop-hint:not([data-active="true"]),
@@ -871,10 +900,12 @@
       :host([data-reduced-motion="true"]) .bloom::before,
       :host([data-reduced-motion="true"]) .halo::before,
       :host([data-reduced-motion="true"]) .crisp::before,
-      :host([data-reduced-motion="true"]) .reflect::before { animation: none !important; will-change: auto; }
+      :host([data-reduced-motion="true"]) .reflect::before,
+      :host([data-reduced-motion="true"]) .track::after { animation: none !important; will-change: auto; }
       :host([data-reduced-motion="true"]) .anchor,
       :host([data-reduced-motion="true"]) .anchor[data-css-glide="true"],
       :host([data-reduced-motion="true"]) .track,
+      :host([data-reduced-motion="true"]) .track::after,
       :host([data-reduced-motion="true"]) .body,
       :host([data-reduced-motion="true"]) .stop-hint { transition: none !important; transition-duration: 0ms !important; }
       :host([data-reduced-motion="true"]) .wrap.is-dragging .body,
@@ -950,7 +981,7 @@
       };
       setupCanvas();
 
-      const s = { progress: 0.5, mode: 'auto', animating: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
+      const s = { progress: 0.5, mode: 'auto', animating: false, syncing: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
         glowAngle: 132, glowVelocity: 0.22, rafId: 0, pending: null, suspended: false, suspendedAt: 0, applied: false, lastFrameTs: 0, lastCanvasTs: 0, lastAngleWrite: 0,
         stops: null, paletteTimer: 0, paletteRafId: 0, bootTimer: 0, blurHiddenTimer: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
         domCleanupFns: [], disposed: false, activePointerId: null, pressedStopKey: null, pointerHandledAt: -1e9,
@@ -1615,9 +1646,31 @@
         }, 0);
       }
 
+      const setSyncing = (active, targetEff = null) => {
+        if (s.disposed) return;
+        const next = Boolean(active);
+        if (s.syncing === next && !targetEff) return;
+        s.syncing = next;
+        if (next) {
+          hostEl.setAttribute('data-syncing', 'true');
+          track.setAttribute('aria-busy', 'true');
+          if (targetEff === 'light' || targetEff === 'dark') {
+            hostEl.setAttribute('data-sync-target', targetEff);
+          }
+        } else {
+          hostEl.removeAttribute('data-syncing');
+          hostEl.removeAttribute('data-sync-target');
+          track.removeAttribute('aria-busy');
+        }
+      };
+
       const disposeSwitch = () => {
         if (s.disposed) return;
         s.disposed = true;
+        s.syncing = false;
+        hostEl.removeAttribute?.('data-syncing');
+        hostEl.removeAttribute?.('data-sync-target');
+        track.removeAttribute?.('aria-busy');
         s.animating = false;
         s.dragging = false;
         setPressedStop(null);
@@ -1680,13 +1733,15 @@
           refreshHostPalette(true, nextEff);
         },
         refreshPalette: refreshHostPalette,
+        setSyncing,
         choose,
         focusOption,
         suspend,
         resume,
         isBusy: () => s.animating || s.dragging,
+        isSyncing: () => Boolean(s.syncing),
         isSuspended: () => Boolean(s.suspended),
-        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim), disposed: Boolean(s.disposed) }),
+        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), syncing: Boolean(s.syncing), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim), disposed: Boolean(s.disposed) }),
         dispose: disposeSwitch,
         destroy: disposeSwitch
       };

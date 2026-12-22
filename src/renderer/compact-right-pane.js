@@ -6751,6 +6751,9 @@
     let highlightedKey = null;
     let pinnedKey = null;
     let lastRenderSig = '';
+    let lastContentSig = '';
+    let lastAppliedTheme = '';
+    let themeInPlaceCount = 0;
     let lastContextModel = null;
     let lastQuotaModel = null;
     let lastQuotaAccountKey = '';
@@ -7607,6 +7610,47 @@
       ].join('||');
     }
 
+    function buildContentSig(ctxModel, qModel) {
+      const fullSig = buildRenderSig(ctxModel, qModel);
+      const parts = fullSig.split('||');
+      if (parts.length > 1) parts[1] = '_';
+      return parts.join('||');
+    }
+
+    function applyThemeInPlace(nextTheme) {
+      if (disposed || !rootEl || rootEl.childElementCount === 0) return false;
+      const theme = nextTheme === 'light' ? 'light' : 'dark';
+      const pal = COMPACT_PALETTE[theme];
+      setAttrIfChanged(rootEl, 'data-theme', theme);
+      try { setAttrIfChanged(mountedScrollEl, 'data-ag-theme', theme); } catch { }
+      if (typeof rootEl.querySelectorAll === 'function') {
+        const palNodes = rootEl.querySelectorAll('[data-cp-pal-key]');
+        for (let i = 0; i < palNodes.length; i++) {
+          const n = palNodes[i];
+          const pk = n.getAttribute?.('data-cp-pal-key') || '';
+          const col = pal[pk];
+          if (col && n.style) n.style.backgroundColor = col;
+        }
+        const qColorNodes = rootEl.querySelectorAll('[data-cp-q-color-dark]');
+        for (let i = 0; i < qColorNodes.length; i++) {
+          const n = qColorNodes[i];
+          const col = n.getAttribute?.(theme === 'light' ? 'data-cp-q-color-light' : 'data-cp-q-color-dark') || '';
+          const prop = n.getAttribute?.('data-cp-q-color-prop') || 'backgroundColor';
+          if (col && n.style) n.style[prop] = col;
+        }
+      }
+      if (lastContextModel && typeof lastContextModel === 'object') {
+        lastContextModel = { ...lastContextModel, theme };
+      }
+      lastAppliedTheme = theme;
+      if (lastContextModel && lastQuotaModel) {
+        lastRenderSig = buildRenderSig(lastContextModel, lastQuotaModel);
+        lastContentSig = buildContentSig(lastContextModel, lastQuotaModel);
+      }
+      themeInPlaceCount += 1;
+      return true;
+    }
+
     function render(ctxModel, qModel, renderOpts = {}) {
       if (disposed) return { mounted: false, rendered: false };
       activeDesired = true;
@@ -7668,6 +7712,7 @@
       }
 
       const sig = buildRenderSig(ctxModel, qModel);
+      const contentSig = buildContentSig(ctxModel, qModel);
       if (!renderOpts.force && sig === lastRenderSig && rootEl.childElementCount > 0) {
         if (!isNativeSlotsSnapshotUnchanged(mountedScrollEl)) {
           syncOverviewNativeSlots(mountedScrollEl);
@@ -7675,6 +7720,16 @@
         syncCooldownTickTimer(qModel);
         syncCacheWarmthTickTimer(ctxModel);
         return { mounted: true, rendered: false, skipped: true };
+      }
+      // 纯主题极性翻转（数据与结构未变）：原地更新 data-theme 与调色板颜色，0 次 DOM 重建
+      if (!renderOpts.force && contentSig === lastContentSig && rootEl.childElementCount > 0) {
+        applyThemeInPlace(theme);
+        if (!isNativeSlotsSnapshotUnchanged(mountedScrollEl)) {
+          syncOverviewNativeSlots(mountedScrollEl);
+        }
+        syncCooldownTickTimer(qModel);
+        syncCacheWarmthTickTimer(ctxModel);
+        return { mounted: true, rendered: false, skipped: true, themeInPlace: true };
       }
       syncOverviewNativeSlots(mountedScrollEl);
       if (isDocHidden(doc)) {
@@ -7703,6 +7758,8 @@
         }
       }
       lastRenderSig = sig;
+      lastContentSig = contentSig;
+      lastAppliedTheme = theme;
 
       const mk = (tag, cls, txt) => {
         const el = doc.createElement(tag);
@@ -8083,6 +8140,7 @@
         seg.style.width = `${Math.max(0.4, row.barWidthPct).toFixed(2)}%`;
         seg.style.backgroundColor = row.color;
         seg.setAttribute('data-cp-seg-key', row.key);
+        if (COMPACT_PALETTE.dark[row.key]) seg.setAttribute('data-cp-pal-key', row.key);
         seg.title = `${row.label}: ${formatTokensDisplay(row.tokens, lang)} (${formatPctDisplay(row.pctOfDenom, { lang })})`;
         seg.addEventListener('mouseenter', () => applyHighlightKey(row.key));
         seg.addEventListener('mouseleave', () => applyHighlightKey(pinnedKey));
@@ -8411,6 +8469,7 @@
 
         const sw = mk('span', 'ag-cp-sw');
         sw.style.backgroundColor = row.color;
+        if (COMPACT_PALETTE.dark[row.key]) sw.setAttribute('data-cp-pal-key', row.key);
         const hasDrill = Boolean(row.children.length > 0 || row.count > 0 || row.source);
         const isDottedCat = Boolean(
           row.key === 'mcpTools'
@@ -8475,6 +8534,7 @@
       availRow.setAttribute('data-testid', 'ag-compact-available-row');
       const availSw = mk('span', 'ag-cp-sw');
       availSw.style.backgroundColor = pal.free;
+      availSw.setAttribute('data-cp-pal-key', 'free');
       availRow.appendChild(availSw);
       availRow.appendChild(mk('span', 'ag-cp-name', copy.availableSpace));
       availRow.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(fc.windowRemainingTokens, lang, { dashWhenMissing: true })));
@@ -8492,6 +8552,7 @@
           dRow.setAttribute('data-testid', `ag-compact-deferred-${df.key}`);
           const dSw = mk('span', 'ag-cp-sw');
           dSw.style.backgroundColor = pal.deferred;
+          dSw.setAttribute('data-cp-pal-key', 'deferred');
           dRow.appendChild(dSw);
           dRow.appendChild(mk('span', 'ag-cp-name', df.label));
           dRow.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(df.tokens, lang)));
@@ -8851,11 +8912,18 @@
 
           const pctLabel = w.toneText ? `${w.pctText} ${w.toneText}` : w.pctText;
           const pctEl = mk('span', `ag-cp-q-pct is-${w.tone}`, pctLabel);
-          const resolvedBarColor = w.barColors
-            ? (w.barColors[theme] || w.barColor)
-            : (w.barColor || (w.tone === 'bad' ? pal.bad : (w.tone === 'warn' ? pal.warn : (w.tone === 'ok' ? pal.ok : pal.other))));
+          const resolvedBarColorDark = w.barColors
+            ? (w.barColors.dark || w.barColor)
+            : (w.barColor || (w.tone === 'bad' ? COMPACT_PALETTE.dark.bad : (w.tone === 'warn' ? COMPACT_PALETTE.dark.warn : (w.tone === 'ok' ? COMPACT_PALETTE.dark.ok : COMPACT_PALETTE.dark.other))));
+          const resolvedBarColorLight = w.barColors
+            ? (w.barColors.light || w.barColor)
+            : (w.barColor || (w.tone === 'bad' ? COMPACT_PALETTE.light.bad : (w.tone === 'warn' ? COMPACT_PALETTE.light.warn : (w.tone === 'ok' ? COMPACT_PALETTE.light.ok : COMPACT_PALETTE.light.other))));
+          const resolvedBarColor = theme === 'light' ? resolvedBarColorLight : resolvedBarColorDark;
           if (w.hasData && resolvedBarColor) {
             pctEl.style.color = resolvedBarColor;
+            pctEl.setAttribute('data-cp-q-color-dark', resolvedBarColorDark);
+            pctEl.setAttribute('data-cp-q-color-light', resolvedBarColorLight);
+            pctEl.setAttribute('data-cp-q-color-prop', 'color');
           }
           head.appendChild(pctEl);
           row.appendChild(head);
@@ -8875,6 +8943,9 @@
             fill.style.width = `${seg.fillPct}%`;
             if (seg.fillPct > 0 && resolvedBarColor) {
               fill.style.backgroundColor = resolvedBarColor;
+              fill.setAttribute('data-cp-q-color-dark', resolvedBarColorDark);
+              fill.setAttribute('data-cp-q-color-light', resolvedBarColorLight);
+              fill.setAttribute('data-cp-q-color-prop', 'backgroundColor');
             }
             cell.appendChild(fill);
             cellsBox.appendChild(cell);
@@ -9050,6 +9121,8 @@
       highlightedKey = null;
       pinnedKey = null;
       lastRenderSig = '';
+      lastContentSig = '';
+      lastAppliedTheme = '';
       lastQuotaAccountKey = '';
       lastQuotaWindowCycles.clear();
       if (mountedScrollEl) {
@@ -9079,6 +9152,8 @@
         trackedListenerCount: activeListeners.size,
         remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null || cooldownTickTimer || cacheWarmthTickTimer || kernelXrayTickTimer),
         instanceCount: doc?.querySelectorAll ? doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length : 0,
+        themeInPlaceCount,
+        lastAppliedTheme,
         lastContextModel,
         lastQuotaModel
       };
@@ -9086,6 +9161,7 @@
 
     return {
       render,
+      setTheme: applyThemeInPlace,
       ensureRootMounted,
       nudgeRemount: scheduleFastRemountBurst,
       openContextItem: openContextFileItem,

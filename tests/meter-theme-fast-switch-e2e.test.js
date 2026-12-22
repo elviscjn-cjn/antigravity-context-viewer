@@ -531,6 +531,9 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
           attentionColor: attChip ? getComputedStyle(attChip).color : '',
           sliderMode: menuBarThemeSwitch.host.getAttribute('data-mode'),
           sliderEff: menuBarThemeSwitch.host.getAttribute('data-effective'),
+          sliderSyncing: menuBarThemeSwitch.host.getAttribute('data-syncing') === 'true',
+          sliderAriaBusy: menuBarThemeSwitch.host.shadowRoot?.querySelector('.track')?.getAttribute('aria-busy') === 'true',
+          fspThemeSyncing: fspRoot?.getAttribute('data-theme-syncing') === 'true',
           sliderTrackVar: menuBarThemeSwitch.host.style.getPropertyValue('--track-bg'),
           sliderState: menuBarThemeSwitch.getState(),
           trackBoxShadow,
@@ -750,6 +753,9 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   assert.equal(atomicRes.preFlipSnap.sidebarFilterTheme, 'dark', 'ZERO plugin-ahead tearing: sidebar status filter bar must stay dark before host flips');
   assert.equal(atomicRes.preFlipSnap.hasWash, false, 'ZERO muddy grey wash overlay during click switch');
   assert.equal(atomicRes.preFlipSnap.sliderMode, 'light', 'Topbar slider must already respond at t=0ms');
+  assert.equal(atomicRes.preFlipSnap.sliderSyncing, true, 'Topbar slider must immediately show data-syncing="true" feedback during host sync hold');
+  assert.equal(atomicRes.preFlipSnap.sliderAriaBusy, true, 'Topbar slider track must expose aria-busy="true" while syncing');
+  assert.equal(atomicRes.preFlipSnap.fspThemeSyncing, true, 'Full Workbench must immediately show subtle top sync feedback bar while waiting for host flip');
   assert.equal(atomicRes.preFlipSnap.hasFocusRing, false, 'Mouse click must NOT show focus ring');
   assert.ok(
     atomicRes.commitDeltaAfterHostFlipMs >= -2 && atomicRes.commitDeltaAfterHostFlipMs <= 35,
@@ -757,6 +763,8 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   );
   assert.ok(atomicRes.settleElapsedMs >= 0 && atomicRes.settleElapsedMs <= 300, `End-to-end atomic switch settle must be <=300ms (got ${atomicRes.settleElapsedMs.toFixed(1)}ms)`);
   assert.equal(atomicRes.commitSnap.hostAccent, '#3274f6', 'Atomic commit must immediately set Light accent #3274f6');
+  assert.equal(atomicRes.commitSnap.sliderSyncing, false, 'Topbar slider syncing feedback must clear immediately on atomic commit');
+  assert.equal(atomicRes.commitSnap.fspThemeSyncing, false, 'Full Workbench syncing hairline must clear immediately on atomic commit');
   assert.equal(atomicRes.commitSnap.attentionColor, 'rgb(185, 28, 28)', 'Attention chip text must flip atomically to light-mode #b91c1c');
   assert.equal(atomicRes.settleSnap.hasWash, false);
   assert.equal(atomicRes.settleSnap.hasFocusRing, false);

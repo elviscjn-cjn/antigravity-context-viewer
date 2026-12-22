@@ -1451,3 +1451,198 @@ test('Phase 5 (Real Topbar Slider Async Pipeline): deferHeavy -> async writeHost
   assert.equal(result.flow3.innerHtmlSets, 0, 'Post-settle independent <head> preset mutation must trigger 0 DOM rebuilds');
   assert.equal(result.flow3.hostBg, '#002b36', 'Post-settle independent <head> preset mutation must commit Solarized Dark background');
 });
+
+test('Phase 6 (Wide 1280px Full Workbench Viewport Lazy Mount + Zero-Reflow redrawTheme + Scroll Hydration)', { timeout: 90000 }, async (t) => {
+  const browser = findBrowserExecutable().path;
+  if (!browser) { t.skip('No local Chromium browser executable'); return; }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-theme-wide-lazy-'));
+  t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } });
+
+  const templateSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'template.html'), 'utf8');
+  const stylesSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
+  const colorsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8').replace('/* @INSERT_PANEL_LOCALES */ {}', '{}');
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  const fspHtml = templateSrc
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
+    .replace(/<\/div>\s*$/, '');
+
+  const nowMs = Date.now(), baseTs = nowMs - 1800000;
+  const calls = Array.from({ length: 180 }, (_, k) => ({
+    callId: `wreq-${k + 1}`, stepIndex: (k + 1) * 2, turnIndex: Math.ceil((k + 1) / 10),
+    timestamp: baseTs + k * 2000, model: k % 2 ? 'claude-sonnet-4-6' : 'gemini-2.5-pro',
+    inputTokens: 5000 + (k % 5) * 800, cacheReadTokens: 24000, outputTokens: 900, thinkingTokens: 300,
+    contextWindowTokens: 38000 + k * 400, ttftSec: 0.5, streamingSec: 1.4, durationSec: 2.2, streamingTps: 62,
+    status: 'completed', agentRole: k % 4 === 0 ? 'subagent' : 'main',
+    subagentRole: k % 4 === 0 ? ['explorer', 'architect'][k % 2] : null
+  }));
+  const payload = {
+    timeline: {
+      cascadeId: 'wide-lazy-12', sessionTitle: 'Wide 1280px Lazy Bench',
+      turns: Array.from({ length: 18 }, (_, ti) => ({ turnIndex: ti + 1, stepIndex: (ti + 1) * 20, userSummary: `T${ti + 1}`, calls: calls.slice(ti * 10, (ti + 1) * 10) })),
+      contextFromDb: { source: 'host_db', usedTokens: 110000, maxTokens: 512000, groups: [{ key: 'system', label: 'System', tokens: 16000 }, { key: 'dialogue', label: 'Dialogue', tokens: 94000 }] },
+      contextChangeEvents: [{ stepIndex: 40, type: 'compaction', summary: 'C1', deltaTokens: 12000, tokensSaved: 20000 }],
+      fileActivities: Array.from({ length: 8 }, (_, k) => ({ path: `src/f${k}.js`, basename: `f${k}.js`, primaryKind: 'write', readCount: 2, writeCount: 2, totalCount: 4, addedLines: 20, removedLines: 5, lastStepIndex: k * 20 })),
+      commandExecutions: Array.from({ length: 8 }, (_, k) => ({ id: `cmd-${k}`, stepIndex: k * 20, program: 'node', command: `node t${k}.js`, exitCode: 0, status: 'completed', durationSec: 1.2, timestamp: baseTs + k * 5000 }))
+    },
+    ipcLatencyMs: 2.0,
+    latest: { cascadeId: 'wide-lazy-12', tokens: 110000, maxTokens: 512000, model: 'claude-sonnet-4-6', isStreaming: false }
+  };
+
+  const server = http.createServer((req, res) => {
+    const map = { '/core.js': coreSrc, '/i18n.js': i18nSrc, '/fsp.js': fspSrc };
+    if (map[req.url]) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(map[req.url]);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><html data-theme="dark"><head><style>html,body{margin:0;padding:0;background:#181818;color:#f4f4f5;overflow:hidden}#host-wrap{width:1280px;height:780px;overflow:auto}</style></head><body data-fixture="ready"><div id="host-wrap"></div><script src="/core.js"></script><script src="/i18n.js"></script><script src="/fsp.js"></script></body></html>');
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  const proc = spawn(browser, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--disable-background-networking', '--disable-extensions', '--disable-sync',
+    '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--window-size=1280,780', `${origin}/`
+  ], { stdio: 'ignore', windowsHide: true });
+  let cdp;
+  const closed = new Promise(resolve => proc.once('close', resolve));
+  t.after(async () => {
+    if (cdp) { try { await Promise.race([closed, cdp.send('Browser.close').catch(() => {})]); } catch { } cdp.close(); }
+    if (proc.pid && proc.exitCode === null && proc.signalCode === null) proc.kill();
+    proc.unref();
+  });
+
+  const deadline = Date.now() + 15000;
+  while (!cdp && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 75));
+    try {
+      const port = Number(fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      if (!port) continue;
+      const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1500) })).json();
+      const tab = tabs.find(e => e.type === 'page' && e.url === `${origin}/`);
+      if (tab) cdp = new CdpClient(tab.webSocketDebuggerUrl);
+    } catch { }
+  }
+  assert.ok(cdp, 'Chromium DevTools target must attach');
+  await cdp.connect();
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  await waitForPageReady(cdp, 'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel)', 25000);
+
+  const res = await cdp.evaluate(`(async () => {
+    const hostWrap = document.getElementById('host-wrap');
+    const host = document.createElement('div');
+    host.id = 'ag-wide-host';
+    host.setAttribute('data-theme', 'dark');
+    host.style.cssText = 'display:block;width:100%;min-height:100%;';
+    hostWrap.appendChild(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const styleEl = document.createElement('style');
+    styleEl.textContent = ${JSON.stringify(stylesSrc + '\n:host{display:block!important;width:100%!important;height:auto!important;margin:0!important;}#panel{width:100%!important;max-width:none!important;min-width:0!important;}#fsp-root{width:100%;}')};
+    shadow.appendChild(styleEl);
+    const panelEl = document.createElement('div');
+    panelEl.id = 'panel';
+    panelEl.innerHTML = ${JSON.stringify(fspHtml)};
+    shadow.appendChild(panelEl);
+
+    const state = { disposed: false };
+    const el = (id) => shadow.getElementById(id);
+    const panelOpen = true;
+    let fullSessionPanelCtrl = window.__AGFullSessionPanel.createFullSessionPanelController({
+      getShadowRoot: () => shadow, getHostEl: () => host, getPanelEl: () => hostWrap,
+      t: (k, v) => t(k, v), getLang: () => 'zh-CN',
+      isLightTheme: () => host.getAttribute('data-theme') === 'light',
+      isRtl: () => false, onTriggerRescan: () => {}, onPersistLayout: () => {}
+    });
+    fullSessionPanelCtrl.mount();
+    fullSessionPanelCtrl.updateData(${JSON.stringify(payload)});
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const initialPerf = fullSessionPanelCtrl.getThemePerfStats();
+    const initialTier = fullSessionPanelCtrl.getState().tier;
+    const initialPendingIds = Array.from(shadow.querySelectorAll('.fsp-card[data-fsp-lazy="pending"]')).map(c => c.getAttribute('data-fsp-id'));
+
+    ${colorsSrc}
+    currentThemeMode = 'dark';
+    warmBuiltinThemeTokenCache();
+
+    // Instrument Element.prototype.getBoundingClientRect + innerHTML during pure theme flips
+    let gbrCalls = 0;
+    const origGbr = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function(...a) { gbrCalls += 1; return origGbr.apply(this, a); };
+    let innerHtmlSets = 0;
+    const origInnerDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    Object.defineProperty(Element.prototype, 'innerHTML', {
+      get: origInnerDesc.get,
+      set(v) { innerHtmlSets += 1; return origInnerDesc.set.call(this, v); }
+    });
+
+    const flipMs = [];
+    for (let i = 0; i < 6; i++) {
+      const target = i % 2 === 0 ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', target);
+      currentThemeMode = target;
+      const t0 = performance.now();
+      applyTheme({ deferHeavy: false, atomicCommit: true, effectiveOverride: target });
+      flipMs.push(+(performance.now() - t0).toFixed(2));
+      await new Promise(r => requestAnimationFrame(r));
+    }
+    const gbrDuring6Flips = gbrCalls;
+    const rebuildsDuring6Flips = innerHtmlSets;
+    Element.prototype.getBoundingClientRect = origGbr;
+    Object.defineProperty(Element.prototype, 'innerHTML', origInnerDesc);
+
+    const cardsAllFinalDark = Array.from(shadow.querySelectorAll('.fsp-card')).every(c => c.classList.contains('th-dark') && !c.classList.contains('th-light'));
+
+    // Scroll to bottom -> lazy offscreen cards must hydrate into full ProtoCards automatically
+    hostWrap.scrollTop = hostWrap.scrollHeight;
+    hostWrap.dispatchEvent(new Event('scroll'));
+    await new Promise(r => setTimeout(r, 120));
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const afterScrollPerf = fullSessionPanelCtrl.getThemePerfStats();
+    const remainingPending = shadow.querySelectorAll('.fsp-card[data-fsp-lazy="pending"]').length;
+    const bottomCardProto = Boolean(shadow.querySelector('#fsp-card-command-audit[data-fsp-proto="1"]'));
+
+    return {
+      initialTier,
+      initialPerf,
+      initialPendingIds,
+      flipMs,
+      gbrDuring6Flips,
+      rebuildsDuring6Flips,
+      cardsAllFinalDark,
+      afterScrollPerf,
+      remainingPending,
+      bottomCardProto
+    };
+  })()`);
+
+  console.log('[PHASE6-WIDE-LAZY-ZERO-REFLOW]', JSON.stringify({
+    tier: res.initialTier,
+    initialPendingIds: res.initialPendingIds,
+    flipMs: res.flipMs,
+    gbrDuring6Flips: res.gbrDuring6Flips,
+    rebuildsDuring6Flips: res.rebuildsDuring6Flips,
+    lazyDeferredMounts: res.afterScrollPerf.lazyDeferredMounts,
+    lazyHydratedMounts: res.afterScrollPerf.lazyHydratedMounts,
+    remainingPending: res.remainingPending,
+    bottomCardProto: res.bottomCardProto
+  }));
+
+  assert.equal(res.initialTier, 'L', `Wide 1280px workbench must layout in L tier, got ${res.initialTier}`);
+  assert.ok(res.initialPendingIds.length >= 3, `Wide 1280px workbench must lazy-defer >=3 offscreen cards on initial mount, got ${JSON.stringify(res.initialPendingIds)}`);
+  assert.equal(res.rebuildsDuring6Flips, 0, `6 pure theme flips must cause 0 innerHTML rebuilds, got ${res.rebuildsDuring6Flips}`);
+  assert.equal(res.gbrDuring6Flips, 0, `6 pure theme flips across 1280px Full Workbench must incur strictly 0 forced getBoundingClientRect reflows (got ${res.gbrDuring6Flips})`);
+  const avgFlipMs = +(res.flipMs.reduce((a, b) => a + b, 0) / res.flipMs.length).toFixed(2);
+  assert.ok(Math.max(...res.flipMs) <= 80 && avgFlipMs <= 55, `Each atomic Full Workbench theme flip must stay fast (max<=80ms, avg<=55ms; got max=${Math.max(...res.flipMs)}ms, avg=${avgFlipMs}ms, all=${JSON.stringify(res.flipMs)})`);
+  assert.equal(res.cardsAllFinalDark, true, 'All 12 cards (including lazy shells) must stay polarity-synced');
+  assert.ok(res.afterScrollPerf.lazyHydratedMounts >= res.initialPendingIds.length, `Scrolling to bottom must hydrate all lazy cards (${JSON.stringify(res.afterScrollPerf)})`);
+  assert.equal(res.remainingPending, 0, 'Zero lazy placeholder shells may remain after scrolling to bottom');
+  assert.equal(res.bottomCardProto, true, 'Bottom offscreen card (command-audit) must mount full ProtoCard upon scroll hydration');
+});

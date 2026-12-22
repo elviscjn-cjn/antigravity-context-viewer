@@ -51169,6 +51169,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       isThemeTransitionActive = false;
       themeTransitionStartedAt = 0;
       try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
+      try { menuBarThemeSwitch?.setSyncing?.(false); } catch { }
+      try { el('fsp-root')?.removeAttribute?.('data-theme-syncing'); } catch { }
       const resP = Promise.resolve(applyMenuThemeMode(mode));
       if (pluginBefore !== targetEff) {
         commitPluginThemeAtomically({ targetMode: mode, targetEff });
@@ -51177,6 +51179,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return resP;
     }
     const transitionT0 = Date.now();
+    // t=0ms 立即给出轻量纯 GPU 同步态反馈（滑块微光加速 + 工作台顶部 2px 细条，0 灰雾遮罩、0 极性抢跑）
+    try { menuBarThemeSwitch?.setSyncing?.(true, targetEff); } catch { }
+    try {
+      const fspElNow = el('fsp-root');
+      if (fspElNow && !fspElNow.hidden) fspElNow.setAttribute('data-theme-syncing', 'true');
+    } catch { }
     // t=0ms 仅在内存中预热目标极性 L1/L2 令牌（0 DOM 写入、0 悬浮栏抢跑、0 FSP 重绘），把主线程与 GPU 全留给 Electron 宿主翻色
     try { prewarmTargetThemeTokensInMemory?.(targetEff); } catch { }
     let wakeHostFlip = null;
