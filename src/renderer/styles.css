@@ -21582,6 +21582,19 @@
     .fsp-fb[data-fsp-idle="true"] { flex-wrap: nowrap; }
     .fsp-root[data-fsp-w="sm"] .fsp-fb[data-fsp-idle="true"],
     .fsp-root[data-fsp-w="xs"] .fsp-fb[data-fsp-idle="true"] { flex-wrap: wrap; }
+    #fsp-root[data-fsp-w="sm"] .fsp-card .hd > .st,
+    #fsp-root[data-fsp-w="xs"] .fsp-card .hd > .st,
+    #fsp-root[data-fsp-w="sm"] .fsp-card .hd > .chips,
+    #fsp-root[data-fsp-w="xs"] .fsp-card .hd > .chips {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #fsp-root[data-fsp-w="sm"] .fsp-card .hd > .ib,
+    #fsp-root[data-fsp-w="xs"] .fsp-card .hd > .ib {
+      flex: none;
+    }
     .fsp-qbox {
       position: relative;
       flex: 1 1 220px;

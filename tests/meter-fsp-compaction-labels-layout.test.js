@@ -60,6 +60,8 @@ document.getElementById('fsp-styles').textContent = ${JSON.stringify(stylesCss)}
 window.runAudit = function(reqCount, compEvery, widthPx) {
   const host02 = document.getElementById('fsp-card-request-cost');
   const host03 = document.getElementById('fsp-card-trend-pulse');
+  const rootEl = document.getElementById('fsp-root');
+  if (rootEl) rootEl.setAttribute('data-fsp-w', widthPx <= 420 ? 'xs' : (widthPx <= 580 ? 'sm' : 'md'));
   host02.style.width = widthPx + 'px';
   host03.style.width = widthPx + 'px';
   host02.innerHTML = '';
@@ -125,13 +127,22 @@ window.runAudit = function(reqCount, compEvery, widthPx) {
   if (fullBtn) fullBtn.click();
   const s03Full = sample03();
 
+  const measureHdActions = (host) => {
+    const cardR = host.getBoundingClientRect();
+    return Array.from(host.querySelectorAll('.hd .ib')).map((btn) => {
+      const r = btn.getBoundingClientRect();
+      return { width: r.width, right: r.right, cardRight: cardR.right, clipped: r.right > cardR.right + 1 };
+    });
+  };
   const res = {
     c02: {
       labels: (cv02 && cv02._compLabels) || [],
-      geom: (cv02 && cv02._pulseGeom) || null
+      geom: (cv02 && cv02._pulseGeom) || null,
+      hdActions: measureHdActions(host02)
     },
     c03Auto: s03Auto,
-    c03Full: s03Full
+    c03Full: s03Full,
+    c03HdActions: measureHdActions(host03)
   };
   try { c02?.dispose?.(); } catch {}
   try { c03?.dispose?.(); } catch {}
@@ -230,11 +241,12 @@ window.runAudit = function(reqCount, compEvery, widthPx) {
 
     // 1. Dense stress test: 2,191 requests with 36 compactions at narrow 520px width
     const dense = await evalJs('window.runAudit(2191, 60, 520)');
-    assert.ok(dense.c02.geom && dense.c02.geom.topLane >= 12, 'Card 02 must reserve dedicated top annotation lane');
+    assert.ok(dense.c02.geom && dense.c02.geom.topLane >= 16, 'Card 02 must reserve dedicated 16px top annotation lane');
     assert.ok(dense.c02.labels.length > 0 && dense.c02.labels.length < 20, `Card 02 dense labels should be bounded and non-overlapping (got ${dense.c02.labels.length})`);
+    assert.ok(dense.c02.labels.some((l) => l.isSummary && l.text.includes('×36')), 'Card 02 dense must reserve and render the ×36 summary badge without dropping it');
     assertNoHorizontalOverlap(dense.c02.labels, 6, 'Card 02 dense');
     for (const lbl of dense.c02.labels) {
-      assert.ok(lbl.y2 <= dense.c02.geom.topLane, `Card 02 label "${lbl.text}" must stay strictly above bars (y2=${lbl.y2}, topLane=${dense.c02.geom.topLane})`);
+      assert.ok(lbl.y2 <= dense.c02.geom.topLane - 4, `Card 02 label "${lbl.text}" must stay strictly above top ticks & bars (y2=${lbl.y2}, topLane=${dense.c02.geom.topLane})`);
     }
     for (const bar of dense.c02.geom.bars) {
       assert.ok(bar.upY >= dense.c02.geom.topLane, `Card 02 cost bar upY=${bar.upY} must stay below topLane=${dense.c02.geom.topLane}`);
@@ -243,10 +255,18 @@ window.runAudit = function(reqCount, compEvery, widthPx) {
     for (const [modeName, s03] of [['Card 03 auto-axis dense', dense.c03Auto], ['Card 03 full-axis dense', dense.c03Full]]) {
       assert.ok(s03.geom && s03.geom.hasComp, `${modeName}: hasComp must be true`);
       assert.ok(s03.labels.length > 0 && s03.labels.length < 18, `${modeName}: labels should be bounded (got ${s03.labels.length})`);
+      assert.ok(s03.labels.some((l) => l.isSummary && l.text.includes('×36')), `${modeName}: must reserve and render ×36 summary badge`);
       assertNoHorizontalOverlap(s03.labels, 8, modeName);
       for (const lbl of s03.labels) {
-        assert.ok(lbl.y2 <= s03.geom.yLim, `${modeName}: label "${lbl.text}" y2=${lbl.y2} must stay strictly above yLim=${s03.geom.yLim} (zero bar occlusion)`);
+        assert.ok(lbl.y2 <= s03.geom.yLim - 4, `${modeName}: label "${lbl.text}" y2=${lbl.y2} must stay strictly above top ticks & yLim=${s03.geom.yLim} (zero bar occlusion)`);
       }
+    }
+
+    // 1b. Narrow 460px card header actions (.ib) must never be clipped off-screen
+    const narrow460 = await evalJs('window.runAudit(2191, 60, 460)');
+    assert.ok(narrow460.c02.hdActions.length >= 2, 'Card 02 header action buttons must exist');
+    for (const a of [...narrow460.c02.hdActions, ...narrow460.c03HdActions]) {
+      assert.equal(a.clipped, false, `Narrow 460px header action button must stay inside card bounds (right=${a.right}, cardRight=${a.cardRight})`);
     }
 
     // 2. Sparse test: 120 requests with 2 compactions at 720px width -> both labels visible cleanly

@@ -16805,6 +16805,49 @@
     return ((tier === 'FS' && w >= 900) || w >= 940) ? 4 : (w >= 700 ? 3 : (w >= 550 ? 2 : (w >= 420 ? 1 : 0)));
   }
 
+  function layoutCompactionBandLabels({ items, minX, maxX, minGap, measureWidth, summaryText }) {
+    const runPass = (limitRight) => {
+      const placed = [];
+      let omitted = 0;
+      const fits = (x1, x2) => x1 >= minX && x2 <= limitRight
+        && !placed.some((p) => !(x2 + minGap <= p.x1 || x1 >= p.x2 + minGap));
+      for (const item of items) {
+        let drew = false;
+        for (const lbl of item.candidates) {
+          const tw = Math.ceil(measureWidth(lbl));
+          let lx1 = Math.round(item.anchorX + 4);
+          let lx2 = lx1 + tw;
+          let align = 'left';
+          let drawX = lx1;
+          if (lx2 > limitRight) {
+            lx2 = Math.round(item.anchorX - 4);
+            lx1 = lx2 - tw;
+            align = 'right';
+            drawX = lx2;
+          }
+          if (fits(lx1, lx2)) {
+            placed.push({ x1: lx1, x2: lx2, align, drawX, text: lbl, isSummary: false });
+            drew = true;
+            break;
+          }
+        }
+        if (!drew) omitted += item.count || 1;
+      }
+      return { placed, omitted };
+    };
+    const fullPass = runPass(maxX);
+    if (fullPass.omitted <= 0 || !summaryText) return fullPass.placed;
+    // Reserve right-hand summary badge slot so dense sessions always show total count without overlap.
+    const badgeW = Math.ceil(measureWidth(summaryText));
+    const bx2 = maxX;
+    const bx1 = bx2 - badgeW;
+    if (bx1 < minX) return fullPass.placed;
+    const reservedLimit = bx1 - minGap;
+    const reservedPass = reservedLimit >= minX ? runPass(reservedLimit) : { placed: [], omitted: items.length };
+    reservedPass.placed.push({ x1: bx1, x2: bx2, align: 'right', drawX: bx2, text: summaryText, isSummary: true });
+    return reservedPass.placed;
+  }
+
   function mountCard02(container, liveData, opts = {}) {
     if (!container) return null;
     if (!container.id) container.id = 'fsp-card-request-cost';
@@ -17124,7 +17167,7 @@
       const n = R.length;
       const big = H >= 52;
       const hasComp = big && R.some((r) => r.comp);
-      const topLane = hasComp ? 14 : 0;
+      const topLane = hasComp ? 16 : 0;
       const x0 = big ? 52 : 38;
       const pw = Math.max(24, W - x0 - 10);
       const mid = Math.round((H + topLane) / 2);
@@ -17275,9 +17318,9 @@
       }
       const lineTopY = topLane > 0 ? topLane : 1;
       const lineAlpha = denseComp ? 0.36 : 0.55;
-      const placedRanges = [];
-      let omittedComp = 0;
-      const fitsRange = (x1, x2) => x1 >= x0 && x2 <= maxLabelRight && !placedRanges.some(([a, b]) => !(x2 + 6 <= a || x1 >= b + 6));
+      const triTopY = topLane > 0 ? topLane - 4.5 : 0;
+      const labelCenterY = Math.round((triTopY - 1) / 2);
+      const labelItems = [];
       compBuckets.forEach((b) => {
         const xx = Math.floor(barCenter(b)) + 0.5;
         x.strokeStyle = g('--t1') || '#ECECEF';
@@ -17293,8 +17336,8 @@
           x.globalAlpha = denseComp ? 0.78 : 0.92;
           x.beginPath();
           x.moveTo(xx, topLane - 1);
-          x.lineTo(xx - 2.5, topLane - 4.5);
-          x.lineTo(xx + 2.5, topLane - 4.5);
+          x.lineTo(xx - 2.5, triTopY);
+          x.lineTo(xx + 2.5, triTopY);
           x.closePath();
           x.fill();
         }
@@ -17304,44 +17347,31 @@
           const suffix = b.comps.length > 1 ? `×${b.comps.length}` : '';
           const fullTxt = `${__AG_TR__(null,"压缩 R","压缩 R","R")}${repComp.n}${suffix}`;
           const shortTxt = `R${repComp.n}${suffix}`;
-          const txt = denseComp ? shortTxt : fullTxt;
-          x.font = `400 9px ${FF}`;
-          const tw = Math.ceil(x.measureText(txt).width);
-          let lx1 = Math.round(xx + 4);
-          let lx2 = lx1 + tw;
-          let align = 'left';
-          let drawX = lx1;
-          if (lx2 > maxLabelRight) {
-            lx2 = Math.round(xx - 4);
-            lx1 = lx2 - tw;
-            align = 'right';
-            drawX = lx2;
-          }
-          if (fitsRange(lx1, lx2)) {
-            x.textAlign = align;
-            x.textBaseline = 'middle';
-            x.fillStyle = g('--t2') || '#A6A7AE';
-            x.fillText(txt, drawX, Math.round(topLane / 2) - 0.5);
-            placedRanges.push([lx1, lx2]);
-            compLabels.push({ x1: lx1, x2: lx2, y1: 1, y2: topLane - 1, text: txt });
-          } else {
-            omittedComp += b.comps.length;
-          }
+          labelItems.push({
+            anchorX: xx,
+            count: b.comps.length,
+            candidates: denseComp ? [shortTxt] : [fullTxt, shortTxt]
+          });
         }
       });
-      if (big && topLane > 0 && omittedComp > 0) {
-        const badgeTxt = `${__AG_TR__(null,"压缩 ","压缩 ","C")}×${totalCompCount}`;
+      if (big && topLane > 0 && labelItems.length) {
+        const badgeTxt = `${__AG_TR__(null,"压缩 ","压缩 ","Comp ")}×${totalCompCount}`;
         x.font = `450 9px ${FF}`;
-        const bwTxt = Math.ceil(x.measureText(badgeTxt).width);
-        const bx2 = maxLabelRight;
-        const bx1 = bx2 - bwTxt;
-        if (fitsRange(bx1, bx2)) {
-          x.textAlign = 'right';
+        const placed = layoutCompactionBandLabels({
+          items: labelItems,
+          minX: x0,
+          maxX: maxLabelRight,
+          minGap: 6,
+          measureWidth: (s) => x.measureText(s).width,
+          summaryText: badgeTxt
+        });
+        for (const p of placed) {
+          x.font = p.isSummary ? `450 9px ${FF}` : `400 9px ${FF}`;
+          x.textAlign = p.align;
           x.textBaseline = 'middle';
-          x.fillStyle = g('--t3') || '#6F7079';
-          x.fillText(badgeTxt, bx2, Math.round(topLane / 2) - 0.5);
-          placedRanges.push([bx1, bx2]);
-          compLabels.push({ x1: bx1, x2: bx2, y1: 1, y2: topLane - 1, text: badgeTxt });
+          x.fillStyle = p.isSummary ? (g('--t3') || '#6F7079') : (g('--t2') || '#A6A7AE');
+          x.fillText(p.text, p.drawX, labelCenterY);
+          compLabels.push({ x1: p.x1, x2: p.x2, y1: 1, y2: Math.max(10, Math.floor(triTopY)), text: p.text, isSummary: p.isSummary });
         }
       }
       cv._compLabels = compLabels;
@@ -18012,7 +18042,21 @@
       const AX = yAxisOf(mainVals, Boolean(singleDimKey));
       const hasComp = Boolean(!singleDimKey && n > 1 && P.some((r, idx) => r.comp && idx > 0));
       const summaryRowH = !AX.full && n ? 18 : 0;
-      const yLim = !n ? 9 : (AX.full ? (hasComp ? 24 : 21) : (hasComp ? 34 : 21));
+      const yLim = !n ? 9 : (AX.full ? (hasComp ? 24 : 21) : (hasComp ? 36 : 21));
+      const axEl03 = cardEl.querySelector('.ax');
+      const getAxSafeRight = (bandCenterY) => {
+        let maxR = x0 + pw - 2;
+        if (axEl03 && typeof cv.getBoundingClientRect === 'function') {
+          const cvR = cv.getBoundingClientRect();
+          const axRct = axEl03.getBoundingClientRect();
+          const axLocalLeft = axRct.left - cvR.left;
+          const axOverlaps = axRct.top < cvR.top + bandCenterY + 6 && axRct.bottom > cvR.top + bandCenterY - 6;
+          if (axRct.width > 0 && cvR.width > 0 && axOverlaps && axLocalLeft > x0 + 36) {
+            maxR = Math.min(maxR, Math.floor(axLocalLeft) - 6);
+          }
+        }
+        return maxR;
+      };
       const oY = H - 4 - axR;
       const tY = oY - OT - 6;
       const yb = tY - TT - 9;
@@ -18079,6 +18123,7 @@
         }
         if (n) {
           const ty = summaryRowH ? Math.round(summaryRowH / 2) + 0.5 : Math.round(yLim / 2) + 0.5;
+          const sumMaxR = getAxSafeRight(ty);
           if (singleDimKey) {
             const cat = CAT[singleDimKey];
             const col = g(cat.v) || '#338CED';
@@ -18086,7 +18131,13 @@
             x.fillRect(x0, ty - 3.5, 7, 7);
             x.textAlign = 'left';
             x.fillStyle = g('--t2') || '#A6A7AE';
-            x.fillText(t('fsp.c03.focusDimSummary', { name: cat.l, peak: tk(AX.dataMax) }), x0 + 12, ty);
+            let dimTxt = String(t('fsp.c03.focusDimSummary', { name: cat.l, peak: tk(AX.dataMax) }) || '');
+            const dimAvailW = Math.max(24, sumMaxR - (x0 + 12));
+            if (x.measureText(dimTxt).width > dimAvailW) {
+              while (dimTxt.length > 2 && x.measureText(dimTxt + '…').width > dimAvailW) dimTxt = dimTxt.slice(0, -1);
+              dimTxt += '…';
+            }
+            x.fillText(dimTxt, x0 + 12, ty);
             x.textAlign = 'right';
           } else {
             const cur = P[n - 1].ctx;
@@ -18096,7 +18147,22 @@
             hline(ty - 0.5, g('--lv4') || '#E5534B', [2, 2], 0.75, x0, x0 + 9);
             x.textAlign = 'left';
             let txPos = x0 + 14;
-            parts.forEach(([s, v]) => { x.fillStyle = g(v) || '#A6A7AE'; x.fillText(s, txPos, ty); txPos += x.measureText(s).width; });
+            for (const [rawSeg, v] of parts) {
+              const seg = String(rawSeg || '');
+              const remW = sumMaxR - txPos;
+              if (remW <= 8) break;
+              let drawSeg = seg;
+              const segW = x.measureText(drawSeg).width;
+              if (segW > remW) {
+                while (drawSeg.length > 1 && x.measureText(drawSeg + '…').width > remW) drawSeg = drawSeg.slice(0, -1);
+                x.fillStyle = g(v) || '#A6A7AE';
+                x.fillText(drawSeg + '…', txPos, ty);
+                break;
+              }
+              x.fillStyle = g(v) || '#A6A7AE';
+              x.fillText(drawSeg, txPos, ty);
+              txPos += segW;
+            }
             x.textAlign = 'right';
           }
         }
@@ -18252,21 +18318,10 @@
         const compBars = bars.filter((b) => b.comps && b.comps.length);
         const totalComp3 = compBars.reduce((acc, b) => acc + b.comps.length, 0);
         const denseComp3 = compBars.length >= 4 || (compBars.length > 1 && pw / compBars.length < 78);
-        const bandY = AX.full ? Math.round((yLim - 4) / 2) : Math.round(summaryRowH + (yLim - summaryRowH) / 2) - 0.5;
-        let maxCompRight = x0 + pw - 2;
-        const axEl = cardEl.querySelector('.ax');
-        if (axEl && typeof cv.getBoundingClientRect === 'function') {
-          const cvR = cv.getBoundingClientRect();
-          const axRct = axEl.getBoundingClientRect();
-          const axLocalLeft = axRct.left - cvR.left;
-          const axOverlapsBand = axRct.top < cvR.top + bandY + 6 && axRct.bottom > cvR.top + bandY - 6;
-          if (axRct.width > 0 && cvR.width > 0 && axOverlapsBand && axLocalLeft > x0 + 36) {
-            maxCompRight = Math.min(maxCompRight, Math.floor(axLocalLeft) - 6);
-          }
-        }
-        const placed3 = [];
-        let omitted3 = 0;
-        const fits3 = (x1, x2) => x1 >= x0 && x2 <= maxCompRight && !placed3.some(([a, b]) => !(x2 + 8 <= a || x1 >= b + 8));
+        const triTop3 = yLim - 4.5;
+        const bandY = AX.full ? Math.round((triTop3 - 1) / 2) : Math.round(summaryRowH + (triTop3 - summaryRowH) / 2);
+        const maxCompRight = getAxSafeRight(bandY);
+        const items3 = [];
         compBars.forEach((b) => {
           const rep = b.comps[b.comps.length - 1];
           const r = rep.r;
@@ -18285,8 +18340,8 @@
           x.globalAlpha = denseComp3 ? 0.78 : 0.94;
           x.beginPath();
           x.moveTo(xx, yLim - 0.5);
-          x.lineTo(xx - 2.5, yLim - 4.5);
-          x.lineTo(xx + 2.5, yLim - 4.5);
+          x.lineTo(xx - 2.5, triTop3);
+          x.lineTo(xx + 2.5, triTop3);
           x.closePath();
           x.fill();
           x.globalAlpha = 1;
@@ -18294,47 +18349,36 @@
           const longLabel = `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix} · ${tk(prev.ctx)}→${tk(r.ctx)}`;
           const midLabel = `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix}`;
           const shortLabel = `R${r.n}${suffix}`;
-          const candidates = denseComp3 ? [shortLabel] : (big ? [longLabel, midLabel, shortLabel] : [midLabel, shortLabel]);
-          x.font = `450 9px ${FF}`;
-          let drew = false;
-          for (const lbl of candidates) {
-            const tw = Math.ceil(x.measureText(lbl).width);
-            let lx1 = Math.round(xx + 4);
-            let lx2 = lx1 + tw;
-            let align = 'left';
-            let drawX = lx1;
-            if (lx2 > maxCompRight) {
-              lx2 = Math.round(xx - 4);
-              lx1 = lx2 - tw;
-              align = 'right';
-              drawX = lx2;
-            }
-            if (fits3(lx1, lx2)) {
-              x.textAlign = align;
-              x.textBaseline = 'middle';
-              x.fillStyle = g('--t2') || '#A6A7AE';
-              x.fillText(lbl, drawX, bandY);
-              placed3.push([lx1, lx2]);
-              trendCompLabels.push({ x1: lx1, x2: lx2, y1: bandY - 5, y2: bandY + 5, text: lbl });
-              drew = true;
-              break;
-            }
-          }
-          if (!drew) omitted3 += b.comps.length;
+          items3.push({
+            anchorX: xx,
+            count: b.comps.length,
+            candidates: denseComp3 ? [shortLabel] : (big ? [longLabel, midLabel, shortLabel] : [midLabel, shortLabel])
+          });
         });
-        if (omitted3 > 0) {
-          const badgeTxt = `${__AG_TR__(null,"压缩 ","压缩 ","C")}×${totalComp3}`;
+        if (items3.length) {
+          const badgeTxt = `${__AG_TR__(null,"压缩 ","压缩 ","Comp ")}×${totalComp3}`;
           x.font = `450 9px ${FF}`;
-          const bwTxt = Math.ceil(x.measureText(badgeTxt).width);
-          const bx2 = maxCompRight;
-          const bx1 = bx2 - bwTxt;
-          if (fits3(bx1, bx2)) {
-            x.textAlign = 'right';
+          const placed3 = layoutCompactionBandLabels({
+            items: items3,
+            minX: x0,
+            maxX: maxCompRight,
+            minGap: 8,
+            measureWidth: (s) => x.measureText(s).width,
+            summaryText: badgeTxt
+          });
+          for (const p of placed3) {
+            x.textAlign = p.align;
             x.textBaseline = 'middle';
-            x.fillStyle = g('--t3') || '#6F7079';
-            x.fillText(badgeTxt, bx2, bandY);
-            placed3.push([bx1, bx2]);
-            trendCompLabels.push({ x1: bx1, x2: bx2, y1: bandY - 5, y2: bandY + 5, text: badgeTxt });
+            x.fillStyle = p.isSummary ? (g('--t3') || '#6F7079') : (g('--t2') || '#A6A7AE');
+            x.fillText(p.text, p.drawX, bandY);
+            trendCompLabels.push({
+              x1: p.x1,
+              x2: p.x2,
+              y1: bandY - 4.5,
+              y2: Math.min(Math.floor(triTop3), bandY + 4.5),
+              text: p.text,
+              isSummary: p.isSummary
+            });
           }
         }
       }
@@ -27363,7 +27407,8 @@
         rawVals.forEach((v, idx) => { if (v > peakVal) { peakVal = v; peakIdx = idx; } });
         let lastTickRight10 = -Infinity;
         const lastTickX10 = visCmds.length > 0 ? Math.round(startX + (visCmds.length - 1) * sp) + barW / 2 : -Infinity;
-        const lastTickW10 = visCmds.length > 0 ? Math.ceil((`C${visCmds[visCmds.length - 1].seqNum}`).length * 5.6) : 0;
+        ctx.font = `400 8.5px ${MONO_FF}`;
+        const lastTickW10 = visCmds.length > 0 ? Math.ceil(ctx.measureText(`C${visCmds[visCmds.length - 1].seqNum}`).width) : 0;
 
         visCmds.forEach((c, i) => {
           const eff = rawVals[i], x = Math.round(startX + i * sp);
