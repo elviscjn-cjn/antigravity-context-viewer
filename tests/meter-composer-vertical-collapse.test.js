@@ -15,12 +15,17 @@ test('Track 2 static contract: main.js enforces composer 1-line min-height floor
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(
     mainSrc,
-    /\.surface-composer > \.surface-composer-card \[data-lexical-editor="true"\]\s*\{[^}]*min-height:\s*calc\(1lh \+ var\(--spacing,\s*0\.25rem\) \* 4\)/,
-    'main.js must enforce a non-!important 1-line min-height floor on main chat composer Lexical editors'
+    /\.surface-composer \[data-lexical-editor="true"\],\.surface-composer-card \[data-lexical-editor="true"\],\[data-testid="agent-input-box"\] \[data-lexical-editor="true"\]\s*\{[^}]*min-height:\s*calc\(1lh \+ var\(--spacing,\s*0\.25rem\) \* 4\)/,
+    'main.js must enforce a non-!important 1-line min-height floor on main chat composer Lexical editors without brittle direct-child coupling'
+  );
+  assert.match(
+    mainSrc,
+    /> p:only-child:empty::before\{content:"\\\\200B";display:inline-block;\}/,
+    'main.js must preserve natural 1-line paragraph height via zero-DOM-impact :empty::before fallback'
   );
   assert.doesNotMatch(
     mainSrc,
-    /\.surface-composer > \.surface-composer-card \[data-lexical-editor="true"\]\s*\{[^}]*!important/,
+    /\.surface-composer \[data-lexical-editor="true"\][^{]*\{[^}]*!important/,
     'composer min-height floor must not use !important so inline multi-line ghost expansion still works'
   );
   assert.match(
@@ -48,9 +53,11 @@ test('Real Chromium E2E: main chat composer never collapses below 1 line height 
   }
 
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'main.js'), 'utf8');
-  const cssMatch = mainSrc.match(/(\.surface-composer > \.surface-composer-card \[data-lexical-editor="true"\]\s*\{[^}]+\})/);
-  assert.ok(cssMatch, 'Expected composer min-height CSS rule in src/renderer/main.js');
-  const guardRuleCss = cssMatch[1];
+  const cssMatch = mainSrc.match(/(\.surface-composer \[data-lexical-editor="true"\],\.surface-composer-card \[data-lexical-editor="true"\],\[data-testid="agent-input-box"\] \[data-lexical-editor="true"\]\{[^}]+\})/);
+  const pEmptyMatch = mainSrc.match(/(\.surface-composer \[data-lexical-editor="true"\] > p:only-child:empty::before[^{]+\{[^}]+\})/);
+  assert.ok(cssMatch, 'Expected broadened composer min-height CSS rule in src/renderer/main.js');
+  assert.ok(pEmptyMatch, 'Expected empty paragraph :before height rule in src/renderer/main.js');
+  const guardRuleCss = cssMatch[1] + '\n' + pEmptyMatch[1].replace(/\\\\200B/g, '\\200B');
 
   const html = `<!doctype html><html><head><style>
     :root { --spacing: 0.25rem; }
@@ -86,6 +93,14 @@ test('Real Chromium E2E: main chat composer never collapses below 1 line height 
             </div>
           </div>
           <div id="ft-main" class="agy-composer-footer">+ Gemini Neon</div>
+        </div>
+      </div>
+
+      <!-- Nested wrapper without direct-child .surface-composer-card (must STILL stay protected) -->
+      <div data-testid="agent-input-box" style="margin-top:24px;">
+        <div class="extra-host-wrapper">
+          <div id="ed-nested" contenteditable="true" data-lexical-editor="true"
+               class="max-h-300 overflow-y-auto leading-6 p-2"><p></p></div>
         </div>
       </div>
 
@@ -162,7 +177,12 @@ test('Real Chromium E2E: main chat composer never collapses below 1 line height 
       ed.style.removeProperty('min-height');
       const sAfterRestore = snap();
       const inlineH = Math.round(inlineEd.getBoundingClientRect().height);
-      return { sNormal, sCollapsedDom, sMultiline, sInlineExpanded, sAfterRestore, inlineH };
+      const nestedH = Math.round(document.getElementById('ed-nested').getBoundingClientRect().height);
+      const emptyDivCollapsed = (() => {
+        ed.innerHTML = '';
+        return Math.round(ed.getBoundingClientRect().height);
+      })();
+      return { sNormal, sCollapsedDom, sMultiline, sInlineExpanded, sAfterRestore, inlineH, nestedH, emptyDivCollapsed };
     })()`
   });
   assert.ok(!r.exceptionDetails, `Unexpected browser exception: ${JSON.stringify(r.exceptionDetails)}`);
@@ -176,6 +196,8 @@ test('Real Chromium E2E: main chat composer never collapses below 1 line height 
   assert.equal(res.sAfterRestore.edH, 40, 'Removing inline min-height must safely fall back to 40px floor');
   assert.equal(res.sAfterRestore.overlap, false, 'No overlap after restoring inline min-height');
   assert.equal(res.inlineH, 8, 'Non-composer compact inline editor must NOT be forced to 40px');
+  assert.equal(res.nestedH, 40, 'Nested wrapper composer without direct-child .surface-composer-card must stay 40px');
+  assert.equal(res.emptyDivCollapsed, 40, 'Completely empty editor div must still stay >= 40px');
 });
 
 test('Real Chromium Full-Bundle E2E: exact 8-step repro sequence (Full -> Compact -> Overview -> Studio -> Side Panel -> Conv Switch without data-session-id -> Return -> Side Panel Collapse) keeps studio overlay intact, releases inert immediately, and prevents composer vertical collapse', { timeout: 60000 }, async (t) => {
@@ -392,6 +414,7 @@ test('Real Chromium Full-Bundle E2E: exact 8-step repro sequence (Full -> Compac
         cvHidden: cv.getAttribute('data-om-session-chat-hidden'),
         cvInert: cv.hasAttribute('inert'),
         hostHidden: host?.hidden ?? true,
+        hostHoverCarrier: host?.getAttribute('data-compact-hover-carrier'),
         hostDock: host?.getAttribute('data-dock'),
         hostStudio: host?.getAttribute('data-studio-stage-overlay'),
         hostW: Math.round(hr.width),
@@ -468,6 +491,8 @@ test('Real Chromium Full-Bundle E2E: exact 8-step repro sequence (Full -> Compac
 
   assert.equal(result.sConv2.edH, 40, 'Conv 2 composer must stay 40px after switch even if empty <p> lost <br>');
   assert.equal(result.sConv2.overlap, false, 'Conv 2 placeholder must never overlap footer');
+  assert.equal(result.sConv2.hostStudio, null, 'Exiting studio back to compact mode must clear data-studio-stage-overlay');
+  assert.equal(result.sConv2.hostW, 0, 'Exiting studio back to compact mode must leave 0px overlay footprint over conversation');
   assert.equal(result.sAfterSideCollapse.edH, 40, 'Conv 1 composer must stay 40px after side-panel collapse');
   assert.equal(result.sAfterSideCollapse.overlap, false, 'Conv 1 placeholder must never overlap footer after side-panel collapse');
   assert.equal(result.sAfterSideCollapse.cvInert, false);

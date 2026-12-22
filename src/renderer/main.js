@@ -7002,8 +7002,9 @@
         '[class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] button,[class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] [role="button"]{flex-shrink:0 !important;white-space:nowrap !important;}',
         /* 并排单插件态折叠空置的 46px 宿主原生标签条，使插件顶栏直接上提至 0..46px 与主会话顶栏齐平 */
         '[data-ag-aux-split-single="true"] > [data-side-panel-strip]{display:none !important;height:0 !important;min-height:0 !important;border:0 !important;padding:0 !important;margin:0 !important;overflow:hidden !important;}',
-        /* 保护主聊天 Lexical 编辑器最低保持单行+内边距高度（非 !important，不干扰多行自动撑高与预测幽灵内联 min-height），根治侧栏/工作台切换后空段落塌缩导致占位符与底部工具栏重叠 */
-        '.surface-composer > .surface-composer-card [data-lexical-editor="true"]{min-height:2.5rem;min-height:calc(var(--tw-leading,1.5rem) + var(--spacing,0.25rem) * 4);min-height:calc(1lh + var(--spacing,0.25rem) * 4);}'
+        /* 保护主聊天 Lexical 编辑器最低保持单行+内边距高度（非 !important，不干扰多行自动撑高与预测幽灵内联 min-height），并为空段落补足零宽度行高占位，根治侧栏/工作台切换后空段落塌缩导致占位符与底部工具栏重叠 */
+        '.surface-composer [data-lexical-editor="true"],.surface-composer-card [data-lexical-editor="true"],[data-testid="agent-input-box"] [data-lexical-editor="true"]{min-height:2.5rem;min-height:calc(var(--tw-leading,1.5rem) + var(--spacing,0.25rem) * 4);min-height:calc(1lh + var(--spacing,0.25rem) * 4);}',
+        '.surface-composer [data-lexical-editor="true"] > p:only-child:empty::before,.surface-composer-card [data-lexical-editor="true"] > p:only-child:empty::before,[data-testid="agent-input-box"] [data-lexical-editor="true"] > p:only-child:empty::before{content:"\\200B";display:inline-block;}'
       ].join('\n');
       document.head.appendChild(st);
       try { markHostTopRightControlWrappers({ skipEnsureStyles: true }); } catch { }
@@ -14787,10 +14788,18 @@
         st.id = 'ag-csb-host-styles';
       }
       const csbScopedCss = `
-        .surface-composer > .surface-composer-card [data-lexical-editor="true"] {
+        .surface-composer [data-lexical-editor="true"],
+        .surface-composer-card [data-lexical-editor="true"],
+        [data-testid="agent-input-box"] [data-lexical-editor="true"] {
           min-height: 2.5rem;
           min-height: calc(var(--tw-leading, 1.5rem) + var(--spacing, 0.25rem) * 4);
           min-height: calc(1lh + var(--spacing, 0.25rem) * 4);
+        }
+        .surface-composer [data-lexical-editor="true"] > p:only-child:empty::before,
+        .surface-composer-card [data-lexical-editor="true"] > p:only-child:empty::before,
+        [data-testid="agent-input-box"] [data-lexical-editor="true"] > p:only-child:empty::before {
+          content: "\\200B";
+          display: inline-block;
         }
         #composer-status-bar {
           display: flex !important;
@@ -16342,11 +16351,14 @@
         try { document.body.appendChild(host); } catch { }
       }
       if (isStudioStageOverlay) {
+        host.setAttribute('data-studio-stage-overlay', 'true');
+        host.setAttribute('data-display-mode', 'full');
         host.setAttribute('data-dock', 'page');
         syncPageDockGeometry();
         ensurePageDockLayoutObserver();
       } else {
         host.setAttribute('data-compact-full-overlay', 'true');
+        host.setAttribute('data-display-mode', 'full');
         host.setAttribute('data-dock', 'aux');
       }
       host.hidden = false;
@@ -62813,6 +62825,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (geom) syncPageDockGeometry(geom);
     } else if (activeSessionViewTab !== 'chat') {
       renderSessionViewPane(activeSessionViewTab, { force: false });
+    } else if (!studioSessionActive) {
+      if (anchor?.convView?.getAttribute?.('data-om-session-chat-hidden') === 'true'
+        || anchor?.convView?.hasAttribute?.('inert')
+        || sessionViewHiddenConvEl
+        || pageDockHiddenConvEl) {
+        clearSessionViewsChatOverlayState(anchor?.convView || sessionViewHiddenConvEl || pageDockHiddenConvEl);
+        sessionViewHiddenConvEl = null;
+        pageDockHiddenConvEl = null;
+      }
     }
   }
 
