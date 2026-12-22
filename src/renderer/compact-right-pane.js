@@ -5155,7 +5155,9 @@
       gap: 6px;
       flex-shrink: 0;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn {
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn,
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:focus,
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:focus-visible {
       appearance: none;
       display: inline-flex;
       align-items: center;
@@ -5163,25 +5165,36 @@
       height: 22px;
       padding: 0 8px;
       border-radius: 6px;
-      border: 1px solid var(--ag-cp-border);
-      background: var(--ag-cp-ac-pill-bg);
-      color: var(--ag-cp-text);
+      border: 1px solid var(--ag-cp-border) !important;
+      background: var(--ag-cp-ac-pill-bg) !important;
+      color: var(--ag-cp-text) !important;
       font: inherit;
       font-size: 11px;
       font-weight: 400;
       line-height: 1;
       cursor: pointer;
       white-space: nowrap;
+      outline: none !important;
+      box-shadow: none !important;
       transition: background-color 120ms ease, border-color 120ms ease;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover,
-    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:focus-visible {
-      border-color: rgba(91, 147, 248, 0.55);
-      background: rgba(91, 147, 248, 0.14);
-      outline: none;
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover {
+      border-color: var(--ag-cp-border) !important;
+      background: rgba(255, 255, 255, 0.08) !important;
+      color: var(--ag-cp-text) !important;
+      outline: none !important;
+      box-shadow: none !important;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:active {
-      background: rgba(91, 147, 248, 0.22);
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:active,
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover:active {
+      border-color: var(--ag-cp-border) !important;
+      background: var(--ag-cp-ac-pill-bg) !important;
+      color: var(--ag-cp-text) !important;
+      outline: none !important;
+      box-shadow: none !important;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn:hover {
+      background: rgba(24, 24, 27, 0.08) !important;
     }
     #${COMPACT_ROOT_ID} .ag-cp-collapsed-pct {
       font-size: 11.5px;
@@ -6039,17 +6052,43 @@
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-pool-tag {
       color: #ea580c;
     }
-    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full {
-      color: #338ced;
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full,
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:focus,
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:focus-visible,
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:active,
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:hover:active {
+      color: var(--foreground, #ececee) !important;
       font-size: 11.5px;
       padding: 0 7px;
-      background: rgba(51, 140, 237, 0.12);
-      border: 1px solid rgba(51, 140, 237, 0.28);
+      background: rgba(255, 255, 255, 0.05) !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      outline: none !important;
+      box-shadow: none !important;
     }
-    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full {
-      color: #2563eb;
-      background: rgba(37, 99, 235, 0.10);
-      border-color: rgba(37, 99, 235, 0.25);
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:hover {
+      color: var(--foreground, #ececee) !important;
+      background: rgba(255, 255, 255, 0.08) !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
+      outline: none !important;
+      box-shadow: none !important;
+    }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full,
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:focus,
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:focus-visible,
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:active,
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:hover:active {
+      color: #18181b !important;
+      background: rgba(24, 24, 27, 0.045) !important;
+      border: 1px solid rgba(24, 24, 27, 0.14) !important;
+      outline: none !important;
+      box-shadow: none !important;
+    }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:hover {
+      color: #18181b !important;
+      background: rgba(24, 24, 27, 0.08) !important;
+      border-color: rgba(24, 24, 27, 0.14) !important;
+      outline: none !important;
+      box-shadow: none !important;
     }
     #${COMPACT_TOPBAR_HOST_ID} button {
       transition: transform 110ms cubic-bezier(0.22, 1.12, 0.36, 1), background-color 110ms ease;
@@ -6067,10 +6106,20 @@
   `;
 
   const OVERVIEW_MODE_TOGGLE_CSS = `
-    #${OVERVIEW_MODE_TOGGLE_ID},
-    #${OVERVIEW_MODE_TOGGLE_ID}:focus,
-    #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible,
-    #${OVERVIEW_MODE_TOGGLE_ID}:active {
+    html body #${OVERVIEW_MODE_TOGGLE_ID},
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:focus-visible,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:focus {
       appearance: none !important;
       position: relative;
       display: inline-flex;
@@ -6099,16 +6148,16 @@
       -webkit-tap-highlight-color: transparent !important;
       -webkit-app-region: no-drag;
       user-select: none;
-      transition: opacity 120ms ease, color 120ms ease, transform 120ms ease, background-color 120ms ease;
+      transition: opacity 120ms ease, transform 120ms ease;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}::before,
-    #${OVERVIEW_MODE_TOGGLE_ID}::after {
+    html body #${OVERVIEW_MODE_TOGGLE_ID}::before,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}::after {
       display: none !important;
       content: none !important;
       background: transparent !important;
       box-shadow: none !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID} svg {
+    html body #${OVERVIEW_MODE_TOGGLE_ID} svg {
       display: block;
       width: 16px;
       height: 16px;
@@ -6116,7 +6165,11 @@
       color: inherit !important;
       pointer-events: none;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}:hover {
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:hover {
       background: rgba(255, 255, 255, 0.06) !important;
       background-color: rgba(255, 255, 255, 0.06) !important;
       background-image: none !important;
@@ -6126,7 +6179,13 @@
       box-shadow: none !important;
       outline: none !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}:active {
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:hover:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:hover:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:active {
       transform: scale(0.92);
       background: transparent !important;
       background-color: transparent !important;
@@ -6137,10 +6196,20 @@
       box-shadow: none !important;
       outline: none !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"],
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active {
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:focus-visible,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:focus {
       background: transparent !important;
       background-color: transparent !important;
       background-image: none !important;
@@ -6148,11 +6217,15 @@
       border-color: transparent !important;
       box-shadow: none !important;
       outline: none !important;
-      color: rgba(39, 39, 42, 0.80) !important;
+      color: rgba(24, 24, 27, 0.78) !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover {
-      background: rgba(0, 0, 0, 0.05) !important;
-      background-color: rgba(0, 0, 0, 0.05) !important;
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:hover {
+      background: rgba(24, 24, 27, 0.06) !important;
+      background-color: rgba(24, 24, 27, 0.06) !important;
       background-image: none !important;
       color: rgba(24, 24, 27, 0.96) !important;
       border: none !important;
@@ -6160,12 +6233,18 @@
       box-shadow: none !important;
       outline: none !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active {
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:hover:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:active {
       transform: scale(0.92);
       background: transparent !important;
       background-color: transparent !important;
       background-image: none !important;
-      color: rgba(39, 39, 42, 0.80) !important;
+      color: rgba(24, 24, 27, 0.78) !important;
       border: none !important;
       border-color: transparent !important;
       box-shadow: none !important;
@@ -9400,8 +9479,16 @@
         fullBtn.type = 'button';
         fullBtn.setAttribute('data-testid', 'ag-compact-topbar-switch-full');
         fullBtn.title = copy.topbarFullTitle;
-        const onFullClick = () => { try { opts.onSwitchToFull?.(); } catch { } };
+        const onFullPreventFocus = (ev) => { ev?.preventDefault?.(); };
+        const onFullClick = () => {
+          try { fullBtn?.blur?.(); } catch { }
+          try { opts.onSwitchToFull?.(); } catch { }
+        };
+        fullBtn.addEventListener('pointerdown', onFullPreventFocus);
+        fullBtn.addEventListener('mousedown', onFullPreventFocus);
         fullBtn.addEventListener('click', onFullClick);
+        activeListeners.add({ target: fullBtn, type: 'pointerdown', fn: onFullPreventFocus });
+        activeListeners.add({ target: fullBtn, type: 'mousedown', fn: onFullPreventFocus });
         activeListeners.add({ target: fullBtn, type: 'click', fn: onFullClick });
         frag.appendChild(fullBtn);
       }
@@ -9690,12 +9777,20 @@
         btnEl.setAttribute('data-ag-overview-mode-toggle', 'true');
         btnEl.setAttribute('data-ag-ws-owned', 'true');
         btnEl.setAttribute('data-testid', 'ag-overview-mode-toggle');
+        const onPreventFocus = (ev) => {
+          // 阻止指针按下时将焦点锁定在按钮上，避免触发宿主 button:focus / button:active 蓝色高亮框
+          ev?.preventDefault?.();
+        };
         const onClick = (ev) => {
           ev?.stopPropagation?.();
           try { btnEl?.blur?.(); } catch { }
           try { opts.onToggleDisplayMode?.(); } catch { }
         };
+        btnEl.addEventListener('pointerdown', onPreventFocus);
+        btnEl.addEventListener('mousedown', onPreventFocus);
         btnEl.addEventListener('click', onClick);
+        activeListeners.add({ target: btnEl, type: 'pointerdown', fn: onPreventFocus });
+        activeListeners.add({ target: btnEl, type: 'mousedown', fn: onPreventFocus });
         activeListeners.add({ target: btnEl, type: 'click', fn: onClick });
       }
 
