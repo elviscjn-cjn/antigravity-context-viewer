@@ -19,6 +19,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const core = require('../lib/meter-core');
 const { checkUpdateAsync } = require('../lib/meter-collector');
+const { installNativePlugin } = require('../lib/native-plugin-installer');
 const { CdpClient, findBrowserExecutable, waitForPageReady } = require('./host-settings-browser-fixture');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -114,21 +115,27 @@ test('1. computeStrictUpdateState 区分原生插件更新与纯免改盘暂存�
 test('2. checkUpdateAsync 在 nativePlugin + liveOnly 模式下已安装新版待重载时返回 nativePluginUpdated 而非 livePendingReload', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-native-upd-chk-'));
   t.after(() => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { } });
-  const pluginDir = path.join(tmpDir, 'context-viewer');
+  const pluginDir = path.join(tmpDir, 'plugins', 'context-viewer');
   const stateDir = path.join(tmpDir, 'state');
-  fs.mkdirSync(pluginDir, { recursive: true });
+  const homeDir = path.join(tmpDir, 'home');
   fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(path.join(pluginDir, 'plugin.json'), JSON.stringify({ name: 'context-viewer', version: '1.0.99' }));
-  fs.writeFileSync(path.join(pluginDir, '.context-meter-native-plugin.json'), JSON.stringify({
-    version: '1.0.99',
-    edition: 'native-plugin',
-    fileDigests: {}
-  }));
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  const inst = await installNativePlugin({
+    sourceDir: ROOT,
+    pluginDir,
+    stateDir,
+    homeDir,
+    configureLauncher: false,
+    disableLegacyAutostart: false,
+    allowNonIsolatedInTest: true
+  });
+  assert.equal(inst.ok, true, '隔离目录部署完整原生插件应成功');
 
   const mockReleases = [
     {
-      tag_name: 'v1.0.99',
-      name: 'v1.0.99',
+      tag_name: `v${PKG_VERSION}`,
+      name: `v${PKG_VERSION}`,
       body: 'release notes',
       prerelease: false,
       draft: false,
@@ -144,12 +151,14 @@ test('2. checkUpdateAsync 在 nativePlugin + liveOnly 模式下已安装新版�
     liveOnly: true,
     nativePlugin: true,
     runningPluginDir: pluginDir,
+    homeDir,
     stateDir,
     _requestGithubUrl: mockFetcher
   });
 
   assert.equal(checkRes.ok, true);
   assert.equal(checkRes.hasUpdate, false);
+  assert.equal(checkRes.installedVersion, PKG_VERSION);
   assert.equal(checkRes.livePendingReload, undefined, '原生插件模式不得返回免改盘 livePendingReload');
   assert.equal(checkRes.nativePluginUpdated, true);
   assert.equal(checkRes.replugRequired, true);
@@ -228,6 +237,10 @@ test('4. 真实 Headless Chromium：原生插件热重注新版渲染层后通�
   </script><script src="/meter-core.js"></script></head><body><script src="/meter-renderer.js"></script></body></html>`;
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-native-hotupd-'));
+  const profileDir = path.join(tmpDir, 'profile');
+  const localAppDataDir = path.join(tmpDir, 'AppData', 'Local');
+  fs.mkdirSync(profileDir, { recursive: true });
+  fs.mkdirSync(localAppDataDir, { recursive: true });
   t.after(() => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { } });
   const server = http.createServer((req, res) => {
     if (req.url === '/meter-core.js') {
@@ -253,16 +266,21 @@ test('4. 真实 Headless Chromium：原生插件热重注新版渲染层后通�
   });
 
   const port = server.address().port;
+  const browserEnv = { ...process.env };
+  if (process.platform === 'win32') {
+    browserEnv.USERPROFILE = tmpDir;
+    browserEnv.LOCALAPPDATA = localAppDataDir;
+  }
   const proc = spawn(browser, [
     '--headless=new',
     '--disable-gpu',
     '--no-first-run',
     '--no-default-browser-check',
     '--remote-debugging-port=0',
-    '--user-data-dir=' + tmpDir,
+    '--user-data-dir=' + profileDir,
     '--window-size=1200,800',
     `http://127.0.0.1:${port}/c/${cid}`
-  ], { stdio: 'ignore', windowsHide: true });
+  ], { stdio: 'ignore', windowsHide: true, env: browserEnv });
 
   let cdp = null;
   const closed = new Promise((resolve) => proc.once('close', resolve));
@@ -279,7 +297,7 @@ test('4. 真实 Headless Chromium：原生插件热重注新版渲染层后通�
   while (!cdp && Date.now() < deadline) {
     await delay(75);
     try {
-      const dbgPort = Number(fs.readFileSync(path.join(tmpDir, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      const dbgPort = Number(fs.readFileSync(path.join(profileDir, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
       const tabs = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`, { signal: AbortSignal.timeout(1500) })).json();
       const tab = tabs.find((entry) => entry.type === 'page' && String(entry.url || '').startsWith(`http://127.0.0.1:${port}`));
       if (tab) cdp = new CdpClient(tab.webSocketDebuggerUrl);
