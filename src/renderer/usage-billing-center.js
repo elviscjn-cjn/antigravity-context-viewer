@@ -919,7 +919,8 @@ function createUsageBillingCenter(deps) {
           ctx.fillStyle = colors[j % colors.length];
           ctx.fill();
           ctx.lineWidth = 1.5 * dpr;
-          ctx.strokeStyle = surface && surface !== 'rgba(0, 0, 0, 0)' && surface !== 'transparent' ? surface : '#141418';
+          const fallbackSurface = document.documentElement?.getAttribute?.('data-theme') === 'light' ? '#ffffff' : '#141418';
+          ctx.strokeStyle = surface && surface !== 'rgba(0, 0, 0, 0)' && surface !== 'transparent' ? surface : fallbackSurface;
           ctx.stroke();
         });
       }

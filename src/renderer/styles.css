@@ -23119,7 +23119,7 @@
   --fsp-ink: var(--fsp-t1);
   --fsp-ok: #2FBF71;
   --fsp-warn: #E0A028;
-  --fsp-bad: var(--ag-viz-status-error, #F08A8A);
+  --fsp-bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--fsp-t1, #ECECEF));
   --fsp-live: #338CED;
   --fsp-spark: #80828B;
   --fsp-sh: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -23231,7 +23231,7 @@
   --fsp-ink: var(--fsp-t1);
   --fsp-ok: #15803D;
   --fsp-warn: #B45309;
-  --fsp-bad: #DC2626;
+  --fsp-bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--fsp-t1, #1C1D22));
   --fsp-live: #2563EB;
   --fsp-spark: #9498A2;
   --fsp-sh: 0 12px 28px rgba(17, 19, 28, 0.13);
@@ -24584,7 +24584,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, .45);
   --c-msg: #338CED;
@@ -24618,7 +24618,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, .13);
   --c-msg: #2563EB;
@@ -24732,7 +24732,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, .45);
   --c-msg: #338CED;
@@ -24768,7 +24768,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, .13);
   --c-msg: #2563EB;
@@ -25063,7 +25063,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, .45);
   --lv1: #338CED;
@@ -25099,7 +25099,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, .13);
   --lv1: #2563EB;
@@ -25355,7 +25355,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, .45);
   --lv1: #338CED;
@@ -25389,7 +25389,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, .13);
   --lv1: #2563EB;
@@ -25590,7 +25590,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, .45);
   --fresh: #75a1f7;
@@ -25618,7 +25618,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, .13);
   --fresh: #396bca;
@@ -25885,7 +25885,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, 0.45);
   --free: color-mix(in srgb, var(--t1) 5%, transparent);
@@ -25962,8 +25962,8 @@ body.agp-b-dragging * {
 
 :host([data-theme="light"]:not([data-panel-tone="dark"])) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
 :host([data-panel-tone="light"]) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
-:is(.th-light, .fsp-light, [data-theme="light"]) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
-:is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip):is(.th-light, .fsp-light, [data-theme="light"]) {
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"])) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
+:is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip):is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"])) {
   color-scheme: light;
   --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
   --chrome: var(--ag-panel-inset, #FAFAFB);
@@ -25980,7 +25980,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, 0.13);
   --free: color-mix(in srgb, var(--t1) 6%, transparent);
@@ -26039,8 +26039,8 @@ body.agp-b-dragging * {
 }
 :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pc-tip,
 :host([data-panel-tone="light"]) .fsp-pc-tip,
-:is(.th-light, .fsp-light, [data-theme="light"]) .fsp-pc-tip,
-.fsp-pc-tip:is(.th-light, .fsp-light, [data-theme="light"]) {
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pc-tip,
+.fsp-pc-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"])) {
   --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
 }
 
@@ -27380,7 +27380,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, 0.45);
 
@@ -27410,12 +27410,12 @@ body.agp-b-dragging * {
 :host([data-panel-tone="light"]) #fsp-pd-tip,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pd-tip,
 :host([data-panel-tone="light"]) .fsp-pd-tip,
-:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) #fsp-card-agent-collab,
-:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) #fsp-pd-tip,
-:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) .fsp-pd-tip,
-#fsp-card-agent-collab:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]),
-#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]),
-.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) {
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) #fsp-card-agent-collab,
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) #fsp-pd-tip,
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) .fsp-pd-tip,
+#fsp-card-agent-collab:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]),
+#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]),
+.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) {
   color-scheme: light;
   --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
   --chrome: var(--ag-panel-inset, #FAFAFB);
@@ -27432,7 +27432,7 @@ body.agp-b-dragging * {
   --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, 0.13);
   --ag-main: #5B8DEF;
@@ -27451,8 +27451,8 @@ body.agp-b-dragging * {
 :host([data-panel-tone="light"]) #fsp-pd-tip,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pd-tip,
 :host([data-panel-tone="light"]) .fsp-pd-tip,
-#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]),
-.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) {
+#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]),
+.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) {
   --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
 }
 

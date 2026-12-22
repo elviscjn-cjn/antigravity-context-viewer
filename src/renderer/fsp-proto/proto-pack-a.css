@@ -39,7 +39,7 @@
   --fsp-ink: var(--fsp-t1);
   --fsp-ok: #2FBF71;
   --fsp-warn: #E0A028;
-  --fsp-bad: var(--ag-viz-status-error, #F08A8A);
+  --fsp-bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--fsp-t1, #ECECEF));
   --fsp-live: #338CED;
   --fsp-spark: #80828B;
   --fsp-sh: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -151,7 +151,7 @@
   --fsp-ink: var(--fsp-t1);
   --fsp-ok: #15803D;
   --fsp-warn: #B45309;
-  --fsp-bad: #DC2626;
+  --fsp-bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--fsp-t1, #1C1D22));
   --fsp-live: #2563EB;
   --fsp-spark: #9498A2;
   --fsp-sh: 0 12px 28px rgba(17, 19, 28, 0.13);

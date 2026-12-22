@@ -374,6 +374,22 @@ ${hiddenPauseSelectors} {
   border-color: rgba(239, 68, 68, 0.56);
   color: #fecaca;
 }
+html[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="warn"],
+:root[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="warn"],
+[data-ag-page-theme="light"] .ag-fb-toast[data-tone="warn"],
+#${GLOBAL_TOAST_ID}[data-theme="light"][data-tone="warn"],
+.ag-fb-toast[data-theme="light"][data-tone="warn"] {
+  border-color: rgba(180, 83, 9, 0.44);
+  color: #92400e;
+}
+html[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="err"],
+:root[data-theme="light"] #${GLOBAL_TOAST_ID}[data-tone="err"],
+[data-ag-page-theme="light"] .ag-fb-toast[data-tone="err"],
+#${GLOBAL_TOAST_ID}[data-theme="light"][data-tone="err"],
+.ag-fb-toast[data-theme="light"][data-tone="err"] {
+  border-color: rgba(185, 28, 28, 0.45);
+  color: #b91c1c;
+}
 #${GLOBAL_TOAST_ID}.is-leaving,
 .ag-fb-toast.is-leaving {
   opacity: 0;
@@ -411,13 +427,13 @@ ${hiddenPauseSelectors} {
 @media (hover: hover) and (pointer: fine) {
   .ag-fb-toast-close:hover {
     opacity: 1;
-    background: rgba(255, 255, 255, 0.14);
+    background: color-mix(in srgb, var(--ag-host-fg, #f4f4f6) 14%, transparent);
   }
 }
 .ag-fb-toast-close:active {
   opacity: 1;
   transform: scale(0.94);
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--ag-host-fg, #f4f4f6) 20%, transparent);
 }
 .ag-fb-toast-close:focus-visible {
   opacity: 1;
@@ -760,6 +776,10 @@ ${hiddenPauseSelectors} {
       }
       const { textEl } = ensureToastParts(docObj, toastEl);
       textEl.textContent = msg;
+      const docTheme = docObj.documentElement?.getAttribute?.('data-theme');
+      if (docTheme === 'light' || docTheme === 'dark') {
+        toastEl.setAttribute('data-theme', docTheme);
+      }
       toastEl.setAttribute('data-tone', tone);
       toastEl.setAttribute('role', tone === 'err' || tone === 'warn' ? 'alert' : 'status');
       toastEl.setAttribute('aria-live', tone === 'err' ? 'assertive' : 'polite');

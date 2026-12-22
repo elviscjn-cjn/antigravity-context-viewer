@@ -140,6 +140,18 @@ test('Issue #449: local-api extracts official plugin theme schema fields includi
   assert.equal(vsRes.seedsDark.border, '#47556988');
   assert.equal(vsRes.seedsDark.cardBorder, '#64748b88');
 
+  fs.writeFileSync(configPath, JSON.stringify({
+    userSettings: {
+      customThemeSeedsDark: {
+        preset: 'Forest Strong',
+        card: 'invalid-color-literal',
+        cardStrong: '#33443c'
+      }
+    }
+  }));
+  const fallbackStrongRes = localApi.readHostThemeConfig({ configPath, appStoragePath: path.join(dir, 'none.json') });
+  assert.equal(fallbackStrongRes.seedsDark.card, '#33443c', 'invalid card literal must fall through to valid cardStrong');
+
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -203,6 +215,8 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
   <div class="om-qa-tooltip is-visible">tooltip</div>
 </div>
 <div id="ag-global-feedback-toast" class="ag-fb-toast is-visible">toast</div>
+<div class="ag-fb-toast is-visible" data-tone="warn" id="ag-test-toast-warn">warn</div>
+<div class="ag-fb-toast is-visible" data-tone="err" id="ag-test-toast-err">err</div>
 <div data-testid="conversation-view" style="width:100px;height:40px;"></div>
 <script>
 window.__stylesCss = ${JSON.stringify(stylesCss)};
@@ -232,9 +246,9 @@ panel.innerHTML = \`
         <div id="fsp-stage" class="fsp-stage">
           <div id="fsp-grid" class="fsp-grid">
             <div id="fsp-card-overview-kpi" class="fsp-card" data-fsp-proto="1"><div class="card"><b>01</b></div></div>
-            <div id="fsp-card-execution-trace" class="fsp-card" data-fsp-proto="1"><b>04</b></div>
-            <div id="fsp-card-context-inspector" class="fsp-card" data-fsp-proto="1"><b>07</b></div>
-            <div id="fsp-card-agent-collab" class="fsp-card" data-fsp-proto="1"><b>11</b></div>
+            <div id="fsp-card-execution-trace" class="fsp-card" data-fsp-proto="1"><b>04</b><span class="bad-probe" style="color:var(--bad);">err</span></div>
+            <div id="fsp-card-context-inspector" class="fsp-card" data-fsp-proto="1"><b>07</b><span class="bad-probe" style="color:var(--bad);">err</span></div>
+            <div id="fsp-card-agent-collab" class="fsp-card" data-fsp-proto="1"><b>11</b><span class="bad-probe" style="color:var(--bad);">err</span></div>
           </div>
         </div>
         <div id="fsp-drawer" class="fsp-on">drawer</div>
@@ -359,6 +373,9 @@ window.syncHostChatCanvasBg = (isLight) => {
         }
         document.querySelector('[data-ag-native-popover-compact="true"]').setAttribute('data-theme', sc.mode);
         document.querySelector('.om-hm-wrap').setAttribute('data-theme', sc.mode);
+        for (const id of ['ag-global-feedback-toast', 'ag-test-toast-warn', 'ag-test-toast-err']) {
+          document.getElementById(id).setAttribute('data-theme', sc.mode);
+        }
         const cv = document.querySelector('[data-testid="conversation-view"]');
         cv.style.backgroundColor = sc.chatCanvasBg || '';
         document.documentElement.style.setProperty('--background', sc.stock ? (isLight ? '#ffffff' : '#181818') : '');
@@ -388,13 +405,18 @@ window.syncHostChatCanvasBg = (isLight) => {
           cardB: gSr('#fsp-card-execution-trace'),
           cardC: gSr('#fsp-card-context-inspector'),
           cardD: gSr('#fsp-card-agent-collab'),
+          badB: gSr('#fsp-card-execution-trace .bad-probe'),
+          badC: gSr('#fsp-card-context-inspector .bad-probe'),
+          badD: gSr('#fsp-card-agent-collab .bad-probe'),
           drawer: gSr('#fsp-drawer'),
           tipB: gSr('.agp-b-tip'),
           compactCard: gDoc('#ag-compact-right-pane-root'),
           compactSwitchBtn: gDoc('#ag-compact-right-pane-root .ag-cp-hdr-switch-btn'),
           compactPopText: gDoc('[data-ag-native-popover-compact="true"] .ag-cp-name-text'),
           qaTooltip: gDoc('.om-qa-tooltip'),
-          toast: gDoc('#ag-global-feedback-toast')
+          toast: gDoc('#ag-global-feedback-toast'),
+          toastWarn: gDoc('#ag-test-toast-warn'),
+          toastErr: gDoc('#ag-test-toast-err')
         };
       })()`);
     };
@@ -425,6 +447,11 @@ window.syncHostChatCanvasBg = (isLight) => {
       assert.ok(contrastRatio(parseRgb(s.compactCard.color), compactCard) >= 4.5, `${sc.name}: Compact pane text WCAG AA`);
       assert.ok(contrastRatio(parseRgb(s.qaTooltip.color), qaTip) >= 4.5, `${sc.name}: Profile tooltip text WCAG AA`);
       assert.ok(contrastRatio(parseRgb(s.toast.color), toast) >= 4.5, `${sc.name}: Global toast text WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(s.toastWarn.color), parseRgb(s.toastWarn.bg)) >= 4.5, `${sc.name}: Global toast warn text WCAG AA (${s.toastWarn.color} on ${s.toastWarn.bg})`);
+      assert.ok(contrastRatio(parseRgb(s.toastErr.color), parseRgb(s.toastErr.bg)) >= 4.5, `${sc.name}: Global toast err text WCAG AA (${s.toastErr.color} on ${s.toastErr.bg})`);
+      assert.ok(contrastRatio(parseRgb(s.badB.color), cardB) >= 4.5, `${sc.name}: Pack B --bad WCAG AA (${s.badB.color} on ${s.cardB.bg})`);
+      assert.ok(contrastRatio(parseRgb(s.badC.color), cardC) >= 4.5, `${sc.name}: Pack C --bad WCAG AA (${s.badC.color} on ${s.cardC.bg})`);
+      assert.ok(contrastRatio(parseRgb(s.badD.color), cardD) >= 4.5, `${sc.name}: Pack D --bad WCAG AA (${s.badD.color} on ${s.cardD.bg})`);
 
       // Compact switch button border must be valid (fixed undefined --ag-cp-border)
       assert.equal(s.compactSwitchBtn.borderWidth, '1px', `${sc.name}: Compact switch button border must render`);
@@ -459,6 +486,21 @@ window.syncHostChatCanvasBg = (isLight) => {
     assert.notDeepEqual(canvasCard, { r: 21, g: 21, b: 23 }, `Chat-canvas-only external theme must adapt cards away from #151517 (${canvasOnly.cardA.bg})`);
     assert.ok(canvasCard.b > canvasCard.r, `Chat-canvas-only external theme card must preserve cool blue-slate tint (${canvasOnly.cardA.bg})`);
     assert.ok(contrastRatio(parseRgb(canvasOnly.cardA.color), canvasCard) >= 4.5, 'Chat-canvas-only card text WCAG AA');
+
+    // Mixed polarity guard: light host + forced dark panel tone must keep Pack C & Pack D dark
+    const mixedDark = await applyAndSample({
+      name: 'mixed-light-host-dark-panel',
+      mode: 'light',
+      stock: true,
+      panelBg: '#1b1d24',
+      seeds: {}
+    });
+    const mixedCardA = parseRgb(mixedDark.cardA.bg);
+    const mixedCardC = parseRgb(mixedDark.cardC.bg);
+    const mixedCardD = parseRgb(mixedDark.cardD.bg);
+    assert.ok(relLum(mixedCardA) < 0.15, `Forced dark panel on light host must keep Pack A dark (${mixedDark.cardA.bg})`);
+    assert.deepEqual(mixedCardC, mixedCardA, 'Pack C must respect data-panel-tone=dark on light host');
+    assert.deepEqual(mixedCardD, mixedCardA, 'Pack D must respect data-panel-tone=dark on light host');
   } finally {
     await close();
   }

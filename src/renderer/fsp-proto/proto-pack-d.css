@@ -36,7 +36,7 @@
   --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, 0.45);
 
@@ -66,12 +66,12 @@
 :host([data-panel-tone="light"]) #fsp-pd-tip,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pd-tip,
 :host([data-panel-tone="light"]) .fsp-pd-tip,
-:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) #fsp-card-agent-collab,
-:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) #fsp-pd-tip,
-:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) .fsp-pd-tip,
-#fsp-card-agent-collab:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]),
-#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]),
-.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) {
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) #fsp-card-agent-collab,
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) #fsp-pd-tip,
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) .fsp-pd-tip,
+#fsp-card-agent-collab:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]),
+#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]),
+.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) {
   color-scheme: light;
   --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
   --chrome: var(--ag-panel-inset, #FAFAFB);
@@ -88,7 +88,7 @@
   --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, 0.13);
   --ag-main: #5B8DEF;
@@ -107,8 +107,8 @@
 :host([data-panel-tone="light"]) #fsp-pd-tip,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pd-tip,
 :host([data-panel-tone="light"]) .fsp-pd-tip,
-#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]),
-.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"], [data-panel-tone="light"]) {
+#fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]),
+.fsp-pd-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) {
   --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
 }
 

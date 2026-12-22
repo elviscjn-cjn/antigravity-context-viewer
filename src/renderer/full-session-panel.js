@@ -1226,7 +1226,7 @@
       const docEl = typeof document !== 'undefined' ? document.documentElement : null;
       const nodes = [rootEl, hostEl, docEl].filter(Boolean);
       const card = readHostSurfaceVar(['--fsp-card-bg', '--ag-panel-card', '--ag-host-card', '--ag-custom-panel-bg', '--ag-host-bg'], nodes);
-      const pop = readHostSurfaceVar(['--fsp-pop-bg', '--ag-panel-elevated', '--ag-panel-popover-bg', '--ag-host-surface-elevated'], nodes) || card;
+      const pop = readHostSurfaceVar(['--fsp-pop-bg', '--ag-panel-popover-bg', '--ag-panel-elevated', '--ag-host-surface-elevated'], nodes) || card;
       const fg = readHostSurfaceVar(['--fsp-fg', '--ag-host-fg', '--ag-text-primary'], nodes);
       const sub = readHostSurfaceVar(['--fsp-m', '--ag-host-fg-muted', '--fsp-fg-sub', '--ag-host-fg-secondary'], nodes);
       const sig = `${light ? 'L' : 'D'}|${st.themePaletteRev}|${card ? card.hex : ''}|${pop ? pop.hex : ''}|${fg ? fg.hex : ''}|${sub ? sub.hex : ''}`;
@@ -24318,6 +24318,11 @@
     if (mr) {
       const clamp = v => Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
       return [clamp(mr[1]), clamp(mr[2]), clamp(mr[3])];
+    }
+    const ms = /^color\(\s*srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/i.exec(raw);
+    if (ms) {
+      const clamp = v => Math.max(0, Math.min(255, Math.round((Number(v) || 0) * 255)));
+      return [clamp(ms[1]), clamp(ms[2]), clamp(ms[3])];
     }
     return [128, 128, 136];
   }
