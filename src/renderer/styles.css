@@ -21580,6 +21580,7 @@
 
     .fsp-fb { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 6px; min-height: 32px; height: auto; padding: 4px 8px; overflow: visible; }
     .fsp-fb[data-fsp-idle="true"] { flex-wrap: nowrap; }
+    .fsp-root[data-fsp-w="sm"] .fsp-fb[data-fsp-idle="true"],
     .fsp-root[data-fsp-w="xs"] .fsp-fb[data-fsp-idle="true"] { flex-wrap: wrap; }
     .fsp-qbox {
       position: relative;
