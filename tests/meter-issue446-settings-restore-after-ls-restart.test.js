@@ -388,9 +388,16 @@ test('Issue #446: resolveHotInjectSettingsOptions 与 tryHotInjectDetailed 从�
     fs.copyFileSync(path.join(agDir, 'custom_plan_v1.json'), path.join(legacyTestStateDir, 'custom_plan_v1.json'));
     assert.deepEqual(
       resolveHotInjectSettingsOptions({ stateDir: legacyTestStateDir }),
-      { agDir: legacyTestStateDir },
-      '非默认隔离 stateDir 自身包含 custom_plan_v1.json 时保持兼容'
+      {},
+      '当环境变量 AG_DIR 已指向真实配置时，AG_DIR 必须优先于猜测性 stateDir 兼容回退'
     );
+    delete process.env.AG_DIR;
+    assert.deepEqual(
+      resolveHotInjectSettingsOptions({ stateDir: legacyTestStateDir }),
+      { agDir: legacyTestStateDir },
+      '未设置 AG_DIR 且非默认隔离 stateDir 自身包含 custom_plan_v1.json 时保持向后兼容'
+    );
+    process.env.AG_DIR = agDir;
 
     // 3. 端到端调用 tryHotInjectDetailed（模拟 live-host 重启语言服务后仅传 stateDir 重新注入页面）
     const report = await tryHotInjectDetailed({
@@ -730,6 +737,139 @@ test('Issue #446: 退避重试严格有界（最多 5 次不无限轮询），�
     assert.equal(h.api.getCompactVoidGuardStateForTest().displayMode, 'compact');
   } finally {
     h.api.dispose();
+  }
+});
+
+test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 抢占、userActionSeq 续拉、自动会话状态不覆盖磁盘且不锁死恢复、延迟恢复刷新顶栏样式）', async () => {
+  // 场景 A: 初始 /get-settings 卡住未返回（in-flight）时 transport-ready 到达 -> 必须立即抢占发起新请求，而非干等旧请求超时
+  let resolveStuckFirstReq = null;
+  let reqCountA = 0;
+  const hA = createRendererSandbox({
+    getSettingsImpl: () => {
+      reqCountA += 1;
+      if (reqCountA === 1) {
+        return new Promise((resolve) => { resolveStuckFirstReq = resolve; });
+      }
+      return Promise.resolve({
+        ok: true,
+        panelLanguage: 'es',
+        panelLanguageExplicit: true,
+        themeMode: 'dark',
+        topbarUsageStyle: 'classic',
+        sessionFourViewsEnabled: true,
+        profileHomeEnabled: true,
+        uiPreferences: {
+          panelLanguage: 'es',
+          topbarUsageStyle: 'classic',
+          sessionFourViewsEnabled: true,
+          profileHomeEnabled: true
+        }
+      });
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(reqCountA, 1, '启动应发起第 1 次 /get-settings 且仍处于飞行中');
+    assert.equal(hA.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, false);
+
+    // 触发 transport-ready：即使第 1 次请求仍卡在飞行中，也必须立即发起第 2 次抢占恢复
+    hA.sandbox.dispatchEvent(new hA.sandbox.CustomEvent('ag-context-meter:transport-ready'));
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(reqCountA, 2, 'transport-ready 必须立即抢占飞行中的旧恢复请求');
+    const stA = hA.api.getSettingsRestoreStateForTest();
+    assert.equal(stA.hasAuthoritativeHostRestore, true);
+    assert.equal(hA.api.getPanelLanguage(), 'es');
+    assert.equal(stA.themeMode, 'dark', '顶层 themeMode 也应正确恢复');
+    assert.equal(stA.topbarUsageStyle, 'classic', '延迟恢复必须同步 topbarUsageStyle=classic');
+    assert.equal(stA.sessionFourViewsEnabled, true);
+    assert.equal(stA.profileHomeEnabled, true);
+
+    // 旧请求迟到返回错误/过时数据 -> 被 restoreRequestSeq 静默丢弃，不得倒退状态
+    resolveStuckFirstReq?.({ ok: true, panelLanguage: 'zh-CN', panelLanguageExplicit: true, uiPreferences: { panelLanguage: 'zh-CN' } });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(hA.api.getPanelLanguage(), 'es', '迟到的旧请求回包绝不能覆盖已恢复的新配置');
+  } finally {
+    hA.api.dispose();
+  }
+
+  // 场景 B: 启动请求飞行期间用户触发 userActionSeq++ -> 放弃过期旧包后必须安排补拉，绝不永久死锁放弃其余设置
+  let reqCountB = 0;
+  let resolveFirstB = null;
+  const hB = createRendererSandbox({
+    getSettingsImpl: () => {
+      reqCountB += 1;
+      if (reqCountB === 1) {
+        return new Promise((resolve) => { resolveFirstB = resolve; });
+      }
+      return Promise.resolve({
+        ok: true,
+        panelLanguage: 'it',
+        panelLanguageExplicit: true,
+        displayMode: 'compact',
+        uiPreferences: { panelLanguage: 'it', displayMode: 'compact' }
+      });
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(reqCountB, 1);
+    hB.api.bumpUserActionSeqForTest();
+    resolveFirstB?.({ ok: true, panelLanguage: 'it', panelLanguageExplicit: true, uiPreferences: { panelLanguage: 'it' } });
+    await new Promise((r) => setTimeout(r, 20));
+
+    const stSuperseded = hB.api.getSettingsRestoreStateForTest();
+    assert.equal(stSuperseded.hasAuthoritativeHostRestore, false);
+    assert.equal(stSuperseded.retryScheduled, true, 'userActionSeq 递增导致旧回包丢弃后，必须安排补拉而非永久中断恢复');
+
+    await hB.flushTimersByDelay((t) => t.delayMs === 500);
+    assert.equal(reqCountB, 2);
+    assert.equal(hB.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.equal(hB.api.getPanelLanguage(), 'it');
+    assert.equal(hB.api.getCompactVoidGuardStateForTest().displayMode, 'compact');
+  } finally {
+    hB.api.dispose();
+  }
+
+  // 场景 C: 未完成权威恢复前，自动会话状态监测（source: 'auto'）绝不可覆盖磁盘 sessionStatusMap，也不可置位 sessionStatusMapUserMutated 阻断后续磁盘恢复
+  let readyC = false;
+  const savedPayloadsC = [];
+  const hC = createRendererSandbox({
+    getSettingsImpl: async () => {
+      if (!readyC) throw new Error('ls_restarting');
+      return {
+        ok: true,
+        panelLanguage: 'en',
+        panelLanguageExplicit: true,
+        sessionStatusMapPersisted: true,
+        sessionStatusMap: {
+          '11111111-1111-1111-1111-111111111111': { status: 'completed', updatedAt: 1700000000000, source: 'manual' },
+          '22222222-2222-2222-2222-222222222222': { status: 'blocked', updatedAt: 1700000000100, source: 'manual' }
+        },
+        uiPreferences: { panelLanguage: 'en' }
+      };
+    },
+    saveSettingsImpl: async (payload) => {
+      savedPayloadsC.push(payload);
+      return { ok: true };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 20));
+    // 模拟后台自动状态监测在尚未完成权威恢复前标记了一个临时运行中会话
+    hC.api.writeSessionStatusForTest('33333333-3333-3333-3333-333333333333', 'in_progress', { source: 'auto' });
+    await hC.flushTimersByDelay((t) => t.delayMs === 160);
+
+    assert.equal(savedPayloadsC.length, 0, '权威恢复完成前，自动会话状态同步绝不可向磁盘回写残缺 sessionStatusMap');
+    assert.equal(hC.api.getSettingsRestoreStateForTest().sessionStatusMapUserMutated, false, '自动会话状态同步不得伪造 sessionStatusMapUserMutated=true');
+
+    // 语言服务恢复就绪，500ms 重试拉回磁盘上用户保存的全部手动会话状态
+    readyC = true;
+    await hC.flushTimersByDelay((t) => t.delayMs === 500);
+    const restoredMap = hC.api.readSessionStatusMapForTest();
+    assert.equal(restoredMap['11111111-1111-1111-1111-111111111111']?.status, 'completed', '重试恢复必须完整还原磁盘手动会话状态 1');
+    assert.equal(restoredMap['22222222-2222-2222-2222-222222222222']?.status, 'blocked', '重试恢复必须完整还原磁盘手动会话状态 2');
+  } finally {
+    hC.api.dispose();
   }
 });
 
