@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy niet beschikbaar bij starten ({url}); gestart zonder plug-inproxy. Opgeslagen instellingen ongewijzigd.",
   "sidecar.ctxProxyTitle": "Contextlimiet-proxy",
   "sidecar.ctxProxyDesc": "Pas de contextlimiet per model aan via de lokale proxy",
+  "sidecar.ctxProxyAutoRebindTitle": "Automatisch opnieuw koppelen",
+  "sidecar.ctxProxyAutoRebindDesc": "Herstelt periodieke context-proxy-resets vanaf 2.42+ agy; wist LS-cache en kan native spraak/dicteren onderbreken (gewone chats blijven ongemoeid)",
   "sidecar.ctxProxyRunning": "Proxy actief{port} · {n} herschrijvingen",
   "sidecar.ctxProxyErrCert": "Het upstream TLS-certificaat wordt niet vertrouwd door Node (bijv. zelfondertekende CA van een transparante proxy)",
   "sidecar.ctxProxyErrConnect": "Kan geen verbinding maken met de upstream-service; controleer netwerk- of proxy-instellingen",

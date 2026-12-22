@@ -4709,6 +4709,8 @@ const PANEL_I18N = {
   'sidecar.proxyBypassedNotice': { 'zh-CN': "本次启动代理不可用 ({url})，已跳过代理启动；保存的设置未改动，请检查网络与代理.", 'zh-TW': "本次啟動代理不可用 ({url})，已略過代理啟動；儲存的設定未改動，請檢查網路與代理.", en: "Proxy unavailable on launch ({url}); started without plugin proxy. Saved settings were not changed." },
   'sidecar.ctxProxyTitle': { 'zh-CN': "上下文上限代理", 'zh-TW': "上下文上限代理", en: "Context limit proxy" },
   'sidecar.ctxProxyDesc': { 'zh-CN': "通过本地代理按模型调整上下文上限", 'zh-TW': "透過本機代理按模型調整上下文上限", en: "Adjust per-model context limit via local proxy" },
+  'sidecar.ctxProxyAutoRebindTitle': { 'zh-CN': "防失绑自动重连", 'zh-TW': "防失綁自動重連", en: "Auto-rebind on silent reset" },
+  'sidecar.ctxProxyAutoRebindDesc': { 'zh-CN': "对抗 2.42+ agy 周期重置上下文代理；重连会刷新 LS 缓存，可能中断原生语音/听写，普通会话不受影响", 'zh-TW': "對抗 2.42+ agy 週期重置上下文代理；重連會重新整理 LS 快取，可能中斷原生語音/聽寫，一般對話不受影響", en: "Heals 2.42+ agy periodic context-proxy resets; clears LS caches and may interrupt native voice/dictation (normal chats unaffected)" },
   'sidecar.ctxProxyRunning': { 'zh-CN': "本地代理运行中{port} · 已生效 {n} 次", 'zh-TW': "本機代理執行中{port} · 已生效 {n} 次", en: "Proxy running{port} · {n} rewrites" },
   'sidecar.ctxProxyErrCert': { 'zh-CN': "上游 TLS 证书不受 Node 信任（例如透明代理使用了自签根证书）", 'zh-TW': "上游 TLS 憑證不受 Node 信任（例如透明代理使用了自簽根憑證）", en: "Upstream TLS certificate is not trusted by Node (e.g. a transparent proxy self-signed CA)" },
   'sidecar.ctxProxyErrConnect': { 'zh-CN': "无法连接到上游服务，请检查本地网络或代理设置", 'zh-TW': "無法連線至上游服務，請檢查本機網路或代理設定", en: "Failed to connect to the upstream service; check local network or proxy settings" },

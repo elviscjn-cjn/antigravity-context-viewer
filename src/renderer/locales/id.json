@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy tidak tersedia saat peluncuran ({url}); dimulai tanpa proxy plugin. Pengaturan tersimpan tidak diubah.",
   "sidecar.ctxProxyTitle": "Proksi batas konteks",
   "sidecar.ctxProxyDesc": "Sesuaikan batas konteks per model melalui proksi lokal",
+  "sidecar.ctxProxyAutoRebindTitle": "Hubungkan ulang otomatis",
+  "sidecar.ctxProxyAutoRebindDesc": "Mengatasi reset berkala proxy konteks pada 2.42+ agy; membersihkan cache LS dan dapat memutus suara/dikte bawaan (obrolan biasa tidak terpengaruh)",
   "sidecar.ctxProxyRunning": "Proksi lokal berjalan{port} · {n} penulisan ulang",
   "sidecar.ctxProxyErrCert": "Sertifikat TLS upstream tidak dipercaya oleh Node (misalnya CA yang ditandatangani sendiri dari proxy transparan)",
   "sidecar.ctxProxyErrConnect": "Gagal terhubung ke layanan upstream; periksa jaringan lokal atau pengaturan proxy",

@@ -5695,6 +5695,19 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-cc-auto-rebind" class="ag-ns-row is-switch-row" data-switch-row="cloudCodeAutoRebind">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-cloudCodeAutoRebind" class="ag-ns-row-title" data-i18n="sidecar.ctxProxyAutoRebindTitle">防失绑自动重连</div>
+          <div id="ag-ns-desc-cloudCodeAutoRebind" class="ag-ns-row-desc" data-i18n="sidecar.ctxProxyAutoRebindDesc">对抗 2.42+ agy 周期重置上下文代理；重连会刷新 LS 缓存，可能中断原生语音/听写，普通会话不受影响</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-cloudCodeAutoRebind" class="ag-ns-switch-state" data-ag-ns-sw-status="cloudCodeAutoRebind" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-cloudCodeAutoRebind" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="cloudCodeAutoRebind" aria-labelledby="ag-ns-title-cloudCodeAutoRebind" aria-describedby="ag-ns-desc-cloudCodeAutoRebind"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-proxy-feedback" class="ag-ns-note-box" hidden></div>
       <div id="ag-ns-cc-proxy-feedback" class="ag-ns-note-box" hidden></div>
     </div>
@@ -17339,6 +17352,14 @@ svg[hidden] {
       subpage: 'network',
       targetId: 'ag-ns-row-proxy-reset-direct',
       keywords: ['proxy', 'direct', 'disable', 'reset', '关闭代理', '恢复直连']
+    });
+    add({
+      id: 'network.cloudCodeAutoRebind',
+      label: tx('sidecar.ctxProxyAutoRebindTitle', ''),
+      description: tx('sidecar.ctxProxyAutoRebindDesc', ''),
+      subpage: 'network',
+      targetId: 'ag-ns-row-cc-auto-rebind',
+      keywords: ['rebind', 'cloudcode', 'context', '512k', 'voice', 'dictation', '重连', '失绑', '上下文代理']
     });
 
     // --- 子页 8：更新、恢复与诊断 (updates) ---
