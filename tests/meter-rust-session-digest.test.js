@@ -14,9 +14,10 @@ const collector = require('../lib/meter-collector');
 const NATIVE_KEY = nativeBin.getNativePlatformKey();
 const NATIVE_EXE = nativeBin.getNativeExeName();
 const BUILT_BIN_CANDIDATES = NATIVE_KEY ? [
+  process.env.ACV_NATIVE_BIN,
   path.join(ROOT_DIR, 'native', 'bin', NATIVE_KEY, NATIVE_EXE),
   path.join(ROOT_DIR, 'dist', 'native', NATIVE_KEY, NATIVE_EXE)
-] : [];
+].filter(Boolean) : [];
 const NATIVE_BIN_PATH = BUILT_BIN_CANDIDATES.find(p => fs.existsSync(p)) || null;
 
 function makeTmpDir(prefix = 'acv-session-digest-') {
