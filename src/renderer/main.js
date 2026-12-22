@@ -44023,6 +44023,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (core && typeof core.computeStrictUpdateState === 'function') {
       cachedStrictUpdateState = core.computeStrictUpdateState(input);
     } else {
+      const isDeferredAsarRestart = Boolean(
+        (lastApplyUpdateResult?.ok && (lastApplyUpdateResult.deferredOnExit === true || lastApplyUpdateResult.stagedForRestart === true)) ||
+        (lastCheckUpdateResult?.ok && (lastCheckUpdateResult.deferredPendingRestart === true || lastCheckUpdateResult.stagedForRestart === true))
+      );
       const stage = !input.hasBridge
         ? 'unavailable'
         : (updateActionPhase === 'checking'
@@ -44031,9 +44035,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             ? 'downloading'
             : (updateActionPhase === 'error'
               ? 'error'
-              : (lastApplyUpdateResult?.ok && (lastApplyUpdateResult.liveStaged || lastApplyUpdateResult.diskInstalled === false) && !lastApplyUpdateResult.liveInjected
+              : (lastApplyUpdateResult?.ok && !isDeferredAsarRestart && (lastApplyUpdateResult.liveStaged || lastApplyUpdateResult.diskInstalled === false) && !lastApplyUpdateResult.liveInjected
                 ? 'downloaded'
-                : (pendingUpdateRestart || backendStatus.backendVersionMismatch ? 'pending_restart' : (updateActivatedTarget ? 'active' : 'idle'))))));
+                : (isDeferredAsarRestart || pendingUpdateRestart || backendStatus.backendVersionMismatch ? 'pending_restart' : (updateActivatedTarget ? 'active' : 'idle'))))));
       cachedStrictUpdateState = {
         stage,
         hasBridge: input.hasBridge,
@@ -44041,9 +44045,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         backendVersion: backendStatus.backendVersion,
         backendSource: backendStatus.backendSource,
         backendMismatch: Boolean(backendStatus.backendVersionMismatch),
-        pendingRestart: Boolean(pendingUpdateRestart),
+        pendingRestart: Boolean(pendingUpdateRestart || isDeferredAsarRestart),
+        deferredOnExit: isDeferredAsarRestart,
         targetVersion: updateTargetVersion,
-        downloaded: stage === 'downloaded',
+        downloaded: stage === 'downloaded' || isDeferredAsarRestart,
         activeConfirmed: stage === 'active',
         error: lastUpdateError
       };
@@ -44126,17 +44131,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (dotCtx) dotCtx.style.display = 'none';
       if (titleEl) titleEl.textContent = t('hostSettings.stage.pendingRestart');
       if (verEl) verEl.textContent = targetDisp;
+      const isDeferredExit = Boolean(strictState?.deferredOnExit || opts.deferredOnExit);
+      const basePendingMsg = isDeferredExit
+        ? t('update.doneDeferredExit', { ver: targetDisp })
+        : t('update.doneDisk', { ver: targetDisp });
       const msg = opts.liveInjected
         ? t('update.doneHot', { ver: targetDisp })
-        : (hostSupportsRestart ? t('update.doneDisk', { ver: targetDisp }) : `${t('update.doneDisk', { ver: targetDisp })} ${t('client.restart.hostNotSupported')}`);
+        : (hostSupportsRestart ? basePendingMsg : `${basePendingMsg} ${t('client.restart.hostNotSupported')}`);
       if (bodyEl) bodyEl.textContent = msg;
       if (statusEl) {
         statusEl.style.display = 'block';
         statusEl.textContent = msg;
       }
       if (applyBtn) {
-        applyBtn.textContent = t('update.btnUpdated');
-        applyBtn.disabled = false;
+        if (isDeferredExit) {
+          applyBtn.style.display = 'none';
+          applyBtn.disabled = true;
+        } else {
+          applyBtn.textContent = t('update.btnUpdated');
+          applyBtn.disabled = false;
+        }
       }
     }
   }
@@ -44258,7 +44272,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (dotCtx) dotCtx.style.display = 'none';
         const effectiveCurrent = res.installedVersion || res.currentVersion || currentVer;
         const effectiveDisplayVer = formatDisplayVersion(effectiveCurrent);
-        const needsDiskRestart = Boolean(res.diskPendingRestart);
+        const needsDiskRestart = Boolean(res.diskPendingRestart || res.deferredPendingRestart || res.stagedForRestart);
         if (needsDiskRestart) {
           pendingUpdateRestart = true;
           updateTargetVersion = effectiveCurrent;
@@ -44274,7 +44288,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (verEl) verEl.textContent = t('update.latestVer', { ver: effectiveDisplayVer });
         const updateStatusText = needsDiskRestart
-          ? t('update.diskPending', { ver: effectiveDisplayVer })
+          ? ((res.deferredPendingRestart || res.stagedForRestart)
+            ? t('update.doneDeferredExit', { ver: effectiveDisplayVer })
+            : t('update.diskPending', { ver: effectiveDisplayVer }))
           : t(res.livePendingReload ? 'update.liveStaged' : 'update.latestBody', { ver: effectiveDisplayVer });
         if (bodyEl) bodyEl.textContent = updateStatusText;
         if (applyBtn) { applyBtn.style.display = 'none'; applyBtn.disabled = true; }
@@ -44373,6 +44389,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           syncHostSettingsUi();
           if (statusEl) {
             statusEl.textContent = t('update.nativeUpdatedRestart', { ver: nextDisplayVer });
+          }
+          return;
+        }
+        const isDeferredExitAsarUpdate = Boolean(res.deferredOnExit === true || res.stagedForRestart === true);
+        if (isDeferredExitAsarUpdate) {
+          cachedLatestRelease = null;
+          if (dot) dot.style.display = 'none';
+          if (dotCtx) dotCtx.style.display = 'none';
+          pendingUpdateRestart = true;
+          updateActivatedTarget = false;
+          const strictState = recomputeStrictUpdateState();
+          syncPopoverByStrictStage(strictState, { nextVer, liveInjected: false, deferredOnExit: true });
+          syncHostSettingsUi();
+          if (typeof renderQuotaBoard === 'function') {
+            renderQuotaBoard(Date.now(), { animate: false });
           }
           return;
         }

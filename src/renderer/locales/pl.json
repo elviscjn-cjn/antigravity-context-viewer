@@ -1724,6 +1724,7 @@
   "update.doneHot": "Zaktualizowano do {ver}. Natychmiastowy wtrysk interfejsu użytkownika na gorąco; zrestartuj klienta, aby wprowadzić zmiany w procesie głównym.",
   "update.doneHotFull": "Zaktualizowano do {ver}. Zarówno interfejs użytkownika, jak i usługa zaplecza zostały ponownie załadowane na gorąco i zweryfikowane bez ponownego uruchamiania.",
   "update.doneDisk": "Aktualizacja dysku do {ver} zakończona. Uruchom ponownie Antigravity, aby zastosować.",
+  "update.doneDeferredExit": "Pobrano i zweryfikowano {ver}. Zostanie zainstalowane automatycznie po zamknięciu Antigravity — uruchom ponownie teraz lub później.",
   "update.liveStaged": "{ver} pobrany i zweryfikowany. Zegarek go załaduje lub uruchomi węzeł cli.js na żywo, aby ponownie dołączyć.",
   "update.doneLiveSynced": "{ver} pobrany i przygotowany do trybu bez poprawek. Aby aktywować, podłącz ponownie za pomocą zegarka lub węzła cli.js na żywo.",
   "update.restartBtn": "Uruchom ponownie klienta",

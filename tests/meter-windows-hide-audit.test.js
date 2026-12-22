@@ -18,6 +18,7 @@ const POSIX_ONLY_COMMANDS = new Set([
 const INTENTIONAL_VISIBLE_ALLOWLIST = [
   { file: 'cli.js', pattern: /spawn\(execPath,\s*\[\]|spawn\(target\.execPath,\s*launchArgs|spawn\(exePath,\s*proxyLaunchArgs|stdio:\s*'inherit'/ },
   { file: 'lib/launcher-config.js', pattern: /spawn\((?:targetExe,\s*args|exe,\s*finalArgs)/ },
+  { file: 'lib/meter-collector.js', pattern: /spawn\(hostExecPath,\s*relaunchArgs/ },
   { file: 'lib/meter-cli-companion.js', pattern: /spawn\(opts\.runTarget,\s*opts\.runArgs/ },
   { file: 'lib/meter-cli-launcher.js', pattern: /spawn\(foundTerm\.full,\s*termArgs/ },
   { file: 'scripts/package-release.js', pattern: /stdio:\s*'inherit'/ }
