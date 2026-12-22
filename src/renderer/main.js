@@ -35094,7 +35094,56 @@
     renderPresetSelectionUI();
   });
 
-  async function saveSettingsPayloadBridge(payload = {}) {
+  const STARTUP_SETTINGS_RESTORE_RETRY_DELAYS_MS = [500, 1500, 3000, 6000, 12000];
+  let startupRestorePromise = null;
+  let hasCompletedStartupRestore = false;
+  let hasAuthoritativeHostRestore = false;
+  let startupRestoreRetryCount = 0;
+  let startupRestoreRetryTimer = null;
+  let startupRestorePendingVisibleRetry = false;
+
+  function hasSettingsBackendBridge() {
+    return Boolean(
+      (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getSettings === 'function')
+      || (typeof hasHostTransport === 'function' && hasHostTransport())
+      || hasLiveHttpBridge()
+    );
+  }
+
+  function clearStartupSettingsRestoreRetryTimer() {
+    if (startupRestoreRetryTimer) {
+      try { clearTimeout(startupRestoreRetryTimer); } catch { }
+      startupRestoreRetryTimer = null;
+    }
+  }
+
+  function scheduleStartupSettingsRestoreRetry(reason = 'retry') {
+    if (state.disposed || hasAuthoritativeHostRestore) return false;
+    if (startupRestoreRetryTimer) return false;
+    if (startupRestoreRetryCount >= STARTUP_SETTINGS_RESTORE_RETRY_DELAYS_MS.length) return false;
+    if (typeof document !== 'undefined' && document.hidden) {
+      startupRestorePendingVisibleRetry = true;
+      return false;
+    }
+    const delayMs = STARTUP_SETTINGS_RESTORE_RETRY_DELAYS_MS[startupRestoreRetryCount];
+    startupRestoreRetryCount += 1;
+    startupRestoreRetryTimer = setTimeout(() => {
+      startupRestoreRetryTimer = null;
+      if (state.disposed || hasAuthoritativeHostRestore) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        startupRestorePendingVisibleRetry = true;
+        return;
+      }
+      void restoreSettingsFromHost({ preserveSessionView: true, retryReason: reason });
+    }, delayMs);
+    return true;
+  }
+
+  async function saveSettingsPayloadBridge(payload = {}, opts = {}) {
+    const isAutoWrite = Boolean(opts?.autoWrite || opts?.source === 'auto_migration' || opts?.source === 'auto_sync');
+    if (isAutoWrite && !hasAuthoritativeHostRestore && hasSettingsBackendBridge()) {
+      return { ok: false, skipped: true, reason: 'startup_restore_pending' };
+    }
     const ipcFn = window.contextMeterAPI?.saveSettings
       ? () => window.contextMeterAPI.saveSettings(payload)
       : null;
@@ -35607,7 +35656,7 @@
             restartMismatchNotice = t('models.status.restartMismatch', { actual: describeClientModeValue(data) });
           }
           pendingRestartVerification = null;
-          void saveSettingsPayloadBridge({ uiPreferences: { restartVerification: null } });
+          void saveSettingsPayloadBridge({ uiPreferences: { restartVerification: null } }, { autoWrite: true });
         }
       }
 
@@ -42845,11 +42894,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   async function restoreSettingsFromHost(opts = {}) {
-    if (state.disposed) return;
+    if (state.disposed) return { ok: false, authoritative: false, disposed: true };
     const preserveSessionView = Boolean(opts?.preserveSessionView);
     const thisSeq = ++restoreRequestSeq;
     const startActionSeq = userActionSeq;
     const reqStartedAt = Date.now();
+    let authoritativeHostRes = null;
+    let liveFetchFailed = false;
+    let hasBridge = false;
+    let usedBootSnapshotFallback = false;
     try {
       let settingsRes = null;
       const currentEmail = ANTIGRAVITY_TOKEN_DATA.planStatus?.email || 'default';
@@ -42858,23 +42911,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getSettings === 'function')
         ? () => window.contextMeterAPI.getSettings({ email: currentEmail })
         : null;
-      if (ipcFn || hasLiveHttpBridge()) {
+      hasBridge = Boolean(ipcFn || (typeof hasHostTransport === 'function' && hasHostTransport()) || hasLiveHttpBridge());
+      if (hasBridge) {
         try {
           const out = await callBackendWithPriority({
             ipcCall: ipcFn,
             liveRoute: '/get-settings',
             liveBody: { email: currentEmail }
           });
-          settingsRes = out.result;
-        } catch { }
+          if (out?.result?.ok) {
+            authoritativeHostRes = out.result;
+            settingsRes = out.result;
+          } else {
+            liveFetchFailed = true;
+          }
+        } catch {
+          liveFetchFailed = true;
+        }
       }
-      if (!settingsRes?.ok && typeof window !== 'undefined' && window.__AGContextMeterSettings?.ok) {
+      if (!authoritativeHostRes && typeof window !== 'undefined' && window.__AGContextMeterSettings?.ok) {
+        usedBootSnapshotFallback = true;
         settingsRes = window.__AGContextMeterSettings;
       }
 
       // 若在网络等待期间有更新的恢复请求完成或用户发生了最新主动修改，丢弃旧回包！
       if (thisSeq < restoreRequestSeq || userActionSeq > startActionSeq) {
-        return;
+        return { ok: false, authoritative: false, stale: true };
       }
 
       if (settingsRes?.ok) {
@@ -43133,8 +43195,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const legacyTopbarResidue = (savedTopbarMode && savedTopbarMode !== 'full')
           || (settingsRes.hideTopbar ?? settingsRes.uiPreferences?.hideTopbar) === true
           || (settingsRes.autoHideTopbarOnDockedPanel ?? settingsRes.uiPreferences?.autoHideTopbarOnDockedPanel) === true;
-        if (legacyTopbarResidue && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
-          void saveSettingsPayloadBridge({ topbarMode: 'full', hideTopbar: false, autoHideTopbarOnDockedPanel: false });
+        if (authoritativeHostRes && legacyTopbarResidue && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+          void saveSettingsPayloadBridge({ topbarMode: 'full', hideTopbar: false, autoHideTopbarOnDockedPanel: false }, { autoWrite: true });
         }
         if (savedPanelDockMode && VALID_PANEL_DOCK_MODES.includes(savedPanelDockMode)) {
           setPanelDockMode(savedPanelDockMode, { persist: false });
@@ -43144,8 +43206,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const savedHideTopbar = settingsRes.hideTopbar ?? settingsRes.uiPreferences?.hideTopbar;
         void savedHideTopbar;
         const normalizedSavedDock = savedDock === 'page' ? 'flow' : savedDock;
-        if (savedDock === 'page' && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
-          void saveSettingsPayloadBridge({ dockPosition: 'flow', hideTopbar: isTopbarHidden });
+        if (authoritativeHostRes && savedDock === 'page' && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+          void saveSettingsPayloadBridge({ dockPosition: 'flow', hideTopbar: isTopbarHidden }, { autoWrite: true });
         }
         if (preserveSessionView && (panelDockMode === 'page' || dockPosition === 'page')) {
           syncDockPositionUi();
@@ -43428,13 +43490,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         compactModeToggleGuideLoaded = true;
         try { syncDualModeShowcase(); } catch { }
-        if (Object.keys(diskMigrationPatch).length > 0) {
+        if (authoritativeHostRes && Object.keys(diskMigrationPatch).length > 0) {
           const uiPatch = { ...diskMigrationPatch };
           delete uiPatch.sessionStatusMap;
           void saveSettingsPayloadBridge({
             ...diskMigrationPatch,
             ...(Object.keys(uiPatch).length > 0 ? { uiPreferences: uiPatch } : {})
-          });
+          }, { autoWrite: true });
         }
         const savedMediaMode = settingsRes.inlineMediaMode ?? settingsRes.uiPreferences?.inlineMediaMode;
         if (!savingInlineMediaMode && ['collapsed', 'expanded', 'off'].includes(savedMediaMode)) {
@@ -43598,7 +43660,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedDynamicBg && typeof applyDynamicBgConfig === 'function' && dynamicBgUserEditSeq === 0) {
           applyDynamicBgConfig(savedDynamicBg, { persist: false, broadcast: false, fromHostRestore: true });
         }
-        hasCompletedStartupRestore = true;
+        if (authoritativeHostRes) {
+          hasAuthoritativeHostRestore = true;
+          hasCompletedStartupRestore = true;
+          startupRestoreRetryCount = 0;
+          startupRestorePendingVisibleRetry = false;
+          clearStartupSettingsRestoreRetryTimer();
+        } else if (!hasBridge && usedBootSnapshotFallback) {
+          hasCompletedStartupRestore = true;
+        }
+        try { syncHostSettingsUi?.(); } catch { }
       } else {
         try {
           const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
@@ -43650,7 +43721,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
         }
       }
-    } catch { }
+      if (!authoritativeHostRes && (liveFetchFailed || hasBridge)) {
+        scheduleStartupSettingsRestoreRetry(opts?.retryReason || 'fetch_failed');
+      }
+      return {
+        ok: Boolean(settingsRes?.ok),
+        authoritative: Boolean(authoritativeHostRes),
+        fallback: usedBootSnapshotFallback
+      };
+    } catch {
+      if (hasBridge) {
+        scheduleStartupSettingsRestoreRetry(opts?.retryReason || 'restore_exception');
+      }
+      return { ok: false, authoritative: false, fallback: false };
+    }
   }
 
   let lastHistorySync = 0;
@@ -43661,8 +43745,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let automaticHistorySyncPending = false;
   let lastAutomaticHistorySync = null;
   let hasScheduledInitialUpdateCheck = false;
-  let startupRestorePromise = null;
-  let hasCompletedStartupRestore = false;
 
   function syncPendingAutomaticHistory() {
     if (!automaticHistorySyncPending || historySyncBusy || state.disposed) return;
@@ -51419,7 +51501,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         void saveSettingsPayloadBridge({
           compactionLineObservations: payload,
           uiPreferences: { compactionLineObservations: payload }
-        });
+        }, { autoWrite: true });
       }
     }, 320);
   }
@@ -73030,7 +73112,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getContextUnifiedPreferenceForTest: () => getContextUnifiedPreference(),
     getPanelLanguage: () => getPanelLanguage(),
     setPanelLanguage: (lang, opts) => applyPanelLanguage(lang, opts),
-    restoreSettingsForTest: () => restoreSettingsFromHost(),
+    restoreSettingsForTest: (opts) => restoreSettingsFromHost(opts),
+    getSettingsRestoreStateForTest: () => ({
+      hasCompletedStartupRestore,
+      hasAuthoritativeHostRestore,
+      startupRestoreRetryCount,
+      retryScheduled: Boolean(startupRestoreRetryTimer),
+      pendingVisibleRetry: Boolean(startupRestorePendingVisibleRetry)
+    }),
+    saveSettingsForTest: (payload, opts) => saveSettingsPayloadBridge(payload, opts),
     setAuxGlobalSidePanelPinForTest: (pin) => { auxGlobalSidePanelPin = pin; return auxGlobalSidePanelPin; },
     triggerCrossSessionPinSyncForTest: (paneEl, desired = 'open') => scheduleCrossSessionSidePanelPinSync(paneEl || null, desired),
     flushHostDomMutationCheckForTest: () => flushHostDomMutationCheck(),
@@ -74619,6 +74709,14 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   };
   const onHostTransportReady = () => {
     if (state.disposed) return;
+    if (!hasAuthoritativeHostRestore) {
+      startupRestoreRetryCount = 0;
+      startupRestorePendingVisibleRetry = false;
+      clearStartupSettingsRestoreRetryTimer();
+      if (!startupRestorePromise) {
+        void restoreSettingsFromHost({ preserveSessionView: true, retryReason: 'transport_ready' });
+      }
+    }
     const needsAccountsRetry = Boolean(
       accountsUiState?.loadError
       || accountsUiState?.feedbackTone === 'error'
@@ -74633,6 +74731,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       void syncQuotaFromHost(false, { silent: true, source: 'transport_ready' });
     }
   };
+  const onDocVisibilitySettingsRestore = () => {
+    if (state.disposed || document?.hidden || hasAuthoritativeHostRestore || !startupRestorePendingVisibleRetry) return;
+    startupRestorePendingVisibleRetry = false;
+    if (!startupRestorePromise) {
+      void restoreSettingsFromHost({ preserveSessionView: true, retryReason: 'visibility_visible' });
+    }
+  };
   try {
     if (typeof window?.addEventListener === 'function') {
       window.addEventListener('resize', onComposerResize);
@@ -74640,6 +74745,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       window.addEventListener('ag-context-meter:transport-ready', onHostTransportReady);
       activeDisposers.add(() => window?.removeEventListener?.('ag-context-meter:transport-ready', onHostTransportReady));
     }
+    if (typeof document?.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onDocVisibilitySettingsRestore);
+      activeDisposers.add(() => document?.removeEventListener?.('visibilitychange', onDocVisibilitySettingsRestore));
+    }
+    activeDisposers.add(() => clearStartupSettingsRestoreRetryTimer());
   } catch { }
   let topbarDragFallbackCtrl = null;
   function createBaseWindowTopbarDragFallbackController({ isEmbeddedIde: embeddedIdeFlag = false } = {}) {
@@ -75037,7 +75147,6 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     applyInheritedHotReloadState(inheritedHotReloadState);
   }
   startupRestorePromise = restoreSettingsFromHost().finally(() => {
-    hasCompletedStartupRestore = true;
     startupRestorePromise = null;
     if (inheritedHotReloadState) {
       applyInheritedHotReloadState(inheritedHotReloadState);

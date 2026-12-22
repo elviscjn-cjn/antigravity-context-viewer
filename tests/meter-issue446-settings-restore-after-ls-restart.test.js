@@ -1,0 +1,735 @@
+'use strict';
+process.env.AG_METER_TEST_MODE = '1';
+process.env.NODE_ENV = 'test';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const crypto = require('node:crypto');
+const vm = require('node:vm');
+
+const { tryHotInjectDetailed, resolveHotInjectSettingsOptions } = require('../lib/install');
+const { reinjectMissingCdpPagesIfNeeded } = require('../lib/live-host');
+const collector = require('../lib/meter-collector');
+const core = require('../lib/meter-core');
+
+const RENDERER_CODE = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
+
+function sendWsTextFrame(socket, text) {
+  const payload = Buffer.from(String(text), 'utf8');
+  let header;
+  if (payload.length < 126) {
+    header = Buffer.from([0x81, payload.length]);
+  } else if (payload.length < 65536) {
+    header = Buffer.alloc(4);
+    header[0] = 0x81;
+    header[1] = 126;
+    header.writeUInt16BE(payload.length, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[0] = 0x81;
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(payload.length), 2);
+  }
+  socket.write(Buffer.concat([header, payload]));
+}
+
+async function startMockCdpServer() {
+  const evaluatedExpressions = [];
+  const server = http.createServer((_req, res) => {
+    res.writeHead(404);
+    res.end();
+  });
+
+  server.on('upgrade', (req, socket) => {
+    const key = req.headers['sec-websocket-key'];
+    const accept = crypto
+      .createHash('sha1')
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest('base64');
+    socket.write(
+      'HTTP/1.1 101 Switching Protocols\r\n'
+      + 'Upgrade: websocket\r\n'
+      + 'Connection: Upgrade\r\n'
+      + `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+    );
+
+    let buf = Buffer.alloc(0);
+    socket.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 2) {
+        const opcode = buf[0] & 0x0f;
+        const masked = Boolean(buf[1] & 0x80);
+        let len = buf[1] & 0x7f;
+        let offset = 2;
+        if (len === 126) {
+          if (buf.length < 4) return;
+          len = buf.readUInt16BE(2);
+          offset = 4;
+        } else if (len === 127) {
+          if (buf.length < 10) return;
+          len = Number(buf.readBigUInt64BE(2));
+          offset = 10;
+        }
+        const maskLen = masked ? 4 : 0;
+        if (buf.length < offset + maskLen + len) return;
+        const mask = masked ? buf.subarray(offset, offset + 4) : null;
+        const raw = Buffer.from(buf.subarray(offset + maskLen, offset + maskLen + len));
+        buf = buf.subarray(offset + maskLen + len);
+        if (mask) {
+          for (let i = 0; i < raw.length; i += 1) raw[i] ^= mask[i % 4];
+        }
+        if (opcode === 0x08) {
+          try { socket.end(); } catch { }
+          return;
+        }
+        if (opcode !== 0x01) continue;
+        let msg = null;
+        try { msg = JSON.parse(raw.toString('utf8')); } catch { continue; }
+        if (msg.method === 'Runtime.evaluate') {
+          const expr = String(msg.params?.expression || '');
+          evaluatedExpressions.push(expr);
+          let val = null;
+          if (expr.includes('OPTIONS')) val = false;
+          else if (expr.includes('__agMeterNewDocScriptIds')) val = [];
+          sendWsTextFrame(socket, JSON.stringify({
+            id: msg.id,
+            result: { result: { type: 'object', value: val } }
+          }));
+        } else if (msg.method === 'Page.addScriptToEvaluateOnNewDocument') {
+          sendWsTextFrame(socket, JSON.stringify({
+            id: msg.id,
+            result: { identifier: 'mock-script-1' }
+          }));
+        } else {
+          sendWsTextFrame(socket, JSON.stringify({ id: msg.id, result: {} }));
+        }
+      }
+    });
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  return {
+    port,
+    wsUrl: `ws://127.0.0.1:${port}/devtools/page/mock-446`,
+    evaluatedExpressions,
+    close: () => new Promise((resolve) => {
+      server.closeAllConnections?.();
+      server.close(() => resolve());
+    })
+  };
+}
+
+function createRendererSandbox({
+  bootSettings = undefined,
+  getSettingsImpl = null,
+  saveSettingsImpl = null,
+  liveBridge = null,
+  fetchImpl = null,
+  initialHidden = false
+} = {}) {
+  const elemMap = new Map();
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const scheduledTimeouts = [];
+  let nextTimerId = 1;
+
+  const makeEl = (id = null, tagName = 'DIV') => {
+    const classSet = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    const node = {
+      id,
+      tagName,
+      children: [],
+      hidden: false,
+      disabled: false,
+      checked: false,
+      textContent: '',
+      innerHTML: '',
+      value: '',
+      title: '',
+      placeholder: '',
+      classList: {
+        add: (...c) => c.forEach((x) => classSet.add(x)),
+        remove: (...c) => c.forEach((x) => classSet.delete(x)),
+        contains: (c) => classSet.has(c),
+        toggle: (c, f) => {
+          if (f === undefined) {
+            if (classSet.has(c)) { classSet.delete(c); return false; }
+            classSet.add(c);
+            return true;
+          }
+          if (f) classSet.add(c);
+          else classSet.delete(c);
+          return Boolean(f);
+        }
+      },
+      get className() { return Array.from(classSet).join(' '); },
+      set className(v) {
+        classSet.clear();
+        String(v || '').split(/\s+/).filter(Boolean).forEach((x) => classSet.add(x));
+      },
+      setAttribute: (k, v) => attrs.set(String(k), String(v)),
+      getAttribute: (k) => (attrs.has(String(k)) ? attrs.get(String(k)) : null),
+      hasAttribute: (k) => attrs.has(String(k)),
+      removeAttribute: (k) => attrs.delete(String(k)),
+      addEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      removeEventListener: (ev, fn) => {
+        const list = listeners.get(ev);
+        if (list) {
+          const i = list.indexOf(fn);
+          if (i >= 0) list.splice(i, 1);
+        }
+      },
+      dispatchEvent: (ev) => {
+        const list = listeners.get(ev.type) || [];
+        for (const fn of list) fn(ev);
+      },
+      appendChild: (c) => { node.children.push(c); return c; },
+      replaceChildren: (...nodes) => { node.children = nodes; },
+      closest: () => null,
+      contains: (t) => t === node,
+      cloneNode: () => makeEl(null, tagName),
+      getBoundingClientRect: () => ({ left: 100, top: 0, width: 120, height: 24 }),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      remove: () => {},
+      focus: () => {},
+      style: { setProperty: () => {}, removeProperty: () => {}, getPropertyValue: () => '' }
+    };
+    if (id) elemMap.set(id, node);
+    return node;
+  };
+
+  const shadowRoot = {
+    getElementById: (id) => elemMap.get(id) || makeEl(id),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {}
+  };
+
+  const docObj = {
+    hidden: Boolean(initialHidden),
+    visibilityState: initialHidden ? 'hidden' : 'visible',
+    documentElement: makeEl('html', 'HTML'),
+    head: makeEl('head', 'HEAD'),
+    body: makeEl('body', 'BODY'),
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    addEventListener(ev, fn) {
+      if (!docListeners.has(ev)) docListeners.set(ev, new Set());
+      docListeners.get(ev).add(fn);
+    },
+    removeEventListener(ev, fn) { docListeners.get(ev)?.delete(fn); },
+    dispatchEvent(ev) {
+      const set = docListeners.get(ev.type);
+      if (set) for (const fn of Array.from(set)) fn(ev);
+    },
+    createElement: (tag) => {
+      const n = makeEl(null, tag);
+      n.attachShadow = () => shadowRoot;
+      return n;
+    }
+  };
+
+  const fakeSetTimeout = (fn, delayMs = 0) => {
+    const id = nextTimerId++;
+    const entry = { id, fn, delayMs: Number(delayMs) || 0, active: true };
+    scheduledTimeouts.push(entry);
+    return id;
+  };
+  const fakeClearTimeout = (id) => {
+    const entry = scheduledTimeouts.find((t) => t.id === id);
+    if (entry) entry.active = false;
+  };
+
+  const sandbox = {
+    URL,
+    localStorage: {
+      _m: new Map(),
+      getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
+      setItem(k, v) { this._m.set(k, String(v)); },
+      removeItem(k) { this._m.delete(k); }
+    },
+    // 新语言服务端口下 localStorage 为空
+    location: { protocol: 'http:', hostname: '127.0.0.1', port: '54981', pathname: '/' },
+    document: docObj,
+    matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+    fetch: fetchImpl || (async () => { throw new Error('network_unavailable'); }),
+    WebSocket: function () {},
+    XMLHttpRequest: function () {},
+    CustomEvent: class CustomEvent {
+      constructor(type, init = {}) {
+        this.type = type;
+        this.detail = init.detail;
+      }
+    },
+    addEventListener(ev, fn) {
+      if (!winListeners.has(ev)) winListeners.set(ev, new Set());
+      winListeners.get(ev).add(fn);
+    },
+    removeEventListener(ev, fn) { winListeners.get(ev)?.delete(fn); },
+    dispatchEvent(ev) {
+      const set = winListeners.get(ev.type);
+      if (set) for (const fn of Array.from(set)) fn(ev);
+    },
+    __APP_CONFIG__: { csrfToken: 'test-csrf' },
+    __AGContextMeterCore: core,
+    ...(bootSettings !== undefined ? { __AGContextMeterSettings: bootSettings } : {}),
+    ...(liveBridge ? { __AGContextMeterLive: liveBridge } : {}),
+    ...(getSettingsImpl || saveSettingsImpl
+      ? {
+        contextMeterAPI: {
+          ...(getSettingsImpl ? { getSettings: getSettingsImpl } : {}),
+          ...(saveSettingsImpl ? { saveSettings: saveSettingsImpl } : {})
+        }
+      }
+      : {}),
+    setTimeout: fakeSetTimeout,
+    clearTimeout: fakeClearTimeout,
+    setInterval: () => 1,
+    clearInterval: () => {},
+    AbortController,
+    TextEncoder,
+    TextDecoder,
+    console
+  };
+  sandbox.WebSocket.prototype = { send() {} };
+  sandbox.XMLHttpRequest.prototype = { open() {}, setRequestHeader() {}, send() {}, addEventListener() {} };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+
+  vm.runInNewContext(RENDERER_CODE, sandbox);
+
+  const flushTimersByDelay = async (predicate) => {
+    const matched = scheduledTimeouts.filter((t) => t.active && predicate(t));
+    for (const entry of matched) {
+      if (!entry.active) continue;
+      entry.active = false;
+      entry.fn();
+    }
+    await new Promise((r) => setTimeout(r, 15));
+  };
+
+  return {
+    sandbox,
+    api: sandbox.__AGContextMeter,
+    docObj,
+    scheduledTimeouts,
+    flushTimersByDelay
+  };
+}
+
+test('Issue #446: resolveHotInjectSettingsOptions 与 tryHotInjectDetailed 从用户 AG_DIR 注入真实配置，绝不再误读空 stateDir 注入全默认毒化快照', async () => {
+  const rootTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue446-hotinject-'));
+  const agDir = path.join(rootTmp, 'gemini-antigravity');
+  const stateDir = path.join(rootTmp, 'localappdata-state');
+  const explicitAgDir = path.join(rootTmp, 'explicit-ag');
+  const legacyTestStateDir = path.join(rootTmp, 'legacy-state-with-plan');
+  fs.mkdirSync(agDir, { recursive: true });
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.mkdirSync(explicitAgDir, { recursive: true });
+  fs.mkdirSync(legacyTestStateDir, { recursive: true });
+
+  const prevAgDir = process.env.AG_DIR;
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  const cdpServer = await startMockCdpServer();
+  try {
+    process.env.AG_DIR = agDir;
+    process.env.AG_METER_STATE_DIR = stateDir;
+
+    // 1. 往用户 agDir/custom_plan_v1.json 写入丰富非默认用户设置（stateDir 内不存在 custom_plan_v1.json）
+    const saveRes = collector.savePluginSettings({
+      panelLanguage: 'en',
+      displayMode: 'compact',
+      themeMode: 'dark',
+      sessionStatusPillEnabled: true,
+      dynamicBg: { dynamicBgEnabled: true, dynamicBgScope: 'full' },
+      uiPreferences: {
+        topbarUsageStyle: 'classic',
+        heatPreset: 'green',
+        customColors: { panelBg: '#10141c' }
+      },
+      customPlan: {
+        account: 'user@example.test',
+        subscriptionRegion: '日本 (JP)',
+        currency: 'JPY',
+        actualPricePaid: 3000,
+        priceMode: 'custom'
+      }
+    }, { agDir });
+    assert.equal(saveRes.ok, true);
+    assert.equal(fs.existsSync(path.join(agDir, 'custom_plan_v1.json')), true);
+    assert.equal(fs.existsSync(path.join(stateDir, 'custom_plan_v1.json')), false);
+
+    // 2. 单元测试目录解析规则
+    assert.deepEqual(
+      resolveHotInjectSettingsOptions({ stateDir }),
+      {},
+      '仅传 stateDir 且其中无 custom_plan_v1.json 时必须回退默认 AG_DIR / ~/.gemini/antigravity'
+    );
+    assert.deepEqual(
+      resolveHotInjectSettingsOptions({ stateDir, agDir: explicitAgDir }),
+      { agDir: explicitAgDir },
+      '显式传入 agDir 时必须优先使用 agDir'
+    );
+    fs.copyFileSync(path.join(agDir, 'custom_plan_v1.json'), path.join(legacyTestStateDir, 'custom_plan_v1.json'));
+    assert.deepEqual(
+      resolveHotInjectSettingsOptions({ stateDir: legacyTestStateDir }),
+      { agDir: legacyTestStateDir },
+      '非默认隔离 stateDir 自身包含 custom_plan_v1.json 时保持兼容'
+    );
+
+    // 3. 端到端调用 tryHotInjectDetailed（模拟 live-host 重启语言服务后仅传 stateDir 重新注入页面）
+    const report = await tryHotInjectDetailed({
+      port: cdpServer.port,
+      stateDir,
+      bundleDir: path.join(__dirname, '..'),
+      liveInfo: {
+        port: 49999,
+        token: 'mock-live-token',
+        origin: 'http://127.0.0.1:54981',
+        origins: ['http://127.0.0.1:54981'],
+        version: '1.0.97',
+        backendSource: 'live-host'
+      },
+      liveVerified: true,
+      targetPages: [{
+        id: 'page-446',
+        url: 'http://127.0.0.1:54981/',
+        title: 'Antigravity',
+        webSocketDebuggerUrl: cdpServer.wsUrl
+      }]
+    });
+    assert.equal(report.ok, true, `热注入应成功: ${JSON.stringify(report)}`);
+
+    const settingsEval = cdpServer.evaluatedExpressions.find((e) => e.startsWith('window.__AGContextMeterSettings='));
+    assert.ok(settingsEval, 'tryHotInjectDetailed 必须注入 window.__AGContextMeterSettings 启动快照');
+    const injectedSettings = JSON.parse(settingsEval.slice('window.__AGContextMeterSettings='.length));
+    assert.equal(injectedSettings.ok, true);
+    assert.equal(injectedSettings.panelLanguage, 'en', '注入快照必须保留用户设置的 panelLanguage=en，而非全默认 zh-CN');
+    assert.equal(injectedSettings.displayMode, 'compact', '注入快照必须保留 displayMode=compact');
+    assert.equal(injectedSettings.themeMode, 'dark', '注入快照必须保留 themeMode=dark');
+    assert.equal(injectedSettings.uiPreferences?.topbarUsageStyle, 'classic', '注入快照 uiPreferences 必须保留 topbarUsageStyle=classic');
+    assert.equal(injectedSettings.uiPreferences?.heatPreset, 'green', '注入快照 uiPreferences 必须保留 heatPreset=green');
+    assert.equal(injectedSettings.uiPreferences?.customColors?.panelBg, '#10141c', '注入快照 uiPreferences 必须保留 customColors.panelBg');
+    assert.equal(injectedSettings.sessionStatusPillEnabled, true, '注入快照必须保留 sessionStatusPillEnabled=true');
+    assert.equal(injectedSettings.dynamicBg?.dynamicBgEnabled, true, '注入快照必须保留 dynamicBgEnabled=true');
+    assert.equal(injectedSettings.customPlan?.currency, 'JPY', '注入快照必须保留账号订阅配置');
+  } finally {
+    await cdpServer.close();
+    if (prevAgDir === undefined) delete process.env.AG_DIR;
+    else process.env.AG_DIR = prevAgDir;
+    if (prevStateDir === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevStateDir;
+    try { fs.rmSync(rootTmp, { recursive: true, force: true }); } catch { }
+  }
+});
+
+test('Issue #446: reinjectMissingCdpPagesIfNeeded 透传显式 agDir 给 hotInjectFn', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue446-reinject-'));
+  const customAgDir = path.join(tmpDir, 'custom-ag');
+  fs.mkdirSync(customAgDir, { recursive: true });
+  try {
+    let capturedOpts = null;
+    const res = await reinjectMissingCdpPagesIfNeeded(
+      {
+        port: 9222,
+        pages: [{
+          id: 'p1',
+          url: 'http://127.0.0.1:54981/',
+          webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/p1'
+        }]
+      },
+      { port: 43210, token: 'tok', version: '1.0.97' },
+      {
+        stateDir: tmpDir,
+        agDir: customAgDir,
+        _ignoreWatchLock: true,
+        _createCdpClient: async () => ({
+          evaluateValue: async () => ({ mounted: false }),
+          close: () => {}
+        }),
+        _hotInject: async (opts) => {
+          capturedOpts = opts;
+          return { ok: true, injectedCount: 1 };
+        }
+      }
+    );
+    assert.equal(res.reinjected, true);
+    assert.equal(capturedOpts?.agDir, customAgDir);
+    assert.equal(capturedOpts?.stateDir, tmpDir);
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
+  }
+});
+
+test('Issue #446: 重启语言服务后初次 /get-settings 失败绝不永久置位，自动退避重试恢复全部偏好并在恢复前拦截非用户自动回写', async () => {
+  let getSettingsCalls = 0;
+  let backendReady = false;
+  const savedPayloads = [];
+
+  const authoritativeSettings = {
+    ok: true,
+    panelLanguage: 'en',
+    panelLanguageExplicit: true,
+    displayMode: 'compact',
+    themeMode: 'dark',
+    topbarUsageStyle: 'classic',
+    sessionStatusPillEnabled: true,
+    uiPreferences: {
+      panelLanguage: 'en',
+      displayMode: 'compact',
+      themeMode: 'dark',
+      topbarUsageStyle: 'classic',
+      sessionStatusPillEnabled: true
+    },
+    customPlan: {
+      account: 'default',
+      subscriptionRegion: '日本 (JP)',
+      currency: 'JPY',
+      actualPricePaid: 3000,
+      priceMode: 'custom'
+    }
+  };
+
+  const h = createRendererSandbox({
+    bootSettings: undefined, // 无启动快照 + 空 localStorage（新语言服务端口）
+    liveBridge: { port: 48888, token: 'live-tok', version: '1.0.97', backendSource: 'live-host' },
+    fetchImpl: async (url, init) => {
+      if (String(url).includes('/get-settings')) {
+        getSettingsCalls += 1;
+        if (!backendReady) {
+          throw new Error('ECONNREFUSED language server restarting');
+        }
+        return { ok: true, json: async () => authoritativeSettings };
+      }
+      if (String(url).includes('/save-settings')) {
+        savedPayloads.push(JSON.parse(String(init?.body || '{}')));
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: false, status: 503, json: async () => ({ ok: false }) };
+    }
+  });
+
+  try {
+    // 等待启动时的初次 /get-settings 失败落地
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.ok(getSettingsCalls >= 1, '启动时应发起初次 /get-settings 请求');
+    const stAfterFail = h.api.getSettingsRestoreStateForTest();
+    assert.equal(stAfterFail.hasCompletedStartupRestore, false, '初次 /get-settings 失败后绝不可将 hasCompletedStartupRestore 置为 true');
+    assert.equal(stAfterFail.hasAuthoritativeHostRestore, false);
+    assert.equal(stAfterFail.retryScheduled, true, '初次失败后必须安排退避重试定时器');
+    assert.equal(stAfterFail.startupRestoreRetryCount, 1);
+
+    // 未完成权威恢复前：非用户主动触发的 autoWrite 必须被拦截，不得把默认值回写污染磁盘
+    const blockedAuto = await h.api.saveSettingsForTest(
+      { uiPreferences: { panelLanguage: 'zh-CN', displayMode: 'full' } },
+      { autoWrite: true }
+    );
+    assert.equal(blockedAuto.ok, false);
+    assert.equal(blockedAuto.skipped, true);
+    assert.equal(blockedAuto.reason, 'startup_restore_pending');
+    assert.equal(savedPayloads.length, 0, '未完成权威恢复前 autoWrite 绝不能发往 /save-settings');
+
+    // 用户主动操作（无 autoWrite 标记）不应被误拦
+    const userSaveRes = await h.api.saveSettingsForTest({ uiPreferences: { showTurnFooterStats: false } });
+    assert.equal(userSaveRes.ok, true);
+    assert.equal(savedPayloads.length, 1);
+
+    // 模拟语言服务重启就绪，触发 500ms 退避重试定时器
+    backendReady = true;
+    await h.flushTimersByDelay((t) => t.delayMs === 500);
+
+    const stAfterRetry = h.api.getSettingsRestoreStateForTest();
+    assert.equal(stAfterRetry.hasAuthoritativeHostRestore, true, '退避重试成功后必须置位 hasAuthoritativeHostRestore');
+    assert.equal(stAfterRetry.hasCompletedStartupRestore, true, '退避重试成功后必须置位 hasCompletedStartupRestore');
+    assert.equal(stAfterRetry.retryScheduled, false, '恢复成功后不得残留重试定时器');
+    assert.equal(stAfterRetry.startupRestoreRetryCount, 0, '恢复成功后重试计数归零');
+    assert.equal(h.api.getPanelLanguage(), 'en', '重试恢复后 panelLanguage 必须还原为 en');
+    assert.equal(h.api.getCompactVoidGuardStateForTest().displayMode, 'compact', '重试恢复后 displayMode 必须还原为 compact');
+    assert.equal(h.api.getPlanSettings().currency, 'JPY', '重试恢复后 customPlan 必须还原为 JPY');
+
+    // 权威恢复完成后，合法 autoWrite 恢复放行
+    const allowedAuto = await h.api.saveSettingsForTest(
+      { uiPreferences: { restartVerification: null } },
+      { autoWrite: true }
+    );
+    assert.equal(allowedAuto.ok, true);
+    assert.equal(savedPayloads.length, 2);
+  } finally {
+    h.api.dispose();
+  }
+});
+
+test('Issue #446: onHostTransportReady 桥接晚到就绪时立即补拉恢复，且覆盖过时启动快照', async () => {
+  let getSettingsCalls = 0;
+  let shouldSucceed = false;
+
+  const staleBoot = {
+    ok: true,
+    panelLanguage: 'zh-CN',
+    panelLanguageExplicit: false,
+    displayMode: 'full',
+    uiPreferences: { panelLanguage: 'zh-CN', displayMode: 'full' }
+  };
+  const freshHost = {
+    ok: true,
+    panelLanguage: 'ja',
+    panelLanguageExplicit: true,
+    displayMode: 'compact',
+    uiPreferences: { panelLanguage: 'ja', displayMode: 'compact' }
+  };
+
+  const h = createRendererSandbox({
+    bootSettings: staleBoot,
+    getSettingsImpl: async () => {
+      getSettingsCalls += 1;
+      if (!shouldSucceed) return { ok: false, error: 'bridge_booting' };
+      return freshHost;
+    }
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    const stMid = h.api.getSettingsRestoreStateForTest();
+    assert.equal(stMid.hasAuthoritativeHostRestore, false, '回退启动快照时不得错误标记为已权威恢复');
+    assert.equal(stMid.hasCompletedStartupRestore, false);
+    assert.equal(stMid.retryScheduled, true);
+
+    // 宿主传输桥接就绪事件到来 -> 无需苦等退避计时，立即触发权威补拉
+    shouldSucceed = true;
+    const callsBeforeEvent = getSettingsCalls;
+    h.sandbox.dispatchEvent(new h.sandbox.CustomEvent('ag-context-meter:transport-ready'));
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.ok(getSettingsCalls > callsBeforeEvent, 'transport-ready 必须立即触发 restoreSettingsFromHost 补拉');
+    const stDone = h.api.getSettingsRestoreStateForTest();
+    assert.equal(stDone.hasAuthoritativeHostRestore, true);
+    assert.equal(stDone.hasCompletedStartupRestore, true);
+    assert.equal(h.api.getPanelLanguage(), 'ja', '权威回包必须覆盖过时的 zh-CN 启动快照');
+    assert.equal(h.api.getCompactVoidGuardStateForTest().displayMode, 'compact');
+  } finally {
+    h.api.dispose();
+  }
+});
+
+test('Issue #446: document.hidden 后台静默保护（隐藏期不空转定时器，恢复可见后立即补拉）及无桥接离线模式不空转', async () => {
+  // 1. 隐藏标签页场景
+  let ready = false;
+  let calls = 0;
+  const hHidden = createRendererSandbox({
+    initialHidden: true,
+    getSettingsImpl: async () => {
+      calls += 1;
+      if (!ready) throw new Error('temporary_disconnect');
+      return {
+        ok: true,
+        panelLanguage: 'de',
+        panelLanguageExplicit: true,
+        uiPreferences: { panelLanguage: 'de' }
+      };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    const stHidden = hHidden.api.getSettingsRestoreStateForTest();
+    assert.equal(stHidden.hasAuthoritativeHostRestore, false);
+    assert.equal(stHidden.retryScheduled, false, 'document.hidden 时不得启动后台退避定时器');
+    assert.equal(stHidden.pendingVisibleRetry, true, 'document.hidden 失败后应登记恢复可见时补拉');
+
+    ready = true;
+    hHidden.docObj.hidden = false;
+    hHidden.docObj.visibilityState = 'visible';
+    hHidden.docObj.dispatchEvent({ type: 'visibilitychange' });
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.ok(calls >= 2);
+    assert.equal(hHidden.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.equal(hHidden.api.getPanelLanguage(), 'de');
+  } finally {
+    hHidden.api.dispose();
+  }
+
+  // 2. 纯离线无桥接 + 有效启动快照：完成首屏恢复且不挂任何重试定时器
+  const hOffline = createRendererSandbox({
+    bootSettings: {
+      ok: true,
+      panelLanguage: 'fr',
+      panelLanguageExplicit: true,
+      uiPreferences: { panelLanguage: 'fr' }
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    const stOffline = hOffline.api.getSettingsRestoreStateForTest();
+    assert.equal(stOffline.hasCompletedStartupRestore, true);
+    assert.equal(stOffline.hasAuthoritativeHostRestore, false);
+    assert.equal(stOffline.retryScheduled, false, '无后端桥接时不得空挂重试定时器');
+    assert.equal(hOffline.api.getPanelLanguage(), 'fr');
+  } finally {
+    hOffline.api.dispose();
+  }
+});
+
+test('Issue #446: 退避重试严格有界（最多 5 次不无限轮询），耗尽后 transport-ready 到来仍能重置并立即恢复', async () => {
+  let calls = 0;
+  let online = false;
+  const h = createRendererSandbox({
+    getSettingsImpl: async () => {
+      calls += 1;
+      if (!online) throw new Error('still_restarting');
+      return {
+        ok: true,
+        panelLanguage: 'ko',
+        panelLanguageExplicit: true,
+        displayMode: 'compact',
+        uiPreferences: { panelLanguage: 'ko', displayMode: 'compact' }
+      };
+    }
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 20));
+    const expectedDelays = [500, 1500, 3000, 6000, 12000];
+    for (let i = 0; i < expectedDelays.length; i += 1) {
+      const st = h.api.getSettingsRestoreStateForTest();
+      assert.equal(st.startupRestoreRetryCount, i + 1);
+      assert.equal(st.retryScheduled, true);
+      await h.flushTimersByDelay((t) => t.delayMs === expectedDelays[i]);
+    }
+    const stExhausted = h.api.getSettingsRestoreStateForTest();
+    assert.equal(stExhausted.startupRestoreRetryCount, 5, '退避重试次数上限必须严格为 5 次');
+    assert.equal(stExhausted.retryScheduled, false, '5 次退避耗尽后不得继续挂起无限轮询');
+    assert.equal(stExhausted.hasAuthoritativeHostRestore, false);
+    assert.equal(stExhausted.hasCompletedStartupRestore, false);
+
+    // 之后桥接真正就绪派发 transport-ready -> 重置计数并立即拉回用户配置
+    online = true;
+    const callsBeforeReady = calls;
+    h.sandbox.dispatchEvent(new h.sandbox.CustomEvent('ag-context-meter:transport-ready'));
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.ok(calls > callsBeforeReady);
+    assert.equal(h.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.equal(h.api.getSettingsRestoreStateForTest().hasCompletedStartupRestore, true);
+    assert.equal(h.api.getPanelLanguage(), 'ko');
+    assert.equal(h.api.getCompactVoidGuardStateForTest().displayMode, 'compact');
+  } finally {
+    h.api.dispose();
+  }
+});
+
