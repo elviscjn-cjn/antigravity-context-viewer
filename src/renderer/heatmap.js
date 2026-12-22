@@ -2064,8 +2064,10 @@ const OM_ACTIVITY_SUBVIEW_I18N = {
     cum_2_desc: '按总量拆分为 5 个阶段并预估下一目标达成日',
     cum_3_label: '分类占比与趋势',
     cum_3_desc: '按模型、缓存、月份、周次拆分占比与每日累计进度',
+    cum_3_quota_desc: '按月份、周次拆分占比与每日累计进度',
     cum_4_label: '按用量分档',
-    cum_4_desc: '按单日用量高低分 4 档统计与排序分布'
+    cum_4_desc: '按单日用量高低分 4 档统计与排序分布',
+    cum_4_quota_desc: '按单日用量分档统计与排序分布'
   },
   'zh-TW': {
     daily_classic_label: '經典熱力圖',
@@ -2090,8 +2092,10 @@ const OM_ACTIVITY_SUBVIEW_I18N = {
     cum_2_desc: '按總量拆分為 5 個階段並預估下一目標達成日',
     cum_3_label: '分類佔比與趨勢',
     cum_3_desc: '按模型、快取、月份、週次拆分佔比與每日累計進度',
+    cum_3_quota_desc: '按月份、週次拆分佔比與每日累計進度',
     cum_4_label: '按用量分檔',
-    cum_4_desc: '按單日用量高低分 4 檔統計與排序分布'
+    cum_4_desc: '按單日用量高低分 4 檔統計與排序分布',
+    cum_4_quota_desc: '按單日用量分檔統計與排序分布'
   },
   en: {
     daily_classic_label: 'Classic Heatmap',
@@ -2116,8 +2120,10 @@ const OM_ACTIVITY_SUBVIEW_I18N = {
     cum_2_desc: '5-stage usage milestones with next target estimate',
     cum_3_label: 'Breakdown & Trend',
     cum_3_desc: 'Breakdown by model, cache, month, week with cumulative trend',
+    cum_3_quota_desc: 'Breakdown by month and week with cumulative trend',
     cum_4_label: 'Usage Tiers',
-    cum_4_desc: '4 usage tiers with ranked and chronological bars'
+    cum_4_desc: '4 usage tiers with ranked and chronological bars',
+    cum_4_quota_desc: 'Usage tiers with ranked and chronological bars'
   }
 };
 
@@ -7342,20 +7348,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       subLeft.appendChild(subPills);
       subBar.appendChild(subLeft);
       if (!isNarrow && activeDesc) {
-        let resolvedDesc = activeDesc;
-        if (activity?.isQuota()) {
-          const isTw = st.lang === 'zh-TW';
-          const isZh = st.lang === 'zh-CN' || isTw;
-          if (activeSubviewId === 'cum_3') {
-            resolvedDesc = isTw
-              ? '按月份、週次拆分佔比與每日累計進度'
-              : (isZh ? '按月份、周次拆分占比与每日累计进度' : 'Breakdown by month and week with cumulative trend');
-          } else if (activeSubviewId === 'cum_4') {
-            resolvedDesc = isTw
-              ? '按單日用量分檔統計與排序分佈'
-              : (isZh ? '按单日用量分档统计与排序分布' : 'Usage tiers with ranked and chronological bars');
-          }
-        }
+        const resolvedDesc = (activity?.isQuota() && subCopy[`${activeSubviewId}_quota_desc`]) || activeDesc;
         const descEl = doc.createElement('span');
         descEl.className = 'om-v-subbar-desc';
         descEl.textContent = resolvedDesc;
