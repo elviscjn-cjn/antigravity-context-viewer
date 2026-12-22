@@ -660,6 +660,12 @@ strong, b {
   gap: 10px;
 }
 
+.ag-sc-subrow {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--sc-border);
+}
+
 .ag-sc-row-info {
   min-width: 0;
   flex: 1 1 auto;

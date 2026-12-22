@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy indisponível ao iniciar ({url}); iniciado sem o proxy do plugin. Configurações salvas inalteradas.",
   "sidecar.ctxProxyTitle": "Proxy de limite de contexto",
   "sidecar.ctxProxyDesc": "Ajusta o limite de contexto por modelo via proxy local",
+  "sidecar.ctxProxyAutoRebindTitle": "Reconexão automática",
+  "sidecar.ctxProxyAutoRebindDesc": "Corrige redefinições periódicas do proxy de contexto no 2.42+ agy; limpa o cache do LS e pode interromper voz/ditado nativos (conversas normais não são afetadas)",
   "sidecar.ctxProxyRunning": "Proxy em execução{port} · {n} reescritas",
   "sidecar.ctxProxyErrCert": "O certificado TLS upstream não é confiável para o Node (ex.: CA autoassinada de proxy transparente)",
   "sidecar.ctxProxyErrConnect": "Falha ao conectar ao serviço upstream; verifique a rede local ou o proxy",

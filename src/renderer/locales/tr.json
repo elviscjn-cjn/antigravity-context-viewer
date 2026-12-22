@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Başlatmada proxy ({url}) kullanılamadı; eklenti proxy’si olmadan başlatıldı. Kayıtlı ayarlar değiştirilmedi.",
   "sidecar.ctxProxyTitle": "Bağlam sınırı proxy'si",
   "sidecar.ctxProxyDesc": "Yerel proxy üzerinden model bazlı bağlam sınırını ayarla",
+  "sidecar.ctxProxyAutoRebindTitle": "Sıfırlamada otomatik yeniden bağlan",
+  "sidecar.ctxProxyAutoRebindDesc": "2.42+ agy periyodik bağlam proxy sıfırlamalarını onarır; LS önbelleğini temizler ve yerel ses/dikteyi kesebilir (normal sohbetler etkilenmez)",
   "sidecar.ctxProxyRunning": "Yerel proxy çalışıyor{port} · {n} kez uygulandı",
   "sidecar.ctxProxyErrCert": "Yukarı akış TLS sertifikasına Node tarafından güvenilmiyor (ör. şeffaf proxy kendi imzalı CA)",
   "sidecar.ctxProxyErrConnect": "Yukarı akış hizmetine bağlanılamadı; yerel ağı veya proxy ayarlarını kontrol edin",

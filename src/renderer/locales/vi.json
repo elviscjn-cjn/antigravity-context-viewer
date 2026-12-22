@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy không khả dụng khi khởi động ({url}); đã khởi động không qua proxy plugin. Cài đặt đã lưu không thay đổi.",
   "sidecar.ctxProxyTitle": "Proxy giới hạn ngữ cảnh",
   "sidecar.ctxProxyDesc": "Điều chỉnh giới hạn ngữ cảnh theo từng mô hình qua proxy cục bộ",
+  "sidecar.ctxProxyAutoRebindTitle": "Tự động gắn lại khi bị đặt lại",
+  "sidecar.ctxProxyAutoRebindDesc": "Khắc phục đặt lại định kỳ proxy ngữ cảnh trên 2.42+ agy; xóa bộ đệm LS và có thể làm gián đoạn giọng nói/đọc chính tả gốc (trò chuyện thường không bị ảnh hưởng)",
   "sidecar.ctxProxyRunning": "Proxy cục bộ đang chạy{port} · Đã áp dụng {n} lần",
   "sidecar.ctxProxyErrCert": "Chứng chỉ TLS upstream không được Node tin cậy (ví dụ CA tự ký của proxy trong suốt)",
   "sidecar.ctxProxyErrConnect": "Không thể kết nối dịch vụ upstream; hãy kiểm tra mạng cục bộ hoặc cài đặt proxy",

@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "تعذر الوصول إلى الوكيل عند التشغيل ({url})؛ تم التشغيل بدون وكيل الإضافة ولم تتغير الإعدادات المحفوظة.",
   "sidecar.ctxProxyTitle": "وكيل حد السياق",
   "sidecar.ctxProxyDesc": "ضبط حد السياق لكل نموذج عبر الوكيل المحلي",
+  "sidecar.ctxProxyAutoRebindTitle": "إعادة الربط التلقائي عند الإعادة",
+  "sidecar.ctxProxyAutoRebindDesc": "يعالج إعادة التعيين الدورية لوكيل السياق في 2.42+ agy؛ يمسح ذاكرة LS وقد يقطع الصوت أو الإملاء الأصلي دون التأثير على المحادثات العادية",
   "sidecar.ctxProxyRunning": "الوكيل المحلي يعمل{port} · {n} تعديلات مطبّقة",
   "sidecar.ctxProxyErrCert": "شهادة TLS للمصدر غير موثوقة لدى Node (مثل شهادة جذر موقعة ذاتياً من وكيل شفاف)",
   "sidecar.ctxProxyErrConnect": "تعذر الاتصال بالخدمة المصدر؛ تحقق من الشبكة المحلية أو إعدادات الوكيل",

@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "Proxy no disponible al iniciar ({url}); se inició sin el proxy del complemento. Tu configuración guardada no cambió.",
   "sidecar.ctxProxyTitle": "Proxy de límite de contexto",
   "sidecar.ctxProxyDesc": "Ajusta el límite de contexto por modelo mediante un proxy local",
+  "sidecar.ctxProxyAutoRebindTitle": "Revinculación automática",
+  "sidecar.ctxProxyAutoRebindDesc": "Corrige reinicios periódicos del proxy de contexto en 2.42+ agy; limpia la caché de LS y puede interrumpir voz/dictado nativos (los chats normales no se ven afectados)",
   "sidecar.ctxProxyRunning": "Proxy en ejecución{port} · {n} reescrituras",
   "sidecar.ctxProxyErrCert": "Node no confía en el certificado TLS del servidor ascendente (por ejemplo, una CA autofirmada de un proxy transparente)",
   "sidecar.ctxProxyErrConnect": "No se pudo conectar con el servicio ascendente; revisa la red local o el proxy",

@@ -3695,6 +3695,8 @@
   "sidecar.proxyBypassedNotice": "起動時にプロキシ ({url}) が利用できずスキップしました。保存済み設定は変更されていません。ネットワークとプロキシを確認してください。",
   "sidecar.ctxProxyTitle": "コンテキスト上限プロキシ",
   "sidecar.ctxProxyDesc": "ローカルプロキシ経由でモデルごとのコンテキスト上限を調整します",
+  "sidecar.ctxProxyAutoRebindTitle": "切断時の自動再接続",
+  "sidecar.ctxProxyAutoRebindDesc": "2.42+ agy の定期的なコンテキストプロキシ初期化に対処。再接続で LS キャッシュが更新され、音声入力やディクテーションが途切れる場合があります（通常チャットは影響なし）",
   "sidecar.ctxProxyRunning": "ローカルプロキシ稼働中{port} · {n} 回適用",
   "sidecar.ctxProxyErrCert": "アップストリームのTLS証明書がNodeに信頼されていません（透過プロキシの自己署名CAなど）",
   "sidecar.ctxProxyErrConnect": "アップストリームサービスに接続できません。ネットワークやプロキシ設定を確認してください",
