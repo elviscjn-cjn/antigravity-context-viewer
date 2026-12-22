@@ -597,12 +597,16 @@
   word-break: break-word;
 }
 @keyframes fsp-instant-reveal {
-  from { opacity: 0.92; }
+  from { opacity: 0.82; }
   to { opacity: 1; }
 }
 #fsp-root.fsp-instant-reveal {
-  animation: fsp-instant-reveal 90ms linear both;
+  animation: fsp-instant-reveal 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: opacity;
+}
+#fsp-root:not(.fsp-measuring) .fsp-card[data-fsp-offscreen="true"]:not(.fsp-dragging):not(.fsp-resizing):not(.fsp-fs) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 230px;
 }
 @media (prefers-reduced-motion: reduce) {
   #fsp-root.fsp-instant-reveal,
@@ -11864,6 +11868,15 @@
       st.lastObservedStageW = stageW;
 
       const used = new Set();
+      const deferOffscreen = Boolean(opts && opts.deferOffscreen === true && !forceContent && !isLightResize && typeof requestAnimationFrame === 'function');
+      if (st.deferredOffscreenRafId) {
+        try {
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(st.deferredOffscreenRafId);
+        } catch { }
+        st.deferredOffscreenRafId = 0;
+      }
+      const deferredOffscreenEntries = [];
+      let paintedPrimaryCount = 0;
       for (const [id, box] of Object.entries(res.boxes)) {
         const elCard = ensureCardEl(id);
         used.add(id);
@@ -11875,19 +11888,69 @@
           elCard.style.width = `${box.w}px`;
           elCard.style.height = `${box.h}px`;
         }
+        const isOffscreenCard = Boolean(!st.fsId && !st.isLiveResizing && Number(box.y) > 640);
+        if (isOffscreenCard) {
+          if (elCard.getAttribute('data-fsp-offscreen') !== 'true') {
+            elCard.setAttribute('data-fsp-offscreen', 'true');
+          }
+          const intrinsicH = Math.max(160, Math.round(Number(box.h) || 230));
+          const intrinsicCss = `auto ${intrinsicH}px`;
+          if (elCard.style.containIntrinsicSize !== intrinsicCss) {
+            elCard.style.containIntrinsicSize = intrinsicCss;
+          }
+        } else {
+          if (elCard.hasAttribute('data-fsp-offscreen')) {
+            elCard.removeAttribute('data-fsp-offscreen');
+          }
+          if (elCard.style.containIntrinsicSize) {
+            elCard.style.containIntrinsicSize = '';
+          }
+        }
         if (elCard.style.display !== '') elCard.style.display = '';
         if (forceContent) elCard._fspKey = '';
         // 轻量化拖拽帧仅在档位切换、卡模式变化或首次渲染时重绘卡内 HTML，平滑跟宽时仅同步原装卡尺寸与画布缓冲
-        if (!isLightResize || tierChanged || !elCard._fspKey || elCard._fspLastMode !== box.mode) {
+        const shouldDeferThisCard = Boolean(
+          deferOffscreen
+          && isOffscreenCard
+          && paintedPrimaryCount >= 4
+        );
+        if (shouldDeferThisCard) {
+          deferredOffscreenEntries.push({ id, box, elCard });
+        } else if (!isLightResize || tierChanged || !elCard._fspKey || elCard._fspLastMode !== box.mode) {
           elCard._fspLastMode = box.mode;
           paintCard(id, box);
+          paintedPrimaryCount += 1;
         } else if (st.protoHandles[id] && typeof st.protoHandles[id].resize === 'function') {
           try { st.protoHandles[id].resize(box.w, box.h); } catch { }
+          paintedPrimaryCount += 1;
+        } else {
+          paintedPrimaryCount += 1;
         }
       }
-      if (!isLightResize && shouldSnapGeom && !hadNoAnim && !isPointerInteracting() && !st.isLiveResizing) {
+      if (deferredOffscreenEntries.length > 0 && typeof requestAnimationFrame === 'function') {
+        const expectedLayoutSeq = st.layoutSeq;
+        st.deferredOffscreenRafId = requestAnimationFrame(() => {
+          st.deferredOffscreenRafId = 0;
+          if (st.disposed || !st.mounted || st.layoutSeq !== expectedLayoutSeq) return;
+          for (const item of deferredOffscreenEntries) {
+            if (!item.elCard || item.elCard.style.display === 'none') continue;
+            if (!item.elCard._fspKey || item.elCard._fspLastMode !== item.box.mode) {
+              item.elCard._fspLastMode = item.box.mode;
+              paintCard(item.id, item.box);
+            } else if (st.protoHandles[item.id] && typeof st.protoHandles[item.id].resize === 'function') {
+              try { st.protoHandles[item.id].resize(item.box.w, item.box.h); } catch { }
+            }
+          }
+          scheduleDraw();
+        });
+      }
+      if (!isLightResize && !deferOffscreen && shouldSnapGeom && !hadNoAnim && !isPointerInteracting() && !st.isLiveResizing) {
         void grid.offsetWidth;
         root.classList.remove('fsp-no-card-anim');
+      } else if (deferOffscreen && shouldSnapGeom && !hadNoAnim && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (!st.disposed && root) root.classList.remove('fsp-no-card-anim');
+        });
       }
       const nextBand = resolvePanelWidthBand(Math.round(stageW || contentW));
       if (root.getAttribute('data-fsp-w') !== nextBand) root.setAttribute('data-fsp-w', nextBand);
@@ -11958,17 +12021,23 @@
         if (openQPop && openQPop.classList.contains('fsp-on')) {
           positionOverlayInRoot(openQPop, qs('#fsp-qbox'), { preferredW: 440, minW: 260, align: 'left' });
         }
-        // 将所有纵向滚动表格可视底边精确吸附到整数行边界，彻底杜绝半行水平腰斩（同几何+同数据热复用时跳过同步回流）
+        // 将所有纵向滚动表格可视底边精确吸附到整数行边界，彻底杜绝半行水平腰斩（同几何+同数据热复用或首帧减负切入时延后至次帧执行，避免点击帧强制同步回流）
         const snapTablesKey = `${contentW}|${availH}|${st.dataRev}|${st.presetId}|${st.fsId || ''}|${st.drawerOpen ? 1 : 0}`;
         if (forceContent || st.lastSnapTablesKey !== snapTablesKey) {
           st.lastSnapTablesKey = snapTablesKey;
-          snapFspTablesToWholeRows(root);
-          if (!shouldSnapGeom && typeof setTimeout === 'function') {
-            if (st._snapAfterAnimTimer) clearTimeout(st._snapAfterAnimTimer);
-            st._snapAfterAnimTimer = setTimeout(() => {
-              st._snapAfterAnimTimer = 0;
+          if (deferOffscreen && typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
               if (!st.disposed && st.mounted) snapFspTablesToWholeRows(qs('#fsp-root'));
-            }, 210);
+            });
+          } else {
+            snapFspTablesToWholeRows(root);
+            if (!shouldSnapGeom && typeof setTimeout === 'function') {
+              if (st._snapAfterAnimTimer) clearTimeout(st._snapAfterAnimTimer);
+              st._snapAfterAnimTimer = setTimeout(() => {
+                st._snapAfterAnimTimer = 0;
+                if (!st.disposed && st.mounted) snapFspTablesToWholeRows(qs('#fsp-root'));
+              }, 210);
+            }
           }
         }
       }
@@ -14686,6 +14755,10 @@
       if (st.hoverRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(st.hoverRafId);
         st.hoverRafId = 0;
+      }
+      if (st.deferredOffscreenRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(st.deferredOffscreenRafId);
+        st.deferredOffscreenRafId = 0;
       }
       for (const pid of Object.keys(st.protoHandles)) {
         destroyProtoCard(pid);
