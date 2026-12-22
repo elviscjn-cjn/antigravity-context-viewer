@@ -5057,8 +5057,7 @@ function createHostSettingsController(deps = {}) {
         },
         onAction: (actionName, payload) => {
           if (typeof onNativeAction === 'function') {
-            onNativeAction(actionName, payload);
-            return;
+            return onNativeAction(actionName, payload);
           }
           if (actionName === 'checkUpdate') void onCheckUpdate('host-settings');
           else if (actionName === 'applyUpdate') void onApplyUpdate('host-settings');

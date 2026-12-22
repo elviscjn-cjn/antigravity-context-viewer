@@ -1,5 +1,6 @@
 mod attach;
 mod cli;
+mod digest;
 mod emit;
 mod fsguard;
 mod hook;
@@ -74,6 +75,10 @@ fn dispatch(cmd: Command) -> i32 {
             0
         }
         Command::AttachmentScan { json_lines } => attach::run_attachment_scan(json_lines),
+        Command::SessionDigest {
+            ref file,
+            tail_lines,
+        } => digest::run_session_digest(file.as_deref(), tail_lines),
         #[cfg(feature = "parity-dev")]
         Command::Dev { ref func } => run_dev(func),
         Command::Unknown => {

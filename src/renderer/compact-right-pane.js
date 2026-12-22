@@ -6097,65 +6097,50 @@
     #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible {
       background: rgba(255, 255, 255, 0.08);
       color: var(--foreground, #f4f4f6);
-      border-color: rgba(255, 255, 255, 0.14);
+      border-color: transparent;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}:active {
       transform: scale(0.92);
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"] {
+      background: transparent;
+      border-color: transparent;
       color: #52525b;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover,
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible {
       background: rgba(24, 24, 27, 0.07);
       color: #18181b;
-      border-color: rgba(24, 24, 27, 0.14);
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"] {
-      border-color: rgba(96, 165, 250, 0.42);
-      background: rgba(59, 130, 246, 0.16);
-      color: #7cb6ff;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"]:hover,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"]:focus-visible {
-      border-color: rgba(96, 165, 250, 0.62);
-      background: rgba(59, 130, 246, 0.24);
-      color: #a5ccff;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"] {
-      border-color: rgba(37, 99, 235, 0.36);
-      background: rgba(37, 99, 235, 0.11);
-      color: #2563eb;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"]:hover,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"]:focus-visible {
-      border-color: rgba(37, 99, 235, 0.54);
-      background: rgba(37, 99, 235, 0.17);
-      color: #1d4ed8;
+      border-color: transparent;
     }
     @keyframes ag-omt-guide-ring {
       0%, 100% {
-        box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.72), 0 0 0 6px rgba(59, 130, 246, 0.16);
+        box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.42), 0 0 0 5px rgba(255, 255, 255, 0.10);
       }
       50% {
-        box-shadow: 0 0 0 2.5px rgba(147, 197, 253, 0.92), 0 0 0 9px rgba(59, 130, 246, 0.28);
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.68), 0 0 0 8px rgba(255, 255, 255, 0.16);
       }
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-guide-highlight="true"] {
-      border-color: rgba(96, 165, 250, 0.85);
-      background: rgba(59, 130, 246, 0.2);
-      color: #93c5fd;
+      border-color: rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--foreground, #f4f4f6);
       animation: ag-omt-guide-ring 1.9s ease-in-out infinite;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-guide-highlight="true"] {
-      border-color: rgba(37, 99, 235, 0.8);
-      background: rgba(37, 99, 235, 0.14);
-      color: #2563eb;
+      border-color: rgba(24, 24, 27, 0.28);
+      background: rgba(24, 24, 27, 0.08);
+      color: #18181b;
+      box-shadow: 0 0 0 1.5px rgba(24, 24, 27, 0.36), 0 0 0 5px rgba(24, 24, 27, 0.08);
     }
     @media (prefers-reduced-motion: reduce) {
       #${OVERVIEW_MODE_TOGGLE_ID}[data-guide-highlight="true"] {
         animation: none;
-        box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.8);
+        box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+      }
+      #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-guide-highlight="true"] {
+        animation: none;
+        box-shadow: 0 0 0 1.5px rgba(24, 24, 27, 0.45);
       }
     }
   `;
@@ -8978,6 +8963,8 @@
       });
       footLeft.appendChild(refBtn);
       foot.appendChild(footLeft);
+      const communityStrip = mk('div', 'ag-cp-community-strip');
+      communityStrip.setAttribute('data-testid', 'ag-compact-community-strip');
       try {
         const starApi = (typeof globalThis !== 'undefined' && globalThis.AGStarFounderBadge)
           || (typeof window !== 'undefined' && window.AGStarFounderBadge)
@@ -8995,9 +8982,35 @@
               : null,
             onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } }
           });
-          if (starNode) foot.appendChild(starNode);
+          if (starNode) communityStrip.appendChild(starNode);
         }
       } catch { }
+      try {
+        const portalApi = (typeof globalThis !== 'undefined' && globalThis.AGQuickIssuePrPortal)
+          || (typeof window !== 'undefined' && window.AGQuickIssuePrPortal)
+          || (typeof require === 'function' ? (() => { try { return require('./quick-issue-pr-portal.js'); } catch { return null; } })() : null);
+        if (portalApi && typeof portalApi.buildCompactQuickPortalEl === 'function') {
+          const paneW = (() => {
+            try {
+              const r = mountedOverviewEl?.getBoundingClientRect?.() || rootEl?.getBoundingClientRect?.();
+              return r && Number.isFinite(r.width) && r.width > 0 ? r.width : 0;
+            } catch { return 0; }
+          })();
+          const portalNode = portalApi.buildCompactQuickPortalEl(doc, {
+            t: opts.translate,
+            containerWidth: paneW,
+            getRuntimeMeta: () => (typeof opts.getQuickPortalRuntimeMeta === 'function' ? (opts.getQuickPortalRuntimeMeta() || {}) : {}),
+            onOpenIssue: typeof opts.onOpenQuickIssue === 'function'
+              ? (url) => { try { opts.onOpenQuickIssue(url); } catch { } }
+              : undefined,
+            onOpenPr: typeof opts.onOpenQuickPr === 'function'
+              ? (url) => { try { opts.onOpenQuickPr(url); } catch { } }
+              : undefined
+          });
+          if (portalNode) communityStrip.appendChild(portalNode);
+        }
+      } catch { }
+      if (communityStrip.children.length > 0) foot.appendChild(communityStrip);
       partBottom.appendChild(foot);
       frag.appendChild(partTop);
       frag.appendChild(partBottom);
@@ -9602,54 +9615,50 @@
         svg.setAttribute('viewBox', '0 0 16 16');
         svg.setAttribute('fill', 'none');
         svg.setAttribute('aria-hidden', 'true');
-        const frame = doc.createElementNS(svgNS, 'rect');
-        frame.setAttribute('x', '1.75');
-        frame.setAttribute('y', '2.5');
-        frame.setAttribute('width', '12.5');
-        frame.setAttribute('height', '11');
-        frame.setAttribute('rx', '2.5');
-        frame.setAttribute('stroke', 'currentColor');
-        frame.setAttribute('stroke-width', '1.35');
-        svg.appendChild(frame);
         if (compactActive) {
-          // 精简侧栏态：右侧柔光窄面板 + 双细条上下文刻度
-          const sideFill = doc.createElementNS(svgNS, 'rect');
-          sideFill.setAttribute('x', '9.6');
-          sideFill.setAttribute('y', '3.7');
-          sideFill.setAttribute('width', '3.5');
-          sideFill.setAttribute('height', '8.6');
-          sideFill.setAttribute('rx', '1.1');
-          sideFill.setAttribute('fill', 'currentColor');
-          sideFill.setAttribute('fill-opacity', '0.28');
-          svg.appendChild(sideFill);
+          // 精简侧栏态：外框圆角矩形 + 右侧清晰单栏侧边分割线与侧栏纹理（纯线条）
+          const frame = doc.createElementNS(svgNS, 'rect');
+          frame.setAttribute('x', '1.75');
+          frame.setAttribute('y', '2.5');
+          frame.setAttribute('width', '12.5');
+          frame.setAttribute('height', '11');
+          frame.setAttribute('rx', '2.25');
+          frame.setAttribute('stroke', 'currentColor');
+          frame.setAttribute('stroke-width', '1.35');
+          svg.appendChild(frame);
 
           const divLine = doc.createElementNS(svgNS, 'path');
-          divLine.setAttribute('d', 'M9.35 2.9V13.1');
+          divLine.setAttribute('d', 'M9.6 2.9V13.1');
           divLine.setAttribute('stroke', 'currentColor');
-          divLine.setAttribute('stroke-width', '1.25');
+          divLine.setAttribute('stroke-width', '1.3');
           svg.appendChild(divLine);
 
-          const bars = doc.createElementNS(svgNS, 'path');
-          bars.setAttribute('d', 'M4.2 6.4H7.1M4.2 9.2H6.1M10.75 6.4H12.1M10.75 9.2H12.1');
-          bars.setAttribute('stroke', 'currentColor');
-          bars.setAttribute('stroke-width', '1.3');
-          bars.setAttribute('stroke-linecap', 'round');
-          svg.appendChild(bars);
+          const sideLines = doc.createElementNS(svgNS, 'path');
+          sideLines.setAttribute('d', 'M11.15 6.15H12.7M11.15 8.6H12.7M11.15 11.05H12.25');
+          sideLines.setAttribute('stroke', 'currentColor');
+          sideLines.setAttribute('stroke-width', '1.2');
+          sideLines.setAttribute('stroke-linecap', 'round');
+          svg.appendChild(sideLines);
         } else {
-          // 完整看板态：四卡片仪表盘网格
-          const grid = doc.createElementNS(svgNS, 'path');
-          grid.setAttribute('d', 'M8 2.9V13.1M2.2 8H13.8');
-          grid.setAttribute('stroke', 'currentColor');
-          grid.setAttribute('stroke-width', '1.2');
-          grid.setAttribute('stroke-opacity', '0.78');
-          svg.appendChild(grid);
-
-          const accentDot = doc.createElementNS(svgNS, 'circle');
-          accentDot.setAttribute('cx', '11.0');
-          accentDot.setAttribute('cy', '5.5');
-          accentDot.setAttribute('r', '1.1');
-          accentDot.setAttribute('fill', 'currentColor');
-          svg.appendChild(accentDot);
+          // 完整工作台态：2x2 四独立圆角卡片网格（无外框，与精简单侧栏轮廓清晰区分）
+          const gridCards = [
+            { x: '2', y: '2.5', cell: 'tl' },
+            { x: '8.9', y: '2.5', cell: 'tr' },
+            { x: '2', y: '8.9', cell: 'bl' },
+            { x: '8.9', y: '8.9', cell: 'br' }
+          ];
+          for (const card of gridCards) {
+            const tile = doc.createElementNS(svgNS, 'rect');
+            tile.setAttribute('x', card.x);
+            tile.setAttribute('y', card.y);
+            tile.setAttribute('width', '5.1');
+            tile.setAttribute('height', '4.6');
+            tile.setAttribute('rx', '1.2');
+            tile.setAttribute('stroke', 'currentColor');
+            tile.setAttribute('stroke-width', '1.35');
+            tile.setAttribute('data-grid-card', card.cell);
+            svg.appendChild(tile);
+          }
         }
         return svg;
       };

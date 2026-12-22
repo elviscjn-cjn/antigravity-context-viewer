@@ -28,6 +28,10 @@
 
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
+<!-- BEGIN_LATEST_RELEASE_MID -->
+<p align="center"><b>🔥 Latest v1.0.98 (2026-12-22)</b> · Neutral icon &lt;25ms instant Compact/Full switch &amp; Rust session-digest scanner; Quick Issue/PR portals; Deferred Windows ASAR update on exit; Zero-freeze dynamic bg; Resilient settings restore; SQLite v3 cross-reset quota self-healing · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<!-- END_LATEST_RELEASE_MID -->
+
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
 
 <p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp" width="1040" alt="Live Antigravity desktop three-pane interface with 12-card Full Studio" /></a></p>

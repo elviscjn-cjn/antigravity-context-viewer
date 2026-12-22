@@ -1,22 +1,25 @@
-# v1.0.60
+# v1.0.98
 
-**简体中文** · [English](#v1060-en)
+**简体中文** · [English](#v1098-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.0.60_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.60_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.0.60_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.0.60.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.0.98_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.98_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.0.98_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.0.98.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **完整跟随 Antigravity 主题配色文件与第三方主题扩展**. 支持自动读取 `~/.gemini/config/config.json` 中的 `customThemeSeedsDark` / `customThemeSeedsLight` 与已启用 JSONC 主题插件的完整表面色、前景色和边框种子, 兼容 CSS Color 4 空格分隔 `hsl()` 与 `oklch()` 语法, 修复开启 Nord、One Light 等非纯黑或非纯白主题时设置页与个人主页仍回退纯黑白底色的问题, 并支持主题变更免重启实时同步.
-- **经典热力图默认对齐自适应相对分位并支持档位阈值自定义与图例区间提示**. 经典热力图默认按历史活跃日相对分位动态划档, 解决高用量套餐与高缓存会话下活跃日全部拍平为最高档颜色的问题. 在色阶自定义抽屉中新增自动分位与固定阈值切换、三档分界值编辑及轻量 / 标准 / 重度 Ultra 快捷预设, 并在底部 5 档色块图例上实时展示各档对应的真实 Token 区间, 完整覆盖 21 国界面语言.
-- **精简右栏模式切换入口统一**. 移除右栏精简模式卡片内部重复的完整模式切换按钮, 统一保留客户端右上角唯一的概览模式切换键.
+- **顶栏精简/完整无染色纯图标 `<25ms` 秒切与 Rust 会话扫描加速**. 顶栏模式切换键改为无染色双态纯图标并启用乐观切换流水线, 将精简与完整面板的切换延迟压缩至 25ms 以内; 新增 `acv-native session-digest` Rust 流式扫描与 LRU 缓存通道（支持无感回退 JS 实现）, 降低大体积会话摘要提取耗时.
+- **插件内新增「提意见 Issue / 加功能 PR」快速直达入口**. 在精简底栏、面板入口与设置页提供预填版本与运行环境的 Issue 反馈链接、PR 贡献指引及一键复制 AI 协作提示词, 完整覆盖 21 国界面语言.
+- **Windows ASAR 退出延迟原子热更 (#443, #444)**. 当客户端正在运行并锁定 `app.asar` 时, 在线更新与安装自动暂存校验完好的新镜像并在客户端退出时原子替换落盘, 解决 Windows 在线更新占用失败问题.
+- **修复动态光学背景点击旧会话卡死与 WebGL 泄漏 (#445, #447)**. 修复 `dynamic-bg.js` 在会话切换时的观察器死循环与未释放 WebGL 上下文刷屏问题, 保障长时间切换会话流畅稳定. 感谢 @linbainian 反馈.
+- **修复重启语言服务后前端设置重置为默认值 (#446, #448)**. 加固语言服务重启、重连及冷启动期间的设置读取与写回保护, 防止瞬时空白响应覆盖用户已保存配置. 感谢 @awasllll0317 反馈.
+- **优化工作台压缩标签布局、个人主页图表交互与周额度跨重置自愈 (#451, #452, #453, #455, #456, #457)**. 解决密集压缩标签与 Y 轴刻度重叠及窄浮窗裁切 (#451, #455); 修复经典热力图跨年与 RTL 月轴错位、平滑折线悬停实时追随与单位格式统一 (#452, #456); 升级周额度跨重置隔离与 SQLite v3 幂等自愈闭环, 杜绝跨账号或跨池低水位污染 (#453, #457).
 
 ### 致谢
 
@@ -24,27 +27,48 @@
 
 </details>
 
-<details id="v1060-en">
+<details id="v1098-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.60_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.60_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.0.60_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.0.60.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.0.98_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.98_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.0.98_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.0.98.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Full Antigravity Theme Seed & Theme Plugin Surface Sync**. Reads complete `customThemeSeedsDark` / `customThemeSeedsLight` fields from `~/.gemini/config/config.json` alongside enabled JSONC theme plugin `seeds`, adds CSS Color 4 space-separated `hsl()` and `oklch()` parsing, and removes hardcoded pure-black / pure-white surface overrides across settings and profile pages so themes such as Nord and One Light stay seamlessly unified without restarting.
-- **Adaptive Quantile Bucketing, Custom Threshold Presets & Explicit Legend Ranges for Classic Heatmap**. Aligns Classic Heatmap with adaptive relative quantiles by default so high-volume active days remain clearly differentiated, adds an Automatic Quantile vs. Fixed Threshold switcher with editable cutoffs and Light / Standard / Ultra presets in the palette drawer, and displays exact token ranges on the 5-step legend across all 21 UI languages.
-- **Streamlined Compact Mode Switch Entry**. Removes redundant in-card Full Mode buttons inside the compact right pane, keeping the single mode toggle in the top-right overview header.
+- **Neutral Dual-State Mode Icon (`<25ms` Instant Switch) & Rust Session-Digest Scanner**. Replaced tinted mode switch chrome with a neutral dual-state icon backed by an optimistic `<25ms` Compact/Full switching pipeline, and added the Rust `acv-native session-digest` streaming scanner with LRU caching and transparent JS fallback for faster session digest parsing.
+- **In-App Quick Issue Feedback & PR Contribution Portals**. Added direct Issue reporting (with prefilled runtime version and environment metadata), PR contribution shortcuts, and one-click AI PR prompt copying across compact, panel, and settings surfaces in all 21 UI languages.
+- **Deferred Windows ASAR Atomic Update on Exit (#443, #444)**. Stages verified ASAR updates when Windows holds a file lock on `app.asar` and commits the replacement atomically upon client exit.
+- **Fixed Dynamic Optical Background Freeze & WebGL Context Leak (#445, #447)**. Eliminated observer feedback loops and ensured proper WebGL context disposal in `dynamic-bg.js` when opening historical sessions. Thanks to @linbainian for reporting.
+- **Fixed Settings Reset After Language Server Restart (#446, #448)**. Hardened settings restoration and persistence guards across Language Server restarts so transient empty payloads never overwrite saved user preferences. Thanks to @awasllll0317 for reporting.
+- **Compaction Card Layout, Profile Chart UX & SQLite v3 Cross-Reset Quota Self-Healing (#451, #452, #453, #455, #456, #457)**. Prevented dense compaction label / Y-axis overlap and clamped narrow floating tooltips inside ShadowRoot bounds (#451, #455); aligned classic heatmap month axes with RTL isolation, smooth line hover tracking, and consistent unit labels (#452, #456); upgraded weekly quota accounting with cross-account/cross-pool isolation and SQLite v3 idempotent self-healing (#453, #457).
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.0.98 - 2026-12-22
+
+### 简体中文
+- 优化顶栏精简/完整模式切换为无染色纯图标并启用 `<25ms` 乐观秒切, 同时新增 Rust `acv-native session-digest` 高速流式会话扫描与 LRU 缓存（自动回退 JS 实现）.
+- 新增插件内「提意见 Issue / 加功能 PR」快速直达入口, 支持自动附带版本与运行环境信息及一键复制 AI 协作提示词, 覆盖 21 国语言.
+- 新增 Windows `app.asar` 锁定时的退出延迟原子热更能力 (#443, #444).
+- 修复开启「动态光学背景」切换旧会话触发观察器死循环与 WebGL 上下文泄漏卡死的问题 (#445, #447). 感谢 @linbainian 反馈.
+- 修复重启语言服务后前端设置意外回退默认值的问题 (#446, #448). 感谢 @awasllll0317 反馈.
+- 优化工作台密集压缩标签防重叠与窄浮窗边界裁切 (#451, #455), 修复经典热力图跨年与 RTL 月轴及折线悬停追随 (#452, #456), 并升级周额度跨重置隔离与 SQLite v3 幂等自愈 (#453, #457).
+
+### English
+- Replaced the topbar Compact/Full toggle with a neutral dual-state icon and optimistic `<25ms` switching, and added the Rust `acv-native session-digest` streaming scanner with LRU cache and automatic JS fallback.
+- Added in-app Quick Issue and PR contribution portals across compact, panel, and settings views with prefilled runtime diagnostics and 21-language coverage.
+- Added deferred atomic Windows ASAR update staging on client exit when `app.asar` is locked (#443, #444).
+- Fixed Dynamic Optical Background observer loops and WebGL context leaks freezing the client when switching to older sessions (#445, #447). Thanks to @linbainian for reporting.
+- Fixed frontend settings resetting to defaults after a Language Server restart (#446, #448). Thanks to @awasllll0317 for reporting.
+- Hardened dense compaction label layout and ShadowRoot tooltip clamping (#451, #455), fixed classic heatmap month-axis alignment, RTL isolation, smooth line hover tracking, and units (#452, #456), and upgraded weekly quota accounting with cross-account/cross-pool isolation and SQLite v3 self-healing (#453, #457).
 
 ## v1.0.97 - 2026-12-22
 
