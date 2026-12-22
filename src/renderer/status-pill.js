@@ -352,65 +352,65 @@ const AGStatusPill = (function () {
       --ag-status-pill-focus-ring: rgb(124, 58, 237);
     }
     .ag-status-pill-scope[data-theme="light"][data-status="none"] {
-      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-fg, #18181b) 4%, var(--ag-host-bg, transparent));
+      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-fg, #18181b) 4%, var(--ag-panel-surface, var(--ag-host-bg, transparent)));
       --ag-status-pill-text: var(--ag-host-fg-secondary, rgba(63, 63, 70, 0.82));
       --ag-status-pill-accent: var(--ag-host-fg-muted, rgba(113, 113, 122, 0.85));
       --ag-status-pill-border: var(--ag-host-control-border, rgba(15, 23, 42, 0.14));
     }
     .ag-status-pill-scope[data-theme="light"][data-status="draft"] {
-      --ag-status-pill-bg: var(--ag-panel-row-bg, color-mix(in srgb, var(--ag-host-bg, #ffffff) 90%, var(--ag-host-fg, #27272a)));
+      --ag-status-pill-bg: var(--ag-panel-row-bg, color-mix(in srgb, var(--ag-panel-surface, var(--ag-host-bg, #ffffff)) 90%, var(--ag-host-fg, #27272a)));
       --ag-status-pill-text: var(--ag-host-fg, #27272a);
       --ag-status-pill-accent: var(--ag-host-fg-secondary, #52525b);
       --ag-status-pill-border: var(--ag-host-control-border, rgba(39, 39, 42, 0.14));
     }
     .ag-status-pill-scope[data-theme="light"][data-status="todo"] {
-      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-bg, #ffffff) 82%, rgb(124, 58, 237));
+      --ag-status-pill-bg: color-mix(in srgb, var(--ag-panel-surface, var(--ag-panel-card, var(--ag-host-bg, #ffffff))) 82%, rgb(124, 58, 237));
       --ag-status-pill-text: #4c1d95;
       --ag-status-pill-accent: rgb(124, 58, 237);
       --ag-status-pill-border: rgba(124, 58, 237, 0.22);
     }
     .ag-status-pill-scope[data-theme="light"][data-status="in_progress"] {
-      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-bg, #ffffff) 82%, #d97736);
+      --ag-status-pill-bg: color-mix(in srgb, var(--ag-panel-surface, var(--ag-panel-card, var(--ag-host-bg, #ffffff))) 82%, #d97736);
       --ag-status-pill-text: #7c2d12;
       --ag-status-pill-accent: #d97736;
       --ag-status-pill-border: rgba(217, 119, 54, 0.24);
       --ag-status-pill-track: rgba(217, 119, 54, 0.24);
     }
     .ag-status-pill-scope[data-theme="light"][data-status="in_review"] {
-      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-bg, #ffffff) 84%, #2563eb);
+      --ag-status-pill-bg: color-mix(in srgb, var(--ag-panel-surface, var(--ag-panel-card, var(--ag-host-bg, #ffffff))) 84%, #2563eb);
       --ag-status-pill-text: #1e3a8a;
       --ag-status-pill-accent: #2563eb;
       --ag-status-pill-border: rgba(37, 99, 235, 0.24);
       --ag-status-pill-track: rgba(37, 99, 235, 0.22);
     }
     .ag-status-pill-scope[data-theme="light"][data-status="completed"] {
-      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-bg, #ffffff) 84%, #16803d);
+      --ag-status-pill-bg: color-mix(in srgb, var(--ag-panel-surface, var(--ag-panel-card, var(--ag-host-bg, #ffffff))) 84%, #16803d);
       --ag-status-pill-text: #14532d;
       --ag-status-pill-accent: #16803d;
       --ag-status-pill-border: rgba(22, 128, 61, 0.24);
       --ag-status-pill-inverse: #ffffff;
     }
     .ag-status-pill-scope[data-theme="light"][data-status="shipped"] {
-      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-bg, #ffffff) 84%, #c8286b);
+      --ag-status-pill-bg: color-mix(in srgb, var(--ag-panel-surface, var(--ag-panel-card, var(--ag-host-bg, #ffffff))) 84%, #c8286b);
       --ag-status-pill-text: #831843;
       --ag-status-pill-accent: #c8286b;
       --ag-status-pill-border: rgba(200, 40, 107, 0.24);
       --ag-status-pill-inverse: #ffffff;
     }
     .ag-status-pill-scope[data-theme="light"][data-status="canceled"] {
-      --ag-status-pill-bg: var(--ag-panel-row-bg, color-mix(in srgb, var(--ag-host-bg, #ffffff) 90%, var(--ag-host-fg, #27272a)));
+      --ag-status-pill-bg: var(--ag-panel-row-bg, color-mix(in srgb, var(--ag-panel-surface, var(--ag-host-bg, #ffffff)) 90%, var(--ag-host-fg, #27272a)));
       --ag-status-pill-text: var(--ag-host-fg, #27272a);
       --ag-status-pill-accent: var(--ag-host-fg-secondary, #52525b);
       --ag-status-pill-border: var(--ag-host-control-border, rgba(39, 39, 42, 0.14));
     }
     .ag-status-pill-scope[data-theme="light"][data-status="paused"] {
-      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-bg, #ffffff) 80%, #ca8a04);
+      --ag-status-pill-bg: color-mix(in srgb, var(--ag-panel-surface, var(--ag-panel-card, var(--ag-host-bg, #ffffff))) 80%, #ca8a04);
       --ag-status-pill-text: #78350f;
       --ag-status-pill-accent: #9a6700;
       --ag-status-pill-border: rgba(154, 103, 0, 0.24);
     }
     .ag-status-pill-scope[data-theme="light"][data-status="blocked"] {
-      --ag-status-pill-bg: color-mix(in srgb, var(--ag-host-bg, #ffffff) 84%, #dc2626);
+      --ag-status-pill-bg: color-mix(in srgb, var(--ag-panel-surface, var(--ag-panel-card, var(--ag-host-bg, #ffffff))) 84%, #dc2626);
       --ag-status-pill-text: #991b1b;
       --ag-status-pill-accent: #dc2626;
       --ag-status-pill-border: rgba(220, 38, 38, 0.24);

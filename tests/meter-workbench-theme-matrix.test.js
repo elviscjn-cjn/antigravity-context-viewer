@@ -551,6 +551,10 @@ window.syncHostChatCanvasBg = (isLight) => {
       `Mixed light-host/dark-panel toast warn WCAG AA (${mixedDark.toastWarn.color} on ${mixedDark.toastWarn.bg})`);
     assert.ok(contrastRatio(parseRgb(mixedDark.toastErr.color), parseRgb(mixedDark.toastErr.bg)) >= 4.5,
       `Mixed light-host/dark-panel toast err WCAG AA (${mixedDark.toastErr.color} on ${mixedDark.toastErr.bg})`);
+    for (const [stKey, pill] of Object.entries(mixedDark.statusPills)) {
+      assert.ok(contrastRatio(parseRgb(pill.color), parseRgb(pill.bg)) >= 4.5,
+        `Mixed light-host/dark-panel status-pill[${stKey}] WCAG AA (${pill.color} on ${pill.bg})`);
+    }
 
     // Mixed polarity guard 2: dark host + forced light panel tone must keep Packs A-D & Toast warn/err readable (>=4.5:1)
     const mixedLight = await applyAndSample({
@@ -573,6 +577,10 @@ window.syncHostChatCanvasBg = (isLight) => {
       `Mixed dark-host/light-panel toast err WCAG AA (${mixedLight.toastErr.color} on ${mixedLight.toastErr.bg})`);
     assert.ok(contrastRatio(parseRgb(mixedLight.badC.color), mlCardC) >= 4.5,
       `Mixed dark-host/light-panel Pack C --bad WCAG AA (${mixedLight.badC.color} on ${mixedLight.cardC.bg})`);
+    for (const [stKey, pill] of Object.entries(mixedLight.statusPills)) {
+      assert.ok(contrastRatio(parseRgb(pill.color), parseRgb(pill.bg)) >= 4.5,
+        `Mixed dark-host/light-panel status-pill[${stKey}] WCAG AA (${pill.color} on ${pill.bg})`);
+    }
 
     // Hot theme toggle without resize: usage-billing-center analytics canvas must repaint & flip .light class
     const ubHot = await evalJs(`(() => {
@@ -625,6 +633,475 @@ window.syncHostChatCanvasBg = (isLight) => {
     assert.equal(ubHot.beforeLight, false, 'usage-billing-center starts in dark mode');
     assert.equal(ubHot.afterLight, true, 'usage-billing-center flips to .light on ag-host-theme-palette-change without resize');
     assert.ok(ubHot.afterPaints > ubHot.beforePaints, `usage-billing-center drawLines must repaint on theme switch without resize (${ubHot.beforePaints} -> ${ubHot.afterPaints})`);
+  } finally {
+    await close();
+  }
+});
+
+test('Issue #449: real Chromium verifies Card 07 c07PaletteOf() resolves computed background when --card is unevaluated color-mix(...) and RTL (ar, dir="rtl") layout/contrast smoke check', async (t) => {
+  const browserPath = findBrowser();
+  if (!browserPath) {
+    t.skip('No local Chromium/Edge executable available');
+    return;
+  }
+
+  const stylesCss = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
+  const colorsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
+  const compactSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'compact-right-pane.js'), 'utf8');
+  const qaSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'quota-activity.js'), 'utf8');
+  const hmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'heatmap.js'), 'utf8');
+  const fbSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'ui-feedback.js'), 'utf8');
+  const spSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'status-pill.js'), 'utf8');
+  const packCSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'fsp-proto', 'proto-pack-c.js'), 'utf8');
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+
+  const extractFn = (src, startRe, endToken) => {
+    const m = src.match(startRe);
+    assert.ok(m, `source must match ${startRe}`);
+    const start = m.index;
+    const end = src.indexOf(endToken, start);
+    assert.ok(end > start, `source must contain end token after ${startRe}`);
+    return src.slice(start, end + endToken.length);
+  };
+
+  // Extract the real parseHex / mixHex / C07_CATS / c07PaletteOf definitions from BOTH proto-pack-c.js and full-session-panel.js
+  const buildC07Extractor = (src) => {
+    const sansLine = extractFn(src, /const SANS_FF = /, ';');
+    const parseHexFn = extractFn(src, /function parseHex\(hexStr\) \{/, '\n  }');
+    const mixHexFn = extractFn(src, /function mixHex\(cHex, bgHex, alpha\) \{/, '\n  }');
+    const catsDef = extractFn(src, /const C07_CATS = \[/, '\n  ];');
+    const paletteFn = extractFn(src, /function c07PaletteOf\(cardEl, theme\) \{/, '\n  }');
+    return `(() => {\n${sansLine}\n${parseHexFn}\n${mixHexFn}\n${catsDef}\n${paletteFn}\nreturn { parseHex, mixHex, c07PaletteOf };\n})()`;
+  };
+  const packCExtractor = buildC07Extractor(packCSrc);
+  const fspExtractor = buildC07Extractor(fspSrc);
+
+  const extractTemplateCss = (src, marker, endMarker = '`;') => {
+    const start = src.indexOf(marker);
+    if (start < 0) return '';
+    const openTick = src.indexOf('`', start);
+    const closeTick = src.indexOf(endMarker, openTick + 1);
+    return (openTick > 0 && closeTick > openTick) ? src.slice(openTick + 1, closeTick) : '';
+  };
+  const compactStyleCss = extractTemplateCss(compactSrc, 'const COMPACT_PANE_CSS =')
+    .replace(/\$\{COMPACT_ROOT_ID\}/g, 'ag-compact-right-pane-root');
+  const compactTopbarCss = extractTemplateCss(compactSrc, 'const COMPACT_TOPBAR_CSS =')
+    .replace(/\$\{COMPACT_TOPBAR_HOST_ID\}/g, 'ag-compact-topbar-strip-host');
+  const hmCss = extractTemplateCss(hmSrc, 'st.textContent = `').replace(/\$\{[^}]+\}/g, '');
+  const qaCss = extractTemplateCss(qaSrc, 'function omQuotaActivityStyles() {').replace(/\$\{[^}]+\}/g, '');
+  const fbCss = extractTemplateCss(fbSrc, 'function buildGlobalUiFeedbackCss() {', '`.trim();')
+    .replace(/\$\{GLOBAL_TOAST_ID\}/g, 'ag-global-feedback-toast')
+    .replace(/\$\{[^}]+\}/g, '');
+  const spCss = extractTemplateCss(spSrc, 'const SHARED_STATUS_TOKEN_CSS =').replace(/\$\{[^}]+\}/g, '');
+
+  const html = `<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Card 07 color-mix &amp; RTL Theme Surface Audit</title>
+<style id="ext-compact-css"></style>
+<style id="ext-hm-css"></style>
+<style id="ext-qa-css"></style>
+<style id="ext-fb-css"></style>
+<style id="ext-sp-css"></style>
+<style>
+  html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+  #ag-rtl-stage { width: 100%; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  #ag-context-meter { position: relative !important; inset: auto !important; display: block; width: 100% !important; max-width: 100% !important; box-sizing: border-box; }
+  #ag-compact-right-pane-root { position: relative !important; inset: auto !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box; }
+  #ag-compact-topbar-strip-host { position: relative !important; inset: auto !important; max-width: 100% !important; box-sizing: border-box; }
+  .om-hm-wrap { position: relative; width: 100%; max-width: 100%; box-sizing: border-box; min-height: 76px; padding: 10px; }
+  .om-qa-tooltip { position: relative !important; left: auto !important; top: auto !important; transform: none !important; display: inline-block; }
+  #ag-global-feedback-toast, #ag-test-toast-warn, #ag-test-toast-err { position: relative !important; left: auto !important; right: auto !important; bottom: auto !important; transform: none !important; display: inline-flex; }
+</style>
+</head>
+<body>
+<div id="ag-rtl-stage" dir="rtl">
+  <div id="ag-context-meter" data-theme="dark" data-dock="page" dir="rtl"></div>
+  <div id="ag-compact-topbar-strip-host" data-theme="dark" dir="rtl">شريط الحالة العلوي</div>
+  <div id="ag-compact-right-pane-root" data-theme="dark" data-card-layout="true" dir="rtl">
+    <div class="ag-cp-hdr">
+      <span class="ag-cp-title">ملخص السياق</span>
+      <button class="ag-cp-hdr-switch-btn" type="button">اللوحة الكاملة</button>
+    </div>
+  </div>
+  <div data-ag-native-popover-compact="true" data-theme="dark" dir="rtl"><div class="ag-cp-row"><span class="ag-cp-name-text">الرسائل والملفات</span></div></div>
+  <div class="om-hm-wrap" data-theme="dark" dir="rtl">
+    <div class="om-qa-tooltip is-visible" dir="rtl">حصة الأسبوع: \u206614.83%\u2069</div>
+  </div>
+  <div id="ag-global-feedback-toast" class="ag-fb-toast is-visible" dir="rtl">تم تحديث السمة بنجاح</div>
+  <div class="ag-fb-toast is-visible" data-tone="warn" id="ag-test-toast-warn" dir="rtl">تحذير: السياق يقترب من الحد</div>
+  <div class="ag-fb-toast is-visible" data-tone="err" id="ag-test-toast-err" dir="rtl">خطأ في مزامنة الحصة</div>
+  <div id="ag-test-status-pills" dir="rtl" style="display:flex;flex-wrap:wrap;gap:6px;">
+    <span class="ag-status-pill-scope" data-status="todo" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">قيد الانتظار</span>
+    <span class="ag-status-pill-scope" data-status="in_progress" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">قيد التنفيذ</span>
+    <span class="ag-status-pill-scope" data-status="in_review" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">قيد المراجعة</span>
+    <span class="ag-status-pill-scope" data-status="completed" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">مكتمل</span>
+    <span class="ag-status-pill-scope" data-status="shipped" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">تم النشر</span>
+    <span class="ag-status-pill-scope" data-status="paused" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">متوقف مؤقتاً</span>
+    <span class="ag-status-pill-scope" data-status="blocked" style="background:var(--ag-status-pill-bg);color:var(--ag-status-pill-text);">محظور</span>
+  </div>
+  <div data-testid="conversation-view" style="width:100px;height:40px;"></div>
+</div>
+<script>
+document.getElementById('ext-compact-css').textContent = ${JSON.stringify(compactStyleCss + '\n' + compactTopbarCss)};
+document.getElementById('ext-hm-css').textContent = ${JSON.stringify(hmCss)};
+document.getElementById('ext-qa-css').textContent = ${JSON.stringify(qaCss)};
+document.getElementById('ext-fb-css').textContent = ${JSON.stringify(fbCss)};
+document.getElementById('ext-sp-css').textContent = ${JSON.stringify(spCss)};
+
+const host = document.getElementById('ag-context-meter');
+const sr = host.attachShadow({ mode: 'open' });
+const st = document.createElement('style');
+st.textContent = ${JSON.stringify(stylesCss)} + '\\n:host([data-dock="page"]){position:relative !important;inset:auto !important;width:100% !important;}\\n#fsp-grid{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;box-sizing:border-box;}\\n#fsp-grid > .fsp-card{position:relative !important;min-height:110px !important;min-width:0 !important;width:100% !important;height:auto !important;}\\n#fsp-card-context-inspector{min-height:240px !important;}';
+sr.appendChild(st);
+const panel = document.createElement('div');
+panel.id = 'panel';
+panel.className = 'ag-panel';
+panel.setAttribute('dir', 'rtl');
+panel.setAttribute('data-panel-docked', 'true');
+panel.innerHTML = \`
+  <div id="view-context" dir="rtl">
+    <div id="pane-ctx-session" dir="rtl">
+      <div id="fsp-root" class="fsp-root" dir="rtl">
+        <div id="fsp-topchrome" class="fsp-topchrome">
+          <div id="fsp-pbar" class="fsp-pbar"><button class="fsp-pbtn fsp-on" type="button">نظرة شاملة</button></div>
+          <div class="fsp-guide"><span>دليل الجلسة السريع</span></div>
+          <div class="fsp-fb"><div class="fsp-qbox"><input class="fsp-q" type="text" value="بحث في الجلسة"></div></div>
+        </div>
+        <div id="fsp-stage" class="fsp-stage">
+          <div id="fsp-grid" class="fsp-grid">
+            <div id="fsp-card-overview-kpi" class="fsp-card" data-fsp-proto="1"><div class="card"><b>01</b> <span>مؤشرات الأداء</span></div></div>
+            <div id="fsp-card-execution-trace" class="fsp-card" data-fsp-proto="1"><b>04</b> <span>تتبع التنفيذ</span> <span class="bad-probe" style="color:var(--bad);">خطأ</span></div>
+            <div id="fsp-card-context-inspector" class="fsp-card" data-fsp-proto="1"><b>07</b> <span>تحليل السياق</span> <span class="bad-probe" style="color:var(--bad);">خطأ</span></div>
+            <div id="fsp-card-agent-collab" class="fsp-card" data-fsp-proto="1"><b>11</b> <span>تعاون الوكلاء</span> <span class="bad-probe" style="color:var(--bad);">خطأ</span></div>
+          </div>
+        </div>
+        <div id="fsp-drawer" class="fsp-on">تفاصيل التشخيص</div>
+      </div>
+    </div>
+  </div>
+\`;
+sr.appendChild(panel);
+window.__host = host;
+window.__sr = sr;
+window.state = { disposed: false };
+window.activeDisposers = new Set();
+window.el = (id) => sr.getElementById(id);
+window.t = (k) => k;
+window.syncHostChatCanvasBg = () => '';
+window.__packC07 = ${packCExtractor};
+window.__fspC07 = ${fspExtractor};
+</script>
+<script src="/colors.js"></script>
+<script src="/proto-pack-c.js"></script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/colors.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(colorsSrc);
+      return;
+    }
+    if (req.url === '/proto-pack-c.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(packCSrc);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const httpPort = server.address().port;
+  const debugPort = 42000 + Math.floor(Math.random() * 7000);
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue449-c07-rtl-'));
+  const child = spawn(browserPath, [
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-extensions',
+    '--window-size=1280,900', `--remote-debugging-port=${debugPort}`,
+    `--user-data-dir=${userDataDir}`, `http://127.0.0.1:${httpPort}/`
+  ], { stdio: 'ignore' });
+
+  let ws = null;
+  const close = async () => {
+    try { ws?.close(); } catch { }
+    try { child.kill('SIGKILL'); } catch { }
+    await new Promise((r) => setTimeout(r, 120));
+    try { server.close(); } catch { }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  };
+
+  try {
+    let target = null;
+    const deadline = Date.now() + 12000;
+    while (Date.now() < deadline) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+        if (res.ok) {
+          const list = await res.json();
+          target = list.find((x) => x.type === 'page' && String(x.url || '').includes(`127.0.0.1:${httpPort}`));
+          if (target?.webSocketDebuggerUrl) break;
+        }
+      } catch { }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(target?.webSocketDebuggerUrl, 'headless browser CDP target must appear');
+
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    let seq = 0;
+    const pending = new Map();
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data || ''));
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      }
+    });
+    const evalJs = async (expression) => {
+      const id = ++seq;
+      const p = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+      ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } }));
+      const res = await p;
+      if (res?.exceptionDetails) {
+        throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+      }
+      return res?.result?.value;
+    };
+
+    for (let i = 0; i < 60; i++) {
+      const ready = await evalJs('document.readyState === "complete" && typeof applyTheme === "function" && Boolean(window.__AGProtoPackC)').catch(() => false);
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 80));
+    }
+
+    // Part A: Card 07 c07PaletteOf() with unevaluated color-mix(...) --card custom property
+    const c07Res = await evalJs(`(() => {
+      const cardEl = window.__sr.getElementById('fsp-card-context-inspector');
+      const runCase = (theme, cardExpr) => {
+        document.documentElement.setAttribute('data-theme', theme);
+        window.__host.setAttribute('data-theme', theme);
+        window.__host.style.setProperty('--ag-panel-card', cardExpr);
+        const cs = getComputedStyle(cardEl);
+        const rawCard = cs.getPropertyValue('--card').trim();
+        const computedBg = cs.backgroundColor;
+        const pPack = window.__packC07.c07PaletteOf(cardEl, theme);
+        const pFsp = window.__fspC07.c07PaletteOf(cardEl, theme);
+        return {
+          rawCard,
+          computedBg,
+          packCard: pPack.card,
+          fspCard: pFsp.card,
+          packRgb: window.__packC07.parseHex(pPack.card),
+          fspRgb: window.__fspC07.parseHex(pFsp.card),
+          packSystemTint: pPack.catTint.system,
+          fspSystemTint: pFsp.catTint.system,
+          fallbackGrayTint: window.__packC07.mixHex(pPack.catCol.system, 'rgb(128,128,136)', theme === 'light' ? 0.17 : 0.27)
+        };
+      };
+
+      const darkMix = runCase('dark', 'color-mix(in srgb, #1c3554 78%, #88c0d0 22%)');
+      const lightMix = runCase('light', 'color-mix(in srgb, #eef3fa 82%, #3b82f6 18%)');
+      // Also mount real Card 07 on a color-mix(--card) surface and confirm canvas renders without throwing
+      document.documentElement.setAttribute('data-theme', 'dark');
+      window.__host.setAttribute('data-theme', 'dark');
+      window.__host.style.setProperty('--ag-panel-card', 'color-mix(in srgb, #1c3554 78%, #88c0d0 22%)');
+      const mountHost = document.createElement('div');
+      mountHost.id = 'fsp-card-context-inspector-live';
+      mountHost.style.cssText = 'width:480px;height:280px;background:var(--card);';
+      cardEl.appendChild(mountHost);
+      const ctrl = window.__AGProtoPackC.mountCard07(mountHost, {
+        theme: 'dark',
+        lang: 'ar',
+        liveData: {
+          usedTokens: 64000,
+          limitTokens: 200000,
+          categories: { system: 18000, tools: 14000, dialogue: 22000, files: 10000 },
+          entries: [
+            { id: 'e1', cat: 'system', name: 'System Prompt', tokens: 18000, res: true },
+            { id: 'e2', cat: 'tools', name: 'Tool Schema', tokens: 14000, res: true },
+            { id: 'e3', cat: 'dialogue', name: 'Turns', tokens: 22000, res: false },
+            { id: 'e4', cat: 'files', name: 'styles.css', tokens: 10000, res: false }
+          ]
+        }
+      });
+      const cv = mountHost.querySelector('canvas');
+      const canvasStats = cv ? { width: cv.width, height: cv.height } : null;
+      ctrl?.destroy?.();
+      mountHost.remove();
+      window.__host.style.removeProperty('--ag-panel-card');
+      return { darkMix, lightMix, canvasStats };
+    })()`);
+
+    const assertRgbNear = (actual, expected, label) => {
+      assert.notDeepEqual(actual, [128, 128, 136], `${label}: must never fall back to [128, 128, 136]`);
+      for (let i = 0; i < 3; i++) {
+        assert.ok(Math.abs(actual[i] - expected[i]) <= 2,
+          `${label}: channel[${i}] expected ~${expected[i]}, got ${actual[i]} (full=${JSON.stringify(actual)})`);
+      }
+    };
+
+    // Dark color-mix(in srgb, #1c3554 78%, #88c0d0 22%) => [28*0.78+136*0.22=51.8, 53*0.78+192*0.22=83.6, 84*0.78+208*0.22=111.3]
+    assert.match(c07Res.darkMix.rawCard, /color-mix\(/i, 'Chromium must keep --card custom property as unevaluated color-mix(...)');
+    assert.doesNotMatch(c07Res.darkMix.packCard, /color-mix\(|var\(/i, 'proto-pack-c c07PaletteOf must resolve computed card background');
+    assert.equal(c07Res.darkMix.fspCard, c07Res.darkMix.packCard, 'full-session-panel c07PaletteOf must match proto-pack-c');
+    assertRgbNear(c07Res.darkMix.packRgb, [52, 84, 111], 'Card 07 dark color-mix');
+    assert.deepEqual(c07Res.darkMix.fspRgb, c07Res.darkMix.packRgb);
+    assert.notDeepEqual(c07Res.darkMix.packRgb, [21, 21, 23], 'must not drop to hardcoded stock dark #151517');
+    assert.notEqual(c07Res.darkMix.packSystemTint, c07Res.darkMix.fallbackGrayTint, 'catTint must blend against real computed color-mix background, not fallback gray');
+
+    // Light color-mix(in srgb, #eef3fa 82%, #3b82f6 18%) => [238*0.82+59*0.18=205.8, 243*0.82+130*0.18=222.7, 250*0.82+246*0.18=249.3]
+    assert.match(c07Res.lightMix.rawCard, /color-mix\(/i, 'Chromium must keep light --card custom property as unevaluated color-mix(...)');
+    assert.doesNotMatch(c07Res.lightMix.packCard, /color-mix\(|var\(/i, 'light c07PaletteOf must resolve computed card background');
+    assert.equal(c07Res.lightMix.fspCard, c07Res.lightMix.packCard);
+    assertRgbNear(c07Res.lightMix.packRgb, [206, 223, 249], 'Card 07 light color-mix');
+    assert.notDeepEqual(c07Res.lightMix.packRgb, [252, 252, 253], 'must not drop to hardcoded stock light #FCFCFD');
+    assert.notEqual(c07Res.lightMix.packSystemTint, c07Res.lightMix.fallbackGrayTint);
+    assert.ok(c07Res.canvasStats && c07Res.canvasStats.width > 0 && c07Res.canvasStats.height > 0,
+      'Real Card 07 mount must render non-zero canvas under color-mix(--card)');
+
+    // Part B: RTL (ar, dir="rtl") smoke check across representative built-in, external & mixed-polarity themes at desktop (1280px) and narrow (480px) widths
+    const rtlScenarios = [
+      { name: 'RTL Default Dark', mode: 'dark', stock: true, seeds: {}, stageWidth: 1240 },
+      { name: 'RTL Default Light', mode: 'light', stock: true, seeds: {}, stageWidth: 1240 },
+      { name: 'RTL Nord Dark (480px narrow)', mode: 'dark', seeds: { background: '#2e3440', foreground: '#d8dee9', card: '#3b4252', border: '#4c566a88' }, stageWidth: 480 },
+      { name: 'RTL Solarized Light (480px narrow)', mode: 'light', seeds: { background: '#fdf6e3', foreground: '#657b83', card: '#eee8d5', border: '#d3cbb7' }, stageWidth: 480 },
+      { name: 'RTL External High-Chroma Plum', mode: 'dark', seeds: { background: '#2c1928', foreground: '#d9c5d4' }, stageWidth: 480 },
+      { name: 'RTL Mixed Light-Host Dark-Panel', mode: 'light', stock: true, panelBg: '#1b1d24', seeds: {}, stageWidth: 480 },
+      { name: 'RTL Mixed Dark-Host Light-Panel', mode: 'dark', stock: true, panelBg: '#f4f6fa', seeds: {}, stageWidth: 480 }
+    ];
+
+    for (const sc of rtlScenarios) {
+      const sample = await evalJs(`(() => {
+        const sc = ${JSON.stringify(sc)};
+        const isLight = sc.mode === 'light';
+        const stage = document.getElementById('ag-rtl-stage');
+        stage.style.width = sc.stageWidth + 'px';
+        setCustomColor('panelBg', sc.panelBg || '');
+        document.documentElement.setAttribute('lang', 'ar');
+        document.documentElement.setAttribute('dir', 'rtl');
+        document.documentElement.setAttribute('data-theme', sc.mode);
+        window.__host.setAttribute('data-theme', sc.mode);
+        for (const id of ['ag-compact-topbar-strip-host', 'ag-compact-right-pane-root']) {
+          document.getElementById(id).setAttribute('data-theme', sc.mode);
+        }
+        document.querySelector('[data-ag-native-popover-compact="true"]').setAttribute('data-theme', sc.mode);
+        document.querySelector('.om-hm-wrap').setAttribute('data-theme', sc.mode);
+        document.documentElement.style.setProperty('--background', sc.stock ? (isLight ? '#ffffff' : '#181818') : '');
+        applyHostThemeConfigSnapshot({
+          ok: true,
+          mode: sc.mode,
+          seedsDark: !isLight ? (sc.seeds || {}) : {},
+          seedsLight: isLight ? (sc.seeds || {}) : {}
+        });
+        applyTheme();
+        const resolvedTone = document.documentElement.getAttribute('data-ag-popover-tone') || sc.mode;
+        for (const pill of document.querySelectorAll('#ag-test-status-pills .ag-status-pill-scope')) {
+          pill.setAttribute('data-theme', resolvedTone);
+        }
+        const sr = window.__sr;
+        const measure = (el) => {
+          const cs = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          return {
+            bg: cs.backgroundColor,
+            color: cs.color,
+            dir: cs.direction,
+            scrollW: el.scrollWidth,
+            clientW: el.clientWidth,
+            left: Math.round(r.left),
+            right: Math.round(r.right),
+            width: Math.round(r.width),
+            height: Math.round(r.height)
+          };
+        };
+        const stageRect = stage.getBoundingClientRect();
+        const statusPills = {};
+        for (const pill of document.querySelectorAll('#ag-test-status-pills .ag-status-pill-scope')) {
+          statusPills[pill.getAttribute('data-status')] = measure(pill);
+        }
+        return {
+          docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          stageRect: { left: Math.round(stageRect.left), right: Math.round(stageRect.right), width: Math.round(stageRect.width) },
+          fspRoot: measure(sr.querySelector('#fsp-root')),
+          fspGrid: measure(sr.querySelector('#fsp-grid')),
+          cardA: measure(sr.querySelector('#fsp-card-overview-kpi')),
+          cardB: measure(sr.querySelector('#fsp-card-execution-trace')),
+          cardC: measure(sr.querySelector('#fsp-card-context-inspector')),
+          cardD: measure(sr.querySelector('#fsp-card-agent-collab')),
+          badB: measure(sr.querySelector('#fsp-card-execution-trace .bad-probe')),
+          badC: measure(sr.querySelector('#fsp-card-context-inspector .bad-probe')),
+          badD: measure(sr.querySelector('#fsp-card-agent-collab .bad-probe')),
+          compactCard: measure(document.querySelector('#ag-compact-right-pane-root')),
+          hmWrap: measure(document.querySelector('.om-hm-wrap')),
+          qaTooltip: measure(document.querySelector('.om-qa-tooltip')),
+          toast: measure(document.querySelector('#ag-global-feedback-toast')),
+          toastWarn: measure(document.querySelector('#ag-test-toast-warn')),
+          toastErr: measure(document.querySelector('#ag-test-toast-err')),
+          statusPills
+        };
+      })()`);
+
+      // Direction contract in RTL (ar, dir="rtl")
+      assert.equal(sample.fspRoot.dir, 'rtl', `${sc.name}: #fsp-root must be rtl`);
+      assert.equal(sample.fspGrid.dir, 'ltr', `${sc.name}: #fsp-grid preserves LTR grid layout while cards remain RTL`);
+      assert.equal(sample.cardA.dir, 'rtl', `${sc.name}: Pack A card content must be rtl`);
+      assert.equal(sample.cardC.dir, 'rtl', `${sc.name}: Pack C card content must be rtl`);
+      assert.equal(sample.compactCard.dir, 'rtl', `${sc.name}: compact pane must be rtl`);
+      assert.equal(sample.hmWrap.dir, 'rtl', `${sc.name}: profile heatmap wrapper must be rtl`);
+      assert.equal(sample.qaTooltip.dir, 'rtl', `${sc.name}: profile tooltip must be rtl`);
+      assert.equal(sample.toast.dir, 'rtl', `${sc.name}: global toast must be rtl`);
+
+      // No horizontal overflow or clipped/collapsed geometry
+      assert.ok(sample.docOverflow <= 1, `${sc.name}: document must not horizontally overflow in RTL (delta=${sample.docOverflow}px)`);
+      for (const [label, box] of [
+        ['fspRoot', sample.fspRoot],
+        ['cardA', sample.cardA],
+        ['cardB', sample.cardB],
+        ['cardC', sample.cardC],
+        ['cardD', sample.cardD],
+        ['compactCard', sample.compactCard],
+        ['hmWrap', sample.hmWrap],
+        ['qaTooltip', sample.qaTooltip],
+        ['toast', sample.toast]
+      ]) {
+        assert.ok(box.width > 0 && box.height > 0, `${sc.name}: ${label} must have positive geometry (${box.width}x${box.height})`);
+        assert.ok(box.scrollW <= box.clientW + 2, `${sc.name}: ${label} must not overflow horizontally (${box.scrollW} > ${box.clientW})`);
+        assert.ok(box.left >= sample.stageRect.left - 2 && box.right <= sample.stageRect.right + 2,
+          `${sc.name}: ${label} must stay inside RTL stage [${sample.stageRect.left}, ${sample.stageRect.right}], got [${box.left}, ${box.right}]`);
+      }
+
+      // Surface parity & WCAG AA >= 4.5 contrast in RTL
+      const cA = parseRgb(sample.cardA.bg);
+      const cB = parseRgb(sample.cardB.bg);
+      const cC = parseRgb(sample.cardC.bg);
+      const cD = parseRgb(sample.cardD.bg);
+      assert.deepEqual(cB, cA, `${sc.name}: RTL Pack B card surface matches Pack A`);
+      assert.deepEqual(cC, cA, `${sc.name}: RTL Pack C card surface matches Pack A`);
+      assert.deepEqual(cD, cA, `${sc.name}: RTL Pack D card surface matches Pack A`);
+
+      assert.ok(contrastRatio(parseRgb(sample.cardA.color), cA) >= 4.5, `${sc.name}: RTL Pack A WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.cardB.color), cB) >= 4.5, `${sc.name}: RTL Pack B WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.cardC.color), cC) >= 4.5, `${sc.name}: RTL Pack C WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.cardD.color), cD) >= 4.5, `${sc.name}: RTL Pack D WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.badB.color), cB) >= 4.5, `${sc.name}: RTL Pack B --bad WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.badC.color), cC) >= 4.5, `${sc.name}: RTL Pack C --bad WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.badD.color), cD) >= 4.5, `${sc.name}: RTL Pack D --bad WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.compactCard.color), parseRgb(sample.compactCard.bg)) >= 4.5, `${sc.name}: RTL Compact pane WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.qaTooltip.color), parseRgb(sample.qaTooltip.bg)) >= 4.5, `${sc.name}: RTL Profile tooltip WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.toast.color), parseRgb(sample.toast.bg)) >= 4.5, `${sc.name}: RTL Toast WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.toastWarn.color), parseRgb(sample.toastWarn.bg)) >= 4.5, `${sc.name}: RTL Toast warn WCAG AA`);
+      assert.ok(contrastRatio(parseRgb(sample.toastErr.color), parseRgb(sample.toastErr.bg)) >= 4.5, `${sc.name}: RTL Toast err WCAG AA`);
+      for (const [stKey, pill] of Object.entries(sample.statusPills)) {
+        assert.ok(contrastRatio(parseRgb(pill.color), parseRgb(pill.bg)) >= 4.5,
+          `${sc.name}: RTL status-pill[${stKey}] WCAG AA`);
+      }
+    }
   } finally {
     await close();
   }
