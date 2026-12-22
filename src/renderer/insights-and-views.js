@@ -877,8 +877,8 @@
       container-type: inline-size !important;
       container-name: ag-ci-page !important;
       scroll-behavior: auto !important;
-      background-color: var(--ag-custom-panel-bg, var(--ag-si-page-bg, var(--ag-host-bg, var(--background, #151518)))) !important;
-      background: var(--ag-custom-panel-bg, var(--ag-si-page-bg, var(--ag-host-bg, var(--background, #151518)))) !important;
+      background-color: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, var(--background, #151518))))) !important;
+      background: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, var(--background, #151518))))) !important;
       opacity: 1 !important;
       color: var(--ag-host-fg, var(--foreground, #ececef)) !important;
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif) !important;
@@ -955,7 +955,7 @@
       --muted-foreground: var(--ag-host-fg-muted, #52525b);
       --border: var(--ag-host-border, rgba(0, 0, 0, 0.12));
       --input: var(--ag-host-border, rgba(0, 0, 0, 0.12));
-      --ag-si-page-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #ffffff)));
+      --ag-si-page-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--background, #ffffff))));
       color: var(--ag-host-fg, #18181b) !important;
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-heat-cell:not([data-level]),
@@ -2195,10 +2195,10 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar-ring-gap {
       padding: 2.5px;
-      background: var(--ag-ph-bg, var(--background, #0d0d10));
+      background: var(--ag-ph-bg, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #0d0d10))));
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar-ring-gap {
-      background: var(--ag-ph-bg, var(--background, #fafafa));
+      background: var(--ag-ph-bg, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #fafafa))));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar {
       width: 68px;
@@ -2699,24 +2699,33 @@
     }
     /* Overview layout layer. Keep selectors scoped to the detailed page. */
     #${INSIGHTS_FULLPAGE_ID} {
-      --ag-ci-surface: #1a1a1d;
-      --ag-ci-surface-2: #202024;
-      --ag-ci-line: rgba(255, 255, 255, 0.075);
-      --ag-ci-line-strong: rgba(255, 255, 255, 0.13);
-      --ag-ci-text: #f2f2f4;
-      --ag-ci-muted: #9b9ba6;
-      --ag-ci-faint: #777783;
-      --ag-ci-accent: #4f8cff;
+      --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, var(--background, #151518)))));
+      --ag-ci-surface: var(--ag-host-card, var(--ag-host-surface, var(--ag-panel-card, var(--card, #1a1a1d))));
+      --ag-ci-surface-2: var(--ag-host-surface, var(--ag-host-card, var(--ag-panel-row-bg, #202024)));
+      --ag-ci-line: var(--ag-host-border, rgba(255, 255, 255, 0.075));
+      --ag-ci-line-strong: var(--ag-host-control-border, var(--ag-host-border, rgba(255, 255, 255, 0.13)));
+      --ag-ci-text: var(--ag-host-fg, #f2f2f4);
+      --ag-ci-muted: var(--ag-host-fg-muted, #9b9ba6);
+      --ag-ci-faint: var(--ag-host-fg-muted, #777783);
+      --ag-ci-accent: var(--ag-host-accent, var(--primary, #4f8cff));
       font-size: 12px;
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] {
-      --ag-ci-surface: #ffffff;
-      --ag-ci-surface-2: #f6f7f8;
-      --ag-ci-line: rgba(15, 23, 42, 0.09);
-      --ag-ci-line-strong: rgba(15, 23, 42, 0.16);
-      --ag-ci-text: #16181d;
-      --ag-ci-muted: #64748b;
-      --ag-ci-faint: #94a3b8;
+      --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, var(--background, #ffffff)))));
+      --ag-ci-surface: var(--ag-host-card, var(--ag-host-surface, var(--ag-panel-card, var(--card, #ffffff))));
+      --ag-ci-surface-2: var(--ag-host-surface, var(--ag-host-card, var(--ag-panel-row-bg, #f6f7f8)));
+      --ag-ci-line: var(--ag-host-border, rgba(15, 23, 42, 0.09));
+      --ag-ci-line-strong: var(--ag-host-control-border, var(--ag-host-border, rgba(15, 23, 42, 0.16)));
+      --ag-ci-text: var(--ag-host-fg, #16181d);
+      --ag-ci-muted: var(--ag-host-fg-muted, #64748b);
+      --ag-ci-faint: var(--ag-host-fg-muted, #94a3b8);
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-body-slot {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      width: 100%;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-shell {
       width: 100%;
@@ -3193,9 +3202,9 @@
       max-width: min(280px, calc(100vw - 20px));
       padding: 6px 8px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: #202024;
-      color: #f2f2f4;
+      border: 1px solid var(--ag-host-control-border, rgba(255, 255, 255, 0.14));
+      background: var(--ag-panel-popover-bg, var(--ag-host-card, var(--ag-host-surface, #202024)));
+      color: var(--ag-host-fg, #f2f2f4);
       box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 10.5px;
@@ -3217,9 +3226,9 @@
       }
     }
     #ag-ci-hover-tip[data-theme="light"] {
-      border-color: rgba(15, 23, 42, 0.15);
-      background: #ffffff;
-      color: #16181d;
+      border-color: var(--ag-host-control-border, rgba(15, 23, 42, 0.15));
+      background: var(--ag-panel-popover-bg, var(--ag-host-card, var(--ag-host-surface, #ffffff)));
+      color: var(--ag-host-fg, #16181d);
       box-shadow: 0 8px 26px rgba(15, 23, 42, 0.16);
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -3376,9 +3385,9 @@
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-select-trigger {
       border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.16)) !important;
-      background: #ffffff !important;
-      background-color: #ffffff !important;
-      color: #16181d !important;
+      background: var(--ag-host-card, var(--ag-host-surface, #ffffff)) !important;
+      background-color: var(--ag-host-card, var(--ag-host-surface, #ffffff)) !important;
+      color: var(--ag-host-fg, #16181d) !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-trigger:hover { border-color: var(--ag-ci-line-strong, rgba(255,255,255,.16)); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-trigger[aria-expanded="true"] { border-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 62%, transparent); }
@@ -3450,7 +3459,7 @@
       padding: 9px 11px;
       border-radius: 9px;
       border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08));
-      background: var(--ag-ci-surface-2, #202024);
+      background: var(--ag-host-card, var(--ag-host-surface, var(--ag-ci-surface-2, #202024)));
       color: var(--ag-ci-text, #f2f2f4);
       font-family: inherit;
       text-align: left;
@@ -3458,9 +3467,9 @@
       min-width: 0;
       transition: border-color 120ms ease, background-color 120ms ease;
     }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-card:hover { border-color: var(--ag-ci-line-strong, rgba(255,255,255,.16)); background: #242429; }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card { background: #ffffff; }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card:hover { background: #f8fafc; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-card:hover { border-color: var(--ag-ci-line-strong, rgba(255,255,255,.16)); background: color-mix(in srgb, var(--ag-host-fg, #ffffff) 5%, var(--ag-host-card, var(--ag-host-surface, var(--ag-ci-surface-2, #202024)))); }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card { background: var(--ag-host-card, var(--ag-host-surface, var(--ag-ci-surface, #ffffff))); }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card:hover { background: color-mix(in srgb, var(--ag-host-fg, #16181d) 4%, var(--ag-host-card, var(--ag-host-surface, var(--ag-ci-surface, #ffffff)))); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-card[data-current="true"] { border-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 62%, transparent); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-top { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-title { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 450; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -3485,7 +3494,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn { width: 25px; height: 22px; display: inline-flex; align-items: center; justify-content: center; appearance: none !important; -webkit-appearance: none !important; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.14)) !important; background: transparent !important; background-color: transparent !important; color: var(--ag-ci-text, #f2f2f4) !important; border-radius: 5px; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-pager-btn { border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.16)) !important; color: #16181d !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn:hover:enabled { background: var(--ag-ci-surface-2, #202024) !important; background-color: var(--ag-ci-surface-2, #202024) !important; border-color: var(--ag-ci-line-strong, rgba(255,255,255,.2)) !important; }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-pager-btn:hover:enabled { background: #f1f5f9 !important; background-color: #f1f5f9 !important; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-pager-btn:hover:enabled { background: var(--ag-ci-surface-2, #f1f5f9) !important; background-color: var(--ag-ci-surface-2, #f1f5f9) !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn:disabled { opacity: 0.35; cursor: default; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-info { font-size: 10px; color: var(--ag-ci-muted, #9b9ba6); font-variant-numeric: tabular-nums; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sess-ctx-bar { height: 8px; }
@@ -3526,12 +3535,12 @@
       grid-template-columns: repeat(5, minmax(0, 1fr));
       border-radius: 14px;
       border: 1px solid var(--border, rgba(255, 255, 255, 0.10));
-      background: var(--ag-panel-card, var(--card, rgba(24, 26, 32, 0.96)));
+      background: var(--ag-host-card, var(--ag-panel-card, var(--ag-host-surface, var(--card, rgba(24, 26, 32, 0.96)))));
       overflow: hidden;
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-capsule-strip {
       border-color: var(--border, rgba(15, 23, 42, 0.10));
-      background: var(--ag-panel-card, var(--card, rgba(244, 245, 248, 0.96)));
+      background: var(--ag-host-card, var(--ag-panel-card, var(--ag-host-surface, var(--card, rgba(244, 245, 248, 0.96)))));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-stat-cell {
       padding: 12px 10px;
@@ -3563,14 +3572,14 @@
       padding: 15px 16px;
       border-radius: 14px;
       border: 1px solid var(--border, rgba(255, 255, 255, 0.10));
-      background: var(--ag-panel-card, var(--card, rgba(24, 26, 32, 0.96)));
+      background: var(--ag-host-card, var(--ag-panel-card, var(--ag-host-surface, var(--card, rgba(24, 26, 32, 0.96)))));
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-card {
       border-color: var(--border, rgba(15, 23, 42, 0.10));
-      background: var(--ag-panel-card, var(--card, rgba(244, 245, 248, 0.96)));
+      background: var(--ag-host-card, var(--ag-panel-card, var(--ag-host-surface, var(--card, rgba(244, 245, 248, 0.96)))));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-card-hdr {
       display: flex;
@@ -6507,6 +6516,168 @@
     let pendingSearchFocus = false;
     let pendingSearchCaret = 0;
     let pageScrollMemory = 0;
+    let pendingFullPageResetScroll = false;
+    let fullPageShellState = null;
+    let lastFullPageRenderSig = '';
+    const scrollRestoreRafIds = new Map();
+
+    function cancelAllScrollRestoreRafs() {
+      scrollRestoreRafIds.forEach((rafId) => {
+        try { if (rafId) win?.cancelAnimationFrame?.(rafId); } catch { }
+      });
+      scrollRestoreRafIds.clear();
+    }
+
+    // 统一滚动快照：捕获全页容器自身及内部所有带滚动条子容器的 scrollTop / scrollLeft / 贴底态
+    function resolveScrollChildKey(node, surfaceEl, idxCounters) {
+      if (!node || node === surfaceEl) return '';
+      if (node.id) return `id:${node.id}`;
+      const rankKind = node.getAttribute?.('data-rank-kind');
+      if (rankKind) return `rank:${rankKind}`;
+      const parentRank = node.parentElement?.getAttribute?.('data-rank-kind');
+      if (parentRank && node.classList?.contains?.('ag-ci-tally-body')) return `rank-body:${parentRank}`;
+      if (node.getAttribute?.('data-om-session-grid') === 'true') return 'attr:om-session-grid';
+      const paneKey = node.getAttribute?.('data-ag-ph-pane');
+      if (paneKey) return `ph-pane:${paneKey}`;
+      const subviewKey = node.getAttribute?.('data-om-ph-subview');
+      if (subviewKey) return `ph-subview:${subviewKey}`;
+      const cls = String(node.className || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.');
+      const base = cls ? `cls:${cls}` : `tag:${String(node.tagName || 'div').toLowerCase()}`;
+      const seq = idxCounters.get(base) || 0;
+      idxCounters.set(base, seq + 1);
+      return `${base}#${seq}`;
+    }
+
+    function locateScrollChildByKey(surfaceEl, key) {
+      if (!surfaceEl || !key) return null;
+      if (key.startsWith('id:')) return surfaceEl.querySelector?.(`#${key.slice(3)}`) || null;
+      if (key.startsWith('rank:')) return surfaceEl.querySelector?.(`[data-rank-kind="${key.slice(5)}"]`) || null;
+      if (key.startsWith('rank-body:')) return surfaceEl.querySelector?.(`[data-rank-kind="${key.slice(10)}"] .ag-ci-tally-body`) || null;
+      if (key === 'attr:om-session-grid') return surfaceEl.querySelector?.('[data-om-session-grid="true"]') || null;
+      if (key.startsWith('ph-pane:')) return surfaceEl.querySelector?.(`[data-ag-ph-pane="${key.slice(8)}"]`) || null;
+      if (key.startsWith('ph-subview:')) return surfaceEl.querySelector?.(`[data-om-ph-subview="${key.slice(11)}"]`) || null;
+      const hashIdx = key.lastIndexOf('#');
+      const base = hashIdx >= 0 ? key.slice(0, hashIdx) : key;
+      const idx = hashIdx >= 0 ? Number(key.slice(hashIdx + 1)) : 0;
+      if (base.startsWith('cls:')) {
+        const sel = '.' + base.slice(4).split('.').join('.');
+        const list = surfaceEl.querySelectorAll ? Array.from(surfaceEl.querySelectorAll(sel)) : [];
+        return list[idx] || null;
+      }
+      if (base.startsWith('tag:')) {
+        const list = surfaceEl.querySelectorAll ? Array.from(surfaceEl.querySelectorAll(base.slice(4))) : [];
+        return list[idx] || null;
+      }
+      return null;
+    }
+
+    function captureSurfaceScrollSnapshot(surfaceEl) {
+      if (!surfaceEl) return null;
+      const readBox = (el) => {
+        const st = Math.max(0, Number(el?.scrollTop) || 0);
+        const sl = Math.max(0, Number(el?.scrollLeft) || 0);
+        const sh = Number(el?.scrollHeight || 0);
+        const ch = Number(el?.clientHeight || 0);
+        const sw = Number(el?.scrollWidth || 0);
+        const cw = Number(el?.clientWidth || 0);
+        const prevMaxTop = sh > ch ? Math.max(0, sh - ch) : 0;
+        const prevMaxLeft = sw > cw ? Math.max(0, sw - cw) : 0;
+        return {
+          scrollTop: st,
+          scrollLeft: sl,
+          prevMaxTop,
+          prevMaxLeft,
+          atBottom: prevMaxTop > 0 && st > 0 && (prevMaxTop - st) <= 4
+        };
+      };
+      const rootState = readBox(surfaceEl);
+      const children = [];
+      const idxCounters = new Map();
+      const walk = (node, depth) => {
+        if (!node || depth > 14) return;
+        const list = node.children || [];
+        for (let i = 0; i < list.length; i++) {
+          const ch = list[i];
+          if (!ch || ch.nodeType !== 1) continue;
+          const st = Math.max(0, Number(ch.scrollTop) || 0);
+          const sl = Math.max(0, Number(ch.scrollLeft) || 0);
+          if (st > 0 || sl > 0) {
+            const key = resolveScrollChildKey(ch, surfaceEl, idxCounters);
+            if (key) children.push({ key, ...readBox(ch) });
+          }
+          walk(ch, depth + 1);
+        }
+      };
+      walk(surfaceEl, 0);
+      return { surfaceEl, rootState, children };
+    }
+
+    function applyScrollBoxRestore(el, box, onlyIfResetToZero = false) {
+      if (!el || !box) return;
+      if (box.scrollTop > 0 || box.atBottom) {
+        const sh = Number(el.scrollHeight || 0);
+        const ch = Number(el.clientHeight || 0);
+        const curMaxTop = sh > ch ? Math.max(0, sh - ch) : -1;
+        let targetTop = box.scrollTop;
+        if (curMaxTop > 0) {
+          targetTop = (box.atBottom && curMaxTop >= box.prevMaxTop)
+            ? curMaxTop
+            : Math.min(box.scrollTop, curMaxTop);
+        }
+        if (targetTop > 0) {
+          const curTop = Number(el.scrollTop || 0);
+          if (!onlyIfResetToZero || curTop === 0) {
+            if (curTop !== targetTop) {
+              try { el.scrollTop = targetTop; } catch { }
+            }
+          }
+        }
+      }
+      if (box.scrollLeft > 0) {
+        const sw = Number(el.scrollWidth || 0);
+        const cw = Number(el.clientWidth || 0);
+        const curMaxLeft = sw > cw ? Math.max(0, sw - cw) : -1;
+        const targetLeft = curMaxLeft > 0 ? Math.min(box.scrollLeft, curMaxLeft) : box.scrollLeft;
+        if (targetLeft > 0) {
+          const curLeft = Number(el.scrollLeft || 0);
+          if (!onlyIfResetToZero || curLeft === 0) {
+            if (curLeft !== targetLeft) {
+              try { el.scrollLeft = targetLeft; } catch { }
+            }
+          }
+        }
+      }
+    }
+
+    function restoreSurfaceScrollSnapshot(surfaceEl, snap) {
+      if (!surfaceEl || !snap) return;
+      const hasAny = snap.rootState.scrollTop > 0
+        || snap.rootState.scrollLeft > 0
+        || snap.rootState.atBottom
+        || snap.children.length > 0;
+      if (!hasAny) return;
+      const applyPass = (onlyIfResetToZero) => {
+        applyScrollBoxRestore(surfaceEl, snap.rootState, onlyIfResetToZero);
+        for (const item of snap.children) {
+          const targetEl = locateScrollChildByKey(surfaceEl, item.key);
+          if (targetEl) applyScrollBoxRestore(targetEl, item, onlyIfResetToZero);
+        }
+      };
+      // 同步帧内立即恢复，杜绝肉眼可见的回顶闪烁
+      applyPass(false);
+      if (typeof win?.requestAnimationFrame === 'function') {
+        const prevRaf = scrollRestoreRafIds.get(surfaceEl);
+        if (prevRaf) {
+          try { win.cancelAnimationFrame?.(prevRaf); } catch { }
+        }
+        const nextRaf = win.requestAnimationFrame(() => {
+          scrollRestoreRafIds.delete(surfaceEl);
+          if (disposed || !surfaceEl || surfaceEl.hidden) return;
+          applyPass(true);
+        });
+        scrollRestoreRafIds.set(surfaceEl, nextRaf);
+      }
+    }
     let profileEnabled = true;
     let profileActive = false;
     let profileSubtab = 'tokens';
@@ -6531,6 +6702,8 @@
     let profileMountedHeatmapRange = null;
     let profileBillingMountedScope = null;
     const resetProfileKeepAliveState = () => {
+      try { profileShellState?.subTabsGlider?.destroy?.(); } catch { }
+      try { profileShellState?.srcSegGlider?.destroy?.(); } catch { }
       profileShellState = null;
       profilePaneSigs = Object.create(null);
       profileDataMemo = null;
@@ -7190,9 +7363,21 @@
               || (!meterHostEl && win?.__AGContextMeterSettings?.uiPreferences?.customColors?.panelBg)
               || '';
             const customBgResolved = resolveMatchedThemeColor(customBgRaw, true);
-            const themedBg = resolveMatchedThemeColor(doc?.documentElement?.style?.getPropertyValue?.('--ag-host-theme-bg'));
-            if (customBgResolved || themedBg) {
-              pageBg = customBgResolved || themedBg;
+            const rootCsEarly = typeof win?.getComputedStyle === 'function' && doc?.documentElement
+              ? win.getComputedStyle(doc.documentElement)
+              : null;
+            const hostBgDirect = resolveMatchedThemeColor(
+              pg.style?.getPropertyValue?.('--ag-host-bg')
+              || meterHostEl?.style?.getPropertyValue?.('--ag-host-bg')
+              || doc?.documentElement?.style?.getPropertyValue?.('--ag-host-bg')
+              || rootCsEarly?.getPropertyValue?.('--ag-host-bg')
+            );
+            const themedBg = resolveMatchedThemeColor(
+              doc?.documentElement?.style?.getPropertyValue?.('--ag-host-theme-bg')
+              || rootCsEarly?.getPropertyValue?.('--ag-host-theme-bg')
+            );
+            if (customBgResolved || hostBgDirect || themedBg) {
+              pageBg = customBgResolved || hostBgDirect || themedBg;
             } else {
               let sampledBg = '';
               if (typeof win?.getComputedStyle === 'function') {
@@ -7215,14 +7400,8 @@
                     break;
                   }
                 }
-                const rootCs = doc?.documentElement ? win.getComputedStyle(doc.documentElement) : null;
+                const rootCs = rootCsEarly || (doc?.documentElement ? win.getComputedStyle(doc.documentElement) : null);
                 const bodyCs = doc?.body ? win.getComputedStyle(doc.body) : null;
-                const hostBgVar = resolveMatchedThemeColor(
-                  pg.style?.getPropertyValue?.('--ag-host-bg')
-                  || meterHostEl?.style?.getPropertyValue?.('--ag-host-bg')
-                  || doc?.documentElement?.style?.getPropertyValue?.('--ag-host-bg')
-                  || rootCs?.getPropertyValue?.('--ag-host-bg')
-                );
                 const cssBgVar = resolveMatchedThemeColor(
                   doc?.documentElement?.style?.getPropertyValue?.('--background')
                   || rootCs?.getPropertyValue?.('--background')
@@ -7230,10 +7409,7 @@
                   || rootCs?.getPropertyValue?.('--editor-background')
                   || rootCs?.getPropertyValue?.('--sidebar')
                 );
-                const isDefaultPureFallback = sampledBg === '#181818' || sampledBg === '#151518' || sampledBg === '#ffffff' || sampledBg === '#000000';
-                if (hostBgVar && (!sampledBg || isDefaultPureFallback)) {
-                  pageBg = hostBgVar;
-                } else if (sampledBg) {
+                if (sampledBg) {
                   pageBg = sampledBg;
                 } else if (cssBgVar) {
                   pageBg = cssBgVar;
@@ -8301,7 +8477,368 @@
       return '';
     }
 
-    function renderFullPage() {
+    function destroyFullPageShell() {
+      if (!fullPageShellState) return;
+      for (const g of [
+        fullPageShellState.rangeSegGlider,
+        fullPageShellState.srcSegGlider,
+        fullPageShellState.topTabsGlider,
+        fullPageShellState.metricSegGlider,
+        fullPageShellState.sortSegGlider
+      ]) {
+        try { g?.destroy?.(); } catch { }
+      }
+      fullPageShellState = null;
+      lastFullPageRenderSig = '';
+    }
+
+    function ensureFullPageShell(copy) {
+      if (
+        fullPageShellState
+        && fullPageShellState.lang === lang
+        && fullPageShellState.shell.parentElement === pageEl
+      ) {
+        return fullPageShellState;
+      }
+      destroyFullPageShell();
+      while (pageEl.firstChild) pageEl.removeChild(pageEl.firstChild);
+      const shell = doc.createElement('div');
+      shell.className = 'ag-ci-shell';
+
+      // 顶栏与全部分段滑块轨道持久化保活：切换标签或后台刷新绝不销毁重建滑块 DOM，零抽搐
+      const header = doc.createElement('header');
+      header.className = 'ag-ci-header';
+      const sidebarReopen = doc.createElement('button');
+      sidebarReopen.type = 'button';
+      sidebarReopen.className = 'ag-ci-sidebar-reopen';
+      const tLangUi = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
+      const expandSidebarText = tLangUi ? tLangUi(lang, 'insightsDyn.expandSidebar') : 'Expand sidebar';
+      sidebarReopen.setAttribute('aria-label', expandSidebarText);
+      sidebarReopen.title = expandSidebarText;
+      sidebarReopen.textContent = '▤';
+      sidebarReopen.addEventListener('click', () => {
+        const hostToggle = findPrimaryLeftSidebarToggleInHost(doc, {
+          excludeRoot: pageEl,
+          allowAriaLabelFallback: true
+        });
+        hostToggle?.click?.();
+      });
+      header.appendChild(sidebarReopen);
+
+      const headMain = doc.createElement('div');
+      headMain.className = 'ag-ci-head-main';
+      const h1 = doc.createElement('h1');
+      h1.className = 'ag-ci-title';
+      h1.textContent = copy.pageTitle;
+      const sub = doc.createElement('p');
+      sub.className = 'ag-ci-subtitle';
+      sub.textContent = copy.pageSubtitle;
+      headMain.appendChild(h1);
+      headMain.appendChild(sub);
+
+      const actions = doc.createElement('div');
+      actions.className = 'ag-ci-head-actions';
+
+      const rangeSeg = doc.createElement('div');
+      rangeSeg.className = 'ag-ci-seg ag-ci-range-seg';
+      rangeSeg.setAttribute('role', 'group');
+      rangeSeg.setAttribute('aria-label', copy.dateRangeCustom);
+      const rangeBtns = Object.create(null);
+      for (const [rk, rLabel] of [['7d', copy.dateRange7d], ['30d', copy.dateRange30d], ['all', copy.dateRangeAll]]) {
+        const rb = doc.createElement('button');
+        rb.type = 'button';
+        rb.className = 'ag-ci-seg-btn';
+        rb.setAttribute('data-range', rk);
+        rb.setAttribute('aria-pressed', 'false');
+        rb.textContent = rLabel;
+        rb.addEventListener('click', () => {
+          selectedHeatmapDate = '';
+          customDateStart = '';
+          customDateEnd = '';
+          sessionPage = 1;
+          pageScrollMemory = pageEl?.scrollTop || 0;
+          pageCtrl.setFilters({ dateRange: rk });
+        });
+        rangeSeg.appendChild(rb);
+        rangeBtns[rk] = rb;
+      }
+
+      const dateWrap = doc.createElement('div');
+      dateWrap.className = 'ag-ci-date-wrap';
+      const dateChip = doc.createElement('button');
+      dateChip.type = 'button';
+      dateChip.className = 'ag-ci-btn ag-ci-date-chip';
+      dateChip.setAttribute('data-om-date-range-chip', 'true');
+      dateChip.title = copy.dateRangeCustom;
+      const customSeg = doc.createElement('div');
+      customSeg.className = 'ag-ci-date-popover';
+      customSeg.setAttribute('data-ag-ci-custom-range', 'true');
+      customSeg.hidden = true;
+      const mkDateInput = (value, label) => {
+        const inp = doc.createElement('input');
+        inp.type = 'date';
+        inp.className = 'ag-ci-range-input';
+        inp.value = value || '';
+        inp.setAttribute('aria-label', label);
+        inp.setAttribute('data-range-custom', 'input');
+        return inp;
+      };
+      const startInp = mkDateInput(customDateStart, copy.dateRangeCustom);
+      const endInp = mkDateInput(customDateEnd, copy.dateRangeCustom);
+      const applyBtn = doc.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'ag-ci-seg-btn ag-ci-apply-btn';
+      applyBtn.setAttribute('data-range-custom', 'apply');
+      applyBtn.textContent = copy.dateRangeApply;
+      applyBtn.addEventListener('click', () => {
+        const s = String(startInp.value || '');
+        const e = String(endInp.value || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) return;
+        customDateStart = s;
+        customDateEnd = e;
+        selectedHeatmapDate = '';
+        sessionPage = 1;
+        pageScrollMemory = pageEl?.scrollTop || 0;
+        customSeg.hidden = true;
+        pageCtrl.setFilters({ dateRange: 'custom' });
+      });
+      const clearBtn = doc.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ag-ci-seg-btn ag-ci-clear-btn';
+      clearBtn.setAttribute('data-range-custom', 'clear');
+      clearBtn.textContent = copy.dateRangeClear;
+      clearBtn.addEventListener('click', () => {
+        customDateStart = '';
+        customDateEnd = '';
+        selectedHeatmapDate = '';
+        sessionPage = 1;
+        pageScrollMemory = pageEl?.scrollTop || 0;
+        customSeg.hidden = true;
+        pageCtrl.setFilters({ dateRange: '7d' });
+      });
+      customSeg.appendChild(startInp);
+      customSeg.appendChild(endInp);
+      customSeg.appendChild(applyBtn);
+      customSeg.appendChild(clearBtn);
+      dateChip.addEventListener('click', () => {
+        customSeg.hidden = !customSeg.hidden;
+        if (!customSeg.hidden) {
+          try { startInp.focus({ preventScroll: true }); } catch { try { startInp.focus(); } catch { } }
+        }
+      });
+      dateWrap.appendChild(dateChip);
+      dateWrap.appendChild(customSeg);
+
+      const srcSeg = doc.createElement('div');
+      srcSeg.className = 'ag-ci-seg ag-ci-source-seg';
+      srcSeg.setAttribute('role', 'group');
+      const srcBtns = Object.create(null);
+      for (const [sk, sLabel] of [['all', copy.sourceAll], ['desktop', copy.sourceDesktop], ['cli', copy.sourceCli]]) {
+        const sb = doc.createElement('button');
+        sb.type = 'button';
+        sb.className = 'ag-ci-seg-btn';
+        sb.setAttribute('data-source', sk);
+        sb.setAttribute('aria-pressed', 'false');
+        sb.textContent = sLabel;
+        sb.addEventListener('click', () => {
+          sourceFilter = sk;
+          sessionPage = 1;
+          pageScrollMemory = pageEl?.scrollTop || 0;
+          renderFullPage();
+        });
+        srcSeg.appendChild(sb);
+        srcBtns[sk] = sb;
+      }
+
+      const scopeSlot = doc.createElement('div');
+      scopeSlot.className = 'ag-ci-scope-slot';
+      scopeSlot.style.display = 'inline-flex';
+      scopeSlot.style.alignItems = 'center';
+
+      const actionGroup = doc.createElement('div');
+      actionGroup.className = 'ag-ci-head-buttons';
+      const profileBtn = doc.createElement('button');
+      profileBtn.type = 'button';
+      profileBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
+      profileBtn.setAttribute('data-ag-ci-action', 'profile');
+      profileBtn.setAttribute('data-om-profile-entry', 'detailed-context');
+      profileBtn.textContent = copy.openProfileHome;
+      profileBtn.addEventListener('click', () => openProfileHome({ source: 'context-details' }));
+
+      const refreshBtn = doc.createElement('button');
+      refreshBtn.type = 'button';
+      refreshBtn.className = 'ag-ci-btn ag-ci-btn-quiet ag-refresh-btn';
+      refreshBtn.setAttribute('data-ag-ci-action', 'refresh');
+      refreshBtn.innerHTML = AG_IV_REFRESH_SVG;
+      const refreshLabel = doc.createElement('span');
+      refreshLabel.textContent = copy.refreshData;
+      refreshBtn.appendChild(refreshLabel);
+      refreshBtn.addEventListener('click', () => {
+        pageScrollMemory = pageEl?.scrollTop || 0;
+        const doRefresh = () => new Promise((resolve) => {
+          triggerLedgerRefresh(() => {
+            renderFullPage({ force: true });
+            resolve({ ok: true });
+          });
+        });
+        if (typeof runWithFeedback === 'function') {
+          const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
+          const tLangFb = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
+          const fbPromise = runWithFeedback(refreshBtn, doRefresh, {
+            preserveChildren: true,
+            loadingText: cpCopyRef?.quotaRefreshing || (tLangFb ? tLangFb(lang, 'insightsDyn.refreshing') : 'Refreshing…'),
+            successText: tLangFb ? tLangFb(lang, 'insightsDyn.refreshed') : 'Refreshed'
+          });
+          globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
+        } else {
+          const plainPromise = doRefresh();
+          globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
+        }
+      });
+
+      const settingsBtn = doc.createElement('button');
+      settingsBtn.type = 'button';
+      settingsBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
+      settingsBtn.setAttribute('data-ag-ci-action', 'settings');
+      settingsBtn.textContent = copy.openSettings;
+      settingsBtn.addEventListener('click', () => {
+        pageCtrl.closePage({ viaNativeNav: true });
+        deps.onOpenSettings?.();
+      });
+
+      const backBtn = doc.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
+      backBtn.setAttribute('data-ag-ci-action', 'back');
+      backBtn.textContent = copy.backToChat;
+      backBtn.addEventListener('click', () => {
+        pageCtrl.closePage({ viaNativeNav: false });
+      });
+
+      actionGroup.appendChild(profileBtn);
+      actionGroup.appendChild(refreshBtn);
+      actionGroup.appendChild(settingsBtn);
+      actionGroup.appendChild(backBtn);
+      actions.appendChild(rangeSeg);
+      actions.appendChild(dateWrap);
+      actions.appendChild(srcSeg);
+      actions.appendChild(scopeSlot);
+      actions.appendChild(actionGroup);
+      header.appendChild(headMain);
+      header.appendChild(actions);
+      shell.appendChild(header);
+
+      const tabLabels = getTopTabLabels(lang);
+      const topTabs = doc.createElement('div');
+      topTabs.className = 'ag-ci-top-tabs';
+      topTabs.setAttribute('role', 'tablist');
+      topTabs.setAttribute('data-ag-ci-top-tabs', 'true');
+      const topTabBtns = Object.create(null);
+      for (const [tabKey, tabText] of [['overview', tabLabels.overview], ['compare', tabLabels.compare]]) {
+        const tb = doc.createElement('button');
+        tb.type = 'button';
+        tb.className = 'ag-ci-top-tab';
+        tb.setAttribute('role', 'tab');
+        tb.setAttribute('data-ag-ci-tab', tabKey);
+        tb.setAttribute('aria-selected', 'false');
+        tb.textContent = tabText;
+        tb.addEventListener('click', () => {
+          if (pageCtrl.getState().activeTab === tabKey) return;
+          pageScrollMemory = 0;
+          pendingFullPageResetScroll = true;
+          pageCtrl.setFilters({ activeTab: tabKey });
+        });
+        topTabs.appendChild(tb);
+        topTabBtns[tabKey] = tb;
+      }
+      shell.appendChild(topTabs);
+
+      // 持久化保活概览区内的热力图指标分段器与会话排序分段器，确保切换时滑块轨道 DOM 零重建、零抽搐
+      const metricSeg = doc.createElement('div');
+      metricSeg.className = 'ag-ci-seg';
+      const metricBtns = Object.create(null);
+      for (const [mk, mLbl] of [['sessions', copy.heatmapModeSessions], ['tokens', copy.heatmapModeTokens]]) {
+        const mb = doc.createElement('button');
+        mb.type = 'button';
+        mb.className = 'ag-ci-seg-btn';
+        mb.setAttribute('data-metric', mk);
+        mb.setAttribute('aria-pressed', 'false');
+        mb.textContent = mLbl;
+        mb.addEventListener('click', () => {
+          pageScrollMemory = pageEl?.scrollTop || 0;
+          pageCtrl.setFilters({ heatmapMetric: mk });
+        });
+        metricSeg.appendChild(mb);
+        metricBtns[mk] = mb;
+      }
+
+      const sortSeg = doc.createElement('div');
+      sortSeg.className = 'ag-ci-seg';
+      sortSeg.setAttribute('role', 'group');
+      const sortBtns = Object.create(null);
+      for (const [sk, sLbl] of [['recent', copy.sortRecent], ['tokens', copy.sortTokens], ['context', copy.sortContext]]) {
+        const sb = doc.createElement('button');
+        sb.type = 'button';
+        sb.className = 'ag-ci-seg-btn';
+        sb.setAttribute('data-sort-by', sk);
+        sb.setAttribute('aria-pressed', 'false');
+        sb.textContent = sLbl;
+        sb.addEventListener('click', () => {
+          sessionSortBy = sk;
+          sessionPage = 1;
+          pageScrollMemory = pageEl?.scrollTop || 0;
+          renderFullPage();
+        });
+        sortSeg.appendChild(sb);
+        sortBtns[sk] = sb;
+      }
+
+      const bodySlot = doc.createElement('div');
+      bodySlot.className = 'ag-ci-body-slot';
+      bodySlot.setAttribute('data-ag-ci-body-slot', 'true');
+      shell.appendChild(bodySlot);
+
+      pageEl.appendChild(shell);
+      fullPageShellState = {
+        lang,
+        copy,
+        shell,
+        header,
+        rangeSeg,
+        rangeBtns,
+        rangeSegGlider: null,
+        dateWrap,
+        dateChip,
+        customSeg,
+        startInp,
+        endInp,
+        srcSeg,
+        srcBtns,
+        srcSegGlider: null,
+        scopeSlot,
+        profileBtn,
+        refreshBtn,
+        topTabs,
+        topTabBtns,
+        topTabsGlider: null,
+        metricSeg,
+        metricBtns,
+        metricSegGlider: null,
+        sortSeg,
+        sortBtns,
+        sortSegGlider: null,
+        bodySlot,
+        lastRange: null,
+        lastSource: null,
+        lastTopTab: null,
+        lastHeatMode: null,
+        lastSortBy: null,
+        lastScopeSig: ''
+      };
+      return fullPageShellState;
+    }
+
+    function renderFullPage(renderOpts = {}) {
       if (!pageEl || !doc) return;
       if (isDocumentHidden()) {
         pendingHiddenSync = true;
@@ -8311,8 +8848,12 @@
       pendingFullPageRerender = false;
       closeArchiveMenu({ skipPendingRerender: true });
       hideHoverTip();
-      const restoreScroll = Math.max(0, Number(pageEl.scrollTop) || 0);
-      pageScrollMemory = restoreScroll;
+      const resetScroll = Boolean(renderOpts?.resetScroll || pendingFullPageResetScroll);
+      pendingFullPageResetScroll = false;
+      const shouldPreserveScroll = !resetScroll && !pageEl.hidden;
+      const scrollSnap = shouldPreserveScroll ? captureSurfaceScrollSnapshot(pageEl) : null;
+      const restoreScroll = Math.max(0, Number(scrollSnap?.rootState?.scrollTop ?? pageEl.scrollTop) || 0);
+      pageScrollMemory = resetScroll ? 0 : restoreScroll;
       const st = pageCtrl.getState();
       const copy = st.copy;
       const depsHasTokenData = Boolean(deps.tokenData && typeof deps.tokenData === 'object' && Object.keys(deps.tokenData).length);
@@ -8464,73 +9005,23 @@
 
       pageEl.setAttribute('aria-label', copy.pageTitle);
       ensureOverlayHostPosition(pageEl);
-      while (pageEl.firstChild) pageEl.removeChild(pageEl.firstChild);
+      const shellState = ensureFullPageShell(copy);
+      const bodySlot = shellState.bodySlot;
 
-      const shell = doc.createElement('div');
-      shell.className = 'ag-ci-shell';
-
-      // Header: compact title block + one control rail.
-      const header = doc.createElement('header');
-      header.className = 'ag-ci-header';
-      const sidebarReopen = doc.createElement('button');
-      sidebarReopen.type = 'button';
-      sidebarReopen.className = 'ag-ci-sidebar-reopen';
-      const tLangUi = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
-      const expandSidebarText = tLangUi ? tLangUi(lang, 'insightsDyn.expandSidebar') : 'Expand sidebar';
-      sidebarReopen.setAttribute('aria-label', expandSidebarText);
-      sidebarReopen.title = expandSidebarText;
-      sidebarReopen.textContent = '▤';
-      sidebarReopen.addEventListener('click', () => {
-        const hostToggle = findPrimaryLeftSidebarToggleInHost(doc, {
-          excludeRoot: pageEl,
-          allowAriaLabelFallback: true
-        });
-        hostToggle?.click?.();
-      });
-      header.appendChild(sidebarReopen);
-      const headMain = doc.createElement('div');
-      headMain.className = 'ag-ci-head-main';
-      const h1 = doc.createElement('h1');
-      h1.className = 'ag-ci-title';
-      h1.textContent = copy.pageTitle;
-      const sub = doc.createElement('p');
-      sub.className = 'ag-ci-subtitle';
-      sub.textContent = copy.pageSubtitle;
-      headMain.appendChild(h1);
-      headMain.appendChild(sub);
-
-      const actions = doc.createElement('div');
-      actions.className = 'ag-ci-head-actions';
-
-      const rangeSeg = doc.createElement('div');
-      rangeSeg.className = 'ag-ci-seg ag-ci-range-seg';
-      rangeSeg.setAttribute('role', 'group');
-      rangeSeg.setAttribute('aria-label', copy.dateRangeCustom);
-      for (const [rk, rLabel] of [['7d', copy.dateRange7d], ['30d', copy.dateRange30d], ['all', copy.dateRangeAll]]) {
-        const rb = doc.createElement('button');
-        rb.type = 'button';
-        rb.className = 'ag-ci-seg-btn';
-        rb.setAttribute('data-range', rk);
-        rb.setAttribute('aria-pressed', st.dateRange === rk ? 'true' : 'false');
-        rb.textContent = rLabel;
-        rb.addEventListener('click', () => {
-          selectedHeatmapDate = '';
-          customDateStart = '';
-          customDateEnd = '';
-          sessionPage = 1;
-          pageScrollMemory = pageEl?.scrollTop || 0;
-          pageCtrl.setFilters({ dateRange: rk });
-        });
-        rangeSeg.appendChild(rb);
+      // 原地同步保活外壳：日期分段、日期范围芯片、来源分段、账号范围下拉与顶部双标签（零销毁重建滑块轨道 DOM）
+      const attachGliderNow = resolveMagneticGlider();
+      const rangeChanged = shellState.lastRange !== null && shellState.lastRange !== st.dateRange;
+      for (const rk of ['7d', '30d', 'all']) {
+        const rb = shellState.rangeBtns[rk];
+        if (rb) rb.setAttribute('aria-pressed', st.dateRange === rk ? 'true' : 'false');
       }
-      resolveMagneticGlider()?.(rangeSeg, '.ag-ci-seg-btn');
+      if (!shellState.rangeSegGlider) {
+        shellState.rangeSegGlider = attachGliderNow ? attachGliderNow(shellState.rangeSeg, '.ag-ci-seg-btn') : null;
+      } else if (rangeChanged) {
+        shellState.rangeSegGlider.sync?.();
+      }
+      shellState.lastRange = st.dateRange;
 
-      const dateWrap = doc.createElement('div');
-      dateWrap.className = 'ag-ci-date-wrap';
-      const dateChip = doc.createElement('button');
-      dateChip.type = 'button';
-      dateChip.className = 'ag-ci-btn ag-ci-date-chip';
-      dateChip.setAttribute('data-om-date-range-chip', 'true');
       const spanStart = st.dateRange === 'custom'
         ? customDateStart
         : (st.dateRange === 'all'
@@ -8541,91 +9032,26 @@
         : (st.dateRange === 'lastWeek'
           ? String(ledger.dailySeriesRange?.[ledger.dailySeriesRange.length - 1]?.date || ledger.todayStr)
           : ledger.todayStr);
-      dateChip.textContent = `${spanStart || '----'} → ${spanEnd || '----'}`;
-      dateChip.title = copy.dateRangeCustom;
-      const customSeg = doc.createElement('div');
-      customSeg.className = 'ag-ci-date-popover';
-      customSeg.setAttribute('data-ag-ci-custom-range', 'true');
-      customSeg.hidden = true;
-      const mkDateInput = (value, label) => {
-        const inp = doc.createElement('input');
-        inp.type = 'date';
-        inp.className = 'ag-ci-range-input';
-        inp.value = value || '';
-        inp.setAttribute('aria-label', label);
-        inp.setAttribute('data-range-custom', 'input');
-        return inp;
-      };
-      const startInp = mkDateInput(customDateStart, copy.dateRangeCustom);
-      const endInp = mkDateInput(customDateEnd, copy.dateRangeCustom);
-      const applyBtn = doc.createElement('button');
-      applyBtn.type = 'button';
-      applyBtn.className = 'ag-ci-seg-btn ag-ci-apply-btn';
-      applyBtn.setAttribute('data-range-custom', 'apply');
-      applyBtn.textContent = copy.dateRangeApply;
-      const applyCustomRange = () => {
-        const s = String(startInp.value || '');
-        const e = String(endInp.value || '');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) return false;
-        customDateStart = s;
-        customDateEnd = e;
-        selectedHeatmapDate = '';
-        sessionPage = 1;
-        pageScrollMemory = pageEl?.scrollTop || 0;
-        customSeg.hidden = true;
-        pageCtrl.setFilters({ dateRange: 'custom' });
-        return true;
-      };
-      applyBtn.addEventListener('click', () => { applyCustomRange(); });
-      const clearBtn = doc.createElement('button');
-      clearBtn.type = 'button';
-      clearBtn.className = 'ag-ci-seg-btn ag-ci-clear-btn';
-      clearBtn.setAttribute('data-range-custom', 'clear');
-      clearBtn.textContent = copy.dateRangeClear;
-      clearBtn.addEventListener('click', () => {
-        customDateStart = '';
-        customDateEnd = '';
-        selectedHeatmapDate = '';
-        sessionPage = 1;
-        pageScrollMemory = pageEl?.scrollTop || 0;
-        customSeg.hidden = true;
-        pageCtrl.setFilters({ dateRange: '7d' });
-      });
-      customSeg.appendChild(startInp);
-      customSeg.appendChild(endInp);
-      customSeg.appendChild(applyBtn);
-      customSeg.appendChild(clearBtn);
-      dateChip.addEventListener('click', () => {
-        customSeg.hidden = !customSeg.hidden;
-        if (!customSeg.hidden) {
-          try { startInp.focus(); } catch { }
-        }
-      });
-      dateWrap.appendChild(dateChip);
-      dateWrap.appendChild(customSeg);
-
-      const srcSeg = doc.createElement('div');
-      srcSeg.className = 'ag-ci-seg ag-ci-source-seg';
-      srcSeg.setAttribute('role', 'group');
-      for (const [sk, sLabel] of [['all', copy.sourceAll], ['desktop', copy.sourceDesktop], ['cli', copy.sourceCli]]) {
-        const sb = doc.createElement('button');
-        sb.type = 'button';
-        sb.className = 'ag-ci-seg-btn';
-        sb.setAttribute('data-source', sk);
-        sb.setAttribute('aria-pressed', sourceFilter === sk ? 'true' : 'false');
-        sb.textContent = sLabel;
-        sb.addEventListener('click', () => {
-          sourceFilter = sk;
-          sessionPage = 1;
-          pageScrollMemory = pageEl?.scrollTop || 0;
-          renderFullPage();
-        });
-        srcSeg.appendChild(sb);
+      const nextChipText = `${spanStart || '----'} → ${spanEnd || '----'}`;
+      if (shellState.dateChip.textContent !== nextChipText) shellState.dateChip.textContent = nextChipText;
+      if (shellState.customSeg.hidden) {
+        if (shellState.startInp.value !== (customDateStart || '')) shellState.startInp.value = customDateStart || '';
+        if (shellState.endInp.value !== (customDateEnd || '')) shellState.endInp.value = customDateEnd || '';
       }
-      resolveMagneticGlider()?.(srcSeg, '.ag-ci-seg-btn');
+
+      const srcChanged = shellState.lastSource !== null && shellState.lastSource !== sourceFilter;
+      for (const sk of ['all', 'desktop', 'cli']) {
+        const sb = shellState.srcBtns[sk];
+        if (sb) sb.setAttribute('aria-pressed', sourceFilter === sk ? 'true' : 'false');
+      }
+      if (!shellState.srcSegGlider) {
+        shellState.srcSegGlider = attachGliderNow ? attachGliderNow(shellState.srcSeg, '.ag-ci-seg-btn') : null;
+      } else if (srcChanged) {
+        shellState.srcSegGlider.sync?.();
+      }
+      shellState.lastSource = sourceFilter;
 
       // 账号范围：与个人用量页同一口径（按账号归属的完整日聚合），含「无法归属的历史」；只有一个归属键时不显示
-      let scopeSel = null;
       {
         const seenKeys = new Set();
         const entries = [];
@@ -8640,128 +9066,57 @@
           seenKeys.add(key);
           entries.push([key, key === 'external' ? (copy.billingExternalModels || 'External models') : key === 'unattributed' ? (copy.unattributedAccount || 'Unattributed') : key]);
         }
-        if (entries.length > 1 || (entries.length === 1 && entries[0][0] !== 'unattributed')) {
-          const selectItems = [
-            { value: 'all', label: copy.allAccounts || '全部账号' },
-            ...entries.map(([key, label]) => ({ value: key, label }))
-          ];
-          scopeSel = createThemedSelect({
-            items: selectItems,
-            value: insightsAccountScope,
-            ariaLabel: copy.allAccounts || '全部账号',
-            dataAttr: 'data-ag-ci-account-scope',
-            extraClass: 'ag-ci-account-select',
-            surfaceEl: pageEl,
-            onChange: (nextVal) => {
-              insightsAccountScope = String(nextVal || 'all');
-              sessionPage = 1;
-              pageScrollMemory = pageEl?.scrollTop || 0;
-              renderFullPage();
-            }
-          });
+        const shouldShowScope = entries.length > 1 || (entries.length === 1 && entries[0][0] !== 'unattributed');
+        const nextScopeSig = shouldShowScope
+          ? `${insightsAccountScope}::${entries.map(([k, l]) => `${k}=${l}`).join('|')}`
+          : 'hidden';
+        if (shellState.lastScopeSig !== nextScopeSig) {
+          shellState.lastScopeSig = nextScopeSig;
+          while (shellState.scopeSlot.firstChild) shellState.scopeSlot.removeChild(shellState.scopeSlot.firstChild);
+          if (shouldShowScope) {
+            shellState.scopeSlot.hidden = false;
+            const selectItems = [
+              { value: 'all', label: copy.allAccounts || '全部账号' },
+              ...entries.map(([key, label]) => ({ value: key, label }))
+            ];
+            const scopeSel = createThemedSelect({
+              items: selectItems,
+              value: insightsAccountScope,
+              ariaLabel: copy.allAccounts || '全部账号',
+              dataAttr: 'data-ag-ci-account-scope',
+              extraClass: 'ag-ci-account-select',
+              surfaceEl: pageEl,
+              onChange: (nextVal) => {
+                insightsAccountScope = String(nextVal || 'all');
+                sessionPage = 1;
+                pageScrollMemory = pageEl?.scrollTop || 0;
+                renderFullPage();
+              }
+            });
+            shellState.scopeSlot.appendChild(scopeSel);
+          } else {
+            shellState.scopeSlot.hidden = true;
+          }
         }
       }
 
-      const actionGroup = doc.createElement('div');
-      actionGroup.className = 'ag-ci-head-buttons';
-      const profileBtn = doc.createElement('button');
-      profileBtn.type = 'button';
-      profileBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
-      profileBtn.setAttribute('data-ag-ci-action', 'profile');
-      profileBtn.setAttribute('data-om-profile-entry', 'detailed-context');
-      profileBtn.textContent = copy.openProfileHome;
-      profileBtn.hidden = !profileEnabled;
-      profileBtn.addEventListener('click', () => openProfileHome({ source: 'context-details' }));
+      shellState.profileBtn.hidden = !profileEnabled;
 
-      const refreshBtn = doc.createElement('button');
-      refreshBtn.type = 'button';
-      refreshBtn.className = 'ag-ci-btn ag-ci-btn-quiet ag-refresh-btn';
-      refreshBtn.setAttribute('data-ag-ci-action', 'refresh');
-      refreshBtn.innerHTML = AG_IV_REFRESH_SVG;
-      const refreshLabel = doc.createElement('span');
-      refreshLabel.textContent = copy.refreshData;
-      refreshBtn.appendChild(refreshLabel);
-      refreshBtn.addEventListener('click', () => {
-        pageScrollMemory = pageEl?.scrollTop || 0;
-        const doRefresh = () => new Promise((resolve) => {
-          triggerLedgerRefresh(() => {
-            renderFullPage();
-            resolve({ ok: true });
-          });
-        });
-        if (typeof runWithFeedback === 'function') {
-          const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
-          const tLangFb = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
-          const fbPromise = runWithFeedback(refreshBtn, doRefresh, {
-            preserveChildren: true,
-            loadingText: cpCopyRef?.quotaRefreshing || (tLangFb ? tLangFb(lang, 'insightsDyn.refreshing') : 'Refreshing…'),
-            successText: tLangFb ? tLangFb(lang, 'insightsDyn.refreshed') : 'Refreshed'
-          });
-          globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
-        } else {
-          const plainPromise = doRefresh();
-          globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
-        }
-      });
-
-      const settingsBtn = doc.createElement('button');
-      settingsBtn.type = 'button';
-      settingsBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
-      settingsBtn.setAttribute('data-ag-ci-action', 'settings');
-      settingsBtn.textContent = copy.openSettings;
-      settingsBtn.addEventListener('click', () => {
-        pageCtrl.closePage({ viaNativeNav: true });
-        deps.onOpenSettings?.();
-      });
-
-      const backBtn = doc.createElement('button');
-      backBtn.type = 'button';
-      backBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
-      backBtn.setAttribute('data-ag-ci-action', 'back');
-      backBtn.textContent = copy.backToChat;
-      backBtn.addEventListener('click', () => {
-        pageCtrl.closePage({ viaNativeNav: false });
-      });
-
-      actionGroup.appendChild(profileBtn);
-      actionGroup.appendChild(refreshBtn);
-      actionGroup.appendChild(settingsBtn);
-      actionGroup.appendChild(backBtn);
-      actions.appendChild(rangeSeg);
-      actions.appendChild(dateWrap);
-      actions.appendChild(srcSeg);
-      if (scopeSel) actions.appendChild(scopeSel);
-      actions.appendChild(actionGroup);
-      header.appendChild(headMain);
-      header.appendChild(actions);
-      shell.appendChild(header);
-
-      // 顶部双标签：默认「用量总览」，同页可切「模型横向比较」并共享日期、来源与账号筛选
-      const tabLabels = getTopTabLabels(lang);
       const activeTopTab = st.activeTab === 'compare' ? 'compare' : 'overview';
-      const topTabs = doc.createElement('div');
-      topTabs.className = 'ag-ci-top-tabs';
-      topTabs.setAttribute('role', 'tablist');
-      topTabs.setAttribute('data-ag-ci-top-tabs', 'true');
-      for (const [tabKey, tabText] of [['overview', tabLabels.overview], ['compare', tabLabels.compare]]) {
-        const tb = doc.createElement('button');
-        tb.type = 'button';
-        tb.className = 'ag-ci-top-tab';
-        tb.setAttribute('role', 'tab');
-        tb.setAttribute('data-ag-ci-tab', tabKey);
-        tb.setAttribute('aria-selected', activeTopTab === tabKey ? 'true' : 'false');
-        tb.textContent = tabText;
-        tb.addEventListener('click', () => {
-          if (pageCtrl.getState().activeTab === tabKey) return;
-          pageScrollMemory = 0;
-          pageCtrl.setFilters({ activeTab: tabKey });
-        });
-        topTabs.appendChild(tb);
+      const topTabChanged = shellState.lastTopTab !== null && shellState.lastTopTab !== activeTopTab;
+      for (const tabKey of ['overview', 'compare']) {
+        const tb = shellState.topTabBtns[tabKey];
+        if (tb) tb.setAttribute('aria-selected', activeTopTab === tabKey ? 'true' : 'false');
       }
-      resolveMagneticGlider()?.(topTabs, '.ag-ci-top-tab');
-      shell.appendChild(topTabs);
+      if (!shellState.topTabsGlider) {
+        shellState.topTabsGlider = attachGliderNow ? attachGliderNow(shellState.topTabs, '.ag-ci-top-tab') : null;
+      } else if (topTabChanged) {
+        shellState.topTabsGlider.sync?.();
+      }
+      shellState.lastTopTab = activeTopTab;
 
       if (activeTopTab === 'compare') {
+        lastFullPageRenderSig = '';
         const compareMod = resolveModelSpeedCompareMod();
         const isLightTheme = pageEl.getAttribute?.('data-ag-page-theme') === 'light' || resolvePageLightTheme();
         const compareFilters = {
@@ -8787,8 +9142,10 @@
             modelSpeedCompareHostEl.className = 'ag-ci-compare-host';
             modelSpeedCompareHostEl.setAttribute('data-ag-ci-compare-host', 'true');
           }
-          shell.appendChild(modelSpeedCompareHostEl);
-          pageEl.appendChild(shell);
+          if (modelSpeedCompareHostEl.parentElement !== bodySlot) {
+            while (bodySlot.firstChild) bodySlot.removeChild(bodySlot.firstChild);
+            bodySlot.appendChild(modelSpeedCompareHostEl);
+          }
           if (!modelSpeedCompareCtrl) {
             modelSpeedCompareCtrl = compareMod.mount(modelSpeedCompareHostEl, {
               document: doc,
@@ -8799,8 +9156,7 @@
               filters: compareFilters,
               onDatePreview: (preview) => {
                 if (preview?.effectiveStartDate && preview?.effectiveEndDate) {
-                  const chip = pageEl?.querySelector?.('[data-om-date-range-chip]');
-                  if (chip) chip.textContent = `${preview.effectiveStartDate} → ${preview.effectiveEndDate}`;
+                  if (shellState.dateChip) shellState.dateChip.textContent = `${preview.effectiveStartDate} → ${preview.effectiveEndDate}`;
                 }
               },
               onDateFilterChange: (nextDate) => {
@@ -8823,16 +9179,14 @@
                   };
                 }
                 pageCtrl.pendingCompareRange = nextRange;
-                const chip = pageEl?.querySelector?.('[data-om-date-range-chip]');
-                if (chip) chip.textContent = `${nextDate.effectiveStartDate} → ${nextDate.effectiveEndDate}`;
-                pageEl?.querySelectorAll?.('.ag-ci-range-seg [data-range]').forEach((btn) => {
-                  btn.setAttribute('aria-pressed', String(btn.getAttribute('data-range') === nextRange));
-                });
-                const inputs = pageEl?.querySelectorAll?.('[data-ag-ci-custom-range] input');
-                if (inputs?.length >= 2) {
-                  inputs[0].value = customDateStart;
-                  inputs[1].value = customDateEnd;
+                if (shellState.dateChip) shellState.dateChip.textContent = `${nextDate.effectiveStartDate} → ${nextDate.effectiveEndDate}`;
+                for (const rk of ['7d', '30d', 'all']) {
+                  shellState.rangeBtns[rk]?.setAttribute?.('aria-pressed', String(rk === nextRange));
                 }
+                shellState.rangeSegGlider?.sync?.({ immediate: false });
+                shellState.lastRange = nextRange;
+                shellState.startInp.value = customDateStart;
+                shellState.endInp.value = customDateEnd;
               }
             });
           } else {
@@ -8844,17 +9198,57 @@
             });
           }
         } else {
+          while (bodySlot.firstChild) bodySlot.removeChild(bodySlot.firstChild);
           const fallbackCard = doc.createElement('div');
           fallbackCard.className = 'ag-ci-card';
           fallbackCard.setAttribute('data-ag-ci-compare-fallback', 'true');
           const tLangCmp = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
           fallbackCard.textContent = tLangCmp ? tLangCmp(lang, 'insightsDyn.insufficientData') : 'Insufficient data';
-          shell.appendChild(fallbackCard);
-          pageEl.appendChild(shell);
+          bodySlot.appendChild(fallbackCard);
+        }
+        if (resetScroll) {
+          try { if (pageEl.scrollTop !== 0) pageEl.scrollTop = 0; } catch { }
+        } else if (scrollSnap) {
+          restoreSurfaceScrollSnapshot(pageEl, scrollSnap);
         }
         return;
       }
       destroyModelSpeedCompare();
+
+      const currentSessionIdEarly = resolveCurrentSessionId();
+      const heatThresholdSig = latestHeatThresholdConfig
+        ? JSON.stringify(latestHeatThresholdConfig)
+        : (deps?.heatThresholdConfig ? JSON.stringify(deps.heatThresholdConfig) : '');
+      const fullPageContentSig = [
+        ledgerMemoSig,
+        activeTopTab,
+        st.heatmapMetric || 'tokens',
+        String(st.searchQuery || ''),
+        selectedHeatmapDate,
+        selectedProjectFilter,
+        selectedSkillFilter,
+        selectedToolFilter,
+        selectedCommandFilter,
+        archiveFilter,
+        sessionSortBy,
+        showUntitledSessions ? '1' : '0',
+        String(sessionPage),
+        profileEnabled ? '1' : '0',
+        currentSessionIdEarly,
+        String(pageEl.getAttribute?.('data-ag-page-theme') || ''),
+        heatThresholdSig
+      ].join('§§');
+
+      // 脏检查短路：页面已打开且内容签名未发生任何实质变化时，直接跳过内容区 DOM 重建，避免滚动抖动
+      if (!renderOpts?.force && !topTabChanged && lastFullPageRenderSig === fullPageContentSig && bodySlot.firstChild) {
+        if (statAggMemo.ledgerRef === ledger && statAggMemo.statTotals) statAggMemo.hits += 1;
+        if (sessionAggMemo.ledgerRef === ledger && sessionAggMemo.groupProjectCounts) sessionAggMemo.hits += 1;
+        if (resetScroll) {
+          try { if (pageEl.scrollTop !== 0) pageEl.scrollTop = 0; } catch { }
+        }
+        return;
+      }
+      lastFullPageRenderSig = fullPageContentSig;
 
       const knownProjects = hostProjectMap.labels.length
         ? [...hostProjectMap.labels, copy.ungroupedProject]
@@ -9200,24 +9594,13 @@
       const heatTitle = doc.createElement('div');
       heatTitle.className = 'ag-ci-card-title';
       heatTitle.textContent = copy.heatmapTitle;
-      const metricSeg = doc.createElement('div');
-      metricSeg.className = 'ag-ci-seg';
-      for (const [mk, mLbl] of [['sessions', copy.heatmapModeSessions], ['tokens', copy.heatmapModeTokens]]) {
-        const mb = doc.createElement('button');
-        mb.type = 'button';
-        mb.className = 'ag-ci-seg-btn';
-        mb.setAttribute('data-metric', mk);
-        mb.setAttribute('aria-pressed', heatMode === mk ? 'true' : 'false');
-        mb.textContent = mLbl;
-        mb.addEventListener('click', () => {
-          pageScrollMemory = pageEl?.scrollTop || 0;
-          pageCtrl.setFilters({ heatmapMetric: mk });
-        });
-        metricSeg.appendChild(mb);
+      const metricChanged = shellState.lastHeatMode !== null && shellState.lastHeatMode !== heatMode;
+      for (const mk of ['sessions', 'tokens']) {
+        const mb = shellState.metricBtns[mk];
+        if (mb) mb.setAttribute('aria-pressed', heatMode === mk ? 'true' : 'false');
       }
       heatHdr.appendChild(heatTitle);
-      resolveMagneticGlider()?.(metricSeg, '.ag-ci-seg-btn');
-      heatHdr.appendChild(metricSeg);
+      heatHdr.appendChild(shellState.metricSeg);
       heatCard.appendChild(heatHdr);
 
       const heatBody = doc.createElement('div');
@@ -9348,7 +9731,6 @@
         heatCard.appendChild(detailBar);
       }
       row1.appendChild(heatCard);
-      shell.appendChild(row1);
 
       // ================================================================
       // 第 2 行：用量光谱与耗时瀑布
@@ -9502,7 +9884,6 @@
       timeBody.appendChild(timeLeg);
       timeCard.appendChild(timeBody);
       row2.appendChild(timeCard);
-      shell.appendChild(row2);
 
       // ================================================================
       // 第 3 行：等宽四列排行卡（项目分布 / 技能加载 / 工具调用 / 命令执行）
@@ -9561,7 +9942,6 @@
         units: { sessions: copy.unitSessions },
         onSelect: (name) => pickAndRender('commands', name)
       }));
-      shell.appendChild(rankGrid);
 
       // ================================================================
       // 第 4 行：会话网格卡片区（工具条 + 3–6 列自适应卡片网格 + 底部分页）
@@ -9665,25 +10045,11 @@
       archTrigger.addEventListener('click', () => toggleArchiveMenu(archTrigger, copy));
       archWrap.appendChild(archTrigger);
 
-      const sortSeg = doc.createElement('div');
-      sortSeg.className = 'ag-ci-seg';
-      sortSeg.setAttribute('role', 'group');
-      for (const [sk, sLbl] of [['recent', copy.sortRecent], ['tokens', copy.sortTokens], ['context', copy.sortContext]]) {
-        const sb = doc.createElement('button');
-        sb.type = 'button';
-        sb.className = 'ag-ci-seg-btn';
-        sb.setAttribute('data-sort-by', sk);
-        sb.setAttribute('aria-pressed', sessionSortBy === sk ? 'true' : 'false');
-        sb.textContent = sLbl;
-        sb.addEventListener('click', () => {
-          sessionSortBy = sk;
-          sessionPage = 1;
-          pageScrollMemory = pageEl?.scrollTop || 0;
-          renderFullPage();
-        });
-        sortSeg.appendChild(sb);
+      const sortChanged = shellState.lastSortBy !== null && shellState.lastSortBy !== sessionSortBy;
+      for (const sk of ['recent', 'tokens', 'context']) {
+        const sb = shellState.sortBtns[sk];
+        if (sb) sb.setAttribute('aria-pressed', sessionSortBy === sk ? 'true' : 'false');
       }
-      resolveMagneticGlider()?.(sortSeg, '.ag-ci-seg-btn');
 
       sessRight.appendChild(searchInp);
       if (untitledTotal > 0) {
@@ -9703,7 +10069,7 @@
         sessRight.appendChild(legacyBtn);
       }
       sessRight.appendChild(archWrap);
-      sessRight.appendChild(sortSeg);
+      sessRight.appendChild(shellState.sortSeg);
       sessToolbar.appendChild(sessLeft);
       sessToolbar.appendChild(sessRight);
       sessCard.appendChild(sessToolbar);
@@ -9913,34 +10279,50 @@
         pager.appendChild(nextBtn);
         sessCard.appendChild(pager);
       }
-      shell.appendChild(sessCard);
+      const nextBodyNodes = [row1, row2, rankGrid, sessCard];
+      if (typeof bodySlot.replaceChildren === 'function') {
+        bodySlot.replaceChildren(...nextBodyNodes);
+      } else {
+        while (bodySlot.firstChild) bodySlot.removeChild(bodySlot.firstChild);
+        for (const n of nextBodyNodes) bodySlot.appendChild(n);
+      }
 
-      pageEl.appendChild(shell);
-      const clampScroll = () => {
-        if (!(restoreScroll > 0)) return 0;
-        return Math.max(0, Math.min(restoreScroll, Number(pageEl.scrollHeight || 0) - Number(pageEl.clientHeight || 0)));
-      };
-      if (!(restoreScroll > 0)) {
+      // 挂载完成后再懒挂载或增量同步内置保活分段滑块，确保几何测量真实、平滑过渡零抽搐且零多余 rAF
+      if (!shellState.metricSegGlider) {
+        shellState.metricSegGlider = attachGliderNow ? attachGliderNow(shellState.metricSeg, '.ag-ci-seg-btn') : null;
+      } else if (metricChanged) {
+        shellState.metricSegGlider.sync?.();
+      }
+      shellState.lastHeatMode = heatMode;
+      if (!shellState.sortSegGlider) {
+        shellState.sortSegGlider = attachGliderNow ? attachGliderNow(shellState.sortSeg, '.ag-ci-seg-btn') : null;
+      } else if (sortChanged) {
+        shellState.sortSegGlider.sync?.();
+      }
+      shellState.lastSortBy = sessionSortBy;
+
+      if (resetScroll) {
         try { if (pageEl.scrollTop !== 0) pageEl.scrollTop = 0; } catch { }
+      } else if (scrollSnap) {
+        restoreSurfaceScrollSnapshot(pageEl, scrollSnap);
       }
       const restoreFocus = pendingSearchFocus;
       pendingSearchFocus = false;
       const caret = pendingSearchCaret;
-      const applyRestore = () => {
-        if (restoreScroll > 0) {
-          try { pageEl.scrollTop = clampScroll(); } catch { }
-        }
-        if (!restoreFocus) return;
-        const input = pageEl.querySelector?.('[data-om-ci-search]');
-        if (!input) return;
-        try {
-          input.focus();
-          if (typeof input.setSelectionRange === 'function') input.setSelectionRange(caret, caret);
-        } catch { }
-      };
-      if (restoreScroll > 0 || restoreFocus) {
-        if (typeof win?.requestAnimationFrame === 'function') win.requestAnimationFrame(applyRestore);
-        else applyRestore();
+      if (restoreFocus) {
+        const applySearchFocus = () => {
+          const input = pageEl.querySelector?.('[data-om-ci-search]');
+          if (!input) return;
+          try {
+            input.focus({ preventScroll: true });
+          } catch {
+            try { input.focus(); } catch { }
+          }
+          try {
+            if (typeof input.setSelectionRange === 'function') input.setSelectionRange(caret, caret);
+          } catch { }
+        };
+        applySearchFocus();
       }
     }
 
@@ -11177,7 +11559,7 @@
       }
     }
 
-    function renderProfileHome() {
+    function renderProfileHome(renderOpts = {}) {
       if (!profileEl || !doc || !profileEnabled) return;
       if (isDocumentHidden()) {
         pendingHiddenSync = true;
@@ -11185,6 +11567,10 @@
         return;
       }
       pendingProfileRerender = false;
+      const prevSubtabBefore = profileShellState ? profileShellState.activeSubtab : null;
+      const isSubtabSwitch = Boolean(prevSubtabBefore && prevSubtabBefore !== profileSubtab);
+      const shouldPreserveProfileScroll = !renderOpts?.resetScroll && !profileEl.hidden && !isSubtabSwitch;
+      const profileScrollSnap = shouldPreserveProfileScroll ? captureSurfaceScrollSnapshot(profileEl) : null;
 
       const canReuseCopy = Boolean(profileShellState && profileShellState.lang === lang && profileShellState.copy);
       const copy = canReuseCopy ? profileShellState.copy : getInsightsCopy(lang);
@@ -11382,6 +11768,11 @@
         profilePaneSigs[profileSubtab] = targetPaneSig;
         activePane.hidden = false;
         shellState.activeSubtab = profileSubtab;
+        if (renderOpts?.resetScroll) {
+          try { if (profileEl.scrollTop !== 0) profileEl.scrollTop = 0; } catch { }
+        } else if (profileScrollSnap) {
+          restoreSurfaceScrollSnapshot(profileEl, profileScrollSnap);
+        }
         return;
       }
 
@@ -11980,6 +12371,11 @@
       profilePaneSigs[profileSubtab] = targetPaneSig;
       activePane.hidden = false;
       shellState.activeSubtab = profileSubtab;
+      if (renderOpts?.resetScroll) {
+        try { if (profileEl.scrollTop !== 0) profileEl.scrollTop = 0; } catch { }
+      } else if (profileScrollSnap) {
+        restoreSurfaceScrollSnapshot(profileEl, profileScrollSnap);
+      }
     }
 
     function syncFullpageActiveAttr() {
@@ -12017,7 +12413,7 @@
         showUntitledSessions = false;
         try { pg.scrollTop = 0; } catch { }
       }
-      renderFullPage();
+      renderFullPage({ resetScroll: wasHidden });
       pg.hidden = false;
       syncFullpageActiveAttr();
       deps.onRouteChange?.({ route: 'detailed-context', active: true });
@@ -12033,6 +12429,7 @@
       cancelSearchInputRaf();
       pendingFullPageRerender = false;
       pendingProfileRerender = false;
+      lastFullPageRenderSig = '';
       destroyModelSpeedCompare();
       closeArchiveMenu({ skipPendingRerender: true });
       hideHoverTip();
@@ -12096,6 +12493,7 @@
       ensureSidebarInsightsHostStyle(doc);
       const pg = ensureProfilePageContainer();
       if (!pg) return { active: false };
+      const wasHidden = pg.hidden || !profileActive;
       if (!profileActive) savedFocusEl = doc?.activeElement || null;
       profileActive = true;
       muteOtherSidebarItems();
@@ -12103,7 +12501,10 @@
         sidebarBtnEl.setAttribute('data-active', 'false');
         sidebarBtnEl.setAttribute('aria-current', 'false');
       }
-      renderProfileHome();
+      if (wasHidden && !section) {
+        try { pg.scrollTop = 0; } catch { }
+      }
+      renderProfileHome({ resetScroll: Boolean(wasHidden && !section) });
       pg.hidden = false;
       if (section === 'trend' || section === 'cache' || section === 'plan-price') {
         const selector = section === 'trend'
@@ -12864,6 +13265,8 @@
       cancelHiddenResumeRaf();
       cancelSidebarHostMutationRaf();
       cancelSearchInputRaf();
+      cancelAllScrollRestoreRafs();
+      destroyFullPageShell();
       clearSidebarRepositionTimer();
       clearSidebarToggleTimers();
       disconnectSidebarHostObserver();

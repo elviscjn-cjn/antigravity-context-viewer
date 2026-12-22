@@ -58,6 +58,113 @@ const {
     return true;
   }
 
+  /**
+   * 设置页 / 压缩进度页 / 账号与额度页 / 输入框流光页共享滚动守卫：
+   * 重绘或局部列表重建前，沿 DOM 与 ShadowRoot 宿主链采集所有带滚动偏移的祖先与局部滚动容器，
+   * 重绘完成后在同步帧立即无闪烁恢复 scrollTop / scrollLeft（并贴底锚定），杜绝后台轮询把页面弹回顶部。
+   */
+  function captureSettingsScrollGuard(root, container, extraNodes) {
+    var entries = [];
+    var seen = new Set();
+    var pushNode = function (el) {
+      if (!el || seen.has(el) || el.nodeType !== 1) return;
+      seen.add(el);
+      var st = Math.max(0, Number(el.scrollTop) || 0);
+      var sl = Math.max(0, Number(el.scrollLeft) || 0);
+      if (!(st > 0 || sl > 0)) return;
+      var sh = Number(el.scrollHeight || 0);
+      var ch = Number(el.clientHeight || 0);
+      var sw = Number(el.scrollWidth || 0);
+      var cw = Number(el.clientWidth || 0);
+      var prevMaxTop = sh > ch ? Math.max(0, sh - ch) : 0;
+      var prevMaxLeft = sw > cw ? Math.max(0, sw - cw) : 0;
+      entries.push({
+        el: el,
+        scrollTop: st,
+        scrollLeft: sl,
+        prevMaxTop: prevMaxTop,
+        prevMaxLeft: prevMaxLeft,
+        atBottom: prevMaxTop > 0 && st > 0 && (prevMaxTop - st) <= 4
+      });
+    };
+    if (Array.isArray(extraNodes)) {
+      for (var i = 0; i < extraNodes.length; i++) pushNode(extraNodes[i]);
+    }
+    var cur = container || root;
+    var hops = 0;
+    while (cur && hops < 24) {
+      pushNode(cur);
+      var next = cur.parentElement || null;
+      if (!next && cur.host) next = cur.host;
+      if (!next && typeof cur.getRootNode === 'function') {
+        var rn = cur.getRootNode();
+        if (rn && rn !== cur && rn.host) next = rn.host;
+      }
+      cur = next;
+      hops += 1;
+    }
+    if (root && root !== container) {
+      pushNode(root);
+      if (root.host) pushNode(root.host);
+    }
+    var ownerDoc = (container && container.ownerDocument) || (root && root.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+    var ownerWin = (ownerDoc && ownerDoc.defaultView) || (typeof window !== 'undefined' ? window : null);
+    return { entries: entries, win: ownerWin };
+  }
+
+  function applySettingsScrollEntry(entry, onlyIfResetToZero) {
+    if (!entry || !entry.el || entry.el.isConnected === false) return;
+    var el = entry.el;
+    if (entry.scrollTop > 0 || entry.atBottom) {
+      var sh = Number(el.scrollHeight || 0);
+      var ch = Number(el.clientHeight || 0);
+      var curMaxTop = sh > ch ? Math.max(0, sh - ch) : -1;
+      var targetTop = entry.scrollTop;
+      if (curMaxTop > 0) {
+        targetTop = (entry.atBottom && curMaxTop >= entry.prevMaxTop)
+          ? curMaxTop
+          : Math.min(entry.scrollTop, curMaxTop);
+      }
+      if (targetTop > 0) {
+        var curTop = Number(el.scrollTop || 0);
+        if (!onlyIfResetToZero || curTop === 0) {
+          if (curTop !== targetTop) {
+            try { el.scrollTop = targetTop; } catch { }
+          }
+        }
+      }
+    }
+    if (entry.scrollLeft > 0) {
+      var sw = Number(el.scrollWidth || 0);
+      var cw = Number(el.clientWidth || 0);
+      var curMaxLeft = sw > cw ? Math.max(0, sw - cw) : -1;
+      var targetLeft = curMaxLeft > 0 ? Math.min(entry.scrollLeft, curMaxLeft) : entry.scrollLeft;
+      if (targetLeft > 0) {
+        var curLeft = Number(el.scrollLeft || 0);
+        if (!onlyIfResetToZero || curLeft === 0) {
+          if (curLeft !== targetLeft) {
+            try { el.scrollLeft = targetLeft; } catch { }
+          }
+        }
+      }
+    }
+  }
+
+  function restoreSettingsScrollGuard(guard) {
+    if (!guard || !guard.entries || !guard.entries.length) return;
+    for (var i = 0; i < guard.entries.length; i++) {
+      applySettingsScrollEntry(guard.entries[i], false);
+    }
+    var raf = guard.win && typeof guard.win.requestAnimationFrame === 'function' ? guard.win.requestAnimationFrame : null;
+    if (raf) {
+      raf(function () {
+        for (var j = 0; j < guard.entries.length; j++) {
+          applySettingsScrollEntry(guard.entries[j], true);
+        }
+      });
+    }
+  }
+
   function resolveTypingPredictionFxHelper() {
     if (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx) return globalThis.AGTypingPredictionFx;
     if (typeof window !== 'undefined' && window.AGTypingPredictionFx) return window.AGTypingPredictionFx;
@@ -6241,6 +6348,7 @@ svg[hidden] {
         return;
       }
       lastRenderedSig = sig;
+      var menuScrollGuard = captureSettingsScrollGuard(menu, listBox, [listBox]);
 
       if (typeof listBox.replaceChildren === 'function') listBox.replaceChildren();
       else listBox.innerHTML = '';
@@ -6316,6 +6424,7 @@ svg[hidden] {
         listBox.appendChild(itemEl);
         if (isSel) focusIdx = optIdx;
       }
+      if (!kw) restoreSettingsScrollGuard(menuScrollGuard);
     }
 
     // 稳定菜单节点事件委托：防 mousedown 失焦 + 刷新夹在按下与松开之间仍准确命中
@@ -9788,6 +9897,8 @@ svg[hidden] {
   function renderContextSettingsUI(root, data) {
     var container = byId(root, 'ag-ns-root');
     if (!container || !data) return;
+    var hadPendingLinkedFocus = Boolean(container._agNsPendingLinkedFocus || data.linkedSettingKey || data.focusSettingKey);
+    var nsScrollGuard = hadPendingLinkedFocus ? null : captureSettingsScrollGuard(root, container);
 
     var settings = data.settings || {};
     var colors = data.colors || {};
@@ -11010,15 +11121,27 @@ svg[hidden] {
           if (reprobeBtn) reprobeBtn.disabled = envState.busy === true || envState.installing === true;
           var depsBox = byId(root, 'ag-ns-visual-deps-pills');
           if (depsBox) {
-            depsBox.replaceChildren();
-            if (sel && sel.packages) {
-              ['matplotlib', 'pillow', 'numpy', 'seaborn'].forEach(function (pkg) {
-                var sp = document.createElement('span');
-                var ok = sel.packages[pkg] === true;
-                sp.className = 'ag-ns-visual-dep-pill ' + (ok ? 'is-ok' : 'is-miss');
-                sp.textContent = (ok ? '✓ ' : '✗ ') + pkg;
-                depsBox.appendChild(sp);
-              });
+            var depsSig = sel && sel.packages
+              ? ['matplotlib', 'pillow', 'numpy', 'seaborn'].map(function (pkg) { return pkg + ':' + (sel.packages[pkg] === true ? '1' : '0'); }).join('|')
+              : 'none';
+            if (depsBox.getAttribute('data-deps-sig') !== depsSig) {
+              depsBox.setAttribute('data-deps-sig', depsSig);
+              var docDeps = depsBox.ownerDocument || (typeof document !== 'undefined' ? document : null);
+              var nextDepsNodes = [];
+              if (docDeps && sel && sel.packages) {
+                ['matplotlib', 'pillow', 'numpy', 'seaborn'].forEach(function (pkg) {
+                  var sp = docDeps.createElement('span');
+                  var ok = sel.packages[pkg] === true;
+                  sp.className = 'ag-ns-visual-dep-pill ' + (ok ? 'is-ok' : 'is-miss');
+                  sp.textContent = (ok ? '✓ ' : '✗ ') + pkg;
+                  nextDepsNodes.push(sp);
+                });
+              }
+              if (typeof depsBox.replaceChildren === 'function') depsBox.replaceChildren.apply(depsBox, nextDepsNodes);
+              else {
+                depsBox.innerHTML = '';
+                nextDepsNodes.forEach(function (n) { depsBox.appendChild(n); });
+              }
             }
           }
           var installBtn = byId(root, 'ag-ns-visual-install-deps');
@@ -11090,6 +11213,9 @@ svg[hidden] {
     }
 
     if (data.toastMessage) showToast(root, data.toastMessage);
+    if (nsScrollGuard && !container._agNsPendingLinkedFocus) {
+      restoreSettingsScrollGuard(nsScrollGuard);
+    }
   }
 
   function buildCompactionProgressPageHtml() {
@@ -11232,16 +11358,16 @@ svg[hidden] {
       var list = Array.isArray(data.events) ? data.events : [];
       var sig = JSON.stringify(list);
       if (evBox.getAttribute('data-sig') !== sig) {
+        var cpScrollGuard = captureSettingsScrollGuard(root, container, [evBox]);
         evBox.setAttribute('data-sig', sig);
-        if (typeof evBox.replaceChildren === 'function') evBox.replaceChildren();
-        else evBox.innerHTML = '';
         var doc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
+        var nextEvNodes = [];
         if (doc) {
           if (!list.length) {
             var emptyRow = doc.createElement('div');
             emptyRow.className = 'ag-ns-row-desc';
             emptyRow.textContent = data.emptyEventsText || '--';
-            evBox.appendChild(emptyRow);
+            nextEvNodes.push(emptyRow);
           } else {
             for (var i = 0; i < list.length; i++) {
               var row = doc.createElement('div');
@@ -11252,10 +11378,16 @@ svg[hidden] {
               tm.textContent = String(list[i].time || '');
               row.appendChild(msg);
               row.appendChild(tm);
-              evBox.appendChild(row);
+              nextEvNodes.push(row);
             }
           }
         }
+        if (typeof evBox.replaceChildren === 'function') evBox.replaceChildren.apply(evBox, nextEvNodes);
+        else {
+          evBox.innerHTML = '';
+          for (var ei = 0; ei < nextEvNodes.length; ei++) evBox.appendChild(nextEvNodes[ei]);
+        }
+        restoreSettingsScrollGuard(cpScrollGuard);
       }
     }
   }
@@ -14234,6 +14366,11 @@ svg[hidden] {
   function renderHostAccountsPage(root, data, renderOpts) {
     var container = byId(root, 'ag-ac-root');
     if (!container || !data) return;
+    var acScrollGuard = captureSettingsScrollGuard(root, container, [
+      byId(root, 'ag-ac-rows'),
+      byId(root, 'ag-ac-compare-list'),
+      byId(root, 'ag-ns-autoswitch-candidates')
+    ]);
     var localState = container._agAcLocalState || createAccountsUiLocalState();
     container._agAcLocalState = localState;
     localState.lastData = data;
@@ -14725,8 +14862,7 @@ svg[hidden] {
       localState.lastDirectQueryOn = directQueryOn;
       localState.lastRowsSig = rowsSig;
       rowsBox.className = 'ag-ac-rows' + (localState.viewMode === 'cards' ? ' is-cards' : '');
-      if (typeof rowsBox.replaceChildren === 'function') rowsBox.replaceChildren();
-      else rowsBox.innerHTML = '';
+      var builtRowNodes = [];
 
       if (pageItems.length === 0) {
         var emp = doc.createElement('div');
@@ -14734,7 +14870,7 @@ svg[hidden] {
         emp.style.padding = '20px 16px';
         emp.style.textAlign = 'center';
         emp.textContent = accounts.length === 0 ? labels.emptyAccounts : labels.noMatches;
-        rowsBox.appendChild(emp);
+        builtRowNodes.push(emp);
       } else {
         for (var r = 0; r < pageItems.length; r++) {
           (function (acc) {
@@ -15188,9 +15324,15 @@ svg[hidden] {
               item.appendChild(confirmBar);
             }
 
-            rowsBox.appendChild(item);
+            builtRowNodes.push(item);
           })(pageItems[r]);
         }
+      }
+      if (typeof rowsBox.replaceChildren === 'function') {
+        rowsBox.replaceChildren.apply(rowsBox, builtRowNodes);
+      } else {
+        rowsBox.innerHTML = '';
+        for (var br = 0; br < builtRowNodes.length; br++) rowsBox.appendChild(builtRowNodes[br]);
       }
       if (acWasSearchFocused && acSearchBox) {
         var acActiveAfter = (root && root.activeElement) || (acRootNode && acRootNode.activeElement) || (doc && doc.activeElement) || null;
@@ -15632,6 +15774,7 @@ svg[hidden] {
     }
 
     if (data.toastMessage) showToast(root, data.toastMessage);
+    restoreSettingsScrollGuard(acScrollGuard);
   }
 
   /* =========================================================
@@ -16191,6 +16334,7 @@ svg[hidden] {
   function renderComposerGlowPage(root, data) {
     if (!root) return;
     var container = byId(root, 'ag-cg-root') || root;
+    var cgScrollGuard = captureSettingsScrollGuard(root, container);
     var cfg = normalizeGlowConfigLocal(data?.config || data || {});
     var normW = normalizeGlowWeightsLocal(cfg.weights);
     var disabledAll = !cfg.enabled;
@@ -16395,6 +16539,7 @@ svg[hidden] {
         cgToast._agCgToastTimer = setTimeout(function () { cgToast.hidden = true; }, 2400);
       }
     }
+    restoreSettingsScrollGuard(cgScrollGuard);
   }
 
   // =========================================================================
