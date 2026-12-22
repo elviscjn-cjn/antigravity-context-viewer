@@ -480,11 +480,11 @@ test('「回答与工具使用规则」主标题、两层说明与客观证据�
   const api = h.api;
 
   // 1. 检查标题多语言
-  assert.equal(api.translateForTest('enhance.prompt.title'), '🧠 回答与工具使用规则');
+  assert.equal(api.translateForTest('enhance.prompt.title'), '回答与工具使用规则');
   api.setPanelLanguage('en');
-  assert.equal(api.translateForTest('enhance.prompt.title'), '🧠 Response & Tool Usage Rules');
+  assert.equal(api.translateForTest('enhance.prompt.title'), 'Response & Tool Usage Rules');
   api.setPanelLanguage('zh-TW');
-  assert.equal(api.translateForTest('enhance.prompt.title'), '🧠 回答與工具使用規則');
+  assert.equal(api.translateForTest('enhance.prompt.title'), '回答與工具使用規則');
 
   // 2. 检查第一层白话说明与两层架构
   api.setPanelLanguage('zh-CN');
@@ -1323,7 +1323,7 @@ test('免 TUN 前端生命周期：输入保留不冲掉、区分待重启/运�
     await new Promise(r => setTimeout(r, 25));
 
     // 配置开启但启动时未激活 -> 明确展示待重启生效
-    assert.equal(h.elements.get('proxy-badge').textContent, '⏳ 已配置 · 待重启生效');
+    assert.equal(h.elements.get('proxy-badge').textContent, '已配置 · 待重启生效');
     const urlInput = h.elements.get('input-proxy-url');
     urlInput.value = 'http://127.0.0.1:17890';
     urlInput.trigger('input');

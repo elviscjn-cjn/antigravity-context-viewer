@@ -3545,6 +3545,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       compactPageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(compactPageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) compactPageShadow.appendChild(kid);
@@ -3619,6 +3620,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       accountsPageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(accountsPageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) accountsPageShadow.appendChild(kid);
@@ -4827,6 +4829,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       modelsPageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(modelsPageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) modelsPageShadow.appendChild(kid);
@@ -4906,6 +4909,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       glowPageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(glowPageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) glowPageShadow.appendChild(kid);
@@ -5021,6 +5025,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       pageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(pageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) pageShadow.appendChild(kid);
@@ -5262,8 +5267,13 @@ function createHostSettingsController(deps = {}) {
 
     const btnCheck = findElInPage('ag-hs-btn-check-update');
     if (btnCheck) {
-      btnCheck.disabled = stage === 'checking' || stage === 'downloading';
-      btnCheck.textContent = stage === 'checking' ? t('update.checkingTitle') : t('hostSettings.btn.check');
+      const isChecking = stage === 'checking';
+      btnCheck.disabled = isChecking || stage === 'downloading';
+      btnCheck.classList?.toggle?.('is-busy', isChecking);
+      const nextLabel = isChecking ? t('update.checkingTitle') : t('hostSettings.btn.check');
+      const btnCheckLabel = findElInPage('ag-hs-btn-check-update-label');
+      if (btnCheckLabel) btnCheckLabel.textContent = nextLabel;
+      else btnCheck.textContent = nextLabel;
     }
     const btnApply = findElInPage('ag-hs-btn-apply-update');
     if (btnApply) {

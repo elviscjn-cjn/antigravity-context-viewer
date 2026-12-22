@@ -398,11 +398,12 @@ function createUsageBillingCenter(deps) {
     }
     /* 分段胶囊 + 滑动药丸底块 */
     .ub .seg {position:relative;display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--seg-bg);isolation:isolate}
-    .ub .seg button {position:relative;z-index:1;height:28px;min-height:28px;padding:0 13px;border-radius:999px;color:var(--dim);white-space:nowrap}
+    .ub .seg button {position:relative;z-index:2;height:28px;min-height:28px;padding:0 13px;border-radius:999px;color:var(--dim);white-space:nowrap}
     .ub .seg button[aria-pressed=true] {color:var(--ink)}
-    .ub .seg button:active:not(:disabled) {transform:scale(.96)}
-    .ub .ub-seg-thumb {position:absolute;z-index:0;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
-      box-shadow:var(--thumb-shadow);pointer-events:none;transition:transform 180ms var(--ease),width 180ms var(--ease)}
+    .ub .seg button:active:not(:disabled) {transform:scale(.965)}
+    .ub .seg > .ag-seg-hover-pill {position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:999px;background:var(--hover);opacity:0;pointer-events:none;transform:translate3d(0,0,0);will-change:transform,opacity;transition:transform 135ms cubic-bezier(0.22,1,0.36,1),opacity 135ms cubic-bezier(0.22,1,0.36,1)}
+    .ub .ub-seg-thumb {position:absolute;z-index:1;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
+      box-shadow:var(--thumb-shadow);pointer-events:none;transition:transform 185ms cubic-bezier(0.22,1,0.36,1),width 185ms cubic-bezier(0.22,1,0.36,1)}
     /* 自定义圆角下拉（替代原生 select） */
     .ub .dd {position:relative;display:inline-block}
     .ub .dd-trigger {display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 14px;border-radius:999px;
@@ -1742,7 +1743,11 @@ function createUsageBillingCenter(deps) {
     }
 
     function placeThumbs(prev) {
+      const attachUbGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+        || globalThis?.attachMagneticSegmentedGlider
+        || null;
       root.querySelectorAll('.seg').forEach(segEl => {
+        if (attachUbGlider) attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
         const thumb = segEl.querySelector('.ub-seg-thumb');
         const on = segEl.querySelector('button[aria-pressed=true]');
         if (!thumb) return;

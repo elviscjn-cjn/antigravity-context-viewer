@@ -55,7 +55,8 @@ const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   pluginState: true,
   autoguard: true,
   workStepsTranslate: true,
-  starBadge: true
+  starBadge: true,
+  communitySubmit: true
 };
 
 const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
@@ -73,6 +74,13 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/save-settings': 'settings',
   '/star-badge-status': 'starBadge',
   '/star-badge-verify': 'starBadge',
+  '/community-submit-status': 'communitySubmit',
+  '/community-submit-issue': 'communitySubmit',
+  '/community-submit-pr': 'communitySubmit',
+  '/community-auth-start': 'communitySubmit',
+  '/community-auth-poll': 'communitySubmit',
+  '/community-auth-cancel': 'communitySubmit',
+  '/community-auth-disconnect': 'communitySubmit',
   '/launch-cli': 'launchCli',
   '/accounts-overview': 'accounts',
   '/accounts-action': 'accounts',
@@ -203,6 +211,7 @@ const HOST_TRANSPORT_READONLY_ROUTES = new Set([
   '/get-quota-ledger',
   '/get-settings',
   '/star-badge-status',
+  '/community-submit-status',
   '/accounts-overview',
   '/context-unlock-status',
   '/enhance-status',

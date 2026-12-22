@@ -534,6 +534,19 @@ test('3. 设置页 PR 入口、compare 直达、#161 社区留言板与复制 AI
   assert.equal(tree.copy.lbl.textContent, '复制 AI 提 PR 提示词');
   assert.equal(ctrl.isCopiedActive(), false);
   ctrl.dispose();
+
+  // 设置页接入内嵌工作台控制器时，点击 Issue / PR 按钮直接原地弹出对应页签
+  const docInline = createMiniDom();
+  const inlineTree = buildSettingsPortalMiniTree(docInline);
+  const modalTabsOpened = [];
+  const inlineSettingsCtrl = portalMod.initQuickPortalSettings(inlineTree.root, {
+    t: zhT,
+    composerController: { open: (tab) => modalTabsOpened.push(tab) }
+  });
+  inlineTree.issue.btn.click();
+  inlineTree.pr.btn.click();
+  assert.deepEqual(modalTabsOpened, ['issue', 'pr']);
+  inlineSettingsCtrl.dispose();
 });
 
 test('4. 21 国语言 100% 完整覆盖，zh-CN / en / ja / ar 切换在三处入口即时生效且无禁用词', () => {
@@ -646,6 +659,8 @@ test('5. 离线受限静默优雅降级、危险协议拦截、CSS 字重红线 
   assert.ok(builtSrc.includes('AGQuickIssuePrPortal'));
   assert.ok(builtSrc.includes('acv-quick-issue-btn'));
   assert.ok(builtSrc.includes('acv-quick-pr-btn'));
+  assert.ok(builtSrc.includes('acv-quick-submit-modal'));
+  assert.ok(builtSrc.includes('createQuickSubmitModalController'));
   assert.ok(builtSrc.includes('acv-quick-copy-ai-prompt-btn'));
   assert.ok(builtSrc.includes('acv-quick-guestbook-btn'));
 });

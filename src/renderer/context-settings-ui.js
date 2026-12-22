@@ -5532,7 +5532,7 @@ svg[hidden] {
       <div id="ag-ns-row-autoguard" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="autoguard.card.title">🛡️ Auto 智能审批护栏 · Win10 可用</div>
+            <div class="ag-ns-row-title" data-i18n="autoguard.card.title">Auto 智能审批护栏 · Win10 可用</div>
             <div class="ag-ns-row-desc" data-i18n="ns.autoguard.desc">在输入框 Turbo 菜单补充 Auto 档位：常规操作免点确认，高危命令与跨工作区修改强制弹窗拦截</div>
           </div>
           <span id="ag-ns-autoguard-badge" class="ag-ns-pill" data-i18n="settings.common.reading">读取中…</span>
@@ -5670,7 +5670,7 @@ svg[hidden] {
         </div>
         <div id="ag-hs-update-detail" class="ag-ns-note-box"></div>
         <div class="ag-ns-control">
-          <button type="button" id="ag-hs-btn-check-update" class="ag-ns-btn" data-ag-ns-action="checkUpdate" data-i18n="hostSettings.btn.check">检查更新</button>
+          <button type="button" id="ag-hs-btn-check-update" class="ag-ns-btn ag-ns-refresh-btn" data-ag-ns-action="checkUpdate"><svg class="ag-ns-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 0 1-9.38 3.9M2.5 8a5.5 5.5 0 0 1 9.38-3.9"/><path d="M12.2 1.9v2.5h-2.5M3.8 14.1v-2.5h2.5"/></svg><span id="ag-hs-btn-check-update-label" data-i18n="hostSettings.btn.check">检查更新</span></button>
           <button type="button" id="ag-hs-btn-apply-update" class="ag-ns-btn is-primary" hidden data-ag-ns-action="applyUpdate" data-i18n="update.applyNow">立即下载更新</button>
           <button type="button" id="ag-hs-btn-restart-host" class="ag-ns-btn is-primary" hidden data-ag-ns-action="restartHost" data-i18n="update.restartBtn">重启客户端生效</button>
           <button type="button" id="ag-hs-btn-verify-runtime" class="ag-ns-btn" data-ag-ns-action="verifyRuntime" data-i18n="hostSettings.btn.verify">校验运行态</button>

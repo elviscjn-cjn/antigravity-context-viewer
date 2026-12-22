@@ -159,6 +159,12 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
   const port = srv.address().port;
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cm-192-'));
+  const chromeEnv = { ...process.env };
+  if (process.platform === 'win32' && process.env.HOMEDRIVE && process.env.HOMEPATH) {
+    const sysHome = `${process.env.HOMEDRIVE}${process.env.HOMEPATH}`;
+    chromeEnv.USERPROFILE = sysHome;
+    chromeEnv.HOME = sysHome;
+  }
   const proc = spawn(browserExe, [
     '--headless=new',
     '--disable-gpu',
@@ -168,7 +174,7 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
     `--user-data-dir=${userDataDir}`,
     '--window-size=1280,800',
     `http://127.0.0.1:${port}/`
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ], { stdio: ['ignore', 'ignore', 'pipe'], env: chromeEnv });
 
   let cdp = null;
   t.after(async () => {

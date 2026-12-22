@@ -164,9 +164,9 @@
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      height: 22px;
-      min-height: 22px;
-      max-height: 22px;
+      height: 24px;
+      min-height: 24px;
+      max-height: 24px;
       padding: 1px;
       border-radius: 6px;
       background: var(--ag-aux-qs-bg, rgba(255, 255, 255, 0.04));
@@ -175,6 +175,8 @@
       user-select: none;
       -webkit-user-select: none;
       font-family: inherit;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
     .ag-aux-qs-bar[hidden] {
       display: none !important;
@@ -183,16 +185,16 @@
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      height: 18px;
+      height: 20px;
     }
     .ag-aux-qs-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 4px;
-      height: 18px;
-      min-height: 18px;
-      max-height: 18px;
+      height: 20px;
+      min-height: 20px;
+      max-height: 20px;
       padding: 0 7px;
       border: 1px solid transparent;
       border-radius: 4.5px;
@@ -201,8 +203,9 @@
       font-family: inherit;
       font-size: 11px;
       font-weight: 400;
-      line-height: 1;
+      line-height: 18px;
       white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
       outline: none;
       box-sizing: border-box;

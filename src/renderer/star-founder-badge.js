@@ -431,20 +431,24 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 24px;
-  padding: 0 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(245, 196, 81, 0.48);
-  background: linear-gradient(135deg, rgba(245, 196, 81, 0.16), rgba(168, 107, 20, 0.09));
+  min-height: 24px;
+  max-height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 196, 81, 0.46);
+  background: linear-gradient(135deg, rgba(245, 196, 81, 0.14), rgba(168, 107, 20, 0.08));
   color: #f8da8c;
   font-size: 11px;
   font-weight: 500;
-  line-height: 1;
+  line-height: 22px;
   white-space: nowrap;
+  flex-shrink: 0;
   overflow: hidden;
   max-width: 340px;
-  box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.12) inset;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.10) inset;
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
@@ -549,6 +553,41 @@
   }
 }
 
+/* 右侧 aux 单排顶栏三档宽度自适应精简（绝不换行） */
+#dock-aux-context-bar[data-aux-bar-density="compact"] .ag-star-corner-pill {
+  padding: 0 6px;
+  gap: 3px;
+}
+#dock-aux-context-bar[data-aux-bar-density="compact"] .ag-star-corner-rem-short,
+#dock-aux-context-bar[data-aux-bar-density="compact"] .ag-star-corner-bar-wrap,
+#dock-aux-context-bar[data-aux-bar-density="compact"] .ag-star-corner-claim-chip {
+  display: none !important;
+}
+#dock-aux-context-bar[data-aux-bar-density="compact"] .ag-star-corner-rem-full {
+  display: inline !important;
+}
+
+#dock-aux-context-bar[data-aux-bar-density="tight"] .ag-star-corner-pill {
+  padding: 0 5px;
+  gap: 2px;
+}
+#dock-aux-context-bar[data-aux-bar-density="tight"] .ag-star-corner-pill .ag-star-gh-logo {
+  width: 12px;
+  height: 12px;
+}
+#dock-aux-context-bar[data-aux-bar-density="tight"] .ag-star-corner-seg-btn {
+  padding: 0 2px;
+  gap: 3px;
+}
+#dock-aux-context-bar[data-aux-bar-density="tight"] .ag-star-corner-rem-short,
+#dock-aux-context-bar[data-aux-bar-density="tight"] .ag-star-corner-bar-wrap,
+#dock-aux-context-bar[data-aux-bar-density="tight"] .ag-star-corner-claim-chip {
+  display: none !important;
+}
+#dock-aux-context-bar[data-aux-bar-density="tight"] .ag-star-corner-rem-full {
+  display: inline !important;
+}
+
 /* 面板顶部极克制内联铸造条 / 赛博铭牌卡（绝无全屏弹窗） */
 .ag-star-inline-bar {
   position: relative;
@@ -624,8 +663,9 @@
 }
 
 .ag-star-input:focus {
-  border-color: #f5c451;
-  box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.22);
+  outline: none;
+  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .ag-star-btn {
@@ -1497,7 +1537,10 @@
 
     const resolveHeaderActions = () => {
       if (!shadow) return null;
-      return shadow.querySelector?.('#panel .panel-header-actions') || null;
+      return shadow.querySelector?.('#panel .panel-header-actions')
+        || shadow.querySelector?.('.panel-header-actions.ctx-header-actions')
+        || shadow.querySelector?.('#dock-aux-context-bar .panel-header-actions')
+        || null;
     };
     const resolveGithubBtn = () => {
       if (!shadow) return null;
@@ -1556,9 +1599,20 @@
         oneClickStarAvailable,
         detectedGithubUser
       });
-      pillEl.classList.toggle('is-founder', vm.mode === 'claimed' && vm.isFounder);
-      pillEl.classList.toggle('is-early', vm.mode === 'claimed' && !vm.isFounder);
-      pillEl.classList.toggle('is-unclaimed', vm.mode !== 'claimed');
+      const setPillFlag = (cls, on) => {
+        if (pillEl.classList && typeof pillEl.classList.toggle === 'function') {
+          pillEl.classList.toggle(cls, Boolean(on));
+          return;
+        }
+        const parts = String(pillEl.className || '').split(/\s+/).filter(Boolean);
+        const set = new Set(parts);
+        if (on) set.add(cls);
+        else set.delete(cls);
+        pillEl.className = Array.from(set).join(' ');
+      };
+      setPillFlag('is-founder', vm.mode === 'claimed' && vm.isFounder);
+      setPillFlag('is-early', vm.mode === 'claimed' && !vm.isFounder);
+      setPillFlag('is-unclaimed', vm.mode !== 'claimed');
       pillEl.innerHTML = '';
 
       if (vm.mode === 'claimed') {
@@ -1568,8 +1622,19 @@
         badgeBtn.setAttribute('data-testid', 'ag-star-corner-badge-btn');
         const ghIcon = createGithubOctocatSvgEl(doc, 14);
         if (ghIcon) badgeBtn.appendChild(ghIcon);
+        const sym = vm.isFounder ? '✦' : '◈';
+        const compactLabel = `${sym} NO.${vm.formattedBadgeNumber}`;
+        const tightLabel = `${sym}#${vm.formattedBadgeNumber}`;
+        badgeBtn.setAttribute('data-full-label', vm.badgeLabel);
+        badgeBtn.setAttribute('data-compact-label', compactLabel);
+        badgeBtn.setAttribute('data-tight-label', tightLabel);
+        const auxBarEl = shadow?.getElementById?.('dock-aux-context-bar') || shadow?.querySelector?.('#dock-aux-context-bar') || null;
+        const densityNow = auxBarEl?.getAttribute?.('data-aux-bar-density') || '';
         const textSpan = doc.createElement('span');
-        textSpan.textContent = vm.badgeLabel;
+        textSpan.className = 'ag-star-badge-text';
+        textSpan.textContent = densityNow === 'tight'
+          ? tightLabel
+          : (densityNow === 'compact' ? compactLabel : vm.badgeLabel);
         badgeBtn.appendChild(textSpan);
         badgeBtn.title = vm.unlockedText;
         badgeBtn.addEventListener('click', (e) => {
@@ -1589,10 +1654,26 @@
       const ghIcon = createGithubOctocatSvgEl(doc, 14);
       if (ghIcon) starsBtn.appendChild(ghIcon);
 
+      const compactStarsK = vm.hasNumericCount && Number.isFinite(Number(vm.totalStars))
+        ? (Number(vm.totalStars) >= 1000
+          ? `${(Math.floor(Number(vm.totalStars) / 100) / 10).toFixed(1).replace(/\.0$/, '')}k`
+          : String(Math.round(Number(vm.totalStars))))
+        : '';
+      const compactStarLabel = compactStarsK ? `★ ${compactStarsK}` : '★ Star';
+      const tightStarLabel = compactStarsK ? `★${compactStarsK}` : '★';
+      starsBtn.setAttribute('data-full-label', vm.starsLabel);
+      starsBtn.setAttribute('data-compact-label', compactStarLabel);
+      starsBtn.setAttribute('data-tight-label', tightStarLabel);
+      const auxBarEl = shadow?.getElementById?.('dock-aux-context-bar') || shadow?.querySelector?.('#dock-aux-context-bar') || null;
+      const densityNow = auxBarEl?.getAttribute?.('data-aux-bar-density') || '';
+      const activeStarText = densityNow === 'tight'
+        ? tightStarLabel
+        : (densityNow === 'compact' ? compactStarLabel : vm.starsLabel);
+
       if (vm.showProgress) {
         const fullSpan = doc.createElement('span');
         fullSpan.className = 'ag-star-corner-stars-text ag-star-corner-rem-full';
-        fullSpan.textContent = vm.starsLabel;
+        fullSpan.textContent = activeStarText;
         const shortSpan = doc.createElement('span');
         shortSpan.className = 'ag-star-corner-stars-text ag-star-corner-rem-short';
         shortSpan.textContent = vm.compactText;
@@ -1600,8 +1681,8 @@
         starsBtn.appendChild(shortSpan);
       } else {
         const labelSpan = doc.createElement('span');
-        labelSpan.className = 'ag-star-corner-stars-text';
-        labelSpan.textContent = vm.starsLabel;
+        labelSpan.className = 'ag-star-corner-stars-text ag-star-corner-rem-full';
+        labelSpan.textContent = activeStarText;
         starsBtn.appendChild(labelSpan);
       }
       starsBtn.title = vm.remainingText || vm.distanceText || tr(tFn, 'starBadge.card.openRepo');

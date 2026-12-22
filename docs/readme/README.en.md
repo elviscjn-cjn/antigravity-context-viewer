@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>🔥 Latest v1.0.98 (2026-12-22)</b> · Neutral icon &lt;25ms instant Compact/Full switch &amp; Rust session-digest scanner; Quick Issue/PR portals; Deferred Windows ASAR update on exit; Zero-freeze dynamic bg; Resilient settings restore; SQLite v3 cross-reset quota self-healing · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>🔥 Latest v1.0.99 (2026-12-22)</b> · Single-row fused top bar &amp; instant switch . In-app passwordless Issue/PR composer . Magnetic hover sliders &amp; 7-tab keepalive . Monochrome SVG icons · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
