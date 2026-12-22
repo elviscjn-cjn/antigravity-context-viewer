@@ -7268,7 +7268,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     titleGrp.appendChild(winNav);
 
     const rangeWrap = doc.createElement('div');
-    rangeWrap.className = 'om-hm-ranges';
+    rangeWrap.className = 'om-hm-ranges ag-hm-seg';
     rangeWrap.setAttribute('role', 'tablist');
     const rangeDefs = [
       ['day', copy.rangeDay],
@@ -7298,6 +7298,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       });
       rangeWrap.appendChild(btn);
     }
+    const attachHmGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+      || globalThis?.attachMagneticSegmentedGlider
+      || null;
+    if (attachHmGlider) attachHmGlider(rangeWrap, '.om-hm-range-btn');
     hdr.appendChild(titleGrp);
     activity?.header(hdr, winNav, titleEl, firstBadge);
     hdr.appendChild(rangeWrap);
@@ -7346,6 +7350,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         subPills.appendChild(sBtn);
       }
       subLeft.appendChild(subPills);
+      if (attachHmGlider) attachHmGlider(subPills, '.om-v-subbar-btn');
       subBar.appendChild(subLeft);
       if (!isNarrow && activeDesc) {
         const resolvedDesc = (activity?.isQuota() && subCopy[`${activeSubviewId}_quota_desc`]) || activeDesc;

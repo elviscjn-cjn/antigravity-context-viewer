@@ -5535,8 +5535,12 @@
 
       html += buildRzHandles(id, cardMode);
       e.innerHTML = html;
-      // 驱动分段胶囊滑块底块 GPU translate3d 平滑过渡
+      // 驱动分段胶囊滑块底块 GPU translate3d 平滑过渡与指针悬停追随
+      const attachFspGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+        || globalThis?.attachMagneticSegmentedGlider
+        || null;
       e.querySelectorAll('.fsp-vseg').forEach((seg) => {
+        if (attachFspGlider) attachFspGlider(seg, 'button', { activePill: false });
         const actBtn = seg.querySelector('button.fsp-on');
         if (!actBtn || typeof actBtn.offsetLeft !== 'number' || actBtn.offsetWidth <= 0) return;
         let ind = seg.querySelector('.fsp-vseg-ind');
@@ -5551,6 +5555,9 @@
           ind.style.transform = `translate3d(${actBtn.offsetLeft}px, 0, 0)`;
         }
       });
+      if (attachFspGlider) {
+        e.querySelectorAll('.fsp-tabs').forEach((tabsEl) => attachFspGlider(tabsEl, 'button'));
+      }
       st.canvasListDirty = true;
       e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
     }

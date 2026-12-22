@@ -8800,8 +8800,7 @@
       left: 0;
       right: 0;
       bottom: 0;
-      background: rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(3px);
+      background: rgba(10, 12, 16, 0.76);
       z-index: 2147483646;
       display: flex;
       align-items: center;
@@ -8825,8 +8824,7 @@
       margin: 0;
       padding: 20px;
       border: 0;
-      background: rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(3px);
+      background: rgba(10, 12, 16, 0.76);
       z-index: 2147483647;
       overflow: hidden;
       overscroll-behavior: none;
@@ -14269,10 +14267,8 @@
       width: 260px;
       padding: 8px 12px;
       border-radius: 8px;
-      background: color-mix(in srgb, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #121216)) 94%, transparent);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.1));
+      background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, rgba(24, 26, 32, 0.96)));
+      border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.12));
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
       z-index: 10000;
       display: flex;
@@ -14284,7 +14280,7 @@
 
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .token-five-line-card,
     :host([data-panel-tone="light"]) .token-five-line-card {
-      background: color-mix(in srgb, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #ffffff)) 96%, transparent);
+      background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, rgba(244, 245, 248, 0.98)));
       border-color: var(--ag-host-border, rgba(0, 0, 0, 0.12));
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
     }
@@ -20769,9 +20765,7 @@
     :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .panel-header-bar,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-topchrome,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .panel-header-bar {
-      background: color-mix(in srgb, var(--ag-custom-panel-bg, var(--ag-host-bg, #121620)) 18%, transparent) !important;
-      backdrop-filter: blur(14px) saturate(1.18);
-      -webkit-backdrop-filter: blur(14px) saturate(1.18);
+      background: color-mix(in srgb, var(--ag-custom-panel-bg, var(--ag-host-bg, #181a20)) 96%, transparent) !important;
       border-bottom-color: var(--ag-host-border, rgba(255, 255, 255, 0.08)) !important;
     }
     :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .fsp-topchrome,
@@ -20782,17 +20776,13 @@
     :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .fsp-topchrome,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .panel-header-bar,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .panel-header-bar {
-      background: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #FCFCFD)) 72%, transparent) !important;
-      backdrop-filter: blur(14px) saturate(1.18);
-      -webkit-backdrop-filter: blur(14px) saturate(1.18);
+      background: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #f4f5f8)) 96%, transparent) !important;
       border-bottom-color: var(--ag-host-border, rgba(15, 23, 42, 0.09)) !important;
     }
     :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .fsp-card,
     :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-card {
-      --fsp-card-bg: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #151517)) 78%, transparent);
+      --fsp-card-bg: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #181a20)) 96%, transparent);
       background: var(--fsp-card-bg);
-      backdrop-filter: blur(10px) saturate(1.12);
-      -webkit-backdrop-filter: blur(10px) saturate(1.12);
       border-color: var(--ag-host-border, rgba(255, 255, 255, 0.10));
     }
     :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]:not([data-panel-tone="dark"])) #panel[data-panel-docked="true"] .fsp-card,
@@ -22123,18 +22113,14 @@
       position: absolute;
       inset: 0;
       z-index: 24;
-      background: rgba(8, 10, 14, 0.68);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background: rgba(10, 12, 16, 0.74);
       opacity: 0;
       pointer-events: none;
       transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
     }
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-drawer-backdrop,
     :host([data-panel-tone="light"]) .fsp-drawer-backdrop {
-      background: rgba(15, 23, 42, 0.34);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background: rgba(15, 23, 42, 0.38);
     }
     .fsp-drawer-backdrop.fsp-on {
       opacity: 1;
@@ -29676,9 +29662,7 @@ body.agp-b-dragging * {
 }
 :host([data-dynbg-active="true"]) #fsp-root .fsp-topchrome,
 :host([data-dynbg-active="true"]) #fsp-topchrome {
-  background: color-mix(in srgb, var(--fsp-chrome, #111215) 68%, transparent) !important;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--fsp-chrome, #181a20) 96%, transparent) !important;
 }
 #fsp-grid > .fsp-card {
   position: absolute !important;

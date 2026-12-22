@@ -324,6 +324,94 @@ ${hiddenPauseSelectors} {
   from { transform: translate3d(0, 0, 0) rotate(0deg); }
   to { transform: translate3d(0, 0, 0) rotate(360deg); }
 }
+[data-ag-magnetic-seg="true"] {
+  position: relative;
+  isolation: isolate;
+}
+[data-ag-magnetic-seg="true"] > button,
+[data-ag-magnetic-seg="true"] > [role="tab"],
+[data-ag-magnetic-seg="true"] > [role="radio"] {
+  position: relative;
+  z-index: 2;
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, filter 120ms ease, opacity 120ms ease;
+}
+[data-ag-magnetic-seg="true"] > button:hover:not(:disabled):not([aria-disabled="true"]),
+[data-ag-magnetic-seg="true"] > [role="tab"]:hover:not(:disabled):not([aria-disabled="true"]),
+[data-ag-magnetic-seg="true"] > [role="radio"]:hover:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(1.08);
+}
+[data-ag-magnetic-seg="true"] > button:active:not(:disabled):not([aria-disabled="true"]),
+[data-ag-magnetic-seg="true"] > [role="tab"]:active:not(:disabled):not([aria-disabled="true"]),
+[data-ag-magnetic-seg="true"] > [role="radio"]:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translate3d(0, 0, 0) scale(0.965);
+}
+[data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+[data-ag-magnetic-active="true"] > .ag-seg-active-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-sizing: border-box;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+}
+[data-ag-magnetic-seg="true"] > .ag-seg-hover-pill {
+  z-index: 0;
+  background: var(--ag-seg-hover-bg, rgba(255, 255, 255, 0.08));
+  transition: transform 135ms cubic-bezier(0.22, 1, 0.36, 1), opacity 135ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-ag-magnetic-active="true"] > .ag-seg-active-pill {
+  z-index: 1;
+  background: var(--ag-seg-active-bg, var(--background, rgba(255, 255, 255, 0.14)));
+  border: 1px solid var(--ag-seg-active-border, rgba(255, 255, 255, 0.12));
+  box-shadow: var(--ag-seg-active-shadow, 0 1px 3px rgba(0, 0, 0, 0.22));
+  transition: transform 185ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+:host([data-theme="light"]:not([data-panel-tone="dark"])) [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+:host([data-panel-tone="light"]) [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+[data-theme="light"] [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+[data-ag-page-theme="light"] [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill {
+  background: var(--ag-seg-hover-bg-light, rgba(15, 23, 42, 0.06));
+}
+:host([data-theme="light"]:not([data-panel-tone="dark"])) [data-ag-magnetic-active="true"] > .ag-seg-active-pill,
+:host([data-panel-tone="light"]) [data-ag-magnetic-active="true"] > .ag-seg-active-pill,
+[data-theme="light"] [data-ag-magnetic-active="true"] > .ag-seg-active-pill,
+[data-ag-page-theme="light"] [data-ag-magnetic-active="true"] > .ag-seg-active-pill {
+  background: var(--ag-seg-active-bg-light, #ffffff);
+  border-color: var(--ag-seg-active-border-light, rgba(15, 23, 42, 0.10));
+  box-shadow: var(--ag-seg-active-shadow-light, 0 1px 3px rgba(15, 23, 42, 0.08));
+}
+[data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-pressed="true"],
+[data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-selected="true"],
+[data-ag-magnetic-active="true"][data-glider-ready="true"] > button[data-active="true"],
+[data-ag-magnetic-active="true"][data-glider-ready="true"] > button.is-active,
+[data-ag-magnetic-active="true"][data-glider-ready="true"] > button.active,
+[data-ag-magnetic-active="true"][data-glider-ready="true"] > button.fsp-on,
+[data-ag-magnetic-active="true"][data-glider-ready="true"] > [role="tab"][aria-selected="true"],
+[data-ag-magnetic-active="true"][data-glider-ready="true"] > [role="tab"].is-active {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+  [data-ag-magnetic-active="true"] > .ag-seg-active-pill,
+  [data-ag-magnetic-seg="true"] > button,
+  [data-ag-magnetic-seg="true"] > [role="tab"],
+  [data-ag-magnetic-seg="true"] > [role="radio"] {
+    transition: none !important;
+  }
+  [data-ag-magnetic-seg="true"] > button:active:not(:disabled):not([aria-disabled="true"]),
+  [data-ag-magnetic-seg="true"] > [role="tab"]:active:not(:disabled):not([aria-disabled="true"]),
+  [data-ag-magnetic-seg="true"] > [role="radio"]:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: none !important;
+  }
+}
 #${GLOBAL_TOAST_ID},
 .ag-fb-toast {
   position: fixed;
@@ -553,6 +641,7 @@ ${hiddenPauseSelectors} {
       const isDoc = target.nodeType === 9;
       if (isDoc) syncUiFeedbackVisibilityState(target);
       else registerShadowHostForVisibility(target);
+      installMagneticSegmentedGliderDelegate(target);
       const parent = isDoc ? (target.head || target.documentElement) : target;
       if (!parent || typeof parent.appendChild !== 'function') return null;
       const existing = isDoc
@@ -1039,10 +1128,329 @@ function installRefreshSpinDelegate(doc) {
   return true;
 }
 
+const AG_MAGNETIC_SEG_CONTAINER_SELECTOR = [
+  '[data-om-ph-subtabs="true"]',
+  '[data-om-ph-source-seg="true"]',
+  '.ag-ph-seg',
+  '.ag-ph-plan-mode',
+  '.ag-ci-seg',
+  '.ag-ci-top-tabs',
+  '.om-hm-ranges',
+  '.ag-hm-seg',
+  '.om-v-subbar-pills',
+  '.ub .seg',
+  '.ag-ns-seg',
+  '.ag-ns-flat-tabs',
+  '.ctx-segmented',
+  '.ctx-seg-wrap',
+  '.ag-dbg-pv-group',
+  '.ctx-ext-provider-tabs',
+  '.fsp-vseg',
+  '.fsp-tabs',
+  '.ag-spd-seg',
+  '.ag-msc-h2h-seg',
+  '.ag-msc-race-ttft-seg',
+  '.rt-seg',
+  '.ag-plan-prefs-seg',
+  '.om-ctx-seg-group'
+].join(',');
+
+const AG_MAGNETIC_CUSTOM_ACTIVE_CONTAINERS = '.ag-ns-seg, .ag-ns-flat-tabs, .fsp-vseg, .ag-spd-seg';
+const AG_MAGNETIC_CUSTOM_ACTIVE_CHILD_SEL = '.ub-seg-thumb, .ag-ns-glass-pill, .ag-ns-seg-indicator, .fsp-vseg-ind, .ag-spd-seg-indicator';
+
+const __agMagneticGliderMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+function isAgSegButtonActive(btn) {
+  if (!btn) return false;
+  if (btn.getAttribute?.('aria-pressed') === 'true') return true;
+  if (btn.getAttribute?.('aria-selected') === 'true') return true;
+  if (btn.getAttribute?.('aria-checked') === 'true') return true;
+  if (btn.getAttribute?.('data-active') === 'true') return true;
+  if (btn.classList?.contains?.('is-active')) return true;
+  if (btn.classList?.contains?.('active')) return true;
+  if (btn.classList?.contains?.('fsp-on')) return true;
+  return false;
+}
+
+/**
+ * 通用 GPU 磁性分段滑块增强器：
+ * - 第 1 层 .ag-seg-hover-pill：指针移入未禁用按钮时 135ms 弹性滑行追随，移出滑块栏自然消隐；
+ * - 第 2 层 .ag-seg-active-pill：切换选中项时 185ms 弹性滑行；JSDOM/未测量 (offsetWidth === 0) 时保留原按钮背景兜底，
+ *   测量到真实几何 (offsetWidth > 0) 后标记 data-glider-ready="true" 由 GPU 滑块接管；
+ * - 严格先批量读 offsetLeft/offsetTop/offsetWidth/offsetHeight，再纯写 transform/opacity，零读写交错。
+ */
+function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts = {}) {
+  if (!containerEl || containerEl.nodeType !== 1) return null;
+  const existing = (__agMagneticGliderMap && __agMagneticGliderMap.get(containerEl)) || containerEl.__agMagneticGlider || null;
+  if (existing) {
+    existing.sync(opts);
+    return existing;
+  }
+  const ownerDoc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  if (!ownerDoc || typeof ownerDoc.createElement !== 'function') return null;
+
+  const effBtnSel = typeof btnSelector === 'string' && btnSelector.trim() ? btnSelector.trim() : 'button';
+  const hasCustomActive = opts.activePill === false
+    || Boolean(containerEl.matches?.(AG_MAGNETIC_CUSTOM_ACTIVE_CONTAINERS))
+    || Boolean(containerEl.querySelector?.(AG_MAGNETIC_CUSTOM_ACTIVE_CHILD_SEL));
+  const useActivePill = !hasCustomActive;
+
+  containerEl.setAttribute?.('data-ag-magnetic-seg', 'true');
+  if (useActivePill) {
+    containerEl.setAttribute?.('data-ag-magnetic-active', 'true');
+  }
+
+  let hoverPill = containerEl.querySelector?.('.ag-seg-hover-pill') || null;
+  if (!hoverPill) {
+    hoverPill = ownerDoc.createElement('span');
+    hoverPill.className = 'ag-seg-hover-pill';
+    hoverPill.setAttribute('aria-hidden', 'true');
+    hoverPill.setAttribute('data-hover-active', 'false');
+    containerEl.appendChild(hoverPill);
+  }
+
+  let activePill = null;
+  if (useActivePill) {
+    activePill = containerEl.querySelector?.('.ag-seg-active-pill') || null;
+    if (!activePill) {
+      activePill = ownerDoc.createElement('span');
+      activePill.className = 'ag-seg-active-pill';
+      activePill.setAttribute('aria-hidden', 'true');
+      containerEl.appendChild(activePill);
+    }
+  }
+
+  let lastActiveW = -1;
+  let lastActiveH = -1;
+  let lastHoverW = -1;
+  let lastHoverH = -1;
+
+  function collectButtons() {
+    const raw = Array.from(containerEl.querySelectorAll?.(effBtnSel) || []);
+    return raw.filter((b) => (
+      b
+      && b.nodeType === 1
+      && !b.hidden
+      && !b.classList?.contains?.('ag-seg-hover-pill')
+      && !b.classList?.contains?.('ag-seg-active-pill')
+      && (b.parentElement === containerEl || !b.closest?.('[data-ag-magnetic-seg="true"]') || b.closest?.('[data-ag-magnetic-seg="true"]') === containerEl)
+    ));
+  }
+
+  function resolveButtonFromTarget(target) {
+    let cur = target;
+    while (cur && cur !== containerEl) {
+      if (
+        cur.nodeType === 1
+        && !cur.classList?.contains?.('ag-seg-hover-pill')
+        && !cur.classList?.contains?.('ag-seg-active-pill')
+        && (typeof cur.matches === 'function' ? cur.matches(effBtnSel) : cur.tagName === 'BUTTON')
+      ) {
+        return cur;
+      }
+      cur = cur.parentElement || null;
+    }
+    return null;
+  }
+
+  function sync(syncOpts = {}) {
+    if (!useActivePill || !activePill) return;
+    // 阶段 1：一次性批量读取几何
+    const buttons = collectButtons();
+    let activeIdx = -1;
+    let activeBtn = null;
+    for (let i = 0; i < buttons.length; i++) {
+      if (isAgSegButtonActive(buttons[i])) {
+        activeIdx = i;
+        activeBtn = buttons[i];
+        break;
+      }
+    }
+    const rawLeft = activeBtn ? activeBtn.offsetLeft : 0;
+    const rawTop = activeBtn ? activeBtn.offsetTop : 0;
+    const w = activeBtn ? (Number(activeBtn.offsetWidth) || 0) : 0;
+    const h = activeBtn ? (Number(activeBtn.offsetHeight) || 0) : 0;
+    const x = activeBtn ? (typeof rawLeft === 'number' ? rawLeft : activeIdx * 68) : 0;
+    const y = Number(rawTop) || 0;
+
+    // 阶段 2：纯写入样式与状态属性
+    if (!activeBtn) {
+      containerEl.removeAttribute?.('data-glider-ready');
+      activePill.setAttribute('data-active-index', '-1');
+      activePill.style.opacity = '0';
+      return;
+    }
+    activePill.setAttribute('data-active-index', String(activeIdx));
+    if (w > 0 && h > 0) {
+      containerEl.setAttribute?.('data-glider-ready', 'true');
+      if (w !== lastActiveW) {
+        activePill.style.width = `${w}px`;
+        lastActiveW = w;
+      }
+      if (h !== lastActiveH) {
+        activePill.style.height = `${h}px`;
+        lastActiveH = h;
+      }
+      if (syncOpts && syncOpts.immediate) {
+        activePill.style.transition = 'none';
+        activePill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        activePill.style.opacity = '1';
+        queueMicrotask(() => {
+          if (activePill) activePill.style.transition = '';
+        });
+      } else {
+        activePill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        activePill.style.opacity = '1';
+      }
+    } else {
+      containerEl.removeAttribute?.('data-glider-ready');
+      activePill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      activePill.style.opacity = '0';
+    }
+  }
+
+  function handleHoverButton(btn) {
+    if (!btn || btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') {
+      hideHover();
+      return;
+    }
+    // 阶段 1：一次性批量读取几何
+    const buttons = collectButtons();
+    const hoverIdx = buttons.indexOf(btn);
+    const rawLeft = btn.offsetLeft;
+    const rawTop = btn.offsetTop;
+    const w = Number(btn.offsetWidth) || 0;
+    const h = Number(btn.offsetHeight) || 0;
+    const x = typeof rawLeft === 'number' ? rawLeft : (hoverIdx >= 0 ? hoverIdx * 68 : 0);
+    const y = Number(rawTop) || 0;
+
+    // 阶段 2：纯写 transform 与 opacity
+    hoverPill.setAttribute('data-hover-active', 'true');
+    hoverPill.setAttribute('data-hover-index', String(hoverIdx));
+    if (w > 0 && w !== lastHoverW) {
+      hoverPill.style.width = `${w}px`;
+      lastHoverW = w;
+    }
+    if (h > 0 && h !== lastHoverH) {
+      hoverPill.style.height = `${h}px`;
+      lastHoverH = h;
+    }
+    hoverPill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    hoverPill.style.opacity = '1';
+  }
+
+  function hideHover() {
+    hoverPill.setAttribute('data-hover-active', 'false');
+    hoverPill.style.opacity = '0';
+  }
+
+  const onOver = (ev) => {
+    const btn = resolveButtonFromTarget(ev?.target);
+    if (btn) handleHoverButton(btn);
+  };
+  const onLeave = () => {
+    hideHover();
+  };
+  const onClick = () => {
+    queueMicrotask(() => sync());
+  };
+
+  containerEl.addEventListener?.('pointerover', onOver);
+  containerEl.addEventListener?.('mouseover', onOver);
+  containerEl.addEventListener?.('pointerleave', onLeave);
+  containerEl.addEventListener?.('mouseleave', onLeave);
+  containerEl.addEventListener?.('click', onClick);
+
+  const ctrl = {
+    containerEl,
+    hoverPill,
+    activePill,
+    sync,
+    hoverButton: handleHoverButton,
+    hideHover,
+    destroy() {
+      containerEl.removeEventListener?.('pointerover', onOver);
+      containerEl.removeEventListener?.('mouseover', onOver);
+      containerEl.removeEventListener?.('pointerleave', onLeave);
+      containerEl.removeEventListener?.('mouseleave', onLeave);
+      containerEl.removeEventListener?.('click', onClick);
+      if (__agMagneticGliderMap) __agMagneticGliderMap.delete(containerEl);
+      delete containerEl.__agMagneticGlider;
+    }
+  };
+  if (__agMagneticGliderMap) __agMagneticGliderMap.set(containerEl, ctrl);
+  else containerEl.__agMagneticGlider = ctrl;
+
+  sync({ immediate: opts.immediate !== false });
+  return ctrl;
+}
+
+function findSegmentedContainerFromEvent(event) {
+  const path = typeof event?.composedPath === 'function' ? event.composedPath() : null;
+  if (Array.isArray(path)) {
+    for (const node of path) {
+      if (node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches(AG_MAGNETIC_SEG_CONTAINER_SELECTOR)) {
+        return node;
+      }
+    }
+  }
+  let cur = event?.target || null;
+  while (cur) {
+    if (cur.nodeType === 1 && typeof cur.matches === 'function' && cur.matches(AG_MAGNETIC_SEG_CONTAINER_SELECTOR)) {
+      return cur;
+    }
+    cur = cur.parentElement || null;
+  }
+  return null;
+}
+
+function installMagneticSegmentedGliderDelegate(rootOrDoc) {
+  if (!rootOrDoc || typeof rootOrDoc.addEventListener !== 'function' || rootOrDoc.__agMagneticGliderDelegate) return false;
+  rootOrDoc.__agMagneticGliderDelegate = true;
+  const onOverDelegate = (event) => {
+    try {
+      const seg = findSegmentedContainerFromEvent(event);
+      if (!seg) return;
+      const ctrl = attachMagneticSegmentedGlider(seg, 'button, [role="tab"], [role="radio"]');
+      if (ctrl) {
+        let cur = event?.target || null;
+        while (cur && cur !== seg) {
+          if (
+            cur.nodeType === 1
+            && !cur.classList?.contains?.('ag-seg-hover-pill')
+            && !cur.classList?.contains?.('ag-seg-active-pill')
+            && typeof cur.matches === 'function'
+            && cur.matches('button, [role="tab"], [role="radio"]')
+          ) {
+            ctrl.hoverButton(cur);
+            break;
+          }
+          cur = cur.parentElement || null;
+        }
+      }
+    } catch { }
+  };
+  const onClickDelegate = (event) => {
+    try {
+      const seg = findSegmentedContainerFromEvent(event);
+      if (!seg) return;
+      const ctrl = attachMagneticSegmentedGlider(seg, 'button, [role="tab"], [role="radio"]');
+      if (ctrl) queueMicrotask(() => ctrl.sync({ immediate: false }));
+    } catch { }
+  };
+  rootOrDoc.addEventListener('pointerover', onOverDelegate, true);
+  rootOrDoc.addEventListener('mouseover', onOverDelegate, true);
+  rootOrDoc.addEventListener('click', onClickDelegate, true);
+  return true;
+}
+
 try {
   if (typeof globalThis !== 'undefined') {
     globalThis.__agSpinRefreshIcon = agSpinRefreshIcon;
     globalThis.__agInstallRefreshSpinDelegate = installRefreshSpinDelegate;
+    globalThis.attachMagneticSegmentedGlider = attachMagneticSegmentedGlider;
+    globalThis.__agAttachMagneticSegmentedGlider = attachMagneticSegmentedGlider;
+    globalThis.__agInstallMagneticSegmentedGliderDelegate = installMagneticSegmentedGliderDelegate;
   }
 } catch { }
 
@@ -1057,6 +1465,9 @@ if (typeof module !== 'undefined' && module.exports) {
     runWithFeedback,
     AG_REFRESH_SPIN_SELECTOR,
     agSpinRefreshIcon,
-    installRefreshSpinDelegate
+    installRefreshSpinDelegate,
+    AG_MAGNETIC_SEG_CONTAINER_SELECTOR,
+    attachMagneticSegmentedGlider,
+    installMagneticSegmentedGliderDelegate
   };
 }
