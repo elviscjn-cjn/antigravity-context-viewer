@@ -598,21 +598,26 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   const pct = n => {
     if (!Number.isFinite(n)) return '—';
     const abs = Math.abs(n);
-    if (abs === 0) return isolate('0%');
-    if (abs < 0.01) return isolate(Number(n.toPrecision(2)) + '%');
+    if (abs < 1e-9) return isolate('0%');
+    if (abs < 0.0001) return isolate((n < 0 ? '-' : '<') + '0.01%');
+    if (abs < 0.01) return isolate(n.toFixed(4).replace(/\.?0+$/, '') + '%');
     if (abs >= 1000) return isolate(Number(n.toFixed(1)) + '%');
     return isolate(Number(n.toFixed(2)) + '%');
   };
-  const compactPct = n => Number.isFinite(n)
-    ? isolate((Math.abs(n) >= 100 ? Number(n.toFixed(1)) : Number(n.toFixed(2))) + '%')
-    : '—';
+  const compactPct = n => {
+    if (!Number.isFinite(n)) return '—';
+    const abs = Math.abs(n);
+    if (abs < 1e-9) return isolate('0%');
+    if (abs < 0.01) return pct(n);
+    return isolate((abs >= 100 ? Number(n.toFixed(1)) : Number(n.toFixed(2))) + '%');
+  };
   const exactToken = n => Number.isFinite(n) ? isolate(n.toLocaleString(st.lang, { maximumFractionDigits: 1 })) : '—';
   const compactToken = n => {
     if (!Number.isFinite(n)) return '—';
     const abs = Math.abs(n);
-    if (abs >= 1e12) return isolate(Number((n / 1e12).toFixed(2)) + 'T');
-    if (abs >= 1e9) return isolate(Number((n / 1e9).toFixed(2)) + 'B');
-    if (abs >= 1e6) return isolate(Number((n / 1e6).toFixed(2)) + 'M');
+    if (abs >= 999_995_000_000) return isolate(Number((n / 1e12).toFixed(2)) + 'T');
+    if (abs >= 999_995_000) return isolate(Number((n / 1e9).toFixed(2)) + 'B');
+    if (abs >= 999_950) return isolate(Number((n / 1e6).toFixed(2)) + 'M');
     if (abs >= 1e3) return isolate(Number((n / 1e3).toFixed(1)) + 'K');
     return isolate(n.toLocaleString(st.lang, { maximumFractionDigits: 1 }));
   };
@@ -1768,6 +1773,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const last = labels.length - 1;
     const targets = [];
     let activeIdx = trend ? last : 0;
+    let keyboardFocusIdx = null;
 
     // Session-scoped geometry cache: only cache once mounted with a live non-zero rect,
     // invalidating on scroll, resize, or container ResizeObserver changes.
@@ -1906,6 +1912,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       tooltip.classList.remove('is-visible');
       tooltip.style.transform = `translate3d(${lastTipX}px, ${lastTipY + 3}px, 0)`;
       cross.classList.remove('is-active');
+      cross.removeAttribute('data-kb-focus');
+      cross.setAttribute('stroke-width', '1');
       highlightPoints(-1);
       syncPinVisual();
     };
@@ -2034,15 +2042,20 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         inspect(i);
       });
       target.addEventListener('focus', () => {
+        keyboardFocusIdx = i;
+        cross.setAttribute('data-kb-focus', 'true');
+        cross.setAttribute('stroke-width', '1.8');
         inspect(i);
       });
       target.addEventListener('blur', (ev) => {
         if (ev?.relatedTarget && targets.includes(ev.relatedTarget)) return;
+        keyboardFocusIdx = null;
         hideInspect();
       });
       target.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
           event.preventDefault();
+          keyboardFocusIdx = null;
           hideInspect();
           return;
         }
@@ -2101,6 +2114,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const onStageLeave = () => {
+      if (keyboardFocusIdx !== null && targets.includes(doc.activeElement)) {
+        inspect(keyboardFocusIdx);
+        return;
+      }
       hideInspect();
     };
 

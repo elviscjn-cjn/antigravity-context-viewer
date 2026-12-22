@@ -7378,6 +7378,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         : (st.range === 'year' ? copy.hoverHintYear : (st.range === 'all' ? copy.hoverHintAll : copy.hoverHint)));
     hoverBar.textContent = isSlotsLine ? '' : defaultHoverText;
     if (isSlotsLine) hoverBar.hidden = true;
+    const bindHoverPreview = (el, textOrGetter) => {
+      if (!el) return;
+      const show = () => {
+        const msg = typeof textOrGetter === 'function' ? textOrGetter() : textOrGetter;
+        if (msg) hoverBar.textContent = msg;
+      };
+      const reset = () => { hoverBar.textContent = defaultHoverText; };
+      el.addEventListener('mouseenter', show);
+      el.addEventListener('mouseleave', reset);
+      el.addEventListener('focus', show);
+      el.addEventListener('blur', reset);
+    };
 
     const detailSlot = doc.createElement('div');
     detailSlot.setAttribute('data-om-hm-detail-slot', 'true');
@@ -8710,8 +8722,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             ? `${wk.weekCode} (${wk.rangeLabel}) · ${fmtWkTotal(wk)}${wk.hasReset ? ' · ' + qm.label('reset') : ''}`
             : `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)} Tokens`;
           if (wPct >= 7.5 && wk.total > 0) seg.textContent = wk.weekCode;
-          seg.addEventListener('mouseenter', () => { hoverBar.textContent = seg.title; });
-          seg.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+          bindHoverPreview(seg, () => seg.title);
           seg.addEventListener('click', () => {
             st.selectedWeekStart = st.selectedWeekStart === wk.startKey ? null : wk.startKey;
             notifyNavState();
@@ -8779,8 +8790,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           wkLbl.className = 'om-v-w2-wk';
           wkLbl.textContent = wk.weekCode;
           colBtn.appendChild(wkLbl);
-          colBtn.addEventListener('mouseenter', () => { hoverBar.textContent = colBtn.title; });
-          colBtn.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+          bindHoverPreview(colBtn, () => colBtn.title);
           colBtn.addEventListener('click', () => {
             st.selectedWeekStart = st.selectedWeekStart === wk.startKey ? null : wk.startKey;
             notifyNavState();
@@ -11258,8 +11268,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             mb.title = isQuota
               ? `${m.ym} · ${fmtYTotal(m.tokens, m.hasEstimated, m.observedDays > 0)}`
               : `${m.ym} · ${omHmShortTok(m.tokens)} Tokens`;
-            mb.addEventListener('mouseenter', () => { hoverBar.textContent = mb.title; });
-            mb.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+            bindHoverPreview(mb, () => mb.title);
             mb.addEventListener('click', () => {
               st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
               notifyNavState();
@@ -11396,8 +11405,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const mRowHover = isQuota
             ? `${m.ym} · ${fmtYTotal(m.tokens, m.hasEstimated, m.observedDays > 0)}${m.hasReset ? ' · ' + qm.label('reset') : ''}`
             : `${m.ym} · ${omHmShortTok(m.tokens)} Tokens (${omHmFormatUsd(m.costUSD)})`;
-          mRow.addEventListener('mouseenter', () => { hoverBar.textContent = mRowHover; });
-          mRow.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+          bindHoverPreview(mRow, mRowHover);
           mRow.addEventListener('click', () => {
             st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
             notifyNavState();
@@ -11511,8 +11519,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           if (wPct >= 18) mBtn.textContent = `${m.monthName} ${mDisp} (${mShare}%)`;
           else if (wPct >= 9) mBtn.textContent = `${m.monthName} ${mDisp}`;
           else mBtn.textContent = m.monthName;
-          mBtn.addEventListener('mouseenter', () => { hoverBar.textContent = mBtn.title; });
-          mBtn.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+          bindHoverPreview(mBtn, () => mBtn.title);
           mBtn.addEventListener('click', () => {
             st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
             notifyNavState();
@@ -11640,8 +11647,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const y1Hover = isQuota
             ? `${m.ym} · ${fmtYTotal(m.tokens, m.hasEstimated, m.observedDays > 0)}${m.hasReset ? ' · ' + qm.label('reset') : ''}`
             : `${m.ym} · ${omHmShortTok(m.tokens)} Tokens (${omHmFormatUsd(m.costUSD)})`;
-          card.addEventListener('mouseenter', () => { hoverBar.textContent = y1Hover; });
-          card.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+          bindHoverPreview(card, y1Hover);
           card.addEventListener('click', () => {
             st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
             notifyNavState();
@@ -11828,8 +11834,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             card.appendChild(top);
             card.appendChild(bot);
             const stageHover = `${stg.tag} (${stg.span}) · ${stg.range} · ${fmtCCompact(stg.avgTokens)}/d`;
-            card.addEventListener('mouseenter', () => { hoverBar.textContent = stageHover; });
-            card.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+            bindHoverPreview(card, stageHover);
             card.addEventListener('click', () => {
               st.cumStageIdx = stg.id;
               notifyNavState();
@@ -12424,8 +12429,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             btn.appendChild(hRow);
             btn.appendChild(vRow);
             const bucketHover = `${b.title || b.name} · ${fmtCCompact(b.tokens)} (${b.days}d · ${b.pct}%)`;
-            btn.addEventListener('mouseenter', () => { hoverBar.textContent = bucketHover; });
-            btn.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+            bindHoverPreview(btn, bucketHover);
             btn.addEventListener('click', () => {
               const nextF = activeBucketFilter === b.id ? 'all' : b.id;
               if (isQuota) qm.setCumBucketFilter(nextF);
@@ -12485,8 +12489,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               seg.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
             }
             seg.style.opacity = matchFilter(d, classicScaleSpec) ? '1' : '0.15';
-            seg.addEventListener('mouseenter', () => { if (seg.title) hoverBar.textContent = seg.title; });
-            seg.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+            bindHoverPreview(seg, () => seg.title);
             seg.addEventListener('click', () => {
               st.cumBucketSelectedDate = d.date;
               notifyNavState();
@@ -12528,8 +12531,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               cell.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
             }
             cell.style.opacity = matchFilter(d, classicScaleSpec) ? '1' : '0.15';
-            cell.addEventListener('mouseenter', () => { if (cell.title) hoverBar.textContent = cell.title; });
-            cell.addEventListener('mouseleave', () => { hoverBar.textContent = defaultHoverText; });
+            bindHoverPreview(cell, () => cell.title);
             cell.addEventListener('click', () => {
               st.cumBucketSelectedDate = d.date;
               notifyNavState();

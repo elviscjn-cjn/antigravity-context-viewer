@@ -94,7 +94,7 @@ function buildProfileFixture() {
       costUSD: 42.5
     };
   }
-  tokenSlots['2026-12-19'] = [0, 1_925_371, 207_567_721, 411_733_531];
+  tokenSlots['2026-12-19'] = [999_999, 1_925_371, 207_567_721, 411_733_531];
   tokenSlots['2026-12-20'] = [28_000_000, 110_000_000, 210_000_000, 90_451_444];
   tokenSlots['2026-12-21'] = [180_000_000, 112_000_000, 205_000_000, 90_451_444];
   tokenSlots['2026-12-22'] = [27_500_000, 111_200_000, 0, 0];
@@ -167,6 +167,39 @@ test('1. 账单中心 usage-billing-center 大额 Token 紧凑 M 单位契约检
   assert.match(ubSrc, /const compactTokens = n =>/, 'usage-billing-center.js 应提供 compactTokens 格式化助手');
   assert.match(ubSrc, /compactTokens\(a\.tokens\)\s*\+\s*' Token/, 'Token 指标行应走 compactTokens 紧凑单位');
   assert.match(ubSrc, /title="\$\{esc\(amount\(a\.tokens\)\)\} Token"/, '原精确整数应保存在 title 中以便按需核对');
+});
+
+test('1b. 极值与进位边界回归：999,999->1M、0.0034% 不抹零、1e-7% 无科学计数法', () => {
+  const vm = require('node:vm');
+  const qaSrc = fs.readFileSync(QUOTA_ACTIVITY_SRC_PATH, 'utf8');
+  const ubSrc = fs.readFileSync(USAGE_BILLING_SRC_PATH, 'utf8');
+  const mPct = qaSrc.match(/const pct = n => \{[\s\S]*?\n  \};/);
+  const mCompactPct = qaSrc.match(/const compactPct = n => \{[\s\S]*?\n  \};/);
+  const mCompactToken = qaSrc.match(/const compactToken = n => \{[\s\S]*?\n  \};/);
+  const mUbCompact = ubSrc.match(/const compactTokens = n => \{[\s\S]*?\n  \};/);
+  assert.ok(mPct && mCompactPct && mCompactToken && mUbCompact, 'formatters must exist');
+  const fmt = vm.runInNewContext(`(() => {
+    const st = { lang: 'en' };
+    const isolate = s => s;
+    const amount = n => Number(n).toLocaleString('en', { maximumFractionDigits: 2 });
+    ${mPct[0]}
+    ${mCompactPct[0]}
+    ${mCompactToken[0]}
+    ${mUbCompact[0]}
+    return { pct, compactPct, compactToken, compactTokens };
+  })()`);
+  assert.equal(fmt.pct(0), '0%');
+  assert.equal(fmt.pct(-1e-11), '0%');
+  assert.equal(fmt.pct(1e-7), '<0.01%', '极微非零值不得输出科学计数法 1e-7%');
+  assert.equal(fmt.pct(0.0034), '0.0034%');
+  assert.equal(fmt.compactPct(0.0034), '0.0034%', 'compactPct 不得把非零 0.0034% 误抹成 0%');
+  assert.equal(fmt.compactPct(1e-7), '<0.01%');
+  for (const fn of [fmt.compactToken, fmt.compactTokens]) {
+    assert.equal(fn(999_949), '999.9K');
+    assert.equal(fn(999_999), '1M', '999,999 必须正确进位为 1M 而非 1000K');
+    assert.equal(fn(999_999_999), '1B', '999,999,999 必须正确进位为 1B 而非 1000M');
+    assert.equal(fn(999_999_999_999), '1T', '999,999,999,999 必须正确进位为 1T 而非 1000B');
+  }
 });
 
 test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左起锚定、折线纯悬停无蓝框、紧凑 M 与 2 位小数精度', async (t) => {
@@ -367,6 +400,17 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
       await waitMs(50);
       const visibleAfterLeave = tip.classList.contains('is-visible');
 
+      // 键盘聚焦时鼠标移出不得误关键盘浮窗，按 Escape 后应立即收起
+      const hit1 = document.querySelector('[data-qa-inspect="1"]');
+      hit1.focus();
+      await waitMs(40);
+      stage.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      await waitMs(40);
+      const kbVisibleAfterMouseLeave = tip.classList.contains('is-visible');
+      hit1.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await waitMs(40);
+      const kbVisibleAfterEsc = tip.classList.contains('is-visible');
+
       // 切到跨日趋势验证 2026-12-19 的大数字全部转为紧凑 M 单位且原精确值留在 title
       document.querySelector('[data-qa-mode="trend"]').click();
       await waitMs(50);
@@ -400,6 +444,10 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
       const cum4HoverActive = hoverBar?.textContent?.trim() || '';
       firstPareto?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
       const cum4HoverRestored = hoverBar?.textContent?.trim() || '';
+      firstPareto?.dispatchEvent(new FocusEvent('focus', { bubbles: false }));
+      const cum4FocusActive = hoverBar?.textContent?.trim() || '';
+      firstPareto?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+      const cum4BlurRestored = hoverBar?.textContent?.trim() || '';
 
       // E. 账单中心真实 DOM 挂载校验：大额 Token 使用紧凑 M 单位，原精确整数留在 title
       const ubHost = document.getElementById('ub-mount');
@@ -448,6 +496,8 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
         hit2Outline,
         hoverAfterClick,
         visibleAfterLeave,
+        kbVisibleAfterMouseLeave,
+        kbVisibleAfterEsc,
         trendTitle,
         trendReadings,
         trendTotal,
@@ -456,6 +506,8 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
         cum4DefaultHover,
         cum4HoverActive,
         cum4HoverRestored,
+        cum4FocusActive,
+        cum4BlurRestored,
         ubHtml
       };
     })()`);
@@ -487,6 +539,8 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
     assert.equal(res.hit2Outline, 'none', '叠加全局 ui-feedback.js 样式后折线热区仍零焦点方框');
     assert.equal(res.hoverAfterClick.title, '00–06', '点击后移动鼠标必须立即追随，不得被上一次点击锁死');
     assert.equal(res.visibleAfterLeave, false, '鼠标离开图表区域后悬浮卡应自动收起');
+    assert.equal(res.kbVisibleAfterMouseLeave, true, '键盘聚焦浏览时鼠标移出图表不得误关键盘悬浮卡');
+    assert.equal(res.kbVisibleAfterEsc, false, '按 Escape 后键盘悬浮卡应立即收起');
 
     // 5. 同日对比与跨日趋势大额 Token 统一 M 单位，精确长数字放 title
     const yestRight = res.hoverRight.readings.find(r => r.id === 'yesterday');
@@ -495,18 +549,21 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
     assert.match(yestRight.title, /90,451,444/, '精确整数应保留在 title 中');
 
     assert.equal(res.trendTitle, '2026-12-19');
+    assert.ok(res.trendReadings.some(r => /1M$/.test(r.text)), '999,999 边界应正确进位为 1M 而非 1000K');
     assert.ok(res.trendReadings.some(r => /1\.93M$/.test(r.text)), '1,925,371 应显示为 1.93M');
     assert.ok(res.trendReadings.some(r => /207\.57M$/.test(r.text)), '207,567,721 应显示为 207.57M');
     assert.ok(res.trendReadings.some(r => /411\.73M$/.test(r.text)), '411,733,531 应显示为 411.73M');
-    assert.match(res.trendTotal.text, /621\.23M$/, '621,226,623 合计应显示为 621.23M，实得: ' + res.trendTotal.text);
-    assert.match(res.trendTotal.title, /621,226,623/, '合计精确值应保留在 title 中');
+    assert.match(res.trendTotal.text, /622\.23M$/, '622,226,622 合计应显示为 622.23M，实得: ' + res.trendTotal.text);
+    assert.match(res.trendTotal.title, /622,226,622/, '合计精确值应保留在 title 中');
 
-    // 6. 周额度副标题去模型/缓存字样 & cum_4 轻量 hover 预览
+    // 6. 周额度副标题去模型/缓存字样 & cum_4 轻量 hover/focus 预览
     assert.doesNotMatch(res.cum3Desc, /模型|缓存/, '周额度 cum_3 副标题不应提及模型或缓存: ' + res.cum3Desc);
     assert.doesNotMatch(res.cum4Desc, /4\s*档/, '周额度 cum_4 副标题不应误标 4 档: ' + res.cum4Desc);
     assert.notEqual(res.cum4HoverActive, res.cum4DefaultHover, 'cum_4 悬停应即时更新底部预览栏');
     assert.doesNotMatch(res.cum4HoverActive, /\.\d{3,}%/, 'cum_4 预览栏百分比不应出现 3 位以上小数');
     assert.equal(res.cum4HoverRestored, res.cum4DefaultHover, 'cum_4 移出后应恢复默认提示');
+    assert.equal(res.cum4FocusActive, res.cum4HoverActive, 'cum_4 键盘 focus 应与 hover 对等更新预览栏');
+    assert.equal(res.cum4BlurRestored, res.cum4DefaultHover, 'cum_4 失焦后应恢复默认提示');
 
     // 7. 账单中心真实 DOM 大额 Token 统一 M 单位，精确值保留在 title
     assert.match(res.ubHtml, /90\.45M Token/, '账单中心大额 Token 应使用 M 单位显示');

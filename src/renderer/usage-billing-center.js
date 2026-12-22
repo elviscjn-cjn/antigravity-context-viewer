@@ -34,9 +34,9 @@ function createUsageBillingCenter(deps) {
     const num = Number(n);
     if (!Number.isFinite(num)) return '0';
     const abs = Math.abs(num);
-    if (abs >= 1e12) return Number((num / 1e12).toFixed(2)) + 'T';
-    if (abs >= 1e9) return Number((num / 1e9).toFixed(2)) + 'B';
-    if (abs >= 1e6) return Number((num / 1e6).toFixed(2)) + 'M';
+    if (abs >= 999_995_000_000) return Number((num / 1e12).toFixed(2)) + 'T';
+    if (abs >= 999_995_000) return Number((num / 1e9).toFixed(2)) + 'B';
+    if (abs >= 999_950) return Number((num / 1e6).toFixed(2)) + 'M';
     if (abs >= 1e3) return Number((num / 1e3).toFixed(1)) + 'K';
     return amount(num);
   };
@@ -1254,7 +1254,7 @@ function createUsageBillingCenter(deps) {
       errEl.hidden = !s.error;
       errEl.textContent = s.error ? tr('error') : '';
     };
-    const stats = a => compactTokens(a.tokens) + ' Token · ' + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
+    const stats = a => `<span title="${esc(amount(a.tokens))} Token">${compactTokens(a.tokens)} Token</span> · ` + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
     const groupLabel = g => tr(g === 'source' ? 'source' : g);
     const isUnstartedFull = w => !w.shared && w.fullUnstarted === true;
     function capHintFor(poolKey) {
