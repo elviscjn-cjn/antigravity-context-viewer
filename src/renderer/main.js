@@ -3771,6 +3771,7 @@
   const NATIVE_HOT_UPDATE_HANDOFF_KEY = 'ag_meter_pending_native_hot_update_v1';
   const NATIVE_HOT_UPDATE_HANDOFF_TTL_MS = 10 * 60 * 1000;
   let pendingNativeHotReloadToastVer = null;
+  let nativeHotReloadHandoffActive = false;
 
   const METER_RENDERER_VERSION = typeof METER_VERSION !== 'undefined' ? METER_VERSION : '0.9.0-beta.1';
   // 原生插件在线更新触发 Sidecar 与主窗口热重注后，新版渲染层通过短时 sessionStorage 交接键识别本次热更新并自动转入已生效态
@@ -3786,6 +3787,7 @@
         sessionStorage.removeItem(NATIVE_HOT_UPDATE_HANDOFF_KEY);
       } else if (normCurVer && normHandoffVer && normCurVer === normHandoffVer) {
         sessionStorage.removeItem(NATIVE_HOT_UPDATE_HANDOFF_KEY);
+        nativeHotReloadHandoffActive = true;
         updateTargetVersion = handoffTarget;
         updateActivatedTarget = true;
         lastApplyUpdateResult = {
@@ -44552,6 +44554,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         cachedLatestRelease = res;
         updateTargetVersion = res.latestVersion;
         updateActivatedTarget = false;
+        nativeHotReloadHandoffActive = false;
         recomputeStrictUpdateState();
         syncHostSettingsUi();
         const nextDisplayVer = formatDisplayVersion(res.latestVersion);
@@ -44583,7 +44586,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else if (res.livePendingReload) {
           updateTargetVersion = res.stagedVersion || res.latestVersion || effectiveCurrent;
         }
-        const strictState = recomputeStrictUpdateState();
+        let strictState = recomputeStrictUpdateState();
+        if (manual && !needsDiskRestart && !needsNativeReload && !res.livePendingReload && strictState.stage === 'active') {
+          updateActivatedTarget = false;
+          nativeHotReloadHandoffActive = false;
+          lastApplyUpdateResult = null;
+          updateTargetVersion = null;
+          pendingUpdateRestart = false;
+          pendingNativeHotReloadToastVer = null;
+          strictState = recomputeStrictUpdateState();
+        }
         syncHostSettingsUi();
         if (titleEl) {
           titleEl.textContent = strictState.stage === 'downloaded'
@@ -74031,13 +74043,19 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (!saved || typeof saved !== 'object' || state.disposed || state.pluginSuspended) return;
     if (saved.updateState && typeof saved.updateState === 'object') {
       const us = saved.updateState;
-      if (us.targetVersion) updateTargetVersion = us.targetVersion;
-      updateActivatedTarget = Boolean(us.activatedTarget);
-      updateActionPhase = us.actionPhase === 'error' ? 'error' : 'idle';
-      if (us.checkResult) lastCheckUpdateResult = us.checkResult;
-      if (us.applyResult) lastApplyUpdateResult = us.applyResult;
-      if (us.lastError) lastUpdateError = us.lastError;
+      const preserveNativeHandoff = Boolean(nativeHotReloadHandoffActive && updateActivatedTarget);
+      if (us.targetVersion && (!preserveNativeHandoff || !updateTargetVersion)) {
+        updateTargetVersion = us.targetVersion;
+      }
+      updateActivatedTarget = Boolean(us.activatedTarget || preserveNativeHandoff);
+      updateActionPhase = (!preserveNativeHandoff && us.actionPhase === 'error') ? 'error' : 'idle';
+      if (us.checkResult && !preserveNativeHandoff) lastCheckUpdateResult = us.checkResult;
+      if (us.applyResult && (!preserveNativeHandoff || !lastApplyUpdateResult)) {
+        lastApplyUpdateResult = us.applyResult;
+      }
+      if (us.lastError && !preserveNativeHandoff) lastUpdateError = us.lastError;
       const strict = recomputeStrictUpdateState();
+      if (strict.stage === 'active') updateActivatedTarget = true;
       pendingUpdateRestart = strict.stage === 'pending_restart';
       syncPopoverByStrictStage(strict, { liveInjected: Boolean(lastApplyUpdateResult?.liveInjected) });
       syncHostSettingsUi();

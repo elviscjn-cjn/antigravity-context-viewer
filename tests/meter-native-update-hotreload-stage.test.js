@@ -293,15 +293,30 @@ test('4. 真实 Headless Chromium：原生插件热重注新版渲染层后通�
 
   const out = await cdp.evaluate(`(async () => {
     await new Promise((r) => setTimeout(r, 500));
+    window.__AGContextMeter.applyInheritedHotReloadStateForTest?.({
+      updateState: {
+        targetVersion: ${JSON.stringify(ver)},
+        activatedTarget: false,
+        actionPhase: 'idle'
+      }
+    });
+    await window.__AGContextMeter.checkUpdate?.(false);
     const strict = window.__AGContextMeter.getStrictUpdateState?.() || null;
     const sr = document.getElementById('ag-context-meter').shadowRoot;
+    const popTitleAfterAuto = sr.getElementById('up-pop-title')?.textContent || '';
     const popStatus = sr.getElementById('up-pop-status')?.textContent || '';
     const popBody = sr.getElementById('up-pop-body')?.textContent || '';
+    await window.__AGContextMeter.checkUpdate?.(true);
+    const strictAfterManual = window.__AGContextMeter.getStrictUpdateState?.() || null;
+    const popTitleAfterManual = sr.getElementById('up-pop-title')?.textContent || '';
     return {
       handoffRemaining: sessionStorage.getItem('ag_meter_pending_native_hot_update_v1'),
       strict,
+      popTitleAfterAuto,
       popStatus,
-      popBody
+      popBody,
+      strictAfterManual,
+      popTitleAfterManual
     };
   })()`);
 
@@ -309,6 +324,9 @@ test('4. 真实 Headless Chromium：原生插件热重注新版渲染层后通�
   assert.equal(out.strict?.stage, 'active', `前后端均对齐 ${ver} 后应自动切为 active，实测=${JSON.stringify(out.strict)}`);
   assert.equal(out.strict?.activeConfirmed, true);
   assert.equal(out.strict?.nativePluginUpdated, true);
+  assert.equal(out.popTitleAfterAuto, '更新已完成', '后台自动自检在热重载刚确认后应保留更新已完成提示');
   assert.match(out.popBody, /免重启热加载|hot-reloaded/i, `更新完成提示语应展示免重启热加载生效文案，实测=${out.popBody}`);
   assert.doesNotMatch(out.popBody, /免改盘更新目录|cli\.js live/, '不得出现过时的免改盘暂存提示');
+  assert.equal(out.strictAfterManual?.stage, 'latest', '用户随后再次手动检查更新且无新版本时应恢复为 latest');
+  assert.equal(out.popTitleAfterManual, '已是最新版本', '用户随后再次手动检查更新时应呈现已是最新版本');
 });
