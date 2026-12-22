@@ -67,6 +67,7 @@ const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/accounts-overview',
   '/get-settings',
   '/star-badge-status',
+  '/community-submit-status',
   '/modules-status',
   '/cloudcode-context-status',
   '/native-migration-status',
@@ -93,6 +94,13 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/save-settings',
   '/star-badge-status',
   '/star-badge-verify',
+  '/community-submit-status',
+  '/community-submit-issue',
+  '/community-submit-pr',
+  '/community-auth-start',
+  '/community-auth-poll',
+  '/community-auth-cancel',
+  '/community-auth-disconnect',
   '/modules-status',
   '/toggle-module',
   '/test-proxy',
@@ -953,6 +961,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       const hasSavedOverrides = savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides) && Object.keys(savedOverrides).length > 0;
       bootRestoreTask = cloudCodeProxy.startBootRestore({
         overrides: !savedSettings?.cloudCodeContextProxyEnabled ? {} : hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
+        autoRebind: savedSettings?.cloudCodeContextAutoRebind === true,
         syncLs: true,
         rpcOptions: { connectOptions: { useSidecarEnv: true } },
         ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
@@ -976,16 +985,33 @@ export async function bootNativeSidecarRuntime(options = {}) {
     } catch { }
   }
 
+  const shouldKeepCloudCodeProxyBound = () => {
+    if (modelsEnabled) return true;
+    try {
+      return Boolean(cloudCodeProxy.getStatus?.()?.enabled);
+    } catch {
+      return false;
+    }
+  };
+
+  const ensureCloudCodeProxyBoundIfActive = () => {
+    if ((isTestMode && options.enableCloudCodeEnsureForTest !== true) || shuttingDown) return;
+    if (!shouldKeepCloudCodeProxyBound()) return;
+    if (typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
+      void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
+    }
+  };
+
   async function runDualModePollCycle() {
     if (shuttingDown || pollBusy) return;
     runtimeState.lastPollAt = Date.now();
-    if (runtimeState.mountMode !== 'dual') {
-      runtimeState.cdpConnected = false;
-      runtimeState.injectedWindowCount = 0;
-      return;
-    }
     pollBusy = true;
     try {
+      if (runtimeState.mountMode !== 'dual') {
+        runtimeState.cdpConnected = false;
+        runtimeState.injectedWindowCount = 0;
+        return;
+      }
       const cdpSnap = await inspectLiveCdpState(
         options.cdpPort ? { port: options.cdpPort, strictPort: true } : {}
       );
@@ -1077,9 +1103,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       runtimeState.cdpConnected = false;
       runtimeState.lastInjectError = err?.message || 'cdp_unavailable';
     } finally {
-      if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
-        void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
-      }
+      ensureCloudCodeProxyBoundIfActive();
       pollBusy = false;
     }
   }
@@ -1207,14 +1231,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
       };
     };
 
+    ensureCloudCodeProxyBoundIfActive();
     if (force) {
-      if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
-        void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
-      }
       return await assembleSnapshot();
-    }
-    if (!isTestMode && !shuttingDown && modelsEnabled && typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
-      void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
     }
     return await readCache.run(`snapshot:${convId || ''}`, assembleSnapshot, {
       ttlMs: readSingleFlightWindowMs,
@@ -1258,6 +1277,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
             await cloudCodeProxy.applyConfig?.({
               enabled: true,
               overrides: current.overrides || {},
+              autoRebind: Boolean(getPluginSettings()?.cloudCodeContextAutoRebind),
               syncLs: true,
               skipProbe: true,
               rpcOptions: { connectOptions: { useSidecarEnv: true } }
@@ -1343,6 +1363,27 @@ export async function bootNativeSidecarRuntime(options = {}) {
         clearSnapshotSubCache();
       }
     }
+    if (pathname === '/api/community-submit-status' || pathname === '/community-submit-status') {
+      return await embeddedHost.invokeLocal('/community-submit-status', payload || {});
+    }
+    if (pathname === '/api/community-submit-issue' || pathname === '/community-submit-issue') {
+      return await embeddedHost.invokeLocal('/community-submit-issue', payload || {});
+    }
+    if (pathname === '/api/community-submit-pr' || pathname === '/community-submit-pr') {
+      return await embeddedHost.invokeLocal('/community-submit-pr', payload || {});
+    }
+    if (pathname === '/api/community-auth-start' || pathname === '/community-auth-start') {
+      return await embeddedHost.invokeLocal('/community-auth-start', payload || {});
+    }
+    if (pathname === '/api/community-auth-poll' || pathname === '/community-auth-poll') {
+      return await embeddedHost.invokeLocal('/community-auth-poll', payload || {});
+    }
+    if (pathname === '/api/community-auth-cancel' || pathname === '/community-auth-cancel') {
+      return await embeddedHost.invokeLocal('/community-auth-cancel', payload || {});
+    }
+    if (pathname === '/api/community-auth-disconnect' || pathname === '/community-auth-disconnect') {
+      return await embeddedHost.invokeLocal('/community-auth-disconnect', payload || {});
+    }
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
@@ -1364,12 +1405,17 @@ export async function bootNativeSidecarRuntime(options = {}) {
           }
         );
       }
-      const isWriteRoute = !isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync/i.test(route);
-      if (isWriteRoute) clearSnapshotSubCache();
+      if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth/i.test(route)) {
+        clearSnapshotSubCache();
+      } else if (!isReadOnlyRoute) {
+        clearSnapshotSubCache();
+      }
       try {
         return await embeddedHost.invokeLocal(route, body);
       } finally {
-        if (isWriteRoute) clearSnapshotSubCache();
+        if (!isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth/i.test(route)) {
+          clearSnapshotSubCache();
+        }
       }
     }
     if (pathname === '/api/mount-mode') {
@@ -1431,7 +1477,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
     sidecarApp.api('/api/health', (data) => dispatchPanelApi('/api/health', data), 'GET');
     sidecarApp.api('/api/star-badge-status', (data) => dispatchPanelApi('/api/star-badge-status', data), 'GET');
     sidecarApp.api('/star-badge-status', (data) => dispatchPanelApi('/star-badge-status', data), 'GET');
-    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
+    sidecarApp.api('/api/community-submit-status', (data) => dispatchPanelApi('/api/community-submit-status', data), 'GET');
+    sidecarApp.api('/community-submit-status', (data) => dispatchPanelApi('/community-submit-status', data), 'GET');
+    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify', '/api/community-submit-status', '/api/community-submit-issue', '/api/community-submit-pr', '/community-submit-status', '/community-submit-issue', '/community-submit-pr', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
       sidecarApp.api(apiPath, (data) => dispatchPanelApi(apiPath, data), 'POST');
     }
     await sidecarApp.run();
@@ -1499,7 +1547,11 @@ export async function bootNativeSidecarRuntime(options = {}) {
         res.end(`window.__ANTIGRAVITY_SIDECAR_CONFIG__ = { token: ${JSON.stringify(standaloneToken)} };\nwindow.sidecar = window.sidecar || { conversationId: "" };`);
         return;
       }
-      const isDirectStarBadgeRoute = parsed.pathname === '/star-badge-status' || parsed.pathname === '/star-badge-verify';
+      const isDirectStarBadgeRoute = parsed.pathname === '/star-badge-status'
+        || parsed.pathname === '/star-badge-verify'
+        || parsed.pathname === '/community-submit-status'
+        || parsed.pathname === '/community-submit-issue'
+        || parsed.pathname === '/community-submit-pr';
       if (parsed.pathname.startsWith('/api/') || isDirectStarBadgeRoute) {
         // 仅允许通过自定义请求头鉴权，不接受通过 URL Query 传参触发写操作
         const providedToken = String(req.headers['x-sidecar-token'] || '');
@@ -1512,6 +1564,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
           parsed.pathname === '/api/health'
           || parsed.pathname === '/api/star-badge-status'
           || parsed.pathname === '/star-badge-status'
+          || parsed.pathname === '/api/community-submit-status'
+          || parsed.pathname === '/community-submit-status'
         );
         if (!isReadOnlyGetAllowed && req.method !== 'POST') {
           res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Allow': 'POST' });
@@ -1683,7 +1737,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       clearSnapshotSubCache();
       verifiedPageMap.clear();
       removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
-      try { await cloudCodeProxy.stop({ restoreUpstream: true }); } catch { }
+      try { await cloudCodeProxy.stop({ restoreUpstream: true, rpcOptions: { connectOptions: { useSidecarEnv: true } } }); } catch { }
       if (disposeWindows && !isTestMode) {
         await disposeInjectedMainWindows();
       }

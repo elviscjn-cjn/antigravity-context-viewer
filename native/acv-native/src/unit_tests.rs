@@ -259,3 +259,106 @@ fn test_constant_sets_match_python_source() {
     let rs_sr: HashSet<String> = SENSITIVE_ROOTS.iter().map(|s| s.to_string()).collect();
     assert_eq!(rs_sr, expected_sr);
 }
+
+#[test]
+fn test_session_digest_cli_and_streaming_boundaries() {
+    use crate::cli::{parse_args, Command};
+    use crate::digest::{scan_reader, scan_session_file, DEFAULT_TAIL_LINES, MAX_TAIL_LINES};
+    use std::io::Cursor;
+
+    // CLI 解析覆盖默认值、显式参数、= 语法与上限夹紧
+    assert_eq!(
+        parse_args(vec![
+            "acv-native".into(),
+            "session-digest".into(),
+            "--file".into(),
+            "C:\\tmp\\t.jsonl".into(),
+        ]),
+        Command::SessionDigest {
+            file: Some("C:\\tmp\\t.jsonl".into()),
+            tail_lines: DEFAULT_TAIL_LINES,
+        }
+    );
+    assert_eq!(
+        parse_args(vec![
+            "acv-native".into(),
+            "session-digest".into(),
+            "--file=C:\\tmp\\a.jsonl".into(),
+            "--tail-lines=999".into(),
+        ]),
+        Command::SessionDigest {
+            file: Some("C:\\tmp\\a.jsonl".into()),
+            tail_lines: MAX_TAIL_LINES,
+        }
+    );
+    assert_eq!(
+        parse_args(vec![
+            "acv-native".into(),
+            "session-digest".into(),
+            "--file".into(),
+            "C:\\tmp\\a.jsonl".into(),
+            "--tail-lines".into(),
+            "0".into(),
+        ]),
+        Command::SessionDigest {
+            file: Some("C:\\tmp\\a.jsonl".into()),
+            tail_lines: 0,
+        }
+    );
+
+    // 空输入
+    let empty = scan_reader(Cursor::new(b""), 32).unwrap();
+    assert_eq!(empty.file_bytes, 0);
+    assert_eq!(empty.total_lines, 0);
+    assert_eq!(empty.non_empty_lines, 0);
+    assert!(empty.tail_offsets.is_empty());
+
+    // 多字节 UTF-8 + CRLF/LF 混排 + 空行 + 压缩/工具/子代理标记 + 跨 64KB 块边界模式
+    let pad = "中".repeat(21842); // 65526 字节，让 <CONTEXT_SUMMARY> 刚好跨 64KB 块边界
+    let l1 = format!(r#"{{"msg":"{}<CONTEXT_SUMMARY>压缩完成"}}"#, pad);
+    let l2 = r#"{"type":"context_compaction","state":"compacted","toolCalls":[{"toolName":"read_file"}]}"#;
+    let l3 = r#"{"toolName":"invoke_subagent","note":"触发子代理"}"#;
+    let l4 = r#"{"msg":"末尾无换行多字节中文🚀"}"#;
+    let payload = format!("{}\r\n   \t \n{}\n{}\r\n{}", l1, l2, l3, l4);
+    let bytes = payload.as_bytes();
+
+    let d = scan_reader(Cursor::new(bytes), 2).unwrap();
+    assert_eq!(d.file_bytes, bytes.len() as u64);
+    assert_eq!(d.total_lines, 5);
+    assert_eq!(d.non_empty_lines, 4);
+    assert_eq!(d.compaction_count, 2);
+    assert_eq!(d.tool_call_count, 2);
+    assert_eq!(d.subagent_count, 1);
+    assert_eq!(d.tail_offsets.len(), 2);
+
+    let [s0, e0] = d.tail_offsets[0];
+    let [s1, e1] = d.tail_offsets[1];
+    assert_eq!(std::str::from_utf8(&bytes[s0 as usize..e0 as usize]).unwrap(), l3);
+    assert_eq!(std::str::from_utf8(&bytes[s1 as usize..e1 as usize]).unwrap(), l4);
+
+    // fsguard 拒绝非法路径、不存在文件与目录
+    assert_eq!(scan_session_file("", 8).unwrap_err(), "invalid_path");
+    assert_eq!(scan_session_file("relative/t.jsonl", 8).unwrap_err(), "invalid_path");
+    assert_eq!(scan_session_file("C:\\tmp\\NUL", 8).unwrap_err(), "invalid_path");
+    let tmp_dir = std::env::temp_dir();
+    let dir_str = tmp_dir.to_string_lossy().to_string();
+    assert_eq!(scan_session_file(&dir_str, 8).unwrap_err(), "is_directory");
+    let missing = tmp_dir.join(format!("acv_missing_digest_{}.jsonl", std::process::id()));
+    assert_eq!(
+        scan_session_file(&missing.to_string_lossy(), 8).unwrap_err(),
+        "file_not_found"
+    );
+
+    // 真实临时文件扫描验证
+    let sample_file = tmp_dir.join(format!("acv_digest_ok_{}.jsonl", std::process::id()));
+    fs::write(&sample_file, bytes).unwrap();
+    let from_file = scan_session_file(&sample_file.to_string_lossy(), 4).unwrap();
+    let _ = fs::remove_file(&sample_file);
+    assert_eq!(from_file.file_bytes, d.file_bytes);
+    assert_eq!(from_file.total_lines, d.total_lines);
+    assert_eq!(from_file.non_empty_lines, d.non_empty_lines);
+    assert_eq!(from_file.compaction_count, d.compaction_count);
+    assert_eq!(from_file.tool_call_count, d.tool_call_count);
+    assert_eq!(from_file.subagent_count, d.subagent_count);
+    assert_eq!(from_file.tail_offsets.len(), 4);
+}

@@ -728,6 +728,32 @@ test('#351: large safe integer cutoffs round-trip without losing a token in the 
 });
 
 test('#351: a hidden classic grid opens on recent days and retains a manual scroll position', () => {
+  // 1. Trailing >1-year window: recent days sit at the right edge (scrollLeft === scrollWidth)
+  const hTrailing = createHeatmapVmHarness();
+  let resizeTrailing;
+  hTrailing.sb.ResizeObserver = class {
+    constructor(callback) { resizeTrailing = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  const mountT = hTrailing.doc.createElement('div');
+  hTrailing.doc.body.appendChild(mountT);
+  const ctrlT = hTrailing.win.renderProfileHeatmapInto(mountT, {
+    firstUseDate: '2025-11-01', todayStr: '2026-12-10',
+    dailyMap: { '2025-11-01': { total: 80e6 }, '2026-12-10': { total: 120e6 } }
+  }, { firstUseDate: '2025-11-01', todayStr: '2026-12-10', lang: 'en' });
+  const gridT = () => mountT.querySelector('[data-om-v-classic-scroll]');
+  gridT().scrollLeft = 0;
+  gridT().scrollWidth = 680;
+  resizeTrailing();
+  assert.equal(gridT().scrollLeft, 680, 'trailing >1-year classic grid must scroll to right edge for recent days');
+  gridT().scrollLeft = 115;
+  resizeTrailing();
+  ctrlT.setHeatThresholdConfig({ mode: 'absolute' });
+  assert.equal(gridT().scrollLeft, 115, 'trailing classic grid must retain manual scroll across mode switches');
+  ctrlT.destroy();
+
+  // 2. Left-aligned first-year window (short history): opens at 0 so active left-side days stay visible
   const h = createHeatmapVmHarness();
   let resize;
   h.sb.ResizeObserver = class {
@@ -738,14 +764,38 @@ test('#351: a hidden classic grid opens on recent days and retains a manual scro
   const { q, ctrl } = openChart(h);
   const grid = () => q('[data-om-v-classic-scroll]');
   grid().scrollLeft = 0;
+  grid().clientWidth = 360;
   grid().scrollWidth = 680;
   resize();
-  assert.equal(grid().scrollLeft, 680);
+  assert.equal(grid().scrollLeft, 0, 'new-user left-aligned classic grid must stay at 0 rather than scrolling into future blanks');
   grid().scrollLeft = 115;
   resize();
   ctrl.setHeatThresholdConfig({ mode: 'absolute' });
-  assert.equal(grid().scrollLeft, 115);
+  assert.equal(grid().scrollLeft, 115, 'left-aligned classic grid must retain manual scroll position');
   ctrl.destroy();
+
+  // 3. Mid-year (9 months) narrow viewport: scrolls just enough to keep today inside the viewport without future blanks
+  const hMid = createHeatmapVmHarness();
+  let resizeMid;
+  hMid.sb.ResizeObserver = class {
+    constructor(callback) { resizeMid = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  const mountM = hMid.doc.createElement('div');
+  hMid.doc.body.appendChild(mountM);
+  const ctrlM = hMid.win.renderProfileHeatmapInto(mountM, {
+    firstUseDate: '2026-03-01', todayStr: '2026-12-10',
+    dailyMap: { '2026-03-01': { total: 50e6 }, '2026-12-10': { total: 200e6 } }
+  }, { firstUseDate: '2026-03-01', todayStr: '2026-12-10', lang: 'en' });
+  const gridM = () => mountM.querySelector('[data-om-v-classic-scroll]');
+  gridM().scrollLeft = 0;
+  gridM().clientWidth = 360;
+  gridM().scrollWidth = 680;
+  resizeMid();
+  assert.ok(gridM().scrollLeft > 100 && gridM().scrollLeft < 320,
+    `9-month narrow classic grid should bring today into view without trailing future blanks (got ${gridM().scrollLeft})`);
+  ctrlM.destroy();
 });
 
 test('#351: daily_1 (19W + 90d microbars) and daily_2 (4-month Bento) follow exact cutoffs, live draft preview and palette sync', () => {

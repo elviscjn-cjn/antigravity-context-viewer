@@ -1188,7 +1188,7 @@ test('界面状态 5.6：在线更新完成后再次检查更新呈现已是最�
   await h.flush();
 
   const escapedVer = currentVer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  assert.equal(titleEl.textContent, '✅ 已是最新版本');
+  assert.equal(titleEl.textContent, '已是最新版本');
   assert.match(verEl.textContent, new RegExp(`v?${escapedVer}.*已是最新`));
   assert.equal(applyBtn.style.display, 'none');
   assert.equal(applyBtn.disabled, true);
@@ -1541,14 +1541,22 @@ test('专项复核 5：改写中断与失败恢复机制（快照原子回退保
     const beforeSha = sha256(fs.readFileSync(targetAsar));
 
     const origCopy = fs.copyFileSync;
+    const origRename = fs.renameSync;
     let didThrow = false;
     try {
-      fs.copyFileSync = (src, dest) => {
+      const failWrite = (dest) => {
         if (dest === targetAsar && !didThrow) {
           didThrow = true;
           throw new Error('Simulated disk full or I/O failure during file write');
         }
+      };
+      fs.copyFileSync = (src, dest) => {
+        failWrite(dest);
         return origCopy(src, dest);
+      };
+      fs.renameSync = (src, dest) => {
+        failWrite(dest);
+        return origRename(src, dest);
       };
 
       await assert.rejects(
@@ -1559,6 +1567,7 @@ test('专项复核 5：改写中断与失败恢复机制（快照原子回退保
       assert.equal(sha256(fs.readFileSync(targetAsar)), beforeSha, '异常中断后目标文件必须完整还原无损坏');
     } finally {
       fs.copyFileSync = origCopy;
+      fs.renameSync = origRename;
     }
   } finally {
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
@@ -1796,16 +1805,23 @@ test('专项复核 11：restore 原位卸载写入目标时发生 I/O 异常时�
 
     const beforeRestoreSha = sha256(fs.readFileSync(targetAsar));
 
-    // Mock: 模拟在将原位清洗后的文件写回目标时抛出 I/O 错误
+    // Mock: 模拟在将原位清洗后的文件写回目标时抛出 I/O 错误（兼容 renameSync 与 copyFileSync 两种替换路径）
     const origCopy = fs.copyFileSync;
+    const origRename = fs.renameSync;
     let didThrow = false;
-    fs.copyFileSync = (src, dest) => {
+    const failRestoreWrite = (dest) => {
       if (dest === targetAsar && !didThrow) {
         didThrow = true;
-        // 模拟文件被截断/破坏时抛出异常
         throw new Error('Simulated disk full or I/O failure while writing restored ASAR');
       }
+    };
+    fs.copyFileSync = (src, dest) => {
+      failRestoreWrite(dest);
       return origCopy(src, dest);
+    };
+    fs.renameSync = (src, dest) => {
+      failRestoreWrite(dest);
+      return origRename(src, dest);
     };
 
     try {
@@ -1819,6 +1835,7 @@ test('专项复核 11：restore 原位卸载写入目标时发生 I/O 异常时�
       assert.equal(afterRestoreSha, beforeRestoreSha, '原位卸载写入失败后目标文件必须完整恢复为改写前快照状态');
     } finally {
       fs.copyFileSync = origCopy;
+      fs.renameSync = origRename;
     }
   } finally {
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;

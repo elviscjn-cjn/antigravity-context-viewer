@@ -3632,6 +3632,8 @@
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 13px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       user-select: text;
     }
     #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-bottom {
@@ -3649,6 +3651,8 @@
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 13px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       user-select: text;
     }
     [data-ag-compact-overview="true"][data-ag-ov-has-tail="false"] > #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-bottom {
@@ -3778,6 +3782,7 @@
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
       line-height: 1.42;
+      -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       user-select: text;
@@ -6004,6 +6009,8 @@
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 11.5px;
       line-height: 1.2;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       font-variant-numeric: tabular-nums;
       -webkit-app-region: no-drag;
       user-select: none;
@@ -6100,8 +6107,11 @@
   `;
 
   const OVERVIEW_MODE_TOGGLE_CSS = `
-    #${OVERVIEW_MODE_TOGGLE_ID} {
-      appearance: none;
+    #${OVERVIEW_MODE_TOGGLE_ID},
+    #${OVERVIEW_MODE_TOGGLE_ID}:focus,
+    #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible,
+    #${OVERVIEW_MODE_TOGGLE_ID}:active {
+      appearance: none !important;
       position: relative;
       display: inline-flex;
       align-items: center;
@@ -6111,9 +6121,12 @@
       padding: 0;
       margin-right: 4px;
       border-radius: 7px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--muted-foreground, #b4b4bd);
+      border: none !important;
+      border-color: transparent !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      color: rgba(228, 228, 231, 0.82) !important;
       cursor: pointer;
       flex: 0 0 auto;
       flex-shrink: 0;
@@ -6121,82 +6134,82 @@
       align-self: center;
       vertical-align: middle;
       box-sizing: border-box;
-      outline: none;
+      outline: none !important;
+      box-shadow: none !important;
+      -webkit-tap-highlight-color: transparent !important;
       -webkit-app-region: no-drag;
       user-select: none;
-      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease, box-shadow 160ms ease;
+      transition: opacity 120ms ease, color 120ms ease, transform 120ms ease, background-color 120ms ease;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}::before,
+    #${OVERVIEW_MODE_TOGGLE_ID}::after {
+      display: none !important;
+      content: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
     }
     #${OVERVIEW_MODE_TOGGLE_ID} svg {
       display: block;
       width: 16px;
       height: 16px;
       flex-shrink: 0;
+      color: inherit !important;
       pointer-events: none;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}:hover,
-    #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible {
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--foreground, #f4f4f6);
-      border-color: rgba(255, 255, 255, 0.14);
+    #${OVERVIEW_MODE_TOGGLE_ID}:hover {
+      background: rgba(255, 255, 255, 0.06) !important;
+      background-color: rgba(255, 255, 255, 0.06) !important;
+      background-image: none !important;
+      color: rgba(244, 244, 245, 0.96) !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}:active {
       transform: scale(0.92);
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      color: rgba(228, 228, 231, 0.82) !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"] {
-      color: #52525b;
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"],
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus,
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible,
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active {
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
+      color: rgba(39, 39, 42, 0.80) !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible {
-      background: rgba(24, 24, 27, 0.07);
-      color: #18181b;
-      border-color: rgba(24, 24, 27, 0.14);
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover {
+      background: rgba(0, 0, 0, 0.05) !important;
+      background-color: rgba(0, 0, 0, 0.05) !important;
+      background-image: none !important;
+      color: rgba(24, 24, 27, 0.96) !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"] {
-      border-color: rgba(96, 165, 250, 0.42);
-      background: rgba(59, 130, 246, 0.16);
-      color: #7cb6ff;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"]:hover,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"]:focus-visible {
-      border-color: rgba(96, 165, 250, 0.62);
-      background: rgba(59, 130, 246, 0.24);
-      color: #a5ccff;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"] {
-      border-color: rgba(37, 99, 235, 0.36);
-      background: rgba(37, 99, 235, 0.11);
-      color: #2563eb;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"]:hover,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"]:focus-visible {
-      border-color: rgba(37, 99, 235, 0.54);
-      background: rgba(37, 99, 235, 0.17);
-      color: #1d4ed8;
-    }
-    @keyframes ag-omt-guide-ring {
-      0%, 100% {
-        box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.72), 0 0 0 6px rgba(59, 130, 246, 0.16);
-      }
-      50% {
-        box-shadow: 0 0 0 2.5px rgba(147, 197, 253, 0.92), 0 0 0 9px rgba(59, 130, 246, 0.28);
-      }
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-guide-highlight="true"] {
-      border-color: rgba(96, 165, 250, 0.85);
-      background: rgba(59, 130, 246, 0.2);
-      color: #93c5fd;
-      animation: ag-omt-guide-ring 1.9s ease-in-out infinite;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-guide-highlight="true"] {
-      border-color: rgba(37, 99, 235, 0.8);
-      background: rgba(37, 99, 235, 0.14);
-      color: #2563eb;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      #${OVERVIEW_MODE_TOGGLE_ID}[data-guide-highlight="true"] {
-        animation: none;
-        box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.8);
-      }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active {
+      transform: scale(0.92);
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      color: rgba(39, 39, 42, 0.80) !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
   `;
 
@@ -6216,6 +6229,8 @@
       background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #232429)));
       color: var(--ag-host-fg, #f3f4f6);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(96, 165, 250, 0.14);
       pointer-events: auto;
       user-select: none;
@@ -6801,6 +6816,11 @@
     let remountWatchTimer = null;
     let remountWatchDeferred = false;
     let pendingHiddenSync = false;
+    let autoOpenOverviewEnabled = opts.autoOpenOverview === true;
+    const manuallyClosedSessions = new Set();
+    let autoOpenAttemptedSessionKey = null;
+    let autoOpenCooldownUntil = 0;
+    let isAutoClickingOverviewToggle = false;
     let adjustingTailOrder = false;
     const remountBurstTimers = new Set();
     let remountBurstRaf = null;
@@ -7099,6 +7119,7 @@
       }
       const target = findOverviewMountTarget(doc);
       if (!target || !target.scrollContainer) {
+        maybeAutoOpenOverviewPanel();
         startRemountWatch();
         return false;
       }
@@ -7424,8 +7445,61 @@
       }
     }
 
+    function getAutoOpenSessionKey() {
+      const sid = String(lastContextModel?.sessionId || '').trim();
+      return sid || '__new_session__';
+    }
+
+    function markSessionManuallyClosed(sessKey) {
+      if (!sessKey) return;
+      manuallyClosedSessions.add(sessKey);
+      if (manuallyClosedSessions.size > 50) {
+        const oldest = manuallyClosedSessions.values().next().value;
+        if (oldest !== undefined) manuallyClosedSessions.delete(oldest);
+      }
+    }
+
+    function maybeAutoOpenOverviewPanel() {
+      if (disposed || !activeDesired || !doc) return false;
+      if (!autoOpenOverviewEnabled) return false;
+      if (isDocHidden(doc)) return false;
+      if (findOverviewMountTarget(doc)) return false;
+      const sessKey = getAutoOpenSessionKey();
+      if (manuallyClosedSessions.has(sessKey)) return false;
+      if (autoOpenAttemptedSessionKey === sessKey) return false;
+      const nowMs = Date.now();
+      if (nowMs < autoOpenCooldownUntil) return false;
+      const ovBtn = findOverviewToggleButton(doc);
+      if (!ovBtn || typeof ovBtn.click !== 'function') return false;
+      if (
+        ovBtn.getAttribute?.('aria-pressed') === 'true'
+        || ovBtn.getAttribute?.('aria-expanded') === 'true'
+      ) {
+        return false;
+      }
+      autoOpenAttemptedSessionKey = sessKey;
+      const cooldownMs = Number(opts.autoOpenCooldownMs) > 0 ? Number(opts.autoOpenCooldownMs) : 1200;
+      autoOpenCooldownUntil = nowMs + cooldownMs;
+      isAutoClickingOverviewToggle = true;
+      try {
+        ovBtn.click();
+      } finally {
+        isAutoClickingOverviewToggle = false;
+      }
+      scheduleFastRemountBurst();
+      return true;
+    }
+
+    function setAutoOpenOverview(enabled) {
+      autoOpenOverviewEnabled = Boolean(enabled);
+      if (autoOpenOverviewEnabled && activeDesired && !disposed) {
+        maybeAutoOpenOverviewPanel();
+      }
+    }
+
     function onDocClick(ev) {
       if (disposed || !activeDesired) return;
+      if (isAutoClickingOverviewToggle) return;
       const target = ev?.target;
       const btn = target?.closest?.('button, [role="button"]') || null;
       if (!btn) return;
@@ -7435,6 +7509,24 @@
         btn.getAttribute?.('data-testid') || '',
         btn.hasAttribute?.('data-overview-panel-toggle') ? 'data-overview-panel-toggle' : ''
       ].join(' ');
+      const isNativeOverviewToggle = btn.id !== OVERVIEW_MODE_TOGGLE_ID
+        && !btn.closest?.('#ag-compact-right-pane-root')
+        && /切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|toggle-overview-panel|data-overview-panel-toggle/i.test(meta);
+      const isOverviewInnerClose = Boolean(
+        btn.closest?.('[data-testid="overview-panel"]')
+        && !btn.closest?.('#ag-compact-right-pane-root')
+        && /\u5173\u95ed|\u95dc\u9589|close/i.test(meta)
+      );
+      if (isNativeOverviewToggle) {
+        const sessKey = getAutoOpenSessionKey();
+        if (findOverviewMountTarget(doc)) {
+          markSessionManuallyClosed(sessKey);
+        } else {
+          manuallyClosedSessions.delete(sessKey);
+        }
+      } else if (isOverviewInnerClose) {
+        markSessionManuallyClosed(getAutoOpenSessionKey());
+      }
       if (/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|toggle-overview-panel|data-overview-panel-toggle|概览|概覽|ag-overview-mode-toggle/i.test(meta)) {
         scheduleFastRemountBurst();
       }
@@ -7497,7 +7589,7 @@
       }
     }
 
-    function ensureRootMounted() {
+    function ensureRootMounted(mountOpts = {}) {
       if (disposed || !doc) return { mounted: false, reason: 'disposed' };
       const target = findOverviewMountTarget(doc);
       if (!target || !target.scrollContainer) {
@@ -7509,6 +7601,9 @@
         mountedOverviewEl = null;
         if (activeDesired) {
           ensureGlobalListeners();
+          if (!mountOpts.skipAutoOpenOverview) {
+            maybeAutoOpenOverviewPanel();
+          }
           startRemountWatch();
         }
         return { mounted: false, reason: 'overview_not_found' };
@@ -7525,6 +7620,15 @@
         rootEl.setAttribute('aria-label', 'Context and quota compact view');
       }
       setAttrIfChanged(rootEl, 'data-card-layout', target.isCardLayout ? 'true' : 'false');
+      try {
+        const winRef = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (rootEl.style?.setProperty && doc?.body && typeof winRef?.getComputedStyle === 'function') {
+          const bodyFont = String(winRef.getComputedStyle(doc.body)?.fontFamily || '').trim();
+          if (bodyFont && String(rootEl.style.getPropertyValue?.('--ag-host-font-family') || '').trim() !== bodyFont) {
+            rootEl.style.setProperty('--ag-host-font-family', bodyFont);
+          }
+        }
+      } catch { }
 
       if (needsAttach) {
         removeDuplicateInstances(rootEl);
@@ -7753,7 +7857,7 @@
       }
       lastQuotaModel = qModel;
 
-      const mountRes = ensureRootMounted();
+      const mountRes = ensureRootMounted({ skipAutoOpenOverview: Boolean(renderOpts.skipAutoOpenOverview) });
       if (!mountRes.mounted || !rootEl) {
         return { mounted: false, rendered: false, reason: mountRes.reason };
       }
@@ -9122,6 +9226,8 @@
       });
       footLeft.appendChild(refBtn);
       foot.appendChild(footLeft);
+      const communityStrip = mk('div', 'ag-cp-community-strip');
+      communityStrip.setAttribute('data-testid', 'ag-compact-community-strip');
       try {
         const starApi = (typeof globalThis !== 'undefined' && globalThis.AGStarFounderBadge)
           || (typeof window !== 'undefined' && window.AGStarFounderBadge)
@@ -9139,9 +9245,35 @@
               : null,
             onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } }
           });
-          if (starNode) foot.appendChild(starNode);
+          if (starNode) communityStrip.appendChild(starNode);
         }
       } catch { }
+      try {
+        const portalApi = (typeof globalThis !== 'undefined' && globalThis.AGQuickIssuePrPortal)
+          || (typeof window !== 'undefined' && window.AGQuickIssuePrPortal)
+          || (typeof require === 'function' ? (() => { try { return require('./quick-issue-pr-portal.js'); } catch { return null; } })() : null);
+        if (portalApi && typeof portalApi.buildCompactQuickPortalEl === 'function') {
+          const paneW = (() => {
+            try {
+              const r = mountedOverviewEl?.getBoundingClientRect?.() || rootEl?.getBoundingClientRect?.();
+              return r && Number.isFinite(r.width) && r.width > 0 ? r.width : 0;
+            } catch { return 0; }
+          })();
+          const portalNode = portalApi.buildCompactQuickPortalEl(doc, {
+            t: opts.translate,
+            containerWidth: paneW,
+            getRuntimeMeta: () => (typeof opts.getQuickPortalRuntimeMeta === 'function' ? (opts.getQuickPortalRuntimeMeta() || {}) : {}),
+            onOpenIssue: typeof opts.onOpenQuickIssue === 'function'
+              ? (url) => { try { opts.onOpenQuickIssue(url); } catch { } }
+              : undefined,
+            onOpenPr: typeof opts.onOpenQuickPr === 'function'
+              ? (url) => { try { opts.onOpenQuickPr(url); } catch { } }
+              : undefined
+          });
+          if (portalNode) communityStrip.appendChild(portalNode);
+        }
+      } catch { }
+      if (communityStrip.children.length > 0) foot.appendChild(communityStrip);
       partBottom.appendChild(foot);
       frag.appendChild(partTop);
       frag.appendChild(partBottom);
@@ -9198,6 +9330,10 @@
       lastAppliedTheme = '';
       lastQuotaAccountKey = '';
       lastQuotaWindowCycles.clear();
+      manuallyClosedSessions.clear();
+      autoOpenAttemptedSessionKey = null;
+      autoOpenCooldownUntil = 0;
+      isAutoClickingOverviewToggle = false;
       if (mountedScrollEl) {
         clearOverviewNativeSlots(mountedScrollEl);
       }
@@ -9237,6 +9373,8 @@
       setTheme: applyThemeInPlace,
       setSyncing,
       ensureRootMounted,
+      setAutoOpenOverview,
+      getHostElement: () => (rootEl && rootEl.isConnected ? rootEl : null),
       nudgeRemount: scheduleFastRemountBurst,
       openContextItem: openContextFileItem,
       closeContextItem: closeContextFileViewer,
@@ -9694,6 +9832,13 @@
       const theme = params.theme === 'light' ? 'light' : 'dark';
       const sig = `${mode}|${lang}|${theme}`;
 
+      const purgeHostToggleAttrs = (node) => {
+        if (!node) return;
+        try { node.removeAttribute?.('aria-pressed'); } catch { }
+        try { node.removeAttribute?.('data-active'); } catch { }
+        try { node.removeAttribute?.('data-state'); } catch { }
+      };
+
       // 已稳定挂在原生「切换概览面板」按钮正左侧且签名未变化时直接跳过全页按钮查找与布局读取
       if (
         mountMode === 'overview'
@@ -9702,6 +9847,7 @@
         && btnEl.nextSibling === mountedRefBtn
         && sig === lastSig && btnEl.childElementCount > 0
       ) {
+        purgeHostToggleAttrs(btnEl);
         return { mounted: true, skipped: true };
       }
       const nowMs = Date.now();
@@ -9745,6 +9891,7 @@
         btnEl.setAttribute('data-testid', 'ag-overview-mode-toggle');
         const onClick = (ev) => {
           ev?.stopPropagation?.();
+          try { btnEl?.blur?.(); } catch { }
           try { opts.onToggleDisplayMode?.(); } catch { }
         };
         btnEl.addEventListener('click', onClick);
@@ -9776,13 +9923,13 @@
       mountedRefBtn = nextMountMode === 'overview' ? ovBtn : null;
       btnEl.setAttribute('data-ag-mount-kind', nextMountMode);
 
+      purgeHostToggleAttrs(btnEl);
       if (sig === lastSig && btnEl.childElementCount > 0) {
         return { mounted: true, skipped: true, fallback: nextMountMode === 'fallback' };
       }
       lastSig = sig;
       btnEl.setAttribute('data-theme', theme);
-      btnEl.setAttribute('data-active', isCompact ? 'true' : 'false');
-      btnEl.setAttribute('aria-pressed', isCompact ? 'true' : 'false');
+      purgeHostToggleAttrs(btnEl);
       const tip = isCompact ? copy.overviewSwitchToFullTip : copy.overviewSwitchToCompactTip;
       btnEl.title = tip;
       btnEl.setAttribute('aria-label', tip);
@@ -9801,54 +9948,50 @@
         svg.setAttribute('viewBox', '0 0 16 16');
         svg.setAttribute('fill', 'none');
         svg.setAttribute('aria-hidden', 'true');
-        const frame = doc.createElementNS(svgNS, 'rect');
-        frame.setAttribute('x', '1.75');
-        frame.setAttribute('y', '2.5');
-        frame.setAttribute('width', '12.5');
-        frame.setAttribute('height', '11');
-        frame.setAttribute('rx', '2.5');
-        frame.setAttribute('stroke', 'currentColor');
-        frame.setAttribute('stroke-width', '1.35');
-        svg.appendChild(frame);
         if (compactActive) {
-          // 精简侧栏态：右侧柔光窄面板 + 双细条上下文刻度
-          const sideFill = doc.createElementNS(svgNS, 'rect');
-          sideFill.setAttribute('x', '9.6');
-          sideFill.setAttribute('y', '3.7');
-          sideFill.setAttribute('width', '3.5');
-          sideFill.setAttribute('height', '8.6');
-          sideFill.setAttribute('rx', '1.1');
-          sideFill.setAttribute('fill', 'currentColor');
-          sideFill.setAttribute('fill-opacity', '0.28');
-          svg.appendChild(sideFill);
+          // 精简侧栏态：外框圆角矩形 + 右侧清晰单栏侧边分割线与侧栏纹理（纯线条）
+          const frame = doc.createElementNS(svgNS, 'rect');
+          frame.setAttribute('x', '1.75');
+          frame.setAttribute('y', '2.5');
+          frame.setAttribute('width', '12.5');
+          frame.setAttribute('height', '11');
+          frame.setAttribute('rx', '2.25');
+          frame.setAttribute('stroke', 'currentColor');
+          frame.setAttribute('stroke-width', '1.35');
+          svg.appendChild(frame);
 
           const divLine = doc.createElementNS(svgNS, 'path');
-          divLine.setAttribute('d', 'M9.35 2.9V13.1');
+          divLine.setAttribute('d', 'M9.6 2.9V13.1');
           divLine.setAttribute('stroke', 'currentColor');
-          divLine.setAttribute('stroke-width', '1.25');
+          divLine.setAttribute('stroke-width', '1.3');
           svg.appendChild(divLine);
 
-          const bars = doc.createElementNS(svgNS, 'path');
-          bars.setAttribute('d', 'M4.2 6.4H7.1M4.2 9.2H6.1M10.75 6.4H12.1M10.75 9.2H12.1');
-          bars.setAttribute('stroke', 'currentColor');
-          bars.setAttribute('stroke-width', '1.3');
-          bars.setAttribute('stroke-linecap', 'round');
-          svg.appendChild(bars);
+          const sideLines = doc.createElementNS(svgNS, 'path');
+          sideLines.setAttribute('d', 'M11.15 6.15H12.7M11.15 8.6H12.7M11.15 11.05H12.25');
+          sideLines.setAttribute('stroke', 'currentColor');
+          sideLines.setAttribute('stroke-width', '1.2');
+          sideLines.setAttribute('stroke-linecap', 'round');
+          svg.appendChild(sideLines);
         } else {
-          // 完整看板态：四卡片仪表盘网格
-          const grid = doc.createElementNS(svgNS, 'path');
-          grid.setAttribute('d', 'M8 2.9V13.1M2.2 8H13.8');
-          grid.setAttribute('stroke', 'currentColor');
-          grid.setAttribute('stroke-width', '1.2');
-          grid.setAttribute('stroke-opacity', '0.78');
-          svg.appendChild(grid);
-
-          const accentDot = doc.createElementNS(svgNS, 'circle');
-          accentDot.setAttribute('cx', '11.0');
-          accentDot.setAttribute('cy', '5.5');
-          accentDot.setAttribute('r', '1.1');
-          accentDot.setAttribute('fill', 'currentColor');
-          svg.appendChild(accentDot);
+          // 完整工作台态：2x2 四独立圆角卡片网格（无外框，与精简单侧栏轮廓清晰区分）
+          const gridCards = [
+            { x: '2', y: '2.5', cell: 'tl' },
+            { x: '8.9', y: '2.5', cell: 'tr' },
+            { x: '2', y: '8.9', cell: 'bl' },
+            { x: '8.9', y: '8.9', cell: 'br' }
+          ];
+          for (const card of gridCards) {
+            const tile = doc.createElementNS(svgNS, 'rect');
+            tile.setAttribute('x', card.x);
+            tile.setAttribute('y', card.y);
+            tile.setAttribute('width', '5.1');
+            tile.setAttribute('height', '4.6');
+            tile.setAttribute('rx', '1.2');
+            tile.setAttribute('stroke', 'currentColor');
+            tile.setAttribute('stroke-width', '1.35');
+            tile.setAttribute('data-grid-card', card.cell);
+            svg.appendChild(tile);
+          }
         }
         return svg;
       };
@@ -9886,6 +10029,7 @@
       unmount,
       dispose,
       getButtonEl: () => (btnEl && btnEl.isConnected ? btnEl : null),
+      getMountedOverviewToggleEl: () => (mountMode === 'overview' && mountedRefBtn && mountedRefBtn.isConnected ? mountedRefBtn : null),
       getListenerStats() {
         return {
           listenerCount: activeListeners.size,
@@ -10152,6 +10296,8 @@
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       box-sizing: border-box;
       --ag-dms-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #1b1d22));
       --ag-dms-card: var(--ag-panel-card, var(--ag-host-card, #22252c));

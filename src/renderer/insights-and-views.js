@@ -1116,10 +1116,16 @@
       background: var(--ag-ci-surface-2, var(--ag-panel-surface, var(--ag-host-surface, #25252b)));
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn {
-      border: none;
+      position: relative;
+      z-index: 2;
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid transparent !important;
       border-radius: 999px;
-      background: transparent;
-      color: var(--ag-ci-muted, var(--ag-host-fg-secondary, #9a9aa6));
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      color: var(--ag-ci-muted, var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78))) !important;
       font-family: inherit;
       font-size: 12px;
       font-weight: 400;
@@ -1127,9 +1133,11 @@
       cursor: pointer;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn[aria-pressed="true"] {
-      background: var(--ag-ci-elevated, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31)));
-      color: var(--ag-ci-text, var(--ag-host-fg, #ffffff));
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+      background: var(--ag-ci-elevated, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31))) !important;
+      background-color: var(--ag-ci-elevated, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31))) !important;
+      border-color: var(--ag-ci-line-strong, rgba(255, 255, 255, 0.14)) !important;
+      color: var(--ag-ci-text, var(--ag-host-fg, #ffffff)) !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16) !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search {
       height: 30px;
@@ -1688,6 +1696,9 @@
     }
 
     /* 个人 Token 用量主页（居中极简布局，自适应深浅主题，支持容器查询防窄屏裁切） */
+    #${PROFILE_HOME_PAGE_ID} [hidden] {
+      display: none !important;
+    }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-shell {
       width: 100%;
       max-width: 960px;
@@ -1714,8 +1725,48 @@
       flex-wrap: wrap;
       padding: 8px 12px;
       border-radius: 12px;
-      border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
-      background: var(--card, rgba(128, 128, 128, 0.05));
+      border: 1px solid var(--border, rgba(255, 255, 255, 0.10));
+      background: var(--ag-panel-card, var(--card, rgba(24, 26, 32, 0.96)));
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-ctrl-bar {
+      border-color: var(--border, rgba(15, 23, 42, 0.10));
+      background: var(--ag-panel-card, var(--card, rgba(244, 245, 248, 0.96)));
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-ctrl-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-subview-stage {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-subpane {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-billing {
+      display: block;
+      width: 100%;
+      min-width: 0;
+    }
+    @keyframes agPhSlideInRight {
+      from { opacity: 0.7; transform: translate3d(8px, 0, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes agPhSlideInLeft {
+      from { opacity: 0.7; transform: translate3d(-8px, 0, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-subpane:not([hidden])[data-slide-dir="right"] {
+      animation: agPhSlideInRight 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-subpane:not([hidden])[data-slide-dir="left"] {
+      animation: agPhSlideInLeft 140ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-select-trigger,
     #${INSIGHTS_FULLPAGE_ID} .ag-ph-select-trigger {
@@ -1728,9 +1779,10 @@
       max-width: 248px;
       padding: 0 9px 0 11px;
       border-radius: 8px;
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
-      background: var(--secondary, rgba(255, 255, 255, 0.05));
-      color: var(--foreground, #ececef);
+      border: 1px solid var(--border, rgba(255, 255, 255, 0.14)) !important;
+      background: var(--secondary, rgba(255, 255, 255, 0.05)) !important;
+      background-color: var(--secondary, rgba(255, 255, 255, 0.05)) !important;
+      color: var(--foreground, #ececef) !important;
       font-family: inherit;
       font-size: 12px;
       font-weight: 450;
@@ -1742,36 +1794,39 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-select-trigger:hover,
     #${INSIGHTS_FULLPAGE_ID} .ag-ph-select-trigger:hover {
-      background: color-mix(in srgb, var(--foreground, #ffffff) 9%, transparent);
-      border-color: color-mix(in srgb, var(--foreground, #ffffff) 22%, transparent);
+      background: color-mix(in srgb, var(--foreground, #ffffff) 9%, transparent) !important;
+      border-color: color-mix(in srgb, var(--foreground, #ffffff) 22%, transparent) !important;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-select-trigger:focus-visible,
     #${INSIGHTS_FULLPAGE_ID} .ag-ph-select-trigger:focus-visible,
     #${PROFILE_HOME_PAGE_ID} .ag-ph-select-trigger[aria-expanded="true"],
     #${INSIGHTS_FULLPAGE_ID} .ag-ph-select-trigger[aria-expanded="true"] {
       outline: none;
-      border-color: color-mix(in srgb, var(--foreground, #ffffff) 32%, transparent);
-      background: color-mix(in srgb, var(--foreground, #ffffff) 10%, transparent);
+      border-color: color-mix(in srgb, var(--foreground, #ffffff) 32%, transparent) !important;
+      background: color-mix(in srgb, var(--foreground, #ffffff) 10%, transparent) !important;
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground, #ffffff) 10%, transparent);
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-select-trigger,
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ph-select-trigger {
-      background: rgba(255, 255, 255, 0.78);
-      border-color: rgba(9, 9, 11, 0.14);
-      color: #18181b;
+      background: rgba(255, 255, 255, 0.88) !important;
+      background-color: rgba(255, 255, 255, 0.88) !important;
+      border-color: rgba(9, 9, 11, 0.16) !important;
+      color: #18181b !important;
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-select-trigger:hover,
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ph-select-trigger:hover {
-      background: #ffffff;
-      border-color: rgba(9, 9, 11, 0.24);
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      border-color: rgba(9, 9, 11, 0.24) !important;
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-select-trigger:focus-visible,
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ph-select-trigger:focus-visible,
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-select-trigger[aria-expanded="true"],
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ph-select-trigger[aria-expanded="true"] {
       outline: none;
-      background: #ffffff;
-      border-color: rgba(9, 9, 11, 0.32);
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      border-color: rgba(9, 9, 11, 0.32) !important;
       box-shadow: 0 0 0 2px rgba(9, 9, 11, 0.08);
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-select-trigger:disabled,
@@ -2052,9 +2107,12 @@
       height: 30px;
       padding: 0 12px;
       border-radius: 999px;
-      border: 1px solid var(--border, rgba(128, 128, 128, 0.26));
-      background: transparent;
-      color: var(--foreground, #ececef);
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid var(--border, rgba(255, 255, 255, 0.18)) !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      color: var(--foreground, #ececef) !important;
       font-family: inherit;
       font-size: 12px;
       font-weight: 400;
@@ -2064,8 +2122,19 @@
       gap: 6px;
       transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-btn {
+      border-color: var(--border, rgba(15, 23, 42, 0.16)) !important;
+      background: rgba(255, 255, 255, 0.72) !important;
+      background-color: rgba(255, 255, 255, 0.72) !important;
+      color: var(--foreground, #18181b) !important;
+    }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-btn:hover {
-      background: var(--secondary, rgba(128, 128, 128, 0.14));
+      background: var(--secondary, rgba(255, 255, 255, 0.09)) !important;
+      background-color: var(--secondary, rgba(255, 255, 255, 0.09)) !important;
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-btn:hover {
+      background: rgba(15, 23, 42, 0.06) !important;
+      background-color: rgba(15, 23, 42, 0.06) !important;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-btn:active:not(:disabled) { transform: scale(0.97); }
     #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn {
@@ -2086,14 +2155,18 @@
       #${PROFILE_HOME_PAGE_ID} .ag-ph-btn,
       #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn,
       #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn,
-      #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn svg {
+      #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn svg,
+      #${PROFILE_HOME_PAGE_ID} .ag-ph-subpane:not([hidden])[data-slide-dir="right"],
+      #${PROFILE_HOME_PAGE_ID} .ag-ph-subpane:not([hidden])[data-slide-dir="left"] {
         transition: none !important;
         animation: none !important;
       }
       #${PROFILE_HOME_PAGE_ID} .ag-ph-btn:active:not(:disabled),
       #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn:active:not(:disabled),
       #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:active:not(:disabled),
-      #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:hover:not(:disabled) svg {
+      #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:hover:not(:disabled) svg,
+      #${PROFILE_HOME_PAGE_ID} .ag-ph-subpane:not([hidden])[data-slide-dir="right"],
+      #${PROFILE_HOME_PAGE_ID} .ag-ph-subpane:not([hidden])[data-slide-dir="left"] {
         transform: none !important;
       }
     }
@@ -2473,10 +2546,15 @@
       margin-bottom: 10px;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-mode-btn {
-      appearance: none;
-      border: 0;
-      background: transparent;
-      color: var(--muted-foreground, #9898a6);
+      position: relative;
+      z-index: 2;
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid transparent !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      color: var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78)) !important;
       font-size: 11.5px;
       font-weight: 450;
       padding: 4px 10px;
@@ -2484,10 +2562,22 @@
       cursor: pointer;
       font-family: inherit;
     }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-plan-mode-btn {
+      color: var(--ag-seg-inactive-fg-light, rgba(24, 24, 27, 0.74)) !important;
+    }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-mode-btn[data-active="true"] {
-      background: var(--card, rgba(128, 128, 128, 0.16));
-      color: var(--foreground, #ececef);
-      box-shadow: inset 0 0 0 1px var(--border, rgba(128, 128, 128, 0.24));
+      background: rgba(255, 255, 255, 0.14) !important;
+      background-color: rgba(255, 255, 255, 0.14) !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      color: var(--ag-seg-active-fg, #ffffff) !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22) !important;
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-plan-mode-btn[data-active="true"] {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      border-color: rgba(15, 23, 42, 0.12) !important;
+      color: var(--ag-seg-active-fg-light, #111827) !important;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-matrix {
       width: 100%;
@@ -2744,10 +2834,15 @@
       margin-bottom: 2px;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab {
-      appearance: none;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--ag-ci-muted, #9b9ba6);
+      position: relative;
+      z-index: 2;
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid transparent !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      color: var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78)) !important;
       font-size: 12px;
       font-weight: 450;
       padding: 5px 12px;
@@ -2756,14 +2851,28 @@
       font-family: inherit;
       transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
     }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-top-tab {
+      color: var(--ag-seg-inactive-fg-light, rgba(24, 24, 27, 0.74)) !important;
+    }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab:hover {
-      color: var(--ag-ci-text, #f2f2f4);
+      color: var(--ag-ci-text, #ffffff) !important;
+    }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-top-tab:hover {
+      color: #111827 !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab[aria-selected="true"] {
-      background: var(--ag-ci-elevated, var(--ag-ci-surface, #2a2a31));
-      border-color: var(--ag-ci-line-strong, rgba(255, 255, 255, 0.14));
-      color: var(--ag-ci-text, #f2f2f4);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+      background: var(--ag-ci-elevated, var(--ag-ci-surface, #2a2a31)) !important;
+      background-color: var(--ag-ci-elevated, var(--ag-ci-surface, #2a2a31)) !important;
+      border-color: var(--ag-ci-line-strong, rgba(255, 255, 255, 0.14)) !important;
+      color: var(--ag-ci-text, var(--ag-seg-active-fg, #ffffff)) !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12) !important;
+    }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-top-tab[aria-selected="true"] {
+      background: var(--ag-ci-elevated, var(--ag-ci-surface, #ffffff)) !important;
+      background-color: var(--ag-ci-elevated, var(--ag-ci-surface, #ffffff)) !important;
+      border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.14)) !important;
+      color: var(--ag-ci-text, var(--ag-seg-active-fg-light, #111827)) !important;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-compare-host {
       width: 100%;
@@ -2773,9 +2882,12 @@
       height: 28px;
       padding: 0 9px;
       border-radius: 7px;
-      border: 1px solid var(--ag-ci-line, rgba(255,255,255,.12));
-      background: var(--ag-ci-surface-2, #202024);
-      color: var(--ag-ci-text, #f2f2f4);
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid var(--ag-ci-line, rgba(255, 255, 255, 0.14)) !important;
+      background: var(--ag-ci-surface-2, #202024) !important;
+      background-color: var(--ag-ci-surface-2, #202024) !important;
+      color: var(--ag-ci-text, #f2f2f4) !important;
       font-family: inherit;
       font-size: 11px;
       font-weight: 400;
@@ -2785,14 +2897,33 @@
       gap: 5px;
       white-space: nowrap;
     }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-btn {
+      border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.16)) !important;
+      background: var(--ag-ci-surface-2, #f4f5f7) !important;
+      background-color: var(--ag-ci-surface-2, #f4f5f7) !important;
+      color: var(--ag-ci-text, #18181b) !important;
+    }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn:hover {
-      border-color: var(--ag-ci-line-strong, rgba(255,255,255,.18));
-      background: var(--ag-ci-hover, var(--ag-ci-surface-2, #28282e));
-      color: var(--ag-ci-text, #f2f2f4);
+      border-color: var(--ag-ci-line-strong, rgba(255, 255, 255, 0.2)) !important;
+      background: var(--ag-ci-hover, var(--ag-ci-surface-2, #28282e)) !important;
+      background-color: var(--ag-ci-hover, var(--ag-ci-surface-2, #28282e)) !important;
+      color: var(--ag-ci-text, #f2f2f4) !important;
+    }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-btn:hover {
+      border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.24)) !important;
+      background: var(--ag-ci-hover, var(--ag-ci-surface-2, #eceef2)) !important;
+      background-color: var(--ag-ci-hover, var(--ag-ci-surface-2, #eceef2)) !important;
+      color: var(--ag-ci-text, #111827) !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn-quiet {
-      background: var(--ag-ci-surface, #1a1a1d);
-      color: var(--ag-ci-text, #f2f2f4);
+      background: var(--ag-ci-surface, #1a1a1d) !important;
+      background-color: var(--ag-ci-surface, #1a1a1d) !important;
+      color: var(--ag-ci-text, #f2f2f4) !important;
+    }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-btn-quiet {
+      background: var(--ag-ci-surface, #ffffff) !important;
+      background-color: var(--ag-ci-surface, #ffffff) !important;
+      color: var(--ag-ci-text, #18181b) !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg {
       gap: 1px;
@@ -2802,24 +2933,40 @@
       background: var(--ag-ci-surface-2, #202024);
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn {
+      position: relative;
+      z-index: 2;
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid transparent !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
       border-radius: 6px;
       font-size: 10.5px;
       font-weight: 400;
       padding: 4px 9px;
-      color: var(--ag-ci-muted, #9b9ba6);
+      color: var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78)) !important;
       transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, opacity 130ms ease;
     }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn:hover { color: var(--ag-ci-text, #f2f2f4); }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-seg-btn {
+      color: var(--ag-seg-inactive-fg-light, rgba(24, 24, 27, 0.74)) !important;
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn:hover { color: var(--ag-ci-text, #ffffff) !important; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-seg-btn:hover { color: #111827 !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn:active:not(:disabled) { transform: scale(0.97); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn[aria-pressed="true"] {
-      background: var(--ag-ci-elevated, var(--ag-ci-surface, #2a2a31));
-      color: var(--ag-ci-accent-text, var(--ag-ci-text, #ffffff));
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+      background: var(--ag-ci-elevated, var(--ag-ci-surface, #2a2a31)) !important;
+      background-color: var(--ag-ci-elevated, var(--ag-ci-surface, #2a2a31)) !important;
+      border-color: var(--ag-ci-line-strong, rgba(255, 255, 255, 0.14)) !important;
+      color: var(--ag-ci-text, var(--ag-seg-active-fg, #ffffff)) !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14) !important;
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-seg-btn[aria-pressed="true"] {
-      background: var(--ag-ci-elevated, var(--ag-ci-surface, #ffffff));
-      color: var(--ag-ci-accent-text, var(--ag-ci-text, #18181b));
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10);
+      background: var(--ag-ci-elevated, var(--ag-ci-surface, #ffffff)) !important;
+      background-color: var(--ag-ci-elevated, var(--ag-ci-surface, #ffffff)) !important;
+      border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.12)) !important;
+      color: var(--ag-ci-text, var(--ag-seg-active-fg-light, #111827)) !important;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10) !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-date-wrap { position: relative; display: inline-flex; align-items: center; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-date-chip { height: 28px; padding: 0 10px; font-variant-numeric: tabular-nums; }
@@ -3185,8 +3332,8 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sessions-title { font-size: 13px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-count { padding: 1px 7px; border-radius: 8px; background: var(--ag-ci-surface-2, #202024); color: var(--ag-ci-muted, #9b9ba6); font-size: 10px; font-variant-numeric: tabular-nums; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-active-filters { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-filter-chip { border: 1px solid color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 45%, transparent); background: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 10%, transparent); color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 82%, #ffffff); border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 9.5px; line-height: 1.6; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-filter-chip { color: color-mix(in srgb, var(--ag-ci-accent, #2563eb) 86%, #000000); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-filter-chip { appearance: none !important; -webkit-appearance: none !important; border: 1px solid color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 45%, transparent) !important; background: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 12%, transparent) !important; background-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 12%, transparent) !important; color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 72%, #ffffff) !important; border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 9.5px; line-height: 1.6; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-filter-chip { color: color-mix(in srgb, var(--ag-ci-accent, #1d4ed8) 86%, #000000) !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search { height: 28px; min-width: 180px; flex: 1 1 210px; max-width: 320px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.16))); background: var(--ag-panel-row-bg, var(--ag-ci-surface-2, #202024)); color: var(--ag-host-fg, var(--ag-ci-text, #f2f2f4)); font-family: inherit; font-size: 11px; outline: none; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search::placeholder { color: var(--ag-host-placeholder, var(--ag-host-fg-muted, #9b9ba6)); opacity: 1; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus-visible { outline: none; box-shadow: none; border-color: var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.24))); }
@@ -3199,9 +3346,12 @@
       min-width: 112px;
       padding: 0 8px;
       border-radius: 7px;
-      border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08));
-      background: var(--ag-ci-surface-2, #202024);
-      color: var(--ag-ci-text, #f2f2f4);
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid var(--ag-ci-line, rgba(255, 255, 255, 0.14)) !important;
+      background: var(--ag-ci-surface-2, #202024) !important;
+      background-color: var(--ag-ci-surface-2, #202024) !important;
+      color: var(--ag-ci-text, #f2f2f4) !important;
       font-family: inherit;
       font-size: 10.5px;
       display: inline-flex;
@@ -3209,6 +3359,12 @@
       justify-content: space-between;
       gap: 10px;
       cursor: pointer;
+    }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-select-trigger {
+      border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.16)) !important;
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      color: #16181d !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-trigger:hover { border-color: var(--ag-ci-line-strong, rgba(255,255,255,.16)); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-trigger[aria-expanded="true"] { border-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 62%, transparent); }
@@ -3263,11 +3419,13 @@
     #ag-ci-archive-menu[data-theme="light"] .ag-ci-menu-option[aria-selected="true"] { color: var(--ag-host-accent-on-soft, var(--ag-host-accent-text, #2563eb)); background: var(--ag-host-accent-soft-bg, rgba(37, 99, 235, 0.08)); font-weight: 500; }
     #ag-ci-archive-menu .ag-ci-menu-check { font-size: 11px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-groups { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 1px 0 2px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.14))); background: transparent; color: var(--ag-host-fg-secondary, var(--ag-ci-muted, #9b9ba6)); border-radius: 999px; font: inherit; font-size: 9.5px; line-height: 1.5; padding: 2px 9px; cursor: pointer; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip:hover { border-color: var(--ag-host-accent-border, var(--ag-ci-line-strong, rgba(255,255,255,.22))); color: var(--ag-host-fg, var(--ag-ci-text, #f2f2f4)); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip { appearance: none !important; -webkit-appearance: none !important; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.16))) !important; background: transparent !important; background-color: transparent !important; color: var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78)) !important; border-radius: 999px; font: inherit; font-size: 9.5px; line-height: 1.5; padding: 2px 9px; cursor: pointer; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-group-chip { color: var(--ag-seg-inactive-fg-light, rgba(24, 24, 27, 0.76)) !important; border-color: rgba(15, 23, 42, 0.16) !important; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip:hover { border-color: var(--ag-host-accent-border, var(--ag-ci-line-strong, rgba(255,255,255,.24))) !important; color: var(--ag-host-fg, var(--ag-ci-text, #f2f2f4)) !important; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-group-chip:hover { color: #111827 !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip:active:not(:disabled) { transform: scale(0.97); }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip[aria-pressed="true"] { background: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 16%, transparent)); border-color: var(--ag-host-accent-border, transparent); color: var(--ag-host-accent-on-soft, var(--ag-host-fg, #ffffff)); }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-group-chip[aria-pressed="true"] { color: var(--ag-host-accent-on-soft, var(--ag-host-fg, #18181b)); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-chip[aria-pressed="true"] { background: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 16%, transparent)) !important; background-color: var(--ag-host-accent-soft-bg, color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 16%, transparent)) !important; border-color: var(--ag-host-accent-border, rgba(79, 140, 255, 0.36)) !important; color: var(--ag-host-accent-on-soft, var(--ag-host-fg, #ffffff)) !important; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-group-chip[aria-pressed="true"] { color: var(--ag-host-accent-on-soft, var(--ag-host-fg, #18181b)) !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-group-count { font-size: 9.5px; color: var(--ag-host-fg-muted, currentColor); font-variant-numeric: tabular-nums; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 9px; min-width: 0; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-card {
@@ -3310,8 +3468,10 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-snippet-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; color: var(--ag-ci-muted, #9b9ba6); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-empty { grid-column: 1 / -1; padding: 12px 0; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pagination { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 4px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn { width: 25px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08)); background: transparent; color: var(--ag-ci-text, #f2f2f4); border-radius: 5px; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn:hover:enabled { background: var(--ag-ci-surface-2, #202024); border-color: var(--ag-ci-line-strong, rgba(255,255,255,.14)); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn { width: 25px; height: 22px; display: inline-flex; align-items: center; justify-content: center; appearance: none !important; -webkit-appearance: none !important; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.14)) !important; background: transparent !important; background-color: transparent !important; color: var(--ag-ci-text, #f2f2f4) !important; border-radius: 5px; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-pager-btn { border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.16)) !important; color: #16181d !important; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn:hover:enabled { background: var(--ag-ci-surface-2, #202024) !important; background-color: var(--ag-ci-surface-2, #202024) !important; border-color: var(--ag-ci-line-strong, rgba(255,255,255,.2)) !important; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-pager-btn:hover:enabled { background: #f1f5f9 !important; background-color: #f1f5f9 !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn:disabled { opacity: 0.35; cursor: default; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-info { font-size: 10px; color: var(--ag-ci-muted, #9b9ba6); font-variant-numeric: tabular-nums; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sess-ctx-bar { height: 8px; }
@@ -3351,9 +3511,13 @@
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       border-radius: 14px;
-      border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
-      background: var(--card, rgba(128, 128, 128, 0.04));
+      border: 1px solid var(--border, rgba(255, 255, 255, 0.10));
+      background: var(--ag-panel-card, var(--card, rgba(24, 26, 32, 0.96)));
       overflow: hidden;
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-capsule-strip {
+      border-color: var(--border, rgba(15, 23, 42, 0.10));
+      background: var(--ag-panel-card, var(--card, rgba(244, 245, 248, 0.96)));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-stat-cell {
       padding: 12px 10px;
@@ -3384,11 +3548,15 @@
     #${PROFILE_HOME_PAGE_ID} .ag-ph-card {
       padding: 15px 16px;
       border-radius: 14px;
-      border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
-      background: var(--card, rgba(128, 128, 128, 0.04));
+      border: 1px solid var(--border, rgba(255, 255, 255, 0.10));
+      background: var(--ag-panel-card, var(--card, rgba(24, 26, 32, 0.96)));
       display: flex;
       flex-direction: column;
       gap: 12px;
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-card {
+      border-color: var(--border, rgba(15, 23, 42, 0.10));
+      background: var(--ag-panel-card, var(--card, rgba(244, 245, 248, 0.96)));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-card-hdr {
       display: flex;
@@ -3407,6 +3575,8 @@
       color: var(--foreground, #f4f4f6);
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-seg {
+      position: relative;
+      isolation: isolate;
       display: inline-flex;
       align-items: center;
       gap: 2px;
@@ -3416,10 +3586,16 @@
       background: var(--ag-ci-surface-2, var(--ag-panel-surface, var(--ag-host-surface, #25252b)));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn {
-      border: none;
+      position: relative;
+      z-index: 2;
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid transparent !important;
       border-radius: 999px;
-      background: transparent;
-      color: var(--ag-ci-muted, var(--ag-host-fg-secondary, #9a9aa6));
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      color: var(--ag-ci-muted, var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78))) !important;
       font-family: inherit;
       font-size: 11.5px;
       font-weight: 400;
@@ -3427,11 +3603,90 @@
       cursor: pointer;
       transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, opacity 130ms ease;
     }
-    #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn:active:not(:disabled) { transform: scale(0.97); }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-seg-btn {
+      color: var(--ag-ci-muted, var(--ag-seg-inactive-fg-light, rgba(24, 24, 27, 0.74))) !important;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn:hover:not(:disabled) {
+      color: var(--ag-ci-text, var(--foreground, #f4f4f6)) !important;
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-seg-btn:hover:not(:disabled) {
+      color: var(--ag-ci-text, #111827) !important;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn:active:not(:disabled) { transform: scale(0.965); }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn[aria-pressed="true"] {
-      background: var(--ag-ci-elevated, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31)));
-      color: var(--ag-ci-text, var(--ag-host-fg, #ffffff));
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+      background: var(--ag-ci-elevated, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31))) !important;
+      background-color: var(--ag-ci-elevated, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31))) !important;
+      border-color: var(--ag-ci-line-strong, rgba(255, 255, 255, 0.14)) !important;
+      color: var(--ag-ci-text, var(--ag-seg-active-fg, #ffffff)) !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16) !important;
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-seg-btn[aria-pressed="true"] {
+      background: var(--ag-ci-elevated, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #ffffff))) !important;
+      background-color: var(--ag-ci-elevated, var(--ag-panel-elevated, var(--ag-host-surface-elevated, #ffffff))) !important;
+      border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.12)) !important;
+      color: var(--ag-ci-text, var(--ag-seg-active-fg-light, #111827)) !important;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+    }
+    #${PROFILE_HOME_PAGE_ID} [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+    #${PROFILE_HOME_PAGE_ID} [data-ag-magnetic-active="true"] > .ag-seg-active-pill,
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-active="true"] > .ag-seg-active-pill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      box-sizing: border-box;
+      opacity: 0;
+      transform: translate3d(0, 0, 0);
+      will-change: transform, opacity;
+    }
+    #${PROFILE_HOME_PAGE_ID} [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill {
+      z-index: 0;
+      background: rgba(255, 255, 255, 0.08);
+      transition: transform 135ms cubic-bezier(0.22, 1, 0.36, 1), opacity 135ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill {
+      background: rgba(15, 23, 42, 0.06);
+    }
+    #${PROFILE_HOME_PAGE_ID} [data-ag-magnetic-active="true"] > .ag-seg-active-pill,
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-active="true"] > .ag-seg-active-pill {
+      z-index: 1;
+      background: var(--ag-seg-active-bg, var(--ag-ci-elevated, rgba(255, 255, 255, 0.14))) !important;
+      border: 1px solid var(--ag-seg-active-border, var(--ag-ci-line-strong, rgba(255, 255, 255, 0.14))) !important;
+      box-shadow: var(--ag-seg-active-shadow, 0 1px 3px rgba(0, 0, 0, 0.28)) !important;
+      transition: transform 185ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-active="true"] > .ag-seg-active-pill,
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-active="true"] > .ag-seg-active-pill {
+      background: var(--ag-seg-active-bg-light, var(--ag-ci-elevated, #ffffff)) !important;
+      border-color: var(--ag-seg-active-border-light, var(--ag-ci-line-strong, rgba(15, 23, 42, 0.12))) !important;
+      box-shadow: var(--ag-seg-active-shadow-light, 0 1px 3px rgba(15, 23, 42, 0.08)) !important;
+    }
+    #${PROFILE_HOME_PAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-pressed="true"],
+    #${PROFILE_HOME_PAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-selected="true"],
+    #${PROFILE_HOME_PAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[data-active="true"],
+    #${PROFILE_HOME_PAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > button.is-active,
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-pressed="true"],
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-selected="true"],
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[data-active="true"],
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > button.is-active,
+    #${INSIGHTS_FULLPAGE_ID} [data-ag-magnetic-active="true"][data-glider-ready="true"] > [role="tab"][aria-selected="true"],
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-pressed="true"],
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[data-active="true"],
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-active="true"][data-glider-ready="true"] > button.is-active,
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-pressed="true"],
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-active="true"][data-glider-ready="true"] > button[aria-selected="true"],
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] [data-ag-magnetic-active="true"][data-glider-ready="true"] > [role="tab"][aria-selected="true"] {
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-heat-foot {
       display: flex;
@@ -5789,7 +6044,7 @@
       const sbNode = sidebarContainer || doc?.querySelector?.('aside, [data-testid="left-sidebar"], .bg-sidebar') || null;
       const sbRect = safeRect(sbNode);
       const rawLeft = Math.max(0, Math.round(Number(sbRect?.right) || 0));
-      sidebarCollapsed = rawLeft < 80;
+      sidebarCollapsed = rawLeft < 80 || (vw > 0 && rawLeft >= vw - 160);
       left = sidebarCollapsed ? 0 : rawLeft;
       const fallbackHost = findMainContentHost(doc, sidebarContainer);
       const fbRect = (fallbackHost && fallbackHost !== doc?.body && fallbackHost !== doc?.documentElement)
@@ -5942,6 +6197,32 @@
     let syncProfileQuota = null;
     let profileCacheRecordsCtrl = null;
     let profilePlanEditorCtrl = null;
+    let profileShellState = null;
+    let profilePaneSigs = Object.create(null);
+    let profileDataMemo = null;
+    let profileMountedHeatmapRange = null;
+    let profileBillingMountedScope = null;
+    const resetProfileKeepAliveState = () => {
+      profileShellState = null;
+      profilePaneSigs = Object.create(null);
+      profileDataMemo = null;
+      profileMountedHeatmapRange = null;
+      profileBillingMountedScope = null;
+    };
+    const resolveMagneticGlider = () => {
+      if (typeof attachMagneticSegmentedGlider === 'function') return attachMagneticSegmentedGlider;
+      if (win && typeof win.attachMagneticSegmentedGlider === 'function') return win.attachMagneticSegmentedGlider;
+      if (typeof globalThis !== 'undefined' && typeof globalThis.attachMagneticSegmentedGlider === 'function') {
+        return globalThis.attachMagneticSegmentedGlider;
+      }
+      if (typeof require === 'function') {
+        try {
+          const fb = require('./ui-feedback');
+          if (fb && typeof fb.attachMagneticSegmentedGlider === 'function') return fb.attachMagneticSegmentedGlider;
+        } catch { }
+      }
+      return null;
+    };
     let modelSpeedCompareCtrl = null;
     let modelSpeedCompareHostEl = null;
     const destroyModelSpeedCompare = () => {
@@ -6512,6 +6793,7 @@
             pg.style.setProperty('right', '0', 'important');
             pg.style.setProperty('bottom', '0', 'important');
             pg.style.setProperty('width', 'auto', 'important');
+            pg.style.setProperty('max-width', 'none', 'important');
             pg.style.setProperty('height', 'auto', 'important');
             pg.style.setProperty('z-index', '40', 'important');
             pg.style.setProperty('--ag-si-left', `${rect.left}px`);
@@ -7876,6 +8158,7 @@
         });
         rangeSeg.appendChild(rb);
       }
+      resolveMagneticGlider()?.(rangeSeg, '.ag-ci-seg-btn');
 
       const dateWrap = doc.createElement('div');
       dateWrap.className = 'ag-ci-date-wrap';
@@ -7974,6 +8257,7 @@
         });
         srcSeg.appendChild(sb);
       }
+      resolveMagneticGlider()?.(srcSeg, '.ag-ci-seg-btn');
 
       // 账号范围：与个人用量页同一口径（按账号归属的完整日聚合），含「无法归属的历史」；只有一个归属键时不显示
       let scopeSel = null;
@@ -8109,6 +8393,7 @@
         });
         topTabs.appendChild(tb);
       }
+      resolveMagneticGlider()?.(topTabs, '.ag-ci-top-tab');
       shell.appendChild(topTabs);
 
       if (activeTopTab === 'compare') {
@@ -8566,6 +8851,7 @@
         metricSeg.appendChild(mb);
       }
       heatHdr.appendChild(heatTitle);
+      resolveMagneticGlider()?.(metricSeg, '.ag-ci-seg-btn');
       heatHdr.appendChild(metricSeg);
       heatCard.appendChild(heatHdr);
 
@@ -9032,6 +9318,7 @@
         });
         sortSeg.appendChild(sb);
       }
+      resolveMagneticGlider()?.(sortSeg, '.ag-ci-seg-btn');
 
       sessRight.appendChild(searchInp);
       if (untitledTotal > 0) {
@@ -9694,6 +9981,7 @@
         btn.addEventListener('click', () => switchMode(modeKey));
         modeWrap.appendChild(btn);
       }
+      resolveMagneticGlider()?.(modeWrap, '.ag-ph-plan-mode-btn');
       card.appendChild(modeWrap);
       if (card.__agPlanEditorMount) card.appendChild(card.__agPlanEditorMount);
 
@@ -9858,6 +10146,7 @@
           btn.setAttribute('data-active', active ? 'true' : 'false');
           btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         }
+        resolveMagneticGlider()?.(modeWrap, '.ag-ph-plan-mode-btn', { immediate: false });
       }
 
       const currentRegion = String(model.plan.region || model.plan.subscriptionRegion || model.plan.regionPreset?.id || '').toUpperCase();
@@ -9915,206 +10204,187 @@
     return hatEl;
   }
 
-    function renderProfileHome() {
-      if (!profileEl || !doc || !profileEnabled) return;
-      if (isDocumentHidden()) {
-        pendingHiddenSync = true;
-        pendingHiddenTasks.profile = true;
-        return;
+    function computeProfileFourPeriods(dailyMap, todayKey, summary, useSumForAll) {
+      const safeToday = String(todayKey || '');
+      const monthPrefix = safeToday.slice(0, 7);
+      const yearPrefix = safeToday.slice(0, 4);
+      let allTok = 0, allUsd = 0, allMiss = 0, allDays = 0;
+      let todayTok = 0, todayUsd = 0, todayMiss = 0, todayDays = 0;
+      let monthTok = 0, monthUsd = 0, monthMiss = 0, monthDays = 0;
+      let yearTok = 0, yearUsd = 0, yearMiss = 0, yearDays = 0;
+      const rawMap = dailyMap || {};
+      const keys = Object.keys(rawMap);
+      for (let i = 0; i < keys.length; i++) {
+        const dk = keys[i];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || dk > safeToday) continue;
+        const rec = rawMap[dk];
+        const tVal = Number(rec?.total ?? rec?.tokens ?? 0);
+        const cVal = Number(rec?.costUSD ?? 0);
+        const mVal = rec?.missing || 0;
+        const activeInc = tVal > 0 ? 1 : 0;
+        allTok += tVal; allUsd += cVal; allMiss += mVal; allDays += activeInc;
+        if (dk === safeToday) { todayTok += tVal; todayUsd += cVal; todayMiss += mVal; todayDays += activeInc; }
+        if (dk.startsWith(monthPrefix)) { monthTok += tVal; monthUsd += cVal; monthMiss += mVal; monthDays += activeInc; }
+        if (dk.startsWith(yearPrefix)) { yearTok += tVal; yearUsd += cVal; yearMiss += mVal; yearDays += activeInc; }
       }
-      pendingProfileRerender = false;
-      if (billingMount && profileSubtab === 'usage-billing' && profileEl.getAttribute('data-om-profile-lang') === lang && profileEl.querySelector('.ag-ph-billing')) {
-        billingMount.render();
-        return;
-      }
-      const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
-        ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(lang))
-        : String(lang || '').toLowerCase().startsWith('ar');
-      profileEl.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
-      profileEl.setAttribute('data-panel-lang', resolveLang(lang));
-      const copy = getInsightsCopy(lang);
-      const ledgerDeps = fetchedTokenHistoryCache && !deps.tokenData
-        ? { ...deps, tokenData: fetchedTokenHistoryCache }
-        : deps;
-      const ledger = resolveUnifiedLedgerSnapshot(ledgerDeps, {
+      const sumAll = { tokens: allTok, costUSD: allUsd, missing: allMiss, activeDays: Math.max(1, allDays) };
+      const periodAll = useSumForAll
+        ? sumAll
+        : {
+          tokens: summary?.totalTokens || sumAll.tokens,
+          costUSD: summary?.apiCostUSD || sumAll.costUSD,
+          missing: sumAll.missing,
+          activeDays: Math.max(1, summary?.activeDaysCount || sumAll.activeDays)
+        };
+      return {
+        dailyKeysCount: keys.length,
+        periodAll,
+        periodToday: { tokens: todayTok, costUSD: todayUsd, missing: todayMiss, activeDays: Math.max(1, todayDays) },
+        periodMonth: { tokens: monthTok, costUSD: monthUsd, missing: monthMiss, activeDays: Math.max(1, monthDays) },
+        periodYear: { tokens: yearTok, costUSD: yearUsd, missing: yearMiss, activeDays: Math.max(1, yearDays) }
+      };
+    }
+
+    function getMemoizedProfileData(ledgerDeps) {
+      const filterState = {
         dateRange: 'all',
         source: profileSourceFilter,
         accountScope: profileAccountScope
-      });
-      const groupLabels = [
-        copy.billingAllModels || 'All models',
-        copy.billingBuiltinModels || 'Built-in',
-        copy.billingExternalModels || 'External models',
-        copy.billingUnpriced || 'Unpriced',
-        copy.billingPeak || 'Peak',
-        copy.billingOffPeak || 'Off-peak',
-        copy.billingLongContext || 'Long context'
-      ];
-      const billingTab=['cost','requests','models'].includes(profileSubtab);
-      const group=profileAccountScope==='external'?'external':profileAccountScope==='all'?'all':'builtin';
-      const matchesBilling=(source,account,kind)=>
-        (profileSourceFilter==='all'||profileSourceFilter===(source==='cli'?'cli':'desktop'))&&
-        (profileAccountScope==='all'||profileAccountScope==='external'||profileAccountScope.toLowerCase()===(account||'unattributed'))&&
-        (group==='all'||group===kind);
-      const rows=Array.isArray(ledger.billingRows)?ledger.billingRows.filter(r=>matchesBilling(r.source,r.account,r.group)):null;
-      const money=v=>v>0&&v<.01?(v<.000001?'<$0.000001':'$'+v.toFixed(6)):formatUsdShort(v);
-      const byName=new Map();
-      if(billingTab&&rows){
-        const daily={};
-        for(const r of rows){
-          const day=daily[r.date]??={total:0,costUSD:0,missing:0};
-          day.total+=r.total;day.costUSD+=r.costUSD;day.missing+=r.missing;
-          const key=r.group+'|'+r.label;
-          if(!byName.has(key))byName.set(key,{model:r.label,group:r.group,input:0,cache:0,costUSD:0,missing:0});
-          const m=byName.get(key);
-          m.input+=r.input;m.cache+=r.cache;m.costUSD+=r.costUSD;m.missing+=r.missing;
-          m.hitPct=m.input+m.cache?Math.round(m.cache/(m.input+m.cache)*1000)/10:null;
+      };
+      const extRaw = typeof ledgerDeps.getInsightsData === 'function'
+        ? (ledgerDeps.getInsightsData(filterState) || {})
+        : null;
+      const depsTokenData = (ledgerDeps.tokenData && typeof ledgerDeps.tokenData === 'object' && Object.keys(ledgerDeps.tokenData).length)
+        ? ledgerDeps.tokenData
+        : null;
+      const closureTokenData = depsTokenData || safeReadClosureTokenData() || {};
+      const rawPayload = closureTokenData.rawPayload || extRaw?.rawPayload || closureTokenData;
+      const dailyMapRef = extRaw?.dailyMap || closureTokenData.dailyMap || rawPayload?.dailyMap || null;
+      const csiRef = extRaw?.crossSessionInsights || closureTokenData.crossSessionInsights || rawPayload?.crossSessionInsights || null;
+      const billingRowsRef = rawPayload?.billingRows || closureTokenData.billingRows || extRaw?.billingRows || null;
+      const recentLogsRef = rawPayload?.recentRequestLogs || closureTokenData.recentRequestLogs || extRaw?.recentRequestLogs || null;
+      const liveState = ledgerDeps.liveState || safeReadClosureState() || {};
+      const liveLatestRef = liveState.latest || null;
+      const accountInfo = ledgerDeps.accountState || safeReadClosureAccounts() || {};
+      const stamp = [
+        lang,
+        profileSourceFilter,
+        profileAccountScope,
+        rawPayload?.revision || closureTokenData?.revision || '',
+        rawPayload?.summary?.grandTotalTokens || closureTokenData?.summary?.grandTotalTokens || closureTokenData?.summary?.totalTokens || extRaw?.summary?.totalTokens || 0,
+        rawPayload?.summary?.totalConversations || closureTokenData?.summary?.totalConversations || 0,
+        dailyMapRef ? Object.keys(dailyMapRef).length : 0,
+        Array.isArray(billingRowsRef) ? billingRowsRef.length : -1,
+        Array.isArray(recentLogsRef) ? recentLogsRef.length : -1,
+        String(accountInfo?.activeAccount?.accountScopeKey || accountInfo?.activeAccount?.email || ''),
+        Array.isArray(accountInfo?.accounts) ? accountInfo.accounts.length : 0,
+        Number(liveLatestRef?.totalTokens || 0)
+      ].join('|');
+
+      if (
+        profileDataMemo
+        && profileDataMemo.stamp === stamp
+        && profileDataMemo.rawPayload === rawPayload
+        && profileDataMemo.dailyMapRef === dailyMapRef
+        && profileDataMemo.csiRef === csiRef
+        && profileDataMemo.billingRowsRef === billingRowsRef
+        && profileDataMemo.recentLogsRef === recentLogsRef
+        && profileDataMemo.liveLatestRef === liveLatestRef
+      ) {
+        return profileDataMemo;
+      }
+
+      const baseLedger = resolveUnifiedLedgerSnapshot(
+        ledgerDeps,
+        extRaw ? { ...filterState, _preloadedExtRaw: extRaw } : filterState
+      );
+      const group = profileAccountScope === 'external' ? 'external' : (profileAccountScope === 'all' ? 'all' : 'builtin');
+      const scopeLow = profileAccountScope.toLowerCase();
+      const matchesBilling = (source, account, kind) => (
+        (profileSourceFilter === 'all' || profileSourceFilter === (source === 'cli' ? 'cli' : 'desktop'))
+        && (profileAccountScope === 'all' || profileAccountScope === 'external' || scopeLow === (account || 'unattributed'))
+        && (group === 'all' || group === kind)
+      );
+      const rows = Array.isArray(baseLedger.billingRows)
+        ? baseLedger.billingRows.filter((r) => matchesBilling(r.source, r.account, r.group))
+        : null;
+
+      let billingDailyMap = baseLedger.allDailyMap;
+      let billingByModel = null;
+      if (rows) {
+        const byName = new Map();
+        const daily = {};
+        for (const r of rows) {
+          const day = daily[r.date] ??= { total: 0, costUSD: 0, missing: 0 };
+          day.total += r.total;
+          day.costUSD += r.costUSD;
+          day.missing += r.missing;
+          const key = r.group + '|' + r.label;
+          if (!byName.has(key)) {
+            byName.set(key, { model: r.label, group: r.group, input: 0, cache: 0, costUSD: 0, missing: 0 });
+          }
+          const m = byName.get(key);
+          m.input += r.input;
+          m.cache += r.cache;
+          m.costUSD += r.costUSD;
+          m.missing += r.missing;
+          m.hitPct = m.input + m.cache ? Math.round((m.cache / (m.input + m.cache)) * 1000) / 10 : null;
         }
-        if(group!=='all')ledger.allDailyMap=daily;
-        else {
-          ledger.allDailyMap={...ledger.allDailyMap};
-          for(const [date,day] of Object.entries(daily)){
-            const old=ledger.allDailyMap[date];
-            ledger.allDailyMap[date]={...day,total:old?.total??day.total};
+        billingByModel = [...byName.values()].sort((a, b) => b.costUSD - a.costUSD);
+        if (group !== 'all') {
+          billingDailyMap = daily;
+        } else {
+          billingDailyMap = { ...baseLedger.allDailyMap };
+          for (const [date, day] of Object.entries(daily)) {
+            const old = billingDailyMap[date];
+            billingDailyMap[date] = { ...day, total: old?.total ?? day.total };
           }
         }
       }
-      const metrics = computeProfileHomeMetrics(ledger, { lang });
-      const todayKeyEarly = ledger.todayStr;
-      const todayRecEarly = ledger.allDailyMap?.[todayKeyEarly];
-      const todayTokEarly = Number(todayRecEarly?.total ?? todayRecEarly?.tokens ?? 0);
 
-      // 缓存记录子页就地增量更新：定时刷新或顶部来源/账号筛选切换时不销毁重建表格，保留排序、筛选、展开行和滚动位置
-      const prevSubtab = profileEl.getAttribute?.('data-om-profile-subtab');
-      const prevLang = profileEl.getAttribute?.('data-om-profile-lang');
-      const existingCacheMount = profileSubtab === 'cache'
-        && prevSubtab === 'cache'
-        && prevLang === lang
-        && profileCacheRecordsCtrl
-        && profileEl.querySelector?.('[data-om-ph-cache-records="true"]');
-      if (existingCacheMount) {
-        closeThemedSelectMenu({ skipPendingRerender: true });
-        const coreUpdates = [
-          ['totalTokens', formatCompactCount(metrics.totalTokens)],
-          ['peakTokens', formatCompactCount(metrics.peakTokens)],
-          ['longestTask', metrics.longestTaskLabel],
-          ['longestStreak', `${metrics.longestStreakDays} ${copy.profileStreakUnit}`],
-          ['currentStreak', `${metrics.currentStreakDays} ${copy.profileStreakUnit}`]
-        ];
-        for (const [k, val] of coreUpdates) {
-          const valNode = profileEl.querySelector?.(`[data-stat-key="${k}"] .ag-ph-stat-val`);
-          if (valNode) valNode.textContent = isoRtlText(val, lang);
-        }
-        for (const sb of Array.from(profileEl.querySelectorAll?.('[data-om-ph-source]') || [])) {
-          sb.setAttribute('aria-pressed', sb.getAttribute('data-om-ph-source') === profileSourceFilter ? 'true' : 'false');
-        }
-        lastProfileRenderSig = [
-          lang,
-          profileSubtab,
-          profileSourceFilter,
-          profileAccountScope,
-          profileHeatmapRange,
-          profileHeatmapMode,
-          ledger.summary.totalTokens || 0,
-          ledger.summary.sessionCount || 0,
-          ledger.todayStr || '',
-          todayTokEarly || 0,
-          Object.keys(ledger.allDailyMap || {}).length
-        ].join('|');
-        try {
-          if (typeof profileCacheRecordsCtrl.update === 'function') {
-            profileCacheRecordsCtrl.update({ source: profileSourceFilter, accountScope: profileAccountScope, lang });
-          } else {
-            profileCacheRecordsCtrl.refresh?.();
-          }
-        } catch { }
-        return;
+      const baseMetrics = computeProfileHomeMetrics(baseLedger, { lang });
+      const billingMetrics = (rows && group !== 'all')
+        ? computeProfileHomeMetrics({ ...baseLedger, allDailyMap: billingDailyMap }, { lang })
+        : baseMetrics;
+      const basePeriods = computeProfileFourPeriods(baseLedger.allDailyMap, baseLedger.todayStr, baseLedger.summary, false);
+      const billingPeriods = rows
+        ? computeProfileFourPeriods(billingDailyMap, baseLedger.todayStr, baseLedger.summary, true)
+        : basePeriods;
+
+      profileDataMemo = {
+        stamp,
+        rawPayload,
+        dailyMapRef,
+        csiRef,
+        billingRowsRef,
+        recentLogsRef,
+        liveLatestRef,
+        baseLedger,
+        group,
+        matchesBilling,
+        rows,
+        billingDailyMap,
+        billingByModel,
+        baseMetrics,
+        billingMetrics,
+        basePeriods,
+        billingPeriods,
+        fallbackHeatModel: null
+      };
+      return profileDataMemo;
+    }
+
+    function ensureProfileShell(copy) {
+      const hasBillingTab = Boolean(billingCenter);
+      if (
+        profileShellState
+        && profileShellState.lang === lang
+        && profileShellState.hasBillingTab === hasBillingTab
+        && profileShellState.shell.parentElement === profileEl
+      ) {
+        return profileShellState;
       }
 
-      // 套餐设置子页就地增量更新：后台刷新时不销毁重建套餐编辑器门户与 3D 滚轮浮层
-      const existingPlanMount = profileSubtab === 'plan'
-        && prevSubtab === 'plan'
-        && prevLang === lang
-        && profilePlanEditorCtrl
-        && profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
-      if (existingPlanMount) {
-        const coreUpdates = [
-          ['totalTokens', formatCompactCount(metrics.totalTokens)],
-          ['peakTokens', formatCompactCount(metrics.peakTokens)],
-          ['longestTask', metrics.longestTaskLabel],
-          ['longestStreak', `${metrics.longestStreakDays} ${copy.profileStreakUnit}`],
-          ['currentStreak', `${metrics.currentStreakDays} ${copy.profileStreakUnit}`]
-        ];
-        for (const [k, val] of coreUpdates) {
-          const valNode = profileEl.querySelector?.(`[data-stat-key="${k}"] .ag-ph-stat-val`);
-          if (valNode) valNode.textContent = isoRtlText(val, lang);
-        }
-        lastProfileRenderSig = [
-          lang,
-          profileSubtab,
-          profileSourceFilter,
-          profileAccountScope,
-          profileHeatmapRange,
-          profileHeatmapMode,
-          ledger.summary.totalTokens || 0,
-          ledger.summary.sessionCount || 0,
-          ledger.todayStr || '',
-          todayTokEarly || 0,
-          Object.keys(ledger.allDailyMap || {}).length
-        ].join('|');
-        syncProfilePlanPriceCard();
-        return;
-      }
-
-      // 切离缓存子页或整页重绘：先卸掉上一轮挂上的主题下拉菜单、缓存记录表格与套餐设置，再按当前子页决定是否重新挂载
-      closeThemedSelectMenu({ skipPendingRerender: true });
-      destroyProfileCacheRecords();
-      destroyProfilePlanEditor();
-      if (hoverTipTarget && profileEl?.contains?.(hoverTipTarget)) hideHoverTip();
-      const cache = metrics.cacheOverview;
-      if(billingTab&&rows)cache.byModel=[...byName.values()].sort((a,b)=>b.costUSD-a.costUSD);
-      const heatModel = buildLeftToRightHeatmapModel(ledger.allDailyMap, {
-        firstUseDate: ledger.firstUseDate,
-        todayStr: ledger.todayStr,
-        metric: 'tokens',
-        maxWeeks: 52,
-        minWeeks: 16
-      });
-
-      // 统一精确口径四周期计算（累计 / 今日 / 本月 / 年度），与详细上下文完全一致
-      const todayKey = ledger.todayStr;
-      const monthPrefix = todayKey.slice(0, 7);
-      const yearPrefix = todayKey.slice(0, 4);
-      const allDailyEntries = Object.entries(ledger.allDailyMap || {}).filter(([dk]) => /^\d{4}-\d{2}-\d{2}$/.test(dk) && dk <= todayKey);
-      const sumPeriod = (pred) => {
-        let tok = 0;
-        let usd = 0, missing=0;
-        let activeDays = 0;
-        for (const [dk, rec] of allDailyEntries) {
-          if (!pred(dk)) continue;
-          const tVal = Number(rec?.total ?? rec?.tokens ?? 0);
-          const cVal = Number(rec?.costUSD ?? 0);
-          tok += tVal;
-          usd += cVal;missing+=rec.missing||0;
-          if (tVal > 0) activeDays += 1;
-        }
-        return { tokens: tok, costUSD: usd, missing, activeDays: Math.max(1, activeDays) };
-      };
-      const periodAll = {
-        tokens: ledger.summary.totalTokens || sumPeriod(() => true).tokens,
-        costUSD: ledger.summary.apiCostUSD || sumPeriod(() => true).costUSD,
-        activeDays: Math.max(1, ledger.summary.activeDaysCount || sumPeriod(() => true).activeDays)
-      };
-      if(billingTab&&rows)Object.assign(periodAll,sumPeriod(()=>true));
-      const periodToday = sumPeriod((dk) => dk === todayKey);
-      const periodMonth = sumPeriod((dk) => dk.startsWith(monthPrefix));
-      const periodYear = sumPeriod((dk) => dk.startsWith(yearPrefix));
-
-      profileEl.setAttribute('aria-label', copy.profileTitle);
-      profileEl.setAttribute('data-om-profile-subtab', profileSubtab);
-      profileEl.setAttribute('data-om-profile-lang', lang);
-      ensureOverlayHostPosition(profileEl);
-      syncProfileQuota = null;
       if (profileHeatmapCtrl) {
         try {
           const curSel = profileHeatmapCtrl.getSelectedDate?.();
@@ -10123,29 +10393,20 @@
         try { profileHeatmapCtrl.destroy?.(); } catch { }
         profileHeatmapCtrl = null;
       }
-      lastProfileRenderSig = [
-        lang,
-        profileSubtab,
-        profileSourceFilter,
-        profileAccountScope,
-        profileHeatmapRange,
-        profileHeatmapMode,
-        profileAccountScope === 'all' ? activeQuotaScope(ledger) : '',
-        ledger.billingRevision,
-        ledger.summary.totalTokens || 0,
-        ledger.summary.sessionCount || 0,
-        ledger.todayStr || '',
-        periodToday.tokens || 0,
-        Object.keys(ledger.allDailyMap || {}).length
-      ].join('|');
+      syncProfileQuota = null;
       billingMount?.destroy();
       billingMount = null;
+      destroyProfileCacheRecords();
+      destroyProfilePlanEditor();
       while (profileEl.firstChild) profileEl.removeChild(profileEl.firstChild);
+      profilePaneSigs = Object.create(null);
+      profileMountedHeatmapRange = null;
+      profileBillingMountedScope = null;
 
+      const attachGlider = resolveMagneticGlider();
       const shell = doc.createElement('div');
       shell.className = 'ag-ph-shell';
 
-      // Top-right minimal real actions ONLY: Refresh + Back to Chat (不要编辑/私有/分享/精选作品/热门插件)
       const topbar = doc.createElement('div');
       topbar.className = 'ag-ph-topbar';
       const refreshBtn = doc.createElement('button');
@@ -10157,12 +10418,53 @@
       refreshLabel.textContent = copy.refreshData;
       refreshBtn.appendChild(refreshLabel);
       refreshBtn.addEventListener('click', () => {
-        const doRefresh = () => new Promise((resolve) => {
-          triggerLedgerRefresh(() => {
-            renderProfileHome();
-            resolve({ ok: true });
+        const doRefresh = async () => {
+          const ledgerTask = new Promise((resolve) => {
+            triggerLedgerRefresh(() => resolve({ ok: true }));
           });
-        });
+          const quotaTasks = [];
+          if (billingMount && typeof billingMount.refresh === 'function') {
+            if (billingMount.hasRefreshHandler) {
+              quotaTasks.push(
+                Promise.resolve().then(() => billingMount.refresh({ spinButton: false })).catch(() => ({ ok: false }))
+              );
+            } else {
+              quotaTasks.push(
+                Promise.resolve()
+                  .then(async () => {
+                    if (typeof deps.refreshQuota === 'function') {
+                      await deps.refreshQuota({ manual: true });
+                    } else if (typeof win?.contextMeterAPI?.getQuota === 'function') {
+                      await win.contextMeterAPI.getQuota({ force: true, manual: true });
+                    }
+                    return billingMount.refresh({ spinButton: false });
+                  })
+                  .catch(() => ({ ok: false }))
+              );
+            }
+          } else {
+            if (typeof deps.refreshQuota === 'function') {
+              quotaTasks.push(
+                Promise.resolve().then(() => deps.refreshQuota({ manual: true })).catch(() => ({ ok: false }))
+              );
+            } else if (typeof win?.contextMeterAPI?.getQuota === 'function') {
+              quotaTasks.push(
+                Promise.resolve().then(() => win.contextMeterAPI.getQuota({ force: true, manual: true })).catch(() => ({ ok: false }))
+              );
+            }
+            if (typeof billingCenter?.refreshQuotaStatus === 'function') {
+              quotaTasks.push(
+                Promise.resolve().then(() => billingCenter.refreshQuotaStatus()).catch(() => ({ ok: false }))
+              );
+            }
+          }
+          await Promise.allSettled([ledgerTask, ...quotaTasks]);
+          profileDataMemo = null;
+          profilePaneSigs = Object.create(null);
+          renderProfileHome();
+          try { syncProfileQuota?.(); } catch { }
+          return { ok: true };
+        };
         if (typeof runWithFeedback === 'function') {
           const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
           const tLangFb = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
@@ -10171,10 +10473,14 @@
             loadingText: cpCopyRef?.quotaRefreshing || (tLangFb ? tLangFb(lang, 'insightsDyn.refreshing') : 'Refreshing…'),
             successText: tLangFb ? tLangFb(lang, 'insightsDyn.refreshed') : 'Refreshed'
           });
-          globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
+          if (!refreshBtn.__agSpinActive) {
+            globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
+          }
         } else {
           const plainPromise = doRefresh();
-          globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
+          if (!refreshBtn.__agSpinActive) {
+            globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
+          }
         }
       });
       const backBtn = doc.createElement('button');
@@ -10187,9 +10493,188 @@
       topbar.appendChild(backBtn);
       shell.appendChild(topbar);
 
-      // 首屏 1：居中圆形真实头像（无头像降级首字母）+ 用户名与账号标识
       const hero = doc.createElement('div');
       hero.className = 'ag-ph-hero';
+      const avatarRing = doc.createElement('div');
+      avatarRing.className = 'ag-ph-avatar-ring';
+      avatarRing.setAttribute('data-ag-ph-avatar-ring', 'true');
+      avatarRing.setAttribute('data-paid-ring', 'false');
+      const avatarRingGap = doc.createElement('div');
+      avatarRingGap.className = 'ag-ph-avatar-ring-gap';
+      const avatarBox = doc.createElement('div');
+      avatarBox.className = 'ag-ph-avatar';
+      avatarBox.setAttribute('data-ag-ph-avatar', 'true');
+      avatarRingGap.appendChild(avatarBox);
+      avatarRing.appendChild(avatarRingGap);
+      const nameEl = doc.createElement('h1');
+      nameEl.className = 'ag-ph-name';
+      const handleEl = doc.createElement('p');
+      handleEl.className = 'ag-ph-handle';
+      const emailSpan = doc.createElement('span');
+      handleEl.appendChild(emailSpan);
+      hero.appendChild(avatarRing);
+      hero.appendChild(nameEl);
+      hero.appendChild(handleEl);
+      shell.appendChild(hero);
+
+      const strip = doc.createElement('div');
+      strip.className = 'ag-ph-capsule-strip';
+      strip.setAttribute('data-ag-ph-core-strip', 'true');
+      const statValNodes = Object.create(null);
+      const statSpecs = [
+        ['totalTokens', copy.profileStatTotal],
+        ['peakTokens', copy.profileStatPeak],
+        ['longestTask', copy.profileStatLongestTask],
+        ['longestStreak', copy.profileStatLongestStreak],
+        ['currentStreak', copy.profileStatCurrentStreak]
+      ];
+      for (const [k, lbl] of statSpecs) {
+        const cell = doc.createElement('div');
+        cell.className = 'ag-ph-stat-cell';
+        cell.setAttribute('data-stat-key', k);
+        const vEl = doc.createElement('span');
+        vEl.className = 'ag-ph-stat-val';
+        const lEl = doc.createElement('span');
+        lEl.className = 'ag-ph-stat-lbl';
+        lEl.textContent = lbl;
+        cell.appendChild(vEl);
+        cell.appendChild(lEl);
+        strip.appendChild(cell);
+        statValNodes[k] = vEl;
+      }
+      shell.appendChild(strip);
+
+      const ctrlBar = doc.createElement('div');
+      ctrlBar.className = 'ag-ph-ctrl-bar';
+      const subTabs = doc.createElement('div');
+      subTabs.className = 'ag-ph-seg';
+      subTabs.setAttribute('data-om-ph-subtabs', 'true');
+      subTabs.style.flexWrap = 'wrap';
+      const subtabOrder = ['tokens', 'models', 'cost', 'requests', 'cache', 'plan', ...(hasBillingTab ? ['usage-billing'] : [])];
+      const subtabBtns = Object.create(null);
+      for (const sk of subtabOrder) {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.className = 'ag-ph-seg-btn';
+        b.setAttribute('data-om-ph-subtab', sk);
+        b.setAttribute('aria-pressed', profileSubtab === sk ? 'true' : 'false');
+        b.textContent = sk === 'usage-billing' ? billingTitle() : copy.profileSubtabs?.[sk] || sk;
+        b.addEventListener('click', () => {
+          if (profileSubtab === sk) return;
+          profileSubtab = sk;
+          renderProfileHome();
+        });
+        subTabs.appendChild(b);
+        subtabBtns[sk] = b;
+      }
+      const subTabsGlider = attachGlider ? attachGlider(subTabs, '.ag-ph-seg-btn', { immediate: true }) : null;
+
+      const ctrlRight = doc.createElement('div');
+      ctrlRight.className = 'ag-ph-ctrl-right';
+      const srcSeg = doc.createElement('div');
+      srcSeg.className = 'ag-ph-seg';
+      srcSeg.setAttribute('data-om-ph-source-seg', 'true');
+      const srcBtns = Object.create(null);
+      for (const [srcK, srcLbl] of [['all', copy.sourceAll], ['desktop', copy.sourceDesktop], ['cli', copy.sourceCli]]) {
+        const sb = doc.createElement('button');
+        sb.type = 'button';
+        sb.className = 'ag-ph-seg-btn';
+        sb.setAttribute('data-om-ph-source', srcK);
+        sb.setAttribute('aria-pressed', profileSourceFilter === srcK ? 'true' : 'false');
+        sb.textContent = srcLbl;
+        sb.addEventListener('click', () => {
+          if (profileSourceFilter === srcK) return;
+          profileSourceFilter = srcK;
+          renderProfileHome();
+        });
+        srcSeg.appendChild(sb);
+        srcBtns[srcK] = sb;
+      }
+      const srcSegGlider = attachGlider ? attachGlider(srcSeg, '.ag-ph-seg-btn', { immediate: true }) : null;
+
+      const scopeHost = doc.createElement('div');
+      scopeHost.className = 'ag-ph-scope-host';
+      ctrlRight.appendChild(srcSeg);
+      ctrlRight.appendChild(scopeHost);
+      ctrlBar.appendChild(subTabs);
+      ctrlBar.appendChild(ctrlRight);
+      shell.appendChild(ctrlBar);
+
+      const stage = doc.createElement('div');
+      stage.className = 'ag-ph-subview-stage';
+      stage.setAttribute('data-ag-ph-stage', 'true');
+      const panes = Object.create(null);
+      for (const sk of subtabOrder) {
+        const pane = doc.createElement('div');
+        pane.className = 'ag-ph-subpane';
+        pane.setAttribute('data-ag-ph-pane', sk);
+        pane.hidden = true;
+        stage.appendChild(pane);
+        panes[sk] = pane;
+      }
+      shell.appendChild(stage);
+      profileEl.appendChild(shell);
+
+      profileShellState = {
+        lang,
+        copy,
+        hasBillingTab,
+        lastLayoutEpoch: -1,
+        shell,
+        topbar,
+        hero,
+        avatarRing,
+        avatarBox,
+        nameEl,
+        handleEl,
+        emailSpan,
+        heroTierPill: null,
+        strip,
+        statValNodes,
+        ctrlBar,
+        subTabs,
+        subtabOrder,
+        subtabBtns,
+        subTabsGlider,
+        ctrlRight,
+        srcSeg,
+        srcBtns,
+        srcSegGlider,
+        scopeHost,
+        stage,
+        panes,
+        activeSubtab: null,
+        activeSource: profileSourceFilter,
+        lastHeroSig: '',
+        lastStripSig: '',
+        lastScopeSig: ''
+      };
+      return profileShellState;
+    }
+
+    function syncProfileShellChrome(shellState, ledger, ledgerDeps, metrics, copy, groupLabels) {
+      const isBillingView = Boolean(profileSubtab === 'usage-billing' && billingCenter);
+      shellState.hero.hidden = isBillingView;
+      shellState.strip.hidden = isBillingView;
+      shellState.ctrlRight.hidden = isBillingView;
+
+      const subtabChanged = shellState.activeSubtab !== profileSubtab;
+      for (const sk of shellState.subtabOrder) {
+        const b = shellState.subtabBtns[sk];
+        if (b) b.setAttribute('aria-pressed', profileSubtab === sk ? 'true' : 'false');
+      }
+      shellState.subTabsGlider?.sync({ immediate: shellState.activeSubtab === null || !subtabChanged });
+
+      const sourceChanged = shellState.activeSource !== profileSourceFilter;
+      for (const srcK of ['all', 'desktop', 'cli']) {
+        const sb = shellState.srcBtns[srcK];
+        if (sb) sb.setAttribute('aria-pressed', profileSourceFilter === srcK ? 'true' : 'false');
+      }
+      shellState.srcSegGlider?.sync({ immediate: !sourceChanged });
+      shellState.activeSource = profileSourceFilter;
+
+      if (isBillingView) return;
+
       const acc = ledger.account || null;
       const displayName = String(acc?.name || acc?.email?.split?.('@')?.[0] || copy.profileGuest);
       const displayEmail = String(acc?.email || acc?.maskedEmail || copy.profileUnbound);
@@ -10197,31 +10682,8 @@
       const avatarUrl = typeof acc?.profilePictureUrl === 'string' && /^(?:https?:\/\/|data:image\/)/i.test(acc.profilePictureUrl.trim())
         ? acc.profilePictureUrl.trim()
         : '';
-
       const heroTierCtx = resolveProfileTierContext(acc);
       const showPaidRing = Boolean(heroTierCtx.meta && heroTierCtx.meta.isPaid);
-      const avatarRing = doc.createElement('div');
-      avatarRing.className = `ag-ph-avatar-ring${showPaidRing ? ' is-paid-ring' : ''}`;
-      avatarRing.setAttribute('data-ag-ph-avatar-ring', 'true');
-      avatarRing.setAttribute('data-paid-ring', showPaidRing ? 'true' : 'false');
-      const avatarRingGap = doc.createElement('div');
-      avatarRingGap.className = 'ag-ph-avatar-ring-gap';
-
-      const avatarBox = doc.createElement('div');
-      avatarBox.className = 'ag-ph-avatar';
-      avatarBox.setAttribute('data-ag-ph-avatar', 'true');
-      if (avatarUrl) {
-        const img = doc.createElement('img');
-        img.src = avatarUrl;
-        img.alt = displayName;
-        img.referrerPolicy = 'no-referrer';
-        avatarBox.appendChild(img);
-      } else {
-        avatarBox.style.background = 'linear-gradient(135deg, var(--ag-host-accent, var(--primary, #3274f6)), #2563eb)';
-        avatarBox.textContent = (displayName[0] || 'A').toUpperCase();
-      }
-      avatarRingGap.appendChild(avatarBox);
-      avatarRing.appendChild(avatarRingGap);
       const knownAccountsList = Array.isArray(ledger.accounts)
         ? ledger.accounts
         : (Array.isArray(ledgerDeps?.accountState?.accounts)
@@ -10241,98 +10703,79 @@
           || (!currentActiveAcc && acc.isActive !== false && (acc.email || acc.name))
         )
       );
-      if (isViewingCurrentActiveAcc) {
-        syncActiveAvatarHatNode(doc, avatarRing, true, 'ph');
-      }
+      const heroSig = [
+        displayName,
+        displayEmail,
+        planLabel,
+        avatarUrl,
+        showPaidRing ? '1' : '0',
+        isViewingCurrentActiveAcc ? '1' : '0',
+        heroTierCtx.meta?.specKey || '',
+        heroTierCtx.meta?.badgeLabel || '',
+        heroTierCtx.prefs?.platinumPreset || '',
+        heroTierCtx.prefs?.goldPreset || ''
+      ].join('|');
 
-      const nameEl = doc.createElement('h1');
-      nameEl.className = 'ag-ph-name';
-      nameEl.textContent = displayName;
-      const handleEl = doc.createElement('p');
-      handleEl.className = 'ag-ph-handle';
-      const emailSpan = doc.createElement('span');
-      emailSpan.textContent = displayEmail;
-      handleEl.appendChild(emailSpan);
-      const hasKnownTier = Boolean(heroTierCtx.meta && !heroTierCtx.meta.unknown && heroTierCtx.meta.badgeLabel);
-      if (hasKnownTier || (planLabel && !/^unknown$/i.test(planLabel))) {
-        const pill = doc.createElement('button');
-        pill.type = 'button';
-        pill.className = 'ag-ph-plan-pill';
-        pill.setAttribute('data-om-ph-hero-tier-badge', 'true');
-        applyProfileMetallicBadge(pill, heroTierCtx.meta, heroTierCtx.prefs, planLabel);
-        pill.addEventListener('click', () => {
-          if (profileSubtab !== 'plan') {
-            profileSubtab = 'plan';
-            renderProfileHome();
+      if (shellState.lastHeroSig !== heroSig) {
+        shellState.lastHeroSig = heroSig;
+        shellState.avatarRing.className = `ag-ph-avatar-ring${showPaidRing ? ' is-paid-ring' : ''}`;
+        shellState.avatarRing.setAttribute('data-paid-ring', showPaidRing ? 'true' : 'false');
+        while (shellState.avatarBox.firstChild) shellState.avatarBox.removeChild(shellState.avatarBox.firstChild);
+        if (avatarUrl) {
+          shellState.avatarBox.style.background = '';
+          const img = doc.createElement('img');
+          img.src = avatarUrl;
+          img.alt = displayName;
+          img.referrerPolicy = 'no-referrer';
+          shellState.avatarBox.appendChild(img);
+        } else {
+          shellState.avatarBox.style.background = 'linear-gradient(135deg, var(--ag-host-accent, var(--primary, #3274f6)), #2563eb)';
+          shellState.avatarBox.textContent = (displayName[0] || 'A').toUpperCase();
+        }
+        syncActiveAvatarHatNode(doc, shellState.avatarRing, isViewingCurrentActiveAcc, 'ph');
+        shellState.nameEl.textContent = displayName;
+        shellState.emailSpan.textContent = displayEmail;
+
+        const hasKnownTier = Boolean(heroTierCtx.meta && !heroTierCtx.meta.unknown && heroTierCtx.meta.badgeLabel);
+        if (hasKnownTier || (planLabel && !/^unknown$/i.test(planLabel))) {
+          if (!shellState.heroTierPill) {
+            const pill = doc.createElement('button');
+            pill.type = 'button';
+            pill.className = 'ag-ph-plan-pill';
+            pill.setAttribute('data-om-ph-hero-tier-badge', 'true');
+            pill.addEventListener('click', () => {
+              if (profileSubtab !== 'plan') {
+                profileSubtab = 'plan';
+                renderProfileHome();
+              }
+            });
+            shellState.handleEl.appendChild(pill);
+            shellState.heroTierPill = pill;
           }
-        });
-        handleEl.appendChild(pill);
+          shellState.heroTierPill.hidden = false;
+          applyProfileMetallicBadge(shellState.heroTierPill, heroTierCtx.meta, heroTierCtx.prefs, planLabel);
+        } else if (shellState.heroTierPill) {
+          shellState.heroTierPill.hidden = true;
+        }
       }
-      hero.appendChild(avatarRing);
-      hero.appendChild(nameEl);
-      hero.appendChild(handleEl);
-      shell.appendChild(hero);
 
-      // 首屏 2：5 项核心圆角细边框数据胶囊横条
-      const strip = doc.createElement('div');
-      strip.className = 'ag-ph-capsule-strip';
-      strip.setAttribute('data-ag-ph-core-strip', 'true');
       const coreStats = [
-        ['totalTokens', formatCompactCount(metrics.totalTokens), copy.profileStatTotal],
-        ['peakTokens', formatCompactCount(metrics.peakTokens), copy.profileStatPeak],
-        ['longestTask', metrics.longestTaskLabel, copy.profileStatLongestTask],
-        ['longestStreak', `${metrics.longestStreakDays} ${copy.profileStreakUnit}`, copy.profileStatLongestStreak],
-        ['currentStreak', `${metrics.currentStreakDays} ${copy.profileStreakUnit}`, copy.profileStatCurrentStreak]
+        ['totalTokens', formatCompactCount(metrics.totalTokens)],
+        ['peakTokens', formatCompactCount(metrics.peakTokens)],
+        ['longestTask', metrics.longestTaskLabel],
+        ['longestStreak', `${metrics.longestStreakDays} ${copy.profileStreakUnit}`],
+        ['currentStreak', `${metrics.currentStreakDays} ${copy.profileStreakUnit}`]
       ];
-      for (const [k, val, lbl] of coreStats) {
-        const cell = doc.createElement('div');
-        cell.className = 'ag-ph-stat-cell';
-        cell.setAttribute('data-stat-key', k);
-        const vEl = doc.createElement('span');
-        vEl.className = 'ag-ph-stat-val';
-        vEl.textContent = isoRtlText(val, lang);
-        const lEl = doc.createElement('span');
-        lEl.className = 'ag-ph-stat-lbl';
-        lEl.textContent = lbl;
-        cell.appendChild(vEl);
-        cell.appendChild(lEl);
-        strip.appendChild(cell);
+      const stripSig = coreStats.map(([, v]) => v).join('|');
+      if (shellState.lastStripSig !== stripSig) {
+        shellState.lastStripSig = stripSig;
+        for (const [k, val] of coreStats) {
+          const vNode = shellState.statValNodes[k];
+          if (vNode) vNode.textContent = isoRtlText(val, lang);
+        }
       }
-      shell.appendChild(strip);
 
-      // 迁移项 (1)(2)(3)：顶部四子页切换 + 来源切换 + 账本范围下拉
-      const ctrlBar = doc.createElement('div');
-      ctrlBar.className = 'ag-ph-ctrl-bar';
-      const subTabs = doc.createElement('div');
-      subTabs.className = 'ag-ph-seg';
-      subTabs.setAttribute('data-om-ph-subtabs', 'true');
-      subTabs.style.flexWrap = 'wrap';
-      for (const sk of ['tokens', 'models', 'cost', 'requests', 'cache', 'plan', ...(billingCenter ? ['usage-billing'] : [])]) {
-        const b = doc.createElement('button');
-        b.type = 'button';
-        b.className = 'ag-ph-seg-btn';
-        b.setAttribute('data-om-ph-subtab', sk);
-        b.setAttribute('aria-pressed', profileSubtab === sk ? 'true' : 'false');
-        b.textContent = sk === 'usage-billing' ? billingTitle() : copy.profileSubtabs?.[sk] || sk;
-        b.addEventListener('click', () => { profileSubtab = sk; renderProfileHome(); });
-        subTabs.appendChild(b);
-      }
-      const ctrlRight = doc.createElement('div');
-      ctrlRight.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
-      const srcSeg = doc.createElement('div');
-      srcSeg.className = 'ag-ph-seg';
-      srcSeg.setAttribute('data-om-ph-source-seg', 'true');
-      for (const [srcK, srcLbl] of [['all', copy.sourceAll], ['desktop', copy.sourceDesktop], ['cli', copy.sourceCli]]) {
-        const sb = doc.createElement('button');
-        sb.type = 'button';
-        sb.className = 'ag-ph-seg-btn';
-        sb.setAttribute('data-om-ph-source', srcK);
-        sb.setAttribute('aria-pressed', profileSourceFilter === srcK ? 'true' : 'false');
-        sb.textContent = srcLbl;
-        sb.addEventListener('click', () => { profileSourceFilter = srcK; renderProfileHome(); });
-        srcSeg.appendChild(sb);
-      }
-      const scopeItems = [{ value: 'all', label: copy.allAccounts },{value:'external',label:groupLabels[2]}];
+      const scopeItems = [{ value: 'all', label: copy.allAccounts }, { value: 'external', label: groupLabels[2] }];
       const seenScopeOpts = new Set(['external']);
       for (const ac of (Array.isArray(ledger.accounts) ? ledger.accounts : [])) {
         const key = String(ac?.accountScopeKey || ac?.accountId || ac?.email || '').trim();
@@ -10340,7 +10783,6 @@
         seenScopeOpts.add(key);
         scopeItems.push({ value: key, label: String(ac?.email || ac?.name || key) });
       }
-      // 账本里出现过、但账号总览没有对应行的归属键（已移除账号等）也要能单独对账；无法归属的历史单列
       for (const key of (Array.isArray(ledger.accountScopeKeys) ? ledger.accountScopeKeys : [])) {
         if (!key || seenScopeOpts.has(key)) continue;
         seenScopeOpts.add(key);
@@ -10349,45 +10791,242 @@
           label: key === 'unattributed' ? (copy.unattributedAccount || '无法归属的历史') : key
         });
       }
-      const scopeSel = createThemedSelect({
-        items: scopeItems,
-        value: profileAccountScope,
-        ariaLabel: copy.allAccounts,
-        dataAttr: 'data-om-ph-scope',
-        extraClass: 'ag-ph-select',
-        surfaceEl: profileEl,
-        onChange: (nextVal) => {
-          profileAccountScope = String(nextVal || 'all');
-          renderProfileHome();
-        }
-      });
-      ctrlRight.appendChild(srcSeg);
-      ctrlRight.appendChild(scopeSel);
-      ctrlBar.appendChild(subTabs);
-      if (profileSubtab !== 'usage-billing') ctrlBar.appendChild(ctrlRight);
-      shell.appendChild(ctrlBar);
-
-      if (profileSubtab === 'usage-billing' && billingCenter) {
-        shell.replaceChildren(topbar, ctrlBar);
-        const slot = doc.createElement('div');
-        slot.className = 'ag-ph-billing';
-        slot.setAttribute('data-theme', profileEl.getAttribute('data-ag-page-theme') || (resolvePageLightTheme() ? 'light' : 'dark'));
-        shell.appendChild(slot);
-        profileEl.appendChild(shell);
-        billingMount = billingCenter.mount(slot, {
-          account: profileAccountScope,
-          light: () => profileEl?.getAttribute('data-ag-page-theme') === 'light',
-          plan: () => { profileSubtab = 'plan'; profilePlanExpanded = true; renderProfileHome(); },
-          // 「打开聊天 ↗」：关闭个人用量主页覆盖层后跳转到对应会话
-          openChat: (info) => {
-            if (typeof deps.onOpenChat === 'function') return deps.onOpenChat(info, {});
-            try { closeProfileHome({ viaNativeNav: false }); } catch { }
-            return deps.onOpenSession?.(info);
+      const scopeSig = `${profileAccountScope}::${scopeItems.map((it) => `${it.value}=${it.label}`).join('|')}`;
+      if (shellState.lastScopeSig !== scopeSig) {
+        shellState.lastScopeSig = scopeSig;
+        closeThemedSelectMenu({ skipPendingRerender: true });
+        while (shellState.scopeHost.firstChild) shellState.scopeHost.removeChild(shellState.scopeHost.firstChild);
+        const scopeSel = createThemedSelect({
+          items: scopeItems,
+          value: profileAccountScope,
+          ariaLabel: copy.allAccounts,
+          dataAttr: 'data-om-ph-scope',
+          extraClass: 'ag-ph-select',
+          surfaceEl: profileEl,
+          onChange: (nextVal) => {
+            profileAccountScope = String(nextVal || 'all');
+            renderProfileHome();
           }
         });
+        shellState.scopeHost.appendChild(scopeSel);
+      }
+    }
+
+    function renderProfileHome() {
+      if (!profileEl || !doc || !profileEnabled) return;
+      if (isDocumentHidden()) {
+        pendingHiddenSync = true;
+        pendingHiddenTasks.profile = true;
         return;
       }
+      pendingProfileRerender = false;
+
+      const canReuseCopy = Boolean(profileShellState && profileShellState.lang === lang && profileShellState.copy);
+      const copy = canReuseCopy ? profileShellState.copy : getInsightsCopy(lang);
+      if (!canReuseCopy) {
+        const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+          ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(lang))
+          : String(lang || '').toLowerCase().startsWith('ar');
+        profileEl.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+        profileEl.setAttribute('data-panel-lang', resolveLang(lang));
+        profileEl.setAttribute('aria-label', copy.profileTitle);
+        profileEl.setAttribute('data-om-profile-lang', lang);
+      }
+
+      const ledgerDeps = fetchedTokenHistoryCache && !deps.tokenData
+        ? { ...deps, tokenData: fetchedTokenHistoryCache }
+        : deps;
+      const memo = getMemoizedProfileData(ledgerDeps);
+      const ledger = memo.baseLedger;
+      const billingTab = profileSubtab === 'cost' || profileSubtab === 'requests' || profileSubtab === 'models';
+      const metrics = billingTab ? memo.billingMetrics : memo.baseMetrics;
+      const periods = billingTab ? memo.billingPeriods : memo.basePeriods;
+      const { periodAll, periodToday, periodMonth, periodYear, dailyKeysCount } = periods;
+      const group = memo.group;
+      const rows = memo.rows;
+      const matchesBilling = memo.matchesBilling;
+      const money = (v) => (v > 0 && v < 0.01 ? (v < 0.000001 ? '<$0.000001' : '$' + v.toFixed(6)) : formatUsdShort(v));
+      const groupLabels = [
+        copy.billingAllModels || 'All models',
+        copy.billingBuiltinModels || 'Built-in',
+        copy.billingExternalModels || 'External models',
+        copy.billingUnpriced || 'Unpriced',
+        copy.billingPeak || 'Peak',
+        copy.billingOffPeak || 'Off-peak',
+        copy.billingLongContext || 'Long context'
+      ];
+
+      const shellState = ensureProfileShell(copy);
+      ensureOverlayHostPosition(profileEl);
+      const prevSubtab = shellState.activeSubtab;
+      if (prevSubtab && prevSubtab !== profileSubtab) {
+        closeThemedSelectMenu({ skipPendingRerender: true });
+        if (hoverTipTarget && profileEl?.contains?.(hoverTipTarget)) hideHoverTip();
+      }
+
+      syncProfileShellChrome(shellState, ledger, ledgerDeps, metrics, copy, groupLabels);
+
+      const prevIdx = prevSubtab ? shellState.subtabOrder.indexOf(prevSubtab) : -1;
+      const nextIdx = shellState.subtabOrder.indexOf(profileSubtab);
+      const slideDir = (prevIdx >= 0 && nextIdx >= 0 && prevIdx !== nextIdx)
+        ? (nextIdx > prevIdx ? 'right' : 'left')
+        : '';
+
+      profileEl.setAttribute('data-om-profile-subtab', profileSubtab);
+      if (slideDir) {
+        profileEl.setAttribute('data-slide-dir', slideDir);
+        shellState.stage.setAttribute('data-slide-dir', slideDir);
+        shellState.subTabs.setAttribute('data-slide-dir', slideDir);
+      }
+
+      const activePane = shellState.panes[profileSubtab] || shellState.panes.tokens;
+      for (const sk of shellState.subtabOrder) {
+        const p = shellState.panes[sk];
+        if (!p) continue;
+        if (p === activePane) {
+          if (slideDir) p.setAttribute('data-slide-dir', slideDir);
+        } else if (!p.hidden) {
+          p.hidden = true;
+        }
+      }
+
+      const renderHeatmapFn = (typeof renderProfileHeatmapInto === 'function' ? renderProfileHeatmapInto : null)
+        || (typeof win?.renderProfileHeatmapInto === 'function' ? win.renderProfileHeatmapInto : null);
+      const activeQuotaKey = profileAccountScope === 'all' ? (activeQuotaScope(ledger) || '') : '';
+      const baseDataSig = [
+        lang,
+        profileSourceFilter,
+        profileAccountScope,
+        ledger.billingRevision || '',
+        ledger.summary.totalTokens || 0,
+        ledger.summary.sessionCount || 0,
+        ledger.todayStr || '',
+        memo.basePeriods.periodToday.tokens || 0,
+        dailyKeysCount
+      ].join('|');
+
+      let curPlanObj = null;
+      if (profileSubtab === 'plan') {
+        try {
+          curPlanObj = typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
+        } catch {
+          curPlanObj = null;
+        }
+      }
+      const planDataSig = profileSubtab === 'plan'
+        ? [
+          lang,
+          profilePlanExpanded ? '1' : '0',
+          curPlanObj?.tierKey || '',
+          curPlanObj?.tierName || '',
+          curPlanObj?.priceMode || '',
+          curPlanObj?.actualPricePaid ?? '',
+          curPlanObj?.region || curPlanObj?.subscriptionRegion || '',
+          curPlanObj?.currency || '',
+          curPlanObj?.billingCycle || ''
+        ].join('|')
+        : '';
+
+      const targetPaneSig = (() => {
+        if (profileSubtab === 'usage-billing') {
+          return `${lang}|${profileAccountScope}|${ledger.billingRevision || ''}|${ledger.summary.totalTokens || 0}|${profileEl.getAttribute('data-ag-page-theme') || ''}`;
+        }
+        if (profileSubtab === 'plan') return planDataSig;
+        if (profileSubtab === 'cache') return baseDataSig;
+        if (profileSubtab === 'models') return `${baseDataSig}|${rows ? rows.length : -1}`;
+        if (profileSubtab === 'cost') return `${baseDataSig}|${periodAll.costUSD}|${periodToday.costUSD}`;
+        if (profileSubtab === 'requests') return `${baseDataSig}|${Array.isArray(ledger.recentRequestLogs) ? ledger.recentRequestLogs.length : 0}`;
+        return `${baseDataSig}|${profileHeatmapMode}|${renderHeatmapFn ? '' : profileHeatmapRange}|${activeQuotaKey}`;
+      })();
+
+      lastProfileRenderSig = [
+        lang,
+        profileSubtab,
+        profileSourceFilter,
+        profileAccountScope,
+        profileHeatmapRange,
+        profileHeatmapMode,
+        activeQuotaKey,
+        ledger.billingRevision,
+        ledger.summary.totalTokens || 0,
+        ledger.summary.sessionCount || 0,
+        ledger.todayStr || '',
+        periodToday.tokens || 0,
+        dailyKeysCount
+      ].join('|');
+
+      if (profilePaneSigs[profileSubtab] === targetPaneSig && activePane.firstChild) {
+        activePane.hidden = false;
+        shellState.activeSubtab = profileSubtab;
+        if (profileSubtab === 'tokens') {
+          if (profileHeatmapCtrl && profileMountedHeatmapRange !== profileHeatmapRange) {
+            profileMountedHeatmapRange = profileHeatmapRange;
+            try {
+              profileHeatmapCtrl.update?.({
+                dailyMap: ledger.allDailyMap,
+                dailyInsights: ledger.allDailyMap,
+                dailyModelMap: ledger.dailyModelMap,
+                modelMetaByKey: ledger.modelMetaByKey,
+                cacheOverview: metrics.cacheOverview,
+                summary: ledger.summary,
+                firstUseDate: ledger.firstUseDate,
+                todayStr: ledger.todayStr
+              }, {
+                lang,
+                theme: profileEl?.getAttribute?.('data-ag-page-theme') || undefined,
+                range: profileHeatmapRange,
+                selectedDate: profileHeatmapSelectedDate,
+                navState: profileHeatmapNavState,
+                firstUseDate: ledger.firstUseDate,
+                todayStr: ledger.todayStr
+              });
+            } catch { }
+          }
+          syncProfileQuota?.();
+        }
+        return;
+      }
+
+      if (profileSubtab === 'usage-billing' && billingCenter) {
+        let slot = activePane.querySelector?.('.ag-ph-billing') || null;
+        const themeAttr = profileEl.getAttribute('data-ag-page-theme') || (resolvePageLightTheme() ? 'light' : 'dark');
+        if (billingMount && slot && profileBillingMountedScope === profileAccountScope) {
+          slot.setAttribute('data-theme', themeAttr);
+          billingMount.render();
+        } else {
+          billingMount?.destroy();
+          billingMount = null;
+          while (activePane.firstChild) activePane.removeChild(activePane.firstChild);
+          slot = doc.createElement('div');
+          slot.className = 'ag-ph-billing';
+          slot.setAttribute('data-theme', themeAttr);
+          activePane.appendChild(slot);
+          activePane.hidden = false;
+          profileBillingMountedScope = profileAccountScope;
+          billingMount = billingCenter.mount(slot, {
+            account: profileAccountScope,
+            light: () => profileEl?.getAttribute('data-ag-page-theme') === 'light',
+            plan: () => { profileSubtab = 'plan'; profilePlanExpanded = true; renderProfileHome(); },
+            openChat: (info) => {
+              if (typeof deps.onOpenChat === 'function') return deps.onOpenChat(info, {});
+              try { closeProfileHome({ viaNativeNav: false }); } catch { }
+              return deps.onOpenSession?.(info);
+            }
+          });
+        }
+        profilePaneSigs[profileSubtab] = targetPaneSig;
+        activePane.hidden = false;
+        shellState.activeSubtab = profileSubtab;
+        return;
+      }
+
+      const baseCache = metrics.cacheOverview;
+      const cache = (billingTab && memo.billingByModel)
+        ? { ...baseCache, byModel: memo.billingByModel }
+        : baseCache;
+
       if (profileSubtab === 'models') {
+        while (activePane.firstChild) activePane.removeChild(activePane.firstChild);
         const mCard = doc.createElement('div');
         mCard.className = 'ag-ph-card';
         mCard.setAttribute('data-om-ph-subview', 'models');
@@ -10405,7 +11044,7 @@
           tbl.className = 'ag-ph-table';
           const thead = doc.createElement('thead');
           const hr = doc.createElement('tr');
-          for (const h of [copy.profileInsightTopModel, copy.distInput, copy.distCache, copy.kpiCacheHit,copy.profileSubtabs.cost]) {
+          for (const h of [copy.profileInsightTopModel, copy.distInput, copy.distCache, copy.kpiCacheHit, copy.profileSubtabs.cost]) {
             const th = doc.createElement('th');
             th.textContent = h;
             hr.appendChild(th);
@@ -10415,7 +11054,9 @@
           const tbody = doc.createElement('tbody');
           for (const m of cache.byModel) {
             const tr = doc.createElement('tr');
-            for (const cVal of [m.group&&group==='all'?m.model+' · '+groupLabels[m.group==='external'?2:1]:m.model, formatCompactCount(m.input || 0), formatCompactCount(m.cache || 0), m.hitPct !== null ? `${m.hitPct}%` : '--',m.costUSD==null?'--':money(m.costUSD)+(m.missing?' + '+groupLabels[3]:'')]) {
+            const modelDisplay = m.group && group === 'all' ? `${m.model} · ${groupLabels[m.group === 'external' ? 2 : 1]}` : m.model;
+            const costDisplay = m.costUSD == null ? '--' : money(m.costUSD) + (m.missing ? ` + ${groupLabels[3]}` : '');
+            for (const cVal of [modelDisplay, formatCompactCount(m.input || 0), formatCompactCount(m.cache || 0), m.hitPct !== null ? `${m.hitPct}%` : '--', costDisplay]) {
               const td = doc.createElement('td');
               td.textContent = cVal;
               tr.appendChild(td);
@@ -10433,8 +11074,9 @@
             mCard.appendChild(unattrNote);
           }
         }
-        shell.appendChild(mCard);
+        activePane.appendChild(mCard);
       } else if (profileSubtab === 'cost') {
+        while (activePane.firstChild) activePane.removeChild(activePane.firstChild);
         const cCard = doc.createElement('div');
         cCard.className = 'ag-ph-card';
         cCard.setAttribute('data-om-ph-subview', 'cost');
@@ -10457,42 +11099,54 @@
           kEl.textContent = lbl;
           const vEl = doc.createElement('span');
           vEl.className = 'ag-ph-kv-val';
-          vEl.textContent = `${money(p.costUSD)}${p.missing?' + '+p.missing+' '+groupLabels[3]:''} · ${formatCompactCount(p.tokens)} tok`;
+          vEl.textContent = `${money(p.costUSD)}${p.missing ? ' + ' + p.missing + ' ' + groupLabels[3] : ''} · ${formatCompactCount(p.tokens)} tok`;
           row.appendChild(kEl);
           row.appendChild(vEl);
           list.appendChild(row);
         }
         cCard.appendChild(list);
-        shell.appendChild(cCard);
+        activePane.appendChild(cCard);
       } else if (profileSubtab === 'cache') {
-        // 0.9.3「缓存命中率」请求明细整套迁入：由主程序挂载同一份视图（13 列、筛选、排序、同步价格、刷新、加载更多，最新 300 条）
-        const cacheCard = doc.createElement('div');
-        cacheCard.className = 'ag-ph-card ag-ph-card--cache-records';
-        cacheCard.setAttribute('data-om-ph-subview', 'cache');
-        const cTitle = doc.createElement('div');
-        cTitle.className = 'ag-ph-card-title';
-        cTitle.textContent = copy.profileSubtabs.cache;
-        cacheCard.appendChild(cTitle);
-        const mountEl = doc.createElement('div');
-        mountEl.className = 'ag-ph-cache-records-mount';
-        mountEl.setAttribute('data-om-ph-cache-records', 'true');
-        cacheCard.appendChild(mountEl);
-        shell.appendChild(cacheCard);
-        destroyProfileCacheRecords();
-        profileCacheRecordsCtrl = typeof deps.mountCacheRecords === 'function'
-          ? deps.mountCacheRecords(mountEl, {
-            source: profileSourceFilter,
-            accountScope: profileAccountScope,
-            getResponsiveWidth: () => Number(profileEl?.clientWidth || mountEl?.clientWidth || 0)
-          })
-          : null;
-        if (!profileCacheRecordsCtrl) {
-          const em = doc.createElement('div');
-          em.className = 'ag-ph-kv-key';
-          em.textContent = copy.profileReqEmpty;
-          mountEl.appendChild(em);
+        if (profileCacheRecordsCtrl && activePane.querySelector?.('[data-om-ph-cache-records="true"]')) {
+          try {
+            if (typeof profileCacheRecordsCtrl.update === 'function') {
+              profileCacheRecordsCtrl.update({ source: profileSourceFilter, accountScope: profileAccountScope, lang });
+            } else {
+              profileCacheRecordsCtrl.refresh?.();
+            }
+          } catch { }
+        } else {
+          while (activePane.firstChild) activePane.removeChild(activePane.firstChild);
+          const cacheCard = doc.createElement('div');
+          cacheCard.className = 'ag-ph-card ag-ph-card--cache-records';
+          cacheCard.setAttribute('data-om-ph-subview', 'cache');
+          const cTitle = doc.createElement('div');
+          cTitle.className = 'ag-ph-card-title';
+          cTitle.textContent = copy.profileSubtabs.cache;
+          cacheCard.appendChild(cTitle);
+          const mountEl = doc.createElement('div');
+          mountEl.className = 'ag-ph-cache-records-mount';
+          mountEl.setAttribute('data-om-ph-cache-records', 'true');
+          cacheCard.appendChild(mountEl);
+          activePane.appendChild(cacheCard);
+          activePane.hidden = false;
+          destroyProfileCacheRecords();
+          profileCacheRecordsCtrl = typeof deps.mountCacheRecords === 'function'
+            ? deps.mountCacheRecords(mountEl, {
+              source: profileSourceFilter,
+              accountScope: profileAccountScope,
+              getResponsiveWidth: () => Number(profileEl?.clientWidth || mountEl?.clientWidth || 0)
+            })
+            : null;
+          if (!profileCacheRecordsCtrl) {
+            const em = doc.createElement('div');
+            em.className = 'ag-ph-kv-key';
+            em.textContent = copy.profileReqEmpty;
+            mountEl.appendChild(em);
+          }
         }
       } else if (profileSubtab === 'requests') {
+        while (activePane.firstChild) activePane.removeChild(activePane.firstChild);
         const rCard = doc.createElement('div');
         rCard.className = 'ag-ph-card';
         rCard.setAttribute('data-om-ph-subview', 'requests');
@@ -10500,7 +11154,9 @@
         rTitle.className = 'ag-ph-card-title';
         rTitle.textContent = copy.profileSubtabs.requests;
         rCard.appendChild(rTitle);
-        const logs = Array.isArray(ledger.recentRequestLogs) ? ledger.recentRequestLogs.filter(r=>matchesBilling(r.source,r.accountScopeKey,r.externalModel?'external':'builtin')).slice(0, 30) : [];
+        const logs = Array.isArray(ledger.recentRequestLogs)
+          ? ledger.recentRequestLogs.filter((r) => matchesBilling(r.source, r.accountScopeKey, r.externalModel ? 'external' : 'builtin')).slice(0, 30)
+          : [];
         if (!logs.length) {
           const em = doc.createElement('div');
           em.className = 'ag-ph-kv-key';
@@ -10517,35 +11173,44 @@
             kEl.textContent = `${lg.modelLabel || lg.model || '--'} · ${lg.date || ''}`;
             const vEl = doc.createElement('span');
             vEl.className = 'ag-ph-kv-val';
-            const tags=(lg.priceRules||[]).map(x=>groupLabels[x==='peak'?4:x==='off-peak'?5:6]);
-            if(tags.length)kEl.textContent+=' · '+tags.join(' / ');
-            vEl.textContent = `${formatCompactCount(lg.totalTokens ?? lg.total ?? 0)} tok · ${lg.costUSD==null?groupLabels[3]:money(lg.costUSD)}`;
+            const tags = (lg.priceRules || []).map((x) => groupLabels[x === 'peak' ? 4 : x === 'off-peak' ? 5 : 6]);
+            if (tags.length) kEl.textContent += ' · ' + tags.join(' / ');
+            vEl.textContent = `${formatCompactCount(lg.totalTokens ?? lg.total ?? 0)} tok · ${lg.costUSD == null ? groupLabels[3] : money(lg.costUSD)}`;
             row.appendChild(kEl);
             row.appendChild(vEl);
             list.appendChild(row);
           }
           rCard.appendChild(list);
         }
-        shell.appendChild(rCard);
+        activePane.appendChild(rCard);
       } else if (profileSubtab === 'plan') {
-        // 独立子页签「套餐设置」：完整承载套餐价格与 AI 订阅与额度详情大卡片（默认展开，无需二次折叠）
-        const planWrap = doc.createElement('div');
-        planWrap.setAttribute('data-om-ph-subview', 'plan');
-        if (billingCenter) {
-          const shortcut = doc.createElement('button');
-          shortcut.className = 'ag-ph-btn';
-          shortcut.textContent = billingTitle();
-          shortcut.onclick = () => { profileSubtab = 'usage-billing'; renderProfileHome(); };
-          planWrap.appendChild(shortcut);
+        const existingPriceCard = activePane.querySelector?.('[data-om-ph-plan-price="true"]');
+        const prevExpandedAttr = activePane.getAttribute?.('data-plan-expanded');
+        const nextExpandedAttr = profilePlanExpanded ? '1' : '0';
+        if (existingPriceCard && prevExpandedAttr === nextExpandedAttr && profilePlanEditorCtrl) {
+          syncProfilePlanPriceCard();
+        } else {
+          destroyProfilePlanEditor();
+          while (activePane.firstChild) activePane.removeChild(activePane.firstChild);
+          activePane.setAttribute('data-plan-expanded', nextExpandedAttr);
+          const planWrap = doc.createElement('div');
+          planWrap.setAttribute('data-om-ph-subview', 'plan');
+          if (billingCenter) {
+            const shortcut = doc.createElement('button');
+            shortcut.className = 'ag-ph-btn';
+            shortcut.textContent = billingTitle();
+            shortcut.onclick = () => { profileSubtab = 'usage-billing'; renderProfileHome(); };
+            planWrap.appendChild(shortcut);
+          }
+          planWrap.appendChild(renderProfilePlanPriceCard(copy, { standalonePlanTab: true }));
+          activePane.appendChild(planWrap);
         }
-        planWrap.appendChild(renderProfilePlanPriceCard(copy, { standalonePlanTab: true }));
-        shell.appendChild(planWrap);
       } else {
-        // ============================================================
-        // 主子页：Token 统计（完整迁移 4–12 项）
-        // ============================================================
+        const preservedHeatCard = (renderHeatmapFn && profileHeatmapCtrl)
+          ? activePane.querySelector?.('[data-ag-ph-heatmap="true"]')
+          : null;
+        while (activePane.firstChild) activePane.removeChild(activePane.firstChild);
 
-        // 迁移项 (5)：四周期 KPI（累计处理 / 今日使用 / 本月使用 / 年度使用，同口径精确美元估价与日均）
         const periodGrid = doc.createElement('div');
         periodGrid.className = 'ag-ph-period-grid';
         periodGrid.setAttribute('data-om-ph-period-kpis', 'true');
@@ -10575,27 +11240,31 @@
           pc.appendChild(sEl);
           periodGrid.appendChild(pc);
         }
-        shell.appendChild(periodGrid);
+        activePane.appendChild(periodGrid);
 
-        // 迁移项 (8)+(9)：Token 活动热力图（严格左起 + 5 档视图 + 全格点击锁定当日明细 + 5 档色阶自定义）
-        const heatCard = doc.createElement('div');
-        heatCard.className = 'ag-ph-card';
-        heatCard.setAttribute('data-ag-ph-heatmap', 'true');
-        heatCard.setAttribute('data-heatmap-direction', 'ltr');
+        const heatCard = preservedHeatCard || doc.createElement('div');
+        if (!preservedHeatCard) {
+          heatCard.className = 'ag-ph-card';
+          heatCard.setAttribute('data-ag-ph-heatmap', 'true');
+          heatCard.setAttribute('data-heatmap-direction', 'ltr');
+        }
         heatCard.setAttribute('data-heatmap-mode', profileHeatmapMode);
+        activePane.appendChild(heatCard);
 
-        const renderHeatmapFn = (typeof renderProfileHeatmapInto === 'function' ? renderProfileHeatmapInto : null)
-          || (typeof win?.renderProfileHeatmapInto === 'function' ? win.renderProfileHeatmapInto : null);
         if (renderHeatmapFn) {
-          const hmMount = doc.createElement('div');
-          hmMount.id = 'ag-ph-hm-mount';
-          heatCard.appendChild(hmMount);
+          let hmMount = heatCard.querySelector?.('#ag-ph-hm-mount') || null;
+          if (!hmMount) {
+            hmMount = doc.createElement('div');
+            hmMount.id = 'ag-ph-hm-mount';
+            heatCard.appendChild(hmMount);
+          }
           try {
             const activeScope = () => activeQuotaScope(ledger);
             const query = {
               scope: profileAccountScope, active: activeScope(), source: profileSourceFilter,
               get: deps.getQuotaLedger || win?.contextMeterAPI?.getQuotaLedger?.bind(win.contextMeterAPI)
             };
+            profileMountedHeatmapRange = profileHeatmapRange;
             profileHeatmapCtrl = renderHeatmapFn(hmMount, {
               dailyMap: ledger.allDailyMap,
               dailyInsights: ledger.allDailyMap,
@@ -10638,6 +11307,7 @@
               },
               onRangeChange: (nextRange) => {
                 profileHeatmapRange = nextRange;
+                profileMountedHeatmapRange = nextRange;
                 profileHeatmapSelectedDate = null;
               }
             });
@@ -10646,12 +11316,21 @@
               query, activeScope, getRevision: () => deps.getQuotaLedgerRevision?.(),
               current: () => !disposed && target && target === profileHeatmapCtrl
                 && query.scope === profileAccountScope && query.source === profileSourceFilter,
-              apply: result => target.setQuotaLedger?.(result)
+              apply: (result) => target.setQuotaLedger?.(result)
             });
             syncProfileQuota();
           } catch { }
         } else {
-          // 离线纯单测兜底（未加载 heatmap.js 时保留旧三档交互兼容）
+          if (!memo.fallbackHeatModel) {
+            memo.fallbackHeatModel = buildLeftToRightHeatmapModel(ledger.allDailyMap, {
+              firstUseDate: ledger.firstUseDate,
+              todayStr: ledger.todayStr,
+              metric: 'tokens',
+              maxWeeks: 52,
+              minWeeks: 16
+            });
+          }
+          const heatModel = memo.fallbackHeatModel;
           const heatHdr = doc.createElement('div');
           heatHdr.className = 'ag-ph-card-hdr';
           const heatTitle = doc.createElement('div');
@@ -10669,6 +11348,7 @@
             mb.addEventListener('click', () => { profileHeatmapMode = mk; renderProfileHome(); });
             modeSeg.appendChild(mb);
           }
+          resolveMagneticGlider()?.(modeSeg, '.ag-ph-seg-btn');
           heatHdr.appendChild(heatTitle);
           heatHdr.appendChild(modeSeg);
           heatCard.appendChild(heatHdr);
@@ -10721,9 +11401,7 @@
             heatCard.appendChild(bars);
           }
         }
-        shell.appendChild(heatCard);
 
-        // 迁移项 (6)+(7)：全量缓存统计 + 按模型缓存表现与预估节省
         const cacheCard = doc.createElement('div');
         cacheCard.className = 'ag-ph-card';
         cacheCard.setAttribute('data-ag-ph-cache', 'true');
@@ -10805,9 +11483,8 @@
             cacheCard.appendChild(unattrNote);
           }
         }
-        shell.appendChild(cacheCard);
+        activePane.appendChild(cacheCard);
 
-        // 迁移项 (10)+(11)：跨会话全局洞察大盘 + 近 7 天成对 Token 与估算费用双柱图
         const csiCard = doc.createElement('div');
         csiCard.className = 'ag-ph-card';
         csiCard.setAttribute('data-om-ph-csi-overview', 'true');
@@ -10877,9 +11554,8 @@
           bars7.appendChild(col);
         }
         csiCard.appendChild(bars7);
-        shell.appendChild(csiCard);
+        activePane.appendChild(csiCard);
 
-        // 迁移项 (12)：最底部极简「洞察」键值列表
         const insightsCard = doc.createElement('div');
         insightsCard.className = 'ag-ph-card';
         insightsCard.setAttribute('data-ag-ph-insights', 'true');
@@ -10933,10 +11609,12 @@
           kvList.appendChild(row);
         }
         insightsCard.appendChild(kvList);
-        shell.appendChild(insightsCard);
+        activePane.appendChild(insightsCard);
       }
 
-      profileEl.appendChild(shell);
+      profilePaneSigs[profileSubtab] = targetPaneSig;
+      activePane.hidden = false;
+      shellState.activeSubtab = profileSubtab;
     }
 
     function syncFullpageActiveAttr() {
@@ -11101,6 +11779,10 @@
         try { profileHeatmapCtrl.destroy?.(); } catch { }
         profileHeatmapCtrl = null;
       }
+      resetProfileKeepAliveState();
+      if (profileEl) {
+        while (profileEl.firstChild) profileEl.removeChild(profileEl.firstChild);
+      }
       if (!profileActive) {
         syncFullpageActiveAttr();
         return { active: false };
@@ -11133,6 +11815,7 @@
           try { profileHeatmapCtrl.destroy?.(); } catch { }
           profileHeatmapCtrl = null;
         }
+        resetProfileKeepAliveState();
         if (profileEl) {
           try { profileEl.remove?.(); } catch { }
           profileEl = null;

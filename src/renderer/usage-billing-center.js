@@ -30,6 +30,16 @@ function createUsageBillingCenter(deps) {
     if (!Number.isFinite(num)) return '0';
     return num.toLocaleString(locale(), { maximumFractionDigits: 2 });
   };
+  const compactTokens = n => {
+    const num = Number(n);
+    if (!Number.isFinite(num)) return '0';
+    const abs = Math.abs(num);
+    if (abs >= 999_995_000_000) return Number((num / 1e12).toFixed(2)) + 'T';
+    if (abs >= 999_995_000) return Number((num / 1e9).toFixed(2)) + 'B';
+    if (abs >= 999_950) return Number((num / 1e6).toFixed(2)) + 'M';
+    if (abs >= 1e3) return Number((num / 1e3).toFixed(1)) + 'K';
+    return amount(num);
+  };
   const usd = n => {
     if (n == null || n === '') return '—';
     const num = Number(n);
@@ -147,41 +157,87 @@ function createUsageBillingCenter(deps) {
   }
 
   const books = new Map();
-  function remember(scope, limits, now, rows, intervals = []) {
+  function remember(scope, limits, now, rows, intervals = [], rawTimelineByWindow = null) {
     if (!scope || scope === 'anonymous') return { last: {}, events: [] };
     const key = 'ag-usage-resets-v1:' + scope;
+    let changed = false;
     if (!books.has(key)) {
       let saved;
       try { saved = JSON.parse(deps.storage?.getItem(key)); } catch {}
-      books.set(key, saved?.last && Array.isArray(saved.events) ? saved : { last: {}, events: [] });
+      const initial = saved?.last && Array.isArray(saved.events) ? saved : { last: {}, events: [] };
+      const cleaned = initial.events.filter(e => e && e.estimated !== true && Number.isFinite(e.resetAtMs));
+      if (cleaned.length !== initial.events.length) {
+        initial.events = cleaned;
+        changed = true;
+      }
+      books.set(key, initial);
     }
     const book = books.get(key);
-    let changed = false;
     const oldest = now - 30 * day;
-    function add(pool, resetAtMs, prevRemainingPct, nextResetAtMs, estimated) {
-      if (resetAtMs < oldest || resetAtMs > now) return;
+    const beforeSanitizeLen = book.events.length;
+    if (beforeSanitizeLen) {
+      book.events = book.events.filter(e => e && e.estimated !== true && Number.isFinite(e.resetAtMs));
+      if (book.events.length !== beforeSanitizeLen) changed = true;
+    }
+    function add(pool, resetAtMs, prevRemainingPct, nextResetAtMs, estimated = false) {
+      if (estimated === true) return;
+      if (!Number.isFinite(resetAtMs) || resetAtMs < oldest || resetAtMs > now) return;
       const existing = book.events.find(e => e.pool === pool && Math.abs(e.resetAtMs - resetAtMs) < 60000);
-      if (existing && (!existing.estimated || estimated)) return;
-      const entry = { pool, resetAtMs, prevRemainingPct, nextResetAtMs, estimated };
-      if (existing) Object.assign(existing, entry);
-      else book.events.push(entry);
+      if (existing) {
+        let updated = false;
+        if (existing.prevRemainingPct == null && Number.isFinite(prevRemainingPct)) {
+          existing.prevRemainingPct = prevRemainingPct;
+          updated = true;
+        }
+        if (existing.nextResetAtMs == null && Number.isFinite(nextResetAtMs)) {
+          existing.nextResetAtMs = nextResetAtMs;
+          updated = true;
+        }
+        if (updated) changed = true;
+        return;
+      }
+      book.events.push({
+        pool,
+        resetAtMs,
+        prevRemainingPct: Number.isFinite(prevRemainingPct) ? prevRemainingPct : null,
+        nextResetAtMs: Number.isFinite(nextResetAtMs) ? nextResetAtMs : null,
+        estimated: false
+      });
       changed = true;
     }
-    // Verify older boundaries using per-account quota comparisons, even if this
-    // window was closed when the reset was observed by the collector.
-    for (const iv of intervals || []) {
-      if (iv.accountScopeKey !== scope || iv.endAtMs < oldest || iv.endAtMs > now) continue;
-      for (const [windowKey, sample] of Object.entries(iv.bucketDeltas || {})) {
-        const kind = windowKey === 'weekly' ? 'week' : windowKey === '5h' ? 'five' : null;
-        if (!kind || !sample.resetDetected) continue;
-        const end = Date.parse(sample.resetTimeIso);
-        const start = end - spans[kind];
-        if (start >= iv.startAtMs && start <= iv.endAtMs) {
-          add(iv.poolKey + ':' + kind, start, sample.startRemainingPct, end, false);
+    // 1) 融合来自底层 SQLite quota_boundary_snapshots 经状态机核实的双窗口真实重置事件
+    if (rawTimelineByWindow && typeof rawTimelineByWindow === 'object') {
+      for (const [windowKey, kind] of [['weekly', 'week'], ['5h', 'five']]) {
+        const winPools = rawTimelineByWindow[windowKey];
+        if (!winPools || typeof winPools !== 'object') continue;
+        for (const [poolKey, tl] of Object.entries(winPools)) {
+          const verifiedList = Array.isArray(tl?.verifiedResets) ? tl.verifiedResets : [];
+          for (const vr of verifiedList) {
+            if (!vr || !Number.isFinite(vr.resetAtMs)) continue;
+            add(poolKey + ':' + kind, vr.resetAtMs, vr.prevPct ?? null, vr.nextResetAtMs ?? null, false);
+          }
         }
       }
     }
-    for (const w of limits) {
+    // 2) 融合 task_quota_history_v1 / quotaIntervals 中 resetDetected === true 的真实重置事件
+    const scopeLow = String(scope).trim().toLowerCase();
+    for (const iv of intervals || []) {
+      const ivScope = String(iv?.accountScopeKey || '').trim().toLowerCase();
+      if (!iv || (ivScope && ivScope !== scopeLow && iv.email?.toLowerCase() !== scopeLow) || iv.endAtMs < oldest || iv.endAtMs > now) continue;
+      for (const [windowKey, sample] of Object.entries(iv.bucketDeltas || {})) {
+        const kind = /^(weekly|7d)$/i.test(windowKey) ? 'week' : /^(5h|5hour)$/i.test(windowKey) ? 'five' : null;
+        if (!kind || !sample?.resetDetected) continue;
+        const end = Number(sample.resetAtMs) || Date.parse(sample.resetTimeIso || sample.resetTime);
+        const start = Number.isFinite(end) ? end - spans[kind] : NaN;
+        if (Number.isFinite(start) && start >= iv.startAtMs && start <= iv.endAtMs) {
+          add(iv.poolKey + ':' + kind, start, sample.startRemainingPct ?? null, end, false);
+        } else if (Number.isFinite(iv.endAtMs)) {
+          add(iv.poolKey + ':' + kind, iv.endAtMs, sample.startRemainingPct ?? null, Number.isFinite(end) ? end : null, false);
+        }
+      }
+    }
+    // 3) 融合实时轮询前后对比观测到的真实跨周期重置（绝不捏造无观测依据的 estimated 重置）
+    for (const w of limits || []) {
       if (!w.valid) continue;
       const prev = book.last[w.pool];
       if (prev && prev.end > w.end) continue;
@@ -199,20 +255,9 @@ function createUsageBillingCenter(deps) {
       }
       const verified = book.events.find(e => !e.estimated && e.pool === w.pool && e.nextResetAtMs === w.end && e.resetAtMs >= w.start - 60000);
       if (verified) w.start = verified.resetAtMs;
-      else add(w.pool, w.start, null, w.end, true);
-      if (rows) {
-        const duration = spans[w.kind];
-        const seen = new Set();
-        for (const row of rows) {
-          if (row.pool !== w.key || row.ts < oldest || row.ts >= w.start) continue;
-          const at = w.start - Math.ceil((w.start - row.ts) / duration) * duration;
-          if (!seen.has(at)) add(w.pool, at, null, at + duration, true);
-          seen.add(at);
-        }
-      }
     }
     if (changed || book.events.at(-1)?.resetAtMs < oldest) {
-      book.events = book.events.filter(e => e.resetAtMs >= oldest).sort((a, b) => b.resetAtMs - a.resetAtMs).slice(0, 60);
+      book.events = book.events.filter(e => !e.estimated && e.resetAtMs >= oldest).sort((a, b) => b.resetAtMs - a.resetAtMs).slice(0, 60);
       try { deps.storage?.setItem(key, JSON.stringify(book)); } catch {}
     }
     return book;
@@ -387,12 +432,13 @@ function createUsageBillingCenter(deps) {
       .ub canvas:hover {opacity:.99}
     }
     /* 分段胶囊 + 滑动药丸底块 */
-    .ub .seg {position:relative;display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--seg-bg);isolation:isolate}
-    .ub .seg button {position:relative;z-index:1;height:28px;min-height:28px;padding:0 13px;border-radius:999px;color:var(--dim);white-space:nowrap}
-    .ub .seg button[aria-pressed=true] {color:var(--ink)}
-    .ub .seg button:active:not(:disabled) {transform:scale(.96)}
-    .ub .ub-seg-thumb {position:absolute;z-index:0;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
-      box-shadow:var(--thumb-shadow);pointer-events:none;transition:transform 180ms var(--ease),width 180ms var(--ease)}
+    .ub .seg {position:relative;display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--seg-bg);isolation:isolate;--ag-seg-inactive-fg:var(--dim);--ag-seg-inactive-fg-light:var(--dim);--ag-seg-active-fg:var(--ink);--ag-seg-active-fg-light:var(--ink)}
+    .ub .seg button {position:relative;z-index:2;appearance:none !important;-webkit-appearance:none !important;height:28px;min-height:28px;padding:0 13px;border-radius:999px;border:0 !important;background:transparent !important;background-color:transparent !important;box-shadow:none !important;color:var(--dim) !important;white-space:nowrap}
+    .ub .seg button[aria-pressed=true] {color:var(--ink) !important}
+    .ub .seg button:active:not(:disabled) {transform:scale(.965)}
+    .ub .seg > .ag-seg-hover-pill {position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:999px;background:var(--hover);opacity:0;pointer-events:none;transform:translate3d(0,0,0);will-change:transform,opacity;transition:transform 135ms cubic-bezier(0.22,1,0.36,1),opacity 135ms cubic-bezier(0.22,1,0.36,1)}
+    .ub .ub-seg-thumb {position:absolute;z-index:1;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
+      box-shadow:var(--thumb-shadow);pointer-events:none;transition:transform 185ms cubic-bezier(0.22,1,0.36,1),width 185ms cubic-bezier(0.22,1,0.36,1)}
     /* 自定义圆角下拉（替代原生 select） */
     .ub .dd {position:relative;display:inline-block}
     .ub .dd-trigger {display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 14px;border-radius:999px;
@@ -1006,12 +1052,13 @@ function createUsageBillingCenter(deps) {
     return /^acct_[0-9a-f]{16}$/.test(scope) ? scope : '';
   }
   function quotaLedgerMatchesScope(ql, scope) {
-    return Boolean(scope && ql && ql.ok !== false && ql.byPool && typeof ql.byPool === 'object'
+    return Boolean(scope && ql && ql.ok !== false
+      && ((ql.byPool && typeof ql.byPool === 'object') || (ql.rawTimelineByWindow && typeof ql.rawTimelineByWindow === 'object'))
       && (ql.windowKey == null || ql.windowKey === 'weekly') && quotaScope(ql.accountScopeKey) === scope);
   }
   function ledgerWeeklyCapacity(quotaLedger, poolKey, scope) {
     if (!poolKey || !quotaLedgerMatchesScope(quotaLedger, scope)) return null;
-    const wc = quotaLedger.byPool[poolKey]?.weeklyCapacity;
+    const wc = quotaLedger.byPool?.[poolKey]?.weeklyCapacity;
     if (!wc || typeof wc !== 'object') return null;
     const rawTpp = wc.tokensPerPp;
     const rawApprox = wc.approxTotalTokens;
@@ -1261,7 +1308,7 @@ function createUsageBillingCenter(deps) {
       errEl.hidden = !s.error;
       errEl.textContent = s.error ? tr('error') : '';
     };
-    const stats = a => amount(a.tokens) + ' Token · ' + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
+    const stats = a => `<span title="${esc(amount(a.tokens))} Token">${compactTokens(a.tokens)} Token</span> · ` + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
     const groupLabel = g => tr(g === 'source' ? 'source' : g);
     const isUnstartedFull = w => !w.shared && w.fullUnstarted === true;
     function capHintFor(poolKey) {
@@ -1376,79 +1423,283 @@ function createUsageBillingCenter(deps) {
         quotaLedger: activeQuotaLedger
       }, w).rate;
     }
-    // 周期网格：以当前窗口起点为锚、按窗口时长回溯；已核实的重置事件提供周期末剩余
-    function cyclesOf(w, from) {
-      const span = spans[w.kind];
-      const list = [];
-      for (let k = 0, start = w.start; start + span > from && k < 400; k++, start -= span) {
-        const end = k ? start + span : w.end;
-        const verified = book.events.find(e => !e.estimated && e.pool === w.pool && Math.abs(e.resetAtMs - end) < span * .25);
-        list.push({ start, end: Math.min(end, k ? end : now), fullEnd: end, current: !k,
-          endPct: k ? (verified?.prevRemainingPct ?? null) : w.remaining });
-      }
-      return list;
-    }
-    function balanceModel(w) {
-      const range = w.kind === 'five' ? day : 30 * day;
-      const end = now, start = now - range, N = 64, binW = range / N;
+
+    // 汇总某个池/窗口在 [minTs, now] 内的全部底层真实配额采样点与核实重置边界（100% 真实数据，零 Token 反推）
+    function collectRealWindowTimeline(w, minTs) {
       const windowKey = w.kind === 'week' ? 'weekly' : '5h';
+      const span = spans[w.kind];
       const scopeSet = new Set([s.account, active?.accountScopeKey, active?.email, active?.accountId]
         .filter(Boolean).map(v => String(v).trim().toLowerCase()));
-      const samples = [];
+      const rawPoints = [];
+      const rawResets = [];
+      const pushPoint = (ts, pct, resetAtMs, priority) => {
+        if (!Number.isFinite(ts) || ts < minTs || ts > now) return;
+        if (!Number.isFinite(pct) || pct < 0 || pct > 100) return;
+        const cleanReset = Number.isFinite(resetAtMs) && resetAtMs > 0 ? resetAtMs : null;
+        rawPoints.push({ ts, pct: Math.max(0, Math.min(100, pct)), resetAtMs: cleanReset, priority });
+      };
+      const pushReset = (ts) => {
+        if (Number.isFinite(ts) && ts >= minTs && ts <= now) rawResets.push(ts);
+      };
+
+      // ① 最高权威底层 SQLite 原始快照 rawTimelineByWindow（同时支持 weekly 与 5h）
+      let hasAuthoritativeTimeline = false;
+      if (quotaLedgerMatchesScope(activeQuotaLedger, activeScope)) {
+        const tl = activeQuotaLedger.rawTimelineByWindow?.[windowKey]?.[w.key];
+        if (tl && typeof tl === 'object') {
+          if (Array.isArray(tl.snapshots) && tl.snapshots.length) {
+            hasAuthoritativeTimeline = true;
+            for (const sp of tl.snapshots) {
+              if (!sp || typeof sp !== 'object') continue;
+              const pctVal = Number.isFinite(sp.pct)
+                ? sp.pct
+                : (Number.isFinite(sp.remainingPct) ? sp.remainingPct : NaN);
+              pushPoint(sp.ts ?? sp.sampledAtMs, pctVal, sp.resetAtMs, 1);
+            }
+          }
+          if (Array.isArray(tl.verifiedResets)) {
+            for (const vr of tl.verifiedResets) {
+              if (vr && Number.isFinite(vr.resetAtMs)) pushReset(vr.resetAtMs);
+            }
+          }
+        }
+        // ② 旧库兼容：仅当无 rawTimelineByWindow 原始点且为非估算点时纳入 dailyMap / recentSnapshots
+        if (!hasAuthoritativeTimeline && (w.kind === 'week' || activeQuotaLedger.windowKey === windowKey)) {
+          const poolLedger = activeQuotaLedger.byPool?.[w.key];
+          const ledgerSamples = collectLedgerBalanceSamples(poolLedger, minTs, now);
+          for (const ls of ledgerSamples) pushPoint(ls.ts, ls.pct, null, 2);
+        }
+      }
+
+      // ③ intervals（task_quota_history_v1 / quotaIntervals）中真实采集到的前后配额点与重置
       for (const iv of intervals || []) {
         const ivScopes = [iv?.accountScopeKey, iv?.email, iv?.accountId].filter(Boolean).map(v => String(v).trim().toLowerCase());
         if (!ivScopes.some(sc => scopeSet.has(sc)) || iv.poolKey !== w.key) continue;
-        const d = iv.bucketDeltas?.[windowKey];
-        if (!d || iv.endAtMs < start - range) continue;
-        if (Number.isFinite(d.startRemainingPct)) samples.push({ ts: iv.startAtMs, pct: d.startRemainingPct });
-        if (Number.isFinite(d.endRemainingPct)) samples.push({ ts: iv.endAtMs, pct: d.endRemainingPct });
-      }
-      if (w.kind === 'week' && quotaLedgerMatchesScope(activeQuotaLedger, activeScope)) {
-        const poolLedger = activeQuotaLedger.byPool?.[w.key];
-        const ledgerSamples = collectLedgerBalanceSamples(poolLedger, start - range, now);
-        for (const ls of ledgerSamples) {
-          if (!samples.some(ex => Math.abs(ex.ts - ls.ts) < 60000)) samples.push(ls);
+        const d = iv.bucketDeltas?.[windowKey]
+          || (w.kind === 'week' ? (iv.bucketDeltas?.['7d'] || iv.bucketDeltas?.['7D']) : (iv.bucketDeltas?.['5hour'] || iv.bucketDeltas?.['5H']));
+        if (!d || iv.endAtMs < minTs) continue;
+        const ivResetMs = Number(d.resetAtMs) || Date.parse(d.resetTimeIso || d.resetTime) || null;
+        if (Number.isFinite(d.startRemainingPct)) {
+          pushPoint(iv.startAtMs, d.startRemainingPct, d.resetDetected ? null : ivResetMs, 3);
+        }
+        if (Number.isFinite(d.endRemainingPct)) {
+          pushPoint(iv.endAtMs, d.endRemainingPct, ivResetMs, 3);
+        }
+        if (d.resetDetected) {
+          const derived = Number.isFinite(ivResetMs) ? ivResetMs - span : NaN;
+          if (Number.isFinite(derived) && derived >= iv.startAtMs && derived <= iv.endAtMs) pushReset(derived);
+          else if (Number.isFinite(iv.endAtMs)) pushReset(iv.endAtMs);
         }
       }
-      if (synced) samples.push({ ts: Math.min(now, synced), pct: w.remaining });
-      samples.sort((a, b) => a.ts - b.ts);
-      const cycles = cyclesOf(w, start);
-      const fallback = rateFor(w);
-      const poolRows = rows.filter(r => r.pool === w.key && r.ts >= start - spans[w.kind] && r.ts <= now).sort((a, b) => a.ts - b.ts);
-      for (const cy of cycles) {
-        let tokens = 0;
-        for (const r of poolRows) if (r.ts >= cy.start && r.ts < cy.end) tokens += r.tokens;
-        const cyRealRate = cy.endPct != null && cy.endPct < 100 && tokens > 0 ? (100 - cy.endPct) / tokens : null;
-        cy.rate = cyRealRate != null && isPlausibleRate(cyRealRate) ? cyRealRate : fallback;
+
+      // ④ 当前实时接口返回的真实快照
+      if (w.valid && Number.isFinite(w.remaining)) {
+        const liveTs = Math.min(now, Number.isFinite(synced) && synced > 0 ? synced : now);
+        pushPoint(liveTs, w.remaining, Number.isFinite(w.end) ? w.end : null, 1);
       }
-      const asOf = synced || now;
+
+      // 排序并去重（同时间戳附近保留高权威且带 resetAtMs 的采样点）
+      rawPoints.sort((a, b) => a.ts - b.ts || a.priority - b.priority);
+      const samples = [];
+      for (const p of rawPoints) {
+        const prev = samples[samples.length - 1];
+        if (prev && Math.abs(p.ts - prev.ts) < 1000) {
+          if (p.priority < prev.priority || (p.priority === prev.priority && p.resetAtMs && !prev.resetAtMs)) {
+            samples[samples.length - 1] = p;
+          }
+          continue;
+        }
+        samples.push(p);
+      }
+
+      const firstObservedTs = samples.length ? samples[0].ts : null;
+      const lastObservedTs = samples.length ? samples[samples.length - 1].ts : null;
+
+      // 补充 book.events 中真实观测到的非估算重置事件
+      for (const ev of book?.events || []) {
+        if (!ev || ev.estimated === true || ev.pool !== w.pool) continue;
+        pushReset(ev.resetAtMs);
+      }
+
+      // 从相邻真实采样点的 resetAtMs 推进或过期回满中识别核实重置边界
+      for (let i = 1; i < samples.length; i++) {
+        const prev = samples[i - 1];
+        const cur = samples[i];
+        const prevReset = prev.resetAtMs;
+        const curReset = cur.resetAtMs;
+        const advanced = Boolean(prevReset && curReset && curReset > prevReset + 60000);
+        const expiredJump = Boolean(prevReset && prevReset <= cur.ts && (!curReset || Math.abs(curReset - prevReset) > 60000 || cur.pct > prev.pct + 5));
+        if (advanced || expiredJump) {
+          let at = cur.ts;
+          if (prevReset && prevReset >= prev.ts && prevReset <= cur.ts) at = prevReset;
+          else if (curReset && (curReset - span) >= prev.ts && (curReset - span) <= cur.ts) at = curReset - span;
+          else if (prevReset && prevReset <= cur.ts) at = prevReset;
+          pushReset(at);
+        }
+      }
+
+      // 严禁在最早真实采样之前生成任何重置线；按时间升序并去重
+      rawResets.sort((a, b) => a - b);
+      const verifiedResetTimes = [];
+      for (const t of rawResets) {
+        if (firstObservedTs == null || t <= firstObservedTs || t > now) continue;
+        const last = verifiedResetTimes[verifiedResetTimes.length - 1];
+        if (last != null && Math.abs(t - last) < 60000) continue;
+        verifiedResetTimes.push(t);
+      }
+
+      return { samples, verifiedResetTimes, firstObservedTs, lastObservedTs };
+    }
+
+    function balanceModel(w) {
+      const range = w.kind === 'five' ? day : 30 * day;
+      const end = now, start = now - range, N = 64, binW = range / N;
+      const span = spans[w.kind];
+      const { samples, verifiedResetTimes, firstObservedTs, lastObservedTs } = collectRealWindowTimeline(w, start - span);
+      const asOf = Math.min(now, Math.max(lastObservedTs || 0, synced || 0) || now);
       const effectiveAsOf = Math.max(start + binW, Math.min(now, asOf));
+
+      const hasResetBetween = (fromTs, toTs) => verifiedResetTimes.some(r => r > fromTs && r <= toTs);
+
       const bins = Array.from({ length: N }, (_, i) => {
         const bs = start + i * binW, be = Math.min(now, bs + binW);
-        if (bs >= effectiveAsOf) return { start: bs, end: be, pct: null };
-        const cy = cycles.find(c => be > c.start && be <= c.fullEnd + 1) || cycles.find(c => bs >= c.start);
-        if (!cy) return { start: bs, end: be, pct: null };
-        // 优先以同周期内最近一次真实采样为锚点，并扣除该采样之后到当前 bin 末的新增 Token 消耗；无采样时从满额 100% 按 Token 阶梯下降
-        let real = null;
-        for (const p of samples) { if (p.ts > be) break; if (p.ts >= cy.start) real = p; }
-        if (real != null) {
-          let afterTokens = 0;
-          if (cy.rate != null) {
-            for (const r of poolRows) { if (r.ts > be) break; if (r.ts > real.ts && r.ts >= cy.start) afterTokens += r.tokens; }
-          }
-          const v = afterTokens > 0 && cy.rate != null ? real.pct - cy.rate * afterTokens : real.pct;
-          return { start: bs, end: be, pct: Math.max(0, Math.min(100, v)) };
+        if (firstObservedTs == null || bs >= effectiveAsOf || be < firstObservedTs) {
+          return { start: bs, end: be, pct: null, directSample: false };
         }
-        let tokens = 0;
-        for (const r of poolRows) { if (r.ts > be) break; if (r.ts >= cy.start) tokens += r.tokens; }
-        const v = cy.rate == null ? 100 : 100 - cy.rate * tokens;
-        return { start: bs, end: be, pct: Math.max(0, Math.min(100, v)) };
+        // 查找桶内直接命中的真实采样点
+        let direct = null;
+        let prevSample = null;
+        let nextSample = null;
+        for (const p of samples) {
+          if (p.ts < bs) {
+            prevSample = p;
+          } else if (p.ts <= be) {
+            direct = p;
+          } else {
+            nextSample = p;
+            break;
+          }
+        }
+        if (direct != null) {
+          return { start: bs, end: be, pct: direct.pct, directSample: true, sampleTs: direct.ts };
+        }
+        // 无直接采样点时，仅在严格同一真实配额周期内延续前序真实观测状态；跨周期或无支撑一律留空
+        if (prevSample != null && bs >= firstObservedTs) {
+          const cycleLimit = prevSample.resetAtMs || (prevSample.ts + span);
+          const crossesReset = hasResetBetween(prevSample.ts, be);
+          const exceedsReset = prevSample.resetAtMs ? be > prevSample.resetAtMs : be > cycleLimit;
+          if (!crossesReset && !exceedsReset && be <= cycleLimit) {
+            const supportedByNext = Boolean(
+              nextSample
+              && !hasResetBetween(prevSample.ts, nextSample.ts)
+              && nextSample.ts <= cycleLimit
+              && (!prevSample.resetAtMs || !nextSample.resetAtMs || Math.abs(nextSample.resetAtMs - prevSample.resetAtMs) <= 60000)
+            );
+            const inActiveCurrentCycle = Boolean(
+              w.valid
+              && Number.isFinite(w.start)
+              && bs >= w.start
+              && prevSample.ts >= w.start - 60000
+              && (!prevSample.resetAtMs || !Number.isFinite(w.end) || Math.abs(prevSample.resetAtMs - w.end) <= 60000)
+            );
+            if (supportedByNext || inActiveCurrentCycle) {
+              return { start: bs, end: be, pct: prevSample.pct, directSample: false, sampleTs: prevSample.ts };
+            }
+          }
+        }
+        return { start: bs, end: be, pct: null, directSample: false };
       });
-      const last = [...bins].reverse().find(b => b.pct != null);
-      if (last && w.valid) last.pct = w.remaining;
-      const resets = cycles.map(c => c.start).filter(t => t > start && t <= now);
-      return { bins, resets, start, end, hatchFrom: Math.min(effectiveAsOf, now - binW), asOf };
+
+      const resets = verifiedResetTimes.filter(t => t > start && t <= now);
+      return {
+        bins,
+        resets,
+        start,
+        end,
+        binW,
+        hatchFrom: Math.min(effectiveAsOf, now - binW),
+        asOf,
+        firstObservedTs,
+        lastObservedTs,
+        observedSampleCount: samples.length
+      };
     }
+
+    function balanceCaption(m) {
+      const through = fill(tr('historyThrough'), { time: monthDayTime(m.asOf) });
+      if (m.firstObservedTs != null && m.firstObservedTs > m.start + m.binW) {
+        return `${through} · ${monthDay(m.firstObservedTs)} – ${monthDay(m.asOf)}`;
+      }
+      return through;
+    }
+
+    // 真实观测周期列表（供分析页「套餐用量历史」使用：仅包含当前活跃周期与真实观测到的历史周期，零机械回推）
+    function realCyclesOf(w, from) {
+      const span = spans[w.kind];
+      const list = [];
+      if (w.valid && Number.isFinite(w.start) && Number.isFinite(w.end)) {
+        list.push({
+          start: w.start,
+          end: Math.min(w.end, now),
+          fullEnd: w.end,
+          current: true,
+          endPct: w.remaining
+        });
+      }
+      const { samples, verifiedResetTimes } = collectRealWindowTimeline(w, Math.max(0, from - span));
+      const seenEnds = new Set(list.map(c => Math.round(c.fullEnd / 60000)));
+      const addCycle = (cyStart, cyFullEnd, endPct) => {
+        if (!Number.isFinite(cyStart) || !Number.isFinite(cyFullEnd) || cyFullEnd <= from) return;
+        const bucketEnd = Math.round(cyFullEnd / 60000);
+        if (seenEnds.has(bucketEnd)) return;
+        seenEnds.add(bucketEnd);
+        list.push({
+          start: cyStart,
+          end: Math.min(cyFullEnd, now),
+          fullEnd: cyFullEnd,
+          current: false,
+          endPct: Number.isFinite(endPct) ? endPct : null
+        });
+      };
+      // 按真实采样点的周期分组（以真实 resetAtMs 或核实重置边界切分）
+      const historicalSamples = samples.filter(p => !w.valid || p.ts < w.start - 60000);
+      if (historicalSamples.length) {
+        let group = [historicalSamples[0]];
+        const flushGroup = (grp) => {
+          if (!grp.length) return;
+          const last = grp[grp.length - 1];
+          const first = grp[0];
+          const fullEnd = last.resetAtMs
+            || verifiedResetTimes.find(r => r >= last.ts && r <= last.ts + span)
+            || (first.ts + span);
+          const cyStart = fullEnd - span;
+          const resetEv = book?.events?.find(e => !e.estimated && e.pool === w.pool && Math.abs(e.resetAtMs - fullEnd) < 60000);
+          const endPct = Number.isFinite(resetEv?.prevRemainingPct) ? resetEv.prevRemainingPct : last.pct;
+          addCycle(cyStart, fullEnd, endPct);
+        };
+        for (let i = 1; i < historicalSamples.length; i++) {
+          const prev = historicalSamples[i - 1];
+          const cur = historicalSamples[i];
+          const splitByReset = verifiedResetTimes.some(r => r > prev.ts && r <= cur.ts)
+            || (prev.resetAtMs && cur.resetAtMs && Math.abs(cur.resetAtMs - prev.resetAtMs) > 60000);
+          if (splitByReset) {
+            flushGroup(group);
+            group = [cur];
+          } else {
+            group.push(cur);
+          }
+        }
+        flushGroup(group);
+      }
+      // 补充真实核实重置事件对应的已完成周期
+      for (const ev of book?.events || []) {
+        if (!ev || ev.estimated === true || ev.pool !== w.pool) continue;
+        if (!Number.isFinite(ev.resetAtMs) || ev.resetAtMs <= from) continue;
+        addCycle(ev.resetAtMs - span, ev.resetAtMs, ev.prevRemainingPct);
+      }
+      return list.sort((a, b) => b.start - a.start);
+    }
+
     function trend() {
       const pools = current();
       if (!pools.length) return empty();
@@ -1456,8 +1707,11 @@ function createUsageBillingCenter(deps) {
       s.trend = w.pool;
       const m = balanceModel(w);
       const capHint = w.kind === 'week' ? capHintFor(w.key) : null;
+      const obsAttrs = m.firstObservedTs != null
+        ? ` data-observed-from="${m.firstObservedTs}" data-observed-to="${m.asOf}"`
+        : '';
       return { w, m, html: `<div class="card bh"><div class="bh-read"><div class="big bh-v">${w.remaining}%</div>
-        <div class="bh-sub-row"><small class="bh-c">${esc(fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }))}</small>${
+        <div class="bh-sub-row"><small class="bh-c"${obsAttrs}>${esc(balanceCaption(m))}</small>${
           capHint ? `<small class="ub-trend-cap" data-ub-trend-cap="${esc(w.key)}" title="${esc(capHint.title)}">${esc(capHint.trendText)}</small>` : ''
         }</div></div>
         <div class="bh-plot"><canvas class="bh-canvas" tabindex="0" aria-label="${tr('trend')}"></canvas></div>
@@ -1527,13 +1781,13 @@ function createUsageBillingCenter(deps) {
       const c = root.querySelector('.bh-canvas');
       if (!c) return null;
       const v = root.querySelector('.bh-v'), cap = root.querySelector('.bh-c');
-      const idle = () => { v.textContent = w.remaining + '%'; cap.textContent = fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }); };
+      const idle = () => { v.textContent = w.remaining + '%'; cap.textContent = balanceCaption(m); };
       return drawBalance(c, m, {
         hover: (i, bin) => {
           setHovering(i >= 0);
-          if (i < 0 || !bin) return idle();
+          if (i < 0 || !bin || bin.pct == null) return idle();
           v.textContent = bin.pct.toFixed(1) + '%';
-          cap.textContent = monthDayTime(bin.end);
+          cap.textContent = monthDayTime(bin.sampleTs || bin.end);
         }
       });
     }
@@ -1624,7 +1878,7 @@ function createUsageBillingCenter(deps) {
           return `<div class="chat" data-chat="${esc(a.id)}"><button type="button" class="chat-row chat-grid" data-action="chat:${esc(a.id)}" aria-expanded="${open}">
             <span class="chat-name">${chevRight}<span>${esc(a.title || tr('untitled'))}</span></span>
             <span class="num">${pctText(pctOf(a.calls, 'five'))}</span><span class="num">${pctText(pctOf(a.calls, 'week'))}</span>
-            <span class="num">${a.cost != null ? (a.missing ? '≥ ' : '') + usd(a.cost) : amount(a.tokens) + ' Token'}</span></button>
+            <span class="num"${a.cost == null ? ` title="${esc(amount(a.tokens))} Token"` : ''}>${a.cost != null ? (a.missing ? '≥ ' : '') + usd(a.cost) : compactTokens(a.tokens) + ' Token'}</span></button>
             <div class="chat-detail" ${open ? '' : 'hidden'}><dl class="kv">
               <dt>${tr('models')}</dt><dd>${shares(a.calls, r => family(r.model), k => k)}</dd>
               <dt>${tr('reasoning')}</dt><dd>${shares(a.calls, r => r.effort, k => tr(k))}</dd>
@@ -1639,7 +1893,7 @@ function createUsageBillingCenter(deps) {
         for (const w of limits) {
           if (!w.valid || w.shared || w.kind !== kind) continue;
           const rate = rateFor(w);
-          for (const cy of cyclesOf(w, now - 30 * day)) {
+          for (const cy of realCyclesOf(w, now - 30 * day)) {
             const calls = rows.filter(r => r.pool === w.key && r.ts >= cy.start && r.ts < cy.end);
             const tokens = calls.reduce((a, r) => a + r.tokens, 0);
             if (!cy.current && !tokens && cy.endPct == null) continue;
@@ -1749,7 +2003,11 @@ function createUsageBillingCenter(deps) {
     }
 
     function placeThumbs(prev) {
+      const attachUbGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+        || globalThis?.attachMagneticSegmentedGlider
+        || null;
       root.querySelectorAll('.seg').forEach(segEl => {
+        if (attachUbGlider) attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
         const thumb = segEl.querySelector('.ub-seg-thumb');
         const on = segEl.querySelector('button[aria-pressed=true]');
         if (!thumb) return;
@@ -1834,7 +2092,7 @@ function createUsageBillingCenter(deps) {
       const cutoff = shift(now, -29);
       const recent = rows.filter(r => r.ts >= cutoff && r.ts <= now);
       limits = windows({ pools: snapshot?.pools?.map(p => deps.normalize?.(p, price, now) || p) }, now);
-      book = remember(s.account, limits, now, recent, intervals);
+      book = remember(s.account, limits, now, recent, intervals, activeQuotaLedger?.rawTimelineByWindow || null);
       const surface = host.closest('[data-panel-tone],[data-theme],[data-ag-page-theme]');
       const tone = surface?.getAttribute('data-panel-tone') || surface?.getAttribute('data-ag-page-theme')
         || surface?.getAttribute('data-theme');
@@ -1926,6 +2184,38 @@ function createUsageBillingCenter(deps) {
       clearTimeout(clickTimer);
       legend(Number(action.split(':')[1]), true);
     });
+    async function triggerRefresh(btnEl = null, opts = {}) {
+      if (disposed) return { ok: false, disposed: true };
+      if (s.loading) return { ok: false, busy: true };
+      s.loading = true;
+      const targetBtn = btnEl || (opts.spinButton === false ? null : root.querySelector('[data-action="refresh"]'));
+      targetBtn?.setAttribute?.('aria-busy', 'true');
+      let result = { ok: true };
+      const pending = Promise.resolve()
+        .then(() => deps.refresh?.(active))
+        .then(res => {
+          result = res === undefined ? { ok: true } : res;
+          s.error = result?.ok === false;
+          return result;
+        }, (err) => {
+          s.error = true;
+          result = { ok: false, error: err?.message || String(err || 'refresh_failed') };
+          return result;
+        });
+      try {
+        if (targetBtn) await spin(targetBtn, pending);
+        await pending;
+      } finally {
+        s.loading = false;
+        targetBtn?.removeAttribute?.('aria-busy');
+      }
+      if (!disposed) {
+        quotaLedgerRev += 1;
+        if (activeScope) quotaLedgerCache.delete(activeScope);
+        render();
+      }
+      return result;
+    }
     root.addEventListener('click', async e => {
       const toggle = e.target.closest('[data-dd-toggle]');
       if (toggle) {
@@ -1972,16 +2262,7 @@ function createUsageBillingCenter(deps) {
         return toggleDetail(el, el.getAttribute('aria-expanded') !== 'true');
       }
       if (k === 'refresh') {
-        if (s.loading) return;
-        s.loading = true;
-        el.setAttribute('aria-busy', 'true');
-        const pending = Promise.resolve().then(() => deps.refresh?.(active))
-          .then(result => { s.error = result?.ok === false; }, () => { s.error = true; });
-        await spin(el, pending);
-        await pending;
-        s.loading = false;
-        quotaLedgerRev += 1;
-        return render();
+        return triggerRefresh(el);
       }
       let slide = 0;
       if (k === 'span') { s.span = Number(v); s.page = 0; }
@@ -2129,7 +2410,15 @@ function createUsageBillingCenter(deps) {
       dirtyThemePaint = false;
       return origRender(...args);
     };
-    mounts.set(host, { render: renderWithThemeClear, destroy, refreshQuotaStatus: refreshQuotaStatusWithThemeSync, flushDirtyThemePaintIfVisible, state: s });
+    mounts.set(host, {
+      render: renderWithThemeClear,
+      destroy,
+      refreshQuotaStatus: refreshQuotaStatusWithThemeSync,
+      flushDirtyThemePaintIfVisible,
+      refresh: (refreshOpts = {}) => triggerRefresh(null, refreshOpts),
+      hasRefreshHandler: typeof deps.refresh === 'function',
+      state: s
+    });
     render();
     deps.load?.()?.then?.(() => { if (!disposed && host.isConnected && !s.loading) render(); });
     return mounts.get(host);

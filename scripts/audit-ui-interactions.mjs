@@ -384,8 +384,8 @@ const SCAN_INTERACTIVE_FN = `function scanInteractiveElements(pageName, rootCont
       const isPointerLike = cursor === 'pointer' || cursor.includes('resize') || cursor === 'grab';
       if (!matchesCore && !isPointerLike) continue;
       const ownL = window.__agGetListeners(el);
-      // 跳过纯展示子元素（继承父级可交互容器的 cursor: pointer 但自身非原生控件且无独立事件）
-      if (!matchesCore && ownL.length === 0 && el.parentElement && el.parentElement.closest('button, a, summary, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="option"], label, .ag-ns-row.is-switch-row, .ag-ns-shortcut-row.is-switch-row, .ctx-ext-header, .ag-dropdown-trigger, .ag-ns-dd-trigger, .plan-summary-price-badge, .ctx-trend-quick-row, .ag-ns-color-item, tr.rt-row, tr.r, .wb-t, .sgd.fsp-seg, #heat-legend-scale, .fsp-k > div, .fsp-tbl tbody tr[data-fsp-f], .fsp-tbl th, .fsp-catpill, .fsp-ppill, .fsp-ag-card, .fsp-wchip, .fsp-dnode, .fsp-droot, .fsp-dc, .fsp-qitem, .fsp-lk, .fsp-h, .fsp-sumb, .fsp-pbtn')) {
+      // 跳过纯展示子元素（继承父级可交互容器的 cursor: pointer / grab / resize 但自身非原生控件且无独立事件）
+      if (!matchesCore && ownL.length === 0 && el.parentElement && el.parentElement.closest('button, a, summary, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="option"], label, #panel-quota > .panel-header-bar, .ag-quota-win-resizer, .ag-ns-row.is-switch-row, .ag-ns-shortcut-row.is-switch-row, .ctx-ext-header, .ag-dropdown-trigger, .ag-ns-dd-trigger, .plan-summary-price-badge, .ctx-trend-quick-row, .ag-ns-color-item, tr.rt-row, tr.r, .wb-t, .sgd.fsp-seg, #heat-legend-scale, .fsp-k > div, .fsp-tbl tbody tr[data-fsp-f], .fsp-tbl th, .fsp-catpill, .fsp-ppill, .fsp-ag-card, .fsp-wchip, .fsp-dnode, .fsp-droot, .fsp-dc, .fsp-qitem, .fsp-lk, .fsp-h, .fsp-sumb, .fsp-pbtn')) {
         continue;
       }
       if (seen.has(el)) continue;
@@ -791,14 +791,20 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       })()`);
     }
 
-    // 4. 额度面板
+    // 4. 额度面板（独立居中悬浮窗：扫描完毕后显式关闭，避免遮挡后续全页视图顶部按钮）
     pageReports['额度面板'] = await cdp.evaluate(`(async () => {
       window.__AGContextMeter.showPanel('quota');
       await new Promise(r => setTimeout(r, 90));
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
       const panel = sr?.getElementById('panel-quota');
       if (panel) panel.hidden = false;
-      return panel ? window.__agScanInteractive('额度面板', panel) : [];
+      const items = panel ? window.__agScanInteractive('额度面板', panel) : [];
+      if (typeof window.__AGContextMeter.showQuotaPanelForTest === 'function') {
+        window.__AGContextMeter.showQuotaPanelForTest(false);
+      } else if (panel) {
+        panel.hidden = true;
+      }
+      return items;
     })()`);
 
     // 5. 会话内四视角（时间线 / 上下文）

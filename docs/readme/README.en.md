@@ -19,7 +19,7 @@
 
 <p align="center">
   <sub>
-    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>English</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
+    <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
     <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.th.md">ไทย</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.nb-NO.md">Norsk bokmål</a>
   </sub>
 </p>
@@ -27,6 +27,10 @@
 <h2 align="center">See what fills your context window</h2>
 
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
+
+<!-- BEGIN_LATEST_RELEASE_MID -->
+<p align="center"><b>Latest v1.1.2 (2026-12-23)</b> · Fix left-sidebar Panel Rescue icon-to-label gap misalignment (#471); Unify flex-start alignment, compact 6-14px spacing and native nav icon alignment; Sync dark/light label color immediately on theme switch · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
 
@@ -269,7 +273,7 @@ antigravity-context-viewer/
 ├── scripts/                                # Build, 6-platform/plugin/VSIX packager, static gates & scripts/installers/
 ├── tests/                                  # All 143 automated regression tests & Python attachment tests
 ├── assets/                                 # Dark/light icons and extension brand assets
-└── docs/                                   # Design docs, release notes, contributors & 20-language docs/readme/
+└── docs/                                   # Design docs, release notes, contributors & 21-language docs/readme/
 ```
 
 ---

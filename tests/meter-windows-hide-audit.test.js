@@ -18,8 +18,11 @@ const POSIX_ONLY_COMMANDS = new Set([
 const INTENTIONAL_VISIBLE_ALLOWLIST = [
   { file: 'cli.js', pattern: /spawn\(execPath,\s*\[\]|spawn\(target\.execPath,\s*launchArgs|spawn\(exePath,\s*proxyLaunchArgs|stdio:\s*'inherit'/ },
   { file: 'lib/launcher-config.js', pattern: /spawn\((?:targetExe,\s*args|exe,\s*finalArgs)/ },
+  { file: 'lib/meter-collector.js', pattern: /spawn\(hostExecPath,\s*relaunchArgs/ },
   { file: 'lib/meter-cli-companion.js', pattern: /spawn\(opts\.runTarget,\s*opts\.runArgs/ },
   { file: 'lib/meter-cli-launcher.js', pattern: /spawn\(foundTerm\.full,\s*termArgs/ },
+  // Windows 资源管理器定位选中本地文件/打开目录属于用户可见桌面 GUI 窗口，必须保持 windowsHide: false
+  { file: 'lib/meter-file-reveal.js', pattern: /spawnImpl\(command,\s*args,\s*spawnOpts\)/ },
   { file: 'scripts/package-release.js', pattern: /stdio:\s*'inherit'/ }
 ];
 
@@ -104,6 +107,12 @@ test('intentional visible terminals are not hidden by windowsHide: true', () => 
   assert.ok(cIdx > 0, 'meter-cli-companion.js should launch companion terminal');
   const cSlice = companionSrc.slice(cIdx, cIdx + 320);
   assert.equal(/windowsHide\s*:\s*true/.test(cSlice), false, 'Companion terminal must not set windowsHide: true');
+
+  const revealSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-file-reveal.js'), 'utf8');
+  const rIdx = revealSrc.indexOf("command = 'explorer.exe'");
+  assert.ok(rIdx > 0, 'meter-file-reveal.js should spawn explorer.exe on win32');
+  const rSlice = revealSrc.slice(Math.max(0, rIdx - 160), rIdx + 240);
+  assert.equal(/windowsHide\s*:\s*false/.test(rSlice), true, 'Windows explorer.exe reveal must set windowsHide: false');
 });
 
 test('autostart.js hides Windows reg window and caches run-key queries across rapid settings switches', () => {

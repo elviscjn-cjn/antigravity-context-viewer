@@ -37,14 +37,27 @@ function createMiniDom() {
       },
       getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
       removeAttribute(k) { delete attrs[k]; },
-      appendChild(c) { c.parentElement = this; children.push(c); return c; },
+      appendChild(c) {
+        c.parentElement = this;
+        const markConnected = (node, state) => {
+          node.isConnected = state;
+          for (const ch of (node.children || [])) markConnected(ch, state);
+        };
+        if (this.isConnected !== undefined) markConnected(c, this.isConnected);
+        children.push(c);
+        return c;
+      },
       remove() {
         if (this.parentElement) {
           const i = this.parentElement.children.indexOf(this);
           if (i >= 0) this.parentElement.children.splice(i, 1);
         }
         this.parentElement = null;
-        this.isConnected = false;
+        const markDisconnected = (node) => {
+          node.isConnected = false;
+          for (const ch of (node.children || [])) markDisconnected(ch);
+        };
+        markDisconnected(this);
       },
       attachShadow() { const sr = makeEl('shadow-root'); sr.parentElement = this; this.shadowRoot = sr; return sr; },
       focus() {},
@@ -2055,7 +2068,7 @@ test('13. 只识别可见的宿主输入框，跟随产生输入的分屏，拒�
   assert.equal(read().b.text, 'second pane');
 });
 
-test('14. 取消的 Enter、断开的输入框和会话切换不构成发送确认', async t => {
+test('14. 取消的 Enter、断开的输入框和会话切换不构成发送确认；真实 Lexical Enter 提交正确清理', async t => {
   const deleted = [];
   const { doc, editor, ctrl, pane, read, type } = draftFixture(t, {
     deleteDraftRemote: key => { deleted.push(key); return { ok: true }; }
@@ -2063,6 +2076,7 @@ test('14. 取消的 Enter、断开的输入框和会话切换不构成发送确�
   ctrl.start();
   type('keep a');
   ctrl.flushPendingDraft();
+  // Capture-phase already defaultPrevented -> ignored synchronously
   doc.fire('keydown', { key: 'Enter', target: editor, defaultPrevented: true });
   editor.remove();
   const b = pane('b');
@@ -2071,14 +2085,38 @@ test('14. 取消的 Enter、断开的输入框和会话切换不构成发送确�
   await Promise.resolve();
   assert.equal(read().a?.text, 'keep a');
   assert.deepEqual(deleted, []);
+
+  // Target-phase Enter cancelled (preventDefault called, text stays in editor) -> draft preserved
   type('keep b', b);
-  doc.fire('keydown', { key: 'Enter', target: b });
+  ctrl.flushPendingDraft();
+  const cancelledEv = { key: 'Enter', target: b, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  doc.fire('keydown', cancelledEv);
+  cancelledEv.preventDefault();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(read().b?.text, 'keep b');
+  assert.deepEqual(deleted, []);
+
+  // Non-new-chat pane removal & switch to another non-UUID pane does not count as send
   b.remove();
-  doc.activeElement = pane('c');
+  const c = pane('c');
+  doc.activeElement = c;
   ctrl.syncScope();
   await Promise.resolve();
   assert.equal(read().b?.text, 'keep b');
   assert.deepEqual(deleted, []);
+
+  // Real Lexical Enter submit: capture runs with defaultPrevented=false, target calls preventDefault() and clears editor
+  type('send via lexical enter', c);
+  ctrl.flushPendingDraft();
+  assert.equal(read().c?.text, 'send via lexical enter');
+  const lexicalEv = { key: 'Enter', target: c, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  doc.fire('keydown', lexicalEv);
+  lexicalEv.preventDefault();
+  c.textContent = '';
+  doc.fire('input', { target: c });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(read().c, undefined);
+  assert.deepEqual(deleted, ['c']);
 });
 
 test('15. 丢弃使在途读取失效，程序化发送结束后的空输入不能清除未恢复草稿', async t => {
@@ -2875,6 +2913,12 @@ test('built draft policy validates custom limits and requires explicit attachmen
       + '<div id="demoEditor" contenteditable="true" data-lexical-editor="true" role="textbox" style="min-height:42px"></div>'
       + '<input type="file" multiple hidden id="demoFile"></div><input type="file" id="otherFile">');
     demoFile.addEventListener('change', e => {
+      for (const f of [...e.target.files]) {
+        const chip = document.createElement('div');
+        chip.setAttribute('data-testid', 'input-attachment');
+        chip.textContent = f.name;
+        composeDemo.appendChild(chip);
+      }
       if (!e.isTrusted) window.restored = [...e.target.files].map(f => f.name);
     });
     demoEditor.addEventListener('paste', e => {
@@ -2937,6 +2981,7 @@ test('built draft policy validates custom limits and requires explicit attachmen
   assert.deepEqual(await evaluate('capture'), ['report.pdf', 37, 80, 68, 70, 45, 100, 101, 109, 111]);
   await evaluate(`document.getElementById('ag-cm-host-settings-page').style.display='none';
     demoFile.value='';demoEditor.textContent='';
+    composeDemo.querySelectorAll('[data-testid="input-attachment"]').forEach(n=>n.remove());
     window.switchDemo=(id)=>{composeDemo.setAttribute('data-cascade-id',id);demoEditor.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));};
     window.banner=()=>document.getElementById('ag-composer-drafts-host')?.shadowRoot;
     switchDemo('1cc3142b-994a-4cb0-b8f6-f7dc52503a3f');switchDemo('aa118405-a595-44b2-a47a-0030d7d9f29d');`);
@@ -3164,6 +3209,12 @@ test('Chromium backs up a batch without reading whole videos and restores only t
       if(value){e.preventDefault();writer.textContent=value;}
     });
     inputFiles.addEventListener('change', e => {
+      for (const f of [...inputFiles.files]) {
+        const chip = document.createElement('div');
+        chip.setAttribute('data-testid', 'input-attachment');
+        chip.textContent = f.name;
+        area.appendChild(chip);
+      }
       if(!e.isTrusted)window.received=[...inputFiles.files].map(f => [f.name, f.size]);
     });
     window.bar=()=>document.getElementById('ag-composer-drafts-host')?.shadowRoot;
@@ -3178,6 +3229,7 @@ test('Chromium backs up a batch without reading whole videos and restores only t
   await waitFor('batch.files.length===21', 12000);
   assert.deepEqual(await evaluate('[written.length,Math.max(...written),written.at(-1)]'), [34,1048576,29]);
   await evaluate(`inputFiles.value='';writer.textContent='';
+    area.querySelectorAll('[data-testid="input-attachment"]').forEach(n=>n.remove());
     const change=id=>{area.dataset.cascadeId=id;writer.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));};
     change('1cc3142b-994a-4cb0-b8f6-f7dc52503a3f');change('542d6642-ed7d-4622-a69d-9013fccbc57a');`);
   await waitFor('bar()?.querySelector("[data-testid=ag-composer-draft-restore]")');
@@ -3620,4 +3672,871 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   const cdSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'composer-drafts.js'), 'utf8');
   assert.match(cdSrc, /bannerRepositionDeferredWhileHidden\s*=\s*true/);
   assert.match(cdSrc, /else if\s*\(\s*bannerRepositionDeferredWhileHidden\s*\)/);
+});
+
+test('Track 3 Bug A: New Chat Turn-1 Lexical Enter / Send button / form submit with text + image across .agy-home unmount -> null frame -> /c/<uuid> fresh editor B deletes draft:new:* and never resurrects on New Chat', async t => {
+  const uuid1 = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const uuid2 = '11111111-2222-4333-8444-555555555555';
+  const disk = new Map();
+  const deletes = [];
+  const uploads = [];
+  let routeScope = '';
+  let fileIdCounter = 0;
+
+  const { doc, win, makeEl } = createMiniDom();
+  const storage = createMemoryStorage();
+
+  function mountHomeEditor(label = 'Send prompt') {
+    const home = makeEl('div', { class: 'agy-home' });
+    const composer = makeEl('div', { class: 'surface-composer' });
+    const form = makeEl('form');
+    const editor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+    const fileInput = makeEl('input', { type: 'file', multiple: 'true' });
+    fileInput.matches = sel => String(sel || '').includes('input[type="file"]');
+    const sendBtn = makeEl('button', { type: 'button', 'aria-label': label });
+    const stopBtn = makeEl('button', { type: 'button', 'aria-label': 'Stop generating' });
+    const attachBtn = makeEl('button', { type: 'button', 'aria-label': 'Attach file' });
+    const disabledSendBtn = makeEl('button', { type: 'button', 'aria-label': 'Send (Enter)', disabled: 'true' });
+    disabledSendBtn.disabled = true;
+    form.appendChild(editor);
+    form.appendChild(fileInput);
+    form.appendChild(sendBtn);
+    form.appendChild(stopBtn);
+    form.appendChild(attachBtn);
+    composer.appendChild(form);
+    home.appendChild(composer);
+    doc.body.appendChild(home);
+    doc.activeElement = editor;
+    return { home, composer, form, editor, fileInput, sendBtn, stopBtn, attachBtn, disabledSendBtn };
+  }
+
+  function mountConversationEditor(uuid) {
+    const view = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': uuid });
+    const composer = makeEl('div', { class: 'surface-composer' });
+    const editor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+    composer.appendChild(editor);
+    view.appendChild(composer);
+    doc.body.appendChild(view);
+    doc.activeElement = editor;
+    return { view, composer, editor };
+  }
+
+  const ctrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    document: doc,
+    window: win,
+    storage,
+    debounceMs: 60,
+    fileAcceptWaitMs: 60,
+    fileAcceptSettleMs: 10,
+    enableScopePoll: false,
+    policy: { includeAttachments: true, maxMiB: 256 },
+    getScopeKey: ed => ed?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id') || routeScope,
+    getProjectId: () => 'proj-alpha',
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => {
+      const existing = disk.get(k);
+      disk.set(k, { text, updatedAt, ...(existing?.files?.length ? { files: existing.files } : {}) });
+      return { ok: true };
+    },
+    deleteDraftRemote: async k => { deletes.push(k); disk.delete(k); return { ok: true }; },
+    fileAction: async req => {
+      uploads.push(req.action);
+      if (req.action === 'attach') {
+        const id = (++fileIdCounter).toString(16).padStart(32, '0');
+        const prev = disk.get(req.scopeKey) || { text: req.text || '', updatedAt: req.updatedAt, files: [] };
+        const files = [...(prev.files || []), { id, name: req.name, size: req.size, type: 'image/png' }];
+        disk.set(req.scopeKey, { text: req.text ?? prev.text, updatedAt: req.updatedAt, files });
+        return { ok: true, files };
+      }
+      return { ok: true };
+    }
+  });
+  t.after(() => ctrl.dispose());
+
+  // Pass 1: Turn 1 with text + image, submitted via Lexical Enter (target calls ev.preventDefault())
+  let home1 = mountHomeEditor('Send prompt');
+  ctrl.start();
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-alpha');
+
+  // Non-send buttons (stop / attach) must not trigger pendingSend
+  home1.editor.textContent = 'Turn 1 prompt with screenshot';
+  doc.fire('input', { target: home1.editor });
+  ctrl.flushPendingDraft();
+  assert.equal(disk.get('draft:new:proj-alpha')?.text, 'Turn 1 prompt with screenshot');
+
+  // Attach a valid image chip
+  const imgFile = { name: 'shot1.png', size: 128, type: 'image/png', arrayBuffer: async () => new Uint8Array(128).buffer };
+  home1.fileInput.files = [imgFile];
+  doc.fire('change', { target: home1.fileInput, isTrusted: true });
+  const chip1 = makeEl('div', { 'data-testid': 'chat-composer-attachment' });
+  chip1.textContent = 'shot1.png';
+  home1.composer.appendChild(chip1);
+  await new Promise(r => setTimeout(r, 40));
+  assert.equal(disk.get('draft:new:proj-alpha')?.files?.length, 1);
+
+  // Lexical Enter: capture phase sees defaultPrevented=false; target phase calls preventDefault()
+  const enterEv = { key: 'Enter', target: home1.editor, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  doc.fire('keydown', enterEv);
+  enterEv.preventDefault();
+
+  // React unmounts .agy-home (transient ed === null frame before /c/<uuid> mounts)
+  home1.home.remove();
+  doc.activeElement = doc.body;
+  routeScope = uuid1;
+  ctrl.syncScope(); // transient ed === null frame: must preserve pendingSend and NOT flush draft:new:*
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-alpha');
+
+  // /c/<uuid1> mounts brand-new empty editor B
+  const conv1 = mountConversationEditor(uuid1);
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 30));
+
+  assert.equal(ctrl.getStatus().activeScopeKey, uuid1);
+  assert.equal(disk.has('draft:new:proj-alpha'), false, 'draft:new:proj-alpha must be deleted on .agy-home -> /c/<uuid> Lexical Enter send');
+  assert.equal(JSON.parse(storage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}')['draft:new:proj-alpha'], undefined);
+  assert.ok(deletes.includes('draft:new:proj-alpha'));
+
+  // Multi-turn chat inside /c/<uuid1>, then user clicks "New Chat" -> 0 recovery banners!
+  conv1.editor.textContent = 'Turn 2 follow up';
+  doc.fire('input', { target: conv1.editor });
+  ctrl.flushPendingDraft();
+  const enterEv2 = { key: 'Enter', target: conv1.editor, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  doc.fire('keydown', enterEv2);
+  enterEv2.preventDefault();
+  conv1.editor.textContent = '';
+  doc.fire('input', { target: conv1.editor });
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(disk.has(uuid1), false);
+
+  conv1.view.remove();
+  routeScope = '';
+  const home2 = mountHomeEditor('Send (Enter)');
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-alpha');
+  assert.equal(ctrl.getStatus().bannerVisible, false, 'Clicking New Chat after multi-turn chat must show 0 stale Turn-1 recovery banners');
+
+  // Pass 2: Send button click ("Send (Enter)") + fresh editor B mount
+  home2.editor.textContent = 'Second new chat via Send button';
+  doc.fire('input', { target: home2.editor });
+  // Still inside debounce window (pendingDraftPayload != null) when clicking Send!
+  home2.sendBtn.click();
+  home2.home.remove();
+  doc.activeElement = doc.body;
+  routeScope = uuid2;
+  ctrl.syncScope(); // null frame
+  const conv2 = mountConversationEditor(uuid2);
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 90)); // wait past debounceMs=60
+  assert.equal(disk.has('draft:new:proj-alpha'), false, 'pendingDraftPayload must NEVER flush after route-confirmed Send button submit');
+  conv2.view.remove();
+
+  // Pass 3: Form submit event & disabled send button guard
+  routeScope = '';
+  const home3 = mountHomeEditor('发送消息');
+  ctrl.syncScope();
+  home3.editor.textContent = 'Form submit prompt';
+  doc.fire('input', { target: home3.editor });
+  ctrl.flushPendingDraft();
+  doc.fire('submit', { target: home3.form });
+  home3.home.remove();
+  routeScope = uuid1;
+  const conv3 = mountConversationEditor(uuid1);
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(disk.has('draft:new:proj-alpha'), false, 'capture-phase submit event must confirm new-chat send');
+  conv3.view.remove();
+
+  // Disabled Send button must NOT trigger pendingSend on Enter or click
+  routeScope = '';
+  const home4 = mountHomeEditor('Send prompt');
+  home4.sendBtn.disabled = true;
+  ctrl.syncScope();
+  home4.editor.textContent = 'Blocked while disabled';
+  doc.fire('input', { target: home4.editor });
+  ctrl.flushPendingDraft();
+  doc.fire('keydown', { key: 'Enter', target: home4.editor });
+  home4.sendBtn.click();
+  home4.home.remove();
+  routeScope = uuid2;
+  const conv4 = mountConversationEditor(uuid2);
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(disk.get('draft:new:proj-alpha')?.text, 'Blocked while disabled', 'disabled send button must not confirm send');
+  conv4.view.remove();
+});
+
+test('Track 3 Bug A negative guard: clicking sidebar conversation link preserves unsent draft:new:* and flushes via outgoing prevEditor', async t => {
+  const existingUuid = '22222222-3333-4444-8555-666666666666';
+  const disk = new Map();
+  const { doc, win, makeEl } = createMiniDom();
+  const storage = createMemoryStorage();
+
+  const sidebarLink = makeEl('a', { class: 'left-nav-item', 'data-session-id': existingUuid });
+  doc.body.appendChild(sidebarLink);
+
+  const home = makeEl('div', { class: 'agy-home' });
+  const homeComposer = makeEl('div', { class: 'surface-composer' });
+  const homeEditor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  homeComposer.appendChild(homeEditor);
+  home.appendChild(homeComposer);
+  doc.body.appendChild(home);
+  doc.activeElement = homeEditor;
+
+  let routeScope = '';
+  const ctrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    document: doc,
+    window: win,
+    storage,
+    debounceMs: 500,
+    enableScopePoll: false,
+    getScopeKey: ed => ed?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id') || routeScope,
+    getProjectId: () => 'proj-beta',
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => { disk.set(k, { text, updatedAt }); return { ok: true }; },
+    deleteDraftRemote: async k => { disk.delete(k); return { ok: true }; }
+  });
+  t.after(() => ctrl.dispose());
+  ctrl.start();
+
+  // Type unsent draft inside debounce window (not flushed yet)
+  homeEditor.textContent = 'Unsent new chat draft before switching sidebar';
+  doc.fire('input', { target: homeEditor });
+  assert.equal(ctrl.getStatus().hasPendingDebounce, true);
+
+  // Even if Enter was previously pressed (e.g. blocked without submitting), clicking sidebar outside composer cancels pendingSend!
+  doc.fire('keydown', { key: 'Enter', target: homeEditor });
+  doc.fire('pointerdown', { target: sidebarLink });
+  sidebarLink.click();
+
+  // Host mounts existing conversation editor B (empty) and switches route to existingUuid
+  const convView = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': existingUuid });
+  const convComposer = makeEl('div', { class: 'surface-composer' });
+  const convEditor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  convComposer.appendChild(convEditor);
+  convView.appendChild(convComposer);
+  doc.body.appendChild(convView);
+  home.remove();
+  doc.activeElement = convEditor;
+  routeScope = existingUuid;
+
+  // syncScope must flush pendingDraftPayload using outgoing prevEditor (NOT new empty convEditor!)
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 25));
+
+  assert.equal(disk.get('draft:new:proj-beta')?.text, 'Unsent new chat draft before switching sidebar',
+    'switching chats via sidebar link must preserve draft:new:* and flush outgoing prevEditor text');
+  assert.equal(JSON.parse(storage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}')['draft:new:proj-beta']?.text,
+    'Unsent new chat draft before switching sidebar');
+
+  // Returning to New Chat offers the preserved draft
+  convView.remove();
+  const homeBack = makeEl('div', { class: 'agy-home' });
+  const backComposer = makeEl('div', { class: 'surface-composer' });
+  const backEditor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  backComposer.appendChild(backEditor);
+  homeBack.appendChild(backComposer);
+  doc.body.appendChild(homeBack);
+  doc.activeElement = backEditor;
+  routeScope = '';
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(ctrl.getStatus().bannerVisible, true, 'returning to New Chat must offer preserved unsent draft');
+});
+
+test('Track 3 Bug B: rejected >20MB video mounts 0 chips -> 0 IPC uploads, 0 toasts, 0 phantom drafts, 0 recovery banners; partial batch backs up ONLY host-accepted files', async t => {
+  const ipcCalls = [];
+  const toasts = [];
+  const disk = new Map();
+  let fileSeq = 0;
+
+  const { doc, win, makeEl, editor, ctrl, type } = draftFixture(t, {
+    storage: undefined,
+    policy: { includeAttachments: true, maxMiB: 256 },
+    fileAcceptWaitMs: 70,
+    fileAcceptSettleMs: 15,
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => {
+      const prev = disk.get(k);
+      disk.set(k, { text, updatedAt, ...(prev?.files?.length ? { files: prev.files } : {}) });
+      return { ok: true };
+    },
+    deleteDraftRemote: async k => { disk.delete(k); return { ok: true }; },
+    fileAction: async req => {
+      ipcCalls.push(req);
+      if (req.action === 'attach') {
+        const id = (++fileSeq).toString(16).padStart(32, '0');
+        const prev = disk.get(req.scopeKey) || { text: req.text || '', updatedAt: req.updatedAt, files: [] };
+        const files = [...(prev.files || []), { id, name: req.name, size: req.size, type: 'image/png' }];
+        disk.set(req.scopeKey, { text: req.text ?? prev.text, updatedAt: req.updatedAt, files });
+        return { ok: true, files };
+      }
+      if (req.action === 'forgetAttachments') {
+        const prev = disk.get(req.scopeKey);
+        const remaining = (prev?.files || []).filter(f => f.id !== req.id);
+        if (prev?.text?.trim() || remaining.length) disk.set(req.scopeKey, { ...prev, files: remaining });
+        else disk.delete(req.scopeKey);
+        return { ok: true, files: remaining };
+      }
+      return { ok: true };
+    },
+    onToast: (msg, tone) => toasts.push({ msg, tone })
+  });
+
+  const composer = editor.parentElement;
+  const fileInput = makeEl('input', { type: 'file', multiple: 'true' });
+  fileInput.matches = sel => String(sel || '').includes('input[type="file"]');
+  composer.appendChild(fileInput);
+  ctrl.start();
+
+  // Case 1: Empty composer + rejected 25 MiB video (host mounts 0 chips)
+  const bigVideo = {
+    name: 'recording-25mb.mp4',
+    size: 25 * 1024 * 1024,
+    type: 'video/mp4',
+    arrayBuffer: async () => { throw new Error('must never read rejected video'); },
+    slice: () => { throw new Error('must never slice rejected video'); }
+  };
+  fileInput.files = [bigVideo];
+  doc.fire('change', { target: fileInput, isTrusted: true });
+  await new Promise(r => setTimeout(r, 110));
+
+  assert.equal(ipcCalls.length, 0, 'rejected >20MB video must trigger 0 IPC uploads');
+  assert.equal(toasts.length, 0, 'rejected >20MB video must trigger 0 fileSkipped toasts');
+  assert.equal(disk.has('a'), false, 'rejected >20MB video must leave 0 disk drafts');
+
+  // Focus / syncScope / revisit must show 0 recovery banners
+  doc.fire('focusin', { target: editor });
+  ctrl.syncScope({ editorEl: editor });
+  await ctrl.checkRecovery();
+  assert.equal(ctrl.getStatus().bannerVisible, false, 'rejected >20MB video must never trigger a recovery banner');
+
+  // Case 2: Composer with existing text + rejected 25 MiB video drop (host mounts 0 new chips)
+  type('keep existing note');
+  ctrl.flushPendingDraft();
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [bigVideo] } });
+  await new Promise(r => setTimeout(r, 110));
+  assert.equal(ipcCalls.length, 0, 'rejected drop in non-empty composer must trigger 0 IPC uploads');
+  assert.equal(toasts.length, 0, 'rejected drop must trigger 0 error toasts');
+  assert.equal(disk.get('a')?.text, 'keep existing note');
+  assert.equal(disk.get('a')?.files, undefined);
+
+  // Case 3: Partial batch (1 MiB shot.png + 25 MiB big.mp4) -> host accepts ONLY shot.png (1 chip mounted with filename)
+  const validImg = {
+    name: 'shot.png',
+    size: 1024 * 1024,
+    type: 'image/png',
+    arrayBuffer: async () => new Uint8Array(1024 * 1024).buffer
+  };
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [validImg, bigVideo] } });
+  const acceptedChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  acceptedChip.textContent = 'shot.png';
+  composer.appendChild(acceptedChip);
+  await new Promise(r => setTimeout(r, 60));
+
+  assert.deepEqual(ipcCalls.map(c => [c.action, c.name]), [['attach', 'shot.png']],
+    'partial batch must upload ONLY host-accepted shot.png and never big.mp4');
+  assert.equal(toasts.length, 0, 'partial batch must not emit fileSkipped toast for host-rejected video');
+
+  // Case 4: Partial batch where chip has only an <img> thumbnail and NO filename text -> still excludes >20 MiB video!
+  ipcCalls.length = 0;
+  const secondImg = {
+    name: 'thumb.jpg',
+    size: 512,
+    type: 'image/jpeg',
+    arrayBuffer: async () => new Uint8Array(512).buffer
+  };
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [bigVideo, secondImg] } });
+  const unnamedChip = makeEl('div', { class: 'composer-attachment' });
+  unnamedChip.appendChild(makeEl('img', { alt: 'preview' }));
+  composer.appendChild(unnamedChip);
+  await new Promise(r => setTimeout(r, 60));
+  assert.deepEqual(ipcCalls.map(c => [c.action, c.name]), [['attach', 'thumb.jpg']],
+    'unlabeled image chip in partial batch must match valid image and exclude >20 MiB video');
+});
+
+test('Track 3 Bug B post-upload rollback, same-conversation image-only Enter send & reattachFiles chip verification', async t => {
+  const actions = [];
+  const toasts = [];
+  const disk = new Map();
+  let releaseUpload = null;
+  let observerCallbacks = [];
+
+  // Mini MutationObserver so we can exercise activeDraftObserver on composer container
+  class MockMutationObserver {
+    constructor(cb) { this.cb = cb; this.target = null; }
+    observe(target) { this.target = target; observerCallbacks.push(this); }
+    disconnect() { observerCallbacks = observerCallbacks.filter(x => x !== this); }
+  }
+  const triggerObservers = (target) => {
+    for (const obs of [...observerCallbacks]) {
+      if (obs.target === target) obs.cb([]);
+    }
+  };
+
+  const { doc, win, makeEl, editor, ctrl } = draftFixture(t, {
+    storage: undefined,
+    policy: { includeAttachments: true, maxMiB: 256 },
+    fileAcceptWaitMs: 60,
+    fileAcceptSettleMs: 10,
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => {
+      disk.set(k, { text, updatedAt, ...(disk.get(k)?.files ? { files: disk.get(k).files } : {}) });
+      return { ok: true };
+    },
+    deleteDraftRemote: async k => { actions.push(['delete', k]); disk.delete(k); return { ok: true }; },
+    fileAction: async req => {
+      actions.push([req.action, req.name || req.id || '']);
+      if (req.action === 'attach') {
+        if (releaseUpload === 'defer') {
+          await new Promise(resolve => { releaseUpload = resolve; });
+        }
+        const id = (req.name === 'transient.png' ? '1' : '2').repeat(32);
+        const files = [{ id, name: req.name, size: req.size, type: 'image/png' }];
+        disk.set(req.scopeKey, { text: req.text || '', updatedAt: req.updatedAt, files });
+        return { ok: true, files };
+      }
+      if (req.action === 'forgetAttachments') {
+        const prev = disk.get(req.scopeKey);
+        const remaining = (prev?.files || []).filter(f => f.id !== req.id);
+        if (prev?.text?.trim() || remaining.length) disk.set(req.scopeKey, { ...prev, files: remaining });
+        else disk.delete(req.scopeKey);
+        return { ok: true, files: remaining };
+      }
+      if (req.action === 'readAttachment') {
+        return { ok: true, id: req.id, name: 'photo.png', size: 4, offset: 0, data: new Uint8Array([1, 2, 3, 4]) };
+      }
+      return { ok: true };
+    },
+    onToast: (msg, tone) => toasts.push({ msg, tone })
+  });
+  win.MutationObserver = MockMutationObserver;
+  const composer = editor.parentElement;
+  ctrl.start();
+
+  // 1) Post-upload rollback when chip is removed while upload is in flight
+  releaseUpload = 'defer';
+  const f1 = { name: 'transient.png', size: 16, type: 'image/png', arrayBuffer: async () => new Uint8Array(16).buffer };
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [f1] } });
+  const chip1 = makeEl('div', { 'data-testid': 'input-attachment' });
+  chip1.textContent = 'transient.png';
+  composer.appendChild(chip1);
+  triggerObservers(composer);
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(typeof releaseUpload, 'function', 'upload should be in flight');
+
+  // Remove chip while upload is still in flight
+  chip1.remove();
+  releaseUpload();
+  releaseUpload = null;
+  await new Promise(r => setTimeout(r, 30));
+  assert.ok(actions.some(([a, id]) => a === 'forgetAttachments' && id === '1'.repeat(32)),
+    'removing chip during in-flight upload must automatically rollback via forgetAttachments');
+  assert.equal(disk.has('a'), false, 'rolled back attachment-only draft must leave no disk entry');
+
+  // 2) Same-conversation image-only Enter send: activeDraftObserver watches composerFor(editor) and deletes on chip removal
+  actions.length = 0;
+  const f2 = { name: 'image-only.png', size: 16, type: 'image/png', arrayBuffer: async () => new Uint8Array(16).buffer };
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [f2] } });
+  const chip2 = makeEl('div', { 'data-testid': 'chat-composer-attachment' });
+  chip2.textContent = 'image-only.png';
+  composer.appendChild(chip2);
+  triggerObservers(composer);
+  await new Promise(r => setTimeout(r, 40));
+  assert.equal(disk.get('a')?.files?.length, 1);
+
+  // Press Enter (Lexical preventDefault) with empty editor text and only the image chip
+  const enterEv = { key: 'Enter', target: editor, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  doc.fire('keydown', enterEv);
+  enterEv.preventDefault();
+  // Host removes the chip upon send; composer MutationObserver fires!
+  chip2.remove();
+  triggerObservers(composer);
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(disk.has('a'), false, 'same-conversation image-only Enter send must delete draft when chip disappears');
+  assert.ok(actions.some(([a, k]) => a === 'delete' && k === 'a'));
+
+  // 3) reattachFiles fails cleanly with fileFailed when host ignores synthetic change (0 chips mounted)
+  actions.length = 0;
+  toasts.length = 0;
+  const fileInput = makeEl('input', { type: 'file', multiple: 'true' });
+  fileInput.multiple = true;
+  fileInput.files = [];
+  fileInput.matches = sel => String(sel || '').includes('input[type="file"]');
+  composer.appendChild(fileInput);
+  win.DataTransfer = class {
+    constructor() { this._files = []; this.items = { add: f => this._files.push(f) }; }
+    get files() { return this._files; }
+  };
+  win.Blob = class { constructor(parts) { this.parts = parts; } };
+  win.File = class { constructor(parts, name, opts) { this.parts = parts; this.name = name; this.type = opts?.type || ''; } };
+  win.Event = class { constructor(type, opts) { this.type = type; this.bubbles = Boolean(opts?.bubbles); } };
+
+  disk.set('a', { text: '', updatedAt: Date.now() - 1000, files: [{ id: 'f'.repeat(32), name: 'photo.png', size: 4, type: 'image/png' }] });
+  await ctrl.checkRecovery();
+  assert.equal(ctrl.getStatus().bannerVisible, true);
+
+  // Patch createElement('dialog') to support showModal/close/classList in mini DOM
+  const origCreateEl = doc.createElement;
+  doc.createElement = tag => {
+    const el = origCreateEl(tag);
+    el.classList = { add() {}, remove() {} };
+    el.append = (...nodes) => { for (const n of nodes) if (typeof n === 'object') el.appendChild(n); };
+    if (String(tag).toLowerCase() === 'dialog') {
+      el.open = false;
+      el.showModal = () => { el.open = true; };
+      el.close = () => { el.open = false; el.dispatchEvent({ type: 'close' }); };
+    }
+    return el;
+  };
+
+  const restoreBtn = ctrl.getBannerHost().shadowRoot.querySelector('[data-testid="ag-composer-draft-restore"]');
+  restoreBtn.click();
+  const dialog = ctrl.getBannerHost().shadowRoot.querySelector('dialog');
+  assert.ok(dialog && dialog.open);
+  const confirmBtn = dialog.querySelector('[data-testid="ag-cd-files-confirm"]');
+  // Simulate trusted click; host does NOT mount any chip on synthetic change
+  confirmBtn.dispatchEvent({ type: 'click', isTrusted: true });
+  await new Promise(r => setTimeout(r, 110));
+  assert.ok(toasts.some(x => x.tone === 'err'), 'reattachFiles must emit fileFailed error toast when host mounts 0 chips');
+  assert.ok(!toasts.some(x => x.tone === 'info' && /核对|Check/i.test(x.msg)), 'must not emit fileCheck success toast when 0 chips mounted');
+});
+
+test('Track 3 backend: single-chunk attach concurrent with typing preserves newer text & truncated flag without stale error', t => {
+  const { agDir } = isolatedDraftStore(t);
+  collector.savePluginSettings({
+    composerDraftPersistenceEnabled: true,
+    uiPreferences: { composerDraftPolicy: { includeAttachments: true, maxMiB: 64 } }
+  }, { agDir });
+  const scopeKey = 'conv-single-attach-race';
+  const t0 = Date.now() - 4000;
+
+  // User types initial text at t0, then continues typing before single-chunk <=1MB attach reaches backend
+  assert.equal(collector.handleComposerDraftsAction({
+    action: 'save',
+    scopeKey,
+    text: 'initial prompt',
+    updatedAt: t0
+  }, { agDir }).ok, true);
+
+  assert.equal(collector.handleComposerDraftsAction({
+    action: 'save',
+    scopeKey,
+    text: 'newer concurrent text typed while reading image',
+    updatedAt: t0 + 500,
+    truncated: true
+  }, { agDir }).ok, true);
+
+  const attached = collector.handleComposerDraftFile({
+    action: 'attach',
+    scopeKey,
+    name: 'screen.png',
+    text: 'initial prompt',
+    updatedAt: t0,
+    truncated: false,
+    data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+  }, { agDir });
+
+  assert.equal(attached.ok, true, `single-chunk attach must not fail with stale: ${JSON.stringify(attached)}`);
+  assert.equal(attached.files.length, 1);
+  const after = collector.handleComposerDraftsAction({ action: 'get', scopeKey }, { agDir });
+  assert.equal(after.draft.text, 'newer concurrent text typed while reading image');
+  assert.equal(after.draft.truncated, true);
+  assert.equal(after.draft.files.length, 1);
+});
+
+test('Track 3 split-pane & projectId stability: focus-on-body guard prevents activeEditor churn and main.js keeps stable projectId + isolates split _new pane', async t => {
+  // 1) Controller split-pane focus-on-body guard (clicking '+' / closing OS file dialog)
+  const getCalls = [];
+  const { doc, editor: paneA, pane, ctrl } = draftFixture(t, {
+    storage: undefined,
+    getDraftRemote: async k => { getCalls.push(k); return { ok: true, draft: null }; }
+  });
+  const paneB = pane('b');
+  doc.activeElement = paneB;
+  ctrl.start();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(ctrl.getStatus().activeScopeKey, 'b');
+  const callsBefore = getCalls.length;
+
+  // OS file dialog drops focus back to document.body -> syncScope must keep paneB and NOT churn to paneA or re-fetch recovery
+  doc.activeElement = doc.body;
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(ctrl.getStatus().activeScopeKey, 'b', 'syncScope must not churn activeEditor to paneA when focus drops to doc.body');
+  assert.equal(getCalls.length, callsBefore, 'syncScope must not reset recoverySettledScope and trigger duplicate remote fetch');
+
+  // Explicitly focusing paneA still switches cleanly
+  doc.activeElement = paneA;
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(ctrl.getStatus().activeScopeKey, 'a');
+
+  // 2) Verify main.js wiring for stable projectId caching, split _new isolation, and immediate route syncScope()
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
+  assert.match(mainSrc, /lastKnownComposerDraftProjectId/);
+  assert.match(mainSrc, /liveLayout\?\.focusedIsBlankPane/);
+  assert.match(mainSrc, /liveLayout\?\.hasBlankSplitPane/);
+  assert.match(mainSrc, /codeBlockCollapseCtrl\?\.notifyRouteChange\?\.\(\);\s*\}\s*catch\s*\{\s*\}\s*\r?\n\s*try\s*\{\s*composerDraftsCtrl\?\.syncScope\?\.\(\);/);
+});
+
+test('Track 3 built renderer Chromium E2E: Lexical Enter home->/c/<uuid> immediate delete, rejected >20MB video zero-upload, stable projectId & split _new isolation', { timeout: 60000 }, async t => {
+  const { openTestBrowser } = require('./isolated-browser');
+  const bigVideoPath = path.join(bridgeProfile.homeDir, 'rejected-25mb.mp4');
+  fs.writeFileSync(bigVideoPath, Buffer.from([0, 0, 0, 24]));
+  fs.truncateSync(bigVideoPath, 25 * 1024 * 1024);
+
+  const page = await openTestBrowser(t, bridgeProfile.homeDir, function setup() {
+    history.replaceState(null, '', '/?project=ws-stable');
+    const api = window.contextMeterAPI;
+    const get = api.getSettings;
+    api.getSettings = async () => ({
+      ...await get(),
+      composerDraftPersistenceEnabled: true,
+      composerDraftPolicy: { includeAttachments: true, maxMiB: 256, autoSaveSeconds: 5 }
+    });
+    window.__t3Drafts = {};
+    window.__t3Ops = [];
+    api.composerDrafts = async p => {
+      window.__t3Ops.push({ action: p.action, scopeKey: p.scopeKey, name: p.name || '' });
+      if (p.action === 'get') return { ok: true, draft: window.__t3Drafts[p.scopeKey] || null };
+      if (p.action === 'save') {
+        window.__t3Drafts[p.scopeKey] = { text: p.text, updatedAt: p.updatedAt || Date.now() };
+        return { ok: true, saved: true };
+      }
+      if (p.action === 'delete') {
+        delete window.__t3Drafts[p.scopeKey];
+        return { ok: true, deleted: true };
+      }
+      return { ok: true };
+    };
+    // Mount initial .agy-home composer
+    document.body.insertAdjacentHTML('beforeend',
+      '<div id="t3Home" class="agy-home"><div class="surface-composer" style="position:fixed;bottom:40px;left:40px;width:520px;">'
+      + '<div id="t3HomeEd" contenteditable="true" data-lexical-editor="true" role="textbox" style="min-height:40px"></div>'
+      + '<input id="t3FileInput" type="file" multiple hidden></div></div>');
+    // Simulate Lexical target-phase Enter submit: calls preventDefault()!
+    t3HomeEd.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) e.preventDefault();
+    });
+    // Simulate Antigravity host rejecting >20MB files (mounts 0 chips)
+    t3FileInput.addEventListener('change', () => { /* rejected: 0 chips mounted */ });
+  });
+  if (!page) return;
+  const { evaluate, waitFor, cdp } = page;
+  await waitFor('typeof window.__AGContextMeter !== "undefined" && window.__t3Ops.some(o => o.action === "get")');
+
+  // 1) Rejected >20MB video on empty .agy-home composer -> 0 attach/beginAttachment IPCs and 0 recovery banners
+  const docNode = await cdp.send('DOM.getDocument', { depth: 0 });
+  const inputNode = await cdp.send('DOM.querySelector', { nodeId: docNode.root.nodeId, selector: '#t3FileInput' });
+  await cdp.send('DOM.setFileInputFiles', { nodeId: inputNode.nodeId, files: [bigVideoPath] });
+  await new Promise(r => setTimeout(r, 520));
+  const uploadOpsAfterReject = await evaluate('window.__t3Ops.filter(o => o.action === "attach" || o.action === "beginAttachment").length');
+  assert.equal(uploadOpsAfterReject, 0, 'built renderer must make 0 upload IPC calls for host-rejected >20MB video');
+  assert.equal(await evaluate('Boolean(document.getElementById("ag-composer-drafts-host"))'), false);
+
+  // 2) Type Turn 1 text in .agy-home, wait for save under draft:new:ws-stable, then submit via Lexical Enter
+  await evaluate(`
+    t3HomeEd.focus();
+    t3HomeEd.textContent = 'Turn 1 message on home';
+    t3HomeEd.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'Turn 1 message on home' }));
+    true
+  `);
+  await waitFor('window.__t3Drafts["draft:new:ws-stable"]?.text === "Turn 1 message on home"');
+
+  const uuid = '99999999-8888-4777-8666-555555555555';
+  await evaluate(`
+    t3HomeEd.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    document.getElementById('t3Home').remove();
+    history.pushState(null, '', '/c/${uuid}');
+    document.body.insertAdjacentHTML('beforeend',
+      '<div id="t3Conv" data-testid="conversation-view" data-cascade-id="${uuid}"><div class="surface-composer" style="position:fixed;bottom:40px;left:40px;width:520px;">'
+      + '<div id="t3ConvEd" contenteditable="true" data-lexical-editor="true" role="textbox" style="min-height:40px"></div></div></div>');
+    true
+  `);
+  // Should delete immediately on pushState route transition (well under 2500ms)
+  await waitFor('!window.__t3Drafts["draft:new:ws-stable"] && window.__t3Ops.some(o => o.action === "delete" && o.scopeKey === "draft:new:ws-stable")');
+
+  // 3) Split-pane _new isolation + cached projectId stability even after ?project= is gone from URL
+  await evaluate(`
+    history.pushState(null, '', '/c/${uuid}+_new?focused=_new');
+    document.body.insertAdjacentHTML('beforeend',
+      '<div id="t3BlankPane"><div class="surface-composer" style="position:fixed;bottom:40px;right:40px;width:480px;">'
+      + '<div id="t3BlankEd" contenteditable="true" data-lexical-editor="true" role="textbox" style="min-height:40px"></div></div></div>');
+    t3BlankEd.focus();
+    t3BlankEd.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    t3BlankEd.textContent = 'Draft in blank split pane';
+    t3BlankEd.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'Draft in blank split pane' }));
+    true
+  `);
+  await waitFor('window.__t3Drafts["draft:new:ws-stable"]?.text === "Draft in blank split pane"');
+  assert.equal(await evaluate(`Boolean(window.__t3Drafts["${uuid}"])`), false,
+    'blank split pane _new must never leak draft into the sibling conversation UUID');
+  assert.equal(await evaluate('Boolean(window.__t3Drafts["draft:new:default"])'), false,
+    'cached projectId must stay ws-stable and never bounce back to draft:new:default');
+});
+
+test('Review hardening: multi-attachment rollback targets newest id, React chip re-render never false-rollbacks, and post-Enter continued typing cancels pendingSend', async t => {
+  const actions = [];
+  const disk = new Map();
+  let releaseSecondUpload = null;
+  let observerCallbacks = [];
+
+  class MockMutationObserver {
+    constructor(cb) { this.cb = cb; this.target = null; }
+    observe(target) { this.target = target; observerCallbacks.push(this); }
+    disconnect() { observerCallbacks = observerCallbacks.filter(x => x !== this); }
+  }
+  const triggerObservers = (target) => {
+    for (const obs of [...observerCallbacks]) {
+      if (obs.target === target) obs.cb([]);
+    }
+  };
+
+  const oldId = 'a'.repeat(32);
+  const newId = 'b'.repeat(32);
+  const rerenderId = 'c'.repeat(32);
+  disk.set('a', {
+    text: 'with existing file',
+    updatedAt: Date.now() - 2000,
+    files: [{ id: oldId, name: 'existing.png', size: 12, type: 'image/png' }]
+  });
+
+  const { doc, win, makeEl, editor, ctrl } = draftFixture(t, {
+    storage: undefined,
+    policy: { includeAttachments: true, maxMiB: 256 },
+    fileAcceptWaitMs: 60,
+    fileAcceptSettleMs: 10,
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => {
+      disk.set(k, { text, updatedAt, ...(disk.get(k)?.files ? { files: disk.get(k).files } : {}) });
+      return { ok: true };
+    },
+    deleteDraftRemote: async k => { actions.push(['delete', k]); disk.delete(k); return { ok: true }; },
+    fileAction: async req => {
+      actions.push([req.action, req.name || req.id || '']);
+      if (req.action === 'attach') {
+        if (releaseSecondUpload === 'defer') {
+          await new Promise(resolve => { releaseSecondUpload = resolve; });
+        }
+        const id = req.name === 'second.png' ? newId : rerenderId;
+        const prev = disk.get(req.scopeKey) || { text: req.text || '', updatedAt: req.updatedAt, files: [] };
+        const files = [...(prev.files || []), { id, name: req.name, size: req.size, type: 'image/png' }];
+        disk.set(req.scopeKey, { text: req.text ?? prev.text, updatedAt: req.updatedAt, files });
+        return { ok: true, files };
+      }
+      if (req.action === 'forgetAttachments') {
+        const prev = disk.get(req.scopeKey);
+        const remaining = (prev?.files || []).filter(f => f.id !== req.id);
+        if (prev?.text?.trim() || remaining.length) disk.set(req.scopeKey, { ...prev, files: remaining });
+        else disk.delete(req.scopeKey);
+        return { ok: true, files: remaining };
+      }
+      return { ok: true };
+    }
+  });
+  win.MutationObserver = MockMutationObserver;
+  const composer = editor.parentElement;
+  editor.textContent = 'with existing file';
+  const existingChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  existingChip.textContent = 'existing.png';
+  composer.appendChild(existingChip);
+  ctrl.start();
+
+  // 1) Existing file is NOT in knownScopeFiles yet (cold session). Adding second.png then removing its chip
+  //    in flight must rollback newId (NOT oldId)!
+  releaseSecondUpload = 'defer';
+  const fSecond = { name: 'second.png', size: 24, type: 'image/png', arrayBuffer: async () => new Uint8Array(24).buffer };
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [fSecond] } });
+  const secondChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  secondChip.textContent = 'second.png';
+  composer.appendChild(secondChip);
+  triggerObservers(composer);
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(typeof releaseSecondUpload, 'function');
+
+  secondChip.remove();
+  releaseSecondUpload();
+  releaseSecondUpload = null;
+  await new Promise(r => setTimeout(r, 35));
+  assert.ok(actions.some(([a, id]) => a === 'forgetAttachments' && id === newId),
+    'in-flight rollback must target newest uploaded attachment id');
+  assert.ok(!actions.some(([a, id]) => a === 'forgetAttachments' && id === oldId),
+    'in-flight rollback must NEVER delete pre-existing attachment id');
+  assert.deepEqual(disk.get('a')?.files?.map(f => f.id), [oldId]);
+
+  // 2) React re-renders/replaces chip DOM node while attachment stays accepted -> must NOT false-rollback!
+  actions.length = 0;
+  const fRerender = { name: 'rerender.png', size: 32, type: 'image/png', arrayBuffer: async () => new Uint8Array(32).buffer };
+  doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [fRerender] } });
+  const placeholderChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  placeholderChip.textContent = 'rerender.png';
+  composer.appendChild(placeholderChip);
+  triggerObservers(composer);
+  await new Promise(r => setTimeout(r, 35));
+  assert.deepEqual(disk.get('a')?.files?.map(f => f.id), [oldId, rerenderId]);
+
+  // Simulate React replacing placeholderChip with a fresh rendered chip node before 60ms/220ms timers fire
+  placeholderChip.remove();
+  const renderedChip = makeEl('div', { 'data-testid': 'input-attachment' });
+  renderedChip.textContent = 'rerender.png';
+  composer.appendChild(renderedChip);
+  await new Promise(r => setTimeout(r, 260));
+  assert.ok(!actions.some(([a]) => a === 'forgetAttachments'),
+    'React replacing a chip DOM node while chip count matches must not trigger false rollback');
+  assert.deepEqual(disk.get('a')?.files?.map(f => f.id), [oldId, rerenderId]);
+  assert.equal(renderedChip.getAttribute('data-ag-draft-file-id'), rerenderId,
+    'replacement chip node should be rebound to the uploaded file id');
+
+  // 3) Pressing Enter that inserts a newline / continued typing cancels pendingSend before keyboard route switch
+  const uuidTarget = '33333333-4444-4555-8666-777777777777';
+  const navDisk = new Map();
+  const { doc: doc2, win: win2, makeEl: makeEl2 } = createMiniDom();
+  const home = makeEl2('div', { class: 'agy-home' });
+  const homeComp = makeEl2('div', { class: 'surface-composer' });
+  const homeEd = makeEl2('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  homeComp.appendChild(homeEd);
+  home.appendChild(homeComp);
+  doc2.body.appendChild(home);
+  doc2.activeElement = homeEd;
+  let route2 = '';
+  const ctrl2 = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    document: doc2,
+    window: win2,
+    debounceMs: 500,
+    enableScopePoll: false,
+    getScopeKey: ed => ed?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id') || route2,
+    getProjectId: () => 'proj-kb',
+    getDraftRemote: async k => ({ ok: true, draft: navDisk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => { navDisk.set(k, { text, updatedAt }); return { ok: true }; },
+    deleteDraftRemote: async k => { navDisk.delete(k); return { ok: true }; }
+  });
+  t.after(() => ctrl2.dispose());
+  ctrl2.start();
+
+  homeEd.textContent = 'Line 1';
+  doc2.fire('input', { target: homeEd });
+  // Enter did not submit; instead inserted newline and user typed Line 2
+  doc2.fire('keydown', { key: 'Enter', target: homeEd });
+  homeEd.textContent = 'Line 1\nLine 2 still editing';
+  doc2.fire('input', { target: homeEd });
+
+  // Keyboard shortcut switches directly to an existing conversation (no pointerdown outside composer)
+  home.remove();
+  const convView = makeEl2('div', { 'data-testid': 'conversation-view', 'data-cascade-id': uuidTarget });
+  const convComp = makeEl2('div', { class: 'surface-composer' });
+  const convEd = makeEl2('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  convComp.appendChild(convEd);
+  convView.appendChild(convComp);
+  doc2.body.appendChild(convView);
+  doc2.activeElement = convEd;
+  route2 = uuidTarget;
+  ctrl2.syncScope();
+  await new Promise(r => setTimeout(r, 25));
+
+  assert.equal(navDisk.get('draft:new:proj-kb')?.text, 'Line 1\nLine 2 still editing',
+    'continued non-empty typing after unsubmitted Enter must cancel pendingSend and preserve draft on keyboard route switch');
 });

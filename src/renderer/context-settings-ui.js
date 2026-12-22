@@ -85,6 +85,15 @@ const {
     return null;
   }
 
+  function resolveQuickPortalHelper() {
+    if (typeof globalThis !== 'undefined' && globalThis.AGQuickIssuePrPortal) return globalThis.AGQuickIssuePrPortal;
+    if (typeof window !== 'undefined' && window.AGQuickIssuePrPortal) return window.AGQuickIssuePrPortal;
+    if (typeof require === 'function') {
+      try { return require('./quick-issue-pr-portal.js'); } catch { }
+    }
+    return null;
+  }
+
   function nsT(key, vars, fallback) {
     if (typeof t === 'function') {
       var res = t(key, vars);
@@ -154,6 +163,8 @@ const {
       rightPaneNativePopoverDesc: '在客户端内置上下文浮层底部增加打开右栏会话详情的入口按钮',
       rightPaneRecentTurnsTitle: '右栏显示近期相邻轮次',
       rightPaneRecentTurnsDesc: '在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮',
+      compactAutoOpenOverviewTitle: '新会话自动展开概览栏',
+      compactAutoOpenOverviewDesc: '精简模式下新建或切换至新会话时自动展开一次右侧概览栏；当前会话手动收起后不再弹回',
       displayModeTitle: '面板显示模式',
       displayModeDesc: '精简模式嵌入原生概览右栏只看上下文与额度，完整模式保留全部卡片与自定义模块排序',
       displayModeFull: '完整模式',
@@ -323,6 +334,8 @@ const {
       rightPaneNativePopoverDesc: '在用戶端內建上下文浮層底部增加開啟右欄工作階段詳情的入口按鈕',
       rightPaneRecentTurnsTitle: '右欄顯示近期相鄰輪次',
       rightPaneRecentTurnsDesc: '在右欄工作階段詳情首屏顯示最近數輪同口徑變化、獨立快取讀取與訊息跳轉按鈕',
+      compactAutoOpenOverviewTitle: '新工作階段自動展開概覽欄',
+      compactAutoOpenOverviewDesc: '精簡模式下新建或切換至新工作階段時自動展開一次右側概覽欄；目前工作階段手動收起後不再彈回',
       displayModeTitle: '面板顯示模式',
       displayModeDesc: '精簡模式嵌入原生概覽右欄只看上下文與額度，完整模式保留全部卡片與自訂模組排序',
       displayModeFull: '完整模式',
@@ -492,6 +505,8 @@ const {
       rightPaneNativePopoverDesc: 'Add a button inside the client context window popover to open right-pane session details',
       rightPaneRecentTurnsTitle: 'Show recent adjacent turns in right pane',
       rightPaneRecentTurnsDesc: 'Display recent comparable turn deltas, separate cache reads, and message jump buttons on the right-pane first screen',
+      compactAutoOpenOverviewTitle: 'Auto-open Overview on new session',
+      compactAutoOpenOverviewDesc: 'Automatically expand the right-hand Overview pane once when entering a new session in Compact mode; stays closed if manually dismissed in the current session',
       displayModeTitle: 'Panel display mode',
       displayModeDesc: 'Compact mode embeds context and quota into the native Overview pane; full mode restores all cards and saved layout',
       displayModeFull: 'Full mode',
@@ -672,7 +687,7 @@ const {
   font-size: 13px;
   font-weight: var(--ag-host-font-weight, 350);
   line-height: 1.45;
-  -webkit-font-smoothing: auto;
+  -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
   -webkit-app-region: no-drag;
@@ -712,7 +727,7 @@ b, strong { font-weight: 450; }
   --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, rgba(255, 255, 255, 0.04)));
   --ag-ns-switch-off: rgba(255, 255, 255, 0.16);
   --ag-ns-switch-off-border: rgba(255, 255, 255, 0.14);
-  --ag-ns-switch-on: #2f6feb;
+  --ag-ns-switch-on: var(--ag-host-accent, #2f6feb);
   --ag-ns-switch-on-border: rgba(96, 165, 250, 0.34);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--ag-host-border, #262626);
@@ -792,7 +807,7 @@ b, strong { font-weight: 450; }
   --ag-ns-bg-input: var(--ag-panel-card, var(--ag-host-card, #FFFFFF));
   --ag-ns-switch-off: rgba(15, 23, 42, 0.16);
   --ag-ns-switch-off-border: rgba(15, 23, 42, 0.14);
-  --ag-ns-switch-on: #1d4ed8;
+  --ag-ns-switch-on: var(--ag-host-accent, #1d4ed8);
   --ag-ns-switch-on-border: rgba(29, 78, 216, 0.28);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--ag-host-border, #E5E5E8);
@@ -823,6 +838,7 @@ b, strong { font-weight: 450; }
   --ag-ns-glass-tab-text: rgba(15, 23, 42, 0.68);
   --ag-ns-glass-tab-text-hover: rgba(15, 23, 42, 0.92);
   --ag-ns-glass-tab-text-active: #0F172A;
+  --ag-seg-active-fg-light: #0F172A;
   --ag-ns-accent: var(--ag-host-accent, var(--primary, #3274f6));
   --ag-ns-accent-fg: var(--ag-host-accent-fg, #ffffff);
   --ag-ns-accent-border: var(--ag-host-accent-border, var(--ag-ns-accent));
@@ -1265,9 +1281,28 @@ svg[hidden] {
   gap: 6px;
 }
 
+.ag-ns-flat-tabs > .ag-seg-hover-pill {
+  border-radius: 999px;
+}
+
 .ag-ns-group {
   position: relative;
   margin: 0 0 20px;
+}
+
+@keyframes agNsSlideInRight {
+  from { opacity: 0.72; transform: translate3d(8px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes agNsSlideInLeft {
+  from { opacity: 0.72; transform: translate3d(-8px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="right"] {
+  animation: agNsSlideInRight 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="left"] {
+  animation: agNsSlideInLeft 130ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ag-ns-group.is-dropdown-open {
@@ -2461,6 +2496,59 @@ svg[hidden] {
   outline: 2px solid var(--ag-ns-accent-border);
   outline-offset: 2px;
 }
+
+/* 原生设置页 / 账号页通用零裸复选框与单选框兜底基线 */
+:where(input[type="checkbox"]:not(.ag-ac-autoswitch-toggle)),
+:where(input[type="radio"]:not([name="ag-ns-draft-time"])) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ag-ns-border-control, rgba(255, 255, 255, 0.24));
+  background-color: var(--ag-ns-bg-input, rgba(255, 255, 255, 0.03));
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  box-sizing: border-box;
+  vertical-align: middle;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+:where(input[type="checkbox"]:not(.ag-ac-autoswitch-toggle)) {
+  border-radius: 4px;
+}
+:where(input[type="radio"]:not([name="ag-ns-draft-time"])) {
+  border-radius: 50%;
+}
+:where(input[type="checkbox"]:not(.ag-ac-autoswitch-toggle)):checked {
+  background-color: var(--ag-ns-accent, #3274f6);
+  border-color: var(--ag-ns-accent-border, var(--ag-ns-accent, #3274f6));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.7 9.6 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 10.5px 10.5px;
+}
+:where(input[type="radio"]:not([name="ag-ns-draft-time"]))::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ag-ns-accent, #3274f6);
+  transform: scale(0);
+  transition: transform 140ms ease;
+}
+:where(input[type="radio"]:not([name="ag-ns-draft-time"])):checked {
+  border-color: var(--ag-ns-accent-border, var(--ag-ns-accent, #3274f6));
+}
+:where(input[type="radio"]:not([name="ag-ns-draft-time"])):checked::after {
+  transform: scale(1);
+}
 .ag-ns-cand-active-tag {
   font-size: 10px;
   font-weight: 450;
@@ -3068,8 +3156,7 @@ svg[hidden] {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(0, 0, 0, 0.56);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.62);
 }
 .ag-ac-modal-backdrop[hidden] {
   display: none !important;
@@ -3524,9 +3611,14 @@ svg[hidden] {
   .ag-ac-icon-btn.is-spinning svg,
   .ag-ns-btn.is-spinning svg,
   .ag-ac-pool-capsule.is-recharging-wait .ag-ac-pool-track,
-  .ag-ac-pool-fill {
+  .ag-ac-pool-fill,
+  .ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="right"],
+  .ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="left"],
+  .ag-cg-range::-webkit-slider-thumb,
+  .ag-ns-page input[type="range"]::-webkit-slider-thumb {
     transition: none !important;
     animation: none !important;
+    transform: none !important;
   }
   .ag-cp-bar-track[data-indeterminate="true"] .ag-cp-bar-fill {
     animation: none;
@@ -3883,33 +3975,53 @@ svg[hidden] {
   min-width: 110px;
   width: auto;
 }
-.ag-cg-range {
+.ag-cg-range,
+.ag-ns-page input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
   height: 5px;
   border-radius: 999px;
-  background: var(--ag-ns-bg-seg-track);
+  background: linear-gradient(
+    to right,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 0%,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) 100%
+  );
   outline: none;
   cursor: pointer;
   accent-color: var(--ag-ns-accent, var(--primary, #3274f6));
 }
-.ag-cg-range::-webkit-slider-thumb {
+.ag-cg-range::-webkit-slider-thumb,
+.ag-ns-page input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  background: var(--ag-ns-accent, var(--primary, #3274f6));
+  background: var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6)));
   border: 2px solid var(--ag-ns-bg-content);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   cursor: pointer;
-  transition: transform 120ms ease;
+  will-change: transform, box-shadow;
+  transform: scale(1);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
 }
-.ag-cg-range:not(:disabled)::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
+.ag-cg-range:not(:disabled):hover::-webkit-slider-thumb,
+.ag-cg-range:not(:disabled):focus-visible::-webkit-slider-thumb,
+.ag-ns-page input[type="range"]:not(:disabled):hover::-webkit-slider-thumb,
+.ag-ns-page input[type="range"]:not(:disabled):focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
 }
-.ag-cg-range:disabled {
+.ag-cg-range:not(:disabled):active::-webkit-slider-thumb,
+.ag-ns-page input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 34%, transparent), 0 1px 4px rgba(0, 0, 0, 0.38);
+}
+.ag-cg-range:disabled,
+.ag-ns-page input[type="range"]:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -4171,7 +4283,7 @@ svg[hidden] {
 .ag-ac-restart-bar[hidden] {
   display: none !important;
 }
-` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (resolveStarBadgeHelper()?.buildStarBadgeCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
+` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (resolveStarBadgeHelper()?.buildStarBadgeCss?.() || '') + (resolveQuickPortalHelper()?.buildQuickPortalCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
   }
 
   function buildNativeSettingsPageHtml() {
@@ -4181,7 +4293,7 @@ svg[hidden] {
     <div class="ag-ns-title-wrap">
       <h1 id="ag-ns-title" class="ag-ns-title">Context Viewer</h1>
       <p id="ag-ns-subtitle" class="ag-ns-subtitle" data-i18n="hostSettings.subtitle">按功能分类浏览插件设置，或通过左侧搜索框直达任意开关与参数</p>
-    </div>
+    </div>` + (resolveQuickPortalHelper()?.buildQuickPortalSettingsBarHtml?.() || '') + `
   </header>
 
   <div class="ag-ns-flat-tabs-sticky">
@@ -4909,6 +5021,19 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-compact-auto-open-overview-on-new-session" class="ag-ns-row is-switch-row" data-switch-row="compactAutoOpenOverviewOnNewSession">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-compactAutoOpenOverviewOnNewSession" class="ag-ns-row-title">新会话自动展开概览栏</div>
+          <div id="ag-ns-desc-compactAutoOpenOverviewOnNewSession" class="ag-ns-row-desc">精简模式下新建或切换至新会话时自动展开一次右侧概览栏；当前会话手动收起后不再弹回</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-compactAutoOpenOverviewOnNewSession" class="ag-ns-switch-state" data-ag-ns-sw-status="compactAutoOpenOverviewOnNewSession" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-compactAutoOpenOverviewOnNewSession" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="compactAutoOpenOverviewOnNewSession" aria-labelledby="ag-ns-title-compactAutoOpenOverviewOnNewSession" aria-describedby="ag-ns-desc-compactAutoOpenOverviewOnNewSession"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-panel-dock-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-panelDockMode" class="ag-ns-row-title" data-i18n="ns.panelDockMode.title">面板显示位置</div>
@@ -5523,7 +5648,7 @@ svg[hidden] {
       <div id="ag-ns-row-autoguard" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="autoguard.card.title">🛡️ Auto 智能审批护栏 · Win10 可用</div>
+            <div class="ag-ns-row-title" data-i18n="autoguard.card.title">Auto 智能审批护栏 · Win10 可用</div>
             <div class="ag-ns-row-desc" data-i18n="ns.autoguard.desc">在输入框 Turbo 菜单补充 Auto 档位：常规操作免点确认，高危命令与跨工作区修改强制弹窗拦截</div>
           </div>
           <span id="ag-ns-autoguard-badge" class="ag-ns-pill" data-i18n="settings.common.reading">读取中…</span>
@@ -5624,6 +5749,19 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-cc-auto-rebind" class="ag-ns-row is-switch-row" data-switch-row="cloudCodeAutoRebind">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-cloudCodeAutoRebind" class="ag-ns-row-title" data-i18n="sidecar.ctxProxyAutoRebindTitle">防失绑自动重连</div>
+          <div id="ag-ns-desc-cloudCodeAutoRebind" class="ag-ns-row-desc" data-i18n="sidecar.ctxProxyAutoRebindDesc">对抗 2.42+ agy 周期重置上下文代理；重连会刷新 LS 缓存，可能中断原生语音/听写，普通会话不受影响</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-cloudCodeAutoRebind" class="ag-ns-switch-state" data-ag-ns-sw-status="cloudCodeAutoRebind" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-cloudCodeAutoRebind" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="cloudCodeAutoRebind" aria-labelledby="ag-ns-title-cloudCodeAutoRebind" aria-describedby="ag-ns-desc-cloudCodeAutoRebind"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-proxy-feedback" class="ag-ns-note-box" hidden></div>
       <div id="ag-ns-cc-proxy-feedback" class="ag-ns-note-box" hidden></div>
     </div>
@@ -5661,7 +5799,7 @@ svg[hidden] {
         </div>
         <div id="ag-hs-update-detail" class="ag-ns-note-box"></div>
         <div class="ag-ns-control">
-          <button type="button" id="ag-hs-btn-check-update" class="ag-ns-btn" data-ag-ns-action="checkUpdate" data-i18n="hostSettings.btn.check">检查更新</button>
+          <button type="button" id="ag-hs-btn-check-update" class="ag-ns-btn ag-ns-refresh-btn" data-ag-ns-action="checkUpdate"><svg class="ag-ns-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 0 1-9.38 3.9M2.5 8a5.5 5.5 0 0 1 9.38-3.9"/><path d="M12.2 1.9v2.5h-2.5M3.8 14.1v-2.5h2.5"/></svg><span id="ag-hs-btn-check-update-label" data-i18n="hostSettings.btn.check">检查更新</span></button>
           <button type="button" id="ag-hs-btn-apply-update" class="ag-ns-btn is-primary" hidden data-ag-ns-action="applyUpdate" data-i18n="update.applyNow">立即下载更新</button>
           <button type="button" id="ag-hs-btn-restart-host" class="ag-ns-btn is-primary" hidden data-ag-ns-action="restartHost" data-i18n="update.restartBtn">重启客户端生效</button>
           <button type="button" id="ag-hs-btn-verify-runtime" class="ag-ns-btn" data-ag-ns-action="verifyRuntime" data-i18n="hostSettings.btn.verify">校验运行态</button>
@@ -8389,6 +8527,41 @@ svg[hidden] {
     control.focus({ preventScroll: true });
   }
 
+  function resolveSettingsRangeEnhancer() {
+    if (typeof enhanceRangeSliders === 'function') return enhanceRangeSliders;
+    if (typeof globalThis !== 'undefined' && typeof globalThis.enhanceRangeSliders === 'function') {
+      return globalThis.enhanceRangeSliders;
+    }
+    try {
+      if (typeof require === 'function') {
+        var fb = require('./ui-feedback.js');
+        if (fb && typeof fb.enhanceRangeSliders === 'function') return fb.enhanceRangeSliders;
+      }
+    } catch (e) { }
+    return null;
+  }
+
+  function resolveSettingsMagneticGlider() {
+    if (typeof attachMagneticSegmentedGlider === 'function') return attachMagneticSegmentedGlider;
+    if (typeof globalThis !== 'undefined' && typeof globalThis.attachMagneticSegmentedGlider === 'function') {
+      return globalThis.attachMagneticSegmentedGlider;
+    }
+    try {
+      if (typeof require === 'function') {
+        var fb = require('./ui-feedback.js');
+        if (fb && typeof fb.attachMagneticSegmentedGlider === 'function') return fb.attachMagneticSegmentedGlider;
+      }
+    } catch (e) { }
+    return null;
+  }
+
+  function syncSettingsRangeSliders(rootNode) {
+    var fn = resolveSettingsRangeEnhancer();
+    if (fn && rootNode) {
+      try { fn(rootNode); } catch (e) { }
+    }
+  }
+
   function initContextSettingsUI(root, callbacks) {
     var container = byId(root, 'ag-ns-root');
     if (!container || container.dataset?.agNsBound === '1') {
@@ -8565,7 +8738,12 @@ svg[hidden] {
           navigateFlatTab(tabId);
         }
       });
+      var attachFlatHover = resolveSettingsMagneticGlider();
+      if (attachFlatHover) {
+        try { attachFlatHover(flatTabsNav, '.ag-ns-flat-tab', { activePill: false }); } catch (e) { }
+      }
     }
+    syncSettingsRangeSliders(root);
 
     for (var fi = 0; fi < flatTabBtns.length; fi++) {
       (function (btn) {
@@ -9372,6 +9550,34 @@ svg[hidden] {
         }
       });
     }
+
+    var qpHelper = resolveQuickPortalHelper();
+    if (qpHelper && typeof qpHelper.initQuickPortalSettings === 'function') {
+      qpHelper.initQuickPortalSettings(root, {
+        t: typeof cbs.t === 'function' ? cbs.t : (typeof t === 'function' ? t : null),
+        getRuntimeMeta: typeof cbs.getQuickPortalRuntimeMeta === 'function' ? cbs.getQuickPortalRuntimeMeta : undefined,
+        onOpenIssue: function (url) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('quickPortalOpenIssue', { url: url });
+          else qpHelper.openExternalUrlSafe?.(url);
+        },
+        onOpenPr: function (url) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('quickPortalOpenPr', { url: url, target: 'contributing' });
+          else qpHelper.openExternalUrlSafe?.(url);
+        },
+        onOpenPrCompare: function (url) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('quickPortalOpenPr', { url: url, target: 'compare' });
+          else qpHelper.openExternalUrlSafe?.(url);
+        },
+        onOpenGuestbook: function (url) {
+          if (typeof cbs.onAction === 'function') cbs.onAction('quickPortalOpenGuestbook', { url: url });
+          else qpHelper.openExternalUrlSafe?.(url);
+        },
+        onCopyAiPrompt: function (promptText) {
+          if (typeof cbs.onAction === 'function') return cbs.onAction('quickPortalCopyAiPrompt', { promptText: promptText });
+          return qpHelper.copyTextSafe?.(promptText);
+        }
+      });
+    }
   }
 
   // 太阳 / 月亮切换的粒子爆发：只动 transform 与 opacity；减少动态效果时不生成粒子
@@ -9510,6 +9716,7 @@ svg[hidden] {
     for (var es = 0; es < extraSegs.length; es++) {
       syncSegSlider(extraSegs[es]);
     }
+    syncSettingsRangeSliders(root);
 
     // 太阳 / 月亮切换：显示的是当前真实生效的主题（跟随宿主时取宿主当前明暗），点击后切到相反的明暗
     var themeOrb = container.querySelector ? container.querySelector('#ag-ns-theme-orb') : null;
@@ -9560,6 +9767,7 @@ svg[hidden] {
     var compactOnlyHint = nsT('ns.subDisabled.compactOnly', null, 'Compact mode only');
     applySubRowDisabled('ag-ns-row-right-pane-native-popover-entry', isFullDisplayMode, compactOnlyHint);
     applySubRowDisabled('ag-ns-row-right-pane-show-recent-turns', isFullDisplayMode, compactOnlyHint);
+    applySubRowDisabled('ag-ns-row-compact-auto-open-overview-on-new-session', isFullDisplayMode, compactOnlyHint);
     applySubRowDisabled('ag-ns-row-sidebar-status-reserve-space', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
     applySubRowDisabled('ag-ns-row-sidebar-status-filter-bar-enabled', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
     applySubRowDisabled('ag-ns-row-sidebar-status-remember-filter', sidebarFilterBarOff, nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first'));
@@ -9623,7 +9831,7 @@ svg[hidden] {
         || (swKey === 'sidebarStatusReserveSpace' && sidebarIconOff)
         || (swKey === 'sidebarStatusFilterBarEnabled' && sidebarIconOff)
         || (swKey === 'sidebarStatusRememberFilter' && sidebarFilterBarOff)
-        || ((swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') && isFullDisplayMode);
+        || ((swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns' || swKey === 'compactAutoOpenOverviewOnNewSession') && isFullDisplayMode);
       var effSwOn = isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff);
       if (nsOptMap && swKey && nsOptMap.has(swKey)) {
         var optEntry = nsOptMap.get(swKey);
@@ -9668,7 +9876,7 @@ svg[hidden] {
         else if (swKey === 'shareButtonShowLabel') derivedHint = nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden');
         else if (swKey === 'sidebarStatusReserveSpace' || swKey === 'sidebarStatusFilterBarEnabled') derivedHint = nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first');
         else if (swKey === 'sidebarStatusRememberFilter') derivedHint = nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first');
-        else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') derivedHint = compactOnlyHint;
+        else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns' || swKey === 'compactAutoOpenOverviewOnNewSession') derivedHint = compactOnlyHint;
       }
       if (sw.disabled) {
         var resolvedHint = derivedHint || (fb && fb.text && !fb.busy ? String(fb.text) : '') || (swRow && swRow.getAttribute ? swRow.getAttribute('title') : '') || '';
@@ -9694,7 +9902,7 @@ svg[hidden] {
           if (swKey === 'radialTopbar') inlineDerivedHint = derivedHint;
           else if (swKey === 'quotaAutoStartFive') inlineDerivedHint = derivedHint;
           else if (swKey === 'radialBottombar') inlineDerivedHint = derivedHint;
-          else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') inlineDerivedHint = compactOnlyHint;
+          else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns' || swKey === 'compactAutoOpenOverviewOnNewSession') inlineDerivedHint = compactOnlyHint;
         }
         var finalText = showDynamicText ? String(fb.text) : inlineDerivedHint;
         stEl.textContent = finalText;
@@ -10005,6 +10213,8 @@ svg[hidden] {
     setTextById('ag-ns-desc-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverDesc);
     setTextById('ag-ns-title-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsTitle);
     setTextById('ag-ns-desc-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsDesc);
+    setTextById('ag-ns-title-compactAutoOpenOverviewOnNewSession', extraCopy.compactAutoOpenOverviewTitle);
+    setTextById('ag-ns-desc-compactAutoOpenOverviewOnNewSession', extraCopy.compactAutoOpenOverviewDesc);
     setTextById('ag-ns-title-sidebarStatusIconEnabled', extraCopy.sidebarStatusIconTitle);
     setTextById('ag-ns-desc-sidebarStatusIconEnabled', extraCopy.sidebarStatusIconDesc);
     setTextById('ag-ns-title-sidebarStatusReserveSpace', extraCopy.sidebarStatusReserveSpaceTitle);
@@ -10753,6 +10963,14 @@ svg[hidden] {
         returnSource: starMeta.returnSource || null,
         oneClickStarAvailable: Boolean(starMeta.oneClickStarAvailable),
         detectedGithubUser: starMeta.detectedGithubUser || null
+      });
+    }
+
+    var qpHelper = resolveQuickPortalHelper();
+    if (qpHelper && typeof qpHelper.renderQuickPortalSettings === 'function') {
+      qpHelper.renderQuickPortalSettings(root, {
+        t: resolvedT,
+        runtimeMeta: status.quickPortalMeta || null
       });
     }
 
@@ -15770,6 +15988,7 @@ svg[hidden] {
                     var wInp = byId(root, 'ag-cg-weight-' + pk);
                     if (wInp) wInp.value = String(presets[val][pk]);
                   }
+                  syncSettingsRangeSliders(root);
                   onPatch({ colorPreset: val, weights: { ...presets[val] } });
                 } else if (val === 'custom') {
                   onPatch({ colorPreset: 'custom', weights: readCurrentWeightsFromDom() });
@@ -15851,6 +16070,7 @@ svg[hidden] {
         onReset();
       });
     }
+    syncSettingsRangeSliders(root);
   }
 
   function renderComposerGlowPage(root, data) {
@@ -16016,6 +16236,7 @@ svg[hidden] {
       intInp.setAttribute('aria-valuetext', intTxt);
     }
     if (intVal) intVal.textContent = intTxt;
+    syncSettingsRangeSliders(root);
 
     // 同步实时预览舞台主题、配置与启停态
     var previewStage = byId(root, 'ag-cg-preview-stage');
@@ -16177,9 +16398,16 @@ svg[hidden] {
       ? resolveFlatTabForSettings(root, o.subpage, o.targetId)
       : (o.view === 'hub' ? 'panel' : (FLAT_TAB_IDS.indexOf(prevActive) !== -1 ? prevActive : 'panel'));
 
+    var prevIdx = FLAT_TAB_IDS.indexOf(prevActive);
+    var nextIdx = FLAT_TAB_IDS.indexOf(nextFlatTab);
+    var slideDir = (prevActive !== nextFlatTab && prevIdx !== -1 && nextIdx !== -1)
+      ? (nextIdx > prevIdx ? 'right' : 'left')
+      : '';
+
     container.setAttribute('data-ag-ns-view', 'flat');
     container.setAttribute('data-ag-ns-active-subpage', nextFlatTab);
     container.setAttribute('data-ag-ns-flat-active', nextFlatTab);
+    if (slideDir) container.setAttribute('data-slide-dir', slideDir);
     if (pendingSettingsFocus.get(container)?.tab !== nextFlatTab) pendingSettingsFocus.delete(container);
 
     var headerHub = byId(root, 'ag-ns-header-hub');
@@ -16205,6 +16433,11 @@ svg[hidden] {
       var gFlat = g.getAttribute('data-ag-ns-flat-tab') || LEGACY_SUBPAGE_TO_FLAT_TAB[g.getAttribute('data-ag-ns-subpage') || ''] || 'panel';
       var shouldHide = (gFlat !== nextFlatTab);
       if (g.hidden !== shouldHide) g.hidden = shouldHide;
+      if (!shouldHide && slideDir) {
+        g.setAttribute?.('data-slide-dir', slideDir);
+      } else if (shouldHide) {
+        g.removeAttribute?.('data-slide-dir');
+      }
     }
 
     var flatTabsEl = byId(root, 'ag-ns-flat-tabs');
@@ -16456,6 +16689,14 @@ svg[hidden] {
       subpage: 'appearance',
       targetId: 'ag-ns-row-theme-mode',
       keywords: ['theme', 'dark', 'light', 'auto', '深色', '浅色', '暗色', '亮色', '跟随宿主', '主题', '日月']
+    });
+    add({
+      id: 'appearance.founderGoldTheme',
+      label: tx('starBadge.theme.rowTitle', '流光黑金限定外观'),
+      description: tx('starBadge.theme.rowDescLocked', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-founder-gold-theme',
+      keywords: ['gold', 'founder', 'star', 'badge', 'nameplate', '黑金', '流光金', '铭牌', '限定外观', '主题']
     });
     add({
       id: 'appearance.cliIconColorMode',
@@ -16837,6 +17078,14 @@ svg[hidden] {
       keywords: ['right pane', 'turn delta', 'cache read', 'message jump', '本轮变化', '缓存读取', '跳到消息', '近期相邻轮次']
     });
     add({
+      id: 'cvSession.compactAutoOpenOverviewOnNewSession',
+      label: extra.compactAutoOpenOverviewTitle,
+      description: extra.compactAutoOpenOverviewDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-compact-auto-open-overview-on-new-session',
+      keywords: ['compact', 'overview', 'auto open', 'new session', '精简模式', '新会话', '自动展开', '概览']
+    });
+    add({
       id: 'cvSession.displayMode',
       label: extra.displayModeTitle,
       description: extra.displayModeDesc,
@@ -17157,6 +17406,14 @@ svg[hidden] {
       subpage: 'network',
       targetId: 'ag-ns-row-proxy-reset-direct',
       keywords: ['proxy', 'direct', 'disable', 'reset', '关闭代理', '恢复直连']
+    });
+    add({
+      id: 'network.cloudCodeAutoRebind',
+      label: tx('sidecar.ctxProxyAutoRebindTitle', ''),
+      description: tx('sidecar.ctxProxyAutoRebindDesc', ''),
+      subpage: 'network',
+      targetId: 'ag-ns-row-cc-auto-rebind',
+      keywords: ['rebind', 'cloudcode', 'context', '512k', 'voice', 'dictation', '重连', '失绑', '上下文代理']
     });
 
     // --- 子页 8：更新、恢复与诊断 (updates) ---

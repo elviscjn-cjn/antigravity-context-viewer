@@ -2046,6 +2046,12 @@
       const spec = colorSpec || resolveDecileSpec(row.paletteId, data.pct, { unknown: data.unknown, noPermission: data.noPermission, ...getSurfaceOpts() });
 
       row.titleEl.textContent = data.title || '';
+      if (row.colorDot) {
+        const dotTitle = typeof t === 'function' ? t('quota.board.customColorTitle') : 'Customize bar color';
+        const dotAria = typeof t === 'function' ? t('quota.board.customColorAria') : 'Customize this bar color';
+        if (row.colorDot.title !== dotTitle) row.colorDot.title = dotTitle;
+        qbSetAttrIfChanged(row.colorDot, 'aria-label', dotAria);
+      }
       const badgeSig = (data.badges || []).map(b => `${b.label}:${b.isCurrent ? 1 : 0}`).join('|');
       if (row.badgeList.getAttribute('data-badge-sig') !== badgeSig) {
         row.badgeList.setAttribute('data-badge-sig', badgeSig);
@@ -2172,6 +2178,7 @@
       setMetaSoftened(row, false);
 
       row.liveRemainSec = data.remainSec;
+      row.committed = { ...data };
       const dialPct = (data.hasResetTime && data.remainSec !== null && data.totalSec > 0)
         ? qbClamp((data.remainSec / data.totalSec) * 100, 0, 100)
         : 0;
@@ -2180,7 +2187,6 @@
       row.visualPct = data.pct === null ? 0 : data.pct;
       row.visualLitCount = cellSpec.activeCells;
       row.visualSpec = colorSpec;
-      row.committed = { ...data };
     }
 
     function buildRowController(item) {

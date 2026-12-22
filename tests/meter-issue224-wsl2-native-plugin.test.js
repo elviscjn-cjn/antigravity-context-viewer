@@ -437,9 +437,13 @@ test('Issue #224: install-plugin.sh 与中英文 README 包含 WSL2 远程模式
   assert.ok(shText.includes('AG_METER_WIN_USERPROFILE') && shText.includes('AG_METER_STATE_DIR'));
   assert.ok(shText.includes('已检测到 WSL2 环境'));
 
-  const readmeZh = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  const readmeZh = fs.readFileSync(path.join(ROOT, 'docs', 'readme', 'README.zh-CN.md'), 'utf8');
   assert.ok(readmeZh.includes('WSL2 远程模式') && readmeZh.includes('install-plugin.sh'));
   assert.ok(readmeZh.includes('AG_METER_WIN_USERPROFILE') && readmeZh.includes('AG_METER_STATE_DIR'));
+
+  const readmeRootEn = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert.ok(readmeRootEn.includes('WSL2 Remote Mode') && readmeRootEn.includes('install-plugin.sh'));
+  assert.ok(readmeRootEn.includes('AG_METER_WIN_USERPROFILE') && readmeRootEn.includes('AG_METER_STATE_DIR'));
 
   const readmeEn = fs.readFileSync(path.join(ROOT, 'docs', 'readme', 'README.en.md'), 'utf8');
   assert.ok(readmeEn.includes('WSL2 Remote Mode') && readmeEn.includes('install-plugin.sh'));

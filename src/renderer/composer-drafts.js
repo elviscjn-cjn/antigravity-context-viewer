@@ -115,12 +115,19 @@
   const MAX_DRAFT_ENTRIES = 40;
   const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
-  const SEND_PENDING_WINDOW_MS = 1600;
+  const SEND_PENDING_WINDOW_MS = 6000;
+  const SEND_PENDING_CHECK_DELAYS_MS = Object.freeze([160, 600, 1800]);
+  const HOST_NATIVE_MAX_FILE_BYTES = 20 * 1024 * 1024;
+  const HOST_NATIVE_DECIMAL_MAX_FILE_BYTES = 20 * 1000 * 1000;
+  const FILE_ACCEPT_WAIT_MS = 380;
+  const FILE_ACCEPT_SETTLE_MS = 60;
+  const FILE_ACCEPT_FULL_SETTLE_MS = 20;
   const PROGRAMMATIC_SUBMIT_COOLDOWN_MS = 10000;
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const SEARCH_LABEL_RE = /search|\u641c\u7d22|\u641c\u5c0b|\u67e5\u627e/i;
-  const SEND_BTN_LABEL_RE = /^(?:send(?:\s+message)?|submit|发送|發送|提交)$/i;
+  const SEND_BTN_EXCLUDE_RE = /\b(?:stop|cancel|abort|attach|upload|add\s+file|mic|voice|dictat|record|audio|close|remove|delete|clear|discard|edit|copy|retry|regenerate)\b|\u505c\u6b62|\u53d6\u6d88|\u9644\u4ef6|\u4e0a\u4f20|\u4e0a\u50b3|\u8bed\u97f3|\u8a9e\u97f3|\u9ea6\u514b\u98ce|\u9ea5\u514b\u98a8|\u5f55\u97f3|\u9304\u97f3|\u5220\u9664|\u522a\u9664|\u6e05\u7a7a|\u4e22\u5f03|\u6368\u68c4|\u5173\u95ed|\u95dc\u9589/i;
+  const SEND_BTN_LABEL_RE = /^(?:send(?:\s+(?:message|prompt|chat|now))?(?:\s*\([^)]{0,24}\))?|submit(?:\s+(?:message|prompt))?(?:\s*\([^)]{0,24}\))?|\u53d1\u9001(?:\u6d88\u606f|\u63d0\u793a\u8bcd)?(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?|\u767c\u9001(?:\u8a0a\u606f|\u6d88\u606f)?(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?|\u63d0\u4ea4(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?)$/i;
   const TOOL_CARD_TESTID_RE = /(?:ask[-_]?question|question[-_]?card|multi[-_]?choice|choice[-_]?card|poll|quiz|approval|permission|tool[-_]?card|tool[-_]?call|tool[-_]?use|mcp[-_]?tool)/i;
   const MAIN_COMPOSER_CHROME_RE = /\b(?:claude|gemini|gpt|opus|sonnet|haiku|flash|planning|fast|auto)\b/i;
   const COMPOSER_OVERLAP_BAR_SELECTOR = '#ag-cm-turn-footer, .ag-cm-turn-footer, [data-ag-np-bar], #ag-composer-status-bar, #composer-status-bar, .ag-csb-pane-clone, [data-ag-composer-overlay]';
@@ -758,9 +765,38 @@
         overflow: auto;
         border-block: 1px solid color-mix(in srgb,currentColor 14%,transparent);
       }
-      .ag-cd-files label { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 4px 6px; cursor: pointer; border-radius: 7px; }
+      .ag-cd-files label { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 4px 6px; cursor: pointer; border-radius: 7px; user-select: none; -webkit-user-select: none; }
       .ag-cd-files label:hover, .ag-cd-files label:focus-within { background: color-mix(in srgb, currentColor 8%, transparent); }
-      .ag-cd-files input { accent-color: var(--ag-host-accent, #8b70e3); width: 16px; height: 16px; flex: none; margin: 0; }
+      .ag-cd-files input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 15px;
+        height: 15px;
+        min-width: 15px;
+        min-height: 15px;
+        flex: none;
+        margin: 0;
+        padding: 0;
+        border-radius: 4px;
+        border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+        background-color: color-mix(in srgb, currentColor 4%, transparent);
+        display: inline-grid;
+        place-content: center;
+        cursor: pointer;
+        box-sizing: border-box;
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+      .ag-cd-files input[type="checkbox"]:hover:not(:disabled) {
+        border-color: color-mix(in srgb, var(--ag-host-accent, #ececef) 65%, currentColor);
+      }
+      .ag-cd-files input[type="checkbox"]:checked {
+        background-color: var(--ag-host-accent, #3274f6);
+        border-color: var(--ag-host-accent, #3274f6);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.7 9.6 3.5'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 10.5px 10.5px;
+      }
       .ag-cd-files bdi { flex: 1 1 auto; min-width: 0; }
       .ag-cd-files li span, .ag-cd-file-total { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .86; }
       .ag-cd-files li span { flex: none; }
@@ -985,6 +1021,8 @@
     let policy = normalizeDraftPolicy(options.policy);
     let writeErrorVisible = false;
     const debounceMs = Math.max(50, Number(options.debounceMs ?? DEFAULT_DEBOUNCE_MS) || DEFAULT_DEBOUNCE_MS);
+    const fileAcceptWaitMs = Math.max(40, Number(options.fileAcceptWaitMs ?? FILE_ACCEPT_WAIT_MS) || FILE_ACCEPT_WAIT_MS);
+    const fileAcceptSettleMs = Math.max(0, Number(options.fileAcceptSettleMs ?? FILE_ACCEPT_SETTLE_MS) || FILE_ACCEPT_SETTLE_MS);
     const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
 
     let enabled = options.enabled === true;
@@ -1001,8 +1039,7 @@
     let pendingDraftPayload = null;
     let editorSampleTimer = null;
     let pendingSend = null;
-    let pendingSendTimer = null;
-    let pendingSendTimer2 = null;
+    const pendingSendTimers = new Set();
     let lastKnownMessageCount = null;
     let bannerHost = null;
     let activeBannerWrap = null;
@@ -1030,6 +1067,8 @@
     const chipFileIdMap = new WeakMap();
     const knownScopeFiles = new Map();
     const chipBindTimers = new Set();
+    const pendingChipWaitCleanups = new Set();
+    let scopeVisitSeq = 0;
     let consentEpoch = 0;
 
     // Serialize mutations of each scope. Clear waits for every prior write and
@@ -1278,7 +1317,8 @@
             handleEmptyEditor(editorEl);
           }
         });
-        activeDraftObserver.observe(editorEl, { characterData: true, childList: true, subtree: true });
+        const observedRoot = composerFor(editorEl) || editorEl;
+        activeDraftObserver.observe(observedRoot, { characterData: true, childList: true, subtree: true });
       } catch {
         detachActiveDraftObserver();
       }
@@ -1361,14 +1401,13 @@
     }
 
     function cancelPendingSendTimer() {
-      if (pendingSendTimer) {
-        clearTimeout(pendingSendTimer);
-        pendingSendTimer = null;
-      }
-      if (pendingSendTimer2) {
-        clearTimeout(pendingSendTimer2);
-        pendingSendTimer2 = null;
-      }
+      for (const timer of pendingSendTimers) clearTimeout(timer);
+      pendingSendTimers.clear();
+    }
+
+    function cancelPendingSend() {
+      pendingSend = null;
+      cancelPendingSendTimer();
     }
 
     function hideRecoveryBanner() {
@@ -1453,16 +1492,18 @@
       pendingDraftPayload = null;
       // Live-text guard: if the user cleared the same editor in this scope before
       // debounce flushed, never write stale text back to disk.
+      const liveEditor = Object.prototype.hasOwnProperty.call(opts, 'editorEl') ? opts.editorEl : activeEditor;
+      const liveScope = Object.prototype.hasOwnProperty.call(opts, 'scopeKey') ? opts.scopeKey : activeScopeKey;
       if (
         opts.skipLiveCheck !== true
-        && payload.scopeKey === activeScopeKey
-        && activeEditor
-        && activeEditor.isConnected !== false
-        && isManagedComposerEditor(activeEditor)
-        && resolveCurrentScopeKey(activeEditor) === payload.scopeKey
+        && payload.scopeKey === liveScope
+        && liveEditor
+        && liveEditor.isConnected !== false
+        && isManagedComposerEditor(liveEditor)
+        && resolveCurrentScopeKey(liveEditor) === payload.scopeKey
       ) {
-        const liveText = readEditorText(activeEditor);
-        if (!liveText.trim() && !(payload.keepAttachments && policy.includeAttachments && hasNativeFiles(activeEditor))) {
+        const liveText = readEditorText(liveEditor);
+        if (!liveText.trim() && !(payload.keepAttachments && policy.includeAttachments && hasNativeFiles(liveEditor))) {
           deleteDraftForScope(payload.scopeKey, { ...opts, forceRemote: true });
           return false;
         }
@@ -1781,6 +1822,7 @@
           if (!event.isTrusted || !dialog.open || confirm.disabled || !isCurrentBanner()) return;
           confirm.disabled = true;
           let ok = false;
+          let dispatchPhaseEntered = false;
           try {
             const files = selected();
             if (!files.length) return;
@@ -1788,14 +1830,19 @@
             for (const input of choices) input.disabled = true;
             const bytes = files.reduce((n, item) => n + item.size, 0);
             let done = 0;
+            const restoreForReattach = () => {
+              const restored = restoreText();
+              if (restored) dispatchPhaseEntered = true;
+              return restored;
+            };
             ok = await reattachFiles(scopeKey, { ...draft, files }, editorEl,
-              () => dialog.open && isCurrentBanner(), restoreText, n => {
+              () => dialog.open && isCurrentBanner(), restoreForReattach, n => {
                 done += n;
                 total.textContent = fileSize(done) + ' / ' + fileSize(bytes);
               });
           } catch { /* A host may reject synthetic file input. Keep the durable copy. */ }
-          if (!dialog.open && !ok) return;
-          dialog.close();
+          if (!dialog.open && !ok && !dispatchPhaseEntered) return;
+          if (dialog.open) dialog.close();
           emitToast(ok ? copy.fileCheck : copy.fileFailed, ok ? 'info' : 'err');
         });
         function updateSelection() {
@@ -1967,25 +2014,98 @@
       return localDraft;
     }
 
+    function nodeContains(ancestor, node) {
+      if (!ancestor || !node) return false;
+      if (ancestor === node) return true;
+      if (typeof ancestor.contains === 'function') {
+        try { if (ancestor.contains(node)) return true; } catch { }
+      }
+      let cur = node.parentElement;
+      for (let hops = 0; cur && hops < 64; hops++) {
+        if (cur === ancestor) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
+    function isInsidePendingSendComposer(target) {
+      if (!pendingSend || !target) return false;
+      const el = target.nodeType === 1 ? target : target.parentElement;
+      if (!el) return false;
+      if (pendingSend.composerEl && nodeContains(pendingSend.composerEl, el)) return true;
+      if (pendingSend.editorEl && nodeContains(pendingSend.editorEl, el)) return true;
+      const targetComposer = composerFor(el);
+      if (targetComposer && pendingSend.composerEl && targetComposer === pendingSend.composerEl) return true;
+      return false;
+    }
+
+    function isDisabledControl(el) {
+      if (!el) return false;
+      if (el.disabled === true) return true;
+      const disabledAttr = el.getAttribute?.('disabled');
+      if (disabledAttr !== null && disabledAttr !== undefined) return true;
+      return String(el.getAttribute?.('aria-disabled') || '').toLowerCase() === 'true';
+    }
+
+    function looksLikeSendButton(btn) {
+      if (!btn) return false;
+      const tid = String(btn.getAttribute?.('data-testid') || '').trim().toLowerCase();
+      const aria = String(btn.getAttribute?.('aria-label') || '').trim();
+      const title = String(btn.getAttribute?.('title') || '').trim();
+      const txt = String(btn.textContent || '').trim();
+      if (SEND_BTN_EXCLUDE_RE.test(`${tid} ${aria} ${title} ${txt}`)) return false;
+      const isSubmit = String(btn.getAttribute?.('type') || '').toLowerCase() === 'submit';
+      return isSubmit
+        || tid.includes('send')
+        || SEND_BTN_LABEL_RE.test(aria)
+        || SEND_BTN_LABEL_RE.test(title)
+        || SEND_BTN_LABEL_RE.test(txt);
+    }
+
+    function hasOnlyDisabledSendButton(editorEl) {
+      const area = composerFor(editorEl);
+      if (!area || typeof area.querySelectorAll !== 'function') return false;
+      let foundSendBtn = false;
+      for (const btn of Array.from(area.querySelectorAll('button, [role="button"]') || [])) {
+        if (!looksLikeSendButton(btn)) continue;
+        foundSendBtn = true;
+        if (!isDisabledControl(btn)) return false;
+      }
+      return foundSendBtn;
+    }
+
+    function isDisconnectedNode(node) {
+      if (!node || node.isConnected === false) return true;
+      let cur = node.parentElement;
+      for (let hops = 0; cur && hops < 64; hops++) {
+        if (cur.isConnected === false) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
     function checkPendingSendCleared() {
       if (isProgrammaticSubmitNow()) return false;
       if (!pendingSend) return false;
       const elapsed = nowFn() - pendingSend.at;
       if (elapsed > SEND_PENDING_WINDOW_MS) {
-        pendingSend = null;
+        cancelPendingSend();
         return false;
       }
       const ed = pendingSend.editorEl;
-      if (pendingSend.event?.defaultPrevented || !isManagedComposerEditor(ed) || ed !== activeEditor) {
-        pendingSend = null;
-        cancelPendingSendTimer();
+      // During a new-chat submit (.agy-home -> /c/<uuid>), React unmounts the outgoing editor
+      // before mounting the fresh conversation editor. Keep pendingSend alive for syncScope().
+      if (pendingSend.scopeKey.startsWith('draft:new:') && isDisconnectedNode(ed)) {
+        return false;
+      }
+      if (!isManagedComposerEditor(ed) || ed !== activeEditor) {
+        cancelPendingSend();
         return false;
       }
       if (resolveCurrentScopeKey(ed) === pendingSend.scopeKey && readEditorText(ed).trim() === ''
           && !hasNativeFiles(ed)) {
         const sentScope = pendingSend.scopeKey;
-        pendingSend = null;
-        cancelPendingSendTimer();
+        cancelPendingSend();
         deleteDraftForScope(sentScope, { forceRemote: true });
         return true;
       }
@@ -1995,19 +2115,31 @@
     function markPotentialSend(scopeKey, editorEl, event) {
       if (!enabled || !scopeKey || event?.defaultPrevented || isProgrammaticSubmitNow() || isProgrammaticResidue(readEditorText(editorEl))) return;
       lastProgrammaticSubmitAt = 0;
-      pendingSend = { scopeKey, editorEl, event, at: nowFn() };
+      pendingSend = {
+        scopeKey,
+        editorEl,
+        composerEl: composerFor(editorEl) || null,
+        initialText: readEditorText(editorEl),
+        at: nowFn()
+      };
       cancelPendingSendTimer();
+      const runCheck = () => {
+        if (!pendingSend) return;
+        if (checkPendingSendCleared()) return;
+        if (pendingSend && pendingSend.scopeKey.startsWith('draft:new:') && isDisconnectedNode(pendingSend.editorEl)) {
+          syncScope();
+        }
+      };
       if (typeof queueMicrotask === 'function') {
         queueMicrotask(() => { checkPendingSendCleared(); });
       }
-      pendingSendTimer = setTimeout(() => {
-        pendingSendTimer = null;
-        checkPendingSendCleared();
-      }, 160);
-      pendingSendTimer2 = setTimeout(() => {
-        pendingSendTimer2 = null;
-        checkPendingSendCleared();
-      }, 550);
+      for (const delay of SEND_PENDING_CHECK_DELAYS_MS) {
+        const timer = setTimeout(() => {
+          pendingSendTimers.delete(timer);
+          runCheck();
+        }, delay);
+        pendingSendTimers.add(timer);
+      }
     }
 
     function resolveEditorFromEventTarget(target) {
@@ -2023,13 +2155,24 @@
 
     const composerFor = el => el?.closest?.('.surface-composer, [data-testid="agent-input-box"]');
     const fileSelector = 'input[type="file"]:not([webkitdirectory]):not([data-testid="chat-composer-folder-input"])';
-    const ATTACHMENT_CHIP_SELECTOR = '[data-testid="input-attachment"], [data-attachment-id]';
-    const hasNativeFiles = editor => Boolean(composerFor(editor)?.querySelector?.(ATTACHMENT_CHIP_SELECTOR));
+    const ATTACHMENT_CHIP_SELECTOR = '[data-testid="input-attachment"], [data-attachment-id], [data-testid="chat-composer-attachment"], .composer-attachment';
+    const queryAttachmentChips = area => (
+      area && typeof area.querySelectorAll === 'function'
+        ? Array.from(area.querySelectorAll(ATTACHMENT_CHIP_SELECTOR) || []).filter(c => c && c.isConnected !== false)
+        : []
+    );
+    const hasNativeFiles = editor => queryAttachmentChips(composerFor(editor)).length > 0;
     const fileWrites = new Map();
     let fileEpoch = 0;
     function clearChipBindTimers() {
       for (const timer of chipBindTimers) clearTimeout(timer);
       chipBindTimers.clear();
+    }
+    function clearPendingChipWaits() {
+      for (const cancel of Array.from(pendingChipWaitCleanups)) {
+        try { cancel(); } catch { }
+      }
+      pendingChipWaitCleanups.clear();
     }
     function invalidateFileWrites(scopeKey) {
       fileWrites.delete(scopeKey);
@@ -2039,6 +2182,173 @@
       fileWrites.clear();
       knownScopeFiles.clear();
       clearChipBindTimers();
+      clearPendingChipWaits();
+    }
+
+    function waitForComposerChips(area, beforeChips, opts = {}) {
+      const expectedCount = Math.max(1, Number(opts.expectedCount) || 1);
+      const maxWaitMs = Math.max(40, Number(opts.maxWaitMs ?? fileAcceptWaitMs) || fileAcceptWaitMs);
+      const settleMs = Math.max(0, Number(opts.settleMs ?? fileAcceptSettleMs) || fileAcceptSettleMs);
+      const fullSettleMs = Math.min(settleMs, FILE_ACCEPT_FULL_SETTLE_MS);
+      const isStillValid = typeof opts.isStillValid === 'function' ? opts.isStillValid : () => true;
+      const collectAdded = () => queryAttachmentChips(area).filter(chip => !beforeChips.has(chip));
+
+      return new Promise(resolve => {
+        if (!area || area.isConnected === false || !isStillValid()) {
+          resolve([]);
+          return;
+        }
+        let settled = false;
+        let observer = null;
+        let maxTimer = null;
+        let settleTimer = null;
+        let pollTimer = null;
+
+        const finish = (chips) => {
+          if (settled) return;
+          settled = true;
+          pendingChipWaitCleanups.delete(cancel);
+          if (observer) { try { observer.disconnect(); } catch { } observer = null; }
+          if (maxTimer !== null) { clearTimeout(maxTimer); maxTimer = null; }
+          if (settleTimer !== null) { clearTimeout(settleTimer); settleTimer = null; }
+          if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
+          resolve(chips);
+        };
+        const cancel = () => finish([]);
+        pendingChipWaitCleanups.add(cancel);
+
+        const inspect = () => {
+          if (settled) return;
+          if (!area || area.isConnected === false || !isStillValid()) {
+            finish([]);
+            return;
+          }
+          const added = collectAdded();
+          if (added.length > 0) {
+            if (settleTimer !== null) clearTimeout(settleTimer);
+            const waitForBatch = added.length >= expectedCount ? fullSettleMs : settleMs;
+            if (waitForBatch <= 0) {
+              finish(added);
+            } else {
+              settleTimer = setTimeout(() => {
+                settleTimer = null;
+                finish(isStillValid() && area.isConnected !== false ? collectAdded() : []);
+              }, waitForBatch);
+            }
+          }
+        };
+
+        const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+        if (Observer) {
+          try {
+            observer = new Observer(() => { inspect(); });
+            observer.observe(area, {
+              childList: true,
+              subtree: true,
+              attributes: true,
+              attributeFilter: ['data-testid', 'data-attachment-id', 'class']
+            });
+          } catch {
+            observer = null;
+          }
+        }
+        if (!observer) {
+          pollTimer = setInterval(inspect, 20);
+        }
+        maxTimer = setTimeout(() => {
+          maxTimer = null;
+          finish(isStillValid() && area.isConnected !== false ? collectAdded() : []);
+        }, maxWaitMs);
+
+        // Also inspect right after the current event dispatch unwinds (for synchronous host handlers).
+        setTimeout(inspect, 0);
+      });
+    }
+
+    function normalizeFileMatchName(raw) {
+      return String(raw || '').replace(/[\u00d7\u2715\u2716]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
+    function isImageFileLike(file) {
+      const mime = String(file?.type || '').toLowerCase();
+      return mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|avif)$/i.test(String(file?.name || ''));
+    }
+
+    function isVideoFileLike(file) {
+      const mime = String(file?.type || '').toLowerCase();
+      return mime.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(String(file?.name || ''));
+    }
+
+    function matchAcceptedFiles(files, addedChips) {
+      if (!Array.isArray(files) || !files.length || !Array.isArray(addedChips) || !addedChips.length) return [];
+      if (addedChips.length >= files.length) {
+        return files.map((file, i) => ({ file, chip: addedChips[i] || null }));
+      }
+      const slots = files.map((file, idx) => ({
+        file,
+        idx,
+        normName: normalizeFileMatchName(file?.name),
+        baseName: normalizeFileMatchName(String(file?.name || '').replace(/\.[^.]+$/, '')),
+        used: false
+      }));
+      const matched = [];
+      const unmatchedChips = [];
+
+      // Pass 1: exact normalized filename match against chip candidate labels.
+      for (const chip of addedChips) {
+        const labels = extractChipCandidateLabels(chip).map(normalizeFileMatchName).filter(Boolean);
+        const exact = slots.find(s => !s.used && s.normName && labels.includes(s.normName));
+        if (exact) {
+          exact.used = true;
+          matched.push({ file: exact.file, chip, idx: exact.idx });
+        } else {
+          unmatchedChips.push({ chip, labels });
+        }
+      }
+
+      // Pass 2: substring / basename match (prefer files within host native 20 MiB cap).
+      const stillUnmatched = [];
+      for (const entry of unmatchedChips) {
+        const candidates = slots.filter(s => !s.used && (
+          (s.normName && s.normName.length >= 3 && entry.labels.some(l => l.includes(s.normName)))
+          || (s.baseName && s.baseName.length >= 3 && entry.labels.some(l => l.includes(s.baseName)))
+        ));
+        candidates.sort((a, b) => Number(a.file.size > HOST_NATIVE_MAX_FILE_BYTES) - Number(b.file.size > HOST_NATIVE_MAX_FILE_BYTES));
+        if (candidates.length > 0 && candidates[0].file.size <= HOST_NATIVE_MAX_FILE_BYTES) {
+          candidates[0].used = true;
+          matched.push({ file: candidates[0].file, chip: entry.chip, idx: candidates[0].idx });
+        } else {
+          stillUnmatched.push(entry);
+        }
+      }
+
+      // Pass 3: remaining unmatched chip slots (up to addedChips.length): strictly exclude >20 MiB files
+      // so a host-rejected >20 MiB video in a mixed batch is never backed up.
+      for (const entry of stillUnmatched) {
+        if (matched.length >= addedChips.length) break;
+        const eligible = slots.filter(s => !s.used && s.file && s.file.size > 0 && s.file.size <= HOST_NATIVE_MAX_FILE_BYTES);
+        if (!eligible.length) break;
+        const hasImg = Boolean(entry.chip?.querySelector?.('img'));
+        const hasVideo = Boolean(entry.chip?.querySelector?.('video'));
+        eligible.sort((a, b) => {
+          const aDec = a.file.size <= HOST_NATIVE_DECIMAL_MAX_FILE_BYTES ? 0 : 1;
+          const bDec = b.file.size <= HOST_NATIVE_DECIMAL_MAX_FILE_BYTES ? 0 : 1;
+          if (aDec !== bDec) return aDec - bDec;
+          if (hasImg) {
+            const diff = Number(!isImageFileLike(a.file)) - Number(!isImageFileLike(b.file));
+            if (diff !== 0) return diff;
+          } else if (hasVideo) {
+            const diff = Number(!isVideoFileLike(a.file)) - Number(!isVideoFileLike(b.file));
+            if (diff !== 0) return diff;
+          }
+          return a.idx - b.idx;
+        });
+        eligible[0].used = true;
+        matched.push({ file: eligible[0].file, chip: entry.chip, idx: eligible[0].idx });
+      }
+
+      matched.sort((a, b) => a.idx - b.idx);
+      return matched.map(({ file, chip }) => ({ file, chip }));
     }
     function extractChipCandidateLabels(chip) {
       if (!chip) return [];
@@ -2106,18 +2416,61 @@
         }
       }
     }
-    function scheduleChipBinding(scopeKey, editor, files) {
+    function scheduleChipBinding(scopeKey, editor, files, reconcile = null) {
       if (!scopeKey || !Array.isArray(files) || !files.length) return;
+      const visitSeq = scopeVisitSeq;
       bindChipsToFiles(scopeKey, editor, files);
       for (const delay of [60, 220]) {
         const timer = setTimeout(() => {
           chipBindTimers.delete(timer);
-          if (!enabled || disposed || !started) return;
-          if (resolveCurrentScopeKey(editor) !== scopeKey) return;
+          if (!enabled || disposed || !started || visitSeq !== scopeVisitSeq) return;
+          if (isDisconnectedNode(editor) || resolveCurrentScopeKey(editor) !== scopeKey) return;
+          const area = composerFor(editor);
+          if (reconcile && reconcile.fileId && area && !isDisconnectedNode(area)) {
+            const liveChips = queryAttachmentChips(area);
+            const latestFiles = knownScopeFiles.get(scopeKey) || files;
+            const expectedChipCount = Array.isArray(latestFiles) && latestFiles.length ? latestFiles.length : 1;
+            const matchedChipGone = Boolean(
+              reconcile.chip && isDisconnectedNode(reconcile.chip) && liveChips.length < expectedChipCount
+            );
+            if ((liveChips.length === 0 || matchedChipGone) && !pendingSend) {
+              if (!reconcile.rolledBack) {
+                reconcile.rolledBack = true;
+                void rollbackOrphanAttachment(scopeKey, editor, reconcile.fileId);
+              }
+              return;
+            }
+          }
           bindChipsToFiles(scopeKey, editor, knownScopeFiles.get(scopeKey) || files);
         }, delay);
         chipBindTimers.add(timer);
       }
+    }
+
+    function rollbackOrphanAttachment(scopeKey, editor, fileId) {
+      if (!scopeKey || !fileId || !options.fileAction) return Promise.resolve({ ok: true });
+      return enqueueWrite(scopeKey, async () => {
+        if (!enabled || !policy.includeAttachments) return { ok: true };
+        const res = await options.fileAction({ action: 'forgetAttachments', scopeKey, id: fileId });
+        if (res?.ok) {
+          const remaining = Array.isArray(res.files) ? res.files : [];
+          if (remaining.length) {
+            knownScopeFiles.set(scopeKey, remaining);
+          } else {
+            knownScopeFiles.delete(scopeKey);
+            if (editor && editor.isConnected !== false && resolveCurrentScopeKey(editor) === scopeKey && !readEditorText(editor).trim()) {
+              const cache = readLocalCache();
+              if (Object.prototype.hasOwnProperty.call(cache, scopeKey)) {
+                delete cache[scopeKey];
+                writeLocalCache(cache);
+              }
+              remoteKnownScopes.delete(scopeKey);
+              if (bannerScopeKey === scopeKey) hideRecoveryBanner();
+            }
+          }
+        }
+        return res;
+      });
     }
 
     // Keep each IPC message small even when the draft contains a video.
@@ -2160,6 +2513,8 @@
 
     // Read only original File objects supplied by a trusted event inside this
     // composer. Never expand a folder, resolve a path or fetch a preview URL.
+    // Two-phase host-acceptance verification: wait for Antigravity's native React
+    // handler to mount attachment chip(s) before persisting or notifying.
     function onComposerFiles(event) {
       if (!enabled || !started || disposed || !policy.includeAttachments || !options.fileAction
           || !event.isTrusted || clearAllInFlight || isProgrammaticSubmitNow()) return;
@@ -2171,48 +2526,124 @@
       if (!editor || composerFor(editor) !== area || !isManagedComposerEditor(editor)) return;
       const list = event.type === 'change' ? target.files : (event.clipboardData || event.dataTransfer)?.files;
       if (!list?.length) return;
+      const rawFiles = Array.from(list).filter(Boolean);
+      if (!rawFiles.length) return;
       syncScope({ editorEl: editor });
       const key = resolveCurrentScopeKey(editor);
       if (!key || key !== activeScopeKey) return;
-      const text = readEditorText(editor);
-      if (isProgrammaticResidue(text)) return;
-      remoteFetchSeq++;
-      hideRecoveryBanner();
-      const draft = clampDraftTextUtf8(text, MAX_DRAFT_BYTES);
-      const ticket = fileWrites.get(key) || { pending: 0 };
-      const current = () => enabled && policy.includeAttachments && fileWrites.get(key) === ticket;
-      const rejected = [];
-      const skipped = file => {
-        rejected.push(file?.name?.slice(0, 48) || '…');
-        const count = getDraftsCopy(getLangNow()).fileCount.replace('{n}', String(rejected.length));
-        emitToast(getDraftsCopy(getLangNow()).fileSkipped + ' ' + count + ' (' + rejected.slice(0, 2).join(', ') +
-          (rejected.length > 2 ? '…' : '') + ')', 'err');
-      };
-      for (const file of Array.from(list)) {
-        if (!file || !file.name || file.webkitRelativePath || !file.size || file.size >= policy.maxMiB * 1024 * 1024
-            || typeof file.arrayBuffer !== 'function' || !/\.(png|jpe?g|gif|webp|avif|mp3|wav|ogg|flac|m4a|aac|mp4|webm|mov|mkv|pdf|md|txt|csv|docx|xlsx|pptx)$/i.test(file.name)) {
-          skipped(file);
-          continue;
-        }
-        const updatedAt = nowFn();
-        remoteKnownScopes.add(key);
-        fileWrites.set(key, ticket);
-        ticket.pending++;
-        void enqueueWrite(key, async () => {
-          if (!current()) return;
-          let result;
-          try { result = await uploadDraftFile(key, file, draft, updatedAt, current); } catch { result = { ok: false }; }
-          if (current()) {
-            if (result?.ok && Array.isArray(result.files)) {
-              scheduleChipBinding(key, editor, result.files);
-            } else if (!result?.ok) {
-              skipped(file);
-            }
+      const beforeChips = new Set(queryAttachmentChips(area));
+      const startEpoch = fileEpoch;
+      const startConsentEpoch = consentEpoch;
+
+      const isWaitStillValid = () => (
+        enabled && started && !disposed && policy.includeAttachments && !clearAllInFlight && !isProgrammaticSubmitNow()
+        && startEpoch === fileEpoch && startConsentEpoch === consentEpoch
+        && editor.isConnected !== false && area.isConnected !== false
+        && resolveCurrentScopeKey(editor) === key && activeScopeKey === key
+      );
+
+      void waitForComposerChips(area, beforeChips, {
+        expectedCount: rawFiles.length,
+        isStillValid: isWaitStillValid
+      }).then(addedChips => {
+        if (!isWaitStillValid()) return;
+        // Host rejected all files (e.g. >20 MiB video or unsupported format) -> abort silently.
+        if (!addedChips.length) return;
+        const acceptedEntries = matchAcceptedFiles(rawFiles, addedChips);
+        if (!acceptedEntries.length) return;
+        const text = readEditorText(editor);
+        if (isProgrammaticResidue(text)) return;
+        remoteFetchSeq++;
+        hideRecoveryBanner();
+        const draft = clampDraftTextUtf8(text, MAX_DRAFT_BYTES);
+        const ticket = fileWrites.get(key) || { pending: 0 };
+        const current = () => enabled && policy.includeAttachments && fileWrites.get(key) === ticket;
+        const rejected = [];
+        const skipped = file => {
+          rejected.push(file?.name?.slice(0, 48) || '…');
+          const count = getDraftsCopy(getLangNow()).fileCount.replace('{n}', String(rejected.length));
+          emitToast(getDraftsCopy(getLangNow()).fileSkipped + ' ' + count + ' (' + rejected.slice(0, 2).join(', ') +
+            (rejected.length > 2 ? '…' : '') + ')', 'err');
+        };
+        for (const { file, chip: matchedChip } of acceptedEntries) {
+          if (!file || !file.name || file.webkitRelativePath || !file.size || file.size >= policy.maxMiB * 1024 * 1024
+              || typeof file.arrayBuffer !== 'function' || !/\.(png|jpe?g|gif|webp|avif|mp3|wav|ogg|flac|m4a|aac|mp4|webm|mov|mkv|pdf|md|txt|csv|docx|xlsx|pptx)$/i.test(file.name)) {
+            skipped(file);
+            continue;
           }
-        }).finally(() => {
-          if (--ticket.pending === 0 && fileWrites.get(key) === ticket) fileWrites.delete(key);
-        });
-      }
+          const updatedAt = nowFn();
+          remoteKnownScopes.add(key);
+          fileWrites.set(key, ticket);
+          ticket.pending++;
+          void enqueueWrite(key, async () => {
+            if (!current()) return;
+            const prevIds = new Set((knownScopeFiles.get(key) || []).map(f => f.id));
+            let result;
+            try { result = await uploadDraftFile(key, file, draft, updatedAt, current); } catch { result = { ok: false }; }
+            if (current()) {
+              if (result?.ok && Array.isArray(result.files)) {
+                const findNewestUploadedItem = (items) => {
+                  for (let i = items.length - 1; i >= 0; i--) {
+                    const f = items[i];
+                    if (f?.id && !prevIds.has(f.id) && f.name === file.name && f.size === file.size) return f;
+                  }
+                  for (let i = items.length - 1; i >= 0; i--) {
+                    const f = items[i];
+                    if (f?.id && !prevIds.has(f.id)) return f;
+                  }
+                  return items.at(-1) || null;
+                };
+                const uploadedItem = result.duplicate ? null : findNewestUploadedItem(result.files);
+                const sameLiveComposer = editor.isConnected !== false && area.isConnected !== false
+                  && resolveCurrentScopeKey(editor) === key;
+                if (sameLiveComposer && uploadedItem?.id) {
+                  const liveChips = queryAttachmentChips(area);
+                  const expectedChipCount = result.files.length;
+                  const chipRemovedInFlight = Boolean(
+                    matchedChip && isDisconnectedNode(matchedChip) && liveChips.length < expectedChipCount
+                  );
+                  if (liveChips.length === 0 || chipRemovedInFlight) {
+                    const forgetRes = await options.fileAction({ action: 'forgetAttachments', scopeKey: key, id: uploadedItem.id });
+                    if (forgetRes?.ok) {
+                      const remaining = Array.isArray(forgetRes.files) ? forgetRes.files : [];
+                      if (remaining.length) {
+                        knownScopeFiles.set(key, remaining);
+                      } else {
+                        knownScopeFiles.delete(key);
+                        if (!readEditorText(editor).trim()) {
+                          const cache = readLocalCache();
+                          if (Object.prototype.hasOwnProperty.call(cache, key)) {
+                            delete cache[key];
+                            writeLocalCache(cache);
+                          }
+                          remoteKnownScopes.delete(key);
+                          if (bannerScopeKey === key) hideRecoveryBanner();
+                        }
+                      }
+                    }
+                    return;
+                  }
+                  if (matchedChip && matchedChip.isConnected !== false) {
+                    chipFileIdMap.set(matchedChip, uploadedItem.id);
+                    try { matchedChip.setAttribute?.('data-ag-draft-file-id', uploadedItem.id); } catch { }
+                  }
+                }
+                if (sameLiveComposer && activeScopeKey === key) {
+                  attachActiveDraftObserver(key, editor);
+                }
+                const reconcile = uploadedItem?.id
+                  ? { fileId: uploadedItem.id, chip: matchedChip || null, rolledBack: false }
+                  : null;
+                scheduleChipBinding(key, editor, result.files, reconcile);
+              } else if (!result?.ok) {
+                skipped(file);
+              }
+            }
+          }).finally(() => {
+            if (--ticket.pending === 0 && fileWrites.get(key) === ticket) fileWrites.delete(key);
+          });
+        }
+      });
     }
 
     function forgetRemovedAttachment(button) {
@@ -2307,8 +2738,9 @@
         transfer.items.add(new win.File(parts, item.name, { type: item.type }));
 
       }
-      if (!valid() || !control.isConnected || !area.contains(control) || !restoreText()) return false;
+      if (!valid() || !control.isConnected || !nodeContains(area, control) || !restoreText()) return false;
       if (resolveCurrentScopeKey(editor) !== scopeKey || !control.isConnected || hasNativeFiles(editor)) return false;
+      const beforeChips = new Set(queryAttachmentChips(area));
       isRestoring = true;
       try {
         control.files = transfer.files;
@@ -2316,7 +2748,15 @@
       } finally {
         isRestoring = false;
       }
+      const addedChips = await waitForComposerChips(area, beforeChips, {
+        expectedCount: draft.files.length,
+        isStillValid: () => !disposed && started && enabled && startEpoch === fileEpoch
+          && editor.isConnected !== false && area.isConnected !== false
+          && resolveCurrentScopeKey(editor) === scopeKey
+      });
+      if (!addedChips.length) return false;
       scheduleChipBinding(scopeKey, editor, draft.files);
+      attachActiveDraftObserver(scopeKey, editor);
       return true;
     }
 
@@ -2368,6 +2808,9 @@
     function onPointerDown(ev) {
       if (!enabled || !started || !ev || isProgrammaticSubmitNow()) return;
       const targetEl = ev.target?.nodeType === 1 ? ev.target : ev.target?.parentElement;
+      if (pendingSend && targetEl && !targetEl.closest?.('[data-ag-ws-owned="true"]') && !isInsidePendingSendComposer(targetEl)) {
+        cancelPendingSend();
+      }
       const pressedComposer = targetEl ? getVoiceGuard().press(targetEl) : null;
       if (pressedComposer && bannerHost) {
         const bannerComposer = resolveVoiceComposer(activeBannerEditor);
@@ -2414,6 +2857,9 @@
         return;
       }
       lastProgrammaticSubmitAt = 0;
+      if (pendingSend && pendingSend.editorEl === editorEl && text !== pendingSend.initialText) {
+        cancelPendingSend();
+      }
       hideRecoveryBanner();
       attachActiveDraftObserver(activeScopeKey, editorEl);
       scheduleDraftSave(activeScopeKey, text);
@@ -2439,10 +2885,25 @@
         onBeforeEdit(ev);
         return;
       }
+      if (ev.defaultPrevented) return;
       if (ev.key !== 'Enter' || ev.shiftKey || ev.altKey) return;
       if (isComposing || ev.isComposing || ev.keyCode === 229) return;
       if (!editorEl) return;
-      if (isNativeCompletionPopupOpen()) return;
+      if (isNativeCompletionPopupOpen() || hasOnlyDisabledSendButton(editorEl)) return;
+      syncScope({ editorEl });
+      if (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl)) {
+        markPotentialSend(activeScopeKey, editorEl, ev);
+      }
+    }
+
+    function onSubmit(ev) {
+      if (!enabled || !started || !ev || ev.defaultPrevented || isProgrammaticSubmitNow()) return;
+      const targetEl = ev.target?.nodeType === 1 ? ev.target : ev.target?.parentElement;
+      if (!targetEl) return;
+      const area = composerFor(targetEl) || targetEl;
+      const editorEl = resolveEditorFromEventTarget(targetEl) || findEditorInContainer(area);
+      if (!editorEl || !isManagedComposerEditor(editorEl)) return;
+      if (composerFor(editorEl) !== area && !nodeContains(area, editorEl)) return;
       syncScope({ editorEl });
       if (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl)) {
         markPotentialSend(activeScopeKey, editorEl, ev);
@@ -2478,23 +2939,16 @@
       const el = targetEl;
       if (!el || typeof el.closest !== 'function') return;
       if (el.closest('[data-ag-ws-owned="true"]')) return;
+      if (pendingSend && !isInsidePendingSendComposer(el)) {
+        cancelPendingSend();
+      }
       const btn = el.closest('button, [role="button"]');
       if (!btn) return;
       if (ev.isTrusted) forgetRemovedAttachment(btn);
       const btnComposer = btn.closest?.('.surface-composer, [data-testid="agent-input-box"]');
       const editorEl = btnComposer ? findEditorInContainer(btnComposer) : findMainComposerEditor(doc);
       if (!editorEl || !isInsideComposerActionArea(btn, editorEl)) return;
-      const tid = String(btn.getAttribute?.('data-testid') || '').trim().toLowerCase();
-      const aria = String(btn.getAttribute?.('aria-label') || '').trim();
-      const title = String(btn.getAttribute?.('title') || '').trim();
-      const txt = String(btn.textContent || '').trim();
-      const isSubmit = String(btn.getAttribute?.('type') || '').toLowerCase() === 'submit';
-      const isSendBtn = isSubmit
-        || tid.includes('send')
-        || SEND_BTN_LABEL_RE.test(aria)
-        || SEND_BTN_LABEL_RE.test(title)
-        || SEND_BTN_LABEL_RE.test(txt);
-      if (!isSendBtn) return;
+      if (isDisabledControl(btn) || !looksLikeSendButton(btn)) return;
       getVoiceGuard().resume(btn);
       syncScope({ editorEl });
       if (editorEl && (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl))) {
@@ -2519,29 +2973,64 @@
 
     function syncScope(opts = {}) {
       if (!started || disposed || !enabled) return activeScopeKey;
-      const ed = opts.editorEl || findMainComposerEditor(doc);
+      const activeDomEl = doc?.activeElement;
+      const focusOnBody = !activeDomEl || activeDomEl === doc?.body || activeDomEl === doc?.documentElement;
+      const keepCurrentEditor = Boolean(
+        !opts.editorEl
+        && focusOnBody
+        && activeEditor
+        && activeEditor.isConnected !== false
+        && isManagedComposerEditor(activeEditor)
+        && resolveCurrentScopeKey(activeEditor) === activeScopeKey
+      );
+      const ed = opts.editorEl || (keepCurrentEditor ? activeEditor : findMainComposerEditor(doc));
       const nextScope = resolveCurrentScopeKey(ed);
       const nextMsgCount = readCurrentMessageCount(nextScope);
       if (nextScope !== activeScopeKey || ed !== activeEditor) {
         const prevScope = activeScopeKey;
-        // An editor disappearing or a new empty pane is not a send receipt.
-        const sendConfirmedByRoute = Boolean(
-          pendingSend && !pendingSend.event?.defaultPrevented
-          && pendingSend.scopeKey === prevScope && prevScope.startsWith('draft:new:') && UUID_RE.test(nextScope)
-          && ed && ed === pendingSend.editorEl && readEditorText(ed).trim() === '' && !hasNativeFiles(ed)
+        const prevEditor = activeEditor;
+        const pendingNewChatSendActive = Boolean(
+          pendingSend
+          && pendingSend.scopeKey === prevScope
+          && prevScope.startsWith('draft:new:')
           && (nowFn() - pendingSend.at) <= SEND_PENDING_WINDOW_MS
         );
+        // Preserve pendingSend across transient ed === null unmount frames between .agy-home and /c/<uuid>.
+        if (!ed && pendingNewChatSendActive) {
+          remoteFetchSeq += 1;
+          activeEditor = null;
+          detachActiveDraftObserver();
+          hideRecoveryBanner();
+          return activeScopeKey;
+        }
+        const outgoingEditor = pendingSend?.editorEl || prevEditor;
+        const outgoingClearedOrUnmounted = Boolean(
+          outgoingEditor && (
+            isDisconnectedNode(outgoingEditor)
+            || (readEditorText(outgoingEditor).trim() === '' && !hasNativeFiles(outgoingEditor))
+          )
+        );
+        const sendConfirmedByRoute = Boolean(
+          pendingNewChatSendActive
+          && UUID_RE.test(nextScope)
+          && outgoingClearedOrUnmounted
+          && ed
+          && readEditorText(ed).trim() === ''
+          && !hasNativeFiles(ed)
+        );
+        scopeVisitSeq += 1;
+        clearChipBindTimers();
+        clearPendingChipWaits();
         remoteFetchSeq += 1;
-        activeEditor = ed;
-        pendingSend = null;
-        cancelPendingSendTimer();
+        cancelPendingSend();
         if (sendConfirmedByRoute) {
           // 新会话首条发送后直接跳转到 /c/<uuid>：删除 draft:new:* 草稿而非把刚发出的文本刷盘残留
           deleteDraftForScope(prevScope, { forceRemote: true });
         } else {
-          // 普通切换会话前立刻将上一会话未落盘草稿刷盘，防止切会话丢失或串稿
-          flushPendingDraft();
+          // 普通切换会话前立刻将上一会话未落盘草稿刷盘，检查的必须是 outgoing prevEditor 而非新 editor
+          flushPendingDraft({ editorEl: prevEditor, scopeKey: prevScope });
         }
+        activeEditor = ed;
         detachActiveDraftObserver();
         hideRecoveryBanner();
         recoverySettledScope = '';
@@ -2608,7 +3097,7 @@
       for (const [type, handler] of [
         ['pointerdown', onPointerDown], ['compositionstart', onCompositionStart],
         ['compositionend', onCompositionEnd], ['paste', onBeforeEdit], ['cut', onBeforeEdit], ['beforeinput', onBeforeEdit],
-        ['input', onInput], ['focusin', onFocusIn], ['keydown', onKeyDown], ['click', onClick]
+        ['input', onInput], ['focusin', onFocusIn], ['keydown', onKeyDown], ['submit', onSubmit], ['click', onClick]
       ]) doc?.[method]?.(type, handler, true);
       doc?.[method]?.('visibilitychange', onVisibilityChange);
       win?.[method]?.('pagehide', onPageHide);
@@ -2812,6 +3301,7 @@
     LOCAL_CACHE_KEY,
     DEFAULT_DEBOUNCE_MS,
     DEFAULT_DRAFT_POLICY,
+    HOST_NATIVE_MAX_FILE_BYTES,
     normalizeDraftPolicy,
     MAX_DRAFT_BYTES,
     MAX_DRAFT_ENTRIES,

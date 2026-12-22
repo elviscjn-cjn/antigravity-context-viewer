@@ -1217,14 +1217,23 @@ test('Batch03 续跑硬验证6: 07:43/07:45 顶栏与侧栏分离、悬浮球避
     h.sandbox.document.querySelector = (sel) => (sel.includes('data-side-panel-open') || sel.includes('data-aux-pane-focus-scope') ? fakeAux : null);
     h.sandbox.document.querySelectorAll = (sel) => (sel.includes('data-side-panel-open') ? [fakeAux] : []);
 
-    // 从悬浮球打开配额面板 -> top 必须在顶安全区（<= 60px），绝不能被挤到 vh-120=780px 处只显半高；且右缘贴齐视口右侧（1440-12=1428）
+    // 顶栏下拉主面板 (#panel) 紧贴顶部安全区而非屏幕下半截；独立模型额度悬浮窗 (#panel-quota) 默认居中且不挤在下半截
     h.api.setFloatingOrbLiveOverrideForTest?.({ phase: 'idle' });
+    h.api.showPanelForTest?.('context');
+    h.api.positionFloatingPanelsForTest();
+    const panelMain = h.elements.get('panel');
+    const pTop = Number.parseFloat(panelMain.style.top || '999');
+    const pMaxH = Number.parseFloat(panelMain.style.maxHeight || '0');
+    assert.ok(pTop <= 60, `主下拉浮层 top 必须位于顶部安全区而非屏幕下半截，实际 ${pTop}px`);
+    assert.ok(pMaxH >= 700, `主下拉浮层 maxHeight 必须提供完整视口可用高度，实际 ${pMaxH}px`);
+
     h.api.showPanelForTest?.('quota');
     h.api.positionFloatingPanelsForTest();
     const qTop = Number.parseFloat(panelQuota.style.top || '999');
-    const qMaxH = Number.parseFloat(panelQuota.style.maxHeight || '0');
-    assert.ok(qTop <= 60, `配额浮层 top 必须位于顶部安全区而非屏幕下半截，实际 ${qTop}px`);
-    assert.ok(qMaxH >= 700, `配额浮层 maxHeight 必须提供完整视口可用高度，实际 ${qMaxH}px`);
+    const qLeft = Number.parseFloat(panelQuota.style.left || '-1');
+    assert.equal(panelQuota.style.position, 'fixed', '模型额度看板必须为独立 fixed 悬浮窗');
+    assert.ok(qTop >= 40 && qTop <= 420, `模型额度独立悬浮窗 top 必须居中在视口安全区内，实际 ${qTop}px`);
+    assert.ok(qLeft >= 300 && qLeft <= 500, `1440px 视口下模型额度独立悬浮窗 left 应居中，实际 ${qLeft}px`);
 
     // 悬浮球在右栏展开（left=980）时必须自动避让到右栏左缘外侧（x <= 980 - 44 - 16 = 920）
     h.api.applyOrbPositionToDomForTest();

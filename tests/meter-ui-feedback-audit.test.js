@@ -159,7 +159,7 @@ test('原生设置页 CSS :host 块完整且无块外残留，:host([hidden]) �
   const hostMatch = css.match(/:host\s*\{([\s\S]*?)\}/);
   assert.ok(hostMatch, '必须存在 :host 规则块');
   assert.ok(hostMatch[1].includes('line-height: 1.45;'), 'line-height: 1.45 必须在 :host 块内部');
-  assert.ok(hostMatch[1].includes('-webkit-font-smoothing: auto;'), '-webkit-font-smoothing: auto 必须在 :host 块内部');
+  assert.ok(hostMatch[1].includes('-webkit-font-smoothing: antialiased;'), '-webkit-font-smoothing: antialiased 必须在 :host 块内部');
   assert.ok(hostMatch[1].includes('-webkit-app-region: no-drag;'), ':host 块内部必须包含 no-drag');
 
   // 花括号平衡与块外无残留声明检查
@@ -217,7 +217,7 @@ test('全插件所有文本输入框与文本域聚焦态无外圈强调色选�
 
   const rendererDir = path.join(__dirname, '..', 'src', 'renderer');
   const files = fs.readdirSync(rendererDir).filter((f) => /\.(js|css)$/.test(f)).sort();
-  const inputRuleRe = /([^{}\n]*(?:input(?!\[type=["'](?:checkbox|radio)["']\])|textarea|search|filter-input|unlock-input|fmt-input|px-input|sub-input|compact-input|custom-input|date-input|range-input|pb-url|ag-se-num|ag-se-text-input|ag-cp-input|ag-spd-input|om-collab-input|om-ctx-input|ag-plan-price-inline-input)[^{}\n]*:focus(?:-visible|-within)?[^{}]*)\{([^}]*)\}/gi;
+  const inputRuleRe = /([^{}\n]*(?:input(?!\[type=["'](?:checkbox|radio|range)["']\])|textarea|search|filter-input|unlock-input|fmt-input|px-input|sub-input|compact-input|custom-input|date-input|range-input|pb-url|ag-se-num|ag-se-text-input|ag-cp-input|ag-spd-input|om-collab-input|om-ctx-input|ag-plan-price-inline-input)[^{}\n]*:focus(?:-visible|-within)?[^{}]*)\{([^}]*)\}/gi;
   const violations = [];
   let matchedRules = 0;
 
@@ -226,8 +226,8 @@ test('全插件所有文本输入框与文本域聚焦态无外圈强调色选�
     let m;
     while ((m = inputRuleRe.exec(src)) !== null) {
       const sel = m[1].trim().replace(/\s+/g, ' ');
-      // 排除仅针对 checkbox/toggle-track 的选择器
-      if (/\.ctx-toggle-input\b|input\[type=["'](?:checkbox|radio)["']\]/.test(sel)) continue;
+      // 排除仅针对 checkbox/radio/range 滑块圆钮的选择器
+      if (/\.ctx-toggle-input\b|input\[type=["'](?:checkbox|radio|range)["']\]|::-webkit-slider-thumb/.test(sel)) continue;
       // 排除搜索结果按钮等非文本输入元素（仅校验实际输入框选择器）
       if (/\.ag-search-result\b|data-ag-search-result/.test(sel)) continue;
       matchedRules += 1;

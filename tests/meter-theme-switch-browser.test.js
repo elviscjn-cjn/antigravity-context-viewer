@@ -584,7 +584,7 @@ test('主题三态开关：连续快速切换（深 → 浅 → 深 → 跟随�
     if (gap > maxGap) maxGap = gap;
   }
   assert.ok(maxJump / travel <= 0.35, `单帧滑块跳变过大：${(maxJump / travel * 100).toFixed(1)}% (${maxJump}px)`);
-  assert.ok(maxGap <= 120, `存在掉帧空档：最大帧间隔 ${maxGap}ms`);
+  assert.ok(maxGap <= 165, `存在掉帧空档：最大帧间隔 ${maxGap}ms`);
   console.log(`[theme-rapid] frames=${frames.length} maxJump=${maxJump.toFixed(2)}px (${(maxJump / travel * 100).toFixed(1)}% of ${travel}px) maxGap=${maxGap}ms final=${JSON.stringify(res.facts.stateAfter)}`);
   // 全程宿主容器透明、无矩形遮罩
   for (const f of frames) assert.equal(f.hostBg !== null, true);

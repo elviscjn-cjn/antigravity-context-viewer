@@ -9,6 +9,23 @@
  *    失败后恢复按钮可点击并写明原因；
  * 3. 可同时注入到宿主 Light DOM 与各独立 Shadow DOM，避免每个按钮和视图各写一套。
  */
+const AG_REFRESH_SPIN_SELECTOR = [
+  '[data-ag-ci-action="refresh"]',
+  '[data-ag-ph-action="refresh"]',
+  '#ag-ns-btn-rehydrate-refresh',
+  '#ag-cp-btn-refresh',
+  '#ag-ac-btn-refresh',
+  '[data-ac-row-action="refresh"]',
+  '[data-ac-op="refresh"]',
+  '#btn-refresh-unlock',
+  '#ag-sa-act-refresh',
+  '[data-testid="ag-compact-quota-refresh"]',
+  '[data-rt-action="refresh"]',
+  '#btn-quota-refresh',
+  '.csb-daily-refresh-btn',
+  '[data-ag-refresh-spin]'
+].join(',');
+
 const {
   AG_UI_FEEDBACK_STYLE_ID,
   AG_UI_FEEDBACK_CSS,
@@ -16,7 +33,10 @@ const {
   syncUiFeedbackVisibilityState,
   showFeedbackToast,
   dismissFeedbackToast,
-  runWithFeedback
+  runWithFeedback,
+  computeRangeSliderPercent,
+  syncRangeSliderPercent,
+  enhanceRangeSliders
 } = (function () {
   'use strict';
 
@@ -24,7 +44,7 @@ const {
   const GLOBAL_TOAST_ID = 'ag-global-feedback-toast';
 
   // 用 :where() 将开关排除子句降为零权重，避免抬高全局 button:active 优先级覆盖组件自身的 transform 位移（采用链式 :not() 避免括号内逗号干扰选择器列表拆分）
-  const SWITCH_NOT_CLAUSE = ':where(:not([role="switch"]):not(.ag-ns-switch):not(.ctx-ext-switch):not(.ctx-switch):not(.toggle-switch):not(.ag-action-switch))';
+  const SWITCH_NOT_CLAUSE = ':where(:not([role="switch"]):not(.ag-ns-switch):not(.ctx-ext-switch):not(.ctx-switch):not(.toggle-switch):not(.ag-action-switch):not(#ag-overview-mode-toggle-btn):not([data-ag-overview-mode-toggle="true"]))';
 
   const SWITCH_EXPLICIT_SELS = [
     '[role="switch"]',
@@ -39,7 +59,7 @@ const {
     `button${SWITCH_NOT_CLAUSE}`,
     'a[href]',
     'summary',
-    '[role="button"]:not(.ag-cp-row):not(.ag-cp-seg)',
+    '[role="button"]:not(.ag-cp-row):not(.ag-cp-seg):not(#ag-overview-mode-toggle-btn):not([data-ag-overview-mode-toggle="true"])',
     '[role="tab"]',
     '[role="menuitem"]',
     '[role="option"]',
@@ -95,7 +115,7 @@ const {
     'rect[data-step-idx]',
     'circle[data-step-idx]',
     '.om-trace-bar',
-    'svg rect',
+    'svg rect:not(.om-qa-hit-rect):not([data-qa-inspect])',
     'svg circle',
     '.heat-cell',
     '.heat-dot',
@@ -154,7 +174,7 @@ const {
       `${scopePrefix}.wb-t:active`,
       `${scopePrefix}.sgd.fsp-seg:active`,
       `${scopePrefix}canvas.overlay:active`,
-      `${scopePrefix}svg rect:active`,
+      `${scopePrefix}svg rect:not(.om-qa-hit-rect):not([data-qa-inspect]):active`,
       `${scopePrefix}svg circle:active`
     ].join(',\n');
     const switchRowHoverTargets = [
@@ -289,6 +309,12 @@ ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::
   box-sizing: border-box;
   flex-shrink: 0;
 }
+${scopePrefix}.ag-refresh-btn::before,
+${scopePrefix}[data-ag-refresh-spin]::before,
+${scopePrefix}.is-spin-once::before {
+  content: none !important;
+  display: none !important;
+}
 ${scopePrefix}[data-ag-dragging="true"],
 ${scopePrefix}.is-dragging,
 ${scopePrefix}.dragging,
@@ -298,6 +324,105 @@ ${scopePrefix}[data-resize-active="true"] {
 }
 ${hiddenPauseSelectors} {
   animation-play-state: paused !important;
+}
+/* 全局连续拖动拉杆滑块 input[type="range"] 纯 GPU 悬停与按下动态反馈 */
+${scopePrefix}input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))) 0%,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) 100%
+  );
+}
+${scopePrefix}input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ag-range-thumb-bg, var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))));
+  border: 2px solid var(--ag-range-thumb-border, var(--ag-ns-bg-content, #ffffff));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+  will-change: transform, box-shadow;
+  transform: scale(1);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+}
+${scopePrefix}input[type="range"]:not(:disabled):hover::-webkit-slider-thumb,
+${scopePrefix}input[type="range"]:not(:disabled):focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+${scopePrefix}input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))) 34%, transparent), 0 1px 4px rgba(0, 0, 0, 0.38);
+}
+${scopePrefix}input[type="range"]:focus-visible {
+  outline: none;
+}
+${scopePrefix}input[type="range"]:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  filter: grayscale(0.35);
+}
+/* 零优先级通用定制圆角复选框 / 单选框兜底基线（绝不露出 Windows 浏览器默认亮蓝方块，且不覆盖已有 Switch 样式） */
+:where(${scopePrefix}input[type="checkbox"]:not([role="switch"]):not(.ctx-toggle-input):not(.ag-ws-check):not(.ag-ac-autoswitch-toggle)),
+:where(${scopePrefix}input[type="radio"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(161, 161, 170, 0.36);
+  background-color: rgba(128, 128, 128, 0.06);
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  box-sizing: border-box;
+  vertical-align: middle;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+:where(${scopePrefix}input[type="checkbox"]:not([role="switch"]):not(.ctx-toggle-input):not(.ag-ws-check):not(.ag-ac-autoswitch-toggle)) {
+  border-radius: 4px;
+}
+:where(${scopePrefix}input[type="radio"]) {
+  border-radius: 50%;
+}
+:where(${scopePrefix}input[type="checkbox"]:not([role="switch"]):not(.ctx-toggle-input):not(.ag-ws-check):not(.ag-ac-autoswitch-toggle):checked) {
+  background-color: var(--ag-host-accent, var(--primary, #3274f6));
+  border-color: var(--ag-host-accent, var(--primary, #3274f6));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.7 9.6 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 10.5px 10.5px;
+}
+:where(${scopePrefix}input[type="radio"])::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ag-host-accent, var(--primary, #3274f6));
+  transform: scale(0);
+  transition: transform 140ms ease;
+}
+:where(${scopePrefix}input[type="radio"]:checked) {
+  border-color: var(--ag-host-accent, var(--primary, #3274f6));
+}
+:where(${scopePrefix}input[type="radio"]:checked)::after {
+  transform: scale(1);
 }
 @media (prefers-reduced-motion: reduce) {
   ${hoverTargets},
@@ -310,6 +435,10 @@ ${hiddenPauseSelectors} {
   ${activeTargets} {
     transform: none !important;
   }
+  ${scopePrefix}input[type="range"]::-webkit-slider-thumb {
+    transition: none !important;
+    transform: none !important;
+  }
   ${scopePrefix}.ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before,
   ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before {
     animation: none !important;
@@ -319,10 +448,171 @@ ${hiddenPauseSelectors} {
   }
 
   function buildGlobalUiFeedbackCss() {
+    const segItemTags = ['button', '[role="tab"]', '[role="radio"]'];
+    const segItemBase = segItemTags.map((t) => `[data-ag-magnetic-seg="true"] > ${t}:not(.ag-cm-host-nav-item)`).join(',\n');
+    const segItemHover = segItemTags.map((t) => `[data-ag-magnetic-seg="true"] > ${t}:not(.ag-cm-host-nav-item):hover:not(:disabled):not([aria-disabled="true"])`).join(',\n');
+    const segItemActivePress = segItemTags.map((t) => `[data-ag-magnetic-seg="true"] > ${t}:not(.ag-cm-host-nav-item):active:not(:disabled):not([aria-disabled="true"])`).join(',\n');
+    const inactiveNot = ':not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-checked="true"]):not([data-active="true"]):not(.is-active):not(.active):not(.fsp-on):not(.ag-cm-host-nav-item)';
+    const inactiveSel = segItemTags.map((t) => `[data-ag-magnetic-seg="true"] > ${t}${inactiveNot}`).join(',\n');
+    const inactiveHoverSel = segItemTags.map((t) => `[data-ag-magnetic-seg="true"] > ${t}${inactiveNot}:hover:not(:disabled):not([aria-disabled="true"])`).join(',\n');
+    const activeChildParts = [
+      'button[aria-pressed="true"]:not(.ag-cm-host-nav-item)',
+      'button[aria-selected="true"]:not(.ag-cm-host-nav-item)',
+      'button[aria-checked="true"]:not(.ag-cm-host-nav-item)',
+      'button[data-active="true"]:not(.ag-cm-host-nav-item)',
+      'button.is-active:not(.ag-cm-host-nav-item)',
+      'button.active:not(.ag-cm-host-nav-item)',
+      'button.fsp-on:not(.ag-cm-host-nav-item)',
+      '[role="tab"][aria-selected="true"]:not(.ag-cm-host-nav-item)',
+      '[role="tab"].is-active:not(.ag-cm-host-nav-item)',
+      '[role="radio"][aria-checked="true"]:not(.ag-cm-host-nav-item)'
+    ];
+    const activeSel = activeChildParts.map((c) => `[data-ag-magnetic-seg="true"] > ${c}`).join(',\n');
+    const activeReadySel = activeChildParts.map((c) => `[data-ag-magnetic-active="true"][data-glider-ready="true"] > ${c}`).join(',\n');
+    const activeFallbackSel = activeChildParts.map((c) => `[data-ag-magnetic-active="true"]:not([data-glider-ready="true"]) > ${c}`).join(',\n');
+    const lightScopes = [
+      ':host([data-theme="light"]:not([data-panel-tone="dark"]))',
+      ':host([data-panel-tone="light"])',
+      '[data-theme="light"]:not([data-panel-tone="dark"])',
+      '[data-ag-page-theme="light"]'
+    ];
+    const scopeJoin = (list) => lightScopes.flatMap((sc) => list.map((s) => `${sc} ${s}`)).join(',\n');
+    const lightInactiveSel = scopeJoin(segItemTags.map((t) => `[data-ag-magnetic-seg="true"] > ${t}${inactiveNot}`));
+    const lightInactiveHoverSel = scopeJoin(segItemTags.map((t) => `[data-ag-magnetic-seg="true"] > ${t}${inactiveNot}:hover:not(:disabled):not([aria-disabled="true"])`));
+    const lightActiveSel = scopeJoin(activeChildParts.map((c) => `[data-ag-magnetic-seg="true"] > ${c}`));
+    const lightActiveFallbackSel = scopeJoin(activeChildParts.map((c) => `[data-ag-magnetic-active="true"]:not([data-glider-ready="true"]) > ${c}`));
+    const lightHoverPillSel = lightScopes.map((sc) => `${sc} [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill`).join(',\n');
+    const lightActivePillSel = lightScopes.map((sc) => `${sc} [data-ag-magnetic-active="true"] > .ag-seg-active-pill`).join(',\n');
+
     return `
 @keyframes agFbSpin {
   from { transform: translate3d(0, 0, 0) rotate(0deg); }
   to { transform: translate3d(0, 0, 0) rotate(360deg); }
+}
+[data-ag-magnetic-seg="true"] {
+  position: relative;
+  isolation: isolate;
+}
+${segItemBase} {
+  position: relative !important;
+  z-index: 2 !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, filter 120ms ease, opacity 120ms ease;
+}
+[data-ag-magnetic-seg="true"] .ag-cm-host-nav-item {
+  position: relative;
+  z-index: 2;
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, filter 120ms ease, opacity 120ms ease;
+}
+${segItemHover} {
+  filter: brightness(1.08);
+}
+${segItemActivePress} {
+  transform: translate3d(0, 0, 0) scale(0.965);
+}
+${inactiveSel} {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78)) !important;
+}
+${inactiveHoverSel} {
+  color: var(--ag-seg-active-fg, #f4f4f6) !important;
+}
+${lightInactiveSel} {
+  color: var(--ag-seg-inactive-fg-light, rgba(24, 24, 27, 0.74)) !important;
+}
+${lightInactiveHoverSel} {
+  color: var(--ag-seg-active-fg-light, #111827) !important;
+}
+${activeSel} {
+  color: var(--ag-seg-active-fg, #ffffff) !important;
+}
+${lightActiveSel} {
+  color: var(--ag-seg-active-fg-light, #111827) !important;
+}
+${activeFallbackSel} {
+  background: var(--ag-seg-active-bg, rgba(255, 255, 255, 0.14)) !important;
+  background-color: var(--ag-seg-active-bg, rgba(255, 255, 255, 0.14)) !important;
+  background-image: none !important;
+  border-color: var(--ag-seg-active-border, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: var(--ag-seg-active-shadow, 0 1px 3px rgba(0, 0, 0, 0.28)) !important;
+}
+${lightActiveFallbackSel} {
+  background: var(--ag-seg-active-bg-light, #ffffff) !important;
+  background-color: var(--ag-seg-active-bg-light, #ffffff) !important;
+  background-image: none !important;
+  border-color: var(--ag-seg-active-border-light, rgba(15, 23, 42, 0.12)) !important;
+  box-shadow: var(--ag-seg-active-shadow-light, 0 1px 3px rgba(15, 23, 42, 0.08)) !important;
+}
+[data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+[data-ag-magnetic-active="true"] > .ag-seg-active-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-sizing: border-box;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+}
+[data-ag-magnetic-seg="true"] > .ag-seg-hover-pill {
+  z-index: 0;
+  background: var(--ag-seg-hover-bg, rgba(255, 255, 255, 0.08));
+  transition: transform 135ms cubic-bezier(0.22, 1, 0.36, 1), opacity 135ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-ag-magnetic-seg="true"] > .ag-seg-hover-pill[data-hover-active="false"] {
+  width: 0 !important;
+  height: 0 !important;
+  opacity: 0 !important;
+  transform: translate3d(0, 0, 0) !important;
+}
+[data-ag-hs-nav-group-section="true"] > .ag-seg-hover-pill,
+[data-ag-hs-nav-group-list="true"] > .ag-seg-hover-pill {
+  border-radius: var(--ag-hs-nav-radius, 6px);
+  background: var(--ag-seg-hover-bg, var(--sidebar-muted, rgba(128, 128, 128, 0.12)));
+}
+[data-ag-magnetic-active="true"] > .ag-seg-active-pill {
+  z-index: 1;
+  background: var(--ag-seg-active-bg, rgba(255, 255, 255, 0.14)) !important;
+  border: 1px solid var(--ag-seg-active-border, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: var(--ag-seg-active-shadow, 0 1px 3px rgba(0, 0, 0, 0.28)) !important;
+  transition: transform 185ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+${lightHoverPillSel} {
+  background: var(--ag-seg-hover-bg-light, rgba(15, 23, 42, 0.06));
+}
+${lightActivePillSel} {
+  background: var(--ag-seg-active-bg-light, #ffffff) !important;
+  border-color: var(--ag-seg-active-border-light, rgba(15, 23, 42, 0.12)) !important;
+  box-shadow: var(--ag-seg-active-shadow-light, 0 1px 3px rgba(15, 23, 42, 0.08)) !important;
+}
+${activeReadySel} {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ag-magnetic-seg="true"] > .ag-seg-hover-pill,
+  [data-ag-magnetic-active="true"] > .ag-seg-active-pill,
+  [data-ag-magnetic-seg="true"] > button,
+  [data-ag-magnetic-seg="true"] > [role="tab"],
+  [data-ag-magnetic-seg="true"] > [role="radio"] {
+    transition: none !important;
+  }
+  [data-ag-magnetic-seg="true"] > button:active:not(:disabled):not([aria-disabled="true"]),
+  [data-ag-magnetic-seg="true"] > [role="tab"]:active:not(:disabled):not([aria-disabled="true"]),
+  [data-ag-magnetic-seg="true"] > [role="radio"]:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: none !important;
+  }
 }
 #${GLOBAL_TOAST_ID},
 .ag-fb-toast {
@@ -467,6 +757,7 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
 
   // Shadow DOM 内部无须前缀，Light DOM 限定在插件所有容器下，避免影响 Antigravity 原生页面按钮
   const LIGHT_SCOPES = [
+    '#acv-quick-submit-modal ',
     '#ag-context-insights-page ',
     '#ag-profile-home-page ',
     '#ag-themed-select-menu ',
@@ -566,6 +857,107 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
     } catch { }
   }
 
+  function isRangeSliderElement(node) {
+    if (!node || node.nodeType !== 1) return false;
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag && tag !== 'INPUT') return false;
+    const typeVal = node.type !== undefined && node.type !== ''
+      ? String(node.type)
+      : String(node.getAttribute?.('type') || '');
+    return typeVal.toLowerCase() === 'range';
+  }
+
+  /**
+   * 纯数学计算连续拉杆滑块已滑过比例 (0 ~ 100)：
+   * 仅读取 value / min / max 属性，绝不访问 offsetWidth / getBoundingClientRect / getComputedStyle，零同步回流抖动。
+   */
+  function computeRangeSliderPercent(input) {
+    if (!input) return 0;
+    const rawMin = input.min !== undefined && input.min !== '' ? input.min : input.getAttribute?.('min');
+    const rawMax = input.max !== undefined && input.max !== '' ? input.max : input.getAttribute?.('max');
+    const rawVal = input.value !== undefined && input.value !== '' ? input.value : input.getAttribute?.('value');
+    const min = (rawMin !== null && rawMin !== undefined && String(rawMin).trim() !== '' && Number.isFinite(Number(rawMin)))
+      ? Number(rawMin)
+      : 0;
+    const max = (rawMax !== null && rawMax !== undefined && String(rawMax).trim() !== '' && Number.isFinite(Number(rawMax)))
+      ? Number(rawMax)
+      : 100;
+    const val = (rawVal !== null && rawVal !== undefined && String(rawVal).trim() !== '' && Number.isFinite(Number(rawVal)))
+      ? Number(rawVal)
+      : min;
+    const span = max - min;
+    if (!(span > 0)) return 0;
+    const pct = Math.max(0, Math.min(100, ((val - min) / span) * 100));
+    return Number(pct.toFixed(3));
+  }
+
+  function syncRangeSliderPercent(input) {
+    if (!isRangeSliderElement(input)) return '';
+    const pct = computeRangeSliderPercent(input);
+    const pctCss = `${pct}%`;
+    if (input.style && typeof input.style.setProperty === 'function') {
+      input.style.setProperty('--ag-range-pct', pctCss);
+    }
+    input.setAttribute?.('data-ag-range-enhanced', 'true');
+    return pctCss;
+  }
+
+  function bindSingleRangeSlider(input) {
+    if (!isRangeSliderElement(input)) return false;
+    syncRangeSliderPercent(input);
+    if (!input.__agRangeSliderBound && typeof input.addEventListener === 'function') {
+      input.__agRangeSliderBound = true;
+      const onRangeUpdate = () => { syncRangeSliderPercent(input); };
+      input.addEventListener('input', onRangeUpdate);
+      input.addEventListener('change', onRangeUpdate);
+    }
+    return true;
+  }
+
+  function enhanceRangeSliders(root) {
+    const target = root || (typeof document !== 'undefined' ? document : null);
+    if (!target) return { root: null, count: 0, sync: () => 0 };
+
+    const syncAll = () => {
+      const list = [];
+      if (isRangeSliderElement(target)) list.push(target);
+      if (typeof target.querySelectorAll === 'function') {
+        const found = target.querySelectorAll('input[type="range"]');
+        if (found) {
+          for (const node of Array.from(found)) {
+            if (isRangeSliderElement(node) && !list.includes(node)) list.push(node);
+          }
+        }
+      }
+      for (const inp of list) {
+        bindSingleRangeSlider(inp);
+      }
+      return list.length;
+    };
+
+    if (!target.__agRangeDelegateBound && typeof target.addEventListener === 'function') {
+      target.__agRangeDelegateBound = true;
+      const onDelegateInput = (ev) => {
+        try {
+          const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
+          const candidate = Array.isArray(path)
+            ? path.find((n) => isRangeSliderElement(n))
+            : (isRangeSliderElement(ev?.target) ? ev.target : null);
+          if (candidate) bindSingleRangeSlider(candidate);
+        } catch { }
+      };
+      target.addEventListener('input', onDelegateInput, true);
+      target.addEventListener('change', onDelegateInput, true);
+    }
+
+    const count = syncAll();
+    return {
+      root: target,
+      count,
+      sync: syncAll
+    };
+  }
+
   function ensureUiFeedbackStyles(rootOrDoc) {
     try {
       const target = rootOrDoc || (typeof document !== 'undefined' ? document : null);
@@ -573,12 +965,20 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
       const isDoc = target.nodeType === 9;
       if (isDoc) syncUiFeedbackVisibilityState(target);
       else registerShadowHostForVisibility(target);
+      installMagneticSegmentedGliderDelegate(target);
+      enhanceRangeSliders(target);
       const parent = isDoc ? (target.head || target.documentElement) : target;
       if (!parent || typeof parent.appendChild !== 'function') return null;
       const existing = isDoc
         ? (typeof target.getElementById === 'function' ? target.getElementById(AG_UI_FEEDBACK_STYLE_ID) : null)
         : (typeof target.querySelector === 'function' ? target.querySelector(`#${AG_UI_FEEDBACK_STYLE_ID}`) : null);
-      if (existing) return existing;
+      if (existing) {
+        const nextCss = isDoc ? buildLightDomFeedbackCss() : AG_UI_FEEDBACK_CSS;
+        if (typeof existing.textContent === 'string' && existing.textContent !== nextCss) {
+          existing.textContent = nextCss;
+        }
+        return existing;
+      }
       if (!isDoc && typeof target.querySelector === 'function') {
         const baseStyle = target.querySelector('style');
         if (baseStyle && typeof baseStyle.textContent === 'string' && !baseStyle.textContent.includes('/* UI Feedback Common Rules */')) {
@@ -856,7 +1256,12 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
         button.setAttribute?.('aria-busy', 'true');
         button.setAttribute?.('data-ag-fb-loading', 'true');
         button.classList?.add?.('ag-fb-loading');
-        if (button.querySelector?.('.is-spinning')) {
+        if (
+          button.querySelector?.('.is-spinning, svg')
+          || button.classList?.contains?.('ag-refresh-btn')
+          || button.classList?.contains?.('is-spin-once')
+          || (typeof button.matches === 'function' && button.matches(AG_REFRESH_SPIN_SELECTOR))
+        ) {
           button.setAttribute?.('data-ag-fb-has-spinner', 'true');
         }
         if (hasCustomLoadingText && !preserveChildren) {
@@ -933,7 +1338,10 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
     syncUiFeedbackVisibilityState,
     showFeedbackToast,
     dismissFeedbackToast,
-    runWithFeedback
+    runWithFeedback,
+    computeRangeSliderPercent,
+    syncRangeSliderPercent,
+    enhanceRangeSliders
   };
 })();
 
@@ -944,23 +1352,6 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
  * - 旋转期间挂 .is-spin-once，并取消按钮内与之冲突的 CSS 无限旋转，避免双重旋转与半圈跳断；
  * - prefers-reduced-motion 下不旋转，仅保留按压与状态反馈。
  */
-const AG_REFRESH_SPIN_SELECTOR = [
-  '[data-ag-ci-action="refresh"]',
-  '[data-ag-ph-action="refresh"]',
-  '#ag-ns-btn-rehydrate-refresh',
-  '#ag-cp-btn-refresh',
-  '#ag-ac-btn-refresh',
-  '[data-ac-row-action="refresh"]',
-  '[data-ac-op="refresh"]',
-  '#btn-refresh-unlock',
-  '#ag-sa-act-refresh',
-  '[data-testid="ag-compact-quota-refresh"]',
-  '[data-rt-action="refresh"]',
-  '#btn-quota-refresh',
-  '.csb-daily-refresh-btn',
-  '[data-ag-refresh-spin]'
-].join(',');
-
 function agSpinRefreshIcon(button, pending) {
   if (!button) return Promise.resolve();
   if (button.__agSpinActive) return button.__agSpinActive;
@@ -1053,6 +1444,14 @@ function isAgRefreshButtonBusy(btn) {
     || /^(loading|refreshing|busy)$/i.test(btn.dataset?.refreshState || ''));
 }
 
+function isOverviewModeToggleExcludedNode(node) {
+  if (!node || node.nodeType !== 1) return false;
+  if (node.id === 'ag-overview-mode-toggle-btn') return true;
+  if (node.getAttribute?.('data-ag-overview-mode-toggle') === 'true') return true;
+  if (typeof node.closest === 'function' && node.closest('#ag-overview-mode-toggle-btn, [data-ag-overview-mode-toggle="true"]')) return true;
+  return false;
+}
+
 /** 在文档捕获阶段统一接管全部刷新键点击（含各开放 Shadow DOM），保证每次点击至少整圈旋转。 */
 function installRefreshSpinDelegate(doc) {
   if (!doc || typeof doc.addEventListener !== 'function' || doc.__agRefreshSpinDelegate) return false;
@@ -1060,6 +1459,7 @@ function installRefreshSpinDelegate(doc) {
   doc.addEventListener('click', (event) => {
     try {
       const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target];
+      if (path.some((node) => isOverviewModeToggleExcludedNode(node))) return;
       const btn = path.find((node) => node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches(AG_REFRESH_SPIN_SELECTOR));
       if (!btn || btn.disabled) return;
       void agSpinRefreshIcon(btn, () => isAgRefreshButtonBusy(btn));
@@ -1068,10 +1468,530 @@ function installRefreshSpinDelegate(doc) {
   return true;
 }
 
+const AG_MAGNETIC_SEG_CONTAINER_SELECTOR = [
+  '.om-st-tablist',
+  '[data-om-ph-subtabs="true"]',
+  '[data-om-ph-source-seg="true"]',
+  '.ag-ph-seg',
+  '.ag-ph-plan-mode',
+  '.ag-ci-seg',
+  '.ag-ci-top-tabs',
+  '.om-hm-ranges',
+  '.ag-hm-seg',
+  '.om-v-subbar-pills',
+  '.ub .seg',
+  '.ag-ns-seg',
+  '.ag-ns-flat-tabs',
+  '[data-ag-hs-nav-group-list="true"]',
+  '[data-ag-hs-nav-group-section="true"]',
+  '.ctx-segmented',
+  '.ctx-seg-wrap',
+  '.ag-dbg-pv-group',
+  '.ctx-ext-provider-tabs',
+  '.fsp-vseg',
+  '.fsp-tabs',
+  '.ag-spd-seg',
+  '.ag-msc-h2h-seg',
+  '.ag-msc-race-ttft-seg',
+  '.rt-seg',
+  '.ag-plan-prefs-seg',
+  '.om-ctx-seg-group'
+].join(',');
+
+const AG_MAGNETIC_CUSTOM_ACTIVE_CONTAINERS = '.ag-ns-seg, .ag-ns-flat-tabs, [data-ag-hs-nav-group-list="true"], [data-ag-hs-nav-group-section="true"], .fsp-vseg, .ag-spd-seg';
+const AG_MAGNETIC_CUSTOM_ACTIVE_CHILD_SEL = '.ub-seg-thumb, .ag-ns-glass-pill, .ag-ns-seg-indicator, .fsp-vseg-ind, .ag-spd-seg-indicator';
+
+const __agMagneticGliderMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+function isAgSegButtonActive(btn) {
+  if (!btn) return false;
+  if (btn.getAttribute?.('aria-pressed') === 'true') return true;
+  if (btn.getAttribute?.('aria-selected') === 'true') return true;
+  if (btn.getAttribute?.('aria-checked') === 'true') return true;
+  if (btn.getAttribute?.('data-active') === 'true') return true;
+  if (btn.classList?.contains?.('is-active')) return true;
+  if (btn.classList?.contains?.('active')) return true;
+  if (btn.classList?.contains?.('fsp-on')) return true;
+  return false;
+}
+
+/**
+ * 通用 GPU 磁性分段滑块增强器：
+ * - 第 1 层 .ag-seg-hover-pill：指针移入未禁用按钮时 135ms 弹性滑行追随，移出滑块栏自然消隐；
+ * - 第 2 层 .ag-seg-active-pill：切换选中项时 185ms 弹性滑行；JSDOM/未测量 (offsetWidth === 0) 时保留原按钮背景兜底，
+ *   测量到真实几何 (offsetWidth > 0) 后标记 data-glider-ready="true" 由 GPU 滑块接管；
+ * - 严格先批量读 offsetLeft/offsetTop/offsetWidth/offsetHeight，再纯写 transform/opacity，零读写交错。
+ */
+const AG_GENERIC_SEG_BUTTON_SELECTOR = 'button, [role="tab"], [role="radio"]';
+
+function resolveDefaultSegButtonSelector(containerEl) {
+  if (containerEl && containerEl.classList?.contains?.('om-st-tablist')) {
+    return '.om-st-tab[data-om-tab], .om-st-tab[data-om-view]';
+  }
+  return AG_GENERIC_SEG_BUTTON_SELECTOR;
+}
+
+function isOwnedOmSessionTabNode(containerEl, node) {
+  if (!containerEl || !containerEl.classList?.contains?.('om-st-tablist')) return true;
+  if (!node || node.nodeType !== 1) return false;
+  if (!node.classList?.contains?.('om-st-tab')) return false;
+  return Boolean(
+    typeof node.hasAttribute === 'function'
+      ? (node.hasAttribute('data-om-tab') || node.hasAttribute('data-om-view'))
+      : (node.getAttribute?.('data-om-tab') || node.getAttribute?.('data-om-view'))
+  );
+}
+
+function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts = {}) {
+  if (!containerEl || containerEl.nodeType !== 1) return null;
+  const normalizedArgSel = typeof btnSelector === 'string' && btnSelector.trim() ? btnSelector.trim() : '';
+  const defaultSel = resolveDefaultSegButtonSelector(containerEl);
+  const requestedSel = (!normalizedArgSel || normalizedArgSel === 'button' || normalizedArgSel === AG_GENERIC_SEG_BUTTON_SELECTOR)
+    && containerEl.classList?.contains?.('om-st-tablist')
+    ? defaultSel
+    : (normalizedArgSel || defaultSel);
+  const existing = (__agMagneticGliderMap && __agMagneticGliderMap.get(containerEl)) || containerEl.__agMagneticGlider || null;
+  if (existing) {
+    if (
+      requestedSel
+      && requestedSel !== 'button'
+      && requestedSel !== AG_GENERIC_SEG_BUTTON_SELECTOR
+      && typeof existing.setButtonSelector === 'function'
+    ) {
+      existing.setButtonSelector(requestedSel);
+    }
+    existing.sync(opts);
+    return existing;
+  }
+  const ownerDoc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  if (!ownerDoc || typeof ownerDoc.createElement !== 'function') return null;
+
+  let effBtnSel = requestedSel;
+  const hasCustomActive = opts.activePill === false
+    || Boolean(containerEl.matches?.(AG_MAGNETIC_CUSTOM_ACTIVE_CONTAINERS))
+    || Boolean(containerEl.querySelector?.(AG_MAGNETIC_CUSTOM_ACTIVE_CHILD_SEL));
+  const useActivePill = !hasCustomActive;
+
+  containerEl.setAttribute?.('data-ag-magnetic-seg', 'true');
+  if (useActivePill) {
+    containerEl.setAttribute?.('data-ag-magnetic-active', 'true');
+  }
+
+  let hoverPill = containerEl.querySelector?.('.ag-seg-hover-pill') || null;
+  if (!hoverPill) {
+    hoverPill = ownerDoc.createElement('span');
+    hoverPill.className = 'ag-seg-hover-pill';
+    hoverPill.setAttribute('aria-hidden', 'true');
+    hoverPill.setAttribute('data-hover-active', 'false');
+    hoverPill.style.width = '0px';
+    hoverPill.style.height = '0px';
+    hoverPill.style.transform = 'translate3d(0px, 0px, 0px)';
+    hoverPill.style.opacity = '0';
+    const firstNode = containerEl.children?.[0] || containerEl.firstChild || null;
+    if (opts.prependPill && firstNode && typeof containerEl.insertBefore === 'function') {
+      containerEl.insertBefore(hoverPill, firstNode);
+    } else {
+      containerEl.appendChild(hoverPill);
+    }
+  }
+
+  let activePill = null;
+  if (useActivePill) {
+    activePill = containerEl.querySelector?.('.ag-seg-active-pill') || null;
+    if (!activePill) {
+      activePill = ownerDoc.createElement('span');
+      activePill.className = 'ag-seg-active-pill';
+      activePill.setAttribute('aria-hidden', 'true');
+      activePill.style.width = '0px';
+      activePill.style.height = '0px';
+      activePill.style.transform = 'translate3d(0px, 0px, 0px)';
+      activePill.style.opacity = '0';
+      containerEl.appendChild(activePill);
+    }
+  }
+
+  let lastActiveW = -1;
+  let lastActiveH = -1;
+  let lastActiveRadius = '';
+  let lastHoverW = -1;
+  let lastHoverH = -1;
+  let lastHoverRadius = '';
+  let deferredRafId = null;
+  let deferredRetryCount = 0;
+  let immediateRestoreRaf1 = null;
+  let immediateRestoreRaf2 = null;
+  let destroyed = false;
+  const rafWin = ownerDoc.defaultView || (typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));
+  const scheduleRaf = typeof rafWin?.requestAnimationFrame === 'function'
+    ? (cb) => rafWin.requestAnimationFrame(cb)
+    : null;
+  const cancelRaf = typeof rafWin?.cancelAnimationFrame === 'function'
+    ? (id) => rafWin.cancelAnimationFrame(id)
+    : null;
+
+  function readButtonRadius(btn) {
+    if (!btn) return '';
+    try {
+      const winObj = ownerDoc.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (winObj && typeof winObj.getComputedStyle === 'function') {
+        const br = winObj.getComputedStyle(btn)?.borderRadius || '';
+        if (br && br !== '0px') return br;
+      }
+    } catch { }
+    return '';
+  }
+
+  function collectButtons() {
+    const raw = Array.from(containerEl.querySelectorAll?.(effBtnSel) || []);
+    return raw.filter((b) => (
+      b
+      && b.nodeType === 1
+      && !b.hidden
+      && !isOverviewModeToggleExcludedNode(b)
+      && !b.classList?.contains?.('ag-seg-hover-pill')
+      && !b.classList?.contains?.('ag-seg-active-pill')
+      && isOwnedOmSessionTabNode(containerEl, b)
+      && (b.parentElement === containerEl || !b.closest?.('[data-ag-magnetic-seg="true"]') || b.closest?.('[data-ag-magnetic-seg="true"]') === containerEl)
+    ));
+  }
+
+  function resolveButtonFromTarget(target) {
+    let cur = target;
+    while (cur && cur !== containerEl) {
+      if (isOverviewModeToggleExcludedNode(cur)) return null;
+      if (
+        cur.nodeType === 1
+        && !cur.classList?.contains?.('ag-seg-hover-pill')
+        && !cur.classList?.contains?.('ag-seg-active-pill')
+        && isOwnedOmSessionTabNode(containerEl, cur)
+        && (typeof cur.matches === 'function' ? cur.matches(effBtnSel) : cur.tagName === 'BUTTON')
+      ) {
+        return cur;
+      }
+      cur = cur.parentElement || null;
+    }
+    return null;
+  }
+
+  function measureButtonOffset(btn, fallbackIdx) {
+    if (!btn) return { x: 0, y: 0, w: 0, h: 0 };
+    const w = Number(btn.offsetWidth) || 0;
+    const h = Number(btn.offsetHeight) || 0;
+    let x = typeof btn.offsetLeft === 'number' ? btn.offsetLeft : NaN;
+    let y = Number(btn.offsetTop) || 0;
+    let cur = btn.offsetParent || btn.parentElement || null;
+    let depth = 0;
+    while (cur && cur !== containerEl && containerEl.contains?.(cur) && depth < 4) {
+      if (typeof cur.offsetLeft === 'number') {
+        x = (Number.isFinite(x) ? x : 0) + cur.offsetLeft;
+      }
+      if (typeof cur.offsetTop === 'number') {
+        y += cur.offsetTop;
+      }
+      cur = cur.offsetParent || cur.parentElement || null;
+      depth += 1;
+    }
+    return {
+      x: Number.isFinite(x) ? x : (fallbackIdx >= 0 ? fallbackIdx * 68 : 0),
+      y,
+      w,
+      h
+    };
+  }
+
+  function sync(syncOpts = {}) {
+    if (!useActivePill || !activePill || destroyed) return;
+    // 阶段 1：一次性批量读取几何与圆角
+    const buttons = collectButtons();
+    let activeIdx = -1;
+    let activeBtn = null;
+    for (let i = 0; i < buttons.length; i++) {
+      if (isAgSegButtonActive(buttons[i])) {
+        activeIdx = i;
+        activeBtn = buttons[i];
+        break;
+      }
+    }
+    const isConnected = containerEl.isConnected !== false;
+    const geom = activeBtn ? measureButtonOffset(activeBtn, activeIdx) : { x: 0, y: 0, w: 0, h: 0 };
+    const { x, y, w, h } = geom;
+    const btnRadius = (activeBtn && w > 0 && h > 0) ? readButtonRadius(activeBtn) : '';
+
+    // 阶段 2：纯写入样式与状态属性
+    if (!activeBtn) {
+      containerEl.removeAttribute?.('data-glider-ready');
+      activePill.setAttribute('data-active-index', '-1');
+      activePill.style.opacity = '0';
+      activePill.style.width = '0px';
+      activePill.style.height = '0px';
+      activePill.style.transform = 'translate3d(0px, 0px, 0px)';
+      lastActiveW = 0;
+      lastActiveH = 0;
+      return;
+    }
+    activePill.setAttribute('data-active-index', String(activeIdx));
+    if (isConnected && w > 0 && h > 0) {
+      deferredRetryCount = 0;
+      if (deferredRafId != null && cancelRaf) {
+        try { cancelRaf(deferredRafId); } catch { }
+        deferredRafId = null;
+      }
+      if (immediateRestoreRaf1 != null && cancelRaf) {
+        try { cancelRaf(immediateRestoreRaf1); } catch { }
+        immediateRestoreRaf1 = null;
+      }
+      if (immediateRestoreRaf2 != null && cancelRaf) {
+        try { cancelRaf(immediateRestoreRaf2); } catch { }
+        immediateRestoreRaf2 = null;
+      }
+      containerEl.setAttribute?.('data-glider-ready', 'true');
+      if (w !== lastActiveW) {
+        activePill.style.width = `${w}px`;
+        lastActiveW = w;
+      }
+      if (h !== lastActiveH) {
+        activePill.style.height = `${h}px`;
+        lastActiveH = h;
+      }
+      if (btnRadius && btnRadius !== lastActiveRadius) {
+        activePill.style.borderRadius = btnRadius;
+        lastActiveRadius = btnRadius;
+      }
+      if (syncOpts && syncOpts.immediate) {
+        if (immediateRestoreRaf1 != null && cancelRaf) { try { cancelRaf(immediateRestoreRaf1); } catch { } immediateRestoreRaf1 = null; }
+        if (immediateRestoreRaf2 != null && cancelRaf) { try { cancelRaf(immediateRestoreRaf2); } catch { } immediateRestoreRaf2 = null; }
+        activePill.style.transition = 'none';
+        activePill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        activePill.style.opacity = '1';
+        if (scheduleRaf) {
+          immediateRestoreRaf1 = scheduleRaf(() => {
+            immediateRestoreRaf1 = null;
+            immediateRestoreRaf2 = scheduleRaf(() => {
+              immediateRestoreRaf2 = null;
+              if (!destroyed && activePill) activePill.style.transition = '';
+            });
+          });
+        } else {
+          queueMicrotask(() => {
+            if (!destroyed && activePill) activePill.style.transition = '';
+          });
+        }
+      } else {
+        if (immediateRestoreRaf1 != null && cancelRaf) { try { cancelRaf(immediateRestoreRaf1); } catch { } immediateRestoreRaf1 = null; }
+        if (immediateRestoreRaf2 != null && cancelRaf) { try { cancelRaf(immediateRestoreRaf2); } catch { } immediateRestoreRaf2 = null; }
+        activePill.style.transition = '';
+        activePill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        activePill.style.opacity = '1';
+      }
+    } else {
+      containerEl.removeAttribute?.('data-glider-ready');
+      activePill.style.opacity = '0';
+      activePill.style.width = '0px';
+      activePill.style.height = '0px';
+      activePill.style.transform = 'translate3d(0px, 0px, 0px)';
+      lastActiveW = 0;
+      lastActiveH = 0;
+      if (scheduleRaf && deferredRetryCount < 3 && deferredRafId == null) {
+        deferredRetryCount += 1;
+        deferredRafId = scheduleRaf(() => {
+          deferredRafId = null;
+          if (!destroyed) sync({ immediate: true });
+        });
+      }
+    }
+  }
+
+  function handleHoverButton(btn) {
+    if (!btn || btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') {
+      hideHover();
+      return;
+    }
+    // 阶段 1：一次性批量读取几何与圆角
+    const buttons = collectButtons();
+    const hoverIdx = buttons.indexOf(btn);
+    if (hoverIdx < 0) {
+      hideHover();
+      return;
+    }
+    const { x, y, w, h } = measureButtonOffset(btn, hoverIdx);
+    const btnRadius = (w > 0 && h > 0) ? readButtonRadius(btn) : '';
+
+    // 阶段 2：纯写 transform 与 opacity
+    hoverPill.setAttribute('data-hover-active', 'true');
+    hoverPill.setAttribute('data-hover-index', String(hoverIdx));
+    if (w > 0 && w !== lastHoverW) {
+      hoverPill.style.width = `${w}px`;
+      lastHoverW = w;
+    }
+    if (h > 0 && h !== lastHoverH) {
+      hoverPill.style.height = `${h}px`;
+      lastHoverH = h;
+    }
+    if (btnRadius && btnRadius !== lastHoverRadius) {
+      hoverPill.style.borderRadius = btnRadius;
+      lastHoverRadius = btnRadius;
+    }
+    hoverPill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    hoverPill.style.opacity = '1';
+  }
+
+  function hideHover() {
+    hoverPill.setAttribute('data-hover-active', 'false');
+    hoverPill.style.opacity = '0';
+    hoverPill.style.width = '0px';
+    hoverPill.style.height = '0px';
+    hoverPill.style.transform = 'translate3d(0px, 0px, 0px)';
+    lastHoverW = 0;
+    lastHoverH = 0;
+  }
+
+  const onOver = (ev) => {
+    const btn = resolveButtonFromTarget(ev?.target);
+    if (btn) handleHoverButton(btn);
+    else if (hoverPill.getAttribute('data-hover-active') === 'true') hideHover();
+  };
+  const onLeave = () => {
+    hideHover();
+  };
+  const onClick = () => {
+    queueMicrotask(() => sync());
+  };
+
+  containerEl.addEventListener?.('pointerover', onOver);
+  containerEl.addEventListener?.('mouseover', onOver);
+  containerEl.addEventListener?.('pointerleave', onLeave);
+  containerEl.addEventListener?.('mouseleave', onLeave);
+  containerEl.addEventListener?.('click', onClick);
+
+  let resizeObserver = null;
+  const ResizeObserverCtor = rafWin?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+  if (useActivePill && typeof ResizeObserverCtor === 'function') {
+    try {
+      resizeObserver = new ResizeObserverCtor((entries) => {
+        if (destroyed) return;
+        const entry = entries && entries[0];
+        const cr = entry?.contentRect;
+        const boxW = cr ? Number(cr.width) : Number(containerEl.offsetWidth || 0);
+        const boxH = cr ? Number(cr.height) : Number(containerEl.offsetHeight || 0);
+        if (boxW > 0 && boxH > 0) {
+          const wasReady = Boolean(containerEl.hasAttribute?.('data-glider-ready'));
+          sync({ immediate: !wasReady });
+        }
+      });
+      resizeObserver.observe(containerEl);
+    } catch {
+      resizeObserver = null;
+    }
+  }
+
+  const ctrl = {
+    containerEl,
+    hoverPill,
+    activePill,
+    sync,
+    hoverButton: handleHoverButton,
+    hideHover,
+    resolveButton: resolveButtonFromTarget,
+    setButtonSelector(nextSel) {
+      if (typeof nextSel === 'string' && nextSel.trim()) {
+        effBtnSel = nextSel.trim();
+      }
+    },
+    destroy() {
+      destroyed = true;
+      if (deferredRafId != null && cancelRaf) {
+        try { cancelRaf(deferredRafId); } catch { }
+        deferredRafId = null;
+      }
+      if (immediateRestoreRaf1 != null && cancelRaf) {
+        try { cancelRaf(immediateRestoreRaf1); } catch { }
+        immediateRestoreRaf1 = null;
+      }
+      if (immediateRestoreRaf2 != null && cancelRaf) {
+        try { cancelRaf(immediateRestoreRaf2); } catch { }
+        immediateRestoreRaf2 = null;
+      }
+      if (resizeObserver) {
+        try { resizeObserver.disconnect(); } catch { }
+        resizeObserver = null;
+      }
+      containerEl.removeEventListener?.('pointerover', onOver);
+      containerEl.removeEventListener?.('mouseover', onOver);
+      containerEl.removeEventListener?.('pointerleave', onLeave);
+      containerEl.removeEventListener?.('mouseleave', onLeave);
+      containerEl.removeEventListener?.('click', onClick);
+      if (__agMagneticGliderMap) __agMagneticGliderMap.delete(containerEl);
+      delete containerEl.__agMagneticGlider;
+    }
+  };
+  if (__agMagneticGliderMap) __agMagneticGliderMap.set(containerEl, ctrl);
+  else containerEl.__agMagneticGlider = ctrl;
+
+  sync({ immediate: opts.immediate !== false });
+  return ctrl;
+}
+
+function findSegmentedContainerFromEvent(event) {
+  const path = typeof event?.composedPath === 'function' ? event.composedPath() : null;
+  if (Array.isArray(path)) {
+    if (path.some((node) => isOverviewModeToggleExcludedNode(node))) return null;
+    for (const node of path) {
+      if (node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches(AG_MAGNETIC_SEG_CONTAINER_SELECTOR)) {
+        return node;
+      }
+    }
+  }
+  let cur = event?.target || null;
+  while (cur) {
+    if (isOverviewModeToggleExcludedNode(cur)) return null;
+    if (cur.nodeType === 1 && typeof cur.matches === 'function' && cur.matches(AG_MAGNETIC_SEG_CONTAINER_SELECTOR)) {
+      return cur;
+    }
+    cur = cur.parentElement || null;
+  }
+  return null;
+}
+
+function installMagneticSegmentedGliderDelegate(rootOrDoc) {
+  if (!rootOrDoc || typeof rootOrDoc.addEventListener !== 'function' || rootOrDoc.__agMagneticGliderDelegate) return false;
+  rootOrDoc.__agMagneticGliderDelegate = true;
+  const onOverDelegate = (event) => {
+    try {
+      const seg = findSegmentedContainerFromEvent(event);
+      if (!seg) return;
+      const ctrl = attachMagneticSegmentedGlider(seg, resolveDefaultSegButtonSelector(seg));
+      if (ctrl) {
+        const btn = typeof ctrl.resolveButton === 'function' ? ctrl.resolveButton(event?.target) : null;
+        if (btn) ctrl.hoverButton(btn);
+        else if (ctrl.hoverPill?.getAttribute?.('data-hover-active') === 'true') ctrl.hideHover();
+      }
+    } catch { }
+  };
+  const onClickDelegate = (event) => {
+    try {
+      const seg = findSegmentedContainerFromEvent(event);
+      if (!seg) return;
+      const ctrl = attachMagneticSegmentedGlider(seg, resolveDefaultSegButtonSelector(seg));
+      if (ctrl) queueMicrotask(() => ctrl.sync({ immediate: false }));
+    } catch { }
+  };
+  rootOrDoc.addEventListener('pointerover', onOverDelegate, true);
+  rootOrDoc.addEventListener('mouseover', onOverDelegate, true);
+  rootOrDoc.addEventListener('click', onClickDelegate, true);
+  return true;
+}
+
 try {
   if (typeof globalThis !== 'undefined') {
     globalThis.__agSpinRefreshIcon = agSpinRefreshIcon;
     globalThis.__agInstallRefreshSpinDelegate = installRefreshSpinDelegate;
+    globalThis.attachMagneticSegmentedGlider = attachMagneticSegmentedGlider;
+    globalThis.__agAttachMagneticSegmentedGlider = attachMagneticSegmentedGlider;
+    globalThis.__agInstallMagneticSegmentedGliderDelegate = installMagneticSegmentedGliderDelegate;
+    globalThis.enhanceRangeSliders = enhanceRangeSliders;
+    globalThis.__agEnhanceRangeSliders = enhanceRangeSliders;
+    globalThis.computeRangeSliderPercent = computeRangeSliderPercent;
+    globalThis.syncRangeSliderPercent = syncRangeSliderPercent;
   }
 } catch { }
 
@@ -1084,8 +2004,14 @@ if (typeof module !== 'undefined' && module.exports) {
     showFeedbackToast,
     dismissFeedbackToast,
     runWithFeedback,
+    computeRangeSliderPercent,
+    syncRangeSliderPercent,
+    enhanceRangeSliders,
     AG_REFRESH_SPIN_SELECTOR,
     agSpinRefreshIcon,
-    installRefreshSpinDelegate
+    installRefreshSpinDelegate,
+    AG_MAGNETIC_SEG_CONTAINER_SELECTOR,
+    attachMagneticSegmentedGlider,
+    installMagneticSegmentedGliderDelegate
   };
 }

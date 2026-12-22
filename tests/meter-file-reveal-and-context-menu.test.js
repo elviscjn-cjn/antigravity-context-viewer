@@ -121,6 +121,60 @@ test('2. revealLocalFileInManager 安全参数数组定位、可执行文件仅�
   }
 });
 
+test('2b. Windows Native Sidecar 无 Electron shell 环境定位文件时 explorer.exe 显式启用 windowsHide: false 防止窗口隐藏', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-reveal-win-visible-'));
+  try {
+    const targetFile = path.join(tmpDir, '中文 空格 report.md');
+    fs.writeFileSync(targetFile, '# hello\n', 'utf8');
+
+    const spawnCalls = [];
+    const asyncFakeSpawn = (cmd, args, opts) => {
+      spawnCalls.push({ cmd, args, opts: { ...opts } });
+      return {
+        once(event, handler) {
+          if (event === 'spawn') queueMicrotask(handler);
+        },
+        unref() {}
+      };
+    };
+
+    const resFile = await revealLocalFileInManager(targetFile, {
+      platform: 'win32',
+      electronShell: null,
+      spawnProcess: asyncFakeSpawn
+    });
+    assert.equal(resFile.ok, true);
+    assert.equal(resFile.method, 'spawn');
+    assert.equal(resFile.status, 'file_revealed');
+    assert.equal(spawnCalls.length, 1);
+    assert.equal(spawnCalls[0].cmd, 'explorer.exe');
+    assert.deepEqual(spawnCalls[0].args, [`/select,"${targetFile}"`]);
+    assert.equal(spawnCalls[0].opts.windowsHide, false);
+    assert.equal(spawnCalls[0].opts.shell, false);
+    assert.equal(spawnCalls[0].opts.detached, true);
+    assert.equal(spawnCalls[0].opts.stdio, 'ignore');
+    assert.equal(spawnCalls[0].opts.windowsVerbatimArguments, true);
+
+    const resDir = await revealLocalFileInManager(tmpDir, {
+      platform: 'win32',
+      electronShell: {},
+      spawnProcess: asyncFakeSpawn
+    });
+    assert.equal(resDir.ok, true);
+    assert.equal(resDir.method, 'spawn');
+    assert.equal(resDir.status, 'directory_opened');
+    assert.equal(spawnCalls.length, 2);
+    assert.equal(spawnCalls[1].cmd, 'explorer.exe');
+    assert.deepEqual(spawnCalls[1].args, [tmpDir]);
+    assert.equal(spawnCalls[1].opts.windowsHide, false);
+    assert.equal(spawnCalls[1].opts.shell, false);
+    assert.equal(spawnCalls[1].opts.detached, true);
+    assert.equal(spawnCalls[1].opts.stdio, 'ignore');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('3. context-menu-hub 精准识别对话区文件链接且不干扰网页链接、图片、代码块与普通文本', () => {
   const makeNode = ({ tag = 'span', attrs = {}, parent = null, text = '' } = {}) => {
     const node = {
@@ -3086,6 +3140,236 @@ test('Wave R1: real Chromium sidebar-rescue native nav parity (transparent borde
         hub.dispose();
         document.body.textContent = 'PASS';
       })().catch(e => { document.body.textContent = 'ERR:' + (e.stack || e); });
+    </script>`, 'utf8');
+
+  const dom = execFileSync(browser, [
+    '--headless=new', '--no-first-run', '--disable-gpu', '--no-proxy-server',
+    '--user-data-dir=' + path.join(tmp, 'prof'), '--virtual-time-budget=2500',
+    '--dump-dom', pathToFileURL(htmlFile).href
+  ], { encoding: 'utf8', timeout: 25000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const body = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1]?.trim();
+  assert.equal(body, 'PASS');
+});
+
+test('Left-sidebar rescue button excludes centered New Chat capsule and keeps compact [6px, 14px] icon-to-label gap in 315px sidebar', (t) => {
+  const { execFileSync } = require('node:child_process');
+  const { pathToFileURL } = require('node:url');
+  const browser = [
+    process.env.CHROME_PATH,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+  ].find((p) => p && fs.existsSync(p));
+  if (!browser) { t.skip('No Chromium/Edge available'); return; }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-rescue-gap-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  const htmlFile = path.join(tmp, 'rescue-gap.html');
+  const hubUrl = pathToFileURL(path.resolve(__dirname, '../src/renderer/context-menu-hub.js')).href;
+
+  fs.writeFileSync(htmlFile, `<!doctype html><meta charset="utf-8">
+    <style>
+      body {
+        margin: 0;
+        background: #f9f9f9;
+        color: #18181b;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        --secondary-foreground: #52525b;
+        --foreground: #18181b;
+        --sidebar-muted: rgba(10, 10, 12, 0.055);
+      }
+      body[data-host-theme="dark"] {
+        background: #18181b;
+        color: #f4f4f5;
+        --secondary-foreground: #a1a1aa;
+        --foreground: #f4f4f5;
+        --sidebar-muted: rgba(255, 255, 255, 0.06);
+      }
+      aside#host-left-sidebar {
+        width: 315px;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        border-right: 1px solid #e4e4e7;
+      }
+      #nav-items {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px 8px;
+        box-sizing: border-box;
+      }
+      .nav-row {
+        width: 100%;
+      }
+      .new-chat-capsule {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 6px;
+        width: 100%;
+        height: 34px;
+        padding: 6px 28px;
+        border: 1px solid #d4d4d8;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #18181b;
+        font-size: 13px;
+        font-weight: 600;
+        box-sizing: border-box;
+      }
+      .native-nav-item {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        text-align: left;
+        gap: 8px;
+        width: 100%;
+        height: 33px;
+        padding: 6px 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--secondary-foreground);
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 20px;
+        box-sizing: border-box;
+      }
+      .native-nav-item.is-active {
+        background: rgba(10, 10, 12, 0.08);
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      #conv-parent {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        padding: 0;
+        box-sizing: border-box;
+      }
+    </style>
+    <aside id="host-left-sidebar">
+      <div data-testid="sidebar-navigation-items" id="nav-items">
+        <div class="nav-row">
+          <button type="button" data-testid="new-conversation-button" class="new-chat-capsule justify-center text-center bg-card border shadow">
+            <svg width="16" height="16"></svg><span>+ 新建会话</span>
+          </button>
+        </div>
+        <div class="nav-row">
+          <button type="button" data-testid="automations-button" class="native-nav-item">
+            <svg width="16" height="16"></svg><span class="truncate">自动化</span>
+          </button>
+        </div>
+        <div class="nav-row">
+          <button type="button" data-testid="plugins-button" aria-current="page" class="native-nav-item is-active">
+            <svg width="16" height="16"></svg><span class="truncate">插件</span>
+          </button>
+        </div>
+      </div>
+      <div id="conv-parent">
+        <div data-testid="conversation-list-sidebar">
+          <div data-testid="conversation-row-sidebar"><span>会话 A</span></div>
+        </div>
+      </div>
+    </aside>
+    <script src="${hubUrl}"></script>
+    <script>
+      (async () => {
+        const assert = (ok, m) => { if (!ok) throw new Error(m); };
+        const refNavBtn = document.querySelector('[data-testid="automations-button"]');
+        const refNavSvg = refNavBtn.querySelector('svg');
+
+        const hub = AGContextMenuHub.createContextMenuHub({
+          document,
+          window,
+          lang: 'zh-CN',
+          theme: 'light',
+          panelRescueButtonPosition: 'sidebar-panel-bar'
+        });
+        hub.start();
+
+        const verifyLeftCompactGeometry = (modeLabel) => {
+          const btn = document.getElementById('ag-panel-rescue-dock-btn');
+          assert(btn, modeLabel + ': rescue button missing');
+          const iconWrap = btn.querySelector('.ag-rescue-icon-wrap');
+          const iconSvg = btn.querySelector('.ag-rescue-icon');
+          const lbl = btn.querySelector('.ag-rescue-lbl');
+          assert(iconWrap && iconSvg && lbl, modeLabel + ': rescue inner nodes missing');
+
+          const btnCs = getComputedStyle(btn);
+          const lblCs = getComputedStyle(lbl);
+          const refCs = getComputedStyle(refNavBtn);
+
+          assert(btnCs.display === 'flex', modeLabel + ': display must be flex, got ' + btnCs.display);
+          assert(
+            (btnCs.justifyContent === 'flex-start' || btnCs.justifyContent === 'flow-start') && btnCs.justifyContent === refCs.justifyContent,
+            modeLabel + ': justifyContent must be flex-start/flow-start matching native nav item, got ' + btnCs.justifyContent
+          );
+          assert(btnCs.textAlign === 'left', modeLabel + ': button textAlign must be left, got ' + btnCs.textAlign);
+          assert(lblCs.textAlign === 'left', modeLabel + ': label textAlign must be left, got ' + lblCs.textAlign);
+          assert(lblCs.flexGrow === '0', modeLabel + ': label flexGrow must be 0, got ' + lblCs.flexGrow);
+          assert(btnCs.borderRadius === refCs.borderRadius, modeLabel + ': borderRadius must match native nav item (' + refCs.borderRadius + '), got ' + btnCs.borderRadius);
+          assert(btnCs.fontSize === refCs.fontSize, modeLabel + ': fontSize must match native nav item, got ' + btnCs.fontSize);
+          assert(Number(btnCs.fontWeight) <= 500, modeLabel + ': fontWeight must not inherit 600 capsule weight, got ' + btnCs.fontWeight);
+          assert(btnCs.borderTopWidth === '0px', modeLabel + ': border must be 0px');
+
+          const btnRect = btn.getBoundingClientRect();
+          const iconRect = iconWrap.getBoundingClientRect();
+          const svgRect = iconSvg.getBoundingClientRect();
+          const lblRect = lbl.getBoundingClientRect();
+          const refSvgRect = refNavSvg.getBoundingClientRect();
+
+          assert(btnRect.width >= 280 && btnRect.width <= 315, modeLabel + ': button width unexpected: ' + btnRect.width);
+          const iconToLabelGap = lblRect.left - iconRect.right;
+          assert(
+            iconToLabelGap >= 6 && iconToLabelGap <= 14,
+            modeLabel + ': icon-to-label gap must fall in [6, 14]px, got ' + iconToLabelGap
+          );
+          assert(
+            lblRect.width < btnRect.width * 0.55,
+            modeLabel + ': label must stay compact and not stretch across 315px sidebar, got width ' + lblRect.width + ' of ' + btnRect.width
+          );
+          assert(
+            Math.abs(svgRect.left - refSvgRect.left) <= 1.5,
+            modeLabel + ': rescue icon X (' + svgRect.left + ') must align with native nav icon X (' + refSvgRect.left + ')'
+          );
+        };
+
+        // 1. Conversation sidebar mode ("左侧会话栏" / sidebar-panel-bar) in light theme
+        verifyLeftCompactGeometry('sidebar-panel-bar/light');
+        const lightBtn = document.getElementById('ag-panel-rescue-dock-btn');
+        assert(
+          getComputedStyle(lightBtn).color === getComputedStyle(refNavBtn).color,
+          'light color must match native unselected nav item'
+        );
+
+        // 2. Dark theme parity in conversation sidebar mode
+        document.body.setAttribute('data-host-theme', 'dark');
+        hub.setTheme('dark');
+        verifyLeftCompactGeometry('sidebar-panel-bar/dark');
+        assert(
+          getComputedStyle(lightBtn).color === getComputedStyle(refNavBtn).color,
+          'dark color must match native unselected nav item'
+        );
+
+        // 3. Main sidebar navigation mode ("左侧主导航" / sidebar-nav), even if only New Chat is unselected (light & dark)
+        document.body.removeAttribute('data-host-theme');
+        hub.setTheme('light');
+        refNavBtn.classList.add('is-active');
+        refNavBtn.setAttribute('aria-current', 'page');
+        hub.setConfig({ panelRescueButtonPosition: 'sidebar-nav' });
+        verifyLeftCompactGeometry('sidebar-nav/light/all-ordinary-active');
+
+        document.body.setAttribute('data-host-theme', 'dark');
+        hub.setTheme('dark');
+        verifyLeftCompactGeometry('sidebar-nav/dark/all-ordinary-active');
+
+        hub.dispose();
+        document.body.textContent = 'PASS';
+      })().catch((e) => { document.body.textContent = 'ERR:' + (e.stack || e); });
     </script>`, 'utf8');
 
   const dom = execFileSync(browser, [

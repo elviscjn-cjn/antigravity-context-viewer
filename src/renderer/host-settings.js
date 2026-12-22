@@ -318,10 +318,43 @@ function createHostSettingsController(deps = {}) {
         background: color-mix(in srgb, #10b981 20%, transparent) !important;
       }
       .ag-ac-autoswitch-toggle {
+        appearance: none;
+        -webkit-appearance: none;
+        position: relative;
+        display: inline-block;
+        width: 36px;
+        height: 20px;
+        min-width: 36px;
+        min-height: 20px;
+        margin: 0;
+        padding: 0;
+        border-radius: 999px;
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--ag-ns-switch-off-border, rgba(255, 255, 255, 0.16));
+        background: var(--ag-ns-switch-off, rgba(255, 255, 255, 0.14));
+        cursor: pointer;
+        vertical-align: middle;
+        transition: background-color 160ms ease, box-shadow 160ms ease;
+      }
+      .ag-ac-autoswitch-toggle::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
         width: 16px;
         height: 16px;
-        accent-color: var(--ag-host-accent, var(--primary, #3274f6));
-        cursor: pointer;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+        transform: translate3d(0, 0, 0);
+        transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .ag-ac-autoswitch-toggle:checked {
+        background: var(--ag-ns-switch-on, var(--ag-host-accent, var(--primary, #3274f6)));
+        box-shadow: none;
+      }
+      .ag-ac-autoswitch-toggle:checked::after {
+        transform: translate3d(16px, 0, 0);
       }
     `;
   }
@@ -1142,8 +1175,8 @@ function createHostSettingsController(deps = {}) {
       }
       @keyframes ag-hs-page-enter {
         from {
-          opacity: 0;
-          transform: translate3d(0, 6px, 0);
+          opacity: 0.75;
+          transform: translate3d(0, 5px, 0);
         }
         to {
           opacity: 1;
@@ -1156,7 +1189,7 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_MODELS_ID}[data-ag-hs-entering="true"],
       #${PAGE_USAGE_BILLING_ID}[data-ag-hs-entering="true"],
       #${PAGE_GLOW_ID}[data-ag-hs-entering="true"] {
-        animation: ag-hs-page-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation: ag-hs-page-enter 130ms cubic-bezier(0.22, 1, 0.36, 1) both;
         will-change: opacity, transform;
       }
       @media (prefers-reduced-motion: reduce) {
@@ -1281,6 +1314,10 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] #${PAGE_GLOW_ID}:not([hidden]) {
         display: block !important;
       }
+      [${NAV_GROUP_SECTION_ATTR}="true"],
+      [${NAV_GROUP_LIST_ATTR}="true"] {
+        position: relative;
+      }
       #${NAV_GROUP_HEADER_ID} {
         display: block;
         user-select: none;
@@ -1357,7 +1394,9 @@ function createHostSettingsController(deps = {}) {
       node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.('data-ag-search-result') === 'true' ||
       node.getAttribute?.('data-ag-search-fallback-list') === 'true' ||
-      node.getAttribute?.('data-ag-glisse-svg-defs') === '1'
+      node.getAttribute?.('data-ag-glisse-svg-defs') === '1' ||
+      node.classList?.contains?.('ag-seg-hover-pill') ||
+      node.classList?.contains?.('ag-seg-active-pill')
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
@@ -1996,6 +2035,75 @@ function createHostSettingsController(deps = {}) {
     return hdr;
   }
 
+  function resolveDeepestSingleTextChild(el) {
+    if (!el) return null;
+    let cur = el;
+    let depth = 0;
+    while (cur && depth < 8) {
+      const children = Array.from(cur.children || []).filter((ch) => {
+        if (!ch) return false;
+        if (ch.hidden === true || ch.style?.display === 'none') return false;
+        const tag = String(ch.tagName || '').toUpperCase();
+        if (tag === 'SVG' || tag === 'STYLE' || tag === 'SCRIPT') return false;
+        return true;
+      });
+      if (children.length !== 1) break;
+      const onlyChild = children[0];
+      const curText = String(cur.textContent || '').replace(/\s+/g, ' ').trim();
+      const childText = String(onlyChild.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!childText || (curText && childText !== curText)) break;
+      cur = onlyChild;
+      depth += 1;
+    }
+    return cur;
+  }
+
+  function parseCssRgbColor(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+    const m = s.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i);
+    if (m) {
+      let a = 1;
+      if (m[4] !== undefined) {
+        a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+      }
+      return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: Number.isFinite(a) ? a : 1 };
+    }
+    const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      const h = hex[1];
+      if (h.length === 3) {
+        return {
+          r: parseInt(h[0] + h[0], 16),
+          g: parseInt(h[1] + h[1], 16),
+          b: parseInt(h[2] + h[2], 16),
+          a: 1
+        };
+      }
+      return {
+        r: parseInt(h.slice(0, 2), 16),
+        g: parseInt(h.slice(2, 4), 16),
+        b: parseInt(h.slice(4, 6), 16),
+        a: 1
+      };
+    }
+    return null;
+  }
+
+  function isLightHostSidebarThemeNow() {
+    try {
+      const rootEl = document?.documentElement;
+      const bodyEl = document?.body;
+      const dt = String(rootEl?.getAttribute?.('data-theme') || bodyEl?.getAttribute?.('data-theme') || '').toLowerCase();
+      if (dt === 'light') return true;
+      if (dt === 'dark') return false;
+      const cls = `${rootEl?.className || ''} ${bodyEl?.className || ''}`;
+      if (/\blight(?:-theme)?\b/i.test(cls) && !/\bdark(?:-theme)?\b/i.test(cls)) return true;
+      if (typeof getEffectiveTheme === 'function') return getEffectiveTheme() === 'light';
+    } catch { }
+    return false;
+  }
+
   function syncNavGroupHeaderStyle(headerEl, sampleHeader, anchorBtn, opts = {}) {
     if (!headerEl || !headerEl.style) return;
     const { secondaryHeader = null, sampleSection = null, sectionEl = null, sampleInnerList = null, innerListEl = null, mode = '' } = opts;
@@ -2003,34 +2111,81 @@ function createHostSettingsController(deps = {}) {
     const getCS = typeof winObj?.getComputedStyle === 'function'
       ? (el) => { try { return el ? winObj.getComputedStyle(el) : null; } catch { return null; } }
       : () => null;
+    const isLightTheme = isLightHostSidebarThemeNow();
+
+    // 读取菜单锚点按钮（或其内部文本 span）的计算字号，用于原生分组小标题字号护栏
+    const anchorTextEl = anchorBtn
+      ? (resolveDeepestSingleTextChild(anchorBtn) || anchorBtn.querySelector?.('span, div, p') || anchorBtn)
+      : null;
+    const anchorTextCs = anchorTextEl ? getCS(anchorTextEl) : null;
+    const anchorBtnCs = anchorBtn ? getCS(anchorBtn) : null;
+    const btnPx = parseFloat(anchorTextCs?.fontSize || anchorBtnCs?.fontSize || anchorBtn?.style?.fontSize || '');
 
     if (sampleHeader) {
       const sampleCls = String(sampleHeader.className || '').trim();
       const nextCls = sampleCls ? `${sampleCls} ag-cm-host-group-header` : 'ag-cm-host-group-header';
       if (headerEl.className !== nextCls) headerEl.className = nextCls;
 
-      const cs = getCS(sampleHeader);
+      // 外框盒模型间距从 sampleHeader 外层容器采样；字体与颜色优先从最深层非空单文本子元素采样
+      const boxCs = getCS(sampleHeader);
+      const textSampleEl = resolveDeepestSingleTextChild(sampleHeader) || sampleHeader;
+      const textCs = textSampleEl !== sampleHeader ? getCS(textSampleEl) : boxCs;
       const secCs = secondaryHeader && secondaryHeader !== sampleHeader ? getCS(secondaryHeader) : null;
-      const pick = (prop, fallback = '') => (cs && cs[prop]) || sampleHeader.style?.[prop] || fallback;
-      const fontFamily = pick('fontFamily');
-      const fontSize = pick('fontSize');
-      const fontWeight = pick('fontWeight');
-      const lineHeight = pick('lineHeight');
-      const letterSpacing = pick('letterSpacing');
-      const textTransform = pick('textTransform');
-      const color = pick('color');
-      const opacity = pick('opacity');
-      const paddingTop = pick('paddingTop');
-      const paddingRight = pick('paddingRight');
-      const paddingBottom = pick('paddingBottom');
-      const paddingLeft = pick('paddingLeft');
-      let marginTop = pick('marginTop');
-      const marginRight = pick('marginRight');
-      const marginBottom = pick('marginBottom');
-      const marginLeft = pick('marginLeft');
+      const pickBox = (prop, fallback = '') => (boxCs && boxCs[prop]) || sampleHeader.style?.[prop] || fallback;
+      const pickText = (prop, fallback = '') => (
+        (textCs && textCs[prop])
+        || textSampleEl?.style?.[prop]
+        || (boxCs && boxCs[prop])
+        || sampleHeader.style?.[prop]
+        || fallback
+      );
+
+      const fontFamily = pickText('fontFamily');
+      let fontSize = pickText('fontSize');
+      let fontWeight = pickText('fontWeight');
+      let lineHeight = pickText('lineHeight');
+      const letterSpacing = pickText('letterSpacing');
+      const textTransform = pickText('textTransform');
+      let color = pickText('color');
+      const opacity = pickText('opacity');
+      const paddingTop = pickBox('paddingTop');
+      const paddingRight = pickBox('paddingRight');
+      const paddingBottom = pickBox('paddingBottom');
+      const paddingLeft = pickBox('paddingLeft');
+      let marginTop = pickBox('marginTop');
+      const marginRight = pickBox('marginRight');
+      const marginBottom = pickBox('marginBottom');
+      const marginLeft = pickBox('marginLeft');
 
       if ((marginTop === '0px' || !marginTop) && secCs && secCs.marginTop && secCs.marginTop !== '0px') {
         marginTop = secCs.marginTop;
+      }
+
+      // 原生字号护栏：若采样字号为空或 >= 菜单按钮字号 - 0.5px（外/内层均未取到 text-xs），强制回退原生小标题字号
+      const sampledPx = parseFloat(fontSize);
+      if (!Number.isFinite(sampledPx) || sampledPx <= 0 || (Number.isFinite(btnPx) && btnPx > 0 && sampledPx >= btnPx - 0.5)) {
+        fontSize = '11.5px';
+        fontWeight = '500';
+        lineHeight = '1.35';
+      }
+
+      // 原生灰度护栏：若深色模式下采样颜色接近纯白高不透明，或浅色模式下缺少/过亮颜色，强制使用原生暗灰分类标题色
+      const parsedColor = parseCssRgbColor(color);
+      const parsedOpacity = parseFloat(opacity);
+      const effectiveOpacity = (Number.isFinite(parsedOpacity) ? parsedOpacity : 1) * (parsedColor ? parsedColor.a : 1);
+      const isNearPureWhite = Boolean(
+        parsedColor
+        && parsedColor.r > 220
+        && parsedColor.g > 220
+        && parsedColor.b > 220
+        && effectiveOpacity >= 0.95
+      );
+      if (!color || isNearPureWhite) {
+        color = isLightTheme
+          ? 'var(--muted-foreground, rgba(113, 113, 122, 0.85))'
+          : 'var(--muted-foreground, rgba(161, 161, 170, 0.76))';
+      } else if (isLightTheme && parsedColor && parsedColor.r < 32 && parsedColor.g < 32 && parsedColor.b < 32 && effectiveOpacity >= 0.95) {
+        color = 'var(--muted-foreground, rgba(113, 113, 122, 0.85))';
       }
 
       if (fontFamily) headerEl.style.fontFamily = fontFamily;
@@ -2052,16 +2207,17 @@ function createHostSettingsController(deps = {}) {
     } else {
       const nextCls = 'ag-cm-host-group-header';
       if (headerEl.className !== nextCls) headerEl.className = nextCls;
-      const anchorCs = getCS(anchorBtn);
-      const alignedLeft = anchorCs?.paddingLeft || anchorBtn?.style?.paddingLeft || '10px';
-      const alignedRight = anchorCs?.paddingRight || anchorBtn?.style?.paddingRight || '10px';
-      const anchorFont = anchorCs?.fontFamily || '';
+      const alignedLeft = anchorBtnCs?.paddingLeft || anchorBtn?.style?.paddingLeft || '10px';
+      const alignedRight = anchorBtnCs?.paddingRight || anchorBtn?.style?.paddingRight || '10px';
+      const anchorFont = anchorTextCs?.fontFamily || anchorBtnCs?.fontFamily || '';
       if (anchorFont) headerEl.style.fontFamily = anchorFont;
-      headerEl.style.fontSize = '11px';
+      headerEl.style.fontSize = '11.5px';
       headerEl.style.fontWeight = '500';
-      headerEl.style.lineHeight = '1.4';
+      headerEl.style.lineHeight = '1.35';
       headerEl.style.letterSpacing = '0.02em';
-      headerEl.style.color = 'var(--muted-foreground, var(--secondary-foreground, rgba(161, 161, 170, 0.85)))';
+      headerEl.style.color = isLightTheme
+        ? 'var(--muted-foreground, rgba(113, 113, 122, 0.85))'
+        : 'var(--muted-foreground, rgba(161, 161, 170, 0.76))';
       headerEl.style.paddingTop = mode === 'legacy-multi-group' ? '2px' : '6px';
       headerEl.style.paddingBottom = '4px';
       headerEl.style.paddingLeft = alignedLeft;
@@ -2390,7 +2546,9 @@ function createHostSettingsController(deps = {}) {
       const scope = activeSidebar || activeModal || activeNavList;
       const nativeBtns = getNavButtons(scope);
       const anchor = preferredAnchorBtn || findBrowserAnchorButton(activeNavList, null) || nativeBtns[0] || null;
-      const pluginBtns = [navButtonEl, compactNavButtonEl, accountsNavButtonEl, modelsNavButtonEl, billingNav, glowNavButtonEl].filter(Boolean);
+      // 仅同步插件菜单按钮的字体字号，绝不污染 navGroupHeaderEl
+      const pluginBtns = [navButtonEl, compactNavButtonEl, accountsNavButtonEl, modelsNavButtonEl, billingNav, glowNavButtonEl]
+        .filter((btn) => Boolean(btn) && btn !== navGroupHeaderEl);
       if (!pluginBtns.length) return;
       if (typeof navAlign?.alignHostSettingsNavTypography === 'function') {
         const picked = typeof navAlign.pickUnselectedNativeNavRef === 'function'
@@ -3085,7 +3243,6 @@ function createHostSettingsController(deps = {}) {
       if (typeof pageEl.scrollTop === 'number') pageEl.scrollTop = stableTop;
       if (paneHasScroll && activeContentPane) activeContentPane.scrollTop = stablePaneTop;
       savedPageScrollTop = stableTop;
-      triggerPageEnterTransition(pageEl, `settings:subpage:${activeSettingsSubpage}`);
       scheduleSubpageRender();
       try { onHostPageActivated?.({ section: null, page: 'settings', subpage: activeSettingsSubpage }); } catch { }
       return true;
@@ -3545,6 +3702,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       compactPageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(compactPageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) compactPageShadow.appendChild(kid);
@@ -3619,6 +3777,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       accountsPageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(accountsPageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) accountsPageShadow.appendChild(kid);
@@ -4827,6 +4986,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       modelsPageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(modelsPageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) modelsPageShadow.appendChild(kid);
@@ -4906,6 +5066,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       glowPageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(glowPageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) glowPageShadow.appendChild(kid);
@@ -4945,6 +5106,11 @@ function createHostSettingsController(deps = {}) {
     if (backHubBtn && !backHubBtn.__agCgBackBound) {
       backHubBtn.__agCgBackBound = true;
       backHubBtn.addEventListener?.('click', () => { backToSettingsHub(); });
+    }
+    if (typeof enhanceRangeSliders === 'function') {
+      try { enhanceRangeSliders(uiTarget); } catch { }
+    } else if (typeof globalThis?.enhanceRangeSliders === 'function') {
+      try { globalThis.enhanceRangeSliders(uiTarget); } catch { }
     }
 
     glowPageEl = wrap;
@@ -5021,6 +5187,7 @@ function createHostSettingsController(deps = {}) {
       const containerWrap = document.createElement('div');
       containerWrap.innerHTML = htmlText;
       pageShadow.appendChild(styleEl);
+      if (typeof ensureUiFeedbackStyles === 'function') ensureUiFeedbackStyles(pageShadow);
       const kids = Array.from(containerWrap.children || []);
       if (kids.length > 0) {
         for (const kid of kids) pageShadow.appendChild(kid);
@@ -5057,8 +5224,7 @@ function createHostSettingsController(deps = {}) {
         },
         onAction: (actionName, payload) => {
           if (typeof onNativeAction === 'function') {
-            onNativeAction(actionName, payload);
-            return;
+            return onNativeAction(actionName, payload);
           }
           if (actionName === 'checkUpdate') void onCheckUpdate('host-settings');
           else if (actionName === 'applyUpdate') void onApplyUpdate('host-settings');
@@ -5071,6 +5237,11 @@ function createHostSettingsController(deps = {}) {
           else if (actionName === 'copyDiag' && typeof onCopyDiagnostics === 'function') void onCopyDiagnostics();
         }
       });
+    }
+    if (typeof enhanceRangeSliders === 'function') {
+      try { enhanceRangeSliders(uiTarget); } catch { }
+    } else if (typeof globalThis?.enhanceRangeSliders === 'function') {
+      try { globalThis.enhanceRangeSliders(uiTarget); } catch { }
     }
 
     return wrap;
@@ -5251,9 +5422,12 @@ function createHostSettingsController(deps = {}) {
     else if (stage === 'downloading') detailText = t('update.downloading');
     else if (stage === 'downloaded') detailText = t('update.doneLiveSynced', { ver: targetVer });
     else if (stage === 'pending_restart') {
-      detailText = snap.hostSupportsRestart
-        ? t('update.doneDisk', { ver: targetVer })
-        : `${t('update.doneDisk', { ver: targetVer })} ${t('client.restart.hostNotSupported')}`;
+      const pendingKey = upd.deferredOnExit
+        ? 'update.doneDeferredExit'
+        : (upd.nativePluginUpdated ? 'update.nativeUpdatedRestart' : 'update.doneDisk');
+      detailText = (snap.hostSupportsRestart || upd.nativePluginUpdated)
+        ? t(pendingKey, { ver: targetVer })
+        : `${t(pendingKey, { ver: targetVer })} ${t('client.restart.hostNotSupported')}`;
     } else if (stage === 'active') detailText = t('update.doneHotFull', { ver: targetVer });
     else if (stage === 'error') detailText = t('update.failStatus', { err: snap.errorText || t('msg.unknownErr') });
     else if (stage === 'latest') detailText = t('update.latestBody', { ver: frontendVer });
@@ -5262,8 +5436,13 @@ function createHostSettingsController(deps = {}) {
 
     const btnCheck = findElInPage('ag-hs-btn-check-update');
     if (btnCheck) {
-      btnCheck.disabled = stage === 'checking' || stage === 'downloading';
-      btnCheck.textContent = stage === 'checking' ? t('update.checkingTitle') : t('hostSettings.btn.check');
+      const isChecking = stage === 'checking';
+      btnCheck.disabled = isChecking || stage === 'downloading';
+      btnCheck.classList?.toggle?.('is-busy', isChecking);
+      const nextLabel = isChecking ? t('update.checkingTitle') : t('hostSettings.btn.check');
+      const btnCheckLabel = findElInPage('ag-hs-btn-check-update-label');
+      if (btnCheckLabel) btnCheckLabel.textContent = nextLabel;
+      else btnCheck.textContent = nextLabel;
     }
     const btnApply = findElInPage('ag-hs-btn-apply-update');
     if (btnApply) {
@@ -6727,6 +6906,13 @@ function createHostSettingsController(deps = {}) {
         insertBeforeNode: groupPlan.insertBeforeNode,
         insertAfterNode: groupPlan.insertAfterNode
       });
+      const navGliderHost = navGroupListEl || navGroupSectionEl;
+      const attachNavGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+        || globalThis?.attachMagneticSegmentedGlider
+        || null;
+      if (navGliderHost && attachNavGlider) {
+        try { attachNavGlider(navGliderHost, '.ag-cm-host-nav-item', { activePill: false, prependPill: true }); } catch { }
+      }
     } else {
       if (navGroupListEl) {
         try { navGroupListEl.remove?.(); } catch { }

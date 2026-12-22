@@ -1287,7 +1287,7 @@ function _computeHostThemeSurfaceTokensUncached(args) {
   const elevated = pickReadableSurface(elevatedRaw, card);
   // Dedicated opaque popover and inner row surfaces for floating menus/pickers
   const popoverRaw = paper
-    ? (isNeutralNearWhite ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.18))
+    ? (bgChroma <= 4 ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.18))
     : (isMidDarkTrap
       ? interpolateHex(effectiveBg, '#000000', 0.14)
       : interpolateHex(card, '#ffffff', bgRelLum < 0.01 ? 0.07 : 0.045));
@@ -4056,15 +4056,19 @@ function applyTheme(opts = {}) {
     beginInstantThemeSwitchFrame();
   }
   const btns = [el('theme-toggle'), el('theme-toggle-tokens')].filter(Boolean);
+  const THEME_ICON_AUTO_LIGHT = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"></circle><path d="M8 2.5v11"></path><path d="M8 5.2l2.8 2.8M8 8.2l2.2 2.2"></path></svg>';
+  const THEME_ICON_AUTO_DARK = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"></circle><path d="M8 2.5v11"></path><path d="M8 5.2L5.2 8M8 8.2l-2.2 2.2"></path></svg>';
+  const THEME_ICON_SUN = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.2"></circle><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.15 1.15M11.25 11.25l1.15 1.15M12.4 3.6l-1.15 1.15M4.75 11.25 3.6 12.4"></path></svg>';
+  const THEME_ICON_MOON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a5.6 5.6 0 1 0 7.3 7.3Z"></path></svg>';
   btns.forEach(btn => {
     if (currentThemeMode === 'auto') {
-      btn.textContent = isLight ? '🌗' : '🌓';
+      btn.innerHTML = isLight ? THEME_ICON_AUTO_LIGHT : THEME_ICON_AUTO_DARK;
       btn.title = t('theme.autoTitle', { mode: isLight ? t('theme.light') : t('theme.dark') });
     } else if (currentThemeMode === 'light') {
-      btn.textContent = '☀️';
+      btn.innerHTML = THEME_ICON_SUN;
       btn.title = t('theme.lightTitle');
     } else {
-      btn.textContent = '🌙';
+      btn.innerHTML = THEME_ICON_MOON;
       btn.title = t('theme.darkTitle');
     }
   });
@@ -4161,14 +4165,15 @@ function applyTheme(opts = {}) {
   cancelDeferredThemeSubQueues();
   deferredThemeSeq += 1;
   // Step 2: Update accent contrast tokens against freshly computed surface tokens (zero post-write style recalc)
+  const needsFanout = Boolean(tokenChanged || surfaceSync.changed || themeChanged || pendingThemeFanout || opts?.forceFanout);
   syncHostAccentCssVar({
-    force: Boolean(tokenChanged || themeChanged || pendingThemeFanout),
+    force: needsFanout,
     _precomputedAccent: preAccentHex,
     _surfaceTokens: surfaceSync,
     _awaitingHostPolarityFlip: awaitingHostFlip
   });
   // Step 3: Single-source-of-truth fanout to all child hosts & controllers
-  const hadPendingFanout = Boolean(pendingThemeFanout || pendingObserverCommitAfterTransition || pendingPaletteEventDetail);
+  const hadPendingFanout = Boolean(pendingThemeFanout || pendingObserverCommitAfterTransition || pendingPaletteEventDetail || opts?.forceFanout);
   pendingThemeFanout = false;
   pendingObserverCommitAfterTransition = false;
   pendingPaletteEventDetail = null;
@@ -4530,11 +4535,19 @@ let overlayMediaCleanup = null;
 const overlaySyncTimers = [];
 try {
   if (typeof MutationObserver !== 'undefined' && document.body) {
-    const stripTransientThemeClasses = (cls) => String(cls || '').replace(/\bag-theme-switching\b/g, '').replace(/\s+/g, ' ').trim();
+    const stripInternalThemeObserverClasses = (rawClassName) => String(rawClassName || '')
+      .split(/\s+/)
+      .filter((cls) => cls
+        && cls !== 'ag-theme-switching'
+        && !cls.startsWith('ag-dynbg-')
+        && cls !== 'ag-page-hidden'
+        && cls !== 'agp-b-dragging'
+        && cls !== 'ag-mp-native-probing')
+      .join(' ');
     const readHostThemeAttrSig = () => {
       const de = document.documentElement;
       const bd = document.body;
-      return `${stripTransientThemeClasses(de?.className)}|${de?.getAttribute?.('data-theme') || ''}|${de?.getAttribute?.('data-agy-theme') || ''}|${stripTransientThemeClasses(bd?.className)}|${bd?.getAttribute?.('data-theme') || ''}|${bd?.getAttribute?.('data-agy-theme') || ''}`;
+      return `${stripInternalThemeObserverClasses(de?.className)}|${de?.getAttribute?.('data-theme') || ''}|${de?.getAttribute?.('data-agy-theme') || ''}|${stripInternalThemeObserverClasses(bd?.className)}|${bd?.getAttribute?.('data-theme') || ''}|${bd?.getAttribute?.('data-agy-theme') || ''}`;
     };
     lastObservedHostThemeSig = readHostThemeAttrSig();
     let lastObservedDynBgActive = Boolean(document.documentElement?.classList?.contains?.('ag-dynbg-active'));

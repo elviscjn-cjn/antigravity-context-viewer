@@ -3,6 +3,209 @@
 // =========================================================================
 (function (rootScope) {
   const FULL_PANEL_STORAGE_KEY = 'ag_full_panel_layout_v1';
+
+  /**
+   * Compute safe screen-space clamping bounds and fixed-position containing-block
+   * origin for floating tooltips inside Full Session Panel (including Shadow DOM
+   * hosts with `overflow: hidden` such as `:host([data-dock="page"])`, aux panes,
+   * docked panels, and transformed/contained ancestors).
+   */
+  function resolveFspTipBounds(tipEl, anchorEl, pad = 8) {
+    const p = Number.isFinite(pad) ? pad : 8;
+    const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+    const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 800;
+    let left = 0;
+    let top = 0;
+    let right = vw;
+    let bottom = vh;
+    let originX = 0;
+    let originY = 0;
+
+    const isOverflowClipping = (cs) => {
+      if (!cs) return false;
+      const ox = String(cs.overflowX || cs.overflow || '').toLowerCase();
+      const oy = String(cs.overflowY || cs.overflow || '').toLowerCase();
+      return /(hidden|clip|scroll|auto)/.test(ox) || /(hidden|clip|scroll|auto)/.test(oy);
+    };
+    const isFixedContainingBlock = (cs) => {
+      if (!cs) return false;
+      const tr = String(cs.transform || 'none');
+      if (tr && tr !== 'none') return true;
+      const fl = String(cs.filter || 'none');
+      if (fl && fl !== 'none') return true;
+      const bf = String(cs.backdropFilter || cs.webkitBackdropFilter || 'none');
+      if (bf && bf !== 'none') return true;
+      const persp = String(cs.perspective || 'none');
+      if (persp && persp !== 'none') return true;
+      const ct = String(cs.contain || 'none');
+      if (/(paint|layout|strict|content)/.test(ct)) return true;
+      const wc = String(cs.willChange || '');
+      if (/\b(transform|filter|perspective|backdrop-filter)\b/.test(wc)) return true;
+      return false;
+    };
+    const intersectRect = (r) => {
+      if (!r || !(r.width > 40 && r.height > 40)) return;
+      const nl = Math.max(left, r.left);
+      const nt = Math.max(top, r.top);
+      const nr = Math.min(right, r.right);
+      const nb = Math.min(bottom, r.bottom);
+      if (nr - nl >= 120 && nb - nt >= 80) {
+        left = nl;
+        top = nt;
+        right = nr;
+        bottom = nb;
+      }
+    };
+
+    try {
+      const refEl = tipEl || anchorEl;
+      const rootNode = refEl && typeof refEl.getRootNode === 'function' ? refEl.getRootNode() : null;
+      const hostEl = rootNode && rootNode.host ? rootNode.host : null;
+      const winObj = typeof window !== 'undefined' ? window : null;
+
+      let cur = tipEl && tipEl.parentNode ? tipEl.parentNode : (anchorEl && anchorEl.parentNode ? anchorEl.parentNode : null);
+      if (cur && cur.nodeType === 11 && cur.host) cur = cur.host;
+      let depth = 0;
+      let foundCb = false;
+      while (cur && cur.nodeType === 1 && depth < 14) {
+        if (typeof document !== 'undefined' && (cur === document.body || cur === document.documentElement)) break;
+        const cs = winObj && typeof winObj.getComputedStyle === 'function' ? winObj.getComputedStyle(cur) : null;
+        const r = typeof cur.getBoundingClientRect === 'function' ? cur.getBoundingClientRect() : null;
+        if (!foundCb && isFixedContainingBlock(cs) && r) {
+          const bl = parseFloat(cs.borderLeftWidth) || 0;
+          const bt = parseFloat(cs.borderTopWidth) || 0;
+          originX = r.left + bl;
+          originY = r.top + bt;
+          foundCb = true;
+        }
+        const dockAttr = typeof cur.getAttribute === 'function' ? cur.getAttribute('data-dock') : '';
+        const isDockedHost = cur === hostEl && (dockAttr === 'page' || dockAttr === 'aux');
+        if (r && (isOverflowClipping(cs) || isDockedHost)) {
+          intersectRect(r);
+        }
+        let next = cur.parentNode;
+        if (next && next.nodeType === 11 && next.host) next = next.host;
+        cur = next;
+        depth += 1;
+      }
+
+      if (rootNode && typeof rootNode.getElementById === 'function') {
+        const panelEl = rootNode.getElementById('panel');
+        if (panelEl && panelEl.getAttribute('data-panel-docked') === 'true' && typeof panelEl.getBoundingClientRect === 'function') {
+          const pr = panelEl.getBoundingClientRect();
+          const pcs = winObj && typeof winObj.getComputedStyle === 'function' ? winObj.getComputedStyle(panelEl) : null;
+          const hostDock = hostEl && typeof hostEl.getAttribute === 'function' ? hostEl.getAttribute('data-dock') : '';
+          if (pr && pr.width > 40 && pr.height > 40 && (isOverflowClipping(pcs) || hostDock === 'page')) {
+            intersectRect(pr);
+          }
+        }
+      }
+    } catch { }
+
+    const minX = Math.round(left + p);
+    const maxX = Math.max(minX + 1, Math.round(right - p));
+    const minY = Math.round(top + p);
+    const maxY = Math.max(minY + 1, Math.round(bottom - p));
+    return {
+      left,
+      top,
+      right,
+      bottom,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      availW: Math.max(120, maxX - minX),
+      availH: Math.max(60, maxY - minY),
+      originX,
+      originY
+    };
+  }
+
+  /**
+   * Position a `position: fixed; left: 0; top: 0` floating tooltip inside safe
+   * viewport/host bounds without clipping on any edge, adapting `maxWidth` on
+   * narrow containers and compensating for fixed containing-block offsets.
+   */
+  function applyFspFixedTipPosition(tipEl, opts = {}) {
+    if (!tipEl) return null;
+    const pad = Number.isFinite(opts.pad) ? opts.pad : 8;
+    const bounds = resolveFspTipBounds(tipEl, opts.anchorEl || null, pad);
+    const maxAllowedW = opts.maxWidthCap ? Math.min(opts.maxWidthCap, bounds.availW) : bounds.availW;
+    tipEl.style.maxWidth = `${Math.max(120, Math.floor(maxAllowedW))}px`;
+
+    const clampVal = (v, lo, hi) => (v < lo ? lo : (v > hi ? hi : v));
+    const measuredRect = typeof tipEl.getBoundingClientRect === 'function' ? tipEl.getBoundingClientRect() : null;
+    const w = Math.min(bounds.availW, Math.max(1, tipEl.offsetWidth || (measuredRect && measuredRect.width) || opts.fallbackW || 244));
+    const h = Math.max(1, tipEl.offsetHeight || (measuredRect && measuredRect.height) || opts.fallbackH || 120);
+    const hiX = Math.max(bounds.minX, bounds.maxX - w);
+    const hiY = Math.max(bounds.minY, bounds.maxY - h);
+
+    let screenX = bounds.minX;
+    let screenY = bounds.minY;
+
+    if (opts.mode === 'anchor-center' && opts.rect) {
+      const gapY = Number.isFinite(opts.gapY) ? opts.gapY : 10;
+      const cx = Number.isFinite(opts.clientX) ? opts.clientX : (opts.rect.left + (opts.rect.width || 0) / 2);
+      screenX = clampVal(cx - w / 2, bounds.minX, hiX);
+      screenY = opts.rect.top - h - gapY;
+      if (screenY < bounds.minY) {
+        const belowY = opts.rect.bottom + gapY;
+        const spaceAbove = opts.rect.top - bounds.minY;
+        const spaceBelow = bounds.maxY - opts.rect.bottom;
+        if (belowY + h <= bounds.maxY || spaceBelow >= spaceAbove) {
+          screenY = belowY;
+        }
+      }
+      screenY = clampVal(screenY, bounds.minY, hiY);
+    } else {
+      const gapX = Number.isFinite(opts.gapX) ? opts.gapX : 12;
+      const gapY = Number.isFinite(opts.gapY) ? opts.gapY : 12;
+      const cx = Number.isFinite(opts.clientX) ? opts.clientX : bounds.minX;
+      const cy = Number.isFinite(opts.clientY) ? opts.clientY : bounds.minY;
+      screenX = cx + gapX;
+      if (screenX + w > bounds.maxX) {
+        const leftCandidate = cx - w - gapX;
+        const spaceRight = bounds.maxX - cx;
+        const spaceLeft = cx - bounds.minX;
+        if (leftCandidate >= bounds.minX || spaceLeft > spaceRight) {
+          screenX = leftCandidate;
+        }
+      }
+      screenX = clampVal(screenX, bounds.minX, hiX);
+
+      if (opts.preferAbove) {
+        const baseTopY = Number.isFinite(opts.baseTopY) ? opts.baseTopY : (cy - 10);
+        screenY = baseTopY - h;
+        if (screenY < bounds.minY) {
+          const belowY = cy + (Number.isFinite(opts.belowGapY) ? opts.belowGapY : 14);
+          const spaceAbove = baseTopY - bounds.minY;
+          const spaceBelow = bounds.maxY - cy;
+          if (belowY + h <= bounds.maxY || spaceBelow >= spaceAbove) {
+            screenY = belowY;
+          }
+        }
+      } else {
+        screenY = cy + gapY;
+        if (screenY + h > bounds.maxY) {
+          const aboveCandidate = cy - h - gapY;
+          const spaceBelow = bounds.maxY - cy;
+          const spaceAbove = cy - bounds.minY;
+          if (aboveCandidate >= bounds.minY || spaceAbove > spaceBelow) {
+            screenY = aboveCandidate;
+          }
+        }
+      }
+      screenY = clampVal(screenY, bounds.minY, hiY);
+    }
+
+    const tx = Math.round(screenX - bounds.originX);
+    const ty = Math.round(screenY - bounds.originY);
+    tipEl.style.transform = `translate3d(${tx}px,${ty}px,0)`;
+    return { x: screenX, y: screenY, tx, ty, w, h, bounds };
+  }
+  rootScope.__AGFspResolveTipBounds = resolveFspTipBounds;
+  rootScope.__AGFspPlaceFixedTip = applyFspFixedTipPosition;
   const FSP_GAP = 10;
   const FSP_ROW_H = 19;
   const FSP_STRIP_H = 44;
@@ -393,7 +596,20 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+@keyframes fsp-instant-reveal {
+  from { opacity: 0.82; }
+  to { opacity: 1; }
+}
+#fsp-root.fsp-instant-reveal {
+  animation: fsp-instant-reveal 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity;
+}
+#fsp-root:not(.fsp-measuring) .fsp-card[data-fsp-offscreen="true"]:not(.fsp-dragging):not(.fsp-resizing):not(.fsp-fs) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 230px;
+}
 @media (prefers-reduced-motion: reduce) {
+  #fsp-root.fsp-instant-reveal,
   #fsp-root .fsp-pbtn,
   #fsp-root .fsp-cbtn,
   #fsp-root .fsp-gbtn,
@@ -1403,6 +1619,7 @@
       disposed: false,
       ledger: null,
       ledgerSig: '',
+      dataRev: 0,
       presetId: 'panorama',
       modified: false,
       forceGrid: false,
@@ -1445,6 +1662,15 @@
       roWidthHistory: [],
       roOscLock: null,
       layoutSeq: 0,
+      lastFullLayoutFrameTs: 0,
+      lastAppliedContentW: null,
+      lastAppliedAvailH: null,
+      lastAppliedDataRev: -1,
+      lastAppliedPresetId: '',
+      lastAppliedDrawerOpen: null,
+      lastAppliedCardsCfgSig: '',
+      lastAppliedLayoutRes: null,
+      lastSnapTablesKey: '',
       roTriggeredLayoutCount: 0,
       openSummaryId: null,
       fsId: null,
@@ -3918,7 +4144,7 @@
           const nameTxt = escHtml(x.name);
           const scopeTag = x.scope ? `<span class="fsp-inj-scope">${escHtml(x.scope)}</span>` : '';
           if (x.itemId) {
-            return `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true">📄</span>${nameTxt}${scopeTag}</span>`;
+            return `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h5.2L12.5 5.3V13a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"></path><path d="M9 2v3.5h3.5"></path></svg></span>${nameTxt}${scopeTag}</span>`;
           }
           return `${nameTxt}${scopeTag}`;
         };
@@ -4970,7 +5196,9 @@
         return;
       }
       if (payload.sel != null) {
-        applyAction(`req:${payload.sel}`, { openDrawer: false });
+        st._lastProtoActionKey = `req:${payload.sel}`;
+        st._lastProtoActionTs = Date.now();
+        applyAction(`req:${payload.sel}`, { openDrawer: true });
         return;
       }
       if (payload.file) {
@@ -5525,8 +5753,12 @@
 
       html += buildRzHandles(id, cardMode);
       e.innerHTML = html;
-      // 驱动分段胶囊滑块底块 GPU translate3d 平滑过渡
+      // 驱动分段胶囊滑块底块 GPU translate3d 平滑过渡与指针悬停追随
+      const attachFspGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
+        || globalThis?.attachMagneticSegmentedGlider
+        || null;
       e.querySelectorAll('.fsp-vseg').forEach((seg) => {
+        if (attachFspGlider) attachFspGlider(seg, 'button', { activePill: false });
         const actBtn = seg.querySelector('button.fsp-on');
         if (!actBtn || typeof actBtn.offsetLeft !== 'number' || actBtn.offsetWidth <= 0) return;
         let ind = seg.querySelector('.fsp-vseg-ind');
@@ -5541,6 +5773,9 @@
           ind.style.transform = `translate3d(${actBtn.offsetLeft}px, 0, 0)`;
         }
       });
+      if (attachFspGlider) {
+        e.querySelectorAll('.fsp-tabs').forEach((tabsEl) => attachFspGlider(tabsEl, 'button'));
+      }
       st.canvasListDirty = true;
       e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
     }
@@ -5750,12 +5985,11 @@
       const anchorX = localCvLeft + X;
       const anchorY = localCvTop + Y;
 
-      const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : rootW;
-      const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : rootH;
-      const visLeftLocal = Math.max(6, Math.round(-rootRect.left + 8));
-      const visRightLocal = Math.min(rootW - 6, Math.round(vw - rootRect.left - 8));
-      const visTopLocal = Math.max(4, Math.round(-rootRect.top + 6));
-      const visBottomLocal = Math.min(rootH - 4, Math.round(vh - rootRect.top - 8));
+      const bounds = resolveFspTipBounds(getPanelEl() || root, cv, 8);
+      const visLeftLocal = Math.max(6, Math.round(bounds.minX - rootRect.left));
+      const visRightLocal = Math.min(rootW - 6, Math.round(bounds.maxX - rootRect.left));
+      const visTopLocal = Math.max(4, Math.round(bounds.minY - rootRect.top));
+      const visBottomLocal = Math.min(rootH - 4, Math.round(bounds.maxY - rootRect.top));
       const maxLeftLocal = Math.max(visLeftLocal, visRightLocal - tipW);
       const maxTopLocal = Math.max(visTopLocal, visBottomLocal - tipH);
 
@@ -9686,6 +9920,7 @@
 
       const measured = [];
       let culledCount = 0;
+      const protoResizeQueue = [];
       const protoResizeIds = new Set();
       for (const cv of canvases) {
         const protoCardEl = cv.closest ? cv.closest('[data-fsp-proto="1"]:not(.fsp-sum)') : null;
@@ -9694,15 +9929,20 @@
           const cid = protoCardEl.getAttribute('data-fsp-id');
           if (cid && st.protoHandles[cid] && !st.lazyPendingBoxes[cid] && !protoResizeIds.has(cid) && isCardNearScrollViewport(cid, 80)) {
             const cRect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : null;
+            const hasCRectBounds = Boolean(cRect && ((cRect.height > 0) || (cRect.top !== 0) || (cRect.bottom !== 0)));
+            if (canCull && st.isLiveResizing && hasCRectBounds && (cRect.bottom < visTop - 48 || cRect.top > visBottom + 48)) {
+              culledCount += 1;
+              continue;
+            }
             const crw = Math.round((cRect && cRect.width) || cv.clientWidth || 0);
             if (crw > 0 && Math.abs((cv.width || 0) - Math.round(crw * dpr)) > 2) {
               protoResizeIds.add(cid);
               const bx = st.lastBoxes[cid];
-              try {
-                if (typeof st.protoHandles[cid].resize === 'function') {
-                  st.protoHandles[cid].resize(bx ? bx.w : protoCardEl.clientWidth, bx ? bx.h : protoCardEl.clientHeight);
-                }
-              } catch { }
+              protoResizeQueue.push({
+                cid,
+                w: bx ? bx.w : protoCardEl.clientWidth,
+                h: bx ? bx.h : protoCardEl.clientHeight
+              });
             }
           }
           continue;
@@ -9718,6 +9958,13 @@
           continue;
         }
         measured.push({ cv, rw, rh });
+      }
+      for (const item of protoResizeQueue) {
+        try {
+          if (typeof st.protoHandles[item.cid]?.resize === 'function') {
+            st.protoHandles[item.cid].resize(item.w, item.h);
+          }
+        } catch { }
       }
       _currentDrawTipShown = false;
       for (const item of measured) {
@@ -10840,7 +11087,7 @@
                 cells: [
                   escHtml(x.kind),
                   x.itemId
-                    ? `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true">📄</span>${escHtml(x.name)}${x.scope ? `<span class="fsp-inj-scope">${escHtml(x.scope)}</span>` : ''}</span>`
+                    ? `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h5.2L12.5 5.3V13a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"></path><path d="M9 2v3.5h3.5"></path></svg></span>${escHtml(x.name)}${x.scope ? `<span class="fsp-inj-scope">${escHtml(x.scope)}</span>` : ''}</span>`
                     : escHtml(x.name),
                   formatTokK(x.tokens)
                 ],
@@ -11540,6 +11787,12 @@
 
       const existIdx = st.chain.findIndex((x) => x.k === k && x.v === v && x.filePath === selection.filePath);
       if (existIdx >= 0 && !fromSearch) {
+        if (!st.drawerOpen && (openDrawer === true || (FSP_RANK_MAP[k] || 1) >= 2)) {
+          st.chain = st.chain.slice(0, existIdx + 1);
+          st.drawerOpen = true;
+          notifyChanged();
+          return;
+        }
         if (existIdx === st.chain.length - 1 && !fromDrawer) {
           st.chain.pop();
           if (!st.chain.length && !st.winScope) { st.drawerOpen = false; st.isolate = false; }
@@ -11781,6 +12034,35 @@
       }
       const availH = Math.max(320, panelH - overheadH);
 
+      const nowLayoutTs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? performance.now()
+        : Date.now();
+      const panHKeys = Object.keys(st.panCardH || {});
+      const panColKeys = Object.keys(st.panColShares || {});
+      const panSig = (panHKeys.length ? panHKeys.map((k) => `${k}:${st.panCardH[k]}`).join(',') : '')
+        + '|'
+        + (panColKeys.length ? panColKeys.map((k) => `${k}:${Array.isArray(st.panColShares[k]) ? st.panColShares[k].join('/') : ''}`).join(',') : '');
+      const cardViewsSig = Object.keys(st.cardViews || {}).map((k) => `${k}:${st.cardViews[k]}`).join(',');
+      const dimFocusSig = Object.keys(st.dimFocus || {}).map((k) => `${k}:${st.dimFocus[k]}`).join(',');
+      const tabsSig = Object.keys(st.tabs || {}).map((k) => `${k}:${st.tabs[k]}`).join(',');
+      const cardsCfgLayoutSig = `${st.cardsCfg.map((c) => `${c.id}:${c.vis ? 1 : 0}:${c.span24 || 0}:${c.customH || 0}`).join(',')}|${panSig}|${st.forceGrid ? 1 : 0}|${st.fsId || ''}|${st.openSummaryId || ''}|${st.themePaletteRev}|${isLightTheme() ? 1 : 0}|${isRtl() ? 1 : 0}|${st.viewRev}|${st.fv}|${st.sv}|${st.spotlight ? 1 : 0}|${st.selReqNum ?? ''}|${st.traceWinSec}|${st.agentPalette || ''}|${(st.ctxDrillPath || []).join('/')}|${cardViewsSig}|${dimFocusSig}|${tabsSig}|${getLang()}`;
+      if (
+        !forceContent
+        && !_repass
+        && !isLightResize
+        && st.lastAppliedLayoutRes
+        && st.lastFullLayoutFrameTs > 0
+        && (nowLayoutTs - st.lastFullLayoutFrameTs) < 24
+        && st.lastAppliedContentW === contentW
+        && st.lastAppliedAvailH === availH
+        && st.lastAppliedDataRev === st.dataRev
+        && st.lastAppliedPresetId === st.presetId
+        && st.lastAppliedDrawerOpen === st.drawerOpen
+        && st.lastAppliedCardsCfgSig === cardsCfgLayoutSig
+      ) {
+        return st.lastAppliedLayoutRes;
+      }
+
       const ld = getLedger();
       const agentCfg = st.cardsCfg.find((c) => c.id === 'agent-collab');
       const explicitAgentVis = Boolean(st.modified && agentCfg?.vis);
@@ -11867,6 +12149,15 @@
         && Object.keys(res.boxes).length >= 7
       );
       if (canLazyMount) ensureThemeCardObserver();
+      const deferOffscreen = Boolean(opts && opts.deferOffscreen === true && !forceContent && !isLightResize && typeof requestAnimationFrame === 'function');
+      if (st.deferredOffscreenRafId) {
+        try {
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(st.deferredOffscreenRafId);
+        } catch { }
+        st.deferredOffscreenRafId = 0;
+      }
+      const deferredOffscreenEntries = [];
+      let paintedPrimaryCount = 0;
       for (const [id, box] of Object.entries(res.boxes)) {
         const elCard = ensureCardEl(id);
         used.add(id);
@@ -11878,6 +12169,27 @@
           elCard.style.width = `${box.w}px`;
           elCard.style.height = `${box.h}px`;
           elCard.style.containIntrinsicSize = `${Math.round(box.w)}px ${Math.round(box.h)}px`;
+        }
+        const isOffscreenCard = Boolean(!st.fsId && !st.isLiveResizing && Number(box.y) > 640);
+        if (isOffscreenCard) {
+          if (elCard.getAttribute('data-fsp-offscreen') !== 'true') {
+            elCard.setAttribute('data-fsp-offscreen', 'true');
+          }
+          const intrinsicH = Math.max(160, Math.round(Number(box.h) || 230));
+          const intrinsicCss = `auto ${intrinsicH}px`;
+          if (elCard.style.containIntrinsicSize !== intrinsicCss) {
+            elCard.style.containIntrinsicSize = intrinsicCss;
+          }
+        } else {
+          const hasOffscreenAttr = typeof elCard.hasAttribute === 'function'
+            ? elCard.hasAttribute('data-fsp-offscreen')
+            : (typeof elCard.getAttribute === 'function' && elCard.getAttribute('data-fsp-offscreen') != null);
+          if (hasOffscreenAttr) {
+            elCard.removeAttribute?.('data-fsp-offscreen');
+          }
+          if (elCard.style.containIntrinsicSize) {
+            elCard.style.containIntrinsicSize = '';
+          }
         }
         if (elCard.style.display !== '') elCard.style.display = '';
         const nearViewport = !canLazyMount
@@ -11910,16 +12222,48 @@
         }
         if (forceContent) elCard._fspKey = '';
         // 轻量化拖拽帧仅在档位切换、卡模式变化或首次渲染时重绘卡内 HTML，平滑跟宽时仅同步原装卡尺寸与画布缓冲
-        if (!isLightResize || tierChanged || !elCard._fspKey || elCard._fspLastMode !== box.mode) {
+        const shouldDeferThisCard = Boolean(
+          deferOffscreen
+          && isOffscreenCard
+          && paintedPrimaryCount >= 4
+        );
+        if (shouldDeferThisCard) {
+          deferredOffscreenEntries.push({ id, box, elCard });
+        } else if (!isLightResize || !elCard._fspKey) {
           elCard._fspLastMode = box.mode;
           paintCard(id, box);
-        } else if (st.protoHandles[id] && typeof st.protoHandles[id].resize === 'function') {
+          paintedPrimaryCount += 1;
+        } else if (!isLightResize && st.protoHandles[id] && typeof st.protoHandles[id].resize === 'function') {
           try { st.protoHandles[id].resize(box.w, box.h); } catch { }
+          paintedPrimaryCount += 1;
+        } else {
+          paintedPrimaryCount += 1;
         }
       }
-      if (!isLightResize && shouldSnapGeom && !hadNoAnim && !isPointerInteracting() && !st.isLiveResizing) {
+      if (deferredOffscreenEntries.length > 0 && typeof requestAnimationFrame === 'function') {
+        const expectedLayoutSeq = st.layoutSeq;
+        st.deferredOffscreenRafId = requestAnimationFrame(() => {
+          st.deferredOffscreenRafId = 0;
+          if (st.disposed || !st.mounted || st.layoutSeq !== expectedLayoutSeq) return;
+          for (const item of deferredOffscreenEntries) {
+            if (!item.elCard || item.elCard.style.display === 'none') continue;
+            if (!item.elCard._fspKey || item.elCard._fspLastMode !== item.box.mode) {
+              item.elCard._fspLastMode = item.box.mode;
+              paintCard(item.id, item.box);
+            } else if (st.protoHandles[item.id] && typeof st.protoHandles[item.id].resize === 'function') {
+              try { st.protoHandles[item.id].resize(item.box.w, item.box.h); } catch { }
+            }
+          }
+          scheduleDraw();
+        });
+      }
+      if (!isLightResize && !deferOffscreen && shouldSnapGeom && !hadNoAnim && !isPointerInteracting() && !st.isLiveResizing) {
         void grid.offsetWidth;
         root.classList.remove('fsp-no-card-anim');
+      } else if (deferOffscreen && shouldSnapGeom && !hadNoAnim && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (!st.disposed && root) root.classList.remove('fsp-no-card-anim');
+        });
       }
       const nextBand = resolvePanelWidthBand(Math.round(stageW || contentW));
       if (root.getAttribute('data-fsp-w') !== nextBand) root.setAttribute('data-fsp-w', nextBand);
@@ -11991,18 +12335,40 @@
         if (openQPop && openQPop.classList.contains('fsp-on')) {
           positionOverlayInRoot(openQPop, qs('#fsp-qbox'), { preferredW: 440, minW: 260, align: 'left' });
         }
-        // 将所有纵向滚动表格可视底边精确吸附到整数行边界，彻底杜绝半行水平腰斩
-        snapFspTablesToWholeRows(root);
-        if (!shouldSnapGeom && typeof setTimeout === 'function') {
-          if (st._snapAfterAnimTimer) clearTimeout(st._snapAfterAnimTimer);
-          st._snapAfterAnimTimer = setTimeout(() => {
-            st._snapAfterAnimTimer = 0;
-            if (!st.disposed && st.mounted) snapFspTablesToWholeRows(qs('#fsp-root'));
-          }, 210);
+        // 将所有纵向滚动表格可视底边精确吸附到整数行边界，彻底杜绝半行水平腰斩（同几何+同数据热复用或首帧减负切入时延后至次帧执行，避免点击帧强制同步回流）
+        const snapTablesKey = `${contentW}|${availH}|${st.dataRev}|${st.presetId}|${st.fsId || ''}|${st.drawerOpen ? 1 : 0}`;
+        if (forceContent || st.lastSnapTablesKey !== snapTablesKey) {
+          st.lastSnapTablesKey = snapTablesKey;
+          if (deferOffscreen && typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              if (!st.disposed && st.mounted) snapFspTablesToWholeRows(qs('#fsp-root'));
+            });
+          } else {
+            snapFspTablesToWholeRows(root);
+            if (!shouldSnapGeom && typeof setTimeout === 'function') {
+              if (st._snapAfterAnimTimer) clearTimeout(st._snapAfterAnimTimer);
+              st._snapAfterAnimTimer = setTimeout(() => {
+                st._snapAfterAnimTimer = 0;
+                if (!st.disposed && st.mounted) snapFspTablesToWholeRows(qs('#fsp-root'));
+              }, 210);
+            }
+          }
         }
       }
       scheduleDraw(isLightResize ? { lightResize: true } : null);
-      if (!isLightResize) syncMotionLifecycle();
+      if (!isLightResize) {
+        st.lastFullLayoutFrameTs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+          ? performance.now()
+          : Date.now();
+        st.lastAppliedContentW = contentW;
+        st.lastAppliedAvailH = availH;
+        st.lastAppliedDataRev = st.dataRev;
+        st.lastAppliedPresetId = st.presetId;
+        st.lastAppliedDrawerOpen = st.drawerOpen;
+        st.lastAppliedCardsCfgSig = cardsCfgLayoutSig;
+        st.lastAppliedLayoutRes = res;
+        syncMotionLifecycle();
+      }
       return res;
     }
 
@@ -12796,6 +13162,15 @@
         const fNode = target.closest?.('[data-fsp-f]');
         if (fNode && fNode.dataset.fspF) {
           e.stopPropagation();
+          if (
+            !inDr
+            && fNode.closest?.('[data-fsp-proto="1"]')
+            && st._lastProtoActionKey === fNode.dataset.fspF
+            && st._lastProtoActionTs
+            && (Date.now() - st._lastProtoActionTs) < 40
+          ) {
+            return;
+          }
           applyAction(fNode.dataset.fspF, { fromDrawer: inDr, shift: e.shiftKey, navSibling: fNode.dataset.fspSib === '1' });
           return;
         }
@@ -13304,7 +13679,7 @@
           showMagGuides(
             magX,
             magY,
-            `${cardTitle(id)} · ${Math.round(nbW)}×${Math.round(nbH)}px · [${tierLabel(cTier)}]${snapped.length ? ` · 🧲 ${snapped.join('+')}` : ''}`,
+            `${cardTitle(id)} · ${Math.round(nbW)}×${Math.round(nbH)}px · [${tierLabel(cTier)}]${snapped.length ? ` · ${snapped.join('+')}` : ''}`,
             e.clientX,
             e.clientY
           );
@@ -14638,6 +15013,7 @@
       st.clockAnchorMs = Date.now();
       st.lastStopwatchSec = -1;
       if (dataChanged || sessionChanged || !wasMounted) {
+        st.dataRev += 1;
         // 越界自愈保护：剥离在当前会话 requests/steps 中不存在的失效 req/step 筛选节点，绝不允许把总览卡毒化成 0 请求
         const validReqNums = new Set((nextLedger.requests || []).map((r) => String(r.n)));
         const validStepIds = new Set((nextLedger.steps || []).map((s) => String(s.stepId)));
@@ -15234,6 +15610,10 @@
         try { cancelAnimationFrame(st.scrollLazyRafId); } catch { }
         st.scrollLazyRafId = 0;
       }
+      if (st.deferredOffscreenRafId && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(st.deferredOffscreenRafId); } catch { }
+        st.deferredOffscreenRafId = 0;
+      }
       st.lazyPendingBoxes = Object.create(null);
       st.themeCardDirtyMap.clear();
       if (st.themeCardIo) {
@@ -15355,6 +15735,8 @@
     resolveGrid24WidthBand,
     computeCardTier,
     pickPanoramaTier,
+    resolveFspTipBounds,
+    applyFspFixedTipPosition,
     createFullSessionPanelController
   };
   rootScope.__AGFullSessionPanel = exported;
@@ -15376,6 +15758,16 @@
         }
         return out;
       };
+  const __AGFspResolveTipBounds = (typeof globalThis !== 'undefined' && typeof globalThis.__AGFspResolveTipBounds === 'function')
+    ? globalThis.__AGFspResolveTipBounds
+    : function __agFspTipBoundsFallback(_tipEl, _anchorEl, pad = 8) {
+        const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+        const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 800;
+        return { left: 0, top: 0, right: vw, bottom: vh, minX: pad, maxX: Math.max(pad + 1, vw - pad), minY: pad, maxY: Math.max(pad + 1, vh - pad), availW: Math.max(120, vw - pad * 2), availH: Math.max(60, vh - pad * 2), originX: 0, originY: 0 };
+      };
+  const __AGFspPlaceFixedTip = (typeof globalThis !== 'undefined' && typeof globalThis.__AGFspPlaceFixedTip === 'function')
+    ? globalThis.__AGFspPlaceFixedTip
+    : null;
   // --- Embedded proto-pack-a.js ---
 // ============================================================================
 // Antigravity Context Viewer · 完整面板原装样机引擎 A 组 (proto-pack-a.js)
@@ -15723,7 +16115,19 @@
       tip.className = 'fsp-proto-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
-      mountParent.appendChild(tip);
+      const radialHost = (mountParent === docObj.body && typeof docObj.getElementById === 'function')
+        ? docObj.getElementById('ag-context-meter-radial-host')
+        : null;
+      if (radialHost && radialHost.parentElement === mountParent) {
+        if (typeof mountParent.insertBefore === 'function') {
+          mountParent.insertBefore(tip, radialHost);
+        } else {
+          mountParent.appendChild(tip);
+          mountParent.appendChild(radialHost);
+        }
+      } else {
+        mountParent.appendChild(tip);
+      }
     }
     return tip;
   }
@@ -15733,6 +16137,18 @@
     tip.classList.toggle('th-light', theme === 'light');
     tip.classList.toggle('th-dark', theme !== 'light');
     tip.classList.toggle('fsp-tip-compact', Boolean(compact));
+    if (__AGFspPlaceFixedTip) {
+      __AGFspPlaceFixedTip(tip, {
+        mode: 'anchor-center',
+        clientX,
+        rect,
+        gapY: 10,
+        pad: 8,
+        fallbackW: compact ? 214 : 244,
+        fallbackH: 120
+      });
+      return;
+    }
     const w = tip.offsetWidth || (compact ? 214 : 244);
     const h = tip.offsetHeight || 120;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
@@ -16916,6 +17332,18 @@
       return parts.join('');
     }
 
+    function snapshotVars01(el) {
+      const getCS = typeof getComputedStyle === 'function'
+        ? getComputedStyle
+        : (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' ? window.getComputedStyle.bind(window) : null);
+      const cs = getCS ? getCS(el) : null;
+      if (!cs || typeof cs.getPropertyValue !== 'function') return () => '';
+      const cache = Object.create(null);
+      const keys = ['--line-2', '--card', '--lv1', '--lv2', '--lv3', '--lv4', '--cell-e', '--cell-s', '--t1', '--t2', '--t3', '--bad', '--ff', ...SEGS.map((s) => s.c)];
+      for (const k of keys) cache[k] = cs.getPropertyValue(k).trim();
+      return (k) => (k in cache ? cache[k] : cs.getPropertyValue(k).trim());
+    }
+
     function drawSpark(cv, pts, o) {
       const shared = st.sharedCss;
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
@@ -16924,22 +17352,22 @@
         W = cv._fspCssW;
         H = cv._fspCssH;
       } else {
-        const r = cv.getBoundingClientRect();
+        const r = (o && o.rect) || cv.getBoundingClientRect();
         W = r.width;
         H = r.height;
         if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
       }
       if (!W || !H) return;
-      const x = cv.getContext('2d');
-      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
-      if (cv.width !== PW || cv.height !== PH) {
-        cv.width = PW;
-        cv.height = PH;
+      const g = shared ? (k) => shared.get(k) : ((o && o.g) || snapshotVars01(cv));
+      const nextW = Math.round(W * dpr);
+      const nextH = Math.round(H * dpr);
+      if (cv.width !== nextW || cv.height !== nextH) {
+        cv.width = nextW;
+        cv.height = nextH;
       }
+      const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = shared ? null : getComputedStyle(cv);
-      const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const line = g('--line-2') || 'rgba(255,255,255,0.11)';
       const lv = (v) => stageOf01(o.d, v);
       const lc = (v) => g(lvVar(lv(v))) || '#338CED';
@@ -17032,10 +17460,10 @@
       const kpIdx = Number(cv.closest('.cell')?.dataset?.fspKp);
       if (KP_BRUSH_IDX.has(kpIdx)) {
         cv._brush = { kind: 'time', x0: 0, pw: W, t0: -90, t1: 0 };
-        cv.style.cursor = 'grab';
+        if (cv.style.cursor !== 'grab') cv.style.cursor = 'grab';
       } else {
         cv._brush = null;
-        cv.style.cursor = 'default';
+        if (cv.style.cursor !== 'default') cv.style.cursor = 'default';
       }
       x.fillStyle = g('--card') || '#151517';
       x.beginPath();
@@ -17047,23 +17475,27 @@
       x.fill();
     }
 
-    function drawCell(cell) {
+    function drawCell(cell, preRead) {
       const d = MET[cell.dataset.k];
       if (!d || !st.m) return;
       const pts = series01(d, st.m);
       const pr = st.probe && st.probe.k === d.k && pts.length ? Math.min(st.probe.idx, pts.length - 1) : null;
-      const cv = cell.querySelector('canvas');
-      if (cv) drawSpark(cv, pts, { probe: pr, d, sel: st.cell === d.k });
+      const cv = (preRead && preRead.cv) || cell.querySelector('canvas');
+      if (cv) drawSpark(cv, pts, { probe: pr, d, sel: st.cell === d.k, rect: preRead && preRead.rect, g: preRead && preRead.g });
       const dot = cell.querySelector('.cl i');
       const lp = pr != null ? pts[pr] : pts[pts.length - 1];
-      if (dot && lp) dot.style.setProperty('--tone', `var(${lvVar(stageOf01(d, lp.v))})`);
+      if (dot && lp) {
+        const nextTone = `var(${lvVar(stageOf01(d, lp.v))})`;
+        if (dot.style.getPropertyValue('--tone') !== nextTone) dot.style.setProperty('--tone', nextTone);
+      }
       const sb = cell.querySelector('[data-sub]');
       if (!sb) return;
       if (pr != null) {
-        sb.textContent = `R${pts[pr].i + 1} · ${d.pt(pts[pr].v)} · ${t('fsp.c01.stagePrefix')}${stageOf01(d, pts[pr].v)}`;
+        const nextTxt = `R${pts[pr].i + 1} · ${d.pt(pts[pr].v)} · ${t('fsp.c01.stagePrefix')}${stageOf01(d, pts[pr].v)}`;
+        if (sb.textContent !== nextTxt) sb.textContent = nextTxt;
         sb.classList.add('pr');
       } else {
-        sb.textContent = sb.dataset.o;
+        if (sb.textContent !== sb.dataset.o) sb.textContent = sb.dataset.o;
         sb.classList.toggle('pr', sb.dataset.p === '1');
       }
     }
@@ -17094,33 +17526,34 @@
       return `${turn ? turn.id : 'R' + q.n}${__AG_TR__(null," 写入"," 写入","Info")}`;
     }
 
-    function drawGrid() {
-      const box = cardEl.querySelector('[data-grid]');
+    function drawGrid(preRead) {
+      const box = (preRead && preRead.box) || cardEl.querySelector('[data-grid]');
       if (!box || !st.m) return;
       const cv = box.querySelector('canvas');
+      if (!cv) return;
       const shared = st.sharedCss;
       let W = 0, H = 0;
-      if (shared && cv && cv._fspCssW > 0 && cv._fspCssH > 0) {
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
         W = cv._fspCssW;
         H = cv._fspCssH;
       } else {
-        const R = box.getBoundingClientRect();
+        const R = (preRead && preRead.rect) || box.getBoundingClientRect();
         W = R.width;
         H = R.height;
-        if (cv && W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
       }
       if (!W || !H) return;
+      const g = shared ? (k) => shared.get(k) : ((preRead && preRead.g) || snapshotVars01(box));
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-      const x = cv.getContext('2d');
-      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
-      if (cv.width !== PW || cv.height !== PH) {
-        cv.width = PW;
-        cv.height = PH;
+      const nextW = Math.round(W * dpr);
+      const nextH = Math.round(H * dpr);
+      if (cv.width !== nextW || cv.height !== nextH) {
+        cv.width = nextW;
+        cv.height = nextH;
       }
+      const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = shared ? null : getComputedStyle(box);
-      const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const cf = gridCfg(st.tier);
       const N = cf.rows * cf.cols;
       const unit = winK() / N;
@@ -17140,7 +17573,7 @@
       const headI = used > 0 ? Math.min(N - 1, Math.ceil(used / unit) - 1) : -1;
       st.grid = { cf, N, unit, X0, cw, ch, W, H, headI, wC, hC };
       cv._brush = { kind: 'mem', cols: cf.cols, rows: cf.rows, unit, limitK: Math.max(1, Math.round(st.norm.budget / 1000)), nCells: cf.n, x0: X0, y0: 0, pw: Math.max(1, W - X0), ph: H };
-      cv.style.cursor = 'grab';
+      if (cv.style.cursor !== 'grab') cv.style.cursor = 'grab';
 
       for (let i = 0; i < N; i++) {
         const r = Math.floor(i / cf.cols);
@@ -17304,6 +17737,21 @@
         `<div class="tp-d">${rk(k0)}–${rk(k1)} · ${escHtml(s.name)} (${escHtml(writeOf(m, cat, k0))}).</div>`;
     }
 
+    function redrawAllCanvases01() {
+      const cells = Array.from(cardEl.querySelectorAll('.cell'));
+      const sharedG = snapshotVars01(cardEl);
+      const cellReads = cells.map((cell) => {
+        const cv = cell.querySelector('canvas');
+        return { cell, cv, rect: cv ? cv.getBoundingClientRect() : null };
+      });
+      const gridBox = cardEl.querySelector('[data-grid]');
+      const gridRect = gridBox ? gridBox.getBoundingClientRect() : null;
+      for (const item of cellReads) {
+        drawCell(item.cell, { cv: item.cv, rect: item.rect, g: sharedG });
+      }
+      if (gridBox) drawGrid({ box: gridBox, rect: gridRect, g: sharedG });
+    }
+
     function render() {
       const rect = container.getBoundingClientRect();
       st.w = Math.round(rect.width || container.clientWidth || st.opts.width || 1040);
@@ -17324,8 +17772,20 @@
         cardEl.innerHTML = h;
       }
       if (changed) { void cardEl.offsetWidth; cardEl.classList.add('swap'); }
-      cardEl.querySelectorAll('.cell').forEach((cell) => drawCell(cell));
-      drawGrid();
+      redrawAllCanvases01();
+    }
+
+    function resizeOnly01(wArg, hArg) {
+      const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1040);
+      const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+      const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf01(nextW, nextH));
+      if (st.m && st.tier === nextTier && nextTier !== 'XS' && nextTier !== 'XL' && cardEl.firstChild) {
+        st.w = nextW;
+        st.h = nextH;
+        redrawAllCanvases01();
+        return;
+      }
+      render();
     }
 
     const onPointerMove = (e) => {
@@ -17518,16 +17978,20 @@
       const rRoot = root.getElementById('fsp-root');
       if (rRoot && rect) {
         const rr = rRoot.getBoundingClientRect();
+        const bounds = __AGFspResolveTipBounds(ftip, container, 8);
+        const rootW = Math.max(120, rRoot.clientWidth || rr.width || 600);
+        const rootH = Math.max(80, rRoot.scrollHeight || rRoot.clientHeight || rr.height || 600);
+        ftip.style.maxWidth = `${Math.max(120, Math.floor(bounds.availW))}px`;
         const tipW = Math.max(60, ftip.offsetWidth || 180);
         const tipH = Math.max(24, ftip.offsetHeight || 34);
-        const vw = typeof window !== 'undefined' ? window.innerWidth : rr.width;
-        const vh = typeof window !== 'undefined' ? window.innerHeight : rr.height;
-        const maxX = Math.max(6, Math.min(rr.width, vw - rr.left) - tipW - 8);
-        const maxY = Math.max(6, Math.min(rr.height || vh, vh - rr.top) - tipH - 8);
-        const lx = clamp(clientX - rr.left - tipW * 0.45, 6, maxX);
+        const minX = Math.max(6, Math.round(bounds.minX - rr.left));
+        const maxX = Math.max(minX, Math.round(Math.min(rootW - 6, bounds.maxX - rr.left) - tipW));
+        const minY = Math.max(6, Math.round(bounds.minY - rr.top));
+        const maxY = Math.max(minY, Math.round(Math.min(rootH - 6, bounds.maxY - rr.top) - tipH));
+        const lx = clamp(clientX - rr.left - tipW * 0.45, minX, maxX);
         let ty = rect.bottom - rr.top + 6;
-        if (ty > maxY && rect.top - rr.top - tipH - 6 >= 6) ty = rect.top - rr.top - tipH - 6;
-        ty = clamp(ty, 6, maxY);
+        if (ty > maxY && rect.top - rr.top - tipH - 6 >= minY) ty = rect.top - rr.top - tipH - 6;
+        ty = clamp(ty, minY, maxY);
         ftip.style.left = `${Math.round(lx)}px`;
         ftip.style.top = `${Math.round(ty)}px`;
       }
@@ -17559,9 +18023,9 @@
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
     if (typeof window !== 'undefined') {
-      window.addEventListener('pointermove', onWinPointerMove);
-      window.addEventListener('pointerup', onWinPointerUp);
-      window.addEventListener('pointercancel', onWinPointerUp);
+      window?.addEventListener?.('pointermove', onWinPointerMove);
+      window?.addEventListener?.('pointerup', onWinPointerUp);
+      window?.addEventListener?.('pointercancel', onWinPointerUp);
     }
 
     let ro = null;
@@ -17594,7 +18058,7 @@
           st.sharedCss = null;
         }
       },
-      resize: render,
+      resize: resizeOnly01,
       tickLive(pulse) {
         const p = Number.isFinite(pulse) ? pulse : 0.5;
         const cvGrid = cardEl.querySelector('canvas[data-fsp-v="ctxmap"]');
@@ -17643,9 +18107,9 @@
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
         if (typeof window !== 'undefined') {
-          window.removeEventListener('pointermove', onWinPointerMove);
-          window.removeEventListener('pointerup', onWinPointerUp);
-          window.removeEventListener('pointercancel', onWinPointerUp);
+          window?.removeEventListener?.('pointermove', onWinPointerMove);
+          window?.removeEventListener?.('pointerup', onWinPointerUp);
+          window?.removeEventListener?.('pointercancel', onWinPointerUp);
         }
         hideSharedTip(tip);
       }
@@ -17672,6 +18136,55 @@
   }
   function lvOf02(w, tier) {
     return ((tier === 'FS' && w >= 900) || w >= 940) ? 4 : (w >= 700 ? 3 : (w >= 550 ? 2 : (w >= 420 ? 1 : 0)));
+  }
+
+  function layoutCompactionBandLabels({ items, minX, maxX, minGap, measureWidth, summaryText, compactSummaryText }) {
+    const runPass = (limitRight) => {
+      const placed = [];
+      let omitted = 0;
+      const fits = (x1, x2) => x1 >= minX && x2 <= limitRight
+        && !placed.some((p) => !(x2 + minGap <= p.x1 || x1 >= p.x2 + minGap));
+      for (const item of items) {
+        let drew = false;
+        for (const lbl of item.candidates) {
+          const tw = Math.ceil(measureWidth(lbl));
+          let lx1 = Math.round(item.anchorX + 4);
+          let lx2 = lx1 + tw;
+          let align = 'left';
+          let drawX = lx1;
+          if (lx2 > limitRight) {
+            lx2 = Math.round(item.anchorX - 4);
+            lx1 = lx2 - tw;
+            align = 'right';
+            drawX = lx2;
+          }
+          if (fits(lx1, lx2)) {
+            placed.push({ x1: lx1, x2: lx2, align, drawX, text: lbl, isSummary: false });
+            drew = true;
+            break;
+          }
+        }
+        if (!drew) omitted += item.count || 1;
+      }
+      return { placed, omitted };
+    };
+    const fullPass = runPass(maxX);
+    if (fullPass.omitted <= 0 || (!summaryText && !compactSummaryText)) return fullPass.placed;
+    // Reserve right-hand summary badge slot so dense sessions always show total count without overlap.
+    // On ultra-narrow viewports or verbose locales, fall back to compactSummaryText (e.g. "×36").
+    let chosenSummary = summaryText || compactSummaryText;
+    let badgeW = Math.ceil(measureWidth(chosenSummary));
+    if (maxX - badgeW < minX && compactSummaryText && compactSummaryText !== chosenSummary) {
+      chosenSummary = compactSummaryText;
+      badgeW = Math.ceil(measureWidth(chosenSummary));
+    }
+    const bx2 = maxX;
+    const bx1 = bx2 - badgeW;
+    if (bx1 < minX) return fullPass.placed;
+    const reservedLimit = bx1 - minGap;
+    const reservedPass = reservedLimit >= minX ? runPass(reservedLimit) : { placed: [], omitted: items.length };
+    reservedPass.placed.push({ x1: bx1, x2: bx2, align: 'right', drawX: bx2, text: chosenSummary, isSummary: true });
+    return reservedPass.placed;
   }
 
   function mountCard02(container, liveData, opts = {}) {
@@ -18003,34 +18516,66 @@
       const R = pool();
       const n = R.length;
       const big = H >= 52;
-      const x0 = big ? 52 : 38;
-      const pw = Math.max(24, W - x0 - 10);
-      const mid = Math.round(H / 2);
-      const up = mid - 5;
-      const dn = H - mid - 5;
+      const hasComp = big && R.some((r) => r.comp);
+      const topLane = hasComp ? 16 : 0;
+      const costTitle = t('fsp.c02.axisCost');
+      const durTitle = t('fsp.c02.axisDur');
+      const done = R.filter((r) => !r.live);
+      const cS = done.map((r) => r.cost).filter((v) => v > 0);
+      const dS = done.map((r) => r.dur).filter((v) => v > 0);
+      const p90c = n ? (quantArr(cS, 0.9) || 1e-6) : 1e-6;
+      const mxc = n ? Math.max(1e-6, ...R.map((r) => r.cost)) : 1e-6;
+      const oc = n > 0 && cS.length >= 4 && mxc > p90c * 1.4;
+      const p90d = n ? (quantArr(dS, 0.9) || 1e-6) : 1e-6;
+      const mxd = n ? Math.max(1e-6, ...R.map((r) => r.dur)) : 1e-6;
+      const od = n > 0 && dS.length >= 4 && mxd > p90d * 1.4;
+      const fs = (v) => (v >= 10 ? Math.round(v) : v.toFixed(1)) + 's';
+      const costSub = n ? (oc ? `P90 $${p90c.toFixed(p90c >= 1 ? 1 : 2)}` : `$${mxc.toFixed(2)}`) : '';
+      const durSub = n ? (od ? `P90 ${fs(p90d)}` : fs(mxd)) : '';
+
       x.font = `400 10px ${FF}`;
+      const maxTitleW = Math.max(x.measureText(costTitle).width, x.measureText(durTitle).width);
+      let maxSubW = 0;
+      if (big && n) {
+        x.font = `400 9px ${FF}`;
+        maxSubW = Math.max(x.measureText(costSub).width, x.measureText(durSub).width);
+      }
+      const x0 = big
+        ? Math.max(58, Math.min(92, Math.ceil(Math.max(maxTitleW, maxSubW)) + 12))
+        : Math.max(38, Math.min(64, Math.ceil(maxTitleW) + 10));
+      const pw = Math.max(24, W - x0 - 10);
+      const mid = Math.round((H + topLane) / 2);
+      const up = Math.max(8, mid - topLane - 3);
+      const dn = Math.max(8, H - mid - 3);
+      const topHalfH = mid - topLane;
+      const botHalfH = H - mid;
+      const showCostSub = Boolean(big && n && topHalfH >= 23);
+      const showDurSub = Boolean(big && n && botHalfH >= 23);
+      const axisLabels = [];
+      const drawAxisText = (txt, yBase, fontSize, color) => {
+        x.font = `400 ${fontSize}px ${FF}`;
+        const tw = Math.ceil(x.measureText(txt).width);
+        x.fillStyle = color;
+        x.fillText(txt, x0 - 8, yBase);
+        axisLabels.push({ text: txt, x1: (x0 - 8) - tw, x2: x0 - 8, y1: yBase - fontSize, y2: yBase });
+      };
+
       x.textAlign = 'right';
       x.textBaseline = 'alphabetic';
-      x.fillStyle = g('--t2') || '#A6A7AE';
-      x.fillText(t('fsp.c02.axisCost'), x0 - 8, 12);
-      x.fillText(t('fsp.c02.axisDur'), x0 - 8, mid + 14);
+      const titleColor = g('--t2') || '#A6A7AE';
+      const subColor = g('--t3') || '#6F7079';
+      const costMainY = showCostSub ? (topLane + 10) : Math.round(topLane + topHalfH / 2 + 3.5);
+      const durMainY = showDurSub ? (mid + 11) : Math.round(mid + botHalfH / 2 + 3.5);
+      drawAxisText(costTitle, costMainY, 10, titleColor);
+      drawAxisText(durTitle, durMainY, 10, titleColor);
       x.fillStyle = g('--line-2') || 'rgba(255,255,255,0.11)';
       x.fillRect(x0, mid, pw, 1);
       if (!n) {
         x.textAlign = 'left';
-        x.fillStyle = g('--t3') || '#6F7079';
+        x.fillStyle = subColor;
         x.fillText(t('fsp.c02.waitFirst'), x0 + 8, mid - 7);
         return;
       }
-      const done = R.filter((r) => !r.live);
-      const cS = done.map((r) => r.cost).filter((v) => v > 0);
-      const dS = done.map((r) => r.dur).filter((v) => v > 0);
-      const p90c = quantArr(cS, 0.9) || 1e-6;
-      const mxc = Math.max(1e-6, ...R.map((r) => r.cost));
-      const oc = cS.length >= 4 && mxc > p90c * 1.4;
-      const p90d = quantArr(dS, 0.9) || 1e-6;
-      const mxd = Math.max(1e-6, ...R.map((r) => r.dur));
-      const od = dS.length >= 4 && mxd > p90d * 1.4;
       const K = 0.80;
       const mapV = (v, p, m, o) => {
         if (v <= 0) return 0;
@@ -18039,12 +18584,13 @@
           ? (0.34 + 0.46 * (v / p))
           : (K + (1 - K) * Math.min(1, (v - p) / Math.max(1e-6, m - p)));
       };
-      const fs = (v) => (v >= 10 ? Math.round(v) : v.toFixed(1)) + 's';
       if (big) {
-        x.font = `400 9px ${FF}`;
-        x.fillStyle = g('--t3') || '#6F7079';
-        x.fillText(oc ? `P90 $${p90c.toFixed(p90c >= 1 ? 1 : 2)}` : `$${mxc.toFixed(2)}`, x0 - 8, Math.min(mid - 4, 24));
-        x.fillText(od ? `P90 ${fs(p90d)}` : fs(mxd), x0 - 8, Math.min(H - 3, mid + 26));
+        if (showCostSub) {
+          drawAxisText(costSub, Math.min(mid - 2, costMainY + 11), 9, subColor);
+        }
+        if (showDurSub) {
+          drawAxisText(durSub, Math.min(H - 2, durMainY + 11), 9, subColor);
+        }
         x.strokeStyle = g('--line-2') || 'rgba(255,255,255,0.11)';
         x.lineWidth = 1;
         x.setLineDash([2, 3]);
@@ -18054,11 +18600,12 @@
         x.stroke();
         x.setLineDash([]);
       }
+      const isSinglePulse = n === 1;
       const per = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / 3))));
       const gN = Math.ceil(n / per);
-      const stW = pw / gN;
-      const bw = Math.max(1, Math.min(10, Math.floor(stW) - 1));
-      const pad = (stW - bw) / 2;
+      const stW = isSinglePulse ? 0 : pw / gN;
+      const bw = isSinglePulse ? Math.min(28, Math.max(12, Math.round(pw * 0.08))) : Math.max(1, Math.min(10, Math.floor(stW) - 1));
+      const pad = isSinglePulse ? Math.round(Math.min(24, Math.max(8, (pw - bw) * 0.1))) : (stW - bw) / 2;
       const fFn = (FL[st.filter] || FL.all).f;
       const bars = Array.from({ length: gN }, (_, k) => {
         const sl = R.slice(k * per, (k + 1) * per);
@@ -18074,16 +18621,44 @@
         return {
           x: Math.round(x0 + k * stW + pad), w: bw, upY, upH, dnY, dnH, topY: upY, botY, h: botY - upY,
           cost, dur, repN: sl[sl.length - 1].n,
+          comps: sl.filter((r) => r.comp),
           color: LV[Math.max(...sl.map((r) => r.stage || 1))],
           match: st.filter === 'all' || sl.some(fFn),
           live: sl.some((r) => r.live)
         };
       });
-      const G = (st.pg = { W, H, x0, pw, st: stW, per, gN, mid, up, dn, bars, selBox: null, hoverBox: null, rangeBox: null });
+      let singleSummary = null;
+      if (isSinglePulse && R[0] && bars[0]) {
+        const sq = R[0];
+        const sb = bars[0];
+        const costPart = Number.isFinite(sq.cost) && sq.cost > 0 ? usd(sq.cost, 3) : t('fsp.unpriced');
+        const durPart = Number.isFinite(sq.dur) && sq.dur > 0 ? sec(sq.dur) : '';
+        singleSummary = durPart ? `R${sq.n} · ${costPart} · ${durPart}` : `R${sq.n} · ${costPart}`;
+        x.save();
+        x.strokeStyle = hexRgba(sb.color || '#338CED', 0.36);
+        x.lineWidth = 0.75;
+        x.setLineDash([3, 3]);
+        x.beginPath();
+        x.moveTo(sb.x + sb.w, sb.upY + 0.5);
+        x.lineTo(x0 + pw, sb.upY + 0.5);
+        x.stroke();
+        x.setLineDash([]);
+        x.font = `400 9px ${FF}`;
+        x.textAlign = 'left';
+        x.textBaseline = 'alphabetic';
+        x.fillStyle = g('--t2') || '#A6A7AE';
+        x.fillText(singleSummary, Math.min(x0 + pw - 4, sb.x + sb.w + 8), Math.max(topLane + 10, Math.min(mid - 3, sb.upY + 4)));
+        x.restore();
+      }
+      const G = (st.pg = { W, H, x0, pw, st: stW, per, gN, mid, up, dn, topLane, bars, selBox: null, hoverBox: null, rangeBox: null });
       cv._pulseGeom = {
+        x0,
+        topLane,
         upMaxH: up,
         dnMaxH: dn,
-        bars: bars.map((b) => ({ costUSD: b.cost, costPx: b.upH, durSec: b.dur, durPx: b.dnH, x: b.x, w: b.w }))
+        axisLabels,
+        singleSummary,
+        bars: bars.map((b) => ({ costUSD: b.cost, costPx: b.upH, durSec: b.dur, durPx: b.dnH, x: b.x, w: b.w, upY: b.upY }))
       };
       cv._brush = { kind: 'req', x0, pw, st: Math.max(1, stW), per, nMin: R[0]?.n || 1, nMax: R[R.length - 1]?.n || n, bars };
       cv.style.cursor = 'grab';
@@ -18134,25 +18709,93 @@
         x.fillRect(b.x, b.dnY, b.w, b.dnH);
       });
       x.globalAlpha = 1;
-      R.forEach((r, i) => {
-        if (!r.comp) return;
-        const xx = Math.floor(barCenter(bars[Math.floor(i / per)])) + 0.5;
+      const compBuckets = bars.filter((b) => b.comps && b.comps.length);
+      const totalCompCount = compBuckets.reduce((acc, b) => acc + b.comps.length, 0);
+      const denseComp = compBuckets.length >= 5 || (compBuckets.length > 1 && pw / compBuckets.length < 56);
+      const compLabels = [];
+      let maxLabelRight = x0 + pw - 2;
+      const tagEl = cardEl.querySelector('.rp-tag');
+      if (tagEl && typeof cv.getBoundingClientRect === 'function') {
+        let tagRel = shared ? cv._fspTagRel : null;
+        if (!tagRel && !shared) {
+          const cvR = cv.getBoundingClientRect();
+          const tgR = tagEl.getBoundingClientRect();
+          tagRel = {
+            localLeft: tgR.left - cvR.left,
+            relTop: tgR.top - cvR.top,
+            relBottom: tgR.bottom - cvR.top,
+            width: tgR.width,
+            cvWidth: cvR.width
+          };
+          cv._fspTagRel = tagRel;
+        }
+        if (tagRel) {
+          const tgOverlapsBand = tagRel.relTop < topLane + 4 && tagRel.relBottom > 0;
+          if (tagRel.width > 0 && tagRel.cvWidth > 0 && tgOverlapsBand && tagRel.localLeft > x0 + 36) {
+            maxLabelRight = Math.min(maxLabelRight, Math.floor(tagRel.localLeft) - 6);
+          }
+        }
+      }
+      const lineTopY = topLane > 0 ? topLane : 1;
+      const lineAlpha = denseComp ? 0.36 : 0.55;
+      const triTopY = topLane > 0 ? topLane - 4.5 : 0;
+      const labelCenterY = Math.round((triTopY - 1) / 2);
+      const labelItems = [];
+      compBuckets.forEach((b) => {
+        const xx = Math.floor(barCenter(b)) + 0.5;
         x.strokeStyle = g('--t1') || '#ECECEF';
-        x.globalAlpha = 0.55;
+        x.globalAlpha = lineAlpha;
         x.setLineDash([2, 2]);
         x.beginPath();
-        x.moveTo(xx, 1);
+        x.moveTo(xx, lineTopY);
         x.lineTo(xx, H - 1);
         x.stroke();
         x.setLineDash([]);
-        x.globalAlpha = 1;
-        if (big) {
-          x.font = `400 9px ${FF}`;
-          x.textAlign = 'left';
+        if (topLane > 0) {
           x.fillStyle = g('--t2') || '#A6A7AE';
-          x.fillText(__AG_TR__(null,"压缩 R","压缩 R","R") + r.n, xx + 4, 10);
+          x.globalAlpha = denseComp ? 0.78 : 0.92;
+          x.beginPath();
+          x.moveTo(xx, topLane - 1);
+          x.lineTo(xx - 2.5, triTopY);
+          x.lineTo(xx + 2.5, triTopY);
+          x.closePath();
+          x.fill();
+        }
+        x.globalAlpha = 1;
+        if (big && topLane > 0) {
+          const repComp = b.comps[b.comps.length - 1];
+          const suffix = b.comps.length > 1 ? `×${b.comps.length}` : '';
+          const fullTxt = `${__AG_TR__(null,"压缩 R","压缩 R","R")}${repComp.n}${suffix}`;
+          const shortTxt = `R${repComp.n}${suffix}`;
+          labelItems.push({
+            anchorX: xx,
+            count: b.comps.length,
+            candidates: denseComp ? [shortTxt] : [fullTxt, shortTxt]
+          });
         }
       });
+      if (big && topLane > 0 && labelItems.length) {
+        const badgeTxt = `${__AG_TR__(null,"压缩 ","压缩 ","Comp ")}×${totalCompCount}`;
+        x.font = `450 9px ${FF}`;
+        const placed = layoutCompactionBandLabels({
+          items: labelItems,
+          minX: x0,
+          maxX: maxLabelRight,
+          minGap: 6,
+          measureWidth: (s) => x.measureText(s).width,
+          summaryText: badgeTxt,
+          compactSummaryText: `×${totalCompCount}`
+        });
+        for (const p of placed) {
+          x.font = p.isSummary ? `450 9px ${FF}` : `400 9px ${FF}`;
+          x.textAlign = p.align;
+          x.textBaseline = 'middle';
+          x.fillStyle = p.isSummary ? (g('--t3') || '#6F7079') : (g('--t2') || '#A6A7AE');
+          x.fillText(p.text, p.drawX, labelCenterY);
+          compLabels.push({ x1: p.x1, x2: p.x2, y1: 1, y2: Math.max(10, Math.floor(triTopY)), text: p.text, isSummary: p.isSummary });
+        }
+      }
+      cv._compLabels = compLabels;
       x.strokeStyle = g('--t1') || '#ECECEF';
       if (G.hoverBox && hk !== sk) {
         boxPath(G.hoverBox, 1.5);
@@ -18178,19 +18821,24 @@
       tb.style.paddingBottom = '';
     }
 
-    function reqTip(r, grp) {
+    function reqTip(r, grp, comps) {
       if (!tip || !r) return;
       const [a, b, d] = segs(r);
       const tot = Math.max(0.1, a + b + d);
       const fl = flagsOf(r);
       if (r.ttft != null && r.ttft > 6) fl.push([t('fsp.c02.fSlow'), '--lv3']);
       if (r.hit != null && r.hit < 85 && !r.brk) fl.push([t('fsp.c02.fLow'), '--lv3']);
+      const compList = Array.isArray(comps) && comps.length ? comps : (r.comp ? [r] : []);
+      const compRow = compList.length
+        ? `<div class="tp-r">${__AG_TR__(null,"本柱压缩","本柱压缩","Compactions")}<b>${compList.slice(0, 4).map((c) => `R${c.n}`).join(' · ')}${compList.length > 4 ? ` +${compList.length - 4}` : ''}</b></div>`
+        : '';
       tip.innerHTML = `<div class="tp-h" style="--c:var(--fsp-lv${r.stage || 1})"><i></i>R${r.n} · S${r.step} · P${r.p}<span>${escHtml(stageName(r.stage || 1))}</span></div>` +
         `<div class="tp-m">${escHtml(r.model)} · ${escHtml(r.agent)}${grp > 1 ? `${__AG_TR__(null," · 本柱聚合 "," · 本柱聚合 "," · Grouped ")}${grp}${__AG_TR__(null," 次"," 次"," ")}` : ''}</div>` +
         `<div class="tp-v">${usd(r.cost, 3)}<small>${__AG_TR__(null,"缓存省 ","缓存省 ","Saved ")}<em>${usd(r.saved, 3)}</em></small></div>` +
         `<div class="tp-r">${escHtml(t('fsp.c02.colHit'))}<b class="${hitCls(r.hit)}">${r.hit == null ? '—' : r.hit.toFixed(1) + '%'}</b></div>` +
         `<div class="tp-r">${escHtml(t('fsp.c02.colCtx'))} · ${escHtml(t('fsp.c02.colFresh'))}<b>${tk(r.inp)} · ${tk(r.fresh)}</b></div>` +
         `<div class="tp-r">${escHtml(t('fsp.c02.colOut'))} · ${escHtml(t('fsp.c02.colThink'))}<b>${r.fail ? '—' : Math.round(r.out).toLocaleString('en') + ' · ' + Math.round(r.think).toLocaleString('en')}</b></div>` +
+        compRow +
         `<div class="tp-bar">${barHTML(r, tot, true)}</div>` +
         `<div class="tp-r">${__AG_TR__(null,"首字 · 流式 · 工具","首字 · 流式 · 工具","· Stream ·")}<b>${r.ttft == null ? '—' : sec(a)} · ${sec(b)} · ${d > 0.05 ? sec(d) : '—'}</b></div>` +
         `<div class="tp-r">${__AG_TR__(null,"总耗时","总耗时","dur")}<b>${sec(r.dur)}</b></div>` +
@@ -18227,7 +18875,8 @@
       } else {
         const showP = !!PULSE_H02[tier] && st.h >= 160 && (subset().length > 0 || Boolean(st.range));
         const showF = tier !== 'C' && tier !== 'S' && st.h >= 200;
-        const ph = showP ? PULSE_H02[tier] : 0;
+        const hasComp02 = showP && PULSE_H02[tier] >= 52 && pool().some((r) => r.comp);
+        const ph = showP ? (hasComp02 ? PULSE_H02[tier] + 14 : PULSE_H02[tier]) : 0;
         const tag = st.range && showP ? `<span class="rp-tag">${t('fsp.c02.brushTag', { a: st.range.a, b: st.range.b, n: subset().length })}</span>` : '';
         cardEl.innerHTML = headHTML(st.w, tier) +
           (showP ? `<div class="rp-w" style="height:${ph}px"><canvas data-rp data-fsp-v="reqpulse" aria-label="${__AG_TR__(null,"请求脉冲","请求脉冲","Request pulse")}"></canvas>${tag}</div>` : '') +
@@ -18258,7 +18907,7 @@
           if (st.hov !== k) {
             st.hov = k;
             drawPulse();
-            reqTip(repOf(k), st.pg.per);
+            reqTip(repOf(k), st.pg.per, st.pg.bars[k] && st.pg.bars[k].comps);
           }
           showSharedTip(tip, e.clientX, cv.getBoundingClientRect(), detectTheme(container, st.opts.theme), false);
           return;
@@ -18368,9 +19017,9 @@
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
     if (typeof window !== 'undefined') {
-      window.addEventListener('pointermove', onWinPointerMove);
-      window.addEventListener('pointerup', onWinPointerUp);
-      window.addEventListener('pointercancel', onWinPointerUp);
+      window?.addEventListener?.('pointermove', onWinPointerMove);
+      window?.addEventListener?.('pointerup', onWinPointerUp);
+      window?.addEventListener?.('pointercancel', onWinPointerUp);
     }
 
     let ro = null;
@@ -18424,9 +19073,9 @@
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
         if (typeof window !== 'undefined') {
-          window.removeEventListener('pointermove', onWinPointerMove);
-          window.removeEventListener('pointerup', onWinPointerUp);
-          window.removeEventListener('pointercancel', onWinPointerUp);
+          window?.removeEventListener?.('pointermove', onWinPointerMove);
+          window?.removeEventListener?.('pointerup', onWinPointerUp);
+          window?.removeEventListener?.('pointercancel', onWinPointerUp);
         }
         hideSharedTip(tip);
       }
@@ -18804,16 +19453,39 @@
       }
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       if (!W || !H) return;
-      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
-      if (cv.width !== PW || cv.height !== PH) {
-        cv.width = PW;
-        cv.height = PH;
+      const axEl03 = cardEl.querySelector('.ax');
+      let axRel = shared ? cv._fspAx03Rel : null;
+      if (!axRel && !shared && axEl03 && typeof cv.getBoundingClientRect === 'function' && typeof axEl03.getBoundingClientRect === 'function') {
+        const cvR03 = cv.getBoundingClientRect();
+        const axRct03 = axEl03.getBoundingClientRect();
+        axRel = {
+          localLeft: axRct03.left - cvR03.left,
+          relTop: axRct03.top - cvR03.top,
+          relBottom: axRct03.bottom - cvR03.top,
+          width: axRct03.width,
+          cvWidth: cvR03.width
+        };
+        cv._fspAx03Rel = axRel;
+      }
+      let g;
+      if (shared) {
+        g = (k) => shared.get(k);
+      } else {
+        const cs = getComputedStyle(cardEl);
+        const varCache = Object.create(null);
+        const varKeys = ['--track', '--line', '--line-2', '--sel', '--t1', '--t2', '--t3', '--lv1', '--lv2', '--lv3', '--lv4', '--c-inj', '--c-msg', ...CATS.map((c) => c.v)];
+        for (const k of varKeys) varCache[k] = cs.getPropertyValue(k).trim();
+        g = (k) => (k in varCache ? varCache[k] : cs.getPropertyValue(k).trim());
+      }
+      const nextW = Math.round(W * dpr);
+      const nextH = Math.round(H * dpr);
+      if (cv.width !== nextW || cv.height !== nextH) {
+        cv.width = nextW;
+        cv.height = nextH;
       }
       const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = shared ? null : getComputedStyle(cardEl);
-      const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const { nar, x0: baseX0, FW, pw: basePw } = dims(W);
       x.font = '10px "Cascadia Mono", Consolas, monospace';
       const ttftLabelW = Math.ceil(x.measureText(t('fsp.col.ttft') || 'TTFT').width || 0);
@@ -18825,11 +19497,6 @@
       const TT = big ? 18 : 12;
       const OT = big ? 17 : 11;
       const axR = big ? 12 : 0;
-      const yLim = n ? 21 : 9;
-      const oY = H - 4 - axR;
-      const tY = oY - OT - 6;
-      const yb = tY - TT - 9;
-      const H1 = Math.max(24, yb - yLim);
       const { per, gN } = grouping(n, pw);
       const singleDimKey = st.cat && modeOf(st.tier) === 'layer' ? st.cat : null;
       const peaks = Array.from({ length: gN }, (_, k) => {
@@ -18842,6 +19509,23 @@
       });
       const mainVals = peaks.map((q) => (singleDimKey ? (q.cat[singleDimKey] || 0) : q.ctx));
       const AX = yAxisOf(mainVals, Boolean(singleDimKey));
+      const hasComp = Boolean(!singleDimKey && n > 0 && P.some((r) => r.comp));
+      const summaryRowH = !AX.full && n ? 18 : 0;
+      const yLim = !n ? 9 : (AX.full ? (hasComp ? 24 : 21) : (hasComp ? 36 : 21));
+      const getAxSafeRight = (bandCenterY) => {
+        let maxR = x0 + pw - 2;
+        if (axRel) {
+          const axOverlaps = axRel.relTop < bandCenterY + 6 && axRel.relBottom > bandCenterY - 6;
+          if (axRel.width > 0 && axRel.cvWidth > 0 && axOverlaps && axRel.localLeft > x0 + 36) {
+            maxR = Math.min(maxR, Math.floor(axRel.localLeft) - 6);
+          }
+        }
+        return maxR;
+      };
+      const oY = H - 4 - axR;
+      const tY = oY - OT - 6;
+      const yb = tY - TT - 9;
+      const H1 = Math.max(24, yb - yLim);
       cv._axisLeft = x0;
       cv._trendAxisTopTok = AX.yMax;
       cv._trendSoloCat = singleDimKey || null;
@@ -18903,7 +19587,8 @@
           x.fillText('0', x0 - 6, yb + 0.5);
         }
         if (n) {
-          const ty = Math.round(yLim / 2) + 0.5;
+          const ty = summaryRowH ? Math.round(summaryRowH / 2) + 0.5 : Math.round(yLim / 2) + 0.5;
+          const sumMaxR = getAxSafeRight(ty);
           if (singleDimKey) {
             const cat = CAT[singleDimKey];
             const col = g(cat.v) || '#338CED';
@@ -18911,7 +19596,13 @@
             x.fillRect(x0, ty - 3.5, 7, 7);
             x.textAlign = 'left';
             x.fillStyle = g('--t2') || '#A6A7AE';
-            x.fillText(t('fsp.c03.focusDimSummary', { name: cat.l, peak: tk(AX.dataMax) }), x0 + 12, ty);
+            let dimTxt = String(t('fsp.c03.focusDimSummary', { name: cat.l, peak: tk(AX.dataMax) }) || '');
+            const dimAvailW = Math.max(24, sumMaxR - (x0 + 12));
+            if (x.measureText(dimTxt).width > dimAvailW) {
+              while (dimTxt.length > 2 && x.measureText(dimTxt + '…').width > dimAvailW) dimTxt = dimTxt.slice(0, -1);
+              dimTxt += '…';
+            }
+            x.fillText(dimTxt, x0 + 12, ty);
             x.textAlign = 'right';
           } else {
             const cur = P[n - 1].ctx;
@@ -18921,7 +19612,22 @@
             hline(ty - 0.5, g('--lv4') || '#E5534B', [2, 2], 0.75, x0, x0 + 9);
             x.textAlign = 'left';
             let txPos = x0 + 14;
-            parts.forEach(([s, v]) => { x.fillStyle = g(v) || '#A6A7AE'; x.fillText(s, txPos, ty); txPos += x.measureText(s).width; });
+            for (const [rawSeg, v] of parts) {
+              const seg = String(rawSeg || '');
+              const remW = sumMaxR - txPos;
+              if (remW <= 8) break;
+              let drawSeg = seg;
+              const segW = x.measureText(drawSeg).width;
+              if (segW > remW) {
+                while (drawSeg.length > 1 && x.measureText(drawSeg + '…').width > remW) drawSeg = drawSeg.slice(0, -1);
+                x.fillStyle = g(v) || '#A6A7AE';
+                x.fillText(drawSeg + '…', txPos, ty);
+                break;
+              }
+              x.fillStyle = g(v) || '#A6A7AE';
+              x.fillText(drawSeg, txPos, ty);
+              txPos += segW;
+            }
             x.textAlign = 'right';
           }
         }
@@ -18935,7 +19641,11 @@
 
       const G = (st.pg = { W, H, x0, pw, FW, yLim, yb, H1, tY, oY, TT, OT, yThr, ax: AX, per, gN, st: 0, bars: [], selBox: null, hoverBox: null, rangeBox: null, ba: -1, bb: -1, sk: -1, hk: -1, fc: null, singleDimKey });
       if (FW && !singleDimKey) drawForecast(x, g, G, Yc, big);
-      if (!n) return;
+      if (!n) {
+        cv._trendAxisLabels = [];
+        cv._singleReqGeom = null;
+        return;
+      }
 
       const single = n === 1;
       let stW = 0;
@@ -18961,8 +19671,21 @@
         const ot = q.out + q.think;
         const oH = ot > 0 ? Math.max(1, Math.round(softFill(ot, oRef) * OT)) : 0;
         const thH = ot > 0 ? Math.round((oH * q.think) / ot) : 0;
-        return { k, x: bx, w: bw, topY, botY: yb, h, ttY: tY - ttH, ttH, oTop: oY - oH, oH, thH, q, a: sl[0].n, b: sl[sl.length - 1].n, live: sl.some((r) => r.live), comp: sl.find((r) => r.comp) || null };
+        const slComps = [];
+        for (let si = 0; si < sl.length; si++) {
+          if (sl[si].comp) {
+            const pIdx = k * per + si;
+            const prevReq = pIdx > 0 ? P[pIdx - 1] : null;
+            slComps.push({ r: sl[si], prev: prevReq });
+          }
+        }
+        return { k, x: bx, w: bw, topY, botY: yb, h, ttY: tY - ttH, ttH, oTop: oY - oH, oH, thH, q, a: sl[0].n, b: sl[sl.length - 1].n, live: sl.some((r) => r.live), comp: slComps.length ? slComps[slComps.length - 1].r : null, comps: slComps };
       }));
+      cv._trendBarStats = {
+        totalBars: bars.length,
+        nonZeroBars: bars.filter((b) => b.h > 0).length,
+        growComplete: true
+      };
 
       const B = st.brush;
       let ba = -1;
@@ -19064,48 +19787,107 @@
         }
       });
       x.globalAlpha = 1;
+      const trendCompLabels = [];
       if (!singleDimKey) {
-        bars.forEach((b, k) => {
-          if (!b.comp || k === 0) return;
-          const r = b.comp;
-          const prev = P[r.n - 2];
-          if (!prev) return;
+        const compBars = bars.filter((b) => b.comps && b.comps.length);
+        const totalComp3 = compBars.reduce((acc, b) => acc + b.comps.length, 0);
+        const denseComp3 = compBars.length >= 4 || (compBars.length > 1 && pw / compBars.length < 78);
+        const triTop3 = yLim - 4.5;
+        const bandY = AX.full ? Math.round((triTop3 - 1) / 2) : Math.round(summaryRowH + (triTop3 - summaryRowH) / 2);
+        const maxCompRight = getAxSafeRight(bandY);
+        const items3 = [];
+        compBars.forEach((b) => {
+          const rep = b.comps[b.comps.length - 1];
+          const r = rep.r;
+          const prev = rep.prev;
           const xx = b.x - 1 + 0.5;
           x.strokeStyle = g('--t1') || '#ECECEF';
-          x.globalAlpha = 0.6;
+          x.globalAlpha = denseComp3 ? 0.34 : 0.58;
           x.setLineDash([2, 2]);
           x.beginPath();
           x.moveTo(xx, yLim);
           x.lineTo(xx, yb);
           x.stroke();
           x.setLineDash([]);
+          // 顶缘压缩微刻度（绝不遮挡下方柱体）
+          x.fillStyle = g('--t2') || '#A6A7AE';
+          x.globalAlpha = denseComp3 ? 0.78 : 0.94;
+          x.beginPath();
+          x.moveTo(xx, yLim - 0.5);
+          x.lineTo(xx - 2.5, triTop3);
+          x.lineTo(xx + 2.5, triTop3);
+          x.closePath();
+          x.fill();
           x.globalAlpha = 1;
-          const t1 = `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}`;
-          const t2 = `${tk(prev.ctx)} → ${tk(r.ctx)}`;
-          x.font = `450 9.5px ${FF}`;
-          x.textBaseline = 'middle';
-          const tw = Math.max(x.measureText(t1).width, big ? x.measureText(t2).width : 0);
-          const rt = xx + 5 + tw <= x0 + pw - 2;
-          x.textAlign = rt ? 'left' : 'right';
-          const lx = rt ? xx + 5 : xx - 5;
-          const ly = yThr + 15;
-          x.fillStyle = g('--t1') || '#ECECEF';
-          x.fillText(t1, lx, ly);
-          if (big) { x.font = `400 9.5px ${FF}`; x.fillStyle = g('--t3') || '#6F7079'; x.fillText(t2, lx, ly + 13); }
+          const suffix = b.comps.length > 1 ? `×${b.comps.length}` : '';
+          const longLabel = prev
+            ? `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix} · ${tk(prev.ctx)}→${tk(r.ctx)}`
+            : `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix} · →${tk(r.ctx)}`;
+          const midLabel = `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix}`;
+          const shortLabel = `R${r.n}${suffix}`;
+          items3.push({
+            anchorX: xx,
+            count: b.comps.length,
+            candidates: denseComp3 ? [shortLabel] : (big ? [longLabel, midLabel, shortLabel] : [midLabel, shortLabel])
+          });
         });
+        if (items3.length) {
+          const badgeTxt = `${__AG_TR__(null,"压缩 ","压缩 ","Comp ")}×${totalComp3}`;
+          x.font = `450 9px ${FF}`;
+          const placed3 = layoutCompactionBandLabels({
+            items: items3,
+            minX: x0,
+            maxX: maxCompRight,
+            minGap: 8,
+            measureWidth: (s) => x.measureText(s).width,
+            summaryText: badgeTxt,
+            compactSummaryText: `×${totalComp3}`
+          });
+          for (const p of placed3) {
+            x.textAlign = p.align;
+            x.textBaseline = 'middle';
+            x.fillStyle = p.isSummary ? (g('--t3') || '#6F7079') : (g('--t2') || '#A6A7AE');
+            x.fillText(p.text, p.drawX, bandY);
+            trendCompLabels.push({
+              x1: p.x1,
+              x2: p.x2,
+              y1: bandY - 4.5,
+              y2: Math.min(Math.floor(triTop3), bandY + 4.5),
+              text: p.text,
+              isSummary: p.isSummary
+            });
+          }
+        }
       }
+      cv._compLabels = trendCompLabels;
+      cv._trendGeom = { yLim, yb, hasComp };
       const lb = bars[gN - 1];
+      const lbCenterX = lb.x + lb.w / 2;
       x.globalAlpha = lb.live ? breath : 1;
       x.fillStyle = g('--t1') || '#ECECEF';
       x.beginPath();
-      x.arc(lb.x + lb.w / 2, lb.topY - 4.5, 2.25, 0, Math.PI * 2);
+      x.arc(lbCenterX, lb.topY - 4.5, 2.25, 0, Math.PI * 2);
       x.fill();
       x.globalAlpha = 1;
+      if (single) {
+        cv._trendAxisLabels = ['R1'];
+        cv._singleReqGeom = {
+          centerX: lbCenterX,
+          mainCenterX: lbCenterX,
+          ttftCenterX: lbCenterX,
+          outCenterX: lbCenterX,
+          labelCenterX: lbCenterX,
+          dotX: lbCenterX
+        };
+      } else {
+        cv._trendAxisLabels = [`R${P[0].n}`, `R${P[n - 1].n}`];
+        cv._singleReqGeom = null;
+      }
       if (big) {
         x.font = `400 9.5px ${FF}`;
         x.textBaseline = 'alphabetic';
         x.fillStyle = g('--t3') || '#6F7079';
-        if (single) { x.textAlign = 'center'; x.fillText('R1', lb.x + lb.w / 2, H - 3); }
+        if (single) { x.textAlign = 'center'; x.fillText('R1', lbCenterX, H - 3); }
         else { x.textAlign = 'left'; x.fillText(`R${P[0].n}`, x0, H - 3); x.textAlign = 'right'; x.fillText(`R${P[n - 1].n}`, x0 + pw, H - 3); }
       }
       if (G.rangeBox) {
@@ -19149,6 +19931,7 @@
         `<div class="tp-c">${top4.map((k) => `<span><i style="--c:var(--fsp-${k.v.slice(2)})"></i>${escHtml(k.l)}<b>${tk(r.cat[k.k] || 0)}</b></span>`).join('')}</div>` +
         `<div class="tp-r">${__AG_TR__(null,"首字<b class=\"","首字<b class=\"","<b class=\"")}${r.ttft > 6 ? 'wa' : ''}">${r.ttft == null ? __AG_TR__(null,"等待中…","等待中…","…") : sec(r.ttft)}</b></div>` +
         `<div class="tp-r">${__AG_TR__(null,"输出 · 思考","输出 · 思考","Output ·")}<b>${Math.round(r.out).toLocaleString('en')} · ${Math.round(r.think).toLocaleString('en')}</b></div>` +
+        (b.comps && b.comps.length ? `<div class="tp-r">${__AG_TR__(null,"压缩明细","压缩明细","Compaction")}<b>${b.comps.slice(0, 2).map((c) => c.prev ? `R${c.r.n} ${tk(c.prev.ctx)}→${tk(c.r.ctx)}` : `R${c.r.n} →${tk(c.r.ctx)}`).join(' · ')}${b.comps.length > 2 ? ` +${b.comps.length - 2}` : ''}</b></div>` : '') +
         `<div class="tp-tg">${tagChip(rl, rc, true)}${r.trim ? tagChip(__AG_TR__(null,"裁剪 −","裁剪 −","−") + tk(r.trim), '--t3', true) : ''}${r.live ? tagChip(__AG_TR__(null,"生成中","生成中","Streaming"), '--lv1', true) : ''}</div>` +
         `<div class="tp-d">${__AG_TR__(null,"点击锁定该柱，按住左右拖拽框选请求区间.","点击锁定该柱，按住左右拖拽框选请求区间.","， .")}</div>`;
     }
@@ -19332,9 +20115,9 @@
     cardEl.addEventListener('click', onClick);
     cardEl.addEventListener('keydown', onKeyDown);
     if (typeof window !== 'undefined') {
-      window.addEventListener('pointermove', onWinPointerMove);
-      window.addEventListener('pointerup', onWinPointerUp);
-      window.addEventListener('pointercancel', onWinPointerUp);
+      window?.addEventListener?.('pointermove', onWinPointerMove);
+      window?.addEventListener?.('pointerup', onWinPointerUp);
+      window?.addEventListener?.('pointercancel', onWinPointerUp);
     }
 
     let ro = null;
@@ -19362,7 +20145,18 @@
         st.sharedCss = sharedCss || null;
         try { drawTrend(); } finally { st.sharedCss = null; }
       },
-      resize: render,
+      resize(wArg, hArg) {
+        const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1060);
+        const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+        const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf03(nextW, nextH));
+        if (st.tier === nextTier && nextTier !== 'XS' && cardEl.querySelector('canvas[data-tr]')) {
+          st.w = nextW;
+          st.h = nextH;
+          drawTrend();
+          return;
+        }
+        render();
+      },
       tickLive(pulse) {
         const cv = cardEl.querySelector('canvas[data-tr]');
         const G = st.pg;
@@ -19403,9 +20197,9 @@
         cardEl.removeEventListener('click', onClick);
         cardEl.removeEventListener('keydown', onKeyDown);
         if (typeof window !== 'undefined') {
-          window.removeEventListener('pointermove', onWinPointerMove);
-          window.removeEventListener('pointerup', onWinPointerUp);
-          window.removeEventListener('pointercancel', onWinPointerUp);
+          window?.removeEventListener?.('pointermove', onWinPointerMove);
+          window?.removeEventListener?.('pointerup', onWinPointerUp);
+          window?.removeEventListener?.('pointercancel', onWinPointerUp);
         }
         hideSharedTip(tip);
       }
@@ -21005,13 +21799,26 @@
         `<div class="tp-v">${c04Fd(s.d)}${s.live ? __AG_TR__(null,"<small>正在运行</small>","<small>正在运行</small>","<small> </small>") : c04SlowSeg(s) ? __AG_TR__(null,"<small>慢段</small>","<small>慢段</small>","<small> segs</small>") : ''}</div>` +
         rows.map(([k, v, cl]) => `<div class="tp-r">${esc(k)}<b class="${cl || ''}">${esc(v)}</b></div>`).join('') +
         `<div class="tp-d">${__AG_TR__(null,"点击锁定该段，按住任意方向拖出矩形框选步骤，已锁定区间可拖边缘微调或按住框内平移.","点击锁定该段，按住任意方向拖出矩形框选步骤，已锁定区间可拖边缘微调或按住框内平移.","segs， ， .")}</div>`;
-      const w = inst.tipEl.offsetWidth || 252, h = inst.tipEl.offsetHeight || 160;
-      const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
-      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-      const X = clamp(px - w / 2, 8, Math.max(8, vw - w - 8));
-      let Y = r.top - h - 10; if (Y < 8) Y = r.bottom + 10;
-      Y = clamp(Y, 8, Math.max(8, vh - h - 8));
-      inst.tipEl.style.transform = `translate3d(${round(X)}px,${round(Y)}px,0)`;
+      if (__AGFspPlaceFixedTip) {
+        __AGFspPlaceFixedTip(inst.tipEl, {
+          mode: 'anchor-center',
+          anchorEl: inst.el,
+          clientX: px,
+          rect: r,
+          gapY: 10,
+          pad: 8,
+          fallbackW: 252,
+          fallbackH: 160
+        });
+      } else {
+        const w = inst.tipEl.offsetWidth || 252, h = inst.tipEl.offsetHeight || 160;
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+        const X = clamp(px - w / 2, 8, Math.max(8, vw - w - 8));
+        let Y = r.top - h - 10; if (Y < 8) Y = r.bottom + 10;
+        Y = clamp(Y, 8, Math.max(8, vh - h - 8));
+        inst.tipEl.style.transform = `translate3d(${round(X)}px,${round(Y)}px,0)`;
+      }
       inst.tipEl.classList.add('show');
       inst.tipEl.setAttribute('aria-hidden', 'false');
     }
@@ -21262,7 +22069,7 @@
     inst.el.addEventListener('click', onElClick);
     inst.el.addEventListener('input', onElInput);
     inst.el.addEventListener('keydown', onElKeyDown);
-    window.addEventListener('pointermove', onWinPointerMove);
+    window?.addEventListener?.('pointermove', onWinPointerMove);
     window.addEventListener('pointerup', endBrush04);
     window.addEventListener('pointercancel', endBrush04);
 
@@ -21339,7 +22146,7 @@
         inst.el.removeEventListener('click', onElClick);
         inst.el.removeEventListener('input', onElInput);
         inst.el.removeEventListener('keydown', onElKeyDown);
-        window.removeEventListener('pointermove', onWinPointerMove);
+        window?.removeEventListener?.('pointermove', onWinPointerMove);
         window.removeEventListener('pointerup', endBrush04);
         window.removeEventListener('pointercancel', endBrush04);
         if (inst.tipEl && inst.tipEl.parentNode) inst.tipEl.parentNode.removeChild(inst.tipEl);
@@ -22487,17 +23294,34 @@
       inst.tipEl.classList.add('on');
       inst.tipEl.setAttribute('aria-hidden', 'false');
       inst.tipOn = true;
-      const r = inst.tipEl.getBoundingClientRect();
-      const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
-      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-      const lx = clamp(cx + 12, 8, Math.max(8, vw - r.width - 8));
       let baseTopY = cy - 10;
       const cmpEl = anchorEl && anchorEl.closest ? anchorEl.closest('.cmp') : null;
       if (cmpEl) baseTopY = Math.min(baseTopY, cmpEl.getBoundingClientRect().top - 24);
-      const ly = baseTopY - r.height >= 8
-        ? clamp(baseTopY - r.height, 8, Math.max(8, vh - r.height - 8))
-        : clamp(cy + 14, 8, Math.max(8, vh - r.height - 8));
-      inst.tipEl.style.transform = `translate3d(${round(lx)}px,${round(ly)}px,0)`;
+      if (__AGFspPlaceFixedTip) {
+        __AGFspPlaceFixedTip(inst.tipEl, {
+          mode: 'cursor',
+          anchorEl: anchorEl || inst.el,
+          clientX: cx,
+          clientY: cy,
+          baseTopY,
+          preferAbove: true,
+          gapX: 12,
+          belowGapY: 14,
+          pad: 8,
+          maxWidthCap: 280,
+          fallbackW: 220,
+          fallbackH: 64
+        });
+      } else {
+        const r = inst.tipEl.getBoundingClientRect();
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+        const lx = clamp(cx + 12, 8, Math.max(8, vw - r.width - 8));
+        const ly = baseTopY - r.height >= 8
+          ? clamp(baseTopY - r.height, 8, Math.max(8, vh - r.height - 8))
+          : clamp(cy + 14, 8, Math.max(8, vh - r.height - 8));
+        inst.tipEl.style.transform = `translate3d(${round(lx)}px,${round(ly)}px,0)`;
+      }
     }
     function hideTip05() {
       if (!inst.tipOn || !inst.tipEl) return;
@@ -23547,8 +24371,15 @@
         x.beginPath(); x.moveTo(x6, topY); x.lineTo(x6, botY); x.stroke(); x.restore();
         x.font = `400 9px ${FF}`; x.fillStyle = col.t3; x.textBaseline = 'bottom';
         x.textAlign = 'left'; x.fillText('0s', 0, H);
-        x.fillStyle = col.slow; x.textAlign = 'center'; x.fillText('6s', x6, H);
-        x.fillStyle = col.t3; x.textAlign = 'right'; x.fillText('10s+', mid, H);
+        const w0 = x.measureText('0s').width;
+        const w6 = x.measureText('6s').width;
+        const w10 = x.measureText('10s+').width;
+        if (x6 - w6 / 2 > w0 + 4 && x6 + w6 / 2 < mid - w10 - 4) {
+          x.fillStyle = col.slow; x.textAlign = 'center'; x.fillText('6s', x6, H);
+        }
+        if (mid > w0 + w10 + 8) {
+          x.fillStyle = col.t3; x.textAlign = 'right'; x.fillText('10s+', mid, H);
+        }
       }
 
       const spReqs = basePool.filter((r) => r.tps > 0 && r.tps <= 1500).slice(0, 40).reverse();
@@ -23574,8 +24405,12 @@
           pts.push({ idx: i, x: px, y: py, reqNum: r.n, r, tps: r.tps, lv, col: col.lv[lv] });
         });
         x.font = `400 9px ${FF}`; x.fillStyle = col.t3; x.textBaseline = 'bottom';
-        x.textAlign = 'left'; x.fillText(`R${spReqs[0].n}`, sx0, H);
-        if (spReqs.length > 1) { x.textAlign = 'right'; x.fillText(`R${spReqs[spReqs.length - 1].n}`, sx0 + sW, H); }
+        const firstLbl = `R${spReqs[0].n}`;
+        const lastLbl = `R${spReqs[spReqs.length - 1].n}`;
+        x.textAlign = 'left'; x.fillText(firstLbl, sx0, H);
+        if (spReqs.length > 1 && sW > x.measureText(firstLbl).width + x.measureText(lastLbl).width + 8) {
+          x.textAlign = 'right'; x.fillText(lastLbl, sx0 + sW, H);
+        }
       } else {
         x.font = `400 10px ${FF}`; x.fillStyle = col.t3; x.textAlign = 'center'; x.textBaseline = 'middle';
         x.fillText(__AG_TR__(null,"暂无速度采样","暂无速度采样","Speed"), rx0 + rW / 2, H / 2);
@@ -23656,7 +24491,14 @@
         const p = pts[0];
         x.save(); x.strokeStyle = col.line2; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(G.sx0, p.y + 0.5); x.lineTo(G.sx0 + G.sW, p.y + 0.5); x.stroke(); x.restore();
         x.fillStyle = p.col; x.beginPath(); x.arc(p.x, p.y, 3.5, 0, Math.PI * 2); x.fill();
-        x.font = `450 10px ${FF}`; x.fillStyle = col.t1; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(`${p.tps} tok/s`, p.x + 8, p.y);
+        const spTxt = `${p.tps} tok/s`;
+        x.font = `450 10px ${FF}`; x.fillStyle = col.t1; x.textBaseline = 'middle';
+        const spTxtW = x.measureText(spTxt).width;
+        if (p.x + 8 + spTxtW <= G.sx0 + G.sW) {
+          x.textAlign = 'left'; x.fillText(spTxt, p.x + 8, p.y);
+        } else {
+          x.textAlign = 'right'; x.fillText(spTxt, p.x - 8, p.y);
+        }
       } else if (pts.length > 1) {
         x.lineWidth = 1.5; x.lineJoin = 'round'; x.lineCap = 'round';
         for (let i = 1; i < pts.length; i++) {
@@ -23690,15 +24532,30 @@
       inst.tipEl.innerHTML = html;
       inst.tipEl.hidden = false;
       inst.tipEl.setAttribute('aria-hidden', 'false');
-      const r = inst.tipEl.getBoundingClientRect();
-      const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
-      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-      let xx = ev.clientX + 12, yy = ev.clientY + 12;
-      if (xx + r.width > vw - 8) xx = ev.clientX - r.width - 12;
-      if (yy + r.height > vh - 8) yy = ev.clientY - r.height - 12;
-      xx = clamp(xx, 8, Math.max(8, vw - r.width - 8));
-      yy = clamp(yy, 8, Math.max(8, vh - r.height - 8));
-      inst.tipEl.style.transform = `translate3d(${round(xx)}px,${round(yy)}px,0)`;
+      if (__AGFspPlaceFixedTip) {
+        __AGFspPlaceFixedTip(inst.tipEl, {
+          mode: 'cursor',
+          anchorEl: inst.el,
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+          gapX: 12,
+          gapY: 12,
+          pad: 8,
+          maxWidthCap: 250,
+          fallbackW: 210,
+          fallbackH: 110
+        });
+      } else {
+        const r = inst.tipEl.getBoundingClientRect();
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+        let xx = ev.clientX + 12, yy = ev.clientY + 12;
+        if (xx + r.width > vw - 8) xx = ev.clientX - r.width - 12;
+        if (yy + r.height > vh - 8) yy = ev.clientY - r.height - 12;
+        xx = clamp(xx, 8, Math.max(8, vw - r.width - 8));
+        yy = clamp(yy, 8, Math.max(8, vh - r.height - 8));
+        inst.tipEl.style.transform = `translate3d(${round(xx)}px,${round(yy)}px,0)`;
+      }
     }
     function hideTip06() { if (inst.tipEl && !inst.tipEl.hidden) { inst.tipEl.hidden = true; inst.tipEl.setAttribute('aria-hidden', 'true'); } }
     function reqTip06(r, capped) {
@@ -24566,11 +25423,13 @@
             const txt = c08Change(ev), tw = Math.ceil(ctx.measureText(txt).width) + 9;
             const x = cx + tw + 8 < right ? cx + 6 : cx - 6 - tw;
             const b = clamp(round((((before && before.y) || topY) + y) / 2), 10, base - 9);
-            if (x >= left && !labels.some((l) => Math.abs(l.x - x) < tw + 1)) {
-              ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x, b - 7, tw, 14, 4); ctx.fill();
+            const yTop08 = b - 7;
+            const overlaps08 = labels.some((l) => !(x + tw + 4 <= l.x || x >= l.x + l.w + 4) && Math.abs(yTop08 - l.y) < 16);
+            if (x >= left && !overlaps08) {
+              ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x, yTop08, tw, 14, 4); ctx.fill();
               ctx.fillStyle = col + '17'; ctx.fill();
               lab08(ctx, txt, x + tw / 2, b + 3, col, 'center');
-              labels.push({ x, y: b - 7, w: tw, h: 14 });
+              labels.push({ x, y: yTop08, w: tw, h: 14 });
             }
           }
         }
@@ -24627,6 +25486,7 @@
       const e = m.ev, s = summaryOf(e);
       inst.tip.dataset.eventId = e.id;
       inst.tip.innerHTML = `<small>${e.stepIndex == null ? '—' : 'S' + m.s}　${e.reqNum ? 'R' + e.reqNum : '—'}　${esc(s !== titleOf(e.i) ? titleOf(e.i) : timeOf(e))}</small><div>${dot08(e.i)}　${esc(s.slice(0, 34))}${s.length > 34 ? '…' : ''}　${e.i === 2 && !s.endsWith(__AG_TR__(null,"重读","重读","retry")) ? __AG_TR__(null,"重读 ","重读 ","retryRead ") : ''}${c08Change(e)}</div>`;
+      inst.tip.style.maxWidth = `${Math.max(120, Math.floor(g.w - 8))}px`;
       const x = m.cx + 12;
       inst.tip.style.left = clamp(x + inst.tip.offsetWidth <= g.w ? x : m.cx - inst.tip.offsetWidth - 12, 0, Math.max(0, g.w - inst.tip.offsetWidth)) + 'px';
       inst.tip.style.top = clamp(m.cy - inst.tip.offsetHeight - 13, 0, Math.max(0, g.h - inst.tip.offsetHeight)) + 'px';
@@ -25621,6 +26481,20 @@
     tip.className = `fsp-pc-tip show th-${theme === 'light' ? 'light' : 'dark'}`;
     tip.innerHTML = html;
     tip.setAttribute('aria-hidden', 'false');
+    if (__AGFspPlaceFixedTip) {
+      __AGFspPlaceFixedTip(tip, {
+        mode: 'cursor',
+        anchorEl: ownerEl,
+        clientX: x,
+        clientY: y,
+        gapX: 14,
+        gapY: 14,
+        pad: 8,
+        fallbackW: 264,
+        fallbackH: 110
+      });
+      return;
+    }
     const tw = tip.offsetWidth || 264;
     const th = tip.offsetHeight || 110;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
@@ -28373,7 +29247,8 @@
           if (dim && H >= 84) {
             const dimCol = dim === 'exec' ? pal.exec : (dim === 'review' ? pal.reviewText : (dim === 'completed' ? pal.okText : (dim === 'failed' ? pal.badText : pal.bgc)));
             ctx.font = `450 9.5px ${SANS_FF}`; ctx.fillStyle = dimCol; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-            ctx.fillText(`${__AG_TR__(null,"单维指标：","单维指标：","：")}${tx(`c10.dim.${dim}`, dim)}${__AG_TR__(null," · 峰值 "," · 峰值 ","·")}${dim === 'review' ? fmtReview(maxV) : fmtDur(maxV)}${__AG_TR__(null," (90% 自适应满幅)"," (90% 自适应满幅)","(90% )")}`, plotX + 4, 3);
+            const sumStr = `${__AG_TR__(null,"单维指标：","单维指标：","：")}${tx(`c10.dim.${dim}`, dim)}${__AG_TR__(null," · 峰值 "," · 峰值 ","·")}${dim === 'review' ? fmtReview(maxV) : fmtDur(maxV)}${__AG_TR__(null," (90% 自适应满幅)"," (90% 自适应满幅)","(90% )")}`;
+            ctx.fillText(fitCanvasText(ctx, sumStr, Math.max(40, plotW - 8)), plotX + 4, 3);
           }
         }
 
@@ -28389,6 +29264,10 @@
         const labelStep = Math.max(1, Math.ceil(28 / Math.max(1, sp)));
         let peakIdx = -1, peakVal = -1;
         rawVals.forEach((v, idx) => { if (v > peakVal) { peakVal = v; peakIdx = idx; } });
+        let lastTickRight10 = -Infinity;
+        const lastTickX10 = visCmds.length > 0 ? Math.round(startX + (visCmds.length - 1) * sp) + barW / 2 : -Infinity;
+        ctx.font = `400 8.5px ${MONO_FF}`;
+        const lastTickW10 = visCmds.length > 0 ? Math.ceil(ctx.measureText(`C${visCmds[visCmds.length - 1].seqNum}`).width) : 0;
 
         visCmds.forEach((c, i) => {
           const eff = rawVals[i], x = Math.round(startX + i * sp);
@@ -28425,7 +29304,17 @@
           }
           if (!isMini && padB >= 14 && (i === 0 || i === visCmds.length - 1 || i % labelStep === 0)) {
             ctx.font = `400 8.5px ${MONO_FF}`; ctx.fillStyle = pal.axisText; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-            ctx.fillText(`C${c.seqNum}`, x + barW / 2, botY + 3);
+            const tickStr = `C${c.seqNum}`;
+            const tickCx = x + barW / 2;
+            const tw10 = Math.ceil(ctx.measureText(tickStr).width);
+            const tLeft = tickCx - tw10 / 2;
+            const tRight = tickCx + tw10 / 2;
+            const collidesPrev = tLeft < lastTickRight10 + 4;
+            const collidesLast = i > 0 && i !== visCmds.length - 1 && (tRight + 4 > lastTickX10 - lastTickW10 / 2);
+            if (!collidesPrev && !collidesLast) {
+              ctx.fillText(tickStr, tickCx, botY + 3);
+              lastTickRight10 = tRight;
+            }
           }
         });
       } else if (viz === 'gantt') {
@@ -28955,18 +29844,27 @@
 
       g.font = `${10 * d}px ${SANS_FF}`; g.textBaseline = 'middle';
       const line = (x0, y0, x1, y1, col) => { g.beginPath(); g.strokeStyle = col; g.moveTo(x0 + 0.5, y0 + 0.5); g.lineTo(x1 + 0.5, y1 + 0.5); g.stroke(); };
+      let lastTickX12 = -Infinity;
       [-90, -75, -60, -45, -30, -15, 0].forEach(tSec => {
         if (w / d < 480 && tSec % 30) return;
-        const xx = X(tSec); line(xx, T, xx, B, C.line); g.textAlign = 'center'; g.fillStyle = C.soft; g.fillText(`${tSec}s`, xx, B + 11 * d);
+        const xx = X(tSec); line(xx, T, xx, B, C.line);
+        if (xx - lastTickX12 >= 28 * d) {
+          g.textAlign = 'center'; g.fillStyle = C.soft; g.fillText(`${tSec}s`, xx, B + 11 * d);
+          lastTickX12 = xx;
+        }
       });
       g.textAlign = 'right';
-      [0, 8, 16.7, 24, 32].forEach(v => {
+      const drawnY12 = [];
+      [0, 16.7, 8, 24, 32].forEach(v => {
         if (v > maxVal || (h / d < 96 && v !== 0 && v !== 16.7)) return;
         const yy = Y(v), budget = v === 16.7;
         if (budget) { g.setLineDash([4 * d, 4 * d]); g.globalAlpha = 0.68; }
         line(L, yy, R, yy, budget ? C.red : C['line-2']);
         g.setLineDash([]); g.globalAlpha = 1;
-        g.fillStyle = budget ? C.red : C.soft; g.fillText(v ? `${v} ms` : '0', L - 7 * d, yy);
+        if (!drawnY12.some(py => Math.abs(py - yy) < 13 * d)) {
+          drawnY12.push(yy);
+          g.fillStyle = budget ? C.red : C.soft; g.fillText(v ? `${v} ms` : '0', L - 7 * d, yy);
+        }
       });
 
       const dot = (pen, x, y, rad, col) => { pen.beginPath(); pen.fillStyle = col; pen.arc(x, y, rad, 0, Math.PI * 2); pen.fill(); };
@@ -30907,6 +31805,20 @@
     <div class="tp-d">${escHtml(ag.taskTitle)}</div>
   `;
 
+      if (__AGFspPlaceFixedTip) {
+        __AGFspPlaceFixedTip(tipEl, {
+          mode: 'cursor',
+          anchorEl: st.cardEl,
+          clientX,
+          clientY,
+          gapX: 14,
+          gapY: 12,
+          pad: 8,
+          fallbackW: 248,
+          fallbackH: 156
+        });
+        return;
+      }
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
       const tw = tipEl.offsetWidth || 248;
@@ -31347,9 +32259,19 @@
         if (overflowCount > 0 && i === tickCount) continue;
         bctx.fillText(lbl, tx, H - 2);
       }
-      bctx.fillStyle = pal.t3;
-      bctx.textAlign = 'left';
-      bctx.fillText(t('c11.multi.axisHint'), 10, H - 2);
+      const hintMaxW = Math.max(0, x0 - 16);
+      if (hintMaxW >= 36) {
+        bctx.fillStyle = pal.t3;
+        bctx.textAlign = 'left';
+        let hintTxt = String(t('c11.multi.axisHint') || '');
+        if (bctx.measureText(hintTxt).width > hintMaxW) {
+          while (hintTxt.length > 2 && bctx.measureText(hintTxt + '…').width > hintMaxW) {
+            hintTxt = hintTxt.slice(0, -1);
+          }
+          hintTxt += '…';
+        }
+        bctx.fillText(hintTxt, 10, H - 2);
+      }
 
       cv._geo = {
         W,
@@ -32363,7 +33285,11 @@
   if (typeof globalThis !== 'undefined') globalThis.__AGProtoPackD = ProtoPackD;
   if (typeof window !== 'undefined') window.__AGProtoPackD = ProtoPackD;
   if (rootScope && typeof rootScope === 'object') rootScope.__AGProtoPackD = ProtoPackD;
-  if (typeof module !== 'undefined' && module.exports) module.exports = ProtoPackD;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = (typeof globalThis !== 'undefined' && globalThis.__AGFullSessionPanel)
+      ? globalThis.__AGFullSessionPanel
+      : ProtoPackD;
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 
 })();

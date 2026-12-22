@@ -106,7 +106,8 @@ test('上游词典合并一致性、版权署名及 2.34.0 核心界面翻译与
 
   // 署名与完整 MIT 许可随包文件核查
   const noticeDoc = fs.readFileSync(path.join(ROOT_DIR, 'THIRD_PARTY_NOTICES.md'), 'utf8');
-  const readmeZh = fs.readFileSync(path.join(ROOT_DIR, 'README.md'), 'utf8');
+  const readmeRootEn = fs.readFileSync(path.join(ROOT_DIR, 'README.md'), 'utf8');
+  const readmeZh = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'readme', 'README.zh-CN.md'), 'utf8');
   const readmeEn = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'readme', 'README.en.md'), 'utf8');
   const relNotes = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'RELEASE_NOTES.md'), 'utf8');
   const pkgScript = fs.readFileSync(path.join(ROOT_DIR, 'scripts', 'package-release.js'), 'utf8');
@@ -118,7 +119,9 @@ test('上游词典合并一致性、版权署名及 2.34.0 核心界面翻译与
   assert.ok(noticeDoc.includes('Copyright (c) 2026 aabbWei'));
   assert.ok(noticeDoc.includes('Copyright (c) 2026 antigravity-cn-community contributors'));
   assert.ok(noticeDoc.includes('Permission is hereby granted, free of charge'));
-  assert.ok(readmeZh.includes('aabbWei') && readmeZh.includes('antigravity-cn-community'));
+  assert.ok(readmeRootEn.includes('<b>English</b>') && readmeRootEn.includes('docs/readme/README.zh-CN.md'), '根 README.md 必须为英文主文档并链接简体中文');
+  assert.ok(readmeRootEn.includes('aabbWei') && readmeRootEn.includes('antigravity-cn-community'));
+  assert.ok(readmeZh.includes('<b>简体中文</b>') && readmeZh.includes('aabbWei') && readmeZh.includes('antigravity-cn-community'));
   assert.ok(readmeEn.includes('aabbWei') && readmeEn.includes('antigravity-cn-community'));
   assert.ok(/Antigravity 界面汉化基于 Antigravity-Chinese-Localization[，。,.]\s*感谢 aabbWei 与 antigravity-cn-community 贡献者/.test(relNotes));
   assert.ok(pkgScript.includes("'THIRD_PARTY_NOTICES.md'"));

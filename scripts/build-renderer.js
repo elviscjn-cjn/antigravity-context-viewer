@@ -58,7 +58,9 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'plugin-gate.js',
   'session-export.js',
   'project-memory.js',
-  'work-steps-translator.js'
+  'work-steps-translator.js',
+  'star-founder-badge.js',
+  'quick-issue-pr-portal.js'
 ]);
 
 /**
@@ -112,8 +114,15 @@ function buildRenderer(options = {}) {
   const displayVersion = rawDisplay || `v${meterVersion}`;
 
   const rawStyles = readVerifiedRendererSource(effSrcDir, 'styles.css').trim();
-  // Preserve CSS newlines (selector whitespace) while removing indentation in the slim webview.
-  const styles = isIdeTarget ? rawStyles.replace(/^[ \t]+/gm, '') : rawStyles;
+  // Preserve CSS newlines (selector whitespace) while stripping desktop-only FSP proto CSS, comments and indentation in the slim webview.
+  const styles = isIdeTarget
+    ? rawStyles
+      .replace(/\/\* === BEGIN FSP_PROTO_CSS === \*\/[\s\S]*?\/\* === END FSP_PROTO_CSS === \*\//g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^[ \t]+/gm, '')
+      .replace(/\n{2,}/g, '\n')
+      .trim()
+    : rawStyles;
   let template = readVerifiedRendererSource(effSrcDir, 'template.html').trim();
   template = template.replace(/(<span id="v"[^>]*>)[^<]*(<\/span>)/g, `$1${displayVersion}$2`);
   template = template.replace(/(<span id="v-tokens"[^>]*>)[^<]*(<\/span>)/g, `$1${displayVersion}$2`);
@@ -153,20 +162,41 @@ function buildRenderer(options = {}) {
   const effDynamicBgDir = fs.existsSync(path.join(effSrcDir, 'dynamic-bg.js')) ? effSrcDir : srcDir;
   const dynamicBg = shouldIncludeModule('dynamic-bg.js') ? readVerifiedRendererSource(effDynamicBgDir, 'dynamic-bg.js').trim() : '';
   const effStarBadgeDir = fs.existsSync(path.join(effSrcDir, 'star-founder-badge.js')) ? effSrcDir : srcDir;
-  const starFounderBadge = fs.existsSync(path.join(effStarBadgeDir, 'star-founder-badge.js'))
+  const includeStarBadge = shouldIncludeModule('star-founder-badge.js');
+  const starFounderBadge = (includeStarBadge && fs.existsSync(path.join(effStarBadgeDir, 'star-founder-badge.js')))
     ? readVerifiedRendererSource(effStarBadgeDir, 'star-founder-badge.js').trim()
     : '';
   let starFounderBadgeCss = '';
-  try {
-    const sbPath = path.join(effStarBadgeDir, 'star-founder-badge.js');
-    if (fs.existsSync(sbPath)) {
-      delete require.cache[require.resolve(sbPath)];
-      const sbMod = require(sbPath);
-      if (sbMod && typeof sbMod.buildStarBadgeCss === 'function') {
-        starFounderBadgeCss = String(sbMod.buildStarBadgeCss() || '').trim();
+  if (includeStarBadge) {
+    try {
+      const sbPath = path.join(effStarBadgeDir, 'star-founder-badge.js');
+      if (fs.existsSync(sbPath)) {
+        delete require.cache[require.resolve(sbPath)];
+        const sbMod = require(sbPath);
+        if (sbMod && typeof sbMod.buildStarBadgeCss === 'function') {
+          starFounderBadgeCss = String(sbMod.buildStarBadgeCss() || '').trim();
+        }
       }
-    }
-  } catch { }
+    } catch { }
+  }
+  const effQuickPortalDir = fs.existsSync(path.join(effSrcDir, 'quick-issue-pr-portal.js')) ? effSrcDir : srcDir;
+  const includeQuickPortal = shouldIncludeModule('quick-issue-pr-portal.js');
+  const quickIssuePrPortal = (includeQuickPortal && fs.existsSync(path.join(effQuickPortalDir, 'quick-issue-pr-portal.js')))
+    ? readVerifiedRendererSource(effQuickPortalDir, 'quick-issue-pr-portal.js').trim()
+    : '';
+  let quickPortalCss = '';
+  if (includeQuickPortal) {
+    try {
+      const qpPath = path.join(effQuickPortalDir, 'quick-issue-pr-portal.js');
+      if (fs.existsSync(qpPath)) {
+        delete require.cache[require.resolve(qpPath)];
+        const qpMod = require(qpPath);
+        if (qpMod && typeof qpMod.buildQuickPortalCss === 'function') {
+          quickPortalCss = String(qpMod.buildQuickPortalCss() || '').trim();
+        }
+      }
+    } catch { }
+  }
   const effSidebarAccountDir = fs.existsSync(path.join(effSrcDir, 'sidebar-account.js')) ? effSrcDir : srcDir;
   const sidebarAccount = shouldIncludeModule('sidebar-account.js') ? readVerifiedRendererSource(effSidebarAccountDir, 'sidebar-account.js').trim() : '';
   if (!contextSettingsUi) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'context-settings-ui.js'));
@@ -297,7 +327,7 @@ function buildRenderer(options = {}) {
     mainTemplate = mainTemplate.replace(/const METER_VERSION = '[^']*';/, m => `${m}\n  const METER_DISPLAY_VERSION = '${displayVersion}';`);
   }
 
-  const mergedStyles = starFounderBadgeCss ? `${styles}\n\n${starFounderBadgeCss}` : styles;
+  const mergedStyles = [styles, starFounderBadgeCss, quickPortalCss].filter(Boolean).join('\n\n');
   const domString = `  shadow.innerHTML = \`<style>\n    ${mergedStyles.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${')}\n  </style>\n\n  ${template.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${')}\`;`;
 
   const hasExplicitHstripSlot = mainTemplate.includes('/* @INSERT_HSTRIP_NAV_MODULE */');
@@ -324,6 +354,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_COMPOSER_DRAFTS_MODULE */', () => composerDrafts)
     .replace('  /* @INSERT_DYNAMIC_BG_MODULE */', () => dynamicBg)
     .replace('  /* @INSERT_STAR_FOUNDER_BADGE_MODULE */', () => starFounderBadge)
+    .replace('  /* @INSERT_QUICK_ISSUE_PR_PORTAL_MODULE */', () => quickIssuePrPortal)
     .replace('  /* @INSERT_SIDEBAR_ACCOUNT_MODULE */', () => sidebarAccount)
     .replace('  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */', () => sidebarQuickPin)
     .replace('  /* @INSERT_SESSION_EXPORT_MODULE */', () => sessionExport)

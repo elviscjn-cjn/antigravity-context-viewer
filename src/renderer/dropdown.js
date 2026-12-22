@@ -281,7 +281,8 @@ function initDropdownController(cfg) {
       searchInput.addEventListener('input', (e) => {
         const nextKey = String(e?.target?.value ?? searchInput.value ?? '').trim().toLowerCase();
         clearSearchDebounceTimer();
-        if (searchDebounceMs <= 0 || !nextKey) {
+        const isSmallList = selectableCount <= 80;
+        if (searchDebounceMs <= 0 || !nextKey || isSmallList) {
           renderList(nextKey, { scrollSelected: false });
           return;
         }
@@ -663,9 +664,7 @@ function formatOptionLabelByLang(opt) {
     if (opt.labelEn) return opt.labelEn;
     if (opt.code && opt.symbol) return `${opt.code} · ${opt.symbol}${opt.nameEn ? ' ' + opt.nameEn : ''}`;
     if (opt.value && opt.value !== '未知') {
-      const flagMatch = String(opt.label || '').match(/^([\u{1F1E6}-\u{1F1FF}]{2}|🌐|🌏)\s*/u);
-      const flag = flagMatch ? flagMatch[1] + ' ' : '';
-      return `${flag}${opt.code || opt.value}`;
+      return `${opt.code || opt.value}`;
     }
     return t('plan.country.auto');
   }
@@ -676,16 +675,14 @@ function formatOptionLabelByLang(opt) {
   }
   if (opt.value === '未知') return t('plan.country.auto');
   if (opt.code && typeof getLocalizedPresetName === 'function') {
-    const flagMatch = String(opt.label || '').match(/^([\u{1F1E6}-\u{1F1FF}]{2}|🌐|🌏)\s*/u);
-    const flag = flagMatch ? flagMatch[1] + ' ' : '';
     const locName = getLocalizedPresetName(opt.code, currentPanelLanguage);
-    return `${flag}${opt.code} ${locName || ''}`.trim();
+    return `${opt.code} ${locName || ''}`.trim();
   }
   return opt.labelEn || opt.label;
 }
 
 const PLAN_TIER_OPTIONS = [
-  { value: 'auto', label: '✨ 自动检测', labelZh: '✨ 自动检测', labelTw: '✨ 自動檢測', labelEn: '✨ Auto-detect' },
+  { value: 'auto', label: '自动检测', labelZh: '自动检测', labelTw: '自動檢測', labelEn: 'Auto-detect' },
   { value: 'free', label: '免费版', labelZh: '免费版', labelTw: '免費版', labelEn: 'Free' },
   { value: 'plus', label: 'Google AI Plus', labelZh: 'Google AI Plus', labelTw: 'Google AI Plus', labelEn: 'Google AI Plus' },
   { value: 'pro', label: 'Google AI Pro', labelZh: 'Google AI Pro', labelTw: 'Google AI Pro', labelEn: 'Google AI Pro' },
@@ -743,7 +740,7 @@ function refreshDirectCountryDisplay(currentCountryVal) {
   if (matched) {
     label.textContent = formatOptionLabelByLang(matched);
   } else if (val !== '未知') {
-    label.textContent = `🌐 ${localizeRegionDisplayValue(val) || val}`;
+    label.textContent = localizeRegionDisplayValue(val) || val;
   } else {
     label.textContent = t('plan.country.auto');
   }
@@ -764,7 +761,7 @@ function refreshDirectRegionDisplay(currentRegionText) {
     const activeSpecKey = getActivePlanSpecKeyForDropdown();
     directLabel.textContent = formatPresetRegionLineParts(matched, currentPanelLanguage, activeSpecKey).full;
   } else if (!isUnk) {
-    directLabel.textContent = '🌏 ' + (localizeRegionDisplayValue(reg) || reg);
+    directLabel.textContent = localizeRegionDisplayValue(reg) || reg;
   } else {
     directLabel.textContent = t('dropdown.regionUnknownShort');
   }

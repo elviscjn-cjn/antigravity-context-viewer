@@ -1,50 +1,132 @@
-# v1.0.60
+# v1.1.2
 
-**简体中文** · [English](#v1060-en)
+**简体中文** · [English](#v112-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.0.60_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.60_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.0.60_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.0.60.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.2_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.2_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.2_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.2.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **完整跟随 Antigravity 主题配色文件与第三方主题扩展**. 支持自动读取 `~/.gemini/config/config.json` 中的 `customThemeSeedsDark` / `customThemeSeedsLight` 与已启用 JSONC 主题插件的完整表面色、前景色和边框种子, 兼容 CSS Color 4 空格分隔 `hsl()` 与 `oklch()` 语法, 修复开启 Nord、One Light 等非纯黑或非纯白主题时设置页与个人主页仍回退纯黑白底色的问题, 并支持主题变更免重启实时同步.
-- **经典热力图默认对齐自适应相对分位并支持档位阈值自定义与图例区间提示**. 经典热力图默认按历史活跃日相对分位动态划档, 解决高用量套餐与高缓存会话下活跃日全部拍平为最高档颜色的问题. 在色阶自定义抽屉中新增自动分位与固定阈值切换、三档分界值编辑及轻量 / 标准 / 重度 Ultra 快捷预设, 并在底部 5 档色块图例上实时展示各档对应的真实 Token 区间, 完整覆盖 21 国界面语言.
-- **精简右栏模式切换入口统一**. 移除右栏精简模式卡片内部重复的完整模式切换按钮, 统一保留客户端右上角唯一的概览模式切换键.
+- **修复左侧会话栏「侧栏救援」按钮图标与文字间距错位问题 (#471)**. 统一左侧会话栏 (`sidebar-panel-bar`) 与左侧主导航 (`sidebar-nav`) 两处救援入口的布局规则, 强制 `flex-start` 左对齐、紧凑图标到文字间距 (`6px`–`14px`, 默认 `8px`) 与不拉伸文字标签 (`flex: 0 1 auto`), 消除按钮较宽时图标贴最左而文字偏居中的割裂感.
+- **排除居中「新建会话」胶囊采样并对齐深浅双主题实时切换**. 导航样式参考选择器跳过居中胶囊按钮, 跨容器采样原生导航项内边距与字体字重使左侧会话栏救援图标与上方导航图标纵向对齐; 同时扩展主题变化回调覆盖全部左侧救援位置并去除文字颜色延迟过渡, 确保深浅色主题切换时文字颜色与原生导航项即时一致. 感谢 @TimeseekerKK 反馈.
 
 ### 致谢
 
+- 感谢 @TimeseekerKK 反馈 Issue #471.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1060-en">
+<details id="v112-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.60_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.60_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.0.60_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.0.60.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.2_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.2_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.2_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.2.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Full Antigravity Theme Seed & Theme Plugin Surface Sync**. Reads complete `customThemeSeedsDark` / `customThemeSeedsLight` fields from `~/.gemini/config/config.json` alongside enabled JSONC theme plugin `seeds`, adds CSS Color 4 space-separated `hsl()` and `oklch()` parsing, and removes hardcoded pure-black / pure-white surface overrides across settings and profile pages so themes such as Nord and One Light stay seamlessly unified without restarting.
-- **Adaptive Quantile Bucketing, Custom Threshold Presets & Explicit Legend Ranges for Classic Heatmap**. Aligns Classic Heatmap with adaptive relative quantiles by default so high-volume active days remain clearly differentiated, adds an Automatic Quantile vs. Fixed Threshold switcher with editable cutoffs and Light / Standard / Ultra presets in the palette drawer, and displays exact token ranges on the 5-step legend across all 21 UI languages.
-- **Streamlined Compact Mode Switch Entry**. Removes redundant in-card Full Mode buttons inside the compact right pane, keeping the single mode toggle in the top-right overview header.
+- **Fix Left-Sidebar Panel Rescue Icon-to-Label Gap Misalignment (#471)**. Unified the layout of the Panel Rescue entry across both the left conversation sidebar (`sidebar-panel-bar`) and the left main navigation (`sidebar-nav`) with `flex-start` alignment, a compact icon-to-label gap (`6px`–`14px`, default `8px`), and non-stretching labels (`flex: 0 1 auto`), preventing the icon from pinning left while the label drifted toward the center in wide sidebars.
+- **Exclude Centered New Chat Capsule Sampling & Instant Dark/Light Theme Sync**. Filtered centered New Chat capsule buttons out of sidebar style sampling, matched horizontal row padding so the conversation-sidebar rescue icon aligns vertically with native navigation icons, and refreshed theme sync across all active left-sidebar positions without color transition lag. Thanks to @TimeseekerKK for reporting.
 
 ### Credits
 
+- Thanks to @TimeseekerKK for reporting Issue #471.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.2 - 2026-12-23
+
+### 简体中文
+- 修复「侧栏救援」快捷入口设置在「左侧会话栏」(`sidebar-panel-bar`) 时图标靠最左、文字偏居中的间距错位问题 (#471). 统一左侧会话栏与左侧主导航两处入口采用 `flex-start` 左对齐、紧凑 `6px`–`14px` 图标文字间距与不拉伸标签, 排除居中「新建会话」胶囊采样并同步深浅双主题文字色与图标纵轴对齐. 感谢 @TimeseekerKK 反馈.
+
+### English
+- Fixed the left-sidebar Panel Rescue shortcut icon-to-label spacing misalignment in `sidebar-panel-bar` mode (#471), unifying `flex-start` alignment, compact `6px`–`14px` icon-to-label spacing, centered New Chat capsule exclusion, horizontal icon alignment, and instant dark/light theme color parity. Thanks to @TimeseekerKK for reporting.
+
+## v1.1.1 - 2026-12-22
+
+### 简体中文
+- 模型额度看板 `#panel-quota` 升级为默认屏幕居中、可拖拽移动、右下角自由缩放且外部打字常驻不误关的独立悬浮窗口, 其余下拉面板紧贴顶栏底边对齐零浮空.
+- 重写「最近的套餐用量 & 重置历史记录」为 100% 底层真实 SQLite `quota_boundary_snapshots` 原生采样链路 (覆盖 `weekly` 与 `5h`), 彻底废除估算蓝柱与假重置线, 并修复右上角刷新数据双转圈与实时配额联动刷新.
+- 为全项目分段滑块与页面按钮补齐 `!important` 宿主样式隔离、激活底块对比度与延迟挂载自动同步; 完整切精简自动关闭右侧辅助边栏零留白、可靠展开概览面板并彻底去除模式切换键蓝底.
+- 主对话顶部四视图胶囊栏改为紧凑 `fit-content` 不透明实心底色, 消除幽灵横向滚动条、点击滑飞与透字; 社区直通提交工作台统一为原生深碳风格与磁吸分段标签, 全项目升级定制圆角复选框.
+- 仓库根 `README.md` 切换为英文首选主文档, 简体中文迁至 `docs/readme/README.zh-CN.md`, 同步全量 22 份多语言导航栏零死链.
+- 修复 Windows 下 `Reveal in File Explorer` 启动 `explorer.exe` 因 `windowsHide: true` 导致窗口隐藏无响应的问题 (#470). 感谢 @linyang78 精准定位.
+- 合入社区 PR #466 修复原生插件模式在线更新状态与热重载交接, 合入社区 PR #469 (#468) 修复多轮发送草稿漏清与超限附件拒收误弹恢复条. 感谢 @Blackwatch927 与 @Leon40818 贡献.
+
+### English
+- Upgraded `#panel-quota` into a centered, draggable, resizable floating Model Quota window that stays open while typing in chat, and aligned all remaining dropdown popovers flush to the host top bar.
+- Rewrote recent plan usage and reset history to read strictly from underlying SQLite `quota_boundary_snapshots` (`weekly` and `5h`), retiring synthetic estimates and fixing the double refresh spinner with live quota sync.
+- Added `!important` host CSS immunity, active-pill contrast, and deferred mount sync to all segmented sliders and action buttons; auto-closed the right auxiliary sidebar on Full-to-Compact switch with zero gap, reliable Overview reveal, and zero blue toggle tint.
+- Compacted the top four-view pill bar to `fit-content` with solid opaque backing (no ghost scrollbars, click drift, or text bleed), unified the inline community composer with native dark-carbon styling and magnetic tabs, and rolled out custom rounded checkboxes project-wide.
+- Promoted English to root `README.md`, moved Simplified Chinese to `docs/readme/README.zh-CN.md`, and synchronized all 22 localized README navigation bars with zero broken links.
+- Fixed Windows `Reveal in File Explorer` spawning a hidden Explorer window by setting `windowsHide: false` for `explorer.exe` (#470). Thanks to @linyang78 for diagnosing.
+- Merged community PR #466 (native plugin update hot-reload state handoff) and PR #469 / #468 (Lexical/route draft cleanup and >20 MiB rejected-attachment verification). Thanks to @Blackwatch927 and @Leon40818 for contributing.
+
+## v1.1.0 - 2026-12-22
+
+### 简体中文
+- 精简切完整模式无条件直接打开并嵌入右侧边栏, 彻底消除覆盖主对话文字的临时浮窗, 并与原生 `[data-testid="overview-panel"]` 平滑协同.
+- 修复设置侧栏 `Context Viewer` 分组小标题字号偏大变亮白问题, 全插件字体栈与字重阶梯实时同步并对齐原生客户端, 同时修正设置侧栏 `"System"` 分组译名为 `"系统"`.
+- 全项目所有连续拖动拉杆滑块 `<input type="range">` 接入纯 GPU 悬停微弹放大发光环与纯数学 `--ag-range-pct` 填充轨道动态追踪, 主对话顶部四视图切换栏与设置页导航栏接入指针悬停磁吸追随与 `130ms` 无感保活切页动效.
+- 合入社区 PR #461 (#458), 精简模式支持可选开启新会话自动展开右侧概览面板 (默认关闭, 尊重当前会话手动关闭与冷却保护). 感谢 @Jeffgithub0029 贡献.
+- 合入社区 PR #464, 修复 Antigravity 2.42+ 周期鉴权重置导致的上下文上限代理静默失绑问题, 并在双端与 21 国语言设置中新增默认关闭的「防失绑自动重连」开关 (具备回声冷却、流式生成推迟与 7 分钟零流量指数退避). 感谢 @Blackwatch927 贡献.
+- 合入社区 PR #465, 修复浮层与整页模式顶栏操作区和预设栏叠层及 472px 窄浮层裁切, 并消除流光黑金主题顶栏 14px 位移留白. 感谢 @Blackwatch927 贡献.
+- 恢复输入框流光关闭时状态栏空闲圆点共用的 30 秒休眠定时器, 优化总览/趋势卡画布批量读写消除拖拽同步回流, 并修复下一句多行预测首次同步撑高偏矮裁切问题.
+
+### English
+- Made Compact-to-Full switching unconditionally dock and open directly in the right `aux` sidebar, eliminating the legacy fallback overlay over chat text while coordinating with `[data-testid="overview-panel"]`.
+- Fixed the oversized bright-white `Context Viewer` section header in the host settings sidebar, aligned plugin font stacks and weights to live `--ag-host-font-family`, and corrected the `"System"` sidebar label in Simplified Chinese.
+- Added pure-GPU hover glow dynamics (`scale(1.18)`) and zero-reflow `--ag-range-pct` track tracking to all `<input type="range">` sliders, plus magnetic pointer hover and `130ms` keep-alive transitions for four-view and settings navigation.
+- Merged community PR #461 (#458) adding opt-in auto-open for the compact Overview panel on new sessions across all 21 UI languages. Thanks to @Jeffgithub0029 for contributing.
+- Merged community PR #464 fixing Antigravity 2.42+ periodic auth resets breaking context-proxy binding and adding an opt-in (default off) Auto-Rebind toggle across all 21 UI languages. Thanks to @Blackwatch927 for contributing.
+- Merged community PR #465 fixing popover/page top-bar and preset-bar overlap, narrow 472px popover clipping, and the 14px Founders Gold header offset gap. Thanks to @Blackwatch927 for contributing.
+- Restored the shared 30-second idle-sleep timer when Composer Glow is disabled, batched Overview/Trend canvas reads to eliminate drag reflows, and fixed first-pass multiline next-prompt height normalization.
+
+## v1.0.99 - 2026-12-22
+
+### 简体中文
+- 右侧完整面板顶栏单排融合与并排主对话四视图条防越界, 精简切完整改为单次挂载、屏外卡片 `content-visibility: auto` 与 120ms 纯 GPU 过渡, 消除回退浮窗遮挡聊天区并统一右上角纯双线性图标.
+- 新增插件内直接撰写 Issue / PR 工作台, 支持 `gh auth login --web` 与纯 Node GitHub OAuth Device Flow 浏览器免密一键验证直发, 底部提供应用内直发、携带正文跳 GitHub 网页及前往 X (`@nan_elvis`) 三渠道入口.
+- 全项目滑块接入指针悬停 GPU 磁吸追随并去除高频容器冗余大面积毛玻璃, 个人主页 7 大页签升级为常驻外壳 + DOM 保活池 + 账本 Memo 缓存与 135ms 方向感知微滑入切换.
+- 全界面与 21 国语言包清理 32 种 Windows 彩色立体 Emoji 统一替换为 `1.45px` 单色线性矢量 SVG（保留 `>_` CLI 终端符号）.
+- 修复 Windows 快捷方式 COM 返回 `",0"` 导致 `Antigravity.lnk` 回退为 `wscript.exe` 图标的问题并自动自愈历史记录; 优化 IDE 精简包体积与 Windows 测试运行器兼容.
+
+### English
+- Unified the full-panel right sidebar top bar into a single `nowrap` row, clamped split-pane four-view strips to the chat column width, and switched Compact/Full mode toggles to single-mount attachment with offscreen `content-visibility: auto`, 120ms GPU opacity fade, and a neutral dual-line icon.
+- Added an in-app Issue/PR composer with dual-engine passwordless GitHub browser auth (`gh auth login --web` and pure Node OAuth Device Flow) plus three submission channels (in-app submit, prefilled GitHub Web, and X `@nan_elvis`).
+- Added global GPU magnetic hover sliders across segmented controls, removed heavy redundant blur layers on high-frequency surfaces, and rebuilt the 7 profile tabs with a persistent DOM keep-alive pool, memoized ledger cache, and 135ms directional transitions.
+- Replaced 32 Windows color emojis across the UI and all 21 locales with `1.45px` monochrome stroke SVGs while preserving the `>_` CLI symbol.
+- Fixed Windows COM `",0"` shortcut `IconLocation` pollution causing `wscript.exe` icon fallback with automatic self-healing, trimmed desktop-only CSS from the IDE slim renderer bundle, and hardened the Windows test runner.
+
+## v1.0.98 - 2026-12-22
+
+### 简体中文
+- 优化顶栏精简/完整模式切换为无染色纯图标并启用 `<25ms` 乐观秒切, 同时新增 Rust `acv-native session-digest` 高速流式会话扫描与 LRU 缓存（自动回退 JS 实现）.
+- 新增插件内「提意见 Issue / 加功能 PR」快速直达入口, 支持自动附带版本与运行环境信息及一键复制 AI 协作提示词, 覆盖 21 国语言.
+- 新增 Windows `app.asar` 锁定时的退出延迟原子热更能力 (#443, #444).
+- 修复开启「动态光学背景」切换旧会话触发观察器死循环与 WebGL 上下文泄漏卡死的问题 (#445, #447). 感谢 @linbainian 反馈.
+- 修复重启语言服务后前端设置意外回退默认值的问题 (#446, #448). 感谢 @awasllll0317 反馈.
+- 优化工作台密集压缩标签防重叠与窄浮窗边界裁切 (#451, #455), 修复经典热力图跨年与 RTL 月轴及折线悬停追随 (#452, #456), 并升级周额度跨重置隔离与 SQLite v3 幂等自愈 (#453, #457).
+
+### English
+- Replaced the topbar Compact/Full toggle with a neutral dual-state icon and optimistic `<25ms` switching, and added the Rust `acv-native session-digest` streaming scanner with LRU cache and automatic JS fallback.
+- Added in-app Quick Issue and PR contribution portals across compact, panel, and settings views with prefilled runtime diagnostics and 21-language coverage.
+- Added deferred atomic Windows ASAR update staging on client exit when `app.asar` is locked (#443, #444).
+- Fixed Dynamic Optical Background observer loops and WebGL context leaks freezing the client when switching to older sessions (#445, #447). Thanks to @linbainian for reporting.
+- Fixed frontend settings resetting to defaults after a Language Server restart (#446, #448). Thanks to @awasllll0317 for reporting.
+- Hardened dense compaction label layout and ShadowRoot tooltip clamping (#451, #455), fixed classic heatmap month-axis alignment, RTL isolation, smooth line hover tracking, and units (#452, #456), and upgraded weekly quota accounting with cross-account/cross-pool isolation and SQLite v3 self-healing (#453, #457).
 
 ## v1.0.97 - 2026-12-22
 
