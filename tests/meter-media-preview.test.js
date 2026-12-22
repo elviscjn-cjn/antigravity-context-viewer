@@ -2091,3 +2091,264 @@ test('Wave R2: real Chromium JS Flex full-width portrait masonry (4-up 2-col & 5
   assert.equal(report.liClicks, 0, 'gallery card click must not bubble to parent li');
   assert.equal(report.lazyColsStable, true, 'late-arriving portrait aspect must NOT hop cards across masonry columns');
 });
+
+test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview directly in lightbox without hijacking remove/retry or non-video docs', { timeout: 45000 }, async t => {
+  const page = await require('./isolated-browser').openTestBrowser(t, profile.homeDir);
+  if (!page) return;
+  const { evaluate, click, waitFor, key, origin } = page;
+  // Generate a real playable 160x90 WebM clip with Chromium built-in canvas MediaRecorder
+  const sampleB64 = await evaluate('(' + async function recordShortClip() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 90;
+    const ctx = canvas.getContext('2d');
+    const stream = canvas.captureStream(20);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' });
+    const out = new Promise(resolve => {
+      rec.ondataavailable = async ev => {
+        const buf = await ev.data.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        resolve(btoa(bin));
+      };
+    });
+    rec.start();
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 ? '#338ced' : '#2fbf71';
+      ctx.fillRect(0, 0, 160, 90);
+      await new Promise(r => setTimeout(r, 45));
+    }
+    rec.stop();
+    stream.getTracks().forEach(tr => tr.stop());
+    return out;
+  }.toString() + ')()');
+  const diskVideoFile = mediaFixture().put('media_456_flushed.webm', Buffer.from(sampleB64, 'base64'));
+  const diskReply = await readLocalMediaSlice(diskVideoFile, { origin });
+  t.after(() => require('../lib/meter-media-preview').releaseMediaTicket(diskReply.ticket));
+
+  await evaluate(fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8'));
+  await evaluate('window.__sampleB64=' + JSON.stringify(sampleB64) + ';window.__diskReply=' + JSON.stringify(diskReply) + ';window.__diskFilePath=' + JSON.stringify(diskVideoFile) + ';');
+
+  await evaluate('(' + function setupUserVideoFixture() {
+    const decodeSampleBytes = () => {
+      const bin = atob(window.__sampleB64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    };
+    const posterPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const photoSvg = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#338ced"/></svg>');
+
+    window.__events = { nativeOpen: 0, adeRemove: 0, dqbRemove: 0, dqbRetry: 0, pdfClick: 0, readCalls: [] };
+    window.__revokedUrls = [];
+    const origRevoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (u) => { window.__revokedUrls.push(u); return origRevoke(u); };
+
+    document.body.innerHTML = `
+      <div class="surface-composer" data-testid="agent-input-box">
+        <div id="ade-strip">
+          <div id="ade-img-card" data-testid="input-attachment">
+            <button id="ade-img-open" data-testid="input-attachment-open" type="button">
+              <img id="ade-img" src="${photoSvg}" alt="shot.png">
+            </button>
+          </div>
+          <div id="ade-vid-poster-card" data-testid="input-attachment">
+            <button id="ade-vid-open" data-testid="input-attachment-open" type="button">
+              <img id="ade-vid-img" src="${posterPng}" alt="Video">
+            </button>
+            <button id="ade-vid-rm" data-testid="input-attachment-remove" type="button">×</button>
+          </div>
+          <div id="ade-vid-chip" data-testid="input-attachment">
+            <div class="chip-inner"><span>demo_clip.webm</span></div>
+          </div>
+          <div id="ade-pdf-chip" data-testid="input-attachment">
+            <div class="chip-inner"><span>report.pdf</span></div>
+          </div>
+        </div>
+        <div id="dqb-list" data-testid="chat-composer-attachments">
+          <div id="dqb-vid" data-testid="chat-composer-attachment" data-attachment-id="att-v1" data-attachment-kind="file">
+            <span id="dqb-vid-name">capture.webm</span>
+            <button id="dqb-vid-retry" data-testid="chat-composer-attachment-retry" type="button">Retry</button>
+            <button id="dqb-vid-rm" data-testid="chat-composer-attachment-remove" type="button">×</button>
+          </div>
+        </div>
+        <input id="file-picker" type="file">
+      </div>
+
+      <section id="sent-msg-inline" data-testid="user-message">
+        <div data-testid="user-message-media-scroll">
+          <button id="sent-photo-btn" type="button"><img id="sent-photo" src="${photoSvg}" alt="diagram.png"></button>
+          <button id="sent-vid-inline-btn" type="button"><img id="sent-vid-inline-img" data-testid="user-message-video-preview" src="${posterPng}" alt="Video"></button>
+        </div>
+      </section>
+
+      <section id="sent-msg-disk" data-testid="user-message">
+        <div data-testid="user-message-media-scroll">
+          <button id="sent-vid-disk-btn" type="button" aria-label="Uploaded video"><span class="videocam-icon">▶</span></button>
+        </div>
+      </section>
+    `;
+
+    // 1. Ade video with poster + raw Uint8Array inlineData directly on payload.value (Antigravity 2.42.0 structure)
+    const adeVidCard = document.getElementById('ade-vid-poster-card');
+    adeVidCard.__reactFiber$test = {
+      memoizedProps: {
+        item: {
+          mimeType: 'video/webm',
+          description: 'screen_rec.webm',
+          payload: { case: 'inlineData', value: decodeSampleBytes() }
+        },
+        category: 'video'
+      },
+      return: null
+    };
+    document.getElementById('ade-vid-open').addEventListener('click', () => { window.__events.nativeOpen++; });
+    document.getElementById('ade-vid-rm').addEventListener('click', () => { window.__events.adeRemove++; });
+    document.getElementById('ade-pdf-chip').addEventListener('click', () => { window.__events.pdfClick++; });
+
+    // 2. DQb Composer v2 attachment chip: parent Fiber holds attachments array with File
+    const dqbFile = new File([decodeSampleBytes()], 'capture.webm', { type: 'video/webm' });
+    const dqbEl = document.getElementById('dqb-vid');
+    dqbEl.__reactFiber$test = {
+      memoizedProps: {},
+      return: {
+        memoizedProps: {
+          attachments: [
+            { id: 'att-v1', name: 'capture.webm', mimeType: 'video/webm', file: dqbFile }
+          ]
+        },
+        return: null
+      }
+    };
+    document.getElementById('dqb-vid-rm').addEventListener('click', () => { window.__events.dqbRemove++; });
+    document.getElementById('dqb-vid-retry').addEventListener('click', () => { window.__events.dqbRetry++; });
+
+    // 3. Sent A2d user message with inlineData Uint8Array + .user_uploaded disk uri
+    const sentInlineBtn = document.getElementById('sent-vid-inline-btn');
+    sentInlineBtn.__reactFiber$test = {
+      memoizedProps: {
+        mediaItem: {
+          mimeType: 'video/webm',
+          description: 'repro.webm',
+          uri: 'file:///' + window.__diskFilePath.replace(/\\/g, '/').replace(/^\/+/, ''),
+          payload: { case: 'inlineData', value: decodeSampleBytes() }
+        }
+      },
+      return: null
+    };
+
+    // 4. Sent A2d user message without inlineData (disk-only .webm via real loopback ticket)
+    const sentDiskBtn = document.getElementById('sent-vid-disk-btn');
+    sentDiskBtn.__reactFiber$test = {
+      memoizedProps: {
+        mediaItem: {
+          mimeType: 'video/webm',
+          description: 'flushed.webm',
+          uri: 'file:///' + window.__diskFilePath.replace(/\\/g, '/').replace(/^\/+/, '')
+        }
+      },
+      return: null
+    };
+
+    window.__viewer = AGMediaLightbox.createMediaLightbox({
+      t: k => k,
+      listSiblings: async () => ({ ok: false }),
+      readMedia: async ({ path, release }) => {
+        if (release) return { ok: true };
+        window.__events.readCalls.push(path);
+        return window.__diskReply;
+      }
+    });
+    window.__viewer.start();
+
+    // Simulate user picking demo_clip.webm via <input type="file"> so Layer 1 captures it
+    const dt = new DataTransfer();
+    dt.items.add(new File([decodeSampleBytes()], 'demo_clip.webm', { type: 'video/webm' }));
+    const picker = document.getElementById('file-picker');
+    picker.files = dt.files;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+
+    window.lbRoot = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot || null;
+  }.toString() + ')()');
+
+  // Case 1: Ade composer video with PNG poster -> must open playable <video> (videoWidth===160), keep poster, show controls & block native modal
+  await click('document.getElementById("ade-vid-img")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  const case1 = await evaluate('(() => { const r = lbRoot(); const v = r.querySelector("video"); const fs = Array.from(r.querySelectorAll(".ag-fs-item .ag-fs-thumb")).map(el => el.style.backgroundImage); return { tag: v?.tagName, w: v?.videoWidth, h: v?.videoHeight, src: v?.getAttribute("src") || "", poster: v?.getAttribute("poster") || "", title: r.querySelector("header strong")?.textContent, vbarHidden: r.querySelector(".ag-lb-vbar")?.hidden, nativeOpen: __events.nativeOpen, filmThumbs: fs }; })()');
+  assert.equal(case1.tag, 'VIDEO');
+  assert.equal(case1.w, 160);
+  assert.equal(case1.h, 90);
+  assert.match(case1.src, /^blob:/);
+  assert.match(case1.poster, /^data:image\/png/);
+  assert.equal(case1.title, 'screen_rec.webm');
+  assert.equal(case1.vbarHidden, false, 'Video playback bar must be visible for user-uploaded videos');
+  assert.equal(case1.nativeOpen, 0, 'Must stopImmediatePropagation so Antigravity native EI modal does not double-open');
+  assert.equal(case1.filmThumbs.some(bg => bg.includes('blob:')), false, 'Video filmstrip thumb must use poster image, never video blob URL');
+
+  // Mixed image + video gallery navigation inside composer (ArrowLeft -> shot.png <img>, ArrowRight -> screen_rec.webm <video>)
+  await key('ArrowLeft');
+  await waitFor('lbRoot()?.querySelector("img")?.naturalWidth === 80');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'shot.png');
+  await key('ArrowRight');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 2: Ade composer video chip without poster <img> (matched via Layer 1 captured File)
+  await click('document.getElementById("ade-vid-chip")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'demo_clip.webm');
+  assert.match(await evaluate('lbRoot().querySelector("video").getAttribute("src")'), /^blob:/);
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 3: DQb Composer v2 video attachment chip resolved from parent Fiber attachments[id]
+  await click('document.getElementById("dqb-vid-name")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'capture.webm');
+  assert.match(await evaluate('lbRoot().querySelector("video").getAttribute("src")'), /^blob:/);
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 4: Non-video doc chip (report.pdf) and remove/retry controls MUST NOT be hijacked
+  await click('document.getElementById("ade-pdf-chip")');
+  await click('document.getElementById("ade-vid-rm")');
+  await click('document.getElementById("dqb-vid-rm")');
+  await click('document.getElementById("dqb-vid-retry")');
+  const guardEvents = await evaluate('({ open: Boolean(lbRoot()), events: __events })');
+  assert.equal(guardEvents.open, false, 'Non-video PDF chip and remove/retry buttons must never open lightbox');
+  assert.equal(guardEvents.events.pdfClick, 1);
+  assert.equal(guardEvents.events.adeRemove, 1);
+  assert.equal(guardEvents.events.dqbRemove, 1);
+  assert.equal(guardEvents.events.dqbRetry, 1);
+
+  // Case 5: Sent A2d user message with inlineData Uint8Array + disk uri -> 0ms memory <video> + reveal button enabled + mixed photo/video gallery
+  await click('document.getElementById("sent-vid-inline-img")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  const case5 = await evaluate('(() => { const r = lbRoot(); return { src: r.querySelector("video")?.getAttribute("src") || "", title: r.querySelector("header strong")?.textContent, progress: r.querySelector("[data-progress]")?.textContent, extHidden: r.querySelector(".external")?.hidden, readCount: __events.readCalls.length }; })()');
+  assert.match(case5.src, /^blob:/);
+  assert.equal(case5.title, 'repro.webm');
+  assert.equal(case5.progress, '2 / 2');
+  assert.equal(case5.extHidden, false, 'Reveal/open external controls must stay available when disk uri is present');
+  assert.equal(case5.readCount, 0, 'In-memory inlineData video must play at 0ms without waiting for disk readMedia');
+  await key('ArrowLeft');
+  await waitFor('lbRoot()?.querySelector("img")?.naturalWidth === 80');
+  assert.equal(await evaluate('lbRoot().querySelector("[data-progress]").textContent'), '1 / 2');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 6: Sent A2d user message without inlineData (disk-only videocam button) -> real loopback video ticket & real decode
+  await click('document.getElementById("sent-vid-disk-btn")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  const case6 = await evaluate('(() => { const r = lbRoot(); return { src: r.querySelector("video")?.getAttribute("src") || "", title: r.querySelector("header strong")?.textContent, reads: __events.readCalls }; })()');
+  assert.equal(case6.src, diskReply.url);
+  assert.equal(case6.title, 'flushed.webm');
+  assert.equal(case6.reads.length, 1);
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 7: dispose() revokes all created video object URLs cleanly
+  const revokedCount = await evaluate('(() => { window.__viewer.dispose(); return window.__revokedUrls.length; })()');
+  assert.ok(revokedCount >= 3, `dispose() must revoke all video object URLs (revoked=${revokedCount})`);
+});
