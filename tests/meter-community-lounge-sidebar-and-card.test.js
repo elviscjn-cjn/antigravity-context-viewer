@@ -526,6 +526,11 @@ test('1. 静态与全链路契约：0 处 100% 绿标、0 假种子、0 原生 <
   assert.equal(/ag-cl-verified-pill/.test(src), false, '不得残留认证绿标样式或节点');
   assert.equal(/\b(?:SEED_MSG_DEFS|SEED_PAIN_DEFS|lin_dev|feizaodemon|mocca_rs|yinshengphy|you_local)\b/.test(src), false, '不得残留假种子用户或 you_local');
   assert.equal(/createElement\(['"]select['"]\)|<select\b/i.test(src), false, '不得使用原生 <select> 下拉框');
+  assert.equal(/type\s*=\s*['"]checkbox['"]|<input[^>]*checkbox/i.test(src), false, '不得使用原生 <input type="checkbox"> 勾选框');
+  assert.equal(/mask-image\s*:/i.test(src), false, '不得使用耗费合成性能的 mask-image');
+  assert.match(src, /--cl-bg-page:\s*var\(--ag-host-bg/, '页面大背景必须对齐宿主 --ag-host-bg');
+  assert.match(src, /--cl-bg-card:\s*var\(--ag-host-card/, '卡片表面必须对齐宿主 --ag-host-card');
+  assert.match(src, /ag-cl-checkbox/, '必须提供深碳自绘勾选框');
   assert.match(src, /ag-cl-ch-popover/, '必须包含自绘深碳菜单');
   assert.match(src, /translate3d\(/, '悬浮卡拖拽必须使用 translate3d GPU 合成');
   assert.match(src, /animation-play-state:\s*paused\s*!important/, '拖拽期间必须暂停弹幕动画');
@@ -563,6 +568,12 @@ test('1. 静态与全链路契约：0 处 100% 绿标、0 假种子、0 原生 <
   const cleanedBody = AGCommunityLounge.sanitizeThreadBody('Line A\n<script>evil()</script>\nLine B');
   assert.equal(cleanedBody.includes('<script'), false);
   assert.ok(cleanedBody.includes('Line A') && cleanedBody.includes('Line B'));
+
+  const cleanedMd = AGCommunityLounge.sanitizeMarkdownSource('<script>evil()</script><img src="https://example.com/a.gif" width="320" alt="demo" onerror="alert(1)">\n![g](https://example.com/b.png)');
+  assert.equal(cleanedMd.includes('<script'), false);
+  assert.equal(cleanedMd.includes('onerror'), false);
+  assert.ok(cleanedMd.includes('<img src="https://example.com/a.gif" alt="demo" width="320">'));
+  assert.ok(cleanedMd.includes('![g](https://example.com/b.png)'));
 
   const prNorm = AGCommunityLounge.normalizeThreadItem(
     {
@@ -1100,7 +1111,7 @@ test('3. 真实 Chromium E2E：全仓库 Issues+PRs 同步渲染、切换任意�
       await waitUntil(() => page.querySelector('[data-active-thread-number="480"]') && page.querySelector('[data-thread-number="480"]'));
       const cardsAfterIssue = Array.from(page.querySelectorAll('.ag-cl-thread-card'));
       assert(cardsAfterIssue[0].getAttribute('data-thread-number') === '161', '#161 依然保持置顶第一位');
-      assert(cardsAfterIssue[1].getAttribute('data-thread-number') === '480', '新建话题 #480 必须立即排在置顶之下第一位');
+      assert(cardsAfterIssue[1].getAttribute('data-thread-number') === '480', '新建话题 #480 必须立即排在置顶之下第一位，实得: ' + cardsAfterIssue.map((c) => c.getAttribute('data-thread-number')).join(','));
       assert(page.querySelector('.ag-cl-op-title').textContent.includes(newIssueTitle), '创建后必须自动切入新话题 #480 详情串');
 
       // 7. 插件内内联「+ 提交 PR」：提交后新 PR (#481) 同步进列表并自动切入该 PR
@@ -1226,4 +1237,463 @@ test('3. 真实 Chromium E2E：全仓库 Issues+PRs 同步渲染、切换任意�
   const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
   const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
   assert.equal(body, 'PASS', `Chromium E2E 失败: ${body}`);
+});
+
+test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 Issue + 宿主主题色板对齐 + 滑块零重建 + 滚底不回跳 + 0 原生 checkbox + 社区标语 + 弹幕无极调速直发 + GFM 图片/GIF 灯箱与编辑器）', async (t) => {
+  const browser = findBrowserExecutable();
+  if (!browser) {
+    t.skip('未找到可用 Chromium/Edge 浏览器');
+    return;
+  }
+
+  // 最小有效 1x1 GIF 字节，用于真实加载测试避免外网依赖
+  const TINY_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  const now = Date.now();
+  const repoPath = '/repos/elviscjn-cjn/antigravity-context-viewer';
+
+  // 构造 135 条真实 Issues & PRs（跨 2 页）
+  const bulkIssues = [
+    {
+      number: 161,
+      state: 'open',
+      title: 'Community General Lounge #161',
+      body: 'Pinned hall with image:\n![banner](https://github.com/user-attachments/assets/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee)',
+      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+      author_association: 'OWNER',
+      labels: [{ name: 'discussion', color: '5f8de8' }],
+      comments: 24,
+      reactions: { '+1': 5, heart: 3, total_count: 8 },
+      created_at: new Date(now - 30 * 86400_000).toISOString(),
+      updated_at: new Date(now - 60_000).toISOString(),
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+    }
+  ];
+  for (let n = 1; n <= 134; n += 1) {
+    const num = 500 - n;
+    const isPr = n % 3 === 0;
+    bulkIssues.push({
+      number: num,
+      state: n % 4 === 0 ? 'closed' : 'open',
+      title: isPr ? `feat(bulk-${n}): pull request #${num}` : `[Feedback] Bulk discussion topic #${num}`,
+      body: `Detailed body for #${num}`,
+      user: { login: `dev_${n}`, avatar_url: `https://avatars.githubusercontent.com/u/${2000 + n}?v=4` },
+      author_association: 'NONE',
+      labels: [{ name: isPr ? 'pr' : 'discussion', color: '34d399' }],
+      comments: n === 1 ? 2 : 0,
+      reactions: { '+1': 1, total_count: 1 },
+      created_at: new Date(now - (n + 1) * 3600_000).toISOString(),
+      updated_at: new Date(now - n * 60_000).toISOString(),
+      html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/${isPr ? 'pull' : 'issues'}/${num}`,
+      ...(isPr ? { pull_request: { url: `http://mock${repoPath}/pulls/${num}` } } : {})
+    });
+  }
+
+  const server = http.createServer((req, res) => {
+    const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Accept, If-None-Match, Authorization, Content-Type');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag, Link');
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+    if (parsed.pathname === '/assets/demo.gif' || parsed.pathname === '/assets/shot.png') {
+      res.writeHead(200, { 'Content-Type': 'image/gif' });
+      res.end(TINY_GIF);
+      return;
+    }
+    if (parsed.pathname === `${repoPath}/issues`) {
+      const pageNum = Math.max(1, Number(parsed.searchParams.get('page') || 1));
+      const perPage = Math.max(1, Number(parsed.searchParams.get('per_page') || 100));
+      const start = (pageNum - 1) * perPage;
+      const slice = bulkIssues.slice(start, start + perPage);
+      const totalPages = Math.ceil(bulkIssues.length / perPage);
+      const headers = { 'Content-Type': 'application/json' };
+      if (totalPages > 1) {
+        headers.Link = `<http://127.0.0.1${repoPath}/issues?page=${totalPages}>; rel="last"`;
+      }
+      res.writeHead(200, headers);
+      res.end(JSON.stringify(slice));
+      return;
+    }
+    if (parsed.pathname === `${repoPath}/pulls`) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([]));
+      return;
+    }
+    if (parsed.pathname === `${repoPath}/issues/comments`) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([]));
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ message: 'Not Found' }));
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { port } = server.address();
+  const mockApiBase = `http://127.0.0.1:${port}`;
+
+  // 4A. 纯 Node 验证前端兜底多页拉齐 135 条全量 Issues & PRs + 仅标题（空正文）创建 Issue
+  const storageMap = new Map();
+  const fakeStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v))
+  };
+  let capturedMinimalIssuePayload = null;
+  const nodeCtrl = AGCommunityLounge.createCommunityLoungeController({
+    document: null,
+    window: null,
+    storage: fakeStorage,
+    apiBaseUrl: mockApiBase,
+    createLoungeIssue: async (payload) => {
+      capturedMinimalIssuePayload = payload;
+      return { ok: true, number: 601, url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/601', title: payload.title, author: 'elvis' };
+    }
+  });
+  const bulkSync = await nodeCtrl.syncHubIndex({ force: true });
+  assert.equal(bulkSync.ok, true);
+  assert.equal(bulkSync.threadsCount, 135, '纯前端分页兜底必须完整拉齐全部 135 条 Issues & PRs');
+
+  const minRes = await nodeCtrl.submitNewIssue({
+    category: 'discussion',
+    title: '只输标题秒发',
+    body: '',
+    includeEnv: false,
+    minimalTitleOnly: true
+  });
+  assert.equal(minRes.ok, true, '仅输入标题（空正文）必须允许直接创建 Issue');
+  assert.equal(minRes.number, 601);
+  assert.equal(capturedMinimalIssuePayload.minimalTitleOnly, true);
+  assert.equal(capturedMinimalIssuePayload.body, '');
+  nodeCtrl.destroy();
+
+  // 4B. 真实 Chromium E2E 全量覆盖 8 项旗舰验收点
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-community-flagship-e2e-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const i18nBundleFile = path.join(tmp, 'i18n-bundle.js');
+  fs.writeFileSync(i18nBundleFile, buildI18nBundleScript(), 'utf8');
+  const htmlFile = path.join(tmp, 'community-flagship-e2e.html');
+
+  fs.writeFileSync(htmlFile, `<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 1280px; height: 820px; overflow: hidden;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #181818; color: #f4f4f5;
+  }
+  .agy-shell { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
+  .titlebar { height: 34px; flex-shrink: 0; }
+  .workspace-row { display: flex; flex: 1 1 auto; min-height: 0; }
+  aside#host-left-sidebar { width: 280px; flex-shrink: 0; padding: 8px; }
+  .agy-sheet { flex: 1 1 auto; min-width: 0; position: relative; }
+</style>
+</head>
+<body data-theme="dark">
+  <div id="ag-context-meter" data-theme="dark" style="--ag-host-bg:#201e1c;--ag-host-card:#282522;--ag-host-surface:#2f2b27;--ag-host-surface-inset:#181614;--ag-host-fg:#f4f4f5;--ag-host-fg-secondary:#d4d4d8;--ag-host-fg-muted:#a1a1aa;--ag-host-border:rgba(255,255,255,0.09);"></div>
+  <div class="agy-shell">
+    <div class="titlebar shrink-0" data-testid="title-menu-bar"></div>
+    <div class="workspace-row">
+      <aside id="host-left-sidebar" data-testid="left-sidebar">
+        <div id="nav-items">
+          <div><button type="button" data-testid="automations-button">自动化</button></div>
+          <div><button type="button" data-testid="plugins-button">插件</button></div>
+        </div>
+      </aside>
+      <main class="agy-sheet" data-testid="conversation-view"></main>
+    </div>
+  </div>
+  <script src="${pathToFileURL(i18nBundleFile).href}"></script>
+  <script src="${pathToFileURL(path.join(ROOT, 'src', 'renderer', 'community-lounge.js')).href}"></script>
+  <script>
+    (async () => {
+      const MOCK_BASE = ${JSON.stringify(mockApiBase)};
+      const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
+      const waitUntil = async (fn, ms = 8000) => {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+          if (fn()) return;
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        throw new Error('waitUntil timeout');
+      };
+
+      const nowMs = Date.now();
+      const threads = [
+        {
+          number: 161, kind: 'issue', state: 'open', rawState: 'open', isPinned: true,
+          title: 'General Lounge #161',
+          body: 'Pinned hall',
+          author: 'elviscjn-cjn', authorAssociation: 'OWNER', labels: [],
+          commentsCount: 24, reactions: { '+1': 4, heart: 2 }, reactionsCount: 6,
+          createdMs: nowMs - 86400_000, updatedMs: nowMs - 10_000,
+          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+        }
+      ];
+      for (let i = 1; i <= 134; i += 1) {
+        const num = 500 - i;
+        const isPr = i % 3 === 0;
+        threads.push({
+          number: num, kind: isPr ? 'pr' : 'issue', state: i % 4 === 0 ? 'closed' : 'open',
+          rawState: i % 4 === 0 ? 'closed' : 'open', isPinned: false,
+          title: (isPr ? 'PR ' : 'Issue ') + '#' + num + ' bulk item',
+          body: 'Body for #' + num, author: 'user_' + i, authorAssociation: 'NONE', labels: [],
+          commentsCount: 1, reactions: { '+1': 1 }, reactionsCount: 1,
+          createdMs: nowMs - (i + 2) * 3600_000, updatedMs: nowMs - i * 60_000,
+          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/' + (isPr ? 'pull' : 'issues') + '/' + num
+        });
+      }
+
+      const comments161 = [];
+      for (let k = 1; k <= 24; k += 1) {
+        const richBody = k === 24
+          ? [
+              'GFM showcase with **bold** and @elviscjn-cjn and #499',
+              '',
+              '![demo gif](' + MOCK_BASE + '/assets/demo.gif)',
+              '',
+              '<img src="' + MOCK_BASE + '/assets/shot.png" width="320" alt="shot">',
+              '',
+              'https://github.com/user-attachments/assets/11111111-2222-3333-4444-555555555555',
+              '',
+              '> Quoted context line from previous floor',
+              '',
+              '\`\`\`js',
+              'const ok = true;',
+              '\`\`\`',
+              '',
+              '- [x] Custom dark checkbox task',
+              '',
+              '| ColA | ColB |',
+              '| --- | --- |',
+              '| V1 | V2 |'
+            ].join('\\n')
+          : ('Long scroll filler comment floor #' + k + ' line A\\nLine B extra height for realistic scroll testing in thread #161.');
+        comments161.push({
+          id: 'gh-' + (920000 + k),
+          commentId: 920000 + k,
+          threadNumber: 161,
+          floor: k,
+          author: k === 24 ? 'gfm_tester' : ('member_' + k),
+          authorAssociation: 'NONE',
+          createdMs: nowMs - (30 - k) * 60_000,
+          body: richBody,
+          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-' + (920000 + k),
+          reactions: { '+1': k === 24 ? 2 : 0, rocket: k === 24 ? 1 : 0 },
+          reactionsCount: k === 24 ? 3 : 0
+        });
+      }
+
+      const calls = [];
+      let nextNewIssueNum = 600;
+
+      window.__AGContextMeterHostTransport = {
+        capabilities: { communitySubmit: true, openExternal: true },
+        invoke: async (route, body = {}) => {
+          calls.push({ route, body });
+          if (route === '/community-lounge-feed') {
+            if (body.mode === 'thread') {
+              const num = Number(body.number);
+              const th = threads.find((x) => x.number === num) || threads[0];
+              return {
+                ok: true, mode: 'thread', number: num, syncedAt: Date.now(), authReady: true, authLogin: 'elvis',
+                totalComments: num === 161 ? comments161.length : 1,
+                thread: th,
+                comments: num === 161 ? comments161 : [{
+                  id: 'gh-99' + num, commentId: 99000 + num, threadNumber: num, floor: 1,
+                  author: 'tester', createdMs: nowMs - 5000, body: 'Hello from #' + num,
+                  htmlUrl: th.htmlUrl + '#issuecomment-1', reactions: { '+1': 0 }, reactionsCount: 0
+                }]
+              };
+            }
+            return {
+              ok: true, mode: 'index', syncedAt: Date.now(), authReady: true, authLogin: 'elvis',
+              openIssuesCount: threads.filter((x) => x.kind === 'issue' && x.rawState === 'open').length,
+              openPrsCount: threads.filter((x) => x.kind === 'pr' && x.rawState === 'open').length,
+              threads,
+              recentComments: comments161.slice(-10)
+            };
+          }
+          if (route === '/community-lounge-comment') {
+            if (body.action === 'react') {
+              return { ok: true, action: 'react', content: body.content };
+            }
+            const cid = 950000 + calls.length;
+            const c = {
+              id: 'gh-' + cid, commentId: cid, threadNumber: Number(body.number || 161),
+              author: 'elvis', createdMs: Date.now(), body: body.body,
+              htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-' + cid,
+              reactions: { '+1': 0 }, reactionsCount: 0
+            };
+            if (Number(body.number || 161) === 161) comments161.push({ ...c, floor: comments161.length + 1 });
+            return { ok: true, number: Number(body.number || 161), comment: c };
+          }
+          if (route === '/community-submit-issue') {
+            const num = ++nextNewIssueNum;
+            const item = {
+              number: num, kind: 'issue', state: 'open', rawState: 'open', isPinned: false,
+              title: body.title, body: body.body || '', author: 'elvis', authorAssociation: 'OWNER',
+              labels: [], commentsCount: 0, reactions: { '+1': 0 }, reactionsCount: 0,
+              createdMs: Date.now(), updatedMs: Date.now(),
+              htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/' + num
+            };
+            threads.splice(1, 0, item);
+            return { ok: true, number: num, url: item.htmlUrl, title: item.title, author: 'elvis' };
+          }
+          return { ok: true };
+        }
+      };
+
+      const ctrl = AGCommunityLounge.createCommunityLoungeController({
+        document, window, lang: 'zh-CN', version: '1.1.3',
+        t: (k, vars, l) => window.__TEST_I18N__.tForLang(l || 'zh-CN', k, vars)
+      });
+      ctrl.syncMount('zh-CN');
+      ctrl.openFullPage();
+      const page = document.getElementById('ag-community-lounge-page');
+      await waitUntil(() => page.querySelectorAll('.ag-cl-thread-card').length === 80 && page.querySelector('[data-msg-id="gh-920024"]'));
+
+      // 验收 1：主题色对齐宿主 --ag-host-bg / --ag-host-card 并毫秒响应主题切换
+      assert(getComputedStyle(page).backgroundColor === 'rgb(32, 30, 28)', '页面大背景必须精确对齐宿主 --ag-host-bg #201e1c，实得: ' + getComputedStyle(page).backgroundColor);
+      document.getElementById('ag-context-meter').style.setProperty('--ag-host-bg', '#181818');
+      window.dispatchEvent(new CustomEvent('ag-host-theme-palette-change'));
+      assert(getComputedStyle(page).backgroundColor === 'rgb(24, 24, 24)', '宿主主题变更后必须同步更新为 #181818，实得: ' + getComputedStyle(page).backgroundColor);
+
+      // 验收 5：顶部社区定位导语横幅默认展示、可收起与重展开
+      const banner = page.querySelector('[data-ag-community-banner="true"]');
+      assert(banner && !banner.hidden, '顶部社区导语横幅必须默认可见');
+      assert(banner.textContent.includes('直接互相交流所有 AI 的使用心得 (不只是 Antigravity)'), '导语内容必须准确传达社区定位');
+      page.querySelector('[data-action="dismiss-banner"]').click();
+      assert(banner.hidden === true, '点击关闭按钮必须临时收起横幅');
+      page.querySelector('[data-action="toggle-banner"]').click();
+      assert(banner.hidden === false, '点击顶栏问号必须重新展开横幅');
+
+      // 验收 2：筛选滑块 DOM 持久化，切换标签绝不销毁重建
+      const segBefore = page.querySelector('.ag-cl-channel-bar .ag-cl-seg');
+      const thumbBefore = segBefore.querySelector('.ag-cl-seg-thumb');
+      assert(segBefore && thumbBefore, '必须存在筛选滑块');
+      const allCountTxt = segBefore.querySelector('[data-filter-tab="all"] .ag-cl-seg-count').textContent;
+      assert(allCountTxt === '135', '全部计数徽章必须统计 100% 全量 135 条，实得: ' + allCountTxt);
+      segBefore.querySelector('[data-filter-tab="prs"]').click();
+      segBefore.querySelector('[data-filter-tab="issues"]').click();
+      segBefore.querySelector('[data-filter-tab="all"]').click();
+      assert(page.querySelector('.ag-cl-channel-bar .ag-cl-seg') === segBefore, '点击筛选标签时 .ag-cl-seg 必须是同一个 DOM 实例');
+      assert(page.querySelector('.ag-cl-channel-bar .ag-cl-seg-thumb') === thumbBefore, '滑块 thumb 必须保持同一实例零抽搐');
+      const activeSegBtn = segBefore.querySelector('.ag-cl-seg-btn.is-active');
+      assert(getComputedStyle(activeSegBtn).backgroundColor === 'rgba(0, 0, 0, 0)', '筛选按钮自身不得画背景色，视觉层唯一由滑块承载');
+
+      // 验收 3：跟帖流滚到底部后，后台轮询与点击 Reaction 均绝不回跳到 0
+      const detailScroll = page.querySelector('.ag-cl-detail-scroll');
+      assert(detailScroll && detailScroll.scrollHeight > detailScroll.clientHeight + 250, '测试楼层总高度必须足够滚动');
+      detailScroll.scrollTop = 320;
+      assert(detailScroll.scrollTop > 200, '滚动前 scrollTop 必须 > 200');
+      await ctrl.syncHubIndex({ force: true });
+      await ctrl.loadThread(161, { force: true });
+      assert(page.querySelector('.ag-cl-detail-scroll') === detailScroll, '后台同步后滚动容器必须保持同一 DOM 实例');
+      assert(detailScroll.scrollTop >= 300, '后台同步后 scrollTop 绝不可回跳到 0，实得: ' + detailScroll.scrollTop);
+
+      // 点击最后一层 Reaction (+1)，确认双向同步、计数 +1 且 scrollTop 纹丝不动
+      const reactBtn = page.querySelector('[data-msg-id="gh-920024"] [data-react-content="+1"]');
+      assert(reactBtn && reactBtn.querySelector('.ag-cl-react-count').textContent === '2', '第 24 层初始 +1 反应数应为 2');
+      reactBtn.click();
+      await waitUntil(() => calls.some((c) => c.route === '/community-lounge-comment' && c.body.action === 'react' && c.body.content === '+1'));
+      assert(reactBtn.querySelector('.ag-cl-react-count').textContent === '3', '点击 Reaction 后计数必须乐观 +1');
+      assert(detailScroll.scrollTop >= 300, '点击 Reaction 后 scrollTop 绝不可回跳到 0，实得: ' + detailScroll.scrollTop);
+
+      // 验收 8：GFM 图片/GIF/附件/代码块/引用块/自绘任务清单/表格 + 灯箱放大与 Esc 关闭 + Quote 引用 + Write/Preview + 贴图工具条
+      const floor24 = page.querySelector('[data-msg-id="gh-920024"]');
+      const mediaImgs = Array.from(floor24.querySelectorAll('img.ag-cl-md-media'));
+      assert(mediaImgs.length === 3, '第 24 层必须真实渲染出 3 张图片/GIF/GitHub 附件，实得: ' + mediaImgs.length);
+      assert(mediaImgs.some((im) => im.src.includes('demo.gif')), '必须真实渲染 GIF 动图');
+      assert(mediaImgs.some((im) => im.src.includes('github.com/user-attachments/assets/11111111')), '必须真实渲染 GitHub 附件裸链接图片');
+      assert(Boolean(floor24.querySelector('pre code')), '必须渲染围栏代码块');
+      assert(Boolean(floor24.querySelector('blockquote.ag-cl-md-quote')), '必须渲染引用块');
+      assert(Boolean(floor24.querySelector('table.ag-cl-md-table')), '必须渲染 GFM 表格');
+      assert(Boolean(floor24.querySelector('.ag-cl-md-task-box.is-checked')), '必须渲染自绘深碳任务清单框');
+      assert(document.querySelectorAll('input[type="checkbox"]').length === 0, '全页绝不得出现任何原生 checkbox');
+
+      // 点击 GIF 图片打开高清灯箱，按 Esc 仅关闭灯箱不关闭社区页
+      mediaImgs[0].click();
+      const lightbox = page.querySelector('[data-ag-lightbox="true"]');
+      assert(lightbox && !lightbox.hidden && lightbox.querySelector('img').src.includes('demo.gif'), '点击图片/GIF 必须弹出高清灯箱');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      assert(lightbox.hidden === true && !page.hidden, '按 Esc 必须仅关闭灯箱并停留在社区页');
+
+      // Quote 引用回复 + 贴图工具条 + Write/Preview 实时预览
+      floor24.querySelector('[data-action="quote-reply"]').click();
+      const editorTa = page.querySelector('.ag-cl-composer .ag-cl-input');
+      assert(editorTa.value.startsWith('> @gfm_tester:'), '点击引用回复必须自动填充 Quote 引用前缀');
+      page.querySelector('[data-action="toggle-insert-media"]').click();
+      const urlBox = page.querySelector('[data-field="insert-media-url"]');
+      urlBox.value = MOCK_BASE + '/assets/demo.gif';
+      page.querySelector('[data-action="apply-insert-media"]').click();
+      assert(editorTa.value.includes('demo.gif'), '贴图工具条必须向编辑器插入 Markdown 图片语法');
+      page.querySelector('[data-composer-mode="preview"]').click();
+      const previewEl = page.querySelector('[data-ag-composer-preview="true"]');
+      assert(!previewEl.hidden && previewEl.querySelector('img.ag-cl-md-media'), '切换 Preview 必须实时预览出图片/GIF');
+      page.querySelector('[data-composer-mode="write"]').click();
+
+      // 验收 7：去 mask-image + 弹幕调速 0.5x~2.0x + 上弹幕引导 + 直接发弹幕
+      const laneEl = page.querySelector('.ag-cl-b-lane');
+      assert(laneEl && getComputedStyle(laneEl).maskImage === 'none' && getComputedStyle(laneEl).webkitMaskImage === 'none', '弹幕轨道必须彻底去除 mask-image');
+      assert(page.querySelector('[data-ag-danmaku-guide="true"]').textContent.includes('如何上弹幕'), '弹幕舞台必须展示上弹幕引导说明');
+      page.querySelector('[data-ticker-speed="2"]').click();
+      assert(page.querySelector('[data-ticker-speed="2"]').classList.contains('is-active'), '2.0x 速度胶囊必须高亮');
+      assert(page.querySelector('.ag-cl-marquee-track').getAttribute('data-ticker-rate') === '2', '弹幕轨道速率必须同步为 2.0x');
+      page.querySelector('[data-ticker-speed="0.5"]').click();
+      assert(page.querySelector('.ag-cl-marquee-track').getAttribute('data-ticker-rate') === '0.5', '弹幕轨道速率必须同步为 0.5x');
+
+      const dmInput = page.querySelector('[data-action="danmaku-input"]');
+      dmInput.value = '直发一条测试弹幕上屏！';
+      dmInput.dispatchEvent(new Event('input', { bubbles: true }));
+      page.querySelector('[data-ag-danmaku-bar="true"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await waitUntil(() => page.querySelector('[data-danmaku-shot="true"]') && calls.some((c) => c.route === '/community-lounge-comment' && c.body.number === 161 && typeof c.body.body === 'string' && c.body.body.includes('直发一条测试弹幕')));
+
+      // 验收 6：左栏渐进加载全量 135 条 + 极速仅标题 1 秒创建 Issue
+      page.querySelector('[data-action="load-more-threads"]').click();
+      assert(page.querySelectorAll('.ag-cl-thread-card').length === 135, '点击加载更多后必须完整展示全部 135 条 Issues & PRs');
+      const quickInput = page.querySelector('[data-action="quick-new-topic-input"]');
+      quickInput.value = '极速单标题直开新话题测试';
+      quickInput.dispatchEvent(new Event('input', { bubbles: true }));
+      page.querySelector('[data-ag-quick-topic-bar="true"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await waitUntil(() => page.querySelector('[data-active-thread-number="601"]') && page.querySelector('[data-thread-number="601"]'));
+      assert(calls.some((c) => c.route === '/community-submit-issue' && c.body.title === '极速单标题直开新话题测试' && c.body.body === '' && c.body.minimalTitleOnly === true), '极速开帖必须仅凭标题零正文直接创建 Issue');
+
+      // 验收 4：完整抽屉零原生 checkbox，自绘深碳勾选框可交互切换
+      page.querySelector('[data-action="open-new-issue-drawer"]').click();
+      const customCb = page.querySelector('button[role="checkbox"].ag-cl-checkbox');
+      assert(customCb && customCb.getAttribute('aria-checked') === 'true', '新建话题抽屉必须使用自绘深碳勾选框');
+      customCb.click();
+      assert(customCb.getAttribute('aria-checked') === 'false', '点击自绘勾选框必须切换 aria-checked');
+      assert(document.querySelectorAll('input[type="checkbox"]').length === 0, '新建话题抽屉不得存在原生 checkbox');
+      page.querySelector('[data-action="open-new-pr-drawer"]').click();
+      assert(document.querySelectorAll('input[type="checkbox"]').length === 0, '提交 PR 抽屉不得存在原生 checkbox');
+
+      ctrl.destroy();
+      document.body.textContent = 'PASS';
+    })().catch((err) => {
+      document.body.textContent = 'ERR:' + (err && err.stack ? err.stack : String(err));
+    });
+  </script>
+</body>
+</html>`, 'utf8');
+
+  const dom = await execFileAsync(browser, [
+    '--headless=new',
+    '--no-first-run',
+    '--disable-gpu',
+    '--no-proxy-server',
+    '--host-resolver-rules=MAP avatars.githubusercontent.com 127.0.0.1, MAP github.com 127.0.0.1',
+    '--window-size=1280,820',
+    '--user-data-dir=' + path.join(tmp, 'prof'),
+    '--virtual-time-budget=20000',
+    '--dump-dom',
+    pathToFileURL(htmlFile).href
+  ], { encoding: 'utf8', timeout: 45000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+
+  const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
+  const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
+  assert.equal(body, 'PASS', `旗舰 8 项 Chromium E2E 失败: ${body}`);
 });
