@@ -988,4 +988,113 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   assert.equal(hardeningRes.slowReconcile.watchdogCountOnSlow, 1, `Slow RPC watchdog must increment strictly once (got ${hardeningRes.slowReconcile.watchdogCountOnSlow})`);
   assert.equal(hardeningRes.slowReconcile.hostTheme, 'dark', 'Plugin must remain on latest dark mode');
   assert.equal(hardeningRes.slowReconcile.hostDocTheme, 'dark', `Late slow RPC must reconcile host DOM back to dark (got ${JSON.stringify(hardeningRes.slowReconcile)})`);
+
+  // === 9. Slow 300ms desktop RPC (rpcDelayMs=300, domFlipDelayMs=20): t<=60ms optimistic accent + FSP canvas repaint, 0 duplicate redraws & 1 event after settle ===
+  const slowRpcRes = await cdp.evaluate(`(async () => {
+    window.__e2e.hostWrap.scrollTop = 0;
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 300;
+    window.__sim.domFlipDelayMs = 20;
+    window.__sim.flipMode = 'attr+sheet';
+
+    const accentBefore = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
+    const beforeRefreshCalls = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
+    let paletteEvents = 0;
+    const onPalette = () => { paletteEvents += 1; };
+    window.addEventListener('ag-host-theme-palette-change', onPalette);
+
+    try {
+      const t0 = performance.now();
+      window.__e2e.triggerMode('light');
+      // runMenuThemeSceneTransition invokes applyMenuThemeMode via Promise.resolve().then(...)
+      await Promise.resolve();
+      await Promise.resolve();
+      const accentAtT0 = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
+      const t0ElapsedMs = performance.now() - t0;
+
+      let earlyReadyMs = -1;
+      let earlySnap = null;
+      const pollEarlyStart = performance.now();
+      while (performance.now() - pollEarlyStart < 200) {
+        const curAccent = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
+        const curDelta = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - beforeRefreshCalls;
+        if (curAccent === '#3274f6' && curDelta >= 1) {
+          earlyReadyMs = performance.now() - t0;
+          const s = window.__e2e.snapshotUi();
+          earlySnap = {
+            hostAccent: curAccent,
+            fspRefreshDelta: curDelta,
+            hostTheme: s.hostTheme,
+            hostDocTheme: s.hostDocTheme,
+            allCardsLight: s.allCardsLight,
+            inFlightHostThemeWriteCount: s.inFlightHostThemeWriteCount,
+            paletteEvents
+          };
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 4));
+      }
+
+      const settleWait = await window.__e2e.waitUntil(() => {
+        const s = window.__e2e.snapshotUi();
+        return s.hostTheme === 'light'
+          && s.hostDocTheme === 'light'
+          && !s.hasWash
+          && !s.isThemeTransitionActive
+          && s.inFlightHostThemeWriteCount === 0
+          && !s.sliderState.animating
+          && !s.sliderState.thumbAnimating;
+      }, 1500);
+      const totalSettleMs = performance.now() - t0;
+      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const finalSnap = window.__e2e.snapshotUi();
+      const finalFspRefreshDelta = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - beforeRefreshCalls;
+      return {
+        accentBefore,
+        accentAtT0,
+        t0ElapsedMs,
+        earlyReadyMs,
+        earlySnap,
+        settleWait,
+        totalSettleMs,
+        finalHostAccent: window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase(),
+        finalHostTheme: finalSnap.hostTheme,
+        finalDocTheme: finalSnap.hostDocTheme,
+        finalAllCardsLight: finalSnap.allCardsLight,
+        finalFspRefreshDelta,
+        paletteEvents
+      };
+    } finally {
+      window.removeEventListener('ag-host-theme-palette-change', onPalette);
+    }
+  })()`);
+  console.log('[E2E-SLOW-RPC-300MS]', JSON.stringify({
+    accentBefore: slowRpcRes.accentBefore,
+    accentAtT0: slowRpcRes.accentAtT0,
+    t0ElapsedMs: Number(slowRpcRes.t0ElapsedMs.toFixed(1)),
+    earlyReadyMs: Number(slowRpcRes.earlyReadyMs.toFixed(1)),
+    earlySnap: slowRpcRes.earlySnap,
+    totalSettleMs: Number(slowRpcRes.totalSettleMs.toFixed(1)),
+    finalHostAccent: slowRpcRes.finalHostAccent,
+    finalFspRefreshDelta: slowRpcRes.finalFspRefreshDelta,
+    paletteEvents: slowRpcRes.paletteEvents
+  }));
+  assert.equal(slowRpcRes.accentBefore, '#7849d1', `Slow-RPC test must start from Dark accent #7849d1, got ${slowRpcRes.accentBefore}`);
+  assert.equal(slowRpcRes.accentAtT0, '#3274f6', `t=0ms optimistic flip must immediately set --ag-host-accent to Light #3274f6 (not stale Dark #7849d1), got ${slowRpcRes.accentAtT0}`);
+  assert.ok(slowRpcRes.earlyReadyMs >= 0 && slowRpcRes.earlyReadyMs <= 60, `Slow 300ms RPC must repaint accent & visible FSP canvases within <=60ms (got ${slowRpcRes.earlyReadyMs.toFixed(1)}ms, earlySnap=${JSON.stringify(slowRpcRes.earlySnap)})`);
+  assert.ok(slowRpcRes.earlySnap, 'Must capture early repaint snapshot before 300ms RPC completes');
+  assert.equal(slowRpcRes.earlySnap.hostAccent, '#3274f6', `Early --ag-host-accent must already be Light #3274f6, got ${slowRpcRes.earlySnap.hostAccent}`);
+  assert.equal(slowRpcRes.earlySnap.hostDocTheme, 'dark', 'Early FSP canvas repaint must happen BEFORE 300ms RPC / host DOM flip completes');
+  assert.equal(slowRpcRes.earlySnap.inFlightHostThemeWriteCount, 1, 'Early FSP canvas repaint must happen WHILE 300ms RPC is still in-flight');
+  assert.equal(slowRpcRes.earlySnap.fspRefreshDelta, 1, `Visible FSP canvases must increment refreshThemeOnlyCalls by 1 within <=60ms, got ${slowRpcRes.earlySnap.fspRefreshDelta}`);
+  assert.ok(slowRpcRes.settleWait >= 0, 'Slow 300ms RPC transition must settle cleanly');
+  assert.equal(slowRpcRes.finalHostAccent, '#3274f6', `Final --ag-host-accent must remain Light #3274f6 after settle, got ${slowRpcRes.finalHostAccent}`);
+  assert.equal(slowRpcRes.finalDocTheme, 'light', 'Host DOM must settle to light after 300ms RPC + 20ms flip');
+  assert.equal(slowRpcRes.finalAllCardsLight, true, 'All FSP cards must settle to light');
+  assert.equal(slowRpcRes.finalFspRefreshDelta, 1, `Total FSP refreshThemeOnlyCalls delta after 300ms RPC settle must be strictly 1 (0 duplicate redraws), got ${slowRpcRes.finalFspRefreshDelta}`);
+  assert.equal(slowRpcRes.paletteEvents, 1, `Total ag-host-theme-palette-change events after 300ms RPC settle must be strictly 1, got ${slowRpcRes.paletteEvents}`);
 });
