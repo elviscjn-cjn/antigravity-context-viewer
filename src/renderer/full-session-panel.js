@@ -5,6 +5,161 @@
   const FULL_PANEL_STORAGE_KEY = 'ag_full_panel_layout_v1';
 
   /**
+   * 完整会话面板全局滚动锚点守卫（主控制器与 12 张原装卡片共用）：
+   * 重绘或局部列表刷新前采集根容器与全部可滚动子容器的 scrollTop / scrollLeft / 贴底状态，
+   * 同步帧立即无闪烁恢复，并在下一帧对被浏览器重排意外清零的容器做单次兜底校正。
+   */
+  const FSP_SCROLL_BOX_SEL = '.fsp-bd, .tb, .tw, .tv, .dw, .tbs-sc, .ft-wrap, .fb-wrap, .pv-tabs, .fsp-cv-lines, .bd, .db, .bars-cols, .pv pre, .ag-tbl-w, .sq-deck, .detail-dock, .fsp-clist, .t12-list';
+
+  function resolveFspScrollKey(node, rootEl, idxMap) {
+    if (!node || node === rootEl) return '';
+    if (node.id) return `id:${node.id}`;
+    const cls = String(node.className || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.');
+    const base = cls ? `cls:${cls}` : `tag:${String(node.tagName || 'div').toLowerCase()}`;
+    const seq = idxMap.get(base) || 0;
+    idxMap.set(base, seq + 1);
+    return `${base}#${seq}`;
+  }
+
+  function locateFspScrollNode(rootEl, key) {
+    if (!rootEl || !key) return null;
+    if (key.startsWith('id:')) return rootEl.querySelector?.(`#${key.slice(3)}`) || null;
+    const hashIdx = key.lastIndexOf('#');
+    const base = hashIdx >= 0 ? key.slice(0, hashIdx) : key;
+    const idx = hashIdx >= 0 ? Number(key.slice(hashIdx + 1)) : 0;
+    if (base.startsWith('cls:')) {
+      const sel = '.' + base.slice(4).split('.').join('.');
+      const list = rootEl.querySelectorAll ? Array.from(rootEl.querySelectorAll(sel)) : [];
+      return list[idx] || null;
+    }
+    if (base.startsWith('tag:')) {
+      const list = rootEl.querySelectorAll ? Array.from(rootEl.querySelectorAll(base.slice(4))) : [];
+      return list[idx] || null;
+    }
+    return null;
+  }
+
+  function readFspScrollBox(el) {
+    const st = Math.max(0, Number(el?.scrollTop) || 0);
+    const sl = Math.max(0, Number(el?.scrollLeft) || 0);
+    const sh = Number(el?.scrollHeight || 0);
+    const ch = Number(el?.clientHeight || 0);
+    const sw = Number(el?.scrollWidth || 0);
+    const cw = Number(el?.clientWidth || 0);
+    const prevMaxTop = sh > ch ? Math.max(0, sh - ch) : 0;
+    const prevMaxLeft = sw > cw ? Math.max(0, sw - cw) : 0;
+    return {
+      scrollTop: st,
+      scrollLeft: sl,
+      prevMaxTop,
+      prevMaxLeft,
+      atBottom: prevMaxTop > 0 && st > 0 && (prevMaxTop - st) <= 4
+    };
+  }
+
+  function captureFspScrollBoxes(rootEl, opts = {}) {
+    if (!rootEl) return null;
+    const rootState = opts.includeRoot === false ? null : readFspScrollBox(rootEl);
+    const children = [];
+    const seen = new Set([rootEl]);
+    const idxMap = new Map();
+    const recordNode = (node) => {
+      if (!node || seen.has(node) || node.nodeType !== 1) return;
+      seen.add(node);
+      const box = readFspScrollBox(node);
+      if (box.scrollTop > 0 || box.scrollLeft > 0) {
+        const key = resolveFspScrollKey(node, rootEl, idxMap);
+        if (key) children.push({ key, ...box });
+      }
+    };
+    if (opts.includeChildren !== false) {
+      if (typeof rootEl.querySelectorAll === 'function') {
+        try {
+          const matched = rootEl.querySelectorAll(FSP_SCROLL_BOX_SEL);
+          for (let i = 0; i < matched.length; i++) recordNode(matched[i]);
+        } catch { }
+      }
+      const walk = (node, depth) => {
+        if (!node || depth > 10 || !node.children) return;
+        for (let i = 0; i < node.children.length; i++) {
+          const ch = node.children[i];
+          if (!ch || ch.nodeType !== 1) continue;
+          if (!seen.has(ch) && (Number(ch.scrollTop) > 0 || Number(ch.scrollLeft) > 0)) {
+            recordNode(ch);
+          }
+          walk(ch, depth + 1);
+        }
+      };
+      walk(rootEl, 0);
+    }
+    const hasRoot = Boolean(rootState && (rootState.scrollTop > 0 || rootState.scrollLeft > 0 || rootState.atBottom));
+    if (!hasRoot && !children.length) return null;
+    return { rootState: hasRoot ? rootState : null, children };
+  }
+
+  function applyFspScrollBox(el, box, onlyIfResetToZero = false) {
+    if (!el || !box) return;
+    if (box.scrollTop > 0 || box.atBottom) {
+      const sh = Number(el.scrollHeight || 0);
+      const ch = Number(el.clientHeight || 0);
+      const curMaxTop = sh > ch ? Math.max(0, sh - ch) : -1;
+      let targetTop = box.scrollTop;
+      if (curMaxTop > 0) {
+        targetTop = (box.atBottom && curMaxTop >= box.prevMaxTop)
+          ? curMaxTop
+          : Math.min(box.scrollTop, curMaxTop);
+      }
+      if (targetTop > 0) {
+        const curTop = Number(el.scrollTop || 0);
+        if (!onlyIfResetToZero || curTop === 0) {
+          if (curTop !== targetTop) {
+            try { el.scrollTop = targetTop; } catch { }
+          }
+        }
+      }
+    }
+    if (box.scrollLeft > 0) {
+      const sw = Number(el.scrollWidth || 0);
+      const cw = Number(el.clientWidth || 0);
+      const curMaxLeft = sw > cw ? Math.max(0, sw - cw) : -1;
+      const targetLeft = curMaxLeft > 0 ? Math.min(box.scrollLeft, curMaxLeft) : box.scrollLeft;
+      if (targetLeft > 0) {
+        const curLeft = Number(el.scrollLeft || 0);
+        if (!onlyIfResetToZero || curLeft === 0) {
+          if (curLeft !== targetLeft) {
+            try { el.scrollLeft = targetLeft; } catch { }
+          }
+        }
+      }
+    }
+  }
+
+  function restoreFspScrollBoxes(rootEl, snap) {
+    if (!rootEl || !snap) return;
+    const applyPass = (onlyIfResetToZero) => {
+      if (snap.rootState) applyFspScrollBox(rootEl, snap.rootState, onlyIfResetToZero);
+      for (let i = 0; i < snap.children.length; i++) {
+        const item = snap.children[i];
+        const target = locateFspScrollNode(rootEl, item.key);
+        if (target) applyFspScrollBox(target, item, onlyIfResetToZero);
+      }
+    };
+    applyPass(false);
+    const raf = (rootEl.ownerDocument?.defaultView?.requestAnimationFrame)
+      || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+    if (raf) {
+      raf(() => {
+        if (!rootEl || rootEl.isConnected === false) return;
+        applyPass(true);
+      });
+    }
+  }
+
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.__AGFspScrollGuard = { capture: captureFspScrollBoxes, restore: restoreFspScrollBoxes };
+  }
+
+  /**
    * Compute safe screen-space clamping bounds and fixed-position containing-block
    * origin for floating tooltips inside Full Session Panel (including Shadow DOM
    * hosts with `overflow: hidden` such as `:host([data-dock="page"])`, aux panes,
@@ -2721,10 +2876,13 @@
           : `<div class="fsp-bd" style="margin-top:8px">${pTbl}<hr>${cTbl}</div>`;
       }
       html += buildRzHandles('overview-kpi', cardMode);
-      const tops = Array.from(e.querySelectorAll('.fsp-bd')).map((b) => b.scrollTop);
-      e.innerHTML = html;
-      st.canvasListDirty = true;
-      e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
+      if (e._fspLastOvHtml !== html || !e.firstChild) {
+        const ovScrollSnap = captureFspScrollBoxes(e, { includeRoot: false });
+        e._fspLastOvHtml = html;
+        e.innerHTML = html;
+        st.canvasListDirty = true;
+        restoreFspScrollBoxes(e, ovScrollSnap);
+      }
     }
 
     // ==================== 卡片 2: 请求明细 (request-cost) ====================
@@ -5308,7 +5466,7 @@
         const showFoot = tier === 'XL' || tier === 'FS';
         const reqSig = [lv, pulseH, showFoot, iw < 440, st.fv, st.sv, st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang(), isLightTheme(), st.themePaletteRev, box.colIdx, box.rowLen, box.sp24].join('|');
         if (e._fspKey === reqSig) return;
-        const tops = Array.from(e.querySelectorAll('.fsp-bd')).map((b) => b.scrollTop);
+        const reqScrollSnap = captureFspScrollBoxes(e, { includeRoot: false });
         e._fspKey = reqSig;
         st.listRebuildCount += 1;
         const mm = getMatchState();
@@ -5319,14 +5477,14 @@
           + `<div class="fsp-bd">${tbl.html}</div>`
           + (showFoot ? buildReqSummaryFoot(iw) : '')
           + buildRzHandles('request-cost', cardMode);
-        e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
+        restoreFspScrollBoxes(e, reqScrollSnap);
         st.canvasListDirty = true;
         return;
       }
 
       const ky = [id, cardMode, tier, Math.round(w / 24), Math.round(h / 20), st.fv, st.sv, st.viewRev, st.cardViews[id] || '', st.dimFocus[id] || '', id === 'context-inspector' ? st.ctxDrillPath.join('/') : '', id === 'agent-collab' ? st.agentPalette : '', st.spotlight, st.selReqNum, st.tabs[id] || 0, st.openSummaryId, st.traceWinSec, st.fsId, st.ledgerSig, getLang(), isLightTheme(), st.themePaletteRev, box.colIdx, box.rowLen, box.sp24].join('|');
       if (e._fspKey === ky) return;
-      const tops = Array.from(e.querySelectorAll('.fsp-bd')).map((b) => b.scrollTop);
+      const cardScrollSnap = captureFspScrollBoxes(e, { includeRoot: false });
       e._fspKey = ky;
 
       let html = '';
@@ -5561,7 +5719,7 @@
         e.querySelectorAll('.fsp-tabs').forEach((tabsEl) => attachFspGlider(tabsEl, 'button'));
       }
       st.canvasListDirty = true;
-      e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
+      restoreFspScrollBoxes(e, cardScrollSnap);
     }
 
     // ==================== 实时 Canvas 绘制引擎 ====================
@@ -11350,13 +11508,13 @@
           : '';
         const nextBodyHtml = hiddenBanner + buildDrawerDetailHtml(focus);
         if (st.lastDrawerBodyHtml !== nextBodyHtml || db.innerHTML === '') {
-          const prevScroll = db.scrollTop;
+          const drawerScrollSnap = captureFspScrollBoxes(db);
           st.lastDrawerBodyHtml = nextBodyHtml;
           db.innerHTML = nextBodyHtml;
-          db.scrollTop = prevScroll;
           mountDrawerCodePreview(dr);
           snapFspTablesToWholeRows(dr);
           syncDrawerFeedbackSlot(dr);
+          restoreFspScrollBoxes(db, drawerScrollSnap);
           scheduleDraw();
         }
       }
@@ -11833,6 +11991,9 @@
       let anchor = null;
       const prevTierBefore = st.curTier;
       const nextTierPreview = pickPanoramaTier(contentW, st.curTier);
+      const panelScrollSnap = (!isLightResize && !st.fsId && panelEl)
+        ? captureFspScrollBoxes(panelEl, { includeChildren: false })
+        : null;
       if (!isLightResize && st.curTier && nextTierPreview !== st.curTier && panelEl && panelEl.scrollTop > 0) {
         const pt = panelEl.getBoundingClientRect?.().top || 0;
         for (const id of Object.keys(st.cardEls)) {
@@ -12040,6 +12201,8 @@
         if (anchor && used.has(anchor.id) && panelEl) {
           const newTop = st.cardEls[anchor.id].getBoundingClientRect?.().top;
           if (Number.isFinite(newTop)) panelEl.scrollTop += (newTop - anchor.top);
+        } else if (panelScrollSnap && panelEl && !st.fsId) {
+          restoreFspScrollBoxes(panelEl, panelScrollSnap);
         }
         renderFilterBar();
         const pb = qs('#fsp-pbar');
@@ -14939,6 +15102,12 @@
   const __AGFspPlaceFixedTip = (typeof globalThis !== 'undefined' && typeof globalThis.__AGFspPlaceFixedTip === 'function')
     ? globalThis.__AGFspPlaceFixedTip
     : null;
+  const __AGFspScrollGuard = (typeof globalThis !== 'undefined' && globalThis.__AGFspScrollGuard)
+    ? globalThis.__AGFspScrollGuard
+    : {
+        capture: () => null,
+        restore: () => {}
+      };
   // --- Embedded proto-pack-a.js ---
 // ============================================================================
 // Antigravity Context Viewer · 完整面板原装样机引擎 A 组 (proto-pack-a.js)
@@ -16916,15 +17085,22 @@
       st.tier = tier;
       st.m = computeStats(st.round);
       cardEl.className = `card fsp-proto-card-01 t-${tier}${st.seg ? ' fil' : ''}`;
+      let nextHtml01 = '';
       if (tier === 'XS') {
-        cardEl.innerHTML = xsHTML(st.w, st.m);
+        nextHtml01 = xsHTML(st.w, st.m);
       } else {
         let h = headHTML(tier, st.m) + wbHTML(tier, st.m);
         if (tier === 'L' || tier === 'XL' || tier === 'FS') h += lgHTML(tier, st.m);
         h += gridHTML(tier, st.m);
         if (tier === 'XL') h += chipsHTML(st.w, st.m);
         if (tier === 'FS') h += tablesHTML(st.m);
-        cardEl.innerHTML = h;
+        nextHtml01 = h;
+      }
+      if (cardEl._fspLastHtml !== nextHtml01 || !cardEl.firstChild) {
+        const sc01 = __AGFspScrollGuard.capture(cardEl, { includeRoot: false });
+        cardEl._fspLastHtml = nextHtml01;
+        cardEl.innerHTML = nextHtml01;
+        __AGFspScrollGuard.restore(cardEl, sc01);
       }
       if (changed) { void cardEl.offsetWidth; cardEl.classList.add('swap'); }
       redrawAllCanvases01();
@@ -17980,25 +18156,29 @@
       st.h = Math.round(rect.height || container.clientHeight || st.opts.height || 480);
       const tier = st.folded ? 'XS' : (st.opts.forceTier || tierOf02(st.w, st.h));
       const changed = st.tier && st.tier !== tier;
-      const tb0 = cardEl.querySelector('.tb');
-      const sc = tb0 ? tb0.scrollTop : 0;
       st.tier = tier;
       cardEl.className = `card fsp-proto-card-02 t-${tier}`;
+      let nextHtml02 = '';
       if (tier === 'XS') {
-        cardEl.innerHTML = xsHTML(st.w);
+        nextHtml02 = xsHTML(st.w);
       } else {
         const showP = !!PULSE_H02[tier] && st.h >= 160 && (subset().length > 0 || Boolean(st.range));
         const showF = tier !== 'C' && tier !== 'S' && st.h >= 200;
         const hasComp02 = showP && PULSE_H02[tier] >= 52 && pool().some((r) => r.comp);
         const ph = showP ? (hasComp02 ? PULSE_H02[tier] + 14 : PULSE_H02[tier]) : 0;
         const tag = st.range && showP ? `<span class="rp-tag">${t('fsp.c02.brushTag', { a: st.range.a, b: st.range.b, n: subset().length })}</span>` : '';
-        cardEl.innerHTML = headHTML(st.w, tier) +
+        nextHtml02 = headHTML(st.w, tier) +
           (showP ? `<div class="rp-w" style="height:${ph}px"><canvas data-rp data-fsp-v="reqpulse" aria-label="${__AG_TR__(null,"请求脉冲","请求脉冲","Request pulse")}"></canvas>${tag}</div>` : '') +
           tableHTML(st.w, tier) +
           (showF ? footHTML(st.w) : '');
       }
+      if (cardEl._fspLastHtml !== nextHtml02 || !cardEl.firstChild) {
+        const sc02 = __AGFspScrollGuard.capture(cardEl, { includeRoot: false });
+        cardEl._fspLastHtml = nextHtml02;
+        cardEl.innerHTML = nextHtml02;
+        __AGFspScrollGuard.restore(cardEl, sc02);
+      }
       const tb = cardEl.querySelector('.tb');
-      if (tb) tb.scrollTop = sc;
       if (changed) { void cardEl.offsetWidth; cardEl.classList.add('swap'); }
       drawPulse();
       snapWholeRows();
@@ -19037,15 +19217,17 @@
       st.h = Math.round(rect.height || container.clientHeight || st.opts.height || 480);
       const tier = st.folded ? 'XS' : (st.opts.forceTier || tierOf03(st.w, st.h));
       const changed = st.tier && st.tier !== tier;
-      const sc = Array.from(cardEl.querySelectorAll('.tb')).map((e) => e.scrollTop);
       st.tier = tier;
       cardEl.className = `card fsp-proto-card-03 t-${tier}`;
-      if (tier === 'XS') {
-        cardEl.innerHTML = xsHTML(st.w);
-      } else {
-        cardEl.innerHTML = headHTML(st.w, tier) + (showLegend(tier) ? legendHTML() : '') + trendHTML(st.w, st.h, tier) + (tier === 'XL' || tier === 'FS' ? ledgerHTML(st.h, tier) : '');
+      const nextHtml03 = tier === 'XS'
+        ? xsHTML(st.w)
+        : headHTML(st.w, tier) + (showLegend(tier) ? legendHTML() : '') + trendHTML(st.w, st.h, tier) + (tier === 'XL' || tier === 'FS' ? ledgerHTML(st.h, tier) : '');
+      if (cardEl._fspLastHtml !== nextHtml03 || !cardEl.firstChild) {
+        const sc03 = __AGFspScrollGuard.capture(cardEl, { includeRoot: false });
+        cardEl._fspLastHtml = nextHtml03;
+        cardEl.innerHTML = nextHtml03;
+        __AGFspScrollGuard.restore(cardEl, sc03);
       }
-      cardEl.querySelectorAll('.tb').forEach((e, i) => { if (sc[i]) e.scrollTop = sc[i]; });
       if (changed) { void cardEl.offsetWidth; cardEl.classList.add('swap'); }
       drawTrend();
     }
@@ -19676,9 +19858,13 @@
     });
   }
 
-  /** 安全重写卡片内部 DOM：保留宿主直系拉伸手柄 .fsp-rz、全屏标记并注入标准顶栏与画布语义 */
+  /** 安全重写卡片内部 DOM：内容未变短路跳过，重写前后自动保存恢复所有卡内可滚动容器，保留 .fsp-rz 拉伸手柄 */
   function setCardHtmlKeepRz(el, html, cardId) {
-    if (!el) return;
+    if (!el) return false;
+    if (el._fspLastHtml === html && el.children && el.children.length > 0) {
+      return false;
+    }
+    const scrollSnap = __AGFspScrollGuard.capture(el, { includeRoot: false });
     const preservedRz = [];
     if (el.children) {
       for (let i = 0; i < el.children.length; i++) {
@@ -19686,6 +19872,7 @@
         if (ch && ch.classList && ch.classList.contains('fsp-rz')) preservedRz.push(ch);
       }
     }
+    el._fspLastHtml = html;
     el.innerHTML = html;
     preservedRz.forEach((rz) => el.appendChild(rz));
     const hd = el.querySelector(':scope > .hd, :scope > .sumb, :scope > .fsp-sumb, :scope > button.summary');
@@ -19698,6 +19885,8 @@
     el.querySelectorAll('canvas[data-fsp-v]').forEach((cv) => {
       cv.setAttribute('data-fsp-proto', '1');
     });
+    __AGFspScrollGuard.restore(el, scrollSnap);
+    return true;
   }
 
   /** 计算真实 ledger 相对时间跨度（秒），与宿主 trange 刷选口径对齐 */
@@ -24197,7 +24386,12 @@
     function tables08() {
       const ldg = inst.el.querySelector('.ledger');
       if (!ldg) return;
-      ldg.innerHTML = table08(false) + (inst.split ? table08(true) : '');
+      const nextHtml = table08(false) + (inst.split ? table08(true) : '');
+      if (ldg._fspLastHtml === nextHtml && ldg.firstChild) return;
+      const sc08 = __AGFspScrollGuard.capture(ldg, { includeRoot: false });
+      ldg._fspLastHtml = nextHtml;
+      ldg.innerHTML = nextHtml;
+      __AGFspScrollGuard.restore(ldg, sc08);
       syncScrollFades(inst.el, '.fsp-bd');
     }
 
@@ -25105,9 +25299,13 @@
     el.classList.add('card', 'fsp-card', `t-${t}`, `th-${theme}`);
   }
 
-  /** 安全重写卡片内部 DOM：保留宿主直系拉伸手柄 .fsp-rz 并注入标准 .fsp-h / data-fsp-drag / data-fsp-proto */
+  /** 安全重写卡片内部 DOM：内容未变短路跳过，重写前后自动保存恢复所有卡内可滚动容器，保留 .fsp-rz 拉伸手柄 */
   function setCardHtmlKeepRzC(el, html, cardId) {
-    if (!el) return;
+    if (!el) return false;
+    if (el._fspLastHtml === html && el.children && el.children.length > 0) {
+      return false;
+    }
+    const scrollSnap = __AGFspScrollGuard.capture(el, { includeRoot: false });
     const preservedRz = [];
     if (el.children) {
       for (let i = 0; i < el.children.length; i++) {
@@ -25115,6 +25313,7 @@
         if (ch && ch.classList && ch.classList.contains('fsp-rz')) preservedRz.push(ch);
       }
     }
+    el._fspLastHtml = html;
     el.innerHTML = html;
     preservedRz.forEach((rz) => el.appendChild(rz));
     const hd = el.querySelector(':scope > .hd, :scope > .fsp-sumb, :scope > .t12-shell > .t12-main > .hd');
@@ -25127,6 +25326,8 @@
     el.querySelectorAll('canvas[data-fsp-v]').forEach((cv) => {
       cv.setAttribute('data-fsp-proto', '1');
     });
+    __AGFspScrollGuard.restore(el, scrollSnap);
+    return true;
   }
 
   function detectTheme(el, opts) {
@@ -31582,32 +31783,64 @@
         return;
       }
 
+      const sc11Sync = __AGFspScrollGuard.capture(st.cardEl, { includeRoot: false });
       const chipSlot = q('.fchip-slot', st.cardEl);
-      if (chipSlot) chipSlot.innerHTML = buildFilterChipHtml(st.ledger);
+      if (chipSlot) {
+        const nextChipHtml = buildFilterChipHtml(st.ledger);
+        if (chipSlot.innerHTML !== nextChipHtml) chipSlot.innerHTML = nextChipHtml;
+      }
       const metaEl = q('.meta', st.cardEl);
-      if (metaEl) metaEl.innerHTML = buildMetaHtml(st.ledger, st.tier);
+      if (metaEl) {
+        const nextMetaHtml = buildMetaHtml(st.ledger, st.tier);
+        if (metaEl.innerHTML !== nextMetaHtml) metaEl.innerHTML = nextMetaHtml;
+      }
       const tblW = q('.ag-tbl-w', st.cardEl);
-      if (tblW) tblW.innerHTML = buildTableHtml(st.ledger, st.tier, st.iw);
+      if (tblW) {
+        const nextTblHtml = buildTableHtml(st.ledger, st.tier, st.iw);
+        if (tblW._fspLastHtml !== nextTblHtml) {
+          tblW._fspLastHtml = nextTblHtml;
+          tblW.innerHTML = nextTblHtml;
+        }
+      }
 
       const focusAg = getFocusAgent(st.ledger);
       const oldDock = q('.detail-dock', st.cardEl);
-      if (oldDock) oldDock.outerHTML = buildDetailDockHtml(focusAg);
+      if (oldDock) {
+        const nextDockHtml = buildDetailDockHtml(focusAg);
+        if (st._lastDockHtml !== nextDockHtml) {
+          st._lastDockHtml = nextDockHtml;
+          oldDock.outerHTML = nextDockHtml;
+        }
+      }
 
       if (st.viz === 'squad') {
         const oldDeck = q('.sq-deck', st.cardEl);
-        if (oldDeck) oldDeck.outerHTML = buildSquadDeckHtml(st.ledger, st.tier, st.iw);
+        if (oldDeck) {
+          const nextDeckHtml = buildSquadDeckHtml(st.ledger, st.tier, st.iw);
+          if (st._lastDeckHtml !== nextDeckHtml) {
+            st._lastDeckHtml = nextDeckHtml;
+            oldDeck.outerHTML = nextDeckHtml;
+          }
+        }
         if (st.agCanvas) {
           if (rebuildCanvasBg) buildAgMulti(st.agCanvas);
           paintAgMulti(st.agCanvas);
         }
       } else {
         const oldStage = q('.viz-stage', st.cardEl);
-        if (oldStage) oldStage.outerHTML = buildVizZoneHtml();
-        wireInteractiveParts();
+        if (oldStage) {
+          const nextStageHtml = buildVizZoneHtml();
+          if (st._lastStageHtml !== nextStageHtml) {
+            st._lastStageHtml = nextStageHtml;
+            oldStage.outerHTML = nextStageHtml;
+            wireInteractiveParts();
+          }
+        }
       }
 
       drawAllRowSparks();
       alignScrollViewports();
+      __AGFspScrollGuard.restore(st.cardEl, sc11Sync);
     }
 
     /** 完整挂载或重建卡片骨架 */
@@ -31623,6 +31856,7 @@
       const frozenCls = st.freeze ? ' frozen' : '';
       const pausedCls = st.animOn ? '' : ' paused';
       const savedRz = Array.from(cardEl.querySelectorAll(':scope > .fsp-rz'));
+      const sc11Render = __AGFspScrollGuard.capture(cardEl, { includeRoot: false });
 
       if (st.tier === 'XS') {
         const dotCls = st.ledger.hasRunning ? 'live' : (st.ledger.subagentUnpriced > 0 ? 'warn' : '');
@@ -31670,10 +31904,14 @@
 
       st.cardEl = cardEl.firstElementChild;
       savedRz.forEach((r) => cardEl.appendChild(r));
+      st._lastDockHtml = '';
+      st._lastDeckHtml = '';
+      st._lastStageHtml = '';
       wireInteractiveParts();
       syncVizIndicator();
       drawAllRowSparks();
       alignScrollViewports();
+      __AGFspScrollGuard.restore(cardEl, sc11Render);
     }
 
     /* ---------- 委托 DOM 事件 ---------- */

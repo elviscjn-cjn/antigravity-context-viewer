@@ -1272,7 +1272,131 @@ function createUsageBillingCenter(deps) {
     let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
     let activeQuotaLedger = null, activeAutoStart = null, activeIsLive = false, activeScope = '';
     let paints = [];
+    let lastRenderedHtml = '', lastRenderSig = '', scrollRestoreRaf = 0;
     const prefOptimistic = new Map();
+
+    // 跨 Shadow DOM 采集外层滚动祖先与内部可滚动下拉容器快照，防止后台轮询重建 DOM 时 scrollTop 跳回顶部
+    function collectScrollAncestors() {
+      const list = [];
+      const seen = new Set();
+      let cur = host;
+      let hops = 0;
+      while (cur && hops < 24) {
+        if (!seen.has(cur) && cur.nodeType === 1) {
+          seen.add(cur);
+          const st = Number(cur.scrollTop || 0);
+          const sl = Number(cur.scrollLeft || 0);
+          const sh = Number(cur.scrollHeight || 0);
+          const ch = Number(cur.clientHeight || 0);
+          const sw = Number(cur.scrollWidth || 0);
+          const cw = Number(cur.clientWidth || 0);
+          if (st > 0 || sl > 0 || (sh > ch && ch > 0) || (sw > cw && cw > 0)) {
+            list.push(cur);
+          }
+        }
+        let next = cur.parentElement || null;
+        if (!next && typeof cur.getRootNode === 'function') {
+          const rn = cur.getRootNode();
+          if (rn && rn !== cur && rn.host) next = rn.host;
+        }
+        cur = next;
+        hops += 1;
+      }
+      return list;
+    }
+
+    function captureUbScrollSnapshot() {
+      const ancestors = [];
+      for (const el of collectScrollAncestors()) {
+        const scrollTop = Math.max(0, Number(el.scrollTop) || 0);
+        const scrollLeft = Math.max(0, Number(el.scrollLeft) || 0);
+        const sh = Number(el.scrollHeight || 0);
+        const ch = Number(el.clientHeight || 0);
+        const sw = Number(el.scrollWidth || 0);
+        const cw = Number(el.clientWidth || 0);
+        const prevMaxTop = sh > ch ? Math.max(0, sh - ch) : 0;
+        const prevMaxLeft = sw > cw ? Math.max(0, sw - cw) : 0;
+        if (scrollTop > 0 || scrollLeft > 0) {
+          ancestors.push({
+            el,
+            scrollTop,
+            scrollLeft,
+            prevMaxTop,
+            prevMaxLeft,
+            atBottom: prevMaxTop > 0 && (prevMaxTop - scrollTop) <= 4
+          });
+        }
+      }
+      const innerMenus = [];
+      if (root && typeof root.querySelectorAll === 'function') {
+        root.querySelectorAll('.dd[data-dd]').forEach(ddEl => {
+          const menuEl = ddEl.querySelector?.('.dd-menu');
+          if (!menuEl) return;
+          const st = Math.max(0, Number(menuEl.scrollTop) || 0);
+          const sl = Math.max(0, Number(menuEl.scrollLeft) || 0);
+          if (st > 0 || sl > 0) {
+            innerMenus.push({ key: ddEl.dataset.dd, scrollTop: st, scrollLeft: sl });
+          }
+        });
+      }
+      return { ancestors, innerMenus };
+    }
+
+    function applyUbScrollEntry(el, entry, onlyIfResetToZero = false) {
+      if (!el || !entry) return;
+      const sh = Number(el.scrollHeight || 0);
+      const ch = Number(el.clientHeight || 0);
+      const curMaxTop = sh > ch ? Math.max(0, sh - ch) : -1;
+      let targetTop = entry.scrollTop;
+      if (curMaxTop > 0) {
+        targetTop = (entry.atBottom && curMaxTop >= entry.prevMaxTop)
+          ? curMaxTop
+          : Math.min(entry.scrollTop, curMaxTop);
+      }
+      if (targetTop > 0) {
+        const curTop = Number(el.scrollTop || 0);
+        if (!onlyIfResetToZero || curTop === 0) {
+          if (curTop !== targetTop) {
+            try { el.scrollTop = targetTop; } catch { }
+          }
+        }
+      }
+      if (entry.scrollLeft > 0) {
+        const sw = Number(el.scrollWidth || 0);
+        const cw = Number(el.clientWidth || 0);
+        const curMaxLeft = sw > cw ? Math.max(0, sw - cw) : -1;
+        const targetLeft = curMaxLeft > 0 ? Math.min(entry.scrollLeft, curMaxLeft) : entry.scrollLeft;
+        const curLeft = Number(el.scrollLeft || 0);
+        if (!onlyIfResetToZero || curLeft === 0) {
+          if (curLeft !== targetLeft) {
+            try { el.scrollLeft = targetLeft; } catch { }
+          }
+        }
+      }
+    }
+
+    function restoreUbScrollSnapshot(snap) {
+      if (!snap || (!snap.ancestors.length && !snap.innerMenus.length)) return;
+      for (const entry of snap.ancestors) {
+        applyUbScrollEntry(entry.el, entry, false);
+      }
+      for (const item of snap.innerMenus) {
+        const menuEl = root.querySelector?.(`.dd[data-dd="${item.key}"] .dd-menu`);
+        if (menuEl) applyUbScrollEntry(menuEl, item, false);
+      }
+      rafCancel(scrollRestoreRaf);
+      scrollRestoreRaf = rafSchedule(() => {
+        scrollRestoreRaf = 0;
+        if (disposed) return;
+        for (const entry of snap.ancestors) {
+          applyUbScrollEntry(entry.el, entry, true);
+        }
+        for (const item of snap.innerMenus) {
+          const menuEl = root.querySelector?.(`.dd[data-dd="${item.key}"] .dd-menu`);
+          if (menuEl) applyUbScrollEntry(menuEl, item, true);
+        }
+      });
+    }
     const inFlightPrefs = new Set();
     let prefSeq = 0;
     let lastPrefToggleAtMs = 0;
@@ -2086,14 +2210,55 @@ function createUsageBillingCenter(deps) {
         return a?.email || a?.name || k || tr('account');
       };
       const body = s.tab === 'overview' ? overview(recent) : analytics(recent);
+      const nextHtml = `<div class="row"><div><h1>${tr('title')}</h1><p>${tr('subtitle')}</p></div>
+        ${dd('account', accounts.map(key), name, tr('account'))}</div><div class="tabs">${seg('tab', ['overview', 'analytics'], k => tr(k))}</div>
+        <p class="ub-err" role="alert"${s.error ? '' : ' hidden'}>${s.error ? tr('error') : ''}</p>${body.html}`;
+      const renderSig = [
+        s.tab,
+        s.account,
+        light ? '1' : '0',
+        s.error ? '1' : '0',
+        s.period,
+        s.trend || '',
+        s.schedule,
+        s.span,
+        s.page,
+        s.group,
+        s.metric,
+        s.limitGroup,
+        s.toolSpan,
+        s.msgSpan,
+        s.msgGroup,
+        s.used ? '1' : '0',
+        s.allHistory ? '1' : '0',
+        s.moreChats ? '1' : '0',
+        s.moreFive ? '1' : '0',
+        s.moreWeek ? '1' : '0',
+        s.expandedChat || '',
+        [...s.hidden].sort().join(','),
+        [...s.toolHidden].sort().join(','),
+        [...s.msgHidden].sort().join(','),
+        [...s.cycleToggled].sort().join(','),
+        synced || 0,
+        limits.map(w => `${w.pool}:${w.remaining}:${w.end || 0}:${w.fullUnstarted ? 1 : 0}`).join(';'),
+        recent.length,
+        seriesData ? [...seriesData.totals.entries()].map(([k, v]) => `${k}=${v}`).join(',') : ''
+      ].join('|');
+      // 脏检查短路：后台轮询推送前后内容与图表签名未变时，跳过 DOM 重建与 Canvas 重绘，避免滚动回跳与闪烁
+      if (!opts.force && !opts.slide && !opts.tabChanged && !opts.accountChanged && root.firstElementChild && lastRenderedHtml === nextHtml && lastRenderSig === renderSig) {
+        return;
+      }
+      const preserveScroll = !opts.resetScroll && !opts.tabChanged && !opts.accountChanged;
+      const scrollSnap = preserveScroll ? captureUbScrollSnapshot() : null;
       s.open = null;
       s.hovering = false;
       paints.forEach(p => p?.cancel?.());
-      root.innerHTML = `<div class="row"><div><h1>${tr('title')}</h1><p>${tr('subtitle')}</p></div>
-        ${dd('account', accounts.map(key), name, tr('account'))}</div><div class="tabs">${seg('tab', ['overview', 'analytics'], k => tr(k))}</div>
-        <p class="ub-err" role="alert"${s.error ? '' : ' hidden'}>${s.error ? tr('error') : ''}</p>${body.html}`;
+      lastRenderedHtml = nextHtml;
+      lastRenderSig = renderSig;
+      root.innerHTML = nextHtml;
       placeThumbs(prevThumbs);
       paints = body.charts.map(fn => fn()).filter(Boolean);
+      if (scrollSnap) restoreUbScrollSnapshot(scrollSnap);
       if (focusKey) {
         const attr = focusKey === 'ddToggle' ? 'dd-toggle' : focusKey;
         root.querySelector(`[data-${attr}="${CSS.escape(savedFocus.dataset[focusKey])}"]`)?.focus({ preventScroll: true });
@@ -2214,7 +2379,7 @@ function createUsageBillingCenter(deps) {
         s[k] = value;
         if (k === 'group' || k === 'account') { s.hidden.clear(); s.focusKey = null; }
         if (k === 'account') { s.page = 0; s.expandedChat = null; s.cycleToggled.clear(); }
-        render();
+        render({ accountChanged: k === 'account' });
         return root.querySelector(`[data-dd-toggle="${k}"]`)?.focus({ preventScroll: true });
       }
       const el = e.target.closest('[data-action]');
@@ -2257,7 +2422,7 @@ function createUsageBillingCenter(deps) {
         if (!set.delete(v)) set.add(v);
       } else if (v) s[k] = v;
       else s[k] = !s[k];
-      render({ slide });
+      render({ slide, tabChanged: k === 'tab' });
     });
     root.addEventListener('keydown', e => {
       const opt = e.target.closest?.('.dd-opt');
@@ -2325,6 +2490,8 @@ function createUsageBillingCenter(deps) {
       disposed = true;
       rafCancel(resizeRaf);
       resizeRaf = 0;
+      rafCancel(scrollRestoreRaf);
+      scrollRestoreRaf = 0;
       paints.forEach(p => p?.cancel?.());
       quotaLedgerCache.clear();
       clearInterval(timer);
