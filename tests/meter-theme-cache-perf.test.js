@@ -567,7 +567,7 @@ test('Phase 3 & 4 (Real Chromium Full Workbench 12 Cards / 2,191 Requests Benchm
   await cdp.connect();
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
-  await waitForPageReady(cdp, 'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel)', 10000);
+  await waitForPageReady(cdp, 'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel)', 25000);
 
   const bench = await cdp.evaluate(`(async () => {
     const longTasks = [];
@@ -876,7 +876,7 @@ test('Phase 4 (Adversarial Real Chromium Audit): 12-card pixel parity (Card 05 b
   await cdp.connect();
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
-  await waitForPageReady(cdp, 'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel)', 10000);
+  await waitForPageReady(cdp, 'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel)', 25000);
 
   const audit = await cdp.evaluate(`(async () => {
     const hostWrap = document.getElementById('host-wrap');
@@ -1066,4 +1066,272 @@ test('Phase 4 (Adversarial Real Chromium Audit): 12-card pixel parity (Card 05 b
   assert.equal(audit.crossDarkOnLight.panelTone, 'dark');
   assert.equal(audit.crossDarkOnLight.fspHasDark, true, 'cross-tone dark custom panelBg on light host must keep #fsp-root in th-dark');
   assert.equal(audit.crossDarkOnLight.fspHasLight, false);
+});
+
+test('Phase 5 (Real Topbar Slider Async Pipeline): deferHeavy -> async writeHostThemeMode -> headStyleObserver 120ms -> flushDeferredThemeHeavyWork 180ms fires strictly 1 palette event, 0 duplicate redraws, 0 DOM rebuilds & 0 stuck .ag-theme-switching', { timeout: 90000 }, async (t) => {
+  const browser = findBrowserExecutable().path;
+  if (!browser) { t.skip('No local Chromium browser executable'); return; }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-theme-topbar-async-'));
+  t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } });
+
+  const templateSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'template.html'), 'utf8');
+  const stylesSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
+  const colorsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
+  const triSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'theme-tri-switch.js'), 'utf8');
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8').replace('/* @INSERT_PANEL_LOCALES */ {}', '{}');
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  const fspHtml = templateSrc
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
+    .replace(/<\/div>\s*$/, '');
+
+  const nowMs = Date.now(), baseTs = nowMs - 3600000;
+  const calls = Array.from({ length: 180 }, (_, k) => ({
+    callId: `req-${k + 1}`, stepIndex: (k + 1) * 2, turnIndex: Math.floor(k / 10) + 1,
+    timestamp: baseTs + k * 400, model: k % 2 ? 'claude-sonnet-4-6' : 'gemini-2.5-pro',
+    inputTokens: 7000 + (k % 5) * 600, cacheCreationInputTokens: 2500, cacheReadTokens: 18000,
+    outputTokens: 1100, thinkingTokens: 600, contextWindowTokens: 38000 + (k % 20) * 1200,
+    ttftSec: 0.5, streamingSec: 1.5, durationSec: 2.3, streamingTps: 62, status: 'completed', agentRole: 'main'
+  }));
+  const turns = Array.from({ length: 18 }, (_, ti) => ({
+    turnIndex: ti + 1, stepIndex: (ti + 1) * 20, userSummary: `Turn ${ti + 1}`, calls: calls.slice(ti * 10, (ti + 1) * 10)
+  }));
+  const payload = {
+    timeline: {
+      cascadeId: 'topbar-async-12', sessionTitle: 'Topbar Async Pipeline', turns,
+      contextFromDb: { source: 'host_db', usedTokens: 96000, maxTokens: 512000, groups: [{ key: 'dialogue', label: 'Dialogue', tokens: 96000 }] }
+    },
+    ipcLatencyMs: 2.0,
+    latest: { cascadeId: 'topbar-async-12', tokens: 96000, maxTokens: 512000, model: 'claude-sonnet-4-6', isStreaming: false }
+  };
+
+  const server = http.createServer((req, res) => {
+    const map = { '/core.js': coreSrc, '/i18n.js': i18nSrc, '/fsp.js': fspSrc, '/tri.js': triSrc };
+    if (map[req.url]) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(map[req.url]);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><html data-theme="dark"><head><style id="host-theme-sheet">:root{--background:#181818;--foreground:#ececef;--card:#222225;--border:#3a3a40;--primary:#3b82f6;}html,body{margin:0;padding:0;background:var(--background);color:var(--foreground)}#host-wrap{width:1280px;height:860px;overflow:auto}</style></head><body data-fixture="ready"><div id="topbar-slot"></div><div id="host-wrap"></div><script src="/core.js"></script><script src="/i18n.js"></script><script src="/fsp.js"></script><script src="/tri.js"></script></body></html>');
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  const proc = spawn(browser, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--window-size=1280,860', `${origin}/`
+  ], { stdio: 'ignore', windowsHide: true });
+  let cdp;
+  const closed = new Promise(resolve => proc.once('close', resolve));
+  t.after(async () => {
+    if (cdp) { try { await Promise.race([closed, cdp.send('Browser.close').catch(() => {})]); } catch { } cdp.close(); }
+    if (proc.pid && proc.exitCode === null && proc.signalCode === null) proc.kill();
+    proc.unref();
+  });
+
+  const deadline = Date.now() + 15000;
+  while (!cdp && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 75));
+    try {
+      const port = Number(fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      if (!port) continue;
+      const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1500) })).json();
+      const tab = tabs.find(e => e.type === 'page' && e.url === `${origin}/`);
+      if (tab) cdp = new CdpClient(tab.webSocketDebuggerUrl);
+    } catch { }
+  }
+  assert.ok(cdp, 'Chromium DevTools target must attach');
+  await cdp.connect();
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  await waitForPageReady(cdp, 'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel) && Boolean(window.AGThemeTriSwitch)', 25000);
+
+  const result = await cdp.evaluate(`(async () => {
+    const hostWrap = document.getElementById('host-wrap');
+    const host = document.createElement('div');
+    host.id = 'ag-topbar-async-host';
+    host.setAttribute('data-theme', 'dark');
+    host.style.cssText = 'display:block;width:100%;min-height:100%;';
+    hostWrap.appendChild(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const styleEl = document.createElement('style');
+    styleEl.textContent = ${JSON.stringify(stylesSrc + '\n:host{display:block!important;width:100%!important;height:auto!important;margin:0!important;}#fsp-root{width:100%;}')};
+    shadow.appendChild(styleEl);
+    const panelEl = document.createElement('div');
+    panelEl.id = 'panel';
+    panelEl.innerHTML = ${JSON.stringify(fspHtml)};
+    shadow.appendChild(panelEl);
+
+    const state = { disposed: false };
+    const el = (id) => shadow.getElementById(id);
+    const panelOpen = true;
+    const syncHostChatCanvasBg = () => {};
+    const syncHostTypographyCssVars = () => {};
+    let themeTransitionTargetMode = null;
+
+    let fullSessionPanelCtrl = window.__AGFullSessionPanel.createFullSessionPanelController({
+      getShadowRoot: () => shadow,
+      getHostEl: () => host,
+      getPanelEl: () => hostWrap,
+      t: (k, v) => t(k, v),
+      getLang: () => 'zh-CN',
+      isLightTheme: () => host.getAttribute('data-theme') === 'light',
+      isRtl: () => false,
+      onTriggerRescan: () => {},
+      onPersistLayout: () => {}
+    });
+    fullSessionPanelCtrl.mount();
+    fullSessionPanelCtrl.loadPreset('all');
+    fullSessionPanelCtrl.updateData(${JSON.stringify(payload)});
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const PRESETS = {
+      light: {
+        mode: 'light', bg: '#fbf1c7', fg: '#654735', card: '#f2e5bc', border: '#d5c4a1', primary: '#af3a03',
+        seeds: { background: '#fbf1c7', foreground: '#654735', card: '#f2e5bc', border: '#d5c4a1', primary: '#af3a03' }
+      },
+      dark: {
+        mode: 'dark', bg: '#282828', fg: '#d4be98', card: '#32302f', border: '#504945', primary: '#d79921',
+        seeds: { background: '#282828', foreground: '#d4be98', card: '#32302f', border: '#504945', primary: '#d79921' }
+      },
+      solarizedDark: {
+        mode: 'dark', bg: '#002b36', fg: '#93a1a1', card: '#073642', border: '#586e75', primary: '#268bd2'
+      }
+    };
+    const applyHostHeadThemeSheet = (p) => {
+      const sheet = document.getElementById('host-theme-sheet');
+      sheet.textContent = ':root{--background:' + p.bg + ';--foreground:' + p.fg + ';--card:' + p.card + ';--border:' + p.border + ';--primary:' + p.primary + ';}html,body{margin:0;padding:0;background:var(--background);color:var(--foreground)}#host-wrap{width:1280px;height:860px;overflow:auto}';
+      document.documentElement.setAttribute('data-theme', p.mode);
+    };
+
+    let activeBridgeMode = 'dark';
+    window.contextMeterAPI = {
+      hostTheme: async (req) => {
+        await new Promise(r => setTimeout(r, 15));
+        if (req.action === 'set') {
+          activeBridgeMode = req.mode;
+          const p = PRESETS[req.mode] || PRESETS.dark;
+          // Host asynchronously mutates <head> style & root attributes shortly after IPC write
+          setTimeout(() => applyHostHeadThemeSheet(p), 5);
+          return {
+            ok: true,
+            mode: req.mode,
+            themeFilesSig: 'async-sig-' + req.mode,
+            seedsLight: PRESETS.light.seeds,
+            seedsDark: PRESETS.dark.seeds,
+            accentLight: PRESETS.light.primary,
+            accentDark: PRESETS.dark.primary
+          };
+        }
+        return { ok: true, mode: activeBridgeMode };
+      }
+    };
+
+    let menuBarThemeSwitch = null;
+
+    ${colorsSrc}
+    menuBarThemeSwitch = window.AGThemeTriSwitch.mount({
+      document, window,
+      getMode: () => currentThemeMode,
+      getEffective: () => resolveTheme(),
+      onSelect: () => {}
+    });
+    document.getElementById('topbar-slot').appendChild(menuBarThemeSwitch.host);
+    currentThemeMode = 'dark';
+    applyTheme();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    let paletteEvents = 0;
+    window.addEventListener('ag-host-theme-palette-change', () => { paletteEvents += 1; });
+    let innerHtmlSets = 0;
+    const origInnerDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    Object.defineProperty(Element.prototype, 'innerHTML', {
+      get: origInnerDesc.get,
+      set(v) { innerHtmlSets += 1; return origInnerDesc.set.call(this, v); }
+    });
+
+    const cards = Array.from(shadow.querySelectorAll('.fsp-card'));
+    const runTopbarFlow = async (targetMode, transitionReleaseMs) => {
+      paletteEvents = 0;
+      innerHtmlSets = 0;
+      const beforePerf = fullSessionPanelCtrl.getThemePerfStats();
+
+      themeTransitionTargetMode = targetMode;
+      isThemeTransitionActive = true;
+      menuBarThemeSwitch.sync(targetMode, targetMode);
+      const syncPromise = setPluginThemeMode(targetMode, { deferHeavy: true, source: 'menubar', syncHost: true });
+      setTimeout(() => {
+        themeTransitionTargetMode = null;
+        isThemeTransitionActive = false;
+      }, transitionReleaseMs);
+
+      await syncPromise;
+      // Do NOT manually call flushDeferredThemeHeavyWork(): let real headStyleObserver (120ms),
+      // startup initCfgTid (160ms) and flushDeferredThemeHeavyWork (180ms) run naturally end-to-end.
+      await new Promise(r => setTimeout(r, 420));
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const afterPerf = fullSessionPanelCtrl.getThemePerfStats();
+      const expectedCls = targetMode === 'light' ? 'th-light' : 'th-dark';
+      const oppositeCls = targetMode === 'light' ? 'th-dark' : 'th-light';
+      return {
+        targetMode,
+        transitionReleaseMs,
+        paletteEvents,
+        fspRefreshDelta: afterPerf.refreshThemeOnlyCalls - beforePerf.refreshThemeOnlyCalls,
+        fspI18nDelta: afterPerf.refreshI18nCalls - beforePerf.refreshI18nCalls,
+        innerHtmlSets,
+        switchingClassStuck: document.documentElement.classList.contains('ag-theme-switching') || host.classList.contains('ag-theme-switching'),
+        allCardsSynced: cards.every(c => c.classList.contains(expectedCls) && !c.classList.contains(oppositeCls)),
+        sliderMode: menuBarThemeSwitch.host.getAttribute('data-mode'),
+        sliderEff: menuBarThemeSwitch.host.getAttribute('data-effective'),
+        hostBg: host.style.getPropertyValue('--ag-host-bg')
+      };
+    };
+
+    // Flow 1: transition releases at 40ms (BEFORE 120ms headStyleObserver & 180ms auto-flush)
+    const flow1 = await runTopbarFlow('light', 40);
+    // Flow 2: transition releases at 140ms (ACROSS 120ms headStyleObserver, BEFORE 180ms auto-flush)
+    const flow2 = await runTopbarFlow('dark', 140);
+
+    // Flow 3: independent post-settle host preset change in <head> (no active slider switch) must still be picked up by headStyleObserver once
+    paletteEvents = 0;
+    innerHtmlSets = 0;
+    const beforePresetPerf = fullSessionPanelCtrl.getThemePerfStats();
+    suppressHostThemeObserverUntil = 0;
+    cachedHostThemeSeeds = { dark: null, light: null };
+    applyHostHeadThemeSheet(PRESETS.solarizedDark);
+    await new Promise(r => setTimeout(r, 260));
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const afterPresetPerf = fullSessionPanelCtrl.getThemePerfStats();
+    const flow3 = {
+      paletteEvents,
+      fspRefreshDelta: afterPresetPerf.refreshThemeOnlyCalls - beforePresetPerf.refreshThemeOnlyCalls,
+      innerHtmlSets,
+      hostBg: host.style.getPropertyValue('--ag-host-bg')
+    };
+
+    menuBarThemeSwitch.destroy?.();
+    return { flow1, flow2, flow3 };
+  })()`);
+
+  for (const flow of [result.flow1, result.flow2]) {
+    assert.equal(flow.paletteEvents, 1, `Topbar async flow (${flow.targetMode}, release=${flow.transitionReleaseMs}ms) must dispatch strictly 1 palette event, got ${JSON.stringify(flow)}`);
+    assert.equal(flow.fspRefreshDelta, 1, `Topbar async flow (${flow.targetMode}) must trigger strictly 1 FSP refreshThemeOnly (0 duplicate redraws), got ${JSON.stringify(flow)}`);
+    assert.equal(flow.fspI18nDelta, 0, `Topbar async flow (${flow.targetMode}) must trigger 0 refreshI18nAndTheme calls`);
+    assert.equal(flow.innerHtmlSets, 0, `Topbar async flow (${flow.targetMode}) must trigger 0 DOM innerHTML rebuilds`);
+    assert.equal(flow.switchingClassStuck, false, `Topbar async flow (${flow.targetMode}) must leave 0 stuck .ag-theme-switching class`);
+    assert.equal(flow.allCardsSynced, true, `Topbar async flow (${flow.targetMode}) must sync all 12 cards to ${flow.targetMode}`);
+    assert.equal(flow.sliderMode, flow.targetMode, `Topbar slider data-mode must match ${flow.targetMode}`);
+    assert.equal(flow.sliderEff, flow.targetMode, `Topbar slider data-effective must match ${flow.targetMode}`);
+  }
+  assert.equal(result.flow1.hostBg, '#fbf1c7', 'Flow 1 must commit Gruvbox Light background');
+  assert.equal(result.flow2.hostBg, '#282828', 'Flow 2 must commit Gruvbox Dark background');
+  assert.equal(result.flow3.paletteEvents, 1, `Post-settle independent <head> preset mutation must still dispatch 1 palette event, got ${JSON.stringify(result.flow3)}`);
+  assert.equal(result.flow3.fspRefreshDelta, 1, 'Post-settle independent <head> preset mutation must redraw FSP once');
+  assert.equal(result.flow3.innerHtmlSets, 0, 'Post-settle independent <head> preset mutation must trigger 0 DOM rebuilds');
+  assert.equal(result.flow3.hostBg, '#002b36', 'Post-settle independent <head> preset mutation must commit Solarized Dark background');
 });

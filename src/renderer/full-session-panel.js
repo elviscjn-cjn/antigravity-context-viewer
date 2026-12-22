@@ -1256,16 +1256,23 @@
       return null;
     };
     let livePaletteCacheKey = '';
+    let livePaletteFastKey = '';
     let livePaletteCacheObj = null;
-    const readHostSurfaceVar = (varNames, nodes) => {
+    const readHostSurfaceVar = (varNames, nodes, csCache) => {
       for (const name of varNames) {
-        for (const node of nodes) {
+        for (let i = 0; i < nodes.length; i++) {
+          const node = nodes[i];
           try {
             const direct = node.style?.getPropertyValue?.(name);
             const parsedDirect = parseCssColorToRgbTriplet(direct);
             if (parsedDirect) return parsedDirect;
             if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && node instanceof window.Element) {
-              const comp = window.getComputedStyle(node)?.getPropertyValue?.(name);
+              let cs = csCache[i];
+              if (cs === undefined) {
+                cs = window.getComputedStyle(node) || null;
+                csCache[i] = cs;
+              }
+              const comp = cs?.getPropertyValue?.(name);
               const parsedComp = parseCssColorToRgbTriplet(comp);
               if (parsedComp) return parsedComp;
             }
@@ -1280,12 +1287,16 @@
       const hostEl = typeof deps.getHostEl === 'function' ? deps.getHostEl() : null;
       const rootEl = qs('#fsp-root');
       const docEl = typeof document !== 'undefined' ? document.documentElement : null;
+      const fastSig = `${light ? 'L' : 'D'}|${st.themePaletteRev}|${rootEl?.style?.getPropertyValue?.('--fsp-card-bg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-panel-card') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-host-card') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-custom-panel-bg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-host-bg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-panel-popover-bg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-host-fg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-host-fg-muted') || ''}`;
+      if (fastSig === livePaletteFastKey && livePaletteCacheObj) return livePaletteCacheObj;
       const nodes = [rootEl, hostEl, docEl].filter(Boolean);
-      const card = readHostSurfaceVar(['--fsp-card-bg', '--ag-panel-card', '--ag-host-card', '--ag-custom-panel-bg', '--ag-host-bg'], nodes);
-      const pop = readHostSurfaceVar(['--fsp-pop-bg', '--ag-panel-popover-bg', '--ag-panel-elevated', '--ag-host-surface-elevated'], nodes) || card;
-      const fg = readHostSurfaceVar(['--fsp-fg', '--ag-host-fg', '--ag-text-primary'], nodes);
-      const sub = readHostSurfaceVar(['--fsp-m', '--ag-host-fg-muted', '--fsp-fg-sub', '--ag-host-fg-secondary'], nodes);
+      const csCache = new Array(nodes.length);
+      const card = readHostSurfaceVar(['--fsp-card-bg', '--ag-panel-card', '--ag-host-card', '--ag-custom-panel-bg', '--ag-host-bg'], nodes, csCache);
+      const pop = readHostSurfaceVar(['--fsp-pop-bg', '--ag-panel-popover-bg', '--ag-panel-elevated', '--ag-host-surface-elevated'], nodes, csCache) || card;
+      const fg = readHostSurfaceVar(['--fsp-fg', '--ag-host-fg', '--ag-text-primary'], nodes, csCache);
+      const sub = readHostSurfaceVar(['--fsp-m', '--ag-host-fg-muted', '--fsp-fg-sub', '--ag-host-fg-secondary'], nodes, csCache);
       const sig = `${light ? 'L' : 'D'}|${st.themePaletteRev}|${card ? card.hex : ''}|${pop ? pop.hex : ''}|${fg ? fg.hex : ''}|${sub ? sub.hex : ''}`;
+      livePaletteFastKey = fastSig;
       if (sig === livePaletteCacheKey && livePaletteCacheObj) return livePaletteCacheObj;
       livePaletteCacheKey = sig;
       if (!card && !pop && !fg && !sub) {
@@ -14715,6 +14726,7 @@
       st.themePerfStats.refreshThemeOnlyCalls += 1;
       st.themePaletteRev += 1;
       livePaletteCacheKey = '';
+      livePaletteFastKey = '';
       livePaletteCacheObj = null;
       if (!st.mounted || st.disposed) {
         st.dirtyThemePending = true;
@@ -14808,6 +14820,7 @@
       st.themePerfStats.refreshI18nCalls += 1;
       st.themePaletteRev += 1;
       livePaletteCacheKey = '';
+      livePaletteFastKey = '';
       livePaletteCacheObj = null;
       st.lastFastPollSig = '';
       st.dirtyThemePending = false;
