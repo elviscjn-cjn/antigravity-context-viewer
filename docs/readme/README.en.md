@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.1 (2026-12-22)</b> · Centered draggable/resizable floating Model Quota window . 100% real SQLite quota snapshot timeline . Auto-close right sidebar on compact switch &amp; zero-blue toggle . Host-isolated sliders &amp; native checkboxes . Fix Windows Explorer reveal (#470) &amp; composer drafts (#469) · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.2 (2026-12-23)</b> · Fix left-sidebar Panel Rescue icon-to-label gap misalignment (#471); Unify flex-start alignment, compact 6-14px spacing and native nav icon alignment; Sync dark/light label color immediately on theme switch · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
