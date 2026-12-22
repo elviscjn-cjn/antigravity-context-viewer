@@ -4793,6 +4793,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "إضافة زر في نافذة السياق المدمجة لفتح تفاصيل الجلسة في اللوحة اليمنى",
   "settingsExtra.rightPaneRecentTurnsTitle": "عرض الدورات المتجاورة الأخيرة في اللوحة اليمنى",
   "settingsExtra.rightPaneRecentTurnsDesc": "عرض تغيرات الدورات المتماثلة وقراءة ذاكرة التخزين المؤقت المنفصلة والانتقال إلى الرسالة",
+  "settingsExtra.compactAutoOpenOverviewTitle": "فتح النظرة العامة تلقائياً عند جلسة جديدة",
+  "settingsExtra.compactAutoOpenOverviewDesc": "توسيع لوحة النظرة العامة اليمنى تلقائياً مرة واحدة عند بدء أو التبديل إلى جلسة جديدة في الوضع المضغوط؛ تبقى مغلقة إذا أُغلقت يدوياً في الجلسة الحالية",
   "settingsExtra.displayModeTitle": "وضع عرض اللوحة",
   "settingsExtra.displayModeDesc": "يدمج الوضع المضغوط السياق والحصة في النظرة العامة الأصلية ويحافظ الوضع الكامل على جميع البطاقات والتخطيط المخصص",
   "settingsExtra.displayModeFull": "الوضع الكامل",

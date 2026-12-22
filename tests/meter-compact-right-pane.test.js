@@ -2454,3 +2454,147 @@ test('双模式对比弹窗：真机 WebP 实拍图深浅双主题切换与点�
   assert.deepEqual(chosen, []);
   showcase.dispose();
 });
+
+test('Issue #458: uiPreferences.compactAutoOpenOverviewOnNewSession 默认关闭并支持持久化读写', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-compact-auto-open-pref-'));
+  try {
+    const initial = collector.getPluginSettings({ stateDir: tmpDir });
+    assert.equal(initial.ok, true);
+    assert.equal(initial.compactAutoOpenOverviewOnNewSession, false);
+
+    const savedOn = collector.savePluginSettings({
+      stateDir: tmpDir,
+      compactAutoOpenOverviewOnNewSession: true
+    });
+    assert.equal(savedOn.ok, true);
+    const afterOn = collector.getPluginSettings({ stateDir: tmpDir });
+    assert.equal(afterOn.compactAutoOpenOverviewOnNewSession, true);
+    assert.equal(afterOn.uiPreferences?.compactAutoOpenOverviewOnNewSession, true);
+
+    const savedOff = collector.savePluginSettings({
+      stateDir: tmpDir,
+      uiPreferences: { compactAutoOpenOverviewOnNewSession: false }
+    });
+    assert.equal(savedOff.ok, true);
+    const afterOff = collector.getPluginSettings({ stateDir: tmpDir });
+    assert.equal(afterOff.compactAutoOpenOverviewOnNewSession, false);
+    assert.equal(afterOff.uiPreferences?.compactAutoOpenOverviewOnNewSession, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Issue #458: 精简模式新会话自动展开右侧概览栏默认关闭，开启后仅触发一次并尊重手动关闭/隐藏态/冷却期', () => {
+  const { doc } = createMockDom();
+  const qModel = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    quotaView: {
+      syncState: 'ok',
+      fetchedAtMs: Date.now() - 10_000,
+      planTierName: 'PRO',
+      activePool: { key: 'gemini', title: 'Gemini', buckets: [{ windowKey: '5h', remainingFraction: 0.8 }] }
+    }
+  });
+  const makeCtx = (sessionId) => compactMod.buildCompactContextModel({
+    lang: 'zh-CN',
+    theme: 'dark',
+    rpDetail: { sessionId, usedTokens: 12000, usedSource: 'reported', limitTokens: 200000, modelKey: 'gemini 4 neon', recentTurns: [] }
+  });
+
+  let overviewEl = null;
+  let toggleClicks = 0;
+  const ovBtn = doc.createElement('button');
+  ovBtn.setAttribute('data-testid', 'toggle-overview-panel');
+  ovBtn.setAttribute('aria-label', '切换概览面板');
+  ovBtn.setAttribute('aria-pressed', 'false');
+  const openOverviewDom = () => {
+    if (overviewEl && overviewEl.isConnected) return;
+    overviewEl = doc.createElement('div');
+    overviewEl.setAttribute('data-testid', 'overview-panel');
+    const scrollBox = doc.createElement('div');
+    scrollBox.className = 'flex flex-col overflow-y-auto divide-y divide-border';
+    overviewEl.appendChild(scrollBox);
+    doc.body.appendChild(overviewEl);
+    ovBtn.setAttribute('aria-pressed', 'true');
+  };
+  const closeOverviewDom = () => {
+    if (overviewEl && overviewEl.isConnected) overviewEl.remove();
+    overviewEl = null;
+    ovBtn.setAttribute('aria-pressed', 'false');
+  };
+  ovBtn.addEventListener('click', () => {
+    toggleClicks++;
+    if (overviewEl && overviewEl.isConnected) closeOverviewDom();
+    else openOverviewDom();
+  });
+  doc.body.appendChild(ovBtn);
+
+  // 1) 默认关闭：不自动点击原生概览按钮
+  const defaultCtrl = compactMod.createCompactRightPaneController({ document: doc, autoOpenCooldownMs: 1 });
+  defaultCtrl.render(makeCtx('sess-default-off'), qModel, { force: true });
+  assert.equal(toggleClicks, 0, '默认关闭时不应自动展开概览栏');
+  defaultCtrl.dispose();
+
+  // 2) 开启后、窗口隐藏态不触发
+  doc.hidden = true;
+  const ctrl = compactMod.createCompactRightPaneController({
+    document: doc,
+    autoOpenOverview: true,
+    autoOpenCooldownMs: 1
+  });
+  ctrl.render(makeCtx('sess-hidden'), qModel, { force: true });
+  assert.equal(toggleClicks, 0, '窗口处于隐藏态时不应自动展开');
+
+  // 3) 窗口可见 + 精简模式 + 概览栏未展开 -> 自动点击一次
+  doc.hidden = false;
+  ctrl.render(makeCtx('sess-1'), qModel, { force: true });
+  assert.equal(toggleClicks, 1, '新会话进入精简模式应自动触发一次展开');
+  assert.ok(overviewEl && overviewEl.isConnected, '点击后概览栏应已展开');
+
+  // 4) 用户手动点击切换按钮关闭概览栏 -> 当前会话不再自动弹回
+  ovBtn.click(); // 模拟用户手动关闭（toggleClicks=2）
+  assert.equal(toggleClicks, 2);
+  assert.equal(overviewEl, null);
+  ctrl.render(makeCtx('sess-1'), qModel, { force: true });
+  assert.equal(toggleClicks, 2, '同一会话手动收起后不得再次自动弹回');
+
+  // 5) 切换到新会话 ID（超出冷却期）-> 自动展开一次
+  const waitUntil = Date.now() + 5;
+  while (Date.now() < waitUntil) { /* brief spin past 1ms cooldown */ }
+  ctrl.render(makeCtx('sess-2'), qModel, { force: true });
+  assert.equal(toggleClicks, 3, '切换到新会话 ID 后应自动展开一次');
+  assert.ok(overviewEl && overviewEl.isConnected);
+
+  // 6) 冷却期内即便切到新会话也不重复触发
+  const cooldownCtrl = compactMod.createCompactRightPaneController({
+    document: doc,
+    autoOpenOverview: true,
+    autoOpenCooldownMs: 60_000
+  });
+  closeOverviewDom();
+  const clicksBeforeCooldown = toggleClicks;
+  cooldownCtrl.render(makeCtx('sess-cd-1'), qModel, { force: true });
+  assert.equal(toggleClicks, clicksBeforeCooldown + 1);
+  closeOverviewDom();
+  cooldownCtrl.render(makeCtx('sess-cd-2'), qModel, { force: true });
+  assert.equal(toggleClicks, clicksBeforeCooldown + 1, '冷却期内不应重复触发自动展开');
+
+  ctrl.dispose();
+  cooldownCtrl.dispose();
+});
+
+test('Issue #458: 设置面板包含精简模式新会话自动展开开关，完整模式置灰且精简模式可操作', () => {
+  const settingsUiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.ok(
+    settingsUiSrc.includes('id="ag-ns-row-compact-auto-open-overview-on-new-session"'),
+    '设置面板模板应包含新会话自动展开概览栏开关行'
+  );
+  assert.ok(
+    settingsUiSrc.includes('data-ag-ns-switch="compactAutoOpenOverviewOnNewSession"'),
+    '设置面板开关按钮应绑定 compactAutoOpenOverviewOnNewSession'
+  );
+  assert.ok(
+    settingsUiSrc.includes("applySubRowDisabled('ag-ns-row-compact-auto-open-overview-on-new-session', isFullDisplayMode, compactOnlyHint)"),
+    '完整模式下该开关应跟随精简模式分组置灰提示仅精简模式生效'
+  );
+});

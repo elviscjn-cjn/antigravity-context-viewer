@@ -163,6 +163,8 @@ const {
       rightPaneNativePopoverDesc: '在客户端内置上下文浮层底部增加打开右栏会话详情的入口按钮',
       rightPaneRecentTurnsTitle: '右栏显示近期相邻轮次',
       rightPaneRecentTurnsDesc: '在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮',
+      compactAutoOpenOverviewTitle: '新会话自动展开概览栏',
+      compactAutoOpenOverviewDesc: '精简模式下新建或切换至新会话时自动展开一次右侧概览栏；当前会话手动收起后不再弹回',
       displayModeTitle: '面板显示模式',
       displayModeDesc: '精简模式嵌入原生概览右栏只看上下文与额度，完整模式保留全部卡片与自定义模块排序',
       displayModeFull: '完整模式',
@@ -332,6 +334,8 @@ const {
       rightPaneNativePopoverDesc: '在用戶端內建上下文浮層底部增加開啟右欄工作階段詳情的入口按鈕',
       rightPaneRecentTurnsTitle: '右欄顯示近期相鄰輪次',
       rightPaneRecentTurnsDesc: '在右欄工作階段詳情首屏顯示最近數輪同口徑變化、獨立快取讀取與訊息跳轉按鈕',
+      compactAutoOpenOverviewTitle: '新工作階段自動展開概覽欄',
+      compactAutoOpenOverviewDesc: '精簡模式下新建或切換至新工作階段時自動展開一次右側概覽欄；目前工作階段手動收起後不再彈回',
       displayModeTitle: '面板顯示模式',
       displayModeDesc: '精簡模式嵌入原生概覽右欄只看上下文與額度，完整模式保留全部卡片與自訂模組排序',
       displayModeFull: '完整模式',
@@ -501,6 +505,8 @@ const {
       rightPaneNativePopoverDesc: 'Add a button inside the client context window popover to open right-pane session details',
       rightPaneRecentTurnsTitle: 'Show recent adjacent turns in right pane',
       rightPaneRecentTurnsDesc: 'Display recent comparable turn deltas, separate cache reads, and message jump buttons on the right-pane first screen',
+      compactAutoOpenOverviewTitle: 'Auto-open Overview on new session',
+      compactAutoOpenOverviewDesc: 'Automatically expand the right-hand Overview pane once when entering a new session in Compact mode; stays closed if manually dismissed in the current session',
       displayModeTitle: 'Panel display mode',
       displayModeDesc: 'Compact mode embeds context and quota into the native Overview pane; full mode restores all cards and saved layout',
       displayModeFull: 'Full mode',
@@ -4914,6 +4920,19 @@ svg[hidden] {
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-rightPaneShowRecentTurns" class="ag-ns-switch-state" data-ag-ns-sw-status="rightPaneShowRecentTurns" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-rightPaneShowRecentTurns" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="rightPaneShowRecentTurns" aria-labelledby="ag-ns-title-rightPaneShowRecentTurns" aria-describedby="ag-ns-desc-rightPaneShowRecentTurns"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-compact-auto-open-overview-on-new-session" class="ag-ns-row is-switch-row" data-switch-row="compactAutoOpenOverviewOnNewSession">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-compactAutoOpenOverviewOnNewSession" class="ag-ns-row-title">新会话自动展开概览栏</div>
+          <div id="ag-ns-desc-compactAutoOpenOverviewOnNewSession" class="ag-ns-row-desc">精简模式下新建或切换至新会话时自动展开一次右侧概览栏；当前会话手动收起后不再弹回</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-compactAutoOpenOverviewOnNewSession" class="ag-ns-switch-state" data-ag-ns-sw-status="compactAutoOpenOverviewOnNewSession" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-compactAutoOpenOverviewOnNewSession" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="compactAutoOpenOverviewOnNewSession" aria-labelledby="ag-ns-title-compactAutoOpenOverviewOnNewSession" aria-describedby="ag-ns-desc-compactAutoOpenOverviewOnNewSession"></button>
           </div>
         </div>
       </div>
@@ -9610,6 +9629,7 @@ svg[hidden] {
     var compactOnlyHint = nsT('ns.subDisabled.compactOnly', null, 'Compact mode only');
     applySubRowDisabled('ag-ns-row-right-pane-native-popover-entry', isFullDisplayMode, compactOnlyHint);
     applySubRowDisabled('ag-ns-row-right-pane-show-recent-turns', isFullDisplayMode, compactOnlyHint);
+    applySubRowDisabled('ag-ns-row-compact-auto-open-overview-on-new-session', isFullDisplayMode, compactOnlyHint);
     applySubRowDisabled('ag-ns-row-sidebar-status-reserve-space', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
     applySubRowDisabled('ag-ns-row-sidebar-status-filter-bar-enabled', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
     applySubRowDisabled('ag-ns-row-sidebar-status-remember-filter', sidebarFilterBarOff, nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first'));
@@ -9673,7 +9693,7 @@ svg[hidden] {
         || (swKey === 'sidebarStatusReserveSpace' && sidebarIconOff)
         || (swKey === 'sidebarStatusFilterBarEnabled' && sidebarIconOff)
         || (swKey === 'sidebarStatusRememberFilter' && sidebarFilterBarOff)
-        || ((swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') && isFullDisplayMode);
+        || ((swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns' || swKey === 'compactAutoOpenOverviewOnNewSession') && isFullDisplayMode);
       var effSwOn = isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff);
       if (nsOptMap && swKey && nsOptMap.has(swKey)) {
         var optEntry = nsOptMap.get(swKey);
@@ -9718,7 +9738,7 @@ svg[hidden] {
         else if (swKey === 'shareButtonShowLabel') derivedHint = nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden');
         else if (swKey === 'sidebarStatusReserveSpace' || swKey === 'sidebarStatusFilterBarEnabled') derivedHint = nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first');
         else if (swKey === 'sidebarStatusRememberFilter') derivedHint = nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first');
-        else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') derivedHint = compactOnlyHint;
+        else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns' || swKey === 'compactAutoOpenOverviewOnNewSession') derivedHint = compactOnlyHint;
       }
       if (sw.disabled) {
         var resolvedHint = derivedHint || (fb && fb.text && !fb.busy ? String(fb.text) : '') || (swRow && swRow.getAttribute ? swRow.getAttribute('title') : '') || '';
@@ -9744,7 +9764,7 @@ svg[hidden] {
           if (swKey === 'radialTopbar') inlineDerivedHint = derivedHint;
           else if (swKey === 'quotaAutoStartFive') inlineDerivedHint = derivedHint;
           else if (swKey === 'radialBottombar') inlineDerivedHint = derivedHint;
-          else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') inlineDerivedHint = compactOnlyHint;
+          else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns' || swKey === 'compactAutoOpenOverviewOnNewSession') inlineDerivedHint = compactOnlyHint;
         }
         var finalText = showDynamicText ? String(fb.text) : inlineDerivedHint;
         stEl.textContent = finalText;
@@ -10055,6 +10075,8 @@ svg[hidden] {
     setTextById('ag-ns-desc-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverDesc);
     setTextById('ag-ns-title-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsTitle);
     setTextById('ag-ns-desc-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsDesc);
+    setTextById('ag-ns-title-compactAutoOpenOverviewOnNewSession', extraCopy.compactAutoOpenOverviewTitle);
+    setTextById('ag-ns-desc-compactAutoOpenOverviewOnNewSession', extraCopy.compactAutoOpenOverviewDesc);
     setTextById('ag-ns-title-sidebarStatusIconEnabled', extraCopy.sidebarStatusIconTitle);
     setTextById('ag-ns-desc-sidebarStatusIconEnabled', extraCopy.sidebarStatusIconDesc);
     setTextById('ag-ns-title-sidebarStatusReserveSpace', extraCopy.sidebarStatusReserveSpaceTitle);
@@ -16893,6 +16915,14 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-right-pane-show-recent-turns',
       keywords: ['right pane', 'turn delta', 'cache read', 'message jump', '本轮变化', '缓存读取', '跳到消息', '近期相邻轮次']
+    });
+    add({
+      id: 'cvSession.compactAutoOpenOverviewOnNewSession',
+      label: extra.compactAutoOpenOverviewTitle,
+      description: extra.compactAutoOpenOverviewDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-compact-auto-open-overview-on-new-session',
+      keywords: ['compact', 'overview', 'auto open', 'new session', '精简模式', '新会话', '自动展开', '概览']
     });
     add({
       id: 'cvSession.displayMode',

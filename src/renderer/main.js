@@ -294,6 +294,12 @@
       return saved === 'false' ? false : true;
     } catch { return true; }
   })();
+  let compactAutoOpenOverviewOnNewSession = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_compact_auto_open_overview_on_new_session') : null;
+      return saved === 'true';
+    } catch { return false; }
+  })();
   const DEFAULT_DISPLAY_MODE_PRESETS = Object.freeze({
     compact: Object.freeze({
       sessionStatusPill: false,
@@ -13400,12 +13406,6 @@
         fspPbarHome = { node: pbar, parent: pbar.parentNode, next: pbar.nextSibling };
       }
       const compactBlocked = isCompactModeWithoutFullOverlay();
-      const isFullSessionActive = Boolean(
-        !panel.hidden
-        && activeContextTab === 'session'
-        && !isContextSettingsView
-        && !compactBlocked
-      );
       const mergeIntoAux = !compactBlocked && Boolean(activeAux) && Boolean(bar) && !bar.hidden && !isContextSettingsView;
       const restorePbarHome = () => {
         if (!pbar || !fspPbarHome?.parent) return;
@@ -13454,17 +13454,10 @@
           bar.removeAttribute('data-compact-ver');
           bar.removeAttribute('data-aux-bar-density');
         }
-        if (isFullSessionActive && pbar) {
-          pbar.classList.remove('is-merged-into-aux-bar');
-          pbar.classList.add('is-merged-into-panel-hdr');
-          if (pbar.parentNode !== hdr || pbar.nextSibling !== actions) {
-            hdr.insertBefore(pbar, actions);
-          }
-          hdr.setAttribute?.('data-fsp-header-merged', 'true');
-        } else {
-          restorePbarHome();
-          hdr.removeAttribute?.('data-fsp-header-merged');
-        }
+        // popover / page 模式与 aux 模式保持一致：#fsp-pbar 独立保留在 #fsp-topchrome，
+        // 避免与 .panel-header-actions（精简模式 / 创世铭牌 / 提意见）在 472px 窄窗同排挤压叠层
+        restorePbarHome();
+        hdr.removeAttribute?.('data-fsp-header-merged');
       }
     } catch { }
   }
@@ -43643,6 +43636,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           rightPaneShowRecentTurns = savedRpRecentTurns !== false;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_right_pane_show_recent_turns', rightPaneShowRecentTurns ? 'true' : 'false'); } catch { }
         }
+        const savedCompactAutoOpenOverview = settingsRes.compactAutoOpenOverviewOnNewSession ?? settingsRes.uiPreferences?.compactAutoOpenOverviewOnNewSession;
+        if (savedCompactAutoOpenOverview !== undefined) {
+          compactAutoOpenOverviewOnNewSession = savedCompactAutoOpenOverview === true;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_compact_auto_open_overview_on_new_session', compactAutoOpenOverviewOnNewSession ? 'true' : 'false'); } catch { }
+          compactRightPaneCtrl?.setAutoOpenOverview?.(compactAutoOpenOverviewOnNewSession);
+        }
         const savedCompactionObs = settingsRes.compactionLineObservations ?? settingsRes.uiPreferences?.compactionLineObservations;
         if (savedCompactionObs && typeof savedCompactionObs === 'object' && compactLineStore) {
           try { compactLineStore.mergeExternalData(savedCompactionObs); } catch { }
@@ -49966,6 +49965,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sessionStatusPillLang: normalizeSessionStatusPillLang(sessionStatusPillLang),
             rightPaneNativePopoverEntry: Boolean(rightPaneNativePopoverEntry),
             rightPaneShowRecentTurns: Boolean(rightPaneShowRecentTurns),
+            compactAutoOpenOverviewOnNewSession: Boolean(compactAutoOpenOverviewOnNewSession),
             displayMode: displayMode === 'compact' ? 'compact' : 'full',
             displayModePresets: normalizeDisplayModePresets(displayModePresets),
             showTopbarThemeSwitch: Boolean(showTopbarThemeSwitch),
@@ -50106,6 +50106,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               sessionStatusPillEnabled: buildSwFb('sessionStatusPillEnabled', sessionStatusPillEnabled),
               rightPaneNativePopoverEntry: buildSwFb('rightPaneNativePopoverEntry', rightPaneNativePopoverEntry),
               rightPaneShowRecentTurns: buildSwFb('rightPaneShowRecentTurns', rightPaneShowRecentTurns),
+              compactAutoOpenOverviewOnNewSession: buildSwFb('compactAutoOpenOverviewOnNewSession', compactAutoOpenOverviewOnNewSession),
               sidebarStatusIconEnabled: buildSwFb('sidebarStatusIconEnabled', sidebarStatusIconEnabled),
               sidebarStatusReserveSpace: buildSwFb('sidebarStatusReserveSpace', sidebarStatusReserveSpace),
               sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
@@ -50571,6 +50572,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               renderSessionBentoSections({ force: true });
               syncHostSettingsUi();
             }
+          });
+          return;
+        }
+        if (key === 'compactAutoOpenOverviewOnNewSession') {
+          const prev = compactAutoOpenOverviewOnNewSession;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'compactAutoOpenOverviewOnNewSession',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_compact_auto_open_overview_on_new_session',
+            onApplyState: (val) => {
+              compactAutoOpenOverviewOnNewSession = val;
+              compactRightPaneCtrl?.setAutoOpenOverview?.(val);
+              if (val && displayMode === 'compact') {
+                syncCompactRightPaneAndTopbar({ force: true });
+              }
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
           });
           return;
         }
@@ -53433,6 +53454,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!compactRightPaneCtrl && typeof cpApi.createCompactRightPaneController === 'function') {
       compactRightPaneCtrl = cpApi.createCompactRightPaneController({
         translate: t,
+        autoOpenOverview: compactAutoOpenOverviewOnNewSession,
         getStarBadgeState: () => ({ ...starBadgeState }),
         getStarBadgeRuntime: () => ({
           oneClickStarAvailable: starBadgeOneClickAvailable,

@@ -4793,6 +4793,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "दाएं पैनल में सत्र विवरण खोलने के लिए क्लाइंट कॉन्टेक्स्ट पॉपओवर में बटन जोड़ें",
   "settingsExtra.rightPaneRecentTurnsTitle": "दाएं पैनल में हाल के क्रमिक टर्न दिखाएं",
   "settingsExtra.rightPaneRecentTurnsDesc": "दाएं पैनल की पहली स्क्रीन पर समान मानक परिवर्तन, अलग कैश रीड और संदेश जंप दिखाएं",
+  "settingsExtra.compactAutoOpenOverviewTitle": "नए सत्र पर ओवरव्यू स्वचालित रूप से खोलें",
+  "settingsExtra.compactAutoOpenOverviewDesc": "कॉम्पैक्ट मोड में नया सत्र शुरू करने या स्विच करने पर दायां ओवरव्यू पैनल एक बार अपने आप खोलता है; वर्तमान सत्र में मैन्युअल रूप से बंद करने पर बंद रहता है",
   "settingsExtra.displayModeTitle": "पैनल प्रदर्शन मोड",
   "settingsExtra.displayModeDesc": "कॉम्पैक्ट मोड नेटिव अवलोकन में संदर्भ और कोटा जोड़ता है जबकि पूर्ण मोड सभी कार्ड और कस्टम लेआउट बनाए रखता है",
   "settingsExtra.displayModeFull": "पूर्ण मोड",

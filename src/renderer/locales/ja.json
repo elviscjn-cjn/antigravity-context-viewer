@@ -4793,6 +4793,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "クライアント内蔵のコンテキストポップオーバー下部に右ペイン詳細を開くボタンを追加",
   "settingsExtra.rightPaneRecentTurnsTitle": "右ペインに直近の隣接ターンを表示",
   "settingsExtra.rightPaneRecentTurnsDesc": "右ペインのファーストビューに直近数ターンの同基準差分、独立キャッシュ読取、メッセージ移動を表示",
+  "settingsExtra.compactAutoOpenOverviewTitle": "新しいセッションで概要パネルを自動展開",
+  "settingsExtra.compactAutoOpenOverviewDesc": "コンパクトモードで新しいセッションを作成または切り替えた際に右側の概要パネルを一度だけ自動展開します。現在のセッションで手動で閉じた場合は再度開きません",
   "settingsExtra.displayModeTitle": "パネル表示モード",
   "settingsExtra.displayModeDesc": "コンパクトモードはネイティブ概要欄にコンテキストと残量のみ表示し、フルモードは全カードと配置を保持します",
   "settingsExtra.displayModeFull": "フルモード",

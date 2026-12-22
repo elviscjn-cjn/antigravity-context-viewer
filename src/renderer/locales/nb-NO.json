@@ -4793,6 +4793,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Legg til en knapp i klientens kontekstvindussprettopp for å åpne øktdetaljer i høyre panel",
   "settingsExtra.rightPaneRecentTurnsTitle": "Vis nylige tilstøtende runder i høyre panel",
   "settingsExtra.rightPaneRecentTurnsDesc": "Vis sammenlignbare rundeendringer, separate hurtigbufferlesinger og hoppknapper for meldinger på førstesiden i høyre panel",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Åpne Oversikt automatisk ved ny økt",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Utvider høyre Oversikt-panel automatisk én gang når du starter eller bytter til en ny økt i kompakt modus; forblir lukket hvis du lukker det manuelt i gjeldende økt",
   "settingsExtra.displayModeTitle": "Visningsmodus for panel",
   "settingsExtra.displayModeDesc": "Kompakt modus bygger inn kontekst og kvote i det innebygde Oversikt-panelet; full modus gjenoppretter alle kort og lagret oppsett",
   "settingsExtra.displayModeFull": "Full modus",

@@ -4793,6 +4793,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Tambahkan tombol di popover konteks klien untuk membuka detail sesi di panel kanan",
   "settingsExtra.rightPaneRecentTurnsTitle": "Tampilkan giliran berdekatan terbaru di panel kanan",
   "settingsExtra.rightPaneRecentTurnsDesc": "Tampilkan delta giliran sebanding, bacaan cache terpisah, dan lompat pesan di layar awal",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Buka otomatis Ringkasan saat sesi baru",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Membuka panel Ringkasan kanan secara otomatis sekali saat memulai atau beralih ke sesi baru di mode ringkas; tetap tertutup jika ditutup manual pada sesi saat ini",
   "settingsExtra.displayModeTitle": "Mode tampilan panel",
   "settingsExtra.displayModeDesc": "Mode ringkas menyematkan konteks dan kuota di ringkasan bawaan sedangkan mode penuh mempertahankan semua kartu dan tata letak",
   "settingsExtra.displayModeFull": "Mode penuh",

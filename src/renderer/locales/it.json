@@ -4793,6 +4793,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Aggiunge un pulsante nel popover nativo di contesto per aprire i dettagli sessione a destra",
   "settingsExtra.rightPaneRecentTurnsTitle": "Mostra turni adiacenti recenti nel pannello destro",
   "settingsExtra.rightPaneRecentTurnsDesc": "Mostra variazioni confrontabili per turno, lettura cache separata e salto al messaggio",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Apri automaticamente Panoramica su nuova sessione",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Espande automaticamente una volta il pannello destro Panoramica quando avvii o passi a una nuova sessione in modalità compatta; resta chiuso se chiuso manualmente nella sessione corrente",
   "settingsExtra.displayModeTitle": "Modalità di visualizzazione pannello",
   "settingsExtra.displayModeDesc": "La modalità compatta integra contesto e quota nella panoramica nativa mentre la modalità completa mantiene tutte le schede e il layout",
   "settingsExtra.displayModeFull": "Modalità completa",

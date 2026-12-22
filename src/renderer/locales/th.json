@@ -4793,6 +4793,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "เพิ่มปุ่มในหน้าต่างบริบทของไคลเอนต์เพื่อเปิดรายละเอียดเซสชันในแผงขวา",
   "settingsExtra.rightPaneRecentTurnsTitle": "แสดงรอบที่ติดกันล่าสุดในแผงขวา",
   "settingsExtra.rightPaneRecentTurnsDesc": "แสดงการเปลี่ยนแปลงรอบในเกณฑ์เดียวกัน การอ่านแคชแยกต่างหาก และปุ่มไปยังข้อความ",
+  "settingsExtra.compactAutoOpenOverviewTitle": "เปิดแผงภาพรวมอัตโนมัติเมื่อเริ่มเซสชันใหม่",
+  "settingsExtra.compactAutoOpenOverviewDesc": "ขยายแผงภาพรวมด้านขวาอัตโนมัติหนึ่งครั้งเมื่อสร้างหรือสลับไปยังเซสชันใหม่ในโหมดกะทัดรัด และจะไม่เด้งเปิดซ้ำหากผู้ใช้ปิดด้วยตนเองในเซสชันปัจจุบัน",
   "settingsExtra.displayModeTitle": "โหมดการแสดงผลแผง",
   "settingsExtra.displayModeDesc": "โหมดกระชับฝังบริบทและโควตาไว้ในภาพรวมของแอป ส่วนโหมดเต็มคงการ์ดและการจัดวางทั้งหมดไว้",
   "settingsExtra.displayModeFull": "โหมดเต็ม",
