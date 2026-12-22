@@ -596,7 +596,16 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+@keyframes fsp-instant-reveal {
+  from { opacity: 0.92; }
+  to { opacity: 1; }
+}
+#fsp-root.fsp-instant-reveal {
+  animation: fsp-instant-reveal 90ms linear both;
+  will-change: opacity;
+}
 @media (prefers-reduced-motion: reduce) {
+  #fsp-root.fsp-instant-reveal,
   #fsp-root .fsp-pbtn,
   #fsp-root .fsp-cbtn,
   #fsp-root .fsp-gbtn,
@@ -1508,6 +1517,7 @@
       disposed: false,
       ledger: null,
       ledgerSig: '',
+      dataRev: 0,
       presetId: 'panorama',
       modified: false,
       forceGrid: false,
@@ -1529,6 +1539,15 @@
       roWidthHistory: [],
       roOscLock: null,
       layoutSeq: 0,
+      lastFullLayoutFrameTs: 0,
+      lastAppliedContentW: null,
+      lastAppliedAvailH: null,
+      lastAppliedDataRev: -1,
+      lastAppliedPresetId: '',
+      lastAppliedDrawerOpen: null,
+      lastAppliedCardsCfgSig: '',
+      lastAppliedLayoutRes: null,
+      lastSnapTablesKey: '',
       roTriggeredLayoutCount: 0,
       openSummaryId: null,
       fsId: null,
@@ -11745,6 +11764,35 @@
       }
       const availH = Math.max(320, panelH - overheadH);
 
+      const nowLayoutTs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? performance.now()
+        : Date.now();
+      const panHKeys = Object.keys(st.panCardH || {});
+      const panColKeys = Object.keys(st.panColShares || {});
+      const panSig = (panHKeys.length ? panHKeys.map((k) => `${k}:${st.panCardH[k]}`).join(',') : '')
+        + '|'
+        + (panColKeys.length ? panColKeys.map((k) => `${k}:${Array.isArray(st.panColShares[k]) ? st.panColShares[k].join('/') : ''}`).join(',') : '');
+      const cardViewsSig = Object.keys(st.cardViews || {}).map((k) => `${k}:${st.cardViews[k]}`).join(',');
+      const dimFocusSig = Object.keys(st.dimFocus || {}).map((k) => `${k}:${st.dimFocus[k]}`).join(',');
+      const tabsSig = Object.keys(st.tabs || {}).map((k) => `${k}:${st.tabs[k]}`).join(',');
+      const cardsCfgLayoutSig = `${st.cardsCfg.map((c) => `${c.id}:${c.vis ? 1 : 0}:${c.span24 || 0}:${c.customH || 0}`).join(',')}|${panSig}|${st.forceGrid ? 1 : 0}|${st.fsId || ''}|${st.openSummaryId || ''}|${st.themePaletteRev}|${isLightTheme() ? 1 : 0}|${isRtl() ? 1 : 0}|${st.viewRev}|${st.fv}|${st.sv}|${st.spotlight ? 1 : 0}|${st.selReqNum ?? ''}|${st.traceWinSec}|${st.agentPalette || ''}|${(st.ctxDrillPath || []).join('/')}|${cardViewsSig}|${dimFocusSig}|${tabsSig}|${getLang()}`;
+      if (
+        !forceContent
+        && !_repass
+        && !isLightResize
+        && st.lastAppliedLayoutRes
+        && st.lastFullLayoutFrameTs > 0
+        && (nowLayoutTs - st.lastFullLayoutFrameTs) < 24
+        && st.lastAppliedContentW === contentW
+        && st.lastAppliedAvailH === availH
+        && st.lastAppliedDataRev === st.dataRev
+        && st.lastAppliedPresetId === st.presetId
+        && st.lastAppliedDrawerOpen === st.drawerOpen
+        && st.lastAppliedCardsCfgSig === cardsCfgLayoutSig
+      ) {
+        return st.lastAppliedLayoutRes;
+      }
+
       const ld = getLedger();
       const agentCfg = st.cardsCfg.find((c) => c.id === 'agent-collab');
       const explicitAgentVis = Boolean(st.modified && agentCfg?.vis);
@@ -11910,18 +11958,34 @@
         if (openQPop && openQPop.classList.contains('fsp-on')) {
           positionOverlayInRoot(openQPop, qs('#fsp-qbox'), { preferredW: 440, minW: 260, align: 'left' });
         }
-        // 将所有纵向滚动表格可视底边精确吸附到整数行边界，彻底杜绝半行水平腰斩
-        snapFspTablesToWholeRows(root);
-        if (!shouldSnapGeom && typeof setTimeout === 'function') {
-          if (st._snapAfterAnimTimer) clearTimeout(st._snapAfterAnimTimer);
-          st._snapAfterAnimTimer = setTimeout(() => {
-            st._snapAfterAnimTimer = 0;
-            if (!st.disposed && st.mounted) snapFspTablesToWholeRows(qs('#fsp-root'));
-          }, 210);
+        // 将所有纵向滚动表格可视底边精确吸附到整数行边界，彻底杜绝半行水平腰斩（同几何+同数据热复用时跳过同步回流）
+        const snapTablesKey = `${contentW}|${availH}|${st.dataRev}|${st.presetId}|${st.fsId || ''}|${st.drawerOpen ? 1 : 0}`;
+        if (forceContent || st.lastSnapTablesKey !== snapTablesKey) {
+          st.lastSnapTablesKey = snapTablesKey;
+          snapFspTablesToWholeRows(root);
+          if (!shouldSnapGeom && typeof setTimeout === 'function') {
+            if (st._snapAfterAnimTimer) clearTimeout(st._snapAfterAnimTimer);
+            st._snapAfterAnimTimer = setTimeout(() => {
+              st._snapAfterAnimTimer = 0;
+              if (!st.disposed && st.mounted) snapFspTablesToWholeRows(qs('#fsp-root'));
+            }, 210);
+          }
         }
       }
       scheduleDraw(isLightResize ? { lightResize: true } : null);
-      if (!isLightResize) syncMotionLifecycle();
+      if (!isLightResize) {
+        st.lastFullLayoutFrameTs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+          ? performance.now()
+          : Date.now();
+        st.lastAppliedContentW = contentW;
+        st.lastAppliedAvailH = availH;
+        st.lastAppliedDataRev = st.dataRev;
+        st.lastAppliedPresetId = st.presetId;
+        st.lastAppliedDrawerOpen = st.drawerOpen;
+        st.lastAppliedCardsCfgSig = cardsCfgLayoutSig;
+        st.lastAppliedLayoutRes = res;
+        syncMotionLifecycle();
+      }
       return res;
     }
 
@@ -14495,6 +14559,7 @@
       st.clockAnchorMs = Date.now();
       st.lastStopwatchSec = -1;
       if (dataChanged || sessionChanged || !wasMounted) {
+        st.dataRev += 1;
         // 越界自愈保护：剥离在当前会话 requests/steps 中不存在的失效 req/step 筛选节点，绝不允许把总览卡毒化成 0 请求
         const validReqNums = new Set((nextLedger.requests || []).map((r) => String(r.n)));
         const validStepIds = new Set((nextLedger.steps || []).map((s) => String(s.stepId)));
@@ -31680,7 +31745,11 @@
   if (typeof globalThis !== 'undefined') globalThis.__AGProtoPackD = ProtoPackD;
   if (typeof window !== 'undefined') window.__AGProtoPackD = ProtoPackD;
   if (rootScope && typeof rootScope === 'object') rootScope.__AGProtoPackD = ProtoPackD;
-  if (typeof module !== 'undefined' && module.exports) module.exports = ProtoPackD;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = (typeof globalThis !== 'undefined' && globalThis.__AGFullSessionPanel)
+      ? globalThis.__AGFullSessionPanel
+      : ProtoPackD;
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 
 })();

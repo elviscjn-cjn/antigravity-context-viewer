@@ -6121,24 +6121,85 @@
     } catch { return false; }
   }
 
-  async function ensureAuxSidebarExpanded({ timeoutMs = 1000 } = {}) {
+  function waitForDomConditionOnce(checkFn, maxMs = 90, attributeFilter = null) {
+    try {
+      if (checkFn()) return Promise.resolve(true);
+    } catch {
+      return Promise.resolve(false);
+    }
+    const waitLimit = Math.min(Math.max(0, Number(maxMs) || 0), 120);
+    if (waitLimit <= 0 || state.disposed) return Promise.resolve(false);
+    const rootNode = document?.body || document?.documentElement;
+    if (typeof MutationObserver !== 'function' || !rootNode) {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      let mo = null;
+      let timer = null;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (timer != null) {
+          try { clearTimeout(timer); } catch { }
+          timer = null;
+        }
+        if (mo) {
+          try { mo.disconnect(); } catch { }
+          mo = null;
+        }
+        resolve(Boolean(ok));
+      };
+      try {
+        mo = new MutationObserver(() => {
+          if (state.disposed) {
+            finish(false);
+            return;
+          }
+          try {
+            if (checkFn()) finish(true);
+          } catch { }
+        });
+        const obsOpts = { childList: true, subtree: true, attributes: true };
+        if (Array.isArray(attributeFilter) && attributeFilter.length > 0) {
+          obsOpts.attributeFilter = attributeFilter;
+        }
+        mo.observe(rootNode, obsOpts);
+      } catch {
+        finish(false);
+        return;
+      }
+      timer = setTimeout(() => {
+        let ok = false;
+        try { ok = Boolean(checkFn()); } catch { }
+        finish(ok);
+      }, waitLimit);
+    });
+  }
+
+  async function ensureAuxSidebarExpanded({ timeoutMs = 120 } = {}) {
     cachedNativeAuxSidebarAt = 0;
     const existing = findAuxSidebarContainer();
     if (existing) return existing;
     const auxToggle = document?.querySelector?.('[data-testid="toggle-aux-sidebar"]');
-    if (auxToggle && !isAuxSidebarExpanded()) {
-      try { auxToggle.click(); } catch { }
-      cachedNativeAuxSidebarAt = 0;
+    // 若宿主无辅助栏切换按钮或按钮已展开但仍无容器，0ms 立即返回 null，绝不进入阻塞轮询
+    if (!auxToggle || isAuxSidebarExpanded()) {
+      return null;
     }
+    try { auxToggle.click(); } catch { }
+    cachedNativeAuxSidebarAt = 0;
     const immediate = findAuxSidebarContainer();
     if (immediate) return immediate;
-    const deadline = Date.now() + Math.max(0, Number(timeoutMs) || 0);
-    while (Date.now() < deadline && !state.disposed) {
-      await new Promise(resolve => setTimeout(resolve, 50));
-      cachedNativeAuxSidebarAt = 0;
-      const found = findAuxSidebarContainer();
-      if (found) return found;
-    }
+    const maxWait = Math.min(Math.max(0, Number(timeoutMs) || 0), 90);
+    if (maxWait <= 0 || state.disposed) return null;
+    await waitForDomConditionOnce(
+      () => {
+        cachedNativeAuxSidebarAt = 0;
+        return Boolean(findAuxSidebarContainer());
+      },
+      maxWait,
+      ['data-side-panel-open', 'data-aux-pane-open', 'data-side-panel-focus-scope', 'data-aux-pane-focus-scope', 'hidden', 'style', 'class']
+    );
     cachedNativeAuxSidebarAt = 0;
     return findAuxSidebarContainer();
   }
@@ -14086,10 +14147,10 @@
       };
 
       const waitForOverviewVisible = async (ms) => {
-        const deadline = Date.now() + Math.max(0, Number(ms) || 0);
-        while (!isOverviewVisibleNow() && Date.now() < deadline && !state.disposed) {
-          await new Promise(resolve => setTimeout(resolve, 40));
-        }
+        if (isOverviewVisibleNow()) return true;
+        const limitMs = Math.min(Math.max(0, Number(ms) || 0), 90);
+        if (limitMs <= 0 || state.disposed) return isOverviewVisibleNow();
+        await waitForDomConditionOnce(isOverviewVisibleNow, limitMs, ['data-testid', 'hidden', 'style', 'class']);
         return isOverviewVisibleNow();
       };
 
@@ -14101,21 +14162,23 @@
         }
       }
 
+      let clickedPrimaryOvToggle = null;
       if (!isOverviewVisibleNow()) {
-        // 第一优先级：直接点击宿主原生 Overview 概览按钮，最多等待 360ms
+        // 第一优先级：直接点击宿主原生 Overview 概览按钮，使用 MutationObserver 即时唤醒（极短上限 32ms，不阻塞）
         const ovToggle = findNativeOverviewToggleBtn();
         if (ovToggle && ovToggle.getAttribute?.('aria-pressed') !== 'true' && typeof ovToggle.click === 'function') {
+          clickedPrimaryOvToggle = ovToggle;
           try { ovToggle.click(); } catch { }
-          await waitForOverviewVisible(360);
+          await waitForOverviewVisible(32);
         }
       }
 
       if (!isOverviewVisibleNow()) {
-        // 第二优先级（兜底）：部分布局下概览作为辅助栏页签存在，尝试展开辅助栏并激活概览标签
-        compactOpeningOverviewGuardUntil = Date.now() + 1200;
+        // 第二优先级（兜底）：部分布局下概览作为辅助栏页签存在，尝试零盲等展开辅助栏并激活概览标签
+        compactOpeningOverviewGuardUntil = Date.now() + 400;
         let auxEl = null;
         try {
-          auxEl = await ensureAuxSidebarExpanded({ timeoutMs: 800 });
+          auxEl = await ensureAuxSidebarExpanded({ timeoutMs: 60 });
         } catch { }
         if (!auxEl) {
           try {
@@ -14123,12 +14186,17 @@
           } catch { }
         }
         activateNativeOverviewTabInRightPane(auxEl);
-        if (!isOverviewVisibleNow()) {
+        if (!isOverviewVisibleNow() && auxEl) {
           const ovToggleAfter = findNativeOverviewToggleBtn();
-          if (ovToggleAfter && ovToggleAfter.getAttribute?.('aria-pressed') !== 'true' && typeof ovToggleAfter.click === 'function') {
+          if (
+            ovToggleAfter
+            && ovToggleAfter !== clickedPrimaryOvToggle
+            && ovToggleAfter.getAttribute?.('aria-pressed') !== 'true'
+            && typeof ovToggleAfter.click === 'function'
+          ) {
             try { ovToggleAfter.click(); } catch { }
+            await waitForOverviewVisible(24);
           }
-          await waitForOverviewVisible(160);
           activateNativeOverviewTabInRightPane(findOpenNativeAuxSidebarOnly() || auxEl);
         }
         compactOpeningOverviewGuardUntil = 0;
@@ -14172,7 +14240,11 @@
     } catch { }
     try {
       auxGlobalSidePanelPin = 'open';
-      await ensureAuxSidebarExpanded({ timeoutMs: 1000 });
+      await ensureAuxSidebarExpanded({ timeoutMs: 90 });
+      if (!findAuxSidebarContainer() && resolveWorkspaceRowForPinnedDock()) {
+        pinnedAuxDockActive = true;
+        ensurePinnedAuxFallbackDock();
+      }
       setDockPosition('aux', { persist: false });
       if (auxViewTab === 'browser') {
         setAuxViewTab('plugin', { persist: false });
@@ -14182,7 +14254,9 @@
       } else {
         host.removeAttribute?.('data-aux-native-tab-active');
       }
-      if (typeof switchContextTab === 'function') switchContextTab('session');
+      if (typeof switchContextTab === 'function' && (activeContextTab !== 'session' || isContextSettingsView)) {
+        switchContextTab('session');
+      }
       showPanel('context');
       syncAuxContextBar();
       renderSessionBentoSections({ force: true });
@@ -32482,9 +32556,21 @@
         deferredFspThemeDirty = false;
         try { fullSessionPanelCtrl.refreshI18nAndTheme?.(); } catch { }
       }
+      if (wasFspHidden) {
+        try {
+          fspRootEl.classList?.remove?.('fsp-instant-reveal');
+          fspRootEl.classList?.add?.('fsp-instant-reveal');
+          if (fspRootEl.__agRevealTimer) clearTimeout(fspRootEl.__agRevealTimer);
+          fspRootEl.__agRevealTimer = setTimeout(() => {
+            fspRootEl.__agRevealTimer = null;
+            try { fspRootEl.classList?.remove?.('fsp-instant-reveal'); } catch { }
+          }, 110);
+        } catch { }
+      }
       if (wasFspHidden && fullSessionPanelCtrl && typeof fullSessionPanelCtrl.layout === 'function') {
         try { fullSessionPanelCtrl.layout(false); } catch { }
-        if (typeof requestAnimationFrame === 'function') {
+        const hasMeasuredW = Number(fspRootEl.clientWidth || el('panel')?.clientWidth || 0) > 0;
+        if (!hasMeasuredW && typeof requestAnimationFrame === 'function') {
           requestAnimationFrame(() => {
             try {
               if (!state.disposed && !el('panel')?.hidden && el('fsp-root') && !el('fsp-root').hidden) {
@@ -52201,54 +52287,128 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
   }
 
+  let fullModeNativeAuxAttachObserver = null;
+  let fullModeNativeAuxAttachTimer = null;
+  function cancelPendingFullModeNativeAuxAttach() {
+    if (fullModeNativeAuxAttachTimer != null) {
+      try { clearTimeout(fullModeNativeAuxAttachTimer); } catch { }
+      fullModeNativeAuxAttachTimer = null;
+    }
+    if (fullModeNativeAuxAttachObserver) {
+      try { fullModeNativeAuxAttachObserver.disconnect(); } catch { }
+      fullModeNativeAuxAttachObserver = null;
+    }
+  }
+  activeDisposers.add(cancelPendingFullModeNativeAuxAttach);
+  earlyDisposeHooks.push(cancelPendingFullModeNativeAuxAttach);
+
+  function scheduleNativeAuxSeamlessAttach(maxMs = 120) {
+    cancelPendingFullModeNativeAuxAttach();
+    if (state.disposed || displayMode !== 'full') return;
+    const tryAttachNative = () => {
+      if (state.disposed || displayMode !== 'full' || dockPosition !== 'aux') {
+        cancelPendingFullModeNativeAuxAttach();
+        return true;
+      }
+      cachedNativeAuxSidebarAt = 0;
+      const nativeAux = findOpenNativeAuxSidebarOnly();
+      if (!nativeAux) return false;
+      cancelPendingFullModeNativeAuxAttach();
+      if (pinnedAuxDockActive || getPinnedAuxFallbackDockNode()) {
+        pinnedAuxDockActive = false;
+        removePinnedAuxFallbackDock();
+      }
+      try { ensureHostDocked(); } catch { }
+      try { syncAuxContextBar(); } catch { }
+      return true;
+    };
+    if (tryAttachNative()) return;
+    const rootNode = document?.body || document?.documentElement;
+    if (typeof MutationObserver === 'function' && rootNode) {
+      try {
+        fullModeNativeAuxAttachObserver = new MutationObserver(() => {
+          tryAttachNative();
+        });
+        fullModeNativeAuxAttachObserver.observe(rootNode, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-side-panel-open', 'data-aux-pane-open', 'data-side-panel-focus-scope', 'data-aux-pane-focus-scope', 'hidden', 'style', 'class']
+        });
+      } catch {
+        fullModeNativeAuxAttachObserver = null;
+      }
+    }
+    fullModeNativeAuxAttachTimer = setTimeout(() => {
+      tryAttachNative();
+      cancelPendingFullModeNativeAuxAttach();
+    }, Math.min(Math.max(16, Number(maxMs) || 120), 120));
+  }
+
   function revealCompactOverviewPaneIfClosed() {
     const cpApi = globalThis.__AGCompactRightPane;
     const isOverviewVisibleNow = () => {
       const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
       return Boolean(ovPanel && typeof ovPanel.getBoundingClientRect === 'function' && ovPanel.getBoundingClientRect().width > 20);
     };
+    let clickedOverviewToggle = false;
     const ensureOverviewOpenAndMounted = () => {
-      if (displayMode !== 'compact' || compactFullOverlayOpen || state.disposed) return;
+      if (displayMode !== 'compact' || compactFullOverlayOpen || state.disposed) return false;
       clearResidualAuxPanelOcclusion();
       const st = compactRightPaneCtrl?.getState?.();
       const ovOpen = isOverviewVisibleNow();
-      if (!ovOpen) {
+      if (!ovOpen && !clickedOverviewToggle) {
         try {
           const ovToggle = cpApi?.findOverviewToggleButton?.(document) || document.querySelector?.('[data-testid="toggle-overview-panel"]');
           if (ovToggle && typeof ovToggle.click === 'function') {
             compactOverviewOpenedByModeSwitch = true;
+            clickedOverviewToggle = true;
             ovToggle.click();
           }
         } catch { }
       }
-      if (!st?.mounted || !ovOpen) {
+      const ovOpenAfter = isOverviewVisibleNow();
+      if (!st?.mounted || !ovOpenAfter) {
         try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
       }
+      return ovOpenAfter;
     };
-    ensureOverviewOpenAndMounted();
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        if (displayMode === 'compact' && !state.disposed) {
-          ensureOverviewOpenAndMounted();
+    const alreadyVisible = ensureOverviewOpenAndMounted();
+    if (!alreadyVisible && clickedOverviewToggle) {
+      void waitForDomConditionOnce(isOverviewVisibleNow, 90, ['data-testid', 'hidden', 'style', 'class']).then((appeared) => {
+        if (appeared && displayMode === 'compact' && !compactFullOverlayOpen && !state.disposed) {
+          try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
         }
       });
     }
-    setTimeout(() => {
-      if (displayMode === 'compact' && !state.disposed) {
-        ensureOverviewOpenAndMounted();
-      }
-    }, 120);
   }
 
+  let fullModePostRevealRafId = null;
+  function cancelPendingFullModePostReveal() {
+    if (fullModePostRevealRafId != null) {
+      try {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(fullModePostRevealRafId);
+        else clearTimeout(fullModePostRevealRafId);
+      } catch { }
+      fullModePostRevealRafId = null;
+    }
+  }
+  activeDisposers.add(cancelPendingFullModePostReveal);
+  earlyDisposeHooks.push(cancelPendingFullModePostReveal);
+
   function switchToCompactModeAndReveal() {
+    cancelPendingFullModeNativeAuxAttach();
+    cancelPendingFullModePostReveal();
     if (compactFullOverlayOpen) {
       closeCompactFullPanelOverlay();
     }
-    setDisplayMode('compact', { persist: true });
+    setDisplayMode('compact', { persist: true, asyncPersist: true });
     revealCompactOverviewPaneIfClosed();
   }
 
   function switchToFullModeAndReveal() {
+    cancelPendingFullModeNativeAuxAttach();
+    cancelPendingFullModePostReveal();
     try { compactRightPaneCtrl?.unmount?.(); } catch { }
     if (compactOverviewOpenedByModeSwitch) {
       compactOverviewOpenedByModeSwitch = false;
@@ -52261,15 +52421,83 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       } catch { }
     }
-    setDisplayMode('full', { persist: true });
+    // 第 0 帧极速通道：跳过未停靠前的多轮 DOM 重排与双倍 render()，异步落盘
+    setDisplayMode('full', { persist: true, deferFullRender: true, asyncPersist: true });
     try {
-      host.hidden = false;
+      activeContextTab = 'session';
+      isContextSettingsView = false;
       if (panelDockMode === 'aux' || dockPosition === 'aux') {
-        void openContextSidebarForTurn(state.route || null);
+        auxGlobalSidePanelPin = 'open';
+        cachedNativeAuxSidebarAt = 0;
+        let auxContainer = findAuxSidebarContainer();
+        let clickedNativeToggle = false;
+        if (!auxContainer) {
+          const auxToggle = document?.querySelector?.('[data-testid="toggle-aux-sidebar"]');
+          if (auxToggle && !isAuxSidebarExpanded()) {
+            try {
+              auxToggle.click();
+              clickedNativeToggle = true;
+            } catch { }
+            cachedNativeAuxSidebarAt = 0;
+            auxContainer = findAuxSidebarContainer();
+          }
+          // 第 0 帧乐观直显：同步无原生辅助栏容器时绝不等待 90ms，立刻启用 fallback dock 秒开完整面板
+          if (!auxContainer && resolveWorkspaceRowForPinnedDock()) {
+            pinnedAuxDockActive = true;
+            ensurePinnedAuxFallbackDock();
+          }
+        }
+        // 先完成一次性停靠挂载（清精简壳 + 挂载到 aux 容器 + host.hidden = false），避免 body -> aux 二次全树重算
+        setDockPosition('aux', { persist: false });
+        if (auxViewTab === 'browser') {
+          setAuxViewTab('plugin', { persist: false });
+        }
+        if (typeof nativeAuxTabCtrl?.activatePluginTab === 'function') {
+          nativeAuxTabCtrl.activatePluginTab();
+        } else {
+          host.removeAttribute?.('data-aux-native-tab-active');
+        }
+        showPanel?.('context', { immediate: true });
+        if (!fullSessionPanelCtrl || !fullSessionPanelCtrl.getState?.()?.mounted) {
+          renderSessionBentoSections?.({ force: true });
+        }
+        if (clickedNativeToggle && !findOpenNativeAuxSidebarOnly()) {
+          // 仅在刚点击了宿主原生辅助栏按钮且尚未长出容器时，挂 <= 120ms 轻量观察器以无感吸入原生辅助栏
+          scheduleNativeAuxSeamlessAttach(120);
+        }
       } else {
-        if (typeof switchContextTab === 'function') switchContextTab('session');
-        showPanel?.('context');
-        renderSessionBentoSections?.({ force: true });
+        host.hidden = false;
+        ensureHostDocked?.();
+        showPanel?.('context', { immediate: true });
+        if (!fullSessionPanelCtrl || !fullSessionPanelCtrl.getState?.()?.mounted) {
+          renderSessionBentoSections?.({ force: true });
+        }
+      }
+      const panel = el('panel');
+      if (panel) {
+        if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
+        panel.focus?.({ preventScroll: true });
+      }
+      // 非首帧必需的顶栏胶囊/底栏统计/预设附加件延后至下一帧静默补齐，保证点击帧 < 30ms
+      const runPostRevealSync = () => {
+        fullModePostRevealRafId = null;
+        if (state.disposed || displayMode !== 'full') return;
+        try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
+        try { applyActiveModePresets({ skipRender: true }); } catch { }
+        if (isModeFeatureEnabled('topbarUsage', 'full')) {
+          try { render?.(); } catch { }
+        }
+        try {
+          renderTurnFooterStats?.();
+          if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+            renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+          }
+        } catch { }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        fullModePostRevealRafId = requestAnimationFrame(runPostRevealSync);
+      } else {
+        fullModePostRevealRafId = setTimeout(runPostRevealSync, 0);
       }
     } catch { }
   }
@@ -52798,7 +53026,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return { active: true, rightPane: rpRes, topbar: tbRes, ctxModel, qModel };
   }
 
-  function applyActiveModePresets() {
+  function applyActiveModePresets(opts = {}) {
     const showStatusPill = isModeFeatureEnabled('sessionStatusPill');
     const showFourViews = isModeFeatureEnabled('sessionFourViews');
     const showProfileHome = isModeFeatureEnabled('profileHome');
@@ -52829,7 +53057,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (!isModeFeatureEnabled('topbarUsage', 'full')) {
           unmountMainCapsule?.();
           unmountClassicTopbarStrip?.();
-        } else {
+        } else if (!opts.skipRender && !opts.deferFullRender) {
           render?.();
         }
       } catch { }
@@ -52940,6 +53168,39 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return displayModePresets;
   }
 
+  let deferredDisplayModeSettingsSyncHandle = null;
+  let deferredDisplayModeSettingsSyncKind = '';
+  function cancelDeferredDisplayModeSettingsSync() {
+    if (deferredDisplayModeSettingsSyncHandle == null) return;
+    try {
+      if (deferredDisplayModeSettingsSyncKind === 'idle' && typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(deferredDisplayModeSettingsSyncHandle);
+      } else {
+        clearTimeout(deferredDisplayModeSettingsSyncHandle);
+      }
+    } catch { }
+    deferredDisplayModeSettingsSyncHandle = null;
+    deferredDisplayModeSettingsSyncKind = '';
+  }
+  function scheduleDeferredDisplayModeSettingsSync() {
+    cancelDeferredDisplayModeSettingsSync();
+    const runDeferred = () => {
+      deferredDisplayModeSettingsSyncHandle = null;
+      deferredDisplayModeSettingsSyncKind = '';
+      if (state.disposed) return;
+      try { renderContextSettingsUI?.(); } catch { }
+    };
+    if (typeof requestIdleCallback === 'function') {
+      deferredDisplayModeSettingsSyncKind = 'idle';
+      deferredDisplayModeSettingsSyncHandle = requestIdleCallback(runDeferred, { timeout: 120 });
+    } else {
+      deferredDisplayModeSettingsSyncKind = 'timeout';
+      deferredDisplayModeSettingsSyncHandle = setTimeout(runDeferred, 60);
+    }
+  }
+  activeDisposers.add(cancelDeferredDisplayModeSettingsSync);
+  earlyDisposeHooks.push(cancelDeferredDisplayModeSettingsSync);
+
   function setDisplayMode(mode, opts = {}) {
     const next = String(mode || '').trim().toLowerCase() === 'compact' ? 'compact' : 'full';
     if (!opts.fromSettingsLoad) displayModeUserMutated = true;
@@ -52951,6 +53212,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
 
     if (next === 'compact') {
+      cancelPendingFullModeNativeAuxAttach();
       // 卸载完整面板前先通过原生辅助栏标签控制器正常关闭 Context Viewer 标签页与并排分栏，避免右侧辅助栏空壳残留死黑
       const wasSplit = auxCoexistMode === 'split';
       const nativeTabSt = nativeAuxTabCtrl?.getState?.() || null;
@@ -52983,50 +53245,81 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux: true });
       applyCompactSilentHostShell();
       try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
-      applyActiveModePresets();
+      applyActiveModePresets({ skipRender: true });
       try {
-      renderTurnFooterStats?.();
-      if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
-        renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
-      }
-    } catch { }
+        renderTurnFooterStats?.();
+        if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+          renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+        }
+      } catch { }
+      try { syncOverviewModeToggle(); } catch { }
     } else {
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
       try { compactTopbarCtrl?.unmount?.(); } catch { }
-      closeCompactFullPanelOverlay();
-      clearCompactSilentHostShellInlineStyles();
-      host.hidden = false;
-      try {
-        const fspRootEl = el('fsp-root');
-        if (fspRootEl && activeContextTab !== 'settings') {
-          fspRootEl.hidden = false;
-        }
-      } catch { }
-      try { syncAuxHostCoexistence?.(); } catch { }
-      try { syncAuxContextBar?.({ skipCoexistenceRewrite: true }); } catch { }
-      try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
-      applyActiveModePresets();
-      try { render?.(); } catch { }
-      try { renderQuotaBoard?.(); } catch { }
-      try {
-      renderTurnFooterStats?.();
-      if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
-        renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+      if (compactFullOverlayOpen) closeCompactFullPanelOverlay();
+      if (!opts.deferFullRender) {
+        clearCompactSilentHostShellInlineStyles();
+        host.hidden = false;
+        try {
+          const fspRootEl = el('fsp-root');
+          if (fspRootEl && activeContextTab !== 'settings') {
+            fspRootEl.hidden = false;
+          }
+        } catch { }
+        try { syncAuxHostCoexistence?.(); } catch { }
+        try { syncAuxContextBar?.({ skipCoexistenceRewrite: true }); } catch { }
+        try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
+        applyActiveModePresets({ skipRender: true });
+        try { render?.(); } catch { }
+        try {
+          renderTurnFooterStats?.();
+          if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+            renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+          }
+        } catch { }
       }
-    } catch { }
+      const isQuotaBoardVisibleNow = Boolean(
+        (el('panel-quota') && !el('panel-quota').hidden)
+        || (el('quota-panel') && !el('quota-panel').hidden)
+      );
+      if (isQuotaBoardVisibleNow) {
+        try { renderQuotaBoard?.(); } catch { }
+      }
       try { syncOverviewModeToggle(); } catch { }
     }
 
     if (!opts.skipHostSettingsSync) {
-      try { syncDockPositionUi?.(); } catch { }
-      try { renderContextSettingsUI?.(); } catch { }
-      try { hostSettingsCtrl?.sync?.(); } catch { }
+      if (!opts.deferFullRender) {
+        try { syncDockPositionUi?.(); } catch { }
+      }
+      const isPluginSettingsVisibleNow = Boolean(isContextSettingsView || activeContextTab === 'settings');
+      if (isPluginSettingsVisibleNow) {
+        cancelDeferredDisplayModeSettingsSync();
+        try { renderContextSettingsUI?.(); } catch { }
+      } else {
+        scheduleDeferredDisplayModeSettingsSync();
+      }
+      const isHostSettingsVisibleNow = Boolean(
+        hostSettingsCtrl?.isHostPageSelected?.()
+        || document?.querySelector?.('[data-testid="settings-sidebar"]')
+      );
+      if (isHostSettingsVisibleNow) {
+        try { hostSettingsCtrl?.sync?.(); } catch { }
+      }
     }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
-      void saveSettingsPayloadBridge({
+      const persistPayload = {
         displayMode: next,
         uiPreferences: { displayMode: next }
-      });
+      };
+      if (opts.asyncPersist !== false) {
+        setTimeout(() => {
+          if (state.disposed) return;
+          try { void saveSettingsPayloadBridge(persistPayload); } catch { }
+        }, 0);
+      } else {
+        void saveSettingsPayloadBridge(persistPayload);
+      }
     }
     return { displayMode, changed };
   }
@@ -73594,6 +73887,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getAuxCoexistMode: () => auxCoexistMode,
     setDisplayMode: (mode, opts = {}) => setDisplayMode(mode, opts),
     getDisplayMode: () => displayMode,
+    switchToCompactModeAndRevealForTest: () => switchToCompactModeAndReveal(),
+    switchToFullModeAndRevealForTest: () => switchToFullModeAndReveal(),
+    ensureAuxSidebarExpandedForTest: (opts = {}) => ensureAuxSidebarExpanded(opts),
+    openModeAwareContextInRightPaneForTest: (sid = null) => openModeAwareContextInRightPane(sid),
+    syncOverviewModeToggleForTest: () => syncOverviewModeToggle(),
     getDisplayModePresets: () => normalizeDisplayModePresets(displayModePresets),
     setDisplayModePreset: (mode, featureKey, enabled, opts = {}) => setDisplayModePreset(mode, featureKey, enabled, opts),
     resetDisplayModePresets: (mode, opts = {}) => resetDisplayModePresets(mode, opts),
