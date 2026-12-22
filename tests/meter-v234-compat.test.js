@@ -468,6 +468,7 @@ test('meter-collector.collect 与 fetchQuotaSnapshotFromHost 在 2.34.0 下通�
   // 3.3 fetchQuotaSnapshotFromHost 在 2.34.0 空 HTML 下正常返回额度
   const quotaRes = await collector.fetchQuotaSnapshotFromHost({
     force: true,
+    manual: true,
     origin,
     authBootstrap: mockAuthBootstrap,
     allowDaemonFallback: false
@@ -929,6 +930,7 @@ test('SSH 远端回环 origin 在无本地 daemon 记录时，通过被动捕获
   collector.resetQuotaHostCacheForTest();
   const quotaRes = await collector.fetchQuotaSnapshotFromHost({
     force: true,
+    manual: true,
     origin: sshOrigin,
     authBootstrap: null,
     allowDaemonFallback: false,
@@ -1066,7 +1068,7 @@ test('SSH 2.36.0 SOCKS5 远端 Session 窗口通过 context-meter:get-quota 经 
   };
 
   collector.resetQuotaHostCacheForTest();
-  const res = await getQuotaHandler(event, { force: true });
+  const res = await getQuotaHandler(event, { force: true, manual: true });
   assert.equal(res.ok, true, `SSH sessionFetch 额度拉取应成功，实际返回: ${JSON.stringify(res)}`);
   assert.ok(fetchedUrls.some(u => u.endsWith('/GetUserStatus')), '应通过 session.fetch 调用 GetUserStatus');
   assert.ok(fetchedUrls.some(u => u.endsWith('/RetrieveUserQuotaSummary')), '应通过 session.fetch 调用 RetrieveUserQuotaSummary');
@@ -1145,6 +1147,7 @@ test('远程 SSH 窗口：空 HTML csrfToken 且与本机 authBootstrap 端口�
   collector.resetQuotaHostCacheForTest();
   const quotaRes = await collector.fetchQuotaSnapshotFromHost({
     force: true,
+    manual: true,
     origin: remoteOrigin,
     authBootstrap: localOnlyAuthBootstrap,
     allowDaemonFallback: false,
@@ -1250,6 +1253,7 @@ test('远程 SSH 窗口：远端 LS 无法返回额度或需同源 Cookie 时，
   collector.resetQuotaHostCacheForTest();
   const fallbackRes = await collector.fetchQuotaSnapshotFromHost({
     force: true,
+    manual: true,
     origin: remoteOrigin,
     csrfToken: 'remote-only-secret-token',
     authBootstrap: null,
@@ -1268,6 +1272,7 @@ test('远程 SSH 窗口：远端 LS 无法返回额度或需同源 Cookie 时，
   collector.resetQuotaHostCacheForTest();
   const rendererRes = await collector.fetchQuotaSnapshotFromHost({
     force: true,
+    manual: true,
     origin: remoteOrigin,
     csrfToken: 'stale-or-cookie-only',
     authBootstrap: null,

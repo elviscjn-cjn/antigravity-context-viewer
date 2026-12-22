@@ -277,7 +277,8 @@ test('5. CONTRIBUTING.md、PR 准入模板与中英主 README 贡献入口契约
   const root = path.join(__dirname, '..');
   const contributingPath = path.join(root, 'CONTRIBUTING.md');
   const prTplPath = path.join(root, '.github', 'pull_request_template.md');
-  const readmeZhPath = path.join(root, 'README.md');
+  const readmeRootEnPath = path.join(root, 'README.md');
+  const readmeZhPath = path.join(root, 'docs', 'readme', 'README.zh-CN.md');
   const readmeEnPath = path.join(root, 'docs', 'readme', 'README.en.md');
 
   assert.ok(fs.existsSync(contributingPath), '根目录应存在 CONTRIBUTING.md');
@@ -290,8 +291,10 @@ test('5. CONTRIBUTING.md、PR 准入模板与中英主 README 贡献入口契约
   assert.ok(prTpl.includes('CONTRIBUTING.md'), 'PR 模板顶部应引导先阅读 CONTRIBUTING.md');
   assert.ok((prTpl.match(/- \[ \]/g) || []).length >= 5, 'PR 模板应包含完整的任务勾选清单');
 
+  const rootEn = fs.readFileSync(readmeRootEnPath, 'utf8');
   const zh = fs.readFileSync(readmeZhPath, 'utf8');
   const en = fs.readFileSync(readmeEnPath, 'utf8');
-  assert.ok(zh.includes('CONTRIBUTING.md'), '中文 README.md 应包含 CONTRIBUTING.md 入口');
-  assert.ok(en.includes('CONTRIBUTING.md'), '英文 README.en.md 应包含 CONTRIBUTING.md 入口');
+  assert.ok(rootEn.includes('(CONTRIBUTING.md)'), '英文根 README.md 应包含 CONTRIBUTING.md 入口');
+  assert.ok(zh.includes('(../../CONTRIBUTING.md)'), '中文 docs/readme/README.zh-CN.md 应包含 CONTRIBUTING.md 入口');
+  assert.ok(en.includes('(../../CONTRIBUTING.md)'), '英文副本 docs/readme/README.en.md 应包含 CONTRIBUTING.md 入口');
 });

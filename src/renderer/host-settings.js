@@ -318,10 +318,43 @@ function createHostSettingsController(deps = {}) {
         background: color-mix(in srgb, #10b981 20%, transparent) !important;
       }
       .ag-ac-autoswitch-toggle {
+        appearance: none;
+        -webkit-appearance: none;
+        position: relative;
+        display: inline-block;
+        width: 36px;
+        height: 20px;
+        min-width: 36px;
+        min-height: 20px;
+        margin: 0;
+        padding: 0;
+        border-radius: 999px;
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--ag-ns-switch-off-border, rgba(255, 255, 255, 0.16));
+        background: var(--ag-ns-switch-off, rgba(255, 255, 255, 0.14));
+        cursor: pointer;
+        vertical-align: middle;
+        transition: background-color 160ms ease, box-shadow 160ms ease;
+      }
+      .ag-ac-autoswitch-toggle::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
         width: 16px;
         height: 16px;
-        accent-color: var(--ag-host-accent, var(--primary, #3274f6));
-        cursor: pointer;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+        transform: translate3d(0, 0, 0);
+        transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .ag-ac-autoswitch-toggle:checked {
+        background: var(--ag-ns-switch-on, var(--ag-host-accent, var(--primary, #3274f6)));
+        box-shadow: none;
+      }
+      .ag-ac-autoswitch-toggle:checked::after {
+        transform: translate3d(16px, 0, 0);
       }
     `;
   }

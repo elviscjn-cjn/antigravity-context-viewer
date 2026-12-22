@@ -46,7 +46,23 @@ test('quota windows and reset journal survive remount, stay scoped, expire and c
   assert.equal(book.events[0].estimated, false);
   assert.equal(api.remember('b', [], now).events.length, 0);
   const rows = Array.from({length: 160}, (_, i) => ({pool: limits[0].key, ts: now - 5 * hour * i}));
-  assert.equal(api.remember('a', limits, now, rows).events.length, 60);
+  assert.equal(create(deps).remember('a', limits, next, rows).events.length, 1, '已落盘的真实观测重置必须保留，且不因历史 rows 捏造 estimated 假事件');
+  assert.equal(api.remember('a', limits, now, rows).events.length, 0, '未观测到重置的实例即使传入历史 rows 也不得捏造假重置事件');
+  const rawTimeline = {
+    '5h': {
+      [limits[0].key]: {
+        verifiedResets: Array.from({ length: 70 }, (_, i) => ({
+          resetAtMs: now - (i + 1) * 5 * hour,
+          prevPct: 20,
+          nextPct: 100,
+          nextResetAtMs: now - i * 5 * hour
+        }))
+      }
+    }
+  };
+  const capped = api.remember('a', limits, now, rows, [], rawTimeline);
+  assert.equal(capped.events.length, 60);
+  assert.ok(capped.events.every(e => e.estimated === false));
   assert.equal(api.remember('a', [], now + 32 * 24 * hour).events.length, 0);
 });
 
@@ -169,7 +185,8 @@ test('billing center in host settings and profile, Chrome interactions and pixel
       for (const p of snapshot.pools) for (const b of p.buckets) b.resetAtMs += now;
       snapshot.fetchedAtMs = now - 90 * 60000;
       const titles = ['整理本周项目进展','检查桌面端配额刷新','渲染性能分析','更新多语言资源','对比模型响应时间','本地账本核对','生成测试报告','会话导出格式','模型切换测试','每日用量统计'];
-      const labels = ['alice@example.com','Gemini Neon','Claude 5.5','GPT / Astra','High','Medium','XHigh','shared_gemini_main','shared_3p_pool', ...titles, 'chat','subagent','memory','suggest','terminal','browser'];
+      const aliceScope = 'acct_a11ce00000000001';
+      const labels = [aliceScope,'Gemini Neon','Claude 5.5','GPT / Astra','High','Medium','XHigh','shared_gemini_main','shared_3p_pool', ...titles, 'chat','subagent','memory','suggest','terminal','browser'];
       const calls = [];
       for (let d = 0; d < 30; d++) for (let j = 0; j < [36,55,82,43,64,27,49][d%7]; j++) {
         const m = j % 3, n = 1 + (j * 7 + d) % 11;
@@ -179,24 +196,81 @@ test('billing center in host settings and profile, Chrome interactions and pixel
         calls.push([now - d*86400000 - j*72000,0,9+(j*d+j)%10,1+m,4+m,m?8:7,
           j%19===0 ? 2 : (j+d)%5<3 ? 0 : 1,n*6100,n*3800,n*1100,.04*n*(1+m),0,1+m,tools,tps,featIdx]);
       }
-      const payload = { usageBilling:{labels,calls}, summary:{grandTotalTokens:1000000}, accountScopeKey:labels[0],
-        planStatus:{status:'identified',tierName:'Google AI Ultra (20x)',tierKey:'ultra',actualPricePaid:249.99,actualPricePaidUSD:249.99,currency:'USD',email:labels[0]},
+      const HOUR = 3600000, DAY = 24 * HOUR;
+      const fiveEnd = snapshot.pools[0].buckets[0].resetAtMs;
+      const fiveStart = fiveEnd - 5 * HOUR;
+      const weekEnd = snapshot.pools[0].buckets[1].resetAtMs;
+      const weekStart = weekEnd - 7 * DAY;
+      const realQuotaLedger = {
+        ok: true,
+        accountScopeKey: aliceScope,
+        windowKey: 'weekly',
+        pools: ['shared_gemini_main'],
+        byPool: { shared_gemini_main: { dailyMap: {}, recentSnapshots: [] } },
+        rawTimelineByWindow: {
+          '5h': {
+            shared_gemini_main: {
+              firstObservedAtMs: fiveStart - 15 * HOUR,
+              lastObservedAtMs: snapshot.fetchedAtMs,
+              snapshots: [
+                { ts: fiveStart - 15 * HOUR, pct: 95, resetAtMs: fiveStart - 10 * HOUR },
+                { ts: fiveStart - 12 * HOUR, pct: 68, resetAtMs: fiveStart - 10 * HOUR },
+                { ts: fiveStart - 10 * HOUR + 60000, pct: 100, resetAtMs: fiveStart - 5 * HOUR },
+                { ts: fiveStart - 7 * HOUR, pct: 74, resetAtMs: fiveStart - 5 * HOUR },
+                { ts: fiveStart - 5 * HOUR + 60000, pct: 100, resetAtMs: fiveStart },
+                { ts: fiveStart - 2 * HOUR, pct: 61, resetAtMs: fiveStart },
+                { ts: snapshot.fetchedAtMs, pct: 88, resetAtMs: fiveEnd }
+              ],
+              verifiedResets: [
+                { resetAtMs: fiveStart - 10 * HOUR, prevPct: 68, nextPct: 100, nextResetAtMs: fiveStart - 5 * HOUR },
+                { resetAtMs: fiveStart - 5 * HOUR, prevPct: 74, nextPct: 100, nextResetAtMs: fiveStart },
+                { resetAtMs: fiveStart, prevPct: 61, nextPct: 88, nextResetAtMs: fiveEnd }
+              ]
+            }
+          },
+          weekly: {
+            shared_gemini_main: {
+              firstObservedAtMs: weekStart - 21 * DAY,
+              lastObservedAtMs: snapshot.fetchedAtMs,
+              snapshots: [
+                { ts: weekStart - 21 * DAY, pct: 96, resetAtMs: weekStart - 14 * DAY },
+                { ts: weekStart - 16 * DAY, pct: 52, resetAtMs: weekStart - 14 * DAY },
+                { ts: weekStart - 14 * DAY + 60000, pct: 100, resetAtMs: weekStart - 7 * DAY },
+                { ts: weekStart - 9 * DAY, pct: 48, resetAtMs: weekStart - 7 * DAY },
+                { ts: weekStart - 7 * DAY + 60000, pct: 100, resetAtMs: weekStart },
+                { ts: weekStart - 2 * DAY, pct: 44, resetAtMs: weekStart },
+                { ts: snapshot.fetchedAtMs, pct: 98, resetAtMs: weekEnd }
+              ],
+              verifiedResets: [
+                { resetAtMs: weekStart - 14 * DAY, prevPct: 52, nextPct: 100, nextResetAtMs: weekStart - 7 * DAY },
+                { resetAtMs: weekStart - 7 * DAY, prevPct: 48, nextPct: 100, nextResetAtMs: weekStart },
+                { resetAtMs: weekStart, prevPct: 44, nextPct: 98, nextResetAtMs: weekEnd }
+              ]
+            }
+          }
+        }
+      };
+      const payload = { usageBilling:{labels,calls}, summary:{grandTotalTokens:1000000}, accountScopeKey:aliceScope,
+        quotaLedger: realQuotaLedger,
+        planStatus:{status:'identified',tierName:'Google AI Ultra (20x)',tierKey:'ultra',actualPricePaid:249.99,actualPricePaidUSD:249.99,currency:'USD',email:'alice@example.com'},
         crossSessionInsights:{sessionArchives:titles.map(title=>({title,cascadeId:title}))} };
       window.__ubRefreshCount = 0;
       const origAccountsAction = contextMeterAPI.accountsAction?.bind(contextMeterAPI);
+      const mockOverview = {
+        ok: true,
+        activeAccountEmail: 'alice@example.com',
+        accounts: [
+          { email: 'alice@example.com', isActive: true, accountScopeKey: aliceScope, hasRefreshToken: true, quotaSnapshot: snapshot, lastQuotaUpdatedAtMs: snapshot.fetchedAtMs },
+          { email: 'bob@example.com', isActive: false, accountScopeKey: 'bob@example.com' }
+        ]
+      };
+      contextMeterAPI.getAccountsOverview = async () => mockOverview;
+      contextMeterAPI.getQuotaLedger = async () => realQuotaLedger;
       contextMeterAPI.accountsAction = async (...args) => {
         if (args[0] === 'refresh_quota' || args[0]?.action === 'refresh_quota') {
           window.__ubRefreshCount += 1;
           await new Promise(r => setTimeout(r, 80));
-          return {
-            ok: true,
-            overview: {
-              accounts: [
-                { email: 'alice@example.com', isActive: true, accountScopeKey: 'alice@example.com', hasRefreshToken: true, quotaSnapshot: snapshot, lastQuotaUpdatedAtMs: snapshot.fetchedAtMs },
-                { email: 'bob@example.com', isActive: false, accountScopeKey: 'bob@example.com' }
-              ]
-            }
-          };
+          return { ok: true, overview: mockOverview };
         }
         return origAccountsAction ? origAccountsAction(...args) : { ok: true };
       };
@@ -208,7 +282,7 @@ test('billing center in host settings and profile, Chrome interactions and pixel
       };
       api.setTokenHistoryForTest(payload);
       api.setPlanStatusForTest(payload.planStatus);
-      api.setQuotaSnapshotForTest({snapshot,accountScopeKey:labels[0]});
+      api.setQuotaSnapshotForTest({snapshot,accountScopeKey:aliceScope});
       window.pg = document.getElementById('ag-cm-host-usage-billing-page');
       document.getElementById('ag-cm-host-settings-usage-billing-nav').click();
       window.pg = document.getElementById('ag-cm-host-usage-billing-page');

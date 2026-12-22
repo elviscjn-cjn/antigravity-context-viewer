@@ -1843,7 +1843,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       if (badge) badge.hidden = true;
     };
 
-    const positionTooltip = (i, rowCount) => {
+    const positionTooltip = (i, rowCount, posOpts = {}) => {
       const stageRect = readStageRect();
       const stageW = stageRect.width > 0 ? stageRect.width : width;
       const stageH = stageRect.height > 0 ? stageRect.height : 235;
@@ -1871,10 +1871,17 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const topPx = Math.round(Math.max(minTop, Math.min(maxTop, rawTop)));
       lastTipX = leftPx;
       lastTipY = topPx;
+      if (posOpts.instant) {
+        tooltip.style.transition = 'none';
+      }
       tooltip.style.setProperty('--qa-tip-x', leftPx + 'px');
       tooltip.style.setProperty('--qa-tip-y', topPx + 'px');
       tooltip.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
       tooltip.setAttribute('data-placement', fitsRight ? 'right' : 'left');
+      if (posOpts.instant) {
+        void tooltip.offsetWidth;
+        tooltip.style.transition = '';
+      }
     };
 
     const highlightPoints = (activeSlotIdx) => {
@@ -1999,13 +2006,14 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         if (day?.resetCrossed) node(tipFoot, 'span', 'om-qa-note', t('reset'));
       }
 
+      const wasVisible = tooltip.classList.contains('is-visible');
       if (showVisual) {
         tooltip.classList.add('is-visible');
       } else {
         tooltip.classList.remove('is-visible');
       }
       syncPinVisual();
-      positionTooltip(i, displayLines.length + (trend ? 1 : 0));
+      positionTooltip(i, displayLines.length + (trend ? 1 : 0), { instant: !wasVisible || !showVisual });
     };
 
     const start = trend ? last : 0;

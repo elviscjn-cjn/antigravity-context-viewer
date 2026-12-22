@@ -102,6 +102,7 @@ const COMMON_FILES = [
   'plugin.json',
   'assets/logo.png',
   'README.md',
+  'README.zh-CN.md',
   'README.en.md',
   'README.ja.md',
   'README.ko.md',

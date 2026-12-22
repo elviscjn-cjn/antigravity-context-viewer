@@ -212,7 +212,14 @@ const TEST_FILES = [
   'tests/meter-range-sliders-and-nav-motion.test.js',
   'tests/meter-popover-header-no-overlap.test.js',
   'tests/meter-cloudcode-proxy-rebind.test.js',
-  'tests/meter-native-update-hotreload-stage.test.js'
+  'tests/meter-native-update-hotreload-stage.test.js',
+  'tests/meter-all-sliders-host-css-immunity.test.js',
+  'tests/meter-compact-switch-close-aux-and-zero-blue.test.js',
+  'tests/meter-unified-checkbox-and-composer-ui.test.js',
+  'tests/meter-fourviews-pillbar-no-ghost-scroll.test.js',
+  'tests/meter-real-quota-pipeline-and-refresh-btn.test.js',
+  'tests/meter-quota-floating-window-and-flush-popover.test.js',
+  'tests/meter-readme-english-primary-links.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

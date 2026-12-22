@@ -15286,7 +15286,19 @@
       tip.className = 'fsp-proto-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
-      mountParent.appendChild(tip);
+      const radialHost = (mountParent === docObj.body && typeof docObj.getElementById === 'function')
+        ? docObj.getElementById('ag-context-meter-radial-host')
+        : null;
+      if (radialHost && radialHost.parentElement === mountParent) {
+        if (typeof mountParent.insertBefore === 'function') {
+          mountParent.insertBefore(tip, radialHost);
+        } else {
+          mountParent.appendChild(tip);
+          mountParent.appendChild(radialHost);
+        }
+      } else {
+        mountParent.appendChild(tip);
+      }
     }
     return tip;
   }
@@ -16492,7 +16504,11 @@
     }
 
     function snapshotVars01(el) {
-      const cs = getComputedStyle(el);
+      const getCS = typeof getComputedStyle === 'function'
+        ? getComputedStyle
+        : (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' ? window.getComputedStyle.bind(window) : null);
+      const cs = getCS ? getCS(el) : null;
+      if (!cs || typeof cs.getPropertyValue !== 'function') return () => '';
       const cache = Object.create(null);
       const keys = ['--line-2', '--card', '--lv1', '--lv2', '--lv3', '--lv4', '--cell-e', '--cell-s', '--t1', '--t2', '--t3', '--bad', '--ff', ...SEGS.map((s) => s.c)];
       for (const k of keys) cache[k] = cs.getPropertyValue(k).trim();
@@ -17163,8 +17179,8 @@
     cardEl.addEventListener('click', onClick);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
-      window.addEventListener('pointerup', onWinPointerUp);
-      window.addEventListener('pointercancel', onWinPointerUp);
+      window?.addEventListener?.('pointerup', onWinPointerUp);
+      window?.addEventListener?.('pointercancel', onWinPointerUp);
     }
 
     let ro = null;
@@ -17229,8 +17245,8 @@
         cardEl.removeEventListener('click', onClick);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
-          window.removeEventListener('pointerup', onWinPointerUp);
-          window.removeEventListener('pointercancel', onWinPointerUp);
+          window?.removeEventListener?.('pointerup', onWinPointerUp);
+          window?.removeEventListener?.('pointercancel', onWinPointerUp);
         }
         hideSharedTip(tip);
       }
@@ -18116,8 +18132,8 @@
     cardEl.addEventListener('click', onClick);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
-      window.addEventListener('pointerup', onWinPointerUp);
-      window.addEventListener('pointercancel', onWinPointerUp);
+      window?.addEventListener?.('pointerup', onWinPointerUp);
+      window?.addEventListener?.('pointercancel', onWinPointerUp);
     }
 
     let ro = null;
@@ -18159,8 +18175,8 @@
         cardEl.removeEventListener('click', onClick);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
-          window.removeEventListener('pointerup', onWinPointerUp);
-          window.removeEventListener('pointercancel', onWinPointerUp);
+          window?.removeEventListener?.('pointerup', onWinPointerUp);
+          window?.removeEventListener?.('pointercancel', onWinPointerUp);
         }
         hideSharedTip(tip);
       }
@@ -19178,8 +19194,8 @@
     cardEl.addEventListener('keydown', onKeyDown);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
-      window.addEventListener('pointerup', onWinPointerUp);
-      window.addEventListener('pointercancel', onWinPointerUp);
+      window?.addEventListener?.('pointerup', onWinPointerUp);
+      window?.addEventListener?.('pointercancel', onWinPointerUp);
     }
 
     let ro = null;
@@ -19247,8 +19263,8 @@
         cardEl.removeEventListener('keydown', onKeyDown);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
-          window.removeEventListener('pointerup', onWinPointerUp);
-          window.removeEventListener('pointercancel', onWinPointerUp);
+          window?.removeEventListener?.('pointerup', onWinPointerUp);
+          window?.removeEventListener?.('pointercancel', onWinPointerUp);
         }
         hideSharedTip(tip);
       }

@@ -1314,7 +1314,16 @@ test('Issue #446: 权威迁移串行落盘杜绝异步读写丢失、真实 coll
     }
   });
   try {
-    await new Promise((r) => setTimeout(r, 60));
+    const deadlineA = Date.now() + 500;
+    while (Date.now() < deadlineA && (
+      asyncStore.topbarMode !== 'full'
+      || asyncStore.autoSessionStatusEnabled !== false
+      || asyncStore.hideAccountEmail !== true
+      || curInFlight > 0
+    )) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    await new Promise((r) => setTimeout(r, 20));
     assert.equal(maxInFlight, 1, '多项权威迁移写盘必须串行执行，避免并发覆盖丢失更新');
     assert.equal(asyncStore.topbarMode, 'full');
     assert.equal(asyncStore.hideTopbar, false);

@@ -838,6 +838,7 @@ b, strong { font-weight: 450; }
   --ag-ns-glass-tab-text: rgba(15, 23, 42, 0.68);
   --ag-ns-glass-tab-text-hover: rgba(15, 23, 42, 0.92);
   --ag-ns-glass-tab-text-active: #0F172A;
+  --ag-seg-active-fg-light: #0F172A;
   --ag-ns-accent: var(--ag-host-accent, var(--primary, #3274f6));
   --ag-ns-accent-fg: var(--ag-host-accent-fg, #ffffff);
   --ag-ns-accent-border: var(--ag-host-accent-border, var(--ag-ns-accent));
@@ -2494,6 +2495,59 @@ svg[hidden] {
 .ag-ns-cand-chip input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--ag-ns-accent-border);
   outline-offset: 2px;
+}
+
+/* 原生设置页 / 账号页通用零裸复选框与单选框兜底基线 */
+:where(input[type="checkbox"]:not(.ag-ac-autoswitch-toggle)),
+:where(input[type="radio"]:not([name="ag-ns-draft-time"])) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ag-ns-border-control, rgba(255, 255, 255, 0.24));
+  background-color: var(--ag-ns-bg-input, rgba(255, 255, 255, 0.03));
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  box-sizing: border-box;
+  vertical-align: middle;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+:where(input[type="checkbox"]:not(.ag-ac-autoswitch-toggle)) {
+  border-radius: 4px;
+}
+:where(input[type="radio"]:not([name="ag-ns-draft-time"])) {
+  border-radius: 50%;
+}
+:where(input[type="checkbox"]:not(.ag-ac-autoswitch-toggle)):checked {
+  background-color: var(--ag-ns-accent, #3274f6);
+  border-color: var(--ag-ns-accent-border, var(--ag-ns-accent, #3274f6));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.7 9.6 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 10.5px 10.5px;
+}
+:where(input[type="radio"]:not([name="ag-ns-draft-time"]))::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ag-ns-accent, #3274f6);
+  transform: scale(0);
+  transition: transform 140ms ease;
+}
+:where(input[type="radio"]:not([name="ag-ns-draft-time"])):checked {
+  border-color: var(--ag-ns-accent-border, var(--ag-ns-accent, #3274f6));
+}
+:where(input[type="radio"]:not([name="ag-ns-draft-time"])):checked::after {
+  transform: scale(1);
 }
 .ag-ns-cand-active-tag {
   font-size: 10px;

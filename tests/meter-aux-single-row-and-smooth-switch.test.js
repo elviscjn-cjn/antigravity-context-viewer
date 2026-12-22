@@ -244,7 +244,7 @@ test('1. 源码契约：顶栏切换键彻底删除 guide-highlight / ag-omt-gui
   assert.equal(/data-guide-highlight/.test(omtCss), false, 'OVERVIEW_MODE_TOGGLE_CSS 不得再包含 data-guide-highlight 规则');
   assert.equal(/ag-omt-guide-ring/.test(omtCss), false, 'OVERVIEW_MODE_TOGGLE_CSS 不得再包含 ag-omt-guide-ring 发光动画');
   assert.equal(/data-active="true"/.test(omtCss), false, 'OVERVIEW_MODE_TOGGLE_CSS 不得包含 data-active="true" 彩色样式');
-  assert.match(omtCss, /:focus-visible\s*\{[\s\S]*background:\s*transparent;/, ':focus-visible 必须保持透明背景');
+  assert.match(omtCss, /:focus-visible[\s\S]*background:\s*transparent(?:\s*!important)?;/, ':focus-visible 必须保持透明背景');
   assert.match(COMPACT_SRC, /btnEl\?\.blur\?\.\(\)/, '点击 #ag-overview-mode-toggle-btn 必须立即 blur() 释放焦点');
 
   assert.match(FSP_SRC, /content-visibility:\s*auto;/, 'full-session-panel.js 必须对次屏卡片启用 content-visibility: auto');

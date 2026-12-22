@@ -829,7 +829,14 @@ test('任务4+5 Chromium 实测：Antigravity 2.40.1 真实顶栏左上角明暗
         return { mounted: true, visibleSwitchCount: 0, totalSwitchCount: allSwitches.length, scrollContainers };
       }
       sw.scrollIntoView({ block: 'center' });
-      await wait(60);
+      const grp = sw.closest('.ag-ns-group');
+      const settleDeadline = Date.now() + 800;
+      while (Date.now() < settleDeadline) {
+        const gTr = grp ? getComputedStyle(grp).transform : 'none';
+        if (gTr === 'none' || gTr === 'matrix(1, 0, 0, 1, 0, 0)') break;
+        await wait(30);
+      }
+      await wait(80);
       const rect0 = sw.getBoundingClientRect();
       const checked0 = sw.getAttribute('aria-checked');
       sw.click();
