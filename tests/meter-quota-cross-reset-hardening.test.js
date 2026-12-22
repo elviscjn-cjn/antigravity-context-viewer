@@ -362,3 +362,118 @@ test('9. v3 写入水位线哨兵：外部老进程写入未超 100% 的静默�
   const ro2 = ledger.queryQuotaPeriodSummary({ ...opts, accountScopeKey: ACCOUNT, startDayYmd: DAY, endDayYmd: DAY });
   assert.equal(Number(ro2.byPool[POOL].dailyMap[DAY].totalPp.toFixed(2)), 15);
 });
+
+test('10. 多账号/多池防洗白：写入 A 账号推进 v3 水位线前必须同步自愈 B 账号/同库其他池的外部静默污染', () => {
+  const opts = makeTempState();
+  const r1 = at(12, 0, 27);
+  const OTHER_ACCOUNT = 'acct_sibling_other';
+  const makeOtherSnap = (ts, frac, resetAtMs) => ({
+    ...makeSnap(ts, frac, resetAtMs),
+    accountScopeKey: OTHER_ACCOUNT
+  });
+  // Both accounts record clean v3 usage
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeSnap(at(8, 0), 1.0, r1), opts).ok, true);
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeSnap(at(9, 0), 0.90, r1), opts).ok, true);
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeOtherSnap(at(8, 0), 1.0, r1), opts).ok, true);
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeOtherSnap(at(9, 0), 0.80, r1), opts).ok, true);
+
+  // Older process pollutes sibling account B with subtle +3pp inflation and newer updated_at_ms
+  const dbPath = storage.getPricingLedgerSqlitePath(opts.ledgerJsonPath);
+  const rw = new DatabaseSync(dbPath);
+  try {
+    rw.prepare(`UPDATE quota_slot_ledger SET consumed_pp=23.0, updated_at_ms=? WHERE account_scope_key=? AND day_ymd=? AND slot_idx=1`)
+      .run(at(9, 5), OTHER_ACCOUNT, DAY);
+  } finally {
+    rw.close();
+  }
+
+  // New v3 client ingests ONLY account A (must NOT launder account B when advancing watermark!)
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeSnap(at(10, 0), 0.85, r1), opts).ok, true);
+
+  // Verify account B was healed on disk rather than laundered under the new watermark
+  const roB = ledger.queryQuotaPeriodSummary({ ...opts, accountScopeKey: OTHER_ACCOUNT, startDayYmd: DAY, endDayYmd: DAY });
+  assert.equal(Number(roB.byPool[POOL].dailyMap[DAY].totalPp.toFixed(2)), 20, '写入账号 A 时不得洗白兄弟账号 B 的外部污染行');
+});
+
+test('11. 隔夜休眠 13 小时后恰好在重置点 +2m 唤醒撞上滞后旧余额必须拦截，且重置 2h 后真实消耗不受影响', () => {
+  const prevDayReset = at(12, 0, 21);
+  const nextWeekReset = at(12, 0, 28);
+  // Prior poll was 23:00 on day 20 (13 hours earlier); wake-up poll at 12:02 on day 21 (only 2m past reset!)
+  const seqOvernight = [
+    makeSample(at(20, 0, 20), 1.0, prevDayReset),
+    makeSample(at(23, 0, 20), 0.55, prevDayReset),
+    makeSample(at(12, 2, 21), 0.55, nextWeekReset), // resetElapsedMs=2m <= 5m -> stale pre-reset balance!
+    makeSample(at(12, 4, 21), 1.0, nextWeekReset),
+    makeSample(at(15, 0, 21), 0.80, nextWeekReset)
+  ];
+  let cur = null;
+  const deltas = [];
+  for (const s of seqOvernight) {
+    const out = step(cur, s);
+    cur = out.nextCursor;
+    deltas.push(...out.slotDeltas);
+  }
+  assert.equal(Number(deltas.reduce((a, d) => a + d.deltaPp, 0).toFixed(4)), 65, '隔夜休眠重置 +2m 滞后 0.55 应记 45%+20%=65%，绝不虚增 +45%');
+
+  // Mirror check in daily-usage-compare.js (low-spend 0.96 overnight wake-up)
+  const ducState = { version: 1, accounts: {} };
+  applyQuotaSnapshot(ducState, makeSnap(at(20, 0, 20), 1.0, prevDayReset));
+  applyQuotaSnapshot(ducState, makeSnap(at(23, 0, 20), 0.96, prevDayReset));
+  applyQuotaSnapshot(ducState, makeSnap(at(12, 2, 21), 0.96, nextWeekReset)); // deferred stale balance
+  applyQuotaSnapshot(ducState, makeSnap(at(12, 4, 21), 1.0, nextWeekReset));
+  const drop = applyQuotaSnapshot(ducState, makeSnap(at(14, 0, 21), 0.96, nextWeekReset));
+  assert.equal(drop.length, 1);
+  assert.equal(Number(drop[0].pp.toFixed(4)), 4);
+
+  // Real consumption 2 hours AFTER reset (resetElapsedMs=2h > 5m) is still accurately billed as 45%
+  const seqGenuine2h = [
+    makeSample(at(20, 0, 20), 1.0, prevDayReset),
+    makeSample(at(23, 0, 20), 0.55, prevDayReset),
+    makeSample(at(14, 0, 21), 0.55, nextWeekReset)
+  ];
+  let cur2 = null;
+  const deltas2 = [];
+  for (const s of seqGenuine2h) {
+    const out = step(cur2, s);
+    cur2 = out.nextCursor;
+    deltas2.push(...out.slotDeltas);
+  }
+  assert.equal(Number(deltas2.reduce((a, d) => a + d.deltaPp, 0).toFixed(4)), 90, '重置 2 小时后真实消耗到 0.55 仍应计 45%+45%=90%');
+});
+
+test('12. 跨 6h 槽位边界落地的滞后旧余额（Slot 1 误记 45% + Slot 2 落地 1.0）即使未超水位线也能被哨兵自愈', () => {
+  const opts = makeTempState();
+  const r1 = at(11, 58, 21);
+  const r2 = at(11, 58, 28);
+  // Seed a clean v3 DB first
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeSnap(at(8, 0, 21), 1.0, r1), opts).ok, true);
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeSnap(at(11, 50, 21), 0.55, r1), opts).ok, true);
+
+  const dbPath = storage.getPricingLedgerSqlitePath(opts.ledgerJsonPath);
+  const rw = new DatabaseSync(dbPath);
+  try {
+    // Inject raw snapshots across the 12:00 6h slot boundary: 11:59 stale 0.55 (slot 1), 12:01 full 1.0 (slot 2), 12:15 0.90 (slot 2)
+    const insSnap = rw.prepare(`INSERT INTO quota_boundary_snapshots
+      (account_scope_key,pool_key,window_key,day_ymd,slot_idx,trigger_kind,sampled_at_ms,remaining_fraction,precision_decimals,reset_at_ms,source)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+    insSnap.run(ACCOUNT, POOL, 'weekly', DAY, 1, 'poll', at(11, 59, 21), 0.55, 4, r2, SOURCE);
+    insSnap.run(ACCOUNT, POOL, 'weekly', DAY, 2, 'poll', at(12, 1, 21), 1.0, 4, r2, SOURCE);
+    insSnap.run(ACCOUNT, POOL, 'weekly', DAY, 2, 'poll', at(12, 15, 21), 0.90, 4, r2, SOURCE);
+    // Simulate legacy corrupted slot rows WITH updated_at_ms <= watermarkMs:
+    // Slot 1 falsely billed +45% (total 90%) on stale 0.55; Slot 2 billed 10% (1.0 -> 0.90)
+    rw.prepare(`UPDATE quota_slot_ledger
+      SET consumed_pp=90.0, sample_count=3, end_fraction=0.55, reset_crossed=1, last_ts_ms=?, updated_at_ms=?
+      WHERE account_scope_key=? AND pool_key=? AND window_key='weekly' AND day_ymd=? AND slot_idx=1`)
+      .run(at(11, 59, 21), at(11, 50, 21), ACCOUNT, POOL, DAY);
+    rw.prepare(`INSERT OR REPLACE INTO quota_slot_ledger
+      (account_scope_key,pool_key,window_key,day_ymd,slot_idx,consumed_pp,sample_count,start_fraction,end_fraction,min_precision_decimals,estimated,reset_crossed,first_ts_ms,last_ts_ms,updated_at_ms)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(ACCOUNT, POOL, 'weekly', DAY, 2, 10.0, 2, 1.0, 0.90, 4, 0, 0, at(12, 1, 21), at(12, 15, 21), at(11, 50, 21));
+  } finally {
+    rw.close();
+  }
+
+  const ro = ledger.queryQuotaPeriodSummary({ ...opts, accountScopeKey: ACCOUNT, startDayYmd: DAY, endDayYmd: DAY });
+  assert.equal(Number(ro.byPool[POOL].dailyMap[DAY].totalPp.toFixed(2)), 55, '跨 6h 槽位边界 0.55->1.0->0.90 滞后旧余额虚增必须被哨兵捕获并自愈为 45%+10%=55%');
+  assert.equal(ro.byPool[POOL].dailyMap[DAY].resetCrossed, true, '自愈后当天仍保留真实跨重置标记');
+});

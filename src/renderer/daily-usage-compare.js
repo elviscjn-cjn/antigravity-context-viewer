@@ -153,7 +153,7 @@
               && prevFloor > 0.05
               && resetElapsedMs <= 30 * 60 * 1000;
             const stalePreResetBalance = advancedReset
-              && (cur.ts - prev.ts) <= 5 * 60 * 1000
+              && resetElapsedMs <= 5 * 60 * 1000
               && prevFloor < 1 - 1e-9
               && curFrac <= prevFloor + 1e-9;
             if (transientResetZero || stalePreResetBalance) {
