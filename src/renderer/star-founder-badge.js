@@ -663,8 +663,9 @@
 }
 
 .ag-star-input:focus {
-  border-color: #f5c451;
-  box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.22);
+  outline: none;
+  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .ag-star-btn {
@@ -1598,9 +1599,20 @@
         oneClickStarAvailable,
         detectedGithubUser
       });
-      pillEl.classList.toggle('is-founder', vm.mode === 'claimed' && vm.isFounder);
-      pillEl.classList.toggle('is-early', vm.mode === 'claimed' && !vm.isFounder);
-      pillEl.classList.toggle('is-unclaimed', vm.mode !== 'claimed');
+      const setPillFlag = (cls, on) => {
+        if (pillEl.classList && typeof pillEl.classList.toggle === 'function') {
+          pillEl.classList.toggle(cls, Boolean(on));
+          return;
+        }
+        const parts = String(pillEl.className || '').split(/\s+/).filter(Boolean);
+        const set = new Set(parts);
+        if (on) set.add(cls);
+        else set.delete(cls);
+        pillEl.className = Array.from(set).join(' ');
+      };
+      setPillFlag('is-founder', vm.mode === 'claimed' && vm.isFounder);
+      setPillFlag('is-early', vm.mode === 'claimed' && !vm.isFounder);
+      setPillFlag('is-unclaimed', vm.mode !== 'claimed');
       pillEl.innerHTML = '';
 
       if (vm.mode === 'claimed') {

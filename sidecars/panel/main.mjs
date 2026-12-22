@@ -1393,12 +1393,17 @@ export async function bootNativeSidecarRuntime(options = {}) {
           }
         );
       }
-      const isWriteRoute = !isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync/i.test(route);
-      if (isWriteRoute) clearSnapshotSubCache();
+      if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth/i.test(route)) {
+        clearSnapshotSubCache();
+      } else if (!isReadOnlyRoute) {
+        clearSnapshotSubCache();
+      }
       try {
         return await embeddedHost.invokeLocal(route, body);
       } finally {
-        if (isWriteRoute) clearSnapshotSubCache();
+        if (!isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth/i.test(route)) {
+          clearSnapshotSubCache();
+        }
       }
     }
     if (pathname === '/api/mount-mode') {

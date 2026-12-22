@@ -18985,6 +18985,10 @@
     if (target !== 'none' && enforceMarketplaceAvoidance()) {
       target = 'none';
     }
+    // 切页或收起额度看板时立即取消待恢复任务，与切页滚动记忆互不干扰
+    if (target !== 'quota' && typeof cancelQuotaScrollRestore === 'function') {
+      cancelQuotaScrollRestore();
+    }
     if (target && target !== 'none' && typeof deferredPanelThemeDirty !== 'undefined' && deferredPanelThemeDirty) {
       deferredPanelThemeDirty = false;
       try { if (typeof syncSwatchAndResetButtons === 'function') syncSwatchAndResetButtons(); } catch { }
@@ -18996,10 +19000,6 @@
     }
     if (!opts?.capsulePopover) {
       reenterAuxFromBrowserIfNeeded(target);
-    }
-    // 切页或收起额度看板时立即取消待恢复任务，与切页滚动记忆互不干扰
-    if (target !== 'quota' && typeof cancelQuotaScrollRestore === 'function') {
-      cancelQuotaScrollRestore();
     }
     // 记下各面板当前滚动位置（与上面的额度看板专用恢复互不干扰）；放在取消块之后以保持其源码窗口
     rememberPanelScrollPositions(target);

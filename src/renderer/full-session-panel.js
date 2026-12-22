@@ -11906,8 +11906,11 @@
             elCard.style.containIntrinsicSize = intrinsicCss;
           }
         } else {
-          if (elCard.hasAttribute('data-fsp-offscreen')) {
-            elCard.removeAttribute('data-fsp-offscreen');
+          const hasOffscreenAttr = typeof elCard.hasAttribute === 'function'
+            ? elCard.hasAttribute('data-fsp-offscreen')
+            : (typeof elCard.getAttribute === 'function' && elCard.getAttribute('data-fsp-offscreen') != null);
+          if (hasOffscreenAttr) {
+            elCard.removeAttribute?.('data-fsp-offscreen');
           }
           if (elCard.style.containIntrinsicSize) {
             elCard.style.containIntrinsicSize = '';

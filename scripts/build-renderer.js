@@ -114,8 +114,15 @@ function buildRenderer(options = {}) {
   const displayVersion = rawDisplay || `v${meterVersion}`;
 
   const rawStyles = readVerifiedRendererSource(effSrcDir, 'styles.css').trim();
-  // Preserve CSS newlines (selector whitespace) while removing indentation in the slim webview.
-  const styles = isIdeTarget ? rawStyles.replace(/^[ \t]+/gm, '') : rawStyles;
+  // Preserve CSS newlines (selector whitespace) while stripping desktop-only FSP proto CSS, comments and indentation in the slim webview.
+  const styles = isIdeTarget
+    ? rawStyles
+      .replace(/\/\* === BEGIN FSP_PROTO_CSS === \*\/[\s\S]*?\/\* === END FSP_PROTO_CSS === \*\//g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^[ \t]+/gm, '')
+      .replace(/\n{2,}/g, '\n')
+      .trim()
+    : rawStyles;
   let template = readVerifiedRendererSource(effSrcDir, 'template.html').trim();
   template = template.replace(/(<span id="v"[^>]*>)[^<]*(<\/span>)/g, `$1${displayVersion}$2`);
   template = template.replace(/(<span id="v-tokens"[^>]*>)[^<]*(<\/span>)/g, `$1${displayVersion}$2`);

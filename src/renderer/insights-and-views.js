@@ -5845,7 +5845,7 @@
       const sbNode = sidebarContainer || doc?.querySelector?.('aside, [data-testid="left-sidebar"], .bg-sidebar') || null;
       const sbRect = safeRect(sbNode);
       const rawLeft = Math.max(0, Math.round(Number(sbRect?.right) || 0));
-      sidebarCollapsed = rawLeft < 80;
+      sidebarCollapsed = rawLeft < 80 || (vw > 0 && rawLeft >= vw - 160);
       left = sidebarCollapsed ? 0 : rawLeft;
       const fallbackHost = findMainContentHost(doc, sidebarContainer);
       const fbRect = (fallbackHost && fallbackHost !== doc?.body && fallbackHost !== doc?.documentElement)
@@ -6594,6 +6594,7 @@
             pg.style.setProperty('right', '0', 'important');
             pg.style.setProperty('bottom', '0', 'important');
             pg.style.setProperty('width', 'auto', 'important');
+            pg.style.setProperty('max-width', 'none', 'important');
             pg.style.setProperty('height', 'auto', 'important');
             pg.style.setProperty('z-index', '40', 'important');
             pg.style.setProperty('--ag-si-left', `${rect.left}px`);

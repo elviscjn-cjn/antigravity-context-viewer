@@ -1448,8 +1448,9 @@
 
 .acv-qsm-input:focus,
 .acv-qsm-textarea:focus {
-  border-color: var(--acv-qsm-input-focus);
-  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.16);
+  outline: none;
+  box-shadow: none;
+  border-color: var(--acv-qsm-border);
 }
 
 .acv-qsm-env-tag {
