@@ -133,7 +133,8 @@ function createRendererSandbox({
   saveSettingsImpl = null,
   liveBridge = null,
   fetchImpl = null,
-  initialHidden = false
+  initialHidden = false,
+  initialLocalStorage = null
 } = {}) {
   const elemMap = new Map();
   const winListeners = new Map();
@@ -258,7 +259,7 @@ function createRendererSandbox({
   const sandbox = {
     URL,
     localStorage: {
-      _m: new Map(),
+      _m: new Map(initialLocalStorage ? Object.entries(initialLocalStorage).map(([k, v]) => [String(k), String(v)]) : []),
       getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
       setItem(k, v) { this._m.set(k, String(v)); },
       removeItem(k) { this._m.delete(k); }
@@ -870,6 +871,172 @@ test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 
     assert.equal(restoredMap['22222222-2222-2222-2222-222222222222']?.status, 'blocked', '重试恢复必须完整还原磁盘手动会话状态 2');
   } finally {
     hC.api.dispose();
+  }
+});
+
+test('Issue #446: 首次权威 /get-settings 恢复中的合法旧配置迁移写回不被 startup_restore_pending 误拦，同时前置 autoWrite 与异常/回退路径仍严格拦截', async () => {
+  // 场景 1: 首次启动即权威返回携带 legacyTopbarResidue + dockPosition="page" + diskMigrationPatch 的配置
+  const savedPayloads1 = [];
+  const h1 = createRendererSandbox({
+    initialLocalStorage: {
+      ag_session_auto_status_v1: 'false',
+      ag_hide_account_email: 'true'
+    },
+    getSettingsImpl: async () => ({
+      ok: true,
+      panelLanguage: 'en',
+      panelLanguageExplicit: true,
+      topbarMode: 'compact',
+      hideTopbar: true,
+      dockPosition: 'page',
+      uiPreferences: {
+        panelLanguage: 'en',
+        topbarMode: 'compact',
+        hideTopbar: true,
+        dockPosition: 'page'
+      }
+    }),
+    saveSettingsImpl: async (payload) => {
+      savedPayloads1.push(payload);
+      return { ok: true };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    const st1 = h1.api.getSettingsRestoreStateForTest();
+    assert.equal(st1.hasAuthoritativeHostRestore, true, '首次权威恢复后应置位 hasAuthoritativeHostRestore');
+    assert.equal(st1.hasCompletedStartupRestore, true);
+
+    const topbarMigration = savedPayloads1.find((p) => p && p.topbarMode === 'full' && p.hideTopbar === false && p.autoHideTopbarOnDockedPanel === false);
+    const dockMigration = savedPayloads1.find((p) => p && p.dockPosition === 'flow' && p.hideTopbar === false);
+    const diskMigration = savedPayloads1.find((p) => p && p.autoSessionStatusEnabled === false && p.hideAccountEmail === true);
+    assert.ok(topbarMigration, `legacyTopbarResidue 迁移写回不得被误拦，实际落盘: ${JSON.stringify(savedPayloads1)}`);
+    assert.ok(dockMigration, `savedDock==="page" 迁移写回不得被误拦，实际落盘: ${JSON.stringify(savedPayloads1)}`);
+    assert.ok(diskMigration, `diskMigrationPatch 迁移写回不得被误拦，实际落盘: ${JSON.stringify(savedPayloads1)}`);
+    assert.equal(diskMigration.uiPreferences?.autoSessionStatusEnabled, false);
+    assert.equal(diskMigration.uiPreferences?.hideAccountEmail, true);
+  } finally {
+    h1.api.dispose();
+  }
+
+  // 场景 2: 初次 /get-settings 失败回退 bootSettings（同样带旧字段）时不得写盘，前置 autoWrite 严格拦截；重试成功拿到权威响应后 3 项迁移写回全部放行
+  let ready2 = false;
+  const savedPayloads2 = [];
+  const legacyPayload2 = {
+    ok: true,
+    panelLanguage: 'ja',
+    panelLanguageExplicit: true,
+    topbarMode: 'hidden',
+    dockPosition: 'page',
+    uiPreferences: {
+      panelLanguage: 'ja',
+      topbarMode: 'hidden',
+      dockPosition: 'page'
+    }
+  };
+  const h2 = createRendererSandbox({
+    bootSettings: legacyPayload2,
+    initialLocalStorage: {
+      ag_session_auto_status_v1: 'false',
+      ag_hide_account_email: 'true'
+    },
+    liveBridge: { port: 48889, token: 'live-tok-mig', version: '1.0.97', backendSource: 'live-host' },
+    fetchImpl: async (url, init) => {
+      if (String(url).includes('/get-settings')) {
+        if (!ready2) throw new Error('ECONNREFUSED ls_restarting');
+        return { ok: true, json: async () => legacyPayload2 };
+      }
+      if (String(url).includes('/save-settings')) {
+        savedPayloads2.push(JSON.parse(String(init?.body || '{}')));
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: false, status: 503, json: async () => ({ ok: false }) };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(h2.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, false);
+    assert.equal(savedPayloads2.length, 0, '回退启动快照阶段绝不能触发任何迁移写盘');
+
+    const blockedAuto = await h2.api.saveSettingsForTest({ uiPreferences: { displayMode: 'full' } }, { autoWrite: true });
+    assert.equal(blockedAuto.ok, false);
+    assert.equal(blockedAuto.skipped, true);
+    assert.equal(blockedAuto.reason, 'startup_restore_pending');
+
+    const blockedAutoMig = await h2.api.saveSettingsForTest({ topbarMode: 'full' }, { source: 'auto_migration' });
+    assert.equal(blockedAutoMig.ok, false);
+    assert.equal(blockedAutoMig.skipped, true);
+    assert.equal(blockedAutoMig.reason, 'startup_restore_pending');
+    assert.equal(savedPayloads2.length, 0, '未完成权威恢复前任何 autoWrite / auto_migration 均须被拦截');
+
+    ready2 = true;
+    await h2.flushTimersByDelay((t) => t.delayMs === 500);
+    assert.equal(h2.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.ok(savedPayloads2.some((p) => p.topbarMode === 'full' && p.hideTopbar === false), '重试权威恢复后应落盘 legacyTopbarResidue 迁移');
+    assert.ok(savedPayloads2.some((p) => p.dockPosition === 'flow'), '重试权威恢复后应落盘 dockPosition=page 迁移');
+    assert.ok(savedPayloads2.some((p) => p.autoSessionStatusEnabled === false && p.hideAccountEmail === true), '重试权威恢复后应落盘 diskMigrationPatch 迁移');
+  } finally {
+    h2.api.dispose();
+  }
+
+  // 场景 3: 权威恢复应用阶段中途抛错 -> hasAuthoritativeHostRestore 保持未提交、半途收集的迁移不提前落盘、前置 autoWrite 继续拦截；退避重试成功后才提交并写盘
+  let reqCount3 = 0;
+  const savedPayloads3 = [];
+  const h3 = createRendererSandbox({
+    initialLocalStorage: {
+      ag_session_auto_status_v1: 'false',
+      ag_hide_account_email: 'true'
+    },
+    getSettingsImpl: async () => {
+      reqCount3 += 1;
+      const base = {
+        ok: true,
+        panelLanguage: 'en',
+        panelLanguageExplicit: true,
+        topbarMode: 'compact',
+        dockPosition: 'page',
+        uiPreferences: {
+          panelLanguage: 'en',
+          topbarMode: 'compact',
+          dockPosition: 'page'
+        }
+      };
+      if (reqCount3 === 1) {
+        Object.defineProperty(base, 'inlineMediaMode', {
+          enumerable: true,
+          get() {
+            throw new Error('simulated_mid_restore_exception');
+          }
+        });
+      }
+      return base;
+    },
+    saveSettingsImpl: async (payload) => {
+      savedPayloads3.push(payload);
+      return { ok: true };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    const stErr = h3.api.getSettingsRestoreStateForTest();
+    assert.equal(stErr.hasAuthoritativeHostRestore, false, '恢复中途抛错时绝不可提前置位 hasAuthoritativeHostRestore');
+    assert.equal(stErr.hasCompletedStartupRestore, false);
+    assert.equal(stErr.retryScheduled, true, '恢复中途抛错后应调度重试');
+    assert.equal(savedPayloads3.length, 0, '恢复中途抛错时，半途收集的迁移写回绝不可提前落盘');
+
+    const blockedAfterErr = await h3.api.saveSettingsForTest({ uiPreferences: { displayMode: 'full' } }, { autoWrite: true });
+    assert.equal(blockedAfterErr.reason, 'startup_restore_pending', '恢复异常回滚后仍须继续拦截背景 autoWrite');
+
+    // 500ms 重试成功 -> 正常置位并落盘全部 3 项迁移
+    await h3.flushTimersByDelay((t) => t.delayMs === 500);
+    const stRecovered = h3.api.getSettingsRestoreStateForTest();
+    assert.equal(stRecovered.hasAuthoritativeHostRestore, true);
+    assert.equal(stRecovered.hasCompletedStartupRestore, true);
+    assert.ok(savedPayloads3.some((p) => p.topbarMode === 'full' && p.hideTopbar === false));
+    assert.ok(savedPayloads3.some((p) => p.dockPosition === 'flow'));
+    assert.ok(savedPayloads3.some((p) => p.autoSessionStatusEnabled === false && p.hideAccountEmail === true));
+  } finally {
+    h3.api.dispose();
   }
 });
 

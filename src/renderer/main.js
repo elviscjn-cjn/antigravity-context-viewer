@@ -42965,6 +42965,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
 
       if (settingsRes?.ok) {
+        const pendingAuthoritativeMigrations = [];
         const appearancePrefs = {
           ...(settingsRes.uiPreferences || {}),
           ...(settingsRes.themeMode && !settingsRes.uiPreferences?.themeMode ? { themeMode: settingsRes.themeMode } : {}),
@@ -43230,7 +43231,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           || (settingsRes.hideTopbar ?? settingsRes.uiPreferences?.hideTopbar) === true
           || (settingsRes.autoHideTopbarOnDockedPanel ?? settingsRes.uiPreferences?.autoHideTopbarOnDockedPanel) === true;
         if (authoritativeHostRes && legacyTopbarResidue && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
-          void saveSettingsPayloadBridge({ topbarMode: 'full', hideTopbar: false, autoHideTopbarOnDockedPanel: false }, { autoWrite: true });
+          pendingAuthoritativeMigrations.push({ topbarMode: 'full', hideTopbar: false, autoHideTopbarOnDockedPanel: false });
         }
         if (savedPanelDockMode && VALID_PANEL_DOCK_MODES.includes(savedPanelDockMode)) {
           setPanelDockMode(savedPanelDockMode, { persist: false });
@@ -43241,7 +43242,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         void savedHideTopbar;
         const normalizedSavedDock = savedDock === 'page' ? 'flow' : savedDock;
         if (authoritativeHostRes && savedDock === 'page' && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
-          void saveSettingsPayloadBridge({ dockPosition: 'flow', hideTopbar: isTopbarHidden }, { autoWrite: true });
+          pendingAuthoritativeMigrations.push({ dockPosition: 'flow', hideTopbar: isTopbarHidden });
         }
         if (preserveSessionView && (panelDockMode === 'page' || dockPosition === 'page')) {
           syncDockPositionUi();
@@ -43534,13 +43535,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         compactModeToggleGuideLoaded = true;
         try { syncDualModeShowcase(); } catch { }
-        if (authoritativeHostRes && Object.keys(diskMigrationPatch).length > 0) {
+        if (authoritativeHostRes && Object.keys(diskMigrationPatch).length > 0 && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
           const uiPatch = { ...diskMigrationPatch };
           delete uiPatch.sessionStatusMap;
-          void saveSettingsPayloadBridge({
+          pendingAuthoritativeMigrations.push({
             ...diskMigrationPatch,
             ...(Object.keys(uiPatch).length > 0 ? { uiPreferences: uiPatch } : {})
-          }, { autoWrite: true });
+          });
         }
         const savedMediaMode = settingsRes.inlineMediaMode ?? settingsRes.uiPreferences?.inlineMediaMode;
         if (!savingInlineMediaMode && ['collapsed', 'expanded', 'off'].includes(savedMediaMode)) {
@@ -43704,13 +43705,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedDynamicBg && typeof applyDynamicBgConfig === 'function' && dynamicBgUserEditSeq === 0) {
           applyDynamicBgConfig(savedDynamicBg, { persist: false, broadcast: false, fromHostRestore: true });
         }
-        if (authoritativeHostRes) {
+        if (authoritativeHostRes && !state.disposed && thisSeq === restoreRequestSeq) {
           hasAuthoritativeHostRestore = true;
           hasCompletedStartupRestore = true;
           startupRestoreRetryCount = 0;
           startupRestorePendingVisibleRetry = false;
           clearStartupSettingsRestoreRetryTimer();
-        } else if (!hasBridge && usedBootSnapshotFallback) {
+          for (const migrationPayload of pendingAuthoritativeMigrations) {
+            void saveSettingsPayloadBridge(migrationPayload, { autoWrite: true, source: 'auto_migration' });
+          }
+        } else if (!hasBridge && usedBootSnapshotFallback && !state.disposed) {
           hasCompletedStartupRestore = true;
         }
         try { syncHostSettingsUi?.(); } catch { }
@@ -43770,7 +43774,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       return {
         ok: Boolean(settingsRes?.ok),
-        authoritative: Boolean(authoritativeHostRes),
+        authoritative: Boolean(authoritativeHostRes && !state.disposed && thisSeq === restoreRequestSeq),
         fallback: usedBootSnapshotFallback
       };
     } catch {
