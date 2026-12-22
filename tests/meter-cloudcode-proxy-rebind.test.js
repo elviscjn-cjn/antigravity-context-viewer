@@ -44,7 +44,7 @@ function sendProxyPost(port, reqPath, body = '{}') {
   });
 }
 
-function createFakeUpstream({ onStreamGenerate = null } = {}) {
+function createFakeUpstream({ onStreamGenerate = null, loadCodeAssistDelayMs = 0 } = {}) {
   const seenPaths = [];
   const server = http.createServer((req, res) => {
     seenPaths.push(req.url);
@@ -73,8 +73,16 @@ function createFakeUpstream({ onStreamGenerate = null } = {}) {
       }));
       return;
     }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true }));
+    const replyOk = () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    };
+    if (req.url.includes('loadCodeAssist') && loadCodeAssistDelayMs > 0) {
+      const t = setTimeout(replyOk, loadCodeAssistDelayMs);
+      t.unref?.();
+      return;
+    }
+    replyOk();
   });
   return { server, seenPaths };
 }
@@ -866,5 +874,60 @@ test('11. cloudCodeContextAutoRebind 默认持久化为 false、单独切换开�
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('12. loadCodeAssist 等待上游返回期间若并发抵达 fetchAvailableModels，视为成对刷新并免除多余重绑', async () => {
+  const { server: upstream } = createFakeUpstream({ loadCodeAssistDelayMs: 90 });
+  await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
+  const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
+
+  const setCalls = [];
+  const proxy = createCloudCodeContextProxy({
+    upstreamUrl,
+    allowLoopbackUpstreamForTest: true,
+    proxyOptions: { _env: {} },
+    autoRebind: true,
+    postAuthRebindDelayMs: 40,
+    postAuthRebindCooldownMs: 25,
+    setCloudCodeUrlFn: async (u) => {
+      setCalls.push(u);
+      return { ok: true };
+    }
+  });
+
+  try {
+    const started = await proxy.applyConfig({
+      enabled: true,
+      overrides: { '*': 800000 },
+      syncLs: true,
+      skipProbe: true
+    });
+    assert.equal(setCalls.length, 1);
+
+    await sleep(35);
+    // 模拟真实 5 分钟刷新：loadCodeAssist 先发出并在等待上游，20ms 后 fetchAvailableModels 并发到达
+    const lcaPromise = sendProxyPost(started.port, '/v1internal:loadCodeAssist');
+    await sleep(20);
+    const modelsRes = await sendProxyPost(started.port, '/v1internal:fetchAvailableModels');
+    const lcaRes = await lcaPromise;
+    assert.equal(lcaRes.status, 200);
+    assert.equal(modelsRes.status, 200);
+    assert.equal(proxy.getStatus().rewriteCount, 1);
+
+    // 超过 postAuthRebindDelayMs 后仍不得触发多余 SetCloudCodeURL
+    await sleep(90);
+    assert.equal(setCalls.length, 1, '并发 fetchAvailableModels 同组刷新不得触发多余 SetCloudCodeURL');
+    assert.equal(proxy.getStatus().autoRebindCount, 0);
+
+    // 随后单独发出的 6 分钟 AuthClient loadCodeAssist（无并发 fetchAvailableModels）仍应正常触发自愈重绑
+    const authRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
+    assert.equal(authRes.status, 200);
+    await sleep(90);
+    assert.equal(setCalls.length, 2, '独立 AuthClient loadCodeAssist 必须正常触发 1 次重绑');
+    assert.equal(proxy.getStatus().autoRebindCount, 1);
+  } finally {
+    await proxy.stop({ restoreUpstream: false });
+    await new Promise((r) => upstream.close(r));
   }
 });
