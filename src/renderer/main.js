@@ -37514,7 +37514,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
   }
 
+  let panelLanguageApplySeq = 0;
+
   async function applyPanelLanguage(lang, opts = {}) {
+    const applySeq = ++panelLanguageApplySeq;
     const nextLang = normalizePanelLanguage(lang);
     const persist = opts.persist !== false;
     let persistPromise = null;
@@ -37526,8 +37529,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         panelLanguage: nextLang,
         uiPreferences: { panelLanguage: nextLang }
       });
-    } else if (opts.syncLocal === true) {
-      syncPersistedPanelLanguageSnapshot(nextLang);
     }
     if (
       typeof isEmbeddedIdeHost === 'function' &&
@@ -37545,6 +37546,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           PANEL_LOCALIZED_DICT_CACHE.delete(nextLang);
         }
       } catch { }
+    }
+    if (
+      state.disposed
+      || applySeq !== panelLanguageApplySeq
+      || (typeof opts.shouldAbort === 'function' && opts.shouldAbort())
+    ) {
+      return currentPanelLanguage;
+    }
+    if (!persist && opts.syncLocal === true) {
+      syncPersistedPanelLanguageSnapshot(nextLang);
     }
     setPanelLanguageInternal(nextLang);
     try { if (typeof globalThis !== 'undefined') globalThis.__AG_PANEL_LANG__ = nextLang; } catch { }
@@ -42921,6 +42932,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     let liveFetchFailed = false;
     let hasBridge = false;
     let usedBootSnapshotFallback = false;
+    const pendingAuthoritativeMigrations = [];
+    let shouldRefreshUnlockAfterRestore = false;
+    const isRestoreStaleOrDisposed = () => state.disposed || thisSeq < restoreRequestSeq || userActionSeq > startActionSeq;
+    const abortIfStaleAfterAwait = () => {
+      if (state.disposed) return { ok: false, authoritative: false, disposed: true };
+      if (thisSeq < restoreRequestSeq) return { ok: false, authoritative: false, stale: true };
+      if (userActionSeq > startActionSeq) {
+        if (!hasAuthoritativeHostRestore && hasBridge) {
+          scheduleStartupSettingsRestoreRetry('user_action_superseded');
+        }
+        return { ok: false, authoritative: false, stale: true };
+      }
+      return null;
+    };
     try {
       let settingsRes = null;
       const currentEmail = ANTIGRAVITY_TOKEN_DATA.planStatus?.email || 'default';
@@ -42952,20 +42977,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         settingsRes = window.__AGContextMeterSettings;
       }
 
-      // 若在网络等待期间有更新的恢复请求发起，静默丢弃旧回包
-      if (thisSeq < restoreRequestSeq) {
-        return { ok: false, authoritative: false, stale: true };
-      }
-      // 若在请求飞行期间用户发生了主动修改：放弃本次过期回包，但尚未完成权威恢复时安排一次补拉以恢复其余未改项
-      if (userActionSeq > startActionSeq) {
-        if (!hasAuthoritativeHostRestore && hasBridge) {
-          scheduleStartupSettingsRestoreRetry('user_action_superseded');
-        }
-        return { ok: false, authoritative: false, stale: true };
+      // 若在网络等待期间有更新的恢复请求发起或用户发生了最新主动修改，放弃过期回包
+      const staleBeforeApply = abortIfStaleAfterAwait();
+      if (staleBeforeApply) {
+        return staleBeforeApply;
       }
 
       if (settingsRes?.ok) {
-        const pendingAuthoritativeMigrations = [];
         const appearancePrefs = {
           ...(settingsRes.uiPreferences || {}),
           ...(settingsRes.themeMode && !settingsRes.uiPreferences?.themeMode ? { themeMode: settingsRes.themeMode } : {}),
@@ -43036,7 +43054,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (settingsRes.uiPreferences?.restartVerification && typeof settingsRes.uiPreferences.restartVerification === 'object') {
           pendingRestartVerification = { ...settingsRes.uiPreferences.restartVerification };
-          void refreshUnlockStatus();
+          shouldRefreshUnlockAfterRestore = true;
         }
         if (settingsRes.contextScopeMode) {
           contextScopeMode = settingsRes.contextScopeMode === 'per_model' ? 'per_model' : 'unified';
@@ -43308,24 +43326,35 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           ? normalizePanelLanguageExact(savedLang)
           : (savedLang ? normalizePanelLanguage(savedLang) : null);
         if (normSavedLang) {
-          hasExplicitPanelLanguage = true;
-          syncPersistedPanelLanguageSnapshot(normSavedLang);
           if (normSavedLang !== currentPanelLanguage) {
-            await applyPanelLanguage(normSavedLang, { persist: false, syncLocal: true });
+            await applyPanelLanguage(normSavedLang, { persist: false, syncLocal: true, shouldAbort: isRestoreStaleOrDisposed });
+            const staleAfterLang = abortIfStaleAfterAwait();
+            if (staleAfterLang) return staleAfterLang;
+            hasExplicitPanelLanguage = true;
+          } else {
+            hasExplicitPanelLanguage = true;
+            syncPersistedPanelLanguageSnapshot(normSavedLang);
           }
         } else {
+          let normLocalLang = null;
           try {
             const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
-            const normLocalLang = typeof normalizePanelLanguageExact === 'function'
+            normLocalLang = typeof normalizePanelLanguageExact === 'function'
               ? normalizePanelLanguageExact(localLang)
               : (localLang ? normalizePanelLanguage(localLang) : null);
-            if (normLocalLang) {
-              hasExplicitPanelLanguage = true;
-              if (normLocalLang !== currentPanelLanguage) {
-                await applyPanelLanguage(normLocalLang, { persist: false });
-              }
-            }
           } catch { }
+          if (normLocalLang) {
+            if (normLocalLang !== currentPanelLanguage) {
+              try {
+                await applyPanelLanguage(normLocalLang, { persist: false, shouldAbort: isRestoreStaleOrDisposed });
+              } catch { }
+              const staleAfterLocalLang = abortIfStaleAfterAwait();
+              if (staleAfterLocalLang) return staleAfterLocalLang;
+              hasExplicitPanelLanguage = true;
+            } else {
+              hasExplicitPanelLanguage = true;
+            }
+          }
         }
         const savedTurnFooter = settingsRes.showTurnFooterStats ?? settingsRes.uiPreferences?.showTurnFooterStats;
         if (savedTurnFooter !== undefined) {
@@ -43705,31 +43734,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedDynamicBg && typeof applyDynamicBgConfig === 'function' && dynamicBgUserEditSeq === 0) {
           applyDynamicBgConfig(savedDynamicBg, { persist: false, broadcast: false, fromHostRestore: true });
         }
-        if (authoritativeHostRes && !state.disposed && thisSeq === restoreRequestSeq) {
-          hasAuthoritativeHostRestore = true;
-          hasCompletedStartupRestore = true;
-          startupRestoreRetryCount = 0;
-          startupRestorePendingVisibleRetry = false;
-          clearStartupSettingsRestoreRetryTimer();
-          for (const migrationPayload of pendingAuthoritativeMigrations) {
-            void saveSettingsPayloadBridge(migrationPayload, { autoWrite: true, source: 'auto_migration' });
-          }
-        } else if (!hasBridge && usedBootSnapshotFallback && !state.disposed) {
-          hasCompletedStartupRestore = true;
-        }
-        try { syncHostSettingsUi?.(); } catch { }
       } else {
+        let normLocalLang = null;
         try {
           const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
-          const normLocalLang = typeof normalizePanelLanguageExact === 'function'
+          normLocalLang = typeof normalizePanelLanguageExact === 'function'
             ? normalizePanelLanguageExact(localLang)
             : (localLang ? normalizePanelLanguage(localLang) : null);
-          if (normLocalLang) {
-            if (normLocalLang !== currentPanelLanguage) {
-              await applyPanelLanguage(normLocalLang, { persist: false });
-            }
-          }
         } catch { }
+        if (normLocalLang && normLocalLang !== currentPanelLanguage) {
+          try {
+            await applyPanelLanguage(normLocalLang, { persist: false, shouldAbort: isRestoreStaleOrDisposed });
+          } catch { }
+          const staleAfterFallbackLang = abortIfStaleAfterAwait();
+          if (staleAfterFallbackLang) return staleAfterFallbackLang;
+        }
       }
 
       if (settingsRes?.ok && settingsRes.customPlan && typeof settingsRes.customPlan === 'object') {
@@ -43755,26 +43774,63 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } catch { }
         applyCustomPlanObjectLocally(settingsRes.customPlan, email);
       } else {
-        // 回退检查 localStorage
-        const email = ANTIGRAVITY_TOKEN_DATA.planStatus?.email || 'default';
-        const key = email && email !== 'default' ? 'ag_custom_plan_' + String(email).toLowerCase() : 'ag_custom_plan_default';
-        const savedRaw = typeof localStorage !== 'undefined'
-          ? (localStorage.getItem(key) || localStorage.getItem('ag_custom_plan_default'))
-          : null;
-        if (savedRaw) {
-          const parsed = JSON.parse(savedRaw);
-          if (parsed && typeof parsed === 'object') {
-            lastSavedCustomPlan = { ...parsed };
-            applyCustomPlanObjectLocally(parsed, parsed.account || email);
+        // 回退检查 localStorage（隔离损坏 JSON，避免中断权威设置恢复提交）
+        try {
+          const email = ANTIGRAVITY_TOKEN_DATA.planStatus?.email || 'default';
+          const key = email && email !== 'default' ? 'ag_custom_plan_' + String(email).toLowerCase() : 'ag_custom_plan_default';
+          const savedRaw = typeof localStorage !== 'undefined'
+            ? (localStorage.getItem(key) || localStorage.getItem('ag_custom_plan_default'))
+            : null;
+          if (savedRaw) {
+            const parsed = JSON.parse(savedRaw);
+            if (parsed && typeof parsed === 'object') {
+              lastSavedCustomPlan = { ...parsed };
+              applyCustomPlanObjectLocally(parsed, parsed.account || email);
+            }
+          }
+        } catch { }
+      }
+
+      const committedAuthoritative = Boolean(
+        settingsRes?.ok
+        && authoritativeHostRes
+        && !state.disposed
+        && thisSeq === restoreRequestSeq
+        && userActionSeq === startActionSeq
+      );
+      if (settingsRes?.ok) {
+        if (committedAuthoritative) {
+          hasAuthoritativeHostRestore = true;
+          hasCompletedStartupRestore = true;
+          startupRestoreRetryCount = 0;
+          startupRestorePendingVisibleRetry = false;
+          clearStartupSettingsRestoreRetryTimer();
+          if (pendingAuthoritativeMigrations.length > 0) {
+            const migrationsToFlush = pendingAuthoritativeMigrations.slice();
+            void (async () => {
+              for (const migrationPayload of migrationsToFlush) {
+                if (state.disposed) break;
+                await saveSettingsPayloadBridge(migrationPayload, { autoWrite: true, source: 'auto_migration' });
+              }
+            })();
+          }
+          if (shouldRefreshUnlockAfterRestore) {
+            void refreshUnlockStatus();
+          }
+        } else if (!hasBridge && usedBootSnapshotFallback && !state.disposed) {
+          hasCompletedStartupRestore = true;
+          if (shouldRefreshUnlockAfterRestore) {
+            void refreshUnlockStatus();
           }
         }
+        try { syncHostSettingsUi?.(); } catch { }
       }
       if (!authoritativeHostRes && (liveFetchFailed || hasBridge)) {
         scheduleStartupSettingsRestoreRetry(opts?.retryReason || 'fetch_failed');
       }
       return {
         ok: Boolean(settingsRes?.ok),
-        authoritative: Boolean(authoritativeHostRes && !state.disposed && thisSeq === restoreRequestSeq),
+        authoritative: committedAuthoritative,
         fallback: usedBootSnapshotFallback
       };
     } catch {

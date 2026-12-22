@@ -131,7 +131,10 @@ function createRendererSandbox({
   bootSettings = undefined,
   getSettingsImpl = null,
   saveSettingsImpl = null,
+  getContextUnlockStatusImpl = null,
   liveBridge = null,
+  hostTransport = null,
+  idePanelLocalesOverride = null,
   fetchImpl = null,
   initialHidden = false,
   initialLocalStorage = null
@@ -290,11 +293,14 @@ function createRendererSandbox({
     __AGContextMeterCore: core,
     ...(bootSettings !== undefined ? { __AGContextMeterSettings: bootSettings } : {}),
     ...(liveBridge ? { __AGContextMeterLive: liveBridge } : {}),
-    ...(getSettingsImpl || saveSettingsImpl
+    ...(hostTransport ? { __AGContextMeterHostTransport: hostTransport } : {}),
+    ...(idePanelLocalesOverride ? { __AG_IDE_PANEL_LOCALES__: idePanelLocalesOverride } : {}),
+    ...(getSettingsImpl || saveSettingsImpl || getContextUnlockStatusImpl
       ? {
         contextMeterAPI: {
           ...(getSettingsImpl ? { getSettings: getSettingsImpl } : {}),
-          ...(saveSettingsImpl ? { saveSettings: saveSettingsImpl } : {})
+          ...(saveSettingsImpl ? { saveSettings: saveSettingsImpl } : {}),
+          ...(getContextUnlockStatusImpl ? { getContextUnlockStatus: getContextUnlockStatusImpl } : {})
         }
       }
       : {}),
@@ -1037,6 +1043,406 @@ test('Issue #446: 首次权威 /get-settings 恢复中的合法旧配置迁移�
     assert.ok(savedPayloads3.some((p) => p.autoSessionStatusEnabled === false && p.hideAccountEmail === true));
   } finally {
     h3.api.dispose();
+  }
+});
+
+test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作中断及 restartVerification 延迟校验均不破坏状态且不误丢写盘', async () => {
+  // 场景 A: 请求 #1 挂起在异步 loadPanelLocale("ja")，期间 transport-ready 发起请求 #2 成功提交；请求 #1 迟到醒来绝不可回滚新配置或刷出旧迁移
+  let resolveLocaleJaA = null;
+  let reqCountA = 0;
+  const savedPayloadsA = [];
+  const hA = createRendererSandbox({
+    idePanelLocalesOverride: { ja: null },
+    hostTransport: {
+      backendSource: 'ide-bridge',
+      version: '1.0.97',
+      capabilities: { embedMode: 'ide-panel', nativeSettings: false, settings: true },
+      loadPanelLocale: (lang) => new Promise((resolve) => {
+        if (lang === 'ja') resolveLocaleJaA = () => resolve({ 'header.title': 'JA' });
+        else resolve({});
+      }),
+      invoke: async (route, body) => {
+        if (route === '/get-settings') {
+          reqCountA += 1;
+          if (reqCountA === 1) {
+            return {
+              ok: true,
+              panelLanguage: 'ja',
+              panelLanguageExplicit: true,
+              displayMode: 'full',
+              topbarMode: 'compact',
+              uiPreferences: { panelLanguage: 'ja', displayMode: 'full', topbarMode: 'compact' },
+              customPlan: { account: 'default', currency: 'USD' }
+            };
+          }
+          return {
+            ok: true,
+            panelLanguage: 'en',
+            panelLanguageExplicit: true,
+            displayMode: 'compact',
+            uiPreferences: { panelLanguage: 'en', displayMode: 'compact' },
+            customPlan: { account: 'default', currency: 'JPY' }
+          };
+        }
+        if (route === '/save-settings') {
+          savedPayloadsA.push(body);
+          return { ok: true };
+        }
+        return { ok: false };
+      }
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(typeof resolveLocaleJaA, 'function', 'IDE 模式下缺失 ja 语言包应挂起等待 loadPanelLocale');
+
+    hA.sandbox.dispatchEvent(new hA.sandbox.CustomEvent('ag-context-meter:transport-ready'));
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(hA.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.equal(hA.api.getPanelLanguage(), 'en');
+    assert.equal(hA.api.getCompactVoidGuardStateForTest().displayMode, 'compact');
+    assert.equal(hA.api.getPlanSettings().currency, 'JPY');
+
+    // 唤醒迟到的请求 #1
+    resolveLocaleJaA();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(hA.api.getPanelLanguage(), 'en', '迟到旧请求醒来绝不可把 panelLanguage 回滚为 ja');
+    assert.equal(hA.api.getCompactVoidGuardStateForTest().displayMode, 'compact', '迟到旧请求醒来绝不可把 displayMode 回滚为 full');
+    assert.equal(hA.api.getPlanSettings().currency, 'JPY', '迟到旧请求醒来绝不可把 customPlan 回滚为 USD');
+    assert.equal(savedPayloadsA.length, 0, '迟到旧请求不得刷出过期迁移写盘');
+  } finally {
+    hA.api.dispose();
+  }
+
+  // 场景 B: 请求挂起在异步 loadPanelLocale("ja") 期间用户产生操作 (userActionSeq++) -> 醒来后必须中止应用、安排补拉且不提前写盘
+  let resolveLocaleJaB = null;
+  let reqCountB = 0;
+  const savedPayloadsB = [];
+  const hB = createRendererSandbox({
+    idePanelLocalesOverride: { ja: null },
+    hostTransport: {
+      backendSource: 'ide-bridge',
+      version: '1.0.97',
+      capabilities: { embedMode: 'ide-panel', nativeSettings: false, settings: true },
+      loadPanelLocale: (lang) => new Promise((resolve) => {
+        if (lang === 'ja' && !resolveLocaleJaB) {
+          resolveLocaleJaB = () => resolve({ 'header.title': 'JA' });
+        } else {
+          resolve({ 'header.title': 'JA' });
+        }
+      }),
+      invoke: async (route, body) => {
+        if (route === '/get-settings') {
+          reqCountB += 1;
+          return {
+            ok: true,
+            panelLanguage: 'ja',
+            panelLanguageExplicit: true,
+            displayMode: 'compact',
+            topbarMode: 'compact',
+            uiPreferences: { panelLanguage: 'ja', displayMode: 'compact', topbarMode: 'compact' }
+          };
+        }
+        if (route === '/save-settings') {
+          savedPayloadsB.push(body);
+          return { ok: true };
+        }
+        return { ok: false };
+      }
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(typeof resolveLocaleJaB, 'function');
+    hB.api.bumpUserActionSeqForTest();
+    resolveLocaleJaB();
+    await new Promise((r) => setTimeout(r, 25));
+
+    const stSuperseded = hB.api.getSettingsRestoreStateForTest();
+    assert.equal(hB.api.getPanelLanguage(), 'zh-CN', 'await 期间用户操作后，过期语言切换必须中止');
+    assert.equal(stSuperseded.hasAuthoritativeHostRestore, false, 'await 期间被用户操作中断时绝不可提交权威恢复');
+    assert.equal(stSuperseded.retryScheduled, true, 'await 期间被用户操作中断后应调度补拉');
+    assert.equal(savedPayloadsB.length, 0, 'await 期间被中断时不得刷出过期迁移');
+
+    // 500ms 补拉成功并正常提交
+    await hB.flushTimersByDelay((t) => t.delayMs === 500);
+    assert.equal(reqCountB, 2);
+    assert.equal(hB.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.equal(hB.api.getPanelLanguage(), 'ja');
+    assert.ok(savedPayloadsB.some((p) => p.topbarMode === 'full' && p.hideTopbar === false));
+  } finally {
+    hB.api.dispose();
+  }
+
+  // 场景 C1: 带 restartVerification 的权威恢复在异步 loadPanelLocale 完成并提交后才调用 refreshUnlockStatus，清理写盘不被 startup_restore_pending 误拦
+  let resolveLocaleJaC = null;
+  let unlockCallsC1 = 0;
+  const savedPayloadsC1 = [];
+  const hC1 = createRendererSandbox({
+    idePanelLocalesOverride: { ja: null },
+    hostTransport: {
+      backendSource: 'ide-bridge',
+      version: '1.0.97',
+      capabilities: { embedMode: 'ide-panel', nativeSettings: false, settings: true, contextUnlock: true, cloudCodeContextProxy: true },
+      loadPanelLocale: (lang) => new Promise((resolve) => {
+        if (lang === 'ja') resolveLocaleJaC = () => resolve({ 'header.title': 'JA' });
+        else resolve({});
+      }),
+      invoke: async (route, body) => {
+        if (route === '/get-settings') {
+          return {
+            ok: true,
+            panelLanguage: 'ja',
+            panelLanguageExplicit: true,
+            uiPreferences: {
+              panelLanguage: 'ja',
+              restartVerification: { expectedMode: '2m', appliedAt: 1700000000000 }
+            }
+          };
+        }
+        if (route === '/context-unlock-status') {
+          unlockCallsC1 += 1;
+          return { ok: true, data: { status: 'patched_loaded', runtimeEvidence: { restartDetected: true } } };
+        }
+        if (route === '/cloudcode-context-status') return { ok: true, data: {} };
+        if (route === '/save-settings') {
+          savedPayloadsC1.push(body);
+          return { ok: true };
+        }
+        return { ok: false };
+      }
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(unlockCallsC1, 0, '权威恢复提交前不得提前触发 refreshUnlockStatus');
+    assert.equal(savedPayloadsC1.length, 0);
+
+    resolveLocaleJaC();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(hC1.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.equal(unlockCallsC1, 1, '权威恢复提交后应触发一次 refreshUnlockStatus');
+    assert.ok(
+      savedPayloadsC1.some((p) => p?.uiPreferences && p.uiPreferences.restartVerification === null),
+      `restartVerification 清理写盘不得被 startup_restore_pending 误拦，实际落盘: ${JSON.stringify(savedPayloadsC1)}`
+    );
+  } finally {
+    hC1.api.dispose();
+  }
+
+  // 场景 C2: 初次 /get-settings 失败回退 bootSettings（含 restartVerification）时不提前触发 refreshUnlockStatus，重试权威成功后正常核验并清理
+  let readyC2 = false;
+  let unlockCallsC2 = 0;
+  const savedPayloadsC2 = [];
+  const restartVerSettings = {
+    ok: true,
+    panelLanguage: 'zh-CN',
+    uiPreferences: {
+      panelLanguage: 'zh-CN',
+      restartVerification: { expectedMode: '2m', appliedAt: 1700000000000 }
+    }
+  };
+  const hC2 = createRendererSandbox({
+    bootSettings: restartVerSettings,
+    getSettingsImpl: async () => {
+      if (!readyC2) throw new Error('ls_restarting');
+      return restartVerSettings;
+    },
+    saveSettingsImpl: async (p) => {
+      savedPayloadsC2.push(p);
+      return { ok: true };
+    },
+    getContextUnlockStatusImpl: async () => {
+      unlockCallsC2 += 1;
+      return { ok: true, data: { status: 'patched_loaded', runtimeEvidence: { restartDetected: true } } };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(unlockCallsC2, 0, 'bootSettings 回退阶段不得提前触发 refreshUnlockStatus 误清空待核验状态');
+    assert.equal(savedPayloadsC2.length, 0);
+
+    // 即使 500ms 初始化探测定时器在权威恢复尚未就绪前触发 refreshUnlockStatus，写盘仍被 startup_restore_pending 守卫拦截
+    await hC2.flushTimersByDelay((t) => t.delayMs === 500);
+    assert.equal(hC2.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, false);
+    assert.equal(savedPayloadsC2.length, 0, '权威恢复未完成前 initDetectTimer 触发的 restartVerification 清理写盘必须被拦截');
+
+    // 语言服务恢复就绪，1500ms 退避重试权威提交后，refreshUnlockStatus 立即核验并成功持久化清理 restartVerification
+    readyC2 = true;
+    const unlockCallsBeforeRecovery = unlockCallsC2;
+    await hC2.flushTimersByDelay((t) => t.delayMs === 1500);
+    assert.equal(hC2.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.equal(unlockCallsC2, unlockCallsBeforeRecovery + 1, '权威恢复提交后应触发一次 refreshUnlockStatus');
+    assert.ok(savedPayloadsC2.some((p) => p?.uiPreferences && p.uiPreferences.restartVerification === null));
+  } finally {
+    hC2.api.dispose();
+  }
+});
+
+test('Issue #446: 权威迁移串行落盘杜绝异步读写丢失、真实 collector.savePluginSettings 端到端闭环、customPlan 异常原子回滚与损坏 localStorage 隔离', async () => {
+  // 场景 A: 异步 read-modify-write 后端下同时触发 3 项迁移，必须严格串行落盘 (maxInFlight=1) 且零覆盖丢失
+  let asyncStore = { topbarMode: 'compact', hideTopbar: true, dockPosition: 'page' };
+  let curInFlight = 0;
+  let maxInFlight = 0;
+  const hA = createRendererSandbox({
+    initialLocalStorage: {
+      ag_session_auto_status_v1: 'false',
+      ag_hide_account_email: 'true'
+    },
+    getSettingsImpl: async () => ({
+      ok: true,
+      panelLanguage: 'en',
+      panelLanguageExplicit: true,
+      topbarMode: 'compact',
+      hideTopbar: true,
+      dockPosition: 'page',
+      uiPreferences: {
+        panelLanguage: 'en',
+        topbarMode: 'compact',
+        hideTopbar: true,
+        dockPosition: 'page'
+      }
+    }),
+    saveSettingsImpl: async (payload) => {
+      curInFlight += 1;
+      if (curInFlight > maxInFlight) maxInFlight = curInFlight;
+      const snapshot = { ...asyncStore };
+      await new Promise((r) => setTimeout(r, 8));
+      asyncStore = { ...snapshot, ...payload };
+      curInFlight -= 1;
+      return { ok: true };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(maxInFlight, 1, '多项权威迁移写盘必须串行执行，避免并发覆盖丢失更新');
+    assert.equal(asyncStore.topbarMode, 'full');
+    assert.equal(asyncStore.hideTopbar, false);
+    assert.equal(asyncStore.autoHideTopbarOnDockedPanel, false);
+    assert.equal(asyncStore.dockPosition, 'flow');
+    assert.equal(asyncStore.autoSessionStatusEnabled, false);
+    assert.equal(asyncStore.hideAccountEmail, true);
+  } finally {
+    hA.api.dispose();
+  }
+
+  // 场景 B: 接入真实 collector.getPluginSettings / collector.savePluginSettings 验证 3 项迁移端到端写盘无 ReferenceError 且保留 aux 停靠态
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue446-real-mig-'));
+  const auxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue446-aux-preserve-'));
+  try {
+    const seedRes = collector.savePluginSettings({
+      panelLanguage: 'en',
+      topbarMode: 'compact',
+      hideTopbar: true,
+      autoHideTopbarOnDockedPanel: true,
+      dockPosition: 'page'
+    }, { agDir: tmpDir });
+    assert.equal(seedRes.ok, true, `真实 savePluginSettings 写入 topbarMode 不得抛错: ${JSON.stringify(seedRes)}`);
+
+    const hB = createRendererSandbox({
+      initialLocalStorage: {
+        ag_session_auto_status_v1: 'false',
+        ag_hide_account_email: 'true'
+      },
+      getSettingsImpl: async (arg) => collector.getPluginSettings({ agDir: tmpDir, email: arg?.email }),
+      saveSettingsImpl: async (payload) => collector.savePluginSettings(payload, { agDir: tmpDir })
+    });
+    try {
+      await new Promise((r) => setTimeout(r, 40));
+      assert.equal(hB.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+      const persisted = collector.getPluginSettings({ agDir: tmpDir });
+      assert.equal(persisted.topbarMode, 'full');
+      assert.equal(persisted.hideTopbar, false);
+      assert.equal(persisted.autoHideTopbarOnDockedPanel, false);
+      assert.equal(persisted.dockPosition, 'flow');
+      assert.equal(persisted.autoSessionStatusEnabled, false);
+      assert.equal(persisted.hideAccountEmail, true);
+    } finally {
+      hB.api.dispose();
+    }
+
+    // 侧栏停靠 (panelDockMode=aux) 用户的旧 topbar 残留迁移不得将 dockPosition 误重置为 flow
+    assert.equal(collector.savePluginSettings({ panelDockMode: 'aux', hideTopbar: true }, { agDir: auxDir }).ok, true);
+    assert.equal(collector.savePluginSettings({ topbarMode: 'full', hideTopbar: false, autoHideTopbarOnDockedPanel: false }, { agDir: auxDir }).ok, true);
+    const auxPersisted = collector.getPluginSettings({ agDir: auxDir });
+    assert.equal(auxPersisted.topbarMode, 'full');
+    assert.equal(auxPersisted.panelDockMode, 'aux');
+    assert.equal(auxPersisted.dockPosition, 'aux');
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
+    try { fs.rmSync(auxDir, { recursive: true, force: true }); } catch { }
+  }
+
+  // 场景 C1: 损坏的 localStorage.ag_custom_plan_default 不得破坏权威恢复提交与返回值
+  const savedPayloadsC1 = [];
+  const hC1 = createRendererSandbox({
+    initialLocalStorage: {
+      ag_custom_plan_default: '{corrupted_json!!!'
+    },
+    getSettingsImpl: async () => ({
+      ok: true,
+      panelLanguage: 'en',
+      panelLanguageExplicit: true,
+      topbarMode: 'compact',
+      uiPreferences: { panelLanguage: 'en', topbarMode: 'compact' }
+    }),
+    saveSettingsImpl: async (payload) => {
+      savedPayloadsC1.push(payload);
+      return { ok: true };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    const ret = await hC1.api.restoreSettingsForTest();
+    assert.deepEqual({ ...ret }, { ok: true, authoritative: true, fallback: false });
+    assert.equal(hC1.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.ok(savedPayloadsC1.some((p) => p.topbarMode === 'full' && p.hideTopbar === false));
+  } finally {
+    hC1.api.dispose();
+  }
+
+  // 场景 C2: customPlan 恢复阶段抛错时，hasAuthoritativeHostRestore 保持未提交、迁移不提前写盘并安排重试
+  let reqCountC2 = 0;
+  const savedPayloadsC2 = [];
+  const hC2 = createRendererSandbox({
+    getSettingsImpl: async () => {
+      reqCountC2 += 1;
+      const base = {
+        ok: true,
+        panelLanguage: 'en',
+        panelLanguageExplicit: true,
+        topbarMode: 'compact',
+        uiPreferences: { panelLanguage: 'en', topbarMode: 'compact' }
+      };
+      if (reqCountC2 === 1) {
+        let accesses = 0;
+        Object.defineProperty(base, 'customPlan', {
+          enumerable: true,
+          get() {
+            accesses += 1;
+            if (accesses >= 2) throw new Error('simulated_customPlan_restore_error');
+            return undefined;
+          }
+        });
+      }
+      return base;
+    },
+    saveSettingsImpl: async (payload) => {
+      savedPayloadsC2.push(payload);
+      return { ok: true };
+    }
+  });
+  try {
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(hC2.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, false);
+    assert.equal(hC2.api.getSettingsRestoreStateForTest().retryScheduled, true);
+    assert.equal(savedPayloadsC2.length, 0, 'customPlan 恢复抛错时绝不可提前落盘迁移');
+
+    await hC2.flushTimersByDelay((t) => t.delayMs === 500);
+    assert.equal(hC2.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
+    assert.ok(savedPayloadsC2.some((p) => p.topbarMode === 'full' && p.hideTopbar === false));
+  } finally {
+    hC2.api.dispose();
   }
 });
 
