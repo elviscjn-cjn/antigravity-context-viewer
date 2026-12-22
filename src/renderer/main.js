@@ -3779,8 +3779,42 @@
   let updateActivatedTarget = false;
   let lastUpdateError = null;
   let cachedStrictUpdateState = null;
+  const NATIVE_HOT_UPDATE_HANDOFF_KEY = 'ag_meter_pending_native_hot_update_v1';
+  const NATIVE_HOT_UPDATE_HANDOFF_TTL_MS = 10 * 60 * 1000;
+  let pendingNativeHotReloadToastVer = null;
+  let nativeHotReloadHandoffActive = false;
 
   const METER_RENDERER_VERSION = typeof METER_VERSION !== 'undefined' ? METER_VERSION : '0.9.0-beta.1';
+  // 原生插件在线更新触发 Sidecar 与主窗口热重注后，新版渲染层通过短时 sessionStorage 交接键识别本次热更新并自动转入已生效态
+  try {
+    const rawHandoff = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(NATIVE_HOT_UPDATE_HANDOFF_KEY) : null;
+    if (rawHandoff) {
+      const parsedHandoff = JSON.parse(rawHandoff);
+      const handoffTarget = String(parsedHandoff?.targetVersion || '').trim();
+      const handoffAt = Number(parsedHandoff?.at || 0);
+      const normCurVer = String(METER_RENDERER_VERSION || '').trim().replace(/^v/i, '').toLowerCase();
+      const normHandoffVer = handoffTarget.replace(/^v/i, '').toLowerCase();
+      if (!handoffTarget || !Number.isFinite(handoffAt) || (Date.now() - handoffAt) > NATIVE_HOT_UPDATE_HANDOFF_TTL_MS) {
+        sessionStorage.removeItem(NATIVE_HOT_UPDATE_HANDOFF_KEY);
+      } else if (normCurVer && normHandoffVer && normCurVer === normHandoffVer) {
+        sessionStorage.removeItem(NATIVE_HOT_UPDATE_HANDOFF_KEY);
+        nativeHotReloadHandoffActive = true;
+        updateTargetVersion = handoffTarget;
+        updateActivatedTarget = true;
+        lastApplyUpdateResult = {
+          ok: true,
+          nativePluginUpdated: true,
+          liveInjected: true,
+          backendHotReloaded: true,
+          downloaded: true,
+          mode: 'native-plugin',
+          version: handoffTarget,
+          targetVersion: handoffTarget
+        };
+        pendingNativeHotReloadToastVer = handoffTarget;
+      }
+    }
+  } catch { }
   function formatDisplayVersion(rawVer) {
     const clean = String(rawVer ?? METER_RENDERER_VERSION).replace(/^v/i, '').trim();
     const buildDisplay = typeof METER_DISPLAY_VERSION !== 'undefined' && METER_DISPLAY_VERSION
@@ -4034,12 +4068,35 @@
     );
     backendStatus.lastVerifiedAtMs = Date.now();
     if (!backendStatus.backendVersionMismatch && backendStatus.backendVersion === METER_RENDERER_VERSION) {
-      if (lastApplyUpdateResult?.liveInjected || (updateActivatedTarget && lastApplyUpdateResult?.diskInstalled !== false)) {
+      const normObservedVer = String(backendStatus.backendVersion || '').trim().replace(/^v/i, '').toLowerCase();
+      const normUpdTarget = String(updateTargetVersion || lastApplyUpdateResult?.targetVersion || lastApplyUpdateResult?.version || '').trim().replace(/^v/i, '').toLowerCase();
+      const nativeTargetMatched = Boolean(
+        (lastApplyUpdateResult?.nativePluginUpdated || lastApplyUpdateResult?.replugRequired || lastApplyUpdateResult?.mode === 'native-plugin')
+        && (!normUpdTarget || normObservedVer === normUpdTarget)
+      );
+      if (nativeTargetMatched) {
+        pendingUpdateRestart = false;
+        updateActivatedTarget = true;
+      } else if (lastApplyUpdateResult?.liveInjected || (updateActivatedTarget && lastApplyUpdateResult?.diskInstalled !== false)) {
         pendingUpdateRestart = false;
       }
     }
     if (typeof recomputeStrictUpdateState === 'function') {
-      recomputeStrictUpdateState();
+      const nextStrict = recomputeStrictUpdateState();
+      if (nextStrict?.stage === 'active' && (lastApplyUpdateResult?.nativePluginUpdated || pendingNativeHotReloadToastVer)) {
+        if (typeof syncPopoverByStrictStage === 'function') {
+          try { syncPopoverByStrictStage(nextStrict, { nextVer: nextStrict.targetVersion || METER_RENDERER_VERSION }); } catch { }
+        }
+        if (pendingNativeHotReloadToastVer) {
+          const toastVer = formatDisplayVersion(pendingNativeHotReloadToastVer);
+          pendingNativeHotReloadToastVer = null;
+          try {
+            if (typeof showNativeSettingsToast === 'function') {
+              showNativeSettingsToast(t('update.doneHotFull', { ver: toastVer }));
+            }
+          } catch { }
+        }
+      }
       syncHostSettingsUi();
     }
   }
@@ -44283,6 +44340,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         (lastApplyUpdateResult?.ok && (lastApplyUpdateResult.deferredOnExit === true || lastApplyUpdateResult.stagedForRestart === true)) ||
         (lastCheckUpdateResult?.ok && (lastCheckUpdateResult.deferredPendingRestart === true || lastCheckUpdateResult.stagedForRestart === true))
       );
+      const isNativePluginUpdate = Boolean(
+        (lastApplyUpdateResult?.ok && (lastApplyUpdateResult.nativePluginUpdated === true || lastApplyUpdateResult.replugRequired === true || lastApplyUpdateResult.mode === 'native-plugin')) ||
+        (lastCheckUpdateResult?.ok && (lastCheckUpdateResult.nativePluginUpdated === true || lastCheckUpdateResult.replugRequired === true))
+      );
+      const normCur = String(METER_RENDERER_VERSION || '').trim().replace(/^v/i, '').toLowerCase();
+      const normBe = String(backendStatus.backendVersion || '').trim().replace(/^v/i, '').toLowerCase();
+      const normTgt = String(updateTargetVersion || lastApplyUpdateResult?.version || lastCheckUpdateResult?.installedVersion || '').trim().replace(/^v/i, '').toLowerCase();
+      const nativeAligned = Boolean(isNativePluginUpdate && normTgt && normCur === normTgt && normBe === normTgt && !backendStatus.backendVersionMismatch);
       const stage = !input.hasBridge
         ? 'unavailable'
         : (updateActionPhase === 'checking'
@@ -44291,9 +44356,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             ? 'downloading'
             : (updateActionPhase === 'error'
               ? 'error'
-              : (lastApplyUpdateResult?.ok && !isDeferredAsarRestart && (lastApplyUpdateResult.liveStaged || lastApplyUpdateResult.diskInstalled === false) && !lastApplyUpdateResult.liveInjected
-                ? 'downloaded'
-                : (isDeferredAsarRestart || pendingUpdateRestart || backendStatus.backendVersionMismatch ? 'pending_restart' : (updateActivatedTarget ? 'active' : 'idle'))))));
+              : (nativeAligned
+                ? 'active'
+                : (lastApplyUpdateResult?.ok && !isDeferredAsarRestart && !isNativePluginUpdate && (lastApplyUpdateResult.liveStaged || lastApplyUpdateResult.diskInstalled === false) && !lastApplyUpdateResult.liveInjected
+                  ? 'downloaded'
+                  : (isDeferredAsarRestart || isNativePluginUpdate || pendingUpdateRestart || backendStatus.backendVersionMismatch ? 'pending_restart' : (updateActivatedTarget ? 'active' : 'idle')))))));
       cachedStrictUpdateState = {
         stage,
         hasBridge: input.hasBridge,
@@ -44303,8 +44370,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         backendMismatch: Boolean(backendStatus.backendVersionMismatch),
         pendingRestart: Boolean(pendingUpdateRestart || isDeferredAsarRestart),
         deferredOnExit: isDeferredAsarRestart,
+        nativePluginUpdated: isNativePluginUpdate,
         targetVersion: updateTargetVersion,
-        downloaded: stage === 'downloaded' || isDeferredAsarRestart,
+        downloaded: stage === 'downloaded' || isDeferredAsarRestart || isNativePluginUpdate,
         activeConfirmed: stage === 'active',
         error: lastUpdateError
       };
@@ -44388,12 +44456,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (titleEl) titleEl.textContent = t('hostSettings.stage.pendingRestart');
       if (verEl) verEl.textContent = targetDisp;
       const isDeferredExit = Boolean(strictState?.deferredOnExit || opts.deferredOnExit);
+      const isNativePluginPending = Boolean(strictState?.nativePluginUpdated || opts.nativePluginUpdated);
       const basePendingMsg = isDeferredExit
         ? t('update.doneDeferredExit', { ver: targetDisp })
-        : t('update.doneDisk', { ver: targetDisp });
+        : (isNativePluginPending
+          ? t('update.nativeUpdatedRestart', { ver: targetDisp })
+          : t('update.doneDisk', { ver: targetDisp }));
       const msg = opts.liveInjected
         ? t('update.doneHot', { ver: targetDisp })
-        : (hostSupportsRestart ? basePendingMsg : `${basePendingMsg} ${t('client.restart.hostNotSupported')}`);
+        : ((hostSupportsRestart || isNativePluginPending) ? basePendingMsg : `${basePendingMsg} ${t('client.restart.hostNotSupported')}`);
       if (bodyEl) bodyEl.textContent = msg;
       if (statusEl) {
         statusEl.style.display = 'block';
@@ -44505,6 +44576,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         cachedLatestRelease = res;
         updateTargetVersion = res.latestVersion;
         updateActivatedTarget = false;
+        nativeHotReloadHandoffActive = false;
         recomputeStrictUpdateState();
         syncHostSettingsUi();
         const nextDisplayVer = formatDisplayVersion(res.latestVersion);
@@ -44528,30 +44600,46 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (dotCtx) dotCtx.style.display = 'none';
         const effectiveCurrent = res.installedVersion || res.currentVersion || currentVer;
         const effectiveDisplayVer = formatDisplayVersion(effectiveCurrent);
+        const needsNativeReload = Boolean(res.nativePluginUpdated || res.replugRequired);
         const needsDiskRestart = Boolean(res.diskPendingRestart || res.deferredPendingRestart || res.stagedForRestart);
-        if (needsDiskRestart) {
+        if (needsDiskRestart || needsNativeReload) {
           pendingUpdateRestart = true;
           updateTargetVersion = effectiveCurrent;
         } else if (res.livePendingReload) {
           updateTargetVersion = res.stagedVersion || res.latestVersion || effectiveCurrent;
         }
-        const strictState = recomputeStrictUpdateState();
+        let strictState = recomputeStrictUpdateState();
+        if (manual && !needsDiskRestart && !needsNativeReload && !res.livePendingReload && strictState.stage === 'active') {
+          updateActivatedTarget = false;
+          nativeHotReloadHandoffActive = false;
+          lastApplyUpdateResult = null;
+          updateTargetVersion = null;
+          pendingUpdateRestart = false;
+          pendingNativeHotReloadToastVer = null;
+          strictState = recomputeStrictUpdateState();
+        }
         syncHostSettingsUi();
         if (titleEl) {
           titleEl.textContent = strictState.stage === 'downloaded'
             ? t('hostSettings.stage.downloaded')
-            : (strictState.stage === 'pending_restart' ? t('hostSettings.stage.pendingRestart') : t('update.latestTitle'));
+            : (strictState.stage === 'active'
+              ? t('update.doneTitle')
+              : (strictState.stage === 'pending_restart' ? t('hostSettings.stage.pendingRestart') : t('update.latestTitle')));
         }
         if (verEl) verEl.textContent = t('update.latestVer', { ver: effectiveDisplayVer });
-        const updateStatusText = needsDiskRestart
-          ? ((res.deferredPendingRestart || res.stagedForRestart)
-            ? t('update.doneDeferredExit', { ver: effectiveDisplayVer })
-            : t('update.diskPending', { ver: effectiveDisplayVer }))
-          : t(res.livePendingReload ? 'update.liveStaged' : 'update.latestBody', { ver: effectiveDisplayVer });
+        const updateStatusText = strictState.stage === 'active'
+          ? t('update.doneHotFull', { ver: effectiveDisplayVer })
+          : (needsNativeReload
+            ? t('update.nativeUpdatedRestart', { ver: effectiveDisplayVer })
+            : (needsDiskRestart
+              ? ((res.deferredPendingRestart || res.stagedForRestart)
+                ? t('update.doneDeferredExit', { ver: effectiveDisplayVer })
+                : t('update.diskPending', { ver: effectiveDisplayVer }))
+              : t(res.livePendingReload ? 'update.liveStaged' : 'update.latestBody', { ver: effectiveDisplayVer })));
         if (bodyEl) bodyEl.textContent = updateStatusText;
         if (applyBtn) { applyBtn.style.display = 'none'; applyBtn.disabled = true; }
-        setUpdateRestartVisible(needsDiskRestart);
-        if (needsDiskRestart && !hostSupportsRestart && statusEl) {
+        setUpdateRestartVisible((needsDiskRestart || needsNativeReload) && strictState.stage === 'pending_restart');
+        if (needsDiskRestart && !needsNativeReload && !hostSupportsRestart && statusEl) {
           statusEl.style.display = 'block';
           statusEl.textContent = t('client.restart.hostNotSupported');
         }
@@ -44635,17 +44723,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         lastUpdateError = null;
         updateTargetVersion = nextVer;
 
-        const isNativePluginReplugUpdate = Boolean(res.nativePluginUpdated === true || res.replugRequired === true);
+        const isNativePluginReplugUpdate = Boolean(res.nativePluginUpdated === true || res.replugRequired === true || res.mode === 'native-plugin');
         if (isNativePluginReplugUpdate) {
           cachedLatestRelease = null;
+          try {
+            if (typeof sessionStorage !== 'undefined') {
+              sessionStorage.setItem(NATIVE_HOT_UPDATE_HANDOFF_KEY, JSON.stringify({
+                targetVersion: nextVer,
+                fromVersion: fallbackVer,
+                at: Date.now()
+              }));
+            }
+          } catch { }
           pendingUpdateRestart = true;
           updateActivatedTarget = false;
           const strictState = recomputeStrictUpdateState();
-          syncPopoverByStrictStage(strictState, { nextVer, liveInjected: false });
-          syncHostSettingsUi();
-          if (statusEl) {
-            statusEl.textContent = t('update.nativeUpdatedRestart', { ver: nextDisplayVer });
+          if (strictState.stage === 'active') {
+            pendingUpdateRestart = false;
+            updateActivatedTarget = true;
           }
+          syncPopoverByStrictStage(strictState, { nextVer, liveInjected: false, nativePluginUpdated: true });
+          syncHostSettingsUi();
           return;
         }
         const isDeferredExitAsarUpdate = Boolean(res.deferredOnExit === true || res.stagedForRestart === true);
@@ -74077,13 +74175,19 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (!saved || typeof saved !== 'object' || state.disposed || state.pluginSuspended) return;
     if (saved.updateState && typeof saved.updateState === 'object') {
       const us = saved.updateState;
-      if (us.targetVersion) updateTargetVersion = us.targetVersion;
-      updateActivatedTarget = Boolean(us.activatedTarget);
-      updateActionPhase = us.actionPhase === 'error' ? 'error' : 'idle';
-      if (us.checkResult) lastCheckUpdateResult = us.checkResult;
-      if (us.applyResult) lastApplyUpdateResult = us.applyResult;
-      if (us.lastError) lastUpdateError = us.lastError;
+      const preserveNativeHandoff = Boolean(nativeHotReloadHandoffActive && updateActivatedTarget);
+      if (us.targetVersion && (!preserveNativeHandoff || !updateTargetVersion)) {
+        updateTargetVersion = us.targetVersion;
+      }
+      updateActivatedTarget = Boolean(us.activatedTarget || preserveNativeHandoff);
+      updateActionPhase = (!preserveNativeHandoff && us.actionPhase === 'error') ? 'error' : 'idle';
+      if (us.checkResult && !preserveNativeHandoff) lastCheckUpdateResult = us.checkResult;
+      if (us.applyResult && (!preserveNativeHandoff || !lastApplyUpdateResult)) {
+        lastApplyUpdateResult = us.applyResult;
+      }
+      if (us.lastError && !preserveNativeHandoff) lastUpdateError = us.lastError;
       const strict = recomputeStrictUpdateState();
+      if (strict.stage === 'active') updateActivatedTarget = true;
       pendingUpdateRestart = strict.stage === 'pending_restart';
       syncPopoverByStrictStage(strict, { liveInjected: Boolean(lastApplyUpdateResult?.liveInjected) });
       syncHostSettingsUi();

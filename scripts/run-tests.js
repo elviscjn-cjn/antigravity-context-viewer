@@ -211,7 +211,8 @@ const TEST_FILES = [
   'tests/meter-native-typography-and-always-sidebar-full.test.js',
   'tests/meter-range-sliders-and-nav-motion.test.js',
   'tests/meter-popover-header-no-overlap.test.js',
-  'tests/meter-cloudcode-proxy-rebind.test.js'
+  'tests/meter-cloudcode-proxy-rebind.test.js',
+  'tests/meter-native-update-hotreload-stage.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
