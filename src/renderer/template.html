@@ -2949,8 +2949,8 @@
   <div class="pop-det" id="heat-pop-det"></div>
 </div>
 
-<!-- 弹出式面板 3: 模型额度看板 (#panel-quota · 纯平十阶双池四行看板) -->
-<section id="panel-quota" class="ag-panel ag-panel-flex" hidden aria-label="模型额度看板" data-i18n-aria="quota.panel.aria">
+<!-- 弹出式面板 3: 模型额度看板 (#panel-quota · 纯平十阶双池四行独立悬浮窗口) -->
+<section id="panel-quota" class="ag-panel ag-panel-flex" data-floating-window="true" hidden aria-label="模型额度看板" data-i18n-aria="quota.panel.aria">
   <div class="panel-header-bar">
     <div class="panel-title">
       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3030,6 +3030,7 @@
       <div id="quota-main-board" class="quota-board" data-color-mode="uniform"></div>
     </div>
   </div>
+  <div id="quota-win-resize-handle" class="ag-quota-win-resizer" data-testid="quota-win-resize-handle" aria-hidden="true"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M10.5 3.5L3.5 10.5M10.5 7.5L7.5 10.5"/></svg></div>
 </section>
 
 <!-- 输入栏紧凑状态条 (Composer Status Bar) 与 5 行悬停/固定详情卡 -->

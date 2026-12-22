@@ -4732,16 +4732,21 @@ test('PR #13 & PR #21: 弹窗动态锚点定位、首帧显示前预设坐标、
     assert.equal(h.elements.get('panel-tokens').style.left, `${1048 - 730}px`);
 
     h.elements.get('badge-quota').trigger('click', { detail: 0 });
-    assert.equal(h.elements.get('panel-quota').style.left, `${1104 - 460}px`);
+    assert.equal(h.elements.get('panel-quota').getAttribute('data-floating-window'), 'true');
+    assert.equal(h.elements.get('panel-quota').style.position, 'fixed');
+    assert.equal(h.elements.get('panel-quota').style.left, `${Math.round((1280 - 640) / 2)}px`);
 
-    // 溢出入口打开 tokens / quota 时必须对齐 badge-overflow 而非隐藏按钮
+    // 独立悬浮的 #panel-quota 打开时不误关 #panel-tokens；收起 #panel-tokens 后由溢出入口重新打开须对齐 badge-overflow，quota 仍保持居中独立悬浮窗
+    assert.equal(h.elements.get('panel-tokens').hidden, false);
+    h.elements.get('close-tokens').click();
+    assert.equal(h.elements.get('panel-tokens').hidden, true);
     h.elements.get('badge-overflow').click();
     assert.equal(h.elements.get('overflow-menu').hidden, false);
     assert.equal(h.elements.get('overflow-menu').style.left, `${1136 - 220}px`);
     h.elements.get('overflow-tokens-btn').click();
     assert.equal(h.elements.get('panel-tokens').style.left, `${1136 - 730}px`);
     h.elements.get('overflow-quota-btn').click();
-    assert.equal(h.elements.get('panel-quota').style.left, `${1136 - 460}px`);
+    assert.equal(h.elements.get('panel-quota').style.left, `${Math.round((1280 - 640) / 2)}px`);
 
     // 窄屏越界钳位
     h.sandbox.window.innerWidth = 600;
@@ -8693,9 +8698,9 @@ test('v0.9.0-beta.1 顶栏圆形入口悬停面板切换、不关闭右栏/重�
     om.trigger('mouseenter');
     assert.equal(om.hidden, false, '鼠标跨越间隙进入选择器时必须保持展开');
 
-    // 在选择器中切到上下文详情 -> 直接原地替换且保留 aux 停靠与当前会话
+    // 在选择器中切到上下文详情 -> 右侧栏展开上下文详情，同时独立悬浮的 #panel-quota 保持常驻不误关
     h.elements.get('overflow-context-detail-btn').click();
-    assert.equal(h.elements.get('panel-quota').hidden, true);
+    assert.equal(h.elements.get('panel-quota').hidden, false);
     assert.equal(h.elements.get('panel').hidden, false);
     assert.equal(api.getAuxDockStateForTest().actualDock, 'aux');
     assert.equal(api.getConversationScopeStateForTest().activeRoute, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
@@ -10878,12 +10883,17 @@ test('额度看板切换隐藏后保留内部滚动位置（PR #81）', () => {
     api.showPanelForTest('quota');
     const quotaBody = h.elements.get('view-quota');
     quotaBody.scrollTop = 640;
+    // 打开主面板不会误关独立悬浮的额度看板；显式关闭额度看板再重开时须保留滚动位置
     api.showPanelForTest('context');
+    assert.equal(h.elements.get('panel-quota').hidden, false);
+    assert.equal(h.elements.get('panel').hidden, false);
+    api.showQuotaPanelForTest(false);
+    assert.equal(h.elements.get('panel-quota').hidden, true);
     quotaBody.scrollTop = 0; // 模拟浏览器在隐藏/重排时将滚动位置归零
     api.showPanelForTest('quota');
     assert.equal(quotaBody.scrollTop, 640);
     assert.equal(h.elements.get('panel-quota').hidden, false);
-    assert.equal(h.elements.get('panel').hidden, true);
+    assert.equal(h.elements.get('panel').hidden, false);
   } finally {
     h.sandbox.__AGContextMeter.dispose();
   }

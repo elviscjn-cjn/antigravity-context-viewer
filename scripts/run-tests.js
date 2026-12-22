@@ -217,7 +217,8 @@ const TEST_FILES = [
   'tests/meter-compact-switch-close-aux-and-zero-blue.test.js',
   'tests/meter-unified-checkbox-and-composer-ui.test.js',
   'tests/meter-fourviews-pillbar-no-ghost-scroll.test.js',
-  'tests/meter-real-quota-pipeline-and-refresh-btn.test.js'
+  'tests/meter-real-quota-pipeline-and-refresh-btn.test.js',
+  'tests/meter-quota-floating-window-and-flush-popover.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
