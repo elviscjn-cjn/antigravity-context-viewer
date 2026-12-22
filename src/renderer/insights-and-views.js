@@ -19,6 +19,8 @@
   const SIDEBAR_INSIGHTS_BTN_ID = 'ag-sidebar-insights-btn';
   const INSIGHTS_FULLPAGE_ID = 'ag-context-insights-page';
   const PROFILE_HOME_PAGE_ID = 'ag-profile-home-page';
+  const COMMUNITY_FULLPAGE_ID = 'ag-community-lounge-page';
+  const STANDALONE_TITLEBAR_MASK_ID = 'ag-standalone-titlebar-mask';
   const FULLPAGE_Z_INDEX = 20;
   const SESSION_VIEW_KEYS = Object.freeze(['chat', 'trace', 'context', 'squad']);
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
@@ -3287,6 +3289,70 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus-visible { outline: none; box-shadow: none; border-color: var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.24))); }
     /* 个人用量主页与详细上下文页都只保留页面自身操作，不显示会话顶栏胶囊；使用 html[data-om-fullpage-active="true"] 避免在 body 上触发全文档样式失效。 */
     html[data-om-fullpage-active="true"] #ag-om-main-capsule-host { display: none !important; }
+    /* 独立页面（上下文汇总 / 个人主页 / 社区讨论）激活时，建立全方位隔离屏障，彻底隐藏所有会话级浮层、80%圆球、底部状态栏、顶栏控件与右侧精简栏 */
+    html[data-om-fullpage-active="true"] #ag-context-meter-radial-host,
+    html[data-om-fullpage-active="true"] #ctx-radial-orb,
+    html[data-om-fullpage-active="true"] [data-ag-radial-top-layer],
+    html[data-om-fullpage-active="true"] #ag-context-meter:not([data-settings-modal-open="true"]),
+    html[data-om-fullpage-active="true"] #composer-status-bar,
+    html[data-om-fullpage-active="true"] .ag-csb-pane-clone,
+    html[data-om-fullpage-active="true"] #ag-composer-status-bar,
+    html[data-om-fullpage-active="true"] #ag-composer-status-bar-host,
+    html[data-om-fullpage-active="true"] [data-ag-composer-status-bar],
+    html[data-om-fullpage-active="true"] #ag-classic-topbar-strip-host,
+    html[data-om-fullpage-active="true"] #ag-compact-topbar-strip-host,
+    html[data-om-fullpage-active="true"] #ag-om-main-capsule-host,
+    html[data-om-fullpage-active="true"] #ag-session-status-pill-host,
+    html[data-om-fullpage-active="true"] #ag-topbar-ws-controls,
+    html[data-om-fullpage-active="true"] #ag-om-session-tabs,
+    html[data-om-fullpage-active="true"] #ag-om-session-tabs-host,
+    html[data-om-fullpage-active="true"] #ag-om-session-tabs-root,
+    html[data-om-fullpage-active="true"] [data-om-session-views-stage],
+    html[data-om-fullpage-active="true"] #ag-overview-mode-toggle-btn,
+    html[data-om-fullpage-active="true"] #ag-compact-right-pane-root {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    /* 独立页面激活时隐藏宿主旧会话顶栏工具区（面包屑、打开 IDE、分栏、Context Viewer 会话标签） */
+    html[data-om-fullpage-active="true"] [class*="@container/titlebar"],
+    html[data-om-fullpage-active="true"] [data-testid="pane-titlebar-toolbar"] {
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    /* 独立页原生顶栏遮罩带：仅覆写中间旧会话顶栏，保留左上全局按钮与右上窗口控制按钮，保持原生可拖拽 */
+    #${STANDALONE_TITLEBAR_MASK_ID} {
+      position: fixed !important;
+      top: 0 !important;
+      z-index: 41 !important;
+      box-sizing: border-box !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      pointer-events: auto !important;
+      -webkit-app-region: drag !important;
+      app-region: drag !important;
+      user-select: none !important;
+    }
+    #${STANDALONE_TITLEBAR_MASK_ID}[hidden] {
+      display: none !important;
+    }
+    /* 独立页面激活时彻底压灭左侧栏旧会话项选中背景，保证仅当前独立页导航项高亮 */
+    html[data-om-fullpage-active="true"] aside [data-session-id],
+    html[data-om-fullpage-active="true"] aside [data-cascade-id],
+    html[data-om-fullpage-active="true"] aside [data-testid*="conversation"],
+    html[data-om-fullpage-active="true"] aside a[href*="/c/"],
+    html[data-om-fullpage-active="true"] [data-testid="left-sidebar"] [data-session-id],
+    html[data-om-fullpage-active="true"] [data-testid="left-sidebar"] [data-cascade-id],
+    html[data-om-fullpage-active="true"] [data-testid="left-sidebar"] [data-testid*="conversation"],
+    html[data-om-fullpage-active="true"] [data-testid="left-sidebar"] a[href*="/c/"],
+    html[data-om-fullpage-active="true"] .bg-sidebar [data-session-id],
+    html[data-om-fullpage-active="true"] .bg-sidebar [data-cascade-id],
+    html[data-om-fullpage-active="true"] .bg-sidebar [data-testid*="conversation"],
+    html[data-om-fullpage-active="true"] .bg-sidebar a[href*="/c/"] {
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+    }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select { height: 28px; padding: 0 7px; border-radius: 7px; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08)); background: var(--ag-ci-surface-2, #202024); color: var(--ag-ci-text, #f2f2f4); font-family: inherit; font-size: 10.5px; outline: none; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-wrap { position: relative; display: inline-flex; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-trigger {
@@ -5991,8 +6057,9 @@
       const cr = safeRect(contentHost);
       left = Math.max(0, Math.round(cr.left));
       top = Math.max(titleBarBottom, Math.round(cr.top));
-      right = vw > 0 ? Math.min(vw, Math.round(cr.right)) : Math.round(cr.right);
-      bottom = vh > 0 ? Math.min(vh, Math.round(cr.bottom)) : Math.round(cr.bottom);
+      // 独立页面完整接管右侧主区：直达窗口最右边界 vw 与最底边 vh，彻底覆盖旧会话底栏与右侧分屏辅助面板
+      right = vw > 0 ? vw : Math.round(cr.right);
+      bottom = vh > 0 ? vh : Math.round(cr.bottom);
       sidebarCollapsed = left < 80;
     } else {
       const sbNode = sidebarContainer || doc?.querySelector?.('aside, [data-testid="left-sidebar"], .bg-sidebar') || null;
@@ -6043,6 +6110,313 @@
       floatInsetLeft,
       hostEl: contentHost,
       source
+    };
+  }
+
+  /**
+   * 独立页原生顶栏遮罩带（#ag-standalone-titlebar-mask）幂等同步：
+   * - 供「上下文汇总」「个人主页」「社区讨论」三张左侧独立页面共享；
+   * - 仅遮盖顶栏中间旧会话面包屑与会话操作按钮（如打开 IDE、分栏、Context Viewer 标签页），
+   *   精确避让左上角全局工具按钮簇（A 菜单、侧栏开关、前进后退、全局搜索、深浅色三态胶囊）
+   *   与最右上角窗口控制按钮（最小化/最大化/关闭，兜底 140px）；
+   * - 实时采集宿主顶栏背景色与底边框，并保持 -webkit-app-region: drag 让用户可正常拖拽窗口。
+   */
+  function syncStandaloneTitlebarMask(doc, win, opts = {}) {
+    if (!doc) return { active: false, visible: false, maskEl: null };
+    const safeRect = (el) => {
+      if (!el || typeof el.getBoundingClientRect !== 'function') return null;
+      try {
+        const r = el.getBoundingClientRect();
+        if (!r || !Number.isFinite(r.left) || !Number.isFinite(r.top)) return null;
+        return r;
+      } catch {
+        return null;
+      }
+    };
+    const isNodeVisibleById = (id) => {
+      const n = doc.getElementById?.(id);
+      return Boolean(n && n.isConnected !== false && !n.hidden && n.style?.display !== 'none');
+    };
+    const active = typeof opts.active === 'boolean'
+      ? opts.active
+      : Boolean(
+        isNodeVisibleById(INSIGHTS_FULLPAGE_ID)
+        || isNodeVisibleById(PROFILE_HOME_PAGE_ID)
+        || isNodeVisibleById(COMMUNITY_FULLPAGE_ID)
+      );
+
+    const existing = doc.getElementById?.(STANDALONE_TITLEBAR_MASK_ID) || null;
+    if (!active) {
+      if (existing) {
+        existing.hidden = true;
+        if (existing.style) existing.style.setProperty('display', 'none', 'important');
+      }
+      return { active: false, visible: false, maskEl: existing };
+    }
+
+    ensureSidebarInsightsHostStyle(doc);
+    const sidebarContainer = opts.sidebarContainer
+      || doc.querySelector?.('aside, [data-testid="left-sidebar"], .bg-sidebar')
+      || null;
+    const rect = computeMainContentRect(doc, win, sidebarContainer);
+    const titleBarBottom = Math.max(0, Math.round(Number(rect?.titleBarBottom || 0)));
+    if (!(titleBarBottom > 0)) {
+      if (existing) {
+        existing.hidden = true;
+        if (existing.style) existing.style.setProperty('display', 'none', 'important');
+      }
+      return { active: true, visible: false, titleBarBottom: 0, maskEl: existing };
+    }
+
+    const vw = Math.max(0, Math.round(Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0));
+    const sbRect = safeRect(sidebarContainer);
+    const sidebarRight = (sbRect && sbRect.width >= 80 && sbRect.right > 0 && (vw === 0 || sbRect.right < vw - 160))
+      ? Math.round(sbRect.right)
+      : Math.max(0, Math.round(Number(rect?.left || 0)));
+
+    // 1. 动态测量左上角全局客户端工具簇最右侧按钮的 rect.right + 8（至少 >= sidebarRight）
+    let maxLeftToolRight = 0;
+    const isExpandedSidebar = sidebarRight >= 120;
+    const leftClusterLimitX = vw > 0
+      ? Math.min(Math.round(vw * 0.45), isExpandedSidebar ? sidebarRight + 64 : 320)
+      : (isExpandedSidebar ? sidebarRight + 64 : 320);
+    const isExcludedFromLeftTools = (node) => {
+      if (!node || typeof node.closest !== 'function') return false;
+      if (node.id === STANDALONE_TITLEBAR_MASK_ID) return true;
+      return Boolean(node.closest(
+        '[class*="@container/titlebar"], [data-testid="pane-titlebar-toolbar"], '
+        + '[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], '
+        + '[data-testid*="window-control"], [class*="window-controls"], '
+        + '#ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-topbar-ws-controls, #ag-om-session-tabs'
+      ));
+    };
+    const isExplicitGlobalLeftTool = (node) => {
+      if (!node) return false;
+      if (node.id === 'ag-theme-tri-switch-host') return true;
+      const tid = String(node.getAttribute?.('data-testid') || '').toLowerCase();
+      if (
+        tid === 'sidebar-toggle'
+        || tid === 'title-menu-bar-item'
+        || /nav-back|nav-forward|history-back|history-forward|global-search|command-palette|menu-button|app-menu/.test(tid)
+      ) {
+        return true;
+      }
+      const aria = String(node.getAttribute?.('aria-label') || node.getAttribute?.('title') || '').trim();
+      return /^(back|forward|search|menu|toggle sidebar|后退|前进|返回|搜索|全局搜索|菜单|切换侧边栏|切换侧面板)/i.test(aria);
+    };
+    const leftToolSelectors = [
+      '#ag-theme-tri-switch-host',
+      '[data-testid="title-menu-bar"] button',
+      '[data-testid="title-menu-bar"] [role="button"]',
+      '[data-testid="title-menu-bar"] [data-testid="title-menu-bar-item"]',
+      '[data-testid="sidebar-toggle"]',
+      '[data-testid*="nav-back"]',
+      '[data-testid*="nav-forward"]',
+      '[data-testid*="history-back"]',
+      '[data-testid*="history-forward"]',
+      '[data-testid*="global-search"]',
+      '[data-testid*="command-palette"]',
+      '[data-testid*="menu-button"]',
+      '[data-testid*="app-menu"]',
+      'button[aria-label*="Back" i]',
+      'button[aria-label*="Forward" i]',
+      'button[aria-label*="后退"]',
+      'button[aria-label*="前进"]',
+      'button[aria-label*="返回"]',
+      'button[aria-label*="Search" i]',
+      'button[aria-label*="搜索"]'
+    ];
+    let leftCandidates = [];
+    try {
+      if (typeof doc.querySelectorAll === 'function') {
+        leftCandidates = Array.from(doc.querySelectorAll(leftToolSelectors.join(',')) || []);
+      }
+    } catch {
+      leftCandidates = [];
+    }
+    for (const cand of leftCandidates) {
+      if (!cand || cand.hidden || cand.style?.display === 'none' || cand.style?.visibility === 'hidden') continue;
+      if (isExcludedFromLeftTools(cand)) continue;
+      const r = safeRect(cand);
+      if (!r || r.width <= 0 || r.height <= 0) continue;
+      if (r.top < -2 || r.top > titleBarBottom || r.bottom > titleBarBottom + 8) continue;
+      const isTriSwitch = cand.id === 'ag-theme-tri-switch-host';
+      if (!isTriSwitch && r.width > 240) continue;
+      if (vw > 0 && r.right >= vw - 140) continue;
+      if (!isTriSwitch) {
+        const genericLimitX = isExpandedSidebar ? sidebarRight + 24 : 280;
+        if (!isExplicitGlobalLeftTool(cand) && r.left >= genericLimitX) continue;
+        if (r.left > leftClusterLimitX) continue;
+      } else if (vw > 0 && r.left > Math.round(vw * 0.55)) {
+        continue;
+      }
+      maxLeftToolRight = Math.max(maxLeftToolRight, Math.round(r.right) + 8);
+    }
+    const maskLeft = Math.max(sidebarRight, maxLeftToolRight);
+
+    // 2. 动态测量最右上角窗口控制区（最小化 / 最大化 / 关闭）宽度，兜底 140px
+    let winControlsReserveRight = 0;
+    let minWinCtrlLeft = Number.POSITIVE_INFINITY;
+    const winCtrlSelectors = [
+      '[data-testid="custom-window-controls"]',
+      '[data-testid="window-controls-reserve"]',
+      '[data-testid*="window-control"]',
+      '[class*="window-controls"]'
+    ];
+    let winCtrlNodes = [];
+    try {
+      if (typeof doc.querySelectorAll === 'function') {
+        winCtrlNodes = Array.from(doc.querySelectorAll(winCtrlSelectors.join(',')) || []);
+      }
+    } catch {
+      winCtrlNodes = [];
+    }
+    for (const node of winCtrlNodes) {
+      if (!node || node.hidden || node.style?.display === 'none') continue;
+      const r = safeRect(node);
+      if (!r || r.width <= 0 || r.height <= 0) continue;
+      if (r.top > 12 || r.bottom > titleBarBottom + 8) continue;
+      if (vw > 0) {
+        if (r.right < vw - 180) continue;
+        if (r.left < minWinCtrlLeft) minWinCtrlLeft = r.left;
+      } else {
+        winControlsReserveRight = Math.max(winControlsReserveRight, Math.round(r.width));
+      }
+    }
+    if (!Number.isFinite(minWinCtrlLeft) && vw > 0 && typeof doc.querySelectorAll === 'function') {
+      try {
+        const topBtns = Array.from(doc.querySelectorAll('button, [role="button"]') || []);
+        for (const btn of topBtns) {
+          if (!btn || btn.hidden || btn.style?.display === 'none') continue;
+          if (btn.closest?.('[data-testid="pane-titlebar-toolbar"], [class*="@container/titlebar"]')) continue;
+          const r = safeRect(btn);
+          if (!r || r.width <= 0 || r.height <= 0) continue;
+          if (r.top > 12 || r.bottom > titleBarBottom + 8) continue;
+          if (r.right >= vw - 180 && r.left >= vw - 220) {
+            if (r.left < minWinCtrlLeft) minWinCtrlLeft = r.left;
+          }
+        }
+      } catch { }
+    }
+    if (vw > 0 && Number.isFinite(minWinCtrlLeft)) {
+      winControlsReserveRight = Math.max(0, Math.round(vw - minWinCtrlLeft));
+    }
+    if (!(winControlsReserveRight > 0)) {
+      winControlsReserveRight = 140;
+    }
+
+    if (vw > 0 && maskLeft + winControlsReserveRight >= vw) {
+      if (existing) {
+        existing.hidden = true;
+        if (existing.style) existing.style.setProperty('display', 'none', 'important');
+      }
+      return {
+        active: true,
+        visible: false,
+        left: maskLeft,
+        right: winControlsReserveRight,
+        height: titleBarBottom,
+        maskEl: existing
+      };
+    }
+
+    // 3. 实时采集宿主顶栏真实计算背景色与底边框（深浅色瞬时同步）
+    const isTransparentColor = (raw) => {
+      const s = String(raw || '').trim().toLowerCase();
+      if (!s || s === 'transparent') return true;
+      const rgbaMatch = s.match(/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)$/);
+      return Boolean(rgbaMatch && Number(rgbaMatch[1]) <= 0.01);
+    };
+    const isLightNow = (() => {
+      const meter = doc.getElementById?.('ag-context-meter');
+      const tone = meter?.getAttribute?.('data-panel-tone') || meter?.getAttribute?.('data-theme') || '';
+      if (tone === 'light' || tone === 'dark') return tone === 'light';
+      const attr = String(doc.documentElement?.getAttribute?.('data-theme') || doc.body?.getAttribute?.('data-theme') || '').toLowerCase();
+      if (attr === 'light' || attr === 'dark') return attr === 'light';
+      const cls = `${doc.documentElement?.className || ''} ${doc.body?.className || ''}`.toLowerCase();
+      if (/(^|\s)(light|theme-light|vscode-light)(\s|$)/.test(cls)) return true;
+      if (/(^|\s)(dark|theme-dark|vscode-dark)(\s|$)/.test(cls)) return false;
+      return false;
+    })();
+    let maskBg = isLightNow ? '#ffffff' : '#18181b';
+    let borderBottomCss = '';
+    try {
+      const bgProbe = [
+        rect?.titleBarEl,
+        doc.querySelector?.('[data-testid="title-menu-bar"]'),
+        doc.querySelector?.('.agy-shell > div.shrink-0'),
+        doc.querySelector?.('.agy-shell'),
+        doc.body,
+        doc.documentElement
+      ].filter(Boolean);
+      if (typeof win?.getComputedStyle === 'function') {
+        for (const node of bgProbe) {
+          const cs = win.getComputedStyle(node);
+          if (!borderBottomCss && cs?.borderBottomWidth && cs.borderBottomWidth !== '0px' && cs.borderBottomStyle && cs.borderBottomStyle !== 'none' && !isTransparentColor(cs.borderBottomColor)) {
+            borderBottomCss = `${cs.borderBottomWidth} ${cs.borderBottomStyle} ${cs.borderBottomColor}`;
+          }
+          if (cs?.backgroundColor && !isTransparentColor(cs.backgroundColor)) {
+            maskBg = cs.backgroundColor;
+            break;
+          }
+        }
+      }
+    } catch { }
+
+    // 4. 挂载并更新唯一 #ag-standalone-titlebar-mask 节点
+    let maskEl = existing;
+    const mountHost = doc.body || doc.documentElement;
+    if (!maskEl && mountHost && typeof doc.createElement === 'function') {
+      maskEl = doc.createElement('div');
+      maskEl.id = STANDALONE_TITLEBAR_MASK_ID;
+      maskEl.setAttribute('data-ag-standalone-titlebar-mask', 'true');
+      maskEl.setAttribute('data-ag-plugin-i18n', 'true');
+      maskEl.setAttribute('aria-hidden', 'true');
+      maskEl.classList?.add?.('ag-i18n-skip-editor-instance');
+      mountHost.appendChild(maskEl);
+    } else if (maskEl && mountHost && maskEl.parentElement !== mountHost) {
+      mountHost.appendChild(maskEl);
+    }
+    if (!maskEl) {
+      return { active: true, visible: false, left: maskLeft, right: winControlsReserveRight, height: titleBarBottom, maskEl: null };
+    }
+    // 清理可能出现的重复节点
+    try {
+      if (typeof doc.querySelectorAll === 'function') {
+        for (const dup of Array.from(doc.querySelectorAll(`#${STANDALONE_TITLEBAR_MASK_ID}`) || [])) {
+          if (dup && dup !== maskEl) dup.remove?.();
+        }
+      }
+    } catch { }
+
+    maskEl.hidden = false;
+    maskEl.setAttribute('data-mask-left', String(maskLeft));
+    maskEl.setAttribute('data-mask-right', String(winControlsReserveRight));
+    maskEl.setAttribute('data-mask-height', String(titleBarBottom));
+    maskEl.setAttribute('data-mask-theme', isLightNow ? 'light' : 'dark');
+    if (maskEl.style) {
+      maskEl.style.setProperty('position', 'fixed', 'important');
+      maskEl.style.setProperty('display', 'block', 'important');
+      maskEl.style.setProperty('top', '0px', 'important');
+      maskEl.style.setProperty('left', `${maskLeft}px`, 'important');
+      maskEl.style.setProperty('right', `${winControlsReserveRight}px`, 'important');
+      maskEl.style.setProperty('height', `${titleBarBottom}px`, 'important');
+      maskEl.style.setProperty('z-index', '41', 'important');
+      maskEl.style.setProperty('background', maskBg, 'important');
+      maskEl.style.setProperty('background-color', maskBg, 'important');
+      maskEl.style.setProperty('border-bottom', borderBottomCss || 'none', 'important');
+      maskEl.style.setProperty('-webkit-app-region', 'drag', 'important');
+      maskEl.style.setProperty('app-region', 'drag', 'important');
+    }
+
+    return {
+      active: true,
+      visible: true,
+      left: maskLeft,
+      right: winControlsReserveRight,
+      height: titleBarBottom,
+      background: maskBg,
+      maskEl
     };
   }
 
@@ -6356,6 +6730,17 @@
       if (profileActive && profileEl) {
         try { ensureOverlayHostPosition(profileEl); } catch { }
       }
+      try {
+        const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+        const anyStandaloneActive = Boolean(
+          pageCtrl.getState().active
+          || profileActive
+          || (clNode && clNode.isConnected !== false && !clNode.hidden)
+        );
+        if (anyStandaloneActive) {
+          syncStandaloneTitlebarMask(doc, win, { active: true, sidebarContainer: boundSidebarContainer });
+        }
+      } catch { }
     }
 
     function ensureLayoutObservers(rectSnapshot = null) {
@@ -6440,15 +6825,22 @@
     function muteOtherSidebarItems() {
       if (!boundSidebarContainer) return;
       boundSidebarContainer.setAttribute?.('data-ag-insights-active', 'true');
-      const items = Array.from(boundSidebarContainer.querySelectorAll?.('button, a, [role="button"], [role="listitem"]') || []);
+      const items = Array.from(boundSidebarContainer.querySelectorAll?.(
+        'button, a, [role="button"], [role="listitem"], [data-session-id], [data-cascade-id], [data-testid*="conversation"], a[href*="/c/"], .left-nav-item'
+      ) || []);
       for (const item of items) {
-        if (!item || item === sidebarBtnEl) continue;
+        if (!item || item === sidebarBtnEl || item.id === 'ag-sidebar-community-btn') continue;
         const hadAriaCurrent = item.getAttribute?.('aria-current');
         const hadAriaSelected = item.getAttribute?.('aria-selected');
         const hadDataActive = item.getAttribute?.('data-active');
-        const activeClasses = ['bg-sidebar-secondary', 'bg-sidebar-accent', 'bg-accent', 'active', 'is-active', 'selected']
+        const activeClasses = ['bg-sidebar-secondary', 'bg-sidebar-accent', 'bg-accent', 'bg-secondary', 'active', 'is-active', 'selected']
           .filter((c) => item.classList?.contains?.(c));
-        if (hadAriaCurrent === 'page' || hadAriaSelected === 'true' || hadDataActive === 'true' || activeClasses.length > 0) {
+        const isSessionItem = Boolean(
+          item.getAttribute?.('data-session-id') != null
+          || item.getAttribute?.('data-cascade-id') != null
+          || (String(item.tagName || '').toUpperCase() === 'A' && String(item.getAttribute?.('href') || '').includes('/c/'))
+        );
+        if (hadAriaCurrent === 'page' || hadAriaSelected === 'true' || hadDataActive === 'true' || activeClasses.length > 0 || isSessionItem) {
           item.setAttribute?.('data-ag-si-muted', 'true');
           if (hadAriaCurrent) item.setAttribute?.('data-ag-si-prev-current', hadAriaCurrent);
           if (hadAriaSelected) item.setAttribute?.('data-ag-si-prev-selected', hadAriaSelected);
@@ -6707,6 +7099,12 @@
             syncPageThemeAttribute(pg, light);
             try { ensureOverlayHostPosition(pg); } catch { }
           }
+          try {
+            const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+            if (pageCtrl.getState().active || profileActive || (clNode && clNode.isConnected !== false && !clNode.hidden)) {
+              syncStandaloneTitlebarMask(doc, win, { active: true, sidebarContainer: boundSidebarContainer });
+            }
+          } catch { }
         });
         pageThemeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
         if (doc.body) {
@@ -6723,17 +7121,30 @@
       ensurePageThemeObserver();
       try {
         const rect = computeMainContentRect(doc, win, boundSidebarContainer);
+        const vwNow = Math.max(0, Math.round(Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0));
+        const vhNow = Math.max(0, Math.round(Number(win?.innerHeight || doc?.documentElement?.clientHeight || 0) || 0));
         if (pg.style) {
           if (rect.width > 0 && rect.height > 0) {
             pg.style.setProperty('position', 'fixed', 'important');
             pg.style.setProperty('inset', 'auto', 'important');
             pg.style.setProperty('left', `${rect.left}px`, 'important');
             pg.style.setProperty('top', `${rect.top}px`, 'important');
-            pg.style.setProperty('width', `${rect.width}px`, 'important');
-            pg.style.setProperty('height', `${rect.height}px`, 'important');
-            pg.style.setProperty('max-width', `${rect.width}px`, 'important');
-            pg.style.setProperty('right', 'auto', 'important');
-            pg.style.setProperty('bottom', 'auto', 'important');
+            if (vwNow > 0) {
+              pg.style.setProperty('right', '0px', 'important');
+              pg.style.setProperty('width', 'auto', 'important');
+              pg.style.setProperty('max-width', 'none', 'important');
+            } else {
+              pg.style.setProperty('right', 'auto', 'important');
+              pg.style.setProperty('width', `${rect.width}px`, 'important');
+              pg.style.setProperty('max-width', `${rect.width}px`, 'important');
+            }
+            if (vhNow > 0) {
+              pg.style.setProperty('bottom', '0px', 'important');
+              pg.style.setProperty('height', 'auto', 'important');
+            } else {
+              pg.style.setProperty('bottom', '0px', 'important');
+              pg.style.setProperty('height', `${rect.height}px`, 'important');
+            }
             // 高于主内容区（z-0/20/30），低于 2.37.0 左上角侧栏切换浮动条（z-50）与顶层弹窗/账号菜单
             pg.style.setProperty('z-index', '40', 'important');
             pg.style.setProperty('--ag-si-left', `${rect.left}px`);
@@ -6744,8 +7155,8 @@
             pg.style.setProperty('inset', 'auto', 'important');
             pg.style.setProperty('left', `${rect.left}px`, 'important');
             pg.style.setProperty('top', `${rect.top}px`, 'important');
-            pg.style.setProperty('right', '0', 'important');
-            pg.style.setProperty('bottom', '0', 'important');
+            pg.style.setProperty('right', '0px', 'important');
+            pg.style.setProperty('bottom', '0px', 'important');
             pg.style.setProperty('width', 'auto', 'important');
             pg.style.setProperty('max-width', 'none', 'important');
             pg.style.setProperty('height', 'auto', 'important');
@@ -11572,13 +11983,21 @@
     }
 
     function syncFullpageActiveAttr() {
-      const active = Boolean(pageCtrl.getState().active || profileActive);
+      const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+      const communityActive = Boolean(clNode && clNode.isConnected !== false && !clNode.hidden);
+      const active = Boolean(pageCtrl.getState().active || profileActive || communityActive);
       const nextVal = active ? 'true' : 'false';
       try {
         const htmlEl = doc?.documentElement;
         if (htmlEl && htmlEl.getAttribute?.('data-om-fullpage-active') !== nextVal) {
           htmlEl.setAttribute?.('data-om-fullpage-active', nextVal);
         }
+      } catch { }
+      try {
+        syncStandaloneTitlebarMask(doc, win, {
+          active,
+          sidebarContainer: boundSidebarContainer
+        });
       } catch { }
       return active;
     }
@@ -12009,6 +12428,12 @@
       if (profileActive && profileEl) {
         try { ensureOverlayHostPosition(profileEl); } catch { }
       }
+      try {
+        const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+        if (pageCtrl.getState().active || profileActive || (clNode && clNode.isConnected !== false && !clNode.hidden)) {
+          syncStandaloneTitlebarMask(doc, win, { active: true, sidebarContainer: boundSidebarContainer });
+        }
+      } catch { }
     };
 
     function flushHiddenSync() {
@@ -12472,6 +12897,7 @@
       try { pageEl?.remove?.(); } catch { }
       try { profileEl?.remove?.(); } catch { }
       try { hoverTipEl?.remove?.(); } catch { }
+      try { syncStandaloneTitlebarMask(doc, win, { active: false }); } catch { }
       cancelHoverTipRaf();
       if (sashRafId) {
         try { win?.cancelAnimationFrame?.(sashRafId); } catch { }
@@ -13087,6 +13513,8 @@
     SIDEBAR_INSIGHTS_BTN_ID,
     INSIGHTS_FULLPAGE_ID,
     PROFILE_HOME_PAGE_ID,
+    COMMUNITY_FULLPAGE_ID,
+    STANDALONE_TITLEBAR_MASK_ID,
     FULLPAGE_Z_INDEX,
     SESSION_VIEW_KEYS,
     HEATMAP_METRIC_KEYS,
@@ -13098,6 +13526,7 @@
     findPrimaryLeftSidebarToggle: findPrimaryLeftSidebarToggleInHost,
     findSidebarInsightsAnchor,
     computeMainContentRect,
+    syncStandaloneTitlebarMask,
     syncSidebarInsightsButtonStyle,
     buildLeftToRightHeatmapModel,
     resolveUnifiedLedgerSnapshot,
