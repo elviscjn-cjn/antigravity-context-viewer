@@ -139,11 +139,28 @@
             continue;
           }
           const sameKnownReset = prevResetMs !== null && curResetMs !== null && Math.abs(prevResetMs - curResetMs) <= 60 * 1000;
+          const advancedReset = prevResetMs !== null && curResetMs !== null && curResetMs > prevResetMs + 60 * 1000;
           const rolloverLag = sameKnownReset && prevResetMs <= cur.ts && cur.ts <= prevResetMs + 300 * 1000;
           const resetPassedBetween = prevResetMs !== null && !rolloverLag && prevResetMs <= cur.ts
             && (!sameKnownReset || sameResetLargeJump);
           const sameWindow = !resetPassedBetween
             && (prevResetMs === null || curResetMs === null || sameKnownReset);
+          if (!sameWindow) {
+            const resetElapsedMs = resetPassedBetween && prevResetMs !== null
+              ? Math.max(0, cur.ts - prevResetMs)
+              : Math.max(0, cur.ts - prev.ts);
+            const transientResetZero = curFrac <= 1e-9
+              && prevFloor > 0.05
+              && resetElapsedMs <= 30 * 60 * 1000;
+            const stalePreResetBalance = advancedReset
+              && (cur.ts - prev.ts) <= 5 * 60 * 1000
+              && prevFloor < 1 - 1e-9
+              && curFrac <= prevFloor + 1e-9;
+            if (transientResetZero || stalePreResetBalance) {
+              // 跨重置过渡态清零帧或短间隔滞后旧余额帧：暂缓不污染游标低水位，等待新周期真实余额落地
+              continue;
+            }
+          }
           if (sameWindow) {
             if (cur.resetAtMs === null && prevResetMs !== null && prevResetMs > cur.ts) {
               cur.resetAtMs = prevResetMs;

@@ -251,3 +251,114 @@ test('6. v2 已打标但被混写污染的脏账本（2026-12-21 131.42%+47.23% 
     roCheck2.close();
   }
 });
+
+test('7. 跨重置后 1 分钟 expired && advanced 同时为真的滞后旧余额帧必须被拦截，且不吞掉低消耗旧周期新周期消费', () => {
+  const r1 = at(12, 0);
+  const r2 = at(12, 0, 28);
+  // Scenario A: expired && advanced both true at 12:01 (1 min past reset)
+  const seqA = [
+    makeSample(at(9, 0), 1.0, r1),
+    makeSample(at(11, 58), 0.55, r1),
+    makeSample(at(12, 1), 0.55, r2), // expired=true AND advanced=true, stale balance 0.55
+    makeSample(at(12, 3), 1.0, r2),
+    makeSample(at(15, 0), 0.75, r2)
+  ];
+  let curA = null;
+  const deltasA = [];
+  for (const s of seqA) {
+    const out = step(curA, s);
+    curA = out.nextCursor;
+    deltasA.push(...out.slotDeltas);
+  }
+  assert.equal(Number(deltasA.reduce((a, d) => a + d.deltaPp, 0).toFixed(4)), 70);
+  assert.equal(deltasA.filter(d => d.resetCrossed).length, 1);
+
+  // Scenario B: low-spend prior cycle (0.97) + stale 0.97 + 1.0 + 0.97 (3% + 3% = 6%, never swallowed to 3%)
+  const seqB = [
+    makeSample(at(9, 0), 1.0, r1),
+    makeSample(at(11, 58), 0.97, r1),
+    makeSample(at(12, 1), 0.97, r2),
+    makeSample(at(12, 3), 1.0, r2),
+    makeSample(at(14, 0), 0.97, r2)
+  ];
+  let curB = null;
+  const deltasB = [];
+  for (const s of seqB) {
+    const out = step(curB, s);
+    curB = out.nextCursor;
+    deltasB.push(...out.slotDeltas);
+  }
+  assert.equal(Number(deltasB.reduce((a, d) => a + d.deltaPp, 0).toFixed(4)), 6);
+
+  // Mirror verification in daily-usage-compare.js: stale 0.97 must not lock minFrac to 0.97
+  const ducState = { version: 1, accounts: {} };
+  applyQuotaSnapshot(ducState, makeSnap(at(9, 0), 1.0, r1));
+  applyQuotaSnapshot(ducState, makeSnap(at(11, 58), 0.97, r1));
+  applyQuotaSnapshot(ducState, makeSnap(at(12, 1), 0.97, r2)); // deferred stale balance
+  applyQuotaSnapshot(ducState, makeSnap(at(12, 3), 1.0, r2));  // clean anchor at 1.0
+  const postDrop = applyQuotaSnapshot(ducState, makeSnap(at(14, 0), 0.97, r2));
+  assert.equal(postDrop.length, 1);
+  assert.equal(Number(postDrop[0].pp.toFixed(4)), 3);
+});
+
+test('8. 瞬态清零后连续两帧 0.0 或跳过 1.0 直接采到 0.75 仍精确计费 70%，且真实烧光超 30m 仍准确计 100%', () => {
+  const r1 = at(12, 0);
+  const r2 = at(12, 0, 28);
+  // Two transient 0.0 frames followed by direct 0.75 landing (missed 1.0 frame)
+  const seqSkip = [
+    makeSample(at(9, 0), 1.0, r1),
+    makeSample(at(11, 55), 0.55, r1),
+    makeSample(at(12, 1), 0.0, r2),
+    makeSample(at(12, 2), 0.0, r2),
+    makeSample(at(12, 15), 0.75, r2)
+  ];
+  let cur = null;
+  const deltas = [];
+  for (const s of seqSkip) {
+    const out = step(cur, s);
+    cur = out.nextCursor;
+    deltas.push(...out.slotDeltas);
+  }
+  assert.equal(Number(deltas.reduce((a, d) => a + d.deltaPp, 0).toFixed(4)), 70);
+  assert.equal(deltas.filter(d => d.resetCrossed).length, 1);
+
+  // Genuine rapid 100% exhaustion persisted past 30m window is still accounted accurately
+  const seqBurn = [
+    makeSample(at(9, 0), 1.0, r1),
+    makeSample(at(11, 55), 0.55, r1),
+    makeSample(at(12, 1), 0.0, r2),
+    makeSample(at(12, 35), 0.0, r2)
+  ];
+  let curBurn = null;
+  const deltasBurn = [];
+  for (const s of seqBurn) {
+    const out = step(curBurn, s);
+    curBurn = out.nextCursor;
+    deltasBurn.push(...out.slotDeltas);
+  }
+  assert.equal(Number(deltasBurn.reduce((a, d) => a + d.deltaPp, 0).toFixed(4)), 145);
+});
+
+test('9. v3 写入水位线哨兵：外部老进程写入未超 100% 的静默污染行仍被精准捕获自愈', () => {
+  const opts = makeTempState();
+  const r1 = at(12, 0, 27);
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeSnap(at(8, 0), 1.0, r1), opts).ok, true);
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeSnap(at(10, 0), 0.90, r1), opts).ok, true);
+
+  const dbPath = storage.getPricingLedgerSqlitePath(opts.ledgerJsonPath);
+  const rw = new DatabaseSync(dbPath);
+  try {
+    // Rogue older process writes subtle +2pp inflation (< 5pp drop threshold, < 100pp) with a newer updated_at_ms
+    rw.prepare(`UPDATE quota_slot_ledger SET consumed_pp=12.0, updated_at_ms=? WHERE day_ymd=? AND slot_idx=1`)
+      .run(at(10, 5), DAY);
+  } finally {
+    rw.close();
+  }
+  const ro = ledger.queryQuotaPeriodSummary({ ...opts, accountScopeKey: ACCOUNT, startDayYmd: DAY, endDayYmd: DAY });
+  assert.equal(Number(ro.byPool[POOL].dailyMap[DAY].totalPp.toFixed(2)), 10, '越过 v3 水位线的静默污染行必须由只读哨兵自愈');
+
+  // Next write heals disk and advances watermark cleanly
+  assert.equal(ledger.ingestHostQuotaSnapshotToLedger(makeSnap(at(11, 0), 0.85, r1), opts).ok, true);
+  const ro2 = ledger.queryQuotaPeriodSummary({ ...opts, accountScopeKey: ACCOUNT, startDayYmd: DAY, endDayYmd: DAY });
+  assert.equal(Number(ro2.byPool[POOL].dailyMap[DAY].totalPp.toFixed(2)), 15);
+});
