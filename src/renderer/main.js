@@ -5330,14 +5330,16 @@
 
     let collapsedEmptyAux = false;
     const withinOpeningGuard = compactOpeningOverviewGuardUntil > 0 && Date.now() < compactOpeningOverviewGuardUntil;
+    const recentlyClickedAuxClose = lastCompactAuxCloseClickAtMs > 0 && (Date.now() - lastCompactAuxCloseClickAtMs) < 450;
     if (collapseEmptyAux && !withinOpeningGuard) {
       cachedNativeAuxSidebarAt = 0;
       const openAux = findOpenNativeAuxSidebarOnly();
       if (openAux && isOpenNativeAuxEmptyVoidShell(openAux)) {
         const auxRoot = openAux.closest?.('[data-side-panel-open="true"], [data-aux-pane-open="true"], [data-testid="aux-pane-split"], [data-aux-pane-focus-scope="true"]') || openAux;
-        const toggleBtn = findHostSidePanelToggleButton(null, { wantOpen: false });
+        const toggleBtn = recentlyClickedAuxClose ? null : findHostSidePanelToggleButton(null, { wantOpen: false });
         if (toggleBtn && typeof toggleBtn.click === 'function') {
           lastExplicitSidePanelToggleAtMs = Date.now();
+          lastCompactAuxCloseClickAtMs = Date.now();
           isSyntheticSidePanelSyncClick = true;
           try {
             toggleBtn.click();
@@ -6148,6 +6150,7 @@
         const visibleModern = modernCandidates.filter(node => {
           if (!node || node.id === PINNED_AUX_DOCK_ID || node.getAttribute?.('data-ag-ws-owned') === 'true') return false;
           if (isChatWorkspacePaneNotAux(node)) return false;
+          if (node.matches?.('[data-testid="overview-panel"]') || node.closest?.('[data-testid="overview-panel"]')) return false;
           try {
             const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(node) : null;
             if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
@@ -6171,7 +6174,7 @@
       if (typeof document?.querySelector !== 'function') return finishAuxLookup(null);
       // 2. 兼容旧版宿主与单元测 DOM ([data-aux-pane-focus-scope="true"])
       const auxScope = document.querySelector('[data-aux-pane-focus-scope="true"]');
-      if (auxScope && auxScope.id !== PINNED_AUX_DOCK_ID && auxScope.getAttribute?.('data-ag-ws-owned') !== 'true' && !isChatWorkspacePaneNotAux(auxScope)) {
+      if (auxScope && auxScope.id !== PINNED_AUX_DOCK_ID && auxScope.getAttribute?.('data-ag-ws-owned') !== 'true' && !isChatWorkspacePaneNotAux(auxScope) && !auxScope.matches?.('[data-testid="overview-panel"]') && !auxScope.closest?.('[data-testid="overview-panel"]')) {
         if (typeof auxScope.getBoundingClientRect === 'function') {
           const rect = auxScope.getBoundingClientRect();
           const hasBox = rect && (Number(rect.height) > 0 || Number(rect.top) > 0 || Number(rect.left) > 0);
@@ -6187,7 +6190,7 @@
       const legacy = document.querySelector(
         '[data-testid="aux-sidebar"], [data-testid="right-sidebar"], [id="workbench.parts.auxiliarybar"], .auxiliary-bar, .part.auxiliarybar'
       );
-      if (legacy && (legacy.id === PINNED_AUX_DOCK_ID || legacy.getAttribute?.('data-ag-ws-owned') === 'true' || isChatWorkspacePaneNotAux(legacy))) return finishAuxLookup(null);
+      if (legacy && (legacy.id === PINNED_AUX_DOCK_ID || legacy.getAttribute?.('data-ag-ws-owned') === 'true' || isChatWorkspacePaneNotAux(legacy) || legacy.matches?.('[data-testid="overview-panel"]') || legacy.closest?.('[data-testid="overview-panel"]'))) return finishAuxLookup(null);
       if (legacy && typeof legacy.getBoundingClientRect === 'function') {
         const lr = legacy.getBoundingClientRect();
         const hasBox = lr && (Number(lr.height) > 0 || Number(lr.top) > 0 || Number(lr.left) > 0);
@@ -53038,41 +53041,506 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }, Math.min(Math.max(16, Number(maxMs) || 120), 120));
   }
 
-  function revealCompactOverviewPaneIfClosed() {
-    const cpApi = globalThis.__AGCompactRightPane;
-    const isOverviewVisibleNow = () => {
-      const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
-      return Boolean(ovPanel && typeof ovPanel.getBoundingClientRect === 'function' && ovPanel.getBoundingClientRect().width > 20);
-    };
-    let clickedOverviewToggle = false;
-    const ensureOverviewOpenAndMounted = () => {
-      if (displayMode !== 'compact' || compactFullOverlayOpen || state.disposed) return false;
-      clearResidualAuxPanelOcclusion();
-      const st = compactRightPaneCtrl?.getState?.();
-      const ovOpen = isOverviewVisibleNow();
-      if (!ovOpen && !clickedOverviewToggle) {
+  var compactOverviewRevealTimers = [];
+  var compactOverviewRevealRafId = null;
+  var compactOverviewRevealObserver = null;
+  var lastCompactAuxCloseClickAtMs = 0;
+
+  function cancelPendingCompactOverviewReveal() {
+    if (compactOverviewRevealRafId != null) {
+      try {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(compactOverviewRevealRafId);
+        else clearTimeout(compactOverviewRevealRafId);
+      } catch { }
+      compactOverviewRevealRafId = null;
+    }
+    for (const tid of compactOverviewRevealTimers) {
+      try { clearTimeout(tid); } catch { }
+    }
+    compactOverviewRevealTimers = [];
+    if (compactOverviewRevealObserver) {
+      try { compactOverviewRevealObserver.disconnect(); } catch { }
+      compactOverviewRevealObserver = null;
+    }
+  }
+  activeDisposers.add(cancelPendingCompactOverviewReveal);
+  earlyDisposeHooks.push(cancelPendingCompactOverviewReveal);
+
+  function isOverviewPanelOrContainsVisibleOverview(node) {
+    if (!node) return false;
+    try {
+      if (node.matches?.('[data-testid="overview-panel"]') || node.closest?.('[data-testid="overview-panel"]')) {
+        return true;
+      }
+      const ov = node.querySelector?.('[data-testid="overview-panel"]');
+      if (ov && !ov.hidden) {
+        const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(ov) : null;
+        if (!cs || (cs.display !== 'none' && cs.visibility !== 'hidden')) {
+          const r = typeof ov.getBoundingClientRect === 'function' ? ov.getBoundingClientRect() : null;
+          if (!r || Number(r.width) > 20 || Number(r.height) > 20) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  function hasRealActiveNativeAuxContent(auxRoot) {
+    if (!auxRoot || !auxRoot.isConnected) return false;
+    try {
+      const isVisibleNode = (n) => {
+        if (!n || n === host || n.hidden || n.closest?.('[hidden]')) return false;
+        if (n.getAttribute?.('data-ag-ws-owned') === 'true' || n.closest?.('[data-ag-ws-owned="true"]')) return false;
         try {
-          const ovToggle = cpApi?.findOverviewToggleButton?.(document) || document.querySelector?.('[data-testid="toggle-overview-panel"]');
-          if (ovToggle && typeof ovToggle.click === 'function') {
-            compactOverviewOpenedByModeSwitch = true;
-            clickedOverviewToggle = true;
-            ovToggle.click();
+          const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(n) : null;
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+        } catch { }
+        try {
+          const r = typeof n.getBoundingClientRect === 'function' ? n.getBoundingClientRect() : null;
+          if (r && Number(r.width) === 0 && Number(r.height) === 0) return false;
+        } catch { }
+        return true;
+      };
+      const activeNodes = Array.from(auxRoot.querySelectorAll?.(
+        'webview, iframe, [data-testid*="terminal" i], .xterm, [data-testid*="browser-webview" i]'
+      ) || []);
+      return activeNodes.some(isVisibleNode);
+    } catch {
+      return false;
+    }
+  }
+
+  function clearPluginAuxInlineStylesAndAttrs(openAux = null) {
+    try {
+      const targets = new Set();
+      const addNodeAndShells = (node) => {
+        if (!node || node === document.body || node === document.documentElement) return;
+        if (isChatWorkspacePaneNotAux(node) || isOverviewPanelOrContainsVisibleOverview(node)) return;
+        targets.add(node);
+        const outer = node.closest?.('[data-side-panel-open], [data-aux-pane-open], [data-testid="aux-pane-split"], [data-aux-pane-focus-scope]');
+        if (outer && outer !== document.body && outer !== document.documentElement && !isChatWorkspacePaneNotAux(outer) && !isOverviewPanelOrContainsVisibleOverview(outer)) {
+          targets.add(outer);
+        }
+        const parentEl = (outer || node).parentElement;
+        if (parentEl && parentEl !== document.body && parentEl !== document.documentElement && !isChatWorkspacePaneNotAux(parentEl) && !isOverviewPanelOrContainsVisibleOverview(parentEl)) {
+          // 父级分栏容器仅清除插件写下的 gridTemplateColumns 与 data-ag-aux-* 属性
+          try {
+            if (parentEl.hasAttribute?.('data-ag-ws-orig-gcols')) {
+              if (parentEl.style) parentEl.style.gridTemplateColumns = parentEl.getAttribute('data-ag-ws-orig-gcols') || '';
+              parentEl.removeAttribute('data-ag-ws-orig-gcols');
+            } else if (parentEl.hasAttribute?.('data-ag-aux-orig-gcols')) {
+              if (parentEl.style) parentEl.style.gridTemplateColumns = parentEl.getAttribute('data-ag-aux-orig-gcols') || '';
+              parentEl.removeAttribute('data-ag-aux-orig-gcols');
+            }
+            for (const attr of Array.from(parentEl.attributes || [])) {
+              if (attr && String(attr.name || '').startsWith('data-ag-aux-')) {
+                parentEl.removeAttribute(attr.name);
+              }
+            }
+          } catch { }
+        }
+      };
+
+      if (openAux) addNodeAndShells(openAux);
+      if (lastSeenNativeAuxEl) addNodeAndShells(lastSeenNativeAuxEl);
+      if (typeof document?.querySelectorAll === 'function') {
+        for (const elNode of Array.from(document.querySelectorAll('[data-ag-aux-sized], [data-ag-aux-styled], [data-ag-aux-tripane], [data-ag-aux-split-single], [data-ag-aux-meter-host], [data-ag-aux-body-hosted], [data-ag-aux-host-hidden], [data-ag-aux-native-occluded]') || [])) {
+          addNodeAndShells(elNode);
+        }
+      }
+
+      for (const node of targets) {
+        try {
+          if (node.style) {
+            node.style.width = '';
+            node.style.minWidth = '';
+            node.style.maxWidth = '';
+            node.style.flex = '';
+            node.style.flexBasis = '';
+            node.style.flexGrow = '';
+            node.style.flexShrink = '';
+            node.style.gridTemplateColumns = '';
+          }
+          for (const attr of Array.from(node.attributes || [])) {
+            if (attr && String(attr.name || '').startsWith('data-ag-aux-')) {
+              node.removeAttribute(attr.name);
+            }
           }
         } catch { }
       }
-      const ovOpenAfter = isOverviewVisibleNow();
-      if (!st?.mounted || !ovOpenAfter) {
-        try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
-      }
-      return ovOpenAfter;
-    };
-    const alreadyVisible = ensureOverviewOpenAndMounted();
-    if (!alreadyVisible && clickedOverviewToggle) {
-      void waitForDomConditionOnce(isOverviewVisibleNow, 90, ['data-testid', 'hidden', 'style', 'class']).then((appeared) => {
-        if (appeared && displayMode === 'compact' && !compactFullOverlayOpen && !state.disposed) {
-          try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+    } catch { }
+  }
+
+  function collapseResidualEmptyAuxShellForCompact(auxRoot) {
+    try {
+      if (!auxRoot || !auxRoot.isConnected) return false;
+      if (auxRoot === document.body || auxRoot === document.documentElement) return false;
+      if (isChatWorkspacePaneNotAux(auxRoot) || isOverviewPanelOrContainsVisibleOverview(auxRoot)) return false;
+      if (hasRealActiveNativeAuxContent(auxRoot)) return false;
+      const rect = typeof auxRoot.getBoundingClientRect === 'function' ? auxRoot.getBoundingClientRect() : null;
+      const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(auxRoot) : null;
+      const alreadyCollapsed = Boolean(
+        (cs && cs.display === 'none')
+        || (rect && Number(rect.width) <= 2)
+      );
+      if (alreadyCollapsed) return false;
+      if (auxRoot.getAttribute?.('data-ag-compact-collapsed-empty-aux') !== 'true') {
+        auxRoot.setAttribute?.('data-ag-compact-collapsed-empty-aux', 'true');
+        if (auxRoot.style) {
+          auxRoot.setAttribute?.('data-ag-compact-aux-prev-display', auxRoot.style.display || '');
+          auxRoot.setAttribute?.('data-ag-compact-aux-prev-width', auxRoot.style.width || '');
+          auxRoot.setAttribute?.('data-ag-compact-aux-prev-minwidth', auxRoot.style.minWidth || '');
+          auxRoot.setAttribute?.('data-ag-compact-aux-prev-maxwidth', auxRoot.style.maxWidth || '');
+          auxRoot.setAttribute?.('data-ag-compact-aux-prev-flex', auxRoot.style.flex || '');
+          auxRoot.setAttribute?.('data-ag-compact-aux-prev-overflow', auxRoot.style.overflow || '');
         }
+      }
+      if (auxRoot.style) {
+        auxRoot.style.display = 'none';
+        auxRoot.style.width = '0px';
+        auxRoot.style.minWidth = '0px';
+        auxRoot.style.maxWidth = '0px';
+        auxRoot.style.flex = '0 0 0px';
+        auxRoot.style.overflow = 'hidden';
+      }
+      if (auxRoot.getAttribute?.('data-side-panel-open') === 'true') {
+        auxRoot.setAttribute('data-ag-compact-aux-prev-open-attr', 'data-side-panel-open');
+        auxRoot.setAttribute('data-side-panel-open', 'false');
+      } else if (auxRoot.getAttribute?.('data-aux-pane-open') === 'true') {
+        auxRoot.setAttribute('data-ag-compact-aux-prev-open-attr', 'data-aux-pane-open');
+        auxRoot.setAttribute('data-aux-pane-open', 'false');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function restoreCompactCollapsedEmptyAuxShells() {
+    try {
+      if (typeof document?.querySelectorAll !== 'function') return;
+      for (const node of Array.from(document.querySelectorAll('[data-ag-compact-collapsed-empty-aux="true"]') || [])) {
+        if (!node) continue;
+        if (node.style) {
+          node.style.display = node.getAttribute('data-ag-compact-aux-prev-display') || '';
+          node.style.width = node.getAttribute('data-ag-compact-aux-prev-width') || '';
+          node.style.minWidth = node.getAttribute('data-ag-compact-aux-prev-minwidth') || '';
+          node.style.maxWidth = node.getAttribute('data-ag-compact-aux-prev-maxwidth') || '';
+          node.style.flex = node.getAttribute('data-ag-compact-aux-prev-flex') || '';
+          node.style.overflow = node.getAttribute('data-ag-compact-aux-prev-overflow') || '';
+        }
+        const prevOpenAttr = node.getAttribute('data-ag-compact-aux-prev-open-attr');
+        if (prevOpenAttr) {
+          node.removeAttribute('data-ag-compact-aux-prev-open-attr');
+        }
+        node.removeAttribute('data-ag-compact-collapsed-empty-aux');
+        node.removeAttribute('data-ag-compact-aux-prev-display');
+        node.removeAttribute('data-ag-compact-aux-prev-width');
+        node.removeAttribute('data-ag-compact-aux-prev-minwidth');
+        node.removeAttribute('data-ag-compact-aux-prev-maxwidth');
+        node.removeAttribute('data-ag-compact-aux-prev-flex');
+        node.removeAttribute('data-ag-compact-aux-prev-overflow');
+      }
+    } catch { }
+  }
+
+  function findNativeAuxCloseButton(openAux, auxRoot = null) {
+    try {
+      const isPluginOrOverviewBtn = (btn) => {
+        if (!btn || btn === host) return true;
+        if (btn.id === 'ag-overview-mode-toggle-btn') return true;
+        if (btn.getAttribute?.('data-ag-ws-owned') === 'true') return true;
+        if (btn.closest?.('#ag-context-meter, [data-ag-ws-owned="true"], [data-testid="overview-panel"]')) return true;
+        const meta = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.getAttribute?.('data-testid') || ''}`;
+        if (/overview|概览|總覽|maximize|最大化|minimize|最小化/i.test(meta) && !/side\s*panel|aux/i.test(meta)) return true;
+        return false;
+      };
+
+      // 1. 优先顶栏处于展开态的 [data-testid="toggle-aux-sidebar"]
+      const topAuxToggle = document?.querySelector?.('[data-testid="toggle-aux-sidebar"]');
+      if (
+        topAuxToggle
+        && !isPluginOrOverviewBtn(topAuxToggle)
+        && isToggleButtonVisibleInDom(topAuxToggle)
+        && topAuxToggle.getAttribute?.('aria-expanded') !== 'false'
+      ) {
+        return topAuxToggle;
+      }
+
+      // 2. 次选宿主侧边栏关闭按钮查找器
+      const hostToggle = findHostSidePanelToggleButton(openAux, { wantOpen: false });
+      if (hostToggle && !isPluginOrOverviewBtn(hostToggle) && isToggleButtonVisibleInDom(hostToggle)) {
+        return hostToggle;
+      }
+
+      // 3. 查找 openAux / auxRoot 头部自身的原生关闭按钮
+      const scope = auxRoot || openAux;
+      if (scope && typeof scope.querySelectorAll === 'function') {
+        const closeCands = Array.from(scope.querySelectorAll(
+          'button[aria-label*="Close" i], button[aria-label*="关闭" i], button[aria-label*="關閉" i], button[title*="Close" i], button[title*="关闭" i], [data-testid*="close" i]'
+        ) || []).filter((btn) => {
+          if (!btn || isPluginOrOverviewBtn(btn)) return false;
+          if (!isToggleButtonVisibleInDom(btn)) return false;
+          // 优先排除单个非侧栏页签内部的 tab-close
+          const meta = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.getAttribute?.('data-testid') || ''} ${btn.className || ''}`;
+          if (/close\s*tab|关闭标签|关闭页签|tab-close/i.test(meta)) return false;
+          return true;
+        });
+        if (closeCands.length > 0) {
+          closeCands.sort((a, b) => (Number(b.getBoundingClientRect?.()?.right) || 0) - (Number(a.getBoundingClientRect?.()?.right) || 0));
+          return closeCands[0];
+        }
+      }
+    } catch { }
+    return null;
+  }
+
+  function closeAuxSidebarOnSwitchToCompact() {
+    cachedNativeAuxSidebarAt = 0;
+    auxGlobalSidePanelPin = 'closed';
+    pinnedAuxDockActive = false;
+    lastExplicitSidePanelToggleAtMs = Date.now();
+    clearSessionSwitchPinSyncTimers();
+    pendingSessionSwitchTargetPane = null;
+    pendingSessionSwitchPinSync = null;
+    clearForceKeepNativeAux();
+    removePinnedAuxFallbackDock();
+    restorePinnedAuxSqueezeTarget();
+
+    const openAuxBefore = findOpenNativeAuxSidebarOnly();
+    const validAuxBefore = (openAuxBefore && !isOverviewPanelOrContainsVisibleOverview(openAuxBefore))
+      ? openAuxBefore
+      : null;
+    const auxRootBefore = validAuxBefore
+      ? (validAuxBefore.closest?.('[data-side-panel-open="true"], [data-aux-pane-open="true"], [data-testid="aux-pane-split"], [data-aux-pane-focus-scope="true"]') || validAuxBefore)
+      : null;
+
+    try { exitHostSidePanelMaximizedIfNeeded?.(); } catch { }
+    try { nativeAuxTabCtrl?.unmount?.({ preserveHostHidden: true }); } catch { }
+    try { showPanel?.('none', { immediate: true }); } catch { }
+    try { removeTopbarWorkspaceControls?.(); } catch { }
+
+    try { restoreAllHostInlineLayoutStyles?.(null, { preserveNativeOcclusion: false }); } catch { }
+    clearResidualAuxPanelOcclusion();
+    clearPluginAuxInlineStylesAndAttrs(validAuxBefore || lastSeenNativeAuxEl);
+
+    let clickedCloseAux = false;
+    cachedNativeAuxSidebarAt = 0;
+    const openAuxNow = findOpenNativeAuxSidebarOnly();
+    const targetAux = (openAuxNow && !isOverviewPanelOrContainsVisibleOverview(openAuxNow))
+      ? openAuxNow
+      : (validAuxBefore && validAuxBefore.isConnected && !isOverviewPanelOrContainsVisibleOverview(validAuxBefore) ? validAuxBefore : null);
+    const targetRoot = targetAux
+      ? (targetAux.closest?.('[data-side-panel-open="true"], [data-aux-pane-open="true"], [data-testid="aux-pane-split"], [data-aux-pane-focus-scope="true"]') || targetAux)
+      : (auxRootBefore && auxRootBefore.isConnected && !isOverviewPanelOrContainsVisibleOverview(auxRootBefore) ? auxRootBefore : null);
+
+    if (targetAux && targetRoot && !isOverviewPanelOrContainsVisibleOverview(targetRoot)) {
+      const closeBtn = findNativeAuxCloseButton(targetAux, targetRoot);
+      if (closeBtn && typeof closeBtn.click === 'function') {
+        lastCompactAuxCloseClickAtMs = Date.now();
+        isSyntheticSidePanelSyncClick = true;
+        try {
+          closeBtn.click();
+          clickedCloseAux = true;
+        } catch { } finally {
+          isSyntheticSidePanelSyncClick = false;
+        }
+      }
+      clearPluginAuxInlineStylesAndAttrs(targetAux);
+      if (!clickedCloseAux && !hasRealActiveNativeAuxContent(targetRoot)) {
+        collapseResidualEmptyAuxShellForCompact(targetRoot);
+      }
+    }
+    cachedNativeAuxSidebarAt = 0;
+    return { clickedCloseAux, targetRoot };
+  }
+
+  function resolveOverviewToggleButtonForReveal() {
+    const cpApi = globalThis.__AGCompactRightPane;
+    try {
+      const direct = cpApi?.findOverviewToggleButton?.(document);
+      if (direct && typeof direct.click === 'function') return direct;
+    } catch { }
+    try {
+      const cachedRef = overviewModeToggleCtrl?.getMountedOverviewToggleEl?.();
+      if (cachedRef && cachedRef.isConnected && typeof cachedRef.click === 'function') return cachedRef;
+    } catch { }
+    try {
+      const modeToggleBtn = overviewModeToggleCtrl?.getButtonEl?.() || document.getElementById?.('ag-overview-mode-toggle-btn');
+      if (modeToggleBtn && modeToggleBtn.getAttribute?.('data-ag-mount-kind') === 'overview') {
+        const nextBtn = modeToggleBtn.nextElementSibling;
+        if (
+          nextBtn
+          && nextBtn.getAttribute?.('data-ag-ws-owned') !== 'true'
+          && !nextBtn.closest?.('#ag-context-meter, [data-ag-ws-owned="true"]')
+          && (String(nextBtn.tagName || '').toUpperCase() === 'BUTTON' || nextBtn.getAttribute?.('role') === 'button')
+          && typeof nextBtn.click === 'function'
+        ) {
+          return nextBtn;
+        }
+      }
+    } catch { }
+    try {
+      const fallback = document.querySelector?.('[data-testid="toggle-overview-panel"], [data-overview-panel-toggle], [data-testid="overview-panel-overview-toggle"]');
+      if (fallback && typeof fallback.click === 'function') return fallback;
+    } catch { }
+    return null;
+  }
+
+  function revealCompactOverviewPaneIfClosed(opts = {}) {
+    cancelPendingCompactOverviewReveal();
+    const closedAuxJustNow = Boolean(opts?.closedAuxJustNow);
+    const residualAuxRoot = opts?.residualAuxRoot || null;
+
+    const isOverviewVisibleNow = () => {
+      const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
+      if (!ovPanel || ovPanel.hidden) return false;
+      try {
+        const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(ovPanel) : null;
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      } catch { }
+      if (typeof ovPanel.getBoundingClientRect === 'function') {
+        const r = ovPanel.getBoundingClientRect();
+        return Boolean(r && Number(r.width) > 20 && Number(r.height) > 20);
+      }
+      return true;
+    };
+
+    const isCompactCardMountedInOverview = () => {
+      const st = compactRightPaneCtrl?.getState?.();
+      if (!st?.mounted) return false;
+      const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
+      const compactRoot = document.getElementById?.(globalThis.__AGCompactRightPane?.COMPACT_ROOT_ID || 'ag-compact-right-pane-root');
+      return Boolean(ovPanel && compactRoot && compactRoot.isConnected && !compactRoot.hidden && ovPanel.contains?.(compactRoot));
+    };
+
+    const isToggleAlreadyPressed = (btn) => Boolean(
+      btn && (
+        btn.getAttribute?.('aria-pressed') === 'true'
+        || btn.getAttribute?.('aria-expanded') === 'true'
+        || btn.getAttribute?.('data-state') === 'on'
+      )
+    );
+
+    const ensureNoResidualEmptyAux = () => {
+      if (!residualAuxRoot || !residualAuxRoot.isConnected) return;
+      if (isOverviewPanelOrContainsVisibleOverview(residualAuxRoot)) return;
+      if (!hasRealActiveNativeAuxContent(residualAuxRoot)) {
+        const collapsed = collapseResidualEmptyAuxShellForCompact(residualAuxRoot);
+        if (collapsed) {
+          const rows = Array.from(trackedWorkspaceRows || []);
+          try {
+            const wsRow = resolveWorkspaceRowForPinnedDock();
+            if (wsRow && !rows.includes(wsRow)) rows.push(wsRow);
+          } catch { }
+          ensureRestoredWorkspaceNoRightVoid(rows);
+        }
+      }
+    };
+
+    let clickCount = 0;
+    let retriedAfterSwallow = false;
+
+    const verifyAndRecover = ({ allowInitialClick = false, allowRetryClick = false, checkResidualAux = false } = {}) => {
+      if (displayMode !== 'compact' || compactFullOverlayOpen || state.disposed) {
+        cancelPendingCompactOverviewReveal();
+        return true;
+      }
+      if (checkResidualAux) ensureNoResidualEmptyAux();
+      clearResidualAuxPanelOcclusion();
+
+      let ovOpen = isOverviewVisibleNow();
+      if (!ovOpen) {
+        const ovToggle = resolveOverviewToggleButtonForReveal();
+        const shouldClickInitial = allowInitialClick && clickCount === 0;
+        const shouldClickRetry = allowRetryClick && !retriedAfterSwallow && (
+          clickCount === 0
+          || (!isToggleAlreadyPressed(ovToggle) && clickCount < 2)
+        );
+        if (ovToggle && (shouldClickInitial || shouldClickRetry)) {
+          try {
+            compactOverviewOpenedByModeSwitch = true;
+            if (clickCount > 0) retriedAfterSwallow = true;
+            clickCount += 1;
+            ovToggle.click();
+          } catch { }
+        }
+        ovOpen = isOverviewVisibleNow();
+      }
+
+      if (ovOpen && !isCompactCardMountedInOverview()) {
+        try { syncCompactRightPaneAndTopbar({ force: true, skipAutoOpenOverview: true }); } catch { }
+      } else if (!ovOpen && allowInitialClick && !compactRightPaneCtrl?.getState?.()?.mounted) {
+        try { syncCompactRightPaneAndTopbar({ force: true, skipAutoOpenOverview: true }); } catch { }
+      }
+
+      const fullyReady = isOverviewVisibleNow() && isCompactCardMountedInOverview();
+      if (fullyReady && (!checkResidualAux || !residualAuxRoot || !residualAuxRoot.isConnected || Number(residualAuxRoot.getBoundingClientRect?.()?.width || 0) <= 2)) {
+        cancelPendingCompactOverviewReveal();
+        return true;
+      }
+      return false;
+    };
+
+    const doneImmediately = verifyAndRecover({
+      allowInitialClick: true,
+      allowRetryClick: false,
+      checkResidualAux: !closedAuxJustNow
+    });
+    if (doneImmediately && !closedAuxJustNow) return;
+
+    const rootNode = document?.body || document?.documentElement;
+    if (typeof MutationObserver === 'function' && rootNode) {
+      try {
+        compactOverviewRevealObserver = new MutationObserver(() => {
+          if (state.disposed || displayMode !== 'compact' || compactFullOverlayOpen) {
+            cancelPendingCompactOverviewReveal();
+            return;
+          }
+          if (isOverviewVisibleNow()) {
+            if (!isCompactCardMountedInOverview()) {
+              try { syncCompactRightPaneAndTopbar({ force: true, skipAutoOpenOverview: true }); } catch { }
+            }
+            if (isOverviewVisibleNow() && isCompactCardMountedInOverview()) {
+              ensureNoResidualEmptyAux();
+              cancelPendingCompactOverviewReveal();
+            }
+          }
+        });
+        compactOverviewRevealObserver.observe(rootNode, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-testid', 'hidden', 'style', 'class', 'data-side-panel-open', 'data-aux-pane-open']
+        });
+      } catch {
+        compactOverviewRevealObserver = null;
+      }
+    }
+
+    const scheduleFrame = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : (cb) => setTimeout(cb, 16);
+    compactOverviewRevealRafId = scheduleFrame(() => {
+      compactOverviewRevealRafId = null;
+      verifyAndRecover({
+        allowInitialClick: true,
+        allowRetryClick: true,
+        checkResidualAux: true
       });
+    });
+
+    for (const delayMs of [60, 180, 360]) {
+      const tid = setTimeout(() => {
+        compactOverviewRevealTimers = compactOverviewRevealTimers.filter((x) => x !== tid);
+        const isLast = delayMs === 360;
+        verifyAndRecover({
+          allowInitialClick: true,
+          allowRetryClick: !retriedAfterSwallow,
+          checkResidualAux: true
+        });
+        if (isLast) cancelPendingCompactOverviewReveal();
+      }, delayMs);
+      compactOverviewRevealTimers.push(tid);
     }
   }
 
@@ -53108,17 +53576,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     cancelPendingFullModeNativeAuxAttach();
     cancelPendingFullModeAuxMount();
     cancelPendingFullModePostReveal();
+    cancelPendingCompactOverviewReveal();
     if (compactFullOverlayOpen) {
       closeCompactFullPanelOverlay();
     }
-    setDisplayMode('compact', { persist: true, asyncPersist: true });
-    revealCompactOverviewPaneIfClosed();
+    const modeRes = setDisplayMode('compact', {
+      persist: true,
+      asyncPersist: true,
+      deferCompactOverviewReveal: true
+    });
+    revealCompactOverviewPaneIfClosed({
+      closedAuxJustNow: Boolean(modeRes?.closedAuxInfo?.clickedCloseAux),
+      residualAuxRoot: modeRes?.closedAuxInfo?.targetRoot || null
+    });
   }
 
   function switchToFullModeAndReveal() {
     cancelPendingFullModeNativeAuxAttach();
     cancelPendingFullModeAuxMount();
     cancelPendingFullModePostReveal();
+    cancelPendingCompactOverviewReveal();
+    restoreCompactCollapsedEmptyAuxShells();
     try { compactRightPaneCtrl?.unmount?.(); } catch { }
     // 强制清零所有精简模式临时浮层标记，杜绝切入完整模式时产生覆盖主对话的浮动弹窗
     compactFullOverlayOpen = false;
@@ -53844,7 +54322,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const { ctxModel, qModel } = buildLiveCompactModels();
     if (!ctxModel || !qModel) return { active: true, mounted: false };
 
-    const rpRes = compactRightPaneCtrl?.render?.(ctxModel, qModel, { force: Boolean(opts.force) }) || { mounted: false };
+    const rpRes = compactRightPaneCtrl?.render?.(ctxModel, qModel, {
+      force: Boolean(opts.force),
+      skipAutoOpenOverview: Boolean(opts.skipAutoOpenOverview)
+    }) || { mounted: false };
     if (rpRes?.mounted) {
       const compactHost = compactRightPaneCtrl?.getHostElement?.() || document?.getElementById?.(globalThis.__AGCompactRightPane?.COMPACT_ROOT_ID || 'ag-compact-right-pane-root');
       if (compactHost) syncHostTypographyCssVars(compactHost);
@@ -53879,7 +54360,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       insightsHostCtrl?.syncMount?.(currentPanelLanguage);
     } catch { }
     if (displayMode === 'compact') {
-      try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+      try {
+        syncCompactRightPaneAndTopbar({
+          force: true,
+          skipAutoOpenOverview: Boolean(opts.skipAutoOpenOverview)
+        });
+      } catch { }
     } else {
       try {
         if (!isModeFeatureEnabled('topbarUsage', 'full')) {
@@ -54039,42 +54525,34 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof localStorage !== 'undefined') localStorage.setItem('ag_display_mode', next);
     } catch { }
 
+    let closedAuxInfo = null;
     if (next === 'compact') {
       cancelPendingFullModeNativeAuxAttach();
       cancelPendingFullModeAuxMount();
-      // 卸载完整面板前先通过原生辅助栏标签控制器正常关闭 Context Viewer 标签页与并排分栏，避免右侧辅助栏空壳残留死黑
-      const wasSplit = auxCoexistMode === 'split';
-      const nativeTabSt = nativeAuxTabCtrl?.getState?.() || null;
-      let closedViaNativeTab = false;
-      if (nativeAuxTabCtrl && (nativeTabSt?.active || nativeTabSt?.tabOpen || nativeTabSt?.hasStrip)) {
-        try {
-          nativeAuxTabCtrl.closeTab?.('switch-to-compact');
-          closedViaNativeTab = true;
-        } catch { }
+      cancelPendingFullModePostReveal();
+      const shouldForceCloseAux = changed || !opts.fromSettingsLoad;
+      if (shouldForceCloseAux) {
+        closedAuxInfo = closeAuxSidebarOnSwitchToCompact();
+      } else {
+        auxGlobalSidePanelPin = 'closed';
+        pinnedAuxDockActive = false;
+        clearForceKeepNativeAux();
+        removePinnedAuxFallbackDock();
+        restorePinnedAuxSqueezeTarget();
+        try { showPanel?.('none', { immediate: true }); } catch { }
+        try { nativeAuxTabCtrl?.unmount?.({ preserveHostHidden: true }); } catch { }
+        try { restoreAllHostInlineLayoutStyles?.(null, { preserveNativeOcclusion: false }); } catch { }
+        clearResidualAuxPanelOcclusion();
       }
-      if (wasSplit || (!closedViaNativeTab && (dockPosition === 'aux' || pinnedAuxDockActive || nativeAuxForceKeptOpen))) {
-        try { exitHostSidePanelMaximizedIfNeeded?.(); } catch { }
-        try {
-          const openAux = typeof findOpenNativeAuxSidebarOnly === 'function' ? findOpenNativeAuxSidebarOnly() : null;
-          const nativeInfoNow = window?.AGAuxQuickSwitch?.detectNativeAuxPanelStructure?.(openAux, document);
-          const hasOtherNativeTabs = Boolean(nativeInfoNow?.stripEl?.querySelectorAll?.('button[data-tab-id]:not([data-ag-ws-owned="true"]):not([data-tab-id="ag-aux-native-tab-context-meter"])')?.length);
-          if (!hasOtherNativeTabs) {
-            closeContextSidebarFromTurn?.();
-          }
-        } catch {
-          try { closeContextSidebarFromTurn?.(); } catch { }
-        }
-      }
-      try { showPanel?.('none', { immediate: true }); } catch { }
       try { unmountMainCapsule?.(); } catch { }
       try { unmountClassicTopbarStrip?.(); } catch { }
-      try { nativeAuxTabCtrl?.unmount?.({ preserveHostHidden: true }); } catch { }
-      try { restoreAllHostInlineLayoutStyles?.(null, { preserveNativeOcclusion: false }); } catch { }
-      clearResidualAuxPanelOcclusion();
-      cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux: true });
+      cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux: !closedAuxInfo?.clickedCloseAux });
       applyCompactSilentHostShell();
       try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
-      applyActiveModePresets({ skipRender: true });
+      applyActiveModePresets({
+        skipRender: true,
+        skipAutoOpenOverview: Boolean(opts.deferCompactOverviewReveal)
+      });
       try {
         renderTurnFooterStats?.();
         if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
@@ -54083,6 +54561,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } catch { }
       try { syncOverviewModeToggle(); } catch { }
     } else {
+      cancelPendingCompactOverviewReveal();
+      restoreCompactCollapsedEmptyAuxShells();
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
       try { compactTopbarCtrl?.unmount?.(); } catch { }
       if (compactFullOverlayOpen) closeCompactFullPanelOverlay();
@@ -54156,7 +54636,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         void saveSettingsPayloadBridge(persistPayload);
       }
     }
-    return { displayMode, changed };
+    return { displayMode, changed, closedAuxInfo };
   }
 
   // 精简模式下通过原生「插件 -> Context Meter 完整面板」共存弹出完整 12 卡片覆盖层（不破坏精简模式偏好）

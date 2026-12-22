@@ -27,7 +27,7 @@ const {
   const GLOBAL_TOAST_ID = 'ag-global-feedback-toast';
 
   // 用 :where() 将开关排除子句降为零权重，避免抬高全局 button:active 优先级覆盖组件自身的 transform 位移（采用链式 :not() 避免括号内逗号干扰选择器列表拆分）
-  const SWITCH_NOT_CLAUSE = ':where(:not([role="switch"]):not(.ag-ns-switch):not(.ctx-ext-switch):not(.ctx-switch):not(.toggle-switch):not(.ag-action-switch))';
+  const SWITCH_NOT_CLAUSE = ':where(:not([role="switch"]):not(.ag-ns-switch):not(.ctx-ext-switch):not(.ctx-switch):not(.toggle-switch):not(.ag-action-switch):not(#ag-overview-mode-toggle-btn):not([data-ag-overview-mode-toggle="true"]))';
 
   const SWITCH_EXPLICIT_SELS = [
     '[role="switch"]',
@@ -42,7 +42,7 @@ const {
     `button${SWITCH_NOT_CLAUSE}`,
     'a[href]',
     'summary',
-    '[role="button"]:not(.ag-cp-row):not(.ag-cp-seg)',
+    '[role="button"]:not(.ag-cp-row):not(.ag-cp-seg):not(#ag-overview-mode-toggle-btn):not([data-ag-overview-mode-toggle="true"])',
     '[role="tab"]',
     '[role="menuitem"]',
     '[role="option"]',
@@ -1351,6 +1351,14 @@ function isAgRefreshButtonBusy(btn) {
     || /^(loading|refreshing|busy)$/i.test(btn.dataset?.refreshState || ''));
 }
 
+function isOverviewModeToggleExcludedNode(node) {
+  if (!node || node.nodeType !== 1) return false;
+  if (node.id === 'ag-overview-mode-toggle-btn') return true;
+  if (node.getAttribute?.('data-ag-overview-mode-toggle') === 'true') return true;
+  if (typeof node.closest === 'function' && node.closest('#ag-overview-mode-toggle-btn, [data-ag-overview-mode-toggle="true"]')) return true;
+  return false;
+}
+
 /** 在文档捕获阶段统一接管全部刷新键点击（含各开放 Shadow DOM），保证每次点击至少整圈旋转。 */
 function installRefreshSpinDelegate(doc) {
   if (!doc || typeof doc.addEventListener !== 'function' || doc.__agRefreshSpinDelegate) return false;
@@ -1358,6 +1366,7 @@ function installRefreshSpinDelegate(doc) {
   doc.addEventListener('click', (event) => {
     try {
       const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target];
+      if (path.some((node) => isOverviewModeToggleExcludedNode(node))) return;
       const btn = path.find((node) => node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches(AG_REFRESH_SPIN_SELECTOR));
       if (!btn || btn.disabled) return;
       void agSpinRefreshIcon(btn, () => isAgRefreshButtonBusy(btn));
@@ -1503,6 +1512,7 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
       b
       && b.nodeType === 1
       && !b.hidden
+      && !isOverviewModeToggleExcludedNode(b)
       && !b.classList?.contains?.('ag-seg-hover-pill')
       && !b.classList?.contains?.('ag-seg-active-pill')
       && (b.parentElement === containerEl || !b.closest?.('[data-ag-magnetic-seg="true"]') || b.closest?.('[data-ag-magnetic-seg="true"]') === containerEl)
@@ -1512,6 +1522,7 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
   function resolveButtonFromTarget(target) {
     let cur = target;
     while (cur && cur !== containerEl) {
+      if (isOverviewModeToggleExcludedNode(cur)) return null;
       if (
         cur.nodeType === 1
         && !cur.classList?.contains?.('ag-seg-hover-pill')
@@ -1780,6 +1791,7 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
 function findSegmentedContainerFromEvent(event) {
   const path = typeof event?.composedPath === 'function' ? event.composedPath() : null;
   if (Array.isArray(path)) {
+    if (path.some((node) => isOverviewModeToggleExcludedNode(node))) return null;
     for (const node of path) {
       if (node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches(AG_MAGNETIC_SEG_CONTAINER_SELECTOR)) {
         return node;
@@ -1788,6 +1800,7 @@ function findSegmentedContainerFromEvent(event) {
   }
   let cur = event?.target || null;
   while (cur) {
+    if (isOverviewModeToggleExcludedNode(cur)) return null;
     if (cur.nodeType === 1 && typeof cur.matches === 'function' && cur.matches(AG_MAGNETIC_SEG_CONTAINER_SELECTOR)) {
       return cur;
     }

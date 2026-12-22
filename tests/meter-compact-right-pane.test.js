@@ -685,18 +685,20 @@ test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览�
   const toggleBtn = doc.querySelector('[data-testid="ag-overview-mode-toggle"]');
   assert.ok(toggleBtn);
   assert.equal(toggleBtn.nextSibling, ovToggleBtn);
-  assert.equal(toggleBtn.getAttribute('data-active'), 'false');
-  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(toggleBtn.getAttribute('data-active'), null);
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), null);
+  assert.equal(toggleBtn.getAttribute('data-state'), null);
   assert.equal(toggleBtn.getAttribute('data-mode-icon'), 'full');
   assert.equal(String(toggleBtn.textContent || '').includes('精简'), false, '切换按钮应使用纯图标而非文字标签');
   assert.ok(toggleBtn.title && toggleBtn.getAttribute('aria-label'), '纯图标按钮须提供可读的 tooltip 与 aria-label');
 
-  // 点击切换到精简模式并同步高亮图标态
+  // 点击切换到精简模式并同步图标态（不写 aria-pressed / data-active 避免触发宿主蓝底）
   toggleBtn.click();
   assert.equal(mode, 'compact');
   ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'light' });
-  assert.equal(toggleBtn.getAttribute('data-active'), 'true');
-  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(toggleBtn.getAttribute('data-active'), null);
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), null);
+  assert.equal(toggleBtn.getAttribute('data-state'), null);
   assert.equal(toggleBtn.getAttribute('data-mode-icon'), 'compact');
   assert.equal(toggleBtn.getAttribute('data-theme'), 'light');
 
@@ -2329,7 +2331,9 @@ test('2.40.0 空会话顶栏兜底：缺原生 toggle-overview-panel 时稳挂 p
   const rFallbackCompact = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
   assert.equal(rFallbackCompact.mounted, true);
   assert.equal(rFallbackCompact.fallback, true);
-  assert.equal(toggleBtn.getAttribute('data-active'), 'true');
+  assert.equal(toggleBtn.getAttribute('data-mode-icon'), 'compact');
+  assert.equal(toggleBtn.getAttribute('data-active'), null);
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), null);
 
   // 3) 用户发消息后宿主渲染出原生 [data-testid="toggle-overview-panel"]：下次 sync 自动无缝迁移至原生按钮正左侧
   const ovBtn = doc.createElement('button');

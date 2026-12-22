@@ -210,10 +210,10 @@ test('1. 顶栏切换按钮 #ag-overview-mode-toggle-btn 四态均无蓝色激�
   });
 
   const combos = [
-    { theme: 'dark', displayMode: 'compact', expectActive: 'true', expectIcon: 'compact' },
-    { theme: 'dark', displayMode: 'full', expectActive: 'false', expectIcon: 'full' },
-    { theme: 'light', displayMode: 'compact', expectActive: 'true', expectIcon: 'compact' },
-    { theme: 'light', displayMode: 'full', expectActive: 'false', expectIcon: 'full' }
+    { theme: 'dark', displayMode: 'compact', expectIcon: 'compact' },
+    { theme: 'dark', displayMode: 'full', expectIcon: 'full' },
+    { theme: 'light', displayMode: 'compact', expectIcon: 'compact' },
+    { theme: 'light', displayMode: 'full', expectIcon: 'full' }
   ];
 
   const svgSnapshots = new Map();
@@ -225,8 +225,9 @@ test('1. 顶栏切换按钮 #ag-overview-mode-toggle-btn 四态均无蓝色激�
     assert.ok(btn, '按钮 #ag-overview-mode-toggle-btn 必须已挂载');
     assert.equal(btn.getAttribute('data-testid'), 'ag-overview-mode-toggle');
     assert.equal(btn.getAttribute('data-theme'), c.theme);
-    assert.equal(btn.getAttribute('data-active'), c.expectActive);
-    assert.equal(btn.getAttribute('aria-pressed'), c.expectActive);
+    assert.equal(btn.getAttribute('data-active'), null);
+    assert.equal(btn.getAttribute('aria-pressed'), null);
+    assert.equal(btn.getAttribute('data-state'), null);
     assert.equal(btn.getAttribute('data-mode-icon'), c.expectIcon);
 
     const styleNode = doc.getElementById('ag-overview-mode-toggle-style');
@@ -247,8 +248,8 @@ test('1. 顶栏切换按钮 #ag-overview-mode-toggle-btn 四态均无蓝色激�
     ]) {
       assert.equal(forbidden.test(cssText), false, `样式表不得包含蓝色高亮值 ${forbidden}`);
     }
-    assert.match(cssText, /background:\s*transparent;/);
-    assert.match(cssText, /border:\s*1px solid transparent;/);
+    assert.match(cssText, /background:\s*transparent\s*!important;/);
+    assert.match(cssText, /border:\s*none\s*!important;/);
 
     const svg = btn.querySelector('svg');
     assert.ok(svg, `${c.theme}+${c.displayMode} 必须渲染 SVG 图标`);

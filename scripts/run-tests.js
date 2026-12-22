@@ -213,7 +213,8 @@ const TEST_FILES = [
   'tests/meter-popover-header-no-overlap.test.js',
   'tests/meter-cloudcode-proxy-rebind.test.js',
   'tests/meter-native-update-hotreload-stage.test.js',
-  'tests/meter-all-sliders-host-css-immunity.test.js'
+  'tests/meter-all-sliders-host-css-immunity.test.js',
+  'tests/meter-compact-switch-close-aux-and-zero-blue.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

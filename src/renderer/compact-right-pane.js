@@ -6067,8 +6067,11 @@
   `;
 
   const OVERVIEW_MODE_TOGGLE_CSS = `
-    #${OVERVIEW_MODE_TOGGLE_ID} {
-      appearance: none;
+    #${OVERVIEW_MODE_TOGGLE_ID},
+    #${OVERVIEW_MODE_TOGGLE_ID}:focus,
+    #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible,
+    #${OVERVIEW_MODE_TOGGLE_ID}:active {
+      appearance: none !important;
       position: relative;
       display: inline-flex;
       align-items: center;
@@ -6078,9 +6081,12 @@
       padding: 0;
       margin-right: 4px;
       border-radius: 7px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--muted-foreground, #b4b4bd);
+      border: none !important;
+      border-color: transparent !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      color: rgba(228, 228, 231, 0.82) !important;
       cursor: pointer;
       flex: 0 0 auto;
       flex-shrink: 0;
@@ -6088,53 +6094,82 @@
       align-self: center;
       vertical-align: middle;
       box-sizing: border-box;
-      outline: none;
-      box-shadow: none;
+      outline: none !important;
+      box-shadow: none !important;
+      -webkit-tap-highlight-color: transparent !important;
       -webkit-app-region: no-drag;
       user-select: none;
-      transition: opacity 120ms ease, color 120ms ease, transform 120ms ease;
+      transition: opacity 120ms ease, color 120ms ease, transform 120ms ease, background-color 120ms ease;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}::before,
+    #${OVERVIEW_MODE_TOGGLE_ID}::after {
+      display: none !important;
+      content: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
     }
     #${OVERVIEW_MODE_TOGGLE_ID} svg {
       display: block;
       width: 16px;
       height: 16px;
       flex-shrink: 0;
+      color: inherit !important;
       pointer-events: none;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}:hover {
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--foreground, #f4f4f6);
-      border-color: transparent;
-      box-shadow: none;
-    }
-    #${OVERVIEW_MODE_TOGGLE_ID}:focus,
-    #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible {
-      background: transparent;
-      border-color: transparent;
-      outline: none;
-      box-shadow: none;
+      background: rgba(255, 255, 255, 0.06) !important;
+      background-color: rgba(255, 255, 255, 0.06) !important;
+      background-image: none !important;
+      color: rgba(244, 244, 245, 0.96) !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}:active {
       transform: scale(0.92);
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      color: rgba(228, 228, 231, 0.82) !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"] {
-      background: transparent;
-      border-color: transparent;
-      box-shadow: none;
-      color: #52525b;
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"],
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus,
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible,
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active {
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
+      color: rgba(39, 39, 42, 0.80) !important;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover {
-      background: rgba(24, 24, 27, 0.06);
-      color: #18181b;
-      border-color: transparent;
-      box-shadow: none;
+      background: rgba(0, 0, 0, 0.05) !important;
+      background-color: rgba(0, 0, 0, 0.05) !important;
+      background-image: none !important;
+      color: rgba(24, 24, 27, 0.96) !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus,
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible {
-      background: transparent;
-      border-color: transparent;
-      outline: none;
-      box-shadow: none;
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active {
+      transform: scale(0.92);
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      color: rgba(39, 39, 42, 0.80) !important;
+      border: none !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
   `;
 
@@ -7511,7 +7546,7 @@
       }
     }
 
-    function ensureRootMounted() {
+    function ensureRootMounted(mountOpts = {}) {
       if (disposed || !doc) return { mounted: false, reason: 'disposed' };
       const target = findOverviewMountTarget(doc);
       if (!target || !target.scrollContainer) {
@@ -7523,7 +7558,9 @@
         mountedOverviewEl = null;
         if (activeDesired) {
           ensureGlobalListeners();
-          maybeAutoOpenOverviewPanel();
+          if (!mountOpts.skipAutoOpenOverview) {
+            maybeAutoOpenOverviewPanel();
+          }
           startRemountWatch();
         }
         return { mounted: false, reason: 'overview_not_found' };
@@ -7705,7 +7742,7 @@
       }
       lastQuotaModel = qModel;
 
-      const mountRes = ensureRootMounted();
+      const mountRes = ensureRootMounted({ skipAutoOpenOverview: Boolean(renderOpts.skipAutoOpenOverview) });
       if (!mountRes.mounted || !rootEl) {
         return { mounted: false, rendered: false, reason: mountRes.reason };
       }
@@ -9596,6 +9633,13 @@
       const theme = params.theme === 'light' ? 'light' : 'dark';
       const sig = `${mode}|${lang}|${theme}`;
 
+      const purgeHostToggleAttrs = (node) => {
+        if (!node) return;
+        try { node.removeAttribute?.('aria-pressed'); } catch { }
+        try { node.removeAttribute?.('data-active'); } catch { }
+        try { node.removeAttribute?.('data-state'); } catch { }
+      };
+
       // 已稳定挂在原生「切换概览面板」按钮正左侧且签名未变化时直接跳过全页按钮查找与布局读取
       if (
         mountMode === 'overview'
@@ -9604,6 +9648,7 @@
         && btnEl.nextSibling === mountedRefBtn
         && sig === lastSig && btnEl.childElementCount > 0
       ) {
+        purgeHostToggleAttrs(btnEl);
         return { mounted: true, skipped: true };
       }
       const nowMs = Date.now();
@@ -9679,13 +9724,13 @@
       mountedRefBtn = nextMountMode === 'overview' ? ovBtn : null;
       btnEl.setAttribute('data-ag-mount-kind', nextMountMode);
 
+      purgeHostToggleAttrs(btnEl);
       if (sig === lastSig && btnEl.childElementCount > 0) {
         return { mounted: true, skipped: true, fallback: nextMountMode === 'fallback' };
       }
       lastSig = sig;
       btnEl.setAttribute('data-theme', theme);
-      btnEl.setAttribute('data-active', isCompact ? 'true' : 'false');
-      btnEl.setAttribute('aria-pressed', isCompact ? 'true' : 'false');
+      purgeHostToggleAttrs(btnEl);
       const tip = isCompact ? copy.overviewSwitchToFullTip : copy.overviewSwitchToCompactTip;
       btnEl.title = tip;
       btnEl.setAttribute('aria-label', tip);
@@ -9785,6 +9830,7 @@
       unmount,
       dispose,
       getButtonEl: () => (btnEl && btnEl.isConnected ? btnEl : null),
+      getMountedOverviewToggleEl: () => (mountMode === 'overview' && mountedRefBtn && mountedRefBtn.isConnected ? mountedRefBtn : null),
       getListenerStats() {
         return {
           listenerCount: activeListeners.size,
