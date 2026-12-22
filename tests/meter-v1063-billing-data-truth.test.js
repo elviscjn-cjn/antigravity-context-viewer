@@ -503,8 +503,9 @@ test('端到端真浏览器验收：闲置 100% 账号历史曲线阶梯下降�
           }
         ]
       };
+      const jpScope = 'acct_1122334455667788';
       const labels = [
-        'acct_jpchen',
+        jpScope,
         'sess-a1', 'sess-a2', 'sess-a3', 'sess-a4',
         'Gemini Pro', 'High', 'shared_gemini_main', 'chat'
       ];
@@ -527,10 +528,47 @@ test('端到端真浏览器验收：闲置 100% 账号历史曲线阶梯下降�
       for (let k = 0; k < 4; k++) {
         calls.push([now - 5 * DAY + k * HOUR, 0, 1 + k, 5, 6, 7, 1, 1_500_000, 400_000, 120_000, 0.95, 0, 5, [6, 3, 1, 2], 125, 8]);
       }
+      const weekEnd = now + 3 * DAY;
+      const weekStart = weekEnd - 7 * DAY;
+      const jpQuotaLedger = {
+        ok: true,
+        accountScopeKey: jpScope,
+        windowKey: 'weekly',
+        pools: ['shared_gemini_main'],
+        byPool: { shared_gemini_main: { dailyMap: {}, recentSnapshots: [] } },
+        rawTimelineByWindow: {
+          weekly: {
+            shared_gemini_main: {
+              firstObservedAtMs: weekStart - 21 * DAY,
+              lastObservedAtMs: jpSnap.fetchedAtMs,
+              snapshots: [
+                { ts: weekStart - 21 * DAY, pct: 95, resetAtMs: weekStart - 14 * DAY },
+                { ts: weekStart - 19 * DAY, pct: 72, resetAtMs: weekStart - 14 * DAY },
+                { ts: weekStart - 16 * DAY, pct: 48, resetAtMs: weekStart - 14 * DAY },
+                { ts: weekStart - 14 * DAY + 60000, pct: 100, resetAtMs: weekStart - 7 * DAY },
+                { ts: weekStart - 12 * DAY, pct: 68, resetAtMs: weekStart - 7 * DAY },
+                { ts: weekStart - 9 * DAY, pct: 42, resetAtMs: weekStart - 7 * DAY },
+                { ts: weekStart - 7 * DAY + 60000, pct: 100, resetAtMs: weekStart },
+                { ts: weekStart - 4 * DAY, pct: 64, resetAtMs: weekStart },
+                { ts: weekStart - 1 * DAY, pct: 55, resetAtMs: weekStart },
+                { ts: weekStart + 60000, pct: 100, resetAtMs: weekEnd },
+                { ts: jpSnap.fetchedAtMs, pct: 100, resetAtMs: weekEnd }
+              ],
+              verifiedResets: [
+                { resetAtMs: weekStart - 14 * DAY, prevPct: 48, nextPct: 100, nextResetAtMs: weekStart - 7 * DAY },
+                { resetAtMs: weekStart - 7 * DAY, prevPct: 42, nextPct: 100, nextResetAtMs: weekStart },
+                { resetAtMs: weekStart, prevPct: 55, nextPct: 100, nextResetAtMs: weekEnd }
+              ]
+            }
+          },
+          '5h': {}
+        }
+      };
       const payload = {
         usageBilling: { labels, calls, titles },
         summary: { grandTotalTokens: 200_000_000 },
-        accountScopeKey: 'acct_jpchen',
+        accountScopeKey: jpScope,
+        quotaLedger: jpQuotaLedger,
         planStatus: { status: 'identified', tierName: 'Google AI Pro', tierKey: 'pro', officialPriceMonthly: 19.99, email: 'jpchen0319@gmail.com' },
         // 故意留空 sessionArchives，验证 raw.titles 独立生效
         crossSessionInsights: { sessionArchives: [] }
@@ -539,17 +577,18 @@ test('端到端真浏览器验收：闲置 100% 账号历史曲线阶梯下降�
         ok: true,
         activeAccountEmail: 'jpchen0319@gmail.com',
         accounts: [
-          { email: 'jpchen0319@gmail.com', isActive: true, accountScopeKey: 'acct_jpchen', tierName: 'Google AI Pro', quotaSnapshot: jpSnap, lastQuotaUpdatedAtMs: jpSnap.fetchedAtMs }
+          { email: 'jpchen0319@gmail.com', isActive: true, accountScopeKey: jpScope, tierName: 'Google AI Pro', quotaSnapshot: jpSnap, lastQuotaUpdatedAtMs: jpSnap.fetchedAtMs }
         ],
         quotaIntervals: []
       };
       contextMeterAPI.getAccountsOverview = async () => overviewResp;
+      contextMeterAPI.getQuotaLedger = async () => jpQuotaLedger;
       contextMeterAPI.accountsAction = async () => ({ ok: true, overview: overviewResp });
       contextMeterAPI.getTokenHistory = async () => ({ ok: true, data: payload });
       contextMeterAPI.getQuota = async () => ({ ok: true, data: { snapshot: jpSnap } });
       api.setTokenHistoryForTest(payload);
       api.setPlanStatusForTest(payload.planStatus);
-      api.setQuotaSnapshotForTest({ snapshot: jpSnap, accountScopeKey: 'acct_jpchen' });
+      api.setQuotaSnapshotForTest({ snapshot: jpSnap, accountScopeKey: jpScope });
       document.getElementById('ag-cm-host-settings-usage-billing-nav').click();
       window.pg = document.getElementById('ag-cm-host-usage-billing-page');
       window.q = sel => pg.shadowRoot.querySelector(sel);

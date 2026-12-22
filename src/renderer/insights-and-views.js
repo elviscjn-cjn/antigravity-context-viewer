@@ -10219,14 +10219,53 @@
       refreshLabel.textContent = copy.refreshData;
       refreshBtn.appendChild(refreshLabel);
       refreshBtn.addEventListener('click', () => {
-        const doRefresh = () => new Promise((resolve) => {
-          triggerLedgerRefresh(() => {
-            profileDataMemo = null;
-            profilePaneSigs = Object.create(null);
-            renderProfileHome();
-            resolve({ ok: true });
+        const doRefresh = async () => {
+          const ledgerTask = new Promise((resolve) => {
+            triggerLedgerRefresh(() => resolve({ ok: true }));
           });
-        });
+          const quotaTasks = [];
+          if (billingMount && typeof billingMount.refresh === 'function') {
+            if (billingMount.hasRefreshHandler) {
+              quotaTasks.push(
+                Promise.resolve().then(() => billingMount.refresh({ spinButton: false })).catch(() => ({ ok: false }))
+              );
+            } else {
+              quotaTasks.push(
+                Promise.resolve()
+                  .then(async () => {
+                    if (typeof deps.refreshQuota === 'function') {
+                      await deps.refreshQuota({ manual: true });
+                    } else if (typeof win?.contextMeterAPI?.getQuota === 'function') {
+                      await win.contextMeterAPI.getQuota({ force: true, manual: true });
+                    }
+                    return billingMount.refresh({ spinButton: false });
+                  })
+                  .catch(() => ({ ok: false }))
+              );
+            }
+          } else {
+            if (typeof deps.refreshQuota === 'function') {
+              quotaTasks.push(
+                Promise.resolve().then(() => deps.refreshQuota({ manual: true })).catch(() => ({ ok: false }))
+              );
+            } else if (typeof win?.contextMeterAPI?.getQuota === 'function') {
+              quotaTasks.push(
+                Promise.resolve().then(() => win.contextMeterAPI.getQuota({ force: true, manual: true })).catch(() => ({ ok: false }))
+              );
+            }
+            if (typeof billingCenter?.refreshQuotaStatus === 'function') {
+              quotaTasks.push(
+                Promise.resolve().then(() => billingCenter.refreshQuotaStatus()).catch(() => ({ ok: false }))
+              );
+            }
+          }
+          await Promise.allSettled([ledgerTask, ...quotaTasks]);
+          profileDataMemo = null;
+          profilePaneSigs = Object.create(null);
+          renderProfileHome();
+          try { syncProfileQuota?.(); } catch { }
+          return { ok: true };
+        };
         if (typeof runWithFeedback === 'function') {
           const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
           const tLangFb = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
@@ -10235,10 +10274,14 @@
             loadingText: cpCopyRef?.quotaRefreshing || (tLangFb ? tLangFb(lang, 'insightsDyn.refreshing') : 'Refreshing…'),
             successText: tLangFb ? tLangFb(lang, 'insightsDyn.refreshed') : 'Refreshed'
           });
-          globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
+          if (!refreshBtn.__agSpinActive) {
+            globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
+          }
         } else {
           const plainPromise = doRefresh();
-          globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
+          if (!refreshBtn.__agSpinActive) {
+            globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
+          }
         }
       });
       const backBtn = doc.createElement('button');

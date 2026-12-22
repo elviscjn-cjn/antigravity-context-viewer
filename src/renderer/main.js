@@ -57591,6 +57591,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             onRefreshData: async () => {
               try { await syncTokenHistoryFromHost?.(false); } catch { }
             },
+            refreshQuota: async (opts = {}) => {
+              try {
+                await syncQuotaFromHost(true, { manual: opts?.manual !== false, skipAccountsOverviewRefresh: false });
+                return { ok: !quotaState.error, error: quotaState.error || null };
+              } catch (err) {
+                return { ok: false, error: err?.message || String(err || 'refresh_failed') };
+              }
+            },
             onOpenSession: (s) => {
               const sid = String(s?.sessionId || s?.cascadeId || '').trim();
               if (!sid || sid === 'transcript') return;

@@ -9,6 +9,23 @@
  *    失败后恢复按钮可点击并写明原因；
  * 3. 可同时注入到宿主 Light DOM 与各独立 Shadow DOM，避免每个按钮和视图各写一套。
  */
+const AG_REFRESH_SPIN_SELECTOR = [
+  '[data-ag-ci-action="refresh"]',
+  '[data-ag-ph-action="refresh"]',
+  '#ag-ns-btn-rehydrate-refresh',
+  '#ag-cp-btn-refresh',
+  '#ag-ac-btn-refresh',
+  '[data-ac-row-action="refresh"]',
+  '[data-ac-op="refresh"]',
+  '#btn-refresh-unlock',
+  '#ag-sa-act-refresh',
+  '[data-testid="ag-compact-quota-refresh"]',
+  '[data-rt-action="refresh"]',
+  '#btn-quota-refresh',
+  '.csb-daily-refresh-btn',
+  '[data-ag-refresh-spin]'
+].join(',');
+
 const {
   AG_UI_FEEDBACK_STYLE_ID,
   AG_UI_FEEDBACK_CSS,
@@ -291,6 +308,12 @@ ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::
   animation: agFbSpin 0.65s linear infinite;
   box-sizing: border-box;
   flex-shrink: 0;
+}
+${scopePrefix}.ag-refresh-btn::before,
+${scopePrefix}[data-ag-refresh-spin]::before,
+${scopePrefix}.is-spin-once::before {
+  content: none !important;
+  display: none !important;
 }
 ${scopePrefix}[data-ag-dragging="true"],
 ${scopePrefix}.is-dragging,
@@ -1078,7 +1101,12 @@ ${scopePrefix}input[type="range"]:disabled {
         button.setAttribute?.('aria-busy', 'true');
         button.setAttribute?.('data-ag-fb-loading', 'true');
         button.classList?.add?.('ag-fb-loading');
-        if (button.querySelector?.('.is-spinning')) {
+        if (
+          button.querySelector?.('.is-spinning, svg')
+          || button.classList?.contains?.('ag-refresh-btn')
+          || button.classList?.contains?.('is-spin-once')
+          || (typeof button.matches === 'function' && button.matches(AG_REFRESH_SPIN_SELECTOR))
+        ) {
           button.setAttribute?.('data-ag-fb-has-spinner', 'true');
         }
         if (hasCustomLoadingText && !preserveChildren) {
@@ -1169,23 +1197,6 @@ ${scopePrefix}input[type="range"]:disabled {
  * - 旋转期间挂 .is-spin-once，并取消按钮内与之冲突的 CSS 无限旋转，避免双重旋转与半圈跳断；
  * - prefers-reduced-motion 下不旋转，仅保留按压与状态反馈。
  */
-const AG_REFRESH_SPIN_SELECTOR = [
-  '[data-ag-ci-action="refresh"]',
-  '[data-ag-ph-action="refresh"]',
-  '#ag-ns-btn-rehydrate-refresh',
-  '#ag-cp-btn-refresh',
-  '#ag-ac-btn-refresh',
-  '[data-ac-row-action="refresh"]',
-  '[data-ac-op="refresh"]',
-  '#btn-refresh-unlock',
-  '#ag-sa-act-refresh',
-  '[data-testid="ag-compact-quota-refresh"]',
-  '[data-rt-action="refresh"]',
-  '#btn-quota-refresh',
-  '.csb-daily-refresh-btn',
-  '[data-ag-refresh-spin]'
-].join(',');
-
 function agSpinRefreshIcon(button, pending) {
   if (!button) return Promise.resolve();
   if (button.__agSpinActive) return button.__agSpinActive;
