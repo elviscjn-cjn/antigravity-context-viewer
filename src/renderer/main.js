@@ -51019,13 +51019,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function applyMenuThemeMode(mode) {
     return setPluginThemeMode(mode, { persist: true, syncHost: true, hostFollowSystem: mode === 'auto', source: 'menubar' });
   }
-  // 菜单行主题开关的整窗换肤：按钮滑动的同时（t=0ms）立即并发触发宿主与插件换色，
-  // 不冻住滑块（WAAPI 合成线程动画保持流畅过渡），并采用轻薄柔和的合成层色温交叉过渡（峰值 0.42），
-  // 宿主类名一翻转即刻从当前透明度平滑淡出，重型图表与标题栏回读延后到淡出后异步执行。
-  const THEME_WASH_PEAK = 0.42;
-  const THEME_WASH_RAMP_MS = 140;
-  const THEME_WASH_FADE_MS = 220;
-  const THEME_WASH_FLIP_TIMEOUT_MS = 1000;
+  // 菜单行主题开关的整窗换肤：按钮滑动的同时（t=0ms）立即乐观翻转插件可见 UI 并并发触发单飞宿主换色，
+  // 不冻住滑块（WAAPI 合成线程动画保持流畅过渡），并采用极速轻量化合成层色温交叉过渡（总时长 <=300ms），
+  // 宿主类名或 <head> 样式表一翻转立即释放插件提交并在后台并行淡出，绝不阻塞工作台/悬浮栏。
+  const THEME_WASH_PEAK = 0.34;
+  const THEME_WASH_RAMP_MS = 40;
+  const THEME_WASH_FADE_MS = 95;
+  const THEME_WASH_FLIP_TIMEOUT_MS = 260;
+  const THEME_TRANSITION_WATCHDOG_MS = 420;
   const THEME_WASH_EASING = 'cubic-bezier(.4,0,.2,1)';
   const THEME_WASH_BG = { light: '#f7f7f8', dark: '#181818' };
   let themeWashEl = null;
@@ -51033,6 +51034,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let themeWashHoleSignature = '';
   let themeWashBgCache = { key: '', value: '' };
   let themeTransitionTargetMode = null;
+  let activeHostFlipCancel = null;
+  let activeHostFlipObserverCount = 0;
+  let themeTransitionWatchdogTimer = null;
+  function cancelActiveHostFlip() {
+    if (typeof activeHostFlipCancel === 'function') {
+      const fn = activeHostFlipCancel;
+      activeHostFlipCancel = null;
+      try { fn(); } catch { }
+    }
+  }
+  function clearThemeTransitionWatchdog() {
+    if (themeTransitionWatchdogTimer != null) {
+      try { clearTimeout(themeTransitionWatchdogTimer); } catch { }
+      themeTransitionWatchdogTimer = null;
+    }
+  }
   const easeThemeWash = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   // 罩层底色：优先用宿主真实底色推出的目标明度（避免罩层淡出时整页跳色），失败才回退常量。
   // 结果按明暗缓存：拖动预览每帧都会调用，不能每帧都 getComputedStyle 宿主（会强制样式重算）。
@@ -51128,6 +51145,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     requestAnimationFrame(step);
   }
   function runMenuThemeSceneTransition(mode) {
+    // 任意新点击第一时间取消残留的 waitHostFlip Observer/定时器与看门狗，杜绝连点泄漏与死锁
+    cancelActiveHostFlip();
+    clearThemeTransitionWatchdog();
     let hostBefore = 'dark';
     try { hostBefore = getSystemTheme(); } catch { }
     const targetEff = mode === 'auto' ? systemThemeNow() : mode;
@@ -51135,15 +51155,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       && document.visibilityState === 'visible'
       && hostBefore !== targetEff;
     if (!canAnimate) {
+      ++themeWashRun;
       themeTransitionTargetMode = null;
       isThemeTransitionActive = false;
+      themeTransitionStartedAt = 0;
       try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
       if (themeWashEl) cancelMenuThemeWashPreview();
-      return Promise.resolve(applyMenuThemeMode(mode));
+      const resP = Promise.resolve(applyMenuThemeMode(mode));
+      scheduleDeferredThemeHeavyWork(0);
+      return resP;
     }
     const wash = ensureThemeWash(targetEff);
     if (typeof wash.animate !== 'function') {
       removeThemeWash();
+      themeTransitionTargetMode = null;
+      isThemeTransitionActive = false;
+      themeTransitionStartedAt = 0;
       return Promise.resolve(applyMenuThemeMode(mode));
     }
     const run = ++themeWashRun;
@@ -51151,10 +51178,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const startOpacity = Math.max(0, Math.min(THEME_WASH_PEAK, Number(getComputedStyle(wash).opacity) || 0));
     try { wash.getAnimations?.().forEach(an => an.cancel()); } catch { }
     wash.style.opacity = String(startOpacity);
-    const rampMs = Math.max(70, Math.round(THEME_WASH_RAMP_MS * (1 - startOpacity / THEME_WASH_PEAK)));
+    const rampMs = Math.max(24, Math.round(THEME_WASH_RAMP_MS * (1 - startOpacity / THEME_WASH_PEAK)));
     const ramp = wash.animate([{ opacity: startOpacity }, { opacity: THEME_WASH_PEAK }], { duration: rampMs, easing: THEME_WASH_EASING, fill: 'forwards' });
     let wakeHostFlip = null;
     const waitHostFlip = () => new Promise((resolve) => {
+      cancelActiveHostFlip();
       const checkNow = () => {
         try { return getSystemTheme() === targetEff; } catch { return false; }
       };
@@ -51166,31 +51194,59 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (settled) return;
         settled = true;
         wakeHostFlip = null;
-        try { obs?.disconnect?.(); } catch { }
+        if (activeHostFlipCancel === cancelThis) activeHostFlipCancel = null;
+        if (obs) {
+          try { obs.disconnect(); } catch { }
+          obs = null;
+          activeHostFlipObserverCount = Math.max(0, activeHostFlipObserverCount - 1);
+        }
         try { if (timer) clearTimeout(timer); } catch { }
+        timer = null;
         resolve(ok);
       };
-      wakeHostFlip = () => finish(false);
+      const cancelThis = () => finish(false);
+      wakeHostFlip = cancelThis;
+      activeHostFlipCancel = cancelThis;
       try {
         if (typeof MutationObserver === 'function') {
           obs = new MutationObserver(() => { if (checkNow()) finish(true); });
+          activeHostFlipObserverCount += 1;
           if (document.documentElement) obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme', 'style'] });
           if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme', 'style'] });
+          if (document.head) obs.observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href', 'disabled', 'media'] });
         }
-      } catch { }
-      // Zero 20ms setInterval polling: rely purely on MutationObserver + single safety timeout
+      } catch {
+        if (obs) {
+          try { obs.disconnect(); } catch { }
+          obs = null;
+          activeHostFlipObserverCount = Math.max(0, activeHostFlipObserverCount - 1);
+        }
+      }
+      // Zero 20ms setInterval polling: rely purely on MutationObserver + bounded safety timeout
       timer = setTimeout(() => finish(checkNow()), THEME_WASH_FLIP_TIMEOUT_MS);
     });
     themeTransitionTargetMode = mode;
     isThemeTransitionActive = true;
+    themeTransitionStartedAt = Date.now();
     try { document.documentElement?.setAttribute?.('data-ag-theme-transitioning', 'true'); } catch { }
+    themeTransitionWatchdogTimer = setTimeout(() => {
+      themeTransitionWatchdogTimer = null;
+      if (run !== themeWashRun) return;
+      cancelActiveHostFlip();
+      themeTransitionTargetMode = null;
+      isThemeTransitionActive = false;
+      themeTransitionStartedAt = 0;
+      try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
+      removeThemeWash();
+      scheduleDeferredThemeHeavyWork(0);
+    }, THEME_TRANSITION_WATCHDOG_MS);
     return (async () => {
       const hostFlipPromise = waitHostFlip();
       // t=0ms 与滑块滑动并发下发换肤，不等待 ramp 结束也不暂停滑块动画
       const applyTask = Promise.resolve()
         .then(() => applyMenuThemeMode(mode))
         .then((res) => {
-          // 宿主桥接未翻转 DOM（!res?.ok 或 res?.unsupported）时立即唤醒等待并淡出移除雾霾罩层，避免挂满 1000ms 超时
+          // 宿主桥接未翻转 DOM（!res?.ok 或 res?.unsupported）时立即唤醒等待并淡出移除罩层，绝不挂满超时
           if (!res?.ok || res?.unsupported) {
             try { wakeHostFlip?.(); } catch { }
           }
@@ -51202,25 +51258,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         });
       await hostFlipPromise;
       if (run !== themeWashRun) return;
-      const curOp = Math.max(0.08, Math.min(THEME_WASH_PEAK, Number(getComputedStyle(wash).opacity) || THEME_WASH_PEAK));
+      // 宿主一翻转（或有界超时）立即解锁插件工作台/图表提交，并在同一帧启动合成层淡出（不额外阻塞 1 帧）
+      clearThemeTransitionWatchdog();
+      themeTransitionTargetMode = null;
+      isThemeTransitionActive = false;
+      themeTransitionStartedAt = 0;
+      try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
+      const curOp = Math.max(0.06, Math.min(THEME_WASH_PEAK, Number(getComputedStyle(wash).opacity) || THEME_WASH_PEAK));
       wash.style.opacity = String(curOp);
       try { ramp.cancel(); } catch { }
-      // 宿主已提交新主题后立即连续淡出
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      if (run !== themeWashRun) return;
       const fade = wash.animate([{ opacity: curOp }, { opacity: 0 }], { duration: THEME_WASH_FADE_MS, easing: THEME_WASH_EASING, fill: 'forwards' });
+      scheduleDeferredThemeHeavyWork(0);
       try { await fade.finished; } catch { }
       if (run === themeWashRun) {
         removeThemeWash();
       }
-      await applyTask;
+      await Promise.race([
+        applyTask,
+        new Promise((resolve) => setTimeout(resolve, THEME_TRANSITION_WATCHDOG_MS))
+      ]);
       if (run === themeWashRun) {
-        themeTransitionTargetMode = null;
-        isThemeTransitionActive = false;
-        try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
         try { menuBarThemeSwitch?.refreshPalette?.(true); } catch { }
         try { syncSessionStatusPill?.(); } catch { }
-        scheduleDeferredThemeHeavyWork(0);
       }
     })();
   }
@@ -51329,6 +51388,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       labels: { group: t('theme.tri.group'), light: t('theme.tri.light'), auto: t('theme.tri.system'), dark: t('theme.tri.dark') },
       getMode: () => currentThemeMode,
       getEffective: () => resolveTheme(),
+      getTargetTokens: (eff) => (typeof getCachedTargetThemeTokensForSwitch === 'function' ? getCachedTargetThemeTokensForSwitch(eff) : null),
       onSelect: (mode) => runMenuThemeSceneTransition(mode),
       onDragProgress: (p, mode) => previewMenuThemeWash(p, mode),
       onDragCancel: () => cancelMenuThemeWashPreview()
@@ -51345,6 +51405,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
   // 不另开定时器（会干扰整页节拍）：随右上角胶囊的常规渲染顺带检查挂载与同步
   activeDisposers.add(() => {
+    cancelActiveHostFlip();
+    clearThemeTransitionWatchdog();
+    removeThemeWash();
     try { menuBarThemeSwitch?.destroy?.(); } catch { }
     menuBarThemeSwitch = null;
   });
@@ -56533,6 +56596,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         scrollbar-width: none;
         overscroll-behavior-x: contain;
         background: color-mix(in srgb,var(--om-st-text) 5%,var(--om-st-bg));
+      }
+      html.ag-theme-switching [data-om-session-tabs="true"],
+      html.ag-theme-switching [data-om-session-tabs="true"] *,
+      html.ag-theme-switching .om-st-tablist,
+      html.ag-theme-switching .om-st-tab {
+        transition: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
       }
       .om-st-tablist .om-st-tab {
         flex: none;
@@ -74418,6 +74489,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       effective: menuBarThemeSwitch?.host?.getAttribute?.('data-effective') || null,
       pluginMode: typeof currentThemeMode !== 'undefined' ? currentThemeMode : null,
       pluginEffective: typeof resolveTheme === 'function' ? resolveTheme() : null,
+      isThemeTransitionActive: Boolean(isThemeTransitionActive),
+      inFlightHostThemeWriteCount: typeof inFlightHostThemeWriteCount === 'number' ? inFlightHostThemeWriteCount : 0,
+      activeHostFlipObservers: activeHostFlipObserverCount,
+      rpcStats: typeof getHostThemeRpcStats === 'function' ? getHostThemeRpcStats() : null,
       sync: typeof getThemeSyncState === 'function' ? getThemeSyncState() : null
     }),
     getSessionStatusPillStateForTest: () => ({

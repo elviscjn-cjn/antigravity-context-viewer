@@ -5155,6 +5155,24 @@
         sec.className = 'fsp-card';
         sec.setAttribute('data-widget-id', id);
         sec.setAttribute('data-fsp-id', id);
+        if (typeof sec.addEventListener === 'function') {
+          sec.addEventListener('contentvisibilityautostatechange', (ev) => {
+            if (st.disposed || !st.mounted || ev?.skipped) return;
+            const pending = st.themeCardDirtyMap.get(id);
+            if (pending) {
+              st.themeCardDirtyMap.delete(id);
+              redrawCardForTheme(id, pending.themeStr, pending.sharedCss, pending.rev);
+            }
+            const handle = st.protoHandles[id];
+            const bx = st.lastBoxes[id];
+            if (handle && bx && typeof handle.resize === 'function') {
+              const cv = sec.querySelector?.('canvas');
+              if (cv && (cv.width === 0 || cv.height === 0)) {
+                try { handle.resize(bx.w, bx.h); } catch { }
+              }
+            }
+          });
+        }
         st.cardEls[id] = sec;
         const grid = qs('#fsp-grid');
         if (grid) grid.appendChild(sec);
@@ -11747,6 +11765,7 @@
           elCard.style.top = `${box.y}px`;
           elCard.style.width = `${box.w}px`;
           elCard.style.height = `${box.h}px`;
+          elCard.style.containIntrinsicSize = `${Math.round(box.w)}px ${Math.round(box.h)}px`;
         }
         if (elCard.style.display !== '') elCard.style.display = '';
         if (forceContent) elCard._fspKey = '';

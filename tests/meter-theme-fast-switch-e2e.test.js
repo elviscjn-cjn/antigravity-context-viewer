@@ -1,0 +1,793 @@
+'use strict';
+/**
+ * PR #454 / Issue #449 — Sub-0.3s Theme Switch, Single-Flight Latest-Wins RPC,
+ * Zero-Lag Floating Bars, Focus-Visible Ring Guard & Blink Containment E2E Suite
+ *
+ * Tests real production modules (lib/local-api.js, src/renderer/colors.js,
+ * src/renderer/main.js runMenuThemeSceneTransition + session-tabs CSS,
+ * src/renderer/theme-tri-switch.js, src/renderer/sidebar-status.js,
+ * src/renderer/full-session-panel.js, src/renderer/styles.css) in real headless Chromium.
+ */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+const { CdpClient, findBrowserExecutable, waitForPageReady } = require('./host-settings-browser-fixture');
+const localApi = require('../lib/local-api');
+
+const ROOT = path.join(__dirname, '..');
+
+test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x concurrent calls to <=2 RPCs (1 when final == first) with maxConcurrent === 1', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-sf-local-api-'));
+  const cfgPath = path.join(tmpDir, 'config.json');
+  fs.writeFileSync(cfgPath, JSON.stringify({ userSettings: { themeMode: 'THEME_MODE_DARK' } }), 'utf8');
+
+  try {
+    localApi.resetHostThemeCacheForTest();
+    let active = 0;
+    let maxConcurrent = 0;
+    const rpcLog = [];
+    const mockRpc = async (_method, body) => {
+      active += 1;
+      if (active > maxConcurrent) maxConcurrent = active;
+      const modeVal = body?.userConfig?.userSettings?.themeMode;
+      rpcLog.push(modeVal);
+      await new Promise((r) => setTimeout(r, 45));
+      fs.writeFileSync(cfgPath, JSON.stringify({ userSettings: { themeMode: modeVal } }), 'utf8');
+      active -= 1;
+      return { ok: true };
+    };
+
+    // Burst A: 10 concurrent alternating writes ending on DARK (differs from first write LIGHT) -> strictly 2 RPCs
+    const burstA = ['light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark'];
+    const resA = await Promise.all(burstA.map((m) => localApi.writeHostThemeMode(m, { configPath: cfgPath, _callRpc: mockRpc })));
+    assert.equal(maxConcurrent, 1, `maxConcurrent must be 1, got ${maxConcurrent}`);
+    assert.equal(rpcLog.length, 2, `10x burst ending on opposite mode must emit strictly 2 RPCs, got ${JSON.stringify(rpcLog)}`);
+    assert.deepEqual(rpcLog, ['THEME_MODE_LIGHT', 'THEME_MODE_DARK']);
+    assert.equal(resA[resA.length - 1].ok, true);
+    assert.equal(resA[resA.length - 1].mode, 'dark');
+
+    // Burst B: 10 concurrent alternating writes ending on LIGHT (matches first write LIGHT) -> strictly 1 RPC (0 extra)
+    rpcLog.length = 0;
+    maxConcurrent = 0;
+    const burstB = ['light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'dark', 'light'];
+    const resB = await Promise.all(burstB.map((m) => localApi.writeHostThemeMode(m, { configPath: cfgPath, _callRpc: mockRpc })));
+    assert.equal(maxConcurrent, 1, `maxConcurrent must be 1 on Burst B, got ${maxConcurrent}`);
+    assert.equal(rpcLog.length, 1, `10x burst ending on same mode as first write must emit strictly 1 RPC, got ${JSON.stringify(rpcLog)}`);
+    assert.deepEqual(rpcLog, ['THEME_MODE_LIGHT']);
+    assert.equal(resB[resB.length - 1].ok, true);
+    assert.equal(resB[resB.length - 1].mode, 'light');
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
+  }
+});
+
+test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500ms), zero-lag floating bars, zero mouse focus ring, 10x spam-click stability, hung-RPC watchdog & Blink containment', { timeout: 120000 }, async (t) => {
+  const browser = findBrowserExecutable().path;
+  if (!browser) {
+    t.skip('No local Chromium/Edge executable available');
+    return;
+  }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-theme-e2e-'));
+  t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } });
+
+  const templateSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'template.html'), 'utf8');
+  const stylesSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
+  const colorsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'main.js'), 'utf8');
+  const triSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'theme-tri-switch.js'), 'utf8');
+  const sidebarStatusSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'sidebar-status.js'), 'utf8');
+  const statusPillSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'status-pill.js'), 'utf8');
+  const hstripSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'hstrip-nav.js'), 'utf8');
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8').replace('/* @INSERT_PANEL_LOCALES */ {}', '{}');
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+
+  const fspHtml = templateSrc
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
+    .replace(/<\/div>\s*$/, '');
+
+  // Extract REAL runMenuThemeSceneTransition + helpers verbatim from src/renderer/main.js
+  const sceneStart = mainSrc.indexOf('  let menuBarThemeSwitch = null;');
+  const sceneEnd = mainSrc.indexOf('  function findHostMenuBarRow()', sceneStart);
+  assert.ok(sceneStart > 0 && sceneEnd > sceneStart, 'Must extract real runMenuThemeSceneTransition block from main.js');
+  const realSceneBlock = mainSrc.slice(sceneStart, sceneEnd);
+
+  // Extract REAL session-tabs CSS verbatim from src/renderer/main.js
+  const tabsCssStart = mainSrc.indexOf('[data-om-session-tabs="true"] {');
+  const tabsCssEnd = mainSrc.indexOf('.om-st-tab-ico {', tabsCssStart);
+  assert.ok(tabsCssStart > 0 && tabsCssEnd > tabsCssStart, 'Must extract real session-tabs CSS from main.js');
+  const realSessionTabsCss = mainSrc.slice(tabsCssStart, tabsCssEnd);
+
+  const nowMs = Date.now(), baseTs = nowMs - 3600000;
+  const calls = Array.from({ length: 120 }, (_, k) => ({
+    callId: `req-${k + 1}`, stepIndex: (k + 1) * 2, turnIndex: Math.floor(k / 10) + 1,
+    timestamp: baseTs + k * 400, model: k % 2 ? 'claude-sonnet-4-6' : 'gemini-2.5-pro',
+    inputTokens: 6000 + (k % 5) * 500, cacheCreationInputTokens: 2000, cacheReadTokens: 16000,
+    outputTokens: 900, thinkingTokens: 450, contextWindowTokens: 32000 + (k % 15) * 1200,
+    ttftSec: 0.45, streamingSec: 1.4, durationSec: 2.1, streamingTps: 65, status: 'completed', agentRole: 'main'
+  }));
+  const turns = Array.from({ length: 12 }, (_, ti) => ({
+    turnIndex: ti + 1, stepIndex: (ti + 1) * 20, userSummary: `Turn ${ti + 1}`, calls: calls.slice(ti * 10, (ti + 1) * 10)
+  }));
+  const payload = {
+    timeline: {
+      cascadeId: 'fast-switch-e2e', sessionTitle: 'Fast Switch E2E', turns,
+      contextFromDb: { source: 'host_db', usedTokens: 96000, maxTokens: 512000, groups: [{ key: 'dialogue', label: 'Dialogue', tokens: 96000 }] }
+    },
+    ipcLatencyMs: 2.0,
+    latest: { cascadeId: 'fast-switch-e2e', tokens: 96000, maxTokens: 512000, model: 'claude-sonnet-4-6', isStreaming: false }
+  };
+
+  const server = http.createServer((req, res) => {
+    const map = {
+      '/core.js': coreSrc,
+      '/i18n.js': i18nSrc,
+      '/fsp.js': fspSrc,
+      '/tri.js': triSrc,
+      '/hstrip.js': hstripSrc,
+      '/status-pill.js': statusPillSrc,
+      '/sidebar-status.js': sidebarStatusSrc
+    };
+    if (map[req.url]) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(map[req.url]);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<style id="host-theme-sheet">:root{--background:#181818;--foreground:#ececef;--sidebar:#1b1b1d;--card:#222225;--border:rgba(255,255,255,0.12);--primary:#7849d1;}html,body{margin:0;padding:0;background:var(--background);color:var(--foreground);font:13px/1.4 system-ui,sans-serif;}#topbar-slot{display:flex;align-items:center;height:36px;padding:0 12px;background:var(--sidebar);}#layout{display:flex;height:824px;width:1280px;}#sidebar{width:260px;flex:none;background:var(--sidebar);padding:8px;box-sizing:border-box;overflow:auto;}#main-col{flex:1;position:relative;display:flex;flex-direction:column;min-width:0;}#host-wrap{flex:1;overflow:auto;position:relative;padding-top:40px;box-sizing:border-box;}</style>
+<style id="session-tabs-css">${realSessionTabsCss}</style>
+</head>
+<body data-fixture="ready">
+  <div id="topbar-slot"></div>
+  <div id="layout">
+    <aside id="sidebar" data-testid="conversation-list-sidebar">
+      <div id="conv-list">
+        <div data-testid="conversation-row-sidebar" data-session-id="c-1"><span>会话 1</span></div>
+        <div data-testid="conversation-row-sidebar" data-session-id="c-2"><span>会话 2</span></div>
+        <div data-testid="conversation-row-sidebar" data-session-id="c-3"><span>会话 3</span></div>
+        <div data-testid="conversation-row-sidebar" data-session-id="c-4"><span>会话 4</span></div>
+      </div>
+    </aside>
+    <div id="main-col">
+      <div id="session-tabs-host" data-om-session-tabs="true" data-theme="dark">
+        <div class="om-st-tablist" role="tablist">
+          <button type="button" class="om-st-tab" aria-selected="false">对话</button>
+          <button type="button" class="om-st-tab" aria-selected="false">上下文解剖</button>
+          <button type="button" class="om-st-tab" data-om-tab="studio" aria-selected="true">完整工作台</button>
+        </div>
+      </div>
+      <div id="host-wrap"></div>
+    </div>
+  </div>
+  <script src="/core.js"></script>
+  <script src="/i18n.js"></script>
+  <script src="/hstrip.js"></script>
+  <script src="/status-pill.js"></script>
+  <script src="/sidebar-status.js"></script>
+  <script src="/fsp.js"></script>
+  <script src="/tri.js"></script>
+</body>
+</html>`);
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  const proc = spawn(browser, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--window-size=1280,860', `${origin}/`
+  ], { stdio: 'ignore', windowsHide: true });
+  let cdp;
+  const closed = new Promise((resolve) => proc.once('close', resolve));
+  t.after(async () => {
+    if (cdp) { try { await Promise.race([closed, cdp.send('Browser.close').catch(() => {})]); } catch { } cdp.close(); }
+    if (proc.pid && proc.exitCode === null && proc.signalCode === null) proc.kill();
+    proc.unref();
+  });
+
+  const deadline = Date.now() + 15000;
+  while (!cdp && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 75));
+    try {
+      const port = Number(fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      if (!port) continue;
+      const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1500) })).json();
+      const tab = tabs.find((e) => e.type === 'page' && e.url === `${origin}/`);
+      if (tab) cdp = new CdpClient(tab.webSocketDebuggerUrl);
+    } catch { }
+  }
+  assert.ok(cdp, 'Chromium DevTools target must attach');
+  await cdp.connect();
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  await waitForPageReady(
+    cdp,
+    'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel) && Boolean(window.AGThemeTriSwitch) && Boolean(window.AGSidebarStatus)',
+    25000
+  );
+
+  // Bootstrap real production runtime inside the Chromium page
+  const boot = await cdp.evaluate(`(async () => {
+    // Instrument MutationObserver to detect ANY leaked observers
+    const OrigMO = window.MutationObserver;
+    let liveMoCount = 0;
+    window.MutationObserver = function InstrumentedMutationObserver(cb) {
+      const inst = new OrigMO(cb);
+      let connected = false;
+      const origObserve = inst.observe.bind(inst);
+      const origDisconnect = inst.disconnect.bind(inst);
+      inst.observe = (...args) => {
+        if (!connected) { connected = true; liveMoCount += 1; }
+        return origObserve(...args);
+      };
+      inst.disconnect = () => {
+        if (connected) { connected = false; liveMoCount = Math.max(0, liveMoCount - 1); }
+        return origDisconnect();
+      };
+      return inst;
+    };
+    window.__getLiveMoCount = () => liveMoCount;
+
+    const hostWrap = document.getElementById('host-wrap');
+    const host = document.createElement('div');
+    host.id = 'ag-e2e-host';
+    host.setAttribute('data-theme', 'dark');
+    host.style.cssText = 'display:block;width:100%;min-height:100%;';
+    hostWrap.appendChild(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const styleEl = document.createElement('style');
+    styleEl.textContent = ${JSON.stringify(stylesSrc + '\n:host{display:block!important;width:100%!important;height:auto!important;margin:0!important;}#fsp-root{width:100%;}')};
+    shadow.appendChild(styleEl);
+    const panelEl = document.createElement('div');
+    panelEl.id = 'panel';
+    panelEl.innerHTML = ${JSON.stringify(fspHtml)};
+    shadow.appendChild(panelEl);
+
+    const state = { disposed: false };
+    const activeDisposers = new Set();
+    const el = (id) => shadow.getElementById(id);
+    const panelOpen = true;
+    const sessionTabsHostEl = document.getElementById('session-tabs-host');
+    const syncHostChatCanvasBg = () => '';
+    const syncHostTypographyCssVars = () => {};
+    const syncSessionStatusPill = () => {};
+
+    // Seed sidebar statuses so "待我处理 4" renders visibly
+    window.AGStatusPill?.ensureStatusPillStyles?.(document);
+    const sbMem = new Map();
+    const sbStorage = {
+      getItem: (k) => sbMem.get(k) ?? null,
+      setItem: (k, v) => sbMem.set(k, String(v)),
+      removeItem: (k) => sbMem.delete(k)
+    };
+    const nowTs = Date.now();
+    sbStorage.setItem(window.AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
+      'c-1': { status: 'in_review', updatedAt: nowTs },
+      'c-2': { status: 'in_review', updatedAt: nowTs },
+      'c-3': { status: 'blocked', updatedAt: nowTs },
+      'c-4': { status: 'blocked', updatedAt: nowTs }
+    }));
+    const sidebarStatusCtrl = window.AGSidebarStatus.createSidebarStatusController({
+      document,
+      window,
+      lang: 'zh-CN',
+      theme: 'dark',
+      storage: sbStorage,
+      enabled: true,
+      showFilterBar: true
+    });
+    sidebarStatusCtrl.start();
+    sidebarStatusCtrl.syncAll();
+
+    const fullSessionPanelCtrl = window.__AGFullSessionPanel.createFullSessionPanelController({
+      getShadowRoot: () => shadow,
+      getHostEl: () => host,
+      getPanelEl: () => hostWrap,
+      t: (k, v) => t(k, v),
+      getLang: () => 'zh-CN',
+      isLightTheme: () => host.getAttribute('data-theme') === 'light',
+      isRtl: () => false,
+      onTriggerRescan: () => {},
+      onPersistLayout: () => {}
+    });
+    fullSessionPanelCtrl.mount();
+    fullSessionPanelCtrl.loadPreset('all');
+    fullSessionPanelCtrl.updateData(${JSON.stringify(payload)});
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const HOST_PRESETS = {
+      dark: {
+        mode: 'dark', bg: '#181818', fg: '#ececef', sidebar: '#1b1b1d', card: '#222225', border: 'rgba(255,255,255,0.12)', primary: '#7849d1',
+        seeds: { background: '#181818', foreground: '#ececef', card: '#222225', sidebar: '#1b1b1d', border: 'rgba(255,255,255,0.12)', primary: '#7849d1' }
+      },
+      light: {
+        mode: 'light', bg: '#f7f7f8', fg: '#18181b', sidebar: '#f4f4f5', card: '#ffffff', border: 'rgba(15,23,42,0.12)', primary: '#3274f6',
+        seeds: { background: '#f7f7f8', foreground: '#18181b', card: '#ffffff', sidebar: '#f4f4f5', border: 'rgba(15,23,42,0.12)', primary: '#3274f6' }
+      }
+    };
+
+    const applyHostDomTheme = (targetMode, modeKind = 'attr+sheet') => {
+      const p = HOST_PRESETS[targetMode] || HOST_PRESETS.dark;
+      const sheet = document.getElementById('host-theme-sheet');
+      sheet.textContent = ':root{--background:' + p.bg + ';--foreground:' + p.fg + ';--sidebar:' + p.sidebar + ';--card:' + p.card + ';--border:' + p.border + ';--primary:' + p.primary + ';}html,body{margin:0;padding:0;background:var(--background);color:var(--foreground);font:13px/1.4 system-ui,sans-serif;}#topbar-slot{display:flex;align-items:center;height:36px;padding:0 12px;background:var(--sidebar);}#layout{display:flex;height:824px;width:1280px;}#sidebar{width:260px;flex:none;background:var(--sidebar);padding:8px;box-sizing:border-box;overflow:auto;}#main-col{flex:1;position:relative;display:flex;flex-direction:column;min-width:0;}#host-wrap{flex:1;overflow:auto;position:relative;padding-top:40px;box-sizing:border-box;}';
+      if (modeKind === 'head-only') {
+        // Simulate host that ONLY updates <head> <style> without mutating html/body data-theme/class!
+        document.documentElement.removeAttribute('data-theme');
+        document.body.removeAttribute('data-theme');
+      } else {
+        document.documentElement.setAttribute('data-theme', p.mode);
+      }
+    };
+
+    window.__sim = {
+      rpcDelayMs: 45,
+      domFlipDelayMs: 10,
+      flipMode: 'attr+sheet', // 'attr+sheet' | 'head-only' | 'never'
+      hangRpc: false,
+      rpcCalls: [],
+      activeRpc: 0,
+      maxConcurrentRpc: 0
+    };
+
+    window.contextMeterAPI = {
+      hostTheme: async (req) => {
+        if (req.action === 'set') {
+          window.__sim.rpcCalls.push({ mode: req.mode, at: performance.now() });
+          window.__sim.activeRpc += 1;
+          if (window.__sim.activeRpc > window.__sim.maxConcurrentRpc) window.__sim.maxConcurrentRpc = window.__sim.activeRpc;
+          if (window.__sim.hangRpc) {
+            return await new Promise(() => {}); // intentionally never resolves!
+          }
+          await new Promise((r) => setTimeout(r, window.__sim.rpcDelayMs));
+          window.__sim.activeRpc = Math.max(0, window.__sim.activeRpc - 1);
+          if (window.__sim.flipMode !== 'never') {
+            const fm = window.__sim.flipMode;
+            const target = req.mode === 'auto' ? 'dark' : req.mode;
+            setTimeout(() => applyHostDomTheme(target, fm), window.__sim.domFlipDelayMs);
+          }
+          return {
+            ok: true,
+            mode: req.mode,
+            seedsLight: HOST_PRESETS.light.seeds,
+            seedsDark: HOST_PRESETS.dark.seeds,
+            accentLight: HOST_PRESETS.light.primary,
+            accentDark: HOST_PRESETS.dark.primary
+          };
+        }
+        return {
+          ok: true,
+          mode: document.documentElement.getAttribute('data-theme') || 'dark',
+          seedsLight: HOST_PRESETS.light.seeds,
+          seedsDark: HOST_PRESETS.dark.seeds,
+          accentLight: HOST_PRESETS.light.primary,
+          accentDark: HOST_PRESETS.dark.primary
+        };
+      }
+    };
+
+    // Pre-seed L1/L2 cache with both dark & light presets (normal warm app state)
+    window.__AGHostThemeConfig = {
+      seedsDark: HOST_PRESETS.dark.seeds,
+      seedsLight: HOST_PRESETS.light.seeds,
+      accentDark: HOST_PRESETS.dark.primary,
+      accentLight: HOST_PRESETS.light.primary
+    };
+
+    ${colorsSrc}
+    ${realSceneBlock}
+
+    menuBarThemeSwitch = AGThemeTriSwitch.mount({
+      document,
+      window,
+      labels: { group: 'Theme', dark: 'Dark', auto: 'System', light: 'Light' },
+      getMode: () => currentThemeMode,
+      getEffective: () => resolveTheme(),
+      getTargetTokens: (eff) => getCachedTargetThemeTokensForSwitch(eff),
+      onSelect: (mode) => {
+        window.__lastSelectT0 = performance.now();
+        return runMenuThemeSceneTransition(mode);
+      },
+      onDragProgress: (p, mode) => previewMenuThemeWash(p, mode),
+      onDragCancel: () => cancelMenuThemeWashPreview()
+    });
+    document.getElementById('topbar-slot').appendChild(menuBarThemeSwitch.host);
+    currentThemeMode = 'dark';
+    applyTheme();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const parseRgbLum = (cssStr) => {
+      const rgb = window.AGThemeTriSwitch?.parseColor?.(String(cssStr || ''));
+      if (!rgb || rgb.length < 3) return -1;
+      const ch = (v) => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+      return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2]);
+    };
+
+    window.__e2e = {
+      host, shadow, hostWrap, sessionTabsHostEl, sidebarStatusCtrl, fullSessionPanelCtrl, menuBarThemeSwitch,
+      parseRgbLum,
+      getSwitchCoords: () => {
+        const track = menuBarThemeSwitch.host.shadowRoot.querySelector('.track');
+        const r = track.getBoundingClientRect();
+        return {
+          cy: r.top + r.height / 2,
+          darkX: r.left + r.width * 0.16,
+          autoX: r.left + r.width * 0.50,
+          lightX: r.left + r.width * 0.84
+        };
+      },
+      snapshotUi: () => {
+        const cards = Array.from(shadow.querySelectorAll('.fsp-card'));
+        const fspRoot = shadow.getElementById('fsp-root');
+        const tabList = sessionTabsHostEl.querySelector('.om-st-tablist');
+        const filterWrap = sidebarStatusCtrl.getFilterBarEl();
+        const attChip = filterWrap ? filterWrap.querySelector('.ag-sb-filter-chip.is-attention') : null;
+        const track = menuBarThemeSwitch.host.shadowRoot.querySelector('.track');
+        const trackBoxShadow = track ? getComputedStyle(track).boxShadow : '';
+        return {
+          hostTheme: host.getAttribute('data-theme'),
+          fspRootLight: fspRoot?.classList.contains('th-light') || false,
+          fspRootDark: fspRoot?.classList.contains('th-dark') || false,
+          allCardsLight: cards.length >= 10 && cards.every((c) => c.classList.contains('th-light') && !c.classList.contains('th-dark')),
+          allCardsDark: cards.length >= 10 && cards.every((c) => c.classList.contains('th-dark') && !c.classList.contains('th-light')),
+          cardCount: cards.length,
+          sessionTabsTheme: sessionTabsHostEl.getAttribute('data-theme'),
+          sessionTabsVarBg: sessionTabsHostEl.style.getPropertyValue('--om-st-bg'),
+          sessionTabsComputedBg: tabList ? getComputedStyle(tabList).backgroundColor : '',
+          sessionTabsComputedLum: tabList ? parseRgbLum(getComputedStyle(tabList).backgroundColor) : -1,
+          sidebarFilterTheme: filterWrap ? filterWrap.getAttribute('data-theme') : null,
+          attentionText: attChip ? attChip.textContent.trim() : '',
+          attentionColor: attChip ? getComputedStyle(attChip).color : '',
+          sliderMode: menuBarThemeSwitch.host.getAttribute('data-mode'),
+          sliderEff: menuBarThemeSwitch.host.getAttribute('data-effective'),
+          sliderTrackVar: menuBarThemeSwitch.host.style.getPropertyValue('--track-bg'),
+          sliderState: menuBarThemeSwitch.getState(),
+          trackBoxShadow,
+          hasFocusRing: /0px 0px 0px [1-9]\\d*(?:\\.\\d+)?px/.test(trackBoxShadow),
+          hasWash: Boolean(document.querySelector('[data-ag-theme-wash]')),
+          isTransitioningAttr: document.documentElement.hasAttribute('data-ag-theme-transitioning'),
+          isThemeTransitionActive: Boolean(isThemeTransitionActive),
+          inFlightHostThemeWriteCount,
+          activeHostFlipObserverCount,
+          liveMoCount: window.__getLiveMoCount(),
+          rpcStats: getHostThemeRpcStats(),
+          hostDocTheme: document.documentElement.getAttribute('data-theme'),
+          hostBodyLum: parseRgbLum(getComputedStyle(document.body).backgroundColor)
+        };
+      },
+      waitUntil: async (predFn, timeoutMs = 2000) => {
+        const t0 = performance.now();
+        while (performance.now() - t0 < timeoutMs) {
+          if (predFn()) return performance.now() - t0;
+          await new Promise((r) => setTimeout(r, 8));
+        }
+        return -1;
+      },
+      resetSim: () => {
+        window.__sim.rpcCalls.length = 0;
+        window.__sim.activeRpc = 0;
+        window.__sim.maxConcurrentRpc = 0;
+        window.__sim.hangRpc = false;
+        resetHostThemeRpcQueueForTest();
+      },
+      triggerMode: (m) => menuBarThemeSwitch.choose(m),
+      setDarkInstant: () => {
+        applyHostDomTheme('dark', 'attr+sheet');
+        currentThemeMode = 'dark';
+        applyTheme();
+        menuBarThemeSwitch.sync('dark', 'dark');
+        menuBarThemeSwitch.refreshPalette(true, 'dark');
+      }
+    };
+    return window.__e2e.snapshotUi();
+  })()`);
+
+  assert.equal(boot.cardCount >= 10, true, `Expected >=10 FSP cards mounted, got ${boot.cardCount}`);
+  assert.equal(boot.hostTheme, 'dark');
+  assert.equal(boot.sidebarFilterTheme, 'dark');
+  assert.equal(boot.attentionText.includes('4'), true, `Sidebar status filter bar must show 4 attention items, got "${boot.attentionText}"`);
+
+  const coords = await cdp.evaluate('window.__e2e.getSwitchCoords()');
+  const mouseClick = async (x, y) => {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  };
+
+  // === 1. Optimistic visible plugin UI flip <=60ms (BEFORE Electron host flips at 85ms) + Zero mouse focus ring + Settle <=300ms ===
+  await cdp.evaluate(`(() => {
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 65;
+    window.__sim.domFlipDelayMs = 20; // host flips at ~85ms
+    window.__sim.flipMode = 'attr+sheet';
+    window.__lastSelectT0 = 0;
+    window.__flipResult = null;
+    window.__settleResult = null;
+    const origRun = window.__e2e.menuBarThemeSwitch.host.shadowRoot.querySelector('.track');
+    origRun.addEventListener('pointerup', () => {
+      const t0 = performance.now();
+      const pollFlip = () => {
+        const s = window.__e2e.snapshotUi();
+        if (s.hostTheme === 'light'
+          && s.fspRootLight
+          && s.allCardsLight
+          && s.sessionTabsTheme === 'light'
+          && s.sessionTabsComputedLum > 0.7
+          && s.sidebarFilterTheme === 'light'
+          && s.sliderMode === 'light'
+          && s.sliderEff === 'light') {
+          window.__flipResult = { flipElapsedMs: performance.now() - t0, snapAtFlip: s };
+          const pollSettle = () => {
+            const s2 = window.__e2e.snapshotUi();
+            if (!s2.hasWash && !s2.isThemeTransitionActive && !s2.isTransitioningAttr && !s2.sliderState.animating && !s2.sliderState.thumbAnimating) {
+              window.__settleResult = { settleElapsedMs: performance.now() - t0, snapAtSettle: s2 };
+              return;
+            }
+            if (performance.now() - t0 < 1500) setTimeout(pollSettle, 8);
+          };
+          pollSettle();
+          return;
+        }
+        if (performance.now() - t0 < 1000) setTimeout(pollFlip, 4);
+      };
+      queueMicrotask(pollFlip);
+    }, { once: true });
+  })()`);
+  await mouseClick(coords.lightX, coords.cy);
+  const optRes = await cdp.evaluate(`(async () => {
+    await window.__e2e.waitUntil(() => Boolean(window.__settleResult), 1600);
+    return {
+      tFlip: window.__flipResult ? window.__flipResult.flipElapsedMs : -1,
+      flipElapsedMs: window.__flipResult ? window.__flipResult.flipElapsedMs : 9999,
+      snapAtFlip: window.__flipResult ? window.__flipResult.snapAtFlip : window.__e2e.snapshotUi(),
+      tSettle: window.__settleResult ? window.__settleResult.settleElapsedMs : -1,
+      settleElapsedMs: window.__settleResult ? window.__settleResult.settleElapsedMs : 9999,
+      snapAtSettle: window.__settleResult ? window.__settleResult.snapAtSettle : window.__e2e.snapshotUi()
+    };
+  })()`);
+
+  console.log('[E2E-OPTIMISTIC]', JSON.stringify({
+    flipElapsedMs: Number(optRes.flipElapsedMs.toFixed(1)),
+    settleElapsedMs: Number(optRes.settleElapsedMs.toFixed(1)),
+    hostDocAtFlip: optRes.snapAtFlip.hostDocTheme,
+    sessionTabsLumAtFlip: Number(optRes.snapAtFlip.sessionTabsComputedLum.toFixed(3)),
+    attentionColorAtFlip: optRes.snapAtFlip.attentionColor,
+    hasFocusRingOnMouseClick: optRes.snapAtFlip.hasFocusRing,
+    hasFocusRingAtSettle: optRes.snapAtSettle.hasFocusRing
+  }));
+  assert.ok(optRes.tFlip >= 0 && optRes.flipElapsedMs <= 60, `Visible plugin UI flip must complete <=60ms (got ${optRes.flipElapsedMs.toFixed(1)}ms)`);
+  assert.equal(optRes.snapAtFlip.hostDocTheme, 'dark', 'Optimistic flip must happen BEFORE Electron host flips DOM');
+  assert.equal(optRes.snapAtFlip.allCardsLight, true, 'All 12 FSP cards must flip light optimistically at t<=60ms');
+  assert.equal(optRes.snapAtFlip.sessionTabsTheme, 'light');
+  assert.ok(optRes.snapAtFlip.sessionTabsComputedLum > 0.7, `Session tabs bg must already be light at flip (lum=${optRes.snapAtFlip.sessionTabsComputedLum})`);
+  assert.equal(optRes.snapAtFlip.sidebarFilterTheme, 'light', 'Sidebar status filter bar must flip light at t<=60ms');
+  assert.equal(optRes.snapAtFlip.attentionColor, 'rgb(185, 28, 28)', 'Attention chip text must flip immediately to light-mode #b91c1c');
+  assert.equal(optRes.snapAtFlip.hasFocusRing, false, 'Mouse click on topbar slider must NOT show purple/magenta focus ring');
+  assert.equal(optRes.snapAtSettle.hasFocusRing, false, 'Mouse click must leave 0 focus ring after settle');
+  assert.ok(optRes.tSettle >= 0 && optRes.settleElapsedMs <= 300, `End-to-end theme switch settle with 85ms host flip must be <=300ms (got ${optRes.settleElapsedMs.toFixed(1)}ms)`);
+
+  // === 2. Keyboard navigation MUST preserve :focus-visible ring ===
+  await cdp.evaluate('window.__e2e.menuBarThemeSwitch.focusOption("light");');
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
+  await new Promise((r) => setTimeout(r, 180));
+  const kbFocusRes = await cdp.evaluate('window.__e2e.snapshotUi()');
+  assert.equal(kbFocusRes.hasFocusRing, true, `Keyboard ArrowLeft navigation MUST show accessible :focus-visible ring (boxShadow=${kbFocusRes.trackBoxShadow})`);
+  // Blur before subsequent tests
+  await cdp.evaluate('document.activeElement?.blur?.(); window.__e2e.menuBarThemeSwitch.host.shadowRoot.activeElement?.blur?.();');
+  await new Promise((r) => setTimeout(r, 260));
+
+  // === 3. <head> <style>-only flip wakes waitHostFlip immediately (<=300ms) & worst-case (never flips) settles <=500ms ===
+  const headAndWorstRes = await cdp.evaluate(`(async () => {
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 40));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 40;
+    window.__sim.domFlipDelayMs = 15;
+    window.__sim.flipMode = 'head-only';
+    const tHead0 = performance.now();
+    window.__e2e.triggerMode('light');
+    const headWait = await window.__e2e.waitUntil(() => {
+      const s = window.__e2e.snapshotUi();
+      return !s.hasWash && !s.isThemeTransitionActive && !s.sliderState.animating;
+    }, 1200);
+    const headSettleMs = performance.now() - tHead0;
+
+    // Worst-case: host NEVER flips DOM -> bounded timeout (300ms) + fade (130ms) <= 500ms
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 40));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 40;
+    window.__sim.flipMode = 'never';
+    const tWorst0 = performance.now();
+    window.__e2e.triggerMode('light');
+    const worstWait = await window.__e2e.waitUntil(() => {
+      const s = window.__e2e.snapshotUi();
+      return !s.hasWash && !s.isThemeTransitionActive && !s.sliderState.animating;
+    }, 1500);
+    const worstSettleMs = performance.now() - tWorst0;
+    return { headWait, headSettleMs, worstWait, worstSettleMs };
+  })()`);
+  console.log('[E2E-HEAD-AND-WORST]', JSON.stringify({
+    headSettleMs: Number(headAndWorstRes.headSettleMs.toFixed(1)),
+    worstSettleMs: Number(headAndWorstRes.worstSettleMs.toFixed(1))
+  }));
+  assert.ok(headAndWorstRes.headWait >= 0 && headAndWorstRes.headSettleMs <= 300, `<head> <style>-only flip must wake waitHostFlip and settle <=300ms (got ${headAndWorstRes.headSettleMs.toFixed(1)}ms)`);
+  assert.ok(headAndWorstRes.worstWait >= 0 && headAndWorstRes.worstSettleMs <= 500, `Worst-case (host never flips) must settle <=500ms (got ${headAndWorstRes.worstSettleMs.toFixed(1)}ms)`);
+
+  // === 4. 10x rapid spam-clicks within 300ms (slow 110ms RPC AND fast 10ms RPC) -> 0 deadlocks, 0 leaked observers, <=2 RPCs, final UI consistent ===
+  const spamRes = await cdp.evaluate(`(async () => {
+    const runBurst = async (rpcDelayMs, sequence) => {
+      window.__e2e.setDarkInstant();
+      await new Promise((r) => setTimeout(r, 150)); // outside burst window
+      window.__e2e.resetSim();
+      window.__sim.rpcDelayMs = rpcDelayMs;
+      window.__sim.domFlipDelayMs = 10;
+      window.__sim.flipMode = 'attr+sheet';
+      const moBefore = window.__getLiveMoCount();
+      for (let i = 0; i < sequence.length; i++) {
+        window.__e2e.triggerMode(sequence[i]);
+        if (i < sequence.length - 1) await new Promise((r) => setTimeout(r, 25));
+      }
+      const expectedFinal = sequence[sequence.length - 1];
+      const settleWait = await window.__e2e.waitUntil(() => {
+        const s = window.__e2e.snapshotUi();
+        return !s.hasWash
+          && !s.isThemeTransitionActive
+          && s.inFlightHostThemeWriteCount === 0
+          && s.activeHostFlipObserverCount === 0
+          && !s.sliderState.animating
+          && !s.sliderState.thumbAnimating
+          && s.hostTheme === expectedFinal
+          && s.hostDocTheme === expectedFinal;
+      }, 2500);
+      await new Promise((r) => setTimeout(r, 150));
+      const snap = window.__e2e.snapshotUi();
+      return {
+        rpcDelayMs,
+        expectedFinal: sequence[sequence.length - 1],
+        settleWait,
+        rpcCalls: window.__sim.rpcCalls.map((c) => c.mode),
+        maxConcurrentRpc: window.__sim.maxConcurrentRpc,
+        moDelta: snap.liveMoCount - moBefore,
+        activeHostFlipObserverCount: snap.activeHostFlipObserverCount,
+        hostTheme: snap.hostTheme,
+        allCardsMatch: sequence[sequence.length - 1] === 'light' ? snap.allCardsLight : snap.allCardsDark,
+        sessionTabsTheme: snap.sessionTabsTheme,
+        sidebarFilterTheme: snap.sidebarFilterTheme,
+        sliderMode: snap.sliderMode,
+        sliderEff: snap.sliderEff,
+        hostDocTheme: snap.hostDocTheme,
+        hasWash: snap.hasWash,
+        isThemeTransitionActive: snap.isThemeTransitionActive,
+        inFlightHostThemeWriteCount: snap.inFlightHostThemeWriteCount
+      };
+    };
+
+    const slowOpposite = await runBurst(110, ['light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark']);
+    const slowSame = await runBurst(110, ['light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'dark', 'light']);
+    const fastOpposite = await runBurst(10, ['light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark']);
+    return { slowOpposite, slowSame, fastOpposite };
+  })()`);
+
+  console.log('[E2E-10X-SPAM]', JSON.stringify({
+    slowOpposite: { rpcs: spamRes.slowOpposite.rpcCalls, maxConc: spamRes.slowOpposite.maxConcurrentRpc, moDelta: spamRes.slowOpposite.moDelta, final: spamRes.slowOpposite.hostTheme },
+    slowSame: { rpcs: spamRes.slowSame.rpcCalls, maxConc: spamRes.slowSame.maxConcurrentRpc, moDelta: spamRes.slowSame.moDelta, final: spamRes.slowSame.hostTheme },
+    fastOpposite: { rpcs: spamRes.fastOpposite.rpcCalls, maxConc: spamRes.fastOpposite.maxConcurrentRpc, moDelta: spamRes.fastOpposite.moDelta, final: spamRes.fastOpposite.hostTheme }
+  }));
+
+  for (const [label, r] of Object.entries(spamRes)) {
+    assert.ok(r.settleWait >= 0, `${label}: must settle without deadlock`);
+    assert.equal(r.maxConcurrentRpc, 1, `${label}: strict Single-Flight maxConcurrentRpc must be 1, got ${r.maxConcurrentRpc}`);
+    assert.ok(r.rpcCalls.length <= 2, `${label}: 10x rapid clicks must emit <=2 host RPCs, got ${JSON.stringify(r.rpcCalls)}`);
+    assert.equal(r.activeHostFlipObserverCount, 0, `${label}: activeHostFlipObserverCount must return to 0`);
+    assert.equal(r.moDelta, 0, `${label}: 0 leaked MutationObservers allowed, got delta=${r.moDelta}`);
+    assert.equal(r.hasWash, false, `${label}: wash must be removed`);
+    assert.equal(r.isThemeTransitionActive, false, `${label}: isThemeTransitionActive must be false`);
+    assert.equal(r.inFlightHostThemeWriteCount, 0, `${label}: inFlightHostThemeWriteCount must be 0`);
+    assert.equal(r.hostTheme, r.expectedFinal, `${label}: plugin host theme must match last click ${r.expectedFinal}`);
+    assert.equal(r.allCardsMatch, true, `${label}: all 12 FSP cards must match last click ${r.expectedFinal}`);
+    assert.equal(r.sessionTabsTheme, r.expectedFinal, `${label}: session tabs must match last click`);
+    assert.equal(r.sidebarFilterTheme, r.expectedFinal, `${label}: sidebar status bar must match last click`);
+    assert.equal(r.sliderMode, r.expectedFinal, `${label}: slider mode must match last click`);
+    assert.equal(r.hostDocTheme, r.expectedFinal, `${label}: host DOM must match last click`);
+  }
+  assert.equal(spamRes.slowSame.rpcCalls.length, 1, `10x burst ending on same mode as first write must emit strictly 1 RPC (0 extra), got ${JSON.stringify(spamRes.slowSame.rpcCalls)}`);
+
+  // === 5. Hung/never-resolving host RPC watchdog (<=500ms) & subsequent healthy recovery ===
+  const watchdogRes = await cdp.evaluate(`(async () => {
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 150));
+    window.__e2e.resetSim();
+    window.__sim.hangRpc = true;
+    window.__sim.flipMode = 'never';
+    const t0 = performance.now();
+    window.__e2e.triggerMode('light');
+    const releasedWait = await window.__e2e.waitUntil(() => {
+      const s = window.__e2e.snapshotUi();
+      return !s.hasWash && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
+    }, 1200);
+    const releasedMs = performance.now() - t0;
+    const afterHung = window.__e2e.snapshotUi();
+
+    // Now verify subsequent healthy click works without being wedged by the hung RPC
+    window.__sim.hangRpc = false;
+    window.__sim.rpcDelayMs = 20;
+    window.__sim.flipMode = 'attr+sheet';
+    window.__e2e.triggerMode('dark');
+    const recoveryWait = await window.__e2e.waitUntil(() => {
+      const s = window.__e2e.snapshotUi();
+      return s.hostTheme === 'dark' && s.hostDocTheme === 'dark' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
+    }, 1200);
+    const afterRecovery = window.__e2e.snapshotUi();
+    return { releasedWait, releasedMs, afterHung, recoveryWait, afterRecovery };
+  })()`);
+  console.log('[E2E-WATCHDOG]', JSON.stringify({
+    releasedMs: Number(watchdogRes.releasedMs.toFixed(1)),
+    watchdogReleases: watchdogRes.afterHung.rpcStats?.watchdogReleases,
+    recovered: watchdogRes.recoveryWait >= 0 && watchdogRes.afterRecovery.hostDocTheme === 'dark'
+  }));
+  assert.ok(watchdogRes.releasedWait >= 0 && watchdogRes.releasedMs <= 550, `Hung RPC watchdog must unblock UI within ~450-500ms (got ${watchdogRes.releasedMs.toFixed(1)}ms)`);
+  assert.ok((watchdogRes.afterHung.rpcStats?.watchdogReleases || 0) >= 1, 'Watchdog release counter must increment on hung RPC');
+  assert.ok(watchdogRes.recoveryWait >= 0, 'Subsequent healthy switch must succeed after hung RPC watchdog release');
+  assert.equal(watchdogRes.afterRecovery.hostDocTheme, 'dark');
+
+  // === 6. Blink Recalculate Style isolation on Full Workbench .fsp-card + 0px layout shift on scroll ===
+  const containRes = await cdp.evaluate(`(async () => {
+    const cards = Array.from(window.__e2e.shadow.querySelectorAll('.fsp-card'));
+    const beforeGeom = cards.map((c) => {
+      const cs = getComputedStyle(c);
+      return {
+        id: c.id,
+        contain: cs.contain,
+        contentVisibility: cs.contentVisibility,
+        containIntrinsicSize: c.style.containIntrinsicSize || cs.containIntrinsicSize,
+        top: parseFloat(c.style.top) || 0,
+        height: parseFloat(c.style.height) || 0
+      };
+    });
+    // Scroll down to bottom offscreen cards and verify 0px layout shift & live rendered canvases
+    window.__e2e.hostWrap.scrollTop = window.__e2e.hostWrap.scrollHeight;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const afterGeom = cards.map((c) => {
+      const cv = c.querySelector('canvas');
+      return {
+        id: c.id,
+        top: parseFloat(c.style.top) || 0,
+        height: parseFloat(c.style.height) || 0,
+        hasCanvas: Boolean(cv),
+        canvasW: cv ? cv.width : -1,
+        canvasH: cv ? cv.height : -1
+      };
+    });
+    let maxTopShift = 0;
+    let maxHeightShift = 0;
+    for (let i = 0; i < beforeGeom.length; i++) {
+      maxTopShift = Math.max(maxTopShift, Math.abs(afterGeom[i].top - beforeGeom[i].top));
+      maxHeightShift = Math.max(maxHeightShift, Math.abs(afterGeom[i].height - beforeGeom[i].height));
+    }
+    return { beforeGeom, afterGeom, maxTopShift, maxHeightShift };
+  })()`);
+  assert.ok(containRes.beforeGeom.length >= 10);
+  for (const card of containRes.beforeGeom) {
+    assert.ok(
+      card.contain === 'content'
+      || card.contain === 'strict'
+      || (card.contain.includes('layout') && card.contain.includes('style') && card.contain.includes('paint')),
+      `${card.id} must have contain: layout style paint (serialized as "content"), got "${card.contain}"`
+    );
+    assert.equal(card.contentVisibility, 'auto', `${card.id} must have content-visibility: auto, got "${card.contentVisibility}"`);
+    assert.match(String(card.containIntrinsicSize), /\d+px/, `${card.id} must declare explicit contain-intrinsic-size, got "${card.containIntrinsicSize}"`);
+  }
+  assert.equal(containRes.maxTopShift, 0, `Scrolling offscreen cards must produce 0px top layout shift, got ${containRes.maxTopShift}`);
+  assert.equal(containRes.maxHeightShift, 0, `Scrolling offscreen cards must produce 0px height layout shift, got ${containRes.maxHeightShift}`);
+  const zeroCanvases = containRes.afterGeom.filter((c) => c.hasCanvas && (c.canvasW <= 0 || c.canvasH <= 0));
+  assert.equal(zeroCanvases.length, 0, `All scrolled-in cards must have live non-zero canvases, found zero-sized: ${JSON.stringify(zeroCanvases)}`);
+});

@@ -14,7 +14,7 @@
     const THUMB_H = 98;
     const TRAVEL_PX = 250;
     const CANVAS_CSS = 72;
-    const DURATION_MS = 460;
+    const DURATION_MS = 200;
     const ZOOM = 0.22;
     // 档位：0 = 深色（左，弯月）· 0.5 = 跟随系统（中，电脑）· 1 = 浅色（右，太阳）
     const STOPS = { dark: 0, auto: 0.5, light: 1 };
@@ -417,6 +417,21 @@
         }
         return null;
       };
+      // 优先消费外部 L1/L2 缓存的同极性目标主题令牌（t=0ms 与滑块同帧切色，无需等待 Electron 宿主翻完 DOM）
+      const hintedTargetEff = (opts?.mode === 'light' || opts?.mode === 'dark')
+        ? opts.mode
+        : ((opts?.effective === 'light' || opts?.effective === 'dark') ? opts.effective : null);
+      let cachedTarget = null;
+      if (hintedTargetEff && typeof opts?.getTargetTokens === 'function') {
+        try { cachedTarget = opts.getTargetTokens(hintedTargetEff) || null; } catch { cachedTarget = null; }
+      }
+      const parseCachedColor = (val) => (val ? resolveCssColorWithProbe(String(val), doc, win, readVar) : null);
+      const cachedSurface = parseCachedColor(cachedTarget?.surface || cachedTarget?.card || cachedTarget?.bg);
+      const cachedBg = parseCachedColor(cachedTarget?.bg || cachedTarget?.rawHostBg);
+      const cachedFg = parseCachedColor(cachedTarget?.fg);
+      const cachedBorder = parseCachedColor(cachedTarget?.border);
+      const cachedAccent = parseCachedColor(cachedTarget?.accent);
+
       // 沿挂载父节点向上找第一个真正有背景色（非透明）的祖先元素，避免透明菜单行被误读为纯黑
       let ancestorSurface = null;
       try {
@@ -433,8 +448,8 @@
           depth += 1;
         }
       } catch { }
-      const rawSurface = ancestorSurface || pick(readVar('--sidebar'), bodyStyle?.backgroundColor, rootStyle?.backgroundColor, readVar('--background'));
-      const rawBg = pick(bodyStyle?.backgroundColor, rootStyle?.backgroundColor, readVar('--background')) || rawSurface;
+      const rawSurfaceCandidate = ancestorSurface || pick(readVar('--sidebar'), bodyStyle?.backgroundColor, rootStyle?.backgroundColor, readVar('--background'));
+      const rawBgCandidate = pick(bodyStyle?.backgroundColor, rootStyle?.backgroundColor, readVar('--background')) || rawSurfaceCandidate;
       const hintedLight = inferHostThemeLight(doc, win, opts);
       let isLight;
       if (opts?.mode === 'light') {
@@ -443,21 +458,33 @@
         isLight = false;
       } else if (opts?.effective === 'light' || opts?.effective === 'dark') {
         isLight = opts.effective === 'light';
-      } else if (rawBg) {
-        isLight = relLum(rawBg) > 0.5;
-      } else if (rawSurface) {
-        isLight = relLum(rawSurface) > 0.5;
+      } else if (rawBgCandidate) {
+        isLight = relLum(rawBgCandidate) > 0.5;
+      } else if (rawSurfaceCandidate) {
+        isLight = relLum(rawSurfaceCandidate) > 0.5;
       } else if (hintedLight !== null) {
         isLight = hintedLight;
       } else {
         isLight = false;
       }
+      const matchesPolarity = (rgb) => Boolean(rgb && (isLight ? relLum(rgb) > 0.45 : relLum(rgb) <= 0.55));
+      const agThemeSurface = pick(readVar('--ag-host-theme-bg'), readVar('--ag-host-bg'));
+      const rawSurface = (cachedSurface && matchesPolarity(cachedSurface))
+        ? cachedSurface
+        : ((rawSurfaceCandidate && matchesPolarity(rawSurfaceCandidate))
+          ? rawSurfaceCandidate
+          : ((agThemeSurface && matchesPolarity(agThemeSurface)) ? agThemeSurface : rawSurfaceCandidate));
+      const rawBg = (cachedBg && matchesPolarity(cachedBg))
+        ? cachedBg
+        : ((rawBgCandidate && matchesPolarity(rawBgCandidate))
+          ? rawBgCandidate
+          : ((agThemeSurface && matchesPolarity(agThemeSurface)) ? agThemeSurface : rawBgCandidate));
       const fb = isLight ? FALLBACK_HOST_LIGHT : FALLBACK_HOST_DARK;
       const surface = rawSurface ? rawSurface.slice() : fb.surface.slice();
       const bg = rawBg ? rawBg.slice() : fb.bg.slice();
-      const fg = pick(readVar('--foreground'), bodyStyle?.color, rootStyle?.color) || fb.fg.slice();
-      const border = resolveCssColorWithProbe(readVar('--border'), doc, win, readVar) || fb.border.slice();
-      const accent = pick(readVar('--primary'), readVar('--accent'), readVar('--ag-accent')) || fb.accent.slice();
+      const fg = cachedFg || pick(readVar('--foreground'), bodyStyle?.color, rootStyle?.color) || fb.fg.slice();
+      const border = cachedBorder || resolveCssColorWithProbe(readVar('--border'), doc, win, readVar) || fb.border.slice();
+      const accent = cachedAccent || pick(readVar('--primary'), readVar('--accent'), readVar('--ag-accent')) || fb.accent.slice();
       return { surface, bg, fg, border, accent, isLight };
     }
 
@@ -742,7 +769,7 @@
       .wrap { zoom: ${ZOOM}; position: relative; display: inline-flex; user-select: none; touch-action: none; background: transparent; }
       .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 44px; background: var(--track-bg);
         box-shadow: var(--track-shadow-in), var(--track-shadow-out); border: 1px solid var(--track-border); cursor: pointer; outline: none; box-sizing: border-box;
-        transition: background-color 280ms ease, border-color 280ms ease, backdrop-filter 280ms ease, -webkit-backdrop-filter 280ms ease, box-shadow 280ms ease; }
+        transition: background-color 150ms ease, border-color 150ms ease, backdrop-filter 150ms ease, -webkit-backdrop-filter 150ms ease, box-shadow 150ms ease; }
       :host([data-dynbg-thinking="true"]) .track,
       :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .track {
         background: rgba(255, 255, 255, 0.09) !important;
@@ -771,7 +798,7 @@
         backdrop-filter: blur(12px) saturate(1.28);
         -webkit-backdrop-filter: blur(12px) saturate(1.28);
       }
-      .track:focus-visible, .track:focus-within { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
+      .track:focus-visible, .track:has(:focus-visible) { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
       .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 10px; pointer-events: none; z-index: 1; }
       .stop-hint { appearance: none; -webkit-appearance: none; background: transparent; border: none; padding: 0; margin: 0; box-sizing: border-box; font: inherit;
         cursor: pointer; outline: none; pointer-events: auto; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
@@ -786,7 +813,7 @@
       .stop-hint:focus-visible { outline: none; }
       .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; will-change: transform; pointer-events: none; background: transparent; }
       .anchor { transform: translate3d(0px, 0, 0); backface-visibility: hidden; }
-      .anchor[data-css-glide="true"] { transition: transform 380ms cubic-bezier(0.22, 1.08, 0.36, 1); }
+      .anchor[data-css-glide="true"] { transition: transform 200ms cubic-bezier(0.22, 1.08, 0.36, 1); }
       .wrap.is-dragging .anchor { transition: none !important; }
       /* 使用多段柔化锥形渐变 + 径向羽化遮罩替代逐帧离屏 filter:blur，保持流光观感同时消除 500Hz GPU 重度模糊重算 */
       .bloom { position: absolute; inset: -10px; border-radius: 36px; pointer-events: none; z-index: 1; opacity: .48; overflow: hidden;
@@ -949,7 +976,13 @@
       };
       const computeCurrentStops = (overrideEffective = null) => {
         const eff = effectiveOf(s.mode, overrideEffective);
-        const tokens = readHostTokens(hostEl, { document: doc, window: win, mode: s.mode, effective: eff });
+        const tokens = readHostTokens(hostEl, {
+          document: doc,
+          window: win,
+          mode: s.mode,
+          effective: eff,
+          getTargetTokens: opts.getTargetTokens
+        });
         const tokenSig = `${eff}|${tokens.isLight ? '1' : '0'}|${tokens.surface.join(',')}|${tokens.bg.join(',')}|${tokens.accent.join(',')}`;
         return { stops: buildStops(tokens), eff, tokenSig };
       };
@@ -1068,7 +1101,10 @@
         if (!force && bucket === s.paletteBucket) return paletteAt(s.stops, clamped);
         s.paletteBucket = bucket;
         const pal = paletteAt(s.stops, clamped);
-        const set = (k, v) => hostEl.style.setProperty(k, v);
+        const set = (k, v) => {
+          const next = String(v);
+          if (hostEl.style.getPropertyValue(k) !== next) hostEl.style.setProperty(k, next);
+        };
         set('--glow-c1', css(pal.glowC1));
         set('--glow-c2', css(pal.glowC2));
         set('--glow-core', css(pal.glowCore));
@@ -1214,12 +1250,15 @@
 
       const choose = (mode) => {
         if (s.disposed || !ORDER.includes(mode)) return;
-        const prevEff = s.lastEffective;
         reflectStatic(mode);
         syncReducedMotionAttr();
-        if (mode === 'auto' && s.lastEffective !== prevEff && !s.animating) {
-          try { s.stops = computeCurrentStops().stops; } catch { }
-        }
+        // t=0ms 立即用 L1/L2 目标极性缓存重算三档色标，使滑块位移与色温同步推进（不等 isBusy 结束或宿主翻完 DOM）
+        try {
+          const precomputed = computeCurrentStops(s.lastEffective);
+          s.stops = precomputed.stops;
+          s.lastTokenSig = precomputed.tokenSig;
+          s.lastEffective = precomputed.eff;
+        } catch { }
         if (reducedMotion()) {
           stopThumbAnimation(STOPS[mode]);
           if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
@@ -1244,6 +1283,7 @@
         s.glowVelocity = s.to > s.from ? 2.8 : -2.8;
         hostEl.setAttribute('data-transitioning', 'true');
         s.paletteBucket = -1;
+        applyPaletteAt(s.progress, true);
         startThumbAnimation(s.from, s.to, DURATION_MS);
         runSceneTransition(mode);
         kick();
@@ -1582,8 +1622,14 @@
       return {
         host: hostEl,
         sync(mode, effective = null) {
-          if (s.disposed || s.animating || s.dragging || hostEl.getAttribute('data-transitioning') === 'true' || !ORDER.includes(mode)) return;
+          if (s.disposed || s.dragging || !ORDER.includes(mode)) return;
           const nextEff = effectiveOf(mode, effective);
+          if (s.animating || hostEl.getAttribute('data-transitioning') === 'true') {
+            if (mode === s.mode && nextEff !== s.lastEffective) {
+              refreshHostPalette(true, nextEff);
+            }
+            return;
+          }
           if (mode === s.mode) {
             if (nextEff !== s.lastEffective) {
               refreshHostPalette(true, nextEff);
@@ -1627,6 +1673,7 @@
       THUMB_W,
       THUMB_H,
       TRAVEL_PX,
+      DURATION_MS,
       ZOOM,
       STOPS,
       ORDER,

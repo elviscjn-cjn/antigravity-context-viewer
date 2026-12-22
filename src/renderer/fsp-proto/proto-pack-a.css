@@ -216,6 +216,7 @@
   box-shadow: none;
   font-family: var(--fsp-ff);
   font-variant-numeric: tabular-nums;
+  contain: layout style paint;
 }
 .th-light #fsp-root .fsp-card,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-root .fsp-card,

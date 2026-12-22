@@ -2324,8 +2324,112 @@ function mergeHostThemeConfigSeeds(res) {
   return { seedsChanged, accentChanged, changed: Boolean(seedsChanged || accentChanged) };
 }
 
+const HOST_THEME_WRITE_WATCHDOG_MS = 450;
+const HOST_THEME_BURST_WINDOW_MS = 160;
+const HOST_THEME_BURST_COALESCE_MS = 95;
+let hostThemeWriteInFlight = null;
+let hostThemeWriteActiveMode = null;
+let hostThemeWriteStartedAt = 0;
+let hostThemeWriteWatchdogTimer = null;
+let hostThemeWriteBurstTimer = null;
+let lastThemeSwitchClickAt = 0;
+let hostThemeWriteQueued = null;
+let lastConfirmedHostWriteMode = null;
+let themeTransitionStartedAt = 0;
+const hostThemeRpcStats = {
+  totalWrites: 0,
+  coalescedSkips: 0,
+  idempotentSkips: 0,
+  watchdogReleases: 0,
+  maxConcurrent: 0,
+  activeConcurrent: 0
+};
+
+function getHostThemeRpcStats() {
+  return { ...hostThemeRpcStats };
+}
+
+function resetHostThemeRpcQueueForTest() {
+  if (hostThemeWriteWatchdogTimer != null) { try { clearTimeout(hostThemeWriteWatchdogTimer); } catch { } hostThemeWriteWatchdogTimer = null; }
+  if (hostThemeWriteBurstTimer != null) { try { clearTimeout(hostThemeWriteBurstTimer); } catch { } hostThemeWriteBurstTimer = null; }
+  hostThemeWriteInFlight = null;
+  hostThemeWriteActiveMode = null;
+  hostThemeWriteStartedAt = 0;
+  lastThemeSwitchClickAt = 0;
+  hostThemeWriteQueued = null;
+  lastConfirmedHostWriteMode = null;
+  themeTransitionStartedAt = 0;
+  inFlightHostThemeWriteCount = 0;
+  for (const k of Object.keys(hostThemeRpcStats)) hostThemeRpcStats[k] = 0;
+}
+
 function isHostThemeWorkDeferredNow() {
+  const nowMs = Date.now();
+  if (isThemeTransitionActive && themeTransitionStartedAt > 0 && (nowMs - themeTransitionStartedAt) >= HOST_THEME_WRITE_WATCHDOG_MS) {
+    isThemeTransitionActive = false;
+    themeTransitionStartedAt = 0;
+    hostThemeRpcStats.watchdogReleases += 1;
+    try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
+  }
+  if (inFlightHostThemeWriteCount > 0 && hostThemeWriteStartedAt > 0 && (nowMs - hostThemeWriteStartedAt) >= HOST_THEME_WRITE_WATCHDOG_MS) {
+    inFlightHostThemeWriteCount = 0;
+    hostThemeWriteStartedAt = 0;
+    hostThemeRpcStats.watchdogReleases += 1;
+  }
   return Boolean(isThemeTransitionActive || deferredThemeHeavyWorkTimer != null || inFlightHostThemeWriteCount > 0);
+}
+
+/**
+ * 为左上角三态主题开关提供 O(1) L1/L2 目标极性令牌快照（0 DOM 写入、0 宿主探针）。
+ */
+function getCachedTargetThemeTokensForSwitch(targetEff) {
+  try {
+    const isLight = targetEff === 'light';
+    const tokens = resolveHostThemeSurfaceTokens(isLight);
+    const accent = resolveHostAccentColor({ skipDomScan: true });
+    return {
+      bg: tokens.bg,
+      rawHostBg: tokens.rawHostBg,
+      surface: tokens.surface || tokens.card || tokens.bg,
+      card: tokens.card,
+      fg: tokens.fg,
+      border: tokens.border,
+      accent: accent || null
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 同步会话悬浮 Tab 栏（对话 | 上下文解剖 | 完整工作台）的极性与 --om-st-bg，
+ * 直接绑定到 L1/L2 目标表面令牌，杜绝等待 Electron 宿主翻完 --background / --ag-host-chat-bg。
+ */
+function syncSessionTabsThemeTokensFast(surfaceTokens, isLight, activeThemeOverride = null) {
+  try {
+    if (typeof sessionTabsHostEl === 'undefined' || !sessionTabsHostEl) return;
+    const activeTheme = (activeThemeOverride === 'light' || activeThemeOverride === 'dark')
+      ? activeThemeOverride
+      : (isLight ? 'light' : 'dark');
+    if (sessionTabsHostEl.getAttribute?.('data-theme') !== activeTheme) {
+      sessionTabsHostEl.setAttribute?.('data-theme', activeTheme);
+    }
+    const panelTone = host?.getAttribute?.('data-panel-tone') || (isLight ? 'light' : '');
+    if (panelTone) {
+      if (sessionTabsHostEl.getAttribute?.('data-panel-tone') !== panelTone) {
+        sessionTabsHostEl.setAttribute?.('data-panel-tone', panelTone);
+      }
+    } else {
+      sessionTabsHostEl.removeAttribute?.('data-panel-tone');
+    }
+    const baseHex = normalizeHex(customColors.panelBg)
+      || normalizeHex(surfaceTokens?.bg || surfaceTokens?.themedBg || surfaceTokens?.rawHostBg)
+      || (isLight ? '#ffffff' : '#18181b');
+    const bgExpr = `color-mix(in srgb, ${baseHex} ${isLight ? '94%' : '92%'}, transparent)`;
+    if (sessionTabsHostEl.style?.setProperty && sessionTabsHostEl.style.getPropertyValue?.('--om-st-bg') !== bgExpr) {
+      sessionTabsHostEl.style.setProperty('--om-st-bg', bgExpr);
+    }
+  } catch { }
 }
 
 function applyHostThemeConfigSnapshot(res) {
@@ -2540,6 +2644,15 @@ function syncFspRootToneClassesFast(isLight) {
     const effLight = panelTone === 'dark' ? false : (panelTone === 'light' ? true : Boolean(isLight));
     fspRootEl.classList.toggle('th-light', effLight);
     fspRootEl.classList.toggle('th-dark', !effLight);
+    if (typeof fspRootEl.querySelectorAll === 'function') {
+      const cards = fspRootEl.querySelectorAll('.fsp-card');
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        if (!c || !c.classList) continue;
+        c.classList.toggle('th-light', effLight);
+        c.classList.toggle('th-dark', !effLight);
+      }
+    }
   } catch { }
 }
 
@@ -2636,6 +2749,7 @@ function fanoutThemeToAllSurfaces(activeThemeOverride, opts = {}) {
   try {
     if (typeof sessionTabsHostEl !== 'undefined' && sessionTabsHostEl) {
       sessionTabsHostEl.setAttribute?.('data-theme', activeTheme);
+      syncSessionTabsThemeTokensFast(null, isLight, activeTheme);
     }
   } catch { }
   try {
@@ -2789,14 +2903,14 @@ function flushDeferredThemeHeavyWork() {
   }
 }
 
-function scheduleDeferredThemeHeavyWork(delayMs = 40) {
+function scheduleDeferredThemeHeavyWork(delayMs = 35) {
   if (deferredThemeHeavyWorkTimer) clearTimeout(deferredThemeHeavyWorkTimer);
   deferredThemeHeavyWorkTimer = setTimeout(() => {
     deferredThemeHeavyWorkTimer = null;
     if (typeof state !== 'undefined' && state?.disposed) return;
-    if (isThemeTransitionActive || inFlightHostThemeWriteCount > 0) {
-      // Keep coalescing alive while transition/write is active so pendingThemeFanout can never strand
-      scheduleDeferredThemeHeavyWork(60);
+    if (isHostThemeWorkDeferredNow()) {
+      // Keep coalescing alive while transition/write is active (bounded by HOST_THEME_WRITE_WATCHDOG_MS)
+      scheduleDeferredThemeHeavyWork(35);
       return;
     }
     flushDeferredThemeHeavyWork();
@@ -2847,6 +2961,194 @@ async function invokeHostThemeBridge(payload = {}) {
   } catch (err) {
     return { ok: false, error: err?.message || String(err) };
   }
+}
+
+/**
+ * 单飞 + 最新胜出（Single-Flight Latest-Wins）宿主主题 RPC 写入器：
+ * - 任意时刻至多 1 个 { action: 'set' } 在途；
+ * - 极速连点突发窗口内（<120ms）自动将中间态折叠并仅保留最后一个期望模式；
+ * - 终态与已确认/在途模式一致时 0 额外 RPC；
+ * - 有界看门狗（<=450ms）兜底释放 inFlightHostThemeWriteCount，绝不死锁。
+ */
+function enqueueSingleFlightHostThemeWrite(targetMode, opts = {}) {
+  const callBridgeSet = (m) => (m === 'auto'
+    ? invokeHostThemeBridge({ action: 'set', mode: 'auto' })
+    : invokeHostThemeBridge({ action: 'set', mode: m }));
+
+  const clearWatchdog = () => {
+    if (hostThemeWriteWatchdogTimer != null) {
+      try { clearTimeout(hostThemeWriteWatchdogTimer); } catch { }
+      hostThemeWriteWatchdogTimer = null;
+    }
+  };
+
+  const supersedeQueued = () => {
+    if (!hostThemeWriteQueued) return;
+    const prev = hostThemeWriteQueued;
+    hostThemeWriteQueued = null;
+    hostThemeRpcStats.coalescedSkips += 1;
+    for (const r of prev.resolvers) {
+      try { r({ ok: true, stale: true, coalesced: true, mode: prev.mode }); } catch { }
+    }
+  };
+
+  const scheduleBurstDrain = () => {
+    if (hostThemeWriteBurstTimer != null) {
+      try { clearTimeout(hostThemeWriteBurstTimer); } catch { }
+      hostThemeWriteBurstTimer = null;
+    }
+    if (typeof setTimeout !== 'function') return;
+    hostThemeWriteBurstTimer = setTimeout(() => {
+      hostThemeWriteBurstTimer = null;
+      if (hostThemeWriteInFlight || !hostThemeWriteQueued) return;
+      const next = hostThemeWriteQueued;
+      hostThemeWriteQueued = null;
+      if (next.mode === lastConfirmedHostWriteMode && (next.mode === 'auto' || getSystemTheme() === next.mode)) {
+        hostThemeRpcStats.idempotentSkips += 1;
+        for (const r of next.resolvers) { try { r({ ok: true, idempotent: true, mode: next.mode }); } catch { } }
+        return;
+      }
+      void runLoop(next.mode, next.resolvers);
+    }, HOST_THEME_BURST_COALESCE_MS);
+  };
+
+  const runLoop = (initialMode, initialResolvers) => {
+    const startOne = async (modeToWrite, resolvers) => {
+      hostThemeWriteActiveMode = modeToWrite;
+      hostThemeWriteStartedAt = Date.now();
+      inFlightHostThemeWriteCount = 1;
+      hostThemeRpcStats.totalWrites += 1;
+      hostThemeRpcStats.activeConcurrent += 1;
+      if (hostThemeRpcStats.activeConcurrent > hostThemeRpcStats.maxConcurrent) {
+        hostThemeRpcStats.maxConcurrent = hostThemeRpcStats.activeConcurrent;
+      }
+      let res = null;
+      let settled = false;
+      const finalizeOne = () => {
+        if (settled) return;
+        settled = true;
+        clearWatchdog();
+        hostThemeRpcStats.activeConcurrent = Math.max(0, hostThemeRpcStats.activeConcurrent - 1);
+        inFlightHostThemeWriteCount = 0;
+        hostThemeWriteStartedAt = 0;
+      };
+      try {
+        if (typeof setTimeout === 'function') {
+          res = await new Promise((resolveRpc) => {
+            hostThemeWriteWatchdogTimer = setTimeout(() => {
+              hostThemeWriteWatchdogTimer = null;
+              if (settled) return;
+              hostThemeRpcStats.watchdogReleases += 1;
+              finalizeOne();
+              try { scheduleDeferredThemeHeavyWork(0); } catch { }
+              resolveRpc({ ok: false, timeout: true, error: 'host_theme_write_timeout', mode: modeToWrite });
+            }, HOST_THEME_WRITE_WATCHDOG_MS);
+            Promise.resolve()
+              .then(() => callBridgeSet(modeToWrite))
+              .then((r) => {
+                if (settled) return;
+                finalizeOne();
+                resolveRpc(r);
+              })
+              .catch((err) => {
+                if (settled) return;
+                finalizeOne();
+                resolveRpc({ ok: false, error: err?.message || String(err) });
+              });
+          });
+        } else {
+          res = await callBridgeSet(modeToWrite);
+          finalizeOne();
+        }
+      } finally {
+        finalizeOne();
+      }
+      if (res?.ok) {
+        lastConfirmedHostWriteMode = modeToWrite;
+      }
+      for (const r of resolvers) {
+        try { r(res); } catch { }
+      }
+      return res;
+    };
+
+    const loopPromise = (async () => {
+      let curMode = initialMode;
+      let curResolvers = initialResolvers;
+      let lastRes = null;
+      try {
+        while (curMode) {
+          lastRes = await startOne(curMode, curResolvers);
+          if (hostThemeWriteQueued) {
+            // If rapid spam-clicking is still actively happening, defer draining the queued final mode
+            // via the trailing burst timer so an N-click burst ALWAYS coalesces to <=2 RPCs even if RPC #1 finishes mid-burst.
+            const sinceLastClick = lastThemeSwitchClickAt > 0 ? (Date.now() - lastThemeSwitchClickAt) : Infinity;
+            if (sinceLastClick < HOST_THEME_BURST_WINDOW_MS && typeof setTimeout === 'function') {
+              curMode = null;
+              curResolvers = [];
+              scheduleBurstDrain();
+            } else {
+              const next = hostThemeWriteQueued;
+              hostThemeWriteQueued = null;
+              if (lastRes?.ok && next.mode === lastConfirmedHostWriteMode) {
+                hostThemeRpcStats.idempotentSkips += 1;
+                for (const r of next.resolvers) { try { r({ ...lastRes, idempotent: true }); } catch { } }
+                curMode = null;
+                curResolvers = [];
+              } else {
+                curMode = next.mode;
+                curResolvers = next.resolvers;
+              }
+            }
+          } else {
+            curMode = null;
+            curResolvers = [];
+          }
+        }
+      } finally {
+        hostThemeWriteInFlight = null;
+        hostThemeWriteActiveMode = null;
+      }
+      return lastRes;
+    })();
+    hostThemeWriteInFlight = loopPromise;
+    return loopPromise;
+  };
+
+  return new Promise((resolve) => {
+    const nowMs = Date.now();
+    const isRapidBurst = !opts.bypassBurstCoalesce && lastThemeSwitchClickAt > 0 && (nowMs - lastThemeSwitchClickAt) < HOST_THEME_BURST_WINDOW_MS;
+    lastThemeSwitchClickAt = nowMs;
+
+    if (hostThemeWriteInFlight) {
+      if (hostThemeWriteActiveMode === targetMode) {
+        supersedeQueued();
+        hostThemeRpcStats.idempotentSkips += 1;
+        hostThemeWriteInFlight.then(
+          (res) => resolve(res ? { ...res, coalesced: true } : res),
+          () => resolve({ ok: false, error: 'host_theme_write_failed' })
+        );
+        return;
+      }
+      supersedeQueued();
+      hostThemeWriteQueued = { mode: targetMode, resolvers: [resolve] };
+      return;
+    }
+
+    if (isRapidBurst && typeof setTimeout === 'function') {
+      supersedeQueued();
+      hostThemeWriteQueued = { mode: targetMode, resolvers: [resolve] };
+      scheduleBurstDrain();
+      return;
+    }
+
+    if (hostThemeWriteBurstTimer != null) {
+      try { clearTimeout(hostThemeWriteBurstTimer); } catch { }
+      hostThemeWriteBurstTimer = null;
+    }
+    supersedeQueued();
+    void runLoop(targetMode, [resolve]);
+  });
 }
 
 function getThemeSyncState() {
@@ -2919,6 +3221,16 @@ async function setPluginThemeMode(mode, opts = {}) {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem('ag_theme_mode', mode);
   } catch { }
+  // For menubar "Follow System" (hostFollowSystem), compute OS polarity immediately at t=0ms
+  // so optimistic UI flip doesn't wait for Electron host DOM class flip.
+  optimisticAutoEffectiveOnce = null;
+  if (mode === 'auto' && opts.hostFollowSystem === true) {
+    try {
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        optimisticAutoEffectiveOnce = window.matchMedia('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark';
+      }
+    } catch { }
+  }
   applyTheme({ deferHeavy });
   if (source !== 'menubar') {
     syncMenuBarThemeSwitchNow();
@@ -2967,14 +3279,8 @@ async function setPluginThemeMode(mode, opts = {}) {
         preTakeoverHostThemeMode = opts.hostBeforeMode || 'auto';
       }
       suppressHostThemeObserverUntil = Date.now() + 900;
-      inFlightHostThemeWriteCount += 1;
-      let writeRes = null;
-      try {
-        writeRes = await invokeHostThemeBridge({ action: 'set', mode });
-      } finally {
-        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
-      }
-      if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      const writeRes = await enqueueSingleFlightHostThemeWrite(mode, { seq: mySeq });
+      if (mySeq !== themeSyncSeq || writeRes?.stale) return { ok: true, stale: true, mode };
       ++hostThemeReadSequence;
       if (writeRes?.ok) {
         lastAppliedHostThemeMode = mode;
@@ -2998,8 +3304,17 @@ async function setPluginThemeMode(mode, opts = {}) {
         }
         return lastThemeSyncState;
       }
-      if (writeRes?.unsupported) {
-        lastThemeSyncState = { ok: false, unsupported: true, mode, hostMode: null, source, error: writeRes.error || 'host_theme_bridge_unavailable', seq: mySeq, updatedAtMs: Date.now() };
+      if (writeRes?.unsupported || writeRes?.timeout) {
+        lastThemeSyncState = {
+          ok: false,
+          ...(writeRes?.unsupported ? { unsupported: true } : { timeout: true }),
+          mode,
+          hostMode: null,
+          source,
+          error: writeRes.error || (writeRes?.timeout ? 'host_theme_write_timeout' : 'host_theme_bridge_unavailable'),
+          seq: mySeq,
+          updatedAtMs: Date.now()
+        };
         if (coalesceSyncWrite && !isThemeTransitionActive && !opts.deferHeavy) {
           applyTheme({ deferHeavy: false });
           syncPostWriteUi(false);
@@ -3009,14 +3324,8 @@ async function setPluginThemeMode(mode, opts = {}) {
     }
     if (fastSet && mode === 'auto' && opts.hostFollowSystem === true) {
       suppressHostThemeObserverUntil = Date.now() + 900;
-      inFlightHostThemeWriteCount += 1;
-      let sysRes = null;
-      try {
-        sysRes = await invokeHostThemeBridge({ action: 'set', mode: 'auto' });
-      } finally {
-        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
-      }
-      if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      const sysRes = await enqueueSingleFlightHostThemeWrite('auto', { seq: mySeq });
+      if (mySeq !== themeSyncSeq || sysRes?.stale) return { ok: true, stale: true, mode };
       ++hostThemeReadSequence;
       if (sysRes?.ok) {
         lastAppliedHostThemeMode = null;
@@ -3038,8 +3347,17 @@ async function setPluginThemeMode(mode, opts = {}) {
         }
         return lastThemeSyncState;
       }
-      if (sysRes?.unsupported) {
-        lastThemeSyncState = { ok: false, unsupported: true, mode, hostMode: null, source, error: sysRes.error || 'host_theme_bridge_unavailable', seq: mySeq, updatedAtMs: Date.now() };
+      if (sysRes?.unsupported || sysRes?.timeout) {
+        lastThemeSyncState = {
+          ok: false,
+          ...(sysRes?.unsupported ? { unsupported: true } : { timeout: true }),
+          mode,
+          hostMode: null,
+          source,
+          error: sysRes.error || (sysRes?.timeout ? 'host_theme_write_timeout' : 'host_theme_bridge_unavailable'),
+          seq: mySeq,
+          updatedAtMs: Date.now()
+        };
         return lastThemeSyncState;
       }
     }
@@ -3079,14 +3397,8 @@ async function setPluginThemeMode(mode, opts = {}) {
         return lastThemeSyncState;
       }
       suppressHostThemeObserverUntil = Date.now() + 900;
-      inFlightHostThemeWriteCount += 1;
-      let writeRes = null;
-      try {
-        writeRes = await invokeHostThemeBridge({ action: 'set', mode });
-      } finally {
-        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
-      }
-      if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      const writeRes = await enqueueSingleFlightHostThemeWrite(mode, { seq: mySeq });
+      if (mySeq !== themeSyncSeq || writeRes?.stale) return { ok: true, stale: true, mode };
       ++hostThemeReadSequence;
       if (writeRes?.ok) {
         lastAppliedHostThemeMode = mode;
@@ -3134,14 +3446,8 @@ async function setPluginThemeMode(mode, opts = {}) {
     // 菜单行「跟随系统」紧接着就会把宿主写成跟随系统：此时再先还原接管前模式会让宿主连换两次主题（两段整窗卡顿 + 一次错色闪烁）
     if (opts.hostFollowSystem !== true && lastAppliedHostThemeMode && currentHostMode === lastAppliedHostThemeMode && preTakeoverHostThemeMode && preTakeoverHostThemeMode !== currentHostMode) {
       suppressHostThemeObserverUntil = Date.now() + 900;
-      inFlightHostThemeWriteCount += 1;
-      let restoreRes = null;
-      try {
-        restoreRes = await invokeHostThemeBridge({ action: 'set', mode: preTakeoverHostThemeMode });
-      } finally {
-        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
-      }
-      if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      const restoreRes = await enqueueSingleFlightHostThemeWrite(preTakeoverHostThemeMode, { seq: mySeq });
+      if (mySeq !== themeSyncSeq || restoreRes?.stale) return { ok: true, stale: true, mode };
       ++hostThemeReadSequence;
       if (restoreRes?.ok) {
         restoredHost = true;
@@ -3168,14 +3474,8 @@ async function setPluginThemeMode(mode, opts = {}) {
     // 菜单行三态控件的「跟随系统」：直接使用宿主自己的跟随系统设置（THEME_MODE_INHERIT），客户端与插件一起随系统变色
     if (opts.hostFollowSystem === true && finalHostMode !== 'auto') {
       suppressHostThemeObserverUntil = Date.now() + 900;
-      inFlightHostThemeWriteCount += 1;
-      let sysRes = null;
-      try {
-        sysRes = await invokeHostThemeBridge({ action: 'set', mode: 'auto' });
-      } finally {
-        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
-      }
-      if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      const sysRes = await enqueueSingleFlightHostThemeWrite('auto', { seq: mySeq });
+      if (mySeq !== themeSyncSeq || sysRes?.stale) return { ok: true, stale: true, mode };
       ++hostThemeReadSequence;
       if (sysRes?.ok) {
         finalHostMode = 'auto';
@@ -3231,8 +3531,14 @@ async function setPluginThemeMode(mode, opts = {}) {
   return executeSync();
 }
 
+let optimisticAutoEffectiveOnce = null;
+
 function applyTheme(opts = {}) {
-  const activeTheme = resolveTheme();
+  const consumedOptimistic = optimisticAutoEffectiveOnce;
+  optimisticAutoEffectiveOnce = null;
+  const activeTheme = (opts?.effectiveOverride === 'light' || opts?.effectiveOverride === 'dark')
+    ? opts.effectiveOverride
+    : ((consumedOptimistic === 'light' || consumedOptimistic === 'dark') ? consumedOptimistic : resolveTheme());
   const isLight = activeTheme === 'light';
   const deferHeavy = Boolean(opts?.deferHeavy || isThemeTransitionActive);
   const sig = `${activeTheme}|${currentThemeMode}`;
@@ -3300,7 +3606,7 @@ function applyTheme(opts = {}) {
       });
     } catch { }
     syncFspRootToneClassesFast(isLight);
-    // Immediately sync lightweight visible chrome attrs so orb / capsule / session tabs / showcase never lag stale
+    // Immediately sync ALL lightweight visible floating bars & chrome at t=0ms (0ms lag on orb / capsule / session tabs / sidebar status / topbar switch)
     try {
       const panelTone = host.getAttribute?.('data-panel-tone') || (isLight ? 'light' : '');
       const lightChromeNodes = [
@@ -3319,8 +3625,27 @@ function applyTheme(opts = {}) {
         }
       }
     } catch { }
+    syncSessionTabsThemeTokensFast(surfaceSync, isLight, activeTheme);
+    try {
+      if (typeof sidebarStatusCtrl !== 'undefined' && sidebarStatusCtrl) {
+        sidebarStatusCtrl.setTheme?.(activeTheme, { lightOnly: true });
+      }
+    } catch { }
+    try {
+      if (typeof sessionStatusPillCtrl !== 'undefined' && sessionStatusPillCtrl?.host?.isConnected) {
+        const pillTone = surfaceSync.popoverTone || host?.getAttribute?.('data-panel-tone') || activeTheme;
+        sessionStatusPillCtrl.sync?.({ theme: pillTone });
+      }
+    } catch { }
+    try {
+      if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected) {
+        const targetMode = (typeof themeTransitionTargetMode !== 'undefined' && themeTransitionTargetMode) || currentThemeMode;
+        if (!menuBarThemeSwitch.isBusy?.()) menuBarThemeSwitch.sync?.(targetMode, activeTheme);
+        menuBarThemeSwitch.refreshPalette?.(true, activeTheme);
+      }
+    } catch { }
     try { if (typeof pushThemeToNativeSwarmFrame === 'function') pushThemeToNativeSwarmFrame({ isDark: !isLight }); } catch { }
-    scheduleDeferredThemeHeavyWork(180);
+    scheduleDeferredThemeHeavyWork(60);
     return;
   }
   // Cancel any stale deferred heavy timer/sub-queue before executing synchronous commit
@@ -3883,6 +4208,8 @@ try {
     activeDisposers.add(() => {
       if (themeSyncDebounceTimer) { clearTimeout(themeSyncDebounceTimer); themeSyncDebounceTimer = null; }
       if (deferredThemeHeavyWorkTimer) { clearTimeout(deferredThemeHeavyWorkTimer); deferredThemeHeavyWorkTimer = null; }
+      if (hostThemeWriteWatchdogTimer != null) { clearTimeout(hostThemeWriteWatchdogTimer); hostThemeWriteWatchdogTimer = null; }
+      if (hostThemeWriteBurstTimer != null) { clearTimeout(hostThemeWriteBurstTimer); hostThemeWriteBurstTimer = null; }
       cancelDeferredThemeSubQueues();
       clearInstantThemeSwitchFrame();
       if (_themeTokenL2PersistTimer != null) { clearTimeout(_themeTokenL2PersistTimer); _themeTokenL2PersistTimer = null; }
