@@ -2483,6 +2483,8 @@
     let savedFocusEl = null;
     let themeObserver = null;
     let sidebarObserver = null;
+    let sidebarMutationRafId = 0;
+    let lastSyncedThemeSig = '';
     let isInternalMount = false;
     let segDisposers = [];
     let activeToastTimers = [];
@@ -4133,11 +4135,23 @@
       const Obs = win?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
       if (!Obs || !doc) return;
       if (!themeObserver && doc.documentElement) {
+        let themeRafId = 0;
         themeObserver = new Obs(() => {
           if (disposed) return;
-          syncAllThemes();
+          const sig = `${doc.documentElement?.getAttribute?.('data-theme') || ''}|${doc.documentElement?.className || ''}|${doc.body?.getAttribute?.('data-theme') || ''}|${doc.body?.getAttribute?.('data-host-theme') || ''}|${doc.body?.className || ''}|${doc.getElementById?.('ag-context-meter')?.getAttribute?.('data-panel-tone') || ''}|${doc.getElementById?.('ag-context-meter')?.getAttribute?.('data-theme') || ''}`;
+          if (sig === lastSyncedThemeSig) return;
+          lastSyncedThemeSig = sig;
+          if (typeof win?.requestAnimationFrame === 'function') {
+            if (themeRafId) return;
+            themeRafId = win.requestAnimationFrame(() => {
+              themeRafId = 0;
+              if (!disposed) syncAllThemes();
+            });
+          } else {
+            syncAllThemes();
+          }
         });
-        themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+        themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
         if (doc.body) {
           themeObserver.observe(doc.body, { attributes: true, attributeFilter: ['data-theme', 'data-host-theme', 'class'] });
         }
@@ -4149,7 +4163,22 @@
       if (!sidebarObserver && boundSidebarContainer) {
         sidebarObserver = new Obs(() => {
           if (disposed || isInternalMount) return;
-          syncMount();
+          // 按钮仍在侧栏内连接完好时直接短路返回，严禁在微任务中重复触发 syncMount 造成微任务饥饿死循环
+          if (sidebarBtnEl && sidebarBtnEl.isConnected !== false && boundSidebarContainer?.contains?.(sidebarBtnEl)) {
+            return;
+          }
+          if (sidebarMutationRafId) return;
+          if (typeof win?.requestAnimationFrame === 'function') {
+            sidebarMutationRafId = win.requestAnimationFrame(() => {
+              sidebarMutationRafId = 0;
+              if (!disposed && !isInternalMount) syncMount();
+            });
+          } else {
+            setTimeout(() => {
+              sidebarMutationRafId = 0;
+              if (!disposed && !isInternalMount) syncMount();
+            }, 16);
+          }
         });
         sidebarObserver.observe(boundSidebarContainer, { childList: true, subtree: true });
       }
@@ -4232,7 +4261,8 @@
           sidebarBtnEl = btn;
         } else {
           const lbl = sidebarBtnEl.querySelector?.('.ag-sidebar-community-label');
-          if (lbl) lbl.textContent = tx('communityLounge.navLabel');
+          const nextNavText = tx('communityLounge.navLabel');
+          if (lbl && lbl.textContent !== nextNavText) lbl.textContent = nextNavText;
         }
 
         let mountNode = sidebarBtnEl;
@@ -4300,6 +4330,10 @@
         win.removeEventListener('ag-host-theme-palette-change', syncAllThemes);
         listenersBound = false;
       }
+      if (sidebarMutationRafId && typeof win?.cancelAnimationFrame === 'function') {
+        try { win.cancelAnimationFrame(sidebarMutationRafId); } catch { }
+      }
+      sidebarMutationRafId = 0;
       try { themeObserver?.disconnect?.(); } catch { }
       try { sidebarObserver?.disconnect?.(); } catch { }
       themeObserver = null;
