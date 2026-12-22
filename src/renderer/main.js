@@ -37906,6 +37906,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { mediaLightboxCtrl?.setConfig({ lang: currentPanelLanguage }); } catch { }
     try { codeBlockCollapseCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { if (typeof renderAllStarBadgeViews === 'function') renderAllStarBadgeViews(); } catch { }
+    try { if (typeof renderAllQuickPortalViews === 'function') renderAllQuickPortalViews(); } catch { }
   }
 
   for (const [langCode, btn] of Object.entries(panelLangBtns)) {
@@ -45020,6 +45021,98 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   setTimeout(() => {
     if (!state.disposed) void refreshStarBadgeStatusFromHost({ force: false });
   }, 600);
+  /* @INSERT_QUICK_ISSUE_PR_PORTAL_MODULE */
+  const QUICK_PORTAL_MOD = (typeof globalThis !== 'undefined' && globalThis.AGQuickIssuePrPortal)
+    || (typeof window !== 'undefined' && window.AGQuickIssuePrPortal)
+    || null;
+  let quickPortalPanelCtrl = null;
+  let quickPortalDocumentStyleInjected = false;
+
+  function ensureQuickPortalCompactHostStyle() {
+    if (quickPortalDocumentStyleInjected || typeof document === 'undefined' || !document.head) return;
+    if (!QUICK_PORTAL_MOD || typeof QUICK_PORTAL_MOD.buildQuickPortalCss !== 'function') return;
+    try {
+      if (!document.getElementById('acv-quick-issue-pr-portal-doc-style')) {
+        const st = document.createElement('style');
+        st.id = 'acv-quick-issue-pr-portal-doc-style';
+        st.textContent = QUICK_PORTAL_MOD.buildQuickPortalCss();
+        document.head.appendChild(st);
+      }
+      quickPortalDocumentStyleInjected = true;
+    } catch { }
+  }
+
+  function getQuickPortalRuntimeMeta() {
+    const version = typeof METER_VERSION !== 'undefined' ? String(METER_VERSION) : 'unknown';
+    const hasIpc = typeof window !== 'undefined' && typeof window.contextMeterAPI?.getSettings === 'function';
+    const isStandalone = Boolean(typeof window !== 'undefined' && window.__AG_CM_STANDALONE_BROWSER__);
+    const isIde = Boolean(typeof window !== 'undefined' && window.__AG_IDE_HOST_MODE__);
+    const bridgeKind = isIde
+      ? 'ide'
+      : (isStandalone
+        ? 'standalone'
+        : (hasIpc ? 'asar' : (hasLiveHttpBridge() ? 'live-http' : 'desktop')));
+    const viewMode = displayMode === 'compact' ? 'compact' : 'full';
+    const rawPlat = (typeof navigator !== 'undefined' && (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent)) || '';
+    return {
+      version,
+      runtimeMode: `${bridgeKind}/${viewMode}`,
+      platform: rawPlat
+    };
+  }
+
+  function openQuickPortalUrlSafe(targetUrl) {
+    if (!QUICK_PORTAL_MOD || typeof QUICK_PORTAL_MOD.openExternalUrlSafe !== 'function') return;
+    void QUICK_PORTAL_MOD.openExternalUrlSafe(targetUrl, {
+      liveOpenExternal: hasLiveHttpBridge()
+        ? (u) => callLiveBridgeJson('/open-external', { url: u })
+        : null
+    }).catch(() => { });
+  }
+
+  async function copyQuickPortalAiPrPrompt(promptText) {
+    const text = String(promptText || QUICK_PORTAL_MOD?.buildAiPrPrompt?.(getQuickPortalRuntimeMeta(), { t }) || '');
+    if (!text) return false;
+    const copied = await copyTextToClipboardSafe(text);
+    if (copied) return true;
+    if (QUICK_PORTAL_MOD && typeof QUICK_PORTAL_MOD.copyTextSafe === 'function') {
+      return QUICK_PORTAL_MOD.copyTextSafe(text, { document: typeof document !== 'undefined' ? document : null });
+    }
+    return false;
+  }
+
+  function renderAllQuickPortalViews() {
+    ensureQuickPortalCompactHostStyle();
+    if (quickPortalPanelCtrl && typeof quickPortalPanelCtrl.render === 'function') {
+      quickPortalPanelCtrl.render({
+        t,
+        runtimeMeta: getQuickPortalRuntimeMeta()
+      });
+    }
+    try { syncHostSettingsUi(); } catch { }
+    try {
+      if (displayMode === 'compact' && typeof syncCompactRightPaneAndTopbar === 'function') {
+        syncCompactRightPaneAndTopbar({ force: true });
+      }
+    } catch { }
+  }
+
+  if (QUICK_PORTAL_MOD && typeof QUICK_PORTAL_MOD.createQuickPortalPanelController === 'function') {
+    quickPortalPanelCtrl = QUICK_PORTAL_MOD.createQuickPortalPanelController({
+      document: typeof document !== 'undefined' ? document : null,
+      shadow,
+      t,
+      getRuntimeMeta: getQuickPortalRuntimeMeta,
+      onOpenIssue: (url) => openQuickPortalUrlSafe(url),
+      onOpenPr: (url) => openQuickPortalUrlSafe(url)
+    });
+    quickPortalPanelCtrl.render();
+    activeDisposers.add(() => {
+      try { quickPortalPanelCtrl?.dispose?.(); } catch { }
+      quickPortalPanelCtrl = null;
+    });
+  }
+  ensureQuickPortalCompactHostStyle();
   /* @INSERT_SIDEBAR_ACCOUNT_MODULE */
   /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */
   /* @INSERT_SESSION_EXPORT_MODULE */
@@ -49620,6 +49713,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               oneClickStarAvailable: starBadgeOneClickAvailable,
               detectedGithubUser: starBadgeDetectedUser
             },
+            quickPortalMeta: getQuickPortalRuntimeMeta(),
             quotaProbe: quotaProbeUi,
             typingPredictorDiagnostics: (typingPredictorCtrl && typeof typingPredictorCtrl.getDiagnostics === 'function')
               ? typingPredictorCtrl.getDiagnostics()
@@ -50713,6 +50807,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (actionName === 'starBadgeBackPrev') {
           backFromStarBadgeClaimToPrev();
           return;
+        }
+        if (actionName === 'quickPortalOpenIssue') {
+          const url = QUICK_PORTAL_MOD?.buildQuickIssueUrl?.(getQuickPortalRuntimeMeta(), { t }) || payload?.url;
+          if (url) openQuickPortalUrlSafe(url);
+          return;
+        }
+        if (actionName === 'quickPortalOpenPr') {
+          const url = QUICK_PORTAL_MOD?.buildQuickPrUrl?.(payload?.target || 'contributing') || payload?.url;
+          if (url) openQuickPortalUrlSafe(url);
+          return;
+        }
+        if (actionName === 'quickPortalOpenGuestbook') {
+          const url = QUICK_PORTAL_MOD?.buildGuestbookUrl?.() || payload?.url;
+          if (url) openQuickPortalUrlSafe(url);
+          return;
+        }
+        if (actionName === 'quickPortalCopyAiPrompt') {
+          const freshPrompt = QUICK_PORTAL_MOD?.buildAiPrPrompt?.(getQuickPortalRuntimeMeta(), { t }) || payload?.promptText;
+          return copyQuickPortalAiPrPrompt(freshPrompt);
         }
         if (actionName === 'exportSession') {
           sessionExportCtrl?.openExportModal?.({
@@ -52813,6 +52926,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           detectedGithubUser: starBadgeDetectedUser
         }),
         onOpenRepo: () => openGithubRepo(),
+        getQuickPortalRuntimeMeta: () => getQuickPortalRuntimeMeta(),
+        onOpenQuickIssue: (url) => openQuickPortalUrlSafe(url),
+        onOpenQuickPr: (url) => openQuickPortalUrlSafe(url),
         onOneClickStar: () => void verifyStarBadgeFromUi({ oneClick: true }),
         onOpenStarSettings: () => {
           hostSettingsCtrl?.openHostSettingsPage?.({
