@@ -29739,3 +29739,57 @@ body.agp-b-dragging * {
   color-scheme: light;
 }
 /* === END FSP_PROTO_CSS === */
+
+/* 全局连续拖动拉杆滑块 input[type="range"] 纯 GPU 悬停与按下动态反馈 */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--ag-range-accent, var(--ag-host-accent, var(--primary, #3274f6))) 0%,
+    var(--ag-range-accent, var(--ag-host-accent, var(--primary, #3274f6))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, rgba(128, 136, 152, 0.24)) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, rgba(128, 136, 152, 0.24)) 100%
+  );
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ag-range-thumb-bg, var(--ag-range-accent, var(--ag-host-accent, var(--primary, #3274f6))));
+  border: 2px solid var(--ag-range-thumb-border, var(--background, #ffffff));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+  will-change: transform, box-shadow;
+  transform: scale(1);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+}
+input[type="range"]:not(:disabled):hover::-webkit-slider-thumb,
+input[type="range"]:not(:disabled):focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-host-accent, var(--primary, #3274f6))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ag-range-accent, var(--ag-host-accent, var(--primary, #3274f6))) 34%, transparent), 0 1px 4px rgba(0, 0, 0, 0.38);
+}
+input[type="range"]:focus-visible {
+  outline: none;
+}
+input[type="range"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  input[type="range"]::-webkit-slider-thumb {
+    transition: none !important;
+    transform: none !important;
+  }
+}

@@ -16,7 +16,10 @@ const {
   syncUiFeedbackVisibilityState,
   showFeedbackToast,
   dismissFeedbackToast,
-  runWithFeedback
+  runWithFeedback,
+  computeRangeSliderPercent,
+  syncRangeSliderPercent,
+  enhanceRangeSliders
 } = (function () {
   'use strict';
 
@@ -299,6 +302,53 @@ ${scopePrefix}[data-resize-active="true"] {
 ${hiddenPauseSelectors} {
   animation-play-state: paused !important;
 }
+/* 全局连续拖动拉杆滑块 input[type="range"] 纯 GPU 悬停与按下动态反馈 */
+${scopePrefix}input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))) 0%,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) 100%
+  );
+}
+${scopePrefix}input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ag-range-thumb-bg, var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))));
+  border: 2px solid var(--ag-range-thumb-border, var(--ag-ns-bg-content, #ffffff));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+  will-change: transform, box-shadow;
+  transform: scale(1);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+}
+${scopePrefix}input[type="range"]:not(:disabled):hover::-webkit-slider-thumb,
+${scopePrefix}input[type="range"]:not(:disabled):focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+${scopePrefix}input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--ag-host-accent, var(--primary, #3274f6)))) 34%, transparent), 0 1px 4px rgba(0, 0, 0, 0.38);
+}
+${scopePrefix}input[type="range"]:focus-visible {
+  outline: none;
+}
+${scopePrefix}input[type="range"]:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  filter: grayscale(0.35);
+}
 @media (prefers-reduced-motion: reduce) {
   ${hoverTargets},
   ${activeTargets},
@@ -308,6 +358,10 @@ ${hiddenPauseSelectors} {
     transition: none !important;
   }
   ${activeTargets} {
+    transform: none !important;
+  }
+  ${scopePrefix}input[type="range"]::-webkit-slider-thumb {
+    transition: none !important;
     transform: none !important;
   }
   ${scopePrefix}.ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before,
@@ -330,7 +384,8 @@ ${hiddenPauseSelectors} {
 }
 [data-ag-magnetic-seg="true"] > button,
 [data-ag-magnetic-seg="true"] > [role="tab"],
-[data-ag-magnetic-seg="true"] > [role="radio"] {
+[data-ag-magnetic-seg="true"] > [role="radio"],
+[data-ag-magnetic-seg="true"] .ag-cm-host-nav-item {
   position: relative;
   z-index: 2;
   transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, filter 120ms ease, opacity 120ms ease;
@@ -363,6 +418,11 @@ ${hiddenPauseSelectors} {
   z-index: 0;
   background: var(--ag-seg-hover-bg, rgba(255, 255, 255, 0.08));
   transition: transform 135ms cubic-bezier(0.22, 1, 0.36, 1), opacity 135ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-ag-hs-nav-group-section="true"] > .ag-seg-hover-pill,
+[data-ag-hs-nav-group-list="true"] > .ag-seg-hover-pill {
+  border-radius: var(--ag-hs-nav-radius, 6px);
+  background: var(--ag-seg-hover-bg, var(--sidebar-muted, rgba(128, 128, 128, 0.12)));
 }
 [data-ag-magnetic-active="true"] > .ag-seg-active-pill {
   z-index: 1;
@@ -634,6 +694,107 @@ ${hiddenPauseSelectors} {
     } catch { }
   }
 
+  function isRangeSliderElement(node) {
+    if (!node || node.nodeType !== 1) return false;
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag && tag !== 'INPUT') return false;
+    const typeVal = node.type !== undefined && node.type !== ''
+      ? String(node.type)
+      : String(node.getAttribute?.('type') || '');
+    return typeVal.toLowerCase() === 'range';
+  }
+
+  /**
+   * 纯数学计算连续拉杆滑块已滑过比例 (0 ~ 100)：
+   * 仅读取 value / min / max 属性，绝不访问 offsetWidth / getBoundingClientRect / getComputedStyle，零同步回流抖动。
+   */
+  function computeRangeSliderPercent(input) {
+    if (!input) return 0;
+    const rawMin = input.min !== undefined && input.min !== '' ? input.min : input.getAttribute?.('min');
+    const rawMax = input.max !== undefined && input.max !== '' ? input.max : input.getAttribute?.('max');
+    const rawVal = input.value !== undefined && input.value !== '' ? input.value : input.getAttribute?.('value');
+    const min = (rawMin !== null && rawMin !== undefined && String(rawMin).trim() !== '' && Number.isFinite(Number(rawMin)))
+      ? Number(rawMin)
+      : 0;
+    const max = (rawMax !== null && rawMax !== undefined && String(rawMax).trim() !== '' && Number.isFinite(Number(rawMax)))
+      ? Number(rawMax)
+      : 100;
+    const val = (rawVal !== null && rawVal !== undefined && String(rawVal).trim() !== '' && Number.isFinite(Number(rawVal)))
+      ? Number(rawVal)
+      : min;
+    const span = max - min;
+    if (!(span > 0)) return 0;
+    const pct = Math.max(0, Math.min(100, ((val - min) / span) * 100));
+    return Number(pct.toFixed(3));
+  }
+
+  function syncRangeSliderPercent(input) {
+    if (!isRangeSliderElement(input)) return '';
+    const pct = computeRangeSliderPercent(input);
+    const pctCss = `${pct}%`;
+    if (input.style && typeof input.style.setProperty === 'function') {
+      input.style.setProperty('--ag-range-pct', pctCss);
+    }
+    input.setAttribute?.('data-ag-range-enhanced', 'true');
+    return pctCss;
+  }
+
+  function bindSingleRangeSlider(input) {
+    if (!isRangeSliderElement(input)) return false;
+    syncRangeSliderPercent(input);
+    if (!input.__agRangeSliderBound && typeof input.addEventListener === 'function') {
+      input.__agRangeSliderBound = true;
+      const onRangeUpdate = () => { syncRangeSliderPercent(input); };
+      input.addEventListener('input', onRangeUpdate);
+      input.addEventListener('change', onRangeUpdate);
+    }
+    return true;
+  }
+
+  function enhanceRangeSliders(root) {
+    const target = root || (typeof document !== 'undefined' ? document : null);
+    if (!target) return { root: null, count: 0, sync: () => 0 };
+
+    const syncAll = () => {
+      const list = [];
+      if (isRangeSliderElement(target)) list.push(target);
+      if (typeof target.querySelectorAll === 'function') {
+        const found = target.querySelectorAll('input[type="range"]');
+        if (found) {
+          for (const node of Array.from(found)) {
+            if (isRangeSliderElement(node) && !list.includes(node)) list.push(node);
+          }
+        }
+      }
+      for (const inp of list) {
+        bindSingleRangeSlider(inp);
+      }
+      return list.length;
+    };
+
+    if (!target.__agRangeDelegateBound && typeof target.addEventListener === 'function') {
+      target.__agRangeDelegateBound = true;
+      const onDelegateInput = (ev) => {
+        try {
+          const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
+          const candidate = Array.isArray(path)
+            ? path.find((n) => isRangeSliderElement(n))
+            : (isRangeSliderElement(ev?.target) ? ev.target : null);
+          if (candidate) bindSingleRangeSlider(candidate);
+        } catch { }
+      };
+      target.addEventListener('input', onDelegateInput, true);
+      target.addEventListener('change', onDelegateInput, true);
+    }
+
+    const count = syncAll();
+    return {
+      root: target,
+      count,
+      sync: syncAll
+    };
+  }
+
   function ensureUiFeedbackStyles(rootOrDoc) {
     try {
       const target = rootOrDoc || (typeof document !== 'undefined' ? document : null);
@@ -642,6 +803,7 @@ ${hiddenPauseSelectors} {
       if (isDoc) syncUiFeedbackVisibilityState(target);
       else registerShadowHostForVisibility(target);
       installMagneticSegmentedGliderDelegate(target);
+      enhanceRangeSliders(target);
       const parent = isDoc ? (target.head || target.documentElement) : target;
       if (!parent || typeof parent.appendChild !== 'function') return null;
       const existing = isDoc
@@ -993,7 +1155,10 @@ ${hiddenPauseSelectors} {
     syncUiFeedbackVisibilityState,
     showFeedbackToast,
     dismissFeedbackToast,
-    runWithFeedback
+    runWithFeedback,
+    computeRangeSliderPercent,
+    syncRangeSliderPercent,
+    enhanceRangeSliders
   };
 })();
 
@@ -1129,6 +1294,7 @@ function installRefreshSpinDelegate(doc) {
 }
 
 const AG_MAGNETIC_SEG_CONTAINER_SELECTOR = [
+  '.om-st-tablist',
   '[data-om-ph-subtabs="true"]',
   '[data-om-ph-source-seg="true"]',
   '.ag-ph-seg',
@@ -1141,6 +1307,8 @@ const AG_MAGNETIC_SEG_CONTAINER_SELECTOR = [
   '.ub .seg',
   '.ag-ns-seg',
   '.ag-ns-flat-tabs',
+  '[data-ag-hs-nav-group-list="true"]',
+  '[data-ag-hs-nav-group-section="true"]',
   '.ctx-segmented',
   '.ctx-seg-wrap',
   '.ag-dbg-pv-group',
@@ -1155,7 +1323,7 @@ const AG_MAGNETIC_SEG_CONTAINER_SELECTOR = [
   '.om-ctx-seg-group'
 ].join(',');
 
-const AG_MAGNETIC_CUSTOM_ACTIVE_CONTAINERS = '.ag-ns-seg, .ag-ns-flat-tabs, .fsp-vseg, .ag-spd-seg';
+const AG_MAGNETIC_CUSTOM_ACTIVE_CONTAINERS = '.ag-ns-seg, .ag-ns-flat-tabs, [data-ag-hs-nav-group-list="true"], [data-ag-hs-nav-group-section="true"], .fsp-vseg, .ag-spd-seg';
 const AG_MAGNETIC_CUSTOM_ACTIVE_CHILD_SEL = '.ub-seg-thumb, .ag-ns-glass-pill, .ag-ns-seg-indicator, .fsp-vseg-ind, .ag-spd-seg-indicator';
 
 const __agMagneticGliderMap = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -1206,7 +1374,12 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
     hoverPill.className = 'ag-seg-hover-pill';
     hoverPill.setAttribute('aria-hidden', 'true');
     hoverPill.setAttribute('data-hover-active', 'false');
-    containerEl.appendChild(hoverPill);
+    const firstNode = containerEl.children?.[0] || containerEl.firstChild || null;
+    if (opts.prependPill && firstNode && typeof containerEl.insertBefore === 'function') {
+      containerEl.insertBefore(hoverPill, firstNode);
+    } else {
+      containerEl.appendChild(hoverPill);
+    }
   }
 
   let activePill = null;
@@ -1253,6 +1426,32 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
     return null;
   }
 
+  function measureButtonOffset(btn, fallbackIdx) {
+    if (!btn) return { x: 0, y: 0, w: 0, h: 0 };
+    const w = Number(btn.offsetWidth) || 0;
+    const h = Number(btn.offsetHeight) || 0;
+    let x = typeof btn.offsetLeft === 'number' ? btn.offsetLeft : NaN;
+    let y = Number(btn.offsetTop) || 0;
+    let cur = btn.offsetParent || btn.parentElement || null;
+    let depth = 0;
+    while (cur && cur !== containerEl && containerEl.contains?.(cur) && depth < 4) {
+      if (typeof cur.offsetLeft === 'number') {
+        x = (Number.isFinite(x) ? x : 0) + cur.offsetLeft;
+      }
+      if (typeof cur.offsetTop === 'number') {
+        y += cur.offsetTop;
+      }
+      cur = cur.offsetParent || cur.parentElement || null;
+      depth += 1;
+    }
+    return {
+      x: Number.isFinite(x) ? x : (fallbackIdx >= 0 ? fallbackIdx * 68 : 0),
+      y,
+      w,
+      h
+    };
+  }
+
   function sync(syncOpts = {}) {
     if (!useActivePill || !activePill) return;
     // 阶段 1：一次性批量读取几何
@@ -1266,12 +1465,8 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
         break;
       }
     }
-    const rawLeft = activeBtn ? activeBtn.offsetLeft : 0;
-    const rawTop = activeBtn ? activeBtn.offsetTop : 0;
-    const w = activeBtn ? (Number(activeBtn.offsetWidth) || 0) : 0;
-    const h = activeBtn ? (Number(activeBtn.offsetHeight) || 0) : 0;
-    const x = activeBtn ? (typeof rawLeft === 'number' ? rawLeft : activeIdx * 68) : 0;
-    const y = Number(rawTop) || 0;
+    const geom = activeBtn ? measureButtonOffset(activeBtn, activeIdx) : { x: 0, y: 0, w: 0, h: 0 };
+    const { x, y, w, h } = geom;
 
     // 阶段 2：纯写入样式与状态属性
     if (!activeBtn) {
@@ -1317,12 +1512,7 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
     // 阶段 1：一次性批量读取几何
     const buttons = collectButtons();
     const hoverIdx = buttons.indexOf(btn);
-    const rawLeft = btn.offsetLeft;
-    const rawTop = btn.offsetTop;
-    const w = Number(btn.offsetWidth) || 0;
-    const h = Number(btn.offsetHeight) || 0;
-    const x = typeof rawLeft === 'number' ? rawLeft : (hoverIdx >= 0 ? hoverIdx * 68 : 0);
-    const y = Number(rawTop) || 0;
+    const { x, y, w, h } = measureButtonOffset(btn, hoverIdx);
 
     // 阶段 2：纯写 transform 与 opacity
     hoverPill.setAttribute('data-hover-active', 'true');
@@ -1451,6 +1641,10 @@ try {
     globalThis.attachMagneticSegmentedGlider = attachMagneticSegmentedGlider;
     globalThis.__agAttachMagneticSegmentedGlider = attachMagneticSegmentedGlider;
     globalThis.__agInstallMagneticSegmentedGliderDelegate = installMagneticSegmentedGliderDelegate;
+    globalThis.enhanceRangeSliders = enhanceRangeSliders;
+    globalThis.__agEnhanceRangeSliders = enhanceRangeSliders;
+    globalThis.computeRangeSliderPercent = computeRangeSliderPercent;
+    globalThis.syncRangeSliderPercent = syncRangeSliderPercent;
   }
 } catch { }
 
@@ -1463,6 +1657,9 @@ if (typeof module !== 'undefined' && module.exports) {
     showFeedbackToast,
     dismissFeedbackToast,
     runWithFeedback,
+    computeRangeSliderPercent,
+    syncRangeSliderPercent,
+    enhanceRangeSliders,
     AG_REFRESH_SPIN_SELECTOR,
     agSpinRefreshIcon,
     installRefreshSpinDelegate,

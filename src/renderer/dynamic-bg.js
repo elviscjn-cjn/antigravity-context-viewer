@@ -5715,9 +5715,50 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   min-width: 196px;
 }
 .ag-dbg-range {
+  -webkit-appearance: none;
+  appearance: none;
   width: 136px;
+  height: 5px;
+  border-radius: 999px;
+  outline: none;
+  background: linear-gradient(
+    to right,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 0%,
+    var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) var(--ag-range-pct, 50%),
+    var(--ag-range-track-bg, var(--ag-ns-bg-seg-track, rgba(128, 136, 152, 0.24))) 100%
+  );
   accent-color: var(--ag-ns-accent, var(--primary, #3274f6));
   cursor: pointer;
+}
+.ag-dbg-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6)));
+  border: 2px solid var(--ag-ns-bg-content, #ffffff);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  will-change: transform, box-shadow;
+  transform: scale(1);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+}
+.ag-dbg-range:not(:disabled):hover::-webkit-slider-thumb,
+.ag-dbg-range:not(:disabled):focus-visible::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.ag-dbg-range:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 34%, transparent), 0 1px 4px rgba(0, 0, 0, 0.38);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-dbg-range::-webkit-slider-thumb {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 .ag-dbg-range:disabled {
   opacity: 0.45;
@@ -6322,6 +6363,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (pvResetBtn.disabled) return;
       onReset();
     });
+    const enhanceFn = (typeof enhanceRangeSliders === 'function' && enhanceRangeSliders)
+      || globalThis?.enhanceRangeSliders
+      || null;
+    if (enhanceFn) {
+      try { enhanceFn(sec); } catch { }
+    }
   }
 
   function renderDynamicBgSettings(root, rawConfig, opts = {}) {
@@ -6407,6 +6454,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         }
       }
       if (valEl) valEl.textContent = sp.fmt(cfg[sp.key]);
+    }
+    const enhanceFn = (typeof enhanceRangeSliders === 'function' && enhanceRangeSliders)
+      || globalThis?.enhanceRangeSliders
+      || null;
+    if (enhanceFn) {
+      try { enhanceFn(sec); } catch { }
     }
 
     const resetBtn = findInRoot(root, 'ag-dbg-btn-reset');
