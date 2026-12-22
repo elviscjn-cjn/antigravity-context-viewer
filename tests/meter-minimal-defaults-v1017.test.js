@@ -24,6 +24,7 @@ test('Issue #161: 全新空白状态目录 getPluginSettings 返回 19 项附加
     assert.equal(s.topbarMode, 'full');
     assert.equal(s.rightPaneNativePopoverEntry, true);
     assert.equal(s.rightPaneShowRecentTurns, true);
+    assert.equal(s.compactAutoOpenOverviewOnNewSession, false);
     assert.equal(s.displayModePresets.full.topbarUsage, true);
     assert.equal(s.displayModePresets.compact.topbarUsage, false);
 

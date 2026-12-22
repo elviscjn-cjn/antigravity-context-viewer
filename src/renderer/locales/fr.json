@@ -4789,6 +4789,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Ajoute un bouton dans le popover de contexte natif pour ouvrir les détails de session à droite",
   "settingsExtra.rightPaneRecentTurnsTitle": "Afficher les tours adjacents récents dans le panneau droit",
   "settingsExtra.rightPaneRecentTurnsDesc": "Affiche les variations comparables par tour, la lecture de cache séparée et le saut au message",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Ouvrir automatiquement la Vue d’ensemble sur une nouvelle session",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Déploie automatiquement le panneau droit Vue d’ensemble une fois à l’ouverture ou au changement vers une nouvelle session en mode compact ; reste fermé si vous le repliez manuellement dans la session en cours",
   "settingsExtra.displayModeTitle": "Mode d’affichage du panneau",
   "settingsExtra.displayModeDesc": "Le mode compact intègre le contexte et le quota dans l’aperçu natif tandis que le mode complet conserve toutes les cartes et la disposition",
   "settingsExtra.displayModeFull": "Mode complet",

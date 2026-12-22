@@ -4789,6 +4789,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Thêm nút trong cửa sổ ngữ cảnh gốc của ứng dụng để mở chi tiết phiên ở khung phải",
   "settingsExtra.rightPaneRecentTurnsTitle": "Hiển thị các lượt liền kề gần đây ở khung phải",
   "settingsExtra.rightPaneRecentTurnsDesc": "Hiển thị biến động cùng chuẩn theo lượt, đọc bộ nhớ đệm riêng và nút nhảy tới tin nhắn",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Tự động mở Tổng quan khi vào phiên mới",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Tự động mở rộng khung Tổng quan bên phải một lần khi tạo hoặc chuyển sang phiên mới ở chế độ gọn; giữ nguyên trạng thái đóng nếu bạn tự thu gọn trong phiên hiện tại",
   "settingsExtra.displayModeTitle": "Chế độ hiển thị bảng",
   "settingsExtra.displayModeDesc": "Chế độ gọn nhúng ngữ cảnh và hạn mức vào tổng quan gốc còn chế độ đầy đủ giữ nguyên mọi thẻ và bố cục",
   "settingsExtra.displayModeFull": "Chế độ đầy đủ",

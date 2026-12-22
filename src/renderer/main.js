@@ -294,6 +294,12 @@
       return saved === 'false' ? false : true;
     } catch { return true; }
   })();
+  let compactAutoOpenOverviewOnNewSession = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_compact_auto_open_overview_on_new_session') : null;
+      return saved === 'true';
+    } catch { return false; }
+  })();
   const DEFAULT_DISPLAY_MODE_PRESETS = Object.freeze({
     compact: Object.freeze({
       sessionStatusPill: false,
@@ -43495,6 +43501,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           rightPaneShowRecentTurns = savedRpRecentTurns !== false;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_right_pane_show_recent_turns', rightPaneShowRecentTurns ? 'true' : 'false'); } catch { }
         }
+        const savedCompactAutoOpenOverview = settingsRes.compactAutoOpenOverviewOnNewSession ?? settingsRes.uiPreferences?.compactAutoOpenOverviewOnNewSession;
+        if (savedCompactAutoOpenOverview !== undefined) {
+          compactAutoOpenOverviewOnNewSession = savedCompactAutoOpenOverview === true;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_compact_auto_open_overview_on_new_session', compactAutoOpenOverviewOnNewSession ? 'true' : 'false'); } catch { }
+          compactRightPaneCtrl?.setAutoOpenOverview?.(compactAutoOpenOverviewOnNewSession);
+        }
         const savedCompactionObs = settingsRes.compactionLineObservations ?? settingsRes.uiPreferences?.compactionLineObservations;
         if (savedCompactionObs && typeof savedCompactionObs === 'object' && compactLineStore) {
           try { compactLineStore.mergeExternalData(savedCompactionObs); } catch { }
@@ -49611,6 +49623,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sessionStatusPillLang: normalizeSessionStatusPillLang(sessionStatusPillLang),
             rightPaneNativePopoverEntry: Boolean(rightPaneNativePopoverEntry),
             rightPaneShowRecentTurns: Boolean(rightPaneShowRecentTurns),
+            compactAutoOpenOverviewOnNewSession: Boolean(compactAutoOpenOverviewOnNewSession),
             displayMode: displayMode === 'compact' ? 'compact' : 'full',
             displayModePresets: normalizeDisplayModePresets(displayModePresets),
             showTopbarThemeSwitch: Boolean(showTopbarThemeSwitch),
@@ -49750,6 +49763,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               sessionStatusPillEnabled: buildSwFb('sessionStatusPillEnabled', sessionStatusPillEnabled),
               rightPaneNativePopoverEntry: buildSwFb('rightPaneNativePopoverEntry', rightPaneNativePopoverEntry),
               rightPaneShowRecentTurns: buildSwFb('rightPaneShowRecentTurns', rightPaneShowRecentTurns),
+              compactAutoOpenOverviewOnNewSession: buildSwFb('compactAutoOpenOverviewOnNewSession', compactAutoOpenOverviewOnNewSession),
               sidebarStatusIconEnabled: buildSwFb('sidebarStatusIconEnabled', sidebarStatusIconEnabled),
               sidebarStatusReserveSpace: buildSwFb('sidebarStatusReserveSpace', sidebarStatusReserveSpace),
               sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
@@ -50209,6 +50223,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               renderSessionBentoSections({ force: true });
               syncHostSettingsUi();
             }
+          });
+          return;
+        }
+        if (key === 'compactAutoOpenOverviewOnNewSession') {
+          const prev = compactAutoOpenOverviewOnNewSession;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'compactAutoOpenOverviewOnNewSession',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_compact_auto_open_overview_on_new_session',
+            onApplyState: (val) => {
+              compactAutoOpenOverviewOnNewSession = val;
+              compactRightPaneCtrl?.setAutoOpenOverview?.(val);
+              if (val && displayMode === 'compact') {
+                syncCompactRightPaneAndTopbar({ force: true });
+              }
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
           });
           return;
         }
@@ -52920,6 +52954,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!compactRightPaneCtrl && typeof cpApi.createCompactRightPaneController === 'function') {
       compactRightPaneCtrl = cpApi.createCompactRightPaneController({
         translate: t,
+        autoOpenOverview: compactAutoOpenOverviewOnNewSession,
         getStarBadgeState: () => ({ ...starBadgeState }),
         getStarBadgeRuntime: () => ({
           oneClickStarAvailable: starBadgeOneClickAvailable,

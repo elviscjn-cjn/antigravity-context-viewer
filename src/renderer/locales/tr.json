@@ -4789,6 +4789,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "İstemcinin yerleşik bağlam açılırına sağ panel oturum detaylarını açan düğme ekler",
   "settingsExtra.rightPaneRecentTurnsTitle": "Sağ panelde son ardışık turları göster",
   "settingsExtra.rightPaneRecentTurnsDesc": "Sağ panel ilk ekranında karşılaştırılabilir tur farklarını, ayrı önbellek okumasını ve mesaja atlamayı gösterir",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Yeni oturumda Genel Bakış panelini otomatik aç",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Kompakt modda yeni bir oturum başlattığınızda veya geçiş yaptığınızda sağdaki Genel Bakış panelini bir kez otomatik genişletir; geçerli oturumda elle kapatılırsa tekrar açılmaz",
   "settingsExtra.displayModeTitle": "Panel görünüm modu",
   "settingsExtra.displayModeDesc": "Kompakt mod bağlam ve kotayı yerel genel bakışa yerleştirir tam mod ise tüm kartları ve düzeni korur",
   "settingsExtra.displayModeFull": "Tam mod",
