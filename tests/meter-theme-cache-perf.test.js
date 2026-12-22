@@ -167,7 +167,7 @@ test('Phase 1 (L3 Disk Cache): 10x readHostThemeConfig incurs 0 warm disk reads,
   }
 });
 
-test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, external cold->warm 100% hit, cross-restart L2 hit, and stale-entry SWR self-healing', () => {
+test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, external cold->warm 100% hit, cross-restart L2 hit, and stale-entry SWR self-healing', async () => {
   const colorsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
   const storageMap = new Map();
   const makeSandbox = () => {
@@ -421,6 +421,113 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   assert.equal(borderOnClick, '#414868', 'deferHeavy click frame must read stylesheet --border immediately with zero flicker');
   assert.equal(borderAfterFlush, borderOnClick, 'flushDeferredThemeHeavyWork must keep identical border token');
   assert.equal(solveCount, 0);
+
+  // Session 6: Boot window.__AGHostThemeConfig sync + in-flight stale get() invalidation + partial seeds merge + !canAnimate & themeOrb single-event
+  let resolveStaleGet = null;
+  const staleGetPromise = new Promise((r) => { resolveStaleGet = r; });
+  const s6 = makeSandbox();
+  s6.sb.window.contextMeterAPI = {
+    hostTheme: async (req) => {
+      if (req.action === 'get') return staleGetPromise;
+      return {
+        ok: true, mode: req.mode,
+        seedsDark: { background: '#282828', foreground: '#d4be98', card: '#32302f', primary: '#d79921' },
+        seedsLight: { background: '#fbf1c7', foreground: '#654735', card: '#f2e5bc', primary: '#af3a03' }
+      };
+    }
+  };
+  s6.sb.applyHostThemeConfigSnapshot({
+    ok: true,
+    seedsDark: { background: '#181818', foreground: '#ececef', card: '#222225' },
+    seedsLight: { background: '#ffffff', foreground: '#18181b', card: '#f4f4f5' }
+  });
+  vm.runInContext("currentThemeMode = 'dark'; applyTheme();", s6.sb);
+  s6.resetDispatchedEvents();
+  const staleGetTask = s6.sb.refreshHostAccentFromConfigBridge();
+  await s6.sb.setPluginThemeMode('light', { source: 'menubar', deferHeavy: true, syncHost: true });
+  s6.sb.flushDeferredThemeHeavyWork();
+  assert.equal(s6.getDispatchedEvents(), 1, 'menubar switch must dispatch strictly 1 event');
+  assert.equal(s6.hostStyle.get('--ag-host-bg'), '#fbf1c7', 'writeRes seeds must update window.__AGHostThemeConfig and not be clobbered back to boot seeds');
+  resolveStaleGet({
+    ok: true, mode: 'dark',
+    seedsDark: { background: '#181818', foreground: '#ececef', card: '#222225' },
+    seedsLight: { background: '#ffffff', foreground: '#18181b', card: '#f4f4f5' }
+  });
+  await staleGetTask;
+  assert.equal(s6.getDispatchedEvents(), 1, 'stale in-flight get() returning after theme switch must dispatch 0 extra events');
+  assert.equal(s6.hostStyle.get('--ag-host-bg'), '#fbf1c7', 'stale in-flight get() must never clobber freshly committed seeds');
+
+  // Partial seedsLight snapshot must preserve existing dark seeds (both in cache and window.__AGHostThemeConfig)
+  s6.sb.applyHostThemeConfigSnapshot({
+    ok: true,
+    seedsLight: { background: '#fdf6e3', foreground: '#657b83', card: '#eee8d5' }
+  });
+  assert.equal(vm.runInContext('cachedHostThemeSeeds.dark?.background', s6.sb), '#282828', 'partial seedsLight must preserve cached dark seeds');
+  assert.equal(vm.runInContext('window.__AGHostThemeConfig?.seedsDark?.background', s6.sb), '#282828', 'partial seedsLight must preserve window.__AGHostThemeConfig.seedsDark');
+
+  // !canAnimate menubar switch (deferHeavy=false) & non-fastSet themeOrb path must both adopt writeRes seeds and fire strictly 1 event
+  for (const srcTag of ['menubar', 'themeOrb']) {
+    const sMode = makeSandbox();
+    sMode.sb.window.contextMeterAPI = {
+      hostTheme: async (req) => {
+        if (req.action === 'get') return { ok: true, mode: 'dark' };
+        return {
+          ok: true, mode: req.mode,
+          seedsDark: { background: '#282828', foreground: '#d4be98', card: '#32302f', primary: '#d79921' },
+          seedsLight: { background: '#fbf1c7', foreground: '#654735', card: '#f2e5bc', primary: '#af3a03' }
+        };
+      }
+    };
+    vm.runInContext("currentThemeMode = 'dark'; applyTheme();", sMode.sb);
+    sMode.resetDispatchedEvents();
+    await sMode.sb.setPluginThemeMode('light', { persist: true, syncHost: true, source: srcTag });
+    assert.equal(sMode.getDispatchedEvents(), 1, `deferHeavy=false ${srcTag} switch must fire strictly 1 palette event`);
+    assert.equal(sMode.hostStyle.get('--ag-host-bg'), '#fbf1c7', `${srcTag} switch must commit returned Gruvbox Light seeds`);
+  }
+
+  // FSP getPalette() fast cache must reuse within same tick yet observe stylesheet updates across ticks & docEl inline updates immediately
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  const parseStart = fspSrc.indexOf('const parseCssColorToRgbTriplet =');
+  const parseEnd = fspSrc.indexOf('const resolveCatColor =', parseStart);
+  assert.ok(parseStart > 0 && parseEnd > parseStart, 'FSP getPalette section must exist');
+  let sheetCardBg = '#222225';
+  let csCallCount = 0;
+  class FakeFspEl {
+    constructor() {
+      this._m = new Map();
+      this.style = { getPropertyValue: (k) => this._m.get(k) || '', setProperty: (k, v) => this._m.set(k, String(v)) };
+    }
+  }
+  const fRoot = new FakeFspEl();
+  const fHost = new FakeFspEl();
+  const fDoc = new FakeFspEl();
+  const fspCtx = vm.createContext({
+    window: {
+      Element: FakeFspEl,
+      getComputedStyle: () => {
+        csCallCount += 1;
+        return { getPropertyValue: (k) => (k === '--ag-host-card' ? (fDoc.style.getPropertyValue(k) || sheetCardBg) : (k === '--ag-host-fg' ? '#ececef' : '')) };
+      }
+    },
+    document: { documentElement: fDoc },
+    deps: { getHostEl: () => fHost },
+    qs: (s) => (s === '#fsp-root' ? fRoot : null),
+    isLightTheme: () => false,
+    st: { themePaletteRev: 0 },
+    PALETTE_LIGHT: { cardBg: '#fcfcfd', text: '#0f172a', sub: '#64748b', tipText: '#0f172a', tipSub: '#64748b' },
+    PALETTE_DARK: { cardBg: '#151517', text: '#ffffff', sub: '#94a3b8', tipText: '#ffffff', tipSub: '#94a3b8' },
+    Math, Number, String, Boolean, Array, Object, RegExp, Promise, parseFloat, parseInt, isFinite
+  });
+  vm.runInContext(fspSrc.slice(parseStart, parseEnd) + '\nthis.getPalette = getPalette;', fspCtx);
+  assert.equal(fspCtx.getPalette().cardBg, '#222225');
+  const csCountAfter1 = csCallCount;
+  for (let i = 0; i < 8; i++) fspCtx.getPalette();
+  assert.equal(csCallCount, csCountAfter1, 'same-tick repeated getPalette must reuse memo with 0 extra getComputedStyle');
+  await Promise.resolve();
+  sheetCardBg = '#073642';
+  assert.equal(fspCtx.getPalette().cardBg, '#073642', 'next-tick stylesheet change must invalidate getPalette cache');
+  fDoc.style.setProperty('--ag-host-card', '#1e293b');
+  assert.equal(fspCtx.getPalette().cardBg, '#1e293b', 'documentElement inline change must invalidate getPalette immediately');
 });
 
 test('Phase 3 & 4 (Real Chromium Full Workbench 12 Cards / 2,191 Requests Benchmark): <=16ms click block, <=50ms visible settle, 1 event/click, 0 DOM rebuilds, 100% warm external cache hit & offscreen lazy paint', { timeout: 90000 }, async (t) => {
@@ -1208,9 +1315,10 @@ test('Phase 5 (Real Topbar Slider Async Pipeline): deferHeavy -> async writeHost
     };
 
     let activeBridgeMode = 'dark';
+    let bridgeWriteDelayMs = 15;
     window.contextMeterAPI = {
       hostTheme: async (req) => {
-        await new Promise(r => setTimeout(r, 15));
+        await new Promise(r => setTimeout(r, req.action === 'set' ? bridgeWriteDelayMs : 15));
         if (req.action === 'set') {
           activeBridgeMode = req.mode;
           const p = PRESETS[req.mode] || PRESETS.dark;
@@ -1296,6 +1404,12 @@ test('Phase 5 (Real Topbar Slider Async Pipeline): deferHeavy -> async writeHost
     const flow1 = await runTopbarFlow('light', 40);
     // Flow 2: transition releases at 140ms (ACROSS 120ms headStyleObserver, BEFORE 180ms auto-flush)
     const flow2 = await runTopbarFlow('dark', 140);
+    // Flow 4: slow writeHostThemeMode (220ms) + long transition (240ms > 180ms initial timer) WITHOUT manual flush -> self-renewing timer commits strictly 1 event
+    bridgeWriteDelayMs = 220;
+    const flow4 = await runTopbarFlow('light', 240);
+    bridgeWriteDelayMs = 15;
+    // Return to dark before Flow 3 post-settle dark preset test
+    const flowReset = await runTopbarFlow('dark', 40);
 
     // Flow 3: independent post-settle host preset change in <head> (no active slider switch) must still be picked up by headStyleObserver once
     paletteEvents = 0;
@@ -1303,6 +1417,7 @@ test('Phase 5 (Real Topbar Slider Async Pipeline): deferHeavy -> async writeHost
     const beforePresetPerf = fullSessionPanelCtrl.getThemePerfStats();
     suppressHostThemeObserverUntil = 0;
     cachedHostThemeSeeds = { dark: null, light: null };
+    try { if (window.__AGHostThemeConfig) { window.__AGHostThemeConfig.seedsDark = null; window.__AGHostThemeConfig.seedsLight = null; } } catch { }
     applyHostHeadThemeSheet(PRESETS.solarizedDark);
     await new Promise(r => setTimeout(r, 260));
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -1315,10 +1430,10 @@ test('Phase 5 (Real Topbar Slider Async Pipeline): deferHeavy -> async writeHost
     };
 
     menuBarThemeSwitch.destroy?.();
-    return { flow1, flow2, flow3 };
+    return { flow1, flow2, flow4, flowReset, flow3 };
   })()`);
 
-  for (const flow of [result.flow1, result.flow2]) {
+  for (const flow of [result.flow1, result.flow2, result.flow4, result.flowReset]) {
     assert.equal(flow.paletteEvents, 1, `Topbar async flow (${flow.targetMode}, release=${flow.transitionReleaseMs}ms) must dispatch strictly 1 palette event, got ${JSON.stringify(flow)}`);
     assert.equal(flow.fspRefreshDelta, 1, `Topbar async flow (${flow.targetMode}) must trigger strictly 1 FSP refreshThemeOnly (0 duplicate redraws), got ${JSON.stringify(flow)}`);
     assert.equal(flow.fspI18nDelta, 0, `Topbar async flow (${flow.targetMode}) must trigger 0 refreshI18nAndTheme calls`);
@@ -1330,6 +1445,7 @@ test('Phase 5 (Real Topbar Slider Async Pipeline): deferHeavy -> async writeHost
   }
   assert.equal(result.flow1.hostBg, '#fbf1c7', 'Flow 1 must commit Gruvbox Light background');
   assert.equal(result.flow2.hostBg, '#282828', 'Flow 2 must commit Gruvbox Dark background');
+  assert.equal(result.flow4.hostBg, '#fbf1c7', 'Flow 4 (slow write + >180ms transition) must commit Gruvbox Light background');
   assert.equal(result.flow3.paletteEvents, 1, `Post-settle independent <head> preset mutation must still dispatch 1 palette event, got ${JSON.stringify(result.flow3)}`);
   assert.equal(result.flow3.fspRefreshDelta, 1, 'Post-settle independent <head> preset mutation must redraw FSP once');
   assert.equal(result.flow3.innerHtmlSets, 0, 'Post-settle independent <head> preset mutation must trigger 0 DOM rebuilds');

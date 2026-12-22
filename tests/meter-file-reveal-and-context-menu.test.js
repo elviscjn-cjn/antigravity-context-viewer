@@ -2102,6 +2102,8 @@ test('14. 真实 Chromium：跨明暗自定义 panelBg 高对比度配对（杜�
               node.style.setProperty('--ag-host-card', '#222225');
               node.style.setProperty('--ag-host-bg', '#18181b');
               node.style.setProperty('--ag-host-fg', '#ececef');
+              node.style.setProperty('--ag-host-fg-secondary', '#d4d4d8');
+              node.style.setProperty('--ag-host-fg-muted', '#a1a1aa');
               node.style.setProperty('--ag-host-border', '#3a3a40');
               node.style.setProperty('--ag-host-accent', '#60a5fa');
               node.style.setProperty('--ag-host-accent-text', '#93c5fd');
@@ -2112,6 +2114,8 @@ test('14. 真实 Chromium：跨明暗自定义 panelBg 高对比度配对（杜�
               node.style.setProperty('--ag-host-card', '#f4f4f5');
               node.style.setProperty('--ag-host-bg', '#ffffff');
               node.style.setProperty('--ag-host-fg', '#18181b');
+              node.style.setProperty('--ag-host-fg-secondary', '#3f3f46');
+              node.style.setProperty('--ag-host-fg-muted', '#71717a');
               node.style.setProperty('--ag-host-border', '#d4d4d8');
               node.style.setProperty('--ag-host-accent', '#2563eb');
               node.style.setProperty('--ag-host-accent-text', '#1d4ed8');
@@ -2136,14 +2140,24 @@ test('14. 真实 Chromium：跨明暗自定义 panelBg 高对比度配对（杜�
             const r = ratio(parseRgb(cs.backgroundColor), parseRgb(cs.color));
             check(r >= 7, label + ' contrast too low: ' + r.toFixed(2) + ' (' + cs.color + ' on ' + cs.backgroundColor + ')');
           };
-          checkContrast('dark+light menu', hub.getMenuHost().shadowRoot.querySelector('.ag-cm-menu'));
+          const checkFgOnBg = (label, fgEl, bgEl) => {
+            const bgCs = getComputedStyle(bgEl);
+            const fgCs = getComputedStyle(fgEl);
+            const r = ratio(parseRgb(bgCs.backgroundColor), parseRgb(fgCs.color));
+            check(r >= 7, label + ' contrast too low: ' + r.toFixed(2) + ' (' + fgCs.color + ' on ' + bgCs.backgroundColor + ')');
+          };
+          const dlMenu = hub.getMenuHost().shadowRoot.querySelector('.ag-cm-menu');
+          checkContrast('dark+light menu', dlMenu);
+          checkFgOnBg('dark+light icon', hub.getMenuHost().shadowRoot.querySelector('.ag-cm-item-icon'), dlMenu);
           checkContrast('dark+light guard', hub.getHtmlGuardHost().shadowRoot.querySelector('.ag-html-guard-bar'));
           checkContrast('dark+light fp-btn', document.querySelector('.ag-fp-btn'));
 
           // 2) 切换为亮宿主 + 暗 custom panelBg：对比度同样须 >= 7:1
           mode = 'light_host_dark_panel';
           window.dispatchEvent(new Event('ag-host-theme-palette-change'));
-          checkContrast('light+dark menu', hub.getMenuHost().shadowRoot.querySelector('.ag-cm-menu'));
+          const ldMenu = hub.getMenuHost().shadowRoot.querySelector('.ag-cm-menu');
+          checkContrast('light+dark menu', ldMenu);
+          checkFgOnBg('light+dark icon', hub.getMenuHost().shadowRoot.querySelector('.ag-cm-item-icon'), ldMenu);
           checkContrast('light+dark guard', hub.getHtmlGuardHost().shadowRoot.querySelector('.ag-html-guard-bar'));
           checkContrast('light+dark fp-btn', document.querySelector('.ag-fp-btn'));
           hub.closeMenu();

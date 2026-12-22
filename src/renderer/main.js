@@ -51211,13 +51211,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const fade = wash.animate([{ opacity: curOp }, { opacity: 0 }], { duration: THEME_WASH_FADE_MS, easing: THEME_WASH_EASING, fill: 'forwards' });
       try { await fade.finished; } catch { }
       if (run === themeWashRun) {
-        themeTransitionTargetMode = null;
-        isThemeTransitionActive = false;
-        try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
         removeThemeWash();
       }
       await applyTask;
       if (run === themeWashRun) {
+        themeTransitionTargetMode = null;
+        isThemeTransitionActive = false;
+        try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
         try { menuBarThemeSwitch?.refreshPalette?.(true); } catch { }
         try { syncSessionStatusPill?.(); } catch { }
         scheduleDeferredThemeHeavyWork(0);

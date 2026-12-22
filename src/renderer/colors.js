@@ -1464,6 +1464,8 @@ function syncHostThemeSurfaceCssVars(isLightOverride, opts = {}) {
     '--ag-panel-elevated': tokens.panelElevated,
     '--ag-panel-popover-bg': tokens.popoverBg,
     '--ag-panel-popover-fg': customColors.panelBg ? tokens.fg : '',
+    '--ag-panel-popover-fg-secondary': customColors.panelBg ? tokens.secondary : '',
+    '--ag-panel-popover-fg-muted': customColors.panelBg ? tokens.muted : '',
     '--ag-panel-row-bg': tokens.rowBg,
     '--ag-host-border': tokens.border,
     '--ag-host-control-border': tokens.controlBorder
@@ -2272,28 +2274,24 @@ function syncHostAccentCssVar(opts = {}) {
   return tokens.accent;
 }
 
-function applyHostThemeConfigSnapshot(res) {
-  if (!res || typeof res !== 'object' || res.ok === false) return false;
-  try {
-    if (typeof window !== 'undefined') window.__AGHostThemeConfig = res;
-  } catch { }
+function mergeHostThemeConfigSeeds(res) {
+  if (!res || typeof res !== 'object') {
+    return { seedsChanged: false, accentChanged: false, changed: false };
+  }
+  const hasDarkSeeds = Object.prototype.hasOwnProperty.call(res, 'seedsDark');
+  const hasLightSeeds = Object.prototype.hasOwnProperty.call(res, 'seedsLight');
+  const hasDarkAccent = Object.prototype.hasOwnProperty.call(res, 'accentDark');
+  const hasLightAccent = Object.prototype.hasOwnProperty.call(res, 'accentLight');
   if (typeof res.themeFilesSig === 'string' && res.themeFilesSig !== hostThemeFilesSig) {
     hostThemeFilesSig = res.themeFilesSig;
     _themeTokenSwrQueuedKeys.clear();
   }
-  if (res.conversationWidth !== undefined) {
-    try {
-      const explicitWidth = res.hasExplicitConversationWidth === false ? null : res.conversationWidth;
-      mediaLightboxCtrl?.setConfig?.({ conversationWidth: explicitWidth });
-    } catch { }
-  }
-  const hasSeedsPayload = ('seedsDark' in res) || ('seedsLight' in res);
-  const nextSeedsDark = hasSeedsPayload ? normalizeIncomingSeedDict(res.seedsDark) : cachedHostThemeSeeds.dark;
-  const nextSeedsLight = hasSeedsPayload ? normalizeIncomingSeedDict(res.seedsLight) : cachedHostThemeSeeds.light;
-  const nextLight = ('accentLight' in res || hasSeedsPayload)
+  const nextSeedsDark = hasDarkSeeds ? normalizeIncomingSeedDict(res.seedsDark) : cachedHostThemeSeeds.dark;
+  const nextSeedsLight = hasLightSeeds ? normalizeIncomingSeedDict(res.seedsLight) : cachedHostThemeSeeds.light;
+  const nextLight = (hasLightAccent || hasLightSeeds)
     ? (normalizeHex(res.accentLight || nextSeedsLight?.primary || '') || null)
     : cachedHostThemeConfigAccent.light;
-  const nextDark = ('accentDark' in res || hasSeedsPayload)
+  const nextDark = (hasDarkAccent || hasDarkSeeds)
     ? (normalizeHex(res.accentDark || nextSeedsDark?.primary || '') || null)
     : cachedHostThemeConfigAccent.dark;
   const seedsSig = JSON.stringify({ d: nextSeedsDark, l: nextSeedsLight });
@@ -2302,7 +2300,44 @@ function applyHostThemeConfigSnapshot(res) {
   cachedHostThemeConfigAccent = { light: nextLight, dark: nextDark };
   cachedHostThemeSeeds = { dark: nextSeedsDark, light: nextSeedsLight };
   lastAppliedHostSeedsSig = seedsSig;
-  if (isThemeTransitionActive || deferredThemeHeavyWorkTimer != null) {
+  try {
+    if (typeof window !== 'undefined') {
+      const prevGlobal = (window.__AGHostThemeConfig && typeof window.__AGHostThemeConfig === 'object')
+        ? window.__AGHostThemeConfig
+        : {};
+      const mergedGlobal = { ...prevGlobal, ...res };
+      if (!hasDarkSeeds && Object.prototype.hasOwnProperty.call(prevGlobal, 'seedsDark')) {
+        mergedGlobal.seedsDark = prevGlobal.seedsDark;
+      }
+      if (!hasLightSeeds && Object.prototype.hasOwnProperty.call(prevGlobal, 'seedsLight')) {
+        mergedGlobal.seedsLight = prevGlobal.seedsLight;
+      }
+      if (!hasDarkAccent && !hasDarkSeeds && Object.prototype.hasOwnProperty.call(prevGlobal, 'accentDark')) {
+        mergedGlobal.accentDark = prevGlobal.accentDark;
+      }
+      if (!hasLightAccent && !hasLightSeeds && Object.prototype.hasOwnProperty.call(prevGlobal, 'accentLight')) {
+        mergedGlobal.accentLight = prevGlobal.accentLight;
+      }
+      window.__AGHostThemeConfig = mergedGlobal;
+    }
+  } catch { }
+  return { seedsChanged, accentChanged, changed: Boolean(seedsChanged || accentChanged) };
+}
+
+function isHostThemeWorkDeferredNow() {
+  return Boolean(isThemeTransitionActive || deferredThemeHeavyWorkTimer != null || inFlightHostThemeWriteCount > 0);
+}
+
+function applyHostThemeConfigSnapshot(res) {
+  if (!res || typeof res !== 'object' || res.ok === false) return false;
+  if (res.conversationWidth !== undefined) {
+    try {
+      const explicitWidth = res.hasExplicitConversationWidth === false ? null : res.conversationWidth;
+      mediaLightboxCtrl?.setConfig?.({ conversationWidth: explicitWidth });
+    } catch { }
+  }
+  const { seedsChanged, accentChanged } = mergeHostThemeConfigSeeds(res);
+  if (isHostThemeWorkDeferredNow()) {
     if (accentChanged || seedsChanged) {
       pendingThemeFanout = true;
       return true;
@@ -2334,7 +2369,7 @@ async function refreshHostAccentFromConfigBridge() {
     const res = await invokeHostThemeBridge({ action: 'get' });
     if (state.disposed || request !== hostThemeReadSequence) return;
     if (res?.ok) applyHostThemeConfigSnapshot(res);
-    else if (!isThemeTransitionActive && deferredThemeHeavyWorkTimer == null) {
+    else if (!isHostThemeWorkDeferredNow()) {
       const s = syncHostThemeSurfaceCssVars(undefined, { suppressEvent: true });
       if (s.changed) {
         lastCommittedTokenSig = s.tokenSig;
@@ -2366,6 +2401,7 @@ let themeSwitchingClassSeq = 0;
 let themeSyncDebounceTimer = null;
 let suppressHostThemeObserverUntil = 0;
 let isThemeTransitionActive = false;
+let inFlightHostThemeWriteCount = 0;
 let pendingThemeFanout = false;
 let pendingObserverCommitAfterTransition = false;
 let deferredPanelThemeDirty = false;
@@ -2757,7 +2793,13 @@ function scheduleDeferredThemeHeavyWork(delayMs = 40) {
   if (deferredThemeHeavyWorkTimer) clearTimeout(deferredThemeHeavyWorkTimer);
   deferredThemeHeavyWorkTimer = setTimeout(() => {
     deferredThemeHeavyWorkTimer = null;
-    if (!isThemeTransitionActive) flushDeferredThemeHeavyWork();
+    if (typeof state !== 'undefined' && state?.disposed) return;
+    if (isThemeTransitionActive || inFlightHostThemeWriteCount > 0) {
+      // Keep coalescing alive while transition/write is active so pendingThemeFanout can never strand
+      scheduleDeferredThemeHeavyWork(60);
+      return;
+    }
+    flushDeferredThemeHeavyWork();
   }, Math.max(0, Number(delayMs) || 0));
 }
 let lastThemeSyncState = {
@@ -2865,10 +2907,15 @@ async function setPluginThemeMode(mode, opts = {}) {
   const source = opts.source || 'user';
   const shouldPersist = opts.persist !== false;
   const shouldSyncHost = opts.syncHost !== false;
-  const deferHeavy = Boolean(opts.deferHeavy || isThemeTransitionActive);
+  const debounceMs = Number.isFinite(Number(opts.debounceMs)) ? Math.max(0, Number(opts.debounceMs)) : 0;
+  const explicitDeferHeavy = Boolean(opts.deferHeavy || isThemeTransitionActive);
   const fastSet = Boolean(opts.fastSet || source === 'menubar');
+  const coalesceSyncWrite = Boolean(shouldSyncHost && debounceMs === 0 && (mode === 'light' || mode === 'dark'));
+  const deferHeavy = Boolean(explicitDeferHeavy || coalesceSyncWrite);
   const prevMode = currentThemeMode;
   currentThemeMode = mode;
+  // Invalidate any earlier in-flight bridge get() snapshot so it cannot clobber or double-fire after this switch
+  ++hostThemeReadSequence;
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem('ag_theme_mode', mode);
   } catch { }
@@ -2885,7 +2932,7 @@ async function setPluginThemeMode(mode, opts = {}) {
   if (!deferHeavy && typeof syncHostSettingsUi === 'function') {
     try { syncHostSettingsUi(); } catch { }
   }
-  if (!deferHeavy && typeof sidebarAccountCtrl?.syncTheme === 'function') {
+  if (!deferHeavy && typeof sidebarAccountCtrl !== 'undefined' && typeof sidebarAccountCtrl?.syncTheme === 'function') {
     try { sidebarAccountCtrl.syncTheme(); } catch { }
   }
   if (!shouldSyncHost) {
@@ -2899,6 +2946,19 @@ async function setPluginThemeMode(mode, opts = {}) {
     themeSyncDebounceTimer = null;
   }
 
+  const syncPostWriteUi = (syncDefer) => {
+    if (syncDefer) return;
+    if (typeof renderQuotaBoard === 'function' && typeof lastComputedQuotaView !== 'undefined' && lastComputedQuotaView && !quotaBoardCtrl?.isAnimating?.()) {
+      try { renderQuotaBoard(Date.now(), { animate: false, forceStatic: true }); } catch { }
+    }
+    if (typeof syncHostSettingsUi === 'function') {
+      try { syncHostSettingsUi(); } catch { }
+    }
+    if (typeof sidebarAccountCtrl !== 'undefined' && typeof sidebarAccountCtrl?.syncTheme === 'function') {
+      try { sidebarAccountCtrl.syncTheme(); } catch { }
+    }
+  };
+
   const executeSync = async () => {
     if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
     // 菜单栏三态开关明确点击目标模式时走直写通道：省去前置串行 get 往返，使滑块一动即刻发往宿主换色
@@ -2907,38 +2967,30 @@ async function setPluginThemeMode(mode, opts = {}) {
         preTakeoverHostThemeMode = opts.hostBeforeMode || 'auto';
       }
       suppressHostThemeObserverUntil = Date.now() + 900;
-      const writeRes = await invokeHostThemeBridge({ action: 'set', mode });
+      inFlightHostThemeWriteCount += 1;
+      let writeRes = null;
+      try {
+        writeRes = await invokeHostThemeBridge({ action: 'set', mode });
+      } finally {
+        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
+      }
       if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      ++hostThemeReadSequence;
       if (writeRes?.ok) {
         lastAppliedHostThemeMode = mode;
         persistThemeTakeoverMeta();
         suppressHostThemeObserverUntil = Date.now() + 700;
         lastThemeSyncState = { ok: true, mode, hostMode: writeRes.mode || mode, source, fastSet: true, error: null, seq: mySeq, updatedAtMs: Date.now() };
-        if (typeof writeRes.themeFilesSig === 'string') hostThemeFilesSig = writeRes.themeFilesSig;
-        // Reuse returned seeds without forcing a redundant full applyTheme if tokens are already committed.
-        let seedsUpdated = false;
-        if (writeRes.seedsDark || writeRes.seedsLight) {
-          const nextDark = normalizeIncomingSeedDict(writeRes.seedsDark);
-          const nextLight = normalizeIncomingSeedDict(writeRes.seedsLight);
-          const nextSig = JSON.stringify({ d: nextDark, l: nextLight });
-          if (nextSig !== lastAppliedHostSeedsSig) {
-            cachedHostThemeSeeds = { dark: nextDark, light: nextLight };
-            cachedHostThemeConfigAccent = {
-              light: normalizeHex(writeRes.accentLight || nextLight?.primary || '') || null,
-              dark: normalizeHex(writeRes.accentDark || nextDark?.primary || '') || null
-            };
-            lastAppliedHostSeedsSig = nextSig;
-            seedsUpdated = true;
+        const { changed: seedsUpdated } = mergeHostThemeConfigSeeds(writeRes);
+        const keepDeferred = Boolean(isThemeTransitionActive || opts.deferHeavy);
+        if (keepDeferred) {
+          if (seedsUpdated || resolveTheme() !== lastAppliedThemeSig.split('|')[0]) {
+            applyTheme({ deferHeavy: true });
           }
-        }
-        const deferWriteApply = Boolean(isThemeTransitionActive || opts.deferHeavy || deferredThemeHeavyWorkTimer != null);
-        if (seedsUpdated) {
-          applyTheme({ deferHeavy: deferWriteApply });
         } else {
-          const curActive = resolveTheme();
-          if (curActive !== lastAppliedThemeSig.split('|')[0]) {
-            applyTheme({ deferHeavy: deferWriteApply });
-          }
+          // Single-pass final commit (merges any seeds returned by writeRes with the t=0 deferred pass -> strictly 1 event)
+          applyTheme({ deferHeavy: false });
+          syncPostWriteUi(false);
         }
         if (source !== 'menubar') {
           syncMenuBarThemeSwitchNow();
@@ -2948,18 +3000,30 @@ async function setPluginThemeMode(mode, opts = {}) {
       }
       if (writeRes?.unsupported) {
         lastThemeSyncState = { ok: false, unsupported: true, mode, hostMode: null, source, error: writeRes.error || 'host_theme_bridge_unavailable', seq: mySeq, updatedAtMs: Date.now() };
+        if (coalesceSyncWrite && !isThemeTransitionActive && !opts.deferHeavy) {
+          applyTheme({ deferHeavy: false });
+          syncPostWriteUi(false);
+        }
         return lastThemeSyncState;
       }
     }
     if (fastSet && mode === 'auto' && opts.hostFollowSystem === true) {
       suppressHostThemeObserverUntil = Date.now() + 900;
-      const sysRes = await invokeHostThemeBridge({ action: 'set', mode: 'auto' });
+      inFlightHostThemeWriteCount += 1;
+      let sysRes = null;
+      try {
+        sysRes = await invokeHostThemeBridge({ action: 'set', mode: 'auto' });
+      } finally {
+        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
+      }
       if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      ++hostThemeReadSequence;
       if (sysRes?.ok) {
         lastAppliedHostThemeMode = null;
         preTakeoverHostThemeMode = null;
         persistThemeTakeoverMeta();
         suppressHostThemeObserverUntil = Date.now() + 700;
+        mergeHostThemeConfigSeeds(sysRes);
         lastThemeSyncState = { ok: true, mode: 'auto', hostMode: 'auto', restoredHost: false, source, fastSet: true, error: null, seq: mySeq, updatedAtMs: Date.now() };
         applyTheme({ deferHeavy: Boolean(isThemeTransitionActive || opts.deferHeavy || deferredThemeHeavyWorkTimer != null) });
         if (source !== 'menubar') {
@@ -2983,8 +3047,13 @@ async function setPluginThemeMode(mode, opts = {}) {
     if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
     if (readRes?.unsupported) {
       lastThemeSyncState = { ok: false, unsupported: true, mode, hostMode: null, source, error: readRes.error || 'host_theme_bridge_unavailable', seq: mySeq, updatedAtMs: Date.now() };
+      if (coalesceSyncWrite && !isThemeTransitionActive && !opts.deferHeavy) {
+        applyTheme({ deferHeavy: false });
+        syncPostWriteUi(false);
+      }
       return lastThemeSyncState;
     }
+    if (readRes?.ok) mergeHostThemeConfigSeeds(readRes);
     const currentHostMode = readRes?.ok && ['auto', 'light', 'dark'].includes(readRes.mode)
       ? readRes.mode
       : null;
@@ -3000,7 +3069,9 @@ async function setPluginThemeMode(mode, opts = {}) {
         persistThemeTakeoverMeta();
         suppressHostThemeObserverUntil = Date.now() + 500;
         lastThemeSyncState = { ok: true, mode, hostMode: currentHostMode, source, idempotent: true, error: null, seq: mySeq, updatedAtMs: Date.now() };
-        applyTheme();
+        const keepDeferred = Boolean(isThemeTransitionActive || opts.deferHeavy);
+        applyTheme({ deferHeavy: keepDeferred });
+        syncPostWriteUi(keepDeferred);
         if (source !== 'menubar') {
           syncMenuBarThemeSwitchNow();
           scheduleMenuBarThemeSwitchPostSync(mySeq);
@@ -3008,19 +3079,28 @@ async function setPluginThemeMode(mode, opts = {}) {
         return lastThemeSyncState;
       }
       suppressHostThemeObserverUntil = Date.now() + 900;
-      const writeRes = await invokeHostThemeBridge({ action: 'set', mode });
+      inFlightHostThemeWriteCount += 1;
+      let writeRes = null;
+      try {
+        writeRes = await invokeHostThemeBridge({ action: 'set', mode });
+      } finally {
+        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
+      }
       if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      ++hostThemeReadSequence;
       if (writeRes?.ok) {
         lastAppliedHostThemeMode = mode;
         persistThemeTakeoverMeta();
         suppressHostThemeObserverUntil = Date.now() + 700;
+        mergeHostThemeConfigSeeds(writeRes);
         lastThemeSyncState = { ok: true, mode, hostMode: writeRes.mode || mode, source, error: null, seq: mySeq, updatedAtMs: Date.now() };
-        applyTheme();
+        const keepDeferred = Boolean(isThemeTransitionActive || opts.deferHeavy);
+        applyTheme({ deferHeavy: keepDeferred });
+        syncPostWriteUi(keepDeferred);
         if (source !== 'menubar') {
           syncMenuBarThemeSwitchNow();
           scheduleMenuBarThemeSwitchPostSync(mySeq);
         }
-        if (typeof syncHostSettingsUi === 'function') { try { syncHostSettingsUi(); } catch { } }
         return lastThemeSyncState;
       }
       // 写入失败：回读宿主当前实际值并记录真实失败反馈，不伪报成功
@@ -3037,6 +3117,10 @@ async function setPluginThemeMode(mode, opts = {}) {
         seq: mySeq,
         updatedAtMs: Date.now()
       };
+      if (coalesceSyncWrite && !isThemeTransitionActive && !opts.deferHeavy) {
+        applyTheme({ deferHeavy: false });
+        syncPostWriteUi(false);
+      }
       if (typeof showNativeSettingsToast === 'function' && typeof t === 'function') {
         try { showNativeSettingsToast(t('theme.syncFailed', { err: lastThemeSyncState.error })); } catch { }
       }
@@ -3050,12 +3134,20 @@ async function setPluginThemeMode(mode, opts = {}) {
     // 菜单行「跟随系统」紧接着就会把宿主写成跟随系统：此时再先还原接管前模式会让宿主连换两次主题（两段整窗卡顿 + 一次错色闪烁）
     if (opts.hostFollowSystem !== true && lastAppliedHostThemeMode && currentHostMode === lastAppliedHostThemeMode && preTakeoverHostThemeMode && preTakeoverHostThemeMode !== currentHostMode) {
       suppressHostThemeObserverUntil = Date.now() + 900;
-      const restoreRes = await invokeHostThemeBridge({ action: 'set', mode: preTakeoverHostThemeMode });
+      inFlightHostThemeWriteCount += 1;
+      let restoreRes = null;
+      try {
+        restoreRes = await invokeHostThemeBridge({ action: 'set', mode: preTakeoverHostThemeMode });
+      } finally {
+        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
+      }
       if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      ++hostThemeReadSequence;
       if (restoreRes?.ok) {
         restoredHost = true;
         finalHostMode = restoreRes.mode || preTakeoverHostThemeMode;
         suppressHostThemeObserverUntil = Date.now() + 700;
+        mergeHostThemeConfigSeeds(restoreRes);
       } else {
         const rb = await invokeHostThemeBridge({ action: 'get' });
         if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
@@ -3076,11 +3168,19 @@ async function setPluginThemeMode(mode, opts = {}) {
     // 菜单行三态控件的「跟随系统」：直接使用宿主自己的跟随系统设置（THEME_MODE_INHERIT），客户端与插件一起随系统变色
     if (opts.hostFollowSystem === true && finalHostMode !== 'auto') {
       suppressHostThemeObserverUntil = Date.now() + 900;
-      const sysRes = await invokeHostThemeBridge({ action: 'set', mode: 'auto' });
+      inFlightHostThemeWriteCount += 1;
+      let sysRes = null;
+      try {
+        sysRes = await invokeHostThemeBridge({ action: 'set', mode: 'auto' });
+      } finally {
+        inFlightHostThemeWriteCount = Math.max(0, inFlightHostThemeWriteCount - 1);
+      }
       if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
+      ++hostThemeReadSequence;
       if (sysRes?.ok) {
         finalHostMode = 'auto';
         suppressHostThemeObserverUntil = Date.now() + 700;
+        mergeHostThemeConfigSeeds(sysRes);
       } else {
         lastThemeSyncState = { ok: false, mode: 'auto', hostMode: finalHostMode, source, error: sysRes?.error || 'host_theme_follow_system_failed', seq: mySeq, updatedAtMs: Date.now() };
         applyTheme();
@@ -3120,7 +3220,6 @@ async function setPluginThemeMode(mode, opts = {}) {
     return lastThemeSyncState;
   };
 
-  const debounceMs = Number.isFinite(Number(opts.debounceMs)) ? Math.max(0, Number(opts.debounceMs)) : 0;
   if (debounceMs > 0) {
     return new Promise((resolve) => {
       themeSyncDebounceTimer = setTimeout(() => {
@@ -3595,7 +3694,7 @@ try {
       // 普通 style 抖动（滚动、弹窗、过渡属性）未改变宿主主题类名/属性时直接跳过，杜绝高频 getComputedStyle 同步重排
       if (nextSig === lastObservedHostThemeSig) return;
       lastObservedHostThemeSig = nextSig;
-      if (isThemeTransitionActive || deferredThemeHeavyWorkTimer != null) {
+      if (isHostThemeWorkDeferredNow()) {
         // Coalesce mid-transition attribute mutations into ONE post-transition commit (avoids 3-5 redundant passes)
         pendingObserverCommitAfterTransition = true;
         if (currentThemeMode === 'auto') applyTheme({ deferHeavy: true });
@@ -3651,7 +3750,7 @@ try {
         )) {
           return;
         }
-        if (isThemeTransitionActive || deferredThemeHeavyWorkTimer != null) {
+        if (isHostThemeWorkDeferredNow()) {
           pendingObserverCommitAfterTransition = true;
           return;
         }
@@ -3659,7 +3758,7 @@ try {
         headStyleDebounceTimer = setTimeout(() => {
           headStyleDebounceTimer = null;
           if (state.disposed) return;
-          if (isThemeTransitionActive || deferredThemeHeavyWorkTimer != null) {
+          if (isHostThemeWorkDeferredNow()) {
             pendingObserverCommitAfterTransition = true;
             return;
           }
@@ -3726,7 +3825,7 @@ try {
   }
   for (const delayMs of [80, 600, 1800]) {
     const tid = setTimeout(() => {
-      if (!state.disposed && !isThemeTransitionActive && deferredThemeHeavyWorkTimer == null && Date.now() >= suppressHostThemeObserverUntil) {
+      if (!state.disposed && !isHostThemeWorkDeferredNow() && Date.now() >= suppressHostThemeObserverUntil) {
         syncNativeOverlayTheme();
         syncHostAccentCssVar();
       }
@@ -3735,7 +3834,21 @@ try {
   }
   // 首次加载同步宿主 config.json 强调色种子；窗口聚焦或可见时静默校对（无变更跳过 DOM 写入，不额外轮询）
   const initCfgTid = setTimeout(() => {
-    if (state.disposed || isThemeTransitionActive || deferredThemeHeavyWorkTimer != null || Date.now() < suppressHostThemeObserverUntil) return;
+    if (state.disposed) return;
+    if (isHostThemeWorkDeferredNow() || Date.now() < suppressHostThemeObserverUntil) {
+      // Cold-start switch happened within <160ms: if no seeds have arrived yet, schedule one deferred catch-up after suppression window
+      if (!cachedHostThemeSeeds.dark && !cachedHostThemeSeeds.light) {
+        const retryWait = Math.max(120, suppressHostThemeObserverUntil - Date.now() + 80);
+        const retryTid = setTimeout(() => {
+          if (state.disposed || isHostThemeWorkDeferredNow() || Date.now() < suppressHostThemeObserverUntil) return;
+          if (!cachedHostThemeSeeds.dark && !cachedHostThemeSeeds.light) {
+            void refreshHostAccentFromConfigBridge();
+          }
+        }, retryWait);
+        overlaySyncTimers.push(retryTid);
+      }
+      return;
+    }
     void refreshHostAccentFromConfigBridge();
   }, 160);
   overlaySyncTimers.push(initCfgTid);

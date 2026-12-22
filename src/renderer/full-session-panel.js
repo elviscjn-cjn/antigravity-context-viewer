@@ -1257,8 +1257,10 @@
     };
     let livePaletteCacheKey = '';
     let livePaletteFastKey = '';
+    let livePaletteFastInlineOnly = false;
+    let livePaletteSameTickValid = false;
     let livePaletteCacheObj = null;
-    const readHostSurfaceVar = (varNames, nodes, csCache) => {
+    const readHostSurfaceVar = (varNames, nodes, csCache, meta) => {
       for (const name of varNames) {
         for (let i = 0; i < nodes.length; i++) {
           const node = nodes[i];
@@ -1267,6 +1269,7 @@
             const parsedDirect = parseCssColorToRgbTriplet(direct);
             if (parsedDirect) return parsedDirect;
             if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && node instanceof window.Element) {
+              if (meta) meta.usedComputed = true;
               let cs = csCache[i];
               if (cs === undefined) {
                 cs = window.getComputedStyle(node) || null;
@@ -1281,22 +1284,45 @@
       }
       return null;
     };
+    const readInlineSig = (node, keys) => {
+      const stObj = node?.style;
+      if (!stObj || typeof stObj.getPropertyValue !== 'function') return '';
+      let out = '';
+      for (let i = 0; i < keys.length; i++) {
+        out += '|' + (stObj.getPropertyValue(keys[i]) || '');
+      }
+      return out;
+    };
+    const FSP_INLINE_SIG_ROOT_KEYS = ['--fsp-card-bg', '--fsp-pop-bg', '--fsp-fg', '--fsp-m', '--fsp-fg-sub'];
+    const FSP_INLINE_SIG_HOST_KEYS = [
+      '--ag-panel-card', '--ag-host-card', '--ag-custom-panel-bg', '--ag-host-bg',
+      '--ag-panel-popover-bg', '--ag-panel-elevated', '--ag-host-surface-elevated',
+      '--ag-host-fg', '--ag-text-primary', '--ag-host-fg-muted', '--ag-host-fg-secondary'
+    ];
     const getPalette = () => {
       const light = Boolean(isLightTheme());
       const base = light ? PALETTE_LIGHT : PALETTE_DARK;
       const hostEl = typeof deps.getHostEl === 'function' ? deps.getHostEl() : null;
       const rootEl = qs('#fsp-root');
       const docEl = typeof document !== 'undefined' ? document.documentElement : null;
-      const fastSig = `${light ? 'L' : 'D'}|${st.themePaletteRev}|${rootEl?.style?.getPropertyValue?.('--fsp-card-bg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-panel-card') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-host-card') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-custom-panel-bg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-host-bg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-panel-popover-bg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-host-fg') || ''}|${hostEl?.style?.getPropertyValue?.('--ag-host-fg-muted') || ''}`;
-      if (fastSig === livePaletteFastKey && livePaletteCacheObj) return livePaletteCacheObj;
+      const fastSig = `${light ? 'L' : 'D'}|${st.themePaletteRev}${readInlineSig(rootEl, FSP_INLINE_SIG_ROOT_KEYS)}${readInlineSig(hostEl, FSP_INLINE_SIG_HOST_KEYS)}${readInlineSig(docEl, FSP_INLINE_SIG_HOST_KEYS)}`;
+      if (fastSig === livePaletteFastKey && livePaletteCacheObj && (livePaletteFastInlineOnly || livePaletteSameTickValid)) {
+        return livePaletteCacheObj;
+      }
       const nodes = [rootEl, hostEl, docEl].filter(Boolean);
       const csCache = new Array(nodes.length);
-      const card = readHostSurfaceVar(['--fsp-card-bg', '--ag-panel-card', '--ag-host-card', '--ag-custom-panel-bg', '--ag-host-bg'], nodes, csCache);
-      const pop = readHostSurfaceVar(['--fsp-pop-bg', '--ag-panel-popover-bg', '--ag-panel-elevated', '--ag-host-surface-elevated'], nodes, csCache) || card;
-      const fg = readHostSurfaceVar(['--fsp-fg', '--ag-host-fg', '--ag-text-primary'], nodes, csCache);
-      const sub = readHostSurfaceVar(['--fsp-m', '--ag-host-fg-muted', '--fsp-fg-sub', '--ag-host-fg-secondary'], nodes, csCache);
+      const meta = { usedComputed: false };
+      const card = readHostSurfaceVar(['--fsp-card-bg', '--ag-panel-card', '--ag-host-card', '--ag-custom-panel-bg', '--ag-host-bg'], nodes, csCache, meta);
+      const pop = readHostSurfaceVar(['--fsp-pop-bg', '--ag-panel-popover-bg', '--ag-panel-elevated', '--ag-host-surface-elevated'], nodes, csCache, meta) || card;
+      const fg = readHostSurfaceVar(['--fsp-fg', '--ag-host-fg', '--ag-text-primary'], nodes, csCache, meta);
+      const sub = readHostSurfaceVar(['--fsp-m', '--ag-host-fg-muted', '--fsp-fg-sub', '--ag-host-fg-secondary'], nodes, csCache, meta);
       const sig = `${light ? 'L' : 'D'}|${st.themePaletteRev}|${card ? card.hex : ''}|${pop ? pop.hex : ''}|${fg ? fg.hex : ''}|${sub ? sub.hex : ''}`;
       livePaletteFastKey = fastSig;
+      livePaletteFastInlineOnly = !meta.usedComputed;
+      if (meta.usedComputed && !livePaletteSameTickValid) {
+        livePaletteSameTickValid = true;
+        try { Promise.resolve().then(() => { livePaletteSameTickValid = false; }); } catch { livePaletteSameTickValid = false; }
+      }
       if (sig === livePaletteCacheKey && livePaletteCacheObj) return livePaletteCacheObj;
       livePaletteCacheKey = sig;
       if (!card && !pop && !fg && !sub) {
@@ -14727,6 +14753,8 @@
       st.themePaletteRev += 1;
       livePaletteCacheKey = '';
       livePaletteFastKey = '';
+      livePaletteFastInlineOnly = false;
+      livePaletteSameTickValid = false;
       livePaletteCacheObj = null;
       if (!st.mounted || st.disposed) {
         st.dirtyThemePending = true;
@@ -14821,6 +14849,8 @@
       st.themePaletteRev += 1;
       livePaletteCacheKey = '';
       livePaletteFastKey = '';
+      livePaletteFastInlineOnly = false;
+      livePaletteSameTickValid = false;
       livePaletteCacheObj = null;
       st.lastFastPollSig = '';
       st.dirtyThemePending = false;
