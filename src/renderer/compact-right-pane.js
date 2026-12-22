@@ -5156,8 +5156,14 @@
       flex-shrink: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn,
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:active,
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover:active,
     #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:focus,
-    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:focus-visible {
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:focus-visible,
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn[aria-pressed],
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn[data-active],
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn[data-state] {
       appearance: none;
       display: inline-flex;
       align-items: center;
@@ -5166,7 +5172,9 @@
       padding: 0 8px;
       border-radius: 6px;
       border: 1px solid var(--ag-cp-border) !important;
+      border-color: var(--ag-cp-border) !important;
       background: var(--ag-cp-ac-pill-bg) !important;
+      background-color: var(--ag-cp-ac-pill-bg) !important;
       color: var(--ag-cp-text) !important;
       font: inherit;
       font-size: 11px;
@@ -5176,25 +5184,25 @@
       white-space: nowrap;
       outline: none !important;
       box-shadow: none !important;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      transition: none !important;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover {
-      border-color: var(--ag-cp-border) !important;
-      background: rgba(255, 255, 255, 0.08) !important;
-      color: var(--ag-cp-text) !important;
-      outline: none !important;
-      box-shadow: none !important;
-    }
-    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:active,
-    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover:active {
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn,
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn:hover,
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn:active,
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn:hover:active,
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn:focus,
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn:focus-visible,
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn[aria-pressed],
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn[data-active],
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn[data-state] {
+      border: 1px solid var(--ag-cp-border) !important;
       border-color: var(--ag-cp-border) !important;
       background: var(--ag-cp-ac-pill-bg) !important;
+      background-color: var(--ag-cp-ac-pill-bg) !important;
       color: var(--ag-cp-text) !important;
       outline: none !important;
       box-shadow: none !important;
-    }
-    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn:hover {
-      background: rgba(24, 24, 27, 0.08) !important;
+      transition: none !important;
     }
     #${COMPACT_ROOT_ID} .ag-cp-collapsed-pct {
       font-size: 11.5px;
@@ -6053,47 +6061,47 @@
       color: #ea580c;
     }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full,
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:hover,
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:focus,
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:focus-visible,
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:active,
-    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:hover:active {
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:hover:active,
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full[aria-pressed],
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full[data-active],
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full[data-state] {
       color: var(--foreground, #ececee) !important;
       font-size: 11.5px;
       padding: 0 7px;
       background: rgba(255, 255, 255, 0.05) !important;
+      background-color: rgba(255, 255, 255, 0.05) !important;
       border: 1px solid rgba(255, 255, 255, 0.12) !important;
-      outline: none !important;
-      box-shadow: none !important;
-    }
-    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full:hover {
-      color: var(--foreground, #ececee) !important;
-      background: rgba(255, 255, 255, 0.08) !important;
       border-color: rgba(255, 255, 255, 0.12) !important;
       outline: none !important;
       box-shadow: none !important;
+      transition: none !important;
     }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full,
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:hover,
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:focus,
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:focus-visible,
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:active,
-    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:hover:active {
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:hover:active,
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full[aria-pressed],
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full[data-active],
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full[data-state] {
       color: #18181b !important;
       background: rgba(24, 24, 27, 0.045) !important;
+      background-color: rgba(24, 24, 27, 0.045) !important;
       border: 1px solid rgba(24, 24, 27, 0.14) !important;
-      outline: none !important;
-      box-shadow: none !important;
-    }
-    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full:hover {
-      color: #18181b !important;
-      background: rgba(24, 24, 27, 0.08) !important;
       border-color: rgba(24, 24, 27, 0.14) !important;
       outline: none !important;
       box-shadow: none !important;
+      transition: none !important;
     }
-    #${COMPACT_TOPBAR_HOST_ID} button {
+    #${COMPACT_TOPBAR_HOST_ID} button:not(.ag-ctb-full) {
       transition: transform 110ms cubic-bezier(0.22, 1.12, 0.36, 1), background-color 110ms ease;
     }
-    #${COMPACT_TOPBAR_HOST_ID} button:active:not(:disabled) {
+    #${COMPACT_TOPBAR_HOST_ID} button:not(.ag-ctb-full):active:not(:disabled) {
       transform: scale(0.95) translateY(0.5px);
     }
     @media (prefers-reduced-motion: reduce) {
@@ -6107,19 +6115,34 @@
 
   const OVERVIEW_MODE_TOGGLE_CSS = `
     html body #${OVERVIEW_MODE_TOGGLE_ID},
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:hover,
     html body #${OVERVIEW_MODE_TOGGLE_ID}:focus,
     html body #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible,
     html body #${OVERVIEW_MODE_TOGGLE_ID}:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:hover:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:focus:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible:active,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed],
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active],
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state],
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:hover,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:focus,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:focus-visible,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:hover:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:hover,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:focus-visible,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:hover,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:focus,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:focus {
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:focus-visible,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:focus-visible,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:active {
       appearance: none !important;
       position: relative;
       display: inline-flex;
@@ -6135,7 +6158,9 @@
       background: transparent !important;
       background-color: transparent !important;
       background-image: none !important;
-      color: rgba(228, 228, 231, 0.82) !important;
+      color: var(--ag-host-fg-secondary, rgba(188, 189, 198, 0.88)) !important;
+      opacity: 1 !important;
+      filter: none !important;
       cursor: pointer;
       flex: 0 0 auto;
       flex-shrink: 0;
@@ -6148,7 +6173,7 @@
       -webkit-tap-highlight-color: transparent !important;
       -webkit-app-region: no-drag;
       user-select: none;
-      transition: opacity 120ms ease, transform 120ms ease;
+      transition: none !important;
     }
     html body #${OVERVIEW_MODE_TOGGLE_ID}::before,
     html body #${OVERVIEW_MODE_TOGGLE_ID}::after {
@@ -6163,92 +6188,51 @@
       height: 16px;
       flex-shrink: 0;
       color: inherit !important;
+      opacity: 1 !important;
+      filter: none !important;
+      transition: none !important;
       pointer-events: none;
     }
-    html body #${OVERVIEW_MODE_TOGGLE_ID}:hover,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:hover,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:hover,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:hover,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:hover {
-      background: rgba(255, 255, 255, 0.06) !important;
-      background-color: rgba(255, 255, 255, 0.06) !important;
-      background-image: none !important;
-      color: rgba(244, 244, 245, 0.96) !important;
-      border: none !important;
-      border-color: transparent !important;
-      box-shadow: none !important;
-      outline: none !important;
-    }
-    html body #${OVERVIEW_MODE_TOGGLE_ID}:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}:hover:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-mode-icon]:hover:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[aria-pressed]:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-active]:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-state]:active {
-      transform: scale(0.92);
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-      color: rgba(228, 228, 231, 0.82) !important;
-      border: none !important;
-      border-color: transparent !important;
-      box-shadow: none !important;
-      outline: none !important;
-    }
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible:active,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed],
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active],
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state],
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon],
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:hover,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:focus,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:focus-visible,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:focus,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:focus,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:focus {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-      border: none !important;
-      border-color: transparent !important;
-      box-shadow: none !important;
-      outline: none !important;
-      color: rgba(24, 24, 27, 0.78) !important;
-    }
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:hover,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:hover,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:hover,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:hover {
-      background: rgba(24, 24, 27, 0.06) !important;
-      background-color: rgba(24, 24, 27, 0.06) !important;
-      background-image: none !important;
-      color: rgba(24, 24, 27, 0.96) !important;
-      border: none !important;
-      border-color: transparent !important;
-      box-shadow: none !important;
-      outline: none !important;
-    }
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover:active,
-    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:active,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-mode-icon]:hover:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:focus-visible,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][aria-pressed]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:focus-visible,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active]:active,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:hover,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:focus,
+    html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:focus-visible,
     html body #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-state]:active {
-      transform: scale(0.92);
       background: transparent !important;
       background-color: transparent !important;
       background-image: none !important;
-      color: rgba(24, 24, 27, 0.78) !important;
       border: none !important;
       border-color: transparent !important;
       box-shadow: none !important;
       outline: none !important;
+      color: var(--ag-host-fg-secondary, rgba(63, 63, 70, 0.88)) !important;
+      opacity: 1 !important;
+      filter: none !important;
+      transition: none !important;
     }
   `;
 
@@ -9682,15 +9666,64 @@
   function createOverviewModeToggleController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let btnEl = null;
+    let attrObserver = null;
     let disposed = false;
     let lastSig = '';
     let mountMode = '';
     let mountedRefBtn = null;
     const activeListeners = new Set();
 
+    function purgeHostToggleAttrs(node) {
+      if (!node) return;
+      try { if (node.getAttribute?.('aria-pressed') !== null) node.removeAttribute?.('aria-pressed'); } catch { }
+      try { if (node.getAttribute?.('data-active') !== null) node.removeAttribute?.('data-active'); } catch { }
+      try { if (node.getAttribute?.('data-state') !== null) node.removeAttribute?.('data-state'); } catch { }
+      try {
+        const inlineStyle = node.getAttribute?.('style');
+        if (inlineStyle !== null && inlineStyle !== '') {
+          node.removeAttribute?.('style');
+        }
+        if (node.style && typeof node.style.cssText === 'string' && node.style.cssText) {
+          node.style.cssText = '';
+        }
+      } catch { }
+    }
+
+    function disconnectAttrObserver() {
+      if (attrObserver) {
+        try { attrObserver.disconnect(); } catch { }
+        attrObserver = null;
+      }
+    }
+
+    function attachAttrObserver(node) {
+      disconnectAttrObserver();
+      if (!node) return;
+      const MO = doc?.defaultView?.MutationObserver
+        || (typeof globalThis !== 'undefined' && typeof globalThis.MutationObserver === 'function' ? globalThis.MutationObserver : null);
+      if (typeof MO !== 'function') return;
+      try {
+        attrObserver = new MO(() => {
+          purgeHostToggleAttrs(node);
+        });
+        attrObserver.observe(node, {
+          attributes: true,
+          attributeFilter: ['aria-pressed', 'data-active', 'data-state', 'style']
+        });
+      } catch {
+        attrObserver = null;
+      }
+    }
+
     function ensureStyle() {
       if (!doc || !doc.head) return;
-      let st = doc.getElementById?.(OVERVIEW_MODE_TOGGLE_STYLE_ID);
+      const existingList = typeof doc.querySelectorAll === 'function'
+        ? Array.from(doc.querySelectorAll(`#${OVERVIEW_MODE_TOGGLE_STYLE_ID}`))
+        : [];
+      let st = existingList[0] || doc.getElementById?.(OVERVIEW_MODE_TOGGLE_STYLE_ID);
+      for (let i = 1; i < existingList.length; i += 1) {
+        try { existingList[i].remove?.(); } catch { }
+      }
       if (st) {
         if (st.textContent !== OVERVIEW_MODE_TOGGLE_CSS) st.textContent = OVERVIEW_MODE_TOGGLE_CSS;
         return;
@@ -9713,19 +9746,13 @@
 
     function sync(params = {}) {
       if (disposed || !doc) return { mounted: false };
+      ensureStyle();
       const mode = params.displayMode === 'compact' ? 'compact' : 'full';
       const isCompact = mode === 'compact';
       const lang = resolveLang(params.lang || 'zh-CN');
       const copy = getCopy(lang);
       const theme = params.theme === 'light' ? 'light' : 'dark';
       const sig = `${mode}|${lang}|${theme}`;
-
-      const purgeHostToggleAttrs = (node) => {
-        if (!node) return;
-        try { node.removeAttribute?.('aria-pressed'); } catch { }
-        try { node.removeAttribute?.('data-active'); } catch { }
-        try { node.removeAttribute?.('data-state'); } catch { }
-      };
 
       // 已稳定挂在原生「切换概览面板」按钮正左侧且签名未变化时直接跳过全页按钮查找与布局读取
       if (
@@ -9780,10 +9807,12 @@
         const onPreventFocus = (ev) => {
           // 阻止指针按下时将焦点锁定在按钮上，避免触发宿主 button:focus / button:active 蓝色高亮框
           ev?.preventDefault?.();
+          purgeHostToggleAttrs(btnEl);
         };
         const onClick = (ev) => {
           ev?.stopPropagation?.();
           try { btnEl?.blur?.(); } catch { }
+          purgeHostToggleAttrs(btnEl);
           try { opts.onToggleDisplayMode?.(); } catch { }
         };
         btnEl.addEventListener('pointerdown', onPreventFocus);
@@ -9792,6 +9821,7 @@
         activeListeners.add({ target: btnEl, type: 'pointerdown', fn: onPreventFocus });
         activeListeners.add({ target: btnEl, type: 'mousedown', fn: onPreventFocus });
         activeListeners.add({ target: btnEl, type: 'click', fn: onClick });
+        attachAttrObserver(btnEl);
       }
 
       const stale = Array.from(doc.querySelectorAll?.(`[data-ag-overview-mode-toggle="true"], #${OVERVIEW_MODE_TOGGLE_ID}`) || []);
@@ -9869,7 +9899,7 @@
           sideLines.setAttribute('stroke-linecap', 'round');
           svg.appendChild(sideLines);
         } else {
-          // 完整工作台态：2x2 四独立圆角卡片网格（无外框，与精简单侧栏轮廓清晰区分）
+          // 完整工作台态：2x2 四宫格圆角框且右上格内带实心小圆点（仅用 currentColor，与精简单侧栏形态区分）
           const gridCards = [
             { x: '2', y: '2.5', cell: 'tl' },
             { x: '8.9', y: '2.5', cell: 'tr' },
@@ -9888,6 +9918,12 @@
             tile.setAttribute('data-grid-card', card.cell);
             svg.appendChild(tile);
           }
+          const trDot = doc.createElementNS(svgNS, 'circle');
+          trDot.setAttribute('cx', '11.45');
+          trDot.setAttribute('cy', '4.8');
+          trDot.setAttribute('r', '1.15');
+          trDot.setAttribute('fill', 'currentColor');
+          svg.appendChild(trDot);
         }
         return svg;
       };
@@ -9901,6 +9937,7 @@
 
     function unmount() {
       clearListeners();
+      disconnectAttrObserver();
       lastSig = '';
       mountMode = '';
       mountedRefBtn = null;
