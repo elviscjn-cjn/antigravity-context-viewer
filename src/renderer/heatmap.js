@@ -1763,7 +1763,7 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.84-subbar-pill-popover-tokens';
+const OM_PROFILE_HM_STYLE_VER = 'v1.1.2-sliders-host-css-immunity';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
@@ -3754,10 +3754,12 @@ function omHmEnsureStyles(containerEl) {
       font-variant-numeric: tabular-nums;
     }
     .om-hm-nav-btn {
-      appearance: none;
-      border: 1px solid var(--om-hm-border);
-      background: var(--om-hm-surface);
-      color: var(--om-hm-text);
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid var(--om-hm-border) !important;
+      background: var(--om-hm-surface) !important;
+      background-color: var(--om-hm-surface) !important;
+      color: var(--om-hm-text) !important;
       border-radius: 4px;
       padding: 1px 6px;
       font-size: 11px;
@@ -3766,8 +3768,9 @@ function omHmEnsureStyles(containerEl) {
       transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
     }
     .om-hm-nav-btn:hover:not(:disabled) {
-      border-color: var(--om-hm-ctrl-hover-border);
-      background: var(--om-hm-ctrl-hover-bg);
+      border-color: var(--om-hm-ctrl-hover-border) !important;
+      background: var(--om-hm-ctrl-hover-bg) !important;
+      background-color: var(--om-hm-ctrl-hover-bg) !important;
     }
     .om-hm-nav-btn:active:not(:disabled) {
       transform: scale(0.95);
@@ -3792,10 +3795,15 @@ function omHmEnsureStyles(containerEl) {
       flex-wrap: wrap;
     }
     .om-hm-range-btn {
-      appearance: none;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--om-hm-muted);
+      position: relative;
+      z-index: 2;
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid transparent !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      color: var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78)) !important;
       border-radius: 999px;
       padding: 3px 10px;
       font-size: 11.5px;
@@ -3804,17 +3812,41 @@ function omHmEnsureStyles(containerEl) {
       white-space: nowrap;
       transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
+    .om-hm-wrap[data-theme="light"] .om-hm-range-btn,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-hm-range-btn {
+      color: var(--ag-seg-inactive-fg-light, rgba(24, 24, 27, 0.74)) !important;
+    }
     .om-hm-range-btn:hover {
-      color: var(--om-hm-text);
+      color: var(--om-hm-text, #ffffff) !important;
+    }
+    .om-hm-wrap[data-theme="light"] .om-hm-range-btn:hover,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-hm-range-btn:hover {
+      color: #111827 !important;
     }
     .om-hm-range-btn:active:not(:disabled) {
       transform: scale(0.97);
     }
     .om-hm-range-btn.is-active {
-      background: var(--om-hm-ctrl-active-bg);
-      border-color: var(--om-hm-ctrl-active-border);
-      color: var(--om-hm-text);
+      background: rgba(255, 255, 255, 0.14) !important;
+      background-color: rgba(255, 255, 255, 0.14) !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      color: var(--ag-seg-active-fg, #ffffff) !important;
       font-weight: 450;
+    }
+    .om-hm-wrap[data-theme="light"] .om-hm-range-btn.is-active,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-hm-range-btn.is-active {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      border-color: rgba(15, 23, 42, 0.12) !important;
+      color: var(--ag-seg-active-fg-light, #111827) !important;
+    }
+    .om-hm-ranges[data-ag-magnetic-active="true"][data-glider-ready="true"] > .om-hm-range-btn.is-active,
+    .om-hm-wrap[data-theme="light"] .om-hm-ranges[data-ag-magnetic-active="true"][data-glider-ready="true"] > .om-hm-range-btn.is-active,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-hm-ranges[data-ag-magnetic-active="true"][data-glider-ready="true"] > .om-hm-range-btn.is-active {
+      background: transparent !important;
+      background-color: transparent !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
     }
     .om-hm-stage {
       width: 100%;
@@ -4970,21 +5002,24 @@ function omHmEnsureStyles(containerEl) {
       border-color: var(--om-hm-text);
     }
     .om-hm-btn {
-      appearance: none;
-      border: 1px solid var(--om-hm-border);
-      background: var(--om-hm-surface);
-      color: var(--om-hm-text);
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid var(--om-hm-border) !important;
+      background: var(--om-hm-surface) !important;
+      background-color: var(--om-hm-surface) !important;
+      color: var(--om-hm-text) !important;
       border-radius: 6px;
       padding: 3px 9px;
       font-size: 11px;
       cursor: pointer;
       transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 120ms ease, background-color 120ms ease, opacity 120ms ease;
     }
-    .om-hm-btn:hover { border-color: var(--om-hm-ctrl-hover-border); }
+    .om-hm-btn:hover { border-color: var(--om-hm-ctrl-hover-border) !important; }
     .om-hm-btn:active:not(:disabled) { transform: scale(0.97); }
     .om-hm-btn[aria-expanded="true"] {
-      border-color: var(--om-hm-ctrl-active-border);
-      background: var(--om-hm-ctrl-active-bg);
+      border-color: var(--om-hm-ctrl-active-border) !important;
+      background: var(--om-hm-ctrl-active-bg) !important;
+      background-color: var(--om-hm-ctrl-active-bg) !important;
     }
     /* 热力图色阶自定义抽屉 */
     @keyframes omHmDrawerIn {
@@ -5069,28 +5104,37 @@ function omHmEnsureStyles(containerEl) {
       flex-wrap: wrap;
     }
     .om-hm-preset-btn {
-      appearance: none;
+      appearance: none !important;
+      -webkit-appearance: none !important;
       display: inline-flex;
       align-items: center;
       gap: 5px;
       padding: 4px 8px;
       border-radius: 6px;
-      border: 1px solid var(--om-hm-border);
-      background: var(--om-hm-bg);
-      color: var(--om-hm-muted);
+      border: 1px solid var(--om-hm-border) !important;
+      background: var(--om-hm-surface) !important;
+      background-color: var(--om-hm-surface) !important;
+      color: rgba(228, 228, 235, 0.86) !important;
       font-size: 11px;
       cursor: pointer;
       transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
     }
+    .om-hm-wrap[data-theme="light"] .om-hm-preset-btn,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-hm-preset-btn {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      color: rgba(24, 24, 27, 0.80) !important;
+    }
     .om-hm-preset-btn:hover {
-      color: var(--om-hm-text);
-      border-color: color-mix(in srgb, var(--om-hm-text) 35%, var(--om-hm-border));
+      color: var(--om-hm-text) !important;
+      border-color: color-mix(in srgb, var(--om-hm-text) 35%, var(--om-hm-border)) !important;
     }
     .om-hm-preset-btn[data-active="true"] {
-      color: var(--om-hm-text);
-      border-color: var(--om-hm-ctrl-active-border);
+      color: var(--om-hm-text) !important;
+      border-color: var(--om-hm-ctrl-active-border) !important;
       font-weight: 450;
-      background: var(--om-hm-ctrl-active-bg);
+      background: var(--om-hm-ctrl-active-bg) !important;
+      background-color: var(--om-hm-ctrl-active-bg) !important;
     }
     .om-hm-preset-dots {
       display: inline-flex;
@@ -5242,10 +5286,12 @@ function omHmEnsureStyles(containerEl) {
       outline: none;
     }
     .om-hm-reset-btn {
-      appearance: none;
-      border: 1px solid var(--om-hm-border);
-      background: var(--om-hm-bg);
-      color: var(--om-hm-muted);
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid var(--om-hm-border) !important;
+      background: var(--om-hm-surface) !important;
+      background-color: var(--om-hm-surface) !important;
+      color: rgba(228, 228, 235, 0.84) !important;
       border-radius: 5px;
       padding: 2px 6px;
       font-size: 10px;
@@ -5254,13 +5300,19 @@ function omHmEnsureStyles(containerEl) {
       white-space: nowrap;
       transition: border-color 120ms ease, color 120ms ease;
     }
+    .om-hm-wrap[data-theme="light"] .om-hm-reset-btn,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-hm-reset-btn {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      color: rgba(24, 24, 27, 0.78) !important;
+    }
     .om-hm-reset-btn:hover {
-      color: var(--om-hm-text);
-      border-color: var(--om-hm-ctrl-hover-border);
+      color: var(--om-hm-text) !important;
+      border-color: var(--om-hm-ctrl-hover-border) !important;
     }
     .om-hm-reset-btn[data-mode="custom"] {
-      color: var(--om-hm-text);
-      border-color: var(--om-hm-ctrl-active-border);
+      color: var(--om-hm-text) !important;
+      border-color: var(--om-hm-ctrl-active-border) !important;
     }
     .om-hm-endpoint-grid {
       display: grid;
@@ -5376,10 +5428,15 @@ function omHmEnsureStyles(containerEl) {
       white-space: nowrap;
     }
     .om-v-subbar-btn {
-      appearance: none;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--om-hm-muted);
+      position: relative;
+      z-index: 2;
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      border: 1px solid transparent !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      color: var(--ag-seg-inactive-fg, rgba(228, 228, 235, 0.78)) !important;
       border-radius: 999px;
       padding: 3px 10px;
       font-size: 11.5px;
@@ -5389,18 +5446,42 @@ function omHmEnsureStyles(containerEl) {
       white-space: nowrap;
       transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
+    .om-hm-wrap[data-theme="light"] .om-v-subbar-btn,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-v-subbar-btn {
+      color: var(--ag-seg-inactive-fg-light, rgba(24, 24, 27, 0.74)) !important;
+    }
     .om-v-subbar-btn:hover {
-      color: var(--om-hm-text);
+      color: var(--om-hm-text, #ffffff) !important;
+    }
+    .om-hm-wrap[data-theme="light"] .om-v-subbar-btn:hover,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-v-subbar-btn:hover {
+      color: #111827 !important;
     }
     .om-v-subbar-btn:active:not(:disabled) {
       transform: scale(0.97);
     }
     .om-v-subbar-btn.is-active {
-      background: var(--om-hm-ctrl-active-bg);
-      border-color: var(--om-hm-ctrl-active-border);
-      color: var(--om-hm-text);
+      background: rgba(255, 255, 255, 0.14) !important;
+      background-color: rgba(255, 255, 255, 0.14) !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      color: var(--ag-seg-active-fg, #ffffff) !important;
       font-weight: 450;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14) !important;
+    }
+    .om-hm-wrap[data-theme="light"] .om-v-subbar-btn.is-active,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-v-subbar-btn.is-active {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      border-color: rgba(15, 23, 42, 0.12) !important;
+      color: var(--ag-seg-active-fg-light, #111827) !important;
+    }
+    .om-v-subbar-pills[data-ag-magnetic-active="true"][data-glider-ready="true"] > .om-v-subbar-btn.is-active,
+    .om-hm-wrap[data-theme="light"] .om-v-subbar-pills[data-ag-magnetic-active="true"][data-glider-ready="true"] > .om-v-subbar-btn.is-active,
+    [data-ag-page-theme="light"] .om-hm-wrap .om-v-subbar-pills[data-ag-magnetic-active="true"][data-glider-ready="true"] > .om-v-subbar-btn.is-active {
+      background: transparent !important;
+      background-color: transparent !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
     }
     .om-v-subbar-desc {
       font-size: 11px;

@@ -397,9 +397,9 @@ function createUsageBillingCenter(deps) {
       .ub canvas:hover {opacity:.99}
     }
     /* 分段胶囊 + 滑动药丸底块 */
-    .ub .seg {position:relative;display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--seg-bg);isolation:isolate}
-    .ub .seg button {position:relative;z-index:2;height:28px;min-height:28px;padding:0 13px;border-radius:999px;color:var(--dim);white-space:nowrap}
-    .ub .seg button[aria-pressed=true] {color:var(--ink)}
+    .ub .seg {position:relative;display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--seg-bg);isolation:isolate;--ag-seg-inactive-fg:var(--dim);--ag-seg-inactive-fg-light:var(--dim);--ag-seg-active-fg:var(--ink);--ag-seg-active-fg-light:var(--ink)}
+    .ub .seg button {position:relative;z-index:2;appearance:none !important;-webkit-appearance:none !important;height:28px;min-height:28px;padding:0 13px;border-radius:999px;border:0 !important;background:transparent !important;background-color:transparent !important;box-shadow:none !important;color:var(--dim) !important;white-space:nowrap}
+    .ub .seg button[aria-pressed=true] {color:var(--ink) !important}
     .ub .seg button:active:not(:disabled) {transform:scale(.965)}
     .ub .seg > .ag-seg-hover-pill {position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:999px;background:var(--hover);opacity:0;pointer-events:none;transform:translate3d(0,0,0);will-change:transform,opacity;transition:transform 135ms cubic-bezier(0.22,1,0.36,1),opacity 135ms cubic-bezier(0.22,1,0.36,1)}
     .ub .ub-seg-thumb {position:absolute;z-index:1;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
