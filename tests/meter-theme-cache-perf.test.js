@@ -128,6 +128,37 @@ test('Phase 1 (L3 Disk Cache): 10x readHostThemeConfig incurs 0 warm disk reads,
       }));
       const afterAdd = localApi.readHostThemeConfig({ configPath: cfgPath, pluginsDir });
       assert.equal(afterAdd.seedsDark.background, '#14262e', 'newly added external theme file must invalidate directory cache immediately');
+
+      // 5. Deleting an entire themes/ dir must evict dir cache entry cleanly without returning stale seeds
+      fs.rmSync(path.join(pluginsDir, 'ext-pack-0', 'themes'), { recursive: true, force: true });
+      const afterDeleteDir = localApi.readHostThemeConfig({ configPath: cfgPath, pluginsDir });
+      assert.equal(afterDeleteDir.seedsDark.background, '#2b1e38', 'deleting overriding themes/ dir must fall back to remaining plugin theme immediately');
+
+      // 6. Missing pluginsDir created later (without modifying config.json!) must invalidate immediately
+      const lateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-theme-l3-late-'));
+      try {
+        const latePluginsDir = path.join(lateDir, 'plugins');
+        const lateCfgPath = path.join(lateDir, 'config.json');
+        fs.writeFileSync(lateCfgPath, JSON.stringify({
+          userSettings: { themeMode: 'THEME_MODE_DARK', customThemeSeedsDark: { preset: 'Late Installed Theme' } }
+        }));
+        const beforeInstall1 = localApi.readHostThemeConfig({ configPath: lateCfgPath, pluginsDir: latePluginsDir });
+        assert.equal(beforeInstall1.seedsDark.background, null);
+        const hitsBefore = localApi.getHostThemeCacheStats().configHits;
+        const beforeInstall2 = localApi.readHostThemeConfig({ configPath: lateCfgPath, pluginsDir: latePluginsDir });
+        assert.equal(beforeInstall2.seedsDark.background, null);
+        assert.equal(localApi.getHostThemeCacheStats().configHits, hitsBefore + 1, 'repeated reads while pluginsDir is missing must still hit L3 cache');
+
+        const lateThemesDir = path.join(latePluginsDir, 'late-pack', 'themes');
+        fs.mkdirSync(lateThemesDir, { recursive: true });
+        fs.writeFileSync(path.join(lateThemesDir, 'late.json'), JSON.stringify({
+          name: 'Late Installed Theme', mode: 'dark', seeds: { background: '#1c2432', foreground: '#dce5f4' }
+        }));
+        const afterInstall = localApi.readHostThemeConfig({ configPath: lateCfgPath, pluginsDir: latePluginsDir });
+        assert.equal(afterInstall.seedsDark.background, '#1c2432', 'newly created pluginsDir must invalidate missing-dir sentinel immediately');
+      } finally {
+        try { fs.rmSync(lateDir, { recursive: true, force: true }); } catch { }
+      }
     } finally {
       trackStop();
     }
@@ -233,18 +264,20 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   const resetSolves = (ctx) => { ctx.sb.__solveCalls = 0; };
   const getSolves = (ctx) => ctx.sb.__solveCalls || 0;
 
-  // All built-in presets hit L1 immediately with 0 solveContrastColor calls
+  // All built-in presets (including stock empty-fg Dark/Light) hit L1 immediately with 0 solveContrastColor calls
   resetSolves(s1);
   for (const [isL, bg, fg, card] of [
+    [false, '#181818', '', ''],
+    [true, '#ffffff', '', ''],
     [true, '#fbf1c7', '#654735', '#f2e5bc'],
     [false, '#282828', '#d4be98', '#32302f'],
     [false, '#2e3440', '#d8dee9', '#3b4252'],
     [true, '#eff1f5', '#4c4f69', '#e6e9ef'],
     [false, '#1a1b26', '#c0caf5', '#24283b']
   ]) {
-    s1.rootStyle.set('--background', bg);
-    s1.rootStyle.set('--foreground', fg);
-    s1.rootStyle.set('--card', card);
+    if (bg) s1.rootStyle.set('--background', bg); else s1.rootStyle.delete('--background');
+    if (fg) s1.rootStyle.set('--foreground', fg); else s1.rootStyle.delete('--foreground');
+    if (card) s1.rootStyle.set('--card', card); else s1.rootStyle.delete('--card');
     s1.sb.resolveHostThemeSurfaceTokens(isL);
   }
   assert.equal(getSolves(s1), 0, 'pre-warmed built-in themes must perform 0 solveContrastColor calls');
@@ -307,27 +340,86 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   storageMap.set('ag_theme_token_cache_v1', JSON.stringify(parsedL2));
 
   const s3 = makeSandbox();
+  s3.docEl.setAttribute('data-theme', 'dark');
   s3.rootStyle.set('--background', extDark.bg);
   s3.rootStyle.set('--foreground', extDark.fg);
   s3.rootStyle.set('--card', extDark.card);
   const staleFirst = s3.sb.resolveHostThemeSurfaceTokens(false);
   assert.equal(staleFirst.fg, '#123456', 'SWR serves cached entry immediately on first frame');
+  s3.resetDispatchedEvents();
   s3.flushIdle(); // run background idle SWR validation
   const s3Stats = s3.sb.getThemeTokenCacheStats();
   assert.ok(s3Stats.swrChecks >= 1, 'idle SWR validation must execute');
   assert.ok(s3Stats.swrRefreshes >= 1, 'SWR must detect stale mismatch and refresh entry');
+  assert.equal(s3.getDispatchedEvents(), 1, 'SWR refresh on matching active polarity must dispatch 1 coalesced event');
   const healed = s3.sb.resolveHostThemeSurfaceTokens(false);
   assert.equal(healed.fg, coldDarkTok.fg, 'SWR must self-heal stale cached tokens to exact fresh WCAG AA color');
 
-  // Single-pass event coalescing: duplicate tokenSig must dispatch 0 redundant events
+  // Single-pass event coalescing: same already-committed theme dispatches 0; switching to light dispatches 1; duplicate dispatches 0
   s3.resetDispatchedEvents();
-  s3.docEl.setAttribute('data-theme', 'dark');
   vm.runInContext("currentThemeMode = 'dark'; applyTheme();", s3.sb);
+  assert.equal(s3.getDispatchedEvents(), 0, 'applyTheme matching already-committed SWR palette must dispatch 0 redundant events');
+  s3.docEl.setAttribute('data-theme', 'light');
+  s3.rootStyle.set('--background', extLight.bg);
+  s3.rootStyle.set('--foreground', extLight.fg);
+  s3.rootStyle.set('--card', extLight.card);
+  vm.runInContext("currentThemeMode = 'light'; applyTheme();", s3.sb);
   const firstEvents = s3.getDispatchedEvents();
-  assert.equal(firstEvents, 1, `single applyTheme must dispatch exactly 1 event, got ${firstEvents}`);
+  assert.equal(firstEvents, 1, `single applyTheme to new theme must dispatch exactly 1 event, got ${firstEvents}`);
   s3.resetDispatchedEvents();
   vm.runInContext("applyTheme();", s3.sb);
   assert.equal(s3.getDispatchedEvents(), 0, 'duplicate-signature applyTheme must dispatch 0 redundant events');
+
+  // Session 4: SWR polarity guard — L2 hit in Light mode queues SWR, user switches to Dark before SWR runs;
+  // SWR must heal L2 cache silently WITHOUT overwriting active Dark CSS variables!
+  const parsedL2Pol = JSON.parse(storageMap.get('ag_theme_token_cache_v1'));
+  const lightPair = parsedL2Pol.surfaces.find(([k]) => k.includes(extLight.bg));
+  assert.ok(lightPair, 'expected extLight entry in L2 storage');
+  lightPair[1].fg = '#abcdef';
+  storageMap.set('ag_theme_token_cache_v1', JSON.stringify(parsedL2Pol));
+
+  const s4 = makeSandbox();
+  s4.docEl.setAttribute('data-theme', 'light');
+  s4.rootStyle.set('--background', extLight.bg);
+  s4.rootStyle.set('--foreground', extLight.fg);
+  s4.rootStyle.set('--card', extLight.card);
+  vm.runInContext("currentThemeMode = 'light'; applyTheme();", s4.sb);
+  // Immediately flip to Dark mode before idle SWR callback fires
+  s4.docEl.setAttribute('data-theme', 'dark');
+  s4.rootStyle.set('--background', extDark.bg);
+  s4.rootStyle.set('--foreground', extDark.fg);
+  s4.rootStyle.set('--card', extDark.card);
+  vm.runInContext("currentThemeMode = 'dark'; applyTheme();", s4.sb);
+  const darkBgBeforeSwr = s4.hostStyle.get('--ag-host-bg');
+  const darkFgBeforeSwr = s4.hostStyle.get('--ag-host-fg');
+  s4.flushIdle();
+  assert.equal(s4.hostStyle.get('--ag-host-bg'), darkBgBeforeSwr, 'late light-mode SWR must never overwrite active dark --ag-host-bg');
+  assert.equal(s4.hostStyle.get('--ag-host-fg'), darkFgBeforeSwr, 'late light-mode SWR must never overwrite active dark --ag-host-fg');
+  // Yet switching back to light now reads the healed WCAG AA foreground
+  s4.rootStyle.set('--background', extLight.bg);
+  s4.rootStyle.set('--foreground', extLight.fg);
+  s4.rootStyle.set('--card', extLight.card);
+  const healedLightAfter = s4.sb.resolveHostThemeSurfaceTokens(true);
+  assert.equal(healedLightAfter.fg, coldLightTok.fg, 'SWR must still heal L1/L2 cache entry for background polarity');
+
+  // Border consistency across applyTheme({ deferHeavy: true }) -> flushDeferredThemeHeavyWork()
+  const s5 = makeSandbox();
+  s5.rootStyle.set('--background', '#1f2335');
+  s5.rootStyle.set('--foreground', '#c0caf5');
+  s5.rootStyle.set('--card', '#24283b');
+  // Put --border ONLY in computed style (simulating stylesheet theme, NOT inline)
+  const origGetCs = s5.sb.window.getComputedStyle;
+  s5.sb.window.getComputedStyle = () => ({
+    ...origGetCs(),
+    getPropertyValue: (k) => (k === '--border' ? '#414868' : (s5.rootStyle.get(k) || ''))
+  });
+  s5.sb.getComputedStyle = s5.sb.window.getComputedStyle;
+  vm.runInContext("currentThemeMode = 'dark'; applyTheme({ deferHeavy: true });", s5.sb);
+  const borderOnClick = s5.hostStyle.get('--ag-host-border');
+  vm.runInContext("flushDeferredThemeHeavyWork();", s5.sb);
+  const borderAfterFlush = s5.hostStyle.get('--ag-host-border');
+  assert.equal(borderOnClick, '#414868', 'deferHeavy click frame must read stylesheet --border immediately with zero flicker');
+  assert.equal(borderAfterFlush, borderOnClick, 'flushDeferredThemeHeavyWork must keep identical border token');
   assert.equal(solveCount, 0);
 });
 
@@ -677,4 +769,301 @@ test('Phase 3 & 4 (Real Chromium Full Workbench 12 Cards / 2,191 Requests Benchm
     fspPerf: bench.fspPerf,
     cacheStats: bench.cacheStats
   }));
+});
+
+test('Phase 4 (Adversarial Real Chromium Audit): 12-card pixel parity (Card 05 bars, Card 11 agmulti labels, Pack C contrast, Card 08 0-rebuild), non-default sub-views, rapid spam-clicks & cross-tone custom panelBg', { timeout: 90000 }, async (t) => {
+  const browser = findBrowserExecutable().path;
+  if (!browser) { t.skip('No local Chromium browser executable'); return; }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-theme-fsp-audit-'));
+  t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } });
+
+  const templateSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'template.html'), 'utf8');
+  const stylesSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
+  const colorsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8').replace('/* @INSERT_PANEL_LOCALES */ {}', '{}');
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  const fspHtml = templateSrc
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
+    .replace(/<\/div>\s*$/, '');
+
+  const nowMs = Date.now(), baseTs = nowMs - 3600000;
+  const calls = Array.from({ length: 300 }, (_, k) => {
+    const i = k + 1;
+    return {
+      callId: `req-${i}`, stepIndex: i * 2, turnIndex: Math.ceil(i / 10),
+      timestamp: baseTs + i * 250, model: i % 2 ? 'claude-sonnet-4-6' : 'gemini-2.5-pro',
+      inputTokens: 6000 + (i % 7) * 900, cacheCreationInputTokens: 3000, cacheReadTokens: 20000 + (i % 20) * 1000,
+      outputTokens: 1200 + (i % 5) * 300, thinkingTokens: 900 + (i % 4) * 200,
+      contextWindowTokens: 40000 + (i % 40) * 1600, ttftSec: 0.6, streamingSec: 1.8, durationSec: 2.9, streamingTps: 60,
+      status: i % 19 === 0 ? 'failed' : 'completed',
+      agentRole: i % 3 === 0 ? 'subagent' : 'main',
+      subagentRole: i % 3 === 0 ? ['explorer', 'architect', 'reviewer'][i % 3] : null
+    };
+  });
+  const turns = Array.from({ length: 30 }, (_, ti) => ({
+    turnIndex: ti + 1, stepIndex: (ti + 1) * 20, userSummary: `Turn ${ti + 1}`, calls: calls.slice(ti * 10, (ti + 1) * 10)
+  }));
+  const payload = {
+    timeline: {
+      cascadeId: 'audit-12', sessionTitle: 'Audit 12 Cards', turns,
+      contextFromDb: {
+        source: 'host_db', usedTokens: 120000, maxTokens: 512000,
+        groups: [
+          { key: 'system', label: 'System', tokens: 16000 },
+          { key: 'tools', label: 'Tools', tokens: 24000 },
+          { key: 'dialogue', label: 'Dialogue', tokens: 50000 },
+          { key: 'files', label: 'Files', tokens: 30000 }
+        ]
+      },
+      contextChangeEvents: Array.from({ length: 8 }, (_, k) => ({
+        stepIndex: (k + 1) * 40, type: k % 2 ? 'compaction' : 'cache_break',
+        summary: 'Ev ' + k, deltaTokens: 12000, tokensSaved: 24000
+      })),
+      fileActivities: Array.from({ length: 12 }, (_, k) => ({
+        path: `src/m${k % 3}/f${k}.js`, basename: `f${k}.js`, primaryKind: k % 2 ? 'write' : 'read',
+        readCount: 4, writeCount: 3, totalCount: 7, addedLines: 40, removedLines: 10, lastStepIndex: k * 40
+      })),
+      commandExecutions: Array.from({ length: 10 }, (_, k) => ({
+        id: `cmd-${k}`, stepIndex: k * 50, program: 'node', command: `node test-${k}.js`,
+        exitCode: k % 4 === 0 ? 1 : 0, status: k % 4 === 0 ? 'failed' : 'completed',
+        durationSec: 1.5 + k * 0.2, timestamp: baseTs + k * 50000
+      }))
+    },
+    ipcLatencyMs: 2.1,
+    latest: { cascadeId: 'audit-12', tokens: 120000, maxTokens: 512000, model: 'claude-sonnet-4-6', isStreaming: false }
+  };
+
+  const server = http.createServer((req, res) => {
+    const map = { '/core.js': coreSrc, '/i18n.js': i18nSrc, '/fsp.js': fspSrc };
+    if (map[req.url]) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(map[req.url]);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><html data-theme="dark"><head><style>html,body{margin:0;padding:0;background:#181818;color:#f4f4f5}#host-wrap{width:1280px;height:860px;overflow:auto}</style></head><body data-fixture="ready"><div id="host-wrap"></div><script src="/core.js"></script><script src="/i18n.js"></script><script src="/fsp.js"></script></body></html>');
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  const proc = spawn(browser, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--window-size=1280,860', `${origin}/`
+  ], { stdio: 'ignore', windowsHide: true });
+  let cdp;
+  const closed = new Promise(resolve => proc.once('close', resolve));
+  t.after(async () => {
+    if (cdp) { try { await Promise.race([closed, cdp.send('Browser.close').catch(() => {})]); } catch { } cdp.close(); }
+    if (proc.pid && proc.exitCode === null && proc.signalCode === null) proc.kill();
+    proc.unref();
+  });
+
+  const deadline = Date.now() + 15000;
+  while (!cdp && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 75));
+    try {
+      const port = Number(fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      if (!port) continue;
+      const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1500) })).json();
+      const tab = tabs.find(e => e.type === 'page' && e.url === `${origin}/`);
+      if (tab) cdp = new CdpClient(tab.webSocketDebuggerUrl);
+    } catch { }
+  }
+  assert.ok(cdp, 'Chromium DevTools target must attach');
+  await cdp.connect();
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  await waitForPageReady(cdp, 'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel)', 10000);
+
+  const audit = await cdp.evaluate(`(async () => {
+    const hostWrap = document.getElementById('host-wrap');
+    const host = document.createElement('div');
+    host.id = 'ag-audit-host';
+    host.setAttribute('data-theme', 'dark');
+    host.style.cssText = 'display:block;width:100%;min-height:100%;';
+    hostWrap.appendChild(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const styleEl = document.createElement('style');
+    styleEl.textContent = ${JSON.stringify(stylesSrc + '\n:host{display:block!important;width:100%!important;height:auto!important;margin:0!important;}#fsp-root{width:100%;}')};
+    shadow.appendChild(styleEl);
+    const panelEl = document.createElement('div');
+    panelEl.id = 'panel';
+    panelEl.innerHTML = ${JSON.stringify(fspHtml)};
+    shadow.appendChild(panelEl);
+
+    const state = { disposed: false };
+    const el = (id) => shadow.getElementById(id);
+    const panelOpen = true;
+    const isLightWorkspaceThemeNow = () => {
+      const pt = host.getAttribute('data-panel-tone');
+      if (pt === 'light' || pt === 'dark') return pt === 'light';
+      return host.getAttribute('data-theme') === 'light';
+    };
+    let fullSessionPanelCtrl = window.__AGFullSessionPanel.createFullSessionPanelController({
+      getShadowRoot: () => shadow, getHostEl: () => host, getPanelEl: () => hostWrap,
+      t: (k, v) => t(k, v), getLang: () => 'zh-CN',
+      isLightTheme: isLightWorkspaceThemeNow, isRtl: () => false,
+      onTriggerRescan: () => {}, onPersistLayout: () => {}
+    });
+    fullSessionPanelCtrl.mount();
+    fullSessionPanelCtrl.loadPreset('all');
+    fullSessionPanelCtrl.updateData(${JSON.stringify(payload)});
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    ${colorsSrc}
+
+    let innerHtmlSets = 0;
+    const origDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    Object.defineProperty(Element.prototype, 'innerHTML', {
+      get: origDesc.get,
+      set(v) { innerHtmlSets += 1; return origDesc.set.call(this, v); }
+    });
+
+    function snapCanvases(cardEl) {
+      return Array.from(cardEl.querySelectorAll('canvas')).map((cv, idx) => {
+        const key = (cv.getAttribute('data-fsp-v') || cv.className || 'cv') + '#' + idx;
+        if (!cv.width || !cv.height) return { key, empty: true };
+        const data = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let bright = 0, dark = 0, colored = 0, opaque = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 40) continue;
+          opaque++;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          if (Math.max(r, g, b) - Math.min(r, g, b) >= 25) colored++;
+          const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          if (lum >= 180) bright++;
+          if (lum <= 90) dark++;
+        }
+        return { key, w: cv.width, h: cv.height, opaque, colored, bright, dark, copy: new Uint8ClampedArray(data) };
+      });
+    }
+    function diffPct(a, b) {
+      if (!a || !b || a.empty || b.empty || a.w !== b.w || a.h !== b.h) return -1;
+      let diff = 0, total = a.copy.length / 4;
+      for (let i = 0; i < a.copy.length; i += 4) {
+        if (Math.abs(a.copy[i] - b.copy[i]) > 8 || Math.abs(a.copy[i + 1] - b.copy[i + 1]) > 8 || Math.abs(a.copy[i + 2] - b.copy[i + 2]) > 8 || Math.abs(a.copy[i + 3] - b.copy[i + 3]) > 12) diff++;
+      }
+      return +(diff / Math.max(1, total) * 100).toFixed(2);
+    }
+
+    // 1. Pixel parity audit across ALL 12 cards (Dark -> Light via refreshThemeOnly vs refreshI18nAndTheme)
+    const cardIds = Array.from(shadow.querySelectorAll('.fsp-card')).map(c => c.getAttribute('data-fsp-id'));
+    const parityResults = [];
+    for (const cid of cardIds) {
+      fullSessionPanelCtrl.setFullscreen(cid);
+      currentThemeMode = 'dark';
+      applyTheme();
+      fullSessionPanelCtrl.refreshI18nAndTheme();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const cardEl = shadow.querySelector('#fsp-card-' + cid);
+
+      innerHtmlSets = 0;
+      currentThemeMode = 'light';
+      applyTheme();
+      const rebuilds = innerHtmlSets;
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const afterFast = snapCanvases(cardEl);
+
+      fullSessionPanelCtrl.refreshI18nAndTheme();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const afterFull = snapCanvases(cardEl);
+
+      const canvases = afterFast.map((a, idx) => ({
+        key: a.key,
+        diffPct: diffPct(a, afterFull[idx]),
+        fastDark: a.dark,
+        fullDark: afterFull[idx]?.dark,
+        fastBright: a.bright,
+        fullBright: afterFull[idx]?.bright
+      }));
+      parityResults.push({ cid, rebuilds, canvases });
+    }
+
+    // 2. Non-default sub-views live theme flip (Card 07 flame/sankey/radial, Card 09 matrix/treemap, Card 10 gantt/stream/butterfly, Card 12 digest)
+    const subViewChecks = [];
+    const subTargets = [
+      ['context-inspector', 'button[data-viz="flame"]'],
+      ['context-inspector', 'button[data-viz="sankey"]'],
+      ['context-inspector', 'button[data-viz="radial"]'],
+      ['file-radar', 'button[data-vsw="matrix"]'],
+      ['file-radar', 'button[data-vsw="treemap"]'],
+      ['command-audit', 'button[data-vz="gantt"]'],
+      ['command-audit', 'button[data-vz="stream"]'],
+      ['command-audit', 'button[data-vz="butterfly"]'],
+      ['tech-drawer', 'button[data-viz="digest"]']
+    ];
+    for (const [cid, sel] of subTargets) {
+      fullSessionPanelCtrl.setFullscreen(cid);
+      await new Promise(r => requestAnimationFrame(r));
+      const cardEl = shadow.querySelector('#fsp-card-' + cid);
+      const btn = cardEl?.querySelector(sel);
+      if (btn) btn.click();
+      await new Promise(r => requestAnimationFrame(r));
+      innerHtmlSets = 0;
+      currentThemeMode = currentThemeMode === 'light' ? 'dark' : 'light';
+      applyTheme();
+      const rebuilds = innerHtmlSets;
+      await new Promise(r => requestAnimationFrame(r));
+      subViewChecks.push({ cid, sel, clicked: Boolean(btn), rebuilds, themeClassOk: cardEl.classList.contains(currentThemeMode === 'light' ? 'th-light' : 'th-dark') });
+    }
+
+    // 3. Rapid spam-clicks (8 flips while scrolled mid-page) -> .ag-theme-switching never stuck & final theme matches
+    fullSessionPanelCtrl.setFullscreen(null);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    hostWrap.scrollTop = Math.round(hostWrap.scrollHeight * 0.45);
+    innerHtmlSets = 0;
+    for (let i = 0; i < 8; i++) {
+      currentThemeMode = i % 2 === 0 ? 'light' : 'dark';
+      applyTheme();
+      await new Promise(r => setTimeout(r, 12));
+    }
+    const spamRebuilds = innerHtmlSets;
+    await new Promise(r => setTimeout(r, 180));
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const switchingClassStuck = document.documentElement.classList.contains('ag-theme-switching') || host.classList.contains('ag-theme-switching');
+    const allCardsFinalDark = Array.from(shadow.querySelectorAll('.fsp-card')).every(c => c.classList.contains('th-dark') && !c.classList.contains('th-light'));
+
+    // 4. Cross-tone customColors.panelBg: dark custom panelBg on light host -> #fsp-root must be th-dark
+    currentThemeMode = 'light';
+    applyTheme();
+    customColors.panelBg = '#1a1d24';
+    applyCustomColors();
+    await new Promise(r => requestAnimationFrame(r));
+    const crossDarkOnLight = {
+      hostTheme: host.getAttribute('data-theme'),
+      panelTone: host.getAttribute('data-panel-tone'),
+      fspHasDark: shadow.getElementById('fsp-root').classList.contains('th-dark'),
+      fspHasLight: shadow.getElementById('fsp-root').classList.contains('th-light')
+    };
+    delete customColors.panelBg;
+    applyCustomColors();
+
+    return { parityResults, subViewChecks, spamRebuilds, switchingClassStuck, allCardsFinalDark, crossDarkOnLight };
+  })()`);
+
+  for (const item of audit.parityResults) {
+    assert.equal(item.rebuilds, 0, `Card ${item.cid} must perform 0 innerHTML rebuilds on theme flip, got ${item.rebuilds}`);
+    for (const cv of item.canvases) {
+      if (cv.key === 'hb#0' || cv.key === 'kp0#1') continue; // animated live pulse / heartbeat phase
+      assert.ok(cv.diffPct >= 0 && cv.diffPct <= 1.5, `Card ${item.cid} canvas ${cv.key} fast redrawTheme diverged from full render by ${cv.diffPct}% (${JSON.stringify(cv)})`);
+    }
+  }
+  const c11 = audit.parityResults.find(r => r.cid === 'agent-collab');
+  const c11Multi = c11?.canvases.find(c => c.key === 'agmulti#0');
+  assert.ok(c11Multi && c11Multi.fastDark > 50 && c11Multi.fastBright === 0, `Card 11 agmulti must render dark labels on light theme, got ${JSON.stringify(c11Multi)}`);
+
+  for (const sv of audit.subViewChecks) {
+    assert.equal(sv.rebuilds, 0, `Sub-view ${sv.cid} (${sv.sel}) must perform 0 DOM rebuilds on theme flip`);
+    assert.equal(sv.themeClassOk, true, `Sub-view ${sv.cid} (${sv.sel}) must update theme class`);
+  }
+  assert.equal(audit.spamRebuilds, 0, 'rapid spam-clicking must perform 0 DOM rebuilds');
+  assert.equal(audit.switchingClassStuck, false, '.ag-theme-switching must never remain stuck after rapid spam-clicks');
+  assert.equal(audit.allCardsFinalDark, true, 'all 12 cards must settle to final theme after mid-scroll rapid spam-clicks');
+  assert.equal(audit.crossDarkOnLight.hostTheme, 'light');
+  assert.equal(audit.crossDarkOnLight.panelTone, 'dark');
+  assert.equal(audit.crossDarkOnLight.fspHasDark, true, 'cross-tone dark custom panelBg on light host must keep #fsp-root in th-dark');
+  assert.equal(audit.crossDarkOnLight.fspHasLight, false);
 });

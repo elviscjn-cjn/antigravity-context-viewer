@@ -2114,7 +2114,22 @@ function createUsageBillingCenter(deps) {
       if (inFlightPrefs.size > 0 || (Date.now() - lastPrefToggleAtMs) < 1200) return;
       if (host.clientWidth && s.tab === 'overview' && !s.open && !s.loading && !s.hovering) render();
     }, 30000);
-    mounts.set(host, { render, destroy, refreshQuotaStatus, state: s });
+    const flushDirtyThemePaintIfVisible = () => {
+      if (!dirtyThemePaint || disposed || !isBillingHostVisible()) return;
+      dirtyThemePaint = false;
+      paints.forEach(p => p(true));
+    };
+    const origRefreshQuotaStatus = refreshQuotaStatus;
+    const refreshQuotaStatusWithThemeSync = (...args) => {
+      flushDirtyThemePaintIfVisible();
+      return origRefreshQuotaStatus(...args);
+    };
+    const origRender = render;
+    const renderWithThemeClear = (...args) => {
+      dirtyThemePaint = false;
+      return origRender(...args);
+    };
+    mounts.set(host, { render: renderWithThemeClear, destroy, refreshQuotaStatus: refreshQuotaStatusWithThemeSync, flushDirtyThemePaintIfVisible, state: s });
     render();
     deps.load?.()?.then?.(() => { if (!disposed && host.isConnected && !s.loading) render(); });
     return mounts.get(host);

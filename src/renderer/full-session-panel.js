@@ -5147,8 +5147,10 @@
         } else {
           if (e._fspThemeRev !== st.themePaletteRev) {
             const lightNow = Boolean(isLightTheme());
-            const sharedCss = buildSharedFspCssSnapshot(qs('#fsp-root'), lightNow);
-            redrawCardForTheme(id, lightNow ? 'light' : 'dark', sharedCss, st.themePaletteRev);
+            if (!st._paintThemeSnap || st._paintThemeSnap.rev !== st.themePaletteRev || st._paintThemeSnap.light !== lightNow) {
+              st._paintThemeSnap = { rev: st.themePaletteRev, light: lightNow, snap: buildSharedFspCssSnapshot(qs('#fsp-root'), lightNow) };
+            }
+            redrawCardForTheme(id, lightNow ? 'light' : 'dark', st._paintThemeSnap.snap, st.themePaletteRev);
           }
           return;
         }
@@ -14431,24 +14433,61 @@
       return nextLedger;
     }
 
+    const PACK_C_CARD_IDS = new Set(['context-inspector', 'file-radar', 'command-audit', 'tech-drawer']);
+
+    function _fspHexToRgb(hex) {
+      const m = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+      if (!m) return null;
+      const n = parseInt(m[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+
+    function _fspRgbaFromHex(hex, alpha, fallback) {
+      const rgb = _fspHexToRgb(hex);
+      if (!rgb) return fallback;
+      const a = Math.round(Math.max(0, Math.min(1, alpha)) * 10000) / 10000;
+      return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+    }
+
+    function _fspMixHex(hexA, pctA, hexB, fallback) {
+      const a = _fspHexToRgb(hexA);
+      const b = _fspHexToRgb(hexB);
+      if (!a || !b) return fallback;
+      const p = Math.max(0, Math.min(1, pctA));
+      const q = 1 - p;
+      const r = Math.round(a[0] * p + b[0] * q);
+      const g = Math.round(a[1] * p + b[1] * q);
+      const bl = Math.round(a[2] * p + b[2] * q);
+      return `rgb(${r},${g},${bl})`;
+    }
+
     function buildSharedFspCssSnapshot(rootEl, isLight, hostTokens = null) {
-      const cs = (rootEl && typeof getComputedStyle === 'function') ? getComputedStyle(rootEl) : null;
-      const g = (k) => (cs ? cs.getPropertyValue(k).trim() : '');
       const light = Boolean(isLight);
-      const t1 = g('--fsp-t1') || hostTokens?.fg || (light ? '#1C1D22' : '#ECECEF');
-      const t2 = g('--fsp-t2') || hostTokens?.secondary || (light ? '#5C5F68' : '#A6A7AE');
-      const t3 = g('--fsp-t3') || hostTokens?.muted || (light ? '#686C77' : '#6F7079');
-      const card = g('--fsp-card') || hostTokens?.panelCard || hostTokens?.card || (light ? '#FCFCFD' : '#151517');
-      const raise = g('--fsp-raise') || hostTokens?.panelElevated || hostTokens?.elevated || (light ? '#FFFFFF' : '#1D1D21');
-      const chrome = g('--fsp-chrome') || hostTokens?.panelInset || hostTokens?.inset || (light ? '#FAFAFB' : '#111216');
-      const line = g('--fsp-line') || (light ? 'rgba(17,19,28,0.08)' : 'rgba(255,255,255,0.08)');
-      const line2 = g('--fsp-line-2') || hostTokens?.border || (light ? 'rgba(17,19,28,0.125)' : 'rgba(255,255,255,0.115)');
-      const track = g('--fsp-track') || (light ? 'rgba(17,19,28,0.06)' : 'rgba(255,255,255,0.065)');
-      const hover = g('--fsp-hover') || (light ? 'rgba(17,19,28,0.035)' : 'rgba(255,255,255,0.04)');
-      const sel = g('--fsp-sel') || (light ? 'rgba(17,19,28,0.06)' : 'rgba(255,255,255,0.07)');
+      const hostEl = typeof deps.getHostEl === 'function' ? deps.getHostEl() : null;
+      const hs = hostEl?.style || null;
+      const hg = (k) => (hs && typeof hs.getPropertyValue === 'function' ? hs.getPropertyValue(k).trim() : '');
+      const hasInlineHost = Boolean(hostTokens || hg('--ag-host-fg'));
+      // When hostTokens or host inline --ag-* vars are present, derive all tokens in pure JS (0 getComputedStyle recalcs!).
+      const cs = (!hasInlineHost && rootEl && typeof getComputedStyle === 'function') ? getComputedStyle(rootEl) : null;
+      const g = (k) => (cs ? cs.getPropertyValue(k).trim() : '');
+      const explicitSecondary = hostTokens?.secondary || hg('--ag-host-fg-secondary');
+      const explicitMuted = hostTokens?.muted || hg('--ag-host-fg-muted');
+      const explicitBorder = hostTokens?.border || hg('--ag-host-border');
+      const t1 = hostTokens?.fg || hg('--ag-host-fg') || g('--fsp-t1') || (light ? '#1C1D22' : '#ECECEF');
+      const t2 = explicitSecondary || g('--fsp-t2') || (light ? '#5C5F68' : '#A6A7AE');
+      const t3 = explicitMuted || g('--fsp-t3') || (light ? '#959AA3' : '#6F7079');
+      const card = (hostTokens ? hostTokens.panelCard : hg('--ag-panel-card')) || g('--fsp-card') || (light ? '#FCFCFD' : '#151517');
+      const raise = (hostTokens ? hostTokens.panelElevated : hg('--ag-panel-elevated')) || g('--fsp-raise') || (light ? '#FFFFFF' : '#1D1D21');
+      const chrome = (hostTokens ? hostTokens.panelInset : hg('--ag-panel-inset')) || g('--fsp-chrome') || (light ? '#FAFAFB' : '#111215');
+      const canvas = (hostTokens ? hostTokens.bg : (hg('--ag-custom-panel-bg') || hg('--ag-host-theme-bg') || hg('--ag-host-chat-bg'))) || g('--fsp-canvas') || (light ? '#F3F4F7' : '#0C0D10');
+      const line = _fspRgbaFromHex(t1, 0.08, g('--fsp-line') || (light ? 'rgba(28,29,34,0.08)' : 'rgba(236,236,239,0.08)'));
+      const line2 = explicitBorder || g('--fsp-line-2') || (light ? 'rgba(17,19,28,0.125)' : 'rgba(255,255,255,0.115)');
+      const track = _fspRgbaFromHex(t1, light ? 0.06 : 0.065, g('--fsp-track') || (light ? 'rgba(28,29,34,0.06)' : 'rgba(236,236,239,0.065)'));
+      const hover = _fspRgbaFromHex(t1, light ? 0.035 : 0.04, g('--fsp-hover') || (light ? 'rgba(28,29,34,0.035)' : 'rgba(236,236,239,0.04)'));
+      const sel = _fspRgbaFromHex(t1, light ? 0.06 : 0.07, g('--fsp-sel') || (light ? 'rgba(28,29,34,0.06)' : 'rgba(236,236,239,0.07)'));
       const ok = g('--fsp-ok') || (light ? '#15803D' : '#2FBF71');
       const warn = g('--fsp-warn') || (light ? '#B45309' : '#E0A028');
-      const bad = g('--fsp-bad') || (light ? '#C53030' : '#E5534B');
+      const bad = g('--fsp-bad') || _fspMixHex(light ? '#C53030' : '#F08A8A', light ? 0.88 : 0.54, t1, light ? '#C53030' : '#E5534B');
       const live = g('--fsp-live') || (light ? '#2563EB' : '#338CED');
       const lv1 = g('--fsp-lv1') || (light ? '#2563EB' : '#338CED');
       const lv2 = g('--fsp-lv2') || (light ? '#008A70' : '#00A888');
@@ -14463,11 +14502,13 @@
       const cInj = g('--fsp-c-inj') || (light ? '#6B7280' : '#8A8A94');
       const cSys = g('--fsp-c-sys') || (light ? '#B57700' : '#D28E05');
       const cMcp = g('--fsp-c-mcp') || (light ? '#008A70' : '#00A888');
-      const cFree = g('--fsp-c-free') || (light ? 'rgba(28,29,34,0.11)' : 'rgba(236,236,239,0.12)');
-      const cellE = g('--fsp-cell-e') || (light ? 'rgba(28,29,34,0.045)' : 'rgba(236,236,239,0.04)');
-      const cellS = g('--fsp-cell-s') || (light ? 'rgba(28,29,34,0.09)' : 'rgba(236,236,239,0.085)');
+      const cFree = _fspMixHex(t1, light ? 0.11 : 0.12, card, g('--fsp-c-free') || (light ? 'rgba(28,29,34,0.11)' : 'rgba(236,236,239,0.12)'));
+      const cellE = _fspRgbaFromHex(t1, light ? 0.045 : 0.04, g('--fsp-cell-e') || (light ? 'rgba(28,29,34,0.045)' : 'rgba(236,236,239,0.04)'));
+      const cellS = _fspRgbaFromHex(t1, light ? 0.09 : 0.085, g('--fsp-cell-s') || (light ? 'rgba(28,29,34,0.09)' : 'rgba(236,236,239,0.085)'));
+      const ff = st._cachedFspFont || g('--fsp-ff') || '"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif';
+      if (!st._cachedFspFont && ff) st._cachedFspFont = ff;
       const vars = {
-        '--card': card, '--raise': raise, '--chrome': chrome, '--canvas': g('--fsp-canvas') || hostTokens?.bg || card,
+        '--card': card, '--raise': raise, '--chrome': chrome, '--canvas': canvas,
         '--t1': t1, '--t2': t2, '--t3': t3, '--ink': t1, '--soft': t2,
         '--line': line, '--line-2': line2, '--track': track, '--hover': hover, '--sel': sel,
         '--ok': ok, '--warn': warn, '--bad': bad, '--live': live,
@@ -14475,20 +14516,25 @@
         '--c-msg': cMsg, '--c-user': cUser, '--c-skill': cSkill, '--c-mem': cMem,
         '--c-unacc': cUnacc, '--c-stool': cStool, '--c-inj': cInj, '--c-sys': cSys, '--c-mcp': cMcp,
         '--c-free': cFree, '--cell-e': cellE, '--cell-s': cellS,
+        '--k-fresh': light ? '#5B8DEF' : '#5F8DE8',
+        '--k-cw': light ? '#C0872A' : '#C9973F',
+        '--k-cache': light ? '#389A8B' : '#3E9E8F',
+        '--k-out': light ? '#2F945A' : '#46AD72',
+        '--k-think': light ? '#C45064' : '#D46A7E',
         '--c-ttft': light ? '#8693A8' : '#6F7C91',
         '--c-out': light ? '#2E74D6' : '#3B87E8',
         '--c-tool': light ? '#BF8128' : '#B9832F',
         '--c-slow': light ? '#D94E56' : '#E56B6F',
         '--fresh': light ? '#396bca' : '#75a1f7',
         '--drop': light ? '#c0382d' : '#ff8376',
-        '--free': light ? 'rgba(28,29,34,0.06)' : 'rgba(236,236,239,0.05)',
-        '--rb-fill': light ? 'rgba(28,29,34,0.065)' : 'rgba(244,244,246,0.075)',
-        '--rb-line': light ? 'rgba(28,29,34,0.80)' : 'rgba(244,244,246,0.85)',
-        '--grp-res-bg': light ? 'rgba(28,29,34,0.028)' : 'rgba(255,255,255,0.032)',
-        '--grp-dyn-bg': light ? 'rgba(28,29,34,0.018)' : 'rgba(255,255,255,0.02)',
-        '--hatch': light ? 'rgba(28,29,34,0.055)' : 'rgba(255,255,255,0.06)',
-        '--bar-res-fill': light ? 'rgba(28,29,34,0.095)' : 'rgba(235,237,242,0.13)',
-        '--bar-dyn-fill': light ? 'rgba(28,29,34,0.05)' : 'rgba(235,237,242,0.07)',
+        '--free': _fspRgbaFromHex(t1, light ? 0.06 : 0.05, light ? 'rgba(28,29,34,0.06)' : 'rgba(236,236,239,0.05)'),
+        '--rb-fill': _fspRgbaFromHex(t1, light ? 0.065 : 0.075, light ? 'rgba(28,29,34,0.065)' : 'rgba(244,244,246,0.075)'),
+        '--rb-line': _fspRgbaFromHex(t1, light ? 0.80 : 0.85, light ? 'rgba(28,29,34,0.80)' : 'rgba(244,244,246,0.85)'),
+        '--grp-res-bg': _fspRgbaFromHex(t1, light ? 0.028 : 0.032, light ? 'rgba(28,29,34,0.028)' : 'rgba(255,255,255,0.032)'),
+        '--grp-dyn-bg': _fspRgbaFromHex(t1, light ? 0.018 : 0.02, light ? 'rgba(28,29,34,0.018)' : 'rgba(255,255,255,0.02)'),
+        '--hatch': _fspRgbaFromHex(t1, light ? 0.055 : 0.06, light ? 'rgba(28,29,34,0.055)' : 'rgba(255,255,255,0.06)'),
+        '--bar-res-fill': _fspRgbaFromHex(t1, light ? 0.095 : 0.13, light ? 'rgba(28,29,34,0.095)' : 'rgba(235,237,242,0.13)'),
+        '--bar-dyn-fill': _fspRgbaFromHex(t1, light ? 0.05 : 0.07, light ? 'rgba(28,29,34,0.05)' : 'rgba(235,237,242,0.07)'),
         '--k-system': light ? '#7E8BA0' : '#6F7C91',
         '--k-tools': light ? '#2485B0' : '#3B9CC9',
         '--k-rules': light ? '#7D8C3F' : '#7E8F3C',
@@ -14502,28 +14548,46 @@
         '--c-search': light ? '#B8811E' : '#D49B38',
         '--c-add': light ? '#15803D' : '#2FBF71',
         '--c-del': light ? '#DC2626' : '#E5534B',
-        '--dir-bg': light ? 'rgba(28,29,34,0.028)' : 'rgba(255,255,255,0.026)',
-        '--dir-bd': light ? 'rgba(28,29,34,0.10)' : 'rgba(255,255,255,0.095)',
-        '--cell-empty': light ? 'rgba(28,29,34,0.042)' : 'rgba(236,236,239,0.038)',
-        '--marquee-fill': light ? 'rgba(28,29,34,0.05)' : 'rgba(236,236,239,0.06)',
-        '--marquee-stroke': light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)',
-        '--mq-fill': light ? 'rgba(28,29,34,0.045)' : 'rgba(236,236,239,0.055)',
-        '--mq-stroke': light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)',
+        '--dir-bg': _fspRgbaFromHex(t1, light ? 0.028 : 0.026, light ? 'rgba(28,29,34,0.028)' : 'rgba(255,255,255,0.026)'),
+        '--dir-bd': _fspRgbaFromHex(t1, light ? 0.10 : 0.095, light ? 'rgba(28,29,34,0.10)' : 'rgba(255,255,255,0.095)'),
+        '--cell-empty': _fspRgbaFromHex(t1, light ? 0.042 : 0.038, light ? 'rgba(28,29,34,0.042)' : 'rgba(236,236,239,0.038)'),
+        '--marquee-fill': _fspRgbaFromHex(t1, light ? 0.05 : 0.06, light ? 'rgba(28,29,34,0.05)' : 'rgba(236,236,239,0.06)'),
+        '--marquee-stroke': _fspRgbaFromHex(t1, light ? 0.45 : 0.52, light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)'),
+        '--mq-fill': _fspRgbaFromHex(t1, light ? 0.05 : 0.06, light ? 'rgba(28,29,34,0.05)' : 'rgba(236,236,239,0.06)'),
+        '--mq-stroke': _fspRgbaFromHex(t1, light ? 0.45 : 0.52, light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)'),
         '--sea': light ? '#147B6E' : '#51C4AE',
         '--amber': light ? '#A65B11' : '#DFAC58',
         '--red': light ? '#BD3F38' : '#F18A82',
-        '--wash': light ? 'rgba(28,29,34,0.05)' : 'rgba(236,236,239,0.06)',
-        '--edge': light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)',
+        '--wash': _fspRgbaFromHex(t1, light ? 0.05 : 0.06, light ? 'rgba(28,29,34,0.05)' : 'rgba(236,236,239,0.06)'),
+        '--edge': _fspRgbaFromHex(t1, light ? 0.45 : 0.52, light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)'),
         '--ag-main': light ? '#5B8DEF' : '#5F8DE8',
         '--ag-odd': light ? '#768735' : '#7E8F3C',
         '--ag-even': light ? '#2E8C7E' : '#3E9E8F',
         '--ag-alt': light ? '#2889AD' : '#38A3C7',
         '--ag-unp': light ? '#B87D22' : '#C9973F',
-        '--ff': g('--fsp-ff') || '"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif'
+        '--exec': light ? '#2E74D6' : '#3B87E8',
+        '--review': light ? '#9A6B12' : '#D49B38',
+        '--bgc': '#6F7C91',
+        '--ff': ff
+      };
+      // Pack C cards (07/09/10/12) use slightly darker light-mode fallbacks (#555863 / #686C77)
+      // when host secondary/muted CSS variables are unset.
+      const packCT2 = explicitSecondary || (light ? '#555863' : '#A6A7AE');
+      const packCT3 = explicitMuted || (light ? '#686C77' : '#6F7079');
+      const packCLine = _fspRgbaFromHex(t1, light ? 0.085 : 0.08, line);
+      const packCLine2 = explicitBorder || (light ? 'rgba(17,19,28,0.13)' : 'rgba(255,255,255,0.115)');
+      const packCVars = { ...vars, '--t2': packCT2, '--t3': packCT3, '--soft': packCT2, '--line': packCLine, '--line-2': packCLine2 };
+      const packC = {
+        isLight: light,
+        vars: packCVars,
+        get(k) {
+          return Object.prototype.hasOwnProperty.call(packCVars, k) ? packCVars[k] : '';
+        }
       };
       return {
         isLight: light,
         vars,
+        packC,
         get(k) {
           return Object.prototype.hasOwnProperty.call(vars, k) ? vars[k] : '';
         }
@@ -14572,7 +14636,8 @@
       toggleCls(elCard, 'th-dark', !light);
       const handle = st.protoHandles[id];
       if (handle && typeof handle.redrawTheme === 'function') {
-        try { handle.redrawTheme(themeStr, sharedCss); } catch { }
+        const cardCss = (PACK_C_CARD_IDS.has(id) && sharedCss?.packC) ? sharedCss.packC : sharedCss;
+        try { handle.redrawTheme(themeStr, cardCss); } catch { }
         elCard._fspThemeRev = rev;
         return true;
       }
@@ -14670,19 +14735,13 @@
       const light = Boolean(isLightTheme());
       const themeStr = light ? 'light' : 'dark';
 
-      // Phase A: Batch-write polarity classes without interleaved reads.
-      toggleCls(root, 'th-light', light);
-      toggleCls(root, 'th-dark', !light);
+      // Phase A (PURE READ — before any class mutations so 0 forced synchronous layout/style recalcs occur!):
+      // Classify active cards into visible vs offscreen using current clean layout geometry.
       const activeIds = [];
       for (const [id, elCard] of Object.entries(st.cardEls)) {
         if (!elCard || elCard.style.display === 'none') continue;
-        toggleCls(elCard, 'th-light', light);
-        toggleCls(elCard, 'th-dark', !light);
         activeIds.push(id);
       }
-
-      // Phase B: Single root style read + batch viewport visibility classification.
-      const sharedCss = buildSharedFspCssSnapshot(root, light, detail?.tokens || null);
       const panelEl = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
       let vpTop = 0;
       let vpBottom = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 900;
@@ -14707,6 +14766,17 @@
         }
         if (isVis) visibleIds.push(id);
         else offscreenIds.push(id);
+      }
+
+      // Phase B (BATCH WRITE): flip polarity classes together; build shared CSS snapshot
+      // without per-card getComputedStyle (and with 0 getComputedStyle when detail.tokens provided).
+      toggleCls(root, 'th-light', light);
+      toggleCls(root, 'th-dark', !light);
+      const sharedCss = buildSharedFspCssSnapshot(root, light, detail?.tokens || null);
+      for (let i = 0; i < activeIds.length; i++) {
+        const elCard = st.cardEls[activeIds[i]];
+        toggleCls(elCard, 'th-light', light);
+        toggleCls(elCard, 'th-dark', !light);
       }
 
       // Phase C: Immediately redraw only visible viewport cards.
@@ -22332,6 +22402,22 @@
         if (inst.destroyed) return;
         inst.th = th === 'light' ? 'light' : 'dark';
         applyCardTheme(inst.el, inst.th);
+        // Sync inline model-color swatches without rebuilding DOM
+        try {
+          const rows = inst.el.querySelectorAll('tr[data-f^="model:"]');
+          for (let i = 0; i < rows.length; i++) {
+            const mName = String(rows[i].dataset.f || '').slice(6);
+            if (!mName) continue;
+            const mc = modelColorOf(mName);
+            rows[i].style.setProperty('--mc', mc);
+            const dot = rows[i].querySelector('.mdt');
+            if (dot) dot.style.setProperty('--mc', mc);
+          }
+          if (inst.st.model) {
+            const lkDot = inst.el.querySelector('.lk .lk-d');
+            if (lkDot) lkDot.style.setProperty('--c', modelColorOf(inst.st.model));
+          }
+        } catch { }
         inst.noMorph = true;
         inst.sharedCss = sharedCss || null;
         try {
@@ -24045,12 +24131,14 @@
       }
       g.labels = labels;
       if (!mini) {
-        const read = inst.el.querySelector('.read');
-        if (read) {
-          const rightInfo = fixed
-            ? `<i class="scale"></i><strong>${esc(tFn('b.c08.compactLine', "Auto-Compact · 97%"))}</strong>`
-            : (!ld.events.length ? `<span class="calm">${esc(tFn('b.c08.calmSummary', "Stable Baseline · 0 Events"))}</span>` : esc(tFn('b.c08.axisAuto', "Auto")));
-          read.innerHTML = `<span class="wave">${c08Ico('wave')}</span>${esc(tFn('b.c08.levelLabel', "Context Level"))} <b>${c08K(last.n)}</b> / ${c08K(ld.contextLimit)}<i class="fill"></i>${rightInfo}`;
+        if (!inst.themeOnly) {
+          const read = inst.el.querySelector('.read');
+          if (read) {
+            const rightInfo = fixed
+              ? `<i class="scale"></i><strong>${esc(tFn('b.c08.compactLine', "Auto-Compact · 97%"))}</strong>`
+              : (!ld.events.length ? `<span class="calm">${esc(tFn('b.c08.calmSummary', "Stable Baseline · 0 Events"))}</span>` : esc(tFn('b.c08.axisAuto', "Auto")));
+            read.innerHTML = `<span class="wave">${c08Ico('wave')}</span>${esc(tFn('b.c08.levelLabel', "Context Level"))} <b>${c08K(last.n)}</b> / ${c08K(ld.contextLimit)}<i class="fill"></i>${rightInfo}`;
+          }
         }
         if (inst.range && !inst.zoom && inst.box) {
           if (inst.reproject) {
@@ -24384,7 +24472,8 @@
         inst.th = th === 'light' ? 'light' : 'dark';
         applyCardTheme(inst.el, inst.th);
         inst.sharedCss = sharedCss || null;
-        try { plot08(); } finally { inst.sharedCss = null; }
+        inst.themeOnly = true;
+        try { plot08(); } finally { inst.sharedCss = null; inst.themeOnly = false; }
       },
       setState(patch) { Object.assign(inst, patch || {}); render(); },
       getState() { return { tier: inst.t, w: inst.w, h: inst.h, full: inst.full, type: inst.type, range: inst.range, zoom: inst.zoom, pin: inst.pin }; },
@@ -30548,14 +30637,21 @@
       paintAgMulti(st.agCanvas);
     }
 
-    function buildAgMulti(cv) {
+    function buildAgMulti(cv, buildOpts = {}) {
       if (!cv || !st.cardEl) return;
+      const themeOnly = Boolean(buildOpts && buildOpts.themeOnly);
       const pal = readPalette(st.cardEl, st.theme, st.sharedCss);
       st.pal = pal;
-      const rect = cv.getBoundingClientRect();
-      const parentH = cv.parentElement ? cv.parentElement.clientHeight : 0;
-      const W = Math.max(200, Math.round(rect.width || st.iw));
-      const H = Math.max(56, Math.round(rect.height || parentH || st.multiH || 95));
+      let W, H;
+      if (themeOnly && cv._geo && cv._geo.W > 0 && cv._geo.H > 0) {
+        W = cv._geo.W;
+        H = cv._geo.H;
+      } else {
+        const rect = cv.getBoundingClientRect();
+        const parentH = cv.parentElement ? cv.parentElement.clientHeight : 0;
+        W = Math.max(200, Math.round(rect.width || st.iw));
+        H = Math.max(56, Math.round(rect.height || parentH || st.multiH || 95));
+      }
       const dpr = Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
       const bw = Math.round(W * dpr);
       const bh = Math.round(H * dpr);
@@ -30578,16 +30674,18 @@
       const visAgs = ags.slice(st.laneOffset, st.laneOffset + visCount);
       const overflowCount = ags.length - visCount;
 
-      const pagerEl = q('.lane-pager', st.cardEl);
-      if (pagerEl) {
-        if (overflowCount > 0) {
-          const from = st.laneOffset + 1;
-          const to = st.laneOffset + visCount;
-          pagerEl.hidden = false;
-          pagerEl.innerHTML = `<span>${escHtml(t('c11.multi.pagerText', { from, to, total: ags.length, more: overflowCount }))}</span><button type="button" data-lane-dir="-1" aria-label="${escHtml(t('c11.multi.prevLanesAria'))}" ${st.laneOffset <= 0 ? 'disabled' : ''}>▲</button><button type="button" data-lane-dir="1" aria-label="${escHtml(t('c11.multi.nextLanesAria'))}" ${st.laneOffset >= maxOff ? 'disabled' : ''}>▼</button>`;
-        } else {
-          pagerEl.hidden = true;
-          pagerEl.innerHTML = '';
+      if (!themeOnly) {
+        const pagerEl = q('.lane-pager', st.cardEl);
+        if (pagerEl) {
+          if (overflowCount > 0) {
+            const from = st.laneOffset + 1;
+            const to = st.laneOffset + visCount;
+            pagerEl.hidden = false;
+            pagerEl.innerHTML = `<span>${escHtml(t('c11.multi.pagerText', { from, to, total: ags.length, more: overflowCount }))}</span><button type="button" data-lane-dir="-1" aria-label="${escHtml(t('c11.multi.prevLanesAria'))}" ${st.laneOffset <= 0 ? 'disabled' : ''}>▲</button><button type="button" data-lane-dir="1" aria-label="${escHtml(t('c11.multi.nextLanesAria'))}" ${st.laneOffset >= maxOff ? 'disabled' : ''}>▼</button>`;
+          } else {
+            pagerEl.hidden = true;
+            pagerEl.innerHTML = '';
+          }
         }
       }
 
@@ -31615,6 +31713,7 @@
         try {
           drawAllRowSparks();
           if (st.agCanvas && !st.agCanvas.hidden && st.agCanvas._geo) {
+            buildAgMulti(st.agCanvas, { themeOnly: true });
             paintAgMulti(st.agCanvas);
           }
         } finally {

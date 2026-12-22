@@ -11304,9 +11304,17 @@
     const onHostThemePaletteChange = () => {
       if (disposed) return;
       const hasActiveView = Boolean((pageCtrl.getState().active && pageEl) || (profileActive && profileEl));
-      if (!hasActiveView || isDocumentHidden()) {
+      if (isDocumentHidden()) {
         pendingHiddenSync = true;
         pendingHiddenTasks.theme = true;
+        return;
+      }
+      if (!hasActiveView) {
+        // Inactive views incur 0 DOM/canvas redraws; invalidate cached theme probe so next open reflects the new palette immediately.
+        lastPageThemeObsSig = '';
+        lastSyncMountThemeSig = '';
+        lastResolvedThemeCache.ts = 0;
+        lastBtnSafetyCache.ts = 0;
         return;
       }
       onWindowResize();

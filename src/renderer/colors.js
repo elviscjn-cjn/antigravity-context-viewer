@@ -618,8 +618,12 @@ const THEME_TOKEN_L2_MAX = 48;
 
 // Built-in catalog of all 17 official Antigravity themes (21 mode variants) for O(1) warm pre-caching.
 const BUILTIN_HOST_THEME_PRESETS = Object.freeze([
+  { id: 'stock-dark', mode: 'dark', seeds: { background: '#181818' } },
+  { id: 'stock-light', mode: 'light', seeds: { background: '#ffffff' } },
   { id: 'default-dark', mode: 'dark', seeds: { background: '#181818', foreground: '#ececef' } },
+  { id: 'default-dark-zinc', mode: 'dark', seeds: { background: '#181818', foreground: '#f4f4f5' } },
   { id: 'default-light', mode: 'light', seeds: { background: '#ffffff', foreground: '#18181b' } },
+  { id: 'default-light-ink', mode: 'light', seeds: { background: '#ffffff', foreground: '#1c1d22' } },
   { id: 'legacy-dark', mode: 'dark', seeds: { background: '#1e1e1e', foreground: '#d4d4d4', card: '#252526', border: '#3c3c3c' } },
   { id: 'legacy-light', mode: 'light', seeds: { background: '#f8f9fa', foreground: '#212529', card: '#eef1f4', border: '#dee2e6' } },
   { id: 'catppuccin-dark', mode: 'dark', seeds: { background: '#1e1e2e', foreground: '#cdd6f4', card: '#313244', border: '#45475a' } },
@@ -775,7 +779,8 @@ function getThemeTokenCacheStats() {
     l1SurfaceSize: _themeSurfaceTokenL1.size,
     l2SurfaceSize: _themeTokenL2SurfaceMap.size,
     l1AccentSize: _lruAccentTokens.size,
-    l2AccentSize: _themeTokenL2AccentMap.size
+    l2AccentSize: _themeTokenL2AccentMap.size,
+    themeFilesSig: hostThemeFilesSig
   };
 }
 
@@ -827,7 +832,29 @@ function _scheduleThemeTokenSwrCheck(tokenKey, computeArgs, cachedTokens) {
       _themeSurfaceTokenL1.set(tokenKey, fresh);
       _putThemeSurfaceTokenL2(tokenKey, fresh);
       _persistThemeTokenL2Now();
-      try { syncHostThemeSurfaceCssVars(computeArgs.light, { suppressEvent: false }); } catch { }
+      // Only push refreshed tokens to DOM if the user is STILL on the same polarity;
+      // never overwrite an active opposite-polarity theme when an idle SWR check finishes late.
+      try {
+        const activeLightNow = resolveTheme() === 'light';
+        if (activeLightNow === Boolean(computeArgs.light)) {
+          const s = syncHostThemeSurfaceCssVars(activeLightNow, { suppressEvent: true });
+          if (s.changed) {
+            lastCommittedTokenSig = s.tokenSig;
+            syncHostAccentCssVar({ force: true, _surfaceTokens: s });
+            syncFspRootToneClassesFast(activeLightNow);
+            const activeThemeNow = activeLightNow ? 'light' : 'dark';
+            const paletteSig = `${s.tokenSig}|${lastAppliedHostAccentSig}|${activeThemeNow}`;
+            dispatchHostThemePaletteChangeOnce({
+              sig: paletteSig,
+              tokenSig: s.tokenSig,
+              tokens: s,
+              isLight: activeLightNow,
+              activeTheme: activeThemeNow
+            });
+            notifyFspThemeOnly(activeThemeNow, paletteSig, { tokens: s });
+          }
+        }
+      } catch { }
     }
   };
   try {
@@ -1329,7 +1356,7 @@ function resolveHostThemeSurfaceTokens(isLight, opts = {}) {
     }
   } catch { }
   try {
-    if ((!fg || !card || (!border && !opts?.skipBorderComputedProbe)) && (stylePair.csDoc || stylePair.csBody)) {
+    if ((!fg || !card || !border) && (stylePair.csDoc || stylePair.csBody)) {
       const csRoot = stylePair.csDoc || stylePair.csBody;
       const csBody = stylePair.csBody;
       if (!fg) {
@@ -1416,7 +1443,7 @@ function resolveHostThemeSurfaceTokens(isLight, opts = {}) {
 
 function syncHostThemeSurfaceCssVars(isLightOverride, opts = {}) {
   const isLight = typeof isLightOverride === 'boolean' ? isLightOverride : (resolveTheme() === 'light');
-  const tokens = resolveHostThemeSurfaceTokens(isLight, opts);
+  const tokens = opts?._precomputedTokens || resolveHostThemeSurfaceTokens(isLight, opts);
   const vars = {
     '--ag-host-bg': tokens.rawHostBg,
     '--ag-host-theme-bg': tokens.themedBg,
@@ -1746,6 +1773,7 @@ function applyCustomColors() {
       }
     }
   }
+  const prevPanelTone = host?.getAttribute?.('data-panel-tone') || '';
   if (customColors.panelBg) {
     try {
       if (typeof document !== 'undefined' && document.documentElement?.style?.setProperty) {
@@ -1762,16 +1790,23 @@ function applyCustomColors() {
     } catch { }
     host.removeAttribute('data-panel-tone');
   }
+  const nextPanelTone = host?.getAttribute?.('data-panel-tone') || '';
+  const toneChanged = nextPanelTone !== prevPanelTone;
   const surface = syncHostThemeSurfaceCssVars(undefined, { suppressEvent: true });
-  syncHostAccentCssVar({ force: surface.changed });
+  const prevAccentSig = lastAppliedHostAccentSig;
+  syncHostAccentCssVar({ force: Boolean(surface.changed || toneChanged), _surfaceTokens: surface });
+  const accentChanged = lastAppliedHostAccentSig !== prevAccentSig;
   const activeTheme = resolveTheme();
   syncFspRootToneClassesFast(activeTheme === 'light');
+  const paletteSig = `${surface.tokenSig}|${lastAppliedHostAccentSig}|${activeTheme}|${nextPanelTone}`;
+  const anyChanged = Boolean(surface.changed || accentChanged || toneChanged);
   const dispatched = dispatchHostThemePaletteChangeOnce({
+    sig: paletteSig,
     tokenSig: surface.tokenSig,
     tokens: surface,
     isLight: activeTheme === 'light',
     activeTheme,
-    force: Boolean(surface.changed)
+    force: anyChanged
   });
   applyHeatmapPalette();
   syncSwatchAndResetButtons();
@@ -1785,7 +1820,7 @@ function applyCustomColors() {
   try {
     if (typeof syncHostSettingsUi === 'function') syncHostSettingsUi();
   } catch { }
-  notifyFspThemeOnly(activeTheme, `${surface.tokenSig}|${lastAppliedHostAccentSig}|${activeTheme}`, { tokens: surface, force: !dispatched });
+  notifyFspThemeOnly(activeTheme, paletteSig, { tokens: surface, force: anyChanged && !dispatched });
   try {
     if (typeof reqTableInstances !== 'undefined' && reqTableInstances?.size) {
       for (const h of reqTableInstances) h?.update?.({ force: false });
@@ -2239,8 +2274,9 @@ function applyHostThemeConfigSnapshot(res) {
   try {
     if (typeof window !== 'undefined') window.__AGHostThemeConfig = res;
   } catch { }
-  if (typeof res.themeFilesSig === 'string') {
+  if (typeof res.themeFilesSig === 'string' && res.themeFilesSig !== hostThemeFilesSig) {
     hostThemeFilesSig = res.themeFilesSig;
+    _themeTokenSwrQueuedKeys.clear();
   }
   if (res.conversationWidth !== undefined) {
     try {
@@ -2288,8 +2324,9 @@ async function refreshHostAccentFromConfigBridge() {
       const s = syncHostThemeSurfaceCssVars(undefined, { suppressEvent: true });
       if (s.changed) {
         lastCommittedTokenSig = s.tokenSig;
-        syncHostAccentCssVar({ force: true });
+        syncHostAccentCssVar({ force: true, _surfaceTokens: s });
         const activeTheme = resolveTheme();
+        syncFspRootToneClassesFast(activeTheme === 'light');
         const paletteSig = `${s.tokenSig}|${lastAppliedHostAccentSig}|${activeTheme}`;
         dispatchHostThemePaletteChangeOnce({ sig: paletteSig, tokenSig: s.tokenSig, tokens: s, isLight: activeTheme === 'light', activeTheme });
         notifyFspThemeOnly(activeTheme, paletteSig, { tokens: s });
@@ -2310,6 +2347,7 @@ let lastDispatchedPaletteSig = '';
 let lastFspRefreshedPaletteSig = '';
 let pendingPaletteEventDetail = null;
 let themeSwitchingClassRaf = null;
+let themeSwitchingClassTimer = null;
 let themeSwitchingClassSeq = 0;
 let themeSyncDebounceTimer = null;
 let suppressHostThemeObserverUntil = 0;
@@ -2328,6 +2366,23 @@ let lastAppliedThemeSig = '';
 let lastObservedHostThemeSig = '';
 let overlaySyncDebounceTimer = null;
 
+function clearInstantThemeSwitchFrame() {
+  ++themeSwitchingClassSeq;
+  if (themeSwitchingClassRaf != null && typeof cancelAnimationFrame === 'function') {
+    try { cancelAnimationFrame(themeSwitchingClassRaf); } catch { }
+    themeSwitchingClassRaf = null;
+  }
+  if (themeSwitchingClassTimer != null) {
+    try { clearTimeout(themeSwitchingClassTimer); } catch { }
+    themeSwitchingClassTimer = null;
+  }
+  try {
+    const docEl = typeof document !== 'undefined' ? document.documentElement : null;
+    docEl?.classList?.remove?.('ag-theme-switching');
+    host?.classList?.remove?.('ag-theme-switching');
+  } catch { }
+}
+
 function beginInstantThemeSwitchFrame() {
   try {
     const docEl = typeof document !== 'undefined' ? document.documentElement : null;
@@ -2337,6 +2392,10 @@ function beginInstantThemeSwitchFrame() {
     const finish = () => {
       if (mySeq !== themeSwitchingClassSeq) return;
       themeSwitchingClassRaf = null;
+      if (themeSwitchingClassTimer != null) {
+        try { clearTimeout(themeSwitchingClassTimer); } catch { }
+        themeSwitchingClassTimer = null;
+      }
       try { docEl?.classList?.remove?.('ag-theme-switching'); } catch { }
       try { host?.classList?.remove?.('ag-theme-switching'); } catch { }
     };
@@ -2344,10 +2403,17 @@ function beginInstantThemeSwitchFrame() {
       try { cancelAnimationFrame(themeSwitchingClassRaf); } catch { }
       themeSwitchingClassRaf = null;
     }
+    if (themeSwitchingClassTimer != null) {
+      try { clearTimeout(themeSwitchingClassTimer); } catch { }
+      themeSwitchingClassTimer = null;
+    }
     if (typeof requestAnimationFrame === 'function') {
       themeSwitchingClassRaf = requestAnimationFrame(() => {
         themeSwitchingClassRaf = requestAnimationFrame(finish);
       });
+      if (typeof setTimeout === 'function') {
+        themeSwitchingClassTimer = setTimeout(finish, 120);
+      }
     } else {
       finish();
     }
@@ -3059,16 +3125,11 @@ function applyTheme(opts = {}) {
   let chatCanvasBg = '';
   try { if (typeof syncHostChatCanvasBg === 'function') chatCanvasBg = syncHostChatCanvasBg(isLight) || ''; } catch { }
   const chatHex = (!customColors.panelBg && chatCanvasBg) ? normalizeHex(chatCanvasBg) : '';
-  const initialTokens = resolveHostThemeSurfaceTokens(isLight, {
+  const effectiveChatBg = (chatHex && !isStockHostSurface(chatHex) && isColorMatchingThemeTone(chatHex, isLight)) ? chatHex : '';
+  const precomputedTokens = resolveHostThemeSurfaceTokens(isLight, {
     _stylePair: stylePair,
-    skipBorderComputedProbe: deferHeavy
+    ...(effectiveChatBg ? { chatCanvasBg: effectiveChatBg } : {})
   });
-  const effectiveChatBg = (
-    chatHex
-    && !isStockHostSurface(chatHex)
-    && chatHex !== initialTokens.rawHostBg
-    && isColorMatchingThemeTone(chatHex, isLight)
-  ) ? chatHex : '';
 
   // Phase 1 (SINGLE ATOMIC BATCH WRITE): apply host data-theme, final surface CSS vars, accent CSS vars & FSP tone class together.
   if (host.getAttribute?.('data-theme') !== activeTheme) {
@@ -3077,8 +3138,7 @@ function applyTheme(opts = {}) {
   const surfaceSync = syncHostThemeSurfaceCssVars(isLight, {
     suppressEvent: true,
     _stylePair: stylePair,
-    skipBorderComputedProbe: deferHeavy,
-    ...(effectiveChatBg ? { chatCanvasBg: effectiveChatBg } : {})
+    _precomputedTokens: precomputedTokens
   });
   const surfaceChanged = Boolean(surfaceSync.changed);
   const tokenChanged = surfaceChanged || surfaceSync.tokenSig !== lastCommittedTokenSig;
@@ -3561,9 +3621,10 @@ try {
             return;
           }
           lastCommittedTokenSig = surfaceSync.tokenSig;
-          syncHostAccentCssVar({ force: surfaceSync.changed });
+          syncHostAccentCssVar({ force: surfaceSync.changed, _surfaceTokens: surfaceSync });
           if (surfaceSync.changed) {
             const activeTheme = resolveTheme();
+            syncFspRootToneClassesFast(activeTheme === 'light');
             const paletteSig = `${surfaceSync.tokenSig}|${lastAppliedHostAccentSig}|${activeTheme}`;
             dispatchHostThemePaletteChangeOnce({
               sig: paletteSig,
@@ -3657,6 +3718,8 @@ try {
       if (themeSyncDebounceTimer) { clearTimeout(themeSyncDebounceTimer); themeSyncDebounceTimer = null; }
       if (deferredThemeHeavyWorkTimer) { clearTimeout(deferredThemeHeavyWorkTimer); deferredThemeHeavyWorkTimer = null; }
       cancelDeferredThemeSubQueues();
+      clearInstantThemeSwitchFrame();
+      if (_themeTokenL2PersistTimer != null) { clearTimeout(_themeTokenL2PersistTimer); _themeTokenL2PersistTimer = null; }
       if (headStyleDebounceTimer) { clearTimeout(headStyleDebounceTimer); headStyleDebounceTimer = null; }
       try { window.removeEventListener?.('focus', onWindowFocusAccentSync); } catch { }
       try { window.removeEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
