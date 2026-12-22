@@ -2919,7 +2919,8 @@
         contextMenuHubCtrl?.getMenuHost?.(),
         contextMenuHubCtrl?.getHtmlGuardHost?.(),
         auxFileTabsCtrl?.getBodyHost?.(),
-        composerDraftsCtrl?.getBannerHost?.()
+        composerDraftsCtrl?.getBannerHost?.(),
+        quickSubmitModalCtrl?.getModalElement?.()
       ].filter(Boolean);
     if (!targets.length) return;
     const rawThemeAttr = host.getAttribute?.('data-theme');
@@ -45026,6 +45027,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     || (typeof window !== 'undefined' && window.AGQuickIssuePrPortal)
     || null;
   let quickPortalPanelCtrl = null;
+  let quickSubmitModalCtrl = null;
   let quickPortalDocumentStyleInjected = false;
 
   function ensureQuickPortalCompactHostStyle() {
@@ -45061,13 +45063,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
   }
 
+  function resolveQuickPortalThemeNow() {
+    try {
+      if (typeof resolveTheme === 'function') {
+        const resolved = resolveTheme();
+        if (resolved === 'light' || resolved === 'dark') return resolved;
+      }
+    } catch { }
+    try {
+      const hostAttr = host?.getAttribute?.('data-theme');
+      if (hostAttr === 'light' || hostAttr === 'dark') return hostAttr;
+    } catch { }
+    try {
+      if (typeof isLightWorkspaceThemeNow === 'function' && isLightWorkspaceThemeNow()) return 'light';
+    } catch { }
+    return 'dark';
+  }
+
   function openQuickPortalUrlSafe(targetUrl) {
-    if (!QUICK_PORTAL_MOD || typeof QUICK_PORTAL_MOD.openExternalUrlSafe !== 'function') return;
-    void QUICK_PORTAL_MOD.openExternalUrlSafe(targetUrl, {
+    if (!QUICK_PORTAL_MOD || typeof QUICK_PORTAL_MOD.openExternalUrlSafe !== 'function') return Promise.resolve({ ok: false });
+    return QUICK_PORTAL_MOD.openExternalUrlSafe(targetUrl, {
       liveOpenExternal: hasLiveHttpBridge()
         ? (u) => callLiveBridgeJson('/open-external', { url: u })
         : null
-    }).catch(() => { });
+    }).catch(() => ({ ok: false, degraded: true }));
   }
 
   async function copyQuickPortalAiPrPrompt(promptText) {
@@ -45081,6 +45100,113 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return false;
   }
 
+  async function fetchCommunitySubmitStatusFromHost(opts = {}) {
+    if (state.disposed) return { ok: false, ghAvailable: false, ghAuthenticated: false, ghLogin: '', hasSavedToken: false };
+    try {
+      const reqBody = { force: Boolean(opts && opts.force === true) };
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getCommunitySubmitStatus === 'function')
+        ? () => window.contextMeterAPI.getCommunitySubmitStatus(reqBody)
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) {
+        return { ok: true, ghAvailable: false, ghAuthenticated: false, ghLogin: '', hasSavedToken: false };
+      }
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/community-submit-status',
+        liveBody: reqBody
+      });
+      return out?.result || { ok: true, ghAvailable: false, ghAuthenticated: false, ghLogin: '', hasSavedToken: false };
+    } catch {
+      return { ok: true, ghAvailable: false, ghAuthenticated: false, ghLogin: '', hasSavedToken: false };
+    }
+  }
+
+  async function submitCommunityIssueFromUi(payload = {}) {
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.submitCommunityIssue === 'function')
+        ? () => window.contextMeterAPI.submitCommunityIssue(payload)
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) {
+        return { ok: false, fallbackWeb: true, reason: 'bridge_unavailable' };
+      }
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/community-submit-issue',
+        liveBody: payload
+      });
+      return out?.result || { ok: false, fallbackWeb: true, reason: 'empty_response' };
+    } catch (err) {
+      return { ok: false, fallbackWeb: true, reason: 'network_error', message: err?.message || '' };
+    }
+  }
+
+  async function submitCommunityPrFromUi(payload = {}) {
+    try {
+      const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.submitCommunityPr === 'function')
+        ? () => window.contextMeterAPI.submitCommunityPr(payload)
+        : null;
+      if (!ipcFn && !hasLiveHttpBridge()) {
+        return { ok: false, fallbackWeb: true, reason: 'bridge_unavailable' };
+      }
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/community-submit-pr',
+        liveBody: payload
+      });
+      return out?.result || { ok: false, fallbackWeb: true, reason: 'empty_response' };
+    } catch (err) {
+      return { ok: false, fallbackWeb: true, reason: 'network_error', message: err?.message || '' };
+    }
+  }
+
+  async function clearCommunitySavedTokenFromUi() {
+    try {
+      if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+        await saveSettingsPayloadBridge({ uiPreferences: { communityGithubPat: '' } });
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  function ensureQuickSubmitModalController() {
+    if (quickSubmitModalCtrl) return quickSubmitModalCtrl;
+    if (!QUICK_PORTAL_MOD || typeof QUICK_PORTAL_MOD.createQuickSubmitModalController !== 'function') return null;
+    ensureQuickPortalCompactHostStyle();
+    quickSubmitModalCtrl = QUICK_PORTAL_MOD.createQuickSubmitModalController({
+      document: typeof document !== 'undefined' ? document : null,
+      t,
+      getTheme: resolveQuickPortalThemeNow,
+      getRuntimeMeta: getQuickPortalRuntimeMeta,
+      getStatus: (o) => fetchCommunitySubmitStatusFromHost(o),
+      submitIssue: (p) => submitCommunityIssueFromUi(p),
+      submitPr: (p) => submitCommunityPrFromUi(p),
+      clearSavedToken: () => clearCommunitySavedTokenFromUi(),
+      openExternal: (u) => openQuickPortalUrlSafe(u),
+      copyText: (txt) => copyQuickPortalAiPrPrompt(txt)
+    });
+    activeDisposers.add(() => {
+      try { quickSubmitModalCtrl?.dispose?.(); } catch { }
+      quickSubmitModalCtrl = null;
+    });
+    return quickSubmitModalCtrl;
+  }
+
+  function openQuickSubmitComposer(tab = 'issue', prefill = {}) {
+    ensureQuickPortalCompactHostStyle();
+    const ctrl = ensureQuickSubmitModalController();
+    if (ctrl && typeof ctrl.open === 'function') {
+      ctrl.setTranslator(t);
+      return ctrl.open(tab === 'pr' ? 'pr' : 'issue', prefill);
+    }
+    const fallbackUrl = tab === 'pr'
+      ? QUICK_PORTAL_MOD?.buildQuickPrUrl?.('contributing')
+      : QUICK_PORTAL_MOD?.buildQuickIssueUrl?.(getQuickPortalRuntimeMeta(), { t });
+    if (fallbackUrl) void openQuickPortalUrlSafe(fallbackUrl);
+    return false;
+  }
+
   function renderAllQuickPortalViews() {
     ensureQuickPortalCompactHostStyle();
     if (quickPortalPanelCtrl && typeof quickPortalPanelCtrl.render === 'function') {
@@ -45088,6 +45214,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         t,
         runtimeMeta: getQuickPortalRuntimeMeta()
       });
+    }
+    if (quickSubmitModalCtrl && typeof quickSubmitModalCtrl.setTranslator === 'function') {
+      quickSubmitModalCtrl.setTranslator(t);
+      quickSubmitModalCtrl.syncTheme?.();
     }
     try { syncHostSettingsUi(); } catch { }
     try {
@@ -45103,8 +45233,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       shadow,
       t,
       getRuntimeMeta: getQuickPortalRuntimeMeta,
-      onOpenIssue: (url) => openQuickPortalUrlSafe(url),
-      onOpenPr: (url) => openQuickPortalUrlSafe(url)
+      onOpenIssue: () => openQuickSubmitComposer('issue'),
+      onOpenPr: () => openQuickSubmitComposer('pr')
     });
     quickPortalPanelCtrl.render();
     activeDisposers.add(() => {
@@ -50809,13 +50939,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (actionName === 'quickPortalOpenIssue') {
-          const url = QUICK_PORTAL_MOD?.buildQuickIssueUrl?.(getQuickPortalRuntimeMeta(), { t }) || payload?.url;
-          if (url) openQuickPortalUrlSafe(url);
+          openQuickSubmitComposer('issue');
           return;
         }
         if (actionName === 'quickPortalOpenPr') {
-          const url = QUICK_PORTAL_MOD?.buildQuickPrUrl?.(payload?.target || 'contributing') || payload?.url;
-          if (url) openQuickPortalUrlSafe(url);
+          if (payload?.target === 'compare') {
+            const url = QUICK_PORTAL_MOD?.buildQuickPrUrl?.('compare') || payload?.url;
+            if (url) void openQuickPortalUrlSafe(url);
+            return;
+          }
+          openQuickSubmitComposer('pr');
           return;
         }
         if (actionName === 'quickPortalOpenGuestbook') {
@@ -52927,8 +53060,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }),
         onOpenRepo: () => openGithubRepo(),
         getQuickPortalRuntimeMeta: () => getQuickPortalRuntimeMeta(),
-        onOpenQuickIssue: (url) => openQuickPortalUrlSafe(url),
-        onOpenQuickPr: (url) => openQuickPortalUrlSafe(url),
+        onOpenQuickIssue: () => openQuickSubmitComposer('issue'),
+        onOpenQuickPr: () => openQuickSubmitComposer('pr'),
         onOneClickStar: () => void verifyStarBadgeFromUi({ oneClick: true }),
         onOpenStarSettings: () => {
           hostSettingsCtrl?.openHostSettingsPage?.({
@@ -75003,6 +75136,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       jumpToClaim: (opts = {}) => jumpToStarBadgeClaimFromUi(opts),
       backToPrevious: () => backFromStarBadgeClaimToPrev(),
       getReturnSource: () => starBadgeReturnSource
+    },
+    quickPortal: {
+      open: (tab = 'issue', prefill = {}) => openQuickSubmitComposer(tab, prefill),
+      close: () => quickSubmitModalCtrl?.close?.() || false,
+      getState: () => quickSubmitModalCtrl?.getState?.() || null,
+      refreshStatus: (force = false) => quickSubmitModalCtrl?.refreshStatus?.(force) || fetchCommunitySubmitStatusFromHost({ force })
     },
     dynamicBg: {
       getConfig: () => ({ ...dynamicBgConfig }),
