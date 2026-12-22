@@ -48,7 +48,16 @@ html, body { margin: 0; padding: 0; background: #0C0D10; color: #ECECEF; font-fa
 <body>
 <div id="fsp-root" class="fsp-root" style="padding:12px;">
   <div id="fsp-card-request-cost" class="fsp-card" data-fsp-proto="1" style="width:520px;height:360px;position:relative;margin-bottom:12px;"></div>
-  <div id="fsp-card-trend-pulse" class="fsp-card" data-fsp-proto="1" style="width:520px;height:280px;position:relative;"></div>
+  <div id="fsp-card-trend-pulse" class="fsp-card" data-fsp-proto="1" style="width:520px;height:280px;position:relative;margin-bottom:12px;"></div>
+  <div id="fsp-card-context-events" class="fsp-card" data-fsp-proto="1" style="width:460px;height:48px;position:relative;">
+    <div class="hd" style="display:flex;align-items:center;gap:6px;overflow:hidden;">
+      <h2>Kontextereignisse und sehr langer deutscher Titel</h2>
+      <div class="chips" style="display:flex;gap:4px;"><span>Komprimierung 36</span><span>Cache-Unterbrechung 18</span><span>Zuschneiden 12</span></div>
+      <span class="sp-f" style="flex:1 1 auto;"></span>
+      <button type="button" class="ib" style="width:24px;height:24px;">F</button>
+      <button type="button" class="ib" style="width:24px;height:24px;">X</button>
+    </div>
+  </div>
 </div>
 <script>
 window.__AG_TR__ = (k, zh, tw, en) => zh || en || '';
@@ -57,13 +66,16 @@ document.getElementById('fsp-styles').textContent = ${JSON.stringify(stylesCss)}
 </script>
 <script src="/fsp.js"></script>
 <script>
-window.runAudit = function(reqCount, compEvery, widthPx) {
+window.runAudit = function(reqCount, compEvery, widthPx, opts) {
+  opts = opts || {};
   const host02 = document.getElementById('fsp-card-request-cost');
   const host03 = document.getElementById('fsp-card-trend-pulse');
+  const host08 = document.getElementById('fsp-card-context-events');
   const rootEl = document.getElementById('fsp-root');
   if (rootEl) rootEl.setAttribute('data-fsp-w', widthPx <= 420 ? 'xs' : (widthPx <= 580 ? 'sm' : 'md'));
   host02.style.width = widthPx + 'px';
   host03.style.width = widthPx + 'px';
+  if (host08) host08.style.width = widthPx + 'px';
   host02.innerHTML = '';
   host03.innerHTML = '';
 
@@ -71,7 +83,7 @@ window.runAudit = function(reqCount, compEvery, widthPx) {
   const requests = [];
   let ctx = 120000;
   for (let i = 1; i <= reqCount; i++) {
-    const comp = i > 1 && compEvery > 0 && (i % compEvery === 0);
+    const comp = opts.leadComp ? (i === 1) : (i > 1 && compEvery > 0 && (i % compEvery === 0));
     if (comp) ctx = 260000;
     else ctx = Math.min(510000, ctx + 8500);
     const fresh = 2400 + (i % 7) * 400;
@@ -142,7 +154,9 @@ window.runAudit = function(reqCount, compEvery, widthPx) {
     },
     c03Auto: s03Auto,
     c03Full: s03Full,
-    c03HdActions: measureHdActions(host03)
+    c03HdActions: measureHdActions(host03),
+    c08HdActions: host08 ? measureHdActions(host08) : [],
+    c08HeadingW: host08?.querySelector('.hd h2')?.getBoundingClientRect?.().width || 0
   };
   try { c02?.dispose?.(); } catch {}
   try { c03?.dispose?.(); } catch {}
@@ -262,12 +276,19 @@ window.runAudit = function(reqCount, compEvery, widthPx) {
       }
     }
 
-    // 1b. Narrow 460px card header actions (.ib) must never be clipped off-screen
+    // 1b. Narrow 460px card header actions (.ib) must never be clipped off-screen (including h2 cards with long German copy)
     const narrow460 = await evalJs('window.runAudit(2191, 60, 460)');
     assert.ok(narrow460.c02.hdActions.length >= 2, 'Card 02 header action buttons must exist');
-    for (const a of [...narrow460.c02.hdActions, ...narrow460.c03HdActions]) {
+    assert.ok(narrow460.c08HdActions.length === 2, 'Card 08 h2 header action buttons must exist');
+    for (const a of [...narrow460.c02.hdActions, ...narrow460.c03HdActions, ...narrow460.c08HdActions]) {
       assert.equal(a.clipped, false, `Narrow 460px header action button must stay inside card bounds (right=${a.right}, cardRight=${a.cardRight})`);
     }
+    assert.ok(narrow460.c08HeadingW >= 48, `Narrow 460px h2 card heading must stay readable (>=48px, got ${narrow460.c08HeadingW})`);
+
+    // 1c. Leading compaction (index 0 in filtered pool) must still render in Card 03 without crashing or dropping
+    const leadComp = await evalJs('window.runAudit(5, 0, 520, { leadComp: true })');
+    assert.equal(leadComp.c03Full.geom.hasComp, true, 'Card 03 must render leading compaction at index 0');
+    assert.equal(leadComp.c03Full.labels.length, 1, 'Card 03 must draw the leading compaction label');
 
     // 2. Sparse test: 120 requests with 2 compactions at 720px width -> both labels visible cleanly
     const sparse = await evalJs('window.runAudit(120, 50, 720)');
@@ -277,5 +298,30 @@ window.runAudit = function(reqCount, compEvery, widthPx) {
     assertNoHorizontalOverlap(sparse.c03Full.labels, 8, 'Card 03 sparse');
   } finally {
     await close();
+  }
+});
+
+test('Issue #451: layoutCompactionBandLabels falls back to compactSummaryText on ultra-narrow / verbose-locale bands', () => {
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  const m = fspSrc.match(/function layoutCompactionBandLabels\([\s\S]*?\n  \}/);
+  assert.ok(m, 'layoutCompactionBandLabels helper must exist');
+  const layoutFn = new Function(`${m[0]}; return layoutCompactionBandLabels;`)();
+  const items = Array.from({ length: 12 }, (_, i) => ({
+    anchorX: 60 + i * 8,
+    count: 3,
+    candidates: [`R${(i + 1) * 100}×3`]
+  }));
+  const placed = layoutFn({
+    items,
+    minX: 52,
+    maxX: 112, // only 60px wide band
+    minGap: 6,
+    measureWidth: (s) => s.length * 7,
+    summaryText: 'Компрессия ×36', // 98px > 60px
+    compactSummaryText: '×36' // 21px <= 60px
+  });
+  assert.ok(placed.some((p) => p.isSummary && p.text === '×36'), 'must fall back to compact ×36 badge when localized summary exceeds narrow band');
+  for (const p of placed) {
+    assert.ok(p.x1 >= 52 && p.x2 <= 112, `placed label "${p.text}" must stay within [52, 112]`);
   }
 });

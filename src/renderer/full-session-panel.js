@@ -16805,7 +16805,7 @@
     return ((tier === 'FS' && w >= 900) || w >= 940) ? 4 : (w >= 700 ? 3 : (w >= 550 ? 2 : (w >= 420 ? 1 : 0)));
   }
 
-  function layoutCompactionBandLabels({ items, minX, maxX, minGap, measureWidth, summaryText }) {
+  function layoutCompactionBandLabels({ items, minX, maxX, minGap, measureWidth, summaryText, compactSummaryText }) {
     const runPass = (limitRight) => {
       const placed = [];
       let omitted = 0;
@@ -16836,15 +16836,21 @@
       return { placed, omitted };
     };
     const fullPass = runPass(maxX);
-    if (fullPass.omitted <= 0 || !summaryText) return fullPass.placed;
+    if (fullPass.omitted <= 0 || (!summaryText && !compactSummaryText)) return fullPass.placed;
     // Reserve right-hand summary badge slot so dense sessions always show total count without overlap.
-    const badgeW = Math.ceil(measureWidth(summaryText));
+    // On ultra-narrow viewports or verbose locales, fall back to compactSummaryText (e.g. "×36").
+    let chosenSummary = summaryText || compactSummaryText;
+    let badgeW = Math.ceil(measureWidth(chosenSummary));
+    if (maxX - badgeW < minX && compactSummaryText && compactSummaryText !== chosenSummary) {
+      chosenSummary = compactSummaryText;
+      badgeW = Math.ceil(measureWidth(chosenSummary));
+    }
     const bx2 = maxX;
     const bx1 = bx2 - badgeW;
     if (bx1 < minX) return fullPass.placed;
     const reservedLimit = bx1 - minGap;
     const reservedPass = reservedLimit >= minX ? runPass(reservedLimit) : { placed: [], omitted: items.length };
-    reservedPass.placed.push({ x1: bx1, x2: bx2, align: 'right', drawX: bx2, text: summaryText, isSummary: true });
+    reservedPass.placed.push({ x1: bx1, x2: bx2, align: 'right', drawX: bx2, text: chosenSummary, isSummary: true });
     return reservedPass.placed;
   }
 
@@ -17363,7 +17369,8 @@
           maxX: maxLabelRight,
           minGap: 6,
           measureWidth: (s) => x.measureText(s).width,
-          summaryText: badgeTxt
+          summaryText: badgeTxt,
+          compactSummaryText: `×${totalCompCount}`
         });
         for (const p of placed) {
           x.font = p.isSummary ? `450 9px ${FF}` : `400 9px ${FF}`;
@@ -18040,7 +18047,7 @@
       });
       const mainVals = peaks.map((q) => (singleDimKey ? (q.cat[singleDimKey] || 0) : q.ctx));
       const AX = yAxisOf(mainVals, Boolean(singleDimKey));
-      const hasComp = Boolean(!singleDimKey && n > 1 && P.some((r, idx) => r.comp && idx > 0));
+      const hasComp = Boolean(!singleDimKey && n > 0 && P.some((r) => r.comp));
       const summaryRowH = !AX.full && n ? 18 : 0;
       const yLim = !n ? 9 : (AX.full ? (hasComp ? 24 : 21) : (hasComp ? 36 : 21));
       const axEl03 = cardEl.querySelector('.ax');
@@ -18207,7 +18214,7 @@
           if (sl[si].comp) {
             const pIdx = k * per + si;
             const prevReq = pIdx > 0 ? P[pIdx - 1] : null;
-            if (prevReq) slComps.push({ r: sl[si], prev: prevReq });
+            slComps.push({ r: sl[si], prev: prevReq });
           }
         }
         return { k, x: bx, w: bw, topY, botY: yb, h, ttY: tY - ttH, ttH, oTop: oY - oH, oH, thH, q, a: sl[0].n, b: sl[sl.length - 1].n, live: sl.some((r) => r.live), comp: slComps.length ? slComps[slComps.length - 1].r : null, comps: slComps };
@@ -18346,7 +18353,9 @@
           x.fill();
           x.globalAlpha = 1;
           const suffix = b.comps.length > 1 ? `×${b.comps.length}` : '';
-          const longLabel = `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix} · ${tk(prev.ctx)}→${tk(r.ctx)}`;
+          const longLabel = prev
+            ? `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix} · ${tk(prev.ctx)}→${tk(r.ctx)}`
+            : `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix} · →${tk(r.ctx)}`;
           const midLabel = `${__AG_TR__(null,"压缩 R","压缩 R","R")}${r.n}${suffix}`;
           const shortLabel = `R${r.n}${suffix}`;
           items3.push({
@@ -18364,7 +18373,8 @@
             maxX: maxCompRight,
             minGap: 8,
             measureWidth: (s) => x.measureText(s).width,
-            summaryText: badgeTxt
+            summaryText: badgeTxt,
+            compactSummaryText: `×${totalComp3}`
           });
           for (const p of placed3) {
             x.textAlign = p.align;
@@ -18439,7 +18449,7 @@
         `<div class="tp-c">${top4.map((k) => `<span><i style="--c:var(--fsp-${k.v.slice(2)})"></i>${escHtml(k.l)}<b>${tk(r.cat[k.k] || 0)}</b></span>`).join('')}</div>` +
         `<div class="tp-r">${__AG_TR__(null,"首字<b class=\"","首字<b class=\"","<b class=\"")}${r.ttft > 6 ? 'wa' : ''}">${r.ttft == null ? __AG_TR__(null,"等待中…","等待中…","…") : sec(r.ttft)}</b></div>` +
         `<div class="tp-r">${__AG_TR__(null,"输出 · 思考","输出 · 思考","Output ·")}<b>${Math.round(r.out).toLocaleString('en')} · ${Math.round(r.think).toLocaleString('en')}</b></div>` +
-        (b.comps && b.comps.length ? `<div class="tp-r">${__AG_TR__(null,"压缩明细","压缩明细","Compaction")}<b>${b.comps.slice(0, 2).map((c) => `R${c.r.n} ${tk(c.prev.ctx)}→${tk(c.r.ctx)}`).join(' · ')}${b.comps.length > 2 ? ` +${b.comps.length - 2}` : ''}</b></div>` : '') +
+        (b.comps && b.comps.length ? `<div class="tp-r">${__AG_TR__(null,"压缩明细","压缩明细","Compaction")}<b>${b.comps.slice(0, 2).map((c) => c.prev ? `R${c.r.n} ${tk(c.prev.ctx)}→${tk(c.r.ctx)}` : `R${c.r.n} →${tk(c.r.ctx)}`).join(' · ')}${b.comps.length > 2 ? ` +${b.comps.length - 2}` : ''}</b></div>` : '') +
         `<div class="tp-tg">${tagChip(rl, rc, true)}${r.trim ? tagChip(__AG_TR__(null,"裁剪 −","裁剪 −","−") + tk(r.trim), '--t3', true) : ''}${r.live ? tagChip(__AG_TR__(null,"生成中","生成中","Streaming"), '--lv1', true) : ''}</div>` +
         `<div class="tp-d">${__AG_TR__(null,"点击锁定该柱，按住左右拖拽框选请求区间.","点击锁定该柱，按住左右拖拽框选请求区间.","， .")}</div>`;
     }
@@ -27451,7 +27461,7 @@
             const tLeft = tickCx - tw10 / 2;
             const tRight = tickCx + tw10 / 2;
             const collidesPrev = tLeft < lastTickRight10 + 4;
-            const collidesLast = i !== visCmds.length - 1 && (tRight + 4 > lastTickX10 - lastTickW10 / 2);
+            const collidesLast = i > 0 && i !== visCmds.length - 1 && (tRight + 4 > lastTickX10 - lastTickW10 / 2);
             if (!collidesPrev && !collidesLast) {
               ctx.fillText(tickStr, tickCx, botY + 3);
               lastTickRight10 = tRight;

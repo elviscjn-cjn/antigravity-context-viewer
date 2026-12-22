@@ -21582,17 +21582,20 @@
     .fsp-fb[data-fsp-idle="true"] { flex-wrap: nowrap; }
     .fsp-root[data-fsp-w="sm"] .fsp-fb[data-fsp-idle="true"],
     .fsp-root[data-fsp-w="xs"] .fsp-fb[data-fsp-idle="true"] { flex-wrap: wrap; }
-    #fsp-root[data-fsp-w="sm"] .fsp-card .hd > .st,
-    #fsp-root[data-fsp-w="xs"] .fsp-card .hd > .st,
-    #fsp-root[data-fsp-w="sm"] .fsp-card .hd > .chips,
-    #fsp-root[data-fsp-w="xs"] .fsp-card .hd > .chips {
+    :is(#fsp-root, .fsp-root):is([data-fsp-w="sm"], [data-fsp-w="xs"]) .fsp-card .hd > :is(.st, .st-ttl, h2) {
       flex: 0 1 auto;
+      min-width: 48px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :is(#fsp-root, .fsp-root):is([data-fsp-w="sm"], [data-fsp-w="xs"]) .fsp-card .hd > .chips {
+      flex: 0 2 auto;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    #fsp-root[data-fsp-w="sm"] .fsp-card .hd > .ib,
-    #fsp-root[data-fsp-w="xs"] .fsp-card .hd > .ib {
+    :is(#fsp-root, .fsp-root):is([data-fsp-w="sm"], [data-fsp-w="xs"]) .fsp-card .hd > :is(.ib, .hbtn, .tsum) {
       flex: none;
     }
     .fsp-qbox {
