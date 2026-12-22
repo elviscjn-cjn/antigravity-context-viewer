@@ -6729,6 +6729,11 @@
     let remountWatchTimer = null;
     let remountWatchDeferred = false;
     let pendingHiddenSync = false;
+    let autoOpenOverviewEnabled = opts.autoOpenOverview === true;
+    const manuallyClosedSessions = new Set();
+    let autoOpenAttemptedSessionKey = null;
+    let autoOpenCooldownUntil = 0;
+    let isAutoClickingOverviewToggle = false;
     let adjustingTailOrder = false;
     const remountBurstTimers = new Set();
     let remountBurstRaf = null;
@@ -7027,6 +7032,7 @@
       }
       const target = findOverviewMountTarget(doc);
       if (!target || !target.scrollContainer) {
+        maybeAutoOpenOverviewPanel();
         startRemountWatch();
         return false;
       }
@@ -7352,8 +7358,61 @@
       }
     }
 
+    function getAutoOpenSessionKey() {
+      const sid = String(lastContextModel?.sessionId || '').trim();
+      return sid || '__new_session__';
+    }
+
+    function markSessionManuallyClosed(sessKey) {
+      if (!sessKey) return;
+      manuallyClosedSessions.add(sessKey);
+      if (manuallyClosedSessions.size > 50) {
+        const oldest = manuallyClosedSessions.values().next().value;
+        if (oldest !== undefined) manuallyClosedSessions.delete(oldest);
+      }
+    }
+
+    function maybeAutoOpenOverviewPanel() {
+      if (disposed || !activeDesired || !doc) return false;
+      if (!autoOpenOverviewEnabled) return false;
+      if (isDocHidden(doc)) return false;
+      if (findOverviewMountTarget(doc)) return false;
+      const sessKey = getAutoOpenSessionKey();
+      if (manuallyClosedSessions.has(sessKey)) return false;
+      if (autoOpenAttemptedSessionKey === sessKey) return false;
+      const nowMs = Date.now();
+      if (nowMs < autoOpenCooldownUntil) return false;
+      const ovBtn = findOverviewToggleButton(doc);
+      if (!ovBtn || typeof ovBtn.click !== 'function') return false;
+      if (
+        ovBtn.getAttribute?.('aria-pressed') === 'true'
+        || ovBtn.getAttribute?.('aria-expanded') === 'true'
+      ) {
+        return false;
+      }
+      autoOpenAttemptedSessionKey = sessKey;
+      const cooldownMs = Number(opts.autoOpenCooldownMs) > 0 ? Number(opts.autoOpenCooldownMs) : 1200;
+      autoOpenCooldownUntil = nowMs + cooldownMs;
+      isAutoClickingOverviewToggle = true;
+      try {
+        ovBtn.click();
+      } finally {
+        isAutoClickingOverviewToggle = false;
+      }
+      scheduleFastRemountBurst();
+      return true;
+    }
+
+    function setAutoOpenOverview(enabled) {
+      autoOpenOverviewEnabled = Boolean(enabled);
+      if (autoOpenOverviewEnabled && activeDesired && !disposed) {
+        maybeAutoOpenOverviewPanel();
+      }
+    }
+
     function onDocClick(ev) {
       if (disposed || !activeDesired) return;
+      if (isAutoClickingOverviewToggle) return;
       const target = ev?.target;
       const btn = target?.closest?.('button, [role="button"]') || null;
       if (!btn) return;
@@ -7363,6 +7422,24 @@
         btn.getAttribute?.('data-testid') || '',
         btn.hasAttribute?.('data-overview-panel-toggle') ? 'data-overview-panel-toggle' : ''
       ].join(' ');
+      const isNativeOverviewToggle = btn.id !== OVERVIEW_MODE_TOGGLE_ID
+        && !btn.closest?.('#ag-compact-right-pane-root')
+        && /切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|toggle-overview-panel|data-overview-panel-toggle/i.test(meta);
+      const isOverviewInnerClose = Boolean(
+        btn.closest?.('[data-testid="overview-panel"]')
+        && !btn.closest?.('#ag-compact-right-pane-root')
+        && /\u5173\u95ed|\u95dc\u9589|close/i.test(meta)
+      );
+      if (isNativeOverviewToggle) {
+        const sessKey = getAutoOpenSessionKey();
+        if (findOverviewMountTarget(doc)) {
+          markSessionManuallyClosed(sessKey);
+        } else {
+          manuallyClosedSessions.delete(sessKey);
+        }
+      } else if (isOverviewInnerClose) {
+        markSessionManuallyClosed(getAutoOpenSessionKey());
+      }
       if (/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|toggle-overview-panel|data-overview-panel-toggle|概览|概覽|ag-overview-mode-toggle/i.test(meta)) {
         scheduleFastRemountBurst();
       }
@@ -7437,6 +7514,7 @@
         mountedOverviewEl = null;
         if (activeDesired) {
           ensureGlobalListeners();
+          maybeAutoOpenOverviewPanel();
           startRemountWatch();
         }
         return { mounted: false, reason: 'overview_not_found' };
@@ -9051,6 +9129,10 @@
       lastRenderSig = '';
       lastQuotaAccountKey = '';
       lastQuotaWindowCycles.clear();
+      manuallyClosedSessions.clear();
+      autoOpenAttemptedSessionKey = null;
+      autoOpenCooldownUntil = 0;
+      isAutoClickingOverviewToggle = false;
       if (mountedScrollEl) {
         clearOverviewNativeSlots(mountedScrollEl);
       }
@@ -9086,6 +9168,7 @@
     return {
       render,
       ensureRootMounted,
+      setAutoOpenOverview,
       nudgeRemount: scheduleFastRemountBurst,
       openContextItem: openContextFileItem,
       closeContextItem: closeContextFileViewer,

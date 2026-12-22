@@ -4791,6 +4791,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Dodaje przycisk w natywnym oknie kontekstu otwierający szczegóły sesji w prawym panelu",
   "settingsExtra.rightPaneRecentTurnsTitle": "Pokaż ostatnie sąsiednie tury w prawym panelu",
   "settingsExtra.rightPaneRecentTurnsDesc": "Wyświetla porównywalne zmiany tur, osobny odczyt pamięci podręcznej i przejście do wiadomości",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Automatycznie otwieraj Przegląd w nowej sesji",
+  "settingsExtra.compactAutoOpenOverviewDesc": "W trybie kompaktowym jednorazowo rozwija prawy panel Przeglądu po utworzeniu lub przełączeniu na nową sesję; pozostaje zamknięty po ręcznym zamknięciu w bieżącej sesji",
   "settingsExtra.displayModeTitle": "Tryb wyświetlania panelu",
   "settingsExtra.displayModeDesc": "Tryb kompaktowy osadza kontekst i limit w natywnym przeglądzie, a tryb pełny zachowuje wszystkie karty i układ",
   "settingsExtra.displayModeFull": "Tryb pełny",

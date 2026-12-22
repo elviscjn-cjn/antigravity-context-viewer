@@ -4791,6 +4791,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Voegt een knop toe in de native contextpopover om sessiedetails rechts te openen",
   "settingsExtra.rightPaneRecentTurnsTitle": "Recente opeenvolgende beurten rechts tonen",
   "settingsExtra.rightPaneRecentTurnsDesc": "Toont vergelijkbare beurtwijzigingen, aparte cache-lezingen en berichtsprong op het eerste scherm",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Overzicht automatisch openen bij nieuwe sessie",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Klapt in de compacte modus het rechter Overzicht-paneel eenmalig automatisch uit bij een nieuwe sessie of sessiewissel; blijft gesloten na handmatig sluiten in de huidige sessie",
   "settingsExtra.displayModeTitle": "Weergavemodus van paneel",
   "settingsExtra.displayModeDesc": "De compacte modus toont context en quotum in het standaardoverzicht en de volledige modus behoudt alle kaarten en indeling",
   "settingsExtra.displayModeFull": "Volledige modus",

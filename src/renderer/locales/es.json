@@ -4791,6 +4791,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Agrega un botón al popover nativo de contexto para abrir el detalle de sesión en el panel derecho",
   "settingsExtra.rightPaneRecentTurnsTitle": "Mostrar turnos adyacentes recientes en el panel derecho",
   "settingsExtra.rightPaneRecentTurnsDesc": "Muestra cambios comparables por turno, lectura de caché separada y salto al mensaje en la primera vista",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Abrir Vista general automáticamente en nueva sesión",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Expande automáticamente el panel derecho de Vista general una vez al iniciar o cambiar a una nueva sesión en modo compacto; permanece cerrado si lo cierras manualmente en la sesión actual",
   "settingsExtra.displayModeTitle": "Modo de visualización del panel",
   "settingsExtra.displayModeDesc": "El modo compacto integra el contexto y la cuota en la vista general nativa y el modo completo conserva todas las tarjetas y el diseño",
   "settingsExtra.displayModeFull": "Modo completo",

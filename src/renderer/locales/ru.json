@@ -4791,6 +4791,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Добавляет кнопку во встроенное окно контекста для открытия деталей сессии в правой панели",
   "settingsExtra.rightPaneRecentTurnsTitle": "Показывать недавние соседние ходы в правой панели",
   "settingsExtra.rightPaneRecentTurnsDesc": "Отображает сопоставимые изменения за ход, отдельное чтение кэша и переход к сообщению",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Автоматически открывать Обзор в новой сессии",
+  "settingsExtra.compactAutoOpenOverviewDesc": "В компактном режиме один раз автоматически раскрывает правую панель Обзора при создании или переключении на новую сессию; остаётся закрытой после ручного закрытия в текущей сессии",
   "settingsExtra.displayModeTitle": "Режим отображения панели",
   "settingsExtra.displayModeDesc": "Компактный режим встраивает контекст и квоту в нативный обзор, а полный режим сохраняет все карточки и раскладку",
   "settingsExtra.displayModeFull": "Полный режим",

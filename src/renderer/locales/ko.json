@@ -4791,6 +4791,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "클라이언트 기본 컨텍스트 팝오버 하단에 오른쪽 세션 상세 열기 버튼 추가",
   "settingsExtra.rightPaneRecentTurnsTitle": "오른쪽 패널에 최근 인접 턴 표시",
   "settingsExtra.rightPaneRecentTurnsDesc": "오른쪽 세션 상세 첫 화면에 최근 동일 기준 변화량, 별도 캐시 읽기, 메시지 이동 버튼 표시",
+  "settingsExtra.compactAutoOpenOverviewTitle": "새 세션에서 개요 패널 자동 열기",
+  "settingsExtra.compactAutoOpenOverviewDesc": "컴팩트 모드에서 새 세션을 시작하거나 전환할 때 오른쪽 개요 패널을 한 번 자동으로 펼칩니다. 현재 세션에서 수동으로 닫으면 다시 열리지 않습니다",
   "settingsExtra.displayModeTitle": "패널 표시 모드",
   "settingsExtra.displayModeDesc": "간편 모드는 기본 개요 패널에 컨텍스트와 할당량만 표시하며 전체 모드는 모든 카드와 사용자 배치를 유지합니다",
   "settingsExtra.displayModeFull": "전체 모드",

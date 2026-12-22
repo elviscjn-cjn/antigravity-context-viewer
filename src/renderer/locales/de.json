@@ -4791,6 +4791,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Fügt im nativen Kontext-Popover eine Schaltfläche zum Öffnen der Sitzungsdetails rechts hinzu",
   "settingsExtra.rightPaneRecentTurnsTitle": "Letzte benachbarte Runden im rechten Bereich anzeigen",
   "settingsExtra.rightPaneRecentTurnsDesc": "Zeigt vergleichbare Rundenänderungen, getrennte Cache-Lesevorgänge und Nachrichtensprung direkt oben an",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Übersicht bei neuer Sitzung automatisch öffnen",
+  "settingsExtra.compactAutoOpenOverviewDesc": "Öffnet im Kompaktmodus beim Starten oder Wechseln zu einer neuen Sitzung einmalig den rechten Übersichtsbereich; bleibt nach manuellem Schließen in der aktuellen Sitzung zu",
   "settingsExtra.displayModeTitle": "Anzeigemodus des Panels",
   "settingsExtra.displayModeDesc": "Der Kompaktmodus bettet Kontext und Kontingent in die native Übersicht ein, der Vollmodus behält alle Karten und das Layout bei",
   "settingsExtra.displayModeFull": "Vollmodus",

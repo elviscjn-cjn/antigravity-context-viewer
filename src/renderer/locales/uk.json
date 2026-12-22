@@ -4791,6 +4791,8 @@
   "settingsExtra.rightPaneNativePopoverDesc": "Додає кнопку у вбудоване вікно контексту для відкриття деталей сесії в правій панелі",
   "settingsExtra.rightPaneRecentTurnsTitle": "Показувати останні сусідні кроки в правій панелі",
   "settingsExtra.rightPaneRecentTurnsDesc": "Показує порівнянні зміни за крок, окреме читання кешу та перехід до повідомлення",
+  "settingsExtra.compactAutoOpenOverviewTitle": "Автоматично відкривати Огляд у новій сесії",
+  "settingsExtra.compactAutoOpenOverviewDesc": "У компактному режимі один раз автоматично розгортає праву панель Огляду під час створення або переходу до нової сесії; залишається закритою після ручного закриття в поточній сесії",
   "settingsExtra.displayModeTitle": "Режим відображення панелі",
   "settingsExtra.displayModeDesc": "Компактний режим вбудовує контекст і квоту в нативний огляд, а повний режим зберігає всі картки та макет",
   "settingsExtra.displayModeFull": "Повний режим",
