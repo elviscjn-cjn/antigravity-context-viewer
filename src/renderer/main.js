@@ -18822,7 +18822,10 @@
     }
     if (target === 'context' && typeof deferredFspThemeDirty !== 'undefined' && deferredFspThemeDirty && fullSessionPanelCtrl) {
       deferredFspThemeDirty = false;
-      try { fullSessionPanelCtrl.refreshI18nAndTheme?.(); } catch { }
+      try {
+        if (typeof fullSessionPanelCtrl.refreshThemeOnly === 'function') fullSessionPanelCtrl.refreshThemeOnly();
+        else fullSessionPanelCtrl.refreshI18nAndTheme?.();
+      } catch { }
     }
     if (!opts?.capsulePopover) {
       reenterAuxFromBrowserIfNeeded(target);
@@ -32479,7 +32482,10 @@
       fspRootEl.hidden = false;
       if (typeof deferredFspThemeDirty !== 'undefined' && deferredFspThemeDirty && fullSessionPanelCtrl) {
         deferredFspThemeDirty = false;
-        try { fullSessionPanelCtrl.refreshI18nAndTheme?.(); } catch { }
+        try {
+          if (typeof fullSessionPanelCtrl.refreshThemeOnly === 'function') fullSessionPanelCtrl.refreshThemeOnly();
+          else fullSessionPanelCtrl.refreshI18nAndTheme?.();
+        } catch { }
       }
       if (wasFspHidden && fullSessionPanelCtrl && typeof fullSessionPanelCtrl.layout === 'function') {
         try { fullSessionPanelCtrl.layout(false); } catch { }
@@ -51214,7 +51220,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (run === themeWashRun) {
         try { menuBarThemeSwitch?.refreshPalette?.(true); } catch { }
         try { syncSessionStatusPill?.(); } catch { }
-        scheduleDeferredThemeHeavyWork(30);
+        scheduleDeferredThemeHeavyWork(0);
       }
     })();
   }

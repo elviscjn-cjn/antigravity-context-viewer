@@ -1376,6 +1376,20 @@
       quickAddDraft: '',
       protoHandles: {},
       themePaletteRev: 0,
+      themeRefreshSeq: 0,
+      lastThemeRefreshSig: '',
+      dirtyThemePending: false,
+      themeCardDirtyMap: new Map(),
+      themeCardIo: null,
+      themeSliceTimer: null,
+      themeSliceRaf: 0,
+      themePerfStats: {
+        refreshThemeOnlyCalls: 0,
+        refreshI18nCalls: 0,
+        visibleImmediateDraws: 0,
+        deferredDraws: 0,
+        ioDraws: 0
+      },
       cardsCfg: [],
       customPresets: [],
       deletedBuiltinPresets: [],
@@ -5065,14 +5079,17 @@
         return false;
       }
 
-      if (typeof existing.setTheme === 'function') {
-        try { existing.setTheme(themeStr); } catch { }
-      }
       if (typeof existing.update === 'function') {
         existing.update(liveData, protoOpts);
-      } else if (typeof existing.resize === 'function') {
-        existing.resize(box.w, box.h);
+      } else {
+        if (typeof existing.setTheme === 'function') {
+          try { existing.setTheme(themeStr); } catch { }
+        }
+        if (typeof existing.resize === 'function') {
+          existing.resize(box.w, box.h);
+        }
       }
+      e._fspThemeRev = st.themePaletteRev;
       postEnhanceProtoCard(id, e, box, existing);
       st.canvasListDirty = true;
       return true;
@@ -5118,15 +5135,21 @@
       toggleCls(e, 'fsp-fs', cardMode === 'fs');
       toggleCls(e, 'fsp-compact-tech', id === 'tech-drawer' && tier === 'S' && cardMode !== 'sum');
 
-      // 原装 1:1 卡片引擎总装接管（01~10 + 12 共 11 张卡；11 卡 agent-collab 保留现有编队待 proto-pack-d 接入）
+      // 原装 1:1 卡片引擎总装接管（01~12 全部 12 张卡）
       if (cardMode !== 'sum' && PROTO_CARD_SPEC[id]) {
-        const protoKey = ['proto', id, cardMode, tier, Math.round(w), Math.round(h), st.fv, st.sv, st.viewRev, st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang(), isLightTheme(), st.themePaletteRev].join('|');
+        const protoKey = ['proto', id, cardMode, tier, Math.round(w), Math.round(h), st.fv, st.sv, st.viewRev, st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang()].join('|');
         if (e._fspKey !== protoKey) {
           e._fspKey = protoKey;
           if (mountOrUpdateProtoCard(id, e, box, tier)) {
+            e._fspThemeRev = st.themePaletteRev;
             return;
           }
         } else {
+          if (e._fspThemeRev !== st.themePaletteRev) {
+            const lightNow = Boolean(isLightTheme());
+            const sharedCss = buildSharedFspCssSnapshot(qs('#fsp-root'), lightNow);
+            redrawCardForTheme(id, lightNow ? 'light' : 'dark', sharedCss, st.themePaletteRev);
+          }
           return;
         }
       } else if (cardMode === 'sum' && st.protoHandles[id]) {
@@ -14072,15 +14095,16 @@
       st.animSec = st.trendGrowStartAt / 1000;
       bindEvents();
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-        const onHostPaletteChange = () => {
+        const onHostPaletteChange = (ev) => {
           if (st.disposed || !st.mounted) return;
-          refreshI18nAndTheme();
+          refreshThemeOnly(ev?.detail || {});
         };
         window.addEventListener('ag-host-theme-palette-change', onHostPaletteChange);
         st.boundCleanups.push(() => {
           try { window.removeEventListener('ag-host-theme-palette-change', onHostPaletteChange); } catch { }
         });
       }
+      ensureThemeCardObserver();
       setupSelfResizeObserver();
       renderPresetBar();
       renderGuideBar();
@@ -14407,11 +14431,319 @@
       return nextLedger;
     }
 
+    function buildSharedFspCssSnapshot(rootEl, isLight, hostTokens = null) {
+      const cs = (rootEl && typeof getComputedStyle === 'function') ? getComputedStyle(rootEl) : null;
+      const g = (k) => (cs ? cs.getPropertyValue(k).trim() : '');
+      const light = Boolean(isLight);
+      const t1 = g('--fsp-t1') || hostTokens?.fg || (light ? '#1C1D22' : '#ECECEF');
+      const t2 = g('--fsp-t2') || hostTokens?.secondary || (light ? '#5C5F68' : '#A6A7AE');
+      const t3 = g('--fsp-t3') || hostTokens?.muted || (light ? '#686C77' : '#6F7079');
+      const card = g('--fsp-card') || hostTokens?.panelCard || hostTokens?.card || (light ? '#FCFCFD' : '#151517');
+      const raise = g('--fsp-raise') || hostTokens?.panelElevated || hostTokens?.elevated || (light ? '#FFFFFF' : '#1D1D21');
+      const chrome = g('--fsp-chrome') || hostTokens?.panelInset || hostTokens?.inset || (light ? '#FAFAFB' : '#111216');
+      const line = g('--fsp-line') || (light ? 'rgba(17,19,28,0.08)' : 'rgba(255,255,255,0.08)');
+      const line2 = g('--fsp-line-2') || hostTokens?.border || (light ? 'rgba(17,19,28,0.125)' : 'rgba(255,255,255,0.115)');
+      const track = g('--fsp-track') || (light ? 'rgba(17,19,28,0.06)' : 'rgba(255,255,255,0.065)');
+      const hover = g('--fsp-hover') || (light ? 'rgba(17,19,28,0.035)' : 'rgba(255,255,255,0.04)');
+      const sel = g('--fsp-sel') || (light ? 'rgba(17,19,28,0.06)' : 'rgba(255,255,255,0.07)');
+      const ok = g('--fsp-ok') || (light ? '#15803D' : '#2FBF71');
+      const warn = g('--fsp-warn') || (light ? '#B45309' : '#E0A028');
+      const bad = g('--fsp-bad') || (light ? '#C53030' : '#E5534B');
+      const live = g('--fsp-live') || (light ? '#2563EB' : '#338CED');
+      const lv1 = g('--fsp-lv1') || (light ? '#2563EB' : '#338CED');
+      const lv2 = g('--fsp-lv2') || (light ? '#008A70' : '#00A888');
+      const lv3 = g('--fsp-lv3') || (light ? '#B57700' : '#E0A028');
+      const lv4 = g('--fsp-lv4') || (light ? '#DC2626' : '#E5534B');
+      const cMsg = g('--fsp-c-msg') || (light ? '#2563EB' : '#338CED');
+      const cUser = g('--fsp-c-user') || (light ? '#3B82F6' : '#5CA6F8');
+      const cSkill = g('--fsp-c-skill') || (light ? '#828A97' : '#ACACB4');
+      const cMem = g('--fsp-c-mem') || (light ? '#8D95A2' : '#9D9DA7');
+      const cUnacc = g('--fsp-c-unacc') || (light ? '#9CA3AF' : '#686872');
+      const cStool = g('--fsp-c-stool') || (light ? '#D95A1B' : '#E76624');
+      const cInj = g('--fsp-c-inj') || (light ? '#6B7280' : '#8A8A94');
+      const cSys = g('--fsp-c-sys') || (light ? '#B57700' : '#D28E05');
+      const cMcp = g('--fsp-c-mcp') || (light ? '#008A70' : '#00A888');
+      const cFree = g('--fsp-c-free') || (light ? 'rgba(28,29,34,0.11)' : 'rgba(236,236,239,0.12)');
+      const cellE = g('--fsp-cell-e') || (light ? 'rgba(28,29,34,0.045)' : 'rgba(236,236,239,0.04)');
+      const cellS = g('--fsp-cell-s') || (light ? 'rgba(28,29,34,0.09)' : 'rgba(236,236,239,0.085)');
+      const vars = {
+        '--card': card, '--raise': raise, '--chrome': chrome, '--canvas': g('--fsp-canvas') || hostTokens?.bg || card,
+        '--t1': t1, '--t2': t2, '--t3': t3, '--ink': t1, '--soft': t2,
+        '--line': line, '--line-2': line2, '--track': track, '--hover': hover, '--sel': sel,
+        '--ok': ok, '--warn': warn, '--bad': bad, '--live': live,
+        '--lv1': lv1, '--lv2': lv2, '--lv3': lv3, '--lv4': lv4,
+        '--c-msg': cMsg, '--c-user': cUser, '--c-skill': cSkill, '--c-mem': cMem,
+        '--c-unacc': cUnacc, '--c-stool': cStool, '--c-inj': cInj, '--c-sys': cSys, '--c-mcp': cMcp,
+        '--c-free': cFree, '--cell-e': cellE, '--cell-s': cellS,
+        '--c-ttft': light ? '#8693A8' : '#6F7C91',
+        '--c-out': light ? '#2E74D6' : '#3B87E8',
+        '--c-tool': light ? '#BF8128' : '#B9832F',
+        '--c-slow': light ? '#D94E56' : '#E56B6F',
+        '--fresh': light ? '#396bca' : '#75a1f7',
+        '--drop': light ? '#c0382d' : '#ff8376',
+        '--free': light ? 'rgba(28,29,34,0.06)' : 'rgba(236,236,239,0.05)',
+        '--rb-fill': light ? 'rgba(28,29,34,0.065)' : 'rgba(244,244,246,0.075)',
+        '--rb-line': light ? 'rgba(28,29,34,0.80)' : 'rgba(244,244,246,0.85)',
+        '--grp-res-bg': light ? 'rgba(28,29,34,0.028)' : 'rgba(255,255,255,0.032)',
+        '--grp-dyn-bg': light ? 'rgba(28,29,34,0.018)' : 'rgba(255,255,255,0.02)',
+        '--hatch': light ? 'rgba(28,29,34,0.055)' : 'rgba(255,255,255,0.06)',
+        '--bar-res-fill': light ? 'rgba(28,29,34,0.095)' : 'rgba(235,237,242,0.13)',
+        '--bar-dyn-fill': light ? 'rgba(28,29,34,0.05)' : 'rgba(235,237,242,0.07)',
+        '--k-system': light ? '#7E8BA0' : '#6F7C91',
+        '--k-tools': light ? '#2485B0' : '#3B9CC9',
+        '--k-rules': light ? '#7D8C3F' : '#7E8F3C',
+        '--k-skills': light ? '#A87D30' : '#96773F',
+        '--k-dialogue': light ? '#4E80E3' : '#5F8DE8',
+        '--k-toolresults': light ? '#CF6F32' : '#C9733A',
+        '--k-files': light ? '#319182' : '#3E9E8F',
+        '--k-thinking': light ? '#C4556B' : '#D46A7E',
+        '--c-write': light ? '#4B7BE0' : '#5F8DE8',
+        '--c-read': light ? '#2C8D7E' : '#3E9E8F',
+        '--c-search': light ? '#B8811E' : '#D49B38',
+        '--c-add': light ? '#15803D' : '#2FBF71',
+        '--c-del': light ? '#DC2626' : '#E5534B',
+        '--dir-bg': light ? 'rgba(28,29,34,0.028)' : 'rgba(255,255,255,0.026)',
+        '--dir-bd': light ? 'rgba(28,29,34,0.10)' : 'rgba(255,255,255,0.095)',
+        '--cell-empty': light ? 'rgba(28,29,34,0.042)' : 'rgba(236,236,239,0.038)',
+        '--marquee-fill': light ? 'rgba(28,29,34,0.05)' : 'rgba(236,236,239,0.06)',
+        '--marquee-stroke': light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)',
+        '--mq-fill': light ? 'rgba(28,29,34,0.045)' : 'rgba(236,236,239,0.055)',
+        '--mq-stroke': light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)',
+        '--sea': light ? '#147B6E' : '#51C4AE',
+        '--amber': light ? '#A65B11' : '#DFAC58',
+        '--red': light ? '#BD3F38' : '#F18A82',
+        '--wash': light ? 'rgba(28,29,34,0.05)' : 'rgba(236,236,239,0.06)',
+        '--edge': light ? 'rgba(28,29,34,0.45)' : 'rgba(236,236,239,0.52)',
+        '--ag-main': light ? '#5B8DEF' : '#5F8DE8',
+        '--ag-odd': light ? '#768735' : '#7E8F3C',
+        '--ag-even': light ? '#2E8C7E' : '#3E9E8F',
+        '--ag-alt': light ? '#2889AD' : '#38A3C7',
+        '--ag-unp': light ? '#B87D22' : '#C9973F',
+        '--ff': g('--fsp-ff') || '"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif'
+      };
+      return {
+        isLight: light,
+        vars,
+        get(k) {
+          return Object.prototype.hasOwnProperty.call(vars, k) ? vars[k] : '';
+        }
+      };
+    }
+
+    function cancelDeferredThemeSlice() {
+      if (st.themeSliceRaf && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(st.themeSliceRaf); } catch { }
+        st.themeSliceRaf = 0;
+      }
+      if (st.themeSliceTimer != null) {
+        try { clearTimeout(st.themeSliceTimer); } catch { }
+        st.themeSliceTimer = null;
+      }
+    }
+
+    function ensureThemeCardObserver() {
+      if (st.themeCardIo || typeof IntersectionObserver !== 'function') return;
+      try {
+        const panelRoot = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
+        st.themeCardIo = new IntersectionObserver((entries) => {
+          if (st.disposed || !st.mounted || !st.themeCardDirtyMap.size) return;
+          for (let i = 0; i < entries.length; i++) {
+            const en = entries[i];
+            if (!en.isIntersecting) continue;
+            const cid = en.target?.getAttribute?.('data-fsp-id');
+            if (!cid) continue;
+            const pending = st.themeCardDirtyMap.get(cid);
+            if (!pending) continue;
+            st.themeCardDirtyMap.delete(cid);
+            st.themePerfStats.ioDraws += 1;
+            redrawCardForTheme(cid, pending.themeStr, pending.sharedCss, pending.rev);
+          }
+        }, { root: panelRoot || null, rootMargin: '200px 0px' });
+      } catch {
+        st.themeCardIo = null;
+      }
+    }
+
+    function redrawCardForTheme(id, themeStr, sharedCss, rev) {
+      const elCard = st.cardEls[id];
+      if (!elCard || elCard.style.display === 'none') return false;
+      const light = themeStr === 'light';
+      toggleCls(elCard, 'th-light', light);
+      toggleCls(elCard, 'th-dark', !light);
+      const handle = st.protoHandles[id];
+      if (handle && typeof handle.redrawTheme === 'function') {
+        try { handle.redrawTheme(themeStr, sharedCss); } catch { }
+        elCard._fspThemeRev = rev;
+        return true;
+      }
+      // Fallback for non-proto or summary-mode cards: repaint only canvases, 0 innerHTML rebuilds.
+      const canvases = elCard.querySelectorAll ? elCard.querySelectorAll('canvas[data-fsp-v]') : [];
+      for (let i = 0; i < canvases.length; i++) {
+        try { drawSingleCanvas(canvases[i]); } catch { }
+      }
+      elCard._fspThemeRev = rev;
+      return true;
+    }
+
+    function yieldThemeSliceToMain() {
+      if (typeof window !== 'undefined' && window.scheduler && typeof window.scheduler.yield === 'function') {
+        return window.scheduler.yield();
+      }
+      return new Promise((resolve) => {
+        st.themeSliceTimer = setTimeout(() => {
+          st.themeSliceTimer = null;
+          resolve();
+        }, 0);
+      });
+    }
+
+    function scheduleDeferredOffscreenThemeSlice(mySeq) {
+      cancelDeferredThemeSlice();
+      if (!st.themeCardDirtyMap.size) return;
+      const runSlices = async () => {
+        st.themeSliceRaf = 0;
+        if (st.disposed || !st.mounted || mySeq !== st.themeRefreshSeq) return;
+        let sliceStart = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        while (st.themeCardDirtyMap.size > 0) {
+          if (st.disposed || !st.mounted || mySeq !== st.themeRefreshSeq) return;
+          const nextEntry = st.themeCardDirtyMap.entries().next().value;
+          if (!nextEntry) break;
+          const [cid, pending] = nextEntry;
+          st.themeCardDirtyMap.delete(cid);
+          st.themePerfStats.deferredDraws += 1;
+          redrawCardForTheme(cid, pending.themeStr, pending.sharedCss, pending.rev);
+          const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+          if (st.themeCardDirtyMap.size > 0 && now - sliceStart >= 8) {
+            await yieldThemeSliceToMain();
+            sliceStart = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+          }
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        st.themeSliceRaf = requestAnimationFrame(() => { void runSlices(); });
+      } else {
+        void runSlices();
+      }
+    }
+
+    function isFspRootVisibleNow() {
+      const root = qs('#fsp-root');
+      if (!root || root.hidden || root.style?.display === 'none' || root.isConnected === false) return false;
+      const panelNode = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
+      if (panelNode && (panelNode.hidden || panelNode.style?.display === 'none')) return false;
+      const shadowPanel = qs('#panel');
+      if (shadowPanel && (shadowPanel.hidden || shadowPanel.style?.display === 'none')) return false;
+      return true;
+    }
+
+    /**
+     * Pure theme/polarity flip fast path:
+     * - 0 innerHTML rebuilds, 0 layout(true), 0 forced synchronous offsetWidth reflows
+     * - Single root CSS snapshot shared across all 12 cards (0 per-card getComputedStyle thrashing)
+     * - Visible-viewport cards redraw immediately; offscreen cards defer via IntersectionObserver + yielded idle slices
+     */
+    function refreshThemeOnly(detail = {}) {
+      const sig = typeof detail?.tokenSig === 'string' ? detail.tokenSig : '';
+      if (!detail?.force && sig && sig === st.lastThemeRefreshSig && !st.dirtyThemePending) {
+        return false;
+      }
+      st.themePerfStats.refreshThemeOnlyCalls += 1;
+      st.themePaletteRev += 1;
+      livePaletteCacheKey = '';
+      livePaletteCacheObj = null;
+      if (!st.mounted || st.disposed) {
+        st.dirtyThemePending = true;
+        return false;
+      }
+      if (!isFspRootVisibleNow()) {
+        st.dirtyThemePending = true;
+        return false;
+      }
+      st.dirtyThemePending = false;
+      if (sig) st.lastThemeRefreshSig = sig;
+      const mySeq = ++st.themeRefreshSeq;
+      cancelDeferredThemeSlice();
+      st.themeCardDirtyMap.clear();
+
+      const root = qs('#fsp-root');
+      if (!root) return false;
+      const light = Boolean(isLightTheme());
+      const themeStr = light ? 'light' : 'dark';
+
+      // Phase A: Batch-write polarity classes without interleaved reads.
+      toggleCls(root, 'th-light', light);
+      toggleCls(root, 'th-dark', !light);
+      const activeIds = [];
+      for (const [id, elCard] of Object.entries(st.cardEls)) {
+        if (!elCard || elCard.style.display === 'none') continue;
+        toggleCls(elCard, 'th-light', light);
+        toggleCls(elCard, 'th-dark', !light);
+        activeIds.push(id);
+      }
+
+      // Phase B: Single root style read + batch viewport visibility classification.
+      const sharedCss = buildSharedFspCssSnapshot(root, light, detail?.tokens || null);
+      const panelEl = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
+      let vpTop = 0;
+      let vpBottom = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 900;
+      if (panelEl && typeof panelEl.getBoundingClientRect === 'function') {
+        const pr = panelEl.getBoundingClientRect();
+        if (pr && pr.height > 0) {
+          vpTop = pr.top;
+          vpBottom = pr.bottom;
+        }
+      }
+      const visibleIds = [];
+      const offscreenIds = [];
+      for (let i = 0; i < activeIds.length; i++) {
+        const id = activeIds[i];
+        const elCard = st.cardEls[id];
+        let isVis = true;
+        if (typeof elCard.getBoundingClientRect === 'function') {
+          const rc = elCard.getBoundingClientRect();
+          if (rc && rc.height > 0) {
+            isVis = rc.bottom >= (vpTop - 40) && rc.top <= (vpBottom + 40);
+          }
+        }
+        if (isVis) visibleIds.push(id);
+        else offscreenIds.push(id);
+      }
+
+      // Phase C: Immediately redraw only visible viewport cards.
+      for (let i = 0; i < visibleIds.length; i++) {
+        redrawCardForTheme(visibleIds[i], themeStr, sharedCss, st.themePaletteRev);
+      }
+      st.themePerfStats.visibleImmediateDraws += visibleIds.length;
+
+      // Phase D: Defer offscreen cards via IntersectionObserver + yielded background slices.
+      if (offscreenIds.length > 0) {
+        ensureThemeCardObserver();
+        for (let i = 0; i < offscreenIds.length; i++) {
+          const cid = offscreenIds[i];
+          const elCard = st.cardEls[cid];
+          st.themeCardDirtyMap.set(cid, { rev: st.themePaletteRev, themeStr, sharedCss });
+          if (st.themeCardIo && elCard && !elCard._fspThemeIoObserved) {
+            try {
+              st.themeCardIo.observe(elCard);
+              elCard._fspThemeIoObserved = true;
+            } catch { }
+          }
+        }
+        scheduleDeferredOffscreenThemeSlice(mySeq);
+      }
+      return true;
+    }
+
     function refreshI18nAndTheme() {
+      st.themePerfStats.refreshI18nCalls += 1;
       st.themePaletteRev += 1;
       livePaletteCacheKey = '';
       livePaletteCacheObj = null;
       st.lastFastPollSig = '';
+      st.dirtyThemePending = false;
+      st.lastThemeRefreshSig = '';
+      cancelDeferredThemeSlice();
+      st.themeCardDirtyMap.clear();
       if (!st.mounted) return;
       st.lastDrawerHeadHtml = '';
       st.lastDrawerCrumbHtml = '';
@@ -14481,6 +14813,12 @@
         cancelAnimationFrame(st.hoverRafId);
         st.hoverRafId = 0;
       }
+      cancelDeferredThemeSlice();
+      st.themeCardDirtyMap.clear();
+      if (st.themeCardIo) {
+        try { st.themeCardIo.disconnect(); } catch { }
+        st.themeCardIo = null;
+      }
       for (const pid of Object.keys(st.protoHandles)) {
         destroyProtoCard(pid);
       }
@@ -14502,6 +14840,9 @@
       layout,
       scheduleLightLayout,
       refreshI18nAndTheme,
+      refreshThemeOnly,
+      getLastThemeRefreshSig: () => st.lastThemeRefreshSig,
+      getThemePerfStats: () => ({ ...st.themePerfStats, dirtyOffscreenCount: st.themeCardDirtyMap.size }),
       getPalette,
       loadPreset,
       setFullscreen,
@@ -16159,8 +16500,9 @@
       cv.height = Math.round(H * dpr);
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(cv);
-      const g = (k) => cs.getPropertyValue(k).trim();
+      const shared = st.sharedCss;
+      const cs = shared ? null : getComputedStyle(cv);
+      const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const line = g('--line-2') || 'rgba(255,255,255,0.11)';
       const lv = (v) => stageOf01(o.d, v);
       const lc = (v) => g(lvVar(lv(v))) || '#338CED';
@@ -16329,8 +16671,9 @@
       cv.height = Math.round(H * dpr);
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(box);
-      const g = (k) => cs.getPropertyValue(k).trim();
+      const shared = st.sharedCss;
+      const cs = shared ? null : getComputedStyle(box);
+      const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const cf = gridCfg(st.tier);
       const N = cf.rows * cf.cols;
       const unit = winK() / N;
@@ -16786,6 +17129,24 @@
         if (nextLiveData !== undefined) st.norm = normalizeLiveData(nextLiveData, t);
         render();
       },
+      setTheme(th) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        render();
+      },
+      redrawTheme(th, sharedCss) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        st.sharedCss = sharedCss || null;
+        try {
+          cardEl.querySelectorAll('.cell').forEach((cell) => drawCell(cell));
+          drawGrid();
+        } finally {
+          st.sharedCss = null;
+        }
+      },
       resize: render,
       tickLive(pulse) {
         const p = Number.isFinite(pulse) ? pulse : 0.5;
@@ -17178,8 +17539,9 @@
       const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(cardEl);
-      const g = (k) => cs.getPropertyValue(k).trim();
+      const shared = st.sharedCss;
+      const cs = shared ? null : getComputedStyle(cardEl);
+      const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const LV = [null, g('--lv1') || '#338CED', g('--lv2') || '#00A888', g('--lv3') || '#E0A028', g('--lv4') || '#E5534B'];
       const R = pool();
       const n = R.length;
@@ -17565,6 +17927,19 @@
         if (nextOpts) Object.assign(st.opts, nextOpts);
         if (nextLiveData !== undefined) st.norm = normalizeLiveData(nextLiveData, t);
         render();
+      },
+      setTheme(th) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        render();
+      },
+      redrawTheme(th, sharedCss) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        st.sharedCss = sharedCss || null;
+        try { drawPulse(); } finally { st.sharedCss = null; }
       },
       resize: render,
       tickLive(pulse) {
@@ -17969,8 +18344,9 @@
       const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(cardEl);
-      const g = (k) => cs.getPropertyValue(k).trim();
+      const shared = st.sharedCss;
+      const cs = shared ? null : getComputedStyle(cardEl);
+      const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const { nar, x0: baseX0, FW, pw: basePw } = dims(W);
       x.font = '10px "Cascadia Mono", Consolas, monospace';
       const ttftLabelW = Math.ceil(x.measureText(t('fsp.col.ttft') || 'TTFT').width || 0);
@@ -18505,6 +18881,19 @@
         if (nextOpts) Object.assign(st.opts, nextOpts);
         if (nextLiveData !== undefined) st.norm = normalizeLiveData(nextLiveData, t);
         render();
+      },
+      setTheme(th) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        render();
+      },
+      redrawTheme(th, sharedCss) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        st.sharedCss = sharedCss || null;
+        try { drawTrend(); } finally { st.sharedCss = null; }
       },
       resize: render,
       tickLive(pulse) {
@@ -19862,7 +20251,8 @@
       const x = bg.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(inst.el), g = (k) => cs.getPropertyValue(k).trim();
+      const shared = inst.sharedCss;
+      const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const { x0, pw, AXH, laneH, bh, pad, lab } = laneDims(W, H), top0 = AXH + 3, bot = top0 + 4 * laneH;
       const spanSec = inst.D.spanSec || 90;
       cv._axisLeft = x0;
@@ -20453,6 +20843,13 @@
       },
       resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        if (inst.destroyed) return;
+        inst.th = th === 'light' ? 'light' : 'dark';
+        applyCardTheme(inst.el, inst.th);
+        inst.sharedCss = sharedCss || null;
+        try { drawLanes(); } finally { inst.sharedCss = null; }
+      },
       setState(patch) { Object.assign(inst.st, patch || {}); render(); },
       getState() { return Object.assign({}, inst.st, { tier: inst.tier, w: inst.w, h: inst.h }); },
       getGeo() { return inst.pg; },
@@ -21076,7 +21473,8 @@
       const x = scBg.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(inst.el), g = (k) => cs.getPropertyValue(k).trim();
+      const shared = inst.sharedCss;
+      const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const x0 = 40, pw = Math.max(24, W - x0 - 6);
       const spanSec = inst.D.spanSec || 90;
       const channels = [
@@ -21179,7 +21577,8 @@
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
 
-      const cs = getComputedStyle(inst.el), g = (k) => cs.getPropertyValue(k).trim();
+      const shared = inst.sharedCss;
+      const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const list = visibleReqs();
       const tok = inst.st.tok, dim = tok ? C05_DIM[tok] : null;
       const soloModel = !dim && inst.st.model ? inst.st.model : null;
@@ -21929,6 +22328,19 @@
       },
       resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(true); },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(true); },
+      redrawTheme(th, sharedCss) {
+        if (inst.destroyed) return;
+        inst.th = th === 'light' ? 'light' : 'dark';
+        applyCardTheme(inst.el, inst.th);
+        inst.noMorph = true;
+        inst.sharedCss = sharedCss || null;
+        try {
+          if (inst.tier !== 'XS') drawScope05();
+          drawChart05();
+        } finally {
+          inst.sharedCss = null;
+        }
+      },
       setState(patch) { Object.assign(inst.st, patch || {}); render(true); },
       getState() { return Object.assign({}, inst.st, { tier: inst.tier, w: inst.w, h: inst.h }); },
       getGeo() { return inst.pg; },
@@ -22286,7 +22698,8 @@
     }
 
     function readCols06() {
-      const cs = getComputedStyle(inst.el), g = (k) => cs.getPropertyValue(k).trim();
+      const shared = inst.sharedCss;
+      const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       return {
         t1: g('--t1'), t2: g('--t2'), t3: g('--t3'), line: g('--line'), line2: g('--line-2'),
         track: g('--track'), hover: g('--hover'), sel: g('--sel'), card: g('--card'),
@@ -23160,6 +23573,18 @@
       },
       resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        if (inst.destroyed) return;
+        inst.th = th === 'light' ? 'light' : 'dark';
+        applyCardTheme(inst.el, inst.th);
+        inst.sharedCss = sharedCss || null;
+        try {
+          drawWfall();
+          drawSpdist();
+        } finally {
+          inst.sharedCss = null;
+        }
+      },
       setState(patch) { Object.assign(inst.st, patch || {}); render(); },
       getState() { return Object.assign({}, inst.st, { tier: inst.tier, w: inst.w, h: inst.h }); },
       getGeo() { return { wfall: inst.wfG, spdist: inst.spG }; },
@@ -23489,8 +23914,9 @@
       if (!cv || !cv.clientWidth || !cv.clientHeight) return;
       const g = geometry08();
       const { w, h, left, right, base, wide, points, markers, fixed, Y, threshold, lo, hi } = g;
-      const ctx = ctxOf(cv, w, h), style = getComputedStyle(cv);
-      const color = (k) => style.getPropertyValue('--' + k).trim();
+      const shared = inst.sharedCss;
+      const ctx = ctxOf(cv, w, h), style = shared ? null : getComputedStyle(cv);
+      const color = (k) => (shared ? shared.get('--' + k) : style.getPropertyValue('--' + k).trim());
       const ink = color('ink'), mute = color('t2'), fresh = color('fresh'), bg = color('card'), drop = color('drop'), grid = color('line-2'), ok = color('ok');
       inst.pal = { ink, mute, fresh, bg, drop, grid, ok };
       if (!mini) {
@@ -23953,6 +24379,13 @@
       },
       resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        if (inst.destroyed) return;
+        inst.th = th === 'light' ? 'light' : 'dark';
+        applyCardTheme(inst.el, inst.th);
+        inst.sharedCss = sharedCss || null;
+        try { plot08(); } finally { inst.sharedCss = null; }
+      },
       setState(patch) { Object.assign(inst, patch || {}); render(); },
       getState() { return { tier: inst.t, w: inst.w, h: inst.h, full: inst.full, type: inst.type, range: inst.range, zoom: inst.zoom, pin: inst.pin }; },
       getGeo() { return inst.cv ? inst.cv._geo : null; },
@@ -25055,8 +25488,9 @@
   }
 
   function c07PaletteOf(cardEl, theme) {
-    const cs = getComputedStyle(cardEl);
-    const g = k => cs.getPropertyValue(k).trim();
+    const sharedCss = arguments.length >= 3 ? arguments[2] : null;
+    const cs = sharedCss ? null : getComputedStyle(cardEl);
+    const g = k => (sharedCss ? sharedCss.get(k) : cs.getPropertyValue(k).trim());
     const isLight = theme === 'light';
     const rawCard = g('--card');
     const usableColor = s => Boolean(s) && !/var\(|color-mix\(/i.test(s);
@@ -25065,15 +25499,14 @@
       let cur = startEl;
       for (let hops = 0; cur && hops < 6; hops++) {
         try {
-          const bg = (cur === startEl ? cs : getComputedStyle(cur)).backgroundColor;
+          const bg = (cur === startEl && cs ? cs : getComputedStyle(cur)).backgroundColor;
           if (!isTransparentBg(bg) && usableColor(bg)) return bg;
         } catch { }
         cur = cur.parentElement;
       }
       return '';
     };
-    const computedBg = findComputedCardBg(cardEl);
-    const cardBg = usableColor(rawCard) ? rawCard : (computedBg || (isLight ? '#FCFCFD' : '#151517'));
+    const cardBg = usableColor(rawCard) ? rawCard : (findComputedCardBg(cardEl) || (isLight ? '#FCFCFD' : '#151517'));
     const catCol = {}, catTint = {}, catSubTint = {}, catBorder = {};
     C07_CATS.forEach(c => {
       const col = g('--k-' + c.key.toLowerCase()) || '#6F7C91';
@@ -25589,7 +26022,7 @@
 
     /* ----- 07 卡主 Canvas 几何与绘制（空间格 / 分段条 / 流向图 / 占比环） ----- */
     function drawTreemapView(cv, t, w, h) {
-      const D = state.D, P = c07PaletteOf(el, state.theme);
+      const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const nar = t === 'C' || t === 'S';
       const H = tall ? 182 : (t === 'XL' ? 138 : (t === 'M' || t === 'L' ? 116 : 84));
@@ -25878,7 +26311,7 @@
     }
 
     function drawFlameView(cv, t, w, h) {
-      const D = state.D, P = c07PaletteOf(el, state.theme);
+      const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const nar = t === 'C' || t === 'S';
       const H = tall ? 148 : (t === 'XL' ? 116 : (t === 'M' || t === 'L' ? 100 : 76));
@@ -25985,7 +26418,7 @@
     }
 
     function drawSankeyView(cv, t, w, h) {
-      const D = state.D, P = c07PaletteOf(el, state.theme);
+      const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const H = tall ? 156 : (t === 'XL' ? 126 : 108);
       cv.style.height = H + 'px';
@@ -26076,7 +26509,7 @@
     }
 
     function drawRadialView(cv, t, h) {
-      const D = state.D, P = c07PaletteOf(el, state.theme);
+      const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const W = tall ? 154 : (t === 'XL' ? 128 : 104), H = tall ? 142 : (t === 'XL' ? 114 : 98);
       cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -26347,6 +26780,23 @@
       },
       setView(v) { if (C07_VIZ_ORDER.includes(v)) { state.viz = v; render(); } },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        state.theme = th === 'light' ? 'light' : 'dark';
+        const t = el.dataset.tier || options.tier || 'L';
+        applyTierAndThemeC(el, t, state.theme);
+        const cv = el.querySelector('canvas[data-fsp-v="memmap"]');
+        if (!cv || cv.hidden) return;
+        const { w, h } = getSize();
+        state.sharedCss = sharedCss || null;
+        try {
+          if (state.viz === 'treemap') drawTreemapView(cv, t, w, h);
+          else if (state.viz === 'flame') drawFlameView(cv, t, w, h);
+          else if (state.viz === 'sankey') drawSankeyView(cv, t, w, h);
+          else if (state.viz === 'radial') drawRadialView(cv, t, h);
+        } finally {
+          state.sharedCss = null;
+        }
+      },
       drillTo(path) { state.tmPath = Array.isArray(path) ? path : []; render(); },
       resize() { render(); },
       getState() { return { viz: state.viz, theme: state.theme, tmPath: state.tmPath, f: state.f, treemapStats: el.querySelector('canvas[data-fsp-v="memmap"]')?._treemapStats || null }; },
@@ -26680,7 +27130,8 @@
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(el), g = k => cs.getPropertyValue(k).trim();
+      const shared = state.sharedCss;
+      const cs = shared ? null : getComputedStyle(el), g = k => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const dark = state.theme !== 'light';
       const files = state.D.files;
       const padX = 7, padY = 5;
@@ -26735,7 +27186,8 @@
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(el), g = k => cs.getPropertyValue(k).trim();
+      const shared = state.sharedCss;
+      const cs = shared ? null : getComputedStyle(el), g = k => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const files = state.D.files;
       const RW = 54, LW = 38, plotW = Math.max(24, W - LW - RW - 6);
       const rows = t === 'FS' ? 10 : (t === 'XL' || t === 'M' || t === 'L' ? 7 : 5);
@@ -27092,6 +27544,20 @@
       },
       setView(v) { const nv = normView09(v); if (nv) { state.viz = nv; render(); } },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        state.theme = th === 'light' ? 'light' : 'dark';
+        const t = el.dataset.tier || options.tier || 'L';
+        applyTierAndThemeC(el, t, state.theme);
+        const cv = el.querySelector('canvas[data-fsp-v="fmatrix"]');
+        if (!cv || cv.hidden) return;
+        state.sharedCss = sharedCss || null;
+        try {
+          if (state.viz === 'treemap') drawTreemapCanvas(cv);
+          else if (state.viz === 'matrix') drawMatrixCanvas(cv, t);
+        } finally {
+          state.sharedCss = null;
+        }
+      },
       resize() { render(); },
       getState() { return { viz: state.viz, barDim: state.barDim, selFile: state.selFile, theme: state.theme }; },
       destroy() { el.removeEventListener('click', onClick); if (ro) ro.disconnect(); hidePcTip(el); }
@@ -27264,8 +27730,9 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
 
       const basePal = state.theme === 'light' ? C10_P1.light : C10_P1.dark;
-      const csCard = el ? getComputedStyle(el) : null;
-      const gv = k => (csCard ? csCard.getPropertyValue(k).trim() : '');
+      const shared = state.sharedCss;
+      const csCard = shared ? null : (el ? getComputedStyle(el) : null);
+      const gv = k => (shared ? shared.get(k) : (csCard ? csCard.getPropertyValue(k).trim() : ''));
       const pal = {
         ...basePal,
         cardBg: gv('--card') || basePal.cardBg,
@@ -27663,6 +28130,15 @@
       setView(v) { if (C10_VIZ_ORDER.includes(v)) { state.viz = v; render(); } },
       setMetricDim(d) { state.metricDim = d === 'all' ? null : d; if (state.metricDim) state.viz = 'bars'; render(); },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        state.theme = th === 'light' ? 'light' : 'dark';
+        const t = el.dataset.tier || options.tier || 'L';
+        applyTierAndThemeC(el, t, state.theme);
+        const cv = el.querySelector('canvas[data-fsp-v="ticks"]');
+        if (!cv) return;
+        state.sharedCss = sharedCss || null;
+        try { drawTicksCanvas(cv, t); } finally { state.sharedCss = null; }
+      },
       resize() { render(); },
       getState() { return { viz: state.viz, metricDim: state.metricDim, filter: { ...state.filter }, theme: state.theme }; },
       destroy() { el.removeEventListener('click', onClick); if (ro) ro.disconnect(); hidePcTip(el); }
@@ -27841,7 +28317,8 @@
       if (!w || !h) return;
       hbCv.width = w; hbCv.height = h;
       const ctx = hbCv.getContext('2d'); if (!ctx) return;
-      const col = getComputedStyle(el).getPropertyValue('--sea').trim() || '#51C4AE';
+      const shared = state.sharedCss;
+      const col = (shared ? shared.get('--sea') : getComputedStyle(el).getPropertyValue('--sea').trim()) || '#51C4AE';
       ctx.clearRect(0, 0, w, h);
       ctx.lineWidth = 1.25 * d; ctx.strokeStyle = col; ctx.lineJoin = 'round'; ctx.beginPath();
       for (let x = 0; x <= w; x++) {
@@ -27861,8 +28338,9 @@
       if (!w || !h) return;
       cv.width = w; cv.height = h;
       const ctx = cv.getContext('2d'); if (!ctx) return;
-      const cs = getComputedStyle(el);
-      const C = Object.fromEntries(['ink', 'card', 'soft', 'sea', 'amber', 'red', 'line', 'line-2', 'edge', 'wash'].map(k => [k, cs.getPropertyValue('--' + k).trim()]));
+      const shared = state.sharedCss;
+      const cs = shared ? null : getComputedStyle(el);
+      const C = Object.fromEntries(['ink', 'card', 'soft', 'sea', 'amber', 'red', 'line', 'line-2', 'edge', 'wash'].map(k => [k, shared ? shared.get('--' + k) : cs.getPropertyValue('--' + k).trim()]));
 
       const base = document.createElement('canvas'); base.width = w; base.height = h;
       const g = base.getContext('2d');
@@ -28282,6 +28760,20 @@
       },
       setView(v) { if (C12_VIZ_ORDER.includes(v)) { state.viz = v; render(); } },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        state.theme = th === 'light' ? 'light' : 'dark';
+        const t = el.dataset.tier || options.tier || 'L';
+        applyTierAndThemeC(el, t, state.theme);
+        state.sharedCss = sharedCss || null;
+        try {
+          const hbCv = el.querySelector('canvas.fsp-hb');
+          if (hbCv) drawHeartbeat(hbCv);
+          const ipclatCv = el.querySelector('canvas[data-fsp-v="ipclat"]');
+          if (ipclatCv && !ipclatCv.hidden && state.expanded) drawPlot(ipclatCv);
+        } finally {
+          state.sharedCss = null;
+        }
+      },
       selectRange,
       openNode(node) { state.node = node; render(); },
       closeDrawer() { state.node = null; render(); },
@@ -28613,9 +29105,9 @@
   }
 
   /** 读取当前生效的设计令牌色板 */
-  function readPalette(el, themeHint) {
-    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
-    const g = (k) => (cs ? cs.getPropertyValue(k).trim() : '');
+  function readPalette(el, themeHint, sharedCss) {
+    const cs = (!sharedCss && typeof getComputedStyle === 'function') ? getComputedStyle(el) : null;
+    const g = (k) => (sharedCss ? sharedCss.get(k) : (cs ? cs.getPropertyValue(k).trim() : ''));
     const isLight = detectTheme(el, themeHint) === 'light';
     return {
       isLight,
@@ -29831,7 +30323,7 @@
     /* ---------- 行内迷你火花线 (canvas.fsp-ags) ---------- */
     function drawAllRowSparks() {
       if (!st.cardEl) return;
-      const pal = readPalette(st.cardEl, st.theme);
+      const pal = readPalette(st.cardEl, st.theme, st.sharedCss);
       st.pal = pal;
       const dpr = Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
       const sparks = qa('canvas.fsp-ags', st.cardEl);
@@ -29932,7 +30424,7 @@
         if (!ctx) return;
         ctx.setTransform(g.dpr, 0, 0, g.dpr, 0, 0);
         ctx.clearRect(0, 0, g.W, g.H);
-        const p = readPalette(st.cardEl, st.theme);
+        const p = readPalette(st.cardEl, st.theme, st.sharedCss);
         if (box && box.w >= 3 && box.h >= 3) {
           ctx.fillStyle = p.mqFill;
           ctx.strokeStyle = p.mqStroke;
@@ -30058,7 +30550,7 @@
 
     function buildAgMulti(cv) {
       if (!cv || !st.cardEl) return;
-      const pal = readPalette(st.cardEl, st.theme);
+      const pal = readPalette(st.cardEl, st.theme, st.sharedCss);
       st.pal = pal;
       const rect = cv.getBoundingClientRect();
       const parentH = cv.parentElement ? cv.parentElement.clientHeight : 0;
@@ -31112,6 +31604,22 @@
         st.opts.theme = th === 'light' ? 'light' : 'dark';
         st.theme = st.opts.theme;
         render();
+      },
+      redrawTheme(th, sharedCss) {
+        if (st.destroyed) return;
+        st.opts.theme = th === 'light' ? 'light' : 'dark';
+        st.theme = st.opts.theme;
+        cardEl.classList.toggle('th-light', st.theme === 'light');
+        cardEl.classList.toggle('th-dark', st.theme !== 'light');
+        st.sharedCss = sharedCss || null;
+        try {
+          drawAllRowSparks();
+          if (st.agCanvas && !st.agCanvas.hidden && st.agCanvas._geo) {
+            paintAgMulti(st.agCanvas);
+          }
+        } finally {
+          st.sharedCss = null;
+        }
       },
       setAnim(on) {
         st.animOn = Boolean(on);

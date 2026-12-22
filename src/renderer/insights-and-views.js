@@ -11301,6 +11301,17 @@
       }
     };
 
+    const onHostThemePaletteChange = () => {
+      if (disposed) return;
+      const hasActiveView = Boolean((pageCtrl.getState().active && pageEl) || (profileActive && profileEl));
+      if (!hasActiveView || isDocumentHidden()) {
+        pendingHiddenSync = true;
+        pendingHiddenTasks.theme = true;
+        return;
+      }
+      onWindowResize();
+    };
+
     const onWindowResize = () => {
       if (disposed) return;
       layoutResizeEpoch += 1;
@@ -11418,7 +11429,7 @@
       win?.addEventListener?.('pointercancel', onSashPointerEnd, true);
       win?.addEventListener?.('resize', onWindowResize);
       win?.addEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
-      win?.addEventListener?.('ag-host-theme-palette-change', onWindowResize);
+      win?.addEventListener?.('ag-host-theme-palette-change', onHostThemePaletteChange);
       win?.addEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
       win?.addEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
       win?.addEventListener?.('ag-heatmap-threshold-change', onHeatThresholdChangeEvent);
@@ -11770,7 +11781,7 @@
         win?.removeEventListener?.('pointercancel', onSashPointerEnd, true);
         win?.removeEventListener?.('resize', onWindowResize);
         win?.removeEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
-        win?.removeEventListener?.('ag-host-theme-palette-change', onWindowResize);
+        win?.removeEventListener?.('ag-host-theme-palette-change', onHostThemePaletteChange);
         win?.removeEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
         win?.removeEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
         win?.removeEventListener?.('ag-heatmap-threshold-change', onHeatThresholdChangeEvent);

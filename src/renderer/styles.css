@@ -381,7 +381,11 @@
     }
 
     :host([data-pane-resizing="true"]) .ag-panel,
-    :host([data-pane-resizing="true"]) .ag-panel * {
+    :host([data-pane-resizing="true"]) .ag-panel *,
+    :host(.ag-theme-switching),
+    :host(.ag-theme-switching) *,
+    :host(.ag-theme-switching) *::before,
+    :host(.ag-theme-switching) *::after {
       transition: none !important;
     }
 
@@ -21667,6 +21671,7 @@
       flex-direction: column;
       font-size: 11px;
       line-height: 16px;
+      contain: layout style;
       transition: left 190ms cubic-bezier(0.22, 1, 0.36, 1), top 190ms cubic-bezier(0.22, 1, 0.36, 1), width 190ms cubic-bezier(0.22, 1, 0.36, 1), height 190ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, box-shadow 150ms ease;
     }
     .fsp-card:hover { border-color: color-mix(in srgb, var(--fsp-fg) 22%, transparent); }

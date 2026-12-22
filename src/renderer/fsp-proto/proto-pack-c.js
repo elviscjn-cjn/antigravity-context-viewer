@@ -1214,8 +1214,9 @@
   }
 
   function c07PaletteOf(cardEl, theme) {
-    const cs = getComputedStyle(cardEl);
-    const g = k => cs.getPropertyValue(k).trim();
+    const sharedCss = arguments.length >= 3 ? arguments[2] : null;
+    const cs = sharedCss ? null : getComputedStyle(cardEl);
+    const g = k => (sharedCss ? sharedCss.get(k) : cs.getPropertyValue(k).trim());
     const isLight = theme === 'light';
     const rawCard = g('--card');
     const usableColor = s => Boolean(s) && !/var\(|color-mix\(/i.test(s);
@@ -1224,15 +1225,14 @@
       let cur = startEl;
       for (let hops = 0; cur && hops < 6; hops++) {
         try {
-          const bg = (cur === startEl ? cs : getComputedStyle(cur)).backgroundColor;
+          const bg = (cur === startEl && cs ? cs : getComputedStyle(cur)).backgroundColor;
           if (!isTransparentBg(bg) && usableColor(bg)) return bg;
         } catch { }
         cur = cur.parentElement;
       }
       return '';
     };
-    const computedBg = findComputedCardBg(cardEl);
-    const cardBg = usableColor(rawCard) ? rawCard : (computedBg || (isLight ? '#FCFCFD' : '#151517'));
+    const cardBg = usableColor(rawCard) ? rawCard : (findComputedCardBg(cardEl) || (isLight ? '#FCFCFD' : '#151517'));
     const catCol = {}, catTint = {}, catSubTint = {}, catBorder = {};
     C07_CATS.forEach(c => {
       const col = g('--k-' + c.key.toLowerCase()) || '#6F7C91';

@@ -2046,13 +2046,38 @@ function createUsageBillingCenter(deps) {
       if (!path.some(n => n?.classList?.contains?.('dd') && root.contains(n))) closeMenus();
     };
     doc.addEventListener('pointerdown', outside, true);
-    const onThemePaletteChange = () => {
+    let dirtyThemePaint = false;
+    let themePaintRaf = 0;
+    const isBillingHostVisible = () => {
+      if (!host || !host.isConnected) return false;
+      if (host.hidden || host.style?.display === 'none') return false;
+      if (host.closest?.('[hidden]')) return false;
+      if (typeof host.clientWidth === 'number' && typeof host.clientHeight === 'number' && host.clientWidth === 0 && host.clientHeight === 0) {
+        return false;
+      }
+      return true;
+    };
+    const onThemePaletteChange = (ev) => {
       if (disposed || !host.isConnected) return;
       const surface = host.closest?.('[data-panel-tone],[data-theme],[data-ag-page-theme]');
       const tone = surface?.getAttribute?.('data-panel-tone') || surface?.getAttribute?.('data-ag-page-theme')
         || surface?.getAttribute?.('data-theme');
       const light = tone ? tone === 'light' : options.light?.();
       root.classList.toggle('light', !!light);
+      if (!isBillingHostVisible()) {
+        dirtyThemePaint = true;
+        return;
+      }
+      dirtyThemePaint = false;
+      if (ev?.detail?.deferHeavy) {
+        if (!themePaintRaf) {
+          themePaintRaf = rafSchedule(() => {
+            themePaintRaf = 0;
+            if (!disposed && isBillingHostVisible()) paints.forEach(p => p(true));
+          });
+        }
+        return;
+      }
       paints.forEach(p => p(true));
     };
     const winRef = doc.defaultView || (typeof window !== 'undefined' ? window : null);
@@ -2063,6 +2088,7 @@ function createUsageBillingCenter(deps) {
       resizeRaf = rafSchedule(() => {
         resizeRaf = 0;
         if (disposed || !host.clientWidth) return;
+        dirtyThemePaint = false;
         placeThumbs();
         paints.forEach(p => p(true));
       });
@@ -2072,6 +2098,8 @@ function createUsageBillingCenter(deps) {
       disposed = true;
       rafCancel(resizeRaf);
       resizeRaf = 0;
+      rafCancel(themePaintRaf);
+      themePaintRaf = 0;
       paints.forEach(p => p?.cancel?.());
       quotaLedgerCache.clear();
       clearInterval(timer);
