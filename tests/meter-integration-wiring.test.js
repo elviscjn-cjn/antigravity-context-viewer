@@ -708,10 +708,11 @@ test('菜单行三态主题：浅色 · 跟随系统 · 深色；跟随系统直
   assert.match(main, /onSelect: \(mode\) => runMenuThemeSceneTransition\(mode\),/);
   assert.match(main, /onDragProgress: \(p, mode\) => previewMenuThemeWash\(p, mode\),/);
   assert.match(main, /return setPluginThemeMode\(mode, \{ persist: true, syncHost: true, hostFollowSystem: mode === 'auto', source: 'menubar' \}\);/);
-  // 连续渐变：不再用会冻结整页的 View Transition；滑动开始即写宿主，宿主换完的同一帧插件再换，罩层随之淡出
+  // 宿主同步原子换肤：不再用 View Transition 冻结整页，点击切换零灰雾罩层（仅拖动保留预览罩层）；
+  // t=0ms 内存预热令牌并立即下发单飞宿主 RPC，宿主翻色同一微任务（或 320ms 有界兜底）再一次性原子提交全插件表面。
   assert.ok(!main.includes('document.startViewTransition('), '菜单行换肤不得再用 View Transition 冻结整页');
-  // 罩层用合成线程动画（宿主换肤卡住主线程时也不掉帧），罩层到最深时才换主题，宿主换完再淡出
-  assert.ok(main.includes("const ramp = wash.animate([{ opacity: startOpacity }, { opacity: THEME_WASH_PEAK }]"));
+  assert.ok(main.includes('prewarmTargetThemeTokensInMemory?.(targetEff)'), '点击换肤 t=0ms 应仅内存预热目标极性令牌');
+  assert.ok(main.includes('commitPluginThemeAtomically({ targetMode: mode, targetEff })'), '宿主翻色后应执行单次原子提交');
   assert.match(main, /const hostFlipPromise = waitHostFlip\(\);[\s\S]{0,180}const applyTask = Promise\.resolve\(\)\s*\.then\(\(\) => applyMenuThemeMode\(mode\)\)[\s\S]{0,420}await hostFlipPromise;/);
   // 跟随系统不先还原接管前模式（否则宿主连换两次主题）
   assert.ok(colors.includes("if (opts.hostFollowSystem !== true && lastAppliedHostThemeMode && currentHostMode === lastAppliedHostThemeMode"));

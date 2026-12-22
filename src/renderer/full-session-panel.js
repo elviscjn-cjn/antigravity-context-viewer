@@ -14775,6 +14775,47 @@
      * - Single root CSS snapshot shared across all 12 cards (0 per-card getComputedStyle thrashing)
      * - Visible-viewport cards redraw immediately; offscreen cards defer via IntersectionObserver + yielded idle slices
      */
+    function classifyVisibleAndOffscreenCards(activeIds) {
+      const panelEl = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
+      let vpTop = 0;
+      let vpBottom = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 900;
+      if (panelEl && typeof panelEl.getBoundingClientRect === 'function') {
+        const pr = panelEl.getBoundingClientRect();
+        if (pr && pr.height > 0) {
+          vpTop = pr.top;
+          vpBottom = pr.bottom;
+        }
+      }
+      const visibleIds = [];
+      const offscreenIds = [];
+      for (let i = 0; i < activeIds.length; i++) {
+        const id = activeIds[i];
+        const elCard = st.cardEls[id];
+        let isVis = true;
+        if (typeof elCard.getBoundingClientRect === 'function') {
+          const rc = elCard.getBoundingClientRect();
+          if (rc && rc.height > 0) {
+            isVis = rc.bottom >= (vpTop - 40) && rc.top <= (vpBottom + 40);
+          }
+        }
+        if (isVis) visibleIds.push(id);
+        else offscreenIds.push(id);
+      }
+      return { visibleIds, offscreenIds };
+    }
+
+    function captureVisibleCardIds() {
+      if (!st.mounted || st.disposed || !isFspRootVisibleNow()) return null;
+      const activeIds = [];
+      for (const [id, elCard] of Object.entries(st.cardEls)) {
+        if (!elCard || elCard.style.display === 'none') continue;
+        activeIds.push(id);
+      }
+      if (!activeIds.length) return null;
+      const { visibleIds } = classifyVisibleAndOffscreenCards(activeIds);
+      return visibleIds;
+    }
+
     function refreshThemeOnly(detail = {}) {
       const sig = typeof detail?.tokenSig === 'string' ? detail.tokenSig : '';
       if (!detail?.force && sig && sig === st.lastThemeRefreshSig && !st.dirtyThemePending) {
@@ -14806,37 +14847,28 @@
       const light = Boolean(isLightTheme());
       const themeStr = light ? 'light' : 'dark';
 
-      // Phase A (PURE READ — before any class mutations so 0 forced synchronous layout/style recalcs occur!):
-      // Classify active cards into visible vs offscreen using current clean layout geometry.
+      // Phase A (PURE READ): reuse pre-captured visibleCardIds when provided (0 post-write forced layouts!),
+      // otherwise classify active cards into visible vs offscreen using clean layout geometry.
       const activeIds = [];
       for (const [id, elCard] of Object.entries(st.cardEls)) {
         if (!elCard || elCard.style.display === 'none') continue;
         activeIds.push(id);
       }
-      const panelEl = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
-      let vpTop = 0;
-      let vpBottom = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 900;
-      if (panelEl && typeof panelEl.getBoundingClientRect === 'function') {
-        const pr = panelEl.getBoundingClientRect();
-        if (pr && pr.height > 0) {
-          vpTop = pr.top;
-          vpBottom = pr.bottom;
+      let visibleIds;
+      let offscreenIds;
+      if (Array.isArray(detail?.visibleCardIds) && detail.visibleCardIds.length > 0) {
+        const visSet = new Set(detail.visibleCardIds);
+        visibleIds = [];
+        offscreenIds = [];
+        for (let i = 0; i < activeIds.length; i++) {
+          const id = activeIds[i];
+          if (visSet.has(id)) visibleIds.push(id);
+          else offscreenIds.push(id);
         }
-      }
-      const visibleIds = [];
-      const offscreenIds = [];
-      for (let i = 0; i < activeIds.length; i++) {
-        const id = activeIds[i];
-        const elCard = st.cardEls[id];
-        let isVis = true;
-        if (typeof elCard.getBoundingClientRect === 'function') {
-          const rc = elCard.getBoundingClientRect();
-          if (rc && rc.height > 0) {
-            isVis = rc.bottom >= (vpTop - 40) && rc.top <= (vpBottom + 40);
-          }
-        }
-        if (isVis) visibleIds.push(id);
-        else offscreenIds.push(id);
+      } else {
+        const split = classifyVisibleAndOffscreenCards(activeIds);
+        visibleIds = split.visibleIds;
+        offscreenIds = split.offscreenIds;
       }
 
       // Phase B (BATCH WRITE): flip polarity classes together; build shared CSS snapshot
@@ -14985,6 +15017,7 @@
       scheduleLightLayout,
       refreshI18nAndTheme,
       refreshThemeOnly,
+      captureVisibleCardIds,
       getLastThemeRefreshSig: () => st.lastThemeRefreshSig,
       getThemePerfStats: () => ({ ...st.themePerfStats, dirtyOffscreenCount: st.themeCardDirtyMap.size }),
       getPalette,

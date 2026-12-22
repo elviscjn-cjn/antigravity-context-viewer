@@ -1,12 +1,14 @@
 'use strict';
 /**
- * PR #454 / Issue #449 — Sub-0.3s Theme Switch, Single-Flight Latest-Wins RPC,
- * Zero-Lag Floating Bars, Focus-Visible Ring Guard & Blink Containment E2E Suite
+ * PR #454 / Issue #449 — Host-Synchronized Atomic Commit, True Single-Flight RPC Serialization,
+ * Anti-Inversion Rapid-Reversal Guard, Zero-Muddy-Wash Clicks, Context Summary Light Contrast,
+ * Focus-Visible Ring Guard & Blink Containment E2E Suite
  *
  * Tests real production modules (lib/local-api.js, src/renderer/colors.js,
  * src/renderer/main.js runMenuThemeSceneTransition + session-tabs CSS,
  * src/renderer/theme-tri-switch.js, src/renderer/sidebar-status.js,
- * src/renderer/full-session-panel.js, src/renderer/styles.css) in real headless Chromium.
+ * src/renderer/full-session-panel.js, src/renderer/insights-and-views.js,
+ * src/renderer/styles.css) in real headless Chromium.
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +22,7 @@ const localApi = require('../lib/local-api');
 
 const ROOT = path.join(__dirname, '..');
 
-test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x concurrent calls to <=2 RPCs (1 when final == first) with maxConcurrent === 1', async () => {
+test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x concurrent calls to <=2 RPCs (1 when final == first), serializes slow 450ms RPCs & normalizes origin lanes with maxConcurrent === 1', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-sf-local-api-'));
   const cfgPath = path.join(tmpDir, 'config.json');
   fs.writeFileSync(cfgPath, JSON.stringify({ userSettings: { themeMode: 'THEME_MODE_DARK' } }), 'utf8');
@@ -29,13 +31,14 @@ test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x 
     localApi.resetHostThemeCacheForTest();
     let active = 0;
     let maxConcurrent = 0;
+    let rpcDelay = 45;
     const rpcLog = [];
     const mockRpc = async (_method, body) => {
       active += 1;
       if (active > maxConcurrent) maxConcurrent = active;
       const modeVal = body?.userConfig?.userSettings?.themeMode;
       rpcLog.push(modeVal);
-      await new Promise((r) => setTimeout(r, 45));
+      await new Promise((r) => setTimeout(r, rpcDelay));
       fs.writeFileSync(cfgPath, JSON.stringify({ userSettings: { themeMode: modeVal } }), 'utf8');
       active -= 1;
       return { ok: true };
@@ -84,12 +87,29 @@ test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x 
     assert.notEqual(nextResult, 'DEADLOCK', 'Pending queued write must never deadlock when in-flight throws');
     assert.equal(nextResult.ok, true, 'Pending queued write must execute and succeed after in-flight throw');
     assert.equal(nextResult.mode, 'dark');
+
+    // Burst D: Slow 450ms RPC + normalized trailing-slash origin share ONE single-flight lane (maxConcurrent === 1)
+    rpcLog.length = 0;
+    maxConcurrent = 0;
+    rpcDelay = 450;
+    const pSlow1 = localApi.writeHostThemeMode('light', { origin: 'http://127.0.0.1:42001', configPath: cfgPath, _callRpc: mockRpc });
+    await new Promise((r) => setTimeout(r, 40));
+    const pSlow2 = localApi.writeHostThemeMode('dark', { origin: 'http://127.0.0.1:42001/', configPath: cfgPath, _callRpc: mockRpc });
+    const pSlow3 = localApi.writeHostThemeMode('dark', { origin: 'http://127.0.0.1:42001', configPath: cfgPath, _callRpc: mockRpc });
+    const [s1, s2, s3] = await Promise.all([pSlow1, pSlow2, pSlow3]);
+    assert.equal(maxConcurrent, 1, `Slow 450ms RPCs across slash-variant origins must stay serialized (maxConcurrent=${maxConcurrent})`);
+    assert.deepEqual(rpcLog, ['THEME_MODE_LIGHT', 'THEME_MODE_DARK']);
+    assert.equal(s1.ok, true);
+    assert.equal(s2.ok, true);
+    assert.equal(s3.ok, true);
+    assert.equal(s2.mode, 'dark');
+    assert.equal(s3.mode, 'dark');
   } finally {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
   }
 });
 
-test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500ms), zero-lag floating bars, zero mouse focus ring, 10x spam-click stability, hung-RPC watchdog & Blink containment', { timeout: 120000 }, async (t) => {
+test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0 muddy wash, <=35ms flip delta), Anti-Inversion Rapid Reversal, Slow 550ms Single-Flight, 10x Spam Stability, Context Summary Light Contrast & Blink Containment', { timeout: 150000 }, async (t) => {
   const browser = findBrowserExecutable().path;
   if (!browser) {
     t.skip('No local Chromium/Edge executable available');
@@ -107,6 +127,7 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   const sidebarStatusSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'sidebar-status.js'), 'utf8');
   const statusPillSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'status-pill.js'), 'utf8');
   const hstripSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'hstrip-nav.js'), 'utf8');
+  const insightsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'insights-and-views.js'), 'utf8');
   const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8').replace('/* @INSERT_PANEL_LOCALES */ {}', '{}');
   const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
@@ -155,7 +176,8 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
       '/tri.js': triSrc,
       '/hstrip.js': hstripSrc,
       '/status-pill.js': statusPillSrc,
-      '/sidebar-status.js': sidebarStatusSrc
+      '/sidebar-status.js': sidebarStatusSrc,
+      '/insights.js': insightsSrc
     };
     if (map[req.url]) {
       res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
@@ -199,6 +221,7 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   <script src="/sidebar-status.js"></script>
   <script src="/fsp.js"></script>
   <script src="/tri.js"></script>
+  <script src="/insights.js"></script>
 </body>
 </html>`);
   });
@@ -235,13 +258,12 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   await cdp.send('Runtime.enable');
   await waitForPageReady(
     cdp,
-    'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel) && Boolean(window.AGThemeTriSwitch) && Boolean(window.AGSidebarStatus)',
+    'document.body?.dataset.fixture === "ready" && Boolean(window.__AGFullSessionPanel) && Boolean(window.AGThemeTriSwitch) && Boolean(window.AGSidebarStatus) && Boolean(window.AGInsightsAndViews)',
     25000
   );
 
   // Bootstrap real production runtime inside the Chromium page
   const boot = await cdp.evaluate(`(async () => {
-    // Instrument MutationObserver to detect ANY leaked observers
     const OrigMO = window.MutationObserver;
     let liveMoCount = 0;
     window.MutationObserver = function InstrumentedMutationObserver(cb) {
@@ -285,7 +307,6 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     const syncHostTypographyCssVars = () => {};
     const syncSessionStatusPill = () => {};
 
-    // Seed sidebar statuses so "待我处理 4" renders visibly
     window.AGStatusPill?.ensureStatusPillStyles?.(document);
     const sbMem = new Map();
     const sbStorage = {
@@ -339,19 +360,6 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
       }
     };
 
-    const applyHostDomTheme = (targetMode, modeKind = 'attr+sheet') => {
-      const p = HOST_PRESETS[targetMode] || HOST_PRESETS.dark;
-      const sheet = document.getElementById('host-theme-sheet');
-      sheet.textContent = ':root{--background:' + p.bg + ';--foreground:' + p.fg + ';--sidebar:' + p.sidebar + ';--card:' + p.card + ';--border:' + p.border + ';--primary:' + p.primary + ';}html,body{margin:0;padding:0;background:var(--background);color:var(--foreground);font:13px/1.4 system-ui,sans-serif;}#topbar-slot{display:flex;align-items:center;height:36px;padding:0 12px;background:var(--sidebar);}#layout{display:flex;height:824px;width:1280px;}#sidebar{width:260px;flex:none;background:var(--sidebar);padding:8px;box-sizing:border-box;overflow:auto;}#main-col{flex:1;position:relative;display:flex;flex-direction:column;min-width:0;}#host-wrap{flex:1;overflow:auto;position:relative;padding-top:40px;box-sizing:border-box;}';
-      if (modeKind === 'head-only') {
-        // Simulate host that ONLY updates <head> <style> without mutating html/body data-theme/class!
-        document.documentElement.removeAttribute('data-theme');
-        document.body.removeAttribute('data-theme');
-      } else {
-        document.documentElement.setAttribute('data-theme', p.mode);
-      }
-    };
-
     window.__sim = {
       rpcDelayMs: 45,
       domFlipDelayMs: 10,
@@ -359,8 +367,25 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
       hangRpc: false,
       stockEmptySeeds: false,
       rpcCalls: [],
+      hostFlipLog: [],
+      lastHostFlipAt: 0,
       activeRpc: 0,
       maxConcurrentRpc: 0
+    };
+
+    const applyHostDomTheme = (targetMode, modeKind = 'attr+sheet') => {
+      const p = HOST_PRESETS[targetMode] || HOST_PRESETS.dark;
+      const sheet = document.getElementById('host-theme-sheet');
+      sheet.textContent = ':root{--background:' + p.bg + ';--foreground:' + p.fg + ';--sidebar:' + p.sidebar + ';--card:' + p.card + ';--border:' + p.border + ';--primary:' + p.primary + ';}html,body{margin:0;padding:0;background:var(--background);color:var(--foreground);font:13px/1.4 system-ui,sans-serif;}#topbar-slot{display:flex;align-items:center;height:36px;padding:0 12px;background:var(--sidebar);}#layout{display:flex;height:824px;width:1280px;}#sidebar{width:260px;flex:none;background:var(--sidebar);padding:8px;box-sizing:border-box;overflow:auto;}#main-col{flex:1;position:relative;display:flex;flex-direction:column;min-width:0;}#host-wrap{flex:1;overflow:auto;position:relative;padding-top:40px;box-sizing:border-box;}';
+      if (modeKind === 'head-only') {
+        document.documentElement.removeAttribute('data-theme');
+        document.body.removeAttribute('data-theme');
+      } else {
+        document.documentElement.setAttribute('data-theme', p.mode);
+      }
+      const flipAt = performance.now();
+      window.__sim.lastHostFlipAt = flipAt;
+      window.__sim.hostFlipLog.push({ mode: p.mode, at: flipAt });
     };
 
     const emptySeedBag = () => ({
@@ -383,7 +408,11 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
             const fm = window.__sim.flipMode;
             const autoTarget = window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark';
             const target = req.mode === 'auto' ? autoTarget : req.mode;
-            setTimeout(() => applyHostDomTheme(target, fm), window.__sim.domFlipDelayMs);
+            if (window.__sim.domFlipDelayMs <= 0) {
+              applyHostDomTheme(target, fm);
+            } else {
+              setTimeout(() => applyHostDomTheme(target, fm), window.__sim.domFlipDelayMs);
+            }
           }
           return window.__sim.stockEmptySeeds
             ? { ok: true, mode: req.mode, seedsLight: emptySeedBag(), seedsDark: emptySeedBag(), accentLight: null, accentDark: null }
@@ -409,7 +438,6 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
       }
     };
 
-    // Pre-seed L1/L2 cache with both dark & light presets (normal warm app state)
     window.__AGHostThemeConfig = {
       seedsDark: HOST_PRESETS.dark.seeds,
       seedsLight: HOST_PRESETS.light.seeds,
@@ -439,16 +467,34 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     applyTheme();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
+    const parseColorRgb = (cssStr) => {
+      const s = String(cssStr || '').trim();
+      const srgbM = s.match(/^color\\(\\s*srgb\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)(?:\\s*\\/\\s*([\\d.]+%?))?\\s*\\)$/i);
+      if (srgbM) {
+        return [Number(srgbM[1]) * 255, Number(srgbM[2]) * 255, Number(srgbM[3]) * 255];
+      }
+      const rgb = window.AGThemeTriSwitch?.parseColor?.(s);
+      return (rgb && rgb.length >= 3) ? [Number(rgb[0]), Number(rgb[1]), Number(rgb[2])] : null;
+    };
     const parseRgbLum = (cssStr) => {
-      const rgb = window.AGThemeTriSwitch?.parseColor?.(String(cssStr || ''));
-      if (!rgb || rgb.length < 3) return -1;
+      const rgb = parseColorRgb(cssStr);
+      if (!rgb) return -1;
       const ch = (v) => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
       return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2]);
+    };
+    const contrastRatioCss = (fgCss, bgCss) => {
+      const l1 = parseRgbLum(fgCss);
+      const l2 = parseRgbLum(bgCss);
+      if (l1 < 0 || l2 < 0) return -1;
+      const hi = Math.max(l1, l2);
+      const lo = Math.min(l1, l2);
+      return (hi + 0.05) / (lo + 0.05);
     };
 
     window.__e2e = {
       host, shadow, hostWrap, sessionTabsHostEl, sidebarStatusCtrl, fullSessionPanelCtrl, menuBarThemeSwitch,
       parseRgbLum,
+      contrastRatioCss,
       getSwitchCoords: () => {
         const track = menuBarThemeSwitch.host.shadowRoot.querySelector('.track');
         const r = track.getBoundingClientRect();
@@ -469,11 +515,13 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
         const trackBoxShadow = track ? getComputedStyle(track).boxShadow : '';
         return {
           hostTheme: host.getAttribute('data-theme'),
+          hostAccent: host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase(),
           fspRootLight: fspRoot?.classList.contains('th-light') || false,
           fspRootDark: fspRoot?.classList.contains('th-dark') || false,
           allCardsLight: cards.length >= 10 && cards.every((c) => c.classList.contains('th-light') && !c.classList.contains('th-dark')),
           allCardsDark: cards.length >= 10 && cards.every((c) => c.classList.contains('th-dark') && !c.classList.contains('th-light')),
           cardCount: cards.length,
+          fspRefreshCalls: fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls,
           sessionTabsTheme: sessionTabsHostEl.getAttribute('data-theme'),
           sessionTabsVarBg: sessionTabsHostEl.style.getPropertyValue('--om-st-bg'),
           sessionTabsComputedBg: tabList ? getComputedStyle(tabList).backgroundColor : '',
@@ -490,6 +538,7 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
           hasWash: Boolean(document.querySelector('[data-ag-theme-wash]')),
           isTransitioningAttr: document.documentElement.hasAttribute('data-ag-theme-transitioning'),
           isThemeTransitionActive: Boolean(isThemeTransitionActive),
+          atomicHoldActive: Boolean(atomicHostSyncHold),
           inFlightHostThemeWriteCount,
           activeHostFlipObserverCount,
           liveMoCount: window.__getLiveMoCount(),
@@ -502,12 +551,14 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
         const t0 = performance.now();
         while (performance.now() - t0 < timeoutMs) {
           if (predFn()) return performance.now() - t0;
-          await new Promise((r) => setTimeout(r, 8));
+          await new Promise((r) => setTimeout(r, 4));
         }
         return -1;
       },
       resetSim: () => {
         window.__sim.rpcCalls.length = 0;
+        window.__sim.hostFlipLog.length = 0;
+        window.__sim.lastHostFlipAt = 0;
         window.__sim.activeRpc = 0;
         window.__sim.maxConcurrentRpc = 0;
         window.__sim.hangRpc = false;
@@ -563,6 +614,9 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
         });
       },
       setDarkInstant: () => {
+        cancelActiveHostFlip();
+        clearThemeTransitionWatchdog();
+        resetHostThemeRpcQueueForTest();
         applyHostDomTheme('dark', 'attr+sheet');
         currentThemeMode = 'dark';
         applyTheme();
@@ -584,77 +638,130 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
   };
 
-  // === 1. Optimistic visible plugin UI flip <=60ms (BEFORE Electron host flips at 85ms) + Zero mouse focus ring + Settle <=300ms ===
+  // === 1. Zero Plugin-Ahead Tear + Host-Synchronized Atomic Commit (rpc=60ms, domFlip=80ms -> host flips ~140ms) + 0 Muddy Wash + 0 Focus Ring ===
   await cdp.evaluate(`(() => {
     window.__e2e.resetSim();
-    window.__sim.rpcDelayMs = 65;
-    window.__sim.domFlipDelayMs = 20; // host flips at ~85ms
+    window.__sim.rpcDelayMs = 60;
+    window.__sim.domFlipDelayMs = 80; // host flips at ~140ms
     window.__sim.flipMode = 'attr+sheet';
-    window.__lastSelectT0 = 0;
-    window.__flipResult = null;
-    window.__settleResult = null;
-    const origRun = window.__e2e.menuBarThemeSwitch.host.shadowRoot.querySelector('.track');
-    origRun.addEventListener('pointerup', () => {
-      const t0 = performance.now();
-      const pollFlip = () => {
+    window.__stage1 = {
+      beforeRefreshCalls: window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls,
+      paletteEvents: 0,
+      innerHtmlSets: 0,
+      preFlipSnap: null,
+      commitAt: -1,
+      commitSnap: null,
+      settleElapsedMs: -1,
+      settleSnap: null
+    };
+    window.__stage1OnPalette = () => {
+      window.__stage1.paletteEvents += 1;
+      window.__stage1.paletteAt = performance.now();
+      // Measure exact post-commit completion on the same turn microtask (0 Windows setTimeout 15.6ms jitter)
+      queueMicrotask(() => {
+        if (window.__stage1.commitAt >= 0) return;
+        const tPreSnap = performance.now();
         const s = window.__e2e.snapshotUi();
+        const tPostSnap = performance.now();
+        const delta = s.fspRefreshCalls - window.__stage1.beforeRefreshCalls;
         if (s.hostTheme === 'light'
           && s.fspRootLight
           && s.allCardsLight
           && s.sessionTabsTheme === 'light'
           && s.sessionTabsComputedLum > 0.7
           && s.sidebarFilterTheme === 'light'
-          && s.sliderMode === 'light'
-          && s.sliderEff === 'light') {
-          window.__flipResult = { flipElapsedMs: performance.now() - t0, snapAtFlip: s };
-          const pollSettle = () => {
-            const s2 = window.__e2e.snapshotUi();
-            if (!s2.hasWash && !s2.isThemeTransitionActive && !s2.isTransitioningAttr && !s2.sliderState.animating && !s2.sliderState.thumbAnimating) {
-              window.__settleResult = { settleElapsedMs: performance.now() - t0, snapAtSettle: s2 };
-              return;
-            }
-            if (performance.now() - t0 < 1500) setTimeout(pollSettle, 8);
-          };
-          pollSettle();
+          && s.hostAccent === '#3274f6'
+          && delta >= 1) {
+          window.__stage1.commitAt = tPreSnap;
+          window.__stage1.snapCostMs = tPostSnap - tPreSnap;
+          window.__stage1.commitSnap = s;
+        }
+      });
+    };
+    window.addEventListener('ag-host-theme-palette-change', window.__stage1OnPalette);
+    const track = window.__e2e.menuBarThemeSwitch.host.shadowRoot.querySelector('.track');
+    track.addEventListener('pointerup', () => {
+      const t0 = performance.now();
+      window.__stage1.t0 = t0;
+      setTimeout(() => {
+        window.__stage1.preFlipSnap = window.__e2e.snapshotUi();
+      }, 40);
+      const pollSettle = () => {
+        const s2 = window.__e2e.snapshotUi();
+        if (window.__stage1.commitAt >= 0
+          && !s2.hasWash
+          && !s2.isThemeTransitionActive
+          && !s2.isTransitioningAttr
+          && !s2.sliderState.animating
+          && !s2.sliderState.thumbAnimating) {
+          window.__stage1.settleElapsedMs = performance.now() - t0;
+          window.__stage1.settleSnap = s2;
           return;
         }
-        if (performance.now() - t0 < 1000) setTimeout(pollFlip, 4);
+        if (performance.now() - t0 < 1500) setTimeout(pollSettle, 8);
       };
-      queueMicrotask(pollFlip);
+      setTimeout(pollSettle, 150);
     }, { once: true });
   })()`);
   await mouseClick(coords.lightX, coords.cy);
-  const optRes = await cdp.evaluate(`(async () => {
-    await window.__e2e.waitUntil(() => Boolean(window.__settleResult), 1600);
+  const atomicRes = await cdp.evaluate(`(async () => {
+    await window.__e2e.waitUntil(() => window.__stage1.settleElapsedMs >= 0, 1800);
+    await new Promise((r) => setTimeout(r, 120));
+    window.removeEventListener('ag-host-theme-palette-change', window.__stage1OnPalette);
+    const finalSnap = window.__e2e.snapshotUi();
     return {
-      tFlip: window.__flipResult ? window.__flipResult.flipElapsedMs : -1,
-      flipElapsedMs: window.__flipResult ? window.__flipResult.flipElapsedMs : 9999,
-      snapAtFlip: window.__flipResult ? window.__flipResult.snapAtFlip : window.__e2e.snapshotUi(),
-      tSettle: window.__settleResult ? window.__settleResult.settleElapsedMs : -1,
-      settleElapsedMs: window.__settleResult ? window.__settleResult.settleElapsedMs : 9999,
-      snapAtSettle: window.__settleResult ? window.__settleResult.snapAtSettle : window.__e2e.snapshotUi()
+      preFlipSnap: window.__stage1.preFlipSnap,
+      hostFlipAt: window.__sim.lastHostFlipAt,
+      paletteAt: window.__stage1.paletteAt || -1,
+      commitAt: window.__stage1.commitAt,
+      paletteDeltaMs: (window.__stage1.paletteAt > 0 && window.__sim.lastHostFlipAt > 0)
+        ? (window.__stage1.paletteAt - window.__sim.lastHostFlipAt) : 9999,
+      snapCostMs: window.__stage1.snapCostMs || -1,
+      commitDeltaAfterHostFlipMs: (window.__stage1.commitAt > 0 && window.__sim.lastHostFlipAt > 0)
+        ? (window.__stage1.commitAt - window.__sim.lastHostFlipAt) : 9999,
+      totalToCommitMs: window.__stage1.commitAt > 0 ? (window.__stage1.commitAt - window.__stage1.t0) : 9999,
+      settleElapsedMs: window.__stage1.settleElapsedMs,
+      commitSnap: window.__stage1.commitSnap,
+      settleSnap: window.__stage1.settleSnap,
+      finalFspRefreshDelta: finalSnap.fspRefreshCalls - window.__stage1.beforeRefreshCalls,
+      paletteEvents: window.__stage1.paletteEvents
     };
   })()`);
 
-  console.log('[E2E-OPTIMISTIC]', JSON.stringify({
-    flipElapsedMs: Number(optRes.flipElapsedMs.toFixed(1)),
-    settleElapsedMs: Number(optRes.settleElapsedMs.toFixed(1)),
-    hostDocAtFlip: optRes.snapAtFlip.hostDocTheme,
-    sessionTabsLumAtFlip: Number(optRes.snapAtFlip.sessionTabsComputedLum.toFixed(3)),
-    attentionColorAtFlip: optRes.snapAtFlip.attentionColor,
-    hasFocusRingOnMouseClick: optRes.snapAtFlip.hasFocusRing,
-    hasFocusRingAtSettle: optRes.snapAtSettle.hasFocusRing
+  console.log('[E2E-ATOMIC-SYNC]', JSON.stringify({
+    preFlipPlugin: atomicRes.preFlipSnap?.hostTheme,
+    preFlipHost: atomicRes.preFlipSnap?.hostDocTheme,
+    preFlipWash: atomicRes.preFlipSnap?.hasWash,
+    preFlipSlider: atomicRes.preFlipSnap?.sliderMode,
+    commitDeltaAfterHostFlipMs: Number(atomicRes.commitDeltaAfterHostFlipMs.toFixed(1)),
+    paletteDeltaMs: Number(atomicRes.paletteDeltaMs.toFixed(1)),
+    snapCostMs: Number(atomicRes.snapCostMs.toFixed(1)),
+    totalToCommitMs: Number(atomicRes.totalToCommitMs.toFixed(1)),
+    settleElapsedMs: Number(atomicRes.settleElapsedMs.toFixed(1)),
+    fspRefreshDelta: atomicRes.finalFspRefreshDelta,
+    paletteEvents: atomicRes.paletteEvents,
+    attentionColorAtCommit: atomicRes.commitSnap?.attentionColor
   }));
-  assert.ok(optRes.tFlip >= 0 && optRes.flipElapsedMs <= 60, `Visible plugin UI flip must complete <=60ms (got ${optRes.flipElapsedMs.toFixed(1)}ms)`);
-  assert.equal(optRes.snapAtFlip.hostDocTheme, 'dark', 'Optimistic flip must happen BEFORE Electron host flips DOM');
-  assert.equal(optRes.snapAtFlip.allCardsLight, true, 'All 12 FSP cards must flip light optimistically at t<=60ms');
-  assert.equal(optRes.snapAtFlip.sessionTabsTheme, 'light');
-  assert.ok(optRes.snapAtFlip.sessionTabsComputedLum > 0.7, `Session tabs bg must already be light at flip (lum=${optRes.snapAtFlip.sessionTabsComputedLum})`);
-  assert.equal(optRes.snapAtFlip.sidebarFilterTheme, 'light', 'Sidebar status filter bar must flip light at t<=60ms');
-  assert.equal(optRes.snapAtFlip.attentionColor, 'rgb(185, 28, 28)', 'Attention chip text must flip immediately to light-mode #b91c1c');
-  assert.equal(optRes.snapAtFlip.hasFocusRing, false, 'Mouse click on topbar slider must NOT show purple/magenta focus ring');
-  assert.equal(optRes.snapAtSettle.hasFocusRing, false, 'Mouse click must leave 0 focus ring after settle');
-  assert.ok(optRes.tSettle >= 0 && optRes.settleElapsedMs <= 300, `End-to-end theme switch settle with 85ms host flip must be <=300ms (got ${optRes.settleElapsedMs.toFixed(1)}ms)`);
+  assert.ok(atomicRes.preFlipSnap, 'Must capture t=40ms pre-host-flip snapshot');
+  assert.equal(atomicRes.preFlipSnap.hostDocTheme, 'dark', 'Host DOM must still be dark at t=40ms (before 140ms flip)');
+  assert.equal(atomicRes.preFlipSnap.hostTheme, 'dark', 'ZERO plugin-ahead tearing: plugin host must stay dark before host flips');
+  assert.equal(atomicRes.preFlipSnap.allCardsDark, true, 'ZERO plugin-ahead tearing: all 12 FSP cards must stay dark before host flips');
+  assert.equal(atomicRes.preFlipSnap.sessionTabsTheme, 'dark', 'ZERO plugin-ahead tearing: floating session tabs must stay dark before host flips');
+  assert.equal(atomicRes.preFlipSnap.sidebarFilterTheme, 'dark', 'ZERO plugin-ahead tearing: sidebar status filter bar must stay dark before host flips');
+  assert.equal(atomicRes.preFlipSnap.hasWash, false, 'ZERO muddy grey wash overlay during click switch');
+  assert.equal(atomicRes.preFlipSnap.sliderMode, 'light', 'Topbar slider must already respond at t=0ms');
+  assert.equal(atomicRes.preFlipSnap.hasFocusRing, false, 'Mouse click must NOT show focus ring');
+  assert.ok(
+    atomicRes.commitDeltaAfterHostFlipMs >= -2 && atomicRes.commitDeltaAfterHostFlipMs <= 35,
+    `Atomic commit must flip ALL plugin surfaces + visible canvases within <=35ms of host flip (got ${atomicRes.commitDeltaAfterHostFlipMs.toFixed(1)}ms)`
+  );
+  assert.ok(atomicRes.settleElapsedMs >= 0 && atomicRes.settleElapsedMs <= 300, `End-to-end atomic switch settle must be <=300ms (got ${atomicRes.settleElapsedMs.toFixed(1)}ms)`);
+  assert.equal(atomicRes.commitSnap.hostAccent, '#3274f6', 'Atomic commit must immediately set Light accent #3274f6');
+  assert.equal(atomicRes.commitSnap.attentionColor, 'rgb(185, 28, 28)', 'Attention chip text must flip atomically to light-mode #b91c1c');
+  assert.equal(atomicRes.settleSnap.hasWash, false);
+  assert.equal(atomicRes.settleSnap.hasFocusRing, false);
+  assert.equal(atomicRes.finalFspRefreshDelta, 1, `Strictly 1 FSP redraw per switch (got ${atomicRes.finalFspRefreshDelta})`);
+  assert.equal(atomicRes.paletteEvents, 1, `Strictly 1 palette event per switch (got ${atomicRes.paletteEvents})`);
 
   // === 2. Keyboard navigation MUST preserve :focus-visible ring ===
   await cdp.evaluate('window.__e2e.menuBarThemeSwitch.focusOption("light");');
@@ -663,14 +770,13 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   await new Promise((r) => setTimeout(r, 180));
   const kbFocusRes = await cdp.evaluate('window.__e2e.snapshotUi()');
   assert.equal(kbFocusRes.hasFocusRing, true, `Keyboard ArrowLeft navigation MUST show accessible :focus-visible ring (boxShadow=${kbFocusRes.trackBoxShadow})`);
-  // Blur before subsequent tests
   await cdp.evaluate('document.activeElement?.blur?.(); window.__e2e.menuBarThemeSwitch.host.shadowRoot.activeElement?.blur?.();');
   await new Promise((r) => setTimeout(r, 260));
 
-  // === 3. <head> <style>-only flip wakes waitHostFlip immediately (<=300ms) & worst-case (never flips) settles <=500ms ===
+  // === 3. <head> <style>-only flip wakes atomic commit immediately (<=300ms) & worst-case (never flips) settles <=480ms ===
   const headAndWorstRes = await cdp.evaluate(`(async () => {
     window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 160));
     window.__e2e.resetSim();
     window.__sim.rpcDelayMs = 40;
     window.__sim.domFlipDelayMs = 15;
@@ -679,13 +785,13 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     window.__e2e.triggerMode('light');
     const headWait = await window.__e2e.waitUntil(() => {
       const s = window.__e2e.snapshotUi();
-      return !s.hasWash && !s.isThemeTransitionActive && !s.sliderState.animating;
+      return s.hostTheme === 'light' && !s.hasWash && !s.isThemeTransitionActive && !s.sliderState.animating;
     }, 1200);
     const headSettleMs = performance.now() - tHead0;
 
-    // Worst-case: host NEVER flips DOM -> bounded timeout (300ms) + fade (130ms) <= 500ms
+    // Worst-case: host NEVER flips DOM -> bounded fallback (320ms) commits plugin state cleanly <=480ms
     window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 160));
     window.__e2e.resetSim();
     window.__sim.rpcDelayMs = 40;
     window.__sim.flipMode = 'never';
@@ -693,23 +799,224 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     window.__e2e.triggerMode('light');
     const worstWait = await window.__e2e.waitUntil(() => {
       const s = window.__e2e.snapshotUi();
-      return !s.hasWash && !s.isThemeTransitionActive && !s.sliderState.animating;
+      return s.hostTheme === 'light' && !s.hasWash && !s.isThemeTransitionActive && !s.sliderState.animating;
     }, 1500);
     const worstSettleMs = performance.now() - tWorst0;
-    return { headWait, headSettleMs, worstWait, worstSettleMs };
+    const worstSnap = window.__e2e.snapshotUi();
+    return { headWait, headSettleMs, worstWait, worstSettleMs, worstAccent: worstSnap.hostAccent, worstCardsLight: worstSnap.allCardsLight };
   })()`);
   console.log('[E2E-HEAD-AND-WORST]', JSON.stringify({
     headSettleMs: Number(headAndWorstRes.headSettleMs.toFixed(1)),
-    worstSettleMs: Number(headAndWorstRes.worstSettleMs.toFixed(1))
+    worstSettleMs: Number(headAndWorstRes.worstSettleMs.toFixed(1)),
+    worstAccent: headAndWorstRes.worstAccent
   }));
-  assert.ok(headAndWorstRes.headWait >= 0 && headAndWorstRes.headSettleMs <= 300, `<head> <style>-only flip must wake waitHostFlip and settle <=300ms (got ${headAndWorstRes.headSettleMs.toFixed(1)}ms)`);
-  assert.ok(headAndWorstRes.worstWait >= 0 && headAndWorstRes.worstSettleMs <= 500, `Worst-case (host never flips) must settle <=500ms (got ${headAndWorstRes.worstSettleMs.toFixed(1)}ms)`);
+  assert.ok(headAndWorstRes.headWait >= 0 && headAndWorstRes.headSettleMs <= 300, `<head> <style>-only flip must wake atomic commit and settle <=300ms (got ${headAndWorstRes.headSettleMs.toFixed(1)}ms)`);
+  assert.ok(headAndWorstRes.worstWait >= 0 && headAndWorstRes.worstSettleMs <= 480, `Worst-case (host never flips) must commit desired plugin state & settle <=480ms (got ${headAndWorstRes.worstSettleMs.toFixed(1)}ms)`);
+  assert.equal(headAndWorstRes.worstAccent, '#3274f6', 'Fallback commit must still resolve Light target accent #3274f6');
+  assert.equal(headAndWorstRes.worstCardsLight, true, 'Fallback commit must flip all 12 FSP cards to Light');
 
-  // === 4. 10x rapid spam-clicks within 300ms (slow 110ms RPC AND fast 10ms RPC) -> 0 deadlocks, 0 leaked observers, <=2 RPCs, final UI consistent ===
+  // === 4. Anti-Inversion Rapid Reversal (reproducing recording 02.85s / 27.85s bug) ===
+  // Click Light (rpc=200ms), then 80ms later click back to Dark -> RPC #1 finishes at 200ms & briefly flips host DOM to Light ->
+  // Plugin MUST NEVER flip to stale Light; single-flight queue sends RPC #2 (Dark) sequentially -> both settle cleanly on Dark!
+  const antiInvRes = await cdp.evaluate(`(async () => {
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 160));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 200;
+    window.__sim.domFlipDelayMs = 0;
+    window.__sim.flipMode = 'attr+sheet';
+    const moBefore = window.__getLiveMoCount();
+
+    const samples = [];
+    let sampling = true;
+    const sampleLoop = (async () => {
+      while (sampling) {
+        const s = window.__e2e.snapshotUi();
+        samples.push({
+          hostDoc: s.hostDocTheme,
+          pluginHost: s.hostTheme,
+          allCardsDark: s.allCardsDark,
+          tabs: s.sessionTabsTheme,
+          sidebar: s.sidebarFilterTheme,
+          hasWash: s.hasWash
+        });
+        await new Promise((r) => setTimeout(r, 8));
+      }
+    })();
+
+    window.__e2e.triggerMode('light');
+    await new Promise((r) => setTimeout(r, 80));
+    window.__e2e.triggerMode('dark');
+
+    const settleWait = await window.__e2e.waitUntil(() => {
+      const s = window.__e2e.snapshotUi();
+      return window.__sim.rpcCalls.length >= 2
+        && s.inFlightHostThemeWriteCount === 0
+        && !s.isThemeTransitionActive
+        && s.hostDocTheme === 'dark'
+        && s.hostTheme === 'dark'
+        && s.activeHostFlipObserverCount === 0;
+    }, 2000);
+    await new Promise((r) => setTimeout(r, 80));
+    sampling = false;
+    await sampleLoop;
+
+    const finalSnap = window.__e2e.snapshotUi();
+    return {
+      settleWait,
+      hostSawTransientLight: window.__sim.hostFlipLog.some((e) => e.mode === 'light'),
+      stalePluginLightSamples: samples.filter((s) => s.pluginHost !== 'dark' || !s.allCardsDark || s.tabs !== 'dark' || s.sidebar !== 'dark'),
+      washSamples: samples.filter((s) => s.hasWash),
+      rpcCalls: window.__sim.rpcCalls.map((c) => c.mode),
+      maxConcurrentRpc: window.__sim.maxConcurrentRpc,
+      moDelta: finalSnap.liveMoCount - moBefore,
+      activeHostFlipObserverCount: finalSnap.activeHostFlipObserverCount,
+      finalHostTheme: finalSnap.hostTheme,
+      finalDocTheme: finalSnap.hostDocTheme,
+      finalCardsDark: finalSnap.allCardsDark
+    };
+  })()`);
+  console.log('[E2E-ANTI-INVERSION]', JSON.stringify({
+    hostSawTransientLight: antiInvRes.hostSawTransientLight,
+    stalePluginLightCount: antiInvRes.stalePluginLightSamples.length,
+    rpcCalls: antiInvRes.rpcCalls,
+    maxConcurrentRpc: antiInvRes.maxConcurrentRpc,
+    moDelta: antiInvRes.moDelta,
+    final: `${antiInvRes.finalHostTheme}/${antiInvRes.finalDocTheme}`
+  }));
+  assert.ok(antiInvRes.settleWait >= 0, 'Anti-inversion rapid reversal must settle cleanly');
+  assert.equal(antiInvRes.hostSawTransientLight, true, 'Test must genuinely reproduce RPC #1 transiently flipping host DOM to light');
+  assert.equal(antiInvRes.stalePluginLightSamples.length, 0, `Plugin MUST NEVER flip to stale Light when late RPC #1 lands (bad samples: ${JSON.stringify(antiInvRes.stalePluginLightSamples.slice(0, 5))})`);
+  assert.equal(antiInvRes.washSamples.length, 0, 'Rapid reversal must produce 0 muddy wash overlays');
+  assert.deepEqual(antiInvRes.rpcCalls, ['light', 'dark'], `Single-flight queue must serialize strictly ['light', 'dark'], got ${JSON.stringify(antiInvRes.rpcCalls)}`);
+  assert.equal(antiInvRes.maxConcurrentRpc, 1, `maxConcurrentRpc must be strictly 1, got ${antiInvRes.maxConcurrentRpc}`);
+  assert.equal(antiInvRes.moDelta, 0, `0 leaked MutationObservers allowed, got delta=${antiInvRes.moDelta}`);
+  assert.equal(antiInvRes.activeHostFlipObserverCount, 0);
+  assert.equal(antiInvRes.finalHostTheme, 'dark');
+  assert.equal(antiInvRes.finalDocTheme, 'dark');
+  assert.equal(antiInvRes.finalCardsDark, true);
+
+  // === 5. Decoupled UI Fallback (<=480ms) vs True Single-Flight RPC Lock (Slow 550ms RPC = maxConcurrent 1, NO premature double-RPC storm) + Hung RPC Recovery ===
+  const watchdogRes = await cdp.evaluate(`(async () => {
+    // 5A. Slow legitimate 550ms desktop RPC: UI commits & unblocks <=480ms WITHOUT releasing RPC flight lock or double-firing at 380ms
+    window.__e2e.setDarkInstant();
+    await new Promise((r) => setTimeout(r, 160));
+    window.__e2e.resetSim();
+    window.__sim.rpcDelayMs = 550;
+    window.__sim.domFlipDelayMs = 0;
+    window.__sim.flipMode = 'attr+sheet';
+    const tSlow0 = performance.now();
+    const slowP = window.__e2e.runMenuThemeSceneTransition('light');
+    const uiReleaseWait = await window.__e2e.waitUntil(() => {
+      const s = window.__e2e.snapshotUi();
+      return s.hostTheme === 'light' && !s.isThemeTransitionActive && !s.isTransitioningAttr;
+    }, 1000);
+    const uiReleaseMs = performance.now() - tSlow0;
+    await slowP;
+    const slowPromiseMs = performance.now() - tSlow0;
+    // Wait until t>=420ms (past old 380ms watchdog!) and verify NO premature 2nd RPC was launched
+    const remainTo420 = Math.max(0, 420 - (performance.now() - tSlow0));
+    if (remainTo420 > 0) await new Promise((r) => setTimeout(r, remainTo420));
+    const rpcsAt420 = window.__sim.rpcCalls.map((c) => c.mode);
+    const maxConcAt420 = window.__sim.maxConcurrentRpc;
+    const inFlightAt420 = window.__e2e.snapshotUi().inFlightHostThemeWriteCount;
+    // User clicks back to Dark while 550ms RPC #1 is STILL in-flight -> queued strictly sequentially (maxConcurrent===1)!
+    window.__sim.rpcDelayMs = 20;
+    window.__e2e.triggerMode('dark');
+    await new Promise((r) => setTimeout(r, 30));
+    const maxConcWhileQueued = window.__sim.maxConcurrentRpc;
+    const rpcsWhileQueued = window.__sim.rpcCalls.map((c) => c.mode);
+    const slowReconcileWait = await window.__e2e.waitUntil(() => {
+      const s = window.__e2e.snapshotUi();
+      return window.__sim.rpcCalls.length >= 2 && s.inFlightHostThemeWriteCount === 0 && s.hostDocTheme === 'dark' && s.hostTheme === 'dark';
+    }, 1500);
+    const afterSlowReconcile = window.__e2e.snapshotUi();
+    const slow550 = {
+      uiReleaseWait,
+      uiReleaseMs,
+      slowPromiseMs,
+      rpcsAt420,
+      maxConcAt420,
+      inFlightAt420,
+      maxConcWhileQueued,
+      rpcsWhileQueued,
+      slowReconcileWait,
+      finalRpcs: window.__sim.rpcCalls.map((c) => c.mode),
+      finalMaxConcurrent: window.__sim.maxConcurrentRpc,
+      finalHostTheme: afterSlowReconcile.hostTheme,
+      finalDocTheme: afterSlowReconcile.hostDocTheme
+    };
+
+    // 5B. Truly hung/never-resolving RPC: UI commits & Promise resolves <=480ms; hard timeout later unblocks recovery
+    window.__AG_HOST_THEME_RPC_HARD_TIMEOUT_MS = 650;
+    try {
+      window.__e2e.setDarkInstant();
+      await new Promise((r) => setTimeout(r, 160));
+      window.__e2e.resetSim();
+      window.__sim.hangRpc = true;
+      window.__sim.flipMode = 'never';
+      const tHung0 = performance.now();
+      await window.__e2e.runMenuThemeSceneTransition('light');
+      const hungPromiseMs = performance.now() - tHung0;
+      const snapAfterHung = window.__e2e.snapshotUi();
+
+      window.__sim.hangRpc = false;
+      window.__sim.rpcDelayMs = 20;
+      window.__sim.flipMode = 'attr+sheet';
+      window.__e2e.triggerMode('dark');
+      const recoveryWait = await window.__e2e.waitUntil(() => {
+        const s = window.__e2e.snapshotUi();
+        return s.hostTheme === 'dark' && s.hostDocTheme === 'dark' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
+      }, 1800);
+      const afterRecovery = window.__e2e.snapshotUi();
+      return {
+        slow550,
+        hung: {
+          hungPromiseMs,
+          hostThemeAfterHung: snapAfterHung.hostTheme,
+          isTransitionActiveAfterHung: snapAfterHung.isThemeTransitionActive,
+          hasWashAfterHung: snapAfterHung.hasWash,
+          recoveryWait,
+          recoveredDocTheme: afterRecovery.hostDocTheme
+        }
+      };
+    } finally {
+      delete window.__AG_HOST_THEME_RPC_HARD_TIMEOUT_MS;
+    }
+  })()`);
+  console.log('[E2E-DECOUPLED-LOCK-AND-HUNG]', JSON.stringify({
+    slowUiMs: Number(watchdogRes.slow550.uiReleaseMs.toFixed(1)),
+    slowPromiseMs: Number(watchdogRes.slow550.slowPromiseMs.toFixed(1)),
+    slowRpcsAt420: watchdogRes.slow550.rpcsAt420,
+    slowFinalRpcs: watchdogRes.slow550.finalRpcs,
+    slowMaxConc: watchdogRes.slow550.finalMaxConcurrent,
+    hungPromiseMs: Number(watchdogRes.hung.hungPromiseMs.toFixed(1)),
+    hungRecovered: watchdogRes.hung.recoveryWait >= 0 && watchdogRes.hung.recoveredDocTheme === 'dark'
+  }));
+  assert.ok(watchdogRes.slow550.uiReleaseWait >= 0 && watchdogRes.slow550.uiReleaseMs <= 480, `UI must unblock <=480ms during slow 550ms RPC (got ${watchdogRes.slow550.uiReleaseMs.toFixed(1)}ms)`);
+  assert.ok(watchdogRes.slow550.slowPromiseMs <= 480, `runMenuThemeSceneTransition() promise must resolve <=480ms even on 550ms RPC (got ${watchdogRes.slow550.slowPromiseMs.toFixed(1)}ms)`);
+  assert.deepEqual(watchdogRes.slow550.rpcsAt420, ['light'], `Slow 550ms RPC must NOT trigger premature 2nd RPC at 420ms (got ${JSON.stringify(watchdogRes.slow550.rpcsAt420)})`);
+  assert.equal(watchdogRes.slow550.inFlightAt420, 1, 'True single-flight RPC lock must stay held at 420ms while 550ms RPC is still in-flight');
+  assert.equal(watchdogRes.slow550.maxConcWhileQueued, 1, 'Clicking Dark while 550ms RPC is in-flight must NOT launch a concurrent 2nd RPC');
+  assert.deepEqual(watchdogRes.slow550.rpcsWhileQueued, ['light'], 'Queued Dark RPC must wait for 550ms Light RPC to finish');
+  assert.ok(watchdogRes.slow550.slowReconcileWait >= 0, 'Queued Dark RPC must execute & reconcile after 550ms RPC completes');
+  assert.deepEqual(watchdogRes.slow550.finalRpcs, ['light', 'dark']);
+  assert.equal(watchdogRes.slow550.finalMaxConcurrent, 1, 'Strict maxConcurrentRpc === 1 throughout slow 550ms RPC + reversal');
+  assert.equal(watchdogRes.slow550.finalHostTheme, 'dark');
+  assert.equal(watchdogRes.slow550.finalDocTheme, 'dark');
+
+  assert.ok(watchdogRes.hung.hungPromiseMs <= 480, `Hung RPC runMenuThemeSceneTransition() must settle <=480ms (got ${watchdogRes.hung.hungPromiseMs.toFixed(1)}ms)`);
+  assert.equal(watchdogRes.hung.hostThemeAfterHung, 'light', 'Hung RPC fallback must commit desired Light theme');
+  assert.equal(watchdogRes.hung.isTransitionActiveAfterHung, false);
+  assert.equal(watchdogRes.hung.hasWashAfterHung, false);
+  assert.ok(watchdogRes.hung.recoveryWait >= 0, 'Healthy switch must recover after dead-socket hard timeout');
+  assert.equal(watchdogRes.hung.recoveredDocTheme, 'dark');
+
+  // === 6. 10x rapid spam-clicks (slow 110ms opposite, slow 110ms same, fast 10ms opposite) ===
   const spamRes = await cdp.evaluate(`(async () => {
     const runBurst = async (rpcDelayMs, sequence) => {
       window.__e2e.setDarkInstant();
-      await new Promise((r) => setTimeout(r, 150)); // outside burst window
+      await new Promise((r) => setTimeout(r, 170)); // outside 140ms burst window
       window.__e2e.resetSim();
       window.__sim.rpcDelayMs = rpcDelayMs;
       window.__sim.domFlipDelayMs = 10;
@@ -730,19 +1037,19 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
           && !s.sliderState.thumbAnimating
           && s.hostTheme === expectedFinal
           && s.hostDocTheme === expectedFinal;
-      }, 2500);
-      await new Promise((r) => setTimeout(r, 150));
+      }, 2800);
+      await new Promise((r) => setTimeout(r, 160));
       const snap = window.__e2e.snapshotUi();
       return {
         rpcDelayMs,
-        expectedFinal: sequence[sequence.length - 1],
+        expectedFinal,
         settleWait,
         rpcCalls: window.__sim.rpcCalls.map((c) => c.mode),
         maxConcurrentRpc: window.__sim.maxConcurrentRpc,
         moDelta: snap.liveMoCount - moBefore,
         activeHostFlipObserverCount: snap.activeHostFlipObserverCount,
         hostTheme: snap.hostTheme,
-        allCardsMatch: sequence[sequence.length - 1] === 'light' ? snap.allCardsLight : snap.allCardsDark,
+        allCardsMatch: expectedFinal === 'light' ? snap.allCardsLight : snap.allCardsDark,
         sessionTabsTheme: snap.sessionTabsTheme,
         sidebarFilterTheme: snap.sidebarFilterTheme,
         sliderMode: snap.sliderMode,
@@ -784,45 +1091,7 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   }
   assert.equal(spamRes.slowSame.rpcCalls.length, 1, `10x burst ending on same mode as first write must emit strictly 1 RPC (0 extra), got ${JSON.stringify(spamRes.slowSame.rpcCalls)}`);
 
-  // === 5. Hung/never-resolving host RPC watchdog (<=500ms) & subsequent healthy recovery ===
-  const watchdogRes = await cdp.evaluate(`(async () => {
-    window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 150));
-    window.__e2e.resetSim();
-    window.__sim.hangRpc = true;
-    window.__sim.flipMode = 'never';
-    const t0 = performance.now();
-    window.__e2e.triggerMode('light');
-    const releasedWait = await window.__e2e.waitUntil(() => {
-      const s = window.__e2e.snapshotUi();
-      return !s.hasWash && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
-    }, 1200);
-    const releasedMs = performance.now() - t0;
-    const afterHung = window.__e2e.snapshotUi();
-
-    // Now verify subsequent healthy click works without being wedged by the hung RPC
-    window.__sim.hangRpc = false;
-    window.__sim.rpcDelayMs = 20;
-    window.__sim.flipMode = 'attr+sheet';
-    window.__e2e.triggerMode('dark');
-    const recoveryWait = await window.__e2e.waitUntil(() => {
-      const s = window.__e2e.snapshotUi();
-      return s.hostTheme === 'dark' && s.hostDocTheme === 'dark' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
-    }, 1200);
-    const afterRecovery = window.__e2e.snapshotUi();
-    return { releasedWait, releasedMs, afterHung, recoveryWait, afterRecovery };
-  })()`);
-  console.log('[E2E-WATCHDOG]', JSON.stringify({
-    releasedMs: Number(watchdogRes.releasedMs.toFixed(1)),
-    watchdogReleases: watchdogRes.afterHung.rpcStats?.watchdogReleases,
-    recovered: watchdogRes.recoveryWait >= 0 && watchdogRes.afterRecovery.hostDocTheme === 'dark'
-  }));
-  assert.ok(watchdogRes.releasedWait >= 0 && watchdogRes.releasedMs <= 500, `Hung RPC watchdog must unblock UI within <=500ms (got ${watchdogRes.releasedMs.toFixed(1)}ms)`);
-  assert.equal(watchdogRes.afterHung.rpcStats?.watchdogReleases, 1, `Watchdog release counter must be strictly 1 (no double increment), got ${watchdogRes.afterHung.rpcStats?.watchdogReleases}`);
-  assert.ok(watchdogRes.recoveryWait >= 0, 'Subsequent healthy switch must succeed after hung RPC watchdog release');
-  assert.equal(watchdogRes.afterRecovery.hostDocTheme, 'dark');
-
-  // === 6. Blink Recalculate Style isolation on Full Workbench .fsp-card + 0px layout shift on scroll ===
+  // === 7. Blink Recalculate Style isolation on Full Workbench .fsp-card + 0px layout shift on scroll ===
   const containRes = await cdp.evaluate(`(async () => {
     const cards = Array.from(window.__e2e.shadow.querySelectorAll('.fsp-card'));
     const beforeGeom = cards.map((c) => {
@@ -836,7 +1105,6 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
         height: parseFloat(c.style.height) || 0
       };
     });
-    // Scroll down to bottom offscreen cards and verify 0px layout shift & live rendered canvases
     window.__e2e.hostWrap.scrollTop = window.__e2e.hostWrap.scrollHeight;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const afterGeom = cards.map((c) => {
@@ -874,42 +1142,46 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
   const zeroCanvases = containRes.afterGeom.filter((c) => c.hasCanvas && (c.canvasW <= 0 || c.canvasH <= 0));
   assert.equal(zeroCanvases.length, 0, `All scrolled-in cards must have live non-zero canvases, found zero-sized: ${JSON.stringify(zeroCanvases)}`);
 
-  // === 7. Dark -> Auto (OS Light) zero bounce-back flicker + tinted host sessionTabs --om-st-bg preservation ===
+  // === 8. Dark -> Auto (OS Light): Host-Synchronized Atomic Commit + 0 bounce-back + tinted #fdf6e3 preservation ===
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   const autoAndTintRes = await cdp.evaluate(`(async () => {
     window.__e2e.setPresetColors('light', '#fdf6e3');
     window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 170));
     window.__e2e.resetSim();
     window.__sim.rpcDelayMs = 20;
-    window.__sim.domFlipDelayMs = 85; // RPC finishes at 20ms, host DOM flips at ~105ms
+    window.__sim.domFlipDelayMs = 85; // host DOM flips at ~105ms
     window.__sim.flipMode = 'attr+sheet';
-    const samples = [];
     window.__e2e.triggerMode('auto');
-    // Immediate post-microtask sample
-    await Promise.resolve();
-    for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 40));
+    const preFlipAuto = window.__e2e.snapshotUi();
+    await window.__e2e.waitUntil(() => window.__e2e.snapshotUi().hostDocTheme === 'light', 1000);
+    const postSamples = [];
+    for (let i = 0; i < 15; i++) {
       const s = window.__e2e.snapshotUi();
-      samples.push({ hostTheme: s.hostTheme, sliderEff: s.sliderEff, tabsTheme: s.sessionTabsTheme, sidebarTheme: s.sidebarFilterTheme });
-      await new Promise((r) => setTimeout(r, 8));
+      postSamples.push({ hostTheme: s.hostTheme, tabsTheme: s.sessionTabsTheme, sidebarTheme: s.sidebarFilterTheme });
+      await new Promise((r) => setTimeout(r, 10));
     }
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 150));
     const settledSnap = window.__e2e.snapshotUi();
-    // Restore default light preset for subsequent stages
     window.__e2e.setPresetColors('light', '#f7f7f8');
-    return { samples, settledTabsVarBg: settledSnap.sessionTabsVarBg, settledHostTheme: settledSnap.hostTheme, settledDocTheme: settledSnap.hostDocTheme };
+    return { preFlipAuto, postSamples, settledTabsVarBg: settledSnap.sessionTabsVarBg, settledHostTheme: settledSnap.hostTheme, settledDocTheme: settledSnap.hostDocTheme };
   })()`);
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
-  const autoBounceBacks = autoAndTintRes.samples.filter((s) => s.hostTheme !== 'light' || s.sliderEff !== 'light' || s.tabsTheme !== 'light' || s.sidebarTheme !== 'light');
-  assert.equal(autoBounceBacks.length, 0, `Dark->Auto (OS Light) must NEVER bounce back to dark before host DOM flips (bad samples: ${JSON.stringify(autoBounceBacks)})`);
+  assert.equal(autoAndTintRes.preFlipAuto.hostDocTheme, 'dark', 'Auto test: host still dark at t=40ms');
+  assert.equal(autoAndTintRes.preFlipAuto.hostTheme, 'dark', 'Auto test: plugin holds dark before host flips (0 tearing)');
+  const autoPostBounce = autoAndTintRes.postSamples.filter((s) => s.hostTheme !== 'light' || s.tabsTheme !== 'light' || s.sidebarTheme !== 'light');
+  assert.equal(autoPostBounce.length, 0, `Dark->Auto (OS Light) must flip atomically on host flip & never bounce back (bad samples: ${JSON.stringify(autoPostBounce)})`);
   assert.ok(autoAndTintRes.settledTabsVarBg.includes('#fdf6e3'), `Settled sessionTabs --om-st-bg must preserve tinted host #fdf6e3 (got "${autoAndTintRes.settledTabsVarBg}")`);
 
-  // === 8. External host change invalidation, 120ms normal 2nd-click 0ms delay, caller response isolation, hung Promise <=500ms & drag-cancel 0 RPC ===
+  // === 9. Hardening: External host change, +160ms normal 2nd-click 0ms delay, caller response isolation, drag preview cancel, warm Stock atomic commit & inline --primary ===
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   const hardeningRes = await cdp.evaluate(`(async () => {
-    // 8A. External native switch to dark after plugin wrote 'auto' must NOT be skipped
+    window.__e2e.hostWrap.scrollTop = 0;
+
+    // 9A. External native switch to dark after plugin wrote 'auto' must NOT be skipped
     window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 170));
     window.__e2e.resetSim();
     window.__sim.rpcDelayMs = 15;
     window.__sim.domFlipDelayMs = 10;
@@ -919,45 +1191,33 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     window.__e2e.applyHostDomTheme('dark', 'attr+sheet');
     window.__sim.rpcCalls.length = 0;
     await window.__e2e.setPluginThemeMode('auto', { syncHost: true, hostFollowSystem: true, source: 'menubar' });
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 160));
     const extAutoRpcs = window.__sim.rpcCalls.map((c) => c.mode);
 
-    // 8B. Normal 2nd click at +120ms must NOT wait for burst coalescer (starts immediately)
-    await new Promise((r) => setTimeout(r, 120));
+    // 9B. Normal 2nd click at +165ms (>140ms burst window) dispatches immediately (<35ms)
+    await new Promise((r) => setTimeout(r, 170));
     window.__e2e.resetSim();
     window.__sim.rpcDelayMs = 15;
     await window.__e2e.enqueueSingleFlightHostThemeWrite('light');
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 165));
     const t2 = performance.now();
     await window.__e2e.enqueueSingleFlightHostThemeWrite('dark');
     const secondClickStartDelayMs = window.__sim.rpcCalls[1] ? (window.__sim.rpcCalls[1].at - t2) : 9999;
 
-    // 8C. Caller response isolation on light(inFlight) -> dark(queued) -> light(hits active) -> dark(queued after burst)
-    await new Promise((r) => setTimeout(r, 120));
+    // 9C. Caller response isolation on active-mode coalescing
+    await new Promise((r) => setTimeout(r, 170));
     window.__e2e.resetSim();
-    window.__sim.rpcDelayMs = 120;
+    window.__sim.rpcDelayMs = 160;
     const p1 = window.__e2e.enqueueSingleFlightHostThemeWrite('light');
     const p2 = window.__e2e.enqueueSingleFlightHostThemeWrite('dark');
     const p3 = window.__e2e.enqueueSingleFlightHostThemeWrite('light');
-    await new Promise((r) => setTimeout(r, 100)); // still in-flight, outside burst window when #1 completes
+    await new Promise((r) => setTimeout(r, 145)); // still in-flight, outside burst window when #1 finishes
     const p4 = window.__e2e.enqueueSingleFlightHostThemeWrite('dark');
     const [r1, r2, r3, r4] = await Promise.all([p1, p2, p3, p4]);
 
-    // 8D. Hung RPC: runMenuThemeSceneTransition() returned Promise itself must resolve <=500ms (no extra trailing 420ms wait)
+    // 9D. Drag preview shows wash; Escape cancels with 0 spurious RPCs & removes wash cleanly
     window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 120));
-    window.__e2e.resetSim();
-    window.__sim.hangRpc = true;
-    window.__sim.flipMode = 'never';
-    const tHung0 = performance.now();
-    await window.__e2e.runMenuThemeSceneTransition('light');
-    const hungPromiseMs = performance.now() - tHung0;
-    window.__sim.hangRpc = false;
-    window.__sim.flipMode = 'attr+sheet';
-
-    // 8E. Drag preview cancelled by Escape -> 0 spurious host RPCs & wash removed cleanly
-    window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 170));
     window.__e2e.resetSim();
     window.__sim.rpcDelayMs = 15;
     const track = window.__e2e.menuBarThemeSwitch.host.shadowRoot.querySelector('.track');
@@ -971,276 +1231,47 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     const dragCancelRpcs = window.__sim.rpcCalls.map((c) => c.mode);
     const washAfterCancel = Boolean(document.querySelector('[data-ag-theme-wash]'));
 
-    // 8F. Slow legitimate RPC (540ms > 380ms watchdog) completing AFTER a newer user click ('dark' at 420ms)
-    // must automatically reconcile so host DOM never stays split on stale 'light' while plugin is 'dark'
-    window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 120));
-    window.__e2e.resetSim();
-    window.__sim.rpcDelayMs = 540;
-    window.__sim.domFlipDelayMs = 0;
-    window.__sim.flipMode = 'attr+sheet';
-    const slowLightP = window.__e2e.runMenuThemeSceneTransition('light');
-    await new Promise((r) => setTimeout(r, 420)); // past 380ms watchdog
-    const watchdogCountOnSlow = window.__e2e.snapshotUi().rpcStats?.watchdogReleases || 0;
-    window.__sim.rpcDelayMs = 20;
-    await window.__e2e.runMenuThemeSceneTransition('dark');
-    await slowLightP;
-    await new Promise((r) => setTimeout(r, 320)); // past 540ms late completion + 20ms reconcile
-    const afterSlowReconcile = window.__e2e.snapshotUi();
-
-    return {
-      extAutoRpcs,
-      secondClickStartDelayMs,
-      callerRes: { r1, r2, r3, r4 },
-      hungPromiseMs,
-      dragCancel: { washDuringDrag, dragCancelRpcs, washAfterCancel },
-      slowReconcile: {
-        watchdogCountOnSlow,
-        watchdogCountFinal: afterSlowReconcile.rpcStats?.watchdogReleases,
-        hostTheme: afterSlowReconcile.hostTheme,
-        hostDocTheme: afterSlowReconcile.hostDocTheme,
-        rpcs: window.__sim.rpcCalls.map((c) => c.mode)
-      }
-    };
-  })()`);
-  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
-  console.log('[E2E-HARDENING]', JSON.stringify({
-    extAutoRpcs: hardeningRes.extAutoRpcs,
-    secondClickStartDelayMs: Number(hardeningRes.secondClickStartDelayMs.toFixed(1)),
-    r3Mode: hardeningRes.callerRes.r3?.mode,
-    hungPromiseMs: Number(hardeningRes.hungPromiseMs.toFixed(1)),
-    dragCancel: hardeningRes.dragCancel,
-    slowReconcile: hardeningRes.slowReconcile
-  }));
-  assert.deepEqual(hardeningRes.extAutoRpcs, ['auto'], `External host change must invalidate burst cache and send 'auto' RPC (got ${JSON.stringify(hardeningRes.extAutoRpcs)})`);
-  assert.ok(hardeningRes.secondClickStartDelayMs < 35, `Normal 2nd click at +120ms must dispatch immediately without burst delay (got ${hardeningRes.secondClickStartDelayMs.toFixed(1)}ms)`);
-  assert.equal(hardeningRes.callerRes.r3?.mode, 'light', `Coalesced active-mode caller r3 must receive 'light' response, not subsequent 'dark' (got ${JSON.stringify(hardeningRes.callerRes.r3)})`);
-  assert.equal(hardeningRes.callerRes.r4?.mode, 'dark');
-  assert.ok(hardeningRes.hungPromiseMs <= 500, `runMenuThemeSceneTransition() promise on hung RPC must settle <=500ms (got ${hardeningRes.hungPromiseMs.toFixed(1)}ms)`);
-  assert.equal(hardeningRes.dragCancel.washDuringDrag, true, 'Drag preview must show wash');
-  assert.deepEqual(hardeningRes.dragCancel.dragCancelRpcs, [], `Drag cancel via Escape must emit 0 spurious host RPCs (got ${JSON.stringify(hardeningRes.dragCancel.dragCancelRpcs)})`);
-  assert.equal(hardeningRes.dragCancel.washAfterCancel, false, 'Drag cancel must cleanly remove wash');
-  assert.equal(hardeningRes.slowReconcile.watchdogCountOnSlow, 1, `Slow RPC watchdog must increment strictly once (got ${hardeningRes.slowReconcile.watchdogCountOnSlow})`);
-  assert.equal(hardeningRes.slowReconcile.hostTheme, 'dark', 'Plugin must remain on latest dark mode');
-  assert.equal(hardeningRes.slowReconcile.hostDocTheme, 'dark', `Late slow RPC must reconcile host DOM back to dark (got ${JSON.stringify(hardeningRes.slowReconcile)})`);
-
-  // === 9. Slow 300ms desktop RPC (rpcDelayMs=300, domFlipDelayMs=20): t<=60ms optimistic accent + FSP canvas repaint, 0 duplicate redraws & 1 event after settle ===
-  const slowRpcRes = await cdp.evaluate(`(async () => {
-    window.__e2e.hostWrap.scrollTop = 0;
-    window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 150));
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    window.__e2e.resetSim();
-    window.__sim.rpcDelayMs = 300;
-    window.__sim.domFlipDelayMs = 20;
-    window.__sim.flipMode = 'attr+sheet';
-
-    const accentBefore = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
-    const beforeRefreshCalls = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
-    let paletteEvents = 0;
-    const onPalette = () => { paletteEvents += 1; };
-    window.addEventListener('ag-host-theme-palette-change', onPalette);
-
-    try {
-      const t0 = performance.now();
-      window.__e2e.triggerMode('light');
-      // runMenuThemeSceneTransition invokes applyMenuThemeMode via Promise.resolve().then(...)
-      await Promise.resolve();
-      await Promise.resolve();
-      const accentAtT0 = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
-      const t0ElapsedMs = performance.now() - t0;
-
-      let earlyReadyMs = -1;
-      let earlySnap = null;
-      const pollEarlyStart = performance.now();
-      while (performance.now() - pollEarlyStart < 200) {
-        const curAccent = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
-        const curDelta = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - beforeRefreshCalls;
-        if (curAccent === '#3274f6' && curDelta >= 1) {
-          earlyReadyMs = performance.now() - t0;
-          const s = window.__e2e.snapshotUi();
-          earlySnap = {
-            hostAccent: curAccent,
-            fspRefreshDelta: curDelta,
-            hostTheme: s.hostTheme,
-            hostDocTheme: s.hostDocTheme,
-            allCardsLight: s.allCardsLight,
-            inFlightHostThemeWriteCount: s.inFlightHostThemeWriteCount,
-            paletteEvents
-          };
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 4));
-      }
-
-      const settleWait = await window.__e2e.waitUntil(() => {
-        const s = window.__e2e.snapshotUi();
-        return s.hostTheme === 'light'
-          && s.hostDocTheme === 'light'
-          && !s.hasWash
-          && !s.isThemeTransitionActive
-          && s.inFlightHostThemeWriteCount === 0
-          && !s.sliderState.animating
-          && !s.sliderState.thumbAnimating;
-      }, 1500);
-      const totalSettleMs = performance.now() - t0;
-      await new Promise((r) => setTimeout(r, 180));
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const finalSnap = window.__e2e.snapshotUi();
-      const finalFspRefreshDelta = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - beforeRefreshCalls;
-      return {
-        accentBefore,
-        accentAtT0,
-        t0ElapsedMs,
-        earlyReadyMs,
-        earlySnap,
-        settleWait,
-        totalSettleMs,
-        finalHostAccent: window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase(),
-        finalHostTheme: finalSnap.hostTheme,
-        finalDocTheme: finalSnap.hostDocTheme,
-        finalAllCardsLight: finalSnap.allCardsLight,
-        finalFspRefreshDelta,
-        paletteEvents
-      };
-    } finally {
-      window.removeEventListener('ag-host-theme-palette-change', onPalette);
-    }
-  })()`);
-  console.log('[E2E-SLOW-RPC-300MS]', JSON.stringify({
-    accentBefore: slowRpcRes.accentBefore,
-    accentAtT0: slowRpcRes.accentAtT0,
-    t0ElapsedMs: Number(slowRpcRes.t0ElapsedMs.toFixed(1)),
-    earlyReadyMs: Number(slowRpcRes.earlyReadyMs.toFixed(1)),
-    earlySnap: slowRpcRes.earlySnap,
-    totalSettleMs: Number(slowRpcRes.totalSettleMs.toFixed(1)),
-    finalHostAccent: slowRpcRes.finalHostAccent,
-    finalFspRefreshDelta: slowRpcRes.finalFspRefreshDelta,
-    paletteEvents: slowRpcRes.paletteEvents
-  }));
-  assert.equal(slowRpcRes.accentBefore, '#7849d1', `Slow-RPC test must start from Dark accent #7849d1, got ${slowRpcRes.accentBefore}`);
-  assert.equal(slowRpcRes.accentAtT0, '#3274f6', `t=0ms optimistic flip must immediately set --ag-host-accent to Light #3274f6 (not stale Dark #7849d1), got ${slowRpcRes.accentAtT0}`);
-  assert.ok(slowRpcRes.earlyReadyMs >= 0 && slowRpcRes.earlyReadyMs <= 60, `Slow 300ms RPC must repaint accent & visible FSP canvases within <=60ms (got ${slowRpcRes.earlyReadyMs.toFixed(1)}ms, earlySnap=${JSON.stringify(slowRpcRes.earlySnap)})`);
-  assert.ok(slowRpcRes.earlySnap, 'Must capture early repaint snapshot before 300ms RPC completes');
-  assert.equal(slowRpcRes.earlySnap.hostAccent, '#3274f6', `Early --ag-host-accent must already be Light #3274f6, got ${slowRpcRes.earlySnap.hostAccent}`);
-  assert.equal(slowRpcRes.earlySnap.hostDocTheme, 'dark', 'Early FSP canvas repaint must happen BEFORE 300ms RPC / host DOM flip completes');
-  assert.equal(slowRpcRes.earlySnap.inFlightHostThemeWriteCount, 1, 'Early FSP canvas repaint must happen WHILE 300ms RPC is still in-flight');
-  assert.equal(slowRpcRes.earlySnap.fspRefreshDelta, 1, `Visible FSP canvases must increment refreshThemeOnlyCalls by 1 within <=60ms, got ${slowRpcRes.earlySnap.fspRefreshDelta}`);
-  assert.ok(slowRpcRes.settleWait >= 0, 'Slow 300ms RPC transition must settle cleanly');
-  assert.equal(slowRpcRes.finalHostAccent, '#3274f6', `Final --ag-host-accent must remain Light #3274f6 after settle, got ${slowRpcRes.finalHostAccent}`);
-  assert.equal(slowRpcRes.finalDocTheme, 'light', 'Host DOM must settle to light after 300ms RPC + 20ms flip');
-  assert.equal(slowRpcRes.finalAllCardsLight, true, 'All FSP cards must settle to light');
-  assert.equal(slowRpcRes.finalFspRefreshDelta, 1, `Total FSP refreshThemeOnlyCalls delta after 300ms RPC settle must be strictly 1 (0 duplicate redraws), got ${slowRpcRes.finalFspRefreshDelta}`);
-  assert.equal(slowRpcRes.paletteEvents, 1, `Total ag-host-theme-palette-change events after 300ms RPC settle must be strictly 1, got ${slowRpcRes.paletteEvents}`);
-
-  // === 10. Round 2 Adversarial Regressions:
-  //   10A: Optimistic Light -> Sync Dark commit (ag-host-theme-palette-change before notifyFspThemeOnly) -> Slow 300ms Light RPC must NEVER desync lastFspRefreshedPaletteSig
-  //   10B: Warm Stock theme (empty all-null local-api seed bags) under 300ms RPC + 80ms DOM flip -> 0 stale accent, 0 dark border leak, <=60ms FSP repaint, 1 draw & 1 event
-  //   10C: Non-transition permanent polarity mismatch respects live inline --primary override + cancelOptimisticFspThemeRaf never calls clearTimeout on a rAF ID + <10ms Dark->Light->Dark reversal cancels stale Light rAF ===
-  const round2EdgeRes = await cdp.evaluate(`(async () => {
-    // --- 10A: Desync guard after Stage 9's optimistic Light followed by sync Dark commit ---
-    window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 120));
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    window.__e2e.resetSim();
-    window.__sim.stockEmptySeeds = false;
-    window.__sim.rpcDelayMs = 300;
-    window.__sim.domFlipDelayMs = 20;
-    window.__sim.flipMode = 'attr+sheet';
-    const before10A = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
-    let events10A = 0;
-    const on10A = () => { events10A += 1; };
-    window.addEventListener('ag-host-theme-palette-change', on10A);
-    let earlyMs10A = -1;
-    let earlyDoc10A = '';
-    try {
-      const t0 = performance.now();
-      window.__e2e.triggerMode('light');
-      const poll0 = performance.now();
-      while (performance.now() - poll0 < 150) {
-        const d = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - before10A;
-        if (d >= 1) {
-          earlyMs10A = performance.now() - t0;
-          earlyDoc10A = document.documentElement.getAttribute('data-theme') || '';
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 4));
-      }
-      await window.__e2e.waitUntil(() => {
-        const s = window.__e2e.snapshotUi();
-        return s.hostTheme === 'light' && s.hostDocTheme === 'light' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
-      }, 1500);
-      await new Promise((r) => setTimeout(r, 180));
-    } finally {
-      window.removeEventListener('ag-host-theme-palette-change', on10A);
-    }
-    const res10A = {
-      earlyMs: earlyMs10A,
-      earlyDocTheme: earlyDoc10A,
-      finalFspDelta: window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - before10A,
-      events: events10A
-    };
-
-    // --- 10B: Warm Stock theme (empty all-null seed bags) + 300ms RPC + 80ms DOM flip ---
+    // 9E. Warm Stock theme (empty all-null seed bags) atomic commit: 0 tear, #3274f6 accent, 0 dark border leak, 1 draw & 1 event
     window.__sim.stockEmptySeeds = true;
     window.__e2e.clearHostConfigSeedsForStockTest();
     window.__sim.rpcDelayMs = 20;
     window.__sim.domFlipDelayMs = 5;
     await window.__e2e.runMenuThemeSceneTransition('light');
-    await new Promise((r) => setTimeout(r, 220));
+    await new Promise((r) => setTimeout(r, 200));
     await window.__e2e.runMenuThemeSceneTransition('dark');
-    await new Promise((r) => setTimeout(r, 220));
+    await new Promise((r) => setTimeout(r, 200));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     window.__e2e.resetSim();
-    window.__sim.rpcDelayMs = 300;
-    window.__sim.domFlipDelayMs = 80;
-    const before10B = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
-    let events10B = 0;
-    const on10B = () => { events10B += 1; };
-    window.addEventListener('ag-host-theme-palette-change', on10B);
-    let accentT0_10B = '';
-    let borderT0_10B = '';
-    let earlyMs10B = -1;
-    let earlyDoc10B = '';
+    window.__sim.rpcDelayMs = 100;
+    window.__sim.domFlipDelayMs = 40;
+    const beforeStock = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
+    let stockEvents = 0;
+    const onStock = () => { stockEvents += 1; };
+    window.addEventListener('ag-host-theme-palette-change', onStock);
+    let preStockTheme = '';
     try {
-      const t0 = performance.now();
       window.__e2e.triggerMode('light');
-      await Promise.resolve();
-      await Promise.resolve();
-      accentT0_10B = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
-      borderT0_10B = window.__e2e.host.style.getPropertyValue('--ag-host-border').trim().toLowerCase();
-      const poll0 = performance.now();
-      while (performance.now() - poll0 < 150) {
-        const d = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - before10B;
-        if (d >= 1) {
-          earlyMs10B = performance.now() - t0;
-          earlyDoc10B = document.documentElement.getAttribute('data-theme') || '';
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 4));
-      }
+      await new Promise((r) => setTimeout(r, 40));
+      preStockTheme = window.__e2e.snapshotUi().hostTheme;
       await window.__e2e.waitUntil(() => {
         const s = window.__e2e.snapshotUi();
         return s.hostTheme === 'light' && s.hostDocTheme === 'light' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
       }, 1500);
-      await new Promise((r) => setTimeout(r, 220));
+      await new Promise((r) => setTimeout(r, 180));
     } finally {
-      window.removeEventListener('ag-host-theme-palette-change', on10B);
+      window.removeEventListener('ag-host-theme-palette-change', onStock);
       window.__sim.stockEmptySeeds = false;
       window.__e2e.restorePresetHostConfig();
     }
-    const res10B = {
-      accentAtT0: accentT0_10B,
-      borderAtT0: borderT0_10B,
-      finalBorder: window.__e2e.host.style.getPropertyValue('--ag-host-border').trim().toLowerCase(),
+    const stockRes = {
+      preStockTheme,
       finalAccent: window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase(),
-      earlyMs: earlyMs10B,
-      earlyDocTheme: earlyDoc10B,
-      finalFspDelta: window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - before10B,
-      events: events10B
+      finalBorder: window.__e2e.host.style.getPropertyValue('--ag-host-border').trim().toLowerCase(),
+      finalFspDelta: window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - beforeStock,
+      events: stockEvents
     };
 
-    // --- 10C-1: Non-transition polarity mismatch must respect live inline --primary override ---
+    // 9F. Non-transition inline --primary override + cancelOptimisticFspThemeRaf never passes rAF handle to clearTimeout
     window.__e2e.setDarkInstant();
     await new Promise((r) => setTimeout(r, 60));
     window.__e2e.resetSim();
@@ -1250,7 +1281,6 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     const inlineMismatchAccent = window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
     document.documentElement.style.removeProperty('--primary');
 
-    // --- 10C-2: cancelOptimisticFspThemeRaf must NEVER pass a rAF handle to clearTimeout ---
     window.__e2e.setDarkInstant();
     await new Promise((r) => requestAnimationFrame(r));
     let clearTimeoutSawRafId = false;
@@ -1265,70 +1295,157 @@ test('Real Chromium E2E: optimistic UI <=60ms, settle <=300ms (worst-case <=500m
     window.__e2e.cancelOptimisticFspThemeRaf();
     window.clearTimeout = origCT;
 
-    // --- 10C-3: Rapid Dark -> Light -> Dark reversal BEFORE first rAF cancels stale Light rAF (0 Light canvas paints!) ---
-    window.__e2e.setDarkInstant();
-    await new Promise((r) => setTimeout(r, 120));
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    window.__e2e.resetSim();
-    window.__sim.rpcDelayMs = 300;
-    window.__sim.domFlipDelayMs = 20;
-    const beforeRev = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls;
-    window.__e2e.triggerMode('light');
-    await Promise.resolve();
-    await Promise.resolve();
-    const hadPendingLightRaf = window.__e2e.getOptimisticFspThemeRaf() != null;
-    window.__e2e.triggerMode('dark');
-    await new Promise((r) => setTimeout(r, 50));
-    const revEarlySnap = window.__e2e.snapshotUi();
-    const revEarlyDelta = window.__e2e.fullSessionPanelCtrl.getThemePerfStats().refreshThemeOnlyCalls - beforeRev;
-    const revEarlySig = window.__e2e.fullSessionPanelCtrl.getLastThemeRefreshSig();
-    await window.__e2e.waitUntil(() => {
-      const s = window.__e2e.snapshotUi();
-      return s.hostTheme === 'dark' && s.hostDocTheme === 'dark' && !s.isThemeTransitionActive && s.inFlightHostThemeWriteCount === 0;
-    }, 1500);
-    await new Promise((r) => setTimeout(r, 180));
-    const revFinalSnap = window.__e2e.snapshotUi();
-    const revFinalSig = window.__e2e.fullSessionPanelCtrl.getLastThemeRefreshSig();
-
     return {
-      res10A,
-      res10B,
+      extAutoRpcs,
+      secondClickStartDelayMs,
+      callerRes: { r1, r2, r3, r4 },
+      dragCancel: { washDuringDrag, dragCancelRpcs, washAfterCancel },
+      stockRes,
       inlineMismatchAccent,
-      rafCancelCheck: { scheduledRaf, clearTimeoutSawRafId },
-      rapidReverse: {
-        hadPendingLightRaf,
-        earlyTheme: revEarlySnap.hostTheme,
-        earlyDelta: revEarlyDelta,
-        earlySigIsDark: String(revEarlySig).startsWith('D|'),
-        finalTheme: revFinalSnap.hostTheme,
-        finalDocTheme: revFinalSnap.hostDocTheme,
-        finalAccent: window.__e2e.host.style.getPropertyValue('--ag-host-accent').trim().toLowerCase(),
-        finalSigIsDark: String(revFinalSig).startsWith('D|')
-      }
+      rafCancelCheck: { scheduledRaf, clearTimeoutSawRafId }
     };
   })()`);
-  console.log('[E2E-ROUND2-HARDENING]', JSON.stringify(round2EdgeRes));
-  assert.ok(round2EdgeRes.res10A.earlyMs >= 0 && round2EdgeRes.res10A.earlyMs <= 60, `10A post-sync-dark slow Light RPC must still fire optimistic FSP repaint <=60ms (no lastFspRefreshedPaletteSig desync), got ${JSON.stringify(round2EdgeRes.res10A)}`);
-  assert.equal(round2EdgeRes.res10A.earlyDocTheme, 'dark', '10A early repaint must occur before 300ms host DOM flip');
-  assert.equal(round2EdgeRes.res10A.finalFspDelta, 1, `10A total FSP redraws must be strictly 1, got ${round2EdgeRes.res10A.finalFspDelta}`);
-  assert.equal(round2EdgeRes.res10A.events, 1, `10A total palette events must be strictly 1, got ${round2EdgeRes.res10A.events}`);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  console.log('[E2E-HARDENING]', JSON.stringify({
+    extAutoRpcs: hardeningRes.extAutoRpcs,
+    secondClickStartDelayMs: Number(hardeningRes.secondClickStartDelayMs.toFixed(1)),
+    r3Mode: hardeningRes.callerRes.r3?.mode,
+    dragCancel: hardeningRes.dragCancel,
+    stockRes: hardeningRes.stockRes
+  }));
+  assert.deepEqual(hardeningRes.extAutoRpcs, ['auto'], `External host change must invalidate burst cache and send 'auto' RPC (got ${JSON.stringify(hardeningRes.extAutoRpcs)})`);
+  assert.ok(hardeningRes.secondClickStartDelayMs < 35, `Normal 2nd click at +165ms must dispatch immediately without burst delay (got ${hardeningRes.secondClickStartDelayMs.toFixed(1)}ms)`);
+  assert.equal(hardeningRes.callerRes.r3?.mode, 'light', `Coalesced active-mode caller r3 must receive 'light' response, got ${JSON.stringify(hardeningRes.callerRes.r3)}`);
+  assert.equal(hardeningRes.callerRes.r4?.mode, 'dark');
+  assert.equal(hardeningRes.dragCancel.washDuringDrag, true, 'Drag preview must still show soft-hole wash');
+  assert.deepEqual(hardeningRes.dragCancel.dragCancelRpcs, [], `Drag cancel via Escape must emit 0 spurious host RPCs (got ${JSON.stringify(hardeningRes.dragCancel.dragCancelRpcs)})`);
+  assert.equal(hardeningRes.dragCancel.washAfterCancel, false, 'Drag cancel must cleanly remove wash');
+  assert.equal(hardeningRes.stockRes.preStockTheme, 'dark', 'Warm Stock theme must hold dark before host flips');
+  assert.equal(hardeningRes.stockRes.finalAccent, '#3274f6', 'Warm Stock theme atomic commit must resolve Light accent #3274f6');
+  assert.equal(hardeningRes.stockRes.finalFspDelta, 1, `Warm Stock theme total FSP redraws must be strictly 1, got ${hardeningRes.stockRes.finalFspDelta}`);
+  assert.equal(hardeningRes.stockRes.events, 1, `Warm Stock theme total palette events must be strictly 1, got ${hardeningRes.stockRes.events}`);
+  assert.equal(hardeningRes.inlineMismatchAccent, '#0ea5e9', `Non-transition polarity mismatch must honor live inline --primary #0ea5e9, got ${hardeningRes.inlineMismatchAccent}`);
+  assert.equal(hardeningRes.rafCancelCheck.scheduledRaf, true);
+  assert.equal(hardeningRes.rafCancelCheck.clearTimeoutSawRafId, false);
 
-  assert.equal(round2EdgeRes.res10B.accentAtT0, '#3274f6', `10B warm Stock theme t=0ms accent must be #3274f6 (not stale Dark #7849d1), got ${round2EdgeRes.res10B.accentAtT0}`);
-  assert.equal(round2EdgeRes.res10B.borderAtT0, round2EdgeRes.res10B.finalBorder, `10B warm Stock theme t=0ms border must match final Light border (0 dark border leak), got t0=${round2EdgeRes.res10B.borderAtT0} final=${round2EdgeRes.res10B.finalBorder}`);
-  assert.ok(round2EdgeRes.res10B.earlyMs >= 0 && round2EdgeRes.res10B.earlyMs <= 60, `10B warm Stock theme slow 300ms RPC + 80ms DOM flip must repaint FSP <=60ms, got ${JSON.stringify(round2EdgeRes.res10B)}`);
-  assert.equal(round2EdgeRes.res10B.earlyDocTheme, 'dark', '10B early repaint must happen before host DOM flips');
-  assert.equal(round2EdgeRes.res10B.finalFspDelta, 1, `10B warm Stock theme total FSP redraws must be strictly 1, got ${round2EdgeRes.res10B.finalFspDelta}`);
-  assert.equal(round2EdgeRes.res10B.events, 1, `10B warm Stock theme total palette events must be strictly 1, got ${round2EdgeRes.res10B.events}`);
+  // === 10. Context Summary (insights-and-views.js) Light-Mode Button Contrast Regression (WCAG AA!) ===
+  // Even with dark charcoal residual raw host vars (--secondary/#1e1e22, --background/#141416, --card/#1b1b1f, etc.)
+  // AND Stock Light (no --ag-panel-* overrides), EVERY Context Summary header button (.ag-ci-btn), active pill
+  // (.ag-ci-seg-btn[aria-pressed="true"]), and active tab (.ag-ci-top-tab[aria-selected="true"]) must render with
+  // Light background luminance > 0.7 and WCAG AA contrast ratio >= 4.5:1 (NEVER dark charcoal with dark text!).
+  const insightsContrastRes = await cdp.evaluate(`(async () => {
+    const iv = window.AGInsightsAndViews;
+    // Inject real production SIDEBAR_INSIGHTS_HOST_CSS
+    let st = document.getElementById(iv.SIDEBAR_INSIGHTS_STYLE_ID);
+    if (!st) {
+      st = document.createElement('style');
+      st.id = iv.SIDEBAR_INSIGHTS_STYLE_ID;
+      document.head.appendChild(st);
+    }
+    st.textContent = iv.SIDEBAR_INSIGHTS_HOST_CSS;
 
-  assert.equal(round2EdgeRes.inlineMismatchAccent, '#0ea5e9', `10C-1 non-transition polarity mismatch must honor live inline --primary #0ea5e9, got ${round2EdgeRes.inlineMismatchAccent}`);
-  assert.equal(round2EdgeRes.rafCancelCheck.scheduledRaf, true, '10C-2 optimisticFspThemeRaf must be scheduled');
-  assert.equal(round2EdgeRes.rafCancelCheck.clearTimeoutSawRafId, false, '10C-2 cancelOptimisticFspThemeRaf must never pass a rAF handle to clearTimeout');
-  assert.equal(round2EdgeRes.rapidReverse.hadPendingLightRaf, true, '10C-3 Light switch must schedule pending optimisticFspThemeRaf before Dark reversal');
-  assert.equal(round2EdgeRes.rapidReverse.earlyDelta, 0, `10C-3 pre-rAF Dark->Light->Dark reversal must cancel stale Light rAF with 0 Light redraws, got ${round2EdgeRes.rapidReverse.earlyDelta}`);
-  assert.equal(round2EdgeRes.rapidReverse.earlyTheme, 'dark', '10C-3 pre-rAF Dark->Light->Dark reversal must stay Dark');
-  assert.equal(round2EdgeRes.rapidReverse.earlySigIsDark, true, '10C-3 cancelled Light rAF must never flip FSP canvas to Light');
-  assert.equal(round2EdgeRes.rapidReverse.finalTheme, 'dark');
-  assert.equal(round2EdgeRes.rapidReverse.finalDocTheme, 'dark');
-  assert.equal(round2EdgeRes.rapidReverse.finalAccent, '#7849d1');
-  assert.equal(round2EdgeRes.rapidReverse.finalSigIsDark, true);
+    // Switch to clean Stock Light theme tokens first
+    window.__e2e.applyHostDomTheme('light', 'attr+sheet');
+    window.__e2e.setThemeModeLocal('light');
+    window.__e2e.applyTheme({ deferHeavy: false });
+
+    // Poison :root raw host vars with dark charcoal residual values AND remove --ag-panel-* (Stock Light worst-case!)
+    const rootStyle = document.documentElement.style;
+    const poisonedRaw = {
+      '--secondary': '#1e1e22',
+      '--background': '#141416',
+      '--card': '#1b1b1f',
+      '--muted': '#242428',
+      '--input': '#1c1c20',
+      '--border': '#2e2e34',
+      '--foreground': '#18181b',
+      '--muted-foreground': '#27272a'
+    };
+    for (const [k, v] of Object.entries(poisonedRaw)) rootStyle.setProperty(k, v);
+    for (const k of ['--ag-panel-card', '--ag-panel-surface', '--ag-panel-elevated', '--ag-panel-inset']) {
+      rootStyle.removeProperty(k);
+    }
+
+    const page = document.createElement('div');
+    page.id = iv.INSIGHTS_FULLPAGE_ID;
+    page.setAttribute('data-ag-page-theme', 'light');
+    page.innerHTML = ''
+      + '<div class="ag-ci-shell">'
+      + '  <header class="ag-ci-header">'
+      + '    <div class="ag-ci-head-actions">'
+      + '      <div class="ag-ci-seg" role="group">'
+      + '        <button type="button" class="ag-ci-seg-btn" aria-pressed="true" data-test="seg-active">7天</button>'
+      + '        <button type="button" class="ag-ci-seg-btn" aria-pressed="false">30天</button>'
+      + '      </div>'
+      + '      <button type="button" class="ag-ci-btn ag-ci-date-chip" data-test="btn-bare">2026-12-15 → 2026-12-22</button>'
+      + '      <div class="ag-ci-head-buttons">'
+      + '        <button type="button" class="ag-ci-btn ag-ci-btn-quiet" data-test="btn-profile">个人用量主页</button>'
+      + '        <button type="button" class="ag-ci-btn ag-ci-btn-quiet" data-test="btn-refresh">刷新数据</button>'
+      + '        <button type="button" class="ag-ci-btn ag-ci-btn-quiet" data-test="btn-settings">插件设置</button>'
+      + '        <button type="button" class="ag-ci-btn ag-ci-btn-quiet" data-test="btn-back">返回对话</button>'
+      + '      </div>'
+      + '    </div>'
+      + '  </header>'
+      + '  <div class="ag-ci-top-tabs" role="tablist">'
+      + '    <button type="button" class="ag-ci-top-tab" role="tab" aria-selected="true" data-test="tab-overview">用量总览</button>'
+      + '    <button type="button" class="ag-ci-top-tab" role="tab" aria-selected="false">模型横向比较</button>'
+      + '  </div>'
+      + '</div>';
+    document.body.appendChild(page);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const measure = (sel) => {
+      const node = page.querySelector(sel);
+      const cs = getComputedStyle(node);
+      const bg = cs.backgroundColor;
+      const fg = cs.color;
+      return {
+        sel,
+        bg,
+        fg,
+        bgLum: window.__e2e.parseRgbLum(bg),
+        contrast: window.__e2e.contrastRatioCss(fg, bg),
+        transitionDuration: cs.transitionDuration
+      };
+    };
+
+    const items = [
+      measure('[data-test="seg-active"]'),
+      measure('[data-test="btn-bare"]'),
+      measure('[data-test="btn-profile"]'),
+      measure('[data-test="btn-refresh"]'),
+      measure('[data-test="btn-settings"]'),
+      measure('[data-test="btn-back"]'),
+      measure('[data-test="tab-overview"]')
+    ];
+
+    // Verify html.ag-theme-switching disables CSS transitions on Context Summary controls during atomic flip frame
+    document.documentElement.classList.add('ag-theme-switching');
+    const switchingDurBtn = getComputedStyle(page.querySelector('[data-test="btn-profile"]')).transitionDuration;
+    const switchingDurSeg = getComputedStyle(page.querySelector('[data-test="seg-active"]')).transitionDuration;
+    document.documentElement.classList.remove('ag-theme-switching');
+
+    page.remove();
+    for (const k of Object.keys(poisonedRaw)) rootStyle.removeProperty(k);
+    return { items, switchingDurBtn, switchingDurSeg };
+  })()`);
+  console.log('[E2E-CONTEXT-SUMMARY-LIGHT]', JSON.stringify(insightsContrastRes.items.map((x) => ({
+    sel: x.sel,
+    bg: x.bg,
+    fg: x.fg,
+    bgLum: Number(x.bgLum.toFixed(3)),
+    contrast: Number(x.contrast.toFixed(2))
+  }))));
+  for (const item of insightsContrastRes.items) {
+    assert.ok(
+      item.bgLum > 0.7,
+      `Context Summary ${item.sel} in Light mode MUST have light background luminance > 0.7 (got lum=${item.bgLum.toFixed(3)}, bg=${item.bg})`
+    );
+    assert.ok(
+      item.contrast >= 4.5,
+      `Context Summary ${item.sel} in Light mode MUST meet WCAG AA contrast >= 4.5:1 (got ${item.contrast.toFixed(2)}:1, fg=${item.fg}, bg=${item.bg})`
+    );
+  }
+  assert.equal(insightsContrastRes.switchingDurBtn, '0s', 'html.ag-theme-switching must kill CSS transitions on .ag-ci-btn');
+  assert.equal(insightsContrastRes.switchingDurSeg, '0s', 'html.ag-theme-switching must kill CSS transitions on .ag-ci-seg-btn');
 });

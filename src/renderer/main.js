@@ -51017,17 +51017,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { return window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark'; } catch { return 'dark'; }
   }
   function applyMenuThemeMode(mode) {
+    if (typeof desiredHostThemeMode !== 'undefined' && desiredHostThemeMode && desiredHostThemeMode !== mode) {
+      return Promise.resolve({ ok: true, stale: true, mode });
+    }
     return setPluginThemeMode(mode, { persist: true, syncHost: true, hostFollowSystem: mode === 'auto', source: 'menubar' });
   }
-  // 菜单行主题开关的整窗换肤：按钮滑动的同时（t=0ms）立即乐观翻转插件可见 UI 并并发触发单飞宿主换色，
-  // 不冻住滑块（WAAPI 合成线程动画保持流畅过渡），并采用极速轻量化合成层色温交叉过渡（总时长 <=300ms），
-  // 宿主类名或 <head> 样式表一翻转立即释放插件提交并在后台并行淡出，绝不阻塞工作台/悬浮栏。
+  // 菜单行主题开关的宿主同步原子换肤（Host-Synchronized Atomic Commit）：
+  // t=0ms 仅启动滑块合成线程动画、内存预热 L1/L2 令牌并立即下发单飞宿主 RPC（0 插件 DOM 写入、0 灰雾罩层、不抢占 Electron 重绘主线程）；
+  // 宿主 DOM/样式表翻转的同一微任务（或有界 320ms 兜底）执行单次原子提交，使宿主与全插件表面同帧翻转。
   const THEME_WASH_PEAK = 0.34;
-  const THEME_WASH_RAMP_MS = 40;
-  const THEME_WASH_FADE_MS = 95;
-  const THEME_WASH_FLIP_TIMEOUT_MS = 260;
+  const THEME_ATOMIC_FALLBACK_MS = 320;
   const THEME_TRANSITION_WATCHDOG_MS = 420;
-  const THEME_WASH_EASING = 'cubic-bezier(.4,0,.2,1)';
   const THEME_WASH_BG = { light: '#f7f7f8', dark: '#181818' };
   let themeWashEl = null;
   let themeWashRun = 0;
@@ -51153,42 +51153,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     // 任意新点击第一时间取消残留的 waitHostFlip Observer/定时器与看门狗，杜绝连点泄漏与死锁
     cancelActiveHostFlip();
     clearThemeTransitionWatchdog();
+    // 点击切换彻底移除拖动手势可能遗留的预览罩层（点击切换全程 0 灰雾罩层）
+    if (themeWashEl) removeThemeWash();
+    const run = ++themeWashRun;
     let hostBefore = 'dark';
     try { hostBefore = getSystemTheme(); } catch { }
     const targetEff = mode === 'auto' ? systemThemeNow() : mode;
-    const canAnimate = !prefersReducedMotionNow()
-      && document.visibilityState === 'visible'
-      && hostBefore !== targetEff;
-    if (!canAnimate) {
-      ++themeWashRun;
+    const pluginBefore = host?.getAttribute?.('data-theme') || resolveTheme();
+    desiredHostThemeMode = mode;
+    desiredHostThemeEff = targetEff;
+    const needsHostSync = document.visibilityState === 'visible' && hostBefore !== targetEff;
+    if (!needsHostSync) {
+      atomicHostSyncHold = null;
       themeTransitionTargetMode = null;
       isThemeTransitionActive = false;
       themeTransitionStartedAt = 0;
       try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
-      if (themeWashEl) {
-        if (prefersReducedMotionNow()) removeThemeWash();
-        else cancelMenuThemeWashPreview();
-      }
       const resP = Promise.resolve(applyMenuThemeMode(mode));
-      scheduleDeferredThemeHeavyWork(0);
+      if (pluginBefore !== targetEff) {
+        commitPluginThemeAtomically({ targetMode: mode, targetEff });
+      }
+      scheduleDeferredThemeHeavyWork(48);
       return resP;
     }
-    const wash = ensureThemeWash(targetEff);
-    if (typeof wash.animate !== 'function') {
-      removeThemeWash();
-      themeTransitionTargetMode = null;
-      isThemeTransitionActive = false;
-      themeTransitionStartedAt = 0;
-      return Promise.resolve(applyMenuThemeMode(mode));
-    }
-    const run = ++themeWashRun;
     const transitionT0 = Date.now();
-    // 拖动预览已经柔和变色了一部分：从当前不透明度接着走，不回跳
-    const startOpacity = Math.max(0, Math.min(THEME_WASH_PEAK, Number(getComputedStyle(wash).opacity) || 0));
-    try { wash.getAnimations?.().forEach(an => an.cancel()); } catch { }
-    wash.style.opacity = String(startOpacity);
-    const rampMs = Math.max(24, Math.round(THEME_WASH_RAMP_MS * (1 - startOpacity / THEME_WASH_PEAK)));
-    const ramp = wash.animate([{ opacity: startOpacity }, { opacity: THEME_WASH_PEAK }], { duration: rampMs, easing: THEME_WASH_EASING, fill: 'forwards' });
+    // t=0ms 仅在内存中预热目标极性 L1/L2 令牌（0 DOM 写入、0 悬浮栏抢跑、0 FSP 重绘），把主线程与 GPU 全留给 Electron 宿主翻色
+    try { prewarmTargetThemeTokensInMemory?.(targetEff); } catch { }
     let wakeHostFlip = null;
     const waitHostFlip = () => new Promise((resolve) => {
       cancelActiveHostFlip();
@@ -51231,31 +51221,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           activeHostFlipObserverCount = Math.max(0, activeHostFlipObserverCount - 1);
         }
       }
-      // Zero 20ms setInterval polling: rely purely on MutationObserver + bounded safety timeout
-      timer = setTimeout(() => finish(checkNow()), THEME_WASH_FLIP_TIMEOUT_MS);
+      // Zero polling: rely purely on MutationObserver + bounded atomic fallback timeout
+      timer = setTimeout(() => finish(checkNow()), THEME_ATOMIC_FALLBACK_MS);
     });
     themeTransitionTargetMode = mode;
     isThemeTransitionActive = true;
-    themeTransitionStartedAt = Date.now();
+    themeTransitionStartedAt = transitionT0;
+    atomicHostSyncHold = { mode, targetEff, run, startedAt: transitionT0 };
     try { document.documentElement?.setAttribute?.('data-ag-theme-transitioning', 'true'); } catch { }
     themeTransitionWatchdogTimer = setTimeout(() => {
       themeTransitionWatchdogTimer = null;
       if (run !== themeWashRun) return;
       cancelActiveHostFlip();
-      themeTransitionTargetMode = null;
-      isThemeTransitionActive = false;
-      themeTransitionStartedAt = 0;
-      try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
-      removeThemeWash();
-      scheduleDeferredThemeHeavyWork(0);
+      if (!hostThemeWriteWatchdogTriggered) {
+        hostThemeWriteWatchdogTriggered = true;
+        hostThemeRpcStats.watchdogReleases += 1;
+      }
+      commitPluginThemeAtomically({ targetMode: mode, targetEff });
+      scheduleDeferredThemeHeavyWork(48);
     }, THEME_TRANSITION_WATCHDOG_MS);
     return (async () => {
       const hostFlipPromise = waitHostFlip();
-      // t=0ms 与滑块滑动并发下发换肤，不等待 ramp 结束也不暂停滑块动画
+      // t=0ms 与滑块滑动并发下发单飞宿主 RPC，不暂停滑块动画且不抢跑改写插件 DOM
       const applyTask = Promise.resolve()
         .then(() => applyMenuThemeMode(mode))
         .then((res) => {
-          // 宿主桥接未翻转 DOM（!res?.ok 或 res?.unsupported）时立即唤醒等待并淡出移除罩层，绝不挂满超时
+          // 宿主桥接未翻转 DOM（!res?.ok 或 res?.unsupported）时立即唤醒原子提交，绝不挂满超时
           if (!res?.ok || res?.unsupported) {
             try { wakeHostFlip?.(); } catch { }
           }
@@ -51265,23 +51256,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { wakeHostFlip?.(); } catch { }
           return null;
         });
-      await hostFlipPromise;
+      const hostFlipped = await hostFlipPromise;
       if (run !== themeWashRun) return;
-      // 宿主一翻转（或有界超时）立即解锁插件工作台/图表提交，并在同一帧启动合成层淡出（不额外阻塞 1 帧）
       clearThemeTransitionWatchdog();
-      themeTransitionTargetMode = null;
-      isThemeTransitionActive = false;
-      themeTransitionStartedAt = 0;
-      try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
-      const curOp = Math.max(0.06, Math.min(THEME_WASH_PEAK, Number(getComputedStyle(wash).opacity) || THEME_WASH_PEAK));
-      wash.style.opacity = String(curOp);
-      try { ramp.cancel(); } catch { }
-      const fade = wash.animate([{ opacity: curOp }, { opacity: 0 }], { duration: THEME_WASH_FADE_MS, easing: THEME_WASH_EASING, fill: 'forwards' });
-      scheduleDeferredThemeHeavyWork(0);
-      try { await fade.finished; } catch { }
-      if (run === themeWashRun) {
-        removeThemeWash();
+      if (!hostFlipped && !hostThemeWriteWatchdogTriggered && (Date.now() - transitionT0) >= (THEME_ATOMIC_FALLBACK_MS - 15)) {
+        hostThemeWriteWatchdogTriggered = true;
+        hostThemeRpcStats.watchdogReleases += 1;
       }
+      // 宿主翻转同一微任务（或 320ms 有界兜底）执行单次原子提交：全插件表面 + 可见工作台画布 + 悬浮栏同帧切换
+      commitPluginThemeAtomically({ targetMode: mode, targetEff });
+      scheduleDeferredThemeHeavyWork(48);
       const remWatchdogMs = Math.max(0, THEME_TRANSITION_WATCHDOG_MS - (Date.now() - transitionT0));
       if (remWatchdogMs > 0) {
         let raceTid = null;
@@ -51300,7 +51284,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       }
       if (run === themeWashRun) {
-        try { menuBarThemeSwitch?.refreshPalette?.(true); } catch { }
+        try { menuBarThemeSwitch?.refreshPalette?.(true, targetEff); } catch { }
         try { syncSessionStatusPill?.(); } catch { }
       }
     })();
