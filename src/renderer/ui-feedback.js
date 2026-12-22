@@ -349,6 +349,58 @@ ${scopePrefix}input[type="range"]:disabled {
   cursor: not-allowed !important;
   filter: grayscale(0.35);
 }
+/* 零优先级通用定制圆角复选框 / 单选框兜底基线（绝不露出 Windows 浏览器默认亮蓝方块，且不覆盖已有 Switch 样式） */
+:where(${scopePrefix}input[type="checkbox"]:not([role="switch"]):not(.ctx-toggle-input):not(.ag-ws-check):not(.ag-ac-autoswitch-toggle)),
+:where(${scopePrefix}input[type="radio"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(161, 161, 170, 0.36);
+  background-color: rgba(128, 128, 128, 0.06);
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  box-sizing: border-box;
+  vertical-align: middle;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+:where(${scopePrefix}input[type="checkbox"]:not([role="switch"]):not(.ctx-toggle-input):not(.ag-ws-check):not(.ag-ac-autoswitch-toggle)) {
+  border-radius: 4px;
+}
+:where(${scopePrefix}input[type="radio"]) {
+  border-radius: 50%;
+}
+:where(${scopePrefix}input[type="checkbox"]:not([role="switch"]):not(.ctx-toggle-input):not(.ag-ws-check):not(.ag-ac-autoswitch-toggle):checked) {
+  background-color: var(--ag-host-accent, var(--primary, #3274f6));
+  border-color: var(--ag-host-accent, var(--primary, #3274f6));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.7 9.6 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 10.5px 10.5px;
+}
+:where(${scopePrefix}input[type="radio"])::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ag-host-accent, var(--primary, #3274f6));
+  transform: scale(0);
+  transition: transform 140ms ease;
+}
+:where(${scopePrefix}input[type="radio"]:checked) {
+  border-color: var(--ag-host-accent, var(--primary, #3274f6));
+}
+:where(${scopePrefix}input[type="radio"]:checked)::after {
+  transform: scale(1);
+}
 @media (prefers-reduced-motion: reduce) {
   ${hoverTargets},
   ${activeTargets},
@@ -662,6 +714,7 @@ ${activeReadySel} {
 
   // Shadow DOM 内部无须前缀，Light DOM 限定在插件所有容器下，避免影响 Antigravity 原生页面按钮
   const LIGHT_SCOPES = [
+    '#acv-quick-submit-modal ',
     '#ag-context-insights-page ',
     '#ag-profile-home-page ',
     '#ag-themed-select-menu ',

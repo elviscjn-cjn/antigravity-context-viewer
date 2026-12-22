@@ -765,9 +765,38 @@
         overflow: auto;
         border-block: 1px solid color-mix(in srgb,currentColor 14%,transparent);
       }
-      .ag-cd-files label { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 4px 6px; cursor: pointer; border-radius: 7px; }
+      .ag-cd-files label { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 4px 6px; cursor: pointer; border-radius: 7px; user-select: none; -webkit-user-select: none; }
       .ag-cd-files label:hover, .ag-cd-files label:focus-within { background: color-mix(in srgb, currentColor 8%, transparent); }
-      .ag-cd-files input { accent-color: var(--ag-host-accent, #8b70e3); width: 16px; height: 16px; flex: none; margin: 0; }
+      .ag-cd-files input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 15px;
+        height: 15px;
+        min-width: 15px;
+        min-height: 15px;
+        flex: none;
+        margin: 0;
+        padding: 0;
+        border-radius: 4px;
+        border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+        background-color: color-mix(in srgb, currentColor 4%, transparent);
+        display: inline-grid;
+        place-content: center;
+        cursor: pointer;
+        box-sizing: border-box;
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+      .ag-cd-files input[type="checkbox"]:hover:not(:disabled) {
+        border-color: color-mix(in srgb, var(--ag-host-accent, #ececef) 65%, currentColor);
+      }
+      .ag-cd-files input[type="checkbox"]:checked {
+        background-color: var(--ag-host-accent, #3274f6);
+        border-color: var(--ag-host-accent, #3274f6);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.7 9.6 3.5'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 10.5px 10.5px;
+      }
       .ag-cd-files bdi { flex: 1 1 auto; min-width: 0; }
       .ag-cd-files li span, .ag-cd-file-total { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .86; }
       .ag-cd-files li span { flex: none; }
