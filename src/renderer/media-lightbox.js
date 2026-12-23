@@ -17,7 +17,7 @@
     + '[aria-label*="\u79fb\u9664"],[aria-label*="\u5220\u9664"],[aria-label*="\u522a\u9664"],[aria-label*="\u91cd\u8bd5"],[aria-label*="\u91cd\u8a66"],'
     + '[title*="\u79fb\u9664"],[title*="\u5220\u9664"],[title*="\u522a\u9664"],[title*="\u91cd\u8bd5"],[title*="\u91cd\u8a66"]';
   const USER_ATTACHMENT_ITEM_SEL = '[data-testid="input-attachment"],[data-testid="chat-composer-attachment"],[data-attachment-id],.composer-attachment,[data-testid="user-message-media-scroll"] button,[data-testid="user-message-video-preview"]';
-  const GENERIC_ALT_RE = /^(?:image|img|photo|picture|video|movie|clip|attachment|upload(?:ed)?(?:\s+(?:image|video))?|thumbnail|preview|\u56fe\u7247|\u89c6\u9891|\u9644\u4ef6|\u7f29\u7565\u56fe|\u9884\u89c8)$/i;
+  const GENERIC_ALT_RE = /^(?:(?:preview|uploaded?|attached?)\s+)?(?:image|img|photo|picture|video|movie|clip|attachment|upload(?:ed)?(?:\s+(?:image|video))?|thumbnail|preview|\u56fe\u7247|\u89c6\u9891|\u9644\u4ef6|\u7f29\u7565\u56fe|\u9884\u89c8(?:\u56fe\u7247)?)(?:\s*#?\d+)?$/i;
   const LINK = 'a[href^="file:" i],[data-uri^="file:" i],[data-file-path],[data-local-path]';
   const INLINE = LINK + ',img[src^="file:" i]';
   const PREVIEW_PANEL = '[data-testid="file-preview"],[data-testid="file-viewer"],[data-file-preview]';
@@ -101,6 +101,10 @@
   const MAX_THUMB_CACHE = 48;
   const MAX_THUMB_CACHE_BYTES = 64 * 1024 * 1024;
   const MAX_POSTER_CACHE = 32;
+  const MAX_THUMB_HD_ENTRIES = 24;
+  const MAX_THUMB_HD_BYTES = 48 * 1024 * 1024;
+  const MAX_THUMB_KEY_LEN = 512 * 1024;
+  const FIBER_WALK_MAX_DEPTH = 28;
 
   function readThumbCache(cache, key) {
     if (!cache || !key) return '';
@@ -611,6 +615,26 @@
     return '';
   }
 
+  function memoryCandidateRank(kind) {
+    if (kind === 'inline-data' || kind === 'file' || kind === 'file-capture') return 2;
+    if (kind === 'url' || kind === 'fiber-url') return 1;
+    return 0;
+  }
+
+  function isCacheableThumbKey(src) {
+    return typeof src === 'string' && src.length > 0 && src.length <= MAX_THUMB_KEY_LEN
+      && (src.startsWith('data:image/') || src.startsWith('blob:'));
+  }
+
+  function estimateHdCandidateBytes(cand) {
+    if (!cand || typeof cand !== 'object') return 0;
+    if (Number.isFinite(cand.bytes) && cand.bytes > 0) return cand.bytes;
+    if (cand.kind === 'inline-data' && cand.rawData) return Number(cand.rawData.byteLength || 0);
+    if (cand.kind === 'file' && cand.file) return Number(cand.file.size || 0);
+    if (cand.kind === 'url' && typeof cand.src === 'string') return cand.src.length;
+    return 0;
+  }
+
   function extractInlineDataEntry(bag) {
     if (!bag || typeof bag !== 'object') return null;
     const isPayloadInline = Boolean(bag.payload && typeof bag.payload === 'object' && bag.payload.case === 'inlineData' && bag.payload.value != null);
@@ -654,23 +678,25 @@
     }
     if (typeof rawData === 'string' && rawData.length > 0 && rawData.length <= MAX_DATA + 64) {
       if (/^data:video\/[a-z0-9.+-]+;base64,/i.test(rawData)) {
-        return { kind: 'url', src: rawData, mediaKind: 'video', name: nameHint };
+        return { kind: 'url', src: rawData, bytes: rawData.length, mediaKind: 'video', name: nameHint };
       }
       if (/^data:image\/(?:png|jpeg|webp|gif|svg\+xml|bmp|avif);base64,/i.test(rawData)) {
-        return { kind: 'url', src: rawData, mediaKind: 'image', name: nameHint };
+        return { kind: 'url', src: rawData, bytes: rawData.length, mediaKind: 'image', name: nameHint };
       }
       const cleanHint = String(mimeHint || '').trim().toLowerCase().split(';')[0];
       if (isVideoMimeHint(cleanHint) && /^[A-Za-z0-9+/=\r\n]+$/.test(rawData)) {
-        return { kind: 'url', src: 'data:' + cleanHint + ';base64,' + rawData.replace(/\s+/g, ''), mediaKind: 'video', name: nameHint };
+        const normalized = 'data:' + cleanHint + ';base64,' + rawData.replace(/\s+/g, '');
+        return { kind: 'url', src: normalized, bytes: normalized.length, mediaKind: 'video', name: nameHint };
       }
       if (IMAGE_MIME.test(cleanHint) && /^[A-Za-z0-9+/=\r\n]+$/.test(rawData)) {
-        return { kind: 'url', src: 'data:' + cleanHint + ';base64,' + rawData.replace(/\s+/g, ''), mediaKind: 'image', name: nameHint };
+        const normalized = 'data:' + cleanHint + ';base64,' + rawData.replace(/\s+/g, '');
+        return { kind: 'url', src: normalized, bytes: normalized.length, mediaKind: 'image', name: nameHint };
       }
     }
     return null;
   }
 
-  function extractHdCandidateFromProps(props, attachmentIdHint = '') {
+  function extractHdCandidateFromProps(props, displaySrc = '', attachmentIdHint = '', itemIndexInScope = -1) {
     if (!props || typeof props !== 'object') return null;
     let disk = null;
     let memory = null;
@@ -689,61 +715,70 @@
         const matched = props.attachments.find(a => a && typeof a === 'object' && String(a.id || '') === String(attachmentIdHint));
         if (matched) bags.unshift(matched);
       }
+      // Antigravity Wwd sent-message media list holds `props.media` array
+      if (Array.isArray(props.media) && Number.isInteger(itemIndexInScope) && itemIndexInScope >= 0 && itemIndexInScope < props.media.length) {
+        const byIdx = props.media[itemIndexInScope];
+        if (byIdx && typeof byIdx === 'object') bags.push(byIdx);
+      }
       for (let i = 0; i < bags.length; i++) {
         const bag = bags[i];
-        if (!bag || typeof bag !== 'object') continue;
+        if (!bag || typeof bag !== 'object' || Array.isArray(bag)) continue;
         const bagMime = String(bag.mimeType || bag.mime || bag.type || '').trim().toLowerCase();
         const bagName = String(bag.name || bag.fileName || bag.description || '').trim();
         const bagIsVideo = isVideoMimeHint(bagMime) || USER_VIDEO_EXT.test(bagName);
         if (bagIsVideo) mediaKindHint = 'video';
         // 1. In-memory Fiber inlineData (Antigravity immediate 0ms post-send full-res image or video bytes)
-        if (!memory || (bagIsVideo && memory.mediaKind !== 'video')) {
+        if (memoryCandidateRank(memory?.kind) < 2 || (bagIsVideo && memory?.mediaKind !== 'video')) {
           const inlineHit = extractInlineDataEntry(bag);
-          if (inlineHit && (!memory || inlineHit.mediaKind === 'video')) {
-            memory = inlineHit;
-            if (inlineHit.mediaKind === 'video') mediaKindHint = 'video';
+          if (inlineHit && (inlineHit.kind !== 'url' || inlineHit.mediaKind === 'video' || !displaySrc || inlineHit.src !== displaySrc)) {
+            if ((inlineHit.mediaKind === 'video' && memory?.mediaKind !== 'video')
+              || (memory?.mediaKind !== 'video' && memoryCandidateRank(inlineHit.kind) > memoryCandidateRank(memory?.kind))) {
+              memory = inlineHit;
+              if (inlineHit.mediaKind === 'video') mediaKindHint = 'video';
+            }
           }
         }
         // 2. Direct Blob / File object on attachment props (image or video)
-        if (!memory || (bagIsVideo && memory.mediaKind !== 'video')) {
+        if (memoryCandidateRank(memory?.kind) < 2 || (bagIsVideo && memory?.mediaKind !== 'video')) {
           const fileObj = bag.file || bag.rawFile || bag.originalFile;
           if (fileObj && typeof fileObj === 'object' && typeof fileObj.size === 'number'
             && fileObj.size > 0 && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
             if (isVideoFileObj(fileObj) && fileObj.size <= MAX_VIDEO_FILE_BYTES) {
               memory = { kind: 'file', file: fileObj, mediaKind: 'video', bytes: fileObj.size, name: fileObj.name || bagName };
               mediaKindHint = 'video';
-            } else if (typeof fileObj.type === 'string' && fileObj.type.startsWith('image/') && fileObj.size <= MAX_BYTES && !memory) {
+            } else if (typeof fileObj.type === 'string' && fileObj.type.startsWith('image/') && fileObj.size <= MAX_BYTES
+              && memory?.mediaKind !== 'video' && memoryCandidateRank(memory?.kind) < 2) {
               memory = { kind: 'file', file: fileObj, mediaKind: 'image', bytes: fileObj.size, name: fileObj.name || bagName };
             }
           }
         }
-        // 3. DH function getter props.src() returning original data:/blob: URL
+        // 3. JI/DH function getter props.src() — ignore degraded fallback when it echoes the exact displayed thumbnail src
         if (!memory && typeof bag.src === 'function') {
           try {
             const resolved = bag.src();
             if (typeof resolved === 'string' && resolved.length <= MAX_DATA + 64) {
               if (/^data:video\//i.test(resolved) || (bagIsVideo && /^blob:/i.test(resolved))) {
-                memory = { kind: 'url', src: resolved, mediaKind: 'video', name: bagName };
+                memory = { kind: 'url', src: resolved, bytes: resolved.length, mediaKind: 'video', name: bagName };
                 mediaKindHint = 'video';
-              } else if (!bagIsVideo && /^(?:blob:|data:image\/)/i.test(resolved)) {
-                memory = { kind: 'url', src: resolved, mediaKind: 'image', name: bagName };
+              } else if (!bagIsVideo && /^(?:blob:|data:image\/)/i.test(resolved) && (!displaySrc || resolved !== displaySrc)) {
+                memory = { kind: 'url', src: resolved, bytes: resolved.length, mediaKind: 'image', name: bagName };
               }
             }
           } catch { /* Ignore getter side effects or missing bindings. */ }
         }
-        // 4. Higher-resolution videoUrl / previewUrl / originalUrl if present
+        // 4. Higher-resolution videoUrl / previewUrl / originalUrl if distinct from displayed thumbnail
         if (!memory || (bagIsVideo && memory.mediaKind !== 'video')) {
           const urlKeys = ['videoUrl', 'mediaUrl', 'originalUrl', 'fullUrl', 'previewUrl'];
           for (let j = 0; j < urlKeys.length; j++) {
             const u = bag[urlKeys[j]];
             if (typeof u !== 'string' || u.length > MAX_DATA + 64) continue;
             if (/^data:video\//i.test(u) || ((bagIsVideo || urlKeys[j] === 'videoUrl') && /^blob:/i.test(u))) {
-              memory = { kind: 'url', src: u, mediaKind: 'video', name: bagName };
+              memory = { kind: 'url', src: u, bytes: u.length, mediaKind: 'video', name: bagName };
               mediaKindHint = 'video';
               break;
             }
-            if (!bagIsVideo && !memory && /^(?:blob:|data:image\/)/i.test(u)) {
-              memory = { kind: 'url', src: u, mediaKind: 'image', name: bagName };
+            if (!bagIsVideo && !memory && /^(?:blob:|data:image\/)/i.test(u) && (!displaySrc || u !== displaySrc)) {
+              memory = { kind: 'url', src: u, bytes: u.length, mediaKind: 'image', name: bagName };
               break;
             }
           }
@@ -767,14 +802,14 @@
             }
           }
         }
-        if (disk && memory && (!bagIsVideo || (disk.mediaKind === 'video' && memory.mediaKind === 'video'))) break;
+        if (disk && memoryCandidateRank(memory?.kind) >= 2 && (!bagIsVideo || (disk.mediaKind === 'video' && memory.mediaKind === 'video'))) break;
       }
     } catch { /* Ignore non-enumerable or proxy host objects. */ }
     if (!disk && !memory && !mediaKindHint) return null;
     return { disk, memory, mediaKindHint };
   }
 
-  function extractChipFilenameHint(node, card) {
+  function extractChipFilenameHint(node, card, buttonEl = null) {
     const candidates = [
       node?.dataset?.fileName,
       card?.dataset?.fileName,
@@ -782,13 +817,14 @@
       card?.getAttribute?.('title'),
       isMeaningfulAlt(node?.alt) ? node.alt : '',
       node?.getAttribute?.('aria-label'),
+      buttonEl?.getAttribute?.('aria-label'),
       card?.getAttribute?.('aria-label')
     ];
     for (let i = 0; i < candidates.length; i++) {
       const s = String(candidates[i] || '').trim();
       if (isMeaningfulAlt(s)) return s;
     }
-    const textRoot = card || node;
+    const textRoot = (card && card.getAttribute?.('data-testid') !== 'user-message-media-scroll') ? card : (buttonEl || node);
     if (textRoot && typeof textRoot.textContent === 'string') {
       const rawText = textRoot.textContent.replace(/\s+/g, ' ').trim();
       const videoMatch = rawText.match(/([^\s/\\:*?"<>|]+\.(?:mp4|webm|og[gv]|mov|m4v|mkv))(?![A-Za-z0-9._-])/i);
@@ -800,95 +836,149 @@
     return '';
   }
 
-  function inspectAttachmentHd(node, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope, preferKind = null) {
+  function probeRawAttachmentHdFromFiber(node, displaySrc = '', itemIndexInScope = -1, preferKind = null) {
+    let bestDisk = null;
+    let bestMemoryRaw = null;
+    let detectedKind = preferKind === 'video' ? 'video' : '';
+    const absorbRawMemory = (cand) => {
+      if (!cand) return;
+      if (cand.kind === 'url' && cand.mediaKind !== 'video' && displaySrc && cand.src === displaySrc) return;
+      if (cand.mediaKind === 'video') {
+        if (!bestMemoryRaw || bestMemoryRaw.mediaKind !== 'video' || memoryCandidateRank(cand.kind) > memoryCandidateRank(bestMemoryRaw.kind)) {
+          bestMemoryRaw = cand;
+          detectedKind = 'video';
+        }
+        return;
+      }
+      if (bestMemoryRaw?.mediaKind === 'video') return;
+      if (memoryCandidateRank(cand.kind) > memoryCandidateRank(bestMemoryRaw?.kind)) {
+        bestMemoryRaw = cand;
+      }
+    };
+    const buttonEl = node.closest ? node.closest('button') : null;
+    const card = node.closest ? (node.closest(ATTACHMENT_CARD) || buttonEl) : null;
+    const attachmentIdHint = node.dataset?.attachmentId || card?.dataset?.attachmentId || '';
+    let effectiveIndex = itemIndexInScope;
+    const mediaScroll = node.closest ? node.closest('[data-testid="user-message-media-scroll"]') : null;
+    if (mediaScroll && node.tagName === 'IMG' && typeof mediaScroll.querySelectorAll === 'function') {
+      const scrollImgs = Array.from(mediaScroll.querySelectorAll('img')).filter(
+        n => !n.closest(IGNORE) && !n.closest('[data-testid*="avatar" i],[class*="avatar" i],[role="presentation"]')
+      );
+      const scrollIdx = scrollImgs.indexOf(node);
+      if (scrollIdx >= 0) effectiveIndex = scrollIdx;
+    }
+    if (node.getAttribute?.('data-testid') === 'user-message-video-preview'
+      || Boolean(card?.querySelector?.('[data-testid="user-message-video-preview"]'))) {
+      detectedKind = 'video';
+    }
+    const attrNodes = Array.from(new Set([node, buttonEl, card].filter(Boolean)));
+    for (let i = 0; i < attrNodes.length; i++) {
+      const n = attrNodes[i];
+      const mimeAttr = n.dataset?.mimeType || n.dataset?.mime || '';
+      if (isVideoMimeHint(mimeAttr)) detectedKind = 'video';
+      const raw = n.dataset?.originalPath || n.dataset?.filePath || n.dataset?.localPath || n.dataset?.uri;
+      if (raw && (!bestDisk || detectedKind === 'video')) {
+        const parsed = localItem(raw, false);
+        if (parsed && USER_VIDEO_EXT.test(parsed.name)) {
+          bestDisk = { kind: 'disk', path: parsed.path, mediaKind: 'video', name: extractChipFilenameHint(node, card, buttonEl) || parsed.name };
+          detectedKind = 'video';
+        } else if (!bestDisk && parsed && IMAGE.test(parsed.name)) {
+          bestDisk = { kind: 'disk', path: parsed.path, mediaKind: 'image', name: (isMeaningfulAlt(node.alt) ? node.alt : '') || node.title || parsed.name };
+        }
+      }
+      const origSrc = n.dataset?.originalSrc;
+      if (origSrc && origSrc.length <= MAX_DATA + 64) {
+        if (/^data:video\//i.test(origSrc) || (detectedKind === 'video' && /^blob:/i.test(origSrc))) {
+          absorbRawMemory({ kind: 'url', src: origSrc, bytes: origSrc.length, mediaKind: 'video', name: extractChipFilenameHint(node, card, buttonEl) });
+        } else if (/^(?:blob:|data:image\/)/i.test(origSrc) && (!displaySrc || origSrc !== displaySrc)) {
+          absorbRawMemory({ kind: 'url', src: origSrc, bytes: origSrc.length, mediaKind: 'image', name: (isMeaningfulAlt(node.alt) ? node.alt : '') || node.title || '' });
+        }
+      }
+    }
+
+    const startNodes = Array.from(new Set([node, node.parentElement, buttonEl, card].filter(Boolean)));
+    const isComplete = () => Boolean(bestDisk && memoryCandidateRank(bestMemoryRaw?.kind) >= 2
+      && (detectedKind !== 'video' || (bestDisk.mediaKind === 'video' && bestMemoryRaw.mediaKind === 'video')));
+    for (let s = 0; s < startNodes.length && !isComplete(); s++) {
+      const directProps = safeReadReactProps(startNodes[s]);
+      const fromDirect = extractHdCandidateFromProps(directProps, displaySrc, attachmentIdHint, effectiveIndex);
+      if (fromDirect) {
+        if (fromDirect.mediaKindHint === 'video') detectedKind = 'video';
+        if (fromDirect.disk && (!bestDisk || (fromDirect.disk.mediaKind === 'video' && bestDisk.mediaKind !== 'video'))) {
+          bestDisk = fromDirect.disk;
+        }
+        absorbRawMemory(fromDirect.memory);
+      }
+      let fiber = safeReadFiber(startNodes[s]);
+      for (let depth = 0; fiber && depth < FIBER_WALK_MAX_DEPTH && !isComplete(); depth++) {
+        for (const propBag of [fiber.memoizedProps, fiber.pendingProps]) {
+          const hit = extractHdCandidateFromProps(propBag, displaySrc, attachmentIdHint, effectiveIndex);
+          if (!hit) continue;
+          if (hit.mediaKindHint === 'video') detectedKind = 'video';
+          if (hit.disk && (!bestDisk || (hit.disk.mediaKind === 'video' && bestDisk.mediaKind !== 'video'))) {
+            bestDisk = hit.disk;
+          }
+          absorbRawMemory(hit.memory);
+        }
+        fiber = fiber.return;
+      }
+    }
+    return { disk: bestDisk, memoryRaw: bestMemoryRaw, detectedKind, buttonEl, card };
+  }
+
+  function inspectAttachmentHd(node, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope, preferKind = null, thumbHdStore = null) {
     let bestDisk = null;
     let bestMemory = null;
+    let bestMemoryRaw = null;
     let detectedKind = preferKind === 'video' ? 'video' : '';
+    const displaySrc = node?.tagName === 'IMG' ? (node.currentSrc || node.getAttribute?.('src') || '') : '';
     const absorbMemory = (cand) => {
       if (!cand) return;
-      if (bestMemory && !(cand.mediaKind === 'video' && bestMemory.mediaKind !== 'video')) return;
+      if (cand.kind === 'url' && cand.mediaKind !== 'video' && displaySrc && cand.src === displaySrc) return;
       const mk = cand.mediaKind === 'video' ? 'video' : 'image';
+      const upgradesToVideo = mk === 'video' && bestMemory?.mediaKind !== 'video';
+      if (bestMemory && !upgradesToVideo) {
+        if (bestMemory.mediaKind === 'video' && mk !== 'video') return;
+        if (memoryCandidateRank(cand.kind) <= memoryCandidateRank(bestMemory.kind)) return;
+      }
       if (cand.kind === 'inline-data') {
         const url = getInlineDataUrl(cand.rawData, cand.mime);
         if (url) {
           bestMemory = { kind: 'inline-data', src: url, name: cand.name, mediaKind: mk, ...(Number.isFinite(cand.bytes) ? { bytes: cand.bytes } : {}) };
+          bestMemoryRaw = cand;
           if (mk === 'video') detectedKind = 'video';
         }
       } else if (cand.kind === 'file') {
         const url = getCapturedUrlForFile(cand.file);
         if (url) {
           bestMemory = { kind: 'file-capture', src: url, name: cand.name, mediaKind: mk, ...(Number.isFinite(cand.bytes) ? { bytes: cand.bytes } : {}) };
+          bestMemoryRaw = cand;
           if (mk === 'video') detectedKind = 'video';
         }
       } else if (cand.kind === 'url' && cand.src) {
-        bestMemory = { kind: 'fiber-url', src: cand.src, name: cand.name, mediaKind: mk };
+        bestMemory = { kind: 'fiber-url', src: cand.src, name: cand.name, mediaKind: mk, ...(Number.isFinite(cand.bytes) ? { bytes: cand.bytes } : {}) };
+        bestMemoryRaw = cand;
         if (mk === 'video') detectedKind = 'video';
       }
     };
     try {
-      const card = node.closest ? (node.closest(ATTACHMENT_CARD) || node.closest('button')) : null;
-      const attachmentIdHint = node.dataset?.attachmentId || card?.dataset?.attachmentId || '';
-      if (node.getAttribute?.('data-testid') === 'user-message-video-preview'
-        || Boolean(card?.querySelector?.('[data-testid="user-message-video-preview"]'))) {
-        detectedKind = 'video';
-      }
-      // Explicit DOM data attributes first
-      const attrNodes = [node, card].filter(Boolean);
-      for (let i = 0; i < attrNodes.length; i++) {
-        const n = attrNodes[i];
-        const mimeAttr = n.dataset?.mimeType || n.dataset?.mime || '';
-        if (isVideoMimeHint(mimeAttr)) detectedKind = 'video';
-        const raw = n.dataset?.originalPath || n.dataset?.filePath || n.dataset?.localPath || n.dataset?.uri;
-        if (raw && (!bestDisk || detectedKind === 'video')) {
-          const parsed = localItem(raw, false);
-          if (parsed && USER_VIDEO_EXT.test(parsed.name)) {
-            bestDisk = { kind: 'disk', path: parsed.path, mediaKind: 'video', name: extractChipFilenameHint(node, card) || parsed.name };
-            detectedKind = 'video';
-          } else if (!bestDisk && parsed && IMAGE.test(parsed.name)) {
-            bestDisk = { kind: 'disk', path: parsed.path, mediaKind: 'image', name: (isMeaningfulAlt(node.alt) ? node.alt : '') || node.title || parsed.name };
-          }
-        }
-        const origSrc = n.dataset?.originalSrc;
-        if (origSrc && origSrc.length <= MAX_DATA + 64) {
-          if (/^data:video\//i.test(origSrc) || (detectedKind === 'video' && /^blob:/i.test(origSrc))) {
-            bestMemory = { kind: 'fiber-url', src: origSrc, mediaKind: 'video', name: extractChipFilenameHint(node, card) };
-            detectedKind = 'video';
-          } else if (!bestMemory && /^(?:blob:|data:image\/)/i.test(origSrc)) {
-            bestMemory = { kind: 'fiber-url', src: origSrc, mediaKind: 'image', name: (isMeaningfulAlt(node.alt) ? node.alt : '') || node.title || '' };
-          }
-        }
-      }
-
       // Layer 2: Read-only React Fiber walk on the node, its direct parent, attachment button & card
-      const startNodes = Array.from(new Set([node, node.parentElement, node.closest?.('button'), card].filter(Boolean)));
-      for (let s = 0; s < startNodes.length && (!bestDisk || !bestMemory); s++) {
-        const directProps = safeReadReactProps(startNodes[s]);
-        const fromDirect = extractHdCandidateFromProps(directProps, attachmentIdHint);
-        if (fromDirect) {
-          if (fromDirect.mediaKindHint === 'video') detectedKind = 'video';
-          if (fromDirect.disk && (!bestDisk || (fromDirect.disk.mediaKind === 'video' && bestDisk.mediaKind !== 'video'))) {
-            bestDisk = fromDirect.disk;
-          }
-          absorbMemory(fromDirect.memory);
-        }
-        let fiber = safeReadFiber(startNodes[s]);
-        for (let depth = 0; fiber && depth < 16 && (!bestDisk || !bestMemory); depth++) {
-          for (const propBag of [fiber.memoizedProps, fiber.pendingProps]) {
-            const hit = extractHdCandidateFromProps(propBag, attachmentIdHint);
-            if (!hit) continue;
-            if (hit.mediaKindHint === 'video') detectedKind = 'video';
-            if (hit.disk && (!bestDisk || (hit.disk.mediaKind === 'video' && bestDisk.mediaKind !== 'video'))) {
-              bestDisk = hit.disk;
-            }
-            absorbMemory(hit.memory);
-          }
-          fiber = fiber.return;
-        }
+      const probed = probeRawAttachmentHdFromFiber(node, displaySrc, itemIndexInScope, preferKind);
+      bestDisk = probed.disk;
+      if (probed.detectedKind === 'video') detectedKind = 'video';
+      absorbMemory(probed.memoryRaw);
+
+      const labelHint = extractChipFilenameHint(node, probed.card, probed.buttonEl);
+      const effectiveKind = detectedKind || (USER_VIDEO_EXT.test(labelHint) ? 'video' : (preferKind || ''));
+
+      // Layer 2b: Cross-send deterministic thumbnail-src -> HD cache (survives Antigravity 2.43+ j5b clearing inlineData on send)
+      // Only consult cache when the live Fiber has NO valid non-thumbnail HD source of its own.
+      if (!bestMemory && effectiveKind !== 'video' && thumbHdStore && typeof thumbHdStore.lookup === 'function' && displaySrc) {
+        const cached = thumbHdStore.lookup(displaySrc, labelHint);
+        if (cached) absorbMemory(cached);
       }
 
       // Layer 1 fallback: match recently captured File from change/paste/drop by filename/label or composer index
-      const labelHint = extractChipFilenameHint(node, card);
-      const effectiveKind = detectedKind || (USER_VIDEO_EXT.test(labelHint) ? 'video' : (preferKind || ''));
       const hasExplicitNonMediaExt = /\.[a-z0-9]{1,8}$/i.test(labelHint) && !USER_VIDEO_EXT.test(labelHint) && !IMAGE.test(labelHint);
       const isMediaTag = node.tagName === 'IMG' || node.tagName === 'VIDEO';
       const skipCapturedForNonMedia = hasExplicitNonMediaExt && !isMediaTag && detectedKind !== 'video';
@@ -920,8 +1010,15 @@
             mediaKind: matchedCaptured.mediaKind,
             ...(Number.isFinite(matchedCaptured.size) ? { bytes: matchedCaptured.size } : {})
           };
+          bestMemoryRaw = { kind: 'file', file: matchedCaptured.file, bytes: matchedCaptured.size, mediaKind: matchedCaptured.mediaKind, name: matchedCaptured.name };
           if (matchedCaptured.mediaKind === 'video') detectedKind = 'video';
         }
+      }
+
+      // Persist confirmed image HD source against the deterministic thumbnail src for post-send 0ms lookup
+      if (bestMemoryRaw && bestMemoryRaw.mediaKind !== 'video' && detectedKind !== 'video'
+        && thumbHdStore && typeof thumbHdStore.remember === 'function' && displaySrc) {
+        thumbHdStore.remember(displaySrc, bestMemoryRaw);
       }
     } catch { /* Never break host interaction on probe failure. */ }
     if (!bestDisk && !bestMemory) return null;
@@ -932,7 +1029,7 @@
     };
   }
 
-  function uploadItem(img, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, imgIndexInScope) {
+  function uploadItem(img, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, imgIndexInScope, thumbHdStore = null) {
     const anchor = img.closest('a[href]');
     if (anchor && !/^file:/i.test(anchor.getAttribute('href'))) return null;
     if (img.closest('[data-testid*="avatar" i],[class*="avatar" i],[role="presentation"]')) return null;
@@ -959,12 +1056,12 @@
       || /^video$/i.test(String(img.alt || '').trim())
       || USER_VIDEO_EXT.test(baseName);
     const imgPreferKind = isVideoPosterImg ? 'video' : (IMAGE.test(baseName) ? 'image' : null);
-    const hd = inspectAttachmentHd(img, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, imgIndexInScope, imgPreferKind);
+    const hd = inspectAttachmentHd(img, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, imgIndexInScope, imgPreferKind, thumbHdStore);
     const mem = hd?.memory || null;
     const disk = hd?.disk || null;
     const resolvedKind = (hd?.mediaKind === 'video' || mem?.mediaKind === 'video' || disk?.mediaKind === 'video') ? 'video' : 'image';
     if (resolvedKind === 'video') {
-      const vidName = cleanAlt || mem?.name || disk?.name || extractChipFilenameHint(img, imgCard) || 'video.mp4';
+      const vidName = cleanAlt || mem?.name || disk?.name || extractChipFilenameHint(img, imgCard, img.closest?.('button')) || 'video.mp4';
       const posterSrc = isSafeMemoryImageUrl(src) ? src : '';
       if (mem && mem.src && isSafeMemoryVideoUrl(mem.src)) {
         return {
@@ -997,7 +1094,7 @@
       return {
         name: cleanAlt || mem.name || disk?.name || baseName,
         src: mem.src,
-        fallbackSrc: mem.src,
+        fallbackSrc: src,
         ...(Number.isFinite(mem.bytes) ? { bytes: mem.bytes } : {}),
         ...(disk && canReadFiles() ? { revealPath: disk.path } : {}),
         isUpload: true,
@@ -1019,7 +1116,7 @@
     return { name: baseName, src, isUpload: true, hdSource: likelyThumb ? 'thumbnail' : 'inline' };
   }
 
-  function uploadVideoOrChipItem(node, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope) {
+  function uploadVideoOrChipItem(node, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope, thumbHdStore = null) {
     if (!node || node.nodeType !== 1) return null;
     if (node.closest('[data-testid*="avatar" i],[class*="avatar" i]')) return null;
     const card = node.closest(ATTACHMENT_CARD) || node;
@@ -1034,7 +1131,7 @@
       }
       if (isSafeMemoryVideoUrl(rawSrc)) {
         return {
-          name: extractChipFilenameHint(vidEl, card) || 'video.mp4',
+          name: extractChipFilenameHint(vidEl, card, vidEl.closest?.('button')) || 'video.mp4',
           src: rawSrc,
           fallbackSrc: rawSrc,
           ...(isSafeMemoryImageUrl(poster) ? { posterSrc: poster } : {}),
@@ -1046,10 +1143,10 @@
     }
     const posterImg = node.tagName === 'IMG' ? node : (node.querySelector ? node.querySelector('img') : null);
     if (posterImg) {
-      return uploadItem(posterImg, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope);
+      return uploadItem(posterImg, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope, thumbHdStore);
     }
     // Non-<img> video attachment chip (Ade file pill without poster, DQb chat-composer-attachment, A2d videocam icon button)
-    const labelHint = extractChipFilenameHint(node, card);
+    const labelHint = extractChipFilenameHint(node, card, node.closest?.('button'));
     const hasVideoExtText = USER_VIDEO_EXT.test(labelHint);
     const hasVideocamBadge = Boolean(
       card.getAttribute?.('data-attachment-kind') === 'video'
@@ -1057,7 +1154,7 @@
       || (node.closest?.('[data-testid="user-message-media-scroll"]') && node.matches?.('button'))
     );
     const preferKind = (hasVideoExtText || hasVideocamBadge) ? 'video' : null;
-    const hd = inspectAttachmentHd(node, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope, preferKind);
+    const hd = inspectAttachmentHd(node, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope, preferKind, thumbHdStore);
     if (!hd || hd.mediaKind !== 'video') return null;
     const mem = hd.memory;
     const disk = hd.disk;
@@ -2295,6 +2392,66 @@
     const maxInlineUrlBytes = (Number.isFinite(Number(options._maxInlineUrlBytes)) && Number(options._maxInlineUrlBytes) > 0)
       ? Number(options._maxInlineUrlBytes)
       : MAX_INLINE_URL_BYTES;
+    // Layer 2b (cross-send 0ms HD): bounded LRU map of deterministic thumbnail data:/blob: src -> raw HD image source
+    // Stores raw bytes/File refs (no premature createObjectURL) and enforces both entry-count and total-byte caps.
+    const thumbHdMap = new Map();
+    let thumbHdTotalBytes = 0;
+    const thumbHdStore = {
+      remember(thumbSrc, cand) {
+        if (!isCacheableThumbKey(thumbSrc) || !cand || typeof cand !== 'object' || cand.mediaKind === 'video') return false;
+        if (cand.kind === 'url' && cand.src === thumbSrc) return false;
+        const nextRank = memoryCandidateRank(cand.kind);
+        if (nextRank <= 0) return false;
+        const entryBytes = estimateHdCandidateBytes(cand);
+        if (entryBytes <= 0 || entryBytes > MAX_BYTES) return false;
+        const prev = thumbHdMap.get(thumbSrc);
+        if (prev) {
+          if (memoryCandidateRank(prev.kind) > nextRank) {
+            thumbHdMap.delete(thumbSrc);
+            thumbHdMap.set(thumbSrc, prev);
+            return true;
+          }
+          thumbHdTotalBytes = Math.max(0, thumbHdTotalBytes - (prev._bytes || 0));
+          thumbHdMap.delete(thumbSrc);
+        }
+        const stored = { ...cand, _bytes: entryBytes };
+        thumbHdMap.set(thumbSrc, stored);
+        thumbHdTotalBytes += entryBytes;
+        while (thumbHdMap.size > MAX_THUMB_HD_ENTRIES || thumbHdTotalBytes > MAX_THUMB_HD_BYTES) {
+          const oldestKey = thumbHdMap.keys().next().value;
+          if (oldestKey === undefined || oldestKey === thumbSrc) break;
+          const oldest = thumbHdMap.get(oldestKey);
+          thumbHdMap.delete(oldestKey);
+          thumbHdTotalBytes = Math.max(0, thumbHdTotalBytes - (oldest?._bytes || 0));
+        }
+        return true;
+      },
+      lookup(thumbSrc, labelHint = '') {
+        if (!isCacheableThumbKey(thumbSrc)) return null;
+        const hit = thumbHdMap.get(thumbSrc);
+        if (!hit) return null;
+        const hitName = isMeaningfulAlt(hit.name) ? String(hit.name).trim().toLowerCase() : '';
+        const queryName = isMeaningfulAlt(labelHint) ? String(labelHint).trim().toLowerCase() : '';
+        if (hitName && queryName && hitName !== queryName && !hitName.includes(queryName) && !queryName.includes(hitName)) {
+          return null;
+        }
+        thumbHdMap.delete(thumbSrc);
+        thumbHdMap.set(thumbSrc, hit);
+        return hit;
+      },
+      getRank(thumbSrc) {
+        if (!isCacheableThumbKey(thumbSrc)) return 0;
+        const hit = thumbHdMap.get(thumbSrc);
+        return hit ? memoryCandidateRank(hit.kind) : 0;
+      },
+      has(thumbSrc) {
+        return isCacheableThumbKey(thumbSrc) && thumbHdMap.has(thumbSrc);
+      },
+      clear() {
+        thumbHdMap.clear();
+        thumbHdTotalBytes = 0;
+      }
+    };
     let mode = options.mode || 'collapsed';
     let lightboxEnabled = options.lightboxEnabled !== false;
     let lang = options.lang;
@@ -2431,16 +2588,26 @@
       }
     }
 
-    function findCapturedByIndex(idx, usedRecords = null, preferredKind = null) {
+    function findCapturedByIndex(idx, usedRecords = null, preferredKind = null, scopeCount = 0) {
       if (!capturedList.length) return null;
       const unused = capturedList.filter(r => (!usedRecords || !(usedRecords instanceof Set) || !usedRecords.has(r))
         && (!preferredKind || r.mediaKind === preferredKind));
       if (!unused.length) return null;
       // When iterating DOM units in order with a shared usedRecords Set, prior items have already been
       // consumed from `unused`, so taking unused[0] preserves exact 1-to-1 ordering across mixed image+video batches.
-      const pick = (usedRecords instanceof Set)
-        ? unused[0]
-        : ((Number.isInteger(idx) && idx >= 0 && idx < unused.length) ? unused[idx] : unused[unused.length - 1]);
+      // When pre-indexing composer images without a shared Set, align to the trailing window of `scopeCount` so multi-turn pastes map to the latest turn.
+      let pick = null;
+      if (usedRecords instanceof Set) {
+        pick = unused[0];
+      } else if (Number.isInteger(idx) && idx >= 0) {
+        const base = (Number.isInteger(scopeCount) && scopeCount > 0 && unused.length >= scopeCount)
+          ? (unused.length - scopeCount)
+          : 0;
+        const targetIdx = base + idx;
+        pick = targetIdx < unused.length ? unused[targetIdx] : unused[unused.length - 1];
+      } else {
+        pick = unused[unused.length - 1];
+      }
       if (pick && usedRecords instanceof Set) usedRecords.add(pick);
       return pick || null;
     }
@@ -2457,6 +2624,60 @@
         try { URL.revokeObjectURL(rec.url); } catch { }
       }
       inlineDataTotalBytes = 0;
+      thumbHdStore.clear();
+    }
+
+    function indexAttachmentThumbImg(img) {
+      if (!lightboxEnabled || !img || img.nodeType !== 1 || img.tagName !== 'IMG') return;
+      if (img.closest(IGNORE)) return;
+      if (img.closest('[data-testid*="avatar" i],[class*="avatar" i],[role="presentation"]')) return;
+      if (img.getAttribute('data-testid') === 'user-message-video-preview'
+        || Boolean(img.closest('[data-testid="user-message-video-preview"]'))) return;
+      const inComposer = Boolean(img.closest(COMPOSER + ',[data-testid="input-attachment"],[data-testid="chat-composer-attachment"],.composer-attachment'));
+      const inUserMsg = !inComposer && Boolean(img.closest('[data-testid="user-message-media-scroll"],' + USER));
+      if (!inComposer && !inUserMsg) return;
+      const src = img.currentSrc || img.getAttribute('src') || '';
+      if (!isCacheableThumbKey(src) || thumbHdStore.getRank(src) >= 2) return;
+      try {
+        const scope = img.closest(inComposer ? COMPOSER : USER);
+        let idxInScope = -1;
+        let scopeCount = 0;
+        if (scope && typeof scope.querySelectorAll === 'function') {
+          const scopeImgs = Array.from(scope.querySelectorAll('img')).filter(
+            n => !n.closest(IGNORE) && !n.closest('[data-testid*="avatar" i],[class*="avatar" i],[role="presentation"]')
+              && n.closest(inComposer ? COMPOSER : USER) === scope
+          );
+          scopeCount = scopeImgs.length;
+          idxInScope = scopeImgs.indexOf(img);
+        }
+        const probed = probeRawAttachmentHdFromFiber(img, src, idxInScope, null);
+        if (probed.detectedKind === 'video' || probed.memoryRaw?.mediaKind === 'video') return;
+        if (probed.memoryRaw) {
+          thumbHdStore.remember(src, probed.memoryRaw);
+          return;
+        }
+        if (inComposer && capturedList.length) {
+          const labelHint = extractChipFilenameHint(img, probed.card, probed.buttonEl);
+          let matched = labelHint ? findCapturedByName(labelHint, null, 'image') : null;
+          if (!matched && idxInScope >= 0) {
+            matched = findCapturedByIndex(idxInScope, null, 'image', scopeCount);
+          }
+          if (matched?.file && matched.mediaKind !== 'video') {
+            thumbHdStore.remember(src, { kind: 'file', file: matched.file, bytes: matched.size, mediaKind: 'image', name: matched.name });
+          }
+        }
+      } catch { /* Never break host rendering on read-only index probe. */ }
+    }
+
+    function indexAttachmentThumbsInSubtree(rootNode) {
+      if (!lightboxEnabled || !rootNode || rootNode.nodeType !== 1 || isPluginOwnPanelNode(rootNode)) return;
+      if (rootNode.tagName === 'IMG') {
+        indexAttachmentThumbImg(rootNode);
+        return;
+      }
+      if (typeof rootNode.querySelectorAll !== 'function') return;
+      const imgs = rootNode.querySelectorAll('img');
+      for (let i = 0; i < imgs.length; i++) indexAttachmentThumbImg(imgs[i]);
     }
 
     function handleInputChange(event) {
@@ -3525,6 +3746,20 @@
 
     // Inspect new subtrees and the affected paragraph only.
     function scan(records) {
+      if (!records) {
+        indexAttachmentThumbsInSubtree(document.body);
+      } else {
+        for (let i = 0; i < records.length; i++) {
+          const rec = records[i];
+          if (rec.type === 'attributes' && rec.attributeName === 'src' && rec.target?.tagName === 'IMG') {
+            indexAttachmentThumbImg(rec.target);
+          } else if (rec.addedNodes?.length) {
+            for (let j = 0; j < rec.addedNodes.length; j++) {
+              indexAttachmentThumbsInSubtree(rec.addedNodes[j]);
+            }
+          }
+        }
+      }
       if (!canReadFiles()) {
         if (galleries.size || toolbars.size) clear();
         return;
@@ -3669,7 +3904,7 @@
           try {
             for (let i = 0; i < units.length; i++) {
               const unit = units[i];
-              const item = uploadVideoOrChipItem(unit, canReadFiles, captureFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemPos++);
+              const item = uploadVideoOrChipItem(unit, canReadFiles, captureFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemPos++, thumbHdStore);
               if (!item || (item.path && !item.fallbackSrc && !canReadFiles())) continue;
               if (unit === clickedOwner || unit.contains(clickedMediaNode)) index = items.length;
               items.push(item);
@@ -3772,15 +4007,25 @@
           if (rec.type === 'attributes') {
             if (rec.attributeName === 'title' && !previewOwner(target)) continue;
             if (rec.attributeName === 'src' && target.tagName !== 'IMG' && target.tagName !== 'VIDEO') continue;
+            if (rec.attributeName === 'src' && target.tagName === 'IMG') indexAttachmentThumbImg(target);
             relevant.push(rec);
             continue;
           }
           let keep = false;
           if (rec.addedNodes && rec.addedNodes.length) {
             for (let j = 0; j < rec.addedNodes.length; j++) {
-              if (nodeMayContainMediaOrPreview(rec.addedNodes[j])) {
+              const added = rec.addedNodes[j];
+              if (added && added.nodeType === 1 && !isPluginOwnPanelNode(added)) {
+                // Synchronously capture every newly mounted composer/message attachment thumbnail -> HD mapping
+                // before user can press Enter, preventing Antigravity 2.43+ j5b clearing inlineData from degrading to thumbnail.
+                if (added.tagName === 'IMG'
+                  ? Boolean(added.closest?.(COMPOSER + ',' + ATTACHMENT_CARD + ',' + USER))
+                  : (Boolean(added.closest?.(COMPOSER + ',' + ATTACHMENT_CARD + ',' + USER)) || Boolean(added.querySelector?.('img')))) {
+                  indexAttachmentThumbsInSubtree(added);
+                }
+              }
+              if (!keep && nodeMayContainMediaOrPreview(added)) {
                 keep = true;
-                break;
               }
             }
           }
