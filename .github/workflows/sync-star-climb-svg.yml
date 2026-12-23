@@ -1,0 +1,61 @@
+name: Sync Live Star Climb SVG
+
+on:
+  watch:
+    types: [started]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-star-climb-svg
+  cancel-in-progress: true
+
+jobs:
+  sync-star-climb-svg:
+    name: Generate & Publish Live Star Climb SVGs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Generate Live Star Climb SVGs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/generate-star-climb-svg.mjs --out-dir /tmp/live-star-assets
+
+      - name: Publish Single-Commit Orphan Branch live-assets
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$WORK_DIR"' EXIT
+
+          cp /tmp/live-star-assets/star-climb-5000-dark.svg "$WORK_DIR/star-climb-5000-dark.svg"
+          cp /tmp/live-star-assets/star-climb-5000-light.svg "$WORK_DIR/star-climb-5000-light.svg"
+          cp /tmp/live-star-assets/star-meta.json "$WORK_DIR/star-meta.json"
+
+          STARS="$(node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('/tmp/live-star-assets/star-meta.json','utf8')); console.log(m.stars);")"
+
+          cd "$WORK_DIR"
+          git init -q
+          git checkout --orphan live-assets
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add star-climb-5000-dark.svg star-climb-5000-light.svg star-meta.json
+          git commit -q -m "chore(live-assets): sync live star climb svg (${STARS} stars)"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin HEAD:refs/heads/live-assets
