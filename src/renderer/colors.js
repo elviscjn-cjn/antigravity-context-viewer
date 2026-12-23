@@ -3151,15 +3151,17 @@ function syncFspRootToneClassesFast(isLight) {
     if (!fspRootEl || !fspRootEl.classList) return;
     const panelTone = host?.getAttribute?.('data-panel-tone');
     const effLight = panelTone === 'dark' ? false : (panelTone === 'light' ? true : Boolean(isLight));
-    fspRootEl.classList.toggle('th-light', effLight);
-    fspRootEl.classList.toggle('th-dark', !effLight);
+    const rootHasLight = fspRootEl.classList.contains('th-light');
+    const rootHasDark = fspRootEl.classList.contains('th-dark');
+    if (rootHasLight !== effLight) fspRootEl.classList.toggle('th-light', effLight);
+    if (rootHasDark !== !effLight) fspRootEl.classList.toggle('th-dark', !effLight);
     if (typeof fspRootEl.querySelectorAll === 'function') {
       const cards = fspRootEl.querySelectorAll('.fsp-card');
       for (let i = 0; i < cards.length; i++) {
         const c = cards[i];
         if (!c || !c.classList) continue;
-        c.classList.toggle('th-light', effLight);
-        c.classList.toggle('th-dark', !effLight);
+        if (c.classList.contains('th-light') !== effLight) c.classList.toggle('th-light', effLight);
+        if (c.classList.contains('th-dark') !== !effLight) c.classList.toggle('th-dark', !effLight);
       }
     }
   } catch { }

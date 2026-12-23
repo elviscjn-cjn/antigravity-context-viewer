@@ -621,9 +621,9 @@ test('1. 纯函数防抽搐不变量: computeOverviewRequiredMinH 单调不增�
     '920px 临界断点处所需最小高度严禁反单调暴涨'
   );
 
-  // 1120px 单双排迟滞保护
-  assert.equal(fspMod.computeOverviewRequiredMinH(1130, { prevOvTwoRow: true }), 208, '原双排态在 1120+10px 保持双排');
-  assert.equal(fspMod.computeOverviewRequiredMinH(1110, { prevOvTwoRow: false }), 156, '原单排态在 1120-10px 保持单排');
+  // 1120px 单双排迟滞保护（默认展示高度已提升以防首开 01 概览卡内容裁切）
+  assert.equal(fspMod.computeOverviewRequiredMinH(1130, { prevOvTwoRow: true }), 258, '原双排态在 1120+10px 保持双排');
+  assert.equal(fspMod.computeOverviewRequiredMinH(1110, { prevOvTwoRow: false }), 254, '原单排态在 1120-10px 保持单排');
 
   // 600 / 920 / 1200 断点 ±16px 迟滞保护
   assert.equal(fspMod.resolveGrid24WidthBand(610, 'narrow'), 'narrow', '600px 断点右移 10px 保持 narrow');
