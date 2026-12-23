@@ -90,7 +90,9 @@ const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/enhance-status',
   '/context-unlock-status',
   '/host-theme',
-  '/host-install-path'
+  '/host-install-path',
+  '/session-storage-stats',
+  '/session-search-query'
 ]);
 const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/scan',
@@ -113,6 +115,12 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/community-lounge-feed',
   '/community-lounge-comment',
   '/open-external',
+  '/session-batch-action',
+  '/session-storage-stats',
+  '/session-storage-reclaim',
+  '/session-search-query',
+  '/session-tags-action',
+  '/code-snippet-open-editor',
   '/modules-status',
   '/toggle-module',
   '/test-proxy',
@@ -1640,6 +1648,19 @@ export async function bootNativeSidecarRuntime(options = {}) {
           ? { url: parsedUrl.href }
           : { ...(rawBody && typeof rawBody === 'object' ? rawBody : {}), url: parsedUrl.href };
         return await embeddedHost.invokeLocal(route, forwardBody);
+      }
+      if (route === '/code-snippet-open-editor') {
+        const guardEnv = options.testMode === true
+          ? { ...process.env, AG_METER_TEST_MODE: '1' }
+          : process.env;
+        if (isExternalOpenBlockedInTestMode({ env: guardEnv, spawn: options._spawnExternal })) {
+          return {
+            ok: false,
+            blockedInTestMode: true,
+            error: 'Blocked external editor launch in test mode'
+          };
+        }
+        return await embeddedHost.invokeLocal(route, payload?.body || {});
       }
       const body = payload?.body || {};
       const isReadOnlyRoute = SIDECAR_READ_ONLY_INVOKE_ROUTES.has(route);

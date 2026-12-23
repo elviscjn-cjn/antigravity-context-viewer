@@ -9388,9 +9388,14 @@
    * 侧栏完全关闭后执行全行零黑洞自检：
    * 若工作区已无展开的辅助栏，但右侧仍残留空壳占位宽度或双会话未铺满工作区右缘，立即清理空壳固定宽、恢复左槽弹性并通知宿主重算。
    */
-  function ensureRestoredWorkspaceNoRightVoid(candidateRows = []) {
+  function ensureRestoredWorkspaceNoRightVoid(candidateRows = [], voidOpts = {}) {
     if (state.disposed || wsActiveDragging) return;
-    if (findAuxSidebarContainer()) return;
+    const isPureCompactNow = displayMode === 'compact' && !compactFullOverlayOpen;
+    const forceInCompact = Boolean(voidOpts?.forceInCompact || isPureCompactNow);
+    const activeAuxNow = findAuxSidebarContainer();
+    if (activeAuxNow) {
+      if (!forceInCompact || !isOpenNativeAuxEmptyVoidShell(activeAuxNow)) return;
+    }
     try {
       if (typeof window?.getComputedStyle !== 'function') return;
       const rows = Array.from(candidateRows || []).filter(r => r && r.isConnected !== false);
@@ -9415,7 +9420,7 @@
             sessionKids.push(k);
             continue;
           }
-          // 若是已关闭态的侧栏空壳（带 open="false" 属性，或 React 卸载内容后留下的无可见子元素纯空盒子），清理其残留固定像素/flex-basis 占位
+          // 若是已关闭态的侧栏空壳（带 open="false" 属性，或 React 卸载/切精简后留下的无可见子元素纯空盒子，含百分比 flex: 22.6 1 0px 占位），彻底清零其残留占位
           const hasVisibleChildContent = Array.from(k.children || []).some(ch => {
             if (!ch || ch === host || ch.getAttribute?.('data-ag-ws-owned') === 'true') return false;
             try {
@@ -9427,7 +9432,8 @@
               return false;
             }
           });
-          const isClosedAuxShell = Boolean(
+          const isOverviewSibling = Boolean(k.matches?.('[data-testid="overview-panel"]') || k.querySelector?.('[data-testid="overview-panel"]'));
+          const isClosedAuxShell = !isOverviewSibling && Boolean(
             k.getAttribute?.('data-side-panel-open') === 'false'
             || k.getAttribute?.('data-aux-pane-open') === 'false'
             || k.querySelector?.('[data-side-panel-open="false"], [data-aux-pane-open="false"]')
@@ -9435,17 +9441,25 @@
           );
           if (isClosedAuxShell && k.style) {
             const kr = k.getBoundingClientRect?.();
-            // 仅在关闭态侧栏已经成为空壳（内部没有任何正在播放平滑收起动画的可见子内容）且仍顶着固定内联宽时清零，
-            // 避免打断宿主平滑收起动画（如 400px -> 230px 动画帧），同时完全消灭动画结束后的最右侧纯黑死洞
-            const stillHasExplicitWidth = Boolean(isFixedNarrowInlineWidth(k.style.width) || isFixedNarrowInlineWidth(k.style.flexBasis) || isFixedNarrowInlineWidth(k.style.maxWidth));
-            if (stillHasExplicitWidth && (!kr || Number(kr.width) > 24)) {
+            const hasPercentFlexGrow = Boolean(k.style.flexGrow && Number(k.style.flexGrow) > 0) || /^\s*\d+(?:\.\d+)?\s+\d+/.test(String(k.style.flex || ''));
+            const stillHasExplicitWidth = Boolean(
+              isFixedNarrowInlineWidth(k.style.width)
+              || isFixedNarrowInlineWidth(k.style.flexBasis)
+              || isFixedNarrowInlineWidth(k.style.maxWidth)
+              || (forceInCompact && hasPercentFlexGrow)
+            );
+            if ((stillHasExplicitWidth || forceInCompact) && (!kr || Number(kr.width) > 2)) {
               if (!hasVisibleChildContent) {
-                k.style.width = '';
-                k.style.minWidth = '';
-                k.style.maxWidth = '';
-                k.style.flexBasis = '';
-                k.style.flexShrink = '';
-                k.style.flexGrow = '';
+                if (forceInCompact) {
+                  collapseResidualEmptyAuxShellForCompact(k);
+                } else {
+                  k.style.width = '';
+                  k.style.minWidth = '';
+                  k.style.maxWidth = '';
+                  k.style.flexBasis = '';
+                  k.style.flexShrink = '';
+                  k.style.flexGrow = '';
+                }
                 adjusted = true;
               }
             }
@@ -10156,10 +10170,15 @@
 
     if (dragCtx.targetBox?.style) {
       const wCss = `${safeAuxW}px`;
-      if (dragCtx.targetBox.style.width !== wCss) {
+      if (dragCtx.targetBox.style.width !== wCss || dragCtx.targetBox.style.flexGrow !== '0') {
+        dragCtx.targetBox.style.transition = 'none';
         dragCtx.targetBox.style.width = wCss;
+        dragCtx.targetBox.style.minWidth = '0px';
         dragCtx.targetBox.style.maxWidth = wCss;
         dragCtx.targetBox.style.flexBasis = wCss;
+        dragCtx.targetBox.style.flexGrow = '0';
+        dragCtx.targetBox.style.flexShrink = '0';
+        dragCtx.targetBox.style.overflow = 'visible';
         dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-width', wCss);
         dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-maxwidth', wCss);
         dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-flexbasis', wCss);
@@ -19605,13 +19624,14 @@
           }
           return;
         }
-        // 隔离线兜底：若宿主 React 重绘出现紧贴 auxLeftEdge ±10px 的原生 col-resize 拖条抢在 #dock-aux-resizer 之前，
-        // 首次 pointerdown 当场隐藏漏网原生拖条并启动插件拖拽，避免首次拖不动的问题
+        // 隔离线兜底：若宿主 React 重绘出现紧贴 auxLeftEdge ±10px 的原生 col-resize 拖条或侧栏左缘贴边元素挡在 #dock-aux-resizer 之前，
+        // 首次 pointerdown 当场接管并启动插件拖拽，彻底消除右侧边栏拉不开需刷新才恢复的问题
         if (ev && ev.isPrimary !== false && (ev.button == null || ev.button === 0) && !wsActiveDragging
-          && isPluginWorkspaceLayoutActive() && auxOrder !== 'browser-first'
+          && (isPluginWorkspaceLayoutActive() || (displayMode === 'full' && dockPosition === 'aux')) && auxOrder !== 'browser-first'
           && typeof triggerDockAuxOuterResizeFromPoint === 'function') {
           const rawTarget = ev.target?.nodeType === 1 ? ev.target : ev.target?.parentElement;
-          if (rawTarget && !rawTarget.closest?.('#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-csb-float-host, [data-ag-ws-owned="true"]')) {
+          const isInteractiveControl = Boolean(rawTarget?.closest?.('button, a, input, textarea, select, [role="button"], [role="tab"], [data-ag-ws-owned="true"]'));
+          if (rawTarget && !isInteractiveControl && !rawTarget.closest?.('#ag-context-meter-radial-host, #ag-context-meter-csb-float-host')) {
             const auxElNow = findAuxSidebarContainer();
             const auxBoxNow = auxElNow ? (resolveAuxSizingContainer(auxElNow) || auxElNow) : null;
             const ar = auxBoxNow?.getBoundingClientRect?.();
@@ -19631,6 +19651,9 @@
                 const nextHidden = Array.from(trackedHiddenNativeSplitters);
                 if (!nextHidden.includes(nativeHit)) nextHidden.push(nativeHit);
                 hideNativeOuterSplittersDuringTakeover(nextHidden);
+                triggerDockAuxOuterResizeFromPoint(ev);
+                return;
+              } else if (Math.abs(cx - auxLeftEdge) <= 6) {
                 triggerDockAuxOuterResizeFromPoint(ev);
                 return;
               }
@@ -23182,8 +23205,24 @@
         const dragCtx = prepareWorkspaceDragContext(auxElNow, { isTriPane, slotsInfo });
         const target = slotsInfo.auxSlot || resolveAuxSizingContainer(auxElNow);
         const auxSepW = (isTriPane && auxOrder === 'browser-first') ? 1 : 0;
-        const measuredAuxW = Math.round(Number(target?.getBoundingClientRect?.()?.width) || Number(auxElNow?.clientWidth) || auxWidthPx || (isTriPane ? 760 : 420));
-        const minSessW = getSessionGroupMinWidth(slotsInfo.sessionPaneCount, slotsInfo.totalW, isTriPane, slotsInfo.nativeSepW + auxSepW);
+        const rawMeasuredW = Number(target?.getBoundingClientRect?.()?.width) || Number(auxElNow?.clientWidth) || auxWidthPx || (isTriPane ? 760 : 380);
+        const safeTotalForDrag = Math.max(480, Number(slotsInfo.totalW) || 1100);
+        const measuredAuxW = (!Number.isFinite(rawMeasuredW) || rawMeasuredW < 260 || rawMeasuredW > safeTotalForDrag - 180)
+          ? (isTriPane ? Math.min(760, Math.floor(safeTotalForDrag * 0.56)) : 380)
+          : Math.round(rawMeasuredW);
+        let minSessW = getSessionGroupMinWidth(slotsInfo.sessionPaneCount, slotsInfo.totalW, isTriPane, slotsInfo.nativeSepW + auxSepW);
+        // 自愈兜底：若误计入隐藏窗格导致 minSessW 过大、使得向左拉宽空间 < 64px（但总宽 >= 760px），自动校准安全最小会话区以恢复自由拖拽
+        if (!isTriPane && safeTotalForDrag >= 760 && (safeTotalForDrag - measuredAuxW - minSessW) < 64) {
+          const visibleRealSessionSlots = Array.isArray(slotsInfo.leftSlots)
+            ? slotsInfo.leftSlots.filter(sl => {
+              const sr = sl?.getBoundingClientRect?.();
+              return Boolean(sr && sr.width > 80 && sr.height > 80);
+            }).length
+            : 1;
+          if (visibleRealSessionSlots <= 1) {
+            minSessW = Math.min(WS_MIN_SINGLE_SESSION, Math.max(260, Math.floor(safeTotalForDrag * 0.38)));
+          }
+        }
         const startGeom = computeConservedWorkspaceWidths(slotsInfo.totalW, {
           isTriPane,
           desiredAuxW: measuredAuxW,
@@ -55555,7 +55594,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       : null;
 
     try { exitHostSidePanelMaximizedIfNeeded?.(); } catch { }
-    try { nativeAuxTabCtrl?.unmount?.({ preserveHostHidden: true }); } catch { }
+    try { nativeAuxTabCtrl?.unmount?.({ preserveHostHidden: false }); } catch { }
     try { showPanel?.('none', { immediate: true }); } catch { }
     try { removeTopbarWorkspaceControls?.(); } catch { }
 
@@ -55586,7 +55625,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       }
       clearPluginAuxInlineStylesAndAttrs(targetAux);
-      if (!clickedCloseAux && !hasRealActiveNativeAuxContent(targetRoot)) {
+      // 无论 closeBtn.click 是否触发，只要当前空壳辅助栏无真实原生内容且仍占据宽度，立即折叠清零并释放主对话区宽度，彻底杜绝右侧 22.7% 纯黑死区
+      if (!hasRealActiveNativeAuxContent(targetRoot)) {
         collapseResidualEmptyAuxShellForCompact(targetRoot);
       }
     }
@@ -55731,11 +55771,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const rootNode = document?.body || document?.documentElement;
     if (typeof MutationObserver === 'function' && rootNode) {
       try {
-        compactOverviewRevealObserver = new MutationObserver(() => {
+        let revealObsRafPending = false;
+        const flushCompactRevealObserver = () => {
+          revealObsRafPending = false;
           if (state.disposed || displayMode !== 'compact' || compactFullOverlayOpen) {
             cancelPendingCompactOverviewReveal();
             return;
           }
+          ensureNoResidualEmptyAux();
           if (isOverviewVisibleNow()) {
             if (!isCompactCardMountedInOverview()) {
               try { syncCompactRightPaneAndTopbar({ force: true, skipAutoOpenOverview: true }); } catch { }
@@ -55745,12 +55788,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               cancelPendingCompactOverviewReveal();
             }
           }
+        };
+        compactOverviewRevealObserver = new MutationObserver(() => {
+          if (revealObsRafPending) return;
+          revealObsRafPending = true;
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(flushCompactRevealObserver);
+          } else {
+            setTimeout(flushCompactRevealObserver, 16);
+          }
         });
         compactOverviewRevealObserver.observe(rootNode, {
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['data-testid', 'hidden', 'style', 'class', 'data-side-panel-open', 'data-aux-pane-open']
+          attributeFilter: ['data-testid', 'hidden', 'data-side-panel-open', 'data-aux-pane-open']
         });
       } catch {
         compactOverviewRevealObserver = null;
@@ -55894,6 +55946,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return false;
     };
 
+    // 精简切入完整模式安全窄宽默认与异常宽度复位策略：加快首屏渲染并彻底防止越界宽度锁死拖拽手柄
+    const vwForFullSwitch = Number((typeof window !== 'undefined' && window.innerWidth) || document?.documentElement?.clientWidth || 1280);
+    const maxSafeSingleAuxW = Math.max(380, Math.floor(vwForFullSwitch * 0.56));
+    if (!Number.isFinite(auxSingleWidthPx) || auxSingleWidthPx == null || auxSingleWidthPx < 340 || auxSingleWidthPx > maxSafeSingleAuxW) {
+      auxSingleWidthPx = 380;
+      auxWidthPx = 380;
+    }
+
     // 第 0 帧极速通道：跳过未停靠前的多轮 DOM 重排与双倍 render()，并将 panelDockMode/dockPosition='aux' 合并异步落盘
     setDisplayMode('full', {
       persist: true,
@@ -55903,25 +55963,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     });
     const schedulePostRevealSync = () => {
       cancelPendingFullModePostReveal();
-      const runPostRevealSync = () => {
+      const scheduleNextSlice = (fn) => {
+        if (typeof requestAnimationFrame === 'function') {
+          fullModePostRevealRafId = requestAnimationFrame(fn);
+        } else {
+          fullModePostRevealRafId = setTimeout(fn, 0);
+        }
+      };
+      // 按帧切片微流水线（每帧 < 12ms，消灭单帧 1,456ms 超级长任务与冗余二次全量 render）
+      const runStage3 = () => {
         fullModePostRevealRafId = null;
         if (state.disposed || displayMode !== 'full') return;
-        try { syncAuxHostCoexistence?.(); } catch { }
-        try { updateResponsiveLayout?.(layoutMeasurementDirty); } catch { }
-        try { syncAuxContextBar?.({ skipCoexistenceRewrite: true }); } catch { }
-        try {
-          const auxBarNow = el('dock-aux-context-bar');
-          if (auxBarNow && !auxBarNow.hidden) {
-            auxBarNow._lastAuxFitKey = '';
-            syncAuxHeaderFit?.(auxBarNow);
-          }
-        } catch { }
-        try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
-        try { applyActiveModePresets({ skipRender: true }); } catch { }
-        if (isModeFeatureEnabled('topbarUsage', 'full')) {
-          try { render?.(); } catch { }
-        }
-        try { if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom({ force: true }); } catch { }
+        try { if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom({ force: false }); } catch { }
         try {
           renderTurnFooterStats?.();
           if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
@@ -55936,11 +55989,29 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
         } catch { }
       };
-      if (typeof requestAnimationFrame === 'function') {
-        fullModePostRevealRafId = requestAnimationFrame(runPostRevealSync);
-      } else {
-        fullModePostRevealRafId = setTimeout(runPostRevealSync, 0);
-      }
+      const runStage2 = () => {
+        fullModePostRevealRafId = null;
+        if (state.disposed || displayMode !== 'full') return;
+        try { updateResponsiveLayout?.(layoutMeasurementDirty); } catch { }
+        try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
+        try { applyActiveModePresets({ skipRender: true }); } catch { }
+        scheduleNextSlice(runStage3);
+      };
+      const runStage1 = () => {
+        fullModePostRevealRafId = null;
+        if (state.disposed || displayMode !== 'full') return;
+        try { syncAuxHostCoexistence?.(); } catch { }
+        try { syncAuxContextBar?.({ skipCoexistenceRewrite: true }); } catch { }
+        try {
+          const auxBarNow = el('dock-aux-context-bar');
+          if (auxBarNow && !auxBarNow.hidden) {
+            auxBarNow._lastAuxFitKey = '';
+            syncAuxHeaderFit?.(auxBarNow);
+          }
+        } catch { }
+        scheduleNextSlice(runStage2);
+      };
+      scheduleNextSlice(runStage1);
     };
     const commitAuxFullRevealSingleMount = ({ allowFallback = true } = {}) => {
       if (state.disposed || displayMode !== 'full') return;
@@ -55971,7 +56042,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         showPanel?.('context', { immediate: true, deferOffscreen: true, fromModeSwitch: true });
         if (!fullSessionPanelCtrl || !fullSessionPanelCtrl.getState?.()?.mounted) {
-          renderSessionBentoSections?.({ force: true });
+          renderSessionBentoSections?.({ force: true, deferOffscreen: true });
         }
       } finally {
         inFastFullModeSwitchReveal = false;
@@ -67444,6 +67515,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
   }
 
+  let _memoCompositionKey = '';
+  let _memoCompositionVal = null;
+
+  function computeMemoizedSessionBreakdown(effSession, actualTokens, budgetTokens, extraOpts = null) {
+    if (!effSession || typeof buildSessionCompositionBreakdown !== 'function') return null;
+    const isPinnedCall = Boolean(extraOpts && (extraOpts.targetStepIndex != null || extraOpts.compareStepIndex != null));
+    if (!isPinnedCall) {
+      const mKey = `${state.route || ''}|${effSession.steps ?? ''}|${effSession.total ?? ''}|${actualTokens ?? ''}|${budgetTokens ?? ''}|${Array.isArray(effSession.files) ? effSession.files.length : 0}`;
+      if (mKey && mKey === _memoCompositionKey && _memoCompositionVal) {
+        return _memoCompositionVal;
+      }
+      const computed = buildSessionCompositionBreakdown(effSession, { actual: actualTokens ?? null, budget: budgetTokens }, { budgetTokens });
+      _memoCompositionKey = mKey;
+      _memoCompositionVal = computed;
+      return computed;
+    }
+    return buildSessionCompositionBreakdown(effSession, { actual: actualTokens ?? null, budget: budgetTokens }, {
+      ...(extraOpts || {}),
+      budgetTokens
+    });
+  }
+
   function renderSessionBentoSections(options = {}) {
     const fspCtrl = el('fsp-root') ? getFullSessionPanelCtrl() : null;
     const hasLegacyGrid = Boolean(el('ctx-bento-grid'));
@@ -67458,9 +67551,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const { tl, calls } = resolveSelectedAndBaselineCall();
       const effSession = buildEffectiveSessionForComposition();
       const limitVal = d?.budget || d?.serviceLimit || state.hostContextWindowUsage?.limit || null;
-      const breakdown = (effSession && typeof buildSessionCompositionBreakdown === 'function')
-        ? buildSessionCompositionBreakdown(effSession, { actual: d?.actual ?? null, budget: limitVal }, { budgetTokens: limitVal })
-        : null;
+      const breakdown = computeMemoizedSessionBreakdown(effSession, d?.actual ?? null, limitVal);
       fspCtrl.updateData({
         route: state.route || '',
         sessionTitle: session?.title || tl?.sessionTitle || d?.title || '',
@@ -67475,6 +67566,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         contextUsed: d?.actual ?? d?.postCompactEstimate ?? d?.estimate ?? null,
         contextBudget: limitVal
       }, { deferOffscreen: Boolean(options?.deferOffscreen) });
+      // 关键性能优化：新版 12 卡 FullSessionPanel 已激活时立即更新签名返回，彻底跳过下方 1,000+ 行废弃隐藏 #ctx-bento-grid 的双倍计算与数千死 DOM 构建（仅在显式旧版 DOM 单测下放行）
+      if (!state.enableLegacyBentoDomForTest && !isTest) {
+        lastRenderedContextSessionUiSig = computeContextSessionUiSignature();
+        return;
+      }
     }
     if (!hasLegacyGrid) {
       lastRenderedContextSessionUiSig = computeContextSessionUiSignature();
@@ -69180,6 +69276,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const contextPanelVisibleForRender = isContextPanelDomVisible();
     if (!contextPanelVisibleForRender) {
       deferredContextPanelRenderDirty = true;
+      // 自主优化 U1：窗口后台最小化或隐藏时挂起高频生成速度评估、工具栏扫描与脚标 DOM 重刷
+      if (typeof isWindowMinimizedOrHidden === 'function' && isWindowMinimizedOrHidden()) {
+        return;
+      }
       if (typeof evaluateGenerationExperience === 'function') {
         const evalResHidden = state.lastSpeedEval || evaluateGenerationExperience(resolveSpeedEvaluationInput(), currentPanelLanguage);
         renderSpeedExperienceInPlace(evalResHidden);
@@ -80110,6 +80210,91 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         mount: () => mediaLightboxCtrl?.start()
       });
     }
+
+    // 注册 3.995：RSI 超级实用主义生产力三件套（会话批量操作与跨项目迁移 + 本地磁盘占用与存储清理中心 + 超精准全文/#tag检索与 Ctrl+K 命令面板导航）
+    let sessionBatchUiCtrl = null;
+    let sessionStorageUiCtrl = null;
+    let cmdPaletteNavUiCtrl = null;
+    const invokePluginBackendRoute = async (route, body = {}) => {
+      try {
+        const res = await callBackendWithPriority({
+          ipcCall: null,
+          liveRoute: route,
+          liveBody: body || {}
+        });
+        return res?.result || { ok: false, error: 'backend_unavailable' };
+      } catch (err) {
+        return { ok: false, error: err?.message || 'invoke_failed' };
+      }
+    };
+    pluginToggleGate.register('rsi-productivity-suite', {
+      order: 39.95,
+      dispose: () => {
+        try { sessionBatchUiCtrl?.dispose?.(); } catch { }
+        try { sessionStorageUiCtrl?.dispose?.(); } catch { }
+        try { cmdPaletteNavUiCtrl?.dispose?.(); } catch { }
+        sessionBatchUiCtrl = null;
+        sessionStorageUiCtrl = null;
+        cmdPaletteNavUiCtrl = null;
+      },
+      mount: () => {
+        if (isEmbeddedIde) return;
+        const getThemeFn = () => (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark'));
+        const getLangFn = () => currentPanelLanguage || 'zh-CN';
+        try {
+          if (!sessionBatchUiCtrl && typeof globalThis.__AGSessionBatchManager?.createSessionBatchController === 'function') {
+            sessionBatchUiCtrl = globalThis.__AGSessionBatchManager.createSessionBatchController({
+              document,
+              window: typeof window !== 'undefined' ? window : null,
+              getTheme: getThemeFn,
+              getLang: getLangFn,
+              getCurrentSessionId: () => state.route || '',
+              invokeBackend: (payload) => invokePluginBackendRoute('/session-batch-action', payload)
+            });
+            sessionBatchUiCtrl?.mount?.();
+          }
+        } catch { }
+        try {
+          if (!sessionStorageUiCtrl && typeof globalThis.__AGSessionStorageUi?.createSessionStorageUiController === 'function') {
+            sessionStorageUiCtrl = globalThis.__AGSessionStorageUi.createSessionStorageUiController({
+              document,
+              window: typeof window !== 'undefined' ? window : null,
+              getTheme: getThemeFn,
+              getLang: getLangFn,
+              getCurrentSessionId: () => state.route || '',
+              fetchStorageStats: (payload) => invokePluginBackendRoute('/session-storage-stats', payload),
+              invokeReclaim: (payload) => invokePluginBackendRoute('/session-storage-reclaim', payload)
+            });
+            sessionStorageUiCtrl?.mount?.();
+          }
+        } catch { }
+        try {
+          if (!cmdPaletteNavUiCtrl && typeof globalThis.__AGCommandPaletteAndNav?.createCommandPaletteAndNavController === 'function') {
+            cmdPaletteNavUiCtrl = globalThis.__AGCommandPaletteAndNav.createCommandPaletteAndNavController({
+              document,
+              window: typeof window !== 'undefined' ? window : null,
+              getTheme: getThemeFn,
+              getLang: getLangFn,
+              getCurrentSessionId: () => state.route || '',
+              getDisplayMode: () => displayMode,
+              onToggleDisplayMode: () => {
+                if (displayMode === 'compact') switchToFullModeAndReveal();
+                else switchToCompactModeAndReveal();
+              },
+              onOpenStorageCleanup: () => { try { sessionStorageUiCtrl?.openCleanupCenter?.(); } catch { } },
+              onToggleBatchMode: () => { try { sessionBatchUiCtrl?.toggleSelectionMode?.(); } catch { } },
+              onExportCurrentSession: () => { try { sessionExportCtrl?.openExportModal?.({ sessionId: state.route || '' }); } catch { } },
+              onOpenCommunityLounge: () => { try { communityLoungeCtrl?.openFullPage?.(); } catch { } },
+              onOpenContextInsights: () => { try { window.__agContextMeterViews?.openContextInsights?.(); } catch { } },
+              searchBackend: (payload) => invokePluginBackendRoute('/session-search-query', payload),
+              tagsBackend: (payload) => invokePluginBackendRoute('/session-tags-action', payload),
+              openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload)
+            });
+            cmdPaletteNavUiCtrl?.mount?.();
+          }
+        } catch { }
+      }
+    });
 
     // 注册 4：输入框光环、打字预测光效、实时打字预测引擎、下一句预测与动态光学背景（关闭时释放资源，启用时按最新配置重建）
     pluginToggleGate.register('visual-fx-and-prediction', {

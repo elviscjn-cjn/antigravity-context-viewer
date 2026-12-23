@@ -61,7 +61,10 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'project-memory.js',
   'work-steps-translator.js',
   'star-founder-badge.js',
-  'quick-issue-pr-portal.js'
+  'quick-issue-pr-portal.js',
+  'session-batch-manager.js',
+  'session-storage-ui.js',
+  'command-palette-and-nav.js'
 ]);
 
 /**
@@ -607,6 +610,7 @@ function buildRenderer(options = {}) {
     assertNoTruncationMarker(target, raw);
     return raw.replace(/\r\n/g, '\n').trim();
   };
+  const metricsSpecMod = readOptionalRendererModule('meter-metrics-spec.js', effRootDir);
   const taskQuotaMod = readOptionalRendererModule('meter-task-quota.js', effRootDir);
   const domUtils = readOptionalRendererModule('dom.js');
   const quotaScrollGuard = readOptionalRendererModule('quota-scroll-guard.js');
@@ -667,6 +671,9 @@ function buildRenderer(options = {}) {
   const sidebarStatus = readOptionalRendererModule('sidebar-status.js');
   const codeBlockCollapse = readOptionalRendererModule('code-block-collapse.js');
   const workStepsTranslator = readOptionalRendererModule('work-steps-translator.js');
+  const sessionBatchManager = readOptionalRendererModule('session-batch-manager.js');
+  const sessionStorageUi = readOptionalRendererModule('session-storage-ui.js');
+  const commandPaletteAndNav = readOptionalRendererModule('command-palette-and-nav.js');
   const pluginGate = readOptionalRendererModule('plugin-gate.js');
   let externalModelsUi = readOptionalRendererModule('external-models-ui.js');
   const modelIconsLib = require(path.join(rootDir, 'lib', 'model-icons.js'));
@@ -717,7 +724,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_PLUGIN_GATE_MODULE */', () => pluginGate)
     .replace('  /* @INSERT_HOST_TRANSPORT_MODULE */', () => hostTransport)
     .replace('  /* @INSERT_I18N_MODULE */', () => [domUtils, i18n].filter(Boolean).join('\n\n'))
-    .replace('  /* @INSERT_BUDGET_ENGINE_MODULE */', () => budgetEngine)
+    .replace('  /* @INSERT_BUDGET_ENGINE_MODULE */', () => [metricsSpecMod, budgetEngine].filter(Boolean).join('\n\n'))
     .replace('  /* @INSERT_COLORS_MODULE */', () => colors)
     .replace('  /* @INSERT_CHART_PALETTE_MODULE */', () => chartPalette)
     .replace('  /* @INSERT_DROPDOWN_MODULE */', () => dropdown)
@@ -741,7 +748,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_MEDIA_LIGHTBOX_MODULE */', () => mediaLightbox)
     .replace('  /* @INSERT_SIDEBAR_STATUS_MODULE */', () => sidebarStatus)
     .replace('  /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */', () => codeBlockCollapse)
-    .replace('  /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */', () => workStepsTranslator)
+    .replace('  /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */', () => [workStepsTranslator, sessionBatchManager, sessionStorageUi, commandPaletteAndNav].filter(Boolean).join('\n\n'))
     .replace('  /* @INSERT_TREND_PULSE_MODULE */', () => trendPulse)
     .replace('  /* @INSERT_CTX_BREAKDOWN_MODULE */', () => ctxBreakdown)
     .replace('  /* @INSERT_CONTEXT_INSPECTOR_MODULE */', () => contextInspector)
