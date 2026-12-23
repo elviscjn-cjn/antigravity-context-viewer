@@ -485,7 +485,7 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
   }
 });
 
-test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform + overflow:hidden 弹窗时零 10px 幽灵空扁条且 3D 滚轮精准贴合不被裁切', { timeout: 60000 }, async (t) => {
+test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform + overflow:hidden 弹窗时零 10px 幽灵空扁条、3D 滚轮首尾循环零顶部大空白且居中于设置页视觉中心', { timeout: 60000 }, async (t) => {
   const os = require('node:os');
   const { openTestBrowser } = require('./isolated-browser');
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-lang-wheel-487-'));
@@ -505,11 +505,12 @@ test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform
     const tick = (ms = 90) => new Promise(r => setTimeout(r, ms));
     const hostPage = document.getElementById('ag-cm-host-settings-page');
     const sr = hostPage.shadowRoot;
+    const settingsPage = sr.querySelector('.ag-ns-page');
     const sel = sr.getElementById('ag-ns-sel-panelLanguage');
     const wrap = sr.querySelector('.ag-ns-dd-wrap[data-dd-key="panelLanguage"]');
     const trigger = sr.getElementById('ag-ns-sel-panelLanguage-trigger');
     const ghostMenu = sr.getElementById('ag-ns-sel-panelLanguage-menu');
-    trigger.scrollIntoView({ block: 'start' });
+    trigger.scrollIntoView({ block: 'center' });
     await tick(60);
     // Simulate a transformed + overflow-clipped host Settings dialog ancestor around the visible trigger
     hostPage.style.transform = 'translate3d(60px, 30px, 0)';
@@ -524,11 +525,15 @@ test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform
     let changedTo = '';
     sel.addEventListener('change', () => { changeCount++; changedTo = sel.value; });
 
-    // 1) Click trigger to open language wheel
+    // 1) Click trigger to open language wheel (default zh-CN, index 0)
     trigger.click();
     await tick(180);
 
-    const triggerRect = trigger.getBoundingClientRect();
+    const pageRect = settingsPage ? settingsPage.getBoundingClientRect() : hostPage.getBoundingClientRect();
+    const pageCs = settingsPage ? getComputedStyle(settingsPage) : null;
+    const pagePadL = Math.max(0, Number.parseFloat(pageCs?.paddingLeft) || 0);
+    const pagePadR = Math.max(0, Number.parseFloat(pageCs?.paddingRight) || 0);
+    const hostParentRect = hostPage.parentElement ? hostPage.parentElement.getBoundingClientRect() : { left: 16, right: window.innerWidth - 16 };
     const ghostHiddenAttr = ghostMenu.hidden === true;
     const ghostRect = ghostMenu.getBoundingClientRect();
     const ghostStyle = getComputedStyle(ghostMenu);
@@ -536,17 +541,39 @@ test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform
     const wrapHasExternal = wrap.classList.contains('is-external-popover');
     const portalEl = document.querySelector('[data-ag-plan-wheel-portal="language"]');
     const portalInBody = Boolean(portalEl && portalEl.parentNode === document.body);
+    const backdropEl = portalEl?.shadowRoot?.querySelector('.ag-pw-backdrop[data-plan-wheel-backdrop="language"]');
     const floatingBox = portalEl?.shadowRoot?.querySelector('.ag-plan-wheel-floating[data-plan-wheel-overlay="language"]');
     const boxRect = floatingBox ? floatingBox.getBoundingClientRect() : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-    const boxItemsCount = floatingBox ? floatingBox.querySelectorAll('.ag-pw-item').length : 0;
+    const vpEl = floatingBox?.querySelector('.ag-pw-viewport');
+    const vpRect = vpEl ? vpEl.getBoundingClientRect() : { top: 0, bottom: 0, height: 0 };
+    const wrapMode = vpEl?.getAttribute('data-wheel-wrap') || '';
+    const allItems = floatingBox ? Array.from(floatingBox.querySelectorAll('.ag-pw-item')) : [];
+    const boxItemsCount = allItems.length;
+    const focusedEl = allItems.find((el) => el.getAttribute('aria-selected') === 'true');
+    const focusedRect = focusedEl ? focusedEl.getBoundingClientRect() : null;
+    const visibleAboveItems = allItems
+      .filter((el) => el !== focusedEl && el.style.display !== 'none')
+      .map((el) => ({ code: el.getAttribute('data-lang-code'), rect: el.getBoundingClientRect() }))
+      .filter((x) => focusedRect && x.rect.bottom <= focusedRect.top + 6 && x.rect.bottom >= vpRect.top);
+    const highestVisibleTopGap = visibleAboveItems.length
+      ? Math.round(Math.min(...visibleAboveItems.map((x) => x.rect.top)) - vpRect.top)
+      : 999;
 
-    // 2) Press Escape: closes wheel only, does not bubble to host dialog, clears is-open & is-external-popover
+    // 2) Click backdrop: closes wheel cleanly without leaking to underlying controls
+    backdropEl?.click();
+    await tick(140);
+    const portalRemovedAfterBackdrop = !document.querySelector('[data-ag-plan-wheel-portal="language"]');
+    const wrapClosedAfterBackdrop = !wrap.classList.contains('is-open') && !wrap.classList.contains('is-external-popover');
+
+    // 3) Re-open and press Escape: closes wheel only, does not bubble to host dialog
+    trigger.click();
+    await tick(180);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await tick(140);
     const portalRemovedAfterEsc = !document.querySelector('[data-ag-plan-wheel-portal="language"]');
     const wrapClosedAfterEsc = !wrap.classList.contains('is-open') && !wrap.classList.contains('is-external-popover');
 
-    // 3) Re-open and click Japanese (ja), verifying select sync & full portal cleanup
+    // 4) Re-open and click Japanese (ja), verifying select sync & full portal cleanup
     trigger.click();
     await tick(180);
     const portalEl2 = document.querySelector('[data-ag-plan-wheel-portal="language"]');
@@ -557,6 +584,8 @@ test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform
     const wrapClosedAfterSelect = !wrap.classList.contains('is-open') && !wrap.classList.contains('is-external-popover');
 
     hostPage.removeEventListener('keydown', onHostKeydown);
+    const visScopeLeft = Math.max(16, pageRect.left + pagePadL, hostParentRect.left);
+    const visScopeRight = Math.min(window.innerWidth - 16, pageRect.right - pagePadR, hostParentRect.right);
     return {
       wrapHasOpen,
       wrapHasExternal,
@@ -565,18 +594,27 @@ test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform
       ghostWidth: Math.round(ghostRect.width),
       ghostHeight: Math.round(ghostRect.height),
       portalInBody,
+      hasBackdrop: Boolean(backdropEl),
+      wrapMode,
+      visibleAboveCount: visibleAboveItems.length,
+      visibleAboveCodes: visibleAboveItems.map((x) => x.code),
+      highestVisibleTopGap,
       boxWidth: Math.round(boxRect.width),
       boxHeight: Math.round(boxRect.height),
       boxLeft: Math.round(boxRect.left),
       boxTop: Math.round(boxRect.top),
       boxRight: Math.round(boxRect.right),
       boxBottom: Math.round(boxRect.bottom),
-      triggerBottom: Math.round(triggerRect.bottom),
-      triggerTop: Math.round(triggerRect.top),
+      boxCenterX: Math.round((boxRect.left + boxRect.right) / 2),
+      scopeCenterX: Math.round((visScopeLeft + visScopeRight) / 2),
+      scopeLeft: Math.round(visScopeLeft),
+      scopeRight: Math.round(visScopeRight),
       vw: window.innerWidth,
       vh: window.innerHeight,
       boxItemsCount,
       hostReceivedEsc,
+      portalRemovedAfterBackdrop,
+      wrapClosedAfterBackdrop,
       portalRemovedAfterEsc,
       wrapClosedAfterEsc,
       changeCount,
@@ -593,14 +631,18 @@ test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform
   assert.equal(res.ghostWidth, 0, `内置空 .ag-ns-dd-menu 宽度必须为 0，当前 ${res.ghostWidth}px`);
   assert.equal(res.ghostHeight, 0, `内置空 .ag-ns-dd-menu 高度必须为 0，当前 ${res.ghostHeight}px`);
   assert.equal(res.portalInBody, true, '3D 语言滚轮 portal 必须直挂 document.body');
+  assert.equal(res.hasBackdrop, true, '顶层语言选择器应渲染柔和背景遮罩以聚焦设置页视觉中心');
   assert.equal(res.boxItemsCount, 21, '顶层 3D 语言滚轮必须完整渲染全部 21 种语言');
-  assert.ok(res.boxWidth >= 300 && res.boxHeight >= 280, `顶层 3D 滚轮尺寸不得被裁切，当前 ${res.boxWidth}x${res.boxHeight}`);
-  assert.ok(res.boxLeft >= 8 && res.boxRight <= res.vw - 8 && res.boxTop >= 8 && res.boxBottom <= res.vh - 8,
+  assert.equal(res.wrapMode, 'circular', '21 种语言默认应启用首尾无缝循环滚轮以消除顶部大片空白');
+  assert.ok(res.visibleAboveCount >= 2, `默认选中首项 zh-CN 时焦点上方应展示至少 2 项循环前置语言，当前仅 ${res.visibleAboveCount} 项 (${JSON.stringify(res.visibleAboveCodes)})`);
+  assert.ok(res.highestVisibleTopGap <= 48, `滚轮舞台顶部不得出现大片空白，当前最高可见项距顶 ${res.highestVisibleTopGap}px`);
+  assert.ok(res.boxWidth >= 320 && res.boxHeight >= 280, `顶层 3D 滚轮尺寸不得被裁切，当前 ${res.boxWidth}x${res.boxHeight}`);
+  assert.ok(res.boxLeft >= 12 && res.boxRight <= res.vw - 12 && res.boxTop >= 12 && res.boxBottom <= res.vh - 12,
     `顶层 3D 滚轮必须完整落在视口内，当前 rect=(${res.boxLeft},${res.boxTop},${res.boxRight},${res.boxBottom}) vs ${res.vw}x${res.vh}`);
-  const alignedBelow = Math.abs(res.boxTop - (res.triggerBottom + 6)) <= 8;
-  const alignedAbove = Math.abs(res.boxBottom - (res.triggerTop - 6)) <= 8;
-  assert.equal(alignedBelow || alignedAbove, true,
-    `在 transform 弹窗内滚轮仍应紧贴触发器正下方或正上方（boxTop=${res.boxTop}, triggerBottom=${res.triggerBottom}, boxBottom=${res.boxBottom}, triggerTop=${res.triggerTop}）`);
+  assert.ok(Math.abs(res.boxCenterX - res.scopeCenterX) <= 20,
+    `顶层 3D 滚轮应水平居中于设置页可视内容区中心（boxCenterX=${res.boxCenterX}, scopeCenterX=${res.scopeCenterX}, scope=[${res.scopeLeft},${res.scopeRight}]）`);
+  assert.equal(res.portalRemovedAfterBackdrop, true, '点击背景遮罩应关闭并清理 portalHost');
+  assert.equal(res.wrapClosedAfterBackdrop, true, '点击背景遮罩后应清理 is-open 与 is-external-popover');
   assert.equal(res.hostReceivedEsc, false, '按 Escape 应被捕获阶段拦下，不得穿透关闭外层宿主设置弹窗');
   assert.equal(res.portalRemovedAfterEsc, true, '按 Escape 后应销毁顶层 portalHost');
   assert.equal(res.wrapClosedAfterEsc, true, '按 Escape 后应清理 is-open 与 is-external-popover');

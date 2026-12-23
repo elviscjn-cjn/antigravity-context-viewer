@@ -2387,6 +2387,23 @@
       .ag-pw-confirm-btn:active { transform: scale(0.96); }
 
       /* Standalone 3D depth-blur language wheel popover (Settings page & shared triggers) */
+      .ag-pw-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 2147482999;
+        background: rgba(8, 10, 16, 0.34);
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
+        pointer-events: auto;
+        animation: ag-pw-backdrop-enter 150ms ease-out both;
+      }
+      .ag-pw-backdrop[data-theme="light"] {
+        background: rgba(15, 23, 42, 0.18);
+      }
+      @keyframes ag-pw-backdrop-enter {
+        0% { opacity: 0; }
+        100% { opacity: 1; }
+      }
       .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] {
         --ag-flag-rim: rgba(255, 255, 255, 0.22);
         --ag-pt-wheel-bg: #16181e;
@@ -2399,7 +2416,8 @@
         --ag-pt-text-1: #f4f4f6;
         --ag-pt-text-2: #b4b6be;
         --ag-pt-text-3: #8a8f9e;
-        --ag-pt-shadow-pop: 0 20px 46px rgba(0, 0, 0, 0.56), 0 4px 14px rgba(0, 0, 0, 0.32);
+        --ag-pt-shadow-pop: 0 24px 56px rgba(0, 0, 0, 0.62), 0 6px 18px rgba(0, 0, 0, 0.36);
+        --ag-lw-center-y: 43%;
         --t-accent: var(--ag-host-accent, #60a5fa);
         --t-soft: color-mix(in srgb, var(--t-accent) 16%, transparent);
         --t-bd: color-mix(in srgb, var(--t-accent) 46%, transparent);
@@ -2421,13 +2439,34 @@
         --ag-pt-text-1: #0f172a;
         --ag-pt-text-2: #475569;
         --ag-pt-text-3: #64748b;
-        --ag-pt-shadow-pop: 0 18px 42px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
+        --ag-pt-shadow-pop: 0 22px 48px rgba(15, 23, 42, 0.20), 0 4px 14px rgba(15, 23, 42, 0.10);
         --t-text: var(--ag-host-accent-text, #2563eb);
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-card {
+        width: 392px;
+        max-width: calc(100vw - 32px);
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-viewport {
+        height: 256px;
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-viewport::before {
+        height: 44px;
+        background: linear-gradient(to bottom, var(--ag-pt-wheel-fade) 4%, transparent 100%);
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-viewport::after {
+        height: 58px;
+        background: linear-gradient(to top, var(--ag-pt-wheel-fade) 16%, transparent 100%);
+      }
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-arrow-wrap,
+      .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-item {
+        top: var(--ag-lw-center-y, 43%);
       }
       .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-close-btn {
         width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 9px;
       }
       .ag-plan-wheel-floating[data-plan-wheel-overlay="language"] .ag-pw-float-pill {
+        bottom: 10px;
+        padding: 6px 13px;
         pointer-events: auto;
         cursor: pointer;
         border-radius: 999px;
@@ -2519,6 +2558,7 @@
         .ag-pt-sym-down,
         .ag-pt-focus-out,
         .ag-pt-focus-in,
+        .ag-pw-backdrop,
         .ag-pw-card,
         .ag-pw-float-pill,
         .ag-pw-touch-dot,
@@ -3294,7 +3334,7 @@
           ? globalThis.__AG_T_FOR_LANG__(this.lang, k)
           : k));
       this.title = opts.title || this.t('sidebarAccount.chooseLanguage') || 'Choose your language';
-      this.prefs = normalizePlanUiPrefs({ ...(opts.prefs || {}), rowH: Number(opts.rowH) || 48, blur: Number(opts.blur) || 1.45, damp: 0.91 });
+      this.prefs = normalizePlanUiPrefs({ ...(opts.prefs || {}), rowH: Number(opts.rowH) || 42, blur: Number(opts.blur) || 1.45, damp: 0.91 });
       this.onSelect = opts.onSelect || (() => { });
       this.onClose = opts.onClose || (() => { });
       this.allItems = getLanguageWheelCatalog(opts.panelLanguages, this.lang);
@@ -3422,9 +3462,11 @@
       if (!list.length) {
         const emptyMsg = this.t('sidebarAccount.noLanguages') || this.copy.wheelEmpty || 'No matching languages';
         this.layerEl.innerHTML = `<div class="ag-pw-empty" role="status">${escapeHtmlText(emptyMsg)}</div>`;
+        this.vpEl?.setAttribute?.('data-wheel-wrap', 'empty');
         if (this.pillEl) this.pillEl.hidden = true;
         return;
       }
+      this.vpEl?.setAttribute?.('data-wheel-wrap', this.isCircular() ? 'circular' : 'linear');
       if (this.pillEl) this.pillEl.hidden = false;
       list.forEach((item, idx) => {
         const el = this.doc.createElement('button');
@@ -3466,9 +3508,30 @@
       this.renderFrame();
     }
 
+    isCircular() {
+      return this.items.length >= 5;
+    }
+
+    wrapPos(p) {
+      const n = this.items.length;
+      if (n <= 0) return 0;
+      return ((p % n) + n) % n;
+    }
+
+    shortestDist(idx, pos) {
+      const n = this.items.length;
+      if (n <= 0) return 0;
+      let d = idx - this.wrapPos(pos);
+      if (d > n / 2) d -= n;
+      if (d < -n / 2) d += n;
+      return d;
+    }
+
     getCurrentIndex() {
-      if (!this.items.length) return -1;
-      return clampNum(Math.round(this.targetPos !== null ? this.targetPos : this.pos), 0, this.items.length - 1);
+      const n = this.items.length;
+      if (!n) return -1;
+      const raw = Math.round(this.targetPos !== null ? this.targetPos : this.pos);
+      return this.isCircular() ? (((raw % n) + n) % n) : clampNum(raw, 0, n - 1);
     }
 
     getCurrentItem() {
@@ -3520,10 +3583,10 @@
       }
     }
 
-    stepBy(delta) {
-      if (!this.items.length) return;
-      const base = this.targetPos !== null ? this.targetPos : Math.round(this.pos);
-      const next = clampNum(base + delta, 0, this.items.length - 1);
+    jumpToIndex(idx) {
+      const n = this.items.length;
+      if (!n) return;
+      const next = clampNum(idx, 0, n - 1);
       this.targetPos = next;
       this.pos = next;
       this.vel = 0;
@@ -3532,12 +3595,22 @@
       this.renderFrame();
     }
 
+    stepBy(delta) {
+      const n = this.items.length;
+      if (!n) return;
+      const base = this.targetPos !== null ? this.targetPos : Math.round(this.pos);
+      const next = this.isCircular()
+        ? (((base + delta) % n) + n) % n
+        : clampNum(base + delta, 0, n - 1);
+      this.jumpToIndex(next);
+    }
+
     handleKeydown(e) {
       if (!e) return;
       if (e.key === 'ArrowDown') { e.preventDefault?.(); this.stepBy(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault?.(); this.stepBy(-1); }
-      else if (e.key === 'Home') { e.preventDefault?.(); if (this.items.length) this.stepBy(-this.items.length); }
-      else if (e.key === 'End') { e.preventDefault?.(); if (this.items.length) this.stepBy(this.items.length); }
+      else if (e.key === 'Home') { e.preventDefault?.(); if (this.items.length) this.jumpToIndex(0); }
+      else if (e.key === 'End') { e.preventDefault?.(); if (this.items.length) this.jumpToIndex(this.items.length - 1); }
       else if (e.key === 'Enter') { e.preventDefault?.(); this.confirm(); }
       else if (e.key === 'Escape') { e.preventDefault?.(); e.stopPropagation?.(); this.onClose({ reason: 'escape' }); }
     }
@@ -3573,8 +3646,9 @@
       const dt = Math.max(4, now - (this.lastMoveTime || now));
       this.lastMoveTime = now;
       const maxIdx = Math.max(0, this.items.length - 1);
+      const circular = this.isCircular();
       const rawStep = -dy / Math.max(24, this.prefs.rowH);
-      const overEdge = (this.pos < 0 && rawStep < 0) || (this.pos > maxIdx && rawStep > 0);
+      const overEdge = !circular && ((this.pos < 0 && rawStep < 0) || (this.pos > maxIdx && rawStep > 0));
       const step = overEdge ? rawStep * 0.35 : rawStep;
       this.pos += step;
       const frameVel = clampNum((step / dt) * 16.67, -2.4, 2.4);
@@ -3617,21 +3691,22 @@
       const recent = this.velSamples.filter((s) => (now - s.t) <= 95);
       this.velSamples = [];
       const maxIdx = Math.max(0, this.items.length - 1);
+      const circular = this.isCircular();
       if (recent.length > 0) {
         let weighted = 0;
         let wSum = 0;
         for (let i = 0; i < recent.length; i++) { weighted += recent[i].v * (i + 1); wSum += (i + 1); }
         const relVel = clampNum((weighted / Math.max(1, wSum)) * 0.92, -2.2, 2.2);
-        if (Math.abs(relVel) >= 0.055 && this.pos >= 0 && this.pos <= maxIdx) {
+        if (Math.abs(relVel) >= 0.055 && (circular || (this.pos >= 0 && this.pos <= maxIdx))) {
           this.vel = relVel;
           this.targetPos = null;
         } else {
           this.vel = 0;
-          this.targetPos = clampNum(Math.round(this.pos), 0, maxIdx);
+          this.targetPos = circular ? Math.round(this.pos) : clampNum(Math.round(this.pos), 0, maxIdx);
         }
       } else {
         this.vel = 0;
-        this.targetPos = clampNum(Math.round(this.pos), 0, maxIdx);
+        this.targetPos = circular ? Math.round(this.pos) : clampNum(Math.round(this.pos), 0, maxIdx);
       }
       this.renderFrame();
       this.ensureTick();
@@ -3656,9 +3731,11 @@
     }
 
     renderFrame() {
-      const maxIdx = Math.max(0, this.items.length - 1);
-      const centerIdx = clampNum(Math.round(this.pos), 0, maxIdx);
-      if (centerIdx !== this.lastIdx && this.items[centerIdx]) {
+      const n = this.items.length;
+      const maxIdx = Math.max(0, n - 1);
+      const circular = this.isCircular();
+      const centerIdx = n ? (circular ? (((Math.round(this.pos) % n) + n) % n) : clampNum(Math.round(this.pos), 0, maxIdx)) : -1;
+      if (centerIdx >= 0 && centerIdx !== this.lastIdx && this.items[centerIdx]) {
         this.lastIdx = centerIdx;
         this.updatePill(this.items[centerIdx]);
       }
@@ -3672,33 +3749,33 @@
       if (this.pillEl) this.pillEl.classList?.toggle?.('is-scrolling', Math.abs(this.vel) > 0.07 || this.dragging);
 
       for (let i = 0; i < this.nodes.length; i++) {
-        const dist = i - this.pos;
+        const dist = circular ? this.shortestDist(i, this.pos) : (i - this.pos);
         const absD = Math.abs(dist);
-        const n = this.nodes[i];
+        const nEl = this.nodes[i];
         const st = this._nodeStates[i] || (this._nodeStates[i] = { visible: null, selected: null, transform: '', opacity: '', filter: '' });
         const isSel = i === centerIdx;
         if (st.selected !== isSel) {
           st.selected = isSel;
-          n.setAttribute?.('aria-selected', isSel ? 'true' : 'false');
-          n.classList?.toggle?.('is-focused', isSel);
+          nEl.setAttribute?.('aria-selected', isSel ? 'true' : 'false');
+          nEl.classList?.toggle?.('is-focused', isSel);
         }
-        if (absD > 4.2) {
-          if (st.visible !== false) { st.visible = false; n.style.display = 'none'; }
+        if (absD > 3.6) {
+          if (st.visible !== false) { st.visible = false; nEl.style.display = 'none'; }
           continue;
         }
-        if (st.visible !== true) { st.visible = true; n.style.display = 'flex'; }
+        if (st.visible !== true) { st.visible = true; nEl.style.display = 'flex'; }
         const y = dist * this.prefs.rowH;
-        const scale = Math.max(0.68, 1 - absD * 0.085);
-        const op = Math.max(0.08, 1 - absD * 0.27);
-        const rawBlur = absD < 0.14 ? 0 : Math.min(4.8, Math.pow(absD, 1.15) * this.prefs.blur);
+        const scale = Math.max(0.70, 1 - absD * 0.085);
+        const op = Math.max(0.12, 1 - absD * 0.28);
+        const rawBlur = absD < 0.14 ? 0 : Math.min(4.6, Math.pow(absD, 1.15) * this.prefs.blur);
         const blurTier = rawBlur < 0.45 ? 0 : (rawBlur < 1.35 ? 1 : (rawBlur < 2.45 ? 2 : 3));
         const rotX = clampNum(-dist * 10, -34, 34);
         const nextTransform = `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
         const nextOpacity = op.toFixed(3);
         const nextFilter = blurTier > 0 ? `blur(${blurTier}px)` : 'none';
-        if (st.transform !== nextTransform) { st.transform = nextTransform; n.style.transform = nextTransform; }
-        if (st.opacity !== nextOpacity) { st.opacity = nextOpacity; n.style.opacity = nextOpacity; }
-        if (st.filter !== nextFilter) { st.filter = nextFilter; n.style.filter = nextFilter; }
+        if (st.transform !== nextTransform) { st.transform = nextTransform; nEl.style.transform = nextTransform; }
+        if (st.opacity !== nextOpacity) { st.opacity = nextOpacity; nEl.style.opacity = nextOpacity; }
+        if (st.filter !== nextFilter) { st.filter = nextFilter; nEl.style.filter = nextFilter; }
       }
     }
 
@@ -3706,7 +3783,7 @@
       if (this.destroyed || this.dragging) return false;
       if (this.targetPos !== null) return true;
       const maxIdx = Math.max(0, this.items.length - 1);
-      if (this.pos < -0.004 || this.pos > maxIdx + 0.004) return true;
+      if (!this.isCircular() && (this.pos < -0.004 || this.pos > maxIdx + 0.004)) return true;
       if (Math.abs(this.vel) >= 0.006) return true;
       if (Math.abs(Math.round(this.pos) - this.pos) >= 0.004) return true;
       if (Math.abs(this.arrowAngle) >= 0.05) return true;
@@ -3728,21 +3805,29 @@
     tick() {
       if (this.destroyed) return;
       const maxIdx = Math.max(0, this.items.length - 1);
+      const circular = this.isCircular();
       if (!this.dragging) {
         if (this.targetPos !== null) {
           const diff = this.targetPos - this.pos;
           this.vel = diff * 0.20;
           this.pos += this.vel;
-          if (Math.abs(diff) < 0.006) { this.pos = this.targetPos; this.vel = 0; this.targetPos = null; }
+          if (Math.abs(diff) < 0.006) {
+            this.pos = circular ? this.wrapPos(this.targetPos) : this.targetPos;
+            this.vel = 0;
+            this.targetPos = null;
+          }
         } else {
           this.pos += this.vel;
           this.vel *= this.prefs.damp;
-          if (this.pos < 0) { this.pos += (0 - this.pos) * 0.25; this.vel *= 0.6; }
-          else if (this.pos > maxIdx) { this.pos += (maxIdx - this.pos) * 0.25; this.vel *= 0.6; }
+          if (!circular && this.pos < 0) { this.pos += (0 - this.pos) * 0.25; this.vel *= 0.6; }
+          else if (!circular && this.pos > maxIdx) { this.pos += (maxIdx - this.pos) * 0.25; this.vel *= 0.6; }
           else if (Math.abs(this.vel) < 0.045) {
             const snap = Math.round(this.pos);
             this.pos += (snap - this.pos) * 0.22;
-            if (Math.abs(snap - this.pos) < 0.004 && Math.abs(this.vel) < 0.006) { this.pos = snap; this.vel = 0; }
+            if (Math.abs(snap - this.pos) < 0.004 && Math.abs(this.vel) < 0.006) {
+              this.pos = circular ? this.wrapPos(snap) : snap;
+              this.vel = 0;
+            }
           }
         }
       }
@@ -3893,6 +3978,12 @@
     }
 
     ensurePlanRedesignStyles(styleHost, doc);
+    const backdrop = doc.createElement('div');
+    backdrop.className = 'ag-pw-backdrop';
+    backdrop.setAttribute('data-plan-wheel-backdrop', 'language');
+    backdrop.setAttribute('data-theme', theme);
+    backdrop.setAttribute('aria-hidden', 'true');
+
     const box = doc.createElement('div');
     box.className = 'ag-plan-wheel-floating';
     box.setAttribute('data-plan-wheel-overlay', 'language');
@@ -3922,34 +4013,107 @@
 
     const isInside = (ev) => {
       const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : [];
-      if (path.includes(box) || (portalHost && path.includes(portalHost))) return true;
+      if (path.includes(box)) return true;
       if (triggerEl && (path.includes(triggerEl) || ev?.target === triggerEl)) return true;
       return Boolean(ev?.target && box.contains && box.contains(ev.target));
     };
 
+    // Resolve the visible visual bounds of the Settings page content area (or nearest panel/viewport)
+    // so the language dialog centers naturally instead of hugging the right edge of the trigger row.
+    const resolveVisualScopeRect = (vw, vh) => {
+      const pad = 16;
+      const vp = { left: pad, top: pad, right: Math.max(pad + 1, vw - pad), bottom: Math.max(pad + 1, vh - pad) };
+      let hLeft = vp.left;
+      let hRight = vp.right;
+      let vTop = vp.top;
+      let vBottom = vp.bottom;
+      try {
+        const scopeCandidate = opts.scopeEl
+          || triggerEl?.closest?.('.ag-ns-page, .ag-ns-main, [data-ag-settings-page]')
+          || (rootNode && rootNode !== doc ? rootNode.host : null);
+        if (scopeCandidate && typeof scopeCandidate.getBoundingClientRect === 'function') {
+          const sr = scopeCandidate.getBoundingClientRect();
+          if (sr && sr.width >= 300) {
+            const scs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(scopeCandidate) : null;
+            const padL = Math.max(0, Number.parseFloat(scs?.paddingLeft) || 0);
+            const padR = Math.max(0, Number.parseFloat(scs?.paddingRight) || 0);
+            const innerL = (sr.width - padL - padR >= 300) ? (sr.left + padL) : sr.left;
+            const innerR = (sr.width - padL - padR >= 300) ? (sr.right - padR) : sr.right;
+            const cl = Math.max(vp.left, innerL);
+            const cr = Math.min(vp.right, innerR);
+            if (cr - cl >= 300) {
+              hLeft = cl;
+              hRight = cr;
+            }
+          }
+        }
+        // Intersect with visible clipped/scrollable ancestor containers (piercing ShadowRoot hosts)
+        let cur = scopeCandidate || triggerEl || null;
+        let hops = 0;
+        while (cur && hops < 16) {
+          if (cur !== doc.body && cur !== doc.documentElement && typeof cur.getBoundingClientRect === 'function') {
+            const r = cur.getBoundingClientRect();
+            const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(cur) : null;
+            const ovY = cs?.overflowY || cs?.overflow || '';
+            const ovX = cs?.overflowX || cs?.overflow || '';
+            const clipsY = /auto|scroll|hidden|clip/i.test(ovY) || cur.id === 'ag-cm-host-settings-page';
+            const clipsX = /auto|scroll|hidden|clip/i.test(ovX) || cur.id === 'ag-cm-host-settings-page';
+            if (clipsY && r && r.height >= 260) {
+              const nextTop = Math.max(vTop, r.top);
+              const nextBottom = Math.min(vBottom, r.bottom);
+              if (nextBottom - nextTop >= 260) {
+                vTop = nextTop;
+                vBottom = nextBottom;
+              }
+            }
+            if (clipsX && r && r.width >= 320) {
+              const nextLeft = Math.max(hLeft, r.left);
+              const nextRight = Math.min(hRight, r.right);
+              if (nextRight - nextLeft >= 320) {
+                hLeft = nextLeft;
+                hRight = nextRight;
+              }
+            }
+          }
+          let next = cur.parentElement || null;
+          if (!next && cur.host) next = cur.host;
+          if (!next && typeof cur.getRootNode === 'function') {
+            const rn = cur.getRootNode();
+            if (rn && rn !== cur && rn.host) next = rn.host;
+          }
+          cur = next;
+          hops += 1;
+        }
+      } catch { }
+      return {
+        left: hLeft,
+        top: vTop,
+        right: hRight,
+        bottom: vBottom,
+        width: Math.max(1, hRight - hLeft),
+        height: Math.max(1, vBottom - vTop)
+      };
+    };
+
     const positionBox = () => {
       if (closed) return;
-      const rect = (triggerEl && typeof triggerEl.getBoundingClientRect === 'function')
-        ? triggerEl.getBoundingClientRect()
-        : { left: 48, right: 260, top: 80, bottom: 112 };
       const vw = Number(win?.innerWidth) || 1280;
       const vh = Number(win?.innerHeight) || 800;
-      const popW = Math.min(376, vw - 24);
+      const pad = 16;
       const measuredRect = typeof box.getBoundingClientRect === 'function' ? box.getBoundingClientRect() : null;
+      const measuredW = Math.round(measuredRect?.width || 0);
       const measuredH = Math.round(measuredRect?.height || 0);
+      const popW = measuredW > 120
+        ? Math.min(measuredW, Math.max(160, vw - pad * 2))
+        : Math.min(392, Math.max(160, vw - pad * 2));
       const popH = measuredH > 80
-        ? Math.min(measuredH, Math.max(120, vh - 24))
-        : Math.min(446, Math.max(120, vh - 24));
-      const preferRightAlign = rect.left + popW > vw - 12 && rect.right - popW >= 12;
-      const left = clampNum(preferRightAlign ? (rect.right - popW) : rect.left, 12, Math.max(12, vw - popW - 12));
-      const topBelow = rect.bottom + 6;
-      const topAbove = rect.top - popH - 6;
-      const maxTop = Math.max(12, vh - popH - 12);
-      const top = (topBelow >= 12 && topBelow + popH <= vh - 12)
-        ? topBelow
-        : ((topAbove >= 12 && topAbove + popH <= vh - 12)
-          ? topAbove
-          : clampNum(topBelow <= maxTop ? topBelow : topAbove, 12, maxTop));
+        ? Math.min(measuredH, Math.max(120, vh - pad * 2))
+        : Math.min(408, Math.max(120, vh - pad * 2));
+      const scope = resolveVisualScopeRect(vw, vh);
+      const centeredLeft = scope.left + (scope.width - popW) / 2;
+      const centeredTop = scope.top + (scope.height - popH) * 0.48;
+      const left = clampNum(centeredLeft, pad, Math.max(pad, vw - popW - pad));
+      const top = clampNum(centeredTop, pad, Math.max(pad, vh - popH - pad));
       box.style.left = `${Math.round(left)}px`;
       box.style.top = `${Math.round(top)}px`;
       // Compensate for any residual containing-block offset (e.g. body transform/zoom)
@@ -3964,11 +4128,17 @@
       }
     };
 
+    mountHost.appendChild(backdrop);
     mountHost.appendChild(box);
     positionBox();
 
     const stopBubble = (ev) => {
       try { ev?.stopPropagation?.(); } catch { }
+    };
+    const onBackdropClick = (ev) => {
+      stopBubble(ev);
+      if (closed || pointerStartedInside || Date.now() < suppressOutsideClickUntil || wheelInst?.dragging) return;
+      close({ restoreFocus: false });
     };
     const onDocPointerDown = (ev) => { pointerStartedInside = isInside(ev); };
     const onDocPointerUp = () => {
@@ -3993,15 +4163,6 @@
         close({ restoreFocus: false });
         return;
       }
-      if (triggerEl && typeof triggerEl.getBoundingClientRect === 'function') {
-        const r = triggerEl.getBoundingClientRect();
-        const vh = Number(win?.innerHeight) || 800;
-        const vw = Number(win?.innerWidth) || 1280;
-        if ((r.width === 0 && r.height === 0) || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) {
-          close({ restoreFocus: false });
-          return;
-        }
-      }
       positionBox();
     };
 
@@ -4009,6 +4170,7 @@
       if (closed) return;
       closed = true;
       if (activeStandaloneLangWheelClose === close) activeStandaloneLangWheelClose = null;
+      try { backdrop.removeEventListener?.('click', onBackdropClick); } catch { }
       try { portalHost?.removeEventListener?.('pointerdown', stopBubble); } catch { }
       try { portalHost?.removeEventListener?.('mousedown', stopBubble); } catch { }
       try { portalHost?.removeEventListener?.('focusin', stopBubble); } catch { }
@@ -4020,6 +4182,7 @@
       try { doc.removeEventListener('scroll', onViewportChange, true); } catch { }
       try { win?.removeEventListener?.('resize', onViewportChange); } catch { }
       try { wheelInst?.destroy?.(); } catch { }
+      try { backdrop.remove(); } catch { }
       try { box.remove(); } catch { }
       try { portalHost?.remove?.(); } catch { }
       try { opts.onClose?.(closeOpts); } catch { }
@@ -4028,6 +4191,7 @@
       }
     };
 
+    try { backdrop.addEventListener?.('click', onBackdropClick); } catch { }
     try { portalHost?.addEventListener?.('pointerdown', stopBubble); } catch { }
     try { portalHost?.addEventListener?.('mousedown', stopBubble); } catch { }
     try { portalHost?.addEventListener?.('focusin', stopBubble); } catch { }
@@ -4055,7 +4219,7 @@
     positionBox();
     activeStandaloneLangWheelClose = close;
     try { wheelInst.vpEl?.focus?.({ preventScroll: true }); } catch { }
-    return { wheel: wheelInst, box, portalHost, close };
+    return { wheel: wheelInst, box, backdrop, portalHost, close };
   }
 
   // ==================== 8. 价格胶囊 60fps 三种变换动效引擎 ====================

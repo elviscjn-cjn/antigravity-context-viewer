@@ -6539,6 +6539,7 @@ svg[hidden] {
           doc: doc,
           win: typeof window !== 'undefined' ? window : null,
           triggerEl: trigger,
+          scopeEl: (trigger.closest && trigger.closest('.ag-ns-page')) || (container.querySelector && container.querySelector('.ag-ns-page')) || container,
           currentLang: curLang,
           theme: detectSettingsThemeMode(),
           t: tFn,
