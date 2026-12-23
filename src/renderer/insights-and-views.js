@@ -4211,10 +4211,13 @@
       if (cur.querySelector?.('main, [data-testid="conversation-view"], [contenteditable="true"]')) break;
       const testId = String(cur.getAttribute?.('data-testid') || '').toLowerCase();
       const cls = String(cur.className || '');
-      const isSidebarLike = tag === 'ASIDE' || testId.includes('sidebar') || /\bbg-sidebar\b/.test(cls);
+      const isOuterSidebarCandidate = tag === 'ASIDE'
+        || testId === 'left-sidebar'
+        || /\bbg-sidebar\b/.test(cls);
+      const isSidebarLike = isOuterSidebarCandidate || testId.includes('sidebar');
       if (isSidebarLike) {
         if (!firstSidebar) firstSidebar = cur;
-        if (tag === 'ASIDE' || hasSessionList(cur)) {
+        if (isOuterSidebarCandidate || hasSessionList(cur)) {
           outerSidebar = cur;
           if (tag === 'ASIDE') break;
         }
@@ -6916,7 +6919,11 @@
     let sidebarRepositionTimer = null;
     let sidebarHostMutationObserver = null;
     let observedSidebarHostEl = null;
+    let sidebarBootOrDetachObserver = null;
+    let observedBootBodyEl = null;
     let sidebarHostMutationRafId = 0;
+    let sidebarHostMutationFallbackTimer = null;
+    let syncMountExecCount = 0;
     let isInternalSidebarSync = false;
     let sidebarToggleTimers = [];
     let pendingHiddenSync = false;
@@ -6950,6 +6957,32 @@
         try { win?.cancelAnimationFrame?.(sidebarHostMutationRafId); } catch { }
         sidebarHostMutationRafId = 0;
       }
+      if (sidebarHostMutationFallbackTimer) {
+        try { clearTimeout(sidebarHostMutationFallbackTimer); } catch { }
+        sidebarHostMutationFallbackTimer = null;
+      }
+    }
+
+    function scheduleSidebarHostMountSync() {
+      if (disposed || isInternalSidebarSync) return;
+      if (sidebarHostMutationRafId || sidebarHostMutationFallbackTimer) return;
+      const runSync = () => {
+        cancelSidebarHostMutationRaf();
+        if (disposed || isInternalSidebarSync) return;
+        if (isDocumentHidden()) {
+          pendingHiddenSync = true;
+          pendingHiddenTasks.mount = true;
+          return;
+        }
+        syncMount();
+      };
+      if (typeof win?.requestAnimationFrame === 'function') {
+        sidebarHostMutationRafId = win.requestAnimationFrame(runSync);
+        // 后台/失焦窗口或 headless 环境下 rAF 可能暂停，50ms 兜底防永久挂起（正常前台下一帧即取消）
+        sidebarHostMutationFallbackTimer = setTimeout(runSync, 50);
+      } else {
+        runSync();
+      }
     }
 
     function cancelHiddenResumeRaf() {
@@ -6974,7 +7007,62 @@
       observedSidebarHostEl = null;
     }
 
+    function disconnectSidebarBootOrDetachObserver() {
+      try { sidebarBootOrDetachObserver?.disconnect?.(); } catch { }
+      sidebarBootOrDetachObserver = null;
+      observedBootBodyEl = null;
+    }
+
+    function ensureSidebarBootOrDetachObserver() {
+      const bodyTarget = doc?.body || doc?.documentElement || null;
+      if (!bodyTarget) {
+        disconnectSidebarBootOrDetachObserver();
+        return;
+      }
+      if (sidebarBootOrDetachObserver && observedBootBodyEl === bodyTarget) return;
+      disconnectSidebarBootOrDetachObserver();
+      const Obs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (typeof Obs !== 'function') return;
+      observedBootBodyEl = bodyTarget;
+      try {
+        sidebarBootOrDetachObserver = new Obs(() => {
+          if (disposed || isInternalSidebarSync) return;
+          // O(1) 短路：隐藏入口模式下或按钮与侧栏容器均在位时，零 DOM 查询、零 rAF 调度
+          const btnIntact = sidebarNavEntryHidden
+            || Boolean(
+              sidebarBtnEl
+              && sidebarBtnEl.isConnected !== false
+              && boundSidebarContainer
+              && boundSidebarContainer.isConnected !== false
+            );
+          if (btnIntact) return;
+          if (isDocumentHidden()) {
+            cancelSidebarHostMutationRaf();
+            pendingHiddenSync = true;
+            pendingHiddenTasks.mount = true;
+            return;
+          }
+          const hasAnchorNow = Boolean(
+            doc.querySelector?.('[data-testid="plugins-button"], [data-testid="automations-button"], [data-testid="new-conversation-button"]')
+          );
+          if (!hasAnchorNow) return;
+          scheduleSidebarHostMountSync();
+        });
+        sidebarBootOrDetachObserver.observe(bodyTarget, {
+          childList: true,
+          subtree: true
+        });
+      } catch {
+        sidebarBootOrDetachObserver = null;
+        observedBootBodyEl = null;
+      }
+    }
+
     function ensureSidebarHostObserver() {
+      if (boundSidebarContainer && boundSidebarContainer.isConnected === false) {
+        try { boundSidebarContainer.removeEventListener?.('click', onSidebarNativeClick, true); } catch { }
+        boundSidebarContainer = null;
+      }
       const target = boundSidebarContainer || null;
       if (!target) {
         disconnectSidebarHostObserver();
@@ -6997,27 +7085,13 @@
           const themeSigCheck = `${doc?.body?.className || ''}|${doc?.documentElement?.className || ''}|${doc?.documentElement?.getAttribute?.('data-theme') || ''}`;
           const btnIntact = sidebarNavEntryHidden
             ? (!sidebarBtnEl || !sidebarBtnEl.isConnected)
-            : Boolean(sidebarBtnEl && sidebarBtnEl.isConnected !== false && target.contains?.(sidebarBtnEl));
+            : Boolean(sidebarBtnEl && sidebarBtnEl.isConnected !== false && target.isConnected !== false && target.contains?.(sidebarBtnEl));
           if (btnIntact && themeSigCheck === lastSyncMountThemeSig) return;
-          if (sidebarHostMutationRafId) return;
-          const runSync = () => {
-            sidebarHostMutationRafId = 0;
-            if (disposed || isInternalSidebarSync) return;
-            if (isDocumentHidden()) {
-              pendingHiddenSync = true;
-              pendingHiddenTasks.mount = true;
-              return;
-            }
-            syncMount();
-          };
-          if (typeof win?.requestAnimationFrame === 'function') {
-            sidebarHostMutationRafId = win.requestAnimationFrame(runSync);
-          } else {
-            runSync();
-          }
+          scheduleSidebarHostMountSync();
         });
         sidebarHostMutationObserver.observe(target, {
           childList: true,
+          subtree: true,
           attributes: true,
           attributeFilter: ['class', 'data-theme', 'style']
         });
@@ -13291,6 +13365,7 @@
 
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
+      syncMountExecCount += 1;
       const resolvedNextLang = nextLang ? resolveLang(nextLang) : lang;
       const langChanged = resolvedNextLang !== lang;
       if (nextLang) {
@@ -13356,12 +13431,20 @@
         && !pageCtrl.getState().active
         && !profileActive
       ) {
+        ensureSidebarHostObserver();
+        ensureSidebarBootOrDetachObserver();
         return true;
       }
       const prevAnchorKind = lastAnchor?.anchorKind || '';
       lastSyncMountThemeSig = themeSigNow;
       const anchor = findSidebarInsightsAnchor(doc);
       if (!anchor || !anchor.parent) {
+        if (boundSidebarContainer && boundSidebarContainer.isConnected === false) {
+          try { boundSidebarContainer.removeEventListener?.('click', onSidebarNativeClick, true); } catch { }
+          boundSidebarContainer = null;
+          disconnectSidebarHostObserver();
+        }
+        ensureSidebarBootOrDetachObserver();
         if (langChanged) {
           if (hasOpenFloatingSelect()) closeThemedSelectMenu({ skipPendingRerender: true });
           if (pageCtrl.getState().active) renderFullPage();
@@ -13381,6 +13464,7 @@
         boundSidebarContainer.addEventListener?.('click', onSidebarNativeClick, true);
       }
       ensureSidebarHostObserver();
+      ensureSidebarBootOrDetachObserver();
       ensureLayoutObservers();
 
       const copy = getInsightsCopy(lang);
@@ -13543,6 +13627,7 @@
       clearSidebarRepositionTimer();
       clearSidebarToggleTimers();
       disconnectSidebarHostObserver();
+      disconnectSidebarBootOrDetachObserver();
       destroyModelSpeedCompare();
       try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
       try { closeProfileHome({ viaNativeNav: true }); } catch { }
@@ -13632,6 +13717,8 @@
         profileMounted: Boolean(profileEl && profileEl.isConnected !== false),
         anchorKind: lastAnchor?.anchorKind || null,
         pendingHiddenSync,
+        syncMountCount: syncMountExecCount,
+        boundSidebarConnected: Boolean(boundSidebarContainer && boundSidebarContainer.isConnected !== false),
         ledgerMemoHits: fullPageLedgerMemo.hits,
         statAggMemoHits: statAggMemo.hits,
         sessionAggMemoHits: sessionAggMemo.hits,

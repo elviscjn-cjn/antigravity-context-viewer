@@ -18694,6 +18694,48 @@
     return false;
   }
 
+  function isPluginGateModuleAllowed(moduleId) {
+    if (!pluginToggleGate) return true;
+    if (typeof pluginToggleGate.isSuspended === 'function' && pluginToggleGate.isSuspended()) return false;
+    if (typeof pluginToggleGate.isModuleEnabled === 'function' && pluginToggleGate.isModuleEnabled(moduleId) === false) return false;
+    return true;
+  }
+
+  function ensureSidebarCustomNavEntriesMounted() {
+    if (state.disposed || state.pluginSuspended) return false;
+    if (typeof document?.getElementById !== 'function') return false;
+    const wantInsights = Boolean(isModeFeatureEnabled('profileHome')) && isPluginGateModuleAllowed('insights-and-views');
+    const wantCommunity = isPluginGateModuleAllowed('community-lounge');
+    if (!wantInsights && !wantCommunity) return false;
+
+    const insightsBtn = wantInsights ? document.getElementById('ag-sidebar-insights-btn') : null;
+    const communityBtn = wantCommunity ? document.getElementById('ag-sidebar-community-btn') : null;
+    const insightsOk = !wantInsights || Boolean(insightsBtn && insightsBtn.isConnected !== false);
+    const communityOk = !wantCommunity || Boolean(communityBtn && communityBtn.isConnected !== false);
+    if (insightsOk && communityOk) return false;
+
+    const hostAnchor = typeof document.querySelector === 'function'
+      ? document.querySelector('[data-testid="plugins-button"], [data-testid="automations-button"], [data-testid="new-conversation-button"]')
+      : null;
+    if (!hostAnchor) return false;
+
+    if (!insightsOk || !communityOk) {
+      if (typeof syncInsightsAndOrchestratorViews === 'function') {
+        syncInsightsAndOrchestratorViews();
+      }
+      if (wantCommunity) {
+        const afterCommunityBtn = document.getElementById('ag-sidebar-community-btn');
+        if (!afterCommunityBtn || afterCommunityBtn.isConnected === false) {
+          if (typeof syncCommunityLounge === 'function') {
+            syncCommunityLounge(currentPanelLanguage || 'zh-CN');
+          }
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
   function flushHostDomMutationCheck() {
     domMutationThrottleTimer = null;
     if (state.disposed) return;
@@ -18738,6 +18780,7 @@
         ensureComposerStatusBarMounted({ marketplaceActive });
       }
       try { syncSessionStatusPill({ marketplaceActive }); } catch { }
+      try { ensureSidebarCustomNavEntriesMounted(); } catch { }
       if (!wsActiveDragging) { try { sessionExportCtrl?.syncShareEntrypoints?.(); } catch { } }
       if (turnFooterDomMutated) {
         turnFooterDomMutated = false;
@@ -18839,6 +18882,7 @@
     ensureComposerStatusBarMounted({ marketplaceActive });
     if (typeof syncComposerAutoGuardPicker === 'function') syncComposerAutoGuardPicker();
     try { syncSessionStatusPill({ marketplaceActive }); } catch { }
+    try { ensureSidebarCustomNavEntriesMounted(); } catch { }
     if (!wsActiveDragging) { try { sessionExportCtrl?.syncShareEntrypoints?.(); } catch { } }
     if (turnFooterDomMutated) {
       turnFooterDomMutated = false;
@@ -39492,7 +39536,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else {
         deferredLangDirty.profileHome = true;
       }
-      try { communityLoungeCtrl?.syncMount?.(nextLang); } catch { }
+      try {
+        if (communityLoungeCtrl) communityLoungeCtrl.syncMount?.(nextLang);
+        else syncCommunityLounge(nextLang);
+      } catch { }
       try { syncTopbarWorkspaceControls(); } catch { }
       try { syncOverviewModeToggle?.(); } catch { }
       try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
@@ -39528,10 +39575,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         deferredLangDirty.profileHome = true;
       }
       if (communityFullPageVisible) {
-        try { communityLoungeCtrl?.syncMount?.(nextLang); } catch { }
+        try {
+          if (communityLoungeCtrl) communityLoungeCtrl.syncMount?.(nextLang);
+          else syncCommunityLounge(nextLang);
+        } catch { }
       } else {
         try {
-          const clLabel = document?.querySelector?.('#ag-sidebar-community-nav-btn .ag-sidebar-community-label');
+          const clLabel = document?.querySelector?.('#ag-sidebar-community-btn .ag-sidebar-community-label, #ag-sidebar-community-nav-btn .ag-sidebar-community-label');
           if (clLabel) {
             const nextClTxt = t('communityLounge.navLabel');
             if (nextClTxt && nextClTxt !== 'communityLounge.navLabel' && clLabel.textContent !== nextClTxt) {
@@ -39662,7 +39712,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { insightsHostCtrl?.syncMount?.(nextLang); } catch { }
         }
         if (!communityFullPageVisible) {
-          try { communityLoungeCtrl?.syncMount?.(nextLang); } catch { }
+          try {
+            if (communityLoungeCtrl) communityLoungeCtrl.syncMount?.(nextLang);
+            else syncCommunityLounge(nextLang);
+          } catch { }
         }
         try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
         try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
@@ -56393,11 +56446,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
     // 精简模式预设的 profileHome 仅控制侧栏额外的「详细上下文」导航按钮是否隐藏，
     // 个人 Token 用量主页本身（左下角头像与菜单直达）始终遵循用户的 profileHomeEnabled 总开关
-    try { insightsHostCtrl?.setProfileHomeEnabled?.(Boolean(profileHomeEnabled)); } catch { }
-    try { insightsHostCtrl?.setSidebarNavEntryHidden?.(!showProfileHome); } catch { }
     try {
-      insightsHostCtrl?.syncMount?.(currentPanelLanguage);
-      communityLoungeCtrl?.syncMount?.(currentPanelLanguage);
+      if (insightsHostCtrl) {
+        insightsHostCtrl.setProfileHomeEnabled?.(Boolean(profileHomeEnabled));
+        insightsHostCtrl.setSidebarNavEntryHidden?.(!showProfileHome);
+        insightsHostCtrl.syncMount?.(currentPanelLanguage);
+      } else {
+        syncInsightsAndOrchestratorViews();
+      }
+      syncCommunityLounge(currentPanelLanguage);
     } catch { }
     if (displayMode === 'compact') {
       try {

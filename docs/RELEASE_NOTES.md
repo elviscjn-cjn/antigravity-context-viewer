@@ -1,54 +1,58 @@
-# v1.1.8
+# v1.1.9
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.8_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.8_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.8_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.8.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.9_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.9_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.9_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.9.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **合入社区 PR #504 修复首次打开工作台顶部 01 概览卡高度被压缩截断的问题 (Closes #503)**. 将 `computeOverviewRequiredMinH` 宽、中、窄屏默认最小高度提升至 `254 / 258 / 260 px` (含 P 条 `272px`), 完整保持全宽度严格单调不增、`1120px ±16px` 迟滞与用户手动拖拽覆盖. 同步微调 `.t-M` 单元格内边距与 `#fsp-card-overview-kpi .d3` 容器隐藏阈值, 确保 12 格 KPI 主数字、副文案与底部折线首开 0 裁切.
-- **大幅优化完整工作台打开、切换与高频亮暗主题切换性能 (PR #504)**. 按 `(ledgerSig, dataRev)` 缓存 `buildProtoLiveData` 基础对象与 12 张卡共享的 `__fspNormCache` 归一化结果, 切回工作台时热复用已挂载 `#fsp-grid` 并消除重复渲染与宽窄双次布局. 首次打开启用首帧仅同步挂载首屏 3 卡 + 剩余可见卡 `8ms` `rAF` 渐进分帧挂载, 纯几何缩放直通 `resize(w, h)` 跳过全量数据重算并同步更新宿主尺寸防交互回弹. 为卡片 01/02/03/05/06/08/09 建立画布几何与分桶缓存, 将 Card 09 空格子合并为单路径单次 `ctx.fill()`, 在 `refreshThemeOnly` 中对 `< 140ms` 高频连切执行纯 class 写入与尾帧单次 `rAF` 合并重绘, 新增 `resumeVisible()` 在面板重开后精准补齐隐藏期主题、宽度与渐进挂载, 同时修复 `runMenuThemeSceneTransition` 的 watchdog 双次提交护栏.
-- **合入社区 PR #505 实现原生 Sidecar CDP 运行时汉化跨重载、冷启动竞态与内置子框架全链路自愈**. 在 `lib/live-host.js` 单次 CDP 探活中附带回传 `runtimeI18nActive / BuildHash / ConfigSig` (0 额外往返) 并在插件重注后显式标记待补注. 在 `lib/live-i18n.js` 中当全部顶层页面处于 `non_host_page` 未水合态时不再因内置 iframe 命中而误报 `ok: true`. 在 `sidecars/panel/main.mjs` 中将静态 `pageIdsSig` 缓存升级为状态感知同步机, 跟踪页面与内置 `plugin://` 子框架变化、处理 `reinjected` / 空页 / 禁用重置、受限退避重试与 `reloadRequired` 防刷锁, 同时完整保留 `v1.1.7` 冷启动防双反代抢绑护栏.
-- **补齐工作台首开性能与运行时汉化恢复自动化测试矩阵**. 新增 `tests/meter-workbench-overview-and-perf.test.js` 与 `tests/meter-sidecar-runtime-i18n-recovery.test.js`, 并在 `scripts/run-tests.js` 同步注册覆盖全部关键回归路径.
+- **彻底根治左侧栏「社区讨论」与「上下文汇总」偶发漏挂与延迟挂载问题**. 在 `src/renderer/main.js` 新增 O(1) 零回流侧栏在位巡检函数 `ensureSidebarCustomNavEntriesMounted()`, 并在 `flushHostDomMutationCheck()` 的快速分支与精简模式 (`displayMode === 'compact'`) 主分支统一接入, 按钮在位时零 DOM 查询与零回流直接短路返回.
+- **补齐精简模式预设与语言切换兜底挂载**. 将 `applyActiveModePresets()` 与语言切换链路改为调用 `syncCommunityLounge()` 并在未实例化时通过 `syncInsightsAndOrchestratorViews()` 自动兜底, 消除 `Ctrl+R` 刷新后长时间等待后台账本轮询才挂载按钮的延迟.
+- **加固文档级冷启动引导观察器与整棵侧栏替换自愈**. 在 `src/renderer/community-lounge.js` 与 `src/renderer/insights-and-views.js` 的 `resolveSidebarContainer()` 优先锁定外层 `.bg-sidebar` / `[data-testid="left-sidebar"]` / `<aside>` 容器, 首帧无锚点返回前即挂载文档级轻量引导观察器 (`bodyAnchorObserver` / `sidebarBootOrDetachObserver`), 并为 `insights` 开启 `subtree: true` 与 `rAF + 50ms` 失焦兜底调度, 按钮在位期间两次布尔判断 O(1) 短路零风暴, `destroy()` 干净释放全部句柄.
+- **新增四场景真浏览器自愈回归测试**. 新增 `tests/meter-v119-sidebar-community-mount-selfheal.test.js` 并注册至 `scripts/run-tests.js`, 全真覆盖 `Ctrl+R` 延迟水合、原生插件 `#sidebar-plugin-nav-items` 二次 reconcile 抹除、整棵 `.bg-sidebar` 卸载替换与 200 次高频对话流零重入校验.
 
 ### 致谢
 
-- 感谢 @Leon40818 深度排查并贡献工作台 01 概览卡默认高度展开与全链路渲染/主题切换性能优化 PR (#503, #504).
-- 感谢 @ruohaoli63 精准定位并贡献原生 Sidecar CDP 运行时汉化跨重载与冷启动竞态自愈修复 PR (#505).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v118-en">
+<details id="v119-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.8_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.8_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.8_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.8.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.9_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.9_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.9_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.9.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Expand Full Workbench 01 Overview Card Default Height to Zero Clipping (PR #504, Closes #503)**. Raised `computeOverviewRequiredMinH` defaults to `254 / 258 / 260 px` across wide/medium/narrow viewports (`272px` with P-strip) while preserving strict monotonic non-increasing width scaling, `1120px ±16px` hysteresis, and user manual drag height overrides. Adjusted `.t-M` cell padding and the `#fsp-card-overview-kpi .d3` container threshold so all 12 KPI primary figures, subtitles, and sparklines render with zero clipping on initial open.
-- **Accelerate Full Workbench Opening, Switching & Rapid Light/Dark Theme Flips (PR #504)**. Cached `buildProtoLiveData` base snapshots and shared 12-card `__fspNormCache` normalizations by `(ledgerSig, dataRev)`, reused mounted `#fsp-grid` instances without duplicate layouts, enabled progressive 3-card first-frame mounting with `8ms` `rAF` slices, and decoupled pure geometry resizes to direct `resize(w, h)` without post-click snapback. Added canvas geometry/bucketing caches for Cards 01/02/03/05/06/08/09, batched Card 09 empty cells into a single `ctx.fill()`, coalesced `< 140ms` rapid theme bursts in `refreshThemeOnly` into a single trailing `rAF`, added `resumeVisible()` catch-up for hidden-period theme/layout/deferred-mount races, and added single-commit watchdog mutual exclusion in `runMenuThemeSceneTransition`.
-- **Self-Heal Native Sidecar CDP Runtime Localization Across Reloads, Cold-Boot Races & Builtin Subframes (PR #505)**. Piggybacked `runtimeI18nActive / BuildHash / ConfigSig` onto `inspectPageInjectionState` in `lib/live-host.js` (zero extra CDP round-trips) and marked re-injected pages for immediate localization re-sync. Updated `lib/live-i18n.js` so `allPagesNonHost` never returns `ok: true` prematurely when only a builtin iframe matches during cold boot. Replaced static `pageIdsSig` caching in `sidecars/panel/main.mjs` with live state-aware sync covering reloads, builtin `plugin://` subframes, bounded retry backoff, and `reloadRequired` guards while preserving all `v1.1.7` cold-boot anti-hijack proxy guards.
-- **Expanded Automated Regression Coverage**. Added `tests/meter-workbench-overview-and-perf.test.js` and `tests/meter-sidecar-runtime-i18n-recovery.test.js` (registered in `scripts/run-tests.js`).
+- **Self-Heal Left Sidebar Community Hub & Context Summary Navigation Mounts**. Added the O(1) zero-reflow `ensureSidebarCustomNavEntriesMounted()` guard in `src/renderer/main.js` across both the `!layoutSigChanged` fast path and the Compact Mode (`displayMode === 'compact'`) main path of `flushHostDomMutationCheck()`. Short-circuits immediately when mounted with zero DOM queries and zero forced layout.
+- **Close Compact Preset & Cold-Reload Initialization Gaps**. Updated `applyActiveModePresets()` and language-switch paths to call `syncCommunityLounge()` with `syncInsightsAndOrchestratorViews()` fallback so uninstantiated controllers mount on the first ready frame after `Ctrl+R` instead of waiting for background ledger polling.
+- **Add Cold-Boot & Full Sidebar Replacement Observers**. Updated `resolveSidebarContainer()` in `src/renderer/community-lounge.js` and `src/renderer/insights-and-views.js` to prefer outer `.bg-sidebar` / `[data-testid="left-sidebar"]` / `<aside>` containers, attach lightweight document-level boot/detach observers before returning `false` on cold boot, enable `subtree: true` for insights sidebar healing, and use `rAF + 50ms` background fallback scheduling with O(1) steady-state short-circuiting and clean `destroy()` teardown.
+- **Add 4-Scenario Real-Browser Self-Heal Regression Suite**. Added `tests/meter-v119-sidebar-community-mount-selfheal.test.js` (registered in `scripts/run-tests.js`) covering delayed React hydration on `Ctrl+R`, native `#sidebar-plugin-nav-items` reconcile wipes, full `.bg-sidebar` DOM replacement, and zero re-mount storm checks across 200 streaming conversation mutations.
 
 ### Credits
 
-- Thanks to @Leon40818 for reporting #503 and contributing PR #504 expanding Full Workbench overview height and optimizing opening, resize, and rapid theme switching performance.
-- Thanks to @ruohaoli63 for investigating and contributing PR #505 self-healing native Sidecar CDP runtime localization across reloads, cold-boot races, and builtin subframes.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.9 - 2026-12-23
+
+### 简体中文
+- 彻底根治左侧栏「社区讨论」(`#ag-sidebar-community-btn`) 与「上下文汇总」(`#ag-sidebar-insights-btn`) 在 `Ctrl+R` 刷新、精简模式 (`displayMode === 'compact'`)、原生插件 `#sidebar-plugin-nav-items` 二次 reconcile 及整棵 `.bg-sidebar` 容器替换时的偶发漏挂与延迟挂载问题. 新增 O(1) 零回流 `ensureSidebarCustomNavEntriesMounted()` 巡检、文档级冷启动/整栏替换引导观察器、`subtree: true` 监测及四场景真浏览器自愈回归测试 `tests/meter-v119-sidebar-community-mount-selfheal.test.js`.
+
+### English
+- Eliminated intermittent missing or delayed left sidebar mounts for Community Hub (`#ag-sidebar-community-btn`) and Context Summary (`#ag-sidebar-insights-btn`) across `Ctrl+R` reloads, Compact Mode, native `#sidebar-plugin-nav-items` reconcile passes, and full `.bg-sidebar` DOM replacements. Added O(1) zero-reflow `ensureSidebarCustomNavEntriesMounted()` checks, document-level boot/detach observers, `subtree: true` sidebar observation, and the 4-scenario real-browser test `tests/meter-v119-sidebar-community-mount-selfheal.test.js`.
 
 ## v1.1.8 - 2026-12-23
 

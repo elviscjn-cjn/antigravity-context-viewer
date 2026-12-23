@@ -4084,9 +4084,15 @@
       if (cur.querySelector?.('main, [data-testid="conversation-view"], [contenteditable="true"]')) break;
       const tid = String(cur.getAttribute?.('data-testid') || '').toLowerCase();
       const cls = String(cur.className || '');
-      if (tag === 'ASIDE' || tid.includes('sidebar') || /\bbg-sidebar\b/.test(cls)) {
+      const isOuterSidebarCandidate = tag === 'ASIDE'
+        || tid === 'left-sidebar'
+        || /\bbg-sidebar\b/.test(cls);
+      if (isOuterSidebarCandidate || tid.includes('sidebar')) {
         if (!firstSidebar) firstSidebar = cur;
-        if (tag === 'ASIDE' || cur.querySelector?.('[data-sidebar-section-drop-id], [data-session-id], [data-cascade-id], [data-testid="conversation-list-sidebar"]')) {
+        if (
+          isOuterSidebarCandidate
+          || cur.querySelector?.('[data-sidebar-section-drop-id], [data-session-id], [data-cascade-id], [data-testid="conversation-list-sidebar"]')
+        ) {
           outerSidebar = cur;
           if (tag === 'ASIDE') break;
         }
@@ -6108,7 +6114,10 @@
     let savedFocusEl = null;
     let themeObserver = null;
     let sidebarObserver = null;
+    let bodyAnchorObserver = null;
     let sidebarMutationRafId = 0;
+    let sidebarMutationFallbackTimer = null;
+    let syncMountExecCount = 0;
     let lastSyncedThemeSig = '';
     let isInternalMount = false;
     let segDisposers = [];
@@ -10565,6 +10574,35 @@
       win.addEventListener('ag-host-theme-palette-change', syncAllThemes);
     }
 
+    function cancelScheduledSidebarMount() {
+      if (sidebarMutationRafId) {
+        if (typeof win?.cancelAnimationFrame === 'function') {
+          try { win.cancelAnimationFrame(sidebarMutationRafId); } catch { }
+        }
+        sidebarMutationRafId = 0;
+      }
+      if (sidebarMutationFallbackTimer) {
+        try { clearTimeout(sidebarMutationFallbackTimer); } catch { }
+        sidebarMutationFallbackTimer = null;
+      }
+    }
+
+    function scheduleSidebarMountHeal() {
+      if (disposed || isInternalMount) return;
+      if (sidebarMutationRafId || sidebarMutationFallbackTimer) return;
+      const runHeal = () => {
+        cancelScheduledSidebarMount();
+        if (!disposed && !isInternalMount) syncMount();
+      };
+      if (typeof win?.requestAnimationFrame === 'function') {
+        sidebarMutationRafId = win.requestAnimationFrame(runHeal);
+        // 后台/失焦窗口或 headless 环境下 rAF 可能暂停，50ms 兜底防永久挂起（正常前台下一帧即取消）
+        sidebarMutationFallbackTimer = setTimeout(runHeal, 50);
+      } else {
+        sidebarMutationFallbackTimer = setTimeout(runHeal, 16);
+      }
+    }
+
     function ensureObservers() {
       const Obs = win?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
       if (!Obs || !doc) return;
@@ -10594,26 +10632,48 @@
           themeObserver.observe(meterNode, { attributes: true, attributeFilter: ['data-theme', 'data-panel-tone', 'style'] });
         }
       }
-      if (!sidebarObserver && boundSidebarContainer) {
+      if (boundSidebarContainer && boundSidebarContainer.isConnected === false) {
+        try { sidebarObserver?.disconnect?.(); } catch { }
+        sidebarObserver = null;
+        boundSidebarContainer = null;
+      }
+      if (!sidebarObserver && boundSidebarContainer && boundSidebarContainer.isConnected !== false) {
         sidebarObserver = new Obs(() => {
           if (disposed || isInternalMount) return;
-          if (sidebarBtnEl && sidebarBtnEl.isConnected !== false && boundSidebarContainer?.contains?.(sidebarBtnEl)) {
+          if (
+            sidebarBtnEl
+            && sidebarBtnEl.isConnected !== false
+            && boundSidebarContainer
+            && boundSidebarContainer.isConnected !== false
+            && boundSidebarContainer.contains?.(sidebarBtnEl)
+          ) {
             return;
           }
-          if (sidebarMutationRafId) return;
-          if (typeof win?.requestAnimationFrame === 'function') {
-            sidebarMutationRafId = win.requestAnimationFrame(() => {
-              sidebarMutationRafId = 0;
-              if (!disposed && !isInternalMount) syncMount();
-            });
-          } else {
-            setTimeout(() => {
-              sidebarMutationRafId = 0;
-              if (!disposed && !isInternalMount) syncMount();
-            }, 16);
-          }
+          scheduleSidebarMountHeal();
         });
         sidebarObserver.observe(boundSidebarContainer, { childList: true, subtree: true });
+      }
+      const bodyTarget = doc.body || doc.documentElement || null;
+      if (!bodyAnchorObserver && bodyTarget) {
+        bodyAnchorObserver = new Obs(() => {
+          if (disposed || isInternalMount) return;
+          // O(1) 短路：按钮与已绑定侧栏容器均在位时两次布尔检查即返回，零 DOM 查询与零 rAF
+          if (
+            sidebarBtnEl
+            && sidebarBtnEl.isConnected !== false
+            && boundSidebarContainer
+            && boundSidebarContainer.isConnected !== false
+          ) {
+            return;
+          }
+          const hasAnchorNow = Boolean(
+            doc.getElementById?.('ag-sidebar-insights-btn')
+            || doc.querySelector?.('[data-testid="plugins-button"], [data-testid="automations-button"], [data-testid="new-conversation-button"]')
+          );
+          if (!hasAnchorNow) return;
+          scheduleSidebarMountHeal();
+        });
+        bodyAnchorObserver.observe(bodyTarget, { childList: true, subtree: true });
       }
     }
 
@@ -10637,6 +10697,7 @@
 
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
+      syncMountExecCount += 1;
       const langChanged = Boolean(nextLang && String(nextLang) !== lang);
       if (nextLang) lang = String(nextLang);
       ensureStyleInjected(doc);
@@ -10644,6 +10705,7 @@
 
       const anchor = findSidebarCommunityAnchor(doc);
       if (!anchor || !anchor.parent) {
+        ensureObservers();
         if (langChanged) rerenderActiveSurfaces();
         return false;
       }
@@ -10782,14 +10844,13 @@
         win.removeEventListener('ag-host-theme-palette-change', syncAllThemes);
         listenersBound = false;
       }
-      if (sidebarMutationRafId && typeof win?.cancelAnimationFrame === 'function') {
-        try { win.cancelAnimationFrame(sidebarMutationRafId); } catch { }
-      }
-      sidebarMutationRafId = 0;
+      cancelScheduledSidebarMount();
       try { themeObserver?.disconnect?.(); } catch { }
       try { sidebarObserver?.disconnect?.(); } catch { }
+      try { bodyAnchorObserver?.disconnect?.(); } catch { }
       themeObserver = null;
       sidebarObserver = null;
+      bodyAnchorObserver = null;
       try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
       try { sidebarBtnEl?.remove?.(); } catch { }
       dedupeSidebarNodes(null, null);
@@ -10840,6 +10901,8 @@
         syncStatus: storeState.syncStatus,
         authReady: storeState.authReady,
         authLogin: storeState.authLogin,
+        syncMountCount: syncMountExecCount,
+        boundSidebarConnected: Boolean(boundSidebarContainer && boundSidebarContainer.isConnected !== false),
         cardGeom: {
           left: viewState.cardLeft,
           top: viewState.cardTop,

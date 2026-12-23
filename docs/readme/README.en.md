@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.8 (2026-12-23)</b> · Merged PR #504 (Closes #503) expanding Full Workbench default 01 Overview KPI card height to zero clipping, adding shared 12-card data/geometry caching, progressive first-frame mount, and coalesced rapid light/dark theme flips, plus PR #505 self-healing native Sidecar CDP runtime localization across window reloads, cold-boot races, and builtin <code>plugin://</code> subframes · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.9 (2026-12-23)</b> · Self-heals left sidebar Community Hub and Context Summary navigation mounts across Ctrl+R cold reloads, Compact Mode, native plugin reconcile passes, and full sidebar DOM replacements with O(1) zero-reflow mutation guards and 4-scenario real-browser regression tests · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
