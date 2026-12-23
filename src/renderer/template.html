@@ -26,7 +26,7 @@
 <div id="cli-launch-toast" class="ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" hidden role="status" aria-live="polite"></div>
 
 <!-- 上下文圆环悬停/聚焦信息气泡（三层结构） -->
-<div id="context-tooltip" class="ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" data-visible="false" data-placement="bottom">
+<div id="context-tooltip" class="ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" data-visible="false" data-placement="bottom" aria-hidden="true" hidden>
   <div id="ctx-tip-title" class="ctx-tip-title" data-i18n="tip.title.default">上下文窗口：</div>
   <div id="ctx-tip-pct" class="ctx-tip-pct" data-i18n="tip.pct.notReady">数据尚未就绪</div>
   <div id="ctx-tip-detail" class="ctx-tip-detail" data-i18n="tip.detail.loading">正在读取当前会话上下文用量…</div>
@@ -2943,7 +2943,7 @@
 </div>
 
 <!-- 热力图浮动 Tooltip -->
-<div class="heat-popover" id="heat-pop">
+<div class="heat-popover" id="heat-pop" aria-hidden="true" hidden>
   <div class="pop-date" id="heat-pop-date">--</div>
   <div class="pop-val" id="heat-pop-val">0 Tokens</div>
   <div class="pop-det" id="heat-pop-det"></div>

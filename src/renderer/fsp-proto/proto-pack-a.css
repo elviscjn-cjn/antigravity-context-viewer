@@ -821,6 +821,13 @@
 #fsp-proto-tip.fsp-tip-compact { width: 214px; }
 #fsp-proto-tip.show { opacity: 1; }
 #fsp-proto-tip.snap { transition: opacity 150ms var(--fsp-ease); }
+#fsp-proto-tip[hidden],
+.fsp-proto-tip[hidden],
+#fsp-proto-tip[aria-hidden="true"],
+.fsp-proto-tip[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
+}
 #fsp-proto-tip .tp-h { display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 #fsp-proto-tip .tp-h i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; }
 #fsp-proto-tip .tp-h span { margin-left: auto; color: var(--fsp-t3); font-size: 10px; }

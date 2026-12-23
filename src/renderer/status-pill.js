@@ -648,9 +648,23 @@ const AGStatusPill = (function () {
       position: fixed;
       top: 0;
       left: 0;
+      width: 0;
+      height: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      overflow: visible;
       z-index: 2147483640;
       pointer-events: none;
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+    }
+    :host([hidden]) {
+      display: none !important;
+    }
+    .ag-sp-menu[hidden] {
+      display: none !important;
     }
     * { box-sizing: border-box; }
     ${SHARED_STATUS_TOKEN_CSS}
@@ -1043,8 +1057,13 @@ const AGStatusPill = (function () {
     }
 
     function positionMenu() {
-      if (!menuCard || !menuOpen) return;
+      if (!menuCard || !menuOpen) return false;
       const rect = shellEl.getBoundingClientRect ? shellEl.getBoundingClientRect() : { left: 200, top: 40, bottom: 64, width: 80, height: 24 };
+      if (!rect || (Number(rect.width) <= 0 && Number(rect.height) <= 0)) {
+        menuCard.hidden = true;
+        if (menuHost) menuHost.hidden = true;
+        return false;
+      }
       const vw = Math.max(220, Number(win.innerWidth || 1280));
       const vh = Math.max(180, Number(win.innerHeight || 800));
       const maxH = Math.max(160, vh - VIEWPORT_EDGE_PAD * 2);
@@ -1064,6 +1083,7 @@ const AGStatusPill = (function () {
       menuCard.setAttribute('data-placement', openAbove ? 'top' : 'bottom');
       menuCard.style.left = `${left}px`;
       menuCard.style.top = `${top}px`;
+      return true;
     }
 
     function showMenuFeedback(text, tone = 'info', autoCloseMs = 0) {
@@ -1228,6 +1248,10 @@ const AGStatusPill = (function () {
         menuHost = doc.createElement('div');
         menuHost.id = 'ag-status-pill-menu-host';
         menuHost.setAttribute('data-ag-ws-owned', 'true');
+        menuHost.hidden = true;
+        if (menuHost.style) {
+          menuHost.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;overflow:visible;pointer-events:none;z-index:2147483640;';
+        }
         menuSr = menuHost.attachShadow ? menuHost.attachShadow({ mode: 'open' }) : menuHost;
         const mStyle = doc.createElement('style');
         mStyle.textContent = MENU_CSS;
@@ -1235,6 +1259,7 @@ const AGStatusPill = (function () {
         menuCard = doc.createElement('div');
         menuCard.className = 'ag-sp-menu';
         menuCard.setAttribute('role', 'menu');
+        menuCard.hidden = true;
         menuSr.appendChild(menuCard);
         (doc.body || doc.documentElement)?.appendChild?.(menuHost);
         menuRenderedLang = '';
@@ -1245,8 +1270,12 @@ const AGStatusPill = (function () {
       } else {
         patchMenuSelectionAndTheme();
       }
+      menuCard.hidden = false;
       menuHost.hidden = false;
-      positionMenu();
+      if (!positionMenu()) {
+        closeMenu({ restoreFocus: false });
+        return;
+      }
       try { doc.addEventListener('pointerdown', onOutsidePointerDown, true); } catch { }
       try { doc.addEventListener('keydown', onMenuKeyDown, true); } catch { }
       try { win.addEventListener('resize', onViewportChange); } catch { }
@@ -1261,6 +1290,7 @@ const AGStatusPill = (function () {
       menuReturnFocusEl = null;
       rootBox.setAttribute('data-menu-open', 'false');
       caretBtn.setAttribute('aria-expanded', 'false');
+      if (menuCard) menuCard.hidden = true;
       if (menuHost) menuHost.hidden = true;
       if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = null; }
       try { doc.removeEventListener('pointerdown', onOutsidePointerDown, true); } catch { }

@@ -618,8 +618,17 @@
       position: fixed !important;
       top: 0 !important;
       left: 0 !important;
+      right: auto !important;
+      bottom: auto !important;
       width: 0 !important;
       height: 0 !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
       overflow: visible !important;
       pointer-events: none !important;
       z-index: 2147483630 !important;
@@ -2083,6 +2092,14 @@
       opacity: 1;
       visibility: visible;
       transform: none;
+    }
+
+    #context-tooltip[hidden],
+    #context-tooltip[data-visible="false"],
+    #context-tooltip[aria-hidden="true"] {
+      display: none !important;
+      opacity: 0;
+      visibility: hidden;
     }
 
     .ctx-tip-title {
@@ -8473,6 +8490,12 @@
       opacity: 0;
       transform: translate(-50%, -100%) translateY(-6px);
       transition: opacity .12s ease
+    }
+
+    .heat-popover[hidden],
+    .heat-popover[aria-hidden="true"] {
+      display: none !important;
+      opacity: 0;
     }
 
     .pop-date {
@@ -17116,7 +17139,15 @@
     /* 独立无裁切顶层拖拽浮层 portal */
     .ag-pbar-ghost-layer {
       position: fixed !important;
-      inset: 0 !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 0 !important;
+      height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
       z-index: 2147483647 !important;
       pointer-events: none !important;
       overflow: visible !important;
@@ -24474,6 +24505,13 @@
 #fsp-proto-tip.fsp-tip-compact { width: 214px; }
 #fsp-proto-tip.show { opacity: 1; }
 #fsp-proto-tip.snap { transition: opacity 150ms var(--fsp-ease); }
+#fsp-proto-tip[hidden],
+.fsp-proto-tip[hidden],
+#fsp-proto-tip[aria-hidden="true"],
+.fsp-proto-tip[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
+}
 #fsp-proto-tip .tp-h { display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 #fsp-proto-tip .tp-h i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; }
 #fsp-proto-tip .tp-h span { margin-left: auto; color: var(--fsp-t3); font-size: 10px; }
@@ -25212,7 +25250,11 @@ body.agp-b-dragging * {
   --c-tool: #BF8128;
   --c-slow: #D94E56;
 }
-.agp-b-tip[hidden] { display: none !important; }
+.agp-b-tip[hidden],
+.agp-b-tip[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
+}
 
 /* Card 04 浮卡 */
 .agp-b-tip-04 {
@@ -25271,6 +25313,11 @@ body.agp-b-dragging * {
   box-shadow: var(--sh), 0 0 0 1px var(--line-2);
   font-size: 10.5px;
   line-height: 1.6;
+}
+.agp-b-tip-06[hidden],
+.agp-b-tip-06[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
 }
 .agp-b-tip-06 b { font-weight: 450; font-size: 11px; }
 .agp-b-tip-06 .tr2 { display: flex; justify-content: space-between; gap: 14px; color: var(--t2); white-space: nowrap; }
@@ -26700,6 +26747,11 @@ body.agp-b-dragging * {
   transition: opacity 145ms var(--ease);
 }
 .fsp-pc-tip.show { opacity: 1; }
+.fsp-pc-tip[hidden],
+.fsp-pc-tip[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
+}
 .fsp-pc-tip .tp-h { display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-variant-numeric: tabular-nums; min-width: 0; }
 .fsp-pc-tip .tp-h i { width: 8px; height: 8px; border-radius: 2px; background: var(--c, var(--t2)); flex: none; }
 .fsp-pc-tip .tp-h em { font-style: normal; font-weight: 450; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -30090,6 +30142,13 @@ body.agp-b-dragging * {
 #fsp-pd-tip.show,
 .fsp-pd-tip.show {
   opacity: 1;
+}
+#fsp-pd-tip[hidden],
+.fsp-pd-tip[hidden],
+#fsp-pd-tip[aria-hidden="true"],
+.fsp-pd-tip[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
 }
 
 #fsp-pd-tip .tp-h,

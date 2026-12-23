@@ -585,6 +585,7 @@
       tip.className = 'fsp-proto-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
+      tip.hidden = true;
       const radialHost = (mountParent === document.body && typeof document.getElementById === 'function')
         ? document.getElementById('ag-context-meter-radial-host')
         : null;
@@ -619,12 +620,13 @@
   function showSharedTip(tip, clientX, rect, theme, compact) {
     if (!tip) return;
     const fresh = !tip.classList.contains('show');
+    tip.hidden = false;
+    tip.setAttribute('aria-hidden', 'false');
     if (fresh) {
       tip.classList.add('snap');
       placeSharedTip(tip, clientX, rect, theme, compact);
       void tip.offsetWidth;
       tip.classList.add('show');
-      tip.setAttribute('aria-hidden', 'false');
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => tip.classList.remove('snap'));
       } else {
@@ -639,6 +641,7 @@
     if (!tip) return;
     tip.classList.remove('show');
     tip.setAttribute('aria-hidden', 'true');
+    tip.hidden = true;
   }
 
   /** 将真实客户端 breakdown / contextStructure 映射到统一 8 类（单位均为原始 token 数） */

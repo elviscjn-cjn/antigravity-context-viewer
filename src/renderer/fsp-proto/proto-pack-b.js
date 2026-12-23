@@ -867,7 +867,7 @@
   }
 
   /** 按卡片 ID 创建独占受控浮动 Tooltip（优先挂载于同一 ShadowRoot 以共享 CSS，destroy 时安全销毁） */
-  function createTipEl(cls, anchorEl) {
+  function createTipEl(cls, anchorEl, opts) {
     if (typeof document === 'undefined') return null;
     const rootNode = anchorEl && typeof anchorEl.getRootNode === 'function' ? anchorEl.getRootNode() : null;
     const mountParent = (rootNode && rootNode !== document && typeof rootNode.appendChild === 'function')
@@ -878,6 +878,9 @@
     el.className = `agp-b-tip ${cls} th-dark`;
     el.setAttribute('role', 'tooltip');
     el.setAttribute('aria-hidden', 'true');
+    if (!opts || opts.hidden !== false) {
+      el.hidden = true;
+    }
     mountParent.appendChild(el);
     return el;
   }
@@ -1949,17 +1952,19 @@
         `<div class="tp-v">${c04Fd(s.d)}${s.live ? '<small>正在运行</small>' : c04SlowSeg(s) ? '<small>慢段</small>' : ''}</div>` +
         rows.map(([k, v, cl]) => `<div class="tp-r">${esc(k)}<b class="${cl || ''}">${esc(v)}</b></div>`).join('') +
         `<div class="tp-d">点击锁定该段，按住任意方向拖出矩形框选步骤，已锁定区间可拖边缘微调或按住框内平移.</div>`;
+      inst.tipEl.hidden = false;
+      inst.tipEl.setAttribute('aria-hidden', 'false');
       const w = inst.tipEl.offsetWidth || 252, h = inst.tipEl.offsetHeight || 160;
       const X = clamp(px - w / 2, 8, (typeof window !== 'undefined' ? window.innerWidth : 1200) - w - 8);
       let Y = r.top - h - 10; if (Y < 8) Y = r.bottom + 10;
       inst.tipEl.style.transform = `translate3d(${round(X)}px,${round(Y)}px,0)`;
       inst.tipEl.classList.add('show');
-      inst.tipEl.setAttribute('aria-hidden', 'false');
     }
     function hideTip04() {
       if (!inst.tipEl) return;
       inst.tipEl.classList.remove('show');
       inst.tipEl.setAttribute('aria-hidden', 'true');
+      inst.tipEl.hidden = true;
     }
 
     function placePill04() {
@@ -3381,8 +3386,9 @@
       inst.tipEl.classList.toggle('th-light', inst.th === 'light');
       inst.tipEl.classList.toggle('th-dark', inst.th !== 'light');
       inst.tipEl.textContent = txt;
-      inst.tipEl.classList.add('on');
+      inst.tipEl.hidden = false;
       inst.tipEl.setAttribute('aria-hidden', 'false');
+      inst.tipEl.classList.add('on');
       inst.tipOn = true;
       const r = inst.tipEl.getBoundingClientRect();
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
@@ -3395,10 +3401,11 @@
       inst.tipEl.style.transform = `translate3d(${round(lx)}px,${round(ly)}px,0)`;
     }
     function hideTip05() {
-      if (!inst.tipOn || !inst.tipEl) return;
+      if (!inst.tipEl) return;
       inst.tipOn = false;
       inst.tipEl.classList.remove('on');
       inst.tipEl.setAttribute('aria-hidden', 'true');
+      inst.tipEl.hidden = true;
     }
 
     function bindCanvas05() {
@@ -3860,7 +3867,7 @@
       wfBg: null, wfG: null, wfAl: new Map(), wfLp: 0, wfSnap: null, wfFade: null,
       spBg: null, spG: null, spSnap: null, spFade: null,
       raf: 0,
-      tipEl: createTipEl('agp-b-tip-06', container),
+      tipEl: createTipEl('agp-b-tip-06', container, { hidden: true }),
       ro: null,
       destroyed: false
     };

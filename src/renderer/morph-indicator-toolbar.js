@@ -609,8 +609,10 @@
       will-change: transform, opacity;
       animation: ag-v2-mtb-popover-in 180ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
     }
-    .ag-v2-mtb-root:not([data-retracted="true"]) #ag-v2-mtb-slot-ring-primary:is(:hover, :focus-visible) .ag-v2-mtb-quota-preview:not([popover]):not(:empty) { display: block; }
+    .ag-v2-mtb-root:not([data-retracted="true"]) #ag-v2-mtb-slot-ring-primary:is(:hover, :focus-visible) .ag-v2-mtb-quota-preview:not([popover]):not([hidden]):not([aria-hidden="true"]):not(:empty) { display: block; }
     .ag-v2-mtb-quota-preview:popover-open { display: block; }
+    .ag-v2-mtb-quota-preview[hidden],
+    .ag-v2-mtb-quota-preview[aria-hidden="true"] { display: none !important; opacity: 0; }
     .ag-v2-mtb-quota-preview[popover] { position: fixed; inset: auto; margin: 0; }
     .ag-v2-mtb-ring-pct {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -1428,6 +1430,7 @@
     quotaPreview.id = 'ag-v2-mtb-quota-preview';
     quotaPreview.className = 'ag-v2-mtb-quota-preview';
     quotaPreview.setAttribute('aria-hidden', 'true');
+    quotaPreview.hidden = true;
     if (typeof quotaPreview.showPopover === 'function') quotaPreview.setAttribute('popover', 'manual');
     primaryRingBtn.appendChild(quotaPreview);
 
@@ -2142,6 +2145,7 @@
     if (quotaSlot && typeof quotaPreview?.showPopover === 'function') {
       const positionQuotaPreview = () => {
         const rect = quotaSlot.getBoundingClientRect();
+        if (!rect || (rect.width <= 0 && rect.height <= 0)) return false;
         const viewportWidth = ownerDoc?.documentElement?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280) || 1280;
         const viewportHeight = ownerDoc?.documentElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800) || 800;
         const previewW = quotaPreview.offsetWidth || 96;
@@ -2154,18 +2158,48 @@
         nextTop = Math.max(8, Math.min(nextTop, viewportHeight - previewH - 8));
         quotaPreview.style.top = `${Math.round(nextTop)}px`;
         quotaPreview.style.left = `${Math.round(clampedLeft)}px`;
-      };
-      const showQuotaPreview = () => {
-        if (!quotaPreview.textContent || st.root.getAttribute('data-retracted') === 'true') return;
-        if (!quotaPreview.matches(':popover-open')) quotaPreview.showPopover();
-        positionQuotaPreview();
+        return true;
       };
       const hideQuotaPreview = () => {
-        if (quotaPreview.matches(':popover-open')) quotaPreview.hidePopover();
+        try {
+          if (quotaPreview.matches(':popover-open')) quotaPreview.hidePopover();
+        } catch { }
+        quotaPreview.hidden = true;
+        quotaPreview.setAttribute('aria-hidden', 'true');
+      };
+      const showQuotaPreview = () => {
+        if (!quotaPreview.textContent || st.root.getAttribute('data-retracted') === 'true') {
+          hideQuotaPreview();
+          return;
+        }
+        // 若外层聚合菜单已接管额度圆环悬停并抑制小预览（可能注入在根容器、ShadowRoot 或 document.head 中），严禁推入 Top-Layer 造成左上角残影
+        const rootScopeNode = typeof root?.getRootNode === 'function' ? root.getRootNode() : null;
+        const hoverMenuSuppressed = Boolean(
+          (root && typeof root.querySelector === 'function' && root.querySelector('style[data-ag-quota-ring-hover-menu="true"]'))
+          || (rootScopeNode && rootScopeNode !== root && typeof rootScopeNode.querySelector === 'function' && rootScopeNode.querySelector('style[data-ag-quota-ring-hover-menu="true"]'))
+          || (ownerDoc && ownerDoc !== root && ownerDoc !== rootScopeNode && typeof ownerDoc.querySelector === 'function' && ownerDoc.querySelector('style[data-ag-quota-ring-hover-menu="true"]'))
+        );
+        if (hoverMenuSuppressed) {
+          hideQuotaPreview();
+          return;
+        }
+        // 先校验锚点几何并写入有效坐标，再展开 Popover，杜绝 macOS 首帧在 (0,0) 闪出黑块
+        if (!positionQuotaPreview()) {
+          hideQuotaPreview();
+          return;
+        }
+        quotaPreview.hidden = false;
+        quotaPreview.setAttribute('aria-hidden', 'false');
+        try {
+          if (!quotaPreview.matches(':popover-open')) quotaPreview.showPopover();
+        } catch { }
+        positionQuotaPreview();
       };
       st.hideQuotaPreview = hideQuotaPreview;
       st.updateQuotaPreviewPosition = () => {
-        if (quotaPreview.matches(':popover-open')) positionQuotaPreview();
+        if (quotaPreview.matches(':popover-open')) {
+          if (!positionQuotaPreview()) hideQuotaPreview();
+        }
       };
       const listeners = [
         ['pointerenter', showQuotaPreview], ['pointerleave', hideQuotaPreview],

@@ -3271,6 +3271,11 @@
     #ag-ci-hover-tip.is-visible {
       opacity: 1;
     }
+    #ag-ci-hover-tip[hidden],
+    #ag-ci-hover-tip[aria-hidden="true"] {
+      display: none !important;
+      opacity: 0;
+    }
     @media (prefers-reduced-motion: reduce) {
       #ag-ci-hover-tip,
       #ag-ci-archive-menu {
@@ -3399,6 +3404,24 @@
     }
     #${STANDALONE_TITLEBAR_MASK_ID}[hidden] {
       display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      background: transparent !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      pointer-events: none !important;
+    }
+    /* macOS/2.37+ 左上角原生折叠救援按钮宿主：容器自身永不渲染不透明黑底或焦点黑框 */
+    .agy-inset-shell > div.absolute.left-0.top-0 {
+      background: transparent !important;
+      background-color: transparent !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+    }
+    .agy-inset-shell > div.absolute.left-0.top-0:focus,
+    .agy-inset-shell > div.absolute.left-0.top-0:focus-visible {
+      outline: none !important;
+      box-shadow: none !important;
     }
     /* 独立页面激活时彻底压灭左侧栏旧会话项选中背景，保证仅当前独立页导航项高亮 */
     html[data-om-fullpage-active="true"] aside [data-session-id],
@@ -6209,12 +6232,24 @@
         || isNodeVisibleById(COMMUNITY_FULLPAGE_ID)
       );
 
+    const hideMaskEl = (elNode) => {
+      if (!elNode) return;
+      elNode.hidden = true;
+      if (elNode.style) {
+        elNode.style.setProperty('display', 'none', 'important');
+        elNode.style.setProperty('width', '0px', 'important');
+        elNode.style.setProperty('height', '0px', 'important');
+        elNode.style.setProperty('background', 'transparent', 'important');
+        elNode.style.setProperty('background-color', 'transparent', 'important');
+        elNode.style.setProperty('border-bottom', 'none', 'important');
+        elNode.style.setProperty('box-shadow', 'none', 'important');
+        elNode.style.setProperty('pointer-events', 'none', 'important');
+      }
+    };
+
     const existing = doc.getElementById?.(STANDALONE_TITLEBAR_MASK_ID) || null;
     if (!active) {
-      if (existing) {
-        existing.hidden = true;
-        if (existing.style) existing.style.setProperty('display', 'none', 'important');
-      }
+      hideMaskEl(existing);
       return { active: false, visible: false, maskEl: existing };
     }
 
@@ -6225,20 +6260,19 @@
     const rect = computeMainContentRect(doc, win, sidebarContainer);
     const titleBarBottom = Math.max(0, Math.round(Number(rect?.titleBarBottom || 0)));
     if (!(titleBarBottom > 0)) {
-      if (existing) {
-        existing.hidden = true;
-        if (existing.style) existing.style.setProperty('display', 'none', 'important');
-      }
+      hideMaskEl(existing);
       return { active: true, visible: false, titleBarBottom: 0, maskEl: existing };
     }
 
+    const navRef = win?.navigator || (typeof navigator !== 'undefined' ? navigator : null);
+    const isMacPlatform = /Mac|Darwin/i.test(String(navRef?.platform || navRef?.userAgent || ''));
     const vw = Math.max(0, Math.round(Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0));
     const sbRect = safeRect(sidebarContainer);
     const sidebarRight = (sbRect && sbRect.width >= 80 && sbRect.right > 0 && (vw === 0 || sbRect.right < vw - 160))
       ? Math.round(sbRect.right)
       : Math.max(0, Math.round(Number(rect?.left || 0)));
 
-    // 1. 动态测量左上角全局客户端工具簇最右侧按钮的 rect.right + 8（至少 >= sidebarRight）
+    // 1. 动态测量左上角全局客户端工具簇最右侧按钮的 rect.right + 8（至少 >= sidebarRight，macOS 强制避让红黄绿交通灯 78px）
     let maxLeftToolRight = 0;
     const isExpandedSidebar = sidebarRight >= 120;
     const leftClusterLimitX = vw > 0
@@ -6257,6 +6291,17 @@
     const isExplicitGlobalLeftTool = (node) => {
       if (!node) return false;
       if (node.id === 'ag-theme-tri-switch-host') return true;
+      if (
+        node.classList?.contains?.('absolute')
+        && node.classList?.contains?.('left-0')
+        && node.classList?.contains?.('top-0')
+        && node.parentElement?.classList?.contains?.('agy-inset-shell')
+      ) {
+        return true;
+      }
+      if (typeof node.closest === 'function' && node.closest('.agy-inset-shell > div.absolute.left-0.top-0')) {
+        return true;
+      }
       const tid = String(node.getAttribute?.('data-testid') || '').toLowerCase();
       if (
         tid === 'sidebar-toggle'
@@ -6270,6 +6315,9 @@
     };
     const leftToolSelectors = [
       '#ag-theme-tri-switch-host',
+      '.agy-inset-shell > div.absolute.left-0.top-0',
+      '.agy-inset-shell > div.absolute.left-0.top-0 button',
+      '.agy-inset-shell > div.absolute.left-0.top-0 [role="button"]',
       '[data-testid="title-menu-bar"] button',
       '[data-testid="title-menu-bar"] [role="button"]',
       '[data-testid="title-menu-bar"] [data-testid="title-menu-bar-item"]',
@@ -6316,9 +6364,11 @@
       }
       maxLeftToolRight = Math.max(maxLeftToolRight, Math.round(r.right) + 8);
     }
-    const maskLeft = Math.max(sidebarRight, maxLeftToolRight);
+    const floatInsetRight = Math.max(0, Math.round(Number(rect?.floatInsetLeft || 0)));
+    const macTrafficLightFloor = isMacPlatform ? 78 : 0;
+    const maskLeft = Math.max(sidebarRight, maxLeftToolRight, floatInsetRight > 0 ? floatInsetRight + 8 : 0, macTrafficLightFloor);
 
-    // 2. 动态测量最右上角窗口控制区（最小化 / 最大化 / 关闭）宽度，兜底 140px
+    // 2. 动态测量最右上角窗口控制区（最小化 / 最大化 / 关闭）宽度，Windows/Linux 兜底 140px，macOS 交通灯在左上故不硬留 140px
     let winControlsReserveRight = 0;
     let minWinCtrlLeft = Number.POSITIVE_INFINITY;
     const winCtrlSelectors = [
@@ -6366,14 +6416,11 @@
       winControlsReserveRight = Math.max(0, Math.round(vw - minWinCtrlLeft));
     }
     if (!(winControlsReserveRight > 0)) {
-      winControlsReserveRight = 140;
+      winControlsReserveRight = isMacPlatform ? 0 : 140;
     }
 
     if (vw > 0 && maskLeft + winControlsReserveRight >= vw) {
-      if (existing) {
-        existing.hidden = true;
-        if (existing.style) existing.style.setProperty('display', 'none', 'important');
-      }
+      hideMaskEl(existing);
       return {
         active: true,
         visible: false,
@@ -6453,6 +6500,11 @@
       }
     } catch { }
 
+    if (doc.documentElement?.classList?.contains?.('ag-dynbg-active')) {
+      maskBg = 'transparent';
+      borderBottomCss = '';
+    }
+
     // 4. 挂载并更新唯一 #ag-standalone-titlebar-mask 节点
     let maskEl = existing;
     const mountHost = doc.body || doc.documentElement;
@@ -6462,6 +6514,7 @@
       maskEl.setAttribute('data-ag-standalone-titlebar-mask', 'true');
       maskEl.setAttribute('data-ag-plugin-i18n', 'true');
       maskEl.setAttribute('aria-hidden', 'true');
+      maskEl.hidden = true;
       maskEl.classList?.add?.('ag-i18n-skip-editor-instance');
       mountHost.appendChild(maskEl);
     } else if (maskEl && mountHost && maskEl.parentElement !== mountHost) {
@@ -6485,6 +6538,8 @@
     maskEl.setAttribute('data-mask-height', String(titleBarBottom));
     maskEl.setAttribute('data-mask-theme', isLightNow ? 'light' : 'dark');
     if (maskEl.style) {
+      maskEl.style.removeProperty?.('width');
+      maskEl.style.removeProperty?.('box-shadow');
       maskEl.style.setProperty('position', 'fixed', 'important');
       maskEl.style.setProperty('display', 'block', 'important');
       maskEl.style.setProperty('top', '0px', 'important');
@@ -6495,6 +6550,7 @@
       maskEl.style.setProperty('background', maskBg, 'important');
       maskEl.style.setProperty('background-color', maskBg, 'important');
       maskEl.style.setProperty('border-bottom', borderBottomCss || 'none', 'important');
+      maskEl.style.setProperty('pointer-events', 'auto', 'important');
       maskEl.style.setProperty('-webkit-app-region', 'drag', 'important');
       maskEl.style.setProperty('app-region', 'drag', 'important');
     }
@@ -7565,6 +7621,8 @@
       hoverTipAnchorCache = { target: null, rect: null };
       if (hoverTipEl) {
         hoverTipEl.classList?.remove?.('is-visible');
+        hoverTipEl.setAttribute?.('aria-hidden', 'true');
+        hoverTipEl.hidden = true;
         hoverTipEl.style.display = 'none';
       }
     }
@@ -7675,11 +7733,13 @@
         hoverTipEl = doc.createElement('div');
         hoverTipEl.id = 'ag-ci-hover-tip';
         hoverTipEl.setAttribute('role', 'tooltip');
+        hoverTipEl.setAttribute('aria-hidden', 'true');
+        hoverTipEl.hidden = true;
         hoverTipEl.setAttribute('data-ag-plugin-i18n', 'true');
         hoverTipEl.classList?.add?.('ag-i18n-skip-editor-instance');
         (doc.body || pageEl).appendChild(hoverTipEl);
       }
-      const sameTarget = hoverTipTarget === target && hoverTipEl.style.display === 'block' && hoverTipSizeCache.text === text;
+      const sameTarget = hoverTipTarget === target && hoverTipEl.style.display === 'block' && !hoverTipEl.hidden && hoverTipSizeCache.text === text;
       hoverTipTarget = target;
       hoverTipScrollSurface = surface;
       hoverTipScrollTop = nextScrollTop;
@@ -7691,6 +7751,8 @@
       }
       if (!sameTarget) {
         hoverTipEl.textContent = text;
+        hoverTipEl.hidden = false;
+        hoverTipEl.setAttribute('aria-hidden', 'false');
         hoverTipEl.style.display = 'block';
         hoverTipEl.classList?.add?.('is-visible');
       }

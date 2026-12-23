@@ -553,6 +553,7 @@
       tip.className = 'fsp-pd-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
+      tip.hidden = true;
       parent.appendChild(tip);
     }
     return tip;
@@ -1696,6 +1697,7 @@
       const stCls = ag.status === 'running' ? 'ru' : (ag.isUnpricedOnly ? 'wa' : 'ok');
 
       tipEl.className = `fsp-pd-tip ${st.theme === 'light' ? 'th-light' : 'th-dark'} show`;
+      tipEl.hidden = false;
       tipEl.setAttribute('aria-hidden', 'false');
       tipEl.innerHTML = `
     <div class="tp-h"><i style="--c:${ln.color}"></i><em>${escHtml(ag.label)}</em><span>${escHtml(ag.role)}</span></div>
@@ -1720,6 +1722,7 @@
       if (!tipEl) return;
       tipEl.classList.remove('show');
       tipEl.setAttribute('aria-hidden', 'true');
+      tipEl.hidden = true;
     }
 
     /* ---------- 行内迷你火花线 (canvas.fsp-ags) ---------- */

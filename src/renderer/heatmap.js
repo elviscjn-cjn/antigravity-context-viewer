@@ -98,6 +98,8 @@
     } else {
       cy = Math.max(0, cy);
     }
+    heatPop.hidden = false;
+    heatPop.setAttribute?.('aria-hidden', 'false');
     heatPop.style.left = '0px';
     heatPop.style.top = '0px';
     heatPop.style.transform = flipBelow

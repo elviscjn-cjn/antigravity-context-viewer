@@ -16397,6 +16397,7 @@
       tip.className = 'fsp-proto-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
+      tip.hidden = true;
       const radialHost = (mountParent === docObj.body && typeof docObj.getElementById === 'function')
         ? docObj.getElementById('ag-context-meter-radial-host')
         : null;
@@ -16501,12 +16502,13 @@
   function showSharedTip(tip, clientX, rect, theme, compact) {
     if (!tip) return;
     const fresh = !tip.classList.contains('show');
+    tip.hidden = false;
+    tip.setAttribute('aria-hidden', 'false');
     if (fresh) {
       tip.classList.add('snap');
       placeSharedTip(tip, clientX, rect, theme, compact);
       void tip.offsetWidth;
       tip.classList.add('show');
-      tip.setAttribute('aria-hidden', 'false');
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => tip.classList.remove('snap'));
       } else {
@@ -16521,6 +16523,7 @@
     if (!tip) return;
     tip.classList.remove('show');
     tip.setAttribute('aria-hidden', 'true');
+    tip.hidden = true;
   }
 
   /** 将真实客户端 breakdown / contextStructure 映射到统一 8 类（单位均为原始 token 数） */
@@ -20952,7 +20955,7 @@
   }
 
   /** 按卡片 ID 创建独占受控浮动 Tooltip（优先挂载于同一 ShadowRoot 以共享 CSS，destroy 时安全销毁） */
-  function createTipEl(cls, anchorEl) {
+  function createTipEl(cls, anchorEl, opts) {
     if (typeof document === 'undefined') return null;
     const rootNode = anchorEl && typeof anchorEl.getRootNode === 'function' ? anchorEl.getRootNode() : null;
     const mountParent = (rootNode && rootNode !== document && typeof rootNode.appendChild === 'function')
@@ -20963,6 +20966,9 @@
     el.className = `agp-b-tip ${cls} th-dark`;
     el.setAttribute('role', 'tooltip');
     el.setAttribute('aria-hidden', 'true');
+    if (!opts || opts.hidden !== false) {
+      el.hidden = true;
+    }
     mountParent.appendChild(el);
     return el;
   }
@@ -22101,6 +22107,8 @@
         `<div class="tp-v">${c04Fd(s.d)}${s.live ? __AG_TR__(null,"<small>正在运行</small>","<small>正在运行</small>","<small> </small>") : c04SlowSeg(s) ? __AG_TR__(null,"<small>慢段</small>","<small>慢段</small>","<small> segs</small>") : ''}</div>` +
         rows.map(([k, v, cl]) => `<div class="tp-r">${esc(k)}<b class="${cl || ''}">${esc(v)}</b></div>`).join('') +
         `<div class="tp-d">${__AG_TR__(null,"点击锁定该段，按住任意方向拖出矩形框选步骤，已锁定区间可拖边缘微调或按住框内平移.","点击锁定该段，按住任意方向拖出矩形框选步骤，已锁定区间可拖边缘微调或按住框内平移.","segs， ， .")}</div>`;
+      inst.tipEl.hidden = false;
+      inst.tipEl.setAttribute('aria-hidden', 'false');
       if (__AGFspPlaceFixedTip) {
         __AGFspPlaceFixedTip(inst.tipEl, {
           mode: 'anchor-center',
@@ -22122,12 +22130,12 @@
         inst.tipEl.style.transform = `translate3d(${round(X)}px,${round(Y)}px,0)`;
       }
       inst.tipEl.classList.add('show');
-      inst.tipEl.setAttribute('aria-hidden', 'false');
     }
     function hideTip04() {
       if (!inst.tipEl) return;
       inst.tipEl.classList.remove('show');
       inst.tipEl.setAttribute('aria-hidden', 'true');
+      inst.tipEl.hidden = true;
     }
 
     function placePill04() {
@@ -23593,6 +23601,7 @@
       inst.tipEl.classList.toggle('th-light', inst.th === 'light');
       inst.tipEl.classList.toggle('th-dark', inst.th !== 'light');
       inst.tipEl.textContent = txt;
+      inst.tipEl.hidden = false;
       inst.tipEl.classList.add('on');
       inst.tipEl.setAttribute('aria-hidden', 'false');
       inst.tipOn = true;
@@ -23626,10 +23635,11 @@
       }
     }
     function hideTip05() {
-      if (!inst.tipOn || !inst.tipEl) return;
+      if (!inst.tipEl) return;
       inst.tipOn = false;
       inst.tipEl.classList.remove('on');
       inst.tipEl.setAttribute('aria-hidden', 'true');
+      inst.tipEl.hidden = true;
     }
 
     function bindCanvas05() {
@@ -24138,7 +24148,7 @@
       wfBg: null, wfG: null, wfAl: new Map(), wfLp: 0, wfSnap: null, wfFade: null,
       spBg: null, spG: null, spSnap: null, spFade: null,
       raf: 0,
-      tipEl: createTipEl('agp-b-tip-06', container),
+      tipEl: createTipEl('agp-b-tip-06', container, { hidden: true }),
       ro: null,
       destroyed: false
     };
@@ -26791,6 +26801,7 @@
       tip.className = 'fsp-pc-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
+      tip.hidden = true;
       host.appendChild(tip);
     }
     return tip;
@@ -26798,6 +26809,7 @@
   function showPcTip(ownerEl, x, y, html, theme) {
     const tip = ensureTipEl(ownerEl);
     if (!tip) return;
+    tip.hidden = false;
     tip.className = `fsp-pc-tip show th-${theme === 'light' ? 'light' : 'dark'}`;
     tip.innerHTML = html;
     tip.setAttribute('aria-hidden', 'false');
@@ -26828,6 +26840,7 @@
     if (!tip) return;
     tip.classList.remove('show');
     tip.setAttribute('aria-hidden', 'true');
+    tip.hidden = true;
   }
 
   /* ==================== 3. CARD 07 · 上下文解剖（重中之重） ==================== */
@@ -31068,6 +31081,7 @@
       tip.className = 'fsp-pd-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
+      tip.hidden = true;
       parent.appendChild(tip);
     }
     return tip;
@@ -32210,6 +32224,7 @@
         : (ag.status === 'idle' ? t('c11.st.tip.idle') : t('c11.st.tip.completed'));
       const stCls = ag.status === 'running' ? 'ru' : (ag.isUnpricedOnly ? 'wa' : 'ok');
 
+      tipEl.hidden = false;
       tipEl.className = `fsp-pd-tip ${st.theme === 'light' ? 'th-light' : 'th-dark'} show`;
       tipEl.setAttribute('aria-hidden', 'false');
       tipEl.innerHTML = `
@@ -32251,6 +32266,7 @@
       if (!tipEl) return;
       tipEl.classList.remove('show');
       tipEl.setAttribute('aria-hidden', 'true');
+      tipEl.hidden = true;
     }
 
     /* ---------- 行内迷你火花线 (canvas.fsp-ags) ---------- */

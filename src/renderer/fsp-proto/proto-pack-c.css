@@ -274,6 +274,11 @@
   transition: opacity 145ms var(--ease);
 }
 .fsp-pc-tip.show { opacity: 1; }
+.fsp-pc-tip[hidden],
+.fsp-pc-tip[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
+}
 .fsp-pc-tip .tp-h { display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-variant-numeric: tabular-nums; min-width: 0; }
 .fsp-pc-tip .tp-h i { width: 8px; height: 8px; border-radius: 2px; background: var(--c, var(--t2)); flex: none; }
 .fsp-pc-tip .tp-h em { font-style: normal; font-weight: 450; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
