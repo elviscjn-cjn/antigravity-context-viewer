@@ -12,10 +12,10 @@
 
 ### 主要更新
 
-- **建立 Sidecar 与 `live-host` 双层测试态外部唤起拦截防线**. 在 `lib/live-host.js` 与 `sidecars/panel/main.mjs` 的 `/open-external` 及 `/open-dashboard-browser` 入口接入 `isExternalOpenBlockedInTestMode()` 守卫. 在 `AG_METER_TEST_MODE=1` 或 `NODE_TEST_CONTEXT` 环境下, 未显式注入受控 mock `spawn` 时直接返回 `blockedInTestMode: true`, 彻底杜绝自动化测试误调 `rundll32.exe`、`open` 或 `xdg-open` 弹出宿主机浏览器. 生产环境行为完全保持不变.
+- **建立 Sidecar 与 `live-host` 双层测试态外部唤起拦截防线**. 在 `lib/live-host.js` 与 `sidecars/panel/main.mjs` 的 `/open-external` 及 `/open-dashboard-browser` 入口接入 `isExternalOpenBlockedInTestMode()` 守卫. 在 `AG_METER_TEST_MODE=1` 或 `NODE_TEST_CONTEXT` 环境下, 未显式注入受控 mock `spawn` 时直接返回 `blockedInTestMode: true`, 防止自动化测试误调 `rundll32.exe`、`open` 或 `xdg-open` 弹出宿主机浏览器. 生产环境行为保持不变.
 - **补齐核心模块外部进程守卫与控制字符 URL 拦截**. 同步加固 `lib/meter-accounts.js`、`lib/meter-community-submit.js`、`lib/meter-file-reveal.js`、`lib/meter-cli-ui.js`、`lib/meter-cli-launcher.js`、`lib/meter-main.js` 与 `lib/ide-bridge.js` 全链路外部打开、文件定位与终端启动入口. 统一拒绝包含控制字符的非法 URL, 并在测试态默认拦截未 mock 的真实系统进程与 Electron `shell` 调用.
-- **新增独立隔离运行器防环境变量分裂校验器**. 新增 `scripts/isolated-env-guard.js` 与契约单测 `tests/meter-isolated-runner-env-contract.test.js`, 强制校验 `USERPROFILE`、`HOME`、`LOCALAPPDATA`、`APPDATA`、`TEMP`、`TMP` 与 `TMPDIR` 统一落入同一隔离目录, 避免半隔离进程污染宿主真实浏览器配置.
-- **收紧 Sidecar 路由测试并注册三套专项回归门禁**. 更新 `tests/meter-native-sidecar-plugin.test.js` 使用非白名单路由验证拦截并强制断言 `/open-external` 测试态零 `spawn`. 将 `tests/meter-open-external-testmode-guard.test.js`、`tests/meter-lib-external-launch-guards.test.js` 与 `tests/meter-isolated-runner-env-contract.test.js` 全部纳入 `scripts/run-tests.js`.
+- **新增独立隔离运行器防环境变量分裂校验器**. 新增 `scripts/isolated-env-guard.js` 与契约测试 `tests/meter-isolated-runner-env-contract.test.js`, 强制校验 `USERPROFILE`、`HOME`、`LOCALAPPDATA`、`APPDATA`、`TEMP`、`TMP` 与 `TMPDIR` 统一落入同一隔离目录, 避免半隔离进程污染宿主真实浏览器配置.
+- **收紧 Sidecar 路由测试并注册三套专项回归门禁**. 更新 `tests/meter-native-sidecar-plugin.test.js` 使用非白名单路由验证拦截并强制断言 `/open-external` 测试态无 `spawn` 调用. 将 `tests/meter-open-external-testmode-guard.test.js`、`tests/meter-lib-external-launch-guards.test.js` 与 `tests/meter-isolated-runner-env-contract.test.js` 全部纳入 `scripts/run-tests.js`.
 
 ### 致谢
 
@@ -49,7 +49,7 @@
 ## v1.1.11 - 2026-12-23
 
 ### 简体中文
-- 建立 Sidecar 与 `live-host` 双层测试态外部唤起拦截防线 (`isExternalOpenBlockedInTestMode`), 同步加固 `meter-accounts`、`meter-community-submit`、`meter-file-reveal`、`meter-cli-ui`、`meter-cli-launcher`、`meter-main` 与 `ide-bridge` 全部未 mock 外部打开入口及控制字符 URL 校验, 彻底杜绝自动化测试弹出宿主机浏览器.
+- 建立 Sidecar 与 `live-host` 双层测试态外部唤起拦截防线 (`isExternalOpenBlockedInTestMode`), 同步加固 `meter-accounts`、`meter-community-submit`、`meter-file-reveal`、`meter-cli-ui`、`meter-cli-launcher`、`meter-main` 与 `ide-bridge` 全部未 mock 外部打开入口及控制字符 URL 校验, 防止自动化测试弹出宿主机浏览器.
 - 新增 `scripts/isolated-env-guard.js` 隔离运行器防环境变量分裂校验器, 并将 `tests/meter-open-external-testmode-guard.test.js`、`tests/meter-lib-external-launch-guards.test.js` 与 `tests/meter-isolated-runner-env-contract.test.js` 注册进 `scripts/run-tests.js`.
 
 ### English
