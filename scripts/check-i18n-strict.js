@@ -206,8 +206,8 @@ const HARDCODED_ZH_ALLOWLIST = [
   },
   {
     file: 'src/renderer/insights-and-views.js',
-    pattern: /\/.*[\u4e00-\u9fff].*\/|querySelector|copy\.\w+\s*\|\||copyText\.\w+\s*\|\||locale === 'zh-CN'/,
-    reason: '宿主 DOM 匹配正则、CJK 月份后缀规则与已本地化 copy 对象的离线兜底'
+    pattern: /\/.*[\u4e00-\u9fff].*\/|querySelector|aria-label\*=|copy\.\w+\s*\|\||copyText\.\w+\s*\|\||locale === 'zh-CN'/,
+    reason: '宿主 DOM 匹配正则、宿主按钮 aria-label 选择器、CJK 月份后缀规则与已本地化 copy 对象的离线兜底'
   },
   {
     file: 'src/renderer/next-prompt-particles.js',

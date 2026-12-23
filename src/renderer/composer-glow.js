@@ -956,10 +956,23 @@
     return false;
   }
 
-  function parseBorderRadiusPx(el, win) {
+  function getCachedComputedStyle(el, win, styleCache) {
+    if (!el || !win || typeof win.getComputedStyle !== 'function') return null;
+    if (styleCache && styleCache.has(el)) return styleCache.get(el);
+    let cs = null;
+    try {
+      cs = win.getComputedStyle(el) || null;
+    } catch {
+      cs = null;
+    }
+    if (styleCache) styleCache.set(el, cs);
+    return cs;
+  }
+
+  function parseBorderRadiusPx(el, win, styleCache = null) {
     if (!el || !win || typeof win.getComputedStyle !== 'function') return 16;
     try {
-      const cs = win.getComputedStyle(el);
+      const cs = getCachedComputedStyle(el, win, styleCache);
       const raw = cs?.borderTopLeftRadius || cs?.borderRadius || '';
       const parsed = parseFloat(String(raw).split(/\s+/)[0]);
       if (Number.isFinite(parsed) && parsed > 0) {
@@ -969,10 +982,10 @@
     return 16;
   }
 
-  function hasVisibleBoxSurface(el, win) {
+  function hasVisibleBoxSurface(el, win, styleCache = null) {
     if (!el || !win || typeof win.getComputedStyle !== 'function') return false;
     try {
-      const cs = win.getComputedStyle(el);
+      const cs = getCachedComputedStyle(el, win, styleCache);
       if (!cs) return false;
       const rad = parseFloat(String(cs.borderTopLeftRadius || cs.borderRadius || '0'));
       const bg = String(cs.backgroundColor || '').trim();
@@ -985,11 +998,11 @@
     }
   }
 
-  function hasOuterRoundedSurface(el, win) {
+  function hasOuterRoundedSurface(el, win, styleCache = null) {
     if (!el || !win || typeof win.getComputedStyle !== 'function') return false;
     try {
       if (el.querySelector?.('#composer-status-bar, .ag-csb-pane-clone')) return false;
-      const cs = win.getComputedStyle(el);
+      const cs = getCachedComputedStyle(el, win, styleCache);
       if (!cs) return false;
       const rad = parseFloat(String(cs.borderTopLeftRadius || cs.borderRadius || '0'));
       return Number.isFinite(rad) && rad >= 6;
@@ -1002,18 +1015,19 @@
    * 沿真实输入框容器找到最外层带圆角的实际视觉卡片外壳，
    * 确保四色流光紧贴最外圈圆角边框而非向内缩进到子容器。
    */
-  function resolveComposerVisualShell(rawHost, win) {
+  function resolveComposerVisualShell(rawHost, win, styleCache = null) {
     if (!rawHost) return null;
+    const cache = styleCache || new WeakMap();
     // 若外层 .surface-composer 自身已具备有效圆角（rad >= 6）且不含状态条，直接优先选用最外层视觉壳
-    if (rawHost.classList?.contains?.('surface-composer') && hasOuterRoundedSurface(rawHost, win)) {
+    if (rawHost.classList?.contains?.('surface-composer') && hasOuterRoundedSurface(rawHost, win, cache)) {
       return rawHost;
     }
     // 若传入的是内层缩进子容器（如 form），检查其外层紧邻 .surface-composer 是否本身就是有效圆角壳
     const outerSurface = rawHost.closest?.('.surface-composer');
-    if (outerSurface && outerSurface !== rawHost && !isExcludedContainer(outerSurface) && hasOuterRoundedSurface(outerSurface, win)) {
+    if (outerSurface && outerSurface !== rawHost && !isExcludedContainer(outerSurface) && hasOuterRoundedSurface(outerSurface, win, cache)) {
       return outerSurface;
     }
-    if (hasOuterRoundedSurface(rawHost, win) || (hasVisibleBoxSurface(rawHost, win) && !rawHost.querySelector?.('#composer-status-bar, .ag-csb-pane-clone'))) {
+    if (hasOuterRoundedSurface(rawHost, win, cache) || (hasVisibleBoxSurface(rawHost, win, cache) && !rawHost.querySelector?.('#composer-status-bar, .ag-csb-pane-clone'))) {
       return rawHost;
     }
     // 仅当外层无有效圆角或包裹了状态条时，才向下检查最多 2 层单一容器（要求同时包含编辑器与至少一个按钮）
@@ -1025,23 +1039,22 @@
       const matched = kids.find((ch) => Boolean(findEditorInShell(ch) && ch.querySelector?.('button')));
       if (!matched) break;
       cur = matched;
-      if (hasOuterRoundedSurface(cur, win) || hasVisibleBoxSurface(cur, win)) return cur;
+      if (hasOuterRoundedSurface(cur, win, cache) || hasVisibleBoxSurface(cur, win, cache)) return cur;
     }
     return cur || rawHost;
   }
 
-  function isElementVisiblyRendered(el, win) {
+  function isElementVisiblyRendered(el, win, styleCache = null, rectOut = null) {
     if (!el || el.isConnected === false) return false;
     if (el.hidden === true || el.getAttribute?.('aria-hidden') === 'true') return false;
     try {
-      if (win && typeof win.getComputedStyle === 'function') {
-        const cs = win.getComputedStyle(el);
-        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) {
-          return false;
-        }
+      const cs = getCachedComputedStyle(el, win, styleCache);
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) {
+        return false;
       }
       if (typeof el.getBoundingClientRect === 'function') {
         const r = el.getBoundingClientRect();
+        if (rectOut && typeof rectOut === 'object') rectOut.rect = r;
         if (!r || r.width < 120 || r.height < 28) return false;
         const vw = Number(win?.innerWidth || 0);
         const vh = Number(win?.innerHeight || 0);
@@ -1109,13 +1122,14 @@
       }
     } catch { }
 
-    // 3. 转换为视觉外壳并去除嵌套重复：
+    // 3. 转换为视觉外壳并去除嵌套重复（全流程共享单次 styleCache，同一元素只调 1 次 getComputedStyle）：
     // 若外层外壳具备有效圆角（rad >= 6）且不含 #composer-status-bar，优先保留最外层圆角外壳而非缩进子容器
+    const styleCache = new WeakMap();
     const resolved = [];
     for (const raw of rawCandidates) {
-      const visual = resolveComposerVisualShell(raw, win);
+      const visual = resolveComposerVisualShell(raw, win, styleCache);
       if (!visual || isExcludedContainer(visual)) continue;
-      if (!isElementVisiblyRendered(visual, win)) continue;
+      if (!isElementVisiblyRendered(visual, win, styleCache)) continue;
       if (!resolved.includes(visual)) resolved.push(visual);
     }
 
@@ -1125,11 +1139,11 @@
         other !== item
         && typeof other.contains === 'function'
         && other.contains(item)
-        && hasOuterRoundedSurface(other, win)
+        && hasOuterRoundedSurface(other, win, styleCache)
       ));
       if (hasValidOuterAncestor) return false;
       // 若当前外壳自身没有有效圆角（或含状态条）且内部已有更精准子外壳，丢弃当前外层
-      if (!hasOuterRoundedSurface(item, win)) {
+      if (!hasOuterRoundedSurface(item, win, styleCache)) {
         const hasInner = resolved.some((other) => other !== item && typeof item.contains === 'function' && item.contains(other));
         if (hasInner) return false;
       }
@@ -1662,20 +1676,22 @@
       const now = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const wasDirty = instState.geometryDirty;
       syncStackingZIndex(!allowStackCache ? true : (instState.lastStackSyncAt <= 0), now);
-      if (!isElementVisiblyRendered(shell, win)) {
+      const geoStyleCache = new WeakMap();
+      const rectBox = { rect: null };
+      if (!isElementVisiblyRendered(shell, win, geoStyleCache, rectBox)) {
         instState.rect = { left: 0, top: 0, width: 0, height: 0, radius: 16 };
         instState.geometryDirty = false;
         instState.lastGeoSyncAt = now;
         hideLayersImmediate();
         return false;
       }
-      const bcr = shell.getBoundingClientRect();
+      const bcr = rectBox.rect || shell.getBoundingClientRect();
       const intLeft = Math.round(bcr.left);
       const intTop = Math.round(bcr.top);
       const intWidth = Math.round(bcr.width);
       const intHeight = Math.round(bcr.height);
       const needRadius = wasDirty || instState.rect.width <= 0 || intWidth !== instState.lastIntRect.width || intHeight !== instState.lastIntRect.height;
-      const radius = needRadius ? parseBorderRadiusPx(shell, win) : instState.rect.radius;
+      const radius = needRadius ? parseBorderRadiusPx(shell, win, geoStyleCache) : instState.rect.radius;
       const intRadius = Math.round(radius);
       const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
       const sameIntGeometry = (
@@ -3056,15 +3072,113 @@
         try { rootResizeObserver.observe(doc.documentElement); } catch { }
       }
 
+      const CG_PLUGIN_OWN_ROOT_IDS = new Set([
+        'ag-context-meter',
+        'context-meter-root',
+        'ag-meter-root',
+        'ag-context-meter-panel',
+        'ag-community-lounge-page',
+        'ag-context-insights-page',
+        'ag-profile-home-page',
+        'ag-compact-right-pane-root',
+        'ag-sidebar-account-host',
+        'ag-sidebar-account-popover-host',
+        'ag-sidebar-quota-portal-host',
+        'ag-context-meter-radial-host',
+        'ag-context-meter-modal-host',
+        'ag-ns-root'
+      ]);
+
+      function isPluginOwnedMutationNode(node) {
+        if (!node) return false;
+        let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+        let guard = 0;
+        while (cur && guard < 18) {
+          if (cur.nodeType === 1) {
+            const id = cur.id;
+            if (id && (CG_PLUGIN_OWN_ROOT_IDS.has(id) || id.startsWith('ag-cm-host-') || id.startsWith('ag-sidebar-account-') || id.startsWith('ag-sidebar-quota-'))) {
+              return true;
+            }
+            if (typeof cur.getAttribute === 'function') {
+              if (cur.getAttribute('data-ag-composer-glow') !== null) return true;
+              if (cur.getAttribute('data-ag-meter-ui') === 'true') return true;
+              if (cur.getAttribute('data-ag-plugin-i18n') === 'true') return true;
+              if (cur.getAttribute('data-ag-ws-owned') === 'true') return true;
+              if (cur.getAttribute('data-ag-code-collapse-bar') === 'true') return true;
+              if (cur.getAttribute('data-ag-media-gallery') !== null) return true;
+              if (cur.getAttribute('data-ag-media-lightbox') !== null) return true;
+              if (cur.getAttribute('data-ag-typing-fx') !== null) return true;
+              if (cur.getAttribute('data-ag-dynbg') !== null) return true;
+            }
+          }
+          cur = cur.parentElement || cur.parentNode;
+          guard += 1;
+        }
+        return false;
+      }
+
+      function allCachedShellsConnected() {
+        if (instances.size === 0) return false;
+        for (const sh of instances.keys()) {
+          if (!sh || sh.isConnected === false) return false;
+        }
+        return true;
+      }
+
+      function isIrrelevantMessageBranch(node) {
+        if (!node) return false;
+        let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+        let guard = 0;
+        while (cur && guard < 16) {
+          if (cur.nodeType === 1) {
+            const tid = typeof cur.getAttribute === 'function' ? cur.getAttribute('data-testid') : null;
+            if (tid === 'agent-response' || tid === 'assistant-message' || tid === 'user-message' || tid === 'user-input-step') {
+              return true;
+            }
+            if (typeof cur.hasAttribute === 'function' && (cur.hasAttribute('data-markdown-root') || cur.hasAttribute('data-turn-index') || cur.hasAttribute('data-bubble-side'))) {
+              return true;
+            }
+          }
+          cur = cur.parentElement || cur.parentNode;
+          guard += 1;
+        }
+        return false;
+      }
+
+      function nodeMayContainComposer(node) {
+        if (!node || node.nodeType !== 1) return false;
+        if (isPluginOwnedMutationNode(node)) return false;
+        if (node.id === 'composer-status-bar' || node.classList?.contains?.('surface-composer') || node.classList?.contains?.('ag-csb-pane-clone')) {
+          return true;
+        }
+        const tag = node.tagName;
+        if (tag === 'FORM' || tag === 'TEXTAREA') return true;
+        if (typeof node.getAttribute === 'function' && (node.getAttribute('contenteditable') === 'true' || node.getAttribute('data-testid') === 'composer')) {
+          return true;
+        }
+        const hasKids = (typeof node.childElementCount === 'number' ? node.childElementCount > 0 : (node.children && node.children.length > 0));
+        if (hasKids && typeof node.querySelector === 'function') {
+          return Boolean(node.querySelector('.surface-composer, #composer-status-bar, .ag-csb-pane-clone, [data-testid="composer"], [contenteditable="true"], textarea, form'));
+        }
+        return false;
+      }
+
       if (watchDocumentMutations && typeof MutationObserver === 'function' && (doc.body || doc.documentElement)) {
         docObserver = new MutationObserver((mutations) => {
           if (disposed || !config.enabled || isDocumentHidden()) return;
+          const shellsHealthy = allCachedShellsConnected();
           let externalLayoutMutated = false;
           for (const m of mutations || []) {
             const target = m?.target;
-            if (target?.getAttribute?.('data-ag-composer-glow')) continue;
-            const changed = [...Array.from(m?.addedNodes || []), ...Array.from(m?.removedNodes || [])];
-            if (changed.length > 0 && changed.every((n) => n?.getAttribute?.('data-ag-composer-glow'))) continue;
+            if (!target || isPluginOwnedMutationNode(target)) continue;
+            const added = Array.from(m?.addedNodes || []);
+            const removed = Array.from(m?.removedNodes || []);
+            const changed = added.length && removed.length ? added.concat(removed) : (added.length ? added : removed);
+            if (changed.length > 0 && changed.every((n) => isPluginOwnedMutationNode(n))) continue;
+            // 当已缓存输入框 shell 均保持连接且变更发生在无关消息分支且不含新输入框时，O(1) 短路跳过重探测
+            if (shellsHealthy && isIrrelevantMessageBranch(target) && !changed.some(nodeMayContainComposer)) {
+              continue;
+            }
             if (!isTargetInsideAnyComposerShell(target)) {
               externalLayoutMutated = true;
             }

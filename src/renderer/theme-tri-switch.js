@@ -742,7 +742,7 @@
       .wrap { zoom: ${ZOOM}; position: relative; display: inline-flex; user-select: none; touch-action: none; background: transparent; }
       .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 44px; background: var(--track-bg);
         box-shadow: var(--track-shadow-in), var(--track-shadow-out); border: 1px solid var(--track-border); cursor: pointer; outline: none; box-sizing: border-box;
-        transition: background-color 280ms ease, border-color 280ms ease, backdrop-filter 280ms ease, -webkit-backdrop-filter 280ms ease, box-shadow 280ms ease; }
+        transition: background-color 220ms ease, border-color 220ms ease; }
       :host([data-dynbg-thinking="true"]) .track,
       :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .track {
         background: rgba(255, 255, 255, 0.09) !important;
@@ -1215,12 +1215,10 @@
       const choose = (mode) => {
         if (s.disposed || !ORDER.includes(mode)) return;
         const prevEff = s.lastEffective;
+        // 当帧立即同步三态 radio 的 aria-checked、data-active 与宿主状态属性，零等待
         reflectStatic(mode);
-        syncReducedMotionAttr();
-        if (mode === 'auto' && s.lastEffective !== prevEff && !s.animating) {
-          try { s.stops = computeCurrentStops().stops; } catch { }
-        }
-        if (reducedMotion()) {
+        const isReduced = syncReducedMotionAttr();
+        if (isReduced) {
           stopThumbAnimation(STOPS[mode]);
           if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
           hostEl.removeAttribute('data-transitioning');
@@ -1232,9 +1230,9 @@
           runSceneTransition(mode);
           return;
         }
-        // 快速连点 / 滑动中再点：从滑块当前视觉位置接着走，不回跳或抽搐
+        // 仅在打断进行中的合成动画时读取视觉位置，其余场景零 getComputedStyle 直取 s.progress
         anchor.removeAttribute?.('data-css-glide');
-        s.from = clamp(readThumbProgress(), 0, 1);
+        s.from = clamp(s.thumbAnim ? readThumbProgress() : s.progress, 0, 1);
         s.progress = s.from;
         s.to = STOPS[mode];
         s.startAt = now();
@@ -1244,9 +1242,18 @@
         s.glowVelocity = s.to > s.from ? 2.8 : -2.8;
         hostEl.setAttribute('data-transitioning', 'true');
         s.paletteBucket = -1;
-        startThumbAnimation(s.from, s.to, DURATION_MS);
-        runSceneTransition(mode);
+        // 点击当帧立即启动合成层滑块位移与色温同步，绝不等待异步宿主往返
+        const waapiStarted = startThumbAnimation(s.from, s.to, DURATION_MS);
+        if (!waapiStarted) {
+          applySwitchAtProgress(s.to, { force: true });
+        } else {
+          applyPaletteAt(s.from, true);
+        }
         kick();
+        if (mode === 'auto' && s.lastEffective !== prevEff) {
+          schedulePaletteRefresh(140, s.lastEffective);
+        }
+        runSceneTransition(mode);
       };
       const nearestMode = (p) => (p < 0.25 ? 'dark' : (p > 0.75 ? 'light' : 'auto'));
 
@@ -1428,11 +1435,45 @@
         } catch { }
       };
 
-      // 宿主主题变化（原生设置页 / 系统深浅色）后重新贴合配色；首次挂载后再读一次（此时已插入菜单行）
+      // 宿主主题变化（原生设置页 / 系统深浅色）后重新贴合配色；过滤插件自有 --ag-* 样式与内部类名写入，消除自激采样
       try {
         if (typeof win.MutationObserver === 'function') {
-          s.hostObserver = new win.MutationObserver(() => {
-            if (!s.disposed) scheduleObserverPaletteRefresh();
+          const stripInternalHostClasses = (cls) => String(cls || '')
+            .split(/\s+/)
+            .filter(c => c && !c.startsWith('ag-dynbg-') && c !== 'ag-page-hidden' && c !== 'agp-b-dragging' && c !== 'ag-mp-native-probing')
+            .join(' ');
+          const stripInternalInlineStyle = (txt) => String(txt || '')
+            .split(';')
+            .map(seg => seg.trim())
+            .filter(seg => seg && !seg.startsWith('--ag-') && !seg.startsWith('--acv-'))
+            .join(';');
+          const readHostObsSig = () => {
+            const de = doc.documentElement;
+            const bd = doc.body;
+            return [
+              stripInternalHostClasses(de?.className),
+              de?.getAttribute?.('data-theme') || '',
+              de?.getAttribute?.('data-agy-theme') || '',
+              de?.getAttribute?.('data-color-scheme') || '',
+              de?.getAttribute?.('data-mode') || '',
+              stripInternalInlineStyle(de?.getAttribute?.('style') || de?.style?.cssText || ''),
+              stripInternalHostClasses(bd?.className),
+              bd?.getAttribute?.('data-theme') || '',
+              bd?.getAttribute?.('data-agy-theme') || '',
+              bd?.getAttribute?.('data-color-scheme') || '',
+              bd?.getAttribute?.('data-mode') || '',
+              stripInternalInlineStyle(bd?.getAttribute?.('style') || bd?.style?.cssText || '')
+            ].join('|');
+          };
+          let lastHostObsSig = readHostObsSig();
+          s.hostObserver = new win.MutationObserver((records) => {
+            if (s.disposed) return;
+            if (Array.isArray(records) && records.length > 0) {
+              const nextSig = readHostObsSig();
+              if (nextSig === lastHostObsSig) return;
+              lastHostObsSig = nextSig;
+            }
+            scheduleObserverPaletteRefresh();
           });
           if (doc.body) s.hostObserver.observe(doc.body, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
           if (doc.documentElement) s.hostObserver.observe(doc.documentElement, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });

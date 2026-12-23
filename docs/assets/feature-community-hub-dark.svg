@@ -1,0 +1,575 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img" aria-label="Built-in GitHub Issues and PRs Community Hub, Dual-Track Danmaku, 21-Flag 3D Language Wheel, and Floating Quota Bar">
+  <title>Antigravity Context Viewer - Built-in GitHub Community Hub, Dual-Track Danmaku &amp; 21-Flag 3D Wheel</title>
+  <defs>
+    <clipPath id="fch-dark-fl-0"><circle cx="38" cy="309" r="6"/></clipPath>
+    <clipPath id="fch-dark-fl-1"><circle cx="38" cy="335" r="7.2"/></clipPath>
+    <clipPath id="fch-dark-fl-2"><circle cx="38" cy="365" r="8.6"/></clipPath>
+    <clipPath id="fch-dark-fl-3"><circle cx="38" cy="395" r="7.2"/></clipPath>
+    <clipPath id="fch-dark-fl-4"><circle cx="38" cy="421" r="6"/></clipPath>
+    <clipPath id="fch-dark-fl-5"><circle cx="38" cy="444" r="5.4"/></clipPath>
+    <clipPath id="fch-dark-fl-6"><circle cx="38" cy="463" r="4.8"/></clipPath>
+    <clipPath id="fch-dark-dan-clip">
+      <rect x="226" y="126" width="720" height="52" rx="6"/>
+    </clipPath>
+    <clipPath id="fch-dark-wheel-clip">
+      <rect x="12" y="284" width="190" height="190" rx="8"/>
+    </clipPath>
+    <linearGradient id="fch-dark-dan-fade-l" gradientUnits="userSpaceOnUse" x1="226" y1="152" x2="262" y2="152">
+      <stop offset="0%" stop-color="#131315" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#131315" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fch-dark-dan-fade-r" gradientUnits="userSpaceOnUse" x1="910" y1="152" x2="946" y2="152">
+      <stop offset="0%" stop-color="#131315" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#131315" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="fch-dark-wheel-fade-t" gradientUnits="userSpaceOnUse" x1="107" y1="284" x2="107" y2="314">
+      <stop offset="0%" stop-color="#1b1b1e" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#1b1b1e" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fch-dark-wheel-fade-b" gradientUnits="userSpaceOnUse" x1="107" y1="442" x2="107" y2="474">
+      <stop offset="0%" stop-color="#1b1b1e" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#1b1b1e" stop-opacity="0.96"/>
+    </linearGradient>
+    <linearGradient id="fch-dark-gif-wave" gradientUnits="userSpaceOnUse" x1="510" y1="335" x2="810" y2="335">
+      <stop offset="0%" stop-color="#56d4dd"/>
+      <stop offset="50%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="fch-dark-q5h" gradientUnits="userSpaceOnUse" x1="702" y1="462" x2="886" y2="462">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="100%" stop-color="#56d4dd"/>
+    </linearGradient>
+    <linearGradient id="fch-dark-q7d" gradientUnits="userSpaceOnUse" x1="702" y1="488" x2="906" y2="488">
+      <stop offset="0%" stop-color="#56d4dd"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <filter id="fch-dark-float-shadow" x="-12%" y="-15%" width="124%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.54"/>
+    </filter>
+  </defs>
+
+  <style>
+    .fch-dark-dan-t1 {
+      animation: fch-dark-scrollL 24s linear infinite;
+    }
+    .fch-dark-dan-t2 {
+      animation: fch-dark-scrollL2 19s linear infinite;
+    }
+    .fch-dark-live-dot {
+      animation: fch-dark-pulse 2.2s ease-in-out infinite;
+    }
+    .fch-dark-float-card {
+      animation: fch-dark-floatHover 4.6s ease-in-out infinite;
+    }
+    .fch-dark-gif-scan {
+      stroke-dasharray: 34 220;
+      animation: fch-dark-waveFlow 3.2s linear infinite;
+    }
+    .fch-dark-wheel-glow {
+      animation: fch-dark-wheelBreath 3.4s ease-in-out infinite;
+    }
+    .fch-dark-cursor {
+      animation: fch-dark-blink 1.1s steps(1) infinite;
+    }
+
+    @keyframes fch-dark-scrollL {
+      0% { transform: translateX(0px); }
+      100% { transform: translateX(-870px); }
+    }
+    @keyframes fch-dark-scrollL2 {
+      0% { transform: translateX(-160px); }
+      100% { transform: translateX(-1061px); }
+    }
+    @keyframes fch-dark-pulse {
+      0%, 100% { opacity: 0.42; }
+      50% { opacity: 1; }
+    }
+    @keyframes fch-dark-floatHover {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3.2px); }
+    }
+    @keyframes fch-dark-waveFlow {
+      0% { stroke-dashoffset: 254; }
+      100% { stroke-dashoffset: 0; }
+    }
+    @keyframes fch-dark-wheelBreath {
+      0%, 100% { opacity: 0.84; }
+      50% { opacity: 1; }
+    }
+    @keyframes fch-dark-blink {
+      0%, 50% { opacity: 1; }
+      51%, 100% { opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fch-dark-dan-t1, .fch-dark-dan-t2, .fch-dark-live-dot, .fch-dark-float-card, .fch-dark-gif-scan, .fch-dark-wheel-glow, .fch-dark-cursor {
+        animation: none !important;
+      }
+    }
+  </style>
+
+  <!-- Desktop Host Window Outer Frame -->
+  <rect x="0.5" y="0.5" width="959" height="539" rx="14" ry="14" fill="#181818" stroke="#2a2a2e" stroke-width="1"/>
+
+  <!-- Top Native Host Titlebar -->
+  <path d="M14 0.5 H946 A13.5 13.5 0 0 1 959.5 14 V34 H0.5 V14 A13.5 13.5 0 0 1 14 0.5 Z" fill="#161618"/>
+  <line x1="0.5" y1="34" x2="959.5" y2="34" stroke="#2c2c30" stroke-width="1"/>
+  <circle cx="18" cy="17" r="4.2" fill="#ef4444" opacity="0.82"/>
+  <circle cx="32" cy="17" r="4.2" fill="#f59e0b" opacity="0.82"/>
+  <circle cx="46" cy="17" r="4.2" fill="#22c55e" opacity="0.82"/>
+  <text x="64" y="21" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11.2" font-weight="600" fill="#f4f4f5">Antigravity</text>
+  <rect x="132" y="9" width="92" height="16" rx="8" fill="#27272b" stroke="#2c2c30" stroke-width="0.8"/>
+  <text x="178" y="20" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#9898a2">Context Viewer</text>
+
+  <!-- Titlebar Live Telemetry Capsule -->
+  <rect x="318" y="6.5" width="328" height="21" rx="10.5" fill="#202023" stroke="#2c2c30" stroke-width="0.9"/>
+  <circle class="fch-dark-live-dot" cx="331" cy="17" r="3" fill="#4ade80"/>
+  <text x="340" y="20.4" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="600" fill="#d4d4d8">38% ctx · 0.6s TTFT · 84 t/s · 5H <tspan fill="#4ade80">82%</tspan> · 7D <tspan fill="#56d4dd">91%</tspan></text>
+
+  <!-- Titlebar Right Native Window Icons -->
+  <g stroke="#9898a2" stroke-width="1.2" stroke-linecap="round">
+    <line x1="900" y1="17" x2="909" y2="17"/>
+    <rect x="918" y="13" width="8" height="8" rx="1.2" fill="none"/>
+    <path d="M936 13 L944 21 M944 13 L936 21"/>
+  </g>
+
+  <!-- Left Host Sidebar (0 .. 214) -->
+  <path d="M0.5 34.5 H214 V539.5 H14 A13.5 13.5 0 0 1 0.5 526 Z" fill="#141416"/>
+  <line x1="214" y1="34" x2="214" y2="539.5" stroke="#2c2c30" stroke-width="1"/>
+
+  <!-- Sidebar Nav Items -->
+  <text x="18" y="56" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="700" letter-spacing="0.6" fill="#9898a2">WORKSPACE &amp; HUB</text>
+  <!-- Active Item: Community Hub -->
+  <rect x="10" y="65" width="194" height="32" rx="8" fill="#242428" stroke="#3b3b42" stroke-width="0.8"/>
+  <rect x="12" y="73" width="2.6" height="16" rx="1.3" fill="#f4f4f5"/>
+  <path d="M24 77 H36 V85 H30 L26 88 V85 H24 Z" fill="none" stroke="#f4f4f5" stroke-width="1.35" stroke-linejoin="round"/>
+  <text x="44" y="84.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11.4" font-weight="700" fill="#f4f4f5">Community Hub</text>
+  <rect x="150" y="72.5" width="46" height="17" rx="8.5" fill="#12291d" stroke="#1f5c3a" stroke-width="0.8"/>
+  <circle class="fch-dark-live-dot" cx="159" cy="81" r="2.4" fill="#4ade80"/>
+  <text x="178" y="84" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" font-weight="700" fill="#4ade80">486</text>
+
+  <!-- Other Sidebar Entries -->
+  <g fill="#9898a2">
+    <rect x="24" y="109" width="11" height="11" rx="2.5" fill="none" stroke="#9898a2" stroke-width="1.2"/>
+    <path d="M27 116 V113 M30 116 V111 M33 116 V114" stroke="#9898a2" stroke-width="1.2" stroke-linecap="round"/>
+    <text x="44" y="118.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="500" fill="#d4d4d8">Context Insights</text>
+
+    <circle cx="29.5" cy="144" r="5.2" fill="none" stroke="#9898a2" stroke-width="1.2"/>
+    <path d="M29.5 141 V144 L31.8 145.5" fill="none" stroke="#9898a2" stroke-width="1.2" stroke-linecap="round"/>
+    <text x="44" y="148" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="500" fill="#d4d4d8">Usage &amp; Quotas</text>
+
+    <path d="M24 174 H35 M24 178 H31" stroke="#9898a2" stroke-width="1.25" stroke-linecap="round"/>
+    <text x="44" y="178" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="500" fill="#d4d4d8">Panel Rescue</text>
+  </g>
+  <line x1="16" y1="196" x2="198" y2="196" stroke="#2c2c30" stroke-width="1"/>
+
+  <!-- Bottom-Left Showcase: Account Switcher Popover with 21-Flag 3D Cylindrical Language Wheel -->
+  <g>
+    <text x="18" y="216" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" font-weight="700" letter-spacing="0.4" fill="#9898a2">ACCOUNT CARD · 3D WHEEL</text>
+    <rect x="10" y="224" width="194" height="252" rx="11" fill="#1b1b1e" stroke="#3b3b42" stroke-width="1"/>
+    <path d="M24 242 L20 246 L24 250 M20 246 H29" fill="none" stroke="#9898a2" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="36" y="249.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" font-weight="700" fill="#f4f4f5">21 UI Languages</text>
+    <rect x="150" y="237" width="46" height="17" rx="8.5" fill="#27272b" stroke="#2c2c30" stroke-width="0.8"/>
+    <text x="173" y="248.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="700" fill="#d4d4d8">3D ROLL</text>
+    <line x1="18" y1="262" x2="196" y2="262" stroke="#2c2c30" stroke-width="0.9"/>
+
+    <text x="107" y="278" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.4" fill="#9898a2">scroll to spin 21 flags</text>
+    <g clip-path="url(#fch-dark-wheel-clip)">
+      <g class="fch-dark-wheel-glow">
+        <g opacity="0.44">
+        
+        <g clip-path="url(#fch-dark-fl-0)">
+      <rect x="32" y="303" width="12" height="12" fill="#ffffff"/>
+      <circle cx="38" cy="309" r="3.12" fill="#bc002d"/></g><circle cx="38" cy="309" r="6" fill="none" stroke="rgba(128,128,128,0.34)" stroke-width="0.8"/>
+        <text x="55" y="312.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.1" font-weight="500" fill="#d4d4d8">日本語</text>
+      </g>
+      <g opacity="0.76">
+        
+        <g clip-path="url(#fch-dark-fl-1)">
+      <rect x="30.8" y="327.8" width="14.4" height="14.4" fill="#ffffff"/>
+      <rect x="30.8" y="327.8" width="14.4" height="2.06" fill="#b22234"/>
+      <rect x="30.8" y="331.91" width="14.4" height="2.06" fill="#b22234"/>
+      <rect x="30.8" y="336.03" width="14.4" height="2.06" fill="#b22234"/>
+      <rect x="30.8" y="340.14" width="14.4" height="2.06" fill="#b22234"/>
+      <rect x="30.8" y="327.8" width="6.91" height="7.78" fill="#3c3b6e"/>
+      <circle cx="33.10" cy="330.39" r="0.85" fill="#ffffff"/>
+      <circle cx="35.41" cy="330.39" r="0.85" fill="#ffffff"/>
+      <circle cx="34.26" cy="332.70" r="0.85" fill="#ffffff"/></g><circle cx="38" cy="335" r="7.2" fill="none" stroke="rgba(128,128,128,0.34)" stroke-width="0.8"/>
+        <text x="55" y="338.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.1" font-weight="500" fill="#d4d4d8">English</text>
+      </g>
+      <g opacity="1">
+        <rect x="16" y="351" width="182" height="28" rx="8" fill="#29292f" stroke="#484853" stroke-width="1"/>
+           <rect x="18" y="358" width="2.8" height="14" rx="1.4" fill="#fbbf24"/>
+           <text x="188" y="368.5" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="700" fill="#fbbf24">ACTIVE</text>
+        <g clip-path="url(#fch-dark-fl-2)">
+      <rect x="29.4" y="356.4" width="17.2" height="17.2" fill="#de2910"/>
+      <polygon points="34.22,359.50 34.87,361.34 36.83,361.40 35.28,362.59 35.83,364.47 34.22,363.37 32.60,364.47 33.15,362.59 31.60,361.40 33.56,361.34" fill="#ffde00"/>
+      <circle cx="38.343999999999994" cy="360.18399999999997" r="0.77" fill="#ffde00"/>
+      <circle cx="39.376" cy="362.07599999999996" r="0.77" fill="#ffde00"/>
+      <circle cx="39.032" cy="364.14" r="0.77" fill="#ffde00"/>
+      <circle cx="37.656" cy="365.688" r="0.77" fill="#ffde00"/></g><circle cx="38" cy="365" r="8.6" fill="none" stroke="rgba(128,128,128,0.34)" stroke-width="0.8"/>
+        <text x="55" y="368.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11.2" font-weight="700" fill="#f4f4f5">简体中文</text>
+      </g>
+      <g opacity="0.78">
+        
+        <g clip-path="url(#fch-dark-fl-3)">
+      <rect x="30.8" y="387.8" width="14.4" height="14.4" fill="#de2910"/>
+      <g transform="translate(38, 395) scale(0.900) rotate(0)"><path d="M0 0 C-2.2 -1.8 -2.8 -5.4 0.3 -6.8 C2.4 -5.2 2.4 -2.1 0 0 Z" fill="#ffffff"/><circle cx="0.2" cy="-4.0" r="0.55" fill="#de2910"/></g><g transform="translate(38, 395) scale(0.900) rotate(72)"><path d="M0 0 C-2.2 -1.8 -2.8 -5.4 0.3 -6.8 C2.4 -5.2 2.4 -2.1 0 0 Z" fill="#ffffff"/><circle cx="0.2" cy="-4.0" r="0.55" fill="#de2910"/></g><g transform="translate(38, 395) scale(0.900) rotate(144)"><path d="M0 0 C-2.2 -1.8 -2.8 -5.4 0.3 -6.8 C2.4 -5.2 2.4 -2.1 0 0 Z" fill="#ffffff"/><circle cx="0.2" cy="-4.0" r="0.55" fill="#de2910"/></g><g transform="translate(38, 395) scale(0.900) rotate(216)"><path d="M0 0 C-2.2 -1.8 -2.8 -5.4 0.3 -6.8 C2.4 -5.2 2.4 -2.1 0 0 Z" fill="#ffffff"/><circle cx="0.2" cy="-4.0" r="0.55" fill="#de2910"/></g><g transform="translate(38, 395) scale(0.900) rotate(288)"><path d="M0 0 C-2.2 -1.8 -2.8 -5.4 0.3 -6.8 C2.4 -5.2 2.4 -2.1 0 0 Z" fill="#ffffff"/><circle cx="0.2" cy="-4.0" r="0.55" fill="#de2910"/></g>
+      <circle cx="38" cy="395" r="0.72" fill="#de2910"/></g><circle cx="38" cy="395" r="7.2" fill="none" stroke="rgba(128,128,128,0.34)" stroke-width="0.8"/>
+        <text x="55" y="398.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.1" font-weight="500" fill="#d4d4d8">繁體中文</text>
+      </g>
+      <g opacity="0.48">
+        
+        <g clip-path="url(#fch-dark-fl-4)">
+      <rect x="32" y="415" width="12" height="12" fill="#ffffff"/>
+      <path d="M35.36 421 A2.64 2.64 0 0 1 40.64 421 Z" fill="#cd2e3a"/>
+      <path d="M40.64 421 A2.64 2.64 0 0 1 35.36 421 Z" fill="#0047a0"/>
+      <line x1="34.00" y1="419.20" x2="36.40" y2="417.20" stroke="#111827" stroke-width="0.95"/>
+      <line x1="39.60" y1="417.20" x2="42.00" y2="419.20" stroke="#111827" stroke-width="0.95"/></g><circle cx="38" cy="421" r="6" fill="none" stroke="rgba(128,128,128,0.34)" stroke-width="0.8"/>
+        <text x="55" y="424.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.1" font-weight="500" fill="#d4d4d8">한국어</text>
+      </g>
+      <g opacity="0.3">
+        
+        <g clip-path="url(#fch-dark-fl-5)">
+      <rect x="32.6" y="438.6" width="3.60" height="10.8" fill="#0055a4"/>
+      <rect x="36.20" y="438.6" width="3.60" height="10.8" fill="#ffffff"/>
+      <rect x="39.80" y="438.6" width="4.10" height="10.8" fill="#ef4135"/></g><circle cx="38" cy="444" r="5.4" fill="none" stroke="rgba(128,128,128,0.34)" stroke-width="0.8"/>
+        <text x="55" y="447.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.1" font-weight="500" fill="#d4d4d8">Français</text>
+      </g>
+      <g opacity="0.18">
+        
+        <g clip-path="url(#fch-dark-fl-6)">
+      <rect x="33.2" y="458.2" width="9.6" height="3.20" fill="#111827"/>
+      <rect x="33.2" y="461.40" width="9.6" height="3.20" fill="#dd0000"/>
+      <rect x="33.2" y="464.60" width="9.6" height="3.70" fill="#ffce00"/></g><circle cx="38" cy="463" r="4.8" fill="none" stroke="rgba(128,128,128,0.34)" stroke-width="0.8"/>
+        <text x="55" y="466.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.1" font-weight="500" fill="#d4d4d8">Deutsch</text>
+      </g>
+      </g>
+      <rect x="12" y="284" width="190" height="30" fill="url(#fch-dark-wheel-fade-t)"/>
+      <rect x="12" y="442" width="190" height="32" fill="url(#fch-dark-wheel-fade-b)"/>
+    </g>
+
+    <!-- Bottom Account Strip -->
+    <rect x="10" y="484" width="194" height="44" rx="10" fill="#202023" stroke="#2c2c30" stroke-width="1"/>
+    <circle cx="29" cy="506" r="11" fill="#27272b" stroke="#3b3b42" stroke-width="1"/>
+    <text x="29" y="509.8" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="700" fill="#f4f4f5">AC</text>
+    <text x="47" y="502.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.4" font-weight="600" fill="#f4f4f5">dev-workspace</text>
+    <text x="47" y="516.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" fill="#9898a2">PRO · 21 langs ready</text>
+    <rect x="154" y="497" width="42" height="18" rx="9" fill="#2b200a" stroke="#8c6416" stroke-width="0.8"/>
+    <text x="175" y="509" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.5" font-weight="700" fill="#fbbf24">ULTRA</text>
+  </g>
+
+  <!-- Main Right Area: Full-Repo GitHub Community Hub (214 .. 960) -->
+  <g>
+    <!-- Hub Top Bar -->
+    <text x="230" y="58" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="14.5" font-weight="700" fill="#f4f4f5">GitHub Community Hub</text>
+    <rect x="394" y="43.5" width="76" height="19" rx="9.5" fill="#27272b" stroke="#2c2c30" stroke-width="0.8"/>
+    <circle class="fch-dark-live-dot" cx="404" cy="53" r="2.6" fill="#4ade80"/>
+    <text x="436" y="56.4" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="600" fill="#d4d4d8">FULL SYNC</text>
+
+    <!-- Segmented Filter Pill Track (Single Sliding Thumb) -->
+    <rect x="484" y="41" width="352" height="25" rx="8" fill="#1f1f22" stroke="#2c2c30" stroke-width="0.9"/>
+    <rect x="487" y="43.5" width="68" height="20" rx="6" fill="#2f2f35" stroke="#44444d" stroke-width="0.9"/>
+    <text x="521" y="57" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="700" fill="#f4f4f5">All 486</text>
+    <text x="594" y="57" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500" fill="#9898a2">Issues 342</text>
+    <text x="670" y="57" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500" fill="#9898a2">PRs 144</text>
+    <text x="735" y="57" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500" fill="#9898a2">Open</text>
+    <text x="798" y="57" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500" fill="#9898a2">Merged</text>
+
+    <!-- Neutral High-Contrast Native Primary Action Button -->
+    <rect x="846" y="41" width="100" height="25" rx="7.5" fill="#f4f4f5"/>
+    <text x="896" y="57" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" font-weight="700" fill="#181818">+ New Topic</text>
+
+    <!-- Native Welcoming Community Mission Banner -->
+    <rect x="226" y="73" width="720" height="24" rx="7" fill="#1d1d20" stroke="#303036" stroke-width="0.8"/>
+    <circle cx="240" cy="85" r="5" fill="none" stroke="#9898a2" stroke-width="1.2"/>
+    <line x1="240" y1="84.5" x2="240" y2="87.5" stroke="#9898a2" stroke-width="1.2" stroke-linecap="round"/>
+    <circle cx="240" cy="82.5" r="0.8" fill="#9898a2"/>
+    <text x="252" y="88.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.1" fill="#d4d4d8">Discuss any AI workflow right inside Antigravity — share tips, UI polish ideas, feature wishes, or new tool requests directly with GitHub.</text>
+
+    <!-- Dual-Track Speed-Adjustable Live Danmaku Stage -->
+    <rect x="226" y="103" width="720" height="104" rx="10" fill="#131315" stroke="#2c2c30" stroke-width="1"/>
+    <circle class="fch-dark-live-dot" cx="240" cy="116" r="3" fill="#fbbf24"/>
+    <text x="249" y="119.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" font-weight="700" fill="#f4f4f5">Live Danmaku Stream</text>
+    <text x="368" y="119.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.5" fill="#9898a2">Post below or comment on any Issue/PR to scroll live across all clients</text>
+
+    <!-- Speed Control Capsule Group: 0.5x | 1.0x | 1.5x | 2.0x -->
+    <rect x="782" y="108" width="154" height="16.5" rx="8.25" fill="#202023" stroke="#2c2c30" stroke-width="0.8"/>
+    <text x="802" y="119.2" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="600" fill="#9898a2">0.5x</text>
+    <rect x="822" y="109.5" width="36" height="13.5" rx="6.75" fill="#f4f4f5"/>
+    <text x="840" y="119.2" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="700" fill="#181818">1.0x</text>
+    <text x="878" y="119.2" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="600" fill="#9898a2">1.5x</text>
+    <text x="916" y="119.2" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="600" fill="#9898a2">2.0x</text>
+
+    <!-- Scrolling Dual-Track Danmaku Viewport -->
+    <g clip-path="url(#fch-dark-dan-clip)">
+      <g class="fch-dark-dan-t1">
+        <g transform="translate(0, 128)">
+            <rect x="0" y="0" width="209" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#4ade80"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#4ade80">#471</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Sidebar alignment crisp now</text>
+          </g>
+<g transform="translate(221, 128)">
+            <rect x="0" y="0" width="220" height="22" rx="11" fill="#2b220d" stroke="#9b7119" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#fbbf24"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#fbbf24">#161</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">21-flag 3D wheel feels smooth</text>
+          </g>
+<g transform="translate(453, 128)">
+            <rect x="0" y="0" width="205" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#c084fc"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#c084fc">PR #468</text>
+            <text x="67" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Host theme palette sync</text>
+          </g>
+<g transform="translate(670, 128)">
+            <rect x="0" y="0" width="188" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#56d4dd"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#56d4dd">#462</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">WSL2 ledger bridge live</text>
+          </g>
+<g transform="translate(870, 128)">
+            <rect x="0" y="0" width="209" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#4ade80"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#4ade80">#471</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Sidebar alignment crisp now</text>
+          </g>
+<g transform="translate(1091, 128)">
+            <rect x="0" y="0" width="220" height="22" rx="11" fill="#2b220d" stroke="#9b7119" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#fbbf24"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#fbbf24">#161</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">21-flag 3D wheel feels smooth</text>
+          </g>
+<g transform="translate(1323, 128)">
+            <rect x="0" y="0" width="205" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#c084fc"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#c084fc">PR #468</text>
+            <text x="67" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Host theme palette sync</text>
+          </g>
+<g transform="translate(1540, 128)">
+            <rect x="0" y="0" width="188" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#56d4dd"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#56d4dd">#462</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">WSL2 ledger bridge live</text>
+          </g>
+      </g>
+      <g class="fch-dark-dan-t2">
+        <g transform="translate(0, 154)">
+            <rect x="0" y="0" width="220" height="22" rx="11" fill="#2b220d" stroke="#9b7119" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#fbbf24"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#fbbf24">LIVE</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Direct danmaku synced to #161</text>
+          </g>
+<g transform="translate(232, 154)">
+            <rect x="0" y="0" width="215" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#c084fc"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#c084fc">PR #470</text>
+            <text x="67" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">1s title-only quick Issue</text>
+          </g>
+<g transform="translate(459, 154)">
+            <rect x="0" y="0" width="204" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#4ade80"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#4ade80">#466</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Inline GIF &amp; Lightbox zoom</text>
+          </g>
+<g transform="translate(675, 154)">
+            <rect x="0" y="0" width="214" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#56d4dd"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#56d4dd">#455</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Draggable floating quota bar</text>
+          </g>
+<g transform="translate(901, 154)">
+            <rect x="0" y="0" width="220" height="22" rx="11" fill="#2b220d" stroke="#9b7119" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#fbbf24"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#fbbf24">LIVE</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Direct danmaku synced to #161</text>
+          </g>
+<g transform="translate(1133, 154)">
+            <rect x="0" y="0" width="215" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#c084fc"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#c084fc">PR #470</text>
+            <text x="67" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">1s title-only quick Issue</text>
+          </g>
+<g transform="translate(1360, 154)">
+            <rect x="0" y="0" width="204" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#4ade80"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#4ade80">#466</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Inline GIF &amp; Lightbox zoom</text>
+          </g>
+<g transform="translate(1576, 154)">
+            <rect x="0" y="0" width="214" height="22" rx="11" fill="#222226" stroke="#35353c" stroke-width="0.9"/>
+            <circle cx="11" cy="11" r="3" fill="#56d4dd"/>
+            <text x="19" y="14.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.2" font-weight="700" fill="#56d4dd">#455</text>
+            <text x="50" y="14.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.7" font-weight="500" fill="#d4d4d8">Draggable floating quota bar</text>
+          </g>
+      </g>
+      <rect x="226" y="126" width="36" height="52" fill="url(#fch-dark-dan-fade-l)"/>
+      <rect x="910" y="126" width="36" height="52" fill="url(#fch-dark-dan-fade-r)"/>
+    </g>
+
+    <!-- Inline Direct Danmaku Composer Bar -->
+    <rect x="234" y="182" width="628" height="20" rx="6" fill="#141416" stroke="#2c2c30" stroke-width="0.9"/>
+    <text x="244" y="195" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.6" fill="#9898a2">Send a live danmaku straight onto Track 1 (syncs to #161 Community Lounge)...</text>
+    <rect x="868" y="182" width="70" height="20" rx="6" fill="#f4f4f5"/>
+    <text x="903" y="195" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.6" font-weight="700" fill="#181818">Launch</text>
+
+    <!-- Left Thread Column (226 .. 476, width 250) -->
+    <g>
+      <!-- 1-Second Title-Only Quick Issue Bar -->
+      <rect x="226" y="214" width="250" height="44" rx="9" fill="#202023" stroke="#3b3b42" stroke-width="0.95"/>
+      <text x="236" y="227.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="700" fill="#fbbf24">1-SEC TITLE-ONLY QUICK POST</text>
+      <rect x="234" y="232.5" width="184" height="20" rx="5.5" fill="#141416" stroke="#2c2c30" stroke-width="0.8"/>
+      <text x="241" y="245.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.5" fill="#d4d4d8">Type title &amp; Enter</text>
+      <rect class="fch-dark-cursor" x="326" y="237.5" width="1.2" height="10" fill="#f4f4f5"/>
+      <rect x="423" y="232.5" width="46" height="20" rx="5.5" fill="#f4f4f5"/>
+      <text x="446" y="245.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.5" font-weight="700" fill="#181818">Post</text>
+
+      <!-- Thread Card 1 (Active Selected) -->
+      <rect x="226" y="266" width="250" height="60" rx="9" fill="#27272b" stroke="#3b3b42" stroke-width="1.1"/>
+      <rect x="228" y="276" width="2.6" height="40" rx="1.3" fill="#f4f4f5"/>
+      <rect x="238" y="274" width="38" height="15" rx="7.5" fill="#12291d" stroke="#1f5c3a" stroke-width="0.7"/>
+      <text x="257" y="284.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.4" font-weight="700" fill="#4ade80">OPEN</text>
+      <text x="282" y="284.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.4" font-weight="700" fill="#9898a2">#161</text>
+      <text x="466" y="284.5" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" fill="#9898a2">128 replies</text>
+      <text x="238" y="302" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" font-weight="700" fill="#f4f4f5">Community Lounge &amp; Wishlist</text>
+      <text x="238" y="317" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" fill="#9898a2">Pinned hub · Live GIFs &amp; Danmaku</text>
+
+      <!-- Thread Card 2 (Merged PR) -->
+      <rect x="226" y="333" width="250" height="58" rx="9" fill="#202023" stroke="#2c2c30" stroke-width="0.9"/>
+      <rect x="238" y="341" width="52" height="15" rx="7.5" fill="#251738" stroke="#573382" stroke-width="0.7"/>
+      <text x="264" y="351.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.4" font-weight="700" fill="#c084fc">MERGED</text>
+      <text x="296" y="351.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.4" font-weight="700" fill="#9898a2">PR #471</text>
+      <text x="466" y="351.5" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" fill="#9898a2">2h ago</text>
+      <text x="238" y="368.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.4" font-weight="600" fill="#d4d4d8">Fix sidebar icon-label spacing</text>
+      <text x="238" y="382.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" fill="#9898a2">+184 -42 · theme palette sync</text>
+
+      <!-- Thread Card 3 (Open Issue with Media) -->
+      <rect x="226" y="398" width="250" height="58" rx="9" fill="#202023" stroke="#2c2c30" stroke-width="0.9"/>
+      <rect x="238" y="406" width="38" height="15" rx="7.5" fill="#12291d" stroke="#1f5c3a" stroke-width="0.7"/>
+      <text x="257" y="416.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.4" font-weight="700" fill="#4ade80">OPEN</text>
+      <text x="282" y="416.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.4" font-weight="700" fill="#9898a2">#469</text>
+      <text x="466" y="416.5" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" fill="#9898a2">14 replies</text>
+      <text x="238" y="433.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.4" font-weight="600" fill="#d4d4d8">Draggable floating quota widget</text>
+      <text x="238" y="447.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" fill="#9898a2">Includes 2 screenshots &amp; GIF demo</text>
+
+      <!-- Thread Card 4 (Merged PR) -->
+      <rect x="226" y="463" width="250" height="62" rx="9" fill="#202023" stroke="#2c2c30" stroke-width="0.9"/>
+      <rect x="238" y="471" width="52" height="15" rx="7.5" fill="#251738" stroke="#573382" stroke-width="0.7"/>
+      <text x="264" y="481.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.4" font-weight="700" fill="#c084fc">MERGED</text>
+      <text x="296" y="481.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.4" font-weight="700" fill="#9898a2">PR #466</text>
+      <text x="466" y="481.5" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" fill="#9898a2">1d ago</text>
+      <text x="238" y="498.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.4" font-weight="600" fill="#d4d4d8">Full-repo Issues/PRs sync &amp; GFM</text>
+      <text x="238" y="513.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" fill="#9898a2">486 items loaded · instant search</text>
+    </g>
+
+    <!-- Right Thread Detail Pane (486 .. 946, width 460) -->
+    <g>
+      <rect x="486" y="214" width="460" height="311" rx="10" fill="#202023" stroke="#2c2c30" stroke-width="1"/>
+      <text x="500" y="236" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12.6" font-weight="700" fill="#f4f4f5">#161 Community Lounge &amp; Feature Wishlist</text>
+      <rect x="854" y="223" width="78" height="17" rx="8.5" fill="#12291d" stroke="#1f5c3a" stroke-width="0.8"/>
+      <text x="893" y="234.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" font-weight="700" fill="#4ade80">OPEN · 128</text>
+      <line x1="486" y1="248" x2="946" y2="248" stroke="#2c2c30" stroke-width="0.9"/>
+
+      <!-- Comment 1: Native Image / GIF Media Frame + Lightbox + Monochrome Vector Reactions -->
+      <circle cx="508" cy="266" r="8.5" fill="#27272b" stroke="#3b3b42" stroke-width="0.9"/>
+      <text x="508" y="269.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.2" font-weight="700" fill="#f4f4f5">EL</text>
+      <text x="523" y="269" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" font-weight="700" fill="#f4f4f5">@elviscjn-cjn</text>
+      <rect x="598" y="259" width="46" height="14" rx="7" fill="#27272b" stroke="#2c2c30" stroke-width="0.7"/>
+      <text x="621" y="269" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8" font-weight="600" fill="#9898a2">AUTHOR</text>
+      <text x="652" y="269" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" fill="#9898a2">2m ago · #L128</text>
+      <text x="932" y="269" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" fill="#9898a2">Quote reply</text>
+      <text x="500" y="287" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#d4d4d8">Live GIF &amp; screenshots render inline — click any media frame for Lightbox zoom:</text>
+
+      <!-- Wide Cinematic Inline GIF Frame + Companion Screenshot Preview -->
+      <rect x="500" y="295" width="322" height="66" rx="8" fill="#141417" stroke="#3b3b42" stroke-width="0.9"/>
+      <line x1="508" y1="316" x2="814" y2="316" stroke="#232329" stroke-width="0.8"/>
+      <line x1="508" y1="336" x2="814" y2="336" stroke="#232329" stroke-width="0.8"/>
+      <path d="M512 344 Q544 312 578 330 T644 316 T710 334 T774 312 L810 328" fill="none" stroke="url(#fch-dark-gif-wave)" stroke-width="2.1" stroke-linecap="round"/>
+      <path class="fch-dark-gif-scan" d="M512 344 Q544 312 578 330 T644 316 T710 334 T774 312 L810 328" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" opacity="0.75"/>
+      <rect x="508" y="302" width="38" height="15" rx="7.5" fill="#27272b" stroke="#3b3b42" stroke-width="0.7"/>
+      <circle class="fch-dark-live-dot" cx="516" cy="309.5" r="2.2" fill="#4ade80"/>
+      <text x="532" y="312.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.2" font-weight="700" fill="#f4f4f5">GIF</text>
+      <g transform="translate(746, 302)">
+        <rect x="0" y="0" width="68" height="15" rx="7.5" fill="#27272b" stroke="#2c2c30" stroke-width="0.7"/>
+        <circle cx="10" cy="7.2" r="2.8" fill="none" stroke="#d4d4d8" stroke-width="1"/>
+        <line x1="12.2" y1="9.4" x2="14.5" y2="11.7" stroke="#d4d4d8" stroke-width="1" stroke-linecap="round"/>
+        <text x="41" y="10.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="7.8" font-weight="600" fill="#d4d4d8">LIGHTBOX</text>
+      </g>
+
+      <!-- Companion Screenshot Thumbnail Card (Right of GIF Frame) -->
+      <rect x="830" y="295" width="104" height="66" rx="8" fill="#141417" stroke="#2c2c30" stroke-width="0.9"/>
+      <rect x="838" y="304" width="88" height="32" rx="4" fill="#27272b" stroke="#2c2c30" stroke-width="0.7"/>
+      <path d="M846 330 L862 316 L876 326 L892 312 L918 330" fill="none" stroke="#56d4dd" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="854" cy="312" r="2.4" fill="#fbbf24"/>
+      <text x="882" y="352" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8" font-weight="600" fill="#9898a2">PNG · 2x ZOOM</text>
+
+      <!-- Monochrome Vector Reactions Row (Zero Color Emoji) -->
+      <g transform="translate(500, 368)">
+        <rect x="0" y="0" width="46" height="18" rx="9" fill="#27272b" stroke="#3b3b42" stroke-width="0.8"/>
+        <path d="M11 11 V8 L13.5 5.5 C14.2 5.5 14.5 6.3 14.2 7.5 H16.5 C17.1 7.5 17.5 8 17.3 8.6 L16.6 11.4 C16.4 12 16 12.3 15.3 12.3 H11 Z M8.5 8 H10.2 V12.3 H8.5 Z" fill="none" stroke="#d4d4d8" stroke-width="0.95" stroke-linejoin="round"/>
+        <text x="31" y="12.2" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" font-weight="700" fill="#f4f4f5">24</text>
+
+        <rect x="52" y="0" width="46" height="18" rx="9" fill="#27272b" stroke="#2c2c30" stroke-width="0.8"/>
+        <path d="M64 12.3 C64 12.3 60 9.8 60 7.4 C60 6.2 61 5.4 62 5.4 C62.9 5.4 63.6 5.9 64 6.6 C64.4 5.9 65.1 5.4 66 5.4 C67 5.4 68 6.2 68 7.4 C68 9.8 64 12.3 64 12.3 Z" fill="none" stroke="#d4d4d8" stroke-width="0.95" stroke-linejoin="round"/>
+        <text x="83" y="12.2" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" font-weight="600" fill="#d4d4d8">18</text>
+
+        <rect x="104" y="0" width="46" height="18" rx="9" fill="#2b200a" stroke="#8c6416" stroke-width="0.8"/>
+        <polygon points="116.00,4.90 117.06,7.54 119.90,7.73 117.71,9.56 118.41,12.32 116.00,10.80 113.59,12.32 114.29,9.56 112.10,7.73 114.94,7.54" fill="#fbbf24"/>
+        <text x="135" y="12.2" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" font-weight="700" fill="#fbbf24">11</text>
+
+        <rect x="156" y="0" width="44" height="18" rx="9" fill="#27272b" stroke="#2c2c30" stroke-width="0.8"/>
+        <ellipse cx="168" cy="9" rx="4.2" ry="2.6" fill="none" stroke="#d4d4d8" stroke-width="0.95"/>
+        <circle cx="168" cy="9" r="1.2" fill="#d4d4d8"/>
+        <text x="186" y="12.2" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.8" font-weight="600" fill="#d4d4d8">6</text>
+      </g>
+
+      <!-- Comment 2: Quote Reply + Inline Code (Cleanly left of Floating Quota Bar) -->
+      <line x1="500" y1="395" x2="672" y2="395" stroke="#2c2c30" stroke-width="0.8"/>
+      <rect x="500" y="403" width="2.4" height="22" rx="1.2" fill="#52525b"/>
+      <text x="509" y="413" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.4" fill="#9898a2">@dev: 1-sec title-only posting works</text>
+      <text x="509" y="425.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.6" fill="#d4d4d8">Verified via</text>
+      <rect x="564" y="415.5" width="90" height="14" rx="4" fill="#27272c"/>
+      <text x="609" y="425.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.4" fill="#f4f4f5">cli.js status</text>
+
+      <!-- Bottom GitHub-Style Write / Preview Markdown Composer -->
+      <rect x="498" y="440" width="180" height="76" rx="8" fill="#141416" stroke="#2c2c30" stroke-width="0.9"/>
+      <text x="508" y="454.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="700" fill="#f4f4f5">Write</text>
+      <line x1="506" y1="458.5" x2="533" y2="458.5" stroke="#f4f4f5" stroke-width="1.4"/>
+      <text x="544" y="454.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" fill="#9898a2">Preview</text>
+      <text x="602" y="454.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" font-weight="700" fill="#9898a2">B  I  &lt;&gt;  Img</text>
+      <line x1="498" y1="461" x2="678" y2="461" stroke="#2c2c30" stroke-width="0.8"/>
+      <text x="508" y="476.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" fill="#9898a2">Markdown, quote or GIF URL...</text>
+      <rect x="614" y="491" width="56" height="19" rx="5.5" fill="#f4f4f5"/>
+      <text x="642" y="503.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="700" fill="#181818">Reply</text>
+    </g>
+
+    <!-- Floating Draggable Independent Quota Bar Overlay (Bottom-Right Showcase) -->
+    <g class="fch-dark-float-card" filter="url(#fch-dark-float-shadow)">
+      <rect x="688" y="408" width="250" height="112" rx="12" fill="#1c1c20" stroke="#4c4c58" stroke-width="1.2"/>
+      <g fill="#9898a2">
+        <circle cx="701" cy="422" r="1.2"/><circle cx="705" cy="422" r="1.2"/>
+        <circle cx="701" cy="426" r="1.2"/><circle cx="705" cy="426" r="1.2"/>
+        <circle cx="701" cy="430" r="1.2"/><circle cx="705" cy="430" r="1.2"/>
+      </g>
+      <text x="714" y="429" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" font-weight="700" fill="#f4f4f5">Floating Quota Bar</text>
+      <rect x="866" y="417" width="60" height="16" rx="8" fill="#2b200a" stroke="#8c6416" stroke-width="0.8"/>
+      <text x="896" y="428" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.2" font-weight="700" fill="#fbbf24">DRAGGABLE</text>
+      <line x1="698" y1="439" x2="928" y2="439" stroke="#2c2c30" stroke-width="0.8"/>
+
+      <!-- 5H Pool Bar -->
+      <text x="702" y="454" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="700" fill="#d4d4d8">5H Pool</text>
+      <text x="926" y="454" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="700" fill="#4ade80">82% · 3h 18m</text>
+      <rect x="702" y="459" width="224" height="6" rx="3" fill="#27272b"/>
+      <rect x="702" y="459" width="184" height="6" rx="3" fill="url(#fch-dark-q5h)"/>
+
+      <!-- 7D Pool Bar -->
+      <text x="702" y="480" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="700" fill="#d4d4d8">7D Pool</text>
+      <text x="926" y="480" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9" font-weight="700" fill="#fbbf24">91% · Healthy</text>
+      <rect x="702" y="485" width="224" height="6" rx="3" fill="#27272b"/>
+      <rect x="702" y="485" width="204" height="6" rx="3" fill="url(#fch-dark-q7d)"/>
+
+      <!-- Bottom Status Line -->
+      <circle class="fch-dark-live-dot" cx="706" cy="507" r="2.6" fill="#56d4dd"/>
+      <text x="714" y="510" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="8.6" fill="#9898a2">Detached overlay · Snap &amp; drag anywhere</text>
+    </g>
+  </g>
+</svg>
