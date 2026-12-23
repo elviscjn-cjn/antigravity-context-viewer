@@ -160,8 +160,6 @@
         color: #83868a !important;
         cursor: pointer;
         flex-shrink: 0;
-        transform: translate3d(0, 0, 0) scale(1);
-        backface-visibility: hidden;
         transition:
           transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
           opacity 140ms ease,
@@ -170,7 +168,6 @@
           box-shadow 140ms ease;
       }
       button[${QUICK_PIN_ATTR}="true"] svg {
-        transform: translate3d(0, 0, 0);
         transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       button[${QUICK_PIN_ATTR}="true"]:hover,
@@ -179,10 +176,11 @@
         background-color: rgba(128, 128, 128, 0.14);
       }
       button[${QUICK_PIN_ATTR}="true"]:active {
-        transform: translate3d(0, 0, 0) scale(0.88);
+        transform: scale(0.88);
       }
-      button[${QUICK_PIN_ATTR}="true"][data-pinned-state="true"] svg {
-        transform: translate3d(0, 0, 0) scale(1.04);
+      ${ROW_SELECTOR}:hover button[${QUICK_PIN_ATTR}="true"][data-pinned-state="true"] svg,
+      ${ROW_SELECTOR}:focus-within button[${QUICK_PIN_ATTR}="true"][data-pinned-state="true"] svg {
+        transform: scale(1.04);
       }
       button[${QUICK_PIN_ATTR}="true"]:focus-visible {
         outline: 2px solid var(--ring, #60a5fa);

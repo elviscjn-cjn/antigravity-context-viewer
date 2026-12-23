@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.6 (2026-12-23)</b> · Fixed Community Hub Issue/PR creation flicker and <code>#161</code> reset race via backend snapshot write-through, <code>60s</code> incremental since lookback, 3-minute client pin pool, automatic filter release &amp; instant reply autofocus, alongside v1.1.5 0ms HD Lightbox <code>thumbHdStore</code> (#495/#496) &amp; v1.1.4 unified host theme engine (#449/#454/#463) · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.7 (2026-12-23)</b> · Fixed cold-boot dual CloudCode proxy hijack &amp; Hub <code>antigravity-unified-session</code> sync, eliminated pinned sidebar scroll ghosting under full-window dynamic backgrounds (#500), and merged PR #502 (#501) for authoritative Composer draft project scopes &amp; Turn-1 send race protection · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

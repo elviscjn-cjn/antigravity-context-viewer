@@ -117,6 +117,14 @@
   const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
   const SEND_PENDING_WINDOW_MS = 6000;
   const SEND_PENDING_CHECK_DELAYS_MS = Object.freeze([160, 600, 1800]);
+  const IN_FLIGHT_NEW_CHAT_WINDOW_MS = 8000;
+  const IN_FLIGHT_NEW_CHAT_CHECK_DELAYS_MS = Object.freeze([30, 120, 350, 900, 2200, 5000, IN_FLIGHT_NEW_CHAT_WINDOW_MS + 50]);
+  const FIRST_TURN_RECONCILE_WINDOW_MS = 15000;
+  const FIRST_TURN_RECONCILE_DELAYS_MS = Object.freeze([250, 800, 2000, 4500, 8000, 12000, FIRST_TURN_RECONCILE_WINDOW_MS + 50]);
+  const SCOPE_PENDING_FALLBACK_MS = 1600;
+  const SCOPE_ALIGN_CHECK_DELAYS_MS = Object.freeze([0, 30, 100, 260, 650, 1200, SCOPE_PENDING_FALLBACK_MS + 50]);
+  const RECENT_SUBMIT_FINGERPRINT_TTL_MS = 10 * 60 * 1000;
+  const RECENT_SUBMIT_FINGERPRINT_MAX = 64;
   const HOST_NATIVE_MAX_FILE_BYTES = 20 * 1024 * 1024;
   const HOST_NATIVE_DECIMAL_MAX_FILE_BYTES = 20 * 1000 * 1000;
   const FILE_ACCEPT_WAIT_MS = 380;
@@ -126,6 +134,29 @@
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const SEARCH_LABEL_RE = /search|\u641c\u7d22|\u641c\u5c0b|\u67e5\u627e/i;
+  const SEND_BTN_WHITELIST_TESTIDS = new Set([
+    'send-button',
+    'chat-composer-send',
+    'chat-composer-stop-and-send'
+  ]);
+  const STOP_OR_CANCEL_ONLY_RE = /\b(?:stop|cancel|abort)\b|\u505c\u6b62|\u53d6\u6d88/i;
+  const HAS_SEND_WORD_RE = /\b(?:send|submit)\b|\u53d1\u9001|\u767c\u9001|\u63d0\u4ea4/i;
+  const NON_REAL_PROJECT_KEYS = new Set([
+    'outside-of-project',
+    'standalone',
+    'magic-workspace',
+    'magicworkspace',
+    'none',
+    'default'
+  ]);
+  const GENERIC_PROJECT_TRIGGER_LABEL_RE = /^(?:select project|choose project|no project|project|standalone|none|default|\u9009\u62e9\u9879\u76ee|\u9078\u64c7\u5c08\u6848|\u4e0d\u4f7f\u7528\u9879\u76ee|\u4e0d\u4f7f\u7528\u5c08\u6848|\u65e0\u9879\u76ee|\u7121\u5c08\u6848)$/i;
+  const USER_MSG_BUBBLE_SELECTOR = '[data-testid="user-message"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], [data-testid="user-message-content"], [data-message-author-role="user"], [data-bubble-side="user"]';
+  const EXPLICIT_CONVERSATION_NAV_SELECTOR = 'a[href], [data-cascade-id], [data-session-id], [data-testid="new-conversation-button"]';
+  const SIDEBAR_NON_NAV_CONTROL_SELECTOR = '[data-testid="project-header"], [data-project-card], [data-project-label], [aria-expanded], [aria-haspopup]';
+  const CONVERSATION_NAV_TARGET_SELECTOR = '[role="link"], .left-nav-item, [data-testid*="conversation-item"], [data-testid*="session-item"], [data-testid*="history-item"]';
+  const SIDEBAR_SESSION_LIST_SELECTOR = '[data-sidebar-section-drop-id], [data-testid="conversation-list-sidebar"], [data-testid*="conversation-list"]';
+  const SIDEBAR_INTERACTIVE_ROW_SELECTOR = 'button, a, [role="button"], [role="listitem"], [role="treeitem"], [role="option"], .left-nav-item, .cursor-pointer';
+  const SIDEBAR_UTILITY_CONTROL_RE = /\b(?:filter|search|menu|more|sort|collapse|expand|toggle|pin|unpin|rename|delete|archive|settings?|options?|actions?|close)\b|\u641c\u7d22|\u641c\u5c0b|\u7b5b\u9009|\u7be9\u9078|\u8fc7\u6ee4|\u904e\u6ffe|\u83dc\u5355|\u9078\u55ae|\u66f4\u591a|\u6392\u5e8f|\u6298\u53e0|\u5c55\u5f00|\u5c55\u958b|\u6536\u8d77|\u8bbe\u7f6e|\u8a2d\u5b9a/i;
   const SEND_BTN_EXCLUDE_RE = /\b(?:stop|cancel|abort|attach|upload|add\s+file|mic|voice|dictat|record|audio|close|remove|delete|clear|discard|edit|copy|retry|regenerate)\b|\u505c\u6b62|\u53d6\u6d88|\u9644\u4ef6|\u4e0a\u4f20|\u4e0a\u50b3|\u8bed\u97f3|\u8a9e\u97f3|\u9ea6\u514b\u98ce|\u9ea5\u514b\u98a8|\u5f55\u97f3|\u9304\u97f3|\u5220\u9664|\u522a\u9664|\u6e05\u7a7a|\u4e22\u5f03|\u6368\u68c4|\u5173\u95ed|\u95dc\u9589/i;
   const SEND_BTN_LABEL_RE = /^(?:send(?:\s+(?:message|prompt|chat|now))?(?:\s*\([^)]{0,24}\))?|submit(?:\s+(?:message|prompt))?(?:\s*\([^)]{0,24}\))?|\u53d1\u9001(?:\u6d88\u606f|\u63d0\u793a\u8bcd)?(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?|\u767c\u9001(?:\u8a0a\u606f|\u6d88\u606f)?(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?|\u63d0\u4ea4(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?)$/i;
   const TOOL_CARD_TESTID_RE = /(?:ask[-_]?question|question[-_]?card|multi[-_]?choice|choice[-_]?card|poll|quiz|approval|permission|tool[-_]?card|tool[-_]?call|tool[-_]?use|mcp[-_]?tool)/i;
@@ -326,6 +357,348 @@
       if (value) return value;
     }
     return '';
+  }
+
+  function isNonRealProjectId(val) {
+    const s = String(val || '').trim().toLowerCase();
+    return !s || NON_REAL_PROJECT_KEYS.has(s);
+  }
+
+  function unwrapSearchParamString(raw) {
+    if (raw == null || typeof raw !== 'string') return '';
+    let val = raw.trim();
+    for (let i = 0; i < 2; i++) {
+      if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
+        try {
+          const parsed = JSON.parse(val);
+          if (typeof parsed === 'string') {
+            val = parsed.trim();
+            continue;
+          }
+        } catch {
+          break;
+        }
+      }
+      break;
+    }
+    return val;
+  }
+
+  function normalizeRouteProjectSentinel(raw) {
+    const val = unwrapSearchParamString(raw);
+    if (!val) return '';
+    const lower = val.toLowerCase();
+    if (lower === 'standalone' || lower === 'outside-of-project') return 'outside-of-project';
+    if (lower === 'magicworkspace' || lower === 'magic-workspace') return 'magic-workspace';
+    if (lower === 'none') return 'none';
+    return val;
+  }
+
+  function extractProjectFromSearch(searchSource) {
+    if (searchSource == null) return '';
+    if (typeof searchSource === 'string') {
+      const str = searchSource.trim();
+      if (!str) return '';
+      try {
+        const params = new URLSearchParams(str.startsWith('?') ? str.slice(1) : str);
+        const proj = normalizeRouteProjectSentinel(params.get('project'));
+        if (proj) return proj;
+        const sec = normalizeRouteProjectSentinel(params.get('section'));
+        if (sec) return sec;
+      } catch { }
+      return '';
+    }
+    if (typeof searchSource === 'object') {
+      const proj = normalizeRouteProjectSentinel(searchSource.project);
+      if (proj) return proj;
+      const sec = normalizeRouteProjectSentinel(searchSource.section);
+      if (sec) return sec;
+    }
+    return '';
+  }
+
+  function readProjectFromRouterLoc(loc) {
+    if (!loc || typeof loc !== 'object') return '';
+    if (loc.search !== undefined && loc.search !== null) {
+      const fromSearch = extractProjectFromSearch(loc.search);
+      if (fromSearch) return fromSearch;
+    }
+    if (typeof loc.searchStr === 'string' && loc.searchStr) {
+      const fromStr = extractProjectFromSearch(loc.searchStr);
+      if (fromStr) return fromStr;
+    }
+    if (typeof loc.href === 'string' && loc.href.includes('?')) {
+      const qIdx = loc.href.indexOf('?');
+      const hashIdx = loc.href.indexOf('#', qIdx);
+      const qs = hashIdx >= 0 ? loc.href.slice(qIdx, hashIdx) : loc.href.slice(qIdx);
+      const fromHref = extractProjectFromSearch(qs);
+      if (fromHref) return fromHref;
+    }
+    return '';
+  }
+
+  function isConversationRouterPathname(pathname) {
+    const p = String(pathname || '').trim();
+    return /^\/c\/[^/?#]+/i.test(p);
+  }
+
+  function getLiveRouterLocation(win) {
+    try {
+      const router = win?.__TSR_ROUTER__;
+      if (!router || typeof router !== 'object') return null;
+      const st = (router.state && typeof router.state === 'object') ? router.state : null;
+      const candidates = [
+        router.pendingBuiltLocation,
+        st?.pendingBuiltLocation,
+        st?.pendingLocation,
+        st?.location,
+        st?.resolvedLocation
+      ];
+      for (const loc of candidates) {
+        if (loc && typeof loc === 'object') return loc;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function getLiveRouterSearchString(routerLoc, fallbackSearch = '') {
+    if (!routerLoc || typeof routerLoc !== 'object') return String(fallbackSearch || '');
+    if (typeof routerLoc.searchStr === 'string') return routerLoc.searchStr;
+    if (routerLoc.search && typeof routerLoc.search === 'object') {
+      try {
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(routerLoc.search)) {
+          if (v === undefined || v === null) continue;
+          params.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+        }
+        const serialized = params.toString();
+        return serialized ? `?${serialized}` : '';
+      } catch {
+        return '';
+      }
+    }
+    if (typeof routerLoc.search === 'string') {
+      const s = routerLoc.search.trim();
+      return s ? (s.startsWith('?') ? s : `?${s}`) : '';
+    }
+    if (typeof routerLoc.href === 'string') {
+      const qIdx = routerLoc.href.indexOf('?');
+      if (qIdx < 0) return '';
+      const hashIdx = routerLoc.href.indexOf('#', qIdx);
+      return hashIdx >= 0 ? routerLoc.href.slice(qIdx, hashIdx) : routerLoc.href.slice(qIdx);
+    }
+    return String(fallbackSearch || '');
+  }
+
+  function readLiveRouterHomeProject(win) {
+    try {
+      const router = win?.__TSR_ROUTER__;
+      if (!router || typeof router !== 'object') return { hasRouterHomeState: false, project: '' };
+      const st = (router.state && typeof router.state === 'object') ? router.state : null;
+      const candidates = [
+        router.pendingBuiltLocation,
+        st?.pendingBuiltLocation,
+        st?.pendingLocation,
+        st?.location,
+        st?.resolvedLocation
+      ].filter((loc) => loc && typeof loc === 'object');
+      for (const loc of candidates) {
+        const proj = readProjectFromRouterLoc(loc);
+        if (proj) return { hasRouterHomeState: true, project: proj };
+        const hasSearchField = loc.search !== undefined || typeof loc.searchStr === 'string' || typeof loc.href === 'string';
+        if (hasSearchField && !isConversationRouterPathname(loc.pathname)) {
+          return { hasRouterHomeState: true, project: '' };
+        }
+      }
+    } catch { }
+    return { hasRouterHomeState: false, project: '' };
+  }
+
+  function findProjectSelectorTrigger(doc, editorEl) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    const scopeRoots = [];
+    const pane = editorEl?.closest?.('[data-pane-id], .agy-home');
+    if (pane) scopeRoots.push(pane);
+    scopeRoots.push(doc);
+    for (const root of scopeRoots) {
+      let nodes = [];
+      try {
+        nodes = Array.from(root.querySelectorAll?.('[data-testid="project-selector-trigger"]') || []);
+      } catch { nodes = []; }
+      if (!nodes.length) continue;
+      const connected = nodes.filter((n) => n && n.isConnected !== false);
+      if (!connected.length) continue;
+      const visibleWithAttr = connected.filter((n) => n.getAttribute?.('data-project-selection') != null && isVisibleComposerNode(n));
+      if (visibleWithAttr.length) return visibleWithAttr[0];
+      const withAttr = connected.filter((n) => n.getAttribute?.('data-project-selection') != null);
+      if (withAttr.length) return withAttr[0];
+      const visible = connected.filter((n) => isVisibleComposerNode(n));
+      if (visible.length) return visible[0];
+    }
+    return null;
+  }
+
+  function readTriggerExplicitProjectId(trigger) {
+    if (!trigger) return '';
+    for (const attr of ['data-project-id', 'data-workspace-id', 'data-pseudo-project', 'data-workspace-path', 'data-project-path', 'data-workspace-uri']) {
+      const val = unwrapSearchParamString(trigger.getAttribute?.(attr));
+      if (val) return val;
+    }
+    return editorProjectId(trigger);
+  }
+
+  function readTriggerDisplayLabel(trigger) {
+    if (!trigger) return '';
+    try {
+      const trunc = trigger.querySelector?.('.truncate');
+      const txt = String(trunc?.textContent || trigger.textContent || '').trim();
+      if (txt) return txt;
+      const aria = String(trigger.getAttribute?.('aria-label') || '').trim();
+      if (aria) return aria;
+    } catch { }
+    return '';
+  }
+
+  function readProjectTriggerSelection(trigger) {
+    if (!trigger) return '';
+    const own = String(trigger.getAttribute?.('data-project-selection') || '').trim();
+    if (own) return own;
+    try {
+      const child = trigger.querySelector?.('[data-project-selection]');
+      const childVal = String(child?.getAttribute?.('data-project-selection') || '').trim();
+      if (childVal) return childVal;
+      const ancestor = trigger.closest?.('[data-project-selection]');
+      const ancVal = String(ancestor?.getAttribute?.('data-project-selection') || '').trim();
+      if (ancVal) return ancVal;
+    } catch { }
+    return '';
+  }
+
+  function readTriggerFallbackProjectLabel(trigger) {
+    const label = readTriggerDisplayLabel(trigger).replace(/\s+/g, ' ').trim();
+    if (!label || label.length > 120) return '';
+    if (GENERIC_PROJECT_TRIGGER_LABEL_RE.test(label)) return '';
+    return label;
+  }
+
+  /**
+   * Single authoritative new-conversation project scope resolution (L1):
+   * 1. Home DOM [data-testid="project-selector-trigger"][data-project-selection]
+   * 2. Live TanStack Router window.__TSR_ROUTER__ (router.pendingBuiltLocation -> state.pendingBuiltLocation -> location, section alias, JSON unwrap)
+   * 3. Standard window.location.search fallback (section alias, JSON unwrap)
+   * Cross-frame transition gate: when DOM says data-project-selection="project" while Router/URL still
+   * holds outside-of-project or empty, mark pending: true instead of polluting outside-of-project.
+   */
+  function resolveHomeProjectScope(ctx = {}) {
+    const doc = ctx.document || (typeof document !== 'undefined' ? document : null);
+    const win = ctx.window || (typeof window !== 'undefined' ? window : null);
+    const editorEl = ctx.editorEl || null;
+
+    const routerRes = readLiveRouterHomeProject(win);
+    const urlProject = extractProjectFromSearch(String(win?.location?.search || ''));
+    const routeProject = routerRes.hasRouterHomeState ? routerRes.project : urlProject;
+    const explicitEditorProject = editorProjectId(editorEl);
+    const trigger = findProjectSelectorTrigger(doc, editorEl);
+    const rawSelection = readProjectTriggerSelection(trigger);
+    const selection = rawSelection.toLowerCase();
+
+    if (selection === 'standalone') {
+      return { projectId: 'outside-of-project', pending: false, source: 'dom:standalone' };
+    }
+    if (selection === 'magicworkspace' || selection === 'magic-workspace') {
+      return { projectId: 'magic-workspace', pending: false, source: 'dom:magicWorkspace' };
+    }
+    if (selection === 'none') {
+      return { projectId: 'none', pending: false, source: 'dom:none' };
+    }
+    if (selection === 'pseudoproject' || selection === 'pseudo-project') {
+      const explicitPseudo = readTriggerExplicitProjectId(trigger) || explicitEditorProject;
+      const candidate = (!isNonRealProjectId(explicitPseudo) ? explicitPseudo : '')
+        || (!isNonRealProjectId(routeProject) ? routeProject : '')
+        || readTriggerDisplayLabel(trigger);
+      const safePseudo = candidate
+        ? (/^[a-zA-Z0-9._@-]{1,80}$/.test(candidate) && !candidate.includes('..') ? `pseudo-${candidate}` : `pseudo:${candidate}`)
+        : 'pseudo-project';
+      return { projectId: safePseudo, pending: false, source: 'dom:pseudoProject' };
+    }
+    if (selection === 'project') {
+      const explicitTrig = readTriggerExplicitProjectId(trigger);
+      const realProject = (!isNonRealProjectId(explicitEditorProject) ? explicitEditorProject : '')
+        || (!isNonRealProjectId(explicitTrig) ? explicitTrig : '')
+        || (!isNonRealProjectId(routeProject) ? routeProject : '')
+        || (!routerRes.hasRouterHomeState && !isNonRealProjectId(urlProject) ? urlProject : '');
+      if (realProject) {
+        return { projectId: realProject, pending: false, source: 'dom:project' };
+      }
+      const conflictWithNonProject = Boolean(
+        (routeProject && isNonRealProjectId(routeProject))
+        || (!routerRes.hasRouterHomeState && urlProject && isNonRealProjectId(urlProject))
+      );
+      return {
+        projectId: '',
+        pending: true,
+        source: 'dom:project-pending',
+        reason: 'project_selection_unsettled',
+        conflictWithNonProject,
+        fallbackLabel: readTriggerFallbackProjectLabel(trigger)
+      };
+    }
+
+    if (explicitEditorProject) {
+      return { projectId: explicitEditorProject, pending: false, source: 'dom:editor-attr' };
+    }
+    if (routeProject) {
+      return { projectId: routeProject, pending: false, source: routerRes.hasRouterHomeState ? 'router:search' : 'url:search' };
+    }
+    return { projectId: 'default', pending: false, source: 'fallback:default' };
+  }
+
+  function normalizePromptForMatch(rawText) {
+    return String(rawText || '')
+      .replace(/\u200B/g, '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function hashPromptFingerprint(rawText) {
+    const norm = normalizePromptForMatch(rawText);
+    if (!norm) return '';
+    let hash = 0xcbf29ce484222325n;
+    for (let i = 0; i < norm.length; i++) {
+      hash = BigInt.asUintN(64, (hash ^ BigInt(norm.charCodeAt(i))) * 0x100000001b3n);
+    }
+    return `${norm.length}:${hash.toString(16)}`;
+  }
+
+  function matchesFirstUserMessage(draftText, candidateText, previewOpts = false) {
+    const draftNorm = normalizePromptForMatch(draftText);
+    const candNorm = normalizePromptForMatch(candidateText);
+    if (!draftNorm || !candNorm) return false;
+    if (draftNorm === candNorm) return true;
+    const isPreview = typeof previewOpts === 'object' && previewOpts !== null
+      ? Boolean(previewOpts.isPreview)
+      : Boolean(previewOpts);
+    const maxLen = typeof previewOpts === 'object' && previewOpts !== null && Number.isFinite(Number(previewOpts.maxLen))
+      ? Number(previewOpts.maxLen)
+      : 0;
+    const hasEllipsis = /(?:\.\.\.|\u2026)+$/.test(candNorm);
+    if (hasEllipsis) {
+      const prefix = candNorm.replace(/(?:\.\.\.|\u2026)+$/, '').trim();
+      if (!prefix) return false;
+      if (prefix === draftNorm) return true;
+      if (prefix.length >= 16 && draftNorm.startsWith(prefix)) return true;
+      return false;
+    }
+    if (isPreview) {
+      // Un-ellipsized previews (e.g. sanitizeTurnPreviewText(..., 120)) can only be truncated prefixes
+      // when they actually hit their length cap; short complete history messages must match exactly.
+      const minTruncatedPrefixLen = maxLen > 0 ? Math.max(16, maxLen - 6) : 48;
+      if (candNorm.length >= minTruncatedPrefixLen && draftNorm.startsWith(candNorm)) return true;
+    }
+    return false;
   }
 
   function formatRelativeAge(updatedAt, nowMs, copy) {
@@ -1045,6 +1418,8 @@
 
     let activeScopeKey = '';
     let activeEditor = null;
+    let scopePending = false;
+    let scopePendingSince = 0;
     let recoverySettledScope = '';
     let isComposing = false;
     let pendingTimer = null;
@@ -1052,6 +1427,15 @@
     let editorSampleTimer = null;
     let pendingSend = null;
     const pendingSendTimers = new Set();
+    let inFlightNewChatSend = null;
+    const inFlightSendTimers = new Set();
+    let inFlightSendObserver = null;
+    const scopeAlignmentTimers = new Set();
+    let projectSelectorObserver = null;
+    let projectSelectorObservedRoot = null;
+    const firstTurnReconciles = new Map();
+    const recentlySubmittedFingerprints = new Map();
+    let recentUuidReturnToHome = null;
     let lastKnownMessageCount = null;
     let bannerHost = null;
     let activeBannerWrap = null;
@@ -1319,10 +1703,15 @@
         activeDraftObservedEditor = editorEl;
         activeDraftObservedScope = scopeKey;
         activeDraftObserver = new Observer(() => {
-          if (!enabled || disposed || !started || isRestoring || isComposing || isProgrammaticSubmitNow()) return;
+          if (!enabled || disposed || !started || isRestoring || isComposing || scopePending || isProgrammaticSubmitNow()) return;
           if (editorEl.isConnected === false || editorEl !== activeEditor) return;
           const liveScope = resolveCurrentScopeKey(editorEl);
-          if (liveScope !== scopeKey || activeScopeKey !== scopeKey) return;
+          if (!liveScope || liveScope !== scopeKey || activeScopeKey !== scopeKey) {
+            if (pendingSend && pendingSend.scopeKey === scopeKey && scopeKey.startsWith('draft:new:')) {
+              syncScope();
+            }
+            return;
+          }
           const text = readEditorText(editorEl);
           if (isProgrammaticResidue(text)) return;
           if (!text.trim() && !hasNativeFiles(editorEl)) {
@@ -1374,23 +1763,535 @@
       } catch { }
     }
 
-    function resolveCurrentScopeKey(editorEl = findMainComposerEditor(doc)) {
+    function applyScopePendingFallback(rawState) {
+      if (!rawState || !rawState.pending) return rawState;
+      if (scopePendingSince > 0 && (nowFn() - scopePendingSince) >= SCOPE_PENDING_FALLBACK_MS) {
+        if (rawState.fallbackLabel) {
+          return {
+            scopeKey: normalizeScopeKey('', `project-label:${rawState.fallbackLabel}`),
+            pending: false,
+            settledByFallback: true
+          };
+        }
+        return {
+          scopeKey: normalizeScopeKey('', 'project-unscoped'),
+          pending: false,
+          settledByFallback: true
+        };
+      }
+      return rawState;
+    }
+
+    function resolveScopeState(editorEl = findMainComposerEditor(doc)) {
       let rawScope = '';
       if (typeof options.getScopeKey === 'function') {
         // An empty result explicitly selects a new conversation in this pane.
         try { rawScope = String(options.getScopeKey(editorEl) || '').trim(); } catch { }
       } else {
         try {
-          const pathname = String(win?.location?.pathname || '');
+          const routerLoc = getLiveRouterLocation(win);
+          const pathname = String(
+            (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
+              ? routerLoc.pathname
+              : (win?.location?.pathname || '')
+          );
           const m = pathname.match(/\/c\/([^/?#+]+)/i);
           if (m) rawScope = decodeURIComponent(m[1]);
         } catch { }
       }
-      let projectId = editorProjectId(editorEl);
-      if (!projectId && typeof options.getProjectId === 'function') {
-        try { projectId = String(options.getProjectId(editorEl) || '').trim() || 'default'; } catch { }
+      const strictScope = normalizeStrictScopeKey(rawScope);
+      if (strictScope && strictScope !== 'default') {
+        return { scopeKey: strictScope, pending: false };
       }
-      return normalizeScopeKey(rawScope, projectId);
+      if (typeof options.resolveProjectScope === 'function') {
+        try {
+          const res = options.resolveProjectScope(editorEl);
+          if (res && typeof res === 'object') {
+            if (res.pending) {
+              return applyScopePendingFallback({
+                scopeKey: '',
+                pending: true,
+                conflictWithNonProject: Boolean(res.conflictWithNonProject),
+                fallbackLabel: String(res.fallbackLabel || '').trim()
+              });
+            }
+            const pid = String(res.projectId || '').trim() || 'default';
+            return { scopeKey: normalizeScopeKey('', pid), pending: false };
+          }
+        } catch { }
+      }
+      if (typeof options.getProjectId === 'function') {
+        const explicitAttr = editorProjectId(editorEl);
+        if (explicitAttr) return { scopeKey: normalizeScopeKey('', explicitAttr), pending: false };
+        try {
+          const res = options.getProjectId(editorEl);
+          if (res && typeof res === 'object') {
+            if (res.pending) {
+              return applyScopePendingFallback({
+                scopeKey: '',
+                pending: true,
+                conflictWithNonProject: Boolean(res.conflictWithNonProject),
+                fallbackLabel: String(res.fallbackLabel || '').trim()
+              });
+            }
+            const pid = String(res.projectId || '').trim() || 'default';
+            return { scopeKey: normalizeScopeKey('', pid), pending: false };
+          }
+          const pid = String(res || '').trim() || 'default';
+          return { scopeKey: normalizeScopeKey('', pid), pending: false };
+        } catch { }
+        return { scopeKey: normalizeScopeKey('', 'default'), pending: false };
+      }
+      const resolved = resolveHomeProjectScope({ document: doc, window: win, editorEl });
+      if (resolved.pending) {
+        return applyScopePendingFallback({
+          scopeKey: '',
+          pending: true,
+          conflictWithNonProject: Boolean(resolved.conflictWithNonProject),
+          fallbackLabel: String(resolved.fallbackLabel || '').trim()
+        });
+      }
+      return { scopeKey: normalizeScopeKey('', resolved.projectId || 'default'), pending: false };
+    }
+
+    function resolveCurrentScopeKey(editorEl = findMainComposerEditor(doc)) {
+      const st = resolveScopeState(editorEl);
+      return st.pending ? '' : st.scopeKey;
+    }
+
+    function clearScopeAlignmentTimers() {
+      for (const t of scopeAlignmentTimers) clearTimeout(t);
+      scopeAlignmentTimers.clear();
+    }
+
+    function scheduleScopeAlignmentCheck() {
+      if (!enabled || disposed || !started || scopeAlignmentTimers.size > 0) return;
+      for (const delay of SCOPE_ALIGN_CHECK_DELAYS_MS) {
+        const timer = setTimeout(() => {
+          scopeAlignmentTimers.delete(timer);
+          if (!enabled || disposed || !started || !scopePending) return;
+          syncScope();
+        }, delay);
+        timer.unref?.();
+        scopeAlignmentTimers.add(timer);
+      }
+    }
+
+    function detachProjectSelectorObserver() {
+      if (projectSelectorObserver) {
+        try { projectSelectorObserver.disconnect(); } catch { }
+        projectSelectorObserver = null;
+      }
+      projectSelectorObservedRoot = null;
+    }
+
+    function syncProjectSelectorObserver(editorEl) {
+      if (!enabled || disposed || !started || !doc) {
+        detachProjectSelectorObserver();
+        return;
+      }
+      const isHomeContext = Boolean(
+        scopePending
+        || (activeScopeKey && activeScopeKey.startsWith('draft:new:'))
+        || editorEl?.closest?.('.agy-home')
+      );
+      if (!isHomeContext) {
+        detachProjectSelectorObserver();
+        return;
+      }
+      const trigger = findProjectSelectorTrigger(doc, editorEl);
+      const observeRoot = editorEl?.closest?.('.agy-home') || trigger || null;
+      if (!observeRoot) {
+        detachProjectSelectorObserver();
+        return;
+      }
+      if (projectSelectorObserver && projectSelectorObservedRoot === observeRoot) return;
+      detachProjectSelectorObserver();
+      const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (!Observer) return;
+      try {
+        projectSelectorObservedRoot = observeRoot;
+        let queued = false;
+        projectSelectorObserver = new Observer((records) => {
+          if (!enabled || disposed || !started || doc?.hidden === true) return;
+          let relevant = false;
+          for (const rec of (records || [])) {
+            if (!rec) continue;
+            if (rec.type === 'attributes') {
+              const t = rec.target;
+              if (t?.getAttribute?.('data-testid') === 'project-selector-trigger' || t === trigger) {
+                relevant = true;
+                break;
+              }
+            } else if (rec.type === 'childList') {
+              const nodes = [...Array.from(rec.addedNodes || []), ...Array.from(rec.removedNodes || [])];
+              if (nodes.some((n) => n?.getAttribute?.('data-testid') === 'project-selector-trigger' || n?.querySelector?.('[data-testid="project-selector-trigger"]'))) {
+                relevant = true;
+                break;
+              }
+            }
+          }
+          if (!relevant || queued) return;
+          queued = true;
+          const run = () => {
+            queued = false;
+            if (!enabled || disposed || !started) return;
+            syncScope();
+          };
+          if (typeof queueMicrotask === 'function') queueMicrotask(run);
+          else Promise.resolve().then(run);
+        });
+        const isTriggerItself = observeRoot === trigger;
+        projectSelectorObserver.observe(observeRoot, {
+          attributes: true,
+          attributeFilter: ['data-project-selection', 'data-project-id', 'data-workspace-id'],
+          ...(isTriggerItself ? {} : { subtree: true, childList: true })
+        });
+      } catch {
+        detachProjectSelectorObserver();
+      }
+    }
+
+    function pruneSubmittedFingerprints(now = nowFn()) {
+      for (const [fp, entry] of recentlySubmittedFingerprints.entries()) {
+        if (!entry || (now - entry.at) > RECENT_SUBMIT_FINGERPRINT_TTL_MS) {
+          recentlySubmittedFingerprints.delete(fp);
+        }
+      }
+      while (recentlySubmittedFingerprints.size > RECENT_SUBMIT_FINGERPRINT_MAX) {
+        const oldestKey = recentlySubmittedFingerprints.keys().next().value;
+        if (!oldestKey) break;
+        recentlySubmittedFingerprints.delete(oldestKey);
+      }
+    }
+
+    function recordSubmittedFingerprint(rawText, scopeKey = '') {
+      const fp = hashPromptFingerprint(rawText);
+      if (!fp) return;
+      const now = nowFn();
+      pruneSubmittedFingerprints(now);
+      recentlySubmittedFingerprints.set(fp, { at: now, scopeKey: String(scopeKey || '') });
+    }
+
+    function unmarkSubmittedFingerprint(rawText) {
+      const fp = hashPromptFingerprint(rawText);
+      if (fp) recentlySubmittedFingerprints.delete(fp);
+    }
+
+    function isRecentlySubmittedDraft(scopeKey, draft) {
+      if (!draft || typeof draft.text !== 'string' || !draft.text.trim()) return false;
+      if (draft.files && draft.files.length > 0) return false;
+      const fp = hashPromptFingerprint(draft.text);
+      if (!fp) return false;
+      const now = nowFn();
+      pruneSubmittedFingerprints(now);
+      const entry = recentlySubmittedFingerprints.get(fp);
+      if (!entry) return false;
+      if (scopeKey && !scopeKey.startsWith('draft:new:') && entry.scopeKey && entry.scopeKey !== scopeKey) {
+        return false;
+      }
+      const draftTs = Number(draft.updatedAt || 0);
+      if (Number.isFinite(draftTs) && draftTs > entry.at + 2000) {
+        return false;
+      }
+      return true;
+    }
+
+    function cancelInFlightNewChatSend() {
+      for (const t of inFlightSendTimers) clearTimeout(t);
+      inFlightSendTimers.clear();
+      if (inFlightSendObserver) {
+        try { inFlightSendObserver.disconnect(); } catch { }
+        inFlightSendObserver = null;
+      }
+      inFlightNewChatSend = null;
+    }
+
+    function readFirstDomUserMessageText(targetUuid) {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return '';
+      let root = null;
+      if (targetUuid) {
+        try {
+          root = doc.querySelector?.(`[data-cascade-id="${targetUuid}"], [data-conversation-id="${targetUuid}"], [data-session-id="${targetUuid}"]`) || null;
+        } catch { root = null; }
+      }
+      if (!root) {
+        try { root = doc.querySelector?.('[data-testid="conversation-view"]') || doc; } catch { root = doc; }
+      }
+      try {
+        const nodes = Array.from(root.querySelectorAll?.(USER_MSG_BUBBLE_SELECTOR) || []);
+        for (const node of nodes) {
+          if (!node || node.isConnected === false) continue;
+          if (node.closest?.('#ag-context-meter, [data-ag-ws-owned="true"], .surface-composer, [data-testid="agent-input-box"]')) continue;
+          const txt = String(node.innerText ?? node.textContent ?? '').trim();
+          if (txt) return txt;
+        }
+      } catch { }
+      return '';
+    }
+
+    function readFirstUserMessageCandidates(targetUuid) {
+      const list = [];
+      const pushCand = (text, isPreview, maxLen, source) => {
+        const s = String(text || '').trim();
+        if (!s) return;
+        list.push({ text: s, isPreview: Boolean(isPreview), maxLen: Number(maxLen) || 0, source });
+      };
+      const domText = readFirstDomUserMessageText(targetUuid);
+      if (domText) pushCand(domText, false, 0, 'dom');
+      if (typeof options.getFirstUserMessage === 'function') {
+        try {
+          const hostMsg = options.getFirstUserMessage(targetUuid);
+          if (typeof hostMsg === 'string') {
+            pushCand(hostMsg, false, 0, 'host');
+          } else if (Array.isArray(hostMsg)) {
+            for (const item of hostMsg) {
+              if (typeof item === 'string') pushCand(item, false, 0, 'host');
+              else if (item && typeof item === 'object') pushCand(item.text, item.isPreview, item.maxLen, 'host');
+            }
+          } else if (hostMsg && typeof hostMsg === 'object') {
+            if (Array.isArray(hostMsg.candidates) && hostMsg.candidates.length) {
+              for (const item of hostMsg.candidates) {
+                if (typeof item === 'string') pushCand(item, false, 0, 'host');
+                else if (item && typeof item === 'object') pushCand(item.text, item.isPreview, item.maxLen, 'host');
+              }
+            } else if (typeof hostMsg.text === 'string') {
+              pushCand(hostMsg.text, hostMsg.isPreview, hostMsg.maxLen, 'host');
+            }
+          }
+        } catch { }
+      }
+      return list;
+    }
+
+    function matchesAnyFirstUserMessage(draftText, candidates) {
+      if (!Array.isArray(candidates) || !candidates.length) return false;
+      for (const c of candidates) {
+        if (!c || !c.text) continue;
+        if (matchesFirstUserMessage(draftText, c.text, { isPreview: c.isPreview, maxLen: c.maxLen })) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function confirmInFlightNewChatSend() {
+      if (!inFlightNewChatSend) return false;
+      const rec = inFlightNewChatSend;
+      cancelInFlightNewChatSend();
+      if (rec.submittedText) recordSubmittedFingerprint(rec.submittedText, rec.prevScope);
+      deleteDraftForScope(rec.prevScope, { forceRemote: true });
+      removeFirstTurnReconcile(rec.targetUuid);
+      return true;
+    }
+
+    function checkInFlightNewChatSend(currentEditor = activeEditor) {
+      if (!inFlightNewChatSend) return false;
+      const rec = inFlightNewChatSend;
+      const outgoing = rec.outgoingEditor;
+      const outgoingGoneOrEmpty = Boolean(
+        !outgoing
+        || isDisconnectedNode(outgoing)
+        || !isVisibleComposerNode(outgoing)
+        || (readEditorText(outgoing).trim() === '' && !hasNativeFiles(outgoing))
+      );
+      const liveEd = currentEditor || findMainComposerEditor(doc);
+      const newEditorEmpty = Boolean(
+        liveEd
+        && liveEd.isConnected !== false
+        && readEditorText(liveEd).trim() === ''
+        && !hasNativeFiles(liveEd)
+      );
+      const newDistinctEditorEmpty = Boolean(
+        UUID_RE.test(activeScopeKey)
+        && activeScopeKey === rec.targetUuid
+        && liveEd
+        && liveEd !== outgoing
+        && newEditorEmpty
+      );
+      if ((outgoingGoneOrEmpty && (newEditorEmpty || !liveEd)) || newDistinctEditorEmpty) {
+        return confirmInFlightNewChatSend();
+      }
+      if (liveEd && liveEd === outgoing && newEditorEmpty) {
+        return confirmInFlightNewChatSend();
+      }
+      const candidates = readFirstUserMessageCandidates(rec.targetUuid);
+      if (candidates.length && (!rec.submittedText || matchesAnyFirstUserMessage(rec.submittedText, candidates))) {
+        return confirmInFlightNewChatSend();
+      }
+      if ((nowFn() - rec.startedAt) >= IN_FLIGHT_NEW_CHAT_WINDOW_MS) {
+        if (UUID_RE.test(activeScopeKey) && newEditorEmpty) {
+          return confirmInFlightNewChatSend();
+        }
+        cancelInFlightNewChatSend();
+        return false;
+      }
+      return false;
+    }
+
+    function startInFlightNewChatSend(info) {
+      cancelInFlightNewChatSend();
+      inFlightNewChatSend = {
+        ...info,
+        startedAt: nowFn()
+      };
+      if (checkInFlightNewChatSend(info.newEditor)) return;
+      const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (Observer) {
+        try {
+          inFlightSendObserver = new Observer(() => {
+            if (!enabled || disposed || !started || !inFlightNewChatSend) return;
+            checkInFlightNewChatSend();
+          });
+          const targets = new Set();
+          if (info.outgoingEditor && !isDisconnectedNode(info.outgoingEditor)) {
+            targets.add(composerFor(info.outgoingEditor) || info.outgoingEditor);
+          }
+          if (info.newEditor && !isDisconnectedNode(info.newEditor)) {
+            targets.add(composerFor(info.newEditor) || info.newEditor);
+          }
+          const convView = doc?.querySelector?.(`[data-cascade-id="${info.targetUuid}"], [data-testid="conversation-view"]`);
+          if (convView && convView.isConnected !== false) targets.add(convView);
+          for (const t of targets) {
+            try { inFlightSendObserver.observe(t, { childList: true, subtree: true, characterData: true }); } catch { }
+          }
+        } catch {
+          if (inFlightSendObserver) { try { inFlightSendObserver.disconnect(); } catch { } }
+          inFlightSendObserver = null;
+        }
+      }
+      if (typeof queueMicrotask === 'function') {
+        queueMicrotask(() => { if (inFlightNewChatSend) checkInFlightNewChatSend(); });
+      }
+      for (const delay of IN_FLIGHT_NEW_CHAT_CHECK_DELAYS_MS) {
+        const timer = setTimeout(() => {
+          inFlightSendTimers.delete(timer);
+          if (!enabled || disposed || !started || !inFlightNewChatSend) return;
+          checkInFlightNewChatSend();
+        }, delay);
+        timer.unref?.();
+        inFlightSendTimers.add(timer);
+      }
+    }
+
+    function removeFirstTurnReconcile(targetUuid) {
+      const entry = firstTurnReconciles.get(targetUuid);
+      if (!entry) return;
+      for (const t of entry.timers) clearTimeout(t);
+      entry.timers.clear();
+      if (entry.observer) {
+        try { entry.observer.disconnect(); } catch { }
+        entry.observer = null;
+      }
+      firstTurnReconciles.delete(targetUuid);
+    }
+
+    function clearAllFirstTurnReconciles() {
+      for (const key of Array.from(firstTurnReconciles.keys())) {
+        removeFirstTurnReconcile(key);
+      }
+    }
+
+    function evaluateFirstTurnReconcile(entry) {
+      if (!entry || !enabled || disposed || !started) return false;
+      const expired = (nowFn() - entry.startedAt) >= FIRST_TURN_RECONCILE_WINDOW_MS;
+      if (entry.draftText) {
+        const candidates = readFirstUserMessageCandidates(entry.targetUuid);
+        if (candidates.length && matchesAnyFirstUserMessage(entry.draftText, candidates)) {
+          const prevScope = entry.prevScope;
+          const matchedText = entry.draftText;
+          removeFirstTurnReconcile(entry.targetUuid);
+          recordSubmittedFingerprint(matchedText, prevScope);
+          if (inFlightNewChatSend && inFlightNewChatSend.prevScope === prevScope) {
+            cancelInFlightNewChatSend();
+          }
+          deleteDraftForScope(prevScope, { forceRemote: true });
+          return true;
+        }
+      }
+      if (expired) {
+        removeFirstTurnReconcile(entry.targetUuid);
+      }
+      return false;
+    }
+
+    function checkFirstTurnReconciles(targetUuid = '') {
+      if (!firstTurnReconciles.size) return false;
+      let matched = false;
+      if (targetUuid) {
+        const entry = firstTurnReconciles.get(String(targetUuid).toLowerCase());
+        if (entry && evaluateFirstTurnReconcile(entry)) matched = true;
+        return matched;
+      }
+      for (const entry of Array.from(firstTurnReconciles.values())) {
+        if (evaluateFirstTurnReconcile(entry)) matched = true;
+      }
+      return matched;
+    }
+
+    function startFirstTurnReconcile(prevScope, targetUuid, initialDraftText = '') {
+      const safePrev = normalizeStrictScopeKey(prevScope);
+      const safeTarget = normalizeStrictScopeKey(targetUuid);
+      if (!safePrev || !safePrev.startsWith('draft:new:') || !UUID_RE.test(safeTarget)) return;
+      removeFirstTurnReconcile(safeTarget);
+      while (firstTurnReconciles.size >= 3) {
+        const oldest = firstTurnReconciles.keys().next().value;
+        if (!oldest) break;
+        removeFirstTurnReconcile(oldest);
+      }
+      const cachedText = getOwnCacheEntry(readLocalCache(), safePrev)?.text || '';
+      const entry = {
+        prevScope: safePrev,
+        targetUuid: safeTarget,
+        draftText: String(initialDraftText || cachedText || '').trim(),
+        startedAt: nowFn(),
+        timers: new Set(),
+        observer: null
+      };
+      firstTurnReconciles.set(safeTarget, entry);
+
+      if (!entry.draftText && typeof options.getDraftRemote === 'function') {
+        const epoch = consentEpoch;
+        void Promise.resolve(options.getDraftRemote(safePrev)).then((res) => {
+          if (!enabled || disposed || !started || epoch !== consentEpoch) return;
+          if (firstTurnReconciles.get(safeTarget) !== entry) return;
+          const remoteText = String(res?.ok ? (res?.draft?.text || '') : '').trim();
+          if (remoteText) {
+            entry.draftText = remoteText;
+            evaluateFirstTurnReconcile(entry);
+          } else if (!entry.draftText) {
+            removeFirstTurnReconcile(safeTarget);
+          }
+        }).catch(() => { });
+      } else if (evaluateFirstTurnReconcile(entry)) {
+        return;
+      }
+
+      const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (Observer && doc) {
+        try {
+          const convRoot = doc.querySelector?.(`[data-cascade-id="${safeTarget}"], [data-testid="conversation-view"]`);
+          if (convRoot && convRoot.isConnected !== false) {
+            entry.observer = new Observer(() => {
+              if (!enabled || disposed || !started) return;
+              evaluateFirstTurnReconcile(entry);
+            });
+            entry.observer.observe(convRoot, { childList: true, subtree: true, characterData: true });
+          }
+        } catch {
+          entry.observer = null;
+        }
+      }
+
+      for (const delay of FIRST_TURN_RECONCILE_DELAYS_MS) {
+        const timer = setTimeout(() => {
+          entry.timers.delete(timer);
+          if (!enabled || disposed || !started) return;
+          evaluateFirstTurnReconcile(entry);
+        }, delay);
+        timer.unref?.();
+        entry.timers.add(timer);
+      }
     }
 
     function readCurrentMessageCount(scopeKey) {
@@ -1499,7 +2400,18 @@
     function flushPendingDraft(opts = {}) {
       cancelDebounceTimer();
       if (!pendingDraftPayload) return false;
-      if (pendingSend && pendingSend.scopeKey === pendingDraftPayload.scopeKey && checkPendingSendCleared()) return false;
+      if (inFlightNewChatSend && inFlightNewChatSend.prevScope === pendingDraftPayload.scopeKey) {
+        pendingDraftPayload = null;
+        return false;
+      }
+      if (
+        pendingSend
+        && pendingSend.scopeKey === pendingDraftPayload.scopeKey
+        && (nowFn() - pendingSend.at) <= SEND_PENDING_WINDOW_MS
+      ) {
+        if (checkPendingSendCleared()) return false;
+        if (pendingSend && pendingSend.scopeKey.startsWith('draft:new:')) return false;
+      }
       const payload = pendingDraftPayload;
       pendingDraftPayload = null;
       // Live-text guard: if the user cleared the same editor in this scope before
@@ -1529,7 +2441,17 @@
       const key = normalizeStrictScopeKey(scopeKey);
       if (!key) return;
       if (pendingDraftPayload && pendingDraftPayload.scopeKey !== key) {
-        flushPendingDraft({ skipLiveCheck: true });
+        const prevPendingKey = pendingDraftPayload.scopeKey;
+        const blockedByActiveSend = Boolean(
+          (pendingSend && pendingSend.scopeKey === prevPendingKey && (nowFn() - pendingSend.at) <= SEND_PENDING_WINDOW_MS)
+          || (inFlightNewChatSend && inFlightNewChatSend.prevScope === prevPendingKey)
+        );
+        if (blockedByActiveSend) {
+          pendingDraftPayload = null;
+          cancelDebounceTimer();
+        } else {
+          flushPendingDraft({ skipLiveCheck: true });
+        }
       }
       remoteFetchSeq += 1;
       const now = nowFn();
@@ -1958,11 +2880,16 @@
     async function checkRecoveryForScope(scopeKey, editorEl = findMainComposerEditor(doc)) {
       const safeScope = normalizeStrictScopeKey(scopeKey);
       if (isProgrammaticSubmitNow()) return null;
+      if (scopePending) {
+        hideRecoveryBanner();
+        return null;
+      }
       if (!safeScope || !enabled || disposed || !started || !doc || clearAllInFlight) {
         hideRecoveryBanner();
         return null;
       }
-      if (!editorEl || resolveCurrentScopeKey(editorEl) !== safeScope) {
+      const liveScopeState = resolveScopeState(editorEl);
+      if (!editorEl || liveScopeState.pending || liveScopeState.scopeKey !== safeScope) {
         hideRecoveryBanner();
         return null;
       }
@@ -1977,7 +2904,11 @@
       // Only an in-memory fallback without a backing store or a failed save may
       // be offered before the host confirms it. A different window can have sent it.
       const cached = getOwnCacheEntry(readLocalCache(), safeScope);
-      const localDraft = storage || !options.getDraftRemote || cached?.retry ? cached : null;
+      let localDraft = storage || !options.getDraftRemote || cached?.retry ? cached : null;
+      if (localDraft && isRecentlySubmittedDraft(safeScope, localDraft)) {
+        deleteDraftForScope(safeScope, { forceRemote: true });
+        localDraft = null;
+      }
       if (localDraft) {
         renderRecoveryBanner(safeScope, localDraft, editorEl);
       }
@@ -1985,10 +2916,11 @@
       if (typeof options.getDraftRemote === 'function') {
         try {
           if (writes.has(safeScope)) await writes.get(safeScope);
-          if (disposed || !started || !enabled || clearAllInFlight || seq !== remoteFetchSeq) return null;
+          if (disposed || !started || !enabled || clearAllInFlight || seq !== remoteFetchSeq || scopePending) return null;
           const remoteRes = await options.getDraftRemote(safeScope);
-          if (disposed || !started || !enabled || clearAllInFlight || seq !== remoteFetchSeq || activeScopeKey !== safeScope
-              || activeEditor !== editorEl || !isManagedComposerEditor(editorEl) || resolveCurrentScopeKey(editorEl) !== safeScope) {
+          const afterState = resolveScopeState(editorEl);
+          if (disposed || !started || !enabled || clearAllInFlight || seq !== remoteFetchSeq || scopePending || activeScopeKey !== safeScope
+              || activeEditor !== editorEl || !isManagedComposerEditor(editorEl) || afterState.pending || afterState.scopeKey !== safeScope) {
             return null;
           }
           if (isProgrammaticSubmitNow()) {
@@ -2001,6 +2933,11 @@
           }
           if (!storage && remoteRes?.ok && !remoteDraft && !localDraft) delete memory[safeScope];
           const best = pickBestValidDraft(localDraft, remoteDraft);
+          if (best && isRecentlySubmittedDraft(safeScope, best)) {
+            hideRecoveryBanner();
+            deleteDraftForScope(safeScope, { forceRemote: true });
+            return null;
+          }
           if (best) {
             // 同步热缓存，保持两端一致
             const cache = readLocalCache();
@@ -2059,12 +2996,58 @@
       return String(el.getAttribute?.('aria-disabled') || '').toLowerCase() === 'true';
     }
 
+    function isSidebarUtilityControl(node) {
+      if (!node || typeof node.getAttribute !== 'function') return false;
+      const tid = String(node.getAttribute('data-testid') || '').trim();
+      const aria = String(node.getAttribute('aria-label') || '').trim();
+      const title = String(node.getAttribute('title') || '').trim();
+      const meta = `${tid} ${aria} ${title}`.trim();
+      return Boolean(meta && SIDEBAR_UTILITY_CONTROL_RE.test(meta));
+    }
+
+    function isConversationNavTarget(el) {
+      if (!el || typeof el.closest !== 'function') return false;
+      if (el.closest('[data-testid="sidebar-toggle"]')) return false;
+      const explicitNav = el.closest(EXPLICIT_CONVERSATION_NAV_SELECTOR);
+      const nonNavControl = el.closest(SIDEBAR_NON_NAV_CONTROL_SELECTOR);
+      if (explicitNav && !composerFor(explicitNav)) {
+        if (!nonNavControl || explicitNav === nonNavControl || nodeContains(nonNavControl, explicitNav)) {
+          return true;
+        }
+        return false;
+      }
+      if (nonNavControl) return false;
+      const semanticNav = el.closest(CONVERSATION_NAV_TARGET_SELECTOR);
+      if (semanticNav && !composerFor(semanticNav) && !isSidebarUtilityControl(semanticNav)) return true;
+      const listRoot = el.closest(SIDEBAR_SESSION_LIST_SELECTOR);
+      if (listRoot) {
+        const hit = el.closest(SIDEBAR_INTERACTIVE_ROW_SELECTOR);
+        if (hit && hit !== listRoot && !composerFor(hit) && !isSidebarUtilityControl(hit)) return true;
+      }
+      return false;
+    }
+
     function looksLikeSendButton(btn) {
       if (!btn) return false;
       const tid = String(btn.getAttribute?.('data-testid') || '').trim().toLowerCase();
       const aria = String(btn.getAttribute?.('aria-label') || '').trim();
       const title = String(btn.getAttribute?.('title') || '').trim();
       const txt = String(btn.textContent || '').trim();
+      const clsList = String(btn.className || '').split(/\s+/);
+      if (SEND_BTN_WHITELIST_TESTIDS.has(tid)) {
+        const combinedLabel = `${aria} ${title} ${txt}`.trim();
+        if (tid !== 'chat-composer-stop-and-send' && combinedLabel && STOP_OR_CANCEL_ONLY_RE.test(combinedLabel) && !HAS_SEND_WORD_RE.test(combinedLabel)) {
+          return false;
+        }
+        return true;
+      }
+      if (clsList.includes('agy-send-button')) {
+        const combined = `${tid} ${aria} ${title} ${txt}`.trim();
+        if (combined && STOP_OR_CANCEL_ONLY_RE.test(combined) && !HAS_SEND_WORD_RE.test(combined)) {
+          return false;
+        }
+        return true;
+      }
       if (SEND_BTN_EXCLUDE_RE.test(`${tid} ${aria} ${title} ${txt}`)) return false;
       const isSubmit = String(btn.getAttribute?.('type') || '').toLowerCase() === 'submit';
       return isSubmit
@@ -2117,7 +3100,9 @@
       if (resolveCurrentScopeKey(ed) === pendingSend.scopeKey && readEditorText(ed).trim() === ''
           && !hasNativeFiles(ed)) {
         const sentScope = pendingSend.scopeKey;
+        const sentText = pendingSend.initialText;
         cancelPendingSend();
+        if (sentText) recordSubmittedFingerprint(sentText, sentScope);
         deleteDraftForScope(sentScope, { forceRemote: true });
         return true;
       }
@@ -2125,21 +3110,25 @@
     }
 
     function markPotentialSend(scopeKey, editorEl, event) {
-      if (!enabled || !scopeKey || event?.defaultPrevented || isProgrammaticSubmitNow() || isProgrammaticResidue(readEditorText(editorEl))) return;
+      if (!enabled || scopePending || !scopeKey || event?.defaultPrevented || isProgrammaticSubmitNow() || isProgrammaticResidue(readEditorText(editorEl))) return;
       lastProgrammaticSubmitAt = 0;
       pendingSend = {
         scopeKey,
         editorEl,
         composerEl: composerFor(editorEl) || null,
         initialText: readEditorText(editorEl),
+        hadFiles: hasNativeFiles(editorEl),
         at: nowFn()
       };
       cancelPendingSendTimer();
       const runCheck = () => {
         if (!pendingSend) return;
         if (checkPendingSendCleared()) return;
-        if (pendingSend && pendingSend.scopeKey.startsWith('draft:new:') && isDisconnectedNode(pendingSend.editorEl)) {
-          syncScope();
+        if (pendingSend && pendingSend.scopeKey.startsWith('draft:new:')) {
+          const edNow = pendingSend.editorEl;
+          if (isDisconnectedNode(edNow) || resolveCurrentScopeKey(edNow) !== pendingSend.scopeKey) {
+            syncScope();
+          }
         }
       };
       if (typeof queueMicrotask === 'function') {
@@ -2541,6 +3530,7 @@
       const rawFiles = Array.from(list).filter(Boolean);
       if (!rawFiles.length) return;
       syncScope({ editorEl: editor });
+      if (scopePending || !activeScopeKey) return;
       const key = resolveCurrentScopeKey(editor);
       if (!key || key !== activeScopeKey) return;
       const beforeChips = new Set(queryAttachmentChips(area));
@@ -2548,7 +3538,7 @@
       const startConsentEpoch = consentEpoch;
 
       const isWaitStillValid = () => (
-        enabled && started && !disposed && policy.includeAttachments && !clearAllInFlight && !isProgrammaticSubmitNow()
+        enabled && started && !disposed && !scopePending && policy.includeAttachments && !clearAllInFlight && !isProgrammaticSubmitNow()
         && startEpoch === fileEpoch && startConsentEpoch === consentEpoch
         && editor.isConnected !== false && area.isConnected !== false
         && resolveCurrentScopeKey(editor) === key && activeScopeKey === key
@@ -2606,7 +3596,7 @@
                   return items.at(-1) || null;
                 };
                 const uploadedItem = result.duplicate ? null : findNewestUploadedItem(result.files);
-                const sameLiveComposer = editor.isConnected !== false && area.isConnected !== false
+                const sameLiveComposer = !scopePending && editor.isConnected !== false && area.isConnected !== false
                   && resolveCurrentScopeKey(editor) === key;
                 if (sameLiveComposer && uploadedItem?.id) {
                   const liveChips = queryAttachmentChips(area);
@@ -2790,6 +3780,306 @@
       isComposing = true;
     }
 
+    function migrateRetargetedDraftWithFiles(prevScope, nextScope, liveText, editorEl) {
+      const safePrev = normalizeStrictScopeKey(prevScope);
+      const safeNext = normalizeStrictScopeKey(nextScope);
+      if (!safePrev || !safeNext || safePrev === safeNext) return;
+      const epoch = consentEpoch;
+      const visitSeq = scopeVisitSeq;
+      const priorPrevWrite = writes.get(safePrev);
+      const initialClamped = clampDraftTextUtf8(liveText, MAX_DRAFT_BYTES);
+      const startedAt = Math.round(nowFn());
+
+      const isEditorOnSafeNext = () => Boolean(
+        editorEl
+        && editorEl.isConnected !== false
+        && !isDisconnectedNode(editorEl)
+        && !scopePending
+        && activeScopeKey === safeNext
+        && resolveCurrentScopeKey(editorEl) === safeNext
+      );
+
+      const readFreshSnapshot = () => {
+        const cache = readLocalCache();
+        const existing = getOwnCacheEntry(cache, safeNext);
+        const existingAt = Number(existing?.updatedAt || 0);
+        const nowTs = Math.round(nowFn());
+        let text = initialClamped.text;
+        let truncated = initialClamped.truncated;
+        let updatedAt = Math.max(startedAt, existingAt);
+
+        if (isEditorOnSafeNext()) {
+          const liveNow = readEditorText(editorEl);
+          if (!isProgrammaticResidue(liveNow)) {
+            const liveClamped = clampDraftTextUtf8(liveNow, MAX_DRAFT_BYTES);
+            text = liveClamped.text;
+            truncated = liveClamped.truncated;
+            updatedAt = Math.max(startedAt, existingAt, nowTs);
+          }
+        } else if (existing && typeof existing.text === 'string' && existingAt >= startedAt) {
+          text = existing.text;
+          truncated = Boolean(existing.truncated);
+          updatedAt = existingAt;
+        }
+        return { text, truncated, updatedAt, existing, existingAt };
+      };
+
+      const checkAbortState = (snapshotText = '') => {
+        if (!enabled || disposed || epoch !== consentEpoch || clearAllInFlight) {
+          return { aborted: true, submitted: false };
+        }
+        let submitted = Boolean(
+          (inFlightNewChatSend && inFlightNewChatSend.prevScope === safeNext)
+          || (pendingSend && pendingSend.scopeKey === safeNext)
+        );
+        if (!submitted) {
+          for (const rec of firstTurnReconciles.values()) {
+            if (rec && rec.prevScope === safeNext) {
+              submitted = true;
+              break;
+            }
+          }
+        }
+        const checkTexts = [snapshotText, initialClamped.text].filter((s) => typeof s === 'string' && s.trim() !== '');
+        if (!submitted) {
+          for (const candidate of checkTexts) {
+            if (isRecentlySubmittedDraft(safeNext, { text: candidate, updatedAt: startedAt })) {
+              submitted = true;
+              break;
+            }
+          }
+        }
+        if (!submitted) {
+          pruneSubmittedFingerprints(nowFn());
+          for (const entry of recentlySubmittedFingerprints.values()) {
+            if (entry && entry.scopeKey === safeNext && Number(entry.at || 0) >= startedAt) {
+              submitted = true;
+              break;
+            }
+          }
+        }
+        if (submitted) return { aborted: true, submitted: true };
+        if (visitSeq !== scopeVisitSeq) {
+          const existing = getOwnCacheEntry(readLocalCache(), safeNext);
+          const hasSavedContent = Boolean(
+            existing
+            && ((typeof existing.text === 'string' && existing.text.trim() !== '') || (Array.isArray(existing.files) && existing.files.length > 0))
+          );
+          const hasPendingForNext = Boolean(
+            pendingDraftPayload
+            && pendingDraftPayload.scopeKey === safeNext
+            && (String(pendingDraftPayload.text || '').trim() !== '' || pendingDraftPayload.keepAttachments)
+          );
+          if (!hasSavedContent && !hasPendingForNext && !remoteKnownScopes.has(safeNext)) {
+            return { aborted: true, submitted: false };
+          }
+        }
+        if (isEditorOnSafeNext()) {
+          const liveNow = readEditorText(editorEl);
+          if (!liveNow.trim() && !hasNativeFiles(editorEl)) {
+            return { aborted: true, submitted: false };
+          }
+        }
+        return { aborted: false, submitted: false };
+      };
+
+      const discardAbortedMigration = async (uploadedToNext, submitted) => {
+        if (
+          uploadedToNext
+          && enabled
+          && !disposed
+          && epoch === consentEpoch
+          && !clearAllInFlight
+          && typeof options.deleteDraftRemote === 'function'
+        ) {
+          try { await options.deleteDraftRemote(safeNext); } catch { }
+        }
+        if (submitted && enabled && !disposed && epoch === consentEpoch && !clearAllInFlight) {
+          deleteDraftForScope(safePrev, { forceRemote: true });
+        }
+        return { ok: false, aborted: true };
+      };
+
+      void enqueueWrite(safeNext, async () => {
+        if (priorPrevWrite) {
+          try { await priorPrevWrite; } catch { }
+        }
+        let abortState = checkAbortState();
+        if (abortState.aborted) return discardAbortedMigration(false, abortState.submitted);
+
+        if (!policy.includeAttachments || typeof options.fileAction !== 'function' || typeof options.getDraftRemote !== 'function') {
+          const snap = readFreshSnapshot();
+          abortState = checkAbortState(snap.text);
+          if (abortState.aborted) return discardAbortedMigration(false, abortState.submitted);
+          if (snap.text.trim()) {
+            const cache = readLocalCache();
+            const cur = getOwnCacheEntry(cache, safeNext);
+            if (!cur || Number(cur.updatedAt || 0) <= snap.updatedAt) {
+              cache[safeNext] = {
+                text: snap.text,
+                updatedAt: snap.updatedAt,
+                charCount: snap.text.length,
+                ...(cur?.files?.length ? { files: cur.files } : {}),
+                truncated: snap.truncated
+              };
+              writeLocalCache(cache);
+            }
+            if (typeof options.saveDraftRemote === 'function') {
+              remoteKnownScopes.add(safeNext);
+              await options.saveDraftRemote(safeNext, snap.text, snap.updatedAt, snap.truncated, false);
+            }
+          }
+          deleteDraftForScope(safePrev, { forceRemote: true });
+          return { ok: true };
+        }
+        const prevRes = await options.getDraftRemote(safePrev);
+        abortState = checkAbortState();
+        if (abortState.aborted) return discardAbortedMigration(false, abortState.submitted);
+        const prevFiles = (prevRes?.ok && Array.isArray(prevRes?.draft?.files)) ? prevRes.draft.files : [];
+        if (!prevFiles.length) {
+          const snap = readFreshSnapshot();
+          abortState = checkAbortState(snap.text);
+          if (abortState.aborted) return discardAbortedMigration(false, abortState.submitted);
+          if (snap.text.trim()) {
+            const cache = readLocalCache();
+            const cur = getOwnCacheEntry(cache, safeNext);
+            if (!cur || Number(cur.updatedAt || 0) <= snap.updatedAt) {
+              cache[safeNext] = {
+                text: snap.text,
+                updatedAt: snap.updatedAt,
+                charCount: snap.text.length,
+                ...(cur?.files?.length ? { files: cur.files } : {}),
+                truncated: snap.truncated
+              };
+              writeLocalCache(cache);
+            }
+            if (typeof options.saveDraftRemote === 'function') {
+              remoteKnownScopes.add(safeNext);
+              await options.saveDraftRemote(safeNext, snap.text, snap.updatedAt, snap.truncated, false);
+            }
+          }
+          deleteDraftForScope(safePrev, { forceRemote: true });
+          return { ok: true };
+        }
+        const callNext = payload => options.fileAction({ ...payload, scopeKey: safeNext });
+        let latestFiles = [];
+        let uploadedToNext = false;
+        let lastUploadedText = null;
+        for (const item of prevFiles) {
+          const itemSnap = readFreshSnapshot();
+          abortState = checkAbortState(itemSnap.text);
+          if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+          const meta = {
+            name: item.name,
+            size: item.size,
+            updatedAt: itemSnap.updatedAt,
+            text: itemSnap.text,
+            truncated: itemSnap.truncated
+          };
+          if (item.size <= chunkBytes) {
+            const readRes = await options.fileAction({ action: 'readAttachment', scopeKey: safePrev, id: item.id, offset: 0 });
+            const postReadSnap = readFreshSnapshot();
+            abortState = checkAbortState(postReadSnap.text);
+            if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+            if (!readRes?.ok || !(readRes.data instanceof Uint8Array) || readRes.data.byteLength !== item.size) {
+              return { ok: false };
+            }
+            const upMeta = {
+              name: item.name,
+              size: item.size,
+              updatedAt: postReadSnap.updatedAt,
+              text: postReadSnap.text,
+              truncated: postReadSnap.truncated
+            };
+            const upRes = await callNext({ ...upMeta, action: 'attach', data: readRes.data });
+            if (!upRes?.ok || !Array.isArray(upRes.files)) return { ok: false };
+            uploadedToNext = true;
+            latestFiles = upRes.files;
+            lastUploadedText = upMeta.text;
+          } else {
+            const begin = await callNext({ ...meta, action: 'beginAttachment' });
+            if (!begin?.ok || !begin.token) return { ok: false };
+            const token = begin.token;
+            let complete = false;
+            try {
+              for (let offset = 0; offset < item.size; offset += chunkBytes) {
+                abortState = checkAbortState();
+                if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+                const readRes = await options.fileAction({ action: 'readAttachment', scopeKey: safePrev, id: item.id, offset });
+                abortState = checkAbortState();
+                if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+                const expectedLen = Math.min(chunkBytes, item.size - offset);
+                if (!readRes?.ok || !(readRes.data instanceof Uint8Array) || readRes.data.byteLength !== expectedLen) {
+                  return { ok: false };
+                }
+                const appRes = await callNext({ action: 'appendAttachment', token, data: readRes.data, offset });
+                if (!appRes?.ok || appRes.offset !== offset + expectedLen) return { ok: false };
+              }
+              const finSnap = readFreshSnapshot();
+              abortState = checkAbortState(finSnap.text);
+              if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+              const finRes = await callNext({
+                action: 'finishAttachment',
+                token,
+                updatedAt: Math.max(meta.updatedAt, finSnap.updatedAt),
+                text: finSnap.text,
+                truncated: finSnap.truncated
+              });
+              if (!finRes?.ok || !Array.isArray(finRes.files)) return { ok: false };
+              complete = true;
+              uploadedToNext = true;
+              latestFiles = finRes.files;
+              lastUploadedText = finSnap.text;
+            } finally {
+              if (!complete) {
+                try { await callNext({ action: 'cancelAttachment', token }); } catch { }
+              }
+            }
+          }
+        }
+        const finalSnap = readFreshSnapshot();
+        abortState = checkAbortState(finalSnap.text);
+        if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+
+        if (typeof options.saveDraftRemote === 'function' && lastUploadedText !== null && finalSnap.text !== lastUploadedText) {
+          try {
+            await options.saveDraftRemote(safeNext, finalSnap.text, finalSnap.updatedAt, finalSnap.truncated, true);
+          } catch { }
+          abortState = checkAbortState(finalSnap.text);
+          if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+        }
+
+        remoteKnownScopes.add(safeNext);
+        const cache = readLocalCache();
+        const existingCache = getOwnCacheEntry(cache, safeNext);
+        const existingCacheAt = Number(existingCache?.updatedAt || 0);
+        const keepExistingCache = Boolean(
+          existingCache
+          && existingCacheAt > finalSnap.updatedAt
+          && typeof existingCache.text === 'string'
+        );
+        const mergedText = keepExistingCache ? existingCache.text : finalSnap.text;
+        const mergedUpdatedAt = keepExistingCache ? existingCacheAt : Math.max(finalSnap.updatedAt, existingCacheAt);
+        const mergedTruncated = keepExistingCache ? Boolean(existingCache.truncated) : finalSnap.truncated;
+        cache[safeNext] = {
+          text: mergedText,
+          updatedAt: mergedUpdatedAt,
+          charCount: mergedText.length,
+          ...(latestFiles.length ? { files: latestFiles } : {}),
+          truncated: mergedTruncated
+        };
+        writeLocalCache(cache);
+        if (latestFiles.length) {
+          knownScopeFiles.set(safeNext, latestFiles.map(f => ({ id: f.id, name: f.name, size: f.size })));
+          if (isEditorOnSafeNext()) {
+            scheduleChipBinding(safeNext, editorEl, latestFiles);
+          }
+        }
+        deleteDraftForScope(safePrev, { forceRemote: true });
+        return { ok: true, files: latestFiles };
+      });
+    }
+
     function onCompositionEnd(ev) {
       if (!enabled || !started || isProgrammaticSubmitNow()) return;
       const editorEl = resolveEditorFromEventTarget(ev?.target);
@@ -2798,18 +4088,31 @@
       syncScope({ editorEl });
       const text = readEditorText(editorEl);
       if (isProgrammaticResidue(text)) return;
-      if (text.trim()) {
-        lastProgrammaticSubmitAt = 0;
-        hideRecoveryBanner();
-        scheduleDraftSave(activeScopeKey, text);
-      } else {
+      if (!text.trim()) {
         handleEmptyEditor(editorEl);
+        return;
       }
+      if (scopePending || !activeScopeKey) {
+        hideRecoveryBanner();
+        if (scopePending) scheduleScopeAlignmentCheck();
+        return;
+      }
+      lastProgrammaticSubmitAt = 0;
+      if (pendingSend && pendingSend.editorEl === editorEl && text !== pendingSend.initialText) {
+        cancelPendingSend();
+      }
+      if (!pendingSend) unmarkSubmittedFingerprint(text);
+      hideRecoveryBanner();
+      attachActiveDraftObserver(activeScopeKey, editorEl);
+      scheduleDraftSave(activeScopeKey, text);
     }
 
     function handleEmptyEditor(editorEl) {
       if (isRestoring) return;
+      if (checkInFlightNewChatSend(editorEl)) return;
       if (checkPendingSendCleared()) return;
+      if (scopePending || !activeScopeKey) return;
+      if (editorEl && activeEditor && editorEl !== activeEditor) return;
       if (policy.includeAttachments && hasNativeFiles(editorEl)) {
         scheduleDraftSave(activeScopeKey, '', true);
       } else {
@@ -2821,7 +4124,11 @@
       if (!enabled || !started || !ev || isProgrammaticSubmitNow()) return;
       const targetEl = ev.target?.nodeType === 1 ? ev.target : ev.target?.parentElement;
       if (pendingSend && targetEl && !targetEl.closest?.('[data-ag-ws-owned="true"]') && !isInsidePendingSendComposer(targetEl)) {
-        cancelPendingSend();
+        // Keep active draft:new:* pendingSend alive across casual outside clicks/pointerdowns
+        // right after submit; only cancel on explicit conversation navigation targets.
+        if (!pendingSend.scopeKey.startsWith('draft:new:') || isConversationNavTarget(targetEl)) {
+          cancelPendingSend();
+        }
       }
       const pressedComposer = targetEl ? getVoiceGuard().press(targetEl) : null;
       if (pressedComposer && bannerHost) {
@@ -2844,11 +4151,17 @@
       const editorEl = resolveEditorFromEventTarget(ev?.target);
       if (!editorEl) return;
       cancelEditorSample();
-      const scope = resolveCurrentScopeKey(editorEl);
+      const scopeState = resolveScopeState(editorEl);
+      if (scopeState.pending) {
+        syncScope({ editorEl });
+        return;
+      }
+      const scope = scopeState.scopeKey;
+      if (!scope) return;
       const before = readEditorText(editorEl);
       editorSampleTimer = setTimeout(() => {
         editorSampleTimer = null;
-        if (!enabled || !started || disposed || isRestoring || isComposing || editorEl.isConnected === false
+        if (!enabled || !started || disposed || isRestoring || isComposing || scopePending || editorEl.isConnected === false
           || resolveCurrentScopeKey(editorEl) !== scope || readEditorText(editorEl) === before) return;
         onInput({ target: editorEl });
       }, 0);
@@ -2868,10 +4181,16 @@
         handleEmptyEditor(editorEl);
         return;
       }
+      if (scopePending || !activeScopeKey) {
+        hideRecoveryBanner();
+        if (scopePending) scheduleScopeAlignmentCheck();
+        return;
+      }
       lastProgrammaticSubmitAt = 0;
       if (pendingSend && pendingSend.editorEl === editorEl && text !== pendingSend.initialText) {
         cancelPendingSend();
       }
+      if (!pendingSend) unmarkSubmittedFingerprint(text);
       hideRecoveryBanner();
       attachActiveDraftObserver(activeScopeKey, editorEl);
       scheduleDraftSave(activeScopeKey, text);
@@ -2882,6 +4201,7 @@
       const editorEl = resolveEditorFromEventTarget(ev?.target);
       if (!editorEl) return;
       syncScope({ editorEl });
+      if (scopePending || !activeScopeKey) return;
       if (recoverySettledScope !== activeScopeKey && readEditorText(editorEl).trim() === '' && !getVoiceGuard().active(editorEl)) {
         void checkRecoveryForScope(activeScopeKey, editorEl);
       }
@@ -2894,15 +4214,20 @@
         getVoiceGuard().resume(editorEl);
       }
       if (editorEl && (ev.key === 'Backspace' || ev.key === 'Delete')) {
+        if (scopePending || resolveScopeState(editorEl).pending) {
+          syncScope({ editorEl });
+          return;
+        }
         onBeforeEdit(ev);
         return;
       }
       if (ev.defaultPrevented) return;
-      if (ev.key !== 'Enter' || ev.shiftKey || ev.altKey) return;
+      if (ev.key !== 'Enter' || ev.shiftKey) return;
       if (isComposing || ev.isComposing || ev.keyCode === 229) return;
       if (!editorEl) return;
       if (isNativeCompletionPopupOpen() || hasOnlyDisabledSendButton(editorEl)) return;
       syncScope({ editorEl });
+      if (scopePending || !activeScopeKey) return;
       if (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl)) {
         markPotentialSend(activeScopeKey, editorEl, ev);
       }
@@ -2917,6 +4242,7 @@
       if (!editorEl || !isManagedComposerEditor(editorEl)) return;
       if (composerFor(editorEl) !== area && !nodeContains(area, editorEl)) return;
       syncScope({ editorEl });
+      if (scopePending || !activeScopeKey) return;
       if (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl)) {
         markPotentialSend(activeScopeKey, editorEl, ev);
       }
@@ -2952,7 +4278,9 @@
       if (!el || typeof el.closest !== 'function') return;
       if (el.closest('[data-ag-ws-owned="true"]')) return;
       if (pendingSend && !isInsidePendingSendComposer(el)) {
-        cancelPendingSend();
+        if (!pendingSend.scopeKey.startsWith('draft:new:') || isConversationNavTarget(el)) {
+          cancelPendingSend();
+        }
       }
       const btn = el.closest('button, [role="button"]');
       if (!btn) return;
@@ -2963,6 +4291,7 @@
       if (isDisabledControl(btn) || !looksLikeSendButton(btn)) return;
       getVoiceGuard().resume(btn);
       syncScope({ editorEl });
+      if (scopePending || !activeScopeKey) return;
       if (editorEl && (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl))) {
         markPotentialSend(activeScopeKey, editorEl, ev);
       }
@@ -2990,13 +4319,84 @@
       const keepCurrentEditor = Boolean(
         !opts.editorEl
         && focusOnBody
+        && activeScopeKey
         && activeEditor
         && activeEditor.isConnected !== false
         && isManagedComposerEditor(activeEditor)
         && resolveCurrentScopeKey(activeEditor) === activeScopeKey
       );
       const ed = opts.editorEl || (keepCurrentEditor ? activeEditor : findMainComposerEditor(doc));
-      const nextScope = resolveCurrentScopeKey(ed);
+      const scopeState = resolveScopeState(ed);
+      if (scopeState.pending) {
+        if (!scopePendingSince) scopePendingSince = nowFn();
+        scopePending = true;
+        if (ed && ed !== activeEditor) {
+          const prevScope = activeScopeKey;
+          const prevEditor = activeEditor;
+          const pendingHomeText = readEditorText(ed);
+          if (inFlightNewChatSend) {
+            if (prevScope === inFlightNewChatSend.targetUuid) {
+              const looksLikeRollback = Boolean(
+                pendingHomeText.trim() !== ''
+                && !isProgrammaticResidue(pendingHomeText)
+                && (!inFlightNewChatSend.submittedText || matchesFirstUserMessage(inFlightNewChatSend.submittedText, pendingHomeText, false))
+              );
+              if (looksLikeRollback) {
+                cancelInFlightNewChatSend();
+                removeFirstTurnReconcile(prevScope);
+                unmarkSubmittedFingerprint(pendingHomeText);
+              } else if (!checkInFlightNewChatSend(prevEditor)) {
+                cancelInFlightNewChatSend();
+              }
+            } else {
+              checkInFlightNewChatSend(ed);
+            }
+          } else if (UUID_RE.test(prevScope) && pendingHomeText.trim() !== '' && !isProgrammaticResidue(pendingHomeText)) {
+            removeFirstTurnReconcile(prevScope);
+            unmarkSubmittedFingerprint(pendingHomeText);
+          }
+          const prevPendingNewChatSend = Boolean(
+            pendingSend
+            && pendingSend.scopeKey === prevScope
+            && prevScope.startsWith('draft:new:')
+            && (nowFn() - pendingSend.at) <= SEND_PENDING_WINDOW_MS
+          );
+          if (prevPendingNewChatSend || (inFlightNewChatSend && inFlightNewChatSend.prevScope === prevScope)) {
+            if (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope) {
+              pendingDraftPayload = null;
+              cancelDebounceTimer();
+            }
+          } else if (prevScope) {
+            flushPendingDraft({ editorEl: prevEditor, scopeKey: prevScope });
+          }
+          if (pendingSend && pendingSend.editorEl !== ed) {
+            cancelPendingSend();
+          }
+          recentUuidReturnToHome = null;
+          scopeVisitSeq += 1;
+          clearChipBindTimers();
+          clearPendingChipWaits();
+          detachActiveDraftObserver();
+          activeEditor = ed;
+          activeScopeKey = '';
+          lastKnownMessageCount = null;
+          scopePendingSince = nowFn();
+          clearScopeAlignmentTimers();
+        } else if (inFlightNewChatSend) {
+          checkInFlightNewChatSend(ed);
+        }
+        remoteFetchSeq += 1;
+        hideRecoveryBanner();
+        recoverySettledScope = '';
+        syncProjectSelectorObserver(ed || activeEditor);
+        scheduleScopeAlignmentCheck();
+        return activeScopeKey;
+      }
+      const wasScopePending = scopePending;
+      scopePending = false;
+      if (!scopeState.settledByFallback) scopePendingSince = 0;
+      clearScopeAlignmentTimers();
+      const nextScope = scopeState.scopeKey;
       const nextMsgCount = readCurrentMessageCount(nextScope);
       if (nextScope !== activeScopeKey || ed !== activeEditor) {
         const prevScope = activeScopeKey;
@@ -3015,10 +4415,51 @@
           hideRecoveryBanner();
           return activeScopeKey;
         }
+
+        // Resolve any previously deferred inFlightNewChatSend when leaving its target UUID,
+        // and detect late host rollback from /c/<uuid> back to a populated .agy-home editor
+        // even after optimistic inFlightNewChatSend confirmation already cleared inFlightNewChatSend.
+        let rolledBackDraftText = '';
+        if (inFlightNewChatSend && prevScope === inFlightNewChatSend.targetUuid && nextScope !== prevScope) {
+          const rec = inFlightNewChatSend;
+          if (nextScope.startsWith('draft:new:')) {
+            const liveHomeText = ed ? readEditorText(ed) : '';
+            const isHostRollback = Boolean(
+              liveHomeText.trim() !== ''
+              && !isProgrammaticResidue(liveHomeText)
+              && (
+                nextScope === rec.prevScope
+                || (rec.submittedText && matchesFirstUserMessage(rec.submittedText, liveHomeText, false))
+              )
+            );
+            if (isHostRollback) {
+              rolledBackDraftText = liveHomeText;
+              cancelInFlightNewChatSend();
+              removeFirstTurnReconcile(rec.targetUuid);
+            } else {
+              confirmInFlightNewChatSend();
+            }
+          } else {
+            // Left targetUuid for another conversation: check outgoing editor before detaching so
+            // an unrelated conversation's empty editor cannot falsely confirm or stay stuck.
+            if (!checkInFlightNewChatSend(prevEditor)) {
+              cancelInFlightNewChatSend();
+            }
+          }
+        }
+        if (!rolledBackDraftText && UUID_RE.test(prevScope) && nextScope.startsWith('draft:new:') && ed && !isProgrammaticSubmitNow()) {
+          const liveHomeText = readEditorText(ed);
+          if (liveHomeText.trim() !== '' && !isProgrammaticResidue(liveHomeText)) {
+            rolledBackDraftText = liveHomeText;
+            removeFirstTurnReconcile(prevScope);
+          }
+        }
+
         const outgoingEditor = pendingSend?.editorEl || prevEditor;
         const outgoingClearedOrUnmounted = Boolean(
           outgoingEditor && (
             isDisconnectedNode(outgoingEditor)
+            || !isVisibleComposerNode(outgoingEditor)
             || (readEditorText(outgoingEditor).trim() === '' && !hasNativeFiles(outgoingEditor))
           )
         );
@@ -3030,25 +4471,126 @@
           && readEditorText(ed).trim() === ''
           && !hasNativeFiles(ed)
         );
+        const sendDeferredByRoute = Boolean(
+          pendingNewChatSendActive
+          && UUID_RE.test(nextScope)
+          && !sendConfirmedByRoute
+        );
+        const isSameConnectedHomeSwitch = Boolean(
+          !pendingNewChatSendActive
+          && prevScope.startsWith('draft:new:')
+          && nextScope.startsWith('draft:new:')
+          && prevScope !== nextScope
+          && ed
+          && prevEditor
+          && ed === prevEditor
+          && ed.isConnected !== false
+          && !isProgrammaticSubmitNow()
+        );
+        const liveRetargetText = isSameConnectedHomeSwitch ? readEditorText(ed) : '';
+        const hasRetargetFiles = Boolean(isSameConnectedHomeSwitch && policy.includeAttachments && hasNativeFiles(ed));
+        const isSameEditorProjectRetarget = Boolean(
+          isSameConnectedHomeSwitch
+          && (liveRetargetText.trim() !== '' || hasRetargetFiles)
+          && !isProgrammaticResidue(liveRetargetText)
+        );
+        const submittedTextSnapshot = pendingSend?.initialText
+          || (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope ? pendingDraftPayload.text : '')
+          || (outgoingEditor ? readEditorText(outgoingEditor) : '')
+          || getOwnCacheEntry(readLocalCache(), prevScope)?.text
+          || '';
+        const hadPendingFiles = Boolean(pendingSend?.hadFiles);
+        const deferredPayload = (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope)
+          ? { ...pendingDraftPayload }
+          : null;
+
         scopeVisitSeq += 1;
         clearChipBindTimers();
         clearPendingChipWaits();
         remoteFetchSeq += 1;
         cancelPendingSend();
+
         if (sendConfirmedByRoute) {
           // 新会话首条发送后直接跳转到 /c/<uuid>：删除 draft:new:* 草稿而非把刚发出的文本刷盘残留
+          if (submittedTextSnapshot) recordSubmittedFingerprint(submittedTextSnapshot, prevScope);
           deleteDraftForScope(prevScope, { forceRemote: true });
+        } else if (sendDeferredByRoute) {
+          // L2: Lexical uz() clearInput() has not yet committed DOM emptiness when pushState('/c/<uuid>') fires.
+          // Never reverse-flush back to draft:new:*; track inFlightNewChatSend + L3 first-turn reconcile instead.
+          if (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope) {
+            pendingDraftPayload = null;
+            cancelDebounceTimer();
+          }
+          startInFlightNewChatSend({
+            prevScope,
+            targetUuid: nextScope,
+            outgoingEditor,
+            newEditor: ed,
+            submittedText: submittedTextSnapshot,
+            hadFiles: hadPendingFiles,
+            pendingPayload: deferredPayload
+          });
+          startFirstTurnReconcile(prevScope, nextScope, submittedTextSnapshot);
+        } else if (isSameEditorProjectRetarget) {
+          // L4: Same connected .agy-home editor switched project mid-draft -> migrate and remove old bucket copy.
+          if (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope) {
+            pendingDraftPayload = null;
+            cancelDebounceTimer();
+          }
+          if (hasRetargetFiles && typeof options.fileAction === 'function' && typeof options.getDraftRemote === 'function') {
+            migrateRetargetedDraftWithFiles(prevScope, nextScope, liveRetargetText, ed);
+          } else {
+            commitDraftNow(nextScope, liveRetargetText);
+            deleteDraftForScope(prevScope, { forceRemote: true });
+          }
         } else {
-          // 普通切换会话前立刻将上一会话未落盘草稿刷盘，检查的必须是 outgoing prevEditor 而非新 editor
-          flushPendingDraft({ editorEl: prevEditor, scopeKey: prevScope });
+          // Flush outgoing prevEditor draft on normal scope change, but suppress reverse-flush
+          // when prevScope has an active draft:new:* pendingSend.
+          if (pendingNewChatSendActive) {
+            if (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope) {
+              pendingDraftPayload = null;
+              cancelDebounceTimer();
+            }
+          } else {
+            flushPendingDraft({ editorEl: prevEditor, scopeKey: prevScope });
+          }
+          if (prevScope.startsWith('draft:new:') && UUID_RE.test(nextScope)) {
+            // L3 fallback: watch newly opened /c/<uuid> briefly for a matching first user turn.
+            startFirstTurnReconcile(prevScope, nextScope, submittedTextSnapshot);
+          }
         }
+
         activeEditor = ed;
         detachActiveDraftObserver();
         hideRecoveryBanner();
         recoverySettledScope = '';
         activeScopeKey = nextScope;
         lastKnownMessageCount = nextMsgCount;
-        if (enabled && !clearAllInFlight && opts.checkRecovery !== false && ed) {
+        recentUuidReturnToHome = (
+          !rolledBackDraftText
+          && UUID_RE.test(prevScope)
+          && nextScope.startsWith('draft:new:')
+          && ed
+          && !isProgrammaticSubmitNow()
+        )
+          ? { scopeKey: nextScope, editorEl: ed, fromUuid: prevScope, at: nowFn() }
+          : null;
+        syncProjectSelectorObserver(ed);
+
+        if (isSameEditorProjectRetarget && ed) {
+          attachActiveDraftObserver(activeScopeKey, ed);
+        } else if (rolledBackDraftText && ed) {
+          lastSaveAt = null;
+          unmarkSubmittedFingerprint(rolledBackDraftText);
+          attachActiveDraftObserver(activeScopeKey, ed);
+          scheduleDraftSave(activeScopeKey, rolledBackDraftText);
+        } else if (wasScopePending && ed && readEditorText(ed).trim() !== '' && !isProgrammaticResidue(readEditorText(ed))) {
+          const settledText = readEditorText(ed);
+          lastSaveAt = null;
+          unmarkSubmittedFingerprint(settledText);
+          attachActiveDraftObserver(activeScopeKey, ed);
+          scheduleDraftSave(activeScopeKey, settledText);
+        } else if (enabled && !clearAllInFlight && opts.checkRecovery !== false && ed) {
           void checkRecoveryForScope(activeScopeKey, ed);
         }
         return activeScopeKey;
@@ -3056,6 +4598,40 @@
 
       if (pendingSend) {
         checkPendingSendCleared();
+      }
+      if (inFlightNewChatSend) {
+        checkInFlightNewChatSend(ed);
+      }
+      if (firstTurnReconciles.size) {
+        checkFirstTurnReconciles();
+      }
+      syncProjectSelectorObserver(ed);
+      if (wasScopePending && ed && readEditorText(ed).trim() !== '' && !isProgrammaticResidue(readEditorText(ed))) {
+        const settledText = readEditorText(ed);
+        lastSaveAt = null;
+        unmarkSubmittedFingerprint(settledText);
+        attachActiveDraftObserver(activeScopeKey, ed);
+        scheduleDraftSave(activeScopeKey, settledText);
+      } else if (
+        recentUuidReturnToHome
+        && recentUuidReturnToHome.scopeKey === activeScopeKey
+        && recentUuidReturnToHome.editorEl === ed
+      ) {
+        if ((nowFn() - recentUuidReturnToHome.at) > 4000) {
+          recentUuidReturnToHome = null;
+        } else if (ed && !isRestoring && !pendingSend && !isProgrammaticSubmitNow()) {
+          const lateRestoredText = readEditorText(ed);
+          if (lateRestoredText.trim() !== '' && !isProgrammaticResidue(lateRestoredText)) {
+            const fromUuid = recentUuidReturnToHome.fromUuid;
+            recentUuidReturnToHome = null;
+            if (fromUuid) removeFirstTurnReconcile(fromUuid);
+            lastSaveAt = null;
+            unmarkSubmittedFingerprint(lateRestoredText);
+            hideRecoveryBanner();
+            attachActiveDraftObserver(activeScopeKey, ed);
+            scheduleDraftSave(activeScopeKey, lateRestoredText);
+          }
+        }
       }
 
       // 同会话消息数增长且输入框变空 -> 判定为真实发送成功，自动清理草稿
@@ -3136,8 +4712,21 @@
       if (!enabled) return;
       recoverySettledScope = '';
       activeEditor = findMainComposerEditor(doc);
-      activeScopeKey = resolveCurrentScopeKey(activeEditor);
+      const initScope = resolveScopeState(activeEditor);
+      if (initScope.pending) {
+        scopePending = true;
+        scopePendingSince = nowFn();
+        activeScopeKey = '';
+        lastKnownMessageCount = null;
+        syncProjectSelectorObserver(activeEditor);
+        scheduleScopeAlignmentCheck();
+        return;
+      }
+      scopePending = false;
+      scopePendingSince = 0;
+      activeScopeKey = initScope.scopeKey;
       lastKnownMessageCount = readCurrentMessageCount(activeScopeKey);
+      syncProjectSelectorObserver(activeEditor);
       void checkRecoveryForScope(activeScopeKey);
     }
 
@@ -3156,7 +4745,15 @@
         enabled = patch.enabled;
         if (!enabled) {
           activeEditor = null;
+          scopePending = false;
+          scopePendingSince = 0;
+          clearScopeAlignmentTimers();
+          detachProjectSelectorObserver();
           detachActiveDraftObserver();
+          cancelInFlightNewChatSend();
+          clearAllFirstTurnReconciles();
+          recentlySubmittedFingerprints.clear();
+          recentUuidReturnToHome = null;
           restoredScopes.clear();
           voiceGuard = null;
           consentEpoch += 1;
@@ -3176,9 +4773,22 @@
         } else if (started && !disposed) {
           recoverySettledScope = '';
           activeEditor = findMainComposerEditor(doc);
-          activeScopeKey = resolveCurrentScopeKey(activeEditor);
-          lastKnownMessageCount = readCurrentMessageCount(activeScopeKey);
-          if (activeEditor) void checkRecoveryForScope(activeScopeKey, activeEditor);
+          const initScope = resolveScopeState(activeEditor);
+          if (initScope.pending) {
+            scopePending = true;
+            scopePendingSince = nowFn();
+            activeScopeKey = '';
+            lastKnownMessageCount = null;
+            syncProjectSelectorObserver(activeEditor);
+            scheduleScopeAlignmentCheck();
+          } else {
+            scopePending = false;
+            scopePendingSince = 0;
+            activeScopeKey = initScope.scopeKey;
+            lastKnownMessageCount = readCurrentMessageCount(activeScopeKey);
+            syncProjectSelectorObserver(activeEditor);
+            if (activeEditor) void checkRecoveryForScope(activeScopeKey, activeEditor);
+          }
         }
       }
       syncListeners();
@@ -3208,6 +4818,12 @@
     function clearAllLocal(opts = {}) {
       resetFileCapture();
       cancelEditorSample();
+      scopePendingSince = 0;
+      clearScopeAlignmentTimers();
+      cancelInFlightNewChatSend();
+      clearAllFirstTurnReconciles();
+      recentlySubmittedFingerprints.clear();
+      recentUuidReturnToHome = null;
       remoteFetchSeq += 1;
       cancelDebounceTimer();
       cancelPendingSendTimer();
@@ -3259,8 +4875,16 @@
         flushPendingDraft();
       }
       disposed = true;
+      scopePending = false;
+      scopePendingSince = 0;
       cancelEditorSample();
+      clearScopeAlignmentTimers();
+      detachProjectSelectorObserver();
       detachActiveDraftObserver();
+      cancelInFlightNewChatSend();
+      clearAllFirstTurnReconciles();
+      recentlySubmittedFingerprints.clear();
+      recentUuidReturnToHome = null;
       restoredScopes.clear();
       remoteFetchSeq += 1;
       activeEditor = null;
@@ -3276,12 +4900,23 @@
       hideRecoveryBanner();
     }
 
+    function reconcileFromHostScan(targetUuid = '') {
+      if (!started || disposed || !enabled) return false;
+      let hit = false;
+      if (inFlightNewChatSend && checkInFlightNewChatSend()) hit = true;
+      if (firstTurnReconciles.size && checkFirstTurnReconciles(targetUuid)) hit = true;
+      return hit;
+    }
+
     function getStatus() {
       return {
         started,
         disposed,
         enabled,
         activeScopeKey,
+        scopePending,
+        inFlightNewChatSendActive: Boolean(inFlightNewChatSend),
+        activeReconcileCount: firstTurnReconciles.size,
         isComposing,
         hasPendingDebounce: Boolean(pendingTimer || pendingDraftPayload),
         bannerVisible: Boolean(bannerHost && bannerHost.isConnected !== false),
@@ -3298,6 +4933,7 @@
       setTheme,
       syncTheme: syncBannerHostTheme,
       syncScope,
+      reconcileFromHostScan,
       noteProgrammaticSubmit,
       flushPendingDraft,
       checkRecovery: () => checkRecoveryForScope(activeScopeKey || resolveCurrentScopeKey()),
@@ -3324,6 +4960,13 @@
     isForbiddenScopeKey,
     normalizeStrictScopeKey,
     normalizeScopeKey,
+    unwrapSearchParamString,
+    getLiveRouterLocation,
+    getLiveRouterSearchString,
+    resolveHomeProjectScope,
+    normalizePromptForMatch,
+    hashPromptFingerprint,
+    matchesFirstUserMessage,
     sanitizeLocalCache,
     readEditorText,
     isManagedComposerEditor,
