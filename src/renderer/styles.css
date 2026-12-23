@@ -732,7 +732,7 @@
       left: 3px;
       width: 1px;
       background: var(--ag-divider, rgba(255, 255, 255, 0.06));
-      transition: width 120ms ease, left 120ms ease, right 120ms ease, background-color 120ms ease;
+      transition: background-color 120ms ease, opacity 120ms ease;
       pointer-events: none;
     }
 
@@ -1166,7 +1166,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: width 180ms ease, min-width 180ms ease, height 180ms ease, padding 180ms ease, gap 180ms ease, border-radius 180ms ease, color 180ms ease, opacity 180ms ease;
+      transition: color 160ms ease, opacity 160ms ease, transform 160ms ease;
     }
 
     :host([data-layout="ring-only"]) #badge.ag-unit-ring {
@@ -1212,7 +1212,7 @@
       gap: 0 !important;
       border-radius: 50% !important;
       color: var(--ag-toolbar-fg-hover);
-      transition: width 180ms ease, min-width 180ms ease, height 180ms ease, padding 180ms ease, gap 180ms ease, border-radius 180ms ease, color 180ms ease, opacity 180ms ease;
+      transition: color 160ms ease, opacity 160ms ease, transform 160ms ease;
     }
 
     #badge.ag-unit-ring[data-radial-open="true"]::before,
@@ -1222,7 +1222,7 @@
       border-radius: 50% !important;
       background: rgba(255, 255, 255, 0.13);
       border-color: rgba(255, 255, 255, 0.16);
-      transition: inset 180ms ease, border-radius 180ms ease, background-color 180ms ease, border-color 180ms ease, opacity 180ms ease;
+      transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
     }
 
     :host([data-theme="light"]) #badge.ag-unit-ring[data-radial-open="true"]::before,
@@ -1790,7 +1790,7 @@
       max-width: 80px;
       overflow: hidden;
       white-space: nowrap;
-      transition: max-width 180ms ease, opacity 140ms ease, padding 180ms ease, margin 180ms ease;
+      transition: opacity 140ms ease, transform 140ms ease;
     }
 
     .badge-scope-tag {
@@ -1807,7 +1807,7 @@
       overflow: hidden;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
-      transition: max-width 180ms ease, opacity 140ms ease, padding 180ms ease, margin 180ms ease;
+      transition: opacity 140ms ease, transform 140ms ease;
     }
 
     .badge-scope-tag[data-scope-locked="true"] {
@@ -14448,11 +14448,11 @@
     }
 
     #csb-group-context {
-      transition: width 180ms ease, min-width 180ms ease, height 180ms ease, padding 180ms ease, gap 180ms ease, border-radius 180ms ease, background-color 180ms ease, color 180ms ease;
+      transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
     }
 
     .csb-ring-morph-wrap {
-      transition: margin 180ms ease;
+      transition: transform 160ms ease, opacity 160ms ease;
     }
 
     #csb-group-context[data-radial-open="true"] {
@@ -14464,7 +14464,7 @@
       border-radius: 50% !important;
       background: rgba(255, 255, 255, 0.12);
       color: #F4F4F5;
-      transition: width 180ms ease, min-width 180ms ease, height 180ms ease, padding 180ms ease, gap 180ms ease, border-radius 180ms ease, background-color 180ms ease, color 180ms ease;
+      transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
     }
 
     :host([data-theme="light"]) #csb-group-context[data-radial-open="true"],
@@ -14513,7 +14513,7 @@
       max-width: none;
       overflow: visible;
       white-space: nowrap;
-      transition: max-width 180ms ease, opacity 140ms ease, margin 180ms ease, padding 180ms ease;
+      transition: opacity 140ms ease, transform 140ms ease;
     }
 
     #csb-group-context #csb-context-text {
