@@ -1193,6 +1193,26 @@
       --ag-mtb-ring-track: rgba(24, 24, 27, 0.14);
       --ag-mtb-cli-mono: var(--ag-host-fg, #18181b);
     }
+    :host([data-founder-gold-theme="true"]) .ag-v2-mtb-root {
+      --ag-mtb-border: rgba(245, 196, 81, 0.38);
+      --ag-mtb-border-subtle: rgba(245, 196, 81, 0.24);
+    }
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]) .ag-v2-mtb-root,
+    :host([data-panel-tone="light"][data-founder-gold-theme="true"]) .ag-v2-mtb-root,
+    [data-theme="light"][data-founder-gold-theme="true"] .ag-v2-mtb-root {
+      --ag-mtb-surface: #FDFBF7;
+      --ag-mtb-border: rgba(154, 100, 12, 0.36);
+      --ag-mtb-border-subtle: rgba(154, 100, 12, 0.22);
+      --ag-mtb-text-primary: #181510;
+      --ag-mtb-text-secondary: #574C3A;
+      --ag-mtb-text-muted: #665842;
+      --ag-mtb-btn-hover: rgba(138, 90, 0, 0.07);
+      --ag-mtb-btn-active: rgba(138, 90, 0, 0.13);
+      --ag-mtb-tray-bg: #F5EFE2;
+      --ag-mtb-tray-border: rgba(154, 100, 12, 0.20);
+      --ag-mtb-ring-track: rgba(138, 90, 0, 0.18);
+      --ag-mtb-cli-mono: #181510;
+    }
     [data-theme="light"] .ag-v2-mtb-shell,
     :host([data-theme="light"]) .ag-v2-mtb-shell,
     :host([data-panel-tone="light"]) .ag-v2-mtb-shell {

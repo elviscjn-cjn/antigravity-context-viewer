@@ -3210,17 +3210,17 @@ function omQuotaActivityStyles() {
     }
     .om-qa-hit-rect { cursor:pointer; touch-action:pan-y; fill:transparent; stroke:none }
     .om-qa-crosshair {
-      stroke:rgba(255,255,255,0.34); opacity:0; transition:opacity 120ms ease, stroke 120ms ease
+      stroke:color-mix(in srgb, var(--om-hm-text, #ececef) 36%, transparent); opacity:0; transition:opacity 120ms ease, stroke 120ms ease
     }
     .om-qa-crosshair.is-active { opacity:1 }
-    .om-qa-crosshair.is-pinned { stroke:rgba(255,255,255,0.58) }
+    .om-qa-crosshair.is-pinned { stroke:color-mix(in srgb, var(--om-hm-text, #ececef) 60%, transparent) }
     .om-hm-wrap[data-theme="light"] .om-qa-crosshair,
     [data-ag-page-theme="light"] .om-hm-wrap .om-qa-crosshair {
-      stroke:rgba(17,19,28,0.28)
+      stroke:color-mix(in srgb, var(--om-hm-text, #18181b) 30%, transparent)
     }
     .om-hm-wrap[data-theme="light"] .om-qa-crosshair.is-pinned,
     [data-ag-page-theme="light"] .om-hm-wrap .om-qa-crosshair.is-pinned {
-      stroke:rgba(17,19,28,0.52)
+      stroke:color-mix(in srgb, var(--om-hm-text, #18181b) 54%, transparent)
     }
     .om-qa-point { transition:r 140ms ease, stroke-width 140ms ease }
     .om-qa-point.is-active { stroke:var(--om-hm-m-card, #141418); stroke-width:1.6 }
@@ -3230,8 +3230,8 @@ function omQuotaActivityStyles() {
     .om-qa-tooltip {
       position:absolute; top:0; left:0; z-index:20; pointer-events:none;
       min-width:min(196px, calc(100% - 16px)); max-width:min(276px, calc(100% - 16px)); padding:9px 11px; border-radius:10px;
-      background:rgba(24, 25, 29, 0.96); border:1px solid rgba(255, 255, 255, 0.14);
-      box-shadow:0 12px 30px -6px rgba(0, 0, 0, 0.62), 0 4px 10px rgba(0, 0, 0, 0.32);
+      background:var(--om-hm-popover-bg, #18191D); border:1px solid var(--om-hm-popover-border, rgba(255, 255, 255, 0.14));
+      box-shadow:var(--om-hm-popover-shadow, 0 12px 30px -6px rgba(0, 0, 0, 0.62), 0 4px 10px rgba(0, 0, 0, 0.32));
       color:var(--om-hm-text); font-size:11.5px; line-height:1.4; font-variant-numeric:tabular-nums;
       opacity:0; will-change:transform, opacity;
       transform:translate3d(var(--qa-tip-x, 12px), calc(var(--qa-tip-y, 12px) + 3px), 0);
@@ -3240,8 +3240,8 @@ function omQuotaActivityStyles() {
     }
     .om-hm-wrap[data-theme="light"] .om-qa-tooltip,
     [data-ag-page-theme="light"] .om-hm-wrap .om-qa-tooltip {
-      background:rgba(255, 255, 255, 0.97); border-color:rgba(17, 19, 28, 0.14);
-      box-shadow:0 10px 26px -6px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.08)
+      background:var(--om-hm-popover-bg, #ffffff); border-color:var(--om-hm-popover-border, rgba(17, 19, 28, 0.14));
+      box-shadow:var(--om-hm-popover-shadow, 0 10px 26px -6px rgba(15, 23, 42, 0.16), 0 3px 10px rgba(15, 23, 42, 0.08))
     }
     .om-qa-tooltip.is-visible {
       opacity:1; transform:translate3d(var(--qa-tip-x, 12px), var(--qa-tip-y, 12px), 0)
@@ -3271,8 +3271,16 @@ function omQuotaActivityStyles() {
       font-size:10.5px; color:var(--om-hm-muted); white-space:nowrap; flex-shrink:0;
       padding:1px 5px; border-radius:5px; background:var(--om-hm-surface)
     }
-    .om-qa-tip-delta.is-up { color:#f59e0b }
-    .om-qa-tip-delta.is-down { color:#10b981 }
+    .om-qa-tip-delta.is-up { color:#fcd34d }
+    .om-qa-tip-delta.is-down { color:#6ee7b7 }
+    html[data-ag-popover-tone="light"] .om-hm-wrap .om-qa-tip-delta.is-up,
+    html:not([data-ag-popover-tone="dark"]) .om-hm-wrap[data-theme="light"] .om-qa-tip-delta.is-up,
+    html:not([data-ag-popover-tone="dark"]) [data-ag-page-theme="light"] .om-hm-wrap .om-qa-tip-delta.is-up { color:#92400e }
+    html[data-ag-popover-tone="light"] .om-hm-wrap .om-qa-tip-delta.is-down,
+    html:not([data-ag-popover-tone="dark"]) .om-hm-wrap[data-theme="light"] .om-qa-tip-delta.is-down,
+    html:not([data-ag-popover-tone="dark"]) [data-ag-page-theme="light"] .om-hm-wrap .om-qa-tip-delta.is-down { color:#065f46 }
+    html[data-ag-popover-tone="dark"] .om-hm-wrap .om-qa-tip-delta.is-up { color:#fcd34d }
+    html[data-ag-popover-tone="dark"] .om-hm-wrap .om-qa-tip-delta.is-down { color:#6ee7b7 }
     .om-qa-tip-foot {
       display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px;
       margin-top:6px; padding-top:6px; border-top:1px solid var(--om-hm-border)

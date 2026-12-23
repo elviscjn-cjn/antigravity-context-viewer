@@ -3544,6 +3544,46 @@
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
+    @keyframes ag-cp-theme-sync-sweep {
+      0% { background-position: -65% 0; opacity: 0.72; }
+      55% { opacity: 1; }
+      100% { background-position: 165% 0; opacity: 0.72; }
+    }
+    #${COMPACT_ROOT_ID}:not([data-ag-split-flow="true"]) {
+      position: relative;
+      overflow-x: clip;
+    }
+    #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-top {
+      position: relative;
+      overflow-x: clip;
+    }
+    #${COMPACT_ROOT_ID}:not([data-ag-split-flow="true"])[data-theme-syncing="true"]::before,
+    #${COMPACT_ROOT_ID}[data-ag-split-flow="true"][data-theme-syncing="true"] > .ag-cp-part-top::before {
+      content: "";
+      position: sticky;
+      top: 0;
+      left: 0;
+      display: block;
+      width: 100%;
+      height: 2px;
+      margin-bottom: -2px;
+      z-index: 40;
+      pointer-events: none;
+      background-image: linear-gradient(90deg, transparent 0%, var(--ag-host-accent, #338CED) 42%, color-mix(in srgb, var(--ag-host-accent, #338CED) 78%, #ffffff) 52%, transparent 100%);
+      background-size: 55% 100%;
+      background-repeat: no-repeat;
+      background-position: -60% 0;
+      will-change: background-position, opacity;
+      animation: ag-cp-theme-sync-sweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${COMPACT_ROOT_ID}:not([data-ag-split-flow="true"])[data-theme-syncing="true"]::before,
+      #${COMPACT_ROOT_ID}[data-ag-split-flow="true"][data-theme-syncing="true"] > .ag-cp-part-top::before {
+        animation: none !important;
+        background: var(--ag-host-accent, #338CED);
+        opacity: 0.65;
+      }
+    }
     /* 精简模式下通过 CSS flex order 与 display:contents 保持原 DOM 结构并按层级排布：
        1) 顶部原生快捷操作区（审查/文件列表/终端/插件）置顶 (order: -30)
        2) 精简上下文上半部与 MCP/记忆折叠清单紧接其下 (order: -20)
@@ -3653,11 +3693,11 @@
       border-radius: 6px !important;
       padding: 4px 6px !important;
       min-height: 26px !important;
-      color: #9b9ba3 !important;
+      color: var(--ag-host-fg-muted, #9b9ba3) !important;
       transition: background-color 110ms ease, color 110ms ease, transform 90ms cubic-bezier(0.2, 0, 0, 1) !important;
     }
     [data-ag-compact-overview="true"][data-ag-theme="light"] > [data-ag-ov-fused="true"] > button {
-      color: #63636e !important;
+      color: var(--ag-host-fg-muted, #63636e) !important;
     }
     [data-ag-compact-overview="true"] > [data-ag-ov-fused="true"] > button::before {
       content: "▸";
@@ -3673,12 +3713,12 @@
       content: "▾";
     }
     [data-ag-compact-overview="true"] > [data-ag-ov-fused="true"] > button:hover {
-      background: rgba(255, 255, 255, 0.055) !important;
-      color: #efefef !important;
+      background: color-mix(in srgb, var(--ag-host-fg, #efefef) 6%, transparent) !important;
+      color: var(--ag-host-fg, #efefef) !important;
     }
     [data-ag-compact-overview="true"][data-ag-theme="light"] > [data-ag-ov-fused="true"] > button:hover {
-      background: rgba(24, 24, 27, 0.055) !important;
-      color: #18181b !important;
+      background: color-mix(in srgb, var(--ag-host-fg, #18181b) 6%, transparent) !important;
+      color: var(--ag-host-fg, #18181b) !important;
     }
     [data-ag-compact-overview="true"] > [data-ag-ov-fused="true"] > button:active {
       transform: scale(0.985) translateY(0.5px);
@@ -3720,7 +3760,7 @@
       --ag-cp-ok: #2fbf71;
       --ag-cp-warn: #e0a028;
       --ag-cp-bad: #e5534b;
-      --ag-cp-menu-bg: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #262628)));
+      --ag-cp-menu-bg: var(--ag-panel-popover-bg, var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #262628))));
       --ag-cp-menu-border: var(--ag-host-border, rgba(255, 255, 255, 0.11));
       --ag-cp-menu-active: color-mix(in srgb, var(--ag-cp-text) 11%, transparent);
       --ag-cp-menu-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
@@ -3768,7 +3808,7 @@
       --ag-cp-ok: #15803d;
       --ag-cp-warn: #b45309;
       --ag-cp-bad: #dc2626;
-      --ag-cp-menu-bg: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #ffffff)));
+      --ag-cp-menu-bg: var(--ag-panel-popover-bg, var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #ffffff))));
       --ag-cp-menu-border: var(--ag-host-border, rgba(24, 24, 27, 0.12));
       --ag-cp-menu-active: color-mix(in srgb, var(--ag-cp-text) 8%, transparent);
       --ag-cp-menu-shadow: 0 10px 26px rgba(24, 24, 27, 0.14);
@@ -4232,13 +4272,13 @@
       transform: scale(0.95) translateY(0.5px);
     }
     [data-ag-native-popover-compact="true"] {
-      --ag-cp-hover: rgba(255, 255, 255, 0.06);
-      --ag-cp-line: rgba(255, 255, 255, 0.08);
-      --ag-cp-track: rgba(255, 255, 255, 0.09);
-      --ag-cp-text: var(--foreground, #f4f4f5);
-      --ag-cp-sub: var(--foreground, rgba(244, 244, 245, 0.9));
-      --ag-cp-muted: var(--muted-foreground, #a1a1aa);
-      --ag-cp-faint: #72727b;
+      --ag-cp-hover: color-mix(in srgb, var(--ag-cp-text) 6%, transparent);
+      --ag-cp-line: var(--ag-host-border, rgba(255, 255, 255, 0.08));
+      --ag-cp-track: color-mix(in srgb, var(--ag-cp-text) 10%, transparent);
+      --ag-cp-text: var(--ag-host-fg, var(--foreground, #f4f4f5));
+      --ag-cp-sub: var(--ag-host-fg-secondary, var(--foreground, rgba(244, 244, 245, 0.9)));
+      --ag-cp-muted: var(--ag-host-fg-muted, var(--muted-foreground, #a1a1aa));
+      --ag-cp-faint: color-mix(in srgb, var(--ag-cp-muted) 78%, transparent);
       --ag-cp-accent: #338ced;
       --ag-cp-ok: #2fbf71;
       --ag-cp-warn: #e0a028;
@@ -4263,13 +4303,13 @@
       border-bottom: 1px solid var(--ag-cp-line);
     }
     [data-ag-native-popover-compact="true"][data-theme="light"] {
-      --ag-cp-hover: rgba(24, 24, 27, 0.055);
-      --ag-cp-line: rgba(24, 24, 27, 0.09);
-      --ag-cp-track: rgba(24, 24, 27, 0.08);
-      --ag-cp-text: var(--foreground, #18181b);
-      --ag-cp-sub: var(--foreground, rgba(24, 24, 27, 0.88));
-      --ag-cp-muted: var(--muted-foreground, #71717a);
-      --ag-cp-faint: #7c7c88;
+      --ag-cp-hover: color-mix(in srgb, var(--ag-cp-text) 5.5%, transparent);
+      --ag-cp-line: var(--ag-host-border, rgba(24, 24, 27, 0.09));
+      --ag-cp-track: color-mix(in srgb, var(--ag-cp-text) 8%, transparent);
+      --ag-cp-text: var(--ag-host-fg, var(--foreground, #18181b));
+      --ag-cp-sub: var(--ag-host-fg-secondary, var(--foreground, rgba(24, 24, 27, 0.88)));
+      --ag-cp-muted: var(--ag-host-fg-muted, var(--muted-foreground, #71717a));
+      --ag-cp-faint: color-mix(in srgb, var(--ag-cp-muted) 80%, transparent);
       --ag-cp-accent: #2563eb;
       --ag-cp-ok: #15803d;
       --ag-cp-warn: #b45309;
@@ -5171,8 +5211,8 @@
       height: 22px;
       padding: 0 8px;
       border-radius: 6px;
-      border: 1px solid var(--ag-cp-border) !important;
-      border-color: var(--ag-cp-border) !important;
+      border: 1px solid var(--ag-cp-line, var(--ag-cp-border)) !important;
+      border-color: var(--ag-cp-line, var(--ag-cp-border)) !important;
       background: var(--ag-cp-ac-pill-bg) !important;
       background-color: var(--ag-cp-ac-pill-bg) !important;
       color: var(--ag-cp-text) !important;
@@ -5195,8 +5235,8 @@
     #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn[aria-pressed],
     #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn[data-active],
     #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-hdr-switch-btn[data-state] {
-      border: 1px solid var(--ag-cp-border) !important;
-      border-color: var(--ag-cp-border) !important;
+      border: 1px solid var(--ag-cp-line) !important;
+      border-color: var(--ag-cp-line) !important;
       background: var(--ag-cp-ac-pill-bg) !important;
       background-color: var(--ag-cp-ac-pill-bg) !important;
       color: var(--ag-cp-text) !important;
@@ -5984,9 +6024,9 @@
       margin-right: 6px;
       padding: 2px 6px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--foreground, #ececee);
+      border: 1px solid var(--ag-host-border, rgba(255, 255, 255, 0.10));
+      background: color-mix(in srgb, var(--ag-host-fg, #ececee) 5%, transparent);
+      color: var(--ag-host-fg, var(--foreground, #ececee));
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 11.5px;
       line-height: 1.2;
@@ -6003,9 +6043,9 @@
       box-sizing: border-box;
     }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] {
-      border-color: rgba(24, 24, 27, 0.12);
-      background: rgba(24, 24, 27, 0.04);
-      color: #18181b;
+      border-color: var(--ag-host-border, rgba(24, 24, 27, 0.12));
+      background: color-mix(in srgb, var(--ag-host-fg, #18181b) 4.5%, transparent);
+      color: var(--ag-host-fg, var(--foreground, #18181b));
     }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-btn {
       appearance: none;
@@ -6829,6 +6869,9 @@
     let highlightedKey = null;
     let pinnedKey = null;
     let lastRenderSig = '';
+    let lastContentSig = '';
+    let lastAppliedTheme = '';
+    let themeInPlaceCount = 0;
     let lastTopSig = '';
     let lastBottomSig = '';
     let cachedHostBodyFont = null;
@@ -7872,6 +7915,82 @@
       return `${buildTopRenderSig(ctxModel)}###${buildBottomRenderSig(ctxModel, qModel, paneWidth)}`;
     }
 
+    function buildContentSig(ctxModel, qModel, paneWidth = 0) {
+      const stripTheme = (seg) => {
+        const parts = String(seg || '').split('||');
+        if (parts.length > 1) parts[1] = '_';
+        return parts.join('||');
+      };
+      return `${stripTheme(buildTopRenderSig(ctxModel))}###${stripTheme(buildBottomRenderSig(ctxModel, qModel, paneWidth))}`;
+    }
+
+    function resolveCompactPalKey(colorVal, fallbackKey) {
+      if (fallbackKey && COMPACT_PALETTE.dark[fallbackKey]) {
+        const needle = String(colorVal || '').trim().toLowerCase();
+        if (!needle
+          || needle === String(COMPACT_PALETTE.dark[fallbackKey]).toLowerCase()
+          || needle === String(COMPACT_PALETTE.light[fallbackKey]).toLowerCase()) {
+          return fallbackKey;
+        }
+      }
+      const needle = String(colorVal || '').trim().toLowerCase();
+      if (needle) {
+        for (const [k, v] of Object.entries(COMPACT_PALETTE.dark)) {
+          if (String(v).toLowerCase() === needle) return k;
+        }
+        for (const [k, v] of Object.entries(COMPACT_PALETTE.light)) {
+          if (String(v).toLowerCase() === needle) return k;
+        }
+      }
+      return (fallbackKey && COMPACT_PALETTE.dark[fallbackKey]) ? fallbackKey : '';
+    }
+
+    function setSyncing(active) {
+      if (disposed || !rootEl) return false;
+      if (active) {
+        setAttrIfChanged(rootEl, 'data-theme-syncing', 'true');
+      } else if (rootEl.hasAttribute?.('data-theme-syncing')) {
+        try { rootEl.removeAttribute('data-theme-syncing'); } catch { }
+      }
+      return true;
+    }
+
+    function applyThemeInPlace(nextTheme) {
+      if (disposed || !rootEl || rootEl.childElementCount === 0) return false;
+      const theme = nextTheme === 'light' ? 'light' : 'dark';
+      const pal = COMPACT_PALETTE[theme];
+      setAttrIfChanged(rootEl, 'data-theme', theme);
+      try { setAttrIfChanged(mountedScrollEl, 'data-ag-theme', theme); } catch { }
+      if (typeof rootEl.querySelectorAll === 'function') {
+        const palNodes = rootEl.querySelectorAll('[data-cp-pal-key]');
+        for (let i = 0; i < palNodes.length; i++) {
+          const n = palNodes[i];
+          const pk = n.getAttribute?.('data-cp-pal-key') || '';
+          const col = pal[pk];
+          if (col && n.style) n.style.backgroundColor = col;
+        }
+        const qColorNodes = rootEl.querySelectorAll('[data-cp-q-color-dark]');
+        for (let i = 0; i < qColorNodes.length; i++) {
+          const n = qColorNodes[i];
+          const col = n.getAttribute?.(theme === 'light' ? 'data-cp-q-color-light' : 'data-cp-q-color-dark') || '';
+          const prop = n.getAttribute?.('data-cp-q-color-prop') || 'backgroundColor';
+          if (col && n.style) n.style[prop] = col;
+        }
+      }
+      if (lastContextModel && typeof lastContextModel === 'object') {
+        lastContextModel = { ...lastContextModel, theme };
+      }
+      lastAppliedTheme = theme;
+      if (lastContextModel && lastQuotaModel) {
+        lastTopSig = buildTopRenderSig(lastContextModel);
+        lastBottomSig = buildBottomRenderSig(lastContextModel, lastQuotaModel, lastMeasuredPaneWidth);
+        lastRenderSig = `${lastTopSig}###${lastBottomSig}`;
+        lastContentSig = buildContentSig(lastContextModel, lastQuotaModel, lastMeasuredPaneWidth);
+      }
+      themeInPlaceCount += 1;
+      return true;
+    }
+
     function render(ctxModel, qModel, renderOpts = {}) {
       if (disposed) return { mounted: false, rendered: false };
       activeDesired = true;
@@ -7929,6 +8048,7 @@
       const preTopSig = buildTopRenderSig(ctxModel);
       const preBottomSig = buildBottomRenderSig(ctxModel, qModel, lastMeasuredPaneWidth);
       const preSig = `${preTopSig}###${preBottomSig}`;
+      const preContentSig = buildContentSig(ctxModel, qModel, lastMeasuredPaneWidth);
       if (!renderOpts.force && preSig === lastRenderSig && rootEl.childElementCount > 0) {
         setAttrIfChanged(rootEl, 'data-theme', theme);
         try { setAttrIfChanged(mountedScrollEl, 'data-ag-theme', theme); } catch { }
@@ -7941,6 +8061,19 @@
         syncCooldownTickTimer(qModel);
         syncCacheWarmthTickTimer(ctxModel);
         return { mounted: true, rendered: false, skipped: true };
+      }
+      // 纯主题极性翻转（数据与结构未变）：原地更新 data-theme 与调色板颜色，0 次 DOM 重建
+      if (!renderOpts.force && !activeViewer && preContentSig === lastContentSig && rootEl.childElementCount > 0) {
+        applyThemeInPlace(theme);
+        setAttrIfChanged(rootEl, 'data-session-id', ctxModel?.sessionId || '');
+        setAttrIfChanged(rootEl, 'data-used-source', ctxModel?.usedSource || 'unavailable');
+        setAttrIfChanged(rootEl, 'data-page-hidden', pageHiddenNow ? 'true' : 'false');
+        if (!isNativeSlotsSnapshotUnchanged(mountedScrollEl)) {
+          syncOverviewNativeSlots(mountedScrollEl);
+        }
+        syncCooldownTickTimer(qModel);
+        syncCacheWarmthTickTimer(ctxModel);
+        return { mounted: true, rendered: false, skipped: true, themeInPlace: true };
       }
 
       // 读阶段（先读全部几何/滚动/焦点状态，后批量写 DOM，杜绝读写交错强制回流）
@@ -7965,6 +8098,9 @@
         ? preBottomSig
         : buildBottomRenderSig(ctxModel, qModel, measuredPaneWidth);
       const sig = `${topSig}###${bottomSig}`;
+      const contentSig = measuredPaneWidth === prevMeasuredPaneWidth
+        ? preContentSig
+        : buildContentSig(ctxModel, qModel, measuredPaneWidth);
 
       // 写阶段：同步根节点属性（幂等去重）
       setAttrIfChanged(rootEl, 'data-theme', theme);
@@ -8015,6 +8151,8 @@
       lastTopSig = topSig;
       lastBottomSig = bottomSig;
       lastRenderSig = sig;
+      lastContentSig = contentSig;
+      lastAppliedTheme = theme;
 
       const mk = (tag, cls, txt) => {
         const el = doc.createElement(tag);
@@ -8331,6 +8469,8 @@
             if (ch.source) sub.setAttribute('data-cp-item-source', ch.source);
             const csw = mk('span', 'ag-cp-subrow-sw');
             csw.style.backgroundColor = ch.color;
+            const cPalKey = resolveCompactPalKey(ch.color, ch.palKey || row.key);
+            if (cPalKey) csw.setAttribute('data-cp-pal-key', cPalKey);
             sub.appendChild(csw);
             const lblWrap = mk('span', 'ag-cp-subrow-label');
             const lblText = ch.count > 0 ? `${ch.label} (${ch.count})` : ch.label;
@@ -8401,6 +8541,7 @@
         seg.style.width = `${Math.max(0.4, row.barWidthPct).toFixed(2)}%`;
         seg.style.backgroundColor = row.color;
         seg.setAttribute('data-cp-seg-key', row.key);
+        if (COMPACT_PALETTE.dark[row.key]) seg.setAttribute('data-cp-pal-key', row.key);
         seg.title = `${row.label}: ${formatTokensDisplay(row.tokens, lang)} (${formatPctDisplay(row.pctOfDenom, { lang })})`;
         seg.addEventListener('mouseenter', () => applyHighlightKey(row.key));
         seg.addEventListener('mouseleave', () => applyHighlightKey(pinnedKey));
@@ -8728,6 +8869,7 @@
 
         const sw = mk('span', 'ag-cp-sw');
         sw.style.backgroundColor = row.color;
+        if (COMPACT_PALETTE.dark[row.key]) sw.setAttribute('data-cp-pal-key', row.key);
         const hasDrill = Boolean(row.children.length > 0 || row.count > 0 || row.source);
         const isDottedCat = Boolean(
           row.key === 'mcpTools'
@@ -8792,6 +8934,7 @@
       availRow.setAttribute('data-testid', 'ag-compact-available-row');
       const availSw = mk('span', 'ag-cp-sw');
       availSw.style.backgroundColor = pal.free;
+      availSw.setAttribute('data-cp-pal-key', 'free');
       availRow.appendChild(availSw);
       availRow.appendChild(mk('span', 'ag-cp-name', copy.availableSpace));
       availRow.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(fc.windowRemainingTokens, lang, { dashWhenMissing: true })));
@@ -8809,6 +8952,7 @@
           dRow.setAttribute('data-testid', `ag-compact-deferred-${df.key}`);
           const dSw = mk('span', 'ag-cp-sw');
           dSw.style.backgroundColor = pal.deferred;
+          dSw.setAttribute('data-cp-pal-key', 'deferred');
           dRow.appendChild(dSw);
           dRow.appendChild(mk('span', 'ag-cp-name', df.label));
           dRow.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(df.tokens, lang)));
@@ -9170,11 +9314,18 @@
 
           const pctLabel = w.toneText ? `${w.pctText} ${w.toneText}` : w.pctText;
           const pctEl = mk('span', `ag-cp-q-pct is-${w.tone}`, pctLabel);
-          const resolvedBarColor = w.barColors
-            ? (w.barColors[theme] || w.barColor)
-            : (w.barColor || (w.tone === 'bad' ? pal.bad : (w.tone === 'warn' ? pal.warn : (w.tone === 'ok' ? pal.ok : pal.other))));
+          const resolvedBarColorDark = w.barColors
+            ? (w.barColors.dark || w.barColor)
+            : (w.barColor || (w.tone === 'bad' ? COMPACT_PALETTE.dark.bad : (w.tone === 'warn' ? COMPACT_PALETTE.dark.warn : (w.tone === 'ok' ? COMPACT_PALETTE.dark.ok : COMPACT_PALETTE.dark.other))));
+          const resolvedBarColorLight = w.barColors
+            ? (w.barColors.light || w.barColor)
+            : (w.barColor || (w.tone === 'bad' ? COMPACT_PALETTE.light.bad : (w.tone === 'warn' ? COMPACT_PALETTE.light.warn : (w.tone === 'ok' ? COMPACT_PALETTE.light.ok : COMPACT_PALETTE.light.other))));
+          const resolvedBarColor = theme === 'light' ? resolvedBarColorLight : resolvedBarColorDark;
           if (w.hasData && resolvedBarColor) {
             pctEl.style.color = resolvedBarColor;
+            pctEl.setAttribute('data-cp-q-color-dark', resolvedBarColorDark);
+            pctEl.setAttribute('data-cp-q-color-light', resolvedBarColorLight);
+            pctEl.setAttribute('data-cp-q-color-prop', 'color');
           }
           head.appendChild(pctEl);
           row.appendChild(head);
@@ -9194,6 +9345,9 @@
             fill.style.width = `${seg.fillPct}%`;
             if (seg.fillPct > 0 && resolvedBarColor) {
               fill.style.backgroundColor = resolvedBarColor;
+              fill.setAttribute('data-cp-q-color-dark', resolvedBarColorDark);
+              fill.setAttribute('data-cp-q-color-light', resolvedBarColorLight);
+              fill.setAttribute('data-cp-q-color-prop', 'backgroundColor');
             }
             cell.appendChild(fill);
             cellsBox.appendChild(cell);
@@ -9400,6 +9554,8 @@
       highlightedKey = null;
       pinnedKey = null;
       lastRenderSig = '';
+      lastContentSig = '';
+      lastAppliedTheme = '';
       lastTopSig = '';
       lastBottomSig = '';
       cachedHostBodyFont = null;
@@ -9437,6 +9593,8 @@
         trackedListenerCount: activeListeners.size,
         remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null || cooldownTickTimer || cacheWarmthTickTimer || kernelXrayTickTimer),
         instanceCount: doc?.querySelectorAll ? doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length : 0,
+        themeInPlaceCount,
+        lastAppliedTheme,
         lastContextModel,
         lastQuotaModel
       };
@@ -9444,6 +9602,8 @@
 
     return {
       render,
+      setTheme: applyThemeInPlace,
+      setSyncing,
       ensureRootMounted,
       setAutoOpenOverview,
       getHostElement: () => (rootEl && rootEl.isConnected ? rootEl : null),
@@ -9551,8 +9711,12 @@
       const isClaudeTop = Boolean(qModel?.isClaudePool);
       const q5Tone = wShared ? (wShared.tone || 'ok') : ((isClaudeTop && w5?.tone === 'ok') ? 'claude' : (w5?.tone || 'unknown'));
       const q7Tone = (isClaudeTop && w7?.tone === 'ok') ? 'claude' : (w7?.tone || 'unknown');
-      const q5Color = wShared ? (wShared.barColors?.[theme] || wShared.barColor || '') : (w5?.hasData ? (w5.barColors?.[theme] || w5.barColor || '') : '');
-      const q7Color = w7?.hasData ? (w7.barColors?.[theme] || w7.barColor || '') : '';
+      const q5ColorDark = wShared ? (wShared.barColors?.dark || wShared.barColor || '') : (w5?.hasData ? (w5.barColors?.dark || w5.barColor || '') : '');
+      const q5ColorLight = wShared ? (wShared.barColors?.light || wShared.barColor || '') : (w5?.hasData ? (w5.barColors?.light || w5.barColor || '') : '');
+      const q7ColorDark = w7?.hasData ? (w7.barColors?.dark || w7.barColor || '') : '';
+      const q7ColorLight = w7?.hasData ? (w7.barColors?.light || w7.barColor || '') : '';
+      const q5Color = theme === 'light' ? q5ColorLight : q5ColorDark;
+      const q7Color = theme === 'light' ? q7ColorLight : q7ColorDark;
       const overviewMounted = opts.isRightPaneMounted ? Boolean(opts.isRightPaneMounted()) : true;
 
       const sig = `${lang}|${theme}|${ctxPctTxt}|${ctxTone}|${isClaudeTop ? 'claude' : 'gemini'}|${qModel?.poolTitle || ''}|${q5Txt}|${q5Tone}|${q5Color}|${q7Txt}|${q7Tone}|${q7Color}|${overviewMounted ? 1 : 0}`;
@@ -9576,9 +9740,9 @@
       ctxBtn.setAttribute('data-testid', 'ag-compact-topbar-context');
       ctxBtn.title = `${copy.topbarContextLabel}: ${formatTokensDisplay(ctxModel?.usedTokens, lang)} / ${formatTokensDisplay(ctxModel?.limitTokens, lang)}`;
       const dot = mk('span', 'ag-ctb-dot');
-      if (ctxTone === 'warn') dot.style.backgroundColor = COMPACT_PALETTE[theme].warn;
-      else if (ctxTone === 'bad') dot.style.backgroundColor = COMPACT_PALETTE[theme].bad;
-      else dot.style.backgroundColor = COMPACT_PALETTE[theme].messages;
+      const dotPalKey = ctxTone === 'warn' ? 'warn' : (ctxTone === 'bad' ? 'bad' : 'messages');
+      dot.style.backgroundColor = COMPACT_PALETTE[theme][dotPalKey];
+      dot.setAttribute('data-cp-pal-key', dotPalKey);
       ctxBtn.appendChild(dot);
       ctxBtn.appendChild(mk('span', '', copy.topbarContextLabel));
       ctxBtn.appendChild(mk('span', `ag-ctb-val${ctxTone !== 'normal' ? ` is-${ctxTone}` : ''}`, ctxPctTxt));
@@ -9598,16 +9762,29 @@
       if (isClaudeTop) {
         const cDot = mk('span', 'ag-ctb-dot');
         cDot.style.backgroundColor = theme === 'light' ? '#EA580C' : '#FB923C';
+        cDot.setAttribute('data-cp-q-color-dark', '#FB923C');
+        cDot.setAttribute('data-cp-q-color-light', '#EA580C');
+        cDot.setAttribute('data-cp-q-color-prop', 'backgroundColor');
         quotaBtn.appendChild(cDot);
         quotaBtn.appendChild(mk('span', 'ag-ctb-pool-tag', 'Claude'));
       }
       const q5ValEl = mk('span', `ag-ctb-val is-${q5Tone}`, q5Txt);
-      if (q5Color) q5ValEl.style.color = q5Color;
+      if (q5Color) {
+        q5ValEl.style.color = q5Color;
+        q5ValEl.setAttribute('data-cp-q-color-dark', q5ColorDark || q5Color);
+        q5ValEl.setAttribute('data-cp-q-color-light', q5ColorLight || q5Color);
+        q5ValEl.setAttribute('data-cp-q-color-prop', 'color');
+      }
       quotaBtn.appendChild(q5ValEl);
       if (q7Txt) {
         quotaBtn.appendChild(mk('span', '', '·'));
         const q7ValEl = mk('span', `ag-ctb-val is-${q7Tone}`, q7Txt);
-        if (q7Color) q7ValEl.style.color = q7Color;
+        if (q7Color) {
+          q7ValEl.style.color = q7Color;
+          q7ValEl.setAttribute('data-cp-q-color-dark', q7ColorDark || q7Color);
+          q7ValEl.setAttribute('data-cp-q-color-light', q7ColorLight || q7Color);
+          q7ValEl.setAttribute('data-cp-q-color-prop', 'color');
+        }
         quotaBtn.appendChild(q7ValEl);
       }
       const onQuotaClick = () => { try { opts.onClickQuota?.(); } catch { } };
@@ -9641,6 +9818,37 @@
       return { mounted: true, rendered: true };
     }
 
+    function setTheme(nextTheme) {
+      if (disposed || !hostEl || hostEl.childElementCount === 0) return false;
+      const theme = nextTheme === 'light' ? 'light' : 'dark';
+      const pal = COMPACT_PALETTE[theme];
+      setAttrIfChanged(hostEl, 'data-theme', theme);
+      if (typeof hostEl.querySelectorAll === 'function') {
+        const palNodes = hostEl.querySelectorAll('[data-cp-pal-key]');
+        for (let i = 0; i < palNodes.length; i++) {
+          const n = palNodes[i];
+          const pk = n.getAttribute?.('data-cp-pal-key') || '';
+          const col = pal[pk];
+          if (col && n.style) n.style.backgroundColor = col;
+        }
+        const qNodes = hostEl.querySelectorAll('[data-cp-q-color-dark]');
+        for (let i = 0; i < qNodes.length; i++) {
+          const n = qNodes[i];
+          const col = n.getAttribute?.(theme === 'light' ? 'data-cp-q-color-light' : 'data-cp-q-color-dark') || '';
+          const prop = n.getAttribute?.('data-cp-q-color-prop') || 'color';
+          if (col && n.style) n.style[prop] = col;
+        }
+      }
+      if (lastSig) {
+        const parts = lastSig.split('|');
+        if (parts.length > 1) {
+          parts[1] = theme;
+          lastSig = parts.join('|');
+        }
+      }
+      return true;
+    }
+
     function unmount() {
       clearListeners();
       lastSig = '';
@@ -9662,6 +9870,7 @@
 
     return {
       render,
+      setTheme,
       unmount,
       dispose,
       getListenerStats() {
@@ -10542,12 +10751,12 @@
       border-radius: 9px;
       overflow: hidden;
       border: 1px solid var(--ag-dms-border);
-      background: #14161b;
+      background: var(--ag-panel-inset, var(--ag-host-surface-inset, #14161b));
       cursor: zoom-in;
       user-select: none;
     }
     #${DUAL_MODE_SHOWCASE_ID}[data-theme="light"] .ag-dms-preview {
-      background: #eef1f6;
+      background: var(--ag-panel-inset, var(--ag-host-surface-inset, #eef1f6));
     }
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview:focus-visible {
       outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));

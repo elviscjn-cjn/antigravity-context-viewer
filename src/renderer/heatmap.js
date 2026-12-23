@@ -3611,7 +3611,7 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-popover-item-hover: color-mix(in srgb, var(--ag-host-fg, #ffffff) 7%, transparent);
       --om-hm-popover-item-active-bg: color-mix(in srgb, var(--ag-host-fg, #ffffff) 13%, transparent);
       --om-hm-popover-item-active-border: color-mix(in srgb, var(--ag-host-control-border, rgba(255, 255, 255, 0.24)) 80%, transparent);
-      --om-hm-bg: var(--card, rgba(255, 255, 255, 0.035));
+      --om-hm-bg: var(--ag-panel-card, var(--card, rgba(255, 255, 255, 0.035)));
       --om-hm-surface: rgba(148, 163, 184, 0.09);
       --om-hm-border: var(--ag-host-border, var(--border, rgba(148, 163, 184, 0.22)));
       --om-hm-text: var(--ag-host-fg, var(--foreground, #ececef));
@@ -3644,7 +3644,7 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-outline: #ffffff;
       --om-hm-cell-num: rgba(255, 255, 255, 0.92);
       --om-hm-cell-num-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-      --om-hm-m-card: var(--card, #141418);
+      --om-hm-m-card: var(--ag-panel-card, var(--card, #141418));
       --om-hm-m-inset: rgba(255, 255, 255, 0.03);
       --om-hm-m-elev: rgba(255, 255, 255, 0.065);
       --om-hm-m-hover: rgba(255, 255, 255, 0.11);
@@ -3652,9 +3652,9 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-m-future: rgba(255, 255, 255, 0.18);
       --om-hm-m-zero: #3a3a46;
       --om-hm-m-faint: #5c5c6b;
-      --om-hm-m-tip-bg: rgba(18, 18, 24, 0.96);
-      --om-hm-m-tip-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.68);
-      --om-hm-m-btn-active-bg: #1e1e26;
+      --om-hm-m-tip-bg: var(--om-hm-popover-bg, rgba(18, 18, 24, 0.96));
+      --om-hm-m-tip-shadow: var(--om-hm-popover-shadow, 0 12px 30px -6px rgba(0, 0, 0, 0.68));
+      --om-hm-m-btn-active-bg: var(--ag-panel-elevated, var(--ag-panel-surface, #1e1e26));
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -3703,7 +3703,7 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-outline: #18181b;
       --om-hm-cell-num: #18181b;
       --om-hm-cell-num-shadow: none;
-      --om-hm-m-card: var(--card, #ffffff);
+      --om-hm-m-card: var(--ag-panel-card, var(--card, #ffffff));
       --om-hm-m-inset: rgba(15, 23, 42, 0.032);
       --om-hm-m-elev: rgba(15, 23, 42, 0.055);
       --om-hm-m-hover: rgba(15, 23, 42, 0.085);
@@ -3711,9 +3711,9 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-m-future: rgba(15, 23, 42, 0.2);
       --om-hm-m-zero: #cbd5e1;
       --om-hm-m-faint: #94a3b8;
-      --om-hm-m-tip-bg: rgba(255, 255, 255, 0.97);
-      --om-hm-m-tip-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.16);
-      --om-hm-m-btn-active-bg: #ffffff;
+      --om-hm-m-tip-bg: var(--om-hm-popover-bg, rgba(255, 255, 255, 0.97));
+      --om-hm-m-tip-shadow: var(--om-hm-popover-shadow, 0 10px 26px -6px rgba(15, 23, 42, 0.16));
+      --om-hm-m-btn-active-bg: var(--ag-panel-elevated, var(--ag-panel-surface, #ffffff));
     }
     .om-hm-header {
       display: flex;

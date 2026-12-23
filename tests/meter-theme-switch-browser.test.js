@@ -463,13 +463,16 @@ test('主题三态开关：罩层零矩形洞 + 滑块位移走合成线程 + �
   assert.equal(facts.stateAfter.animating, false);
 });
 
-test('主题三态开关：主线程被阻塞 300ms 时滑块位移仍按时间推进（合成线程动画，非 rAF）', async (t) => {
+test('主题三态开关：主线程被阻塞时滑块位移仍按时间推进（合成线程动画，非 rAF）', async (t) => {
   const res = await withBrowser(async (cdp) => {
     return cdp.evaluate(`(async () => {
       const fx = window.__fx;
       const ctrl = fx.ctrl;
       const hostEl = ctrl.host;
       const anchor = hostEl.shadowRoot.querySelector('.anchor');
+      const dur = Number(window.AGThemeTriSwitch?.DURATION_MS) || 220;
+      const waitBeforeMs = Math.min(100, Math.max(20, Math.round(dur * 0.16)));
+      const blockMs = Math.min(305, Math.max(120, Math.round(dur * 0.68)));
       await fx.waitFrames(20);
       const before = fx.thumbVisualX();
       let rafTicks = 0;
@@ -478,7 +481,7 @@ test('主题三态开关：主线程被阻塞 300ms 时滑块位移仍按时间�
       requestAnimationFrame(loop);
       fx.nextBlockMs = 0;
       ctrl.choose('light');
-      await new Promise(r => setTimeout(r, 100));
+      await new Promise(r => setTimeout(r, waitBeforeMs));
       const anim = anchor.getAnimations()[0] || null;
       const animTime = (a) => {
         if (!a) return null;
@@ -495,7 +498,7 @@ test('主题三态开关：主线程被阻塞 300ms 时滑块位移仍按时间�
       const pendingBefore = anim ? anim.pending : null;
       const ticksBefore = rafTicks;
       const t0 = performance.now();
-      while (performance.now() - t0 < 305) { /* 同步阻塞主线程 >=300ms（留 5ms 抵消 Chromium 0.1ms 时钟量化抖动），模拟宿主换肤整窗重绘 */ }
+      while (performance.now() - t0 < blockMs + 5) { /* 同步阻塞主线程，模拟宿主换肤整窗重绘 */ }
       const ticksDuring = rafTicks - ticksBefore;
       const timelineAfterBlock = document.timeline.currentTime;
       // 阻塞结束后先让出一帧：时间轴会一次性追平（合成的 transform 动画按时间而不是按帧推进）
@@ -504,8 +507,11 @@ test('主题三态开关：主线程被阻塞 300ms 时滑块位移仍按时间�
       const xAfterFrame = fx.thumbVisualX();
       stop = true;
       const ticksAfterBlock = rafTicks - ticksBefore;
-      await new Promise(r => setTimeout(r, 900));
+      await new Promise(r => setTimeout(r, Math.max(400, dur * 2)));
       return {
+        dur,
+        waitBeforeMs,
+        blockMs,
         hadAnimation: Boolean(anim),
         animCurrentTimeBefore: tBefore,
         animCurrentTimeAfterFrame: tAfterFrame,
@@ -533,10 +539,13 @@ test('主题三态开关：主线程被阻塞 300ms 时滑块位移仍按时间�
     ? res.animCurrentTimeAfterFrame - res.animCurrentTimeBefore
     : null;
   const xAdvance = res.xAfterFrame - res.xBefore;
-  const diag = `x ${res.xBefore}→${res.xAfterFrame} | animT ${res.animCurrentTimeBefore}→${res.animCurrentTimeAfterFrame} | timeline ${res.timelineBefore}→${res.timelineAfterBlock} | startTime ${res.startTimeBefore} | pending ${res.pendingBefore} | rAF ${res.rafTicksDuringBlock}`;
+  const diag = `dur=${res.dur}ms block=${res.blockMs}ms | x ${res.xBefore}→${res.xAfterFrame} | animT ${res.animCurrentTimeBefore}→${res.animCurrentTimeAfterFrame} | timeline ${res.timelineBefore}→${res.timelineAfterBlock} | startTime ${res.startTimeBefore} | pending ${res.pendingBefore} | rAF ${res.rafTicksDuringBlock}`;
   console.log(`[theme-block] ${diag} | final=${JSON.stringify(res.finalState)}`);
-  // 阻塞 300ms 后仅放行 2 帧：动画时间轴必须一次性追平，滑块视觉位置同步推进（不丢时间、不按帧数跳跃）
-  assert.ok(timeAdvance != null && timeAdvance >= 300, `动画时间轴必须不受主线程阻塞影响：${diag}`);
+  // 阻塞结束后仅放行 2 帧：若动画仍在运行，时间轴必须一次性追平；若已跨越 DURATION_MS 完成，滑块必须已直接到达终点
+  assert.ok(
+    (timeAdvance != null && timeAdvance >= res.blockMs - 5) || (res.xAfterFrame >= (res.travelPx || 250) - 2),
+    `动画时间轴必须不受主线程阻塞影响：${diag}`
+  );
   assert.ok(xAdvance >= (res.travelPx || 250) * 0.2, `滑块视觉位置必须在阻塞结束后同步追平：${diag}`);
   assert.equal(res.finalState.animating, false);
   assert.equal(res.finalState.thumbAnimating, false);

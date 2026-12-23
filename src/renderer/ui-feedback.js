@@ -628,9 +628,9 @@ ${activeReadySel} {
   max-width: min(460px, calc(100vw - 32px));
   padding: 9px 10px 9px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(24, 24, 28, 0.95);
-  color: #f4f4f6;
+  border: 1px solid var(--ag-host-control-border, rgba(255, 255, 255, 0.16));
+  background: var(--ag-panel-popover-bg, rgba(24, 24, 28, 0.95));
+  color: var(--ag-host-fg, #f4f4f6);
   font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   font-size: 12px;
   line-height: 1.45;
@@ -663,6 +663,26 @@ ${activeReadySel} {
 .ag-fb-toast[data-tone="err"] {
   border-color: rgba(239, 68, 68, 0.56);
   color: #fecaca;
+}
+html[data-ag-popover-tone="light"] #${GLOBAL_TOAST_ID}[data-tone="warn"],
+html[data-ag-popover-tone="light"] .ag-fb-toast[data-tone="warn"],
+html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[data-tone="warn"],
+:root[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[data-tone="warn"],
+[data-ag-page-theme="light"]:not([data-ag-popover-tone="dark"]) .ag-fb-toast[data-tone="warn"],
+#${GLOBAL_TOAST_ID}[data-theme="light"][data-tone="warn"],
+.ag-fb-toast[data-theme="light"][data-tone="warn"] {
+  border-color: rgba(180, 83, 9, 0.44);
+  color: #92400e;
+}
+html[data-ag-popover-tone="light"] #${GLOBAL_TOAST_ID}[data-tone="err"],
+html[data-ag-popover-tone="light"] .ag-fb-toast[data-tone="err"],
+html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[data-tone="err"],
+:root[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[data-tone="err"],
+[data-ag-page-theme="light"]:not([data-ag-popover-tone="dark"]) .ag-fb-toast[data-tone="err"],
+#${GLOBAL_TOAST_ID}[data-theme="light"][data-tone="err"],
+.ag-fb-toast[data-theme="light"][data-tone="err"] {
+  border-color: rgba(185, 28, 28, 0.45);
+  color: #b91c1c;
 }
 #${GLOBAL_TOAST_ID}.is-leaving,
 .ag-fb-toast.is-leaving {
@@ -701,13 +721,13 @@ ${activeReadySel} {
 @media (hover: hover) and (pointer: fine) {
   .ag-fb-toast-close:hover {
     opacity: 1;
-    background: rgba(255, 255, 255, 0.14);
+    background: color-mix(in srgb, var(--ag-host-fg, #f4f4f6) 14%, transparent);
   }
 }
 .ag-fb-toast-close:active {
   opacity: 1;
   transform: scale(0.94);
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--ag-host-fg, #f4f4f6) 20%, transparent);
 }
 .ag-fb-toast-close:focus-visible {
   opacity: 1;
@@ -1160,6 +1180,15 @@ ${activeReadySel} {
       }
       const { textEl } = ensureToastParts(docObj, toastEl);
       textEl.textContent = msg;
+      const docEl = docObj.documentElement;
+      const resolvedTheme = docEl?.getAttribute?.('data-ag-popover-tone')
+        || docEl?.getAttribute?.('data-panel-tone')
+        || docEl?.getAttribute?.('data-theme');
+      if (resolvedTheme === 'light' || resolvedTheme === 'dark') {
+        toastEl.setAttribute('data-theme', resolvedTheme);
+      } else {
+        toastEl.removeAttribute?.('data-theme');
+      }
       toastEl.setAttribute('data-tone', tone);
       toastEl.setAttribute('role', tone === 'err' || tone === 'warn' ? 'alert' : 'status');
       toastEl.setAttribute('aria-live', tone === 'err' ? 'assertive' : 'polite');

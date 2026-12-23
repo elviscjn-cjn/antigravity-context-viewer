@@ -884,6 +884,12 @@
         outline-offset: 2px;
         box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.24);
       }
+      html.ag-theme-switching .ag-sb-filter-wrap,
+      html.ag-theme-switching .ag-sb-filter-wrap *,
+      html.ag-theme-switching .ag-sb-filter-results,
+      html.ag-theme-switching .ag-sb-filter-results * {
+        transition: none !important;
+      }
       @media (prefers-reduced-motion: reduce) {
         .ag-sb-status-icon,
         .ag-sb-status-icon *,
@@ -2394,12 +2400,15 @@
       if (started && !disposed) syncAll();
     }
 
-    function setTheme(nextTheme) {
+    let pendingThemeSyncAll = false;
+
+    function setTheme(nextTheme, opts = {}) {
       if (nextTheme !== 'light' && nextTheme !== 'dark') return;
       const changed = nextTheme !== currentTheme;
+      const lightOnly = Boolean(opts && opts.lightOnly);
       currentTheme = nextTheme;
       if (!started || disposed) return;
-      // Immediately reflect data-theme on mounted filter bar, chips, and results panel even before full syncAll
+      // Immediately reflect data-theme on mounted filter bar, chips, results panel, and row badges at t=0ms
       try {
         if (filterWrapEl && filterWrapEl.isConnected !== false) {
           setAttrIfChanged(filterWrapEl, 'data-theme', currentTheme);
@@ -2410,8 +2419,20 @@
         if (resultsPanelEl && resultsPanelEl.isConnected !== false) {
           setAttrIfChanged(resultsPanelEl, 'data-theme', currentTheme);
         }
+        if (doc && typeof doc.querySelectorAll === 'function') {
+          for (const badge of Array.from(doc.querySelectorAll(`[${ICON_ATTR}="icon"]`) || [])) {
+            setAttrIfChanged(badge, 'data-theme', currentTheme);
+          }
+        }
       } catch { }
-      if (changed) syncAll();
+      if (lightOnly) {
+        if (changed) pendingThemeSyncAll = true;
+        return;
+      }
+      if (changed || pendingThemeSyncAll) {
+        pendingThemeSyncAll = false;
+        syncAll();
+      }
     }
 
     function removeAllInjectedNodes() {

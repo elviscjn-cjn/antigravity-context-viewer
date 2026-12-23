@@ -23,23 +23,23 @@
   --fsp-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   --fsp-ease: cubic-bezier(0.23, 1, 0.32, 1);
 
-  /* 深碳底座（100% 对齐定稿工作台与 01/02/03 样机） */
-  --fsp-canvas: #0C0D10;
-  --fsp-chrome: #111215;
-  --fsp-card: #151517;
-  --fsp-raise: #1D1D21;
-  --fsp-line: rgba(255, 255, 255, 0.065);
-  --fsp-line-2: rgba(255, 255, 255, 0.115);
-  --fsp-t1: #ECECEF;
-  --fsp-t2: #A6A7AE;
-  --fsp-t3: #6F7079;
-  --fsp-track: rgba(255, 255, 255, 0.055);
-  --fsp-hover: rgba(255, 255, 255, 0.035);
-  --fsp-sel: rgba(255, 255, 255, 0.06);
-  --fsp-ink: #ECECEF;
+  /* 深碳底座（默认深色，自动接入 #350 统一宿主中性表面令牌；stock 下回退原装深碳） */
+  --fsp-canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #0C0D10)));
+  --fsp-chrome: var(--ag-panel-inset, #111215);
+  --fsp-card: var(--ag-panel-card, #151517);
+  --fsp-raise: var(--ag-panel-elevated, #1D1D21);
+  --fsp-line: color-mix(in srgb, var(--fsp-t1) 8%, transparent);
+  --fsp-line-2: var(--ag-host-border, rgba(255, 255, 255, 0.115));
+  --fsp-t1: var(--ag-host-fg, #ECECEF);
+  --fsp-t2: var(--ag-host-fg-secondary, #A6A7AE);
+  --fsp-t3: var(--ag-host-fg-muted, #6F7079);
+  --fsp-track: color-mix(in srgb, var(--fsp-t1) 6.5%, transparent);
+  --fsp-hover: color-mix(in srgb, var(--fsp-t1) 4%, transparent);
+  --fsp-sel: color-mix(in srgb, var(--fsp-t1) 7%, transparent);
+  --fsp-ink: var(--fsp-t1);
   --fsp-ok: #2FBF71;
   --fsp-warn: #E0A028;
-  --fsp-bad: #E5534B;
+  --fsp-bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--fsp-t1, #ECECEF));
   --fsp-live: #338CED;
   --fsp-spark: #80828B;
   --fsp-sh: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -54,9 +54,9 @@
   --fsp-c-inj: #8A8A94;
   --fsp-c-sys: #D28E05;
   --fsp-c-mcp: #00A888;
-  --fsp-c-free: #2B2B30;
-  --fsp-cell-e: rgba(255, 255, 255, 0.035);
-  --fsp-cell-s: rgba(255, 255, 255, 0.075);
+  --fsp-c-free: color-mix(in srgb, var(--fsp-t1) 12%, var(--fsp-card));
+  --fsp-cell-e: color-mix(in srgb, var(--fsp-t1) 4%, transparent);
+  --fsp-cell-s: color-mix(in srgb, var(--fsp-t1) 8.5%, transparent);
   --fsp-hot: #E5534B;
   --fsp-lv1: #338CED;
   --fsp-lv2: #00A888;
@@ -67,7 +67,7 @@
   --fsp-d-tool: #E76624;
 
   /* 彻底切断旧 --fsp-ui-accent 对宿主默认强调色变量的紫色继承 */
-  --fsp-ui-accent: #ECECEF;
+  --fsp-ui-accent: var(--fsp-t1);
   --fsp-bg: var(--fsp-canvas);
   --fsp-chrome-bg: var(--fsp-chrome);
   --fsp-fg: var(--fsp-t1);
@@ -87,12 +87,17 @@
   --fsp-spec-bd: var(--fsp-line-2);
   --fsp-hover-row: var(--fsp-hover);
   --fsp-emph-bg: var(--fsp-sel);
-  --fsp-sbar-bg: rgba(255, 255, 255, 0.08);
+  --fsp-sbar-bg: color-mix(in srgb, var(--fsp-t1) 9%, transparent);
   --fsp-b: var(--fsp-lv1);
   --fsp-t: var(--fsp-lv2);
   --fsp-a: var(--fsp-warn);
   --fsp-g: var(--fsp-ok);
   --fsp-x: var(--fsp-bad);
+}
+
+#fsp-proto-tip,
+.fsp-proto-tip {
+  --fsp-raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #1D1D21));
 }
 
 /* ---------- 浅白双主题（兼容 Shadow DOM :host 与普通 DOM .th-light / [data-theme="light"]） ---------- */
@@ -131,22 +136,22 @@
 .fsp-proto-tip.th-light,
 .fsp-proto-scope.th-light {
   color-scheme: light;
-  --fsp-canvas: #F3F4F7;
-  --fsp-chrome: #FAFAFB;
-  --fsp-card: #FCFCFD;
-  --fsp-raise: #FFFFFF;
-  --fsp-line: rgba(17, 19, 28, 0.07);
-  --fsp-line-2: rgba(17, 19, 28, 0.125);
-  --fsp-t1: #1C1D22;
-  --fsp-t2: #5C5F68;
-  --fsp-t3: #959AA3;
-  --fsp-track: rgba(17, 19, 28, 0.055);
-  --fsp-hover: rgba(17, 19, 28, 0.03);
-  --fsp-sel: rgba(17, 19, 28, 0.055);
-  --fsp-ink: #1C1D22;
+  --fsp-canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
+  --fsp-chrome: var(--ag-panel-inset, #FAFAFB);
+  --fsp-card: var(--ag-panel-card, #FCFCFD);
+  --fsp-raise: var(--ag-panel-elevated, #FFFFFF);
+  --fsp-line: color-mix(in srgb, var(--fsp-t1) 8%, transparent);
+  --fsp-line-2: var(--ag-host-border, rgba(17, 19, 28, 0.125));
+  --fsp-t1: var(--ag-host-fg, #1C1D22);
+  --fsp-t2: var(--ag-host-fg-secondary, #5C5F68);
+  --fsp-t3: var(--ag-host-fg-muted, #959AA3);
+  --fsp-track: color-mix(in srgb, var(--fsp-t1) 6%, transparent);
+  --fsp-hover: color-mix(in srgb, var(--fsp-t1) 3.5%, transparent);
+  --fsp-sel: color-mix(in srgb, var(--fsp-t1) 6%, transparent);
+  --fsp-ink: var(--fsp-t1);
   --fsp-ok: #15803D;
   --fsp-warn: #B45309;
-  --fsp-bad: #DC2626;
+  --fsp-bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--fsp-t1, #1C1D22));
   --fsp-live: #2563EB;
   --fsp-spark: #9498A2;
   --fsp-sh: 0 12px 28px rgba(17, 19, 28, 0.13);
@@ -160,9 +165,9 @@
   --fsp-c-inj: #6B7280;
   --fsp-c-sys: #B57700;
   --fsp-c-mcp: #008A70;
-  --fsp-c-free: #E4E4E7;
-  --fsp-cell-e: rgba(17, 19, 28, 0.045);
-  --fsp-cell-s: rgba(17, 19, 28, 0.085);
+  --fsp-c-free: color-mix(in srgb, var(--fsp-t1) 11%, var(--fsp-card));
+  --fsp-cell-e: color-mix(in srgb, var(--fsp-t1) 4.5%, transparent);
+  --fsp-cell-s: color-mix(in srgb, var(--fsp-t1) 9%, transparent);
   --fsp-hot: #DC2626;
   --fsp-lv1: #2563EB;
   --fsp-lv2: #008A70;
@@ -172,8 +177,14 @@
   --fsp-d-out: #2563EB;
   --fsp-d-tool: #D95A1B;
 
-  --fsp-ui-accent: #1C1D22;
-  --fsp-sbar-bg: rgba(17, 19, 28, 0.07);
+  --fsp-ui-accent: var(--fsp-t1);
+  --fsp-sbar-bg: color-mix(in srgb, var(--fsp-t1) 8%, transparent);
+}
+:host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-proto-tip,
+:host([data-panel-tone="light"]) #fsp-proto-tip,
+#fsp-proto-tip.th-light,
+.fsp-proto-tip.th-light {
+  --fsp-raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
 }
 
 /* ---------- 2. #fsp-root 基础字体与卡片外框覆写（零紫色、零粗体、11px 表格） ---------- */
@@ -205,6 +216,7 @@
   box-shadow: none;
   font-family: var(--fsp-ff);
   font-variant-numeric: tabular-nums;
+  contain: layout style paint;
 }
 .th-light #fsp-root .fsp-card,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-root .fsp-card,

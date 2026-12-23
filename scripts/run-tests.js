@@ -193,6 +193,7 @@ const TEST_FILES = [
   'tests/meter-v1070-fsp-12cards-overhaul.test.js',
   'tests/meter-theme-sync.test.js',
   'tests/meter-theme-switch-perf.test.js',
+  'tests/meter-theme-cache-perf.test.js',
   'tests/star-founder-badge.test.js',
   'tests/meter-quick-issue-pr-portal.test.js',
   'tests/meter-inline-issue-pr-composer.test.js',

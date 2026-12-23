@@ -3190,6 +3190,7 @@
         hostSettingsCtrl?.getAccountsPageHost?.(),
         hostSettingsCtrl?.getModelsPageHost?.(),
         hostSettingsCtrl?.getComposerGlowPageHost?.(),
+        hostSettingsCtrl?.getUsageBillingPageHost?.(),
         radialHost,
         csbFloatHost,
         modalTopHost,
@@ -20098,7 +20099,10 @@
     }
     if (target === 'context' && typeof deferredFspThemeDirty !== 'undefined' && deferredFspThemeDirty && fullSessionPanelCtrl) {
       deferredFspThemeDirty = false;
-      try { fullSessionPanelCtrl.refreshI18nAndTheme?.(); } catch { }
+      try {
+        if (typeof fullSessionPanelCtrl.refreshThemeOnly === 'function') fullSessionPanelCtrl.refreshThemeOnly();
+        else fullSessionPanelCtrl.refreshI18nAndTheme?.();
+      } catch { }
     }
     if (!opts?.capsulePopover) {
       reenterAuxFromBrowserIfNeeded(target);
@@ -33842,9 +33846,13 @@
       const wasFspHidden = Boolean(fspRootEl.hidden);
       fspRootEl.hidden = false;
       if (((typeof deferredFspThemeDirty !== 'undefined' && deferredFspThemeDirty) || deferredLangDirty.fsp) && fullSessionPanelCtrl) {
+        const needLangRefresh = Boolean(deferredLangDirty.fsp);
         deferredFspThemeDirty = false;
         deferredLangDirty.fsp = false;
-        try { fullSessionPanelCtrl.refreshI18nAndTheme?.(); } catch { }
+        try {
+          if (!needLangRefresh && typeof fullSessionPanelCtrl.refreshThemeOnly === 'function') fullSessionPanelCtrl.refreshThemeOnly();
+          else fullSessionPanelCtrl.refreshI18nAndTheme?.();
+        } catch { }
       }
       if (wasFspHidden) {
         try {
@@ -46764,21 +46772,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function syncFounderGoldThemeAttrs(targetNode = null) {
     if (!STAR_BADGE_MOD || typeof STAR_BADGE_MOD.applyFounderGoldThemeAttrs !== 'function') return false;
+    const docRef = typeof document !== 'undefined' ? document : null;
     const targets = targetNode
       ? [targetNode]
       : [
         host,
         shadow?.getElementById?.('panel'),
+        shadow?.getElementById?.('dock-aux-context-bar'),
         hostSettingsCtrl?.getPageHost?.(),
         hostSettingsCtrl?.getCompactPageHost?.(),
         hostSettingsCtrl?.getAccountsPageHost?.(),
         hostSettingsCtrl?.getModelsPageHost?.(),
         hostSettingsCtrl?.getComposerGlowPageHost?.(),
+        hostSettingsCtrl?.getUsageBillingPageHost?.(),
+        docRef?.getElementById?.('ag-cm-host-usage-billing-page'),
         compactRightPaneCtrl?.getHostElement?.(),
-        typeof document !== 'undefined' ? document.getElementById?.('ag-compact-right-pane-root') : null
+        docRef?.getElementById?.('ag-compact-right-pane-root'),
+        docRef?.querySelector?.('[data-ag-compact-overview="true"]'),
+        docRef?.querySelector?.('[data-ag-native-popover-compact="true"]'),
+        insightsHostCtrl?.getProfilePageEl?.(),
+        insightsHostCtrl?.getPageEl?.(),
+        docRef?.getElementById?.('ag-profile-home-page'),
+        docRef?.getElementById?.('ag-context-insights-page'),
+        typeof mainCapsuleHostEl !== 'undefined' ? mainCapsuleHostEl : null,
+        typeof classicTopbarHostEl !== 'undefined' ? classicTopbarHostEl : null
       ].filter(Boolean);
     return STAR_BADGE_MOD.applyFounderGoldThemeAttrs(targets, starBadgeState, {
-      document: typeof document !== 'undefined' ? document : null
+      document: docRef
     });
   }
 
@@ -53724,22 +53744,39 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { return window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark'; } catch { return 'dark'; }
   }
   function applyMenuThemeMode(mode) {
+    if (typeof desiredHostThemeMode !== 'undefined' && desiredHostThemeMode && desiredHostThemeMode !== mode) {
+      return Promise.resolve({ ok: true, stale: true, mode });
+    }
     return setPluginThemeMode(mode, { persist: true, syncHost: true, hostFollowSystem: mode === 'auto', source: 'menubar' });
   }
-  // 菜单行主题开关的整窗换肤：按钮滑动的同时（t=0ms）立即并发触发宿主与插件换色，
-  // 不冻住滑块（WAAPI 合成线程动画保持流畅过渡），并采用轻薄柔和的合成层色温交叉过渡（峰值 0.42），
-  // 宿主类名一翻转即刻从当前透明度平滑淡出，重型图表与标题栏回读延后到淡出后异步执行。
-  const THEME_WASH_PEAK = 0.42;
-  const THEME_WASH_RAMP_MS = 140;
-  const THEME_WASH_FADE_MS = 220;
-  const THEME_WASH_FLIP_TIMEOUT_MS = 1000;
-  const THEME_WASH_EASING = 'cubic-bezier(.4,0,.2,1)';
+  // 菜单行主题开关的宿主同步原子换肤（Host-Synchronized Atomic Commit）：
+  // t=0ms 仅启动滑块合成线程动画、内存预热 L1/L2 令牌并立即下发单飞宿主 RPC（0 插件 DOM 写入、0 灰雾罩层、不抢占 Electron 重绘主线程）；
+  // 宿主 DOM/样式表翻转的同一微任务（或有界 320ms 兜底）执行单次原子提交，使宿主与全插件表面同帧翻转。
+  const THEME_WASH_PEAK = 0.34;
+  const THEME_ATOMIC_FALLBACK_MS = 320;
+  const THEME_TRANSITION_WATCHDOG_MS = 420;
   const THEME_WASH_BG = { light: '#f7f7f8', dark: '#181818' };
   let themeWashEl = null;
   let themeWashRun = 0;
   let themeWashHoleSignature = '';
   let themeWashBgCache = { key: '', value: '' };
   let themeTransitionTargetMode = null;
+  let activeHostFlipCancel = null;
+  let activeHostFlipObserverCount = 0;
+  let themeTransitionWatchdogTimer = null;
+  function cancelActiveHostFlip() {
+    if (typeof activeHostFlipCancel === 'function') {
+      const fn = activeHostFlipCancel;
+      activeHostFlipCancel = null;
+      try { fn(); } catch { }
+    }
+  }
+  function clearThemeTransitionWatchdog() {
+    if (themeTransitionWatchdogTimer != null) {
+      try { clearTimeout(themeTransitionWatchdogTimer); } catch { }
+      themeTransitionWatchdogTimer = null;
+    }
+  }
   const easeThemeWash = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   // 罩层底色：优先用宿主真实底色推出的目标明度（避免罩层淡出时整页跳色），失败才回退常量。
   // 结果按明暗缓存：拖动预览每帧都会调用，不能每帧都 getComputedStyle 宿主（会强制样式重算）。
@@ -53821,6 +53858,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
   function cancelMenuThemeWashPreview() {
     if (!themeWashEl) return;
+    if (prefersReducedMotionNow()) {
+      ++themeWashRun;
+      removeThemeWash();
+      return;
+    }
     const el0 = themeWashEl;
     const from = Number(el0.style.opacity) || 0;
     const t0 = performance.now();
@@ -53835,33 +53877,48 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     requestAnimationFrame(step);
   }
   function runMenuThemeSceneTransition(mode) {
+    // 任意新点击第一时间取消残留的 waitHostFlip Observer/定时器与看门狗，杜绝连点泄漏与死锁
+    cancelActiveHostFlip();
+    clearThemeTransitionWatchdog();
+    // 点击切换彻底移除拖动手势可能遗留的预览罩层（点击切换全程 0 灰雾罩层）
+    if (themeWashEl) removeThemeWash();
+    const run = ++themeWashRun;
     let hostBefore = 'dark';
     try { hostBefore = getSystemTheme(); } catch { }
     const targetEff = mode === 'auto' ? systemThemeNow() : mode;
-    const canAnimate = !prefersReducedMotionNow()
-      && document.visibilityState === 'visible'
-      && hostBefore !== targetEff;
-    if (!canAnimate) {
+    const pluginBefore = host?.getAttribute?.('data-theme') || resolveTheme();
+    desiredHostThemeMode = mode;
+    desiredHostThemeEff = targetEff;
+    const needsHostSync = document.visibilityState === 'visible' && hostBefore !== targetEff;
+    if (!needsHostSync) {
+      atomicHostSyncHold = null;
       themeTransitionTargetMode = null;
       isThemeTransitionActive = false;
+      themeTransitionStartedAt = 0;
       try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
-      if (themeWashEl) cancelMenuThemeWashPreview();
-      return Promise.resolve(applyMenuThemeMode(mode));
+      try { menuBarThemeSwitch?.setSyncing?.(false); } catch { }
+      try { el('fsp-root')?.removeAttribute?.('data-theme-syncing'); } catch { }
+      try { compactRightPaneCtrl?.setSyncing?.(false); } catch { }
+      const resP = Promise.resolve(applyMenuThemeMode(mode));
+      if (pluginBefore !== targetEff) {
+        commitPluginThemeAtomically({ targetMode: mode, targetEff });
+      }
+      scheduleDeferredThemeHeavyWork(48);
+      return resP;
     }
-    const wash = ensureThemeWash(targetEff);
-    if (typeof wash.animate !== 'function') {
-      removeThemeWash();
-      return Promise.resolve(applyMenuThemeMode(mode));
-    }
-    const run = ++themeWashRun;
-    // 拖动预览已经柔和变色了一部分：从当前不透明度接着走，不回跳
-    const startOpacity = Math.max(0, Math.min(THEME_WASH_PEAK, Number(getComputedStyle(wash).opacity) || 0));
-    try { wash.getAnimations?.().forEach(an => an.cancel()); } catch { }
-    wash.style.opacity = String(startOpacity);
-    const rampMs = Math.max(70, Math.round(THEME_WASH_RAMP_MS * (1 - startOpacity / THEME_WASH_PEAK)));
-    const ramp = wash.animate([{ opacity: startOpacity }, { opacity: THEME_WASH_PEAK }], { duration: rampMs, easing: THEME_WASH_EASING, fill: 'forwards' });
+    const transitionT0 = Date.now();
+    // t=0ms 立即给出轻量纯 GPU 同步态反馈（滑块微光加速 + 工作台顶部 2px 细条，0 灰雾遮罩、0 极性抢跑）
+    try { menuBarThemeSwitch?.setSyncing?.(true, targetEff); } catch { }
+    try {
+      const fspElNow = el('fsp-root');
+      if (fspElNow && !fspElNow.hidden) fspElNow.setAttribute('data-theme-syncing', 'true');
+    } catch { }
+    try { compactRightPaneCtrl?.setSyncing?.(true); } catch { }
+    // t=0ms 仅在内存中预热目标极性 L1/L2 令牌（0 DOM 写入、0 悬浮栏抢跑、0 FSP 重绘），把主线程与 GPU 全留给 Electron 宿主翻色
+    try { prewarmTargetThemeTokensInMemory?.(targetEff); } catch { }
     let wakeHostFlip = null;
     const waitHostFlip = () => new Promise((resolve) => {
+      cancelActiveHostFlip();
       const checkNow = () => {
         try { return getSystemTheme() === targetEff; } catch { return false; }
       };
@@ -53873,31 +53930,60 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (settled) return;
         settled = true;
         wakeHostFlip = null;
-        try { obs?.disconnect?.(); } catch { }
+        if (activeHostFlipCancel === cancelThis) activeHostFlipCancel = null;
+        if (obs) {
+          try { obs.disconnect(); } catch { }
+          obs = null;
+          activeHostFlipObserverCount = Math.max(0, activeHostFlipObserverCount - 1);
+        }
         try { if (timer) clearTimeout(timer); } catch { }
+        timer = null;
         resolve(ok);
       };
-      wakeHostFlip = () => finish(false);
+      const cancelThis = () => finish(false);
+      wakeHostFlip = cancelThis;
+      activeHostFlipCancel = cancelThis;
       try {
         if (typeof MutationObserver === 'function') {
           obs = new MutationObserver(() => { if (checkNow()) finish(true); });
+          activeHostFlipObserverCount += 1;
           if (document.documentElement) obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme', 'style'] });
           if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme', 'style'] });
+          if (document.head) obs.observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href', 'disabled', 'media'] });
         }
-      } catch { }
-      // Zero 20ms setInterval polling: rely purely on MutationObserver + single safety timeout
-      timer = setTimeout(() => finish(checkNow()), THEME_WASH_FLIP_TIMEOUT_MS);
+      } catch {
+        if (obs) {
+          try { obs.disconnect(); } catch { }
+          obs = null;
+          activeHostFlipObserverCount = Math.max(0, activeHostFlipObserverCount - 1);
+        }
+      }
+      // Zero polling: rely purely on MutationObserver + bounded atomic fallback timeout
+      timer = setTimeout(() => finish(checkNow()), THEME_ATOMIC_FALLBACK_MS);
     });
     themeTransitionTargetMode = mode;
     isThemeTransitionActive = true;
+    themeTransitionStartedAt = transitionT0;
+    atomicHostSyncHold = { mode, targetEff, run, startedAt: transitionT0 };
     try { document.documentElement?.setAttribute?.('data-ag-theme-transitioning', 'true'); } catch { }
+    themeTransitionWatchdogTimer = setTimeout(() => {
+      themeTransitionWatchdogTimer = null;
+      if (run !== themeWashRun) return;
+      cancelActiveHostFlip();
+      if (!hostThemeWriteWatchdogTriggered) {
+        hostThemeWriteWatchdogTriggered = true;
+        hostThemeRpcStats.watchdogReleases += 1;
+      }
+      commitPluginThemeAtomically({ targetMode: mode, targetEff });
+      scheduleDeferredThemeHeavyWork(48);
+    }, THEME_TRANSITION_WATCHDOG_MS);
     return (async () => {
       const hostFlipPromise = waitHostFlip();
-      // t=0ms 与滑块滑动并发下发换肤，不等待 ramp 结束也不暂停滑块动画
+      // t=0ms 与滑块滑动并发下发单飞宿主 RPC，不暂停滑块动画且不抢跑改写插件 DOM
       const applyTask = Promise.resolve()
         .then(() => applyMenuThemeMode(mode))
         .then((res) => {
-          // 宿主桥接未翻转 DOM（!res?.ok 或 res?.unsupported）时立即唤醒等待并淡出移除雾霾罩层，避免挂满 1000ms 超时
+          // 宿主桥接未翻转 DOM（!res?.ok 或 res?.unsupported）时立即唤醒原子提交，绝不挂满超时
           if (!res?.ok || res?.unsupported) {
             try { wakeHostFlip?.(); } catch { }
           }
@@ -53907,27 +53993,36 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { wakeHostFlip?.(); } catch { }
           return null;
         });
-      await hostFlipPromise;
+      const hostFlipped = await hostFlipPromise;
       if (run !== themeWashRun) return;
-      const curOp = Math.max(0.08, Math.min(THEME_WASH_PEAK, Number(getComputedStyle(wash).opacity) || THEME_WASH_PEAK));
-      wash.style.opacity = String(curOp);
-      try { ramp.cancel(); } catch { }
-      // 宿主已提交新主题后立即连续淡出
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      if (run !== themeWashRun) return;
-      const fade = wash.animate([{ opacity: curOp }, { opacity: 0 }], { duration: THEME_WASH_FADE_MS, easing: THEME_WASH_EASING, fill: 'forwards' });
-      try { await fade.finished; } catch { }
-      if (run === themeWashRun) {
-        themeTransitionTargetMode = null;
-        isThemeTransitionActive = false;
-        try { document.documentElement?.removeAttribute?.('data-ag-theme-transitioning'); } catch { }
-        removeThemeWash();
+      clearThemeTransitionWatchdog();
+      if (!hostFlipped && !hostThemeWriteWatchdogTriggered && (Date.now() - transitionT0) >= (THEME_ATOMIC_FALLBACK_MS - 15)) {
+        hostThemeWriteWatchdogTriggered = true;
+        hostThemeRpcStats.watchdogReleases += 1;
       }
-      await applyTask;
+      // 宿主翻转同一微任务（或 320ms 有界兜底）执行单次原子提交：全插件表面 + 可见工作台画布 + 悬浮栏同帧切换
+      commitPluginThemeAtomically({ targetMode: mode, targetEff });
+      scheduleDeferredThemeHeavyWork(48);
+      const remWatchdogMs = Math.max(0, THEME_TRANSITION_WATCHDOG_MS - (Date.now() - transitionT0));
+      if (remWatchdogMs > 0) {
+        let raceTid = null;
+        await Promise.race([
+          applyTask,
+          new Promise((resolve) => {
+            raceTid = setTimeout(() => {
+              raceTid = null;
+              resolve();
+            }, remWatchdogMs);
+          })
+        ]);
+        if (raceTid != null) {
+          try { clearTimeout(raceTid); } catch { }
+          raceTid = null;
+        }
+      }
       if (run === themeWashRun) {
-        try { menuBarThemeSwitch?.refreshPalette?.(true); } catch { }
+        try { menuBarThemeSwitch?.refreshPalette?.(true, targetEff); } catch { }
         try { syncSessionStatusPill?.(); } catch { }
-        scheduleDeferredThemeHeavyWork(30);
       }
     })();
   }
@@ -54036,6 +54131,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       labels: { group: t('theme.tri.group'), light: t('theme.tri.light'), auto: t('theme.tri.system'), dark: t('theme.tri.dark') },
       getMode: () => currentThemeMode,
       getEffective: () => resolveTheme(),
+      getTargetTokens: (eff) => (typeof getCachedTargetThemeTokensForSwitch === 'function' ? getCachedTargetThemeTokensForSwitch(eff) : null),
       onSelect: (mode) => runMenuThemeSceneTransition(mode),
       onDragProgress: (p, mode) => previewMenuThemeWash(p, mode),
       onDragCancel: () => cancelMenuThemeWashPreview()
@@ -54052,6 +54148,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
   // 不另开定时器（会干扰整页节拍）：随右上角胶囊的常规渲染顺带检查挂载与同步
   activeDisposers.add(() => {
+    cancelActiveHostFlip();
+    clearThemeTransitionWatchdog();
+    removeThemeWash();
     try { menuBarThemeSwitch?.destroy?.(); } catch { }
     menuBarThemeSwitch = null;
   });
@@ -56056,8 +56155,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       skipAutoOpenOverview: Boolean(opts.skipAutoOpenOverview)
     }) || { mounted: false };
     if (rpRes?.mounted) {
+      ensureStarBadgeCompactHostStyle();
       const compactHost = compactRightPaneCtrl?.getHostElement?.() || document?.getElementById?.(globalThis.__AGCompactRightPane?.COMPACT_ROOT_ID || 'ag-compact-right-pane-root');
-      if (compactHost) syncHostTypographyCssVars(compactHost);
+      if (compactHost) {
+        syncHostTypographyCssVars(compactHost);
+        syncHostSettingsThemeAttrs(compactHost);
+      }
+      syncFounderGoldThemeAttrs();
     }
     try { compactTopbarCtrl?.unmount?.(); } catch { }
     const tbRes = { mounted: false };
@@ -59841,6 +59945,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               try { syncClassicTopbarHostAppearance(); } catch { }
               try { syncCompactRightPaneAndTopbar({ skipAutoOpenOverview: true }); } catch { }
               try { syncSessionFourViewsHost(); } catch { }
+              try { syncFounderGoldThemeAttrs(); } catch { }
             },
             isScheduledQuotaSnapshotEnabled: () => scheduledQuotaSnapshotEnabled,
             onOpenQuotaSettings: () => { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings', section: 'accounts', highlightTarget: true }); },
@@ -59938,6 +60043,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         insightsHostCtrl.setSidebarNavEntryHidden?.(!showProfileHomeNow);
         insightsHostCtrl.syncMount(langTag);
         syncCommunityLounge(langTag);
+        try { syncFounderGoldThemeAttrs(); } catch { }
         const legacyTokensOverlay = el('panel-tokens');
         if (legacyTokensOverlay && !legacyTokensOverlay.hidden) {
           legacyTokensOverlay.hidden = true;
@@ -60255,6 +60361,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         font-weight: 450;
         background: color-mix(in srgb, var(--om-st-accent) 14%, transparent);
         box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--om-st-accent) 24%, transparent);
+      }
+      .om-st-tablist {
+        border-radius: 999px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        overscroll-behavior-x: contain;
+        background: color-mix(in srgb,var(--om-st-text) 5%,var(--om-st-bg));
+      }
+      html.ag-theme-switching [data-om-session-tabs="true"],
+      html.ag-theme-switching [data-om-session-tabs="true"] *,
+      html.ag-theme-switching .om-st-tablist,
+      html.ag-theme-switching .om-st-tab {
+        transition: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .om-st-tablist .om-st-tab {
+        flex: none;
+        border-radius: 999px;
+        font-size: 12px;
+        height: 25px;
+        padding: 0 10px;
+      }
+      .om-st-tablist .om-st-tab[aria-selected="true"] {
+        box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--om-st-accent) 24%,transparent);
       }
       .om-st-tab[data-om-tab="studio"]::before {
         content: "";
@@ -78506,6 +78637,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       effective: menuBarThemeSwitch?.host?.getAttribute?.('data-effective') || null,
       pluginMode: typeof currentThemeMode !== 'undefined' ? currentThemeMode : null,
       pluginEffective: typeof resolveTheme === 'function' ? resolveTheme() : null,
+      isThemeTransitionActive: Boolean(isThemeTransitionActive),
+      inFlightHostThemeWriteCount: typeof inFlightHostThemeWriteCount === 'number' ? inFlightHostThemeWriteCount : 0,
+      activeHostFlipObservers: activeHostFlipObserverCount,
+      rpcStats: typeof getHostThemeRpcStats === 'function' ? getHostThemeRpcStats() : null,
       sync: typeof getThemeSyncState === 'function' ? getThemeSyncState() : null
     }),
     getSessionStatusPillStateForTest: () => ({

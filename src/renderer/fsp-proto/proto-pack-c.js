@@ -517,10 +517,72 @@
   }
 
   function parseHex(hexStr) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(hexStr || '').trim());
-    if (!m) return [128, 128, 136];
-    const n = parseInt(m[1], 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const raw = String(hexStr || '').trim();
+    const m6 = /^#?([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(raw);
+    if (m6) {
+      const n = parseInt(m6[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    const m3 = /^#([0-9a-f]{3})(?:[0-9a-f])?$/i.exec(raw);
+    if (m3) {
+      return [
+        parseInt(m3[1][0] + m3[1][0], 16),
+        parseInt(m3[1][1] + m3[1][1], 16),
+        parseInt(m3[1][2] + m3[1][2], 16)
+      ];
+    }
+    const mr = /^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)/i.exec(raw);
+    if (mr) {
+      const clamp = v => Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
+      return [clamp(mr[1]), clamp(mr[2]), clamp(mr[3])];
+    }
+    const ms = /^color\(\s*srgb\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)/i.exec(raw);
+    if (ms) {
+      const ch = tok => {
+        const v = tok.endsWith('%') ? parseFloat(tok) / 100 : parseFloat(tok);
+        return Math.max(0, Math.min(255, Math.round((Number.isFinite(v) ? v : 0) * 255)));
+      };
+      return [ch(ms[1]), ch(ms[2]), ch(ms[3])];
+    }
+    const mo = /^oklab\(\s*([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)/i.exec(raw);
+    if (mo) {
+      const ch = (tok, i) => tok.endsWith('%') ? parseFloat(tok) * (i === 0 ? 0.01 : 0.004) : parseFloat(tok);
+      const L = ch(mo[1], 0), a = ch(mo[2], 1), b = ch(mo[3], 2);
+      if (Number.isFinite(L) && Number.isFinite(a) && Number.isFinite(b)) {
+        const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+        const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+        const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+        const l3 = l_ * l_ * l_, m3 = m_ * m_ * m_, s3 = s_ * s_ * s_;
+        const to255 = lin => {
+          const cl = Math.max(0, Math.min(1, lin));
+          const g = cl <= 0.0031308 ? 12.92 * cl : 1.055 * Math.pow(cl, 1 / 2.4) - 0.055;
+          return Math.max(0, Math.min(255, Math.round(g * 255)));
+        };
+        return [
+          to255(+4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3),
+          to255(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3),
+          to255(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3)
+        ];
+      }
+    }
+    const ml = /^oklch\(\s*([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([-+]?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?%?)\s+([^\s/)]+)/i.exec(raw);
+    if (ml) {
+      const L = ml[1].endsWith('%') ? parseFloat(ml[1]) * 0.01 : parseFloat(ml[1]);
+      const C = ml[2].endsWith('%') ? parseFloat(ml[2]) * 0.004 : parseFloat(ml[2]);
+      const hTok = ml[3].toLowerCase();
+      let hDeg = 0;
+      if (hTok !== 'none') {
+        if (hTok.endsWith('rad')) hDeg = parseFloat(hTok) * (180 / Math.PI);
+        else if (hTok.endsWith('grad')) hDeg = parseFloat(hTok) * 0.9;
+        else if (hTok.endsWith('turn')) hDeg = parseFloat(hTok) * 360;
+        else hDeg = parseFloat(hTok);
+      }
+      if (Number.isFinite(L) && Number.isFinite(C) && Number.isFinite(hDeg)) {
+        const rad = (hDeg * Math.PI) / 180;
+        return parseHex(`oklab(${L} ${C * Math.cos(rad)} ${C * Math.sin(rad)})`);
+      }
+    }
+    return [128, 128, 136];
   }
   function mixHex(cHex, bgHex, alpha) {
     const a = parseHex(cHex), b = parseHex(bgHex);
@@ -1152,10 +1214,25 @@
   }
 
   function c07PaletteOf(cardEl, theme) {
-    const cs = getComputedStyle(cardEl);
-    const g = k => cs.getPropertyValue(k).trim();
+    const sharedCss = arguments.length >= 3 ? arguments[2] : null;
+    const cs = sharedCss ? null : getComputedStyle(cardEl);
+    const g = k => (sharedCss ? sharedCss.get(k) : cs.getPropertyValue(k).trim());
     const isLight = theme === 'light';
-    const cardBg = isLight ? '#FCFCFD' : '#151517';
+    const rawCard = g('--card');
+    const usableColor = s => Boolean(s) && !/var\(|color-mix\(/i.test(s);
+    const isTransparentBg = bg => !bg || bg === 'transparent' || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0(?:\.0+)?\s*\)$/i.test(bg);
+    const findComputedCardBg = (startEl) => {
+      let cur = startEl;
+      for (let hops = 0; cur && hops < 6; hops++) {
+        try {
+          const bg = (cur === startEl && cs ? cs : getComputedStyle(cur)).backgroundColor;
+          if (!isTransparentBg(bg) && usableColor(bg)) return bg;
+        } catch { }
+        cur = cur.parentElement;
+      }
+      return '';
+    };
+    const cardBg = usableColor(rawCard) ? rawCard : (findComputedCardBg(cardEl) || (isLight ? '#FCFCFD' : '#151517'));
     const catCol = {}, catTint = {}, catSubTint = {}, catBorder = {};
     C07_CATS.forEach(c => {
       const col = g('--k-' + c.key.toLowerCase()) || '#6F7C91';
@@ -1166,7 +1243,7 @@
     });
     return {
       isLight,
-      card: g('--card') || cardBg,
+      card: cardBg,
       raise: g('--raise') || (isLight ? '#FFFFFF' : '#1D1D21'),
       line: g('--line') || 'rgba(255,255,255,0.065)',
       line2: g('--line-2') || 'rgba(255,255,255,0.11)',
@@ -3337,7 +3414,21 @@
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
 
-      const pal = state.theme === 'light' ? C10_P1.light : C10_P1.dark;
+      const basePal = state.theme === 'light' ? C10_P1.light : C10_P1.dark;
+      const csCard = el ? getComputedStyle(el) : null;
+      const gv = k => (csCard ? csCard.getPropertyValue(k).trim() : '');
+      const pal = {
+        ...basePal,
+        cardBg: gv('--card') || basePal.cardBg,
+        surface2: gv('--chrome') || basePal.surface2,
+        grid: gv('--line') || basePal.grid,
+        border: gv('--line-2') || basePal.border,
+        axisText: gv('--t3') || basePal.axisText,
+        text1: gv('--t1') || basePal.text1,
+        text2: gv('--t2') || basePal.text2,
+        text3: gv('--t3') || basePal.text3,
+        ink: gv('--ink') || basePal.ink
+      };
       const pool = matchedCmds();
       const isMini = t === 'XS';
       const viz = isMini ? 'bars' : state.viz;

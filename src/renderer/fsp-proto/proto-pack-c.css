@@ -16,29 +16,29 @@
   --ff-mono: var(--mono);
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
 
-  /* 深碳基准双主题令牌（默认深色） */
+  /* 深碳基准双主题令牌（默认深色，自动接入 #350 统一宿主中性表面令牌） */
   color-scheme: dark;
-  --canvas: #0C0D10;
-  --chrome: #111215;
-  --card: #151517;
-  --raise: #1D1D21;
-  --line: rgba(255, 255, 255, 0.065);
-  --line-2: rgba(255, 255, 255, 0.11);
-  --t1: #ECECEF;
-  --t2: #A6A7AE;
-  --t3: #6F7079;
-  --track: rgba(255, 255, 255, 0.055);
-  --hover: rgba(255, 255, 255, 0.032);
-  --sel: rgba(255, 255, 255, 0.058);
-  --ink: #ECECEF;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #0C0D10)));
+  --chrome: var(--ag-panel-inset, #111215);
+  --card: var(--ag-panel-card, #151517);
+  --raise: var(--ag-panel-elevated, #1D1D21);
+  --line: color-mix(in srgb, var(--t1) 8%, transparent);
+  --line-2: var(--ag-host-border, rgba(255, 255, 255, 0.11));
+  --t1: var(--ag-host-fg, #ECECEF);
+  --t2: var(--ag-host-fg-secondary, #A6A7AE);
+  --t3: var(--ag-host-fg-muted, #6F7079);
+  --track: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.8%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --ink: var(--t1);
   --ok: #2FBF71;
   --warn: #E0A028;
-  --bad: #E5534B;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #F08A8A) 54%, var(--t1, #ECECEF));
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --free: rgba(255, 255, 255, 0.045);
-  --rb-fill: rgba(244, 244, 246, 0.07);
-  --rb-line: rgba(244, 244, 246, 0.85);
+  --free: color-mix(in srgb, var(--t1) 5%, transparent);
+  --rb-fill: color-mix(in srgb, var(--t1) 7.5%, transparent);
+  --rb-line: color-mix(in srgb, var(--t1) 85%, transparent);
 
   /* 07 上下文解剖 8 类语义色（全套 0 紫色，tools 使用清透天青 #3B9CC9） */
   --k-system: #6F7C91;
@@ -49,13 +49,13 @@
   --k-toolresults: #C9733A;
   --k-files: #3E9E8F;
   --k-thinking: #D46A7E;
-  --grp-res-bg: rgba(255, 255, 255, 0.028);
-  --grp-dyn-bg: rgba(255, 255, 255, 0.018);
-  --hatch: rgba(255, 255, 255, 0.055);
-  --badge-bg: rgba(16, 17, 21, 0.84);
-  --badge-bd: rgba(255, 255, 255, 0.16);
-  --bar-res-fill: rgba(235, 237, 242, 0.13);
-  --bar-dyn-fill: rgba(235, 237, 242, 0.068);
+  --grp-res-bg: color-mix(in srgb, var(--t1) 3.2%, transparent);
+  --grp-dyn-bg: color-mix(in srgb, var(--t1) 2%, transparent);
+  --hatch: color-mix(in srgb, var(--t1) 6%, transparent);
+  --badge-bg: color-mix(in srgb, var(--card) 88%, transparent);
+  --badge-bd: color-mix(in srgb, var(--t1) 18%, transparent);
+  --bar-res-fill: color-mix(in srgb, var(--t1) 13%, transparent);
+  --bar-dyn-fill: color-mix(in srgb, var(--t1) 7%, transparent);
 
   /* 09 文件雷达语义色（写=钴蓝 / 读=青绿 / 搜=暖琥珀金，0 紫色） */
   --c-write: #5F8DE8;
@@ -67,11 +67,11 @@
   --bad-bg: rgba(229, 83, 75, 0.075);
   --hl-bg: rgba(47, 191, 113, 0.10);
   --hl-bar: #2FBF71;
-  --cell-empty: rgba(255, 255, 255, 0.034);
-  --marquee-fill: rgba(236, 236, 239, 0.055);
-  --marquee-stroke: rgba(236, 236, 239, 0.52);
-  --dir-bg: rgba(255, 255, 255, 0.022);
-  --dir-bd: rgba(255, 255, 255, 0.085);
+  --cell-empty: color-mix(in srgb, var(--t1) 3.8%, transparent);
+  --marquee-fill: color-mix(in srgb, var(--t1) 6%, transparent);
+  --marquee-stroke: color-mix(in srgb, var(--t1) 52%, transparent);
+  --dir-bg: color-mix(in srgb, var(--t1) 2.6%, transparent);
+  --dir-bd: color-mix(in srgb, var(--t1) 9.5%, transparent);
   --ext-js: #D4A359;
   --ext-css: #6A9EE8;
   --ext-json: #52AD9C;
@@ -87,12 +87,12 @@
   /* 12 诊断详情抽屉令牌 */
   --sea: #51C4AE;
   --amber: #DFAC58;
-  --soft: #A0A1AC;
+  --soft: var(--t2);
   --red: #F18A82;
   --shade: rgba(4, 5, 7, 0.50);
-  --code: #111215;
-  --wash: rgba(236, 236, 239, 0.055);
-  --edge: rgba(236, 236, 239, 0.52);
+  --code: var(--chrome);
+  --wash: color-mix(in srgb, var(--t1) 6%, transparent);
+  --edge: color-mix(in srgb, var(--t1) 52%, transparent);
 
   box-sizing: border-box;
   font-family: var(--ff);
@@ -104,30 +104,36 @@
   font-variant-numeric: tabular-nums;
 }
 
-:is(.th-light, .fsp-light, [data-theme="light"]) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
-:is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip):is(.th-light, .fsp-light, [data-theme="light"]) {
+.fsp-pc-tip {
+  --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #1D1D21));
+}
+
+:host([data-theme="light"]:not([data-panel-tone="dark"])) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
+:host([data-panel-tone="light"]) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) :is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip),
+:is(#fsp-card-context-inspector, #fsp-card-file-radar, #fsp-card-command-audit, #fsp-card-tech-drawer, #fsp-drawer, .fsp-pc-tip):is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) {
   color-scheme: light;
-  --canvas: #F3F4F7;
-  --chrome: #FAFAFB;
-  --card: #FCFCFD;
-  --raise: #FFFFFF;
-  --line: rgba(17, 19, 28, 0.075);
-  --line-2: rgba(17, 19, 28, 0.13);
-  --t1: #1C1D22;
-  --t2: #555863;
-  --t3: #686C77;
-  --track: rgba(17, 19, 28, 0.055);
-  --hover: rgba(17, 19, 28, 0.03);
-  --sel: rgba(17, 19, 28, 0.055);
-  --ink: #1C1D22;
+  --canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #F3F4F7)));
+  --chrome: var(--ag-panel-inset, #FAFAFB);
+  --card: var(--ag-panel-card, #FCFCFD);
+  --raise: var(--ag-panel-elevated, #FFFFFF);
+  --line: color-mix(in srgb, var(--t1) 8.5%, transparent);
+  --line-2: var(--ag-host-border, rgba(17, 19, 28, 0.13));
+  --t1: var(--ag-host-fg, #1C1D22);
+  --t2: var(--ag-host-fg-secondary, #555863);
+  --t3: var(--ag-host-fg-muted, #686C77);
+  --track: color-mix(in srgb, var(--t1) 6%, transparent);
+  --hover: color-mix(in srgb, var(--t1) 3.5%, transparent);
+  --sel: color-mix(in srgb, var(--t1) 6%, transparent);
+  --ink: var(--t1);
   --ok: #15803D;
   --warn: #B45309;
-  --bad: #DC2626;
+  --bad: color-mix(in srgb, var(--ag-viz-status-error, #C53030) 88%, var(--t1, #1C1D22));
   --live: #2563EB;
   --sh: 0 12px 28px rgba(17, 19, 28, 0.13);
-  --free: rgba(17, 19, 28, 0.055);
-  --rb-fill: rgba(24, 24, 28, 0.06);
-  --rb-line: rgba(24, 24, 28, 0.80);
+  --free: color-mix(in srgb, var(--t1) 6%, transparent);
+  --rb-fill: color-mix(in srgb, var(--t1) 6.5%, transparent);
+  --rb-line: color-mix(in srgb, var(--t1) 80%, transparent);
 
   --k-system: #7E8BA0;
   --k-tools: #2485B0;
@@ -137,13 +143,13 @@
   --k-toolresults: #CF6F32;
   --k-files: #319182;
   --k-thinking: #C4556B;
-  --grp-res-bg: rgba(17, 19, 28, 0.024);
-  --grp-dyn-bg: rgba(17, 19, 28, 0.014);
-  --hatch: rgba(17, 19, 28, 0.05);
-  --badge-bg: rgba(252, 252, 253, 0.90);
-  --badge-bd: rgba(17, 19, 28, 0.16);
-  --bar-res-fill: rgba(24, 25, 30, 0.09);
-  --bar-dyn-fill: rgba(24, 25, 30, 0.048);
+  --grp-res-bg: color-mix(in srgb, var(--t1) 2.8%, transparent);
+  --grp-dyn-bg: color-mix(in srgb, var(--t1) 1.8%, transparent);
+  --hatch: color-mix(in srgb, var(--t1) 5.5%, transparent);
+  --badge-bg: color-mix(in srgb, var(--card) 92%, transparent);
+  --badge-bd: color-mix(in srgb, var(--t1) 17%, transparent);
+  --bar-res-fill: color-mix(in srgb, var(--t1) 9.5%, transparent);
+  --bar-dyn-fill: color-mix(in srgb, var(--t1) 5%, transparent);
 
   --c-write: #4B7BE0;
   --c-read: #2C8D7E;
@@ -154,11 +160,11 @@
   --bad-bg: rgba(220, 38, 38, 0.06);
   --hl-bg: rgba(21, 128, 61, 0.085);
   --hl-bar: #15803D;
-  --cell-empty: rgba(17, 19, 28, 0.038);
-  --marquee-fill: rgba(28, 29, 34, 0.045);
-  --marquee-stroke: rgba(28, 29, 34, 0.45);
-  --dir-bg: rgba(17, 19, 28, 0.024);
-  --dir-bd: rgba(17, 19, 28, 0.095);
+  --cell-empty: color-mix(in srgb, var(--t1) 4.2%, transparent);
+  --marquee-fill: color-mix(in srgb, var(--t1) 5%, transparent);
+  --marquee-stroke: color-mix(in srgb, var(--t1) 45%, transparent);
+  --dir-bg: color-mix(in srgb, var(--t1) 2.8%, transparent);
+  --dir-bd: color-mix(in srgb, var(--t1) 10%, transparent);
   --ext-js: #B7832F;
   --ext-css: #3F72C4;
   --ext-json: #2B8575;
@@ -172,12 +178,18 @@
 
   --sea: #147B6E;
   --amber: #A65B11;
-  --soft: #696B75;
+  --soft: var(--t2);
   --red: #BD3F38;
   --shade: rgba(35, 36, 48, 0.20);
-  --code: #F4F5F7;
-  --wash: rgba(28, 29, 34, 0.047);
-  --edge: rgba(28, 29, 34, 0.45);
+  --code: var(--chrome);
+  --wash: color-mix(in srgb, var(--t1) 5%, transparent);
+  --edge: color-mix(in srgb, var(--t1) 45%, transparent);
+}
+:host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pc-tip,
+:host([data-panel-tone="light"]) .fsp-pc-tip,
+:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"])) .fsp-pc-tip,
+.fsp-pc-tip:is(.th-light, .fsp-light, [data-theme="light"]:not([data-panel-tone="dark"])) {
+  --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
 }
 
 /* 共享容器基线 reset，隔离旧样式与宿主强调色 */
