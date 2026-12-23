@@ -1,50 +1,62 @@
-# v1.1.11
+# v1.1.12
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.11_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.11_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.11_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.11.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.12_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.12_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.12_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.12.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **建立 Sidecar 与 `live-host` 双层测试态外部唤起拦截防线**. 在 `lib/live-host.js` 与 `sidecars/panel/main.mjs` 的 `/open-external` 及 `/open-dashboard-browser` 入口接入 `isExternalOpenBlockedInTestMode()` 守卫. 在 `AG_METER_TEST_MODE=1` 或 `NODE_TEST_CONTEXT` 环境下, 未显式注入受控 mock `spawn` 时直接返回 `blockedInTestMode: true`, 防止自动化测试误调 `rundll32.exe`、`open` 或 `xdg-open` 弹出宿主机浏览器. 生产环境行为保持不变.
-- **补齐核心模块外部进程守卫与控制字符 URL 拦截**. 同步加固 `lib/meter-accounts.js`、`lib/meter-community-submit.js`、`lib/meter-file-reveal.js`、`lib/meter-cli-ui.js`、`lib/meter-cli-launcher.js`、`lib/meter-main.js` 与 `lib/ide-bridge.js` 全链路外部打开、文件定位与终端启动入口. 统一拒绝包含控制字符的非法 URL, 并在测试态默认拦截未 mock 的真实系统进程与 Electron `shell` 调用.
-- **新增独立隔离运行器防环境变量分裂校验器**. 新增 `scripts/isolated-env-guard.js` 与契约测试 `tests/meter-isolated-runner-env-contract.test.js`, 强制校验 `USERPROFILE`、`HOME`、`LOCALAPPDATA`、`APPDATA`、`TEMP`、`TMP` 与 `TMPDIR` 统一落入同一隔离目录, 避免半隔离进程污染宿主真实浏览器配置.
-- **收紧 Sidecar 路由测试并注册三套专项回归门禁**. 更新 `tests/meter-native-sidecar-plugin.test.js` 使用非白名单路由验证拦截并强制断言 `/open-external` 测试态无 `spawn` 调用. 将 `tests/meter-open-external-testmode-guard.test.js`、`tests/meter-lib-external-launch-guards.test.js` 与 `tests/meter-isolated-runner-env-contract.test.js` 全部纳入 `scripts/run-tests.js`.
+- **修复顶部额度条偶发不显示 (#507)**. 新增 O(1) 自愈函数 `ensureTopbarUsageStripMounted()`, 接入 `flushHostDomMutationCheck()` 快慢双路径、`syncRadialOrbVisibility()` 全页隔离切换、`onWindowResize`、`tick()` 周期巡检与 `renderQuotaBoard()` 异步额度回调, 并在 `hostDomObserver` 中忽略本插件自有节点单向插入以防观察器风暴.
+- **加固会话顶栏锚点可见性过滤与容器级兜底**. 在 `findMainSessionHeaderCapsuleAnchor()` 中新增 `isTopbarAnchorNodeVisible()`, 过滤隐藏或祖先 `display: none` 的旧会话顶栏与缓存锚点, 支持 `pane-titlebar-toolbar` 按钮延迟水合时的容器安全兜底挂载, 并在原生按钮就绪后自动校正回按钮左侧, 同时覆盖 5 槽位胶囊与经典顶栏两种样式.
+- **合入社区 PR #506 (关联 #503 / #504)**: 在 `syncDockedPanelsAttribute()` 中计入 `compactFullOverlayOpen` 停靠态并在 `closeCompactFullPanelOverlay()` 清理残留属性, 修复精简模式下打开完整工作台被误压成 416px 窄条的问题, 并补充基于真实构建产物 `lib/meter-renderer.js` 的四视角与精简工作台 Chromium E2E 回归测试.
+- **新增顶部额度条六场景真浏览器自愈回归测试**. 新增 `tests/meter-issue507-topbar-quota-selfheal.test.js` 并注册到 `scripts/run-tests.js`, 覆盖冷启动延迟顶栏水合、React 工具栏原地重建、隐藏旧顶栏缓存迁移、独立全页进出恢复、经典顶栏自愈与异步额度快照刷新.
 
 ### 致谢
 
+- 感谢 @1051784102 反馈顶部额度条偶发不显示问题 (#507), 感谢 @Leon40818 贡献社区 PR #506.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1111-en">
+<details id="v1112-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.11_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.11_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.11_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.11.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.12_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.12_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.12_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.12.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Dual-Layer Test-Mode External Open Guards in Sidecar & `live-host`**. Added `isExternalOpenBlockedInTestMode()` across `/open-external` and `/open-dashboard-browser` in `lib/live-host.js` and `sidecars/panel/main.mjs`. Under `AG_METER_TEST_MODE=1` or `NODE_TEST_CONTEXT`, requests without an explicitly injected fake `spawn` return `blockedInTestMode: true` with zero OS browser launches, while leaving production behavior unchanged.
-- **Full-Stack External Process Guards & Control-Character URL Rejection**. Hardened `lib/meter-accounts.js`, `lib/meter-community-submit.js`, `lib/meter-file-reveal.js`, `lib/meter-cli-ui.js`, `lib/meter-cli-launcher.js`, `lib/meter-main.js`, and `lib/ide-bridge.js` to reject URLs containing control characters and block unmocked OS/Electron external launches during automated test runs.
-- **Isolated Runner Split-Brain Environment Validator**. Added `scripts/isolated-env-guard.js` and `tests/meter-isolated-runner-env-contract.test.js` to enforce consistent isolation of `USERPROFILE`, `HOME`, `LOCALAPPDATA`, `APPDATA`, `TEMP`, `TMP`, and `TMPDIR` under a single sandbox root, preventing half-isolated test processes from touching real host browser profiles.
-- **Tightened Sidecar Allowlist Tests & Registered Regression Gates**. Updated `tests/meter-native-sidecar-plugin.test.js` to test non-allowlisted routes and strictly assert zero `spawn` calls under `/open-external` in test mode, and registered `tests/meter-open-external-testmode-guard.test.js`, `tests/meter-lib-external-launch-guards.test.js`, and `tests/meter-isolated-runner-env-contract.test.js` in `scripts/run-tests.js`.
+- **Fixed Intermittent Missing Topbar Quota Strip (#507)**. Added an O(1) self-healing helper `ensureTopbarUsageStripMounted()` wired into both fast and slow paths of `flushHostDomMutationCheck()`, standalone fullpage toggles in `syncRadialOrbVisibility()`, `onWindowResize`, `tick()` periodic sweeps, and async quota updates in `renderQuotaBoard()`, while ignoring plugin-owned pure insertions in `hostDomObserver` to prevent observer loops.
+- **Hardened Header Anchor Visibility Filtering & Container Fallback**. Added `isTopbarAnchorNodeVisible()` in `findMainSessionHeaderCapsuleAnchor()` to skip cached or DOM-retained hidden headers (`display: none` ancestors or 0x0 boxes), added a safe `pane-titlebar-toolbar` container fallback when native action buttons hydrate late, and aligned both the 5-slot morph capsule and classic numeric strip.
+- **Merged Community PR #506 (Related to #503 / #504)**. Preserved `data-panel-docked="true"` in `syncDockedPanelsAttribute()` while `compactFullOverlayOpen` is active and cleaned up dock attributes in `closeCompactFullPanelOverlay()`, fixing the 416px narrow-strip regression when opening Full Workbench from Compact Mode, alongside built-renderer Chromium E2E tests.
+- **Added 6-Scenario Real-Browser Topbar Self-Heal E2E Gate**. Added `tests/meter-issue507-topbar-quota-selfheal.test.js` and registered it in `scripts/run-tests.js`, covering delayed header hydration, React toolbar replacement, hidden-header cache migration, standalone fullpage exit restoration, classic strip self-healing, and async quota snapshot refreshes.
 
 ### Credits
 
+- Thanks to @1051784102 for reporting #507 and @Leon40818 for contributing PR #506.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.12 - 2026-12-24
+
+### 简体中文
+- 修复顶部额度条偶发不显示问题 (#507): 新增 O(1) 顶栏自愈函数 `ensureTopbarUsageStripMounted()` 并接入 `flushHostDomMutationCheck` 快慢双路径、`syncRadialOrbVisibility` 全页退出恢复、`renderQuotaBoard` 异步额度回调与 `tick` 巡检, 过滤祖先 `display: none` 隐藏顶栏缓存并支持 `pane-titlebar-toolbar` 延迟按钮水合容器兜底, 同时覆盖 5 槽位胶囊与经典顶栏模式并新增 `tests/meter-issue507-topbar-quota-selfheal.test.js`.
+- 合入社区 PR #506 (关联 #503 / #504): 修复精简模式下打开完整工作台时 `data-panel-docked="true"` 被误移除导致压缩为 416px 窄条的问题, 并在 `tests/meter-workbench-overview-and-perf.test.js` 补齐基于真实 `lib/meter-renderer.js` 的完整 E2E 回归测试. 感谢 @1051784102 反馈与 @Leon40818 贡献.
+
+### English
+- Fixed intermittent missing topbar quota strips (#507): added O(1) `ensureTopbarUsageStripMounted()` across `flushHostDomMutationCheck` fast/slow paths, `syncRadialOrbVisibility` fullpage exit restoration, `renderQuotaBoard` async quota refreshes, and `tick()` sweeps, filtered hidden cached headers with `isTopbarAnchorNodeVisible()`, added a `pane-titlebar-toolbar` container fallback for both capsule and classic topbar styles, and added `tests/meter-issue507-topbar-quota-selfheal.test.js`.
+- Merged community PR #506 (related to #503 / #504): preserved `data-panel-docked="true"` for compact-mode Full Workbench overlays and added built-renderer Chromium E2E coverage in `tests/meter-workbench-overview-and-perf.test.js`. Thanks to @1051784102 and @Leon40818.
 
 ## v1.1.11 - 2026-12-23
 

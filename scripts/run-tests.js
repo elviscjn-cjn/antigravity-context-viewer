@@ -232,7 +232,8 @@ const TEST_FILES = [
   'tests/meter-v119-sidebar-community-mount-selfheal.test.js',
   'tests/meter-open-external-testmode-guard.test.js',
   'tests/meter-lib-external-launch-guards.test.js',
-  'tests/meter-isolated-runner-env-contract.test.js'
+  'tests/meter-isolated-runner-env-contract.test.js',
+  'tests/meter-issue507-topbar-quota-selfheal.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

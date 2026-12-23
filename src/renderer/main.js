@@ -2301,6 +2301,9 @@
   let classicTopbarHostEl = null;
   let classicTopbarShadow = null;
   let classicTopbarMountedOnce = false;
+  let inTopbarUsageSelfHeal = false;
+  let lastTopbarUsageSelfHealAtMs = 0;
+  let inSyncAuxQuickSwitchAndMorphToolbar = false;
   const CLASSIC_QUOTA_RING_ANCHOR = 'classic-quota-ring';
   let activePickerAnchorEl = null;
   let mainCapsuleResizeObserver = null;
@@ -18797,6 +18800,79 @@
     return false;
   }
 
+  function ensureTopbarUsageStripMounted(opts = {}) {
+    if (state.disposed || state.pluginSuspended || wsActiveDragging || inTopbarUsageSelfHeal) return false;
+    if (displayMode !== 'full') return false;
+    if (!isModeFeatureEnabled('topbarUsage', 'full')) return false;
+    if (topbarUsageStyle !== 'capsule' && topbarUsageStyle !== 'classic') return false;
+    const marketplaceActive = typeof opts.marketplaceActive === 'boolean'
+      ? opts.marketplaceActive
+      : isHostMarketplaceActive();
+    if (marketplaceActive) return false;
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return false;
+
+    const fullPageActive = document.documentElement?.getAttribute?.('data-om-fullpage-active') === 'true';
+    const isClassic = topbarUsageStyle === 'classic';
+    const activeHost = isClassic ? classicTopbarHostEl : mainCapsuleHostEl;
+
+    if (activeHost && activeHost.isConnected) {
+      const parentVisible = typeof isTopbarAnchorNodeVisible === 'function'
+        ? isTopbarAnchorNodeVisible(activeHost.parentElement)
+        : Boolean(activeHost.parentElement && !activeHost.parentElement.hidden);
+      if (parentVisible) {
+        const expectedDisplay = fullPageActive ? 'none' : 'inline-flex';
+        const hostHiddenMismatch = Boolean(activeHost.hidden) !== fullPageActive
+          || (activeHost.style && activeHost.style.display && activeHost.style.display !== expectedDisplay);
+        if (isClassic) {
+          if (hostHiddenMismatch) {
+            activeHost.hidden = fullPageActive;
+            if (activeHost.style) activeHost.style.display = expectedDisplay;
+            return true;
+          }
+          return false;
+        }
+        const mtbRoot = mainCapsuleShadow?.querySelector?.('[data-ag-mtb-toolbar]') || null;
+        if (mtbRoot) {
+          const mtbHiddenMismatch = Boolean(mtbRoot.hidden) !== fullPageActive;
+          if (!hostHiddenMismatch && !mtbHiddenMismatch) {
+            return false;
+          }
+          activeHost.hidden = fullPageActive;
+          if (activeHost.style) activeHost.style.display = expectedDisplay;
+          if (topbarMorphToolbarCtrl && mainCapsuleRenderSnapshot) {
+            mainCapsuleRenderSnapshot = { ...mainCapsuleRenderSnapshot, auxViewerVisible: !fullPageActive };
+            try { topbarMorphToolbarCtrl.render(mainCapsuleRenderSnapshot); } catch { }
+          } else {
+            mtbRoot.hidden = fullPageActive;
+          }
+          return true;
+        }
+      }
+    }
+
+    // 处于独立全页隔离期且节点尚未挂载时，等待退出全页再恢复，避免无谓写 DOM
+    if (fullPageActive && !activeHost) return false;
+
+    const nowMs = Date.now();
+    if (!opts.force && lastTopbarUsageSelfHealAtMs > 0 && (nowMs - lastTopbarUsageSelfHealAtMs) < 50) {
+      return false;
+    }
+    lastTopbarUsageSelfHealAtMs = nowMs;
+    inTopbarUsageSelfHeal = true;
+    try {
+      cachedMainCapsuleAnchor = null;
+      if (typeof syncAuxQuickSwitchAndMorphToolbar === 'function') {
+        syncAuxQuickSwitchAndMorphToolbar();
+      }
+      const nextHost = isClassic ? classicTopbarHostEl : mainCapsuleHostEl;
+      return Boolean(nextHost && nextHost.isConnected);
+    } catch {
+      return false;
+    } finally {
+      inTopbarUsageSelfHeal = false;
+    }
+  }
+
   function flushHostDomMutationCheck() {
     domMutationThrottleTimer = null;
     if (state.disposed) return;
@@ -18842,6 +18918,7 @@
       }
       try { syncSessionStatusPill({ marketplaceActive }); } catch { }
       try { ensureSidebarCustomNavEntriesMounted(); } catch { }
+      try { ensureTopbarUsageStripMounted({ marketplaceActive }); } catch { }
       if (!wsActiveDragging) { try { sessionExportCtrl?.syncShareEntrypoints?.(); } catch { } }
       if (turnFooterDomMutated) {
         turnFooterDomMutated = false;
@@ -18944,6 +19021,7 @@
     if (typeof syncComposerAutoGuardPicker === 'function') syncComposerAutoGuardPicker();
     try { syncSessionStatusPill({ marketplaceActive }); } catch { }
     try { ensureSidebarCustomNavEntriesMounted(); } catch { }
+    try { ensureTopbarUsageStripMounted({ marketplaceActive }); } catch { }
     if (!wsActiveDragging) { try { sessionExportCtrl?.syncShareEntrypoints?.(); } catch { } }
     if (turnFooterDomMutated) {
       turnFooterDomMutated = false;
@@ -19237,6 +19315,15 @@
             }
             if (m.type === 'attributes' && (m.attributeName === 'hidden' || m.attributeName === 'aria-hidden') && elNode.getAttribute?.('data-ag-sidebar-orig-hidden') === 'true') return true;
             if (m.type === 'childList') {
+              // 忽略仅由本插件自身插入（无节点被移除）产生的 childList，防止顶栏自愈挂载引发 Observer 风暴
+              if (
+                (!m.removedNodes || m.removedNodes.length === 0)
+                && m.addedNodes
+                && m.addedNodes.length > 0
+                && Array.from(m.addedNodes).every((n) => n && n.nodeType === 1 && n.getAttribute?.('data-ag-ws-owned') === 'true')
+              ) {
+                return true;
+              }
               const hasTurnAnchorMutation = (list) => {
                 if (!list || !list.length) return false;
                 for (let i = 0; i < list.length; i++) {
@@ -19358,6 +19445,7 @@
     try { syncCumResponsiveNarrowState(); } catch { }
     try { if (dockPosition === 'aux' && !dockFallbackReason) syncAuxHostCoexistence(); } catch { }
     try { syncMultiSessionWorkspacePanes(); } catch { }
+    try { ensureTopbarUsageStripMounted(); } catch { }
     try { applyOrbPositionToDom(); } catch { }
     try { scheduleMarkHostTopRightControlWrappers(80); } catch { }
   };
@@ -19784,7 +19872,7 @@
       } catch { }
     }
     if (snap.mainCapsule) {
-      try { if (mainCapsuleEnabled && typeof syncAuxQuickSwitchAndMorphToolbar === 'function') syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+      try { if ((mainCapsuleEnabled || topbarUsageStyle === 'classic') && typeof syncAuxQuickSwitchAndMorphToolbar === 'function') syncAuxQuickSwitchAndMorphToolbar(); } catch { }
     }
     if (snap.panelTier) {
       try { if (typeof syncContextPanelContainerWidthTier === 'function') syncContextPanelContainerWidthTier(true); } catch { }
@@ -21759,6 +21847,9 @@
     // 不得把会话内完整工作台（pageDockFullVisible）误标进去，否则会隐藏宿主会话标题栏与四视角导航浮条
     try {
       setAttrIfChanged(document?.documentElement, 'data-om-fullpage-active', standalonePageActive ? 'true' : 'false');
+    } catch { }
+    try {
+      ensureTopbarUsageStripMounted({ force: !standalonePageActive });
     } catch { }
     try {
       const insightsMod = typeof window !== 'undefined' ? window.AGInsightsAndViews : null;
@@ -58098,7 +58189,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function syncAuxQuickSwitchAndMorphToolbar() {
-    if (wsActiveDragging) return;
+    if (wsActiveDragging || inSyncAuxQuickSwitchAndMorphToolbar) return;
+    inSyncAuxQuickSwitchAndMorphToolbar = true;
+    try {
     try { syncOverviewModeToggle(); } catch { }
     if (displayMode === 'compact') {
       try { unmountMainCapsule(); } catch { }
@@ -58244,6 +58337,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       }
     } catch { }
+    } finally {
+      inSyncAuxQuickSwitchAndMorphToolbar = false;
+    }
   }
 
   function isNodeInsideAuxOrSystemControls(node) {
@@ -58336,6 +58432,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return null;
   }
 
+  function isTopbarAnchorNodeVisible(node) {
+    if (!node || node.hidden || node.isConnected === false) return false;
+    try {
+      if (isRealBrowserDomRuntime()) {
+        if (typeof node.getBoundingClientRect === 'function') {
+          const rect = node.getBoundingClientRect();
+          if (rect && rect.width <= 0 && rect.height <= 0) return false;
+        }
+        const cs = typeof getComputedStyle === 'function' ? getComputedStyle(node) : null;
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      }
+      let cur = node;
+      let hops = 0;
+      while (cur && hops < 8 && cur !== document.body && cur !== document.documentElement) {
+        if (cur.hidden) return false;
+        const inlineDisp = String(cur.style?.display || '').toLowerCase();
+        const inlineVis = String(cur.style?.visibility || '').toLowerCase();
+        if (inlineDisp === 'none' || inlineVis === 'hidden') return false;
+        cur = cur.parentElement;
+        hops += 1;
+      }
+    } catch { }
+    return true;
+  }
+
   function isOpenIdeButton(btn) {
     if (!btn || btn.hidden) return false;
     // 先做纯属性/文本轻量判定，避免对长会话数百个无关按钮调用 getComputedStyle 引发全页样式重算
@@ -58355,11 +58476,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (!matched) return false;
     if (isNodeInsideAuxOrSystemControls(btn)) return false;
-    try {
-      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(btn) : null;
-      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-    } catch { }
-    return true;
+    return isTopbarAnchorNodeVisible(btn);
   }
 
   function isUsableNativeHeaderActionButton(btn) {
@@ -58375,11 +58492,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (btn.closest?.('[data-testid="app-update-button"], [data-testid="manual-update-button"], [data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"], .ag-cs-conv-aura-host, .ag-cs-ripple-host')) {
       return false;
     }
-    try {
-      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(btn) : null;
-      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-    } catch { }
-    return true;
+    return isTopbarAnchorNodeVisible(btn);
   }
 
   function findFallbackHeaderActionButton(headerEl) {
@@ -58504,9 +58617,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     })();
 
     const rawConvHeaders = Array.from(document.querySelectorAll('[data-testid="conversation-header"], .conv-header'))
-      .filter((h) => !isNodeInsideAuxOrSystemControls(h) && !h.closest?.('[data-testid="title-menu-bar"]'));
+      .filter((h) => !isNodeInsideAuxOrSystemControls(h) && !h.closest?.('[data-testid="title-menu-bar"]') && isTopbarAnchorNodeVisible(h));
     const rawContainerBars = Array.from(document.querySelectorAll('[class*="@container/titlebar"]'))
-      .filter((h) => !isNodeInsideAuxOrSystemControls(h));
+      .filter((h) => !isNodeInsideAuxOrSystemControls(h) && isTopbarAnchorNodeVisible(h));
     const isMultiHeaderDom = rawConvHeaders.length > 1 || rawContainerBars.length > 1;
 
     const cachedMatchesCurrentFocus = (() => {
@@ -58523,25 +58636,38 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return false;
     })();
 
+    const cachedRefValid = cachedMainCapsuleAnchor?.refNode
+      ? (
+        cachedMainCapsuleAnchor.refNode.isConnected
+        && cachedMainCapsuleAnchor.refNode.parentElement === cachedMainCapsuleAnchor.parent
+        && isTopbarAnchorNodeVisible(cachedMainCapsuleAnchor.refNode)
+      )
+      : Boolean(cachedMainCapsuleAnchor && cachedMainCapsuleAnchor.allowAppendFallback);
+
     if (
       cachedMainCapsuleAnchor
-      && cachedMainCapsuleAnchor.refNode?.isConnected
       && cachedMainCapsuleAnchor.parent?.isConnected
-      && cachedMainCapsuleAnchor.refNode.parentElement === cachedMainCapsuleAnchor.parent
-      && !cachedMainCapsuleAnchor.refNode.hidden
+      && cachedRefValid
+      && isTopbarAnchorNodeVisible(cachedMainCapsuleAnchor.parent)
+      && isTopbarAnchorNodeVisible(cachedMainCapsuleAnchor.headerEl || cachedMainCapsuleAnchor.parent)
       && !isNodeInsideAuxOrSystemControls(cachedMainCapsuleAnchor.parent)
       && cachedMatchesCurrentFocus
       && (
         !cachedMainCapsuleAnchor.isFallback
-        || !Array.from(cachedMainCapsuleAnchor.headerEl?.querySelectorAll?.('button, [role="button"]') || []).some(isOpenIdeButton)
+        || (
+          !Array.from(cachedMainCapsuleAnchor.headerEl?.querySelectorAll?.('button, [role="button"]') || []).some(isOpenIdeButton)
+          && (!cachedMainCapsuleAnchor.allowAppendFallback || !findFallbackHeaderActionButton(cachedMainCapsuleAnchor.headerEl))
+        )
       )
     ) {
       return cachedMainCapsuleAnchor;
     }
+    cachedMainCapsuleAnchor = null;
     const buildAnchor = (anchorBtn, headerEl, kind, isFallback = false) => {
       if (!anchorBtn || !anchorBtn.parentElement) return null;
       const parent = anchorBtn.parentElement;
       if (isNodeInsideAuxOrSystemControls(parent) || isNodeInsideAuxOrSystemControls(headerEl)) return null;
+      if (!isTopbarAnchorNodeVisible(parent)) return null;
       const mainPaneEl = headerEl?.closest?.('.left-session-slot, #left-session-slot, [data-testid="conversation-pane"], [data-pane-id]')
         || headerEl?.parentElement
         || headerEl;
@@ -58553,6 +58679,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         openIdeBtn: anchorBtn,
         kind,
         isFallback
+      };
+      cachedMainCapsuleAnchor = res;
+      return res;
+    };
+    const buildToolbarContainerFallbackAnchor = (headerEl, kind) => {
+      if (!headerEl || typeof headerEl.querySelector !== 'function') return null;
+      const tb = headerEl.querySelector('[data-testid="pane-titlebar-toolbar"]');
+      if (!tb || isNodeInsideAuxOrSystemControls(tb) || !isTopbarAnchorNodeVisible(tb)) return null;
+      const mainPaneEl = headerEl?.closest?.('.left-session-slot, #left-session-slot, [data-testid="conversation-pane"], [data-pane-id]')
+        || headerEl?.parentElement
+        || headerEl;
+      const res = {
+        headerEl,
+        mainPaneEl,
+        parent: tb,
+        refNode: null,
+        openIdeBtn: null,
+        kind,
+        isFallback: true,
+        allowAppendFallback: true
       };
       cachedMainCapsuleAnchor = res;
       return res;
@@ -58612,6 +58758,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     for (const h of containerBars) {
       const fallbackBtn = findFallbackHeaderActionButton(h);
       if (fallbackBtn) return buildAnchor(fallbackBtn, h, 'container-titlebar-toolbar-fallback', true);
+    }
+    // Priority 5: 顶栏工具栏容器已就绪但右侧原生按钮尚未渲染完成（如空会话/异步按钮水合）时，先安全挂载进 pane-titlebar-toolbar
+    for (const h of convHeaders) {
+      const tbAnchor = buildToolbarContainerFallbackAnchor(h, 'conversation-header-toolbar-container-fallback');
+      if (tbAnchor) return tbAnchor;
+    }
+    for (const sib of convViewHeaderSibs) {
+      const tbAnchor = buildToolbarContainerFallbackAnchor(sib, 'conversation-header-sibling-toolbar-container-fallback');
+      if (tbAnchor) return tbAnchor;
+    }
+    for (const h of containerBars) {
+      const tbAnchor = buildToolbarContainerFallbackAnchor(h, 'container-titlebar-toolbar-container-fallback');
+      if (tbAnchor) return tbAnchor;
     }
     return null;
   }
@@ -58858,7 +59017,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return;
     }
     const anchor = findMainSessionHeaderCapsuleAnchor();
-    if (!anchor || !anchor.parent || !anchor.refNode) {
+    if (!anchor || !anchor.parent) {
       unmountClassicTopbarStrip();
       return;
     }
@@ -59625,9 +59784,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       earlyDisposeHooks.push(cleanupClassic);
     }
 
-    const movedHostAnchor = classicTopbarHostEl.parentElement !== anchor.parent || classicTopbarHostEl.nextSibling !== anchor.refNode;
+    const movedHostAnchor = classicTopbarHostEl.parentElement !== anchor.parent
+      || (anchor.refNode ? classicTopbarHostEl.nextSibling !== anchor.refNode : false);
     if (movedHostAnchor) {
-      try { anchor.parent.insertBefore(classicTopbarHostEl, anchor.refNode); } catch { }
+      try {
+        if (anchor.refNode && anchor.refNode.parentElement === anchor.parent) {
+          anchor.parent.insertBefore(classicTopbarHostEl, anchor.refNode);
+        } else {
+          anchor.parent.appendChild(classicTopbarHostEl);
+        }
+      } catch { }
       // 分屏切焦点后锚点迁移：若顶部浮层正在展开，立即按新位置重算几何避免错位
       try {
         if (state.radialMenuOpen && state.radialAnchorMode === 'topbar') {
@@ -59650,11 +59816,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     // 同步五项真实数据（优先复用原版渲染管线，并对首次挂载/未就绪态做无损兜底）
     if (justCreated || !classicTopbarMountedOnce) {
       classicTopbarMountedOnce = true;
-      try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
+      try { renderQuotaBoard?.(Date.now(), { animate: false, skipTopbarSync: true }); } catch { }
       try { syncSpeedBadgeText?.(); } catch { }
       try { render?.(); } catch { }
     } else {
-      try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
+      try { renderQuotaBoard?.(Date.now(), { animate: false, skipTopbarSync: true }); } catch { }
       try { syncSpeedBadgeText?.(); } catch { }
     }
 
@@ -59949,7 +60115,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return;
     }
     const anchor = findMainSessionHeaderCapsuleAnchor();
-    if (!anchor || !anchor.parent || !anchor.refNode) {
+    if (!anchor || !anchor.parent) {
       if (mainCapsuleHostEl) unmountMainCapsule();
       return;
     }
@@ -59973,11 +60139,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       bindCapsuleQuotaRingHoverMenu(mainCapsuleShadow);
     }
 
-    // 锚定在主会话顶栏右侧、打开 IDE 按钮紧左侧
-    if (mainCapsuleHostEl.parentElement !== anchor.parent || mainCapsuleHostEl.nextSibling !== anchor.refNode) {
+    // 锚定在主会话顶栏右侧、打开 IDE 按钮紧左侧（无按钮兜底时安全追加到工具栏容器内）
+    const capsuleNeedsInsert = mainCapsuleHostEl.parentElement !== anchor.parent
+      || (anchor.refNode ? mainCapsuleHostEl.nextSibling !== anchor.refNode : false);
+    if (capsuleNeedsInsert) {
       topbarMorphToolbarCtrl?.closeAll?.();
       try {
-        anchor.parent.insertBefore(mainCapsuleHostEl, anchor.refNode);
+        if (anchor.refNode && anchor.refNode.parentElement === anchor.parent) {
+          anchor.parent.insertBefore(mainCapsuleHostEl, anchor.refNode);
+        } else {
+          anchor.parent.appendChild(mainCapsuleHostEl);
+        }
       } catch { }
     }
 
@@ -73412,6 +73584,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     if (isRealBrowserDomRuntime() && (!panel || panel.hidden) && !renderOpts.chargeBars) {
       renderComposerQuotaSummary(view, nowMs);
+      if (!renderOpts.skipTopbarSync && !state.disposed && displayMode === 'full' && isModeFeatureEnabled('topbarUsage', 'full')) {
+        if (topbarUsageStyle === 'capsule' || (topbarUsageStyle === 'classic' && (!classicTopbarHostEl || !classicTopbarHostEl.isConnected))) {
+          try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+        }
+      }
       return;
     }
 
@@ -73886,6 +74063,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           card.appendChild(summaryBox);
         }
         othersListEl.appendChild(card);
+      }
+    }
+    if (!renderOpts.skipTopbarSync && !state.disposed && displayMode === 'full' && isModeFeatureEnabled('topbarUsage', 'full')) {
+      if (topbarUsageStyle === 'capsule' || (topbarUsageStyle === 'classic' && (!classicTopbarHostEl || !classicTopbarHostEl.isConnected))) {
+        try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
       }
     }
   }
@@ -77031,6 +77213,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         lastIdleDomSweepAtMs = nowDomSweepMs;
         if (id) checkHostDomCompactionSignals();
         try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
+        try { ensureTopbarUsageStripMounted(); } catch { }
         try { reconcileAutoSessionStatuses(); } catch { }
         try { turnBranchCtrl?.syncToolbars?.(); } catch { }
         try { auxFileTabsCtrl?.syncConversationScope?.(id || resolveActiveConversationIdForStatusPill?.() || '__draft__'); } catch { }
