@@ -21248,8 +21248,10 @@
     try {
       setAttrIfChanged(host, 'data-settings-modal-open', settingsBlocked ? 'true' : 'false');
     } catch { }
+    // html[data-om-fullpage-active="true"] 专用于三大独立页面（上下文汇总 / 个人主页 / 社区讨论）的隔离屏障，
+    // 不得把会话内完整工作台（pageDockFullVisible）误标进去，否则会隐藏宿主会话标题栏与四视角导航浮条
     try {
-      setAttrIfChanged(document?.documentElement, 'data-om-fullpage-active', fullpageBlocked ? 'true' : 'false');
+      setAttrIfChanged(document?.documentElement, 'data-om-fullpage-active', standalonePageActive ? 'true' : 'false');
     } catch { }
     try {
       const insightsMod = typeof window !== 'undefined' ? window.AGInsightsAndViews : null;

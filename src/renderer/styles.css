@@ -675,6 +675,15 @@
       -webkit-app-region: drag !important;
     }
 
+    /* 真正进入独立全页（上下文汇总 / 个人主页 / 社区讨论）时，在 Shadow DOM 内同步隐退主宿主与面板，
+       避免 :host([data-dock="page"|"aux"]) 的 !important 反转规则与 .ag-panel 的 visibility:visible 盖住独立页 */
+    :host-context(html[data-om-fullpage-active="true"]):host(:not([data-settings-modal-open="true"])),
+    :host-context(html[data-om-fullpage-active="true"]):host(:not([data-settings-modal-open="true"])) .ag-panel {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+
     /* 收起插件列时释放高度，工具条紧贴顶部不掉底、不留大块黑空白 */
     :host([data-dock="aux"][data-aux-collapsed="true"]) {
       flex: 0 0 auto !important;
