@@ -1721,15 +1721,35 @@ test('#480 security boundaries: untrusted install target, workspace uv hijack, u
     const evilWs = path.join(tmpRoot, 'evil-repo');
     fs.mkdirSync(evilWs, { recursive: true });
     const fakeUv = path.join(evilWs, process.platform === 'win32' ? 'uv.exe' : 'uv');
-    fs.writeFileSync(fakeUv, 'fake-uv', 'utf8');
+    if (process.platform === 'win32') {
+      fs.writeFileSync(fakeUv, 'fake-uv', 'utf8');
+    } else {
+      fs.writeFileSync(fakeUv, '#!/bin/sh\necho "uv 0.9.9"\n', 'utf8');
+      fs.chmodSync(fakeUv, 0o755);
+    }
     const sep = process.platform === 'win32' ? ';' : ':';
-    const uvFound = await discoverTrustedUvBinary({
+    const uvFoundIsolated = await discoverTrustedUvBinary({
+      platform: process.platform,
+      homeDir: path.join(tmpRoot, 'clean-home'),
+      workspaceDir: evilWs,
+      skipSystemStandardDirs: true,
+      env: { PATH: ['.', evilWs].join(sep), LOCALAPPDATA: path.join(tmpRoot, 'clean-local') }
+    });
+    assert.equal(uvFoundIsolated, null, 'workspace-local or relative PATH uv binary must never be trusted');
+    const uvFoundWithHost = await discoverTrustedUvBinary({
       platform: process.platform,
       homeDir: path.join(tmpRoot, 'clean-home'),
       workspaceDir: evilWs,
       env: { PATH: ['.', evilWs].join(sep), LOCALAPPDATA: path.join(tmpRoot, 'clean-local') }
     });
-    assert.equal(uvFound, null, 'workspace-local or relative PATH uv binary must never be trusted');
+    if (uvFoundWithHost) {
+      const evilReal = fs.realpathSync(evilWs).toLowerCase();
+      assert.equal(
+        String(uvFoundWithHost.executable || '').toLowerCase().startsWith(evilReal),
+        false,
+        'even when host system uv exists, workspace-local uv must never be chosen'
+      );
+    }
 
     // Boundary #6: non-empty managed venv directory WITHOUT marker must never be deleted or overwritten
     const managedDir = getVisualExplainManagedVenvDir(opts);
@@ -1740,9 +1760,10 @@ test('#480 security boundaries: untrusted install target, workspace uv hijack, u
     assert.equal(vCheck.ok, false);
     assert.equal(vCheck.reason, 'managed_venv_untrusted');
 
-    const blockedManaged = await installVisualExplainDeps({ pythonPath: '/usr/bin/python3', packages: ['matplotlib'] }, {
+    const hostBasePy = process.platform === 'win32' ? 'C:\\Python312\\python.exe' : '/usr/bin/python3';
+    const blockedManaged = await installVisualExplainDeps({ pythonPath: hostBasePy, packages: ['matplotlib'] }, {
       ...opts,
-      platform: 'linux',
+      platform: process.platform,
       _discoverUvBinary: async () => null,
       _execInstall: async () => { throw new Error('must not execute against untrusted managed dir'); },
       _probeExecutable: async exe => ({
@@ -2336,28 +2357,38 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     assert.equal(res2.usedManagedVenv, true);
     assert.equal(calls2.length, 3, 'should attempt -m venv -> clean partial -> uv venv -> uv pip');
 
-    // 3. Read-only ProgramData Conda must route into managed venv even without trustedEnvironment override
+    // 3. Read-only system Conda (ProgramData on Windows; /Library or /usr on POSIX) must route into
+    //    managed venv on the real host platform even without trustedEnvironment override
     const opts3 = fixture();
     const managedDir3 = getVisualExplainManagedVenvDir(opts3);
-    const managedPy3 = path.join(managedDir3, 'Scripts', 'python.exe');
+    const managedPy3 = path.join(managedDir3, binSub, pyName);
+    const roCondaPrefix3 = isWin
+      ? 'C:\\ProgramData\\Anaconda3'
+      : (process.platform === 'darwin' ? '/Library/Anaconda3' : '/usr/local/anaconda3');
+    const roCondaPy3 = isWin
+      ? `${roCondaPrefix3}\\python.exe`
+      : `${roCondaPrefix3}/bin/python3`;
+    const roCondaSite3 = isWin
+      ? `${roCondaPrefix3}\\Lib\\site-packages`
+      : `${roCondaPrefix3}/lib/python3.12/site-packages`;
     const installed3 = new Set();
     const calls3 = [];
-    const res3 = await installVisualExplainDeps({ pythonPath: 'C:\\ProgramData\\Anaconda3\\python.exe', packages: ['matplotlib'] }, {
+    const res3 = await installVisualExplainDeps({ pythonPath: roCondaPy3, packages: ['matplotlib'] }, {
       ...opts3,
-      platform: 'win32',
+      platform: process.platform,
       _discoverUvBinary: async () => null,
       _probeExecutable: async exe => {
-        if (exe.includes('ProgramData')) {
+        if (exe === roCondaPy3) {
           return {
             major: 3, minor: 12, version: '3.12.4', executable: exe,
-            prefix: 'C:\\ProgramData\\Anaconda3', sitePackages: 'C:\\ProgramData\\Anaconda3\\Lib\\site-packages',
+            prefix: roCondaPrefix3, sitePackages: roCondaSite3,
             inVenv: false, isConda: true, externallyManaged: false, hasPip: true, hasVenv: true, hasEnsurepip: true, isEmbeddable: false,
             packages: { matplotlib: false, pillow: true, numpy: true, seaborn: false }
           };
         }
         return {
           major: 3, minor: 12, version: '3.12.4', executable: managedPy3,
-          prefix: managedDir3, basePrefix: 'C:\\ProgramData\\Anaconda3', baseIsConda: true,
+          prefix: managedDir3, basePrefix: roCondaPrefix3, baseIsConda: true,
           inVenv: true, isConda: false, externallyManaged: false, hasPip: true, hasVenv: true, hasEnsurepip: true, isEmbeddable: false,
           packages: { matplotlib: installed3.has('matplotlib'), pillow: true, numpy: true, seaborn: false }
         };
@@ -2367,7 +2398,7 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
         if (args[1] === 'venv') {
           fs.mkdirSync(path.dirname(managedPy3), { recursive: true });
           fs.writeFileSync(managedPy3, 'stub', 'utf8');
-          fs.writeFileSync(path.join(managedDir3, 'pyvenv.cfg'), 'home = C:\\ProgramData\\Anaconda3\n', 'utf8');
+          fs.writeFileSync(path.join(managedDir3, 'pyvenv.cfg'), `home = ${roCondaPrefix3}\n`, 'utf8');
           return { ok: true, exitCode: 0, logTail: '' };
         }
         if (args[1] === 'pip') {
@@ -2377,8 +2408,8 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
         return { ok: false, exitCode: 1, logTail: 'unexpected' };
       }
     });
-    assert.equal(res3.ok, true);
-    assert.equal(res3.usedManagedVenv, true, 'ProgramData Conda must isolate into managed venv');
+    assert.equal(res3.ok, true, `read-only system Conda fallback must succeed: ${JSON.stringify(res3)}`);
+    assert.equal(res3.usedManagedVenv, true, 'read-only system Conda must isolate into managed venv');
     assert.equal(calls3[0].args[1], 'venv');
 
     // 4. Stale parent VIRTUAL_ENV / CONDA_PREFIX / UV_PYTHON / UV_PROJECT_ENVIRONMENT stripped,
@@ -2451,13 +2482,19 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     const localBin6 = path.join(uvHome6, '.local', 'bin');
     fs.mkdirSync(localBin6, { recursive: true });
     const decoyBin = path.join(tmpRoot, isWin ? 'not-uv.exe' : 'not-uv');
-    fs.writeFileSync(decoyBin, 'decoy', 'utf8');
+    if (isWin) {
+      fs.writeFileSync(decoyBin, 'decoy', 'utf8');
+    } else {
+      fs.writeFileSync(decoyBin, '#!/bin/sh\necho "uv 0.9.9"\n', 'utf8');
+      fs.chmodSync(decoyBin, 0o755);
+    }
     const symUv = path.join(localBin6, isWin ? 'uv.exe' : 'uv');
     try {
       fs.symlinkSync(decoyBin, symUv, 'file');
       const found6 = await discoverTrustedUvBinary({
         platform: process.platform,
         homeDir: uvHome6,
+        skipSystemStandardDirs: true,
         env: { PATH: '', LOCALAPPDATA: path.join(tmpRoot, 'empty-local') }
       });
       assert.equal(found6, null, 'symlink pointing to non-uv executable must be rejected');
@@ -2836,6 +2873,122 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       true,
       '~/.conda/environments.txt must resolve POSIX bin/python3-only environments'
     );
+
+    // 6. Sibling symlink alias matching (e.g. uv minor-version dir symlink `cpython-3.11` vs concrete
+    //    `cpython-3.11.15`): select/install must match via canonical dedupPath instead of failing
+    //    untrusted_python, while an untrusted rogue venv pointing to the same base must stay rejected.
+    const uvPoolDir = path.join(tmpRoot, 'uv-pool');
+    const concreteDir = path.join(uvPoolDir, 'cpython-3.11.15');
+    const aliasDir = path.join(uvPoolDir, 'cpython-3.11');
+    const concreteBinDir = isWin ? concreteDir : path.join(concreteDir, 'bin');
+    const concretePy = path.join(concreteBinDir, pyName);
+    fs.mkdirSync(concreteBinDir, { recursive: true });
+    fs.writeFileSync(concretePy, 'py-stub', 'utf8');
+    try {
+      fs.symlinkSync(concreteDir, aliasDir, isWin ? 'junction' : 'dir');
+      const aliasPy = path.join(isWin ? aliasDir : path.join(aliasDir, 'bin'), pyName);
+      const aliasOpts = fixture();
+      const aliasManagedDir = getVisualExplainManagedVenvDir(aliasOpts);
+      const aliasManagedPy = path.join(aliasManagedDir, binSub, pyName);
+      const normConcrete = isWin ? concretePy.toLowerCase() : fs.realpathSync(concretePy);
+
+      const otherBasePy = path.join(tmpRoot, 'other-base', pyName);
+      fs.mkdirSync(path.dirname(otherBasePy), { recursive: true });
+      fs.writeFileSync(otherBasePy, 'py-other', 'utf8');
+      const aliasDisc = async () => [
+        {
+          executable: otherBasePy,
+          tier: 2,
+          tierLabel: 'Local Python',
+          source: 'path',
+          name: 'Python 3.12'
+        },
+        {
+          executable: aliasPy,
+          tier: 2,
+          tierLabel: 'uv Python',
+          source: 'uv-python',
+          name: 'uv:cpython-3.11',
+          normKey: normConcrete
+        }
+      ];
+      const aliasProbe = async exe => ({
+        major: 3, minor: exe === otherBasePy ? 12 : 11, version: exe === otherBasePy ? '3.12.9' : '3.11.15', executable: exe,
+        prefix: exe === aliasManagedPy ? aliasManagedDir : (exe === otherBasePy ? path.dirname(otherBasePy) : concreteDir),
+        inVenv: exe === aliasManagedPy,
+        isConda: false,
+        externallyManaged: exe !== aliasManagedPy,
+        hasPip: true, hasVenv: true, hasEnsurepip: true, isEmbeddable: false,
+        packages: { matplotlib: exe === aliasManagedPy, pillow: true, numpy: true, seaborn: false }
+      });
+
+      // Probe with concrete path while discovered candidate uses sibling symlink -> must still select it
+      const probeWithConcrete = await probeVisualExplainEnvironments({
+        ...aliasOpts,
+        platform: process.platform,
+        selectedPythonPath: concretePy,
+        _discoverCandidates: aliasDisc,
+        _probeExecutable: aliasProbe
+      });
+      assert.equal(probeWithConcrete.selected?.executable, aliasPy, 'concrete sibling path must match symlinked candidate');
+
+      // select via concrete sibling path -> must succeed and save canonical candidate
+      const selectAliasRes = await handleVisualExplainEnv(
+        { action: 'select', pythonPath: concretePy },
+        { ...aliasOpts, platform: process.platform, _discoverCandidates: aliasDisc, _probeExecutable: aliasProbe }
+      );
+      assert.equal(selectAliasRes.ok, true, `select via concrete sibling alias must succeed: ${JSON.stringify(selectAliasRes)}`);
+      assert.equal(selectAliasRes.selected?.executable, aliasPy);
+
+      // install via concrete sibling path -> must trust and route cleanly instead of untrusted_python
+      const installAliasRes = await handleVisualExplainEnv(
+        { action: 'install', pythonPath: concretePy, packages: ['matplotlib'] },
+        {
+          ...aliasOpts,
+          platform: process.platform,
+          _discoverCandidates: aliasDisc,
+          _discoverUvBinary: async () => null,
+          _probeExecutable: aliasProbe,
+          _execInstall: async (exe, args) => {
+            if (args[1] === 'venv') {
+              fs.mkdirSync(path.dirname(aliasManagedPy), { recursive: true });
+              fs.writeFileSync(aliasManagedPy, 'stub', 'utf8');
+              fs.writeFileSync(path.join(aliasManagedDir, 'pyvenv.cfg'), `home = ${concreteDir}\n`, 'utf8');
+              return { ok: true, exitCode: 0, logTail: '' };
+            }
+            return { ok: true, exitCode: 0, logTail: 'Successfully installed matplotlib' };
+          }
+        }
+      );
+      assert.equal(installAliasRes.ok, true, `install via concrete sibling alias must succeed: ${JSON.stringify(installAliasRes)}`);
+
+      // Security negative: an untrusted rogue venv with its own pyvenv.cfg symlinking its python to
+      // the trusted base Python must NEVER match the trusted base Python (PEP 405 isolation).
+      const rogueVenvDir = path.join(tmpRoot, 'rogue-venv');
+      const rogueBinDir = path.join(rogueVenvDir, binSub);
+      const rogueVenvPy = path.join(rogueBinDir, pyName);
+      fs.mkdirSync(rogueBinDir, { recursive: true });
+      fs.writeFileSync(path.join(rogueVenvDir, 'pyvenv.cfg'), `home = ${concreteDir}\n`, 'utf8');
+      try {
+        fs.symlinkSync(concretePy, rogueVenvPy, 'file');
+        const rogueRes = await handleVisualExplainEnv(
+          { action: 'install', pythonPath: rogueVenvPy, packages: ['matplotlib'] },
+          {
+            ...aliasOpts,
+            platform: process.platform,
+            _discoverCandidates: aliasDisc,
+            _probeExecutable: aliasProbe,
+            _execInstall: async () => { throw new Error('rogue venv must never spawn installer'); }
+          }
+        );
+        assert.equal(rogueRes.ok, false);
+        assert.equal(rogueRes.reason, 'untrusted_python', 'untrusted venv symlinking to trusted base must remain rejected');
+      } catch (fileSymErr) {
+        if (fileSymErr?.code !== 'EPERM' && fileSymErr?.code !== 'EACCES') throw fileSymErr;
+      }
+    } catch (dirSymErr) {
+      if (dirSymErr?.code !== 'EPERM' && dirSymErr?.code !== 'EACCES') throw dirSymErr;
+    }
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
