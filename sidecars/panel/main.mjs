@@ -34,7 +34,8 @@ const {
   startEmbeddedLiveHost,
   inspectLiveCdpState,
   filterOwnedCdpPages,
-  reinjectMissingCdpPagesIfNeeded
+  reinjectMissingCdpPagesIfNeeded,
+  isExternalOpenBlockedInTestMode
 } = require(resolvePluginModule('live-host.js'));
 const {
   injectRuntimeI18nIntoTargets,
@@ -998,6 +999,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     onConfigureLauncher: syncLauncherConfig,
     onRelaunchHost: triggerRelaunchHost,
     ...(typeof options.autostartExec === 'function' ? { _hostGuardExec: options.autostartExec } : {}),
+    ...(typeof options._spawnExternal === 'function' ? { _spawnExternal: options._spawnExternal } : {}),
     cloudCodeProxy
   });
 
@@ -1611,6 +1613,31 @@ export async function bootNativeSidecarRuntime(options = {}) {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
         return { ok: false, error: 'Route is not in the Sidecar panel allowlist' };
+      }
+      if (route === '/open-external') {
+        const rawBody = payload?.body;
+        const rawUrl = String(typeof rawBody === 'string' ? rawBody : (rawBody?.url || '')).trim();
+        let parsedUrl = null;
+        try { parsedUrl = new URL(rawUrl); } catch { }
+        if (!parsedUrl || (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')) {
+          return { ok: false, error: '仅允许打开 http/https 外部链接' };
+        }
+        const guardEnv = options.testMode === true
+          ? { ...process.env, AG_METER_TEST_MODE: '1' }
+          : process.env;
+        // 双重防线第一层：在 Sidecar 网关层直接拦截测试态外部浏览器唤起，不向下游 OS 进程放行
+        if (isExternalOpenBlockedInTestMode({ env: guardEnv, spawn: options._spawnExternal })) {
+          return {
+            ok: false,
+            blockedInTestMode: true,
+            url: parsedUrl.href,
+            error: 'Blocked external browser launch in test mode'
+          };
+        }
+        const forwardBody = typeof rawBody === 'string'
+          ? { url: parsedUrl.href }
+          : { ...(rawBody && typeof rawBody === 'object' ? rawBody : {}), url: parsedUrl.href };
+        return await embeddedHost.invokeLocal(route, forwardBody);
       }
       const body = payload?.body || {};
       const isReadOnlyRoute = SIDECAR_READ_ONLY_INVOKE_ROUTES.has(route);
