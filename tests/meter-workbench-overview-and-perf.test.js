@@ -911,3 +911,332 @@ test('5. Real Chromium E2E (adversarial races): hidden-period theme sync, mid-mo
     assert.equal(res.c05SigChangedAfterDim, true, 'Card 05 dimension click after rapid theme burst must invalidate _chartGeomCache and update canvas pixels');
   }
 });
+
+test('6. Real Chromium E2E (built lib/meter-renderer.js): full-mode studio warm-reopen theme/resize catch-up & compact-mode full workbench preserves data-panel-docked full width', { timeout: 90000 }, async (t) => {
+  const browser = findBrowserExecutable();
+  if (!browser) {
+    t.skip('No local Chrome/Edge executable found');
+    return;
+  }
+
+  const coreCode = fs.readFileSync(CORE_PATH, 'utf8');
+  const bundleCode = fs.readFileSync(path.join(ROOT, 'lib', 'meter-renderer.js'), 'utf8');
+  const cid = 'a1032a10-32a1-4032-8a32-a1032a103200';
+  const now = Date.now();
+  const base = now - 3600000;
+  let ctx = 24000;
+  const calls = Array.from({ length: 400 }, (_, k) => {
+    const i = k + 1;
+    const comp = i % 160 === 0;
+    ctx = comp ? 40000 : Math.min(220000, ctx + 900);
+    const cr = Math.round(ctx * 0.9);
+    const cw = 1200;
+    const fresh = Math.max(200, ctx - cr - cw);
+    const out = 260 + (k % 7) * 90;
+    return {
+      callId: `req-${i}`, stepIndex: i * 2, turnIndex: Math.floor(k / 20) + 1, timestamp: base + i * 3000,
+      model: k % 4 === 0 ? 'claude-sonnet-4-6' : 'gemini-3.1-pro-high',
+      inputTokens: fresh + cw, cacheCreationInputTokens: cw, cacheReadTokens: cr,
+      outputTokens: out, thinkingTokens: Math.round(out * 0.3), contextWindowTokens: ctx,
+      ttftSec: +(0.6 + (k % 8) * 0.4).toFixed(2), streamingSec: 2.1, durationSec: 3.1,
+      streamingTps: +(out / 2.1).toFixed(1), status: k % 41 === 0 ? 'failed' : 'completed',
+      agentRole: k % 9 === 0 ? 'subagent' : 'main', subagentRole: k % 9 === 0 ? 'explorer' : null
+    };
+  });
+  const turns = Array.from({ length: 20 }, (_, ti) => ({
+    turnIndex: ti + 1, stepIndex: (ti + 1) * 40, userSummary: `Turn ${ti + 1}`,
+    calls: calls.slice(ti * 20, (ti + 1) * 20)
+  }));
+  const timeline = {
+    cascadeId: cid, sessionTitle: 'Built Renderer Integration 400R', turns, requests: calls,
+    contextFromDb: {
+      source: 'host_db', usedTokens: 168000, maxTokens: 256000,
+      groups: [
+        { key: 'system', label: 'System', tokens: 18000 },
+        { key: 'tools', label: 'Tools', tokens: 24000 },
+        { key: 'dialogue', label: 'Dialogue', tokens: 64000 },
+        { key: 'files', label: 'Files', tokens: 38000 },
+        { key: 'thinking', label: 'Thinking', tokens: 24000 }
+      ]
+    },
+    contextChangeEvents: [{ stepIndex: 320, type: 'compaction', summary: 'Compact 1', deltaTokens: -120000, tokensSaved: 120000 }],
+    fileActivities: Array.from({ length: 24 }, (_, k) => ({
+      path: `src/f${k}.js`, basename: `f${k}.js`, primaryKind: k % 3 === 0 ? 'write' : 'read',
+      readCount: 3, writeCount: k % 3 === 0 ? 2 : 0, totalCount: 4, lastStepIndex: (k + 1) * 20
+    })),
+    commandExecutions: Array.from({ length: 16 }, (_, k) => ({
+      id: `c-${k}`, stepIndex: (k + 1) * 30, program: 'npm', command: 'npm test',
+      exitCode: 0, status: 'completed', durationSec: 1.2, timestamp: base + k * 60000
+    }))
+  };
+
+  const html = `<!doctype html>
+<html class="dark" data-theme="dark" data-ag-cs-home="studio">
+<head><meta charset="utf-8"><style>
+  html,body{margin:0;padding:0;width:100vw;height:100vh;overflow:hidden;background:#1e1f24;color:#ececef;font-family:sans-serif}
+  html.light,html[data-theme="light"]{background:#f4f5f8;color:#1c1d22}
+  .agy-shell{display:flex;width:100vw;height:100vh}
+  aside{width:220px;height:100%;background:#18191e;border-right:1px solid #2b2d34;padding:12px;box-sizing:border-box}
+  .main-col{flex:1;display:flex;flex-direction:column;position:relative;min-width:0}
+  .titlebar{height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid #2b2d34;box-sizing:border-box}
+  [data-testid="conversation-view"]{flex:1;position:relative;overflow:auto}
+</style></head>
+<body>
+  <div class="agy-shell">
+    <aside data-testid="left-sidebar">
+      <nav role="navigation"><button data-testid="new-conversation-button">New</button></nav>
+      <div class="left-nav-item active" data-session-id="${cid}">Built E2E</div>
+    </aside>
+    <div class="main-col">
+      <div class="titlebar @container/titlebar" data-testid="conversation-header">
+        <span data-testid="breadcrumb-segment">repo / Built E2E</span>
+        <div data-testid="pane-titlebar-toolbar"><button>IDE</button></div>
+      </div>
+      <div data-testid="conversation-view" data-focused="true" data-cascade-id="${cid}">
+        <div data-testid="autoscroll-viewport" style="padding:16px">Messages</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    history.replaceState(null, '', '/c/${cid}');
+    window.__APP_CONFIG__ = { csrfToken: 'test-504-followup' };
+    window.__TEST_TIMELINE = ${JSON.stringify(timeline)};
+    window.__HOST_THEME = { ok: true, mode: 'dark', accentDark: '#3274f6', accentLight: '#2563eb' };
+    window.__AGContextMeterSettings = {
+      sessionFourViewsEnabled: true,
+      uiPreferences: { displayMode: 'full', panelDockMode: 'popover', sessionFourViewsEnabled: true }
+    };
+    window.contextMeterAPI = {
+      getRuntimeInfo: async () => ({ ok: true, backendVersion: '1.1.8', backendSource: 'electron-ipc' }),
+      getSettings: async () => window.__AGContextMeterSettings,
+      saveSettings: async () => ({ ok: true }),
+      scan: async (id) => ({
+        ok: true,
+        data: {
+          scannedAt: Date.now(),
+          conversation: id || '${cid}',
+          latest: { actual: 168000, budget: 256000, limit: 256000, model: 'gemini-3.1-pro-high', isStreaming: false },
+          session: { id: id || '${cid}', cascadeId: id || '${cid}', title: 'Built E2E', userMessages: 20, assistantMessages: 20 },
+          timeline: window.__TEST_TIMELINE
+        }
+      }),
+      getTimeline: async () => ({ ok: true, data: window.__TEST_TIMELINE }),
+      getSessionTimeline: async () => ({ ok: true, data: window.__TEST_TIMELINE, timeline: window.__TEST_TIMELINE }),
+      getTokenHistory: async () => ({ ok: true, loading: false, summary: {}, dailyMap: {}, dailyModelMap: {} }),
+      getQuota: async () => ({ ok: true, snapshot: null }),
+      getHostThemeConfig: async () => window.__HOST_THEME
+    };
+  </script>
+  <script src="/meter-core.js"></script>
+  <script src="/meter-renderer.js"></script>
+</body></html>`;
+
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/meter-core.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' }); res.end(coreCode); return; }
+    if (req.url === '/meter-renderer.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' }); res.end(bundleCode); return; }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html);
+  });
+  await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(0, '127.0.0.1', resolve); });
+  const port = srv.address().port;
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-wb-built-e2e-'));
+  const child = spawn(browser, [
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--disable-background-timer-throttling', '--window-size=1660,860',
+    '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`, `http://127.0.0.1:${port}/`
+  ], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+
+  let wsUrl = '';
+  await new Promise((resolve, reject) => {
+    let buf = '';
+    const timer = setTimeout(() => reject(new Error('Chromium DevTools endpoint timeout')), 15000);
+    child.stderr.on('data', (chunk) => {
+      buf += chunk.toString();
+      const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (m) { clearTimeout(timer); wsUrl = m[1]; resolve(); }
+    });
+  });
+
+  const devPort = new URL(wsUrl).port;
+  const list = await (await fetch(`http://127.0.0.1:${devPort}/json/list`)).json();
+  const target = list.find((item) => item.type === 'page') || list[0];
+  const cdp = new MiniCdpClient(target.webSocketDebuggerUrl);
+  await cdp.send('Page.enable');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1660, height: 860, deviceScaleFactor: 1, mobile: false });
+  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
+
+  t.after(async () => {
+    cdp.close();
+    try { child.kill('SIGKILL'); } catch { }
+    srv.close();
+    if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  });
+
+  const out = await cdp.eval(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 60; i++) {
+      if (window.__AGContextMeter && document.getElementById('ag-om-session-tabs')) break;
+      await wait(100);
+    }
+    window.__AGContextMeter.setDisplayMode?.('full', { persist: false });
+    window.__AGContextMeter.setSessionFourViewsEnabled?.(true, { persist: false });
+    await wait(300);
+
+    const getSr = () => document.getElementById('ag-context-meter')?.shadowRoot;
+    const sampleC02 = () => {
+      const cv = getSr()?.querySelector('[data-fsp-id="request-cost"] canvas');
+      if (!cv || !cv.width || !cv.height) return 'empty';
+      const d = cv.getContext('2d').getImageData(0, 0, Math.min(cv.width, 180), Math.min(cv.height, 80)).data;
+      let h = 2166136261;
+      for (let i = 0; i < d.length; i += 4) {
+        h ^= d[i] + (d[i + 1] << 8) + (d[i + 2] << 16) + (d[i + 3] << 24);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h.toString(16);
+    };
+    const flipHostTheme = (mode) => {
+      const isLight = mode === 'light';
+      document.documentElement.classList.toggle('light', isLight);
+      document.documentElement.classList.toggle('dark', !isLight);
+      document.documentElement.setAttribute('data-theme', mode);
+      document.getElementById('ag-context-meter').setAttribute('data-theme', mode);
+      window.__HOST_THEME = { ok: true, mode, accentDark: '#3274f6', accentLight: '#2563eb' };
+      window.dispatchEvent(new CustomEvent('ag-host-theme-palette-change', { detail: { isLight, mode } }));
+    };
+    const snap = () => {
+      const host = document.getElementById('ag-context-meter');
+      const sr = host?.shadowRoot;
+      const panel = sr?.getElementById('panel');
+      const fspRoot = sr?.getElementById('fsp-root');
+      const ov = sr?.querySelector('[data-fsp-id="overview-kpi"]');
+      const ovRect = ov?.getBoundingClientRect();
+      let clipped = 0;
+      if (ov) {
+        for (const c of ov.querySelectorAll('.cell')) {
+          const cr = c.getBoundingClientRect();
+          const cv = c.querySelector('.cv');
+          if (cv && cv.getBoundingClientRect().bottom > cr.bottom + 0.5) clipped++;
+        }
+      }
+      const protoCards = Array.from(sr?.querySelectorAll('.fsp-card[data-fsp-proto="1"]') || []).filter((el) => el.style.display !== 'none');
+      const zeroCanvases = protoCards.filter((el) => {
+        const cvs = Array.from(el.querySelectorAll('canvas'));
+        return cvs.length > 0 && cvs.some((cv) => cv.width === 0 || cv.height === 0);
+      }).map((el) => el.getAttribute('data-fsp-id'));
+      return {
+        panelHidden: Boolean(panel?.hidden),
+        hostDock: host?.getAttribute('data-dock'),
+        compactOverlayAttr: host?.getAttribute('data-compact-full-overlay'),
+        studioStageAttr: host?.getAttribute('data-studio-stage-overlay'),
+        panelDocked: panel?.getAttribute('data-panel-docked'),
+        fspRootLight: Boolean(fspRoot?.classList.contains('th-light')),
+        fspRootDark: Boolean(fspRoot?.classList.contains('th-dark')),
+        ovW: ovRect ? Math.round(ovRect.width) : 0,
+        ovH: ovRect ? Math.round(ovRect.height) : 0,
+        clipped,
+        protoCardCount: protoCards.length,
+        zeroCanvases,
+        allCardsLight: protoCards.length > 0 && protoCards.every((el) => el.classList.contains('th-light') && !el.classList.contains('th-dark')),
+        allCardsDark: protoCards.length > 0 && protoCards.every((el) => el.classList.contains('th-dark') && !el.classList.contains('th-light')),
+        c02Sig: sampleC02()
+      };
+    };
+
+    // 6A: Full-mode studio cold open
+    document.querySelector('#ag-om-session-tabs [data-om-tab="studio"]').click();
+    await wait(450);
+    const fullColdDark = snap();
+
+    // 6B: Hide in Chat -> flip DARK->LIGHT -> warm reopen studio
+    document.querySelector('#ag-om-session-tabs [data-om-tab="chat"]').click();
+    await wait(120);
+    flipHostTheme('light');
+    await wait(120);
+    document.querySelector('#ag-om-session-tabs [data-om-tab="studio"]').click();
+    await wait(350);
+    const fullWarmLight = snap();
+
+    // 6C: Hide in Chat -> flip LIGHT->DARK + narrow viewport -> warm reopen studio
+    document.querySelector('#ag-om-session-tabs [data-om-tab="chat"]').click();
+    await wait(120);
+    flipHostTheme('dark');
+    document.querySelector('.agy-shell').style.width = '1180px';
+    window.dispatchEvent(new Event('resize'));
+    await wait(140);
+    document.querySelector('#ag-om-session-tabs [data-om-tab="studio"]').click();
+    await wait(350);
+    const fullWarmNarrowDark = snap();
+
+    // 6D: Compact mode (default panelDockMode='popover') -> hidden DARK->LIGHT -> open full workbench (fromStudioTab: true)
+    document.querySelector('#ag-om-session-tabs [data-om-tab="chat"]').click();
+    await wait(120);
+    document.querySelector('.agy-shell').style.width = '1660px';
+    window.dispatchEvent(new Event('resize'));
+    window.__AGContextMeter.setDisplayMode?.('compact', { persist: false });
+    await wait(180);
+    flipHostTheme('light');
+    await wait(120);
+    window.__AGContextMeter.toggleCompactFullPanelOverlayForTest?.(true, {
+      fromStudioTab: true,
+      stageGeom: { left: 220, top: 42, width: 1440, height: 818 }
+    });
+    await wait(420);
+    const compactStudioLight = snap();
+
+    // 6E: Close compact studio overlay -> panelDocked must cleanly reset, then open plugins-menu aux overlay (fromStudioTab: false)
+    window.__AGContextMeter.toggleCompactFullPanelOverlayForTest?.(false);
+    await wait(120);
+    const compactAfterClose = snap();
+    window.__AGContextMeter.toggleCompactFullPanelOverlayForTest?.(true, { fromStudioTab: false });
+    await wait(350);
+    const compactAuxOverlay = snap();
+    window.__AGContextMeter.toggleCompactFullPanelOverlayForTest?.(false);
+
+    return { fullColdDark, fullWarmLight, fullWarmNarrowDark, compactStudioLight, compactAfterClose, compactAuxOverlay };
+  })()`);
+
+  // 6A: Full-mode cold open
+  assert.equal(out.fullColdDark.panelHidden, false);
+  assert.equal(out.fullColdDark.panelDocked, 'true');
+  assert.ok(out.fullColdDark.ovW >= 1300, `full cold open width must fill page stage, got ${out.fullColdDark.ovW}`);
+  assert.equal(out.fullColdDark.ovH, 254);
+  assert.equal(out.fullColdDark.clipped, 0);
+  assert.deepEqual(out.fullColdDark.zeroCanvases, []);
+  assert.notEqual(out.fullColdDark.c02Sig, 'empty', 'Card 02 canvas must render non-empty dark pixels');
+
+  // 6B: Hidden-period theme flip + warm reopen
+  assert.equal(out.fullWarmLight.fspRootLight, true);
+  assert.equal(out.fullWarmLight.allCardsLight, true);
+  assert.notEqual(out.fullWarmLight.c02Sig, 'empty');
+  assert.notEqual(out.fullWarmLight.c02Sig, out.fullColdDark.c02Sig, 'Card 02 canvas must repaint to light palette on warm reopen');
+
+  // 6C: Hidden-period theme flip + viewport shrink + warm reopen
+  assert.equal(out.fullWarmNarrowDark.fspRootDark, true);
+  assert.equal(out.fullWarmNarrowDark.allCardsDark, true);
+  assert.ok(out.fullWarmNarrowDark.ovW > 800 && out.fullWarmNarrowDark.ovW < 1050, `narrow reopen width must adapt, got ${out.fullWarmNarrowDark.ovW}`);
+  assert.equal(out.fullWarmNarrowDark.ovH, 258);
+  assert.equal(out.fullWarmNarrowDark.clipped, 0);
+  assert.notEqual(out.fullWarmNarrowDark.c02Sig, 'empty');
+
+  // 6D: Compact mode Full Workbench (fromStudioTab: true) MUST retain data-panel-docked="true" and full 1440px stage width (NOT crushed to 416px popover!)
+  assert.equal(out.compactStudioLight.panelHidden, false);
+  assert.equal(out.compactStudioLight.hostDock, 'page');
+  assert.equal(out.compactStudioLight.studioStageAttr, 'true');
+  assert.equal(out.compactStudioLight.panelDocked, 'true', 'syncDockedPanelsAttribute must preserve data-panel-docked="true" when compactFullOverlayOpen is active');
+  assert.ok(out.compactStudioLight.ovW >= 1300, `compact-mode Full Workbench must expand to full stage width (>=1300px), not 416px popover (got ${out.compactStudioLight.ovW})`);
+  assert.equal(out.compactStudioLight.ovH, 254);
+  assert.equal(out.compactStudioLight.clipped, 0);
+  assert.ok(out.compactStudioLight.protoCardCount >= 7, `full-width compact workbench must mount >=7 visible cards, got ${out.compactStudioLight.protoCardCount}`);
+  assert.deepEqual(out.compactStudioLight.zeroCanvases, []);
+  assert.equal(out.compactStudioLight.fspRootLight, true);
+  assert.equal(out.compactStudioLight.allCardsLight, true);
+  assert.notEqual(out.compactStudioLight.c02Sig, 'empty', 'compact-mode Full Workbench Card 02 canvas must render non-empty light pixels');
+
+  // 6E: Close restores non-docked state cleanly; plugins-menu overlay (fromStudioTab: false) also keeps data-panel-docked="true"
+  assert.equal(out.compactAfterClose.panelHidden, true);
+  assert.equal(out.compactAfterClose.panelDocked, null, 'closing compact overlay must clear stale data-panel-docked');
+  assert.equal(out.compactAuxOverlay.panelHidden, false);
+  assert.equal(out.compactAuxOverlay.hostDock, 'aux');
+  assert.equal(out.compactAuxOverlay.compactOverlayAttr, 'true');
+  assert.equal(out.compactAuxOverlay.panelDocked, 'true', 'compact plugins-menu aux overlay must preserve data-panel-docked="true"');
+});

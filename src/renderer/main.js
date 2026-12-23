@@ -14305,7 +14305,12 @@
   }
 
   function syncDockedPanelsAttribute() {
-    const docked = (panelDockMode === 'aux' || panelDockMode === 'page' || dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason;
+    const hostDockAttr = host?.getAttribute?.('data-dock') || '';
+    const compactOverlayDocked = Boolean(
+      compactFullOverlayOpen
+      && (hostDockAttr === 'page' || hostDockAttr === 'aux')
+    );
+    const docked = (compactOverlayDocked || panelDockMode === 'aux' || panelDockMode === 'page' || dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason;
     for (const id of ['panel', 'panel-tokens']) {
       const p = el(id);
       if (!p) continue;
@@ -56889,6 +56894,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { showPanel?.('none', { immediate: true }); } catch { }
     try { host?.removeAttribute?.('data-compact-full-overlay'); } catch { }
     try { host?.removeAttribute?.('data-studio-stage-overlay'); } catch { }
+    try {
+      if (host && dockPosition && host.getAttribute?.('data-dock') !== dockPosition) {
+        host.setAttribute('data-dock', dockPosition);
+      }
+      syncDockedPanelsAttribute();
+    } catch { }
     try {
       if (host?.style) {
         host.style.position = '';
