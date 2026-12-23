@@ -5441,3 +5441,789 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   assert.equal(finalAfter.draft?.files?.length, 1, 'attachment-only L4 retarget must preserve diagram.png in proj-dst');
   assert.equal(finalAfter.draft?.files?.[0]?.name, 'diagram.png');
 });
+
+test('Round 2 Bug 1: top-level __TSR_ROUTER__.pendingBuiltLocation priority (Antigravity 2.43.0), missing state resilience, and /c/<uuid> fallback preservation', () => {
+  const { doc, win, makeEl } = createMiniDom();
+  const home = makeEl('div', { class: 'agy-home' });
+  const trigger = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+  const composer = makeEl('div', { class: 'surface-composer' });
+  const editor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  composer.appendChild(editor);
+  home.appendChild(trigger);
+  home.appendChild(composer);
+  doc.body.appendChild(home);
+  win.location = { pathname: '/', search: '?project=outside-of-project' };
+
+  // 1) Top-level router.pendingBuiltLocation MUST beat state.pendingBuiltLocation and state.location
+  win.__TSR_ROUTER__ = {
+    pendingBuiltLocation: { pathname: '/', search: { project: '"proj-top-243"' } },
+    state: {
+      pendingBuiltLocation: { pathname: '/', search: { project: '"proj-nested-state"' } },
+      location: { pathname: '/', search: { project: '"outside-of-project"' } }
+    }
+  };
+  assert.equal(AGComposerDrafts.getLiveRouterLocation(win)?.search?.project, '"proj-top-243"',
+    'getLiveRouterLocation must read router.pendingBuiltLocation before router.state.*');
+  const topRes = AGComposerDrafts.resolveHomeProjectScope({ document: doc, window: win, editorEl: editor });
+  assert.equal(topRes.pending, false);
+  assert.equal(topRes.projectId, 'proj-top-243',
+    'resolveHomeProjectScope must resolve project from top-level router.pendingBuiltLocation');
+
+  // 2) Top-level router.pendingBuiltLocation still works even when router.state is undefined/null
+  win.__TSR_ROUTER__ = {
+    pendingBuiltLocation: { pathname: '/', search: { section: '"proj-no-state"' } }
+  };
+  assert.equal(AGComposerDrafts.getLiveRouterLocation(win)?.search?.section, '"proj-no-state"');
+  assert.equal(
+    AGComposerDrafts.resolveHomeProjectScope({ document: doc, window: win, editorEl: editor }).projectId,
+    'proj-no-state'
+  );
+
+  // 3) Top-level router.pendingBuiltLocation pointing to /c/<uuid> updates getLiveRouterLocation immediately
+  //    while readLiveRouterHomeProject skips the conversation pathname and preserves state.location home project
+  const targetUuid = '24300001-1111-4222-8333-444444444444';
+  win.__TSR_ROUTER__ = {
+    pendingBuiltLocation: { pathname: `/c/${targetUuid}`, search: {} },
+    state: {
+      location: { pathname: '/', search: { project: '"proj-home-preserved"' } }
+    }
+  };
+  assert.equal(AGComposerDrafts.getLiveRouterLocation(win)?.pathname, `/c/${targetUuid}`);
+  assert.equal(
+    AGComposerDrafts.resolveHomeProjectScope({ document: doc, window: win, editorEl: editor }).projectId,
+    'proj-home-preserved',
+    'top-level pendingBuiltLocation at /c/<uuid> must not erase home project from state.location'
+  );
+});
+
+test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey across Backspace/Delete/Enter/submit/click/files while keeping same-editor L4 retarget', async t => {
+  const uuidB = '22220001-1111-4222-8333-444444444444';
+  const { doc, win, makeEl } = createMiniDom();
+  const storage = createMemoryStorage();
+  const disk = new Map();
+  const fileUploads = [];
+  const deletes = [];
+  let fakeNow = 1799100000000;
+
+  // Start in conversation /c/<uuidB> with a saved draft + an unflushed newer edit
+  const convB = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': uuidB });
+  const compB = makeEl('div', { class: 'surface-composer' });
+  const edB = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  compB.appendChild(edB);
+  convB.appendChild(compB);
+  doc.body.appendChild(convB);
+  doc.activeElement = edB;
+  win.location = { pathname: `/c/${uuidB}`, search: '' };
+
+  const ctrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    policy: { includeAttachments: true },
+    document: doc,
+    window: win,
+    storage,
+    debounceMs: 40,
+    fileAcceptWaitMs: 60,
+    fileAcceptSettleMs: 10,
+    enableScopePoll: false,
+    now: () => fakeNow,
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => { disk.set(k, { text, updatedAt }); return { ok: true }; },
+    deleteDraftRemote: async k => { deletes.push(k); disk.delete(k); return { ok: true }; },
+    fileAction: async payload => { fileUploads.push(payload); return { ok: true, files: [] }; }
+  });
+  t.after(() => ctrl.dispose());
+  ctrl.start();
+  assert.equal(ctrl.getStatus().activeScopeKey, uuidB);
+
+  edB.textContent = 'Saved draft in B (unsaved latest edit)';
+  doc.fire('input', { target: edB });
+  // Intentionally do NOT flush yet; switch directly to a new .agy-home editor C in scopePending transition!
+  convB.remove();
+  win.location = { pathname: '/', search: '?project=outside-of-project' };
+  const homeC = makeEl('div', { class: 'agy-home' });
+  const trigC = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+  trigC.textContent = 'Project C';
+  const formC = makeEl('form');
+  const compC = makeEl('div', { class: 'surface-composer' });
+  const edC = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  const sendBtnC = makeEl('button', { 'data-testid': 'send-button', type: 'button' });
+  compC.appendChild(edC);
+  compC.appendChild(sendBtnC);
+  formC.appendChild(compC);
+  homeC.appendChild(trigC);
+  homeC.appendChild(formC);
+  doc.body.appendChild(homeC);
+  doc.activeElement = edC;
+
+  ctrl.syncScope({ editorEl: edC });
+  assert.equal(ctrl.getStatus().scopePending, true);
+  assert.equal(ctrl.getStatus().activeScopeKey, '',
+    'switching to a new editor during scopePending must clear stale activeScopeKey instead of leaking uuidB');
+  assert.equal(disk.get(uuidB)?.text, 'Saved draft in B (unsaved latest edit)',
+    'switching from uuidB to pending home editor C must safely flush outgoing uuidB draft');
+
+  // 1) Backspace / Delete / empty input on C during scopePending must NEVER delete uuidB
+  doc.fire('keydown', { key: 'Backspace', target: edC });
+  doc.fire('keydown', { key: 'Delete', target: edC });
+  edC.textContent = '';
+  doc.fire('input', { target: edC });
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(deletes.includes(uuidB), false, 'Backspace/Delete/empty input during scopePending must NEVER delete previous uuidB');
+  assert.equal(disk.get(uuidB)?.text, 'Saved draft in B (unsaved latest edit)');
+
+  // 2) Typing + Enter / form submit / send button click on C during scopePending must NEVER mark pendingSend on uuidB
+  edC.textContent = 'Draft typed while C is pending';
+  doc.fire('input', { target: edC });
+  doc.fire('keydown', { key: 'Enter', target: edC });
+  doc.fire('submit', { target: formC });
+  sendBtnC.click();
+
+  // 3) Pasting a file into C during scopePending must NEVER upload against uuidB
+  const fakeFile = {
+    name: 'note.png',
+    size: 4,
+    arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer
+  };
+  const chipC = makeEl('div', { 'data-testid': 'input-attachment', title: 'note.png' });
+  chipC.textContent = 'note.png';
+  doc.fire('paste', { isTrusted: true, target: edC, clipboardData: { files: [fakeFile] } });
+  compC.appendChild(chipC);
+  await new Promise(r => setTimeout(r, 90));
+  assert.equal(fileUploads.length, 0, 'onComposerFiles during scopePending must NEVER attach files to stale activeScopeKey');
+  assert.equal(deletes.includes(uuidB), false, 'Enter/submit/click during scopePending must NEVER delete uuidB');
+  assert.equal(disk.get(uuidB)?.text, 'Saved draft in B (unsaved latest edit)');
+  chipC.remove();
+
+  // 4) Once URL settles to ?project=proj-C, buffered text in C saves cleanly to draft:new:proj-C
+  win.location = { pathname: '/', search: '?project=proj-C' };
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 80));
+  assert.equal(ctrl.getStatus().scopePending, false);
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-C');
+  assert.equal(disk.get('draft:new:proj-C')?.text, 'Draft typed while C is pending');
+  assert.equal(disk.get(uuidB)?.text, 'Saved draft in B (unsaved latest edit)');
+
+  // 5) Same-editor pending transition (L4): switch standalone -> project while URL lags behind
+  trigC.setAttribute('data-project-selection', 'standalone');
+  win.location = { pathname: '/', search: '?project=outside-of-project' };
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:outside-of-project');
+  assert.equal(disk.get('draft:new:outside-of-project')?.text, 'Draft typed while C is pending');
+
+  // Trigger becomes project while URL is still outside-of-project -> same editor keeps activeScopeKey for L4,
+  // yet Backspace/Enter/submit/click/files during scopePending MUST NOT mutate/delete outside-of-project!
+  trigC.setAttribute('data-project-selection', 'project');
+  ctrl.syncScope();
+  assert.equal(ctrl.getStatus().scopePending, true);
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:outside-of-project',
+    'same-editor pending transition must preserve activeScopeKey so L4 can migrate once settled');
+  doc.fire('keydown', { key: 'Enter', target: edC });
+  doc.fire('submit', { target: formC });
+  sendBtnC.click();
+  doc.fire('paste', { isTrusted: true, target: edC, clipboardData: { files: [fakeFile] } });
+  await new Promise(r => setTimeout(r, 70));
+  assert.equal(fileUploads.length, 0, 'same-editor scopePending must block file uploads');
+  assert.equal(disk.get('draft:new:outside-of-project')?.text, 'Draft typed while C is pending');
+
+  // Settle URL to proj-D -> L4 retarget succeeds seamlessly!
+  win.location = { pathname: '/', search: '?project=proj-D' };
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(ctrl.getStatus().scopePending, false);
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-D');
+  assert.equal(disk.get('draft:new:proj-D')?.text, 'Draft typed while C is pending');
+  assert.equal(disk.has('draft:new:outside-of-project'), false);
+  homeC.remove();
+});
+
+test('Round 2 Bug 3: applyScopePendingFallback always settles out of pending after 1600ms even when conflictWithNonProject is true and label is empty or generic', async t => {
+  const { doc, win, makeEl } = createMiniDom();
+  const storage = createMemoryStorage();
+  const disk = new Map();
+  let fakeNow = 1799200000000;
+
+  // Case A: icon-only / empty trigger label + stale conflicting ?project=outside-of-project
+  const home = makeEl('div', { class: 'agy-home' });
+  const trigger = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+  trigger.textContent = '';
+  const composer = makeEl('div', { class: 'surface-composer' });
+  const editor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  composer.appendChild(editor);
+  home.appendChild(trigger);
+  home.appendChild(composer);
+  doc.body.appendChild(home);
+  doc.activeElement = editor;
+  win.location = { pathname: '/', search: '?project=outside-of-project' };
+
+  const rawResolved = AGComposerDrafts.resolveHomeProjectScope({ document: doc, window: win, editorEl: editor });
+  assert.equal(rawResolved.pending, true);
+  assert.equal(rawResolved.conflictWithNonProject, true);
+  assert.equal(rawResolved.fallbackLabel, '');
+
+  const ctrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    document: doc,
+    window: win,
+    storage,
+    debounceMs: 30,
+    enableScopePoll: false,
+    now: () => fakeNow,
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => { disk.set(k, { text, updatedAt }); return { ok: true }; },
+    deleteDraftRemote: async k => { disk.delete(k); return { ok: true }; }
+  });
+  t.after(() => ctrl.dispose());
+  ctrl.start();
+  assert.equal(ctrl.getStatus().scopePending, true);
+
+  editor.textContent = 'Typed with icon-only trigger and conflicting URL';
+  doc.fire('input', { target: editor });
+  fakeNow += 1700;
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 80));
+
+  assert.equal(ctrl.getStatus().scopePending, false,
+    'icon-only trigger + conflictWithNonProject must escape scopePending after 1600ms');
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:project-unscoped',
+    'must fall back to isolated draft:new:project-unscoped and NEVER draft:new:outside-of-project');
+  assert.equal(disk.get('draft:new:project-unscoped')?.text, 'Typed with icon-only trigger and conflicting URL');
+  assert.equal(disk.has('draft:new:outside-of-project'), false);
+
+  // Subsequent real projectId migrates seamlessly from project-unscoped via L4
+  win.location = { pathname: '/', search: '?project=proj-settled-real' };
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-settled-real');
+  assert.equal(disk.get('draft:new:proj-settled-real')?.text, 'Typed with icon-only trigger and conflicting URL');
+  assert.equal(disk.has('draft:new:project-unscoped'), false);
+
+  // Case B: generic trigger label ("Default" / "Project", filtered by GENERIC_PROJECT_TRIGGER_LABEL_RE) + conflictWithNonProject
+  home.remove();
+  const home2 = makeEl('div', { class: 'agy-home' });
+  const trigger2 = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+  trigger2.textContent = 'Default';
+  const comp2 = makeEl('div', { class: 'surface-composer' });
+  const ed2 = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  comp2.appendChild(ed2);
+  home2.appendChild(trigger2);
+  home2.appendChild(comp2);
+  doc.body.appendChild(home2);
+  doc.activeElement = ed2;
+  win.location = { pathname: '/', search: '?project=outside-of-project' };
+
+  ctrl.syncScope({ editorEl: ed2 });
+  assert.equal(ctrl.getStatus().scopePending, true);
+  ed2.textContent = 'Typed in project named Default';
+  doc.fire('input', { target: ed2 });
+  fakeNow += 1700;
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 80));
+
+  assert.equal(ctrl.getStatus().scopePending, false,
+    'generic trigger label ("Default") + conflictWithNonProject must escape scopePending after 1600ms');
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:project-unscoped');
+  assert.equal(disk.get('draft:new:project-unscoped')?.text, 'Typed in project named Default');
+  assert.equal(disk.has('draft:new:outside-of-project'), false);
+  home2.remove();
+});
+
+test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing, aborts cleanly on post-retarget submit, and isConversationNavTarget excludes sidebar utility/header/card/popover controls', async t => {
+  const attHomeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cd-r2-bug4-'));
+  t.after(() => fs.rmSync(attHomeDir, { recursive: true, force: true }));
+  const storeOpts = { agDir: attHomeDir };
+  collector.savePluginSettings({
+    composerDraftPersistenceEnabled: true,
+    uiPreferences: { composerDraftPolicy: { includeAttachments: true, autoSaveSeconds: 15, maxAgeDays: 7, maxEntries: 40, maxMiB: 256 } }
+  }, storeOpts);
+
+  // Build a multi-chunk (>1 MiB) PNG attachment so migration exercises beginAttachment -> appendAttachment x2 -> finishAttachment
+  const chunkSize = 1024 * 1024;
+  const bigPng = new Uint8Array(chunkSize + 64);
+  bigPng.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+  bigPng[chunkSize + 63] = 0x7f;
+
+  const seedLarge = (scopeKey, text) => {
+    const begin = collector.handleComposerDraftFile({
+      action: 'beginAttachment',
+      scopeKey,
+      name: 'large-diagram.png',
+      size: bigPng.byteLength,
+      updatedAt: Date.now(),
+      text
+    }, storeOpts);
+    assert.equal(begin.ok, true);
+    const app1 = collector.handleComposerDraftFile({
+      action: 'appendAttachment',
+      scopeKey,
+      token: begin.token,
+      offset: 0,
+      data: bigPng.subarray(0, chunkSize)
+    }, storeOpts);
+    assert.equal(app1.ok, true);
+    const app2 = collector.handleComposerDraftFile({
+      action: 'appendAttachment',
+      scopeKey,
+      token: begin.token,
+      offset: chunkSize,
+      data: bigPng.subarray(chunkSize)
+    }, storeOpts);
+    assert.equal(app2.ok, true);
+    const fin = collector.handleComposerDraftFile({
+      action: 'finishAttachment',
+      scopeKey,
+      token: begin.token
+    }, storeOpts);
+    assert.equal(fin.ok, true);
+  };
+
+  // === Part 4A-1: Concurrent typing during multi-chunk L4 attachment migration ===
+  seedLarge('draft:new:proj-mc-src', 'Initial text before retarget');
+  const { doc, win, makeEl } = createMiniDom();
+  const storage = createMemoryStorage();
+  let fakeNow = Date.now();
+  const home = makeEl('div', { class: 'agy-home' });
+  const trig = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+  const comp = makeEl('div', { class: 'surface-composer' });
+  const ed = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  const chip = makeEl('div', { 'data-testid': 'input-attachment', title: 'large-diagram.png' });
+  chip.textContent = 'large-diagram.png';
+  comp.appendChild(chip);
+  comp.appendChild(ed);
+  home.appendChild(trig);
+  home.appendChild(comp);
+  doc.body.appendChild(home);
+  doc.activeElement = ed;
+  win.location = { pathname: '/', search: '?project=proj-mc-src' };
+
+  let releaseSecondChunk;
+  let secondChunkPausedResolve;
+  const secondChunkPaused = new Promise(r => { secondChunkPausedResolve = r; });
+  const secondChunkGate = new Promise(r => { releaseSecondChunk = r; });
+  let appendCount = 0;
+
+  const ctrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    policy: { includeAttachments: true },
+    document: doc,
+    window: win,
+    storage,
+    debounceMs: 25,
+    enableScopePoll: false,
+    now: () => fakeNow,
+    getDraftRemote: async k => collector.handleComposerDraftsAction({ action: 'get', scopeKey: k }, storeOpts),
+    saveDraftRemote: async (k, text, updatedAt, truncated, keepAttachments) =>
+      collector.handleComposerDraftsAction({ action: 'save', scopeKey: k, text, updatedAt, truncated, keepAttachments }, storeOpts),
+    deleteDraftRemote: async k => collector.handleComposerDraftsAction({ action: 'delete', scopeKey: k }, storeOpts),
+    fileAction: async payload => {
+      if (payload.action === 'appendAttachment') {
+        appendCount++;
+        if (appendCount === 2) {
+          secondChunkPausedResolve();
+          await secondChunkGate;
+        }
+      }
+      return collector.handleComposerDraftFile(payload, storeOpts);
+    }
+  });
+  t.after(() => ctrl.dispose());
+  ed.textContent = 'Initial text before retarget';
+  ctrl.start();
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-mc-src');
+
+  // Switch proj-mc-src -> proj-mc-dst to launch async multi-chunk migration
+  win.location = { pathname: '/', search: '?project=proj-mc-dst' };
+  ctrl.syncScope();
+  await secondChunkPaused;
+
+  // User keeps typing in proj-mc-dst while chunk 2 is in flight -> debounce flushes newer updatedAt into cache[safeNext]
+  fakeNow += 500;
+  ed.textContent = 'Initial text before retarget + typed while copying chunks';
+  doc.fire('input', { target: ed });
+  await new Promise(r => setTimeout(r, 85));
+  const cachedMidCopy = JSON.parse(storage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}')['draft:new:proj-mc-dst'];
+  assert.equal(cachedMidCopy?.text, 'Initial text before retarget + typed while copying chunks');
+  const newerCachedAt = cachedMidCopy.updatedAt;
+
+  // Now release chunk 2 and let migration finish
+  releaseSecondChunk();
+  await new Promise(r => setTimeout(r, 120));
+
+  const cacheAfterCopy = JSON.parse(storage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}');
+  const dstDisk = collector.handleComposerDraftsAction({ action: 'get', scopeKey: 'draft:new:proj-mc-dst' }, storeOpts);
+  const srcDisk = collector.handleComposerDraftsAction({ action: 'get', scopeKey: 'draft:new:proj-mc-src' }, storeOpts);
+  assert.equal(cacheAfterCopy['draft:new:proj-mc-dst']?.text, 'Initial text before retarget + typed while copying chunks',
+    'async multi-chunk migration must NEVER overwrite newer concurrently typed text in local cache');
+  assert.ok(cacheAfterCopy['draft:new:proj-mc-dst'].updatedAt >= newerCachedAt,
+    'async multi-chunk migration must NEVER regress cache[safeNext].updatedAt');
+  assert.equal(dstDisk.draft?.text, 'Initial text before retarget + typed while copying chunks',
+    'disk draft must preserve newer concurrently typed text alongside migrated attachment');
+  assert.equal(dstDisk.draft?.files?.length, 1);
+  assert.equal(srcDisk.draft, null, 'previous scope must be deleted after migration completes');
+
+  // === Part 4A-2: User submits safeNext BEFORE async multi-chunk migration finishes -> must abort & discard cleanly ===
+  seedLarge('draft:new:proj-sub-src', 'Prompt submitted mid-migration');
+  let releaseSubChunk;
+  let subChunkPausedResolve;
+  const subChunkPaused = new Promise(r => { subChunkPausedResolve = r; });
+  const subChunkGate = new Promise(r => { releaseSubChunk = r; });
+  const subFileActions = [];
+
+  const { doc: sDoc, win: sWin, makeEl: sMake } = createMiniDom();
+  const sStorage = createMemoryStorage();
+  const sHome = sMake('div', { class: 'agy-home' });
+  const sTrig = sMake('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+  const sComp = sMake('div', { class: 'surface-composer' });
+  const sEd = sMake('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  const sChip = sMake('div', { 'data-testid': 'input-attachment', title: 'large-diagram.png' });
+  sChip.textContent = 'large-diagram.png';
+  sComp.appendChild(sChip);
+  sComp.appendChild(sEd);
+  sHome.appendChild(sTrig);
+  sHome.appendChild(sComp);
+  sDoc.body.appendChild(sHome);
+  sDoc.activeElement = sEd;
+  sWin.location = { pathname: '/', search: '?project=proj-sub-src' };
+
+  const sCtrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    policy: { includeAttachments: true },
+    document: sDoc,
+    window: sWin,
+    storage: sStorage,
+    debounceMs: 25,
+    enableScopePoll: false,
+    getDraftRemote: async k => collector.handleComposerDraftsAction({ action: 'get', scopeKey: k }, storeOpts),
+    saveDraftRemote: async (k, text, updatedAt, truncated, keepAttachments) =>
+      collector.handleComposerDraftsAction({ action: 'save', scopeKey: k, text, updatedAt, truncated, keepAttachments }, storeOpts),
+    deleteDraftRemote: async k => collector.handleComposerDraftsAction({ action: 'delete', scopeKey: k }, storeOpts),
+    fileAction: async payload => {
+      subFileActions.push(payload.action);
+      if (payload.action === 'appendAttachment' && payload.offset === 0) {
+        subChunkPausedResolve();
+        await subChunkGate;
+      }
+      return collector.handleComposerDraftFile(payload, storeOpts);
+    }
+  });
+  t.after(() => sCtrl.dispose());
+  sEd.textContent = 'Prompt submitted mid-migration';
+  sCtrl.start();
+
+  // Retarget proj-sub-src -> proj-sub-dst
+  sWin.location = { pathname: '/', search: '?project=proj-sub-dst' };
+  sCtrl.syncScope();
+  await subChunkPaused;
+
+  // User presses Enter and submits proj-sub-dst -> host navigates to /c/<uuid> with fresh empty editor!
+  sDoc.fire('keydown', { key: 'Enter', target: sEd });
+  sHome.remove();
+  const subUuid = '44440001-1111-4222-8333-444444444444';
+  sWin.location = { pathname: `/c/${subUuid}`, search: '' };
+  const sConv = sMake('div', { 'data-testid': 'conversation-view', 'data-cascade-id': subUuid });
+  const sConvComp = sMake('div', { class: 'surface-composer' });
+  const sConvEd = sMake('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  sConvComp.appendChild(sConvEd);
+  sConv.appendChild(sConvComp);
+  sDoc.body.appendChild(sConv);
+  sDoc.activeElement = sConvEd;
+  sCtrl.syncScope();
+
+  // Release migration chunk -> must abort, cancel temp upload, never write back to cache[safeNext] or disk!
+  releaseSubChunk();
+  await new Promise(r => setTimeout(r, 120));
+
+  const subCache = JSON.parse(sStorage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}');
+  assert.equal(Object.prototype.hasOwnProperty.call(subCache, 'draft:new:proj-sub-dst'), false,
+    'aborted post-submit migration must NEVER write stale draft back to cache[safeNext]');
+  assert.equal(collector.handleComposerDraftsAction({ action: 'get', scopeKey: 'draft:new:proj-sub-dst' }, storeOpts).draft, null,
+    'aborted post-submit migration must leave disk draft:new:proj-sub-dst empty');
+  assert.equal(collector.handleComposerDraftsAction({ action: 'get', scopeKey: 'draft:new:proj-sub-src' }, storeOpts).draft, null,
+    'aborted post-submit migration must also clean up old proj-sub-src bucket');
+  assert.ok(subFileActions.includes('cancelAttachment'), 'aborted chunked upload must call cancelAttachment');
+  assert.equal(subFileActions.includes('finishAttachment'), false, 'aborted chunked upload must never call finishAttachment');
+  sConv.remove();
+
+  // === Part 4B: isConversationNavTarget excludes sidebar utility/header/card/popover controls while keeping explicit nav ===
+  const { doc: nDoc, win: nWin, makeEl: nMake } = createMiniDom();
+  const nDisk = new Map();
+  const sidebar = nMake('aside', { class: 'bg-sidebar' });
+  const projHeaderBtn = nMake('button', { 'data-testid': 'project-header', type: 'button' });
+  const projHeaderSpan = nMake('span');
+  projHeaderSpan.textContent = 'Project Header';
+  projHeaderBtn.appendChild(projHeaderSpan);
+  const projCard = nMake('div', { 'data-project-card': 'true' });
+  const projCardInnerBtn = nMake('button', { type: 'button' });
+  const projCardNewChatBtn = nMake('button', { 'data-testid': 'new-conversation-button', type: 'button' });
+  projCard.appendChild(projCardInnerBtn);
+  projCard.appendChild(projCardNewChatBtn);
+  const expandedBtn = nMake('button', { 'aria-expanded': 'true', type: 'button' });
+  const popupMenuBtn = nMake('button', { 'aria-haspopup': 'menu', type: 'button' });
+  const filterBtn = nMake('button', { 'aria-label': 'Filter conversations', type: 'button' });
+  const searchBtn = nMake('button', { 'data-testid': 'sidebar-search-btn', type: 'button' });
+  const explicitHrefExpanded = nMake('a', { href: '/c/99990002-1111-4222-8333-444444444444', 'aria-expanded': 'false' });
+  sidebar.appendChild(projHeaderBtn);
+  sidebar.appendChild(projCard);
+  sidebar.appendChild(expandedBtn);
+  sidebar.appendChild(popupMenuBtn);
+  sidebar.appendChild(filterBtn);
+  sidebar.appendChild(searchBtn);
+  sidebar.appendChild(explicitHrefExpanded);
+  nDoc.body.appendChild(sidebar);
+
+  const nCtrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    document: nDoc,
+    window: nWin,
+    debounceMs: 25,
+    enableScopePoll: false,
+    getDraftRemote: async k => ({ ok: true, draft: nDisk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => { nDisk.set(k, { text, updatedAt }); return { ok: true }; },
+    deleteDraftRemote: async k => { nDisk.delete(k); return { ok: true }; }
+  });
+  t.after(() => nCtrl.dispose());
+
+  const makeNavHome = (projId) => {
+    const h = nMake('div', { class: 'agy-home' });
+    const tr = nMake('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+    const cp = nMake('div', { class: 'surface-composer' });
+    const e = nMake('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+    cp.appendChild(e);
+    h.appendChild(tr);
+    h.appendChild(cp);
+    nDoc.body.appendChild(h);
+    nDoc.activeElement = e;
+    nWin.location = { pathname: '/', search: `?project=${projId}` };
+    return { h, e };
+  };
+
+  // Clicking non-nav sidebar controls right after Enter must NOT cancel draft:new:* pendingSend
+  const navHome1 = makeNavHome('proj-non-nav');
+  nCtrl.start();
+  navHome1.e.textContent = 'Sent prompt followed by clicking sidebar utility controls';
+  nDoc.fire('input', { target: navHome1.e });
+  nCtrl.flushPendingDraft();
+  nDoc.fire('keydown', { key: 'Enter', target: navHome1.e });
+  for (const nonNavTarget of [projHeaderSpan, projHeaderBtn, projCardInnerBtn, expandedBtn, popupMenuBtn, filterBtn, searchBtn]) {
+    nDoc.fire('pointerdown', { target: nonNavTarget });
+    nonNavTarget.click();
+  }
+  const sentUuid = '55550001-1111-4222-8333-444444444444';
+  navHome1.h.remove();
+  nWin.location = { pathname: `/c/${sentUuid}`, search: '' };
+  const nConv1 = nMake('div', { 'data-testid': 'conversation-view', 'data-cascade-id': sentUuid });
+  const nConv1Comp = nMake('div', { class: 'surface-composer' });
+  const nConv1Ed = nMake('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  nConv1Comp.appendChild(nConv1Ed);
+  nConv1.appendChild(nConv1Comp);
+  nDoc.body.appendChild(nConv1);
+  nDoc.activeElement = nConv1Ed;
+  nCtrl.syncScope();
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(nDisk.has('draft:new:proj-non-nav'), false,
+    'clicking sidebar project-header/project-card/aria-expanded/aria-haspopup/filter/search controls must NOT cancel pendingSend');
+  nConv1.remove();
+
+  // Explicit nav targets (new-conversation-button inside project-card, and a[href] even with aria-expanded) MUST cancel pendingSend
+  for (const [idx, explicitTarget] of [[1, projCardNewChatBtn], [2, explicitHrefExpanded]]) {
+    const pid = `proj-explicit-${idx}`;
+    const nh = makeNavHome(pid);
+    nCtrl.syncScope();
+    nh.e.textContent = `Unsent prompt kept after explicit nav ${idx}`;
+    nDoc.fire('input', { target: nh.e });
+    nCtrl.flushPendingDraft();
+    nDoc.fire('keydown', { key: 'Enter', target: nh.e });
+    nDoc.fire('pointerdown', { target: explicitTarget });
+    explicitTarget.click();
+    const targetConvUuid = `5555000${idx + 1}-1111-4222-8333-444444444444`;
+    nh.h.remove();
+    nWin.location = { pathname: `/c/${targetConvUuid}`, search: '' };
+    const cv = nMake('div', { 'data-testid': 'conversation-view', 'data-cascade-id': targetConvUuid });
+    const cvc = nMake('div', { class: 'surface-composer' });
+    const cve = nMake('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+    cvc.appendChild(cve);
+    cv.appendChild(cvc);
+    nDoc.body.appendChild(cv);
+    nDoc.activeElement = cve;
+    nCtrl.syncScope();
+    await new Promise(r => setTimeout(r, 25));
+    assert.equal(nDisk.get(`draft:new:${pid}`)?.text, `Unsent prompt kept after explicit nav ${idx}`,
+      `explicit nav target #${idx} must cancel pendingSend and preserve unsent draft`);
+    cv.remove();
+  }
+});
+
+test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend confirmation unmarks submitted fingerprint, reattaches observer, and re-saves restored prompt without DOM input', async t => {
+  const { doc, win, makeEl } = createMiniDom();
+  const storage = createMemoryStorage();
+  const disk = new Map();
+  let fakeNow = 1799300000000;
+
+  const observedTargets = [];
+  class TrackingMO {
+    constructor(cb) { this.cb = cb; this.target = null; this.disconnected = false; }
+    observe(target) { this.target = target; observedTargets.push(this); }
+    disconnect() { this.disconnected = true; }
+  }
+  win.MutationObserver = TrackingMO;
+
+  const mountHome = (projId) => {
+    const h = makeEl('div', { class: 'agy-home' });
+    const tr = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+    const cp = makeEl('div', { class: 'surface-composer' });
+    const ed = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+    const btn = makeEl('button', { 'data-testid': 'send-button', type: 'button' });
+    cp.appendChild(ed);
+    cp.appendChild(btn);
+    h.appendChild(tr);
+    h.appendChild(cp);
+    doc.body.appendChild(h);
+    doc.activeElement = ed;
+    win.location = { pathname: '/', search: `?project=${projId}` };
+    return { h, tr, cp, ed, btn };
+  };
+
+  const ctrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    document: doc,
+    window: win,
+    storage,
+    debounceMs: 30,
+    enableScopePoll: false,
+    now: () => fakeNow,
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => { disk.set(k, { text, updatedAt }); return { ok: true }; },
+    deleteDraftRemote: async k => { disk.delete(k); return { ok: true }; }
+  });
+  t.after(() => ctrl.dispose());
+
+  // 1) Draft & submit from home -> Frame 1 optimistically confirms on new distinct empty /c/<uuid> editor
+  const home1 = mountHome('proj-late-rb');
+  ctrl.start();
+  const promptText = 'Prompt that optimistically confirms then rolls back 800ms later on network error';
+  home1.ed.textContent = promptText;
+  doc.fire('input', { target: home1.ed });
+  ctrl.flushPendingDraft();
+  assert.equal(disk.get('draft:new:proj-late-rb')?.text, promptText);
+
+  // Press Enter while home1 editor still holds text (simulate keep-alive non-empty outgoing + distinct empty new conv editor)
+  doc.fire('keydown', { key: 'Enter', target: home1.ed });
+  const convUuid = '66660001-1111-4222-8333-444444444444';
+  win.location = { pathname: `/c/${convUuid}`, search: '' };
+  const convView = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': convUuid });
+  const convComp = makeEl('div', { class: 'surface-composer' });
+  const convEd = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  convComp.appendChild(convEd);
+  convView.appendChild(convComp);
+  doc.body.appendChild(convView);
+  doc.activeElement = convEd;
+
+  // Frame 1: syncScope -> startInFlightNewChatSend -> newDistinctEditorEmpty IMMEDIATELY confirms optimistically!
+  ctrl.syncScope({ editorEl: convEd });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(ctrl.getStatus().activeScopeKey, convUuid);
+  assert.equal(ctrl.getStatus().inFlightNewChatSendActive, false,
+    'optimistic confirmation on distinct empty /c/<uuid> editor clears inFlightNewChatSend on frame 1');
+  assert.equal(disk.has('draft:new:proj-late-rb'), false,
+    'optimistic confirmation deletes draft:new:proj-late-rb and records submitted fingerprint');
+  home1.h.remove();
+
+  // 2) 800ms later: network failure triggers host rollback() back to /?project=proj-late-rb
+  //    and Lexical restoreInput() populates the home editor programmatically WITHOUT firing any DOM input event!
+  fakeNow += 800;
+  convView.remove();
+  observedTargets.length = 0;
+  const homeRb = mountHome('proj-late-rb');
+  homeRb.ed.textContent = promptText; // programmatic Lexical restoreInput() -> NO input event!
+
+  ctrl.syncScope({ editorEl: homeRb.ed });
+  await new Promise(r => setTimeout(r, 85)); // allow debounceMs (min 50ms) to commit save
+
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-late-rb');
+  assert.ok(observedTargets.some(o => !o.disconnected && (o.target === homeRb.cp || o.target === homeRb.ed)),
+    'late rollback must reattach activeDraftObserver to the restored home composer');
+  assert.equal(disk.get('draft:new:proj-late-rb')?.text, promptText,
+    'late rollback without any DOM input event must re-save the restored prompt so it survives a crash');
+
+  // 3) Verify submitted fingerprint was unmarked: simulate crash/reopen with empty home editor -> recovery banner MUST appear!
+  homeRb.h.remove();
+  const homeAfterCrash = mountHome('proj-late-rb');
+  ctrl.syncScope({ editorEl: homeAfterCrash.ed });
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(ctrl.getStatus().bannerVisible, true,
+    'unmarking submitted fingerprint on late rollback must allow recovery banner after crash without auto-deleting the draft');
+  assert.equal(disk.get('draft:new:proj-late-rb')?.text, promptText,
+    'late-rolled-back draft must NOT be falsely deleted as recently submitted on next recovery check');
+
+  // 4) Also verify delayed 1-frame Lexical restoreInput() (navigates to empty home first, populates 40ms later with no input event)
+  homeAfterCrash.h.remove();
+  const home2 = mountHome('proj-late-rb-async');
+  const prompt2 = 'Prompt restored one frame after rollback navigation';
+  ctrl.syncScope({ editorEl: home2.ed });
+  home2.ed.textContent = prompt2;
+  doc.fire('input', { target: home2.ed });
+  ctrl.flushPendingDraft();
+  doc.fire('keydown', { key: 'Enter', target: home2.ed });
+  const convUuid2 = '66660002-1111-4222-8333-444444444444';
+  home2.h.remove();
+  win.location = { pathname: `/c/${convUuid2}`, search: '' };
+  const conv2 = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': convUuid2 });
+  const conv2Comp = makeEl('div', { class: 'surface-composer' });
+  const conv2Ed = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  conv2Comp.appendChild(conv2Ed);
+  conv2.appendChild(conv2Comp);
+  doc.body.appendChild(conv2);
+  doc.activeElement = conv2Ed;
+  ctrl.syncScope({ editorEl: conv2Ed });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(disk.has('draft:new:proj-late-rb-async'), false);
+
+  // Host navigates back to empty home first, then populates editor 40ms later with no input event
+  fakeNow += 600;
+  conv2.remove();
+  const homeRb2 = mountHome('proj-late-rb-async');
+  ctrl.syncScope({ editorEl: homeRb2.ed });
+  fakeNow += 40;
+  homeRb2.ed.textContent = prompt2;
+  ctrl.syncScope({ editorEl: homeRb2.ed });
+  await new Promise(r => setTimeout(r, 85));
+  assert.equal(disk.get('draft:new:proj-late-rb-async')?.text, prompt2,
+    'delayed programmatic restoreInput() shortly after UUID->home rollback must also be protected');
+  homeRb2.h.remove();
+
+  // 5) Cross-frame scopePending late rollback: UUID -> pending home (URL still outside-of-project) -> settles to proj-late-rb-pending
+  const home3 = mountHome('proj-late-rb-pending');
+  const prompt3 = 'Prompt rolled back through a scopePending transition frame';
+  ctrl.syncScope({ editorEl: home3.ed });
+  home3.ed.textContent = prompt3;
+  doc.fire('input', { target: home3.ed });
+  ctrl.flushPendingDraft();
+  doc.fire('keydown', { key: 'Enter', target: home3.ed });
+  const convUuid3 = '66660003-1111-4222-8333-444444444444';
+  home3.h.remove();
+  win.location = { pathname: `/c/${convUuid3}`, search: '' };
+  const conv3 = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': convUuid3 });
+  const conv3Comp = makeEl('div', { class: 'surface-composer' });
+  const conv3Ed = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  conv3Comp.appendChild(conv3Ed);
+  conv3.appendChild(conv3Comp);
+  doc.body.appendChild(conv3);
+  doc.activeElement = conv3Ed;
+  ctrl.syncScope({ editorEl: conv3Ed });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(disk.has('draft:new:proj-late-rb-pending'), false);
+
+  fakeNow += 700;
+  conv3.remove();
+  const homeRb3 = mountHome('outside-of-project');
+  homeRb3.ed.textContent = prompt3; // programmatic restoreInput() while URL transiently conflicts
+  ctrl.syncScope({ editorEl: homeRb3.ed });
+  assert.equal(ctrl.getStatus().scopePending, true);
+  win.location = { pathname: '/', search: '?project=proj-late-rb-pending' };
+  ctrl.syncScope({ editorEl: homeRb3.ed });
+  await new Promise(r => setTimeout(r, 85));
+  assert.equal(ctrl.getStatus().scopePending, false);
+  assert.equal(disk.get('draft:new:proj-late-rb-pending')?.text, prompt3,
+    'late rollback crossing a scopePending frame must still unmark fingerprint and re-save prompt once settled');
+  homeRb3.h.remove();
+});

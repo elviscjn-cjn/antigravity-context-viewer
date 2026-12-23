@@ -151,9 +151,12 @@
   ]);
   const GENERIC_PROJECT_TRIGGER_LABEL_RE = /^(?:select project|choose project|no project|project|standalone|none|default|\u9009\u62e9\u9879\u76ee|\u9078\u64c7\u5c08\u6848|\u4e0d\u4f7f\u7528\u9879\u76ee|\u4e0d\u4f7f\u7528\u5c08\u6848|\u65e0\u9879\u76ee|\u7121\u5c08\u6848)$/i;
   const USER_MSG_BUBBLE_SELECTOR = '[data-testid="user-message"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], [data-testid="user-message-content"], [data-message-author-role="user"], [data-bubble-side="user"]';
-  const CONVERSATION_NAV_TARGET_SELECTOR = 'a[href], [role="link"], .left-nav-item, [data-session-id], [data-cascade-id], [data-testid="new-conversation-button"], [data-testid*="conversation-item"], [data-testid*="session-item"], [data-testid*="history-item"]';
-  const SIDEBAR_NAV_CONTAINER_SELECTOR = '[data-sidebar-section-drop-id], [data-testid="left-sidebar"], aside, .bg-sidebar';
+  const EXPLICIT_CONVERSATION_NAV_SELECTOR = 'a[href], [data-cascade-id], [data-session-id], [data-testid="new-conversation-button"]';
+  const SIDEBAR_NON_NAV_CONTROL_SELECTOR = '[data-testid="project-header"], [data-project-card], [data-project-label], [aria-expanded], [aria-haspopup]';
+  const CONVERSATION_NAV_TARGET_SELECTOR = '[role="link"], .left-nav-item, [data-testid*="conversation-item"], [data-testid*="session-item"], [data-testid*="history-item"]';
+  const SIDEBAR_SESSION_LIST_SELECTOR = '[data-sidebar-section-drop-id], [data-testid="conversation-list-sidebar"], [data-testid*="conversation-list"]';
   const SIDEBAR_INTERACTIVE_ROW_SELECTOR = 'button, a, [role="button"], [role="listitem"], [role="treeitem"], [role="option"], .left-nav-item, .cursor-pointer';
+  const SIDEBAR_UTILITY_CONTROL_RE = /\b(?:filter|search|menu|more|sort|collapse|expand|toggle|pin|unpin|rename|delete|archive|settings?|options?|actions?|close)\b|\u641c\u7d22|\u641c\u5c0b|\u7b5b\u9009|\u7be9\u9078|\u8fc7\u6ee4|\u904e\u6ffe|\u83dc\u5355|\u9078\u55ae|\u66f4\u591a|\u6392\u5e8f|\u6298\u53e0|\u5c55\u5f00|\u5c55\u958b|\u6536\u8d77|\u8bbe\u7f6e|\u8a2d\u5b9a/i;
   const SEND_BTN_EXCLUDE_RE = /\b(?:stop|cancel|abort|attach|upload|add\s+file|mic|voice|dictat|record|audio|close|remove|delete|clear|discard|edit|copy|retry|regenerate)\b|\u505c\u6b62|\u53d6\u6d88|\u9644\u4ef6|\u4e0a\u4f20|\u4e0a\u50b3|\u8bed\u97f3|\u8a9e\u97f3|\u9ea6\u514b\u98ce|\u9ea5\u514b\u98a8|\u5f55\u97f3|\u9304\u97f3|\u5220\u9664|\u522a\u9664|\u6e05\u7a7a|\u4e22\u5f03|\u6368\u68c4|\u5173\u95ed|\u95dc\u9589/i;
   const SEND_BTN_LABEL_RE = /^(?:send(?:\s+(?:message|prompt|chat|now))?(?:\s*\([^)]{0,24}\))?|submit(?:\s+(?:message|prompt))?(?:\s*\([^)]{0,24}\))?|\u53d1\u9001(?:\u6d88\u606f|\u63d0\u793a\u8bcd)?(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?|\u767c\u9001(?:\u8a0a\u606f|\u6d88\u606f)?(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?|\u63d0\u4ea4(?:\s*[\(\uff08][^\)\uff09]{0,24}[\)\uff09])?)$/i;
   const TOOL_CARD_TESTID_RE = /(?:ask[-_]?question|question[-_]?card|multi[-_]?choice|choice[-_]?card|poll|quiz|approval|permission|tool[-_]?card|tool[-_]?call|tool[-_]?use|mcp[-_]?tool)/i;
@@ -441,9 +444,20 @@
 
   function getLiveRouterLocation(win) {
     try {
-      const st = win?.__TSR_ROUTER__?.state;
-      if (!st || typeof st !== 'object') return null;
-      return st.pendingBuiltLocation || st.pendingLocation || st.location || st.resolvedLocation || null;
+      const router = win?.__TSR_ROUTER__;
+      if (!router || typeof router !== 'object') return null;
+      const st = (router.state && typeof router.state === 'object') ? router.state : null;
+      const candidates = [
+        router.pendingBuiltLocation,
+        st?.pendingBuiltLocation,
+        st?.pendingLocation,
+        st?.location,
+        st?.resolvedLocation
+      ];
+      for (const loc of candidates) {
+        if (loc && typeof loc === 'object') return loc;
+      }
+      return null;
     } catch {
       return null;
     }
@@ -480,9 +494,16 @@
 
   function readLiveRouterHomeProject(win) {
     try {
-      const st = win?.__TSR_ROUTER__?.state;
-      if (!st || typeof st !== 'object') return { hasRouterHomeState: false, project: '' };
-      const candidates = [st.pendingBuiltLocation, st.pendingLocation, st.location, st.resolvedLocation].filter(Boolean);
+      const router = win?.__TSR_ROUTER__;
+      if (!router || typeof router !== 'object') return { hasRouterHomeState: false, project: '' };
+      const st = (router.state && typeof router.state === 'object') ? router.state : null;
+      const candidates = [
+        router.pendingBuiltLocation,
+        st?.pendingBuiltLocation,
+        st?.pendingLocation,
+        st?.location,
+        st?.resolvedLocation
+      ].filter((loc) => loc && typeof loc === 'object');
       for (const loc of candidates) {
         const proj = readProjectFromRouterLoc(loc);
         if (proj) return { hasRouterHomeState: true, project: proj };
@@ -565,7 +586,7 @@
   /**
    * Single authoritative new-conversation project scope resolution (L1):
    * 1. Home DOM [data-testid="project-selector-trigger"][data-project-selection]
-   * 2. Live TanStack Router window.__TSR_ROUTER__?.state (pendingBuiltLocation -> location, section alias, JSON unwrap)
+   * 2. Live TanStack Router window.__TSR_ROUTER__ (router.pendingBuiltLocation -> state.pendingBuiltLocation -> location, section alias, JSON unwrap)
    * 3. Standard window.location.search fallback (section alias, JSON unwrap)
    * Cross-frame transition gate: when DOM says data-project-selection="project" while Router/URL still
    * holds outside-of-project or empty, mark pending: true instead of polluting outside-of-project.
@@ -1414,6 +1435,7 @@
     let projectSelectorObservedRoot = null;
     const firstTurnReconciles = new Map();
     const recentlySubmittedFingerprints = new Map();
+    let recentUuidReturnToHome = null;
     let lastKnownMessageCount = null;
     let bannerHost = null;
     let activeBannerWrap = null;
@@ -1681,10 +1703,10 @@
         activeDraftObservedEditor = editorEl;
         activeDraftObservedScope = scopeKey;
         activeDraftObserver = new Observer(() => {
-          if (!enabled || disposed || !started || isRestoring || isComposing || isProgrammaticSubmitNow()) return;
+          if (!enabled || disposed || !started || isRestoring || isComposing || scopePending || isProgrammaticSubmitNow()) return;
           if (editorEl.isConnected === false || editorEl !== activeEditor) return;
           const liveScope = resolveCurrentScopeKey(editorEl);
-          if (liveScope !== scopeKey || activeScopeKey !== scopeKey) {
+          if (!liveScope || liveScope !== scopeKey || activeScopeKey !== scopeKey) {
             if (pendingSend && pendingSend.scopeKey === scopeKey && scopeKey.startsWith('draft:new:')) {
               syncScope();
             }
@@ -1751,13 +1773,11 @@
             settledByFallback: true
           };
         }
-        if (!rawState.conflictWithNonProject) {
-          return {
-            scopeKey: normalizeScopeKey('', 'project-unscoped'),
-            pending: false,
-            settledByFallback: true
-          };
-        }
+        return {
+          scopeKey: normalizeScopeKey('', 'project-unscoped'),
+          pending: false,
+          settledByFallback: true
+        };
       }
       return rawState;
     }
@@ -2976,16 +2996,33 @@
       return String(el.getAttribute?.('aria-disabled') || '').toLowerCase() === 'true';
     }
 
+    function isSidebarUtilityControl(node) {
+      if (!node || typeof node.getAttribute !== 'function') return false;
+      const tid = String(node.getAttribute('data-testid') || '').trim();
+      const aria = String(node.getAttribute('aria-label') || '').trim();
+      const title = String(node.getAttribute('title') || '').trim();
+      const meta = `${tid} ${aria} ${title}`.trim();
+      return Boolean(meta && SIDEBAR_UTILITY_CONTROL_RE.test(meta));
+    }
+
     function isConversationNavTarget(el) {
       if (!el || typeof el.closest !== 'function') return false;
-      const toggleBtn = el.closest('[data-testid="sidebar-toggle"]');
-      if (toggleBtn) return false;
-      if (el.closest('[data-project-label]')) return false;
-      if (el.closest(CONVERSATION_NAV_TARGET_SELECTOR)) return true;
-      const sidebarRoot = el.closest(SIDEBAR_NAV_CONTAINER_SELECTOR);
-      if (sidebarRoot) {
+      if (el.closest('[data-testid="sidebar-toggle"]')) return false;
+      const explicitNav = el.closest(EXPLICIT_CONVERSATION_NAV_SELECTOR);
+      const nonNavControl = el.closest(SIDEBAR_NON_NAV_CONTROL_SELECTOR);
+      if (explicitNav && !composerFor(explicitNav)) {
+        if (!nonNavControl || explicitNav === nonNavControl || nodeContains(nonNavControl, explicitNav)) {
+          return true;
+        }
+        return false;
+      }
+      if (nonNavControl) return false;
+      const semanticNav = el.closest(CONVERSATION_NAV_TARGET_SELECTOR);
+      if (semanticNav && !composerFor(semanticNav) && !isSidebarUtilityControl(semanticNav)) return true;
+      const listRoot = el.closest(SIDEBAR_SESSION_LIST_SELECTOR);
+      if (listRoot) {
         const hit = el.closest(SIDEBAR_INTERACTIVE_ROW_SELECTOR);
-        if (hit && hit !== sidebarRoot && !composerFor(hit)) return true;
+        if (hit && hit !== listRoot && !composerFor(hit) && !isSidebarUtilityControl(hit)) return true;
       }
       return false;
     }
@@ -3073,7 +3110,7 @@
     }
 
     function markPotentialSend(scopeKey, editorEl, event) {
-      if (!enabled || !scopeKey || event?.defaultPrevented || isProgrammaticSubmitNow() || isProgrammaticResidue(readEditorText(editorEl))) return;
+      if (!enabled || scopePending || !scopeKey || event?.defaultPrevented || isProgrammaticSubmitNow() || isProgrammaticResidue(readEditorText(editorEl))) return;
       lastProgrammaticSubmitAt = 0;
       pendingSend = {
         scopeKey,
@@ -3493,6 +3530,7 @@
       const rawFiles = Array.from(list).filter(Boolean);
       if (!rawFiles.length) return;
       syncScope({ editorEl: editor });
+      if (scopePending || !activeScopeKey) return;
       const key = resolveCurrentScopeKey(editor);
       if (!key || key !== activeScopeKey) return;
       const beforeChips = new Set(queryAttachmentChips(area));
@@ -3500,7 +3538,7 @@
       const startConsentEpoch = consentEpoch;
 
       const isWaitStillValid = () => (
-        enabled && started && !disposed && policy.includeAttachments && !clearAllInFlight && !isProgrammaticSubmitNow()
+        enabled && started && !disposed && !scopePending && policy.includeAttachments && !clearAllInFlight && !isProgrammaticSubmitNow()
         && startEpoch === fileEpoch && startConsentEpoch === consentEpoch
         && editor.isConnected !== false && area.isConnected !== false
         && resolveCurrentScopeKey(editor) === key && activeScopeKey === key
@@ -3558,7 +3596,7 @@
                   return items.at(-1) || null;
                 };
                 const uploadedItem = result.duplicate ? null : findNewestUploadedItem(result.files);
-                const sameLiveComposer = editor.isConnected !== false && area.isConnected !== false
+                const sameLiveComposer = !scopePending && editor.isConnected !== false && area.isConnected !== false
                   && resolveCurrentScopeKey(editor) === key;
                 if (sameLiveComposer && uploadedItem?.id) {
                   const liveChips = queryAttachmentChips(area);
@@ -3747,50 +3785,217 @@
       const safeNext = normalizeStrictScopeKey(nextScope);
       if (!safePrev || !safeNext || safePrev === safeNext) return;
       const epoch = consentEpoch;
+      const visitSeq = scopeVisitSeq;
       const priorPrevWrite = writes.get(safePrev);
-      const clamped = clampDraftTextUtf8(liveText, MAX_DRAFT_BYTES);
-      const updatedAt = Math.round(nowFn());
+      const initialClamped = clampDraftTextUtf8(liveText, MAX_DRAFT_BYTES);
+      const startedAt = Math.round(nowFn());
+
+      const isEditorOnSafeNext = () => Boolean(
+        editorEl
+        && editorEl.isConnected !== false
+        && !isDisconnectedNode(editorEl)
+        && !scopePending
+        && activeScopeKey === safeNext
+        && resolveCurrentScopeKey(editorEl) === safeNext
+      );
+
+      const readFreshSnapshot = () => {
+        const cache = readLocalCache();
+        const existing = getOwnCacheEntry(cache, safeNext);
+        const existingAt = Number(existing?.updatedAt || 0);
+        const nowTs = Math.round(nowFn());
+        let text = initialClamped.text;
+        let truncated = initialClamped.truncated;
+        let updatedAt = Math.max(startedAt, existingAt);
+
+        if (isEditorOnSafeNext()) {
+          const liveNow = readEditorText(editorEl);
+          if (!isProgrammaticResidue(liveNow)) {
+            const liveClamped = clampDraftTextUtf8(liveNow, MAX_DRAFT_BYTES);
+            text = liveClamped.text;
+            truncated = liveClamped.truncated;
+            updatedAt = Math.max(startedAt, existingAt, nowTs);
+          }
+        } else if (existing && typeof existing.text === 'string' && existingAt >= startedAt) {
+          text = existing.text;
+          truncated = Boolean(existing.truncated);
+          updatedAt = existingAt;
+        }
+        return { text, truncated, updatedAt, existing, existingAt };
+      };
+
+      const checkAbortState = (snapshotText = '') => {
+        if (!enabled || disposed || epoch !== consentEpoch || clearAllInFlight) {
+          return { aborted: true, submitted: false };
+        }
+        let submitted = Boolean(
+          (inFlightNewChatSend && inFlightNewChatSend.prevScope === safeNext)
+          || (pendingSend && pendingSend.scopeKey === safeNext)
+        );
+        if (!submitted) {
+          for (const rec of firstTurnReconciles.values()) {
+            if (rec && rec.prevScope === safeNext) {
+              submitted = true;
+              break;
+            }
+          }
+        }
+        const checkTexts = [snapshotText, initialClamped.text].filter((s) => typeof s === 'string' && s.trim() !== '');
+        if (!submitted) {
+          for (const candidate of checkTexts) {
+            if (isRecentlySubmittedDraft(safeNext, { text: candidate, updatedAt: startedAt })) {
+              submitted = true;
+              break;
+            }
+          }
+        }
+        if (!submitted) {
+          pruneSubmittedFingerprints(nowFn());
+          for (const entry of recentlySubmittedFingerprints.values()) {
+            if (entry && entry.scopeKey === safeNext && Number(entry.at || 0) >= startedAt) {
+              submitted = true;
+              break;
+            }
+          }
+        }
+        if (submitted) return { aborted: true, submitted: true };
+        if (visitSeq !== scopeVisitSeq) {
+          const existing = getOwnCacheEntry(readLocalCache(), safeNext);
+          const hasSavedContent = Boolean(
+            existing
+            && ((typeof existing.text === 'string' && existing.text.trim() !== '') || (Array.isArray(existing.files) && existing.files.length > 0))
+          );
+          const hasPendingForNext = Boolean(
+            pendingDraftPayload
+            && pendingDraftPayload.scopeKey === safeNext
+            && (String(pendingDraftPayload.text || '').trim() !== '' || pendingDraftPayload.keepAttachments)
+          );
+          if (!hasSavedContent && !hasPendingForNext && !remoteKnownScopes.has(safeNext)) {
+            return { aborted: true, submitted: false };
+          }
+        }
+        if (isEditorOnSafeNext()) {
+          const liveNow = readEditorText(editorEl);
+          if (!liveNow.trim() && !hasNativeFiles(editorEl)) {
+            return { aborted: true, submitted: false };
+          }
+        }
+        return { aborted: false, submitted: false };
+      };
+
+      const discardAbortedMigration = async (uploadedToNext, submitted) => {
+        if (
+          uploadedToNext
+          && enabled
+          && !disposed
+          && epoch === consentEpoch
+          && !clearAllInFlight
+          && typeof options.deleteDraftRemote === 'function'
+        ) {
+          try { await options.deleteDraftRemote(safeNext); } catch { }
+        }
+        if (submitted && enabled && !disposed && epoch === consentEpoch && !clearAllInFlight) {
+          deleteDraftForScope(safePrev, { forceRemote: true });
+        }
+        return { ok: false, aborted: true };
+      };
+
       void enqueueWrite(safeNext, async () => {
         if (priorPrevWrite) {
           try { await priorPrevWrite; } catch { }
         }
-        if (!enabled || disposed || epoch !== consentEpoch) return { ok: false };
+        let abortState = checkAbortState();
+        if (abortState.aborted) return discardAbortedMigration(false, abortState.submitted);
+
         if (!policy.includeAttachments || typeof options.fileAction !== 'function' || typeof options.getDraftRemote !== 'function') {
-          if (clamped.text.trim()) commitDraftNow(safeNext, clamped.text);
+          const snap = readFreshSnapshot();
+          abortState = checkAbortState(snap.text);
+          if (abortState.aborted) return discardAbortedMigration(false, abortState.submitted);
+          if (snap.text.trim()) {
+            const cache = readLocalCache();
+            const cur = getOwnCacheEntry(cache, safeNext);
+            if (!cur || Number(cur.updatedAt || 0) <= snap.updatedAt) {
+              cache[safeNext] = {
+                text: snap.text,
+                updatedAt: snap.updatedAt,
+                charCount: snap.text.length,
+                ...(cur?.files?.length ? { files: cur.files } : {}),
+                truncated: snap.truncated
+              };
+              writeLocalCache(cache);
+            }
+            if (typeof options.saveDraftRemote === 'function') {
+              remoteKnownScopes.add(safeNext);
+              await options.saveDraftRemote(safeNext, snap.text, snap.updatedAt, snap.truncated, false);
+            }
+          }
           deleteDraftForScope(safePrev, { forceRemote: true });
           return { ok: true };
         }
         const prevRes = await options.getDraftRemote(safePrev);
-        if (!enabled || disposed || epoch !== consentEpoch) return { ok: false };
+        abortState = checkAbortState();
+        if (abortState.aborted) return discardAbortedMigration(false, abortState.submitted);
         const prevFiles = (prevRes?.ok && Array.isArray(prevRes?.draft?.files)) ? prevRes.draft.files : [];
         if (!prevFiles.length) {
-          if (clamped.text.trim()) {
-            commitDraftNow(safeNext, clamped.text);
-            deleteDraftForScope(safePrev, { forceRemote: true });
-          } else {
-            deleteDraftForScope(safePrev, { forceRemote: true });
+          const snap = readFreshSnapshot();
+          abortState = checkAbortState(snap.text);
+          if (abortState.aborted) return discardAbortedMigration(false, abortState.submitted);
+          if (snap.text.trim()) {
+            const cache = readLocalCache();
+            const cur = getOwnCacheEntry(cache, safeNext);
+            if (!cur || Number(cur.updatedAt || 0) <= snap.updatedAt) {
+              cache[safeNext] = {
+                text: snap.text,
+                updatedAt: snap.updatedAt,
+                charCount: snap.text.length,
+                ...(cur?.files?.length ? { files: cur.files } : {}),
+                truncated: snap.truncated
+              };
+              writeLocalCache(cache);
+            }
+            if (typeof options.saveDraftRemote === 'function') {
+              remoteKnownScopes.add(safeNext);
+              await options.saveDraftRemote(safeNext, snap.text, snap.updatedAt, snap.truncated, false);
+            }
           }
+          deleteDraftForScope(safePrev, { forceRemote: true });
           return { ok: true };
         }
         const callNext = payload => options.fileAction({ ...payload, scopeKey: safeNext });
         let latestFiles = [];
+        let uploadedToNext = false;
+        let lastUploadedText = null;
         for (const item of prevFiles) {
-          if (!enabled || disposed || epoch !== consentEpoch) return { ok: false };
+          const itemSnap = readFreshSnapshot();
+          abortState = checkAbortState(itemSnap.text);
+          if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
           const meta = {
             name: item.name,
             size: item.size,
-            updatedAt,
-            text: clamped.text,
-            truncated: clamped.truncated
+            updatedAt: itemSnap.updatedAt,
+            text: itemSnap.text,
+            truncated: itemSnap.truncated
           };
           if (item.size <= chunkBytes) {
             const readRes = await options.fileAction({ action: 'readAttachment', scopeKey: safePrev, id: item.id, offset: 0 });
+            const postReadSnap = readFreshSnapshot();
+            abortState = checkAbortState(postReadSnap.text);
+            if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
             if (!readRes?.ok || !(readRes.data instanceof Uint8Array) || readRes.data.byteLength !== item.size) {
               return { ok: false };
             }
-            const upRes = await callNext({ ...meta, action: 'attach', data: readRes.data });
+            const upMeta = {
+              name: item.name,
+              size: item.size,
+              updatedAt: postReadSnap.updatedAt,
+              text: postReadSnap.text,
+              truncated: postReadSnap.truncated
+            };
+            const upRes = await callNext({ ...upMeta, action: 'attach', data: readRes.data });
             if (!upRes?.ok || !Array.isArray(upRes.files)) return { ok: false };
+            uploadedToNext = true;
             latestFiles = upRes.files;
+            lastUploadedText = upMeta.text;
           } else {
             const begin = await callNext({ ...meta, action: 'beginAttachment' });
             if (!begin?.ok || !begin.token) return { ok: false };
@@ -3798,8 +4003,11 @@
             let complete = false;
             try {
               for (let offset = 0; offset < item.size; offset += chunkBytes) {
-                if (!enabled || disposed || epoch !== consentEpoch) return { ok: false };
+                abortState = checkAbortState();
+                if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
                 const readRes = await options.fileAction({ action: 'readAttachment', scopeKey: safePrev, id: item.id, offset });
+                abortState = checkAbortState();
+                if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
                 const expectedLen = Math.min(chunkBytes, item.size - offset);
                 if (!readRes?.ok || !(readRes.data instanceof Uint8Array) || readRes.data.byteLength !== expectedLen) {
                   return { ok: false };
@@ -3807,10 +4015,21 @@
                 const appRes = await callNext({ action: 'appendAttachment', token, data: readRes.data, offset });
                 if (!appRes?.ok || appRes.offset !== offset + expectedLen) return { ok: false };
               }
-              const finRes = await callNext({ action: 'finishAttachment', token });
+              const finSnap = readFreshSnapshot();
+              abortState = checkAbortState(finSnap.text);
+              if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+              const finRes = await callNext({
+                action: 'finishAttachment',
+                token,
+                updatedAt: Math.max(meta.updatedAt, finSnap.updatedAt),
+                text: finSnap.text,
+                truncated: finSnap.truncated
+              });
               if (!finRes?.ok || !Array.isArray(finRes.files)) return { ok: false };
               complete = true;
+              uploadedToNext = true;
               latestFiles = finRes.files;
+              lastUploadedText = finSnap.text;
             } finally {
               if (!complete) {
                 try { await callNext({ action: 'cancelAttachment', token }); } catch { }
@@ -3818,20 +4037,41 @@
             }
           }
         }
-        if (!enabled || disposed || epoch !== consentEpoch) return { ok: false };
+        const finalSnap = readFreshSnapshot();
+        abortState = checkAbortState(finalSnap.text);
+        if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+
+        if (typeof options.saveDraftRemote === 'function' && lastUploadedText !== null && finalSnap.text !== lastUploadedText) {
+          try {
+            await options.saveDraftRemote(safeNext, finalSnap.text, finalSnap.updatedAt, finalSnap.truncated, true);
+          } catch { }
+          abortState = checkAbortState(finalSnap.text);
+          if (abortState.aborted) return discardAbortedMigration(uploadedToNext, abortState.submitted);
+        }
+
         remoteKnownScopes.add(safeNext);
         const cache = readLocalCache();
+        const existingCache = getOwnCacheEntry(cache, safeNext);
+        const existingCacheAt = Number(existingCache?.updatedAt || 0);
+        const keepExistingCache = Boolean(
+          existingCache
+          && existingCacheAt > finalSnap.updatedAt
+          && typeof existingCache.text === 'string'
+        );
+        const mergedText = keepExistingCache ? existingCache.text : finalSnap.text;
+        const mergedUpdatedAt = keepExistingCache ? existingCacheAt : Math.max(finalSnap.updatedAt, existingCacheAt);
+        const mergedTruncated = keepExistingCache ? Boolean(existingCache.truncated) : finalSnap.truncated;
         cache[safeNext] = {
-          text: clamped.text,
-          updatedAt,
-          charCount: clamped.text.length,
+          text: mergedText,
+          updatedAt: mergedUpdatedAt,
+          charCount: mergedText.length,
           ...(latestFiles.length ? { files: latestFiles } : {}),
-          truncated: clamped.truncated
+          truncated: mergedTruncated
         };
         writeLocalCache(cache);
         if (latestFiles.length) {
           knownScopeFiles.set(safeNext, latestFiles.map(f => ({ id: f.id, name: f.name, size: f.size })));
-          if (editorEl && editorEl.isConnected !== false && activeScopeKey === safeNext) {
+          if (isEditorOnSafeNext()) {
             scheduleChipBinding(safeNext, editorEl, latestFiles);
           }
         }
@@ -3852,9 +4092,9 @@
         handleEmptyEditor(editorEl);
         return;
       }
-      if (scopePending) {
+      if (scopePending || !activeScopeKey) {
         hideRecoveryBanner();
-        scheduleScopeAlignmentCheck();
+        if (scopePending) scheduleScopeAlignmentCheck();
         return;
       }
       lastProgrammaticSubmitAt = 0;
@@ -3871,6 +4111,8 @@
       if (isRestoring) return;
       if (checkInFlightNewChatSend(editorEl)) return;
       if (checkPendingSendCleared()) return;
+      if (scopePending || !activeScopeKey) return;
+      if (editorEl && activeEditor && editorEl !== activeEditor) return;
       if (policy.includeAttachments && hasNativeFiles(editorEl)) {
         scheduleDraftSave(activeScopeKey, '', true);
       } else {
@@ -3909,11 +4151,17 @@
       const editorEl = resolveEditorFromEventTarget(ev?.target);
       if (!editorEl) return;
       cancelEditorSample();
-      const scope = resolveCurrentScopeKey(editorEl);
+      const scopeState = resolveScopeState(editorEl);
+      if (scopeState.pending) {
+        syncScope({ editorEl });
+        return;
+      }
+      const scope = scopeState.scopeKey;
+      if (!scope) return;
       const before = readEditorText(editorEl);
       editorSampleTimer = setTimeout(() => {
         editorSampleTimer = null;
-        if (!enabled || !started || disposed || isRestoring || isComposing || editorEl.isConnected === false
+        if (!enabled || !started || disposed || isRestoring || isComposing || scopePending || editorEl.isConnected === false
           || resolveCurrentScopeKey(editorEl) !== scope || readEditorText(editorEl) === before) return;
         onInput({ target: editorEl });
       }, 0);
@@ -3933,9 +4181,9 @@
         handleEmptyEditor(editorEl);
         return;
       }
-      if (scopePending) {
+      if (scopePending || !activeScopeKey) {
         hideRecoveryBanner();
-        scheduleScopeAlignmentCheck();
+        if (scopePending) scheduleScopeAlignmentCheck();
         return;
       }
       lastProgrammaticSubmitAt = 0;
@@ -3953,7 +4201,7 @@
       const editorEl = resolveEditorFromEventTarget(ev?.target);
       if (!editorEl) return;
       syncScope({ editorEl });
-      if (scopePending) return;
+      if (scopePending || !activeScopeKey) return;
       if (recoverySettledScope !== activeScopeKey && readEditorText(editorEl).trim() === '' && !getVoiceGuard().active(editorEl)) {
         void checkRecoveryForScope(activeScopeKey, editorEl);
       }
@@ -3966,6 +4214,10 @@
         getVoiceGuard().resume(editorEl);
       }
       if (editorEl && (ev.key === 'Backspace' || ev.key === 'Delete')) {
+        if (scopePending || resolveScopeState(editorEl).pending) {
+          syncScope({ editorEl });
+          return;
+        }
         onBeforeEdit(ev);
         return;
       }
@@ -3975,6 +4227,7 @@
       if (!editorEl) return;
       if (isNativeCompletionPopupOpen() || hasOnlyDisabledSendButton(editorEl)) return;
       syncScope({ editorEl });
+      if (scopePending || !activeScopeKey) return;
       if (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl)) {
         markPotentialSend(activeScopeKey, editorEl, ev);
       }
@@ -3989,6 +4242,7 @@
       if (!editorEl || !isManagedComposerEditor(editorEl)) return;
       if (composerFor(editorEl) !== area && !nodeContains(area, editorEl)) return;
       syncScope({ editorEl });
+      if (scopePending || !activeScopeKey) return;
       if (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl)) {
         markPotentialSend(activeScopeKey, editorEl, ev);
       }
@@ -4037,6 +4291,7 @@
       if (isDisabledControl(btn) || !looksLikeSendButton(btn)) return;
       getVoiceGuard().resume(btn);
       syncScope({ editorEl });
+      if (scopePending || !activeScopeKey) return;
       if (editorEl && (readEditorText(editorEl).trim() !== '' || hasNativeFiles(editorEl))) {
         markPotentialSend(activeScopeKey, editorEl, ev);
       }
@@ -4064,6 +4319,7 @@
       const keepCurrentEditor = Boolean(
         !opts.editorEl
         && focusOnBody
+        && activeScopeKey
         && activeEditor
         && activeEditor.isConnected !== false
         && isManagedComposerEditor(activeEditor)
@@ -4074,12 +4330,66 @@
       if (scopeState.pending) {
         if (!scopePendingSince) scopePendingSince = nowFn();
         scopePending = true;
+        if (ed && ed !== activeEditor) {
+          const prevScope = activeScopeKey;
+          const prevEditor = activeEditor;
+          const pendingHomeText = readEditorText(ed);
+          if (inFlightNewChatSend) {
+            if (prevScope === inFlightNewChatSend.targetUuid) {
+              const looksLikeRollback = Boolean(
+                pendingHomeText.trim() !== ''
+                && !isProgrammaticResidue(pendingHomeText)
+                && (!inFlightNewChatSend.submittedText || matchesFirstUserMessage(inFlightNewChatSend.submittedText, pendingHomeText, false))
+              );
+              if (looksLikeRollback) {
+                cancelInFlightNewChatSend();
+                removeFirstTurnReconcile(prevScope);
+                unmarkSubmittedFingerprint(pendingHomeText);
+              } else if (!checkInFlightNewChatSend(prevEditor)) {
+                cancelInFlightNewChatSend();
+              }
+            } else {
+              checkInFlightNewChatSend(ed);
+            }
+          } else if (UUID_RE.test(prevScope) && pendingHomeText.trim() !== '' && !isProgrammaticResidue(pendingHomeText)) {
+            removeFirstTurnReconcile(prevScope);
+            unmarkSubmittedFingerprint(pendingHomeText);
+          }
+          const prevPendingNewChatSend = Boolean(
+            pendingSend
+            && pendingSend.scopeKey === prevScope
+            && prevScope.startsWith('draft:new:')
+            && (nowFn() - pendingSend.at) <= SEND_PENDING_WINDOW_MS
+          );
+          if (prevPendingNewChatSend || (inFlightNewChatSend && inFlightNewChatSend.prevScope === prevScope)) {
+            if (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope) {
+              pendingDraftPayload = null;
+              cancelDebounceTimer();
+            }
+          } else if (prevScope) {
+            flushPendingDraft({ editorEl: prevEditor, scopeKey: prevScope });
+          }
+          if (pendingSend && pendingSend.editorEl !== ed) {
+            cancelPendingSend();
+          }
+          recentUuidReturnToHome = null;
+          scopeVisitSeq += 1;
+          clearChipBindTimers();
+          clearPendingChipWaits();
+          detachActiveDraftObserver();
+          activeEditor = ed;
+          activeScopeKey = '';
+          lastKnownMessageCount = null;
+          scopePendingSince = nowFn();
+          clearScopeAlignmentTimers();
+        } else if (inFlightNewChatSend) {
+          checkInFlightNewChatSend(ed);
+        }
         remoteFetchSeq += 1;
         hideRecoveryBanner();
         recoverySettledScope = '';
         syncProjectSelectorObserver(ed || activeEditor);
         scheduleScopeAlignmentCheck();
-        if (inFlightNewChatSend) checkInFlightNewChatSend(ed);
         return activeScopeKey;
       }
       const wasScopePending = scopePending;
@@ -4106,7 +4416,9 @@
           return activeScopeKey;
         }
 
-        // Resolve any previously deferred inFlightNewChatSend when leaving its target UUID.
+        // Resolve any previously deferred inFlightNewChatSend when leaving its target UUID,
+        // and detect late host rollback from /c/<uuid> back to a populated .agy-home editor
+        // even after optimistic inFlightNewChatSend confirmation already cleared inFlightNewChatSend.
         let rolledBackDraftText = '';
         if (inFlightNewChatSend && prevScope === inFlightNewChatSend.targetUuid && nextScope !== prevScope) {
           const rec = inFlightNewChatSend;
@@ -4114,6 +4426,7 @@
             const liveHomeText = ed ? readEditorText(ed) : '';
             const isHostRollback = Boolean(
               liveHomeText.trim() !== ''
+              && !isProgrammaticResidue(liveHomeText)
               && (
                 nextScope === rec.prevScope
                 || (rec.submittedText && matchesFirstUserMessage(rec.submittedText, liveHomeText, false))
@@ -4132,6 +4445,13 @@
             if (!checkInFlightNewChatSend(prevEditor)) {
               cancelInFlightNewChatSend();
             }
+          }
+        }
+        if (!rolledBackDraftText && UUID_RE.test(prevScope) && nextScope.startsWith('draft:new:') && ed && !isProgrammaticSubmitNow()) {
+          const liveHomeText = readEditorText(ed);
+          if (liveHomeText.trim() !== '' && !isProgrammaticResidue(liveHomeText)) {
+            rolledBackDraftText = liveHomeText;
+            removeFirstTurnReconcile(prevScope);
           }
         }
 
@@ -4246,16 +4566,30 @@
         recoverySettledScope = '';
         activeScopeKey = nextScope;
         lastKnownMessageCount = nextMsgCount;
+        recentUuidReturnToHome = (
+          !rolledBackDraftText
+          && UUID_RE.test(prevScope)
+          && nextScope.startsWith('draft:new:')
+          && ed
+          && !isProgrammaticSubmitNow()
+        )
+          ? { scopeKey: nextScope, editorEl: ed, fromUuid: prevScope, at: nowFn() }
+          : null;
         syncProjectSelectorObserver(ed);
 
         if (isSameEditorProjectRetarget && ed) {
           attachActiveDraftObserver(activeScopeKey, ed);
         } else if (rolledBackDraftText && ed) {
+          lastSaveAt = null;
+          unmarkSubmittedFingerprint(rolledBackDraftText);
           attachActiveDraftObserver(activeScopeKey, ed);
           scheduleDraftSave(activeScopeKey, rolledBackDraftText);
         } else if (wasScopePending && ed && readEditorText(ed).trim() !== '' && !isProgrammaticResidue(readEditorText(ed))) {
+          const settledText = readEditorText(ed);
+          lastSaveAt = null;
+          unmarkSubmittedFingerprint(settledText);
           attachActiveDraftObserver(activeScopeKey, ed);
-          scheduleDraftSave(activeScopeKey, readEditorText(ed));
+          scheduleDraftSave(activeScopeKey, settledText);
         } else if (enabled && !clearAllInFlight && opts.checkRecovery !== false && ed) {
           void checkRecoveryForScope(activeScopeKey, ed);
         }
@@ -4273,8 +4607,31 @@
       }
       syncProjectSelectorObserver(ed);
       if (wasScopePending && ed && readEditorText(ed).trim() !== '' && !isProgrammaticResidue(readEditorText(ed))) {
+        const settledText = readEditorText(ed);
+        lastSaveAt = null;
+        unmarkSubmittedFingerprint(settledText);
         attachActiveDraftObserver(activeScopeKey, ed);
-        scheduleDraftSave(activeScopeKey, readEditorText(ed));
+        scheduleDraftSave(activeScopeKey, settledText);
+      } else if (
+        recentUuidReturnToHome
+        && recentUuidReturnToHome.scopeKey === activeScopeKey
+        && recentUuidReturnToHome.editorEl === ed
+      ) {
+        if ((nowFn() - recentUuidReturnToHome.at) > 4000) {
+          recentUuidReturnToHome = null;
+        } else if (ed && !isRestoring && !pendingSend && !isProgrammaticSubmitNow()) {
+          const lateRestoredText = readEditorText(ed);
+          if (lateRestoredText.trim() !== '' && !isProgrammaticResidue(lateRestoredText)) {
+            const fromUuid = recentUuidReturnToHome.fromUuid;
+            recentUuidReturnToHome = null;
+            if (fromUuid) removeFirstTurnReconcile(fromUuid);
+            lastSaveAt = null;
+            unmarkSubmittedFingerprint(lateRestoredText);
+            hideRecoveryBanner();
+            attachActiveDraftObserver(activeScopeKey, ed);
+            scheduleDraftSave(activeScopeKey, lateRestoredText);
+          }
+        }
       }
 
       // 同会话消息数增长且输入框变空 -> 判定为真实发送成功，自动清理草稿
@@ -4396,6 +4753,7 @@
           cancelInFlightNewChatSend();
           clearAllFirstTurnReconciles();
           recentlySubmittedFingerprints.clear();
+          recentUuidReturnToHome = null;
           restoredScopes.clear();
           voiceGuard = null;
           consentEpoch += 1;
@@ -4465,6 +4823,7 @@
       cancelInFlightNewChatSend();
       clearAllFirstTurnReconciles();
       recentlySubmittedFingerprints.clear();
+      recentUuidReturnToHome = null;
       remoteFetchSeq += 1;
       cancelDebounceTimer();
       cancelPendingSendTimer();
@@ -4525,6 +4884,7 @@
       cancelInFlightNewChatSend();
       clearAllFirstTurnReconciles();
       recentlySubmittedFingerprints.clear();
+      recentUuidReturnToHome = null;
       restoredScopes.clear();
       remoteFetchSeq += 1;
       activeEditor = null;
