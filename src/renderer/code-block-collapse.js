@@ -16,6 +16,7 @@
   const CODE_COLLAPSE_BAR_ATTR = 'data-ag-code-collapse-bar';
   const CODE_COLLAPSE_ENHANCED_ATTR = 'data-ag-code-collapse-enhanced';
   const CODE_COLLAPSE_STATE_ATTR = 'data-ag-code-collapsed';
+  const CODE_COLLAPSE_TARGET_ATTR = 'data-ag-code-collapse-target';
   const CODE_COLLAPSE_PLAIN_ATTR = 'data-ag-code-plain';
   const CODE_COLLAPSE_USER_ATTR = 'data-ag-code-user-state';
   const CODE_COLLAPSE_LINES_ATTR = 'data-ag-code-lines';
@@ -193,6 +194,193 @@
     return /(?:^|\s)code-line(?:\s|$)/.test(String(node.className || ''));
   }
 
+  function hasCodeBlockClass(node) {
+    if (!node) return false;
+    if (node.classList && typeof node.classList.contains === 'function') {
+      return node.classList.contains('code-block');
+    }
+    return /(?:^|\s)code-block(?:\s|$)/.test(String(node.className || ''));
+  }
+
+  function isPreTag(node) {
+    return Boolean(node && String(node.tagName || '').toUpperCase() === 'PRE');
+  }
+
+  /**
+   * 仅在当前 <pre> 直属子树内查找 .code-block（遇到嵌套 <pre> 立即剪枝，命中 .code-block 后不再深入万行 .code-line），
+   * 既保持 O(1) 热路径速度，又彻底杜绝外层 <pre> 越界接管嵌套子 <pre> 的 .code-block。
+   */
+  function getOwnCodeBlocks(preEl) {
+    if (!preEl) return [];
+    const out = [];
+    const walk = (node, depth) => {
+      if (!node || depth > 16) return;
+      const children = node.children || [];
+      for (let i = 0; i < children.length; i += 1) {
+        const ch = children[i];
+        if (!ch || !isElementLike(ch)) continue;
+        if (isPreTag(ch)) continue;
+        if (hasCodeBlockClass(ch)) {
+          out.push(ch);
+          continue;
+        }
+        walk(ch, depth + 1);
+      }
+    };
+    walk(preEl, 0);
+    return out;
+  }
+
+  function findOwnCodeElement(preEl) {
+    if (!preEl) return null;
+    let found = null;
+    const walk = (node, depth) => {
+      if (!node || found || depth > 12) return;
+      const children = node.children || [];
+      for (let i = 0; i < children.length; i += 1) {
+        const ch = children[i];
+        if (!ch || !isElementLike(ch)) continue;
+        if (isPreTag(ch)) continue;
+        if (String(ch.tagName || '').toUpperCase() === 'CODE') {
+          found = ch;
+          return;
+        }
+        walk(ch, depth + 1);
+      }
+    };
+    walk(preEl, 0);
+    return found;
+  }
+
+  function isPureCodeLineBlock(node) {
+    if (!hasCodeBlockClass(node)) return false;
+    const ch = node && node.children;
+    return Boolean(ch && ch.length > 0 && hasCodeLineClass(ch[0]) && hasCodeLineClass(ch[ch.length - 1]));
+  }
+
+  function hasAnyNestedPreElement(preEl) {
+    if (!preEl) return false;
+    const chLen = typeof preEl.childElementCount === 'number'
+      ? preEl.childElementCount
+      : (preEl.children ? preEl.children.length : 0);
+    if (chLen === 0) return false;
+    if (typeof preEl.querySelector === 'function') {
+      try {
+        const hit = preEl.querySelector('pre');
+        return Boolean(hit && hit !== preEl);
+      } catch { }
+    }
+    let found = false;
+    const walk = (node, depth) => {
+      if (!node || found || depth > 24) return;
+      const children = node.children || [];
+      for (let i = 0; i < children.length; i += 1) {
+        const ch = children[i];
+        if (!ch || !isElementLike(ch)) continue;
+        if (isPreTag(ch)) {
+          found = true;
+          return;
+        }
+        if (isPureCodeLineBlock(ch)) continue;
+        walk(ch, depth + 1);
+      }
+    };
+    walk(preEl, 0);
+    return found;
+  }
+
+  /**
+   * O(1) 快速检测 <pre> 内部是否嵌套非排除区的子 <pre>：
+   * 浅层递归并在原生 .code-block（首尾皆为 .code-line）处直接剪枝，避免在万行代码块上遍历全部 .code-line；
+   * 仅当触发超深 DOM（depth > 24）时回退至 querySelectorAll('pre')。
+   */
+  function hasNestedPre(preEl) {
+    if (!preEl) return false;
+    let found = false;
+    let hitDepthCap = false;
+    const walk = (node, depth) => {
+      if (!node || found) return;
+      if (depth > 24) {
+        hitDepthCap = true;
+        return;
+      }
+      const children = node.children || [];
+      for (let i = 0; i < children.length; i += 1) {
+        const ch = children[i];
+        if (!ch || !isElementLike(ch)) continue;
+        if (isPreTag(ch)) {
+          if (!isExcludedNode(ch)) {
+            found = true;
+            return;
+          }
+          continue;
+        }
+        if (isPureCodeLineBlock(ch)) continue;
+        walk(ch, depth + 1);
+      }
+    };
+    walk(preEl, 0);
+    if (found) return true;
+    if (hitDepthCap && typeof preEl.querySelectorAll === 'function') {
+      try {
+        const nestedPres = preEl.querySelectorAll('pre');
+        for (let i = 0; i < nestedPres.length; i += 1) {
+          const childPre = nestedPres[i];
+          if (childPre && childPre !== preEl && !isExcludedNode(childPre)) {
+            return true;
+          }
+        }
+      } catch { }
+    }
+    return false;
+  }
+
+  function extractOwnPlainText(rootEl) {
+    if (!rootEl) return '';
+    if (!hasAnyNestedPreElement(rootEl)) {
+      return String(rootEl.textContent || '');
+    }
+    let buf = '';
+    const walk = (node, depth) => {
+      if (!node || depth > 32) return;
+      const list = node.childNodes || node.children || [];
+      for (let i = 0; i < list.length; i += 1) {
+        const ch = list[i];
+        if (!ch) continue;
+        if (ch.nodeType === 3) {
+          buf += String(ch.nodeValue ?? ch.textContent ?? '');
+          continue;
+        }
+        if (isElementLike(ch)) {
+          if (isPreTag(ch)) continue;
+          if (ch.childNodes && ch.childNodes.length > 0) {
+            walk(ch, depth + 1);
+          } else if (ch.children && ch.children.length > 0) {
+            walk(ch, depth + 1);
+          } else {
+            buf += String(ch.textContent || '');
+          }
+        }
+      }
+    };
+    walk(rootEl, 0);
+    return buf;
+  }
+
+  function syncOwnCodeBlockTargets(preEl, targetState) {
+    const blocks = getOwnCodeBlocks(preEl);
+    for (let i = 0; i < blocks.length; i += 1) {
+      const cb = blocks[i];
+      if (!cb) continue;
+      if (targetState === null || targetState === undefined) {
+        if (typeof cb.removeAttribute === 'function') cb.removeAttribute(CODE_COLLAPSE_TARGET_ATTR);
+      } else if (typeof cb.setAttribute === 'function') {
+        cb.setAttribute(CODE_COLLAPSE_TARGET_ATTR, targetState);
+      }
+    }
+    return blocks.length > 0;
+  }
+
   /**
    * 零数组分配统计文本有效行数（忽略末尾单个 \n 或 \r\n），专为上万行大代码块设计。
    */
@@ -215,39 +403,75 @@
   }
 
   function getCodeLineNodes(preEl) {
-    if (!preEl || typeof preEl.querySelectorAll !== 'function') return [];
-    const lines = preEl.querySelectorAll('.code-line');
-    return lines && lines.length > 0 ? Array.from(lines) : [];
+    if (!preEl) return [];
+    const ownBlocks = getOwnCodeBlocks(preEl);
+    if (ownBlocks.length > 0) {
+      const out = [];
+      for (let b = 0; b < ownBlocks.length; b += 1) {
+        const cb = ownBlocks[b];
+        const ch = cb && cb.children;
+        if (ch && ch.length > 0 && hasCodeLineClass(ch[0]) && hasCodeLineClass(ch[ch.length - 1])) {
+          for (let i = 0; i < ch.length; i += 1) out.push(ch[i]);
+        } else if (cb && typeof cb.querySelectorAll === 'function') {
+          const innerLines = cb.querySelectorAll('.code-line');
+          for (let i = 0; i < innerLines.length; i += 1) out.push(innerLines[i]);
+        }
+      }
+      if (out.length > 0) return out;
+    }
+    // 回退扫描直属 .code-line，遇到嵌套 <pre> 立即剪枝
+    const out = [];
+    const walk = (node, depth) => {
+      if (!node || depth > 20) return;
+      const children = node.children || [];
+      for (let i = 0; i < children.length; i += 1) {
+        const ch = children[i];
+        if (!ch || !isElementLike(ch)) continue;
+        if (isPreTag(ch)) continue;
+        if (hasCodeLineClass(ch)) {
+          out.push(ch);
+          continue;
+        }
+        walk(ch, depth + 1);
+      }
+    };
+    walk(preEl, 0);
+    return out;
   }
 
   /**
    * 统计 <pre> 代码块的有效行数（热路径绝不触发布局测量）：
-   * 1. 优先 O(1) 读取 Antigravity 原生 .code-block 直接子节点数或 .code-line 数量；
-   * 2. 回退至标准 <pre><code> 的零分配换行计数与 WeakMap 文本引用缓存。
+   * 1. 优先 O(1) 读取直属 Antigravity 原生 .code-block 直接子节点数（遇嵌套 <pre> 剪枝隔离）；
+   * 2. 回退至直属 .code-line 或标准 <pre><code> 的零分配换行计数与 WeakMap 文本引用缓存。
    */
   function countCodeLines(preEl) {
     if (!preEl) return 0;
-    if (typeof preEl.querySelector === 'function') {
-      const codeBlock = preEl.querySelector('.code-block');
-      if (codeBlock && codeBlock.children && codeBlock.children.length > 0) {
-        const ch = codeBlock.children;
-        const len = ch.length;
-        if (hasCodeLineClass(ch[0]) && hasCodeLineClass(ch[len - 1])) {
-          lineCountCache.set(preEl, { kind: 'nodes', ref: codeBlock, len, lines: len });
-          return len;
+    const ownBlocks = getOwnCodeBlocks(preEl);
+    if (ownBlocks.length > 0) {
+      let fastTotal = 0;
+      let allFast = true;
+      for (let b = 0; b < ownBlocks.length; b += 1) {
+        const ch = ownBlocks[b] && ownBlocks[b].children;
+        if (ch && ch.length > 0 && hasCodeLineClass(ch[0]) && hasCodeLineClass(ch[ch.length - 1])) {
+          fastTotal += ch.length;
+        } else {
+          allFast = false;
+          break;
         }
       }
-      if (typeof preEl.querySelectorAll === 'function') {
-        const lineNodes = preEl.querySelectorAll('.code-line');
-        if (lineNodes && lineNodes.length > 0) {
-          const len = lineNodes.length;
-          lineCountCache.set(preEl, { kind: 'qsa', len, lines: len });
-          return len;
-        }
+      if (allFast && fastTotal > 0) {
+        lineCountCache.set(preEl, { kind: 'nodes', ref: ownBlocks[0], len: fastTotal, lines: fastTotal });
+        return fastTotal;
       }
     }
-    const codeEl = typeof preEl.querySelector === 'function' ? preEl.querySelector('code') : null;
-    const text = String((codeEl ? codeEl.textContent : preEl.textContent) || '');
+    const ownLineNodes = getCodeLineNodes(preEl);
+    if (ownLineNodes.length > 0) {
+      const len = ownLineNodes.length;
+      lineCountCache.set(preEl, { kind: 'qsa', len, lines: len });
+      return len;
+    }
+    const codeEl = findOwnCodeElement(preEl);
+    const text = codeEl ? extractOwnPlainText(codeEl) : extractOwnPlainText(preEl);
     if (!text) return 0;
     const cached = lineCountCache.get(preEl);
     if (cached && cached.kind === 'text' && cached.textRef === text) {
@@ -290,8 +514,8 @@
     if (lineNodes.length > 0) {
       return lineNodes.map(extractLineNodeText).join('\n');
     }
-    const codeEl = typeof preEl.querySelector === 'function' ? preEl.querySelector('code') : null;
-    return String((codeEl ? codeEl.textContent : preEl.textContent) || '');
+    const codeEl = findOwnCodeElement(preEl);
+    return codeEl ? extractOwnPlainText(codeEl) : extractOwnPlainText(preEl);
   }
 
   function isElementLike(node) {
@@ -343,7 +567,11 @@
 
   function shouldSkipPre(preEl) {
     if (!preEl || !preEl.parentNode) return true;
-    return isExcludedNode(preEl);
+    if (isExcludedNode(preEl)) return true;
+    // 跳过包含嵌套子 <pre> 的外层复合容器（如四反引号 Markdown 内嵌 <details> 与多个子代码块），
+    // 由内部各独立子代码块各自折叠，避免外层错误累加子块行数、多挂假折叠条或与内层形成 AND 门锁死。
+    if (hasNestedPre(preEl)) return true;
+    return false;
   }
 
   function narrowToMessageContainerWithoutComposer(container) {
@@ -413,7 +641,7 @@
     const existing = doc.getElementById(CODE_COLLAPSE_STYLE_ID);
     const maxHeightRem = Math.max(4, Number(previewLines || DEFAULT_PREVIEW_LINES) * 1.45);
     const cssText = `
-      pre[${CODE_COLLAPSE_STATE_ATTR}="true"] .code-block {
+      pre[${CODE_COLLAPSE_STATE_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}="true"] {
         max-height: ${maxHeightRem.toFixed(2)}rem !important;
         overflow-y: hidden !important;
         position: relative !important;
@@ -763,6 +991,7 @@
           preEl.removeAttribute(CODE_COLLAPSE_USER_ATTR);
           preEl.removeAttribute(CODE_COLLAPSE_LINES_ATTR);
         }
+        syncOwnCodeBlockTargets(preEl, null);
         try { preFingerprintMap.delete(preEl); } catch { }
       } finally {
         isMutatingOwnDom = false;
@@ -798,8 +1027,10 @@
             const applyToggle = () => {
               isMutatingOwnDom = true;
               try {
-                preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, nextCollapsed ? 'true' : 'false');
+                const nextStateStr = nextCollapsed ? 'true' : 'false';
+                preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, nextStateStr);
                 preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, nextCollapsed ? 'collapsed' : 'expanded');
+                syncOwnCodeBlockTargets(preEl, nextStateStr);
                 updateBarView(preEl, bar, countCodeLines(preEl));
               } finally {
                 isMutatingOwnDom = false;
@@ -846,16 +1077,9 @@
         }
 
         const userState = preRead ? preRead.userState : preEl.getAttribute(CODE_COLLAPSE_USER_ATTR);
-        if (userState === 'expanded') {
-          preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'false');
-        } else if (userState === 'collapsed') {
-          preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
-        } else {
-          preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
-        }
-        const hasInnerCodeBlock = preRead
-          ? preRead.hasInnerCodeBlock
-          : Boolean(typeof preEl.querySelector === 'function' && preEl.querySelector('.code-block'));
+        const collapsedStateStr = userState === 'expanded' ? 'false' : 'true';
+        preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, collapsedStateStr);
+        const hasInnerCodeBlock = syncOwnCodeBlockTargets(preEl, collapsedStateStr);
         if (hasInnerCodeBlock) {
           preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
         } else {
@@ -877,7 +1101,8 @@
         return { op: 'prune', preEl, enhanced: false };
       }
       if (shouldSkipPre(preEl)) {
-        return barMap.has(preEl)
+        const wasEnhanced = barMap.has(preEl) || preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) === 'true';
+        return wasEnhanced
           ? { op: 'detach', preEl, bar: findExistingBar(preEl), enhanced: false }
           : { op: 'noop', preEl, enhanced: false };
       }
@@ -886,6 +1111,12 @@
       const alreadyEnhanced = preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) === 'true';
       const existingBar = findExistingBar(preEl);
       const shouldCollapse = lines > prefs.thresholdLines;
+      const ownBlocks = shouldCollapse ? getOwnCodeBlocks(preEl) : [];
+      const expectedTargetState = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'false' ? 'false' : 'true';
+      const targetsSynced = !shouldCollapse || ownBlocks.length === 0 || ownBlocks.every(
+        (cb) => cb && typeof cb.getAttribute === 'function' && cb.getAttribute(CODE_COLLAPSE_TARGET_ATTR) === expectedTargetState
+      );
+      const plainSynced = !shouldCollapse || (ownBlocks.length === 0) === (preEl.getAttribute(CODE_COLLAPSE_PLAIN_ATTR) === 'true');
       if (
         !forceUpdate
         && prevFp
@@ -893,7 +1124,7 @@
         && prevFp.threshold === prefs.thresholdLines
         && prevFp.preview === prefs.previewLines
         && prevFp.lang === currentLang
-        && (shouldCollapse ? alreadyEnhanced && Boolean(existingBar) : !alreadyEnhanced)
+        && (shouldCollapse ? alreadyEnhanced && Boolean(existingBar) && targetsSynced && plainSynced : !alreadyEnhanced)
       ) {
         return { op: 'noop', preEl, enhanced: shouldCollapse };
       }
@@ -911,7 +1142,7 @@
           nextFp,
           bar: existingBar,
           userState: preEl.getAttribute(CODE_COLLAPSE_USER_ATTR),
-          hasInnerCodeBlock: Boolean(typeof preEl.querySelector === 'function' && preEl.querySelector('.code-block')),
+          hasInnerCodeBlock: ownBlocks.length > 0,
           enhanced: true
         };
       }
@@ -1054,21 +1285,25 @@
       scanTimer = setTimeout(flushScheduledScan, delayMs);
     }
 
+    function collectAncestorPres(node) {
+      let found = false;
+      let cur = isElementLike(node) ? node : (node && node.parentNode);
+      let guard = 0;
+      while (cur && guard < 64) {
+        if (isElementLike(cur) && isPreTag(cur) && !isExcludedNode(cur)) {
+          dirtyPres.add(cur);
+          found = true;
+        }
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      return found;
+    }
+
     function collectPreFromNode(node) {
       if (!isElementLike(node)) return false;
       if (isFastPluginOwnNode(node) || isExcludedNode(node)) return false;
-      let found = false;
-      if (String(node.tagName || '').toUpperCase() === 'PRE') {
-        dirtyPres.add(node);
-        found = true;
-      }
-      if (typeof node.closest === 'function') {
-        const ancestorPre = node.closest('pre');
-        if (ancestorPre && !isExcludedNode(ancestorPre)) {
-          dirtyPres.add(ancestorPre);
-          found = true;
-        }
-      }
+      let found = collectAncestorPres(node);
       const hasChildren = (typeof node.childElementCount === 'number' ? node.childElementCount > 0 : (node.children && node.children.length > 0));
       if (hasChildren && typeof node.querySelectorAll === 'function') {
         const nested = node.querySelectorAll('pre');
@@ -1125,11 +1360,7 @@
           if (!target || isFastPluginOwnNode(target) || isExcludedNode(target)) continue;
 
           if (m.type === 'characterData') {
-            const parentPre = target.parentNode && typeof target.parentNode.closest === 'function'
-              ? target.parentNode.closest('pre')
-              : null;
-            if (parentPre && !isExcludedNode(parentPre)) {
-              dirtyPres.add(parentPre);
+            if (collectAncestorPres(target)) {
               relevant = true;
               hasStreamCharEdit = true;
             }
@@ -1163,13 +1394,9 @@
             for (let j = 0; j < added.length; j += 1) {
               if (collectPreFromNode(added[j])) hitPre = true;
             }
-            if (!hitPre && target.nodeType === 1 && typeof target.closest === 'function') {
-              const ancPre = target.closest('pre');
-              if (ancPre && !isExcludedNode(ancPre)) {
-                dirtyPres.add(ancPre);
-                hitPre = true;
-                hasStreamCharEdit = true;
-              }
+            if (collectAncestorPres(target)) {
+              hitPre = true;
+              if (added.length === 0) hasStreamCharEdit = true;
             }
             if (hitPre) relevant = true;
           }
@@ -1329,6 +1556,7 @@
     CODE_COLLAPSE_BAR_ATTR,
     CODE_COLLAPSE_ENHANCED_ATTR,
     CODE_COLLAPSE_STATE_ATTR,
+    CODE_COLLAPSE_TARGET_ATTR,
     CODE_COLLAPSE_USER_ATTR,
     CODE_COLLAPSE_STORAGE_KEY,
     DEFAULT_THRESHOLD_LINES,
@@ -1339,6 +1567,7 @@
     countNewlinesFast,
     countCodeLines,
     extractCodeText,
+    hasNestedPre,
     shouldSkipPre,
     findScrollContainer,
     anchorViewportOnCollapse,
