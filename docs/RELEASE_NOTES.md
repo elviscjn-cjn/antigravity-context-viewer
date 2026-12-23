@@ -1,52 +1,56 @@
-# v1.1.13
+# v1.1.14
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.13_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.13_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.13_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.13.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.14_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.14_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.14_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.14.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **恢复顶栏精简/完整切换键正圆悬浮圈、胶囊提示与物理按压反馈**. 将 `#ag-overview-mode-toggle-btn` 统一为 `28x28` 正圆 (`border-radius: 9999px`), 常态透明无常驻蓝底, 悬浮态呈现与右侧原生按钮一致的中性深浅圆底圈, 点按通过 `:active` 与 `[data-pressing="true"]` 双路径呈现 `scale(0.88)` 下沉与加深反馈, 并补齐顶层居中圆角深碳胶囊提示 (`#ag-overview-mode-toggle-tooltip`) 与 `.panel-mode-switch-btn` / `.ag-ctb-full` / `.ag-cp-hdr-switch-btn` 的物理按压反馈.
-- **合入社区 PR #508 (Responses 终态事件及时收尾下游 SSE)**. 在 `lib/custom-generation.js` 中对 `m.protocol === 'responses'` 协议分支处理完 `response.completed` 与 `response.incomplete` 输出及 usage 后立即跳出上游 SSE 等待循环, 避免上游保持连接导致请求尾段卡顿, 同时保留外层 `finally` 资源清理与 Chat Completions 尾部 usage 读取行为.
-- **README 贡献者时间轴升级为五段式大字号横向滑动画卷**. 新增 `docs/assets/contributors-timeline-s1` 至 `s5` 深浅双色 `920x500` 分段长卷与单行五列防压缩横向滚动表, 在 GitHub 890px 正文宽度下维持 44px 头像与大字号清晰排版, 收录全部 43 位外部贡献者与 101 笔已采纳 PR.
-- **README 5,000 Star 推球攀登图接入自动实时同步**. 新增 `scripts/generate-star-climb-svg.mjs` 动态几何生成器与 `.github/workflows/sync-star-climb-svg.yml` 定时及 `watch: started` 同步工作流, 将实时 Star 数值、进度百分比、剩余差额与推球位置发布至独立 `live-assets` 分支并在三份 README 挂载动态徽章.
+- **收窄左上角顶栏三态深浅切换胶囊至 `56x21px`, 完整收束在左侧边栏 256px 边界内**. 在 `src/renderer/theme-tri-switch.js` 中将轨道与滑块几何参数收敛为 `TRACK_W=296`、`TRACK_H=112`、`THUMB_W=88`、`THUMB_H=96`、`TRAVEL_PX=192`、`CANVAS_CSS=68` 与 `ZOOM=0.19`, 整体尺寸由 `82x26px` 缩减至 `56x21px` (宽度收窄 31.7%). 同步调整 `.stop-hints` 内边距为 `0 4px`、图标尺寸为 `38px` 与 `.anchor` 偏移 `top: 8px; left: 8px`, 使左/中/右三档滑块中心 (`52 / 148 / 244`) 与底层三等分提示格中心同心重合, 并保持弯月/显示器/太阳粒子点阵在 `68px` 画布内完整展示.
+- **收敛顶栏挂载外边距并补齐边界回归校验**. 在 `src/renderer/main.js` 的 `ensureMenuBarThemeSwitch()` 中将 `menuBarThemeSwitch.host.style.marginLeft` 由 `4px` 调整为 `0px`, 直接复用宿主顶部工具栏 `flex gap-1` 原生 4px 间距, 使 `#ag-theme-tri-switch-host` 在 `right = 182px` 搜索键后落位 `left = 186px`、`right = 242px`, 较 `256px` 侧栏边界内留 14px 余量且内收于下方 `248px` 侧栏按钮右缘, 不再侵入右侧主会话界面. 同步新增 `tests/meter-theme-tri-switch-compact-bounds.test.js` 覆盖几何对称、点阵边界及真实 Chromium 顶栏坐标与三档交互验证.
 
 ### 致谢
 
-- 感谢 @buyaoqifiyiyi 贡献社区 PR #508, 以及所有在 101 笔已采纳 PR 中参与共建的外部贡献者.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1113-en">
+<details id="v1114-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.13_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.13_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.13_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.13.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.14_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.14_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.14_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.14.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Restored Topbar Compact/Full Toggle Circular Hover Ring, Pill Tooltip & Physical Press Feedback**. Standardized `#ag-overview-mode-toggle-btn` to a `28x28` circle (`border-radius: 9999px`) with a transparent resting background, neutral light/dark hover ring matching native topbar buttons, dual `:active` + `[data-pressing="true"]` `scale(0.88)` press depression, and a body-mounted pill tooltip (`#ag-overview-mode-toggle-tooltip`), alongside matching press feedback on `.panel-mode-switch-btn`, `.ag-ctb-full`, and `.ag-cp-hdr-switch-btn`.
-- **Merged Community PR #508 (Finish Responses SSE Streams on Terminal Events)**. Updated `lib/custom-generation.js` so `m.protocol === 'responses'` exits the upstream SSE loop immediately after handling `response.completed` / `response.incomplete` outputs and usage instead of waiting for upstream EOF, preserving `finally` cleanup and Chat Completions trailing usage reads.
-- **Upgraded README Contributors Timeline to a 5-Segment Large-Font Horizontal Scroll Strip**. Generated 5 dark/light `920x500` timeline panels (`contributors-timeline-s1`..`s5`) inside a 5-column non-shrinking horizontal table in README files, covering all 43 external contributors and 101 merged PRs with 44px avatars and crisp readable labels at GitHub's 890px column width.
-- **Wired Auto-Synced Live GitHub Star Climb SVGs**. Added `scripts/generate-star-climb-svg.mjs` and `.github/workflows/sync-star-climb-svg.yml` (`watch: started`, 30-minute schedule, and manual dispatch) publishing live star counts, completion percentages, remaining stars, and uphill boulder coordinates to the orphan `live-assets` branch with a live star badge in README files.
+- **Compacted Topbar Tri-State Theme Switch Capsule to `56x21px` Inside the 256px Sidebar Boundary**. Updated `src/renderer/theme-tri-switch.js` geometry constants to `TRACK_W=296`, `TRACK_H=112`, `THUMB_W=88`, `THUMB_H=96`, `TRAVEL_PX=192`, `CANVAS_CSS=68`, and `ZOOM=0.19`, reducing the rendered pill from `82x26px` to `56x21px` (31.7% narrower). Adjusted `.stop-hints` padding to `0 4px`, hint icons to `38px`, and `.anchor` inset to `top: 8px; left: 8px` so the three thumb centers (`52 / 148 / 244`) align concentrically with the three hint cells while keeping moon, monitor, and sun dot-matrix particles unclipped inside the `68px` canvas.
+- **Aligned Host Topbar Margin and Added Boundary Regression Coverage**. Set `menuBarThemeSwitch.host.style.marginLeft = '0px'` in `ensureMenuBarThemeSwitch()` (`src/renderer/main.js`) to reuse the native `4px` flex gap after the search button (`right = 182px`), positioning `#ag-theme-tri-switch-host` at `left = 186px`, `right = 242px` — 14px inside the `256px` left sidebar divider and 6px inside the `248px` sidebar button edge without encroaching on the main chat pane. Added `tests/meter-theme-tri-switch-compact-bounds.test.js` covering geometry symmetry, dot-matrix bounds, and headless Chromium layout/click/drag checks.
 
 ### Credits
 
-- Thanks to @buyaoqifiyiyi for contributing PR #508, and to all 43 external contributors across 101 merged PRs.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.14 - 2026-12-24
+
+### 简体中文
+- 将左上角顶栏三态深浅切换胶囊 (`#ag-theme-tri-switch-host`) 由 `82x26px` 收窄为 `56x21px` (`TRACK_W=296`, `TRACK_H=112`, `THUMB_W=88`, `THUMB_H=96`, `TRAVEL_PX=192`, `CANVAS_CSS=68`, `ZOOM=0.19`), 调整 `.stop-hints` 内边距 `0 4px` 与 `.anchor` 偏移 `8px` 实现三档中心 (`52 / 148 / 244`) 同心对齐.
+- 在 `src/renderer/main.js` 将挂载 `marginLeft` 收敛为 `0px` 直接复用宿主 `gap-1`, 使胶囊右缘稳停在 `242px` (位于 `256px` 左侧边栏分界线以内 14px), 并新增 `tests/meter-theme-tri-switch-compact-bounds.test.js` 回归校验.
+
+### English
+- Compacted the topbar tri-state theme switch capsule (`#ag-theme-tri-switch-host`) from `82x26px` to `56x21px` (`TRACK_W=296`, `TRACK_H=112`, `THUMB_W=88`, `THUMB_H=96`, `TRAVEL_PX=192`, `CANVAS_CSS=68`, `ZOOM=0.19`) with `0 4px` stop-hint padding and `8px` anchor offsets for concentric three-stop alignment (`52 / 148 / 244`).
+- Changed `marginLeft` to `0px` in `ensureMenuBarThemeSwitch()` (`src/renderer/main.js`) so the capsule rests at `left=186px`, `right=242px` inside the `256px` left sidebar divider, and added `tests/meter-theme-tri-switch-compact-bounds.test.js`.
 
 ## v1.1.13 - 2026-12-24
 

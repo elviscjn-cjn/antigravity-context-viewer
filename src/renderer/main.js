@@ -54552,7 +54552,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       menuBarThemeSwitch.host.style.appRegion = 'no-drag';
       menuBarThemeSwitch.host.style.pointerEvents = 'auto';
       menuBarThemeSwitch.host.style.flexShrink = '0';
-      menuBarThemeSwitch.host.style.marginLeft = '4px';
+      menuBarThemeSwitch.host.style.marginLeft = '0px';
     }
     row.appendChild(menuBarThemeSwitch.host);
     return menuBarThemeSwitch;

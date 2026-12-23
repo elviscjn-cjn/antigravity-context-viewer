@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.13 (2026-12-24)</b> · 恢复顶栏精简/完整切换键正圆中性悬浮底圈、原生深碳胶囊提示与 scale(0.88) 物理按压反馈, 合入社区 PR #508 在 Responses 终态事件后及时结束下游 SSE 流, 并将 README 贡献者时间轴升级为五段式大字号横向滑动画卷及自动同步实时 Star 推球图 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.14 (2026-12-24)</b> · 将左上角顶栏三态深浅切换胶囊由 82x26px 收窄为 56x21px（复用宿主 4px 间距、三档滑块与底层图标同心重合）, 稳妥收束在 256px 左侧边栏分界线内不越界侵入右侧主会话界面 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
