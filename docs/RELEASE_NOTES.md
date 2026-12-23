@@ -12,7 +12,7 @@
 
 ### 主要更新
 
-- **彻底根治左侧栏「社区讨论」与「上下文汇总」偶发漏挂与延迟挂载问题**. 在 `src/renderer/main.js` 新增 O(1) 零回流侧栏在位巡检函数 `ensureSidebarCustomNavEntriesMounted()`, 并在 `flushHostDomMutationCheck()` 的快速分支与精简模式 (`displayMode === 'compact'`) 主分支统一接入, 按钮在位时零 DOM 查询与零回流直接短路返回.
+- **修复左侧栏「社区讨论」与「上下文汇总」偶发漏挂与延迟挂载问题**. 在 `src/renderer/main.js` 新增 O(1) 零回流侧栏在位巡检函数 `ensureSidebarCustomNavEntriesMounted()`, 并在 `flushHostDomMutationCheck()` 的快速分支与精简模式 (`displayMode === 'compact'`) 主分支统一接入, 按钮在位时零 DOM 查询与零回流直接短路返回.
 - **补齐精简模式预设与语言切换兜底挂载**. 将 `applyActiveModePresets()` 与语言切换链路改为调用 `syncCommunityLounge()` 并在未实例化时通过 `syncInsightsAndOrchestratorViews()` 自动兜底, 消除 `Ctrl+R` 刷新后长时间等待后台账本轮询才挂载按钮的延迟.
 - **加固文档级冷启动引导观察器与整棵侧栏替换自愈**. 在 `src/renderer/community-lounge.js` 与 `src/renderer/insights-and-views.js` 的 `resolveSidebarContainer()` 优先锁定外层 `.bg-sidebar` / `[data-testid="left-sidebar"]` / `<aside>` 容器, 首帧无锚点返回前即挂载文档级轻量引导观察器 (`bodyAnchorObserver` / `sidebarBootOrDetachObserver`), 并为 `insights` 开启 `subtree: true` 与 `rAF + 50ms` 失焦兜底调度, 按钮在位期间两次布尔判断 O(1) 短路零风暴, `destroy()` 干净释放全部句柄.
 - **新增四场景真浏览器自愈回归测试**. 新增 `tests/meter-v119-sidebar-community-mount-selfheal.test.js` 并注册至 `scripts/run-tests.js`, 全真覆盖 `Ctrl+R` 延迟水合、原生插件 `#sidebar-plugin-nav-items` 二次 reconcile 抹除、整棵 `.bg-sidebar` 卸载替换与 200 次高频对话流零重入校验.
@@ -49,7 +49,7 @@
 ## v1.1.9 - 2026-12-23
 
 ### 简体中文
-- 彻底根治左侧栏「社区讨论」(`#ag-sidebar-community-btn`) 与「上下文汇总」(`#ag-sidebar-insights-btn`) 在 `Ctrl+R` 刷新、精简模式 (`displayMode === 'compact'`)、原生插件 `#sidebar-plugin-nav-items` 二次 reconcile 及整棵 `.bg-sidebar` 容器替换时的偶发漏挂与延迟挂载问题. 新增 O(1) 零回流 `ensureSidebarCustomNavEntriesMounted()` 巡检、文档级冷启动/整栏替换引导观察器、`subtree: true` 监测及四场景真浏览器自愈回归测试 `tests/meter-v119-sidebar-community-mount-selfheal.test.js`.
+- 修复左侧栏「社区讨论」(`#ag-sidebar-community-btn`) 与「上下文汇总」(`#ag-sidebar-insights-btn`) 在 `Ctrl+R` 刷新、精简模式 (`displayMode === 'compact'`)、原生插件 `#sidebar-plugin-nav-items` 二次 reconcile 及整棵 `.bg-sidebar` 容器替换时的偶发漏挂与延迟挂载问题. 新增 O(1) 零回流 `ensureSidebarCustomNavEntriesMounted()` 巡检、文档级冷启动/整栏替换引导观察器、`subtree: true` 监测及四场景真浏览器自愈回归测试 `tests/meter-v119-sidebar-community-mount-selfheal.test.js`.
 
 ### English
 - Eliminated intermittent missing or delayed left sidebar mounts for Community Hub (`#ag-sidebar-community-btn`) and Context Summary (`#ag-sidebar-insights-btn`) across `Ctrl+R` reloads, Compact Mode, native `#sidebar-plugin-nav-items` reconcile passes, and full `.bg-sidebar` DOM replacements. Added O(1) zero-reflow `ensureSidebarCustomNavEntriesMounted()` checks, document-level boot/detach observers, `subtree: true` sidebar observation, and the 4-scenario real-browser test `tests/meter-v119-sidebar-community-mount-selfheal.test.js`.
