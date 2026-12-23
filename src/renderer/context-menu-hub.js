@@ -1656,6 +1656,7 @@
     let currentTheme = options.theme === 'light' ? 'light' : 'dark';
     let started = false;
     let menuHost = null;
+    let cachedMenuCssText = '';
     let activeMenuEl = null;
     let activeSubmenuEl = null;
     let activeMenuIndex = -1;
@@ -1674,6 +1675,36 @@
     let closeListenersBound = false;
     let unsubNativeMenuAction = null;
     const bypassHtmlGuardMap = new WeakMap();
+    // 左侧栏参考按钮与容器采样样式短时缓存（2 秒或主题变化失效），避免反复调用 6 次 getComputedStyle
+    const RESCUE_STYLE_CACHE_TTL_MS = 2000;
+    let rescueStyleCacheRev = 1;
+    let excludedNavRefCache = new WeakMap();
+    let panelBarRowPadCache = { container: null, navContainer: null, refBtn: null, sig: '', ts: 0, value: '' };
+    let rescueNavStyleCache = { refBtn: null, theme: '', sig: '', ts: 0, snap: null };
+    let lastAppliedRescueSig = '';
+
+    function readZeroReflowMenuThemeSig() {
+      const de = doc?.documentElement;
+      const body = doc?.body;
+      const meter = doc?.getElementById?.('ag-context-meter');
+      return [
+        getThemeNow(),
+        meter?.getAttribute?.('data-panel-tone') || '',
+        meter?.getAttribute?.('data-theme') || '',
+        de?.getAttribute?.('data-theme') || '',
+        de?.className || '',
+        body?.getAttribute?.('data-theme') || '',
+        body?.className || ''
+      ].join('|');
+    }
+
+    function invalidateRescueStyleCaches() {
+      rescueStyleCacheRev += 1;
+      excludedNavRefCache = new WeakMap();
+      panelBarRowPadCache = { container: null, navContainer: null, refBtn: null, sig: '', ts: 0, value: '' };
+      rescueNavStyleCache = { refBtn: null, theme: '', sig: '', ts: 0, snap: null };
+      lastAppliedRescueSig = '';
+    }
 
     const getLangNow = () => (typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang);
     const getThemeNow = () => (typeof options.getTheme === 'function' ? (options.getTheme() === 'light' ? 'light' : 'dark') : currentTheme);
@@ -1721,6 +1752,7 @@
 
     function onHostThemePaletteChange() {
       if (!started) return;
+      invalidateRescueStyleCaches();
       syncActiveHostsTheme();
     }
 
@@ -1919,7 +1951,8 @@
       markMenuPluginNode(menuHost);
       const sr = menuHost.attachShadow ? menuHost.attachShadow({ mode: 'open' }) : menuHost;
       const st = doc.createElement('style');
-      st.textContent = buildMenuCss();
+      if (!cachedMenuCssText) cachedMenuCssText = buildMenuCss();
+      st.textContent = cachedMenuCssText;
       sr.appendChild(st);
       (doc.body || doc.documentElement)?.appendChild?.(menuHost);
       syncThemeToNode(menuHost);
@@ -2400,14 +2433,18 @@
       }));
       itemCount += 1;
 
+      const estHeight = Math.max(86, itemCount * 32 + 24);
+      const initPos = computeMenuPlacement(x, y, 236, estHeight, win, 8);
+      applyMenuPlacement(menu, initPos);
       sr.appendChild(menu);
 
       activeMenuEl = menu;
       activeMenuIndex = -1;
-      const estHeight = Math.max(86, itemCount * 32 + 24);
       const dims = measureMenuDimensions(menu, 236, estHeight);
       const pos = computeMenuPlacement(x, y, dims.width, dims.height, win, 8);
-      applyMenuPlacement(menu, pos);
+      if (pos.left !== initPos.left || pos.top !== initPos.top || pos.transformOrigin !== initPos.transformOrigin) {
+        applyMenuPlacement(menu, pos);
+      }
     }
 
     function closeModalHost() {
@@ -2912,13 +2949,17 @@
         });
       }
 
+      const estHeight = Math.max(100, itemCount * 30 + 36);
+      const initPos = computeMenuPlacement(x, y, 240, estHeight, win, 8);
+      applyMenuPlacement(menu, initPos);
       sr.appendChild(menu);
       activeMenuEl = menu;
       activeMenuIndex = -1;
-      const estHeight = Math.max(100, itemCount * 30 + 36);
       const dims = measureMenuDimensions(menu, 240, estHeight);
       const pos = computeMenuPlacement(x, y, dims.width, dims.height, win, 8);
-      applyMenuPlacement(menu, pos);
+      if (pos.left !== initPos.left || pos.top !== initPos.top || pos.transformOrigin !== initPos.transformOrigin) {
+        applyMenuPlacement(menu, pos);
+      }
     }
 
     function removePanelRescueDock() {
@@ -2948,8 +2989,16 @@
       if (/\b(?:justify-center|justify-between|justify-around|justify-evenly|text-center)\b/.test(cls)) return true;
       if (win && typeof win.getComputedStyle === 'function') {
         try {
-          const cs = win.getComputedStyle(el);
-          const jc = String(cs?.justifyContent || '').trim().toLowerCase();
+          const now = Date.now();
+          const cached = excludedNavRefCache.get(el);
+          let jc = '';
+          if (cached && cached.cls === cls && (now - cached.ts) < RESCUE_STYLE_CACHE_TTL_MS) {
+            jc = cached.jc;
+          } else {
+            const cs = win.getComputedStyle(el);
+            jc = String(cs?.justifyContent || '').trim().toLowerCase();
+            excludedNavRefCache.set(el, { cls, ts: now, jc });
+          }
           if (jc === 'center' || jc === 'space-between' || jc === 'space-around' || jc === 'space-evenly') return true;
         } catch { }
       }
@@ -2982,8 +3031,22 @@
     }
 
     function resolvePanelBarRowPadding(container, navContainer, refBtn) {
+      const now = Date.now();
+      const padSig = `${readZeroReflowMenuThemeSig()}|${win?.innerWidth || 0}|${container?.className || ''}|${refBtn?.className || ''}`;
+      if (
+        panelBarRowPadCache.container === container
+        && panelBarRowPadCache.navContainer === (navContainer || null)
+        && panelBarRowPadCache.refBtn === (refBtn || null)
+        && panelBarRowPadCache.sig === padSig
+        && (now - panelBarRowPadCache.ts) < RESCUE_STYLE_CACHE_TTL_MS
+        && panelBarRowPadCache.value
+      ) {
+        return panelBarRowPadCache.value;
+      }
+
       let padL = 8;
       let padR = 8;
+      let result = '2px 8px 2px 8px';
       try {
         const cCs = (win && typeof win.getComputedStyle === 'function') ? win.getComputedStyle(container) : null;
         const cPadL = Number.parseFloat(cCs?.paddingLeft || '0') || 0;
@@ -2996,7 +3059,9 @@
             const rawR = Math.round((cRect.right - cPadR) - rRect.right);
             padL = (rawL >= 0 && rawL <= 24) ? rawL : (cPadL >= 6 ? 0 : 8);
             padR = (rawR >= 0 && rawR <= 24) ? rawR : padL;
-            return `2px ${padR}px 2px ${padL}px`;
+            result = `2px ${padR}px 2px ${padL}px`;
+            panelBarRowPadCache = { container, navContainer: navContainer || null, refBtn: refBtn || null, sig: padSig, ts: now, value: result };
+            return result;
           }
         }
         if (navContainer && win && typeof win.getComputedStyle === 'function') {
@@ -3005,12 +3070,16 @@
           const nPadR = Number.parseFloat(nCs?.paddingRight || '0') || 0;
           padL = Math.max(0, Math.min(24, Math.round(nPadL - cPadL)));
           padR = Math.max(0, Math.min(24, Math.round(nPadR - cPadR)));
-          return `2px ${padR}px 2px ${padL}px`;
+          result = `2px ${padR}px 2px ${padL}px`;
+          panelBarRowPadCache = { container, navContainer: navContainer || null, refBtn: refBtn || null, sig: padSig, ts: now, value: result };
+          return result;
         }
         padL = cPadL >= 6 ? 0 : 8;
         padR = cPadR >= 6 ? 0 : 8;
+        result = `2px ${padR}px 2px ${padL}px`;
       } catch { }
-      return `2px ${padR}px 2px ${padL}px`;
+      panelBarRowPadCache = { container, navContainer: navContainer || null, refBtn: refBtn || null, sig: padSig, ts: now, value: result };
+      return result;
     }
 
     function applyRescueSidebarNavParity(btn, refBtn) {
@@ -3020,60 +3089,88 @@
       if (btn.className !== nextCls) btn.className = nextCls;
       if (!refBtn || !win || typeof win.getComputedStyle !== 'function') return;
       try {
-        const cs = win.getComputedStyle(refBtn);
-        if (!cs) return;
-        const refLabel = refBtn.querySelector?.('span.truncate, span:last-of-type') || null;
-        const refLabelCs = refLabel ? win.getComputedStyle(refLabel) : null;
-        const refSvg = refBtn.querySelector?.('svg') || null;
-        const refSvgCs = refSvg ? win.getComputedStyle(refSvg) : null;
-        const pick = (k) => (refLabelCs && refLabelCs[k]) || cs[k] || '';
+        const activeTheme = btn.getAttribute?.('data-theme') || getThemeNow();
+        const activeLight = activeTheme === 'light';
+        const now = Date.now();
+        const styleSig = `${readZeroReflowMenuThemeSig()}|${refBtn.className || ''}|${refBtn.style?.color || ''}`;
+        let snap = null;
+        if (
+          rescueNavStyleCache.refBtn === refBtn
+          && rescueNavStyleCache.theme === activeTheme
+          && rescueNavStyleCache.sig === styleSig
+          && (now - rescueNavStyleCache.ts) < RESCUE_STYLE_CACHE_TTL_MS
+          && rescueNavStyleCache.snap
+        ) {
+          snap = rescueNavStyleCache.snap;
+        } else {
+          const cs = win.getComputedStyle(refBtn);
+          if (!cs) return;
+          const refLabel = refBtn.querySelector?.('span.truncate, span:last-of-type') || null;
+          const refLabelCs = refLabel ? win.getComputedStyle(refLabel) : null;
+          const refSvg = refBtn.querySelector?.('svg') || null;
+          const refSvgCs = refSvg ? win.getComputedStyle(refSvg) : null;
+          const pick = (k) => (refLabelCs && refLabelCs[k]) || cs[k] || '';
+          const clampPad = (rawVal, maxPx, fallbackPx) => {
+            const n = Number.parseFloat(rawVal || '');
+            if (Number.isFinite(n) && n >= 0 && n <= maxPx) return `${Math.round(n * 10) / 10}px`;
+            return fallbackPx;
+          };
+          const rawWeight = Number.parseInt(pick('fontWeight') || '400', 10);
+          const safeWeight = Number.isFinite(rawWeight) ? Math.min(500, Math.max(400, rawWeight)) : 400;
+          const parsedGap = Number.parseFloat(cs.columnGap || cs.gap || '');
+          const refH = Number.parseFloat(cs.height || '0');
+          const minHeightVal = (Number.isFinite(refH) && refH >= 24 && refH <= 44)
+            ? `${Math.round(refH)}px`
+            : ((cs.minHeight && cs.minHeight !== '0px' && cs.minHeight !== 'auto') ? cs.minHeight : '');
+          const sampledColor = pick('color');
+          const validColor = (sampledColor && sampledColor !== 'rgba(0, 0, 0, 0)' && sampledColor !== 'transparent' && isSampledInkMatchingTheme(sampledColor, activeLight))
+            ? sampledColor
+            : '';
+          const parsedSz = Number.parseFloat(refSvgCs?.width || refSvg?.getAttribute?.('width') || '16');
+          const sz = Math.max(14, Math.min(18, Math.round(Number.isFinite(parsedSz) && parsedSz > 0 ? parsedSz : 16)));
+          snap = {
+            fontFamily: pick('fontFamily'),
+            fontSize: pick('fontSize'),
+            safeWeight: String(safeWeight),
+            lineHeight: pick('lineHeight'),
+            letterSpacing: pick('letterSpacing'),
+            padT: clampPad(cs.paddingTop, 14, '6px'),
+            padR: clampPad(cs.paddingRight, 24, '8px'),
+            padB: clampPad(cs.paddingBottom, 14, '6px'),
+            padL: clampPad(cs.paddingLeft, 24, '8px'),
+            borderRadius: cs.borderRadius,
+            gap: (Number.isFinite(parsedGap) && parsedGap >= 6 && parsedGap <= 12) ? `${Math.round(parsedGap * 10) / 10}px` : '',
+            minHeight: minHeightVal,
+            inactiveColor: validColor,
+            iconSz: String(sz)
+          };
+          rescueNavStyleCache = { refBtn, theme: activeTheme, sig: styleSig, ts: now, snap };
+        }
+
         const setOpt = (prop, val) => {
           if (val && val !== 'auto' && val !== 'normal') {
             try { btn.style.setProperty?.(prop, String(val)); } catch { }
           }
         };
-        const clampPad = (rawVal, maxPx, fallbackPx) => {
-          const n = Number.parseFloat(rawVal || '');
-          if (Number.isFinite(n) && n >= 0 && n <= maxPx) return `${Math.round(n * 10) / 10}px`;
-          return fallbackPx;
-        };
-        setOpt('font-family', pick('fontFamily'));
-        setOpt('font-size', pick('fontSize'));
-        const rawWeight = Number.parseInt(pick('fontWeight') || '400', 10);
-        const safeWeight = Number.isFinite(rawWeight) ? Math.min(500, Math.max(400, rawWeight)) : 400;
-        btn.style.setProperty?.('font-weight', String(safeWeight));
-        setOpt('line-height', pick('lineHeight'));
-        setOpt('letter-spacing', pick('letterSpacing'));
-        setOpt('padding-top', clampPad(cs.paddingTop, 14, '6px'));
-        setOpt('padding-right', clampPad(cs.paddingRight, 24, '8px'));
-        setOpt('padding-bottom', clampPad(cs.paddingBottom, 14, '6px'));
-        setOpt('padding-left', clampPad(cs.paddingLeft, 24, '8px'));
-        setOpt('border-radius', cs.borderRadius);
-        const parsedGap = Number.parseFloat(cs.columnGap || cs.gap || '');
-        if (Number.isFinite(parsedGap) && parsedGap >= 6 && parsedGap <= 12) {
-          btn.style.setProperty?.('--ag-rescue-gap', `${Math.round(parsedGap * 10) / 10}px`);
-        } else {
-          btn.style.removeProperty?.('--ag-rescue-gap');
-        }
-        const refH = Number.parseFloat(cs.height || '0');
-        if (Number.isFinite(refH) && refH >= 24 && refH <= 44) {
-          btn.style.setProperty?.('min-height', `${Math.round(refH)}px`);
-        } else if (cs.minHeight && cs.minHeight !== '0px' && cs.minHeight !== 'auto') {
-          btn.style.setProperty?.('min-height', cs.minHeight);
-        }
-        const sampledColor = pick('color');
-        const activeLight = btn.getAttribute?.('data-theme') === 'light';
-        if (sampledColor && sampledColor !== 'rgba(0, 0, 0, 0)' && sampledColor !== 'transparent' && isSampledInkMatchingTheme(sampledColor, activeLight)) {
-          btn.style.setProperty?.('--ag-rescue-inactive-color', sampledColor);
-        } else {
-          btn.style.removeProperty?.('--ag-rescue-inactive-color');
-        }
+        setOpt('font-family', snap.fontFamily);
+        setOpt('font-size', snap.fontSize);
+        btn.style.setProperty?.('font-weight', snap.safeWeight);
+        setOpt('line-height', snap.lineHeight);
+        setOpt('letter-spacing', snap.letterSpacing);
+        setOpt('padding-top', snap.padT);
+        setOpt('padding-right', snap.padR);
+        setOpt('padding-bottom', snap.padB);
+        setOpt('padding-left', snap.padL);
+        setOpt('border-radius', snap.borderRadius);
+        if (snap.gap) btn.style.setProperty?.('--ag-rescue-gap', snap.gap);
+        else btn.style.removeProperty?.('--ag-rescue-gap');
+        if (snap.minHeight) btn.style.setProperty?.('min-height', snap.minHeight);
+        if (snap.inactiveColor) btn.style.setProperty?.('--ag-rescue-inactive-color', snap.inactiveColor);
+        else btn.style.removeProperty?.('--ag-rescue-inactive-color');
         const svgEl = btn.querySelector?.('.ag-rescue-icon');
         if (svgEl) {
-          const parsedSz = Number.parseFloat(refSvgCs?.width || refSvg?.getAttribute?.('width') || '16');
-          const sz = Math.max(14, Math.min(18, Math.round(Number.isFinite(parsedSz) && parsedSz > 0 ? parsedSz : 16)));
-          svgEl.setAttribute('width', String(sz));
-          svgEl.setAttribute('height', String(sz));
+          svgEl.setAttribute('width', snap.iconSz);
+          svgEl.setAttribute('height', snap.iconSz);
         }
       } catch { }
     }
@@ -3207,14 +3304,22 @@
         container.appendChild(mountNode);
       }
 
-      rescueDockBtn.setAttribute('data-ag-rescue-pos', pos);
-      rescueDockBtn.setAttribute('data-theme', theme);
-      rescueDockBtn.style.cssText = 'position:static;';
-      applyRescueSidebarNavParity(rescueDockBtn, refBtn);
-      rescueDockBtn.title = copy.rescueDockTitle;
-      rescueDockBtn.setAttribute('aria-label', copy.rescueDockTitle);
-      const lbl = rescueDockBtn.querySelector?.('.ag-rescue-lbl');
-      if (lbl) lbl.textContent = copy.rescueDockBtn;
+      const nextRescueSig = `${pos}|${theme}|${barRowPad}|${copy.rescueDockBtn}|${copy.rescueDockTitle}|${refBtn?.className || ''}|${rescueStyleCacheRev}`;
+      if (rescueDockBtn.getAttribute('data-ag-rescue-pos') !== pos) {
+        rescueDockBtn.setAttribute('data-ag-rescue-pos', pos);
+      }
+      if (rescueDockBtn.getAttribute('data-theme') !== theme) {
+        rescueDockBtn.setAttribute('data-theme', theme);
+      }
+      if (lastAppliedRescueSig !== nextRescueSig) {
+        rescueDockBtn.style.cssText = 'position:static;';
+        applyRescueSidebarNavParity(rescueDockBtn, refBtn);
+        rescueDockBtn.title = copy.rescueDockTitle;
+        rescueDockBtn.setAttribute('aria-label', copy.rescueDockTitle);
+        const lbl = rescueDockBtn.querySelector?.('.ag-rescue-lbl');
+        if (lbl && lbl.textContent !== copy.rescueDockBtn) lbl.textContent = copy.rescueDockBtn;
+        lastAppliedRescueSig = nextRescueSig;
+      }
     }
 
     function buildNativeCompatMenuItems(sessionId) {
@@ -3481,6 +3586,8 @@
         menu.appendChild(moreBtn);
       }
 
+      const initPos = computeMenuPlacement(x, y, 210, 128, win, 8);
+      applyMenuPlacement(menu, initPos);
       sr.appendChild(menu);
       activeMenuEl = menu;
       activeMenuIndex = -1;
@@ -3489,7 +3596,9 @@
       activeSubmenuTriggerEl = statusTrigger;
       const dims = measureMenuDimensions(menu, 210, 128);
       const pos = computeMenuPlacement(x, y, dims.width, dims.height, win, 8);
-      applyMenuPlacement(menu, pos);
+      if (pos.left !== initPos.left || pos.top !== initPos.top || pos.transformOrigin !== initPos.transformOrigin) {
+        applyMenuPlacement(menu, pos);
+      }
     }
 
     function handleContextMenu(ev) {
@@ -3816,6 +3925,7 @@
     function setTheme(nextTheme) {
       if (nextTheme === 'light' || nextTheme === 'dark') {
         currentTheme = nextTheme;
+        invalidateRescueStyleCaches();
         if (started) {
           syncActiveHostsTheme();
           syncPreviewHeaderActions();

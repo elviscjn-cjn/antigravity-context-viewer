@@ -123,13 +123,14 @@ const asConversation = (id, runState = 'RUN_STATE_IDLE', edits = {}) => ({
   id, annotations: { title, tags: [tag] }, state: { runState }, ...edits
 });
 
-test('conversation channel sends only ? to a new tagged conversation, waits for IDLE, and deletes its own id', async () => {
+test('conversation channel sends only 只回复ok to a new tagged conversation, waits for IDLE, and deletes its own id', async () => {
   const ops = [];
   let clock = 0, polls = 0;
   const call = async (method, body) => {
     ops.push(method);
     if (method === 'CreateConversation') {
-      assert.deepEqual(body, { title, model: lite.modelId, tags: [tag], prompt: [{ text: '?' }] });
+      assert.deepEqual(body, { title, model: lite.modelId, tags: [tag], prompt: [{ text: '只回复ok' }] });
+      assert.deepEqual(Object.keys(body).sort(), ['model', 'prompt', 'tags', 'title']);
       return { conversation: asConversation('probe-1', 2) };
     }
     assert.deepEqual(body, { conversationId: 'probe-1' });
@@ -229,7 +230,7 @@ test('loopback Connect RPC permits only fixed services, negotiates the prefix on
   assert.equal(paths.length, 3);
   for (status of [401, 403, 429, 404, 501]) {
     const prior = paths.length;
-    await assert.rejects(client.callQuotaAutoStart('CreateConversation', { title, model: lite.modelId, prompt: [{ text: '?' }] }),
+    await assert.rejects(client.callQuotaAutoStart('CreateConversation', { title, model: lite.modelId, prompt: [{ text: '只回复ok' }] }),
       error => error.status === status && !error.message.includes('fixture error'));
     assert.equal(paths.length, prior + 1);
     assert.equal(paths.at(-1), '/jetski.product.v1.ConversationService/CreateConversation');
@@ -2405,7 +2406,7 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
     });
     assert.equal(tqIntraday[account], undefined);
 
-    // 5. live collect(): untitled tagged probe with "?" prompt IS flagged as probe; adopted chat with renamed title + leftover tag is NOT.
+    // 5. live collect(): untitled tagged probe with "只回复ok" prompt IS flagged as probe; adopted chat with renamed title + leftover tag is NOT.
     const runCollectFixture = (cid, traj) => collector.collect('http://127.0.0.1:41999', cid, {
       force: true,
       csrfToken: 'test-token',
@@ -2435,9 +2436,9 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
       numTotalSteps: 1,
       numTotalGeneratorMetadata: 1,
       annotations: { tags: [tag] },
-      trajectory: { cascadeId: untitledTaggedCid, steps: [{ userInput: { userResponse: '?' } }], generatorMetadata: [{}] }
+      trajectory: { cascadeId: untitledTaggedCid, steps: [{ userInput: { userResponse: '只回复ok' } }], generatorMetadata: [{}] }
     });
-    assert.equal(taggedProbeScan.isQuotaAutoStartProbe, true, 'untitled tagged probe with "?" fallback title must stay flagged as probe');
+    assert.equal(taggedProbeScan.isQuotaAutoStartProbe, true, 'untitled tagged probe with "只回复ok" fallback title must stay flagged as probe');
     assert.equal(taggedProbeScan.recentGeneratorCalls[0]?.isQuotaAutoStartProbe, true);
 
     const adoptedScan = await runCollectFixture(adoptedTaggedCid, {
@@ -2445,7 +2446,7 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
       numTotalSteps: 1,
       numTotalGeneratorMetadata: 1,
       annotations: { title: 'My Real Task', tags: [tag] },
-      trajectory: { cascadeId: adoptedTaggedCid, steps: [{ userInput: { userResponse: '?' } }], generatorMetadata: [{}] }
+      trajectory: { cascadeId: adoptedTaggedCid, steps: [{ userInput: { userResponse: '只回复ok' } }], generatorMetadata: [{}] }
     });
     assert.equal(Boolean(adoptedScan.isQuotaAutoStartProbe), false, 'renamed adopted chat with leftover tag must NOT be classified as probe');
     assert.equal(Boolean(adoptedScan.recentGeneratorCalls[0]?.isQuotaAutoStartProbe), false);
@@ -2480,4 +2481,339 @@ test('read-only status isolates identical masked suffixes before redaction and n
   assert.equal(cleared.audit.length, 1, 'the settings history is still available after clearing');
   assert.equal(c.ctrl.getStatus(collision).summary.accountBlocked, true);
   assert.deepEqual(log, [], 'reading status never calls the host or starts a model');
+});
+
+test('all-pool minimal model selection ranks helium ahead of neon, demotes orchestrators to bottom, and honors effort tiers', () => {
+  const pick = (pool, models) => api.selectMinimalModelForPool(models, pool);
+
+  // 1. shared_gemini_main: flash-lite (0) < flash (1) < hydrogen (2) < helium (3) < neon (4) < unknown (5) < orchestrator/ultra (6)
+  const flashLite = { modelId: 'gemini-3.8-flash-lite', label: 'Gemini Flash Lite' };
+  const flashMain = { modelId: 'gemini-4-flash', label: 'Gemini Flash' };
+  const hydrogenLow = { modelId: 'gemini-4-hydrogen-low', label: 'Gemini Hydrogen (Low)' };
+  const heliumLow = { modelId: 'gemini-helium-low', label: 'Gemini Helium (Low)' };
+  const heliumMedium = { modelId: 'gemini-helium-medium', label: 'Gemini Helium (Medium)' };
+  const heliumHigh = { modelId: 'gemini-helium-high', label: 'Gemini Helium (High)' };
+  const heliumXHigh = { modelId: 'gemini-helium-xhigh', label: 'Gemini Helium (XHigh)' };
+  const neonMinimal = { modelId: 'gemini-4-neon-minimal', label: 'Gemini Neon (Minimal)' };
+  const neonHigh = { modelId: 'gemini-4-neon-high', label: 'Gemini Neon (High)' };
+  const unknownMain = { modelId: 'gemini-future-low', sharedGroupKey: main };
+  const orchestratorNeon = { modelId: 'orchestrator-neon', label: 'Orchestrator (Neon)' };
+  const placeholderHeliumLow = { modelId: 'MODEL_PLACEHOLDER_M558', label: 'Gemini Helium (Low)' };
+  const placeholderNeonHigh = { modelId: 'MODEL_PLACEHOLDER_M532', label: 'Gemini Neon (High)' };
+  const placeholderOrchNeon = { modelId: 'MODEL_PLACEHOLDER_M537', label: 'Orchestrator (Neon)' };
+
+  assert.equal(pick(main, [orchestratorNeon, neonHigh, heliumLow, hydrogenLow, flashMain, flashLite])?.modelId, flashLite.modelId);
+  assert.equal(pick(main, [orchestratorNeon, neonHigh, heliumLow, hydrogenLow, flashMain])?.modelId, flashMain.modelId);
+  assert.equal(pick(main, [orchestratorNeon, neonHigh, heliumLow, hydrogenLow])?.modelId, hydrogenLow.modelId);
+  // Key regression: helium-low MUST outrank neon-high and even neon-minimal.
+  assert.equal(pick(main, [orchestratorNeon, neonHigh, heliumLow])?.modelId, heliumLow.modelId);
+  assert.equal(pick(main, [neonMinimal, heliumLow])?.modelId, heliumLow.modelId);
+  assert.equal(pick(main, [placeholderOrchNeon, placeholderNeonHigh, placeholderHeliumLow])?.modelId, placeholderHeliumLow.modelId);
+  // Same-family effort ordering: low (1) < medium (3) < high/xhigh (4).
+  assert.equal(pick(main, [heliumXHigh, heliumHigh, heliumMedium, heliumLow])?.modelId, heliumLow.modelId);
+  assert.equal(pick(main, [heliumXHigh, heliumHigh, heliumMedium])?.modelId, heliumMedium.modelId);
+  // Orchestrator stays strictly below both neon and unknown families (rank 6 > rank 5 > rank 4).
+  assert.equal(pick(main, [orchestratorNeon, neonHigh])?.modelId, neonHigh.modelId);
+  assert.equal(pick(main, [orchestratorNeon, unknownMain])?.modelId, unknownMain.modelId);
+  assert.equal(pick(main, [orchestratorNeon])?.modelId, orchestratorNeon.modelId);
+
+  // 2. shared_3p_pool: gpt-oss-120b non-high (0) < haiku (1) < sonnet (2) < gpt-oss-120b-high (3) < opus (6)
+  const gptOssLow = { modelId: 'gpt-oss-120b-low', label: 'GPT-OSS 120B (Low)' };
+  const gptOssHigh = { modelId: 'gpt-oss-120b-high', label: 'GPT-OSS 120B (High)' };
+  const haiku3p = { modelId: 'claude-haiku-4', label: 'Claude Haiku' };
+  const sonnet3p = { modelId: 'claude-sonnet-5', label: 'Claude Sonnet' };
+  const sonnetThinking3p = { modelId: 'claude-sonnet-5-thinking', label: 'Claude Sonnet (Thinking)' };
+  const opus3p = { modelId: 'claude-opus-5', label: 'Claude Opus' };
+
+  assert.equal(pick(third, [opus3p, sonnet3p, haiku3p, gptOssHigh, gptOssLow])?.modelId, gptOssLow.modelId);
+  assert.equal(pick(third, [opus3p, sonnet3p, haiku3p, gptOssHigh])?.modelId, haiku3p.modelId);
+  assert.equal(pick(third, [opus3p, sonnetThinking3p, sonnet3p, gptOssHigh])?.modelId, sonnet3p.modelId);
+  assert.equal(pick(third, [opus3p, gptOssHigh])?.modelId, gptOssHigh.modelId);
+
+  // 3. shared_gemini_carbon: carbon minimal (0) < low (1) < default (2) < medium (3) < high (4) << orchestrator-carbon (6)
+  const carbonMinimal = { modelId: 'gemini-4-carbon-minimal', label: 'Gemini Carbon (Minimal)' };
+  const carbonLow = { modelId: 'gemini-4-carbon-low', label: 'Gemini Carbon (Low)' };
+  const carbonDefault = { modelId: 'gemini-4-carbon', label: 'Gemini Carbon' };
+  const carbonMedium = { modelId: 'gemini-4-carbon-medium', label: 'Gemini Carbon (Medium)' };
+  const carbonHigh = { modelId: 'gemini-4-carbon-high', label: 'Gemini Carbon (High)' };
+  const orchestratorCarbon = { modelId: 'orchestrator-carbon', label: 'Orchestrator (Carbon)' };
+  const placeholderOrchCarbon = { modelId: 'MODEL_PLACEHOLDER_M667', label: 'Orchestrator (Carbon)' };
+
+  assert.equal(pick(carbon, [orchestratorCarbon, carbonHigh, carbonMedium, carbonLow])?.modelId, carbonLow.modelId);
+  assert.equal(pick(carbon, [orchestratorCarbon, carbonHigh, carbonMedium, carbonDefault, carbonLow, carbonMinimal])?.modelId, carbonMinimal.modelId);
+  assert.equal(pick(carbon, [orchestratorCarbon, carbonHigh, carbonMedium, carbonDefault])?.modelId, carbonDefault.modelId);
+  assert.equal(pick(carbon, [orchestratorCarbon, carbonHigh, carbonMedium])?.modelId, carbonMedium.modelId);
+  assert.equal(pick(carbon, [orchestratorCarbon, placeholderOrchCarbon, carbonHigh])?.modelId, carbonHigh.modelId);
+});
+
+test('bidirectional isolation for "只回复ok": probe variants are 100% excluded while real user "只回复ok" chats are 100% preserved across collect, history, ledger, heatmap and task quota', async () => {
+  const quotaLedger = require('../lib/meter-quota-ledger');
+  const agDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-ok-isolation-ag-'));
+  const agCliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-ok-isolation-cli-'));
+  const probeDay = '2026-12-20';
+  const realDay = '2026-12-21';
+
+  const titledOkProbeCid = '1111aaaa-2222-3333-4444-555555555555';
+  const untitledTaggedOkProbeCid = '2222aaaa-2222-3333-4444-555555555555';
+  const deletedOkProbeCid = '3333aaaa-2222-3333-4444-555555555555';
+  const realDefaultOkTitleCid = '4444bbbb-2222-3333-4444-555555555555';
+  const realCustomOkTitleCid = '5555bbbb-2222-3333-4444-555555555555';
+
+  // Persist only the deleted probe ID in quota_autostart_state_v1.json (orphans already cleared).
+  fs.writeFileSync(path.join(agDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
+    schemaVersion: 1,
+    windows: {},
+    blocks: {},
+    orphans: [],
+    audit: [],
+    probeIds: [{ id: deletedOkProbeCid, atMs: Date.parse(probeDay + 'T08:00:00.000Z') }]
+  }));
+  const knownProbeIds = api.readKnownProbeConversationIds(agDir);
+  assert.equal(knownProbeIds.has(deletedOkProbeCid), true);
+
+  // 1. Direct classifier assertions: probes => true; real user "只回复ok" (default or custom title) => false.
+  assert.equal(core.isQuotaAutoStartProbeConversation({ annotations: { title, tags: [tag] } }), true);
+  assert.equal(core.isQuotaAutoStartProbeConversation({ annotations: { tags: [tag] } }), true);
+  assert.equal(core.isQuotaAutoStartProbeCall({ cascadeId: deletedOkProbeCid, sessionTitle: '只回复ok' }, knownProbeIds), true);
+
+  for (const realMeta of [
+    { title: '只回复ok' },
+    { annotations: { title: '只回复ok', tags: [] } },
+    { title: '连通性快速自检', preview: '只回复ok' },
+    { annotations: { title: '连通性快速自检', tags: ['work'] } },
+    {}
+  ]) {
+    assert.equal(core.isQuotaAutoStartProbeConversation(realMeta), false, JSON.stringify(realMeta));
+  }
+  assert.equal(core.isQuotaAutoStartProbeCall({
+    callId: 'call_real_default_ok',
+    cascadeId: realDefaultOkTitleCid,
+    sessionTitle: '只回复ok',
+    inputTokens: 1200,
+    outputTokens: 4
+  }, knownProbeIds), false);
+  assert.equal(core.isQuotaAutoStartProbeCall({
+    callId: 'call_real_custom_ok',
+    cascadeId: realCustomOkTitleCid,
+    sessionTitle: '连通性快速自检',
+    firstUserMessage: '只回复ok',
+    inputTokens: 2400,
+    outputTokens: 6
+  }, knownProbeIds), false);
+
+  // 2. live collect() bidirectional verification (all mocked, zero real host calls).
+  const runCollectMock = (cid, traj, usage) => collector.collect('http://127.0.0.1:41998', cid, {
+    force: true,
+    agDir,
+    stateDir: agDir,
+    csrfToken: 'test-token',
+    sessionFetch: async (url) => {
+      const method = String(url).split('/').pop();
+      if (method === 'GetAllCascadeTrajectories') return { ok: true, status: 200, text: async () => JSON.stringify({ trajectorySummaries: {} }) };
+      if (method === 'GetCascadeTrajectory') return { ok: true, status: 200, text: async () => JSON.stringify(traj) };
+      if (method === 'GetCascadeTrajectoryGeneratorMetadata') {
+        return {
+          ok: true, status: 200,
+          text: async () => JSON.stringify({
+            generatorMetadata: [{
+              responseId: 'gm_ok_' + cid,
+              stepIndices: [1],
+              chatModel: { model: 'gemini-helium-low', usage }
+            }]
+          })
+        };
+      }
+      if (method === 'GetUserStatus') return { ok: true, status: 200, text: async () => JSON.stringify({ userStatus: { cascadeModelConfigData: { clientModelConfigs: [] } } }) };
+      return { ok: true, status: 200, text: async () => '{}' };
+    }
+  });
+
+  const titledProbeCollect = await runCollectMock(titledOkProbeCid, {
+    status: 'IDLE',
+    numTotalSteps: 1,
+    numTotalGeneratorMetadata: 1,
+    annotations: { title, tags: [tag] },
+    trajectory: { cascadeId: titledOkProbeCid, steps: [{ userInput: { userResponse: '只回复ok' } }], generatorMetadata: [{}] }
+  }, { inputTokens: 600, outputTokens: 2 });
+  assert.equal(titledProbeCollect.isQuotaAutoStartProbe, true);
+  assert.equal(titledProbeCollect.recentGeneratorCalls[0]?.isQuotaAutoStartProbe, true);
+
+  const untitledProbeCollect = await runCollectMock(untitledTaggedOkProbeCid, {
+    status: 'IDLE',
+    numTotalSteps: 1,
+    numTotalGeneratorMetadata: 1,
+    annotations: { tags: [tag] },
+    trajectory: { cascadeId: untitledTaggedOkProbeCid, steps: [{ userInput: { userResponse: '只回复ok' } }], generatorMetadata: [{}] }
+  }, { inputTokens: 550, outputTokens: 2 });
+  assert.equal(untitledProbeCollect.isQuotaAutoStartProbe, true);
+  assert.equal(untitledProbeCollect.recentGeneratorCalls[0]?.isQuotaAutoStartProbe, true);
+
+  const realDefaultCollect = await runCollectMock(realDefaultOkTitleCid, {
+    status: 'IDLE',
+    numTotalSteps: 1,
+    numTotalGeneratorMetadata: 1,
+    trajectory: { cascadeId: realDefaultOkTitleCid, steps: [{ userInput: { userResponse: '只回复ok' } }], generatorMetadata: [{}] }
+  }, { inputTokens: 1800, outputTokens: 5 });
+  assert.equal(Boolean(realDefaultCollect.isQuotaAutoStartProbe), false);
+  assert.equal(Boolean(realDefaultCollect.recentGeneratorCalls[0]?.isQuotaAutoStartProbe), false);
+  assert.equal(realDefaultCollect.session.title, '只回复ok');
+  assert.equal(realDefaultCollect.session.firstUserMessage, '只回复ok');
+  assert.equal(realDefaultCollect.recentGeneratorCalls[0]?.totalTokens, 1805);
+
+  const realCustomCollect = await runCollectMock(realCustomOkTitleCid, {
+    status: 'IDLE',
+    numTotalSteps: 1,
+    numTotalGeneratorMetadata: 1,
+    annotations: { title: '连通性快速自检' },
+    trajectory: { cascadeId: realCustomOkTitleCid, steps: [{ userInput: { userResponse: '只回复ok' } }], generatorMetadata: [{}] }
+  }, { inputTokens: 2600, outputTokens: 8 });
+  assert.equal(Boolean(realCustomCollect.isQuotaAutoStartProbe), false);
+  assert.equal(Boolean(realCustomCollect.recentGeneratorCalls[0]?.isQuotaAutoStartProbe), false);
+  assert.equal(realCustomCollect.session.title, '连通性快速自检');
+  assert.equal(realCustomCollect.session.firstUserMessage, '只回复ok');
+  assert.equal(realCustomCollect.recentGeneratorCalls[0]?.totalTokens, 2608);
+
+  // 3. recordModelCalls rejects all three probe variants while persisting both real "只回复ok" sessions.
+  const rec = collector.recordModelCalls([
+    {
+      callId: 'resp_ok_probe_titled',
+      cascadeId: titledOkProbeCid,
+      sessionTitle: title,
+      tags: [tag],
+      model: 'gemini-helium-low',
+      inputTokens: 600, outputTokens: 2, totalTokens: 602,
+      date: probeDay, created_at: probeDay + 'T08:00:00.000Z', timestamp: Date.parse(probeDay + 'T08:00:00.000Z'),
+      accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+    },
+    {
+      callId: 'resp_ok_probe_untitled',
+      cascadeId: untitledTaggedOkProbeCid,
+      tags: [tag],
+      model: 'gemini-helium-low',
+      inputTokens: 550, outputTokens: 2, totalTokens: 552,
+      date: probeDay, created_at: probeDay + 'T08:05:00.000Z', timestamp: Date.parse(probeDay + 'T08:05:00.000Z'),
+      accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+    },
+    {
+      callId: 'resp_ok_probe_deleted',
+      cascadeId: deletedOkProbeCid,
+      model: 'gemini-helium-low',
+      inputTokens: 700, outputTokens: 3, totalTokens: 703,
+      date: probeDay, created_at: probeDay + 'T08:10:00.000Z', timestamp: Date.parse(probeDay + 'T08:10:00.000Z'),
+      accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+    },
+    {
+      callId: 'resp_real_ok_default',
+      cascadeId: realDefaultOkTitleCid,
+      sessionTitle: '只回复ok',
+      model: 'gemini-helium-low',
+      inputTokens: 1800, outputTokens: 5, totalTokens: 1805,
+      date: realDay, created_at: realDay + 'T09:00:00.000Z', timestamp: Date.parse(realDay + 'T09:00:00.000Z'),
+      accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+    },
+    {
+      callId: 'resp_real_ok_custom',
+      cascadeId: realCustomOkTitleCid,
+      sessionTitle: '连通性快速自检',
+      model: 'gemini-helium-low',
+      inputTokens: 2600, outputTokens: 8, totalTokens: 2608,
+      date: realDay, created_at: realDay + 'T10:00:00.000Z', timestamp: Date.parse(realDay + 'T10:00:00.000Z'),
+      accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+    }
+  ], { agDir, stateDir: agDir, disableSqlite: true });
+  assert.equal(rec.ok, true);
+
+  const ledgerFile = path.join(agDir, 'pricing_ledger_v1.json');
+  const ledger = JSON.parse(fs.readFileSync(ledgerFile, 'utf8'));
+  assert.equal(ledger.calls.resp_ok_probe_titled, undefined);
+  assert.equal(ledger.calls.resp_ok_probe_untitled, undefined);
+  assert.equal(ledger.calls.resp_ok_probe_deleted, undefined);
+  assert.ok(ledger.calls.resp_real_ok_default);
+  assert.ok(ledger.calls.resp_real_ok_custom);
+
+  // Also inject a pre-existing legacy deleted-probe call on disk to verify read-side filtering in history & quota ledger.
+  ledger.calls.resp_ok_probe_legacy_disk = {
+    callId: 'resp_ok_probe_legacy_disk',
+    cascadeId: deletedOkProbeCid,
+    model: 'gemini-helium-low',
+    inputTokens: 1400, outputTokens: 4, totalTokens: 1404,
+    date: probeDay, created_at: probeDay + 'T08:12:00.000Z', timestamp: Date.parse(probeDay + 'T08:12:00.000Z'),
+    accountScopeKey: account, accountAttributionConfidence: 'session_window_verified', status: 'final'
+  };
+  fs.writeFileSync(ledgerFile, JSON.stringify(ledger));
+
+  // Populate conversation files and transcripts for all 5 conversations.
+  fs.mkdirSync(path.join(agDir, 'conversations'), { recursive: true });
+  for (const cid of [titledOkProbeCid, untitledTaggedOkProbeCid, deletedOkProbeCid, realDefaultOkTitleCid, realCustomOkTitleCid]) {
+    fs.writeFileSync(path.join(agDir, 'conversations', cid + '.pb'), 'stub');
+  }
+  const writeTx = (cid, lines) => {
+    const dir = path.join(agDir, 'brain', cid, '.system_generated', 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'transcript.jsonl'), lines.map(l => JSON.stringify(l)).join('\n') + '\n');
+  };
+  writeTx(titledOkProbeCid, [
+    { type: 'USER_INPUT', role: 'user', content: '只回复ok', title, tags: [tag], created_at: probeDay + 'T08:00:00.000Z' },
+    { id: 'resp_ok_probe_titled', cascadeId: titledOkProbeCid, title, tags: [tag], model: 'gemini-helium-low', input_tokens: 600, output_tokens: 2, created_at: probeDay + 'T08:00:02.000Z' }
+  ]);
+  writeTx(untitledTaggedOkProbeCid, [
+    { type: 'USER_INPUT', role: 'user', content: '只回复ok', tags: [tag], created_at: probeDay + 'T08:05:00.000Z' },
+    { id: 'resp_ok_probe_untitled', cascadeId: untitledTaggedOkProbeCid, tags: [tag], model: 'gemini-helium-low', input_tokens: 550, output_tokens: 2, created_at: probeDay + 'T08:05:02.000Z' }
+  ]);
+  writeTx(realDefaultOkTitleCid, [
+    { type: 'USER_INPUT', role: 'user', content: '只回复ok', created_at: realDay + 'T09:00:00.000Z' },
+    { id: 'resp_real_ok_default', cascadeId: realDefaultOkTitleCid, model: 'gemini-helium-low', input_tokens: 1800, output_tokens: 5, created_at: realDay + 'T09:00:02.000Z' }
+  ]);
+  writeTx(realCustomOkTitleCid, [
+    { type: 'USER_INPUT', role: 'user', content: '只回复ok', metadata: { title: '连通性快速自检' }, created_at: realDay + 'T10:00:00.000Z' },
+    { id: 'resp_real_ok_custom', cascadeId: realCustomOkTitleCid, metadata: { title: '连通性快速自检' }, model: 'gemini-helium-low', input_tokens: 2600, output_tokens: 8, created_at: realDay + 'T10:00:02.000Z' }
+  ]);
+
+  // 4. collectTokenHistoryAsync: probe day completely invisible; real day & both titles 100% preserved.
+  const history = await collector.collectTokenHistoryAsync({
+    agDir, agCliDir, stateDir: agDir, disableSqlite: true, force: true, skipHostFetch: true,
+    livePlanStatus: { status: 'identified', tierKey: 'pro', tierName: 'Pro', email: 'user@example.invalid', cascadeModelConfigs: [] }
+  });
+  assert.equal(history.dailyMap[probeDay], undefined, 'probe-only "只回复ok" day must NOT appear in dailyMap/heatmap');
+  assert.equal(history.dailyMap[realDay]?.total, 1805 + 2608, 'real user "只回复ok" sessions must preserve 100% tokens');
+  assert.equal(history.summary.activeDaysCount, 1);
+  assert.equal(history.sources.desktop.conversationsCount, 2);
+  assert.equal(history.sources.desktop.transcriptsCount, 2);
+  assert.equal(history.usageBilling.titles[realDefaultOkTitleCid], '只回复ok');
+  assert.equal(history.usageBilling.titles[realCustomOkTitleCid], '连通性快速自检');
+  assert.equal(Object.values(history.usageBilling.titles || {}).includes(title), false);
+  assert.equal(history.recentRequestLogs.some(r => [titledOkProbeCid, untitledTaggedOkProbeCid, deletedOkProbeCid].includes(r.cascadeId)), false);
+  assert.equal(history.usageByAccount[account]?.dailyMap?.[probeDay], undefined);
+  assert.equal(history.usageByAccount[account]?.dailyMap?.[realDay]?.total, 1805 + 2608);
+
+  // 5. Quota period ledger (6H slots / heatmap breakdown) excludes probes and preserves real user "只回复ok" tokens.
+  const ledgerSummary = quotaLedger.queryQuotaPeriodSummary({
+    agDir, stateDir: agDir, accountScopeKey: account, windowKey: 'weekly',
+    startDayYmd: probeDay, endDayYmd: realDay, tzOffsetMinutes: 0
+  });
+  assert.equal(ledgerSummary.ok, true);
+  assert.equal(ledgerSummary.tokenSlots[probeDay], undefined, 'quota ledger must exclude deleted "只回复ok" probe');
+  const realSlotTotal = (Array.isArray(ledgerSummary.tokenSlots[realDay]) ? ledgerSummary.tokenSlots[realDay] : [])
+    .reduce((acc, n) => acc + (Number(n) || 0), 0);
+  assert.equal(realSlotTotal, 1805 + 2608, 'quota ledger must retain 100% tokens for real user "只回复ok" chats');
+
+  // 6. Task quota ledger rejects probe sessions and accepts real user "只回复ok" sessions.
+  const probeTq = collector.mergeRendererTaskQuotaObservation({
+    sessionId: deletedOkProbeCid,
+    observation: { taskId: deletedOkProbeCid + '::user_0', sessionId: deletedOkProbeCid, windows: { weekly: { status: 'observed', realDeltaPp: 1 } } }
+  }, { stateDir: agDir });
+  assert.equal(probeTq.merged, false);
+  assert.equal(probeTq.reason, 'quota_autostart_probe');
+
+  const realTq = collector.mergeRendererTaskQuotaObservation({
+    sessionId: realDefaultOkTitleCid,
+    observation: {
+      taskId: realDefaultOkTitleCid + '::user_0',
+      sessionId: realDefaultOkTitleCid,
+      sessionTitle: '只回复ok',
+      accountScopeKey: account,
+      windows: { weekly: { status: 'observed', realDeltaPp: 1 } }
+    }
+  }, { stateDir: agDir });
+  assert.equal(realTq.merged, true);
 });

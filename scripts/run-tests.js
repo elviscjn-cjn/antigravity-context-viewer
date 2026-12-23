@@ -220,7 +220,11 @@ const TEST_FILES = [
   'tests/meter-fourviews-pillbar-no-ghost-scroll.test.js',
   'tests/meter-real-quota-pipeline-and-refresh-btn.test.js',
   'tests/meter-quota-floating-window-and-flush-popover.test.js',
-  'tests/meter-readme-english-primary-links.test.js'
+  'tests/meter-readme-english-primary-links.test.js',
+  'tests/meter-language-flag-blur-wheel.test.js',
+  'tests/meter-scroll-position-preservation.test.js',
+  'tests/meter-community-lounge-sidebar-and-card.test.js',
+  'tests/meter-interaction-latency-regression.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

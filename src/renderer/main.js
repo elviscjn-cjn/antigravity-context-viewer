@@ -1610,8 +1610,38 @@
     if (quotaProbeUi.readingAudit) quotaAuditPending = true;
     const request = ++quotaProbeRequest;
     const previous = quotaProbeUi;
+    const prevQuotaAutoStart = quotaAutoStart;
+    let quotaAutoStartPatch = null;
+    if (!action) {
+      if (key === 'quotaAutoStartWeekly') {
+        const weeklyEnabled = value === true;
+        quotaAutoStartPatch = { weeklyEnabled };
+        quotaAutoStart = {
+          ...prevQuotaAutoStart,
+          weeklyEnabled,
+          fiveHourEnabled: weeklyEnabled && prevQuotaAutoStart.fiveHourEnabled
+        };
+      } else if (key === 'quotaAutoStartFive' && prevQuotaAutoStart.weeklyEnabled) {
+        const fiveHourEnabled = value === true;
+        quotaAutoStartPatch = { fiveHourEnabled };
+        quotaAutoStart = { ...prevQuotaAutoStart, fiveHourEnabled };
+      } else if (key === 'quotaAutoStartPool' && prevQuotaAutoStart.weeklyEnabled && quotaProbePools.includes(value)) {
+        const selected = !prevQuotaAutoStart.enabledPools.includes(value);
+        quotaAutoStartPatch = { poolKey: value, selected };
+        quotaAutoStart = {
+          ...prevQuotaAutoStart,
+          enabledPools: quotaProbePools.filter(k => (k === value ? selected : prevQuotaAutoStart.enabledPools.includes(k)))
+        };
+      } else {
+        quotaProbeUi = { ...previous, error: true, writeError: true };
+        syncHostSettingsUi();
+        return;
+      }
+      userActionSeq++;
+    }
     quotaProbeUi = { ...previous, busy: true, saving: !action, readingAudit: action && value === 'status' };
     syncHostSettingsUi();
+    let needsFinalUiSync = action;
     try {
       if (action) {
         if (!['status', 'clear_cooldown', 'dry_run'].includes(value)) throw Error();
@@ -1640,28 +1670,26 @@
               pendingCleanup: result.pendingCleanup, cleared: value === 'clear_cooldown' || (preserve && previous.cleared) };
         return;
       }
-      userActionSeq++;
-      let quotaAutoStartPatch;
-      if (key === 'quotaAutoStartWeekly') {
-        quotaAutoStartPatch = { weeklyEnabled: value === true };
-      } else if (key === 'quotaAutoStartFive' && quotaAutoStart.weeklyEnabled) {
-        quotaAutoStartPatch = { fiveHourEnabled: value === true };
-      } else if (key === 'quotaAutoStartPool' && quotaAutoStart.weeklyEnabled && quotaProbePools.includes(value)) {
-        quotaAutoStartPatch = { poolKey: value, selected: !quotaAutoStart.enabledPools.includes(value) };
-      } else throw Error();
       const saved = await saveSettingsPayloadBridge({ quotaAutoStartPatch });
       if (!saved?.ok || !saved.uiPreferences?.quotaAutoStart) throw Error();
-      quotaAutoStart = readQuotaStartOptions(saved.uiPreferences.quotaAutoStart);
+      const confirmed = readQuotaStartOptions(saved.uiPreferences.quotaAutoStart);
+      const optimisticMatched = JSON.stringify(confirmed) === JSON.stringify(quotaAutoStart);
+      quotaAutoStart = confirmed;
       quotaProbeUi = { audit: previous.audit, cooldowns: previous.cooldowns, pendingCleanup: previous.pendingCleanup };
+      if (!optimisticMatched || previous.error || previous.writeError || previous.cleared || previous.skipped || previous.targets) {
+        needsFinalUiSync = true;
+      }
     } catch {
       if (request === quotaProbeRequest) {
+        if (!action) quotaAutoStart = prevQuotaAutoStart;
         quotaProbeUi = { ...previous, error: true, writeError: !action || previous.writeError === true };
+        needsFinalUiSync = true;
       }
     } finally {
       if (!action) userActionSeq++;
       if (request === quotaProbeRequest) {
         quotaProbeUi.busy = quotaProbeUi.saving = quotaProbeUi.readingAudit = false;
-        syncHostSettingsUi();
+        if (needsFinalUiSync) syncHostSettingsUi();
         quotaStatusRead = null;
         refreshQuotaDisplays();
         if (quotaAuditPending) {
@@ -1685,23 +1713,31 @@
   async function changeQuotaSnapshotSetting(key, value) {
     if (quotaSnapshotSaving) return;
     const next = key === 'scheduledQuotaSnapshotEnabled' ? value === true : value === 'daily' ? 'daily' : '6h';
+    const prev = key === 'scheduledQuotaSnapshotEnabled' ? scheduledQuotaSnapshotEnabled : quotaSnapshotGranularity;
     userActionSeq++;
     quotaSnapshotSaving = true;
+    if (key === 'scheduledQuotaSnapshotEnabled') scheduledQuotaSnapshotEnabled = next;
+    else quotaSnapshotGranularity = next;
     syncHostSettingsUi();
+    let failed = false;
     try {
       const result = await saveSettingsPayloadBridge({ uiPreferences: { [key]: next } });
       if (!result?.ok) {
+        failed = true;
+        if (key === 'scheduledQuotaSnapshotEnabled') scheduledQuotaSnapshotEnabled = prev;
+        else quotaSnapshotGranularity = prev;
         showNativeSettingsToast(t('prefs.saveError', { reason: result?.error || t('msg.unknownErr') }));
         return;
       }
-      if (key === 'scheduledQuotaSnapshotEnabled') scheduledQuotaSnapshotEnabled = next;
-      else quotaSnapshotGranularity = next;
     } catch (error) {
+      failed = true;
+      if (key === 'scheduledQuotaSnapshotEnabled') scheduledQuotaSnapshotEnabled = prev;
+      else quotaSnapshotGranularity = prev;
       showNativeSettingsToast(t('prefs.saveError', { reason: error?.message || t('msg.unknownErr') }));
     } finally {
       userActionSeq++;
       quotaSnapshotSaving = false;
-      syncHostSettingsUi();
+      if (failed) syncHostSettingsUi();
     }
   }
 
@@ -4810,6 +4846,8 @@
             '[data-ag-no-drag-surface="true"]:not([hidden]) *,',
             '#ag-context-insights-page:not([hidden]), #ag-context-insights-page:not([hidden]) *,',
             '#ag-profile-home-page:not([hidden]), #ag-profile-home-page:not([hidden]) *,',
+            '#ag-community-lounge-page:not([hidden]), #ag-community-lounge-page:not([hidden]) *,',
+            '#ag-community-floating-card:not([hidden]), #ag-community-floating-card:not([hidden]) *,',
             '#ag-cm-host-settings-page:not([hidden]), #ag-cm-host-settings-page:not([hidden]) *,',
             '#ag-cm-host-compact-progress-page:not([hidden]), #ag-cm-host-compact-progress-page:not([hidden]) *,',
             '#ag-cm-host-accounts-page:not([hidden]), #ag-cm-host-accounts-page:not([hidden]) *,',
@@ -16152,7 +16190,11 @@
       const marketplaceActive = typeof opts.marketplaceActive === 'boolean'
         ? opts.marketplaceActive
         : isHostMarketplaceActive();
-      if (marketplaceActive || !isModeFeatureEnabled('composerStatusBar')) {
+      const fullPageBlocked = Boolean(
+        document?.documentElement?.getAttribute?.('data-om-fullpage-active') === 'true'
+        || (typeof sessionViewsFullPageActive === 'function' && sessionViewsFullPageActive())
+      );
+      if (marketplaceActive || fullPageBlocked || !isModeFeatureEnabled('composerStatusBar')) {
         csbBar.hidden = true;
         removeAllPaneCloneStatusBars();
         return [];
@@ -17596,6 +17638,19 @@
     });
   }
 
+  const deferredLangDirty = {
+    shadowStatic: false,
+    fsp: false,
+    models: false,
+    speed: false,
+    quota: false,
+    tokens: false,
+    requests: false,
+    accounts: false,
+    hostSettings: false,
+    profileHome: false
+  };
+
   function openQuotaFloatingWindow(opts = {}) {
     if (!rendererBootCompleted) {
       pendingAuxReopenShowPanel = 'quota';
@@ -17629,6 +17684,13 @@
     if (typeof deferredQuotaThemeDirty !== 'undefined' && deferredQuotaThemeDirty) {
       deferredQuotaThemeDirty = false;
       try { if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme(); } catch { }
+    }
+    if (deferredLangDirty.quota || deferredLangDirty.shadowStatic) {
+      deferredLangDirty.quota = false;
+      try { applyStaticPanelTranslations(pQuota); } catch { }
+    }
+    if (deferredLangDirty.accounts) {
+      deferredLangDirty.accounts = false;
     }
     if (typeof renderQuotaBoard === 'function') renderQuotaBoard();
     if (typeof maybeRefreshQuotaOnOpen === 'function') void maybeRefreshQuotaOnOpen();
@@ -19798,21 +19860,41 @@
       syncAuxContextBar?.();
       positionFloatingPanels('panel-tokens');
       setPanelVisibleSmooth(pTokens, true, { immediate: immediateMotion });
+      syncDockedPanelsAttribute();
+      syncPanelPickerActiveState();
+      syncDockCollapsedTopbar();
+      if (deferredLangDirty.shadowStatic || deferredLangDirty.tokens) {
+        try { applyStaticPanelTranslations(pTokens || shadow); } catch { }
+        try { refreshTokenSummaryI18nLabelsOnly(); } catch { }
+        deferredLangDirty.tokens = false;
+      }
+      let tokenSubviewRendered = false;
       if (activeTokenView === 'models') {
         const mv = el('model-usage-view');
         if (dirtyTokenSubviews.models || !mv?.hasAttribute?.('data-rendered-once')) {
           dirtyTokenSubviews.models = false;
           mv?.setAttribute?.('data-rendered-once', 'true');
           renderModelUsageView();
+          tokenSubviewRendered = true;
         }
       } else if (activeTokenView === 'requests') {
         const rv = el('requests-live-view');
-        const forceReqs = dirtyTokenSubviews.requests || !rv?.hasAttribute?.('data-rendered-once');
+        const forceReqs = dirtyTokenSubviews.requests || deferredLangDirty.requests || !rv?.hasAttribute?.('data-rendered-once');
         dirtyTokenSubviews.requests = false;
+        deferredLangDirty.requests = false;
         rv?.setAttribute?.('data-rendered-once', 'true');
         renderRequestsLiveView({ force: forceReqs });
-      } else if (activeTokenView === 'tokens') renderActiveHeatView();
-      positionFloatingPanels('panel-tokens');
+        tokenSubviewRendered = forceReqs;
+      } else if (activeTokenView === 'tokens') {
+        tokenSubviewRendered = Boolean(renderActiveHeatView(false));
+      } else if (activeTokenView === 'cost' && dirtyTokenSubviews.cost) {
+        dirtyTokenSubviews.cost = false;
+        renderActiveCostEstimateView();
+        tokenSubviewRendered = true;
+      }
+      if (tokenSubviewRendered) {
+        positionFloatingPanels('panel-tokens');
+      }
       const hasCachedHistory = Boolean(ANTIGRAVITY_TOKEN_DATA.updatedAt || ANTIGRAVITY_TOKEN_DATA.summary?.grandTotalTokens);
       if (!hasCachedHistory || !lastHistorySync || (Date.now() - lastHistorySync) > 15000) {
         void syncTokenHistoryFromHost(false);
@@ -19834,6 +19916,21 @@
       if (pContext) pContext._lastPlacedGeomKey = null;
       positionFloatingPanels();
       setPanelVisibleSmooth(pContext, true, { immediate: immediateMotion });
+      applyContextViewVisibility?.({
+        deferOffscreen: Boolean(opts?.deferOffscreen),
+        skipAuxSync: Boolean(opts?.fromModeSwitch)
+      });
+      syncDockedPanelsAttribute();
+      syncPanelPickerActiveState();
+      syncDockCollapsedTopbar();
+      if (deferredLangDirty.shadowStatic) {
+        deferredLangDirty.shadowStatic = false;
+        try { applyStaticPanelTranslations(shadow); } catch { }
+      }
+      if (deferredLangDirty.fsp && activeContextTab === 'session' && !isContextSettingsView) {
+        deferredLangDirty.fsp = false;
+        try { getFullSessionPanelCtrl()?.refreshI18nAndTheme?.(); } catch { }
+      }
       if (deferredContextPanelRenderDirty || deferredHeaderModelUiDirty || deferredSpeedCardDomDirty || deferredLatestCallDomDirty) {
         if (deferredHeaderModelUiDirty) {
           deferredHeaderModelUiDirty = false;
@@ -19856,10 +19953,6 @@
           }
         }
       }
-      applyContextViewVisibility?.({
-        deferOffscreen: Boolean(opts?.deferOffscreen),
-        skipAuxSync: Boolean(opts?.fromModeSwitch)
-      });
       if (!opts?.fromModeSwitch) {
         syncAuxContextBar?.();
       }
@@ -19915,6 +20008,12 @@
         } catch { }
       }
       if (activeContextTab === 'models' && !isContextSettingsView) {
+        if (deferredLangDirty.models) {
+          deferredLangDirty.models = false;
+          renderModelSettingsTab();
+        } else {
+          renderModelSettingsTab({ skipIfClean: true });
+        }
         if (typeof syncModelListQuotaIndicators === 'function') syncModelListQuotaIndicators(null, Date.now(), true);
         void refreshUnlockStatus();
       } else if (activeContextTab === 'session' && !isContextSettingsView) {
@@ -19924,13 +20023,24 @@
           void refreshCloudCodeContextStatus();
         }
       } else if (activeContextTab === 'speed' && !isContextSettingsView) {
-        renderSpeedComparisonTab?.();
+        const forceSpeed = Boolean(deferredLangDirty.speed);
+        deferredLangDirty.speed = false;
+        renderSpeedComparisonTab?.({ force: forceSpeed });
       } else if (activeContextTab === 'accounts' && !isContextSettingsView) {
+        const forceAcct = Boolean(deferredLangDirty.accounts || deferredLangDirty.quota);
+        deferredLangDirty.accounts = false;
+        deferredLangDirty.quota = false;
         if (typeof renderAccountsOverviewSection === 'function') renderAccountsOverviewSection();
         if (typeof refreshAccountsOverview === 'function') void refreshAccountsOverview({ silent: true });
-        if (typeof renderQuotaBoard === 'function') renderQuotaBoard(Date.now(), { animate: false });
+        if (typeof renderQuotaBoard === 'function' && (forceAcct || !quotaLastSnapshotSig)) {
+          renderQuotaBoard(Date.now(), { animate: false });
+        }
       }
       if (isContextSettingsView) {
+        if (deferredLangDirty.models) {
+          deferredLangDirty.models = false;
+          renderModelSettingsTab();
+        }
         void refreshModulesDisplay();
       }
     } else {
@@ -19959,9 +20069,11 @@
         }
       }
     }
-    syncDockedPanelsAttribute();
-    syncPanelPickerActiveState();
-    syncDockCollapsedTopbar();
+    if (target !== 'tokens' && target !== 'context') {
+      syncDockedPanelsAttribute();
+      syncPanelPickerActiveState();
+      syncDockCollapsedTopbar();
+    }
     if (typeof syncRadialOrbVisibility === 'function') syncRadialOrbVisibility();
     if (typeof syncFloatingOrbState === 'function') syncFloatingOrbState();
     if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom();
@@ -21112,6 +21224,11 @@
     const insightsSt = insightsHostCtrl?.getState?.() || null;
     const dcNode = typeof document?.getElementById === 'function' ? document.getElementById('ag-context-insights-page') : null;
     const phNode = typeof document?.getElementById === 'function' ? document.getElementById('ag-profile-home-page') : null;
+    const clNode = typeof document?.getElementById === 'function' ? document.getElementById('ag-community-lounge-page') : null;
+    const clActive = Boolean(
+      communityLoungeCtrl?.getState?.()?.fullPageOpen
+      || (clNode && clNode.isConnected !== false && !clNode.hidden)
+    );
     const panelNode = el('panel');
     const pageDockFullVisible = Boolean(
       (panelDockMode === 'page' || dockPosition === 'page' || host.getAttribute?.('data-dock') === 'page')
@@ -21120,15 +21237,32 @@
       && !panelNode.hidden
       && panelNode.style?.display !== 'none'
     );
-    const fullpageBlocked = Boolean(
+    const standalonePageActive = Boolean(
       insightsSt?.pageVisible
       || insightsSt?.profileVisible
-      || pageDockFullVisible
+      || clActive
       || (dcNode && dcNode.isConnected !== false && !dcNode.hidden)
       || (phNode && phNode.isConnected !== false && !phNode.hidden)
     );
+    const fullpageBlocked = Boolean(
+      standalonePageActive
+      || pageDockFullVisible
+    );
+    try {
+      setAttrIfChanged(host, 'data-settings-modal-open', settingsBlocked ? 'true' : 'false');
+    } catch { }
     try {
       setAttrIfChanged(document?.documentElement, 'data-om-fullpage-active', fullpageBlocked ? 'true' : 'false');
+    } catch { }
+    try {
+      const insightsMod = typeof window !== 'undefined' ? window.AGInsightsAndViews : null;
+      if (insightsMod && typeof insightsMod.syncStandaloneTitlebarMask === 'function') {
+        insightsMod.syncStandaloneTitlebarMask(
+          typeof document !== 'undefined' ? document : null,
+          typeof window !== 'undefined' ? window : null,
+          { active: standalonePageActive }
+        );
+      }
     } catch { }
     try {
       if (typeof syncDynamicBgViewVisibility === 'function') {
@@ -21146,7 +21280,8 @@
         marketplaceActive: marketplaceBlocked,
         fullPageActive: fullpageBlocked,
         insightsPageActive: Boolean(insightsSt?.pageVisible || (dcNode && dcNode.isConnected !== false && !dcNode.hidden)),
-        profileHomeActive: Boolean(insightsSt?.profileVisible || (phNode && phNode.isConnected !== false && !phNode.hidden))
+        profileHomeActive: Boolean(insightsSt?.profileVisible || (phNode && phNode.isConnected !== false && !phNode.hidden)),
+        communityLoungeActive: clActive
       })
       : { blocked: marketplaceBlocked || settingsBlocked || fullpageBlocked, reason: fullpageBlocked ? 'fullpage' : (settingsBlocked ? 'host-settings' : (marketplaceBlocked ? 'marketplace' : null)) };
     const shouldShow = isModeFeatureEnabled('radialOrb') && !modalProbe.blocked && !fullpageBlocked;
@@ -22027,6 +22162,7 @@
     openDualModeShowcase({ forceOpen: true });
   });
   el('btn-panel-switch-compact')?.addEventListener('click', () => {
+    try { el('btn-panel-switch-compact')?.blur?.(); } catch { }
     switchToCompactModeAndReveal();
   });
 
@@ -23795,7 +23931,7 @@
 
   // 视图切换（Token 统计 / API 等值估算）
   activeTokenView = 'tokens';
-  const dirtyTokenSubviews = { models: false, requests: false };
+  const dirtyTokenSubviews = { models: false, requests: false, cost: false };
 
   // 费用面板紧凑摘要与展开详情切换
   let costDetailsExpanded = false;
@@ -28748,7 +28884,13 @@
 
     if (costCard) {
       costCard.style.display = v === 'cost' ? 'block' : 'none';
-      if (v === 'cost') costCard.style.animation = 'agFadeIn .18s cubic-bezier(0.16,1,0.3,1)';
+      if (v === 'cost') {
+        costCard.style.animation = 'agFadeIn .18s cubic-bezier(0.16,1,0.3,1)';
+        if (dirtyTokenSubviews.cost || deferredLangDirty.tokens) {
+          dirtyTokenSubviews.cost = false;
+          renderActiveCostEstimateView();
+        }
+      }
     }
     if (modelView) {
       modelView.style.display = v === 'models' ? 'block' : 'none';
@@ -28765,8 +28907,9 @@
       reqView.style.display = v === 'requests' ? 'flex' : 'none';
       if (v === 'requests') {
         reqView.style.animation = 'agFadeIn .18s cubic-bezier(0.16,1,0.3,1)';
-        const forceReqs = dirtyTokenSubviews.requests || !reqView.hasAttribute?.('data-rendered-once');
+        const forceReqs = dirtyTokenSubviews.requests || deferredLangDirty.requests || !reqView.hasAttribute?.('data-rendered-once');
         dirtyTokenSubviews.requests = false;
+        deferredLangDirty.requests = false;
         reqView.setAttribute?.('data-rendered-once', 'true');
         renderRequestsLiveView({ force: forceReqs });
         if (!lastHistorySync || (Date.now() - lastHistorySync) > 5000) {
@@ -28779,7 +28922,7 @@
       tokensMain.style.display = v === 'tokens' ? 'block' : 'none';
       if (v === 'tokens') {
         tokensMain.style.animation = 'agFadeIn .18s cubic-bezier(0.16,1,0.3,1)';
-        renderActiveHeatView();
+        renderActiveHeatView(false);
       }
     }
     if (statCards) statCards.style.display = v === 'tokens' ? 'grid' : 'none';
@@ -31469,9 +31612,11 @@
       if (threshold) threshold.disabled = true;
       syncHostSettingsUi?.();
     }, 450);
+    let compactSaveOk = false;
     try {
       const result = await saveSettingsPayloadBridge({ uiPreferences: next });
       if (result?.ok) {
+        compactSaveOk = true;
         autoCompactEnabled = next.autoCompactEnabled;
         autoCompactThreshold = next.autoCompactThreshold;
         if (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences) {
@@ -31493,6 +31638,7 @@
       showNativeSettingsToast(errMsg);
       return { ok: false, error: err?.message || errMsg };
     } finally {
+      const hadSlowBusy = compactPrefsSlowBusy;
       if (compactPrefsSlowTimer) {
         clearTimeout(compactPrefsSlowTimer);
         compactPrefsSlowTimer = null;
@@ -31501,7 +31647,9 @@
       compactPrefsEditInFlight = false;
       if (check) check.disabled = false;
       if (threshold) threshold.disabled = false;
-      syncCompactPreferencesControls();
+      if (hadSlowBusy || !compactSaveOk) {
+        syncCompactPreferencesControls();
+      }
     }
   }
 
@@ -33397,10 +33545,12 @@
     if (fspRootEl && activeContextTab !== 'settings') {
       const wasFspHidden = Boolean(fspRootEl.hidden);
       fspRootEl.hidden = false;
-      if (typeof deferredFspThemeDirty !== 'undefined' && deferredFspThemeDirty && fullSessionPanelCtrl) {
+      if (((typeof deferredFspThemeDirty !== 'undefined' && deferredFspThemeDirty) || deferredLangDirty.fsp) && fullSessionPanelCtrl) {
+        const needLangRefresh = Boolean(deferredLangDirty.fsp);
         deferredFspThemeDirty = false;
+        deferredLangDirty.fsp = false;
         try {
-          if (typeof fullSessionPanelCtrl.refreshThemeOnly === 'function') fullSessionPanelCtrl.refreshThemeOnly();
+          if (!needLangRefresh && typeof fullSessionPanelCtrl.refreshThemeOnly === 'function') fullSessionPanelCtrl.refreshThemeOnly();
           else fullSessionPanelCtrl.refreshI18nAndTheme?.();
         } catch { }
       }
@@ -33458,6 +33608,10 @@
   };
 
   function openPluginAccountsTab(opts = {}) {
+    if (deferredLangDirty.hostSettings) {
+      deferredLangDirty.hostSettings = false;
+      try { flushHostSettingsLangTranslations(); } catch { }
+    }
     const isStandaloneBrowser = Boolean(typeof window !== 'undefined' && window.__AG_CM_STANDALONE_BROWSER__)
       || (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost());
     if (!opts.forceFallbackPane && !isStandaloneBrowser && hostSettingsCtrl && typeof hostSettingsCtrl.openHostAccountsPage === 'function') {
@@ -33489,6 +33643,10 @@
   }
 
   function openPluginModelsTab(opts = {}) {
+    if (deferredLangDirty.hostSettings) {
+      deferredLangDirty.hostSettings = false;
+      try { flushHostSettingsLangTranslations(); } catch { }
+    }
     const isStandaloneBrowser = Boolean(typeof window !== 'undefined' && window.__AG_CM_STANDALONE_BROWSER__)
       || (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost());
     if (!opts.forceFallbackPane && !isStandaloneBrowser && hostSettingsCtrl && typeof hostSettingsCtrl.openHostModelsPage === 'function') {
@@ -33766,6 +33924,10 @@
       || (!hasDesktopBridge && typeof location !== 'undefined' && /^https?:/i.test(String(location.protocol || '')) && !document.querySelector?.('[data-testid="settings-sidebar"], .settings-modal-container'));
 
     const applyHostOpenedSuccess = (mountRes) => {
+      if (deferredLangDirty.hostSettings) {
+        deferredLangDirty.hostSettings = false;
+        try { flushHostSettingsLangTranslations(); } catch { }
+      }
       renderSettingsFallbackBanner(false);
       settingsRouteState = {
         mode: 'host',
@@ -33842,6 +34004,7 @@
 
     if (!opts.forceFallbackPane && !isStandaloneBrowser && hostSettingsCtrl && typeof hostSettingsCtrl.openHostSettingsPage === 'function') {
       try { insightsHostCtrl?.notifyHostRouteChanged?.(); } catch { }
+      try { communityLoungeCtrl?.notifyHostRouteChanged?.(); } catch { }
       const mountRes = hostSettingsCtrl.openHostSettingsPage({
         section: targetSectionId,
         highlightTarget: Boolean(targetSectionId),
@@ -34775,41 +34938,62 @@
   async function resolveProductConflict(product, chosenEntry) {
     if (!product || !chosenEntry) return;
     const legacyKeys = resolveProductPreferenceState(product).legacyKeys;
-    const res = await saveSettingsPayloadBridge({
-      contextPreference: {
-        scope: 'product',
-        productKey: product.productKey,
-        modelId: product.productKey,
-        label: product.productLabel,
-        mode: chosenEntry.mode,
-        limitTokens: chosenEntry.limitTokens,
-        clearLegacyKeys: legacyKeys
-      }
-    });
-    if (!res || !res.ok) {
-      showUnlockResultBox(false, t('models.toast.saveFailed', { err: translateBackendText(res?.error) || t('models.err.saveFailed') }));
-      return;
-    }
-    if (res.contextPreferences && typeof res.contextPreferences === 'object') {
-      contextPreferencesMap = { ...res.contextPreferences };
-    } else {
-      for (const lk of legacyKeys) delete contextPreferencesMap[lk];
-      contextPreferencesMap[product.productKey] = {
-        scope: 'product',
-        productKey: product.productKey,
-        modelId: product.productKey,
-        label: product.productLabel,
-        mode: chosenEntry.mode,
-        limitTokens: chosenEntry.limitTokens,
-        updatedAt: new Date().toISOString()
-      };
-    }
+    const prevMap = { ...contextPreferencesMap };
+    const prevDirty = ctxDraftDirty;
+    const optimisticEntry = {
+      scope: 'product',
+      productKey: product.productKey,
+      modelId: product.productKey,
+      label: product.productLabel,
+      mode: chosenEntry.mode,
+      limitTokens: chosenEntry.limitTokens,
+      updatedAt: new Date().toISOString()
+    };
+    const nextMap = { ...contextPreferencesMap };
+    for (const lk of legacyKeys) delete nextMap[lk];
+    nextMap[product.productKey] = optimisticEntry;
+    contextPreferencesMap = nextMap;
     syncContextPreferencesCache(contextPreferencesMap);
     ctxDraftDirty = false;
     loadDraftFromSelectedModel(true);
     renderHeaderModelDropdown();
     renderModelSettingsTab();
-    showUnlockResultBox(true, t('models.toast.savedUniform'));
+    try {
+      const res = await saveSettingsPayloadBridge({
+        contextPreference: {
+          scope: 'product',
+          productKey: product.productKey,
+          modelId: product.productKey,
+          label: product.productLabel,
+          mode: chosenEntry.mode,
+          limitTokens: chosenEntry.limitTokens,
+          clearLegacyKeys: legacyKeys
+        }
+      });
+      if (!res || !res.ok) {
+        contextPreferencesMap = prevMap;
+        syncContextPreferencesCache(contextPreferencesMap);
+        ctxDraftDirty = prevDirty;
+        loadDraftFromSelectedModel(true);
+        renderHeaderModelDropdown();
+        renderModelSettingsTab();
+        showUnlockResultBox(false, t('models.toast.saveFailed', { err: translateBackendText(res?.error) || t('models.err.saveFailed') }));
+        return;
+      }
+      if (res.contextPreferences && typeof res.contextPreferences === 'object') {
+        contextPreferencesMap = { ...res.contextPreferences };
+        syncContextPreferencesCache(contextPreferencesMap);
+      }
+      showUnlockResultBox(true, t('models.toast.savedUniform'));
+    } catch (err) {
+      contextPreferencesMap = prevMap;
+      syncContextPreferencesCache(contextPreferencesMap);
+      ctxDraftDirty = prevDirty;
+      loadDraftFromSelectedModel(true);
+      renderHeaderModelDropdown();
+      renderModelSettingsTab();
+      showUnlockResultBox(false, t('models.toast.saveFailed', { err: translateBackendText(err?.message) || t('models.err.saveFailed') }));
+    }
   }
 
   function evaluateModelContextStatus(product) {
@@ -35830,9 +36014,30 @@
     renderPresetSelectionUI();
   }
 
-  function renderModelSettingsTab() {
+  let lastModelSettingsTabRenderSig = '';
+  function renderModelSettingsTab(opts = {}) {
     const products = getKnownModelProducts();
     const currentProd = getSelectedProductObj();
+    const renderSig = [
+      currentPanelLanguage,
+      contextScopeMode,
+      currentProd?.productKey || '',
+      products.length,
+      ctxDraft?.mode || '',
+      ctxDraft?.limitTokens ?? '',
+      ctxDraftDirty ? '1' : '0',
+      isCtxSaving ? '1' : '0',
+      lastCtxSaveFailed ? '1' : '0',
+      contextUnifiedPreference?.updatedAt || '',
+      currentUnlockStatus?.configuredMode || '',
+      currentUnlockStatus?.configuredLimitTokens ?? '',
+      host?.getAttribute?.('data-theme') || ''
+    ].join('|');
+    if (opts?.skipIfClean && !deferredLangDirty.models && renderSig === lastModelSettingsTabRenderSig && ctxModelListEl && (contextScopeMode === 'unified' || ctxModelListEl.childElementCount > 0)) {
+      return;
+    }
+    deferredLangDirty.models = false;
+    lastModelSettingsTabRenderSig = renderSig;
     if (btnModeUnified) {
       if (contextScopeMode === 'unified') addClass(btnModeUnified, 'is-active');
       else removeClass(btnModeUnified, 'is-active');
@@ -36157,22 +36362,33 @@
         updateValidationMessageUI();
         return { ok: false, error: val.error };
       }
+      const prevUnified = contextUnifiedPreference;
+      const prevDirty = ctxDraftDirty;
       contextUnifiedPreference = {
         modelId: 'unified',
         mode: val.mode,
         limitTokens: val.limitTokens,
         updatedAt: new Date().toISOString()
       };
-      const res = await saveSettingsPayloadBridge({
-        contextUnifiedPreference,
-        contextScopeMode: 'unified'
-      });
-      if (!res || !res.ok) {
-        return { ok: false, error: translateBackendText(res?.error) || t('msg.saveFail') };
-      }
       syncContextPreferencesCache(contextPreferencesMap);
       ctxDraftDirty = false;
       renderModelSettingsTab();
+      let res = null;
+      try {
+        res = await saveSettingsPayloadBridge({
+          contextUnifiedPreference,
+          contextScopeMode: 'unified'
+        });
+      } catch (err) {
+        res = { ok: false, error: err?.message || t('msg.saveFail') };
+      }
+      if (!res || !res.ok) {
+        contextUnifiedPreference = prevUnified;
+        ctxDraftDirty = prevDirty;
+        syncContextPreferencesCache(contextPreferencesMap);
+        renderModelSettingsTab();
+        return { ok: false, error: translateBackendText(res?.error) || t('msg.saveFail') };
+      }
       let notice = null;
       if (val.mode === 'fixed' && typeof budgetEngine.projectUnifiedBudgetForProducts === 'function') {
         const projs = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, getKnownModelProducts().filter(p => p.inAccountCatalog), currentUnlockStatus, state.modelCapabilitiesById || null, lastCloudCodeContextStatus);
@@ -36222,39 +36438,53 @@
     }
     const legacyKeys = resolveProductPreferenceState(prod).legacyKeys;
     const thisSaveSeq = ++contextPrefSaveSeq;
-    const res = await saveSettingsPayloadBridge({
-      contextPreference: {
-        scope: 'product',
-        productKey: prod.productKey,
-        modelId: prod.productKey,
-        label: prod.productLabel,
-        mode: val.mode,
-        limitTokens: val.limitTokens,
-        clearLegacyKeys: legacyKeys
-      }
-    });
-    if (thisSaveSeq !== contextPrefSaveSeq) return { ok: false, stale: true };
-    if (!res || !res.ok) {
-      return { ok: false, error: translateBackendText(res?.error) || t('msg.saveFail') };
-    }
-    if (res.contextPreferences && typeof res.contextPreferences === 'object') {
-      contextPreferencesMap = { ...res.contextPreferences };
-    } else {
-      for (const lk of legacyKeys) delete contextPreferencesMap[lk];
-      contextPreferencesMap[prod.productKey] = {
-        scope: 'product',
-        productKey: prod.productKey,
-        modelId: prod.productKey,
-        label: prod.productLabel,
-        mode: val.mode,
-        limitTokens: val.limitTokens,
-        updatedAt: new Date().toISOString()
-      };
-    }
+    const prevMap = { ...contextPreferencesMap };
+    const prevDirty = ctxDraftDirty;
+    const optimisticMap = { ...contextPreferencesMap };
+    for (const lk of legacyKeys) delete optimisticMap[lk];
+    optimisticMap[prod.productKey] = {
+      scope: 'product',
+      productKey: prod.productKey,
+      modelId: prod.productKey,
+      label: prod.productLabel,
+      mode: val.mode,
+      limitTokens: val.limitTokens,
+      updatedAt: new Date().toISOString()
+    };
+    contextPreferencesMap = optimisticMap;
     syncContextPreferencesCache(contextPreferencesMap);
     ctxDraftDirty = false;
     renderHeaderModelDropdown();
     renderModelSettingsTab();
+    let res = null;
+    try {
+      res = await saveSettingsPayloadBridge({
+        contextPreference: {
+          scope: 'product',
+          productKey: prod.productKey,
+          modelId: prod.productKey,
+          label: prod.productLabel,
+          mode: val.mode,
+          limitTokens: val.limitTokens,
+          clearLegacyKeys: legacyKeys
+        }
+      });
+    } catch (err) {
+      res = { ok: false, error: err?.message || t('msg.saveFail') };
+    }
+    if (thisSaveSeq !== contextPrefSaveSeq) return { ok: false, stale: true };
+    if (!res || !res.ok) {
+      contextPreferencesMap = prevMap;
+      ctxDraftDirty = prevDirty;
+      syncContextPreferencesCache(contextPreferencesMap);
+      renderHeaderModelDropdown();
+      renderModelSettingsTab();
+      return { ok: false, error: translateBackendText(res?.error) || t('msg.saveFail') };
+    }
+    if (res.contextPreferences && typeof res.contextPreferences === 'object') {
+      contextPreferencesMap = { ...res.contextPreferences };
+      syncContextPreferencesCache(contextPreferencesMap);
+    }
     return { ok: true, prod, val };
   }
 
@@ -36292,26 +36522,42 @@
   btnResetModelCtx?.addEventListener('click', async () => {
     userActionSeq++;
     if (contextScopeMode === 'unified') {
+      const prevUnified = contextUnifiedPreference;
+      const prevDraft = { ...ctxDraft };
+      const prevDirty = ctxDraftDirty;
+      const prevInputVal = (ctxCustomInput && 'value' in ctxCustomInput) ? ctxCustomInput.value : '';
       contextUnifiedPreference = {
         modelId: 'unified',
         mode: 'default',
         limitTokens: null,
         updatedAt: new Date().toISOString()
       };
-      const res = await saveSettingsPayloadBridge({
-        contextUnifiedPreference: { mode: 'default' },
-        contextScopeMode: 'unified'
-      });
-      if (!res || !res.ok) {
-        showUnlockResultBox(false, t('msg.clearFail', { err: translateBackendText(res?.error) || t('msg.unknownErr') }));
-        return;
-      }
       syncContextPreferencesCache(contextPreferencesMap);
       ctxDraft = { mode: 'default', limitTokens: null };
       ctxDraftDirty = false;
       if (ctxCustomInput && 'value' in ctxCustomInput) ctxCustomInput.value = '';
       renderModelSettingsTab();
       renderPresetSelectionUI();
+      let res = null;
+      try {
+        res = await saveSettingsPayloadBridge({
+          contextUnifiedPreference: { mode: 'default' },
+          contextScopeMode: 'unified'
+        });
+      } catch (err) {
+        res = { ok: false, error: err?.message || t('msg.unknownErr') };
+      }
+      if (!res || !res.ok) {
+        contextUnifiedPreference = prevUnified;
+        ctxDraft = prevDraft;
+        ctxDraftDirty = prevDirty;
+        if (ctxCustomInput && 'value' in ctxCustomInput) ctxCustomInput.value = prevInputVal;
+        syncContextPreferencesCache(contextPreferencesMap);
+        renderModelSettingsTab();
+        renderPresetSelectionUI();
+        showUnlockResultBox(false, t('msg.clearFail', { err: translateBackendText(res?.error) || t('msg.unknownErr') }));
+        return;
+      }
       showUnlockResultBox(true, t('models.summary.modelDefault') || '已恢复默认值');
       return;
     }
@@ -36322,19 +36568,13 @@
     const oldSavedPref = pState.pref;
     const clearAll = [prod.productKey, ...pState.legacyKeys];
     const thisSaveSeq = ++contextPrefSaveSeq;
-    const res = await saveSettingsPayloadBridge({
-      clearContextPreferences: clearAll
-    });
-    if (thisSaveSeq !== contextPrefSaveSeq) return;
-    if (!res || !res.ok) {
-      showUnlockResultBox(false, t('msg.clearFail', { err: translateBackendText(res?.error) || t('msg.unknownErr') }));
-      return;
-    }
-    if (res.contextPreferences && typeof res.contextPreferences === 'object') {
-      contextPreferencesMap = { ...res.contextPreferences };
-    } else {
-      for (const k of clearAll) delete contextPreferencesMap[k];
-    }
+    const prevMap = { ...contextPreferencesMap };
+    const prevDraft = { ...ctxDraft };
+    const prevDirty = ctxDraftDirty;
+    const prevInputVal = (ctxCustomInput && 'value' in ctxCustomInput) ? ctxCustomInput.value : '';
+    const optimisticMap = { ...contextPreferencesMap };
+    for (const k of clearAll) delete optimisticMap[k];
+    contextPreferencesMap = optimisticMap;
     syncContextPreferencesCache(contextPreferencesMap);
     ctxDraft = { mode: 'default', limitTokens: null };
     ctxDraftDirty = false;
@@ -36342,6 +36582,31 @@
     renderHeaderModelDropdown();
     renderModelSettingsTab();
     renderPresetSelectionUI();
+    let res = null;
+    try {
+      res = await saveSettingsPayloadBridge({
+        clearContextPreferences: clearAll
+      });
+    } catch (err) {
+      res = { ok: false, error: err?.message || t('msg.unknownErr') };
+    }
+    if (thisSaveSeq !== contextPrefSaveSeq) return;
+    if (!res || !res.ok) {
+      contextPreferencesMap = prevMap;
+      ctxDraft = prevDraft;
+      ctxDraftDirty = prevDirty;
+      if (ctxCustomInput && 'value' in ctxCustomInput) ctxCustomInput.value = prevInputVal;
+      syncContextPreferencesCache(contextPreferencesMap);
+      renderHeaderModelDropdown();
+      renderModelSettingsTab();
+      renderPresetSelectionUI();
+      showUnlockResultBox(false, t('msg.clearFail', { err: translateBackendText(res?.error) || t('msg.unknownErr') }));
+      return;
+    }
+    if (res.contextPreferences && typeof res.contextPreferences === 'object') {
+      contextPreferencesMap = { ...res.contextPreferences };
+      syncContextPreferencesCache(contextPreferencesMap);
+    }
 
     if (ctxResetNoticeEl) {
       const clientUsingSame = oldSavedPref && currentUnlockStatus && (
@@ -38139,12 +38404,34 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     showTransientActionToast(text, { tone: 'info', durationMs: TRANSIENT_TOAST_TOTAL_MS });
   }
 
-  function renderSpeedComparisonTab() {
+  let lastSpeedTabRenderSig = '';
+  function renderSpeedComparisonTab(opts = {}) {
+    const force = opts?.force !== false;
     const rangeForm = el('speed-custom-dates');
     if (rangeForm) rangeForm.hidden = speedRangeDays !== 'custom';
     const customButton = el('speed-range-custom');
     if (customButton) setPillActive(customButton, speedRangeDays === 'custom');
     const mergedCalls = mergeAvailableSpeedCalls();
+    const lastCall = mergedCalls.length ? mergedCalls[mergedCalls.length - 1] : null;
+    const speedSig = [
+      currentPanelLanguage,
+      speedRangeDays,
+      speedDateRange?.start || '',
+      speedDateRange?.end || '',
+      speedOriginFilter,
+      speedMetric,
+      speedAlgorithm,
+      selectedSpeedExactModelId || '',
+      mergedCalls.length,
+      lastCall?.callId || lastCall?.ts || '',
+      lastCall?.outputTokens || '',
+      host?.getAttribute?.('data-theme') || ''
+    ].join('|');
+    if (!force && !deferredLangDirty.speed && speedSig === lastSpeedTabRenderSig && lastSpeedGroups.length > 0) {
+      return;
+    }
+    deferredLangDirty.speed = false;
+    lastSpeedTabRenderSig = speedSig;
     const bounds = speedRangeDays === 'custom' ? parseSpeedDateRange?.(speedDateRange) : null;
     const groups = typeof summarizeSpeedByModel === 'function'
       ? summarizeSpeedByModel(mergedCalls, {
@@ -38416,7 +38703,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
   }
 
-  function syncPanelLanguageButtons(lang) {
+  function syncPanelLanguageButtons(lang, opts = {}) {
     const normalized = normalizePanelLanguage(lang);
     for (const [k, btn] of Object.entries(panelLangBtns)) {
       if (!btn) continue;
@@ -38425,7 +38712,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       else removeClass(btn, 'active');
       btn.setAttribute?.('aria-pressed', String(active));
     }
-    syncPluginDirectionForLanguage(normalized);
+    if (!opts?.skipDirectionSync) {
+      syncPluginDirectionForLanguage(normalized);
+    }
   }
 
   function syncClientLanguageButtons() {
@@ -38461,162 +38750,131 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   let panelLanguageApplySeq = 0;
+  let panelLanguageSliceTimers = [];
 
-  async function applyPanelLanguage(lang, opts = {}) {
-    const applySeq = ++panelLanguageApplySeq;
-    const nextLang = normalizePanelLanguage(lang);
-    const persist = opts.persist !== false;
-    let persistPromise = null;
-    if (persist) {
-      hasExplicitPanelLanguage = true;
-      userActionSeq++;
-      syncPersistedPanelLanguageSnapshot(nextLang);
-      persistPromise = saveSettingsPayloadBridge({
-        panelLanguage: nextLang,
-        uiPreferences: { panelLanguage: nextLang }
-      });
-    }
-    if (
-      typeof isEmbeddedIdeHost === 'function' &&
-      isEmbeddedIdeHost() &&
-      nextLang !== 'zh-CN' &&
-      nextLang !== 'zh-TW' &&
-      nextLang !== 'en' &&
-      !PANEL_LOCALE_BUNDLES[nextLang] &&
-      typeof window?.__AGContextMeterHostTransport?.loadPanelLocale === 'function'
-    ) {
+  function cancelPendingLanguageSlices() {
+    if (!panelLanguageSliceTimers.length) return;
+    for (const entry of panelLanguageSliceTimers) {
       try {
-        const loadedBundle = await window.__AGContextMeterHostTransport.loadPanelLocale(nextLang);
-        if (loadedBundle && typeof loadedBundle === 'object') {
-          PANEL_LOCALE_BUNDLES[nextLang] = loadedBundle;
-          PANEL_LOCALIZED_DICT_CACHE.delete(nextLang);
-        }
+        if (entry.kind === 'raf' && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(entry.id);
+        else clearTimeout(entry.id);
       } catch { }
     }
-    if (
-      state.disposed
-      || applySeq !== panelLanguageApplySeq
-      || (typeof opts.shouldAbort === 'function' && opts.shouldAbort())
-    ) {
-      return currentPanelLanguage;
-    }
-    if (!persist && opts.syncLocal === true) {
-      syncPersistedPanelLanguageSnapshot(nextLang);
-    }
-    setPanelLanguageInternal(nextLang);
-    try { if (typeof globalThis !== 'undefined') globalThis.__AG_PANEL_LANG__ = nextLang; } catch { }
-    try { syncPanelLanguageButtons(nextLang); } catch { }
-    try { applyStaticPanelTranslations(shadow); } catch { }
-    try {
-      if (radialShadow) {
-        applyStaticPanelTranslations(radialShadow);
-      }
-      if (composerSummary && composerSummary.parentElement !== shadow) {
-        applyStaticPanelTranslations(composerSummary);
-      }
-      if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-        for (const extraNode of document.querySelectorAll('#composer-status-bar, .ag-csb-pane-clone, [data-ag-composer-status-clone="true"], #token-five-line-card, #csb-card-daily, #csb-card-tokens, #csb-card-context, #csb-card-speed, #csb-card-quota, .ag-ws-pb-empty')) {
-          if (extraNode && extraNode !== shadow) applyStaticPanelTranslations(extraNode);
-        }
-      }
-      const hsRoot = hostSettingsCtrl?.getPageRoot?.();
-      if (hsRoot && hsRoot !== shadow) {
-        applyStaticPanelTranslations(hsRoot);
-      }
-      const hsCompactRoot = hostSettingsCtrl?.getCompactPageRoot?.();
-      if (hsCompactRoot && hsCompactRoot !== shadow) {
-        applyStaticPanelTranslations(hsCompactRoot);
-      }
-      const hsAccountsRoot = hostSettingsCtrl?.getAccountsPageRoot?.();
-      if (hsAccountsRoot && hsAccountsRoot !== shadow) {
-        applyStaticPanelTranslations(hsAccountsRoot);
-      }
-      applyStaticPanelTranslations(hostSettingsCtrl?.getPersonalInstructionsRoot?.() || null);
-      const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
-      if (hsGlowRoot && hsGlowRoot !== shadow) {
-        applyStaticPanelTranslations(hsGlowRoot);
-      }
-      syncPluginDirectionForLanguage(nextLang);
-      syncHostSettingsUi();
-      syncTopbarWorkspaceControls();
-    } catch { }
-    try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
-    try {
-      if (nativeAuxTabCtrl && dockPosition === 'aux') {
-        const auxElLang = findAuxSidebarContainer();
-        if (auxElLang) nativeAuxTabCtrl.sync(auxElLang, host, { lang: nextLang });
-      }
-    } catch { }
-    try {
-      insightsHostCtrl?.syncMount?.(nextLang);
-      insightsHostCtrl?.refreshProfileHome?.();
-      syncPluginDirectionForLanguage(nextLang);
-    } catch { }
-    try {
-      for (const inst of reqTableInstances) {
-        inst?.setLang?.(nextLang);
-      }
-    } catch { }
-    try {
-      sessionFourViewsCtrl?.setLang?.(nextLang);
-      for (const k of Object.keys(sessionViewRenderedDataSig)) {
-        sessionViewRenderedDataSig[k] = '';
-      }
-      syncSessionFourViewsHost?.();
-      syncSessionTabsUiSelection?.();
-      if (activeSessionViewTab && activeSessionViewTab !== 'chat') {
-        if (activeSessionViewTab === 'collab') {
-          const ph = sessionViewContainers.collab?.querySelector?.('[data-om-swarm-state]');
-          const phKind = ph?.getAttribute?.('data-om-swarm-state');
-          if (phKind) setSwarmCollabPlaceholder?.(phKind);
-        } else {
-          renderSessionViewPane?.(activeSessionViewTab, { force: true });
-        }
-      }
-    } catch { }
-    try {
-      renderTurnFooterStats?.();
-      if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
-        renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
-      } else if (turnFooterHoverCardEl) {
-        turnFooterHoverCardEl.replaceChildren?.();
-        turnFooterHoverCardEl.dir = isRtlPanelLanguage(nextLang) ? 'rtl' : 'ltr';
-      }
-    } catch { }
-    try { syncSessionStatusPill?.({ force: true }); } catch { }
-    try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
-    try { contextMenuHubCtrl?.setLang?.(nextLang); } catch { }
-    try { composerDraftsCtrl?.setLang?.(nextLang); } catch { }
-    try { mediaLightboxCtrl?.setConfig({ lang: nextLang }); } catch { }
-    try { sessionExportCtrl?.setLang?.(nextLang); } catch { }
-    try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
-    try { codeBlockCollapseCtrl?.setLang?.(nextLang); } catch { }
-    try { rightPaneNativePopoverBridgeCtrl?.setLang?.(nextLang); } catch { }
-    try { externalModelsCtrl?.render?.(); } catch { }
-    try { modelPickerIconsHandle?.repaint?.(); } catch { }
-    try { syncOverviewModeToggle?.(); } catch { }
-    try { syncCompactRightPaneAndTopbar?.({ force: true }); } catch { }
-    try { window?.AGPresetBoardUpgrades?.setLang?.(nextLang); } catch { }
-    try { reqSortDropdownCtrl?.setLang?.(nextLang); } catch { }
-    try { sidebarAccountCtrl?.render?.(true); } catch { }
-    try { projectMemoryCtrl?.setLang?.(nextLang); } catch { }
-    try {
-      const dailyCardBody = el('csb-card-daily-body');
-      if (dailyCardBody && dailyCardBody.closest?.('#csb-card-daily')?.hidden) {
-        dailyCardBody.replaceChildren?.();
-      }
-      const quotaCardGrid = el('csb-card-quota-grid');
-      if (quotaCardGrid && quotaCardGrid.closest?.('#csb-card-quota')?.hidden) {
-        quotaCardGrid.replaceChildren?.();
-      }
-    } catch { }
-    try {
-      if (auxLightFallbackHost?.shadowRoot) {
-        applyStaticPanelTranslations(auxLightFallbackHost.shadowRoot);
-      }
-    } catch { }
-    renderComposerStatusBar();
+    panelLanguageSliceTimers = [];
+  }
+  activeDisposers.add(cancelPendingLanguageSlices);
 
+  function flushHostSettingsLangTranslations() {
+    if (!hostSettingsCtrl) return;
+    const roots = [
+      hostSettingsCtrl.getPageRoot?.(),
+      hostSettingsCtrl.getCompactPageRoot?.(),
+      hostSettingsCtrl.getAccountsPageRoot?.(),
+      hostSettingsCtrl.getPersonalInstructionsRoot?.(),
+      hostSettingsCtrl.getComposerGlowPageRoot?.()
+    ];
+    for (const r of roots) {
+      if (r && r !== shadow) {
+        try { applyStaticPanelTranslations(r); } catch { }
+      }
+    }
+    try { syncHostSettingsUi(); } catch { }
+  }
+
+  function refreshTokenSummaryI18nLabelsOnly() {
+    const sum = ANTIGRAVITY_TOKEN_DATA?.summary;
+    if (!sum || typeof sum !== 'object') return;
+    const fmtCardM = v => {
+      const n = Number(v) || 0;
+      if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+      if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+      if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+      return String(n);
+    };
+    const shownToday = Number(sum.todayTokens) || 0;
+    const monthTokens = Number(sum.monthTokens) || 0;
+    const convCount = Number(sum.totalConversations) || 0;
+    const totalDays = Number(sum.totalDays) || Object.keys(ANTIGRAVITY_TOKEN_DATA.dailyMap || {}).length;
+    const avgMonth = Math.round(monthTokens / Math.max(1, totalDays));
+    const badgeExtra = el('token-hover-extra');
+    if (badgeExtra) badgeExtra.textContent = t('tokens.badge.today', { val: fmtCardM(shownToday) });
+    const tTodaySub = el('t-today-sub');
+    if (tTodaySub) tTodaySub.textContent = t('tokens.card.todaySub', { n: convCount });
+    const tMonthSub = el('t-month-sub');
+    if (tMonthSub) tMonthSub.textContent = t('tokens.card.monthSub', { val: fmtCardM(avgMonth) });
+    const tYearSub = el('t-year-sub');
+    if (tYearSub) tYearSub.textContent = t('tokens.card.yearSub', { n: totalDays });
+
+    const cs = sum.cacheReadStats || null;
+    if (cs) {
+      const unknownText = t('tokens.cache.unknown');
+      if (cs.cacheStatus === 'missing') {
+        const tcbInp = el('tcb-input-val');
+        const tcbCache = el('tcb-cache-val');
+        const tcbTotInp = el('tcb-total-input-val');
+        const tcbRatio = el('tcb-ratio-val');
+        if (tcbInp) tcbInp.textContent = unknownText;
+        if (tcbCache) tcbCache.textContent = unknownText;
+        if (tcbTotInp) tcbTotInp.textContent = unknownText;
+        if (tcbRatio) tcbRatio.textContent = unknownText;
+      } else if (cs.cacheStatus === 'zero_input') {
+        const tcbRatio = el('tcb-ratio-val');
+        if (tcbRatio) tcbRatio.textContent = t('tokens.cache.na');
+      }
+      const tcbNote = el('tcb-note');
+      if (tcbNote) {
+        if (cs.cacheStatus === 'missing') tcbNote.textContent = t('tokens.cache.missingNote');
+        else if (cs.cacheStatus === 'zero_input') tcbNote.textContent = t('tokens.cache.zeroInputNote');
+        else if (cs.missingCount > 0) tcbNote.textContent = t('tokens.cache.partialNote', { n: cs.missingCount });
+        else tcbNote.textContent = t('tokens.cache.weightedNote');
+      }
+    }
+    const costCache = ANTIGRAVITY_TOKEN_DATA._cachedCostSummary;
+    if (costCache) {
+      const noAcctCostStr = t('tokens.noAccountCost');
+      const isEmptyAcct = Boolean(costCache.isScopedEmptyAccount);
+      const tTotalCost = el('t-total-cost');
+      const tTodayCost = el('t-today-cost');
+      const tMonthCost = el('t-month-cost');
+      const tYearCost = el('t-year-cost');
+      if (tTotalCost) {
+        tTotalCost.textContent = isEmptyAcct
+          ? noAcctCostStr
+          : `${formatUsdMetricDisplay(costCache.totalCostUSD)}${t('tokens.dailyAvg', { val: Number(costCache.totalDailyAvgUSD || 0).toFixed(2) })}`;
+        tTotalCost.title = isEmptyAcct ? '' : formatUsdMetricTooltip(costCache.totalCostUSD);
+      }
+      if (tTodayCost) {
+        tTodayCost.textContent = isEmptyAcct
+          ? noAcctCostStr
+          : formatUsdMetricDisplay(costCache.todayCostUSD);
+        tTodayCost.title = isEmptyAcct ? '' : formatUsdMetricTooltip(costCache.todayCostUSD);
+      }
+      if (tMonthCost) {
+        tMonthCost.textContent = isEmptyAcct
+          ? noAcctCostStr
+          : `${formatUsdMetricDisplay(costCache.monthCostUSD)}${t('tokens.dailyAvg', { val: Number(costCache.monthDailyAvgUSD || 0).toFixed(2) })}`;
+        tMonthCost.title = isEmptyAcct ? '' : formatUsdMetricTooltip(costCache.monthCostUSD);
+      }
+      if (tYearCost) {
+        tYearCost.textContent = isEmptyAcct
+          ? noAcctCostStr
+          : `${formatUsdMetricDisplay(costCache.yearCostUSD)}${t('tokens.dailyAvg', { val: Number(costCache.yearDailyAvgUSD || 0).toFixed(2) })}`;
+        tYearCost.title = isEmptyAcct ? '' : formatUsdMetricTooltip(costCache.yearCostUSD);
+      }
+    }
+    try {
+      if (ANTIGRAVITY_TOKEN_DATA.rawPayload && typeof syncTokenAccountFilterOptions === 'function') {
+        syncTokenAccountFilterOptions(ANTIGRAVITY_TOKEN_DATA.rawPayload);
+      }
+    } catch { }
+    try { renderDailyUsagePill(); } catch { }
+    try { if (miniCardDaily && !miniCardDaily.hidden) fillDailyUsageCard(); } catch { }
+    dirtyTokenSubviews.models = true;
+    dirtyTokenSubviews.requests = true;
+    dirtyTokenSubviews.cost = true;
+  }
+
+  function syncDrawerAndThemeToggleLangLabels() {
     try {
       if (colorDrawerArrow && colorDrawerBody) {
         const open = colorDrawerBody.style.display === 'block';
@@ -38656,14 +38914,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (btnPlanDet) {
         btnPlanDet.textContent = planDetailExpanded ? t('plan.detail.toggleClose') : t('plan.detail.toggleOpen');
       }
+      const activeTheme = typeof resolveTheme === 'function' ? resolveTheme() : (host?.getAttribute?.('data-theme') || 'dark');
+      const isLight = activeTheme === 'light';
+      for (const btnId of ['theme-toggle', 'theme-toggle-tokens']) {
+        const btn = el(btnId);
+        if (!btn) continue;
+        if (currentThemeMode === 'auto') btn.title = t('theme.autoTitle', { mode: isLight ? t('theme.light') : t('theme.dark') });
+        else if (currentThemeMode === 'light') btn.title = t('theme.lightTitle');
+        else btn.title = t('theme.darkTitle');
+      }
     } catch { }
-    try { if (typeof applyTheme === 'function') applyTheme(); } catch { }
-    try { render(); } catch { }
-    try { renderSessionCost(); } catch { }
-    try { if (typeof renderQuotaBoard === 'function') renderQuotaBoard(); } catch { }
-    try { renderHeaderModelDropdown(); } catch { }
-    try { renderModelSettingsTab(); } catch { }
-    try { renderSpeedComparisonTab(); } catch { }
+  }
+
+  function refreshPlanAndUnlockLangTexts() {
     try {
       if (currentUnlockStatus) {
         const statusInfo = mapUnlockDisplayStatus(currentUnlockStatus);
@@ -38707,53 +38970,473 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof refreshValidEndDatePicker === 'function') refreshValidEndDatePicker();
       if (typeof updateRegionCnyPreviewFromForm === 'function') updateRegionCnyPreviewFromForm();
       if (typeof syncAllNativeSelectDropdowns === 'function') syncAllNativeSelectDropdowns();
-      if (typeof applyCockpitLayoutToDom === 'function') applyCockpitLayoutToDom();
-      getFullSessionPanelCtrl()?.refreshI18nAndTheme?.();
-      if (typeof syncPanelSwitchCompactButton === 'function') syncPanelSwitchCompactButton();
-      if (dualModeShowcaseCtrl?.isVisible?.()) syncDualModeShowcase();
-      if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
-      if (typeof renderContextTrendCard === 'function') renderContextTrendCard();
-      if (typeof renderCrossSessionInsightsSection === 'function') renderCrossSessionInsightsSection();
     } catch { }
-    try {
-      if (typeof renderEnhanceSectionUI === 'function') renderEnhanceSectionUI();
-      if (typeof rerenderSettingsFeedbacks === 'function') rerenderSettingsFeedbacks();
-      if (typeof renderAccountsOverviewSection === 'function' && accountsUiState?.overview) {
-        renderAccountsOverviewSection();
-      }
-    } catch { }
-    try {
-      if (isChineseExpanded || isProxyExpanded || isContextSettingsView) {
-        void refreshModulesDisplay();
-      }
-      if (isContextSettingsView && typeof refreshEnhanceStatus === 'function') {
-        void refreshEnhanceStatus(false);
-      }
-      if (isContextSettingsView && typeof refreshRehydrateStatus === 'function') {
-        void refreshRehydrateStatus();
-      }
-    } catch { }
-    try {
-      const basePayload = ANTIGRAVITY_TOKEN_DATA?.rawPayload || ANTIGRAVITY_TOKEN_DATA;
-      if (typeof applyTokenHistoryPayload === 'function' && basePayload) {
-        applyTokenHistoryPayload(basePayload);
-      }
-    } catch { }
-    try {
-      renderPricingSyncUiState();
-      updatePricingSyncButtonTooltip();
-      renderComposerStatusBar();
-      renderRequestsLiveView({ force: true });
-    } catch { }
+  }
 
-    if (persistPromise) {
-      const res = await persistPromise;
-      if (panelLangSaveBadge) {
-        panelLangSaveBadge.textContent = res?.ok ? t('settings.panelLang.saved') : t('settings.panelLang.saveLocal');
-        panelLangSaveBadge.className = `key-pill ${res?.ok ? 'pill-ok' : 'pill-warn'}`;
-        panelLangSaveBadge.hidden = false;
+  async function applyPanelLanguage(lang, opts = {}) {
+    const applySeq = ++panelLanguageApplySeq;
+    cancelPendingLanguageSlices();
+    const nextLang = normalizePanelLanguage(lang);
+    const persist = opts.persist !== false;
+    let persistPromise = null;
+    if (persist) {
+      hasExplicitPanelLanguage = true;
+      userActionSeq++;
+      syncPersistedPanelLanguageSnapshot(nextLang);
+      persistPromise = saveSettingsPayloadBridge({
+        panelLanguage: nextLang,
+        uiPreferences: { panelLanguage: nextLang }
+      });
+      if (persistPromise && typeof persistPromise.then === 'function') {
+        persistPromise.then((res) => {
+          if (state.disposed || applySeq !== panelLanguageApplySeq) return;
+          if (panelLangSaveBadge) {
+            panelLangSaveBadge.textContent = res?.ok ? t('settings.panelLang.saved') : t('settings.panelLang.saveLocal');
+            panelLangSaveBadge.className = `key-pill ${res?.ok ? 'pill-ok' : 'pill-warn'}`;
+            panelLangSaveBadge.hidden = false;
+          }
+        }).catch(() => {
+          if (state.disposed || applySeq !== panelLanguageApplySeq) return;
+          if (panelLangSaveBadge) {
+            panelLangSaveBadge.textContent = t('settings.panelLang.saveLocal');
+            panelLangSaveBadge.className = 'key-pill pill-warn';
+            panelLangSaveBadge.hidden = false;
+          }
+        });
       }
     }
+    if (
+      typeof isEmbeddedIdeHost === 'function' &&
+      isEmbeddedIdeHost() &&
+      nextLang !== 'zh-CN' &&
+      nextLang !== 'zh-TW' &&
+      nextLang !== 'en' &&
+      !PANEL_LOCALE_BUNDLES[nextLang] &&
+      typeof window?.__AGContextMeterHostTransport?.loadPanelLocale === 'function'
+    ) {
+      try {
+        const loadedBundle = await window.__AGContextMeterHostTransport.loadPanelLocale(nextLang);
+        if (loadedBundle && typeof loadedBundle === 'object') {
+          PANEL_LOCALE_BUNDLES[nextLang] = loadedBundle;
+          PANEL_LOCALIZED_DICT_CACHE.delete(nextLang);
+        }
+      } catch { }
+    }
+    if (
+      state.disposed
+      || applySeq !== panelLanguageApplySeq
+      || (typeof opts.shouldAbort === 'function' && opts.shouldAbort())
+    ) {
+      return currentPanelLanguage;
+    }
+    if (!persist && opts.syncLocal === true) {
+      syncPersistedPanelLanguageSnapshot(nextLang);
+    }
+
+    // ==================== Phase 1：当帧可见优先同步更新（目标 < 10ms） ====================
+    currentPanelLanguage = nextLang;
+    try { if (typeof globalThis !== 'undefined') globalThis.__AG_PANEL_LANG__ = nextLang; } catch { }
+    try { syncPluginDirectionForLanguage(nextLang); } catch { }
+
+    const isSyncSandbox = (
+      typeof requestAnimationFrame !== 'function'
+      || !(typeof Element !== 'undefined' && host instanceof Element)
+      || Boolean(state.forceRenderForTest)
+      || (typeof process !== 'undefined' && Boolean(process.env?.NODE_TEST_CONTEXT))
+    );
+    const panelElNow = el('panel');
+    const tokensElNow = el('panel-tokens');
+    const mainPanelVisible = Boolean(panelElNow && !panelElNow.hidden);
+    const tokensPanelVisible = Boolean(tokensElNow && !tokensElNow.hidden);
+    const quotaWinVisible = typeof isQuotaFloatingWindowOpen === 'function' ? Boolean(isQuotaFloatingWindowOpen()) : false;
+    const hostSettingsVisible = Boolean(hostSettingsCtrl?.isHostPageSelected?.());
+    const insightsSt = insightsHostCtrl?.getState?.() || null;
+    const profileHomeVisible = Boolean(insightsSt?.profileActive);
+    const insightsPageVisible = Boolean(insightsSt?.active);
+    const communityFullPageVisible = Boolean(communityLoungeCtrl?.getState?.()?.fullPageOpen);
+    const fspRootNow = el('fsp-root');
+    const fspVisibleNow = Boolean(mainPanelVisible && !isContextSettingsView && activeContextTab === 'session' && fspRootNow && !fspRootNow.hidden);
+
+    // 侧栏直接交互壳层：当帧零回流立即可见反馈
+    try { sidebarAccountCtrl?.render?.(true); } catch { }
+    if (isSyncSandbox) {
+      try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
+      try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
+      try { insightsHostCtrl?.syncMount?.(nextLang); } catch { }
+      if (profileHomeVisible) {
+        deferredLangDirty.profileHome = false;
+        try { insightsHostCtrl?.refreshProfileHome?.(); } catch { }
+      } else {
+        deferredLangDirty.profileHome = true;
+      }
+      try { communityLoungeCtrl?.syncMount?.(nextLang); } catch { }
+      try { syncTopbarWorkspaceControls(); } catch { }
+      try { syncOverviewModeToggle?.(); } catch { }
+      try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+      try {
+        if (nativeAuxTabCtrl && dockPosition === 'aux') {
+          const auxElLang = findAuxSidebarContainer();
+          if (auxElLang) nativeAuxTabCtrl.sync(auxElLang, host, { lang: nextLang });
+        }
+      } catch { }
+      try { syncCompactRightPaneAndTopbar?.({ force: true }); } catch { }
+      try { renderComposerStatusBar(); } catch { }
+      try {
+        renderTurnFooterStats?.();
+        if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+          renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+        } else if (turnFooterHoverCardEl) {
+          turnFooterHoverCardEl.replaceChildren?.();
+          turnFooterHoverCardEl.dir = isRtlPanelLanguage(nextLang) ? 'rtl' : 'ltr';
+        }
+      } catch { }
+      try { syncSessionStatusPill?.({ force: true }); } catch { }
+    } else {
+      // 真实浏览器：若详细上下文/个人主页/交流中心当前正打开则当帧同步刷；否则当帧仅零回流更新左侧栏导航按钮文字，避免全 document 扫描与强制布局
+      if (profileHomeVisible || insightsPageVisible) {
+        try { insightsHostCtrl?.syncMount?.(nextLang); } catch { }
+        if (profileHomeVisible) {
+          deferredLangDirty.profileHome = false;
+          try { insightsHostCtrl?.refreshProfileHome?.(); } catch { }
+        } else {
+          deferredLangDirty.profileHome = true;
+        }
+      } else {
+        deferredLangDirty.profileHome = true;
+      }
+      if (communityFullPageVisible) {
+        try { communityLoungeCtrl?.syncMount?.(nextLang); } catch { }
+      } else {
+        try {
+          const clLabel = document?.querySelector?.('#ag-sidebar-community-nav-btn .ag-sidebar-community-label');
+          if (clLabel) {
+            const nextClTxt = t('communityLounge.navLabel');
+            if (nextClTxt && nextClTxt !== 'communityLounge.navLabel' && clLabel.textContent !== nextClTxt) {
+              clLabel.textContent = nextClTxt;
+            }
+          }
+        } catch { }
+      }
+      if (displayMode === 'compact') {
+        try { syncCompactRightPaneAndTopbar?.({ force: true }); } catch { }
+      }
+    }
+
+    // 宿主原生 General 页上的个人回复指令卡若已挂载可见，当帧同步轻刷（<0.1ms）
+    try {
+      const piRootNow = hostSettingsCtrl?.getPersonalInstructionsRoot?.();
+      if (piRootNow && piRootNow !== shadow && piRootNow.isConnected !== false) {
+        applyStaticPanelTranslations(piRootNow);
+      }
+    } catch { }
+
+    // 若设置弹窗当前打开，当帧立即更新当前可见设置子页
+    if (hostSettingsVisible) {
+      deferredLangDirty.hostSettings = false;
+      const activeSubPage = hostSettingsCtrl?.getActiveCustomPage?.() || 'settings';
+      const activeSubRoot = activeSubPage === 'compact'
+        ? hostSettingsCtrl?.getCompactPageRoot?.()
+        : (activeSubPage === 'accounts'
+          ? hostSettingsCtrl?.getAccountsPageRoot?.()
+          : (activeSubPage === 'personal-instructions'
+            ? hostSettingsCtrl?.getPersonalInstructionsRoot?.()
+            : (activeSubPage === 'composer-glow'
+              ? hostSettingsCtrl?.getComposerGlowPageRoot?.()
+              : hostSettingsCtrl?.getPageRoot?.())));
+      if (activeSubRoot && activeSubRoot !== shadow) {
+        try { applyStaticPanelTranslations(activeSubRoot); } catch { }
+      }
+      try { syncHostSettingsUi(); } catch { }
+    } else {
+      deferredLangDirty.hostSettings = true;
+    }
+
+    // 若主面板正展开，当帧仅刷新当前可见的轻量顶栏与当前激活子页（隐藏子树与 12 卡重型工作台分片至下一帧，确保点击首帧 < 12ms）
+    if (isSyncSandbox) {
+      deferredLangDirty.shadowStatic = false;
+      try { syncPanelLanguageButtons(nextLang, { skipDirectionSync: true }); } catch { }
+      try { applyStaticPanelTranslations(shadow); } catch { }
+      try { renderHeaderModelDropdown(); } catch { }
+    } else if (mainPanelVisible) {
+      deferredLangDirty.shadowStatic = true;
+      try { syncPanelLanguageButtons(nextLang, { skipDirectionSync: true }); } catch { }
+      try {
+        const panelHeadEl = panelElNow?.querySelector?.('.panel-header, .hdr, #panel-header') || null;
+        if (panelHeadEl) applyStaticPanelTranslations(panelHeadEl);
+      } catch { }
+      if (isContextSettingsView) {
+        try { if (paneSettings) applyStaticPanelTranslations(paneSettings); } catch { }
+        syncDrawerAndThemeToggleLangLabels();
+        try { if (typeof renderEnhanceSectionUI === 'function') renderEnhanceSectionUI(); } catch { }
+        try { if (typeof rerenderSettingsFeedbacks === 'function') rerenderSettingsFeedbacks(); } catch { }
+        try { renderModelSettingsTab(); } catch { }
+        deferredLangDirty.models = false;
+      } else if (activeContextTab === 'session') {
+        if (fspVisibleNow) {
+          // 12 张工作台卡片体量较大，延迟至紧邻下一帧 rAF（16ms）刷新，保持点击当帧 < 10ms 零卡顿
+          deferredLangDirty.fsp = true;
+        } else {
+          deferredLangDirty.fsp = true;
+          try { if (paneSession) applyStaticPanelTranslations(paneSession); } catch { }
+          try { render(); } catch { }
+          try { renderSessionCost(); } catch { }
+          try { if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections(); } catch { }
+          try { if (typeof renderContextTrendCard === 'function') renderContextTrendCard(); } catch { }
+        }
+      } else if (activeContextTab === 'models') {
+        deferredLangDirty.models = false;
+        try { if (paneModels) applyStaticPanelTranslations(paneModels); } catch { }
+        try { renderModelSettingsTab(); } catch { }
+      } else if (activeContextTab === 'speed') {
+        deferredLangDirty.speed = false;
+        try { renderSpeedComparisonTab({ force: true }); } catch { }
+      } else if (activeContextTab === 'accounts') {
+        deferredLangDirty.accounts = false;
+        deferredLangDirty.quota = false;
+        try { if (typeof renderAccountsOverviewSection === 'function' && accountsUiState?.overview) renderAccountsOverviewSection(); } catch { }
+        try { if (typeof renderQuotaBoard === 'function') renderQuotaBoard(); } catch { }
+      }
+    } else {
+      deferredLangDirty.shadowStatic = true;
+      deferredLangDirty.fsp = true;
+      deferredLangDirty.models = true;
+      deferredLangDirty.speed = true;
+      deferredLangDirty.accounts = true;
+    }
+
+    if (quotaWinVisible) {
+      deferredLangDirty.quota = false;
+      try { if (deferredLangDirty.shadowStatic) applyStaticPanelTranslations(el('panel-quota')); } catch { }
+      try { if (typeof renderQuotaBoard === 'function') renderQuotaBoard(); } catch { }
+    } else if (!mainPanelVisible || activeContextTab !== 'accounts') {
+      deferredLangDirty.quota = true;
+    }
+
+    if (tokensPanelVisible) {
+      deferredLangDirty.tokens = false;
+      try { if (deferredLangDirty.shadowStatic) applyStaticPanelTranslations(tokensElNow); } catch { }
+      try { refreshTokenSummaryI18nLabelsOnly(); } catch { }
+      try {
+        if (activeTokenView === 'tokens') renderActiveHeatView(true);
+        else if (activeTokenView === 'models') { dirtyTokenSubviews.models = false; renderModelUsageView(); }
+        else if (activeTokenView === 'cost') { dirtyTokenSubviews.cost = false; renderActiveCostEstimateView(); }
+        else if (activeTokenView === 'requests') {
+          dirtyTokenSubviews.requests = false;
+          deferredLangDirty.requests = false;
+          renderRequestsLiveView({ force: true });
+        }
+      } catch { }
+    } else {
+      deferredLangDirty.tokens = true;
+      deferredLangDirty.requests = true;
+    }
+
+    // ==================== Phase 2：后台轻量微帧分片（可取消，隐藏重型面板按需脏刷） ====================
+    const runSlice1 = () => {
+      if (state.disposed || applySeq !== panelLanguageApplySeq) return;
+      if (!isSyncSandbox) {
+        if (!profileHomeVisible && !insightsPageVisible) {
+          try { insightsHostCtrl?.syncMount?.(nextLang); } catch { }
+        }
+        if (!communityFullPageVisible) {
+          try { communityLoungeCtrl?.syncMount?.(nextLang); } catch { }
+        }
+        try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
+        try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
+        try { syncTopbarWorkspaceControls(); } catch { }
+        try { syncOverviewModeToggle?.(); } catch { }
+        try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+        try {
+          if (nativeAuxTabCtrl && dockPosition === 'aux') {
+            const auxElLang = findAuxSidebarContainer();
+            if (auxElLang) nativeAuxTabCtrl.sync(auxElLang, host, { lang: nextLang });
+          }
+        } catch { }
+        if (displayMode !== 'compact') {
+          try { syncCompactRightPaneAndTopbar?.({ force: true }); } catch { }
+        }
+        try { renderComposerStatusBar(); } catch { }
+        try {
+          renderTurnFooterStats?.();
+          if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+            renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+          } else if (turnFooterHoverCardEl) {
+            turnFooterHoverCardEl.replaceChildren?.();
+            turnFooterHoverCardEl.dir = isRtlPanelLanguage(nextLang) ? 'rtl' : 'ltr';
+          }
+        } catch { }
+        try { syncSessionStatusPill?.({ force: true }); } catch { }
+        if (fspVisibleNow && deferredLangDirty.fsp) {
+          deferredLangDirty.fsp = false;
+          try { getFullSessionPanelCtrl()?.refreshI18nAndTheme?.(); } catch { }
+        }
+        if (mainPanelVisible) {
+          try { renderHeaderModelDropdown(); } catch { }
+        }
+      }
+      try { sessionExportCtrl?.setLang?.(nextLang); } catch { }
+      try { contextMenuHubCtrl?.setLang?.(nextLang); } catch { }
+      try { composerDraftsCtrl?.setLang?.(nextLang); } catch { }
+      try { mediaLightboxCtrl?.setConfig({ lang: nextLang }); } catch { }
+      try { codeBlockCollapseCtrl?.setLang?.(nextLang); } catch { }
+      try { rightPaneNativePopoverBridgeCtrl?.setLang?.(nextLang); } catch { }
+      try { projectMemoryCtrl?.setLang?.(nextLang); } catch { }
+      try { reqSortDropdownCtrl?.setLang?.(nextLang); } catch { }
+      try { window?.AGPresetBoardUpgrades?.setLang?.(nextLang); } catch { }
+      try { modelPickerIconsHandle?.repaint?.(); } catch { }
+      try { if (typeof renderAllStarBadgeViews === 'function') renderAllStarBadgeViews(); } catch { }
+      try { if (typeof renderAllQuickPortalViews === 'function') renderAllQuickPortalViews(); } catch { }
+      try {
+        if (radialShadow) applyStaticPanelTranslations(radialShadow);
+        if (composerSummary && composerSummary.parentElement !== shadow) applyStaticPanelTranslations(composerSummary);
+        if (auxLightFallbackHost?.shadowRoot) applyStaticPanelTranslations(auxLightFallbackHost.shadowRoot);
+        if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+          for (const extraNode of document.querySelectorAll('#composer-status-bar, .ag-csb-pane-clone, [data-ag-composer-status-clone="true"], #token-five-line-card, #csb-card-daily, #csb-card-tokens, #csb-card-context, #csb-card-speed, #csb-card-quota, .ag-ws-pb-empty')) {
+            if (extraNode && extraNode !== shadow) applyStaticPanelTranslations(extraNode);
+          }
+        }
+      } catch { }
+      try {
+        for (const inst of reqTableInstances) {
+          inst?.setLang?.(nextLang);
+        }
+      } catch { }
+      try {
+        sessionFourViewsCtrl?.setLang?.(nextLang);
+        for (const k of Object.keys(sessionViewRenderedDataSig)) {
+          sessionViewRenderedDataSig[k] = '';
+        }
+        syncSessionFourViewsHost?.();
+        syncSessionTabsUiSelection?.();
+        if (activeSessionViewTab && activeSessionViewTab !== 'chat') {
+          if (activeSessionViewTab === 'collab') {
+            const ph = sessionViewContainers.collab?.querySelector?.('[data-om-swarm-state]');
+            const phKind = ph?.getAttribute?.('data-om-swarm-state');
+            if (phKind) setSwarmCollabPlaceholder?.(phKind);
+          } else {
+            renderSessionViewPane?.(activeSessionViewTab, { force: true });
+          }
+        }
+      } catch { }
+    };
+
+    const runSlice2 = () => {
+      if (state.disposed || applySeq !== panelLanguageApplySeq) return;
+      if (deferredLangDirty.shadowStatic) {
+        deferredLangDirty.shadowStatic = false;
+        try { syncPanelLanguageButtons(nextLang, { skipDirectionSync: true }); } catch { }
+        try { applyStaticPanelTranslations(shadow); } catch { }
+      }
+      if (deferredLangDirty.hostSettings) {
+        deferredLangDirty.hostSettings = false;
+        try { flushHostSettingsLangTranslations(); } catch { }
+      }
+      try {
+        const dailyCardBody = el('csb-card-daily-body');
+        if (dailyCardBody && dailyCardBody.closest?.('#csb-card-daily')?.hidden) {
+          dailyCardBody.replaceChildren?.();
+        }
+        const quotaCardGrid = el('csb-card-quota-grid');
+        if (quotaCardGrid && quotaCardGrid.closest?.('#csb-card-quota')?.hidden) {
+          quotaCardGrid.replaceChildren?.();
+        }
+      } catch { }
+      syncDrawerAndThemeToggleLangLabels();
+      try { if (typeof syncSwatchAndResetButtons === 'function') syncSwatchAndResetButtons(); } catch { }
+      if (!mainPanelVisible || activeContextTab !== 'session' || isContextSettingsView || fspVisibleNow) {
+        try { render(); } catch { }
+        try { renderSessionCost(); } catch { }
+      }
+      if (!tokensPanelVisible) {
+        try { refreshTokenSummaryI18nLabelsOnly(); } catch { }
+      }
+      try {
+        if (!quotaWinVisible && el('quota-badge-val') && typeof computeEffectiveQuotaView === 'function') {
+          const qViewQuick = computeEffectiveQuotaView(Date.now());
+          const qValQuick = el('quota-badge-val');
+          if (qViewQuick?.badge?.text && qValQuick.textContent !== qViewQuick.badge.text) {
+            qValQuick.textContent = qViewQuick.badge.text;
+          }
+        }
+      } catch { }
+      refreshPlanAndUnlockLangTexts();
+      try {
+        if (typeof syncPanelSwitchCompactButton === 'function') syncPanelSwitchCompactButton();
+        if (dualModeShowcaseCtrl?.isVisible?.()) syncDualModeShowcase();
+        if (typeof applyCockpitLayoutToDom === 'function' && mainPanelVisible) applyCockpitLayoutToDom();
+        if (typeof renderCrossSessionInsightsSection === 'function' && mainPanelVisible) renderCrossSessionInsightsSection();
+        renderPricingSyncUiState();
+        updatePricingSyncButtonTooltip();
+      } catch { }
+      try {
+        if (isChineseExpanded || isProxyExpanded || isContextSettingsView) {
+          void refreshModulesDisplay();
+        }
+        if (isContextSettingsView && typeof refreshEnhanceStatus === 'function') {
+          void refreshEnhanceStatus(false);
+        }
+        if (isContextSettingsView && typeof refreshRehydrateStatus === 'function') {
+          void refreshRehydrateStatus();
+        }
+      } catch { }
+    };
+
+    if (isSyncSandbox) {
+      runSlice1();
+      runSlice2();
+      // 同步测试沙箱兼容：补齐非可见隐藏面板文案，保证同步单测直接读取任意节点全部命中新语言
+      try { flushHostSettingsLangTranslations(); deferredLangDirty.hostSettings = false; } catch { }
+      try { if (typeof renderQuotaBoard === 'function') renderQuotaBoard(); deferredLangDirty.quota = false; } catch { }
+      try { renderHeaderModelDropdown(); } catch { }
+      try { renderModelSettingsTab(); deferredLangDirty.models = false; } catch { }
+      try { renderSpeedComparisonTab({ force: true }); deferredLangDirty.speed = false; } catch { }
+      try { getFullSessionPanelCtrl()?.refreshI18nAndTheme?.(); deferredLangDirty.fsp = false; } catch { }
+      try { if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections(); } catch { }
+      try { if (typeof renderContextTrendCard === 'function') renderContextTrendCard(); } catch { }
+      try { if (typeof renderCrossSessionInsightsSection === 'function') renderCrossSessionInsightsSection(); } catch { }
+      try { if (typeof renderEnhanceSectionUI === 'function') renderEnhanceSectionUI(); } catch { }
+      try { if (typeof rerenderSettingsFeedbacks === 'function') rerenderSettingsFeedbacks(); } catch { }
+      try { if (typeof renderAccountsOverviewSection === 'function' && accountsUiState?.overview) renderAccountsOverviewSection(); deferredLangDirty.accounts = false; } catch { }
+      try { externalModelsCtrl?.render?.(); } catch { }
+      try {
+        if (ANTIGRAVITY_TOKEN_DATA?.summary) {
+          renderActiveCostEstimateView();
+          computeTimelineWindow();
+          if (activeTokenView === 'tokens') renderActiveHeatView(true);
+          else if (activeTokenView === 'models') renderModelUsageView();
+          else if (activeTokenView === 'requests') renderRequestsLiveView({ force: true });
+        }
+        deferredLangDirty.tokens = false;
+        deferredLangDirty.requests = false;
+      } catch { }
+      if (persistPromise) {
+        try { await persistPromise; } catch { }
+      }
+      return currentPanelLanguage;
+    }
+
+    const scheduleMicroFrame = (fn) => {
+      if (typeof requestAnimationFrame === 'function') {
+        const id = requestAnimationFrame(() => {
+          fn();
+        });
+        panelLanguageSliceTimers.push({ kind: 'raf', id });
+      } else {
+        const id = setTimeout(fn, 0);
+        panelLanguageSliceTimers.push({ kind: 'timeout', id });
+      }
+    };
+
+    scheduleMicroFrame(() => {
+      if (state.disposed || applySeq !== panelLanguageApplySeq) return;
+      runSlice1();
+      scheduleMicroFrame(() => {
+        if (state.disposed || applySeq !== panelLanguageApplySeq) return;
+        runSlice2();
+      });
+    });
+
+    return currentPanelLanguage;
   }
 
   function setPanelLanguageInternal(lang) {
@@ -42494,7 +43177,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     thumb.style.width = `${offsetWidth}px`;
   }
 
+  let lastActiveHeatViewSig = '';
   function renderActiveHeatView(forceRebuild = false) {
+    const heatBox = el(`h-${activeHeatView}-box`);
+    const heatSig = [
+      activeHeatView,
+      currentPanelLanguage,
+      activeTokenSource,
+      activeTokenAccountFilter,
+      ANTIGRAVITY_TOKEN_DATA?.updatedAt || '',
+      ANTIGRAVITY_TOKEN_DATA?.summary?.grandTotalTokens ?? '',
+      ANTIGRAVITY_TOKEN_DATA?.summary?.todayTokens ?? '',
+      Object.keys(ANTIGRAVITY_TOKEN_DATA?.dailyMap || {}).length,
+      heatPageOffset,
+      heatMonthOffset,
+      heatYearOffset,
+      host?.getAttribute?.('data-theme') || '',
+      customColors?.tokenAccent || '',
+      customColors?.tokenBg || ''
+    ].join('|');
+    if (!forceRebuild && !deferredLangDirty.tokens && heatSig === lastActiveHeatViewSig && heatBox && heatBox.childElementCount > 0) {
+      updateHeatTabThumb();
+      return false;
+    }
+    lastActiveHeatViewSig = heatSig;
     if (activeHeatView !== 'daily' && activeHeatView !== 'monthly') syncCompactHeatLegend(null);
     if (activeHeatView === 'weekly') {
       renderHeatmapWeekly();
@@ -42509,6 +43215,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     computeTimelineWindow();
     updateHeatTabThumb();
+    return true;
   }
 
   function switchHeatView(view, save = true) {
@@ -43582,6 +44289,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const tYearCost = el('t-year-cost');
 
     const isScopedEmptyAccount = isScopedAccountFilter && totalTokens === 0;
+    ANTIGRAVITY_TOKEN_DATA._cachedCostSummary = {
+      isScopedEmptyAccount,
+      totalCostUSD: totalCostAgg.totalCostUSD,
+      totalDailyAvgUSD: totalCostAgg.dailyAverageUSD,
+      todayCostUSD: todayCostInfo.costUSD,
+      monthCostUSD: monthCostAgg.totalCostUSD,
+      monthDailyAvgUSD: monthCostAgg.dailyAverageUSD,
+      yearCostUSD: yearCostAgg.totalCostUSD,
+      yearDailyAvgUSD: yearCostAgg.dailyAverageUSD
+    };
     const noAcctCostStr = t('tokens.noAccountCost');
     if (tTotalCost) {
       tTotalCost.textContent = isScopedEmptyAccount
@@ -45612,10 +46329,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     refresh: account => refreshAccountQuotaWithMotion(account.email, { isActive: account.isActive }),
     preferences: () => window.__AGContextMeterSettings?.uiPreferences || {},
     persist: async (key, value) => {
-      const result = await saveSettingsPayloadBridge({ uiPreferences: { [key]: value } });
-      if (result?.ok) {
-        const settings = window.__AGContextMeterSettings ||= {};
-        (settings.uiPreferences ||= {})[key] = value;
+      const settings = window.__AGContextMeterSettings ||= {};
+      const uiPrefs = (settings.uiPreferences ||= {});
+      const hadPrev = Object.prototype.hasOwnProperty.call(uiPrefs, key);
+      const prevVal = uiPrefs[key];
+      uiPrefs[key] = value;
+      renderQuotaBoard();
+      let result = null;
+      try {
+        result = await saveSettingsPayloadBridge({ uiPreferences: { [key]: value } });
+      } catch (err) {
+        result = { ok: false, error: err?.message || 'save_failed' };
+      }
+      if (!result?.ok) {
+        if (hadPrev) uiPrefs[key] = prevVal;
+        else delete uiPrefs[key];
         renderQuotaBoard();
       }
       return result;
@@ -45995,11 +46723,38 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return 'dark';
   }
 
+  async function openExternalViaHostPriority(targetUrl) {
+    const u = String(targetUrl || '').trim();
+    if (!u) return { ok: false };
+    const ipcFn = (typeof window !== 'undefined' && typeof window.contextMeterAPI?.openExternal === 'function')
+      ? () => window.contextMeterAPI.openExternal(u)
+      : ((typeof window !== 'undefined' && typeof window.contextMeterAPI?.openExternalUrl === 'function')
+        ? () => window.contextMeterAPI.openExternalUrl(u)
+        : null);
+    if (ipcFn || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())) {
+      try {
+        const { result } = await callBackendWithPriority({
+          ipcCall: ipcFn,
+          liveRoute: '/open-external',
+          liveBody: { url: u }
+        });
+        if (result === undefined || result === true || (result && result.ok !== false)) {
+          return { ok: true };
+        }
+      } catch { }
+    }
+    try {
+      const w = window.open?.(u, '_blank', 'noopener,noreferrer');
+      if (w) return { ok: true };
+    } catch { }
+    return { ok: false };
+  }
+
   function openQuickPortalUrlSafe(targetUrl) {
     if (!QUICK_PORTAL_MOD || typeof QUICK_PORTAL_MOD.openExternalUrlSafe !== 'function') return Promise.resolve({ ok: false });
     return QUICK_PORTAL_MOD.openExternalUrlSafe(targetUrl, {
       liveOpenExternal: hasLiveHttpBridge()
-        ? (u) => callLiveBridgeJson('/open-external', { url: u })
+        ? (u) => callBackendWithPriority({ ipcCall: null, liveRoute: '/open-external', liveBody: { url: u } }).then((r) => r?.result)
         : null
     }).catch(() => ({ ok: false, degraded: true }));
   }
@@ -46279,20 +47034,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let draftPolicyState = '';
   async function saveDraftPolicy(payload) {
     if (draftPolicyState === 'busy' || !COMPOSER_DRAFTS_MOD) return;
+    const prevPolicy = composerDraftPolicy;
     const next = COMPOSER_DRAFTS_MOD.normalizeDraftPolicy(payload);
     draftPolicyState = 'busy';
-    if (!next.includeAttachments) composerDraftsCtrl?.setConfig?.({ policy: { ...composerDraftPolicy, includeAttachments: false } });
+    composerDraftPolicy = next;
+    composerDraftsCtrl?.setConfig?.({ policy: next });
     syncHostSettingsUi();
     try {
       const saved = await saveSettingsPayloadBridge({ uiPreferences: { composerDraftPolicy: next } });
-      if (!saved?.ok) throw new Error('draft_policy_failed');
-      composerDraftPolicy = next;
-      composerDraftsCtrl?.setConfig?.({ policy: next });
+      if (!saved?.ok) throw new Error(saved?.error || 'draft_policy_failed');
       const pruned = await invokeComposerDraftsBridge({ action: 'prune' });
       draftPolicyState = pruned?.ok ? 'saved' : 'failed';
-    } catch {
+    } catch (err) {
       draftPolicyState = 'failed';
-      composerDraftsCtrl?.setConfig?.({ policy: composerDraftPolicy });
+      composerDraftPolicy = prevPolicy;
+      composerDraftsCtrl?.setConfig?.({ policy: prevPolicy });
+      try { showNativeSettingsToast?.(t('prefs.saveError', { reason: err?.message || t('msg.unknownErr') })); } catch { }
     } finally {
       syncHostSettingsUi();
     }
@@ -50890,10 +51647,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               tone: visualExplainEnvTone
             } : null,
             switchFeedback: {
-              scheduledQuotaSnapshotEnabled: { busy: quotaSnapshotSaving },
+              scheduledQuotaSnapshotEnabled: { busy: false },
               autoHideTopbarOnDock: buildSwFb('autoHideTopbarOnDockedPanel', autoHideTopbarOnDockedPanel),
-              quotaAutoStartWeekly: { busy: quotaProbeUi.saving },
-              quotaAutoStartFive: { busy: quotaProbeUi.saving },
+              quotaAutoStartWeekly: { busy: false },
+              quotaAutoStartFive: { busy: false },
               radialOrb: buildSwFb('radialOrbEnabled', !radialOrbHidden && radialOrbEnabled),
               radialTopbar: buildSwFb('radialTopbarEnabled', radialTopbarEnabled),
               radialBottombar: buildSwFb('radialBottombarEnabled', radialBottombarEnabled),
@@ -51630,18 +52387,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (savingInlineMediaMode || !['collapsed', 'expanded', 'off'].includes(value)) return;
           savingInlineMediaMode = true;
           syncHostSettingsUi();
-          void saveSettingsPayloadBridge({ inlineMediaMode: value }).then(result => {
+          return saveSettingsPayloadBridge({ inlineMediaMode: value }).then(result => {
             if (!result?.ok) {
               showNativeSettingsToast(t('prefs.saveError', { reason: result?.error || t('msg.unknownErr') }));
-              return;
+              return { ok: false, error: result?.error };
             }
             inlineMediaMode = value;
             mediaLightboxCtrl?.setConfig({ mode: value });
+            return result;
           }).finally(() => {
             savingInlineMediaMode = false;
             syncHostSettingsUi();
           });
-          return;
         }
         if (key === 'sidebarContextMenuMode') { setSidebarContextMenuMode(value, { persist: true }); return; }
         if (key === 'shareButtonPosition') { setShareButtonPosition(value, { persist: true }); return; }
@@ -52511,6 +53268,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           } else if (typeof insightsHostCtrl?.closeAll === 'function') {
             insightsHostCtrl.closeAll();
           }
+          try { communityLoungeCtrl?.closeFullPage?.({ viaNativeNav: true }); } catch { }
         } catch { }
         activeQuotaAnchorId = 'badge-quota';
         return openQuotaFloatingWindow({ immediate: true });
@@ -54560,7 +55318,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const cpApi = globalThis.__AGCompactRightPane;
     const blockingSurfaceOpen = Boolean(
       (typeof sessionViewsFullPageActive === 'function' && sessionViewsFullPageActive())
-      || document?.querySelector?.('[data-testid="settings-sidebar"], #ag-context-insights-page:not([hidden]), #ag-profile-home-page:not([hidden])')
+      || document?.querySelector?.('[data-testid="settings-sidebar"], #ag-context-insights-page:not([hidden]), #ag-profile-home-page:not([hidden]), #ag-community-lounge-page:not([hidden])')
     );
     const inConversationUi = Boolean(
       opts.overviewMounted
@@ -55060,6 +55818,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { insightsHostCtrl?.setSidebarNavEntryHidden?.(!showProfileHome); } catch { }
     try {
       insightsHostCtrl?.syncMount?.(currentPanelLanguage);
+      communityLoungeCtrl?.syncMount?.(currentPanelLanguage);
     } catch { }
     if (displayMode === 'compact') {
       try {
@@ -55611,6 +56370,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let morphToolbarCtrl = null;
   let topbarMorphToolbarCtrl = null;
   var insightsHostCtrl = null;
+  var communityLoungeCtrl = null;
   var lastInsightsHostRoute = null;
   var sessionFourViewsCtrl = null;
   let sessionFourViewsBarEl = null;
@@ -58427,6 +59187,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         handled = Boolean(res?.active !== false);
       }
     } catch { }
+    if (deferredLangDirty.profileHome) {
+      deferredLangDirty.profileHome = false;
+      try { insightsHostCtrl?.syncMount?.(currentPanelLanguage); } catch { }
+      try { insightsHostCtrl?.refreshProfileHome?.(); } catch { }
+    }
     if (!handled) {
       try { window?.dispatchEvent?.(new CustomEvent('ag-open-profile-home', { detail: { source: 'main-capsule', ...opts } })); } catch { }
     }
@@ -58691,6 +59456,77 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
   }
 
+  function syncCommunityLounge(explicitLang) {
+    if (state.disposed || state.pluginSuspended) return;
+    try {
+      const clMod = typeof globalThis !== 'undefined' ? globalThis.AGCommunityLounge : (typeof window !== 'undefined' ? window.AGCommunityLounge : null);
+      if (!clMod || typeof clMod.createCommunityLoungeController !== 'function' || typeof document?.querySelector !== 'function') return;
+      const langTag = explicitLang || currentPanelLanguage || 'zh-CN';
+      if (!communityLoungeCtrl) {
+        communityLoungeCtrl = clMod.createCommunityLoungeController({
+          document,
+          window,
+          lang: langTag,
+          version: METER_VERSION,
+          t: (k, vars, l) => (typeof tForLang === 'function' ? tForLang(l || currentPanelLanguage || 'zh-CN', k, vars) : (typeof t === 'function' ? t(k, vars) : k)),
+          resolveTheme: () => (typeof resolveTheme === 'function' ? resolveTheme() : (host?.getAttribute?.('data-theme') || 'dark')),
+          onOpenExternal: (url) => { void openExternalViaHostPriority(url); },
+          getSubmitStatus: (opts) => fetchCommunitySubmitStatusFromHost(opts),
+          fetchLoungeFeed: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.getCommunityLoungeFeed === 'function') ? () => window.contextMeterAPI.getCommunityLoungeFeed(body) : null,
+            liveRoute: '/community-lounge-feed',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          postLoungeComment: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.postCommunityLoungeComment === 'function')
+              ? () => window.contextMeterAPI.postCommunityLoungeComment(body)
+              : ((typeof window?.contextMeterAPI?.submitCommunityLoungeComment === 'function')
+                ? () => window.contextMeterAPI.submitCommunityLoungeComment(body)
+                : null),
+            liveRoute: '/community-lounge-comment',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          createLoungeIssue: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.submitCommunityIssue === 'function') ? () => window.contextMeterAPI.submitCommunityIssue(body) : null,
+            liveRoute: '/community-submit-issue',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          createLoungePr: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.submitCommunityPr === 'function') ? () => window.contextMeterAPI.submitCommunityPr(body) : null,
+            liveRoute: '/community-submit-pr',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          startGithubAuth: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.startCommunityGithubAuth === 'function') ? () => window.contextMeterAPI.startCommunityGithubAuth(body) : null,
+            liveRoute: '/community-auth-start',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          pollGithubAuth: (body = {}) => callBackendWithPriority({
+            ipcCall: (typeof window?.contextMeterAPI?.pollCommunityGithubAuth === 'function') ? () => window.contextMeterAPI.pollCommunityGithubAuth(body) : null,
+            liveRoute: '/community-auth-poll',
+            liveBody: body
+          }).then((r) => r?.result ?? r),
+          onBeforeOpenFullPage: () => {
+            try { insightsHostCtrl?.closeContextDetails?.({ viaNativeNav: true }); } catch { }
+            try { insightsHostCtrl?.closeProfileHome?.({ viaNativeNav: true }); } catch { }
+          },
+          onRouteChange: () => {
+            try { syncRadialOrbVisibility(); } catch { }
+            try { ensureComposerStatusBarMounted(); } catch { }
+            try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+            try { syncClassicTopbarHostAppearance(); } catch { }
+            try { syncCompactRightPaneAndTopbar({ skipAutoOpenOverview: true }); } catch { }
+            try { syncSessionFourViewsHost(); } catch { }
+          }
+        });
+        const cleanupCl = () => { try { communityLoungeCtrl?.destroy?.(); } catch { } communityLoungeCtrl = null; };
+        activeDisposers.add(cleanupCl);
+        earlyDisposeHooks.push(cleanupCl);
+      }
+      communityLoungeCtrl.syncMount(langTag);
+    } catch { }
+  }
+
   function syncInsightsAndOrchestratorViews() {
     if (state.disposed || state.pluginSuspended) return;
     try {
@@ -58726,9 +59562,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 heatmapCells: Array.isArray(csi.heatmapCells) ? csi.heatmapCells : []
               };
             },
-            onRouteChange: () => {
+            onRouteChange: (routeInfo) => {
+              if (routeInfo?.active) {
+                try { communityLoungeCtrl?.closeFullPage?.({ viaNativeNav: true }); } catch { }
+              }
               try { syncRadialOrbVisibility(); } catch { }
+              try { ensureComposerStatusBarMounted(); } catch { }
               try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+              try { syncClassicTopbarHostAppearance(); } catch { }
+              try { syncCompactRightPaneAndTopbar({ skipAutoOpenOverview: true }); } catch { }
               try { syncSessionFourViewsHost(); } catch { }
             },
             isScheduledQuotaSnapshotEnabled: () => scheduledQuotaSnapshotEnabled,
@@ -58826,6 +59668,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         insightsHostCtrl.setProfileHomeEnabled?.(Boolean(profileHomeEnabled));
         insightsHostCtrl.setSidebarNavEntryHidden?.(!showProfileHomeNow);
         insightsHostCtrl.syncMount(langTag);
+        syncCommunityLounge(langTag);
         const legacyTokensOverlay = el('panel-tokens');
         if (legacyTokensOverlay && !legacyTokensOverlay.hidden) {
           legacyTokensOverlay.hidden = true;
@@ -62512,11 +63355,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       const st = insightsHostCtrl?.getState?.();
       if (st && (st.pageVisible === true || st.profileVisible === true)) return true;
+      if (communityLoungeCtrl?.getState?.()?.fullPageOpen === true) return true;
     } catch { }
     try {
       const pageId = (mod && mod.INSIGHTS_FULLPAGE_ID) || 'ag-context-insights-page';
       const profileId = (mod && mod.PROFILE_HOME_PAGE_ID) || 'ag-profile-home-page';
-      for (const id of [pageId, profileId]) {
+      for (const id of [pageId, profileId, 'ag-community-lounge-page']) {
         const node = document.getElementById(id);
         if (node && !node.hidden) return true;
       }
@@ -78194,6 +79038,29 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       },
       mount: () => {
         try { syncInsightsAndOrchestratorViews(); } catch { }
+      }
+    });
+
+    // 注册 3.6：左侧「社区讨论」同级导航入口、全屏独立页与可剥离悬浮卡片
+    pluginToggleGate.register('community-lounge', {
+      order: 36,
+      dispose: () => {
+        try { communityLoungeCtrl?.destroy?.(); } catch { }
+        communityLoungeCtrl = null;
+        try {
+          if (typeof document.querySelectorAll === 'function') {
+            for (const dup of Array.from(document.querySelectorAll('#ag-sidebar-community-btn, [data-ag-sidebar-community="true"], [data-ag-sidebar-community-row="true"]'))) {
+              try { dup?.remove?.(); } catch { }
+            }
+          }
+          document.getElementById('ag-sidebar-community-btn')?.remove?.();
+          document.getElementById('ag-community-lounge-page')?.remove?.();
+          document.getElementById('ag-community-floating-card')?.remove?.();
+          document.getElementById('ag-community-lounge-style')?.remove?.();
+        } catch { }
+      },
+      mount: () => {
+        try { syncCommunityLounge(); } catch { }
       }
     });
 

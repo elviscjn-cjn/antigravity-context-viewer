@@ -19,6 +19,8 @@
   const SIDEBAR_INSIGHTS_BTN_ID = 'ag-sidebar-insights-btn';
   const INSIGHTS_FULLPAGE_ID = 'ag-context-insights-page';
   const PROFILE_HOME_PAGE_ID = 'ag-profile-home-page';
+  const COMMUNITY_FULLPAGE_ID = 'ag-community-lounge-page';
+  const STANDALONE_TITLEBAR_MASK_ID = 'ag-standalone-titlebar-mask';
   const FULLPAGE_Z_INDEX = 20;
   const SESSION_VIEW_KEYS = Object.freeze(['chat', 'trace', 'context', 'squad']);
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
@@ -875,8 +877,8 @@
       container-type: inline-size !important;
       container-name: ag-ci-page !important;
       scroll-behavior: auto !important;
-      background-color: var(--ag-custom-panel-bg, var(--ag-si-page-bg, var(--ag-host-bg, var(--background, #151518)))) !important;
-      background: var(--ag-custom-panel-bg, var(--ag-si-page-bg, var(--ag-host-bg, var(--background, #151518)))) !important;
+      background-color: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, var(--background, #151518))))) !important;
+      background: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, var(--background, #151518))))) !important;
       opacity: 1 !important;
       color: var(--ag-host-fg, var(--foreground, #ececef)) !important;
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif) !important;
@@ -989,7 +991,7 @@
       --muted-foreground: var(--ag-ci-muted);
       --border: var(--ag-ci-line);
       --input: var(--ag-ci-inset);
-      --ag-si-page-bg: var(--ag-ci-bg);
+      --ag-si-page-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-ci-bg, #ffffff))));
       color: var(--ag-ci-text) !important;
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-heat-cell:not([data-level]),
@@ -2229,10 +2231,10 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar-ring-gap {
       padding: 2.5px;
-      background: var(--ag-ph-bg, var(--background, #0d0d10));
+      background: var(--ag-ph-bg, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #0d0d10))));
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar-ring-gap {
-      background: var(--ag-ph-bg, var(--background, #fafafa));
+      background: var(--ag-ph-bg, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #fafafa))));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar {
       width: 68px;
@@ -2733,7 +2735,7 @@
     }
     /* Overview layout layer. Keep selectors scoped to the detailed page. */
     #${INSIGHTS_FULLPAGE_ID} {
-      --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #151518));
+      --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, #151518))));
       --ag-ci-surface: var(--ag-panel-card, var(--ag-host-card, #1a1a1d));
       --ag-ci-surface-2: var(--ag-panel-surface, var(--ag-host-surface, #202024));
       --ag-ci-elevated: var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31));
@@ -2749,7 +2751,7 @@
       font-size: 12px;
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] {
-      --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #ffffff));
+      --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, #ffffff))));
       --ag-ci-surface: var(--ag-panel-card, var(--ag-host-card, #ffffff));
       --ag-ci-surface-2: var(--ag-panel-surface, var(--ag-host-surface, #f4f5f7));
       --ag-ci-elevated: var(--ag-panel-elevated, var(--ag-host-surface-elevated, #ffffff));
@@ -2762,6 +2764,13 @@
       --ag-ci-faint: var(--ag-host-fg-muted, #64748b);
       --ag-ci-accent: var(--ag-host-accent, #2563eb);
       --ag-ci-accent-text: var(--ag-host-accent-on-soft, var(--ag-host-accent-text, #1d4ed8));
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-body-slot {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      width: 100%;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-shell {
       width: 100%;
@@ -3244,7 +3253,7 @@
       padding: 6px 8px;
       border-radius: 8px;
       border: 1px solid var(--ag-host-control-border, rgba(255, 255, 255, 0.14));
-      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #202024));
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, var(--ag-host-card, #202024)));
       color: var(--ag-host-fg, #f2f2f4);
       box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
@@ -3268,7 +3277,7 @@
     }
     #ag-ci-hover-tip[data-theme="light"] {
       border-color: var(--ag-host-control-border, rgba(15, 23, 42, 0.15));
-      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #ffffff));
+      background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, var(--ag-host-card, #ffffff)));
       color: var(--ag-host-fg, #16181d);
       box-shadow: 0 8px 26px rgba(15, 23, 42, 0.16);
     }
@@ -3339,6 +3348,70 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus-visible { outline: none; box-shadow: none; border-color: var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.24))); }
     /* 个人用量主页与详细上下文页都只保留页面自身操作，不显示会话顶栏胶囊；使用 html[data-om-fullpage-active="true"] 避免在 body 上触发全文档样式失效。 */
     html[data-om-fullpage-active="true"] #ag-om-main-capsule-host { display: none !important; }
+    /* 独立页面（上下文汇总 / 个人主页 / 社区讨论）激活时，建立全方位隔离屏障，彻底隐藏所有会话级浮层、80%圆球、底部状态栏、顶栏控件与右侧精简栏 */
+    html[data-om-fullpage-active="true"] #ag-context-meter-radial-host,
+    html[data-om-fullpage-active="true"] #ctx-radial-orb,
+    html[data-om-fullpage-active="true"] [data-ag-radial-top-layer],
+    html[data-om-fullpage-active="true"] #ag-context-meter:not([data-settings-modal-open="true"]),
+    html[data-om-fullpage-active="true"] #composer-status-bar,
+    html[data-om-fullpage-active="true"] .ag-csb-pane-clone,
+    html[data-om-fullpage-active="true"] #ag-composer-status-bar,
+    html[data-om-fullpage-active="true"] #ag-composer-status-bar-host,
+    html[data-om-fullpage-active="true"] [data-ag-composer-status-bar],
+    html[data-om-fullpage-active="true"] #ag-classic-topbar-strip-host,
+    html[data-om-fullpage-active="true"] #ag-compact-topbar-strip-host,
+    html[data-om-fullpage-active="true"] #ag-om-main-capsule-host,
+    html[data-om-fullpage-active="true"] #ag-session-status-pill-host,
+    html[data-om-fullpage-active="true"] #ag-topbar-ws-controls,
+    html[data-om-fullpage-active="true"] #ag-om-session-tabs,
+    html[data-om-fullpage-active="true"] #ag-om-session-tabs-host,
+    html[data-om-fullpage-active="true"] #ag-om-session-tabs-root,
+    html[data-om-fullpage-active="true"] [data-om-session-views-stage],
+    html[data-om-fullpage-active="true"] #ag-overview-mode-toggle-btn,
+    html[data-om-fullpage-active="true"] #ag-compact-right-pane-root {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    /* 独立页面激活时隐藏宿主旧会话顶栏工具区（面包屑、打开 IDE、分栏、Context Viewer 会话标签） */
+    html[data-om-fullpage-active="true"] [class*="@container/titlebar"],
+    html[data-om-fullpage-active="true"] [data-testid="pane-titlebar-toolbar"] {
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    /* 独立页原生顶栏遮罩带：仅覆写中间旧会话顶栏，保留左上全局按钮与右上窗口控制按钮，保持原生可拖拽 */
+    #${STANDALONE_TITLEBAR_MASK_ID} {
+      position: fixed !important;
+      top: 0 !important;
+      z-index: 41 !important;
+      box-sizing: border-box !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      pointer-events: auto !important;
+      -webkit-app-region: drag !important;
+      app-region: drag !important;
+      user-select: none !important;
+    }
+    #${STANDALONE_TITLEBAR_MASK_ID}[hidden] {
+      display: none !important;
+    }
+    /* 独立页面激活时彻底压灭左侧栏旧会话项选中背景，保证仅当前独立页导航项高亮 */
+    html[data-om-fullpage-active="true"] aside [data-session-id],
+    html[data-om-fullpage-active="true"] aside [data-cascade-id],
+    html[data-om-fullpage-active="true"] aside [data-testid*="conversation"],
+    html[data-om-fullpage-active="true"] aside a[href*="/c/"],
+    html[data-om-fullpage-active="true"] [data-testid="left-sidebar"] [data-session-id],
+    html[data-om-fullpage-active="true"] [data-testid="left-sidebar"] [data-cascade-id],
+    html[data-om-fullpage-active="true"] [data-testid="left-sidebar"] [data-testid*="conversation"],
+    html[data-om-fullpage-active="true"] [data-testid="left-sidebar"] a[href*="/c/"],
+    html[data-om-fullpage-active="true"] .bg-sidebar [data-session-id],
+    html[data-om-fullpage-active="true"] .bg-sidebar [data-cascade-id],
+    html[data-om-fullpage-active="true"] .bg-sidebar [data-testid*="conversation"],
+    html[data-om-fullpage-active="true"] .bg-sidebar a[href*="/c/"] {
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+    }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select { height: 28px; padding: 0 7px; border-radius: 7px; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08)); background: var(--ag-ci-surface-2, #202024); color: var(--ag-ci-text, #f2f2f4); font-family: inherit; font-size: 10.5px; outline: none; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-wrap { position: relative; display: inline-flex; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-trigger {
@@ -3362,9 +3435,9 @@
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-select-trigger {
       border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.16)) !important;
-      background: #ffffff !important;
-      background-color: #ffffff !important;
-      color: #16181d !important;
+      background: var(--ag-host-card, var(--ag-host-surface, #ffffff)) !important;
+      background-color: var(--ag-host-card, var(--ag-host-surface, #ffffff)) !important;
+      color: var(--ag-host-fg, #16181d) !important;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-trigger:hover { border-color: var(--ag-ci-line-strong, rgba(255,255,255,.16)); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select-trigger[aria-expanded="true"] { border-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 62%, transparent); }
@@ -3436,7 +3509,7 @@
       padding: 9px 11px;
       border-radius: 9px;
       border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08));
-      background: var(--ag-ci-surface-2, #202024);
+      background: var(--ag-host-card, var(--ag-host-surface, var(--ag-ci-surface-2, #202024)));
       color: var(--ag-ci-text, #f2f2f4);
       font-family: inherit;
       text-align: left;
@@ -3471,7 +3544,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn { width: 25px; height: 22px; display: inline-flex; align-items: center; justify-content: center; appearance: none !important; -webkit-appearance: none !important; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.14)) !important; background: transparent !important; background-color: transparent !important; color: var(--ag-ci-text, #f2f2f4) !important; border-radius: 5px; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-pager-btn { border-color: var(--ag-ci-line-strong, rgba(15, 23, 42, 0.16)) !important; color: #16181d !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn:hover:enabled { background: var(--ag-ci-surface-2, #202024) !important; background-color: var(--ag-ci-surface-2, #202024) !important; border-color: var(--ag-ci-line-strong, rgba(255,255,255,.2)) !important; }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-pager-btn:hover:enabled { background: #f1f5f9 !important; background-color: #f1f5f9 !important; }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-pager-btn:hover:enabled { background: var(--ag-ci-surface-2, #f1f5f9) !important; background-color: var(--ag-ci-surface-2, #f1f5f9) !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-btn:disabled { opacity: 0.35; cursor: default; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-pager-info { font-size: 10px; color: var(--ag-ci-muted, #9b9ba6); font-variant-numeric: tabular-nums; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sess-ctx-bar { height: 8px; }
@@ -3512,12 +3585,12 @@
       grid-template-columns: repeat(5, minmax(0, 1fr));
       border-radius: 14px;
       border: 1px solid var(--border, rgba(255, 255, 255, 0.10));
-      background: var(--ag-panel-card, var(--card, rgba(24, 26, 32, 0.96)));
+      background: var(--ag-host-card, var(--ag-panel-card, var(--ag-host-surface, var(--card, rgba(24, 26, 32, 0.96)))));
       overflow: hidden;
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-capsule-strip {
       border-color: var(--border, rgba(15, 23, 42, 0.10));
-      background: var(--ag-panel-card, var(--card, rgba(244, 245, 248, 0.96)));
+      background: var(--ag-host-card, var(--ag-panel-card, var(--ag-host-surface, var(--card, rgba(244, 245, 248, 0.96)))));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-stat-cell {
       padding: 12px 10px;
@@ -3549,14 +3622,14 @@
       padding: 15px 16px;
       border-radius: 14px;
       border: 1px solid var(--border, rgba(255, 255, 255, 0.10));
-      background: var(--ag-panel-card, var(--card, rgba(24, 26, 32, 0.96)));
+      background: var(--ag-host-card, var(--ag-panel-card, var(--ag-host-surface, var(--card, rgba(24, 26, 32, 0.96)))));
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-card {
       border-color: var(--border, rgba(15, 23, 42, 0.10));
-      background: var(--ag-panel-card, var(--card, rgba(244, 245, 248, 0.96)));
+      background: var(--ag-host-card, var(--ag-panel-card, var(--ag-host-surface, var(--card, rgba(244, 245, 248, 0.96)))));
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-card-hdr {
       display: flex;
@@ -4145,7 +4218,13 @@
       : null;
 
     const items = Array.from(sidebarRoot.querySelectorAll('button, a, [role="button"], [role="listitem"]') || [])
-      .filter((n) => n && n.id !== SIDEBAR_INSIGHTS_BTN_ID && n.getAttribute?.('data-ag-sidebar-insights') !== 'true');
+      .filter((n) => (
+        n
+        && n.id !== SIDEBAR_INSIGHTS_BTN_ID
+        && n.getAttribute?.('data-ag-sidebar-insights') !== 'true'
+        && n.id !== 'ag-sidebar-community-btn'
+        && n.getAttribute?.('data-ag-sidebar-community') !== 'true'
+      ));
 
     let customizationsNode = explicitPlugins || null;
     let automationsNode = explicitAutomations || null;
@@ -6037,8 +6116,9 @@
       const cr = safeRect(contentHost);
       left = Math.max(0, Math.round(cr.left));
       top = Math.max(titleBarBottom, Math.round(cr.top));
-      right = vw > 0 ? Math.min(vw, Math.round(cr.right)) : Math.round(cr.right);
-      bottom = vh > 0 ? Math.min(vh, Math.round(cr.bottom)) : Math.round(cr.bottom);
+      // 独立页面完整接管右侧主区：直达窗口最右边界 vw 与最底边 vh，彻底覆盖旧会话底栏与右侧分屏辅助面板
+      right = vw > 0 ? vw : Math.round(cr.right);
+      bottom = vh > 0 ? vh : Math.round(cr.bottom);
       sidebarCollapsed = left < 80;
     } else {
       const sbNode = sidebarContainer || doc?.querySelector?.('aside, [data-testid="left-sidebar"], .bg-sidebar') || null;
@@ -6089,6 +6169,339 @@
       floatInsetLeft,
       hostEl: contentHost,
       source
+    };
+  }
+
+  /**
+   * 独立页原生顶栏遮罩带（#ag-standalone-titlebar-mask）幂等同步：
+   * - 供「上下文汇总」「个人主页」「社区讨论」三张左侧独立页面共享；
+   * - 仅遮盖顶栏中间旧会话面包屑与会话操作按钮（如打开 IDE、分栏、Context Viewer 标签页），
+   *   精确避让左上角全局工具按钮簇（A 菜单、侧栏开关、前进后退、全局搜索、深浅色三态胶囊）
+   *   与最右上角窗口控制按钮（最小化/最大化/关闭，兜底 140px）；
+   * - 实时采集宿主顶栏背景色与底边框，并保持 -webkit-app-region: drag 让用户可正常拖拽窗口。
+   */
+  function syncStandaloneTitlebarMask(doc, win, opts = {}) {
+    if (!doc) return { active: false, visible: false, maskEl: null };
+    const safeRect = (el) => {
+      if (!el || typeof el.getBoundingClientRect !== 'function') return null;
+      try {
+        const r = el.getBoundingClientRect();
+        if (!r || !Number.isFinite(r.left) || !Number.isFinite(r.top)) return null;
+        return r;
+      } catch {
+        return null;
+      }
+    };
+    const isNodeVisibleById = (id) => {
+      const n = doc.getElementById?.(id);
+      return Boolean(n && n.isConnected !== false && !n.hidden && n.style?.display !== 'none');
+    };
+    const active = typeof opts.active === 'boolean'
+      ? opts.active
+      : Boolean(
+        isNodeVisibleById(INSIGHTS_FULLPAGE_ID)
+        || isNodeVisibleById(PROFILE_HOME_PAGE_ID)
+        || isNodeVisibleById(COMMUNITY_FULLPAGE_ID)
+      );
+
+    const existing = doc.getElementById?.(STANDALONE_TITLEBAR_MASK_ID) || null;
+    if (!active) {
+      if (existing) {
+        existing.hidden = true;
+        if (existing.style) existing.style.setProperty('display', 'none', 'important');
+      }
+      return { active: false, visible: false, maskEl: existing };
+    }
+
+    ensureSidebarInsightsHostStyle(doc);
+    const sidebarContainer = opts.sidebarContainer
+      || doc.querySelector?.('aside, [data-testid="left-sidebar"], .bg-sidebar')
+      || null;
+    const rect = computeMainContentRect(doc, win, sidebarContainer);
+    const titleBarBottom = Math.max(0, Math.round(Number(rect?.titleBarBottom || 0)));
+    if (!(titleBarBottom > 0)) {
+      if (existing) {
+        existing.hidden = true;
+        if (existing.style) existing.style.setProperty('display', 'none', 'important');
+      }
+      return { active: true, visible: false, titleBarBottom: 0, maskEl: existing };
+    }
+
+    const vw = Math.max(0, Math.round(Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0));
+    const sbRect = safeRect(sidebarContainer);
+    const sidebarRight = (sbRect && sbRect.width >= 80 && sbRect.right > 0 && (vw === 0 || sbRect.right < vw - 160))
+      ? Math.round(sbRect.right)
+      : Math.max(0, Math.round(Number(rect?.left || 0)));
+
+    // 1. 动态测量左上角全局客户端工具簇最右侧按钮的 rect.right + 8（至少 >= sidebarRight）
+    let maxLeftToolRight = 0;
+    const isExpandedSidebar = sidebarRight >= 120;
+    const leftClusterLimitX = vw > 0
+      ? Math.min(Math.round(vw * 0.45), isExpandedSidebar ? sidebarRight + 64 : 320)
+      : (isExpandedSidebar ? sidebarRight + 64 : 320);
+    const isExcludedFromLeftTools = (node) => {
+      if (!node || typeof node.closest !== 'function') return false;
+      if (node.id === STANDALONE_TITLEBAR_MASK_ID) return true;
+      return Boolean(node.closest(
+        '[class*="@container/titlebar"], [data-testid="pane-titlebar-toolbar"], '
+        + '[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], '
+        + '[data-testid*="window-control"], [class*="window-controls"], '
+        + '#ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-topbar-ws-controls, #ag-om-session-tabs'
+      ));
+    };
+    const isExplicitGlobalLeftTool = (node) => {
+      if (!node) return false;
+      if (node.id === 'ag-theme-tri-switch-host') return true;
+      const tid = String(node.getAttribute?.('data-testid') || '').toLowerCase();
+      if (
+        tid === 'sidebar-toggle'
+        || tid === 'title-menu-bar-item'
+        || /nav-back|nav-forward|history-back|history-forward|global-search|command-palette|menu-button|app-menu/.test(tid)
+      ) {
+        return true;
+      }
+      const aria = String(node.getAttribute?.('aria-label') || node.getAttribute?.('title') || '').trim();
+      return /^(back|forward|search|menu|toggle sidebar|后退|前进|返回|搜索|全局搜索|菜单|切换侧边栏|切换侧面板)/i.test(aria);
+    };
+    const leftToolSelectors = [
+      '#ag-theme-tri-switch-host',
+      '[data-testid="title-menu-bar"] button',
+      '[data-testid="title-menu-bar"] [role="button"]',
+      '[data-testid="title-menu-bar"] [data-testid="title-menu-bar-item"]',
+      '[data-testid="sidebar-toggle"]',
+      '[data-testid*="nav-back"]',
+      '[data-testid*="nav-forward"]',
+      '[data-testid*="history-back"]',
+      '[data-testid*="history-forward"]',
+      '[data-testid*="global-search"]',
+      '[data-testid*="command-palette"]',
+      '[data-testid*="menu-button"]',
+      '[data-testid*="app-menu"]',
+      'button[aria-label*="Back" i]',
+      'button[aria-label*="Forward" i]',
+      'button[aria-label*="后退"]',
+      'button[aria-label*="前进"]',
+      'button[aria-label*="返回"]',
+      'button[aria-label*="Search" i]',
+      'button[aria-label*="搜索"]'
+    ];
+    let leftCandidates = [];
+    try {
+      if (typeof doc.querySelectorAll === 'function') {
+        leftCandidates = Array.from(doc.querySelectorAll(leftToolSelectors.join(',')) || []);
+      }
+    } catch {
+      leftCandidates = [];
+    }
+    for (const cand of leftCandidates) {
+      if (!cand || cand.hidden || cand.style?.display === 'none' || cand.style?.visibility === 'hidden') continue;
+      if (isExcludedFromLeftTools(cand)) continue;
+      const r = safeRect(cand);
+      if (!r || r.width <= 0 || r.height <= 0) continue;
+      if (r.top < -2 || r.top > titleBarBottom || r.bottom > titleBarBottom + 8) continue;
+      const isTriSwitch = cand.id === 'ag-theme-tri-switch-host';
+      if (!isTriSwitch && r.width > 240) continue;
+      if (vw > 0 && r.right >= vw - 140) continue;
+      if (!isTriSwitch) {
+        const genericLimitX = isExpandedSidebar ? sidebarRight + 24 : 280;
+        if (!isExplicitGlobalLeftTool(cand) && r.left >= genericLimitX) continue;
+        if (r.left > leftClusterLimitX) continue;
+      } else if (vw > 0 && r.left > Math.round(vw * 0.55)) {
+        continue;
+      }
+      maxLeftToolRight = Math.max(maxLeftToolRight, Math.round(r.right) + 8);
+    }
+    const maskLeft = Math.max(sidebarRight, maxLeftToolRight);
+
+    // 2. 动态测量最右上角窗口控制区（最小化 / 最大化 / 关闭）宽度，兜底 140px
+    let winControlsReserveRight = 0;
+    let minWinCtrlLeft = Number.POSITIVE_INFINITY;
+    const winCtrlSelectors = [
+      '[data-testid="custom-window-controls"]',
+      '[data-testid="window-controls-reserve"]',
+      '[data-testid*="window-control"]',
+      '[class*="window-controls"]'
+    ];
+    let winCtrlNodes = [];
+    try {
+      if (typeof doc.querySelectorAll === 'function') {
+        winCtrlNodes = Array.from(doc.querySelectorAll(winCtrlSelectors.join(',')) || []);
+      }
+    } catch {
+      winCtrlNodes = [];
+    }
+    for (const node of winCtrlNodes) {
+      if (!node || node.hidden || node.style?.display === 'none') continue;
+      const r = safeRect(node);
+      if (!r || r.width <= 0 || r.height <= 0) continue;
+      if (r.top > 12 || r.bottom > titleBarBottom + 8) continue;
+      if (vw > 0) {
+        if (r.right < vw - 180) continue;
+        if (r.left < minWinCtrlLeft) minWinCtrlLeft = r.left;
+      } else {
+        winControlsReserveRight = Math.max(winControlsReserveRight, Math.round(r.width));
+      }
+    }
+    if (!Number.isFinite(minWinCtrlLeft) && vw > 0 && typeof doc.querySelectorAll === 'function') {
+      try {
+        const topBtns = Array.from(doc.querySelectorAll('button, [role="button"]') || []);
+        for (const btn of topBtns) {
+          if (!btn || btn.hidden || btn.style?.display === 'none') continue;
+          if (btn.closest?.('[data-testid="pane-titlebar-toolbar"], [class*="@container/titlebar"]')) continue;
+          const r = safeRect(btn);
+          if (!r || r.width <= 0 || r.height <= 0) continue;
+          if (r.top > 12 || r.bottom > titleBarBottom + 8) continue;
+          if (r.right >= vw - 180 && r.left >= vw - 220) {
+            if (r.left < minWinCtrlLeft) minWinCtrlLeft = r.left;
+          }
+        }
+      } catch { }
+    }
+    if (vw > 0 && Number.isFinite(minWinCtrlLeft)) {
+      winControlsReserveRight = Math.max(0, Math.round(vw - minWinCtrlLeft));
+    }
+    if (!(winControlsReserveRight > 0)) {
+      winControlsReserveRight = 140;
+    }
+
+    if (vw > 0 && maskLeft + winControlsReserveRight >= vw) {
+      if (existing) {
+        existing.hidden = true;
+        if (existing.style) existing.style.setProperty('display', 'none', 'important');
+      }
+      return {
+        active: true,
+        visible: false,
+        left: maskLeft,
+        right: winControlsReserveRight,
+        height: titleBarBottom,
+        maskEl: existing
+      };
+    }
+
+    // 3. 实时采集宿主顶栏真实计算背景色与底边框（短时缓存 + 主题签名变更即时穿透，消除频繁 getComputedStyle）
+    const isTransparentColor = (raw) => {
+      const s = String(raw || '').trim().toLowerCase();
+      if (!s || s === 'transparent') return true;
+      const rgbaMatch = s.match(/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)$/);
+      return Boolean(rgbaMatch && Number(rgbaMatch[1]) <= 0.01);
+    };
+    const isLightNow = (() => {
+      const meter = doc.getElementById?.('ag-context-meter');
+      const tone = meter?.getAttribute?.('data-panel-tone') || meter?.getAttribute?.('data-theme') || '';
+      if (tone === 'light' || tone === 'dark') return tone === 'light';
+      const attr = String(doc.documentElement?.getAttribute?.('data-theme') || doc.body?.getAttribute?.('data-theme') || '').toLowerCase();
+      if (attr === 'light' || attr === 'dark') return attr === 'light';
+      const cls = `${doc.documentElement?.className || ''} ${doc.body?.className || ''}`.toLowerCase();
+      if (/(^|\s)(light|theme-light|vscode-light)(\s|$)/.test(cls)) return true;
+      if (/(^|\s)(dark|theme-dark|vscode-dark)(\s|$)/.test(cls)) return false;
+      return false;
+    })();
+    let maskBg = isLightNow ? '#ffffff' : '#18181b';
+    let borderBottomCss = '';
+    try {
+      const meterForSig = doc.getElementById?.('ag-context-meter');
+      const titlebarThemeSig = [
+        isLightNow ? '1' : '0',
+        meterForSig?.getAttribute?.('data-panel-tone') || '',
+        meterForSig?.getAttribute?.('data-theme') || '',
+        meterForSig?.style?.getPropertyValue?.('--ag-host-bg') || '',
+        doc.documentElement?.getAttribute?.('data-theme') || '',
+        doc.documentElement?.className || '',
+        doc.documentElement?.style?.getPropertyValue?.('--ag-host-bg') || '',
+        doc.body?.getAttribute?.('data-theme') || '',
+        doc.body?.className || ''
+      ].join('|');
+      const nowSampleTs = Date.now();
+      const cachedMaskStyle = doc.__agTitlebarMaskStyleCache;
+      if (
+        cachedMaskStyle
+        && cachedMaskStyle.sig === titlebarThemeSig
+        && (nowSampleTs - cachedMaskStyle.ts) < SIDEBAR_NAV_STYLE_TTL_MS
+      ) {
+        maskBg = cachedMaskStyle.maskBg;
+        borderBottomCss = cachedMaskStyle.borderBottomCss;
+      } else {
+        const bgProbe = [
+          rect?.titleBarEl,
+          doc.querySelector?.('[data-testid="title-menu-bar"]'),
+          doc.querySelector?.('.agy-shell > div.shrink-0'),
+          doc.querySelector?.('.agy-shell'),
+          doc.body,
+          doc.documentElement
+        ].filter(Boolean);
+        if (typeof win?.getComputedStyle === 'function') {
+          for (const node of bgProbe) {
+            const cs = win.getComputedStyle(node);
+            if (!borderBottomCss && cs?.borderBottomWidth && cs.borderBottomWidth !== '0px' && cs.borderBottomStyle && cs.borderBottomStyle !== 'none' && !isTransparentColor(cs.borderBottomColor)) {
+              borderBottomCss = `${cs.borderBottomWidth} ${cs.borderBottomStyle} ${cs.borderBottomColor}`;
+            }
+            if (cs?.backgroundColor && !isTransparentColor(cs.backgroundColor)) {
+              maskBg = cs.backgroundColor;
+              break;
+            }
+          }
+        }
+        try {
+          doc.__agTitlebarMaskStyleCache = { sig: titlebarThemeSig, ts: nowSampleTs, maskBg, borderBottomCss };
+        } catch { }
+      }
+    } catch { }
+
+    // 4. 挂载并更新唯一 #ag-standalone-titlebar-mask 节点
+    let maskEl = existing;
+    const mountHost = doc.body || doc.documentElement;
+    if (!maskEl && mountHost && typeof doc.createElement === 'function') {
+      maskEl = doc.createElement('div');
+      maskEl.id = STANDALONE_TITLEBAR_MASK_ID;
+      maskEl.setAttribute('data-ag-standalone-titlebar-mask', 'true');
+      maskEl.setAttribute('data-ag-plugin-i18n', 'true');
+      maskEl.setAttribute('aria-hidden', 'true');
+      maskEl.classList?.add?.('ag-i18n-skip-editor-instance');
+      mountHost.appendChild(maskEl);
+    } else if (maskEl && mountHost && maskEl.parentElement !== mountHost) {
+      mountHost.appendChild(maskEl);
+    }
+    if (!maskEl) {
+      return { active: true, visible: false, left: maskLeft, right: winControlsReserveRight, height: titleBarBottom, maskEl: null };
+    }
+    // 清理可能出现的重复节点
+    try {
+      if (typeof doc.querySelectorAll === 'function') {
+        for (const dup of Array.from(doc.querySelectorAll(`#${STANDALONE_TITLEBAR_MASK_ID}`) || [])) {
+          if (dup && dup !== maskEl) dup.remove?.();
+        }
+      }
+    } catch { }
+
+    maskEl.hidden = false;
+    maskEl.setAttribute('data-mask-left', String(maskLeft));
+    maskEl.setAttribute('data-mask-right', String(winControlsReserveRight));
+    maskEl.setAttribute('data-mask-height', String(titleBarBottom));
+    maskEl.setAttribute('data-mask-theme', isLightNow ? 'light' : 'dark');
+    if (maskEl.style) {
+      maskEl.style.setProperty('position', 'fixed', 'important');
+      maskEl.style.setProperty('display', 'block', 'important');
+      maskEl.style.setProperty('top', '0px', 'important');
+      maskEl.style.setProperty('left', `${maskLeft}px`, 'important');
+      maskEl.style.setProperty('right', `${winControlsReserveRight}px`, 'important');
+      maskEl.style.setProperty('height', `${titleBarBottom}px`, 'important');
+      maskEl.style.setProperty('z-index', '41', 'important');
+      maskEl.style.setProperty('background', maskBg, 'important');
+      maskEl.style.setProperty('background-color', maskBg, 'important');
+      maskEl.style.setProperty('border-bottom', borderBottomCss || 'none', 'important');
+      maskEl.style.setProperty('-webkit-app-region', 'drag', 'important');
+      maskEl.style.setProperty('app-region', 'drag', 'important');
+    }
+
+    return {
+      active: true,
+      visible: true,
+      left: maskLeft,
+      right: winControlsReserveRight,
+      height: titleBarBottom,
+      background: maskBg,
+      maskEl
     };
   }
 
@@ -6179,6 +6592,168 @@
     let pendingSearchFocus = false;
     let pendingSearchCaret = 0;
     let pageScrollMemory = 0;
+    let pendingFullPageResetScroll = false;
+    let fullPageShellState = null;
+    let lastFullPageRenderSig = '';
+    const scrollRestoreRafIds = new Map();
+
+    function cancelAllScrollRestoreRafs() {
+      scrollRestoreRafIds.forEach((rafId) => {
+        try { if (rafId) win?.cancelAnimationFrame?.(rafId); } catch { }
+      });
+      scrollRestoreRafIds.clear();
+    }
+
+    // 统一滚动快照：捕获全页容器自身及内部所有带滚动条子容器的 scrollTop / scrollLeft / 贴底态
+    function resolveScrollChildKey(node, surfaceEl, idxCounters) {
+      if (!node || node === surfaceEl) return '';
+      if (node.id) return `id:${node.id}`;
+      const rankKind = node.getAttribute?.('data-rank-kind');
+      if (rankKind) return `rank:${rankKind}`;
+      const parentRank = node.parentElement?.getAttribute?.('data-rank-kind');
+      if (parentRank && node.classList?.contains?.('ag-ci-tally-body')) return `rank-body:${parentRank}`;
+      if (node.getAttribute?.('data-om-session-grid') === 'true') return 'attr:om-session-grid';
+      const paneKey = node.getAttribute?.('data-ag-ph-pane');
+      if (paneKey) return `ph-pane:${paneKey}`;
+      const subviewKey = node.getAttribute?.('data-om-ph-subview');
+      if (subviewKey) return `ph-subview:${subviewKey}`;
+      const cls = String(node.className || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.');
+      const base = cls ? `cls:${cls}` : `tag:${String(node.tagName || 'div').toLowerCase()}`;
+      const seq = idxCounters.get(base) || 0;
+      idxCounters.set(base, seq + 1);
+      return `${base}#${seq}`;
+    }
+
+    function locateScrollChildByKey(surfaceEl, key) {
+      if (!surfaceEl || !key) return null;
+      if (key.startsWith('id:')) return surfaceEl.querySelector?.(`#${key.slice(3)}`) || null;
+      if (key.startsWith('rank:')) return surfaceEl.querySelector?.(`[data-rank-kind="${key.slice(5)}"]`) || null;
+      if (key.startsWith('rank-body:')) return surfaceEl.querySelector?.(`[data-rank-kind="${key.slice(10)}"] .ag-ci-tally-body`) || null;
+      if (key === 'attr:om-session-grid') return surfaceEl.querySelector?.('[data-om-session-grid="true"]') || null;
+      if (key.startsWith('ph-pane:')) return surfaceEl.querySelector?.(`[data-ag-ph-pane="${key.slice(8)}"]`) || null;
+      if (key.startsWith('ph-subview:')) return surfaceEl.querySelector?.(`[data-om-ph-subview="${key.slice(11)}"]`) || null;
+      const hashIdx = key.lastIndexOf('#');
+      const base = hashIdx >= 0 ? key.slice(0, hashIdx) : key;
+      const idx = hashIdx >= 0 ? Number(key.slice(hashIdx + 1)) : 0;
+      if (base.startsWith('cls:')) {
+        const sel = '.' + base.slice(4).split('.').join('.');
+        const list = surfaceEl.querySelectorAll ? Array.from(surfaceEl.querySelectorAll(sel)) : [];
+        return list[idx] || null;
+      }
+      if (base.startsWith('tag:')) {
+        const list = surfaceEl.querySelectorAll ? Array.from(surfaceEl.querySelectorAll(base.slice(4))) : [];
+        return list[idx] || null;
+      }
+      return null;
+    }
+
+    function captureSurfaceScrollSnapshot(surfaceEl) {
+      if (!surfaceEl) return null;
+      const readBox = (el) => {
+        const st = Math.max(0, Number(el?.scrollTop) || 0);
+        const sl = Math.max(0, Number(el?.scrollLeft) || 0);
+        const sh = Number(el?.scrollHeight || 0);
+        const ch = Number(el?.clientHeight || 0);
+        const sw = Number(el?.scrollWidth || 0);
+        const cw = Number(el?.clientWidth || 0);
+        const prevMaxTop = sh > ch ? Math.max(0, sh - ch) : 0;
+        const prevMaxLeft = sw > cw ? Math.max(0, sw - cw) : 0;
+        return {
+          scrollTop: st,
+          scrollLeft: sl,
+          prevMaxTop,
+          prevMaxLeft,
+          atBottom: prevMaxTop > 0 && st > 0 && (prevMaxTop - st) <= 4
+        };
+      };
+      const rootState = readBox(surfaceEl);
+      const children = [];
+      const idxCounters = new Map();
+      const walk = (node, depth) => {
+        if (!node || depth > 14) return;
+        const list = node.children || [];
+        for (let i = 0; i < list.length; i++) {
+          const ch = list[i];
+          if (!ch || ch.nodeType !== 1) continue;
+          const st = Math.max(0, Number(ch.scrollTop) || 0);
+          const sl = Math.max(0, Number(ch.scrollLeft) || 0);
+          if (st > 0 || sl > 0) {
+            const key = resolveScrollChildKey(ch, surfaceEl, idxCounters);
+            if (key) children.push({ key, ...readBox(ch) });
+          }
+          walk(ch, depth + 1);
+        }
+      };
+      walk(surfaceEl, 0);
+      return { surfaceEl, rootState, children };
+    }
+
+    function applyScrollBoxRestore(el, box, onlyIfResetToZero = false) {
+      if (!el || !box) return;
+      if (box.scrollTop > 0 || box.atBottom) {
+        const sh = Number(el.scrollHeight || 0);
+        const ch = Number(el.clientHeight || 0);
+        const curMaxTop = sh > ch ? Math.max(0, sh - ch) : -1;
+        let targetTop = box.scrollTop;
+        if (curMaxTop > 0) {
+          targetTop = (box.atBottom && curMaxTop >= box.prevMaxTop)
+            ? curMaxTop
+            : Math.min(box.scrollTop, curMaxTop);
+        }
+        if (targetTop > 0) {
+          const curTop = Number(el.scrollTop || 0);
+          if (!onlyIfResetToZero || curTop === 0) {
+            if (curTop !== targetTop) {
+              try { el.scrollTop = targetTop; } catch { }
+            }
+          }
+        }
+      }
+      if (box.scrollLeft > 0) {
+        const sw = Number(el.scrollWidth || 0);
+        const cw = Number(el.clientWidth || 0);
+        const curMaxLeft = sw > cw ? Math.max(0, sw - cw) : -1;
+        const targetLeft = curMaxLeft > 0 ? Math.min(box.scrollLeft, curMaxLeft) : box.scrollLeft;
+        if (targetLeft > 0) {
+          const curLeft = Number(el.scrollLeft || 0);
+          if (!onlyIfResetToZero || curLeft === 0) {
+            if (curLeft !== targetLeft) {
+              try { el.scrollLeft = targetLeft; } catch { }
+            }
+          }
+        }
+      }
+    }
+
+    function restoreSurfaceScrollSnapshot(surfaceEl, snap) {
+      if (!surfaceEl || !snap) return;
+      const hasAny = snap.rootState.scrollTop > 0
+        || snap.rootState.scrollLeft > 0
+        || snap.rootState.atBottom
+        || snap.children.length > 0;
+      if (!hasAny) return;
+      const applyPass = (onlyIfResetToZero) => {
+        applyScrollBoxRestore(surfaceEl, snap.rootState, onlyIfResetToZero);
+        for (const item of snap.children) {
+          const targetEl = locateScrollChildByKey(surfaceEl, item.key);
+          if (targetEl) applyScrollBoxRestore(targetEl, item, onlyIfResetToZero);
+        }
+      };
+      // 同步帧内立即恢复，杜绝肉眼可见的回顶闪烁
+      applyPass(false);
+      if (typeof win?.requestAnimationFrame === 'function') {
+        const prevRaf = scrollRestoreRafIds.get(surfaceEl);
+        if (prevRaf) {
+          try { win.cancelAnimationFrame?.(prevRaf); } catch { }
+        }
+        const nextRaf = win.requestAnimationFrame(() => {
+          scrollRestoreRafIds.delete(surfaceEl);
+          if (disposed || !surfaceEl || surfaceEl.hidden) return;
+          applyPass(true);
+        });
+        scrollRestoreRafIds.set(surfaceEl, nextRaf);
+      }
+    }
     let profileEnabled = true;
     let profileActive = false;
     let profileSubtab = 'tokens';
@@ -6203,6 +6778,8 @@
     let profileMountedHeatmapRange = null;
     let profileBillingMountedScope = null;
     const resetProfileKeepAliveState = () => {
+      try { profileShellState?.subTabsGlider?.destroy?.(); } catch { }
+      try { profileShellState?.srcSegGlider?.destroy?.(); } catch { }
       profileShellState = null;
       profilePaneSigs = Object.create(null);
       profileDataMemo = null;
@@ -6402,6 +6979,17 @@
       if (profileActive && profileEl) {
         try { ensureOverlayHostPosition(profileEl); } catch { }
       }
+      try {
+        const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+        const anyStandaloneActive = Boolean(
+          pageCtrl.getState().active
+          || profileActive
+          || (clNode && clNode.isConnected !== false && !clNode.hidden)
+        );
+        if (anyStandaloneActive) {
+          syncStandaloneTitlebarMask(doc, win, { active: true, sidebarContainer: boundSidebarContainer });
+        }
+      } catch { }
     }
 
     function ensureLayoutObservers(rectSnapshot = null) {
@@ -6486,15 +7074,22 @@
     function muteOtherSidebarItems() {
       if (!boundSidebarContainer) return;
       boundSidebarContainer.setAttribute?.('data-ag-insights-active', 'true');
-      const items = Array.from(boundSidebarContainer.querySelectorAll?.('button, a, [role="button"], [role="listitem"]') || []);
+      const items = Array.from(boundSidebarContainer.querySelectorAll?.(
+        'button, a, [role="button"], [role="listitem"], [data-session-id], [data-cascade-id], [data-testid*="conversation"], a[href*="/c/"], .left-nav-item'
+      ) || []);
       for (const item of items) {
-        if (!item || item === sidebarBtnEl) continue;
+        if (!item || item === sidebarBtnEl || item.id === 'ag-sidebar-community-btn') continue;
         const hadAriaCurrent = item.getAttribute?.('aria-current');
         const hadAriaSelected = item.getAttribute?.('aria-selected');
         const hadDataActive = item.getAttribute?.('data-active');
-        const activeClasses = ['bg-sidebar-secondary', 'bg-sidebar-accent', 'bg-accent', 'active', 'is-active', 'selected']
+        const activeClasses = ['bg-sidebar-secondary', 'bg-sidebar-accent', 'bg-accent', 'bg-secondary', 'active', 'is-active', 'selected']
           .filter((c) => item.classList?.contains?.(c));
-        if (hadAriaCurrent === 'page' || hadAriaSelected === 'true' || hadDataActive === 'true' || activeClasses.length > 0) {
+        const isSessionItem = Boolean(
+          item.getAttribute?.('data-session-id') != null
+          || item.getAttribute?.('data-cascade-id') != null
+          || (String(item.tagName || '').toUpperCase() === 'A' && String(item.getAttribute?.('href') || '').includes('/c/'))
+        );
+        if (hadAriaCurrent === 'page' || hadAriaSelected === 'true' || hadDataActive === 'true' || activeClasses.length > 0 || isSessionItem) {
           item.setAttribute?.('data-ag-si-muted', 'true');
           if (hadAriaCurrent) item.setAttribute?.('data-ag-si-prev-current', hadAriaCurrent);
           if (hadAriaSelected) item.setAttribute?.('data-ag-si-prev-selected', hadAriaSelected);
@@ -6726,6 +7321,7 @@
 
     let pageThemeObserver = null;
     let lastPageThemeObsSig = '';
+    let lastOverlayPageBgCache = { sig: '', ts: 0, hostEl: null, bg: '' };
     function ensurePageThemeObserver() {
       if (pageThemeObserver) return;
       try {
@@ -6746,6 +7342,8 @@
           lastPageThemeObsSig = nextSig;
           lastResolvedThemeCache.ts = 0;
           lastBtnSafetyCache.ts = 0;
+          lastOverlayPageBgCache.ts = 0;
+          if (doc && doc.__agTitlebarMaskStyleCache) doc.__agTitlebarMaskStyleCache.ts = 0;
           const light = resolvePageLightTheme();
           if (sidebarBtnEl) syncSidebarBtnThemeSafety(sidebarBtnEl, light);
           for (const pg of [pageEl, profileEl]) {
@@ -6753,6 +7351,12 @@
             syncPageThemeAttribute(pg, light);
             try { ensureOverlayHostPosition(pg); } catch { }
           }
+          try {
+            const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+            if (pageCtrl.getState().active || profileActive || (clNode && clNode.isConnected !== false && !clNode.hidden)) {
+              syncStandaloneTitlebarMask(doc, win, { active: true, sidebarContainer: boundSidebarContainer });
+            }
+          } catch { }
         });
         pageThemeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
         if (doc.body) {
@@ -6769,17 +7373,30 @@
       ensurePageThemeObserver();
       try {
         const rect = computeMainContentRect(doc, win, boundSidebarContainer);
+        const vwNow = Math.max(0, Math.round(Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0));
+        const vhNow = Math.max(0, Math.round(Number(win?.innerHeight || doc?.documentElement?.clientHeight || 0) || 0));
         if (pg.style) {
           if (rect.width > 0 && rect.height > 0) {
             pg.style.setProperty('position', 'fixed', 'important');
             pg.style.setProperty('inset', 'auto', 'important');
             pg.style.setProperty('left', `${rect.left}px`, 'important');
             pg.style.setProperty('top', `${rect.top}px`, 'important');
-            pg.style.setProperty('width', `${rect.width}px`, 'important');
-            pg.style.setProperty('height', `${rect.height}px`, 'important');
-            pg.style.setProperty('max-width', `${rect.width}px`, 'important');
-            pg.style.setProperty('right', 'auto', 'important');
-            pg.style.setProperty('bottom', 'auto', 'important');
+            if (vwNow > 0) {
+              pg.style.setProperty('right', '0px', 'important');
+              pg.style.setProperty('width', 'auto', 'important');
+              pg.style.setProperty('max-width', 'none', 'important');
+            } else {
+              pg.style.setProperty('right', 'auto', 'important');
+              pg.style.setProperty('width', `${rect.width}px`, 'important');
+              pg.style.setProperty('max-width', `${rect.width}px`, 'important');
+            }
+            if (vhNow > 0) {
+              pg.style.setProperty('bottom', '0px', 'important');
+              pg.style.setProperty('height', 'auto', 'important');
+            } else {
+              pg.style.setProperty('bottom', '0px', 'important');
+              pg.style.setProperty('height', `${rect.height}px`, 'important');
+            }
             // 高于主内容区（z-0/20/30），低于 2.37.0 左上角侧栏切换浮动条（z-50）与顶层弹窗/账号菜单
             pg.style.setProperty('z-index', '40', 'important');
             pg.style.setProperty('--ag-si-left', `${rect.left}px`);
@@ -6790,8 +7407,8 @@
             pg.style.setProperty('inset', 'auto', 'important');
             pg.style.setProperty('left', `${rect.left}px`, 'important');
             pg.style.setProperty('top', `${rect.top}px`, 'important');
-            pg.style.setProperty('right', '0', 'important');
-            pg.style.setProperty('bottom', '0', 'important');
+            pg.style.setProperty('right', '0px', 'important');
+            pg.style.setProperty('bottom', '0px', 'important');
             pg.style.setProperty('width', 'auto', 'important');
             pg.style.setProperty('max-width', 'none', 'important');
             pg.style.setProperty('height', 'auto', 'important');
@@ -6825,54 +7442,73 @@
               || (!meterHostEl && win?.__AGContextMeterSettings?.uiPreferences?.customColors?.panelBg)
               || '';
             const customBgResolved = resolveMatchedThemeColor(customBgRaw, true);
-            const themedBg = resolveMatchedThemeColor(doc?.documentElement?.style?.getPropertyValue?.('--ag-host-theme-bg'));
-            if (customBgResolved || themedBg) {
-              pageBg = customBgResolved || themedBg;
+            const inlineHostBg = resolveMatchedThemeColor(
+              pg.style?.getPropertyValue?.('--ag-host-bg')
+              || meterHostEl?.style?.getPropertyValue?.('--ag-host-bg')
+              || doc?.documentElement?.style?.getPropertyValue?.('--ag-host-bg')
+            );
+            const inlineThemedBg = resolveMatchedThemeColor(
+              doc?.documentElement?.style?.getPropertyValue?.('--ag-host-theme-bg')
+            );
+            if (customBgResolved || inlineHostBg || inlineThemedBg) {
+              pageBg = customBgResolved || inlineHostBg || inlineThemedBg;
             } else {
-              let sampledBg = '';
-              if (typeof win?.getComputedStyle === 'function') {
-                const probeChain = [];
-                const pushNode = (n) => { if (n && !probeChain.includes(n)) probeChain.push(n); };
-                let cur = rect.hostEl || null;
-                let hops = 0;
-                while (cur && hops < 16) {
-                  if (cur !== pg) pushNode(cur);
-                  cur = cur.parentElement;
-                  hops++;
-                }
-                pushNode(doc?.body);
-                pushNode(doc?.documentElement);
-                for (const node of probeChain) {
-                  const cs = win.getComputedStyle(node);
-                  const hit = resolveMatchedThemeColor(cs?.backgroundColor);
-                  if (hit) {
-                    sampledBg = hit;
-                    break;
+              const nowBgTs = Date.now();
+              const bgCacheSig = `${isLight ? '1' : '0'}|${readZeroReflowThemeSig()}|${pg.style?.getPropertyValue?.('--ag-host-bg') || ''}|${meterHostEl?.style?.getPropertyValue?.('--ag-host-bg') || ''}|${doc?.documentElement?.style?.getPropertyValue?.('--ag-host-bg') || ''}|${doc?.documentElement?.style?.getPropertyValue?.('--background') || ''}`;
+              if (
+                lastOverlayPageBgCache.sig === bgCacheSig
+                && lastOverlayPageBgCache.hostEl === (rect.hostEl || null)
+                && (nowBgTs - lastOverlayPageBgCache.ts) < SIDEBAR_NAV_STYLE_TTL_MS
+                && lastOverlayPageBgCache.bg
+              ) {
+                pageBg = lastOverlayPageBgCache.bg;
+              } else {
+                const rootCsEarly = typeof win?.getComputedStyle === 'function' && doc?.documentElement
+                  ? win.getComputedStyle(doc.documentElement)
+                  : null;
+                const hostBgDirect = resolveMatchedThemeColor(rootCsEarly?.getPropertyValue?.('--ag-host-bg'));
+                const themedBg = resolveMatchedThemeColor(rootCsEarly?.getPropertyValue?.('--ag-host-theme-bg'));
+                if (hostBgDirect || themedBg) {
+                  pageBg = hostBgDirect || themedBg;
+                } else {
+                  let sampledBg = '';
+                  if (typeof win?.getComputedStyle === 'function') {
+                    const probeChain = [];
+                    const pushNode = (n) => { if (n && !probeChain.includes(n)) probeChain.push(n); };
+                    let cur = rect.hostEl || null;
+                    let hops = 0;
+                    while (cur && hops < 16) {
+                      if (cur !== pg) pushNode(cur);
+                      cur = cur.parentElement;
+                      hops++;
+                    }
+                    pushNode(doc?.body);
+                    pushNode(doc?.documentElement);
+                    for (const node of probeChain) {
+                      const cs = win.getComputedStyle(node);
+                      const hit = resolveMatchedThemeColor(cs?.backgroundColor);
+                      if (hit) {
+                        sampledBg = hit;
+                        break;
+                      }
+                    }
+                    const rootCs = rootCsEarly || (doc?.documentElement ? win.getComputedStyle(doc.documentElement) : null);
+                    const bodyCs = doc?.body ? win.getComputedStyle(doc.body) : null;
+                    const cssBgVar = resolveMatchedThemeColor(
+                      doc?.documentElement?.style?.getPropertyValue?.('--background')
+                      || rootCs?.getPropertyValue?.('--background')
+                      || bodyCs?.getPropertyValue?.('--background')
+                      || rootCs?.getPropertyValue?.('--editor-background')
+                      || rootCs?.getPropertyValue?.('--sidebar')
+                    );
+                    if (sampledBg) {
+                      pageBg = sampledBg;
+                    } else if (cssBgVar) {
+                      pageBg = cssBgVar;
+                    }
                   }
                 }
-                const rootCs = doc?.documentElement ? win.getComputedStyle(doc.documentElement) : null;
-                const bodyCs = doc?.body ? win.getComputedStyle(doc.body) : null;
-                const hostBgVar = resolveMatchedThemeColor(
-                  pg.style?.getPropertyValue?.('--ag-host-bg')
-                  || meterHostEl?.style?.getPropertyValue?.('--ag-host-bg')
-                  || doc?.documentElement?.style?.getPropertyValue?.('--ag-host-bg')
-                  || rootCs?.getPropertyValue?.('--ag-host-bg')
-                );
-                const cssBgVar = resolveMatchedThemeColor(
-                  doc?.documentElement?.style?.getPropertyValue?.('--background')
-                  || rootCs?.getPropertyValue?.('--background')
-                  || bodyCs?.getPropertyValue?.('--background')
-                  || rootCs?.getPropertyValue?.('--editor-background')
-                  || rootCs?.getPropertyValue?.('--sidebar')
-                );
-                const isDefaultPureFallback = sampledBg === '#181818' || sampledBg === '#151518' || sampledBg === '#ffffff' || sampledBg === '#000000';
-                if (hostBgVar && (!sampledBg || isDefaultPureFallback)) {
-                  pageBg = hostBgVar;
-                } else if (sampledBg) {
-                  pageBg = sampledBg;
-                } else if (cssBgVar) {
-                  pageBg = cssBgVar;
-                }
+                lastOverlayPageBgCache = { sig: bgCacheSig, ts: nowBgTs, hostEl: rect.hostEl || null, bg: pageBg };
               }
             }
           } catch { }
@@ -6960,39 +7596,53 @@
 
     function positionHoverTip(ev, opts = {}) {
       if (!hoverTipEl || hoverTipEl.style.display === 'none') return;
-      const text = hoverTipEl.textContent || '';
-      if (opts.measure || hoverTipGeomDirty || hoverTipSizeCache.text !== text || !(hoverTipSizeCache.width > 0)) {
-        const rect = typeof hoverTipEl.getBoundingClientRect === 'function' ? hoverTipEl.getBoundingClientRect() : null;
-        hoverTipSizeCache = {
-          width: (rect && Number.isFinite(rect.width) && rect.width > 0) ? rect.width : 180,
-          height: (rect && Number.isFinite(rect.height) && rect.height > 0) ? rect.height : 48,
-          text
-        };
-        hoverTipViewportCache.width = Number(win?.innerWidth || 0);
-        hoverTipViewportCache.height = Number(win?.innerHeight || 0);
-        hoverTipGeomDirty = false;
-      }
-      if (hoverTipTarget && (opts.measure || hoverTipAnchorCache.target !== hoverTipTarget)) {
-        const aRect = hoverTipTarget?.getBoundingClientRect?.() || null;
-        hoverTipAnchorCache = {
-          target: hoverTipTarget,
-          rect: aRect ? { left: aRect.left, top: aRect.top, right: aRect.right, bottom: aRect.bottom, width: aRect.width, height: aRect.height } : null
-        };
-      }
       const cx = Number.isFinite(ev?.clientX) ? ev.clientX : undefined;
       const cy = Number.isFinite(ev?.clientY) ? ev.clientY : undefined;
+      const hasPointerCoords = cx !== undefined && cy !== undefined;
+      const text = opts.text !== undefined ? opts.text : (hoverTipEl.textContent || '');
+      const needTipMeasure = Boolean(opts.measure || hoverTipGeomDirty || hoverTipSizeCache.text !== text || !(hoverTipSizeCache.width > 0));
+      const needAnchorMeasure = Boolean(!hasPointerCoords && hoverTipTarget && (opts.measure || hoverTipAnchorCache.target !== hoverTipTarget));
+
+      // 读阶段与写阶段严格分离：pointermove 仅走 rAF 纯 transform 写入，零布局读取；仅切换提示内容时在 rAF 内先统一读取尺寸再写入 transform
+      const runMeasureAndPlace = (px, py) => {
+        if (!hoverTipEl || hoverTipEl.style.display === 'none') return;
+        if (needTipMeasure) {
+          const rect = typeof hoverTipEl.getBoundingClientRect === 'function' ? hoverTipEl.getBoundingClientRect() : null;
+          hoverTipSizeCache = {
+            width: (rect && Number.isFinite(rect.width) && rect.width > 0) ? rect.width : 180,
+            height: (rect && Number.isFinite(rect.height) && rect.height > 0) ? rect.height : 48,
+            text
+          };
+          hoverTipViewportCache.width = Number(win?.innerWidth || 0);
+          hoverTipViewportCache.height = Number(win?.innerHeight || 0);
+          hoverTipGeomDirty = false;
+        }
+        if (needAnchorMeasure && hoverTipTarget) {
+          const aRect = hoverTipTarget?.getBoundingClientRect?.() || null;
+          hoverTipAnchorCache = {
+            target: hoverTipTarget,
+            rect: aRect ? { left: aRect.left, top: aRect.top, right: aRect.right, bottom: aRect.bottom, width: aRect.width, height: aRect.height } : null
+          };
+        }
+        applyHoverTipTransform(px, py);
+      };
+
       if (opts.immediate || typeof win?.requestAnimationFrame !== 'function') {
-        applyHoverTipTransform(cx, cy);
+        runMeasureAndPlace(cx, cy);
         return;
       }
-      hoverTipPendingCoords = { cx, cy };
+      hoverTipPendingCoords = { cx, cy, needTipMeasure, needAnchorMeasure };
       if (hoverTipRafId) return;
       hoverTipRafId = win.requestAnimationFrame(() => {
         hoverTipRafId = 0;
         const coords = hoverTipPendingCoords;
         hoverTipPendingCoords = null;
         if (!coords || !hoverTipTarget) return;
-        applyHoverTipTransform(coords.cx, coords.cy);
+        if (coords.needTipMeasure || coords.needAnchorMeasure) {
+          runMeasureAndPlace(coords.cx, coords.cy);
+        } else {
+          applyHoverTipTransform(coords.cx, coords.cy);
+        }
       });
     }
 
@@ -7002,6 +7652,20 @@
         hideHoverTip();
         return;
       }
+      // 读阶段优先：在任何 DOM 写入前一次性采集滚动位置、主题属性与必要的锚点几何，避免读写交错触发强制回流
+      const surface = target.closest?.('[data-ag-page-theme]') || null;
+      const nextScrollTop = surface ? (surface.scrollTop || 0) : 0;
+      const nextScrollLeft = surface ? (surface.scrollLeft || 0) : 0;
+      const nextTheme = surface?.getAttribute?.('data-ag-page-theme') === 'light' ? 'light' : 'dark';
+      const hasCoords = Number.isFinite(ev?.clientX) && Number.isFinite(ev?.clientY);
+      if (!hasCoords && hoverTipAnchorCache.target !== target) {
+        const aRect = target?.getBoundingClientRect?.() || null;
+        hoverTipAnchorCache = {
+          target,
+          rect: aRect ? { left: aRect.left, top: aRect.top, right: aRect.right, bottom: aRect.bottom, width: aRect.width, height: aRect.height } : null
+        };
+      }
+
       if (!hoverTipEl) {
         hoverTipEl = doc.createElement('div');
         hoverTipEl.id = 'ag-ci-hover-tip';
@@ -7012,17 +7676,20 @@
       }
       const sameTarget = hoverTipTarget === target && hoverTipEl.style.display === 'block' && hoverTipSizeCache.text === text;
       hoverTipTarget = target;
+      hoverTipScrollSurface = surface;
+      hoverTipScrollTop = nextScrollTop;
+      hoverTipScrollLeft = nextScrollLeft;
+
+      // 写阶段集中执行
+      if (hoverTipEl.getAttribute?.('data-theme') !== nextTheme) {
+        hoverTipEl.setAttribute('data-theme', nextTheme);
+      }
       if (!sameTarget) {
         hoverTipEl.textContent = text;
         hoverTipEl.style.display = 'block';
         hoverTipEl.classList?.add?.('is-visible');
       }
-      const surface = target.closest?.('[data-ag-page-theme]');
-      hoverTipScrollSurface = surface || null;
-      hoverTipScrollTop = surface ? (surface.scrollTop || 0) : 0;
-      hoverTipScrollLeft = surface ? (surface.scrollLeft || 0) : 0;
-      hoverTipEl.setAttribute('data-theme', surface?.getAttribute('data-ag-page-theme') === 'light' ? 'light' : 'dark');
-      positionHoverTip(ev, { measure: !sameTarget, immediate: true });
+      positionHoverTip(ev, { measure: !sameTarget, immediate: true, text });
     }
 
     function onPagePointerOver(ev) {
@@ -7237,11 +7904,20 @@
         const optBtns = [];
         let activeIdx = Math.max(0, normalized.findIndex((it) => it.value === currentValue));
 
+        let optMetricsCache = null;
+        const readOptMetrics = () => {
+          optMetricsCache = optBtns.map((b) => ({
+            top: b.offsetTop || 0,
+            height: b.offsetHeight || 0
+          }));
+        };
         const movePillTo = (idx, animate = true) => {
           const targetBtn = optBtns[idx];
           if (animate && idx === activeIdx && pill.style.opacity === '1') {
             return;
           }
+          if (!optMetricsCache) readOptMetrics();
+          const m = optMetricsCache?.[idx] || null;
           for (let i = 0; i < optBtns.length; i++) {
             optBtns[i].classList.toggle('is-highlighted', i === idx);
           }
@@ -7250,18 +7926,22 @@
             return;
           }
           activeIdx = idx;
-          const nextH = targetBtn.offsetHeight;
+          const nextTop = (m && m.height > 0) ? m.top : (targetBtn.offsetTop || 0);
+          const nextH = (m && m.height > 0) ? m.height : (targetBtn.offsetHeight || 0);
           const curH = parseFloat(pill.style.height || '0');
           if (!animate) {
             const prevTrans = pill.style.transition;
             pill.style.transition = 'none';
-            pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
+            pill.style.transform = `translate3d(0, ${nextTop}px, 0)`;
             if (Math.abs(curH - nextH) > 0.5) pill.style.height = `${nextH}px`;
             pill.style.opacity = '1';
-            void pill.offsetHeight;
-            pill.style.transition = prevTrans;
+            if (typeof win?.requestAnimationFrame === 'function') {
+              win.requestAnimationFrame(() => { pill.style.transition = prevTrans; });
+            } else {
+              pill.style.transition = prevTrans;
+            }
           } else {
-            pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
+            pill.style.transform = `translate3d(0, ${nextTop}px, 0)`;
             if (Math.abs(curH - nextH) > 0.5) pill.style.height = `${nextH}px`;
             pill.style.opacity = '1';
           }
@@ -7936,7 +8616,393 @@
       return '';
     }
 
-    function renderFullPage() {
+    function destroyFullPageShell() {
+      if (!fullPageShellState) return;
+      for (const g of [
+        fullPageShellState.rangeSegGlider,
+        fullPageShellState.srcSegGlider,
+        fullPageShellState.topTabsGlider,
+        fullPageShellState.metricSegGlider,
+        fullPageShellState.sortSegGlider
+      ]) {
+        try { g?.destroy?.(); } catch { }
+      }
+      fullPageShellState = null;
+      lastFullPageRenderSig = '';
+    }
+
+    function ensureFullPageShell(copy) {
+      if (
+        fullPageShellState
+        && fullPageShellState.lang === lang
+        && fullPageShellState.shell.parentElement === pageEl
+      ) {
+        return fullPageShellState;
+      }
+      destroyFullPageShell();
+      while (pageEl.firstChild) pageEl.removeChild(pageEl.firstChild);
+      const shell = doc.createElement('div');
+      shell.className = 'ag-ci-shell';
+
+      // 顶栏与全部分段滑块轨道持久化保活：切换标签或后台刷新绝不销毁重建滑块 DOM，零抽搐
+      const header = doc.createElement('header');
+      header.className = 'ag-ci-header';
+      const sidebarReopen = doc.createElement('button');
+      sidebarReopen.type = 'button';
+      sidebarReopen.className = 'ag-ci-sidebar-reopen';
+      const tLangUi = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
+      const expandSidebarText = tLangUi ? tLangUi(lang, 'insightsDyn.expandSidebar') : 'Expand sidebar';
+      sidebarReopen.setAttribute('aria-label', expandSidebarText);
+      sidebarReopen.title = expandSidebarText;
+      sidebarReopen.textContent = '▤';
+      sidebarReopen.addEventListener('click', () => {
+        const hostToggle = findPrimaryLeftSidebarToggleInHost(doc, {
+          excludeRoot: pageEl,
+          allowAriaLabelFallback: true
+        });
+        hostToggle?.click?.();
+      });
+      header.appendChild(sidebarReopen);
+
+      const headMain = doc.createElement('div');
+      headMain.className = 'ag-ci-head-main';
+      const h1 = doc.createElement('h1');
+      h1.className = 'ag-ci-title';
+      h1.textContent = copy.pageTitle;
+      const sub = doc.createElement('p');
+      sub.className = 'ag-ci-subtitle';
+      sub.textContent = copy.pageSubtitle;
+      headMain.appendChild(h1);
+      headMain.appendChild(sub);
+
+      const actions = doc.createElement('div');
+      actions.className = 'ag-ci-head-actions';
+
+      const rangeSeg = doc.createElement('div');
+      rangeSeg.className = 'ag-ci-seg ag-ci-range-seg';
+      rangeSeg.setAttribute('role', 'group');
+      rangeSeg.setAttribute('aria-label', copy.dateRangeCustom);
+      const rangeBtns = Object.create(null);
+      for (const [rk, rLabel] of [['7d', copy.dateRange7d], ['30d', copy.dateRange30d], ['all', copy.dateRangeAll]]) {
+        const rb = doc.createElement('button');
+        rb.type = 'button';
+        rb.className = 'ag-ci-seg-btn';
+        rb.setAttribute('data-range', rk);
+        rb.setAttribute('aria-pressed', 'false');
+        rb.textContent = rLabel;
+        rb.addEventListener('click', () => {
+          // 点击当帧第一行立即切换时间范围按钮高亮与滑块位置
+          for (const k of ['7d', '30d', 'all']) {
+            rangeBtns[k]?.setAttribute?.('aria-pressed', k === rk ? 'true' : 'false');
+          }
+          fullPageShellState?.rangeSegGlider?.sync?.();
+          selectedHeatmapDate = '';
+          customDateStart = '';
+          customDateEnd = '';
+          sessionPage = 1;
+          pageScrollMemory = pageEl?.scrollTop || 0;
+          pageCtrl.setFilters({ dateRange: rk });
+        });
+        rangeSeg.appendChild(rb);
+        rangeBtns[rk] = rb;
+      }
+
+      const dateWrap = doc.createElement('div');
+      dateWrap.className = 'ag-ci-date-wrap';
+      const dateChip = doc.createElement('button');
+      dateChip.type = 'button';
+      dateChip.className = 'ag-ci-btn ag-ci-date-chip';
+      dateChip.setAttribute('data-om-date-range-chip', 'true');
+      dateChip.title = copy.dateRangeCustom;
+      const customSeg = doc.createElement('div');
+      customSeg.className = 'ag-ci-date-popover';
+      customSeg.setAttribute('data-ag-ci-custom-range', 'true');
+      customSeg.hidden = true;
+      const mkDateInput = (value, label) => {
+        const inp = doc.createElement('input');
+        inp.type = 'date';
+        inp.className = 'ag-ci-range-input';
+        inp.value = value || '';
+        inp.setAttribute('aria-label', label);
+        inp.setAttribute('data-range-custom', 'input');
+        return inp;
+      };
+      const startInp = mkDateInput(customDateStart, copy.dateRangeCustom);
+      const endInp = mkDateInput(customDateEnd, copy.dateRangeCustom);
+      const applyBtn = doc.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'ag-ci-seg-btn ag-ci-apply-btn';
+      applyBtn.setAttribute('data-range-custom', 'apply');
+      applyBtn.textContent = copy.dateRangeApply;
+      applyBtn.addEventListener('click', () => {
+        const s = String(startInp.value || '');
+        const e = String(endInp.value || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) return;
+        customDateStart = s;
+        customDateEnd = e;
+        selectedHeatmapDate = '';
+        sessionPage = 1;
+        pageScrollMemory = pageEl?.scrollTop || 0;
+        customSeg.hidden = true;
+        pageCtrl.setFilters({ dateRange: 'custom' });
+      });
+      const clearBtn = doc.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ag-ci-seg-btn ag-ci-clear-btn';
+      clearBtn.setAttribute('data-range-custom', 'clear');
+      clearBtn.textContent = copy.dateRangeClear;
+      clearBtn.addEventListener('click', () => {
+        customDateStart = '';
+        customDateEnd = '';
+        selectedHeatmapDate = '';
+        sessionPage = 1;
+        pageScrollMemory = pageEl?.scrollTop || 0;
+        customSeg.hidden = true;
+        pageCtrl.setFilters({ dateRange: '7d' });
+      });
+      customSeg.appendChild(startInp);
+      customSeg.appendChild(endInp);
+      customSeg.appendChild(applyBtn);
+      customSeg.appendChild(clearBtn);
+      dateChip.addEventListener('click', () => {
+        customSeg.hidden = !customSeg.hidden;
+        if (!customSeg.hidden) {
+          try { startInp.focus({ preventScroll: true }); } catch { try { startInp.focus(); } catch { } }
+        }
+      });
+      dateWrap.appendChild(dateChip);
+      dateWrap.appendChild(customSeg);
+
+      const srcSeg = doc.createElement('div');
+      srcSeg.className = 'ag-ci-seg ag-ci-source-seg';
+      srcSeg.setAttribute('role', 'group');
+      const srcBtns = Object.create(null);
+      for (const [sk, sLabel] of [['all', copy.sourceAll], ['desktop', copy.sourceDesktop], ['cli', copy.sourceCli]]) {
+        const sb = doc.createElement('button');
+        sb.type = 'button';
+        sb.className = 'ag-ci-seg-btn';
+        sb.setAttribute('data-source', sk);
+        sb.setAttribute('aria-pressed', 'false');
+        sb.textContent = sLabel;
+        sb.addEventListener('click', () => {
+          // 点击当帧第一行立即切换来源按钮高亮与滑块位置
+          for (const k of ['all', 'desktop', 'cli']) {
+            srcBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
+          }
+          fullPageShellState?.srcSegGlider?.sync?.();
+          sourceFilter = sk;
+          sessionPage = 1;
+          pageScrollMemory = pageEl?.scrollTop || 0;
+          renderFullPage();
+        });
+        srcSeg.appendChild(sb);
+        srcBtns[sk] = sb;
+      }
+
+      const scopeSlot = doc.createElement('div');
+      scopeSlot.className = 'ag-ci-scope-slot';
+      scopeSlot.style.display = 'inline-flex';
+      scopeSlot.style.alignItems = 'center';
+
+      const actionGroup = doc.createElement('div');
+      actionGroup.className = 'ag-ci-head-buttons';
+      const profileBtn = doc.createElement('button');
+      profileBtn.type = 'button';
+      profileBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
+      profileBtn.setAttribute('data-ag-ci-action', 'profile');
+      profileBtn.setAttribute('data-om-profile-entry', 'detailed-context');
+      profileBtn.textContent = copy.openProfileHome;
+      profileBtn.addEventListener('click', () => openProfileHome({ source: 'context-details' }));
+
+      const refreshBtn = doc.createElement('button');
+      refreshBtn.type = 'button';
+      refreshBtn.className = 'ag-ci-btn ag-ci-btn-quiet ag-refresh-btn';
+      refreshBtn.setAttribute('data-ag-ci-action', 'refresh');
+      refreshBtn.innerHTML = AG_IV_REFRESH_SVG;
+      const refreshLabel = doc.createElement('span');
+      refreshLabel.textContent = copy.refreshData;
+      refreshBtn.appendChild(refreshLabel);
+      refreshBtn.addEventListener('click', () => {
+        pageScrollMemory = pageEl?.scrollTop || 0;
+        const doRefresh = () => new Promise((resolve) => {
+          triggerLedgerRefresh(() => {
+            renderFullPage({ force: true });
+            resolve({ ok: true });
+          });
+        });
+        if (typeof runWithFeedback === 'function') {
+          const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
+          const tLangFb = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
+          const fbPromise = runWithFeedback(refreshBtn, doRefresh, {
+            preserveChildren: true,
+            loadingText: cpCopyRef?.quotaRefreshing || (tLangFb ? tLangFb(lang, 'insightsDyn.refreshing') : 'Refreshing…'),
+            successText: tLangFb ? tLangFb(lang, 'insightsDyn.refreshed') : 'Refreshed'
+          });
+          globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
+        } else {
+          const plainPromise = doRefresh();
+          globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
+        }
+      });
+
+      const settingsBtn = doc.createElement('button');
+      settingsBtn.type = 'button';
+      settingsBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
+      settingsBtn.setAttribute('data-ag-ci-action', 'settings');
+      settingsBtn.textContent = copy.openSettings;
+      settingsBtn.addEventListener('click', () => {
+        pageCtrl.closePage({ viaNativeNav: true });
+        deps.onOpenSettings?.();
+      });
+
+      const backBtn = doc.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
+      backBtn.setAttribute('data-ag-ci-action', 'back');
+      backBtn.textContent = copy.backToChat;
+      backBtn.addEventListener('click', () => {
+        pageCtrl.closePage({ viaNativeNav: false });
+      });
+
+      actionGroup.appendChild(profileBtn);
+      actionGroup.appendChild(refreshBtn);
+      actionGroup.appendChild(settingsBtn);
+      actionGroup.appendChild(backBtn);
+      actions.appendChild(rangeSeg);
+      actions.appendChild(dateWrap);
+      actions.appendChild(srcSeg);
+      actions.appendChild(scopeSlot);
+      actions.appendChild(actionGroup);
+      header.appendChild(headMain);
+      header.appendChild(actions);
+      shell.appendChild(header);
+
+      const tabLabels = getTopTabLabels(lang);
+      const topTabs = doc.createElement('div');
+      topTabs.className = 'ag-ci-top-tabs';
+      topTabs.setAttribute('role', 'tablist');
+      topTabs.setAttribute('data-ag-ci-top-tabs', 'true');
+      const topTabBtns = Object.create(null);
+      for (const [tabKey, tabText] of [['overview', tabLabels.overview], ['compare', tabLabels.compare]]) {
+        const tb = doc.createElement('button');
+        tb.type = 'button';
+        tb.className = 'ag-ci-top-tab';
+        tb.setAttribute('role', 'tab');
+        tb.setAttribute('data-ag-ci-tab', tabKey);
+        tb.setAttribute('aria-selected', 'false');
+        tb.textContent = tabText;
+        tb.addEventListener('click', () => {
+          if (pageCtrl.getState().activeTab === tabKey) return;
+          // 点击当帧第一行立即切换顶栏 Tab 选中态与滑块位置
+          for (const k of ['overview', 'compare']) {
+            topTabBtns[k]?.setAttribute?.('aria-selected', k === tabKey ? 'true' : 'false');
+          }
+          fullPageShellState?.topTabsGlider?.sync?.();
+          pageScrollMemory = 0;
+          pendingFullPageResetScroll = true;
+          pageCtrl.setFilters({ activeTab: tabKey });
+        });
+        topTabs.appendChild(tb);
+        topTabBtns[tabKey] = tb;
+      }
+      shell.appendChild(topTabs);
+
+      // 持久化保活概览区内的热力图指标分段器与会话排序分段器，确保切换时滑块轨道 DOM 零重建、零抽搐
+      const metricSeg = doc.createElement('div');
+      metricSeg.className = 'ag-ci-seg';
+      const metricBtns = Object.create(null);
+      for (const [mk, mLbl] of [['sessions', copy.heatmapModeSessions], ['tokens', copy.heatmapModeTokens]]) {
+        const mb = doc.createElement('button');
+        mb.type = 'button';
+        mb.className = 'ag-ci-seg-btn';
+        mb.setAttribute('data-metric', mk);
+        mb.setAttribute('aria-pressed', 'false');
+        mb.textContent = mLbl;
+        mb.addEventListener('click', () => {
+          // 点击当帧第一行立即切换热力图指标按钮高亮态与滑块位置
+          for (const k of ['sessions', 'tokens']) {
+            metricBtns[k]?.setAttribute?.('aria-pressed', k === mk ? 'true' : 'false');
+          }
+          fullPageShellState?.metricSegGlider?.sync?.();
+          pageScrollMemory = pageEl?.scrollTop || 0;
+          pageCtrl.setFilters({ heatmapMetric: mk });
+        });
+        metricSeg.appendChild(mb);
+        metricBtns[mk] = mb;
+      }
+
+      const sortSeg = doc.createElement('div');
+      sortSeg.className = 'ag-ci-seg';
+      sortSeg.setAttribute('role', 'group');
+      const sortBtns = Object.create(null);
+      for (const [sk, sLbl] of [['recent', copy.sortRecent], ['tokens', copy.sortTokens], ['context', copy.sortContext]]) {
+        const sb = doc.createElement('button');
+        sb.type = 'button';
+        sb.className = 'ag-ci-seg-btn';
+        sb.setAttribute('data-sort-by', sk);
+        sb.setAttribute('aria-pressed', 'false');
+        sb.textContent = sLbl;
+        sb.addEventListener('click', () => {
+          // 点击当帧第一行立即切换排序按钮高亮态与滑块位置
+          for (const k of ['recent', 'tokens', 'context']) {
+            sortBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
+          }
+          fullPageShellState?.sortSegGlider?.sync?.();
+          sessionSortBy = sk;
+          sessionPage = 1;
+          pageScrollMemory = pageEl?.scrollTop || 0;
+          renderFullPage();
+        });
+        sortSeg.appendChild(sb);
+        sortBtns[sk] = sb;
+      }
+
+      const bodySlot = doc.createElement('div');
+      bodySlot.className = 'ag-ci-body-slot';
+      bodySlot.setAttribute('data-ag-ci-body-slot', 'true');
+      shell.appendChild(bodySlot);
+
+      pageEl.appendChild(shell);
+      fullPageShellState = {
+        lang,
+        copy,
+        shell,
+        header,
+        rangeSeg,
+        rangeBtns,
+        rangeSegGlider: null,
+        dateWrap,
+        dateChip,
+        customSeg,
+        startInp,
+        endInp,
+        srcSeg,
+        srcBtns,
+        srcSegGlider: null,
+        scopeSlot,
+        profileBtn,
+        refreshBtn,
+        topTabs,
+        topTabBtns,
+        topTabsGlider: null,
+        metricSeg,
+        metricBtns,
+        metricSegGlider: null,
+        sortSeg,
+        sortBtns,
+        sortSegGlider: null,
+        bodySlot,
+        lastRange: null,
+        lastSource: null,
+        lastTopTab: null,
+        lastHeatMode: null,
+        lastSortBy: null,
+        lastScopeSig: ''
+      };
+      return fullPageShellState;
+    }
+
+    function renderFullPage(renderOpts = {}) {
       if (!pageEl || !doc) return;
       if (isDocumentHidden()) {
         pendingHiddenSync = true;
@@ -7946,8 +9012,12 @@
       pendingFullPageRerender = false;
       closeArchiveMenu({ skipPendingRerender: true });
       hideHoverTip();
-      const restoreScroll = Math.max(0, Number(pageEl.scrollTop) || 0);
-      pageScrollMemory = restoreScroll;
+      const resetScroll = Boolean(renderOpts?.resetScroll || pendingFullPageResetScroll);
+      pendingFullPageResetScroll = false;
+      const shouldPreserveScroll = !resetScroll && !pageEl.hidden;
+      const scrollSnap = shouldPreserveScroll ? captureSurfaceScrollSnapshot(pageEl) : null;
+      const restoreScroll = Math.max(0, Number(scrollSnap?.rootState?.scrollTop ?? pageEl.scrollTop) || 0);
+      pageScrollMemory = resetScroll ? 0 : restoreScroll;
       const st = pageCtrl.getState();
       const copy = st.copy;
       const depsHasTokenData = Boolean(deps.tokenData && typeof deps.tokenData === 'object' && Object.keys(deps.tokenData).length);
@@ -8099,73 +9169,23 @@
 
       pageEl.setAttribute('aria-label', copy.pageTitle);
       ensureOverlayHostPosition(pageEl);
-      while (pageEl.firstChild) pageEl.removeChild(pageEl.firstChild);
+      const shellState = ensureFullPageShell(copy);
+      const bodySlot = shellState.bodySlot;
 
-      const shell = doc.createElement('div');
-      shell.className = 'ag-ci-shell';
-
-      // Header: compact title block + one control rail.
-      const header = doc.createElement('header');
-      header.className = 'ag-ci-header';
-      const sidebarReopen = doc.createElement('button');
-      sidebarReopen.type = 'button';
-      sidebarReopen.className = 'ag-ci-sidebar-reopen';
-      const tLangUi = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
-      const expandSidebarText = tLangUi ? tLangUi(lang, 'insightsDyn.expandSidebar') : 'Expand sidebar';
-      sidebarReopen.setAttribute('aria-label', expandSidebarText);
-      sidebarReopen.title = expandSidebarText;
-      sidebarReopen.textContent = '▤';
-      sidebarReopen.addEventListener('click', () => {
-        const hostToggle = findPrimaryLeftSidebarToggleInHost(doc, {
-          excludeRoot: pageEl,
-          allowAriaLabelFallback: true
-        });
-        hostToggle?.click?.();
-      });
-      header.appendChild(sidebarReopen);
-      const headMain = doc.createElement('div');
-      headMain.className = 'ag-ci-head-main';
-      const h1 = doc.createElement('h1');
-      h1.className = 'ag-ci-title';
-      h1.textContent = copy.pageTitle;
-      const sub = doc.createElement('p');
-      sub.className = 'ag-ci-subtitle';
-      sub.textContent = copy.pageSubtitle;
-      headMain.appendChild(h1);
-      headMain.appendChild(sub);
-
-      const actions = doc.createElement('div');
-      actions.className = 'ag-ci-head-actions';
-
-      const rangeSeg = doc.createElement('div');
-      rangeSeg.className = 'ag-ci-seg ag-ci-range-seg';
-      rangeSeg.setAttribute('role', 'group');
-      rangeSeg.setAttribute('aria-label', copy.dateRangeCustom);
-      for (const [rk, rLabel] of [['7d', copy.dateRange7d], ['30d', copy.dateRange30d], ['all', copy.dateRangeAll]]) {
-        const rb = doc.createElement('button');
-        rb.type = 'button';
-        rb.className = 'ag-ci-seg-btn';
-        rb.setAttribute('data-range', rk);
-        rb.setAttribute('aria-pressed', st.dateRange === rk ? 'true' : 'false');
-        rb.textContent = rLabel;
-        rb.addEventListener('click', () => {
-          selectedHeatmapDate = '';
-          customDateStart = '';
-          customDateEnd = '';
-          sessionPage = 1;
-          pageScrollMemory = pageEl?.scrollTop || 0;
-          pageCtrl.setFilters({ dateRange: rk });
-        });
-        rangeSeg.appendChild(rb);
+      // 原地同步保活外壳：日期分段、日期范围芯片、来源分段、账号范围下拉与顶部双标签（零销毁重建滑块轨道 DOM）
+      const attachGliderNow = resolveMagneticGlider();
+      const rangeChanged = shellState.lastRange !== null && shellState.lastRange !== st.dateRange;
+      for (const rk of ['7d', '30d', 'all']) {
+        const rb = shellState.rangeBtns[rk];
+        if (rb) rb.setAttribute('aria-pressed', st.dateRange === rk ? 'true' : 'false');
       }
-      resolveMagneticGlider()?.(rangeSeg, '.ag-ci-seg-btn');
+      if (!shellState.rangeSegGlider) {
+        shellState.rangeSegGlider = attachGliderNow ? attachGliderNow(shellState.rangeSeg, '.ag-ci-seg-btn') : null;
+      } else if (rangeChanged) {
+        shellState.rangeSegGlider.sync?.();
+      }
+      shellState.lastRange = st.dateRange;
 
-      const dateWrap = doc.createElement('div');
-      dateWrap.className = 'ag-ci-date-wrap';
-      const dateChip = doc.createElement('button');
-      dateChip.type = 'button';
-      dateChip.className = 'ag-ci-btn ag-ci-date-chip';
-      dateChip.setAttribute('data-om-date-range-chip', 'true');
       const spanStart = st.dateRange === 'custom'
         ? customDateStart
         : (st.dateRange === 'all'
@@ -8176,91 +9196,26 @@
         : (st.dateRange === 'lastWeek'
           ? String(ledger.dailySeriesRange?.[ledger.dailySeriesRange.length - 1]?.date || ledger.todayStr)
           : ledger.todayStr);
-      dateChip.textContent = `${spanStart || '----'} → ${spanEnd || '----'}`;
-      dateChip.title = copy.dateRangeCustom;
-      const customSeg = doc.createElement('div');
-      customSeg.className = 'ag-ci-date-popover';
-      customSeg.setAttribute('data-ag-ci-custom-range', 'true');
-      customSeg.hidden = true;
-      const mkDateInput = (value, label) => {
-        const inp = doc.createElement('input');
-        inp.type = 'date';
-        inp.className = 'ag-ci-range-input';
-        inp.value = value || '';
-        inp.setAttribute('aria-label', label);
-        inp.setAttribute('data-range-custom', 'input');
-        return inp;
-      };
-      const startInp = mkDateInput(customDateStart, copy.dateRangeCustom);
-      const endInp = mkDateInput(customDateEnd, copy.dateRangeCustom);
-      const applyBtn = doc.createElement('button');
-      applyBtn.type = 'button';
-      applyBtn.className = 'ag-ci-seg-btn ag-ci-apply-btn';
-      applyBtn.setAttribute('data-range-custom', 'apply');
-      applyBtn.textContent = copy.dateRangeApply;
-      const applyCustomRange = () => {
-        const s = String(startInp.value || '');
-        const e = String(endInp.value || '');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) return false;
-        customDateStart = s;
-        customDateEnd = e;
-        selectedHeatmapDate = '';
-        sessionPage = 1;
-        pageScrollMemory = pageEl?.scrollTop || 0;
-        customSeg.hidden = true;
-        pageCtrl.setFilters({ dateRange: 'custom' });
-        return true;
-      };
-      applyBtn.addEventListener('click', () => { applyCustomRange(); });
-      const clearBtn = doc.createElement('button');
-      clearBtn.type = 'button';
-      clearBtn.className = 'ag-ci-seg-btn ag-ci-clear-btn';
-      clearBtn.setAttribute('data-range-custom', 'clear');
-      clearBtn.textContent = copy.dateRangeClear;
-      clearBtn.addEventListener('click', () => {
-        customDateStart = '';
-        customDateEnd = '';
-        selectedHeatmapDate = '';
-        sessionPage = 1;
-        pageScrollMemory = pageEl?.scrollTop || 0;
-        customSeg.hidden = true;
-        pageCtrl.setFilters({ dateRange: '7d' });
-      });
-      customSeg.appendChild(startInp);
-      customSeg.appendChild(endInp);
-      customSeg.appendChild(applyBtn);
-      customSeg.appendChild(clearBtn);
-      dateChip.addEventListener('click', () => {
-        customSeg.hidden = !customSeg.hidden;
-        if (!customSeg.hidden) {
-          try { startInp.focus(); } catch { }
-        }
-      });
-      dateWrap.appendChild(dateChip);
-      dateWrap.appendChild(customSeg);
-
-      const srcSeg = doc.createElement('div');
-      srcSeg.className = 'ag-ci-seg ag-ci-source-seg';
-      srcSeg.setAttribute('role', 'group');
-      for (const [sk, sLabel] of [['all', copy.sourceAll], ['desktop', copy.sourceDesktop], ['cli', copy.sourceCli]]) {
-        const sb = doc.createElement('button');
-        sb.type = 'button';
-        sb.className = 'ag-ci-seg-btn';
-        sb.setAttribute('data-source', sk);
-        sb.setAttribute('aria-pressed', sourceFilter === sk ? 'true' : 'false');
-        sb.textContent = sLabel;
-        sb.addEventListener('click', () => {
-          sourceFilter = sk;
-          sessionPage = 1;
-          pageScrollMemory = pageEl?.scrollTop || 0;
-          renderFullPage();
-        });
-        srcSeg.appendChild(sb);
+      const nextChipText = `${spanStart || '----'} → ${spanEnd || '----'}`;
+      if (shellState.dateChip.textContent !== nextChipText) shellState.dateChip.textContent = nextChipText;
+      if (shellState.customSeg.hidden) {
+        if (shellState.startInp.value !== (customDateStart || '')) shellState.startInp.value = customDateStart || '';
+        if (shellState.endInp.value !== (customDateEnd || '')) shellState.endInp.value = customDateEnd || '';
       }
-      resolveMagneticGlider()?.(srcSeg, '.ag-ci-seg-btn');
+
+      const srcChanged = shellState.lastSource !== null && shellState.lastSource !== sourceFilter;
+      for (const sk of ['all', 'desktop', 'cli']) {
+        const sb = shellState.srcBtns[sk];
+        if (sb) sb.setAttribute('aria-pressed', sourceFilter === sk ? 'true' : 'false');
+      }
+      if (!shellState.srcSegGlider) {
+        shellState.srcSegGlider = attachGliderNow ? attachGliderNow(shellState.srcSeg, '.ag-ci-seg-btn') : null;
+      } else if (srcChanged) {
+        shellState.srcSegGlider.sync?.();
+      }
+      shellState.lastSource = sourceFilter;
 
       // 账号范围：与个人用量页同一口径（按账号归属的完整日聚合），含「无法归属的历史」；只有一个归属键时不显示
-      let scopeSel = null;
       {
         const seenKeys = new Set();
         const entries = [];
@@ -8275,128 +9230,57 @@
           seenKeys.add(key);
           entries.push([key, key === 'external' ? (copy.billingExternalModels || 'External models') : key === 'unattributed' ? (copy.unattributedAccount || 'Unattributed') : key]);
         }
-        if (entries.length > 1 || (entries.length === 1 && entries[0][0] !== 'unattributed')) {
-          const selectItems = [
-            { value: 'all', label: copy.allAccounts || '全部账号' },
-            ...entries.map(([key, label]) => ({ value: key, label }))
-          ];
-          scopeSel = createThemedSelect({
-            items: selectItems,
-            value: insightsAccountScope,
-            ariaLabel: copy.allAccounts || '全部账号',
-            dataAttr: 'data-ag-ci-account-scope',
-            extraClass: 'ag-ci-account-select',
-            surfaceEl: pageEl,
-            onChange: (nextVal) => {
-              insightsAccountScope = String(nextVal || 'all');
-              sessionPage = 1;
-              pageScrollMemory = pageEl?.scrollTop || 0;
-              renderFullPage();
-            }
-          });
+        const shouldShowScope = entries.length > 1 || (entries.length === 1 && entries[0][0] !== 'unattributed');
+        const nextScopeSig = shouldShowScope
+          ? `${insightsAccountScope}::${entries.map(([k, l]) => `${k}=${l}`).join('|')}`
+          : 'hidden';
+        if (shellState.lastScopeSig !== nextScopeSig) {
+          shellState.lastScopeSig = nextScopeSig;
+          while (shellState.scopeSlot.firstChild) shellState.scopeSlot.removeChild(shellState.scopeSlot.firstChild);
+          if (shouldShowScope) {
+            shellState.scopeSlot.hidden = false;
+            const selectItems = [
+              { value: 'all', label: copy.allAccounts || '全部账号' },
+              ...entries.map(([key, label]) => ({ value: key, label }))
+            ];
+            const scopeSel = createThemedSelect({
+              items: selectItems,
+              value: insightsAccountScope,
+              ariaLabel: copy.allAccounts || '全部账号',
+              dataAttr: 'data-ag-ci-account-scope',
+              extraClass: 'ag-ci-account-select',
+              surfaceEl: pageEl,
+              onChange: (nextVal) => {
+                insightsAccountScope = String(nextVal || 'all');
+                sessionPage = 1;
+                pageScrollMemory = pageEl?.scrollTop || 0;
+                renderFullPage();
+              }
+            });
+            shellState.scopeSlot.appendChild(scopeSel);
+          } else {
+            shellState.scopeSlot.hidden = true;
+          }
         }
       }
 
-      const actionGroup = doc.createElement('div');
-      actionGroup.className = 'ag-ci-head-buttons';
-      const profileBtn = doc.createElement('button');
-      profileBtn.type = 'button';
-      profileBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
-      profileBtn.setAttribute('data-ag-ci-action', 'profile');
-      profileBtn.setAttribute('data-om-profile-entry', 'detailed-context');
-      profileBtn.textContent = copy.openProfileHome;
-      profileBtn.hidden = !profileEnabled;
-      profileBtn.addEventListener('click', () => openProfileHome({ source: 'context-details' }));
+      shellState.profileBtn.hidden = !profileEnabled;
 
-      const refreshBtn = doc.createElement('button');
-      refreshBtn.type = 'button';
-      refreshBtn.className = 'ag-ci-btn ag-ci-btn-quiet ag-refresh-btn';
-      refreshBtn.setAttribute('data-ag-ci-action', 'refresh');
-      refreshBtn.innerHTML = AG_IV_REFRESH_SVG;
-      const refreshLabel = doc.createElement('span');
-      refreshLabel.textContent = copy.refreshData;
-      refreshBtn.appendChild(refreshLabel);
-      refreshBtn.addEventListener('click', () => {
-        pageScrollMemory = pageEl?.scrollTop || 0;
-        const doRefresh = () => new Promise((resolve) => {
-          triggerLedgerRefresh(() => {
-            renderFullPage();
-            resolve({ ok: true });
-          });
-        });
-        if (typeof runWithFeedback === 'function') {
-          const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
-          const tLangFb = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
-          const fbPromise = runWithFeedback(refreshBtn, doRefresh, {
-            preserveChildren: true,
-            loadingText: cpCopyRef?.quotaRefreshing || (tLangFb ? tLangFb(lang, 'insightsDyn.refreshing') : 'Refreshing…'),
-            successText: tLangFb ? tLangFb(lang, 'insightsDyn.refreshed') : 'Refreshed'
-          });
-          globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
-        } else {
-          const plainPromise = doRefresh();
-          globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
-        }
-      });
-
-      const settingsBtn = doc.createElement('button');
-      settingsBtn.type = 'button';
-      settingsBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
-      settingsBtn.setAttribute('data-ag-ci-action', 'settings');
-      settingsBtn.textContent = copy.openSettings;
-      settingsBtn.addEventListener('click', () => {
-        pageCtrl.closePage({ viaNativeNav: true });
-        deps.onOpenSettings?.();
-      });
-
-      const backBtn = doc.createElement('button');
-      backBtn.type = 'button';
-      backBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
-      backBtn.setAttribute('data-ag-ci-action', 'back');
-      backBtn.textContent = copy.backToChat;
-      backBtn.addEventListener('click', () => {
-        pageCtrl.closePage({ viaNativeNav: false });
-      });
-
-      actionGroup.appendChild(profileBtn);
-      actionGroup.appendChild(refreshBtn);
-      actionGroup.appendChild(settingsBtn);
-      actionGroup.appendChild(backBtn);
-      actions.appendChild(rangeSeg);
-      actions.appendChild(dateWrap);
-      actions.appendChild(srcSeg);
-      if (scopeSel) actions.appendChild(scopeSel);
-      actions.appendChild(actionGroup);
-      header.appendChild(headMain);
-      header.appendChild(actions);
-      shell.appendChild(header);
-
-      // 顶部双标签：默认「用量总览」，同页可切「模型横向比较」并共享日期、来源与账号筛选
-      const tabLabels = getTopTabLabels(lang);
       const activeTopTab = st.activeTab === 'compare' ? 'compare' : 'overview';
-      const topTabs = doc.createElement('div');
-      topTabs.className = 'ag-ci-top-tabs';
-      topTabs.setAttribute('role', 'tablist');
-      topTabs.setAttribute('data-ag-ci-top-tabs', 'true');
-      for (const [tabKey, tabText] of [['overview', tabLabels.overview], ['compare', tabLabels.compare]]) {
-        const tb = doc.createElement('button');
-        tb.type = 'button';
-        tb.className = 'ag-ci-top-tab';
-        tb.setAttribute('role', 'tab');
-        tb.setAttribute('data-ag-ci-tab', tabKey);
-        tb.setAttribute('aria-selected', activeTopTab === tabKey ? 'true' : 'false');
-        tb.textContent = tabText;
-        tb.addEventListener('click', () => {
-          if (pageCtrl.getState().activeTab === tabKey) return;
-          pageScrollMemory = 0;
-          pageCtrl.setFilters({ activeTab: tabKey });
-        });
-        topTabs.appendChild(tb);
+      const topTabChanged = shellState.lastTopTab !== null && shellState.lastTopTab !== activeTopTab;
+      for (const tabKey of ['overview', 'compare']) {
+        const tb = shellState.topTabBtns[tabKey];
+        if (tb) tb.setAttribute('aria-selected', activeTopTab === tabKey ? 'true' : 'false');
       }
-      resolveMagneticGlider()?.(topTabs, '.ag-ci-top-tab');
-      shell.appendChild(topTabs);
+      if (!shellState.topTabsGlider) {
+        shellState.topTabsGlider = attachGliderNow ? attachGliderNow(shellState.topTabs, '.ag-ci-top-tab') : null;
+      } else if (topTabChanged) {
+        shellState.topTabsGlider.sync?.();
+      }
+      shellState.lastTopTab = activeTopTab;
 
       if (activeTopTab === 'compare') {
+        lastFullPageRenderSig = '';
         const compareMod = resolveModelSpeedCompareMod();
         const isLightTheme = pageEl.getAttribute?.('data-ag-page-theme') === 'light' || resolvePageLightTheme();
         const compareFilters = {
@@ -8422,8 +9306,10 @@
             modelSpeedCompareHostEl.className = 'ag-ci-compare-host';
             modelSpeedCompareHostEl.setAttribute('data-ag-ci-compare-host', 'true');
           }
-          shell.appendChild(modelSpeedCompareHostEl);
-          pageEl.appendChild(shell);
+          if (modelSpeedCompareHostEl.parentElement !== bodySlot) {
+            while (bodySlot.firstChild) bodySlot.removeChild(bodySlot.firstChild);
+            bodySlot.appendChild(modelSpeedCompareHostEl);
+          }
           if (!modelSpeedCompareCtrl) {
             modelSpeedCompareCtrl = compareMod.mount(modelSpeedCompareHostEl, {
               document: doc,
@@ -8434,8 +9320,7 @@
               filters: compareFilters,
               onDatePreview: (preview) => {
                 if (preview?.effectiveStartDate && preview?.effectiveEndDate) {
-                  const chip = pageEl?.querySelector?.('[data-om-date-range-chip]');
-                  if (chip) chip.textContent = `${preview.effectiveStartDate} → ${preview.effectiveEndDate}`;
+                  if (shellState.dateChip) shellState.dateChip.textContent = `${preview.effectiveStartDate} → ${preview.effectiveEndDate}`;
                 }
               },
               onDateFilterChange: (nextDate) => {
@@ -8458,16 +9343,14 @@
                   };
                 }
                 pageCtrl.pendingCompareRange = nextRange;
-                const chip = pageEl?.querySelector?.('[data-om-date-range-chip]');
-                if (chip) chip.textContent = `${nextDate.effectiveStartDate} → ${nextDate.effectiveEndDate}`;
-                pageEl?.querySelectorAll?.('.ag-ci-range-seg [data-range]').forEach((btn) => {
-                  btn.setAttribute('aria-pressed', String(btn.getAttribute('data-range') === nextRange));
-                });
-                const inputs = pageEl?.querySelectorAll?.('[data-ag-ci-custom-range] input');
-                if (inputs?.length >= 2) {
-                  inputs[0].value = customDateStart;
-                  inputs[1].value = customDateEnd;
+                if (shellState.dateChip) shellState.dateChip.textContent = `${nextDate.effectiveStartDate} → ${nextDate.effectiveEndDate}`;
+                for (const rk of ['7d', '30d', 'all']) {
+                  shellState.rangeBtns[rk]?.setAttribute?.('aria-pressed', String(rk === nextRange));
                 }
+                shellState.rangeSegGlider?.sync?.({ immediate: false });
+                shellState.lastRange = nextRange;
+                shellState.startInp.value = customDateStart;
+                shellState.endInp.value = customDateEnd;
               }
             });
           } else {
@@ -8479,17 +9362,57 @@
             });
           }
         } else {
+          while (bodySlot.firstChild) bodySlot.removeChild(bodySlot.firstChild);
           const fallbackCard = doc.createElement('div');
           fallbackCard.className = 'ag-ci-card';
           fallbackCard.setAttribute('data-ag-ci-compare-fallback', 'true');
           const tLangCmp = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
           fallbackCard.textContent = tLangCmp ? tLangCmp(lang, 'insightsDyn.insufficientData') : 'Insufficient data';
-          shell.appendChild(fallbackCard);
-          pageEl.appendChild(shell);
+          bodySlot.appendChild(fallbackCard);
+        }
+        if (resetScroll) {
+          try { if (pageEl.scrollTop !== 0) pageEl.scrollTop = 0; } catch { }
+        } else if (scrollSnap) {
+          restoreSurfaceScrollSnapshot(pageEl, scrollSnap);
         }
         return;
       }
       destroyModelSpeedCompare();
+
+      const currentSessionIdEarly = resolveCurrentSessionId();
+      const heatThresholdSig = latestHeatThresholdConfig
+        ? JSON.stringify(latestHeatThresholdConfig)
+        : (deps?.heatThresholdConfig ? JSON.stringify(deps.heatThresholdConfig) : '');
+      const fullPageContentSig = [
+        ledgerMemoSig,
+        activeTopTab,
+        st.heatmapMetric || 'tokens',
+        String(st.searchQuery || ''),
+        selectedHeatmapDate,
+        selectedProjectFilter,
+        selectedSkillFilter,
+        selectedToolFilter,
+        selectedCommandFilter,
+        archiveFilter,
+        sessionSortBy,
+        showUntitledSessions ? '1' : '0',
+        String(sessionPage),
+        profileEnabled ? '1' : '0',
+        currentSessionIdEarly,
+        String(pageEl.getAttribute?.('data-ag-page-theme') || ''),
+        heatThresholdSig
+      ].join('§§');
+
+      // 脏检查短路：页面已打开且内容签名未发生任何实质变化时，直接跳过内容区 DOM 重建，避免滚动抖动
+      if (!renderOpts?.force && !topTabChanged && lastFullPageRenderSig === fullPageContentSig && bodySlot.firstChild) {
+        if (statAggMemo.ledgerRef === ledger && statAggMemo.statTotals) statAggMemo.hits += 1;
+        if (sessionAggMemo.ledgerRef === ledger && sessionAggMemo.groupProjectCounts) sessionAggMemo.hits += 1;
+        if (resetScroll) {
+          try { if (pageEl.scrollTop !== 0) pageEl.scrollTop = 0; } catch { }
+        }
+        return;
+      }
+      lastFullPageRenderSig = fullPageContentSig;
 
       const knownProjects = hostProjectMap.labels.length
         ? [...hostProjectMap.labels, copy.ungroupedProject]
@@ -8835,24 +9758,13 @@
       const heatTitle = doc.createElement('div');
       heatTitle.className = 'ag-ci-card-title';
       heatTitle.textContent = copy.heatmapTitle;
-      const metricSeg = doc.createElement('div');
-      metricSeg.className = 'ag-ci-seg';
-      for (const [mk, mLbl] of [['sessions', copy.heatmapModeSessions], ['tokens', copy.heatmapModeTokens]]) {
-        const mb = doc.createElement('button');
-        mb.type = 'button';
-        mb.className = 'ag-ci-seg-btn';
-        mb.setAttribute('data-metric', mk);
-        mb.setAttribute('aria-pressed', heatMode === mk ? 'true' : 'false');
-        mb.textContent = mLbl;
-        mb.addEventListener('click', () => {
-          pageScrollMemory = pageEl?.scrollTop || 0;
-          pageCtrl.setFilters({ heatmapMetric: mk });
-        });
-        metricSeg.appendChild(mb);
+      const metricChanged = shellState.lastHeatMode !== null && shellState.lastHeatMode !== heatMode;
+      for (const mk of ['sessions', 'tokens']) {
+        const mb = shellState.metricBtns[mk];
+        if (mb) mb.setAttribute('aria-pressed', heatMode === mk ? 'true' : 'false');
       }
       heatHdr.appendChild(heatTitle);
-      resolveMagneticGlider()?.(metricSeg, '.ag-ci-seg-btn');
-      heatHdr.appendChild(metricSeg);
+      heatHdr.appendChild(shellState.metricSeg);
       heatCard.appendChild(heatHdr);
 
       const heatBody = doc.createElement('div');
@@ -8983,7 +9895,6 @@
         heatCard.appendChild(detailBar);
       }
       row1.appendChild(heatCard);
-      shell.appendChild(row1);
 
       // ================================================================
       // 第 2 行：用量光谱与耗时瀑布
@@ -9137,7 +10048,6 @@
       timeBody.appendChild(timeLeg);
       timeCard.appendChild(timeBody);
       row2.appendChild(timeCard);
-      shell.appendChild(row2);
 
       // ================================================================
       // 第 3 行：等宽四列排行卡（项目分布 / 技能加载 / 工具调用 / 命令执行）
@@ -9196,7 +10106,6 @@
         units: { sessions: copy.unitSessions },
         onSelect: (name) => pickAndRender('commands', name)
       }));
-      shell.appendChild(rankGrid);
 
       // ================================================================
       // 第 4 行：会话网格卡片区（工具条 + 3–6 列自适应卡片网格 + 底部分页）
@@ -9300,25 +10209,11 @@
       archTrigger.addEventListener('click', () => toggleArchiveMenu(archTrigger, copy));
       archWrap.appendChild(archTrigger);
 
-      const sortSeg = doc.createElement('div');
-      sortSeg.className = 'ag-ci-seg';
-      sortSeg.setAttribute('role', 'group');
-      for (const [sk, sLbl] of [['recent', copy.sortRecent], ['tokens', copy.sortTokens], ['context', copy.sortContext]]) {
-        const sb = doc.createElement('button');
-        sb.type = 'button';
-        sb.className = 'ag-ci-seg-btn';
-        sb.setAttribute('data-sort-by', sk);
-        sb.setAttribute('aria-pressed', sessionSortBy === sk ? 'true' : 'false');
-        sb.textContent = sLbl;
-        sb.addEventListener('click', () => {
-          sessionSortBy = sk;
-          sessionPage = 1;
-          pageScrollMemory = pageEl?.scrollTop || 0;
-          renderFullPage();
-        });
-        sortSeg.appendChild(sb);
+      const sortChanged = shellState.lastSortBy !== null && shellState.lastSortBy !== sessionSortBy;
+      for (const sk of ['recent', 'tokens', 'context']) {
+        const sb = shellState.sortBtns[sk];
+        if (sb) sb.setAttribute('aria-pressed', sessionSortBy === sk ? 'true' : 'false');
       }
-      resolveMagneticGlider()?.(sortSeg, '.ag-ci-seg-btn');
 
       sessRight.appendChild(searchInp);
       if (untitledTotal > 0) {
@@ -9338,7 +10233,7 @@
         sessRight.appendChild(legacyBtn);
       }
       sessRight.appendChild(archWrap);
-      sessRight.appendChild(sortSeg);
+      sessRight.appendChild(shellState.sortSeg);
       sessToolbar.appendChild(sessLeft);
       sessToolbar.appendChild(sessRight);
       sessCard.appendChild(sessToolbar);
@@ -9548,34 +10443,50 @@
         pager.appendChild(nextBtn);
         sessCard.appendChild(pager);
       }
-      shell.appendChild(sessCard);
+      const nextBodyNodes = [row1, row2, rankGrid, sessCard];
+      if (typeof bodySlot.replaceChildren === 'function') {
+        bodySlot.replaceChildren(...nextBodyNodes);
+      } else {
+        while (bodySlot.firstChild) bodySlot.removeChild(bodySlot.firstChild);
+        for (const n of nextBodyNodes) bodySlot.appendChild(n);
+      }
 
-      pageEl.appendChild(shell);
-      const clampScroll = () => {
-        if (!(restoreScroll > 0)) return 0;
-        return Math.max(0, Math.min(restoreScroll, Number(pageEl.scrollHeight || 0) - Number(pageEl.clientHeight || 0)));
-      };
-      if (!(restoreScroll > 0)) {
+      // 挂载完成后再懒挂载或增量同步内置保活分段滑块，确保几何测量真实、平滑过渡零抽搐且零多余 rAF
+      if (!shellState.metricSegGlider) {
+        shellState.metricSegGlider = attachGliderNow ? attachGliderNow(shellState.metricSeg, '.ag-ci-seg-btn') : null;
+      } else if (metricChanged) {
+        shellState.metricSegGlider.sync?.();
+      }
+      shellState.lastHeatMode = heatMode;
+      if (!shellState.sortSegGlider) {
+        shellState.sortSegGlider = attachGliderNow ? attachGliderNow(shellState.sortSeg, '.ag-ci-seg-btn') : null;
+      } else if (sortChanged) {
+        shellState.sortSegGlider.sync?.();
+      }
+      shellState.lastSortBy = sessionSortBy;
+
+      if (resetScroll) {
         try { if (pageEl.scrollTop !== 0) pageEl.scrollTop = 0; } catch { }
+      } else if (scrollSnap) {
+        restoreSurfaceScrollSnapshot(pageEl, scrollSnap);
       }
       const restoreFocus = pendingSearchFocus;
       pendingSearchFocus = false;
       const caret = pendingSearchCaret;
-      const applyRestore = () => {
-        if (restoreScroll > 0) {
-          try { pageEl.scrollTop = clampScroll(); } catch { }
-        }
-        if (!restoreFocus) return;
-        const input = pageEl.querySelector?.('[data-om-ci-search]');
-        if (!input) return;
-        try {
-          input.focus();
-          if (typeof input.setSelectionRange === 'function') input.setSelectionRange(caret, caret);
-        } catch { }
-      };
-      if (restoreScroll > 0 || restoreFocus) {
-        if (typeof win?.requestAnimationFrame === 'function') win.requestAnimationFrame(applyRestore);
-        else applyRestore();
+      if (restoreFocus) {
+        const applySearchFocus = () => {
+          const input = pageEl.querySelector?.('[data-om-ci-search]');
+          if (!input) return;
+          try {
+            input.focus({ preventScroll: true });
+          } catch {
+            try { input.focus(); } catch { }
+          }
+          try {
+            if (typeof input.setSelectionRange === 'function') input.setSelectionRange(caret, caret);
+          } catch { }
+        };
+        applySearchFocus();
       }
     }
 
@@ -10561,6 +11472,11 @@
         b.textContent = sk === 'usage-billing' ? billingTitle() : copy.profileSubtabs?.[sk] || sk;
         b.addEventListener('click', () => {
           if (profileSubtab === sk) return;
+          // 点击当帧第一行立即切换个人主页子指标按钮高亮与滑块位置
+          for (const k of subtabOrder) {
+            subtabBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
+          }
+          subTabsGlider?.sync?.();
           profileSubtab = sk;
           renderProfileHome();
         });
@@ -10584,6 +11500,11 @@
         sb.textContent = srcLbl;
         sb.addEventListener('click', () => {
           if (profileSourceFilter === srcK) return;
+          // 点击当帧第一行立即切换来源按钮高亮与滑块位置
+          for (const k of ['all', 'desktop', 'cli']) {
+            srcBtns[k]?.setAttribute?.('aria-pressed', k === srcK ? 'true' : 'false');
+          }
+          srcSegGlider?.sync?.();
           profileSourceFilter = srcK;
           renderProfileHome();
         });
@@ -10812,7 +11733,7 @@
       }
     }
 
-    function renderProfileHome() {
+    function renderProfileHome(renderOpts = {}) {
       if (!profileEl || !doc || !profileEnabled) return;
       if (isDocumentHidden()) {
         pendingHiddenSync = true;
@@ -10820,6 +11741,10 @@
         return;
       }
       pendingProfileRerender = false;
+      const prevSubtabBefore = profileShellState ? profileShellState.activeSubtab : null;
+      const isSubtabSwitch = Boolean(prevSubtabBefore && prevSubtabBefore !== profileSubtab);
+      const shouldPreserveProfileScroll = !renderOpts?.resetScroll && !profileEl.hidden && !isSubtabSwitch;
+      const profileScrollSnap = shouldPreserveProfileScroll ? captureSurfaceScrollSnapshot(profileEl) : null;
 
       const canReuseCopy = Boolean(profileShellState && profileShellState.lang === lang && profileShellState.copy);
       const copy = canReuseCopy ? profileShellState.copy : getInsightsCopy(lang);
@@ -11017,6 +11942,11 @@
         profilePaneSigs[profileSubtab] = targetPaneSig;
         activePane.hidden = false;
         shellState.activeSubtab = profileSubtab;
+        if (renderOpts?.resetScroll) {
+          try { if (profileEl.scrollTop !== 0) profileEl.scrollTop = 0; } catch { }
+        } else if (profileScrollSnap) {
+          restoreSurfaceScrollSnapshot(profileEl, profileScrollSnap);
+        }
         return;
       }
 
@@ -11345,7 +12275,15 @@
             mb.setAttribute('data-heat-mode', mk);
             mb.setAttribute('aria-pressed', profileHeatmapMode === mk ? 'true' : 'false');
             mb.textContent = copy.profileHeatmapModes[mk];
-            mb.addEventListener('click', () => { profileHeatmapMode = mk; renderProfileHome(); });
+            mb.addEventListener('click', () => {
+              if (profileHeatmapMode === mk) return;
+              // 点击当帧第一行立即切换热力图视图模式高亮态
+              for (const bNode of Array.from(modeSeg.querySelectorAll('.ag-ph-seg-btn') || [])) {
+                bNode.setAttribute('aria-pressed', bNode.getAttribute('data-heat-mode') === mk ? 'true' : 'false');
+              }
+              profileHeatmapMode = mk;
+              renderProfileHome();
+            });
             modeSeg.appendChild(mb);
           }
           resolveMagneticGlider()?.(modeSeg, '.ag-ph-seg-btn');
@@ -11615,16 +12553,29 @@
       profilePaneSigs[profileSubtab] = targetPaneSig;
       activePane.hidden = false;
       shellState.activeSubtab = profileSubtab;
+      if (renderOpts?.resetScroll) {
+        try { if (profileEl.scrollTop !== 0) profileEl.scrollTop = 0; } catch { }
+      } else if (profileScrollSnap) {
+        restoreSurfaceScrollSnapshot(profileEl, profileScrollSnap);
+      }
     }
 
     function syncFullpageActiveAttr() {
-      const active = Boolean(pageCtrl.getState().active || profileActive);
+      const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+      const communityActive = Boolean(clNode && clNode.isConnected !== false && !clNode.hidden);
+      const active = Boolean(pageCtrl.getState().active || profileActive || communityActive);
       const nextVal = active ? 'true' : 'false';
       try {
         const htmlEl = doc?.documentElement;
         if (htmlEl && htmlEl.getAttribute?.('data-om-fullpage-active') !== nextVal) {
           htmlEl.setAttribute?.('data-om-fullpage-active', nextVal);
         }
+      } catch { }
+      try {
+        syncStandaloneTitlebarMask(doc, win, {
+          active,
+          sidebarContainer: boundSidebarContainer
+        });
       } catch { }
       return active;
     }
@@ -11644,7 +12595,7 @@
         showUntitledSessions = false;
         try { pg.scrollTop = 0; } catch { }
       }
-      renderFullPage();
+      renderFullPage({ resetScroll: wasHidden });
       pg.hidden = false;
       syncFullpageActiveAttr();
       deps.onRouteChange?.({ route: 'detailed-context', active: true });
@@ -11660,6 +12611,7 @@
       cancelSearchInputRaf();
       pendingFullPageRerender = false;
       pendingProfileRerender = false;
+      lastFullPageRenderSig = '';
       destroyModelSpeedCompare();
       closeArchiveMenu({ skipPendingRerender: true });
       hideHoverTip();
@@ -11723,6 +12675,7 @@
       ensureSidebarInsightsHostStyle(doc);
       const pg = ensureProfilePageContainer();
       if (!pg) return { active: false };
+      const wasHidden = pg.hidden || !profileActive;
       if (!profileActive) savedFocusEl = doc?.activeElement || null;
       profileActive = true;
       muteOtherSidebarItems();
@@ -11730,7 +12683,10 @@
         sidebarBtnEl.setAttribute('data-active', 'false');
         sidebarBtnEl.setAttribute('aria-current', 'false');
       }
-      renderProfileHome();
+      if (wasHidden && !section) {
+        try { pg.scrollTop = 0; } catch { }
+      }
+      renderProfileHome({ resetScroll: Boolean(wasHidden && !section) });
       pg.hidden = false;
       if (section === 'trend' || section === 'cache' || section === 'plan-price') {
         const selector = section === 'trend'
@@ -12079,6 +13035,12 @@
       if (profileActive && profileEl) {
         try { ensureOverlayHostPosition(profileEl); } catch { }
       }
+      try {
+        const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+        if (pageCtrl.getState().active || profileActive || (clNode && clNode.isConnected !== false && !clNode.hidden)) {
+          syncStandaloneTitlebarMask(doc, win, { active: true, sidebarContainer: boundSidebarContainer });
+        }
+      } catch { }
     };
 
     function flushHiddenSync() {
@@ -12509,6 +13471,8 @@
       cancelHiddenResumeRaf();
       cancelSidebarHostMutationRaf();
       cancelSearchInputRaf();
+      cancelAllScrollRestoreRafs();
+      destroyFullPageShell();
       clearSidebarRepositionTimer();
       clearSidebarToggleTimers();
       disconnectSidebarHostObserver();
@@ -12542,6 +13506,7 @@
       try { pageEl?.remove?.(); } catch { }
       try { profileEl?.remove?.(); } catch { }
       try { hoverTipEl?.remove?.(); } catch { }
+      try { syncStandaloneTitlebarMask(doc, win, { active: false }); } catch { }
       cancelHoverTipRaf();
       if (sashRafId) {
         try { win?.cancelAnimationFrame?.(sashRafId); } catch { }
@@ -12658,8 +13623,8 @@
       bar.setAttribute('aria-label', copy.viewSwitcherAria);
       bar.setAttribute('data-pane-id', pid);
 
-      const syncTabs = () => {
-        const cur = getView(pid);
+      const syncTabs = (explicitView) => {
+        const cur = explicitView || getView(pid);
         for (const btn of Array.from(bar.querySelectorAll('.ag-session-view-tab') || [])) {
           const k = btn.getAttribute('data-view-key');
           const sel = k === cur;
@@ -12676,8 +13641,9 @@
         btn.setAttribute('data-view-key', viewKey);
         btn.textContent = copy.views[viewKey];
         btn.addEventListener('click', () => {
+          // 点击当帧第一行立即切换四视角 Tab aria-selected 高亮态，再执行视图切换回调
+          syncTabs(viewKey);
           switchView(pid, viewKey);
-          syncTabs();
         });
         bar.appendChild(btn);
       }
@@ -12687,9 +13653,10 @@
         ev.preventDefault?.();
         const curIdx = SESSION_VIEW_KEYS.indexOf(getView(pid));
         const nextIdx = (curIdx + (ev.key === 'ArrowRight' ? 1 : -1) + SESSION_VIEW_KEYS.length) % SESSION_VIEW_KEYS.length;
-        switchView(pid, SESSION_VIEW_KEYS[nextIdx]);
-        syncTabs();
-        bar.querySelector?.(`[data-view-key="${SESSION_VIEW_KEYS[nextIdx]}"]`)?.focus?.();
+        const nextViewKey = SESSION_VIEW_KEYS[nextIdx];
+        syncTabs(nextViewKey);
+        switchView(pid, nextViewKey);
+        bar.querySelector?.(`[data-view-key="${nextViewKey}"]`)?.focus?.();
       });
 
       syncTabs();
@@ -13157,6 +14124,8 @@
     SIDEBAR_INSIGHTS_BTN_ID,
     INSIGHTS_FULLPAGE_ID,
     PROFILE_HOME_PAGE_ID,
+    COMMUNITY_FULLPAGE_ID,
+    STANDALONE_TITLEBAR_MASK_ID,
     FULLPAGE_Z_INDEX,
     SESSION_VIEW_KEYS,
     HEATMAP_METRIC_KEYS,
@@ -13168,6 +14137,7 @@
     findPrimaryLeftSidebarToggle: findPrimaryLeftSidebarToggleInHost,
     findSidebarInsightsAnchor,
     computeMainContentRect,
+    syncStandaloneTitlebarMask,
     syncSidebarInsightsButtonStyle,
     buildLeftToRightHeatmapModel,
     resolveUnifiedLedgerSnapshot,
