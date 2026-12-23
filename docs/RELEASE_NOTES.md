@@ -1,21 +1,21 @@
-# v1.1.10
+# v1.1.11
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.10_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.10_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.10_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.10.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.11_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.11_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.11_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.11.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **落地跨 JS 世界 DOM 单例互斥协议 (`ag-context-meter:cross-world-supersede`)**. 在 `src/renderer/main.js` 启动期为当前实例生成唯一纪元标识 `AG_INSTANCE_EPOCH_ID`, 先向共享 `documentElement` 写入 `data-ag-meter-instance` 与 `data-ag-meter-version` 再同步派发跨世界驱逐事件, 同时在 `#ag-context-meter` 宿主容器记录版本与实例属性并注册自毁监听器. 叠加同世界 `rendererSidebarModulesReady` 就绪门控与文档级单例代际锁 (`__agCommunityLoungeActiveCtrl` / `__agSidebarInsightsActiveCtrl`), 当 Electron Preload 隔离世界与 Sidecar CDP 主世界先后注入或连续热重载时, 旧实例收到事件后立即完整释放观察器、门禁与定时器停机, 消除双实例并发互删死循环.
-- **实现左侧栏在位按钮无损收编、点击接管与错位旧节点静默隔离双保险**. 在 `src/renderer/community-lounge.js` 与 `src/renderer/insights-and-views.js` 的 `syncMount()` 中优先检测同 ID 健康在位节点 (`#ag-sidebar-community-btn` / `#ag-sidebar-insights-btn`), 直接复用节点引用不执行 `remove()` 重建, 并通过捕获阶段 `stopImmediatePropagation()` 幂等接管点击至最新控制器; 对错位或多余的旧版 `app.asar` (`v1.1.3`–`v1.1.8`) 僵尸按钮则执行 0px 原位静默隔离使其永久短路休眠, 即便在未重启的旧版 Preload 窗口中也能实现零互删平滑热升级.
-- **增强 Sidecar 跨世界 Preload 版本识别**. 在 `lib/live-host.js` 的 `inspectPageInjectionState()` 与 `evaluatePageNeedsReinject()` 中读取共享 DOM 的 `data-meter-version` / `data-ag-meter-version` 属性, 当检测到同版本或更新版本 Electron Preload 已在隔离世界正常挂载时返回 `owned_by_preload` / `owned_by_newer` 跳过重复注入, 避免每轮轮询向 Main World 重复灌入第二份脚本.
-- **补齐跨隔离世界双实例零互删、连续热重载与旧版僵尸防线回归测试**. 在 `tests/meter-v119-sidebar-community-mount-selfheal.test.js` 覆盖旧 `1.1.7` 隔离世界并发 600ms 零删除、双新版跨世界 `supersede` 自动停机、`live-host` 跨世界 Preload 版本识别、连续三次热重载零互殴以及旧版在位收编/错位静默隔离验证.
+- **建立 Sidecar 与 `live-host` 双层测试态外部唤起拦截防线**. 在 `lib/live-host.js` 与 `sidecars/panel/main.mjs` 的 `/open-external` 及 `/open-dashboard-browser` 入口接入 `isExternalOpenBlockedInTestMode()` 守卫. 在 `AG_METER_TEST_MODE=1` 或 `NODE_TEST_CONTEXT` 环境下, 未显式注入受控 mock `spawn` 时直接返回 `blockedInTestMode: true`, 彻底杜绝自动化测试误调 `rundll32.exe`、`open` 或 `xdg-open` 弹出宿主机浏览器. 生产环境行为完全保持不变.
+- **补齐核心模块外部进程守卫与控制字符 URL 拦截**. 同步加固 `lib/meter-accounts.js`、`lib/meter-community-submit.js`、`lib/meter-file-reveal.js`、`lib/meter-cli-ui.js`、`lib/meter-cli-launcher.js`、`lib/meter-main.js` 与 `lib/ide-bridge.js` 全链路外部打开、文件定位与终端启动入口. 统一拒绝包含控制字符的非法 URL, 并在测试态默认拦截未 mock 的真实系统进程与 Electron `shell` 调用.
+- **新增独立隔离运行器防环境变量分裂校验器**. 新增 `scripts/isolated-env-guard.js` 与契约单测 `tests/meter-isolated-runner-env-contract.test.js`, 强制校验 `USERPROFILE`、`HOME`、`LOCALAPPDATA`、`APPDATA`、`TEMP`、`TMP` 与 `TMPDIR` 统一落入同一隔离目录, 避免半隔离进程污染宿主真实浏览器配置.
+- **收紧 Sidecar 路由测试并注册三套专项回归门禁**. 更新 `tests/meter-native-sidecar-plugin.test.js` 使用非白名单路由验证拦截并强制断言 `/open-external` 测试态零 `spawn`. 将 `tests/meter-open-external-testmode-guard.test.js`、`tests/meter-lib-external-launch-guards.test.js` 与 `tests/meter-isolated-runner-env-contract.test.js` 全部纳入 `scripts/run-tests.js`.
 
 ### 致谢
 
@@ -23,28 +23,38 @@
 
 </details>
 
-<details id="v1110-en">
+<details id="v1111-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.10_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.10_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.10_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.10.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.11_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.11_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.11_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.11.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Cross-World DOM Singleton Handshake (`ag-context-meter:cross-world-supersede`)**. Added per-instance `AG_INSTANCE_EPOCH_ID` stamping on `documentElement` (`data-ag-meter-instance`, `data-ag-meter-version`) and `#ag-context-meter` (`data-meter-version`, `data-ag-meter-instance`) in `src/renderer/main.js`, dispatching a synchronous `document` supersede event on boot alongside the `rendererSidebarModulesReady` init gate and same-world singleton generation locks (`__agCommunityLoungeActiveCtrl` / `__agSidebarInsightsActiveCtrl`). Superseded instances in Electron Preload Isolated World or CDP Main World immediately dispose observers, gates, and timers instead of battling in a 60fps ping-pong removal loop.
-- **Lossless Adoption & Silent Legacy Quarantine Dual Shield**. Updated `syncMount()` in `src/renderer/community-lounge.js` and `src/renderer/insights-and-views.js` to adopt healthy in-place `#ag-sidebar-community-btn` and `#ag-sidebar-insights-btn` nodes without calling `remove()`, taking over clicks idempotently via capture-phase `stopImmediatePropagation()`, while keeping 0px in-place silent quarantine for stray or duplicate legacy (`v1.1.3`–`v1.1.8`) zombie nodes so un-restarted Preload windows settle at 0Hz with zero flicker.
-- **Cross-World Preload Version Detection in `live-host`**. Updated `inspectPageInjectionState()` and `evaluatePageNeedsReinject()` in `lib/live-host.js` to read shared DOM version attributes and recognize same-version or newer Electron Preload mounts (`owned_by_preload` / `owned_by_newer`), preventing Sidecar polling from injecting a duplicate Main World script while still allowing clean hot-upgrades over older builds.
-- **Cross-World Dual-Instance, Triple Hot-Reload & Legacy Shield Regression Tests**. Expanded `tests/meter-v119-sidebar-community-mount-selfheal.test.js` with legacy `1.1.7` coexistence 600ms zero-remove checks, dual `1.1.10` cross-world supersede teardown, `live-host` Preload detection, triple consecutive hot-reload verification, and dual-shield legacy adoption/quarantine checks.
+- **Dual-Layer Test-Mode External Open Guards in Sidecar & `live-host`**. Added `isExternalOpenBlockedInTestMode()` across `/open-external` and `/open-dashboard-browser` in `lib/live-host.js` and `sidecars/panel/main.mjs`. Under `AG_METER_TEST_MODE=1` or `NODE_TEST_CONTEXT`, requests without an explicitly injected fake `spawn` return `blockedInTestMode: true` with zero OS browser launches, while leaving production behavior unchanged.
+- **Full-Stack External Process Guards & Control-Character URL Rejection**. Hardened `lib/meter-accounts.js`, `lib/meter-community-submit.js`, `lib/meter-file-reveal.js`, `lib/meter-cli-ui.js`, `lib/meter-cli-launcher.js`, `lib/meter-main.js`, and `lib/ide-bridge.js` to reject URLs containing control characters and block unmocked OS/Electron external launches during automated test runs.
+- **Isolated Runner Split-Brain Environment Validator**. Added `scripts/isolated-env-guard.js` and `tests/meter-isolated-runner-env-contract.test.js` to enforce consistent isolation of `USERPROFILE`, `HOME`, `LOCALAPPDATA`, `APPDATA`, `TEMP`, `TMP`, and `TMPDIR` under a single sandbox root, preventing half-isolated test processes from touching real host browser profiles.
+- **Tightened Sidecar Allowlist Tests & Registered Regression Gates**. Updated `tests/meter-native-sidecar-plugin.test.js` to test non-allowlisted routes and strictly assert zero `spawn` calls under `/open-external` in test mode, and registered `tests/meter-open-external-testmode-guard.test.js`, `tests/meter-lib-external-launch-guards.test.js`, and `tests/meter-isolated-runner-env-contract.test.js` in `scripts/run-tests.js`.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.11 - 2026-12-23
+
+### 简体中文
+- 建立 Sidecar 与 `live-host` 双层测试态外部唤起拦截防线 (`isExternalOpenBlockedInTestMode`), 同步加固 `meter-accounts`、`meter-community-submit`、`meter-file-reveal`、`meter-cli-ui`、`meter-cli-launcher`、`meter-main` 与 `ide-bridge` 全部未 mock 外部打开入口及控制字符 URL 校验, 彻底杜绝自动化测试弹出宿主机浏览器.
+- 新增 `scripts/isolated-env-guard.js` 隔离运行器防环境变量分裂校验器, 并将 `tests/meter-open-external-testmode-guard.test.js`、`tests/meter-lib-external-launch-guards.test.js` 与 `tests/meter-isolated-runner-env-contract.test.js` 注册进 `scripts/run-tests.js`.
+
+### English
+- Added dual-layer test-mode external launch blocking (`isExternalOpenBlockedInTestMode`) in `lib/live-host.js` and `sidecars/panel/main.mjs`, hardened all remaining external browser/file/terminal launch paths and control-character URL validation across `meter-accounts`, `meter-community-submit`, `meter-file-reveal`, `meter-cli-ui`, `meter-cli-launcher`, `meter-main`, and `ide-bridge`, and eliminated accidental browser popups during automated tests.
+- Added the `scripts/isolated-env-guard.js` split-brain environment contract validator and registered `tests/meter-open-external-testmode-guard.test.js`, `tests/meter-lib-external-launch-guards.test.js`, and `tests/meter-isolated-runner-env-contract.test.js` in `scripts/run-tests.js`.
 
 ## v1.1.10 - 2026-12-23
 

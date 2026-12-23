@@ -415,3 +415,117 @@ test('3. meter-file-reveal revealLocalFileInManager 与 openLocalFileSafe：测�
 
   assert.equal(realSpawnMock.mock.callCount(), 0);
 });
+
+test('meter-cli-ui / meter-cli-launcher / ide-bridge / live-host / meter-main: Hermes 审计兜底与控制字符防护测试', async (t) => {
+  const realSpawnMock = t.mock.method(cp, 'spawn', (...args) => {
+    throw new Error(`测试态严禁调用真实 child_process.spawn: ${String(args[0])}`);
+  });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-extfix-pro5-guards-'));
+  const fakeCli = path.join(tmpDir, process.platform === 'win32' ? 'agy.cmd' : 'agy');
+  fs.writeFileSync(fakeCli, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n', 'utf8');
+  t.after(() => {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
+  });
+
+  // 1) lib/meter-cli-ui.js: 测试态未注入 mock spawn 时硬拦截；注入 mock spawn 时正常调用；含控制字符 URL 直接拒绝
+  const { openUrlInDefaultBrowser } = require('../lib/meter-cli-ui');
+  assert.equal(openUrlInDefaultBrowser('http://127.0.0.1:56780/', {
+    env: { ...process.env, AG_NO_BROWSER_OPEN: '', AG_METER_TEST_MODE: '1' }
+  }), false);
+  assert.equal(openUrlInDefaultBrowser('http://127.0.0.1:56780/\r\nfoo', {
+    env: makeProdEnv({ AG_NO_BROWSER_OPEN: '' }),
+    spawn: () => { throw new Error('控制字符 URL 不得进入 spawn'); }
+  }), false);
+  const uiMockCalls = [];
+  assert.equal(openUrlInDefaultBrowser('http://127.0.0.1:56780/', {
+    platform: 'win32',
+    env: { ...process.env, AG_NO_BROWSER_OPEN: '', AG_METER_TEST_MODE: '1' },
+    spawn: makeAsyncSpawnMock(uiMockCalls)
+  }), true);
+  assert.equal(uiMockCalls.length, 1);
+  assert.equal(uiMockCalls[0].cmd, 'cmd.exe');
+
+  // 2) lib/meter-cli-launcher.js: macOS 与 Windows 测试态未注入 _spawn 时均返回 BLOCKED_IN_TEST_MODE 且 0 真实 spawn
+  const { launchCliSession } = require('../lib/meter-cli-launcher');
+  const macBlocked = await launchCliSession({
+    platform: 'darwin',
+    cliPath: fakeCli,
+    cwd: tmpDir,
+    stateDir: tmpDir
+  });
+  assert.equal(macBlocked.ok, false);
+  assert.equal(macBlocked.code, 'BLOCKED_IN_TEST_MODE');
+  assert.equal(macBlocked.blockedInTestMode, true);
+
+  const winBlocked = await launchCliSession({
+    platform: 'win32',
+    cliPath: fakeCli,
+    cwd: tmpDir,
+    stateDir: tmpDir,
+    _resolveHelperExecutable: () => ({ ok: false, helperPath: null, helperSha256: null })
+  });
+  assert.equal(winBlocked.ok, false);
+  assert.equal(winBlocked.code, 'BLOCKED_IN_TEST_MODE');
+  assert.equal(winBlocked.blockedInTestMode, true);
+
+  // 3) lib/ide-bridge.js: /open-external 拒绝控制字符 URL；/open-dashboard-browser 测试态强制 openedExternal: false
+  const { createIdeBridge } = require('../lib/ide-bridge');
+  const bridge = createIdeBridge({
+    homeDir: tmpDir,
+    stateDir: tmpDir,
+    openExternal: () => { throw new Error('非法控制字符 URL 不得调用 openExternal'); }
+  });
+  t.after(() => { try { bridge.dispose?.(); } catch { } });
+  const badCtrlRes = await bridge.dispatch('/open-external', { url: 'https://example.com/\r\nInject' });
+  assert.equal(badCtrlRes.ok, false);
+
+  const dashRes = await bridge.dispatch('/open-dashboard-browser', { openExternal: true });
+  assert.equal(dashRes.ok, true);
+  assert.equal(dashRes.openedExternal, false);
+
+  // 4) lib/live-host.js: /open-external 拒绝控制字符 URL
+  const { createLiveRequestHandler } = require('../lib/live-host');
+  const http = require('node:http');
+  const testOrigin = 'http://127.0.0.1:41999';
+  const testSecret = 'ctrl-char-test-secret';
+  const handler = createLiveRequestHandler({
+    secret: testSecret,
+    getAllowedOrigins: () => [testOrigin]
+  });
+  const srv = http.createServer(handler);
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(async () => {
+    try { handler.dispose?.(); } catch { }
+    try { srv.closeAllConnections?.(); await new Promise((r) => srv.close(r)); } catch { }
+  });
+  const liveCtrlRes = await new Promise((resolve, reject) => {
+    const raw = JSON.stringify({ url: 'https://example.com/\r\nfoo' });
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: srv.address().port,
+      path: '/open-external',
+      method: 'POST',
+      headers: {
+        Origin: testOrigin,
+        'X-AG-Context-Token': testSecret,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(raw)
+      }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')));
+    });
+    req.on('error', reject);
+    req.end(raw);
+  });
+  assert.equal(liveCtrlRes.ok, false);
+  assert.equal(liveCtrlRes.blockedInTestMode, undefined);
+
+  // 5) lib/meter-main.js: 验证全部 7 处 IPC 外部打开/文件唤起处理器均接入测试态守卫
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-main.js'), 'utf8');
+  const guardCalls = mainSrc.match(/isMainExternalOpenBlockedInTestMode\(/g) || [];
+  assert.ok(guardCalls.length >= 8, `lib/meter-main.js 应包含函数定义及至少 7 处 IPC 守卫调用，当前为 ${guardCalls.length}`);
+
+  assert.equal(realSpawnMock.mock.callCount(), 0);
+});

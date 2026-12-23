@@ -1618,9 +1618,11 @@ export async function bootNativeSidecarRuntime(options = {}) {
         const rawBody = payload?.body;
         const rawUrl = String(typeof rawBody === 'string' ? rawBody : (rawBody?.url || '')).trim();
         let parsedUrl = null;
-        try { parsedUrl = new URL(rawUrl); } catch { }
+        if (rawUrl && !/[\r\n\t\x00-\x1f\x7f]/.test(rawUrl)) {
+          try { parsedUrl = new URL(rawUrl); } catch { }
+        }
         if (!parsedUrl || (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')) {
-          return { ok: false, error: '仅允许打开 http/https 外部链接' };
+          return { ok: false, error: 'Only http/https external URLs are allowed' };
         }
         const guardEnv = options.testMode === true
           ? { ...process.env, AG_METER_TEST_MODE: '1' }

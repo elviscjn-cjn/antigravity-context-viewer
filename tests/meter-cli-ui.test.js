@@ -495,18 +495,48 @@ test('活跃 CLI 计数严格排除 stale 会话且 /api/session-detail 精确�
   }
 });
 
-test('openUrlInDefaultBrowser survives a missing launcher binary', () => {
-  const { spawnSync } = require('child_process');
-  const script = `
-    Object.defineProperty(process, 'platform', { value: 'linux' });
-    delete process.env.AG_NO_BROWSER_OPEN;
-    require(${JSON.stringify(path.join(__dirname, '..', 'lib', 'meter-cli-ui.js'))}).openUrlInDefaultBrowser('http://127.0.0.1:1/');
-    setTimeout(() => console.log('alive'), 300);
-  `;
-  const result = spawnSync(process.execPath, ['-e', script], {
-    env: { ...process.env, PATH: path.join(os.tmpdir(), 'acm-no-such-bin-dir') },
-    encoding: 'utf8'
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /alive/);
+test('openUrlInDefaultBrowser blocks real spawn in test mode and survives a missing launcher binary with mock spawn', async () => {
+  const { EventEmitter } = require('node:events');
+  const cp = require('node:child_process');
+  const { openUrlInDefaultBrowser } = require('../lib/meter-cli-ui');
+  const origSpawn = cp.spawn;
+  let realSpawnCount = 0;
+  cp.spawn = (...args) => {
+    realSpawnCount += 1;
+    throw new Error(`Unexpected real spawn in openUrlInDefaultBrowser test: ${String(args[0])}`);
+  };
+  try {
+    // 1. 测试态下未注入 mock spawn 时必须硬拦截，严禁唤起任何外部进程
+    const blocked = openUrlInDefaultBrowser('http://127.0.0.1:1/', {
+      env: { ...process.env, AG_NO_BROWSER_OPEN: '', AG_METER_TEST_MODE: '1' }
+    });
+    assert.equal(blocked, false);
+    assert.equal(realSpawnCount, 0);
+
+    // 2. 注入模拟缺失 launcher 二进制的 mock spawn（异步触发 ENOENT error 事件）时进程不得崩溃
+    const mockCalls = [];
+    const opened = openUrlInDefaultBrowser('http://127.0.0.1:1/', {
+      platform: 'linux',
+      env: { ...process.env, AG_NO_BROWSER_OPEN: '', AG_METER_TEST_MODE: '1' },
+      spawn: (cmd, args) => {
+        mockCalls.push({ cmd, args });
+        const fakeChild = new EventEmitter();
+        fakeChild.unref = () => {};
+        setImmediate(() => {
+          const err = new Error('spawn xdg-open ENOENT');
+          err.code = 'ENOENT';
+          fakeChild.emit('error', err);
+        });
+        return fakeChild;
+      }
+    });
+    assert.equal(opened, true);
+    assert.equal(mockCalls.length, 1);
+    assert.equal(mockCalls[0].cmd, 'xdg-open');
+    assert.deepEqual(mockCalls[0].args, ['http://127.0.0.1:1/']);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(realSpawnCount, 0);
+  } finally {
+    cp.spawn = origSpawn;
+  }
 });

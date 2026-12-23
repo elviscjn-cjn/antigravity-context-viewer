@@ -3305,28 +3305,13 @@ test('live-host & sidecar /open-external: 拦截非法路由与危险协议，�
     assert.equal(spawnCalls.length, 0, '非法协议 /open-external 请求严禁触发任何外部进程 spawn');
 
     // 3. 测试态下以合法 https URL 调用 /open-external（直调 live-host 与经由 Sidecar /api/invoke）
+    // 已合入 Pro-2 双重防线守卫：必须严格返回 blockedInTestMode: true 且零外部进程 spawn
     const assertOpenExternalGuarded = (resJson, label) => {
-      const hasBackendTestGuard = typeof liveHostMod.isExternalOpenBlockedInTestMode === 'function'
-        || resJson.blockedInTestMode === true
-        || resJson.testModeIntercepted === true;
-      if (hasBackendTestGuard) {
-        if (typeof liveHostMod.isExternalOpenBlockedInTestMode === 'function') {
-          assert.equal(liveHostMod.isExternalOpenBlockedInTestMode(), true, `${label}: 测试态拦截判定函数应返回 true`);
-          assert.equal(resJson.blockedInTestMode, true, `${label}: 响应必须返回 blockedInTestMode: true`);
-        } else {
-          assert.equal(
-            resJson.blockedInTestMode === true || resJson.testModeIntercepted === true,
-            true,
-            `${label}: 响应必须包含测试态拦截标记`
-          );
-        }
-        assert.equal(resJson.ok, false, `${label}: 测试态拦截时 ok 必须为 false`);
-        assert.equal(spawnCalls.length, 0, `${label}: 合入测试态拦截守卫后 spawnCalls.length 必须严格为 0`);
-      } else {
-        // Pro-1 单分支尚未合入 Pro-2 后端测试态守卫时，由 spawn 桩兜底截断，确保 0 真实外部进程弹窗
-        assert.ok(spawnCalls.length > 0, `${label}: 未合入后端守卫前应由 spawn 拦截桩截获外部打开调用`);
-        assert.equal(spawnCalls.every((call) => call.intercepted === true), true, `${label}: 所有捕获的 spawn 调用必须被拦截而不真执行`);
-      }
+      assert.equal(typeof liveHostMod.isExternalOpenBlockedInTestMode, 'function', `${label}: 必须导出 isExternalOpenBlockedInTestMode`);
+      assert.equal(liveHostMod.isExternalOpenBlockedInTestMode(), true, `${label}: 测试态拦截判定函数应返回 true`);
+      assert.equal(resJson.ok, false, `${label}: 测试态拦截时 ok 必须为 false`);
+      assert.equal(resJson.blockedInTestMode, true, `${label}: 响应必须返回 blockedInTestMode: true`);
+      assert.equal(spawnCalls.length, 0, `${label}: 测试态拦截后 spawnCalls.length 必须严格为 0`);
     };
 
     spawnCalls.length = 0;

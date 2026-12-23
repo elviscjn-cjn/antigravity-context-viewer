@@ -229,7 +229,10 @@ const TEST_FILES = [
   'tests/meter-v117-boot-anti-hijack-and-unified-flag.test.js',
   'tests/meter-issue500-sidebar-pinned-scroll-ghost.test.js',
   'tests/meter-sidecar-runtime-i18n-recovery.test.js',
-  'tests/meter-v119-sidebar-community-mount-selfheal.test.js'
+  'tests/meter-v119-sidebar-community-mount-selfheal.test.js',
+  'tests/meter-open-external-testmode-guard.test.js',
+  'tests/meter-lib-external-launch-guards.test.js',
+  'tests/meter-isolated-runner-env-contract.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
