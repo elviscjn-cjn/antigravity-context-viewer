@@ -752,13 +752,21 @@ test('sidecars/panel/main.mjs: 独立模式防跨站与防 GET CSRF、Header 鉴
     assert.equal(snap.ok, true);
     assert.ok(snap.nativeBridgeState);
 
-    // 5. /api/invoke 拦截非白名单路由
-    const blockedInvoke = await fetchLocal('/api/invoke', {
-      method: 'POST',
-      body: { route: '/non-allowlisted-internal-route', body: { url: 'https://example.com' } },
-      headers: authHeaders
-    });
-    assert.equal(JSON.parse(blockedInvoke.text).ok, false);
+    // 5. /api/invoke 拦截非白名单路由（禁止使用已加入白名单的 /open-external）
+    for (const disallowedRoute of ['/not-allowed-route', '/internal-debug-exec']) {
+      const blockedInvoke = await fetchLocal('/api/invoke', {
+        method: 'POST',
+        body: { route: disallowedRoute, body: { url: 'https://example.com' } },
+        headers: authHeaders
+      });
+      const blockedJson = JSON.parse(blockedInvoke.text);
+      assert.equal(blockedJson.ok, false, `非白名单路由 ${disallowedRoute} 必须返回 ok: false`);
+      assert.match(
+        String(blockedJson.error || ''),
+        /not in the Sidecar panel allowlist|not allowed|allowlist/i,
+        `非白名单路由 ${disallowedRoute} 应返回 allowlist 拦截错误`
+      );
+    }
 
     // 6. POST 挂载模式切换 dual -> sidecar-only -> dual
     const switchOff = await fetchLocal('/api/mount-mode', { method: 'POST', body: { mode: 'sidecar-only' }, headers: authHeaders });
@@ -3145,5 +3153,198 @@ test('sidecar-ui compact redesign: zero purple isolation, full i18n coverage, to
     for (let i = 0; i < 6; i++) {
       try { fs.rmSync(tmpProfile, { recursive: true, force: true }); break; } catch { await new Promise((r) => setTimeout(r, 150)); }
     }
+  }
+});
+
+test('live-host & sidecar /open-external: 拦截非法路由与危险协议，且测试态绝不真实唤起外部浏览器进程', async (t) => {
+  const childProcess = require('child_process');
+  const liveHostMod = require('../lib/live-host');
+  const origSpawn = childProcess.spawn;
+  const prevTestMode = process.env.AG_METER_TEST_MODE;
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  const tmpState = makeTmpDir('ag-open-external-guard-');
+  const spawnCalls = [];
+
+  let restored = false;
+  const restoreEnvAndSpawn = () => {
+    if (restored) return;
+    restored = true;
+    childProcess.spawn = origSpawn;
+    if (prevTestMode === undefined) delete process.env.AG_METER_TEST_MODE;
+    else process.env.AG_METER_TEST_MODE = prevTestMode;
+    if (prevStateDir === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevStateDir;
+    try { fs.rmSync(tmpState, { recursive: true, force: true }); } catch { }
+  };
+  t.after(restoreEnvAndSpawn);
+
+  // 临时拦截 child_process.spawn，确保任何情况下都不会真实启动 rundll32/open/xdg-open/powershell 弹窗
+  childProcess.spawn = function patchedSpawn(command, args, options) {
+    const cmdStr = String(command || '').trim();
+    const isExternalBrowserCmd = /(?:rundll32|xdg-open|powershell)/i.test(cmdStr)
+      || /(?:^|[\\/])open$/i.test(cmdStr);
+    if (isExternalBrowserCmd) {
+      spawnCalls.push({
+        cmd: cmdStr,
+        args: Array.isArray(args) ? [...args] : [],
+        options,
+        intercepted: true
+      });
+      return {
+        pid: 0,
+        on() { return this; },
+        once() { return this; },
+        off() { return this; },
+        unref() {},
+        kill() {}
+      };
+    }
+    return origSpawn.apply(this, arguments);
+  };
+
+  process.env.AG_METER_TEST_MODE = '1';
+  process.env.AG_METER_STATE_DIR = tmpState;
+
+  const testOrigin = 'http://127.0.0.1:59998';
+  const testSecret = 'test-secret-open-external';
+  const liveHandler = createLiveRequestHandler({
+    secret: testSecret,
+    getAllowedOrigins: () => new Set([testOrigin])
+  });
+  const liveSrv = http.createServer(liveHandler);
+  await new Promise((r) => liveSrv.listen(0, '127.0.0.1', r));
+  const livePort = liveSrv.address().port;
+
+  const postLive = (route, body) => new Promise((resolve, reject) => {
+    const raw = JSON.stringify(body || {});
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: livePort,
+      path: route,
+      method: 'POST',
+      headers: {
+        Origin: testOrigin,
+        'Content-Type': 'application/json',
+        'X-AG-Context-Token': testSecret,
+        'Content-Length': Buffer.byteLength(raw)
+      }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({ status: res.statusCode, text, json: JSON.parse(text || '{}') });
+      });
+    });
+    req.on('error', reject);
+    req.end(raw);
+  });
+
+  const sidecarMod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href);
+  let rt = null;
+  try {
+    rt = await sidecarMod.bootNativeSidecarRuntime({
+      forceStandalone: true,
+      standalonePort: 0,
+      skipAutoLauncherSync: true,
+      stateDir: tmpState
+    });
+    const fetchSidecar = (reqPath, { method = 'POST', body = null, headers = {} } = {}) => new Promise((resolve, reject) => {
+      const payload = body !== null ? JSON.stringify(body) : null;
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: rt.webPort,
+        path: reqPath,
+        method,
+        headers: {
+          ...(payload !== null ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+          'x-sidecar-token': rt.standaloneToken,
+          ...headers
+        }
+      }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          resolve({ status: res.statusCode, text, json: JSON.parse(text || '{}') });
+        });
+      });
+      req.on('error', reject);
+      if (payload !== null) req.end(payload);
+      else req.end();
+    });
+
+    // 1. /api/invoke 传入未知路由必须被 allowlist 拦截，且零 spawn 调用
+    for (const disallowedRoute of ['/not-allowed-route', '/internal-debug-exec']) {
+      const blocked = await fetchSidecar('/api/invoke', {
+        body: { route: disallowedRoute, body: { url: 'https://example.com' } }
+      });
+      assert.equal(blocked.json.ok, false, `未知路由 ${disallowedRoute} 必须返回 ok: false`);
+      assert.match(String(blocked.json.error || ''), /not in the Sidecar panel allowlist|not allowed|allowlist/i);
+    }
+    assert.equal(spawnCalls.length, 0, '非白名单路由被拦截时严禁触发任何外部进程 spawn');
+
+    // 2. live-host 拦截非白名单路由以及非 http/https 协议的 /open-external 请求，且零 spawn 调用
+    const liveUnknownRoute = await postLive('/not-allowed-route', { url: 'https://example.com' });
+    assert.equal(liveUnknownRoute.status, 403, 'live-host 对非白名单路由必须返回 403');
+    assert.notEqual(liveUnknownRoute.json.ok, true);
+
+    const dangerousUrls = [
+      'javascript:alert(1)',
+      'file:///C:/Windows/win.ini',
+      'file:///etc/passwd'
+    ];
+    for (const badUrl of dangerousUrls) {
+      const liveBad = await postLive('/open-external', { url: badUrl });
+      assert.equal(liveBad.json.ok, false, `live-host 必须拦截危险协议 URL: ${badUrl}`);
+      const sidecarBad = await fetchSidecar('/api/invoke', {
+        body: { route: '/open-external', body: { url: badUrl } }
+      });
+      assert.equal(sidecarBad.json.ok, false, `Sidecar /api/invoke 必须拦截危险协议 URL: ${badUrl}`);
+    }
+    assert.equal(spawnCalls.length, 0, '非法协议 /open-external 请求严禁触发任何外部进程 spawn');
+
+    // 3. 测试态下以合法 https URL 调用 /open-external（直调 live-host 与经由 Sidecar /api/invoke）
+    const assertOpenExternalGuarded = (resJson, label) => {
+      const hasBackendTestGuard = typeof liveHostMod.isExternalOpenBlockedInTestMode === 'function'
+        || resJson.blockedInTestMode === true
+        || resJson.testModeIntercepted === true;
+      if (hasBackendTestGuard) {
+        if (typeof liveHostMod.isExternalOpenBlockedInTestMode === 'function') {
+          assert.equal(liveHostMod.isExternalOpenBlockedInTestMode(), true, `${label}: 测试态拦截判定函数应返回 true`);
+          assert.equal(resJson.blockedInTestMode, true, `${label}: 响应必须返回 blockedInTestMode: true`);
+        } else {
+          assert.equal(
+            resJson.blockedInTestMode === true || resJson.testModeIntercepted === true,
+            true,
+            `${label}: 响应必须包含测试态拦截标记`
+          );
+        }
+        assert.equal(resJson.ok, false, `${label}: 测试态拦截时 ok 必须为 false`);
+        assert.equal(spawnCalls.length, 0, `${label}: 合入测试态拦截守卫后 spawnCalls.length 必须严格为 0`);
+      } else {
+        // Pro-1 单分支尚未合入 Pro-2 后端测试态守卫时，由 spawn 桩兜底截断，确保 0 真实外部进程弹窗
+        assert.ok(spawnCalls.length > 0, `${label}: 未合入后端守卫前应由 spawn 拦截桩截获外部打开调用`);
+        assert.equal(spawnCalls.every((call) => call.intercepted === true), true, `${label}: 所有捕获的 spawn 调用必须被拦截而不真执行`);
+      }
+    };
+
+    spawnCalls.length = 0;
+    const liveExt = await postLive('/open-external', { url: 'https://example.com' });
+    assertOpenExternalGuarded(liveExt.json, 'live-host /open-external');
+
+    spawnCalls.length = 0;
+    const sidecarExt = await fetchSidecar('/api/invoke', {
+      body: { route: '/open-external', body: { url: 'https://example.com' } }
+    });
+    assertOpenExternalGuarded(sidecarExt.json, 'sidecar /api/invoke /open-external');
+  } finally {
+    if (rt) await rt.shutdown({ disposeWindows: false });
+    try { liveHandler.dispose?.(); } catch { }
+    try {
+      liveSrv.closeAllConnections?.();
+      await new Promise((r) => liveSrv.close(r));
+    } catch { }
+    restoreEnvAndSpawn();
   }
 });
