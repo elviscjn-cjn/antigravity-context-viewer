@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Pulpit",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Wszystkie konta",
+  "insights.unattributedAccount": "Nieprzypisana historia",
   "insights.includeArchived": "Uwzględnij zarchiwizowane",
   "insights.searchPlaceholder": "Filtruj sesje według tytułu, projektu lub identyfikatora",
   "insights.kpiSessions": "Wszystkie sesje",

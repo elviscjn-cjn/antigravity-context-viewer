@@ -14250,6 +14250,7 @@
       transform: scale(0.97);
     }
 
+    /* @CSB_FLOAT_TOP_LAYER_CSS_A_START */
     .ag-mini-float-card {
       position: fixed;
       z-index: 2147483000;
@@ -14417,6 +14418,7 @@
       border-top-color: rgba(0, 0, 0, 0.08);
       color: #a1a1aa;
     }
+    /* @CSB_FLOAT_TOP_LAYER_CSS_A_END */
 
     .csb-svg-icon {
       display: inline-block;
@@ -21216,6 +21218,7 @@
     .composer-status-bar[data-csb-width="tight"] .csb-daily-pill {
       display: none !important;
     }
+    /* @CSB_FLOAT_TOP_LAYER_CSS_B_START */
     .csb-daily-body {
       display: flex;
       flex-direction: column;
@@ -21587,6 +21590,7 @@
     .csb-daily-note { font-size: 9.5px; font-weight: 380; color: var(--ag-text-muted, #8a8a94); line-height: 1.4; }
     :host([data-theme="light"]) .csb-daily-note,
     :host([data-panel-tone="light"]) .csb-daily-note { color: #64748b; }
+    /* @CSB_FLOAT_TOP_LAYER_CSS_B_END */
 
     /* 右栏首屏会话详情：同口径本轮变化、独立缓存读取与原生消息定位 */
     .ag-rp-session-mount { margin-top: 8px; min-width: 0; }

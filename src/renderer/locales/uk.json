@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Десктоп",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Усі облікові записи",
+  "insights.unattributedAccount": "Неатрибутована історія",
   "insights.includeArchived": "Включити заархівовані",
   "insights.searchPlaceholder": "Фільтруйте сеанси за назвою, проектом або ідентифікатором",
   "insights.kpiSessions": "Усі сесії",

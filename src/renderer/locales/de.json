@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Desktop",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Alle Konten",
+  "insights.unattributedAccount": "Nicht zugeordneter Verlauf",
   "insights.includeArchived": "Archivierte einschließen",
   "insights.searchPlaceholder": "Sitzungen nach Titel, Projekt oder ID filtern",
   "insights.kpiSessions": "Alle Sitzungen",

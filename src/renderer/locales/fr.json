@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Bureau",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Tous les comptes",
+  "insights.unattributedAccount": "Historique non attribué",
   "insights.includeArchived": "Inclure les archivées",
   "insights.searchPlaceholder": "Filtrer les sessions par titre, projet ou ID",
   "insights.kpiSessions": "Toutes les sessions",

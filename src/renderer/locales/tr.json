@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Masaüstü",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Tüm Hesaplar",
+  "insights.unattributedAccount": "İlişkilendirilmemiş geçmiş",
   "insights.includeArchived": "Arşivlenenleri dahil et",
   "insights.searchPlaceholder": "Oturumları başlığa, projeye veya kimliğe göre filtreleyin",
   "insights.kpiSessions": "Tüm Oturumlar",

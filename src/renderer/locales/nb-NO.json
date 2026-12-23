@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Skrivebord",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Alle kontoer",
+  "insights.unattributedAccount": "Ikke-tilknyttet historikk",
   "insights.includeArchived": "Inkluder arkiverte",
   "insights.searchPlaceholder": "Filtrer økter etter tittel, prosjekt eller ID",
   "insights.kpiSessions": "Alle økter",

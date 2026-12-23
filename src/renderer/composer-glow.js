@@ -3085,6 +3085,7 @@
         'ag-sidebar-account-popover-host',
         'ag-sidebar-quota-portal-host',
         'ag-context-meter-radial-host',
+        'ag-context-meter-csb-float-host',
         'ag-context-meter-modal-host',
         'ag-ns-root'
       ]);

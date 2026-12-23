@@ -1457,6 +1457,7 @@ function createHostSettingsController(deps = {}) {
     if (
       tid === 'ag-context-meter' ||
       tid === 'ag-context-meter-radial-host' ||
+      tid === 'ag-context-meter-csb-float-host' ||
       tid === 'ag-context-meter-modal-host' ||
       tid === 'ag-sidebar-account-host' ||
       tid.startsWith('ag-cm-host-') ||
@@ -1489,7 +1490,7 @@ function createHostSettingsController(deps = {}) {
     ) return true;
     return Boolean(
       typeof target.closest === 'function' &&
-      target.closest(`.ag-personal-instructions, [id^="ag-cm-host-"], [data-ag-plugin-i18n="true"], [data-ag-fastpick-section="true"], #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_MODELS_ID}, #${NAV_USAGE_BILLING_ID}, #${NAV_GLOW_ID}, #${NAV_GROUP_HEADER_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_USAGE_BILLING_ID}, #${PAGE_GLOW_ID}, [${NAV_GROUP_SECTION_ATTR}="true"], [${NAV_GROUP_LIST_ATTR}="true"], [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_MODELS_WRAPPER_ATTR}="true"], [${NAV_USAGE_BILLING_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"], svg[data-ag-glisse-svg-defs="1"]`)
+      target.closest(`.ag-personal-instructions, [id^="ag-cm-host-"], [data-ag-plugin-i18n="true"], [data-ag-fastpick-section="true"], #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-csb-float-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_MODELS_ID}, #${NAV_USAGE_BILLING_ID}, #${NAV_GLOW_ID}, #${NAV_GROUP_HEADER_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_USAGE_BILLING_ID}, #${PAGE_GLOW_ID}, [${NAV_GROUP_SECTION_ATTR}="true"], [${NAV_GROUP_LIST_ATTR}="true"], [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_MODELS_WRAPPER_ATTR}="true"], [${NAV_USAGE_BILLING_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"], svg[data-ag-glisse-svg-defs="1"]`)
     );
   }
 
