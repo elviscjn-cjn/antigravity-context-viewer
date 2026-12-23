@@ -97,6 +97,380 @@ function stripIdeExcludedBlocks(src) {
   return String(src || '').replace(/\/\/\s*@ag-ide-exclude-start:[^\n]*\n[\s\S]*?\/\/\s*@ag-ide-exclude-end:[^\n]*(?:\n|$)/g, '');
 }
 
+const IDE_REGEX_PRECEDING_KEYWORDS = new Set([
+  'return', 'case', 'throw', 'else', 'do', 'in', 'instanceof',
+  'typeof', 'void', 'delete', 'new', 'of', 'await', 'yield', 'export', 'default'
+]);
+const IDE_PAREN_REGEX_KEYWORDS = new Set(['if', 'while', 'for', 'with']);
+
+function isJsIdentStart(code) {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 36 || code >= 128;
+}
+
+function isJsIdentPart(code) {
+  return isJsIdentStart(code) || (code >= 48 && code <= 57);
+}
+
+function canStartJsRegex(lastToken) {
+  if (!lastToken) return true;
+  if (lastToken.type === 'keyword') return IDE_REGEX_PRECEDING_KEYWORDS.has(lastToken.value);
+  if (lastToken.type === 'value') return false;
+  if (lastToken.value === ']' || lastToken.value === '++' || lastToken.value === '--') return false;
+  if (lastToken.value === ')') return Boolean(lastToken.allowsRegexAfter);
+  return true;
+}
+
+function tryScanJsRegexEnd(source, start) {
+  const len = source.length;
+  let j = start + 1;
+  let inClass = false;
+  while (j < len) {
+    const ch = source.charCodeAt(j);
+    if (ch === 10 || ch === 13) return -1;
+    if (ch === 92) { // '\\'
+      if (j + 1 >= len) return -1;
+      const nextCh = source.charCodeAt(j + 1);
+      if (nextCh === 10 || nextCh === 13) return -1;
+      j += 2;
+      continue;
+    }
+    if (ch === 91) { // '['
+      inClass = true;
+      j += 1;
+      continue;
+    }
+    if (ch === 93) { // ']'
+      inClass = false;
+      j += 1;
+      continue;
+    }
+    if (ch === 47 && !inClass) { // '/'
+      j += 1;
+      while (j < len) {
+        const fc = source.charCodeAt(j);
+        if ((fc >= 65 && fc <= 90) || (fc >= 97 && fc <= 122)) j += 1;
+        else break;
+      }
+      return j;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+/**
+ * 100% 词法安全的 IDE JS 瘦身器：
+ * - 完整区分单/双引号字符串、模板字面量（含任意深度嵌套 `${...}`）、正则字面量与注释；
+ * - 模板字面量文本、字符串与正则字面量逐字节原样保留，绝不破坏多行模板缩进或正则内容；
+ * - 在纯代码上下文中剥离非指令注释（保留 `@INSERT_` / `@ag-` 注释）、行首缩进、行尾空白与连续空行，
+ *   同时保留语句间换行以 100% 保持 ASI（自动分号插入）语义。
+ */
+function slimIdeJsSource(source) {
+  const src = String(source || '').replace(/\r\n/g, '\n');
+  const len = src.length;
+  const out = [];
+  const templateBraceStack = [];
+  const parenAllowsRegexStack = [];
+  let inTemplateText = false;
+  let atLineStart = true;
+  let pendingSpace = false;
+  let lastToken = null;
+  let i = 0;
+
+  const flushSpace = () => {
+    if (pendingSpace) {
+      out.push(' ');
+      pendingSpace = false;
+    }
+  };
+
+  while (i < len) {
+    if (inTemplateText) {
+      const start = i;
+      while (i < len) {
+        const ch = src.charCodeAt(i);
+        if (ch === 92) { // '\\'
+          i += (i + 1 < len ? 2 : 1);
+          continue;
+        }
+        if (ch === 96) { // '`'
+          i += 1;
+          out.push(src.slice(start, i));
+          inTemplateText = false;
+          atLineStart = false;
+          pendingSpace = false;
+          lastToken = { type: 'value' };
+          break;
+        }
+        if (ch === 36 && i + 1 < len && src.charCodeAt(i + 1) === 123) { // '${'
+          i += 2;
+          out.push(src.slice(start, i));
+          inTemplateText = false;
+          templateBraceStack.push(0);
+          atLineStart = false;
+          pendingSpace = false;
+          lastToken = { type: 'punct', value: '${' };
+          break;
+        }
+        i += 1;
+      }
+      if (inTemplateText && start < len) {
+        out.push(src.slice(start, len));
+      }
+      continue;
+    }
+
+    const ch = src.charCodeAt(i);
+
+    // 水平空白（空格 / Tab）
+    if (ch === 32 || ch === 9) {
+      while (i < len && (src.charCodeAt(i) === 32 || src.charCodeAt(i) === 9)) i += 1;
+      if (!atLineStart) pendingSpace = true;
+      continue;
+    }
+
+    // 换行
+    if (ch === 10 || ch === 13) {
+      i += 1;
+      pendingSpace = false;
+      if (!atLineStart) {
+        out.push('\n');
+        atLineStart = true;
+      }
+      continue;
+    }
+
+    // 注释或正则或除号
+    if (ch === 47) { // '/'
+      const nextCh = i + 1 < len ? src.charCodeAt(i + 1) : 0;
+      if (nextCh === 47) { // '//'
+        const start = i;
+        i += 2;
+        while (i < len && src.charCodeAt(i) !== 10 && src.charCodeAt(i) !== 13) i += 1;
+        const comment = src.slice(start, i);
+        if (comment.includes('@INSERT_') || comment.includes('@ag-')) {
+          flushSpace();
+          out.push(comment);
+          atLineStart = false;
+        }
+        continue;
+      }
+      if (nextCh === 42) { // '/*'
+        const start = i;
+        i += 2;
+        let hasNewline = false;
+        while (i < len) {
+          const c2 = src.charCodeAt(i);
+          if (c2 === 10 || c2 === 13) hasNewline = true;
+          if (c2 === 42 && i + 1 < len && src.charCodeAt(i + 1) === 47) {
+            i += 2;
+            break;
+          }
+          i += 1;
+        }
+        const comment = src.slice(start, i);
+        if (comment.includes('@INSERT_') || comment.includes('@ag-')) {
+          flushSpace();
+          out.push(comment);
+          atLineStart = false;
+        } else if (hasNewline) {
+          if (!atLineStart) {
+            pendingSpace = false;
+            out.push('\n');
+            atLineStart = true;
+          }
+        } else if (!atLineStart) {
+          pendingSpace = true;
+        }
+        continue;
+      }
+      if (canStartJsRegex(lastToken)) {
+        const regexEnd = tryScanJsRegexEnd(src, i);
+        if (regexEnd !== -1) {
+          flushSpace();
+          out.push(src.slice(i, regexEnd));
+          i = regexEnd;
+          atLineStart = false;
+          lastToken = { type: 'value' };
+          continue;
+        }
+      }
+      flushSpace();
+      if (nextCh === 61) { // '/='
+        out.push('/=');
+        i += 2;
+        lastToken = { type: 'punct', value: '/=' };
+      } else {
+        out.push('/');
+        i += 1;
+        lastToken = { type: 'punct', value: '/' };
+      }
+      atLineStart = false;
+      continue;
+    }
+
+    // 单引号 / 双引号字符串
+    if (ch === 39 || ch === 34) {
+      const quote = ch;
+      const start = i;
+      i += 1;
+      while (i < len) {
+        const c2 = src.charCodeAt(i);
+        if (c2 === 92) {
+          i += (i + 1 < len ? 2 : 1);
+          continue;
+        }
+        i += 1;
+        if (c2 === quote) break;
+      }
+      flushSpace();
+      out.push(src.slice(start, i));
+      atLineStart = false;
+      lastToken = { type: 'value' };
+      continue;
+    }
+
+    // 模板字面量开始
+    if (ch === 96) { // '`'
+      flushSpace();
+      out.push('`');
+      i += 1;
+      inTemplateText = true;
+      atLineStart = false;
+      continue;
+    }
+
+    // 标识符 / 关键字
+    if (isJsIdentStart(ch)) {
+      const start = i;
+      i += 1;
+      while (i < len && isJsIdentPart(src.charCodeAt(i))) i += 1;
+      const word = src.slice(start, i);
+      const isProperty = lastToken && lastToken.type === 'punct' && (lastToken.value === '.' || lastToken.value === '?.');
+      flushSpace();
+      out.push(word);
+      atLineStart = false;
+      if (!isProperty && (IDE_REGEX_PRECEDING_KEYWORDS.has(word) || IDE_PAREN_REGEX_KEYWORDS.has(word))) {
+        lastToken = { type: 'keyword', value: word };
+      } else {
+        lastToken = { type: 'value', value: word };
+      }
+      continue;
+    }
+
+    // 数字字面量（含 .5 形式）
+    if ((ch >= 48 && ch <= 57) || (ch === 46 && i + 1 < len && src.charCodeAt(i + 1) >= 48 && src.charCodeAt(i + 1) <= 57)) {
+      const start = i;
+      i += 1;
+      while (i < len) {
+        const c2 = src.charCodeAt(i);
+        if ((c2 === 101 || c2 === 69) && i + 1 < len && (src.charCodeAt(i + 1) === 43 || src.charCodeAt(i + 1) === 45)) {
+          i += 2;
+          continue;
+        }
+        if (isJsIdentPart(c2) || c2 === 46) {
+          i += 1;
+          continue;
+        }
+        break;
+      }
+      flushSpace();
+      out.push(src.slice(start, i));
+      atLineStart = false;
+      lastToken = { type: 'value' };
+      continue;
+    }
+
+    // 大括号（追踪模板插值 `${...}` 嵌套深度）
+    if (ch === 123) { // '{'
+      if (templateBraceStack.length > 0) {
+        templateBraceStack[templateBraceStack.length - 1] += 1;
+      }
+      flushSpace();
+      out.push('{');
+      i += 1;
+      atLineStart = false;
+      lastToken = { type: 'punct', value: '{' };
+      continue;
+    }
+    if (ch === 125) { // '}'
+      if (templateBraceStack.length > 0) {
+        if (templateBraceStack[templateBraceStack.length - 1] === 0) {
+          templateBraceStack.pop();
+          pendingSpace = false;
+          out.push('}');
+          i += 1;
+          inTemplateText = true;
+          atLineStart = false;
+          continue;
+        }
+        templateBraceStack[templateBraceStack.length - 1] -= 1;
+      }
+      flushSpace();
+      out.push('}');
+      i += 1;
+      atLineStart = false;
+      lastToken = { type: 'punct', value: '}' };
+      continue;
+    }
+
+    // 圆括号（追踪 if/while/for/with 后的 `)` 以便准确判定其后正则）
+    if (ch === 40) { // '('
+      const allowsRegexAfter = Boolean(lastToken && lastToken.type === 'keyword' && IDE_PAREN_REGEX_KEYWORDS.has(lastToken.value));
+      parenAllowsRegexStack.push(allowsRegexAfter);
+      flushSpace();
+      out.push('(');
+      i += 1;
+      atLineStart = false;
+      lastToken = { type: 'punct', value: '(' };
+      continue;
+    }
+    if (ch === 41) { // ')'
+      const allowsRegexAfter = parenAllowsRegexStack.length > 0 ? parenAllowsRegexStack.pop() : false;
+      flushSpace();
+      out.push(')');
+      i += 1;
+      atLineStart = false;
+      lastToken = { type: 'punct', value: ')', allowsRegexAfter };
+      continue;
+    }
+
+    // 多字符标点：..., ?., ++, --
+    flushSpace();
+    if (ch === 46 && i + 2 < len && src.charCodeAt(i + 1) === 46 && src.charCodeAt(i + 2) === 46) {
+      out.push('...');
+      i += 3;
+      lastToken = { type: 'punct', value: '...' };
+    } else if (ch === 63 && i + 1 < len && src.charCodeAt(i + 1) === 46 && !(i + 2 < len && src.charCodeAt(i + 2) >= 48 && src.charCodeAt(i + 2) <= 57)) {
+      out.push('?.');
+      i += 2;
+      lastToken = { type: 'punct', value: '?.' };
+    } else if ((ch === 43 && i + 1 < len && src.charCodeAt(i + 1) === 43) || (ch === 45 && i + 1 < len && src.charCodeAt(i + 1) === 45)) {
+      const op = src.slice(i, i + 2);
+      out.push(op);
+      i += 2;
+      lastToken = { type: 'punct', value: op };
+    } else {
+      const s = src[i];
+      out.push(s);
+      i += 1;
+      lastToken = { type: 'punct', value: s };
+    }
+    atLineStart = false;
+  }
+
+  return out.join('').trim();
+}
+
+function slimIdeHtmlSource(html) {
+  return String(html || '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^[ \t]+/gm, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+}
+
 function buildRenderer(options = {}) {
   const isIdeTarget = options.target === 'ide';
   const effRootDir = options.rootDir ? path.resolve(options.rootDir) : rootDir;
@@ -128,6 +502,9 @@ function buildRenderer(options = {}) {
   template = template.replace(/(<span id="v"[^>]*>)[^<]*(<\/span>)/g, `$1${displayVersion}$2`);
   template = template.replace(/(<span id="v-tokens"[^>]*>)[^<]*(<\/span>)/g, `$1${displayVersion}$2`);
   template = template.replace(/<span id="up-pop-ver"[^>]*>[^<]*<\/span>/g, `<span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">${displayVersion}</span>`);
+  if (isIdeTarget) {
+    template = slimIdeHtmlSource(template);
+  }
 
   const colors = readVerifiedRendererSource(effSrcDir, 'colors.js').trim();
   const chartPalette = readVerifiedRendererSource(effSrcDir, 'chart-palette.js').trim();
@@ -334,7 +711,7 @@ function buildRenderer(options = {}) {
 
   const hasExplicitHstripSlot = mainTemplate.includes('/* @INSERT_HSTRIP_NAV_MODULE */');
   let output = mainTemplate
-    .replace('  /* @INSERT_STYLES_AND_TEMPLATE */', () => domString)
+    .replace('  /* @INSERT_STYLES_AND_TEMPLATE */', () => (isIdeTarget ? '/* @INSERT_STYLES_AND_TEMPLATE */' : domString))
     .replace('  /* @INSERT_UI_FEEDBACK_MODULE */', () => (hasExplicitHstripSlot ? uiFeedback : [uiFeedback, hstripNav].filter(Boolean).join('\n\n')))
     .replace('  /* @INSERT_HSTRIP_NAV_MODULE */', () => hstripNav)
     .replace('  /* @INSERT_PLUGIN_GATE_MODULE */', () => pluginGate)
@@ -399,6 +776,10 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap + '\n' + readOptionalRendererModule('quota-activity.js'))
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);
 
+  if (isIdeTarget) {
+    output = slimIdeJsSource(output).replace('/* @INSERT_STYLES_AND_TEMPLATE */', () => domString.trimStart());
+  }
+
   if (!isIdeTarget && (!output.includes('buildNativeSettingsPageHtml') || !output.includes('createHostSettingsController'))) {
     throw new Error('[构建中止] 生成的渲染产物缺少原生设置页核心符号，已拒绝写出残缺构建');
   }
@@ -442,8 +823,11 @@ function buildRenderer(options = {}) {
 }
 
 if (require.main === module) {
-  const isIdeArg = process.argv.includes('--ide') || process.argv.includes('--target=ide');
+  const targetIdx = process.argv.indexOf('--target');
+  const isIdeArg = process.argv.includes('--ide')
+    || process.argv.includes('--target=ide')
+    || (targetIdx !== -1 && process.argv[targetIdx + 1] === 'ide');
   buildRenderer(isIdeArg ? { target: 'ide' } : {});
 }
 
-module.exports = { buildRenderer, assertNoTruncationMarker, IDE_EXCLUDED_RENDERER_MODULES };
+module.exports = { buildRenderer, assertNoTruncationMarker, IDE_EXCLUDED_RENDERER_MODULES, slimIdeJsSource, slimIdeHtmlSource };

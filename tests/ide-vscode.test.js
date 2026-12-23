@@ -19,7 +19,7 @@ const {
   isAllowedExternalUrl,
   createExtensionController
 } = require('../ide/vscode/extension');
-const { buildRenderer } = require('../scripts/build-renderer');
+const { buildRenderer, slimIdeJsSource, slimIdeHtmlSource } = require('../scripts/build-renderer');
 const { buildVsix, createZipBuffer } = require('../scripts/build-vscode');
 const ideBridge = require('../lib/ide-bridge');
 const collector = require('../lib/meter-collector');
@@ -1124,4 +1124,61 @@ test('IDE 精简渲染包瘦身与安全语言加载: 体积大幅缩减、沙�
   assert.equal(badReply?.result?.bundle, null);
 
   ctrl.dispose();
+});
+
+test('IDE 精简包词法安全瘦身器: 保留模板缩进/嵌套插值/正则/除法/ASI 且产物严格低于 7.6 MiB', (t) => {
+  const sampleJs = [
+    '  // 顶层行注释应被剥离',
+    '  /* 多行块注释',
+    '     也应安全剥离 */',
+    '  function runDemo(x) {',
+    '    const url = "https://example.com/a//b/*c*/";',
+    '    const tpl = `line1',
+    '      indented // keep',
+    '      /* keep block */',
+    '      ${(() => {',
+    '        // 插值内注释应剥离',
+    '        const inner = `nested',
+    '          indent ${x + 1}`;',
+    '        return inner;',
+    '      })()}',
+    '    `;',
+    '    const re1 = /https?:\\/\\/[^/]+\\/\\*test\\*\\//g;',
+    '    const re2 = /[/]/;',
+    '    const div1 = (10 + 20) / 5;',
+    '    const obj = { return: 12 };',
+    '    const div2 = obj.return / 3;',
+    '    let matched = false;',
+    '    if (x > 0) matched = /ok\\/\\/yes/.test("ok//yes");',
+    '    const asiFn = () => {',
+    '      return /* 跨行注释保持 ASI 换行',
+    '      */',
+    '      42;',
+    '    };',
+    '    const glue = 1 + /* 同行注释防粘连 */ +2;',
+    '    return { url, tpl, re1: re1.test("https://a.b/*test*/"), re2: re2.test("/"), div1, div2, matched, asi: asiFn(), glue };',
+    '  }',
+    '  runDemo(5);'
+  ].join('\n');
+
+  const slimmed = slimIdeJsSource(sampleJs);
+  assert.equal(slimmed.includes('顶层行注释应被剥离'), false);
+  assert.equal(slimmed.includes('插值内注释应剥离'), false);
+  assert.equal(slimmed.includes('      indented // keep'), true, '模板字面量内的缩进与 // 必须原样保留');
+  assert.equal(slimmed.includes('      /* keep block */'), true, '模板字面量内的 /* */ 必须原样保留');
+  assert.equal(slimmed.includes('          indent '), true, '嵌套模板字面量内的缩进必须原样保留');
+
+  const origResult = vm.runInNewContext(sampleJs);
+  const slimResult = vm.runInNewContext(slimmed);
+  assert.deepEqual({ ...slimResult }, { ...origResult }, '词法瘦身前后运行时求值结果必须 100% 等价');
+
+  assert.equal(slimIdeHtmlSource('  <!-- html cmt -->\n  <div>\n    <span>hi</span>\n  </div>\n'), '<div>\n<span>hi</span>\n</div>');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ide-budget-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const ideOut = path.join(tmpDir, 'meter-renderer-ide.js');
+  const ideBuilt = buildRenderer({ target: 'ide', targetFile: ideOut });
+  assert.ok(ideBuilt.bytes < 7.6 * 1024 * 1024, `IDE 精简包应严格小于 7.6 MiB 以留足安全余量: actual=${ideBuilt.bytes}`);
+  const ideSrc = fs.readFileSync(ideOut, 'utf8');
+  assert.doesNotThrow(() => new vm.Script(ideSrc, { filename: 'meter-renderer-ide.js' }), 'IDE 精简包必须通过 vm.Script 语法校验');
 });
