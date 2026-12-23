@@ -4644,6 +4644,7 @@
     function upsertThreadInList(threadObj) {
       if (!threadObj || !threadObj.number) return;
       const idx = storeState.threads.findIndex((t) => t.number === threadObj.number);
+      let latestObj = threadObj;
       if (idx >= 0) {
         const prev = storeState.threads[idx];
         const merged = {
@@ -4657,11 +4658,18 @@
         };
         merged._searchText = buildThreadSearchText(merged);
         storeState.threads[idx] = merged;
+        latestObj = merged;
       } else {
         if (typeof threadObj._searchText !== 'string') {
           threadObj._searchText = buildThreadSearchText(threadObj);
         }
         storeState.threads.unshift(threadObj);
+      }
+      if (recentlyCreatedThreads.has(latestObj.number)) {
+        const entry = recentlyCreatedThreads.get(latestObj.number);
+        if (entry) {
+          recentlyCreatedThreads.set(latestObj.number, { thread: latestObj, expiresAt: entry.expiresAt });
+        }
       }
       storeState.threads = sortThreadsList(storeState.threads);
       recomputeOpenCounters();
@@ -4693,11 +4701,103 @@
     }
 
     // === 前后端双通道拉取全仓库 Issues/PRs 索引与单帖详情（带纯前端 fetch 兜底） ===
+    const RECENTLY_CREATED_TTL_MS = 180 * 1000;
+    const POST_CREATE_SYNC_DELAY_MS = 2500;
+    const recentlyCreatedThreads = new Map(); // number -> { thread, expiresAt }
+    const postCreateSyncTimers = new Set();
     let inFlightIndexPromise = null;
     let indexSyncSeq = 0;
     let threadLoadSeq = 0;
     let autoSyncTimer = null;
     let authPollTimer = null;
+
+    function pruneExpiredRecentlyCreated(nowMs = Date.now()) {
+      for (const [num, entry] of Array.from(recentlyCreatedThreads.entries())) {
+        if (!entry || entry.expiresAt <= nowMs) {
+          recentlyCreatedThreads.delete(num);
+        }
+      }
+    }
+
+    function clearSearchQueryAndInputDom() {
+      storeState.searchQuery = '';
+      if (pageShell?.searchInput) {
+        pageShell.searchInput.value = '';
+      }
+      if (pageShell?.searchClearBtn) {
+        pageShell.searchClearBtn.hidden = true;
+      }
+      const fallbackSearch = pageEl?.querySelector?.('[data-action="search-threads"]');
+      if (fallbackSearch && fallbackSearch.value) {
+        fallbackSearch.value = '';
+      }
+    }
+
+    function ensureCreatedThreadVisibleInFilters(kind, threadNum) {
+      if (kind === 'issue') {
+        if (storeState.filterTab === 'prs' || storeState.filterTab === 'closed') {
+          storeState.filterTab = 'all';
+        }
+        if (storeState.floatingFilter === 'prs') {
+          storeState.floatingFilter = 'all';
+        }
+      } else if (kind === 'pr') {
+        if (storeState.filterTab === 'issues' || storeState.filterTab === 'closed') {
+          storeState.filterTab = 'all';
+        }
+        if (storeState.floatingFilter === 'issues') {
+          storeState.floatingFilter = 'all';
+        }
+      }
+      clearSearchQueryAndInputDom();
+      const visibleList = getFilteredThreads(storeState.filterTab, '');
+      if (!visibleList.some((t) => t.number === threadNum)) {
+        storeState.filterTab = 'all';
+      }
+    }
+
+    function revealAndFocusCreatedThread(threadNum, surfaceEl) {
+      const listEl = pageShell?.threadListEl || pageEl?.querySelector?.('.ag-cl-thread-list') || null;
+      if (listEl) {
+        try { listEl.scrollTop = 0; } catch { }
+        const card = listEl.querySelector?.(`[data-thread-number="${threadNum}"]`) || null;
+        if (card && typeof card.scrollIntoView === 'function') {
+          try { card.scrollIntoView({ block: 'nearest' }); } catch { }
+        }
+      }
+
+      const focusReplyInput = () => {
+        if (disposed || storeState.rightMode !== 'thread' || storeState.activeThreadNumber !== threadNum) return;
+        const activeSurface = (surfaceEl && !surfaceEl.hidden && surfaceEl.isConnected !== false)
+          ? surfaceEl
+          : (viewState.fullPageOpen ? pageEl : (viewState.floatingOpen ? floatingEl : null));
+        if (!activeSurface || activeSurface.hidden) return;
+        const textarea = activeSurface.querySelector?.(`textarea[data-composer-thread="${threadNum}"]`)
+          || activeSurface.querySelector?.('textarea[data-composer-thread]')
+          || null;
+        if (textarea && !textarea.hidden && typeof textarea.focus === 'function') {
+          try { textarea.focus(); } catch { }
+        }
+      };
+
+      focusReplyInput();
+      Promise.resolve().then(focusReplyInput);
+    }
+
+    function schedulePostCreateBackgroundSync(threadNum) {
+      const rawDelay = Number(deps.postCreateSyncDelayMs);
+      const delayMs = Number.isFinite(rawDelay) ? Math.max(0, rawDelay) : POST_CREATE_SYNC_DELAY_MS;
+      const timerId = setTimeout(() => {
+        postCreateSyncTimers.delete(timerId);
+        if (disposed) return;
+        void loadThread(threadNum, { force: true, silent: true });
+        void syncHubIndex({ force: true, silent: true });
+      }, delayMs);
+      if (timerId && typeof timerId.unref === 'function') {
+        timerId.unref();
+      }
+      postCreateSyncTimers.add(timerId);
+    }
 
     function getFetchImpl() {
       if (typeof deps.fetch === 'function') return deps.fetch;
@@ -5031,20 +5131,43 @@
               .sort((a, b) => (b.createdMs - a.createdMs) || (b.commentId - a.commentId))
               .slice(0, 30);
 
+            // 合并 3 分钟内本地已确认创建成功的新帖保活池，彻底防止 GitHub 列表读写分离延迟覆盖抹杀新帖
+            pruneExpiredRecentlyCreated(Date.now());
+            let mergedLocalCreated = false;
+            for (const [createdNum, entry] of Array.from(recentlyCreatedThreads.entries())) {
+              const remoteMatch = threads.find((t) => t.number === createdNum);
+              if (remoteMatch) {
+                recentlyCreatedThreads.set(createdNum, { thread: remoteMatch, expiresAt: entry.expiresAt });
+              } else if (entry?.thread) {
+                threads.push(entry.thread);
+                mergedLocalCreated = true;
+              }
+            }
+            if (mergedLocalCreated) {
+              threads = sortThreadsList(threads);
+            }
+
+            const computedOpenIssues = threads.filter((t) => t.kind === 'issue' && t.rawState === 'open').length;
+            const computedOpenPrs = threads.filter((t) => t.kind === 'pr' && t.rawState === 'open').length;
+
             storeState.threads = threads;
             storeState.recentComments = recentComments;
-            storeState.openIssuesCount = Number.isFinite(Number(res.openIssuesCount))
+            storeState.openIssuesCount = (!mergedLocalCreated && Number.isFinite(Number(res.openIssuesCount)))
               ? Math.max(0, Number(res.openIssuesCount))
-              : threads.filter((t) => t.kind === 'issue' && t.rawState === 'open').length;
-            storeState.openPrsCount = Number.isFinite(Number(res.openPrsCount))
+              : computedOpenIssues;
+            storeState.openPrsCount = (!mergedLocalCreated && Number.isFinite(Number(res.openPrsCount)))
               ? Math.max(0, Number(res.openPrsCount))
-              : threads.filter((t) => t.kind === 'pr' && t.rawState === 'open').length;
+              : computedOpenPrs;
             storeState.syncedAt = nowMs;
             storeState.syncStatus = 'synced';
             storeState.syncError = '';
 
-            // 确保默认选中有效话题（优先保留当前选中，其次 #161，再次第一条）
-            if (!threads.some((t) => t.number === storeState.activeThreadNumber)) {
+            // 确保默认选中有效话题（只要存在于列表、3 分钟保活池或详情缓存中，绝不踢回 #161）
+            const currentActiveNum = storeState.activeThreadNumber;
+            const activeStillValid = threads.some((t) => t.number === currentActiveNum)
+              || recentlyCreatedThreads.has(currentActiveNum)
+              || threadDetailsMap.has(currentActiveNum);
+            if (!activeStillValid) {
               const pinned = threads.find((t) => t.number === ISSUE_NUMBER || t.isPinned);
               storeState.activeThreadNumber = pinned ? pinned.number : (threads[0]?.number || ISSUE_NUMBER);
             }
@@ -5538,7 +5661,7 @@
         includeEnv,
         minimalTitleOnly,
         runtimeMeta: {
-          version: String(deps.version || '1.1.3'),
+          version: String(deps.version || '1.1.6'),
           runtimeMode: 'desktop',
           platform: detectRuntimePlatform(win?.navigator)
         }
@@ -5554,24 +5677,35 @@
       }
 
       if (res && res.ok) {
-        const num = Number(res.number ?? res.issueNumber) || 0;
-        const url = String(res.url || res.issueUrl || (num ? `${REPO_ISSUES_URL}/${num}` : REPO_ISSUES_URL));
-        const finalTitle = String(res.title || res.finalTitle || title);
+        const backendThread = (res.thread && typeof res.thread === 'object') ? res.thread : null;
+        const num = Number(res.number ?? res.issueNumber ?? backendThread?.number) || 0;
+        const url = String(res.url || res.issueUrl || backendThread?.htmlUrl || (num ? `${REPO_ISSUES_URL}/${num}` : REPO_ISSUES_URL));
+        const finalTitle = String(res.title || res.finalTitle || backendThread?.title || title);
+        const resolvedBody = typeof res.body === 'string'
+          ? res.body
+          : (typeof backendThread?.body === 'string' ? backendThread.body : body);
+        const resolvedAuthor = String(res.author || backendThread?.author || storeState.authLogin || 'github_user').trim() || 'github_user';
+        const resolvedAssoc = String(
+          backendThread?.authorAssociation
+          || (resolvedAuthor.toLowerCase() === 'elviscjn-cjn' || storeState.authLogin?.toLowerCase() === 'elviscjn-cjn' ? 'OWNER' : 'NONE')
+        );
         const maxNonPinnedUpdated = storeState.threads.reduce((m, t) => (t.isPinned ? m : Math.max(m, Number(t.updatedMs) || 0)), 0);
-        const nowMs = Math.max(Date.now(), maxNonPinnedUpdated + 1);
+        const nowMs = Math.max(Date.now(), Number(backendThread?.updatedMs) || 0, maxNonPinnedUpdated + 1);
         const createdThread = num > 0 ? normalizeThreadItem({
+          ...(backendThread || {}),
           number: num,
           kind: 'issue',
-          state: 'open',
-          rawState: 'open',
+          state: backendThread?.state || 'open',
+          rawState: backendThread?.rawState || 'open',
           title: finalTitle,
-          body,
-          author: res.author || storeState.authLogin || 'github_user',
-          authorAssociation: storeState.authLogin?.toLowerCase() === 'elviscjn-cjn' ? 'OWNER' : 'NONE',
-          labels: [],
-          commentsCount: 0,
-          reactionsCount: 0,
-          createdMs: nowMs,
+          body: resolvedBody,
+          markdownBody: resolvedBody,
+          author: resolvedAuthor,
+          authorAssociation: resolvedAssoc,
+          labels: Array.isArray(backendThread?.labels) ? backendThread.labels : [],
+          commentsCount: Math.max(0, Number(backendThread?.commentsCount) || 0),
+          reactionsCount: Math.max(0, Number(backendThread?.reactionsCount) || 0),
+          createdMs: Number(backendThread?.createdMs) || nowMs,
           updatedMs: nowMs,
           htmlUrl: url,
           isPinned: num === ISSUE_NUMBER,
@@ -5579,6 +5713,10 @@
         }) : null;
 
         if (createdThread) {
+          recentlyCreatedThreads.set(createdThread.number, {
+            thread: createdThread,
+            expiresAt: Date.now() + RECENTLY_CREATED_TTL_MS
+          });
           upsertThreadInList(createdThread);
           threadDetailsMap.set(createdThread.number, {
             thread: createdThread,
@@ -5587,12 +5725,11 @@
             syncedAt: nowMs,
             etag: ''
           });
+          ensureCreatedThreadVisibleInFilters('issue', createdThread.number);
           storeState.activeThreadNumber = createdThread.number;
           storeState.activeThreadStatus = 'synced';
-          if (storeState.filterTab === 'prs' || storeState.filterTab === 'closed') {
-            storeState.filterTab = 'all';
-          }
-          storeState.searchQuery = '';
+          storeState.activeThreadError = '';
+          storeState.composerMode = 'write';
         }
 
         storeState.issueForm = { category: 'feedback', title: '', body: '', includeEnv: true };
@@ -5604,6 +5741,10 @@
         persistThreadCache();
         rerenderActiveSurfaces();
 
+        if (createdThread) {
+          revealAndFocusCreatedThread(createdThread.number, surfaceEl);
+        }
+
         const toastTarget = surfaceEl || (viewState.fullPageOpen ? pageEl : floatingEl);
         if (toastTarget) {
           showToastOn(toastTarget, ex('toastIssueCreated', { number: num || '' }), {
@@ -5611,8 +5752,10 @@
             onAction: () => openExternalSafe(url)
           });
         }
-        // 创建成功后后台强制拉一次索引确保两端完全一致
-        void syncHubIndex({ force: true, silent: true });
+        // 创建成功后延迟 2.5s 静默同步远端详情与索引，避开 GitHub 索引延迟窗口且受 3 分钟保活池保护
+        if (createdThread) {
+          schedulePostCreateBackgroundSync(createdThread.number);
+        }
         return { ok: true, number: num, url, title: finalTitle, thread: createdThread };
       }
 
@@ -5663,7 +5806,7 @@
         appendChecklist,
         checklistConfirmed: appendChecklist,
         runtimeMeta: {
-          version: String(deps.version || '1.1.3'),
+          version: String(deps.version || '1.1.6'),
           runtimeMode: 'desktop',
           platform: detectRuntimePlatform(win?.navigator)
         }
@@ -5679,33 +5822,48 @@
       }
 
       if (res && res.ok) {
-        const num = Number(res.number ?? res.prNumber) || 0;
-        const url = String(res.url || res.prUrl || (num ? `${REPO_URL}/pull/${num}` : `${REPO_URL}/pulls`));
-        const finalTitle = String(res.title || res.finalTitle || title);
+        const backendThread = (res.thread && typeof res.thread === 'object') ? res.thread : null;
+        const num = Number(res.number ?? res.prNumber ?? backendThread?.number) || 0;
+        const url = String(res.url || res.prUrl || backendThread?.htmlUrl || (num ? `${REPO_URL}/pull/${num}` : `${REPO_URL}/pulls`));
+        const finalTitle = String(res.title || res.finalTitle || backendThread?.title || title);
+        const resolvedBody = typeof res.body === 'string'
+          ? res.body
+          : (typeof backendThread?.body === 'string' ? backendThread.body : body);
+        const resolvedAuthor = String(res.author || backendThread?.author || storeState.authLogin || 'github_user').trim() || 'github_user';
+        const resolvedAssoc = String(
+          backendThread?.authorAssociation
+          || (resolvedAuthor.toLowerCase() === 'elviscjn-cjn' || storeState.authLogin?.toLowerCase() === 'elviscjn-cjn' ? 'OWNER' : 'NONE')
+        );
         const maxNonPinnedUpdated = storeState.threads.reduce((m, t) => (t.isPinned ? m : Math.max(m, Number(t.updatedMs) || 0)), 0);
-        const nowMs = Math.max(Date.now(), maxNonPinnedUpdated + 1);
+        const nowMs = Math.max(Date.now(), Number(backendThread?.updatedMs) || 0, maxNonPinnedUpdated + 1);
         const createdPr = num > 0 ? normalizeThreadItem({
+          ...(backendThread || {}),
           number: num,
           kind: 'pr',
-          state: 'open',
-          rawState: 'open',
+          state: backendThread?.state || 'open',
+          rawState: backendThread?.rawState || 'open',
           title: finalTitle,
-          body,
-          author: res.author || storeState.authLogin || 'github_user',
-          authorAssociation: storeState.authLogin?.toLowerCase() === 'elviscjn-cjn' ? 'OWNER' : 'NONE',
-          labels: [],
-          commentsCount: 0,
-          reactionsCount: 0,
-          createdMs: nowMs,
+          body: resolvedBody,
+          markdownBody: resolvedBody,
+          author: resolvedAuthor,
+          authorAssociation: resolvedAssoc,
+          labels: Array.isArray(backendThread?.labels) ? backendThread.labels : [],
+          commentsCount: Math.max(0, Number(backendThread?.commentsCount) || 0),
+          reactionsCount: Math.max(0, Number(backendThread?.reactionsCount) || 0),
+          createdMs: Number(backendThread?.createdMs) || nowMs,
           updatedMs: nowMs,
           htmlUrl: url,
-          headLabel: head,
-          baseRef: base,
+          headLabel: String(backendThread?.headLabel || head),
+          baseRef: String(backendThread?.baseRef || base),
           isPinned: false,
           isFresh: true
         }) : null;
 
         if (createdPr) {
+          recentlyCreatedThreads.set(createdPr.number, {
+            thread: createdPr,
+            expiresAt: Date.now() + RECENTLY_CREATED_TTL_MS
+          });
           upsertThreadInList(createdPr);
           threadDetailsMap.set(createdPr.number, {
             thread: createdPr,
@@ -5714,12 +5872,11 @@
             syncedAt: nowMs,
             etag: ''
           });
+          ensureCreatedThreadVisibleInFilters('pr', createdPr.number);
           storeState.activeThreadNumber = createdPr.number;
           storeState.activeThreadStatus = 'synced';
-          if (storeState.filterTab === 'issues' || storeState.filterTab === 'closed') {
-            storeState.filterTab = 'all';
-          }
-          storeState.searchQuery = '';
+          storeState.activeThreadError = '';
+          storeState.composerMode = 'write';
         }
 
         storeState.prForm = { head: '', base: 'main', title: '', body: '', appendChecklist: true };
@@ -5731,6 +5888,10 @@
         persistThreadCache();
         rerenderActiveSurfaces();
 
+        if (createdPr) {
+          revealAndFocusCreatedThread(createdPr.number, surfaceEl);
+        }
+
         const toastTarget = surfaceEl || (viewState.fullPageOpen ? pageEl : floatingEl);
         if (toastTarget) {
           showToastOn(toastTarget, ex('toastPrCreated', { number: num || '' }), {
@@ -5738,7 +5899,9 @@
             onAction: () => openExternalSafe(url)
           });
         }
-        void syncHubIndex({ force: true, silent: true });
+        if (createdPr) {
+          schedulePostCreateBackgroundSync(createdPr.number);
+        }
         return { ok: true, number: num, url, title: finalTitle, thread: createdPr };
       }
 
@@ -10597,6 +10760,11 @@
         clearTimeout(authPollTimer);
         authPollTimer = null;
       }
+      for (const tid of postCreateSyncTimers) {
+        try { clearTimeout(tid); } catch { }
+      }
+      postCreateSyncTimers.clear();
+      recentlyCreatedThreads.clear();
       for (const tid of activeToastTimers) {
         try { clearTimeout(tid); } catch { }
       }
