@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.12 (2026-12-24)</b> · Fixes intermittent missing topbar quota strips (#507) with O(1) self-healing across delayed header hydration, React toolbar rebuilds, hidden cached headers, fullpage exits, and async quota snapshots, and merges community PR #506 preserving full-width docked layout for compact-mode Full Workbench · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.13 (2026-12-24)</b> · Restores circular neutral hover ring, native pill tooltip, and physical scale(0.88) press feedback on topbar Compact/Full mode toggles, merges community PR #508 finishing Responses SSE streams on terminal events, upgrades README contributors timeline to a 5-segment large-font horizontal scroll strip, and wires auto-synced live GitHub Star climb SVGs · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
@@ -287,6 +287,35 @@ antigravity-context-viewer/
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
 - **Antivirus Alerts & Safe Fallback**: Because this ~15 KB unsigned helper calls foreground-window Win32 APIs, some AV scanners may emit heuristic alerts. You do not need to disable antivirus—simply delete `scripts/cli-window-helper.exe` or `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`, and `lib/meter-cli-launcher.js` will seamlessly fall back to standard `cmd.exe /d /k`.
+
+---
+
+<a id="star-summit"></a>
+
+## Push to the 5,000 ★ Summit
+
+<p align="center">
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-light.svg" />
+      <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" width="960" alt="Help Push Antigravity Context Viewer Over the 5,000 Star Summit — click to star on GitHub" />
+    </picture>
+  </a>
+  <br />
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
+    <img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;logo=github&amp;label=Live%20Stars&amp;color=f59e0b" alt="Live GitHub Stars" />
+  </a>
+</p>
+
+<p align="center">
+  Maintaining a free, open-source tool across 110+ rapid releases takes late nights and real care. If Antigravity Context Viewer helps you read your context window and save quota every day, clicking <b>★ Star</b> at the top-right gives this climb real momentum — we genuinely need your star to reach the 5,000 ★ peak.
+</p>
+
+<p align="center">
+  Follow daily progress on <a href="https://x.com/nan_elvis"><b>X @nan_elvis</b></a> or drop by the built-in <b>Community Hub</b> inside Antigravity (<a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161">#161 Lounge</a>) to share tips, UI polish ideas, and feature wishes.<br />
+  <sub><i>Thank you to everyone who has lit up a Star — you can view your personal supporter commemorative number in the corner of the plugin panel.</i></sub>
+</p>
 
 ---
 

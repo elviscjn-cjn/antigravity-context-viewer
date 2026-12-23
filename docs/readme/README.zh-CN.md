@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.12 (2026-12-24)</b> · 修复顶部额度条偶发不显示问题 (#507), 补齐顶栏延迟水合、React 重建、隐藏旧顶栏缓存穿透、独立全页切回与首屏异步额度刷新自愈链路, 并合入社区 PR #506 修复精简模式打开完整工作台被误压窄问题 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.13 (2026-12-24)</b> · 恢复顶栏精简/完整切换键正圆中性悬浮底圈、原生深碳胶囊提示与 scale(0.88) 物理按压反馈, 合入社区 PR #508 在 Responses 终态事件后及时结束下游 SSE 流, 并将 README 贡献者时间轴升级为五段式大字号横向滑动画卷及自动同步实时 Star 推球图 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
@@ -308,12 +308,16 @@ antigravity-context-viewer/
 ## 冲向 5,000 ★ 山顶 · 真诚求一颗你的 Star
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer">
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="../assets/star-climb-5000-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="../assets/star-climb-5000-light.svg" />
-      <img src="../assets/star-climb-5000-dark.svg" width="960" alt="西西弗斯推发光星辰巨石登顶 5,000 Star 山峰 — 点击前往 GitHub 点亮 Star" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-light.svg" />
+      <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" width="960" alt="西西弗斯推发光星辰巨石登顶 5,000 Star 山峰 — 点击前往 GitHub 点亮 Star" />
     </picture>
+  </a>
+  <br />
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
+    <img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;logo=github&amp;label=Live%20Stars&amp;color=f59e0b" alt="Live GitHub Stars" />
   </a>
 </p>
 

@@ -1,52 +1,64 @@
-# v1.1.12
+# v1.1.13
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.12_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.12_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.12_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.12.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.13_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.13_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.13_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.13.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复顶部额度条偶发不显示 (#507)**. 新增 O(1) 自愈函数 `ensureTopbarUsageStripMounted()`, 接入 `flushHostDomMutationCheck()` 快慢双路径、`syncRadialOrbVisibility()` 全页隔离切换、`onWindowResize`、`tick()` 周期巡检与 `renderQuotaBoard()` 异步额度回调, 并在 `hostDomObserver` 中忽略本插件自有节点单向插入以防观察器风暴.
-- **加固会话顶栏锚点可见性过滤与容器级兜底**. 在 `findMainSessionHeaderCapsuleAnchor()` 中新增 `isTopbarAnchorNodeVisible()`, 过滤隐藏或祖先 `display: none` 的旧会话顶栏与缓存锚点, 支持 `pane-titlebar-toolbar` 按钮延迟水合时的容器安全兜底挂载, 并在原生按钮就绪后自动校正回按钮左侧, 同时覆盖 5 槽位胶囊与经典顶栏两种样式.
-- **合入社区 PR #506 (关联 #503 / #504)**: 在 `syncDockedPanelsAttribute()` 中计入 `compactFullOverlayOpen` 停靠态并在 `closeCompactFullPanelOverlay()` 清理残留属性, 修复精简模式下打开完整工作台被误压成 416px 窄条的问题, 并补充基于真实构建产物 `lib/meter-renderer.js` 的四视角与精简工作台 Chromium E2E 回归测试.
-- **新增顶部额度条六场景真浏览器自愈回归测试**. 新增 `tests/meter-issue507-topbar-quota-selfheal.test.js` 并注册到 `scripts/run-tests.js`, 覆盖冷启动延迟顶栏水合、React 工具栏原地重建、隐藏旧顶栏缓存迁移、独立全页进出恢复、经典顶栏自愈与异步额度快照刷新.
+- **恢复顶栏精简/完整切换键正圆悬浮圈、胶囊提示与物理按压反馈**. 将 `#ag-overview-mode-toggle-btn` 统一为 `28x28` 正圆 (`border-radius: 9999px`), 常态透明无常驻蓝底, 悬浮态呈现与右侧原生按钮一致的中性深浅圆底圈, 点按通过 `:active` 与 `[data-pressing="true"]` 双路径呈现 `scale(0.88)` 下沉与加深反馈, 并补齐顶层居中圆角深碳胶囊提示 (`#ag-overview-mode-toggle-tooltip`) 与 `.panel-mode-switch-btn` / `.ag-ctb-full` / `.ag-cp-hdr-switch-btn` 的物理按压反馈.
+- **合入社区 PR #508 (Responses 终态事件及时收尾下游 SSE)**. 在 `lib/custom-generation.js` 中对 `m.protocol === 'responses'` 协议分支处理完 `response.completed` 与 `response.incomplete` 输出及 usage 后立即跳出上游 SSE 等待循环, 避免上游保持连接导致请求尾段卡顿, 同时保留外层 `finally` 资源清理与 Chat Completions 尾部 usage 读取行为.
+- **README 贡献者时间轴升级为五段式大字号横向滑动画卷**. 新增 `docs/assets/contributors-timeline-s1` 至 `s5` 深浅双色 `920x500` 分段长卷与单行五列防压缩横向滚动表, 在 GitHub 890px 正文宽度下维持 44px 头像与大字号清晰排版, 收录全部 43 位外部贡献者与 101 笔已采纳 PR.
+- **README 5,000 Star 推球攀登图接入自动实时同步**. 新增 `scripts/generate-star-climb-svg.mjs` 动态几何生成器与 `.github/workflows/sync-star-climb-svg.yml` 定时及 `watch: started` 同步工作流, 将实时 Star 数值、进度百分比、剩余差额与推球位置发布至独立 `live-assets` 分支并在三份 README 挂载动态徽章.
 
 ### 致谢
 
-- 感谢 @1051784102 反馈顶部额度条偶发不显示问题 (#507), 感谢 @Leon40818 贡献社区 PR #506.
+- 感谢 @buyaoqifiyiyi 贡献社区 PR #508, 以及所有在 101 笔已采纳 PR 中参与共建的外部贡献者.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1112-en">
+<details id="v1113-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.12_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.12_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.12_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.12.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.13_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.13_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.13_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.13.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Fixed Intermittent Missing Topbar Quota Strip (#507)**. Added an O(1) self-healing helper `ensureTopbarUsageStripMounted()` wired into both fast and slow paths of `flushHostDomMutationCheck()`, standalone fullpage toggles in `syncRadialOrbVisibility()`, `onWindowResize`, `tick()` periodic sweeps, and async quota updates in `renderQuotaBoard()`, while ignoring plugin-owned pure insertions in `hostDomObserver` to prevent observer loops.
-- **Hardened Header Anchor Visibility Filtering & Container Fallback**. Added `isTopbarAnchorNodeVisible()` in `findMainSessionHeaderCapsuleAnchor()` to skip cached or DOM-retained hidden headers (`display: none` ancestors or 0x0 boxes), added a safe `pane-titlebar-toolbar` container fallback when native action buttons hydrate late, and aligned both the 5-slot morph capsule and classic numeric strip.
-- **Merged Community PR #506 (Related to #503 / #504)**. Preserved `data-panel-docked="true"` in `syncDockedPanelsAttribute()` while `compactFullOverlayOpen` is active and cleaned up dock attributes in `closeCompactFullPanelOverlay()`, fixing the 416px narrow-strip regression when opening Full Workbench from Compact Mode, alongside built-renderer Chromium E2E tests.
-- **Added 6-Scenario Real-Browser Topbar Self-Heal E2E Gate**. Added `tests/meter-issue507-topbar-quota-selfheal.test.js` and registered it in `scripts/run-tests.js`, covering delayed header hydration, React toolbar replacement, hidden-header cache migration, standalone fullpage exit restoration, classic strip self-healing, and async quota snapshot refreshes.
+- **Restored Topbar Compact/Full Toggle Circular Hover Ring, Pill Tooltip & Physical Press Feedback**. Standardized `#ag-overview-mode-toggle-btn` to a `28x28` circle (`border-radius: 9999px`) with a transparent resting background, neutral light/dark hover ring matching native topbar buttons, dual `:active` + `[data-pressing="true"]` `scale(0.88)` press depression, and a body-mounted pill tooltip (`#ag-overview-mode-toggle-tooltip`), alongside matching press feedback on `.panel-mode-switch-btn`, `.ag-ctb-full`, and `.ag-cp-hdr-switch-btn`.
+- **Merged Community PR #508 (Finish Responses SSE Streams on Terminal Events)**. Updated `lib/custom-generation.js` so `m.protocol === 'responses'` exits the upstream SSE loop immediately after handling `response.completed` / `response.incomplete` outputs and usage instead of waiting for upstream EOF, preserving `finally` cleanup and Chat Completions trailing usage reads.
+- **Upgraded README Contributors Timeline to a 5-Segment Large-Font Horizontal Scroll Strip**. Generated 5 dark/light `920x500` timeline panels (`contributors-timeline-s1`..`s5`) inside a 5-column non-shrinking horizontal table in README files, covering all 43 external contributors and 101 merged PRs with 44px avatars and crisp readable labels at GitHub's 890px column width.
+- **Wired Auto-Synced Live GitHub Star Climb SVGs**. Added `scripts/generate-star-climb-svg.mjs` and `.github/workflows/sync-star-climb-svg.yml` (`watch: started`, 30-minute schedule, and manual dispatch) publishing live star counts, completion percentages, remaining stars, and uphill boulder coordinates to the orphan `live-assets` branch with a live star badge in README files.
 
 ### Credits
 
-- Thanks to @1051784102 for reporting #507 and @Leon40818 for contributing PR #506.
+- Thanks to @buyaoqifiyiyi for contributing PR #508, and to all 43 external contributors across 101 merged PRs.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.13 - 2026-12-24
+
+### 简体中文
+- 恢复顶栏精简/完整切换键 (`#ag-overview-mode-toggle-btn`) `28x28` 正圆中性悬浮底圈、原生深碳圆角胶囊提示与 `scale(0.88)` 物理按压下沉反馈, 并同步补齐 `.panel-mode-switch-btn`、`.ag-ctb-full` 与 `.ag-cp-hdr-switch-btn` 的按压态交互.
+- 合入社区 PR #508 (`@buyaoqifiyiyi`): 在 `lib/custom-generation.js` 中对 `responses` 协议收到 `response.completed` / `response.incomplete` 终态事件并产出末帧后及时结束下游 SSE, 避免上游保活拖尾并保留 Chat Completions 尾部 usage 读取.
+- 将三份 README 贡献者时间轴升级为 5 段 `920x500` 大字号横向滑动画卷（覆盖 43 位外部贡献者与 101 笔已采纳 PR）, 并为 5,000 Star 推球攀登图接入 `generate-star-climb-svg.mjs`、`sync-star-climb-svg.yml` 与独立 `live-assets` 分支实时同步.
+
+### English
+- Restored the `28x28` circular neutral hover ring, body-mounted dark pill tooltip, and `scale(0.88)` physical press depression on `#ag-overview-mode-toggle-btn`, along with matching press feedback across `.panel-mode-switch-btn`, `.ag-ctb-full`, and `.ag-cp-hdr-switch-btn`.
+- Merged community PR #508 (`@buyaoqifiyiyi`): ended downstream SSE streams immediately after `response.completed` / `response.incomplete` terminal events for the `responses` protocol in `lib/custom-generation.js` while preserving cleanup and Chat Completions trailing usage reads.
+- Upgraded README contributors timelines to a 5-segment `920x500` large-font horizontal scroll strip (43 external contributors, 101 merged PRs) and wired live GitHub Star climb SVG sync via `generate-star-climb-svg.mjs`, `sync-star-climb-svg.yml`, and the orphan `live-assets` branch.
 
 ## v1.1.12 - 2026-12-24
 

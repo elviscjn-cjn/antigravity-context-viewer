@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.12 (2026-12-24)</b> · Fixes intermittent missing topbar quota strips (#507) with O(1) self-healing across delayed header hydration, React toolbar rebuilds, hidden cached headers, fullpage exits, and async quota snapshots, and merges community PR #506 preserving full-width docked layout for compact-mode Full Workbench · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.13 (2026-12-24)</b> · Restores circular neutral hover ring, native pill tooltip, and physical scale(0.88) press feedback on topbar Compact/Full mode toggles, merges community PR #508 finishing Responses SSE streams on terminal events, upgrades README contributors timeline to a 5-segment large-font horizontal scroll strip, and wires auto-synced live GitHub Star climb SVGs · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
@@ -308,12 +308,16 @@ antigravity-context-viewer/
 ## Push to the 5,000 ★ Summit
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer">
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/star-climb-5000-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/assets/star-climb-5000-light.svg" />
-      <img src="docs/assets/star-climb-5000-dark.svg" width="960" alt="Help Push Antigravity Context Viewer Over the 5,000 Star Summit — click to star on GitHub" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-light.svg" />
+      <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" width="960" alt="Help Push Antigravity Context Viewer Over the 5,000 Star Summit — click to star on GitHub" />
     </picture>
+  </a>
+  <br />
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
+    <img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;logo=github&amp;label=Live%20Stars&amp;color=f59e0b" alt="Live GitHub Stars" />
   </a>
 </p>
 
