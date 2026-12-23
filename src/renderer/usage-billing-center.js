@@ -973,7 +973,7 @@ function createUsageBillingCenter(deps) {
       c.pg.hover = i;
       if (immediate) paint(false);
       else schedulePaint();
-      hooks.hover?.(i, clientX, hostWidth);
+      hooks.hover?.(i, clientX, hostWidth, immediate);
     }
     c.onpointerenter = () => { cachedRect = null; };
     c.onpointermove = e => {
@@ -1272,6 +1272,7 @@ function createUsageBillingCenter(deps) {
     let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
     let activeQuotaLedger = null, activeAutoStart = null, activeIsLive = false, activeScope = '';
     let paints = [];
+    let lineChartPaints = { tools: null, messages: null };
     let lastRenderedHtml = '', lastRenderSig = '', scrollRestoreRaf = 0;
     const prefOptimistic = new Map();
 
@@ -2087,19 +2088,64 @@ function createUsageBillingCenter(deps) {
         if (!c) return null;
         const tip = c.parentElement.querySelector('.tip');
         let cachedTipW = 0;
-        return drawLines(c, { days: d.days, keys: d.keys, values: d.values, hidden }, {
-          hover: (i, x, hostW) => {
-            setHovering(i >= 0);
-            if (i < 0) { tip.hidden = true; return; }
-            tip.hidden = false;
+        let tipRaf = 0;
+        let pendingTip = null;
+        let lastTipSig = '';
+        let lastTipTransform = '';
+        const applyTipFrame = (i, x, hostW) => {
+          if (!tip || !c.isConnected) return;
+          if (i < 0) {
+            if (!tip.hidden) tip.hidden = true;
+            lastTipSig = '';
+            return;
+          }
+          const hiddenSig = hidden.size ? [...hidden].sort().join(',') : '';
+          const tipSig = `${i}|${hiddenSig}`;
+          if (tipSig !== lastTipSig) {
+            lastTipSig = tipSig;
             tip.innerHTML = `<div style="margin-bottom:4px">${esc(monthDay(d.days[i]))}</div>` + d.keys.map((k, j) => hidden.has(k) ? '' :
               `<div class="row"><span><i style="background:${colors[j % colors.length]}"></i>${esc(labelOf(k))}</span><span>${amount(d.values.get(k)[i])}</span></div>`).join('');
-            if (!cachedTipW) cachedTipW = tip.offsetWidth || 168;
-            const cw = hostW || c.clientWidth || 320;
-            const left = Math.max(0, x + 14 + cachedTipW > cw ? x - 14 - cachedTipW : x + 14);
-            tip.style.transform = `translate3d(${Math.round(left)}px,4px,0)`;
+          }
+          if (tip.hidden) tip.hidden = false;
+          if (!cachedTipW) cachedTipW = tip.offsetWidth || 168;
+          const cw = hostW || c.clientWidth || 320;
+          const left = Math.max(0, x + 14 + cachedTipW > cw ? x - 14 - cachedTipW : x + 14);
+          const nextTransform = `translate3d(${Math.round(left)}px,4px,0)`;
+          if (nextTransform !== lastTipTransform) {
+            lastTipTransform = nextTransform;
+            tip.style.transform = nextTransform;
+          }
+        };
+        const paint = drawLines(c, { days: d.days, keys: d.keys, values: d.values, hidden }, {
+          hover: (i, x, hostW, immediate = false) => {
+            setHovering(i >= 0);
+            // 首次移入展示浮标或键盘操作当帧立即呈现；持续扫过图表时走 rAF 单帧节流合并与签名去重
+            if (immediate || (i >= 0 && tip && tip.hidden)) {
+              rafCancel(tipRaf);
+              tipRaf = 0;
+              pendingTip = null;
+              applyTipFrame(i, x, hostW);
+              return;
+            }
+            pendingTip = { i, x, hostW };
+            if (tipRaf) return;
+            tipRaf = rafSchedule(() => {
+              tipRaf = 0;
+              const job = pendingTip;
+              pendingTip = null;
+              if (job) applyTipFrame(job.i, job.x, job.hostW);
+            });
           }
         });
+        const origCancel = paint.cancel;
+        paint.cancel = () => {
+          rafCancel(tipRaf);
+          tipRaf = 0;
+          pendingTip = null;
+          origCancel?.();
+        };
+        lineChartPaints[kind] = paint;
+        return paint;
       };
       return { html, mountFn };
     }
@@ -2113,34 +2159,68 @@ function createUsageBillingCenter(deps) {
       const attachUbGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
         || globalThis?.attachMagneticSegmentedGlider
         || null;
+      const isReduced = reduced();
+      const entries = [];
+      // 批处理先读后写，避免循环内读写交错引发多次强制同步回流
       root.querySelectorAll('.seg').forEach(segEl => {
         if (attachUbGlider) attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
         const thumb = segEl.querySelector('.ub-seg-thumb');
         const on = segEl.querySelector('button[aria-pressed=true]');
         if (!thumb) return;
-        if (!on || !on.offsetWidth) { thumb.style.opacity = on ? '' : '0'; return; }
-        const x = on.offsetLeft, w = on.offsetWidth;
-        const old = prev?.get(segEl.dataset.seg);
-        if (!old || reduced()) {
+        const w = on ? on.offsetWidth : 0;
+        const x = on ? on.offsetLeft : 0;
+        entries.push({ segEl, thumb, on, x, w, old: prev?.get(segEl.dataset.seg) || null });
+      });
+      const toAnimate = [];
+      for (const item of entries) {
+        const { thumb, on, x, w, old } = item;
+        if (!on || !w) {
+          thumb.style.opacity = on ? '' : '0';
+          continue;
+        }
+        if (!old || isReduced || (old.x === x && old.w === w)) {
           thumb.style.transition = 'none';
           thumb.style.transform = `translate3d(${x}px,0,0)`;
           thumb.style.width = w + 'px';
-          thumb.getBoundingClientRect();
-          thumb.style.transition = '';
+          thumb.dataset.x = x;
+          thumb.dataset.w = w;
+          toAnimate.push({ thumb, x, w, snapOnly: true });
         } else {
-          if (old.x !== x || old.w !== w) {
-            thumb.style.transition = 'none';
-            thumb.style.transform = `translate3d(${old.x}px,0,0)`;
-            thumb.style.width = old.w + 'px';
-            thumb.getBoundingClientRect();
-            thumb.style.transition = '';
-          }
-          thumb.style.transform = `translate3d(${x}px,0,0)`;
-          thumb.style.width = w + 'px';
+          thumb.style.transition = 'none';
+          thumb.style.transform = `translate3d(${old.x}px,0,0)`;
+          thumb.style.width = old.w + 'px';
+          toAnimate.push({ thumb, x, w, snapOnly: false });
         }
+      }
+      if (toAnimate.length > 0) {
+        // 全批次仅触发一次回流冲刷过渡起点
+        toAnimate[0].thumb.getBoundingClientRect();
+        for (const item of toAnimate) {
+          item.thumb.style.transition = '';
+          if (!item.snapOnly) {
+            item.thumb.style.transform = `translate3d(${item.x}px,0,0)`;
+            item.thumb.style.width = item.w + 'px';
+            item.thumb.dataset.x = item.x;
+            item.thumb.dataset.w = item.w;
+          }
+        }
+      }
+    }
+
+    function applySegOptimisticInPlace(clickedBtn) {
+      const segEl = clickedBtn?.closest?.('.seg');
+      if (!segEl) return;
+      segEl.querySelectorAll('button[aria-pressed]').forEach(btn => {
+        btn.setAttribute('aria-pressed', btn === clickedBtn ? 'true' : 'false');
+      });
+      const thumb = segEl.querySelector('.ub-seg-thumb');
+      if (thumb && clickedBtn.offsetWidth) {
+        const x = clickedBtn.offsetLeft, w = clickedBtn.offsetWidth;
+        thumb.style.transform = `translate3d(${x}px,0,0)`;
+        thumb.style.width = w + 'px';
         thumb.dataset.x = x;
         thumb.dataset.w = w;
-      });
+      }
     }
     function closeMenus(except) {
       root.querySelectorAll('.dd[data-open]').forEach(el => {
@@ -2235,6 +2315,8 @@ function createUsageBillingCenter(deps) {
         s.moreFive ? '1' : '0',
         s.moreWeek ? '1' : '0',
         s.expandedChat || '',
+        resolvePrefChecked('low') ? '1' : '0',
+        resolvePrefChecked('full') ? '1' : '0',
         [...s.hidden].sort().join(','),
         [...s.toolHidden].sort().join(','),
         [...s.msgHidden].sort().join(','),
@@ -2253,6 +2335,8 @@ function createUsageBillingCenter(deps) {
       s.open = null;
       s.hovering = false;
       paints.forEach(p => p?.cancel?.());
+      lineChartPaints.tools = null;
+      lineChartPaints.messages = null;
       lastRenderedHtml = nextHtml;
       lastRenderSig = renderSig;
       root.innerHTML = nextHtml;
@@ -2413,14 +2497,30 @@ function createUsageBillingCenter(deps) {
         return triggerRefresh(el);
       }
       let slide = 0;
+      if (k === 'toolKey' || k === 'msgKey') {
+        const isTools = k === 'toolKey';
+        const set = isTools ? s.toolHidden : s.msgHidden;
+        if (!set.delete(v)) set.add(v);
+        // 原地增量翻转折线图筛选芯片激活态并只重绘对应 Canvas，零全页 innerHTML 重建
+        el.setAttribute('aria-pressed', String(!set.has(v)));
+        const targetPaint = isTools ? lineChartPaints.tools : lineChartPaints.messages;
+        if (typeof targetPaint === 'function') {
+          lastRenderSig = '';
+          targetPaint(false);
+          return;
+        }
+        render();
+        return;
+      }
+      if (el.closest?.('.seg')) {
+        // 当帧立即在目标分段按钮上应用激活态并移动滑块
+        applySegOptimisticInPlace(el);
+      }
       if (k === 'span') { s.span = Number(v); s.page = 0; }
       else if (k === 'prev') { s.page++; slide = -1; }
       else if (k === 'forward') { s.page = Math.max(0, s.page - 1); slide = 1; }
       else if (k === 'toolSpan' || k === 'msgSpan') s[k] = Number(v);
-      else if (k === 'toolKey' || k === 'msgKey') {
-        const set = k === 'toolKey' ? s.toolHidden : s.msgHidden;
-        if (!set.delete(v)) set.add(v);
-      } else if (v) s[k] = v;
+      else if (v) s[k] = v;
       else s[k] = !s[k];
       render({ slide, tabChanged: k === 'tab' });
     });
