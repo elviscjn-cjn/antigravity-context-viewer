@@ -559,6 +559,13 @@
         transform: translateZ(0);
         shape-rendering: geometricPrecision;
       }
+      /* 全窗口动态背景激活期取消虚拟滚动行内部冗余 GPU 层提升，避免与外层透明侧栏滚动叠加产生残影 */
+      html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sb-status-icon,
+      html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sb-status-icon .ag-status-pill-svg {
+        transform: none;
+        backface-visibility: visible;
+        isolation: auto;
+      }
       .ag-sb-status-spacer {
         display: inline-block;
         width: 14px;
@@ -1560,9 +1567,19 @@
         }
       }
 
+      const allExistingIcons = typeof row.querySelectorAll === 'function'
+        ? Array.from(row.querySelectorAll(`[${ICON_ATTR}]`) || [])
+        : [];
       const existingIcon = (cached?.el && cached.el.isConnected !== false && (typeof row.contains !== 'function' || row.contains(cached.el)))
         ? cached.el
-        : (row.querySelector?.(`[${ICON_ATTR}]`) || null);
+        : (allExistingIcons[0] || row.querySelector?.(`[${ICON_ATTR}]`) || null);
+      if (allExistingIcons.length > 1) {
+        for (const dup of allExistingIcons) {
+          if (dup && dup !== existingIcon) {
+            try { dup.remove(); } catch { }
+          }
+        }
+      }
 
       if (prevSig === sig && ((mode === 'none' && !existingIcon) || (mode !== 'none' && existingIcon))) {
         if (existingIcon) rowIconCache.set(row, { el: existingIcon, kind: existingIcon.getAttribute?.(ICON_ATTR) || '' });

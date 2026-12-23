@@ -967,7 +967,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
         overrides: !savedSettings?.cloudCodeContextProxyEnabled ? {} : hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
         autoRebind: savedSettings?.cloudCodeContextAutoRebind === true,
         syncLs: true,
-        rpcOptions: { connectOptions: { useSidecarEnv: true } },
+        rpcOptions: { connectOptions: { useSidecarEnv: true }, yieldToHostFixedProxy: true },
         ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
         isCancelled: () => {
           if (shuttingDown) return true;
@@ -1002,7 +1002,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     if ((isTestMode && options.enableCloudCodeEnsureForTest !== true) || shuttingDown) return;
     if (!shouldKeepCloudCodeProxyBound()) return;
     if (typeof cloudCodeProxy.ensureLanguageServerBound === 'function') {
-      void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true } }).catch(() => {});
+      void cloudCodeProxy.ensureLanguageServerBound({ connectOptions: { useSidecarEnv: true }, yieldToHostFixedProxy: true }).catch(() => {});
     }
   };
 
