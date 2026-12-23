@@ -52380,18 +52380,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (savingInlineMediaMode || !['collapsed', 'expanded', 'off'].includes(value)) return;
           savingInlineMediaMode = true;
           syncHostSettingsUi();
-          void saveSettingsPayloadBridge({ inlineMediaMode: value }).then(result => {
+          return saveSettingsPayloadBridge({ inlineMediaMode: value }).then(result => {
             if (!result?.ok) {
               showNativeSettingsToast(t('prefs.saveError', { reason: result?.error || t('msg.unknownErr') }));
-              return;
+              return { ok: false, error: result?.error };
             }
             inlineMediaMode = value;
             mediaLightboxCtrl?.setConfig({ mode: value });
+            return result;
           }).finally(() => {
             savingInlineMediaMode = false;
             syncHostSettingsUi();
           });
-          return;
         }
         if (key === 'sidebarContextMenuMode') { setSidebarContextMenuMode(value, { persist: true }); return; }
         if (key === 'shareButtonPosition') { setShareButtonPosition(value, { persist: true }); return; }

@@ -3341,6 +3341,7 @@
           return;
         }
         const relevant = [];
+        let hasRemoval = false;
         for (let i = 0; i < records.length; i++) {
           const rec = records[i];
           const target = rec && rec.target;
@@ -3360,12 +3361,13 @@
               }
             }
           }
-          if (!keep && rec.removedNodes && rec.removedNodes.length) {
+          if (rec.removedNodes && rec.removedNodes.length) {
             if (galleries.size > 0 || toolbars.size > 0 || Boolean(previewOwner(target))) {
               for (let j = 0; j < rec.removedNodes.length; j++) {
                 const rem = rec.removedNodes[j];
                 if (rem && rem.nodeType === 1 && !isPluginOwnPanelNode(rem)) {
                   keep = true;
+                  hasRemoval = true;
                   break;
                 }
               }
@@ -3374,13 +3376,19 @@
           if (keep) relevant.push(rec);
         }
         if (!relevant.length) return;
-        if (typeof requestAnimationFrame === 'function') {
+        if (!hasRemoval && typeof requestAnimationFrame === 'function') {
           for (let i = 0; i < relevant.length; i++) pendingMutationRecords.push(relevant[i]);
           if (mutationScanRaf == null) {
             mutationScanRaf = requestAnimationFrame(flushPendingMutations);
           }
         } else {
-          scan(relevant);
+          if (mutationScanRaf != null) {
+            if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(mutationScanRaf); } catch { } }
+            mutationScanRaf = null;
+          }
+          const batch = pendingMutationRecords.length ? pendingMutationRecords.concat(relevant) : relevant;
+          pendingMutationRecords = [];
+          scan(batch);
         }
       });
       observer.observe(document.body, {

@@ -255,15 +255,8 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
       const allCountAfterClear = wheel.querySelectorAll('.sa-lw-item').length;
       const emptyHiddenAfterClear = emptyEl.hidden && getComputedStyle(emptyEl).display === 'none';
 
-      // 4) 测试点击非中心行 -> 平滑吸附居中（暂不收回）；再点正中心行 -> 立即切换语言并丝滑收回恢复切号卡片！
+      // 4) 测试点击非中心行 -> 单击一步即刻确认切换语言并丝滑收回恢复切号卡片（消灭两步点击 ~0.5s 延迟）！
       const deItem = [...wheel.querySelectorAll('.sa-lw-item')].find((b) => b.getAttribute('data-lang-code') === 'de');
-      const langBeforeFirstClick = window.__AGContextMeter.getPanelLanguage();
-      deItem.click();
-      await tick(260);
-      const focusedAfterFirstClick = wheel.querySelector('#ag-sa-lw-pill')?.getAttribute('data-focused-lang');
-      const stillOpenAfterFocusClick = !wheel.hidden;
-      const langStillUnchangedOnFocusClick = window.__AGContextMeter.getPanelLanguage() === langBeforeFirstClick;
-      // 再次点击正中心已聚焦行立即切换并丝滑收回
       deItem.click();
       await tick(220);
       const langAfterConfirmClick = window.__AGContextMeter.getPanelLanguage();
@@ -400,9 +393,6 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
         emptyShownWhenNoMatch,
         allCountAfterClear,
         emptyHiddenAfterClear,
-        focusedAfterFirstClick,
-        stillOpenAfterFocusClick,
-        langStillUnchangedOnFocusClick,
         langAfterConfirmClick,
         wheelRetractedAfterConfirm,
         popoverKeptOpenAfterConfirm,
@@ -466,10 +456,7 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
     assert.equal(result.emptyShownWhenNoMatch, true, '无搜索命中时应展示空状态提示');
     assert.equal(result.allCountAfterClear, 21, '清空搜索词应恢复全部 21 国语言');
     assert.equal(result.emptyHiddenAfterClear, true, '恢复语言列表后空状态提示须 100% 隐藏');
-    assert.equal(result.focusedAfterFirstClick, 'de', '点击非中心行应吸附聚焦至 Deutsch');
-    assert.equal(result.stillOpenAfterFocusClick, true, '首次点击非中心行仅聚焦居中，不直接收回');
-    assert.equal(result.langStillUnchangedOnFocusClick, true, '首次点击非中心行尚未立即切换语言');
-    assert.equal(result.langAfterConfirmClick, 'de', '再次点击正中心已聚焦行应立即切换为 Deutsch');
+    assert.equal(result.langAfterConfirmClick, 'de', '单击任意语言行（含非中心行）应一步即刻切换为 Deutsch');
     assert.equal(result.wheelRetractedAfterConfirm, true, '选好语言后滚屏应丝滑收回');
     assert.equal(result.popoverKeptOpenAfterConfirm, true, '选好收回滚屏后应恢复展示快捷切号卡片');
     assert.equal(result.afterConfirmPreviewDisplay, 'none', '切换为 Deutsch 收回后切号菜单语言行右侧预览区须继续保持隐藏（不挂国旗）');

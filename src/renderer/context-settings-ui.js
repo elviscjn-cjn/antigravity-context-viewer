@@ -10085,7 +10085,10 @@ svg[hidden] {
       if (nsSegOptMap && segKey && nsSegOptMap.has(segKey)) {
         var segOpt = nsSegOptMap.get(segKey);
         var segFb = swFbMap[segKey] || null;
-        if (segFb && segFb.tone === 'error') {
+        if (segKey === 'inlineMediaMode' && settings.savingInlineMediaMode === true && segOpt) {
+          segOpt.sawSaving = true;
+        }
+        if ((segFb && segFb.tone === 'error') || (segOpt && segOpt.sawSaving && settings.savingInlineMediaMode === false)) {
           nsSegOptMap.delete(segKey);
         } else if (segOpt && Date.now() < segOpt.untilMs) {
           if (curVal === segOpt.value) {

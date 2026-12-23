@@ -3057,7 +3057,7 @@ try {
     const isPluginOwnedStyleNode = (node) => {
       if (!node || typeof node !== 'object') return false;
       const elNode = node.nodeType === 3 ? node.parentElement : node;
-      if (!elNode) return false;
+      if (!elNode || elNode === document.documentElement || elNode === document.body || elNode === document.head) return false;
       const id = String(elNode.id || '');
       if (id.startsWith('ag-') || id.startsWith('acv-')) return true;
       if (elNode.hasAttribute?.('data-ag-ws-owned') || elNode.hasAttribute?.('data-ag-theme-tri-switch')) return true;

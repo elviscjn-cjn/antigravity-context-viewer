@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.2 (2026-12-23)</b> · Fix left-sidebar Panel Rescue icon-to-label gap misalignment (#471); Unify flex-start alignment, compact 6-14px spacing and native nav icon alignment; Sync dark/light label color immediately on theme switch · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.3 (2026-12-23)</b> · Sub-frame language switch (~14ms) with one-click 3D flag wheel confirmation, optimistic UI toggles, and coalesced async main-process storage; Built-in full-repo GitHub Issues &amp; PRs Community Hub with native host theme alignment, speed-tunable danmaku, and GFM image/GIF threads; Global scroll-anchor preservation and Antigravity 2.43.0 compatibility · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
