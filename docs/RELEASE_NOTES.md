@@ -1,54 +1,64 @@
-# v1.1.7
+# v1.1.8
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.7_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.7_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.7_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.7.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.8_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.8_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.8_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.8.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复冷启动 CloudCode 双反代抢绑打断首屏鉴权跳回登录页的问题**. 在 `lib/meter-main.js` 的 `maybeStartMainCloudCodeProxyBootRestore` 中, 当 `mainCustomModelsLsAttachedEndpoint` 已静态挂载时仅通过 `applyConfig({ syncLs: false, skipProbe: true })` 内存同步上下文扩容规则, 绝不发起冗余 `SetCloudCodeURL` RPC 打断首屏 `get_auth_status`; 同步在 `lib/cloudcode-proxy.js`、`sidecars/panel/main.mjs` 与 `lib/live-host.js` 中增加宿主 `--cloud_code_endpoint http://127.0.0.1:<port>` 静态反代礼让检测, 并在 `lib/meter-accounts.js` 的 `setUnifiedSessionFlag(true)` 中于 `~/.gemini/antigravity` 已存在时同步双写桌面 Hub 槽位标志.
-- **根治全窗口动态光学背景激活期间滚动左侧会话列表导致的已置顶会话重影问题 (#500)**. 在 `src/renderer/dynamic-bg.js` 中将左侧栏 `[data-ag-dynbg-chrome="sidebar"]` 的全窗口毛玻璃背板抽离至独立 `::before` (`z-index: -1`) 伪元素并改为 `opacity` 过渡, 使虚拟滚动列表彻底脱离父级 `backdrop-filter` RenderPass 嵌套; 同时保护吸顶分组头 (含「已置顶」与底部吸顶架) 保留高遮蔽度底色不透字、在全窗口沉浸期屏蔽滚动容器额外 `mask-image` 遮罩通道, 并清理 `src/renderer/sidebar-quick-pin.js` 与 `src/renderer/sidebar-status.js` 静止态冗余 GPU 合成层与重复状态节点.
-- **合入社区 PR #502 修复输入草稿跨项目与首轮发送幽灵恢复条问题 (Closes #501)**. 移除 `src/renderer/main.js` 失效的粘性项目缓存与不存在的 `state.scan.*` 回退, 在 `src/renderer/composer-drafts.js` 建立首页选择器 DOM -> 实时 TanStack Router (`pendingBuiltLocation` / `section` / `memory`) -> `location.search` 的权威项目作用域解析与跨帧过渡闸门, 封堵 Turn-1 异步清空回写、补齐白名单发送按钮与 `Alt+Enter`、`inFlightNewChatSend` 确认窗、15 秒首轮对齐及同编辑器跨项目草稿与附件迁移.
-- **补齐自动化单测与真 Chromium E2E 回归验证矩阵**. 新增 `tests/meter-v117-boot-anti-hijack-and-unified-flag.test.js`、`tests/meter-issue500-sidebar-pinned-scroll-ghost.test.js` 及 `tests/meter-composer-drafts.test.js` L1-L5 全链路回归用例.
+- **合入社区 PR #504 修复首次打开工作台顶部 01 概览卡高度被压缩截断的问题 (Closes #503)**. 将 `computeOverviewRequiredMinH` 宽、中、窄屏默认最小高度提升至 `254 / 258 / 260 px` (含 P 条 `272px`), 完整保持全宽度严格单调不增、`1120px ±16px` 迟滞与用户手动拖拽覆盖. 同步微调 `.t-M` 单元格内边距与 `#fsp-card-overview-kpi .d3` 容器隐藏阈值, 确保 12 格 KPI 主数字、副文案与底部折线首开 0 裁切.
+- **大幅优化完整工作台打开、切换与高频亮暗主题切换性能 (PR #504)**. 按 `(ledgerSig, dataRev)` 缓存 `buildProtoLiveData` 基础对象与 12 张卡共享的 `__fspNormCache` 归一化结果, 切回工作台时热复用已挂载 `#fsp-grid` 并消除重复渲染与宽窄双次布局. 首次打开启用首帧仅同步挂载首屏 3 卡 + 剩余可见卡 `8ms` `rAF` 渐进分帧挂载, 纯几何缩放直通 `resize(w, h)` 跳过全量数据重算并同步更新宿主尺寸防交互回弹. 为卡片 01/02/03/05/06/08/09 建立画布几何与分桶缓存, 将 Card 09 空格子合并为单路径单次 `ctx.fill()`, 在 `refreshThemeOnly` 中对 `< 140ms` 高频连切执行纯 class 写入与尾帧单次 `rAF` 合并重绘, 新增 `resumeVisible()` 在面板重开后精准补齐隐藏期主题、宽度与渐进挂载, 同时修复 `runMenuThemeSceneTransition` 的 watchdog 双次提交护栏.
+- **合入社区 PR #505 实现原生 Sidecar CDP 运行时汉化跨重载、冷启动竞态与内置子框架全链路自愈**. 在 `lib/live-host.js` 单次 CDP 探活中附带回传 `runtimeI18nActive / BuildHash / ConfigSig` (0 额外往返) 并在插件重注后显式标记待补注. 在 `lib/live-i18n.js` 中当全部顶层页面处于 `non_host_page` 未水合态时不再因内置 iframe 命中而误报 `ok: true`. 在 `sidecars/panel/main.mjs` 中将静态 `pageIdsSig` 缓存升级为状态感知同步机, 跟踪页面与内置 `plugin://` 子框架变化、处理 `reinjected` / 空页 / 禁用重置、受限退避重试与 `reloadRequired` 防刷锁, 同时完整保留 `v1.1.7` 冷启动防双反代抢绑护栏.
+- **补齐工作台首开性能与运行时汉化恢复自动化测试矩阵**. 新增 `tests/meter-workbench-overview-and-perf.test.js` 与 `tests/meter-sidecar-runtime-i18n-recovery.test.js`, 并在 `scripts/run-tests.js` 同步注册覆盖全部关键回归路径.
 
 ### 致谢
 
-- 感谢 @TimeseekerKK 详尽反馈并附带截图复现左侧已置顶会话滚动重影问题 (#500).
-- 感谢 @Leon40818 深度排查并贡献输入草稿作用域解析与首轮发送竞态修复 PR (#501, #502).
+- 感谢 @Leon40818 深度排查并贡献工作台 01 概览卡默认高度展开与全链路渲染/主题切换性能优化 PR (#503, #504).
+- 感谢 @ruohaoli63 精准定位并贡献原生 Sidecar CDP 运行时汉化跨重载与冷启动竞态自愈修复 PR (#505).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v117-en">
+<details id="v118-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.7_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.7_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.7_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.7.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.8_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.8_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.8_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.8.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Prevent Cold-Boot Dual CloudCode Proxy Hijack & Sync Unified Session Flag**. Updated `maybeStartMainCloudCodeProxyBootRestore` in `lib/meter-main.js` to sync context overrides in memory via `applyConfig({ syncLs: false, skipProbe: true })` whenever `mainCustomModelsLsAttachedEndpoint` is already attached, avoiding redundant `SetCloudCodeURL` RPCs that cancel initial `get_auth_status` requests and kick users back to `/onboarding`. Added host `--cloud_code_endpoint http://127.0.0.1:<port>` yield detection across `lib/cloudcode-proxy.js`, `sidecars/panel/main.mjs`, and `lib/live-host.js`, and synced `~/.gemini/antigravity/antigravity-unified-session` in `setUnifiedSessionFlag(true)` when the Hub directory exists.
-- **Fix Pinned Sidebar Conversation Title & Timestamp Ghosting During Scroll (#500)**. Decoupled the full-window frosted sidebar backdrop in `src/renderer/dynamic-bg.js` onto an isolated `::before` pseudo-element (`z-index: -1`) with `opacity` transitions so the virtualized conversation scroller is no longer trapped inside an ancestor `backdrop-filter` RenderPass. Preserved high-opacity backing on sticky section headers (`Pinned` and bottom sticky shelves), disabled extra scroll-container `mask-image` compositing passes during full-window dynamic backgrounds, and removed idle GPU layer promotions and duplicate status node edge cases in `src/renderer/sidebar-quick-pin.js` and `src/renderer/sidebar-status.js`.
-- **Merge Community PR #502 for Composer Draft Scope & Turn-1 Send Races (Closes #501)**. Removed stale sticky project caching and invalid `state.scan.*` fallbacks from `src/renderer/main.js`, added authoritative home project scope resolution (DOM selector -> live TanStack Router -> `location.search`) with a cross-frame transition gate, protected Turn-1 async Lexical clears against reverse-flushes, added whitelisted send controls + `Alt+Enter`, 15-second first-turn reconciliation, and mid-draft text + attachment project retarget migration in `src/renderer/composer-drafts.js`.
-- **Expanded Unit & Real Chromium E2E Coverage**. Added `tests/meter-v117-boot-anti-hijack-and-unified-flag.test.js`, `tests/meter-issue500-sidebar-pinned-scroll-ghost.test.js`, and L1-L5 regression suites in `tests/meter-composer-drafts.test.js`.
+- **Expand Full Workbench 01 Overview Card Default Height to Zero Clipping (PR #504, Closes #503)**. Raised `computeOverviewRequiredMinH` defaults to `254 / 258 / 260 px` across wide/medium/narrow viewports (`272px` with P-strip) while preserving strict monotonic non-increasing width scaling, `1120px ±16px` hysteresis, and user manual drag height overrides. Adjusted `.t-M` cell padding and the `#fsp-card-overview-kpi .d3` container threshold so all 12 KPI primary figures, subtitles, and sparklines render with zero clipping on initial open.
+- **Accelerate Full Workbench Opening, Switching & Rapid Light/Dark Theme Flips (PR #504)**. Cached `buildProtoLiveData` base snapshots and shared 12-card `__fspNormCache` normalizations by `(ledgerSig, dataRev)`, reused mounted `#fsp-grid` instances without duplicate layouts, enabled progressive 3-card first-frame mounting with `8ms` `rAF` slices, and decoupled pure geometry resizes to direct `resize(w, h)` without post-click snapback. Added canvas geometry/bucketing caches for Cards 01/02/03/05/06/08/09, batched Card 09 empty cells into a single `ctx.fill()`, coalesced `< 140ms` rapid theme bursts in `refreshThemeOnly` into a single trailing `rAF`, added `resumeVisible()` catch-up for hidden-period theme/layout/deferred-mount races, and added single-commit watchdog mutual exclusion in `runMenuThemeSceneTransition`.
+- **Self-Heal Native Sidecar CDP Runtime Localization Across Reloads, Cold-Boot Races & Builtin Subframes (PR #505)**. Piggybacked `runtimeI18nActive / BuildHash / ConfigSig` onto `inspectPageInjectionState` in `lib/live-host.js` (zero extra CDP round-trips) and marked re-injected pages for immediate localization re-sync. Updated `lib/live-i18n.js` so `allPagesNonHost` never returns `ok: true` prematurely when only a builtin iframe matches during cold boot. Replaced static `pageIdsSig` caching in `sidecars/panel/main.mjs` with live state-aware sync covering reloads, builtin `plugin://` subframes, bounded retry backoff, and `reloadRequired` guards while preserving all `v1.1.7` cold-boot anti-hijack proxy guards.
+- **Expanded Automated Regression Coverage**. Added `tests/meter-workbench-overview-and-perf.test.js` and `tests/meter-sidecar-runtime-i18n-recovery.test.js` (registered in `scripts/run-tests.js`).
 
 ### Credits
 
-- Thanks to @TimeseekerKK for reporting and providing screenshots of the pinned sidebar scroll ghosting bug (#500).
-- Thanks to @Leon40818 for investigating and contributing PR #502 fixing Composer draft scope and Turn-1 send races (#501).
+- Thanks to @Leon40818 for reporting #503 and contributing PR #504 expanding Full Workbench overview height and optimizing opening, resize, and rapid theme switching performance.
+- Thanks to @ruohaoli63 for investigating and contributing PR #505 self-healing native Sidecar CDP runtime localization across reloads, cold-boot races, and builtin subframes.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.8 - 2026-12-23
+
+### 简体中文
+- 合入社区 PR #504 (Closes #503): 将完整工作台顶部 01 概览卡默认最小高度展开至 `254 / 258 / 260 px` 实现 12 格 KPI 与迷你折线 0 裁切, 新增按 `(ledgerSig, dataRev)` 共享的 12 卡数据归一化与画布几何缓存、首帧 3 卡渐进分帧挂载、纯几何 `resize` 直通与防回弹、`resumeVisible()` 隐藏期恢复以及 `< 140ms` 高频亮暗主题连切单次尾帧 `rAF` 合并重绘.
+- 合入社区 PR #505: 在原生 Sidecar 单次 CDP 探活中附带校验运行时汉化存活态与配置签名, 修复顶层页面冷启动 `non_host_page` 被内置 iframe 掩盖的问题, 实现原地刷新、冷启动竞态与内置 `plugin://` 子框架的自动汉化自愈恢复, 同时完整保留 `v1.1.7` 冷启动防双反代抢绑护栏. 感谢 @Leon40818 与 @ruohaoli63 贡献.
+
+### English
+- Merged community PR #504 (Closes #503): expanded Full Workbench 01 Overview KPI card default height to `254 / 258 / 260 px` for zero clipping, added shared `(ledgerSig, dataRev)` 12-card data and canvas geometry caching, progressive 3-card first-frame mounting, pure geometry `resize` bypass with anti-snapback, `resumeVisible()` hidden-period catch-up, and coalesced `< 140ms` rapid light/dark theme burst redraws.
+- Merged community PR #505: piggybacked runtime localization liveness and config signature checks onto single-eval Sidecar CDP probes, prevented builtin iframes from masking `non_host_page` cold-boot pages, and self-healed CDP runtime localization across reloads, cold-boot races, and builtin `plugin://` subframes while preserving all `v1.1.7` cold-boot anti-hijack proxy guards. Thanks to @Leon40818 and @ruohaoli63.
 
 ## v1.1.7 - 2026-12-23
 

@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.7 (2026-12-23)</b> · 修复冷启动双反代抢绑跳回登录页与 Hub 槽位标志同步, 根治全窗口动态背景滚动左侧栏已置顶会话重影 (#500), 并合入 PR #502 (#501) 建立输入草稿权威项目作用域与 Turn-1 发送防回写保护 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.8 (2026-12-23)</b> · 合入 PR #504 (Closes #503) 展开完整工作台首开 01 概览卡默认高度至 0 裁切、新增 12 卡共享数据与画布几何缓存、首屏分帧挂载与高频亮暗切换合并提速, 并合入 PR #505 修复原生 Sidecar CDP 运行时汉化在原地重载、冷启动竞态与内置 <code>plugin://</code> 子框架中的自动自愈恢复 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
