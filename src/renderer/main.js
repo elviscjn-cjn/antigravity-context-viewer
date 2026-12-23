@@ -39662,9 +39662,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let visualExplainError = false;
 
   async function syncVisualExplain(payload = {}) {
-    if (visualExplainBusy) return;
+    if (visualExplainBusy) return { ok: false };
     const write = typeof payload.enabled === 'boolean';
-    if (write && !currentVisualExplain) return;
+    if (write && !currentVisualExplain) return { ok: false };
     visualExplainBusy = true;
     visualExplainError = false;
     visualExplainMessage = write ? 'prefs.saving' : '';
@@ -39680,7 +39680,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         visualExplainMessage = !write ? 'visualExplain.readError'
           : result?.reason === 'rollback_conflict' ? 'visualExplain.conflict' : 'visualExplain.error';
         if (!write || result?.reason === 'rollback_conflict') currentVisualExplain = null;
-        return;
+        return { ok: false };
       }
       const toggled = currentVisualExplain?.enabled !== result.enabled;
       currentVisualExplain = result;
@@ -39690,10 +39690,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else if (result.drift) {
         visualExplainMessage = 'visualExplain.drift';
       }
+      return { ok: true };
     } catch {
       if (!write) currentVisualExplain = null;
       visualExplainError = true;
       visualExplainMessage = write ? 'msg.noHostBridge' : 'visualExplain.readError';
+      return { ok: false };
     } finally {
       // Only a confirmed state can satisfy the settings page cache, including after a manual retry.
       settingsPageFetchedAt.visualExplain = currentVisualExplain ? Date.now() : 0;
@@ -39713,6 +39715,51 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const caps = (typeof getActiveHostTransport === 'function' && getActiveHostTransport()?.capabilities)
       || window.__AGContextMeterHostCapabilities || window.__AGContextMeterLive?.capabilities;
     return caps?.visualExplainEnv === true || (Array.isArray(caps) && caps.includes('visualExplainEnv'));
+  }
+
+  const VISUAL_EXPLAIN_ERR_KEYS = Object.freeze({
+    externally_managed: 'visualExplain.err.externally_managed',
+    pip_missing: 'visualExplain.err.pip_missing',
+    venv_module_missing: 'visualExplain.err.venv_module_missing',
+    embeddable_python: 'visualExplain.err.embeddable_python',
+    permission_denied: 'visualExplain.err.permission_denied',
+    ssl_error: 'visualExplain.err.ssl_error',
+    network_error: 'visualExplain.err.network_error',
+    install_timeout: 'visualExplain.err.install_timeout',
+    untrusted_python: 'visualExplain.err.untrusted_python',
+    managed_venv_untrusted: 'visualExplain.err.managed_venv_untrusted',
+    install_in_progress: 'visualExplain.err.install_in_progress',
+    install_failed: 'visualExplain.err.install_failed'
+  });
+
+  function formatVisualExplainInstallError(result) {
+    const reason = String(result?.reason || '').trim();
+    const errKey = VISUAL_EXPLAIN_ERR_KEYS[reason];
+    const baseText = errKey ? t(errKey) : (reason || result?.error || 'unknown');
+    const detail = typeof result?.errorDetail === 'string' ? result.errorDetail.trim() : '';
+    const fullErr = detail ? `${baseText} (${t('visualExplain.err.detailPrefix', { detail })})` : baseText;
+    return t('visualExplain.installFailed', { err: fullErr });
+  }
+
+  function buildVisualExplainEnvNotice(selected) {
+    if (!selected) return { message: '', tone: 'idle' };
+    if (selected.installStrategy === 'unsupported' || selected.isEmbeddable === true) {
+      return { message: t('visualExplain.installHintEmbeddable'), tone: 'warn' };
+    }
+    const miss = Array.isArray(selected.missingCore) ? selected.missingCore : [];
+    if (miss.length === 0) {
+      return { message: t('visualExplain.depsReady'), tone: 'ok' };
+    }
+    if (selected.installStrategy === 'managed_venv') {
+      return { message: t('visualExplain.installHintManagedVenv'), tone: 'warn' };
+    }
+    if (selected.hasPip === false) {
+      return { message: t('visualExplain.installHintNoPip'), tone: 'warn' };
+    }
+    if (selected.projectLocked === true) {
+      return { message: t('visualExplain.installHintProjectLocked', { name: selected.name || selected.tierLabel || 'venv' }), tone: 'warn' };
+    }
+    return { message: t('visualExplain.depsMissing', { pkgs: miss.join(', ') }), tone: 'warn' };
   }
 
   async function runVisualExplainEnvAction(payload = {}) {
@@ -39737,27 +39784,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (action === 'install') {
         if (result?.envReport?.ok) currentVisualExplainEnv = result.envReport;
         if (result?.ok) {
-          visualExplainEnvMsg = t('visualExplain.installSuccess');
+          visualExplainEnvMsg = result.usedManagedVenv === true
+            ? t('visualExplain.installSuccessManaged')
+            : t('visualExplain.installSuccess');
           visualExplainEnvTone = 'ok';
           if (currentVisualExplain?.enabled) void syncVisualExplain();
         } else {
-          visualExplainEnvMsg = t('visualExplain.installFailed', { err: result?.reason || result?.error || 'unknown' });
+          visualExplainEnvMsg = formatVisualExplainInstallError(result);
           visualExplainEnvTone = 'error';
         }
       } else if (result?.ok) {
         currentVisualExplainEnv = result;
         if (action === 'select' && currentVisualExplain?.enabled) void syncVisualExplain();
-        const miss = Array.isArray(result.selected?.missingCore) ? result.selected.missingCore : [];
-        if (result.selected && miss.length === 0) {
-          visualExplainEnvMsg = t('visualExplain.depsReady');
-          visualExplainEnvTone = 'ok';
-        } else if (result.selected && miss.length > 0) {
-          visualExplainEnvMsg = t('visualExplain.depsMissing', { pkgs: miss.join(', ') });
-          visualExplainEnvTone = 'warn';
-        } else {
-          visualExplainEnvMsg = '';
-          visualExplainEnvTone = 'idle';
-        }
+        const notice = buildVisualExplainEnvNotice(result.selected);
+        visualExplainEnvMsg = notice.message;
+        visualExplainEnvTone = notice.tone;
       }
       return result;
     } catch {
@@ -52035,11 +52076,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'visualExplainEnabled' || key === 'visualExplainMode') {
-          if (!currentVisualExplain || visualExplainBusy) return;
+          if (!currentVisualExplain || visualExplainBusy) return { ok: false };
           const enabled = key === 'visualExplainEnabled' ? value === true : currentVisualExplain.enabled;
           const mode = key === 'visualExplainMode' ? value : currentVisualExplain.mode;
-          if (['lite', 'balanced'].includes(mode)) void syncVisualExplain({ enabled, mode });
-          return;
+          if (['lite', 'balanced'].includes(mode)) return syncVisualExplain({ enabled, mode });
+          return { ok: false };
         }
         if (key === 'visualExplainPythonPath') {
           const nextPath = String(value || '').trim();
@@ -52909,7 +52950,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else if (actionName === 'visualExplainInstallDeps') {
           const sel = currentVisualExplainEnv?.selected;
           const miss = Array.isArray(sel?.missingCore) ? sel.missingCore : [];
-          if (sel?.executable && miss.length > 0) {
+          if (sel && (sel.installStrategy === 'unsupported' || sel.isEmbeddable === true)) {
+            visualExplainEnvMsg = t('visualExplain.installHintEmbeddable');
+            visualExplainEnvTone = 'warn';
+            syncHostSettingsUi();
+          } else if (sel?.executable && miss.length > 0) {
             void runVisualExplainEnvAction({ action: 'install', pythonPath: sel.executable, packages: miss });
           }
         } else if (actionName === 'rehydrateInstallPython') {
