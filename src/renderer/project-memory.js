@@ -678,16 +678,101 @@ function createProjectMemory(deps) {
     const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
     return (now - ts) >= 0 && (now - ts) < 400;
   };
+  const HIGH_FREQ_PLUGIN_ROOT_IDS = new Set([
+    'ag-context-meter',
+    'context-meter-root',
+    'ag-meter-root',
+    'ag-context-meter-panel',
+    'ag-community-lounge-page',
+    'ag-context-insights-page',
+    'ag-profile-home-page',
+    'ag-compact-right-pane-root',
+    'ag-context-meter-radial-host',
+    'ag-context-meter-modal-host',
+    'ag-ns-root'
+  ]);
+  const isHighFreqPluginNode = (node) => {
+    if (!node) return false;
+    let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+    let guard = 0;
+    while (cur && guard < 16) {
+      if (cur.nodeType === 1) {
+        const id = cur.id;
+        if (id && (
+          HIGH_FREQ_PLUGIN_ROOT_IDS.has(id) ||
+          id.startsWith('ag-sidebar-account-') ||
+          id.startsWith('ag-sidebar-quota-') ||
+          id.startsWith('ag-cm-host-')
+        )) {
+          return true;
+        }
+        if (typeof cur.getAttribute === 'function') {
+          if (cur.getAttribute('data-ag-meter-ui') === 'true') return true;
+          if (cur.getAttribute('data-ag-plugin-i18n') === 'true') return true;
+          if (cur.getAttribute('data-ag-ws-owned') === 'true') return true;
+          if (cur.getAttribute('data-ag-code-collapse-bar') === 'true') return true;
+          if (cur.getAttribute('data-ag-composer-glow') !== null) return true;
+          if (cur.getAttribute('data-ag-media-gallery') !== null) return true;
+          if (cur.getAttribute('data-ag-media-lightbox') !== null) return true;
+        }
+      }
+      cur = cur.parentElement || cur.parentNode;
+      guard += 1;
+    }
+    return false;
+  };
   const watched = '#agent-permissions,[data-testid="project-selector-trigger"],[data-testid="location-selector-trigger"],[data-cascade-id]';
   const observer = new MutationObserver(records => {
+    if (disposed || frame) return;
     const activeEl = document.activeElement;
     const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
-    const filtered = activeEditable
-      ? records.filter(r => r.target !== activeEditable && !activeEditable.contains?.(r.target))
-      : records;
-    if (!filtered.length) return;
-    if (isTypingActive() && !modal && !row?.isConnected) return;
-    if (modal || row?.isConnected || filtered.some(r => r.target.closest?.(watched) || [...r.addedNodes].some(n => n.matches?.(watched) || n.querySelector?.(watched)))) {
+    const typing = isTypingActive();
+    const watchModalOrRow = Boolean(modal || row?.isConnected);
+    if (typing && !watchModalOrRow) return;
+
+    let shouldSchedule = false;
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      const target = r && r.target;
+      if (!target || isHighFreqPluginNode(target)) continue;
+      if (activeEditable && (target === activeEditable || activeEditable.contains?.(target))) continue;
+      if (r.type === 'childList') {
+        const added = r.addedNodes || [];
+        const removed = r.removedNodes || [];
+        const total = added.length + removed.length;
+        if (total > 0) {
+          let allOwn = true;
+          for (let a = 0; a < added.length; a++) {
+            if (!isHighFreqPluginNode(added[a])) { allOwn = false; break; }
+          }
+          if (allOwn) {
+            for (let d = 0; d < removed.length; d++) {
+              if (!isHighFreqPluginNode(removed[d])) { allOwn = false; break; }
+            }
+          }
+          if (allOwn) continue;
+        }
+      }
+      if (watchModalOrRow) {
+        shouldSchedule = true;
+        break;
+      }
+      if (target.nodeType === 1 && target.closest?.(watched)) {
+        shouldSchedule = true;
+        break;
+      }
+      const addedNodes = r.addedNodes || [];
+      for (let j = 0; j < addedNodes.length; j++) {
+        const n = addedNodes[j];
+        if (!n || n.nodeType !== 1 || isHighFreqPluginNode(n)) continue;
+        if (n.matches?.(watched) || (n.childElementCount > 0 && n.querySelector?.(watched))) {
+          shouldSchedule = true;
+          break;
+        }
+      }
+      if (shouldSchedule) break;
+    }
+    if (shouldSchedule) {
       schedule();
     }
   });
