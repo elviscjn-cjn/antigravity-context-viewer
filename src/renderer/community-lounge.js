@@ -60,6 +60,10 @@
   const MAX_CACHED_THREADS = 12;
   const TICKER_SPEED_OPTIONS = Object.freeze([0.5, 1, 1.5, 2]);
   const TICKER_LANE_ITEM_LIMIT = 14;
+  const COMPOSER_DEFAULT_HEIGHT = 78;
+  const COMPOSER_MIN_HEIGHT = 60;
+  const COMPOSER_MAX_HEIGHT = 540;
+  const COMPOSER_EXPANDED_HEIGHT = 240;
   const SAFE_HTTPS_LINK_RE = /^https:\/\/[^\s<>"'`]+$/i;
   const SAFE_MEDIA_URL_RE = /^(?:https:\/\/[^\s<>"'`]+|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/[^\s<>"'`]+)$/i;
   const BARE_MEDIA_URL_RE = /^(?:https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]+(?:[/?#][^\s<>"'`]*)?|https:\/\/(?:user-images|private-user-images|camo)\.githubusercontent\.com\/[^\s<>"'`]+|(?:https:\/\/|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/)[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|svg)(?:[?#][^\s<>"'`]*)?)$/i;
@@ -77,7 +81,8 @@
     THREAD_CACHE: 'ag_community_hub_threads_cache_v4',
     VOTES: 'ag_community_lounge_votes_v3',
     CARD_GEOM: 'ag_community_lounge_card_geom_v1',
-    TICKER_SPEED: 'ag_community_lounge_ticker_speed_v1'
+    TICKER_SPEED: 'ag_community_lounge_ticker_speed_v1',
+    COMPOSER_HEIGHT: 'ag_cl_composer_height_v1'
   });
 
   /* 筛选分段标签定义（磁吸滑块） */
@@ -683,7 +688,10 @@
     'communityLounge.toastSensitive': 'Blocked potential local private path or secret token.',
     'communityLounge.toastEmpty': 'Enter a message before posting.',
     'communityLounge.navAria': 'Community filter',
-    'communityLounge.resizeAria': 'Drag to resize floating card'
+    'communityLounge.resizeAria': 'Drag to resize floating card',
+    'communityLounge.composerResizeAria': 'Drag to resize editor height (double-click to reset)',
+    'communityLounge.composerExpandAria': 'Expand editor height',
+    'communityLounge.composerRestoreAria': 'Restore default editor height'
   });
 
   function formatParams(str, params) {
@@ -1208,6 +1216,8 @@
       refresh: ['M13.5 8a5.5 5.5 0 1 1-1.3-3.6', 'M13.5 2.5v2.7h-2.7'],
       detach: ['M6.2 2.5h7.3v7.3', 'M9.8 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h8a1.5 1.5 0 0 0 1.5-1.5V6.2', 'M7.5 8.5 13.4 2.6'],
       expandFull: ['M9.8 2.5h3.7v3.7', 'M6.2 13.5H2.5V9.8', 'M13.5 2.5 9.1 6.9', 'M2.5 13.5 6.9 9.1'],
+      expandDiag: ['M9.6 2.8h3.6v3.6', 'M6.4 13.2H2.8V9.6', 'M13.2 2.8 8.8 7.2', 'M2.8 13.2 7.2 8.8'],
+      collapseDiag: ['M9.2 6.8h3.6V3.2', 'M6.8 9.2H3.2v3.6', 'M13.2 2.8 9.2 6.8', 'M2.8 13.2 6.8 9.2'],
       back: ['M10.2 3.8 5.8 8l4.4 4.2'],
       dotRing: ['M8 2.1a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 0 0 0-11.8z', 'M8 7.6a.4.4 0 1 0 0 .8.4.4 0 0 0 0-.8z'],
       issueOpen: ['M8 2.1a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 0 0 0-11.8z', 'M8 7.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z'],
@@ -3885,14 +3895,68 @@
     }
     .ag-cl-react-pick-opt:hover { background: var(--cl-hover); border-color: var(--cl-border); color: var(--cl-fg); }
 
-    /* === GitHub 同款富文本编辑器（Write/Preview + Markdown 工具条 + 贴图气泡） === */
+    /* === GitHub 同款富文本编辑器（Write/Preview + Markdown 工具条 + 贴图气泡 + 顶部 2x5 裸点阵拉伸把手） === */
     .ag-cl-composer.is-rich {
+      position: relative;
       flex-direction: column;
       align-items: stretch;
       gap: 6px;
       padding: 8px 12px 9px;
       background: var(--cl-bg-card);
       border-top: 1px solid var(--cl-divider);
+      transition: border-top-color 140ms ease;
+    }
+    .ag-cl-composer.is-rich:has(.ag-cl-composer-resize-grip:hover),
+    .ag-cl-composer.is-rich.is-resizing {
+      border-top-color: var(--cl-border-strong);
+    }
+    .ag-cl-composer.is-rich.is-resizing {
+      user-select: none;
+    }
+    body.ag-cl-composer-resizing-global,
+    body.ag-cl-composer-resizing-global * {
+      cursor: ns-resize !important;
+      user-select: none !important;
+    }
+    .ag-cl-composer-resize-grip {
+      height: 14px;
+      margin: -6px -12px 0;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: ns-resize;
+      user-select: none;
+      touch-action: none;
+      position: relative;
+      flex-shrink: 0;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      color: var(--cl-fg-muted);
+      outline: none !important;
+    }
+    .ag-cl-composer-resize-dots {
+      display: block;
+      width: 28px;
+      height: 10px;
+      color: var(--cl-fg-muted);
+      opacity: 0.52;
+      transform: scale(1);
+      pointer-events: none;
+      transition: opacity 120ms ease, color 120ms ease, transform 110ms ease;
+    }
+    .ag-cl-composer-resize-grip:hover .ag-cl-composer-resize-dots,
+    .ag-cl-composer-resize-grip:focus-visible .ag-cl-composer-resize-dots {
+      color: var(--cl-fg);
+      opacity: 0.95;
+      transform: scale(1.08);
+    }
+    .ag-cl-composer-resize-grip:active .ag-cl-composer-resize-dots,
+    .ag-cl-composer.is-resizing .ag-cl-composer-resize-dots {
+      color: var(--cl-fg);
+      opacity: 1;
+      transform: scale(0.93);
     }
     .ag-cl-editor-top {
       display: flex;
@@ -3949,9 +4013,12 @@
       font-size: 10.6px;
       cursor: pointer;
       outline: none !important;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
     }
     .ag-cl-tb-btn:hover,
-    .ag-cl-tb-btn.is-active { background: var(--cl-hover); border-color: var(--cl-border); color: var(--cl-fg); }
+    .ag-cl-tb-btn.is-active,
+    .ag-cl-tb-expand-btn.is-expanded { background: var(--cl-hover); border-color: var(--cl-border); color: var(--cl-fg); }
+    .ag-cl-tb-btn:active { transform: scale(0.90); }
     .ag-cl-insert-media-pop {
       display: flex;
       align-items: center;
@@ -3980,21 +4047,24 @@
     .ag-cl-md-editor {
       width: 100%;
       flex: 0 0 auto;
-      min-height: 64px;
-      max-height: 170px;
+      min-height: 60px;
+      max-height: 540px;
       padding: 8px 10px;
-      height: auto;
+      height: 78px;
       line-height: 1.5;
-      resize: vertical;
+      resize: none !important;
+      overflow-y: auto;
+      box-sizing: border-box;
     }
     .ag-cl-md-preview {
-      min-height: 64px;
-      max-height: 190px;
+      min-height: 60px;
+      max-height: 540px;
       overflow-y: auto;
       padding: 8px 10px;
       border-radius: 8px;
       border: 1px solid var(--cl-border);
       background: var(--cl-bg-input);
+      box-sizing: border-box;
     }
     .ag-cl-md-preview[hidden],
     .ag-cl-md-editor[hidden] { display: none !important; }
@@ -4489,6 +4559,12 @@
     const persistedGeom = safeStorageGet(storage, STORAGE_KEYS.CARD_GEOM) || {};
     const persistedSpeedRaw = Number(safeStorageGet(storage, STORAGE_KEYS.TICKER_SPEED));
     const initialTickerSpeed = TICKER_SPEED_OPTIONS.includes(persistedSpeedRaw) ? persistedSpeedRaw : 1;
+    const persistedComposerHeightRaw = Number(safeStorageGet(storage, STORAGE_KEYS.COMPOSER_HEIGHT));
+    const initialComposerHeight = Number.isFinite(persistedComposerHeightRaw)
+      && persistedComposerHeightRaw >= COMPOSER_MIN_HEIGHT
+      && persistedComposerHeightRaw <= COMPOSER_MAX_HEIGHT
+      ? Math.round(persistedComposerHeightRaw)
+      : COMPOSER_DEFAULT_HEIGHT;
 
     const hydratedThreads = Array.isArray(cachedIndex?.threads)
       ? sortThreadsList(cachedIndex.threads.map((t) => normalizeThreadItem(t)).filter(Boolean))
@@ -4577,6 +4653,7 @@
       tickerSpeed: initialTickerSpeed,
       renderedThreadLimit: LEFT_LIST_PAGE_SIZE,
       composerMode: 'write', // write | preview
+      composerEditorHeight: initialComposerHeight,
       insertMediaOpen: false,
       pasteImageHintVisible: false,
       quickTopicDraft: '',
@@ -4634,6 +4711,21 @@
 
     function persistTickerSpeed() {
       safeStorageSet(storage, STORAGE_KEYS.TICKER_SPEED, storeState.tickerSpeed);
+    }
+
+    function persistComposerHeight(heightPx) {
+      const clamped = Math.max(COMPOSER_MIN_HEIGHT, Math.min(COMPOSER_MAX_HEIGHT, Math.round(Number(heightPx) || COMPOSER_DEFAULT_HEIGHT)));
+      storeState.composerEditorHeight = clamped;
+      safeStorageSet(storage, STORAGE_KEYS.COMPOSER_HEIGHT, clamped);
+    }
+
+    function clearPersistedComposerHeight() {
+      storeState.composerEditorHeight = COMPOSER_DEFAULT_HEIGHT;
+      try {
+        if (storage && typeof storage.removeItem === 'function') {
+          storage.removeItem(STORAGE_KEYS.COMPOSER_HEIGHT);
+        }
+      } catch { }
     }
 
     function persistCardGeom() {
@@ -8483,6 +8575,38 @@
       }
 
       // === 全屏模式：完整复刻 GitHub Write/Preview 富文本 Markdown 跟帖编辑器 ===
+      const resizeGrip = doc.createElement('div');
+      resizeGrip.className = 'ag-cl-composer-resize-grip';
+      resizeGrip.setAttribute('data-testid', 'ag-cl-composer-resize-grip');
+      resizeGrip.setAttribute('role', 'separator');
+      resizeGrip.setAttribute('aria-orientation', 'horizontal');
+      resizeGrip.setAttribute('tabindex', '0');
+      const gripLabel = tx('communityLounge.composerResizeAria');
+      resizeGrip.setAttribute('aria-label', gripLabel);
+      resizeGrip.setAttribute('title', gripLabel);
+
+      const dotSvgNs = 'http://www.w3.org/2000/svg';
+      const mkSvgEl = (tag) => (typeof doc.createElementNS === 'function' ? doc.createElementNS(dotSvgNs, tag) : doc.createElement(tag));
+      const dotSvg = mkSvgEl('svg');
+      dotSvg.setAttribute('class', 'ag-cl-composer-resize-dots');
+      dotSvg.setAttribute('width', '28');
+      dotSvg.setAttribute('height', '10');
+      dotSvg.setAttribute('viewBox', '0 0 28 10');
+      dotSvg.setAttribute('aria-hidden', 'true');
+      const dotCols = [4, 9, 14, 19, 24];
+      const dotRows = [2.8, 7.2];
+      for (const cy of dotRows) {
+        for (const cx of dotCols) {
+          const c = mkSvgEl('circle');
+          c.setAttribute('cx', String(cx));
+          c.setAttribute('cy', String(cy));
+          c.setAttribute('r', '1.25');
+          c.setAttribute('fill', 'currentColor');
+          dotSvg.appendChild(c);
+        }
+      }
+      resizeGrip.appendChild(dotSvg);
+
       const editorTop = doc.createElement('div');
       editorTop.className = 'ag-cl-editor-top';
 
@@ -8529,6 +8653,168 @@
       previewBox.className = 'ag-cl-md-preview';
       previewBox.setAttribute('data-ag-composer-preview', 'true');
       previewBox.hidden = storeState.composerMode !== 'preview';
+
+      const expandToggleBtn = doc.createElement('button');
+      expandToggleBtn.type = 'button';
+      expandToggleBtn.className = 'ag-cl-tb-btn ag-cl-tb-expand-btn';
+      expandToggleBtn.setAttribute('data-action', 'toggle-composer-expand');
+      expandToggleBtn.setAttribute('data-testid', 'ag-cl-composer-expand-toggle');
+
+      const getComposerDynamicMaxHeight = () => {
+        let rightColHeight = 0;
+        const rightColEl = form.closest?.('.ag-cl-hub-right')
+          || form.parentElement?.parentElement
+          || surfaceEl?.querySelector?.('.ag-cl-hub-right')
+          || null;
+        if (rightColEl) {
+          const rectH = typeof rightColEl.getBoundingClientRect === 'function'
+            ? Number(rightColEl.getBoundingClientRect()?.height) || 0
+            : 0;
+          rightColHeight = Math.max(rectH, Number(rightColEl.clientHeight) || 0);
+        }
+        const baseH = rightColHeight > 0 ? rightColHeight : (Number(win?.innerHeight) || 720);
+        return Math.max(160, Math.min(520, Math.floor(baseH * 0.65)));
+      };
+
+      const syncExpandToggleVisual = (hVal) => {
+        const isExpanded = Number(hVal) >= Math.min(180, COMPOSER_EXPANDED_HEIGHT - 12);
+        const btnLabel = tx(isExpanded ? 'communityLounge.composerRestoreAria' : 'communityLounge.composerExpandAria');
+        expandToggleBtn.classList.toggle('is-expanded', isExpanded);
+        expandToggleBtn.setAttribute('aria-pressed', isExpanded ? 'true' : 'false');
+        expandToggleBtn.setAttribute('title', btnLabel);
+        expandToggleBtn.setAttribute('aria-label', btnLabel);
+        expandToggleBtn.replaceChildren(createSvg(doc, isExpanded ? 'collapseDiag' : 'expandDiag', 12));
+      };
+
+      const applyComposerHeight = (rawHeight, opts = {}) => {
+        const maxBound = opts.useDynamicMax ? getComposerDynamicMaxHeight() : COMPOSER_MAX_HEIGHT;
+        const h = Math.max(COMPOSER_MIN_HEIGHT, Math.min(maxBound, Math.round(Number(rawHeight) || COMPOSER_DEFAULT_HEIGHT)));
+        storeState.composerEditorHeight = h;
+        textarea.style.height = `${h}px`;
+        textarea.style.minHeight = `${COMPOSER_MIN_HEIGHT}px`;
+        textarea.style.maxHeight = `${COMPOSER_MAX_HEIGHT}px`;
+        previewBox.style.minHeight = `${h}px`;
+        previewBox.style.maxHeight = `${Math.max(180, h)}px`;
+        previewBox.style.overflowY = 'auto';
+        syncExpandToggleVisual(h);
+        if (opts.clearStorage) clearPersistedComposerHeight();
+        else if (opts.persist) persistComposerHeight(h);
+        return h;
+      };
+
+      applyComposerHeight(storeState.composerEditorHeight, { persist: false });
+
+      let dragActive = false;
+      let dragPointerId = null;
+      let dragStartY = 0;
+      let dragStartH = storeState.composerEditorHeight;
+      let dragLastH = storeState.composerEditorHeight;
+      let dragPendingH = null;
+      let dragRafId = 0;
+
+      const scheduleHeightFrame = (nextH) => {
+        dragPendingH = nextH;
+        const reqFrame = typeof win?.requestAnimationFrame === 'function' ? win.requestAnimationFrame.bind(win) : null;
+        if (!reqFrame) {
+          dragLastH = applyComposerHeight(dragPendingH, { persist: false });
+          dragPendingH = null;
+          return;
+        }
+        if (dragRafId) return;
+        dragRafId = reqFrame(() => {
+          dragRafId = 0;
+          if (dragPendingH === null) return;
+          const targetH = dragPendingH;
+          dragPendingH = null;
+          dragLastH = applyComposerHeight(targetH, { persist: false });
+        });
+      };
+
+      const onGripPointerMove = (ev) => {
+        if (!dragActive) return;
+        if (dragPointerId !== null && ev?.pointerId !== undefined && ev.pointerId !== dragPointerId) return;
+        const curY = Number(ev?.clientY);
+        if (!Number.isFinite(curY)) return;
+        const deltaY = dragStartY - curY;
+        const maxH = getComposerDynamicMaxHeight();
+        const nextH = Math.max(COMPOSER_MIN_HEIGHT, Math.min(maxH, Math.round(dragStartH + deltaY)));
+        scheduleHeightFrame(nextH);
+      };
+
+      const finishGripDrag = (ev) => {
+        if (!dragActive) return;
+        if (dragPointerId !== null && ev?.pointerId !== undefined && ev.pointerId !== dragPointerId) return;
+        dragActive = false;
+        if (dragRafId && typeof win?.cancelAnimationFrame === 'function') {
+          try { win.cancelAnimationFrame(dragRafId); } catch { }
+        }
+        dragRafId = 0;
+        if (dragPendingH !== null) {
+          dragLastH = applyComposerHeight(dragPendingH, { persist: false });
+          dragPendingH = null;
+        }
+        form.classList.remove('is-resizing');
+        try { doc.body?.classList?.remove('ag-cl-composer-resizing-global'); } catch { }
+        if (dragPointerId !== null && typeof resizeGrip.releasePointerCapture === 'function') {
+          try { resizeGrip.releasePointerCapture(dragPointerId); } catch { }
+        }
+        dragPointerId = null;
+        if (win && typeof win.removeEventListener === 'function') {
+          win.removeEventListener('pointermove', onGripPointerMove);
+          win.removeEventListener('pointerup', finishGripDrag);
+          win.removeEventListener('pointercancel', finishGripDrag);
+        }
+        persistComposerHeight(dragLastH);
+      };
+
+      resizeGrip.addEventListener('pointerdown', (ev) => {
+        if (ev?.button !== undefined && ev.button !== 0) return;
+        if (typeof ev?.preventDefault === 'function') ev.preventDefault();
+        dragActive = true;
+        dragPointerId = ev?.pointerId !== undefined ? ev.pointerId : null;
+        dragStartY = Number(ev?.clientY) || 0;
+        dragStartH = storeState.composerEditorHeight || COMPOSER_DEFAULT_HEIGHT;
+        dragLastH = dragStartH;
+        dragPendingH = null;
+        form.classList.add('is-resizing');
+        try { doc.body?.classList?.add('ag-cl-composer-resizing-global'); } catch { }
+        if (dragPointerId !== null && typeof resizeGrip.setPointerCapture === 'function') {
+          try { resizeGrip.setPointerCapture(dragPointerId); } catch { }
+        }
+        if (win && typeof win.addEventListener === 'function') {
+          win.addEventListener('pointermove', onGripPointerMove);
+          win.addEventListener('pointerup', finishGripDrag);
+          win.addEventListener('pointercancel', finishGripDrag);
+        }
+      });
+      resizeGrip.addEventListener('pointermove', onGripPointerMove);
+      resizeGrip.addEventListener('pointerup', finishGripDrag);
+      resizeGrip.addEventListener('pointercancel', finishGripDrag);
+      resizeGrip.addEventListener('dblclick', (ev) => {
+        if (typeof ev?.preventDefault === 'function') ev.preventDefault();
+        applyComposerHeight(COMPOSER_DEFAULT_HEIGHT, { clearStorage: true });
+      });
+      resizeGrip.addEventListener('keydown', (ev) => {
+        if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          applyComposerHeight((storeState.composerEditorHeight || COMPOSER_DEFAULT_HEIGHT) + 24, { useDynamicMax: true, persist: true });
+        } else if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          applyComposerHeight((storeState.composerEditorHeight || COMPOSER_DEFAULT_HEIGHT) - 24, { useDynamicMax: true, persist: true });
+        } else if (ev.key === 'Home' || ev.key === 'Enter') {
+          ev.preventDefault();
+          applyComposerHeight(COMPOSER_DEFAULT_HEIGHT, { clearStorage: true });
+        }
+      });
+
+      expandToggleBtn.addEventListener('click', () => {
+        const isExpanded = (storeState.composerEditorHeight || COMPOSER_DEFAULT_HEIGHT) >= Math.min(180, COMPOSER_EXPANDED_HEIGHT - 12);
+        if (isExpanded) {
+          applyComposerHeight(COMPOSER_DEFAULT_HEIGHT, { persist: true });
+        } else {
+          applyComposerHeight(COMPOSER_EXPANDED_HEIGHT, { useDynamicMax: true, persist: true });
+        }
+      });
 
       const insertMediaPop = doc.createElement('div');
       insertMediaPop.className = 'ag-cl-insert-media-pop';
@@ -8687,6 +8973,7 @@
         }
       });
       toolbar.appendChild(imgTbBtn);
+      toolbar.appendChild(expandToggleBtn);
       editorTop.appendChild(toolbar);
 
       textarea.addEventListener('input', () => {
@@ -8774,6 +9061,7 @@
       bottomRow.appendChild(bottomLeft);
       bottomRow.appendChild(bottomRight);
 
+      form.appendChild(resizeGrip);
       form.appendChild(editorTop);
       form.appendChild(insertMediaPop);
       form.appendChild(pasteHint);
@@ -8810,6 +9098,10 @@
         writeTabBtn.textContent = ex('composerWriteTab');
         previewTabBtn.textContent = ex('composerPreviewTab');
         keyHint.textContent = ex('composerKeyHint');
+        const nextGripLabel = tx('communityLounge.composerResizeAria');
+        resizeGrip.setAttribute('aria-label', nextGripLabel);
+        resizeGrip.setAttribute('title', nextGripLabel);
+        applyComposerHeight(storeState.composerEditorHeight, { persist: false });
         if (storeState.composerMode === 'preview') syncPreviewContent();
         else {
           textarea.hidden = false;
