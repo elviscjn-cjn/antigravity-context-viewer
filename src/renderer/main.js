@@ -82,6 +82,11 @@
     try { fn(); } catch { }
   }
   activeDisposers.clear();
+  let rendererSidebarModulesReady = false;
+  let insightsHostCtrl = null;
+  let communityLoungeCtrl = null;
+  let lastInsightsHostRoute = null;
+  let sessionFourViewsCtrl = null;
   // 清理此前初始化异常或重复挂载遗留的孤儿宿主容器（含顶层径向/底栏浮卡宿主），保证页面内永远仅有唯一实例
   try {
     if (typeof document.querySelectorAll === 'function') {
@@ -18702,7 +18707,7 @@
   }
 
   function ensureSidebarCustomNavEntriesMounted() {
-    if (state.disposed || state.pluginSuspended) return false;
+    if (state.disposed || state.pluginSuspended || !rendererSidebarModulesReady) return false;
     if (typeof document?.getElementById !== 'function') return false;
     const wantInsights = Boolean(isModeFeatureEnabled('profileHome')) && isPluginGateModuleAllowed('insights-and-views');
     const wantCommunity = isPluginGateModuleAllowed('community-lounge');
@@ -54416,6 +54421,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_ORB_POSITIONING_MODULE */
   /* @INSERT_MODEL_SPEED_COMPARE_MODULE */
   /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */
+  rendererSidebarModulesReady = true;
   /* @INSERT_TURN_BRANCH_MODULE */
   /* @INSERT_RIGHT_PANE_SESSION_MODULE */
   /* @INSERT_FULL_SESSION_PANEL_MODULE */
@@ -57017,10 +57023,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let auxQuickSwitchCtrl = null;
   let morphToolbarCtrl = null;
   let topbarMorphToolbarCtrl = null;
-  var insightsHostCtrl = null;
-  var communityLoungeCtrl = null;
-  var lastInsightsHostRoute = null;
-  var sessionFourViewsCtrl = null;
   let sessionFourViewsBarEl = null;
   let orchestratorVisualCtrl = null;
   let reqSortDropdownCtrl = null;
@@ -60105,7 +60107,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function syncCommunityLounge(explicitLang) {
-    if (state.disposed || state.pluginSuspended) return;
+    if (state.disposed || state.pluginSuspended || !rendererSidebarModulesReady) return;
     try {
       const clMod = typeof globalThis !== 'undefined' ? globalThis.AGCommunityLounge : (typeof window !== 'undefined' ? window.AGCommunityLounge : null);
       if (!clMod || typeof clMod.createCommunityLoungeController !== 'function' || typeof document?.querySelector !== 'function') return;
@@ -60167,7 +60169,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             try { syncSessionFourViewsHost(); } catch { }
           }
         });
-        const cleanupCl = () => { try { communityLoungeCtrl?.destroy?.(); } catch { } communityLoungeCtrl = null; };
+        const clInst = communityLoungeCtrl;
+        const cleanupCl = () => {
+          try { clInst?.destroy?.(); } catch { }
+          if (communityLoungeCtrl === clInst) communityLoungeCtrl = null;
+        };
         activeDisposers.add(cleanupCl);
         earlyDisposeHooks.push(cleanupCl);
       }
@@ -60176,7 +60182,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function syncInsightsAndOrchestratorViews() {
-    if (state.disposed || state.pluginSuspended) return;
+    if (state.disposed || state.pluginSuspended || !rendererSidebarModulesReady) return;
     try {
       const mod = typeof window !== 'undefined' ? window.AGInsightsAndViews : null;
       const coreApi = typeof window !== 'undefined' ? window.__AGContextMeterCore : null;
@@ -60302,7 +60308,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               } catch { }
             }
           });
-          const cleanup = () => { try { insightsHostCtrl?.destroy?.(); } catch { } insightsHostCtrl = null; lastInsightsHostRoute = null; };
+          const insInst = insightsHostCtrl;
+          const cleanup = () => {
+            try { insInst?.destroy?.(); } catch { }
+            if (insightsHostCtrl === insInst) {
+              insightsHostCtrl = null;
+              lastInsightsHostRoute = null;
+            }
+          };
           activeDisposers.add(cleanup);
           earlyDisposeHooks.push(cleanup);
         }

@@ -84,6 +84,10 @@ test('1. 静态契约：main.js、community-lounge.js 与 insights-and-views.js 
   assert.match(insightsSrc, /sidebarBootOrDetachObserver/, 'insights-and-views.js 必须维护冷启动/整栏替换引导观察器 sidebarBootOrDetachObserver');
   assert.match(insightsSrc, /sidebarHostMutationObserver\.observe\s*\(\s*target\s*,\s*\{\s*childList:\s*true\s*,\s*subtree:\s*true/, 'insights-and-views.js sidebarHostMutationObserver 必须开启 subtree: true');
   assert.match(insightsSrc, /disconnectSidebarBootOrDetachObserver\s*\(\s*\)/, 'insights-and-views.js destroy() 必须断开 sidebarBootOrDetachObserver');
+  assert.match(mainSrc, /let rendererSidebarModulesReady = false;/, 'main.js 必须在顶层初始化 rendererSidebarModulesReady 防止热重载早于模块加载误建旧控制器');
+  assert.doesNotMatch(mainSrc, /^\s*var\s+(insightsHostCtrl|communityLoungeCtrl)\s*=\s*null;/m, 'main.js 不得在后段使用 var = null 覆写已创建的侧栏控制器导致孤儿泄漏');
+  assert.match(communitySrc, /__agCommunityLoungeActiveCtrl/, 'community-lounge.js 必须内置文档级单例代际锁防止双实例互殴');
+  assert.match(insightsSrc, /__agSidebarInsightsActiveCtrl/, 'insights-and-views.js 必须内置文档级单例代际锁防止双实例互殴');
 });
 
 test('2. 真浏览器四场景自愈 E2E：Ctrl+R 延迟水合、plugin-nav-items 二次 reconcile、整棵 .bg-sidebar 替换与高频对话流零风暴', async (t) => {
@@ -551,6 +555,154 @@ test('3. 真浏览器集成验证：完整 lib/meter-renderer.js 在精简模式
     const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
     const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
     assert.equal(body, 'PASS', `完整 bundle 精简模式自愈集成测试失败: ${body}`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('4. 真浏览器热重载回归：连续两次注入完整 lib/meter-renderer.js 后零双实例 60Hz 互殴与零孤儿控制器泄漏', async (t) => {
+  const browser = findBrowserExecutable();
+  if (!browser) {
+    t.skip('未检测到本机 Chromium/Edge 可执行文件');
+    return;
+  }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v119-hotreload-single-'));
+  const coreCode = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
+  const bundleCode = fs.readFileSync(path.join(ROOT, 'lib', 'meter-renderer.js'), 'utf8');
+
+  const htmlText = `<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    html, body { margin: 0; padding: 0; width: 1280px; height: 820px; background: #14161a; color: #e5e7eb; display: flex; }
+    .bg-sidebar { width: 256px; flex: 0 0 256px; display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; }
+    [data-testid="sidebar-navigation-items"] { display: flex; flex-direction: column; gap: 4px; }
+    .nav-row { display: flex; align-items: center; }
+    .nav-row > button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; border: 0; background: transparent; color: inherit; }
+    main { flex: 1; min-width: 0; }
+  </style>
+  <script>
+    try {
+      localStorage.setItem('ag_display_mode', 'full');
+      localStorage.setItem('ag_panel_lang', 'zh-CN');
+    } catch {}
+    window.contextMeterAPI = {
+      getSettings: async () => ({ displayMode: 'full', panelLang: 'zh-CN' }),
+      saveSettings: async () => ({ ok: true }),
+      getQuotaStatus: async () => ({ ok: false, skipped: true }),
+      getTokenHistory: async () => ({ ok: true, summary: {}, dailyMap: {} })
+    };
+  </script>
+</head>
+<body>
+  <div class="bg-sidebar">
+    <div data-testid="sidebar-navigation-items">
+      <div class="nav-row"><button type="button" data-testid="new-conversation-button">New Conversation</button></div>
+      <div class="nav-row"><button type="button" data-testid="automations-button">Automations</button></div>
+      <div class="nav-row"><button type="button" data-testid="plugins-button">Customizations</button></div>
+    </div>
+  </div>
+  <main><div data-testid="conversation-view"></div></main>
+  <script src="/meter-core.js"></script>
+  <script src="/meter-renderer.js"></script>
+  <script>
+    (async () => {
+      const assert = (cond, msg) => {
+        if (!cond) throw new Error('ASSERT FAILED: ' + msg);
+      };
+      const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+      const loadScript = (src) => new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = () => resolve();
+        s.onerror = (e) => reject(e);
+        document.head.appendChild(s);
+      });
+
+      await waitMs(120);
+      assert(document.getElementById('ag-sidebar-insights-btn')?.isConnected, '首轮注入后 #ag-sidebar-insights-btn 应在位');
+      assert(document.getElementById('ag-sidebar-community-btn')?.isConnected, '首轮注入后 #ag-sidebar-community-btn 应在位');
+
+      // 模拟 CDP cli.js live 热重载：连续覆盖注入第二遍与第三遍完整 meter-renderer.js
+      await loadScript('/meter-renderer.js?reload=2');
+      await waitMs(80);
+      await loadScript('/meter-renderer.js?reload=3');
+      await waitMs(100);
+
+      // 静默观测 600ms：严禁出现任何双实例互删按钮风暴
+      let removeCount = 0;
+      const origRemove = Element.prototype.remove;
+      Element.prototype.remove = function(...args) {
+        if (
+          this
+          && (
+            this.id === 'ag-sidebar-community-btn'
+            || this.id === 'ag-sidebar-insights-btn'
+            || this.getAttribute?.('data-ag-sidebar-community-row') === 'true'
+            || this.getAttribute?.('data-ag-sidebar-insights-row') === 'true'
+          )
+        ) {
+          removeCount += 1;
+        }
+        return origRemove.apply(this, args);
+      };
+      const insRef = document.getElementById('ag-sidebar-insights-btn');
+      const comRef = document.getElementById('ag-sidebar-community-btn');
+      await waitMs(600);
+      Element.prototype.remove = origRemove;
+
+      assert(removeCount === 0, '连续热重载后 600ms 静默期按钮移除次数必须严格为 0，实际=' + removeCount);
+      assert(document.getElementById('ag-sidebar-insights-btn') === insRef && insRef?.isConnected, '热重载后 insights 按钮必须稳定唯一');
+      assert(document.getElementById('ag-sidebar-community-btn') === comRef && comRef?.isConnected, '热重载后 community 按钮必须稳定唯一');
+      assert(document.querySelectorAll('#ag-sidebar-insights-btn').length === 1, '热重载后 insights 按钮全局唯一');
+      assert(document.querySelectorAll('#ag-sidebar-community-btn').length === 1, '热重载后 community 按钮全局唯一');
+
+      try { window.__AGContextMeter?.dispose?.(); } catch {}
+      document.body.textContent = 'PASS';
+    })().catch((err) => {
+      document.body.textContent = 'ERR:' + (err && err.stack ? err.stack : String(err));
+    });
+  </script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/meter-core.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(coreCode);
+      return;
+    }
+    if (req.url && req.url.startsWith('/meter-renderer.js')) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(bundleCode);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(htmlText);
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+
+  try {
+    const dom = await execFileAsync(browser, [
+      '--headless=new',
+      '--no-first-run',
+      '--disable-gpu',
+      '--no-proxy-server',
+      '--window-size=1280,820',
+      '--user-data-dir=' + path.join(tmp, 'prof'),
+      '--virtual-time-budget=20000',
+      '--dump-dom',
+      `http://127.0.0.1:${port}/`
+    ], { encoding: 'utf8', timeout: 45000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+
+    const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
+    const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
+    assert.equal(body, 'PASS', `连续热重载零互殴集成测试失败: ${body}`);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(tmp, { recursive: true, force: true });

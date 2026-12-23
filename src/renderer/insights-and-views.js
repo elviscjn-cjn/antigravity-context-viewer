@@ -6925,6 +6925,13 @@
     let sidebarHostMutationFallbackTimer = null;
     let syncMountExecCount = 0;
     let isInternalSidebarSync = false;
+    let activeInsightsSingletonToken = null;
+    const isSupersededInsightsInstance = () => Boolean(
+      activeInsightsSingletonToken
+      && doc
+      && doc.__agSidebarInsightsActiveCtrl
+      && doc.__agSidebarInsightsActiveCtrl !== activeInsightsSingletonToken
+    );
     let sidebarToggleTimers = [];
     let pendingHiddenSync = false;
     let pendingHiddenTasks = { mount: false, layout: false, theme: false, fullPage: false, profile: false };
@@ -6965,10 +6972,12 @@
 
     function scheduleSidebarHostMountSync() {
       if (disposed || isInternalSidebarSync) return;
+      if (isSupersededInsightsInstance()) { destroy(); return; }
       if (sidebarHostMutationRafId || sidebarHostMutationFallbackTimer) return;
       const runSync = () => {
         cancelSidebarHostMutationRaf();
         if (disposed || isInternalSidebarSync) return;
+        if (isSupersededInsightsInstance()) { destroy(); return; }
         if (isDocumentHidden()) {
           pendingHiddenSync = true;
           pendingHiddenTasks.mount = true;
@@ -7027,6 +7036,7 @@
       try {
         sidebarBootOrDetachObserver = new Obs(() => {
           if (disposed || isInternalSidebarSync) return;
+          if (isSupersededInsightsInstance()) { destroy(); return; }
           // O(1) 短路：隐藏入口模式下或按钮与侧栏容器均在位时，零 DOM 查询、零 rAF 调度
           const btnIntact = sidebarNavEntryHidden
             || Boolean(
@@ -7076,6 +7086,7 @@
       try {
         sidebarHostMutationObserver = new Obs(() => {
           if (disposed || isInternalSidebarSync) return;
+          if (isSupersededInsightsInstance()) { destroy(); return; }
           if (isDocumentHidden()) {
             cancelSidebarHostMutationRaf();
             pendingHiddenSync = true;
@@ -13365,6 +13376,7 @@
 
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
+      if (isSupersededInsightsInstance()) { destroy(); return false; }
       syncMountExecCount += 1;
       const resolvedNextLang = nextLang ? resolveLang(nextLang) : lang;
       const langChanged = resolvedNextLang !== lang;
@@ -13619,6 +13631,9 @@
 
     function destroy() {
       disposed = true;
+      if (activeInsightsSingletonToken && doc && doc.__agSidebarInsightsActiveCtrl === activeInsightsSingletonToken) {
+        try { doc.__agSidebarInsightsActiveCtrl = null; } catch { }
+      }
       cancelHiddenResumeRaf();
       cancelSidebarHostMutationRaf();
       cancelSearchInputRaf();
@@ -13685,6 +13700,17 @@
       pageEl = null;
       profileEl = null;
       mainHostEl = null;
+    }
+
+    if (doc && typeof doc === 'object') {
+      try {
+        const prevActive = doc.__agSidebarInsightsActiveCtrl;
+        if (prevActive && typeof prevActive.destroy === 'function') {
+          prevActive.destroy();
+        }
+      } catch { }
+      activeInsightsSingletonToken = { destroy };
+      try { doc.__agSidebarInsightsActiveCtrl = activeInsightsSingletonToken; } catch { }
     }
 
     return {

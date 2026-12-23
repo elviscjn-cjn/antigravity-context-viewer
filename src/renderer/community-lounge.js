@@ -6119,6 +6119,13 @@
     let sidebarMutationFallbackTimer = null;
     let syncMountExecCount = 0;
     let lastSyncedThemeSig = '';
+    let activeSingletonToken = null;
+    const isSupersededInstance = () => Boolean(
+      activeSingletonToken
+      && doc
+      && doc.__agCommunityLoungeActiveCtrl
+      && doc.__agCommunityLoungeActiveCtrl !== activeSingletonToken
+    );
     let isInternalMount = false;
     let segDisposers = [];
     let persistentSegDisposers = [];
@@ -10589,10 +10596,13 @@
 
     function scheduleSidebarMountHeal() {
       if (disposed || isInternalMount) return;
+      if (isSupersededInstance()) { destroy(); return; }
       if (sidebarMutationRafId || sidebarMutationFallbackTimer) return;
       const runHeal = () => {
         cancelScheduledSidebarMount();
-        if (!disposed && !isInternalMount) syncMount();
+        if (disposed || isInternalMount) return;
+        if (isSupersededInstance()) { destroy(); return; }
+        syncMount();
       };
       if (typeof win?.requestAnimationFrame === 'function') {
         sidebarMutationRafId = win.requestAnimationFrame(runHeal);
@@ -10640,6 +10650,7 @@
       if (!sidebarObserver && boundSidebarContainer && boundSidebarContainer.isConnected !== false) {
         sidebarObserver = new Obs(() => {
           if (disposed || isInternalMount) return;
+          if (isSupersededInstance()) { destroy(); return; }
           if (
             sidebarBtnEl
             && sidebarBtnEl.isConnected !== false
@@ -10657,6 +10668,7 @@
       if (!bodyAnchorObserver && bodyTarget) {
         bodyAnchorObserver = new Obs(() => {
           if (disposed || isInternalMount) return;
+          if (isSupersededInstance()) { destroy(); return; }
           // O(1) 短路：按钮与已绑定侧栏容器均在位时两次布尔检查即返回，零 DOM 查询与零 rAF
           if (
             sidebarBtnEl
@@ -10697,6 +10709,7 @@
 
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
+      if (isSupersededInstance()) { destroy(); return false; }
       syncMountExecCount += 1;
       const langChanged = Boolean(nextLang && String(nextLang) !== lang);
       if (nextLang) lang = String(nextLang);
@@ -10809,6 +10822,9 @@
 
     function destroy() {
       disposed = true;
+      if (activeSingletonToken && doc && doc.__agCommunityLoungeActiveCtrl === activeSingletonToken) {
+        try { doc.__agCommunityLoungeActiveCtrl = null; } catch { }
+      }
       cancelProgressiveThreadRender();
       closeMediaLightbox();
       closeOpenDropdown();
@@ -10862,6 +10878,17 @@
       pageShell = null;
       floatingEl = null;
       boundSidebarContainer = null;
+    }
+
+    if (doc && typeof doc === 'object') {
+      try {
+        const prevActive = doc.__agCommunityLoungeActiveCtrl;
+        if (prevActive && typeof prevActive.destroy === 'function') {
+          prevActive.destroy();
+        }
+      } catch { }
+      activeSingletonToken = { destroy };
+      try { doc.__agCommunityLoungeActiveCtrl = activeSingletonToken; } catch { }
     }
 
     return {
