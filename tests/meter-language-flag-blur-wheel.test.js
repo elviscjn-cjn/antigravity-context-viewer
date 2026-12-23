@@ -318,6 +318,7 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
         const sel = container.querySelector('#ag-ns-sel-panelLanguage');
         sel.value = 'de';
         let wheelOpened = false;
+        let portalMountedInBody = false;
         let selectedViaSettingsWheel = '';
         if (redesign && typeof redesign.openLanguageWheelPopover === 'function') {
           const handle = redesign.openLanguageWheelPopover({
@@ -328,13 +329,16 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
             theme: 'dark',
             onSelect: (code) => { selectedViaSettingsWheel = code; }
           });
-          wheelOpened = Boolean(handle && document.querySelector('[data-plan-wheel-overlay="language"] .ag-pw-item[data-lang-code="ja"]'));
-          const jaOpt = document.querySelector('[data-plan-wheel-overlay="language"] .ag-pw-item[data-lang-code="ja"]');
+          const portalEl = document.querySelector('[data-ag-plan-wheel-portal="language"]');
+          portalMountedInBody = Boolean(portalEl && portalEl.parentNode === document.body && portalEl.shadowRoot?.contains(handle?.box));
+          const overlayRoot = handle?.box || portalEl?.shadowRoot || document;
+          wheelOpened = Boolean(handle && overlayRoot.querySelector('.ag-pw-item[data-lang-code="ja"]'));
+          const jaOpt = overlayRoot.querySelector('.ag-pw-item[data-lang-code="ja"]');
           jaOpt?.click();
-          document.querySelector('[data-plan-wheel-overlay="language"] [data-r="pill"]')?.click();
+          overlayRoot.querySelector('[data-r="pill"]')?.click();
         }
         container.remove();
-        return { wheelOpened, selectedViaSettingsWheel };
+        return { wheelOpened, portalMountedInBody, selectedViaSettingsWheel };
       })();
 
       return {
@@ -474,8 +478,134 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
     assert.match(result.lightFlagRim, /15,\s*23,\s*42,\s*0\.22/, '浅色主题白底国旗描边应为 rgba(15, 23, 42, 0.22)');
     assert.match(result.darkFlagRim, /255,\s*255,\s*255,\s*0\.22/, '深色主题国旗描边应为 rgba(255, 255, 255, 0.22)');
     assert.equal(result.settingsTest.wheelOpened, true, '主设置页共用 3D 国旗语言滚轮浮层应正常打开');
+    assert.equal(result.settingsTest.portalMountedInBody, true, '主设置页 3D 国旗语言滚轮应挂载于顶层 document.body ShadowRoot portal');
     assert.equal(result.settingsTest.selectedViaSettingsWheel, 'ja', '主设置页 3D 国旗语言滚轮应能选中并确认切换至 ja');
   } finally {
     await session.close();
   }
+});
+
+test('4. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform + overflow:hidden 弹窗时零 10px 幽灵空扁条且 3D 滚轮精准贴合不被裁切', { timeout: 60000 }, async (t) => {
+  const os = require('node:os');
+  const { openTestBrowser } = require('./isolated-browser');
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-lang-wheel-487-'));
+  t.after(() => { try { fs.rmSync(tmpHome, { recursive: true, force: true }); } catch { } });
+  const page = await openTestBrowser(t, tmpHome, function setup() {
+    window.contextMeterAPI.readLocalMedia = async () => ({ ok: false });
+  });
+  if (!page) return;
+  const { evaluate, waitFor } = page;
+  await waitFor('document.getElementById("ag-cm-host-settings-nav")');
+  await evaluate('document.getElementById("ag-cm-host-settings-nav").click()');
+  await waitFor('document.querySelector("#ag-cm-host-settings-page")?.shadowRoot?.getElementById("ag-ns-flat-tab-about")');
+  await evaluate('document.querySelector("#ag-cm-host-settings-page").shadowRoot.getElementById("ag-ns-flat-tab-about").click()');
+  await waitFor('document.querySelector("#ag-cm-host-settings-page")?.shadowRoot?.getElementById("ag-ns-sel-panelLanguage-trigger")?.offsetWidth > 0');
+
+  const res = await evaluate(`(async () => {
+    const tick = (ms = 90) => new Promise(r => setTimeout(r, ms));
+    const hostPage = document.getElementById('ag-cm-host-settings-page');
+    const sr = hostPage.shadowRoot;
+    const sel = sr.getElementById('ag-ns-sel-panelLanguage');
+    const wrap = sr.querySelector('.ag-ns-dd-wrap[data-dd-key="panelLanguage"]');
+    const trigger = sr.getElementById('ag-ns-sel-panelLanguage-trigger');
+    const ghostMenu = sr.getElementById('ag-ns-sel-panelLanguage-menu');
+    trigger.scrollIntoView({ block: 'start' });
+    await tick(60);
+    // Simulate a transformed + overflow-clipped host Settings dialog ancestor around the visible trigger
+    hostPage.style.transform = 'translate3d(60px, 30px, 0)';
+    hostPage.style.overflow = 'hidden';
+
+    let hostReceivedEsc = false;
+    const onHostKeydown = (ev) => {
+      if (ev.key === 'Escape') hostReceivedEsc = true;
+    };
+    hostPage.addEventListener('keydown', onHostKeydown);
+    let changeCount = 0;
+    let changedTo = '';
+    sel.addEventListener('change', () => { changeCount++; changedTo = sel.value; });
+
+    // 1) Click trigger to open language wheel
+    trigger.click();
+    await tick(180);
+
+    const triggerRect = trigger.getBoundingClientRect();
+    const ghostHiddenAttr = ghostMenu.hidden === true;
+    const ghostRect = ghostMenu.getBoundingClientRect();
+    const ghostStyle = getComputedStyle(ghostMenu);
+    const wrapHasOpen = wrap.classList.contains('is-open');
+    const wrapHasExternal = wrap.classList.contains('is-external-popover');
+    const portalEl = document.querySelector('[data-ag-plan-wheel-portal="language"]');
+    const portalInBody = Boolean(portalEl && portalEl.parentNode === document.body);
+    const floatingBox = portalEl?.shadowRoot?.querySelector('.ag-plan-wheel-floating[data-plan-wheel-overlay="language"]');
+    const boxRect = floatingBox ? floatingBox.getBoundingClientRect() : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    const boxItemsCount = floatingBox ? floatingBox.querySelectorAll('.ag-pw-item').length : 0;
+
+    // 2) Press Escape: closes wheel only, does not bubble to host dialog, clears is-open & is-external-popover
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await tick(140);
+    const portalRemovedAfterEsc = !document.querySelector('[data-ag-plan-wheel-portal="language"]');
+    const wrapClosedAfterEsc = !wrap.classList.contains('is-open') && !wrap.classList.contains('is-external-popover');
+
+    // 3) Re-open and click Japanese (ja), verifying select sync & full portal cleanup
+    trigger.click();
+    await tick(180);
+    const portalEl2 = document.querySelector('[data-ag-plan-wheel-portal="language"]');
+    const jaItem = portalEl2?.shadowRoot?.querySelector('.ag-pw-item[data-lang-code="ja"]');
+    jaItem?.click();
+    await tick(140);
+    const portalRemovedAfterSelect = !document.querySelector('[data-ag-plan-wheel-portal="language"]');
+    const wrapClosedAfterSelect = !wrap.classList.contains('is-open') && !wrap.classList.contains('is-external-popover');
+
+    hostPage.removeEventListener('keydown', onHostKeydown);
+    return {
+      wrapHasOpen,
+      wrapHasExternal,
+      ghostHiddenAttr,
+      ghostDisplay: ghostStyle.display,
+      ghostWidth: Math.round(ghostRect.width),
+      ghostHeight: Math.round(ghostRect.height),
+      portalInBody,
+      boxWidth: Math.round(boxRect.width),
+      boxHeight: Math.round(boxRect.height),
+      boxLeft: Math.round(boxRect.left),
+      boxTop: Math.round(boxRect.top),
+      boxRight: Math.round(boxRect.right),
+      boxBottom: Math.round(boxRect.bottom),
+      triggerBottom: Math.round(triggerRect.bottom),
+      triggerTop: Math.round(triggerRect.top),
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+      boxItemsCount,
+      hostReceivedEsc,
+      portalRemovedAfterEsc,
+      wrapClosedAfterEsc,
+      changeCount,
+      changedTo,
+      portalRemovedAfterSelect,
+      wrapClosedAfterSelect
+    };
+  })()`);
+
+  assert.equal(res.wrapHasOpen, true, '展开后触发器容器应保持 is-open 视觉状态');
+  assert.equal(res.wrapHasExternal, true, '外部语言滚轮打开时须标记 is-external-popover');
+  assert.equal(res.ghostHiddenAttr, true, '内置空 .ag-ns-dd-menu 必须置 hidden=true');
+  assert.equal(res.ghostDisplay, 'none', '内置空 .ag-ns-dd-menu 必须为 display: none，禁止渲染 10px 空白圆角扁条');
+  assert.equal(res.ghostWidth, 0, `内置空 .ag-ns-dd-menu 宽度必须为 0，当前 ${res.ghostWidth}px`);
+  assert.equal(res.ghostHeight, 0, `内置空 .ag-ns-dd-menu 高度必须为 0，当前 ${res.ghostHeight}px`);
+  assert.equal(res.portalInBody, true, '3D 语言滚轮 portal 必须直挂 document.body');
+  assert.equal(res.boxItemsCount, 21, '顶层 3D 语言滚轮必须完整渲染全部 21 种语言');
+  assert.ok(res.boxWidth >= 300 && res.boxHeight >= 280, `顶层 3D 滚轮尺寸不得被裁切，当前 ${res.boxWidth}x${res.boxHeight}`);
+  assert.ok(res.boxLeft >= 8 && res.boxRight <= res.vw - 8 && res.boxTop >= 8 && res.boxBottom <= res.vh - 8,
+    `顶层 3D 滚轮必须完整落在视口内，当前 rect=(${res.boxLeft},${res.boxTop},${res.boxRight},${res.boxBottom}) vs ${res.vw}x${res.vh}`);
+  const alignedBelow = Math.abs(res.boxTop - (res.triggerBottom + 6)) <= 8;
+  const alignedAbove = Math.abs(res.boxBottom - (res.triggerTop - 6)) <= 8;
+  assert.equal(alignedBelow || alignedAbove, true,
+    `在 transform 弹窗内滚轮仍应紧贴触发器正下方或正上方（boxTop=${res.boxTop}, triggerBottom=${res.triggerBottom}, boxBottom=${res.boxBottom}, triggerTop=${res.triggerTop}）`);
+  assert.equal(res.hostReceivedEsc, false, '按 Escape 应被捕获阶段拦下，不得穿透关闭外层宿主设置弹窗');
+  assert.equal(res.portalRemovedAfterEsc, true, '按 Escape 后应销毁顶层 portalHost');
+  assert.equal(res.wrapClosedAfterEsc, true, '按 Escape 后应清理 is-open 与 is-external-popover');
+  assert.equal(res.changeCount, 1, '单击目标语言应触发原生 select change 事件');
+  assert.equal(res.changedTo, 'ja', '单击 ja 应更新 select.value 为 ja');
+  assert.equal(res.portalRemovedAfterSelect, true, '选中后应移除顶层 portalHost');
+  assert.equal(res.wrapClosedAfterSelect, true, '选中后应清理 is-open 与 is-external-popover');
 });

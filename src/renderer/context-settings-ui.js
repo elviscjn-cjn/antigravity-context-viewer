@@ -2327,6 +2327,7 @@ svg[hidden] {
 .ag-ns-dd-wrap.align-right .ag-ns-dd-menu { left: auto; right: 0; }
 .ag-ns-dd-wrap.open-up .ag-ns-dd-menu { top: auto; bottom: calc(100% + 5px); transform-origin: bottom center; transform: translateY(4px) scale(0.98); }
 .ag-ns-dd-wrap.is-open .ag-ns-dd-menu { display: block; opacity: 1; transform: none; pointer-events: auto; }
+.ag-ns-dd-wrap.is-external-popover .ag-ns-dd-menu { display: none !important; opacity: 0 !important; pointer-events: none !important; }
 .ag-ns-dd-menu::-webkit-scrollbar { width: 5px; }
 .ag-ns-dd-menu::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.32); border-radius: 999px; }
 
@@ -6290,7 +6291,9 @@ svg[hidden] {
         activeLangWheelOverlay = null;
         try { overlayToClose.close({ restoreFocus: false }); } catch { }
       }
-      wrap.classList?.remove?.('is-open', 'open-up', 'align-right');
+      wrap.classList?.remove?.('is-open', 'is-external-popover', 'open-up', 'align-right');
+      menu.hidden = false;
+      menu.removeAttribute?.('aria-hidden');
       trigger.setAttribute('aria-expanded', 'false');
       var row = wrap.closest ? wrap.closest('.ag-ns-row') : null;
       var card = wrap.closest ? wrap.closest('.ag-ns-card, .ag-ac-details-section') : null;
@@ -6524,7 +6527,10 @@ svg[hidden] {
       var redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
       if (isPanelLangWheel && redesign && typeof redesign.openLanguageWheelPopover === 'function') {
         var curLang = String(sel.value || 'zh-CN');
-        wrap.classList?.add?.('is-open');
+        // Keep the empty built-in .ag-ns-dd-menu hidden while the external 3D language wheel overlay is open
+        wrap.classList?.add?.('is-external-popover', 'is-open');
+        menu.hidden = true;
+        menu.setAttribute?.('aria-hidden', 'true');
         trigger.setAttribute('aria-expanded', 'true');
         var tFn = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function'
           ? function (k) { return globalThis.__AG_T_FOR_LANG__(curLang, k); }
@@ -6538,18 +6544,29 @@ svg[hidden] {
           t: tFn,
           onClose: function () {
             activeLangWheelOverlay = null;
-            wrap.classList?.remove?.('is-open', 'open-up', 'align-right');
+            wrap.classList?.remove?.('is-open', 'is-external-popover', 'open-up', 'align-right');
+            menu.hidden = false;
+            menu.removeAttribute?.('aria-hidden');
             trigger.setAttribute('aria-expanded', 'false');
           },
           onSelect: function (nextCode) {
             activeLangWheelOverlay = null;
-            wrap.classList?.remove?.('is-open', 'open-up', 'align-right');
+            wrap.classList?.remove?.('is-open', 'is-external-popover', 'open-up', 'align-right');
+            menu.hidden = false;
+            menu.removeAttribute?.('aria-hidden');
             trigger.setAttribute('aria-expanded', 'false');
             selectEntry({ value: nextCode, label: nextCode, disabled: false });
           }
         });
         if (activeLangWheelOverlay) return;
+        wrap.classList?.remove?.('is-external-popover', 'is-open');
+        menu.hidden = false;
+        menu.removeAttribute?.('aria-hidden');
+        trigger.setAttribute('aria-expanded', 'false');
       }
+      wrap.classList?.remove?.('is-external-popover');
+      menu.hidden = false;
+      menu.removeAttribute?.('aria-hidden');
       var searchInput = buildMenu();
 
       try {
@@ -6592,7 +6609,7 @@ svg[hidden] {
     }
 
     function handleOpenKeydown(ev) {
-      if (!wrap.classList?.contains?.('is-open')) return;
+      if (!wrap.classList?.contains?.('is-open') || activeLangWheelOverlay) return;
       if (ev?.isComposing || ev?.keyCode === 229 || ev?.target?._agComposing) return;
       var isSearchTarget = Boolean(ev.target && ev.target.classList && ev.target.classList.contains('ag-ns-dd-search-input'));
       var hasSearchVal = isSearchTarget && String(ev.target.value || '').length > 0;
