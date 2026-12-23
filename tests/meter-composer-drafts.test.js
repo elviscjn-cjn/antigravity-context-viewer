@@ -3383,11 +3383,11 @@ test('G4: resolveLocalPathSafe handles NTFS Junctions, blocks UNC/ADS/root-fence
 });
 
 test('PR2 regression: deleted custom draft folder heals on clear/reset/move, picker walks up to existing parent, and Windows MAX_PATH fails cleanly', (t) => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-draft-deleted-'));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-dd-'));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
-  const agDir = path.join(base, 'home-ag');
-  const customParentA = path.join(base, 'user-folder-a', 'nested');
-  const customParentB = path.join(base, 'user-folder-b');
+  const agDir = path.join(base, 'ag');
+  const customParentA = path.join(base, 'fa', 'n');
+  const customParentB = path.join(base, 'fb');
   fs.mkdirSync(agDir, { recursive: true });
   fs.mkdirSync(customParentA, { recursive: true });
   fs.mkdirSync(customParentB, { recursive: true });
@@ -3397,7 +3397,7 @@ test('PR2 regression: deleted custom draft folder heals on clear/reset/move, pic
   assert.equal(collector.handleComposerDraftsAction({ action: 'save', scopeKey: 'conv-del-1', text: 'hello' }, { agDir }).ok, true);
 
   // 2. Simulate user manually deleting the custom draft folder AND its parent directory!
-  fs.rmSync(path.join(base, 'user-folder-a'), { recursive: true, force: true });
+  fs.rmSync(path.join(base, 'fa'), { recursive: true, force: true });
 
   // Meta reports missingDir=true, isCustom=true (so Reset/Choose/Clear stay actionable), and picker walks up to existing ancestor `base`
   const metaMissing = collector.getComposerDraftLocationMeta(agDir);

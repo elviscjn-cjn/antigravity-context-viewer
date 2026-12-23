@@ -1,52 +1,66 @@
-# v1.1.6
+# v1.1.7
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.6_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.6_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.6_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.6.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.7_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.7_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.7_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.7.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复社区讨论创建 Issue / PR 后闪现消失及被切回置顶 `#161` 的同步竞态问题**. 新增后端 `upsertCreatedThreadIntoSnapshots` 写穿逻辑, 在 REST API 与 `gh-cli` 双通道创建 Issue 或 PR 成功后直接将归一化 `thread`、`author` 与完整 `body` 写入内存 `hubFullSnapshotCache`、磁盘快照与短时保活池, 并将增量水位线 `computeSafeSinceIso` 回退窗口由 `1s` 扩大至 `60s`, 避免 GitHub 列表索引传播延迟与时钟偏移导致的增量漏单.
-- **前端新增 3 分钟新帖保活合并池并稳固右侧对话选中态**. 在 `src/renderer/community-lounge.js` 引入 `recentlyCreatedThreads` (`180s` TTL) 与本地更新联动同步, 当远端索引同步返回尚未收录新编号的落后列表时自动合并本地已确认创建的话题并精确重算开放计数, 同时在选中态校验中保护保活池与详情缓存中的话题编号, 防止被重置回置顶 `#161`.
-- **创建 Issue / PR 后自动放行遮挡筛选、定位新帖并直进右侧对话框开聊**. 创建成功后自动将互斥筛选 Tab 切回可见状态并同步清空搜索框 DOM, 锁定右侧 `thread` 对话视图、将左侧话题列表滚至新帖高亮卡片并自动聚焦右侧底部回复输入框, 同时将后台远端核对延后 `2500ms` 并提供 `.unref()` 与销毁清理.
-- **补充后端写穿与真实 Chromium E2E 回归验证套件**. 新增 `tests/meter-community-create-optimistic-pin.test.js`, 完整覆盖 REST API 与 `gh-cli` 写穿快照、`60s` since 回退窗口、极简标题直创与完整表单创建 Issue、创建 PR 命中远端延迟列表不消失、不切回 `#161` 以及聚焦直接发送首条评论的端到端链路.
+- **修复冷启动 CloudCode 双反代抢绑打断首屏鉴权跳回登录页的问题**. 在 `lib/meter-main.js` 的 `maybeStartMainCloudCodeProxyBootRestore` 中, 当 `mainCustomModelsLsAttachedEndpoint` 已静态挂载时仅通过 `applyConfig({ syncLs: false, skipProbe: true })` 内存同步上下文扩容规则, 绝不发起冗余 `SetCloudCodeURL` RPC 打断首屏 `get_auth_status`; 同步在 `lib/cloudcode-proxy.js`、`sidecars/panel/main.mjs` 与 `lib/live-host.js` 中增加宿主 `--cloud_code_endpoint http://127.0.0.1:<port>` 静态反代礼让检测, 并在 `lib/meter-accounts.js` 的 `setUnifiedSessionFlag(true)` 中于 `~/.gemini/antigravity` 已存在时同步双写桌面 Hub 槽位标志.
+- **根治全窗口动态光学背景激活期间滚动左侧会话列表导致的已置顶会话重影问题 (#500)**. 在 `src/renderer/dynamic-bg.js` 中将左侧栏 `[data-ag-dynbg-chrome="sidebar"]` 的全窗口毛玻璃背板抽离至独立 `::before` (`z-index: -1`) 伪元素并改为 `opacity` 过渡, 使虚拟滚动列表彻底脱离父级 `backdrop-filter` RenderPass 嵌套; 同时保护吸顶分组头 (含「已置顶」与底部吸顶架) 保留高遮蔽度底色不透字、在全窗口沉浸期屏蔽滚动容器额外 `mask-image` 遮罩通道, 并清理 `src/renderer/sidebar-quick-pin.js` 与 `src/renderer/sidebar-status.js` 静止态冗余 GPU 合成层与重复状态节点.
+- **合入社区 PR #502 修复输入草稿跨项目与首轮发送幽灵恢复条问题 (Closes #501)**. 移除 `src/renderer/main.js` 失效的粘性项目缓存与不存在的 `state.scan.*` 回退, 在 `src/renderer/composer-drafts.js` 建立首页选择器 DOM -> 实时 TanStack Router (`pendingBuiltLocation` / `section` / `memory`) -> `location.search` 的权威项目作用域解析与跨帧过渡闸门, 封堵 Turn-1 异步清空回写、补齐白名单发送按钮与 `Alt+Enter`、`inFlightNewChatSend` 确认窗、15 秒首轮对齐及同编辑器跨项目草稿与附件迁移.
+- **补齐自动化单测与真 Chromium E2E 回归验证矩阵**. 新增 `tests/meter-v117-boot-anti-hijack-and-unified-flag.test.js`、`tests/meter-issue500-sidebar-pinned-scroll-ghost.test.js` 及 `tests/meter-composer-drafts.test.js` L1-L5 全链路回归用例.
 
 ### 致谢
 
-- 感谢积极反馈并协助复现社区讨论发帖同步竞态问题的社区伙伴.
+- 感谢 @TimeseekerKK 详尽反馈并附带截图复现左侧已置顶会话滚动重影问题 (#500).
+- 感谢 @Leon40818 深度排查并贡献输入草稿作用域解析与首轮发送竞态修复 PR (#501, #502).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v116-en">
+<details id="v117-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.6_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.6_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.6_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.6.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.7_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.7_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.7_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.7.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Fix Community Hub Newly Created Issue/PR Flicker & `#161` Reset Race**. Added `upsertCreatedThreadIntoSnapshots` in `lib/meter-community-submit.js` across both GitHub REST API and `gh-cli` channels to write normalized `thread`, `author`, and `body` payloads directly into in-memory `hubFullSnapshotCache`, persistent disk snapshots, and a short-lived fallback cache, while widening `computeSafeSinceIso` lookback from `1s` to `60s` to handle index propagation lag and clock skew.
-- **3-Minute Client Pin Pool & Active Thread Protection**. Added a 180-second `recentlyCreatedThreads` pool in `src/renderer/community-lounge.js` that merges confirmed newly created Issues and PRs whenever lagging remote index responses omit them, recalculates open counts accurately, tracks follow-up local updates, and preserves `activeThreadNumber` against unintended resets back to pinned `#161`.
-- **Direct Entry into New Thread Dialog with Filter Reset & Reply Autofocus**. Upon Issue or PR creation, automatically clears conflicting filter tabs and search input DOM values, locks the right pane into `thread` view, scrolls the sidebar thread list to the highlighted card, focuses the bottom reply textarea for immediate chatting, and defers background reconciliation by `2500ms` with timer cleanup on disposal.
-- **Backend Write-Through & Real Chromium E2E Regression Suite**. Added `tests/meter-community-create-optimistic-pin.test.js` covering REST and `gh-cli` write-through snapshots, `60s` since lookback, title-only and full-form Issue creation, PR creation under lagging index responses, filter release, reply autofocus, and first-comment posting.
+- **Prevent Cold-Boot Dual CloudCode Proxy Hijack & Sync Unified Session Flag**. Updated `maybeStartMainCloudCodeProxyBootRestore` in `lib/meter-main.js` to sync context overrides in memory via `applyConfig({ syncLs: false, skipProbe: true })` whenever `mainCustomModelsLsAttachedEndpoint` is already attached, avoiding redundant `SetCloudCodeURL` RPCs that cancel initial `get_auth_status` requests and kick users back to `/onboarding`. Added host `--cloud_code_endpoint http://127.0.0.1:<port>` yield detection across `lib/cloudcode-proxy.js`, `sidecars/panel/main.mjs`, and `lib/live-host.js`, and synced `~/.gemini/antigravity/antigravity-unified-session` in `setUnifiedSessionFlag(true)` when the Hub directory exists.
+- **Fix Pinned Sidebar Conversation Title & Timestamp Ghosting During Scroll (#500)**. Decoupled the full-window frosted sidebar backdrop in `src/renderer/dynamic-bg.js` onto an isolated `::before` pseudo-element (`z-index: -1`) with `opacity` transitions so the virtualized conversation scroller is no longer trapped inside an ancestor `backdrop-filter` RenderPass. Preserved high-opacity backing on sticky section headers (`Pinned` and bottom sticky shelves), disabled extra scroll-container `mask-image` compositing passes during full-window dynamic backgrounds, and removed idle GPU layer promotions and duplicate status node edge cases in `src/renderer/sidebar-quick-pin.js` and `src/renderer/sidebar-status.js`.
+- **Merge Community PR #502 for Composer Draft Scope & Turn-1 Send Races (Closes #501)**. Removed stale sticky project caching and invalid `state.scan.*` fallbacks from `src/renderer/main.js`, added authoritative home project scope resolution (DOM selector -> live TanStack Router -> `location.search`) with a cross-frame transition gate, protected Turn-1 async Lexical clears against reverse-flushes, added whitelisted send controls + `Alt+Enter`, 15-second first-turn reconciliation, and mid-draft text + attachment project retarget migration in `src/renderer/composer-drafts.js`.
+- **Expanded Unit & Real Chromium E2E Coverage**. Added `tests/meter-v117-boot-anti-hijack-and-unified-flag.test.js`, `tests/meter-issue500-sidebar-pinned-scroll-ghost.test.js`, and L1-L5 regression suites in `tests/meter-composer-drafts.test.js`.
 
 ### Credits
 
-- Thanks to every community member who reported and helped reproduce the Community Hub thread creation sync race.
+- Thanks to @TimeseekerKK for reporting and providing screenshots of the pinned sidebar scroll ghosting bug (#500).
+- Thanks to @Leon40818 for investigating and contributing PR #502 fixing Composer draft scope and Turn-1 send races (#501).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.7 - 2026-12-23
+
+### 简体中文
+- 修复冷启动 CloudCode 双反代抢绑打断首屏 `get_auth_status` 跳回 `/onboarding` 问题, 静态挂载时仅内存同步规则不发冗余 `SetCloudCodeURL` RPC, Sidecar / `live-host` 自动礼让宿主 `--cloud_code_endpoint` 本地反代, 并同步双写 `~/.gemini/antigravity/antigravity-unified-session` 槽位标志.
+- 根治全窗口动态光学背景激活期间滚动左侧会话列表导致的已置顶会话标题与时间重影问题 (#500), 将左侧栏毛玻璃抽离至 `::before` 独立背板、保护吸顶分组头遮蔽底色、屏蔽全窗口沉浸期滚动 `mask-image` 通道并清理静止态冗余 GPU 合成层.
+- 合入社区 PR #502 (Closes #501) 修复输入草稿跨项目与首轮发送幽灵恢复条, 建立权威项目作用域解析、Turn-1 防回写确认窗、15 秒首轮对齐及同编辑器跨项目草稿与附件迁移. 感谢 @TimeseekerKK 与 @Leon40818 反馈及贡献.
+
+### English
+- Prevented cold-boot dual CloudCode proxy hijacks from canceling initial `get_auth_status` requests (`syncLs: false` memory override sync when statically attached, Sidecar/`live-host` yield to host `--cloud_code_endpoint`, and Hub `antigravity-unified-session` flag sync).
+- Fixed pinned sidebar conversation title and timestamp ghosting while scrolling under full-window dynamic backgrounds (#500) by moving sidebar frosted glass to an isolated `::before` backdrop, preserving sticky section-header opacity, clearing full-immersive scroller `mask-image`, and trimming idle GPU layers.
+- Merged community PR #502 (Closes #501) fixing Composer draft cross-project ghost banners and Turn-1 send races with authoritative scope resolution, async clear protection, 15s first-turn reconciliation, and text/attachment retarget migration. Thanks to @TimeseekerKK and @Leon40818.
 
 ## v1.1.6 - 2026-12-23
 
