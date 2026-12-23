@@ -2161,6 +2161,14 @@
   opacity: 1;
 }
 
+#fsp-pd-tip[hidden],
+.fsp-pd-tip[hidden],
+#fsp-pd-tip[aria-hidden="true"],
+.fsp-pd-tip[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
+}
+
 #fsp-pd-tip .tp-h,
 .fsp-pd-tip .tp-h {
   display: flex;

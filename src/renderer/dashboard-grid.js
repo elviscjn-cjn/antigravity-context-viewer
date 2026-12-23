@@ -3418,6 +3418,9 @@ function initSessionCockpitGrid() {
             portal.id = 'ag-pbar-ghost-portal';
             portal.className = 'ag-pbar-ghost-layer';
             portal.setAttribute?.('aria-hidden', 'true');
+            if (portal.style) {
+              portal.style.cssText = 'position:fixed!important;top:0!important;left:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;';
+            }
             document.body.appendChild(portal);
           } else if (portal && portal.parentElement !== document.body) {
             document.body.appendChild(portal);

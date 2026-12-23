@@ -741,6 +741,7 @@
       tip.className = 'fsp-pc-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
+      tip.hidden = true;
       host.appendChild(tip);
     }
     return tip;
@@ -750,6 +751,7 @@
     if (!tip) return;
     tip.className = `fsp-pc-tip show th-${theme === 'light' ? 'light' : 'dark'}`;
     tip.innerHTML = html;
+    tip.hidden = false;
     tip.setAttribute('aria-hidden', 'false');
     const tw = tip.offsetWidth || 264;
     const th = tip.offsetHeight || 110;
@@ -762,6 +764,7 @@
     if (!tip) return;
     tip.classList.remove('show');
     tip.setAttribute('aria-hidden', 'true');
+    tip.hidden = true;
   }
 
   /* ==================== 3. CARD 07 · 上下文解剖（重中之重） ==================== */

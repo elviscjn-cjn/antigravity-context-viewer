@@ -732,10 +732,22 @@
       :host {
         all: initial;
         position: fixed;
-        inset: 0;
+        top: 0;
+        left: 0;
+        width: 0;
+        height: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        overflow: visible;
         z-index: 2147483638;
         pointer-events: none;
         font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      }
+      :host([hidden]) {
+        display: none !important;
       }
       * { box-sizing: border-box; }
       .ag-cd-files {

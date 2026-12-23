@@ -258,7 +258,15 @@
     }
     #ag-pbar-ghost-portal.ag-pbar-ghost-layer {
       position: fixed !important;
-      inset: 0 !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 0 !important;
+      height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
       z-index: 2147483647 !important;
       pointer-events: none !important;
       overflow: visible !important;

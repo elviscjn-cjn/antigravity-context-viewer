@@ -6263,6 +6263,9 @@
       from { opacity: 0; transform: translateY(-5px) scale(0.98); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
+    #${MODE_TOGGLE_GUIDE_ID}[hidden] {
+      display: none !important;
+    }
     #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] {
       border-color: var(--ag-host-border, rgba(24, 24, 27, 0.14));
       background: var(--ag-panel-elevated, var(--ag-host-surface-elevated, var(--ag-host-card, #ffffff)));
@@ -10192,9 +10195,9 @@
     }
 
     function positionGuide(anchorEl) {
-      if (!guideEl || !anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
+      if (!guideEl || !anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return false;
       const r = anchorEl.getBoundingClientRect();
-      if (!(r.width > 0 && r.height > 0)) return;
+      if (!(r.width > 0 && r.height > 0)) return false;
       const vw = Number(win?.innerWidth) || 1280;
       const guideW = Math.min(274, Math.max(210, vw - 24));
       guideEl.style.width = `${guideW}px`;
@@ -10209,6 +10212,7 @@
         const arrowX = Math.max(18, Math.min(guideW - 18, Math.round(centerX - left)));
         arrowEl.style.left = `${arrowX}px`;
       }
+      return true;
     }
 
     function unmount() {
@@ -10271,6 +10275,7 @@
         guideEl.setAttribute('data-testid', 'ag-mode-toggle-onboarding-guide');
         guideEl.setAttribute('role', 'dialog');
         guideEl.setAttribute('aria-live', 'polite');
+        guideEl.hidden = true;
         doc.body.appendChild(guideEl);
 
         const onReposition = () => {
@@ -10347,8 +10352,12 @@
         else { guideEl.innerHTML = ''; guideEl.appendChild(frag); }
       }
 
-      positionGuide(anchorEl);
-      return { visible: true, lang, theme };
+      if (positionGuide(anchorEl)) {
+        guideEl.hidden = false;
+      } else {
+        guideEl.hidden = true;
+      }
+      return { visible: !guideEl.hidden, lang, theme };
     }
 
     function dispose() {

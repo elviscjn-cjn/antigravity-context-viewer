@@ -1266,6 +1266,7 @@ function createSidebarAccountController(deps = {}) {
   --sa-ring-border: #ffffff;
 }
 *, *::before, *::after { box-sizing: border-box; }
+:host([hidden]) { display: none !important; }
 .sa-anchor { position: relative; width: 100%; -webkit-app-region: no-drag; app-region: no-drag; }
 
 /* 1. 胶囊触发器手感（保持原尺寸形状 + 按压缩放 + 展开聚焦环 + 双箭头张开） */
@@ -5280,7 +5281,7 @@ ${sharedTierBadgeCss}
     if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(popHost);
     popHost.setAttribute('data-om-account-popover', 'true');
     popHost.hidden = true;
-    popHost.style.cssText = `position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;
+    popHost.style.cssText = `position:fixed;top:0;left:0;width:0;height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;
     const popSr = typeof popHost.attachShadow === 'function' ? popHost.attachShadow({ mode: 'open' }) : null;
     const delegatedRoots = [];
     if (popSr) {
@@ -5309,7 +5310,7 @@ ${sharedTierBadgeCss}
     qPortalHost.id = QUOTA_PORTAL_HOST_ID;
     qPortalHost.setAttribute('data-ag-sidebar-quota-portal', 'true');
     qPortalHost.hidden = true;
-    qPortalHost.style.cssText = `position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;
+    qPortalHost.style.cssText = `position:fixed;top:0;left:0;width:0;height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;
     const qPortalSr = typeof qPortalHost.attachShadow === 'function' ? qPortalHost.attachShadow({ mode: 'open' }) : null;
     if (qPortalSr) {
       const qSt = document.createElement('style');

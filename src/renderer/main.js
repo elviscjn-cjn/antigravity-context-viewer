@@ -2662,12 +2662,16 @@
         padding: 0 !important;
         border: 0 !important;
         background: transparent !important;
+        box-shadow: none !important;
         overflow: visible !important;
         pointer-events: none !important;
         z-index: ${RADIAL_TOP_Z_INDEX} !important;
         font-size: 12px; line-height: 1.4; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
         --ag-ring-warn: #f59e0b;
         --ag-ring-danger: #ef4444;
+      }
+      :host([hidden]) {
+        display: none !important;
       }
       :host([data-marketplace-active="true"]) #ctx-radial-orb,
       :host([data-marketplace-active="true"]) #ctx-radial-layer {
@@ -2742,7 +2746,7 @@
       radialHost.id = RADIAL_TOP_HOST_ID;
       radialHost.setAttribute?.('data-ag-radial-top-layer', 'true');
       if (radialHost.style) {
-        radialHost.style.cssText = `position:fixed!important;top:0!important;left:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;overflow:visible!important;pointer-events:none!important;z-index:${RADIAL_TOP_Z_INDEX}!important;`;
+        radialHost.style.cssText = `position:fixed!important;top:0!important;left:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important;pointer-events:none!important;z-index:${RADIAL_TOP_Z_INDEX}!important;`;
       }
       const styleEl = document.createElement('style');
       if (styleEl) {
@@ -5251,6 +5255,11 @@
       setStylePropIfChanged(host, 'height', '0px');
       setStylePropIfChanged(host, 'minWidth', '0px');
       setStylePropIfChanged(host, 'minHeight', '0px');
+      setStylePropIfChanged(host, 'margin', '0px');
+      setStylePropIfChanged(host, 'padding', '0px');
+      setStylePropIfChanged(host, 'border', '0px');
+      setStylePropIfChanged(host, 'background', 'transparent');
+      setStylePropIfChanged(host, 'boxShadow', 'none');
       setStylePropIfChanged(host, 'overflow', 'visible');
       setStylePropIfChanged(host, 'pointerEvents', 'none');
     }
@@ -5274,6 +5283,11 @@
         host.style.height = '';
         host.style.minWidth = '';
         host.style.minHeight = '';
+        host.style.margin = '';
+        host.style.padding = '';
+        host.style.border = '';
+        host.style.background = '';
+        host.style.boxShadow = '';
         host.style.overflow = '';
         host.style.pointerEvents = '';
         host.style.zIndex = '';
@@ -13402,17 +13416,29 @@
           border: none !important;
           opacity: 0.25 !important;
         }
-        :host(#ag-context-meter[data-capsule-popover="true"]) {
+        :host(#ag-context-meter[data-capsule-popover="true"]),
+        :host(#ag-context-meter[data-picker-carrier="true"]) {
           display: block !important;
           position: fixed !important;
           top: 0 !important;
           left: 0 !important;
+          right: auto !important;
+          bottom: auto !important;
           width: 0 !important;
           height: 0 !important;
           min-width: 0 !important;
           min-height: 0 !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          border: 0 !important;
+          background: transparent !important;
+          box-shadow: none !important;
           overflow: visible !important;
           z-index: 2147483640 !important;
+          pointer-events: none !important;
+        }
+        :host([data-picker-carrier="true"]:not([data-capsule-popover="true"])) > :not(#overflow-menu):not(#panel-quota):not(.ag-mini-float-card):not(#context-tooltip) {
+          display: none !important;
           pointer-events: none !important;
         }
         :host([data-capsule-popover="true"]) .ag-unit { display: none !important; }
@@ -16891,10 +16917,10 @@
   function positionContextTooltip() {
     const tip = el('context-tooltip');
     const badge = el('badge');
-    if (!tip || !badge || !badge.getBoundingClientRect) return;
+    if (!tip || !badge || !badge.getBoundingClientRect) return false;
     try {
       const bRect = badge.getBoundingClientRect();
-      if (bRect.width === 0 && bRect.height === 0) return;
+      if (bRect.width === 0 && bRect.height === 0) return false;
       const tRect = tip.getBoundingClientRect ? tip.getBoundingClientRect() : { width: 190, height: 66 };
       const tipW = tRect.width || 190;
       const tipH = tRect.height || 66;
@@ -16936,7 +16962,10 @@
 
       tip.style.top = `${top}px`;
       tip.style.left = `${left}px`;
-    } catch { }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function showContextTooltip(ev = null) {
@@ -16954,9 +16983,14 @@
       if (host?.hidden) host.hidden = false;
       syncHostStackingElevation(true);
     }
+    tip.hidden = false;
+    tip.setAttribute('aria-hidden', 'false');
+    if (!positionContextTooltip()) {
+      hideContextTooltip();
+      return;
+    }
     state.tooltipOpen = true;
     tip.setAttribute('data-visible', 'true');
-    positionContextTooltip();
   }
 
   function hideContextTooltip() {
@@ -16964,6 +16998,8 @@
     if (!tip) return;
     state.tooltipOpen = false;
     tip.setAttribute('data-visible', 'false');
+    tip.setAttribute('aria-hidden', 'true');
+    tip.hidden = true;
     if (topbarUsageStyle === 'classic' && !isAnyPanelOpen()) {
       syncHostStackingElevation(false);
     }
@@ -20178,6 +20214,19 @@
     for (const tid of ['badge-quota', 'badge', 'badge-overflow', 'badge-dock-wake']) {
       el(tid)?.removeAttribute?.('data-picker-open');
     }
+    if (host && host.getAttribute?.('data-picker-carrier') === 'true') {
+      host.removeAttribute?.('data-picker-carrier');
+      if (
+        !isNonQuotaPanelOpen()
+        && !isQuotaFloatingWindowOpen()
+        && host.getAttribute?.('data-capsule-popover') !== 'true'
+        && !isAuxPluginSurfaceVisible()
+        && displayMode !== 'compact'
+        && (dockPosition === 'aux' || dockPosition === 'page')
+      ) {
+        host.hidden = true;
+      }
+    }
     syncRingMenuTabsYield(false);
     syncHostStackingElevation(isAnyPanelOpen());
   }
@@ -20246,6 +20295,9 @@
       lastPickerHoverOpen = { anchorId: '', ts: 0 };
     }
     if (host && host.hidden && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === CAPSULE_QUOTA_RING_ANCHOR || topbarUsageStyle === 'classic')) {
+      if (!isAuxPluginSurfaceVisible() && host.getAttribute?.('data-capsule-popover') !== 'true') {
+        host.setAttribute?.('data-picker-carrier', 'true');
+      }
       host.hidden = false;
     }
     syncOverflowMenuMetrics?.();
@@ -24322,6 +24374,8 @@
             hpDet.style.display = 'none';
           }
           const r = col.getBoundingClientRect();
+          hp.hidden = false;
+          hp.setAttribute?.('aria-hidden', 'false');
           hp.style.left = `${r.left + r.width / 2}px`;
           hp.style.top = `${r.top - 6}px`;
           hp.style.opacity = '1';
@@ -37147,12 +37201,12 @@
         candidate.id = MODAL_TOP_HOST_ID;
         candidate.setAttribute?.('data-ag-modal-top-layer', 'true');
         if (candidate.style) {
-          candidate.style.cssText = 'position:fixed!important;inset:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;';
+          candidate.style.cssText = 'position:fixed!important;top:0!important;left:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;';
         }
         const srcStyle = shadow.querySelector?.('style')?.textContent || '';
         const stEl = document.createElement('style');
         if (stEl) {
-          stEl.textContent = srcStyle;
+          stEl.textContent = srcStyle + '\n:host{position:fixed!important;top:0!important;left:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important;pointer-events:none!important;}:host([hidden]){display:none!important;}';
           cShadow.appendChild?.(stEl);
         }
         cShadow.appendChild?.(globalRestartModal);
@@ -43123,7 +43177,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   const heatPopDet = el('heat-pop-det');
 
   function hidePopover() {
-    if (heatPop) heatPop.style.opacity = '0';
+    if (heatPop) {
+      heatPop.style.opacity = '0';
+      heatPop.setAttribute?.('aria-hidden', 'true');
+      heatPop.hidden = true;
+    }
   }
 
   const _heatThumbGeomCache = new Map();

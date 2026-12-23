@@ -91,7 +91,11 @@ body.agp-b-dragging * {
   --c-tool: #BF8128;
   --c-slow: #D94E56;
 }
-.agp-b-tip[hidden] { display: none !important; }
+.agp-b-tip[hidden],
+.agp-b-tip[aria-hidden="true"] {
+  display: none !important;
+  opacity: 0;
+}
 
 /* Card 04 浮卡 */
 .agp-b-tip-04 {
