@@ -1,52 +1,60 @@
-# v1.1.5
+# v1.1.6
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.5_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.5_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.5_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.5.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.6_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.6_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.6_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.6.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复单张上传图片发送后灯箱回退低清模糊缩略图问题 (#495, #496)**. 针对 Antigravity 2.43+ `j5b` 预暂存完成后在发送瞬间清空 `inlineData` 且 `tempmediaStorage` 迁移存在空窗期的场景, 拦截 `extractHdCandidateFromProps` 与只读探测函数 `probeRawAttachmentHdFromFiber` 中与当前 `displaySrc` 相同的 `props.src()` / `originalUrl` / `fullUrl` / `previewUrl`, 彻底杜绝降级缩略图污染 `bestMemory` 并短路 Layer 1 内存原图捕获.
-- **新增有界跨发送 LRU 高清映射 (`thumbHdStore`) 实现 0ms 秒开高清原图 (#495, #496)**. 在 `scan()` 与 `MutationObserver` 节点新增及 `src` 变化时, 零延迟建立确定性缩略图到原始 `Uint8Array` / `File` 引用的有界映射 (上限 `24` 条、`48 MiB`、键长上限 `512 KiB`), 懒生成 ObjectURL 且校验有意义文件名一致性防止共享占位图误命中, 并在 `clearCapturedFiles()` 与 `dispose()` 时全量释放.
-- **补强深层 React Fiber 遍历、切片安全与双模态兼容 (#495, #496)**. 引入内存候选优先级 (`inline-data` / `file` > `fiber-url`), 将 Fiber 遍历深度上限由 `16` 提升至 `28` 以穿透多层 `xI` 包装, 支持非零 `byteOffset` `Uint8Array` 视图切片、`Wwd` `props.media[index]` 抗头像偏移索引与 `button[aria-label]` 文件名提取, 修正多轮粘贴尾部窗口对齐并完整保留 v1.1.4 的用户上传视频灯箱直接预览能力 (#478).
-- **新增真 Chromium 端到端回归测试矩阵 (#496)**. 新增 `tests/meter-issue495-single-image-hd.test.js` 5 项端到端用例, 完整覆盖 `j5b` 清空 `inlineData`、降级缩略图防短路、迁移 `ENOENT` 空窗、22 层深嵌套 Fiber、非零 `byteOffset` 切片、按钮边缘点击与移除按钮隔离及 LRU 淘汰释放.
+- **修复社区讨论创建 Issue / PR 后闪现消失及被切回置顶 `#161` 的同步竞态问题**. 新增后端 `upsertCreatedThreadIntoSnapshots` 写穿逻辑, 在 REST API 与 `gh-cli` 双通道创建 Issue 或 PR 成功后直接将归一化 `thread`、`author` 与完整 `body` 写入内存 `hubFullSnapshotCache`、磁盘快照与短时保活池, 并将增量水位线 `computeSafeSinceIso` 回退窗口由 `1s` 扩大至 `60s`, 避免 GitHub 列表索引传播延迟与时钟偏移导致的增量漏单.
+- **前端新增 3 分钟新帖保活合并池并稳固右侧对话选中态**. 在 `src/renderer/community-lounge.js` 引入 `recentlyCreatedThreads` (`180s` TTL) 与本地更新联动同步, 当远端索引同步返回尚未收录新编号的落后列表时自动合并本地已确认创建的话题并精确重算开放计数, 同时在选中态校验中保护保活池与详情缓存中的话题编号, 防止被重置回置顶 `#161`.
+- **创建 Issue / PR 后自动放行遮挡筛选、定位新帖并直进右侧对话框开聊**. 创建成功后自动将互斥筛选 Tab 切回可见状态并同步清空搜索框 DOM, 锁定右侧 `thread` 对话视图、将左侧话题列表滚至新帖高亮卡片并自动聚焦右侧底部回复输入框, 同时将后台远端核对延后 `2500ms` 并提供 `.unref()` 与销毁清理.
+- **补充后端写穿与真实 Chromium E2E 回归验证套件**. 新增 `tests/meter-community-create-optimistic-pin.test.js`, 完整覆盖 REST API 与 `gh-cli` 写穿快照、`60s` since 回退窗口、极简标题直创与完整表单创建 Issue、创建 PR 命中远端延迟列表不消失、不切回 `#161` 以及聚焦直接发送首条评论的端到端链路.
 
 ### 致谢
 
-- 感谢 @Leon40818 的深入根因定位与高质量 PR (#496) 贡献, 以及每一位提交 Issue 与实测反馈的社区伙伴.
+- 感谢积极反馈并协助复现社区讨论发帖同步竞态问题的社区伙伴.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v115-en">
+<details id="v116-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.5_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.5_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.5_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.5.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.6_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.6_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.6_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.6.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Prevent Single Uploaded Image Thumbnail Fallback After Send (#495, #496)**. Fixed blurry thumbnail regressions on Antigravity 2.43+ where `j5b` clears `inlineData` on send during the `tempmediaStorage` migration window. Filtered `props.src()`, `originalUrl`, `fullUrl`, and `previewUrl` entries equal to `displaySrc` inside `extractHdCandidateFromProps` and read-only `probeRawAttachmentHdFromFiber` so degraded thumbnails never pollute `bestMemory` or short-circuit Layer 1 memory capture.
-- **Bounded Cross-Send LRU Thumbnail-to-HD Store (`thumbHdStore`) (#495, #496)**. Added a bounded LRU map (`24` entries, `48 MiB`, `512 KiB` key cap) that synchronously indexes composer and message thumbnails to raw `Uint8Array` / `File` sources on `scan()` and `MutationObserver` updates without eager `URL.createObjectURL` allocation, validates filename hints against shared placeholder collisions, and releases cleanly in `clearCapturedFiles()` and `dispose()`.
-- **Deeper Fiber Traversal, Safe View Slicing & Full Video Preview Parity (#495, #496)**. Added candidate priority ranking (`inline-data` / `file` > `fiber-url`), raised Fiber walk depth from `16` to `28` for deeply wrapped `xI` trees, handled non-zero `byteOffset` `Uint8Array` slices, `Wwd` `props.media[index]` avatar-offset resilience, `button[aria-label]` filename extraction, multi-paste tail-window alignment, and preserved full user-uploaded video Lightbox preview support (#478).
-- **Real Chromium End-to-End Regression Suite (#496)**. Added 5 end-to-end Chromium tests in `tests/meter-issue495-single-image-hd.test.js` covering cleared `inlineData`, degraded `JI.props.src()` thumbnails, `tempmediaStorage` `ENOENT`, 22-level nested Fiber trees, non-zero `byteOffset` slices, edge clicks vs remove-button isolation, and LRU eviction/disposal.
+- **Fix Community Hub Newly Created Issue/PR Flicker & `#161` Reset Race**. Added `upsertCreatedThreadIntoSnapshots` in `lib/meter-community-submit.js` across both GitHub REST API and `gh-cli` channels to write normalized `thread`, `author`, and `body` payloads directly into in-memory `hubFullSnapshotCache`, persistent disk snapshots, and a short-lived fallback cache, while widening `computeSafeSinceIso` lookback from `1s` to `60s` to handle index propagation lag and clock skew.
+- **3-Minute Client Pin Pool & Active Thread Protection**. Added a 180-second `recentlyCreatedThreads` pool in `src/renderer/community-lounge.js` that merges confirmed newly created Issues and PRs whenever lagging remote index responses omit them, recalculates open counts accurately, tracks follow-up local updates, and preserves `activeThreadNumber` against unintended resets back to pinned `#161`.
+- **Direct Entry into New Thread Dialog with Filter Reset & Reply Autofocus**. Upon Issue or PR creation, automatically clears conflicting filter tabs and search input DOM values, locks the right pane into `thread` view, scrolls the sidebar thread list to the highlighted card, focuses the bottom reply textarea for immediate chatting, and defers background reconciliation by `2500ms` with timer cleanup on disposal.
+- **Backend Write-Through & Real Chromium E2E Regression Suite**. Added `tests/meter-community-create-optimistic-pin.test.js` covering REST and `gh-cli` write-through snapshots, `60s` since lookback, title-only and full-form Issue creation, PR creation under lagging index responses, filter release, reply autofocus, and first-comment posting.
 
 ### Credits
 
-- Thanks to @Leon40818 for the thorough root-cause analysis and PR (#496), and to every community member who reported Issues and tested releases.
+- Thanks to every community member who reported and helped reproduce the Community Hub thread creation sync race.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.6 - 2026-12-23
+
+### 简体中文
+- 修复「社区讨论」创建 Issue / PR 后在左栏闪现消失并被切回置顶 `#161` 的同步竞态问题. 后端在 REST API 与 `gh-cli` 双通道新增 `upsertCreatedThreadIntoSnapshots` 写穿内存与磁盘快照并返回归一化 `thread`/`author`/`body`, 将 `computeSafeSinceIso` 回退余量扩大至 `60s`; 前端引入 3 分钟 `recentlyCreatedThreads` 保活合并池、创建后自动放行筛选与搜索框、定位新帖并自动聚焦右侧底部回复框直接开聊, 并将后台核对延后 `2500ms`. 同步新增 `tests/meter-community-create-optimistic-pin.test.js` 后端与真 Chromium E2E 回归测试.
+
+### English
+- Fixed the Community Hub sync race where newly created Issues and PRs flickered out of the left list and jumped back to pinned `#161`. Added backend `upsertCreatedThreadIntoSnapshots` write-through across REST API and `gh-cli` channels with normalized `thread`/`author`/`body` payloads and a `60s` `computeSafeSinceIso` lookback; added a 3-minute client `recentlyCreatedThreads` merge pool, filter/search reset, direct thread focus into the reply composer, and a `2500ms` deferred background sync, verified by `tests/meter-community-create-optimistic-pin.test.js`.
 
 ## v1.1.5 - 2026-12-23
 

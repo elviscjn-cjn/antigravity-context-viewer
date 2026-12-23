@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.5 (2026-12-23)</b> · Instant 0ms HD Lightbox for single uploaded images after send via bounded cross-send LRU <code>thumbHdStore</code>, degraded Fiber URL filtering &amp; 28-level Fiber walk (#495/#496), alongside v1.1.4 unified host theme engine (#449/#454/#463), OpenAI Responses reasoning streaming &amp; 15s SSE keepalive (#489), PEP 668 isolated Visual Explain venv (#480/#483), inline user-uploaded video lightbox (#475/#478) &amp; top-layer body portals (#481/#484/#487) · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.6 (2026-12-23)</b> · Fixed Community Hub Issue/PR creation flicker and <code>#161</code> reset race via backend snapshot write-through, <code>60s</code> incremental since lookback, 3-minute client pin pool, automatic filter release &amp; instant reply autofocus, alongside v1.1.5 0ms HD Lightbox <code>thumbHdStore</code> (#495/#496) &amp; v1.1.4 unified host theme engine (#449/#454/#463) · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
