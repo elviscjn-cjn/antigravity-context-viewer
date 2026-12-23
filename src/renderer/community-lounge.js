@@ -10689,14 +10689,42 @@
       }
     }
 
+    function retireLegacySidebarCommunityNode(btn, row) {
+      const hiddenCss = 'display:none!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important;position:absolute!important;';
+      try {
+        btn.removeAttribute?.('id');
+        btn.removeAttribute?.('data-ag-sidebar-community');
+        btn.setAttribute?.('data-ag-cl-retired', '1');
+        btn.setAttribute?.('aria-hidden', 'true');
+        btn.hidden = true;
+        if (btn.style) btn.style.cssText = hiddenCss;
+      } catch { }
+      if (row) {
+        try {
+          row.removeAttribute?.(SIDEBAR_COMMUNITY_ROW_ATTR);
+          row.setAttribute?.('data-ag-cl-retired-row', '1');
+          row.setAttribute?.('aria-hidden', 'true');
+          row.hidden = true;
+          if (row.style) row.style.cssText = hiddenCss;
+        } catch { }
+      }
+    }
+
     function dedupeSidebarNodes(keepBtn, keepRow) {
       if (!doc || typeof doc.querySelectorAll !== 'function') return;
       for (const n of Array.from(doc.querySelectorAll(`#${SIDEBAR_COMMUNITY_BTN_ID}, [data-ag-sidebar-community="true"]`) || [])) {
         if (n === keepBtn) continue;
         const p = n.parentElement;
+        const rowWrap = p && p !== keepRow && p.getAttribute?.(SIDEBAR_COMMUNITY_ROW_ATTR) === 'true' ? p : null;
+        // 兼容热注入覆盖旧版 app.asar(v1.1.3~v1.1.8) 遗留的无主僵尸观察器：
+        // 若直接 remove() 会令旧闭包 isConnected 变 false 触发 60Hz 互殴，改为原位静默隔离使其永久短路休眠
+        if (n.getAttribute?.('data-ag-cl-managed') !== 'v119' && n.isConnected !== false) {
+          retireLegacySidebarCommunityNode(n, rowWrap);
+          continue;
+        }
         try { n.remove(); } catch { }
-        if (p && p !== keepRow && p.getAttribute?.(SIDEBAR_COMMUNITY_ROW_ATTR) === 'true' && !p.children?.length) {
-          try { p.remove(); } catch { }
+        if (rowWrap && !rowWrap.children?.length) {
+          try { rowWrap.remove(); } catch { }
         }
       }
       for (const row of Array.from(doc.querySelectorAll(`[${SIDEBAR_COMMUNITY_ROW_ATTR}="true"]`) || [])) {
@@ -10743,6 +10771,7 @@
             ? `${baseCls} ag-sidebar-community-nav-btn ag-i18n-skip-editor-instance`
             : 'ag-sidebar-community-nav-btn ag-i18n-skip-editor-instance';
           btn.setAttribute('data-ag-sidebar-community', 'true');
+          btn.setAttribute('data-ag-cl-managed', 'v119');
           btn.setAttribute('data-ag-plugin-i18n', 'true');
           btn.setAttribute('data-active', viewState.fullPageOpen ? 'true' : 'false');
           btn.setAttribute('aria-current', viewState.fullPageOpen ? 'page' : 'false');

@@ -708,3 +708,117 @@ test('4. 真浏览器热重载回归：连续两次注入完整 lib/meter-render
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('5. 真浏览器向后兼容回归：热注入覆盖旧版 app.asar(v1.1.7) 遗留无主僵尸观察器时，原位静默隔离实现 0Hz 永久休眠', async (t) => {
+  const browser = findBrowserExecutable();
+  if (!browser) {
+    t.skip('未检测到本机 Chromium/Edge 可执行文件');
+    return;
+  }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v119-legacy-zombie-'));
+  try {
+    const htmlFile = path.join(tmp, 'legacy-zombie.html');
+    const i18nFile = path.join(tmp, 'i18n-bundle.js');
+    fs.writeFileSync(i18nFile, buildI18nBundleScript(), 'utf8');
+    const communityPath = path.join(ROOT, 'src', 'renderer', 'community-lounge.js');
+
+    fs.writeFileSync(htmlFile, `<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    html, body { margin: 0; padding: 0; width: 1280px; height: 820px; background: #14161a; color: #e5e7eb; display: flex; }
+    .bg-sidebar { width: 256px; flex: 0 0 256px; display: flex; flex-direction: column; padding: 8px; }
+    [data-testid="sidebar-navigation-items"] { display: flex; flex-direction: column; gap: 4px; position: relative; }
+    .nav-row { display: flex; align-items: center; }
+    .nav-row > button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; }
+  </style>
+  <script src="${pathToFileURL(i18nFile).href}"></script>
+  <script src="${pathToFileURL(communityPath).href}"></script>
+</head>
+<body>
+  <div class="bg-sidebar">
+    <div data-testid="sidebar-navigation-items">
+      <div class="nav-row"><button type="button" data-testid="new-conversation-button">New Conversation</button></div>
+      <div class="nav-row"><button type="button" data-testid="automations-button">Automations</button></div>
+      <div class="nav-row"><button type="button" data-testid="plugins-button">Customizations</button></div>
+    </div>
+  </div>
+  <script>
+    (async () => {
+      const assert = (cond, msg) => { if (!cond) throw new Error('ASSERT FAILED: ' + msg); };
+      const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+      const sidebar = document.querySelector('.bg-sidebar');
+      const navItems = document.querySelector('[data-testid="sidebar-navigation-items"]');
+
+      // 模拟旧版 v1.1.7 遗留的无主僵尸按钮与 sidebarObserver（没有 data-ag-cl-managed="v119"）
+      let legacyRow = document.createElement('div');
+      legacyRow.className = 'nav-row';
+      legacyRow.setAttribute('data-ag-sidebar-community-row', 'true');
+      let legacyBtn = document.createElement('button');
+      legacyBtn.id = 'ag-sidebar-community-btn';
+      legacyBtn.setAttribute('data-ag-sidebar-community', 'true');
+      legacyBtn.textContent = 'Legacy v1.1.7 Community';
+      legacyRow.appendChild(legacyBtn);
+      navItems.appendChild(legacyRow);
+
+      let legacyZombieRemounts = 0;
+      const legacyObserver = new MutationObserver(() => {
+        if (legacyBtn && legacyBtn.isConnected !== false && sidebar.contains(legacyBtn)) return;
+        legacyZombieRemounts += 1;
+        // 模拟旧版 v1.1.7 被唤醒后把新版按钮删掉再插回旧版按钮
+        document.querySelectorAll('#ag-sidebar-community-btn').forEach((n) => n.remove());
+        navItems.appendChild(legacyRow);
+      });
+      legacyObserver.observe(sidebar, { childList: true, subtree: true });
+
+      // 挂载新版 v1.1.9 控制器
+      const ctrl = window.AGCommunityLounge.createCommunityLoungeController({
+        document,
+        window,
+        lang: 'zh-CN',
+        version: '1.1.9',
+        t: (k, vars, l) => window.__TEST_I18N__.tForLang(l || 'zh-CN', k, vars)
+      });
+      ctrl.syncMount('zh-CN');
+
+      await waitMs(400);
+
+      assert(legacyZombieRemounts === 0, '旧版 v1.1.7 遗留僵尸观察器必须被原位静默隔离永久休眠（0 次唤醒），实际=' + legacyZombieRemounts);
+      const liveBtns = document.querySelectorAll('#ag-sidebar-community-btn');
+      assert(liveBtns.length === 1, '页面全局必须仅有 1 个有效 #ag-sidebar-community-btn，实际=' + liveBtns.length);
+      assert(liveBtns[0].getAttribute('data-ag-cl-managed') === 'v119', '唯一有效按钮必须属于新版 v1.1.9');
+      assert(liveBtns[0].getBoundingClientRect().height > 0, '新版 v1.1.9 按钮必须正常可见');
+      assert(legacyBtn.getAttribute('data-ag-cl-retired') === '1' && legacyBtn.isConnected === true, '旧版遗留按钮应被原位静默隔离保持 isConnected=true 避免唤醒僵尸');
+      assert(legacyRow.getBoundingClientRect().height === 0, '隔离后的旧版节点必须 0px 占位不影响布局');
+
+      legacyObserver.disconnect();
+      ctrl.destroy();
+      document.body.textContent = 'PASS';
+    })().catch((err) => {
+      document.body.textContent = 'ERR:' + (err && err.stack ? err.stack : String(err));
+    });
+  </script>
+</body>
+</html>`, 'utf8');
+
+    const dom = await execFileAsync(browser, [
+      '--headless=new',
+      '--no-first-run',
+      '--disable-gpu',
+      '--no-proxy-server',
+      '--window-size=1280,820',
+      '--user-data-dir=' + path.join(tmp, 'prof'),
+      '--virtual-time-budget=15000',
+      '--dump-dom',
+      pathToFileURL(htmlFile).href
+    ], { encoding: 'utf8', timeout: 45000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+
+    const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
+    const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
+    assert.equal(body, 'PASS', `旧版僵尸原位隔离回归测试失败: ${body}`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

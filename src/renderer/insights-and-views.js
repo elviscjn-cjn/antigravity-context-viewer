@@ -13323,19 +13323,40 @@
       return nodes;
     }
 
+    function retireLegacySidebarInsightsNode(btn, row) {
+      const hiddenCss = 'display:none!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important;position:absolute!important;';
+      try {
+        btn.removeAttribute?.('id');
+        btn.removeAttribute?.('data-ag-sidebar-insights');
+        btn.setAttribute?.('data-ag-si-retired', '1');
+        btn.setAttribute?.('aria-hidden', 'true');
+        btn.hidden = true;
+        if (btn.style) btn.style.cssText = hiddenCss;
+      } catch { }
+      if (row) {
+        try {
+          row.removeAttribute?.('data-ag-sidebar-insights-row');
+          row.setAttribute?.('data-ag-si-retired-row', '1');
+          row.setAttribute?.('aria-hidden', 'true');
+          row.hidden = true;
+          if (row.style) row.style.cssText = hiddenCss;
+        } catch { }
+      }
+    }
+
     function dedupeSidebarInsightsNodes(keepBtn = null, keepRow = null) {
       const allBtns = collectAllSidebarInsightsButtons();
       for (const n of allBtns) {
         if (n === keepBtn) continue;
         const parent = n.parentElement;
+        const rowWrap = parent && parent !== keepRow && parent.getAttribute?.('data-ag-sidebar-insights-row') === 'true' ? parent : null;
+        if (n.getAttribute?.('data-ag-si-managed') !== 'v119' && n.isConnected !== false) {
+          retireLegacySidebarInsightsNode(n, rowWrap);
+          continue;
+        }
         try { n.remove?.(); } catch { }
-        if (
-          parent
-          && parent !== keepRow
-          && parent.getAttribute?.('data-ag-sidebar-insights-row') === 'true'
-          && (!parent.children || parent.children.length === 0)
-        ) {
-          try { parent.remove?.(); } catch { }
+        if (rowWrap && (!rowWrap.children || rowWrap.children.length === 0)) {
+          try { rowWrap.remove?.(); } catch { }
         }
       }
       try {
@@ -13495,6 +13516,7 @@
           btn.type = 'button';
           btn.className = baseCls ? `${baseCls} ag-sidebar-insights-nav-btn` : 'ag-sidebar-insights-nav-btn';
           btn.setAttribute('data-ag-sidebar-insights', 'true');
+          btn.setAttribute('data-ag-si-managed', 'v119');
           btn.setAttribute('data-ag-plugin-i18n', 'true');
           btn.setAttribute('data-active', pageCtrl.getState().active ? 'true' : 'false');
           btn.setAttribute('aria-current', pageCtrl.getState().active ? 'page' : 'false');
