@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.9 (2026-12-23)</b> · 修复左侧栏「社区讨论」与「上下文汇总」在 Ctrl+R 刷新、精简模式、原生插件二次重绘及整栏节点替换时的偶发漏挂与延迟挂载, 新增 O(1) 零回流侧栏在位巡检、文档级冷启动引导观察器与四场景真浏览器自愈单测 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.10 (2026-12-23)</b> · 修复 Electron Preload 隔离世界与 Sidecar CDP 主世界双实例 60fps 乒乓互删左侧栏按钮问题, 落地跨世界 DOM 单例互斥协议、同 ID 在位按钮无损收编与捕获阶段点击接管以及 live-host 跨世界 Preload 版本识别 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

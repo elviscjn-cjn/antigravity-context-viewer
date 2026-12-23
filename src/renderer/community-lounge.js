@@ -4344,6 +4344,10 @@
     const apiBaseUrl = String(deps.apiBaseUrl || DEFAULT_API_BASE).replace(/\/+$/, '');
     let lang = String(deps.lang || 'zh-CN');
     let disposed = false;
+    const controllerInstanceId = `cl-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let adoptedExistingBtn = false;
+    let boundClickBtnEl = null;
+    const handledClickEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
 
     const getHostTransportObj = () => {
       try {
@@ -10511,9 +10515,50 @@
       return false;
     }
 
+    const onSidebarBtnClick = (ev) => {
+      if (disposed) return;
+      const owner = sidebarBtnEl?.getAttribute?.('data-ag-cl-owner') || '';
+      if (owner && owner !== controllerInstanceId) return;
+      if (ev && handledClickEvents) {
+        if (handledClickEvents.has(ev)) return;
+        handledClickEvents.add(ev);
+      }
+      ev?.stopImmediatePropagation?.();
+      ev?.stopPropagation?.();
+      ev?.preventDefault?.();
+      if (viewState.fullPageOpen) closeFullPage({ viaNativeNav: false });
+      else openFullPage();
+    };
+
+    function bindSidebarBtnOwnership(btn) {
+      if (!btn) return;
+      if (boundClickBtnEl && boundClickBtnEl !== btn) {
+        try { boundClickBtnEl.removeEventListener?.('click', onSidebarBtnClick, true); } catch { }
+        boundClickBtnEl = null;
+      }
+      const prevOwner = btn.getAttribute?.('data-ag-cl-owner') || '';
+      if (prevOwner !== controllerInstanceId || boundClickBtnEl !== btn) {
+        btn.setAttribute?.('data-ag-cl-owner', controllerInstanceId);
+        btn.setAttribute?.('data-ag-cl-bound-epoch', controllerInstanceId);
+        try { btn.removeEventListener?.('click', onSidebarBtnClick, true); } catch { }
+        btn.addEventListener?.('click', onSidebarBtnClick, true);
+        boundClickBtnEl = btn;
+      }
+    }
+
     const onGlobalClickCapture = (ev) => {
       if (disposed) return;
       const target = ev?.target;
+      if (
+        adoptedExistingBtn
+        && sidebarBtnEl
+        && sidebarBtnEl.isConnected !== false
+        && sidebarBtnEl.getAttribute?.('data-ag-cl-owner') === controllerInstanceId
+        && (target === sidebarBtnEl || sidebarBtnEl.contains?.(target))
+      ) {
+        onSidebarBtnClick(ev);
+        return;
+      }
       if (activeDropdownCloser && !target?.closest?.('.ag-cl-ch-dropdown, .ag-cl-reactions-bar')) {
         closeOpenDropdown();
       }
@@ -10763,43 +10808,69 @@
       isInternalMount = true;
       try {
         if (!sidebarBtnEl || sidebarBtnEl.isConnected === false) {
-          dedupeSidebarNodes(null, null);
-          const btn = doc.createElement('button');
-          btn.id = SIDEBAR_COMMUNITY_BTN_ID;
-          btn.type = 'button';
-          btn.className = baseCls
-            ? `${baseCls} ag-sidebar-community-nav-btn ag-i18n-skip-editor-instance`
-            : 'ag-sidebar-community-nav-btn ag-i18n-skip-editor-instance';
-          btn.setAttribute('data-ag-sidebar-community', 'true');
-          btn.setAttribute('data-ag-cl-managed', 'v119');
-          btn.setAttribute('data-ag-plugin-i18n', 'true');
-          btn.setAttribute('data-active', viewState.fullPageOpen ? 'true' : 'false');
-          btn.setAttribute('aria-current', viewState.fullPageOpen ? 'page' : 'false');
+          const existingLiveBtn = doc.getElementById?.(SIDEBAR_COMMUNITY_BTN_ID) || null;
+          if (
+            existingLiveBtn
+            && existingLiveBtn.isConnected !== false
+            && existingLiveBtn.getAttribute?.('data-ag-cl-retired') !== '1'
+            && anchor.parent.contains?.(existingLiveBtn)
+          ) {
+            // 同 ID 健康在位节点无损收编：复用已有 DOM 节点引用不 remove()，避免未重启旧 Preload 实例的 MutationObserver 触发 60fps 乒乓互删
+            sidebarBtnEl = existingLiveBtn;
+            const existingRow = existingLiveBtn.closest?.(`[${SIDEBAR_COMMUNITY_ROW_ATTR}="true"]`) || null;
+            sidebarRowEl = (existingRow && anchor.parent.contains?.(existingRow)) ? existingRow : existingLiveBtn;
+            adoptedExistingBtn = true;
+            sidebarBtnEl.setAttribute('data-ag-sidebar-community', 'true');
+            sidebarBtnEl.setAttribute('data-ag-cl-managed', 'v119');
+            sidebarBtnEl.setAttribute('data-ag-plugin-i18n', 'true');
+            sidebarBtnEl.setAttribute('data-active', viewState.fullPageOpen ? 'true' : 'false');
+            sidebarBtnEl.setAttribute('aria-current', viewState.fullPageOpen ? 'page' : 'false');
+            const nextNavText = tx('communityLounge.navLabel');
+            const existingLbl = sidebarBtnEl.querySelector?.('.ag-sidebar-community-label');
+            if (existingLbl) {
+              if (existingLbl.textContent !== nextNavText) existingLbl.textContent = nextNavText;
+            } else {
+              const labelSpan = doc.createElement('span');
+              labelSpan.className = 'truncate ag-sidebar-community-label';
+              labelSpan.textContent = nextNavText;
+              sidebarBtnEl.appendChild(labelSpan);
+            }
+            bindSidebarBtnOwnership(sidebarBtnEl);
+          } else {
+            adoptedExistingBtn = false;
+            dedupeSidebarNodes(null, null);
+            const btn = doc.createElement('button');
+            btn.id = SIDEBAR_COMMUNITY_BTN_ID;
+            btn.type = 'button';
+            btn.className = baseCls
+              ? `${baseCls} ag-sidebar-community-nav-btn ag-i18n-skip-editor-instance`
+              : 'ag-sidebar-community-nav-btn ag-i18n-skip-editor-instance';
+            btn.setAttribute('data-ag-sidebar-community', 'true');
+            btn.setAttribute('data-ag-cl-managed', 'v119');
+            btn.setAttribute('data-ag-plugin-i18n', 'true');
+            btn.setAttribute('data-active', viewState.fullPageOpen ? 'true' : 'false');
+            btn.setAttribute('aria-current', viewState.fullPageOpen ? 'page' : 'false');
 
-          const iconWrap = doc.createElement('span');
-          iconWrap.className = 'flex shrink-0 ag-sidebar-community-icon-wrap';
-          iconWrap.setAttribute('aria-hidden', 'true');
-          iconWrap.appendChild(createSvg(doc, 'bubbles', 16, 'ag-sidebar-community-icon'));
+            const iconWrap = doc.createElement('span');
+            iconWrap.className = 'flex shrink-0 ag-sidebar-community-icon-wrap';
+            iconWrap.setAttribute('aria-hidden', 'true');
+            iconWrap.appendChild(createSvg(doc, 'bubbles', 16, 'ag-sidebar-community-icon'));
 
-          const labelSpan = doc.createElement('span');
-          labelSpan.className = 'truncate ag-sidebar-community-label';
-          labelSpan.textContent = tx('communityLounge.navLabel');
+            const labelSpan = doc.createElement('span');
+            labelSpan.className = 'truncate ag-sidebar-community-label';
+            labelSpan.textContent = tx('communityLounge.navLabel');
 
-          btn.appendChild(iconWrap);
-          btn.appendChild(labelSpan);
+            btn.appendChild(iconWrap);
+            btn.appendChild(labelSpan);
 
-          btn.addEventListener('click', (ev) => {
-            if (disposed) return;
-            ev?.stopPropagation?.();
-            ev?.preventDefault?.();
-            if (viewState.fullPageOpen) closeFullPage({ viaNativeNav: false });
-            else openFullPage();
-          });
-          sidebarBtnEl = btn;
+            sidebarBtnEl = btn;
+            bindSidebarBtnOwnership(sidebarBtnEl);
+          }
         } else {
           const lbl = sidebarBtnEl.querySelector?.('.ag-sidebar-community-label');
           const nextNavText = tx('communityLounge.navLabel');
           if (lbl && lbl.textContent !== nextNavText) lbl.textContent = nextNavText;
+          bindSidebarBtnOwnership(sidebarBtnEl);
         }
 
         let mountNode = sidebarBtnEl;
@@ -10896,6 +10967,11 @@
       themeObserver = null;
       sidebarObserver = null;
       bodyAnchorObserver = null;
+      if (boundClickBtnEl) {
+        try { boundClickBtnEl.removeEventListener?.('click', onSidebarBtnClick, true); } catch { }
+        boundClickBtnEl = null;
+      }
+      adoptedExistingBtn = false;
       try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
       try { sidebarBtnEl?.remove?.(); } catch { }
       dedupeSidebarNodes(null, null);

@@ -755,7 +755,7 @@ test('sidecars/panel/main.mjs: 独立模式防跨站与防 GET CSRF、Header 鉴
     // 5. /api/invoke 拦截非白名单路由
     const blockedInvoke = await fetchLocal('/api/invoke', {
       method: 'POST',
-      body: { route: '/open-external', body: { url: 'https://example.com' } },
+      body: { route: '/non-allowlisted-internal-route', body: { url: 'https://example.com' } },
       headers: authHeaders
     });
     assert.equal(JSON.parse(blockedInvoke.text).ok, false);

@@ -76,7 +76,17 @@
     }
   } catch { }
 
+  const AG_INSTANCE_EPOCH_ID = `${METER_VERSION}:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
   globalThis.__AGContextMeter?.dispose?.();
+  // 跨 JS 世界（Electron Preload 隔离世界 <-> Sidecar CDP 主世界）DOM 事件单例互斥：
+  // 先向共享 documentElement 写入最新实例纪元与版本，再同步派发驱逐事件让其他隔离世界旧实例立即自毁停机
+  try {
+    document?.documentElement?.setAttribute?.('data-ag-meter-instance', AG_INSTANCE_EPOCH_ID);
+    document?.documentElement?.setAttribute?.('data-ag-meter-version', METER_VERSION);
+    if (typeof CustomEvent === 'function') {
+      document?.dispatchEvent?.(new CustomEvent('ag-context-meter:cross-world-supersede'));
+    }
+  } catch { }
   const activeDisposers = (globalThis.__AGContextMeterDisposers = globalThis.__AGContextMeterDisposers || new Set());
   for (const fn of Array.from(activeDisposers)) {
     try { fn(); } catch { }
@@ -2539,7 +2549,47 @@
 
   const host = document.createElement('div');
   host.id = 'ag-context-meter';
+  host.setAttribute('data-meter-version', METER_VERSION);
+  host.setAttribute('data-ag-meter-instance', AG_INSTANCE_EPOCH_ID);
   host.setAttribute('data-om-mount-root', 'true');
+
+  let currentMeterInstanceApi = null;
+  let crossWorldSupersedeHandler = null;
+  const detachCrossWorldSupersedeListener = () => {
+    if (!crossWorldSupersedeHandler) return;
+    const fn = crossWorldSupersedeHandler;
+    crossWorldSupersedeHandler = null;
+    try { document?.removeEventListener?.('ag-context-meter:cross-world-supersede', fn); } catch { }
+  };
+  crossWorldSupersedeHandler = () => {
+    try {
+      const activeEpoch = document?.documentElement?.getAttribute?.('data-ag-meter-instance');
+      if (activeEpoch === AG_INSTANCE_EPOCH_ID) return;
+    } catch {
+      return;
+    }
+    detachCrossWorldSupersedeListener();
+    try {
+      if (currentMeterInstanceApi && typeof currentMeterInstanceApi.dispose === 'function') {
+        currentMeterInstanceApi.dispose();
+      } else if (typeof earlyForceDispose === 'function') {
+        earlyForceDispose();
+      }
+    } catch { }
+    try {
+      const pendingDisposers = Array.from(activeDisposers);
+      activeDisposers.clear();
+      for (const fn of pendingDisposers) {
+        try { fn(); } catch { }
+      }
+    } catch { }
+  };
+  try {
+    if (typeof document?.addEventListener === 'function') {
+      document.addEventListener('ag-context-meter:cross-world-supersede', crossWorldSupersedeHandler);
+      activeDisposers.add(detachCrossWorldSupersedeListener);
+    }
+  } catch { }
   host.setAttribute('data-om-aux-mode', auxViewTab === 'browser' ? 'browser' : (auxCoexistMode === 'tab' ? 'tab' : auxViewTab));
   host.setAttribute('data-layout', 'wide');
   host.setAttribute('data-dock', dockPosition);
@@ -4542,6 +4592,7 @@
     try { hostDomObserver?.disconnect?.(); } catch { }
     try { hostTargetedAttrObserver?.disconnect?.(); } catch { }
     disconnectBrandObserver();
+    detachCrossWorldSupersedeListener();
     if (globalThis.__AGContextMeterActiveHost === host) {
       globalThis.__AGContextMeterActiveHost = null;
     }
@@ -79010,6 +79061,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       : { enabled: false, dragging: false, tempListenersBound: false }),
     isSafeTopbarBlankDragEventForTest: (ev) => Boolean(topbarDragFallbackCtrl && typeof topbarDragFallbackCtrl.isSafeEvent === 'function' && topbarDragFallbackCtrl.isSafeEvent(ev)),
     dispose() {
+      detachCrossWorldSupersedeListener();
       try { topbarDragFallbackCtrl?.dispose?.(); } catch { }
       topbarDragFallbackCtrl = null;
       try { pluginToggleGate?.destroy?.(); } catch { }
@@ -79106,8 +79158,22 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       removePinnedAuxFallbackDock({ disposeOwnedWcv: true });
       composerSummary?.remove?.();
       host.remove();
+      try {
+        const pendingDisposers = Array.from(activeDisposers);
+        activeDisposers.clear();
+        for (const fn of pendingDisposers) {
+          try { fn(); } catch { }
+        }
+      } catch { }
+      try {
+        if (document?.documentElement?.getAttribute?.('data-ag-meter-instance') === AG_INSTANCE_EPOCH_ID) {
+          document.documentElement.removeAttribute?.('data-ag-meter-instance');
+          document.documentElement.removeAttribute?.('data-ag-meter-version');
+        }
+      } catch { }
     }
   };
+  currentMeterInstanceApi = globalThis.__AGContextMeter;
   syncPanelLanguageButtons(currentPanelLanguage);
   if (el('v')) el('v').textContent = formatDisplayVersion(METER_RENDERER_VERSION);
   if (el('v-tokens')) el('v-tokens').textContent = formatDisplayVersion(METER_RENDERER_VERSION);

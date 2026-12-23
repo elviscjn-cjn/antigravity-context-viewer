@@ -1,22 +1,21 @@
-# v1.1.9
+# v1.1.10
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.9_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.9_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.9_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.9.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.10_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.10_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.10_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.10.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复左侧栏「社区讨论」与「上下文汇总」偶发漏挂与延迟挂载问题**. 在 `src/renderer/main.js` 新增 O(1) 零回流侧栏在位巡检函数 `ensureSidebarCustomNavEntriesMounted()`, 并在 `flushHostDomMutationCheck()` 的快速分支与精简模式 (`displayMode === 'compact'`) 主分支统一接入, 按钮在位时零 DOM 查询与零回流直接短路返回.
-- **补齐精简模式预设与语言切换兜底挂载**. 将 `applyActiveModePresets()` 与语言切换链路改为调用 `syncCommunityLounge()` 并在未实例化时通过 `syncInsightsAndOrchestratorViews()` 自动兜底, 消除 `Ctrl+R` 刷新后长时间等待后台账本轮询才挂载按钮的延迟.
-- **加固文档级冷启动引导观察器与整棵侧栏替换自愈**. 在 `src/renderer/community-lounge.js` 与 `src/renderer/insights-and-views.js` 的 `resolveSidebarContainer()` 优先锁定外层 `.bg-sidebar` / `[data-testid="left-sidebar"]` / `<aside>` 容器, 首帧无锚点返回前即挂载文档级轻量引导观察器 (`bodyAnchorObserver` / `sidebarBootOrDetachObserver`), 并为 `insights` 开启 `subtree: true` 与 `rAF + 50ms` 失焦兜底调度, 按钮在位期间两次布尔判断 O(1) 短路零风暴, `destroy()` 干净释放全部句柄.
-- **消除热重载跨版本双实例互殴与旧版无主僵尸观察器泄漏**. 将 `insightsHostCtrl` / `communityLoungeCtrl` 声明前移并引入 `rendererSidebarModulesReady` 就绪门控, 防止初始化早期误用上一代 `window.AGCommunityLounge` 后被后段 `var = null` 覆写泄漏; 同步为两控制器内建文档级单例代际锁 (`__agCommunityLoungeActiveCtrl` / `__agSidebarInsightsActiveCtrl`), 并对热注入覆盖旧版 `app.asar` (`v1.1.3`–`v1.1.8`) 遗留的无主僵尸按钮执行原位静默隔离使其永久短路休眠, 0 互删抖动.
-- **新增五项真浏览器自愈与热重载回归测试**. 新增 `tests/meter-v119-sidebar-community-mount-selfheal.test.js` 并注册至 `scripts/run-tests.js`, 全真覆盖 `Ctrl+R` 延迟水合、原生插件 `#sidebar-plugin-nav-items` 二次 reconcile 抹除、整棵 `.bg-sidebar` 卸载替换、200 次高频对话流零重入、连续 3 次热重载零互殴及旧版僵尸按钮原位静默隔离校验.
+- **落地跨 JS 世界 DOM 单例互斥协议 (`ag-context-meter:cross-world-supersede`)**. 在 `src/renderer/main.js` 启动期为当前实例生成唯一纪元标识 `AG_INSTANCE_EPOCH_ID`, 先向共享 `documentElement` 写入 `data-ag-meter-instance` 与 `data-ag-meter-version` 再同步派发跨世界驱逐事件, 同时在 `#ag-context-meter` 宿主容器记录版本与实例属性并注册自毁监听器. 叠加同世界 `rendererSidebarModulesReady` 就绪门控与文档级单例代际锁 (`__agCommunityLoungeActiveCtrl` / `__agSidebarInsightsActiveCtrl`), 当 Electron Preload 隔离世界与 Sidecar CDP 主世界先后注入或连续热重载时, 旧实例收到事件后立即完整释放观察器、门禁与定时器停机, 消除双实例并发互删死循环.
+- **实现左侧栏在位按钮无损收编、点击接管与错位旧节点静默隔离双保险**. 在 `src/renderer/community-lounge.js` 与 `src/renderer/insights-and-views.js` 的 `syncMount()` 中优先检测同 ID 健康在位节点 (`#ag-sidebar-community-btn` / `#ag-sidebar-insights-btn`), 直接复用节点引用不执行 `remove()` 重建, 并通过捕获阶段 `stopImmediatePropagation()` 幂等接管点击至最新控制器; 对错位或多余的旧版 `app.asar` (`v1.1.3`–`v1.1.8`) 僵尸按钮则执行 0px 原位静默隔离使其永久短路休眠, 即便在未重启的旧版 Preload 窗口中也能实现零互删平滑热升级.
+- **增强 Sidecar 跨世界 Preload 版本识别**. 在 `lib/live-host.js` 的 `inspectPageInjectionState()` 与 `evaluatePageNeedsReinject()` 中读取共享 DOM 的 `data-meter-version` / `data-ag-meter-version` 属性, 当检测到同版本或更新版本 Electron Preload 已在隔离世界正常挂载时返回 `owned_by_preload` / `owned_by_newer` 跳过重复注入, 避免每轮轮询向 Main World 重复灌入第二份脚本.
+- **补齐跨隔离世界双实例零互删、连续热重载与旧版僵尸防线回归测试**. 在 `tests/meter-v119-sidebar-community-mount-selfheal.test.js` 覆盖旧 `1.1.7` 隔离世界并发 600ms 零删除、双新版跨世界 `supersede` 自动停机、`live-host` 跨世界 Preload 版本识别、连续三次热重载零互殴以及旧版在位收编/错位静默隔离验证.
 
 ### 致谢
 
@@ -24,29 +23,36 @@
 
 </details>
 
-<details id="v119-en">
+<details id="v1110-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.9_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.9_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.9_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.9.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.10_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.10_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.10_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.10.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Self-Heal Left Sidebar Community Hub & Context Summary Navigation Mounts**. Added the O(1) zero-reflow `ensureSidebarCustomNavEntriesMounted()` guard in `src/renderer/main.js` across both the `!layoutSigChanged` fast path and the Compact Mode (`displayMode === 'compact'`) main path of `flushHostDomMutationCheck()`. Short-circuits immediately when mounted with zero DOM queries and zero forced layout.
-- **Close Compact Preset & Cold-Reload Initialization Gaps**. Updated `applyActiveModePresets()` and language-switch paths to call `syncCommunityLounge()` with `syncInsightsAndOrchestratorViews()` fallback so uninstantiated controllers mount on the first ready frame after `Ctrl+R` instead of waiting for background ledger polling.
-- **Add Cold-Boot & Full Sidebar Replacement Observers**. Updated `resolveSidebarContainer()` in `src/renderer/community-lounge.js` and `src/renderer/insights-and-views.js` to prefer outer `.bg-sidebar` / `[data-testid="left-sidebar"]` / `<aside>` containers, attach lightweight document-level boot/detach observers before returning `false` on cold boot, enable `subtree: true` for insights sidebar healing, and use `rAF + 50ms` background fallback scheduling with O(1) steady-state short-circuiting and clean `destroy()` teardown.
-- **Eliminate Hot-Reload Zombie Controller Ping-Pong Races**. Hoisted `insightsHostCtrl` / `communityLoungeCtrl` declarations with a `rendererSidebarModulesReady` boot gate in `src/renderer/main.js` so early init never instantiates stale previous-version controllers before module evaluation or leaks them via later `var = null` resets; added document-scoped singleton generation locks (`__agCommunityLoungeActiveCtrl` / `__agSidebarInsightsActiveCtrl`) plus in-place silent quarantine for legacy unreferenced `app.asar` (`v1.1.3`–`v1.1.8`) zombie nodes so live hot-injections settle at 0Hz with zero ping-pong.
-- **Add 5-Part Self-Heal, Hot-Reload & Legacy Quarantine Regression Suite**. Added `tests/meter-v119-sidebar-community-mount-selfheal.test.js` (registered in `scripts/run-tests.js`) covering delayed React hydration on `Ctrl+R`, native `#sidebar-plugin-nav-items` reconcile wipes, full `.bg-sidebar` DOM replacement, zero re-mount storm checks across 200 streaming conversation mutations, triple consecutive hot-reloads, and legacy zombie observer quarantine.
+- **Cross-World DOM Singleton Handshake (`ag-context-meter:cross-world-supersede`)**. Added per-instance `AG_INSTANCE_EPOCH_ID` stamping on `documentElement` (`data-ag-meter-instance`, `data-ag-meter-version`) and `#ag-context-meter` (`data-meter-version`, `data-ag-meter-instance`) in `src/renderer/main.js`, dispatching a synchronous `document` supersede event on boot alongside the `rendererSidebarModulesReady` init gate and same-world singleton generation locks (`__agCommunityLoungeActiveCtrl` / `__agSidebarInsightsActiveCtrl`). Superseded instances in Electron Preload Isolated World or CDP Main World immediately dispose observers, gates, and timers instead of battling in a 60fps ping-pong removal loop.
+- **Lossless Adoption & Silent Legacy Quarantine Dual Shield**. Updated `syncMount()` in `src/renderer/community-lounge.js` and `src/renderer/insights-and-views.js` to adopt healthy in-place `#ag-sidebar-community-btn` and `#ag-sidebar-insights-btn` nodes without calling `remove()`, taking over clicks idempotently via capture-phase `stopImmediatePropagation()`, while keeping 0px in-place silent quarantine for stray or duplicate legacy (`v1.1.3`–`v1.1.8`) zombie nodes so un-restarted Preload windows settle at 0Hz with zero flicker.
+- **Cross-World Preload Version Detection in `live-host`**. Updated `inspectPageInjectionState()` and `evaluatePageNeedsReinject()` in `lib/live-host.js` to read shared DOM version attributes and recognize same-version or newer Electron Preload mounts (`owned_by_preload` / `owned_by_newer`), preventing Sidecar polling from injecting a duplicate Main World script while still allowing clean hot-upgrades over older builds.
+- **Cross-World Dual-Instance, Triple Hot-Reload & Legacy Shield Regression Tests**. Expanded `tests/meter-v119-sidebar-community-mount-selfheal.test.js` with legacy `1.1.7` coexistence 600ms zero-remove checks, dual `1.1.10` cross-world supersede teardown, `live-host` Preload detection, triple consecutive hot-reload verification, and dual-shield legacy adoption/quarantine checks.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.10 - 2026-12-23
+
+### 简体中文
+- 修复 Electron Preload 隔离世界与 Sidecar CDP 主世界因 `window` 隔离但共享 `document` 导致的双实例 60fps 乒乓互删左侧栏按钮问题. 在 `src/renderer/main.js` 落地跨 JS 世界 DOM 事件单例互斥协议 (`ag-context-meter:cross-world-supersede`), 在 `src/renderer/community-lounge.js` 与 `src/renderer/insights-and-views.js` 实现同 ID 健康在位按钮无损收编与捕获阶段点击接管 (即时兼容未重启的旧版 Preload 窗口), 并在 `lib/live-host.js` 的 `inspectPageInjectionState` 中识别共享 DOM 的 Preload 版本号以杜绝同版本重复注入, 同步在 `tests/meter-v119-sidebar-community-mount-selfheal.test.js` 补齐 600ms 零互删与跨世界停机真浏览器回归测试.
+
+### English
+- Resolved the 60fps cross-world ping-pong removal loop between Electron Preload (Isolated World) and Sidecar CDP (Main World) instances competing over left sidebar buttons. Added the `ag-context-meter:cross-world-supersede` DOM singleton handshake in `src/renderer/main.js`, lossless in-place adoption with capture-phase click takeover in `src/renderer/community-lounge.js` and `src/renderer/insights-and-views.js` for un-restarted legacy Preload windows, and shared-DOM Preload version detection in `lib/live-host.js` (`inspectPageInjectionState`), backed by new real-browser cross-world zero-removal regression tests.
 
 ## v1.1.9 - 2026-12-23
 

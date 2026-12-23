@@ -561,7 +561,469 @@ test('3. 真浏览器集成验证：完整 lib/meter-renderer.js 在精简模式
   }
 });
 
-test('4. 真浏览器热重载回归：连续两次注入完整 lib/meter-renderer.js 后零双实例 60Hz 互殴与零孤儿控制器泄漏', async (t) => {
+test('4. 跨隔离世界双实例并发挂载零乒乓互删验证：兼容未重启旧 1.1.7 Preload 无损收编 + 双新版跨世界自动停机', async (t) => {
+  const browser = findBrowserExecutable();
+  if (!browser) {
+    t.skip('未检测到本机 Chromium/Edge 可执行文件');
+    return;
+  }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1110-cross-world-'));
+  const corePath = path.join(ROOT, 'lib', 'meter-core.js');
+  const bundlePath = path.join(ROOT, 'lib', 'meter-renderer.js');
+  const coreCode = fs.readFileSync(corePath, 'utf8');
+  const bundleCode = fs.readFileSync(bundlePath, 'utf8');
+
+  const htmlText = `<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    html, body { margin: 0; padding: 0; width: 1280px; height: 820px; background: #14161a; color: #e5e7eb; display: flex; }
+    .bg-sidebar { width: 256px; flex: 0 0 256px; display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; }
+    [data-testid="sidebar-navigation-items"] { display: flex; flex-direction: column; gap: 4px; }
+    .nav-row { display: flex; align-items: center; }
+    .nav-row > button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+    main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    [data-testid="conversation-view"] { flex: 1; padding: 12px; }
+  </style>
+  <script>
+    window.__BOOT_ERRORS__ = [];
+    window.addEventListener('error', (e) => {
+      window.__BOOT_ERRORS__.push(String(e?.message || e));
+    });
+    try {
+      localStorage.setItem('ag_display_mode', 'full');
+      localStorage.setItem('ag_panel_lang', 'zh-CN');
+    } catch {}
+    window.contextMeterAPI = {
+      getSettings: async () => ({ displayMode: 'full', panelLang: 'zh-CN' }),
+      saveSettings: async () => ({ ok: true }),
+      getQuotaStatus: async () => ({ ok: false, skipped: true }),
+      getTokenHistory: async () => ({ ok: true, summary: {}, dailyMap: {} })
+    };
+  </script>
+</head>
+<body>
+  <script>
+    (async () => {
+      const assert = (cond, msg) => {
+        if (!cond) throw new Error('ASSERT FAILED: ' + msg);
+      };
+      const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+      const waitUntil = async (pred, timeoutMs = 3000) => {
+        const start = Date.now();
+        while (Date.now() - start < timeoutMs) {
+          if (pred()) return true;
+          await waitMs(20);
+        }
+        return false;
+      };
+
+      // 1) 构建标准侧栏 DOM
+      const sidebar = document.createElement('div');
+      sidebar.className = 'bg-sidebar';
+      const navItems = document.createElement('div');
+      navItems.setAttribute('data-testid', 'sidebar-navigation-items');
+      for (const [tid, txt] of [
+        ['new-conversation-button', 'New Conversation'],
+        ['automations-button', 'Automations'],
+        ['plugins-button', 'Customizations']
+      ]) {
+        const row = document.createElement('div');
+        row.className = 'nav-row';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('data-testid', tid);
+        btn.className = 'flex items-center gap-2 px-2 py-1 rounded';
+        btn.textContent = txt;
+        row.appendChild(btn);
+        navItems.appendChild(row);
+      }
+      sidebar.appendChild(navItems);
+      const mainEl = document.createElement('main');
+      const convView = document.createElement('div');
+      convView.setAttribute('data-testid', 'conversation-view');
+      mainEl.appendChild(convView);
+      document.body.appendChild(sidebar);
+      document.body.appendChild(mainEl);
+
+      // 2) 模拟世界 A：未带 supersede 监听的旧 1.1.7 Preload 隔离世界实例（挂载在独立 scopeA 对象上，共享同一 document）
+      const scopeA = {
+        version: '1.1.7',
+        legacyInsightsClicks: 0,
+        legacyCommunityClicks: 0,
+        legacyHealCount: 0,
+        insightsBtn: null,
+        insightsRow: null,
+        communityBtn: null,
+        communityRow: null,
+        observer: null
+      };
+      const mountLegacyWorldA = () => {
+        // 旧 1.1.7 宿主容器（不带 data-meter-version 属性）
+        const oldHost = document.createElement('div');
+        oldHost.id = 'ag-context-meter';
+        document.body.appendChild(oldHost);
+
+        const insRow = document.createElement('div');
+        insRow.className = 'nav-row';
+        insRow.setAttribute('data-ag-sidebar-insights-row', 'true');
+        const insBtn = document.createElement('button');
+        insBtn.id = 'ag-sidebar-insights-btn';
+        insBtn.type = 'button';
+        insBtn.setAttribute('data-ag-sidebar-insights', 'true');
+        insBtn.innerHTML = '<span class="truncate ag-sidebar-insights-label">上下文汇总</span>';
+        insBtn.addEventListener('click', () => { scopeA.legacyInsightsClicks += 1; });
+        insRow.appendChild(insBtn);
+        navItems.appendChild(insRow);
+
+        const commRow = document.createElement('div');
+        commRow.className = 'nav-row';
+        commRow.setAttribute('data-ag-sidebar-community-row', 'true');
+        const commBtn = document.createElement('button');
+        commBtn.id = 'ag-sidebar-community-btn';
+        commBtn.type = 'button';
+        commBtn.setAttribute('data-ag-sidebar-community', 'true');
+        commBtn.innerHTML = '<span class="truncate ag-sidebar-community-label">社区讨论</span>';
+        commBtn.addEventListener('click', () => { scopeA.legacyCommunityClicks += 1; });
+        commRow.appendChild(commBtn);
+        navItems.appendChild(commRow);
+
+        scopeA.insightsBtn = insBtn;
+        scopeA.insightsRow = insRow;
+        scopeA.communityBtn = commBtn;
+        scopeA.communityRow = commRow;
+
+        // 模拟旧 1.1.7 的 MutationObserver：只要自己的按钮被拔掉，立刻暴力 dedupe 并重建（若新版胆敢 remove 就会触发 60fps 乒乓互删）
+        scopeA.observer = new MutationObserver(() => {
+          if (!scopeA.insightsBtn.isConnected) {
+            scopeA.legacyHealCount += 1;
+            document.querySelectorAll('#ag-sidebar-insights-btn').forEach((n) => n.remove());
+            navItems.appendChild(scopeA.insightsRow);
+          }
+          if (!scopeA.communityBtn.isConnected) {
+            scopeA.legacyHealCount += 1;
+            document.querySelectorAll('#ag-sidebar-community-btn').forEach((n) => n.remove());
+            navItems.appendChild(scopeA.communityRow);
+          }
+        });
+        scopeA.observer.observe(sidebar, { childList: true, subtree: true });
+      };
+      mountLegacyWorldA();
+
+      // 3) 挂载 Element.prototype.remove / Node.prototype.removeChild 探针计数
+      const removeCounts = { insights: 0, community: 0 };
+      const countRemovedTarget = (node) => {
+        if (!node || typeof node !== 'object') return;
+        const id = node.id || '';
+        if (id === 'ag-sidebar-insights-btn' || (typeof node.querySelector === 'function' && node.querySelector('#ag-sidebar-insights-btn'))) {
+          removeCounts.insights += 1;
+        }
+        if (id === 'ag-sidebar-community-btn' || (typeof node.querySelector === 'function' && node.querySelector('#ag-sidebar-community-btn'))) {
+          removeCounts.community += 1;
+        }
+      };
+      const origRemove = Element.prototype.remove;
+      const origRemoveChild = Node.prototype.removeChild;
+      Element.prototype.remove = function patchedRemove() {
+        countRemovedTarget(this);
+        return origRemove.call(this);
+      };
+      Node.prototype.removeChild = function patchedRemoveChild(child) {
+        countRemovedTarget(child);
+        return origRemoveChild.call(this, child);
+      };
+
+      // 4) 注入完整 lib/meter-renderer.js（世界 B，Main World）
+      const [coreSrc, bundleSrc] = await Promise.all([
+        fetch('/meter-core.js').then((r) => r.text()),
+        fetch('/meter-renderer.js').then((r) => r.text())
+      ]);
+      (0, eval)(coreSrc);
+      (0, eval)(bundleSrc);
+
+      const bootedB = await waitUntil(() => Boolean(
+        window.__AGContextMeter
+        && document.getElementById('ag-context-meter')?.getAttribute('data-meter-version')
+        && document.getElementById('ag-sidebar-insights-btn')?.getAttribute('data-ag-si-owner')
+        && document.getElementById('ag-sidebar-community-btn')?.getAttribute('data-ag-cl-owner')
+      ), 3000);
+      assert(bootedB, '世界 B 启动并完成双按钮无损收编失败; diag=' + JSON.stringify({
+        ver: window.__AGContextMeter?.version,
+        domVer: document.getElementById('ag-context-meter')?.getAttribute('data-meter-version'),
+        siOwner: document.getElementById('ag-sidebar-insights-btn')?.getAttribute('data-ag-si-owner'),
+        clOwner: document.getElementById('ag-sidebar-community-btn')?.getAttribute('data-ag-cl-owner'),
+        errs: window.__BOOT_ERRORS__
+      }));
+
+      // 5) 静置观察 600ms，分多次采样断言零删除、全程 isConnected === true、引用恒等
+      for (let i = 0; i < 6; i += 1) {
+        await waitMs(100);
+        const curIns = document.getElementById('ag-sidebar-insights-btn');
+        const curCom = document.getElementById('ag-sidebar-community-btn');
+        assert(curIns && curIns.isConnected === true, '600ms 采样 #' + i + '：#ag-sidebar-insights-btn 必须全程在位');
+        assert(curCom && curCom.isConnected === true, '600ms 采样 #' + i + '：#ag-sidebar-community-btn 必须全程在位');
+        assert(curIns === scopeA.insightsBtn, '600ms 采样 #' + i + '：#ag-sidebar-insights-btn 必须无损复用原节点引用');
+        assert(curCom === scopeA.communityBtn, '600ms 采样 #' + i + '：#ag-sidebar-community-btn 必须无损复用原节点引用');
+        assert(document.querySelectorAll('#ag-sidebar-insights-btn').length === 1, 'insights 按钮必须全局唯一');
+        assert(document.querySelectorAll('#ag-sidebar-community-btn').length === 1, 'community 按钮必须全局唯一');
+      }
+      assert(removeCounts.insights === 0, '600ms 内 #ag-sidebar-insights-btn 被删除次数必须严格为 0，实际=' + removeCounts.insights);
+      assert(removeCounts.community === 0, '600ms 内 #ag-sidebar-community-btn 被删除次数必须严格为 0，实际=' + removeCounts.community);
+      assert(scopeA.legacyHealCount === 0, '旧 1.1.7 隔离世界 MutationObserver 必须全程休眠，实际触发次数=' + scopeA.legacyHealCount);
+
+      // 6) 点击已被收编的按钮：验证旧 1.1.7 回调被 stopImmediatePropagation 阻断，由最新世界 B 接管打开
+      scopeA.communityBtn.click();
+      await waitMs(60);
+      assert(scopeA.legacyCommunityClicks === 0, '点击收编后的社区按钮不得触发旧 1.1.7 监听器，实际=' + scopeA.legacyCommunityClicks);
+      assert(Boolean(document.getElementById('ag-community-lounge-page')), '点击收编后的社区按钮必须打开最新社区讨论页');
+
+      scopeA.insightsBtn.click();
+      await waitMs(60);
+      assert(scopeA.legacyInsightsClicks === 0, '点击收编后的上下文汇总按钮不得触发旧 1.1.7 监听器，实际=' + scopeA.legacyInsightsClicks);
+      assert(Boolean(document.getElementById('ag-context-insights-page')), '点击收编后的上下文汇总按钮必须打开最新上下文汇总页');
+
+      // 清理第一阶段现场，进入第二阶段：两个新版 1.1.10 跨世界实例先后挂载，验证 cross-world-supersede 自毁停机
+      scopeA.observer.disconnect();
+      window.__AGContextMeter.dispose();
+      assert(window.__AGContextMeter.isDisposedForTest() === true, '第一阶段世界 B dispose 后 isDisposedForTest 应为 true');
+      document.querySelectorAll('#ag-sidebar-insights-btn, #ag-sidebar-community-btn, [data-ag-sidebar-insights-row], [data-ag-sidebar-community-row]').forEach((n) => origRemove.call(n));
+      removeCounts.insights = 0;
+      removeCounts.community = 0;
+
+      const createIsolatedWorldProxy = (worldTag) => {
+        const ownStore = Object.create(null);
+        const isolatedKeys = new Set([
+          '__AGContextMeter',
+          '__AGContextMeterCore',
+          '__AGContextMeterDisposers',
+          '__AGContextMeterActiveHost',
+          '__AGContextMeterPluginGate',
+          '__AGContextMeterSettings',
+          '__AGContextMeterHostTransport',
+          '__AGContextMeterLive',
+          '__AGContextMeterOfficialPluginState',
+          'AGInsightsAndViews',
+          'AGCommunityLounge',
+          'AGPluginToggleGate',
+          '__agContextMeterViews',
+          '__AGRightPaneSession',
+          '__AG_WORLD_TAG__'
+        ]);
+        ownStore.__AG_WORLD_TAG__ = worldTag;
+        const proxy = new Proxy(window, {
+          get(target, prop, receiver) {
+            if (prop === 'window' || prop === 'self' || prop === 'globalThis') return proxy;
+            if (isolatedKeys.has(prop) || Object.prototype.hasOwnProperty.call(ownStore, prop)) {
+              return ownStore[prop];
+            }
+            const v = Reflect.get(target, prop, target);
+            return typeof v === 'function' ? v.bind(target) : v;
+          },
+          set(target, prop, value) {
+            if (isolatedKeys.has(prop) || String(prop).startsWith('__AG') || String(prop).startsWith('AG')) {
+              ownStore[prop] = value;
+              return true;
+            }
+            target[prop] = value;
+            return true;
+          },
+          has(target, prop) {
+            if (isolatedKeys.has(prop) || Object.prototype.hasOwnProperty.call(ownStore, prop)) {
+              return prop in ownStore;
+            }
+            return prop in target;
+          },
+          deleteProperty(target, prop) {
+            if (isolatedKeys.has(prop) || Object.prototype.hasOwnProperty.call(ownStore, prop)) {
+              delete ownStore[prop];
+              return true;
+            }
+            return delete target[prop];
+          }
+        });
+        return { proxy, ownStore };
+      };
+
+      const evalInIsolatedWorld = (worldProxy, code) => {
+        const fn = new Function('globalThis', 'window', 'self', code);
+        return fn.call(worldProxy, worldProxy, worldProxy, worldProxy);
+      };
+
+      const world1 = createIsolatedWorldProxy('isolated-preload-v1110');
+      const world2 = createIsolatedWorldProxy('main-sidecar-v1110');
+
+      evalInIsolatedWorld(world1.proxy, coreSrc);
+      evalInIsolatedWorld(world1.proxy, bundleSrc);
+      const epoch1 = document.documentElement.getAttribute('data-ag-meter-instance');
+      assert(Boolean(epoch1), '新版隔离世界 1 必须写入 data-ag-meter-instance');
+      assert(world1.ownStore.__AGContextMeter?.isDisposedForTest?.() === false, '新版隔离世界 1 启动后应处于存活态');
+
+      // 紧接着在完全独立的 world2（看不到 world1.__AGContextMeter）启动第二份新版 1.1.10
+      evalInIsolatedWorld(world2.proxy, coreSrc);
+      evalInIsolatedWorld(world2.proxy, bundleSrc);
+      const epoch2 = document.documentElement.getAttribute('data-ag-meter-instance');
+      assert(Boolean(epoch2) && epoch2 !== epoch1, '新版世界 2 必须写入新的 data-ag-meter-instance');
+      assert(world1.ownStore.__AGContextMeter?.isDisposedForTest?.() === true, '收到 ag-context-meter:cross-world-supersede 后，新版世界 1 必须立即自动 isDisposed === true 彻底停机');
+      assert(world2.ownStore.__AGContextMeter?.isDisposedForTest?.() === false, '新版世界 2 必须保持唯一存活态');
+
+      // 归零计数后再观察 300ms，确认新版世界 2 独占双按钮、零乒乓互删
+      const mountedWorld2 = await waitUntil(() => Boolean(
+        document.getElementById('ag-sidebar-insights-btn')?.isConnected
+        && document.getElementById('ag-sidebar-community-btn')?.isConnected
+      ), 2000);
+      assert(mountedWorld2, '新版世界 2 接管后双按钮必须在位');
+      removeCounts.insights = 0;
+      removeCounts.community = 0;
+      await waitMs(300);
+      assert(removeCounts.insights === 0 && removeCounts.community === 0,
+        '新版双世界交接后 300ms 内零互删，实际=' + JSON.stringify(removeCounts));
+      assert(document.getElementById('ag-sidebar-insights-btn')?.isConnected === true, '交接后 insights 按钮保持在位');
+      assert(document.getElementById('ag-sidebar-community-btn')?.isConnected === true, '交接后 community 按钮保持在位');
+
+      world2.ownStore.__AGContextMeter?.dispose?.();
+      Element.prototype.remove = origRemove;
+      Node.prototype.removeChild = origRemoveChild;
+      document.body.textContent = 'PASS';
+    })().catch((err) => {
+      document.body.textContent = 'ERR:' + (err && err.stack ? err.stack : String(err));
+    });
+  </script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/meter-core.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(coreCode);
+      return;
+    }
+    if (req.url && req.url.startsWith('/meter-renderer.js')) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(bundleCode);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(htmlText);
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+
+  try {
+    const dom = await execFileAsync(browser, [
+      '--headless=new',
+      '--no-first-run',
+      '--disable-gpu',
+      '--no-proxy-server',
+      '--window-size=1280,820',
+      '--user-data-dir=' + path.join(tmp, 'prof'),
+      '--virtual-time-budget=25000',
+      '--dump-dom',
+      `http://127.0.0.1:${port}/`
+    ], { encoding: 'utf8', timeout: 45000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+
+    const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
+    const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
+    assert.equal(body, 'PASS', `跨隔离世界双实例并发挂载零乒乓互删 E2E 失败: ${body}`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('5. live-host 跨世界版本识别：inspectPageInjectionState 与 evaluatePageNeedsReinject 正确识别同版本 Electron Preload 避免重复注入', async () => {
+  const vm = require('node:vm');
+  const { inspectPageInjectionState, evaluatePageNeedsReinject } = require('../lib/live-host');
+
+  const runProbeWithDom = (domEnv, expectedVer, expectedPort) => {
+    const page = {
+      id: 'page-preload-1',
+      type: 'page',
+      url: 'http://127.0.0.1:41000/c/preload',
+      webSocketDebuggerUrl: 'ws://127.0.0.1:59001/devtools/page/page-preload-1'
+    };
+    let capturedExpr = '';
+    const cdpClientFactory = async () => ({
+      async evaluateValue(expr) {
+        capturedExpr = expr;
+        const sandbox = {
+          window: domEnv.window || {},
+          document: domEnv.document
+        };
+        return vm.runInNewContext(expr, sandbox);
+      },
+      close() {}
+    });
+    return {
+      runInspect: async () => inspectPageInjectionState(await cdpClientFactory(), expectedVer, expectedPort),
+      runEvaluate: async () => evaluatePageNeedsReinject(page, {
+        expectedVer,
+        expectedPort,
+        cdpClientFactory,
+        probeOwnerHealthFn: async () => false
+      }),
+      getCapturedExpr: () => capturedExpr
+    };
+  };
+
+  const makeMockDoc = ({ hostVer = '', docVer = '', docSuspended = false, hasHost = true }) => ({
+    documentElement: {
+      getAttribute(k) {
+        if (k === 'data-ag-meter-version') return docVer || null;
+        if (k === 'data-ag-plugin-suspended') return docSuspended ? 'true' : null;
+        return null;
+      }
+    },
+    getElementById(id) {
+      if (id !== 'ag-context-meter' || !hasHost) return null;
+      return {
+        getAttribute(k) {
+          if (k === 'data-meter-version') return hostVer || null;
+          return null;
+        }
+      };
+    }
+  });
+
+  // 场景 1：Main World 无 __AGContextMeter，但共享 DOM 存在同版本 Preload #ag-context-meter[data-meter-version="1.1.10"]
+  const sameVer = runProbeWithDom({ window: {}, document: makeMockDoc({ hostVer: '1.1.10' }) }, '1.1.10', 48888);
+  const stSame = await sameVer.runInspect();
+  assert.equal(stSame.mounted, true);
+  assert.equal(stSame.ownerKind, 'preload');
+  assert.equal(stSame.version, '1.1.10');
+  const verdictSame = await sameVer.runEvaluate();
+  assert.equal(verdictSame.status, 'owned_by_preload');
+  assert.equal(verdictSame.needsInject, false);
+  assert.equal(verdictSame.ownedByAnother, true);
+
+  // 场景 2：Preload 处于插件挂起态（#ag-context-meter 已移除，但 html[data-ag-plugin-suspended="true"] 与 html[data-ag-meter-version="1.1.10"] 存在）
+  const suspSame = runProbeWithDom({ window: {}, document: makeMockDoc({ hasHost: false, docVer: '1.1.10', docSuspended: true }) }, '1.1.10', 48888);
+  const verdictSusp = await suspSame.runEvaluate();
+  assert.equal(verdictSusp.status, 'owned_by_preload');
+  assert.equal(verdictSusp.needsInject, false);
+
+  // 场景 3：Preload 为旧版本（1.1.9），Sidecar 为新版本（1.1.10）-> 允许热升级接管
+  const olderPreload = runProbeWithDom({ window: {}, document: makeMockDoc({ hostVer: '1.1.9' }) }, '1.1.10', 48888);
+  const verdictUpgrade = await olderPreload.runEvaluate();
+  assert.equal(verdictUpgrade.status, 'upgrade_older_owner');
+  assert.equal(verdictUpgrade.needsInject, true);
+
+  // 场景 4：Preload 为更新版本（1.1.11），Sidecar 为旧版本（1.1.10）-> 不得降级覆盖
+  const newerPreload = runProbeWithDom({ window: {}, document: makeMockDoc({ hostVer: '1.1.11' }) }, '1.1.10', 48888);
+  const verdictNewer = await newerPreload.runEvaluate();
+  assert.equal(verdictNewer.status, 'owned_by_newer');
+  assert.equal(verdictNewer.needsInject, false);
+
+  // 场景 5：未带版本属性的旧 1.1.7 Preload -> 识别为 missing，允许热升级接管
+  const legacyNoVer = runProbeWithDom({ window: {}, document: makeMockDoc({ hostVer: '', docVer: '' }) }, '1.1.10', 48888);
+  const verdictLegacy = await legacyNoVer.runEvaluate();
+  assert.equal(verdictLegacy.status, 'missing');
+  assert.equal(verdictLegacy.needsInject, true);
+});
+
+test('6. 真浏览器热重载回归：连续三次注入完整 lib/meter-renderer.js 后零双实例 60Hz 互殴与零孤儿控制器泄漏', async (t) => {
   const browser = findBrowserExecutable();
   if (!browser) {
     t.skip('未检测到本机 Chromium/Edge 可执行文件');
@@ -709,14 +1171,14 @@ test('4. 真浏览器热重载回归：连续两次注入完整 lib/meter-render
   }
 });
 
-test('5. 真浏览器向后兼容回归：热注入覆盖旧版 app.asar(v1.1.7) 遗留无主僵尸观察器时，原位静默隔离实现 0Hz 永久休眠', async (t) => {
+test('7. 真浏览器向后兼容回归：旧版 app.asar(v1.1.7) 健康主节点无损收编 + 错位冗余僵尸原位静默隔离双重护盾 0Hz 永久休眠', async (t) => {
   const browser = findBrowserExecutable();
   if (!browser) {
     t.skip('未检测到本机 Chromium/Edge 可执行文件');
     return;
   }
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v119-legacy-zombie-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1110-legacy-dual-shield-'));
   try {
     const htmlFile = path.join(tmp, 'legacy-zombie.html');
     const i18nFile = path.join(tmp, 'i18n-bundle.js');
@@ -752,46 +1214,56 @@ test('5. 真浏览器向后兼容回归：热注入覆盖旧版 app.asar(v1.1.7)
       const sidebar = document.querySelector('.bg-sidebar');
       const navItems = document.querySelector('[data-testid="sidebar-navigation-items"]');
 
-      // 模拟旧版 v1.1.7 遗留的无主僵尸按钮与 sidebarObserver（没有 data-ag-cl-managed="v119"）
+      // 场景 1：模拟旧版 v1.1.7 遗留在 navItems 内的健康在位主按钮（无 data-ag-cl-managed）
       let legacyRow = document.createElement('div');
       legacyRow.className = 'nav-row';
       legacyRow.setAttribute('data-ag-sidebar-community-row', 'true');
       let legacyBtn = document.createElement('button');
       legacyBtn.id = 'ag-sidebar-community-btn';
       legacyBtn.setAttribute('data-ag-sidebar-community', 'true');
-      legacyBtn.textContent = 'Legacy v1.1.7 Community';
+      legacyBtn.innerHTML = '<span class="truncate ag-sidebar-community-label">Legacy v1.1.7 Community</span>';
       legacyRow.appendChild(legacyBtn);
       navItems.appendChild(legacyRow);
 
+      // 场景 2：同时模拟一枚错位在侧栏外层的多余旧版 v1.1.7 僵尸按钮
+      let strayRow = document.createElement('div');
+      strayRow.className = 'nav-row';
+      strayRow.setAttribute('data-ag-sidebar-community-row', 'true');
+      let strayBtn = document.createElement('button');
+      strayBtn.setAttribute('data-ag-sidebar-community', 'true');
+      strayBtn.textContent = 'Stray Legacy Community';
+      strayRow.appendChild(strayBtn);
+      sidebar.appendChild(strayRow);
+
       let legacyZombieRemounts = 0;
       const legacyObserver = new MutationObserver(() => {
-        if (legacyBtn && legacyBtn.isConnected !== false && sidebar.contains(legacyBtn)) return;
+        if (legacyBtn && legacyBtn.isConnected !== false && sidebar.contains(legacyBtn) && strayBtn && strayBtn.isConnected !== false && sidebar.contains(strayBtn)) return;
         legacyZombieRemounts += 1;
-        // 模拟旧版 v1.1.7 被唤醒后把新版按钮删掉再插回旧版按钮
         document.querySelectorAll('#ag-sidebar-community-btn').forEach((n) => n.remove());
         navItems.appendChild(legacyRow);
       });
       legacyObserver.observe(sidebar, { childList: true, subtree: true });
 
-      // 挂载新版 v1.1.9 控制器
+      // 挂载新版 v1.1.10 控制器
       const ctrl = window.AGCommunityLounge.createCommunityLoungeController({
         document,
         window,
         lang: 'zh-CN',
-        version: '1.1.9',
+        version: '1.1.10',
         t: (k, vars, l) => window.__TEST_I18N__.tForLang(l || 'zh-CN', k, vars)
       });
       ctrl.syncMount('zh-CN');
 
       await waitMs(400);
 
-      assert(legacyZombieRemounts === 0, '旧版 v1.1.7 遗留僵尸观察器必须被原位静默隔离永久休眠（0 次唤醒），实际=' + legacyZombieRemounts);
+      assert(legacyZombieRemounts === 0, '旧版 v1.1.7 遗留僵尸观察器必须永久休眠（0 次唤醒），实际=' + legacyZombieRemounts);
       const liveBtns = document.querySelectorAll('#ag-sidebar-community-btn');
       assert(liveBtns.length === 1, '页面全局必须仅有 1 个有效 #ag-sidebar-community-btn，实际=' + liveBtns.length);
-      assert(liveBtns[0].getAttribute('data-ag-cl-managed') === 'v119', '唯一有效按钮必须属于新版 v1.1.9');
-      assert(liveBtns[0].getBoundingClientRect().height > 0, '新版 v1.1.9 按钮必须正常可见');
-      assert(legacyBtn.getAttribute('data-ag-cl-retired') === '1' && legacyBtn.isConnected === true, '旧版遗留按钮应被原位静默隔离保持 isConnected=true 避免唤醒僵尸');
-      assert(legacyRow.getBoundingClientRect().height === 0, '隔离后的旧版节点必须 0px 占位不影响布局');
+      assert(liveBtns[0] === legacyBtn, '同容器健康在位主节点应被无损收编复用');
+      assert(liveBtns[0].getAttribute('data-ag-cl-managed') === 'v119', '收编后的唯一有效按钮必须打上新版托管标识');
+      assert(liveBtns[0].getBoundingClientRect().height > 0, '收编后的主按钮必须正常可见');
+      assert(strayBtn.getAttribute('data-ag-cl-retired') === '1' && strayBtn.isConnected === true, '错位冗余旧版僵尸应被原位静默隔离保持 isConnected=true 避免唤醒僵尸');
+      assert(strayRow.getBoundingClientRect().height === 0, '隔离后的错位旧版节点必须 0px 占位不影响布局');
 
       legacyObserver.disconnect();
       ctrl.destroy();
@@ -817,7 +1289,7 @@ test('5. 真浏览器向后兼容回归：热注入覆盖旧版 app.asar(v1.1.7)
 
     const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
     const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
-    assert.equal(body, 'PASS', `旧版僵尸原位隔离回归测试失败: ${body}`);
+    assert.equal(body, 'PASS', `旧版在位收编+错位僵尸原位隔离双重护盾回归测试失败: ${body}`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

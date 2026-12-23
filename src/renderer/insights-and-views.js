@@ -6932,6 +6932,10 @@
       && doc.__agSidebarInsightsActiveCtrl
       && doc.__agSidebarInsightsActiveCtrl !== activeInsightsSingletonToken
     );
+    const controllerInstanceId = `si-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let adoptedExistingBtn = false;
+    let boundClickBtnEl = null;
+    const handledClickEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
     let sidebarToggleTimers = [];
     let pendingHiddenSync = false;
     let pendingHiddenTasks = { mount: false, layout: false, theme: false, fullPage: false, profile: false };
@@ -13126,8 +13130,52 @@
       repositionActiveFullPages();
     };
 
+    const onSidebarInsightsBtnClick = (ev) => {
+      if (disposed) return;
+      const owner = sidebarBtnEl?.getAttribute?.('data-ag-si-owner') || '';
+      if (owner && owner !== controllerInstanceId) return;
+      if (ev && handledClickEvents) {
+        if (handledClickEvents.has(ev)) return;
+        handledClickEvents.add(ev);
+      }
+      ev?.stopImmediatePropagation?.();
+      ev?.stopPropagation?.();
+      ev?.preventDefault?.();
+      const cur = pageCtrl.getState();
+      if (cur.active) pageCtrl.closePage({ viaNativeNav: false });
+      else openContextDetails();
+    };
+
+    function bindSidebarInsightsBtnOwnership(btn) {
+      if (!btn) return;
+      if (boundClickBtnEl && boundClickBtnEl !== btn) {
+        try { boundClickBtnEl.removeEventListener?.('click', onSidebarInsightsBtnClick, true); } catch { }
+        boundClickBtnEl = null;
+      }
+      const prevOwner = btn.getAttribute?.('data-ag-si-owner') || '';
+      if (prevOwner !== controllerInstanceId || boundClickBtnEl !== btn) {
+        btn.setAttribute?.('data-ag-si-owner', controllerInstanceId);
+        btn.setAttribute?.('data-ag-si-bound-epoch', controllerInstanceId);
+        try { btn.removeEventListener?.('click', onSidebarInsightsBtnClick, true); } catch { }
+        btn.addEventListener?.('click', onSidebarInsightsBtnClick, true);
+        boundClickBtnEl = btn;
+      }
+    }
+
     const onDocGlobalClick = (ev) => {
-      if (disposed || (!pageCtrl.getState().active && !profileActive)) return;
+      if (disposed) return;
+      const target = ev?.target;
+      if (
+        adoptedExistingBtn
+        && sidebarBtnEl
+        && sidebarBtnEl.isConnected !== false
+        && sidebarBtnEl.getAttribute?.('data-ag-si-owner') === controllerInstanceId
+        && (target === sidebarBtnEl || sidebarBtnEl.contains?.(target))
+      ) {
+        onSidebarInsightsBtnClick(ev);
+        return;
+      }
+      if (!pageCtrl.getState().active && !profileActive) return;
       if (ignoreNextDocClick) {
         ignoreNextDocClick = false;
         return;
@@ -13381,6 +13429,11 @@
           try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
         }
         // 仅收起侧栏「详细上下文」导航按钮，不关闭也不阻止用户通过左下角头像打开「个人 Token 用量主页」
+        if (boundClickBtnEl) {
+          try { boundClickBtnEl.removeEventListener?.('click', onSidebarInsightsBtnClick, true); } catch { }
+          boundClickBtnEl = null;
+        }
+        adoptedExistingBtn = false;
         dedupeSidebarInsightsNodes(null, null);
         if (sidebarRowEl && sidebarRowEl.isConnected) {
           try { sidebarRowEl.remove(); } catch { }
@@ -13438,10 +13491,13 @@
       }
       const existingGlobalBtns = collectAllSidebarInsightsButtons();
       if (existingGlobalBtns.length > 1) {
-        dedupeSidebarInsightsNodes(
-          (sidebarBtnEl && sidebarBtnEl.isConnected) ? sidebarBtnEl : null,
-          (sidebarRowEl && sidebarRowEl.isConnected) ? sidebarRowEl : null
-        );
+        const preferredKeepBtn = (sidebarBtnEl && sidebarBtnEl.isConnected)
+          ? sidebarBtnEl
+          : (existingGlobalBtns.find((b) => b && b.isConnected !== false) || null);
+        const preferredKeepRow = (sidebarRowEl && sidebarRowEl.isConnected)
+          ? sidebarRowEl
+          : (preferredKeepBtn?.closest?.('[data-ag-sidebar-insights-row="true"]') || null);
+        dedupeSidebarInsightsNodes(preferredKeepBtn, preferredKeepRow);
       }
       const themeSigNow = `${doc.body?.className || ''}|${doc.documentElement?.className || ''}|${doc.documentElement?.getAttribute?.('data-theme') || ''}`;
       const hasStaleInlineThemeVar = Boolean(
@@ -13510,41 +13566,65 @@
       isInternalSidebarSync = true;
       try {
         if (mountSidebarNavEntry && (!sidebarBtnEl || sidebarBtnEl.isConnected === false)) {
-          dedupeSidebarInsightsNodes(null, null);
-          const btn = doc.createElement('button');
-          btn.id = SIDEBAR_INSIGHTS_BTN_ID;
-          btn.type = 'button';
-          btn.className = baseCls ? `${baseCls} ag-sidebar-insights-nav-btn` : 'ag-sidebar-insights-nav-btn';
-          btn.setAttribute('data-ag-sidebar-insights', 'true');
-          btn.setAttribute('data-ag-si-managed', 'v119');
-          btn.setAttribute('data-ag-plugin-i18n', 'true');
-          btn.setAttribute('data-active', pageCtrl.getState().active ? 'true' : 'false');
-          btn.setAttribute('aria-current', pageCtrl.getState().active ? 'page' : 'false');
+          const existingLiveBtn = doc.getElementById?.(SIDEBAR_INSIGHTS_BTN_ID) || null;
+          if (
+            existingLiveBtn
+            && existingLiveBtn.isConnected !== false
+            && existingLiveBtn.getAttribute?.('data-ag-si-retired') !== '1'
+            && anchor.parent.contains?.(existingLiveBtn)
+          ) {
+            // 同 ID 健康在位节点无损收编：保留节点引用不 remove()，彻底止战旧 Preload 隔离世界 60fps 乒乓互删
+            sidebarBtnEl = existingLiveBtn;
+            const existingRow = existingLiveBtn.closest?.('[data-ag-sidebar-insights-row="true"]') || null;
+            sidebarRowEl = (existingRow && anchor.parent.contains?.(existingRow)) ? existingRow : existingLiveBtn;
+            adoptedExistingBtn = true;
+            sidebarBtnEl.setAttribute('data-ag-sidebar-insights', 'true');
+            sidebarBtnEl.setAttribute('data-ag-si-managed', 'v119');
+            sidebarBtnEl.setAttribute('data-ag-plugin-i18n', 'true');
+            sidebarBtnEl.setAttribute('data-active', pageCtrl.getState().active ? 'true' : 'false');
+            sidebarBtnEl.setAttribute('aria-current', pageCtrl.getState().active ? 'page' : 'false');
+            const existingLbl = sidebarBtnEl.querySelector?.('.ag-sidebar-insights-label');
+            if (existingLbl) {
+              if (existingLbl.textContent !== copy.sidebarNavLabel) existingLbl.textContent = copy.sidebarNavLabel;
+            } else {
+              const labelSpan = doc.createElement('span');
+              labelSpan.className = 'truncate ag-sidebar-insights-label';
+              labelSpan.textContent = copy.sidebarNavLabel;
+              sidebarBtnEl.appendChild(labelSpan);
+            }
+            bindSidebarInsightsBtnOwnership(sidebarBtnEl);
+          } else {
+            adoptedExistingBtn = false;
+            dedupeSidebarInsightsNodes(null, null);
+            const btn = doc.createElement('button');
+            btn.id = SIDEBAR_INSIGHTS_BTN_ID;
+            btn.type = 'button';
+            btn.className = baseCls ? `${baseCls} ag-sidebar-insights-nav-btn` : 'ag-sidebar-insights-nav-btn';
+            btn.setAttribute('data-ag-sidebar-insights', 'true');
+            btn.setAttribute('data-ag-si-managed', 'v119');
+            btn.setAttribute('data-ag-plugin-i18n', 'true');
+            btn.setAttribute('data-active', pageCtrl.getState().active ? 'true' : 'false');
+            btn.setAttribute('aria-current', pageCtrl.getState().active ? 'page' : 'false');
 
-          const iconWrap = doc.createElement('span');
-          iconWrap.className = 'flex shrink-0 ag-sidebar-insights-icon-wrap';
-          iconWrap.setAttribute('aria-hidden', 'true');
-          iconWrap.appendChild(createSidebarInsightsIconSvg(doc, 16));
+            const iconWrap = doc.createElement('span');
+            iconWrap.className = 'flex shrink-0 ag-sidebar-insights-icon-wrap';
+            iconWrap.setAttribute('aria-hidden', 'true');
+            iconWrap.appendChild(createSidebarInsightsIconSvg(doc, 16));
 
-          const labelSpan = doc.createElement('span');
-          labelSpan.className = 'truncate ag-sidebar-insights-label';
-          labelSpan.textContent = copy.sidebarNavLabel;
+            const labelSpan = doc.createElement('span');
+            labelSpan.className = 'truncate ag-sidebar-insights-label';
+            labelSpan.textContent = copy.sidebarNavLabel;
 
-          btn.appendChild(iconWrap);
-          btn.appendChild(labelSpan);
+            btn.appendChild(iconWrap);
+            btn.appendChild(labelSpan);
 
-          btn.addEventListener('click', (ev) => {
-            if (disposed) return;
-            ev?.stopPropagation?.();
-            ev?.preventDefault?.();
-            const cur = pageCtrl.getState();
-            if (cur.active) pageCtrl.closePage({ viaNativeNav: false });
-            else openContextDetails();
-          });
-          sidebarBtnEl = btn;
+            sidebarBtnEl = btn;
+            bindSidebarInsightsBtnOwnership(sidebarBtnEl);
+          }
         } else if (mountSidebarNavEntry) {
           const lbl = sidebarBtnEl.querySelector?.('.ag-sidebar-insights-label');
-          if (lbl) lbl.textContent = copy.sidebarNavLabel;
+          if (lbl && lbl.textContent !== copy.sidebarNavLabel) lbl.textContent = copy.sidebarNavLabel;
+          bindSidebarInsightsBtnOwnership(sidebarBtnEl);
         }
 
         if (mountSidebarNavEntry) {
@@ -13567,9 +13647,15 @@
             sidebarRowEl = sidebarBtnEl;
           }
 
-          const needsReinsert = mountNode.parentElement !== anchor.parent
+          const alreadyAtAnchorPos = mountNode.parentElement === anchor.parent
+            && (anchor.insertBefore
+              ? (anchor.insertBefore === mountNode || mountNode.nextSibling === anchor.insertBefore)
+              : mountNode.nextSibling === null);
+          const needsReinsert = !alreadyAtAnchorPos && (
+            mountNode.parentElement !== anchor.parent
             || (anchor.insertBefore && anchor.insertBefore !== mountNode && mountNode.nextSibling !== anchor.insertBefore)
-            || (anchor.anchorKind === 'after-customizations' && prevAnchorKind !== 'after-customizations');
+            || (anchor.anchorKind === 'after-customizations' && prevAnchorKind !== 'after-customizations')
+          );
           if (needsReinsert) {
             if (typeof anchor.parent.insertBefore === 'function') {
               anchor.parent.insertBefore(mountNode, anchor.insertBefore || null);
@@ -13585,6 +13671,11 @@
           syncSidebarBtnThemeSafety(sidebarBtnEl);
           ensurePageThemeObserver();
         } else {
+          if (boundClickBtnEl) {
+            try { boundClickBtnEl.removeEventListener?.('click', onSidebarInsightsBtnClick, true); } catch { }
+            boundClickBtnEl = null;
+          }
+          adoptedExistingBtn = false;
           try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
           dedupeSidebarInsightsNodes(null, null);
           sidebarBtnEl = null;
@@ -13689,6 +13780,11 @@
         win?.removeEventListener?.('ag-heatmap-threshold-change', onHeatThresholdChangeEvent);
         globalListenersBound = false;
       }
+      if (boundClickBtnEl) {
+        try { boundClickBtnEl.removeEventListener?.('click', onSidebarInsightsBtnClick, true); } catch { }
+        boundClickBtnEl = null;
+      }
+      adoptedExistingBtn = false;
       try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
       try { sidebarBtnEl?.remove?.(); } catch { }
       dedupeSidebarInsightsNodes(null, null);
