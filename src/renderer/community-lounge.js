@@ -54,6 +54,9 @@
   const MAX_THREAD_PAGES = 15;
   const THREAD_CACHE_COMMENT_LIMIT = 200;
   const LEFT_LIST_PAGE_SIZE = 80;
+  const PROGRESSIVE_LIST_THRESHOLD = 60;
+  const PROGRESSIVE_INITIAL_BATCH = 50;
+  const HOST_STYLE_CACHE_TTL_MS = 2000;
   const MAX_CACHED_THREADS = 12;
   const TICKER_SPEED_OPTIONS = Object.freeze([0.5, 1, 1.5, 2]);
   const TICKER_LANE_ITEM_LIMIT = 14;
@@ -956,6 +959,21 @@
   }
 
   /**
+   * 预构建轻量小写搜索索引串（含 #编号、标题、@作者、PR 分支与标签），避免搜索输入时重复拼接与 .toLowerCase()。
+   */
+  function buildThreadSearchText(t) {
+    if (!t || typeof t !== 'object') return '';
+    const num = t.number != null ? String(t.number) : '';
+    const title = t.title ? String(t.title) : '';
+    const author = t.author ? String(t.author) : '';
+    const head = t.headLabel ? String(t.headLabel) : '';
+    const labelsStr = Array.isArray(t.labels) && t.labels.length
+      ? t.labels.map((l) => (l && l.name ? String(l.name) : '')).join(' ')
+      : '';
+    return `#${num} ${title} @${author} ${head} ${labelsStr}`.toLowerCase();
+  }
+
+  /**
    * 归一化单个 GitHub Issue / PR 话题条目（同时兼容后端规范结构与 GitHub REST 原始结构）。
    */
   function normalizeThreadItem(raw, prExtra = null) {
@@ -1031,7 +1049,7 @@
     const deletionsRaw = raw.deletions ?? prExtra?.deletions;
     const changedFilesRaw = raw.changedFiles ?? raw.changed_files ?? prExtra?.changedFiles ?? prExtra?.changed_files;
 
-    return {
+    const threadObj = {
       number: num,
       kind,
       state,
@@ -1063,6 +1081,8 @@
       isPinned: Boolean(raw.isPinned) || num === ISSUE_NUMBER,
       isFresh: Boolean(raw.isFresh)
     };
+    threadObj._searchText = buildThreadSearchText(threadObj);
+    return threadObj;
   }
 
   /**
@@ -4626,7 +4646,7 @@
       const idx = storeState.threads.findIndex((t) => t.number === threadObj.number);
       if (idx >= 0) {
         const prev = storeState.threads[idx];
-        storeState.threads[idx] = {
+        const merged = {
           ...prev,
           ...threadObj,
           headLabel: threadObj.headLabel || prev.headLabel || '',
@@ -4635,7 +4655,12 @@
           deletions: threadObj.deletions !== null ? threadObj.deletions : prev.deletions,
           changedFiles: threadObj.changedFiles !== null ? threadObj.changedFiles : prev.changedFiles
         };
+        merged._searchText = buildThreadSearchText(merged);
+        storeState.threads[idx] = merged;
       } else {
+        if (typeof threadObj._searchText !== 'string') {
+          threadObj._searchText = buildThreadSearchText(threadObj);
+        }
         storeState.threads.unshift(threadObj);
       }
       storeState.threads = sortThreadsList(storeState.threads);
@@ -5839,7 +5864,40 @@
       return tx('communityLounge.timeDayAgo', { n: Math.floor(diff / 86400) });
     }
 
-    // === 主题实时同步 ===
+    // === 主题实时同步（带 2 秒短缓存 + 零回流签名，主题变更即时失效） ===
+    let lightThemeFallbackCache = { sig: '', ts: 0, isLight: false };
+    let sidebarBtnStyleCache = { refBtn: null, isLight: false, sig: '', ts: 0, box: null, cssVars: null };
+    let hostPaletteTokensCache = { isLight: false, sig: '', ts: 0, tokens: null };
+
+    function readZeroReflowHostThemeSig() {
+      const meter = doc?.getElementById?.('ag-context-meter') || null;
+      const de = doc?.documentElement || null;
+      const body = doc?.body || null;
+      return [
+        meter?.getAttribute?.('data-panel-tone') || '',
+        meter?.getAttribute?.('data-theme') || '',
+        meter?.style?.getPropertyValue?.('--ag-host-bg') || '',
+        meter?.style?.getPropertyValue?.('--ag-custom-panel-bg') || '',
+        meter?.style?.getPropertyValue?.('--ag-host-card') || '',
+        meter?.style?.getPropertyValue?.('--ag-host-fg') || '',
+        de?.getAttribute?.('data-theme') || '',
+        de?.className || '',
+        de?.style?.getPropertyValue?.('--ag-host-bg') || '',
+        de?.style?.getPropertyValue?.('--ag-custom-panel-bg') || '',
+        body?.getAttribute?.('data-host-theme') || '',
+        body?.getAttribute?.('data-theme') || '',
+        body?.className || ''
+      ].join('|');
+    }
+
+    function invalidateHostStyleCaches() {
+      lightThemeFallbackCache.ts = 0;
+      sidebarBtnStyleCache.ts = 0;
+      hostPaletteTokensCache.ts = 0;
+      if (pageEl) pageEl._agLastPaletteSig = '';
+      if (floatingEl) floatingEl._agLastPaletteSig = '';
+    }
+
     function resolveLightTheme() {
       try {
         if (typeof deps.resolveTheme === 'function') {
@@ -5863,9 +5921,16 @@
         const cls = `${de?.className || ''} ${body?.className || ''}`.toLowerCase();
         if (/(^|\s)(light|theme-light|vscode-light)(\s|$)/.test(cls)) return true;
         if (/(^|\s)(dark|theme-dark|vscode-dark)(\s|$)/.test(cls)) return false;
+        const now = Date.now();
+        const sig = readZeroReflowHostThemeSig();
+        if (lightThemeFallbackCache.sig === sig && (now - lightThemeFallbackCache.ts) < HOST_STYLE_CACHE_TTL_MS) {
+          return lightThemeFallbackCache.isLight;
+        }
         const bg = body && typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(body).backgroundColor : '';
         const lum = parseCssLuminance(bg);
-        if (lum != null) return lum > 0.35;
+        const resolved = lum != null ? lum > 0.35 : false;
+        lightThemeFallbackCache = { sig, ts: now, isLight: resolved };
+        return resolved;
       } catch { }
       return false;
     }
@@ -5887,6 +5952,26 @@
     let persistentSegDisposers = [];
     let activeToastTimers = [];
     let activeDropdownCloser = null;
+    let progressiveRenderHandle = null;
+    let progressiveRenderKind = '';
+    let progressiveRenderToken = 0;
+
+    function cancelProgressiveThreadRender() {
+      progressiveRenderToken += 1;
+      if (progressiveRenderHandle !== null) {
+        try {
+          if (progressiveRenderKind === 'idle' && typeof win?.cancelIdleCallback === 'function') {
+            win.cancelIdleCallback(progressiveRenderHandle);
+          } else if (progressiveRenderKind === 'raf' && typeof win?.cancelAnimationFrame === 'function') {
+            win.cancelAnimationFrame(progressiveRenderHandle);
+          } else {
+            clearTimeout(progressiveRenderHandle);
+          }
+        } catch { }
+        progressiveRenderHandle = null;
+        progressiveRenderKind = '';
+      }
+    }
 
     function disposeSegs() {
       for (const fn of segDisposers) {
@@ -5982,90 +6067,143 @@
     function syncSidebarBtnGeometryAndTheme(btn, refBtn, isLight) {
       if (!btn || !btn.style) return;
       btn.setAttribute('data-ag-cl-theme', isLight ? 'light' : 'dark');
-      const getCS = typeof win?.getComputedStyle === 'function'
-        ? (el) => { try { return win.getComputedStyle(el); } catch { return null; } }
-        : () => null;
+      const now = Date.now();
+      const cacheSig = `${isLight ? '1' : '0'}|${readZeroReflowHostThemeSig()}|${refBtn?.className || ''}|${btn.className || ''}`;
+      let box = null;
+      let cssVars = null;
 
-      if (refBtn) {
-        const cs = getCS(refBtn);
-        const refLabel = refBtn.querySelector?.('span.truncate, span:last-of-type') || null;
-        const refLabelCs = refLabel ? getCS(refLabel) : null;
-        const refSvg = refBtn.querySelector?.('svg') || null;
-        const refSvgCs = refSvg ? getCS(refSvg) : null;
-        const pickText = (k) => (refLabelCs && refLabelCs[k]) || (cs && cs[k]) || '';
-        const pickBox = (k) => (cs && cs[k]) || '';
+      if (
+        sidebarBtnStyleCache.refBtn === (refBtn || null)
+        && sidebarBtnStyleCache.isLight === isLight
+        && sidebarBtnStyleCache.sig === cacheSig
+        && (now - sidebarBtnStyleCache.ts) < HOST_STYLE_CACHE_TTL_MS
+        && sidebarBtnStyleCache.cssVars
+      ) {
+        box = sidebarBtnStyleCache.box;
+        cssVars = sidebarBtnStyleCache.cssVars;
+      } else {
+        const getCS = typeof win?.getComputedStyle === 'function'
+          ? (el) => { try { return win.getComputedStyle(el); } catch { return null; } }
+          : () => null;
+
+        if (refBtn) {
+          const cs = getCS(refBtn);
+          const refLabel = refBtn.querySelector?.('span.truncate, span:last-of-type') || null;
+          const refLabelCs = refLabel ? getCS(refLabel) : null;
+          const refSvg = refBtn.querySelector?.('svg') || null;
+          const refSvgCs = refSvg ? getCS(refSvg) : null;
+          const pickText = (k) => (refLabelCs && refLabelCs[k]) || (cs && cs[k]) || '';
+          const pickBox = (k) => (cs && cs[k]) || '';
+          const fwNum = Number.parseInt(pickText('fontWeight'), 10);
+          const rawGap = Number.parseFloat(pickBox('gap') || pickBox('columnGap') || '');
+          const hVal = Number.parseFloat(pickBox('height') || '');
+          const iconSz = Math.max(14, Math.min(18, Math.round(Number.parseFloat(refSvgCs?.width || refSvg?.getAttribute?.('width') || '16') || 16)));
+          box = {
+            fontFamily: pickText('fontFamily'),
+            fontSize: pickText('fontSize'),
+            fontWeight: Number.isFinite(fwNum) ? String(Math.min(500, fwNum)) : '400',
+            lineHeight: pickText('lineHeight'),
+            letterSpacing: pickText('letterSpacing'),
+            paddingTop: pickBox('paddingTop'),
+            paddingRight: pickBox('paddingRight'),
+            paddingBottom: pickBox('paddingBottom'),
+            paddingLeft: pickBox('paddingLeft'),
+            borderRadius: pickBox('borderRadius'),
+            safeGap: (Number.isFinite(rawGap) && rawGap >= 6 && rawGap <= 12) ? `${rawGap}px` : '8px',
+            minHeight: (Number.isFinite(hVal) && hVal >= 24) ? `${Math.round(hVal)}px` : '',
+            iconSz
+          };
+        }
+
+        const btnCs = getCS(btn);
+        const hostFg = btnCs?.getPropertyValue?.('--foreground')?.trim() || '';
+        const hostSecFg = btnCs?.getPropertyValue?.('--secondary-foreground')?.trim() || '';
+        const hostSbSec = btnCs?.getPropertyValue?.('--sidebar-secondary')?.trim() || '';
+        const hostSbMuted = btnCs?.getPropertyValue?.('--sidebar-muted')?.trim() || '';
+        const fgLum = parseCssLuminance(hostFg);
+        const secLum = parseCssLuminance(hostSecFg);
+        cssVars = {
+          fgValid: Boolean(hostFg) && (fgLum == null ? true : (isLight ? fgLum < 0.45 : fgLum > 0.45)),
+          secValid: Boolean(hostSecFg) && (secLum == null ? true : (isLight ? secLum < 0.55 : secLum > 0.35)),
+          hasSbSec: Boolean(hostSbSec && hostSbSec !== 'transparent' && hostSbSec !== 'rgba(0, 0, 0, 0)'),
+          hasSbMuted: Boolean(hostSbMuted && hostSbMuted !== 'transparent' && hostSbMuted !== 'rgba(0, 0, 0, 0)')
+        };
+        sidebarBtnStyleCache = { refBtn: refBtn || null, isLight, sig: cacheSig, ts: now, box, cssVars };
+      }
+
+      if (box) {
         const setImp = (kebab, val) => {
           if (!val) return;
           try { btn.style.setProperty(kebab, String(val), 'important'); } catch { }
         };
-        setImp('font-family', pickText('fontFamily'));
-        setImp('font-size', pickText('fontSize'));
-        const fwNum = Number.parseInt(pickText('fontWeight'), 10);
-        setImp('font-weight', Number.isFinite(fwNum) ? String(Math.min(500, fwNum)) : '400');
-        setImp('line-height', pickText('lineHeight'));
-        setImp('letter-spacing', pickText('letterSpacing'));
-        setImp('padding-top', pickBox('paddingTop'));
-        setImp('padding-right', pickBox('paddingRight'));
-        setImp('padding-bottom', pickBox('paddingBottom'));
-        setImp('padding-left', pickBox('paddingLeft'));
-        setImp('border-radius', pickBox('borderRadius'));
-
-        const rawGap = Number.parseFloat(pickBox('gap') || pickBox('columnGap') || '');
-        const safeGap = (Number.isFinite(rawGap) && rawGap >= 6 && rawGap <= 12) ? `${rawGap}px` : '8px';
-        btn.style.setProperty('--ag-cl-nav-gap', safeGap);
-
-        const hVal = Number.parseFloat(pickBox('height') || '');
-        if (Number.isFinite(hVal) && hVal >= 24) setImp('min-height', `${Math.round(hVal)}px`);
-
-        const iconSz = Math.max(14, Math.min(18, Math.round(Number.parseFloat(refSvgCs?.width || refSvg?.getAttribute?.('width') || '16') || 16)));
+        setImp('font-family', box.fontFamily);
+        setImp('font-size', box.fontSize);
+        setImp('font-weight', box.fontWeight);
+        setImp('line-height', box.lineHeight);
+        setImp('letter-spacing', box.letterSpacing);
+        setImp('padding-top', box.paddingTop);
+        setImp('padding-right', box.paddingRight);
+        setImp('padding-bottom', box.paddingBottom);
+        setImp('padding-left', box.paddingLeft);
+        setImp('border-radius', box.borderRadius);
+        btn.style.setProperty('--ag-cl-nav-gap', box.safeGap);
+        if (box.minHeight) setImp('min-height', box.minHeight);
         const svgEl = btn.querySelector?.('.ag-sidebar-community-icon');
         if (svgEl) {
-          svgEl.setAttribute('width', String(iconSz));
-          svgEl.setAttribute('height', String(iconSz));
+          svgEl.setAttribute('width', String(box.iconSz));
+          svgEl.setAttribute('height', String(box.iconSz));
         }
       }
 
-      const btnCs = getCS(btn);
-      const hostFg = btnCs?.getPropertyValue?.('--foreground')?.trim() || '';
-      const hostSecFg = btnCs?.getPropertyValue?.('--secondary-foreground')?.trim() || '';
-      const hostSbSec = btnCs?.getPropertyValue?.('--sidebar-secondary')?.trim() || '';
-      const hostSbMuted = btnCs?.getPropertyValue?.('--sidebar-muted')?.trim() || '';
-      const fgLum = parseCssLuminance(hostFg);
-      const secLum = parseCssLuminance(hostSecFg);
-      const fgValid = Boolean(hostFg) && (fgLum == null ? true : (isLight ? fgLum < 0.45 : fgLum > 0.45));
-      const secValid = Boolean(hostSecFg) && (secLum == null ? true : (isLight ? secLum < 0.55 : secLum > 0.35));
-      const hasSbSec = Boolean(hostSbSec && hostSbSec !== 'transparent' && hostSbSec !== 'rgba(0, 0, 0, 0)');
-      const hasSbMuted = Boolean(hostSbMuted && hostSbMuted !== 'transparent' && hostSbMuted !== 'rgba(0, 0, 0, 0)');
-
-      if (fgValid) btn.style.removeProperty('--ag-cl-nav-active-color');
+      if (cssVars.fgValid) btn.style.removeProperty('--ag-cl-nav-active-color');
       else btn.style.setProperty('--ag-cl-nav-active-color', isLight ? '#0a0a0c' : '#f4f4f5');
 
-      if (secValid) btn.style.removeProperty('--ag-cl-nav-inactive-color');
+      if (cssVars.secValid) btn.style.removeProperty('--ag-cl-nav-inactive-color');
       else btn.style.setProperty('--ag-cl-nav-inactive-color', isLight ? '#3f3f46' : '#a1a1aa');
 
-      if (hasSbSec) btn.style.removeProperty('--ag-cl-nav-active-bg');
+      if (cssVars.hasSbSec) btn.style.removeProperty('--ag-cl-nav-active-bg');
       else btn.style.setProperty('--ag-cl-nav-active-bg', isLight ? 'rgba(10, 10, 12, 0.08)' : 'rgba(255, 255, 255, 0.09)');
 
-      if (hasSbMuted) btn.style.removeProperty('--ag-cl-nav-hover-bg');
+      if (cssVars.hasSbMuted) btn.style.removeProperty('--ag-cl-nav-hover-bg');
       else btn.style.setProperty('--ag-cl-nav-hover-bg', isLight ? 'rgba(10, 10, 12, 0.045)' : 'rgba(255, 255, 255, 0.055)');
     }
 
     function readHostPaletteTokens(isLight) {
+      const now = Date.now();
+      const themeSig = `${isLight ? '1' : '0'}|${readZeroReflowHostThemeSig()}`;
+      if (
+        hostPaletteTokensCache.isLight === isLight
+        && hostPaletteTokensCache.sig === themeSig
+        && (now - hostPaletteTokensCache.ts) < HOST_STYLE_CACHE_TTL_MS
+        && hostPaletteTokensCache.tokens
+      ) {
+        return hostPaletteTokensCache.tokens;
+      }
+
       const meter = doc?.getElementById?.('ag-context-meter') || null;
       const de = doc?.documentElement || null;
       const body = doc?.body || null;
       const getCS = typeof win?.getComputedStyle === 'function'
         ? (el) => { try { return el ? win.getComputedStyle(el) : null; } catch { return null; } }
         : () => null;
-      const meterCs = getCS(meter);
-      const deCs = getCS(de);
-      const bodyCs = getCS(body);
+      let meterCs;
+      let deCs;
+      let bodyCs;
+      let csReady = false;
+      const ensureCs = () => {
+        if (csReady) return;
+        csReady = true;
+        meterCs = getCS(meter);
+        deCs = getCS(de);
+        bodyCs = getCS(body);
+      };
 
       const readVar = (name) => {
         for (const node of [meter, de, body]) {
           const inlineVal = node?.style?.getPropertyValue?.(name)?.trim() || '';
           if (inlineVal) return inlineVal;
         }
+        ensureCs();
         for (const cs of [meterCs, deCs, bodyCs]) {
           const compVal = cs?.getPropertyValue?.(name)?.trim() || '';
           if (compVal) return compVal;
@@ -6140,12 +6278,16 @@
           }
         }
       }
+      hostPaletteTokensCache = { isLight, sig: themeSig, ts: now, tokens: result };
       return result;
     }
 
     function applyHostPaletteToSurface(surfaceEl, isLight) {
       if (!surfaceEl || !surfaceEl.style) return;
-      surfaceEl.setAttribute('data-ag-theme', isLight ? 'light' : 'dark');
+      const nextThemeAttr = isLight ? 'light' : 'dark';
+      if (surfaceEl.getAttribute?.('data-ag-theme') !== nextThemeAttr) {
+        surfaceEl.setAttribute('data-ag-theme', nextThemeAttr);
+      }
       const tokens = readHostPaletteTokens(isLight);
       const tokenNames = [
         '--ag-host-bg',
@@ -6160,6 +6302,9 @@
         '--ag-host-fg-muted',
         '--ag-host-accent'
       ];
+      const palSig = `${nextThemeAttr}|` + tokenNames.map((n) => tokens[n] || '').join('|');
+      if (surfaceEl._agLastPaletteSig === palSig) return;
+      surfaceEl._agLastPaletteSig = palSig;
       for (const name of tokenNames) {
         if (tokens[name]) surfaceEl.style.setProperty(name, tokens[name]);
         else surfaceEl.style.removeProperty(name);
@@ -6168,6 +6313,7 @@
 
     function syncAllThemes() {
       if (disposed || !doc) return;
+      invalidateHostStyleCaches();
       const isLight = resolveLightTheme();
       if (sidebarBtnEl) {
         const anchor = findSidebarCommunityAnchor(doc);
@@ -6669,15 +6815,9 @@
 
       const q = String(queryRaw || '').trim().toLowerCase();
       if (q) {
-        const qCleanNum = q.replace(/^#/, '');
-        const qCleanAuthor = q.replace(/^@/, '');
         list = list.filter((t) => {
-          if (String(t.number) === qCleanNum || `#${t.number}`.includes(q)) return true;
-          if (t.title.toLowerCase().includes(q)) return true;
-          if (t.author.toLowerCase().includes(qCleanAuthor)) return true;
-          if (t.headLabel && t.headLabel.toLowerCase().includes(q)) return true;
-          if (t.labels.some((l) => l.name.toLowerCase().includes(q))) return true;
-          return false;
+          const hay = typeof t._searchText === 'string' ? t._searchText : (t._searchText = buildThreadSearchText(t));
+          return hay.includes(q);
         });
       }
       return list;
@@ -7039,47 +7179,179 @@
       return card;
     }
 
-    function populateThreadListContainer(listEl, countBadgeEl, forceRebuild = false) {
+    function createLoadMoreThreadsBtn(shown, total, listEl, countBadgeEl) {
+      const moreBtn = doc.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'ag-cl-btn ag-cl-load-more-btn';
+      moreBtn.setAttribute('data-action', 'load-more-threads');
+      moreBtn.textContent = ex('loadMoreThreads', { shown, total });
+      moreBtn.addEventListener('click', () => {
+        storeState.renderedThreadLimit += LEFT_LIST_PAGE_SIZE;
+        populateThreadListContainer(listEl, countBadgeEl, true, { appendOnly: true, syncAll: true });
+      });
+      return moreBtn;
+    }
+
+    function syncThreadCardSelectionInPlace(listEl) {
+      if (!listEl || typeof listEl.querySelectorAll !== 'function') return;
+      const targetNum = storeState.rightMode === 'thread' ? String(storeState.activeThreadNumber || '') : '';
+      const prevSelected = Array.from(listEl.querySelectorAll('.ag-cl-thread-card.is-selected') || []);
+      for (const el of prevSelected) {
+        if (el.getAttribute('data-thread-number') !== targetNum) {
+          el.classList.remove('is-selected');
+          el.setAttribute('aria-pressed', 'false');
+        }
+      }
+      if (targetNum) {
+        const nextCard = listEl.querySelector(`.ag-cl-thread-card[data-thread-number="${targetNum}"]`);
+        if (nextCard) {
+          nextCard.classList.add('is-selected');
+          nextCard.setAttribute('aria-pressed', 'true');
+        }
+      }
+    }
+
+    function populateThreadListContainer(listEl, countBadgeEl, forceRebuild = false, listOpts = {}) {
       if (!listEl) return;
       const filtered = getFilteredThreads();
-      if (countBadgeEl) countBadgeEl.textContent = ex('leftPaneCount', { count: filtered.length });
+      const nextCountText = ex('leftPaneCount', { count: filtered.length });
+      if (countBadgeEl && countBadgeEl.textContent !== nextCountText) countBadgeEl.textContent = nextCountText;
 
-      const visibleCount = Math.min(filtered.length, Math.max(LEFT_LIST_PAGE_SIZE, storeState.renderedThreadLimit));
-      const slice = filtered.slice(0, visibleCount);
-      const fp = [
+      const targetVisibleCount = Math.min(filtered.length, Math.max(LEFT_LIST_PAGE_SIZE, storeState.renderedThreadLimit));
+      const targetSlice = filtered.slice(0, targetVisibleCount);
+      const dataFp = [
         lang,
         storeState.syncStatus,
         storeState.filterTab,
         storeState.searchQuery,
-        storeState.rightMode,
-        storeState.activeThreadNumber,
         filtered.length,
-        visibleCount,
-        slice.map((t) => `${t.number}:${t.state}:${t.commentsCount}:${t.updatedMs}:${t.title.length}`).join(',')
+        targetVisibleCount,
+        targetSlice.map((t) => `${t.number}:${t.state}:${t.commentsCount}:${t.updatedMs}:${t.title.length}`).join(',')
       ].join('|');
+      const fullFp = `${dataFp}|${storeState.rightMode}|${storeState.activeThreadNumber}`;
 
-      if (!forceRebuild && listEl._agListFp === fp) return;
+      if (!forceRebuild && listEl._agListFp === fullFp) return;
+
+      // 仅选中帖子/右侧模式变化且列表数据完全一致时，原地 O(1) 切换卡片高亮态，避免重建全部卡片
+      if (!forceRebuild && !listOpts.appendOnly && listEl._agListDataFp === dataFp && listEl._agRenderedCount > 0) {
+        listEl._agListFp = fullFp;
+        syncThreadCardSelectionInPlace(listEl);
+        return;
+      }
+
       const prevScrollTop = listEl.scrollTop || 0;
-      listEl._agListFp = fp;
+
+      // 增量追加快速路径（滚近底部或点击「加载更多」时仅追加新增卡片，不销毁既有节点，绝不回跳 scrollTop）
+      if (
+        listOpts.appendOnly
+        && filtered.length > 0
+        && listEl._agRenderedCount > 0
+        && listEl._agRenderedCount < targetVisibleCount
+        && Array.isArray(listEl._agRenderedNums)
+        && listEl._agRenderedNums.length === listEl._agRenderedCount
+        && listEl._agRenderedNums.every((n, idx) => filtered[idx] && filtered[idx].number === n)
+      ) {
+        cancelProgressiveThreadRender();
+        const prevShown = listEl._agRenderedCount;
+        const oldMoreBtn = listEl.querySelector?.('[data-action="load-more-threads"]') || null;
+        const frag = doc.createDocumentFragment();
+        for (let i = prevShown; i < targetVisibleCount; i++) {
+          frag.appendChild(buildThreadCard(filtered[i]));
+        }
+        if (oldMoreBtn && oldMoreBtn.parentElement === listEl) {
+          listEl.insertBefore(frag, oldMoreBtn);
+          if (targetVisibleCount < filtered.length) {
+            oldMoreBtn.textContent = ex('loadMoreThreads', { shown: targetVisibleCount, total: filtered.length });
+          } else {
+            oldMoreBtn.remove();
+          }
+        } else {
+          listEl.appendChild(frag);
+          if (targetVisibleCount < filtered.length) {
+            listEl.appendChild(createLoadMoreThreadsBtn(targetVisibleCount, filtered.length, listEl, countBadgeEl));
+          }
+        }
+        listEl._agRenderedCount = targetVisibleCount;
+        listEl._agRenderedNums = targetSlice.map((t) => t.number);
+        listEl._agListDataFp = dataFp;
+        listEl._agListFp = fullFp;
+        listEl.scrollTop = prevScrollTop;
+        return;
+      }
+
+      cancelProgressiveThreadRender();
+      listEl._agListFp = fullFp;
+      listEl._agListDataFp = dataFp;
+      listEl._agRenderedCount = 0;
+      listEl._agRenderedNums = [];
       listEl.replaceChildren();
 
       if (filtered.length > 0) {
+        // 首屏渐进分批渲染（Progressive Windowing）：超过 60 条时第一帧先同步渲染前 50 条可见卡片（<3ms），下一空闲帧自动增量补齐剩余目标条数并锁死 scrollTop
+        const useProgressive = !listOpts.syncAll
+          && filtered.length > PROGRESSIVE_LIST_THRESHOLD
+          && targetVisibleCount > PROGRESSIVE_INITIAL_BATCH;
+        const initialCount = useProgressive ? PROGRESSIVE_INITIAL_BATCH : targetVisibleCount;
+
         const frag = doc.createDocumentFragment();
-        slice.forEach((t) => frag.appendChild(buildThreadCard(t)));
-        if (visibleCount < filtered.length) {
-          const moreBtn = doc.createElement('button');
-          moreBtn.type = 'button';
-          moreBtn.className = 'ag-cl-btn ag-cl-load-more-btn';
-          moreBtn.setAttribute('data-action', 'load-more-threads');
-          moreBtn.textContent = ex('loadMoreThreads', { shown: visibleCount, total: filtered.length });
-          moreBtn.addEventListener('click', () => {
-            storeState.renderedThreadLimit += LEFT_LIST_PAGE_SIZE;
-            populateThreadListContainer(listEl, countBadgeEl, true);
-          });
+        for (let i = 0; i < initialCount; i++) {
+          frag.appendChild(buildThreadCard(filtered[i]));
+        }
+        let moreBtn = null;
+        if (initialCount < filtered.length) {
+          moreBtn = createLoadMoreThreadsBtn(initialCount, filtered.length, listEl, countBadgeEl);
           frag.appendChild(moreBtn);
         }
         listEl.appendChild(frag);
+        listEl._agRenderedCount = initialCount;
+        listEl._agRenderedNums = filtered.slice(0, initialCount).map((t) => t.number);
         listEl.scrollTop = prevScrollTop;
+
+        if (useProgressive && initialCount < targetVisibleCount) {
+          const myToken = progressiveRenderToken;
+          const finishRemaining = () => {
+            progressiveRenderHandle = null;
+            progressiveRenderKind = '';
+            if (disposed || myToken !== progressiveRenderToken || !viewState.fullPageOpen) return;
+            if (!listEl.isConnected || listEl._agListDataFp !== dataFp) return;
+            const curShown = listEl._agRenderedCount || initialCount;
+            if (curShown >= targetVisibleCount) return;
+            const keepScrollTop = listEl.scrollTop || 0;
+            const tailFrag = doc.createDocumentFragment();
+            for (let i = curShown; i < targetVisibleCount; i++) {
+              tailFrag.appendChild(buildThreadCard(filtered[i]));
+            }
+            const curMoreBtn = listEl.querySelector?.('[data-action="load-more-threads"]') || moreBtn;
+            if (curMoreBtn && curMoreBtn.parentElement === listEl) {
+              listEl.insertBefore(tailFrag, curMoreBtn);
+              if (targetVisibleCount < filtered.length) {
+                curMoreBtn.textContent = ex('loadMoreThreads', { shown: targetVisibleCount, total: filtered.length });
+              } else {
+                curMoreBtn.remove();
+              }
+            } else {
+              listEl.appendChild(tailFrag);
+              if (targetVisibleCount < filtered.length) {
+                listEl.appendChild(createLoadMoreThreadsBtn(targetVisibleCount, filtered.length, listEl, countBadgeEl));
+              }
+            }
+            listEl._agRenderedCount = targetVisibleCount;
+            listEl._agRenderedNums = targetSlice.map((t) => t.number);
+            syncThreadCardSelectionInPlace(listEl);
+            listEl.scrollTop = keepScrollTop;
+          };
+
+          if (typeof win?.requestIdleCallback === 'function') {
+            progressiveRenderKind = 'idle';
+            progressiveRenderHandle = win.requestIdleCallback(finishRemaining, { timeout: 40 });
+          } else if (typeof win?.requestAnimationFrame === 'function') {
+            progressiveRenderKind = 'raf';
+            progressiveRenderHandle = win.requestAnimationFrame(finishRemaining);
+          } else {
+            progressiveRenderKind = 'timeout';
+            progressiveRenderHandle = setTimeout(finishRemaining, 0);
+          }
+        }
         return;
       }
 
@@ -8944,22 +9216,26 @@
         const remaining = threadListEl.scrollHeight - threadListEl.scrollTop - threadListEl.clientHeight;
         if (remaining < 240) {
           const totalFiltered = getFilteredThreads().length;
-          if (storeState.renderedThreadLimit < totalFiltered) {
+          if ((threadListEl._agRenderedCount || 0) < Math.min(totalFiltered, storeState.renderedThreadLimit)) {
+            populateThreadListContainer(threadListEl, leftCountBadge, true, { appendOnly: true, syncAll: true });
+          } else if (storeState.renderedThreadLimit < totalFiltered) {
             storeState.renderedThreadLimit += LEFT_LIST_PAGE_SIZE;
-            populateThreadListContainer(threadListEl, leftCountBadge, true);
+            populateThreadListContainer(threadListEl, leftCountBadge, true, { appendOnly: true, syncAll: true });
           }
         }
       });
       hubLeft.appendChild(threadListEl);
 
-      // 绑定搜索框事件到持久 threadListEl
+      // 绑定搜索框事件到持久 threadListEl（同值短路 + 首屏渐进分批渲染）
       searchInput.addEventListener('input', () => {
+        if (searchInput.value === storeState.searchQuery) return;
         storeState.searchQuery = searchInput.value;
         storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
         searchClearBtn.hidden = !storeState.searchQuery;
         populateThreadListContainer(threadListEl, leftCountBadge, true);
       });
       searchClearBtn.addEventListener('click', () => {
+        if (!storeState.searchQuery && !searchInput.value) return;
         storeState.searchQuery = '';
         storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
         searchInput.value = '';
@@ -9948,6 +10224,7 @@
     }
 
     function closeFullPage(opts = {}) {
+      cancelProgressiveThreadRender();
       closeOpenDropdown();
       if (!viewState.fullPageOpen) {
         if (pageEl) pageEl.hidden = true;
@@ -10305,6 +10582,7 @@
 
     function destroy() {
       disposed = true;
+      cancelProgressiveThreadRender();
       closeMediaLightbox();
       closeOpenDropdown();
       disposeSegs();

@@ -12877,6 +12877,20 @@
           e.stopPropagation();
           const [cid, nextView] = String(vswBtn.dataset.fspVsw || '').split(':');
           if (cid && nextView && st.cardViews[cid] !== nextView) {
+            // 点击当帧第一行立即乐观切换卡片内部视图切换按钮状态与滑块指示器
+            const segGroup = vswBtn.parentElement;
+            if (segGroup && typeof segGroup.querySelectorAll === 'function') {
+              for (const sb of Array.from(segGroup.querySelectorAll('[data-fsp-vsw]') || [])) {
+                const isAct = sb === vswBtn;
+                if (sb.hasAttribute?.('aria-pressed')) sb.setAttribute('aria-pressed', String(isAct));
+                if (sb.hasAttribute?.('aria-selected')) sb.setAttribute('aria-selected', String(isAct));
+                sb.classList?.toggle?.('fsp-on', isAct);
+              }
+              const indSel = segGroup.querySelector?.('.viz-ind') ? '.viz-ind' : (segGroup.querySelector?.('.vsw-ind') ? '.vsw-ind' : (segGroup.querySelector?.('.vz-ind') ? '.vz-ind' : ''));
+              if (indSel && typeof placeSlidingInd === 'function') {
+                try { placeSlidingInd(segGroup, indSel, false); } catch { }
+              }
+            }
             st.cardViews[cid] = nextView;
             st.viewRev += 1;
             layout(false);
@@ -12901,7 +12915,18 @@
           e.stopPropagation();
           const [cid, dk] = String(dimBtn.dataset.fspDim || '').split(':');
           if (cid && dk) {
-            st.dimFocus[cid] = st.dimFocus[cid] === dk ? '' : dk;
+            const nextDim = st.dimFocus[cid] === dk ? '' : dk;
+            // 点击当帧第一行立即乐观切换维度胶囊按钮高亮态
+            const dimGroup = dimBtn.parentElement;
+            if (dimGroup && typeof dimGroup.querySelectorAll === 'function') {
+              for (const db of Array.from(dimGroup.querySelectorAll(`[data-fsp-dim^="${cid}:"]`) || [])) {
+                const [, dbKey] = String(db.dataset?.fspDim || '').split(':');
+                const isAct = Boolean(nextDim && dbKey === nextDim);
+                if (db.hasAttribute?.('aria-pressed')) db.setAttribute('aria-pressed', String(isAct));
+                db.classList?.toggle?.('fsp-solo', isAct);
+              }
+            }
+            st.dimFocus[cid] = nextDim;
             st.viewRev += 1;
             layout(false);
             scheduleDraw();
@@ -12939,13 +12964,33 @@
         }
 
         const tabBtn = target.closest?.('[data-fsp-tab]');
-        if (tabBtn) { e.stopPropagation(); st.tabs[tabBtn.dataset.fspTab] = Number(tabBtn.dataset.fspTi) || 0; layout(false); return; }
+        if (tabBtn) {
+          e.stopPropagation();
+          const tabCid = tabBtn.dataset.fspTab;
+          const tabIdx = Number(tabBtn.dataset.fspTi) || 0;
+          // 当帧第一行立即乐观切换卡片内部 Tab 选中态
+          const tabGroup = tabBtn.parentElement;
+          if (tabGroup && typeof tabGroup.querySelectorAll === 'function') {
+            for (const tb of Array.from(tabGroup.querySelectorAll('[data-fsp-tab]') || [])) {
+              const isAct = tb === tabBtn;
+              tb.setAttribute?.('aria-selected', isAct ? 'true' : 'false');
+              tb.classList?.toggle?.('fsp-on', isAct);
+            }
+          }
+          st.tabs[tabCid] = tabIdx;
+          layout(false);
+          return;
+        }
         const openBtn = target.closest?.('[data-fsp-open]');
         if (openBtn) {
           e.stopPropagation();
           const targetOpenId = openBtn.dataset.fspOpen;
+          const nextExpanded = st.openSummaryId !== targetOpenId;
+          // 当帧第一行立即乐观切换折叠/展开按钮状态
+          openBtn.setAttribute?.('aria-expanded', nextExpanded ? 'true' : 'false');
+          openBtn.classList?.toggle?.('fsp-on', nextExpanded);
           const hadFocus = (getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null)) === openBtn;
-          st.openSummaryId = st.openSummaryId === targetOpenId ? null : targetOpenId;
+          st.openSummaryId = nextExpanded ? targetOpenId : null;
           layout(false);
           if (hadFocus && targetOpenId) {
             try { qs(`.fsp-sumb[data-fsp-open="${targetOpenId}"]`)?.focus?.({ preventScroll: true }); } catch { }
@@ -14334,6 +14379,20 @@
       stepLiveMotionFrame();
     }
 
+    function isFspHostVisibleForThemeRefresh() {
+      if (st.disposed || !st.mounted) return false;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+      const rootEl = qs('#fsp-root');
+      if (!rootEl || rootEl.isConnected === false || rootEl.hidden || rootEl.style?.display === 'none') return false;
+      const panelEl = getPanelEl();
+      if (panelEl && (panelEl.hidden || panelEl.style?.display === 'none')) return false;
+      const paneEl = qs('#pane-ctx-session');
+      if (paneEl && (paneEl.hidden || paneEl.style?.display === 'none')) return false;
+      const hostEl = getHostEl();
+      if (hostEl && hostEl.getAttribute?.('data-display-mode') === 'compact') return false;
+      return true;
+    }
+
     function syncMotionLifecycle() {
       const isDocVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
       const panelEl = getPanelEl();
@@ -14343,7 +14402,11 @@
         && panelEl && !panelEl.hidden && panelEl.style?.display !== 'none'
         && (!paneEl || (!paneEl.hidden && paneEl.style?.display !== 'none'))
       );
-      if (isPanelVisible && st.needsRedrawOnVisible) {
+      if (st.needsThemeI18nRefreshOnVisible && isFspHostVisibleForThemeRefresh()) {
+        st.needsThemeI18nRefreshOnVisible = false;
+        st.needsRedrawOnVisible = false;
+        refreshI18nAndTheme();
+      } else if (isPanelVisible && st.needsRedrawOnVisible) {
         st.needsRedrawOnVisible = false;
         scheduleDraw();
       }
@@ -14890,7 +14953,17 @@
       livePaletteCacheKey = '';
       livePaletteCacheObj = null;
       st.lastFastPollSig = '';
-      if (!st.mounted) return;
+      if (!st.mounted) {
+        st.needsThemeI18nRefreshOnVisible = true;
+        return;
+      }
+      // 宿主容器未挂载或当前隐藏不可见时仅标记脏位，待显示时再执行重绘，避免后台空耗
+      if (!isFspHostVisibleForThemeRefresh()) {
+        st.needsThemeI18nRefreshOnVisible = true;
+        st.needsRedrawOnVisible = true;
+        return;
+      }
+      st.needsThemeI18nRefreshOnVisible = false;
       st.lastDrawerHeadHtml = '';
       st.lastDrawerCrumbHtml = '';
       st.lastDrawerBodyHtml = '';
@@ -22681,6 +22754,12 @@
     function setTok(next, opts2 = {}) {
       const target = next && C05_DIM[next] ? next : null;
       if (inst.st.tok === target) return;
+      // 当帧第一行立即乐观切换第 05 卡维度胶囊高亮态
+      const allBtn = inst.el.querySelector?.('.lgd-all');
+      if (allBtn) allBtn.setAttribute('aria-pressed', String(!target));
+      inst.el.querySelectorAll?.('button.lgd-b[data-f^="tok:"]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.f === `tok:${target}`));
+      });
       inst.st.tok = target; inst.st.hovTok = null; hideTip05();
       if (inst.st.sort.top.c && !topCols().some((col) => col.c === inst.st.sort.top.c)) inst.st.sort.top.c = null;
       if (opts2.instant) inst.noMorph = true;
@@ -27130,11 +27209,40 @@
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('[data-fsp-vsw],[data-fsp-wz-up],[data-fsp-wz-lv],[data-fsp-rf]')) return;
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('canvas[data-fsp-v="memmap"]')) return;
       const vBtn = e.target.closest('button[data-viz]');
-      if (vBtn) { state.viz = vBtn.dataset.viz; render(); return; }
+      if (vBtn) {
+        if (state.viz === vBtn.dataset.viz) return;
+        // 点击当帧立即乐观切换第 07 卡视图按钮高亮与滑块位置
+        const vizWrap = vBtn.closest('.viz-sw');
+        if (vizWrap) {
+          vizWrap.querySelectorAll('button[data-viz]').forEach((b) => b.setAttribute('aria-pressed', String(b === vBtn)));
+          placeSlidingInd(vizWrap, '.viz-ind', false);
+        }
+        state.viz = vBtn.dataset.viz;
+        render();
+        return;
+      }
       const tBtn = e.target.closest('button[data-tab]');
-      if (tBtn) { state.tab = tBtn.dataset.tab; render(); return; }
+      if (tBtn) {
+        if (state.tab === tBtn.dataset.tab) return;
+        const vwWrap = tBtn.closest('.vw');
+        if (vwWrap) {
+          vwWrap.querySelectorAll('button[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b === tBtn)));
+          placeSlidingInd(vwWrap, '.vw-ind', false);
+        }
+        state.tab = tBtn.dataset.tab;
+        render();
+        return;
+      }
       const catBtn = e.target.closest('button[data-cat], button[data-bar-cat], button[data-rad-cat], tr[data-cat-row]');
-      if (catBtn) { toggleCat(catBtn.dataset.cat || catBtn.dataset.barCat || catBtn.dataset.radCat || catBtn.dataset.catRow); return; }
+      if (catBtn) {
+        const catKey = catBtn.dataset.cat || catBtn.dataset.barCat || catBtn.dataset.radCat || catBtn.dataset.catRow;
+        if (catBtn.hasAttribute?.('aria-pressed')) {
+          const nextPressed = !(state.f && state.f.k === 'cat' && state.f.v === catKey);
+          catBtn.setAttribute('aria-pressed', String(nextPressed));
+        }
+        toggleCat(catKey);
+        return;
+      }
       const depthBtn = e.target.closest('button[data-tm-depth]');
       if (depthBtn) {
         const d = Number(depthBtn.dataset.tmDepth) || 0;
@@ -27913,17 +28021,55 @@
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('[data-fsp-vsw],[data-fsp-dim]')) return;
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('canvas[data-fsp-v="fmatrix"]')) return;
       const vBtn = e.target.closest('button[data-vsw]');
-      if (vBtn) { state.viz = vBtn.dataset.vsw; render(); return; }
+      if (vBtn) {
+        if (state.viz === vBtn.dataset.vsw) return;
+        // 点击当帧立即乐观切换第 09 卡视图切换按钮高亮与滑块
+        const vswWrap = vBtn.closest('.vsw');
+        if (vswWrap) {
+          vswWrap.querySelectorAll('button[data-vsw]').forEach((b) => b.setAttribute('aria-pressed', String(b === vBtn)));
+          placeSlidingInd(vswWrap, '.vsw-ind', false);
+        }
+        state.viz = vBtn.dataset.vsw;
+        render();
+        return;
+      }
       const dBtn = e.target.closest('button[data-fdim]');
-      if (dBtn) { state.barDim = dBtn.dataset.fdim; render(); return; }
+      if (dBtn) {
+        if (state.barDim === dBtn.dataset.fdim) return;
+        const dimWrap = dBtn.closest('.dim-bar');
+        if (dimWrap) {
+          dimWrap.querySelectorAll('button[data-fdim]').forEach((b) => b.setAttribute('aria-pressed', String(b === dBtn)));
+        }
+        state.barDim = dBtn.dataset.fdim;
+        render();
+        return;
+      }
       const bsBtn = e.target.closest('button[data-barsort]');
-      if (bsBtn) { state.barSort = bsBtn.dataset.barsort; render(); return; }
+      if (bsBtn) {
+        if (state.barSort === bsBtn.dataset.barsort) return;
+        el.querySelectorAll('button[data-barsort]').forEach((b) => b.setAttribute('aria-pressed', String(b === bsBtn)));
+        state.barSort = bsBtn.dataset.barsort;
+        render();
+        return;
+      }
       const vwBtn = e.target.closest('button[data-vw]');
-      if (vwBtn) { state.tab = vwBtn.dataset.vw; render(); return; }
+      if (vwBtn) {
+        if (state.tab === vwBtn.dataset.vw) return;
+        const vwWrap = vwBtn.closest('.vw');
+        if (vwWrap) {
+          vwWrap.querySelectorAll('button[data-vw]').forEach((b) => b.setAttribute('aria-pressed', String(b === vwBtn)));
+          placeSlidingInd(vwWrap, '.vw-ind', false);
+        }
+        state.tab = vwBtn.dataset.vw;
+        render();
+        return;
+      }
       const foldBtn = e.target.closest('button[data-tree-fold]');
       if (foldBtn) {
         const d = foldBtn.dataset.treeFold;
-        if (state.collapsedDirs.has(d)) state.collapsedDirs.delete(d); else state.collapsedDirs.add(d);
+        const willCollapse = !state.collapsedDirs.has(d);
+        foldBtn.setAttribute('aria-expanded', String(!willCollapse));
+        if (willCollapse) state.collapsedDirs.add(d); else state.collapsedDirs.delete(d);
         render(); return;
       }
       const dirBtn = e.target.closest('button[data-tree-dir]');
@@ -28515,14 +28661,44 @@
     const onClick = e => {
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('[data-fsp-vsw],[data-fsp-dim]')) return;
       const vzBtn = e.target.closest('button[data-vz]');
-      if (vzBtn) { state.viz = vzBtn.dataset.vz; if (state.viz !== 'bars') state.metricDim = null; render(); return; }
+      if (vzBtn) {
+        if (state.viz === vzBtn.dataset.vz) return;
+        // 点击当帧立即乐观切换第 10 卡视图按钮高亮与滑块
+        const vzWrap = vzBtn.closest('.vz');
+        if (vzWrap) {
+          vzWrap.querySelectorAll('button[data-vz]').forEach((b) => b.setAttribute('aria-pressed', String(b === vzBtn)));
+          placeSlidingInd(vzWrap, '.vz-ind', false);
+        }
+        state.viz = vzBtn.dataset.vz;
+        if (state.viz !== 'bars') state.metricDim = null;
+        render();
+        return;
+      }
       const vwBtn = e.target.closest('button[data-vw]');
-      if (vwBtn) { state.narrowTab = vwBtn.dataset.vw; render(); return; }
+      if (vwBtn) {
+        if (state.narrowTab === vwBtn.dataset.vw) return;
+        const vwWrap = vwBtn.closest('.vw');
+        if (vwWrap) {
+          vwWrap.querySelectorAll('button[data-vw]').forEach((b) => b.setAttribute('aria-pressed', String(b === vwBtn)));
+          placeSlidingInd(vwWrap, '.vw-ind', false);
+        }
+        state.narrowTab = vwBtn.dataset.vw;
+        render();
+        return;
+      }
       const dimBtn = e.target.closest('button[data-dim]');
       if (dimBtn) {
         const d = dimBtn.dataset.dim;
+        const nextDim = d === 'all' ? null : (state.metricDim === d ? null : d);
+        const xrWrap = dimBtn.closest('.xr');
+        if (xrWrap) {
+          xrWrap.querySelectorAll('button[data-dim]').forEach((b) => {
+            const bd = b.dataset.dim;
+            b.setAttribute('aria-pressed', String(bd === 'all' ? !nextDim : bd === nextDim));
+          });
+        }
         if (d === 'all') state.metricDim = null;
-        else { state.viz = 'bars'; state.metricDim = state.metricDim === d ? null : d; }
+        else { state.viz = 'bars'; state.metricDim = nextDim; }
         render(); return;
       }
       const actEl = e.target.closest('[data-act]');
