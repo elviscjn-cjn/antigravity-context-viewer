@@ -24753,7 +24753,7 @@
 #fsp-card-overview-kpi .cv2 .sub { margin-top: 0; flex: 0 1 auto; }
 #fsp-card-overview-kpi .cv2 .cs { height: 14px; margin: 0; }
 #fsp-card-overview-kpi .lay-inline .d3 { display: block; margin-top: 2px; }
-@container (max-height: 66px) { #fsp-card-overview-kpi .d3 { display: none; } }
+@container (max-height: 94px) { #fsp-card-overview-kpi .d3 { display: none; } }
 @container (max-height: 46px) { #fsp-card-overview-kpi .lay-inline .d3 { display: none; } }
 @container (max-height: 44px) { #fsp-card-overview-kpi .sub { display: none; } }
 @container (max-width: 100px) { #fsp-card-overview-kpi .cs { display: none; } }
@@ -24768,7 +24768,7 @@
 #fsp-card-overview-kpi .t-C .sgd { padding: 3px 8px 4px; }
 #fsp-card-overview-kpi .t-S { --hdh: 30px; --vs: 16px; --cp: 7px 10px 8px; --sgh: 10px; }
 #fsp-card-overview-kpi .t-L { --hdh: 32px; --vs: 16px; --cp: 7px 10px 7px; --sgh: 12px; --wbg: 5px; }
-#fsp-card-overview-kpi .t-M { --hdh: 32px; --vs: 18px; --cp: 8px 11px; --wbh: 7px; --sgh: 12px; --wbg: 5px; }
+#fsp-card-overview-kpi .t-M { --hdh: 32px; --vs: 18px; --cp: 7px 11px; --wbh: 7px; --sgh: 12px; --wbg: 5px; }
 #fsp-card-overview-kpi .t-XL { --hdh: 36px; --vs: 21px; --cp: 9px 14px 8px; --wbh: 8px; --sgh: 12px; --wbg: 5px; }
 #fsp-card-overview-kpi .t-FS { --hdh: 40px; --vs: 19px; --cp: 8px 13px; --wbh: 8px; --sgh: 46px; --wbg: 6px; border-radius: 14px; }
 #fsp-card-overview-kpi .t-XL .hd,
