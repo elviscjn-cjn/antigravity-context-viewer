@@ -148,17 +148,33 @@
     '[data-bubble-side="right"]',
     '#ag-context-meter',
     '#context-meter-root',
+    '#ag-meter-root',
+    '#ag-context-meter-panel',
+    '#ag-community-lounge-page',
+    '#ag-context-insights-page',
+    '#ag-profile-home-page',
+    '#ag-compact-right-pane-root',
+    '#ag-sidebar-account-host',
+    '#ag-sidebar-account-popover-host',
+    '#ag-sidebar-quota-portal-host',
     '#ag-context-meter-radial-host',
     '#ag-context-meter-modal-host',
     '[data-ag-radial-top-layer]',
     '[data-ag-modal-top-layer]',
+    '[data-ag-plugin-i18n="true"]',
     '[data-ag-plugin-i18n]',
+    '[data-ag-meter-ui="true"]',
     '[data-ag-ws-owned="true"]',
+    '[data-ag-code-collapse-bar="true"]',
+    '[data-ag-composer-glow]',
+    '[data-ag-media-gallery]',
+    '[data-ag-media-lightbox]',
     '#ag-cm-host-settings-nav',
     '#ag-cm-host-settings-page',
     '#ag-cm-host-settings-accounts-nav',
     '#ag-cm-host-settings-compact-nav',
     '#ag-cm-host-accounts-page',
+    '[id^="ag-cm-host-"]',
     '#ag-ns-root',
     '.monaco-editor',
     '.xterm',
@@ -172,6 +188,56 @@
     '[data-testid*="code-block" i]',
     '[data-ag-work-steps-ignore="true"]'
   ].join(', ');
+
+  const PLUGIN_OWNED_ROOT_IDS = new Set([
+    'ag-context-meter',
+    'context-meter-root',
+    'ag-meter-root',
+    'ag-context-meter-panel',
+    'ag-community-lounge-page',
+    'ag-context-insights-page',
+    'ag-profile-home-page',
+    'ag-compact-right-pane-root',
+    'ag-sidebar-account-host',
+    'ag-sidebar-account-popover-host',
+    'ag-sidebar-quota-portal-host',
+    'ag-context-meter-radial-host',
+    'ag-context-meter-modal-host',
+    'ag-ns-root'
+  ]);
+
+  /**
+   * 极速 O(1) 判定节点是否属于插件自有 UI 子树（不触发 closest 选择器解析）。
+   * 仅跳过插件自有节点，绝不误伤宿主步骤标记 data-ag-work-steps-scope / data-ag-thought-body / data-ag-ws-i18n。
+   */
+  function isPluginOwnedSubtree(node) {
+    if (!node) return false;
+    let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+    let depth = 0;
+    while (cur && depth < 24) {
+      if (cur.nodeType === 1) {
+        const id = cur.id;
+        if (id && (PLUGIN_OWNED_ROOT_IDS.has(id) || id.startsWith('ag-cm-host-') || id.startsWith('ag-sidebar-account-') || id.startsWith('ag-sidebar-quota-'))) {
+          return true;
+        }
+        if (typeof cur.getAttribute === 'function') {
+          if (cur.getAttribute('data-ag-plugin-i18n') !== null) return true;
+          if (cur.getAttribute('data-ag-ws-owned') === 'true') return true;
+          if (cur.getAttribute('data-ag-meter-ui') === 'true') return true;
+          if (cur.getAttribute('data-ag-work-steps-ignore') === 'true') return true;
+          if (cur.getAttribute('data-ag-code-collapse-bar') === 'true') return true;
+          if (cur.getAttribute('data-ag-composer-glow') !== null) return true;
+          if (cur.getAttribute('data-ag-media-gallery') !== null) return true;
+          if (cur.getAttribute('data-ag-media-lightbox') !== null) return true;
+          if (cur.getAttribute('data-ag-radial-top-layer') !== null) return true;
+          if (cur.getAttribute('data-ag-modal-top-layer') !== null) return true;
+        }
+      }
+      cur = cur.parentElement || cur.parentNode;
+      depth += 1;
+    }
+    return false;
+  }
 
   const MARKDOWN_BODY_SELECTORS = [
     '.markdown-body',
@@ -413,6 +479,7 @@
     let enabled = Boolean(options.enabled);
     let started = false;
     let disposed = false;
+    let isApplyingTranslation = false;
     let sessionEpoch = 0;
     let observer = null;
     let scanScheduled = false;
@@ -485,15 +552,25 @@
         lastAppliedByNode.set(node, newValue);
         recordProcessedNode(node, orig, newValue);
         trackedNodes.add(node);
-        markParentOwned(node.parentElement);
+        isApplyingTranslation = true;
+        try {
+          markParentOwned(node.parentElement);
+        } finally {
+          isApplyingTranslation = false;
+        }
         return false;
       }
       lastAppliedByNode.set(node, newValue);
       recordProcessedNode(node, orig, newValue);
       trackedNodes.add(node);
-      markParentOwned(node.parentElement);
-      node._agyOriginal = newValue;
-      node.nodeValue = newValue;
+      isApplyingTranslation = true;
+      try {
+        markParentOwned(node.parentElement);
+        node._agyOriginal = newValue;
+        node.nodeValue = newValue;
+      } finally {
+        isApplyingTranslation = false;
+      }
       // 确保 orig 仍然保留最原始的英文
       if (!origTextByNode.has(node)) origTextByNode.set(node, orig);
       return true;
@@ -1020,26 +1097,31 @@
       pendingJobsByText.clear();
       inFlightTexts.clear();
 
-      for (const node of trackedNodes) {
-        try {
-          if (origTextByNode.has(node)) {
-            const orig = origTextByNode.get(node);
-            if (node.nodeValue !== orig) {
-              node.nodeValue = orig;
+      isApplyingTranslation = true;
+      try {
+        for (const node of trackedNodes) {
+          try {
+            if (origTextByNode.has(node)) {
+              const orig = origTextByNode.get(node);
+              if (node.nodeValue !== orig) {
+                node.nodeValue = orig;
+              }
+              node._agyOriginal = orig;
             }
-            node._agyOriginal = orig;
-          }
-          lastAppliedByNode.delete(node);
-        } catch { }
-      }
-      trackedNodes.clear();
+            lastAppliedByNode.delete(node);
+          } catch { }
+        }
+        trackedNodes.clear();
 
-      for (const el of markedElements) {
-        try {
-          el.removeAttribute('data-ag-ws-i18n');
-        } catch { }
+        for (const el of markedElements) {
+          try {
+            el.removeAttribute('data-ag-ws-i18n');
+          } catch { }
+        }
+        markedElements.clear();
+      } finally {
+        isApplyingTranslation = false;
       }
-      markedElements.clear();
     }
 
     function ensureObserver() {
@@ -1047,16 +1129,19 @@
       const observeTarget = doc.body || doc.documentElement;
       if (!observeTarget) return;
       observer = new MutationObserver((mutations) => {
-        if (!isActivelyEnabled()) return;
+        if (isApplyingTranslation || !isActivelyEnabled()) return;
         let hasChildAdditions = false;
         for (let i = 0; i < mutations.length; i++) {
           const mut = mutations[i];
+          const mutTarget = mut && mut.target;
+          // 第一行极速排除插件自有 UI 子树变更，切断语言切换与面板渲染的连锁唤醒
+          if (!mutTarget || isPluginOwnedSubtree(mutTarget)) continue;
           if (mut.type === 'characterData') {
-            handleCharacterDataMutation(mut.target);
+            handleCharacterDataMutation(mutTarget);
           } else if (mut.type === 'childList' && mut.addedNodes && mut.addedNodes.length > 0) {
             for (let j = 0; j < mut.addedNodes.length; j++) {
               const added = mut.addedNodes[j];
-              if (!added) continue;
+              if (!added || isPluginOwnedSubtree(added)) continue;
               if (added.nodeType === 1 && isForbiddenElement(added)) continue;
               scheduleScan(added);
               hasChildAdditions = true;

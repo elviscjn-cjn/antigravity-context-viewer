@@ -2181,6 +2181,9 @@
     let authCodeCopiedTimer = null;
     let authPollTimer = null;
     let disposed = false;
+    let lastStaticLabelsT = undefined;
+    let lastChannelUiSig = '';
+    let lastDirectChannelReady = null;
 
     const resolveMountRoot = () => {
       if (opts.mountRoot && typeof opts.mountRoot.appendChild === 'function') return opts.mountRoot;
@@ -2278,75 +2281,41 @@
       backdropEl.setAttribute('data-theme', theme);
     };
 
-    const syncDynamicLabels = () => {
+    const syncChannelStatusAndSubmitState = (force = false) => {
       if (!refs) return;
       const tFn = currentT;
-      refs.titleEl.textContent = tr(tFn, 'quickPortal.modal.title');
-      const closeAria = tr(tFn, 'quickPortal.modal.closeAria');
-      refs.closeBtn.title = closeAria;
-      refs.closeBtn.setAttribute('aria-label', closeAria);
-      refs.tabIssueBtn.textContent = tr(tFn, 'quickPortal.modal.tabIssue');
-      refs.tabPrBtn.textContent = tr(tFn, 'quickPortal.modal.tabPr');
-      refs.recheckBtn.textContent = tr(tFn, 'quickPortal.modal.refreshStatus');
-      refs.disconnectBtn.textContent = tr(tFn, 'quickPortal.modal.disconnectAuth');
+      const ready = hasInlineDirectChannel();
+      lastDirectChannelReady = ready;
+      const sig = [
+        tFn ? 'fn' : 'en',
+        state.checkingStatus ? 1 : 0,
+        state.submitting ? 1 : 0,
+        ready ? 1 : 0,
+        state.capability.ghAuthenticated ? 1 : 0,
+        state.capability.ghLogin || '',
+        state.capability.oauthAuthenticated ? 1 : 0,
+        state.capability.oauthLogin || '',
+        state.capability.connectedLogin || '',
+        state.capability.hasSavedToken ? 1 : 0,
+        state.browserAuth.starting ? 1 : 0,
+        state.browserAuth.active ? 1 : 0,
+        state.browserAuth.userCode || '',
+        state.browserAuth.codeCopied ? 1 : 0
+      ].join('|');
+      if (!force && sig === lastChannelUiSig) return;
+      lastChannelUiSig = sig;
+
       refs.disconnectBtn.hidden = !(state.capability.oauthAuthenticated || state.capability.hasSavedToken);
+      refs.tokenClearBtn.hidden = !state.capability.hasSavedToken;
       refs.browserAuthBtnText.textContent = state.browserAuth.starting
         ? tr(tFn, 'quickPortal.modal.browserAuthStarting')
         : tr(tFn, 'quickPortal.modal.browserAuthBtn');
       refs.browserAuthBtn.disabled = state.browserAuth.starting;
-      refs.authCardTitle.textContent = tr(tFn, 'quickPortal.modal.browserAuthTitle');
       refs.authCodeEl.textContent = state.browserAuth.userCode || '----';
       refs.authCardStatus.textContent = state.browserAuth.codeCopied
         ? tr(tFn, 'quickPortal.modal.browserAuthCodeCopied')
         : tr(tFn, 'quickPortal.modal.browserAuthWaiting');
-      if (!authCodeCopiedTimer) {
-        refs.authCopyBtnText.textContent = tr(tFn, 'quickPortal.modal.browserAuthCopyCode');
-      }
-      refs.authOpenPageBtnText.textContent = tr(tFn, 'quickPortal.modal.browserAuthOpenPage');
-      refs.authCancelBtn.textContent = tr(tFn, 'quickPortal.modal.browserAuthCancel');
 
-      refs.tokenToggleLabel.textContent = tr(tFn, 'quickPortal.modal.tokenToggle');
-      refs.tokenToggleChevron.textContent = state.tokenExpanded ? '▾' : '▸';
-      refs.tokenInput.placeholder = tr(tFn, 'quickPortal.modal.tokenPlaceholder');
-      refs.tokenSaveText.textContent = tr(tFn, 'quickPortal.modal.tokenSaveLabel');
-      refs.tokenClearBtn.textContent = tr(tFn, 'quickPortal.modal.tokenClearBtn');
-      refs.tokenClearBtn.hidden = !state.capability.hasSavedToken;
-
-      refs.catFeedbackBtn.textContent = tr(tFn, 'quickPortal.modal.catFeedback');
-      refs.catBugBtn.textContent = tr(tFn, 'quickPortal.modal.catBug');
-      refs.catFeatureBtn.textContent = tr(tFn, 'quickPortal.modal.catFeature');
-      refs.issueTitleLabel.textContent = tr(tFn, 'quickPortal.modal.issueTitleLabel');
-      refs.issueTitleInput.placeholder = tr(tFn, 'quickPortal.modal.issueTitlePlaceholder');
-      refs.issueBodyLabel.textContent = tr(tFn, 'quickPortal.modal.issueBodyLabel');
-      refs.issueBodyInput.placeholder = tr(tFn, 'quickPortal.modal.issueBodyPlaceholder');
-      refs.issueWebBtn.textContent = tr(tFn, 'quickPortal.modal.openInBrowser');
-      refs.issueXBtnText.textContent = tr(tFn, 'quickPortal.modal.xChannelBtn');
-
-      refs.prHeadLabel.textContent = tr(tFn, 'quickPortal.modal.prHeadLabel');
-      refs.prHeadInput.placeholder = tr(tFn, 'quickPortal.modal.prHeadPlaceholder');
-      refs.prBaseLabel.textContent = tr(tFn, 'quickPortal.modal.prBaseLabel');
-      refs.prTitleLabel.textContent = tr(tFn, 'quickPortal.modal.prTitleLabel');
-      refs.prTitleInput.placeholder = tr(tFn, 'quickPortal.modal.prTitlePlaceholder');
-      refs.prBodyLabel.textContent = tr(tFn, 'quickPortal.modal.prBodyLabel');
-      refs.prBodyInput.placeholder = tr(tFn, 'quickPortal.modal.prBodyPlaceholder');
-      refs.prChecklistText.textContent = tr(tFn, 'quickPortal.modal.prChecklistHint');
-      refs.prWebBtn.textContent = tr(tFn, 'quickPortal.modal.prWebCompareLink');
-      refs.prXBtnText.textContent = tr(tFn, 'quickPortal.modal.xChannelBtn');
-
-      refs.aiHeading.textContent = tr(tFn, 'quickPortal.modal.aiHelperHeading');
-      if (!aiCopiedTimer) {
-        refs.aiCopyBtn.textContent = tr(tFn, 'quickPortal.modal.copyAiCodePrompt');
-      }
-      refs.aiContributingBtn.textContent = tr(tFn, 'quickPortal.modal.viewContributing');
-      refs.aiGuestbookBtn.textContent = tr(tFn, 'quickPortal.settings.guestbookBtn');
-
-      refs.successOpenBtn.textContent = tr(tFn, 'quickPortal.modal.openCreated');
-      refs.successAnotherBtn.textContent = tr(tFn, 'quickPortal.modal.submitAnother');
-
-      const metaTag = formatRuntimeMetaCompact(getMeta());
-      refs.envBadgeEl.textContent = `${tr(tFn, 'quickPortal.modal.envBadgeLabel')}: ${metaTag}`;
-
-      const ready = hasInlineDirectChannel();
       if (state.checkingStatus) {
         refs.statusRow.setAttribute('data-tone', 'checking');
         refs.statusText.textContent = tr(tFn, 'quickPortal.modal.statusChecking');
@@ -2361,7 +2330,7 @@
         refs.statusText.textContent = login
           ? tr(tFn, 'quickPortal.modal.statusOAuthReady', { login })
           : tr(tFn, 'quickPortal.modal.statusOAuthReadyAnon');
-      } else if (state.capability.hasSavedToken || String(refs.tokenInput.value || '').trim().length >= 10) {
+      } else if (ready) {
         refs.statusRow.setAttribute('data-tone', 'ready');
         refs.statusText.textContent = tr(tFn, 'quickPortal.modal.statusTokenReady');
       } else {
@@ -2385,10 +2354,94 @@
           ? tr(tFn, 'quickPortal.modal.prSubmitDirect')
           : tr(tFn, 'quickPortal.modal.prSubmitWeb');
       }
+    };
+
+    const syncDynamicLabels = (forceStatic = false) => {
+      if (!refs) return;
+      const tFn = currentT;
+      if (forceStatic || lastStaticLabelsT !== tFn) {
+        lastStaticLabelsT = tFn;
+        refs.titleEl.textContent = tr(tFn, 'quickPortal.modal.title');
+        const closeAria = tr(tFn, 'quickPortal.modal.closeAria');
+        refs.closeBtn.title = closeAria;
+        refs.closeBtn.setAttribute('aria-label', closeAria);
+        refs.tabIssueBtn.textContent = tr(tFn, 'quickPortal.modal.tabIssue');
+        refs.tabPrBtn.textContent = tr(tFn, 'quickPortal.modal.tabPr');
+        refs.recheckBtn.textContent = tr(tFn, 'quickPortal.modal.refreshStatus');
+        refs.disconnectBtn.textContent = tr(tFn, 'quickPortal.modal.disconnectAuth');
+        refs.authCardTitle.textContent = tr(tFn, 'quickPortal.modal.browserAuthTitle');
+        if (!authCodeCopiedTimer) {
+          refs.authCopyBtnText.textContent = tr(tFn, 'quickPortal.modal.browserAuthCopyCode');
+        }
+        refs.authOpenPageBtnText.textContent = tr(tFn, 'quickPortal.modal.browserAuthOpenPage');
+        refs.authCancelBtn.textContent = tr(tFn, 'quickPortal.modal.browserAuthCancel');
+
+        refs.tokenToggleLabel.textContent = tr(tFn, 'quickPortal.modal.tokenToggle');
+        refs.tokenInput.placeholder = tr(tFn, 'quickPortal.modal.tokenPlaceholder');
+        refs.tokenSaveText.textContent = tr(tFn, 'quickPortal.modal.tokenSaveLabel');
+        refs.tokenClearBtn.textContent = tr(tFn, 'quickPortal.modal.tokenClearBtn');
+
+        refs.catFeedbackBtn.textContent = tr(tFn, 'quickPortal.modal.catFeedback');
+        refs.catBugBtn.textContent = tr(tFn, 'quickPortal.modal.catBug');
+        refs.catFeatureBtn.textContent = tr(tFn, 'quickPortal.modal.catFeature');
+        refs.issueTitleLabel.textContent = tr(tFn, 'quickPortal.modal.issueTitleLabel');
+        refs.issueTitleInput.placeholder = tr(tFn, 'quickPortal.modal.issueTitlePlaceholder');
+        refs.issueBodyLabel.textContent = tr(tFn, 'quickPortal.modal.issueBodyLabel');
+        refs.issueBodyInput.placeholder = tr(tFn, 'quickPortal.modal.issueBodyPlaceholder');
+        refs.issueWebBtn.textContent = tr(tFn, 'quickPortal.modal.openInBrowser');
+        refs.issueXBtnText.textContent = tr(tFn, 'quickPortal.modal.xChannelBtn');
+
+        refs.prHeadLabel.textContent = tr(tFn, 'quickPortal.modal.prHeadLabel');
+        refs.prHeadInput.placeholder = tr(tFn, 'quickPortal.modal.prHeadPlaceholder');
+        refs.prBaseLabel.textContent = tr(tFn, 'quickPortal.modal.prBaseLabel');
+        refs.prTitleLabel.textContent = tr(tFn, 'quickPortal.modal.prTitleLabel');
+        refs.prTitleInput.placeholder = tr(tFn, 'quickPortal.modal.prTitlePlaceholder');
+        refs.prBodyLabel.textContent = tr(tFn, 'quickPortal.modal.prBodyLabel');
+        refs.prBodyInput.placeholder = tr(tFn, 'quickPortal.modal.prBodyPlaceholder');
+        refs.prChecklistText.textContent = tr(tFn, 'quickPortal.modal.prChecklistHint');
+        refs.prWebBtn.textContent = tr(tFn, 'quickPortal.modal.prWebCompareLink');
+        refs.prXBtnText.textContent = tr(tFn, 'quickPortal.modal.xChannelBtn');
+
+        refs.aiHeading.textContent = tr(tFn, 'quickPortal.modal.aiHelperHeading');
+        if (!aiCopiedTimer) {
+          refs.aiCopyBtn.textContent = tr(tFn, 'quickPortal.modal.copyAiCodePrompt');
+        }
+        refs.aiContributingBtn.textContent = tr(tFn, 'quickPortal.modal.viewContributing');
+        refs.aiGuestbookBtn.textContent = tr(tFn, 'quickPortal.settings.guestbookBtn');
+
+        refs.successOpenBtn.textContent = tr(tFn, 'quickPortal.modal.openCreated');
+        refs.successAnotherBtn.textContent = tr(tFn, 'quickPortal.modal.submitAnother');
+      }
+
+      refs.tokenToggleChevron.textContent = state.tokenExpanded ? '▾' : '▸';
+      const metaTag = formatRuntimeMetaCompact(getMeta());
+      const nextEnvText = `${tr(tFn, 'quickPortal.modal.envBadgeLabel')}: ${metaTag}`;
+      if (refs.envBadgeEl.textContent !== nextEnvText) {
+        refs.envBadgeEl.textContent = nextEnvText;
+      }
+
+      syncChannelStatusAndSubmitState(forceStatic);
 
       if (state.lastCreated && !refs.successEl.hidden) {
         const key = state.lastCreated.kind === 'pr' ? 'quickPortal.modal.prSuccessTitle' : 'quickPortal.modal.issueSuccessTitle';
         refs.successText.textContent = tr(tFn, key, { num: state.lastCreated.number || '' });
+      }
+    };
+
+    const syncCategoryVisualsOnly = (immediate = false) => {
+      if (!refs) return;
+      const cats = [
+        ['feedback', refs.catFeedbackBtn],
+        ['bug', refs.catBugBtn],
+        ['feature', refs.catFeatureBtn]
+      ];
+      for (const [k, btn] of cats) {
+        const active = state.issueCategory === k;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      if (state.activeTab !== 'pr' && catGliderCtrl && typeof catGliderCtrl.sync === 'function') {
+        try { catGliderCtrl.sync({ immediate }); } catch { }
       }
     };
 
@@ -2402,25 +2455,13 @@
       refs.issuePanel.hidden = !isIssue;
       refs.prPanel.hidden = isIssue;
 
-      const cats = [
-        ['feedback', refs.catFeedbackBtn],
-        ['bug', refs.catBugBtn],
-        ['feature', refs.catFeatureBtn]
-      ];
-      for (const [k, btn] of cats) {
-        const active = state.issueCategory === k;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      }
       refs.tokenPanel.hidden = !state.tokenExpanded;
 
       const immediate = Boolean(syncOpts && syncOpts.immediate);
       if (tabGliderCtrl && typeof tabGliderCtrl.sync === 'function') {
         try { tabGliderCtrl.sync({ immediate }); } catch { }
       }
-      if (isIssue && catGliderCtrl && typeof catGliderCtrl.sync === 'function') {
-        try { catGliderCtrl.sync({ immediate }); } catch { }
-      }
+      syncCategoryVisualsOnly(immediate);
     };
 
     const openWebIssueFallback = async () => {
@@ -2975,8 +3016,9 @@
       tokenToggle.appendChild(tokenToggleChevron);
       tokenToggle.addEventListener('click', () => {
         state.tokenExpanded = !state.tokenExpanded;
-        syncTabAndCategoryVisuals();
-        syncDynamicLabels();
+        // 当帧直接切换展开区显隐与箭头字符，不触发整块文案重刷
+        refs.tokenPanel.hidden = !state.tokenExpanded;
+        refs.tokenToggleChevron.textContent = state.tokenExpanded ? '▾' : '▸';
       });
 
       const tokenPanel = doc.createElement('div');
@@ -2987,7 +3029,13 @@
       tokenInput.className = 'acv-qsm-input';
       tokenInput.setAttribute('data-testid', 'acv-submit-token-input');
       tokenInput.setAttribute('autocomplete', 'off');
-      tokenInput.addEventListener('input', () => syncDynamicLabels());
+      tokenInput.addEventListener('input', () => {
+        // 仅当直发通道可用性状态发生翻转时轻量更新状态横幅与提交按钮，连续打字零整块重刷
+        const nextReady = hasInlineDirectChannel();
+        if (nextReady !== lastDirectChannelReady) {
+          syncChannelStatusAndSubmitState();
+        }
+      });
 
       const tokenMeta = doc.createElement('div');
       tokenMeta.className = 'acv-qsm-token-meta';
@@ -3083,8 +3131,10 @@
         b.setAttribute('data-category', cat);
         b.setAttribute('data-testid', `acv-issue-cat-${cat}`);
         b.addEventListener('click', () => {
+          if (state.issueCategory === cat) return;
           state.issueCategory = cat;
-          syncTabAndCategoryVisuals();
+          // 分类胶囊切换当帧原地切换选中态与滑块，不重刷无关区域
+          syncCategoryVisualsOnly(false);
         });
         return b;
       };
@@ -3400,11 +3450,11 @@
       if (disposed) return null;
       if (typeof opts.getStatus !== 'function') {
         state.checkingStatus = false;
-        syncDynamicLabels();
+        syncChannelStatusAndSubmitState();
         return { ...state.capability };
       }
       state.checkingStatus = true;
-      syncDynamicLabels();
+      syncChannelStatusAndSubmitState();
       try {
         const res = await Promise.resolve(opts.getStatus({ force: Boolean(force) }));
         if (res && typeof res === 'object') {
@@ -3431,16 +3481,18 @@
         // 静默降级为网页预填兜底态
       } finally {
         state.checkingStatus = false;
-        syncDynamicLabels();
+        syncChannelStatusAndSubmitState();
       }
       return { ...state.capability };
     }
 
     function setTab(tab) {
-      state.activeTab = tab === 'pr' ? 'pr' : 'issue';
-      clearAlerts();
+      const nextTab = tab === 'pr' ? 'pr' : 'issue';
+      if (state.activeTab === nextTab) return;
+      state.activeTab = nextTab;
+      // 当帧第一行即刻切换页签高亮与面板显隐
       syncTabAndCategoryVisuals();
-      syncDynamicLabels();
+      clearAlerts();
       if (state.open && refs) {
         if (state.activeTab === 'pr') {
           refs.prHeadInput?.focus?.();
@@ -3473,11 +3525,12 @@
         if (typeof prefill.base === 'string' && prefill.base.trim()) refs.prBaseInput.value = prefill.base.trim();
       }
 
-      clearAlerts();
+      // 弹窗打开当帧立即切为可见并同步主题/页签态，异步探测状态不阻塞首帧显示
       syncTheme();
       syncDynamicLabels();
       modal.hidden = false;
       syncTabAndCategoryVisuals({ immediate: true });
+      clearAlerts();
       bindEscListener();
       if (state.activeTab === 'pr') {
         refs.prHeadInput?.focus?.();
@@ -3485,20 +3538,23 @@
         refs.issueTitleInput?.focus?.();
       }
       try { opts.onOpenChange?.(true, state.activeTab); } catch { }
-      void refreshStatus(false);
+      if (typeof opts.getStatus === 'function') {
+        void refreshStatus(false);
+      }
       return true;
     }
 
     function close() {
       if (!state.open && (!backdropEl || backdropEl.hidden)) return false;
+      // 关闭当帧第一行立即隐藏弹窗
       state.open = false;
+      if (backdropEl) backdropEl.hidden = true;
+      unbindEscListener();
       if (state.browserAuth.active || state.browserAuth.starting) {
         void cancelBrowserAuthFlow();
       } else {
         stopAuthPolling();
       }
-      if (backdropEl) backdropEl.hidden = true;
-      unbindEscListener();
       try { opts.onOpenChange?.(false, state.activeTab); } catch { }
       return true;
     }
@@ -3506,7 +3562,7 @@
     function setTranslator(tFn) {
       if (typeof tFn === 'function') currentT = tFn;
       if (refs) {
-        syncDynamicLabels();
+        syncDynamicLabels(true);
         syncTabAndCategoryVisuals({ immediate: true });
       }
     }
@@ -3514,7 +3570,7 @@
     function render() {
       if (!refs) return false;
       syncTheme();
-      syncDynamicLabels();
+      syncDynamicLabels(true);
       syncTabAndCategoryVisuals({ immediate: true });
       return true;
     }

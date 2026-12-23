@@ -6617,6 +6617,111 @@ const PANEL_I18N = {
   "c11.fallback.receipt": { 'zh-CN': "已完成 {reqs} 次请求 · 累计 {tok} Token · {tools} 次工具调用", 'zh-TW': "已完成 {reqs} 次請求 · 累計 {tok} Token · {tools} 次工具呼叫", en: "Completed {reqs} reqs · {tok} tokens · {tools} tool calls" },
   "c11.fallback.waitBubble": { 'zh-CN': "等待首轮模型请求...", 'zh-TW': "等待首輪模型請求...", en: "Waiting for first request..." },
   // === END FSP_PROTO_I18N ===
+  // === BEGIN COMMUNITY_LOUNGE_I18N ===
+  "communityLounge.navLabel": { 'zh-CN': "社区讨论", 'zh-TW': "社群討論", en: "Community" },
+  "communityLounge.pageTitle": { 'zh-CN': "社区讨论", 'zh-TW': "社群討論", en: "Community Lounge" },
+  "communityLounge.verifiedBadge": { 'zh-CN': "100% Antigravity 装机实测玩家", 'zh-TW': "100% Antigravity 裝機實測玩家", en: "100% Verified Antigravity Users" },
+  "communityLounge.verifiedTipTitle": { 'zh-CN': "天然入口 · 真实装机玩家认证", 'zh-TW': "天然入口 · 真實裝機玩家認證", en: "Verified In-App Community" },
+  "communityLounge.verifiedTipDesc": { 'zh-CN': "仅面向客户端内真实装机使用者开放，发言自动附带本地脱敏客户端环境，不采集隐私路径与账号凭证，讨论聚焦且具工程参考价值。", 'zh-TW': "僅面向用戶端內真實裝機使用者開放，發言自動附帶本機脫敏用戶端環境，不採集隱私路徑與帳號憑證，討論聚焦且具工程參考價值。", en: "Open inside installed Antigravity clients. Posts include a sanitized client environment tag with no private paths or credentials." },
+  "communityLounge.btnSync": { 'zh-CN': "同步 #161", 'zh-TW': "同步 #161", en: "Sync #161" },
+  "communityLounge.btnDetach": { 'zh-CN': "剥离为悬浮卡", 'zh-TW': "剝離為懸浮卡", en: "Detach Card" },
+  "communityLounge.btnBack": { 'zh-CN': "返回会话", 'zh-TW': "返回對話", en: "Back to Chat" },
+  "communityLounge.btnReturnFull": { 'zh-CN': "回到独立页", 'zh-TW': "回到獨立頁", en: "Full Page" },
+  "communityLounge.btnCollapseBar": { 'zh-CN': "折叠为脉冲条", 'zh-TW': "折疊為脈衝條", en: "Collapse Bar" },
+  "communityLounge.btnExpandCard": { 'zh-CN': "展开卡片", 'zh-TW': "展開卡片", en: "Expand Card" },
+  "communityLounge.btnClose": { 'zh-CN': "关闭", 'zh-TW': "關閉", en: "Close" },
+  "communityLounge.btnPause": { 'zh-CN': "暂停双轨", 'zh-TW': "暫停雙軌", en: "Pause Ticker" },
+  "communityLounge.btnResume": { 'zh-CN': "恢复滚动", 'zh-TW': "恢復捲動", en: "Resume Ticker" },
+  "communityLounge.chAll": { 'zh-CN': "全部实时", 'zh-TW': "全部即時", en: "All Live" },
+  "communityLounge.chAllShort": { 'zh-CN': "全部", 'zh-TW': "全部", en: "All" },
+  "communityLounge.chAllDesc": { 'zh-CN': "全频道高信号真机实测混流", 'zh-TW': "全頻道高訊號實機實測混流", en: "High-signal real client feed across all channels" },
+  "communityLounge.chPain": { 'zh-CN': "客户端痛点", 'zh-TW': "用戶端痛點", en: "Client Pain Points" },
+  "communityLounge.chPainShort": { 'zh-CN': "痛点", 'zh-TW': "痛點", en: "Pain" },
+  "communityLounge.chPainDesc": { 'zh-CN': "交互痛点、缺失刚需、卡顿掉线现场对表", 'zh-TW': "互動痛點、缺失剛需、卡頓掉線現場對表", en: "UX friction, missing essentials, freezes and disconnects" },
+  "communityLounge.chQuota": { 'zh-CN': "模型与额度", 'zh-TW': "模型與額度", en: "Models & Quota" },
+  "communityLounge.chQuotaShort": { 'zh-CN': "额度", 'zh-TW': "額度", en: "Quota" },
+  "communityLounge.chQuotaDesc": { 'zh-CN': "5H/7D 掉速对账、429 审查扣额与模型续航对比", 'zh-TW': "5H/7D 掉速對帳、429 審查扣額與模型續航對比", en: "5H/7D burn rates, 429 retries, and model endurance" },
+  "communityLounge.chAccount": { 'zh-CN': "账号与策略", 'zh-TW': "帳號與策略", en: "Accounts & Strategy" },
+  "communityLounge.chAccountShort": { 'zh-CN': "账号", 'zh-TW': "帳號", en: "Account" },
+  "communityLounge.chAccountDesc": { 'zh-CN': "多账号切换阈值、订阅避坑与 Ultra 福利", 'zh-TW': "多帳號切換閾值、訂閱避坑與 Ultra 福利", en: "Multi-account thresholds, billing tips, and Ultra perks" },
+  "communityLounge.chPlugin": { 'zh-CN': "插件与 Skill", 'zh-TW': "外掛與 Skill", en: "Plugins & Skills" },
+  "communityLounge.chPluginShort": { 'zh-CN': "插件", 'zh-TW': "外掛", en: "Plugin" },
+  "communityLounge.chPluginDesc": { 'zh-CN': "实用插件、排障设计 Skill 与省额提示词技巧", 'zh-TW': "實用外掛、排障設計 Skill 與省額提示詞技巧", en: "Useful plugins, debugging Skills, and quota-saving prompts" },
+  "communityLounge.chAihot": { 'zh-CN': "AI 圈热点", 'zh-TW': "AI 圈熱點", en: "AI Trends" },
+  "communityLounge.chAihotShort": { 'zh-CN': "热点", 'zh-TW': "熱點", en: "Trends" },
+  "communityLounge.chAihotDesc": { 'zh-CN': "前沿模型动态、光通信与算力圈新鲜话题", 'zh-TW': "前沿模型動態、光通訊與算力圈新鮮話題", en: "Frontier models, interconnects, and AI engineering news" },
+  "communityLounge.stageHint": { 'zh-CN': "双轨错速微弹幕舞台 · 当前频道「{channel}」({count} 条)", 'zh-TW': "雙軌錯速微彈幕舞台 · 目前頻道「{channel}」({count} 則)", en: "Dual-lane live ticker · {channel} ({count})" },
+  "communityLounge.stageHoverPaused": { 'zh-CN': "已悬停驻停 · 可直接 +1 我也是或接话", 'zh-TW': "已懸停駐停 · 可直接 +1 我也是或接話", en: "Paused on hover · Vote +1 or reply" },
+  "communityLounge.stageManualPaused": { 'zh-CN': "已手动暂停滚动", 'zh-TW': "已手動暫停捲動", en: "Ticker paused" },
+  "communityLounge.stageReadyHint": { 'zh-CN': "悬停任意轨道即刻驻停互动", 'zh-TW': "懸停任意軌道即刻駐停互動", en: "Hover any lane to pause & interact" },
+  "communityLounge.leftPaneTitle": { 'zh-CN': "五大频道热度雷达与痛点反哺", 'zh-TW': "五大頻道熱度雷達與痛點反哺", en: "Channel Radar & Pain-Point Board" },
+  "communityLounge.leftPaneBadge": { 'zh-CN': "直通插件排期", 'zh-TW': "直通外掛排期", en: "Plugin Roadmap" },
+  "communityLounge.painListTitle": { 'zh-CN': "客户端痛点反哺直通榜单", 'zh-TW': "用戶端痛點反哺直通榜單", en: "Top Client Pain Points" },
+  "communityLounge.painListSub": { 'zh-CN': "点击 +1 实时推高优先级", 'zh-TW': "點擊 +1 即時推高優先級", en: "Vote +1 to raise priority" },
+  "communityLounge.rightPaneStream": { 'zh-CN': "{channel} · 实时讨论流 ({count})", 'zh-TW': "{channel} · 即時討論流 ({count})", en: "{channel} · Live Discussion ({count})" },
+  "communityLounge.rightPanePainStream": { 'zh-CN': "{channel} · 关联痛点讨论 ({count})", 'zh-TW': "{channel} · 關聯痛點討論 ({count})", en: "{channel} · Related Pain Discussion ({count})" },
+  "communityLounge.sortLatest": { 'zh-CN': "最新实况", 'zh-TW': "最新實況", en: "Latest" },
+  "communityLounge.sortVotes": { 'zh-CN': "按共鸣排序", 'zh-TW': "依共鳴排序", en: "Top Voted" },
+  "communityLounge.btnMeToo": { 'zh-CN': "+1 我也是", 'zh-TW': "+1 我也是", en: "+1 Me too" },
+  "communityLounge.btnReply": { 'zh-CN': "接话", 'zh-TW': "接話", en: "Reply" },
+  "communityLounge.btnToTicket": { 'zh-CN': "转插件需求单", 'zh-TW': "轉外掛需求單", en: "Make Ticket" },
+  "communityLounge.xContactAria": { 'zh-CN': "在 X 上联系 @nan_elvis", 'zh-TW': "在 X 上聯絡 @nan_elvis", en: "Contact @nan_elvis on X" },
+  "communityLounge.statusHot": { 'zh-CN': "高共鸣痛点 · +{count} 我也是", 'zh-TW': "高共鳴痛點 · +{count} 我也是", en: "Hot pain · +{count} me too" },
+  "communityLounge.statusScheduled": { 'zh-CN': "已纳入下版插件排期", 'zh-TW': "已納入下版外掛排期", en: "Scheduled for next release" },
+  "communityLounge.statusShipped": { 'zh-CN': "已在 v1.1.2 实装", 'zh-TW': "已在 v1.1.2 實裝", en: "Shipped in v1.1.2" },
+  "communityLounge.badgeAuthor": { 'zh-CN': "作者", 'zh-TW': "作者", en: "Author" },
+  "communityLounge.badgeFresh": { 'zh-CN': "刚刚上屏", 'zh-TW': "剛剛上屏", en: "Just posted" },
+  "communityLounge.ticketHeader": { 'zh-CN': "已打包插件需求单 · 共鸣 +{count} ({pct}%)", 'zh-TW': "已打包外掛需求單 · 共鳴 +{count} ({pct}%)", en: "Feature Ticket Ready · +{count} ({pct}%)" },
+  "communityLounge.ticketCopy": { 'zh-CN': "复制结构化需求单", 'zh-TW': "複製結構化需求單", en: "Copy Ticket" },
+  "communityLounge.ticketOpenIssue": { 'zh-CN': "提交 GitHub Issue", 'zh-TW': "提交 GitHub Issue", en: "Open GitHub Issue" },
+  "communityLounge.composerPlaceholder": { 'zh-CN': "在「{channel}」发言，回车同步飞入上方双轨弹幕与下方实时流...", 'zh-TW': "在「{channel}」發言，按 Enter 同步飛入上方雙軌彈幕與下方即時流...", en: "Post in {channel}, press Enter to send to live ticker & stream..." },
+  "communityLounge.composerSend": { 'zh-CN': "发帖上屏", 'zh-TW': "發帖上屏", en: "Post" },
+  "communityLounge.composerGo161": { 'zh-CN': "前往 #161 跟帖", 'zh-TW': "前往 #161 跟帖", en: "Reply on #161" },
+  "communityLounge.channelSelectAria": { 'zh-CN': "选择发帖频道", 'zh-TW': "選擇發帖頻道", en: "Select channel" },
+  "communityLounge.composerInputAria": { 'zh-CN': "社区实时讨论输入框", 'zh-TW': "社群即時討論輸入框", en: "Community discussion input" },
+  "communityLounge.countUnit": { 'zh-CN': "{count} 条", 'zh-TW': "{count} 則", en: "{count} posts" },
+  "communityLounge.timeJustNow": { 'zh-CN': "刚刚", 'zh-TW': "剛剛", en: "Just now" },
+  "communityLounge.timeMinAgo": { 'zh-CN': "{n}分钟前", 'zh-TW': "{n}分鐘前", en: "{n}m ago" },
+  "communityLounge.timeHourAgo": { 'zh-CN': "{n}小时前", 'zh-TW': "{n}小時前", en: "{n}h ago" },
+  "communityLounge.timeDayAgo": { 'zh-CN': "{n}天前", 'zh-TW': "{n}天前", en: "{n}d ago" },
+  "communityLounge.floatingLead": { 'zh-CN': "#161 社区讨论", 'zh-TW': "#161 社群討論", en: "#161 Community" },
+  "communityLounge.floatingUnread": { 'zh-CN': "+{count} 热议", 'zh-TW': "+{count} 熱議", en: "+{count} live" },
+  "communityLounge.envTooltip": { 'zh-CN': "插件自动附带本地脱敏客户端环境，不采集隐私路径与账号凭证。", 'zh-TW': "外掛自動附帶本機脫敏用戶端環境，不採集隱私路徑與帳號憑證。", en: "Sanitized local client environment tag attached automatically without private paths or credentials." },
+  "communityLounge.toastPosted": { 'zh-CN': "已实时飞入双轨微弹幕与当前频道顶部。", 'zh-TW': "已即時飛入雙軌微彈幕與目前頻道頂部。", en: "Posted to live dual-lane ticker and discussion stream." },
+  "communityLounge.toastSensitive": { 'zh-CN': "检测到本机敏感路径或密钥片段，已自动拦截。", 'zh-TW': "偵測到本機敏感路徑或金鑰片段，已自動攔截。", en: "Blocked potential local private path or secret token." },
+  "communityLounge.toastEmpty": { 'zh-CN': "请输入讨论内容后再发送。", 'zh-TW': "請輸入討論內容後再發送。", en: "Enter a message before posting." },
+  "communityLounge.toastTicketReady": { 'zh-CN': "已生成结构化插件需求单，支持复制或前往 GitHub Issue。", 'zh-TW': "已產生結構化外掛需求單，支援複製或前往 GitHub Issue。", en: "Structured feature ticket ready to copy or submit." },
+  "communityLounge.toastTicketCopied": { 'zh-CN': "已复制结构化需求单。", 'zh-TW': "已複製結構化需求單。", en: "Structured ticket copied." },
+  "communityLounge.toastVoteAdded": { 'zh-CN': "已增加 +1 共鸣，热度条已上升。", 'zh-TW': "已增加 +1 共鳴，熱度條已上升。", en: "Added +1 resonance vote." },
+  "communityLounge.toastVoteRemoved": { 'zh-CN': "已取消该痛点共鸣。", 'zh-TW': "已取消該痛點共鳴。", en: "Removed resonance vote." },
+  "communityLounge.toastSyncStart": { 'zh-CN': "正在通过 ETag 304 同步 GitHub Issue #161...", 'zh-TW': "正在透過 ETag 304 同步 GitHub Issue #161...", en: "Syncing GitHub Issue #161 via ETag..." },
+  "communityLounge.toastSync304": { 'zh-CN': "#161 命中 ETag 304 缓存，内容已是最新。", 'zh-TW': "#161 命中 ETag 304 快取，內容已是最新。", en: "#161 matched ETag 304 cache, already up to date." },
+  "communityLounge.toastSyncAdded": { 'zh-CN': "已同步 {count} 条 GitHub #161 真实留言。", 'zh-TW': "已同步 {count} 則 GitHub #161 真實留言。", en: "Synced {count} real comments from GitHub #161." },
+  "communityLounge.toastSyncFallback": { 'zh-CN': "已保持本地实测讨论流。", 'zh-TW': "已保持本機實測討論流。", en: "Using local discussion stream." },
+  "communityLounge.navAria": { 'zh-CN': "社区讨论频道筛选", 'zh-TW': "社群討論頻道篩選", en: "Community channel filter" },
+  "communityLounge.resizeAria": { 'zh-CN': "拖动调整悬浮卡片尺寸", 'zh-TW': "拖曳調整懸浮卡片尺寸", en: "Drag to resize floating card" },
+  "communityLounge.envRemoteTag": { 'zh-CN': "GitHub #161 · 线上同步", 'zh-TW': "GitHub #161 · 線上同步", en: "GitHub #161 · Live Sync" },
+  "communityLounge.seedPain1Title": { 'zh-CN': "Desktop 2.42 长会话滚动条回跳", 'zh-TW': "Desktop 2.42 長對話捲動條回跳", en: "Desktop 2.42 scroll jump in long chats" },
+  "communityLounge.seedPain1Summary": { 'zh-CN': "超 110K 上下文切页返回时丢失阅读位置，建议插件锁定阅读锚点。", 'zh-TW': "超 110K 上下文切頁返回時遺失閱讀位置，建議外掛鎖定閱讀錨點。", en: "Switching tabs past 110K context loses scroll position; a reading anchor lock would help." },
+  "communityLounge.seedPain2Title": { 'zh-CN': "429 后台审查重试扣减 5H 额度", 'zh-TW': "429 後台審查重試扣減 5H 額度", en: "429 background retries drain 5H quota" },
+  "communityLounge.seedPain2Summary": { 'zh-CN': "前端未输出却触发后台重试扣额，希望插件标注空转请求并提醒。", 'zh-TW': "前端未輸出卻觸發後台重試扣額，希望外掛標註空轉請求並提醒。", en: "Silent retries consume 5H quota without visible output; flag idle retries with a warning." },
+  "communityLounge.seedPain3Title": { 'zh-CN': "网络闪断后思考态停留不报超时", 'zh-TW': "網路閃斷後思考態停留不報逾時", en: "Thinking state stalls after brief network drop" },
+  "communityLounge.seedPain3Summary": { 'zh-CN': "建议增加静默心跳检测与长代码块自动折叠，减少干等耗时。", 'zh-TW': "建議增加靜默心跳偵測與長程式碼區塊自動折疊，減少乾等耗時。", en: "Add silent heartbeat timeout detection and auto-collapse long code blocks." },
+  "communityLounge.seedPain3Env": { 'zh-CN': "已排期至下版插件热更", 'zh-TW': "已排期至下版外掛熱更", en: "Scheduled for next plugin update" },
+  "communityLounge.seedPain4Title": { 'zh-CN': "切换主题与拖宽右栏时边缘色差", 'zh-TW': "切換主題與拖寬右欄時邊緣色差", en: "Edge tint mismatch on theme switch or pane resize" },
+  "communityLounge.seedPain4Summary": { 'zh-CN': "原生色板同步与精简/完整面板快速切换已在 v1.1.2 实装验证。", 'zh-TW': "原生色板同步與精簡/完整面板快速切換已在 v1.1.2 實裝驗證。", en: "Native palette sync and instant compact/full toggle shipped and verified in v1.1.2." },
+  "communityLounge.seedPain4Env": { 'zh-CN': "已在 v1.1.2 实装验证", 'zh-TW': "已在 v1.1.2 實裝驗證", en: "Shipped and verified in v1.1.2" },
+  "communityLounge.seedMsg01": { 'zh-CN': "Desktop 2.42 长对话跑完 20 轮工具调用后，切标签回来页面容易滚回中间位置，建议插件加个阅读锚点锁。", 'zh-TW': "Desktop 2.42 長對話跑完 20 輪工具呼叫後，切分頁回來頁面容易捲回中間位置，建議外掛加個閱讀錨點鎖。", en: "After 20 tool-call turns in Desktop 2.42, switching tabs jumps scroll back mid-thread. A reading anchor lock would save time." },
+  "communityLounge.seedMsg02": { 'zh-CN': "网络闪断几秒后客户端有时停在思考转圈不报超时，重开才发现后端早停了，期待插件加心跳断线提醒。", 'zh-TW': "網路閃斷幾秒後用戶端有時停在思考轉圈不報逾時，重開才發現後端早停了，期待外掛加心跳斷線提醒。", en: "After a short network drop the spinner stays stuck without timing out until reopen. A heartbeat disconnect alert would help." },
+  "communityLounge.seedMsg03": { 'zh-CN': "实测触发 429 后台审查重试时，前端没出字但 5H 池仍扣了 2.4% 额度，在插件请求明细里一眼抓到空转重试。", 'zh-TW': "實測觸發 429 後台審查重試時，前端沒出字但 5H 池仍扣了 2.4% 額度，在外掛請求明細裡一眼抓到空轉重試。", en: "Hit 429 background retries that spent 2.4% of 5H quota with no output. Caught all 3 retries in the request log." },
+  "communityLounge.seedMsg04": { 'zh-CN': "连续 30 轮中型重构实测：Neon Medium 在缓存命中 85% 以上时 5H 耐用度约为 XHigh 的 1.9 倍，终审再切高档更省额。", 'zh-TW': "連續 30 輪中型重構實測：Neon Medium 在快取命中 85% 以上時 5H 耐用度約為 XHigh 的 1.9 倍，終審再切高檔更省額。", en: "30-turn refactor benchmark: Neon Medium with >85% cache hit lasts ~1.9x longer in 5H quota than XHigh. Switch up only for final review." },
+  "communityLounge.seedMsg05": { 'zh-CN': "多账号切换建议把阈值设在 5H 余量 12% 左右，别等归零撞 429 冷却，切号前先保存会话摘要更稳妥。", 'zh-TW': "多帳號切換建議把閾值設在 5H 餘量 12% 左右，別等歸零撞 429 冷卻，切號前先儲存對話摘要更穩妥。", en: "Set multi-account switch threshold around 12% remaining 5H quota to avoid 429 cooldown, and snapshot a summary first." },
+  "communityLounge.seedMsg06": { 'zh-CN': "Ultra 20x 自带 Colab GPU 算力别闲置，把数据预处理和批量渲染放云端跑，本地专注代码评审，周额度宽裕很多。", 'zh-TW': "Ultra 20x 內建 Colab GPU 算力別閒置，把資料預處理與批次算圖放雲端跑，本機專注程式碼審查，週額度寬裕很多。", en: "Offload batch renders and preprocessing to Ultra 20x Colab GPUs and keep local Antigravity for code reviews to stretch weekly quota." },
+  "communityLounge.seedMsg07": { 'zh-CN': "把并行读改规则写进配置后，单轮批量读多个文件并集中编辑，任务轮数从 14 轮压到 4 轮，5H 额度省下超过一半。", 'zh-TW': "把並行讀改規則寫進設定後，單輪批次讀多個檔案並集中編輯，任務輪數從 14 輪壓到 4 輪，5H 額度省下超過一半。", en: "Batching parallel reads and grouped edits cut a 14-turn task down to 4 turns and saved over half of our 5H quota." },
+  "communityLounge.seedMsg08": { 'zh-CN': "v1.1.2 的 340px 精简右栏加一键切完整面板很顺手，日常盯上下文占比，遇到 429 异常再切完整面板深查明细。", 'zh-TW': "v1.1.2 的 340px 精簡右欄加一鍵切完整面板很順手，日常盯上下文占比，遇到 429 異常再切完整面板深查明細。", en: "The v1.1.2 340px compact right pane with instant full-panel toggle works great: track context live and expand only for 429 traces." },
+  "communityLounge.seedMsg09": { 'zh-CN': "1.6T 光模块与 CPO 共封装放量后，集群互联瓶颈逐步缓解，长上下文窗口的首字延迟和推理成本都在继续下探。", 'zh-TW': "1.6T 光模組與 CPO 共封裝放量後，叢集互聯瓶頸逐步緩解，長上下文視窗的首字延遲與推理成本都在繼續下探。", en: "As 1.6T optics and CPO scale up, interconnect bottlenecks ease and long-context TTFT and inference cost keep dropping." },
+  "communityLounge.seedMsg10": { 'zh-CN': "今年很认可的趋势是 AI 工具回归本地实时可观测性，能看清每轮 Token 去向与耗时分布，比盲调参数高效太多。", 'zh-TW': "今年很認可的趨勢是 AI 工具回歸本機即時可觀測性，能看清每輪 Token 去向與耗時分布，比盲調參數高效太多。", en: "Best trend this year is local real-time observability in AI dev tools: seeing token flow and latency per turn beats guesswork." },
+  // === END COMMUNITY_LOUNGE_I18N ===
 };
 
 function tForLang(lang, key, vars = null) {
@@ -6646,12 +6751,139 @@ function t(key, vars = null) {
   return tForLang(currentPanelLanguage, key, vars);
 }
 
+const _STATIC_I18N_ATTR_LIST = [
+  'data-i18n',
+  'data-i18n-html',
+  'data-i18n-title',
+  'data-i18n-aria',
+  'data-i18n-aria-label',
+  'data-i18n-color-label',
+  'data-i18n-placeholder',
+  'data-i18n-label',
+  'data-i18n-tooltip'
+];
+const _STATIC_I18N_COMBINED_SELECTOR = '[data-i18n],[data-i18n-html],[data-i18n-title],[data-i18n-aria],[data-i18n-aria-label],[data-i18n-color-label],[data-i18n-placeholder],[data-i18n-label],[data-i18n-tooltip]';
+const _staticI18nRootCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+const _hasWeakRefForI18n = typeof WeakRef === 'function';
+
+function _collectStaticI18nEntriesForRealDom(rootNode) {
+  const list = rootNode.querySelectorAll(_STATIC_I18N_COMBINED_SELECTOR);
+  const entries = [];
+  for (let i = 0; i < list.length; i++) {
+    const node = list[i];
+    if (!node || typeof node.getAttribute !== 'function') continue;
+    const textKey = node.getAttribute('data-i18n') || '';
+    const htmlKey = node.getAttribute('data-i18n-html') || '';
+    const titleKey = node.getAttribute('data-i18n-title') || '';
+    const ariaKey = node.getAttribute('data-i18n-aria') || '';
+    const ariaLabelKey = node.getAttribute('data-i18n-aria-label') || '';
+    const colorLabelKey = node.getAttribute('data-i18n-color-label') || '';
+    const placeholderKey = node.getAttribute('data-i18n-placeholder') || '';
+    const labelKey = node.getAttribute('data-i18n-label') || '';
+    const tooltipKey = node.getAttribute('data-i18n-tooltip') || '';
+    if (!textKey && !htmlKey && !titleKey && !ariaKey && !ariaLabelKey && !colorLabelKey && !placeholderKey && !labelKey && !tooltipKey) {
+      continue;
+    }
+    entries.push({
+      ref: _hasWeakRefForI18n ? new WeakRef(node) : null,
+      node: _hasWeakRefForI18n ? null : node,
+      textKey,
+      htmlKey,
+      titleKey,
+      ariaKey,
+      ariaLabelKey,
+      colorLabelKey,
+      placeholderKey,
+      labelKey,
+      tooltipKey
+    });
+  }
+  return entries;
+}
+
+function _armStaticI18nOneShotInvalidator(rootNode, cacheEntry) {
+  if (typeof MutationObserver !== 'function') return;
+  if (typeof Node !== 'undefined' && !(rootNode instanceof Node)) return;
+  try {
+    if (cacheEntry.observer) {
+      try { cacheEntry.observer.disconnect(); } catch { }
+      cacheEntry.observer = null;
+    }
+    const mo = new MutationObserver(() => {
+      cacheEntry.dirty = true;
+      try { mo.disconnect(); } catch { }
+      if (cacheEntry.observer === mo) cacheEntry.observer = null;
+    });
+    mo.observe(rootNode, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: _STATIC_I18N_ATTR_LIST
+    });
+    cacheEntry.observer = mo;
+  } catch { }
+}
+
 function applyStaticPanelTranslations(rootNode = shadow) {
   if (!rootNode || typeof rootNode.querySelectorAll !== 'function') return;
   const setAttrIfDiff = (node, attr, val) => {
     if (typeof node.getAttribute === 'function' && node.getAttribute(attr) === val) return;
     node.setAttribute(attr, val);
   };
+  const isRealDomContainer = (
+    _staticI18nRootCache !== null
+    && typeof rootNode.childElementCount === 'number'
+    && (rootNode.nodeType === 1 || rootNode.nodeType === 11)
+  );
+  if (isRealDomContainer) {
+    const childCount = rootNode.childElementCount;
+    const childNodesLen = rootNode.childNodes ? rootNode.childNodes.length : -1;
+    let cached = _staticI18nRootCache.get(rootNode);
+    const needsScan = (
+      !cached
+      || cached.dirty
+      || cached.childCount !== childCount
+      || cached.childNodesLen !== childNodesLen
+    );
+    if (needsScan) {
+      cached = cached || { entries: [], dirty: false, childCount: -1, childNodesLen: -1, observer: null };
+      cached.entries = _collectStaticI18nEntriesForRealDom(rootNode);
+      cached.childCount = childCount;
+      cached.childNodesLen = childNodesLen;
+      cached.dirty = false;
+      _staticI18nRootCache.set(rootNode, cached);
+      _armStaticI18nOneShotInvalidator(rootNode, cached);
+    }
+    const entries = cached.entries;
+    let staleDetected = false;
+    const rootConnected = rootNode.isConnected !== false;
+    for (let i = 0; i < entries.length; i++) {
+      const item = entries[i];
+      const node = item.ref ? item.ref.deref() : item.node;
+      if (!node || (rootConnected && node.isConnected === false)) {
+        staleDetected = true;
+        continue;
+      }
+      if (item.textKey) {
+        const next = t(item.textKey);
+        if (node.textContent !== next) node.textContent = next;
+      }
+      if (item.htmlKey) {
+        const next = t(item.htmlKey);
+        if (node.innerHTML !== next) node.innerHTML = next;
+      }
+      if (item.titleKey) setAttrIfDiff(node, 'title', t(item.titleKey));
+      if (item.ariaKey) setAttrIfDiff(node, 'aria-label', t(item.ariaKey));
+      if (item.ariaLabelKey) setAttrIfDiff(node, 'aria-label', t(item.ariaLabelKey));
+      if (item.colorLabelKey) setAttrIfDiff(node, 'data-color-label', t(item.colorLabelKey));
+      if (item.placeholderKey) setAttrIfDiff(node, 'placeholder', t(item.placeholderKey));
+      if (item.labelKey) setAttrIfDiff(node, 'label', t(item.labelKey));
+      if (item.tooltipKey) setAttrIfDiff(node, 'data-tooltip', t(item.tooltipKey));
+    }
+    if (staleDetected) cached.dirty = true;
+    return;
+  }
+
   for (const node of rootNode.querySelectorAll('[data-i18n]')) {
     const key = node.getAttribute('data-i18n');
     if (key) {
