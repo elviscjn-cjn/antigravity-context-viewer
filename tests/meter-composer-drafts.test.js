@@ -5140,4 +5140,304 @@ test('L5 built renderer real Chromium E2E: full 5-step real-device repro (async 
     true
   `);
   await waitFor('window.__l5Drafts["draft:new:proj-memory-e2e"]?.text === "Memory history draft in real Chromium"');
+
+  // Memory history split-pane _new with object search (no searchStr/href) must isolate blank pane from sibling UUID
+  const memSplitUuid = '78787878-1212-4343-8565-909090909090';
+  await evaluate(`
+    l5HomeC.remove();
+    history.replaceState(null, '', '/');
+    window.__TSR_ROUTER__ = {
+      state: {
+        location: { pathname: '/c/${memSplitUuid}+_new', search: { focused: '_new', project: '"proj-mem-split"' } }
+      }
+    };
+    document.body.insertAdjacentHTML('beforeend',
+      '<div id="l5MemSplitBlank" data-pane-id="pane-mem-new">'
+      + '<button data-testid="project-selector-trigger" data-project-selection="project">Mem Split Project</button>'
+      + '<div class="surface-composer" style="position:fixed;bottom:40px;right:40px;width:480px;">'
+      + '<div id="l5MemSplitEd" contenteditable="true" data-lexical-editor="true" role="textbox" style="min-height:40px"></div>'
+      + '</div></div>');
+    l5MemSplitEd.focus();
+    l5MemSplitEd.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    l5MemSplitEd.textContent = 'Memory split blank pane draft';
+    l5MemSplitEd.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'Memory split blank pane draft' }));
+    true
+  `);
+  await waitFor('window.__l5Drafts["draft:new:proj-mem-split"]?.text === "Memory split blank pane draft"');
+  assert.equal(await evaluate(`Boolean(window.__l5Drafts["${memSplitUuid}"])`), false,
+    'memory history object search { focused: "_new" } must not leak blank split pane draft into sibling UUID');
+});
+
+test('Blind review regression: real state.scan fields in main.js, short-history non-truncation guard, memory search serialization, scopePending deadlock escape, IME compositionend guard, hidden outgoing editor, sidebar nav buttons & L4 attachment migration', async t => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
+
+  // 1) Real state.scan payload shape (from lib/meter-collector.js) works in main.js getFirstUserMessage
+  const fnMatch = mainSrc.match(/getFirstUserMessage:\s*\(scopeKey\)\s*=>\s*\{[\s\S]*?\n      \},/);
+  assert.ok(fnMatch, 'main.js must define getFirstUserMessage');
+  const buildGetFirstUserMessage = new Function('state', 'return (' + fnMatch[0].replace(/^getFirstUserMessage:\s*/, '').replace(/,\s*$/, '') + ')');
+  const uuidScan = '99990001-1111-4222-8333-444444444444';
+  const longPrompt160 = 'A'.repeat(40) + ' ' + 'B'.repeat(40) + ' ' + 'C'.repeat(40) + ' ' + 'D'.repeat(40);
+  const realScanState = {
+    route: uuidScan,
+    scan: {
+      conversation: uuidScan,
+      session: {
+        firstUserMessage: longPrompt160.slice(0, 120),
+        title: longPrompt160.slice(0, 56),
+        userMessages: 1,
+        stepCompositionItems: {
+          user: [{ preview: longPrompt160.slice(0, 139) + '…', fullSnippet: longPrompt160 }]
+        }
+      }
+    }
+  };
+  const extracted = buildGetFirstUserMessage(realScanState)(uuidScan);
+  assert.ok(extracted && Array.isArray(extracted.candidates) && extracted.candidates.length >= 2,
+    'main.js getFirstUserMessage must extract real scan.session.stepCompositionItems.user[0] and scan.session.firstUserMessage');
+  assert.equal(extracted.candidates[0].text, longPrompt160);
+  assert.equal(
+    AGComposerDrafts.matchesFirstUserMessage(longPrompt160, realScanState.scan.session.firstUserMessage, { isPreview: true, maxLen: 120 }),
+    true,
+    '120-char un-ellipsized firstUserMessage at truncation cap must match longer draft'
+  );
+  // Short complete history message (16 chars < 120 cap, no ellipsis) must NOT false-match a longer unsent draft!
+  assert.equal(
+    AGComposerDrafts.matchesFirstUserMessage('Fix login button and add unit tests for auth', 'Fix login button', { isPreview: true, maxLen: 120 }),
+    false,
+    'short complete history message must NEVER false-delete a longer unsent draft'
+  );
+  assert.equal(
+    AGComposerDrafts.matchesFirstUserMessage('Fix login button and add unit tests for auth', 'Fix login button', true),
+    false,
+    'short un-ellipsized preview must NEVER false-delete a longer unsent draft'
+  );
+  assert.equal(
+    AGComposerDrafts.matchesFirstUserMessage('Fix login button', 'Fix login button', { isPreview: true, maxLen: 120 }),
+    true,
+    'exact short history message must still match'
+  );
+
+  // 2) getLiveRouterSearchString serializes object search & ignores stale fallback when router search is empty object
+  assert.equal(
+    AGComposerDrafts.getLiveRouterSearchString({ pathname: '/c/abc+_new', search: { focused: '_new', project: '"p1"' } }, '?stale=1'),
+    '?focused=_new&project=%22p1%22'
+  );
+  assert.equal(
+    AGComposerDrafts.getLiveRouterSearchString({ pathname: '/c/abc', search: {} }, '?focused=_new'),
+    '',
+    'empty routerLoc.search object must NOT inherit stale window.location.search'
+  );
+
+  // 3) scopePending anti-deadlock fallback + onCompositionEnd guard + hidden outgoing editor + sidebar nav button
+  const { doc, win, makeEl } = createMiniDom();
+  const storage = createMemoryStorage();
+  const disk = new Map();
+  let fakeNow = 1799000000000;
+
+  const home = makeEl('div', { class: 'agy-home' });
+  const trigger = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+  trigger.textContent = 'Project Alpha';
+  const composer = makeEl('div', { class: 'surface-composer' });
+  const editor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  composer.appendChild(editor);
+  home.appendChild(trigger);
+  home.appendChild(composer);
+  doc.body.appendChild(home);
+  doc.activeElement = editor;
+
+  // Start on standalone, save nothing, then switch to project with NO URL/Router projectId (unsettled frame)
+  win.location = { pathname: '/', search: '?project=outside-of-project' };
+  const ctrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    document: doc,
+    window: win,
+    storage,
+    debounceMs: 30,
+    enableScopePoll: false,
+    now: () => fakeNow,
+    getDraftRemote: async k => ({ ok: true, draft: disk.get(k) || null }),
+    saveDraftRemote: async (k, text, updatedAt) => { disk.set(k, { text, updatedAt }); return { ok: true }; },
+    deleteDraftRemote: async k => { disk.delete(k); return { ok: true }; }
+  });
+  t.after(() => ctrl.dispose());
+  ctrl.start();
+  assert.equal(ctrl.getStatus().scopePending, true);
+
+  // During pending window (< 1600ms), Chinese IME compositionend MUST NOT pollute activeScopeKey / outside-of-project
+  editor.textContent = '中文过渡帧输入';
+  doc.fire('compositionstart', { target: editor });
+  doc.fire('compositionend', { target: editor });
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(disk.size, 0, 'IME compositionend during scopePending must NOT save into stale or wrong scope');
+
+  // After 1650ms with no URL/Router project ID (e.g. Electron production without window.__TSR_ROUTER__ & bare '/'),
+  // controller unlocks into isolated project-label bucket instead of deadlocking forever (and never uses outside-of-project!)
+  win.location = { pathname: '/', search: '' };
+  fakeNow += 1700;
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 50));
+  const fallbackScope = ctrl.getStatus().activeScopeKey;
+  assert.equal(ctrl.getStatus().scopePending, false, 'must escape permanent scopePending deadlock after timeout');
+  assert.ok(fallbackScope.startsWith('draft:new:project:'), `expected isolated project-label scope, got ${fallbackScope}`);
+  assert.notEqual(fallbackScope, 'draft:new:outside-of-project');
+  assert.equal(disk.get(fallbackScope)?.text, '中文过渡帧输入', 'buffered text must save once fallback scope settles');
+
+  // When real URL project ID finally arrives, L4 migrates the draft seamlessly from fallbackScope to real proj-alpha!
+  win.location = { pathname: '/', search: '?project=proj-alpha' };
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-alpha');
+  assert.equal(disk.get('draft:new:proj-alpha')?.text, '中文过渡帧输入');
+  assert.equal(disk.has(fallbackScope), false, 'fallback label bucket must be cleaned up once real projectId arrives');
+
+  // Real Antigravity sidebar button inside [data-sidebar-section-drop-id] cancels unsubmitted Enter pendingSend
+  const sidebarSection = makeEl('div', { 'data-sidebar-section-drop-id': 'proj-alpha' });
+  const sidebarConvBtn = makeEl('button', { type: 'button' });
+  sidebarConvBtn.textContent = 'Old Conversation Row';
+  sidebarSection.appendChild(sidebarConvBtn);
+  doc.body.appendChild(sidebarSection);
+  editor.textContent = 'Unsent draft whose Enter was blocked by host';
+  doc.fire('input', { target: editor });
+  // Press Enter (host blocks it, no route change), then click real sidebar conversation <button>
+  doc.fire('keydown', { key: 'Enter', target: editor });
+  doc.fire('pointerdown', { target: sidebarConvBtn });
+  sidebarConvBtn.click();
+  // Route switches to existing conversation; because pendingSend was canceled, unsent draft MUST be preserved!
+  const histUuid = '88880001-1111-4222-8333-444444444444';
+  home.remove();
+  win.location = { pathname: `/c/${histUuid}`, search: '' };
+  const convHist = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': histUuid });
+  const convHistComp = makeEl('div', { class: 'surface-composer' });
+  const convHistEd = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  convHistComp.appendChild(convHistEd);
+  convHist.appendChild(convHistComp);
+  doc.body.appendChild(convHist);
+  doc.activeElement = convHistEd;
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(disk.get('draft:new:proj-alpha')?.text, 'Unsent draft whose Enter was blocked by host',
+    'clicking real Antigravity sidebar button inside [data-sidebar-section-drop-id] must cancel pendingSend and preserve unsent draft');
+  convHist.remove();
+  sidebarSection.remove();
+
+  // Hidden/kept-alive outgoing home editor + distinct empty new conversation editor confirms inFlightNewChatSend immediately
+  const homeKeepAlive = makeEl('div', { class: 'agy-home' });
+  const kaTrig = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'standalone' });
+  const kaComp = makeEl('div', { class: 'surface-composer' });
+  const kaEd = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  kaComp.appendChild(kaEd);
+  homeKeepAlive.appendChild(kaTrig);
+  homeKeepAlive.appendChild(kaComp);
+  doc.body.appendChild(homeKeepAlive);
+  doc.activeElement = kaEd;
+  win.location = { pathname: '/', search: '?project=outside-of-project' };
+  ctrl.syncScope();
+  kaEd.textContent = 'Sent with keep-alive hidden home editor';
+  doc.fire('input', { target: kaEd });
+  ctrl.flushPendingDraft();
+  doc.fire('keydown', { key: 'Enter', target: kaEd });
+  // Host hides homeKeepAlive (still connected & still has text!) and mounts distinct empty /c/<uuid> editor
+  homeKeepAlive.hidden = true;
+  const newUuid = '77770001-1111-4222-8333-444444444444';
+  win.location = { pathname: `/c/${newUuid}`, search: '' };
+  const convNew = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': newUuid });
+  const convNewComp = makeEl('div', { class: 'surface-composer' });
+  const convNewEd = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  convNewComp.appendChild(convNewEd);
+  convNew.appendChild(convNewComp);
+  doc.body.appendChild(convNew);
+  doc.activeElement = convNewEd;
+  ctrl.syncScope();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(disk.has('draft:new:outside-of-project'), false,
+    'hidden keep-alive outgoing editor + empty new conversation editor must immediately confirm send and delete prevScope');
+  assert.equal(ctrl.getStatus().inFlightNewChatSendActive, false);
+  convNew.remove();
+  homeKeepAlive.remove();
+
+  // 4) L4 same-home-editor project retarget WITH attachments preserves & migrates files to nextScope and deletes prevScope
+  const attHomeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cd-l4-att-'));
+  t.after(() => fs.rmSync(attHomeDir, { recursive: true, force: true }));
+  const storeOpts = { agDir: attHomeDir };
+  collector.savePluginSettings({
+    composerDraftPersistenceEnabled: true,
+    uiPreferences: { composerDraftPolicy: { includeAttachments: true, autoSaveSeconds: 15, maxAgeDays: 7, maxEntries: 40, maxMiB: 256 } }
+  }, storeOpts);
+  const { doc: aDoc, win: aWin, makeEl: aMake } = createMiniDom();
+  const aHome = aMake('div', { class: 'agy-home' });
+  const aTrig = aMake('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
+  const aComp = aMake('div', { class: 'surface-composer' });
+  const aEd = aMake('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  const aChip = aMake('div', { 'data-testid': 'input-attachment', title: 'diagram.png' });
+  aChip.textContent = 'diagram.png';
+  aComp.appendChild(aChip);
+  aComp.appendChild(aEd);
+  aHome.appendChild(aTrig);
+  aHome.appendChild(aComp);
+  aDoc.body.appendChild(aHome);
+  aDoc.activeElement = aEd;
+  aWin.location = { pathname: '/', search: '?project=proj-src' };
+
+  const samplePng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+  const seedRes = collector.handleComposerDraftFile({
+    action: 'attach',
+    scopeKey: 'draft:new:proj-src',
+    name: 'diagram.png',
+    size: samplePng.byteLength,
+    updatedAt: Date.now(),
+    text: 'Check attached diagram',
+    data: samplePng
+  }, storeOpts);
+  assert.equal(seedRes.ok, true);
+
+  const aCtrl = AGComposerDrafts.createComposerDraftsController({
+    enabled: true,
+    policy: { includeAttachments: true },
+    document: aDoc,
+    window: aWin,
+    debounceMs: 30,
+    enableScopePoll: false,
+    getDraftRemote: async k => collector.handleComposerDraftsAction({ action: 'get', scopeKey: k }, storeOpts),
+    saveDraftRemote: async (k, text, updatedAt, truncated, keepAttachments) =>
+      collector.handleComposerDraftsAction({ action: 'save', scopeKey: k, text, updatedAt, truncated, keepAttachments }, storeOpts),
+    deleteDraftRemote: async k => collector.handleComposerDraftsAction({ action: 'delete', scopeKey: k }, storeOpts),
+    fileAction: async payload => collector.handleComposerDraftFile(payload, storeOpts)
+  });
+  t.after(() => aCtrl.dispose());
+  aEd.textContent = 'Check attached diagram';
+  aCtrl.start();
+  assert.equal(aCtrl.getStatus().activeScopeKey, 'draft:new:proj-src');
+
+  // Switch same editor to No Project -> must migrate BOTH text and diagram.png bytes to outside-of-project and clean proj-src
+  aTrig.setAttribute('data-project-selection', 'standalone');
+  aWin.location = { pathname: '/', search: '?project=outside-of-project' };
+  aCtrl.syncScope();
+  await new Promise(r => setTimeout(r, 120));
+
+  const srcAfter = collector.handleComposerDraftsAction({ action: 'get', scopeKey: 'draft:new:proj-src' }, storeOpts);
+  const dstAfter = collector.handleComposerDraftsAction({ action: 'get', scopeKey: 'draft:new:outside-of-project' }, storeOpts);
+  assert.equal(srcAfter.draft, null, 'old proj-src bucket must be removed after L4 attachment migration');
+  assert.equal(dstAfter.draft?.text, 'Check attached diagram');
+  assert.equal(dstAfter.draft?.files?.length, 1, 'diagram.png must be migrated into draft:new:outside-of-project');
+  assert.equal(dstAfter.draft?.files?.[0]?.name, 'diagram.png');
+  const readMigrated = collector.handleComposerDraftFile({
+    action: 'readAttachment',
+    scopeKey: 'draft:new:outside-of-project',
+    id: dstAfter.draft.files[0].id,
+    offset: 0
+  }, storeOpts);
+  assert.equal(readMigrated.ok, true);
+  assert.deepEqual(Array.from(readMigrated.data), Array.from(samplePng), 'migrated attachment bytes must match byte-for-byte');
+
+  // Attachment-only (empty text) L4 retarget back to proj-dst must also migrate the file cleanly
+  aEd.textContent = '';
+  aTrig.setAttribute('data-project-selection', 'project');
+  aWin.location = { pathname: '/', search: '?project=proj-dst' };
+  aCtrl.syncScope();
+  await new Promise(r => setTimeout(r, 120));
+  const midAfter = collector.handleComposerDraftsAction({ action: 'get', scopeKey: 'draft:new:outside-of-project' }, storeOpts);
+  const finalAfter = collector.handleComposerDraftsAction({ action: 'get', scopeKey: 'draft:new:proj-dst' }, storeOpts);
+  assert.equal(midAfter.draft, null, 'attachment-only L4 retarget must remove old bucket');
+  assert.equal(finalAfter.draft?.files?.length, 1, 'attachment-only L4 retarget must preserve diagram.png in proj-dst');
+  assert.equal(finalAfter.draft?.files?.[0]?.name, 'diagram.png');
 });

@@ -48578,11 +48578,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const effectiveLoc = (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
           ? {
             pathname: routerLoc.pathname,
-            search: typeof routerLoc.searchStr === 'string'
-              ? routerLoc.searchStr
-              : (typeof routerLoc.href === 'string' && routerLoc.href.includes('?')
-                ? routerLoc.href.slice(routerLoc.href.indexOf('?'))
-                : String(window?.location?.search || ''))
+            search: typeof COMPOSER_DRAFTS_MOD?.getLiveRouterSearchString === 'function'
+              ? COMPOSER_DRAFTS_MOD.getLiveRouterSearchString(routerLoc, String(window?.location?.search || ''))
+              : (typeof routerLoc.searchStr === 'string' ? routerLoc.searchStr : String(window?.location?.search || ''))
           }
           : (typeof location !== 'undefined' ? location : null);
         const liveLayout = typeof parseConversationLayout === 'function' ? parseConversationLayout(effectiveLoc) : null;
@@ -48603,6 +48601,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           } else if (liveLayout?.hasBlankSplitPane && !readExplicitDomSessionId(editorConvView)) {
             return '';
           }
+        } else if (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname === '/' && !liveLayout?.focusedPaneId) {
+          return '';
         }
         if (
           typeof isHostHomePageVisible === 'function'
@@ -48640,32 +48640,68 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         return 'default';
       },
       getFirstUserMessage: (scopeKey) => {
+        const targetId = String(scopeKey || '').trim().toLowerCase();
+        const candidates = [];
+        const pushCand = (raw, isPreview = false, maxLen = 0) => {
+          const text = String(raw || '').trim();
+          if (!text) return;
+          if (!candidates.some((c) => c.text === text && c.isPreview === Boolean(isPreview) && c.maxLen === (Number(maxLen) || 0))) {
+            candidates.push({ text, isPreview: Boolean(isPreview), maxLen: Number(maxLen) || 0 });
+          }
+        };
         const scan = state?.scan;
-        if (!scan || typeof scan !== 'object') return null;
-        const sessionId = String(scan?.session?.id || state?.route || '').trim().toLowerCase();
-        if (scopeKey && sessionId !== String(scopeKey).trim().toLowerCase()) return null;
-        const turns = Array.isArray(scan.turns) ? scan.turns : [];
-        const firstTurn = turns[0] || null;
-        const fullText = String(
-          firstTurn?.userText
-          || firstTurn?.userPrompt
-          || firstTurn?.text
-          || ''
-        ).trim();
-        if (fullText) return { text: fullText, isPreview: false, turnCount: turns.length };
-        const previewText = String(
-          firstTurn?.preview
-          || firstTurn?.userPromptPreview
-          || scan?.session?.sessionTitle
-          || scan?.sessionTitle
-          || ''
-        ).trim();
-        if (previewText) return { text: previewText, isPreview: true, turnCount: turns.length };
-        return null;
+        if (scan && typeof scan === 'object') {
+          const scanSessionId = String(
+            scan?.conversation
+            || scan?.session?.trajectoryCascadeId
+            || scan?.session?.id
+            || state?.route
+            || ''
+          ).trim().toLowerCase();
+          if (!targetId || scanSessionId === targetId) {
+            const firstUserItem = Array.isArray(scan?.session?.stepCompositionItems?.user)
+              ? scan.session.stepCompositionItems.user[0]
+              : null;
+            if (firstUserItem?.fullSnippet) pushCand(firstUserItem.fullSnippet, true, 2400);
+            if (scan?.session?.firstUserMessage) pushCand(scan.session.firstUserMessage, true, 120);
+            if (firstUserItem?.preview) pushCand(firstUserItem.preview, true, 140);
+            const legacyTurns = Array.isArray(scan.turns) ? scan.turns : [];
+            const firstLegacyTurn = legacyTurns[0] || null;
+            if (firstLegacyTurn) {
+              const legacyFull = firstLegacyTurn.userText || firstLegacyTurn.userPrompt || firstLegacyTurn.text || '';
+              if (legacyFull) pushCand(legacyFull, false, 0);
+              const legacyPrev = firstLegacyTurn.preview || firstLegacyTurn.userPromptPreview || '';
+              if (legacyPrev) pushCand(legacyPrev, true, 120);
+            }
+            if (!candidates.length && !scan?.session?.explicitTitle && scan?.session?.title) {
+              pushCand(scan.session.title, true, 56);
+            }
+          }
+        }
+        const timeline = state?.sessionTimeline;
+        if (timeline && typeof timeline === 'object' && Array.isArray(timeline.turns) && timeline.turns.length) {
+          const tlId = String(timeline.cascadeId || state?.route || '').trim().toLowerCase();
+          if (!targetId || tlId === targetId) {
+            if (timeline.turns[0]?.preview) pushCand(timeline.turns[0].preview, true, 120);
+          }
+        }
+        if (!candidates.length) return null;
+        return {
+          text: candidates[0].text,
+          isPreview: candidates[0].isPreview,
+          maxLen: candidates[0].maxLen,
+          candidates
+        };
       },
       getMessageCount: (scopeKey) => {
         const scan = state?.scan;
-        const sessionId = String(scan?.session?.id || state?.route || '').trim().toLowerCase();
+        const sessionId = String(
+          scan?.conversation
+          || scan?.session?.trajectoryCascadeId
+          || scan?.session?.id
+          || state?.route
+          || ''
+        ).trim().toLowerCase();
         if (scopeKey && sessionId !== scopeKey.toLowerCase()) return null;
         const count = scan?.session?.userMessages ?? scan?.compositionSubgroups?.userCount
           ?? scan?.turns?.length ?? scan?.session?.turnCount;
