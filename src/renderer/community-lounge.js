@@ -77,7 +77,8 @@
     THREAD_CACHE: 'ag_community_hub_threads_cache_v4',
     VOTES: 'ag_community_lounge_votes_v3',
     CARD_GEOM: 'ag_community_lounge_card_geom_v1',
-    TICKER_SPEED: 'ag_community_lounge_ticker_speed_v1'
+    TICKER_SPEED: 'ag_community_lounge_ticker_speed_v1',
+    LEFT_COLLAPSED: 'ag_cl_left_collapsed_v1'
   });
 
   /* 筛选分段标签定义（磁吸滑块） */
@@ -653,6 +654,156 @@
     })
   });
 
+  const EXTRA_UX_I18N_21 = Object.freeze({
+    en: Object.freeze({
+      jumpToBottom: 'Jump to bottom',
+      jumpToBottomTitle: 'Jump to the latest reply at the bottom',
+      collapseTopicList: 'Collapse topic list',
+      expandTopicList: 'Expand topic list',
+      topicsShort: 'Topics'
+    }),
+    'zh-cn': Object.freeze({
+      jumpToBottom: '\u56de\u5230\u5e95\u90e8',
+      jumpToBottomTitle: '\u4e00\u952e\u56de\u5230\u5e95\u90e8\u6700\u65b0\u697c\u5c42',
+      collapseTopicList: '\u6536\u8d77\u8bdd\u9898\u5217\u8868',
+      expandTopicList: '\u5c55\u5f00\u8bdd\u9898\u5217\u8868',
+      topicsShort: '\u8bdd\u9898\u5e7f\u573a'
+    }),
+    'zh-tw': Object.freeze({
+      jumpToBottom: '\u56de\u5230\u5e95\u90e8',
+      jumpToBottomTitle: '\u4e00\u9375\u56de\u5230\u5e95\u90e8\u6700\u65b0\u6a13\u5c64',
+      collapseTopicList: '\u6536\u8d77\u8a71\u984c\u5217\u8868',
+      expandTopicList: '\u5c55\u958b\u8a71\u984c\u5217\u8868',
+      topicsShort: '\u8a71\u984c\u5ee3\u5834'
+    }),
+    ja: Object.freeze({
+      jumpToBottom: '\u6700\u4e0b\u90e8\u3078\u79fb\u52d5',
+      jumpToBottomTitle: '\u4e00\u756a\u4e0b\u306e\u6700\u65b0\u8fd4\u4fe1\u3078\u79fb\u52d5',
+      collapseTopicList: '\u30c8\u30d4\u30c3\u30af\u4e00\u89a7\u3092\u6298\u308a\u305f\u305f\u3080',
+      expandTopicList: '\u30c8\u30d4\u30c3\u30af\u4e00\u89a7\u3092\u5c55\u958b',
+      topicsShort: '\u30c8\u30d4\u30c3\u30af\u5e83\u5834'
+    }),
+    ko: Object.freeze({
+      jumpToBottom: '\ub9e8 \uc544\ub798\ub85c \uc774\ub3d9',
+      jumpToBottomTitle: '\ub9e8 \uc544\ub798 \ucd5c\uc2e0 \ub313\uae00\ub85c \uc774\ub3d9',
+      collapseTopicList: '\ud1a0\ud53d \ubaa9\ub85d \uc811\uae30',
+      expandTopicList: '\ud1a0\ud53d \ubaa9\ub85d \ud3bc\uce58\uae30',
+      topicsShort: '\ud1a0\ud53d \uad11\uc7a5'
+    }),
+    es: Object.freeze({
+      jumpToBottom: 'Ir al final',
+      jumpToBottomTitle: 'Saltar a la \u00faltima respuesta abajo',
+      collapseTopicList: 'Ocultar lista de temas',
+      expandTopicList: 'Mostrar lista de temas',
+      topicsShort: 'Temas'
+    }),
+    fr: Object.freeze({
+      jumpToBottom: 'Aller en bas',
+      jumpToBottomTitle: 'Aller \u00e0 la derni\u00e8re r\u00e9ponse en bas',
+      collapseTopicList: 'R\u00e9duire la liste des sujets',
+      expandTopicList: 'D\u00e9velopper la liste des sujets',
+      topicsShort: 'Sujets'
+    }),
+    de: Object.freeze({
+      jumpToBottom: 'Nach unten',
+      jumpToBottomTitle: 'Zur neuesten Antwort ganz unten springen',
+      collapseTopicList: 'Themenliste einklappen',
+      expandTopicList: 'Themenliste ausklappen',
+      topicsShort: 'Themen'
+    }),
+    'pt-br': Object.freeze({
+      jumpToBottom: 'Ir para o fim',
+      jumpToBottomTitle: 'Ir para a resposta mais recente no final',
+      collapseTopicList: 'Recolher lista de t\u00f3picos',
+      expandTopicList: 'Expandir lista de t\u00f3picos',
+      topicsShort: 'T\u00f3picos'
+    }),
+    it: Object.freeze({
+      jumpToBottom: 'Vai in fondo',
+      jumpToBottomTitle: "Vai all'ultima risposta in fondo",
+      collapseTopicList: 'Comprimi elenco argomenti',
+      expandTopicList: 'Espandi elenco argomenti',
+      topicsShort: 'Argomenti'
+    }),
+    ru: Object.freeze({
+      jumpToBottom: '\u0412 \u0441\u0430\u043c\u044b\u0439 \u043d\u0438\u0437',
+      jumpToBottomTitle: '\u041f\u0435\u0440\u0435\u0439\u0442\u0438 \u043a \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u043c\u0443 \u043e\u0442\u0432\u0435\u0442\u0443 \u0432\u043d\u0438\u0437\u0443',
+      collapseTopicList: '\u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u0441\u043f\u0438\u0441\u043e\u043a \u0442\u0435\u043c',
+      expandTopicList: '\u0420\u0430\u0437\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u0441\u043f\u0438\u0441\u043e\u043a \u0442\u0435\u043c',
+      topicsShort: '\u0422\u0435\u043c\u044b'
+    }),
+    uk: Object.freeze({
+      jumpToBottom: '\u0414\u043e\u043d\u0438\u0437\u0443',
+      jumpToBottomTitle: '\u041f\u0435\u0440\u0435\u0439\u0442\u0438 \u0434\u043e \u043e\u0441\u0442\u0430\u043d\u043d\u044c\u043e\u0457 \u0432\u0456\u0434\u043f\u043e\u0432\u0456\u0434\u0456 \u0432\u043d\u0438\u0437\u0443',
+      collapseTopicList: '\u0417\u0433\u043e\u0440\u043d\u0443\u0442\u0438 \u0441\u043f\u0438\u0441\u043e\u043a \u0442\u0435\u043c',
+      expandTopicList: '\u0420\u043e\u0437\u0433\u043e\u0440\u043d\u0443\u0442\u0438 \u0441\u043f\u0438\u0441\u043e\u043a \u0442\u0435\u043c',
+      topicsShort: '\u0422\u0435\u043c\u0438'
+    }),
+    ar: Object.freeze({
+      jumpToBottom: '\u0627\u0644\u0627\u0646\u062a\u0642\u0627\u0644 \u0644\u0644\u0623\u0633\u0641\u0644',
+      jumpToBottomTitle: '\u0627\u0644\u0627\u0646\u062a\u0642\u0627\u0644 \u0625\u0644\u0649 \u0623\u062d\u062f\u062b \u0631\u062f \u0641\u064a \u0627\u0644\u0623\u0633\u0641\u0644',
+      collapseTopicList: '\u0637\u064a \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0645\u0648\u0627\u0636\u064a\u0639',
+      expandTopicList: '\u062a\u0648\u0633\u064a\u0639 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0645\u0648\u0627\u0636\u064a\u0639',
+      topicsShort: '\u0627\u0644\u0645\u0648\u0627\u0636\u064a\u0639'
+    }),
+    hi: Object.freeze({
+      jumpToBottom: '\u0928\u0940\u091a\u0947 \u091c\u093e\u090f\u0902',
+      jumpToBottomTitle: '\u0938\u092c\u0938\u0947 \u0928\u0940\u091a\u0947 \u0928\u0935\u0940\u0928\u0924\u092e \u0909\u0924\u094d\u0924\u0930 \u092a\u0930 \u091c\u093e\u090f\u0902',
+      collapseTopicList: '\u0935\u093f\u0937\u092f \u0938\u0942\u091a\u0940 \u091b\u093f\u092a\u093e\u090f\u0902',
+      expandTopicList: '\u0935\u093f\u0937\u092f \u0938\u0942\u091a\u0940 \u0926\u093f\u0916\u093e\u090f\u0902',
+      topicsShort: '\u0935\u093f\u0937\u092f'
+    }),
+    id: Object.freeze({
+      jumpToBottom: 'Ke paling bawah',
+      jumpToBottomTitle: 'Lompat ke balasan terbaru di paling bawah',
+      collapseTopicList: 'Ciutkan daftar topik',
+      expandTopicList: 'Bentangkan daftar topik',
+      topicsShort: 'Topik'
+    }),
+    vi: Object.freeze({
+      jumpToBottom: 'Xu\u1ed1ng cu\u1ed1i',
+      jumpToBottomTitle: 'Chuy\u1ec3n nhanh xu\u1ed1ng ph\u1ea3n h\u1ed3i m\u1edbi nh\u1ea5t \u1edf cu\u1ed1i',
+      collapseTopicList: 'Thu g\u1ecdn danh s\u00e1ch ch\u1ee7 \u0111\u1ec1',
+      expandTopicList: 'M\u1edf r\u1ed9ng danh s\u00e1ch ch\u1ee7 \u0111\u1ec1',
+      topicsShort: 'Ch\u1ee7 \u0111\u1ec1'
+    }),
+    th: Object.freeze({
+      jumpToBottom: '\u0e44\u0e1b\u0e25\u0e48\u0e32\u0e07\u0e2a\u0e38\u0e14',
+      jumpToBottomTitle: '\u0e02\u0e49\u0e32\u0e21\u0e44\u0e1b\u0e22\u0e31\u0e07\u0e04\u0e33\u0e15\u0e2d\u0e1a\u0e25\u0e48\u0e32\u0e2a\u0e38\u0e14\u0e17\u0e35\u0e48\u0e14\u0e49\u0e32\u0e19\u0e25\u0e48\u0e32\u0e07\u0e2a\u0e38\u0e14',
+      collapseTopicList: '\u0e22\u0e38\u0e1a\u0e23\u0e32\u0e22\u0e01\u0e32\u0e23\u0e2b\u0e31\u0e27\u0e02\u0e49\u0e2d',
+      expandTopicList: '\u0e02\u0e22\u0e32\u0e22\u0e23\u0e32\u0e22\u0e01\u0e32\u0e23\u0e2b\u0e31\u0e27\u0e02\u0e49\u0e2d',
+      topicsShort: '\u0e2b\u0e31\u0e27\u0e02\u0e49\u0e2d'
+    }),
+    tr: Object.freeze({
+      jumpToBottom: 'En alta git',
+      jumpToBottomTitle: 'En alttaki en son yan\u0131ta atla',
+      collapseTopicList: 'Konu listesini daralt',
+      expandTopicList: 'Konu listesini geni\u015flet',
+      topicsShort: 'Konular'
+    }),
+    nl: Object.freeze({
+      jumpToBottom: 'Naar beneden',
+      jumpToBottomTitle: 'Spring naar het nieuwste antwoord onderaan',
+      collapseTopicList: 'Onderwerpenlijst inklappen',
+      expandTopicList: 'Onderwerpenlijst uitklappen',
+      topicsShort: 'Onderwerpen'
+    }),
+    pl: Object.freeze({
+      jumpToBottom: 'Na sam d\u00f3\u0142',
+      jumpToBottomTitle: 'Przejd\u017a do najnowszej odpowiedzi na dole',
+      collapseTopicList: 'Zwi\u0144 list\u0119 temat\u00f3w',
+      expandTopicList: 'Rozwi\u0144 list\u0119 temat\u00f3w',
+      topicsShort: 'Tematy'
+    }),
+    'nb-no': Object.freeze({
+      jumpToBottom: 'Hopp til bunnen',
+      jumpToBottomTitle: 'Hopp til det nyeste svaret nederst',
+      collapseTopicList: 'Skjul emneliste',
+      expandTopicList: 'Vis emneliste',
+      topicsShort: 'Emner'
+    })
+  });
+
   const AVATAR_SWATCHES = Object.freeze([
     { bg: '#2b5ca8', fg: '#eaf2ff' },
     { bg: '#1d7668', fg: '#e5fbf6' },
@@ -683,7 +834,12 @@
     'communityLounge.toastSensitive': 'Blocked potential local private path or secret token.',
     'communityLounge.toastEmpty': 'Enter a message before posting.',
     'communityLounge.navAria': 'Community filter',
-    'communityLounge.resizeAria': 'Drag to resize floating card'
+    'communityLounge.resizeAria': 'Drag to resize floating card',
+    'communityLounge.jumpToBottom': 'Jump to bottom',
+    'communityLounge.jumpToBottomTitle': 'Jump to the latest reply at the bottom',
+    'communityLounge.collapseTopicList': 'Collapse topic list',
+    'communityLounge.expandTopicList': 'Expand topic list',
+    'communityLounge.topicsShort': 'Topics'
   });
 
   function formatParams(str, params) {
@@ -700,6 +856,20 @@
       return 'zh-tw';
     }
     if (low.startsWith('zh')) return 'zh-cn';
+    return 'en';
+  }
+
+  function resolveUxLocaleKey21(rawLang) {
+    const low = String(rawLang || '').trim().toLowerCase().replace(/_/g, '-');
+    if (Object.prototype.hasOwnProperty.call(EXTRA_UX_I18N_21, low)) return low;
+    if (low.startsWith('zh-tw') || low.startsWith('zh-hk') || low.startsWith('zh-mo') || low.startsWith('zh-hant')) {
+      return 'zh-tw';
+    }
+    if (low.startsWith('zh')) return 'zh-cn';
+    if (low.startsWith('pt')) return 'pt-br';
+    if (low.startsWith('nb') || low.startsWith('no')) return 'nb-no';
+    const base = low.split('-')[0];
+    if (Object.prototype.hasOwnProperty.call(EXTRA_UX_I18N_21, base)) return base;
     return 'en';
   }
 
@@ -1252,7 +1422,20 @@
       italic: ['M6.8 3h4.8', 'M4.4 13h4.8', 'M9.2 3 6.8 13'],
       help: ['M8 2.1a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 0 0 0-11.8z', 'M6.3 6.3a1.8 1.8 0 0 1 3.5.6c0 1.2-1.8 1.4-1.8 2.4', 'M8 11.6h.01'],
       copy: ['M5.4 5.4h7.4v7.4H5.4V5.4z', 'M3.2 10.6V3.2h7.4'],
-      zoomIn: ['M7.2 2.6a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2z', 'M10.6 10.6 13.7 13.7', 'M7.2 5.2v4', 'M5.2 7.2h4']
+      zoomIn: ['M7.2 2.6a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2z', 'M10.6 10.6 13.7 13.7', 'M7.2 5.2v4', 'M5.2 7.2h4'],
+      arrowToBottom: ['M8 2.5v8.2', 'M4.6 7.5 8 10.9l3.4-3.4', 'M3.5 13.2h9'],
+      sidebarCollapse: [
+        'M2.3 3.2A1.2 1.2 0 0 1 3.5 2h9a1.2 1.2 0 0 1 1.2 1.2v9.6a1.2 1.2 0 0 1-1.2 1.2h-9a1.2 1.2 0 0 1-1.2-1.2V3.2z',
+        'M6.2 2v12',
+        'M11.1 8H8.2',
+        'M9.7 6.3 8 8l1.7 1.7'
+      ],
+      sidebarExpand: [
+        'M2.3 3.2A1.2 1.2 0 0 1 3.5 2h9a1.2 1.2 0 0 1 1.2 1.2v9.6a1.2 1.2 0 0 1-1.2 1.2h-9a1.2 1.2 0 0 1-1.2-1.2V3.2z',
+        'M6.2 2v12',
+        'M8.2 8h2.9',
+        'M9.6 6.3 11.3 8l-1.7 1.7'
+      ]
     };
 
     const list = paths[kind] || paths.spark;
@@ -1722,11 +1905,23 @@
   }
 
   const COMMUNITY_LOUNGE_CSS = `
-    /* === 独立全屏页打开时干净接管宿主顶栏（隐藏旧会话标题栏残留） === */
+    /* === 独立全屏页打开时干净接管宿主顶栏（隐藏旧会话标题栏残留与右上角会话侧边栏按钮） === */
     html[data-ag-community-fullpage="true"] [class*="@container/titlebar"],
     html[data-ag-community-fullpage="true"] [data-testid="pane-titlebar-toolbar"] {
       visibility: hidden !important;
       opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    html[data-om-fullpage-active="true"] [data-testid="toggle-aux-sidebar"],
+    html[data-om-fullpage-active="true"] [data-testid="toggle-overview-panel"],
+    html[data-om-fullpage-active="true"] [data-testid="open-editor-empty"],
+    html[data-om-fullpage-active="true"] [data-testid="titlebar-more-actions"],
+    html[data-ag-community-fullpage="true"] [data-testid="toggle-aux-sidebar"],
+    html[data-ag-community-fullpage="true"] [data-testid="toggle-overview-panel"],
+    html[data-ag-community-fullpage="true"] [data-testid="open-editor-empty"],
+    html[data-ag-community-fullpage="true"] [data-testid="titlebar-more-actions"] {
+      display: none !important;
+      visibility: hidden !important;
       pointer-events: none !important;
     }
 
@@ -2673,6 +2868,12 @@
       grid-template-columns: minmax(340px, 382px) minmax(0, 1fr);
       overflow: hidden;
     }
+    .ag-cl-hub-grid.is-left-collapsed {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .ag-cl-hub-grid.is-left-collapsed > .ag-cl-hub-left {
+      display: none !important;
+    }
     .ag-cl-hub-left {
       display: flex;
       flex-direction: column;
@@ -2701,7 +2902,103 @@
       flex-shrink: 0;
       flex-wrap: wrap;
     }
+    .ag-cl-pane-head-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .ag-cl-pane-head-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
     .ag-cl-pane-title { display: inline-flex; align-items: center; gap: 6px; font-size: 11.8px; font-weight: 500; color: var(--cl-fg); white-space: nowrap; min-width: 0; }
+    .ag-cl-collapse-left-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 7px;
+      border: 1px solid var(--cl-border);
+      background: var(--cl-bg-elev);
+      color: var(--cl-fg-2);
+      cursor: pointer;
+      flex-shrink: 0;
+      outline: none !important;
+      box-shadow: none !important;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ag-cl-collapse-left-btn:hover {
+      background: var(--cl-surface-hover);
+      border-color: var(--cl-border-strong);
+      color: var(--cl-fg);
+    }
+    .ag-cl-collapse-left-btn:focus-visible {
+      border-color: var(--cl-border-strong) !important;
+    }
+    .ag-cl-collapse-left-btn:active {
+      transform: scale(0.89);
+    }
+    .ag-cl-expand-left-btn {
+      appearance: none;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--cl-border-strong);
+      background: var(--cl-bg-elev);
+      color: var(--cl-fg);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      outline: none !important;
+      box-shadow: none !important;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ag-cl-expand-left-btn[hidden] {
+      display: none !important;
+    }
+    .ag-cl-hub-grid.is-left-collapsed .ag-cl-expand-left-btn:not([hidden]) {
+      display: inline-flex;
+    }
+    .ag-cl-expand-left-btn:hover {
+      background: var(--cl-surface-hover);
+      border-color: var(--cl-fg);
+      color: var(--cl-fg);
+    }
+    .ag-cl-expand-left-btn:focus-visible {
+      border-color: var(--cl-fg) !important;
+    }
+    .ag-cl-expand-left-btn:active {
+      transform: scale(0.92);
+    }
+    .ag-cl-expand-left-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--cl-divider);
+      color: var(--cl-fg-2);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
 
     /* 左栏顶部常驻「一键极速开话题」输入条 */
     .ag-cl-quick-topic-bar {
@@ -2852,6 +3149,14 @@
       overflow: hidden;
     }
     .ag-cl-right-view[hidden] { display: none !important; }
+    .ag-cl-detail-scroll-wrap {
+      position: relative;
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
     .ag-cl-detail-scroll {
       flex: 1 1 0;
       min-height: 0;
@@ -2859,6 +3164,99 @@
       display: flex;
       flex-direction: column;
       background: var(--cl-bg-pane);
+    }
+    .ag-cl-jump-bottom-pill {
+      position: absolute;
+      left: 50%;
+      bottom: 10px;
+      z-index: 12;
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--cl-bg-elev);
+      border: 1px solid var(--cl-border-strong);
+      color: var(--cl-fg);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+      font-family: inherit;
+      font-size: 11.2px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      outline: none !important;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate3d(-50%, 8px, 0);
+      transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      will-change: opacity, transform;
+    }
+    .ag-cl-jump-bottom-pill.is-compact {
+      height: 24px;
+      padding: 0 10px;
+      bottom: 8px;
+      font-size: 10.5px;
+    }
+    .ag-cl-jump-bottom-pill.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate3d(-50%, 0, 0);
+    }
+    .ag-cl-jump-bottom-pill:hover {
+      background: var(--cl-surface-hover);
+      border-color: var(--cl-fg);
+      color: var(--cl-fg);
+    }
+    .ag-cl-jump-bottom-pill:focus-visible {
+      border-color: var(--cl-fg) !important;
+    }
+    .ag-cl-jump-bottom-pill:active,
+    .ag-cl-jump-bottom-pill.is-visible:active {
+      transform: translate3d(-50%, 0, 0) scale(0.91);
+    }
+    .ag-cl-stream-head-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .ag-cl-stream-jump-bottom-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 7px;
+      border: 1px solid var(--cl-border);
+      background: var(--cl-bg-elev);
+      color: var(--cl-fg-2);
+      font-family: inherit;
+      font-size: 10.6px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      outline: none !important;
+      box-shadow: none !important;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ag-cl-stream-jump-bottom-btn:hover {
+      background: var(--cl-surface-hover);
+      border-color: var(--cl-border-strong);
+      color: var(--cl-fg);
+    }
+    .ag-cl-stream-jump-bottom-btn:focus-visible {
+      border-color: var(--cl-border-strong) !important;
+    }
+    .ag-cl-stream-jump-bottom-btn:active {
+      transform: scale(0.92);
     }
     .ag-cl-comments-list {
       padding: 9px 14px 18px;
@@ -4392,6 +4790,18 @@
       return formatParams(tpl, vars);
     };
 
+    const ux21 = (key, vars = null) => {
+      const i18nKey = `communityLounge.${key}`;
+      const fromI18n = tx(i18nKey, vars);
+      if (fromI18n && fromI18n !== i18nKey && fromI18n !== FALLBACK_EN[i18nKey]) {
+        return fromI18n;
+      }
+      const lk21 = resolveUxLocaleKey21(lang);
+      const pack21 = EXTRA_UX_I18N_21[lk21] || EXTRA_UX_I18N_21.en;
+      const tpl = pack21[key] || EXTRA_UX_I18N_21.en[key] || fromI18n || key;
+      return formatParams(tpl, vars);
+    };
+
     const openViaTempAnchor = (target) => {
       if (doc && typeof doc.createElement === 'function' && (doc.body || doc.documentElement)) {
         try {
@@ -4489,6 +4899,8 @@
     const persistedGeom = safeStorageGet(storage, STORAGE_KEYS.CARD_GEOM) || {};
     const persistedSpeedRaw = Number(safeStorageGet(storage, STORAGE_KEYS.TICKER_SPEED));
     const initialTickerSpeed = TICKER_SPEED_OPTIONS.includes(persistedSpeedRaw) ? persistedSpeedRaw : 1;
+    const persistedLeftCollapsedRaw = safeStorageGet(storage, STORAGE_KEYS.LEFT_COLLAPSED);
+    const initialLeftPaneCollapsed = persistedLeftCollapsedRaw === true || persistedLeftCollapsedRaw === 'true';
 
     const hydratedThreads = Array.isArray(cachedIndex?.threads)
       ? sortThreadsList(cachedIndex.threads.map((t) => normalizeThreadItem(t)).filter(Boolean))
@@ -4574,6 +4986,7 @@
       localLikedIds: (persistedVotes.comments && typeof persistedVotes.comments === 'object') ? { ...persistedVotes.comments } : {},
       localReactedKeys: (persistedVotes.reacted && typeof persistedVotes.reacted === 'object') ? { ...persistedVotes.reacted } : {},
       bannerDismissed: false,
+      leftPaneCollapsed: initialLeftPaneCollapsed,
       tickerSpeed: initialTickerSpeed,
       renderedThreadLimit: LEFT_LIST_PAGE_SIZE,
       composerMode: 'write', // write | preview
@@ -4634,6 +5047,110 @@
 
     function persistTickerSpeed() {
       safeStorageSet(storage, STORAGE_KEYS.TICKER_SPEED, storeState.tickerSpeed);
+    }
+
+    function persistLeftPaneCollapsed() {
+      safeStorageSet(storage, STORAGE_KEYS.LEFT_COLLAPSED, Boolean(storeState.leftPaneCollapsed));
+    }
+
+    function syncScrollBottomPillVisibility(scrollEl, pillEl) {
+      if (!scrollEl || !pillEl) return false;
+      const distToBottom = Math.max(0, (scrollEl.scrollHeight || 0) - (scrollEl.scrollTop || 0) - (scrollEl.clientHeight || 0));
+      const shouldShow = distToBottom > 64;
+      const hasCls = pillEl.classList.contains('is-visible');
+      if (shouldShow && !hasCls) {
+        pillEl.classList.add('is-visible');
+      } else if (!shouldShow && hasCls) {
+        pillEl.classList.remove('is-visible');
+      }
+      const nextAria = shouldShow ? 'false' : 'true';
+      if (pillEl.getAttribute('aria-hidden') !== nextAria) {
+        pillEl.setAttribute('aria-hidden', nextAria);
+      }
+      return shouldShow;
+    }
+
+    function jumpScrollContainerToBottom(scrollEl, pillEl) {
+      if (!scrollEl) return;
+      const maxScroll = Math.max(0, (scrollEl.scrollHeight || 0) - (scrollEl.clientHeight || 0));
+      const dist = Math.max(0, maxScroll - (scrollEl.scrollTop || 0));
+      if (dist > 3200) {
+        scrollEl.scrollTop = Math.max(0, maxScroll - 700);
+      }
+      if (typeof scrollEl.scrollTo === 'function') {
+        try {
+          scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: 'smooth' });
+        } catch {
+          scrollEl.scrollTop = scrollEl.scrollHeight;
+        }
+      } else {
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+      }
+      if (pillEl) syncScrollBottomPillVisibility(scrollEl, pillEl);
+    }
+
+    function buildExpandLeftPaneBtn() {
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ag-cl-expand-left-btn';
+      btn.setAttribute('data-testid', 'ag-cl-expand-left-btn');
+      btn.setAttribute('data-action', 'expand-left-pane');
+      const tip = ux21('expandTopicList');
+      btn.setAttribute('aria-label', tip);
+      btn.setAttribute('title', tip);
+      btn.hidden = !storeState.leftPaneCollapsed;
+      btn.appendChild(createSvg(doc, 'sidebarExpand', 13));
+      const lbl = doc.createElement('span');
+      lbl.className = 'ag-cl-expand-left-label';
+      lbl.textContent = ux21('topicsShort');
+      btn.appendChild(lbl);
+      const cnt = doc.createElement('span');
+      cnt.className = 'ag-cl-expand-left-count';
+      cnt.textContent = String(storeState.threads.length);
+      btn.appendChild(cnt);
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setLeftPaneCollapsed(false);
+      });
+      return btn;
+    }
+
+    function syncLeftPaneCollapsedView() {
+      if (!pageShell) return;
+      const collapsed = Boolean(storeState.leftPaneCollapsed);
+      if (pageShell.hubGrid) {
+        pageShell.hubGrid.classList.toggle('is-left-collapsed', collapsed);
+        pageShell.hubGrid.setAttribute('data-left-collapsed', collapsed ? 'true' : 'false');
+      }
+      const expandTip = ux21('expandTopicList');
+      const topicsLbl = ux21('topicsShort');
+      const totalStr = String(storeState.threads.length);
+      const expandBtns = Array.from(pageShell.pg?.querySelectorAll?.('[data-testid="ag-cl-expand-left-btn"]') || []);
+      for (const b of expandBtns) {
+        b.hidden = !collapsed;
+        b.setAttribute('aria-label', expandTip);
+        b.setAttribute('title', expandTip);
+        const lNode = b.querySelector?.('.ag-cl-expand-left-label');
+        if (lNode) lNode.textContent = topicsLbl;
+        const cNode = b.querySelector?.('.ag-cl-expand-left-count');
+        if (cNode) cNode.textContent = totalStr;
+      }
+      pageShell.syncDetailScrollBottomPill?.();
+    }
+
+    function setLeftPaneCollapsed(nextCollapsed) {
+      const normalized = Boolean(nextCollapsed);
+      if (storeState.leftPaneCollapsed === normalized && pageShell?.hubGrid?.classList?.contains?.('is-left-collapsed') === normalized) {
+        return normalized;
+      }
+      storeState.leftPaneCollapsed = normalized;
+      persistLeftPaneCollapsed();
+      syncLeftPaneCollapsedView();
+      return normalized;
+    }
+
+    function toggleLeftPaneCollapsed() {
+      return setLeftPaneCollapsed(!storeState.leftPaneCollapsed);
     }
 
     function persistCardGeom() {
@@ -7883,12 +8400,16 @@
 
       const head = doc.createElement('div');
       head.className = 'ag-cl-pane-head';
+      const headLeft = doc.createElement('div');
+      headLeft.className = 'ag-cl-pane-head-left';
+      headLeft.appendChild(buildExpandLeftPaneBtn());
       const title = doc.createElement('span');
       title.className = 'ag-cl-pane-title';
       title.appendChild(createSvg(doc, 'issueOpen', 14, 'ag-cl-tone-emerald'));
       const tSp = doc.createElement('span');
       tSp.textContent = ex('newIssueTitle');
       title.appendChild(tSp);
+      headLeft.appendChild(title);
 
       const backBtn = doc.createElement('button');
       backBtn.type = 'button';
@@ -7904,7 +8425,7 @@
         rerenderActiveSurfaces();
       });
 
-      head.appendChild(title);
+      head.appendChild(headLeft);
       head.appendChild(backBtn);
       frag.appendChild(head);
 
@@ -8069,12 +8590,16 @@
 
       const head = doc.createElement('div');
       head.className = 'ag-cl-pane-head';
+      const headLeft = doc.createElement('div');
+      headLeft.className = 'ag-cl-pane-head-left';
+      headLeft.appendChild(buildExpandLeftPaneBtn());
       const title = doc.createElement('span');
       title.className = 'ag-cl-pane-title';
       title.appendChild(createSvg(doc, 'prOpen', 14, 'ag-cl-tone-emerald'));
       const tSp = doc.createElement('span');
       tSp.textContent = ex('newPrTitle');
       title.appendChild(tSp);
+      headLeft.appendChild(title);
 
       const backBtn = doc.createElement('button');
       backBtn.type = 'button';
@@ -8090,7 +8615,7 @@
         rerenderActiveSurfaces();
       });
 
-      head.appendChild(title);
+      head.appendChild(headLeft);
       head.appendChild(backBtn);
       frag.appendChild(head);
 
@@ -8858,6 +9383,7 @@
 
       const statusLeft = doc.createElement('div');
       statusLeft.className = 'ag-cl-op-status-left';
+      statusLeft.appendChild(buildExpandLeftPaneBtn());
       const iconMeta = resolveThreadIconMeta(activeThread || { kind: 'issue', state: 'open' });
       const kindTag = doc.createElement('span');
       kindTag.className = `ag-cl-badge is-mono is-${iconMeta.tone}`;
@@ -9319,7 +9845,8 @@
 
       // 5. 主体左右双栏工作区
       const hubGrid = doc.createElement('div');
-      hubGrid.className = 'ag-cl-hub-grid';
+      hubGrid.className = storeState.leftPaneCollapsed ? 'ag-cl-hub-grid is-left-collapsed' : 'ag-cl-hub-grid';
+      hubGrid.setAttribute('data-left-collapsed', storeState.leftPaneCollapsed ? 'true' : 'false');
 
       // 左栏
       const hubLeft = doc.createElement('div');
@@ -9331,10 +9858,26 @@
       lTitle.appendChild(createSvg(doc, 'layers', 13));
       const lTitleTxt = doc.createElement('span');
       lTitle.appendChild(lTitleTxt);
+      const lHeadRight = doc.createElement('div');
+      lHeadRight.className = 'ag-cl-pane-head-right';
       const leftCountBadge = doc.createElement('span');
       leftCountBadge.className = 'ag-cl-badge is-blue';
+      const collapseLeftBtn = doc.createElement('button');
+      collapseLeftBtn.type = 'button';
+      collapseLeftBtn.className = 'ag-cl-collapse-left-btn';
+      collapseLeftBtn.setAttribute('data-testid', 'ag-cl-collapse-left-btn');
+      collapseLeftBtn.setAttribute('data-action', 'collapse-left-pane');
+      collapseLeftBtn.setAttribute('aria-label', ux21('collapseTopicList'));
+      collapseLeftBtn.setAttribute('title', ux21('collapseTopicList'));
+      collapseLeftBtn.appendChild(createSvg(doc, 'sidebarCollapse', 14));
+      collapseLeftBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setLeftPaneCollapsed(true);
+      });
+      lHeadRight.appendChild(leftCountBadge);
+      lHeadRight.appendChild(collapseLeftBtn);
       lHead.appendChild(lTitle);
-      lHead.appendChild(leftCountBadge);
+      lHead.appendChild(lHeadRight);
       hubLeft.appendChild(lHead);
 
       // 左栏顶部常驻「一键极速开话题」单行输入条（仅输入标题 1 秒创建 Issue）
@@ -9435,10 +9978,45 @@
       threadViewEl.className = 'ag-cl-right-view';
       threadViewEl.setAttribute('data-ag-right-view', 'thread');
 
-      // 持久化右栏滚动容器（绝不在轮询、点赞、展开主楼、切排序时销毁）
+      // 持久化右栏滚动容器外层相对包裹与底部居中回到底部胶囊（绝不在轮询、点赞、展开主楼、切排序时销毁）
+      const detailScrollWrap = doc.createElement('div');
+      detailScrollWrap.className = 'ag-cl-detail-scroll-wrap';
+
       const detailScroll = doc.createElement('div');
       detailScroll.className = 'ag-cl-detail-scroll ag-cl-stream';
       detailScroll.setAttribute('data-ag-detail-scroll', 'true');
+
+      const jumpBottomPill = doc.createElement('button');
+      jumpBottomPill.type = 'button';
+      jumpBottomPill.className = 'ag-cl-jump-bottom-pill';
+      jumpBottomPill.setAttribute('data-testid', 'ag-cl-jump-bottom-btn');
+      jumpBottomPill.setAttribute('data-action', 'jump-to-bottom');
+      jumpBottomPill.setAttribute('aria-hidden', 'true');
+      jumpBottomPill.setAttribute('aria-label', ux21('jumpToBottomTitle'));
+      jumpBottomPill.setAttribute('title', ux21('jumpToBottomTitle'));
+      jumpBottomPill.appendChild(createSvg(doc, 'arrowToBottom', 12));
+      const jumpBottomPillTxt = doc.createElement('span');
+      jumpBottomPillTxt.textContent = ux21('jumpToBottom');
+      jumpBottomPill.appendChild(jumpBottomPillTxt);
+
+      const syncDetailScrollBottomPill = () => syncScrollBottomPillVisibility(detailScroll, jumpBottomPill);
+      detailScroll.addEventListener('scroll', () => { syncDetailScrollBottomPill(); }, { passive: true });
+      jumpBottomPill.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        jumpScrollContainerToBottom(detailScroll, jumpBottomPill);
+      });
+
+      let detailResizeObserver = null;
+      if (typeof win?.ResizeObserver === 'function') {
+        try {
+          detailResizeObserver = new win.ResizeObserver(() => {
+            if (!disposed) syncDetailScrollBottomPill();
+          });
+          detailResizeObserver.observe(detailScroll);
+        } catch {
+          detailResizeObserver = null;
+        }
+      }
 
       const opCardHost = doc.createElement('div');
       const streamHead = doc.createElement('div');
@@ -9450,6 +10028,9 @@
       streamTitle.appendChild(streamTitleTxt);
       streamHead.appendChild(streamTitle);
 
+      const streamHeadRight = doc.createElement('div');
+      streamHeadRight.className = 'ag-cl-stream-head-right';
+
       const sortSeg = makeMagneticSeg([
         { id: 'asc', label: ex('sortAsc') },
         { id: 'desc', label: ex('sortDesc') }
@@ -9460,7 +10041,25 @@
         syncPersistentDetailPane({ forceComments: true });
       }, '', true);
       persistentSegDisposers.push(sortSeg._agSegApi.dispose);
-      streamHead.appendChild(sortSeg);
+      streamHeadRight.appendChild(sortSeg);
+
+      const streamJumpBottomBtn = doc.createElement('button');
+      streamJumpBottomBtn.type = 'button';
+      streamJumpBottomBtn.className = 'ag-cl-stream-jump-bottom-btn';
+      streamJumpBottomBtn.setAttribute('data-testid', 'ag-cl-stream-jump-bottom');
+      streamJumpBottomBtn.setAttribute('data-action', 'stream-jump-to-bottom');
+      streamJumpBottomBtn.setAttribute('aria-label', ux21('jumpToBottomTitle'));
+      streamJumpBottomBtn.setAttribute('title', ux21('jumpToBottomTitle'));
+      streamJumpBottomBtn.appendChild(createSvg(doc, 'arrowToBottom', 11));
+      const streamJumpBottomTxt = doc.createElement('span');
+      streamJumpBottomTxt.textContent = ux21('jumpToBottom');
+      streamJumpBottomBtn.appendChild(streamJumpBottomTxt);
+      streamJumpBottomBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        jumpScrollContainerToBottom(detailScroll, jumpBottomPill);
+      });
+      streamHeadRight.appendChild(streamJumpBottomBtn);
+      streamHead.appendChild(streamHeadRight);
 
       const commentsListHost = doc.createElement('div');
       commentsListHost.className = 'ag-cl-comments-list';
@@ -9469,10 +10068,13 @@
       detailScroll.appendChild(streamHead);
       detailScroll.appendChild(commentsListHost);
 
+      detailScrollWrap.appendChild(detailScroll);
+      detailScrollWrap.appendChild(jumpBottomPill);
+
       const authBarHost = doc.createElement('div');
       const composerEl = buildThreadComposer(pg, getActiveThreadSummary(), false);
 
-      threadViewEl.appendChild(detailScroll);
+      threadViewEl.appendChild(detailScrollWrap);
       threadViewEl.appendChild(authBarHost);
       threadViewEl.appendChild(composerEl);
 
@@ -9577,14 +10179,23 @@
           danmakuBtnTxt,
           lastFp: ''
         },
+        hubGrid,
         lTitleTxt,
         leftCountBadge,
+        collapseLeftBtn,
         quickTopicInput,
         quickTopicCreateTxt,
         quickTopicExpandTxt,
         threadListEl,
         threadViewEl,
+        detailScrollWrap,
         detailScroll,
+        jumpBottomPill,
+        jumpBottomPillTxt,
+        streamJumpBottomBtn,
+        streamJumpBottomTxt,
+        syncDetailScrollBottomPill,
+        detailResizeObserver,
         opCardHost,
         streamTitleTxt,
         sortSeg,
@@ -9793,6 +10404,12 @@
       } else {
         shell.detailScroll.scrollTop = prevScrollTop;
       }
+      shell.syncDetailScrollBottomPill?.();
+      if (typeof win?.requestAnimationFrame === 'function') {
+        win.requestAnimationFrame(() => {
+          if (!disposed) shell.syncDetailScrollBottomPill?.();
+        });
+      }
 
       // 5. 授权引导条与持久化编辑器
       const authFp = `${lang}|${storeState.showAuthPrompt ? 1 : 0}|${storeState.authPromptContext}|${storeState.authInProgress ? 1 : 0}|${storeState.authUserCode}|${targetNum}`;
@@ -9854,6 +10471,17 @@
 
       // 4. 左栏标题、极速开话题条与持久化列表
       shell.lTitleTxt.textContent = ex('leftPaneTitle');
+      const collapseTip = ux21('collapseTopicList');
+      shell.collapseLeftBtn.setAttribute('aria-label', collapseTip);
+      shell.collapseLeftBtn.setAttribute('title', collapseTip);
+      const jumpLbl = ux21('jumpToBottom');
+      const jumpTip = ux21('jumpToBottomTitle');
+      shell.jumpBottomPillTxt.textContent = jumpLbl;
+      shell.jumpBottomPill.setAttribute('aria-label', jumpTip);
+      shell.jumpBottomPill.setAttribute('title', jumpTip);
+      shell.streamJumpBottomTxt.textContent = jumpLbl;
+      shell.streamJumpBottomBtn.setAttribute('aria-label', jumpTip);
+      shell.streamJumpBottomBtn.setAttribute('title', jumpTip);
       shell.quickTopicInput.placeholder = ex('quickTopicPlaceholder');
       shell.quickTopicCreateTxt.textContent = ex('quickTopicSubmit');
       shell.quickTopicExpandTxt.textContent = ex('quickTopicExpand');
@@ -9880,6 +10508,7 @@
           scrollToNewComment: Boolean(opts.scrollToNewComment)
         });
       }
+      syncLeftPaneCollapsedView();
 
       // 6. 灯箱文案与显示状态
       shell.lightbox.openTxt.textContent = ex('lightboxOpenOriginal');
@@ -10287,6 +10916,9 @@
         miniOp.appendChild(miniOpen);
         body.appendChild(miniOp);
 
+        const streamWrap = doc.createElement('div');
+        streamWrap.className = 'ag-cl-detail-scroll-wrap';
+
         const stream = doc.createElement('div');
         stream.className = 'ag-cl-stream';
         if (comments.length > 0) {
@@ -10302,7 +10934,32 @@
           empty.appendChild(tt);
           stream.appendChild(empty);
         }
-        body.appendChild(stream);
+
+        const fcJumpPill = doc.createElement('button');
+        fcJumpPill.type = 'button';
+        fcJumpPill.className = 'ag-cl-jump-bottom-pill is-compact';
+        fcJumpPill.setAttribute('data-testid', 'ag-cl-fc-jump-bottom-btn');
+        fcJumpPill.setAttribute('data-action', 'floating-jump-to-bottom');
+        fcJumpPill.setAttribute('aria-hidden', 'true');
+        const fcJumpTip = ux21('jumpToBottomTitle');
+        fcJumpPill.setAttribute('aria-label', fcJumpTip);
+        fcJumpPill.setAttribute('title', fcJumpTip);
+        fcJumpPill.appendChild(createSvg(doc, 'arrowToBottom', 11));
+        const fcJumpTxt = doc.createElement('span');
+        fcJumpTxt.textContent = ux21('jumpToBottom');
+        fcJumpPill.appendChild(fcJumpTxt);
+
+        stream.addEventListener('scroll', () => {
+          syncScrollBottomPillVisibility(stream, fcJumpPill);
+        }, { passive: true });
+        fcJumpPill.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          jumpScrollContainerToBottom(stream, fcJumpPill);
+        });
+
+        streamWrap.appendChild(stream);
+        streamWrap.appendChild(fcJumpPill);
+        body.appendChild(streamWrap);
 
         const authBar = buildAuthBannerIfNeeded(fc, 'comment');
         if (authBar) body.appendChild(authBar);
@@ -10325,6 +10982,7 @@
 
       fc.replaceChildren(head, body, resizeHandle);
       const nextStream = fc.querySelector?.('.ag-cl-stream');
+      const nextFcJumpPill = fc.querySelector?.('[data-testid="ag-cl-fc-jump-bottom-btn"]');
       if (nextStream) {
         if (opts.scrollToNewComment) {
           nextStream.scrollTop = storeState.commentSort === 'desc' ? 0 : nextStream.scrollHeight;
@@ -10332,6 +10990,14 @@
           nextStream.scrollTop = prevScrollTop;
         } else {
           nextStream.scrollTop = 0;
+        }
+        if (nextFcJumpPill) {
+          syncScrollBottomPillVisibility(nextStream, nextFcJumpPill);
+          if (typeof win?.requestAnimationFrame === 'function') {
+            win.requestAnimationFrame(() => {
+              if (!disposed) syncScrollBottomPillVisibility(nextStream, nextFcJumpPill);
+            });
+          }
         }
       }
       const tracks = Array.from(fc.querySelectorAll?.('.ag-cl-marquee-track') || []);
@@ -10600,6 +11266,7 @@
       if (viewState.fullPageOpen) {
         positionFullPage();
         syncTitlebarAndFullpageAttrs();
+        pageShell?.syncDetailScrollBottomPill?.();
       }
       if (viewState.floatingOpen) applyFloatingCardGeom();
     };
@@ -10975,6 +11642,7 @@
       try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
       try { sidebarBtnEl?.remove?.(); } catch { }
       dedupeSidebarNodes(null, null);
+      try { pageShell?.detailResizeObserver?.disconnect?.(); } catch { }
       try { pageEl?.remove?.(); } catch { }
       try { floatingEl?.remove?.(); } catch { }
       sidebarBtnEl = null;
@@ -11011,6 +11679,8 @@
       postMessage,
       sendReaction,
       setTickerSpeed,
+      setLeftPaneCollapsed,
+      toggleLeftPaneCollapsed,
       openMediaLightbox,
       closeMediaLightbox,
       submitNewIssue,
@@ -11029,6 +11699,7 @@
         recentCommentsCount: storeState.recentComments.length,
         tickerSpeed: storeState.tickerSpeed,
         bannerDismissed: storeState.bannerDismissed,
+        leftPaneCollapsed: storeState.leftPaneCollapsed,
         lightboxOpen: storeState.lightboxOpen,
         syncStatus: storeState.syncStatus,
         authReady: storeState.authReady,

@@ -7735,5 +7735,10 @@
   "visualExplain.err.managed_venv_untrusted": "La cartella del venv gestito contiene file o collegamenti non attendibili; operazione annullata per sicurezza",
   "visualExplain.err.install_in_progress": "Un’installazione delle librerie grafiche è già in corso; attendi il completamento",
   "visualExplain.err.install_failed": "Il processo di installazione è terminato con un errore",
-  "visualExplain.err.detailPrefix": "Dettagli: {detail}"
+  "visualExplain.err.detailPrefix": "Dettagli: {detail}",
+  "communityLounge.jumpToBottom": "Vai in fondo",
+  "communityLounge.jumpToBottomTitle": "Vai all'ultima risposta in fondo",
+  "communityLounge.collapseTopicList": "Comprimi elenco argomenti",
+  "communityLounge.expandTopicList": "Espandi elenco argomenti",
+  "communityLounge.topicsShort": "Argomenti"
 }

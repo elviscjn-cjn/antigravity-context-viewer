@@ -1,19 +1,20 @@
-# v1.1.14
+# v1.1.15
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.14_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.14_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.14_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.14.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.15_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.15_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.15_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.15.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **收窄左上角顶栏三态深浅切换胶囊至 `56x21px`, 完整收束在左侧边栏 256px 边界内**. 在 `src/renderer/theme-tri-switch.js` 中将轨道与滑块几何参数收敛为 `TRACK_W=296`、`TRACK_H=112`、`THUMB_W=88`、`THUMB_H=96`、`TRAVEL_PX=192`、`CANVAS_CSS=68` 与 `ZOOM=0.19`, 整体尺寸由 `82x26px` 缩减至 `56x21px` (宽度收窄 31.7%). 同步调整 `.stop-hints` 内边距为 `0 4px`、图标尺寸为 `38px` 与 `.anchor` 偏移 `top: 8px; left: 8px`, 使左/中/右三档滑块中心 (`52 / 148 / 244`) 与底层三等分提示格中心同心重合, 并保持弯月/显示器/太阳粒子点阵在 `68px` 画布内完整展示.
-- **收敛顶栏挂载外边距并补齐边界回归校验**. 在 `src/renderer/main.js` 的 `ensureMenuBarThemeSwitch()` 中将 `menuBarThemeSwitch.host.style.marginLeft` 由 `4px` 调整为 `0px`, 直接复用宿主顶部工具栏 `flex gap-1` 原生 4px 间距, 使 `#ag-theme-tri-switch-host` 在 `right = 182px` 搜索键后落位 `left = 186px`、`right = 242px`, 较 `256px` 侧栏边界内留 14px 余量且内收于下方 `248px` 侧栏按钮右缘, 不再侵入右侧主会话界面. 同步新增 `tests/meter-theme-tri-switch-compact-bounds.test.js` 覆盖几何对称、点阵边界及真实 Chromium 顶栏坐标与三档交互验证.
+- **社区讨论新增「一键回到底部」悬浮胶囊与长楼层瞬达滚动**. 在 `src/renderer/community-lounge.js` 为右侧讨论串滚动区新增相对包裹层 `.ag-cl-detail-scroll-wrap`, 在底部正中挂载悬浮胶囊 `.ag-cl-jump-bottom-pill` (`data-testid="ag-cl-jump-bottom-btn"`), 采用纯线条 SVG 向下直达底部图标、`scale(0.91)` 按压反馈与 21 语种完整文案. 距底部超过 `64px` 时平滑显示、回到底部 `<= 64px` 时自动淡出, 距底部超过 `3200px` 时自动先拉近再平滑滚底; 同时在楼层头部右侧配紧凑辅助按钮 (`data-testid="ag-cl-stream-jump-bottom"`), 并在悬浮小卡模式复用支持一键回到底部.
+- **社区讨论支持收起 / 展开左侧「话题频道与 PR 广场」列表栏, 收起后右侧聊天区全宽撑满**. 在左栏头部右侧新增收起按钮 `.ag-cl-collapse-left-btn` (`data-testid="ag-cl-collapse-left-btn"`, `:active` `scale(0.89)`), 通过 `localStorage` 键 `ag_cl_left_collapsed_v1` 持久化偏好; 收起后网格切换为单列全宽 (`.ag-cl-hub-grid.is-left-collapsed`), 并在右栏主楼状态行及新建 Issue/PR 视图头部最左侧按需显示「话题广场」展开胶囊 `.ag-cl-expand-left-btn` (`data-testid="ag-cl-expand-left-btn"`, `:active` `scale(0.92)`), 随时一键恢复左右双栏.
+- **左栏独立单一页面隐藏右上角原生会话侧边栏按钮**. 在 `src/renderer/insights-and-views.js` 与 `src/renderer/community-lounge.js` 的独立页隔离规则中同步隐藏 `[data-testid="toggle-aux-sidebar"]`、`[data-testid="toggle-overview-panel"]`、`[data-testid="open-editor-empty"]` 与 `[data-testid="titlebar-more-actions"]`, 完整保留系统窗口控制三键 `[data-testid="custom-window-controls"]` 并校准 `ag-standalone-titlebar-mask` 右边界无缝衔接; 切回普通会话后立即恢复原状. 同步新增 21 语种词条与 `tests/meter-community-collapse-scrollbottom-and-auxhide.test.js` 回归测试.
 
 ### 致谢
 
@@ -21,26 +22,39 @@
 
 </details>
 
-<details id="v1114-en">
+<details id="v1115-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.14_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.14_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.14_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.14.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.15_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.15_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.15_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.15.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Compacted Topbar Tri-State Theme Switch Capsule to `56x21px` Inside the 256px Sidebar Boundary**. Updated `src/renderer/theme-tri-switch.js` geometry constants to `TRACK_W=296`, `TRACK_H=112`, `THUMB_W=88`, `THUMB_H=96`, `TRAVEL_PX=192`, `CANVAS_CSS=68`, and `ZOOM=0.19`, reducing the rendered pill from `82x26px` to `56x21px` (31.7% narrower). Adjusted `.stop-hints` padding to `0 4px`, hint icons to `38px`, and `.anchor` inset to `top: 8px; left: 8px` so the three thumb centers (`52 / 148 / 244`) align concentrically with the three hint cells while keeping moon, monitor, and sun dot-matrix particles unclipped inside the `68px` canvas.
-- **Aligned Host Topbar Margin and Added Boundary Regression Coverage**. Set `menuBarThemeSwitch.host.style.marginLeft = '0px'` in `ensureMenuBarThemeSwitch()` (`src/renderer/main.js`) to reuse the native `4px` flex gap after the search button (`right = 182px`), positioning `#ag-theme-tri-switch-host` at `left = 186px`, `right = 242px` — 14px inside the `256px` left sidebar divider and 6px inside the `248px` sidebar button edge without encroaching on the main chat pane. Added `tests/meter-theme-tri-switch-compact-bounds.test.js` covering geometry symmetry, dot-matrix bounds, and headless Chromium layout/click/drag checks.
+- **Community Hub Floating Jump-to-Bottom Pill and Instant Long-Thread Scroll**. Wrapped the Community Hub thread scroll viewport (`src/renderer/community-lounge.js`) in `.ag-cl-detail-scroll-wrap` and mounted a centered floating pill `.ag-cl-jump-bottom-pill` (`data-testid="ag-cl-jump-bottom-btn"`) with a pure line-art SVG icon, tactile `:active` `scale(0.91)` press feedback, and full 21-locale labels. The pill fades in when scrolled more than `64px` above the bottom, hides automatically at `<= 64px`, pre-jumps ultra-long threads (`> 3200px`) before smooth scrolling, adds a compact helper button in the stream header (`data-testid="ag-cl-stream-jump-bottom"`), and reuses jump-to-bottom inside the detached floating card.
+- **Collapsible Left Topic & PR Channel Sidebar for Full-Width Chat Mode**. Added `.ag-cl-collapse-left-btn` (`data-testid="ag-cl-collapse-left-btn"`, `:active` `scale(0.89)`) in the left pane header with `localStorage` persistence (`ag_cl_left_collapsed_v1`). Collapsing expands the right discussion, diff, and composer area to full single-column width (`.ag-cl-hub-grid.is-left-collapsed`) and surfaces a compact `.ag-cl-expand-left-btn` pill (`data-testid="ag-cl-expand-left-btn"`, `:active` `scale(0.92)`) with live thread count at the top-left of the thread card and new Issue/PR drawers.
+- **Hide Top-Right Native Session Sidebar Toggle on Standalone Pages**. Updated standalone fullpage isolation CSS in `src/renderer/insights-and-views.js` and `src/renderer/community-lounge.js` to hide `[data-testid="toggle-aux-sidebar"]`, `[data-testid="toggle-overview-panel"]`, `[data-testid="open-editor-empty"]`, and `[data-testid="titlebar-more-actions"]` when `html[data-om-fullpage-active="true"]` is active, keeping `[data-testid="custom-window-controls"]` visible and cleanly aligned with `ag-standalone-titlebar-mask`, and restoring immediately on returning to chat. Added all 21 locale entries and `tests/meter-community-collapse-scrollbottom-and-auxhide.test.js`.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.15 - 2026-12-24
+
+### 简体中文
+- 社区讨论右侧讨论串新增底部居中悬浮胶囊 `.ag-cl-jump-bottom-pill` (`data-testid="ag-cl-jump-bottom-btn"`), 楼层头部配套紧凑到底部按钮 (`data-testid="ag-cl-stream-jump-bottom"`) 并复用至悬浮小卡模式, 支持 `> 64px` 显隐、`> 3200px` 长楼层瞬达平滑滚底、纯线条 SVG、`:active` 物理按压缩放与 21 语种完整对齐.
+- 社区讨论左栏头部新增收起按钮 `.ag-cl-collapse-left-btn` (`data-testid="ag-cl-collapse-left-btn"`), 收起后通过 `.ag-cl-hub-grid.is-left-collapsed` 撑满右侧全宽聊天讨论区并持久化至 `ag_cl_left_collapsed_v1`, 右栏主楼与新建页头部按需展示「话题广场」一键展开胶囊 `.ag-cl-expand-left-btn`.
+- 在 `src/renderer/insights-and-views.js` 与 `src/renderer/community-lounge.js` 的独立页隔离规则中隐藏 `[data-testid="toggle-aux-sidebar"]` 等原生顶栏残留按钮并校准 `ag-standalone-titlebar-mask` 右边界, 完整保留系统窗口控制三键, 退出独立页后立即恢复原状, 并新增 `tests/meter-community-collapse-scrollbottom-and-auxhide.test.js` 回归校验.
+
+### English
+- Added the centered floating jump-to-bottom pill (`.ag-cl-jump-bottom-pill`), stream-header compact button (`data-testid="ag-cl-stream-jump-bottom"`), and floating-card jump-to-bottom support in Community Hub with `> 64px` visibility threshold, `> 3200px` fast-forward smooth scroll, pure line-art SVG icons, tactile `:active` scale feedback, and 21-locale translations.
+- Added left topic/PR channel sidebar collapse/expand controls (`.ag-cl-collapse-left-btn` and `.ag-cl-expand-left-btn`) with `ag_cl_left_collapsed_v1` persistence so the right discussion and composer pane expands to full width when collapsed.
+- Hid `[data-testid="toggle-aux-sidebar"]` and adjacent native session titlebar actions on standalone fullpages while preserving `[data-testid="custom-window-controls"]` and clean `ag-standalone-titlebar-mask` alignment, with full regression coverage in `tests/meter-community-collapse-scrollbottom-and-auxhide.test.js`.
 
 ## v1.1.14 - 2026-12-24
 

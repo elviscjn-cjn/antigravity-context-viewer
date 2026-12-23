@@ -3389,6 +3389,15 @@
       visibility: hidden !important;
       pointer-events: none !important;
     }
+    /* 独立页面激活时彻底隐藏右上角原生会话侧边栏、概览面板、打开编辑器与更多操作按钮，保留系统窗口三键 */
+    html[data-om-fullpage-active="true"] [data-testid="toggle-aux-sidebar"],
+    html[data-om-fullpage-active="true"] [data-testid="toggle-overview-panel"],
+    html[data-om-fullpage-active="true"] [data-testid="open-editor-empty"],
+    html[data-om-fullpage-active="true"] [data-testid="titlebar-more-actions"] {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
     /* 独立页原生顶栏遮罩带：仅覆写中间旧会话顶栏，保留左上全局按钮与右上窗口控制按钮，保持原生可拖拽 */
     #${STANDALONE_TITLEBAR_MASK_ID} {
       position: fixed !important;
@@ -6286,6 +6295,8 @@
       if (node.id === STANDALONE_TITLEBAR_MASK_ID) return true;
       return Boolean(node.closest(
         '[class*="@container/titlebar"], [data-testid="pane-titlebar-toolbar"], '
+        + '[data-testid="toggle-aux-sidebar"], [data-testid="toggle-overview-panel"], '
+        + '[data-testid="open-editor-empty"], [data-testid="titlebar-more-actions"], '
         + '[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], '
         + '[data-testid*="window-control"], [class*="window-controls"], '
         + '#ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-topbar-ws-controls, #ag-om-session-tabs'
@@ -6405,7 +6416,10 @@
         const topBtns = Array.from(doc.querySelectorAll('button, [role="button"]') || []);
         for (const btn of topBtns) {
           if (!btn || btn.hidden || btn.style?.display === 'none') continue;
-          if (btn.closest?.('[data-testid="pane-titlebar-toolbar"], [class*="@container/titlebar"]')) continue;
+          if (btn.closest?.('[data-testid="pane-titlebar-toolbar"], [class*="@container/titlebar"], [data-testid="toggle-aux-sidebar"], [data-testid="toggle-overview-panel"], [data-testid="open-editor-empty"], [data-testid="titlebar-more-actions"]')) continue;
+          try {
+            if (typeof win?.getComputedStyle === 'function' && win.getComputedStyle(btn)?.display === 'none') continue;
+          } catch { }
           const r = safeRect(btn);
           if (!r || r.width <= 0 || r.height <= 0) continue;
           if (r.top > 12 || r.bottom > titleBarBottom + 8) continue;

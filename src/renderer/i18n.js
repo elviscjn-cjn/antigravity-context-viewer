@@ -6743,6 +6743,11 @@ const PANEL_I18N = {
   "communityLounge.seedMsg08": { 'zh-CN': "v1.1.2 的 340px 精简右栏加一键切完整面板很顺手，日常盯上下文占比，遇到 429 异常再切完整面板深查明细。", 'zh-TW': "v1.1.2 的 340px 精簡右欄加一鍵切完整面板很順手，日常盯上下文占比，遇到 429 異常再切完整面板深查明細。", en: "The v1.1.2 340px compact right pane with instant full-panel toggle works great: track context live and expand only for 429 traces." },
   "communityLounge.seedMsg09": { 'zh-CN': "1.6T 光模块与 CPO 共封装放量后，集群互联瓶颈逐步缓解，长上下文窗口的首字延迟和推理成本都在继续下探。", 'zh-TW': "1.6T 光模組與 CPO 共封裝放量後，叢集互聯瓶頸逐步緩解，長上下文視窗的首字延遲與推理成本都在繼續下探。", en: "As 1.6T optics and CPO scale up, interconnect bottlenecks ease and long-context TTFT and inference cost keep dropping." },
   "communityLounge.seedMsg10": { 'zh-CN': "今年很认可的趋势是 AI 工具回归本地实时可观测性，能看清每轮 Token 去向与耗时分布，比盲调参数高效太多。", 'zh-TW': "今年很認可的趨勢是 AI 工具回歸本機即時可觀測性，能看清每輪 Token 去向與耗時分布，比盲調參數高效太多。", en: "Best trend this year is local real-time observability in AI dev tools: seeing token flow and latency per turn beats guesswork." },
+  "communityLounge.jumpToBottom": { 'zh-CN': "回到底部", 'zh-TW': "回到底部", en: "Jump to bottom" },
+  "communityLounge.jumpToBottomTitle": { 'zh-CN': "一键回到底部最新楼层", 'zh-TW': "一鍵回到底部最新樓層", en: "Jump to the latest reply at the bottom" },
+  "communityLounge.collapseTopicList": { 'zh-CN': "收起话题列表", 'zh-TW': "收起話題列表", en: "Collapse topic list" },
+  "communityLounge.expandTopicList": { 'zh-CN': "展开话题列表", 'zh-TW': "展開話題列表", en: "Expand topic list" },
+  "communityLounge.topicsShort": { 'zh-CN': "话题广场", 'zh-TW': "話題廣場", en: "Topics" },
   // === END COMMUNITY_LOUNGE_I18N ===
 };
 

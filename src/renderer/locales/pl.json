@@ -7735,5 +7735,10 @@
   "visualExplain.err.managed_venv_untrusted": "Katalog zarządzanego venv zawiera niezaufane pliki lub dowiązania; zapis przerwano ze względów bezpieczeństwa",
   "visualExplain.err.install_in_progress": "Instalacja bibliotek wykresów jest już w toku; poczekaj na jej zakończenie",
   "visualExplain.err.install_failed": "Proces instalacji pakietów zakończył się błędem",
-  "visualExplain.err.detailPrefix": "Szczegóły: {detail}"
+  "visualExplain.err.detailPrefix": "Szczegóły: {detail}",
+  "communityLounge.jumpToBottom": "Na sam dół",
+  "communityLounge.jumpToBottomTitle": "Przejdź do najnowszej odpowiedzi na dole",
+  "communityLounge.collapseTopicList": "Zwiń listę tematów",
+  "communityLounge.expandTopicList": "Rozwiń listę tematów",
+  "communityLounge.topicsShort": "Tematy"
 }

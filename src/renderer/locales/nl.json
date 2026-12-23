@@ -7735,5 +7735,10 @@
   "visualExplain.err.managed_venv_untrusted": "De beheerde venv-map bevat niet-vertrouwde bestanden of koppelingen; schrijven afgebroken voor veiligheid",
   "visualExplain.err.install_in_progress": "Er wordt al een installatie van grafiekbibliotheken uitgevoerd; wacht tot deze is voltooid",
   "visualExplain.err.install_failed": "Pakketinstallatie is met een fout afgesloten",
-  "visualExplain.err.detailPrefix": "Details: {detail}"
+  "visualExplain.err.detailPrefix": "Details: {detail}",
+  "communityLounge.jumpToBottom": "Naar beneden",
+  "communityLounge.jumpToBottomTitle": "Spring naar het nieuwste antwoord onderaan",
+  "communityLounge.collapseTopicList": "Onderwerpenlijst inklappen",
+  "communityLounge.expandTopicList": "Onderwerpenlijst uitklappen",
+  "communityLounge.topicsShort": "Onderwerpen"
 }

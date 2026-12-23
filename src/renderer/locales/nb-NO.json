@@ -7735,5 +7735,10 @@
   "visualExplain.err.managed_venv_untrusted": "Mappen for administrert venv inneholder ikke-klarerte filer eller lenker; skriving avbrutt av sikkerhetshensyn",
   "visualExplain.err.install_in_progress": "En installasjon av diagram-biblioteker pågår allerede; vent til den er ferdig",
   "visualExplain.err.install_failed": "Pakkeinstallasjonen avsluttet med en feil",
-  "visualExplain.err.detailPrefix": "Detaljer: {detail}"
+  "visualExplain.err.detailPrefix": "Detaljer: {detail}",
+  "communityLounge.jumpToBottom": "Hopp til bunnen",
+  "communityLounge.jumpToBottomTitle": "Hopp til det nyeste svaret nederst",
+  "communityLounge.collapseTopicList": "Skjul emneliste",
+  "communityLounge.expandTopicList": "Vis emneliste",
+  "communityLounge.topicsShort": "Emner"
 }

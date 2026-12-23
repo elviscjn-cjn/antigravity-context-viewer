@@ -7735,5 +7735,10 @@
   "visualExplain.err.managed_venv_untrusted": "管理仮想環境ディレクトリに未管理ファイルまたはリンク異常があるため、安全のため中止しました",
   "visualExplain.err.install_in_progress": "描画ライブラリのインストールが既に進行中です。完了してから再試行してください",
   "visualExplain.err.install_failed": "パッケージのインストール処理がエラーで終了しました",
-  "visualExplain.err.detailPrefix": "詳細：{detail}"
+  "visualExplain.err.detailPrefix": "詳細：{detail}",
+  "communityLounge.jumpToBottom": "最下部へ移動",
+  "communityLounge.jumpToBottomTitle": "一番下の最新返信へ移動",
+  "communityLounge.collapseTopicList": "トピック一覧を折りたたむ",
+  "communityLounge.expandTopicList": "トピック一覧を展開",
+  "communityLounge.topicsShort": "トピック広場"
 }

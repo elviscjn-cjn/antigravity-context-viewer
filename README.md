@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.14 (2026-12-24)</b> · Compacts the topbar tri-state theme switch capsule from 82x26px to 56x21px (0px host margin, 0.0px concentric three-stop alignment) so it stays neatly inside the 256px left sidebar boundary without crossing into the chat pane · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.15 (2026-12-24)</b> · Adds a floating jump-to-bottom pill and collapsible topic/PR channel sidebar for full-width Community Hub chats (all 21 locales, pure line-art SVG, tactile press feedback) and hides the native top-right session sidebar button on standalone pages while keeping window controls intact · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

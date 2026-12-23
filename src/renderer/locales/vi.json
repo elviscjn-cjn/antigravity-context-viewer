@@ -7735,5 +7735,10 @@
   "visualExplain.err.managed_venv_untrusted": "Thư mục venv được quản lý chứa tệp hoặc liên kết không tin cậy; đã hủy ghi để bảo đảm an toàn",
   "visualExplain.err.install_in_progress": "Quá trình cài đặt thư viện biểu đồ đang diễn ra; vui lòng đợi hoàn tất",
   "visualExplain.err.install_failed": "Tiến trình cài đặt gói kết thúc với lỗi",
-  "visualExplain.err.detailPrefix": "Chi tiết: {detail}"
+  "visualExplain.err.detailPrefix": "Chi tiết: {detail}",
+  "communityLounge.jumpToBottom": "Xuống cuối",
+  "communityLounge.jumpToBottomTitle": "Chuyển nhanh xuống phản hồi mới nhất ở cuối",
+  "communityLounge.collapseTopicList": "Thu gọn danh sách chủ đề",
+  "communityLounge.expandTopicList": "Mở rộng danh sách chủ đề",
+  "communityLounge.topicsShort": "Chủ đề"
 }

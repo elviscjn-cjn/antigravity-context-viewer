@@ -7735,5 +7735,10 @@
   "visualExplain.err.managed_venv_untrusted": "Yönetilen venv dizini güvenilmeyen dosyalar veya bağlantılar içeriyor; işlem güvenlik nedeniyle durduruldu",
   "visualExplain.err.install_in_progress": "Grafik kütüphanesi kurulumu zaten devam ediyor; lütfen tamamlanmasını bekleyin",
   "visualExplain.err.install_failed": "Paket kurulum işlemi hatayla sonlandı",
-  "visualExplain.err.detailPrefix": "Ayrıntılar: {detail}"
+  "visualExplain.err.detailPrefix": "Ayrıntılar: {detail}",
+  "communityLounge.jumpToBottom": "En alta git",
+  "communityLounge.jumpToBottomTitle": "En alttaki en son yanıta atla",
+  "communityLounge.collapseTopicList": "Konu listesini daralt",
+  "communityLounge.expandTopicList": "Konu listesini genişlet",
+  "communityLounge.topicsShort": "Konular"
 }
