@@ -1802,6 +1802,7 @@
       pendingThemeCanvasRaf: 0,
       pendingThemeCanvasPayload: null,
       lastVisibleThemeDrawAt: 0,
+      hasPendingDeferredMounts: false,
       protoLiveDataBaseCache: { key: '', base: null },
       protoLiveDataIpcCache: { seq: -1, ipcLatencyMs: 2.0, frameMs: 3.2, ipcSamples: [] },
       themePerfStats: {
@@ -5704,7 +5705,7 @@
           st.cardViews[id] || '',
           typeof st.dimFocus[id] === 'string' ? st.dimFocus[id] : '',
           id === 'context-inspector' ? st.ctxDrillPath.join('/') : '',
-          st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang()
+          st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, st.dataRev, getLang()
         ].join('|');
         const protoGeomKey = `${Math.round(w)}|${Math.round(h)}`;
         const protoKey = `${protoDataKey}|${protoGeomKey}`;
@@ -12483,7 +12484,7 @@
           }
           elCard._fspDeferredPaint = true;
           deferredOffscreenEntries.push({ id, box, elCard });
-        } else if (!isLightResize || !elCard._fspKey) {
+        } else if (!isLightResize || !elCard._fspKey || elCard._fspDeferredPaint) {
           elCard._fspDeferredPaint = false;
           elCard._fspLastMode = box.mode;
           paintCard(id, box);
@@ -12495,12 +12496,17 @@
           paintedPrimaryCount += 1;
         }
       }
+      st.hasPendingDeferredMounts = deferredOffscreenEntries.length > 0;
       if (deferredOffscreenEntries.length > 0 && typeof requestAnimationFrame === 'function') {
         const expectedLayoutSeq = st.layoutSeq;
         let nextDeferredIdx = 0;
         const pumpDeferredSlice = () => {
           st.deferredOffscreenRafId = 0;
           if (st.disposed || !st.mounted || st.layoutSeq !== expectedLayoutSeq) return;
+          if (!isFspRootVisibleNow()) {
+            st.hasPendingDeferredMounts = true;
+            return;
+          }
           const sliceT0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
           let mountedInSlice = 0;
           while (nextDeferredIdx < deferredOffscreenEntries.length) {
@@ -12522,6 +12528,7 @@
           if (nextDeferredIdx < deferredOffscreenEntries.length) {
             st.deferredOffscreenRafId = requestAnimationFrame(pumpDeferredSlice);
           } else {
+            st.hasPendingDeferredMounts = false;
             scheduleDraw();
           }
         };
@@ -15843,7 +15850,7 @@
         && typeof requestAnimationFrame === 'function'
         && (
           st.pendingThemeCanvasRaf
-          || (st.lastVisibleThemeDrawAt > 0 && (nowThemeTs - st.lastVisibleThemeDrawAt) < 32)
+          || (st.lastVisibleThemeDrawAt > 0 && (nowThemeTs - st.lastVisibleThemeDrawAt) < 140)
         )
       );
 
@@ -15864,6 +15871,10 @@
 
       const executeCanvasRepaint = (payload) => {
         if (!payload || st.disposed || !st.mounted || payload.mySeq !== st.themeRefreshSeq) return;
+        if (!isFspRootVisibleNow()) {
+          st.dirtyThemePending = true;
+          return;
+        }
         const { visibleIds, offscreenIds } = payload.visibleIds
           ? payload
           : resolveVisibleSplit(payload.prefetchedVisibleIds);
@@ -16101,6 +16112,36 @@
         try { fn(); } catch { }
       }
       st.mounted = false;
+      st.hasPendingDeferredMounts = false;
+    }
+
+    function resumeVisible(opts = {}) {
+      if (!st.mounted || st.disposed || !isFspRootVisibleNow()) return false;
+      let didWork = false;
+      const root = qs('#fsp-root');
+      const grid = qs('#fsp-grid');
+      const panelEl = getPanelEl();
+      const measuredW = Math.round(
+        (grid && grid.clientWidth)
+        || (root && root.clientWidth)
+        || (panelEl && panelEl.clientWidth)
+        || 0
+      );
+      const widthDrifted = measuredW > 0 && st.lastLayoutWidth != null && Math.abs(measuredW - st.lastLayoutWidth) > 2;
+      const hasDeferredCards = Boolean(
+        st.hasPendingDeferredMounts
+        || Object.values(st.cardEls).some((elCard) => elCard && elCard.style.display !== 'none' && elCard._fspDeferredPaint)
+      );
+      if (widthDrifted || hasDeferredCards) {
+        st.hasPendingDeferredMounts = false;
+        layout(false, false, opts && opts.deferOffscreen ? { deferOffscreen: true } : null);
+        didWork = true;
+      }
+      if (st.dirtyThemePending || opts?.themeDirty) {
+        refreshThemeOnly({ force: true, sync: true });
+        didWork = true;
+      }
+      return didWork;
     }
 
     return {
@@ -16110,6 +16151,8 @@
       scheduleLightLayout,
       refreshI18nAndTheme,
       refreshThemeOnly,
+      resumeVisible,
+      isThemeDirty: () => Boolean(st.dirtyThemePending),
       captureVisibleCardIds,
       ensureCardMounted: (id) => hydrateLazyCard(id),
       getLastThemeRefreshSig: () => st.lastThemeRefreshSig,
@@ -18331,6 +18374,8 @@
     function resizeOnly01(wArg, hArg) {
       const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1040);
       const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+      st.opts.width = nextW;
+      st.opts.height = nextH;
       const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf01(nextW, nextH));
       if (st.m && st.tier === nextTier && nextTier !== 'XS' && nextTier !== 'XL' && cardEl.firstChild) {
         st.w = nextW;
@@ -18338,8 +18383,6 @@
         redrawAllCanvases01();
         return;
       }
-      st.opts.width = nextW;
-      st.opts.height = nextH;
       render();
     }
 
@@ -19088,7 +19131,7 @@
       const costTitle = t('fsp.c02.axisCost');
       const durTitle = t('fsp.c02.axisDur');
       const hmRef = st.opts.hostMatchedReqNums;
-      const pulseCacheKey = `${W}|${H}|${st.filter}|${st.range ? `${st.range.a}-${st.range.b}` : ''}|${st.sel ?? ''}|${st.hov}|${st.brush && st.brush.moved ? `${Math.round(st.brush.xa)}:${Math.round(st.brush.xb)}` : ''}|${costTitle}|${durTitle}|${n}`;
+      const pulseCacheKey = `${W}|${H}|${st.filter}|${st.range ? `${st.range.a}-${st.range.b}` : ''}|${st.sel ?? ''}|${st.hov}|${st.brush && st.brush.moved ? `${Math.round(st.brush.xa)}:${Math.round(st.brush.xb)}` : ''}|${costTitle}|${durTitle}|${st.opts.lang || ''}|${hmRef ? hmRef.size : -1}|${n}`;
       let PGeo = st._pulseGeomCache;
       const hitPulseCache = Boolean(
         PGeo
@@ -19704,6 +19747,8 @@
       resize(wArg, hArg) {
         const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1060);
         const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+        st.opts.width = nextW;
+        st.opts.height = nextH;
         const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf02(nextW, nextH));
         if (
           st.tier === nextTier
@@ -19716,8 +19761,6 @@
           drawPulse();
           return;
         }
-        st.opts.width = nextW;
-        st.opts.height = nextH;
         render();
       },
       tickLive(pulse) {
@@ -19893,8 +19936,13 @@
       const thr = THR();
       const mode = singleDim ? 'auto' : st.yAxis;
       if (!n) return { mode, full: !singleDim, singleDim: Boolean(singleDim), yMin: 0, yMax: lim, dataMin: 0, dataMax: 0 };
-      const dMax = Math.max(...vals);
-      const dMin = Math.min(...vals);
+      let dMax = -Infinity;
+      let dMin = Infinity;
+      for (let i = 0; i < n; i++) {
+        const v = vals[i];
+        if (v > dMax) dMax = v;
+        if (v < dMin) dMin = v;
+      }
       if (!singleDim && (mode === 'full' || dMax >= thr * 0.85)) {
         return { mode, full: true, singleDim: false, yMin: 0, yMax: lim, dataMin: dMin, dataMax: dMax };
       }
@@ -20168,7 +20216,7 @@
       const curMode = modeOf(st.tier);
       const singleDimKey = st.cat && curMode === 'layer' ? st.cat : null;
       const hmRef03 = st.opts.hostMatchedReqNums;
-      const trendCacheKey = `${W}|${H}|${st.tier}|${curMode}|${st.yAxis}|${singleDimKey || ''}|${st.range ? `${st.range.a}-${st.range.b}` : ''}|${st.sel ?? ''}|${st.hov}|${n}|${st.opts.lang || ''}`;
+      const trendCacheKey = `${W}|${H}|${st.tier}|${curMode}|${st.yAxis}|${singleDimKey || ''}|${st.range ? `${st.range.a}-${st.range.b}` : ''}|${st.sel ?? ''}|${st.hov}|${hmRef03 ? hmRef03.size : -1}|${n}|${st.opts.lang || ''}`;
       const cachedTGeo = st._trendGeomCache;
       const hitTrendCache = Boolean(
         cachedTGeo
@@ -20912,6 +20960,8 @@
       resize(wArg, hArg) {
         const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1060);
         const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+        st.opts.width = nextW;
+        st.opts.height = nextH;
         const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf03(nextW, nextH));
         if (st.tier === nextTier && nextTier !== 'XS' && cardEl.querySelector('canvas[data-tr]')) {
           st.w = nextW;
@@ -20919,8 +20969,6 @@
           drawTrend();
           return;
         }
-        st.opts.width = nextW;
-        st.opts.height = nextH;
         render();
       },
       tickLive(pulse) {
@@ -22920,7 +22968,12 @@
         x.beginPath(); x.arc(fx, fy, 1.6, 0, Math.PI * 2); x.fill();
         x.restore();
       },
-      resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
+      resize(w, h) {
+        inst.w = Math.max(260, round(w));
+        inst.h = Math.max(40, round(h));
+        if (inst.opts) { inst.opts.width = inst.w; inst.opts.height = inst.h; inst.opts.w = inst.w; inst.opts.h = inst.h; }
+        render();
+      },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
       redrawTheme(th, sharedCss) {
         if (inst.destroyed) return;
@@ -24514,7 +24567,12 @@
           x.restore();
         }
       },
-      resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(true); },
+      resize(w, h) {
+        inst.w = Math.max(260, round(w));
+        inst.h = Math.max(40, round(h));
+        if (inst.opts) { inst.opts.width = inst.w; inst.opts.height = inst.h; inst.opts.w = inst.w; inst.opts.h = inst.h; }
+        render(true);
+      },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(true); },
       redrawTheme(th, sharedCss) {
         if (inst.destroyed) return;
@@ -25224,7 +25282,8 @@
       const mid = Math.floor(W * 0.46), rx0 = mid + 8, rW = Math.max(24, W - rx0 - 6);
       const topY = 8, botY = H - 14, plotH = Math.max(16, botY - topY);
       const axW = 28, sx0 = rx0 + axW, sW = Math.max(20, W - sx0 - 6);
-      const spKey = `${inst.st.zoom ? 1 : 0}|${f ? `${f.k}:${f.a ?? ''}:${f.b ?? ''}:${f.v ?? ''}:${f.idx ?? ''}` : ''}|${W}|${H}`;
+      const fIdsSig = f && Array.isArray(f.ids) ? `${f.ids.length}:${f.ids[0] ?? ''}:${f.ids[f.ids.length - 1] ?? ''}` : '';
+      const spKey = `${inst.st.zoom ? 1 : 0}|${f ? `${f.k}:${f.a ?? ''}:${f.b ?? ''}:${f.v ?? ''}:${f.idx ?? ''}:${fIdsSig}` : ''}|${W}|${H}`;
       let spC = inst._spdistGeomCache;
       if (!spC || spC.D !== D || spC.key !== spKey) {
         const M = matchSet();
@@ -25870,7 +25929,12 @@
           x.restore();
         }
       },
-      resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
+      resize(w, h) {
+        inst.w = Math.max(260, round(w));
+        inst.h = Math.max(40, round(h));
+        if (inst.opts) { inst.opts.width = inst.w; inst.opts.height = inst.h; inst.opts.w = inst.w; inst.opts.h = inst.h; }
+        render();
+      },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
       redrawTheme(th, sharedCss) {
         if (inst.destroyed) return;
@@ -26719,7 +26783,12 @@
         ctx.beginPath(); ctx.arc(last.x, last.y, 2.2 + 1.5 * p, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       },
-      resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
+      resize(w, h) {
+        inst.w = Math.max(260, round(w));
+        inst.h = Math.max(40, round(h));
+        if (inst.opts) { inst.opts.width = inst.w; inst.opts.height = inst.h; inst.opts.w = inst.w; inst.opts.h = inst.h; }
+        render();
+      },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
       redrawTheme(th, sharedCss) {
         if (inst.destroyed) return;
@@ -29696,7 +29765,7 @@
       ctx.fill();
 
       const showLabels = (t === 'FS' || t === 'XL') && slotW >= 40;
-      const fmKey = `${rows}|${cols}|${Math.round(slotW)}|${showLabels ? 1 : 0}`;
+      const fmKey = `${t}|${rows}|${cols}|${Math.round(plotW)}|${showLabels ? 1 : 0}`;
       let fmC = state._fmCache;
       if (!fmC || fmC.D !== state.D || fmC.key !== fmKey) {
         const colEntries = new Array(cols);
@@ -30464,8 +30533,14 @@
         const lSlot = Math.max(28, midL - padX - 8), rSlot = Math.max(36, W - padX - midR - 8);
         const vis = pool.slice(0, Math.max(2, Math.floor((H - topHdr - padB) / 18)));
         const rowH = (H - topHdr - padB) / Math.max(1, vis.length);
-        const maxRev = Math.max(1.6, ...vis.map(c => c.reviewSec || 0.01));
-        const maxExe = Math.max(2, ...vis.map(c => c.execSec || 1.5));
+        let maxRev = 1.6;
+        let maxExe = 2;
+        for (let i = 0; i < vis.length; i++) {
+          const rv = vis[i].reviewSec || 0.01;
+          const ev = vis[i].execSec || 1.5;
+          if (rv > maxRev) maxRev = rv;
+          if (ev > maxExe) maxExe = ev;
+        }
         ctx.font = `450 9.5px ${SANS_FF}`; ctx.textBaseline = 'middle';
         ctx.fillStyle = pal.reviewText; ctx.textAlign = 'right'; ctx.fillText(__AG_TR__(null,"← 审查等待","← 审查等待","←"), midL - 6, 8);
         ctx.fillStyle = pal.exec; ctx.textAlign = 'left'; ctx.fillText(__AG_TR__(null,"实际执行 →","实际执行 →","→"), midR + 6, 8);

@@ -366,17 +366,23 @@ test('2. Architecture regression guards: single atomic theme commit, studio tab 
   assert.match(mainSrc, /let atomicCommitted = false;/, 'runMenuThemeSceneTransition must guard single atomic commit');
   assert.match(mainSrc, /const commitOnce = \(\) => \{/, 'runMenuThemeSceneTransition must route watchdog and normal commit through commitOnce');
 
-  // showPanel('context') recognizes mounted FullSessionPanel cache
+  // showPanel('context') recognizes mounted FullSessionPanel cache & defers theme/resume flush until AFTER panel is visible
   assert.match(mainSrc, /const hasPopulatedFsp = Boolean\(/, 'showPanel(context) must define hasPopulatedFsp check');
   assert.match(mainSrc, /fullSessionPanelCtrl\?\.getState\?\.\(\)\?\.mounted/, 'showPanel(context) must recognize mounted FSP controller for fast cache reuse');
+  assert.match(mainSrc, /function cancelDeferredContextReopenRender\(\)/, 'main.js must cancel both timeout and rAF reopen flushes');
+  assert.match(mainSrc, /render\(\{ skipSessionBody: activeContextTab === 'session' && !isContextSettingsView \}\)/, 'showPanel(context) must pass skipSessionBody to render() so deferredContextPanelRenderDirty does not bypass deferOffscreen/warm reuse');
+  assert.match(mainSrc, /const hasScheduledReopenFlush = deferredContextReopenRenderRaf != null \|\| deferredContextReopenRenderTimer != null;/, 'studio tab / compact overlay must not double-render over showPanel scheduled incremental flush');
+  assert.match(mainSrc, /fullSessionPanelCtrl\.resumeVisible\(/, 'showPanel(context) warm reuse must call resumeVisible() after panel unhides to flush hidden-period theme/geometry/deferred mounts');
 
   // switchSessionViewTab('studio') passes deferOffscreen + fromStudioTab
   assert.match(mainSrc, /showPanel\('context', \{ immediate: true, deferOffscreen: true, fromModeSwitch: true, fromStudioTab: true \}\)/, 'studio tab switch must enable progressive deferOffscreen mount');
 
-  // Shared liveData & norm cache + rapid-burst coalescing in FSP
+  // Shared liveData & norm cache + rapid-burst coalescing (140ms human cadence) + resumeVisible in FSP
   assert.match(fspSrc, /__fspNormCache:\s*Object\.create\(null\)/, 'buildProtoLiveData must attach shared __fspNormCache');
   assert.match(fspSrc, /st\.themePerfStats\.pureResizeHits \+= 1/, 'paintCard must route unchanged-data geometry changes to pure resize');
   assert.match(fspSrc, /st\.themePerfStats\.coalescedCanvasDraws \+= 1/, 'refreshThemeOnly must coalesce rapid burst Canvas redraws');
+  assert.match(fspSrc, /\(nowThemeTs - st\.lastVisibleThemeDrawAt\) < 140/, 'refreshThemeOnly burst window must cover 140ms human rapid-click cadence');
+  assert.match(fspSrc, /function resumeVisible\(opts = \{\}\)/, 'FSP controller must expose resumeVisible() for warm-reopen catch-up');
 
   // Deduplicated class toggles in colors.js
   assert.match(colorsSrc, /c\.classList\.contains\('th-light'\) !== effLight/, 'syncFspRootToneClassesFast must skip no-op classList toggles');
@@ -673,4 +679,235 @@ test('4. Real Chromium E2E (2,614 requests): progressive first-frame mount, shar
   assert.notEqual(res.lightSig['request-cost'], res.darkSig['request-cost'], 'Card 02 canvas pixels must reflect light palette after coalesced burst');
   assert.notEqual(res.lightSig['file-radar'], res.darkSig['file-radar'], 'Card 09 canvas pixels must reflect light palette after coalesced burst');
   assert.equal(res.darkRestoredSig['request-cost'], res.darkSig['request-cost'], 'Card 02 canvas must restore exact dark palette pixels when flipped back');
+});
+
+test('5. Real Chromium E2E (adversarial races): hidden-period theme sync, mid-mount hide/resume without 0x0 blank canvases, post-resize card interaction anti-snapback & 60ms human-cadence theme burst', { timeout: 90000 }, async (t) => {
+  const fixture = await launchFspBrowserFixture(t, { width: 1440, height: 860 });
+  if (!fixture) {
+    t.skip('No local Chrome/Edge executable found');
+    return;
+  }
+  const { cdp } = fixture;
+  const payload = buildHeavy2614Payload();
+
+  const res = await cdp.eval(`(async () => {
+    const hostWrap = document.getElementById('host-wrap');
+    const createRig = (idSuffix) => {
+      hostWrap.innerHTML = '';
+      hostWrap.style.width = '1440px';
+      const host = document.createElement('div');
+      host.id = 'ag-test-host-' + idSuffix;
+      host.setAttribute('data-theme', 'dark');
+      host.setAttribute('data-dock', 'page');
+      host.style.cssText = 'display:block;width:100%;min-height:100%;';
+      hostWrap.appendChild(host);
+      const shadow = host.attachShadow({ mode: 'open' });
+      const styleEl = document.createElement('style');
+      styleEl.textContent = window.__FSP_STYLES + '\\n:host,:host([data-dock="page"]){position:static!important;inset:auto!important;display:block!important;width:100%!important;height:auto!important;margin:0!important;}#panel{width:100%!important;max-width:none!important;height:auto!important;position:static!important;border:none!important;border-radius:0!important;box-shadow:none!important;}#fsp-root{width:100%;}';
+      shadow.appendChild(styleEl);
+      const panelEl = document.createElement('div');
+      panelEl.id = 'panel';
+      panelEl.setAttribute('data-dock', 'page');
+      panelEl.innerHTML = window.__FSP_HTML;
+      shadow.appendChild(panelEl);
+      const ctrl = window.__AGFullSessionPanel.createFullSessionPanelController({
+        getShadowRoot: () => shadow,
+        getHostEl: () => host,
+        getPanelEl: () => hostWrap,
+        t: (k, v) => (typeof t === 'function' ? t(k, v) : k),
+        getLang: () => 'zh-CN',
+        isLightTheme: () => host.getAttribute('data-theme') === 'light',
+        isRtl: () => false,
+        onTriggerRescan: () => {},
+        onPersistLayout: () => {}
+      });
+      return { host, shadow, panelEl, ctrl };
+    };
+
+    const sampleSig = (shadow, cardId, canvasSel = 'canvas') => {
+      const cv = shadow.querySelector('[data-fsp-id="' + cardId + '"] ' + canvasSel);
+      if (!cv || !cv.width || !cv.height) return 'empty';
+      const data = cv.getContext('2d').getImageData(0, 0, Math.min(cv.width, 200), Math.min(cv.height, 80)).data;
+      let h = 2166136261;
+      for (let i = 0; i < data.length; i += 4) {
+        h ^= data[i] + (data[i + 1] << 8) + (data[i + 2] << 16) + (data[i + 3] << 24);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h.toString(16);
+    };
+
+    // 5A & 5B & 5C & 5E on Rig 1
+    const rig1 = createRig('1');
+    rig1.ctrl.updateData(${JSON.stringify(payload)});
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const darkSig02 = sampleSig(rig1.shadow, 'request-cost');
+
+    // 5A: Hide #panel (simulating switching back to Chat), flip theme to LIGHT while hidden, then show #panel & resumeVisible()
+    rig1.panelEl.hidden = true;
+    rig1.host.setAttribute('data-theme', 'light');
+    document.body.classList.toggle('th-light', true);
+    const hiddenRefreshRet = rig1.ctrl.refreshThemeOnly({ isLight: true });
+    const dirtyWhileHidden = rig1.ctrl.isThemeDirty();
+    rig1.panelEl.hidden = false;
+    const resumed5A = rig1.ctrl.resumeVisible();
+    await new Promise(r => requestAnimationFrame(r));
+    const dirtyAfterResume5A = rig1.ctrl.isThemeDirty();
+    const rootLightAfter5A = rig1.shadow.getElementById('fsp-root').classList.contains('th-light');
+    const lightSig02After5A = sampleSig(rig1.shadow, 'request-cost');
+
+    // 5B: Rapid burst flip -> immediate hide before rAF fires -> reopen & resumeVisible()
+    await new Promise(r => setTimeout(r, 170));
+    rig1.host.setAttribute('data-theme', 'dark');
+    document.body.classList.toggle('th-light', false);
+    rig1.ctrl.refreshThemeOnly({ isLight: false });
+    // Second flip within <140ms schedules pendingThemeCanvasRaf
+    rig1.host.setAttribute('data-theme', 'light');
+    document.body.classList.toggle('th-light', true);
+    rig1.ctrl.refreshThemeOnly({ isLight: true });
+    // Hide immediately before pendingThemeCanvasRaf runs
+    rig1.panelEl.hidden = true;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const dirtyAfterHiddenRaf5B = rig1.ctrl.isThemeDirty();
+    rig1.panelEl.hidden = false;
+    rig1.ctrl.resumeVisible();
+    await new Promise(r => requestAnimationFrame(r));
+    const rootLightAfter5B = rig1.shadow.getElementById('fsp-root').classList.contains('th-light');
+    const sigAfter5B = sampleSig(rig1.shadow, 'request-cost');
+
+    // 5C: Pure geometry resize (1440 -> 1340 within same tier) followed by interactive click inside Card 02 & Card 03 (internal render() must NOT snap back to stale 1440!)
+    await new Promise(r => setTimeout(r, 40));
+    const pureHitsBefore5C = rig1.ctrl.getThemePerfStats().pureResizeHits;
+    hostWrap.style.width = '1340px';
+    rig1.ctrl.layout(false);
+    await new Promise(r => requestAnimationFrame(r));
+    const pureHitsAfter5C = rig1.ctrl.getThemePerfStats().pureResizeHits;
+    const c02HostBeforeClick = Math.round(rig1.shadow.querySelector('[data-fsp-id="request-cost"]').getBoundingClientRect().width);
+    const c03HostBeforeClick = Math.round(rig1.shadow.querySelector('[data-fsp-id="trend-pulse"]').getBoundingClientRect().width);
+    const c02SigBeforeFilter = sampleSig(rig1.shadow, 'request-cost');
+    const c02FilterBtn = rig1.shadow.querySelector('[data-fsp-id="request-cost"] [data-f="err"], [data-fsp-id="request-cost"] [data-f="slow"], [data-fsp-id="request-cost"] button[data-f]:not([data-f="all"])');
+    if (c02FilterBtn) c02FilterBtn.click();
+    const c03AxisBtn = rig1.shadow.querySelector('[data-fsp-id="trend-pulse"] [data-y], [data-fsp-id="trend-pulse"] button[data-cat]');
+    if (c03AxisBtn) c03AxisBtn.click();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const c02SigAfterFilter = sampleSig(rig1.shadow, 'request-cost');
+    const c02CanvasCssWAfterClick = Math.round(rig1.shadow.querySelector('[data-fsp-id="request-cost"] canvas')?.getBoundingClientRect()?.width || 0);
+    const c03CanvasCssWAfterClick = Math.round(rig1.shadow.querySelector('[data-fsp-id="trend-pulse"] canvas')?.getBoundingClientRect()?.width || 0);
+    const c02CardInnerWAfterClick = Math.round(rig1.shadow.querySelector('[data-fsp-id="request-cost"] .card')?.getBoundingClientRect()?.width || 0);
+    const c03CardInnerWAfterClick = Math.round(rig1.shadow.querySelector('[data-fsp-id="trend-pulse"] .card')?.getBoundingClientRect()?.width || 0);
+    // Reset Card 02 filter back to all before 5E
+    const c02AllBtn = rig1.shadow.querySelector('[data-fsp-id="request-cost"] [data-f="all"]');
+    if (c02AllBtn) c02AllBtn.click();
+    await new Promise(r => requestAnimationFrame(r));
+
+    // 5E: Human-cadence 60ms rapid theme switching (6 flips) -> must coalesce under 140ms window and settle cleanly
+    hostWrap.style.width = '1440px';
+    rig1.ctrl.layout(false);
+    await new Promise(r => setTimeout(r, 170));
+    const coalescedBefore5E = rig1.ctrl.getThemePerfStats().coalescedCanvasDraws;
+    let isLightNow = true;
+    for (let i = 0; i < 6; i++) {
+      isLightNow = !isLightNow;
+      rig1.host.setAttribute('data-theme', isLightNow ? 'light' : 'dark');
+      document.body.classList.toggle('th-light', isLightNow);
+      rig1.ctrl.refreshThemeOnly({ isLight: isLightNow });
+      if (i < 5) await new Promise(r => setTimeout(r, 60));
+    }
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise(r => setTimeout(r, 40));
+    const coalescedDelta5E = rig1.ctrl.getThemePerfStats().coalescedCanvasDraws - coalescedBefore5E;
+    const rootFinalLight5E = rig1.shadow.getElementById('fsp-root').classList.contains('th-light');
+
+    // Post-burst interactive dimension click on Card 05 (token-breakdown) must invalidate _chartGeomCache cleanly
+    const c05SigBefore = sampleSig(rig1.shadow, 'token-breakdown', 'canvas[data-fsp-v="tokbars"]');
+    const c05DimBtn = rig1.shadow.querySelector('[data-fsp-id="token-breakdown"] [data-f^="tok:"], [data-fsp-id="token-breakdown"] tr[data-f^="tok:"]');
+    if (c05DimBtn) c05DimBtn.click();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const c05SigAfter = sampleSig(rig1.shadow, 'token-breakdown', 'canvas[data-fsp-v="tokbars"]');
+
+    rig1.ctrl.dispose();
+
+    // 5D: Cold deferOffscreen open -> immediate hide mid-progressive-mount -> resumeVisible must hydrate with non-zero canvases
+    const rig2 = createRig('2');
+    rig2.ctrl.updateData(${JSON.stringify(payload)}, { deferOffscreen: true });
+    const mountedSync5D = rig2.shadow.querySelectorAll('.fsp-card[data-fsp-proto="1"]').length;
+    rig2.panelEl.hidden = true;
+    await new Promise(r => setTimeout(r, 120));
+    const mountedWhileHidden5D = rig2.shadow.querySelectorAll('.fsp-card[data-fsp-proto="1"]').length;
+    rig2.panelEl.hidden = false;
+    rig2.ctrl.resumeVisible({ deferOffscreen: true });
+    await new Promise(r => setTimeout(r, 320));
+    const mountedAfterResume5D = rig2.shadow.querySelectorAll('.fsp-card[data-fsp-proto="1"]').length;
+    const zeroCanvasCards5D = Array.from(rig2.shadow.querySelectorAll('.fsp-card[data-fsp-proto="1"]'))
+      .filter((el) => el.style.display !== 'none')
+      .filter((el) => {
+        const cvs = Array.from(el.querySelectorAll('canvas'));
+        return cvs.length > 0 && cvs.some((cv) => cv.width === 0 || cv.height === 0);
+      })
+      .map((el) => el.getAttribute('data-fsp-id'));
+    rig2.ctrl.dispose();
+
+    return {
+      darkSig02,
+      hiddenRefreshRet,
+      dirtyWhileHidden,
+      resumed5A,
+      dirtyAfterResume5A,
+      rootLightAfter5A,
+      lightSig02After5A,
+      dirtyAfterHiddenRaf5B,
+      rootLightAfter5B,
+      sigAfter5B,
+      pureHitsDelta5C: pureHitsAfter5C - pureHitsBefore5C,
+      c02HostBeforeClick,
+      c03HostBeforeClick,
+      c02FilterClicked: Boolean(c02FilterBtn),
+      c02SigChangedAfterFilter: c02SigBeforeFilter !== c02SigAfterFilter,
+      c02CanvasCssWAfterClick,
+      c03CanvasCssWAfterClick,
+      c02CardInnerWAfterClick,
+      c03CardInnerWAfterClick,
+      coalescedDelta5E,
+      rootFinalLight5E,
+      c05DimClicked: Boolean(c05DimBtn),
+      c05SigChangedAfterDim: c05SigBefore !== c05SigAfter,
+      mountedSync5D,
+      mountedWhileHidden5D,
+      mountedAfterResume5D,
+      zeroCanvasCards5D
+    };
+  })()`);
+
+  // 5A assertions
+  assert.equal(res.hiddenRefreshRet, false, 'refreshThemeOnly while #panel hidden must return false and mark dirty');
+  assert.equal(res.dirtyWhileHidden, true, 'isThemeDirty() must be true after hidden-period theme flip');
+  assert.equal(res.resumed5A, true, 'resumeVisible() must perform theme catch-up after unhiding #panel');
+  assert.equal(res.dirtyAfterResume5A, false, 'isThemeDirty() must clear after resumeVisible()');
+  assert.equal(res.rootLightAfter5A, true, '#fsp-root must switch to th-light immediately on resumeVisible()');
+  assert.notEqual(res.lightSig02After5A, res.darkSig02, 'Card 02 canvas must repaint to light palette after hidden-period theme flip + resumeVisible()');
+
+  // 5B assertions
+  assert.equal(res.dirtyAfterHiddenRaf5B, true, 'pendingThemeCanvasRaf firing while hidden must mark dirtyThemePending=true rather than dropping update');
+  assert.equal(res.rootLightAfter5B, true, '#fsp-root must catch up to final light polarity after unhiding');
+  assert.equal(res.sigAfter5B, res.lightSig02After5A, 'Card 02 canvas must match light palette after burst-then-hide resume');
+
+  // 5C assertions
+  assert.ok(res.pureHitsDelta5C >= 5, `1440->1340 resize must hit pure resize path, got delta=${res.pureHitsDelta5C}`);
+  assert.ok(res.c02CanvasCssWAfterClick > 100 && res.c02CardInnerWAfterClick <= res.c02HostBeforeClick + 2, `Card 02 internal render() after pure resize must not snap back to stale 1440px width (host=${res.c02HostBeforeClick}, inner=${res.c02CardInnerWAfterClick}, cv=${res.c02CanvasCssWAfterClick})`);
+  assert.ok(res.c03CanvasCssWAfterClick > 100 && res.c03CardInnerWAfterClick <= res.c03HostBeforeClick + 2, `Card 03 internal render() after pure resize must not snap back to stale 1440px width (host=${res.c03HostBeforeClick}, inner=${res.c03CardInnerWAfterClick}, cv=${res.c03CanvasCssWAfterClick})`);
+
+  // 5D assertions
+  assert.equal(res.mountedSync5D, 3, `cold deferOffscreen open must mount 3 cards sync, got ${res.mountedSync5D}`);
+  assert.equal(res.mountedWhileHidden5D, 3, `hiding #panel must pause progressive rAF mounting instead of mounting into 0x0 hidden DOM, got ${res.mountedWhileHidden5D}`);
+  assert.ok(res.mountedAfterResume5D >= 7, `resumeVisible() must hydrate remaining visible cards cleanly, got ${res.mountedAfterResume5D}`);
+  assert.deepEqual(res.zeroCanvasCards5D, [], `resumed progressive cards must have 0 zero-sized blank canvases, got ${JSON.stringify(res.zeroCanvasCards5D)}`);
+
+  // 5E assertions (6 flips at 60ms cadence -> 1st sync, next 5 coalesced under 140ms window; 6 flips from light ends on light)
+  assert.ok(res.coalescedDelta5E >= 4, `60ms human-cadence rapid theme flips must coalesce >=4 redraws under 140ms burst window, got ${res.coalescedDelta5E}`);
+  assert.equal(res.rootFinalLight5E, true, 'final winning polarity must hold after 60ms human-cadence rapid theme burst');
+  if (res.c02FilterClicked) {
+    assert.equal(res.c02SigChangedAfterFilter, true, 'Card 02 filter click must invalidate _pulseGeomCache and update canvas pixels');
+  }
+  if (res.c05DimClicked) {
+    assert.equal(res.c05SigChangedAfterDim, true, 'Card 05 dimension click after rapid theme burst must invalidate _chartGeomCache and update canvas pixels');
+  }
 });
