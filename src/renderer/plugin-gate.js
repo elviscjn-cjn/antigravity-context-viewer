@@ -363,6 +363,80 @@
       return true;
     }
 
+    var HIGH_FREQ_PLUGIN_ROOT_IDS = {
+      'ag-context-meter': true,
+      'context-meter-root': true,
+      'ag-meter-root': true,
+      'ag-context-meter-panel': true,
+      'ag-community-lounge-page': true,
+      'ag-context-insights-page': true,
+      'ag-profile-home-page': true,
+      'ag-compact-right-pane-root': true,
+      'ag-context-meter-radial-host': true,
+      'ag-context-meter-modal-host': true,
+      'ag-ns-root': true
+    };
+
+    function isHighFreqPluginNode(node) {
+      if (!node) return false;
+      var cur = (node.nodeType === 1 || typeof node.getAttribute === 'function')
+        ? node
+        : (node.parentElement || node.parentNode || null);
+      var guard = 0;
+      while (cur && guard < 16) {
+        var id = typeof cur.id === 'string' ? cur.id : '';
+        if (id && (
+          HIGH_FREQ_PLUGIN_ROOT_IDS[id] === true ||
+          id.indexOf('ag-sidebar-account-') === 0 ||
+          id.indexOf('ag-sidebar-quota-') === 0 ||
+          id.indexOf('ag-cm-host-') === 0
+        )) {
+          return true;
+        }
+        if (typeof cur.getAttribute === 'function') {
+          try {
+            if (cur.getAttribute('data-ag-meter-ui') === 'true') return true;
+            if (cur.getAttribute('data-ag-plugin-i18n') === 'true') return true;
+            if (cur.getAttribute('data-ag-code-collapse-bar') === 'true') return true;
+            if (cur.getAttribute('data-ag-composer-glow') !== null) return true;
+            if (cur.getAttribute('data-ag-media-gallery') !== null) return true;
+            if (cur.getAttribute('data-ag-media-lightbox') !== null) return true;
+          } catch { }
+        }
+        cur = cur.parentElement || cur.parentNode || null;
+        guard += 1;
+      }
+      return false;
+    }
+
+    function isAllPluginHighFreqRecords(records) {
+      if (!Array.isArray(records) || records.length === 0) return false;
+      for (var i = 0; i < records.length; i++) {
+        var rec = records[i];
+        if (!rec) continue;
+        if (isHighFreqPluginNode(rec.target)) continue;
+        if (rec.type === 'childList') {
+          var added = rec.addedNodes || [];
+          var removed = rec.removedNodes || [];
+          var total = added.length + removed.length;
+          if (total > 0) {
+            var allOwn = true;
+            for (var a = 0; a < added.length; a++) {
+              if (!isHighFreqPluginNode(added[a])) { allOwn = false; break; }
+            }
+            if (allOwn) {
+              for (var r = 0; r < removed.length; r++) {
+                if (!isHighFreqPluginNode(removed[r])) { allOwn = false; break; }
+              }
+            }
+            if (allOwn) continue;
+          }
+        }
+        return false;
+      }
+      return true;
+    }
+
     function startObserving(target, observerOpts) {
       if (destroyed || !MutationObserverCtor) return false;
       var rootNode = target || null;
@@ -375,8 +449,9 @@
       observedConfig = (observerOpts && typeof observerOpts === 'object')
         ? observerOpts
         : { childList: true, subtree: true };
-      domObserver = new MutationObserverCtor(function () {
+      domObserver = new MutationObserverCtor(function (records) {
         if (destroyed) return;
+        if (isAllPluginHighFreqRecords(records)) return;
         if (isPageHiddenFn()) {
           pendingHiddenSync = true;
           skippedHiddenSyncs += 1;

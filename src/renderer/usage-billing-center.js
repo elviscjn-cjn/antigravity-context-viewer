@@ -973,7 +973,7 @@ function createUsageBillingCenter(deps) {
       c.pg.hover = i;
       if (immediate) paint(false);
       else schedulePaint();
-      hooks.hover?.(i, clientX, hostWidth);
+      hooks.hover?.(i, clientX, hostWidth, immediate);
     }
     c.onpointerenter = () => { cachedRect = null; };
     c.onpointermove = e => {
@@ -1272,7 +1272,132 @@ function createUsageBillingCenter(deps) {
     let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
     let activeQuotaLedger = null, activeAutoStart = null, activeIsLive = false, activeScope = '';
     let paints = [];
+    let lineChartPaints = { tools: null, messages: null };
+    let lastRenderedHtml = '', lastRenderSig = '', scrollRestoreRaf = 0;
     const prefOptimistic = new Map();
+
+    // 跨 Shadow DOM 采集外层滚动祖先与内部可滚动下拉容器快照，防止后台轮询重建 DOM 时 scrollTop 跳回顶部
+    function collectScrollAncestors() {
+      const list = [];
+      const seen = new Set();
+      let cur = host;
+      let hops = 0;
+      while (cur && hops < 24) {
+        if (!seen.has(cur) && cur.nodeType === 1) {
+          seen.add(cur);
+          const st = Number(cur.scrollTop || 0);
+          const sl = Number(cur.scrollLeft || 0);
+          const sh = Number(cur.scrollHeight || 0);
+          const ch = Number(cur.clientHeight || 0);
+          const sw = Number(cur.scrollWidth || 0);
+          const cw = Number(cur.clientWidth || 0);
+          if (st > 0 || sl > 0 || (sh > ch && ch > 0) || (sw > cw && cw > 0)) {
+            list.push(cur);
+          }
+        }
+        let next = cur.parentElement || null;
+        if (!next && typeof cur.getRootNode === 'function') {
+          const rn = cur.getRootNode();
+          if (rn && rn !== cur && rn.host) next = rn.host;
+        }
+        cur = next;
+        hops += 1;
+      }
+      return list;
+    }
+
+    function captureUbScrollSnapshot() {
+      const ancestors = [];
+      for (const el of collectScrollAncestors()) {
+        const scrollTop = Math.max(0, Number(el.scrollTop) || 0);
+        const scrollLeft = Math.max(0, Number(el.scrollLeft) || 0);
+        const sh = Number(el.scrollHeight || 0);
+        const ch = Number(el.clientHeight || 0);
+        const sw = Number(el.scrollWidth || 0);
+        const cw = Number(el.clientWidth || 0);
+        const prevMaxTop = sh > ch ? Math.max(0, sh - ch) : 0;
+        const prevMaxLeft = sw > cw ? Math.max(0, sw - cw) : 0;
+        if (scrollTop > 0 || scrollLeft > 0) {
+          ancestors.push({
+            el,
+            scrollTop,
+            scrollLeft,
+            prevMaxTop,
+            prevMaxLeft,
+            atBottom: prevMaxTop > 0 && (prevMaxTop - scrollTop) <= 4
+          });
+        }
+      }
+      const innerMenus = [];
+      if (root && typeof root.querySelectorAll === 'function') {
+        root.querySelectorAll('.dd[data-dd]').forEach(ddEl => {
+          const menuEl = ddEl.querySelector?.('.dd-menu');
+          if (!menuEl) return;
+          const st = Math.max(0, Number(menuEl.scrollTop) || 0);
+          const sl = Math.max(0, Number(menuEl.scrollLeft) || 0);
+          if (st > 0 || sl > 0) {
+            innerMenus.push({ key: ddEl.dataset.dd, scrollTop: st, scrollLeft: sl });
+          }
+        });
+      }
+      return { ancestors, innerMenus };
+    }
+
+    function applyUbScrollEntry(el, entry, onlyIfResetToZero = false) {
+      if (!el || !entry) return;
+      const sh = Number(el.scrollHeight || 0);
+      const ch = Number(el.clientHeight || 0);
+      const curMaxTop = sh > ch ? Math.max(0, sh - ch) : -1;
+      let targetTop = entry.scrollTop;
+      if (curMaxTop > 0) {
+        targetTop = (entry.atBottom && curMaxTop >= entry.prevMaxTop)
+          ? curMaxTop
+          : Math.min(entry.scrollTop, curMaxTop);
+      }
+      if (targetTop > 0) {
+        const curTop = Number(el.scrollTop || 0);
+        if (!onlyIfResetToZero || curTop === 0) {
+          if (curTop !== targetTop) {
+            try { el.scrollTop = targetTop; } catch { }
+          }
+        }
+      }
+      if (entry.scrollLeft > 0) {
+        const sw = Number(el.scrollWidth || 0);
+        const cw = Number(el.clientWidth || 0);
+        const curMaxLeft = sw > cw ? Math.max(0, sw - cw) : -1;
+        const targetLeft = curMaxLeft > 0 ? Math.min(entry.scrollLeft, curMaxLeft) : entry.scrollLeft;
+        const curLeft = Number(el.scrollLeft || 0);
+        if (!onlyIfResetToZero || curLeft === 0) {
+          if (curLeft !== targetLeft) {
+            try { el.scrollLeft = targetLeft; } catch { }
+          }
+        }
+      }
+    }
+
+    function restoreUbScrollSnapshot(snap) {
+      if (!snap || (!snap.ancestors.length && !snap.innerMenus.length)) return;
+      for (const entry of snap.ancestors) {
+        applyUbScrollEntry(entry.el, entry, false);
+      }
+      for (const item of snap.innerMenus) {
+        const menuEl = root.querySelector?.(`.dd[data-dd="${item.key}"] .dd-menu`);
+        if (menuEl) applyUbScrollEntry(menuEl, item, false);
+      }
+      rafCancel(scrollRestoreRaf);
+      scrollRestoreRaf = rafSchedule(() => {
+        scrollRestoreRaf = 0;
+        if (disposed) return;
+        for (const entry of snap.ancestors) {
+          applyUbScrollEntry(entry.el, entry, true);
+        }
+        for (const item of snap.innerMenus) {
+          const menuEl = root.querySelector?.(`.dd[data-dd="${item.key}"] .dd-menu`);
+          if (menuEl) applyUbScrollEntry(menuEl, item, true);
+        }
+      });
+    }
     const inFlightPrefs = new Set();
     let prefSeq = 0;
     let lastPrefToggleAtMs = 0;
@@ -1963,19 +2088,64 @@ function createUsageBillingCenter(deps) {
         if (!c) return null;
         const tip = c.parentElement.querySelector('.tip');
         let cachedTipW = 0;
-        return drawLines(c, { days: d.days, keys: d.keys, values: d.values, hidden }, {
-          hover: (i, x, hostW) => {
-            setHovering(i >= 0);
-            if (i < 0) { tip.hidden = true; return; }
-            tip.hidden = false;
+        let tipRaf = 0;
+        let pendingTip = null;
+        let lastTipSig = '';
+        let lastTipTransform = '';
+        const applyTipFrame = (i, x, hostW) => {
+          if (!tip || !c.isConnected) return;
+          if (i < 0) {
+            if (!tip.hidden) tip.hidden = true;
+            lastTipSig = '';
+            return;
+          }
+          const hiddenSig = hidden.size ? [...hidden].sort().join(',') : '';
+          const tipSig = `${i}|${hiddenSig}`;
+          if (tipSig !== lastTipSig) {
+            lastTipSig = tipSig;
             tip.innerHTML = `<div style="margin-bottom:4px">${esc(monthDay(d.days[i]))}</div>` + d.keys.map((k, j) => hidden.has(k) ? '' :
               `<div class="row"><span><i style="background:${colors[j % colors.length]}"></i>${esc(labelOf(k))}</span><span>${amount(d.values.get(k)[i])}</span></div>`).join('');
-            if (!cachedTipW) cachedTipW = tip.offsetWidth || 168;
-            const cw = hostW || c.clientWidth || 320;
-            const left = Math.max(0, x + 14 + cachedTipW > cw ? x - 14 - cachedTipW : x + 14);
-            tip.style.transform = `translate3d(${Math.round(left)}px,4px,0)`;
+          }
+          if (tip.hidden) tip.hidden = false;
+          if (!cachedTipW) cachedTipW = tip.offsetWidth || 168;
+          const cw = hostW || c.clientWidth || 320;
+          const left = Math.max(0, x + 14 + cachedTipW > cw ? x - 14 - cachedTipW : x + 14);
+          const nextTransform = `translate3d(${Math.round(left)}px,4px,0)`;
+          if (nextTransform !== lastTipTransform) {
+            lastTipTransform = nextTransform;
+            tip.style.transform = nextTransform;
+          }
+        };
+        const paint = drawLines(c, { days: d.days, keys: d.keys, values: d.values, hidden }, {
+          hover: (i, x, hostW, immediate = false) => {
+            setHovering(i >= 0);
+            // 首次移入展示浮标或键盘操作当帧立即呈现；持续扫过图表时走 rAF 单帧节流合并与签名去重
+            if (immediate || (i >= 0 && tip && tip.hidden)) {
+              rafCancel(tipRaf);
+              tipRaf = 0;
+              pendingTip = null;
+              applyTipFrame(i, x, hostW);
+              return;
+            }
+            pendingTip = { i, x, hostW };
+            if (tipRaf) return;
+            tipRaf = rafSchedule(() => {
+              tipRaf = 0;
+              const job = pendingTip;
+              pendingTip = null;
+              if (job) applyTipFrame(job.i, job.x, job.hostW);
+            });
           }
         });
+        const origCancel = paint.cancel;
+        paint.cancel = () => {
+          rafCancel(tipRaf);
+          tipRaf = 0;
+          pendingTip = null;
+          origCancel?.();
+        };
+        lineChartPaints[kind] = paint;
+        return paint;
       };
       return { html, mountFn };
     }
@@ -1989,34 +2159,68 @@ function createUsageBillingCenter(deps) {
       const attachUbGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
         || globalThis?.attachMagneticSegmentedGlider
         || null;
+      const isReduced = reduced();
+      const entries = [];
+      // 批处理先读后写，避免循环内读写交错引发多次强制同步回流
       root.querySelectorAll('.seg').forEach(segEl => {
         if (attachUbGlider) attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
         const thumb = segEl.querySelector('.ub-seg-thumb');
         const on = segEl.querySelector('button[aria-pressed=true]');
         if (!thumb) return;
-        if (!on || !on.offsetWidth) { thumb.style.opacity = on ? '' : '0'; return; }
-        const x = on.offsetLeft, w = on.offsetWidth;
-        const old = prev?.get(segEl.dataset.seg);
-        if (!old || reduced()) {
+        const w = on ? on.offsetWidth : 0;
+        const x = on ? on.offsetLeft : 0;
+        entries.push({ segEl, thumb, on, x, w, old: prev?.get(segEl.dataset.seg) || null });
+      });
+      const toAnimate = [];
+      for (const item of entries) {
+        const { thumb, on, x, w, old } = item;
+        if (!on || !w) {
+          thumb.style.opacity = on ? '' : '0';
+          continue;
+        }
+        if (!old || isReduced || (old.x === x && old.w === w)) {
           thumb.style.transition = 'none';
           thumb.style.transform = `translate3d(${x}px,0,0)`;
           thumb.style.width = w + 'px';
-          thumb.getBoundingClientRect();
-          thumb.style.transition = '';
+          thumb.dataset.x = x;
+          thumb.dataset.w = w;
+          toAnimate.push({ thumb, x, w, snapOnly: true });
         } else {
-          if (old.x !== x || old.w !== w) {
-            thumb.style.transition = 'none';
-            thumb.style.transform = `translate3d(${old.x}px,0,0)`;
-            thumb.style.width = old.w + 'px';
-            thumb.getBoundingClientRect();
-            thumb.style.transition = '';
-          }
-          thumb.style.transform = `translate3d(${x}px,0,0)`;
-          thumb.style.width = w + 'px';
+          thumb.style.transition = 'none';
+          thumb.style.transform = `translate3d(${old.x}px,0,0)`;
+          thumb.style.width = old.w + 'px';
+          toAnimate.push({ thumb, x, w, snapOnly: false });
         }
+      }
+      if (toAnimate.length > 0) {
+        // 全批次仅触发一次回流冲刷过渡起点
+        toAnimate[0].thumb.getBoundingClientRect();
+        for (const item of toAnimate) {
+          item.thumb.style.transition = '';
+          if (!item.snapOnly) {
+            item.thumb.style.transform = `translate3d(${item.x}px,0,0)`;
+            item.thumb.style.width = item.w + 'px';
+            item.thumb.dataset.x = item.x;
+            item.thumb.dataset.w = item.w;
+          }
+        }
+      }
+    }
+
+    function applySegOptimisticInPlace(clickedBtn) {
+      const segEl = clickedBtn?.closest?.('.seg');
+      if (!segEl) return;
+      segEl.querySelectorAll('button[aria-pressed]').forEach(btn => {
+        btn.setAttribute('aria-pressed', btn === clickedBtn ? 'true' : 'false');
+      });
+      const thumb = segEl.querySelector('.ub-seg-thumb');
+      if (thumb && clickedBtn.offsetWidth) {
+        const x = clickedBtn.offsetLeft, w = clickedBtn.offsetWidth;
+        thumb.style.transform = `translate3d(${x}px,0,0)`;
+        thumb.style.width = w + 'px';
         thumb.dataset.x = x;
         thumb.dataset.w = w;
-      });
+      }
     }
     function closeMenus(except) {
       root.querySelectorAll('.dd[data-open]').forEach(el => {
@@ -2086,14 +2290,59 @@ function createUsageBillingCenter(deps) {
         return a?.email || a?.name || k || tr('account');
       };
       const body = s.tab === 'overview' ? overview(recent) : analytics(recent);
+      const nextHtml = `<div class="row"><div><h1>${tr('title')}</h1><p>${tr('subtitle')}</p></div>
+        ${dd('account', accounts.map(key), name, tr('account'))}</div><div class="tabs">${seg('tab', ['overview', 'analytics'], k => tr(k))}</div>
+        <p class="ub-err" role="alert"${s.error ? '' : ' hidden'}>${s.error ? tr('error') : ''}</p>${body.html}`;
+      const renderSig = [
+        s.tab,
+        s.account,
+        light ? '1' : '0',
+        s.error ? '1' : '0',
+        s.period,
+        s.trend || '',
+        s.schedule,
+        s.span,
+        s.page,
+        s.group,
+        s.metric,
+        s.limitGroup,
+        s.toolSpan,
+        s.msgSpan,
+        s.msgGroup,
+        s.used ? '1' : '0',
+        s.allHistory ? '1' : '0',
+        s.moreChats ? '1' : '0',
+        s.moreFive ? '1' : '0',
+        s.moreWeek ? '1' : '0',
+        s.expandedChat || '',
+        resolvePrefChecked('low') ? '1' : '0',
+        resolvePrefChecked('full') ? '1' : '0',
+        [...s.hidden].sort().join(','),
+        [...s.toolHidden].sort().join(','),
+        [...s.msgHidden].sort().join(','),
+        [...s.cycleToggled].sort().join(','),
+        synced || 0,
+        limits.map(w => `${w.pool}:${w.remaining}:${w.end || 0}:${w.fullUnstarted ? 1 : 0}`).join(';'),
+        recent.length,
+        seriesData ? [...seriesData.totals.entries()].map(([k, v]) => `${k}=${v}`).join(',') : ''
+      ].join('|');
+      // 脏检查短路：后台轮询推送前后内容与图表签名未变时，跳过 DOM 重建与 Canvas 重绘，避免滚动回跳与闪烁
+      if (!opts.force && !opts.slide && !opts.tabChanged && !opts.accountChanged && root.firstElementChild && lastRenderedHtml === nextHtml && lastRenderSig === renderSig) {
+        return;
+      }
+      const preserveScroll = !opts.resetScroll && !opts.tabChanged && !opts.accountChanged;
+      const scrollSnap = preserveScroll ? captureUbScrollSnapshot() : null;
       s.open = null;
       s.hovering = false;
       paints.forEach(p => p?.cancel?.());
-      root.innerHTML = `<div class="row"><div><h1>${tr('title')}</h1><p>${tr('subtitle')}</p></div>
-        ${dd('account', accounts.map(key), name, tr('account'))}</div><div class="tabs">${seg('tab', ['overview', 'analytics'], k => tr(k))}</div>
-        <p class="ub-err" role="alert"${s.error ? '' : ' hidden'}>${s.error ? tr('error') : ''}</p>${body.html}`;
+      lineChartPaints.tools = null;
+      lineChartPaints.messages = null;
+      lastRenderedHtml = nextHtml;
+      lastRenderSig = renderSig;
+      root.innerHTML = nextHtml;
       placeThumbs(prevThumbs);
       paints = body.charts.map(fn => fn()).filter(Boolean);
+      if (scrollSnap) restoreUbScrollSnapshot(scrollSnap);
       if (focusKey) {
         const attr = focusKey === 'ddToggle' ? 'dd-toggle' : focusKey;
         root.querySelector(`[data-${attr}="${CSS.escape(savedFocus.dataset[focusKey])}"]`)?.focus({ preventScroll: true });
@@ -2214,7 +2463,7 @@ function createUsageBillingCenter(deps) {
         s[k] = value;
         if (k === 'group' || k === 'account') { s.hidden.clear(); s.focusKey = null; }
         if (k === 'account') { s.page = 0; s.expandedChat = null; s.cycleToggled.clear(); }
-        render();
+        render({ accountChanged: k === 'account' });
         return root.querySelector(`[data-dd-toggle="${k}"]`)?.focus({ preventScroll: true });
       }
       const el = e.target.closest('[data-action]');
@@ -2248,16 +2497,32 @@ function createUsageBillingCenter(deps) {
         return triggerRefresh(el);
       }
       let slide = 0;
+      if (k === 'toolKey' || k === 'msgKey') {
+        const isTools = k === 'toolKey';
+        const set = isTools ? s.toolHidden : s.msgHidden;
+        if (!set.delete(v)) set.add(v);
+        // 原地增量翻转折线图筛选芯片激活态并只重绘对应 Canvas，零全页 innerHTML 重建
+        el.setAttribute('aria-pressed', String(!set.has(v)));
+        const targetPaint = isTools ? lineChartPaints.tools : lineChartPaints.messages;
+        if (typeof targetPaint === 'function') {
+          lastRenderSig = '';
+          targetPaint(false);
+          return;
+        }
+        render();
+        return;
+      }
+      if (el.closest?.('.seg')) {
+        // 当帧立即在目标分段按钮上应用激活态并移动滑块
+        applySegOptimisticInPlace(el);
+      }
       if (k === 'span') { s.span = Number(v); s.page = 0; }
       else if (k === 'prev') { s.page++; slide = -1; }
       else if (k === 'forward') { s.page = Math.max(0, s.page - 1); slide = 1; }
       else if (k === 'toolSpan' || k === 'msgSpan') s[k] = Number(v);
-      else if (k === 'toolKey' || k === 'msgKey') {
-        const set = k === 'toolKey' ? s.toolHidden : s.msgHidden;
-        if (!set.delete(v)) set.add(v);
-      } else if (v) s[k] = v;
+      else if (v) s[k] = v;
       else s[k] = !s[k];
-      render({ slide });
+      render({ slide, tabChanged: k === 'tab' });
     });
     root.addEventListener('keydown', e => {
       const opt = e.target.closest?.('.dd-opt');
@@ -2325,6 +2590,8 @@ function createUsageBillingCenter(deps) {
       disposed = true;
       rafCancel(resizeRaf);
       resizeRaf = 0;
+      rafCancel(scrollRestoreRaf);
+      scrollRestoreRaf = 0;
       paints.forEach(p => p?.cancel?.());
       quotaLedgerCache.clear();
       clearInterval(timer);

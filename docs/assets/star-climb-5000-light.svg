@@ -1,0 +1,373 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="210" viewBox="0 0 960 210" role="img" aria-label="Help Push Antigravity Context Viewer Over the 5,000 Star Summit">
+  <title>Help Push Us Over the 5,000 Star Summit - Antigravity Context Viewer</title>
+  <defs>
+    <linearGradient id="sc5k-light-sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="210">
+      <stop offset="0%" stop-color="#f4f8fc"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="sc5k-light-mtn-fill" gradientUnits="userSpaceOnUse" x1="250" y1="48" x2="250" y2="184">
+      <stop offset="0%" stop-color="#e7f0fa" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#f8fafc" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="sc5k-light-slope-lit" gradientUnits="userSpaceOnUse" x1="34" y1="171" x2="348" y2="77.6">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="56%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <radialGradient id="sc5k-light-boulder-grad" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="46%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </radialGradient>
+    <radialGradient id="sc5k-light-boulder-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.32"/>
+      <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sc5k-light-peak-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sc5k-light-flag-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="34" y2="14">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="sc5k-light-div" gradientUnits="userSpaceOnUse" x1="516" y1="18" x2="516" y2="192">
+      <stop offset="0%" stop-color="#d0d7de" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#d0d7de" stop-opacity="0.9"/>
+      <stop offset="78%" stop-color="#d0d7de" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#d0d7de" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sc5k-light-bar-fill" gradientUnits="userSpaceOnUse" x1="536" y1="89.5" x2="788" y2="89.5">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="55%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="sc5k-light-bar-sweep" gradientUnits="userSpaceOnUse" x1="536" y1="89.5" x2="788" y2="89.5">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sc5k-light-cta-bg" gradientUnits="userSpaceOnUse" x1="536" y1="164" x2="932" y2="194">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="100%" stop-color="#fef3c7"/>
+    </linearGradient>
+    <clipPath id="sc5k-light-scene-clip">
+      <rect x="8" y="8" width="500" height="194" rx="10" ry="10"/>
+    </clipPath>
+    <clipPath id="sc5k-light-bar-clip">
+      <rect x="536" y="86" width="252" height="7" rx="3.5" ry="3.5"/>
+    </clipPath>
+  </defs>
+
+  <style>
+    .sc5k-light-boulder-glow {
+      animation: sc5k-light-haloBreath 3.2s ease-in-out infinite;
+    }
+    .sc5k-light-boulder-spin {
+      animation: sc5k-light-rollUp 9.2s linear infinite;
+    }
+    .sc5k-light-boulder-bob {
+      animation: sc5k-light-pushBob 1.9s ease-in-out infinite;
+    }
+    .sc5k-light-bot-stride {
+      animation: sc5k-light-botPush 1.9s ease-in-out infinite;
+    }
+    .sc5k-light-leg-a {
+      animation: sc5k-light-legSwingA 0.95s ease-in-out infinite;
+    }
+    .sc5k-light-leg-b {
+      animation: sc5k-light-legSwingB 0.95s ease-in-out infinite;
+    }
+    .sc5k-light-peak-ripple {
+      animation: sc5k-light-rippleOut 2.8s ease-out infinite;
+    }
+    .sc5k-light-peak-ripple2 {
+      animation: sc5k-light-rippleOut 2.8s ease-out 1.4s infinite;
+    }
+    .sc5k-light-flag-wave {
+      animation: sc5k-light-flagSway 3.4s ease-in-out infinite;
+    }
+    .sc5k-light-trail-flow {
+      stroke-dasharray: 42 180;
+      animation: sc5k-light-trailDash 4.2s linear infinite;
+    }
+    .sc5k-light-bar-pulse {
+      stroke-dasharray: 44 220;
+      animation: sc5k-light-barSlide 3.4s linear infinite;
+    }
+    .sc5k-light-cta-glow {
+      animation: sc5k-light-ctaBreath 3.0s ease-in-out infinite;
+    }
+    .sc5k-light-cta-arrow {
+      animation: sc5k-light-arrowNudge 1.8s ease-in-out infinite;
+    }
+    .sc5k-light-camp-dot {
+      animation: sc5k-light-dotPulse 2.4s ease-in-out infinite;
+    }
+    .sc5k-light-dust {
+      animation: sc5k-light-dustFloat 5.6s ease-in-out infinite;
+    }
+    .sc5k-light-d1 { animation-duration: 5.2s; animation-delay: 0s; }
+    .sc5k-light-d2 { animation-duration: 6.4s; animation-delay: 1.1s; }
+    .sc5k-light-d3 { animation-duration: 4.8s; animation-delay: 2.2s; }
+    .sc5k-light-d4 { animation-duration: 6.0s; animation-delay: 3.1s; }
+
+    @keyframes sc5k-light-haloBreath {
+      0%, 100% { opacity: 0.62; transform: scale(0.92); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+    @keyframes sc5k-light-rollUp {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes sc5k-light-pushBob {
+      0%, 100% { transform: translate(0px, 0px); }
+      50% { transform: translate(2.4px, -0.7px); }
+    }
+    @keyframes sc5k-light-botPush {
+      0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+      50% { transform: translate(2.3px, -0.6px) rotate(1.8deg); }
+    }
+    @keyframes sc5k-light-legSwingA {
+      0%, 100% { transform: rotate(-11deg); }
+      50% { transform: rotate(12deg); }
+    }
+    @keyframes sc5k-light-legSwingB {
+      0%, 100% { transform: rotate(12deg); }
+      50% { transform: rotate(-11deg); }
+    }
+    @keyframes sc5k-light-rippleOut {
+      0% { opacity: 0.85; transform: scale(0.6); }
+      80% { opacity: 0; transform: scale(2.1); }
+      100% { opacity: 0; transform: scale(2.1); }
+    }
+    @keyframes sc5k-light-flagSway {
+      0%, 100% { transform: skewY(0deg) scaleX(1); }
+      50% { transform: skewY(-3.2deg) scaleX(0.95); }
+    }
+    @keyframes sc5k-light-trailDash {
+      0% { stroke-dashoffset: 222; }
+      100% { stroke-dashoffset: 0; }
+    }
+    @keyframes sc5k-light-barSlide {
+      0% { stroke-dashoffset: 264; }
+      100% { stroke-dashoffset: 0; }
+    }
+    @keyframes sc5k-light-ctaBreath {
+      0%, 100% { stroke-opacity: 0.68; }
+      50% { stroke-opacity: 1; }
+    }
+    @keyframes sc5k-light-arrowNudge {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(4px); }
+    }
+    @keyframes sc5k-light-dotPulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.9); }
+      50% { opacity: 0.9; transform: scale(1.45); }
+    }
+    @keyframes sc5k-light-dustFloat {
+      0%, 100% { opacity: 0.22; transform: translate(0px, 2px) scale(0.85); }
+      50% { opacity: 0.92; transform: translate(4px, -7px) scale(1.15); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sc5k-light-boulder-glow, .sc5k-light-boulder-spin, .sc5k-light-boulder-bob, .sc5k-light-bot-stride,
+      .sc5k-light-leg-a, .sc5k-light-leg-b, .sc5k-light-peak-ripple, .sc5k-light-peak-ripple2,
+      .sc5k-light-flag-wave, .sc5k-light-trail-flow, .sc5k-light-bar-pulse, .sc5k-light-cta-glow,
+      .sc5k-light-cta-arrow, .sc5k-light-camp-dot, .sc5k-light-dust {
+        animation: none !important;
+      }
+    }
+  </style>
+
+  <!-- Outer Card Canvas -->
+  <rect x="0.5" y="0.5" width="959" height="209" rx="14" ry="14" fill="url(#sc5k-light-sky)" stroke="#d0d7de" stroke-width="1"/>
+
+  <!-- Left-to-Center Scene: Geek Topographic Mountain & Sisyphus Star Climb -->
+  <g clip-path="url(#sc5k-light-scene-clip)">
+    <!-- Subtle Elevation Grid Lines -->
+    <g stroke="#e8eef5" stroke-width="1" stroke-dasharray="2 6">
+      <line x1="20" y1="52" x2="500" y2="52"/>
+      <line x1="20" y1="94" x2="500" y2="94"/>
+      <line x1="20" y1="136" x2="500" y2="136"/>
+      <line x1="20" y1="176" x2="500" y2="176"/>
+    </g>
+
+    <!-- Drifting Stardust Particles -->
+    <g>
+      <g transform="translate(64, 126)"><g class="sc5k-light-dust sc5k-light-d1"><circle cx="0" cy="0" r="1.5" fill="#2563eb"/></g></g>
+      <g transform="translate(112, 86)"><g class="sc5k-light-dust sc5k-light-d2"><path d="M0 -3.4 V3.4 M-3.4 0 H3.4" stroke="#0f766e" stroke-width="1" stroke-linecap="round"/><circle cx="0" cy="0" r="1.17" fill="#0f766e"/></g></g>
+      <g transform="translate(168, 102)"><g class="sc5k-light-dust sc5k-light-d3"><circle cx="0" cy="0" r="1.4" fill="#d97706"/></g></g>
+      <g transform="translate(204, 58)"><g class="sc5k-light-dust sc5k-light-d1"><path d="M0 -3.8 V3.8 M-3.8 0 H3.8" stroke="#2563eb" stroke-width="1" stroke-linecap="round"/><circle cx="0" cy="0" r="1.30" fill="#2563eb"/></g></g>
+      <g transform="translate(252, 74)"><g class="sc5k-light-dust sc5k-light-d4"><circle cx="0" cy="0" r="1.6" fill="#d97706"/></g></g>
+      <g transform="translate(314, 34)"><g class="sc5k-light-dust sc5k-light-d2"><path d="M0 -3.2 V3.2 M-3.2 0 H3.2" stroke="#0f766e" stroke-width="1" stroke-linecap="round"/><circle cx="0" cy="0" r="1.10" fill="#0f766e"/></g></g>
+      <g transform="translate(378, 32)"><g class="sc5k-light-dust sc5k-light-d3"><circle cx="0" cy="0" r="2.1" fill="#d97706"/></g></g>
+      <g transform="translate(404, 68)"><g class="sc5k-light-dust sc5k-light-d4"><circle cx="0" cy="0" r="1.4" fill="#2563eb"/></g></g>
+      <g transform="translate(468, 42)"><g class="sc5k-light-dust sc5k-light-d1"><path d="M0 -3.0 V3.0 M-3.0 0 H3.0" stroke="#d97706" stroke-width="1" stroke-linecap="round"/><circle cx="0" cy="0" r="1.04" fill="#d97706"/></g></g>
+      <g transform="translate(484, 92)"><g class="sc5k-light-dust sc5k-light-d2"><circle cx="0" cy="0" r="1.3" fill="#0f766e"/></g></g>
+    </g>
+
+    <!-- Far & Mid Topographic Contour Ridges -->
+    <path d="M12 180 Q118 118 198 136 T352 72 Q418 46 502 106 L502 198 L12 198 Z" fill="url(#sc5k-light-mtn-fill)"/>
+    <path d="M14 166 Q116 122 204 134 T364 82 Q428 58 502 118" fill="none" stroke="#dce6f2" stroke-width="1" stroke-dasharray="3 4"/>
+    <path d="M14 182 Q132 142 238 144 T416 96 Q456 84 502 134" fill="none" stroke="#bfd4ea" stroke-width="1" opacity="0.65"/>
+    <path d="M120 192 Q242 152 346 138 T500 156" fill="none" stroke="#dce6f2" stroke-width="1" opacity="0.55"/>
+
+    <!-- Peak Ambient Glow -->
+    <circle cx="438" cy="48" r="44" fill="url(#sc5k-light-peak-halo)"/>
+
+    <!-- Main Climb Ridge Slope: 0★ -> 1,000★ -> 3,000★ -> Current Camp -> 5,000★ Peak -->
+    <path d="M24 174 L434 52 L454 52 L502 162 L502 196 L24 196 Z" fill="#ffffff" opacity="0.42"/>
+    <!-- Unclimbed Remaining Slope Segment (Boulder Contact to 5,000★) -->
+    <line x1="348" y1="77.6" x2="434" y2="52" stroke="#cbd5e1" stroke-width="2.4" stroke-dasharray="5 5" stroke-linecap="round"/>
+    <line x1="434" y1="52" x2="454" y2="52" stroke="#d97706" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="454" y1="52" x2="500" y2="156" stroke="#bfd4ea" stroke-width="1.4" stroke-linecap="round" opacity="0.7"/>
+
+    <!-- Climbed Lit Trail Segment -->
+    <line x1="34" y1="171" x2="348" y2="77.6" stroke="url(#sc5k-light-slope-lit)" stroke-width="2.8" stroke-linecap="round"/>
+    <line class="sc5k-light-trail-flow" x1="34" y1="171" x2="348" y2="77.6" stroke="#fffbeb" stroke-width="2.2" stroke-linecap="round" opacity="0.82"/>
+
+    <!-- Milestone Camp Nodes along the Slope -->
+    <g>
+      <circle cx="42" cy="168.6" r="3.6" fill="#ffffff" stroke="#0f766e" stroke-width="1.8"/>
+      <text x="42" y="188" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="600" fill="#57606a">0 ★</text>
+    </g>
+    <g>
+      <circle cx="122" cy="144.8" r="3.8" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/>
+      <line x1="122" y1="150" x2="122" y2="175" stroke="#bfd4ea" stroke-width="1" stroke-dasharray="2 3"/>
+      <text x="122" y="188" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="600" fill="#57606a">1,000 ★</text>
+    </g>
+    <g>
+      <circle cx="232" cy="112.1" r="4.0" fill="#ffffff" stroke="#2563eb" stroke-width="1.9"/>
+      <line x1="232" y1="118" x2="232" y2="175" stroke="#bfd4ea" stroke-width="1" stroke-dasharray="2 3"/>
+      <text x="232" y="188" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="600" fill="#57606a">3,000 ★</text>
+    </g>
+    <!-- Current Live Camp Marker -->
+    <g>
+      <g transform="translate(284, 96.6)">
+        <circle class="sc5k-light-camp-dot" cx="0" cy="0" r="6" fill="none" stroke="#d97706" stroke-width="1.3"/>
+      </g>
+      <circle cx="284" cy="96.6" r="3.4" fill="#d97706"/>
+      <line x1="284" y1="103" x2="284" y2="175" stroke="#d97706" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>
+      <text x="316" y="188" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="700" fill="#b45309">3,200+ ★ NOW</text>
+    </g>
+
+    <!-- Sisyphus Geek Developer Bot Pushing Uphill (feet planted squarely on -16.6deg slope) -->
+    <g transform="translate(304, 88.5) rotate(-16.6)">
+      <g class="sc5k-light-bot-stride">
+        <!-- Back Leg -->
+        <g transform="translate(-8, -9)">
+          <g class="sc5k-light-leg-b">
+            <path d="M0 0 L-5 8 L-2 10.5" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        </g>
+        <!-- Front Leg -->
+        <g transform="translate(-4, -9)">
+          <g class="sc5k-light-leg-a">
+            <path d="M0 0 L5 7 L9 9" fill="none" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        </g>
+        <!-- Leaning Torso -->
+        <path d="M-8 -9 L3 -22" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round"/>
+        <!-- Tiny Telemetry Backpack -->
+        <rect x="-11" y="-21" width="6.5" height="9" rx="2" transform="rotate(28 -8 -17)" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
+        <!-- Pushing Arms Reaching Flush to Boulder Surface -->
+        <path d="M2 -20 L15 -24 L23 -20" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M3 -18 L16 -19 L24 -15" fill="none" stroke="#1e293b" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- Minimalist Geek Helmet Head -->
+        <g transform="translate(8, -28) rotate(12)">
+          <rect x="-6.5" y="-6" width="13" height="11" rx="4.2" fill="#ffffff" stroke="#1e293b" stroke-width="1.7"/>
+          <rect x="-1" y="-3.2" width="6.2" height="4.2" rx="1.8" fill="#2563eb"/>
+          <line x1="0" y1="-6" x2="0" y2="-10.5" stroke="#1e293b" stroke-width="1.4" stroke-linecap="round"/>
+          <circle cx="0" cy="-11.5" r="1.6" fill="#d97706"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- Glowing Celestial Star Boulder (Tangent to Slope at (348, 77.6)) -->
+    <g transform="translate(342.1, 58)">
+      <g class="sc5k-light-boulder-bob">
+        <!-- Breathing Ambient Halo -->
+        <circle class="sc5k-light-boulder-glow" cx="0" cy="0" r="34" fill="url(#sc5k-light-boulder-halo)"/>
+        <circle class="sc5k-light-boulder-glow" cx="0" cy="0" r="24" fill="none" stroke="#f59e0b" stroke-width="0.9" stroke-dasharray="3 4" opacity="0.65"/>
+        <!-- Main Luminous Boulder Sphere -->
+        <circle cx="0" cy="0" r="20.5" fill="url(#sc5k-light-boulder-grad)" stroke="#fff7ed" stroke-width="1.2"/>
+        <!-- Rolling Engraved Geometric Facets & Core Star -->
+        <g class="sc5k-light-boulder-spin">
+          <ellipse cx="0" cy="0" rx="19" ry="7.5" fill="none" stroke="#fff7ed" stroke-width="0.85" opacity="0.52"/>
+          <ellipse cx="0" cy="0" rx="7.5" ry="19" fill="none" stroke="#fff7ed" stroke-width="0.85" opacity="0.45"/>
+          <polygon points="0.00,-10.50 2.70,-3.72 9.99,-3.24 4.37,1.42 6.17,8.49 0.00,4.60 -6.17,8.49 -4.37,1.42 -9.99,-3.24 -2.70,-3.72" fill="#fffbeb" stroke="#b45309" stroke-width="0.75"/>
+        </g>
+        <!-- Crisp Specular Highlight -->
+        <circle cx="-7" cy="-8" r="3.4" fill="#ffffff" opacity="0.55"/>
+      </g>
+    </g>
+
+    <!-- 5,000 ★ Summit Flag & Pulsing Peak Star Beacon -->
+    <g transform="translate(442, 52)">
+      <g transform="translate(0, -30)">
+        <circle class="sc5k-light-peak-ripple" cx="0" cy="0" r="10" fill="none" stroke="#f59e0b" stroke-width="1.3"/>
+        <circle class="sc5k-light-peak-ripple2" cx="0" cy="0" r="10" fill="none" stroke="#0f766e" stroke-width="1.1"/>
+      </g>
+      <line x1="0" y1="0" x2="0" y2="-30" stroke="#334155" stroke-width="2" stroke-linecap="round"/>
+      <g transform="translate(1, -28)">
+        <g class="sc5k-light-flag-wave">
+          <path d="M0 0 L34 7 L0 15 Z" fill="url(#sc5k-light-flag-grad)"/>
+          <polygon points="10.50,3.40 11.56,5.94 14.30,6.16 12.21,7.96 12.85,10.64 10.50,9.20 8.15,10.64 8.79,7.96 6.70,6.16 9.44,5.94" fill="#ffffff"/>
+        </g>
+      </g>
+      <polygon points="0.00,-37.20 1.35,-33.86 4.95,-33.61 2.19,-31.29 3.06,-27.79 0.00,-29.70 -3.06,-27.79 -2.19,-31.29 -4.95,-33.61 -1.35,-33.86" fill="#f59e0b" stroke="#fffbeb" stroke-width="0.6"/>
+      <rect x="-34" y="8" width="68" height="19" rx="9.5" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+      <text x="0" y="21" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.8" font-weight="700" fill="#92400e">5,000 ★</text>
+    </g>
+
+    <!-- Top-Left Subtle Expedition Caption -->
+    <text x="20" y="28" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.6" font-weight="600" letter-spacing="0.5" fill="#6e7781">EXPEDITION · 5,000 ★ PEAK</text>
+  </g>
+
+  <!-- Vertical Subtle Gradient Divider -->
+  <line x1="516" y1="18" x2="516" y2="192" stroke="url(#sc5k-light-div)" stroke-width="1"/>
+
+  <!-- Right Panel: Sincere Open-Source Message, Summit Telemetry & 1-Click Star CTA -->
+  <g>
+    <!-- Top Tag Pill -->
+    <rect x="536" y="18" width="234" height="21" rx="10.5" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <circle cx="548" cy="28.5" r="3" fill="#0f766e"/>
+    <text x="558" y="32" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.8" font-weight="600" fill="#475569">OPEN SOURCE · 110+ RELEASES</text>
+
+    <!-- Headline -->
+    <text x="536" y="61" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="18" font-weight="700" fill="#1f2328">Help Push Us Over the <tspan fill="#b45309">5,000 ★</tspan> Summit</text>
+
+    <!-- Live Elevation Gauge Readout -->
+    <text x="536" y="80" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.2" font-weight="600" fill="#57606a">Current Camp: <tspan fill="#1f2328" font-weight="700">3,200+ ★</tspan></text>
+    <text x="932" y="80" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10.2" font-weight="700" fill="#b45309">Target Summit: 5,000 ★</text>
+
+    <!-- Elevation Progress Track (396px total, 64% climbed = 252px) -->
+    <rect x="536" y="86" width="396" height="7" rx="3.5" fill="#eaeef2" stroke="#d0d7de" stroke-width="0.9"/>
+    <rect x="536" y="86" width="252" height="7" rx="3.5" fill="url(#sc5k-light-bar-fill)"/>
+    <g clip-path="url(#sc5k-light-bar-clip)">
+      <line class="sc5k-light-bar-pulse" x1="536" y1="89.5" x2="788" y2="89.5" stroke="url(#sc5k-light-bar-sweep)" stroke-width="7"/>
+    </g>
+    <g transform="translate(788, 89.5)">
+      <circle class="sc5k-light-camp-dot" cx="0" cy="0" r="6" fill="none" stroke="#d97706" stroke-width="1.3"/>
+      <circle cx="0" cy="0" r="3.6" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+    </g>
+
+    <!-- Sincere Open-Source Maintainer Copy -->
+    <text x="536" y="113" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11.1" font-weight="600" fill="#1f2328">110+ releases built day and night. Free &amp; open-source forever.</text>
+    <text x="536" y="130" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.9" font-weight="400" fill="#475569">If Context Viewer saves your quota and time, please hit <tspan fill="#b45309" font-weight="700">★ Star</tspan></text>
+    <text x="536" y="147" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.9" font-weight="400" fill="#475569">at the top-right — we genuinely need your star to reach the peak.</text>
+
+    <!-- Clickable Star CTA Capsule -->
+    <g>
+      <rect class="sc5k-light-cta-glow" x="536" y="164" width="396" height="30" rx="15" fill="url(#sc5k-light-cta-bg)" stroke="#d97706" stroke-width="1.25"/>
+      <polygon points="560.00,172.60 561.65,176.73 566.09,177.02 562.66,179.87 563.76,184.18 560.00,181.80 556.24,184.18 557.34,179.87 553.91,177.02 558.35,176.73" fill="#d97706"/>
+      <text x="574" y="183" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="700" fill="#92400e">Star on GitHub — It just takes 1 click</text>
+      <g transform="translate(910, 179)">
+        <g class="sc5k-light-cta-arrow">
+          <path d="M-8 0 H4 M0 -4 L4 0 L0 4" fill="none" stroke="#92400e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

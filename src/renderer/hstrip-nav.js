@@ -23,11 +23,50 @@
   const BOUND_KEY = '__agHStripNavHandle';
   const WHEEL_BOUND_KEY = '__agHStripWheelDispose';
 
-  function isStripRtl(stripEl, winOverride) {
+  const rtlDirectionCache = new WeakMap();
+
+  function buildDirContextSig(stripEl) {
     try {
-      if (stripEl?.getAttribute?.('dir') === 'rtl') return true;
+      const doc = stripEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      const pEl = stripEl?.parentElement || null;
+      const rootEl = doc?.documentElement || null;
+      const bodyEl = doc?.body || null;
+      return [
+        stripEl?.getAttribute?.('dir') || '',
+        pEl?.getAttribute?.('dir') || '',
+        bodyEl?.getAttribute?.('dir') || '',
+        rootEl?.getAttribute?.('dir') || '',
+        rootEl?.getAttribute?.('lang') || ''
+      ].join('|');
+    } catch {
+      return '';
+    }
+  }
+
+  function invalidateStripRtlCache(stripEl) {
+    if (stripEl) {
+      try { rtlDirectionCache.delete(stripEl); } catch { }
+    }
+  }
+
+  function isStripRtl(stripEl, winOverride, forceRecheck = false) {
+    try {
+      const ownDir = stripEl?.getAttribute?.('dir');
+      if (ownDir === 'rtl') return true;
+      if (ownDir === 'ltr') return false;
       const win = winOverride || stripEl?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
-      if (win?.getComputedStyle?.(stripEl)?.direction === 'rtl') return true;
+      const sig = buildDirContextSig(stripEl);
+      if (!forceRecheck && stripEl) {
+        const cached = rtlDirectionCache.get(stripEl);
+        if (cached && cached.sig === sig && cached.win === win) {
+          return cached.rtl;
+        }
+      }
+      const rtl = Boolean(win?.getComputedStyle?.(stripEl)?.direction === 'rtl');
+      if (stripEl) {
+        rtlDirectionCache.set(stripEl, { sig, win, rtl });
+      }
+      return rtl;
     } catch { }
     return false;
   }
@@ -359,7 +398,7 @@
       }
     }
 
-    const isRtl = () => isStripRtl(stripEl, win);
+    const isRtl = (forceRecheck = false) => isStripRtl(stripEl, win, forceRecheck);
 
     const clampScroll = (val, maxScroll, rtl) => clampStripScroll(val, maxScroll, rtl);
 
@@ -434,9 +473,8 @@
       return { ...cachedOverflow, unchanged: false };
     };
 
-    const syncThemeAttr = (force = false) => {
+    const applyThemeAttrValue = (isLight, force = false) => {
       if (!boxEl || typeof boxEl.setAttribute !== 'function') return;
-      const isLight = detectLightContext(stripEl, doc);
       if (!force && isLight === lastLightTheme) return;
       lastLightTheme = isLight;
       if (isLight) boxEl.setAttribute('data-theme', 'light');
@@ -468,34 +506,45 @@
       return true;
     };
 
+    const computeOverflowForScroll = (slVal, swInt, cwInt, rtl) => {
+      const slInt = Math.round(Math.abs(Number(slVal || 0)));
+      const maxScroll = Math.max(0, swInt - cwInt);
+      if (maxScroll <= 1) return { slInt, left: false, right: false, maxScroll: 0, rtl };
+      if (rtl) {
+        return { slInt, left: slInt < maxScroll - 1, right: slInt > 1, maxScroll, rtl: true };
+      }
+      return { slInt, left: slInt > 1, right: slInt < maxScroll - 1, maxScroll, rtl: false };
+    };
+
     const flushUpdate = (opts = {}) => {
       if (handle.disposed) return;
       const force = Boolean(opts.force);
       const needTheme = force || opts.syncTheme !== false || pendingThemeSync;
       pendingThemeSync = false;
-      if (needTheme) syncThemeAttr(force);
-      if (leftBtn) {
-        const lbl = resolveArrowLabel('left', options);
-        if (force || lbl !== lastLeftLabel) {
-          lastLeftLabel = lbl;
-          leftBtn.setAttribute('aria-label', lbl);
-          perfStats.attrWrites += 1;
-        }
+
+      // 阶段 1（纯读 Read Phase）：先集中读取滚动几何、方向、主题与按钮文案，杜绝写后强读触发同步回流
+      const ov = opts.precomputedOverflow || computeOverflow(force);
+      const nextLightTheme = needTheme && boxEl ? detectLightContext(stripEl, doc) : lastLightTheme;
+      const nextLeftLabel = leftBtn ? resolveArrowLabel('left', options) : '';
+      const nextRightLabel = rightBtn ? resolveArrowLabel('right', options) : '';
+
+      // 阶段 2（纯写 Write Phase）：再集中执行所有属性与按钮状态写入
+      if (needTheme && boxEl) applyThemeAttrValue(nextLightTheme, force);
+      if (leftBtn && (force || nextLeftLabel !== lastLeftLabel)) {
+        lastLeftLabel = nextLeftLabel;
+        leftBtn.setAttribute('aria-label', nextLeftLabel);
+        perfStats.attrWrites += 1;
       }
-      if (rightBtn) {
-        const lbl = resolveArrowLabel('right', options);
-        if (force || lbl !== lastRightLabel) {
-          lastRightLabel = lbl;
-          rightBtn.setAttribute('aria-label', lbl);
-          perfStats.attrWrites += 1;
-        }
+      if (rightBtn && (force || nextRightLabel !== lastRightLabel)) {
+        lastRightLabel = nextRightLabel;
+        rightBtn.setAttribute('aria-label', nextRightLabel);
+        perfStats.attrWrites += 1;
       }
-      const { left, right, unchanged } = computeOverflow(force);
-      if (!force && unchanged && lastOverflowLeft !== null && lastOverflowRight !== null) {
+      if (!force && ov.unchanged && lastOverflowLeft !== null && lastOverflowRight !== null) {
         perfStats.dirtySkips += 1;
         return;
       }
-      applyOverflowAttrs(left, right, force);
+      applyOverflowAttrs(ov.left, ov.right, force);
     };
 
     const applyScrollTarget = (next) => {
@@ -522,11 +571,28 @@
       if (pendingWheelDelta !== 0) {
         const delta = pendingWheelDelta;
         pendingWheelDelta = 0;
-        const { maxScroll, rtl } = computeOverflow(true);
+        // Read Phase：单次读完 scrollWidth / clientWidth / scrollLeft 与方向，纯计算滚动目标与新溢出态
+        const swInt = Math.round(Number(stripEl.scrollWidth || 0));
+        const cwInt = Math.round(Number(stripEl.clientWidth || 0));
+        const curSl = Number(stripEl.scrollLeft || 0);
+        const rtl = isRtl();
+        const maxScroll = Math.max(0, swInt - cwInt);
+        const nextSl = maxScroll > 1 ? clampScroll(curSl + delta, maxScroll, rtl) : curSl;
+        const nextOv = computeOverflowForScroll(nextSl, swInt, cwInt, rtl);
+        // Write Phase：先写 scrollLeft，再复用已算好的溢出态集中写按钮/遮罩属性，零二次读回流
         if (maxScroll > 1) {
-          const next = clampScroll(Number(stripEl.scrollLeft || 0) + delta, maxScroll, rtl);
-          applyScrollTarget(next);
+          applyScrollTarget(nextSl);
         }
+        lastScrollLeftInt = nextOv.slInt;
+        lastScrollWidthInt = swInt;
+        lastClientWidthInt = cwInt;
+        lastRtl = rtl;
+        cachedOverflow = { left: nextOv.left, right: nextOv.right, maxScroll: nextOv.maxScroll, rtl };
+        flushUpdate({
+          syncTheme: pendingThemeSync,
+          precomputedOverflow: { ...cachedOverflow, unchanged: false }
+        });
+        return;
       }
       flushUpdate({ syncTheme: pendingThemeSync });
     };
@@ -549,6 +615,7 @@
     };
 
     const update = () => {
+      invalidateStripRtlCache(stripEl);
       flushUpdate({ syncTheme: true });
     };
 
@@ -700,6 +767,7 @@
     }
 
     const onThemeChange = () => {
+      invalidateStripRtlCache(stripEl);
       if (!handle.disposed) scheduleUpdate({ syncTheme: true });
     };
     const onVisibilityChange = () => {
@@ -720,8 +788,13 @@
     let mutObs = null;
     if (typeof MutationObserver === 'function') {
       try {
-        mutObs = new MutationObserver(() => scheduleUpdate());
-        mutObs.observe(stripEl, { childList: true, subtree: false });
+        mutObs = new MutationObserver((records) => {
+          if (Array.isArray(records) && records.some(r => r && r.type === 'attributes' && r.attributeName === 'dir')) {
+            invalidateStripRtlCache(stripEl);
+          }
+          scheduleUpdate();
+        });
+        mutObs.observe(stripEl, { childList: true, subtree: false, attributes: true, attributeFilter: ['dir'] });
       } catch { mutObs = null; }
     }
 

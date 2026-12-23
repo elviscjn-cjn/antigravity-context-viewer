@@ -1171,7 +1171,9 @@
         if (state.statusFilter === fk) return;
         state.statusFilter = fk;
         state.loadedCount = PAGE_STEP;
-        render({ force: true, reuseSortCache: true });
+        // 点击当帧第一行立即同步状态筛选按钮高亮态
+        syncFilterButtons();
+        render({ reuseSortCache: true });
       });
       filterBtns[fk] = btn;
       filterSeg.appendChild(btn);
@@ -1195,8 +1197,9 @@
         initialSort: state.sortBy,
         options: EXTENDED_SORT_OPTIONS,
         onChange: (nextSort) => {
+          if (state.sortBy === nextSort) return;
           state.sortBy = nextSort;
-          render({ force: true, reuseSortCache: true });
+          render({ reuseSortCache: true });
         }
       });
       sortCtrl.mount(sortSlot, shadow);
@@ -1729,6 +1732,61 @@
       return tr;
     }
 
+    let latestPricingMeta = null;
+    let latestCostCache = new Map();
+    let latestFilterSortSig = '';
+
+    /**
+     * 原地 O(1) 切换单行展开详情（不重建全表 100~300 行 DOM，保留滚动位置与既有行引用）
+     */
+    function toggleExpandedRowInPlace(nextRowKey) {
+      const targetKey = nextRowKey || null;
+      const savedScrollTop = scrollWrap.scrollTop;
+      state.expandedCallId = targetKey;
+
+      const oldDetails = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-detail-row')) : [];
+      for (const oldDet of oldDetails) oldDet.remove();
+      const oldExpandedRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-row.is-expanded')) : [];
+      for (const oldRow of oldExpandedRows) {
+        oldRow.classList?.remove?.('is-expanded');
+        oldRow.setAttribute?.('aria-expanded', 'false');
+      }
+
+      let inserted = false;
+      if (targetKey) {
+        const allDataRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-row')) : [];
+        const targetTr = allDataRows.find((r) => r.getAttribute?.('data-rt-row-key') === targetKey) || null;
+        const recIdx = latestVisibleKeys.indexOf(targetKey);
+        const rec = recIdx >= 0 ? latestRenderedRows[recIdx] : null;
+        if (targetTr && rec) {
+          targetTr.classList?.add?.('is-expanded');
+          targetTr.setAttribute?.('aria-expanded', 'true');
+          const nowDate = new Date();
+          const costDetail = latestCostCache.get(rec) || computeRecordCostDetail(rec, options);
+          const timeInfo = formatTableTime(rec, nowDate, state.lang);
+          const acctInfo = getAccountInfo(rec);
+          const speedPair = resolveSpeedPair(rec, { ...options, lang: state.lang });
+          const pricingMeta = latestPricingMeta || getPricingCatalogMeta();
+          const detailTr = buildDetailRow(rec, costDetail, speedPair, timeInfo, acctInfo, pricingMeta);
+          if (targetTr.nextSibling) tbodyEl.insertBefore(detailTr, targetTr.nextSibling);
+          else tbodyEl.appendChild(detailTr);
+          inserted = true;
+        }
+      }
+
+      if (targetKey && !inserted) {
+        render({ force: true, preserveScroll: true, reuseSortCache: true });
+        return;
+      }
+
+      latestRenderedMetaSig = `${state.lang}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
+      if (latestFilterSortSig) {
+        latestRenderSig = `${latestFilterSortSig}\x1f${state.loadedCount}\x1f${state.expandedCallId || ''}\x1f${state.hiddenCols.join(',')}`;
+      }
+      scrollWrap.scrollTop = savedScrollTop;
+      state.scrollTop = savedScrollTop;
+    }
+
     function buildDataRow(rec, idx, costDetail, pricingMeta, nowDate) {
       const rowKey = getRecordKey(rec, idx);
       const tr = doc.createElement('tr');
@@ -1905,12 +1963,8 @@
       tr.appendChild(tdDur);
 
       tr.addEventListener('click', () => {
-        if (state.expandedCallId === rowKey) {
-          state.expandedCallId = null;
-        } else {
-          state.expandedCallId = rowKey;
-        }
-        render({ force: true, preserveScroll: true, reuseSortCache: true });
+        const nextKey = state.expandedCallId === rowKey ? null : rowKey;
+        toggleExpandedRowInPlace(nextKey);
       });
 
       const detailTr = isExpanded
@@ -1958,6 +2012,9 @@
       const allowSortCache = !opts.force || Boolean(opts.reuseSortCache);
       const { rows, costCache } = filterAndSort(raw, filterSortSig, allowSortCache);
       latestRenderedRows = rows;
+      latestCostCache = costCache;
+      latestPricingMeta = pricingMeta;
+      latestFilterSortSig = filterSortSig;
       latestRowCount = rows.length;
 
       renderSummary(rows, costCache);
@@ -1979,6 +2036,31 @@
         return;
       }
       emptyEl.style.display = 'none';
+
+      // 分页尾部增量追加快速路径：仅 loadedCount 增长且前缀完全一致时直接追加新行，不销毁重建前面已渲染行
+      const canAppendPageOnly = metaSig === latestRenderedMetaSig
+        && pricingMeta.sig === latestPricingSig
+        && latestVisibleKeys.length > 0
+        && visibleKeys.length > latestVisibleKeys.length
+        && latestVisibleKeys.every((k, i) => visibleKeys[i] === k);
+      if (canAppendPageOnly) {
+        const nowDate = new Date();
+        const frag = doc.createDocumentFragment ? doc.createDocumentFragment() : null;
+        const targetParent = frag || tbodyEl;
+        for (let i = latestVisibleKeys.length; i < visible.length; i++) {
+          const rec = visible[i];
+          const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
+          const built = buildDataRow(rec, i, costDetail, pricingMeta, nowDate);
+          targetParent.appendChild(built.tr);
+          if (built.detailTr) targetParent.appendChild(built.detailTr);
+        }
+        if (frag) tbodyEl.appendChild(frag);
+        latestVisibleKeys = visibleKeys;
+        latestRenderSig = renderSig;
+        scrollWrap.scrollTop = savedScrollTop;
+        state.scrollTop = savedScrollTop;
+        return;
+      }
 
       const canPrependOnly = !opts.force
         && state.sortBy === 'time_desc'
@@ -2163,8 +2245,7 @@
         ev.preventDefault?.();
         ev.stopPropagation?.();
         ev.stopImmediatePropagation?.();
-        state.expandedCallId = null;
-        render({ force: true, preserveScroll: true, reuseSortCache: true });
+        toggleExpandedRowInPlace(null);
       }
     }
     doc.addEventListener?.('keydown', onKeyDown, true);
@@ -2230,25 +2311,28 @@
       },
       setStatusFilter(fk) {
         if (['all', 'success', 'error'].includes(fk)) {
+          if (state.statusFilter === fk && latestRenderSig) return;
           state.statusFilter = fk;
           state.loadedCount = PAGE_STEP;
-          render({ force: true, preserveScroll: false });
+          syncFilterButtons();
+          render({ preserveScroll: false, reuseSortCache: true });
         }
       },
       setSortBy(sk) {
         const next = sortMod?.normalizeReqSortKey
           ? sortMod.normalizeReqSortKey(sk, EXTENDED_SORT_OPTIONS)
           : (EXTENDED_SORT_OPTIONS.includes(sk) ? sk : 'time_desc');
+        if (state.sortBy === next && latestRenderSig) return;
         state.sortBy = next;
         sortCtrl?.selectValue?.(next, { emit: false, closeAfter: true });
-        render({ force: true, preserveScroll: true });
+        render({ preserveScroll: true, reuseSortCache: true });
       },
       triggerRefresh: handleRefreshClick,
       triggerSyncPricing: handleSyncPricingClick,
       loadNextPage() {
         if (state.loadedCount < Math.min(state.maxRows, latestRowCount)) {
           state.loadedCount = Math.min(state.maxRows, state.loadedCount + PAGE_STEP);
-          render({ force: true, preserveScroll: true, reuseSortCache: true });
+          render({ preserveScroll: true, reuseSortCache: true });
         }
       },
       refresh: () => render({ force: true, preserveScroll: true }),

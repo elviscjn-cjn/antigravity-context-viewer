@@ -1,50 +1,70 @@
-# v1.1.2
-
-**简体中文** · [English](#v112-en)
+# v1.1.3
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.2_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.2_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.2_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.2.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.3_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.3_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.3_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.3.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复左侧会话栏「侧栏救援」按钮图标与文字间距错位问题 (#471)**. 统一左侧会话栏 (`sidebar-panel-bar`) 与左侧主导航 (`sidebar-nav`) 两处救援入口的布局规则, 强制 `flex-start` 左对齐、紧凑图标到文字间距 (`6px`–`14px`, 默认 `8px`) 与不拉伸文字标签 (`flex: 0 1 auto`), 消除按钮较宽时图标贴最左而文字偏居中的割裂感.
-- **排除居中「新建会话」胶囊采样并对齐深浅双主题实时切换**. 导航样式参考选择器跳过居中胶囊按钮, 跨容器采样原生导航项内边距与字体字重使左侧会话栏救援图标与上方导航图标纵向对齐; 同时扩展主题变化回调覆盖全部左侧救援位置并去除文字颜色延迟过渡, 确保深浅色主题切换时文字颜色与原生导航项即时一致. 感谢 @TimeseekerKK 反馈.
+- **语言切换全链路极速重构与 3D 国旗滚轮一键直达**. 左下角与设置页 21 国矢量国旗滚轮升级为单击任意语种即刻确认并丝滑收起, 消除非中心行二次点击等待. 繁體中文更新为 HK 紫荆旗, 切号菜单语言行恢复纯文字布局. 面板语言切换拆分为可见区域单帧优先同步与隐藏面板惰性分片刷新, 移除无意义的 365 天全量账本重算与重复控制器调用, 实测点击切换首帧反馈压至约 `14ms` 单帧内.
+- **全插件开关与面板切换当帧乐观反馈**. 设置面板、账号与额度页、用量账单中心、外部模型中心及下拉菜单全部改为点击当帧立即翻转视觉态与复用缓存节点池, 后台异步持久化并在异常时自动精准回滚. 顶栏精简与完整模式切换键全状态保持零颜色变化, 仅切换双形态图标.
+- **主进程非阻塞异步微批合并落盘引擎**. 新增 `safeWriteJsonAsync`、`withFileLockAsync`、`savePluginSettingsAsync` 与 `readHostThemeConfigAsync`, 彻底消除主进程 IPC 上的同步文件锁 `Atomics.wait` 与主题目录同步扫盘阻塞. 连续高频开关保存自动合并为单次原子写盘, 主线程入队耗时低于 `0.3ms`.
+- **全局观察者防自激风暴与读写分离**. 对代码块折叠、步骤实时翻译、媒体灯箱、输入框极光、插件门控、项目记忆与顶栏导航等常驻 `MutationObserver` 增加插件自有子树 O(1) 短路过滤、单帧 `requestAnimationFrame` 合批与严格先读后写两阶段调度, 消除读写交错引发的强制同步回流.
+- **内置全仓库 100% 全量 GitHub Issues & PRs 双向社区广场**. 左侧栏新增独立社区讨论全页并对齐客户端当前原生背景色. 支持全量分页与 `since` 增量同步、仅输入标题 1 秒极简开 Issue、`0.5x`–`2.0x` 可调速丝滑双轨弹幕与直发、原生图片与 GIF 灯箱预览、完整 GFM 跟帖与矢量多表情互动.
+- **全项目滚动锚点保位与 Antigravity 2.43.0 兼容**. 为社区讨论、上下文汇总、个人主页、十二卡完整工作台、账单与设置页补齐滚动保位守卫, 拉到底部遇到后台刷新绝不跳回顶部. 完整校验并适配最新 Antigravity `2.43.0` 客户端.
 
 ### 致谢
 
-- 感谢 @TimeseekerKK 反馈 Issue #471.
+- 感谢每一位提交 Issue 与 PR 共建项目的社区贡献者与支持者.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v112-en">
+<details id="v113-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.2_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.2_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.2_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.2.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.3_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.3_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.3_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.3.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Fix Left-Sidebar Panel Rescue Icon-to-Label Gap Misalignment (#471)**. Unified the layout of the Panel Rescue entry across both the left conversation sidebar (`sidebar-panel-bar`) and the left main navigation (`sidebar-nav`) with `flex-start` alignment, a compact icon-to-label gap (`6px`–`14px`, default `8px`), and non-stretching labels (`flex: 0 1 auto`), preventing the icon from pinning left while the label drifted toward the center in wide sidebars.
-- **Exclude Centered New Chat Capsule Sampling & Instant Dark/Light Theme Sync**. Filtered centered New Chat capsule buttons out of sidebar style sampling, matched horizontal row padding so the conversation-sidebar rescue icon aligns vertically with native navigation icons, and refreshed theme sync across all active left-sidebar positions without color transition lag. Thanks to @TimeseekerKK for reporting.
+- **Sub-Frame Language Switch Overhaul & One-Click 3D Flag Wheel**. Clicking any item in the 21-language 3D cylindrical flag wheel now confirms and retracts immediately in a single click. Updated Traditional Chinese to the HK Bauhinia vector flag while keeping the account-menu language row clean text-only. Split language switching into visible-first synchronous updates (~`14ms` single-frame feedback) plus lazy dirty-marked background slices, removing redundant 365-day token ledger recalculations and duplicate controller passes.
+- **Optimistic Single-Frame Toggles, Dropdowns & Zero-Tint Mode Switch**. Refactored settings switches, segmented controls, custom dropdown option pools, and external model panels for immediate same-frame visual feedback with sequence-safe rollback on persistence failure. Locked the Compact/Full mode switch button to zero background or border color tint across all states.
+- **Non-Blocking Coalesced Async Storage in Main Process & Bridges**. Added `safeWriteJsonAsync`, `withFileLockAsync`, `savePluginSettingsAsync`, and `readHostThemeConfigAsync` across Electron IPC, Live Host, and IDE Bridge, eliminating main-thread `Atomics.wait` lock stalls and coalescing rapid consecutive preference saves (< `0.3ms` enqueue block).
+- **Global MutationObserver Self-Trigger Guards & Read/Write Phase Separation**. Hardened all persistent `MutationObserver` modules to O(1)-skip plugin-owned DOM subtrees, coalesce callbacks per animation frame, cache host computed styles per frame, and batch DOM reads strictly ahead of DOM writes to eliminate forced synchronous reflows.
+- **Built-In Full-Repo GitHub Issues & PRs Community Hub**. Added a standalone left-sidebar Community Hub aligned to the active host background palette, supporting 100% paginated Issues and PRs with `since` incremental caching, 1-second title-only Issue creation, `0.5x`–`2.0x` smooth dual-track danmaku, inline GFM images and GIFs with Lightbox zoom, quote replies, and vector reactions.
+- **Global Scroll-Anchor Preservation & Antigravity 2.43.0 Compatibility**. Added scroll-position guards across Community Hub, Context Insights, Profile Home, 12-card Full Studio, Billing, and Settings so background refreshes never jump scrolled views back to the top. Verified full compatibility with Antigravity `2.43.0`.
 
 ### Credits
 
-- Thanks to @TimeseekerKK for reporting Issue #471.
+- Thanks to every community contributor and supporter who filed Issues and Pull Requests.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.3 - 2026-12-23
+
+### 简体中文
+- 全链路交互响应速度重构. 21 国矢量国旗 3D 滚轮改为单击任意语种一步确认并丝滑收起, 面板语言切换采用可见优先与隐藏面板惰性分片刷新并移除冗余全量账本重算, 首帧反馈压至约 `14ms` 单帧内.
+- 全插件设置开关、分段器与下拉菜单实现点击当帧乐观反馈、节点池复用与失败精准回滚. 主进程与桥接层新增 `savePluginSettingsAsync` / `safeWriteJsonAsync` 异步微批合并落盘, 消除同步文件锁阻塞.
+- 全局常驻 `MutationObserver` 补齐插件自有节点短路过滤、单帧合批与先读后写两阶段调度, 消除写后自激与强制同步回流. 顶栏精简与完整切换键全状态保持零颜色变化.
+- 内置全仓库 100% 全量 GitHub Issues & PRs 双向社区广场独立全页, 对齐客户端原生背景色, 支持仅输标题极简开 Issue、`0.5x`–`2.0x` 可调速弹幕、图片与 GIF 灯箱预览及完整 GFM 跟帖.
+- 全项目面板接入滚动锚点保位防跳回顶部守卫, 繁體中文更新为 HK 紫荆旗, 切号菜单语言行恢复纯文字, 并完整适配 Antigravity `2.43.0`.
+
+### English
+- Full-plugin interaction latency overhaul: one-click confirmation on the 21-flag 3D language wheel, visible-first + lazy-sliced `applyPanelLanguage` (~`14ms` single-frame feedback without redundant 365-day ledger recalculation), optimistic single-frame switches/dropdowns with failure rollback, and non-blocking coalesced `savePluginSettingsAsync` / `safeWriteJsonAsync` persistence.
+- Hardened persistent `MutationObserver` modules with plugin-subtree O(1) filtering, rAF batching, and read-then-write phase separation to prevent self-trigger storms and forced reflows; locked Compact/Full mode toggle buttons to zero color tint across all states.
+- Shipped the standalone left-sidebar full-repo GitHub Issues & PRs Community Hub aligned to the native host background palette (title-only 1-second Issue creation, `0.5x`–`2.0x` danmaku, inline GFM images/GIFs with Lightbox, vector reactions), global scroll-anchor preservation, HK Bauhinia vector flag for `zh-TW`, text-only account language row, and Antigravity `2.43.0` compatibility.
 
 ## v1.1.2 - 2026-12-23
 

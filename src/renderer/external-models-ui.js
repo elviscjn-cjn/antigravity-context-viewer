@@ -1366,6 +1366,19 @@ const {
     let disposed = false;
     let detectSearchRafId = 0;
     let detectSearchWin = null;
+    const toggleClassSafe = (el, cls, active) => {
+      if (!el?.classList) return;
+      if (typeof el.classList.toggle === 'function') {
+        el.classList.toggle(cls, Boolean(active));
+      } else if (active) {
+        el.classList.add?.(cls);
+      } else {
+        el.classList.remove?.(cls);
+      }
+    };
+
+    const expandedPricingKeys = new Set();
+    let inPlaceSwitchProviderFn = null;
     const detectFilterMemo = {
       entriesRef: null,
       entriesLen: -1,
@@ -1816,8 +1829,15 @@ const {
       renderCount += 1;
       lastRenderSignature = nextSignature;
 
-      // 统一管理当前视图内所有自定义下拉浮层的打开与关闭，确保互斥且零监听器泄漏
+      // 统一管理当前视图内所有自定义下拉浮层的打开与关闭，支持按作用域局部重建且零监听器泄漏
       const managedSelects = [];
+      const removeSelectEntriesByScope = (scopeName) => {
+        for (let idx = managedSelects.length - 1; idx >= 0; idx -= 1) {
+          if (managedSelects[idx]._scope === scopeName) {
+            managedSelects.splice(idx, 1);
+          }
+        }
+      };
       const closeAllSelectMenus = (exceptEntry = null) => {
         for (const entry of managedSelects) {
           if (entry !== exceptEntry) entry.close();
@@ -1856,6 +1876,7 @@ const {
         placeholder,
         emptyText,
         scrollable = false,
+        scope = 'root',
         onChange
       }) => {
         const wrap = doc.createElement('div');
@@ -1912,6 +1933,7 @@ const {
         menu.hidden = true;
 
         const entry = {
+          _scope: scope,
           wrap,
           trigger,
           isOpen: () => !menu.hidden,
@@ -1976,6 +1998,17 @@ const {
 
             optBtn.addEventListener('click', (ev) => {
               ev.stopPropagation();
+              // 当帧立即原地回显选中项文本与图标并关闭下拉菜单，无需等待整页重绘
+              trigger.setAttribute('data-value', item.value);
+              valMain.replaceChildren();
+              if (item.brand) valMain.appendChild(createBrandSvgElement(doc, item.brand, 14));
+              valText.textContent = item.label;
+              valMain.appendChild(valText);
+              for (const b of menu.querySelectorAll('.ctx-ext-select-option')) {
+                const isNow = b === optBtn;
+                toggleClassSafe(b, 'is-selected', isNow);
+                b.setAttribute('aria-selected', String(isNow));
+              }
               entry.close();
               trigger.focus?.({ preventScroll: true });
               if (typeof onChange === 'function') onChange(item.value, item);
@@ -2136,10 +2169,9 @@ const {
       }
       container.appendChild(lsBanner);
 
-      // 2.5 子代理模型 DIY 路由设置区（跨服务商全局策略，扁平原生胶囊 + 自定义下拉）
+      // 2.5 子代理模型 DIY 路由设置区（跨服务商全局策略，模式与下拉原地增量切换，零整页重建）
       draftConfig.subagentRouting = normalizeSubagentDraft(draftConfig.subagentRouting);
       const subCfg = draftConfig.subagentRouting;
-      const enabledChoices = collectEnabledExternalModelChoices();
       const subCard = doc.createElement('div');
       subCard.className = 'ctx-ext-subagent-card';
       subCard.id = 'ctx-ext-subagent-card';
@@ -2163,6 +2195,104 @@ const {
       subModes.className = 'ctx-ext-subagent-modes';
       subModes.setAttribute('role', 'radiogroup');
       subModes.setAttribute('aria-label', subTitle.textContent);
+      const subModeBtns = [];
+      const subDynamicWrap = doc.createElement('div');
+      subDynamicWrap.className = 'ctx-ext-subagent-dynamic';
+
+      const renderSubagentBodyInPlace = () => {
+        removeSelectEntriesByScope('subagent');
+        subDynamicWrap.replaceChildren();
+        subCard.setAttribute('data-subagent-mode-current', subCfg.mode);
+        const enabledChoices = collectEnabledExternalModelChoices();
+        if (subCfg.mode === 'follow_active') {
+          const followHint = doc.createElement('div');
+          followHint.className = 'ctx-ext-desc';
+          followHint.setAttribute('data-subagent-follow-hint', 'true');
+          followHint.textContent = trExt('extModels.subagent.followHint', null, 'Subagents inherit the active external model from the main chat; native sessions and internal host requests stay direct.');
+          subDynamicWrap.appendChild(followHint);
+        } else if (subCfg.mode === 'custom') {
+          const subBody = doc.createElement('div');
+          subBody.className = 'ctx-ext-subagent-body';
+
+          const targetField = doc.createElement('div');
+          targetField.className = 'ctx-ext-field';
+          const targetLbl = doc.createElement('span');
+          targetLbl.className = 'ctx-ext-label';
+          targetLbl.textContent = trExt('extModels.subagent.targetLabel', null, 'Default Subagent Model');
+          targetField.appendChild(targetLbl);
+          targetField.appendChild(createFlatSelect({
+            id: 'ctx-ext-subagent-target-trigger',
+            menuId: 'ctx-ext-subagent-target-menu',
+            dataAttrName: 'data-ext-subagent-target-select',
+            value: subCfg.targetModelId,
+            choices: enabledChoices,
+            placeholder: enabledChoices.length
+              ? trExt('extModels.subagent.selectPlaceholder', null, 'Select an enabled external model')
+              : trExt('extModels.subagent.noModelsHint', null, 'Enable at least one external model below first'),
+            emptyText: trExt('extModels.subagent.noModelsHint', null, 'Enable at least one external model below first'),
+            scrollable: true,
+            scope: 'subagent',
+            onChange: (nextVal) => {
+              if (subCfg.targetModelId === nextVal) return;
+              subCfg.targetModelId = nextVal;
+              inPlacePatchCount += 1;
+              markDirtyInPlace();
+            }
+          }));
+          subBody.appendChild(targetField);
+
+          const slotsDetails = doc.createElement('details');
+          slotsDetails.className = 'ctx-ext-pricing-details ctx-ext-subagent-slots';
+          slotsDetails.open = subagentSlotsExpanded;
+          slotsDetails.addEventListener('toggle', () => {
+            subagentSlotsExpanded = slotsDetails.open;
+          });
+          const slotsSum = doc.createElement('summary');
+          slotsSum.textContent = trExt('extModels.subagent.slotOverridesToggle', null, 'Per-Tier Slot Overrides (Optional)');
+          slotsDetails.appendChild(slotsSum);
+
+          const slotsGrid = doc.createElement('div');
+          slotsGrid.className = 'ctx-ext-subagent-slots-grid';
+          const inheritLabel = trExt('extModels.subagent.inheritDefault', null, 'Follow Default Subagent Model');
+          const slotChoices = [{ value: '', label: inheritLabel }, ...enabledChoices];
+          const slotDefs = [
+            ['flash_lite', trExt('extModels.subagent.slotFlashLite', null, 'Flash Lite Slot')],
+            ['flash', trExt('extModels.subagent.slotFlash', null, 'Flash Slot')],
+            ['pro', trExt('extModels.subagent.slotPro', null, 'Pro Slot')]
+          ];
+          for (const [slotKey, slotLabel] of slotDefs) {
+            const sField = doc.createElement('div');
+            sField.className = 'ctx-ext-field';
+            const sLbl = doc.createElement('span');
+            sLbl.className = 'ctx-ext-label';
+            sLbl.textContent = slotLabel;
+            sField.appendChild(sLbl);
+            sField.appendChild(createFlatSelect({
+              id: `ctx-ext-subagent-slot-${slotKey}-trigger`,
+              menuId: `ctx-ext-subagent-slot-${slotKey}-menu`,
+              dataAttrName: `data-ext-subagent-slot-${slotKey}`,
+              value: subCfg.slotOverrides[slotKey] || '',
+              choices: slotChoices,
+              placeholder: inheritLabel,
+              scrollable: true,
+              scope: 'subagent',
+              onChange: (nextVal) => {
+                const prevVal = subCfg.slotOverrides[slotKey] || '';
+                if (prevVal === nextVal) return;
+                if (nextVal) subCfg.slotOverrides[slotKey] = nextVal;
+                else delete subCfg.slotOverrides[slotKey];
+                inPlacePatchCount += 1;
+                markDirtyInPlace();
+              }
+            }));
+            slotsGrid.appendChild(sField);
+          }
+          slotsDetails.appendChild(slotsGrid);
+          subBody.appendChild(slotsDetails);
+          subDynamicWrap.appendChild(subBody);
+        }
+      };
+
       const modeSpecs = [
         ['default', trExt('extModels.subagent.modeDefault', null, 'Host Default')],
         ['follow_active', trExt('extModels.subagent.modeFollowActive', null, 'Follow Active External')],
@@ -2180,110 +2310,59 @@ const {
         mBtn.addEventListener('click', () => {
           if (subCfg.mode === mVal) return;
           subCfg.mode = mVal;
-          if (mVal === 'custom' && !subCfg.targetModelId && enabledChoices.length > 0) {
-            subCfg.targetModelId = enabledChoices[0].value;
+          const curChoices = collectEnabledExternalModelChoices();
+          if (mVal === 'custom' && !subCfg.targetModelId && curChoices.length > 0) {
+            subCfg.targetModelId = curChoices[0].value;
           }
-          markDirty();
-          render();
+          // 当帧原地翻转模式按钮激活态并只更新子代理动态区，零整页重建
+          for (const b of subModeBtns) {
+            const sel = b === mBtn;
+            toggleClassSafe(b, 'is-active', sel);
+            b.setAttribute('aria-checked', String(sel));
+          }
+          renderSubagentBodyInPlace();
+          inPlacePatchCount += 1;
+          markDirtyInPlace();
         });
+        subModeBtns.push(mBtn);
         subModes.appendChild(mBtn);
       }
 
       subTop.appendChild(subHead);
       subTop.appendChild(subModes);
       subCard.appendChild(subTop);
-
-      if (subCfg.mode === 'follow_active') {
-        const followHint = doc.createElement('div');
-        followHint.className = 'ctx-ext-desc';
-        followHint.setAttribute('data-subagent-follow-hint', 'true');
-        followHint.textContent = trExt('extModels.subagent.followHint', null, 'Subagents inherit the active external model from the main chat; native sessions and internal host requests stay direct.');
-        subCard.appendChild(followHint);
-      } else if (subCfg.mode === 'custom') {
-        const subBody = doc.createElement('div');
-        subBody.className = 'ctx-ext-subagent-body';
-
-        const targetField = doc.createElement('div');
-        targetField.className = 'ctx-ext-field';
-        const targetLbl = doc.createElement('span');
-        targetLbl.className = 'ctx-ext-label';
-        targetLbl.textContent = trExt('extModels.subagent.targetLabel', null, 'Default Subagent Model');
-        targetField.appendChild(targetLbl);
-        targetField.appendChild(createFlatSelect({
-          id: 'ctx-ext-subagent-target-trigger',
-          menuId: 'ctx-ext-subagent-target-menu',
-          dataAttrName: 'data-ext-subagent-target-select',
-          value: subCfg.targetModelId,
-          choices: enabledChoices,
-          placeholder: enabledChoices.length
-            ? trExt('extModels.subagent.selectPlaceholder', null, 'Select an enabled external model')
-            : trExt('extModels.subagent.noModelsHint', null, 'Enable at least one external model below first'),
-          emptyText: trExt('extModels.subagent.noModelsHint', null, 'Enable at least one external model below first'),
-          scrollable: true,
-          onChange: (nextVal) => {
-            if (subCfg.targetModelId === nextVal) return;
-            subCfg.targetModelId = nextVal;
-            markDirty();
-            render();
-          }
-        }));
-        subBody.appendChild(targetField);
-
-        const slotsDetails = doc.createElement('details');
-        slotsDetails.className = 'ctx-ext-pricing-details ctx-ext-subagent-slots';
-        slotsDetails.open = subagentSlotsExpanded;
-        slotsDetails.addEventListener('toggle', () => {
-          subagentSlotsExpanded = slotsDetails.open;
-        });
-        const slotsSum = doc.createElement('summary');
-        slotsSum.textContent = trExt('extModels.subagent.slotOverridesToggle', null, 'Per-Tier Slot Overrides (Optional)');
-        slotsDetails.appendChild(slotsSum);
-
-        const slotsGrid = doc.createElement('div');
-        slotsGrid.className = 'ctx-ext-subagent-slots-grid';
-        const inheritLabel = trExt('extModels.subagent.inheritDefault', null, 'Follow Default Subagent Model');
-        const slotChoices = [{ value: '', label: inheritLabel }, ...enabledChoices];
-        const slotDefs = [
-          ['flash_lite', trExt('extModels.subagent.slotFlashLite', null, 'Flash Lite Slot')],
-          ['flash', trExt('extModels.subagent.slotFlash', null, 'Flash Slot')],
-          ['pro', trExt('extModels.subagent.slotPro', null, 'Pro Slot')]
-        ];
-        for (const [slotKey, slotLabel] of slotDefs) {
-          const sField = doc.createElement('div');
-          sField.className = 'ctx-ext-field';
-          const sLbl = doc.createElement('span');
-          sLbl.className = 'ctx-ext-label';
-          sLbl.textContent = slotLabel;
-          sField.appendChild(sLbl);
-          sField.appendChild(createFlatSelect({
-            id: `ctx-ext-subagent-slot-${slotKey}-trigger`,
-            menuId: `ctx-ext-subagent-slot-${slotKey}-menu`,
-            dataAttrName: `data-ext-subagent-slot-${slotKey}`,
-            value: subCfg.slotOverrides[slotKey] || '',
-            choices: slotChoices,
-            placeholder: inheritLabel,
-            scrollable: true,
-            onChange: (nextVal) => {
-              const prevVal = subCfg.slotOverrides[slotKey] || '';
-              if (prevVal === nextVal) return;
-              if (nextVal) subCfg.slotOverrides[slotKey] = nextVal;
-              else delete subCfg.slotOverrides[slotKey];
-              markDirty();
-              render();
-            }
-          }));
-          slotsGrid.appendChild(sField);
-        }
-        slotsDetails.appendChild(slotsGrid);
-        subBody.appendChild(slotsDetails);
-        subCard.appendChild(subBody);
-      }
+      renderSubagentBodyInPlace();
+      subCard.appendChild(subDynamicWrap);
       container.appendChild(subCard);
 
-      // 3. 服务商分段胶囊栏
+      // 3. 服务商分段胶囊栏（切换服务商时原地翻转选中态，仅替换下方单一面板，零顶部重建）
       const tabsBar = doc.createElement('div');
       tabsBar.className = 'ctx-ext-provider-tabs';
       tabsBar.setAttribute('role', 'tablist');
+      const providerHost = doc.createElement('div');
+      providerHost.className = 'ctx-ext-provider-host';
+
+      const syncProviderTabPillsInPlace = () => {
+        for (const pBtn of tabsBar.querySelectorAll('[data-provider-tab]')) {
+          const isAct = pBtn.getAttribute('data-provider-tab') === activeProviderKey;
+          toggleClassSafe(pBtn, 'is-active', isAct);
+          pBtn.setAttribute('aria-selected', String(isAct));
+        }
+      };
+
+      const switchProviderInPlace = (nextKey) => {
+        if (activeProviderKey === nextKey && !detectState.providerKey) return;
+        cancelDetectSearchRaf();
+        resetDetectFilterMemo();
+        activeProviderKey = nextKey;
+        detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
+        syncProviderTabPillsInPlace();
+        renderActiveProviderPanelInPlace();
+        inPlacePatchCount += 1;
+        lastRenderSignature = computeRenderSignature();
+      };
+      inPlaceSwitchProviderFn = switchProviderInPlace;
+
       for (const p of workingProviders) {
         const pill = doc.createElement('button');
         pill.type = 'button';
@@ -2307,10 +2386,7 @@ const {
           pill.appendChild(cnt);
         }
         pill.addEventListener('click', () => {
-          if (activeProviderKey === p._key && !detectState.providerKey) return;
-          activeProviderKey = p._key;
-          detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
-          render();
+          switchProviderInPlace(p._key);
         });
         tabsBar.appendChild(pill);
       }
@@ -2345,9 +2421,13 @@ const {
       if (attachExtGlider) attachExtGlider(tabsBar, '.ctx-ext-provider-pill');
       container.appendChild(tabsBar);
 
-      // 4. 当前选中服务商表单面板
-      const cur = workingProviders.find((p) => p._key === activeProviderKey);
-      if (cur) {
+      // 4. 当前选中服务商表单面板（可原地局部重建，不销毁外部骨架与胶囊栏）
+      const renderActiveProviderPanelInPlace = () => {
+        cancelDetectSearchRaf();
+        removeSelectEntriesByScope('provider');
+        providerHost.replaceChildren();
+        const cur = workingProviders.find((p) => p._key === activeProviderKey);
+        if (!cur) return;
         const panel = doc.createElement('div');
         panel.className = 'ctx-ext-provider-panel';
         panel.setAttribute('data-active-provider', cur._key);
@@ -2377,30 +2457,6 @@ const {
         });
         grid.appendChild(makeField(trExt('extModels.field.providerName', null, 'Provider Name'), nameInp));
 
-        const protoChoices = cur._preset?.preset === 'openai'
-          ? [['responses', 'OpenAI Responses'], ['chat', 'OpenAI Chat Completions']]
-          : (cur._preset?.preset === 'claude'
-            ? [['claude', 'Anthropic Messages']]
-            : [['chat', 'OpenAI Chat Completions'], ['responses', 'OpenAI Responses'], ['claude', 'Anthropic Messages']]);
-        const curProtoChoice = protoChoices.find(([val]) => val === cur.protocol) || protoChoices[0];
-        const protoWrap = createFlatSelect({
-          id: 'ctx-ext-protocol-trigger',
-          menuId: 'ctx-ext-protocol-menu',
-          dataAttrName: 'data-ext-protocol-select',
-          value: curProtoChoice[0],
-          choices: protoChoices.map(([val, text]) => ({ value: val, label: text })),
-          onChange: (val) => {
-            const changed = cur.protocol !== val;
-            cur.protocol = val;
-            if (cur._preset?.bases && cur._preset.bases[cur.protocol]) {
-              cur.baseUrl = cur._preset.bases[cur.protocol];
-            }
-            if (changed) markDirty();
-            render();
-          }
-        });
-        grid.appendChild(makeField(trExt('extModels.field.protocol', null, 'Protocol'), protoWrap, false, true));
-
         const baseInp = doc.createElement('input');
         baseInp.type = 'url';
         baseInp.className = 'ctx-ext-input';
@@ -2417,6 +2473,35 @@ const {
           endpointPreview.title = fullUrl;
         };
         updateEndpointText();
+
+        const protoChoices = cur._preset?.preset === 'openai'
+          ? [['responses', 'OpenAI Responses'], ['chat', 'OpenAI Chat Completions']]
+          : (cur._preset?.preset === 'claude'
+            ? [['claude', 'Anthropic Messages']]
+            : [['chat', 'OpenAI Chat Completions'], ['responses', 'OpenAI Responses'], ['claude', 'Anthropic Messages']]);
+        const curProtoChoice = protoChoices.find(([val]) => val === cur.protocol) || protoChoices[0];
+        const protoWrap = createFlatSelect({
+          id: 'ctx-ext-protocol-trigger',
+          menuId: 'ctx-ext-protocol-menu',
+          dataAttrName: 'data-ext-protocol-select',
+          value: curProtoChoice[0],
+          choices: protoChoices.map(([val, text]) => ({ value: val, label: text })),
+          scope: 'provider',
+          onChange: (val) => {
+            const changed = cur.protocol !== val;
+            cur.protocol = val;
+            if (cur._preset?.bases && cur._preset.bases[cur.protocol]) {
+              cur.baseUrl = cur._preset.bases[cur.protocol];
+              baseInp.value = cur.baseUrl;
+            }
+            updateEndpointText();
+            if (changed) {
+              inPlacePatchCount += 1;
+              markDirtyInPlace();
+            }
+          }
+        });
+        grid.appendChild(makeField(trExt('extModels.field.protocol', null, 'Protocol'), protoWrap, false, true));
 
         const lanHttpRow = doc.createElement('div');
         lanHttpRow.className = 'ctx-ext-lan-http-row';
@@ -2496,7 +2581,8 @@ const {
         detectBtn.addEventListener('click', async () => {
           if (typeof callApi !== 'function') return;
           detectState = { providerKey: cur._key, loading: true, query: '', entries: null, error: '' };
-          render();
+          detectBtn.disabled = true;
+          detectBtn.textContent = trExt('extModels.btn.detecting', null, 'Detecting…');
           try {
             const effectiveAllowLan = cur.allowLanHttp === true;
             const detectApiKey = cur.apiKey || (
@@ -2522,7 +2608,10 @@ const {
             resetDetectFilterMemo();
             detectState = { providerKey: cur._key, loading: false, query: '', entries: null, error: err?.message || 'Error' };
           }
-          render();
+          if (!disposed && activeProviderKey === cur._key) {
+            renderActiveProviderPanelInPlace();
+            lastRenderSignature = computeRenderSignature();
+          }
         });
         toolbar.appendChild(detectBtn);
 
@@ -2534,14 +2623,19 @@ const {
           resetPresetBtn.addEventListener('click', () => {
             cur.baseUrl = cur._preset.baseUrl;
             cur.protocol = cur._preset.protocol;
+            baseInp.value = cur.baseUrl;
+            updateEndpointText();
             const existingById = new Map((cur.models || []).map((m) => [m.id, m]));
             for (const pm of (cur._preset.models || []).slice(0, 6)) {
               if (!existingById.has(pm.id)) {
                 cur.models.push({ ...pm, enabled: true });
               }
             }
-            markDirty();
-            render();
+            syncProviderCountInPlace(container, cur);
+            renderModelsListInPlace();
+            if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
+            inPlacePatchCount += 1;
+            markDirtyInPlace();
           });
           toolbar.appendChild(resetPresetBtn);
         }
@@ -2567,8 +2661,11 @@ const {
           cur.models = cur.models || [];
           cur.models.push(m);
           expandedModelKeys.add(`${cur._key}:${cur.models.length - 1}`);
-          markDirty();
-          render();
+          syncProviderCountInPlace(container, cur);
+          renderModelsListInPlace();
+          if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
+          inPlacePatchCount += 1;
+          markDirtyInPlace();
         });
         toolbar.appendChild(addModelBtn);
 
@@ -2592,8 +2689,14 @@ const {
           for (const ek of Array.from(expandedModelKeys)) {
             if (String(ek).startsWith(keyPrefix)) expandedModelKeys.delete(ek);
           }
-          markDirty();
-          render();
+          for (const pk of Array.from(expandedPricingKeys)) {
+            if (String(pk).startsWith(keyPrefix)) expandedPricingKeys.delete(pk);
+          }
+          syncProviderCountInPlace(container, cur);
+          renderModelsListInPlace();
+          if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
+          inPlacePatchCount += 1;
+          markDirtyInPlace();
         });
         toolbar.appendChild(clearAllBtn);
 
@@ -2753,9 +2856,15 @@ const {
           });
           drawer.appendChild(flagsRow);
 
-          // 默认折叠的 API 计费单价子面板
+          // 默认折叠的 API 计费单价子面板（原生 details 原地切换并记忆展开状态，零整页重绘）
           const pricingDetails = doc.createElement('details');
           pricingDetails.className = 'ctx-ext-pricing-details';
+          pricingDetails.open = expandedPricingKeys.has(cardKey);
+          pricingDetails.addEventListener('toggle', () => {
+            if (pricingDetails.open) expandedPricingKeys.add(cardKey);
+            else expandedPricingKeys.delete(cardKey);
+            inPlacePatchCount += 1;
+          });
           const pricingSum = doc.createElement('summary');
           const baseRate = Object.prototype.hasOwnProperty.call(prices, String(m.id || '').toLowerCase()) ? prices[String(m.id || '').toLowerCase()] : null;
           const rateSrc = m.pricing || baseRate || {};
@@ -2794,8 +2903,12 @@ const {
             const curIdx = (cur.models || []).indexOf(m);
             if (curIdx >= 0) cur.models.splice(curIdx, 1);
             expandedModelKeys.delete(cardKey);
-            markDirty();
-            render();
+            expandedPricingKeys.delete(cardKey);
+            syncProviderCountInPlace(container, cur);
+            renderModelsListInPlace();
+            if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
+            inPlacePatchCount += 1;
+            markDirtyInPlace();
           });
           rowActions.appendChild(rmBtn);
           drawer.appendChild(rowActions);
@@ -2836,6 +2949,7 @@ const {
               m.enabled = !(m.enabled !== false);
               sw.setAttribute('aria-checked', String(m.enabled !== false));
               syncProviderCountInPlace(container, cur);
+              if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
               inPlacePatchCount += 1;
               markDirtyInPlace();
             });
@@ -2915,8 +3029,12 @@ const {
               const curIdx = (cur.models || []).indexOf(m);
               if (curIdx >= 0) cur.models.splice(curIdx, 1);
               expandedModelKeys.delete(cardKey);
-              markDirty();
-              render();
+              expandedPricingKeys.delete(cardKey);
+              syncProviderCountInPlace(container, cur);
+              renderModelsListInPlace();
+              if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
+              inPlacePatchCount += 1;
+              markDirtyInPlace();
             });
             head.appendChild(quickRmBtn);
 
@@ -3004,46 +3122,69 @@ const {
 
             prepareDetectEntriesSearchIndex(detectState.entries, detectFilterMemo);
             const getFilteredEntries = () => filterDetectEntries(detectState.entries, detectState.query, detectFilterMemo);
+            const detectItemPool = new Map();
+            let lastDetectVisibleSig = '';
+
+            const getOrCreateDetectItem = (mData) => {
+              let cached = detectItemPool.get(mData.id);
+              if (cached) return cached;
+              const lbl = doc.createElement('label');
+              lbl.className = 'ctx-ext-detect-item';
+              const cb = doc.createElement('input');
+              cb.type = 'checkbox';
+              cb.addEventListener('change', () => {
+                if (cb.checked) {
+                  if (!cur.models.some((m) => m.id === mData.id)) {
+                    cur.models.push({ ...mData, enabled: true });
+                  }
+                } else {
+                  const idx = cur.models.findIndex((m) => m.id === mData.id);
+                  if (idx >= 0) {
+                    const rm = cur.models[idx];
+                    if (rm.slot != null) removedRecords.push({ provider: cur.id, id: rm.id, slot: rm.slot });
+                    cur.models.splice(idx, 1);
+                  }
+                }
+                syncProviderCountInPlace(container, cur);
+                renderModelsListInPlace();
+                if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
+                inPlacePatchCount += 1;
+                markDirtyInPlace();
+              });
+              const b = resolveBrandClient({ id: mData.id, label: mData.label, preset: cur.preset, baseUrl: cur.baseUrl, protocol: cur.protocol });
+              lbl.appendChild(cb);
+              lbl.appendChild(createBrandSvgElement(doc, b, 14));
+              const sp = doc.createElement('span');
+              sp.className = 'ctx-ext-detect-item-label';
+              sp.textContent = mData.id;
+              sp.title = mData.label && mData.label !== mData.id ? `${mData.label} (${mData.id})` : mData.id;
+              lbl.appendChild(sp);
+              cached = { lbl, cb };
+              detectItemPool.set(mData.id, cached);
+              return cached;
+            };
 
             const renderDetectGrid = () => {
-              dGrid.replaceChildren();
               detectFilterMemo.gridRenderCount += 1;
               const selectedIds = new Set((cur.models || []).map((m) => m?.id));
-              for (const item of getFilteredEntries().slice(0, 60)) {
-                const mData = item.model;
-                const lbl = doc.createElement('label');
-                lbl.className = 'ctx-ext-detect-item';
-                const cb = doc.createElement('input');
-                cb.type = 'checkbox';
-                cb.checked = selectedIds.has(mData.id);
-                cb.addEventListener('change', () => {
-                  if (cb.checked) {
-                    if (!cur.models.some((m) => m.id === mData.id)) {
-                      cur.models.push({ ...mData, enabled: true });
-                    }
-                  } else {
-                    const idx = cur.models.findIndex((m) => m.id === mData.id);
-                    if (idx >= 0) {
-                      const rm = cur.models[idx];
-                      if (rm.slot != null) removedRecords.push({ provider: cur.id, id: rm.id, slot: rm.slot });
-                      cur.models.splice(idx, 1);
-                    }
-                  }
-                  syncProviderCountInPlace(container, cur);
-                  renderModelsListInPlace();
-                  inPlacePatchCount += 1;
-                  markDirtyInPlace();
-                });
-                const b = resolveBrandClient({ id: mData.id, label: mData.label, preset: cur.preset, baseUrl: cur.baseUrl, protocol: cur.protocol });
-                lbl.appendChild(cb);
-                lbl.appendChild(createBrandSvgElement(doc, b, 14));
-                const sp = doc.createElement('span');
-                sp.className = 'ctx-ext-detect-item-label';
-                sp.textContent = mData.id;
-                sp.title = mData.label && mData.label !== mData.id ? `${mData.label} (${mData.id})` : mData.id;
-                lbl.appendChild(sp);
-                dGrid.appendChild(lbl);
+              const slice = getFilteredEntries().slice(0, 60);
+              const visibleSig = slice.map((item) => item.model.id).join('\u0001');
+              if (visibleSig === lastDetectVisibleSig && dGrid.children.length === slice.length) {
+                // 命中列表未变时仅原地同步 checkbox 选中态，零节点拆装
+                for (const item of slice) {
+                  const cached = detectItemPool.get(item.model.id);
+                  if (cached) cached.cb.checked = selectedIds.has(item.model.id);
+                }
+                return;
               }
+              lastDetectVisibleSig = visibleSig;
+              const nextNodes = [];
+              for (const item of slice) {
+                const entry = getOrCreateDetectItem(item.model);
+                entry.cb.checked = selectedIds.has(item.model.id);
+                nextNodes.push(entry.lbl);
+              }
+              dGrid.replaceChildren(...nextNodes);
             };
 
             qInp.addEventListener('input', () => {
@@ -3095,7 +3236,9 @@ const {
               cancelDetectSearchRaf();
               resetDetectFilterMemo();
               detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
-              render();
+              renderActiveProviderPanelInPlace();
+              inPlacePatchCount += 1;
+              lastRenderSignature = computeRenderSignature();
             });
             dTop.appendChild(doneBtn);
             dBox.appendChild(dTop);
@@ -3108,8 +3251,11 @@ const {
 
         renderModelsListInPlace();
         panel.appendChild(modelsList);
-        container.appendChild(panel);
-      }
+        providerHost.appendChild(panel);
+      };
+
+      renderActiveProviderPanelInPlace();
+      container.appendChild(providerHost);
 
       // 5. 底部保存栏
       const footer = doc.createElement('div');
@@ -3195,6 +3341,7 @@ const {
       const saveBtnNow = typeof getContainer === 'function' ? getContainer()?.querySelector?.('#ctx-ext-btn-save') : null;
       if (saveBtnNow) syncSaveButtonEl(saveBtnNow);
       else render();
+      let saveSucceeded = false;
       try {
         const providersToSave = [];
         for (const p of workingProviders) {
@@ -3302,18 +3449,33 @@ const {
             });
           } catch { }
         }
+        saveSucceeded = true;
       } catch (err) {
         feedbackTone = 'error';
         feedbackText = err?.message || trExt('extModels.err.saveFailed', null, 'Save failed');
       } finally {
         saving = false;
         syncingModels = false;
-        render();
+        const containerNow = typeof getContainer === 'function' ? getContainer() : null;
+        if (!saveSucceeded && containerNow?.getAttribute?.('data-ext-rendered') === 'true') {
+          // 保存失败时原地展示错误信息并恢复按钮，保留用户编辑表单、滚动位置与焦点零重刷
+          const fbEl = containerNow.querySelector?.('#ctx-ext-feedback');
+          if (fbEl) {
+            fbEl.textContent = feedbackText;
+            fbEl.className = 'ctx-ext-feedback' + (feedbackTone ? ' is-' + feedbackTone : '');
+          }
+          syncSaveButtonEl(containerNow.querySelector?.('#ctx-ext-btn-save'));
+          inPlacePatchCount += 1;
+          lastRenderSignature = computeRenderSignature();
+        } else {
+          render();
+        }
       }
     }
 
     function unmount() {
       cancelDetectSearchRaf();
+      inPlaceSwitchProviderFn = null;
       if (typeof outsideClickCleanup === 'function') {
         try { outsideClickCleanup(); } catch { }
         outsideClickCleanup = null;
@@ -3341,6 +3503,10 @@ const {
       setActiveProvider: (key) => {
         if (disposed) return;
         if (activeProviderKey === key && !detectState.providerKey) return;
+        if (typeof inPlaceSwitchProviderFn === 'function') {
+          inPlaceSwitchProviderFn(key);
+          return;
+        }
         cancelDetectSearchRaf();
         resetDetectFilterMemo();
         activeProviderKey = key;

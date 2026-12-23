@@ -2341,6 +2341,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let resizeObserver = null;
     let resizeBatchRafId = null;
     let resizeBatchPending = false;
+    let notifyBoundsRafId = null;
+    let notifyBoundsPending = false;
     let boundsThrottleTimer = null;
     let boundsChaseRafId = null;
     let boundsChaseDeadlineMs = 0;
@@ -3832,6 +3834,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
+    function cancelNotifyBoundsRaf() {
+      notifyBoundsPending = false;
+      if (notifyBoundsRafId !== null) {
+        try {
+          if (typeof win?.cancelAnimationFrame === 'function') win.cancelAnimationFrame(notifyBoundsRafId);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(notifyBoundsRafId);
+          else clearTimeout(notifyBoundsRafId);
+        } catch { }
+        notifyBoundsRafId = null;
+      }
+    }
+
     function stopBoundsChase() {
       if (boundsChaseRafId !== null) {
         try {
@@ -3846,6 +3860,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function disconnectResizeObserver() {
       cancelResizeBatchRaf();
+      cancelNotifyBoundsRaf();
       if (boundsThrottleTimer) {
         clearTimeout(boundsThrottleTimer);
         boundsThrottleTimer = null;
@@ -3986,7 +4001,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       handleLiveLayoutBoundsChange(false);
     }
 
-    function notifyLayoutBoundsChanged() {
+    function performLayoutBoundsNotify() {
       if (disposed || !started || !cfg.dynamicBgEnabled || isDocumentHiddenNow()) return false;
       if (!isCanvasRenderActive()) return false;
       const curStage = resolveChatStageElement(doc, getMainStageEl);
@@ -3996,6 +4011,29 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         ensureStageResizeObserver(curStage);
       }
       handleLiveLayoutBoundsChange(true);
+      return true;
+    }
+
+    function notifyLayoutBoundsChanged() {
+      if (disposed || !started || !cfg.dynamicBgEnabled || isDocumentHiddenNow()) return false;
+      if (!isCanvasRenderActive()) return false;
+      // rAF 前沿+尾沿节流：首帧立即贴边消除黑边，同帧拖拽/动画期间的重复通知合并至下一帧，避免每帧多次 getBoundingClientRect
+      if (notifyBoundsRafId !== null) {
+        notifyBoundsPending = true;
+        return true;
+      }
+      performLayoutBoundsNotify();
+      const reqFn = typeof win?.requestAnimationFrame === 'function'
+        ? win.requestAnimationFrame.bind(win)
+        : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (reqFn) {
+        notifyBoundsRafId = reqFn(() => {
+          notifyBoundsRafId = null;
+          if (!notifyBoundsPending) return;
+          notifyBoundsPending = false;
+          performLayoutBoundsNotify();
+        });
+      }
       return true;
     }
 
@@ -4728,6 +4766,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (isDocumentHiddenNow()) {
         stopRaf('document_hidden');
         cancelResizeBatchRaf();
+        cancelNotifyBoundsRaf();
         stopBoundsChase();
         clearDurationExpiryTimer();
         if (boundsThrottleTimer) {

@@ -642,49 +642,83 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
       'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
     ];
     const picker = await cdp.evaluate(`(async () => {
-      const tick = () => new Promise(r => setTimeout(r, 40));
+      const tick = (ms = 60) => new Promise(r => setTimeout(r, ms));
       const pill = document.getElementById('host-account-pill');
       pill.click();
+      await tick(340);
       const root = document.getElementById('ag-sidebar-account-popover-host').shadowRoot;
+      const pop = root.getElementById('ag-sa-popover');
+      const rectBefore = pop.getBoundingClientRect();
+      const layoutBefore = { w: pop.offsetWidth, h: pop.offsetHeight };
       root.getElementById('ag-sa-act-language').click();
-      const dialog = root.querySelector('dialog:modal');
-      const options = [...dialog.querySelectorAll('.sa-language-list button')];
-      const langs = options.map(button => button.querySelector('span').lang);
-      const current = options.find(button => button.getAttribute('aria-pressed') === 'true')?.querySelector('span').lang;
-      const search = dialog.querySelector('input');
+      await tick(220);
+      const hasLegacyModal = Boolean(root.querySelector('dialog:modal'));
+      const wheel = root.querySelector('.sa-language-wheel.sa-language-wheel-overlay:not([hidden])');
+      const rectDuring = pop.getBoundingClientRect();
+      const overlayRect = wheel.getBoundingClientRect();
+      const sameCardBounds = pop.offsetWidth === layoutBefore.w
+        && pop.offsetHeight === layoutBefore.h
+        && Math.abs(rectDuring.width - rectBefore.width) <= 0.5
+        && Math.abs(rectDuring.height - rectBefore.height) <= 0.5;
+      const overlayFillsCard = Math.abs(overlayRect.left - rectDuring.left) <= 1
+        && Math.abs(overlayRect.top - rectDuring.top) <= 1
+        && Math.abs(overlayRect.width - rectDuring.width) <= 1
+        && Math.abs(overlayRect.height - rectDuring.height) <= 1;
+      const getItems = () => [...wheel.querySelectorAll('.sa-lw-item')];
+      const langs = getItems().map(btn => btn.querySelector('.sa-lw-native').lang);
+      const current = getItems().find(btn => btn.getAttribute('aria-pressed') === 'true')?.querySelector('.sa-lw-native').lang;
+      const search = wheel.querySelector('.sa-lw-search');
       const searchMatches = (query) => {
         search.value = query;
-        search.dispatchEvent(new Event('input'));
-        return options.filter(button => !button.hidden).map(button => button.querySelector('span').lang);
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        return getItems().map(btn => btn.querySelector('.sa-lw-native').lang);
       };
       const byCode = searchMatches('ja');
       const byNative = searchMatches('日本語');
       const byEnglish = searchMatches('Japanese');
-      options.find(button => button.querySelector('span').lang === 'ja').click();
-      await tick();
+      getItems().find(btn => btn.querySelector('.sa-lw-native').lang === 'ja').click();
+      await tick(220);
       const selectedJa = window.__AGContextMeter.getPanelLanguage();
       const persistedJa = localStorage.getItem('ag_panel_language');
+      const wheelRetractedAfterJa = Boolean(root.getElementById('ag-sa-language-view')?.hidden);
+      const popoverKeptOpenAfterJa = !pop.hidden;
+      const langFlagAfterJa = root.querySelector('#ag-sa-lang-flag svg')?.getAttribute('data-flag-code') || '';
 
-      pill.click();
+      // 选好后滚屏已丝滑收回且切号卡片仍打开，直接再点语言按钮进入滚屏
       root.getElementById('ag-sa-act-language').click();
-      const dialogJa = root.querySelector('dialog:modal');
-      const currentAfterJa = [...dialogJa.querySelectorAll('.sa-language-list button')]
-        .find(button => button.getAttribute('aria-pressed') === 'true')?.querySelector('span').lang;
-      const arBtn = [...dialogJa.querySelectorAll('.sa-language-list button')].find(b => b.querySelector('span').lang === 'ar');
+      await tick(200);
+      const wheelJa = root.querySelector('.sa-language-wheel:not([hidden])');
+      const currentAfterJa = [...wheelJa.querySelectorAll('.sa-lw-item')]
+        .find(btn => btn.getAttribute('aria-pressed') === 'true')?.querySelector('.sa-lw-native').lang;
+      const arBtn = [...wheelJa.querySelectorAll('.sa-lw-item')].find(b => b.querySelector('.sa-lw-native').lang === 'ar');
+      // 首次点击非中心行吸附居中，再次点击底部确认胶囊立即切换并收回滚屏
       arBtn.click();
-      await tick();
+      await tick(80);
+      wheelJa.querySelector('#ag-sa-lw-pill').click();
+      await tick(220);
+      const popDirAfterAr = pop.dir;
+      const wheelRetractedAfterAr = Boolean(root.getElementById('ag-sa-language-view')?.hidden);
 
-      pill.click();
       root.getElementById('ag-sa-act-language').click();
-      const dialogAr = root.querySelector('dialog:modal');
-      const arDir = dialogAr.dir;
-      const arSearch = dialogAr.querySelector('input');
+      await tick(200);
+      const wheelAr = root.querySelector('.sa-language-wheel:not([hidden])');
+      const arDir = wheelAr.dir;
+      const arSearch = wheelAr.querySelector('.sa-lw-search');
       arSearch.value = 'English';
-      arSearch.dispatchEvent(new Event('input'));
-      const enMatches = [...dialogAr.querySelectorAll('.sa-language-list button')].filter(button => !button.hidden);
+      arSearch.dispatchEvent(new Event('input', { bubbles: true }));
+      const enMatches = [...wheelAr.querySelectorAll('.sa-lw-item')];
+      const enSubText = enMatches[0]?.querySelector('.sa-lw-sub')?.textContent || '';
       enMatches[0].click();
-      await tick();
+      await tick(220);
+      const wheelRetractedAfterEn = Boolean(root.getElementById('ag-sa-language-view')?.hidden);
+      const popoverKeptOpenAfterEn = !pop.hidden;
+      // 关闭菜单以便后续全页断言
+      document.body.click();
+      await tick(220);
       return {
+        hasLegacyModal,
+        sameCardBounds,
+        overlayFillsCard,
         langs,
         current,
         byCode,
@@ -692,12 +726,23 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
         byEnglish,
         selectedJa,
         persistedJa,
+        wheelRetractedAfterJa,
+        popoverKeptOpenAfterJa,
+        langFlagAfterJa,
         currentAfterJa,
+        popDirAfterAr,
+        wheelRetractedAfterAr,
         arDir,
         matches: enMatches.length,
+        enSubText,
+        wheelRetractedAfterEn,
+        popoverKeptOpenAfterEn,
         selected: window.__AGContextMeter.getPanelLanguage()
       };
     })()`);
+    assert.equal(picker.hasLegacyModal, false, '应严格在卡片内展开 3D 滚屏而非弹出旧模态窗口');
+    assert.equal(picker.sameCardBounds, true, '打开语言滚屏前后 #ag-sa-popover 卡片宽高必须保持丝毫不变');
+    assert.equal(picker.overlayFillsCard, true, '.sa-language-wheel-overlay 必须以 inset:0 100% 贴合填满原卡片');
     assert.deepEqual(picker.langs, expectedLangs);
     assert.equal(picker.current, 'zh-CN');
     assert.ok(picker.byCode.includes('ja'));
@@ -705,9 +750,17 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     assert.deepEqual(picker.byEnglish, ['ja']);
     assert.equal(picker.selectedJa, 'ja');
     assert.equal(picker.persistedJa, 'ja');
+    assert.equal(picker.wheelRetractedAfterJa, true, '选中 ja 后语言滚屏应丝滑收回');
+    assert.equal(picker.popoverKeptOpenAfterJa, true, '选中 ja 收回滚屏后应恢复展示快捷切号卡片');
+    assert.equal(picker.langFlagAfterJa, 'JP', '收回后底部语言行应刷新为日本圆形国旗');
     assert.equal(picker.currentAfterJa, 'ja');
+    assert.equal(picker.popDirAfterAr, 'rtl', '选中 ar 收回后快捷切号卡片应同步 RTL 方向');
+    assert.equal(picker.wheelRetractedAfterAr, true, '选中 ar 后滚屏应丝滑收回');
     assert.equal(picker.arDir, 'rtl');
     assert.equal(picker.matches, 1);
+    assert.equal(picker.enSubText, 'United States · en-US', 'en 副标应显示 United States · en-US 而非重复 English');
+    assert.equal(picker.wheelRetractedAfterEn, true, '选中 en 后语言滚屏应丝滑收回');
+    assert.equal(picker.popoverKeptOpenAfterEn, true, '选中 en 收回滚屏后应保持展示快捷切号卡片');
     assert.equal(picker.selected, 'en');
     await sleep(450);
 
