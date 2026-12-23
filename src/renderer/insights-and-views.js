@@ -6329,7 +6329,7 @@
       };
     }
 
-    // 3. 实时采集宿主顶栏真实计算背景色与底边框（深浅色瞬时同步）
+    // 3. 实时采集宿主顶栏真实计算背景色与底边框（短时缓存 + 主题签名变更即时穿透，消除频繁 getComputedStyle）
     const isTransparentColor = (raw) => {
       const s = String(raw || '').trim().toLowerCase();
       if (!s || s === 'transparent') return true;
@@ -6350,25 +6350,51 @@
     let maskBg = isLightNow ? '#ffffff' : '#18181b';
     let borderBottomCss = '';
     try {
-      const bgProbe = [
-        rect?.titleBarEl,
-        doc.querySelector?.('[data-testid="title-menu-bar"]'),
-        doc.querySelector?.('.agy-shell > div.shrink-0'),
-        doc.querySelector?.('.agy-shell'),
-        doc.body,
-        doc.documentElement
-      ].filter(Boolean);
-      if (typeof win?.getComputedStyle === 'function') {
-        for (const node of bgProbe) {
-          const cs = win.getComputedStyle(node);
-          if (!borderBottomCss && cs?.borderBottomWidth && cs.borderBottomWidth !== '0px' && cs.borderBottomStyle && cs.borderBottomStyle !== 'none' && !isTransparentColor(cs.borderBottomColor)) {
-            borderBottomCss = `${cs.borderBottomWidth} ${cs.borderBottomStyle} ${cs.borderBottomColor}`;
-          }
-          if (cs?.backgroundColor && !isTransparentColor(cs.backgroundColor)) {
-            maskBg = cs.backgroundColor;
-            break;
+      const meterForSig = doc.getElementById?.('ag-context-meter');
+      const titlebarThemeSig = [
+        isLightNow ? '1' : '0',
+        meterForSig?.getAttribute?.('data-panel-tone') || '',
+        meterForSig?.getAttribute?.('data-theme') || '',
+        meterForSig?.style?.getPropertyValue?.('--ag-host-bg') || '',
+        doc.documentElement?.getAttribute?.('data-theme') || '',
+        doc.documentElement?.className || '',
+        doc.documentElement?.style?.getPropertyValue?.('--ag-host-bg') || '',
+        doc.body?.getAttribute?.('data-theme') || '',
+        doc.body?.className || ''
+      ].join('|');
+      const nowSampleTs = Date.now();
+      const cachedMaskStyle = doc.__agTitlebarMaskStyleCache;
+      if (
+        cachedMaskStyle
+        && cachedMaskStyle.sig === titlebarThemeSig
+        && (nowSampleTs - cachedMaskStyle.ts) < SIDEBAR_NAV_STYLE_TTL_MS
+      ) {
+        maskBg = cachedMaskStyle.maskBg;
+        borderBottomCss = cachedMaskStyle.borderBottomCss;
+      } else {
+        const bgProbe = [
+          rect?.titleBarEl,
+          doc.querySelector?.('[data-testid="title-menu-bar"]'),
+          doc.querySelector?.('.agy-shell > div.shrink-0'),
+          doc.querySelector?.('.agy-shell'),
+          doc.body,
+          doc.documentElement
+        ].filter(Boolean);
+        if (typeof win?.getComputedStyle === 'function') {
+          for (const node of bgProbe) {
+            const cs = win.getComputedStyle(node);
+            if (!borderBottomCss && cs?.borderBottomWidth && cs.borderBottomWidth !== '0px' && cs.borderBottomStyle && cs.borderBottomStyle !== 'none' && !isTransparentColor(cs.borderBottomColor)) {
+              borderBottomCss = `${cs.borderBottomWidth} ${cs.borderBottomStyle} ${cs.borderBottomColor}`;
+            }
+            if (cs?.backgroundColor && !isTransparentColor(cs.backgroundColor)) {
+              maskBg = cs.backgroundColor;
+              break;
+            }
           }
         }
+        try {
+          doc.__agTitlebarMaskStyleCache = { sig: titlebarThemeSig, ts: nowSampleTs, maskBg, borderBottomCss };
+        } catch { }
       }
     } catch { }
 
@@ -7245,6 +7271,7 @@
 
     let pageThemeObserver = null;
     let lastPageThemeObsSig = '';
+    let lastOverlayPageBgCache = { sig: '', ts: 0, hostEl: null, bg: '' };
     function ensurePageThemeObserver() {
       if (pageThemeObserver) return;
       try {
@@ -7265,6 +7292,8 @@
           lastPageThemeObsSig = nextSig;
           lastResolvedThemeCache.ts = 0;
           lastBtnSafetyCache.ts = 0;
+          lastOverlayPageBgCache.ts = 0;
+          if (doc && doc.__agTitlebarMaskStyleCache) doc.__agTitlebarMaskStyleCache.ts = 0;
           const light = resolvePageLightTheme();
           if (sidebarBtnEl) syncSidebarBtnThemeSafety(sidebarBtnEl, light);
           for (const pg of [pageEl, profileEl]) {
@@ -7363,57 +7392,73 @@
               || (!meterHostEl && win?.__AGContextMeterSettings?.uiPreferences?.customColors?.panelBg)
               || '';
             const customBgResolved = resolveMatchedThemeColor(customBgRaw, true);
-            const rootCsEarly = typeof win?.getComputedStyle === 'function' && doc?.documentElement
-              ? win.getComputedStyle(doc.documentElement)
-              : null;
-            const hostBgDirect = resolveMatchedThemeColor(
+            const inlineHostBg = resolveMatchedThemeColor(
               pg.style?.getPropertyValue?.('--ag-host-bg')
               || meterHostEl?.style?.getPropertyValue?.('--ag-host-bg')
               || doc?.documentElement?.style?.getPropertyValue?.('--ag-host-bg')
-              || rootCsEarly?.getPropertyValue?.('--ag-host-bg')
             );
-            const themedBg = resolveMatchedThemeColor(
+            const inlineThemedBg = resolveMatchedThemeColor(
               doc?.documentElement?.style?.getPropertyValue?.('--ag-host-theme-bg')
-              || rootCsEarly?.getPropertyValue?.('--ag-host-theme-bg')
             );
-            if (customBgResolved || hostBgDirect || themedBg) {
-              pageBg = customBgResolved || hostBgDirect || themedBg;
+            if (customBgResolved || inlineHostBg || inlineThemedBg) {
+              pageBg = customBgResolved || inlineHostBg || inlineThemedBg;
             } else {
-              let sampledBg = '';
-              if (typeof win?.getComputedStyle === 'function') {
-                const probeChain = [];
-                const pushNode = (n) => { if (n && !probeChain.includes(n)) probeChain.push(n); };
-                let cur = rect.hostEl || null;
-                let hops = 0;
-                while (cur && hops < 16) {
-                  if (cur !== pg) pushNode(cur);
-                  cur = cur.parentElement;
-                  hops++;
-                }
-                pushNode(doc?.body);
-                pushNode(doc?.documentElement);
-                for (const node of probeChain) {
-                  const cs = win.getComputedStyle(node);
-                  const hit = resolveMatchedThemeColor(cs?.backgroundColor);
-                  if (hit) {
-                    sampledBg = hit;
-                    break;
+              const nowBgTs = Date.now();
+              const bgCacheSig = `${isLight ? '1' : '0'}|${readZeroReflowThemeSig()}|${pg.style?.getPropertyValue?.('--ag-host-bg') || ''}|${meterHostEl?.style?.getPropertyValue?.('--ag-host-bg') || ''}|${doc?.documentElement?.style?.getPropertyValue?.('--ag-host-bg') || ''}|${doc?.documentElement?.style?.getPropertyValue?.('--background') || ''}`;
+              if (
+                lastOverlayPageBgCache.sig === bgCacheSig
+                && lastOverlayPageBgCache.hostEl === (rect.hostEl || null)
+                && (nowBgTs - lastOverlayPageBgCache.ts) < SIDEBAR_NAV_STYLE_TTL_MS
+                && lastOverlayPageBgCache.bg
+              ) {
+                pageBg = lastOverlayPageBgCache.bg;
+              } else {
+                const rootCsEarly = typeof win?.getComputedStyle === 'function' && doc?.documentElement
+                  ? win.getComputedStyle(doc.documentElement)
+                  : null;
+                const hostBgDirect = resolveMatchedThemeColor(rootCsEarly?.getPropertyValue?.('--ag-host-bg'));
+                const themedBg = resolveMatchedThemeColor(rootCsEarly?.getPropertyValue?.('--ag-host-theme-bg'));
+                if (hostBgDirect || themedBg) {
+                  pageBg = hostBgDirect || themedBg;
+                } else {
+                  let sampledBg = '';
+                  if (typeof win?.getComputedStyle === 'function') {
+                    const probeChain = [];
+                    const pushNode = (n) => { if (n && !probeChain.includes(n)) probeChain.push(n); };
+                    let cur = rect.hostEl || null;
+                    let hops = 0;
+                    while (cur && hops < 16) {
+                      if (cur !== pg) pushNode(cur);
+                      cur = cur.parentElement;
+                      hops++;
+                    }
+                    pushNode(doc?.body);
+                    pushNode(doc?.documentElement);
+                    for (const node of probeChain) {
+                      const cs = win.getComputedStyle(node);
+                      const hit = resolveMatchedThemeColor(cs?.backgroundColor);
+                      if (hit) {
+                        sampledBg = hit;
+                        break;
+                      }
+                    }
+                    const rootCs = rootCsEarly || (doc?.documentElement ? win.getComputedStyle(doc.documentElement) : null);
+                    const bodyCs = doc?.body ? win.getComputedStyle(doc.body) : null;
+                    const cssBgVar = resolveMatchedThemeColor(
+                      doc?.documentElement?.style?.getPropertyValue?.('--background')
+                      || rootCs?.getPropertyValue?.('--background')
+                      || bodyCs?.getPropertyValue?.('--background')
+                      || rootCs?.getPropertyValue?.('--editor-background')
+                      || rootCs?.getPropertyValue?.('--sidebar')
+                    );
+                    if (sampledBg) {
+                      pageBg = sampledBg;
+                    } else if (cssBgVar) {
+                      pageBg = cssBgVar;
+                    }
                   }
                 }
-                const rootCs = rootCsEarly || (doc?.documentElement ? win.getComputedStyle(doc.documentElement) : null);
-                const bodyCs = doc?.body ? win.getComputedStyle(doc.body) : null;
-                const cssBgVar = resolveMatchedThemeColor(
-                  doc?.documentElement?.style?.getPropertyValue?.('--background')
-                  || rootCs?.getPropertyValue?.('--background')
-                  || bodyCs?.getPropertyValue?.('--background')
-                  || rootCs?.getPropertyValue?.('--editor-background')
-                  || rootCs?.getPropertyValue?.('--sidebar')
-                );
-                if (sampledBg) {
-                  pageBg = sampledBg;
-                } else if (cssBgVar) {
-                  pageBg = cssBgVar;
-                }
+                lastOverlayPageBgCache = { sig: bgCacheSig, ts: nowBgTs, hostEl: rect.hostEl || null, bg: pageBg };
               }
             }
           } catch { }
@@ -7501,39 +7546,53 @@
 
     function positionHoverTip(ev, opts = {}) {
       if (!hoverTipEl || hoverTipEl.style.display === 'none') return;
-      const text = hoverTipEl.textContent || '';
-      if (opts.measure || hoverTipGeomDirty || hoverTipSizeCache.text !== text || !(hoverTipSizeCache.width > 0)) {
-        const rect = typeof hoverTipEl.getBoundingClientRect === 'function' ? hoverTipEl.getBoundingClientRect() : null;
-        hoverTipSizeCache = {
-          width: (rect && Number.isFinite(rect.width) && rect.width > 0) ? rect.width : 180,
-          height: (rect && Number.isFinite(rect.height) && rect.height > 0) ? rect.height : 48,
-          text
-        };
-        hoverTipViewportCache.width = Number(win?.innerWidth || 0);
-        hoverTipViewportCache.height = Number(win?.innerHeight || 0);
-        hoverTipGeomDirty = false;
-      }
-      if (hoverTipTarget && (opts.measure || hoverTipAnchorCache.target !== hoverTipTarget)) {
-        const aRect = hoverTipTarget?.getBoundingClientRect?.() || null;
-        hoverTipAnchorCache = {
-          target: hoverTipTarget,
-          rect: aRect ? { left: aRect.left, top: aRect.top, right: aRect.right, bottom: aRect.bottom, width: aRect.width, height: aRect.height } : null
-        };
-      }
       const cx = Number.isFinite(ev?.clientX) ? ev.clientX : undefined;
       const cy = Number.isFinite(ev?.clientY) ? ev.clientY : undefined;
+      const hasPointerCoords = cx !== undefined && cy !== undefined;
+      const text = opts.text !== undefined ? opts.text : (hoverTipEl.textContent || '');
+      const needTipMeasure = Boolean(opts.measure || hoverTipGeomDirty || hoverTipSizeCache.text !== text || !(hoverTipSizeCache.width > 0));
+      const needAnchorMeasure = Boolean(!hasPointerCoords && hoverTipTarget && (opts.measure || hoverTipAnchorCache.target !== hoverTipTarget));
+
+      // 读阶段与写阶段严格分离：pointermove 仅走 rAF 纯 transform 写入，零布局读取；仅切换提示内容时在 rAF 内先统一读取尺寸再写入 transform
+      const runMeasureAndPlace = (px, py) => {
+        if (!hoverTipEl || hoverTipEl.style.display === 'none') return;
+        if (needTipMeasure) {
+          const rect = typeof hoverTipEl.getBoundingClientRect === 'function' ? hoverTipEl.getBoundingClientRect() : null;
+          hoverTipSizeCache = {
+            width: (rect && Number.isFinite(rect.width) && rect.width > 0) ? rect.width : 180,
+            height: (rect && Number.isFinite(rect.height) && rect.height > 0) ? rect.height : 48,
+            text
+          };
+          hoverTipViewportCache.width = Number(win?.innerWidth || 0);
+          hoverTipViewportCache.height = Number(win?.innerHeight || 0);
+          hoverTipGeomDirty = false;
+        }
+        if (needAnchorMeasure && hoverTipTarget) {
+          const aRect = hoverTipTarget?.getBoundingClientRect?.() || null;
+          hoverTipAnchorCache = {
+            target: hoverTipTarget,
+            rect: aRect ? { left: aRect.left, top: aRect.top, right: aRect.right, bottom: aRect.bottom, width: aRect.width, height: aRect.height } : null
+          };
+        }
+        applyHoverTipTransform(px, py);
+      };
+
       if (opts.immediate || typeof win?.requestAnimationFrame !== 'function') {
-        applyHoverTipTransform(cx, cy);
+        runMeasureAndPlace(cx, cy);
         return;
       }
-      hoverTipPendingCoords = { cx, cy };
+      hoverTipPendingCoords = { cx, cy, needTipMeasure, needAnchorMeasure };
       if (hoverTipRafId) return;
       hoverTipRafId = win.requestAnimationFrame(() => {
         hoverTipRafId = 0;
         const coords = hoverTipPendingCoords;
         hoverTipPendingCoords = null;
         if (!coords || !hoverTipTarget) return;
-        applyHoverTipTransform(coords.cx, coords.cy);
+        if (coords.needTipMeasure || coords.needAnchorMeasure) {
+          runMeasureAndPlace(coords.cx, coords.cy);
+        } else {
+          applyHoverTipTransform(coords.cx, coords.cy);
+        }
       });
     }
 
@@ -7543,6 +7602,20 @@
         hideHoverTip();
         return;
       }
+      // 读阶段优先：在任何 DOM 写入前一次性采集滚动位置、主题属性与必要的锚点几何，避免读写交错触发强制回流
+      const surface = target.closest?.('[data-ag-page-theme]') || null;
+      const nextScrollTop = surface ? (surface.scrollTop || 0) : 0;
+      const nextScrollLeft = surface ? (surface.scrollLeft || 0) : 0;
+      const nextTheme = surface?.getAttribute?.('data-ag-page-theme') === 'light' ? 'light' : 'dark';
+      const hasCoords = Number.isFinite(ev?.clientX) && Number.isFinite(ev?.clientY);
+      if (!hasCoords && hoverTipAnchorCache.target !== target) {
+        const aRect = target?.getBoundingClientRect?.() || null;
+        hoverTipAnchorCache = {
+          target,
+          rect: aRect ? { left: aRect.left, top: aRect.top, right: aRect.right, bottom: aRect.bottom, width: aRect.width, height: aRect.height } : null
+        };
+      }
+
       if (!hoverTipEl) {
         hoverTipEl = doc.createElement('div');
         hoverTipEl.id = 'ag-ci-hover-tip';
@@ -7553,17 +7626,20 @@
       }
       const sameTarget = hoverTipTarget === target && hoverTipEl.style.display === 'block' && hoverTipSizeCache.text === text;
       hoverTipTarget = target;
+      hoverTipScrollSurface = surface;
+      hoverTipScrollTop = nextScrollTop;
+      hoverTipScrollLeft = nextScrollLeft;
+
+      // 写阶段集中执行
+      if (hoverTipEl.getAttribute?.('data-theme') !== nextTheme) {
+        hoverTipEl.setAttribute('data-theme', nextTheme);
+      }
       if (!sameTarget) {
         hoverTipEl.textContent = text;
         hoverTipEl.style.display = 'block';
         hoverTipEl.classList?.add?.('is-visible');
       }
-      const surface = target.closest?.('[data-ag-page-theme]');
-      hoverTipScrollSurface = surface || null;
-      hoverTipScrollTop = surface ? (surface.scrollTop || 0) : 0;
-      hoverTipScrollLeft = surface ? (surface.scrollLeft || 0) : 0;
-      hoverTipEl.setAttribute('data-theme', surface?.getAttribute('data-ag-page-theme') === 'light' ? 'light' : 'dark');
-      positionHoverTip(ev, { measure: !sameTarget, immediate: true });
+      positionHoverTip(ev, { measure: !sameTarget, immediate: true, text });
     }
 
     function onPagePointerOver(ev) {
@@ -7778,11 +7854,20 @@
         const optBtns = [];
         let activeIdx = Math.max(0, normalized.findIndex((it) => it.value === currentValue));
 
+        let optMetricsCache = null;
+        const readOptMetrics = () => {
+          optMetricsCache = optBtns.map((b) => ({
+            top: b.offsetTop || 0,
+            height: b.offsetHeight || 0
+          }));
+        };
         const movePillTo = (idx, animate = true) => {
           const targetBtn = optBtns[idx];
           if (animate && idx === activeIdx && pill.style.opacity === '1') {
             return;
           }
+          if (!optMetricsCache) readOptMetrics();
+          const m = optMetricsCache?.[idx] || null;
           for (let i = 0; i < optBtns.length; i++) {
             optBtns[i].classList.toggle('is-highlighted', i === idx);
           }
@@ -7791,18 +7876,22 @@
             return;
           }
           activeIdx = idx;
-          const nextH = targetBtn.offsetHeight;
+          const nextTop = (m && m.height > 0) ? m.top : (targetBtn.offsetTop || 0);
+          const nextH = (m && m.height > 0) ? m.height : (targetBtn.offsetHeight || 0);
           const curH = parseFloat(pill.style.height || '0');
           if (!animate) {
             const prevTrans = pill.style.transition;
             pill.style.transition = 'none';
-            pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
+            pill.style.transform = `translate3d(0, ${nextTop}px, 0)`;
             if (Math.abs(curH - nextH) > 0.5) pill.style.height = `${nextH}px`;
             pill.style.opacity = '1';
-            void pill.offsetHeight;
-            pill.style.transition = prevTrans;
+            if (typeof win?.requestAnimationFrame === 'function') {
+              win.requestAnimationFrame(() => { pill.style.transition = prevTrans; });
+            } else {
+              pill.style.transition = prevTrans;
+            }
           } else {
-            pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
+            pill.style.transform = `translate3d(0, ${nextTop}px, 0)`;
             if (Math.abs(curH - nextH) > 0.5) pill.style.height = `${nextH}px`;
             pill.style.opacity = '1';
           }
@@ -8552,6 +8641,11 @@
         rb.setAttribute('aria-pressed', 'false');
         rb.textContent = rLabel;
         rb.addEventListener('click', () => {
+          // 点击当帧第一行立即切换时间范围按钮高亮与滑块位置
+          for (const k of ['7d', '30d', 'all']) {
+            rangeBtns[k]?.setAttribute?.('aria-pressed', k === rk ? 'true' : 'false');
+          }
+          fullPageShellState?.rangeSegGlider?.sync?.();
           selectedHeatmapDate = '';
           customDateStart = '';
           customDateEnd = '';
@@ -8641,6 +8735,11 @@
         sb.setAttribute('aria-pressed', 'false');
         sb.textContent = sLabel;
         sb.addEventListener('click', () => {
+          // 点击当帧第一行立即切换来源按钮高亮与滑块位置
+          for (const k of ['all', 'desktop', 'cli']) {
+            srcBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
+          }
+          fullPageShellState?.srcSegGlider?.sync?.();
           sourceFilter = sk;
           sessionPage = 1;
           pageScrollMemory = pageEl?.scrollTop || 0;
@@ -8744,6 +8843,11 @@
         tb.textContent = tabText;
         tb.addEventListener('click', () => {
           if (pageCtrl.getState().activeTab === tabKey) return;
+          // 点击当帧第一行立即切换顶栏 Tab 选中态与滑块位置
+          for (const k of ['overview', 'compare']) {
+            topTabBtns[k]?.setAttribute?.('aria-selected', k === tabKey ? 'true' : 'false');
+          }
+          fullPageShellState?.topTabsGlider?.sync?.();
           pageScrollMemory = 0;
           pendingFullPageResetScroll = true;
           pageCtrl.setFilters({ activeTab: tabKey });
@@ -8765,6 +8869,11 @@
         mb.setAttribute('aria-pressed', 'false');
         mb.textContent = mLbl;
         mb.addEventListener('click', () => {
+          // 点击当帧第一行立即切换热力图指标按钮高亮态与滑块位置
+          for (const k of ['sessions', 'tokens']) {
+            metricBtns[k]?.setAttribute?.('aria-pressed', k === mk ? 'true' : 'false');
+          }
+          fullPageShellState?.metricSegGlider?.sync?.();
           pageScrollMemory = pageEl?.scrollTop || 0;
           pageCtrl.setFilters({ heatmapMetric: mk });
         });
@@ -8784,6 +8893,11 @@
         sb.setAttribute('aria-pressed', 'false');
         sb.textContent = sLbl;
         sb.addEventListener('click', () => {
+          // 点击当帧第一行立即切换排序按钮高亮态与滑块位置
+          for (const k of ['recent', 'tokens', 'context']) {
+            sortBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
+          }
+          fullPageShellState?.sortSegGlider?.sync?.();
           sessionSortBy = sk;
           sessionPage = 1;
           pageScrollMemory = pageEl?.scrollTop || 0;
@@ -11308,6 +11422,11 @@
         b.textContent = sk === 'usage-billing' ? billingTitle() : copy.profileSubtabs?.[sk] || sk;
         b.addEventListener('click', () => {
           if (profileSubtab === sk) return;
+          // 点击当帧第一行立即切换个人主页子指标按钮高亮与滑块位置
+          for (const k of subtabOrder) {
+            subtabBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
+          }
+          subTabsGlider?.sync?.();
           profileSubtab = sk;
           renderProfileHome();
         });
@@ -11331,6 +11450,11 @@
         sb.textContent = srcLbl;
         sb.addEventListener('click', () => {
           if (profileSourceFilter === srcK) return;
+          // 点击当帧第一行立即切换来源按钮高亮与滑块位置
+          for (const k of ['all', 'desktop', 'cli']) {
+            srcBtns[k]?.setAttribute?.('aria-pressed', k === srcK ? 'true' : 'false');
+          }
+          srcSegGlider?.sync?.();
           profileSourceFilter = srcK;
           renderProfileHome();
         });
@@ -12101,7 +12225,15 @@
             mb.setAttribute('data-heat-mode', mk);
             mb.setAttribute('aria-pressed', profileHeatmapMode === mk ? 'true' : 'false');
             mb.textContent = copy.profileHeatmapModes[mk];
-            mb.addEventListener('click', () => { profileHeatmapMode = mk; renderProfileHome(); });
+            mb.addEventListener('click', () => {
+              if (profileHeatmapMode === mk) return;
+              // 点击当帧第一行立即切换热力图视图模式高亮态
+              for (const bNode of Array.from(modeSeg.querySelectorAll('.ag-ph-seg-btn') || [])) {
+                bNode.setAttribute('aria-pressed', bNode.getAttribute('data-heat-mode') === mk ? 'true' : 'false');
+              }
+              profileHeatmapMode = mk;
+              renderProfileHome();
+            });
             modeSeg.appendChild(mb);
           }
           resolveMagneticGlider()?.(modeSeg, '.ag-ph-seg-btn');
@@ -13417,8 +13549,8 @@
       bar.setAttribute('aria-label', copy.viewSwitcherAria);
       bar.setAttribute('data-pane-id', pid);
 
-      const syncTabs = () => {
-        const cur = getView(pid);
+      const syncTabs = (explicitView) => {
+        const cur = explicitView || getView(pid);
         for (const btn of Array.from(bar.querySelectorAll('.ag-session-view-tab') || [])) {
           const k = btn.getAttribute('data-view-key');
           const sel = k === cur;
@@ -13435,8 +13567,9 @@
         btn.setAttribute('data-view-key', viewKey);
         btn.textContent = copy.views[viewKey];
         btn.addEventListener('click', () => {
+          // 点击当帧第一行立即切换四视角 Tab aria-selected 高亮态，再执行视图切换回调
+          syncTabs(viewKey);
           switchView(pid, viewKey);
-          syncTabs();
         });
         bar.appendChild(btn);
       }
@@ -13446,9 +13579,10 @@
         ev.preventDefault?.();
         const curIdx = SESSION_VIEW_KEYS.indexOf(getView(pid));
         const nextIdx = (curIdx + (ev.key === 'ArrowRight' ? 1 : -1) + SESSION_VIEW_KEYS.length) % SESSION_VIEW_KEYS.length;
-        switchView(pid, SESSION_VIEW_KEYS[nextIdx]);
-        syncTabs();
-        bar.querySelector?.(`[data-view-key="${SESSION_VIEW_KEYS[nextIdx]}"]`)?.focus?.();
+        const nextViewKey = SESSION_VIEW_KEYS[nextIdx];
+        syncTabs(nextViewKey);
+        switchView(pid, nextViewKey);
+        bar.querySelector?.(`[data-view-key="${nextViewKey}"]`)?.focus?.();
       });
 
       syncTabs();

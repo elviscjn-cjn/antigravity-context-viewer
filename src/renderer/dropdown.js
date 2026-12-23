@@ -97,10 +97,17 @@ function initDropdownController(cfg) {
   let pendingSearchFlush = null;
   let lastClosedMenuSig = '';
   let cachedPlacementGeom = null;
-  const searchDebounceMs = typeof cfg.searchDebounceMs === 'number'
+  const hasExplicitSearchDebounce = typeof cfg.searchDebounceMs === 'number';
+  const searchDebounceMs = hasExplicitSearchDebounce
     ? Math.max(0, Math.round(cfg.searchDebounceMs))
     : 70;
   const renderedItemMap = new Map();
+  // 选项 DOM 节点复用池：搜索过滤时原地复用已构建节点与检索索引，避免逐字重建整表节点
+  const optionNodePool = new Map();
+  const groupHeaderPool = new Map();
+  let emptyStateNode = null;
+  let lastAppliedSearchKey = null;
+  let lastRenderedSeqSig = '';
 
   /**
    * 清空挂起的菜单内定位定时器，避免关闭或重建后继续触发滚动。
@@ -280,8 +287,9 @@ function initDropdownController(cfg) {
       searchInput.addEventListener('click', (e) => e?.stopPropagation?.());
       searchInput.addEventListener('input', (e) => {
         const nextKey = String(e?.target?.value ?? searchInput.value ?? '').trim().toLowerCase();
+        if (nextKey === lastAppliedSearchKey && !pendingSearchFlush) return;
         clearSearchDebounceTimer();
-        const isSmallList = selectableCount <= 80;
+        const isSmallList = !hasExplicitSearchDebounce && selectableCount <= 80;
         if (searchDebounceMs <= 0 || !nextKey || isSmallList) {
           renderList(nextKey, { scrollSelected: false });
           return;
@@ -301,9 +309,112 @@ function initDropdownController(cfg) {
     menu.appendChild(listContainer);
 
     let visibleItems = [];
+    let visibleItemEls = [];
+    lastAppliedSearchKey = null;
+    lastRenderedSeqSig = '';
+
+    function getOptionSearchBlob(it) {
+      if (!it || typeof it !== 'object') return '';
+      if (typeof it._agSearchBlob === 'string') return it._agSearchBlob;
+      const parts = [it.label, it.value, it.code, it.currency, it.symbol, it.name];
+      if (Array.isArray(it.aliases) && it.aliases.length) {
+        for (let i = 0; i < it.aliases.length; i++) parts.push(it.aliases[i]);
+      }
+      const blob = parts.filter(Boolean).join(' ').toLowerCase();
+      try { it._agSearchBlob = blob; } catch { }
+      return blob;
+    }
+
+    function getOrBuildOptionNode(opt) {
+      const key = String(opt.value ?? '');
+      const hasCustomExtras = typeof cfg.renderOptionExtras === 'function';
+      const contentSig = `${opt.displayLeft || opt.label || ''}|${opt.badgeText || ''}|${opt.displayRight || ''}|${opt.tooltip || ''}`;
+      let entry = !hasCustomExtras ? optionNodePool.get(key) : null;
+      if (entry && entry.contentSig === contentSig) {
+        entry.opt = opt;
+        return entry;
+      }
+
+      const itemEl = document.createElement('div');
+      itemEl.setAttribute?.('role', 'option');
+      itemEl.setAttribute?.('data-value', key);
+      itemEl.title = opt.tooltip || opt.displayLeft || opt.label || '';
+
+      const leftSpan = document.createElement('span');
+      leftSpan.className = 'ag-dropdown-item-text';
+      leftSpan.textContent = opt.displayLeft || opt.label;
+      itemEl.appendChild(leftSpan);
+
+      if (opt.badgeText) {
+        const b = document.createElement('span');
+        b.className = 'ag-dropdown-badge';
+        b.textContent = opt.badgeText;
+        itemEl.appendChild(b);
+      }
+
+      const rightSpan = document.createElement('span');
+      rightSpan.className = 'ag-dropdown-item-sub';
+      if (opt.displayRight) {
+        rightSpan.textContent = opt.displayRight;
+      }
+
+      const extraEl = hasCustomExtras ? cfg.renderOptionExtras(opt) : null;
+
+      const check = document.createElement('span');
+      check.className = 'ag-dropdown-item-check';
+      check.textContent = '✓';
+
+      if (extraEl) {
+        const rightGroup = document.createElement('span');
+        rightGroup.className = 'ag-dropdown-item-right';
+        rightGroup.appendChild(extraEl);
+        if (opt.displayRight) rightGroup.appendChild(rightSpan);
+        itemEl.appendChild(rightGroup);
+      } else if (opt.displayRight) {
+        itemEl.appendChild(rightSpan);
+      }
+      itemEl.appendChild(check);
+
+      entry = { itemEl, extraEl, opt, contentSig };
+      itemEl.addEventListener('mousedown', (e) => {
+        e?.preventDefault?.();
+        e?.stopPropagation?.();
+      });
+      itemEl.addEventListener('click', (e) => {
+        e?.stopPropagation?.();
+        selectOption(entry.opt);
+      });
+
+      if (!hasCustomExtras) {
+        optionNodePool.set(key, entry);
+      }
+      return entry;
+    }
+
+    function getOrBuildGroupHeaderNode(opt) {
+      const gKey = `${opt.dotColor || ''}|${opt.label || ''}`;
+      const cached = groupHeaderPool.get(gKey);
+      if (cached) return cached;
+      const groupEl = document.createElement('div');
+      groupEl.className = 'ag-dropdown-group-title';
+      groupEl.setAttribute?.('role', 'presentation');
+      if (opt.dotColor) {
+        const dot = document.createElement('span');
+        dot.className = 'ag-vendor-dot';
+        dot.style.backgroundColor = opt.dotColor;
+        groupEl.appendChild(dot);
+      }
+      const lbl = document.createElement('span');
+      lbl.textContent = opt.label || '';
+      groupEl.appendChild(lbl);
+      groupHeaderPool.set(gKey, groupEl);
+      return groupEl;
+    }
 
     function updateKeyboardHighlight(newIdx, hiOpts = {}) {
-      const itemEls = listContainer.querySelectorAll ? listContainer.querySelectorAll('.ag-dropdown-item') : (listContainer.children || []);
+      const itemEls = visibleItemEls.length
+        ? visibleItemEls
+        : (listContainer.querySelectorAll ? Array.from(listContainer.querySelectorAll('.ag-dropdown-item')) : Array.from(listContainer.children || []));
       const len = itemEls.length;
       if (!len) {
         keyboardFocusIndex = -1;
@@ -315,7 +426,8 @@ function initDropdownController(cfg) {
         ? ((newIdx % len) + len) % len
         : Math.max(0, Math.min(newIdx, len - 1));
       const align = hiOpts.align || 'center';
-      Array.from(itemEls).forEach((elNode, idx) => {
+      for (let idx = 0; idx < len; idx++) {
+        const elNode = itemEls[idx];
         if (idx === keyboardFocusIndex) {
           addClass(elNode, 'is-keyboard-focus');
           if (elNode.id) trigger.setAttribute?.('aria-activedescendant', elNode.id);
@@ -323,34 +435,27 @@ function initDropdownController(cfg) {
         } else {
           removeClass(elNode, 'is-keyboard-focus');
         }
-      });
+      }
     }
 
     function renderList(searchKey = '', listOpts = {}) {
       clearListScrollTimer();
-      if (typeof listContainer.replaceChildren === 'function') listContainer.replaceChildren();
-      listContainer.innerHTML = '';
-      renderedItemMap.clear();
-      keyboardFocusIndex = -1;
-      trigger.removeAttribute?.('aria-activedescendant');
-      const allItems = cfg.getOptions();
+      const normKey = String(searchKey || '');
+      const allItems = Array.isArray(listOpts.prefetchedOptions) ? listOpts.prefetchedOptions : cfg.getOptions();
       const selectedVal = cfg.getSelectedValue();
 
       const matchesItem = it => {
-        if (!searchKey) return true;
-        if (cfg.filterItem) return cfg.filterItem(it, searchKey);
-        const t1 = String(it.label || '').toLowerCase();
-        const t2 = String(it.value || '').toLowerCase();
-        const t3 = String(it.code || '').toLowerCase();
-        const aliases = (it.aliases || []).map(a => String(a).toLowerCase());
-        return t1.includes(searchKey) || t2.includes(searchKey) || t3.includes(searchKey) || aliases.some(a => a.includes(searchKey));
+        if (!normKey) return true;
+        if (cfg.filterItem) return cfg.filterItem(it, normKey);
+        return getOptionSearchBlob(it).includes(normKey);
       };
 
       // 过滤可选项；组标题仅在后续存在命中项时显示且不可选
       const renderEntries = [];
       let pendingHeader = null;
       visibleItems = [];
-      for (const it of allItems) {
+      for (let i = 0; i < allItems.length; i++) {
+        const it = allItems[i];
         if (it && it.isGroupHeader) {
           pendingHeader = it;
           continue;
@@ -365,92 +470,81 @@ function initDropdownController(cfg) {
         }
       }
 
+      lastAppliedSearchKey = normKey;
+      keyboardFocusIndex = -1;
+      trigger.removeAttribute?.('aria-activedescendant');
+
       if (!visibleItems.length) {
-        const emptyDiv = document.createElement('div');
-        emptyDiv.style.cssText = 'padding:10px;text-align:center;color:var(--ag-text-muted);font-size:11px';
-        emptyDiv.textContent = (typeof cfg.emptyText === 'function' ? cfg.emptyText() : cfg.emptyText) || t('dropdown.empty');
-        listContainer.appendChild(emptyDiv);
+        renderedItemMap.clear();
+        visibleItemEls = [];
+        const emptyMsg = (typeof cfg.emptyText === 'function' ? cfg.emptyText() : cfg.emptyText) || t('dropdown.empty');
+        const emptySig = `__empty__|${emptyMsg}`;
+        if (lastRenderedSeqSig !== emptySig) {
+          if (!emptyStateNode) {
+            emptyStateNode = document.createElement('div');
+            emptyStateNode.style.cssText = 'padding:10px;text-align:center;color:var(--ag-text-muted);font-size:11px';
+          }
+          emptyStateNode.textContent = emptyMsg;
+          if (typeof listContainer.replaceChildren === 'function') listContainer.replaceChildren(emptyStateNode);
+          else {
+            listContainer.innerHTML = '';
+            listContainer.appendChild(emptyStateNode);
+          }
+          lastRenderedSeqSig = emptySig;
+        }
         return;
       }
 
+      // 构建节点复用清单，同时计算序列指纹；若可见序列未变则原地只更新选中态，避免抖动
+      const seqParts = new Array(renderEntries.length);
+      const nextNodes = new Array(renderEntries.length);
+      visibleItemEls = new Array(visibleItems.length);
+      renderedItemMap.clear();
+
       let selectableIdx = 0;
-      renderEntries.forEach((opt) => {
+      for (let i = 0; i < renderEntries.length; i++) {
+        const opt = renderEntries[i];
         if (opt && opt.isGroupHeader) {
-          const groupEl = document.createElement('div');
-          groupEl.className = 'ag-dropdown-group-title';
-          groupEl.setAttribute?.('role', 'presentation');
-          if (opt.dotColor) {
-            const dot = document.createElement('span');
-            dot.className = 'ag-vendor-dot';
-            dot.style.backgroundColor = opt.dotColor;
-            groupEl.appendChild(dot);
-          }
-          const lbl = document.createElement('span');
-          lbl.textContent = opt.label || '';
-          groupEl.appendChild(lbl);
-          listContainer.appendChild(groupEl);
-          return;
+          const groupEl = getOrBuildGroupHeaderNode(opt);
+          nextNodes[i] = groupEl;
+          seqParts[i] = `G:${opt.label || ''}`;
+          continue;
         }
 
         const idx = selectableIdx++;
-        const itemEl = document.createElement('div');
+        const entry = getOrBuildOptionNode(opt);
+        const itemEl = entry.itemEl;
         const isSelected = cfg.isItemSelected ? cfg.isItemSelected(opt, selectedVal) : (opt.value === selectedVal);
-        itemEl.id = `${cfg.menuId}-opt-${idx}`;
-        itemEl.className = 'ag-dropdown-item' + (isSelected ? ' is-selected' : '');
-        itemEl.setAttribute?.('role', 'option');
+        const nextId = `${cfg.menuId}-opt-${idx}`;
+        if (itemEl.id !== nextId) itemEl.id = nextId;
+        const nextCls = isSelected ? 'ag-dropdown-item is-selected' : 'ag-dropdown-item';
+        if (itemEl.className !== nextCls) itemEl.className = nextCls;
         itemEl.setAttribute?.('aria-selected', isSelected ? 'true' : 'false');
         itemEl.setAttribute?.('data-index', String(idx));
-        itemEl.setAttribute?.('data-value', String(opt.value || ''));
-        itemEl.title = opt.tooltip || opt.displayLeft || opt.label || '';
 
-        const leftSpan = document.createElement('span');
-        leftSpan.className = 'ag-dropdown-item-text';
-        leftSpan.textContent = opt.displayLeft || opt.label;
-        itemEl.appendChild(leftSpan);
+        renderedItemMap.set(opt.value, { itemEl, extraEl: entry.extraEl });
+        visibleItemEls[idx] = itemEl;
+        nextNodes[i] = itemEl;
+        seqParts[i] = `I:${opt.value ?? ''}`;
+      }
 
-        if (opt.badgeText) {
-          const b = document.createElement('span');
-          b.className = 'ag-dropdown-badge';
-          b.textContent = opt.badgeText;
-          itemEl.appendChild(b);
+      const nextSeqSig = seqParts.join('\x1f');
+      if (nextSeqSig !== lastRenderedSeqSig || (listContainer.children && listContainer.children.length !== nextNodes.length)) {
+        const frag = typeof document.createDocumentFragment === 'function' ? document.createDocumentFragment() : null;
+        if (frag) {
+          for (let i = 0; i < nextNodes.length; i++) frag.appendChild(nextNodes[i]);
+          if (typeof listContainer.replaceChildren === 'function') listContainer.replaceChildren(frag);
+          else {
+            listContainer.innerHTML = '';
+            listContainer.appendChild(frag);
+          }
+        } else {
+          if (typeof listContainer.replaceChildren === 'function') listContainer.replaceChildren();
+          else listContainer.innerHTML = '';
+          for (let i = 0; i < nextNodes.length; i++) listContainer.appendChild(nextNodes[i]);
         }
-
-        const rightSpan = document.createElement('span');
-        rightSpan.className = 'ag-dropdown-item-sub';
-        if (opt.displayRight) {
-          rightSpan.textContent = opt.displayRight;
-        }
-
-        const extraEl = typeof cfg.renderOptionExtras === 'function' ? cfg.renderOptionExtras(opt) : null;
-
-        const check = document.createElement('span');
-        check.className = 'ag-dropdown-item-check';
-        check.textContent = '✓';
-
-        if (extraEl) {
-          const rightGroup = document.createElement('span');
-          rightGroup.className = 'ag-dropdown-item-right';
-          rightGroup.appendChild(extraEl);
-          if (opt.displayRight) rightGroup.appendChild(rightSpan);
-          itemEl.appendChild(rightGroup);
-        } else if (opt.displayRight) {
-          itemEl.appendChild(rightSpan);
-        }
-        itemEl.appendChild(check);
-
-        renderedItemMap.set(opt.value, { itemEl, extraEl });
-
-        itemEl.addEventListener('mousedown', (e) => {
-          e?.preventDefault?.();
-          e?.stopPropagation?.();
-        });
-        itemEl.addEventListener('click', (e) => {
-          e?.stopPropagation?.();
-          selectOption(opt);
-        });
-
-        listContainer.appendChild(itemEl);
-      });
+        lastRenderedSeqSig = nextSeqSig;
+      }
 
       // 仅在主动展开菜单时，将当前选中项滚动到下拉列表自身可视区域（不触发祖先面板滚动）
       if (listOpts.scrollSelected === true) {
@@ -985,6 +1079,58 @@ async function persistSettingsToHost(payload = {}) {
   }
 }
 
+function capturePlanRollbackSnapshot(email = 'default') {
+  const ps = ANTIGRAVITY_TOKEN_DATA?.planStatus ? { ...ANTIGRAVITY_TOKEN_DATA.planStatus } : null;
+  const saved = (lastSavedCustomPlan && typeof lastSavedCustomPlan === 'object') ? { ...lastSavedCustomPlan } : null;
+  return { email, prevPlanStatus: ps, prevSavedCustomPlan: saved };
+}
+
+function rollbackOptimisticPlanState(snap, onRollback) {
+  if (!snap) return;
+  lastSavedCustomPlan = snap.prevSavedCustomPlan ? { ...snap.prevSavedCustomPlan } : null;
+  if (snap.prevPlanStatus) {
+    ANTIGRAVITY_TOKEN_DATA.planStatus = { ...snap.prevPlanStatus };
+  }
+  const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+  refreshDirectPlanTierDisplay(ps.planTierOverride || 'auto');
+  refreshDirectCountryDisplay(ps.country);
+  refreshDirectRegionDisplay(ps.region);
+  refreshDirectCurrencyDisplay(ps.currency);
+  el('direct-tier-wrap')?._controller?.refresh?.();
+  el('direct-country-wrap')?._controller?.refresh?.();
+  el('direct-region-wrap')?._controller?.refresh?.();
+  el('direct-currency-wrap')?._controller?.refresh?.();
+  renderPlanDetail(ps, { skipPriceAnimation: true });
+  renderActiveCostEstimateView();
+  try {
+    if (typeof window !== 'undefined' && typeof window.__agContextMeterViews?.syncProfilePlanPriceCard === 'function') {
+      window.__agContextMeterViews.syncProfilePlanPriceCard();
+    }
+  } catch { }
+  if (typeof onRollback === 'function') {
+    try { onRollback(ps); } catch { }
+  }
+}
+
+/**
+ * 乐观更新后后台异步落盘；仅当存在真实宿主桥接且返回明确失败且无更新操作覆盖时，自动回滚先前值与触发器文本。
+ */
+function persistPlanAsyncWithRollback(payload, rollbackSnap, onRollback = null) {
+  const expectedSeq = currentSaveSeq + 1;
+  return persistSettingsToHost(payload).then((res) => {
+    if (
+      res
+      && res.ok === false
+      && !res.superseded
+      && res.error !== 'NO_HOST_BRIDGE'
+      && expectedSeq === currentSaveSeq
+    ) {
+      rollbackOptimisticPlanState(rollbackSnap, onRollback);
+    }
+    return res;
+  });
+}
+
 function applyCustomPlanObjectLocally(customObj, email = 'default', renderOpts = {}) {
   if (customObj && typeof customObj === 'object') {
     lastSavedCustomPlan = { ...customObj };
@@ -1029,6 +1175,7 @@ function switchPlanPriceMode(newMode) {
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
+  const rollbackSnap = capturePlanRollbackSnapshot(email);
   const prevCustom = getStoredCustomPlanSnapshot(email);
   const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
   const targetMode = newMode === 'custom' ? 'custom' : 'preset';
@@ -1067,7 +1214,7 @@ function switchPlanPriceMode(newMode) {
     if (paid !== null) customObj.actualPricePaid = paid;
     else delete customObj.actualPricePaid;
     applyCustomPlanObjectLocally(customObj, email);
-    void persistSettingsToHost({ email, customPlan: customObj });
+    void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
   } else {
     // 切换为「自定义实付金额」：开启自定义模式并展开行内编辑表单
     const isZero = Boolean(prevCustom.isZeroExtraCost || prevCustom.actualPricePaid === 0);
@@ -1083,7 +1230,7 @@ function switchPlanPriceMode(newMode) {
     };
     applyCustomPlanObjectLocally(customObj, email);
     togglePlanCustomForm(true);
-    void persistSettingsToHost({ email, customPlan: customObj });
+    void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
   }
 }
 
@@ -1094,6 +1241,7 @@ function applyDirectRegionSelection(regionItem) {
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
+  const rollbackSnap = capturePlanRollbackSnapshot(email);
   const prevCustom = getStoredCustomPlanSnapshot(email);
   const localizedName = getLocalizedPresetName(regionItem, currentPanelLanguage).trim();
   const regionName = `${regionItem.id} ${localizedName}`;
@@ -1191,7 +1339,7 @@ function applyDirectRegionSelection(regionItem) {
     }
   });
 
-  void persistSettingsToHost({ email, customPlan: customObj });
+  void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
 }
 
 // 清除手动选择的订阅国家/账单地区，恢复为自动检测 / 未知
@@ -1200,6 +1348,7 @@ function clearDirectRegionSelection() {
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
+  const rollbackSnap = capturePlanRollbackSnapshot(email);
   const prevCustom = getStoredCustomPlanSnapshot(email);
   const activeSpecKey = getActivePlanSpecKeyForDropdown();
   const hasExplicitCustomPaid = Boolean(prevCustom.isZeroExtraCost || (prevCustom.actualPricePaid !== null && prevCustom.actualPricePaid !== undefined && prevCustom.actualPricePaid !== ''));
@@ -1245,7 +1394,7 @@ function clearDirectRegionSelection() {
       if (prevEl && currentPriceMode !== 'custom') prevEl.textContent = '';
     }
   });
-  void persistSettingsToHost({ email, customPlan: cleanObj });
+  void persistPlanAsyncWithRollback({ email, customPlan: cleanObj }, rollbackSnap);
 }
 
 // 用户单独修改「账号所在地区」：仅修改本地记录，不影响订阅国家、订阅币种或订阅金额
@@ -1253,6 +1402,7 @@ function applyDirectCountrySelection(newCountryVal) {
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
+  const rollbackSnap = capturePlanRollbackSnapshot(email);
   const prevCustom = getStoredCustomPlanSnapshot(email);
   const cleanCountry = (newCountryVal && newCountryVal !== '未知' && newCountryVal !== 'Unknown') ? String(newCountryVal).trim() : '';
 
@@ -1278,7 +1428,7 @@ function applyDirectCountrySelection(newCountryVal) {
 
   // 修改账号所在地区保持完全独立，不触发右上角价格胶囊动画
   applyCustomPlanObjectLocally(customObj, email, { skipPriceAnimation: true });
-  void persistSettingsToHost({ email, customPlan: customObj });
+  void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
 }
 
 // 用户单独修改「订阅币种」：独立更新结算币种与符号，严格保持账号所在地区和订阅国家不变
@@ -1289,6 +1439,7 @@ function applyDirectCurrencySelection(newCurrencyVal) {
   const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
+  const rollbackSnap = capturePlanRollbackSnapshot(email);
   const prevCustom = getStoredCustomPlanSnapshot(email);
   let curCode = String(newCurrencyVal).trim().toUpperCase();
   if (curCode === 'NTD') curCode = 'TWD';
@@ -1379,7 +1530,7 @@ function applyDirectCurrencySelection(newCurrencyVal) {
   });
 
   applyCustomPlanObjectLocally(customObj, email);
-  void persistSettingsToHost({ email, customPlan: customObj });
+  void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
 }
 
 function applyDirectPlanTierSelection(tierVal) {
@@ -1387,6 +1538,7 @@ function applyDirectPlanTierSelection(tierVal) {
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
+  const rollbackSnap = capturePlanRollbackSnapshot(email);
   const prevCustom = (typeof getStoredCustomPlanSnapshot === 'function') ? getStoredCustomPlanSnapshot(email) : null;
   const customObj = {
     ...(prevCustom || {})
@@ -1412,9 +1564,10 @@ function applyDirectPlanTierSelection(tierVal) {
   delete customObj.customActualPrice;
   customObj.updatedAt = new Date().toISOString();
 
-  applyCustomPlanObjectLocally(customObj, email, { triggerGlint: true });
-  void persistSettingsToHost({ email, customPlan: customObj });
+  // 点击当帧立即更新触发器显示文本与本地状态，后台异步落盘，失败时自动回滚
   refreshDirectPlanTierDisplay(tierVal);
+  applyCustomPlanObjectLocally(customObj, email, { triggerGlint: true });
+  void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
   const updatedPs = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   refreshDirectRegionDisplay(updatedPs.region);
   refreshDirectCurrencyDisplay(updatedPs.currency);
@@ -2267,6 +2420,7 @@ el('btn-custom-plan-save')?.addEventListener('click', () => {
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
+  const rollbackSnap = capturePlanRollbackSnapshot(email);
   const prevCustom = getStoredCustomPlanSnapshot(email);
   const acq = el('select-custom-acq')?.value || 'normal_paid';
   const acqName = String(el('input-custom-acq-name')?.value ?? '').trim();
@@ -2317,7 +2471,7 @@ el('btn-custom-plan-save')?.addEventListener('click', () => {
 
   applyCustomPlanObjectLocally(customObj, email);
   togglePlanCustomForm(false);
-  void persistSettingsToHost({ email, customPlan: customObj });
+  void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
 });
 
 el('btn-custom-plan-clear')?.addEventListener('click', () => {
@@ -2327,6 +2481,7 @@ el('btn-custom-plan-clear')?.addEventListener('click', () => {
   refreshValidEndDatePicker();
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
+  const rollbackSnap = capturePlanRollbackSnapshot(email);
   const rawLive = ANTIGRAVITY_TOKEN_DATA.rawPlanStatus || null;
   const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
   if (core && core.resolveEffectivePlanStatus) {
@@ -2335,7 +2490,7 @@ el('btn-custom-plan-clear')?.addEventListener('click', () => {
   togglePlanCustomForm(false);
   renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus);
   renderActiveCostEstimateView();
-  void persistSettingsToHost({ email, clearPlan: true });
+  void persistPlanAsyncWithRollback({ email, clearPlan: true }, rollbackSnap);
 });
 
 let lastBadgePriceState = null;
