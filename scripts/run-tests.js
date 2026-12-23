@@ -225,7 +225,8 @@ const TEST_FILES = [
   'tests/meter-scroll-position-preservation.test.js',
   'tests/meter-community-lounge-sidebar-and-card.test.js',
   'tests/meter-interaction-latency-regression.test.js',
-  'tests/meter-issue493-nested-code-block-collapse.test.js'
+  'tests/meter-issue493-nested-code-block-collapse.test.js',
+  'tests/meter-sidecar-runtime-i18n-recovery.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

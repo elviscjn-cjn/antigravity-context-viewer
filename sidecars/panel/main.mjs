@@ -36,7 +36,14 @@ const {
   filterOwnedCdpPages,
   reinjectMissingCdpPagesIfNeeded
 } = require(resolvePluginModule('live-host.js'));
-const { injectRuntimeI18nIntoTargets, resolveRuntimeChineseConfig } = require(resolvePluginModule('live-i18n.js'));
+const {
+  injectRuntimeI18nIntoTargets,
+  probeRuntimeI18nTargets,
+  resolveRuntimeChineseConfig,
+  buildConfigSignature,
+  isAllowedPluginIframeUrl,
+  sanitizeTargetUrl
+} = require(resolvePluginModule('live-i18n.js'));
 const { tryHotDispose } = require(resolvePluginModule('restore.js'));
 const {
   configureDesktopLaunchEntries,
@@ -833,6 +840,25 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   const verifiedPageMap = new Map();
   const panelFallbackState = { firstMissingPanelAt: null };
+  const effectiveStateDir = options.stateDir ? resolve(String(options.stateDir)) : getStateDir();
+  const inspectLiveCdpStateFn = typeof options._inspectLiveCdpState === 'function'
+    ? options._inspectLiveCdpState
+    : inspectLiveCdpState;
+  const reinjectMissingCdpPagesFn = typeof options._reinjectMissingCdpPages === 'function'
+    ? options._reinjectMissingCdpPages
+    : reinjectMissingCdpPagesIfNeeded;
+  const injectRuntimeI18nFn = typeof options._injectRuntimeI18n === 'function'
+    ? options._injectRuntimeI18n
+    : injectRuntimeI18nIntoTargets;
+  const probeRuntimeI18nFn = typeof options._probeRuntimeI18n === 'function'
+    ? options._probeRuntimeI18n
+    : probeRuntimeI18nTargets;
+  const i18nReverifyIntervalMs = Number.isFinite(Number(options.i18nReverifyIntervalMs))
+    ? Math.max(0, Number(options.i18nReverifyIntervalMs))
+    : POLL_IDLE_INTERVAL_MS;
+  const i18nRetryBaseMs = Number.isFinite(Number(options.i18nRetryBaseMs))
+    ? Math.max(0, Number(options.i18nRetryBaseMs))
+    : 2000;
   const instanceId = crypto.randomBytes(8).toString('hex');
   const ownedLsAddress = options.lsAddress !== undefined ? options.lsAddress : process.env.ANTIGRAVITY_LS_ADDRESS;
   const models = require(resolvePluginModule('custom-models.js'));
@@ -857,6 +883,22 @@ export async function bootNativeSidecarRuntime(options = {}) {
   let shuttingDown = false;
   let shutdownPromise = null;
   let lastChineseSig = '';
+  let lastChineseBuildHash = '';
+  let reloadRequiredChineseSig = '';
+  let lastChineseProbeAt = 0;
+  let i18nFailureCount = 0;
+  let i18nNextRetryAt = 0;
+  let lastFailedChineseSig = '';
+
+  const resetChineseSyncState = () => {
+    lastChineseSig = '';
+    lastChineseBuildHash = '';
+    reloadRequiredChineseSig = '';
+    lastChineseProbeAt = 0;
+    i18nFailureCount = 0;
+    i18nNextRetryAt = 0;
+    lastFailedChineseSig = '';
+  };
 
   const getNativeBridgeState = () => ({
     ...runtimeState,
@@ -894,6 +936,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   const disposeInjectedMainWindows = async () => {
     verifiedPageMap.clear();
+    resetChineseSyncState();
     runtimeState.injectedWindowCount = 0;
     try {
       await tryHotDispose({ appDataDir: options.appDataDir });
@@ -1016,7 +1059,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
         runtimeState.injectedWindowCount = 0;
         return;
       }
-      const cdpSnap = await inspectLiveCdpState(
+      const cdpSnap = await inspectLiveCdpStateFn(
         options.cdpPort ? { port: options.cdpPort, strictPort: true } : {}
       );
       runtimeState.cdpPort = cdpSnap.port || null;
@@ -1057,8 +1100,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
           mountMode: runtimeState.mountMode,
           ...(cdpSnap.port ? { cdpPort: cdpSnap.port } : {})
         });
-        const reinjectOut = await reinjectMissingCdpPagesIfNeeded(ownedSnap, liveInfo, {
-          stateDir: getStateDir(),
+        const reinjectOut = await reinjectMissingCdpPagesFn(ownedSnap, liveInfo, {
+          stateDir: effectiveStateDir,
           bundleDir: PLUGIN_ROOT,
           strictPort: Boolean(options.cdpPort),
           ownedLsAddress,
@@ -1080,27 +1123,192 @@ export async function bootNativeSidecarRuntime(options = {}) {
           runtimeState.lastInjectError = null;
         }
 
-        // 仅当当前进程是活跃负责方时同步 20 语种宿主翻译，避免多进程重复注入
+        // 仅当当前进程是活跃负责方时同步运行时宿主翻译，避免多进程重复注入；
+        // 同时结合主页面实测状态、重注事件与内置 plugin:// 子框架变化，确保页面原地刷新或冷启动竞态后自动恢复。
         if (!reinjectOut?.ownedByAnother) {
           try {
-            const chCfg = resolveRuntimeChineseConfig({ stateDir: getStateDir() });
-            const pageIdsSig = pages.map(p => String(p?.id || p?.webSocketDebuggerUrl || '')).sort().join(',');
-            const sig = `${chCfg.enabled ? 1 : 0}:${chCfg.language}:${chCfg.brandTitle}:${pageIdsSig}`;
-            if (chCfg.shouldInject && sig !== lastChineseSig) {
-              const i18nRes = await injectRuntimeI18nIntoTargets({
-                rootDir: PLUGIN_ROOT,
-                stateDir: getStateDir(),
-                chineseConfig: chCfg,
-                ...(cdpSnap.port ? { port: cdpSnap.port, strictPort: true } : {})
+            const chCfg = resolveRuntimeChineseConfig({ stateDir: effectiveStateDir });
+            if (!chCfg.shouldInject) {
+              resetChineseSyncState();
+            } else {
+              const configSig = buildConfigSignature(chCfg);
+              const ownedWsPorts = new Set(
+                pages.map((p) => {
+                  try { return Number(new URL(String(p?.webSocketDebuggerUrl || '')).port) || 0; } catch { return 0; }
+                }).filter(Boolean)
+              );
+              const builtinIframes = (Array.isArray(cdpSnap.allTargets) ? cdpSnap.allTargets : [])
+                .filter((t) => {
+                  if (!t || t.type !== 'iframe' || !isAllowedPluginIframeUrl(t.url)) return false;
+                  if (ownedWsPorts.size === 0) return true;
+                  try {
+                    const wsPort = Number(new URL(String(t.webSocketDebuggerUrl || '')).port) || 0;
+                    return !wsPort || ownedWsPorts.has(wsPort);
+                  } catch {
+                    return false;
+                  }
+                });
+              const pageTargetsSig = pages
+                .map(p => `${String(p?.id || p?.webSocketDebuggerUrl || '')}@${String(p?.url || '')}`)
+                .sort()
+                .join(',');
+              const iframeTargetsSig = builtinIframes
+                .map(t => `${String(t?.id || t?.webSocketDebuggerUrl || '')}@${String(t?.url || '')}`)
+                .sort()
+                .join(',');
+              const sig = `${configSig}|p:${pageTargetsSig}|f:${iframeTargetsSig}`;
+
+              if (reinjectOut?.reinjected) {
+                lastChineseSig = '';
+                reloadRequiredChineseSig = '';
+                i18nFailureCount = 0;
+                i18nNextRetryAt = 0;
+                lastFailedChineseSig = '';
+              }
+
+              const pageLostI18n = pages.some((p) => {
+                const pageId = p?.id || p?.webSocketDebuggerUrl;
+                if (!pageId) return false;
+                const v = verifiedPageMap.get(pageId);
+                return Boolean(v && v.runtimeI18nActive === false);
               });
-              if (i18nRes && i18nRes.ok) {
-                lastChineseSig = sig;
+              const pageStaleI18n = !pageLostI18n && pages.some((p) => {
+                const pageId = p?.id || p?.webSocketDebuggerUrl;
+                if (!pageId) return false;
+                const v = verifiedPageMap.get(pageId);
+                if (!v || v.runtimeI18nActive !== true) return false;
+                if (v.runtimeI18nConfigSig && v.runtimeI18nConfigSig !== configSig) return true;
+                if (lastChineseBuildHash && v.runtimeI18nBuildHash && v.runtimeI18nBuildHash !== lastChineseBuildHash) return true;
+                if (chCfg.enabled && v.runtimeI18nChineseActive === false) return true;
+                return false;
+              });
+              const pageMissingOrStaleI18n = pageLostI18n || pageStaleI18n;
+              if (pageLostI18n) {
+                reloadRequiredChineseSig = '';
+              }
+
+              const nowMs = Date.now();
+              let needsI18nSync = Boolean(
+                reinjectOut?.reinjected ||
+                pageMissingOrStaleI18n ||
+                sig !== lastChineseSig
+              );
+
+              // 当存在内置 plugin:// 子框架或主模块监控被禁用时，按稳态间隔探测一次目标存活态，捕获子框架原地刷新
+              const shouldProbeSubTargets = !needsI18nSync
+                && sig === lastChineseSig
+                && reloadRequiredChineseSig !== sig
+                && (builtinIframes.length > 0 || reinjectOut?.skippedReason === 'meter_disabled')
+                && (nowMs - lastChineseProbeAt) >= i18nReverifyIntervalMs;
+              if (shouldProbeSubTargets) {
+                lastChineseProbeAt = nowMs;
+                const probeRes = await probeRuntimeI18nFn({
+                  rootDir: PLUGIN_ROOT,
+                  stateDir: effectiveStateDir,
+                  ...(cdpSnap.port ? { port: cdpSnap.port, strictPort: true } : {})
+                });
+                const probeTargets = Array.isArray(probeRes?.targets) ? probeRes.targets : [];
+                const expectedIds = new Set([
+                  ...pages.map(p => p?.id).filter(Boolean).map(String),
+                  ...builtinIframes.map(t => t?.id).filter(Boolean).map(String)
+                ]);
+                const expectedUrls = new Set([
+                  ...pages.map(p => sanitizeTargetUrl(p?.url)).filter(Boolean),
+                  ...builtinIframes.map(t => sanitizeTargetUrl(t?.url)).filter(Boolean)
+                ]);
+                const relevantProbeTargets = probeTargets.filter((t) => {
+                  if (!t) return false;
+                  if (t.id && expectedIds.has(String(t.id))) return true;
+                  const clean = sanitizeTargetUrl(t.url);
+                  return Boolean(clean && expectedUrls.has(clean));
+                });
+                const probeDetectedMissing = relevantProbeTargets.length === 0
+                  || relevantProbeTargets.some((t) => (
+                    !t.i18nActive ||
+                    (t.configSig && t.configSig !== configSig) ||
+                    (lastChineseBuildHash && t.buildHash && t.buildHash !== lastChineseBuildHash) ||
+                    (chCfg.enabled && t.chineseActive === false)
+                  ));
+                if (probeDetectedMissing) {
+                  needsI18nSync = true;
+                  lastChineseSig = '';
+                }
+              }
+
+              const blockedByReloadRequired = reloadRequiredChineseSig === sig && !reinjectOut?.reinjected && !pageLostI18n;
+              if (sig !== lastFailedChineseSig) {
+                i18nFailureCount = 0;
+                i18nNextRetryAt = 0;
+                lastFailedChineseSig = '';
+              }
+              const retryReady = Boolean(reinjectOut?.reinjected || nowMs >= i18nNextRetryAt);
+
+              if (needsI18nSync && !blockedByReloadRequired && retryReady) {
+                const i18nRes = await injectRuntimeI18nFn({
+                  rootDir: PLUGIN_ROOT,
+                  stateDir: effectiveStateDir,
+                  chineseConfig: chCfg,
+                  ...(cdpSnap.port ? { port: cdpSnap.port, strictPort: true } : {})
+                });
+                if (i18nRes && i18nRes.reloadRequired) {
+                  reloadRequiredChineseSig = sig;
+                  lastChineseSig = '';
+                  i18nFailureCount = 0;
+                  i18nNextRetryAt = 0;
+                } else if (i18nRes && i18nRes.ok) {
+                  const targetResults = Array.isArray(i18nRes.targets) ? i18nRes.targets : [];
+                  const resultById = new Map();
+                  const resultByUrl = new Map();
+                  for (const t of targetResults) {
+                    if (t?.id) resultById.set(String(t.id), t);
+                    const clean = sanitizeTargetUrl(t?.url);
+                    if (clean && !resultByUrl.has(clean)) resultByUrl.set(clean, t);
+                  }
+                  const allOwnedPagesReady = targetResults.length === 0 || pages.every((p) => {
+                    const hit = (p?.id && resultById.get(String(p.id)))
+                      || resultByUrl.get(sanitizeTargetUrl(p?.url))
+                      || null;
+                    return Boolean(hit && hit.ok && hit.reason !== 'non_host_page');
+                  });
+                  if (allOwnedPagesReady) {
+                    lastChineseSig = sig;
+                    if (i18nRes.buildHash) lastChineseBuildHash = i18nRes.buildHash;
+                    reloadRequiredChineseSig = '';
+                    lastChineseProbeAt = Date.now();
+                    i18nFailureCount = 0;
+                    i18nNextRetryAt = 0;
+                    lastFailedChineseSig = '';
+                    for (const p of pages) {
+                      const pageId = p?.id || p?.webSocketDebuggerUrl;
+                      const v = pageId ? verifiedPageMap.get(pageId) : null;
+                      if (v) {
+                        v.runtimeI18nActive = true;
+                        v.runtimeI18nChineseActive = Boolean(chCfg.enabled);
+                        v.runtimeI18nBuildHash = i18nRes.buildHash || v.runtimeI18nBuildHash || null;
+                        v.runtimeI18nConfigSig = i18nRes.configSig || configSig;
+                      }
+                    }
+                  } else {
+                    lastChineseSig = '';
+                    i18nFailureCount += 1;
+                    lastFailedChineseSig = sig;
+                    i18nNextRetryAt = Date.now() + Math.min(POLL_IDLE_INTERVAL_MS, i18nRetryBaseMs * Math.pow(2, Math.min(i18nFailureCount - 1, 4)));
+                  }
+                } else {
+                  lastChineseSig = '';
+                  i18nFailureCount += 1;
+                  lastFailedChineseSig = sig;
+                  i18nNextRetryAt = Date.now() + Math.min(POLL_IDLE_INTERVAL_MS, i18nRetryBaseMs * Math.pow(2, Math.min(i18nFailureCount - 1, 4)));
+                }
               }
             }
-          } catch { }
+          } catch {
+            lastChineseSig = '';
+          }
         }
       } else {
         verifiedPageMap.clear();
+        resetChineseSyncState();
         runtimeState.injectedWindowCount = 0;
       }
     } catch (err) {
@@ -1757,6 +1965,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
       clearSnapshotSubCache();
       verifiedPageMap.clear();
+      resetChineseSyncState();
       removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
       try { await cloudCodeProxy.stop({ restoreUpstream: true, rpcOptions: { connectOptions: { useSidecarEnv: true } } }); } catch { }
       if (disposeWindows && !isTestMode) {
