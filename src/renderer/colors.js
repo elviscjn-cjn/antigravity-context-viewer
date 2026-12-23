@@ -4949,7 +4949,7 @@ try {
                 return false;
               }
               if (rec.attributeName === 'class') {
-                if (stripTransientThemeClasses(rec.target.className) === stripTransientThemeClasses(rec.oldValue || '')) continue;
+                if (rec.oldValue != null && stripInternalThemeObserverClasses(rec.target.className) === stripInternalThemeObserverClasses(rec.oldValue)) continue;
                 const nextClassSig = readHostThemeAttrSig();
                 if (nextClassSig === lastObservedHostThemeSig) continue;
                 return false;
