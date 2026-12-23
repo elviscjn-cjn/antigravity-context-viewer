@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.3 (2026-12-23)</b> · 全插件交互响应优化与单帧语言切换 (~14ms, 3D 国旗滚轮单击确认 + 乐观开关 + 主进程异步微批落盘) . 内置全仓库 GitHub Issues 与 PRs 双向社区广场 (对齐客户端背景色、仅标题快捷开帖、可调速弹幕与图片 GIF 跟帖) . 全项目防滚动回跳守卫并完整兼容 Antigravity 2.43.0 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.4 (2026-12-23)</b> · 完整工作台、精简面板与浮层接入统一主题引擎 (#449/#454) 并修正浅色流光金对比度 (#463) . OpenAI Responses 推理流转发与 15s SSE 保活心跳 (#489) 及 IDE 精简渲染包瘦身至 ~7.03 MiB . 合入 11 个社区 PR 修复 PEP 668 隔离绘图 venv (#480)、上传视频直览 (#475)、嵌套代码块折叠隔离 (#493)、3D 语言滚轮与底栏悬浮卡顶层 Portal (#481/#484/#487)、完整工作台顶栏/键盘/输入框坍缩 (#474/#482/#491) 与左上角异常黑块 (#476/#490) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

@@ -1,56 +1,72 @@
-# v1.1.3
+# v1.1.4
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.3_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.3_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.3_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.3.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.4_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.4_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.4_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.4.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **语言切换全链路极速重构与 3D 国旗滚轮一键直达**. 左下角与设置页 21 国矢量国旗滚轮升级为单击任意语种即刻确认并丝滑收起, 消除非中心行二次点击等待. 繁體中文更新为 HK 紫荆旗, 切号菜单语言行恢复纯文字布局. 面板语言切换拆分为可见区域单帧优先同步与隐藏面板惰性分片刷新, 移除无意义的 365 天全量账本重算与重复控制器调用, 实测点击切换首帧反馈压至约 `14ms` 单帧内.
-- **全插件开关与面板切换当帧乐观反馈**. 设置面板、账号与额度页、用量账单中心、外部模型中心及下拉菜单全部改为点击当帧立即翻转视觉态与复用缓存节点池, 后台异步持久化并在异常时自动精准回滚. 顶栏精简与完整模式切换键全状态保持零颜色变化, 仅切换双形态图标.
-- **主进程非阻塞异步微批合并落盘引擎**. 新增 `safeWriteJsonAsync`、`withFileLockAsync`、`savePluginSettingsAsync` 与 `readHostThemeConfigAsync`, 彻底消除主进程 IPC 上的同步文件锁 `Atomics.wait` 与主题目录同步扫盘阻塞. 连续高频开关保存自动合并为单次原子写盘, 主线程入队耗时低于 `0.3ms`.
-- **全局观察者防自激风暴与读写分离**. 对代码块折叠、步骤实时翻译、媒体灯箱、输入框极光、插件门控、项目记忆与顶栏导航等常驻 `MutationObserver` 增加插件自有子树 O(1) 短路过滤、单帧 `requestAnimationFrame` 合批与严格先读后写两阶段调度, 消除读写交错引发的强制同步回流.
-- **内置全仓库 100% 全量 GitHub Issues & PRs 双向社区广场**. 左侧栏新增独立社区讨论全页并对齐客户端当前原生背景色. 支持全量分页与 `since` 增量同步、仅输入标题 1 秒极简开 Issue、`0.5x`–`2.0x` 可调速丝滑双轨弹幕与直发、原生图片与 GIF 灯箱预览、完整 GFM 跟帖与矢量多表情互动.
-- **全项目滚动锚点保位与 Antigravity 2.43.0 兼容**. 为社区讨论、上下文汇总、个人主页、十二卡完整工作台、账单与设置页补齐滚动保位守卫, 拉到底部遇到后台刷新绝不跳回顶部. 完整校验并适配最新 Antigravity `2.43.0` 客户端.
+- **完整工作台、精简面板与浮层统一主题配色引擎及浅色流光金对比度修正 (#449, #454, #463)**. 将完整工作台 (Packs A-D)、精简右侧面板与所有浮层全面接入统一宿主主题配色引擎, 消除硬编码暗底锁定并兼容 17 套内置主题与第三方 JSONC 外部主题, 同时对齐 `readHostThemeConfigAsync` 的 `themeFilesSig` L3 缓存签名. 同步校对创始流光金浅色模式全场景主次弱文对比度, 全部达到 WCAG AA+ 清晰可读标准.
+- **OpenAI Responses 推理流实时转发、15s SSE 保活心跳与 IDE 精简渲染包瘦身 (#489)**. 补齐 OpenAI Responses 协议流式 `reasoning_summary_text.delta` / `reasoning_text.delta` 推理流实时转发与 `response.completed` 兜底输出, 新增 `15s` SSE `: keepalive` 保活心跳避免长思考与慢工具回合触发 300s 499 超时死循环. 优化 `scripts/build-renderer.js` 词法安全瘦身器, 将 VS Code IDE 精简渲染包压至约 `7.03 MiB`.
+- **图文辅助讲解 PEP 668 隔离受管 venv 与多安装器分流 (#480, #483)**. 在严格遵守 PEP 668 (零 `--break-system-packages`、零宿主环境污染) 前提下, 对 `uv` 托管基础 Python 及受保护系统 Python 自动创建插件专用隔离 venv 完成绘图库安装. 支持无 `pip` 虚拟环境自动分流 `uv pip` / `ensurepip`, 补齐软链别名身份归一化与 21 国结构化诊断文案.
+- **文件灯箱支持直览用户上传视频与嵌套代码块折叠隔离 (#475, #478, #493, #494)**. 文件灯箱现已支持直接预览输入框与已发送消息中的用户上传视频附件 (支持 Range 播放、倍速与逐帧控制、本地抓帧与关闭自动释放票据). 重构 `code-block-collapse.js` 的嵌套 `<pre>` 作用域隔离, 根治展开内层仍被外层遮罩截断的 AND 门锁死与假折叠条问题.
+- **设置页 3D 环形语言滚轮与底栏 5 张悬浮卡迁移顶层 Body Portal (#481, #484, #486, #487, #488)**. 消除设置页「插件面板语言」展开时 10px 空白截断扁条, 脱离受限 ShadowRoot / transform 容器挂载居中顶层 Body Portal 并升级首尾循环 3D 环形滚轮 (保留 HK 紫荆旗与单帧切换). 同步将底栏 5 张额度与用量悬浮卡迁至顶层 Body Portal, 避免被输入框流光边框覆盖.
+- **完整工作台顶栏保留、键盘输入保护、输入框防坍缩与左上角异常黑块根治 (#474, #476, #477, #479, #482, #485, #490, #491, #492)**. 修正完整工作台激活时保留顶部会话名与四视角浮条而仅在独立全页干净隐退; 为完整工作台 `keydown` 补齐 `contenteditable` / Shadow DOM / Monaco / IME 保护及 21 国 `insights.unattributedAccount` 译文; 约束主聊天输入框最小单行高度并及时释放残留 `inert`. 同时加固全量 Portal Host 0x0 透明外壳、macOS 标题栏交通灯避让与 FSP 全部 4 套 Pack 悬浮提示 `[hidden]` 默认隐藏, 彻底消除左上角 `(0, 0)` 空白浮条与异常黑块.
 
 ### 致谢
 
-- 感谢每一位提交 Issue 与 PR 共建项目的社区贡献者与支持者.
+- 感谢 @Leon40818、@Hyshmily、@Blackwatch927、@Tumbler47、@buyaoqifiyiyi、@HeadlessHydra、@wakaka114514、@TimeseekerKK 及每一位提交 Issue、实测反馈与贡献 PR 的社区伙伴.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v113-en">
+<details id="v114-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.3_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.3_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.3_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.3.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.4_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.4_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.4_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.4.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Sub-Frame Language Switch Overhaul & One-Click 3D Flag Wheel**. Clicking any item in the 21-language 3D cylindrical flag wheel now confirms and retracts immediately in a single click. Updated Traditional Chinese to the HK Bauhinia vector flag while keeping the account-menu language row clean text-only. Split language switching into visible-first synchronous updates (~`14ms` single-frame feedback) plus lazy dirty-marked background slices, removing redundant 365-day token ledger recalculations and duplicate controller passes.
-- **Optimistic Single-Frame Toggles, Dropdowns & Zero-Tint Mode Switch**. Refactored settings switches, segmented controls, custom dropdown option pools, and external model panels for immediate same-frame visual feedback with sequence-safe rollback on persistence failure. Locked the Compact/Full mode switch button to zero background or border color tint across all states.
-- **Non-Blocking Coalesced Async Storage in Main Process & Bridges**. Added `safeWriteJsonAsync`, `withFileLockAsync`, `savePluginSettingsAsync`, and `readHostThemeConfigAsync` across Electron IPC, Live Host, and IDE Bridge, eliminating main-thread `Atomics.wait` lock stalls and coalescing rapid consecutive preference saves (< `0.3ms` enqueue block).
-- **Global MutationObserver Self-Trigger Guards & Read/Write Phase Separation**. Hardened all persistent `MutationObserver` modules to O(1)-skip plugin-owned DOM subtrees, coalesce callbacks per animation frame, cache host computed styles per frame, and batch DOM reads strictly ahead of DOM writes to eliminate forced synchronous reflows.
-- **Built-In Full-Repo GitHub Issues & PRs Community Hub**. Added a standalone left-sidebar Community Hub aligned to the active host background palette, supporting 100% paginated Issues and PRs with `since` incremental caching, 1-second title-only Issue creation, `0.5x`–`2.0x` smooth dual-track danmaku, inline GFM images and GIFs with Lightbox zoom, quote replies, and vector reactions.
-- **Global Scroll-Anchor Preservation & Antigravity 2.43.0 Compatibility**. Added scroll-position guards across Community Hub, Context Insights, Profile Home, 12-card Full Studio, Billing, and Settings so background refreshes never jump scrolled views back to the top. Verified full compatibility with Antigravity `2.43.0`.
+- **Unified Host Theme Engine & Light-Mode Founder Gold WCAG AA+ Contrast (#449, #454, #463)**. Connected Full Workbench (Packs A-D), Compact Pane, and all overlays to the unified host theme palette engine across all 17 built-in and external JSONC themes, aligned `readHostThemeConfigAsync` L3 `themeFilesSig` caching, and calibrated light-mode Founder Gold typography contrast to WCAG AA+.
+- **OpenAI Responses Reasoning Streaming, 15s SSE Keepalive & Slimmer IDE Bundle (#489)**. Added live forwarding of OpenAI Responses `reasoning_summary_text.delta` / `reasoning_text.delta` chunks with `response.completed` fallback and 15-second SSE `: keepalive` heartbeats to prevent 300s 499 timeouts during long reasoning or tool turns. Tightened lexical slimming in `scripts/build-renderer.js`, reducing the VS Code IDE renderer bundle to ~`7.03 MiB`.
+- **Visual Explain PEP 668 Managed Isolated Venv & Multi-Installer Routing (#480, #483)**. Strictly respected PEP 668 (zero `--break-system-packages` and zero host Python pollution) by provisioning a plugin-managed isolated venv for `uv`-managed and read-only base Pythons, routing pip-less venvs through `uv pip` and `ensurepip`, normalizing symlink aliases, and adding 21-language structured diagnostics.
+- **Inline User-Uploaded Video Lightbox & Nested Code-Block Collapse Isolation (#475, #478, #493, #494)**. Enabled direct Lightbox video playback for user-uploaded videos in the composer and sent messages with Range streaming, playback speed/frame stepping, local snapshots, and ticket cleanup. Isolated nested `<pre>` scopes in `code-block-collapse.js` to eliminate outer phantom collapse bars and AND-gate clipping locks.
+- **Top-Layer Body Portals for Circular 3D Language Wheel & Composer Float Cards (#481, #484, #486, #487, #488)**. Removed the 10px clipped ghost dropdown bar in Settings, mounted the circular 3D language wheel in a centered top-layer body portal while preserving the HK Bauhinia flag and single-frame switching, and moved all 5 composer status bar float cards into a top-layer body portal above the composer glow border.
+- **Full Studio Titlebar, Keydown, Composer Floor & Top-Left Black-Block Guards (#474, #476, #477, #479, #482, #485, #490, #491, #492)**. Kept the session titlebar and four-views pill bar visible in Full Studio while cleanly hiding them on true standalone pages; guarded Full Studio `keydown` shortcuts for `contenteditable`/Shadow DOM/Monaco/IME targets and added 21-language `insights.unattributedAccount`; prevented chat composer vertical collapse and stale `inert` locks; and hardened macOS traffic-light titlebar masks, 0x0 transparent body portal shells, and default-hidden FSP Packs A-D tooltips to eliminate top-left `(0, 0)` floating bars and black blocks.
 
 ### Credits
 
-- Thanks to every community contributor and supporter who filed Issues and Pull Requests.
+- Thanks to @Leon40818, @Hyshmily, @Blackwatch927, @Tumbler47, @buyaoqifiyiyi, @HeadlessHydra, @wakaka114514, @TimeseekerKK, and every community contributor who reported Issues, tested on real hardware, and opened Pull Requests.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.4 - 2026-12-23
+
+### 简体中文
+- 合入社区 PR #454 (#449) 并将完整工作台 (Packs A-D)、精简右侧面板与所有浮层统一接入宿主主题配色引擎, 同步对齐 `readHostThemeConfigAsync` 的 `themeFilesSig` 缓存签名, 并修正创始流光金浅色模式全场景 WCAG AA+ 文字对比度 (#463).
+- 修复 OpenAI Responses 协议长思考与工具回合未转发推理流及无 SSE 保活导致 300s 499 超时问题 (#489), 新增 `15s` SSE `: keepalive` 心跳; 同步优化 `scripts/build-renderer.js` 将 VS Code IDE 精简包压至约 `7.03 MiB`.
+- 合入社区 PR #483 (#480) 重构图文辅助讲解 Python 探测与 PEP 668 隔离受管 venv 及 `uv pip` / `ensurepip` 多安装器分流; 合入 PR #478 (#475) 支持文件灯箱直览用户上传视频附件; 合入 PR #494 (#493) 修复嵌套代码块折叠 AND 门锁死与假折叠条.
+- 合流双贡献者 PR #481 与 PR #488 (#487) 消除设置页语言下拉 10px 空白扁条并升级顶层 Body Portal 居中 3D 环形滚轮; 合入 PR #486 (#484) 将底栏 5 张悬浮详情卡迁至顶层 Body Portal 防止被输入框流光覆盖; 合入 PR #485 (#482) 为完整工作台 `keydown` 增加 `contenteditable`/IME 保护并补齐 21 国 `unattributedAccount` 译文.
+- 合入 PR #492 (#491) 与 PR #477 (#474) 在完整工作台保留会话顶栏与四视角浮条、守卫主输入框最小高度并释放残留 `inert`; 合入 PR #479 (#476) 并根治 #490, 全量加固 0x0 透明 Portal 外壳、macOS 标题栏避让与 FSP 四套 Pack 悬浮提示 `[hidden]` 默认隐藏.
+
+### English
+- Merged PR #454 (#449) unifying Full Workbench (Packs A-D), Compact Pane, and overlay theming across all built-in and external JSONC themes with `themeFilesSig` L3 cache alignment, plus WCAG AA+ light-mode Founder Gold typography contrast fixes (#463).
+- Fixed OpenAI Responses streaming reasoning deltas and added 15s SSE `: keepalive` heartbeats to prevent 300s 499 timeouts (#489), while tightening IDE slim bundle builds in `scripts/build-renderer.js` to ~`7.03 MiB`.
+- Merged PR #483 (#480) for PEP 668 plugin-managed isolated Visual Explain venvs and `uv pip`/`ensurepip` routing, PR #478 (#475) for inline user-uploaded video Lightbox previews, and PR #494 (#493) for nested `<pre>` code-block collapse isolation.
+- Integrated dual-contributor PR #481 & PR #488 (#487) fixing the 10px ghost language bar with a centered top-layer circular 3D wheel, PR #486 (#484) moving composer status bar float cards into a top-layer body portal above composer glow, and PR #485 (#482) adding `contenteditable`/IME keydown guards plus 21-language `unattributedAccount`.
+- Merged PR #492 (#491) and PR #477 (#474) preserving studio top chrome, enforcing composer min-height, and releasing stale `inert`, alongside PR #479 (#476) and #490 fixes hardening 0x0 transparent body portals, macOS titlebar masks, and default-hidden FSP Packs A-D tooltips.
 
 ## v1.1.3 - 2026-12-23
 

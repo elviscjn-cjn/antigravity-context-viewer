@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.3 (2026-12-23)</b> · Sub-frame language switch (~14ms) with one-click 3D flag wheel confirmation, optimistic UI toggles, and coalesced async main-process storage; Built-in full-repo GitHub Issues &amp; PRs Community Hub with native host theme alignment, speed-tunable danmaku, and GFM image/GIF threads; Global scroll-anchor preservation and Antigravity 2.43.0 compatibility · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.4 (2026-12-23)</b> · Unified host theme engine for Full Workbench, Compact Pane &amp; Overlays (#449/#454) plus WCAG AA+ light-mode Founder Gold contrast (#463); OpenAI Responses reasoning streaming with 15s SSE keepalive (#489) &amp; slimmer VS Code IDE bundle (~7.03 MiB); PEP 668 isolated Visual Explain venv (#480/#483), inline user-uploaded video lightbox (#475/#478), nested code-block collapse isolation (#493/#494), top-layer body portals for 3D language wheel &amp; composer float cards (#481/#484/#486/#487/#488), Full Studio titlebar/keydown/composer fixes (#474/#477/#482/#485/#491/#492) &amp; zero top-left black-block guard (#476/#479/#490) · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
