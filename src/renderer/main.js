@@ -47451,7 +47451,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let sidebarStatusCtrl = null;
   let codeBlockCollapseCtrl = null;
   let composerDraftsCtrl = null;
-  let lastKnownComposerDraftProjectId = '';
   let composerDraftPolicy = COMPOSER_DRAFTS_MOD?.normalizeDraftPolicy?.() || {};
   let draftPolicyState = '';
   async function saveDraftPolicy(payload) {
@@ -48573,12 +48572,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const editorId = owner && readExplicitDomSessionId(owner);
         if (editorId) return editorId;
         if (editorEl?.closest?.('.agy-home')) return '';
-        const liveLayout = typeof parseConversationLayout === 'function' ? parseConversationLayout() : null;
+        const routerLoc = typeof COMPOSER_DRAFTS_MOD?.getLiveRouterLocation === 'function'
+          ? COMPOSER_DRAFTS_MOD.getLiveRouterLocation(typeof window !== 'undefined' ? window : null)
+          : null;
+        const effectiveLoc = (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
+          ? {
+            pathname: routerLoc.pathname,
+            search: typeof routerLoc.searchStr === 'string'
+              ? routerLoc.searchStr
+              : (typeof routerLoc.href === 'string' && routerLoc.href.includes('?')
+                ? routerLoc.href.slice(routerLoc.href.indexOf('?'))
+                : String(window?.location?.search || ''))
+          }
+          : (typeof location !== 'undefined' ? location : null);
+        const liveLayout = typeof parseConversationLayout === 'function' ? parseConversationLayout(effectiveLoc) : null;
         if (liveLayout?.focusedIsBlankPane) return '';
         if (editorEl) {
           const editorConvView = editorEl.closest?.('[data-testid="conversation-view"]');
           if (!editorConvView) {
             if (liveLayout?.hasBlankSplitPane) return '';
+            if (routerLoc && typeof routerLoc.pathname === 'string' && !/^\/c\/[^/?#]+/i.test(routerLoc.pathname)) {
+              return '';
+            }
             try {
               const convViews = Array.from(document?.querySelectorAll?.('[data-testid="conversation-view"]') || []);
               if (convViews.some((v) => v && v.isConnected !== false && Boolean(readExplicitDomSessionId(v)))) {
@@ -48596,6 +48611,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         ) {
           return '';
         }
+        if (liveLayout?.focusedPaneId) return String(liveLayout.focusedPaneId).trim();
         return String(
           (typeof resolveActiveConversationIdForStatusPill === 'function' ? resolveActiveConversationIdForStatusPill() : '')
           || state?.route
@@ -48603,21 +48619,49 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           || ''
         ).trim();
       },
-      getProjectId: () => {
-        const urlProject = String(new URLSearchParams(window.location?.search || '').get('project') || '').trim();
-        const liveProject = String(
-          urlProject
-          || state?.scan?.session?.workspaceId
-          || state?.scan?.session?.projectId
-          || state?.scan?.workspacePath
-          || state?.scan?.projectPath
+      resolveProjectScope: (editorEl) => (
+        typeof COMPOSER_DRAFTS_MOD?.resolveHomeProjectScope === 'function'
+          ? COMPOSER_DRAFTS_MOD.resolveHomeProjectScope({
+            document: typeof document !== 'undefined' ? document : null,
+            window: typeof window !== 'undefined' ? window : null,
+            editorEl
+          })
+          : { projectId: 'default', pending: false }
+      ),
+      getProjectId: (editorEl) => {
+        if (typeof COMPOSER_DRAFTS_MOD?.resolveHomeProjectScope === 'function') {
+          const res = COMPOSER_DRAFTS_MOD.resolveHomeProjectScope({
+            document: typeof document !== 'undefined' ? document : null,
+            window: typeof window !== 'undefined' ? window : null,
+            editorEl
+          });
+          return res.pending ? '' : (res.projectId || 'default');
+        }
+        return 'default';
+      },
+      getFirstUserMessage: (scopeKey) => {
+        const scan = state?.scan;
+        if (!scan || typeof scan !== 'object') return null;
+        const sessionId = String(scan?.session?.id || state?.route || '').trim().toLowerCase();
+        if (scopeKey && sessionId !== String(scopeKey).trim().toLowerCase()) return null;
+        const turns = Array.isArray(scan.turns) ? scan.turns : [];
+        const firstTurn = turns[0] || null;
+        const fullText = String(
+          firstTurn?.userText
+          || firstTurn?.userPrompt
+          || firstTurn?.text
           || ''
         ).trim();
-        if (liveProject && liveProject !== 'default') {
-          lastKnownComposerDraftProjectId = liveProject;
-          return liveProject;
-        }
-        return lastKnownComposerDraftProjectId || 'default';
+        if (fullText) return { text: fullText, isPreview: false, turnCount: turns.length };
+        const previewText = String(
+          firstTurn?.preview
+          || firstTurn?.userPromptPreview
+          || scan?.session?.sessionTitle
+          || scan?.sessionTitle
+          || ''
+        ).trim();
+        if (previewText) return { text: previewText, isPreview: true, turnCount: turns.length };
+        return null;
       },
       getMessageCount: (scopeKey) => {
         const scan = state?.scan;
@@ -69959,6 +70003,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (result?.data?.conversation && UUID_STRICT_RE.test(String(result.data.conversation)) && !sameRouteId(result.data.conversation, state.route)) return;
       if (!result?.ok) throw new Error(result?.error || t('diag.scanInvalidResult'));
       state.scan = result.data; state.scanError = '';
+      try { composerDraftsCtrl?.reconcileFromHostScan?.(state.route); } catch { }
       if (result.data.cloudCodeContextStatus && typeof applyCloudCodeContextStatus === 'function') {
         try { applyCloudCodeContextStatus(result.data.cloudCodeContextStatus); } catch { }
       }
