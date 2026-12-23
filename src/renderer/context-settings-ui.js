@@ -10106,7 +10106,13 @@ svg[hidden] {
         if (segKey === 'inlineMediaMode' && settings.savingInlineMediaMode === true && segOpt) {
           segOpt.sawSaving = true;
         }
-        if ((segFb && segFb.tone === 'error') || (segOpt && segOpt.sawSaving && settings.savingInlineMediaMode === false)) {
+        if (segKey === 'visualExplainMode' && status.visualExplain && status.visualExplain.tone === 'busy' && segOpt) {
+          segOpt.sawSaving = true;
+        }
+        var inlineMediaSettled = segKey === 'inlineMediaMode' && segOpt && segOpt.sawSaving && settings.savingInlineMediaMode === false;
+        var visualModeFailed = segKey === 'visualExplainMode' && status.visualExplain && status.visualExplain.tone === 'error';
+        var visualModeSettled = segKey === 'visualExplainMode' && segOpt && segOpt.sawSaving && (!status.visualExplain || status.visualExplain.tone !== 'busy');
+        if ((segFb && segFb.tone === 'error') || visualModeFailed || visualModeSettled || inlineMediaSettled) {
           nsSegOptMap.delete(segKey);
         } else if (segOpt && Date.now() < segOpt.untilMs) {
           if (curVal === segOpt.value) {
@@ -11298,8 +11304,19 @@ svg[hidden] {
           if (tierPill) {
             if (sel) {
               tierPill.hidden = false;
-              tierPill.textContent = (sel.tierLabel || 'Python') + ' · ' + (sel.version || '3');
-              tierPill.className = 'ag-ns-pill' + (sel.tier === 1 ? ' is-accent' : '');
+              if (sel.isManagedVenv === true) {
+                tierPill.textContent = resolvedT('visualExplain.tierManagedVenv') + ' · ' + (sel.version || '3');
+                tierPill.className = 'ag-ns-pill is-accent';
+              } else if (sel.installStrategy === 'unsupported' || sel.isEmbeddable === true) {
+                tierPill.textContent = resolvedT('visualExplain.tierEmbeddable') + ' · ' + (sel.version || '3');
+                tierPill.className = 'ag-ns-pill is-warn';
+              } else if (sel.installStrategy === 'managed_venv') {
+                tierPill.textContent = (sel.tierLabel || 'Python') + ' · ' + (sel.version || '3') + ' · ' + resolvedT('visualExplain.tierBaseProtected');
+                tierPill.className = 'ag-ns-pill is-warn';
+              } else {
+                tierPill.textContent = (sel.tierLabel || 'Python') + ' · ' + (sel.version || '3');
+                tierPill.className = 'ag-ns-pill' + (sel.tier === 1 ? ' is-accent' : '');
+              }
               tierPill.title = sel.executable || '';
             } else {
               tierPill.hidden = true;
@@ -11308,14 +11325,20 @@ svg[hidden] {
           var envSel = byId(root, 'ag-ns-visual-env-select');
           var envRow = byId(root, 'ag-ns-visual-env-select-row');
           if (envSel) {
-            var sig = envs.map(function (e) { return (e.executable || '') + '|' + (e.name || '') + '|' + (e.version || ''); }).join('\n');
+            var managedTierText = resolvedT('visualExplain.tierManagedVenv');
+            var sig = managedTierText + '\n' + envs.map(function (e) {
+              return (e.executable || '') + '|' + (e.name || '') + '|' + (e.version || '') + '|' + (e.installStrategy || '') + '|' + (e.isManagedVenv ? '1' : '0');
+            }).join('\n');
             if (envSel.dataset.agEnvSig !== sig) {
               envSel.dataset.agEnvSig = sig;
               envSel.replaceChildren();
               envs.forEach(function (e) {
                 var opt = document.createElement('option');
                 opt.value = e.executable || '';
-                opt.textContent = (e.tierLabel || 'Python') + ' · ' + (e.name || 'Python') + ' (' + (e.version || '3') + ') — ' + (e.executable || '');
+                var optTier = e.isManagedVenv === true
+                  ? managedTierText
+                  : (e.tierLabel || 'Python');
+                opt.textContent = optTier + ' · ' + (e.name || 'Python') + ' (' + (e.version || '3') + ') — ' + (e.executable || '');
                 envSel.appendChild(opt);
               });
             }
@@ -11355,11 +11378,16 @@ svg[hidden] {
           var installBtn = byId(root, 'ag-ns-visual-install-deps');
           if (installBtn) {
             var miss = Array.isArray(sel?.missingCore) ? sel.missingCore : [];
+            var isUnsupported = Boolean(sel && (sel.installStrategy === 'unsupported' || sel.isEmbeddable === true));
+            var usesManagedVenv = Boolean(sel && sel.installStrategy === 'managed_venv');
             installBtn.hidden = !sel || miss.length === 0;
-            installBtn.disabled = envState.installing === true || envState.busy === true;
+            installBtn.disabled = envState.installing === true || envState.busy === true || isUnsupported;
+            installBtn.title = isUnsupported
+              ? resolvedT('visualExplain.installHintEmbeddable')
+              : (usesManagedVenv ? resolvedT('visualExplain.installHintManagedVenv') : '');
             installBtn.textContent = envState.installing === true
               ? resolvedT('visualExplain.installingDeps')
-              : resolvedT('visualExplain.installDeps');
+              : (usesManagedVenv ? resolvedT('visualExplain.installIntoManagedVenv') : resolvedT('visualExplain.installDeps'));
           }
           var envMsg = byId(root, 'ag-ns-visual-env-msg');
           if (envMsg) {

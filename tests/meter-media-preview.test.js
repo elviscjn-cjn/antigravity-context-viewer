@@ -2091,3 +2091,571 @@ test('Wave R2: real Chromium JS Flex full-width portrait masonry (4-up 2-col & 5
   assert.equal(report.liClicks, 0, 'gallery card click must not bubble to parent li');
   assert.equal(report.lazyColsStable, true, 'late-arriving portrait aspect must NOT hop cards across masonry columns');
 });
+
+test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview directly in lightbox without hijacking remove/retry or non-video docs', { timeout: 45000 }, async t => {
+  const page = await require('./isolated-browser').openTestBrowser(t, profile.homeDir);
+  if (!page) return;
+  const { evaluate, click, waitFor, key, origin } = page;
+  // Generate a real playable 160x90 WebM clip with Chromium built-in canvas MediaRecorder
+  const sampleB64 = await evaluate('(' + async function recordShortClip() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 90;
+    const ctx = canvas.getContext('2d');
+    const stream = canvas.captureStream(20);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' });
+    const out = new Promise(resolve => {
+      rec.ondataavailable = async ev => {
+        const buf = await ev.data.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        resolve(btoa(bin));
+      };
+    });
+    rec.start();
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 ? '#338ced' : '#2fbf71';
+      ctx.fillRect(0, 0, 160, 90);
+      await new Promise(r => setTimeout(r, 45));
+    }
+    rec.stop();
+    stream.getTracks().forEach(tr => tr.stop());
+    return out;
+  }.toString() + ')()');
+  const diskVideoFile = mediaFixture().put('media_456_flushed.webm', Buffer.from(sampleB64, 'base64'));
+  const diskReply = await readLocalMediaSlice(diskVideoFile, { origin });
+  t.after(() => require('../lib/meter-media-preview').releaseMediaTicket(diskReply.ticket));
+
+  await evaluate(fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8'));
+  await evaluate('window.__sampleB64=' + JSON.stringify(sampleB64) + ';window.__diskReply=' + JSON.stringify(diskReply) + ';window.__diskFilePath=' + JSON.stringify(diskVideoFile) + ';');
+
+  await evaluate('(' + function setupUserVideoFixture() {
+    const decodeSampleBytes = () => {
+      const bin = atob(window.__sampleB64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    };
+    const posterPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const photoSvg = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#338ced"/></svg>');
+
+    window.__events = { nativeOpen: 0, adeRemove: 0, dqbRemove: 0, dqbRetry: 0, pdfClick: 0, readCalls: [] };
+    window.__revokedUrls = [];
+    const origRevoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (u) => { window.__revokedUrls.push(u); return origRevoke(u); };
+
+    document.body.innerHTML = `
+      <div class="surface-composer" data-testid="agent-input-box">
+        <div id="ade-strip">
+          <div id="ade-img-card" data-testid="input-attachment">
+            <button id="ade-img-open" data-testid="input-attachment-open" type="button">
+              <img id="ade-img" src="${photoSvg}" alt="shot.png">
+            </button>
+          </div>
+          <div id="ade-vid-poster-card" data-testid="input-attachment">
+            <button id="ade-vid-open" data-testid="input-attachment-open" type="button">
+              <img id="ade-vid-img" src="${posterPng}" alt="Video">
+            </button>
+            <button id="ade-vid-rm" data-testid="input-attachment-remove" type="button">×</button>
+          </div>
+          <div id="ade-vid-chip" data-testid="input-attachment">
+            <div class="chip-inner"><span>demo_clip.webm</span></div>
+          </div>
+          <div id="ade-pdf-chip" data-testid="input-attachment">
+            <div class="chip-inner"><span>report.pdf</span></div>
+          </div>
+        </div>
+        <div id="dqb-list" data-testid="chat-composer-attachments">
+          <div id="dqb-vid" data-testid="chat-composer-attachment" data-attachment-id="att-v1" data-attachment-kind="file">
+            <span id="dqb-vid-name">capture.webm</span>
+            <button id="dqb-vid-retry" data-testid="chat-composer-attachment-retry" type="button">Retry</button>
+            <button id="dqb-vid-rm" data-testid="chat-composer-attachment-remove" type="button">×</button>
+          </div>
+        </div>
+        <input id="file-picker" type="file">
+      </div>
+
+      <section id="sent-msg-inline" data-testid="user-message">
+        <div data-testid="user-message-media-scroll">
+          <button id="sent-photo-btn" type="button"><img id="sent-photo" src="${photoSvg}" alt="diagram.png"></button>
+          <button id="sent-vid-inline-btn" type="button"><img id="sent-vid-inline-img" data-testid="user-message-video-preview" src="${posterPng}" alt="Video"></button>
+        </div>
+      </section>
+
+      <section id="sent-msg-disk" data-testid="user-message">
+        <div data-testid="user-message-media-scroll">
+          <button id="sent-vid-disk-btn" type="button" aria-label="Uploaded video"><span class="videocam-icon">▶</span></button>
+        </div>
+      </section>
+    `;
+
+    // 1. Ade video with poster + raw Uint8Array inlineData directly on payload.value (Antigravity 2.42.0 structure)
+    const adeVidCard = document.getElementById('ade-vid-poster-card');
+    adeVidCard.__reactFiber$test = {
+      memoizedProps: {
+        item: {
+          mimeType: 'video/webm',
+          description: 'screen_rec.webm',
+          payload: { case: 'inlineData', value: decodeSampleBytes() }
+        },
+        category: 'video'
+      },
+      return: null
+    };
+    document.getElementById('ade-vid-open').addEventListener('click', () => { window.__events.nativeOpen++; });
+    document.getElementById('ade-vid-rm').addEventListener('click', () => { window.__events.adeRemove++; });
+    document.getElementById('ade-pdf-chip').addEventListener('click', () => { window.__events.pdfClick++; });
+
+    // 2. DQb Composer v2 attachment chip: parent Fiber holds attachments array with File
+    const dqbFile = new File([decodeSampleBytes()], 'capture.webm', { type: 'video/webm' });
+    const dqbEl = document.getElementById('dqb-vid');
+    dqbEl.__reactFiber$test = {
+      memoizedProps: {},
+      return: {
+        memoizedProps: {
+          attachments: [
+            { id: 'att-v1', name: 'capture.webm', mimeType: 'video/webm', file: dqbFile }
+          ]
+        },
+        return: null
+      }
+    };
+    document.getElementById('dqb-vid-rm').addEventListener('click', () => { window.__events.dqbRemove++; });
+    document.getElementById('dqb-vid-retry').addEventListener('click', () => { window.__events.dqbRetry++; });
+
+    // 3. Sent A2d user message with inlineData Uint8Array + .user_uploaded disk uri
+    const sentInlineBtn = document.getElementById('sent-vid-inline-btn');
+    sentInlineBtn.__reactFiber$test = {
+      memoizedProps: {
+        mediaItem: {
+          mimeType: 'video/webm',
+          description: 'repro.webm',
+          uri: 'file:///' + window.__diskFilePath.replace(/\\/g, '/').replace(/^\/+/, ''),
+          payload: { case: 'inlineData', value: decodeSampleBytes() }
+        }
+      },
+      return: null
+    };
+
+    // 4. Sent A2d user message without inlineData (disk-only .webm via real loopback ticket)
+    const sentDiskBtn = document.getElementById('sent-vid-disk-btn');
+    sentDiskBtn.__reactFiber$test = {
+      memoizedProps: {
+        mediaItem: {
+          mimeType: 'video/webm',
+          description: 'flushed.webm',
+          uri: 'file:///' + window.__diskFilePath.replace(/\\/g, '/').replace(/^\/+/, '')
+        }
+      },
+      return: null
+    };
+
+    window.__viewer = AGMediaLightbox.createMediaLightbox({
+      t: k => k,
+      listSiblings: async () => ({ ok: false }),
+      readMedia: async ({ path, release }) => {
+        if (release) return { ok: true };
+        window.__events.readCalls.push(path);
+        return window.__diskReply;
+      }
+    });
+    window.__viewer.start();
+
+    // Simulate user picking demo_clip.webm via <input type="file"> so Layer 1 captures it
+    const dt = new DataTransfer();
+    dt.items.add(new File([decodeSampleBytes()], 'demo_clip.webm', { type: 'video/webm' }));
+    const picker = document.getElementById('file-picker');
+    picker.files = dt.files;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+
+    window.lbRoot = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot || null;
+  }.toString() + ')()');
+
+  // Case 1: Ade composer video with PNG poster -> must open playable <video> (videoWidth===160), keep poster, show controls & block native modal
+  await click('document.getElementById("ade-vid-img")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  const case1 = await evaluate('(() => { const r = lbRoot(); const v = r.querySelector("video"); const fs = Array.from(r.querySelectorAll(".ag-fs-item .ag-fs-thumb")).map(el => el.style.backgroundImage); return { tag: v?.tagName, w: v?.videoWidth, h: v?.videoHeight, src: v?.getAttribute("src") || "", poster: v?.getAttribute("poster") || "", title: r.querySelector("header strong")?.textContent, vbarHidden: r.querySelector(".ag-lb-vbar")?.hidden, nativeOpen: __events.nativeOpen, filmThumbs: fs }; })()');
+  assert.equal(case1.tag, 'VIDEO');
+  assert.equal(case1.w, 160);
+  assert.equal(case1.h, 90);
+  assert.match(case1.src, /^blob:/);
+  assert.match(case1.poster, /^data:image\/png/);
+  assert.equal(case1.title, 'screen_rec.webm');
+  assert.equal(case1.vbarHidden, false, 'Video playback bar must be visible for user-uploaded videos');
+  assert.equal(case1.nativeOpen, 0, 'Must stopImmediatePropagation so Antigravity native EI modal does not double-open');
+  assert.equal(case1.filmThumbs.some(bg => bg.includes('blob:')), false, 'Video filmstrip thumb must use poster image, never video blob URL');
+
+  // Mixed image + video gallery navigation inside composer (ArrowLeft -> shot.png <img>, ArrowRight -> screen_rec.webm <video>)
+  await key('ArrowLeft');
+  await waitFor('lbRoot()?.querySelector("img")?.naturalWidth === 80');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'shot.png');
+  await key('ArrowRight');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 2: Ade composer video chip without poster <img> (matched via Layer 1 captured File)
+  await click('document.getElementById("ade-vid-chip")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'demo_clip.webm');
+  assert.match(await evaluate('lbRoot().querySelector("video").getAttribute("src")'), /^blob:/);
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 3: DQb Composer v2 video attachment chip resolved from parent Fiber attachments[id]
+  await click('document.getElementById("dqb-vid-name")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'capture.webm');
+  assert.match(await evaluate('lbRoot().querySelector("video").getAttribute("src")'), /^blob:/);
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 4: Non-video doc chip (report.pdf) and remove/retry controls MUST NOT be hijacked
+  await click('document.getElementById("ade-pdf-chip")');
+  await click('document.getElementById("ade-vid-rm")');
+  await click('document.getElementById("dqb-vid-rm")');
+  await click('document.getElementById("dqb-vid-retry")');
+  const guardEvents = await evaluate('({ open: Boolean(lbRoot()), events: __events })');
+  assert.equal(guardEvents.open, false, 'Non-video PDF chip and remove/retry buttons must never open lightbox');
+  assert.equal(guardEvents.events.pdfClick, 1);
+  assert.equal(guardEvents.events.adeRemove, 1);
+  assert.equal(guardEvents.events.dqbRemove, 1);
+  assert.equal(guardEvents.events.dqbRetry, 1);
+
+  // Case 5: Sent A2d user message with inlineData Uint8Array + disk uri -> 0ms memory <video> + reveal button enabled + mixed photo/video gallery
+  await click('document.getElementById("sent-vid-inline-img")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  const case5 = await evaluate('(() => { const r = lbRoot(); return { src: r.querySelector("video")?.getAttribute("src") || "", title: r.querySelector("header strong")?.textContent, progress: r.querySelector("[data-progress]")?.textContent, extHidden: r.querySelector(".external")?.hidden, readCount: __events.readCalls.length }; })()');
+  assert.match(case5.src, /^blob:/);
+  assert.equal(case5.title, 'repro.webm');
+  assert.equal(case5.progress, '2 / 2');
+  assert.equal(case5.extHidden, false, 'Reveal/open external controls must stay available when disk uri is present');
+  assert.equal(case5.readCount, 0, 'In-memory inlineData video must play at 0ms without waiting for disk readMedia');
+  await key('ArrowLeft');
+  await waitFor('lbRoot()?.querySelector("img")?.naturalWidth === 80');
+  assert.equal(await evaluate('lbRoot().querySelector("[data-progress]").textContent'), '1 / 2');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 6: Sent A2d user message without inlineData (disk-only videocam button) -> real loopback video ticket & real decode
+  await click('document.getElementById("sent-vid-disk-btn")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  const case6 = await evaluate('(() => { const r = lbRoot(); return { src: r.querySelector("video")?.getAttribute("src") || "", title: r.querySelector("header strong")?.textContent, reads: __events.readCalls }; })()');
+  assert.equal(case6.src, diskReply.url);
+  assert.equal(case6.title, 'flushed.webm');
+  assert.equal(case6.reads.length, 1);
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // Case 7: dispose() revokes all created video object URLs cleanly
+  const revokedCount = await evaluate('(() => { window.__viewer.dispose(); return window.__revokedUrls.length; })()');
+  assert.ok(revokedCount >= 3, `dispose() must revoke all video object URLs (revoked=${revokedCount})`);
+});
+
+test('Chromium: user-uploaded video review regressions (mixed sequential pairing, ellipsized labels, data-attachment-id, play icon overlay, generic-alt poster, fallback revealPath & byte size)', { timeout: 45000 }, async t => {
+  const page = await require('./isolated-browser').openTestBrowser(t, profile.homeDir);
+  if (!page) return;
+  const { evaluate, click, waitFor, key } = page;
+  const sampleB64 = await evaluate('(' + async function recordShortClip2() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 90;
+    const ctx = canvas.getContext('2d');
+    const stream = canvas.captureStream(20);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' });
+    const out = new Promise(resolve => {
+      rec.ondataavailable = async ev => {
+        const buf = await ev.data.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        resolve(btoa(bin));
+      };
+    });
+    rec.start();
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 ? '#e0a028' : '#338ced';
+      ctx.fillRect(0, 0, 160, 90);
+      await new Promise(r => setTimeout(r, 40));
+    }
+    rec.stop();
+    stream.getTracks().forEach(tr => tr.stop());
+    return out;
+  }.toString() + ')()');
+
+  await evaluate(fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8'));
+  await evaluate('window.__sampleB64=' + JSON.stringify(sampleB64) + ';');
+
+  await evaluate('(' + function setupRegressionFixture() {
+    const decodeSampleBytes = () => {
+      const bin = atob(window.__sampleB64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    };
+    const posterPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const photoSvg = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#2fbf71"/></svg>');
+
+    document.body.innerHTML = `
+      <div class="surface-composer" id="comp-mixed" style="padding:12px;">
+        <div data-testid="input-attachment" id="m-img" style="display:inline-block;width:60px;height:40px;"><img alt="preview" src="${photoSvg}" style="width:40px;height:40px;"></div>
+        <div data-testid="input-attachment" id="m-vid1" aria-label="video" style="display:inline-block;width:90px;height:40px;"><span>Clip 0:12</span></div>
+        <div data-testid="input-attachment" id="m-vid2" aria-label="video" style="display:inline-block;width:90px;height:40px;"><span>Clip 0:24</span></div>
+        <div data-attachment-id="custom-v-99" id="m-custom" style="display:inline-block;width:100px;height:40px;"><span>custom_att.webm</span></div>
+        <div data-testid="input-attachment" id="m-pdf" style="display:inline-block;width:90px;height:40px;"><span>notes.pdf</span></div>
+        <input id="m-picker" type="file" multiple>
+      </div>
+
+      <div class="surface-composer" id="comp-generic-poster" style="padding:12px;">
+        <div data-testid="input-attachment" id="g-vid-poster" style="display:inline-block;width:60px;height:40px;">
+          <img id="g-vid-img" alt="attachment" src="${posterPng}" style="width:40px;height:40px;">
+        </div>
+        <input id="g-picker" type="file">
+      </div>
+
+      <section data-testid="user-message" id="sent-overlay-msg" style="padding:12px;">
+        <div data-testid="user-message-video-preview" id="sent-overlay-wrap" style="position:relative;width:120px;height:48px;">
+          <img id="sent-overlay-img" alt="video" src="${posterPng}" style="width:48px;height:48px;display:inline-block;">
+          <span id="sent-play-badge" style="position:absolute;left:56px;top:6px;width:48px;height:32px;display:inline-block;">PLAY</span>
+        </div>
+      </section>
+
+      <section data-testid="user-message" id="sent-bad-codec-msg" style="padding:12px;">
+        <div data-testid="user-message-video-preview" id="sent-bad-wrap" style="width:80px;height:48px;">
+          <img id="sent-bad-img" alt="video" src="${posterPng}" style="width:48px;height:48px;">
+        </div>
+      </section>
+    `;
+
+    // Custom [data-attachment-id] node with Fiber inlineData
+    document.getElementById('m-custom').__reactFiber$test = {
+      memoizedProps: {
+        attachment: {
+          id: 'custom-v-99',
+          mimeType: 'video/webm',
+          name: 'custom_att.webm',
+          payload: { case: 'inlineData', value: decodeSampleBytes() }
+        }
+      },
+      return: null
+    };
+
+    // Sent video wrapper holding Fiber on parent div (not on child <img>) + play icon sibling
+    document.getElementById('sent-overlay-wrap').__reactFiber$test = {
+      memoizedProps: {
+        mediaItem: {
+          mimeType: 'video/webm',
+          description: 'overlay_click.webm',
+          payload: { case: 'inlineData', value: decodeSampleBytes() }
+        }
+      },
+      return: null
+    };
+
+    // Unplayable memory video with revealPath -> fallback must still expose .external button & byte size
+    const invalidMp4Bytes = new Uint8Array(2048);
+    invalidMp4Bytes[4] = 0x66; invalidMp4Bytes[5] = 0x74; invalidMp4Bytes[6] = 0x79; invalidMp4Bytes[7] = 0x70;
+    document.getElementById('sent-bad-wrap').__reactFiber$test = {
+      memoizedProps: {
+        mediaItem: {
+          mimeType: 'video/mp4',
+          description: 'hevc_clip.mov',
+          uri: 'file:///C:/fake/hevc_clip.mov',
+          payload: { case: 'inlineData', value: invalidMp4Bytes }
+        }
+      },
+      return: null
+    };
+
+    window.__viewer2 = AGMediaLightbox.createMediaLightbox({
+      t: k => k,
+      listSiblings: async () => ({ ok: false }),
+      readMedia: async () => ({ ok: false, reason: 'unavailable' })
+    });
+    window.__viewer2.start();
+    window.lbRoot = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot || null;
+
+    // Capture 1 image + 2 videos sequentially
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'photo_zero.png', { type: 'image/png' }));
+    dt.items.add(new File([decodeSampleBytes()], 'first_clip.webm', { type: 'video/webm' }));
+    dt.items.add(new File([decodeSampleBytes()], 'second_clip.webm', { type: 'video/webm' }));
+    const picker = document.getElementById('m-picker');
+    picker.files = dt.files;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  }.toString() + ')()');
+
+  // 1) Mixed batch with non-matching chip labels ("Clip 0:12", "Clip 0:24"): must pair strictly in order (first_clip then second_clip), NEVER swapped!
+  await click('document.getElementById("m-vid1")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  const v1 = await evaluate('({ title: lbRoot().querySelector("header strong").textContent, info: lbRoot().querySelector(".info").textContent })');
+  assert.equal(v1.title, 'first_clip.webm', 'First video chip must pair with first_clip.webm, not second_clip.webm');
+  assert.match(v1.info, /160 × 90 · \d/, 'In-memory video info must include dimensions AND byte size');
+  await key('ArrowRight');
+  await waitFor('lbRoot()?.querySelector("header strong")?.textContent === "second_clip.webm"');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 2) Clicking non-video PDF chip must still NOT open lightbox even with index fallback enabled
+  await click('document.getElementById("m-pdf")');
+  assert.equal(await evaluate('Boolean(lbRoot())'), false, 'notes.pdf must never hijack captured video via index fallback');
+
+  // 3) Clicking [data-attachment-id] node without data-testid="chat-composer-attachment" must open playable <video>
+  await click('document.getElementById("m-custom")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'custom_att.webm');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 4) Clicking play badge overlay inside [data-testid="user-message-video-preview"] (with Fiber on wrapper div) must open playable <video>
+  await click('document.getElementById("sent-play-badge")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'overlay_click.webm');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 5) Unplayable memory video with revealPath -> fallback must expose .external button and show byte size
+  await click('document.getElementById("sent-bad-img")');
+  await waitFor('Boolean(lbRoot()?.querySelector("[data-fallback]"))');
+  const fb = await evaluate('({ extHidden: lbRoot().querySelector(".external").hidden, fbText: lbRoot().querySelector("[data-fallback]").textContent })');
+  assert.equal(fb.extHidden, false, 'Fallback card for unplayable memory video with revealPath must keep external-open button visible');
+  assert.match(fb.fbText, /2\.0 KiB/, 'Fallback card must include memory video byte size');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 6) Composer video poster <img> with generic alt="attachment" (no Fiber, only Layer 1 video capture) must open <video>, NOT static <img>
+  await evaluate('(() => { window.__viewer2.dispose(); window.__viewer2.start(); const bin = atob(window.__sampleB64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const dt = new DataTransfer(); dt.items.add(new File([u], "generic_alt_video.webm", { type: "video/webm" })); const p = document.getElementById("g-picker"); p.files = dt.files; p.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  await click('document.getElementById("g-vid-img")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'generic_alt_video.webm');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+  await evaluate('window.__viewer2.dispose()');
+});
+
+test('Chromium: security & lifecycle hardening for user-uploaded video chips (localized remove button, non-media substring filenames, and inlineData byte-budget LRU revocation)', { timeout: 45000 }, async t => {
+  const page = await require('./isolated-browser').openTestBrowser(t, profile.homeDir);
+  if (!page) return;
+  const { evaluate, click, waitFor, key } = page;
+  const sampleB64 = await evaluate('(' + async function recordShortClip3() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 72;
+    const ctx = canvas.getContext('2d');
+    const stream = canvas.captureStream(20);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' });
+    const out = new Promise(resolve => {
+      rec.ondataavailable = async ev => {
+        const buf = await ev.data.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        resolve(btoa(bin));
+      };
+    });
+    rec.start();
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? '#e0a028' : '#338ced';
+      ctx.fillRect(0, 0, 128, 72);
+      await new Promise(r => setTimeout(r, 40));
+    }
+    rec.stop();
+    stream.getTracks().forEach(tr => tr.stop());
+    return out;
+  }.toString() + ')()');
+
+  await evaluate(fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8'));
+  await evaluate('window.__sampleB64=' + JSON.stringify(sampleB64) + ';');
+
+  await evaluate('(' + function setupHardeningFixture() {
+    const decodeSampleBytes = () => {
+      const bin = atob(window.__sampleB64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    };
+    const posterPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    window.__hEvents = { jaRemove: 0, bareXRemove: 0, txtClick: 0, extlessClick: 0 };
+    window.__revokedInline = [];
+    const origRevoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (u) => { window.__revokedInline.push(u); return origRevoke(u); };
+
+    document.body.innerHTML = `
+      <div class="surface-composer" id="h-comp" style="padding:12px;">
+        <div data-testid="input-attachment" id="h-txt-overlap" style="display:inline-block;width:120px;height:36px;"><span>demo_clip.webm.txt</span></div>
+        <div data-testid="input-attachment" id="h-extless" style="display:inline-block;width:90px;height:36px;"><span>demo</span></div>
+        <div data-testid="input-attachment" id="h-vid-card" style="display:inline-block;width:150px;height:40px;">
+          <span id="h-vid-label">demo_clip.webm</span>
+          <button id="h-ja-rm" type="button" aria-label="削除">×</button>
+          <button id="h-bare-x" type="button">×</button>
+        </div>
+        <input id="h-picker" type="file">
+      </div>
+      <section data-testid="user-message" id="h-lru-msg" style="padding:12px;">
+        <div data-testid="user-message-video-preview" id="h-lru-1" style="display:inline-block;width:60px;height:40px;"><img src="${posterPng}" alt="Video" style="width:40px;height:40px;"></div>
+        <div data-testid="user-message-video-preview" id="h-lru-2" style="display:inline-block;width:60px;height:40px;"><img src="${posterPng}" alt="Video" style="width:40px;height:40px;"></div>
+      </section>
+    `;
+
+    document.getElementById('h-txt-overlap').addEventListener('click', () => { window.__hEvents.txtClick++; });
+    document.getElementById('h-extless').addEventListener('click', () => { window.__hEvents.extlessClick++; });
+    document.getElementById('h-ja-rm').addEventListener('click', () => { window.__hEvents.jaRemove++; });
+    document.getElementById('h-bare-x').addEventListener('click', () => { window.__hEvents.bareXRemove++; });
+
+    const bytes1 = decodeSampleBytes();
+    const bytes2 = decodeSampleBytes();
+    document.getElementById('h-lru-1').__reactFiber$test = {
+      memoizedProps: { mediaItem: { mimeType: 'video/webm', description: 'lru_one.webm', payload: { case: 'inlineData', value: bytes1 } } },
+      return: null
+    };
+    document.getElementById('h-lru-2').__reactFiber$test = {
+      memoizedProps: { mediaItem: { mimeType: 'video/webm', description: 'lru_two.webm', payload: { case: 'inlineData', value: bytes2 } } },
+      return: null
+    };
+
+    // Tight byte budget (~1.2x a single clip) so opening two distinct inlineData clips evicts and revokes the first URL
+    window.__hViewer = AGMediaLightbox.createMediaLightbox({
+      t: k => k,
+      listSiblings: async () => ({ ok: false }),
+      readMedia: async () => ({ ok: false }),
+      _maxInlineUrlBytes: Math.max(100, Math.floor(bytes1.byteLength * 1.2))
+    });
+    window.__hViewer.start();
+
+    const dt = new DataTransfer();
+    dt.items.add(new File([decodeSampleBytes()], 'demo_clip.webm', { type: 'video/webm' }));
+    const p = document.getElementById('h-picker');
+    p.files = dt.files;
+    p.dispatchEvent(new Event('change', { bubbles: true }));
+    window.lbRoot = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot || null;
+  }.toString() + ')()');
+
+  // 1) Non-media chips whose names contain or are substrings of a captured video must NEVER open lightbox or consume the video
+  await click('document.getElementById("h-txt-overlap")');
+  await click('document.getElementById("h-extless")');
+  // 2) Localized Japanese remove button and bare `×` button without data-testid/English aria-label must NEVER be hijacked
+  await click('document.getElementById("h-ja-rm")');
+  await click('document.getElementById("h-bare-x")');
+  const blockedCheck = await evaluate('({ open: Boolean(lbRoot()), events: window.__hEvents })');
+  assert.equal(blockedCheck.open, false, 'Non-media substring chips and localized/bare remove buttons must never open lightbox');
+  assert.deepEqual(blockedCheck.events, { jaRemove: 1, bareXRemove: 1, txtClick: 1, extlessClick: 1 });
+
+  // 3) Clicking the actual video filename label still previews demo_clip.webm cleanly
+  await click('document.getElementById("h-vid-label")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 128');
+  assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'demo_clip.webm');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+
+  // 4) Same-message batch protects active gallery URLs from self-eviction during navigation, then revokes oldest on close / next message when over byte budget
+  await click('document.getElementById("h-lru-1")');
+  await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 128');
+  assert.equal(await evaluate('window.__revokedInline.length'), 0, 'Active batch URLs must not be evicted while open in the same lightbox');
+  await key('ArrowRight');
+  await waitFor('lbRoot()?.querySelector("header strong")?.textContent === "lru_two.webm" && lbRoot()?.querySelector("video")?.videoWidth === 128');
+  await key('Escape');
+  await waitFor('!lbRoot()');
+  assert.ok(await evaluate('window.__revokedInline.length >= 1'), 'Closing an over-budget inlineData batch must immediately revoke oldest non-active blob URL');
+  await evaluate('window.__hViewer.dispose()');
+});
