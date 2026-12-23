@@ -690,7 +690,8 @@ test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览�
   assert.equal(toggleBtn.getAttribute('data-state'), null);
   assert.equal(toggleBtn.getAttribute('data-mode-icon'), 'full');
   assert.equal(String(toggleBtn.textContent || '').includes('精简'), false, '切换按钮应使用纯图标而非文字标签');
-  assert.ok(toggleBtn.title && toggleBtn.getAttribute('aria-label'), '纯图标按钮须提供可读的 tooltip 与 aria-label');
+  assert.equal(toggleBtn.getAttribute('title'), null, '纯图标按钮改用原生同款胶囊 Tooltip，不应保留系统原生 title 属性');
+  assert.ok(toggleBtn.getAttribute('aria-label'), '纯图标按钮须保留可读的 aria-label');
 
   // 点击切换到精简模式并同步图标态（不写 aria-pressed / data-active 避免触发宿主蓝底）
   toggleBtn.click();

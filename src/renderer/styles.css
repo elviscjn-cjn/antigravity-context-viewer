@@ -20950,7 +20950,8 @@
       outline: none !important;
       box-shadow: none !important;
       -webkit-tap-highlight-color: transparent !important;
-      transition: none !important;
+      transform: scale(1);
+      transition: transform 85ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms ease !important;
     }
     .panel-mode-switch-icon {
       display: inline-flex;
@@ -21046,28 +21047,28 @@
       color: var(--ag-text-primary, #ececef) !important;
       outline: none !important;
       box-shadow: none !important;
-      transition: none !important;
+      transform: scale(1);
+      transition: transform 85ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms ease !important;
     }
     .panel-mode-switch-btn:hover {
-      border-color: var(--ag-border-subtle, rgba(255, 255, 255, 0.12)) !important;
-      background: var(--ag-surface-hover, rgba(255, 255, 255, 0.05)) !important;
-      background-color: var(--ag-surface-hover, rgba(255, 255, 255, 0.05)) !important;
-      color: var(--ag-text-primary, #ececef) !important;
+      border-color: rgba(255, 255, 255, 0.18) !important;
+      background: rgba(255, 255, 255, 0.10) !important;
+      background-color: rgba(255, 255, 255, 0.10) !important;
+      color: #ffffff !important;
       outline: none !important;
       box-shadow: none !important;
-      transition: none !important;
     }
     .panel-mode-switch-btn:active,
     .panel-mode-switch-btn:hover:active,
     .panel-mode-switch-btn:focus:active,
     .panel-mode-switch-btn:focus-visible:active {
-      border-color: var(--ag-border-subtle, rgba(255, 255, 255, 0.12)) !important;
-      background: var(--ag-surface-hover, rgba(255, 255, 255, 0.05)) !important;
-      background-color: var(--ag-surface-hover, rgba(255, 255, 255, 0.05)) !important;
-      color: var(--ag-text-primary, #ececef) !important;
+      border-color: rgba(255, 255, 255, 0.22) !important;
+      background: rgba(255, 255, 255, 0.15) !important;
+      background-color: rgba(255, 255, 255, 0.15) !important;
+      color: #ffffff !important;
+      transform: scale(0.94) !important;
       outline: none !important;
       box-shadow: none !important;
-      transition: none !important;
     }
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .panel-mode-switch-btn,
     :host([data-panel-tone="light"]) .panel-mode-switch-btn,
@@ -21089,17 +21090,17 @@
       color: var(--ag-text-primary, #18181b) !important;
       outline: none !important;
       box-shadow: none !important;
-      transition: none !important;
+      transform: scale(1);
+      transition: transform 85ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms ease !important;
     }
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .panel-mode-switch-btn:hover,
     :host([data-panel-tone="light"]) .panel-mode-switch-btn:hover {
-      border-color: var(--ag-host-border, rgba(15, 23, 42, 0.14)) !important;
-      background: var(--ag-panel-surface, rgba(15, 23, 42, 0.045)) !important;
-      background-color: var(--ag-panel-surface, rgba(15, 23, 42, 0.045)) !important;
-      color: var(--ag-text-primary, #18181b) !important;
+      border-color: rgba(24, 24, 27, 0.20) !important;
+      background: rgba(24, 24, 27, 0.08) !important;
+      background-color: rgba(24, 24, 27, 0.08) !important;
+      color: #09090b !important;
       outline: none !important;
       box-shadow: none !important;
-      transition: none !important;
     }
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .panel-mode-switch-btn:active,
     :host([data-panel-tone="light"]) .panel-mode-switch-btn:active,
@@ -21109,13 +21110,13 @@
     :host([data-panel-tone="light"]) .panel-mode-switch-btn:focus:active,
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .panel-mode-switch-btn:focus-visible:active,
     :host([data-panel-tone="light"]) .panel-mode-switch-btn:focus-visible:active {
-      border-color: var(--ag-host-border, rgba(15, 23, 42, 0.14)) !important;
-      background: var(--ag-panel-surface, rgba(15, 23, 42, 0.045)) !important;
-      background-color: var(--ag-panel-surface, rgba(15, 23, 42, 0.045)) !important;
-      color: var(--ag-text-primary, #18181b) !important;
+      border-color: rgba(24, 24, 27, 0.24) !important;
+      background: rgba(24, 24, 27, 0.12) !important;
+      background-color: rgba(24, 24, 27, 0.12) !important;
+      color: #09090b !important;
+      transform: scale(0.94) !important;
       outline: none !important;
       box-shadow: none !important;
-      transition: none !important;
     }
     .ctx-prefs-row-ctl-wrap {
       display: flex;
