@@ -1496,3 +1496,464 @@ test('命令面板样式使用毛玻璃自适应、动画仅 transform/opacity�
     forbidden.lastIndex = 0;
   }
 });
+
+// ===========================================================================
+// 9. Ultra 主线双向对齐：后端路由兼容分发与前端选项字段兼容
+// ===========================================================================
+
+test('Ultra 路由兼容：searchSessions / dispatchSessionSearch / dispatchSessionTagsAction / handleSessionTagsAction 导出与 live-host 路由调用名契合', async (t) => {
+  const rootDir = makeTmpDir(t, 'acv-ultra-route-alias-');
+  const fixedNow = Date.parse('2026-12-24T10:00:00.000Z');
+  const iso = (ms) => new Date(ms).toISOString();
+  writeTranscript(rootDir, 'sess-route-1', [
+    userStep(0, 'route alias probe keyword combination', iso(fixedNow - 60 * 1000)),
+    assistantStep(1, '路由兼容验证 与 route alias probe 结果', iso(fixedNow - 30 * 1000), { model: 'route-test-model' })
+  ]);
+
+  // live-host 注册的路由查找名必须全部命中
+  assert.equal(typeof searchLib.searchSessions, 'function');
+  assert.equal(typeof searchLib.dispatchSessionSearch, 'function');
+  assert.equal(typeof searchLib.handleSessionSearchQuery, 'function');
+  assert.equal(typeof searchLib.dispatchSessionTagsAction, 'function');
+  assert.equal(typeof searchLib.handleSessionTagsAction, 'function');
+  assert.equal(typeof searchLib.createSessionSearchDispatcher, 'function');
+  assert.equal(typeof searchLib.normalizeTagActionName, 'function');
+
+  const index = createSessionSearchIndex({
+    appDataDirs: [rootDir],
+    stateDir: path.join(rootDir, 'state'),
+    now: () => fixedNow,
+    metadata: {
+      'sess-route-1': { title: '路由别名验证会话', projectName: 'AliasProject' }
+    }
+  });
+  const dispatcher = searchLib.createSessionSearchDispatcher({ index, now: () => fixedNow });
+
+  // 分发器自动触发索引并返回带统计的检索结果
+  const viaDispatcher = await dispatcher.searchSessions({ keyword: 'route alias probe' });
+  assert.equal(viaDispatcher.ok, true);
+  assert.equal(viaDispatcher.total, 1);
+  assert.equal(viaDispatcher.results[0].cascadeId, 'sess-route-1');
+  assert.ok(viaDispatcher.stats && viaDispatcher.stats.sessionCount >= 1);
+  assert.equal(dispatcher.dispatchSessionSearch, dispatcher.searchSessions);
+  assert.equal(dispatcher.handleSessionTagsAction, dispatcher.dispatchSessionTagsAction);
+
+  // 顶层导出走 options 注入索引同样可用（与 live-host 直接调用 searchFn(request) 等价）
+  const viaTopLevel = await searchLib.searchSessions({ keyword: '路由兼容验证' }, { index, now: () => fixedNow });
+  assert.equal(viaTopLevel.ok, true);
+  assert.equal(viaTopLevel.total, 1);
+  const viaTopLevelAlias = await searchLib.dispatchSessionSearch({ keyword: '不存在的关键词zzz' }, { index, now: () => fixedNow });
+  assert.equal(viaTopLevelAlias.total, 0);
+
+  // 标签动作分发：增删改查与词频云
+  const tagAdded = dispatcher.dispatchSessionTagsAction({ action: 'add', cascadeId: 'sess-route-1', tag: '#路由 标签' });
+  assert.equal(tagAdded.ok, true);
+  assert.equal(tagAdded.changed, true);
+  assert.deepEqual(tagAdded.tags, ['路由-标签']);
+  const tagListed = dispatcher.handleSessionTagsAction({ action: 'list', cascadeId: 'sess-route-1' });
+  assert.equal(tagListed.ok, true);
+  assert.deepEqual(tagListed.tags, ['路由-标签']);
+  assert.equal(tagListed.tagCloud.distinctTags, 1);
+  const cloud = dispatcher.tagsAction({ action: 'cloud' });
+  assert.equal(cloud.ok, true);
+  assert.equal(cloud.cloud[0].tag, '路由-标签');
+  const renamed = dispatcher.tagsAction({ action: 'rename', oldTag: '路由-标签', newTag: '已重命名' });
+  assert.equal(renamed.ok, true);
+  assert.equal(renamed.affected, 1);
+  const tagSet = dispatcher.tagsAction({ action: 'set', cascadeId: 'sess-route-1', tags: ['alpha', 'beta'] });
+  assert.deepEqual(tagSet.tags, ['alpha', 'beta']);
+  const tagRemoved = dispatcher.tagsAction({ action: 'remove', cascadeId: 'sess-route-1', tag: 'alpha' });
+  assert.equal(tagRemoved.removed, true);
+  assert.deepEqual(tagRemoved.tags, ['beta']);
+  const invalid = dispatcher.tagsAction({ action: 'add', cascadeId: '', tag: 'x' });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.error, 'INVALID_CASCADE_ID');
+  const cleared = dispatcher.tagsAction({ action: 'clear', cascadeId: 'sess-route-1' });
+  assert.equal(cleared.ok, true);
+  const afterClear = dispatcher.tagsAction({ action: 'list', cascadeId: 'sess-route-1' });
+  assert.deepEqual(afterClear.tags, []);
+
+  // 顶层标签导出未传 options 时也可用持久化存储正常执行
+  const stateDir = makeTmpDir(t, 'acv-ultra-tag-toplevel-');
+  const topAdd = searchLib.dispatchSessionTagsAction(
+    { action: 'add', cascadeId: 'sess-top-1', tag: 'TopTag' },
+    { stateDir, autoIndex: false }
+  );
+  assert.equal(topAdd.ok, true);
+  assert.deepEqual(topAdd.tags, ['toptag']);
+  const topList = searchLib.handleSessionTagsAction(
+    { action: 'list', cascadeId: 'sess-top-1' },
+    { stateDir, autoIndex: false }
+  );
+  assert.deepEqual(topList.tags, ['toptag']);
+  assert.ok(fs.existsSync(path.join(stateDir, searchLib.TAGS_FILE_NAME)));
+});
+
+test('Ultra 选项双向兼容：getLang / getTheme / getCurrentSessionId / displayMode / action 回调 / searchBackend / tagsBackend / openSnippetInEditor 与 mount 别名', async (t) => {
+  const { doc } = createFakeDom();
+  const storage = createMemoryStorage();
+  const handlerCalls = [];
+  const searchSpecs = [];
+  const tagRequests = [];
+  const snippetRequests = [];
+  const copied = [];
+  let currentLang = 'en';
+  const controller = rendererMod.createCommandPaletteAndNavController({
+    document: doc,
+    storage,
+    env: { AG_METER_TEST_MODE: '', NODE_TEST_CONTEXT: '' },
+    now: () => 1700000000000,
+    setTimeout: (fn) => { const id = 1; void fn; return id; },
+    clearTimeout: () => { },
+    getTheme: () => 'light',
+    getLang: () => currentLang,
+    getCurrentSessionId: () => 'sess-ultra-99',
+    getDisplayMode: () => 'compact',
+    onToggleDisplayMode: () => { handlerCalls.push('toggleMode'); return 'ok'; },
+    onOpenStorageCleanup: () => { handlerCalls.push('storage'); return 'ok'; },
+    onToggleBatchMode: () => { handlerCalls.push('batch'); return 'ok'; },
+    onExportCurrentSession: () => { handlerCalls.push('export'); return 'ok'; },
+    onOpenCommunityLounge: () => { handlerCalls.push('community'); return 'ok'; },
+    onOpenContextInsights: () => { handlerCalls.push('context'); return 'ok'; },
+    searchBackend: async (spec) => {
+      searchSpecs.push(spec);
+      return { ok: true, total: 1, results: [{ cascadeId: 'sess-backend-1', title: 'Backend hit', tags: ['热点'], messageHits: [] }] };
+    },
+    tagsBackend: async (payload) => {
+      tagRequests.push(payload);
+      if (payload.action === 'cloud') return { ok: true, cloud: [{ tag: '热点', count: 3 }] };
+      if (payload.action === 'add') return { ok: true, changed: true, tags: ['热点'] };
+      return { ok: true };
+    },
+    openSnippetInEditor: async (payload) => {
+      snippetRequests.push(payload);
+      return { ok: true, status: 'opened' };
+    },
+    writeClipboard: (text) => { copied.push(text); return true; }
+  });
+
+  // Ultra 通过 mount() 启动控制器
+  assert.equal(typeof controller.mount, 'function');
+  controller.mount();
+  const root = doc.getElementById('ag-cmdk-nav-root');
+  assert.ok(root, 'mount 别名应挂载根节点');
+  assert.equal(root.className.includes('light-theme'), true, 'getTheme=light 应切换浅色类');
+  assert.equal(root.getAttribute('data-ag-cp-theme'), 'light');
+  assert.equal(controller.getCopy().paletteTitle, 'Global commands & search', 'getLang 返回值应即时决定界面语言');
+
+  // 动作回调映射：命令执行透传至 Ultra 传入的顶层回调
+  controller.executeCommand('mode.toggle');
+  controller.executeCommand('storage.cleanup');
+  controller.executeCommand('session.batchManage');
+  controller.executeCommand('session.export.md');
+  controller.executeCommand('community.open');
+  controller.executeCommand('context.summary');
+  assert.deepEqual(handlerCalls, ['toggleMode', 'storage', 'batch', 'export', 'community', 'context']);
+  assert.equal(controller.getPaletteState().displayMode, 'compact');
+
+  // getCurrentSessionId 支持：书签与标签动作均解析为当前会话
+  const bm = controller.toggleBookmarkAt({ stepIndex: 2, preview: '后端兼容书签' });
+  assert.equal(bm.ok, true);
+  assert.equal(bm.bookmark.cascadeId, 'sess-ultra-99');
+
+  // searchBackend 异步检索
+  controller.openPalette({ mode: 'search' });
+  controller.setPaletteInput('needle-backend');
+  controller.flushPendingSearch();
+  const results = await controller.waitForSearch();
+  assert.equal(searchSpecs.length, 1);
+  assert.equal(searchSpecs[0].keyword, 'needle-backend');
+  assert.equal(results.length, 1);
+  assert.equal(results[0].cascadeId, 'sess-backend-1');
+  assert.equal(controller.getPaletteState().searchTotal, 1);
+
+  // tagsBackend 标签云与标签写入
+  const cloud = await controller.refreshTagCloud();
+  assert.equal(cloud.some((item) => item.tag === '热点' && item.count === 3), true);
+  assert.equal(controller.getTagPills().some((item) => item.tag === '热点'), true);
+  const added = await controller.addCurrentSessionTag('新标签');
+  assert.equal(added.ok, true);
+  const addReq = tagRequests.find((req) => req.action === 'add');
+  assert.equal(addReq.cascadeId, 'sess-ultra-99');
+  assert.equal(addReq.tag, '新标签');
+  const removed = await controller.removeCurrentSessionTag('新标签');
+  assert.equal(removed.ok, true);
+  assert.equal(tagRequests.some((req) => req.action === 'remove' && req.cascadeId === 'sess-ultra-99'), true);
+
+  // openSnippetInEditor 桥接：把代码块 { code, language } 转换为路由载荷 { content, ext }
+  currentLang = 'zh-CN';
+  const editorResult = await controller.openCodeBlockWithEditor({ code: 'const answer = 42;', language: 'javascript' });
+  assert.equal(editorResult.ok, true);
+  assert.equal(snippetRequests.length, 1);
+  assert.equal(snippetRequests[0].content, 'const answer = 42;');
+  assert.equal(snippetRequests[0].ext, 'js');
+  assert.equal(snippetRequests[0].language, 'javascript');
+  assert.equal(snippetRequests[0].code, 'const answer = 42;');
+
+  controller.dispose();
+  assert.equal(doc.getElementById('ag-cmdk-nav-root'), null);
+});
+
+// ===========================================================================
+// 10. 自主新增：当前会话代码块与 Markdown 表格汇总提取抽屉
+// ===========================================================================
+
+test('前端纯函数：代码块与 Markdown 表格解析、TSV 转义与空输入降级', () => {
+  const sampleText = [
+    '说明段落',
+    '```javascript',
+    'const a = 1;',
+    'const b = 2;',
+    '```',
+    '',
+    '| 名称 | 数量 | 备注 |',
+    '| :--- | ---: | :---: |',
+    '| 苹果 | 3 | 含 \\| 竖线 |',
+    '| 香蕉 | "5" | 普通 |',
+    '',
+    '```markdown',
+    '| 代码内 | 不应 | 解析 |',
+    '| --- | --- | --- |',
+    '| fake | table | here |',
+    '```',
+    '~~~python',
+    'print("hi")',
+    '~~~'
+  ].join('\n');
+
+  const codeBlocks = rendererMod.extractCodeBlocksFromText(sampleText);
+  assert.equal(codeBlocks.length, 3);
+  assert.equal(codeBlocks[0].language, 'javascript');
+  assert.equal(codeBlocks[0].code, 'const a = 1;\nconst b = 2;');
+  assert.equal(codeBlocks[0].lineCount, 2);
+  assert.equal(codeBlocks[1].language, 'markdown');
+  assert.equal(codeBlocks[1].code.includes('| fake | table | here |'), true);
+  assert.equal(codeBlocks[2].language, 'python');
+  assert.equal(codeBlocks[2].code, 'print("hi")');
+  assert.equal(codeBlocks[2].lineCount, 1);
+  // 未闭合围栏不产生半截代码块
+  assert.deepEqual(rendererMod.extractCodeBlocksFromText('```js\nconst open = 1;'), []);
+  assert.deepEqual(rendererMod.extractCodeBlocksFromText(''), []);
+  assert.deepEqual(rendererMod.extractCodeBlocksFromText(null), []);
+
+  const tables = rendererMod.extractTablesFromText(sampleText);
+  assert.equal(tables.length, 1, '围栏代码块内的伪表格不得被解析');
+  const table = tables[0];
+  assert.deepEqual(table.headers, ['名称', '数量', '备注']);
+  assert.deepEqual(table.alignments, ['left', 'right', 'center']);
+  assert.equal(table.rowCount, 2);
+  assert.equal(table.columnCount, 3);
+  assert.deepEqual(table.rows[0], ['苹果', '3', '含 | 竖线']);
+  assert.deepEqual(table.rows[1], ['香蕉', '"5"', '普通']);
+  assert.equal(table.markdown.split('\n').length, 4);
+  assert.equal(table.tsv, '名称\t数量\t备注\n苹果\t3\t含 | 竖线\n香蕉\t"""5"""\t普通');
+  assert.deepEqual(rendererMod.extractTablesFromText(''), []);
+  assert.deepEqual(rendererMod.extractTablesFromText('没有表格'), []);
+
+  // TSV 转义：制表符、换行、回车与双引号按引号字段规则包裹并双写双引号
+  assert.equal(rendererMod.escapeTsvCell('plain'), 'plain');
+  assert.equal(rendererMod.escapeTsvCell('a\tb'), '"a\tb"');
+  assert.equal(rendererMod.escapeTsvCell('he said "hi"'), '"he said ""hi"""');
+  assert.equal(rendererMod.escapeTsvCell('line1\nline2'), '"line1\nline2"');
+  assert.equal(rendererMod.escapeTsvCell('cr\rhere'), '"cr\rhere"');
+  assert.equal(rendererMod.escapeTsvCell(null), '');
+  const tricky = rendererMod.tableToTsv({
+    headers: ['col\t1', 'col"2'],
+    rows: [['x\ty', 'he said "hi"'], ['line1\nline2', 'plain']]
+  });
+  assert.equal(
+    tricky,
+    '"col\t1"\t"col""2"\n"x\ty"\t"he said ""hi"""\n"line1\nline2"\tplain'
+  );
+
+  // 整会话提取：聚合多条消息中的代码块与表格并附带定位元数据
+  const extracted = rendererMod.extractSessionArtifacts([
+    { role: 'user', stepIndex: 0, text: '帮我看这段代码\n```ts\nconst n: number = 1;\n```' },
+    { role: 'assistant', stepIndex: 1, turnIndex: 1, content: [{ type: 'text', text: sampleText }] },
+    null,
+    { role: 'assistant', stepIndex: 2 }
+  ]);
+  assert.equal(extracted.totalCodeBlocks, 4);
+  assert.equal(extracted.totalTables, 1);
+  assert.equal(extracted.total, 5);
+  assert.equal(extracted.codeBlocks[0].language, 'ts');
+  assert.equal(extracted.codeBlocks[0].ext, 'ts');
+  assert.equal(extracted.codeBlocks[0].stepIndex, 0);
+  assert.equal(extracted.codeBlocks[1].turnIndex, 1);
+  assert.equal(extracted.codeBlocks[1].language, 'javascript');
+  assert.equal(extracted.tables[0].stepIndex, 1);
+  assert.equal(extracted.tables[0].id, 'table:0');
+  const empty = rendererMod.extractSessionArtifacts([]);
+  assert.deepEqual(empty, { codeBlocks: [], tables: [], totalCodeBlocks: 0, totalTables: 0, total: 0 });
+  assert.deepEqual(rendererMod.extractSessionArtifacts(null), empty);
+});
+
+test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键复制/TSV/Markdown、另存为、编辑器与空会话安全降级', async (t) => {
+  const { doc } = createFakeDom();
+  const copied = [];
+  const savedPayloads = [];
+  const editorRequests = [];
+  const messages = [
+    {
+      role: 'user',
+      stepIndex: 0,
+      turnIndex: 0,
+      text: '对比方案表格如下：\n\n| 指标 | 方案A | 方案B |\n| --- | ---: | :---: |\n| 延迟 | 12ms | 8ms |\n| 备注 | "稳定" | 含 \\| 管道 |\n'
+    },
+    {
+      role: 'assistant',
+      stepIndex: 1,
+      turnIndex: 1,
+      text: '示例实现：\n```javascript\nconst x = 1;\nconsole.log(x);\n```\n以及脚本：\n```python\nprint("ok")\n```'
+    }
+  ];
+  const controller = rendererMod.createCommandPaletteAndNavController({
+    document: doc,
+    lang: 'zh-CN',
+    storage: createMemoryStorage(),
+    env: { AG_METER_TEST_MODE: '1' },
+    now: () => 1700000000000,
+    getCurrentSessionMessages: () => messages,
+    onSaveCodeBlock: (payload) => { savedPayloads.push(payload); return { ok: true, saved: true, fileName: payload.fileName }; },
+    writeClipboard: (text) => { copied.push(text); return true; }
+  });
+  controller.start();
+
+  // 命令面板中可直接检索并执行提取命令
+  assert.ok(rendererMod.filterCommands('代码块', { lang: 'zh-CN' }).some((c) => c.id === 'session.extractArtifacts'));
+  assert.ok(rendererMod.filterCommands('tsv', { lang: 'en' }).some((c) => c.id === 'session.extractArtifacts'));
+  controller.openPalette();
+  controller.setPaletteInput('>提取');
+  const items = controller.getPaletteState().commandItems;
+  assert.deepEqual(items.map((c) => c.id), ['session.extractArtifacts']);
+  const execRes = controller.selectPaletteItem(0);
+  assert.equal(execRes.ok, true);
+  assert.equal(execRes.result.ok, true);
+  assert.equal(execRes.result.codeBlocks, 2);
+  assert.equal(execRes.result.tables, 1);
+  assert.equal(controller.getPaletteState().artifactsPanelOpen, true);
+  assert.equal(controller.getPaletteState().open, false);
+
+  // 抽屉标记渲染：代码块语言标签、行数、表格维度与全部操作按钮
+  const root = doc.getElementById('ag-cmdk-nav-root');
+  assert.ok(root.querySelector('[data-ag-artifacts-panel="1"]'), '应挂载提取抽屉容器');
+  const markup = controller.getMarkup().artifacts;
+  assert.ok(markup.includes('ag-art-section-title'));
+  assert.ok(markup.includes('javascript · 2'));
+  assert.ok(markup.includes('python · 1'));
+  assert.ok(markup.includes('2 × 3'));
+  assert.ok(markup.includes('data-ag-artifact-copy="code:0"'));
+  assert.ok(markup.includes('data-ag-artifact-save="code:0"'));
+  assert.ok(markup.includes('data-ag-artifact-editor="code:0"'));
+  assert.ok(markup.includes('data-ag-artifact-copy="table:0:tsv"'));
+  assert.ok(markup.includes('data-ag-artifact-copy="table:0:md"'));
+  assert.ok(markup.includes('data-ag-panel-close="artifacts"'));
+  assert.ok(!/[<]script/i.test(markup));
+  assert.ok(markup.includes('指标 | 方案A | 方案B'));
+
+  // 代码块一键复制
+  const codeCopy = await controller.copyArtifact('code', 0);
+  assert.equal(codeCopy.ok, true);
+  assert.equal(codeCopy.format, 'code');
+  assert.equal(copied[copied.length - 1], 'const x = 1;\nconsole.log(x);');
+
+  // 表格复制为 TSV（可直接粘贴进 Excel / Google Sheets）
+  const tsvCopy = await controller.copyArtifact('table', 0, 'tsv');
+  assert.equal(tsvCopy.ok, true);
+  assert.equal(tsvCopy.format, 'tsv');
+  assert.equal(copied[copied.length - 1], '指标\t方案A\t方案B\n延迟\t12ms\t8ms\n备注\t"""稳定"""\t含 | 管道');
+
+  // 表格复制为纯 Markdown
+  const mdCopy = await controller.copyArtifact('table', 0, 'md');
+  assert.equal(mdCopy.ok, true);
+  assert.equal(mdCopy.format, 'markdown');
+  assert.equal(
+    copied[copied.length - 1],
+    '| 指标 | 方案A | 方案B |\n| --- | ---: | :---: |\n| 延迟 | 12ms | 8ms |\n| 备注 | "稳定" | 含 \\| 管道 |'
+  );
+
+  // 通过抽屉 DOM 按钮点击触发复制与另存为
+  const copyBtn = doc.createElement('button');
+  copyBtn.setAttribute('data-ag-artifact-copy', 'code:1');
+  root.appendChild(copyBtn);
+  copyBtn.click();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(copied.includes('print("ok")'), true);
+  const saveBtn = doc.createElement('button');
+  saveBtn.setAttribute('data-ag-artifact-save', 'code:0');
+  root.appendChild(saveBtn);
+  saveBtn.click();
+  assert.equal(savedPayloads.length, 1);
+  assert.equal(savedPayloads[0].code, 'const x = 1;\nconsole.log(x);');
+  assert.equal(savedPayloads[0].language, 'javascript');
+  assert.equal(savedPayloads[0].ext, 'js');
+  const editorBtn = doc.createElement('button');
+  editorBtn.setAttribute('data-ag-artifact-editor', 'code:0');
+  root.appendChild(editorBtn);
+  editorBtn.click();
+  // 测试态下编辑器桥接被拦截且不触发真实外部进程
+  assert.equal(editorRequests.length, 0);
+
+  // 越界索引明确报错
+  const missingArtifact = await controller.copyArtifact('table', 9, 'tsv');
+  assert.equal(missingArtifact.ok, false);
+  assert.equal(missingArtifact.error, 'ARTIFACT_NOT_FOUND');
+  const invalidKind = await controller.copyArtifact('video', 0);
+  assert.equal(invalidKind.error, 'ARTIFACT_NOT_FOUND');
+
+  // 抽屉关闭（按钮与 Escape）
+  const closeBtn = doc.createElement('button');
+  closeBtn.setAttribute('data-ag-panel-close', 'artifacts');
+  root.appendChild(closeBtn);
+  closeBtn.click();
+  assert.equal(controller.getArtifactsState().open, false);
+  controller.openArtifactsPanel();
+  assert.equal(controller.handleKeyDown(makeKeyEvent({ key: 'Escape' })), true);
+  assert.equal(controller.getArtifactsState().open, false);
+  controller.dispose();
+
+  // 空会话安全降级：零崩溃、空态文案与明确报错
+  const emptyDom = createFakeDom();
+  const emptyController = rendererMod.createCommandPaletteAndNavController({
+    document: emptyDom.doc,
+    lang: 'zh-CN',
+    storage: createMemoryStorage(),
+    env: { AG_METER_TEST_MODE: '1' },
+    getCurrentSessionMessages: () => []
+  });
+  emptyController.start();
+  const emptyOpen = emptyController.openArtifactsPanel();
+  assert.deepEqual({ ok: emptyOpen.ok, open: emptyOpen.open, codeBlocks: emptyOpen.codeBlocks, tables: emptyOpen.tables, total: emptyOpen.total }, {
+    ok: true,
+    open: true,
+    codeBlocks: 0,
+    tables: 0,
+    total: 0
+  });
+  const emptyState = emptyController.getArtifactsState();
+  assert.deepEqual(emptyState.codeBlocks, []);
+  assert.deepEqual(emptyState.tables, []);
+  const emptyMarkup = emptyController.getMarkup().artifacts;
+  assert.ok(emptyMarkup.includes('当前会话暂无可提取的代码块或表格'));
+  const emptyCopy = await emptyController.copyArtifact('code', 0);
+  assert.equal(emptyCopy.ok, false);
+  assert.equal(emptyCopy.error, 'ARTIFACT_NOT_FOUND');
+  // 配置了 openSnippetInEditor 时仍正常响应另存为与打开编辑器调用
+  const bridgeCalls = [];
+  const bridgedController = rendererMod.createCommandPaletteAndNavController({
+    document: createFakeDom().doc,
+    lang: 'zh-CN',
+    storage: createMemoryStorage(),
+    env: { AG_METER_TEST_MODE: '1' },
+    getCurrentSessionMessages: () => messages,
+    openSnippetInEditor: (payload) => { bridgeCalls.push(payload); return { ok: true, status: 'opened' }; }
+  });
+  bridgedController.start();
+  const bridgeBlocked = await bridgedController.openCodeBlockWithEditor({ code: 'const y = 2;', language: 'javascript' });
+  assert.equal(bridgeBlocked.blockedInTestMode, true);
+  assert.equal(bridgeCalls.length, 0, '测试态下不得调用外部编辑器桥接');
+  bridgedController.dispose();
+  emptyController.dispose();
+  void t;
+});

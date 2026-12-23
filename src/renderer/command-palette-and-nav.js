@@ -65,6 +65,21 @@
       copyNewTagPrompt: '输入标签名称',
       tagRemove: '移除标签',
       selected: '已选中',
+      cmdExtractArtifacts: '提取当前会话全部代码块与表格',
+      artifactsTitle: '代码块与表格提取',
+      artifactsEmpty: '当前会话暂无可提取的代码块或表格',
+      artifactsCodeSection: '代码块',
+      artifactsTableSection: 'Markdown 表格',
+      artifactsCopy: '复制',
+      artifactsCopied: '已复制',
+      artifactsCopyFailed: '复制失败',
+      artifactsCopyTsv: '复制为 TSV',
+      artifactsCopyMarkdown: '复制为 Markdown',
+      artifactsLines: '行',
+      artifactsColumns: '列',
+      artifactsNoCode: '暂无代码块',
+      artifactsNoTable: '暂无表格',
+      artifactsCopyCode: '复制代码',
       footerHint: 'Enter 执行 · Esc 关闭 · Tab 切换模式'
     },
     en: {
@@ -109,6 +124,21 @@
       copyNewTagPrompt: 'Enter tag name',
       tagRemove: 'Remove tag',
       selected: 'Selected',
+      cmdExtractArtifacts: 'Extract all code blocks & tables in this session',
+      artifactsTitle: 'Code block & table extractor',
+      artifactsEmpty: 'No code blocks or tables to extract in this session',
+      artifactsCodeSection: 'Code blocks',
+      artifactsTableSection: 'Markdown tables',
+      artifactsCopy: 'Copy',
+      artifactsCopied: 'Copied',
+      artifactsCopyFailed: 'Copy failed',
+      artifactsCopyTsv: 'Copy as TSV',
+      artifactsCopyMarkdown: 'Copy as Markdown',
+      artifactsLines: 'lines',
+      artifactsColumns: 'columns',
+      artifactsNoCode: 'No code blocks',
+      artifactsNoTable: 'No tables',
+      artifactsCopyCode: 'Copy code',
       footerHint: 'Enter run · Esc close · Tab switch mode'
     }
   };
@@ -146,6 +176,7 @@
     { id: 'session.export.md', handler: 'exportSession', args: { format: 'md' }, group: 'session', zh: '导出当前会话 (MD)', en: 'Export current session (MD)', keywords: ['export', 'markdown', 'md', '导出', '会话'] },
     { id: 'session.export.html', handler: 'exportSession', args: { format: 'html' }, group: 'session', zh: '导出当前会话 (HTML)', en: 'Export current session (HTML)', keywords: ['export', 'html', '导出', '会话'] },
     { id: 'session.export.json', handler: 'exportSession', args: { format: 'json' }, group: 'session', zh: '导出当前会话 (JSON)', en: 'Export current session (JSON)', keywords: ['export', 'json', '导出', '会话'] },
+    { id: 'session.extractArtifacts', internal: 'artifacts.extract', group: 'session', zh: '提取当前会话全部代码块与表格', en: 'Extract all code blocks & tables in this session', keywords: ['extract', 'artifact', 'snippets', 'code', 'table', 'tsv', 'markdown', '提取', '代码块', '表格', '汇总'] },
     { id: 'community.open', handler: 'openCommunity', group: 'tools', zh: '打开社区讨论', en: 'Open community discussions', keywords: ['community', 'discuss', '社区', '讨论'] },
     { id: 'context.summary', handler: 'openContextSummary', group: 'tools', zh: '打开上下文汇总', en: 'Open context summary', keywords: ['context', 'summary', '上下文', '汇总'] },
     { id: 'nav.prevQuestion', internal: 'nav.prevQuestion', group: 'nav', zh: '跳到上一条用户提问', en: 'Jump to previous user question', keywords: ['prev', 'previous', 'question', '上一', '提问', '跳转'] },
@@ -740,6 +771,239 @@
     return `${base}-${stamp}.${ext}`;
   }
 
+  // ---------------------------------------------------------------------------
+  // 会话代码块与 Markdown 表格提取
+  // ---------------------------------------------------------------------------
+
+  function getArtifactMessageText(message) {
+    if (typeof message === 'string') return message;
+    if (!message || typeof message !== 'object') return '';
+    const candidate = message.text != null
+      ? message.text
+      : (message.content != null ? message.content : (message.message != null ? message.message : message.body));
+    if (typeof candidate === 'string') return candidate;
+    if (Array.isArray(candidate)) {
+      return candidate.map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && typeof part.text === 'string') return part.text;
+        return '';
+      }).filter(Boolean).join('\n');
+    }
+    if (candidate && typeof candidate === 'object' && typeof candidate.text === 'string') return candidate.text;
+    return '';
+  }
+
+  function extractCodeBlocksFromText(text) {
+    const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    const blocks = [];
+    let inFence = false;
+    let fenceMarker = '';
+    let language = '';
+    let buffer = [];
+    for (const line of lines) {
+      if (!inFence) {
+        const open = line.match(/^\s{0,3}(`{3,}|~{3,})\s*([^\s`~]*)\s*$/);
+        if (open) {
+          inFence = true;
+          fenceMarker = open[1][0];
+          language = String(open[2] || '').trim().toLowerCase();
+          buffer = [];
+        }
+        continue;
+      }
+      const close = line.match(/^\s{0,3}(`{3,}|~{3,})\s*$/);
+      if (close && close[1][0] === fenceMarker) {
+        const code = buffer.join('\n');
+        if (code.trim()) {
+          blocks.push({
+            language: language || 'text',
+            code,
+            lineCount: code.split('\n').length
+          });
+        }
+        inFence = false;
+        fenceMarker = '';
+        language = '';
+        buffer = [];
+        continue;
+      }
+      buffer.push(line);
+    }
+    return blocks;
+  }
+
+  function parseMarkdownTableRow(line) {
+    let s = String(line == null ? '' : line).trim();
+    if (!s.includes('|')) return null;
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    const cells = [];
+    let cur = '';
+    let escaped = false;
+    for (let i = 0; i < s.length; i += 1) {
+      const ch = s[i];
+      if (escaped) {
+        cur += ch === '|' ? '|' : `\\${ch}`;
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (ch === '|') {
+        cells.push(cur.trim());
+        cur = '';
+        continue;
+      }
+      cur += ch;
+    }
+    if (escaped) cur += '\\';
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  function escapeTsvCell(value) {
+    const raw = String(value == null ? '' : value);
+    if (/[\t\n\r"]/.test(raw)) {
+      return `"${raw.replace(/"/g, '""')}"`;
+    }
+    return raw;
+  }
+
+  function tableToTsv(table) {
+    const headers = table && Array.isArray(table.headers) ? table.headers : [];
+    const rows = table && Array.isArray(table.rows) ? table.rows : [];
+    return [headers, ...rows]
+      .map((row) => (Array.isArray(row) ? row : []).map(escapeTsvCell).join('\t'))
+      .join('\n');
+  }
+
+  function extractTablesFromText(text) {
+    const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    const tables = [];
+    let inFence = false;
+    let fenceChar = '';
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        const marker = fenceMatch[1][0];
+        if (!inFence) {
+          inFence = true;
+          fenceChar = marker;
+        } else if (fenceChar === marker) {
+          inFence = false;
+          fenceChar = '';
+        }
+        i += 1;
+        continue;
+      }
+      if (inFence) {
+        i += 1;
+        continue;
+      }
+      const headerCells = parseMarkdownTableRow(line);
+      if (headerCells && headerCells.length > 0 && i + 1 < lines.length) {
+        const sepCells = parseMarkdownTableRow(lines[i + 1]);
+        const isSeparator = Boolean(sepCells)
+          && sepCells.length === headerCells.length
+          && sepCells.every((c) => /^:?-{1,}:?$/.test(c));
+        if (isSeparator) {
+          const alignments = sepCells.map((c) => {
+            const left = c.startsWith(':');
+            const right = c.endsWith(':');
+            if (left && right) return 'center';
+            if (right) return 'right';
+            if (left) return 'left';
+            return '';
+          });
+          const rows = [];
+          let j = i + 2;
+          while (j < lines.length) {
+            const raw = lines[j];
+            if (!raw.trim()) break;
+            const cells = parseMarkdownTableRow(raw);
+            if (!cells) break;
+            rows.push(headerCells.map((_, idx) => (idx < cells.length ? cells[idx] : '')));
+            j += 1;
+          }
+          const table = {
+            headers: headerCells.slice(),
+            alignments,
+            rows,
+            rowCount: rows.length,
+            columnCount: headerCells.length,
+            markdown: lines.slice(i, j).join('\n')
+          };
+          table.tsv = tableToTsv(table);
+          tables.push(table);
+          i = j;
+          continue;
+        }
+      }
+      i += 1;
+    }
+    return tables;
+  }
+
+  function extractSessionArtifacts(messages) {
+    const list = Array.isArray(messages) ? messages : [];
+    const codeBlocks = [];
+    const tables = [];
+    for (const message of list) {
+      const text = getArtifactMessageText(message);
+      if (!text) continue;
+      const isObj = Boolean(message && typeof message === 'object');
+      const meta = isObj
+        ? {
+          role: message.role || '',
+          stepIndex: message.stepIndex != null && Number.isFinite(Number(message.stepIndex))
+            ? Math.trunc(Number(message.stepIndex))
+            : null,
+          turnIndex: message.turnIndex != null && Number.isFinite(Number(message.turnIndex))
+            ? Math.trunc(Number(message.turnIndex))
+            : null
+        }
+        : { role: '', stepIndex: null, turnIndex: null };
+      for (const block of extractCodeBlocksFromText(text)) {
+        const blockIndex = codeBlocks.length;
+        codeBlocks.push({
+          id: `code:${blockIndex}`,
+          index: blockIndex,
+          ...meta,
+          language: block.language,
+          code: block.code,
+          lineCount: block.lineCount,
+          ext: inferCodeExtension(block.language)
+        });
+      }
+      for (const table of extractTablesFromText(text)) {
+        const tableIndex = tables.length;
+        tables.push({
+          id: `table:${tableIndex}`,
+          index: tableIndex,
+          ...meta,
+          headers: table.headers,
+          alignments: table.alignments,
+          rows: table.rows,
+          rowCount: table.rowCount,
+          columnCount: table.columnCount,
+          markdown: table.markdown,
+          tsv: table.tsv
+        });
+      }
+    }
+    return {
+      codeBlocks,
+      tables,
+      totalCodeBlocks: codeBlocks.length,
+      totalTables: tables.length,
+      total: codeBlocks.length + tables.length
+    };
+  }
+
   function isElementLike(node) {
     return Boolean(node && typeof node === 'object' && (node.nodeType === 1 || typeof node.tagName === 'string'));
   }
@@ -871,8 +1135,8 @@
 
   function createCodeBlockEnhancer(options = {}) {
     const doc = options.document || (rootScope && rootScope.document) || null;
-    const copy = options.copy || getCopy(options.lang);
-    const lang = normalizeLang(options.lang);
+    let copy = options.copy || getCopy(options.lang);
+    let lang = normalizeLang(options.lang);
     const testModeResolver = () => {
       if (typeof options.testMode === 'function') return Boolean(options.testMode());
       if (options.testMode === true) return true;
@@ -880,6 +1144,17 @@
       return false;
     };
     const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
+    const openSnippetBridge = typeof options.openSnippetInEditor === 'function'
+      ? async (payload = {}) => {
+        const code = String(payload.code != null ? payload.code : (payload.content != null ? payload.content : ''));
+        const language = payload.language || '';
+        const ext = payload.ext || inferCodeExtension(language);
+        const fileName = payload.fileName || buildCodeBlockFileName(language, { timestamp: nowFn() });
+        const res = await options.openSnippetInEditor({ content: code, ext, language, fileName, code });
+        if (res && typeof res === 'object') return res;
+        return { ok: Boolean(res), status: res ? 'opened' : 'failed', fileName };
+      }
+      : null;
     const mountedBars = new Set();
     const mountedPres = new Set();
 
@@ -1005,7 +1280,7 @@
           testMode: false,
           now: nowFn(),
           openCodeBlock: options.openCodeBlock,
-          editorBridge: options.editorBridge,
+          editorBridge: options.editorBridge || openSnippetBridge,
           fetch: options.fetch,
           backendUrl: options.editorBackendUrl,
           editorBackendUrl: options.editorBackendUrl
@@ -1067,6 +1342,10 @@
       saveCodeBlock,
       openCodeBlockWithEditor,
       openCodeBlockInEditor: (payload, callOptions) => openCodeBlockInEditor(payload, callOptions),
+      setCopy(nextCopy, nextLang) {
+        if (nextCopy && typeof nextCopy === 'object') copy = nextCopy;
+        if (nextLang != null) lang = normalizeLang(nextLang);
+      },
       dispose
     };
     return api;
@@ -1520,6 +1799,61 @@
   --ag-cp-mark: rgba(79, 140, 255, 0.2);
   --ag-cp-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
 }
+#ag-cmdk-nav-root .ag-art-section-title {
+  padding: 8px 14px 4px;
+  font-size: 12px;
+  color: var(--ag-cp-muted);
+}
+#ag-cmdk-nav-root .ag-art-section {
+  padding: 0 14px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#ag-cmdk-nav-root .ag-art-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ag-cp-border);
+  background: var(--ag-cp-panel);
+}
+#ag-cmdk-nav-root .ag-art-row-title {
+  font-size: 12px;
+  color: var(--ag-cp-text);
+}
+#ag-cmdk-nav-root .ag-art-preview {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ag-cp-muted);
+}
+#ag-cmdk-nav-root .ag-art-row-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+#ag-cmdk-nav-root .ag-art-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-cp-border);
+  background: transparent;
+  color: var(--ag-cp-text);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+#ag-cmdk-nav-root .ag-art-btn:hover {
+  opacity: 0.86;
+  transform: translate3d(0, -1px, 0);
+}
 @keyframes ag-cp-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -1554,8 +1888,18 @@
 
   function createCommandPaletteAndNavController(options = {}) {
     const doc = options.document || (rootScope && rootScope.document) || null;
-    const lang = normalizeLang(options.lang);
-    const copy = getCopy(lang);
+    const safeInvoke = (fn, fallback) => {
+      if (typeof fn !== 'function') return fallback;
+      try {
+        const value = fn();
+        return value == null ? fallback : value;
+      } catch {
+        return fallback;
+      }
+    };
+    const initialLangRaw = options.lang != null ? options.lang : safeInvoke(options.getLang, '');
+    let lang = normalizeLang(initialLangRaw);
+    let copy = getCopy(lang);
     const storage = resolveStorage(options.storage);
     const envSource = options.env !== undefined
       ? options.env
@@ -1571,8 +1915,30 @@
       storageKey: options.bookmarkStorageKey || BOOKMARKS_STORAGE_KEY
     });
     const searchIndex = options.searchIndex || null;
-    const actionHandlers = options.actionHandlers || options.handlers || {};
-    const getCurrentSession = typeof options.getCurrentSession === 'function' ? options.getCurrentSession : () => null;
+    const searchBackend = typeof options.searchBackend === 'function' ? options.searchBackend : null;
+    const tagsBackend = typeof options.tagsBackend === 'function' ? options.tagsBackend : null;
+    const getDisplayMode = typeof options.getDisplayMode === 'function' ? options.getDisplayMode : null;
+    const baseHandlers = { ...(options.handlers || {}), ...(options.actionHandlers || {}) };
+    const handlerAliases = {
+      toggleMode: options.onToggleDisplayMode,
+      openStorageCleanup: options.onOpenStorageCleanup,
+      openBatchManage: options.onToggleBatchMode,
+      exportSession: options.onExportCurrentSession,
+      openCommunity: options.onOpenCommunityLounge,
+      openContextSummary: options.onOpenContextInsights,
+      cycleTheme: options.onCycleTheme,
+      setTheme: options.onSetTheme
+    };
+    const actionHandlers = { ...baseHandlers };
+    for (const [name, fn] of Object.entries(handlerAliases)) {
+      if (typeof actionHandlers[name] !== 'function' && typeof fn === 'function') actionHandlers[name] = fn;
+    }
+    const getCurrentSessionId = typeof options.getCurrentSessionId === 'function' ? options.getCurrentSessionId : null;
+    const getCurrentSession = typeof options.getCurrentSession === 'function'
+      ? options.getCurrentSession
+      : (getCurrentSessionId
+        ? () => ({ cascadeId: String(safeInvoke(getCurrentSessionId, '') || '').trim() })
+        : () => null);
     const getCurrentStepIndex = typeof options.getCurrentStepIndex === 'function' ? options.getCurrentStepIndex : () => null;
     const getCurrentSessionMessages = typeof options.getCurrentSessionMessages === 'function'
       ? options.getCurrentSessionMessages
@@ -1592,15 +1958,23 @@
       searchResults: [],
       searchTotal: 0,
       searchError: null,
+      searchPending: false,
       filters: { tags: [], project: '', timeRange: 'all' },
+      tagCloud: null,
       shortcutsPanelOpen: false,
       recordingAction: null,
       bookmarksPanelOpen: false,
+      artifactsPanelOpen: false,
+      artifacts: { codeBlocks: [], tables: [], totalCodeBlocks: 0, totalTables: 0, total: 0 },
+      lastCopied: null,
       lastShortcutError: null
     };
 
     let pendingSearch = false;
     let throttleTimer = null;
+    let backendSearchSeq = 0;
+    let activeSearchPromise = null;
+    let activeTagPromise = null;
     const dom = {
       root: null,
       overlay: null,
@@ -1612,10 +1986,23 @@
       footerEl: null,
       bookmarksPanel: null,
       shortcutsPanel: null,
+      artifactsPanel: null,
       navCapsule: null,
       keydownBound: false,
       enhancer: null
     };
+
+    const openSnippetBridge = typeof options.openSnippetInEditor === 'function'
+      ? async (payload = {}) => {
+        const code = String(payload.code != null ? payload.code : (payload.content != null ? payload.content : ''));
+        const snippetLang = payload.language || '';
+        const ext = payload.ext || inferCodeExtension(snippetLang);
+        const fileName = payload.fileName || buildCodeBlockFileName(snippetLang, { timestamp: nowFn() });
+        const res = await options.openSnippetInEditor({ content: code, ext, language: snippetLang, fileName, code });
+        if (res && typeof res === 'object') return res;
+        return { ok: Boolean(res), status: res ? 'opened' : 'failed', fileName };
+      }
+      : null;
 
     const codeEnhancer = createCodeBlockEnhancer({
       document: doc,
@@ -1623,13 +2010,40 @@
       copy,
       testMode: () => testMode,
       now: nowFn,
-      openCodeBlock: options.openCodeBlock,
-      editorBridge: options.editorBridge,
+      openCodeBlock: options.openCodeBlock || openSnippetBridge || undefined,
+      editorBridge: options.editorBridge || openSnippetBridge || undefined,
       editorBackendUrl: options.editorBackendUrl,
       fetch: options.fetch,
       onSaveCodeBlock: options.onSaveCodeBlock
     });
     dom.enhancer = codeEnhancer;
+
+    function refreshLang() {
+      if (typeof options.getLang !== 'function') return;
+      const nextLang = normalizeLang(safeInvoke(options.getLang, lang));
+      if (nextLang !== lang) {
+        lang = nextLang;
+        copy = getCopy(lang);
+        codeEnhancer.setCopy(copy, lang);
+      }
+    }
+
+    function resolveTheme() {
+      const raw = typeof options.getTheme === 'function' ? safeInvoke(options.getTheme, '') : options.theme;
+      const value = String(raw == null ? '' : raw).toLowerCase();
+      if (value.includes('light')) return 'light';
+      if (value.includes('dark')) return 'dark';
+      return 'system';
+    }
+
+    function applyRootTheme() {
+      if (!dom.root) return;
+      const theme = resolveTheme();
+      dom.root.className = theme === 'light' ? 'ag-cp-nav-root light-theme' : 'ag-cp-nav-root';
+      if (typeof dom.root.setAttribute === 'function') {
+        dom.root.setAttribute('data-ag-cp-theme', theme);
+      }
+    }
 
     function refreshCommandItems() {
       const query = state.mode === 'command'
@@ -1665,6 +2079,8 @@
       if (searchIndex && typeof searchIndex.getTagCloud === 'function') {
         const res = searchIndex.getTagCloud();
         cloud = res && Array.isArray(res.cloud) ? res.cloud : [];
+      } else if (Array.isArray(state.tagCloud)) {
+        cloud = state.tagCloud;
       }
       return cloud.map((item) => ({
         tag: item.tag,
@@ -1689,17 +2105,11 @@
       return [...set].sort((a, b) => a.localeCompare(b));
     }
 
-    function runSearchNow() {
-      state.searchError = null;
-      if (!searchIndex || typeof searchIndex.searchSessions !== 'function') {
-        state.searchResults = [];
-        state.searchTotal = 0;
-        return state.searchResults;
-      }
+    function buildSearchSpec() {
       const timeRange = state.filters.timeRange && state.filters.timeRange !== 'all'
         ? state.filters.timeRange
         : null;
-      const spec = {
+      return {
         keyword: state.input,
         tags: state.filters.tags.slice(),
         project: state.filters.project || undefined,
@@ -1707,25 +2117,111 @@
         now: nowFn(),
         maxHitsPerSession: 4
       };
-      let res;
-      try {
-        res = searchIndex.searchSessions(spec);
-      } catch (err) {
-        state.searchError = String(err && err.message ? err.message : err);
-        state.searchResults = [];
-        state.searchTotal = 0;
-        return state.searchResults;
-      }
+    }
+
+    function applySearchResponse(res) {
+      state.searchPending = false;
       if (!res || res.ok === false) {
         state.searchError = res && res.error ? String(res.error) : 'SEARCH_FAILED';
         state.searchResults = [];
         state.searchTotal = 0;
         return state.searchResults;
       }
-      state.searchResults = Array.isArray(res.results) ? res.results : [];
-      state.searchTotal = Number(res.total) || state.searchResults.length;
+      const payload = res && res.result && typeof res.result === 'object' && Array.isArray(res.result.results)
+        ? res.result
+        : res;
+      state.searchResults = Array.isArray(payload.results) ? payload.results : [];
+      state.searchTotal = Number(payload.total) || state.searchResults.length;
       state.selectedIndex = Math.min(state.selectedIndex, Math.max(0, state.searchResults.length - 1));
       return state.searchResults;
+    }
+
+    function runSearchNow() {
+      state.searchError = null;
+      if (!searchIndex || typeof searchIndex.searchSessions !== 'function') {
+        if (!searchBackend) {
+          state.searchResults = [];
+          state.searchTotal = 0;
+          state.searchPending = false;
+          return state.searchResults;
+        }
+        const spec = buildSearchSpec();
+        backendSearchSeq += 1;
+        const seq = backendSearchSeq;
+        let maybe;
+        try {
+          maybe = searchBackend(spec);
+        } catch (err) {
+          state.searchPending = false;
+          state.searchError = String(err && err.message ? err.message : err);
+          state.searchResults = [];
+          state.searchTotal = 0;
+          return state.searchResults;
+        }
+        if (maybe && typeof maybe.then === 'function') {
+          state.searchPending = true;
+          activeSearchPromise = maybe.then((res) => {
+            if (seq !== backendSearchSeq) return state.searchResults;
+            const out = applySearchResponse(res);
+            if (state.open && state.mode === 'search') {
+              renderPaletteList();
+              renderPaletteFooter();
+            }
+            return out;
+          }).catch((err) => {
+            if (seq !== backendSearchSeq) return state.searchResults;
+            state.searchPending = false;
+            state.searchError = String(err && err.message ? err.message : err);
+            state.searchResults = [];
+            state.searchTotal = 0;
+            if (state.open && state.mode === 'search') {
+              renderPaletteList();
+              renderPaletteFooter();
+            }
+            return state.searchResults;
+          });
+          return state.searchResults;
+        }
+        return applySearchResponse(maybe);
+      }
+      const spec = buildSearchSpec();
+      let res;
+      try {
+        res = searchIndex.searchSessions(spec);
+      } catch (err) {
+        state.searchPending = false;
+        state.searchError = String(err && err.message ? err.message : err);
+        state.searchResults = [];
+        state.searchTotal = 0;
+        return state.searchResults;
+      }
+      return applySearchResponse(res);
+    }
+
+    async function waitForSearch() {
+      if (activeSearchPromise) {
+        try { await activeSearchPromise; } catch { }
+      }
+      return state.searchResults.slice();
+    }
+
+    async function refreshTagCloud() {
+      if (!tagsBackend) return state.tagCloud || [];
+      if (activeTagPromise) return activeTagPromise;
+      activeTagPromise = Promise.resolve()
+        .then(() => tagsBackend({ action: 'cloud' }))
+        .then((res) => {
+          const payload = res && res.result && typeof res.result === 'object' ? res.result : res;
+          const cloud = payload && Array.isArray(payload.cloud) ? payload.cloud : [];
+          state.tagCloud = cloud.map((item) => ({ tag: item.tag, count: Number(item.count) || 0 }));
+          if (state.open) renderAll();
+          return state.tagCloud;
+        })
+        .catch(() => state.tagCloud || [])
+        .finally(() => {
+          activeTagPromise = null;
+        });
+      return activeTagPromise;
     }
 
     function scheduleSearch() {
@@ -1822,9 +2318,11 @@
     }
 
     function openPalette(openOptions = {}) {
+      refreshLang();
       state.open = true;
       state.shortcutsPanelOpen = false;
       state.bookmarksPanelOpen = false;
+      state.artifactsPanelOpen = false;
       if (typeof openOptions.mode === 'string') {
         state.modeOverride = openOptions.mode === 'search' ? 'search' : 'command';
       }
@@ -1833,6 +2331,7 @@
       setPaletteInput(openOptions.input != null ? openOptions.input : '');
       renderAll();
       focusPaletteInput();
+      if (tagsBackend) refreshTagCloud();
       return getPaletteState();
     }
 
@@ -1896,6 +2395,8 @@
         searchResults: state.searchResults.slice(),
         searchTotal: state.searchTotal,
         searchError: state.searchError,
+        searchPending: state.searchPending,
+        displayMode: getDisplayMode ? String(safeInvoke(getDisplayMode, '') || '') : '',
         filters: {
           tags: state.filters.tags.slice(),
           project: state.filters.project,
@@ -1906,6 +2407,7 @@
         shortcutsPanelOpen: state.shortcutsPanelOpen,
         recordingAction: state.recordingAction,
         bookmarksPanelOpen: state.bookmarksPanelOpen,
+        artifactsPanelOpen: state.artifactsPanelOpen,
         lastShortcutError: state.lastShortcutError
       };
     }
@@ -1967,6 +2469,7 @@
         else if (cmd.internal === 'bookmark.toggle') result = toggleBookmarkAt({});
         else if (cmd.internal === 'bookmarks.list') result = openBookmarksPanel();
         else if (cmd.internal === 'shortcuts.customize') result = openShortcutPanel();
+        else if (cmd.internal === 'artifacts.extract') result = openArtifactsPanel();
         else result = { ok: false, error: 'UNKNOWN_INTERNAL_ACTION' };
         return { ok: true, id: cmd.id, result };
       }
@@ -2034,7 +2537,13 @@
 
     function resolveActiveSession() {
       const session = getCurrentSession();
-      return session && typeof session === 'object' ? session : {};
+      if (typeof session === 'string') {
+        const cascadeId = session.trim();
+        return cascadeId ? { cascadeId } : {};
+      }
+      if (!session || typeof session !== 'object') return {};
+      const cascadeId = String(session.cascadeId || session.sessionId || session.id || '').trim();
+      return cascadeId && !session.cascadeId ? { ...session, cascadeId } : session;
     }
 
     function toggleBookmarkAt(bookmarkInput = {}) {
@@ -2183,22 +2692,50 @@
       const session = resolveActiveSession();
       const cascadeId = String(session.cascadeId || '').trim();
       if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
-      if (!searchIndex || typeof searchIndex.addTag !== 'function') return { ok: false, error: 'TAG_STORE_UNAVAILABLE' };
-      const result = searchIndex.addTag(cascadeId, rawTag);
-      if (state.open && state.mode === 'search') scheduleSearch();
-      renderAll();
-      return result;
+      if (searchIndex && typeof searchIndex.addTag === 'function') {
+        const result = searchIndex.addTag(cascadeId, rawTag);
+        if (state.open && state.mode === 'search') scheduleSearch();
+        renderAll();
+        return result;
+      }
+      if (tagsBackend) {
+        return Promise.resolve()
+          .then(() => tagsBackend({ action: 'add', cascadeId, tag: rawTag }))
+          .then((res) => {
+            const payload = res && res.result && typeof res.result === 'object' ? res.result : res;
+            refreshTagCloud();
+            if (state.open && state.mode === 'search') scheduleSearch();
+            renderAll();
+            return payload;
+          })
+          .catch((err) => ({ ok: false, error: String(err && err.message ? err.message : err) }));
+      }
+      return { ok: false, error: 'TAG_STORE_UNAVAILABLE' };
     }
 
     function removeCurrentSessionTag(rawTag) {
       const session = resolveActiveSession();
       const cascadeId = String(session.cascadeId || '').trim();
       if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
-      if (!searchIndex || typeof searchIndex.removeTag !== 'function') return { ok: false, error: 'TAG_STORE_UNAVAILABLE' };
-      const result = searchIndex.removeTag(cascadeId, rawTag);
-      if (state.open && state.mode === 'search') scheduleSearch();
-      renderAll();
-      return result;
+      if (searchIndex && typeof searchIndex.removeTag === 'function') {
+        const result = searchIndex.removeTag(cascadeId, rawTag);
+        if (state.open && state.mode === 'search') scheduleSearch();
+        renderAll();
+        return result;
+      }
+      if (tagsBackend) {
+        return Promise.resolve()
+          .then(() => tagsBackend({ action: 'remove', cascadeId, tag: rawTag }))
+          .then((res) => {
+            const payload = res && res.result && typeof res.result === 'object' ? res.result : res;
+            refreshTagCloud();
+            if (state.open && state.mode === 'search') scheduleSearch();
+            renderAll();
+            return payload;
+          })
+          .catch((err) => ({ ok: false, error: String(err && err.message ? err.message : err) }));
+      }
+      return { ok: false, error: 'TAG_STORE_UNAVAILABLE' };
     }
 
     async function reindex(indexOptions = {}) {
@@ -2209,6 +2746,106 @@
       if (state.open && state.mode === 'search') runSearchNow();
       renderAll();
       return { ok: true, summary };
+    }
+
+    // ------------------------- 代码块与表格提取抽屉 -------------------------
+
+    function extractCurrentSessionArtifacts(messagesOverride) {
+      const messages = messagesOverride !== undefined ? messagesOverride : (getCurrentSessionMessages() || []);
+      const extracted = extractSessionArtifacts(messages);
+      state.artifacts = extracted;
+      return extracted;
+    }
+
+    function openArtifactsPanel(messagesOverride) {
+      extractCurrentSessionArtifacts(messagesOverride);
+      state.artifactsPanelOpen = true;
+      state.bookmarksPanelOpen = false;
+      state.shortcutsPanelOpen = false;
+      state.open = false;
+      renderAll();
+      return {
+        ok: true,
+        open: true,
+        codeBlocks: state.artifacts.codeBlocks.length,
+        tables: state.artifacts.tables.length,
+        total: state.artifacts.total
+      };
+    }
+
+    function closeArtifactsPanel() {
+      state.artifactsPanelOpen = false;
+      renderAll();
+      return true;
+    }
+
+    function getArtifactsState() {
+      return {
+        open: state.artifactsPanelOpen,
+        codeBlocks: state.artifacts.codeBlocks.map((block) => ({ ...block })),
+        tables: state.artifacts.tables.map((table) => ({ ...table, rows: table.rows.map((row) => row.slice()) })),
+        totalCodeBlocks: state.artifacts.codeBlocks.length,
+        totalTables: state.artifacts.tables.length,
+        lastCopied: state.lastCopied ? { ...state.lastCopied } : null
+      };
+    }
+
+    function resolveArtifactCopyTarget(kind, index, format) {
+      const idx = Number(index);
+      if (!Number.isInteger(idx) || idx < 0) return { ok: false, error: 'ARTIFACT_NOT_FOUND' };
+      if (kind === 'code') {
+        const block = state.artifacts.codeBlocks[idx];
+        if (!block) return { ok: false, error: 'ARTIFACT_NOT_FOUND' };
+        return { ok: true, text: block.code, format: 'code' };
+      }
+      if (kind === 'table') {
+        const table = state.artifacts.tables[idx];
+        if (!table) return { ok: false, error: 'ARTIFACT_NOT_FOUND' };
+        const fmt = format === 'md' || format === 'markdown' ? 'markdown' : 'tsv';
+        return {
+          ok: true,
+          text: fmt === 'markdown' ? table.markdown : tableToTsv(table),
+          format: fmt
+        };
+      }
+      return { ok: false, error: 'ARTIFACT_NOT_FOUND' };
+    }
+
+    async function writeClipboardText(text) {
+      if (typeof options.writeClipboard === 'function') {
+        try {
+          const res = await options.writeClipboard(text);
+          if (res === false) return { ok: false, error: 'CLIPBOARD_FAILED' };
+          return { ok: true, copied: true, text };
+        } catch (err) {
+          return { ok: false, error: String(err && err.message ? err.message : err), text };
+        }
+      }
+      const nav = rootScope && rootScope.navigator;
+      if (nav && nav.clipboard && typeof nav.clipboard.writeText === 'function') {
+        try {
+          await nav.clipboard.writeText(text);
+          return { ok: true, copied: true, text };
+        } catch (err) {
+          return { ok: false, error: String(err && err.message ? err.message : err), text };
+        }
+      }
+      return { ok: false, error: 'CLIPBOARD_UNAVAILABLE', text };
+    }
+
+    async function copyArtifact(kind, index, format) {
+      const target = resolveArtifactCopyTarget(kind, index, format);
+      if (!target.ok) return target;
+      const res = await writeClipboardText(target.text);
+      if (res.ok) {
+        state.lastCopied = {
+          kind: String(kind),
+          index: Number(index),
+          format: target.format,
+          at: nowFn()
+        };
+      }
+      return { ...res, format: target.format, length: target.text.length };
     }
 
     // ------------------------- 快捷键面板 -------------------------
@@ -2311,6 +2948,11 @@
         recordShortcut(state.recordingAction, event);
         return true;
       }
+      if (state.artifactsPanelOpen && (event.key === 'Escape' || event.key === 'Esc')) {
+        safePrevent(event);
+        closeArtifactsPanel();
+        return true;
+      }
       if (state.open) {
         if (event.key === 'Escape' || event.key === 'Esc') {
           safePrevent(event);
@@ -2410,8 +3052,8 @@
           ...callOptions,
           env: options.env !== undefined ? options.env : { AG_METER_TEST_MODE: '0', NODE_TEST_CONTEXT: '' },
           testMode: false,
-          openCodeBlock: options.openCodeBlock,
-          editorBridge: options.editorBridge,
+          openCodeBlock: options.openCodeBlock || openSnippetBridge || undefined,
+          editorBridge: options.editorBridge || openSnippetBridge || undefined,
           fetch: options.fetch,
           backendUrl: options.editorBackendUrl,
           editorBackendUrl: options.editorBackendUrl,
@@ -2537,6 +3179,47 @@
       return `<div class="ag-cp-drawer-head"><span>${escapeHtml(copy.shortcutsTitle)}</span><button type="button" class="ag-cp-close" data-ag-panel-close="shortcuts" aria-label="${escapeHtml(copy.close)}">${ICONS.close}</button></div>${conflictHtml}<div class="ag-sc-list">${rows}</div><button type="button" class="ag-sc-reset-all" data-ag-shortcut-reset-all="1">${escapeHtml(copy.resetAll)}</button>`;
     }
 
+    function renderArtifactsPanelMarkup() {
+      const codeBlocks = Array.isArray(state.artifacts.codeBlocks) ? state.artifacts.codeBlocks : [];
+      const tables = Array.isArray(state.artifacts.tables) ? state.artifacts.tables : [];
+      const head = `<div class="ag-cp-drawer-head"><span>${escapeHtml(copy.artifactsTitle)}</span><button type="button" class="ag-cp-close" data-ag-panel-close="artifacts" aria-label="${escapeHtml(copy.close)}">${ICONS.close}</button></div>`;
+      if (!codeBlocks.length && !tables.length) {
+        return `${head}<div class="ag-cp-empty">${escapeHtml(copy.artifactsEmpty)}</div>`;
+      }
+      const codeRows = codeBlocks.length
+        ? codeBlocks.map((block, idx) => {
+          const preview = String(block.code || '').split('\n')[0].slice(0, 72);
+          return `<div class="ag-art-row" data-ag-artifact-kind="code">
+            <span class="ag-art-row-title">${escapeHtml(block.language || 'text')} · ${block.lineCount} ${escapeHtml(copy.artifactsLines)}</span>
+            <span class="ag-art-preview">${escapeHtml(preview)}</span>
+            <div class="ag-art-row-actions">
+              <button type="button" class="ag-art-btn" data-ag-artifact-copy="code:${idx}" title="${escapeHtml(copy.artifactsCopyCode)}">${escapeHtml(copy.artifactsCopy)}</button>
+              <button type="button" class="ag-art-btn" data-ag-artifact-save="code:${idx}" title="${escapeHtml(copy.saveCode)}">${escapeHtml(copy.saveCode)}</button>
+              <button type="button" class="ag-art-btn" data-ag-artifact-editor="code:${idx}" title="${escapeHtml(copy.openEditor)}">${escapeHtml(copy.openEditor)}</button>
+            </div>
+          </div>`;
+        }).join('')
+        : `<div class="ag-cp-empty">${escapeHtml(copy.artifactsNoCode)}</div>`;
+      const tableRows = tables.length
+        ? tables.map((table, idx) => {
+          const preview = (table.headers || []).join(' | ').slice(0, 72);
+          return `<div class="ag-art-row" data-ag-artifact-kind="table">
+            <span class="ag-art-row-title">${table.rowCount} × ${table.columnCount}</span>
+            <span class="ag-art-preview">${escapeHtml(preview)}</span>
+            <div class="ag-art-row-actions">
+              <button type="button" class="ag-art-btn" data-ag-artifact-copy="table:${idx}:tsv" title="${escapeHtml(copy.artifactsCopyTsv)}">${escapeHtml(copy.artifactsCopyTsv)}</button>
+              <button type="button" class="ag-art-btn" data-ag-artifact-copy="table:${idx}:md" title="${escapeHtml(copy.artifactsCopyMarkdown)}">${escapeHtml(copy.artifactsCopyMarkdown)}</button>
+            </div>
+          </div>`;
+        }).join('')
+        : `<div class="ag-cp-empty">${escapeHtml(copy.artifactsNoTable)}</div>`;
+      return `${head}
+        <div class="ag-art-section-title">${escapeHtml(copy.artifactsCodeSection)} · ${codeBlocks.length}</div>
+        <div class="ag-art-section">${codeRows}</div>
+        <div class="ag-art-section-title">${escapeHtml(copy.artifactsTableSection)} · ${tables.length}</div>
+        <div class="ag-art-section">${tableRows}</div>`;
+    }
+
     function renderModeButtons() {
       if (dom.modeCommandBtn) dom.modeCommandBtn.className = `ag-cp-mode-btn${state.mode === 'command' ? ' is-active' : ''}`;
       if (dom.modeSearchBtn) dom.modeSearchBtn.className = `ag-cp-mode-btn${state.mode === 'search' ? ' is-active' : ''}`;
@@ -2563,6 +3246,10 @@
         dom.shortcutsPanel.hidden = !state.shortcutsPanelOpen;
         if (state.shortcutsPanelOpen) dom.shortcutsPanel.innerHTML = renderShortcutPanelMarkup();
       }
+      if (dom.artifactsPanel) {
+        dom.artifactsPanel.hidden = !state.artifactsPanelOpen;
+        if (state.artifactsPanelOpen) dom.artifactsPanel.innerHTML = renderArtifactsPanelMarkup();
+      }
     }
 
     function refreshStarStates() {
@@ -2586,6 +3273,7 @@
 
     function renderAll() {
       if (!dom.root) return;
+      applyRootTheme();
       if (dom.overlay) {
         dom.overlay.hidden = !state.open;
         if (typeof dom.overlay.setAttribute === 'function') {
@@ -2674,11 +3362,14 @@
       bookmarksPanel.hidden = true;
       const shortcutsPanel = makeEl('div', 'ag-cp-drawer', { 'data-ag-shortcuts-panel': '1' });
       shortcutsPanel.hidden = true;
+      const artifactsPanel = makeEl('div', 'ag-cp-drawer', { 'data-ag-artifacts-panel': '1' });
+      artifactsPanel.hidden = true;
 
       root.appendChild(overlay);
       root.appendChild(navCapsule);
       root.appendChild(bookmarksPanel);
       root.appendChild(shortcutsPanel);
+      root.appendChild(artifactsPanel);
 
       const host = doc.body || doc.documentElement;
       if (!host || typeof host.appendChild !== 'function') return false;
@@ -2694,6 +3385,7 @@
       dom.footerEl = footerEl;
       dom.bookmarksPanel = bookmarksPanel;
       dom.shortcutsPanel = shortcutsPanel;
+      dom.artifactsPanel = artifactsPanel;
       dom.navCapsule = navCapsule;
       return true;
     }
@@ -2730,6 +3422,9 @@
         'data-ag-shortcut-record',
         'data-ag-shortcut-reset',
         'data-ag-shortcut-reset-all',
+        'data-ag-artifact-copy',
+        'data-ag-artifact-save',
+        'data-ag-artifact-editor',
         'data-ag-panel-close',
         'data-ag-star-action'
       ]);
@@ -2790,7 +3485,27 @@
       }
       if (attr === 'data-ag-panel-close') {
         if (value === 'shortcuts') closeShortcutPanel();
+        else if (value === 'artifacts') closeArtifactsPanel();
         else closeBookmarksPanel();
+        return;
+      }
+      if (attr === 'data-ag-artifact-copy') {
+        const parts = String(value || '').split(':');
+        copyArtifact(parts[0], parts[1], parts[2]);
+        return;
+      }
+      if (attr === 'data-ag-artifact-save') {
+        const parts = String(value || '').split(':');
+        const idx = Number(parts[1]);
+        const block = Number.isInteger(idx) ? state.artifacts.codeBlocks[idx] : null;
+        if (block) api.saveCodeBlock({ code: block.code, language: block.language });
+        return;
+      }
+      if (attr === 'data-ag-artifact-editor') {
+        const parts = String(value || '').split(':');
+        const idx = Number(parts[1]);
+        const block = Number.isInteger(idx) ? state.artifacts.codeBlocks[idx] : null;
+        if (block) api.openCodeBlockWithEditor({ code: block.code, language: block.language });
         return;
       }
       if (attr === 'data-ag-star-action') {
@@ -2820,6 +3535,7 @@
     function start() {
       if (!doc || typeof doc.createElement !== 'function') return api;
       if (dom.root && dom.root.parentNode) return api;
+      refreshLang();
       const existingStyle = typeof doc.getElementById === 'function' ? doc.getElementById(STYLE_ID) : null;
       if (!existingStyle) {
         const styleEl = doc.createElement('style');
@@ -2873,15 +3589,18 @@
       dom.footerEl = null;
       dom.bookmarksPanel = null;
       dom.shortcutsPanel = null;
+      dom.artifactsPanel = null;
       dom.navCapsule = null;
       state.open = false;
       state.recordingAction = null;
+      state.artifactsPanelOpen = false;
     }
 
     const api = {
       moduleName: MODULE_NAME,
       getCopy: () => ({ ...copy }),
       start,
+      mount: start,
       dispose,
       handleKeyDown,
       openPalette,
@@ -2894,6 +3613,8 @@
       togglePaletteMode,
       getPaletteState,
       flushPendingSearch,
+      waitForSearch,
+      refreshTagCloud,
       runSearchNow,
       executeCommand,
       selectPaletteItem,
@@ -2914,6 +3635,11 @@
       jumpToBookmark,
       openBookmarksPanel,
       closeBookmarksPanel,
+      openArtifactsPanel,
+      closeArtifactsPanel,
+      extractSessionArtifacts: extractCurrentSessionArtifacts,
+      getArtifactsState,
+      copyArtifact,
       getUserTurns,
       jumpToQuestion,
       openShortcutPanel,
@@ -2943,9 +3669,11 @@
         list: renderPaletteListMarkup(),
         footer: renderPaletteFooterMarkup(),
         bookmarks: renderBookmarksPanelMarkup(),
-        shortcuts: renderShortcutPanelMarkup()
+        shortcuts: renderShortcutPanelMarkup(),
+        artifacts: renderArtifactsPanelMarkup()
       }),
       getState: () => state,
+      getCurrentSession: resolveActiveSession,
       shortcutManager,
       bookmarkStore
     };
@@ -3023,6 +3751,13 @@
     buildCodeBlockFileName,
     extractCodeBlockText,
     detectCodeBlockLanguage,
+    getArtifactMessageText,
+    extractCodeBlocksFromText,
+    parseMarkdownTableRow,
+    escapeTsvCell,
+    tableToTsv,
+    extractTablesFromText,
+    extractSessionArtifacts,
     openCodeBlockInEditor,
     createCodeBlockEnhancer,
     buildCommandPaletteAndNavCss,
