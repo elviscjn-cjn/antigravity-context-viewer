@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Desktop",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Semua Akun",
+  "insights.unattributedAccount": "Riwayat Tanpa Atribusi",
   "insights.includeArchived": "Sertakan diarsipkan",
   "insights.searchPlaceholder": "Filter sesi berdasarkan judul, proyek, atau id",
   "insights.kpiSessions": "Semua Sesi",

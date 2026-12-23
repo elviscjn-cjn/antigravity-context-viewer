@@ -658,6 +658,7 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     const snapshotUi = () => cdp.evaluate(`(() => {
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
+      const csbSr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || sr;
       const toRect = (el) => {
         if (!el) return null;
         const r = el.getBoundingClientRect();
@@ -671,7 +672,7 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
         };
       };
       const cardInfo = (id) => {
-        const c = sr.getElementById(id);
+        const c = csbSr.getElementById(id) || sr.getElementById(id);
         if (!c) return null;
         const cs = getComputedStyle(c);
         return {
@@ -783,7 +784,7 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
 
     // 点击卡片内部刷新按钮，验证不误关卡片且触发刷新
     const refreshCheck = await cdp.evaluate(`(() => {
-      const sr = document.getElementById('ag-context-meter').shadowRoot;
+      const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || document.getElementById('ag-context-meter').shadowRoot;
       const btn = sr.querySelector('#csb-card-daily .csb-daily-refresh-btn');
       const r = btn.getBoundingClientRect();
       return { beforeSync: window.__CORRIDOR_SYNC_COUNT, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
@@ -809,7 +810,7 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     await sleep(160);
     // 模拟极端大跨度：让 .ag-cm-turn-footer 真实位于 #csb-group-daily 和 #csb-card-daily 之间，分 6 步共耗时 360ms 慢速斜线穿越
     const slowCorridorSetup = await cdp.evaluate(`(() => {
-      const sr = document.getElementById('ag-context-meter').shadowRoot;
+      const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || document.getElementById('ag-context-meter').shadowRoot;
       const card = sr.getElementById('csb-card-daily');
       const tf = document.querySelector('.ag-cm-turn-footer');
       const dailyBtn = document.getElementById('csb-group-daily');
@@ -953,7 +954,7 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     // =========================================================================
     const belowPlacementCheck = await cdp.evaluate(`(async () => {
       const btn = document.getElementById('csb-group-tokens');
-      const sr = document.getElementById('ag-context-meter').shadowRoot;
+      const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || document.getElementById('ag-context-meter').shadowRoot;
       const card = sr.getElementById('csb-card-tokens');
       const origGetRect = btn.getBoundingClientRect.bind(btn);
       btn.getBoundingClientRect = () => ({ left: 420, top: 52, right: 540, bottom: 76, width: 120, height: 24 });
@@ -972,12 +973,13 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     const consistencyAudit = await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       const sr = document.getElementById('ag-context-meter').shadowRoot;
+      const csbSr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || sr;
       const probeMode = async (mode, enabled) => {
         api.setDisplayMode(mode, { persist: false });
         api.setHoverCardsEnabledForTest(enabled, { persist: false });
         await new Promise(r => setTimeout(r, 140));
         const dailyBtn = document.getElementById('csb-group-daily');
-        const dailyCard = sr.getElementById('csb-card-daily');
+        const dailyCard = csbSr.getElementById('csb-card-daily') || sr.getElementById('csb-card-daily');
         dailyBtn.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
         await new Promise(r => setTimeout(r, 60));
         const cols = dailyCard.querySelectorAll('.csb-daily-vcol').length;

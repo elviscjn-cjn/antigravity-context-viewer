@@ -87,6 +87,7 @@
       sourceDesktop: '桌面端',
       sourceCli: 'CLI',
       allAccounts: '全部账号',
+      unattributedAccount: '无法归属的历史',
       includeArchived: '含已归档',
       searchPlaceholder: '搜索会话标题、项目或编号',
       kpiSessions: '全部会话',
@@ -320,6 +321,7 @@
       sourceDesktop: '桌面端',
       sourceCli: 'CLI',
       allAccounts: '全部帳號',
+      unattributedAccount: '無法歸屬的歷史',
       includeArchived: '含已封存',
       searchPlaceholder: '搜尋工作階段標題、專案或編號',
       kpiSessions: '全部工作階段',
@@ -553,6 +555,7 @@
       sourceDesktop: 'Desktop',
       sourceCli: 'CLI',
       allAccounts: 'All Accounts',
+      unattributedAccount: 'Unattributed history',
       includeArchived: 'Include archived',
       searchPlaceholder: 'Filter sessions by title, project, or id',
       kpiSessions: 'All Sessions',
@@ -9180,7 +9183,7 @@
         for (const key of (Array.isArray(ledger.accountScopeKeys) ? ledger.accountScopeKeys : [])) {
           if (!key || seenKeys.has(key)) continue;
           seenKeys.add(key);
-          entries.push([key, key === 'external' ? (copy.billingExternalModels || 'External models') : key === 'unattributed' ? (copy.unattributedAccount || 'Unattributed') : key]);
+          entries.push([key, key === 'external' ? (copy.billingExternalModels || 'External models') : key === 'unattributed' ? (copy.unattributedAccount || 'Unattributed history') : key]);
         }
         const shouldShowScope = entries.length > 1 || (entries.length === 1 && entries[0][0] !== 'unattributed');
         const nextScopeSig = shouldShowScope
@@ -11661,7 +11664,7 @@
         seenScopeOpts.add(key);
         scopeItems.push({
           value: key,
-          label: key === 'unattributed' ? (copy.unattributedAccount || '无法归属的历史') : key
+          label: key === 'unattributed' ? (copy.unattributedAccount || 'Unattributed history') : key
         });
       }
       const scopeSig = `${profileAccountScope}::${scopeItems.map((it) => `${it.value}=${it.label}`).join('|')}`;

@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Десктоп",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Все аккаунты",
+  "insights.unattributedAccount": "Неатрибутированная история",
   "insights.includeArchived": "Включить заархивированные",
   "insights.searchPlaceholder": "Фильтрация сеансов по названию, проекту или идентификатору",
   "insights.kpiSessions": "Все сессии",

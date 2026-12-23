@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Bureaublad",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Alle rekeningen",
+  "insights.unattributedAccount": "Niet-toegeschreven geschiedenis",
   "insights.includeArchived": "Inclusief gearchiveerd",
   "insights.searchPlaceholder": "Filter sessies op titel, project of id",
   "insights.kpiSessions": "Alle sessies",

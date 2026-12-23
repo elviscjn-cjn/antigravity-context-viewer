@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "데스크톱",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "모든 계정",
+  "insights.unattributedAccount": "미귀속 기록",
   "insights.includeArchived": "아카이브 포함",
   "insights.searchPlaceholder": "제목, 프로젝트 또는 ID로 세션 필터링",
   "insights.kpiSessions": "모든 세션",

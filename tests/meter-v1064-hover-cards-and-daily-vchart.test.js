@@ -999,6 +999,7 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
       await new Promise(r => setTimeout(r, 180));
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
+      const csbSr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || sr;
       const hostRect = host.getBoundingClientRect();
       const panelEl = sr.getElementById('panel');
       const auxBarEl = sr.getElementById('dock-aux-context-bar');
@@ -1007,7 +1008,7 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
 
       const probeCsb = async (btnId, cardId) => {
         const btn = document.getElementById(btnId);
-        const card = sr.getElementById(cardId);
+        const card = csbSr.getElementById(cardId) || sr.getElementById(cardId);
         btn.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
         await new Promise(r => setTimeout(r, 80));
         const r = card.getBoundingClientRect();
@@ -1079,7 +1080,7 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
       const mainJsCheck = Boolean(window.__AGContextMeter);
       // 验证主底栏五项按钮悬停均正常（含 speed 与 context）
       const host = document.getElementById('ag-context-meter');
-      const sr = host.shadowRoot;
+      const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || host.shadowRoot;
       const out = {};
       for (const [bid, cid] of [['csb-group-speed', 'csb-card-speed'], ['csb-group-context', 'csb-card-context']]) {
         const b = document.getElementById(bid);
@@ -1125,7 +1126,7 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
       api.setDisplayMode('compact', { persist: false });
       await new Promise(r => setTimeout(r, 120));
       const host = document.getElementById('ag-context-meter');
-      const sr = host.shadowRoot;
+      const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || host.shadowRoot;
       const dailyBtn = document.getElementById('csb-group-daily');
       dailyBtn.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
       await new Promise(r => setTimeout(r, 260));
@@ -1171,8 +1172,9 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
       const stageRect = await cdp.evaluate(`(async () => {
         const host = document.getElementById('ag-context-meter');
         const sr = host.shadowRoot;
+        const csbSr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || sr;
         const styleCss = sr.querySelector('style')?.textContent || '';
-        const cardHtml = sr.getElementById('csb-card-daily-body').innerHTML;
+        const cardHtml = (csbSr.getElementById('csb-card-daily-body') || sr.getElementById('csb-card-daily-body')).innerHTML;
         const stage = document.getElementById('dual-card-stage');
         stage.hidden = false;
         stage.innerHTML = '';
@@ -1229,7 +1231,7 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     await waitReady();
     const missingAudit = await cdp.evaluate(`(async () => {
       const host = document.getElementById('ag-context-meter');
-      const sr = host.shadowRoot;
+      const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || host.shadowRoot;
       const dailyBtn = document.getElementById('csb-group-daily');
       dailyBtn.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
       await new Promise(r => setTimeout(r, 150));

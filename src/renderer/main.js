@@ -2613,6 +2613,7 @@
       }
       if (csbFloatHost && CSB_FLOAT_SYNC_ATTRS.has(name)) {
         csbFloatHost.setAttribute?.(name, value);
+        if (name === 'data-dir') csbFloatHost.setAttribute?.('dir', value);
       }
     };
   }
@@ -2625,6 +2626,7 @@
       }
       if (csbFloatHost && CSB_FLOAT_SYNC_ATTRS.has(name)) {
         csbFloatHost.removeAttribute?.(name);
+        if (name === 'data-dir') csbFloatHost.removeAttribute?.('dir');
       }
     };
   }
@@ -16420,6 +16422,11 @@
       if (marketplaceActive || fullPageBlocked || !isModeFeatureEnabled('composerStatusBar')) {
         csbBar.hidden = true;
         removeAllPaneCloneStatusBars();
+        try {
+          if (typeof hasOpenCsbMiniCard === 'function' && hasOpenCsbMiniCard() && typeof closeAllCsbMiniCards === 'function') {
+            closeAllCsbMiniCards();
+          }
+        } catch { }
         return [];
       }
       ensureComposerStatusBarStyles();
@@ -29709,6 +29716,8 @@
 
   let csbDailyPinned = false;
   let csbDailyPinnedAnchor = null;
+
+  const hasOpenCsbMiniCard = () => Boolean(csbDailyPinned || allCsbMiniCards.some(mc => mc && !mc.hidden));
 
   const closeAllCsbMiniCards = () => {
     csbDailyPinned = false;

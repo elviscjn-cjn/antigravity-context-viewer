@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "เดสก์ท็อป",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "บัญชีทั้งหมด",
+  "insights.unattributedAccount": "ประวัติที่ไม่ได้ระบุแหล่งที่มา",
   "insights.includeArchived": "รวมที่เก็บถาวรแล้ว",
   "insights.searchPlaceholder": "กรองเซสชันตามชื่อ โปรเจ็กต์ หรือรหัส",
   "insights.kpiSessions": "เซสชันทั้งหมด",

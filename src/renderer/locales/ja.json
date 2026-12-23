@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "デスクトップ",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "すべてのアカウント",
+  "insights.unattributedAccount": "未帰属の履歴",
   "insights.includeArchived": "アーカイブ済みを含む",
   "insights.searchPlaceholder": "タイトル・プロジェクト・ID でセッションを絞り込み",
   "insights.kpiSessions": "すべてのセッション",
