@@ -249,11 +249,35 @@ const HOST_TRANSPORT_MUTATING_BODY_FLAGS = [
 ];
 
 const HOST_TRANSPORT_UUID_FALLBACK_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HOST_TRANSPORT_NON_COALESCABLE_SETTINGS_KEYS = new Set([
+  'clearPlan',
+  'customPlan',
+  'quotaAutoStartPatch',
+  'quotaAutoStart',
+  'clearContextPreference',
+  'clearContextPreferences',
+  'contextPreference',
+  'contextScopeMode',
+  'contextUnifiedPreference',
+  'customInstallPath',
+  'webhookNotification',
+  'sessionStatusMap',
+  'starBadge',
+  'saveSeq',
+  'settingsPath',
+  'targetDir',
+  'agDir',
+  'stateDir',
+  'account',
+  'email'
+]);
 const hostTransportInFlightByInstance = new WeakMap();
+const hostTransportSettingsCoalescerByInstance = new WeakMap();
 const hostTransportSingleFlightStats = {
   dedupedHits: 0,
   inFlightCreations: 0,
   bypassedRequests: 0,
+  coalescedSettingsPatches: 0,
   abortedCalls: 0,
   timedOutCalls: 0,
   activeTimers: 0
@@ -266,6 +290,114 @@ function getHostTransportInFlightMap(transport) {
     hostTransportInFlightByInstance.set(transport, map);
   }
   return map;
+}
+
+function getHostTransportSettingsCoalescer(transport) {
+  let state = hostTransportSettingsCoalescerByInstance.get(transport);
+  if (!state) {
+    state = {
+      inFlight: false,
+      queuedPatch: null,
+      queuedWaiters: []
+    };
+    hostTransportSettingsCoalescerByInstance.set(transport, state);
+  }
+  return state;
+}
+
+function isPlainCoalescableSettingsPatch(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+  const keys = Object.keys(payload);
+  if (keys.length === 0) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (HOST_TRANSPORT_NON_COALESCABLE_SETTINGS_KEYS.has(k)) return false;
+    if (k === 'uiPreferences') {
+      const ui = payload.uiPreferences;
+      if (!ui || typeof ui !== 'object' || Array.isArray(ui)) return false;
+      if (
+        Object.prototype.hasOwnProperty.call(ui, 'quotaAutoStart')
+        || Object.prototype.hasOwnProperty.call(ui, 'webhookNotification')
+        || Object.prototype.hasOwnProperty.call(ui, 'sessionStatusMap')
+        || Object.prototype.hasOwnProperty.call(ui, 'starBadge')
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function mergePlainSettingsPatchPayloads(basePatch, nextPatch) {
+  const merged = { ...(basePatch || {}), ...(nextPatch || {}) };
+  if (
+    basePatch?.uiPreferences && typeof basePatch.uiPreferences === 'object' && !Array.isArray(basePatch.uiPreferences)
+    && nextPatch?.uiPreferences && typeof nextPatch.uiPreferences === 'object' && !Array.isArray(nextPatch.uiPreferences)
+  ) {
+    merged.uiPreferences = { ...basePatch.uiPreferences, ...nextPatch.uiPreferences };
+  } else if (nextPatch?.uiPreferences && typeof nextPatch.uiPreferences === 'object' && !Array.isArray(nextPatch.uiPreferences)) {
+    merged.uiPreferences = { ...nextPatch.uiPreferences };
+  } else if (basePatch?.uiPreferences && typeof basePatch.uiPreferences === 'object' && !Array.isArray(basePatch.uiPreferences)) {
+    merged.uiPreferences = { ...basePatch.uiPreferences };
+  }
+  return merged;
+}
+
+function invalidateHostTransportInFlightByPrefix(transport, routePrefix) {
+  const map = hostTransportInFlightByInstance.get(transport);
+  if (!map || map.size === 0) return 0;
+  const prefix = `${routePrefix}::`;
+  let removed = 0;
+  for (const key of Array.from(map.keys())) {
+    if (key.startsWith(prefix)) {
+      map.delete(key);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+function invokeCoalescedSettingsPatch(transport, cleanRoute, payload, callOpts) {
+  const state = getHostTransportSettingsCoalescer(transport);
+  const dispatchNow = (patchToSend, waiters) => {
+    state.inFlight = true;
+    invalidateHostTransportInFlightByPrefix(transport, '/get-settings');
+    let p;
+    try {
+      p = Promise.resolve(transport.invoke(cleanRoute, patchToSend, callOpts));
+    } catch (syncErr) {
+      p = Promise.reject(syncErr);
+    }
+    p.then(
+      (res) => {
+        for (let i = 0; i < waiters.length; i++) waiters[i].resolve(res);
+      },
+      (err) => {
+        for (let i = 0; i < waiters.length; i++) waiters[i].reject(err);
+      }
+    ).finally(() => {
+      const nextPatch = state.queuedPatch;
+      const nextWaiters = state.queuedWaiters;
+      if (nextPatch && nextWaiters.length > 0) {
+        state.queuedPatch = null;
+        state.queuedWaiters = [];
+        dispatchNow(nextPatch, nextWaiters);
+      } else {
+        state.inFlight = false;
+      }
+    });
+  };
+
+  return new Promise((resolve, reject) => {
+    const waiter = { resolve, reject };
+    if (!state.inFlight) {
+      dispatchNow(mergePlainSettingsPatchPayloads(null, payload), [waiter]);
+      return;
+    }
+    hostTransportSingleFlightStats.coalescedSettingsPatches += 1;
+    state.queuedPatch = mergePlainSettingsPatchPayloads(state.queuedPatch, payload);
+    state.queuedWaiters.push(waiter);
+  });
 }
 
 function stableSerializeHostPayload(value, seen = new WeakSet()) {
@@ -490,6 +622,22 @@ async function invokeHostTransport(routePath, body = {}, opts = {}) {
 
   if (!sigKey) {
     hostTransportSingleFlightStats.bypassedRequests += 1;
+    if (cleanRoute === '/save-settings') {
+      invalidateHostTransportInFlightByPrefix(transport, '/get-settings');
+    }
+    const hasSignalGuard = Boolean(callOpts.signal);
+    const hasTimeoutGuard = Number.isFinite(Number(callOpts.timeoutMs)) && Number(callOpts.timeoutMs) > 0;
+    // 无取消/超时守卫的普通设置补丁：若显式开启 coalesceSettingsPatch 则启用零延迟单飞衔接，否则零额外对象开销直通
+    if (!hasSignalGuard && !hasTimeoutGuard) {
+      if (
+        cleanRoute === '/save-settings'
+        && callOpts.coalesceSettingsPatch === true
+        && isPlainCoalescableSettingsPatch(payload)
+      ) {
+        return await invokeCoalescedSettingsPatch(transport, cleanRoute, payload, callOpts);
+      }
+      return await Promise.resolve(transport.invoke(cleanRoute, payload, callOpts));
+    }
     const localController = typeof AbortController === 'function' ? new AbortController() : null;
     const downstreamOpts = { ...callOpts };
     if (localController && !downstreamOpts.signal) {
@@ -621,6 +769,8 @@ if (typeof module !== 'undefined' && module.exports) {
     isEmbeddedIdeHost,
     hasHostTransportRoute,
     isHostTransportReadOnlyRequest,
+    isPlainCoalescableSettingsPatch,
+    mergePlainSettingsPatchPayloads,
     serializeHostTransportSignature,
     getHostTransportSingleFlightStats,
     clearHostTransportInFlight,
