@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.4 (2026-12-23)</b> · 完整工作台、精简面板与浮层接入统一主题引擎 (#449/#454) 并修正浅色流光金对比度 (#463) . OpenAI Responses 推理流转发与 15s SSE 保活心跳 (#489) 及 IDE 精简渲染包瘦身至 ~7.03 MiB . 合入 11 个社区 PR 修复 PEP 668 隔离绘图 venv (#480)、上传视频直览 (#475)、嵌套代码块折叠隔离 (#493)、3D 语言滚轮与底栏悬浮卡顶层 Portal (#481/#484/#487)、完整工作台顶栏/键盘/输入框坍缩 (#474/#482/#491) 与左上角异常黑块 (#476/#490) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.5 (2026-12-23)</b> · 修复单张上传图片发送后灯箱回退低清模糊缩略图问题, 新增跨发送有界 LRU 高清映射 <code>thumbHdStore</code>、降级 Fiber 缩略图拦截与 28 层深遍历 (#495/#496), 同步囊括 v1.1.4 统一主题引擎 (#449/#454/#463)、OpenAI Responses 推理流转发与 15s 保活心跳 (#489)、PEP 668 隔离绘图 venv (#480/#483)、用户上传视频直览 (#475/#478) 与顶层 Body Portal 优化 (#481/#484/#487) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

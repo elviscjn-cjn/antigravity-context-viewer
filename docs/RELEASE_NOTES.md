@@ -1,56 +1,60 @@
-# v1.1.4
+# v1.1.5
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.4_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.4_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.4_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.4.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.5_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.5_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.5_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.5.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **完整工作台、精简面板与浮层统一主题配色引擎及浅色流光金对比度修正 (#449, #454, #463)**. 将完整工作台 (Packs A-D)、精简右侧面板与所有浮层全面接入统一宿主主题配色引擎, 消除硬编码暗底锁定并兼容 17 套内置主题与第三方 JSONC 外部主题, 同时对齐 `readHostThemeConfigAsync` 的 `themeFilesSig` L3 缓存签名. 同步校对创始流光金浅色模式全场景主次弱文对比度, 全部达到 WCAG AA+ 清晰可读标准.
-- **OpenAI Responses 推理流实时转发、15s SSE 保活心跳与 IDE 精简渲染包瘦身 (#489)**. 补齐 OpenAI Responses 协议流式 `reasoning_summary_text.delta` / `reasoning_text.delta` 推理流实时转发与 `response.completed` 兜底输出, 新增 `15s` SSE `: keepalive` 保活心跳避免长思考与慢工具回合触发 300s 499 超时死循环. 优化 `scripts/build-renderer.js` 词法安全瘦身器, 将 VS Code IDE 精简渲染包压至约 `7.03 MiB`.
-- **图文辅助讲解 PEP 668 隔离受管 venv 与多安装器分流 (#480, #483)**. 在严格遵守 PEP 668 (零 `--break-system-packages`、零宿主环境污染) 前提下, 对 `uv` 托管基础 Python 及受保护系统 Python 自动创建插件专用隔离 venv 完成绘图库安装. 支持无 `pip` 虚拟环境自动分流 `uv pip` / `ensurepip`, 补齐软链别名身份归一化与 21 国结构化诊断文案.
-- **文件灯箱支持直览用户上传视频与嵌套代码块折叠隔离 (#475, #478, #493, #494)**. 文件灯箱现已支持直接预览输入框与已发送消息中的用户上传视频附件 (支持 Range 播放、倍速与逐帧控制、本地抓帧与关闭自动释放票据). 重构 `code-block-collapse.js` 的嵌套 `<pre>` 作用域隔离, 根治展开内层仍被外层遮罩截断的 AND 门锁死与假折叠条问题.
-- **设置页 3D 环形语言滚轮与底栏 5 张悬浮卡迁移顶层 Body Portal (#481, #484, #486, #487, #488)**. 消除设置页「插件面板语言」展开时 10px 空白截断扁条, 脱离受限 ShadowRoot / transform 容器挂载居中顶层 Body Portal 并升级首尾循环 3D 环形滚轮 (保留 HK 紫荆旗与单帧切换). 同步将底栏 5 张额度与用量悬浮卡迁至顶层 Body Portal, 避免被输入框流光边框覆盖.
-- **完整工作台顶栏保留、键盘输入保护、输入框防坍缩与左上角异常黑块根治 (#474, #476, #477, #479, #482, #485, #490, #491, #492)**. 修正完整工作台激活时保留顶部会话名与四视角浮条而仅在独立全页干净隐退; 为完整工作台 `keydown` 补齐 `contenteditable` / Shadow DOM / Monaco / IME 保护及 21 国 `insights.unattributedAccount` 译文; 约束主聊天输入框最小单行高度并及时释放残留 `inert`. 同时加固全量 Portal Host 0x0 透明外壳、macOS 标题栏交通灯避让与 FSP 全部 4 套 Pack 悬浮提示 `[hidden]` 默认隐藏, 彻底消除左上角 `(0, 0)` 空白浮条与异常黑块.
+- **修复单张上传图片发送后灯箱回退低清模糊缩略图问题 (#495, #496)**. 针对 Antigravity 2.43+ `j5b` 预暂存完成后在发送瞬间清空 `inlineData` 且 `tempmediaStorage` 迁移存在空窗期的场景, 拦截 `extractHdCandidateFromProps` 与只读探测函数 `probeRawAttachmentHdFromFiber` 中与当前 `displaySrc` 相同的 `props.src()` / `originalUrl` / `fullUrl` / `previewUrl`, 彻底杜绝降级缩略图污染 `bestMemory` 并短路 Layer 1 内存原图捕获.
+- **新增有界跨发送 LRU 高清映射 (`thumbHdStore`) 实现 0ms 秒开高清原图 (#495, #496)**. 在 `scan()` 与 `MutationObserver` 节点新增及 `src` 变化时, 零延迟建立确定性缩略图到原始 `Uint8Array` / `File` 引用的有界映射 (上限 `24` 条、`48 MiB`、键长上限 `512 KiB`), 懒生成 ObjectURL 且校验有意义文件名一致性防止共享占位图误命中, 并在 `clearCapturedFiles()` 与 `dispose()` 时全量释放.
+- **补强深层 React Fiber 遍历、切片安全与双模态兼容 (#495, #496)**. 引入内存候选优先级 (`inline-data` / `file` > `fiber-url`), 将 Fiber 遍历深度上限由 `16` 提升至 `28` 以穿透多层 `xI` 包装, 支持非零 `byteOffset` `Uint8Array` 视图切片、`Wwd` `props.media[index]` 抗头像偏移索引与 `button[aria-label]` 文件名提取, 修正多轮粘贴尾部窗口对齐并完整保留 v1.1.4 的用户上传视频灯箱直接预览能力 (#478).
+- **新增真 Chromium 端到端回归测试矩阵 (#496)**. 新增 `tests/meter-issue495-single-image-hd.test.js` 5 项端到端用例, 完整覆盖 `j5b` 清空 `inlineData`、降级缩略图防短路、迁移 `ENOENT` 空窗、22 层深嵌套 Fiber、非零 `byteOffset` 切片、按钮边缘点击与移除按钮隔离及 LRU 淘汰释放.
 
 ### 致谢
 
-- 感谢 @Leon40818、@Hyshmily、@Blackwatch927、@Tumbler47、@buyaoqifiyiyi、@HeadlessHydra、@wakaka114514、@TimeseekerKK 及每一位提交 Issue、实测反馈与贡献 PR 的社区伙伴.
+- 感谢 @Leon40818 的深入根因定位与高质量 PR (#496) 贡献, 以及每一位提交 Issue 与实测反馈的社区伙伴.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v114-en">
+<details id="v115-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.4_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.4_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.4_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.4.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.5_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.5_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.5_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.5.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Unified Host Theme Engine & Light-Mode Founder Gold WCAG AA+ Contrast (#449, #454, #463)**. Connected Full Workbench (Packs A-D), Compact Pane, and all overlays to the unified host theme palette engine across all 17 built-in and external JSONC themes, aligned `readHostThemeConfigAsync` L3 `themeFilesSig` caching, and calibrated light-mode Founder Gold typography contrast to WCAG AA+.
-- **OpenAI Responses Reasoning Streaming, 15s SSE Keepalive & Slimmer IDE Bundle (#489)**. Added live forwarding of OpenAI Responses `reasoning_summary_text.delta` / `reasoning_text.delta` chunks with `response.completed` fallback and 15-second SSE `: keepalive` heartbeats to prevent 300s 499 timeouts during long reasoning or tool turns. Tightened lexical slimming in `scripts/build-renderer.js`, reducing the VS Code IDE renderer bundle to ~`7.03 MiB`.
-- **Visual Explain PEP 668 Managed Isolated Venv & Multi-Installer Routing (#480, #483)**. Strictly respected PEP 668 (zero `--break-system-packages` and zero host Python pollution) by provisioning a plugin-managed isolated venv for `uv`-managed and read-only base Pythons, routing pip-less venvs through `uv pip` and `ensurepip`, normalizing symlink aliases, and adding 21-language structured diagnostics.
-- **Inline User-Uploaded Video Lightbox & Nested Code-Block Collapse Isolation (#475, #478, #493, #494)**. Enabled direct Lightbox video playback for user-uploaded videos in the composer and sent messages with Range streaming, playback speed/frame stepping, local snapshots, and ticket cleanup. Isolated nested `<pre>` scopes in `code-block-collapse.js` to eliminate outer phantom collapse bars and AND-gate clipping locks.
-- **Top-Layer Body Portals for Circular 3D Language Wheel & Composer Float Cards (#481, #484, #486, #487, #488)**. Removed the 10px clipped ghost dropdown bar in Settings, mounted the circular 3D language wheel in a centered top-layer body portal while preserving the HK Bauhinia flag and single-frame switching, and moved all 5 composer status bar float cards into a top-layer body portal above the composer glow border.
-- **Full Studio Titlebar, Keydown, Composer Floor & Top-Left Black-Block Guards (#474, #476, #477, #479, #482, #485, #490, #491, #492)**. Kept the session titlebar and four-views pill bar visible in Full Studio while cleanly hiding them on true standalone pages; guarded Full Studio `keydown` shortcuts for `contenteditable`/Shadow DOM/Monaco/IME targets and added 21-language `insights.unattributedAccount`; prevented chat composer vertical collapse and stale `inert` locks; and hardened macOS traffic-light titlebar masks, 0x0 transparent body portal shells, and default-hidden FSP Packs A-D tooltips to eliminate top-left `(0, 0)` floating bars and black blocks.
+- **Prevent Single Uploaded Image Thumbnail Fallback After Send (#495, #496)**. Fixed blurry thumbnail regressions on Antigravity 2.43+ where `j5b` clears `inlineData` on send during the `tempmediaStorage` migration window. Filtered `props.src()`, `originalUrl`, `fullUrl`, and `previewUrl` entries equal to `displaySrc` inside `extractHdCandidateFromProps` and read-only `probeRawAttachmentHdFromFiber` so degraded thumbnails never pollute `bestMemory` or short-circuit Layer 1 memory capture.
+- **Bounded Cross-Send LRU Thumbnail-to-HD Store (`thumbHdStore`) (#495, #496)**. Added a bounded LRU map (`24` entries, `48 MiB`, `512 KiB` key cap) that synchronously indexes composer and message thumbnails to raw `Uint8Array` / `File` sources on `scan()` and `MutationObserver` updates without eager `URL.createObjectURL` allocation, validates filename hints against shared placeholder collisions, and releases cleanly in `clearCapturedFiles()` and `dispose()`.
+- **Deeper Fiber Traversal, Safe View Slicing & Full Video Preview Parity (#495, #496)**. Added candidate priority ranking (`inline-data` / `file` > `fiber-url`), raised Fiber walk depth from `16` to `28` for deeply wrapped `xI` trees, handled non-zero `byteOffset` `Uint8Array` slices, `Wwd` `props.media[index]` avatar-offset resilience, `button[aria-label]` filename extraction, multi-paste tail-window alignment, and preserved full user-uploaded video Lightbox preview support (#478).
+- **Real Chromium End-to-End Regression Suite (#496)**. Added 5 end-to-end Chromium tests in `tests/meter-issue495-single-image-hd.test.js` covering cleared `inlineData`, degraded `JI.props.src()` thumbnails, `tempmediaStorage` `ENOENT`, 22-level nested Fiber trees, non-zero `byteOffset` slices, edge clicks vs remove-button isolation, and LRU eviction/disposal.
 
 ### Credits
 
-- Thanks to @Leon40818, @Hyshmily, @Blackwatch927, @Tumbler47, @buyaoqifiyiyi, @HeadlessHydra, @wakaka114514, @TimeseekerKK, and every community contributor who reported Issues, tested on real hardware, and opened Pull Requests.
+- Thanks to @Leon40818 for the thorough root-cause analysis and PR (#496), and to every community member who reported Issues and tested releases.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.5 - 2026-12-23
+
+### 简体中文
+- 合入社区 PR #496 (Closes #495), 修复 Antigravity 2.43+ 单张上传图片发送后灯箱先显示低清模糊缩略图再变高清的问题. 过滤与 `displaySrc` 一致的降级 Fiber URL 防止短路 Layer 1, 新增有界跨发送 LRU 映射 `thumbHdStore` (`24` 条 / `48 MiB`) 与候选优先级, 将 Fiber 遍历深度提升至 `28`, 支持非零 `byteOffset` `Uint8Array` 切片、`Wwd` `props.media[index]` 索引与 `button[aria-label]` 文件名提示, 并完整保留用户上传视频灯箱直览能力 (#478). 感谢 @Leon40818 贡献.
+
+### English
+- Merged community PR #496 (Closes #495) fixing single uploaded image Lightbox thumbnail fallback after send on Antigravity 2.43+. Filtered degraded Fiber URLs matching `displaySrc` to prevent Layer 1 short-circuiting, added a bounded cross-send LRU `thumbHdStore` (`24` entries / `48 MiB`) with candidate priority, raised Fiber depth to `28` with non-zero `byteOffset` `Uint8Array` slicing, `Wwd` `props.media[index]`, and `button[aria-label]` filename hints, while preserving inline user-uploaded video Lightbox previews (#478). Thanks to @Leon40818 for contributing.
 
 ## v1.1.4 - 2026-12-23
 
