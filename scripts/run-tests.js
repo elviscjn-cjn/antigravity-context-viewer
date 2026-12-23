@@ -148,6 +148,7 @@ const TEST_FILES = [
   'tests/meter-v1031-plugin-gate-suspend-no-reinject-flicker.test.js',
   'tests/meter-v1032-fsp-fourviews-geometry-and-noflicker-browser.test.js',
   'tests/custom-models.test.js',
+  'tests/custom-generation-responses-keepalive.test.js',
   'tests/model-pricing.test.js',
   'tests/meter-v1033-external-models-and-swarm-coldstart-browser.test.js',
   'tests/ide-vscode.test.js',

@@ -451,3 +451,89 @@ test('Issue #489: 上游 HTTP 400/500 或 200 首包即失败时不被心跳抢�
   assert.ok(okText.includes(': keepalive\n\n'), '端到端代理慢流应收到 : keepalive\\n\\n 心跳帧');
   assert.ok(okText.includes('ok-after-keepalive'), '端到端代理慢流应完整收到后续正文');
 });
+
+async function runSse(protocol, events) {
+  let returned = false;
+  const upstream = {
+    statusCode: 200,
+    headers: { 'content-type': 'text/event-stream' },
+    async *[Symbol.asyncIterator]() {
+      try {
+        for (const event of events) {
+          yield Buffer.from(`data: ${JSON.stringify(event)}\n\n`);
+        }
+        if (protocol === 'responses') {
+          assert.fail('read past terminal event');
+        }
+      } finally {
+        returned = true;
+      }
+    },
+    destroy() {}
+  };
+  const { res, chunks } = createMockSseRes();
+  const usage = await generate(
+    { protocol, id: 'test', url: new URL('https://example.invalid/'), tools: true },
+    { request: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] } },
+    true,
+    res,
+    async () => ({ request: async () => upstream }),
+    null,
+    null,
+    { keepaliveIntervalMs: 0 }
+  );
+  assert.equal(res.writableEnded, true);
+  assert.equal(returned, true);
+  const frames = parseSseDataFrames(chunks.join(''));
+  const finals = frames.filter((f) => f.response?.candidates?.[0]?.finishReason);
+  assert.equal(finals.length, 1);
+  return { ...collectPartsFromFrames(frames), final: finals[0].response, usage };
+}
+
+test('Responses 终态事件 response.completed / response.incomplete 无需 [DONE] 或 EOF 即可结束下游 SSE 且保留末帧数据', async () => {
+  const completed = await runSse('responses', [
+    {
+      type: 'response.output_item.done',
+      item: { type: 'function_call', call_id: 'call_pre', name: 'read_file', arguments: '{"path":"a.js"}' }
+    },
+    {
+      type: 'response.completed',
+      response: {
+        output: [
+          { type: 'reasoning', summary: [{ type: 'summary_text', text: '末帧兜底思考' }] },
+          { type: 'message', content: [{ type: 'output_text', text: '末帧正文' }] },
+          { type: 'function_call', call_id: 'call_last', name: 'check_ok', arguments: '{"ok":true}' }
+        ],
+        usage: { input_tokens: 40, output_tokens: 18 }
+      }
+    }
+  ]);
+  assert.equal(completed.final.candidates[0].finishReason, 'STOP');
+  assert.equal(completed.usage.promptTokenCount, 40);
+  assert.equal(completed.usage.candidatesTokenCount, 18);
+  assert.equal(completed.final.usageMetadata?.promptTokenCount, 40);
+  assert.equal(completed.final.usageMetadata?.candidatesTokenCount, 18);
+  assert.equal(completed.thoughts.join(''), '末帧兜底思考');
+  assert.equal(completed.texts.join(''), '末帧正文');
+  assert.deepEqual(completed.functionCalls.map((c) => c.name), ['read_file', 'check_ok']);
+
+  const incomplete = await runSse('responses', [
+    { type: 'response.output_text.delta', delta: '截断前片段' },
+    { type: 'response.incomplete', response: { status: 'incomplete', usage: { input_tokens: 55, output_tokens: 64 } } }
+  ]);
+  assert.equal(incomplete.final.candidates[0].finishReason, 'MAX_TOKENS');
+  assert.equal(incomplete.usage.promptTokenCount, 55);
+  assert.equal(incomplete.usage.candidatesTokenCount, 64);
+  assert.equal(incomplete.final.usageMetadata?.promptTokenCount, 55);
+  assert.equal(incomplete.final.usageMetadata?.candidatesTokenCount, 64);
+});
+
+test('Chat Completions 收到 finish_reason 后仍继续读取尾部 usage 块', async () => {
+  const chat = await runSse('chat', [
+    { choices: [{ index: 0, delta: { content: 'hello' }, finish_reason: 'stop' }] },
+    { choices: [], usage: { prompt_tokens: 11, completion_tokens: 7 } }
+  ]);
+  assert.equal(chat.final.candidates[0].finishReason, 'STOP');
+  assert.equal(chat.usage.promptTokenCount, 11);
+  assert.equal(chat.usage.candidatesTokenCount, 7);
+});
