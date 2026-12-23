@@ -1692,7 +1692,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     if (!node || typeof node.closest !== 'function') return false;
     try {
       return Boolean(node.closest(
-        '#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, ' +
+        '#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-csb-float-host, #ag-context-meter-modal-host, ' +
         '[role="dialog"], .settings-modal-container, [role="navigation"], [data-testid="sidebar"], ' +
         '[data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-ag-ws-owned="true"], ' +
         '[data-om-aux-stage], header, nav'
@@ -1805,7 +1805,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const isExcludedForMainHeader = (el) => {
       if (!el || el === doc.body || el === doc.documentElement) return true;
       if (el.closest?.(
-        '#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, '
+        '#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-csb-float-host, #ag-context-meter-modal-host, '
         + '[role="dialog"], .settings-modal-container, [role="navigation"], [data-testid="sidebar"], aside, '
         + '[data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-om-aux-stage], [data-side-panel-body], [data-browser-hole]'
       )) {

@@ -373,6 +373,7 @@
       'ag-profile-home-page': true,
       'ag-compact-right-pane-root': true,
       'ag-context-meter-radial-host': true,
+      'ag-context-meter-csb-float-host': true,
       'ag-context-meter-modal-host': true,
       'ag-ns-root': true
     };

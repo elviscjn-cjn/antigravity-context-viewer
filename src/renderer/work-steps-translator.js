@@ -158,8 +158,10 @@
     '#ag-sidebar-account-popover-host',
     '#ag-sidebar-quota-portal-host',
     '#ag-context-meter-radial-host',
+    '#ag-context-meter-csb-float-host',
     '#ag-context-meter-modal-host',
     '[data-ag-radial-top-layer]',
+    '[data-ag-csb-float-top-layer]',
     '[data-ag-modal-top-layer]',
     '[data-ag-plugin-i18n="true"]',
     '[data-ag-plugin-i18n]',
@@ -202,6 +204,7 @@
     'ag-sidebar-account-popover-host',
     'ag-sidebar-quota-portal-host',
     'ag-context-meter-radial-host',
+    'ag-context-meter-csb-float-host',
     'ag-context-meter-modal-host',
     'ag-ns-root'
   ]);
@@ -230,6 +233,7 @@
           if (cur.getAttribute('data-ag-media-gallery') !== null) return true;
           if (cur.getAttribute('data-ag-media-lightbox') !== null) return true;
           if (cur.getAttribute('data-ag-radial-top-layer') !== null) return true;
+          if (cur.getAttribute('data-ag-csb-float-top-layer') !== null) return true;
           if (cur.getAttribute('data-ag-modal-top-layer') !== null) return true;
         }
       }

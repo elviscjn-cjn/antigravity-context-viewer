@@ -18,7 +18,7 @@
   const PREVIEW = PREVIEW_PANEL + ',' + PREVIEW_HEADER;
   const TOOLBAR = PREVIEW_HEADER + ',[data-testid="file-preview-toolbar"],[role="toolbar"],header';
   const WORKSPACE_TREE = '[data-testid="tab-file-tree-sidebar"]';
-  const IGNORE = '[data-ag-ws-owned="true"],[data-ag-meter-ui="true"],[data-ag-plugin-i18n="true"],[data-ag-media-gallery],[data-ag-media-lightbox],[data-ag-code-collapse-bar="true"],[data-ag-composer-glow],#ag-context-meter,#ag-meter-root,#ag-context-meter-panel,#ag-community-lounge-page,#ag-context-insights-page,#ag-profile-home-page,#ag-compact-right-pane-root,#ag-sidebar-account-host,#ag-sidebar-account-popover-host,#ag-sidebar-quota-portal-host,#ag-cm-host-settings-nav,#ag-cm-host-settings-page,#ag-cm-host-accounts-page,#ag-context-meter-radial-host,#ag-context-meter-modal-host,[contenteditable="true"],[data-lexical-editor="true"],pre,textarea,input';
+  const IGNORE = '[data-ag-ws-owned="true"],[data-ag-meter-ui="true"],[data-ag-plugin-i18n="true"],[data-ag-media-gallery],[data-ag-media-lightbox],[data-ag-code-collapse-bar="true"],[data-ag-composer-glow],#ag-context-meter,#ag-meter-root,#ag-context-meter-panel,#ag-community-lounge-page,#ag-context-insights-page,#ag-profile-home-page,#ag-compact-right-pane-root,#ag-sidebar-account-host,#ag-sidebar-account-popover-host,#ag-sidebar-quota-portal-host,#ag-cm-host-settings-nav,#ag-cm-host-settings-page,#ag-cm-host-accounts-page,#ag-context-meter-radial-host,#ag-context-meter-csb-float-host,#ag-context-meter-modal-host,[contenteditable="true"],[data-lexical-editor="true"],pre,textarea,input';
   const PLUGIN_PANEL_ROOT_IDS = new Set([
     'ag-context-meter',
     'context-meter-root',
@@ -32,6 +32,7 @@
     'ag-sidebar-account-popover-host',
     'ag-sidebar-quota-portal-host',
     'ag-context-meter-radial-host',
+    'ag-context-meter-csb-float-host',
     'ag-context-meter-modal-host',
     'ag-ns-root'
   ]);

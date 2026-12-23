@@ -688,6 +688,7 @@ function createProjectMemory(deps) {
     'ag-profile-home-page',
     'ag-compact-right-pane-root',
     'ag-context-meter-radial-host',
+    'ag-context-meter-csb-float-host',
     'ag-context-meter-modal-host',
     'ag-ns-root'
   ]);

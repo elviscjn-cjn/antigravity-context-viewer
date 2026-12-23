@@ -1891,7 +1891,7 @@ function resolveHostAccentColor() {
           const nativeToggles = document.querySelectorAll('button[role="switch"][aria-checked="true"], [role="switch"][aria-checked="true"], input[type="checkbox"]:checked, [data-testid*="settings"] button[aria-pressed="true"], .settings-modal-container button[aria-checked="true"]');
           let inspected = 0;
           for (const node of Array.from(nativeToggles || [])) {
-            if (!node || node.id?.startsWith?.('ag-') || node.closest?.('#ag-context-meter, #ag-context-meter-radial-host, #ag-cm-host-settings-page, #ag-cm-host-accounts-page, #ag-sidebar-account-host')) continue;
+            if (!node || node.id?.startsWith?.('ag-') || node.closest?.('#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-csb-float-host, #ag-cm-host-settings-page, #ag-cm-host-accounts-page, #ag-sidebar-account-host')) continue;
             if (++inspected > 12) break;
             const st = getComputedStyle(node);
             const hex = resolveRawColor(st?.backgroundColor || '');
@@ -2687,6 +2687,7 @@ function applyTheme(opts = {}) {
       const panelTone = host.getAttribute?.('data-panel-tone') || (isLight ? 'light' : '');
       const lightChromeNodes = [
         typeof radialHost !== 'undefined' ? radialHost : null,
+        typeof csbFloatHost !== 'undefined' ? csbFloatHost : null,
         typeof mainCapsuleHostEl !== 'undefined' ? mainCapsuleHostEl : null,
         typeof classicTopbarHostEl !== 'undefined' ? classicTopbarHostEl : null,
         typeof sessionTabsHostEl !== 'undefined' ? sessionTabsHostEl : null,

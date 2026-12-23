@@ -3300,8 +3300,10 @@
     html[data-om-fullpage-active="true"] #ag-om-main-capsule-host { display: none !important; }
     /* 独立页面（上下文汇总 / 个人主页 / 社区讨论）激活时，建立全方位隔离屏障，彻底隐藏所有会话级浮层、80%圆球、底部状态栏、顶栏控件与右侧精简栏 */
     html[data-om-fullpage-active="true"] #ag-context-meter-radial-host,
+    html[data-om-fullpage-active="true"] #ag-context-meter-csb-float-host,
     html[data-om-fullpage-active="true"] #ctx-radial-orb,
     html[data-om-fullpage-active="true"] [data-ag-radial-top-layer],
+    html[data-om-fullpage-active="true"] [data-ag-csb-float-top-layer],
     html[data-om-fullpage-active="true"] #ag-context-meter:not([data-settings-modal-open="true"]),
     html[data-om-fullpage-active="true"] #composer-status-bar,
     html[data-om-fullpage-active="true"] .ag-csb-pane-clone,

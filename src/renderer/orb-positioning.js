@@ -231,7 +231,7 @@
     }
     for (const node of nodes) {
       if (!node || node.hidden) continue;
-      if (node.closest?.('#ag-context-meter, #ag-context-meter-radial-host')) continue;
+      if (node.closest?.('#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-csb-float-host')) continue;
       const cls = String(node.className || '');
       const role = String(node.getAttribute?.('role') || '').toLowerCase();
       if (role === 'status' || role === 'alert' || /\btoast\b|\bsnackbar\b|\bnotification\b/i.test(cls)) continue;
