@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "डेस्कटॉप",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "सभी खाते",
+  "insights.unattributedAccount": "असंबद्ध इतिहास",
   "insights.includeArchived": "संग्रहीत शामिल करें",
   "insights.searchPlaceholder": "शीर्षक, प्रोजेक्ट या आईडी के आधार पर सत्र फ़िल्टर करें",
   "insights.kpiSessions": "सभी सत्र",

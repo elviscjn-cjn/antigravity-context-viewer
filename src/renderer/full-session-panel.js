@@ -14091,19 +14091,59 @@
       st.consumeEscape = consumeEscape;
       st.cancelActivePointerGestures = cancelActivePointerGestures;
 
+      const isEditableEl = (node) => {
+        const el = node && node.nodeType === 3 ? node.parentElement : node;
+        if (!el || el.nodeType !== 1) return false;
+        const tag = String(el.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        if (el.isContentEditable === true) return true;
+        const ce = typeof el.getAttribute === 'function' ? el.getAttribute('contenteditable') : null;
+        if (ce !== null && String(ce).toLowerCase() !== 'false') return true;
+        try {
+          if (
+            typeof el.closest === 'function'
+            && el.closest('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"], [role="combobox"], [role="searchbox"], .monaco-editor, .xterm')
+          ) {
+            return true;
+          }
+        } catch { }
+        return false;
+      };
+      const isEventInEditableTarget = (e) => {
+        const candidates = [];
+        const pushDeepActive = (root) => {
+          let cur = root?.activeElement || null;
+          let depth = 0;
+          while (cur && depth < 8) {
+            candidates.push(cur);
+            cur = cur.shadowRoot?.activeElement || null;
+            depth += 1;
+          }
+        };
+        pushDeepActive(getShadowRoot?.());
+        pushDeepActive(typeof document !== 'undefined' ? document : null);
+        if (e?.target) candidates.push(e.target);
+        try {
+          if (typeof e?.composedPath === 'function') {
+            for (const n of e.composedPath()) candidates.push(n);
+          }
+        } catch { }
+        return candidates.some(isEditableEl);
+      };
+
       // 快捷键：/、Ctrl+K、H 重点强调、Esc 逐层回退
       const onKeyDown = (e) => {
         const panelEl = getPanelEl();
         const paneEl = qs('#pane-ctx-session');
         if (!panelEl || panelEl.hidden || !paneEl || paneEl.hidden) return;
-        const activeTag = (getShadowRoot()?.activeElement?.tagName || document?.activeElement?.tagName || '').toUpperCase();
-        const inInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+        if (e?.isComposing || e?.keyCode === 229) return;
+        const inInput = isEventInEditableTarget(e);
         if (e.key === '/' && !inInput) {
           e.preventDefault();
           qInp?.focus?.(); qInp?.select?.();
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+        if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k' && !inInput) {
           e.preventDefault();
           qInp?.focus?.(); qInp?.select?.();
           return;

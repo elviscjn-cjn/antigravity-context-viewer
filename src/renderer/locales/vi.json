@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "Máy tính để bàn",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "Tất cả tài khoản",
+  "insights.unattributedAccount": "Lịch sử chưa được phân bổ",
   "insights.includeArchived": "Bao gồm lưu trữ",
   "insights.searchPlaceholder": "Lọc phiên theo tiêu đề, dự án hoặc id",
   "insights.kpiSessions": "Tất cả các phiên",

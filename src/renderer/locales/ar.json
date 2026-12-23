@@ -4872,6 +4872,7 @@
   "insights.sourceDesktop": "سطح المكتب",
   "insights.sourceCli": "CLI",
   "insights.allAccounts": "جميع الحسابات",
+  "insights.unattributedAccount": "التاريخ غير المنسوب",
   "insights.includeArchived": "تضمين المؤرشفة",
   "insights.searchPlaceholder": "تصفية الجلسات حسب العنوان أو المشروع أو المعرف",
   "insights.kpiSessions": "جميع الجلسات",
