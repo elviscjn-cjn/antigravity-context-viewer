@@ -340,6 +340,7 @@ test('1. 模拟宿主强蓝色污染环境：#ag-overview-mode-toggle-btn 在 co
           nodeId: currentBtnNodeId,
           forcedPseudoClasses: ps.forced
         });
+        await delay(170);
         const snap = await page.evaluate(`(() => {
           const btn = document.getElementById('ag-overview-mode-toggle-btn');
           const cs = getComputedStyle(btn);
@@ -352,6 +353,8 @@ test('1. 模拟宿主强蓝色污染环境：#ag-overview-mode-toggle-btn 在 co
             dataModeIcon: btn.getAttribute('data-mode-icon'),
             bg: cs.backgroundColor,
             color: cs.color,
+            borderRadius: cs.borderRadius,
+            transform: cs.transform,
             svgColor: svgCs ? svgCs.color : '',
             borderTopWidth: cs.borderTopWidth,
             boxShadow: cs.boxShadow,
@@ -377,9 +380,15 @@ test('1. 模拟宿主强蓝色污染环境：#ag-overview-mode-toggle-btn 在 co
     assert.equal(row.borderTopWidth, '0px', `${row.key} 不得有边框`);
     assert.equal(row.boxShadow, 'none', `${row.key} 不得有阴影/光圈`);
     assert.equal(row.outlineStyle, 'none', `${row.key} 不得有蓝框 outline`);
-    if (row.pseudo !== 'hover') {
-      const bgRgb = parseRgb(row.bg);
-      assert.ok(bgRgb && bgRgb.a === 0, `${row.key} 非 hover 态背景必须 100% 透明，实测 ${row.bg}`);
+    assert.equal(row.borderRadius, '9999px', `${row.key} 必须为正圆 9999px`);
+    const bgRgb = parseRgb(row.bg);
+    if (row.pseudo === 'hover' || row.pseudo === 'active') {
+      assert.ok(bgRgb && bgRgb.a > 0, `${row.key} 悬浮/按压态必须具备中性正圆底圈，实测 ${row.bg}`);
+    } else {
+      assert.ok(bgRgb && bgRgb.a === 0, `${row.key} 常态/焦点态背景必须 100% 透明，实测 ${row.bg}`);
+    }
+    if (row.pseudo === 'active') {
+      assert.match(String(row.transform || ''), /matrix\(0\.88,\s*0,\s*0,\s*0\.88,\s*0,\s*0\)/, `${row.key} 按压态必须具备 scale(0.88) 物理下沉，实测 ${row.transform}`);
     }
     if (row.mode === 'compact') {
       assert.equal(row.rectCount, 1, `${row.key} 精简态图标应为 1 个外框 rect`);
