@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "O diretório do venv gerenciado contém arquivos ou links não confiáveis; gravação cancelada por segurança",
   "visualExplain.err.install_in_progress": "Uma instalação de bibliotecas de gráficos já está em andamento; aguarde a conclusão",
   "visualExplain.err.install_failed": "O processo de instalação terminou com erro",
-  "visualExplain.err.detailPrefix": "Detalhes: {detail}"
+  "visualExplain.err.detailPrefix": "Detalhes: {detail}",
+  "communityLounge.jumpToBottom": "Ir para o fim",
+  "communityLounge.jumpToBottomTitle": "Ir para a resposta mais recente no final",
+  "communityLounge.collapseTopicList": "Recolher lista de tópicos",
+  "communityLounge.expandTopicList": "Expandir lista de tópicos",
+  "communityLounge.topicsShort": "Tópicos"
 }

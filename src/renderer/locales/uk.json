@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "У каталозі керованого venv виявлено сторонні файли або небезпечні посилання; запис скасовано з міркувань безпеки",
   "visualExplain.err.install_in_progress": "Встановлення бібліотек графіків уже триває; зачекайте його завершення",
   "visualExplain.err.install_failed": "Процес встановлення пакетів завершився з помилкою",
-  "visualExplain.err.detailPrefix": "Деталі: {detail}"
+  "visualExplain.err.detailPrefix": "Деталі: {detail}",
+  "communityLounge.jumpToBottom": "Донизу",
+  "communityLounge.jumpToBottomTitle": "Перейти до останньої відповіді внизу",
+  "communityLounge.collapseTopicList": "Згорнути список тем",
+  "communityLounge.expandTopicList": "Розгорнути список тем",
+  "communityLounge.topicsShort": "Теми"
 }

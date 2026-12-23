@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "В каталоге управляемой venv обнаружены посторонние файлы или небезопасные ссылки; запись отменена",
   "visualExplain.err.install_in_progress": "Установка библиотек графиков уже выполняется; дождитесь её завершения",
   "visualExplain.err.install_failed": "Процесс установки пакетов завершился с ошибкой",
-  "visualExplain.err.detailPrefix": "Подробности: {detail}"
+  "visualExplain.err.detailPrefix": "Подробности: {detail}",
+  "communityLounge.jumpToBottom": "В самый низ",
+  "communityLounge.jumpToBottomTitle": "Перейти к последнему ответу внизу",
+  "communityLounge.collapseTopicList": "Свернуть список тем",
+  "communityLounge.expandTopicList": "Развернуть список тем",
+  "communityLounge.topicsShort": "Темы"
 }

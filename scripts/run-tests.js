@@ -238,6 +238,7 @@ const TEST_FILES = [
   'tests/meter-readme-contributors-timeline-scale.test.js',
   'tests/meter-star-climb-live-svg.test.js',
   'tests/meter-theme-tri-switch-compact-bounds.test.js',
+  'tests/meter-community-collapse-scrollbottom-and-auxhide.test.js',
   'tests/meter-community-composer-bare-dot-grip.test.js'
 ];
 

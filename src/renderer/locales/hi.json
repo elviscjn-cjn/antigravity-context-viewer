@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "प्रबंधित venv फ़ोल्डर में असुरक्षित फ़ाइलें या लिंक मिले; सुरक्षा के लिए प्रक्रिया रोक दी गई",
   "visualExplain.err.install_in_progress": "चार्ट लाइब्रेरी का इंस्टॉलेशन पहले से चल रहा है; कृपया इसके पूरा होने तक प्रतीक्षा करें",
   "visualExplain.err.install_failed": "पैकेज इंस्टॉलेशन प्रक्रिया त्रुटि के साथ समाप्त हुई",
-  "visualExplain.err.detailPrefix": "विवरण: {detail}"
+  "visualExplain.err.detailPrefix": "विवरण: {detail}",
+  "communityLounge.jumpToBottom": "नीचे जाएं",
+  "communityLounge.jumpToBottomTitle": "सबसे नीचे नवीनतम उत्तर पर जाएं",
+  "communityLounge.collapseTopicList": "विषय सूची छिपाएं",
+  "communityLounge.expandTopicList": "विषय सूची दिखाएं",
+  "communityLounge.topicsShort": "विषय"
 }

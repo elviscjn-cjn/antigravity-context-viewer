@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "Direktori venv terkelola berisi file atau tautan tidak tepercaya; penulisan dibatalkan demi keamanan",
   "visualExplain.err.install_in_progress": "Instalasi pustaka grafik sedang berlangsung; harap tunggu hingga selesai",
   "visualExplain.err.install_failed": "Proses pemasangan paket keluar dengan kesalahan",
-  "visualExplain.err.detailPrefix": "Detail: {detail}"
+  "visualExplain.err.detailPrefix": "Detail: {detail}",
+  "communityLounge.jumpToBottom": "Ke paling bawah",
+  "communityLounge.jumpToBottomTitle": "Lompat ke balasan terbaru di paling bawah",
+  "communityLounge.collapseTopicList": "Ciutkan daftar topik",
+  "communityLounge.expandTopicList": "Bentangkan daftar topik",
+  "communityLounge.topicsShort": "Topik"
 }

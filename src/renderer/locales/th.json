@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "โฟลเดอร์ venv ที่จัดการมีไฟล์หรือลิงก์ที่ไม่น่าเชื่อถือ จึงยกเลิกการเขียนเพื่อความปลอดภัย",
   "visualExplain.err.install_in_progress": "กำลังติดตั้งไลบรารีกราฟอยู่แล้ว โปรดรอให้เสร็จสิ้นก่อนลองอีกครั้ง",
   "visualExplain.err.install_failed": "กระบวนการติดตั้งแพ็กเกจจบลงด้วยข้อผิดพลาด",
-  "visualExplain.err.detailPrefix": "รายละเอียด: {detail}"
+  "visualExplain.err.detailPrefix": "รายละเอียด: {detail}",
+  "communityLounge.jumpToBottom": "ไปล่างสุด",
+  "communityLounge.jumpToBottomTitle": "ข้ามไปยังคำตอบล่าสุดที่ด้านล่างสุด",
+  "communityLounge.collapseTopicList": "ยุบรายการหัวข้อ",
+  "communityLounge.expandTopicList": "ขยายรายการหัวข้อ",
+  "communityLounge.topicsShort": "หัวข้อ"
 }

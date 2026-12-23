@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "El directorio del entorno virtual gestionado contiene archivos o enlaces no confiables; operación cancelada por seguridad",
   "visualExplain.err.install_in_progress": "Ya hay una instalación de bibliotecas de gráficos en curso; espera a que finalice",
   "visualExplain.err.install_failed": "El proceso de instalación finalizó con error",
-  "visualExplain.err.detailPrefix": "Detalles: {detail}"
+  "visualExplain.err.detailPrefix": "Detalles: {detail}",
+  "communityLounge.jumpToBottom": "Ir al final",
+  "communityLounge.jumpToBottomTitle": "Saltar a la última respuesta abajo",
+  "communityLounge.collapseTopicList": "Ocultar lista de temas",
+  "communityLounge.expandTopicList": "Mostrar lista de temas",
+  "communityLounge.topicsShort": "Temas"
 }

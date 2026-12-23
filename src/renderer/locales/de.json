@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "Das verwaltete venv-Verzeichnis enthält fremde Dateien oder unsichere Links; Vorgang aus Sicherheitsgründen abgebrochen",
   "visualExplain.err.install_in_progress": "Eine Installation von Diagrammbibliotheken läuft bereits; bitte warte, bis sie abgeschlossen ist",
   "visualExplain.err.install_failed": "Paketinstallation wurde mit einem Fehler beendet",
-  "visualExplain.err.detailPrefix": "Details: {detail}"
+  "visualExplain.err.detailPrefix": "Details: {detail}",
+  "communityLounge.jumpToBottom": "Nach unten",
+  "communityLounge.jumpToBottomTitle": "Zur neuesten Antwort ganz unten springen",
+  "communityLounge.collapseTopicList": "Themenliste einklappen",
+  "communityLounge.expandTopicList": "Themenliste ausklappen",
+  "communityLounge.topicsShort": "Themen"
 }

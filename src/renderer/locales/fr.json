@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "Le dossier du venv géré contient des fichiers ou liens non fiables ; opération annulée par sécurité",
   "visualExplain.err.install_in_progress": "Une installation de bibliothèques graphiques est déjà en cours ; veuillez patienter jusqu’à la fin",
   "visualExplain.err.install_failed": "Le processus d’installation s’est terminé avec une erreur",
-  "visualExplain.err.detailPrefix": "Détails : {detail}"
+  "visualExplain.err.detailPrefix": "Détails : {detail}",
+  "communityLounge.jumpToBottom": "Aller en bas",
+  "communityLounge.jumpToBottomTitle": "Aller à la dernière réponse en bas",
+  "communityLounge.collapseTopicList": "Réduire la liste des sujets",
+  "communityLounge.expandTopicList": "Développer la liste des sujets",
+  "communityLounge.topicsShort": "Sujets"
 }

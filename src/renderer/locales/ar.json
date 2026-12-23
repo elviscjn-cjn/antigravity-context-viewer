@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "يحتوي مجلد البيئة الافتراضية المدارة على ملفات أو روابط غير موثوقة؛ تم الإلغاء للأمان",
   "visualExplain.err.install_in_progress": "توجد عملية تثبيت لمكتبات الرسم قيد التشغيل بالفعل؛ يرجى الانتظار حتى تكتمل",
   "visualExplain.err.install_failed": "انتهت عملية تثبيت الحزم بحدوث خطأ",
-  "visualExplain.err.detailPrefix": "التفاصيل: {detail}"
+  "visualExplain.err.detailPrefix": "التفاصيل: {detail}",
+  "communityLounge.jumpToBottom": "الانتقال للأسفل",
+  "communityLounge.jumpToBottomTitle": "الانتقال إلى أحدث رد في الأسفل",
+  "communityLounge.collapseTopicList": "طي قائمة المواضيع",
+  "communityLounge.expandTopicList": "توسيع قائمة المواضيع",
+  "communityLounge.topicsShort": "المواضيع"
 }

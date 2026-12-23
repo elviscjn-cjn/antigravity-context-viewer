@@ -7738,5 +7738,10 @@
   "visualExplain.err.managed_venv_untrusted": "관리 가상 환경 디렉터리에 비관리 파일 또는 안전하지 않은 링크가 감지되어 작업을 중단했습니다",
   "visualExplain.err.install_in_progress": "시각화 라이브러리 설치가 이미 진행 중입니다. 완료될 때까지 기다려 주세요",
   "visualExplain.err.install_failed": "패키지 설치 프로세스가 오류와 함께 종료되었습니다",
-  "visualExplain.err.detailPrefix": "상세: {detail}"
+  "visualExplain.err.detailPrefix": "상세: {detail}",
+  "communityLounge.jumpToBottom": "맨 아래로 이동",
+  "communityLounge.jumpToBottomTitle": "맨 아래 최신 댓글로 이동",
+  "communityLounge.collapseTopicList": "토픽 목록 접기",
+  "communityLounge.expandTopicList": "토픽 목록 펼치기",
+  "communityLounge.topicsShort": "토픽 광장"
 }
