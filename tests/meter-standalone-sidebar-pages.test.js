@@ -1004,10 +1004,106 @@ test('7. ensureComposerStatusBarMounted 在独立页激活时立刻隐藏底部�
   vm.createContext(ctx);
   vm.runInContext(`${csbMountSrc}\nthis.runMount = ensureComposerStatusBarMounted;`, ctx);
 
-  // 独立页激活 -> 底栏必须立即隐藏且清理所有窗格克隆底栏
+  // 独立页激活 -> 底栏必须立即隐藏且清理所有克隆底栏
   doc.documentElement.setAttribute('data-om-fullpage-active', 'true');
   const res = ctx.runMount();
   assert.equal(Array.from(res || []).length, 0);
   assert.equal(csbBar.hidden, true, '独立页打开时 #composer-status-bar 必须隐藏');
   assert.equal(clonesRemoved, 1, '独立页打开时必须清理所有克隆底栏');
+});
+
+test('8. Issue #491：完整工作台（pageDockFullVisible）不得将 data-om-fullpage-active 误设为 true，同时保持悬浮圆球隐藏与动态背景让位', () => {
+  const mainSrc = fs.readFileSync(MAIN_JS_PATH, 'utf8');
+  const syncOrbSrc = extractTopLevelFunction(mainSrc, 'function syncRadialOrbVisibility()');
+
+  const { doc, win } = createMockDom({ width: 1400, height: 900 });
+  const titleBar = doc.createElement('div');
+  titleBar.setAttribute('data-testid', 'title-menu-bar');
+  titleBar._rect = { left: 0, top: 0, right: 1400, bottom: 36, width: 1400, height: 36 };
+  titleBar._computedStyle = { backgroundColor: 'rgb(24, 24, 27)' };
+  doc.body.appendChild(titleBar);
+
+  const orbEl = doc.createElement('button');
+  orbEl.id = 'ctx-radial-orb';
+  doc.body.appendChild(orbEl);
+
+  const hostEl = doc.createElement('div');
+  hostEl.id = 'ag-context-meter';
+  hostEl.setAttribute('data-dock', 'page');
+  doc.body.appendChild(hostEl);
+
+  const panelEl = doc.createElement('div');
+  panelEl.id = 'panel';
+  panelEl.hidden = false;
+  doc.body.appendChild(panelEl);
+
+  const insPage = doc.createElement('section');
+  insPage.id = 'ag-context-insights-page';
+  insPage._rect = { left: 260, top: 36, right: 1400, bottom: 900, width: 1140, height: 864 };
+  insPage.hidden = true;
+  doc.body.appendChild(insPage);
+
+  win.AGOrbPositioning = orbPosMod;
+  win.AGInsightsAndViews = insightsMod;
+
+  let insPageVisible = false;
+  let lastDynBgArg = null;
+  const ctx = {
+    window: win,
+    document: doc,
+    state: { disposed: false, radialMenuOpen: false },
+    radialDisposed: false,
+    host: hostEl,
+    hostSettingsModalOpen: false,
+    hostSettingsCtrl: null,
+    insightsHostCtrl: { getState: () => ({ pageVisible: insPageVisible, profileVisible: false }) },
+    communityLoungeCtrl: { getState: () => ({ fullPageOpen: false }) },
+    panelDockMode: 'page',
+    dockPosition: 'page',
+    dockFallbackReason: '',
+    el: (id) => (id === 'ctx-radial-orb' ? orbEl : (id === 'panel' ? panelEl : null)),
+    setAttrIfChanged: (node, k, v) => { if (node && node.getAttribute?.(k) !== v) node.setAttribute?.(k, v); },
+    isModeFeatureEnabled: () => true,
+    ensureRadialHostAtBodyEnd: () => {},
+    applyOrbPositionToDom: () => {},
+    syncFloatingOrbState: () => {},
+    closeRadialMenu: () => {},
+    syncRadialOrbHiddenUi: () => {},
+    syncDynamicBgViewVisibility: (arg) => { lastDynBgArg = arg; }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${syncOrbSrc}\nthis.runSync = syncRadialOrbVisibility;`, ctx);
+
+  // 场景 A：仅打开会话内完整工作台（pageDockFullVisible = true, standalonePageActive = false）
+  ctx.runSync();
+  assert.equal(
+    doc.documentElement.getAttribute('data-om-fullpage-active'),
+    'false',
+    '完整工作台打开时 html[data-om-fullpage-active] 必须保持 false，不得误杀顶部会话标题栏与四视角浮条'
+  );
+  assert.equal(orbEl.hidden, true, '完整工作台打开时 80% 悬浮圆球仍须隐藏');
+  assert.equal(orbEl.style.display, 'none');
+  assert.equal(lastDynBgArg?.fullpageBlocked, true, '完整工作台打开时动态背景仍须收到 fullpageBlocked=true 让位');
+  const maskInStudio = doc.getElementById('ag-standalone-titlebar-mask');
+  assert.ok(!maskInStudio || maskInStudio.hidden, '完整工作台打开时不得激活独立页顶栏遮罩带');
+
+  // 场景 B：在完整工作台打开状态下进入真正独立页（上下文汇总）
+  insPageVisible = true;
+  insPage.hidden = false;
+  ctx.runSync();
+  assert.equal(
+    doc.documentElement.getAttribute('data-om-fullpage-active'),
+    'true',
+    '切入真正独立页后 html[data-om-fullpage-active] 必须立即变为 true'
+  );
+  const maskInStandalone = doc.getElementById('ag-standalone-titlebar-mask');
+  assert.ok(maskInStandalone && !maskInStandalone.hidden, '切入真正独立页后必须激活顶栏遮罩带');
+
+  // 场景 C：退出独立页回到完整工作台，属性回落 false 且圆球仍隐藏
+  insPageVisible = false;
+  insPage.hidden = true;
+  ctx.runSync();
+  assert.equal(doc.documentElement.getAttribute('data-om-fullpage-active'), 'false');
+  assert.equal(orbEl.hidden, true);
+  assert.equal(doc.getElementById('ag-standalone-titlebar-mask')?.hidden, true);
 });
