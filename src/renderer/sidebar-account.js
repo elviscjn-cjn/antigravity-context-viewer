@@ -4390,7 +4390,6 @@ ${sharedTierBadgeCss}
       if (langView) {
         langView.classList.remove('is-visible', 'is-leaving');
         langView.hidden = true;
-        langView.innerHTML = '';
       }
       if (restoreFocus && menuOpen) {
         try { actLang?.focus?.({ preventScroll: true }); } catch { try { actLang?.focus?.(); } catch { } }
@@ -4405,7 +4404,6 @@ ${sharedTierBadgeCss}
       if (!languageViewOpen && langView) {
         langView.classList.remove('is-visible', 'is-leaving');
         langView.hidden = true;
-        langView.innerHTML = '';
       }
     }, 165);
     if (restoreFocus && menuOpen) {
@@ -4561,11 +4559,12 @@ ${sharedTierBadgeCss}
         const y = dist * rowH;
         const scale = Math.max(0.70, 1 - absD * 0.08);
         const op = Math.max(0.10, 1 - absD * 0.27);
-        const blur = absD < 0.14 ? 0 : Math.min(4.6, Math.pow(absD, 1.15) * blurFactor);
+        const rawBlur = absD < 0.14 ? 0 : Math.min(4.6, Math.pow(absD, 1.15) * blurFactor);
+        const blurTier = rawBlur < 0.45 ? 0 : (rawBlur < 1.35 ? 1 : (rawBlur < 2.45 ? 2 : 3));
         const rotX = clamp(-dist * 10, -34, 34);
         const nextTransform = `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
         const nextOpacity = op.toFixed(3);
-        const nextFilter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none';
+        const nextFilter = blurTier > 0 ? `blur(${blurTier}px)` : 'none';
         if (st.transform !== nextTransform) { st.transform = nextTransform; n.style.transform = nextTransform; }
         if (st.opacity !== nextOpacity) { st.opacity = nextOpacity; n.style.opacity = nextOpacity; }
         if (st.filter !== nextFilter) { st.filter = nextFilter; n.style.filter = nextFilter; }
@@ -4630,7 +4629,7 @@ ${sharedTierBadgeCss}
     };
 
     const confirmIndex = (idx) => {
-      if (!items.length) return;
+      if (destroyed || !items.length) return;
       const safeIdx = clamp(Number(idx) || 0, 0, items.length - 1);
       const item = items[safeIdx];
       if (!item) return;
@@ -4646,17 +4645,7 @@ ${sharedTierBadgeCss}
     const handleItemClick = (idx) => {
       if (!items.length) return;
       const safeIdx = clamp(Number(idx) || 0, 0, items.length - 1);
-      const centerIdx = getCenterIndex();
-      if (safeIdx === centerIdx || items.length === 1) {
-        confirmIndex(safeIdx);
-        return;
-      }
-      targetPos = safeIdx;
-      vel = 0;
-      lastIdx = safeIdx;
-      updatePill(items[safeIdx]);
-      renderFrame();
-      ensureTick();
+      confirmIndex(safeIdx);
     };
 
     const stepBy = (delta) => {
@@ -4973,9 +4962,8 @@ ${sharedTierBadgeCss}
         closeLanguageWheelView({ restoreFocus: true });
       },
       onSelect: (code) => {
+        closeLanguageWheelView({ restoreFocus: false, immediate: false });
         onSelectLanguage(code);
-        render(true);
-        closeLanguageWheelView({ restoreFocus: false });
       }
     });
     if (prefersReducedMotion()) {

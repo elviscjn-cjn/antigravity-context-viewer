@@ -6751,12 +6751,139 @@ function t(key, vars = null) {
   return tForLang(currentPanelLanguage, key, vars);
 }
 
+const _STATIC_I18N_ATTR_LIST = [
+  'data-i18n',
+  'data-i18n-html',
+  'data-i18n-title',
+  'data-i18n-aria',
+  'data-i18n-aria-label',
+  'data-i18n-color-label',
+  'data-i18n-placeholder',
+  'data-i18n-label',
+  'data-i18n-tooltip'
+];
+const _STATIC_I18N_COMBINED_SELECTOR = '[data-i18n],[data-i18n-html],[data-i18n-title],[data-i18n-aria],[data-i18n-aria-label],[data-i18n-color-label],[data-i18n-placeholder],[data-i18n-label],[data-i18n-tooltip]';
+const _staticI18nRootCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+const _hasWeakRefForI18n = typeof WeakRef === 'function';
+
+function _collectStaticI18nEntriesForRealDom(rootNode) {
+  const list = rootNode.querySelectorAll(_STATIC_I18N_COMBINED_SELECTOR);
+  const entries = [];
+  for (let i = 0; i < list.length; i++) {
+    const node = list[i];
+    if (!node || typeof node.getAttribute !== 'function') continue;
+    const textKey = node.getAttribute('data-i18n') || '';
+    const htmlKey = node.getAttribute('data-i18n-html') || '';
+    const titleKey = node.getAttribute('data-i18n-title') || '';
+    const ariaKey = node.getAttribute('data-i18n-aria') || '';
+    const ariaLabelKey = node.getAttribute('data-i18n-aria-label') || '';
+    const colorLabelKey = node.getAttribute('data-i18n-color-label') || '';
+    const placeholderKey = node.getAttribute('data-i18n-placeholder') || '';
+    const labelKey = node.getAttribute('data-i18n-label') || '';
+    const tooltipKey = node.getAttribute('data-i18n-tooltip') || '';
+    if (!textKey && !htmlKey && !titleKey && !ariaKey && !ariaLabelKey && !colorLabelKey && !placeholderKey && !labelKey && !tooltipKey) {
+      continue;
+    }
+    entries.push({
+      ref: _hasWeakRefForI18n ? new WeakRef(node) : null,
+      node: _hasWeakRefForI18n ? null : node,
+      textKey,
+      htmlKey,
+      titleKey,
+      ariaKey,
+      ariaLabelKey,
+      colorLabelKey,
+      placeholderKey,
+      labelKey,
+      tooltipKey
+    });
+  }
+  return entries;
+}
+
+function _armStaticI18nOneShotInvalidator(rootNode, cacheEntry) {
+  if (typeof MutationObserver !== 'function') return;
+  if (typeof Node !== 'undefined' && !(rootNode instanceof Node)) return;
+  try {
+    if (cacheEntry.observer) {
+      try { cacheEntry.observer.disconnect(); } catch { }
+      cacheEntry.observer = null;
+    }
+    const mo = new MutationObserver(() => {
+      cacheEntry.dirty = true;
+      try { mo.disconnect(); } catch { }
+      if (cacheEntry.observer === mo) cacheEntry.observer = null;
+    });
+    mo.observe(rootNode, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: _STATIC_I18N_ATTR_LIST
+    });
+    cacheEntry.observer = mo;
+  } catch { }
+}
+
 function applyStaticPanelTranslations(rootNode = shadow) {
   if (!rootNode || typeof rootNode.querySelectorAll !== 'function') return;
   const setAttrIfDiff = (node, attr, val) => {
     if (typeof node.getAttribute === 'function' && node.getAttribute(attr) === val) return;
     node.setAttribute(attr, val);
   };
+  const isRealDomContainer = (
+    _staticI18nRootCache !== null
+    && typeof rootNode.childElementCount === 'number'
+    && (rootNode.nodeType === 1 || rootNode.nodeType === 11)
+  );
+  if (isRealDomContainer) {
+    const childCount = rootNode.childElementCount;
+    const childNodesLen = rootNode.childNodes ? rootNode.childNodes.length : -1;
+    let cached = _staticI18nRootCache.get(rootNode);
+    const needsScan = (
+      !cached
+      || cached.dirty
+      || cached.childCount !== childCount
+      || cached.childNodesLen !== childNodesLen
+    );
+    if (needsScan) {
+      cached = cached || { entries: [], dirty: false, childCount: -1, childNodesLen: -1, observer: null };
+      cached.entries = _collectStaticI18nEntriesForRealDom(rootNode);
+      cached.childCount = childCount;
+      cached.childNodesLen = childNodesLen;
+      cached.dirty = false;
+      _staticI18nRootCache.set(rootNode, cached);
+      _armStaticI18nOneShotInvalidator(rootNode, cached);
+    }
+    const entries = cached.entries;
+    let staleDetected = false;
+    const rootConnected = rootNode.isConnected !== false;
+    for (let i = 0; i < entries.length; i++) {
+      const item = entries[i];
+      const node = item.ref ? item.ref.deref() : item.node;
+      if (!node || (rootConnected && node.isConnected === false)) {
+        staleDetected = true;
+        continue;
+      }
+      if (item.textKey) {
+        const next = t(item.textKey);
+        if (node.textContent !== next) node.textContent = next;
+      }
+      if (item.htmlKey) {
+        const next = t(item.htmlKey);
+        if (node.innerHTML !== next) node.innerHTML = next;
+      }
+      if (item.titleKey) setAttrIfDiff(node, 'title', t(item.titleKey));
+      if (item.ariaKey) setAttrIfDiff(node, 'aria-label', t(item.ariaKey));
+      if (item.ariaLabelKey) setAttrIfDiff(node, 'aria-label', t(item.ariaLabelKey));
+      if (item.colorLabelKey) setAttrIfDiff(node, 'data-color-label', t(item.colorLabelKey));
+      if (item.placeholderKey) setAttrIfDiff(node, 'placeholder', t(item.placeholderKey));
+      if (item.labelKey) setAttrIfDiff(node, 'label', t(item.labelKey));
+      if (item.tooltipKey) setAttrIfDiff(node, 'data-tooltip', t(item.tooltipKey));
+    }
+    if (staleDetected) cached.dirty = true;
+    return;
+  }
+
   for (const node of rootNode.querySelectorAll('[data-i18n]')) {
     const key = node.getAttribute('data-i18n');
     if (key) {

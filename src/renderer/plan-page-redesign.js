@@ -3182,11 +3182,12 @@
         const y = dist * this.prefs.rowH;
         const scale = Math.max(0.66, 1 - absD * 0.085);
         const op = Math.max(0.06, 1 - absD * 0.27);
-        const blur = absD < 0.14 ? 0 : Math.min(8, Math.pow(absD, 1.35) * this.prefs.blur);
+        const rawBlur = absD < 0.14 ? 0 : Math.min(8, Math.pow(absD, 1.35) * this.prefs.blur);
+        const blurTier = rawBlur < 0.45 ? 0 : (rawBlur < 1.35 ? 1 : (rawBlur < 2.45 ? 2 : 3));
         const rotX = clampNum(-dist * 10, -34, 34);
         const nextTransform = `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
         const nextOpacity = op.toFixed(3);
-        const nextFilter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none';
+        const nextFilter = blurTier > 0 ? `blur(${blurTier}px)` : 'none';
         if (st.transform !== nextTransform) { st.transform = nextTransform; n.style.transform = nextTransform; }
         if (st.opacity !== nextOpacity) { st.opacity = nextOpacity; n.style.opacity = nextOpacity; }
         if (st.filter !== nextFilter) { st.filter = nextFilter; n.style.filter = nextFilter; }
@@ -3478,17 +3479,7 @@
     handleItemClick(idx) {
       if (!this.items.length) return;
       const safeIdx = clampNum(Number(idx) || 0, 0, this.items.length - 1);
-      const centerIdx = this.getCurrentIndex();
-      if (safeIdx === centerIdx || this.items.length === 1) {
-        this.confirmIndex(safeIdx);
-        return;
-      }
-      this.targetPos = safeIdx;
-      this.vel = 0;
-      this.lastIdx = safeIdx;
-      this.updatePill(this.items[safeIdx]);
-      this.renderFrame();
-      this.ensureTick();
+      this.confirmIndex(safeIdx);
     }
 
     confirmIndex(idx) {
@@ -3699,11 +3690,12 @@
         const y = dist * this.prefs.rowH;
         const scale = Math.max(0.68, 1 - absD * 0.085);
         const op = Math.max(0.08, 1 - absD * 0.27);
-        const blur = absD < 0.14 ? 0 : Math.min(4.8, Math.pow(absD, 1.15) * this.prefs.blur);
+        const rawBlur = absD < 0.14 ? 0 : Math.min(4.8, Math.pow(absD, 1.15) * this.prefs.blur);
+        const blurTier = rawBlur < 0.45 ? 0 : (rawBlur < 1.35 ? 1 : (rawBlur < 2.45 ? 2 : 3));
         const rotX = clampNum(-dist * 10, -34, 34);
         const nextTransform = `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
         const nextOpacity = op.toFixed(3);
-        const nextFilter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none';
+        const nextFilter = blurTier > 0 ? `blur(${blurTier}px)` : 'none';
         if (st.transform !== nextTransform) { st.transform = nextTransform; n.style.transform = nextTransform; }
         if (st.opacity !== nextOpacity) { st.opacity = nextOpacity; n.style.opacity = nextOpacity; }
         if (st.filter !== nextFilter) { st.filter = nextFilter; n.style.filter = nextFilter; }
