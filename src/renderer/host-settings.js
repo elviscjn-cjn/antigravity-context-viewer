@@ -7504,6 +7504,7 @@ function createHostSettingsController(deps = {}) {
     getPersonalInstructionsRoot: () => instructionsRow,
     getComposerGlowPageRoot: () => glowPageShadow || glowPageEl || null,
     getComposerGlowPageHost: () => glowPageEl || null,
+    getUsageBillingPageHost: () => billingPage || null,
     refreshAllAccounts,
     cancelRefreshAllAccounts,
     switchToBestQuotaAccount,

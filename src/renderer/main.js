@@ -2972,6 +2972,7 @@
         hostSettingsCtrl?.getAccountsPageHost?.(),
         hostSettingsCtrl?.getModelsPageHost?.(),
         hostSettingsCtrl?.getComposerGlowPageHost?.(),
+        hostSettingsCtrl?.getUsageBillingPageHost?.(),
         radialHost,
         modalTopHost,
         classicTopbarHostEl,
@@ -46420,21 +46421,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function syncFounderGoldThemeAttrs(targetNode = null) {
     if (!STAR_BADGE_MOD || typeof STAR_BADGE_MOD.applyFounderGoldThemeAttrs !== 'function') return false;
+    const docRef = typeof document !== 'undefined' ? document : null;
     const targets = targetNode
       ? [targetNode]
       : [
         host,
         shadow?.getElementById?.('panel'),
+        shadow?.getElementById?.('dock-aux-context-bar'),
         hostSettingsCtrl?.getPageHost?.(),
         hostSettingsCtrl?.getCompactPageHost?.(),
         hostSettingsCtrl?.getAccountsPageHost?.(),
         hostSettingsCtrl?.getModelsPageHost?.(),
         hostSettingsCtrl?.getComposerGlowPageHost?.(),
+        hostSettingsCtrl?.getUsageBillingPageHost?.(),
+        docRef?.getElementById?.('ag-cm-host-usage-billing-page'),
         compactRightPaneCtrl?.getHostElement?.(),
-        typeof document !== 'undefined' ? document.getElementById?.('ag-compact-right-pane-root') : null
+        docRef?.getElementById?.('ag-compact-right-pane-root'),
+        docRef?.querySelector?.('[data-ag-compact-overview="true"]'),
+        docRef?.querySelector?.('[data-ag-native-popover-compact="true"]'),
+        insightsHostCtrl?.getProfilePageEl?.(),
+        insightsHostCtrl?.getPageEl?.(),
+        docRef?.getElementById?.('ag-profile-home-page'),
+        docRef?.getElementById?.('ag-context-insights-page'),
+        typeof mainCapsuleHostEl !== 'undefined' ? mainCapsuleHostEl : null,
+        typeof classicTopbarHostEl !== 'undefined' ? classicTopbarHostEl : null
       ].filter(Boolean);
     return STAR_BADGE_MOD.applyFounderGoldThemeAttrs(targets, starBadgeState, {
-      document: typeof document !== 'undefined' ? document : null
+      document: docRef
     });
   }
 
@@ -55787,8 +55800,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       skipAutoOpenOverview: Boolean(opts.skipAutoOpenOverview)
     }) || { mounted: false };
     if (rpRes?.mounted) {
+      ensureStarBadgeCompactHostStyle();
       const compactHost = compactRightPaneCtrl?.getHostElement?.() || document?.getElementById?.(globalThis.__AGCompactRightPane?.COMPACT_ROOT_ID || 'ag-compact-right-pane-root');
-      if (compactHost) syncHostTypographyCssVars(compactHost);
+      if (compactHost) {
+        syncHostTypographyCssVars(compactHost);
+        syncHostSettingsThemeAttrs(compactHost);
+      }
+      syncFounderGoldThemeAttrs();
     }
     try { compactTopbarCtrl?.unmount?.(); } catch { }
     const tbRes = { mounted: false };
@@ -59572,6 +59590,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               try { syncClassicTopbarHostAppearance(); } catch { }
               try { syncCompactRightPaneAndTopbar({ skipAutoOpenOverview: true }); } catch { }
               try { syncSessionFourViewsHost(); } catch { }
+              try { syncFounderGoldThemeAttrs(); } catch { }
             },
             isScheduledQuotaSnapshotEnabled: () => scheduledQuotaSnapshotEnabled,
             onOpenQuotaSettings: () => { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings', section: 'accounts', highlightTarget: true }); },
@@ -59669,6 +59688,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         insightsHostCtrl.setSidebarNavEntryHidden?.(!showProfileHomeNow);
         insightsHostCtrl.syncMount(langTag);
         syncCommunityLounge(langTag);
+        try { syncFounderGoldThemeAttrs(); } catch { }
         const legacyTokensOverlay = el('panel-tokens');
         if (legacyTokensOverlay && !legacyTokensOverlay.hidden) {
           legacyTokensOverlay.hidden = true;
