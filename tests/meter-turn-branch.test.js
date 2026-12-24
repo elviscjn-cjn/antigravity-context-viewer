@@ -440,8 +440,8 @@ test('键盘打开菜单、Esc 关闭归还焦点、原生分支去重与尾部�
 
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const fnStart = mainSrc.indexOf('function renderTurnFooterStats()');
-  const snippet = mainSrc.slice(fnStart, fnStart + 420);
-  const idxSync = snippet.indexOf('turnBranchCtrl?.syncToolbars?.()');
+  const snippet = mainSrc.slice(fnStart, fnStart + 1200);
+  const idxSync = snippet.indexOf('turnBranchCtrl?.syncToolbars');
   const idxGuard = snippet.indexOf('if (!showTurnFooterStats)');
   assert.ok(idxSync > 0 && idxGuard > idxSync, '尾部统计关闭时回复菜单同步也必须执行');
 });

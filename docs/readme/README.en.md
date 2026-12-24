@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.26 (2026-12-24)</b> · Unifies session tag storage schemas across batch &amp; full-text search with rollback-safe incremental anchor indexing, hardens SQLite busy-lock retry snapshots and Sidecar auto-quota gate isolation, preserves Canvas instances &amp; native chat scroll/focus across billing toggles and full-page views, eliminates hidden-panel rAF/reflow churn, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.27 (2026-12-24)</b> · Preserves external-model thinking/budget/codex settings &amp; DeepSeek protocols with unique brand SVG gradient IDs, hardens supporter Star verification across renamed repo redirects, shared-IP rate limits &amp; profile URLs, protects bound composer draft attachments &amp; IME session switches, adds trackpad pinch-to-zoom &amp; cursor-anchored lightbox scaling, fixes multi-chunk UTF-8 decoding in IDE HTTP bridges, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

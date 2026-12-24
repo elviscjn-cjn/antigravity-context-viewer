@@ -29,7 +29,8 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.26 (2026-12-24)</b> · 统一批量管理与全文检索的会话标签存储结构及回退锚点增量索引、补齐 SQLite 繁忙锁重试一致性快照与 Sidecar 自动查额度开关隔离、实现计费中心保 Canvas 局部增量更新与全页视图原生对话滚动焦点还原、消除隐藏面板动画帧与同步回流消耗并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.27 (2026-12-24)</b> · 完整保留外部模型思考预算与 DeepSeek 协议及渐变品牌图标唯一 ID 防变黑、加固支持者 Star 验证 (兼容仓库改名重定向、共享代理限流自动回退本地凭证与 <code>@</code>/主页链接输入)、修复输入框继续打字误清已绑草稿附件与中文输入法切会话停存、新增图片灯箱触控板双指捏合与光标锚点缩放、修复 IDE 桥接跨分片 UTF-8 中文截断并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<!-- END_LATEST_RELEASE_MID -->
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

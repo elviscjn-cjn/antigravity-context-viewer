@@ -274,7 +274,14 @@ const TEST_FILES = [
   'tests/rsi-w3-pro3-quotaboard-and-speed-perf.test.js',
   'tests/rsi-w3-pro4-views-compact-and-aux-tabs.test.js',
   'tests/rsi-w3-pro5-batch-rollback-and-search-tags.test.js',
-  'tests/rsi-w3-pro6-sqlite-busy-retry-hardening.test.js'
+  'tests/rsi-w3-pro6-sqlite-busy-retry-hardening.test.js',
+  'tests/rsi-w4-pro1-custom-models-icons-roles.test.js',
+  'tests/rsi-w4-pro2-external-models-ui-race-a11y.test.js',
+  'tests/rsi-w4-pro3-rehydrate-unlock-installer.test.js',
+  'tests/rsi-w4-pro4-fsp-layout-and-turn-branch.test.js',
+  'tests/rsi-w4-pro5-drafts-export-and-lightbox.test.js',
+  'tests/rsi-w4-pro6-vscode-ext-and-ide-bridge.test.js',
+  'tests/meter-star-verify-resilience.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

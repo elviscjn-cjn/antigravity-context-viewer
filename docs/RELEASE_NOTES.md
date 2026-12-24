@@ -1,48 +1,60 @@
-# v1.1.26
+# v1.1.27
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.26_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.26_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.26_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.26.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.27_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.27_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.27_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.27.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **会话标签双端存储统一、回退安全增量索引与 SQLite 繁忙锁重试加固**. 统一批量会话管理与全文检索的 `session_user_tags_v1.json` 读写结构并支持按文件修改时间热重载, 为会话全文增量索引引入尾部 128 字节锚点与换行边界校验 (遇到对话分支回退重写自动降级全量重建, 消除残留词条与 UTF-8 半字乱码, 且并发扫描期间不丢失 `force` 强刷请求), 收紧跨项目批量迁移恢复目录路径边界校验与仅回滚已触碰项保护, 并为 `meter-storage` 的 SQLite 全表与 4 个流式账本读取函数补齐繁忙锁退避重试与幂等去重.
-- **Sidecar 自动查额度门禁隔离、保 Canvas 局部增量渲染与视图焦点保持**. 解耦 Sidecar 本地配置刷新与手动远端查额度标志 (关闭自动查额度总开关后修改代理或双模等本地设置不再触发远端额度查询), 引入快照请求代次门控与候选框 `Escape` 焦点还原; 热力图精简与月度浮层支持内容变长动态重测防越界; 计费中心切换已用/剩余及展开列表改为就地增量 DOM 更新以保留全部 Canvas 实例并监听跨屏高 DPI 缩放重绘; 全页洞察与个人主页互切返回时还原原生对话滚动条与输入框光标选区, 右栏文件编辑器 `Ctrl+S` 保存保持光标位置并将关闭键升级为独立可访问按钮.
-- **隐藏面板动画休眠与继续优化**. 额度看板与模型速度对比在深层容器隐藏或折叠时挂起 `requestAnimationFrame` 与看门狗循环并引入节流几何缓存减少同步回流, 修复含特殊字符模型 ID 在对比视图的选择器异常, 继续优化整体流畅性与稳定性.
+- **外部模型配置保全、品牌渐变图标防黑与支持者 Star 验证加固**. 修复外部模型配置中心保存时漏存 `thinking`、`budget` 与 `codex` 字段、清空自定义单价无法回退参考价及快捷切换思考强度将 `deepseek` 协议改写为 `chat` 的缺陷, 新增探测请求代次取消机制与卡片平级无障碍按钮; 为克隆挂载的品牌 SVG 图标重写唯一渐变 ID 防止隐藏容器导致 Gemini / Qwen / MiniMax / Meta 渐变图标变黑并过滤聊天流式观察器重扫; 全面加固支持者 Star 验证链路, 自动兼容 `@用户名` 与 GitHub 主页链接输入、兼容仓库改名 `elvisc06` 路由回退、复用本地已授权 GitHub 令牌与只读 `gh` CLI 突破共享代理出口 IP 匿名限流, 并在代理隧道异常时自动降级直连重试.
+- **草稿附件与输入法保护、媒体灯箱双指捏合缩放与十二卡工作台栅格加固**. 修复输入框绑定文件附件后继续打字导致草稿附件列表被清空及中文输入法组合态直接切换会话导致 `isComposing` 卡死停存的问题; 媒体预览灯箱支持触控板双指捏合与围绕鼠标光标锚点平滑缩放; 会话导出弹窗补齐属性安全转义、焦点环与 `afterprint` 打印帧保活; 十二卡完整工作台补齐拖拽指针捕获、窄屏双列动态最小宽防锁死与 24 栅格行宽守恒, 轮次分支异步返回时若已切换对话不再强制跳走打断当前操作.
+- **跨端桥接与继续优化**. 修复 `ide-bridge` HTTP 服务跨 TCP 分片拼接多字节 UTF-8 中文产生乱码及销毁后孤儿端口释放问题, 为 VS Code 扩展补齐切换固定会话的刷新代次门控, 修复记忆回注尾部扫描行首对齐丢首条摘要及结构化消息提取盲区, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei、antigravity-cn-community 贡献者及在 `#161` 反馈 Star 识别体验的 yfy2333.
 
 </details>
 
-<details id="v1126-en">
+<details id="v1127-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.26_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.26_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.26_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.26.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.27_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.27_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.27_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.27.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Unified Session Tag Schema, Rollback-Safe Incremental Indexing & SQLite Busy-Retry Hardening**. Unified the `session_user_tags_v1.json` read/write schema across batch management and full-text search with automatic `mtimeMs` hot-reloading, added 128-byte tail anchor verification for incremental transcript indexing (falling back to clean full rebuilds after conversation rollbacks and queuing concurrent `force` rebuilds), tightened authorized `brain/<uuid>` directory containment and touched-only rollback during batch project migration, and wrapped SQLite full and streaming ledger readers in `SQLITE_BUSY` retry snapshots with idempotent emission.
-- **Sidecar Auto-Quota Gate Isolation, Flicker-Free Canvas Updates & Scroll/Focus Preservation**. Decoupled Sidecar local cache bypass from manual remote quota refreshes so non-quota setting edits respect the global auto-quota switch, added snapshot epoch gating and `Escape` dismissal for model choice popovers, enabled dynamic popover re-measurement in compact/monthly heatmaps, preserved live Canvas nodes and added multi-monitor `devicePixelRatio` redrawing in Usage & Billing toggles, and preserved native conversation scroll offsets and editor caret selections across full-page views and `Ctrl+S` file tab saves.
-- **Zero Hidden-Panel Churn & Continued Optimizations**. Suspended `requestAnimationFrame` loops and throttled layout-read checks when Quota Board or Model Speed Compare panels are hidden inside deep containers, eliminated unescaped model-ID selector errors, and continued performance and stability optimizations.
+- **External Model Config Fidelity, Unique Brand SVG Gradient IDs & Resilient Supporter Star Verification**. Preserved `thinking`, `budget`, and `codex` fields on external model saves, preserved `deepseek` protocols during quick effort switches under file locks, added cancellable provider model detection and unnested ARIA card controls, assigned unique gradient IDs per cloned brand SVG so hidden containers never black out Gemini / Qwen / MiniMax / Meta icons, and hardened supporter Star verification to accept `@handle` or GitHub profile URLs, fall back across the `elvisc06` repository rename, reuse authorized local GitHub tokens / read-only `gh` CLI on rate-limited shared proxy IPs, and retry direct connections when proxy tunnels fail.
+- **Composer Draft Attachment & IME Protection, Trackpad Pinch-to-Zoom Lightbox & 24-Column Studio Grid**. Preserved bound file attachments on subsequent typing, reset stuck `isComposing` state when switching sessions mid-IME composition, enabled trackpad pinch-to-zoom (`ctrlKey + wheel`) and cursor-anchored scaling in the media lightbox, added HTML escaping, focus trapping, and `afterprint` frame retention to Session Export, and hardened 12-card Full Studio pointer capture, narrow split-column minimums, 24-column row conservation, and non-disruptive background turn branching.
+- **IDE Bridge UTF-8 Safety & Continued Optimizations**. Fixed multi-chunk `Buffer.concat` UTF-8 decoding and `dispose()` server cleanup in `lib/ide-bridge.js`, added `refreshMutationEpoch` gating in the VS Code extension, preserved line-aligned first records and structured content arrays in memory rehydration, and continued performance and stability optimizations.
 
 ### Credits
 
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and yfy2333 (#161).
 
 </details>
+
+## v1.1.27 - 2026-12-24
+
+### 简体中文
+- 修复外部模型保存漏存 `thinking`/`budget`/`codex` 与快捷切换思考等级篡改 `deepseek` 协议、重写品牌 SVG 唯一渐变 ID 防变黑, 并加固支持者 Star 验证 (兼容 `@用户名`/主页链接、`elvisc06` 仓库改名回退、复用已授权令牌与 `gh` CLI 突破共享 IP 限流及代理失败直连重试).
+- 修复继续打字误清已绑草稿附件与中文输入法切会话 `isComposing` 停存, 新增媒体灯箱触控板双指捏合与光标锚点缩放, 补齐导出弹窗转义与 `afterprint` 保帧及十二卡工作台指针捕获、窄屏双列防锁死与轮次分支跨会话防强跳.
+- 修复 IDE HTTP 桥接跨 TCP 分片截断 UTF-8 中文、VS Code 扩展切会话刷新代次门控与记忆回注行首对齐及结构化消息提取, 继续优化整体流畅性与稳定性.
+
+### English
+- Preserved `thinking`/`budget`/`codex` fields and `deepseek` protocols in external models, assigned unique SVG gradient IDs per cloned brand icon, and hardened supporter Star verification across `@handle`/profile URLs, `elvisc06` rename fallbacks, local GitHub token / `gh` CLI rate-limit recovery, and direct-connection proxy fallback.
+- Preserved bound composer draft attachments on typing, reset IME `isComposing` across session switches, added trackpad pinch-to-zoom and cursor-anchored lightbox scaling, and hardened Session Export escaping/`afterprint`, 12-card Studio pointer capture/24-grid math, and non-disruptive turn branching.
+- Fixed multi-chunk UTF-8 decoding in `ide-bridge`, VS Code session-switch epoch gating, and line-aligned/structured memory rehydration, with continued performance and stability optimizations.
 
 ## v1.1.26 - 2026-12-24
 
@@ -458,51 +470,63 @@
 
 </details>
 
-## v1.1.26
+## v1.1.27
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.26_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.26_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.26_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.26.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.27_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.27_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.27_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.27.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **会话标签双端存储统一、回退安全增量索引与 SQLite 繁忙锁重试加固**. 统一批量会话管理与全文检索的 `session_user_tags_v1.json` 读写结构并支持按文件修改时间热重载, 为会话全文增量索引引入尾部 128 字节锚点与换行边界校验 (遇到对话分支回退重写自动降级全量重建, 消除残留词条与 UTF-8 半字乱码, 且并发扫描期间不丢失 `force` 强刷请求), 收紧跨项目批量迁移恢复目录路径边界校验与仅回滚已触碰项保护, 并为 `meter-storage` 的 SQLite 全表与 4 个流式账本读取函数补齐繁忙锁退避重试与幂等去重.
-- **Sidecar 自动查额度门禁隔离、保 Canvas 局部增量渲染与视图焦点保持**. 解耦 Sidecar 本地配置刷新与手动远端查额度标志 (关闭自动查额度总开关后修改代理或双模等本地设置不再触发远端额度查询), 引入快照请求代次门控与候选框 `Escape` 焦点还原; 热力图精简与月度浮层支持内容变长动态重测防越界; 计费中心切换已用/剩余及展开列表改为就地增量 DOM 更新以保留全部 Canvas 实例并监听跨屏高 DPI 缩放重绘; 全页洞察与个人主页互切返回时还原原生对话滚动条与输入框光标选区, 右栏文件编辑器 `Ctrl+S` 保存保持光标位置并将关闭键升级为独立可访问按钮.
-- **隐藏面板动画休眠与继续优化**. 额度看板与模型速度对比在深层容器隐藏或折叠时挂起 `requestAnimationFrame` 与看门狗循环并引入节流几何缓存减少同步回流, 修复含特殊字符模型 ID 在对比视图的选择器异常, 继续优化整体流畅性与稳定性.
+- **外部模型配置保全、品牌渐变图标防黑与支持者 Star 验证加固**. 修复外部模型配置中心保存时漏存 `thinking`、`budget` 与 `codex` 字段、清空自定义单价无法回退参考价及快捷切换思考强度将 `deepseek` 协议改写为 `chat` 的缺陷, 新增探测请求代次取消机制与卡片平级无障碍按钮; 为克隆挂载的品牌 SVG 图标重写唯一渐变 ID 防止隐藏容器导致 Gemini / Qwen / MiniMax / Meta 渐变图标变黑并过滤聊天流式观察器重扫; 全面加固支持者 Star 验证链路, 自动兼容 `@用户名` 与 GitHub 主页链接输入、兼容仓库改名 `elvisc06` 路由回退、复用本地已授权 GitHub 令牌与只读 `gh` CLI 突破共享代理出口 IP 匿名限流, 并在代理隧道异常时自动降级直连重试.
+- **草稿附件与输入法保护、媒体灯箱双指捏合缩放与十二卡工作台栅格加固**. 修复输入框绑定文件附件后继续打字导致草稿附件列表被清空及中文输入法组合态直接切换会话导致 `isComposing` 卡死停存的问题; 媒体预览灯箱支持触控板双指捏合与围绕鼠标光标锚点平滑缩放; 会话导出弹窗补齐属性安全转义、焦点环与 `afterprint` 打印帧保活; 十二卡完整工作台补齐拖拽指针捕获、窄屏双列动态最小宽防锁死与 24 栅格行宽守恒, 轮次分支异步返回时若已切换对话不再强制跳走打断当前操作.
+- **跨端桥接与继续优化**. 修复 `ide-bridge` HTTP 服务跨 TCP 分片拼接多字节 UTF-8 中文产生乱码及销毁后孤儿端口释放问题, 为 VS Code 扩展补齐切换固定会话的刷新代次门控, 修复记忆回注尾部扫描行首对齐丢首条摘要及结构化消息提取盲区, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei、antigravity-cn-community 贡献者及在 `#161` 反馈 Star 识别体验的 yfy2333.
 
 </details>
 
-<details id="v1126-en">
+<details id="v1127-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.26_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.26_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.26_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.26.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.27_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.27_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.27_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.27.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Unified Session Tag Schema, Rollback-Safe Incremental Indexing & SQLite Busy-Retry Hardening**. Unified the `session_user_tags_v1.json` read/write schema across batch management and full-text search with automatic `mtimeMs` hot-reloading, added 128-byte tail anchor verification for incremental transcript indexing (falling back to clean full rebuilds after conversation rollbacks and queuing concurrent `force` rebuilds), tightened authorized `brain/<uuid>` directory containment and touched-only rollback during batch project migration, and wrapped SQLite full and streaming ledger readers in `SQLITE_BUSY` retry snapshots with idempotent emission.
-- **Sidecar Auto-Quota Gate Isolation, Flicker-Free Canvas Updates & Scroll/Focus Preservation**. Decoupled Sidecar local cache bypass from manual remote quota refreshes so non-quota setting edits respect the global auto-quota switch, added snapshot epoch gating and `Escape` dismissal for model choice popovers, enabled dynamic popover re-measurement in compact/monthly heatmaps, preserved live Canvas nodes and added multi-monitor `devicePixelRatio` redrawing in Usage & Billing toggles, and preserved native conversation scroll offsets and editor caret selections across full-page views and `Ctrl+S` file tab saves.
-- **Zero Hidden-Panel Churn & Continued Optimizations**. Suspended `requestAnimationFrame` loops and throttled layout-read checks when Quota Board or Model Speed Compare panels are hidden inside deep containers, eliminated unescaped model-ID selector errors, and continued performance and stability optimizations.
+- **External Model Config Fidelity, Unique Brand SVG Gradient IDs & Resilient Supporter Star Verification**. Preserved `thinking`, `budget`, and `codex` fields on external model saves, preserved `deepseek` protocols during quick effort switches under file locks, added cancellable provider model detection and unnested ARIA card controls, assigned unique gradient IDs per cloned brand SVG so hidden containers never black out Gemini / Qwen / MiniMax / Meta icons, and hardened supporter Star verification to accept `@handle` or GitHub profile URLs, fall back across the `elvisc06` repository rename, reuse authorized local GitHub tokens / read-only `gh` CLI on rate-limited shared proxy IPs, and retry direct connections when proxy tunnels fail.
+- **Composer Draft Attachment & IME Protection, Trackpad Pinch-to-Zoom Lightbox & 24-Column Studio Grid**. Preserved bound file attachments on subsequent typing, reset stuck `isComposing` state when switching sessions mid-IME composition, enabled trackpad pinch-to-zoom (`ctrlKey + wheel`) and cursor-anchored scaling in the media lightbox, added HTML escaping, focus trapping, and `afterprint` frame retention to Session Export, and hardened 12-card Full Studio pointer capture, narrow split-column minimums, 24-column row conservation, and non-disruptive background turn branching.
+- **IDE Bridge UTF-8 Safety & Continued Optimizations**. Fixed multi-chunk `Buffer.concat` UTF-8 decoding and `dispose()` server cleanup in `lib/ide-bridge.js`, added `refreshMutationEpoch` gating in the VS Code extension, preserved line-aligned first records and structured content arrays in memory rehydration, and continued performance and stability optimizations.
 
 ### Credits
 
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and yfy2333 (#161).
 
 </details>
+
+## v1.1.27 - 2026-12-24
+
+### 简体中文
+- 修复外部模型保存漏存 `thinking`/`budget`/`codex` 与快捷切换思考等级篡改 `deepseek` 协议、重写品牌 SVG 唯一渐变 ID 防变黑, 并加固支持者 Star 验证 (兼容 `@用户名`/主页链接、`elvisc06` 仓库改名回退、复用已授权令牌与 `gh` CLI 突破共享 IP 限流及代理失败直连重试).
+- 修复继续打字误清已绑草稿附件与中文输入法切会话 `isComposing` 停存, 新增媒体灯箱触控板双指捏合与光标锚点缩放, 补齐导出弹窗转义与 `afterprint` 保帧及十二卡工作台指针捕获、窄屏双列防锁死与轮次分支跨会话防强跳.
+- 修复 IDE HTTP 桥接跨 TCP 分片截断 UTF-8 中文、VS Code 扩展切会话刷新代次门控与记忆回注行首对齐及结构化消息提取, 继续优化整体流畅性与稳定性.
+
+### English
+- Preserved `thinking`/`budget`/`codex` fields and `deepseek` protocols in external models, assigned unique SVG gradient IDs per cloned brand icon, and hardened supporter Star verification across `@handle`/profile URLs, `elvisc06` rename fallbacks, local GitHub token / `gh` CLI rate-limit recovery, and direct-connection proxy fallback.
+- Preserved bound composer draft attachments on typing, reset IME `isComposing` across session switches, added trackpad pinch-to-zoom and cursor-anchored lightbox scaling, and hardened Session Export escaping/`afterprint`, 12-card Studio pointer capture/24-grid math, and non-disruptive turn branching.
+- Fixed multi-chunk UTF-8 decoding in `ide-bridge`, VS Code session-switch epoch gating, and line-aligned/structured memory rehydration, with continued performance and stability optimizations.
 
 ## v1.1.26 - 2026-12-24
 
