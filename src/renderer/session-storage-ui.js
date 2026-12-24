@@ -4,6 +4,7 @@
   const STYLE_ID = 'ag-session-storage-ui-styles';
   const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
   const SIDEBAR_BADGE_ATTR = 'data-ag-session-storage-badge';
+  const SIDEBAR_BADGE_THEME_ATTR = 'data-ag-storage-theme';
   const SIDEBAR_ROW_MOUNT_ATTR = 'data-ag-has-storage-badge';
   const TOPBAR_WRAP_ID = 'ag-topbar-storage-wrap';
   const TOPBAR_PILL_ID = 'ag-topbar-storage-pill';
@@ -355,21 +356,11 @@
   function buildSessionStorageCss() {
     return `
       /* === 1. 左侧会话列表极简轻量存储微标 === */
-      ${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}="true"] {
+      span[${SIDEBAR_BADGE_ATTR}="true"] {
         --ag-sb-storage-fg: rgba(161, 161, 170, 0.72);
         --ag-sb-storage-warn-fg: #fbbf24;
         --ag-sb-storage-warn-bg: rgba(245, 158, 11, 0.13);
         --ag-sb-storage-warn-border: rgba(245, 158, 11, 0.26);
-      }
-      html.light ${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}="true"],
-      html[data-theme="light"] ${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}="true"],
-      ${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}="true"][data-theme="light"] {
-        --ag-sb-storage-fg: rgba(100, 116, 139, 0.78);
-        --ag-sb-storage-warn-fg: #b45309;
-        --ag-sb-storage-warn-bg: rgba(217, 119, 6, 0.10);
-        --ag-sb-storage-warn-border: rgba(217, 119, 6, 0.24);
-      }
-      span[${SIDEBAR_BADGE_ATTR}="true"] {
         display: inline-flex;
         align-items: center;
         justify-content: flex-end;
@@ -395,6 +386,14 @@
         transition:
           opacity 130ms ease,
           transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      html.light span[${SIDEBAR_BADGE_ATTR}="true"],
+      html[data-theme="light"] span[${SIDEBAR_BADGE_ATTR}="true"],
+      span[${SIDEBAR_BADGE_ATTR}="true"][${SIDEBAR_BADGE_THEME_ATTR}="light"] {
+        --ag-sb-storage-fg: rgba(100, 116, 139, 0.78);
+        --ag-sb-storage-warn-fg: #b45309;
+        --ag-sb-storage-warn-bg: rgba(217, 119, 6, 0.10);
+        --ag-sb-storage-warn-border: rgba(217, 119, 6, 0.24);
       }
       span[${SIDEBAR_BADGE_ATTR}="true"][data-storage-warn="amber"] {
         color: var(--ag-sb-storage-warn-fg);
@@ -1520,11 +1519,15 @@
     let keydownHandler = null;
     let popoverKeydownHandler = null;
     let docClickHandler = null;
+    let visibilityChangeHandler = null;
     let observer = null;
     let mutationSyncTimer = null;
     let mutationSyncRaf = null;
     let pendingSidebarSync = false;
     let pendingTopbarSync = false;
+    let dirtyWhileHidden = false;
+    let dirtyHiddenSidebar = false;
+    let dirtyHiddenTopbar = false;
     let refreshInFlightPromise = null;
     let statsRequestSeq = 0;
     let lastRefreshAtMs = 0;
@@ -1563,14 +1566,156 @@
       return currentLang;
     }
 
+    function unwrapRouteParamValue(raw) {
+      if (raw == null) return '';
+      let val = String(raw).trim();
+      for (let i = 0; i < 2; i += 1) {
+        if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
+          try {
+            const parsed = JSON.parse(val);
+            if (typeof parsed === 'string') {
+              val = parsed.trim();
+              continue;
+            }
+          } catch {
+            break;
+          }
+        }
+        break;
+      }
+      return val;
+    }
+
+    function extractFocusedParamFromSearch(searchSource) {
+      if (searchSource == null) return '';
+      if (typeof searchSource === 'string') {
+        const str = searchSource.trim();
+        if (!str) return '';
+        try {
+          const queryPart = str.startsWith('?') ? str.slice(1) : str;
+          const params = new URLSearchParams(queryPart);
+          return unwrapRouteParamValue(params.get('focused'));
+        } catch {
+          return '';
+        }
+      }
+      if (typeof searchSource === 'object') {
+        return unwrapRouteParamValue(searchSource.focused);
+      }
+      return '';
+    }
+
+    function extractQuerySegment(rawUrl) {
+      const text = String(rawUrl || '');
+      const qIdx = text.indexOf('?');
+      if (qIdx < 0) return '';
+      const hashIdx = text.indexOf('#', qIdx);
+      return hashIdx >= 0 ? text.slice(qIdx, hashIdx) : text.slice(qIdx);
+    }
+
+    function getLiveRouterLocation(targetWin) {
+      try {
+        const router = targetWin?.__TSR_ROUTER__;
+        if (!router || typeof router !== 'object') return null;
+        const st = (router.state && typeof router.state === 'object') ? router.state : null;
+        const candidates = [
+          router.pendingBuiltLocation,
+          st?.pendingBuiltLocation,
+          st?.pendingLocation,
+          st?.location,
+          st?.resolvedLocation
+        ];
+        for (const loc of candidates) {
+          if (loc && typeof loc === 'object') return loc;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    }
+
+    function safeDecodeRouteSegment(raw) {
+      const text = unwrapRouteParamValue(raw);
+      if (!text) return '';
+      try {
+        return decodeURIComponent(text).trim();
+      } catch {
+        return text;
+      }
+    }
+
+    function extractConversationIdFromPathname(pathname) {
+      const p = String(pathname || '').trim();
+      if (!p) return { explicitBlank: false, conversationId: '' };
+      if (/^\/(?:c\/_new|new)(?:\/|$|\?|#)/i.test(p)) {
+        return { explicitBlank: true, conversationId: '' };
+      }
+      const match = p.match(/\/(?:c|conversations?)\/([^/?#+]+)/i);
+      if (!match) return { explicitBlank: false, conversationId: '' };
+      const decoded = safeDecodeRouteSegment(match[1]);
+      if (!decoded || decoded === '_new') {
+        return { explicitBlank: decoded === '_new', conversationId: '' };
+      }
+      return { explicitBlank: false, conversationId: decoded };
+    }
+
+    function extractConversationRouteState(targetWin) {
+      const routerLoc = getLiveRouterLocation(targetWin);
+      const searchSources = [
+        routerLoc?.search,
+        routerLoc?.searchStr,
+        extractQuerySegment(routerLoc?.href),
+        targetWin?.location?.search,
+        extractQuerySegment(targetWin?.location?.hash)
+      ];
+      for (const src of searchSources) {
+        const focusedRaw = extractFocusedParamFromSearch(src);
+        if (!focusedRaw) continue;
+        const decoded = safeDecodeRouteSegment(focusedRaw);
+        if (!decoded) continue;
+        if (decoded === '_new') {
+          return { explicitBlank: true, conversationId: '' };
+        }
+        return { explicitBlank: false, conversationId: decoded };
+      }
+
+      const pathSources = [
+        routerLoc?.pathname,
+        targetWin?.location?.pathname,
+        typeof targetWin?.location?.hash === 'string' ? targetWin.location.hash.replace(/^#/, '') : ''
+      ];
+      for (const p of pathSources) {
+        const parsed = extractConversationIdFromPathname(p);
+        if (parsed.explicitBlank || parsed.conversationId) return parsed;
+      }
+
+      return { explicitBlank: false, conversationId: '' };
+    }
+
     function resolveActiveConversationIdNow() {
       if (typeof options.getActiveConversationId === 'function') {
         try {
           const id = String(options.getActiveConversationId() || '').trim();
+          if (id === '_new') return '';
           if (id) return id;
         } catch { }
       }
-      if (activeConversationId) return activeConversationId;
+      const routeState = extractConversationRouteState(win);
+      if (routeState.explicitBlank) return '';
+      if (routeState.conversationId) return routeState.conversationId;
+      if (activeConversationId && activeConversationId !== '_new') return activeConversationId;
+      if (doc && typeof doc.querySelector === 'function') {
+        const focusedPane = doc.querySelector('[data-pane-id][data-focused="true"]');
+        if (focusedPane) {
+          const paneCid = String(
+            focusedPane.getAttribute?.('data-cascade-id')
+            || focusedPane.querySelector?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id')
+            || ''
+          ).trim();
+          if (paneCid === '_new') return '';
+          if (paneCid) return paneCid;
+        }
+      }
       if (doc && typeof doc.querySelectorAll === 'function') {
         const rows = Array.from(doc.querySelectorAll(SIDEBAR_ROW_SELECTOR));
         const activeRow = rows.find((r) => (
@@ -1580,10 +1725,27 @@
         ));
         if (activeRow) {
           const cid = extractRowConversationId(activeRow);
-          if (cid) return cid;
+          if (cid && cid !== '_new') return cid;
         }
       }
-      return storageSnapshot.sessions[0]?.conversationId || '';
+      return '';
+    }
+
+    function isDocumentHidden() {
+      return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+    }
+
+    async function writeTextToClipboard(text) {
+      if (typeof options.writeClipboard === 'function') {
+        const res = await options.writeClipboard(text);
+        return res !== false;
+      }
+      const clipboard = win?.navigator?.clipboard;
+      if (!clipboard || typeof clipboard.writeText !== 'function') {
+        return false;
+      }
+      await clipboard.writeText(text);
+      return true;
     }
 
     function getCopy() {
@@ -1729,7 +1891,7 @@
         }
 
         row.setAttribute(SIDEBAR_ROW_MOUNT_ATTR, 'true');
-        row.setAttribute('data-theme', theme);
+        badge.setAttribute(SIDEBAR_BADGE_THEME_ATTR, theme);
         badge.setAttribute('data-session-id', cid);
         if (badge.textContent !== compactLabel) {
           badge.textContent = compactLabel;
@@ -1796,7 +1958,7 @@
       copyQuickBtn.setAttribute('title', copy.copySessionSummaryTip);
       copyQuickBtn.setAttribute('aria-label', copy.copySessionSummaryTip);
       copyQuickBtn.innerHTML = SVG_ICONS.copy;
-      copyQuickBtn.addEventListener('click', (ev) => {
+      copyQuickBtn.addEventListener('click', async (ev) => {
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
         const pctLocal = computeCategoryPercentages(sessStats);
@@ -1807,14 +1969,15 @@
           `- ${copy.catTemp}: ${formatFullBytes(sessStats.tempSystemBytes)} (${pctLocal.tempPct}%)`,
           `- ${copy.catArtifact}: ${formatFullBytes(sessStats.artifactOtherBytes)} (${pctLocal.artifactPct}%)`
         ].join('\n');
-        modalState.lastCopiedSessionMarkdown = summaryMd;
+        let copiedOk = false;
         try {
-          if (typeof options.writeClipboard === 'function') {
-            options.writeClipboard(summaryMd);
-          } else {
-            win?.navigator?.clipboard?.writeText?.(summaryMd);
-          }
-        } catch { }
+          copiedOk = await writeTextToClipboard(summaryMd);
+        } catch {
+          copiedOk = false;
+        }
+        if (disposed || !copiedOk) return;
+        modalState.lastCopiedSessionMarkdown = summaryMd;
+        copyQuickBtn.setAttribute('data-copied', 'true');
         copyQuickBtn.innerHTML = SVG_ICONS.check;
         copyQuickBtn.setAttribute('title', copy.copiedSessionSummaryTip);
       });
@@ -2039,9 +2202,10 @@
         return null;
       }
       const header = findTopbarHeaderHost();
+      const routeState = extractConversationRouteState(win);
       const cid = resolveActiveConversationIdNow();
       let sessStats = cid ? storageSnapshot.sessionById[cid] : null;
-      if (!sessStats && header && Array.isArray(storageSnapshot.sessions) && storageSnapshot.sessions.length > 0) {
+      if (!sessStats && !routeState.explicitBlank && header && Array.isArray(storageSnapshot.sessions) && storageSnapshot.sessions.length > 0) {
         const hdrTitle = String(header.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid*="title" i], .conv-title, h1, h2')?.textContent || '').trim();
         if (hdrTitle) {
           sessStats = storageSnapshot.sessions.find((s) => s && String(s.title || '').trim() === hdrTitle) || null;
@@ -2304,34 +2468,92 @@
       copyHealthBtn.id = 'ag-scc-copy-health-btn';
       copyHealthBtn.className = 'ag-scc-chip-btn';
       copyHealthBtn.innerHTML = `${SVG_ICONS.copy}<span></span>`;
-      copyHealthBtn.addEventListener('click', () => {
+      copyHealthBtn.addEventListener('click', async () => {
         const copyNow = getCopy();
         const freshReport = buildFrontendHealthReport(storageSnapshot, { copy: copyNow });
         const mdText = freshReport.markdownSummary;
-        modalState.lastCopiedHealthMarkdown = mdText;
-        modalState.copiedRecently = true;
-        modalState.feedbackText = formatTemplate(copyNow.copiedHealthFeedback, {
+        const feedbackMsg = formatTemplate(copyNow.copiedHealthFeedback, {
           count: storageSnapshot.sessions.length,
           size: formatFullBytes(freshReport.totalBytes)
         });
+
+        const applyCopiedState = () => {
+          modalState.lastCopiedHealthMarkdown = mdText;
+          modalState.copiedRecently = true;
+          modalState.feedbackText = feedbackMsg;
+          if (copiedResetTimer) clearTimeout(copiedResetTimer);
+          copiedResetTimer = setTimeout(() => {
+            copiedResetTimer = null;
+            modalState.copiedRecently = false;
+            if (!disposed && modalRoot && modalRoot.isConnected !== false) {
+              renderCleanupModalContents();
+            }
+          }, 1800);
+          copiedResetTimer?.unref?.();
+          if (!disposed && modalRoot && modalRoot.isConnected !== false) {
+            renderCleanupModalContents();
+          }
+        };
+
+        const revertCopiedState = () => {
+          if (copiedResetTimer) {
+            clearTimeout(copiedResetTimer);
+            copiedResetTimer = null;
+          }
+          modalState.copiedRecently = false;
+          if (modalState.feedbackText === feedbackMsg) {
+            modalState.feedbackText = '';
+          }
+          if (!disposed && modalRoot && modalRoot.isConnected !== false) {
+            renderCleanupModalContents();
+          }
+        };
+
+        if (typeof options.onCopyHealthReport === 'function' && typeof options.writeClipboard !== 'function') {
+          let syncCallbackOk = false;
+          let callbackResult = null;
+          try {
+            callbackResult = options.onCopyHealthReport(mdText, freshReport);
+            syncCallbackOk = callbackResult !== false;
+          } catch {
+            syncCallbackOk = false;
+          }
+          const clipPromise = writeTextToClipboard(mdText).catch(() => false);
+          if (syncCallbackOk && !(callbackResult && typeof callbackResult.then === 'function')) {
+            applyCopiedState();
+            const clipOk = await clipPromise;
+            if (!disposed && !clipOk) {
+              revertCopiedState();
+            }
+            return;
+          }
+          let asyncCallbackOk = syncCallbackOk;
+          if (callbackResult && typeof callbackResult.then === 'function') {
+            try {
+              asyncCallbackOk = (await callbackResult) !== false;
+            } catch {
+              asyncCallbackOk = false;
+            }
+          }
+          const clipOk = await clipPromise;
+          if (disposed || !asyncCallbackOk || !clipOk) return;
+          applyCopiedState();
+          return;
+        }
+
+        let copiedOk = false;
+        try {
+          copiedOk = await writeTextToClipboard(mdText);
+        } catch {
+          copiedOk = false;
+        }
+        if (disposed || !copiedOk) return;
         try {
           if (typeof options.onCopyHealthReport === 'function') {
             options.onCopyHealthReport(mdText, freshReport);
           }
         } catch { }
-        try {
-          win?.navigator?.clipboard?.writeText?.(mdText)?.catch?.(() => {});
-        } catch { }
-        if (copiedResetTimer) clearTimeout(copiedResetTimer);
-        copiedResetTimer = setTimeout(() => {
-          copiedResetTimer = null;
-          modalState.copiedRecently = false;
-          if (!disposed && modalRoot && modalRoot.isConnected !== false) {
-            renderCleanupModalContents();
-          }
-        }, 1800);
-        copiedResetTimer?.unref?.();
-        renderCleanupModalContents();
+        applyCopiedState();
       });
       healthActions.appendChild(copyHealthBtn);
 
@@ -3048,7 +3270,10 @@
         pendingTopbarSync = false;
         return;
       }
-      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) {
+      if (isDocumentHidden()) {
+        dirtyWhileHidden = true;
+        if (pendingSidebarSync) dirtyHiddenSidebar = true;
+        if (pendingTopbarSync) dirtyHiddenTopbar = true;
         return;
       }
       const doSidebar = pendingSidebarSync;
@@ -3064,7 +3289,12 @@
       if (sidebar) pendingSidebarSync = true;
       if (topbar) pendingTopbarSync = true;
       if (!pendingSidebarSync && !pendingTopbarSync) return;
-      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+      if (isDocumentHidden()) {
+        dirtyWhileHidden = true;
+        if (pendingSidebarSync) dirtyHiddenSidebar = true;
+        if (pendingTopbarSync) dirtyHiddenTopbar = true;
+        return;
+      }
       if (mutationSyncTimer !== null || mutationSyncRaf !== null) return;
       mutationSyncTimer = setTimeout(() => {
         mutationSyncTimer = null;
@@ -3083,6 +3313,9 @@
 
     function detachLiveWatchers() {
       cancelPendingMutationSync();
+      dirtyWhileHidden = false;
+      dirtyHiddenSidebar = false;
+      dirtyHiddenTopbar = false;
       if (observer) {
         try { observer.disconnect(); } catch { }
         observer = null;
@@ -3095,6 +3328,10 @@
         try { doc.removeEventListener('keydown', popoverKeydownHandler, true); } catch { }
       }
       popoverKeydownHandler = null;
+      if (visibilityChangeHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('visibilitychange', visibilityChangeHandler); } catch { }
+      }
+      visibilityChangeHandler = null;
     }
 
     function ensureLiveWatchers() {
@@ -3102,6 +3339,25 @@
       if (!showTopbarPill && !showSidebarBadges) {
         detachLiveWatchers();
         return;
+      }
+      if (!visibilityChangeHandler && typeof doc.addEventListener === 'function') {
+        visibilityChangeHandler = () => {
+          if (disposed || !started || isDocumentHidden()) return;
+          if (!dirtyWhileHidden && !pendingSidebarSync && !pendingTopbarSync) return;
+          const needSidebar = (dirtyHiddenSidebar || pendingSidebarSync) && showSidebarBadges;
+          const needTopbar = (dirtyHiddenTopbar || pendingTopbarSync) && showTopbarPill;
+          dirtyWhileHidden = false;
+          dirtyHiddenSidebar = false;
+          dirtyHiddenTopbar = false;
+          pendingSidebarSync = false;
+          pendingTopbarSync = false;
+          if (needSidebar) syncSidebarBadges();
+          if (needTopbar) syncTopbarPill();
+          if (modalRoot && modalRoot.isConnected !== false) {
+            renderCleanupModalContents();
+          }
+        };
+        doc.addEventListener('visibilitychange', visibilityChangeHandler);
       }
       if (showTopbarPill) {
         if (!docClickHandler && typeof doc.addEventListener === 'function') {
@@ -3187,7 +3443,12 @@
         observer = new MutationObs((mutations) => {
           if (!started || disposed || isSyncingStorageDom) return;
           if (!showTopbarPill && !showSidebarBadges) return;
-          if (doc.hidden === true || doc.visibilityState === 'hidden') return;
+          if (isDocumentHidden()) {
+            dirtyWhileHidden = true;
+            if (showSidebarBadges) dirtyHiddenSidebar = true;
+            if (showTopbarPill) dirtyHiddenTopbar = true;
+            return;
+          }
           let needSidebar = false;
           let needTopbar = false;
           for (let i = 0; i < mutations.length; i += 1) {
@@ -3329,6 +3590,8 @@
         started,
         disposed,
         observerActive: Boolean(observer),
+        visibilityListenerActive: Boolean(visibilityChangeHandler),
+        dirtyWhileHidden,
         knownTitlesCount: knownTitlesById.size,
         hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null)
       }),
