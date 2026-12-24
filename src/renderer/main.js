@@ -3755,9 +3755,55 @@
   ];
   const SESSION_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
   const MAX_SESSION_SNAPSHOT_CACHE_ENTRIES = 24;
+  const MAX_BG_PANE_SYNC_ENTRIES = 64;
+  const BG_PANE_SYNC_TTL_MS = SESSION_SNAPSHOT_TTL_MS;
   const sessionSnapshotCache = new Map();
   const bgPaneSyncLastAt = new Map();
   const bgPaneSyncInFlight = new Set();
+  const bgPaneSyncSeq = new Map();
+
+  function pruneBgPaneSyncMaps(keepRoute = '', nowMs = Date.now()) {
+    const protectedKeys = new Set();
+    const addProtected = (raw) => {
+      const k = String(raw || '').trim().toLowerCase();
+      if (k) protectedKeys.add(k);
+    };
+    addProtected(keepRoute);
+    addProtected(state.route);
+    const activeTargets = Array.isArray(state.layout?.targets) ? state.layout.targets : [];
+    for (const target of activeTargets) addProtected(target?.id);
+    for (const k of bgPaneSyncInFlight) addProtected(k);
+
+    let evicted = 0;
+    for (const [k, ts] of Array.from(bgPaneSyncLastAt.entries())) {
+      if (protectedKeys.has(k)) continue;
+      if (nowMs - Number(ts || 0) > BG_PANE_SYNC_TTL_MS) {
+        bgPaneSyncLastAt.delete(k);
+        bgPaneSyncSeq.delete(k);
+        evicted += 1;
+      }
+    }
+    if (bgPaneSyncLastAt.size > MAX_BG_PANE_SYNC_ENTRIES) {
+      const candidates = [];
+      for (const [k, ts] of bgPaneSyncLastAt.entries()) {
+        if (protectedKeys.has(k)) continue;
+        candidates.push([k, Number(ts || 0)]);
+      }
+      candidates.sort((a, b) => a[1] - b[1]);
+      for (const [k] of candidates) {
+        if (bgPaneSyncLastAt.size <= MAX_BG_PANE_SYNC_ENTRIES) break;
+        bgPaneSyncLastAt.delete(k);
+        bgPaneSyncSeq.delete(k);
+        evicted += 1;
+      }
+    }
+    for (const k of Array.from(bgPaneSyncSeq.keys())) {
+      if (!bgPaneSyncLastAt.has(k) && !protectedKeys.has(k)) {
+        bgPaneSyncSeq.delete(k);
+      }
+    }
+    return { kept: bgPaneSyncLastAt.size, evicted };
+  }
   let lastScopeRenderSig = '';
   const safeDecode = raw => { try { return decodeURIComponent(raw); } catch { return raw; } };
   const sameRouteId = (a, b) => Boolean(a && b && String(a).toLowerCase() === String(b).toLowerCase());
@@ -3937,7 +3983,12 @@
       callsEntries: state.sessionCallsMap ? Array.from(state.sessionCallsMap.entries()) : []
     });
     if (sessionSnapshotCache.size > MAX_SESSION_SNAPSHOT_CACHE_ENTRIES) {
-      sessionSnapshotCache.delete(sessionSnapshotCache.keys().next().value);
+      const evictedKey = sessionSnapshotCache.keys().next().value;
+      sessionSnapshotCache.delete(evictedKey);
+      if (evictedKey && !bgPaneSyncInFlight.has(evictedKey)) {
+        bgPaneSyncLastAt.delete(evictedKey);
+        bgPaneSyncSeq.delete(evictedKey);
+      }
     }
   }
 
@@ -3951,6 +4002,10 @@
       (!snap.accountScope && Boolean(quotaState.accountScopeKey))
     ) {
       sessionSnapshotCache.delete(normKey);
+      if (!bgPaneSyncInFlight.has(normKey)) {
+        bgPaneSyncLastAt.delete(normKey);
+        bgPaneSyncSeq.delete(normKey);
+      }
       return null;
     }
     return snap;
@@ -16643,7 +16698,6 @@
   /**
    * 多会话分屏时按需静默同步非焦点会话的独立数据到 sessionSnapshotCache，带代次防迟到回包串值，不污染当前焦点 state。
    */
-  const bgPaneSyncSeq = new Map();
   function syncBackgroundSplitPaneSessions(layout = (state.layout || parseConversationLayout())) {
     if (state.disposed) return;
     const candidateIds = [];
@@ -16682,7 +16736,11 @@
       const reqSeq = (bgPaneSyncSeq.get(lower) || 0) + 1;
       bgPaneSyncSeq.set(lower, reqSeq);
       bgPaneSyncInFlight.add(lower);
+      bgPaneSyncLastAt.delete(lower);
       bgPaneSyncLastAt.set(lower, now);
+      if (bgPaneSyncLastAt.size > MAX_BG_PANE_SYNC_ENTRIES) {
+        pruneBgPaneSyncMaps(state.route || '', now);
+      }
       void (async () => {
         try {
           const prev = readSessionSnapshotFromCache(paneId)?.patch || {};
@@ -18235,6 +18293,10 @@
           handledDragEvs.add(ev);
         }
         if (dragSession.pointerId != null && ev.pointerId != null && ev.pointerId !== dragSession.pointerId) return;
+        if (typeof ev.buttons === 'number' && ev.buttons === 0) {
+          endDrag(null);
+          return;
+        }
         const vw = (typeof window !== 'undefined' && Number(window.innerWidth) > 0) ? Number(window.innerWidth) : 1280;
         const vh = (typeof window !== 'undefined' && Number(window.innerHeight) > 0) ? Number(window.innerHeight) : 800;
         const dx = Number(ev.clientX || 0) - dragSession.startX;
@@ -18260,6 +18322,8 @@
         }
       };
 
+      const onDragWindowBlur = () => endDrag(null);
+
       const endDrag = (ev) => {
         if (!dragSession) return;
         if (ev && handledDragEvs) {
@@ -18279,9 +18343,11 @@
           window.removeEventListener?.('pointermove', onDragMove, true);
           window.removeEventListener?.('pointerup', endDrag, true);
           window.removeEventListener?.('pointercancel', endDrag, true);
+          window.removeEventListener?.('blur', onDragWindowBlur);
           headerEl.removeEventListener?.('pointermove', onDragMove);
           headerEl.removeEventListener?.('pointerup', endDrag);
           headerEl.removeEventListener?.('pointercancel', endDrag);
+          headerEl.removeEventListener?.('lostpointercapture', endDrag);
         } catch { }
         if (done.moved) {
           persistQuotaFloatingWinGeom({
@@ -18328,9 +18394,11 @@
         window.addEventListener?.('pointermove', onDragMove, true);
         window.addEventListener?.('pointerup', endDrag, true);
         window.addEventListener?.('pointercancel', endDrag, true);
+        window.addEventListener?.('blur', onDragWindowBlur);
         headerEl.addEventListener?.('pointermove', onDragMove);
         headerEl.addEventListener?.('pointerup', endDrag);
         headerEl.addEventListener?.('pointercancel', endDrag);
+        headerEl.addEventListener?.('lostpointercapture', endDrag);
       };
 
       const onHeaderDblClick = (ev) => {
@@ -18376,6 +18444,10 @@
           handledResizeEvs.add(ev);
         }
         if (resizeSession.pointerId != null && ev.pointerId != null && ev.pointerId !== resizeSession.pointerId) return;
+        if (typeof ev.buttons === 'number' && ev.buttons === 0) {
+          endResize(null);
+          return;
+        }
         const vw = (typeof window !== 'undefined' && Number(window.innerWidth) > 0) ? Number(window.innerWidth) : 1280;
         const vh = (typeof window !== 'undefined' && Number(window.innerHeight) > 0) ? Number(window.innerHeight) : 800;
         const maxW = Math.round(Math.max(360, vw - 16));
@@ -18410,6 +18482,8 @@
         }
       };
 
+      const onResizeWindowBlur = () => endResize(null);
+
       const endResize = (ev) => {
         if (!resizeSession) return;
         if (ev && handledResizeEvs) {
@@ -18429,9 +18503,11 @@
           window.removeEventListener?.('pointermove', onResizeMove, true);
           window.removeEventListener?.('pointerup', endResize, true);
           window.removeEventListener?.('pointercancel', endResize, true);
+          window.removeEventListener?.('blur', onResizeWindowBlur);
           resizerEl.removeEventListener?.('pointermove', onResizeMove);
           resizerEl.removeEventListener?.('pointerup', endResize);
           resizerEl.removeEventListener?.('pointercancel', endResize);
+          resizerEl.removeEventListener?.('lostpointercapture', endResize);
         } catch { }
         if (done.resized) {
           persistQuotaFloatingWinGeom({
@@ -18475,9 +18551,11 @@
         window.addEventListener?.('pointermove', onResizeMove, true);
         window.addEventListener?.('pointerup', endResize, true);
         window.addEventListener?.('pointercancel', endResize, true);
+        window.addEventListener?.('blur', onResizeWindowBlur);
         resizerEl.addEventListener?.('pointermove', onResizeMove);
         resizerEl.addEventListener?.('pointerup', endResize);
         resizerEl.addEventListener?.('pointercancel', endResize);
+        resizerEl.addEventListener?.('lostpointercapture', endResize);
       };
 
       resizerEl.addEventListener('pointerdown', onResizerPointerDown);
@@ -52663,15 +52741,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
    * @param {Object} overview
    * @param {string} refreshedEmail
    */
-  function syncActiveQuotaSnapshotFromOverview(overview, refreshedEmail) {
+  function syncActiveQuotaSnapshotFromOverview(overview, refreshedEmail, opts = {}) {
+    if (state.disposed) return false;
+    if (opts && typeof opts.accountEpoch === 'number' && opts.accountEpoch !== quotaAccountEpoch) {
+      return false;
+    }
     const accts = Array.isArray(overview?.accounts) ? overview.accounts : [];
     const activeAcc = accts.find(a => a && a.isActive) || null;
     if (!activeAcc || !activeAcc.quotaSnapshot || !Array.isArray(activeAcc.quotaSnapshot.pools) || !activeAcc.quotaSnapshot.pools.length) {
-      return;
+      return false;
     }
     const normRef = String(refreshedEmail || '').trim().toLowerCase();
     const normAct = String(activeAcc.email || '').trim().toLowerCase();
-    if (normRef && normAct && normRef !== normAct) return;
+    if (normRef && normAct && normRef !== normAct) return false;
+    const hasExplicitGeneration = opts && typeof opts.generation === 'number' && Number.isFinite(opts.generation);
+    const commitGen = hasExplicitGeneration ? opts.generation : ++quotaRequestGeneration;
+    if (commitGen < quotaCommittedGeneration || commitGen < quotaRequestGeneration) {
+      return false;
+    }
+    quotaCommittedGeneration = commitGen;
     if (activeAcc.accountScopeKey && activeAcc.accountScopeKey !== 'anonymous' && !quotaState.accountScopeKey) {
       quotaState.accountScopeKey = activeAcc.accountScopeKey;
     }
@@ -52683,6 +52771,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (typeof renderQuotaBoard === 'function') {
       renderQuotaBoard(Date.now(), { animate: false, forceStatic: true });
     }
+    return true;
   }
 
   /**
@@ -52715,12 +52804,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     try {
       if (resolvedEmail && (hasRefreshToken || !isActive)) {
+        const refreshQuotaEpoch = quotaAccountEpoch;
+        const refreshQuotaGen = isActive ? ++quotaRequestGeneration : null;
         const out = await performAccountAction('refresh_quota', { email: resolvedEmail, force: true });
         if (out && out.ok === true) {
           ok = true;
           feedbackMsg = t('accountsPage.refreshDone');
           if (isActive) {
-            syncActiveQuotaSnapshotFromOverview(out.overview || accountsUiState.overview, resolvedEmail);
+            syncActiveQuotaSnapshotFromOverview(out.overview || accountsUiState.overview, resolvedEmail, {
+              generation: refreshQuotaGen,
+              accountEpoch: refreshQuotaEpoch
+            });
           }
         } else {
           const errStr = String(out?.error || out?.message || '');
@@ -52801,8 +52895,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function openTopLayerDirectApiModal({ mode = 'direct_confirm', onConfirm = null, onImportCurrent = null, onCancel = null } = {}) {
     try {
+      const inheritedPrevFocus = activeDirectApiGuardModalPrevFocus;
+      if (typeof activeDirectApiGuardModalCleanup === 'function') {
+        activeDirectApiGuardModalCleanup({ restoreFocus: false });
+      }
       const existing = document.getElementById('ag-direct-api-guard-modal');
       if (existing) existing.remove();
+      const previouslyFocusedEl = (inheritedPrevFocus && inheritedPrevFocus.isConnected !== false)
+        ? inheritedPrevFocus
+        : (document.activeElement && document.activeElement !== document.body && document.activeElement !== document.documentElement
+          ? document.activeElement
+          : null);
+      activeDirectApiGuardModalPrevFocus = previouslyFocusedEl;
+
+      const styleId = 'ag-direct-api-guard-modal-styles';
+      if (!document.getElementById(styleId)) {
+        const styleEl = document.createElement('style');
+        styleEl.id = styleId;
+        styleEl.textContent = `
+#ag-direct-api-guard-modal .ag-direct-api-modal-btn:hover { filter: brightness(1.08); }
+#ag-direct-api-guard-modal[data-ag-modal-theme="light"] .ag-direct-api-modal-btn:hover { filter: brightness(0.95); }
+#ag-direct-api-guard-modal .ag-direct-api-modal-btn:active { transform: scale(0.97); }
+#ag-direct-api-guard-modal .ag-direct-api-modal-btn:focus-visible { outline: 2px solid var(--ag-host-accent, #3274f6); outline-offset: 2px; }
+`;
+        (document.head || document.documentElement)?.appendChild?.(styleEl);
+      }
+
       const detectLightThemeForModal = () => {
         try {
           if (typeof isLightWorkspaceThemeNow === 'function' && isLightWorkspaceThemeNow()) return true;
@@ -52866,9 +52984,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       bodyEl.style.cssText = `margin:0;font-size:12.5px;line-height:1.6;color:${bodyColor};`;
       const actions = document.createElement('div');
       actions.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px;';
-      const mkBtn = (label, variant, handler) => {
+      const mkBtn = (label, variant, handler, opts = {}) => {
         const b = document.createElement('button');
         b.type = 'button';
+        b.className = 'ag-direct-api-modal-btn';
+        b.setAttribute('data-ag-modal-btn-variant', variant);
         b.textContent = label;
         const bg = variant === 'primary'
           ? 'var(--ag-host-accent,#3274f6)'
@@ -52887,57 +53007,106 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             : (isLight ? '1px solid rgba(15, 23, 42, 0.12)' : '1px solid rgba(255, 255, 255, 0.14)'));
         b.style.cssText = `height:32px;padding:0 13px;border-radius:8px;border:${bd};background:${bg};color:${fg};font-size:12px;font-weight:400;cursor:pointer;-webkit-app-region:no-drag;transition:transform 90ms ease,filter 120ms ease;`;
         b.addEventListener('click', () => {
-          cleanup();
+          cleanup({ restoreFocus: opts.restoreFocusOnClick !== false });
           try { handler?.(); } catch { }
         });
         return b;
       };
+      const getModalFocusableButtons = () => Array.from(card.querySelectorAll?.('button:not([disabled])') || []);
+      const focusElementSafely = (targetEl) => {
+        if (!targetEl || targetEl.isConnected === false || typeof targetEl.focus !== 'function') return;
+        try {
+          targetEl.focus({ preventScroll: true });
+        } catch {
+          try { targetEl.focus(); } catch { }
+        }
+      };
+      let cleanedUp = false;
       const onKey = (ev) => {
+        if (!ev) return;
         if (ev.key === 'Escape') {
           ev.preventDefault?.();
           ev.stopPropagation?.();
-          cleanup();
+          cleanup({ restoreFocus: true });
           try { onCancel?.(); } catch { }
+          return;
+        }
+        if (ev.key === 'Tab') {
+          const focusables = getModalFocusableButtons();
+          if (focusables.length === 0) {
+            ev.preventDefault?.();
+            return;
+          }
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          const curIdx = focusables.indexOf(document.activeElement);
+          const nextIdx = ev.shiftKey
+            ? (curIdx <= 0 ? focusables.length - 1 : curIdx - 1)
+            : (curIdx < 0 || curIdx >= focusables.length - 1 ? 0 : curIdx + 1);
+          focusElementSafely(focusables[nextIdx]);
         }
       };
-      const cleanup = () => {
+      const cleanup = ({ restoreFocus = true } = {}) => {
+        if (cleanedUp) return;
+        cleanedUp = true;
         try { document.removeEventListener('keydown', onKey, true); } catch { }
+        if (activeDirectApiGuardModalCleanup === cleanup) {
+          activeDirectApiGuardModalCleanup = null;
+        }
+        if (restoreFocus && activeDirectApiGuardModalPrevFocus === previouslyFocusedEl) {
+          activeDirectApiGuardModalPrevFocus = null;
+        }
         try { backdrop.remove(); } catch { }
+        if (restoreFocus) {
+          focusElementSafely(previouslyFocusedEl);
+        }
       };
+      activeDirectApiGuardModalCleanup = cleanup;
       backdrop.addEventListener('click', (ev) => {
         if (ev.target === backdrop) {
-          cleanup();
+          cleanup({ restoreFocus: true });
           try { onCancel?.(); } catch { }
         }
       });
       document.addEventListener('keydown', onKey, true);
 
+      let initialFocusBtn = null;
       if (mode === 'add_account_blocked') {
         titleEl.textContent = t('accounts.addBlockedTitle');
         bodyEl.textContent = t('accounts.addBlockedBody');
-        actions.appendChild(mkBtn(t('accounts.addBlockedCancelBtn'), 'neutral', onCancel));
-        actions.appendChild(mkBtn(t('accounts.addBlockedEnableBtn'), 'neutral', () => {
+        const cancelBtn = mkBtn(t('accounts.addBlockedCancelBtn'), 'neutral', onCancel);
+        const enableBtn = mkBtn(t('accounts.addBlockedEnableBtn'), 'neutral', () => {
           openTopLayerDirectApiModal({ mode: 'direct_confirm', onConfirm, onCancel });
-        }));
-        actions.appendChild(mkBtn(t('accounts.addBlockedImportBtn'), 'primary', onImportCurrent));
+        }, { restoreFocusOnClick: false });
+        const importBtn = mkBtn(t('accounts.addBlockedImportBtn'), 'primary', onImportCurrent);
+        actions.appendChild(cancelBtn);
+        actions.appendChild(enableBtn);
+        actions.appendChild(importBtn);
+        initialFocusBtn = importBtn;
       } else {
         titleEl.textContent = t('ns.directBackupQuota.confirmTitle');
         bodyEl.textContent = mode === 'next_prompt_confirm'
           ? t('ns.directBackupQuota.confirmNextPromptBody')
           : t('ns.directBackupQuota.confirmBody');
-        actions.appendChild(mkBtn(t('ns.directBackupQuota.confirmCancel'), 'neutral', onCancel));
-        actions.appendChild(mkBtn(t('ns.directBackupQuota.confirmOk'), 'danger', onConfirm));
+        const cancelBtn = mkBtn(t('ns.directBackupQuota.confirmCancel'), 'neutral', onCancel);
+        const confirmBtn = mkBtn(t('ns.directBackupQuota.confirmOk'), 'danger', onConfirm);
+        actions.appendChild(cancelBtn);
+        actions.appendChild(confirmBtn);
+        initialFocusBtn = cancelBtn;
       }
       card.appendChild(headerRow);
       card.appendChild(bodyEl);
       card.appendChild(actions);
       backdrop.appendChild(card);
       (document.body || document.documentElement).appendChild(backdrop);
+      focusElementSafely(initialFocusBtn);
       return backdrop;
     } catch {
       return null;
     }
   }
+  let activeDirectApiGuardModalCleanup = null;
+  let activeDirectApiGuardModalPrevFocus = null;
 
   async function triggerOAuthAddAccount(opts = {}) {
     const showDirectSaveError = (persistRes, retryFn) => {
@@ -55194,6 +55363,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try {
             cleared += sessionSnapshotCache?.size || 0;
             sessionSnapshotCache?.clear?.();
+            for (const k of Array.from(bgPaneSyncLastAt.keys())) {
+              if (!bgPaneSyncInFlight.has(k)) {
+                bgPaneSyncLastAt.delete(k);
+                bgPaneSyncSeq.delete(k);
+              }
+            }
             if (typeof localStorage !== 'undefined' && typeof localStorage.length === 'number') {
               const rmKeys = [];
               for (let i = 0; i < localStorage.length; i++) {
@@ -65941,6 +66116,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         let dragStartScroll = 0;
         let dragActive = false;
         let dragMoved = false;
+        let dragPointerId = null;
+        let dragDownTabBtn = null;
+        const onTablistDragBlur = () => endDrag(null);
+        const endDrag = (ev) => {
+          if (!dragActive) return;
+          if (ev && dragPointerId != null && ev.pointerId != null && ev.pointerId !== dragPointerId) return;
+          const capturedId = dragPointerId;
+          dragActive = false;
+          dragPointerId = null;
+          try {
+            if (capturedId != null) tablist.releasePointerCapture?.(capturedId);
+          } catch { }
+          try {
+            window.removeEventListener?.('blur', onTablistDragBlur);
+          } catch { }
+        };
         tablist.addEventListener('pointerdown', (ev) => {
           if (tablist.getAttribute('data-om-overflow') !== 'true' || ev.button !== 0) {
             if (tablist.getAttribute('data-om-overflow') !== 'true' && tablist.scrollLeft !== 0) {
@@ -65952,11 +66143,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (maxScroll <= 2) return;
           dragActive = true;
           dragMoved = false;
+          dragPointerId = ev.pointerId ?? null;
+          const hitTab = ev?.target?.closest?.(OM_OWNED_TAB_SELECTOR) || null;
+          dragDownTabBtn = (hitTab && hitTab.parentElement === tablist) ? hitTab : null;
           dragStartX = Number(ev.clientX || 0);
           dragStartScroll = Number(tablist.scrollLeft || 0);
+          try {
+            if (dragPointerId != null) tablist.setPointerCapture?.(dragPointerId);
+          } catch { }
+          window.addEventListener?.('blur', onTablistDragBlur);
         });
         tablist.addEventListener('pointermove', (ev) => {
-          if (!dragActive || tablist.getAttribute('data-om-overflow') !== 'true') return;
+          if (!dragActive) return;
+          if (dragPointerId != null && ev?.pointerId != null && ev.pointerId !== dragPointerId) return;
+          if (typeof ev?.buttons === 'number' && ev.buttons === 0) {
+            endDrag(null);
+            return;
+          }
+          if (tablist.getAttribute('data-om-overflow') !== 'true') {
+            endDrag(null);
+            return;
+          }
           const dx = Number(ev.clientX || 0) - dragStartX;
           if (Math.abs(dx) >= 5) dragMoved = true;
           if (dragMoved) {
@@ -65964,14 +66171,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             tablist.scrollLeft = Math.max(0, Math.min(maxScroll, dragStartScroll - dx));
           }
         });
-        const endDrag = () => { dragActive = false; };
         tablist.addEventListener('pointerup', endDrag);
         tablist.addEventListener('pointercancel', endDrag);
+        tablist.addEventListener('lostpointercapture', endDrag);
+        activeDisposers.add(() => endDrag(null));
         tablist.addEventListener('click', (ev) => {
           if (dragMoved) {
             dragMoved = false;
+            dragDownTabBtn = null;
             ev.preventDefault?.();
             ev.stopPropagation?.();
+            return;
+          }
+          const capturedTabBtn = dragDownTabBtn;
+          dragDownTabBtn = null;
+          if (capturedTabBtn && ev?.target === tablist) {
+            const tabKey = capturedTabBtn.getAttribute?.('data-om-tab');
+            if (tabKey) {
+              ev.stopPropagation?.();
+              switchSessionViewTab(tabKey);
+            }
             return;
           }
           const hitOwnedTab = ev?.target?.closest?.(OM_OWNED_TAB_SELECTOR);
@@ -69003,7 +69222,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (typeof _heatThumbGeomCache !== 'undefined' && _heatThumbGeomCache && _heatThumbGeomCache.size > 48) {
       _heatThumbGeomCache.clear();
     }
-    return { kept: _memoCompositionLru.size, evicted };
+    const bgPaneStats = pruneBgPaneSyncMaps(keepRoute);
+    return {
+      kept: _memoCompositionLru.size,
+      evicted,
+      bgPaneKept: bgPaneStats.kept,
+      bgPaneEvicted: bgPaneStats.evicted
+    };
   }
 
   function computeMemoizedSessionBreakdown(effSession, actualTokens, budgetTokens, extraOpts = null) {
@@ -72979,6 +73204,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (opts.clearAccountScope !== false) {
       quotaAccountEpoch += 1;
       sessionSnapshotCache.clear();
+      for (const k of Array.from(bgPaneSyncLastAt.keys())) {
+        if (!bgPaneSyncInFlight.has(k)) {
+          bgPaneSyncLastAt.delete(k);
+          bgPaneSyncSeq.delete(k);
+        }
+      }
       quotaState.accountScopeKey = null;
       quotaCalibrationScope = null;
       quotaCalibrationMap = {};
@@ -76178,7 +76409,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (state.disposed) return null;
 
       // 竞态防倒灌：切号前旧请求、被更新 generation 抢先提交的旧后台响应、或已取消请求，均不得覆盖新状态
-      if (wasAborted || myAccountEpoch !== quotaAccountEpoch || myGen < quotaCommittedGeneration || payload?.staleDiscarded) {
+      if (wasAborted || myAccountEpoch !== quotaAccountEpoch || myGen < quotaCommittedGeneration || myGen < quotaRequestGeneration || payload?.staleDiscarded) {
         if (quotaInFlightEntry === entry) {
           quotaState.busy = false;
           setQuotaBadgeSyncingAttr(false);
@@ -76219,7 +76450,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
       const commitResolvedPayload = () => {
         if (state.disposed) return quotaState.snapshot;
-        if (myAccountEpoch !== quotaAccountEpoch || myGen < quotaCommittedGeneration) {
+        if (myAccountEpoch !== quotaAccountEpoch || myGen < quotaCommittedGeneration || myGen < quotaRequestGeneration) {
           return quotaState.snapshot;
         }
         const commitNowMs = Date.now();
@@ -78332,11 +78563,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const postSwitchActiveAcc = Array.isArray(postSwitchOverview?.accounts)
           ? postSwitchOverview.accounts.find(a => a && a.isActive)
           : null;
+        const postSwitchEpoch = quotaAccountEpoch;
         void syncQuotaFromHost(false, { manual: false, source: 'post_switch_sync', allowEmptyCacheOnAccountSwitch: true })
           .then((syncedSnap) => {
             if (state.disposed) return;
             if (!syncedSnap && !quotaState.snapshot && postSwitchActiveAcc?.email && postSwitchActiveAcc?.quotaSnapshot && typeof syncActiveQuotaSnapshotFromOverview === 'function') {
-              syncActiveQuotaSnapshotFromOverview(postSwitchOverview, postSwitchActiveAcc.email);
+              syncActiveQuotaSnapshotFromOverview(postSwitchOverview, postSwitchActiveAcc.email, { accountEpoch: postSwitchEpoch });
             }
           })
           .catch(() => { });
@@ -79984,6 +80216,23 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     switchTokenViewForTest: (v) => switchTokenView(v),
     compactIdleSessionCachesForTest: (keepRoute = '') => compactIdleSessionCaches(keepRoute),
     getCompositionCacheStatsForTest: () => ({ size: _memoCompositionLru.size, max: MAX_MEMO_COMPOSITION_LRU }),
+    getBgPaneSyncStatsForTest: () => ({ size: bgPaneSyncLastAt.size, seqSize: bgPaneSyncSeq.size, max: MAX_BG_PANE_SYNC_ENTRIES, keys: Array.from(bgPaneSyncLastAt.keys()) }),
+    seedBgPaneSyncLastAtForTest: (entries = []) => {
+      for (const item of Array.isArray(entries) ? entries : []) {
+        const k = String(item?.id || '').trim().toLowerCase();
+        if (!k) continue;
+        bgPaneSyncLastAt.set(k, Number.isFinite(Number(item?.ts)) ? Number(item.ts) : Date.now());
+        if (Number.isFinite(Number(item?.seq))) bgPaneSyncSeq.set(k, Number(item.seq));
+      }
+      return { size: bgPaneSyncLastAt.size, seqSize: bgPaneSyncSeq.size };
+    },
+    getQuotaGenerationStateForTest: () => ({
+      requestGeneration: quotaRequestGeneration,
+      committedGeneration: quotaCommittedGeneration,
+      accountEpoch: quotaAccountEpoch,
+      snapshot: quotaState.snapshot
+    }),
+    openTopLayerDirectApiModalForTest: (opts = {}) => openTopLayerDirectApiModal(opts),
     toggle: (open) => toggle(open),
     setComposerStateForTest: (customState = {}) => {
       if ('route' in customState) state.route = customState.route;
@@ -80980,6 +81229,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       bgPaneSyncLastAt.clear();
       bgPaneSyncInFlight.clear();
       bgPaneSyncSeq.clear();
+      if (typeof activeDirectApiGuardModalCleanup === 'function') {
+        activeDirectApiGuardModalCleanup({ restoreFocus: false });
+      }
       removeAllPaneCloneStatusBars();
       try { document.getElementById('ag-pbar-ghost-portal')?.remove?.(); } catch { }
       state.lastRequestedModelByCascade?.clear?.();
