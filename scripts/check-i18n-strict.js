@@ -29,6 +29,7 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/aux-file-tabs.js': ['AUX_FILE_TABS_I18N'],
   'src/renderer/composer-drafts.js': ['COMPOSER_DRAFTS_I18N'],
   'src/renderer/sidebar-status.js': ['SIDEBAR_STATUS_I18N'],
+  'src/renderer/sidebar-recent.js': ['SIDEBAR_RECENT_I18N'],
   'src/renderer/code-block-collapse.js': ['CODE_COLLAPSE_I18N'],
   'src/renderer/compact-right-pane.js': ['COMPACT_I18N'],
   'src/renderer/main.js': ['SESSION_FOUR_VIEWS_I18N', 'COUNTRY_OPTIONS', 'CURRENCY_OPTIONS', 'SWARM_NATIVE_ZH'],
@@ -216,8 +217,13 @@ const HARDCODED_ZH_ALLOWLIST = [
   },
   {
     file: 'src/renderer/sidebar-status.js',
-    pattern: /\/归档\|歸檔\|archive/,
-    reason: '宿主侧栏右键菜单归档/删除项识别正则'
+    pattern: /\/归档\|歸檔\|archive|RELATIVE_TIME_NOW_RE|RELATIVE_TIME_UNIT_RE|u === '(?:秒|分|分钟|分鐘|小时|小時|天|周|週|月|年)'/,
+    reason: '宿主侧栏右键菜单归档/删除项与行内相对时间解析的多语种 DOM 识别正则'
+  },
+  {
+    file: 'src/renderer/sidebar-recent.js',
+    pattern: /NATIVE_CUSTOMIZER_|SINGLE_ROW_KEBAB_RE|SINGLE_ROW_DELETE_RE|DOC_ARCHIVE_ACTION_RE|PINNED_GROUP_LABEL_RE/,
+    reason: '识别宿主原生侧边栏自定义菜单、排除单行 kebab 菜单、识别置顶分组占位名及归档/删除动作监听的多语种 DOM 探测正则'
   },
   {
     file: 'src/renderer/plan-page-redesign.js',

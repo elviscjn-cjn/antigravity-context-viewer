@@ -106,6 +106,7 @@ const TEST_FILES = [
   'tests/meter-session-export.test.js',
   'tests/meter-file-reveal-and-context-menu.test.js',
   'tests/meter-sidebar-status.test.js',
+  'tests/meter-sidebar-recent.test.js',
   'tests/meter-round3-e-accounts-plugins.test.js',
   'tests/meter-appearance-settings-browser.test.js',
   'tests/meter-v102-mac-acceptance-fixes.test.js',

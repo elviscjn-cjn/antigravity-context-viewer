@@ -8,6 +8,8 @@
   const QUICK_PIN_SIG_ATTR = 'data-ag-quick-pin-sig';
   const QUICK_PIN_SIG_DATA_KEY = 'agQuickPinSig';
   const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
+  const RECENT_ROW_SELECTOR = '[data-ag-recent-row="true"]';
+  const ANY_ROW_SELECTOR = `${ROW_SELECTOR}, ${RECENT_ROW_SELECTOR}`;
   const ARCHIVE_BTN_SELECTOR = 'button[data-testid="conversation-archive-button"]';
   const KEBAB_BTN_SELECTOR = 'button[data-testid="conversation-kebab"]';
   const PIN_MENU_ITEM_TESTID = 'conversation-pin-menu-item';
@@ -205,7 +207,9 @@
         padding-left: 0 !important;
       }
       ${ROW_SELECTOR}[data-pinned="true"]:hover button[${QUICK_PIN_ATTR}="true"],
-      ${ROW_SELECTOR}[data-pinned="true"]:focus-within button[${QUICK_PIN_ATTR}="true"] {
+      ${ROW_SELECTOR}[data-pinned="true"]:focus-within button[${QUICK_PIN_ATTR}="true"],
+      ${RECENT_ROW_SELECTOR}:hover button[${QUICK_PIN_ATTR}="true"],
+      ${RECENT_ROW_SELECTOR}:focus-within button[${QUICK_PIN_ATTR}="true"] {
         opacity: 1;
       }
     `;
@@ -257,6 +261,36 @@
 
   function invokeNativePinAction(row, doc, fallbackOptions = null) {
     if (!row) return { ok: false, method: 'none' };
+    // 最近会话行通过 cascadeId 委托给同 ID 的原生侧栏会话行触发原生置顶
+    if (row.getAttribute?.('data-ag-recent-row') === 'true') {
+      const cid = String(row.getAttribute?.('data-cascade-id') || '').trim();
+      if (cid && doc && typeof doc.querySelectorAll === 'function') {
+        const lowerCid = cid.toLowerCase();
+        const nativeRows = Array.from(doc.querySelectorAll(ROW_SELECTOR) || []);
+        const targetNative = nativeRows.find((r) => String(r.getAttribute?.('data-cascade-id') || '').trim().toLowerCase() === lowerCid);
+        if (targetNative) {
+          const delegated = invokeNativePinAction(targetNative, doc, fallbackOptions);
+          if (delegated && delegated.ok) {
+            const updatedNativePinned = targetNative.getAttribute?.('data-pinned');
+            if (updatedNativePinned === 'true' || updatedNativePinned === 'false') {
+              row.setAttribute?.('data-pinned', updatedNativePinned);
+            }
+            return { ...delegated, delegatedFromRecent: true };
+          }
+        }
+      }
+      if (cid && typeof fallbackOptions?.onFallbackTogglePinById === 'function') {
+        const nextPinned = !isRowPinned(row);
+        try {
+          const fbRes = fallbackOptions.onFallbackTogglePinById(cid, nextPinned);
+          if (fbRes !== false) {
+            row.setAttribute?.('data-pinned', nextPinned ? 'true' : 'false');
+            return { ok: true, method: 'fallback-by-id', delegatedFromRecent: true };
+          }
+        } catch { }
+      }
+      return { ok: false, method: 'unavailable' };
+    }
     const nativePinBtn = typeof row.querySelector === 'function'
       ? row.querySelector(`button[data-testid="conversation-pin-button"]:not([${QUICK_PIN_ATTR}="true"])`)
       : null;
@@ -547,7 +581,7 @@
         ev.stopPropagation?.();
         ev.stopImmediatePropagation?.();
       }
-      const row = (typeof btn?.closest === 'function' ? btn.closest(ROW_SELECTOR) : null) || fallbackRow;
+      const row = (typeof btn?.closest === 'function' ? btn.closest(ANY_ROW_SELECTOR) : null) || fallbackRow;
       if (!row) return;
       const now = Date.now();
       const toggleKey = `${row.getAttribute?.('data-cascade-id') || ''}:${isRowPinned(row) ? '1' : '0'}`;
@@ -568,15 +602,20 @@
         ? invokeNativePinAction(row, doc, {
             setTimer,
             clearTimer,
+            onFallbackTogglePinById: options.onFallbackTogglePinById,
             onTimerChange: (timerId) => {
               kebabFallbackTimer = timerId;
             }
           })
-        : invokePinImpl(row, doc);
+        : invokePinImpl(row, doc, options);
       if (res && typeof res.cancel === 'function') {
         cancelPendingKebabFallback = res.cancel;
       }
       if (res && res.ok) {
+        if (res.delegatedFromRecent) {
+          clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+          syncPinButtonState(btn, row);
+        }
         if (toggleSyncTimer !== null) {
           try { clearTimer(toggleSyncTimer); } catch { }
           toggleSyncTimer = null;
@@ -713,6 +752,16 @@
       } catch { }
     }
 
+    function syncRecentRowsOnly() {
+      if (disposed || !doc || typeof doc.querySelectorAll !== 'function') return 0;
+      const recentRows = Array.from(doc.querySelectorAll(RECENT_ROW_SELECTOR) || []);
+      let mounted = 0;
+      for (const row of recentRows) {
+        if (ensurePinButtonForRow(row)) mounted += 1;
+      }
+      return mounted;
+    }
+
     function syncAllRows() {
       if (disposed || !doc || typeof doc.querySelectorAll !== 'function') return 0;
       perfStats.fullSyncCount += 1;
@@ -721,6 +770,7 @@
       for (const row of rows) {
         if (ensurePinButtonForRow(row)) mounted += 1;
       }
+      syncRecentRowsOnly();
       notifyMutationListeners(rows, { incremental: false, changedRows: rows });
       return mounted;
     }
@@ -865,7 +915,8 @@
       if (!node || typeof node.getAttribute !== 'function') return false;
       return node.getAttribute(QUICK_PIN_ATTR) === 'true'
         || Boolean(node.getAttribute('data-ag-sidebar-status'))
-        || Boolean(node.getAttribute('data-ag-sidebar-filter'));
+        || Boolean(node.getAttribute('data-ag-sidebar-filter'))
+        || Boolean(node.getAttribute('data-ag-sidebar-recent'));
     }
 
     function collectMutationRows(m) {
@@ -957,6 +1008,12 @@
       tryHealStuckShortcutBadges(false);
     }
 
+    function onRecentRenderedForQuickPin() {
+      if (!disposed && started && !isPageHidden()) {
+        syncRecentRowsOnly();
+      }
+    }
+
     function start() {
       if (started || !doc) return;
       disposed = false;
@@ -971,6 +1028,7 @@
       try { win?.addEventListener?.('blur', onWindowBlurForShortcutHeal); } catch { }
       try { win?.addEventListener?.('focus', onWindowFocusForShortcutHeal); } catch { }
       try { win?.addEventListener?.('keyup', onModifierKeyUpForShortcutHeal); } catch { }
+      try { win?.addEventListener?.('ag-sidebar-recent-rendered', onRecentRenderedForQuickPin); } catch { }
 
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc.body) {
@@ -997,7 +1055,7 @@
             const m = mutations[i];
             if (m.type === 'attributes' && m.attributeName === 'data-pinned') {
               const row = m.target;
-              if (row && row.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
+              if (row && (row.getAttribute?.('data-testid') === 'conversation-row-sidebar' || row.getAttribute?.('data-ag-recent-row') === 'true')) {
                 clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
                 ensurePinButtonForRow(row);
               }
@@ -1046,6 +1104,7 @@
       try { win?.removeEventListener?.('blur', onWindowBlurForShortcutHeal); } catch { }
       try { win?.removeEventListener?.('focus', onWindowFocusForShortcutHeal); } catch { }
       try { win?.removeEventListener?.('keyup', onModifierKeyUpForShortcutHeal); } catch { }
+      try { win?.removeEventListener?.('ag-sidebar-recent-rendered', onRecentRenderedForQuickPin); } catch { }
       try { observer?.disconnect?.(); } catch { }
       observer = null;
       cachedConvView = null;

@@ -556,6 +556,56 @@
       return saved === 'true';
     } catch { return false; }
   })();
+  const normalizeSidebarRecentLimitLocal = (raw) => {
+    if (raw === null || raw === undefined || raw === '') return 5;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return 5;
+    return Math.max(1, Math.min(30, Math.round(n)));
+  };
+  const normalizeSidebarRecentSortByLocal = (raw) => {
+    const s = String(raw || '').trim().toLowerCase();
+    return (s === 'created_at' || s === 'status_priority') ? s : 'last_active';
+  };
+  const normalizeSidebarRecentScopeLocal = (raw) => {
+    const s = String(raw || '').trim().toLowerCase();
+    return s === 'current_project' ? 'current_project' : 'all';
+  };
+  let sidebarRecentEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_recent_enabled') : null;
+      return saved === 'true';
+    } catch { return false; }
+  })();
+  let sidebarRecentLimit = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_recent_limit') : null;
+      return normalizeSidebarRecentLimitLocal(saved);
+    } catch { return 5; }
+  })();
+  let sidebarRecentSortBy = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_recent_sort_by') : null;
+      return normalizeSidebarRecentSortByLocal(saved);
+    } catch { return 'last_active'; }
+  })();
+  let sidebarRecentScope = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_recent_scope') : null;
+      return normalizeSidebarRecentScopeLocal(saved);
+    } catch { return 'all'; }
+  })();
+  let sidebarRecentSyncFilterLimit = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_recent_sync_filter_limit') : null;
+      return saved === 'true';
+    } catch { return false; }
+  })();
+  let sidebarRecentCollapsed = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_recent_collapsed') : null;
+      return saved === 'true';
+    } catch { return false; }
+  })();
   let inlineMediaMode = 'collapsed';
   let savingInlineMediaMode = false;
   let fileLightboxEnabled = (() => {
@@ -2352,6 +2402,9 @@
       if (typeof sidebarStatusCtrl !== 'undefined' && sidebarStatusCtrl) {
         sidebarStatusCtrl.refresh();
       }
+      if (typeof sidebarRecentCtrl !== 'undefined' && sidebarRecentCtrl) {
+        sidebarRecentCtrl.refresh();
+      }
     } catch { }
     try {
       if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
@@ -2497,6 +2550,9 @@
     try {
       if (typeof sidebarStatusCtrl !== 'undefined' && sidebarStatusCtrl) {
         sidebarStatusCtrl.refresh();
+      }
+      if (typeof sidebarRecentCtrl !== 'undefined' && sidebarRecentCtrl) {
+        sidebarRecentCtrl.refresh();
       }
     } catch { }
     try {
@@ -40614,6 +40670,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { sidebarAccountCtrl?.render?.(true); } catch { }
     if (isSyncSandbox) {
       try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
+      try { sidebarRecentCtrl?.setLang?.(nextLang); } catch { }
       try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
       try { insightsHostCtrl?.syncMount?.(nextLang); } catch { }
       if (profileHomeVisible) {
@@ -40799,6 +40856,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           } catch { }
         }
         try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
+        try { sidebarRecentCtrl?.setLang?.(nextLang); } catch { }
         try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
         try { workStepsTranslatorCtrl?.notifyLanguageChange?.(nextLang); } catch { }
         try { syncTopbarWorkspaceControls(); } catch { }
@@ -41002,6 +41060,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     currentPanelLanguage = normalizePanelLanguage(lang);
     try { sidebarQuickPinCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { sidebarStatusCtrl?.setLang?.(currentPanelLanguage); } catch { }
+    try { sidebarRecentCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { sessionExportCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { contextMenuHubCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { composerDraftsCtrl?.setLang?.(currentPanelLanguage); } catch { }
@@ -45442,6 +45501,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { if (miniCardDaily && !miniCardDaily.hidden) fillDailyUsageCard(); } catch { }
     }
     try { sidebarStatusCtrl?.refresh?.(); } catch { }
+    try { sidebarRecentCtrl?.refresh?.(); } catch { }
     syncTokenAccountFilterOptions(payload);
 
     const isScopedAccountFilter = activeTokenAccountFilter !== 'all';
@@ -46724,6 +46784,36 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           sidebarStatusRememberFilter = savedSbRemember === true;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_status_remember_filter', sidebarStatusRememberFilter ? 'true' : 'false'); } catch { }
         }
+        const savedSbRecentEn = settingsRes.sidebarRecentEnabled ?? settingsRes.uiPreferences?.sidebarRecentEnabled;
+        if (savedSbRecentEn !== undefined) {
+          sidebarRecentEnabled = savedSbRecentEn === true;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_enabled', sidebarRecentEnabled ? 'true' : 'false'); } catch { }
+        }
+        const savedSbRecentLim = settingsRes.sidebarRecentLimit ?? settingsRes.uiPreferences?.sidebarRecentLimit;
+        if (savedSbRecentLim !== undefined) {
+          sidebarRecentLimit = normalizeSidebarRecentLimitLocal(savedSbRecentLim);
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_limit', String(sidebarRecentLimit)); } catch { }
+        }
+        const savedSbRecentSort = settingsRes.sidebarRecentSortBy ?? settingsRes.uiPreferences?.sidebarRecentSortBy;
+        if (savedSbRecentSort !== undefined) {
+          sidebarRecentSortBy = normalizeSidebarRecentSortByLocal(savedSbRecentSort);
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_sort_by', sidebarRecentSortBy); } catch { }
+        }
+        const savedSbRecentScope = settingsRes.sidebarRecentScope ?? settingsRes.uiPreferences?.sidebarRecentScope;
+        if (savedSbRecentScope !== undefined) {
+          sidebarRecentScope = normalizeSidebarRecentScopeLocal(savedSbRecentScope);
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_scope', sidebarRecentScope); } catch { }
+        }
+        const savedSbRecentSyncFlt = settingsRes.sidebarRecentSyncFilterLimit ?? settingsRes.uiPreferences?.sidebarRecentSyncFilterLimit;
+        if (savedSbRecentSyncFlt !== undefined) {
+          sidebarRecentSyncFilterLimit = savedSbRecentSyncFlt === true;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_sync_filter_limit', sidebarRecentSyncFilterLimit ? 'true' : 'false'); } catch { }
+        }
+        const savedSbRecentCol = settingsRes.sidebarRecentCollapsed ?? settingsRes.uiPreferences?.sidebarRecentCollapsed;
+        if (savedSbRecentCol !== undefined) {
+          sidebarRecentCollapsed = savedSbRecentCol === true;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_collapsed', sidebarRecentCollapsed ? 'true' : 'false'); } catch { }
+        }
         const diskMigrationPatch = {};
         if (!autoSessionStatusUserMutated) {
           if (settingsRes.autoSessionStatusEnabledExplicit === true || typeof settingsRes.uiPreferences?.autoSessionStatusEnabled === 'boolean') {
@@ -46915,7 +47005,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             iconEnabled: sidebarStatusIconEnabled,
             reserveEmptySpace: sidebarStatusReserveSpace,
             filterBarEnabled: sidebarStatusFilterBarEnabled,
-            rememberFilter: sidebarStatusRememberFilter
+            rememberFilter: sidebarStatusRememberFilter,
+            recentEnabled: sidebarRecentEnabled,
+            recentLimit: sidebarRecentLimit,
+            recentSyncFilterLimit: sidebarRecentSyncFilterLimit,
+            recentSortBy: sidebarRecentSortBy
+          });
+          sidebarRecentCtrl?.setConfig?.({
+            enabled: sidebarRecentEnabled,
+            limit: sidebarRecentLimit,
+            sortBy: sidebarRecentSortBy,
+            scope: sidebarRecentScope,
+            syncFilterLimit: sidebarRecentSyncFilterLimit,
+            collapsed: sidebarRecentCollapsed,
+            statusIconEnabled: sidebarStatusIconEnabled,
+            statusReserveSpace: sidebarStatusReserveSpace
           });
           if (!sidebarStatusFilterUserMutated && sidebarStatusRememberFilter && persistedSidebarStatusFilter.length > 0) {
             sidebarStatusCtrl?.setSelectedStatuses?.(persistedSidebarStatusFilter, { persist: false });
@@ -48797,6 +48901,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_CONTEXT_MENU_HUB_MODULE */
   /* @INSERT_MEDIA_LIGHTBOX_MODULE */
   /* @INSERT_SIDEBAR_STATUS_MODULE */
+  /* @INSERT_SIDEBAR_RECENT_MODULE */
   /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */
   /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */
   const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
@@ -48823,10 +48928,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   const SIDEBAR_STATUS_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSidebarStatus)
     || (typeof window !== 'undefined' && window.AGSidebarStatus)
     || null;
+  const SIDEBAR_RECENT_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSidebarRecent)
+    || (typeof window !== 'undefined' && window.AGSidebarRecent)
+    || null;
   let sidebarQuickPinCtrl = null;
   let sessionExportCtrl = null;
   let contextMenuHubCtrl = null;
   let sidebarStatusCtrl = null;
+  let sidebarRecentCtrl = null;
   let codeBlockCollapseCtrl = null;
   let composerDraftsCtrl = null;
   let composerDraftPolicy = COMPOSER_DRAFTS_MOD?.normalizeDraftPolicy?.() || {};
@@ -49155,7 +49264,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
       lang: currentPanelLanguage || 'zh-CN',
-      getT: () => (typeof t === 'function' ? t : null)
+      getT: () => (typeof t === 'function' ? t : null),
+      onFallbackTogglePinById: (cascadeId, nextPinned) => {
+        const cid = String(cascadeId || '').trim();
+        if (!cid) return false;
+        try {
+          const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+          if (typeof api?.sessionBatchAction === 'function') {
+            void Promise.resolve(api.sessionBatchAction({
+              action: 'set_pinned',
+              sessionIds: [cid],
+              pinned: Boolean(nextPinned)
+            })).then(() => {
+              try { sidebarRecentCtrl?.refresh?.(); } catch { }
+            }).catch(() => { });
+            return true;
+          }
+        } catch { }
+        return false;
+      }
     });
     try { sidebarQuickPinCtrl.start(); } catch { }
     return sidebarQuickPinCtrl;
@@ -49921,6 +50048,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     return Array.from(out);
   }
+  function resolveCollectorSessionMetaMap() {
+    const out = new Map();
+    const archives = state.tokenHistory?.crossSessionInsights?.sessionArchives
+      || ANTIGRAVITY_TOKEN_DATA?.crossSessionInsights?.sessionArchives
+      || [];
+    if (Array.isArray(archives)) {
+      for (const s of archives) {
+        if (!s) continue;
+        const cid = String(s.cascadeId || s.id || '').trim();
+        const norm = SIDEBAR_STATUS_MOD?.normalizeSessionIdKey ? SIDEBAR_STATUS_MOD.normalizeSessionIdKey(cid) : cid.toLowerCase();
+        if (!norm) continue;
+        out.set(norm, s);
+      }
+    }
+    return out;
+  }
   const mountSidebarStatusCtrl = () => {
     if (!SIDEBAR_STATUS_MOD || typeof SIDEBAR_STATUS_MOD.createSidebarStatusController !== 'function') return null;
     try { sidebarStatusCtrl?.dispose?.(); } catch { }
@@ -49933,6 +50076,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       reserveEmptySpace: sidebarStatusReserveSpace,
       filterBarEnabled: sidebarStatusFilterBarEnabled,
       rememberFilter: sidebarStatusRememberFilter,
+      recentEnabled: sidebarRecentEnabled,
+      recentLimit: sidebarRecentLimit,
+      recentSyncFilterLimit: sidebarRecentSyncFilterLimit,
+      recentSortBy: sidebarRecentSortBy,
       initialSelectedStatuses: sidebarStatusRememberFilter ? persistedSidebarStatusFilter : [],
       onFilterChange: (nextList) => {
         sidebarStatusFilterUserMutated = true;
@@ -49948,6 +50095,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       },
       readStatusMap: () => readSessionStatusMap(),
       getArchivedSessionIds: () => resolveKnownArchivedSessionIds(),
+      getCollectorSessionMeta: () => resolveCollectorSessionMetaMap(),
       getQuickPinController: () => sidebarQuickPinCtrl,
       onFilterResultsUpdated: () => {
         try { window.__agRsiProductivityCtrls?.batch?.sync?.(); } catch { }
@@ -49964,6 +50112,93 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeSidebarStatusHook);
     earlyDisposeHooks.push(disposeSidebarStatusHook);
+  }
+  const mountSidebarRecentCtrl = () => {
+    if (!SIDEBAR_RECENT_MOD || typeof SIDEBAR_RECENT_MOD.createSidebarRecentController !== 'function') return null;
+    try { sidebarRecentCtrl?.dispose?.(); } catch { }
+    sidebarRecentCtrl = SIDEBAR_RECENT_MOD.createSidebarRecentController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      lang: currentPanelLanguage || 'zh-CN',
+      theme: typeof resolveTheme === 'function' ? resolveTheme() : 'dark',
+      enabled: sidebarRecentEnabled,
+      limit: sidebarRecentLimit,
+      sortBy: sidebarRecentSortBy,
+      scope: sidebarRecentScope,
+      syncFilterLimit: sidebarRecentSyncFilterLimit,
+      collapsed: sidebarRecentCollapsed,
+      statusIconEnabled: sidebarStatusIconEnabled,
+      statusReserveSpace: sidebarStatusReserveSpace,
+      readStatusMap: () => readSessionStatusMap(),
+      getArchivedSessionIds: () => resolveKnownArchivedSessionIds(),
+      getCollectorSessionMeta: () => resolveCollectorSessionMetaMap(),
+      getActiveWorkspace: () => (state.scan?.workspacePath || ''),
+      getQuickPinController: () => sidebarQuickPinCtrl,
+      isStatusFilterActive: () => Boolean(sidebarStatusCtrl?.isFilterActive?.()),
+      onConfigChange: (patch = {}) => {
+        const uiPatch = {};
+        if (typeof patch.sidebarRecentEnabled === 'boolean') {
+          sidebarRecentEnabled = patch.sidebarRecentEnabled;
+          uiPatch.sidebarRecentEnabled = sidebarRecentEnabled;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_enabled', sidebarRecentEnabled ? 'true' : 'false'); } catch { }
+        }
+        if (patch.sidebarRecentLimit !== undefined) {
+          sidebarRecentLimit = normalizeSidebarRecentLimitLocal(patch.sidebarRecentLimit);
+          uiPatch.sidebarRecentLimit = sidebarRecentLimit;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_limit', String(sidebarRecentLimit)); } catch { }
+        }
+        if (typeof patch.sidebarRecentSortBy === 'string') {
+          sidebarRecentSortBy = normalizeSidebarRecentSortByLocal(patch.sidebarRecentSortBy);
+          uiPatch.sidebarRecentSortBy = sidebarRecentSortBy;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_sort_by', sidebarRecentSortBy); } catch { }
+        }
+        if (typeof patch.sidebarRecentScope === 'string') {
+          sidebarRecentScope = normalizeSidebarRecentScopeLocal(patch.sidebarRecentScope);
+          uiPatch.sidebarRecentScope = sidebarRecentScope;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_scope', sidebarRecentScope); } catch { }
+        }
+        if (typeof patch.sidebarRecentSyncFilterLimit === 'boolean') {
+          sidebarRecentSyncFilterLimit = patch.sidebarRecentSyncFilterLimit;
+          uiPatch.sidebarRecentSyncFilterLimit = sidebarRecentSyncFilterLimit;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_sync_filter_limit', sidebarRecentSyncFilterLimit ? 'true' : 'false'); } catch { }
+        }
+        if (typeof patch.sidebarRecentCollapsed === 'boolean') {
+          sidebarRecentCollapsed = patch.sidebarRecentCollapsed;
+          uiPatch.sidebarRecentCollapsed = sidebarRecentCollapsed;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_collapsed', sidebarRecentCollapsed ? 'true' : 'false'); } catch { }
+        }
+        try {
+          sidebarStatusCtrl?.setConfig?.({
+            recentEnabled: sidebarRecentEnabled,
+            recentLimit: sidebarRecentLimit,
+            recentSyncFilterLimit: sidebarRecentSyncFilterLimit,
+            recentSortBy: sidebarRecentSortBy
+          });
+        } catch { }
+        if (Object.keys(uiPatch).length > 0 && typeof saveSettingsPayloadBridge === 'function') {
+          void saveSettingsPayloadBridge({ ...uiPatch, uiPreferences: uiPatch });
+        }
+        try { syncHostSettingsUi(); } catch { }
+      },
+      onRecentRendered: () => {
+        try {
+          if (typeof window !== 'undefined' && window.__agRsiProductivityCtrls?.batch?.sync) {
+            window.__agRsiProductivityCtrls.batch.sync();
+          }
+        } catch { }
+      }
+    });
+    try { sidebarRecentCtrl.start(); } catch { }
+    return sidebarRecentCtrl;
+  };
+  if (SIDEBAR_RECENT_MOD && typeof SIDEBAR_RECENT_MOD.createSidebarRecentController === 'function') {
+    mountSidebarRecentCtrl();
+    const disposeSidebarRecentHook = () => {
+      try { sidebarRecentCtrl?.dispose?.(); } catch { }
+      sidebarRecentCtrl = null;
+    };
+    activeDisposers.add(disposeSidebarRecentHook);
+    earlyDisposeHooks.push(disposeSidebarRecentHook);
   }
   const mountContextMenuHubCtrl = () => {
     if (!CONTEXT_MENU_HUB_MOD || typeof CONTEXT_MENU_HUB_MOD.createContextMenuHub !== 'function') return null;
@@ -53672,6 +53907,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sidebarStatusReserveSpace: Boolean(sidebarStatusReserveSpace),
             sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
             sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
+            sidebarRecentEnabled: Boolean(sidebarRecentEnabled),
+            sidebarRecentLimit: normalizeSidebarRecentLimitLocal(sidebarRecentLimit),
+            sidebarRecentSortBy: normalizeSidebarRecentSortByLocal(sidebarRecentSortBy),
+            sidebarRecentScope: normalizeSidebarRecentScopeLocal(sidebarRecentScope),
+            sidebarRecentSyncFilterLimit: Boolean(sidebarRecentSyncFilterLimit),
+            sidebarRecentCollapsed: Boolean(sidebarRecentCollapsed),
             fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
             localHtmlGuardEnabled: Boolean(localHtmlGuardEnabled),
             panelRescueButtonPosition: normalizePanelRescuePos(panelRescueButtonPosition),
@@ -53825,6 +54066,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               sidebarStatusReserveSpace: buildSwFb('sidebarStatusReserveSpace', sidebarStatusReserveSpace),
               sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
               sidebarStatusRememberFilter: buildSwFb('sidebarStatusRememberFilter', sidebarStatusRememberFilter),
+              sidebarRecentEnabled: buildSwFb('sidebarRecentEnabled', sidebarRecentEnabled),
+              sidebarRecentSyncFilterLimit: buildSwFb('sidebarRecentSyncFilterLimit', sidebarRecentSyncFilterLimit),
               fileLinkContextMenuEnabled: buildSwFb('fileLinkContextMenuEnabled', fileLinkContextMenuEnabled),
               localHtmlGuardEnabled: buildSwFb('localHtmlGuardEnabled', localHtmlGuardEnabled),
               workspaceFileTreeContextMenuEnabled: buildSwFb('workspaceFileTreeContextMenuEnabled', workspaceFileTreeContextMenuEnabled),
@@ -54334,6 +54577,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             onApplyState: (val) => {
               sidebarStatusIconEnabled = val;
               sidebarStatusCtrl?.setConfig?.({ iconEnabled: val });
+              sidebarRecentCtrl?.setConfig?.({ statusIconEnabled: val });
             },
             onUiSync: () => { syncHostSettingsUi(); }
           });
@@ -54351,6 +54595,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             onApplyState: (val) => {
               sidebarStatusReserveSpace = val;
               sidebarStatusCtrl?.setConfig?.({ reserveEmptySpace: val });
+              sidebarRecentCtrl?.setConfig?.({ statusReserveSpace: val });
             },
             onUiSync: () => { syncHostSettingsUi(); }
           });
@@ -54385,6 +54630,71 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             onApplyState: (val) => {
               sidebarStatusRememberFilter = val;
               sidebarStatusCtrl?.setConfig?.({ rememberFilter: val });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'sidebarRecentEnabled') {
+          const prev = sidebarRecentEnabled;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'sidebarRecentEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_sidebar_recent_enabled',
+            onApplyState: (val) => {
+              sidebarRecentEnabled = val;
+              sidebarRecentCtrl?.setConfig?.({ enabled: val });
+              sidebarStatusCtrl?.setConfig?.({ recentEnabled: val });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'sidebarRecentLimit') {
+          const nextLim = normalizeSidebarRecentLimitLocal(value);
+          sidebarRecentLimit = nextLim;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_limit', String(nextLim)); } catch { }
+          sidebarRecentCtrl?.setConfig?.({ limit: nextLim });
+          sidebarStatusCtrl?.setConfig?.({ recentLimit: nextLim });
+          void saveSettingsPayloadBridge({ sidebarRecentLimit: nextLim, uiPreferences: { sidebarRecentLimit: nextLim } });
+          syncHostSettingsUi();
+          return;
+        }
+        if (key === 'sidebarRecentSortBy') {
+          const nextSort = normalizeSidebarRecentSortByLocal(value);
+          sidebarRecentSortBy = nextSort;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_sort_by', nextSort); } catch { }
+          sidebarRecentCtrl?.setConfig?.({ sortBy: nextSort });
+          sidebarStatusCtrl?.setConfig?.({ recentSortBy: nextSort });
+          void saveSettingsPayloadBridge({ sidebarRecentSortBy: nextSort, uiPreferences: { sidebarRecentSortBy: nextSort } });
+          syncHostSettingsUi();
+          return;
+        }
+        if (key === 'sidebarRecentScope') {
+          const nextScope = normalizeSidebarRecentScopeLocal(value);
+          sidebarRecentScope = nextScope;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_scope', nextScope); } catch { }
+          sidebarRecentCtrl?.setConfig?.({ scope: nextScope });
+          void saveSettingsPayloadBridge({ sidebarRecentScope: nextScope, uiPreferences: { sidebarRecentScope: nextScope } });
+          syncHostSettingsUi();
+          return;
+        }
+        if (key === 'sidebarRecentSyncFilterLimit') {
+          const prev = sidebarRecentSyncFilterLimit;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'sidebarRecentSyncFilterLimit',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_sidebar_recent_sync_filter_limit',
+            onApplyState: (val) => {
+              sidebarRecentSyncFilterLimit = val;
+              sidebarRecentCtrl?.setConfig?.({ syncFilterLimit: val });
+              sidebarStatusCtrl?.setConfig?.({ recentSyncFilterLimit: val });
             },
             onUiSync: () => { syncHostSettingsUi(); }
           });
@@ -56050,6 +56360,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           sessionStatusPillCtrl.sync({ theme: effTheme });
         }
         sidebarStatusCtrl?.setTheme?.(effTheme);
+        sidebarRecentCtrl?.setTheme?.(effTheme);
         sessionExportCtrl?.setTheme?.(effTheme);
         contextMenuHubCtrl?.setTheme?.(effTheme);
         auxFileTabsCtrl?.syncTheme?.();
@@ -65679,9 +65990,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (archivingSid && archivingSid !== 'default') {
         locallyArchivedSessionIds.add(archivingSid);
         try { sidebarStatusCtrl?.refresh?.(); } catch { }
+        try { sidebarRecentCtrl?.markSessionArchivedOrDeleted?.(archivingSid); } catch { }
         try {
-          const t1 = setTimeout(() => { if (!state.disposed) sidebarStatusCtrl?.refresh?.(); }, 260);
-          const t2 = setTimeout(() => { if (!state.disposed) sidebarStatusCtrl?.refresh?.(); }, 800);
+          const t1 = setTimeout(() => { if (!state.disposed) { sidebarStatusCtrl?.refresh?.(); sidebarRecentCtrl?.refresh?.(); } }, 260);
+          const t2 = setTimeout(() => { if (!state.disposed) { sidebarStatusCtrl?.refresh?.(); sidebarRecentCtrl?.refresh?.(); } }, 800);
           activeDisposers.add(() => { try { clearTimeout(t1); clearTimeout(t2); } catch { } });
         } catch { }
       }
@@ -81150,6 +81462,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     syncSessionStatusPillForTest: () => syncSessionStatusPill(),
     triggerSessionStatusPillArchiveForTest: () => triggerNativeArchiveCurrentConversation(),
     getSidebarStatusController: () => sidebarStatusCtrl,
+    getSidebarRecentController: () => sidebarRecentCtrl,
     getSessionExportController: () => sessionExportCtrl,
     getContextMenuHub: () => contextMenuHubCtrl,
     openSessionExportModal: (info) => sessionExportCtrl?.openExportModal?.(info || {}),
@@ -81902,6 +82215,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         contextMenuHubCtrl = null;
         try { sidebarStatusCtrl?.dispose?.(); } catch { }
         sidebarStatusCtrl = null;
+        try { sidebarRecentCtrl?.dispose?.(); } catch { }
+        sidebarRecentCtrl = null;
         try { sessionExportCtrl?.dispose?.(); } catch { }
         sessionExportCtrl = null;
         try { sidebarAccountCtrl?.dispose?.(); } catch { }
@@ -81928,6 +82243,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         try { mountSidebarQuickPinCtrl(); } catch { }
         try { mountSessionExportCtrl(); } catch { }
         try { mountSidebarStatusCtrl(); } catch { }
+        try { mountSidebarRecentCtrl(); } catch { }
         try { mountContextMenuHubCtrl(); } catch { }
         try { mountCodeBlockCollapseCtrl(); } catch { }
         try { syncTurnBranchLifecycle(); } catch { }

@@ -296,6 +296,23 @@ const {
       sidebarStatusFilterBarDesc: '在已置顶分组上方显示各状态计数与待我处理筛选胶囊，支持多选过滤',
       sidebarStatusRememberFilterTitle: '记住侧栏状态筛选',
       sidebarStatusRememberFilterDesc: '重启客户端后保留上次激活的侧栏状态筛选条件，默认关闭',
+      sidebarRecentEnabledTitle: '侧栏显示「最近会话」分区',
+      sidebarRecentEnabledDesc: '在已置顶上方展示固定数量滑窗，自动淘汰较早会话且不触碰系统置顶；也可在原生侧栏自定义菜单中配置',
+      sidebarRecentLimitTitle: '最近会话最多显示数量',
+      sidebarRecentLimitDesc: '超出该数量的较早会话自动滑出窗口，默认 5 条（范围 1 至 30 条）',
+      sidebarRecentLimitUnit: '条',
+      sidebarRecentSortByTitle: '最近会话排序口径',
+      sidebarRecentSortByDesc: '按最近活跃、最新创建或状态优先级（阻塞 > 待审 > 进行中）动态排序',
+      sidebarRecentSortLastActive: '最近活跃',
+      sidebarRecentSortCreatedAt: '最新创建',
+      sidebarRecentSortStatusPriority: '状态优先',
+      sidebarRecentScopeTitle: '最近会话覆盖范围',
+      sidebarRecentScopeDesc: '跨全部项目聚合，或仅展示当前工作区项目（无活跃项目时自动回退全部）',
+      sidebarRecentScopeAll: '全部项目',
+      sidebarRecentScopeCurrentProject: '仅当前项目',
+      sidebarRecentSyncFilterTitle: '状态筛选同步截断前 N 条',
+      sidebarRecentSyncFilterDesc: '激活顶部状态筛选条时自动启用「最近 N 条」截断，默认关闭',
+      sidebarRecentNeedEnabledHint: '请先开启「侧栏显示最近会话分区」',
       fileLinkContextMenuTitle: '对话文件链接右键定位',
       fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供安全打开、选择打开方式、文件夹定位与复制路径',
       localHtmlGuardTitle: '大体积本地 HTML 防卡死保护',
@@ -489,6 +506,23 @@ const {
       sidebarStatusFilterBarDesc: '在已置頂分組上方顯示各狀態計數與待我處理篩選膠囊，支援多選過濾',
       sidebarStatusRememberFilterTitle: '記住側欄狀態篩選',
       sidebarStatusRememberFilterDesc: '重啟用戶端後保留上次啟用的側欄狀態篩選條件，預設關閉',
+      sidebarRecentEnabledTitle: '側欄顯示「最近工作階段」分區',
+      sidebarRecentEnabledDesc: '在已置頂上方顯示固定數量滑窗，自動淘汰較早工作階段且不觸碰系統置頂；也可在原生側欄自訂選單中設定',
+      sidebarRecentLimitTitle: '最近工作階段最多顯示數量',
+      sidebarRecentLimitDesc: '超出此數量的較早工作階段自動滑出視窗，預設 5 條（範圍 1 至 30 條）',
+      sidebarRecentLimitUnit: '條',
+      sidebarRecentSortByTitle: '最近工作階段排序口徑',
+      sidebarRecentSortByDesc: '依最近活躍、最新建立或狀態優先級（阻塞 > 待審 > 進行中）動態排序',
+      sidebarRecentSortLastActive: '最近活躍',
+      sidebarRecentSortCreatedAt: '最新建立',
+      sidebarRecentSortStatusPriority: '狀態優先',
+      sidebarRecentScopeTitle: '最近工作階段涵蓋範圍',
+      sidebarRecentScopeDesc: '跨全部專案彙整，或僅顯示目前工作區專案（無活躍專案時自動回退全部）',
+      sidebarRecentScopeAll: '全部專案',
+      sidebarRecentScopeCurrentProject: '僅目前專案',
+      sidebarRecentSyncFilterTitle: '狀態篩選同步截斷前 N 條',
+      sidebarRecentSyncFilterDesc: '啟用頂部狀態篩選條時自動啟用「最近 N 條」截斷，預設關閉',
+      sidebarRecentNeedEnabledHint: '請先開啟「側欄顯示最近工作階段分區」',
       fileLinkContextMenuTitle: '對話檔案連結右鍵定位',
       fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供安全開啟、選擇開啟方式、資料夾定位與複製路徑',
       localHtmlGuardTitle: '大體積本地 HTML 防卡死保護',
@@ -682,6 +716,23 @@ const {
       sidebarStatusFilterBarDesc: 'Display status counts and the Needs attention shortcut bar above Pinned conversations with multi-select filtering',
       sidebarStatusRememberFilterTitle: 'Remember sidebar status filter',
       sidebarStatusRememberFilterDesc: 'Restore active sidebar status filters after restarting the client',
+      sidebarRecentEnabledTitle: 'Show Recent Sessions section in sidebar',
+      sidebarRecentEnabledDesc: 'Show a fixed-size sliding window above Pinned that auto-evicts older sessions without touching native Pins; also configurable from the native sidebar customizer menu',
+      sidebarRecentLimitTitle: 'Recent Sessions max count',
+      sidebarRecentLimitDesc: 'Automatically evict older sessions beyond this cap, default 5 (range 1 to 30)',
+      sidebarRecentLimitUnit: 'items',
+      sidebarRecentSortByTitle: 'Recent Sessions sort order',
+      sidebarRecentSortByDesc: 'Order by last active time, creation time, or status priority (Blocked > In review > In progress)',
+      sidebarRecentSortLastActive: 'Last active',
+      sidebarRecentSortCreatedAt: 'Newest created',
+      sidebarRecentSortStatusPriority: 'Status priority',
+      sidebarRecentScopeTitle: 'Recent Sessions scope',
+      sidebarRecentScopeDesc: 'Show sessions across all projects or limit to the current workspace (falls back gracefully when no workspace is active)',
+      sidebarRecentScopeAll: 'All projects',
+      sidebarRecentScopeCurrentProject: 'Current project',
+      sidebarRecentSyncFilterTitle: 'Sync top-N truncation with status filter',
+      sidebarRecentSyncFilterDesc: 'Automatically apply the Recent N cap when the sidebar status filter bar is active',
+      sidebarRecentNeedEnabledHint: 'Enable Recent Sessions section first',
       fileLinkContextMenuTitle: 'Right-click local file links to reveal',
       fileLinkContextMenuDesc: 'Show safe Open, Open with, Reveal in File Explorer or Finder, and Copy file path when right-clicking local file links in chat',
       localHtmlGuardTitle: 'Large local HTML freeze guard',
@@ -4841,6 +4892,76 @@ svg[hidden] {
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-topbarStorageBadgeEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="topbarStorageBadgeEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-topbarStorageBadgeEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="topbarStorageBadgeEnabled" aria-labelledby="ag-ns-title-topbarStorageBadgeEnabled" aria-describedby="ag-ns-desc-topbarStorageBadgeEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-recent-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarRecentEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarRecentEnabled" class="ag-ns-row-title">侧栏显示「最近会话」分区</div>
+          <div id="ag-ns-desc-sidebarRecentEnabled" class="ag-ns-row-desc">在已置顶上方展示固定数量滑窗，自动淘汰较早会话且不触碰系统置顶</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarRecentEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarRecentEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarRecentEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarRecentEnabled" aria-labelledby="ag-ns-title-sidebarRecentEnabled" aria-describedby="ag-ns-desc-sidebarRecentEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-recent-limit" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarRecentLimit" class="ag-ns-row-title">最近会话最多显示数量</div>
+          <div id="ag-ns-desc-sidebarRecentLimit" class="ag-ns-row-desc">超出该数量的较早会话自动滑出窗口，默认 5 条（范围 1 至 30 条）</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-px-control">
+            <div class="ag-ns-px-stepper" role="group" aria-labelledby="ag-ns-title-sidebarRecentLimit">
+              <button type="button" id="ag-ns-btn-sidebar-recent-dec" class="ag-ns-px-step-btn" aria-label="-">−</button>
+              <input type="number" id="ag-ns-input-sidebarRecentLimit" class="ag-ns-px-input" min="1" max="30" step="1" value="5" aria-labelledby="ag-ns-title-sidebarRecentLimit" />
+              <span id="ag-ns-unit-sidebarRecentLimit" class="ag-ns-px-unit">条</span>
+              <button type="button" id="ag-ns-btn-sidebar-recent-inc" class="ag-ns-px-step-btn" aria-label="+">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-recent-sort-by" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarRecentSortBy" class="ag-ns-row-title">最近会话排序口径</div>
+          <div id="ag-ns-desc-sidebarRecentSortBy" class="ag-ns-row-desc">按最近活跃、最新创建或状态优先级动态排序</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-sidebarRecentSortBy" aria-describedby="ag-ns-desc-sidebarRecentSortBy" data-ag-ns-seg="sidebarRecentSortBy">
+            <button type="button" id="ag-ns-btn-recent-sort-last-active" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="last_active" data-value="last_active">最近活跃</button>
+            <button type="button" id="ag-ns-btn-recent-sort-created-at" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="created_at" data-value="created_at">最新创建</button>
+            <button type="button" id="ag-ns-btn-recent-sort-status-priority" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="status_priority" data-value="status_priority">状态优先</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-recent-scope" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarRecentScope" class="ag-ns-row-title">最近会话覆盖范围</div>
+          <div id="ag-ns-desc-sidebarRecentScope" class="ag-ns-row-desc">跨全部项目聚合，或仅展示当前工作区项目</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-sidebarRecentScope" aria-describedby="ag-ns-desc-sidebarRecentScope" data-ag-ns-seg="sidebarRecentScope">
+            <button type="button" id="ag-ns-btn-recent-scope-all" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="all" data-value="all">全部项目</button>
+            <button type="button" id="ag-ns-btn-recent-scope-current" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="current_project" data-value="current_project">仅当前项目</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-recent-sync-filter-limit" class="ag-ns-row is-switch-row" data-switch-row="sidebarRecentSyncFilterLimit">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarRecentSyncFilterLimit" class="ag-ns-row-title">状态筛选同步截断前 N 条</div>
+          <div id="ag-ns-desc-sidebarRecentSyncFilterLimit" class="ag-ns-row-desc">激活顶部状态筛选条时自动启用「最近 N 条」截断，默认关闭</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarRecentSyncFilterLimit" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarRecentSyncFilterLimit" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarRecentSyncFilterLimit" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarRecentSyncFilterLimit" aria-labelledby="ag-ns-title-sidebarRecentSyncFilterLimit" aria-describedby="ag-ns-desc-sidebarRecentSyncFilterLimit"></button>
           </div>
         </div>
       </div>
@@ -10198,6 +10319,49 @@ svg[hidden] {
       });
     }
 
+    var sidebarRecentLimitInp = byId(root, 'ag-ns-input-sidebarRecentLimit');
+    var sidebarRecentDec = byId(root, 'ag-ns-btn-sidebar-recent-dec');
+    var sidebarRecentInc = byId(root, 'ag-ns-btn-sidebar-recent-inc');
+    var applySidebarRecentLimitUi = function (rawVal, sourceEl, evType) {
+      var rawStr = String(rawVal ?? '').trim();
+      var n = rawStr === '' ? NaN : Number(rawStr);
+      if (!Number.isFinite(n)) n = 5;
+      var clamped = Math.max(1, Math.min(30, Math.round(n)));
+      if (sidebarRecentLimitInp) sidebarRecentLimitInp.value = String(clamped);
+      if (sidebarRecentDec) sidebarRecentDec.disabled = clamped <= 1;
+      if (sidebarRecentInc) sidebarRecentInc.disabled = clamped >= 30;
+      if (typeof cbs.onChange === 'function') {
+        cbs.onChange('sidebarRecentLimit', clamped, { sourceEl: sourceEl, eventType: evType });
+      }
+    };
+    if (sidebarRecentLimitInp) {
+      sidebarRecentLimitInp.addEventListener('input', function () {
+        var rawStr = String(sidebarRecentLimitInp.value ?? '').trim();
+        var v = rawStr === '' ? NaN : Number(rawStr);
+        if (Number.isFinite(v) && v >= 1 && v <= 30) {
+          applySidebarRecentLimitUi(v, sidebarRecentLimitInp, 'input');
+        }
+      });
+      sidebarRecentLimitInp.addEventListener('change', function () {
+        applySidebarRecentLimitUi(sidebarRecentLimitInp.value, sidebarRecentLimitInp, 'change');
+      });
+      sidebarRecentLimitInp.addEventListener('blur', function () {
+        applySidebarRecentLimitUi(sidebarRecentLimitInp.value, sidebarRecentLimitInp, 'blur');
+      });
+    }
+    if (sidebarRecentDec) {
+      sidebarRecentDec.addEventListener('click', function () {
+        var cur = Number(sidebarRecentLimitInp ? sidebarRecentLimitInp.value : 5);
+        applySidebarRecentLimitUi((Number.isFinite(cur) ? cur : 5) - 1, sidebarRecentDec, 'dec');
+      });
+    }
+    if (sidebarRecentInc) {
+      sidebarRecentInc.addEventListener('click', function () {
+        var cur = Number(sidebarRecentLimitInp ? sidebarRecentLimitInp.value : 5);
+        applySidebarRecentLimitUi((Number.isFinite(cur) ? cur : 5) + 1, sidebarRecentInc, 'inc');
+      });
+    }
+
     var toggleColorsBtn = byId(root, 'ag-ns-toggle-colors');
     var toggleColorsLabel = byId(root, 'ag-ns-toggle-colors-label');
     var colorsBody = byId(root, 'ag-ns-colors-body');
@@ -10631,6 +10795,8 @@ svg[hidden] {
     var isFullDisplayMode = settings.displayMode !== 'compact';
     var sidebarIconOff = settings.sidebarStatusIconEnabled === false;
     var sidebarFilterBarOff = sidebarIconOff || settings.sidebarStatusFilterBarEnabled === false;
+    var sidebarRecentOff = settings.sidebarRecentEnabled !== true;
+    var sidebarRecentDisabledHint = resolveLocalExtraCopy(settings.panelLanguage).sidebarRecentNeedEnabledHint;
     var composerOff = settings.showComposerBar === false;
     var turnFooterOff = settings.showTurnFooter === false;
     var autoQuotaOff = settings.autoQuotaRefreshEnabled === false;
@@ -10650,6 +10816,10 @@ svg[hidden] {
     applySubRowDisabled('ag-ns-row-sidebar-status-reserve-space', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
     applySubRowDisabled('ag-ns-row-sidebar-status-filter-bar-enabled', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
     applySubRowDisabled('ag-ns-row-sidebar-status-remember-filter', sidebarFilterBarOff, nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first'));
+    applySubRowDisabled('ag-ns-row-sidebar-recent-limit', sidebarRecentOff, sidebarRecentDisabledHint);
+    applySubRowDisabled('ag-ns-row-sidebar-recent-sort-by', sidebarRecentOff, sidebarRecentDisabledHint);
+    applySubRowDisabled('ag-ns-row-sidebar-recent-scope', sidebarRecentOff, sidebarRecentDisabledHint);
+    applySubRowDisabled('ag-ns-row-sidebar-recent-sync-filter-limit', sidebarRecentOff, sidebarRecentDisabledHint);
     applySubRowDisabled('ag-ns-row-composerBarAlign', composerOff, nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off'));
     applySubRowDisabled('ag-ns-row-bar-font-scale', composerOff && turnFooterOff, nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off'));
     applySubRowDisabled('ag-ns-row-footer-contrast', turnFooterOff, nsT('ns.subDisabled.needTurnFooter', null, 'Enable per-turn footer stats first'));
@@ -10720,6 +10890,7 @@ svg[hidden] {
         || (swKey === 'sidebarStatusReserveSpace' && sidebarIconOff)
         || (swKey === 'sidebarStatusFilterBarEnabled' && sidebarIconOff)
         || (swKey === 'sidebarStatusRememberFilter' && sidebarFilterBarOff)
+        || (swKey === 'sidebarRecentSyncFilterLimit' && sidebarRecentOff)
         || ((swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns' || swKey === 'compactAutoOpenOverviewOnNewSession') && isFullDisplayMode);
       var effSwOn = isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff);
       if (nsOptMap && swKey && nsOptMap.has(swKey)) {
@@ -10765,6 +10936,7 @@ svg[hidden] {
         else if (swKey === 'shareButtonShowLabel') derivedHint = nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden');
         else if (swKey === 'sidebarStatusReserveSpace' || swKey === 'sidebarStatusFilterBarEnabled') derivedHint = nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first');
         else if (swKey === 'sidebarStatusRememberFilter') derivedHint = nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first');
+        else if (swKey === 'sidebarRecentSyncFilterLimit') derivedHint = sidebarRecentDisabledHint;
         else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns' || swKey === 'compactAutoOpenOverviewOnNewSession') derivedHint = compactOnlyHint;
       }
       if (sw.disabled) {
@@ -11144,6 +11316,41 @@ svg[hidden] {
     setTextById('ag-ns-desc-sidebarStatusFilterBarEnabled', extraCopy.sidebarStatusFilterBarDesc);
     setTextById('ag-ns-title-sidebarStatusRememberFilter', extraCopy.sidebarStatusRememberFilterTitle);
     setTextById('ag-ns-desc-sidebarStatusRememberFilter', extraCopy.sidebarStatusRememberFilterDesc);
+    setTextById('ag-ns-title-sidebarRecentEnabled', extraCopy.sidebarRecentEnabledTitle);
+    setTextById('ag-ns-desc-sidebarRecentEnabled', extraCopy.sidebarRecentEnabledDesc);
+    setTextById('ag-ns-title-sidebarRecentLimit', extraCopy.sidebarRecentLimitTitle);
+    setTextById('ag-ns-desc-sidebarRecentLimit', extraCopy.sidebarRecentLimitDesc);
+    setTextById('ag-ns-unit-sidebarRecentLimit', extraCopy.sidebarRecentLimitUnit);
+    setTextById('ag-ns-title-sidebarRecentSortBy', extraCopy.sidebarRecentSortByTitle);
+    setTextById('ag-ns-desc-sidebarRecentSortBy', extraCopy.sidebarRecentSortByDesc);
+    setTextById('ag-ns-btn-recent-sort-last-active', extraCopy.sidebarRecentSortLastActive);
+    setTextById('ag-ns-btn-recent-sort-created-at', extraCopy.sidebarRecentSortCreatedAt);
+    setTextById('ag-ns-btn-recent-sort-status-priority', extraCopy.sidebarRecentSortStatusPriority);
+    setTextById('ag-ns-title-sidebarRecentScope', extraCopy.sidebarRecentScopeTitle);
+    setTextById('ag-ns-desc-sidebarRecentScope', extraCopy.sidebarRecentScopeDesc);
+    setTextById('ag-ns-btn-recent-scope-all', extraCopy.sidebarRecentScopeAll);
+    setTextById('ag-ns-btn-recent-scope-current', extraCopy.sidebarRecentScopeCurrentProject);
+    setTextById('ag-ns-title-sidebarRecentSyncFilterLimit', extraCopy.sidebarRecentSyncFilterTitle);
+    setTextById('ag-ns-desc-sidebarRecentSyncFilterLimit', extraCopy.sidebarRecentSyncFilterDesc);
+    var sbRecEnabledNow = settings.sidebarRecentEnabled === true;
+    var sbRecRawStr = settings.sidebarRecentLimit === undefined || settings.sidebarRecentLimit === null
+      ? ''
+      : String(settings.sidebarRecentLimit).trim();
+    var sbRecParsed = sbRecRawStr === '' ? NaN : Number(sbRecRawStr);
+    var sbRecLimitNow = Number.isFinite(sbRecParsed)
+      ? Math.max(1, Math.min(30, Math.round(sbRecParsed)))
+      : 5;
+    var sbRecLimitInp = byId(root, 'ag-ns-input-sidebarRecentLimit');
+    if (sbRecLimitInp) {
+      if (root.activeElement !== sbRecLimitInp && sbRecLimitInp.value !== String(sbRecLimitNow)) {
+        sbRecLimitInp.value = String(sbRecLimitNow);
+      }
+      sbRecLimitInp.disabled = !sbRecEnabledNow;
+    }
+    var sbRecDecBtn = byId(root, 'ag-ns-btn-sidebar-recent-dec');
+    var sbRecIncBtn = byId(root, 'ag-ns-btn-sidebar-recent-inc');
+    if (sbRecDecBtn) sbRecDecBtn.disabled = !sbRecEnabledNow || sbRecLimitNow <= 1;
+    if (sbRecIncBtn) sbRecIncBtn.disabled = !sbRecEnabledNow || sbRecLimitNow >= 30;
     setTextById('ag-ns-title-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuTitle);
     setTextById('ag-ns-desc-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuDesc);
     var rescueButton = byId(root, 'ag-ns-btn-panel-rescue');
@@ -18063,6 +18270,46 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-sidebar-status-remember-filter',
       keywords: ['sidebar', 'remember filter', '记住侧栏状态筛选']
+    });
+    add({
+      id: 'cvSession.sidebarRecentEnabled',
+      label: extra.sidebarRecentEnabledTitle,
+      description: extra.sidebarRecentEnabledDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-recent-enabled',
+      keywords: ['sidebar', 'recent sessions', 'sliding window', 'auto pin', '最近会话', '滑窗', '自动淘汰', '自动置顶']
+    });
+    add({
+      id: 'cvSession.sidebarRecentLimit',
+      label: extra.sidebarRecentLimitTitle,
+      description: extra.sidebarRecentLimitDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-recent-limit',
+      keywords: ['sidebar', 'recent limit', 'top n', 'count', '最近会话数量', '显示条数', '最多显示']
+    });
+    add({
+      id: 'cvSession.sidebarRecentSortBy',
+      label: extra.sidebarRecentSortByTitle,
+      description: extra.sidebarRecentSortByDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-recent-sort-by',
+      keywords: ['sidebar', 'recent sort', 'last active', 'created', 'status priority', '最近活跃', '最新创建', '状态优先']
+    });
+    add({
+      id: 'cvSession.sidebarRecentScope',
+      label: extra.sidebarRecentScopeTitle,
+      description: extra.sidebarRecentScopeDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-recent-scope',
+      keywords: ['sidebar', 'recent scope', 'current project', 'all projects', '全部项目', '当前项目']
+    });
+    add({
+      id: 'cvSession.sidebarRecentSyncFilterLimit',
+      label: extra.sidebarRecentSyncFilterTitle,
+      description: extra.sidebarRecentSyncFilterDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-recent-sync-filter-limit',
+      keywords: ['sidebar', 'recent filter sync', 'status filter', '状态筛选联动', '同步截断']
     });
     add({
       id: 'cvSession.fileLinkContextMenuEnabled',

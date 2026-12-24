@@ -20,6 +20,7 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'sidebar-account.js',
   'sidebar-quick-pin.js',
   'sidebar-status.js',
+  'sidebar-recent.js',
   'code-block-collapse.js',
   'context-menu-hub.js',
   'media-lightbox.js',
@@ -635,6 +636,7 @@ function buildRenderer(options = {}) {
   const contextMenuHub = readOptionalRendererModule('context-menu-hub.js');
   const mediaLightbox = readOptionalRendererModule('media-lightbox.js');
   const sidebarStatus = readOptionalRendererModule('sidebar-status.js');
+  const sidebarRecent = readOptionalRendererModule('sidebar-recent.js');
   const codeBlockCollapse = readOptionalRendererModule('code-block-collapse.js');
   const workStepsTranslator = readOptionalRendererModule('work-steps-translator.js');
   const sessionBatchManager = readOptionalRendererModule('session-batch-manager.js');
@@ -713,6 +715,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_CONTEXT_MENU_HUB_MODULE */', () => contextMenuHub)
     .replace('  /* @INSERT_MEDIA_LIGHTBOX_MODULE */', () => mediaLightbox)
     .replace('  /* @INSERT_SIDEBAR_STATUS_MODULE */', () => sidebarStatus)
+    .replace('  /* @INSERT_SIDEBAR_RECENT_MODULE */', () => sidebarRecent)
     .replace('  /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */', () => codeBlockCollapse)
     .replace('  /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */', () => [workStepsTranslator, sessionBatchManager, sessionStorageUi, commandPaletteAndNav].filter(Boolean).join('\n\n'))
     .replace('  /* @INSERT_TREND_PULSE_MODULE */', () => trendPulse)
