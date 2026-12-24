@@ -711,7 +711,7 @@ test('billing and board share scoped status, ignore late results and reflect opt
   assert.ok(readStart > 0 && readEnd > readStart);
   const env = vm.runInNewContext([
     'let userActionSeq = 0;',
-    slice('const quotaProbePools = [', '// 全局自动查询额度总开关'),
+    slice('const quotaProbePools = [', 'const VALID_AUTO_QUOTA_INTERVAL_MINS ='),
     slice('function getQuotaAutoStartSummary(', '/* @INSERT_USAGE_BILLING_MODULE */'),
     '({ readStatus: getQuotaAutoStartSummary, hydrate: hydrateQuotaAutoStartStatusIfNeeded,',
     'enable: () => { quotaAutoStart = readQuotaStartOptions(opts); },',

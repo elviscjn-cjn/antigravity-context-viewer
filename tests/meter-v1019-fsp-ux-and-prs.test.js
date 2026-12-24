@@ -398,9 +398,9 @@ test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 �
   }
 
   const fspStart = TEMPLATE_SRC.indexOf('<div id="fsp-root"');
-  const fspEnd = TEMPLATE_SRC.indexOf('<!-- 设置与系统配置');
+  const fspEnd = TEMPLATE_SRC.lastIndexOf('</div>', TEMPLATE_SRC.indexOf('<div id="pane-ctx-settings"'));
   assert.ok(fspStart > 0 && fspEnd > fspStart, 'template.html 必须包含 #fsp-root 区块');
-  const fspHtml = TEMPLATE_SRC.slice(fspStart, fspEnd).replace(/<\/div>\s*$/, '');
+  const fspHtml = TEMPLATE_SRC.slice(fspStart, fspEnd);
 
   const localesDir = path.join(ROOT, 'src/renderer/locales');
   const localeBundlesObj = {};

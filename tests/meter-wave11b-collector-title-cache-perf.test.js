@@ -467,7 +467,7 @@ test('W11-B 7: 静态门禁——新建单测与 W11-B 标题缓存实现零永�
   );
 
   const resolverStart = collectorSrc.indexOf('const knownBrainTranscriptByCid = new Map();');
-  const resolverEnd = collectorSrc.indexOf('// 3) 工具活动归集绑定', resolverStart);
+  const resolverEnd = collectorSrc.indexOf('const sessionAssignedTotals = new Map();', resolverStart);
   assert.ok(resolverStart > 0 && resolverEnd > resolverStart, '应定位到多源会话标题解析器源码区块');
   assert.doesNotMatch(
     collectorSrc.slice(resolverStart, resolverEnd),

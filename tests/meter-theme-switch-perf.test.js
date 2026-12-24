@@ -257,7 +257,7 @@ test('Wave R4: real Chromium perf benchmark (5x Dark<->Light & 5x WarmLight<->Da
   const colorsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'colors.js'), 'utf8');
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const syncAttrsStart = mainSrc.indexOf('const LEGACY_CHILD_COPY_VARS =');
-  const syncAttrsEnd = mainSrc.indexOf('  // 原生面板节点临时挪进其他页面', syncAttrsStart);
+  const syncAttrsEnd = mainSrc.indexOf('const elPortalRoots = new Set();', syncAttrsStart);
   assert.ok(syncAttrsStart > 0 && syncAttrsEnd > syncAttrsStart);
   const realSyncAttrsSnippet = mainSrc.slice(syncAttrsStart, syncAttrsEnd);
 

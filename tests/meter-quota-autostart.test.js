@@ -812,7 +812,7 @@ test('malformed state maps, broken reservations and untrusted audit records fail
 test('a delayed settings response cannot mask the saved quotaAutoStartWeekly consent', async () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/renderer/main.js'), 'utf8');
   const start = main.indexOf('const quotaProbePools = [');
-  const end = main.indexOf('// 全局自动查询额度总开关', start);
+  const end = main.indexOf('const VALID_AUTO_QUOTA_INTERVAL_MINS =', start);
   assert.ok(start > 0 && end > start);
   const consent = require('node:vm').runInNewContext(
     'let userActionSeq=0;\n' + main.slice(start, end) + '\n({ save: changeQuotaAutoStart, revision: () => userActionSeq })', {
@@ -1260,7 +1260,7 @@ test('a known exhausted window vetoes activity in the same pool and invalid time
 test('opening history and clearing cooldown reflect another window’s current opt-in state', async () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/renderer/main.js'), 'utf8');
   const start = main.indexOf('const quotaProbePools = [');
-  const end = main.indexOf('// 全局自动查询额度总开关', start);
+  const end = main.indexOf('const VALID_AUTO_QUOTA_INTERVAL_MINS =', start);
   let current = config;
   const commands = require('node:vm').runInNewContext(
     'let userActionSeq=0;\n' + main.slice(start, end) + '\n({ changeQuotaAutoStart, read: () => [quotaAutoStart, userActionSeq] })', {
@@ -1359,7 +1359,7 @@ test('native loopback transport performs one request and never follows a redirec
 function probePreferences(handlers) {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const start = source.indexOf('const quotaProbePools = [');
-  const end = source.indexOf('// 全局自动查询额度总开关', start);
+  const end = source.indexOf('const VALID_AUTO_QUOTA_INTERVAL_MINS =', start);
   return require('node:vm').runInNewContext('let userActionSeq=0;\n' + source.slice(start, end)
     + '\nquotaAutoStart = readQuotaStartOptions(initial);\n'
     + '({ change: changeQuotaAutoStart, read: () => quotaAutoStart, ui: () => quotaProbeUi })', {

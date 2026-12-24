@@ -263,7 +263,10 @@ test('账号键大小写/邮箱归一化、多窗格克隆栏 daily 胶囊、对
   assert.ok(installerJs.includes('syncDailyUsageCompare:'), 'preload contextMeterAPI 必须暴露 syncDailyUsageCompare');
 
   // 3. 门禁校验：新增样式与源文件严禁 CRLF、font-weight >= 600、SF Pro Rounded、:has(
-  const dailyCssSlice = stylesCss.slice(stylesCss.indexOf('/* 今日用量对比'), stylesCss.indexOf('/* 右栏首屏会话详情'));
+  const dailyCssStart = stylesCss.indexOf('.csb-daily-pill .csb-text {');
+  const dailyCssEnd = stylesCss.indexOf('.ag-rp-session-mount {', dailyCssStart);
+  assert.ok(dailyCssStart > 0 && dailyCssEnd > dailyCssStart);
+  const dailyCssSlice = stylesCss.slice(dailyCssStart, dailyCssEnd);
   assert.ok(dailyCssSlice.length > 100);
   assert.ok(!/font-weight\s*:\s*(?:[6-9]\d\d|bold)\b/i.test(dailyCssSlice), '每日对比卡片样式严禁使用 font-weight >= 600 或 bold');
   assert.ok(!/SF Pro Rounded/i.test(dailyCssSlice), '样式严禁使用 SF Pro Rounded');

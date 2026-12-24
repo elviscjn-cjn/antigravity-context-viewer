@@ -36,7 +36,10 @@ test('任务1(静态契约)：全部开关 CSS 彻底移除 scale(0.97)/width:20
   assert.match(uiFb, /SWITCH_NOT_CLAUSE/, 'ui-feedback.js 必须通过 :not(...) 排除开关元素免受 button:active scale(0.97) 劫持');
   assert.doesNotMatch(uiFb, /'\[role="switch"\]'[\s\S]{0,120}'\[role="option"\]'/, 'INTERACTIVE_BASE_SEL 不应再直接包含 [role="switch"]');
 
-  const agNsSwitchBlock = csUi.slice(csUi.indexOf('.ag-ns-switch {'), csUi.indexOf('/* 中性胶囊按钮'));
+  const agNsSwitchStart = csUi.indexOf('.ag-ns-switch {');
+  const agNsSwitchEnd = csUi.indexOf('\n.ag-ns-btn {', agNsSwitchStart);
+  assert.ok(agNsSwitchStart > 0 && agNsSwitchEnd > agNsSwitchStart);
+  const agNsSwitchBlock = csUi.slice(agNsSwitchStart, agNsSwitchEnd);
   assert.doesNotMatch(agNsSwitchBlock, /cubic-bezier\(0\.22,\s*1\.2/, 'ag-ns-switch 不得含 1.2 超调曲线');
   assert.doesNotMatch(agNsSwitchBlock, /width:\s*20px/, 'ag-ns-switch 不得含按压 width: 20px 变形');
   assert.match(agNsSwitchBlock, /cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)/, 'ag-ns-switch 必须使用 180ms 无超调阻尼过渡');
@@ -45,11 +48,14 @@ test('任务1(静态契约)：全部开关 CSS 彻底移除 scale(0.97)/width:20
   assert.doesNotMatch(extSwitchBlock, /scale\(0\.9/, 'ctx-ext-switch 不得含 :active scale 缩放');
   assert.match(extSwitchBlock, /translate3d\(18px,\s*0,\s*0\)/, 'ctx-ext-switch 应使用 translate3d 平滑平移');
 
+  const ctxToggleStart = styles.indexOf('.ctx-toggle-track,\n:host([data-theme="light"]) .ctx-toggle-track');
+  const ctxToggleEnd = styles.indexOf('\n.ctx-segmented {', ctxToggleStart);
+  assert.ok(ctxToggleStart > 0 && ctxToggleEnd > ctxToggleStart);
   const switchCssSlices = [
     styles.slice(styles.indexOf('.ctx-toggle-knob {'), styles.indexOf('.ctx-toggle-feedback {')),
     styles.slice(styles.indexOf(':is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch) {'), styles.indexOf('@container (max-width: 400px)')),
     styles.slice(styles.indexOf('.quota-switch-lbl input[type="checkbox"]'), styles.indexOf('.auto-switch-grid {')),
-    styles.slice(styles.indexOf('/* 设置页 .ctx-toggle'), styles.indexOf('分段切换按钮'))
+    styles.slice(ctxToggleStart, ctxToggleEnd)
   ].join('\n');
   assert.doesNotMatch(switchCssSlices, /cubic-bezier\(0\.22,\s*1\.2/, 'styles.css 布尔开关不得残留 1.2 超调曲线');
   assert.doesNotMatch(styles, /--ag-pill-spring/, 'styles.css 不得残留 467ms 过冲弹簧变量');

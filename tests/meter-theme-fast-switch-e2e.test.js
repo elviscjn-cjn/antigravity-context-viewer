@@ -133,8 +133,7 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
 
   const fspHtml = templateSrc
-    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
-    .replace(/<\/div>\s*$/, '');
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.lastIndexOf('</div>', templateSrc.indexOf('<div id="pane-ctx-settings"')));
 
   // Extract REAL runMenuThemeSceneTransition + helpers verbatim from src/renderer/main.js
   const sceneStart = mainSrc.indexOf('  let menuBarThemeSwitch = null;');
