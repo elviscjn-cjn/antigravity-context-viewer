@@ -11,49 +11,93 @@
   const MAX_PENDING_SCAN_ROOTS = 1000;
 
   const ACTION_PREFIX_MAP = {
-    running: '正在运行',
-    ran: '已运行',
-    analyzing: '正在分析',
-    analyzed: '已分析',
-    editing: '正在编辑',
-    edited: '已编辑',
-    exploring: '正在探索',
-    explored: '已探索',
-    searching: '正在搜索',
-    searched: '已搜索',
-    reading: '正在读取',
-    read: '已读取',
-    writing: '正在写入',
-    wrote: '已写入',
-    fetching: '正在获取',
-    fetched: '已获取',
-    viewing: '正在查看',
-    viewed: '已查看',
-    checking: '正在检查',
-    checked: '已检查',
-    creating: '正在创建',
-    created: '已创建',
-    updating: '正在更新',
-    updated: '已更新',
-    deleting: '正在删除',
-    deleted: '已删除',
-    opening: '正在打开',
-    opened: '已打开',
-    listing: '正在列出',
-    listed: '已列出',
-    finding: '正在查找',
-    found: '已查找',
-    calling: '正在调用',
-    called: '已调用',
-    invoking: '正在调用',
-    invoked: '已调用',
-    executing: '正在执行',
-    executed: '已执行',
-    starting: '正在启动',
-    started: '已启动'
+    'zh-CN': {
+      running: '正在运行',
+      ran: '已运行',
+      analyzing: '正在分析',
+      analyzed: '已分析',
+      editing: '正在编辑',
+      edited: '已编辑',
+      exploring: '正在探索',
+      explored: '已探索',
+      searching: '正在搜索',
+      searched: '已搜索',
+      reading: '正在读取',
+      read: '已读取',
+      writing: '正在写入',
+      wrote: '已写入',
+      fetching: '正在获取',
+      fetched: '已获取',
+      viewing: '正在查看',
+      viewed: '已查看',
+      checking: '正在检查',
+      checked: '已检查',
+      creating: '正在创建',
+      created: '已创建',
+      updating: '正在更新',
+      updated: '已更新',
+      deleting: '正在删除',
+      deleted: '已删除',
+      opening: '正在打开',
+      opened: '已打开',
+      listing: '正在列出',
+      listed: '已列出',
+      finding: '正在查找',
+      found: '已查找',
+      calling: '正在调用',
+      called: '已调用',
+      invoking: '正在调用',
+      invoked: '已调用',
+      executing: '正在执行',
+      executed: '已执行',
+      starting: '正在启动',
+      started: '已启动'
+    },
+    'zh-TW': {
+      running: '正在執行',
+      ran: '已執行',
+      analyzing: '正在分析',
+      analyzed: '已分析',
+      editing: '正在編輯',
+      edited: '已編輯',
+      exploring: '正在探索',
+      explored: '已探索',
+      searching: '正在搜尋',
+      searched: '已搜尋',
+      reading: '正在讀取',
+      read: '已讀取',
+      writing: '正在寫入',
+      wrote: '已寫入',
+      fetching: '正在擷取',
+      fetched: '已擷取',
+      viewing: '正在檢視',
+      viewed: '已檢視',
+      checking: '正在檢查',
+      checked: '已檢查',
+      creating: '正在建立',
+      created: '已建立',
+      updating: '正在更新',
+      updated: '已更新',
+      deleting: '正在刪除',
+      deleted: '已刪除',
+      opening: '正在開啟',
+      opened: '已開啟',
+      listing: '正在列出',
+      listed: '已列出',
+      finding: '正在尋找',
+      found: '已尋找',
+      calling: '正在呼叫',
+      called: '已呼叫',
+      invoking: '正在呼叫',
+      invoked: '已呼叫',
+      executing: '正在執行',
+      executed: '已執行',
+      starting: '正在啟動',
+      started: '已啟動'
+    }
   };
 
-  const ACTION_VERBS_PATTERN = Object.keys(ACTION_PREFIX_MAP)
+  const ACTION_VERBS_PATTERN = Object.keys(ACTION_PREFIX_MAP['zh-CN'])
     .sort((a, b) => b.length - a.length)
     .join('|');
 
@@ -64,61 +108,126 @@
   const BARE_ACTION_LABEL_RE = new RegExp(`^(${ACTION_VERBS_PATTERN})(\\s*[›>⌄v])?$`, 'i');
 
   const FIXED_SUMMARY_CLAUSE_MAP = {
-    'explored files': '已探索文件',
-    'explored codebase': '已探索代码库',
-    'ran command': '运行命令',
-    'ran commands': '运行命令',
-    'ran background command': '运行后台命令',
-    'running command': '正在运行命令',
-    'edited file': '编辑文件',
-    'edited files': '编辑文件',
-    'searched files': '搜索文件',
-    'searched codebase': '搜索代码库',
-    'read file': '读取文件',
-    'read files': '读取文件',
-    'viewed file': '查看文件',
-    'viewed files': '查看文件',
-    'analyzed file': '分析文件',
-    'analyzed files': '分析文件',
-    'wrote file': '写入文件',
-    'wrote files': '写入文件',
-    'created file': '创建文件',
-    'created files': '创建文件',
-    'updated file': '更新文件',
-    'updated files': '更新文件',
-    'deleted file': '删除文件',
-    'deleted files': '删除文件',
-    'listed files': '列出文件',
-    'checked status': '检查状态'
+    'zh-CN': {
+      'explored files': '已探索文件',
+      'explored codebase': '已探索代码库',
+      'ran command': '运行命令',
+      'ran commands': '运行命令',
+      'ran background command': '运行后台命令',
+      'running command': '正在运行命令',
+      'edited file': '编辑文件',
+      'edited files': '编辑文件',
+      'searched files': '搜索文件',
+      'searched codebase': '搜索代码库',
+      'read file': '读取文件',
+      'read files': '读取文件',
+      'viewed file': '查看文件',
+      'viewed files': '查看文件',
+      'analyzed file': '分析文件',
+      'analyzed files': '分析文件',
+      'wrote file': '写入文件',
+      'wrote files': '写入文件',
+      'created file': '创建文件',
+      'created files': '创建文件',
+      'updated file': '更新文件',
+      'updated files': '更新文件',
+      'deleted file': '删除文件',
+      'deleted files': '删除文件',
+      'listed files': '列出文件',
+      'checked status': '检查状态'
+    },
+    'zh-TW': {
+      'explored files': '已探索檔案',
+      'explored codebase': '已探索程式碼庫',
+      'ran command': '執行命令',
+      'ran commands': '執行命令',
+      'ran background command': '執行背景命令',
+      'running command': '正在執行命令',
+      'edited file': '編輯檔案',
+      'edited files': '編輯檔案',
+      'searched files': '搜尋檔案',
+      'searched codebase': '搜尋程式碼庫',
+      'read file': '讀取檔案',
+      'read files': '讀取檔案',
+      'viewed file': '檢視檔案',
+      'viewed files': '檢視檔案',
+      'analyzed file': '分析檔案',
+      'analyzed files': '分析檔案',
+      'wrote file': '寫入檔案',
+      'wrote files': '寫入檔案',
+      'created file': '建立檔案',
+      'created files': '建立檔案',
+      'updated file': '更新檔案',
+      'updated files': '更新檔案',
+      'deleted file': '刪除檔案',
+      'deleted files': '刪除檔案',
+      'listed files': '列出檔案',
+      'checked status': '檢查狀態'
+    }
   };
 
   const SUBAGENT_TYPE_MAP = {
-    research: '研究代理',
-    self: '同构代理',
-    'image-generator': '图像代理',
-    planner: '规划代理',
-    reviewer: '审查代理',
-    coder: '编码代理',
-    explorer: '探索代理'
+    'zh-CN': {
+      research: '研究代理',
+      self: '同构代理',
+      'image-generator': '图像代理',
+      planner: '规划代理',
+      reviewer: '审查代理',
+      coder: '编码代理',
+      explorer: '探索代理'
+    },
+    'zh-TW': {
+      research: '研究代理',
+      self: '同構代理',
+      'image-generator': '圖像代理',
+      planner: '規劃代理',
+      reviewer: '審查代理',
+      coder: '編碼代理',
+      explorer: '探索代理'
+    }
   };
 
   const WORK_STEPS_ZH_DICT = {
-    lessThanOneMin: '不到 1 分钟',
-    hourUnit: '小时',
-    minuteFullUnit: '分钟',
-    minuteShortUnit: '分',
-    secondUnit: '秒',
-    thinking: '思考中',
-    thought: '已思考',
-    working: '工作中',
-    workedFor: '已工作',
-    fromDir: '来自',
-    toDir: '发往',
-    messageSuffix: '的消息',
-    messageWord: '消息',
-    startedPrefix: '已启动',
-    clauseJoiner: '、'
+    'zh-CN': {
+      lessThanOneMin: '不到 1 分钟',
+      hourUnit: '小时',
+      minuteFullUnit: '分钟',
+      minuteShortUnit: '分',
+      secondUnit: '秒',
+      thinking: '思考中',
+      thought: '已思考',
+      working: '工作中',
+      workedFor: '已工作',
+      fromDir: '来自',
+      toDir: '发往',
+      messageSuffix: '的消息',
+      messageWord: '消息',
+      startedPrefix: '已启动',
+      clauseJoiner: '、'
+    },
+    'zh-TW': {
+      lessThanOneMin: '不到 1 分鐘',
+      hourUnit: '小時',
+      minuteFullUnit: '分鐘',
+      minuteShortUnit: '分',
+      secondUnit: '秒',
+      thinking: '思考中',
+      thought: '已思考',
+      working: '工作中',
+      workedFor: '已工作',
+      fromDir: '來自',
+      toDir: '發往',
+      messageSuffix: '的訊息',
+      messageWord: '訊息',
+      startedPrefix: '已啟動',
+      clauseJoiner: '、'
+    }
   };
+
+  function pickLocaleTable(table, rawLang) {
+    const localeKey = resolveWorkStepsTargetLang(rawLang);
+    return table[localeKey] || table['zh-CN'];
+  }
 
   const THOUGHT_FOR_RE = /^(Thought|Thinking)\s+for\s+(<\s*1\s*m(?:in(?:ute)?s?)?|\d+\s*h(?:(?:ou)?rs?)?(?:\s*\d+\s*m(?:in(?:ute)?s?)?)?(?:\s*\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)?|\d+\s*m(?:in(?:ute)?s?)?(?:\s*\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)?|\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)(\s*[›>⌄v])?$/i;
   const THOUGHT_BARE_RE = /^(Thought|Thinking)(\.{3}|…)?(\s*[›>⌄v])?$/i;
@@ -283,27 +392,30 @@
     '[data-ag-work-steps-scope="true"]'
   ].join(', ');
 
-  function formatDurationZh(raw) {
+  function formatDurationZh(raw, targetLang) {
     const s = String(raw || '').trim();
     if (!s) return '';
-    if (/^<\s*1\s*m(?:in(?:ute)?s?)?$/i.test(s)) return WORK_STEPS_ZH_DICT.lessThanOneMin;
+    const dict = pickLocaleTable(WORK_STEPS_ZH_DICT, targetLang);
+    if (/^<\s*1\s*m(?:in(?:ute)?s?)?$/i.test(s)) return dict.lessThanOneMin;
     const hasMin = /\d+\s*m(?:in(?:ute)?s?)?\b/i.test(s);
     const hasSec = /\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?\b/i.test(s);
     const hasHour = /\d+\s*h(?:(?:ou)?rs?)?\b/i.test(s);
-    const minUnit = hasSec || hasHour ? WORK_STEPS_ZH_DICT.minuteShortUnit : WORK_STEPS_ZH_DICT.minuteFullUnit;
+    const minUnit = hasSec || hasHour ? dict.minuteShortUnit : dict.minuteFullUnit;
     const out = s
-      .replace(/(\d+)\s*h(?:(?:ou)?rs?)?\b/gi, `$1 ${WORK_STEPS_ZH_DICT.hourUnit} `)
+      .replace(/(\d+)\s*h(?:(?:ou)?rs?)?\b/gi, `$1 ${dict.hourUnit} `)
       .replace(/(\d+)\s*m(?:in(?:ute)?s?)?\b/gi, `$1 ${minUnit} `)
-      .replace(/(\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?\b/gi, `$1 ${WORK_STEPS_ZH_DICT.secondUnit} `)
+      .replace(/(\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?\b/gi, `$1 ${dict.secondUnit} `)
       .replace(/\s+/g, ' ')
       .trim();
     if (!hasMin && !hasSec && !hasHour) return s;
     return out;
   }
 
-  function translateFixedSummaryPhrases(text) {
+  function translateFixedSummaryPhrases(text, targetLang) {
     const trimmed = String(text || '').trim();
     if (!trimmed) return null;
+    const clauseMap = pickLocaleTable(FIXED_SUMMARY_CLAUSE_MAP, targetLang);
+    const dict = pickLocaleTable(WORK_STEPS_ZH_DICT, targetLang);
     const arrowMatch = trimmed.match(/^(.*?)(\s*[›>⌄v])?$/);
     const body = (arrowMatch ? arrowMatch[1] : trimmed).trim();
     const arrow = arrowMatch && arrowMatch[2] ? arrowMatch[2] : '';
@@ -312,12 +424,12 @@
     const translatedClauses = [];
     for (let i = 0; i < clauses.length; i++) {
       const key = clauses[i].toLowerCase().replace(/\s+/g, ' ').trim();
-      if (!Object.prototype.hasOwnProperty.call(FIXED_SUMMARY_CLAUSE_MAP, key)) {
+      if (!Object.prototype.hasOwnProperty.call(clauseMap, key)) {
         return null;
       }
-      translatedClauses.push(FIXED_SUMMARY_CLAUSE_MAP[key]);
+      translatedClauses.push(clauseMap[key]);
     }
-    return translatedClauses.join(WORK_STEPS_ZH_DICT.clauseJoiner) + arrow;
+    return translatedClauses.join(dict.clauseJoiner) + arrow;
   }
 
   function countEnglishWords(text) {
@@ -429,15 +541,46 @@
     return out;
   }
 
+  const agyI18nStorageCache = new WeakMap();
+
+  function resolveStorageObject(win) {
+    try {
+      return win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    } catch {
+      return null;
+    }
+  }
+
+  function invalidateAgyI18nEnabledCache(win) {
+    const ls = resolveStorageObject(win);
+    if (ls && typeof ls === 'object') {
+      agyI18nStorageCache.delete(ls);
+    }
+  }
+
+  function readAgyI18nEnabledCached(win, bypassCache = false) {
+    const ls = resolveStorageObject(win);
+    if (!ls || typeof ls.getItem !== 'function') return false;
+    if (!bypassCache && typeof ls === 'object' && agyI18nStorageCache.has(ls)) {
+      return agyI18nStorageCache.get(ls) === true;
+    }
+    let val = false;
+    try {
+      val = ls.getItem('agy_i18n_enabled') === 'true';
+    } catch {
+      val = false;
+    }
+    if (typeof ls === 'object') {
+      agyI18nStorageCache.set(ls, val);
+    }
+    return val;
+  }
+
   function isChineseClientOrPanelActive(opts = {}) {
     if (opts.forceActiveForTest === true) return true;
     const win = opts.window || (typeof window !== 'undefined' ? window : null);
     try {
       if (win && win.__AGY_I18N_STATE__ && win.__AGY_I18N_STATE__.enabled === true) return true;
-    } catch { }
-    try {
-      const ls = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
-      if (ls && ls.getItem('agy_i18n_enabled') === 'true') return true;
     } catch { }
     try {
       const clientLang = typeof opts.getClientLanguage === 'function' ? String(opts.getClientLanguage() || '') : '';
@@ -447,6 +590,7 @@
       const panelLang = typeof opts.getPanelLanguage === 'function' ? String(opts.getPanelLanguage() || '') : '';
       if (/^zh/i.test(panelLang)) return true;
     } catch { }
+    if (readAgyI18nEnabledCached(win, opts.bypassStorageCache === true)) return true;
     return false;
   }
 
@@ -475,6 +619,7 @@
     let translationEpoch = 0;
     let observer = null;
     let visibilityListenerAttached = false;
+    let storageListenerAttached = false;
     let scanScheduled = false;
     let scanTimer = null;
     let sliceRafHandle = null;
@@ -661,6 +806,7 @@
     function notifyRouteChange() {
       sessionEpoch++;
       translationEpoch++;
+      invalidateAgyI18nEnabledCache(win);
       lastKnownHref = readCurrentHref();
       if (scanTimer) {
         clearTimeout(scanTimer);
@@ -844,8 +990,41 @@
       }
     }
 
+    function clearQueuedSnapshotsForJobs(jobs, expectedTargetLang) {
+      if (!Array.isArray(jobs)) return;
+      for (let i = 0; i < jobs.length; i++) {
+        const job = jobs[i];
+        const node = job && job.node;
+        if (!node) continue;
+        if (expectedTargetLang) {
+          const curSnap = queuedSnapshotByNode.get(node);
+          const expectedPrefix = `${job.epoch}|${job.translationEpoch}|${expectedTargetLang}|`;
+          if (curSnap && curSnap.startsWith(expectedPrefix)) {
+            queuedSnapshotByNode.delete(node);
+          }
+          const curProc = processedStateByNode.get(node);
+          if (
+            curProc
+            && curProc.targetLang === expectedTargetLang
+            && curProc.epoch === job.epoch
+            && curProc.translationEpoch === job.translationEpoch
+          ) {
+            processedStateByNode.delete(node);
+          }
+        } else {
+          queuedSnapshotByNode.delete(node);
+          processedStateByNode.delete(node);
+        }
+      }
+    }
+
     async function flushMicroBatch() {
       if (!isActivelyEnabled() || !translateBatchFn) {
+        for (const entry of pendingJobsByText.values()) {
+          if (entry && entry.jobs) {
+            clearQueuedSnapshotsForJobs(entry.jobs, null);
+          }
+        }
         pendingJobsByText.clear();
         return;
       }
@@ -853,6 +1032,9 @@
       const sliceEntries = [];
       for (const [cacheKey, entry] of pendingJobsByText.entries()) {
         if (!entry || entry.targetLang !== batchTargetLang) {
+          if (entry && entry.jobs) {
+            clearQueuedSnapshotsForJobs(entry.jobs, entry.targetLang || null);
+          }
           pendingJobsByText.delete(cacheKey);
           continue;
         }
@@ -1018,18 +1200,21 @@
 
       const inStepScope = ctx.inStepScope === true || isInStepScope(parentEl);
       const inThoughtBody = ctx.inThoughtBody === true || isInsideThoughtBody(parentEl);
+      const zhDict = pickLocaleTable(WORK_STEPS_ZH_DICT, curTargetLang);
+      const actionMap = pickLocaleTable(ACTION_PREFIX_MAP, curTargetLang);
+      const subagentMap = pickLocaleTable(SUBAGENT_TYPE_MAP, curTargetLang);
 
       let m = trimmed.match(THOUGHT_FOR_RE);
       if (m) {
-        const verb = m[1].toLowerCase() === 'thinking' ? WORK_STEPS_ZH_DICT.thinking : WORK_STEPS_ZH_DICT.thought;
-        const dur = formatDurationZh(m[2]);
+        const verb = m[1].toLowerCase() === 'thinking' ? zhDict.thinking : zhDict.thought;
+        const dur = formatDurationZh(m[2], curTargetLang);
         const arrow = m[3] || '';
         applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${verb} ${dur}${arrow}`));
         return;
       }
       m = trimmed.match(THOUGHT_BARE_RE);
       if (m && (inStepScope || safeClosest(parentEl, 'button, summary, [role="button"], [data-testid*="thought" i], [class*="thought" i]'))) {
-        const verb = m[1].toLowerCase() === 'thinking' ? WORK_STEPS_ZH_DICT.thinking : WORK_STEPS_ZH_DICT.thought;
+        const verb = m[1].toLowerCase() === 'thinking' ? zhDict.thinking : zhDict.thought;
         const dots = m[2] || '';
         const arrow = m[3] || '';
         applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${verb}${dots}${arrow}`));
@@ -1040,18 +1225,18 @@
       if (m && inStepScope) {
         const dots = m[2] || '';
         const arrow = m[3] || '';
-        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${WORK_STEPS_ZH_DICT.working}${dots}${arrow}`));
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${zhDict.working}${dots}${arrow}`));
         return;
       }
       m = trimmed.match(WORKED_FOR_RE);
       if (m) {
-        const dur = formatDurationZh(m[1]);
+        const dur = formatDurationZh(m[1], curTargetLang);
         const arrow = m[2] || '';
-        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${WORK_STEPS_ZH_DICT.workedFor} ${dur}${arrow}`));
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${zhDict.workedFor} ${dur}${arrow}`));
         return;
       }
       if (STANDALONE_DURATION_RE.test(trimmed) && (inStepScope || ctx.allowDuration === true)) {
-        const dur = formatDurationZh(trimmed);
+        const dur = formatDurationZh(trimmed, curTargetLang);
         if (dur && dur !== trimmed) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, dur));
         }
@@ -1060,15 +1245,15 @@
 
       m = trimmed.match(MESSAGE_LINE_RE);
       if (m && (inStepScope || m[3])) {
-        const dirZh = m[1].toLowerCase() === 'to' ? WORK_STEPS_ZH_DICT.toDir : WORK_STEPS_ZH_DICT.fromDir;
+        const dirZh = m[1].toLowerCase() === 'to' ? zhDict.toDir : zhDict.fromDir;
         const roleRaw = m[2].trim();
         const rawType = m[3] ? m[3].trim() : '';
-        const typeZh = rawType ? (SUBAGENT_TYPE_MAP[rawType.toLowerCase()] || rawType) : '';
+        const typeZh = rawType ? (subagentMap[rawType.toLowerCase()] || rawType) : '';
         const typeSuffix = typeZh ? ` (${typeZh})` : '';
         const arrow = m[4] || '';
 
-        const formatMsg = (roleText) => `${dirZh} ${roleText}${typeSuffix} ${WORK_STEPS_ZH_DICT.messageSuffix}${arrow}`;
-        const cachedRole = cacheGet(roleRaw);
+        const formatMsg = (roleText) => `${dirZh} ${roleText}${typeSuffix} ${zhDict.messageSuffix}${arrow}`;
+        const cachedRole = cacheGet(roleRaw, curTargetLang);
         if (cachedRole) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatMsg(cachedRole)));
           return;
@@ -1078,6 +1263,7 @@
           enqueueTranslation(roleRaw, {
             node,
             epoch: sessionEpoch,
+            targetLang: curTargetLang,
             origSnapshot: rawOriginal,
             format: formatMsg
           });
@@ -1087,8 +1273,8 @@
 
       m = trimmed.match(MESSAGE_PREFIX_ONLY_RE);
       if (m && inStepScope) {
-        const dirZh = m[1].toLowerCase() === 'to' ? WORK_STEPS_ZH_DICT.toDir : WORK_STEPS_ZH_DICT.fromDir;
-        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${dirZh}${WORK_STEPS_ZH_DICT.messageWord}`));
+        const dirZh = m[1].toLowerCase() === 'to' ? zhDict.toDir : zhDict.fromDir;
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${dirZh}${zhDict.messageWord}`));
         const row = findRowContainer(parentEl);
         const siblings = findFollowingTextNodesInRow(row, node);
         for (const sib of siblings) {
@@ -1096,18 +1282,19 @@
           const sibTrim = sibRaw.trim();
           const typeMatch = sibTrim.match(PAREN_SUBAGENT_TYPE_RE);
           if (typeMatch) {
-            const mapped = SUBAGENT_TYPE_MAP[typeMatch[1].toLowerCase()];
+            const mapped = subagentMap[typeMatch[1].toLowerCase()];
             if (mapped) applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, `(${mapped})`));
             continue;
           }
           if (STANDALONE_DURATION_RE.test(sibTrim)) {
-            applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim)));
+            applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim, curTargetLang)));
             continue;
           }
           if (countEnglishWords(sibTrim) >= 1 && !isAlreadyMostlyChinese(sibTrim)) {
             enqueueTranslation(sibTrim, {
               node: sib,
               epoch: sessionEpoch,
+              targetLang: curTargetLang,
               origSnapshot: sibRaw,
               format: (zh) => zh
             });
@@ -1121,8 +1308,8 @@
         const icon = m[1] ? `${m[1]} ` : '';
         const roleRaw = m[2].trim();
         const arrow = m[3] || '';
-        const formatStarted = (roleText) => `${WORK_STEPS_ZH_DICT.startedPrefix} ${icon}${roleText}${arrow}`;
-        const cachedRole = cacheGet(roleRaw);
+        const formatStarted = (roleText) => `${zhDict.startedPrefix} ${icon}${roleText}${arrow}`;
+        const cachedRole = cacheGet(roleRaw, curTargetLang);
         if (cachedRole) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStarted(cachedRole)));
           return;
@@ -1132,6 +1319,7 @@
           enqueueTranslation(roleRaw, {
             node,
             epoch: sessionEpoch,
+            targetLang: curTargetLang,
             origSnapshot: rawOriginal,
             format: formatStarted
           });
@@ -1140,7 +1328,7 @@
       }
 
       if (inStepScope) {
-        const fixedSummary = translateFixedSummaryPhrases(trimmed);
+        const fixedSummary = translateFixedSummaryPhrases(trimmed, curTargetLang);
         if (fixedSummary) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, fixedSummary));
           return;
@@ -1150,7 +1338,7 @@
       m = trimmed.match(BARE_ACTION_LABEL_RE);
       if (m && inStepScope) {
         const verbKey = m[1].toLowerCase();
-        const zhVerb = ACTION_PREFIX_MAP[verbKey];
+        const zhVerb = actionMap[verbKey];
         const arrow = m[2] || '';
         if (zhVerb) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${zhVerb}${arrow}`));
@@ -1161,10 +1349,10 @@
             const sibTrim = sibRaw.trim();
             if (!sibTrim || /^[›>⌄v☉•·|-]+$/.test(sibTrim)) continue;
             if (STANDALONE_DURATION_RE.test(sibTrim)) {
-              applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim)));
+              applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim, curTargetLang)));
               continue;
             }
-            const fixedSib = translateFixedSummaryPhrases(sibTrim);
+            const fixedSib = translateFixedSummaryPhrases(sibTrim, curTargetLang);
             if (fixedSib) {
               applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, fixedSib));
               continue;
@@ -1176,6 +1364,7 @@
               enqueueTranslation(sibBody, {
                 node: sib,
                 epoch: sessionEpoch,
+                targetLang: curTargetLang,
                 origSnapshot: sibRaw,
                 format: (zh) => `${zh}${sibArrow}`
               });
@@ -1188,12 +1377,12 @@
       m = trimmed.match(SINGLE_ACTION_LINE_RE);
       if (m && inStepScope && !inThoughtBody) {
         const verbKey = m[1].toLowerCase();
-        const zhPrefix = ACTION_PREFIX_MAP[verbKey];
+        const zhPrefix = actionMap[verbKey];
         const descRaw = m[2].trim();
         const arrow = m[3] || '';
         if (zhPrefix && descRaw) {
           const formatStep = (zhDesc) => `${zhPrefix} ${zhDesc}${arrow}`;
-          const cachedDesc = cacheGet(descRaw);
+          const cachedDesc = cacheGet(descRaw, curTargetLang);
           if (cachedDesc) {
             applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStep(cachedDesc)));
             return;
@@ -1203,6 +1392,7 @@
             enqueueTranslation(descRaw, {
               node,
               epoch: sessionEpoch,
+              targetLang: curTargetLang,
               origSnapshot: rawOriginal,
               format: formatStep
             });
@@ -1212,7 +1402,7 @@
       }
 
       if (inThoughtBody && countEnglishWords(trimmed) >= 3 && !isAlreadyMostlyChinese(trimmed)) {
-        const cachedThought = cacheGet(trimmed);
+        const cachedThought = cacheGet(trimmed, curTargetLang);
         if (cachedThought) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, cachedThought));
           return;
@@ -1220,13 +1410,14 @@
         enqueueTranslation(trimmed, {
           node,
           epoch: sessionEpoch,
+          targetLang: curTargetLang,
           origSnapshot: rawOriginal,
           format: (zh) => zh
         });
         return;
       }
 
-      recordProcessedNode(node, rawOriginal, curNodeVal);
+      recordProcessedNode(node, rawOriginal, curNodeVal, curTargetLang);
     }
 
     function enqueueRootForScan(rootNode) {
@@ -1480,6 +1671,25 @@
       }
     }
 
+    function onStorageChange(ev) {
+      if (disposed) return;
+      if (!ev || !ev.key || ev.key === 'agy_i18n_enabled') {
+        invalidateAgyI18nEnabledCache(win);
+      }
+    }
+
+    function attachStorageListener() {
+      if (storageListenerAttached || !win || typeof win.addEventListener !== 'function') return;
+      win.addEventListener('storage', onStorageChange);
+      storageListenerAttached = true;
+    }
+
+    function detachStorageListener() {
+      if (!storageListenerAttached || !win || typeof win.removeEventListener !== 'function') return;
+      win.removeEventListener('storage', onStorageChange);
+      storageListenerAttached = false;
+    }
+
     function attachVisibilityListener() {
       if (visibilityListenerAttached || !doc || typeof doc.addEventListener !== 'function') return;
       doc.addEventListener('visibilitychange', onVisibilityChange);
@@ -1494,6 +1704,7 @@
 
     function ensureObserver() {
       attachVisibilityListener();
+      attachStorageListener();
       if (observer || !doc || typeof MutationObserver === 'undefined') return;
       const observeTarget = doc.body || doc.documentElement;
       if (!observeTarget) return;
@@ -1542,6 +1753,7 @@
 
     function disconnectObserver() {
       detachVisibilityListener();
+      detachStorageListener();
       if (!observer) return;
       try { observer.disconnect(); } catch { }
       observer = null;
@@ -1549,6 +1761,7 @@
 
     function start() {
       if (disposed) return;
+      invalidateAgyI18nEnabledCache(win);
       if (started) {
         if (isActivelyEnabled()) ensureObserver();
         return;
@@ -1567,6 +1780,7 @@
 
     function setEnabled(nextEnabled) {
       const next = Boolean(nextEnabled);
+      invalidateAgyI18nEnabledCache(win);
       if (next === enabled) {
         if (next && started && isActivelyEnabled()) {
           ensureObserver();
@@ -1598,6 +1812,7 @@
 
     function notifyLanguageChange(nextLang) {
       if (disposed) return currentTargetLang;
+      invalidateAgyI18nEnabledCache(win);
       const optLang = readOptionTargetLang();
       lastOptionTargetLang = optLang;
       if (nextLang !== undefined && nextLang !== null && String(nextLang).trim() !== '') {
@@ -1687,10 +1902,13 @@
 
   const exported = {
     ACTION_PREFIX_MAP,
+    FIXED_SUMMARY_CLAUSE_MAP,
     SUBAGENT_TYPE_MAP,
+    WORK_STEPS_ZH_DICT,
     formatDurationZh,
     translateFixedSummaryPhrases,
     isChineseClientOrPanelActive,
+    invalidateAgyI18nEnabledCache,
     resolveWorkStepsTargetLang,
     createWorkStepsTranslatorController
   };
