@@ -905,6 +905,40 @@
     return Promise.resolve(false);
   }
 
+  function normalizeRoutePathname(loc) {
+    if (!loc) return '';
+    let rawHref = '';
+    let rawPath = '';
+    try { rawHref = String(loc.href || '').trim(); } catch { rawHref = ''; }
+    try { rawPath = String(loc.pathname || '').trim(); } catch { rawPath = ''; }
+    let pathname = '';
+    let hashRoute = '';
+    if (rawHref) {
+      try {
+        const u = new URL(rawHref, 'http://localhost');
+        pathname = u.pathname || '/';
+        if (u.hash && u.hash.startsWith('#/')) {
+          const hq = u.hash.indexOf('?');
+          hashRoute = (hq >= 0 ? u.hash.slice(0, hq) : u.hash).replace(/\/+$/, '');
+        }
+      } catch {
+        const noHash = rawHref.split('#')[0];
+        const noQuery = noHash.split('?')[0];
+        pathname = noQuery.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/]*/, '') || '/';
+      }
+    } else if (rawPath) {
+      pathname = rawPath.split('#')[0].split('?')[0] || '/';
+    }
+    if (!pathname) return '';
+    try { pathname = decodeURIComponent(pathname); } catch { }
+    pathname = pathname.replace(/\/+$/, '') || '/';
+    if (hashRoute) {
+      try { hashRoute = decodeURIComponent(hashRoute); } catch { }
+      return `${pathname}${hashRoute}`;
+    }
+    return pathname;
+  }
+
   function createCodeBlockCollapseController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     const win = deps.window || (typeof window !== 'undefined' ? window : null);
@@ -928,7 +962,7 @@
     let lastScanFinishedAt = 0;
     let visibilityListener = null;
     let routeEpoch = 0;
-    let lastKnownHref = '';
+    let lastKnownRoutePath = '';
 
     const barMap = new Map();
     const copyFeedbackTimers = new Map();
@@ -993,15 +1027,15 @@
         : Date.now();
     }
 
-    function readCurrentHref() {
+    function readCurrentRoutePath() {
       try {
-        return String(win?.location?.href || '');
+        return normalizeRoutePathname(win?.location);
       } catch {
         return '';
       }
     }
 
-    lastKnownHref = readCurrentHref();
+    lastKnownRoutePath = readCurrentRoutePath();
 
     function getRafFn() {
       if (win && typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame.bind(win);
@@ -1044,9 +1078,34 @@
       pendingPreQueue.push(preEl);
     }
 
-    function discardQueuesForRouteChange(nextHref) {
+    function pruneDisconnectedQueuedWork() {
+      for (const node of Array.from(pendingAddedNodes)) {
+        if (!node || node.isConnected === false) pendingAddedNodes.delete(node);
+      }
+      for (const node of Array.from(pendingCharTargets)) {
+        if (!node || node.isConnected === false) pendingCharTargets.delete(node);
+      }
+      for (const pre of Array.from(dirtyPres)) {
+        if (!pre || pre.isConnected === false) dirtyPres.delete(pre);
+      }
+      if (pendingPreQueue.length > 0) {
+        let writeIdx = 0;
+        for (let i = 0; i < pendingPreQueue.length; i += 1) {
+          const pre = pendingPreQueue[i];
+          if (pre && pre.isConnected !== false) {
+            pendingPreQueue[writeIdx++] = pre;
+          } else {
+            pendingPreQueuedSet.delete(pre);
+          }
+        }
+        pendingPreQueue.length = writeIdx;
+      }
+      pruneDetachedBars();
+    }
+
+    function discardQueuesForRouteChange(nextRoutePath) {
       routeEpoch += 1;
-      if (typeof nextHref === 'string') lastKnownHref = nextHref;
+      if (typeof nextRoutePath === 'string') lastKnownRoutePath = nextRoutePath;
       pendingAddedNodes.clear();
       pendingCharTargets.clear();
       dirtyPres.clear();
@@ -1062,12 +1121,12 @@
     }
 
     function checkRouteChangedAndDiscard() {
-      const curHref = readCurrentHref();
-      if (curHref && lastKnownHref && curHref !== lastKnownHref) {
-        discardQueuesForRouteChange(curHref);
+      const curRoutePath = readCurrentRoutePath();
+      if (curRoutePath && lastKnownRoutePath && curRoutePath !== lastKnownRoutePath) {
+        discardQueuesForRouteChange(curRoutePath);
         return true;
       }
-      if (curHref) lastKnownHref = curHref;
+      if (curRoutePath) lastKnownRoutePath = curRoutePath;
       return false;
     }
 
@@ -1831,7 +1890,7 @@
     function start() {
       if (started || !doc) return;
       started = true;
-      lastKnownHref = readCurrentHref();
+      lastKnownRoutePath = readCurrentRoutePath();
       if (prefs.enabled && !isPageHidden()) {
         ensureStyles(doc, prefs.previewLines);
         const initialPres = collectPreElementsFromRoots(doc);
@@ -1876,8 +1935,21 @@
 
     function notifyRouteChange() {
       if (!started) return;
+      const curRoutePath = readCurrentRoutePath();
+      if (curRoutePath && lastKnownRoutePath && curRoutePath === lastKnownRoutePath) {
+        pruneDisconnectedQueuedWork();
+        const rebound = bindObserverToBestRoot();
+        if (!prefs.enabled) return;
+        if (rebound) {
+          needsFullScan = true;
+          scheduleScan(false);
+        } else if (hasPendingSliceWork() && !scanTimer && scanRafId === null && sliceRafId === null && sliceTimerId === null) {
+          scheduleScan(false);
+        }
+        return;
+      }
       clearRouteRecheckTimers();
-      discardQueuesForRouteChange(readCurrentHref());
+      discardQueuesForRouteChange(curRoutePath);
       const epochNow = routeEpoch;
       bindObserverToBestRoot();
       if (!prefs.enabled) return;
@@ -2016,6 +2088,7 @@
     hasNestedPre,
     shouldSkipPre,
     resolveChatObserveRoots,
+    normalizeRoutePathname,
     findScrollContainer,
     anchorViewportOnCollapse,
     createCodeBlockCollapseController
