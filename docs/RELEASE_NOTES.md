@@ -1,50 +1,66 @@
-# v1.1.35
+# v1.1.36
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.35_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.35_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.35_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.35.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.36_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.36_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.36_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.36.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **侧栏「最近会话」Top-N 动态滑窗 (#538 / PR #539)、3 模式扫动批量多选与存储清理主题复选框**. 在左侧栏已置顶上方新增可折叠的「最近会话」滑窗分区并无感融入宿主原生自定义侧栏菜单; 升级批量管理支持按住 `Ctrl` 免按左键悬停扫动自动进入多选、`Ctrl` 加左键扫动及批量态直接左键扫动多选 (跨最近会话与常规列表双向同步, 配备无常驻动画的极简 `Ctrl` 键帽按压微动画); 重构存储清理中心圆角主题复选框并修复统计卡单字孤行折行.
-- **非对话独立页双悬浮无穿透、导航胶囊 16x40 贴边拉耳折叠 (#540 / PR #541)、书签星标加固 (#536 / PR #537) 与代码块原生顶栏快捷操作 (#542 / PR #543)**. 严格限定提问导航浮条与最大化底部 `Ask anything` 浮动输入框仅在真实对话页显示; 实测正文右留白不足时自动收拢为 `16x40px` 贴边半圆拉耳并在关闭右侧面板后即时归位无滞留, 配备纯合成层进出过渡、收藏星标捕获阶段动态会话绑定与一次性永久持久化引导; 将代码块另存为与默认编辑器打开无感融入原生 `.md-code-surface` 头部消除紧凑列表正文撕裂, 并统一收口至三级纯文本安全打开门禁.
-- **图表框选详情抽屉视口右侧跟随、设置项真实引入版本号与动态 `New` 角标及 Antigravity 2.43.1 底层加固**. 修复全景看板靠下位置框选图表范围后结果面板停在页面最顶部导致当前视口右侧出现空白黑洞的问题, 使抽屉始终紧贴当前视口右侧; 为全部设置项标注真实引入版本号与随下版本自动消失的动态 `New` 角标; 统一全局缓存命中率公式并修复分屏双计缓存, 为 `acv-native` 补齐 Windows `FILE_SHARE_DELETE` 与 16 MiB 有界流式 JSONL 读取, 修复 macOS Dock 6 秒等待并新增只读目录安装预检与继续优化.
+- **顶栏一体化胶囊精简整合与 Antigravity 2.43.1 更新重启自动装回修复**. 移除顶栏冗余的「上下文解剖」与「请求流谱」页签（保留完整工作台内部全部既有卡片与指标）, 保留 Swarm 像素蜜蜂入口并将右侧外部圆形 `...` 更多菜单按钮合并收进同一胶囊内部形成统一的「对话 | 时间线 | 完整工作台 | Swarm | ...」药丸栏; 修复原生插件 `sidecar` 在存在 Windows/Linux ASAR 安装记录时误停 `hostGuard` 守护进程与开机自启的问题, 确保客户端点击 `Restart to Update` (`--updated` 无调试端口拉起) 升级至 2.43.1 后仍由 `hostGuard` 自动检测并补回补丁.
+- **社区讨论 Ctrl+V 粘贴图片、文件拖放与本地选图直传上屏**. 社区回帖与新建话题/PR 编辑器支持直接粘贴剪贴板图片、拖放本地图片及点击图片按钮选图上传, 即刻插入 `![Uploading ...]` 占位符并在校验图像格式魔数后通过已授权 GitHub 官方接口生成永久 HTTPS 图片 Markdown, 预览页与跟帖楼层即时原生渲染, 同时保留 HTTPS 外链输入兼容入口.
+- **macOS 120Hz 思考流 GPU 合成降载、应用内更新抗限流直拼兜底与 POSIX 重启脚本加固**. 在模型流式思考期间自动切换悬浮覆盖层为低开销实色合成背板并将光效与动态背景限频稳帧以降低高刷屏 GPU 占用; 应用内更新遇到 GitHub API 访问限流或 `expanded_assets` 响应为空时给出明确限流说明并自动按版本标签拼装标准资产直连地址完成校验更新; 修复 Linux `relaunchDesktopHost` 本地代理脚本换行符拼接语法及发布清单对 `custom-models.js` 等全部 sidecar 运行时依赖的强制校验.
+- **Antigravity 2.43.1 Gemini Helium 四档计价、额度重置分段归因、账本单条容错与交互体验继续优化**. 补齐 `Gemini Helium` (`m556`-`m559`) 归一化计价、上下文窗口上限与精简模式主力池识别, 升级跨日/跨周额度重置前后双段加权归因与午夜边界定时器; 为流式账本扫描与 SQLite 热路径补齐单条损坏记录隔离与账号分区同步, 修复 Windows 实体滚轮拨动 3D 国旗语言滚轮的单格步进与横向导航条窗外释放复位, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢社区贡献者 Leon40818 提交 PR #537、#539、#541 与 #543.
+- 感谢社区用户 Xiao11wa 提供 macOS 15.8.3 高刷 GPU 占用与更新/重启链路的详尽排查反馈, 感谢 @Leon40818 提交 PR #544 优化左侧栏最近会话子菜单外侧对齐与原生已置顶按钮防遮挡.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1135-en">
+<details id="v1136-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.35_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.35_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.35_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.35.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.36_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.36_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.36_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.36.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Sidebar Recent Sessions Sliding Window (#538 / PR #539), 3-Mode Batch Sweep Multi-Select & Theme-Aligned Storage Checkboxes**. Added a configurable top-N Recent Sessions sidebar section integrated into the native sidebar customizer menu, upgraded Batch Manage with `Ctrl` hover-sweep auto-entry, `Ctrl` + left-drag sweep, and batch-mode direct left-drag sweep plus a compact zero-idle-GPU `Ctrl` keycap press hint, and redesigned Storage Cleanup checkboxes to match plugin theme tokens.
-- **Strict Non-Chat Floating Overlay Isolation, 16x40 Edge-Ear Nav Auto-Collapse (#540 / PR #541), Bookmark Star Hardening (#536 / PR #537) & Native Code-Block Header Actions (#542 / PR #543)**. Prevented the question-navigation capsule and maximized `Ask anything` composer from bleeding into standalone tabs, auto-collapsed the nav capsule into a `16x40px` edge ear on tight prose gutters with composited slide transitions, dynamic bookmark star session binding, and a one-time persistent star guide, and integrated code-block quick actions directly into native `.md-code-surface` headers with hardened plain-text snippet opening.
-- **Viewport-Following Selection Drawer, Per-Setting Version & Dynamic `New` Badges, and Antigravity 2.43.1 Core Hardening**. Anchored range-selection inspector drawers to the active viewport right edge across scroll positions, annotated every setting row with its authentic introduced version and auto-expiring `New` badge, unified cache hit-rate formulas, enabled `FILE_SHARE_DELETE` and 16 MiB bounded JSONL streaming in `acv-native`, and fixed macOS Dock 6s waits alongside read-only install prechecks and continued performance and stability optimizations.
+- **Unified Topbar Capsule Streamlining & Antigravity 2.43.1 Post-Update Auto-Recovery Fix**. Removed the redundant Context Anatomy and Turn Stream tabs from the session topbar (preserving all cards and metrics inside Full Studio), kept the Swarm pixel-bee tab, and integrated the trailing `...` overflow action button directly inside the right end of the unified capsule (`Chat | Timeline | Full Studio | Swarm | ...`); fixed native `sidecar` coexistence so active Windows/Linux ASAR installations keep `hostGuard` armed and automatically recover across `Restart to Update` (`--updated`) upgrades on Antigravity 2.43.1.
+- **Direct Ctrl+V Clipboard Paste, Drag-and-Drop & File-Picker Image Upload in Community Lounge**. Added GitHub-style inline image upload across Community reply, new-issue, and PR editors: pasting, dropping, or selecting an image immediately inserts an `![Uploading ...]` placeholder, validates magic bytes, uploads via authorized GitHub Contents REST API to return permanent HTTPS Markdown, and renders immediately in Preview and thread floors while preserving the manual HTTPS URL fallback.
+- **macOS 120Hz Thinking-State GPU Calming, Rate-Limit-Resilient Update Fallbacks & POSIX Relaunch Fixes**. Reduced high-refresh GPU load during active model streaming by calming floating `backdrop-filter` layers and capping glow/background frame rates; added clear rate-limit diagnostics and deterministic tag-based `releases/download/<tag>/<asset>` fallbacks when GitHub API or `expanded_assets` is rate-limited; fixed Linux `relaunchDesktopHost` shell newline joining and enforced mandatory manifest checks covering `custom-models.js` and all sidecar dependencies.
+- **Antigravity 2.43.1 Gemini Helium Pricing, Two-Segment Quota Reset Attribution & Storage/UI Resilience**. Added `Gemini Helium` (`m556`-`m559`) pricing, context-window fallbacks, and compact primary-pool matching, upgraded cross-cycle quota reset attribution and midnight boundary timers, isolated corrupted single records during ledger streaming while keeping SQLite account partitions synced, and fixed Windows line-mode physical mouse wheel stepping on the 3D flag language roller alongside continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to community contributor Leon40818 for PR #537, #539, #541, and #543.
+- Thanks to community user Xiao11wa for detailed macOS 15.8.3 GPU and updater/launcher diagnostics, and thanks to @Leon40818 for PR #544 keeping native Pinned sidebar controls unobstructed when Recent Sessions is open.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.36 - 2026-12-25
+
+### 简体中文
+- 精简顶栏为「对话 | 时间线 | 完整工作台 | Swarm | ...」一体化胶囊（移除上下文解剖与请求流谱页签并将右侧更多按钮收进同一胶囊）, 修复 Antigravity 2.43.1 更新重启（`--updated`）后原生 `sidecar` 与 `hostGuard` 守护共存自动装回.
+- 新增社区讨论编辑器 `Ctrl+V` 粘贴剪贴板图片、文件拖放与本地选图自动上传并即时渲染预览与跟帖图片, 保留 HTTPS 链接输入兜底.
+- 优化 macOS 120Hz 思考流期间悬浮层毛玻璃合成降载与光效 30fps 节流稳帧以降低 GPU 占用; 为应用内更新新增 GitHub API 限流提示与按版本标签直拼下载兜底, 修复 Linux `relaunchDesktopHost` 代理脚本换行拼接并强化 `custom-models.js` 等 sidecar 依赖清单门禁.
+- 补齐 Antigravity 2.43.1 `Gemini Helium` (`m556`-`m559`) 计价与精简主力池识别、跨周期额度重置分段归因、账本单条损坏记录容错与 SQLite 账号分区同步、Windows 实体滚轮 3D 国旗语言步进及继续优化.
+
+### English
+- Streamlined the session topbar into a unified `Chat | Timeline | Full Studio | Swarm | ...` capsule and fixed native `sidecar` + `hostGuard` post-update (`--updated`) auto-recovery coexistence on Antigravity 2.43.1.
+- Added direct `Ctrl+V` clipboard paste, drag-and-drop, and file-picker image uploads with live preview and thread rendering in Community discussions.
+- Reduced macOS 120Hz thinking-state GPU usage via streaming `backdrop-filter` calming and 30fps glow throttling, added rate-limit guidance and deterministic tag asset URL fallbacks for in-app updates, fixed Linux `relaunchDesktopHost` POSIX newline joining, and enforced mandatory sidecar dependency manifest checks.
+- Completed Antigravity 2.43.1 `Gemini Helium` (`m556`-`m559`) pricing and compact pool matching, two-segment quota reset attribution, single-record ledger fault isolation with SQLite partition syncing, and Windows line-mode mouse wheel stepping on the 3D flag roller with continued optimizations.
 
 ## v1.1.35 - 2026-12-25
 
