@@ -94,7 +94,7 @@ const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/session-storage-stats',
   '/session-search-query'
 ]);
-const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
+export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/scan',
   '/turn-state',
   '/quota',
@@ -120,6 +120,14 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/session-storage-reclaim',
   '/session-search-query',
   '/session-tags-action',
+  '/config-backup-export',
+  '/config-backup-preview',
+  '/config-backup-import',
+  '/config-backup-snapshots',
+  '/config-backup-restore-snapshot',
+  '/config-sync-status',
+  '/config-sync-save',
+  '/config-sync-run',
   '/code-snippet-open-editor',
   '/modules-status',
   '/toggle-module',
@@ -1008,6 +1016,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
     onRelaunchHost: triggerRelaunchHost,
     ...(typeof options.autostartExec === 'function' ? { _hostGuardExec: options.autostartExec } : {}),
     ...(typeof options._spawnExternal === 'function' ? { _spawnExternal: options._spawnExternal } : {}),
+    ...(options.stateDir ? { _configSyncStateDir: options.stateDir } : {}),
+    ...(typeof options._configSyncTransport === 'function' ? { _configSyncTransport: options._configSyncTransport } : {}),
     cloudCodeProxy
   });
 
@@ -1617,6 +1627,50 @@ export async function bootNativeSidecarRuntime(options = {}) {
         clearSnapshotSubCache();
       }
     }
+    if (pathname === '/api/config-backup-export' || pathname === '/config-backup-export') {
+      return await embeddedHost.invokeLocal('/config-backup-export', payload || {});
+    }
+    if (pathname === '/api/config-backup-preview' || pathname === '/config-backup-preview') {
+      return await embeddedHost.invokeLocal('/config-backup-preview', payload || {});
+    }
+    if (pathname === '/api/config-backup-import' || pathname === '/config-backup-import') {
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/config-backup-import', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
+    }
+    if (pathname === '/api/config-backup-snapshots' || pathname === '/config-backup-snapshots') {
+      return await embeddedHost.invokeLocal('/config-backup-snapshots', payload || {});
+    }
+    if (pathname === '/api/config-backup-restore-snapshot' || pathname === '/config-backup-restore-snapshot') {
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/config-backup-restore-snapshot', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
+    }
+    if (pathname === '/api/config-sync-status' || pathname === '/config-sync-status') {
+      return await embeddedHost.invokeLocal('/config-sync-status', payload || {});
+    }
+    if (pathname === '/api/config-sync-save' || pathname === '/config-sync-save') {
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/config-sync-save', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
+    }
+    if (pathname === '/api/config-sync-run' || pathname === '/config-sync-run') {
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/config-sync-run', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
+    }
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
@@ -1754,7 +1808,26 @@ export async function bootNativeSidecarRuntime(options = {}) {
     sidecarApp.api('/community-submit-status', (data) => dispatchPanelApi('/community-submit-status', data), 'GET');
     sidecarApp.api('/api/community-lounge-feed', (data) => dispatchPanelApi('/api/community-lounge-feed', data), 'GET');
     sidecarApp.api('/community-lounge-feed', (data) => dispatchPanelApi('/community-lounge-feed', data), 'GET');
-    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify', '/api/community-submit-status', '/api/community-submit-issue', '/api/community-submit-pr', '/community-submit-status', '/community-submit-issue', '/community-submit-pr', '/api/community-lounge-feed', '/api/community-lounge-comment', '/community-lounge-feed', '/community-lounge-comment', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
+    sidecarApp.api('/api/config-backup-snapshots', (data) => dispatchPanelApi('/api/config-backup-snapshots', data), 'GET');
+    sidecarApp.api('/config-backup-snapshots', (data) => dispatchPanelApi('/config-backup-snapshots', data), 'GET');
+    sidecarApp.api('/api/config-sync-status', (data) => dispatchPanelApi('/api/config-sync-status', data), 'GET');
+    sidecarApp.api('/config-sync-status', (data) => dispatchPanelApi('/config-sync-status', data), 'GET');
+    for (const apiPath of [
+      '/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke',
+      '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify',
+      '/api/community-submit-status', '/api/community-submit-issue', '/api/community-submit-pr',
+      '/community-submit-status', '/community-submit-issue', '/community-submit-pr',
+      '/api/community-lounge-feed', '/api/community-lounge-comment', '/community-lounge-feed', '/community-lounge-comment',
+      '/api/config-backup-export', '/config-backup-export',
+      '/api/config-backup-preview', '/config-backup-preview',
+      '/api/config-backup-import', '/config-backup-import',
+      '/api/config-backup-snapshots', '/config-backup-snapshots',
+      '/api/config-backup-restore-snapshot', '/config-backup-restore-snapshot',
+      '/api/config-sync-status', '/config-sync-status',
+      '/api/config-sync-save', '/config-sync-save',
+      '/api/config-sync-run', '/config-sync-run',
+      '/api/mount-mode', '/api/relaunch', '/api/configure-launcher'
+    ]) {
       sidecarApp.api(apiPath, (data) => dispatchPanelApi(apiPath, data), 'POST');
     }
     await sidecarApp.run();
@@ -1828,7 +1901,15 @@ export async function bootNativeSidecarRuntime(options = {}) {
         || parsed.pathname === '/community-submit-issue'
         || parsed.pathname === '/community-submit-pr'
         || parsed.pathname === '/community-lounge-feed'
-        || parsed.pathname === '/community-lounge-comment';
+        || parsed.pathname === '/community-lounge-comment'
+        || parsed.pathname === '/config-backup-export'
+        || parsed.pathname === '/config-backup-preview'
+        || parsed.pathname === '/config-backup-import'
+        || parsed.pathname === '/config-backup-snapshots'
+        || parsed.pathname === '/config-backup-restore-snapshot'
+        || parsed.pathname === '/config-sync-status'
+        || parsed.pathname === '/config-sync-save'
+        || parsed.pathname === '/config-sync-run';
       if (parsed.pathname.startsWith('/api/') || isDirectStarBadgeRoute) {
         // 仅允许通过自定义请求头鉴权，不接受通过 URL Query 传参触发写操作
         const providedToken = String(req.headers['x-sidecar-token'] || '');
@@ -1845,6 +1926,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
           || parsed.pathname === '/community-submit-status'
           || parsed.pathname === '/api/community-lounge-feed'
           || parsed.pathname === '/community-lounge-feed'
+          || parsed.pathname === '/api/config-backup-snapshots'
+          || parsed.pathname === '/config-backup-snapshots'
+          || parsed.pathname === '/api/config-sync-status'
+          || parsed.pathname === '/config-sync-status'
         );
         if (!isReadOnlyGetAllowed && req.method !== 'POST') {
           res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Allow': 'POST' });
