@@ -336,11 +336,9 @@ function buildOldOrderTopbar(doc) {
   tablist.appendChild(hoverPill);
   tablist.appendChild(activePill);
 
-  const oldKeys = ['chat', 'context', 'stream', 'studio', 'trace', 'collab'];
+  const oldKeys = ['chat', 'studio', 'trace', 'collab'];
   const labels = {
     chat: '对话',
-    context: '上下文解剖',
-    stream: '请求流谱',
     studio: '完整工作台',
     trace: '时间线',
     collab: 'swarm'
@@ -348,13 +346,19 @@ function buildOldOrderTopbar(doc) {
   const clicked = [];
   const btnMap = {};
 
+  const moreBtn = doc.createElement('button');
+  moreBtn.className = 'om-st-more-btn';
+  moreBtn.setAttribute('data-om-tab-more', 'true');
+  moreBtn.textContent = '…';
+  tablist.appendChild(moreBtn);
+
   for (const k of oldKeys) {
     const btn = doc.createElement('button');
     btn.className = 'om-st-tab';
     btn.setAttribute('role', 'tab');
     btn.setAttribute('data-om-tab', k);
     btn.setAttribute('data-om-view', k);
-    btn.setAttribute('aria-selected', k === 'context' ? 'true' : 'false');
+    btn.setAttribute('aria-selected', k === 'chat' ? 'true' : 'false');
     btn.textContent = labels[k];
     btn.addEventListener('click', () => {
       clicked.push(k);
@@ -366,40 +370,41 @@ function buildOldOrderTopbar(doc) {
     tablist.appendChild(btn);
   }
   bar.appendChild(tablist);
-  return { bar, tablist, btnMap, clicked, hoverPill, activePill };
+  return { bar, tablist, btnMap, moreBtn, clicked, hoverPill, activePill };
 }
 
-test('1. 顶栏 6 标签紧邻标准顺序与原地重排：不销毁按钮、保留点击监听与选中态、不破坏磁吸滑块节点', () => {
+test('1. 顶栏 4 标签标准顺序与原地重排：不销毁按钮、保留点击监听与选中态、内嵌更多按钮稳居最右端', () => {
   assert.deepEqual(
     insightsMod.SESSION_TOPBAR_TAB_ORDER,
-    ['chat', 'context', 'stream', 'trace', 'studio', 'collab'],
-    '标准顺序必须严格为 对话|上下文解剖|请求流谱|时间线|完整工作台|swarm'
+    ['chat', 'trace', 'studio', 'collab'],
+    '标准顺序必须严格为 对话|时间线|完整工作台|swarm'
   );
   assert.deepEqual(
     insightsMod.SESSION_VIEW_KEYS,
-    ['chat', 'context', 'trace', 'squad'],
-    '四视角列表也应让 上下文 与 时间线 紧邻排列'
+    ['chat', 'trace', 'squad'],
+    '视角列表应仅保留 chat|trace|squad'
   );
 
   const { doc } = createMiniDom();
-  const { bar, tablist, btnMap, clicked, hoverPill, activePill } = buildOldOrderTopbar(doc);
+  const { bar, tablist, btnMap, moreBtn, clicked, hoverPill, activePill } = buildOldOrderTopbar(doc);
   doc.body.appendChild(bar);
 
   const res = insightsMod.syncSessionTopbarTabOrder(doc);
   assert.equal(res.found, true);
   assert.equal(res.reordered, true);
-  assert.deepEqual(res.order, ['chat', 'context', 'stream', 'trace', 'studio', 'collab']);
+  assert.deepEqual(res.order, ['chat', 'trace', 'studio', 'collab']);
 
   const ownedAfter = tablist.children.filter((el) => el.classList.contains('om-st-tab'));
   assert.deepEqual(
     ownedAfter.map((b) => b.getAttribute('data-om-tab')),
-    ['chat', 'context', 'stream', 'trace', 'studio', 'collab']
+    ['chat', 'trace', 'studio', 'collab']
   );
 
-  assert.strictEqual(ownedAfter[3], btnMap.trace, 'trace 按钮必须为原地移动而非重建');
-  assert.strictEqual(ownedAfter[4], btnMap.studio, 'studio 按钮必须为原地移动而非重建');
+  assert.strictEqual(ownedAfter[1], btnMap.trace, 'trace 按钮必须为原地移动而非重建');
+  assert.strictEqual(ownedAfter[2], btnMap.studio, 'studio 按钮必须为原地移动而非重建');
+  assert.strictEqual(tablist.children[tablist.children.length - 1], moreBtn, '内嵌 .om-st-more-btn 必须稳居胶囊最右端');
   assert.ok(tablist.children.includes(hoverPill) && tablist.children.includes(activePill), '磁吸滑块节点必须保留');
-  assert.equal(btnMap.context.getAttribute('aria-selected'), 'true', '原选中态必须保持');
+  assert.equal(btnMap.chat.getAttribute('aria-selected'), 'true', '原选中态必须保持');
 
   btnMap.trace.click();
   assert.deepEqual(clicked, ['trace'], '原有 click 事件监听必须 100% 存活');
@@ -415,11 +420,7 @@ test('2. 顶栏左右方向键捕获导航遵循重排后的紧邻顺序，且�
   doc.body.appendChild(bar);
   insightsMod.syncSessionTopbarTabOrder(doc);
 
-  btnMap.context.dispatchEvent({ type: 'keydown', key: 'ArrowRight', target: btnMap.context });
-  assert.equal(clicked[clicked.length - 1], 'stream');
-  assert.equal(doc.activeElement, btnMap.stream);
-
-  btnMap.stream.dispatchEvent({ type: 'keydown', key: 'ArrowRight', target: btnMap.stream });
+  btnMap.chat.dispatchEvent({ type: 'keydown', key: 'ArrowRight', target: btnMap.chat });
   assert.equal(clicked[clicked.length - 1], 'trace');
   assert.equal(doc.activeElement, btnMap.trace);
 
@@ -431,6 +432,10 @@ test('2. 顶栏左右方向键捕获导航遵循重排后的紧邻顺序，且�
   btnMap.studio.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', target: btnMap.studio });
   assert.equal(clicked[clicked.length - 1], 'trace');
   assert.equal(doc.activeElement, btnMap.trace);
+
+  btnMap.studio.dispatchEvent({ type: 'keydown', key: 'ArrowRight', target: btnMap.studio });
+  assert.equal(clicked[clicked.length - 1], 'collab');
+  assert.equal(doc.activeElement, btnMap.collab);
 });
 
 test('3. MutationObserver 监听延迟挂载顶栏时自动首帧纠偏，且具备防重入与干净 disconnect', async () => {
@@ -438,14 +443,15 @@ test('3. MutationObserver 监听延迟挂载顶栏时自动首帧纠偏，且具
   const guard = insightsMod.installSessionTopbarTabOrderObserver(doc, win);
   assert.equal(mutationObservers.length, 1);
 
-  const { bar, tablist } = buildOldOrderTopbar(doc);
+  const { bar, tablist, moreBtn } = buildOldOrderTopbar(doc);
   doc.body.appendChild(bar);
   await new Promise((r) => queueMicrotask(r));
 
   const keys = tablist.children
     .filter((el) => el.classList.contains('om-st-tab'))
     .map((b) => b.getAttribute('data-om-tab'));
-  assert.deepEqual(keys, ['chat', 'context', 'stream', 'trace', 'studio', 'collab']);
+  assert.deepEqual(keys, ['chat', 'trace', 'studio', 'collab']);
+  assert.strictEqual(tablist.children[tablist.children.length - 1], moreBtn);
 
   guard.disconnect();
   assert.equal(mutationObservers[0].disconnected, true, 'disconnect 后观察器必须释放');

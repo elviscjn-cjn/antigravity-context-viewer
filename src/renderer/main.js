@@ -3352,9 +3352,9 @@
   let sessionViewsActiveRouteKey = '';
   let sessionTabsHostEl = null;
   let sessionViewsStageEl = null;
-  const sessionViewContainers = { trace: null, context: null, stream: null, collab: null };
-  const sessionViewHandles = { trace: null, context: null, stream: null, collab: null };
-  const sessionViewRenderedDataSig = { trace: '', context: '', stream: '', collab: '' };
+  const sessionViewContainers = { trace: null, collab: null };
+  const sessionViewHandles = { trace: null, collab: null };
+  const sessionViewRenderedDataSig = { trace: '', collab: '' };
   const sessionViewSavedScrolls = new Map();
   let sessionViewHiddenConvEl = null;
   let sessionTabsMoreOpen = false;
@@ -62697,8 +62697,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function normalizeSessionViewTabKey(raw) {
     const k = String(raw || 'chat').trim().toLowerCase();
-    if (k === 'trace' || k === 'stream' || k === 'studio') return k;
-    if (k === 'context') return 'context';
+    if (k === 'trace' || k === 'studio') return k;
     if (k === 'collab' || k === 'squad') return 'collab';
     return 'chat';
   }
@@ -62755,6 +62754,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         top: 0;
         left: 0;
         right: auto;
+        overflow: visible;
         pointer-events: auto;
         z-index: 8;
         user-select: none;
@@ -62949,45 +62949,49 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         display: inline-flex;
         align-items: center;
       }
-      .om-st-more-wrap {
-        position: relative;
-        display: inline-flex;
-        align-items: center;
-        flex: 0 0 auto;
-        margin-left: 0;
-      }
-      .om-st-more-btn {
+      .om-st-more-btn,
+      .om-st-tablist > .om-st-more-btn {
         appearance: none;
+        position: relative;
+        z-index: 2;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 30px;
-        height: 30px;
-        border: 1px solid var(--om-st-border);
+        flex: 0 0 auto !important;
+        width: auto;
+        min-width: 28px;
+        height: 25px;
+        padding: 0 8px;
+        border: 0;
         border-radius: 999px;
-        background: var(--om-st-bg);
-        box-shadow: var(--om-st-shadow, 0 6px 18px rgba(0, 0, 0, 0.32));
+        background: transparent;
+        box-shadow: none;
         color: var(--om-st-muted);
         font-size: 14px;
         font-weight: 500;
         line-height: 1;
         cursor: pointer;
         outline: none;
-        transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+        white-space: nowrap;
+        transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
       }
-      .om-st-more-btn:active {
+      .om-st-more-btn:active,
+      .om-st-tablist > .om-st-more-btn:active {
         transform: scale(0.96);
       }
       .om-st-more-btn:hover,
-      .om-st-more-btn[aria-expanded="true"] {
+      .om-st-more-btn[aria-expanded="true"],
+      .om-st-tablist > .om-st-more-btn:hover,
+      .om-st-tablist > .om-st-more-btn[aria-expanded="true"] {
         color: var(--om-st-text);
-        background: var(--om-st-more-hover-bg);
-        border-color: color-mix(in srgb, var(--om-st-text) 20%, var(--om-st-border));
+        background: var(--om-st-hover);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--om-st-text) 16%, transparent);
       }
       .om-st-more-menu {
         position: absolute;
         top: calc(100% + 4px);
-        left: 0;
+        right: 6px;
+        left: auto;
         min-width: 164px;
         padding: 4px;
         border-radius: 9px;
@@ -63310,13 +63314,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (tablist.scrollLeft !== 0) tablist.scrollLeft = 0;
       return false;
     }
-    const naturalTablistW = naturalBtnsW + Math.max(0, btns.length - 1) * 2 + 10;
+    const moreBtn = tablist.querySelector?.('.om-st-more-btn') || null;
+    const hasInlineMore = Boolean(moreBtn && !moreBtn.hidden);
+    const moreBtnW = hasInlineMore ? (Number(moreBtn.offsetWidth) || 28) : 0;
+    const itemCount = btns.length + (hasInlineMore ? 1 : 0);
+    const naturalTablistW = naturalBtnsW + moreBtnW + Math.max(0, itemCount - 1) * 2 + 10;
     const parsedMaxBarW = Number.isFinite(Number(maxBarWidthHint)) && Number(maxBarWidthHint) > 0
       ? Number(maxBarWidthHint)
       : (parseFloat(sessionTabsHostEl.style?.maxWidth || '0') || Number(sessionTabsHostEl.clientWidth) || 0);
-    const moreWrap = sessionTabsHostEl.querySelector?.('.om-st-more-wrap');
-    const moreW = moreWrap ? ((Number(moreWrap.offsetWidth) || 30) + 6) : 36;
-    const availTablistW = parsedMaxBarW > 0 ? Math.max(60, parsedMaxBarW - 12 - moreW) : naturalTablistW;
+    const availTablistW = parsedMaxBarW > 0 ? Math.max(60, parsedMaxBarW - 12) : naturalTablistW;
     const isOverflowing = naturalTablistW > availTablistW + 2;
     const nextAttr = isOverflowing ? 'true' : 'false';
     if (tablist.getAttribute('data-om-overflow') !== nextAttr) {
@@ -64644,10 +64650,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof renderExecutionTraceInto === 'function') return renderExecutionTraceInto;
       if (typeof win.renderExecutionTraceInto === 'function') return win.renderExecutionTraceInto;
       if (typeof win.AGExecutionTrace?.renderExecutionTraceInto === 'function') return win.AGExecutionTrace.renderExecutionTraceInto;
-    } else if (tabKey === 'context' || tabKey === 'stream') {
-      if (typeof renderContextInspectorInto === 'function') return renderContextInspectorInto;
-      if (typeof win.renderContextInspectorInto === 'function') return win.renderContextInspectorInto;
-      if (typeof win.AGContextInspector?.renderContextInspectorInto === 'function') return win.AGContextInspector.renderContextInspectorInto;
     } else if (tabKey === 'collab') {
       if (typeof renderAgentCollabInto === 'function') return renderAgentCollabInto;
       if (typeof win.renderAgentCollabInto === 'function') return win.renderAgentCollabInto;
@@ -64657,12 +64659,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function renderSessionViewPane(tabKey, { force = false } = {}) {
-    if (!['trace', 'context', 'stream', 'collab'].includes(tabKey)) return null;
+    if (!['trace', 'collab'].includes(tabKey)) return null;
     if (tabKey === 'collab') return null;
     const container = sessionViewContainers[tabKey];
     if (!container) return null;
     const { data, opts, dataSig } = buildSessionFourViewsPayload();
-    opts.stream = tabKey === 'stream';
     if (!force && sessionViewRenderedDataSig[tabKey] === dataSig && sessionViewHandles[tabKey]) {
       try { sessionViewHandles[tabKey]?.setActive?.(true); } catch { }
       return sessionViewHandles[tabKey];
@@ -64707,8 +64708,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function sessionRailLabels() {
-    return { ...resolveSessionFourViewsCopy(currentPanelLanguage), context: t('deck.anatomy'),
-      stream: t('deck.stream'), studio: t('deck.studio') };
+    return { ...resolveSessionFourViewsCopy(currentPanelLanguage), studio: t('deck.studio') };
   }
 
   function syncSessionTabsUiSelection() {
@@ -65692,7 +65692,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return true;
   }
 
-  const SESSION_FOUR_VIEWS_TAB_ORDER = ['chat', 'context', 'stream', 'studio', 'trace', 'collab'];
+  const SESSION_FOUR_VIEWS_TAB_ORDER = ['chat', 'trace', 'studio', 'collab'];
 
   function switchSessionViewTab(nextTabRaw, opts = {}) {
     const nextTab = normalizeSessionViewTabKey(nextTabRaw);
@@ -65727,7 +65727,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       activeSessionViewTab = 'studio';
       studioSessionActive = true;
       if (sessionViewsStageEl) sessionViewsStageEl.hidden = true;
-      for (const k of ['trace', 'context', 'stream', 'collab']) {
+      for (const k of ['trace', 'collab']) {
         if (sessionViewContainers[k]) sessionViewContainers[k].hidden = true;
       }
       if (anchor?.convView) {
@@ -65778,7 +65778,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       cancelNativeSwarmMountAttempts();
       try { restoreNativeSwarmView(); } catch { }
       if (sessionViewsStageEl) sessionViewsStageEl.hidden = true;
-      for (const k of ['trace', 'context', 'stream', 'collab']) {
+      for (const k of ['trace', 'collab']) {
         if (sessionViewContainers[k]) sessionViewContainers[k].hidden = true;
       }
       clearSessionViewsChatOverlayState(anchor?.convView || sessionViewHiddenConvEl || pageDockHiddenConvEl);
@@ -65800,7 +65800,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         sessionViewsStageEl.setAttribute('data-active-view', nextTab);
         try { positionSessionViewsOverlay(); } catch { }
       }
-      for (const k of ['trace', 'context', 'stream', 'collab']) {
+      for (const k of ['trace', 'collab']) {
         const paneEl = sessionViewContainers[k];
         if (!paneEl) continue;
         const shouldHide = k !== nextTab;
@@ -65831,7 +65831,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       exitSessionStudioMode();
     }
     const anchor = findSessionFourViewsAnchor();
-    for (const k of ['trace', 'context', 'stream', 'collab']) {
+    for (const k of ['trace', 'collab']) {
       try { sessionViewHandles[k]?.setActive?.(false); } catch { }
       try { sessionViewHandles[k]?.cleanup?.(); } catch { }
       sessionViewHandles[k] = null;
@@ -65870,7 +65870,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       exitSessionStudioMode();
     }
     const anchor = findSessionFourViewsAnchor();
-    for (const k of ['trace', 'context', 'stream', 'collab']) {
+    for (const k of ['trace', 'collab']) {
       try { sessionViewHandles[k]?.setActive?.(false); } catch { }
       try { sessionViewHandles[k]?.cleanup?.(); } catch { }
       sessionViewHandles[k] = null;
@@ -66326,7 +66326,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       tablist.setAttribute('data-om-overflow', 'false');
       tablist.setAttribute('aria-label', copy.tabsAria);
 
-      const tabDefs = ['chat', 'context', 'stream', 'studio', 'trace', 'collab'];
+      const tabDefs = ['chat', 'trace', 'studio', 'collab'];
       for (const k of tabDefs) {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -66487,8 +66487,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         revealSessionTabIfOverflowing(tablist, nextBtn);
       });
 
-      const moreWrap = document.createElement('div');
-      moreWrap.className = 'om-st-more-wrap';
       const moreBtn = document.createElement('button');
       moreBtn.type = 'button';
       moreBtn.className = 'om-st-more-btn';
@@ -66524,16 +66522,34 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         });
         moreMenu.appendChild(item);
       }
+      const positionSessionTabsMoreMenu = () => {
+        const barRect = typeof bar.getBoundingClientRect === 'function' ? bar.getBoundingClientRect() : null;
+        const btnRect = typeof moreBtn.getBoundingClientRect === 'function' ? moreBtn.getBoundingClientRect() : null;
+        let rightPx = 0;
+        if (barRect && btnRect && barRect.width > 0 && btnRect.width > 0) {
+          rightPx = Math.max(0, Math.round(barRect.right - btnRect.right));
+        } else {
+          const btnRightInBar = (Number(tablist.offsetLeft) || 0) + (Number(moreBtn.offsetLeft) || 0) - (Number(tablist.scrollLeft) || 0) + (Number(moreBtn.offsetWidth) || 0);
+          rightPx = Math.max(0, Math.round((Number(bar.clientWidth) || 0) - btnRightInBar));
+        }
+        if (btnRect && barRect && btnRect.right < 172 && barRect.left < 16) {
+          moreMenu.style.left = '6px';
+          moreMenu.style.right = 'auto';
+        } else {
+          moreMenu.style.right = `${rightPx}px`;
+          moreMenu.style.left = 'auto';
+        }
+      };
       moreBtn.addEventListener('click', (ev) => {
         ev.stopPropagation?.();
         sessionTabsMoreOpen = !sessionTabsMoreOpen;
         moreMenu.hidden = !sessionTabsMoreOpen;
         moreBtn.setAttribute('aria-expanded', sessionTabsMoreOpen ? 'true' : 'false');
+        if (sessionTabsMoreOpen) positionSessionTabsMoreMenu();
       });
-      moreWrap.appendChild(moreBtn);
-      moreWrap.appendChild(moreMenu);
+      tablist.appendChild(moreBtn);
       bar.appendChild(tablist);
-      bar.appendChild(moreWrap);
+      bar.appendChild(moreMenu);
       tabsRoot.appendChild(bar);
       sessionTabsHostEl = bar;
       if (typeof attachMagneticSegmentedGlider === 'function') {
@@ -66545,7 +66561,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       stage.setAttribute('data-om-session-views-stage', 'true');
       stage.setAttribute('data-ag-ws-owned', 'true');
       stage.hidden = true;
-      for (const k of ['trace', 'context', 'stream', 'collab']) {
+      for (const k of ['trace', 'collab']) {
         const pane = document.createElement('div');
         pane.id = `ag-om-session-view-${k}`;
         pane.setAttribute('data-om-session-view', k);
@@ -66584,7 +66600,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 if (studioSessionActive) exitSessionStudioMode();
                 activeSessionViewTab = 'chat';
                 if (sessionViewsStageEl) sessionViewsStageEl.hidden = true;
-                for (const k of ['trace', 'context', 'stream', 'collab']) {
+                for (const k of ['trace', 'collab']) {
                   if (sessionViewContainers[k]) sessionViewContainers[k].hidden = true;
                 }
                 clearSessionViewsChatOverlayState(findSessionFourViewsAnchor()?.convView || sessionViewHiddenConvEl || pageDockHiddenConvEl);

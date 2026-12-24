@@ -8,8 +8,8 @@
   const COMMUNITY_FULLPAGE_ID = 'ag-community-lounge-page';
   const STANDALONE_TITLEBAR_MASK_ID = 'ag-standalone-titlebar-mask';
   const FULLPAGE_Z_INDEX = 45;
-  const SESSION_VIEW_KEYS = Object.freeze(['chat', 'context', 'trace', 'squad']);
-  const SESSION_TOPBAR_TAB_ORDER = Object.freeze(['chat', 'context', 'stream', 'trace', 'studio', 'collab']);
+  const SESSION_VIEW_KEYS = Object.freeze(['chat', 'trace', 'squad']);
+  const SESSION_TOPBAR_TAB_ORDER = Object.freeze(['chat', 'trace', 'studio', 'collab']);
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
   const PROFILE_HEATMAP_MODES = Object.freeze(['daily', 'weekly', 'cumulative']);
   const AG_IV_REFRESH_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg>';
@@ -14057,18 +14057,30 @@
 
       const alreadyOrdered = currentKeys.length === desiredKeys.length
         && currentKeys.every((k, idx) => k === desiredKeys[idx]);
+      const moreAnchor = tablist.querySelector?.('.om-st-more-btn, .om-st-more-wrap') || null;
+      const moreInsideTablist = Boolean(moreAnchor && moreAnchor.parentElement === tablist);
+      const kidsArr = moreInsideTablist ? Array.from(tablist.children || []) : [];
+      const lastDesiredBtn = desiredButtons[desiredButtons.length - 1] || null;
+      const moreOutOfPlace = Boolean(
+        moreInsideTablist
+        && lastDesiredBtn
+        && kidsArr.indexOf(moreAnchor) < kidsArr.indexOf(lastDesiredBtn)
+      );
 
-      if (!alreadyOrdered) {
+      if (!alreadyOrdered || moreOutOfPlace) {
         for (let i = 0; i < desiredButtons.length; i += 1) {
           const wantBtn = desiredButtons[i];
           const curOwned = getOwnedTabButtons(tablist);
           if (curOwned[i] === wantBtn) continue;
-          const refNode = curOwned[i] || null;
+          const refNode = curOwned[i] || (moreInsideTablist ? moreAnchor : null);
           if (refNode && typeof tablist.insertBefore === 'function') {
             tablist.insertBefore(wantBtn, refNode);
           } else if (typeof tablist.appendChild === 'function') {
             tablist.appendChild(wantBtn);
           }
+        }
+        if (moreInsideTablist && typeof tablist.appendChild === 'function') {
+          tablist.appendChild(moreAnchor);
         }
         anyReordered = true;
         if (tablist.getAttribute?.('data-om-overflow') !== 'true' && tablist.scrollLeft) {
