@@ -3843,7 +3843,11 @@ async function setPluginThemeMode(mode, opts = {}) {
   );
   const explicitDeferHeavy = Boolean(opts.deferHeavy || isThemeTransitionActive);
   const fastSet = Boolean(opts.fastSet || source === 'menubar');
-  const coalesceSyncWrite = Boolean(shouldSyncHost && debounceMs === 0 && (mode === 'light' || mode === 'dark'));
+  const hasHostThemeBridge = Boolean(
+    (typeof window !== 'undefined' && typeof window.contextMeterAPI?.hostTheme === 'function')
+    || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
+  );
+  const coalesceSyncWrite = Boolean(shouldSyncHost && hasHostThemeBridge && debounceMs === 0 && (mode === 'light' || mode === 'dark'));
   const deferHeavy = Boolean(explicitDeferHeavy || coalesceSyncWrite);
   const prevMode = currentThemeMode;
   currentThemeMode = mode;

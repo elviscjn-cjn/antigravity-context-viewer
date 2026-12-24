@@ -924,6 +924,9 @@ function setPlanDetailExpanded(expanded, options = {}) {
     return planDetailExpanded;
   }
   const next = Boolean(expanded) && (inPortal || activeTokenView === 'tokens');
+  if (!options.force && next === planDetailExpanded && card && card.getAttribute?.('data-expanded') === String(next)) {
+    return planDetailExpanded;
+  }
   planDetailExpanded = next;
   const btn = el('btn-plan-detail-toggle');
   const form = el('plan-custom-form');

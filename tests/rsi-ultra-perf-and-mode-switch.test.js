@@ -38,6 +38,14 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
   assert.match(mainSrc, /onOpenStorageHealth/);
   const colorsSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'colors.js'), 'utf8');
   assert.match(colorsSrc, /_hostThemeProbeCache\.rafClearId = 'microtask'/);
+  // RSI Round 4 flamegraph surgical optimizations & nativeAuxTabCtrl resizer recovery
+  assert.match(mainSrc, /_lastHostChatCanvasBgCache/);
+  assert.match(mainSrc, /canonicalAppliedPadding/);
+  assert.match(mainSrc, /_hiddenInTreeFrameCache = new WeakMap\(\)/);
+  assert.match(mainSrc, /nativeOuterResizer\.hidden = !isNativeActiveNow \|\| Boolean\(auxCollapsed\)/);
+  assert.match(mainSrc, /const auxBarCompact = el\('dock-aux-context-bar'\)/);
+  const dropdownSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'dropdown.js'), 'utf8');
+  assert.match(dropdownSrc, /if \(!options\.force && next === planDetailExpanded/);
 });
 
 test('RSI Ultra: /code-snippet-open-editor enforces test-mode external process block in live-host and sidecar runtime', async () => {
