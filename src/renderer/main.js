@@ -49997,6 +49997,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         return cfg.conversationWidth || null;
       },
       canReadFiles: hasMediaReader,
+      getConversationId: () => {
+        const candidates = [
+          typeof resolveActiveConversationIdForStatusPill === 'function' ? resolveActiveConversationIdForStatusPill() : '',
+          state?.route,
+          state?.scan?.session?.id
+        ];
+        const fullUuid = candidates.find(v => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.trim()));
+        if (fullUuid) return fullUuid.trim();
+        return String(candidates.find(v => typeof v === 'string' && v.trim() && v.trim() !== 'default') || '').trim();
+      },
       syncThemeTarget: syncHostSettingsThemeAttrs,
       extractFileTarget: CONTEXT_MENU_HUB_MOD?.extractLocalFileTargetFromEvent,
       extractPreviewHeaderTarget: CONTEXT_MENU_HUB_MOD?.extractPreviewHeaderTarget,

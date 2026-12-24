@@ -2586,3 +2586,167 @@ test('Chromium: security & lifecycle hardening for user-uploaded video chips (lo
   assert.ok(await evaluate('window.__revokedInline.length >= 1'), 'Closing an over-budget inlineData batch must immediately revoke oldest non-active blob URL');
   await evaluate('window.__hViewer.dispose()');
 });
+
+test('Chromium: thinking/work-step inline gallery escapes single-line horizontal flex/truncate wrappers without clipping', { timeout: 45000 }, async t => {
+  const page = await require('./isolated-browser').openTestBrowser(t, profile.homeDir, { width: 1280, height: 900 });
+  if (!page) return;
+  const { evaluate, waitFor, key } = page;
+  await evaluate(fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8'));
+
+  const initialReport = await evaluate(`(async () => {
+    const svgOne = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="420" height="580"><rect width="420" height="580" fill="#2563eb"/><text x="20" y="40" fill="#fff" font-size="24">PAGE 01</text></svg>');
+    const svgTwo = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360"><rect width="600" height="360" fill="#059669"/><text x="20" y="40" fill="#fff" font-size="24">PAGE 02</text></svg>');
+    document.body.style.margin = '0';
+    document.body.innerHTML =
+      '<div data-testid="conversation-view" style="width:620px;padding:16px;box-sizing:border-box;">' +
+      '  <div data-testid="agent-response" class="flex flex-col gap-1 w-full" style="display:flex;flex-direction:column;gap:4px;width:560px;box-sizing:border-box;">' +
+      '    <div data-step-rows="true" class="contents" style="display:contents;">' +
+      '      <div id="vf-step" data-testid="view-file-step" class="flex flex-col" style="display:flex;flex-direction:column;width:100%;">' +
+      '        <div id="vf-title" role="button" tabindex="0" class="group flex w-full min-w-0 items-center min-h-8 py-1 px-2 select-none" style="display:flex;width:100%;min-width:0;align-items:center;min-height:32px;padding:4px 8px;box-sizing:border-box;">' +
+      '          <div class="flex min-w-0 items-center gap-x-1" style="display:flex;min-width:0;align-items:center;gap:4px;">' +
+      '            <div class="truncate" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+      '              <div id="vf-m0" class="flex flex-row items-center gap-1 overflow-hidden whitespace-nowrap" style="display:flex;flex-direction:row;align-items:center;gap:4px;overflow:hidden;white-space:nowrap;">' +
+      '                <span>Analyzed</span>' +
+      '                <span id="vf-wrap" class="inline-flex" style="display:inline-flex;align-items:center;">' +
+      '                  <span id="vf-chip" data-uri="file:///w/page_01.png">page_01.png</span>' +
+      '                </span>' +
+      '              </div>' +
+      '            </div>' +
+      '          </div>' +
+      '        </div>' +
+      '      </div>' +
+      '      <div id="anon-step" class="flex flex-col" style="display:flex;flex-direction:column;width:100%;">' +
+      '        <div id="anon-title" class="group flex w-full min-w-0 items-center" style="display:flex;width:100%;min-width:0;align-items:center;">' +
+      '          <div class="min-w-0 flex-1 overflow-hidden" style="min-width:0;flex:1 1 0%;overflow:hidden;">' +
+      '            <span class="flex flex-row items-center gap-1" style="display:flex;flex-direction:row;align-items:center;gap:4px;">' +
+      '              <span>Compared</span>' +
+      '              <span data-uri="file:///w/cmp_a.png">cmp_a.png</span>' +
+      '              <span data-uri="file:///w/cmp_b.png">cmp_b.png</span>' +
+      '            </span>' +
+      '          </div>' +
+      '        </div>' +
+      '      </div>' +
+      '    </div>' +
+      '    <div data-markdown-root>' +
+      '      <p id="md-p">See <a href="file:///w/page_01.png">page_01.png</a></p>' +
+      '      <ul><li id="md-li">Item <a href="file:///w/page_02.png">page_02.png</a></li></ul>' +
+      '      <div id="art-card" data-testid="artifact-card" class="flex items-center" style="display:flex;align-items:center;">' +
+      '        <span data-uri="file:///w/page_01.png">artifact.png</span>' +
+      '      </div>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>';
+
+    window.__vfTitleClicks = 0;
+    document.getElementById('vf-title').addEventListener('click', () => { window.__vfTitleClicks += 1; });
+
+    const viewer = AGMediaLightbox.createMediaLightbox({
+      t: k => k,
+      mode: 'expanded',
+      lightboxEnabled: true,
+      readMedia: async ({ path }) => ({
+        ok: true,
+        kind: 'image',
+        mime: 'image/svg+xml',
+        base64: path.includes('page_02') || path.includes('cmp_b') ? svgTwo : svgOne,
+        bytes: 180
+      }),
+      listSiblings: async () => ({ ok: false })
+    });
+    window.__stepViewer = viewer;
+    viewer.start();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
+
+    const vfStep = document.getElementById('vf-step');
+    const vfTitle = document.getElementById('vf-title');
+    const vfGal = vfStep.querySelector('[data-ag-media-gallery]');
+    const vfStepRect = vfStep.getBoundingClientRect();
+    const vfTitleRect = vfTitle.getBoundingClientRect();
+    const vfGalRect = vfGal?.getBoundingClientRect() || null;
+    const vfCardRect = vfGal?.shadowRoot?.querySelector('button.ag-gal-card')?.getBoundingClientRect() || null;
+
+    const anonStep = document.getElementById('anon-step');
+    const anonTitle = document.getElementById('anon-title');
+    const anonGals = Array.from(anonStep.querySelectorAll('[data-ag-media-gallery]'));
+    const anonSummary = anonGals[0]?.shadowRoot?.querySelector('summary')?.textContent || '';
+
+    // Click gallery summary (collapse then re-expand) and card to ensure host role="button" step row is never triggered
+    const summaryEl = vfGal?.shadowRoot?.querySelector('summary');
+    summaryEl?.click();
+    summaryEl?.click();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    vfGal?.shadowRoot?.querySelector('button.ag-gal-card')?.click();
+    await new Promise(r => setTimeout(r, 80));
+    const lightboxOpened = Boolean(document.querySelector('[data-ag-media-lightbox]'));
+
+    return {
+      vfGalCount: vfStep.querySelectorAll('[data-ag-media-gallery]').length,
+      vfGalParentId: vfGal?.parentElement?.id || '',
+      vfGalPrevId: vfGal?.previousElementSibling?.id || '',
+      vfInsideTitleRow: Boolean(vfGal && vfTitle.contains(vfGal)),
+      vfTitleHeight: Math.round(vfTitleRect.height),
+      vfStepWidth: Math.round(vfStepRect.width),
+      vfGalTop: vfGalRect ? Math.round(vfGalRect.top) : -1,
+      vfTitleBottom: Math.round(vfTitleRect.bottom),
+      vfGalLeft: vfGalRect ? Math.round(vfGalRect.left) : -1,
+      vfStepLeft: Math.round(vfStepRect.left),
+      vfGalRight: vfGalRect ? Math.round(vfGalRect.right) : -1,
+      vfStepRight: Math.round(vfStepRect.right),
+      vfGalWidth: vfGalRect ? Math.round(vfGalRect.width) : 0,
+      vfCardRight: vfCardRect ? Math.round(vfCardRect.right) : -1,
+      vfCardWidth: vfCardRect ? Math.round(vfCardRect.width) : 0,
+      vfTitleClicks: window.__vfTitleClicks,
+      lightboxOpened,
+      anonGalCount: anonGals.length,
+      anonGalParentId: anonGals[0]?.parentElement?.id || '',
+      anonGalPrevId: anonGals[0]?.previousElementSibling?.id || '',
+      anonSummary,
+      mdPNextIsGal: Boolean(document.getElementById('md-p').nextElementSibling?.hasAttribute('data-ag-media-gallery')),
+      mdLiContainsGal: Boolean(document.getElementById('md-li').querySelector(':scope > [data-ag-media-gallery]')),
+      artCardNextIsGal: Boolean(document.getElementById('art-card').nextElementSibling?.hasAttribute('data-ag-media-gallery'))
+    };
+  })()`);
+
+  assert.equal(initialReport.vfGalCount, 1);
+  assert.equal(initialReport.vfGalParentId, 'vf-step', 'gallery must escape horizontal M0/truncate/title row into L0 flex-col container');
+  assert.equal(initialReport.vfGalPrevId, 'vf-title', 'gallery must mount immediately after the step title row');
+  assert.equal(initialReport.vfInsideTitleRow, false, 'gallery must not be nested inside role="button" title row');
+  assert.ok(initialReport.vfTitleHeight < 60, `step title row must remain compact single-line (got ${initialReport.vfTitleHeight}px)`);
+  assert.ok(initialReport.vfGalTop >= initialReport.vfTitleBottom - 1, `gallery top (${initialReport.vfGalTop}) must sit below title row bottom (${initialReport.vfTitleBottom})`);
+  assert.ok(initialReport.vfGalLeft >= initialReport.vfStepLeft - 1 && initialReport.vfGalRight <= initialReport.vfStepRight + 1, `gallery horizontal bounds (${initialReport.vfGalLeft}..${initialReport.vfGalRight}) must fit inside step bounds (${initialReport.vfStepLeft}..${initialReport.vfStepRight})`);
+  assert.ok(initialReport.vfGalWidth >= initialReport.vfStepWidth - 2, `gallery width (${initialReport.vfGalWidth}) must span full step width (${initialReport.vfStepWidth})`);
+  assert.ok(initialReport.vfCardRight <= initialReport.vfStepRight + 1 && initialReport.vfCardWidth >= initialReport.vfStepWidth - 24, `gallery card (${initialReport.vfCardWidth}px, right=${initialReport.vfCardRight}) must not be right-clipped against step (${initialReport.vfStepRight})`);
+  assert.equal(initialReport.lightboxOpened, true, 'clicking escaped gallery card must open lightbox');
+  assert.equal(initialReport.vfTitleClicks, 0, 'clicking escaped gallery summary/card must never trigger host role="button" step toggle');
+
+  assert.equal(initialReport.anonGalCount, 1, 'anonymous L0/Qpd step with 2 chips must merge into a single gallery');
+  assert.equal(initialReport.anonGalParentId, 'anon-step');
+  assert.equal(initialReport.anonGalPrevId, 'anon-title');
+  assert.match(initialReport.anonSummary, /·\s*2\b/, 'merged anonymous step gallery must show count 2');
+
+  assert.equal(initialReport.mdPNextIsGal, true, 'Markdown <p> gallery placement must remain after <p>');
+  assert.equal(initialReport.mdLiContainsGal, true, 'Markdown <li> gallery placement must remain inside <li>');
+  assert.equal(initialReport.artCardNextIsGal, true, 'artifact-card gallery placement must remain after artifact-card');
+
+  await key('Escape');
+  await waitFor('!document.querySelector("[data-ag-media-lightbox]")');
+
+  // Verify live attribute update & chip removal inside M0 cleanly update / dispose the escaped gallery (no ghost gallery)
+  const mutationReport = await evaluate(`(async () => {
+    const chip = document.getElementById('vf-chip');
+    chip.setAttribute('data-uri', 'file:///w/page_02.png');
+    await new Promise(r => setTimeout(r, 80));
+    const afterAttrCardLabel = document.getElementById('vf-step').querySelector('[data-ag-media-gallery]')?.shadowRoot?.querySelector('.ag-gal-meta bdi')?.textContent || '';
+    const afterAttrCount = document.getElementById('vf-step').querySelectorAll('[data-ag-media-gallery]').length;
+
+    chip.remove();
+    await new Promise(r => setTimeout(r, 80));
+    const afterRemoveCount = document.getElementById('vf-step').querySelectorAll('[data-ag-media-gallery]').length;
+    window.__stepViewer.dispose();
+    return { afterAttrCardLabel, afterAttrCount, afterRemoveCount };
+  })()`);
+
+  assert.equal(mutationReport.afterAttrCount, 1);
+  assert.equal(mutationReport.afterAttrCardLabel, 'page_02.png', 'updating data-uri inside M0 must refresh escaped gallery in-place');
+  assert.equal(mutationReport.afterRemoveCount, 0, 'removing data-uri chip inside M0 must cleanly dispose escaped gallery');
+});
