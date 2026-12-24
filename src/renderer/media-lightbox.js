@@ -1321,6 +1321,7 @@
       pointer-events:auto; background:var(--media-bg); color:var(--media-fg);
       border:1px solid var(--media-border); border-radius:16px;
       width:min(96vw,1600px); max-width:96vw; height:94vh; max-height:94vh; padding:0;
+      box-sizing:border-box;
       font:13.5px/1.45 var(--ag-host-font-family,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);
       overflow:hidden; box-shadow:var(--media-shadow);
       transition:opacity 180ms var(--ease-out), transform 180ms var(--ease-out)
@@ -1330,6 +1331,7 @@
     dialog::backdrop { background:var(--media-backdrop); backdrop-filter:blur(20px) saturate(145%) }
     header, footer, nav, .video, .external, .ag-lb-head-nav, .ag-lb-vbar { display:flex; align-items:center; gap:6px }
     header {
+      flex:0 0 auto; min-height:50px; box-sizing:border-box;
       padding:10px 14px; background:var(--media-glass); color:var(--media-fg);
       backdrop-filter:blur(18px) saturate(165%); -webkit-backdrop-filter:blur(18px) saturate(165%);
       border-bottom:1px solid var(--media-border);
@@ -1348,10 +1350,18 @@
       border:1px solid var(--media-border); background:var(--media-row) }
     [data-hd-badge="hd"] { border-color:var(--media-accent-border);
       background:var(--media-accent-soft-bg); color:var(--media-accent-on-soft) }
-    [data-stage] { flex:1; display:grid; place-items:center; overflow:hidden; min-height:140px; position:relative }
-    img, video { max-width:100%; max-height:100%; object-fit:contain; position:absolute; touch-action:none }
-    video { width:100%; height:100% }
+    /* 三段式全屏锁死骨架：中央主媒体舞台严格占据剩余弹性高度，切换任何宽高比图片底部栏零位移 */
+    [data-stage] {
+      flex:1 1 0%; min-height:0; width:100%; height:100%; overflow:hidden;
+      display:flex; align-items:center; justify-content:center; position:relative
+    }
+    [data-stage] > img, [data-stage] > video {
+      max-width:100%; max-height:100%; object-fit:contain; touch-action:none;
+      display:block; flex:0 0 auto
+    }
+    [data-stage] > video { width:100%; height:100% }
     [data-filmstrip] {
+      flex:0 0 auto; height:50px; min-height:50px; box-sizing:border-box;
       display:flex; align-items:center; gap:6px; padding:7px 14px; overflow-x:auto; overscroll-behavior:contain;
       background:var(--media-glass); backdrop-filter:blur(16px) saturate(150%);
       border-top:1px solid var(--media-border);
@@ -1376,6 +1386,7 @@
       background:var(--media-accent-soft-bg); color:var(--media-accent-on-soft); font-weight:500
     }
     .ag-lb-dock {
+      flex:0 0 auto; width:100%; box-sizing:border-box;
       display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 14px 12px;
       background:linear-gradient(to top, color-mix(in srgb,var(--media-bg) 88%,transparent), transparent);
       z-index:3; transition:opacity 200ms var(--ease-out)
@@ -1408,11 +1419,13 @@
     }
     @starting-style { .ag-lb-rate-menu:not([hidden]) { opacity:0; transform:scale(0.94) translateY(4px) } }
     footer {
+      min-height:46px; box-sizing:border-box;
       max-width:100%; padding:5px 8px; border-radius:14px; gap:8px; justify-content:center; flex-wrap:wrap;
       background:var(--media-pill-bg); color:var(--media-fg); border:1px solid var(--media-border);
       backdrop-filter:blur(18px) saturate(165%); -webkit-backdrop-filter:blur(18px) saturate(165%);
       box-shadow:0 12px 36px rgba(0,0,0,.24), inset 0 1px 0 var(--media-highlight)
     }
+    footer .ag-lb-group[data-loading="true"] { opacity:0.55 }
     .ag-lb-group {
       display:inline-flex; align-items:center; gap:3px; padding:2px;
       border-radius:10px; background:var(--media-row);
@@ -1770,7 +1783,15 @@
       return root.pictureInPictureElement === video || document.pictureInPictureElement === video;
     }
 
-    function unload() {
+    function setNavLoadingState(loading) {
+      if (loading) nav.dataset.loading = 'true';
+      else delete nav.dataset.loading;
+      for (const btn of nav.querySelectorAll('button')) {
+        btn.disabled = Boolean(loading);
+      }
+    }
+
+    function unload(keepChromeStable = false) {
       closeRateMenu();
       // Hiding the focused controls during an asynchronous read can move focus to the page.
       const focused = root.activeElement;
@@ -1796,7 +1817,15 @@
       release(ticket);
       ticket = null;
       stage.replaceChildren();
-      nav.hidden = videoTools.hidden = vbar.hidden = true;
+      // 切图过渡态保留底部缩放导航栏稳定占位（仅置灰禁用按钮），避免 footer 高度坍缩导致缩略图条上下跳动
+      if (keepChromeStable) {
+        nav.hidden = false;
+        setNavLoadingState(true);
+      } else {
+        nav.hidden = true;
+        setNavLoadingState(false);
+      }
+      videoTools.hidden = vbar.hidden = true;
     }
 
     function dispose() {
@@ -1886,7 +1915,7 @@
 
     function show(position) {
       const current = ++revision;
-      unload();
+      unload(true);
       wakeChrome(false);
       index = (position + entries.length) % entries.length;
       const item = entries[index];
@@ -1894,7 +1923,7 @@
       title.title = title.textContent = item.name || t('media.preview');
       info.textContent = status.textContent = '';
       hdBadge.hidden = true;
-      external.hidden = true;
+      external.hidden = !(item.path || item.revealPath);
       stage.textContent = t('common.loading');
       if (item.src && !item.path) return display(item, { ok: true });
 
@@ -1971,6 +2000,7 @@
         const h = node.naturalHeight || node.videoHeight;
         info.textContent = [w && h ? (w + ' × ' + h) : '', sizeText(data?.bytes ?? item.bytes)].filter(Boolean).join(' · ');
         nav.hidden = false;
+        setNavLoadingState(false);
         videoTools.hidden = !isVideo;
         vbar.hidden = !isVideo;
         if (isVideo) syncVideoBar(node);

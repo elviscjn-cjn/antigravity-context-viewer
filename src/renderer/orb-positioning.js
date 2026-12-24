@@ -16,6 +16,7 @@
   const DEFAULT_DRAG_THRESHOLD_PX = 5;
   const DEFAULT_EDGE_MARGIN_PX = 12;
   const DEFAULT_TOP_MARGIN_PX = 48;
+  const TOP_RIGHT_WINDOW_CONTROLS_EXCLUSION = Object.freeze({ width: 140, height: 56 });
   const DEFAULT_EDGE_SNAP_THRESHOLD_PX = 56;
   const DEFAULT_INERTIA_MS = 120;
   const DEFAULT_FLICK_VELOCITY_PX_MS = 0.55;
@@ -90,15 +91,52 @@
     return { safeW, safeH, orbSize: size, minX, maxX, minY, maxY };
   }
 
+  /**
+   * 避让桌面客户端右上角窗口控制区禁区（最小化/最大化/关闭按钮 ×：right < 140px && top < 56px）。
+   * 极小窗口（无法同时容纳安全禁区）保持四边合法夹紧不越界。
+   */
+  function avoidTopRightWindowControls(pos, vw, vh, orbSize = ORB_SIZE_PX, opts = {}) {
+    const bounds = computeSafeOrbBounds(vw, vh, orbSize, opts);
+    let x = Math.round(Math.max(bounds.minX, Math.min(bounds.maxX, Number(pos?.x))));
+    let y = Math.round(Math.max(bounds.minY, Math.min(bounds.maxY, Number(pos?.y))));
+    const exclW = Number.isFinite(Number(opts.topRightExclusionWidth))
+      ? Math.max(0, Number(opts.topRightExclusionWidth))
+      : TOP_RIGHT_WINDOW_CONTROLS_EXCLUSION.width;
+    const exclH = Number.isFinite(Number(opts.topRightExclusionHeight))
+      ? Math.max(0, Number(opts.topRightExclusionHeight))
+      : TOP_RIGHT_WINDOW_CONTROLS_EXCLUSION.height;
+    if (exclW <= 0 || exclH <= 0) return { x, y, avoidedTopRight: false };
+    // 仅在常规视口下执行右上角避让，避免极小窗口（如 48x48）破坏四边安全夹紧
+    if (bounds.safeW < exclW + bounds.orbSize + bounds.minX || bounds.safeH < exclH + bounds.orbSize) {
+      return { x, y, avoidedTopRight: false };
+    }
+    const distFromRight = bounds.safeW - (x + bounds.orbSize);
+    const inTopRightZone = (distFromRight < exclW) && (y < exclH);
+    if (!inTopRightZone) return { x, y, avoidedTopRight: false };
+
+    // 优先向下平滑移出 56px 顶部窗口控制禁区；若垂直受限则左移出 140px 右侧禁区
+    const safeY = Math.min(bounds.maxY, Math.max(bounds.minY, exclH));
+    if (safeY >= exclH) {
+      y = Math.round(safeY);
+    } else {
+      const safeX = Math.max(bounds.minX, Math.min(bounds.maxX, Math.floor(bounds.safeW - exclW - bounds.orbSize)));
+      x = Math.round(safeX);
+    }
+    return { x, y, avoidedTopRight: true };
+  }
+
   function clampOrbCoord(pos, vw, vh, orbSize = ORB_SIZE_PX, opts = {}) {
     const bounds = computeSafeOrbBounds(vw, vh, orbSize, opts);
     const rawX = Number(pos?.x);
     const rawY = Number(pos?.y);
     const defaultY = Math.round(bounds.safeH * 0.62);
-    return {
+    const clamped = {
       x: Math.round(Math.max(bounds.minX, Math.min(bounds.maxX, Number.isFinite(rawX) ? rawX : bounds.maxX))),
       y: Math.round(Math.max(bounds.minY, Math.min(bounds.maxY, Number.isFinite(rawY) ? rawY : defaultY)))
     };
+    if (opts.allowTopRightZone === true) return clamped;
+    const avoided = avoidTopRightWindowControls(clamped, vw, vh, orbSize, opts);
+    return { x: avoided.x, y: avoided.y };
   }
 
   /**
@@ -137,10 +175,11 @@
     if (mode === 'always') {
       const edge = distLeft <= distRight ? 'left' : 'right';
       const targetX = edge === 'left' ? bounds.minX : bounds.maxX;
+      const safeTarget = avoidTopRightWindowControls({ x: targetX, y: snappedY }, vw, vh, orbSize, opts);
       return {
-        x: targetX,
-        y: snappedY,
-        snapped: targetX !== clamped.x || snappedY !== clamped.y,
+        x: safeTarget.x,
+        y: safeTarget.y,
+        snapped: safeTarget.x !== clamped.x || safeTarget.y !== clamped.y,
         edge
       };
     }
@@ -148,18 +187,26 @@
     const fastFlickLeft = vx <= -flickThreshold;
     const fastFlickRight = vx >= flickThreshold;
     if (fastFlickLeft || distLeft <= snapThresholdPx) {
-      return {
+      const safeTarget = avoidTopRightWindowControls({
         x: bounds.minX,
-        y: Math.abs(vy) >= flickThreshold ? snappedY : clamped.y,
-        snapped: bounds.minX !== clamped.x || (Math.abs(vy) >= flickThreshold && snappedY !== clamped.y),
+        y: Math.abs(vy) >= flickThreshold ? snappedY : clamped.y
+      }, vw, vh, orbSize, opts);
+      return {
+        x: safeTarget.x,
+        y: safeTarget.y,
+        snapped: safeTarget.x !== clamped.x || safeTarget.y !== clamped.y,
         edge: 'left'
       };
     }
     if (fastFlickRight || distRight <= snapThresholdPx) {
-      return {
+      const safeTarget = avoidTopRightWindowControls({
         x: bounds.maxX,
-        y: Math.abs(vy) >= flickThreshold ? snappedY : clamped.y,
-        snapped: bounds.maxX !== clamped.x || (Math.abs(vy) >= flickThreshold && snappedY !== clamped.y),
+        y: Math.abs(vy) >= flickThreshold ? snappedY : clamped.y
+      }, vw, vh, orbSize, opts);
+      return {
+        x: safeTarget.x,
+        y: safeTarget.y,
+        snapped: safeTarget.x !== clamped.x || safeTarget.y !== clamped.y,
         edge: 'right'
       };
     }
@@ -885,12 +932,14 @@
     ORB_SIZE_PX,
     DEFAULT_EDGE_MARGIN_PX,
     DEFAULT_TOP_MARGIN_PX,
+    TOP_RIGHT_WINDOW_CONTROLS_EXCLUSION,
     DEFAULT_EDGE_SNAP_THRESHOLD_PX,
     SPRING_EASING,
     SNAP_DURATION_MS,
     isReducedMotionPreferred,
     buildRadialMotionProfile,
     computeSafeOrbBounds,
+    avoidTopRightWindowControls,
     clampOrbCoord,
     computeEdgeSnapCoord,
     detectBlockingHostModal,

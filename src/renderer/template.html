@@ -172,12 +172,12 @@
   </div>
 </div>
 
-<!-- 右侧辅助栏外层宽窄拖拽条：还原原生客户端极细中性灰分隔线 + 7px 透明可抓热区 -->
-<div id="dock-aux-resizer" class="dock-aux-resizer ag-v2-splitter" role="separator" aria-orientation="vertical"
+<!-- 右侧辅助栏外层宽窄拖拽条：还原原生客户端极细中性灰分隔线 + 10px 透明可抓热区（顶层防遮挡） -->
+<div id="dock-aux-resizer" class="dock-aux-resizer ag-v2-splitter" data-resizer-hit-width="10" role="separator" aria-orientation="vertical"
   aria-label="拖拽调整右侧辅助面板宽度" data-i18n-aria="settings.dock.auxResizeAria" title="拖动调节相邻分栏宽度，双击复位"
   data-i18n-title="settings.dock.auxOuterSplitterTitle" hidden></div>
-<!-- 三栏共存时插件与浏览器之间的内部分隔条：还原原生客户端极细中性灰分隔线 + 7px 透明可抓热区 -->
-<div id="dock-aux-inner-resizer" class="dock-aux-inner-resizer ag-v2-splitter" role="separator" aria-orientation="vertical"
+<!-- 三栏共存时插件与浏览器之间的内部分隔条：还原原生客户端极细中性灰分隔线 + 10px 透明可抓热区 -->
+<div id="dock-aux-inner-resizer" class="dock-aux-inner-resizer ag-v2-splitter" data-resizer-hit-width="10" role="separator" aria-orientation="vertical"
   aria-label="拖拽调整插件与浏览器分栏比例" data-i18n-aria="settings.dock.auxInnerResizeAria" title="拖动调节相邻分栏宽度，双击复位"
   data-i18n-title="settings.dock.auxOuterSplitterTitle" hidden></div>
 <!-- 拖拽期间实时悬浮尺寸标尺 -->
