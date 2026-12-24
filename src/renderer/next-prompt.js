@@ -79,8 +79,23 @@
     return nextPromptVoice ??= globalThis.AGTypingPredictor?.createVoiceGuard?.();
   }
   let nextPromptObserver = null;
-  let cachedNextPromptConvView = null;
+  const cachedNextPromptConvViews = new Set();
+  let cachedNextPromptConvViewsScanAt = 0;
+  const NEXT_PROMPT_CONV_ANCESTOR_MAX_DEPTH = 32;
+  const NEXT_PROMPT_TURN_KEY_MAX = 256;
   let unbindNextPromptListeners = null;
+
+  function addBoundedSetEntry(set, key, maxSize = NEXT_PROMPT_TURN_KEY_MAX) {
+    if (!set || key === undefined || key === null || key === '') return;
+    if (set.has(key)) set.delete(key);
+    set.add(key);
+    while (set.size > maxSize) {
+      const oldest = set.keys().next().value;
+      if (oldest === undefined) break;
+      set.delete(oldest);
+    }
+  }
+
   let nextPromptState = {
     seq: 0,
     inFlight: false,
@@ -96,6 +111,7 @@
     enterRafId: null,
     isComposing: false,
     attemptedTurnKeys: new Set(),
+    _retriedTurnKeys: new Set(),
     lastDiagnostics: null,
     accepting: null,
     tabHintEl: null,
@@ -416,6 +432,171 @@
     return false;
   }
 
+  function isValidSplitSlotRouteId(raw) {
+    const value = String(raw == null ? '' : raw).trim();
+    if (!value) return false;
+    const lower = value.toLowerCase();
+    if (lower === 'default' || lower === '_new' || lower === '.' || lower === '..') return false;
+    if (value.includes('+') || value.includes('/') || value.includes('?') || value.includes('#') || value.includes('..')) {
+      return false;
+    }
+    return true;
+  }
+
+  function decodeRouteTokenSafe(raw) {
+    try { return decodeURIComponent(String(raw == null ? '' : raw)).trim(); } catch { return String(raw == null ? '' : raw).trim(); }
+  }
+
+  function readActiveLocationForNextPrompt() {
+    try {
+      if (typeof window !== 'undefined' && window.location) return window.location;
+    } catch { }
+    try {
+      if (typeof document !== 'undefined' && document.defaultView?.location) return document.defaultView.location;
+    } catch { }
+    try {
+      if (typeof location !== 'undefined' && location) return location;
+    } catch { }
+    return null;
+  }
+
+  function parseSplitPaneRouteInfo() {
+    const loc = readActiveLocationForNextPrompt();
+    let pathname = '';
+    let search = '';
+    if (loc) {
+      pathname = typeof loc.pathname === 'string' ? loc.pathname : '';
+      search = typeof loc.search === 'string' ? loc.search : '';
+      if ((!pathname || !search) && typeof loc.href === 'string' && loc.href) {
+        const href = loc.href;
+        const qIdx = href.indexOf('?');
+        const hIdx = href.indexOf('#');
+        if (!search && qIdx >= 0) {
+          const endIdx = hIdx >= 0 && hIdx > qIdx ? hIdx : href.length;
+          search = href.slice(qIdx, endIdx);
+        }
+        if (!pathname) {
+          const pathPart = qIdx >= 0 ? href.slice(0, qIdx) : (hIdx >= 0 ? href.slice(0, hIdx) : href);
+          const schemeIdx = pathPart.indexOf('://');
+          if (schemeIdx >= 0) {
+            const slashIdx = pathPart.indexOf('/', schemeIdx + 3);
+            pathname = slashIdx >= 0 ? pathPart.slice(slashIdx) : '';
+          } else {
+            pathname = pathPart;
+          }
+        }
+      }
+    }
+    let rawSlots = [];
+    let hasPlusInPath = false;
+    const match = pathname.match(/\/c\/([^/?#]+)/);
+    if (match && match[1]) {
+      const decodedSeg = decodeRouteTokenSafe(match[1]);
+      if (decodedSeg.includes('+')) {
+        hasPlusInPath = true;
+        rawSlots = decodedSeg.split('+').map(part => part.trim());
+      } else if (decodedSeg) {
+        rawSlots = [decodedSeg];
+      }
+    }
+    const slotIds = rawSlots.map(s => (isValidSplitSlotRouteId(s) ? s : ''));
+    let rawFocused = '';
+    if (search) {
+      const focusMatch = search.match(/[?&]focused=([^&#]*)/i);
+      if (focusMatch && focusMatch[1] !== undefined) {
+        rawFocused = decodeRouteTokenSafe(focusMatch[1]);
+      }
+    }
+    const focusedId = isValidSplitSlotRouteId(rawFocused) ? rawFocused : '';
+    let focusedSlotIndex = -1;
+    if (rawFocused && rawSlots.length > 0) {
+      const targetLower = rawFocused.toLowerCase();
+      focusedSlotIndex = rawSlots.findIndex(s => s && s.toLowerCase() === targetLower);
+    }
+    if (focusedSlotIndex < 0 && focusedId && slotIds.length > 0) {
+      const targetLower = focusedId.toLowerCase();
+      focusedSlotIndex = slotIds.findIndex(s => s && s.toLowerCase() === targetLower);
+    }
+    if (focusedSlotIndex < 0 && rawSlots.length === 1 && !hasPlusInPath) {
+      focusedSlotIndex = 0;
+    }
+    const isSplit = hasPlusInPath || rawSlots.length > 1;
+    return { isSplit, rawSlots, slotIds, rawFocused, focusedId, focusedSlotIndex };
+  }
+
+  function isExcludedNextPromptConvView(view) {
+    if (!view || view.isConnected === false || view.hidden === true) return true;
+    try {
+      if (
+        view.closest?.('#ag-context-meter')
+        || view.closest?.('[role="dialog"]')
+        || view.closest?.('.settings-modal-container')
+        || view.closest?.('[data-testid="side-question-tab-conversation"]')
+        || view.closest?.('[data-subagent-id]')
+        || view.closest?.('[data-testid*="subagent"]')
+      ) {
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function listPrimaryConversationViews() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return [];
+    const raw = Array.from(document.querySelectorAll('[data-testid="conversation-view"]') || []);
+    return raw.filter(v => !isExcludedNextPromptConvView(v));
+  }
+
+  function resolveViewSlotContext(convView, viewsOpt = null, routeInfoOpt = null) {
+    const routeInfo = routeInfoOpt || parseSplitPaneRouteInfo();
+    const views = Array.isArray(viewsOpt) ? viewsOpt : listPrimaryConversationViews();
+    const slotIndex = convView ? views.indexOf(convView) : -1;
+    let slotRouteId = '';
+    let hasExplicitBlankSlot = false;
+    if (slotIndex >= 0 && slotIndex < routeInfo.rawSlots.length) {
+      const rawToken = routeInfo.rawSlots[slotIndex];
+      const validId = routeInfo.slotIds[slotIndex] || '';
+      if (validId) {
+        slotRouteId = validId;
+      } else if (rawToken) {
+        hasExplicitBlankSlot = true;
+      }
+    } else if (views.length === 1 && convView === views[0]) {
+      if (routeInfo.focusedId) slotRouteId = routeInfo.focusedId;
+      else if (routeInfo.slotIds.length === 1 && routeInfo.slotIds[0]) slotRouteId = routeInfo.slotIds[0];
+    }
+    return { views, routeInfo, slotIndex, slotRouteId, hasExplicitBlankSlot };
+  }
+
+  function normalizeSingleRouteForNextPrompt(raw, routeInfoOpt = null) {
+    const value = String(raw == null ? '' : raw).trim();
+    if (!value) return '';
+    if (isValidSplitSlotRouteId(value)) return value;
+    if (value.includes('+')) {
+      const routeInfo = routeInfoOpt || parseSplitPaneRouteInfo();
+      if (routeInfo.rawFocused && !routeInfo.focusedId) return '';
+      const parts = value.split('+').map(p => p.trim()).filter(isValidSplitSlotRouteId);
+      if (routeInfo.focusedId && parts.some(p => sameRouteId(p, routeInfo.focusedId))) {
+        return routeInfo.focusedId;
+      }
+      if (routeInfo.focusedId) return routeInfo.focusedId;
+      return parts[0] || '';
+    }
+    return '';
+  }
+
+  function resolveFocusedTargetRouteId(explicitRoute = null) {
+    const routeInfo = parseSplitPaneRouteInfo();
+    const cleanExplicit = normalizeSingleRouteForNextPrompt(explicitRoute, routeInfo);
+    if (cleanExplicit) return cleanExplicit;
+    if (routeInfo.focusedId) return routeInfo.focusedId;
+    if (routeInfo.isSplit && routeInfo.rawFocused && !routeInfo.focusedId) return null;
+    const cleanStateRoute = normalizeSingleRouteForNextPrompt(state.route, routeInfo);
+    if (cleanStateRoute) return cleanStateRoute;
+    if (!routeInfo.isSplit && routeInfo.slotIds[0]) return routeInfo.slotIds[0];
+    return null;
+  }
+
   function findActiveVisibleComposer(targetRoute) {
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
     const composers = Array.from(document.querySelectorAll('.surface-composer') || [])
@@ -432,15 +613,60 @@
       const focusedComp = activeEl.closest?.('.surface-composer') || composers.find(c => c.contains?.(activeEl));
       if (focusedComp && composers.includes(focusedComp)) return focusedComp;
     }
-    if (targetRoute) {
-      const matched = composers.find(c => {
-        const conv = c.closest?.('[data-testid="conversation-view"], [data-cascade-id], [data-session-id]');
-        const cid = conv?.getAttribute?.('data-cascade-id') || conv?.getAttribute?.('data-session-id') || '';
-        return cid && sameRouteId(cid, targetRoute);
+
+    const routeInfo = parseSplitPaneRouteInfo();
+    const views = listPrimaryConversationViews();
+    const desiredRoute = normalizeSingleRouteForNextPrompt(targetRoute, routeInfo) || routeInfo.focusedId || '';
+
+    const matchComposerInView = (view) => {
+      if (!view) return null;
+      return composers.find(c => view.contains?.(c) || c.closest?.('[data-testid="conversation-view"]') === view) || null;
+    };
+
+    if (desiredRoute) {
+      const matchedByDomAttr = composers.find(c => {
+        const conv = c.closest?.('[data-testid="conversation-view"], [data-cascade-id], [data-session-id], [data-conversation-id]');
+        const cid = readElementSessionId(conv);
+        return cid && isValidSplitSlotRouteId(cid) && sameRouteId(cid, desiredRoute);
       });
-      if (matched) return matched;
+      if (matchedByDomAttr) return matchedByDomAttr;
+
+      const slotIdx = routeInfo.slotIds.findIndex(id => id && sameRouteId(id, desiredRoute));
+      if (slotIdx >= 0) {
+        if (slotIdx < views.length) {
+          const slotComp = matchComposerInView(views[slotIdx]);
+          if (slotComp) return slotComp;
+        }
+        if (views.length === 0 && composers.length === routeInfo.rawSlots.length && composers[slotIdx]) {
+          return composers[slotIdx];
+        }
+      }
     }
-    return composers[0];
+
+    if (routeInfo.focusedSlotIndex >= 0) {
+      if (routeInfo.focusedSlotIndex < views.length) {
+        const focusedSlotComp = matchComposerInView(views[routeInfo.focusedSlotIndex]);
+        if (focusedSlotComp) return focusedSlotComp;
+      }
+      if (views.length === 0 && composers.length === routeInfo.rawSlots.length && composers[routeInfo.focusedSlotIndex]) {
+        return composers[routeInfo.focusedSlotIndex];
+      }
+    }
+
+    if (views.length > 1) {
+      const markedFocusedView = views.find(v => (
+        v.getAttribute?.('data-focused') === 'true'
+        || v.getAttribute?.('data-active') === 'true'
+        || v.getAttribute?.('aria-current') === 'true'
+      ));
+      if (markedFocusedView) {
+        const markedComp = matchComposerInView(markedFocusedView);
+        if (markedComp) return markedComp;
+      }
+    }
+
+    if (composers.length === 1) return composers[0];
+    return null;
   }
 
   function hasPendingHostApprovalOrQueue(composer) {
@@ -514,6 +740,38 @@
     'autoscroll-viewport'
   ]);
 
+  function pruneDisconnectedNextPromptConvViews() {
+    let pruned = false;
+    for (const view of cachedNextPromptConvViews) {
+      if (!view || view.isConnected === false) {
+        cachedNextPromptConvViews.delete(view);
+        pruned = true;
+      }
+    }
+    return pruned;
+  }
+
+  function refreshCachedNextPromptConvViews(force = false) {
+    const pruned = pruneDisconnectedNextPromptConvViews();
+    const now = Date.now();
+    const shouldScan = force || pruned || cachedNextPromptConvViews.size === 0 || (now - cachedNextPromptConvViewsScanAt) >= 400;
+    if (shouldScan && typeof document !== 'undefined') {
+      cachedNextPromptConvViewsScanAt = now;
+      try {
+        if (typeof document.querySelectorAll === 'function') {
+          const list = document.querySelectorAll('[data-testid="conversation-view"]') || [];
+          for (const view of list) {
+            if (view && view.isConnected !== false) cachedNextPromptConvViews.add(view);
+          }
+        } else if (typeof document.querySelector === 'function') {
+          const one = document.querySelector('[data-testid="conversation-view"]');
+          if (one && one.isConnected !== false) cachedNextPromptConvViews.add(one);
+        }
+      } catch { }
+    }
+    return cachedNextPromptConvViews;
+  }
+
   function isNextPromptChatTargetOutsideEditorFast(tgt, editor, composer) {
     if (!tgt) return false;
     const el = tgt.nodeType === 1 ? tgt : (tgt.parentElement || tgt.parentNode);
@@ -522,19 +780,23 @@
     if (composer && (el === composer || composer.contains?.(el))) return false;
     const directTid = el.getAttribute?.('data-testid');
     if (directTid && NEXT_PROMPT_CHAT_FLOW_TESTIDS.has(directTid)) {
-      if (directTid === 'conversation-view' && el.isConnected !== false) cachedNextPromptConvView = el;
+      if (directTid === 'conversation-view' && el.isConnected !== false) cachedNextPromptConvViews.add(el);
       return true;
     }
-    if (cachedNextPromptConvView && cachedNextPromptConvView.isConnected) {
-      if (el === cachedNextPromptConvView || cachedNextPromptConvView.contains?.(el)) return true;
+    for (const view of cachedNextPromptConvViews) {
+      if (!view || view.isConnected === false) {
+        cachedNextPromptConvViews.delete(view);
+        continue;
+      }
+      if (el === view || view.contains?.(el)) return true;
     }
     let cur = el.parentElement;
-    for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+    for (let step = 0; step < NEXT_PROMPT_CONV_ANCESTOR_MAX_DEPTH && cur && cur.nodeType === 1; step += 1) {
       if (cur === document?.body || cur === document?.documentElement) return false;
       if (composer && cur === composer) return false;
       const tid = cur.getAttribute?.('data-testid');
       if (tid === 'conversation-view') {
-        cachedNextPromptConvView = cur;
+        if (cur.isConnected !== false) cachedNextPromptConvViews.add(cur);
         return true;
       }
       if (tid && NEXT_PROMPT_CHAT_FLOW_TESTIDS.has(tid)) return true;
@@ -556,9 +818,7 @@
         return;
       }
       if (Array.isArray(records) && records.length > 0) {
-        if (!cachedNextPromptConvView || !cachedNextPromptConvView.isConnected) {
-          cachedNextPromptConvView = document?.querySelector?.('[data-testid="conversation-view"]') || null;
-        }
+        refreshCachedNextPromptConvViews();
         let relevant = false;
         for (let i = 0; i < records.length; i += 1) {
           const rec = records[i];
@@ -1188,7 +1448,8 @@
       || targetNode?.closest?.('[data-testid="conversation-view"], [data-cascade-id], [data-session-id], [data-conversation-id]')
       || null;
     const idHost = targetNode?.closest?.('[data-cascade-id], [data-session-id], [data-conversation-id], [data-subagent-id]') || convRoot;
-    const domSessionId = readElementSessionId(idHost);
+    const rawDomSessionId = readElementSessionId(idHost);
+    const domSessionId = isValidSplitSlotRouteId(rawDomSessionId) ? rawDomSessionId : '';
     const projHost = targetNode?.closest?.('[data-workspace-path], [data-project-path], [data-workspace-uri], [data-project-id]') || convRoot;
     const domProjectKey = readElementProjectKey(projHost);
     const fallbackProjectKey = String(
@@ -1200,32 +1461,48 @@
       || ''
     ).trim();
 
-    const cleanExplicit = typeof explicitRouteId === 'string' ? explicitRouteId.trim() : '';
     const isSubagent = Boolean(subagentRoot);
+    const slotCtx = !isSubagent ? resolveViewSlotContext(convRoot) : {
+      views: [],
+      routeInfo: parseSplitPaneRouteInfo(),
+      slotIndex: -1,
+      slotRouteId: '',
+      hasExplicitBlankSlot: false
+    };
+    const cleanExplicit = normalizeSingleRouteForNextPrompt(explicitRouteId, slotCtx.routeInfo);
+    const slotRouteId = slotCtx.slotRouteId || '';
     let routeId = null;
     if (domSessionId) {
       routeId = domSessionId;
     } else if (isSubagent) {
       routeId = null;
-    } else if (cleanExplicit) {
+    } else if (slotRouteId) {
+      routeId = slotRouteId;
+    } else if (slotCtx.hasExplicitBlankSlot) {
+      routeId = null;
+    } else if (cleanExplicit && (slotCtx.views.length <= 1 || !slotCtx.routeInfo.isSplit)) {
       routeId = cleanExplicit;
+    } else if (slotCtx.views.length <= 1) {
+      routeId = resolveFocusedTargetRouteId(cleanExplicit || state.route || null);
     } else {
-      const allViews = (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function')
-        ? Array.from(document.querySelectorAll('[data-testid="conversation-view"]') || [])
-        : [];
-      if (allViews.length <= 1) {
-        routeId = state.route || null;
-      } else {
-        routeId = null;
-      }
+      routeId = null;
     }
+
+    const projectKey = domProjectKey || (isSubagent ? '' : fallbackProjectKey);
+    const projNorm = projectKey.replace(/[\\/]+$/, '').toLowerCase();
+    const scopeKey = routeId
+      ? `session|${projNorm}|${routeId.toLowerCase()}`
+      : `new|${projNorm}|${isSubagent ? 'sub' : 'main'}|slot:${slotCtx.slotIndex}`;
 
     return {
       convRoot,
       isSubagent,
       domSessionId,
+      slotRouteId,
+      slotIndex: slotCtx.slotIndex,
       routeId,
-      projectKey: domProjectKey || (isSubagent ? '' : fallbackProjectKey)
+      projectKey,
+      scopeKey
     };
   }
 
@@ -1366,23 +1643,32 @@
           || null;
         isSubagentContainer = Boolean(subRoot);
         if (!convRoot) return [];
-        const rootId = readElementSessionId(convRoot);
+        const rawRootId = readElementSessionId(convRoot);
+        const rootId = isValidSplitSlotRouteId(rawRootId)
+          ? rawRootId
+          : (!isSubagentContainer ? resolveViewSlotContext(convRoot).slotRouteId : '');
         if (requestedRouteId && rootId && !sameRouteId(rootId, requestedRouteId)) {
           return [];
         }
       } else {
-        const views = Array.from(document.querySelectorAll('[data-testid="conversation-view"]') || []);
-        if (requestedRouteId) {
+        const views = listPrimaryConversationViews();
+        const routeInfo = parseSplitPaneRouteInfo();
+        const normRequested = normalizeSingleRouteForNextPrompt(requestedRouteId, routeInfo);
+        if (normRequested) {
           convRoot = views.find(v => {
             const vid = readElementSessionId(v);
-            return vid && sameRouteId(vid, requestedRouteId);
+            if (vid && isValidSplitSlotRouteId(vid)) return sameRouteId(vid, normRequested);
+            const slotId = resolveViewSlotContext(v, views, routeInfo).slotRouteId;
+            return slotId && sameRouteId(slotId, normRequested);
           }) || null;
           if (!convRoot && views.length === 1) {
             const soleId = readElementSessionId(views[0]);
-            if (!soleId || sameRouteId(soleId, requestedRouteId)) convRoot = views[0];
+            if (!soleId || sameRouteId(soleId, normRequested)) convRoot = views[0];
           }
         } else if (views.length === 1) {
           convRoot = views[0];
+        } else if (routeInfo.focusedSlotIndex >= 0 && routeInfo.focusedSlotIndex < views.length) {
+          convRoot = views[routeInfo.focusedSlotIndex];
         }
         if (!convRoot) return [];
       }
@@ -1479,7 +1765,8 @@
     if (cleanRecId) {
       return sameRouteId(cleanRecId, scope.routeId);
     }
-    return Boolean(state.route && sameRouteId(state.route, scope.routeId));
+    const focusedGlobalRoute = resolveFocusedTargetRouteId(state.route || null);
+    return Boolean(focusedGlobalRoute && sameRouteId(focusedGlobalRoute, scope.routeId));
   }
 
   function extractRecentTurnsFromActiveSession(opts = {}) {
@@ -1790,7 +2077,7 @@
         source: opts.source,
         requireFocus: false,
         forceShowWhenUnfocused: true,
-        routeId: opts.routeId || state.route || null,
+        routeId: resolveFocusedTargetRouteId(opts.routeId || state.route || null),
         hasCompletedSessionActivity: Boolean(
           state.count > 0
           || (Array.isArray(state.sessionCalls) && state.sessionCalls.some(c => c && c.status === 'final'))
@@ -1811,7 +2098,7 @@
     if (activePredictBackend === 'local_only' && opts.force !== true) {
       return { ok: true, skipped: true, reason: 'local_only_mode' };
     }
-    const initialRoute = opts.routeId || state.route || null;
+    const initialRoute = resolveFocusedTargetRouteId(opts.routeId || state.route || null);
     const composer = opts.composer || findActiveVisibleComposer(initialRoute);
     if (!composer) return { skipped: true, reason: 'no_composer' };
     const editor = resolveComposerEditorEl(composer);
@@ -1885,7 +2172,7 @@
     if (canUseLru) {
       const cached = readRendererNextPromptLru(contextSig);
       if (cached && cached.suggestion) {
-        nextPromptState.attemptedTurnKeys.add(turnKey);
+        addBoundedSetEntry(nextPromptState.attemptedTurnKeys, turnKey, NEXT_PROMPT_TURN_KEY_MAX);
         nextPromptState.routeId = routeId;
         nextPromptState.turnKey = turnKey;
         nextPromptState.model = cached.model || resolvedModel || null;
@@ -1921,7 +2208,7 @@
     }
 
     recordNextPromptDiag({ source: opts.source, routeId, stage: 'requested' });
-    nextPromptState.attemptedTurnKeys.add(turnKey);
+    addBoundedSetEntry(nextPromptState.attemptedTurnKeys, turnKey, NEXT_PROMPT_TURN_KEY_MAX);
 
     const reqSeq = ++nextPromptState.seq;
     const reqStartedAt = Date.now();
@@ -2047,10 +2334,12 @@
         && !composer.contains?.(activeElNow)
       );
       const activeScopeRoute = focusMovedElsewhere ? (resolveComposerSessionScope(activeElNow, null)?.routeId || '') : '';
+      const normalizedStateRoute = resolveFocusedTargetRouteId(state.route || null);
+      const hasBoundPaneRoute = Boolean(postScope.domSessionId || postScope.slotRouteId);
       if (
         switchedComposer
         || (postScope.routeId && !sameRouteId(postScope.routeId, routeId))
-        || (state.route && !sameRouteId(state.route, routeId) && (!postScope.domSessionId || focusMovedElsewhere))
+        || (normalizedStateRoute && !sameRouteId(normalizedStateRoute, routeId) && (!hasBoundPaneRoute || focusMovedElsewhere))
         || (focusMovedElsewhere && (!activeScopeRoute || !sameRouteId(activeScopeRoute, routeId)))
       ) {
         dismissNextPromptSuggestion(false);
@@ -2070,7 +2359,7 @@
         const isTransientMissing = failReason === 'missing_assistant_reply' || failReason === 'missing_real_user_turn' || !res?.ok;
         if (isTransientMissing && !nextPromptState._retriedTurnKeys?.has?.(turnKey)) {
           if (!nextPromptState._retriedTurnKeys) nextPromptState._retriedTurnKeys = new Set();
-          nextPromptState._retriedTurnKeys.add(turnKey);
+          addBoundedSetEntry(nextPromptState._retriedTurnKeys, turnKey, NEXT_PROMPT_TURN_KEY_MAX);
           nextPromptState.attemptedTurnKeys.delete(turnKey);
         }
         nextPromptState.lastDiagnostics = {
@@ -2119,6 +2408,7 @@
       toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false, { forceRestore: true });
     }
     nextPromptState.attemptedTurnKeys.clear();
+    nextPromptState._retriedTurnKeys?.clear?.();
     nextPromptLruCache.clear();
     nextPromptInFlightBySig.clear();
     try { nextPromptState.ghostEl?.remove?.(); } catch { }
@@ -2130,6 +2420,7 @@
     nextPromptState.isComposing = false;
     nextPromptState.tabHintEl = null;
     nextPromptState.accepting = null;
-    cachedNextPromptConvView = null;
+    cachedNextPromptConvViews.clear();
+    cachedNextPromptConvViewsScanAt = 0;
     try { document.getElementById(NEXT_PROMPT_STYLE_ID)?.remove?.(); } catch { }
   }
